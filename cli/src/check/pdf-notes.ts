@@ -42,20 +42,22 @@ export interface Put {
   readonly ground: boolean;
   /** How many times as wide as their font has them its letters stand. */
   readonly stretch: number;
+  /** The size a field asks for its letters (/DA), 0 for one that its viewer is to choose, and for a note. */
+  readonly asks: number;
 }
 
 export function putOn(read: PdfRead): Put[] {
   const { doc, model } = read;
   const pages = new Map(model.pages.map((p) => [p.key, p] as const));
-  const put = ({ ref, page: key, rect }: Pick<NoteModel, "ref" | "page" | "rect">, words: string, field: FieldModel | null): Put[] => {
+  const put = ({ ref, page: key, rect }: Pick<NoteModel, "ref" | "page" | "rect">, words: string, field: FieldModel | null, asks = 0): Put[] => {
     const page = pages.get(key);
     const runs = page === undefined ? [] : wordsDrawn(doc, ref, page);
-    return page === undefined || runs.length === 0 ? [] : [{ page, words, runs, field, box: rect, ground: drawsGround(doc, ref), stretch: stretchOf(doc, ref) }];
+    return page === undefined || runs.length === 0 ? [] : [{ page, words, runs, field, box: rect, ground: drawsGround(doc, ref), stretch: stretchOf(doc, ref), asks }];
   };
   const answered = (model.form?.fields ?? []).filter((f) => f.kind === "text" && !f.flags.password && !f.flags.comb && answerOf(f) !== "");
   return [
     ...boxesOf(read).flatMap((n) => (hides(read, n) ? [] : put(n, n.text ?? "", null))),
-    ...answered.flatMap((f) => f.widgets.flatMap((w) => (w.visible === "yes" ? put(w, answerOf(f), f) : []))),
+    ...answered.flatMap((f) => f.widgets.flatMap((w) => (w.visible === "yes" ? put(w, answerOf(f), f, w.look.size) : []))),
   ];
 }
 
@@ -82,5 +84,6 @@ const onPrint = (read: PdfRead, put: readonly Put[]): Finding[] =>
 export const setOverPage = (at: PdfLook): Finding[] =>
   fresh(at, (read) => {
     const put = putOn(read);
-    return [...undrawn(read), ...onPrint(read, put), ...stretched(put, read.model.form?.needAppearances === true), ...cutShort(put)];
+    const anew = read.model.form?.needAppearances === true;
+    return [...undrawn(read), ...onPrint(read, put), ...stretched(put, anew), ...cutShort(put, anew)];
   });

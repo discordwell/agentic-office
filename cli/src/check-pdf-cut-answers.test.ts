@@ -27,6 +27,8 @@ interface Field {
   readonly cells?: number;
   /** How many characters it takes, with no cells for them. */
   readonly most?: number;
+  /** The size it asks for, where its look is drawn in another. */
+  readonly asks?: number;
 }
 
 /** A form of these fields, 150 points wide or as each says, each with its answer drawn on one line in letters of 10 points. */
@@ -45,10 +47,10 @@ function formOf(more: string, fields: readonly Field[]): string {
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [${all}] >>`,
       stream("", words(72, 60, "Berth form")),
       "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-      ...fields.flatMap(({ name, high, answer, several = false, wide = 150, drawn = wide, size = 10, cells, most = cells }, i) => {
+      ...fields.flatMap(({ name, high, answer, several = false, wide = 150, drawn = wide, size = 10, asks = size, cells, most = cells }, i) => {
         const y = 600 - 100 * i;
         return [
-          `<< /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (${name}) /TU (${name}) /V (${answer}) /Ff ${several ? 4096 : cells === undefined ? 0 : 1 << 24}${most === undefined ? "" : ` /MaxLen ${most}`} /DA (/F ${size} Tf 0 g) /Re#63t [200 ${y} ${200 + wide} ${y + high}] /F 4 /AP << /N ${7 + 2 * i} 0 R >> >>`,
+          `<< /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (${name}) /TU (${name}) /V (${answer}) /Ff ${several ? 4096 : cells === undefined ? 0 : 1 << 24}${most === undefined ? "" : ` /MaxLen ${most}`} /DA (/F ${asks} Tf 0 g) /Re#63t [200 ${y} ${200 + wide} ${y + high}] /F 4 /AP << /N ${7 + 2 * i} 0 R >> >>`,
           stream(`/Type /XObject /Sub#74ype /Form /BBox [0 0 ${drawn} ${high}] /Resources << /Font << /F 5 0 R >> >>`, `/Tx BMC BT /F ${size} Tf 2 ${high - 12} Td (${answer}) Tj ET EMC`),
         ];
       }),
@@ -96,6 +98,20 @@ it("asks for a wider box where only letters that nobody reads would show the ans
   ]);
   const [both] = await findings(form({ name: "Day of the visit", high: 16, wide: 22, answer: "04/08/2026" }, { name: "Next visit", high: 16, wide: 22, answer: "11/08/2026" }));
   expect(both).toContain('Let "Day of the visit" and "Next visit" have wider boxes (/Re\u0063t), as far as the room printed for them goes: in these only letters under 6 points show them whole. Set a box before its answer is written.');
+});
+
+it("goes by what viewers draw where the form asks for its fields to be drawn anew", async () => {
+  const anew = (field: Field): Promise<string[]> => findings(formOf(" /NeedAppearances true", [field]));
+  const [several, short] = [{ name: "Remarks", high: 52, answer: LONG, several: true }, { name: "Remarks", high: 16, answer: SHORTER }];
+  // A viewer runs the one on several lines, and makes the letters of the other as small as they must be.
+  expect(await anew(several)).toEqual([]);
+  expect(await anew({ ...short, asks: 0 })).toEqual([]);
+  for (const f of [several, { ...short, asks: 0 }]) expect(await findings(form(f))).toHaveLength(1);
+  // It cuts one whose field asks for larger letters than the look has.
+  const small = "Let it stand in smaller letters, as its box is one line high (the size in /DA, by which viewers draw this form anew).";
+  expect(await anew(short)).toEqual([`${CUT} "Remarks". ${small}`]);
+  expect(await anew({ ...short, size: 7, asks: 10 })).toEqual([`${CUT} "Remarks". ${small}`]);
+  expect(await findings(form({ ...short, size: 7, asks: 10 }))).toEqual([]);
 });
 
 it("names an answer whose look was drawn for a box of another shape, and not its end as cut off", async () => {

@@ -24,12 +24,18 @@ type Room = "lines" | "smaller lines" | "one line" | "a page" | "none";
 /** An answer of more words than these can be carried on on a page of its own; a date or a name cannot. */
 const SHORT = 3;
 
-/** What the box of a cut answer has room for. */
-function roomOf({ box, runs, words }: Put): Room {
+/** The room an answer takes: the size of its letters and how wide they run, and whether its box holds it on as many lines as it is high enough for. */
+function takes({ box, runs }: Put): { readonly size: number; readonly wide: number; readonly lines: (at: number) => number; readonly hold: (at: number) => boolean } {
   const size = Math.max(...runs.map((r) => r.size));
   const wide = runs.reduce((sum, r) => sum + r.wide, 0);
   const lines = (at: number): number => Math.floor((box.bottom - box.top - CLEAR) / (LEADING * at));
-  const hold = (at: number): boolean => Math.ceil((BROKEN * wide * at) / size / (box.x1 - box.x0 - CLEAR)) <= lines(at);
+  return { size, wide, lines, hold: (at) => Math.ceil((BROKEN * wide * at) / size / (box.x1 - box.x0 - CLEAR)) <= lines(at) };
+}
+
+/** What the box of a cut answer has room for. */
+function roomOf(put: Put): Room {
+  const { box, words } = put;
+  const { size, wide, lines, hold } = takes(put);
   if (lines(size) < 2 && size * (box.x1 - box.x0 - CLEAR) >= READ * wide) return "one line";
   if (lines(size) >= 2 && hold(READ)) return hold(size) ? "lines" : "smaller lines";
   return words.trim().split(/\s+/u).length > SHORT ? "a page" : "none";
@@ -48,7 +54,10 @@ const MENDS: Readonly<Record<Room, readonly [one: string, several: string]>> = {
 const MULTILINE = "a field runs on several lines once its multiline flag is set, 4096 in /Ff";
 const LOOK = "the field does so already, but not the look the file stores of it, /AP: draw that anew";
 
-function mended(cuts: readonly Put[]): string {
+/** What most viewers draw a field of such a form by, whatever look a script gave it. */
+const ASKED = "the size in /DA, by which viewers draw this form anew";
+
+function mended(cuts: readonly Put[], anew: boolean): string {
   const of = (room: Room): string[] => {
     const names = [...new Set(cuts.filter((c) => roomOf(c) === room).map(nameOf))];
     if (names.length === 0) return [];
@@ -59,7 +68,7 @@ function mended(cuts: readonly Put[]): string {
   const lines = [...of("lines"), ...of("smaller lines")].join("; ");
   // An answer's look is drawn for the box it finds, and stretched to one that is widened after it.
   const first = cuts.some((c) => ["a page", "none"].includes(roomOf(c))) ? ". Set a box before its answer is written" : "";
-  return `Let ${[...(lines === "" ? [] : [`${lines}${flag}`]), ...of("one line"), ...of("a page"), ...of("none")].join("; ")}${first}`;
+  return `Let ${[...(lines === "" ? [] : [`${lines}${flag}`]), ...of("one line").map((t) => (anew ? `${t} (${ASKED})` : t)), ...of("a page"), ...of("none")].join("; ")}${first}`;
 }
 
 /** From how many times their width, or their height, letters are seen to be stretched. */
@@ -85,9 +94,23 @@ export function stretched(put: readonly Put[], anew: boolean): Finding[] {
   ];
 }
 
-/** The answers whose end their field cuts off, in one line. */
-export function cutShort(put: readonly Put[]): Finding[] {
-  const cuts = put.filter((c) => c.field !== null && !isStretched(c) && c.runs.some((r) => r.past >= 1));
+/** The share of their size that letters are wide. */
+const LETTER = 0.5;
+
+/** Whether an answer's end is cut off; `anew`: its form asks for its fields to be drawn anew, and most viewers do so at the size the field asks for, on several lines where it runs on them. */
+function isCut(put: Put, anew: boolean): boolean {
+  const { field, box, runs, asks } = put;
+  const stored = runs.some((r) => r.past >= 1);
+  const { size, wide, hold } = takes(put);
+  if (!anew || field === null) return stored;
+  if (field.flags.multiline) return stored && asks > 0 && !hold(asks);
+  // A viewer makes the letters as small as they must be where the field asks for no size.
+  return asks === 0 ? stored && READ * wide > size * (box.x1 - box.x0 - CLEAR) : (wide * asks) / size > box.x1 - box.x0 + LETTER * asks;
+}
+
+/** The answers whose end their field cuts off, in one line. `anew`: the form asks for its fields to be drawn anew. */
+export function cutShort(put: readonly Put[], anew: boolean): Finding[] {
+  const cuts = put.filter((c) => c.field !== null && !isStretched(c) && isCut(c, anew));
   const [first] = cuts;
   if (first === undefined) return [];
   return [
@@ -95,7 +118,7 @@ export function cutShort(put: readonly Put[]): Finding[] {
       key: `answers cut ${cuts.map((c) => `${c.field?.fullName ?? ""} ${c.words}`).join("|")}`,
       at: "the form",
       seen: cuts.length === 1 ? `the end of ${quoted(first.words)} is cut off in its field ${nameOf(first)}` : `${cuts.length} answers are cut off at the end of their fields (${some([...new Set(cuts.map(nameOf))])}), ${quoted(first.words)} the first`,
-      fix: mended(cuts),
+      fix: mended(cuts, anew),
       rank: 1,
     },
   ];
