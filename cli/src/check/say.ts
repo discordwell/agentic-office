@@ -8,13 +8,25 @@ const rankOf = (n: number): Finding["rank"] => (n <= 1 ? 1 : n === 2 ? 2 : 3);
 
 /** Why ao reads no file that its own program may well open: a form or a size that is ao's own limit, and no fault of the file. */
 const OWN_LIMIT = /^(?:strict_presentation|zip64_unsupported|too_large|ratio_exceeded|engine_deadline): /u;
-/** A file that ao cannot read, with why; whether its own program opens it nobody has seen. */
-export const unread = (program: string, why: string): Finding => ({
-  key: "not read",
-  at: "the file",
-  seen: `nothing in it was checked, as ao does not read it: ${why.replace(/^[a-z\d]+(?:_[a-z]+)+: /u, "")}`,
-  ...(OWN_LIMIT.test(why) ? { fix: `Open it in ${program} and look yourself`, rank: 1 } : { fix: `Mend that, and open it in ${program} to see that it opens`, rank: 0 }),
-});
+const TWICE = /^duplicate_part_name: two entries are both called (?<names>.+)$/su;
+/** How the parts of another file are taken across by the library that hands them over under their old names. */
+const ACROSS: Readonly<Record<string, string>> = {
+  PowerPoint: ". python-pptx keeps the old name of a part related across from another deck: add a picture anew by `slide.part.get_or_add_image_part(io.BytesIO(part.blob))`, and give a slide a layout of this deck",
+  Word: ". python-docx keeps the old name of a part related across from another file: add a picture anew by `document.part.get_or_add_image(io.BytesIO(part.blob))`",
+};
+/** A file that ao cannot read, with why; whether its own program opens it nobody has seen. One that holds two parts by one
+ *  name, as a script leaves it that hands the parts of one file to another, LibreOffice does not open either. */
+export function unread(program: string, why: string): Finding {
+  const twice = TWICE.exec(why)?.groups?.["names"];
+  if (twice !== undefined)
+    return { key: "one name twice", at: "the file", seen: `two of its parts are both called ${twice}, so LibreOffice does not open it, and nothing in it was checked`, fix: `Give each part a name of its own${ACROSS[program] ?? ""}`, rank: 0 };
+  return {
+    key: "not read",
+    at: "the file",
+    seen: `nothing in it was checked, as ao does not read it: ${why.replace(/^[a-z\d]+(?:_[a-z]+)+: /u, "")}`,
+    ...(OWN_LIMIT.test(why) ? { fix: `Open it in ${program} and look yourself`, rank: 1 } : { fix: `Mend that, and open it in ${program} to see that it opens`, rank: 0 }),
+  };
+}
 
 /** A file that its program cannot read; one that is past a limit of ao's own alone is not read by ao. */
 export const unopened = (program: string, why: string): Finding =>

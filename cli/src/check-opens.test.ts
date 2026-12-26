@@ -9,6 +9,7 @@ import type { PartName } from "@agentic-office/types";
 import { afterEach, expect, it } from "vitest";
 import { zip } from "../../engine/service/src/core/opc/packages.fixture.ts";
 import { deckBytes } from "../../engine/service/src/core/pml/deck.fixture.ts";
+import { isSure } from "./check/turn-end.ts";
 import { runAo } from "./cli.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
 import { packageOf, textOf } from "./testing/parts-read.ts";
@@ -42,6 +43,17 @@ it("says that nothing in a workbook was checked where the XML of a part does not
   });
   writeFileSync(file, zip(Object.fromEntries(parts)));
   expect(await checked(file)).toEqual([expect.stringMatching(/^- the file: nothing in it was checked, as ao does not read it: \/xl\/comments.*prefix a14 is not bound/u)]);
+});
+
+it("says of a file with two parts by one name that LibreOffice does not open it, and how python-pptx makes a picture anew", async () => {
+  // Names of one length, the second then written over with the first, in both places where the archive holds it.
+  const bytes = zip({ "ppt/presentation.xml": "<p/>", "ppt/media/image1.png": "one", "ppt/media/image2.png": "two" });
+  const said = Buffer.from(bytes).toString("latin1").replaceAll("image2.png", "image1.png");
+  const found = await checked(written("Crates.pptx", Buffer.from(said, "latin1")));
+  expect(found).toEqual([
+    '- the file: two of its parts are both called "ppt/media/image1.png", so LibreOffice does not open it, and nothing in it was checked. Give each part a name of its own. python-pptx keeps the old name of a part related across from another deck: add a picture anew by `slide.part.get_or_add_image_part(io.BytesIO(part.blob))`, and give a slide a layout of this deck.',
+  ]);
+  expect(isSure({ key: "one name twice", rank: 0 })).toBe(true);
 });
 
 it("asks nobody to mend a deck saved as Strict Open XML, a form of PowerPoint's own that ao does not read", async () => {

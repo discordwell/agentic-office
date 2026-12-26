@@ -275,6 +275,11 @@ export function readZip(bytes: Uint8Array, limits: OpenLimits, meter: WorkMeter)
  * An empty folder entry is carried, not refused: real files hold them, it can hide nothing, and refusing it would
  * refuse the file.
  */
+function twiceCalled(centrals: readonly Central[]): string {
+  const [first = "", ...more] = [...Map.groupBy(centrals, (c) => c.name)].flatMap(([name, all]) => (all.length > 1 ? [name] : []));
+  return `two entries are both called ${JSON.stringify(first)}${more.length === 0 ? "" : `, and ${more.length} more name${more.length === 1 ? " stands" : "s stand"} there twice`}`;
+}
+
 function namesProblem(centrals: readonly Central[], meter: WorkMeter): PackageRefusal | null {
   const keys = new Map<string, string>();
   for (const c of centrals) {
@@ -291,7 +296,7 @@ function namesProblem(centrals: readonly Central[], meter: WorkMeter): PackageRe
     if (other !== undefined)
       return {
         reason: "duplicate_part_name",
-        detail: `entries ${JSON.stringify(other)} and ${JSON.stringify(c.name)} are one part`,
+        detail: other === c.name ? twiceCalled(centrals) : `entries ${JSON.stringify(other)} and ${JSON.stringify(c.name)} are one part`,
       };
     keys.set(key, c.name);
   }
