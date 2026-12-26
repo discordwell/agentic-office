@@ -54,8 +54,17 @@ describe("ao check on text boxes and fields a script sets on a PDF's page", () =
     expect(await findings(page(field(400), "/Tx BMC BT /F 10 Tf 2 6 Td (90 pounds) Tj ET EMC", true))).toEqual([]);
   });
 
+  it("names a new note that stands beside the page and not on it", async () => {
+    const at = (x: number): Uint8Array => page(`<< /Type /An#6eot /Sub#74ype /Text /P 3 0 R /Re#63t [${x} 700 ${x + 16} 716] /F 28 /Contents (Is this the winter fee?) >>`);
+    expect(await findings(at(700))).toEqual([
+      '- page 1: a note ("Is this the winter fee?") stands outside the page, which is 612 by 792 pt: nobody who looks at the page sees it. Set its place (/Rect) inside the page\'s own box, in the margin beside what it speaks of.',
+    ]);
+    expect(await findings(at(700), at(700))).toEqual([]);
+    expect(await findings(at(590))).toEqual([]);
+  });
+
   it("names the signs of new notes that cover what the page prints, and none in the margin or in a file whose own notes stand so", async () => {
-    const sign = (x: number, text = "Is this the winter fee?"): Uint8Array => page(`<< /Type /Annot /Sub#74ype /Text /P 3 0 R /Re#63t [${x} 655 ${x + 18} 673] /F 28 /Contents (${text}) >>`);
+    const sign = (x: number, text = "Is this the winter fee?"): Uint8Array => page(`<< /Type /An#6eot /Sub#74ype /Text /P 3 0 R /Re#63t [${x} 655 ${x + 18} 673] /F 28 /Contents (${text}) >>`);
     expect(await findings(sign(86))).toEqual(['- page 1: the sign of a new note covers what the page prints there: "fee". Move it into the margin beside the line it speaks of.']);
     // The last letters of "season." under it, and next to none of them.
     expect(await findings(sign(201))).toEqual([expect.stringContaining('covers what the page prints there: "season.".')]);

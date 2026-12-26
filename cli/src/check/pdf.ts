@@ -23,6 +23,7 @@ import { lostMinus } from "./pdf-lost-minus.ts";
 import { setOverPage } from "./pdf-notes.ts";
 import { notesMet } from "./pdf-notes-met.ts";
 import { notesOnWords } from "./pdf-notes-on-words.ts";
+import { notesOff } from "./pdf-notes-off.ts";
 import { notesTwice } from "./pdf-notes-twice.ts";
 import { unlikeBeside } from "./pdf-new-page.ts";
 import { otherFace } from "./pdf-other-face.ts";
@@ -72,6 +73,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   notesMet,
   notesOnWords,
   notesTwice,
+  notesOff,
   lostMinus,
   leftWords,
   dimWords,
