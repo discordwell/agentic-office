@@ -3,7 +3,8 @@
 // other new file only in an answer that something else holds, for it may be what was asked for. Silent for one that the
 // reply names, in another form too, for a kind of file that the request speaks of, for a name that stood there before,
 // and for scripts where others stood already or the folder is a program's. A folder that the session made for itself
-// outside the one it works in is none of the person's: what lies there holds no turn, and is named along with the rest.
+// outside the one it works in, and that no request names, is none of the person's: what lies there holds no turn, and is
+// named along with the rest.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
@@ -87,9 +88,9 @@ export function leftBeside(documents: readonly string[], copies: string, reply: 
   const own = aosOwn();
   const given = linesIn(join(copies, "in"));
   const [here = ""] = given;
-  const isItsOwn = (d: string): boolean => !`${d}/`.startsWith(`${here}/`) && madeAt(copies) > 0 && madeAt(d) > madeAt(copies);
   const folders = [...documents.map((d) => dirname(d)), ...given.filter((d) => existsSync(d) && statSync(d).isDirectory())];
   const asked = askedIn(copies);
+  const isItsOwn = (d: string): boolean => !`${d}/`.startsWith(`${here}/`) && !asked.includes(basename(d)) && madeAt(copies) > 0 && madeAt(d) > madeAt(copies);
   const found = [...new Set(folders)].filter((d) => !own(d)).map((d) => ({ ...newIn(d, documents, isNew, asked, reply), isHeldFor: !isItsOwn(d) }));
   const [working, other] = [found.flatMap((f) => f.working), held ? found.flatMap((f) => f.other) : []];
   const names = [...working, ...other];

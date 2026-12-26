@@ -268,6 +268,15 @@ describe("a request's documents, held against their copies when its turn ends", 
     }
   }, SLOW);
 
+  it("hold the turn where they lie in a folder outside the one it works in that the request asks for", () => {
+    request("Put a copy with the rule on dogs into ../For the grower.");
+    const to = join(root, "For the grower");
+    mkdirSync(to);
+    write(join(to, "Lettings with dogs.docx"), FIRST + DOGS + RENTS + LAST);
+    writeFileSync(join(to, "build.py"), "pass\n");
+    expect(stop("The copy is ../For the grower/Lettings with dogs.docx.").text).toContain(`: ${join(to, "build.py")}. `);
+  }, SLOW);
+
   it("are named with every other new file too where something else holds the turn", () => {
     request();
     write(file, FIRST + LAST);
