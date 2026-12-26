@@ -24,6 +24,16 @@ it("names two headings of one number, and one that is left out where a part was 
   ]);
 });
 
+it("names headings that count behind a word of their own so, by letters too", async () => {
+  const [was, now] = [heads("Loft", "Appendix A: Sails", "Appendix B: Ropes"), heads("Loft", "Appendix A: Sails", "Appendix B: Tar", "Appendix B: Ropes")];
+  expect((await runAo(["check", now, "--against", was], { PATH: "" })).text).toContain(
+    '- the headings of each Appendix: two in a row have the letter B, "Appendix B: Tar" and "Appendix B: Ropes". Letter them on in their order, and what the text refers to with them.',
+  );
+  expect((await runAo(["check", heads("Loft", "Appendix A: Sails", "Appendix C: Ropes")], { PATH: "" })).text).toContain('"Appendix C: Ropes" comes after "Appendix A: Sails", with no B between them. Letter them on');
+  expect(await counts(heads("Step 1: Wash", "Step 2: Dry", "Step 4: Fold"))).toEqual([expect.stringContaining('the headings of each Step: "Step 4: Fold" comes after "Step 2: Dry", with no 3 between them.')]);
+  expect(await counts(heads("Loft", "Appendix A: Sails", "Appendix B: Ropes", "Step 2: Dry", "Step 4: Fold"))).toEqual([]);
+});
+
 it("names captions so", async () => {
   expect(await counts(captions("Table 1: Sails", "Table 2: Ropes", "Table 2: Blocks"))).toEqual([
     '- the captions of each Table: two in a row have the number 2, "Table 2: Ropes" and "Table 2: Blocks". Number them on in their order, and what the text refers to with them.',

@@ -13,6 +13,7 @@ import {
   PARTS,
   typedNumber,
 } from "../../folder/docx/diff/pointer-words.ts";
+import { labelledAs, namingsIn, PLAIN, unlabelled, type Naming } from "./labelled.ts";
 import { leadsStill, partsBy, type Parts } from "./leads-still.ts";
 import type { Place } from "./places.ts";
 import { rangeNow } from "./ranges.ts";
@@ -30,21 +31,13 @@ interface Reference {
   readonly numbers: readonly string[];
 }
 
-const PLAIN = /\d+(?:\.\d+)*/gu;
-/** A caption's number with its chapter's, "2-1", "A.3". */
-const BY_CHAPTER = /(?:\d+|\p{Lu})(?:[-–.:]\d+)+/gu;
+type Labels = ReadonlyMap<string, Naming>;
 const numbersIn = (s: string, number = PLAIN): string[] => s.match(number) ?? [];
 
-/** The labels of a file's captions, each with what its numbers look like. */
-type Labels = ReadonlyMap<string, RegExp>;
-const labelsOf = (places: readonly Place[]): Labels =>
-  new Map(places.flatMap((p) => (p.caption === undefined ? [] : [[p.caption.label, /^\d+$/u.test(p.caption.number) ? PLAIN : BY_CHAPTER] as const])));
-
-/** "Figure 2", "Figures 2 and 3", "Tabellene 1 til 3": captions named by their label, with an ending of up to three letters. */
-function captionsNamed({ text, kind }: Place, labels: Labels): Reference[] {
-  return [...labels].flatMap(([label, number]) => {
-    const one = number === PLAIN ? NUMBER : number.source;
-    const named = new RegExp(`(?<!\\p{L})${label.replaceAll(".", "\\.")}\\p{L}{0,3}[ \\u00a0](?<numbers>${one}(?:(?:${JOINED})${one})*)${NO_UNIT}`, "giu");
+/** "Figure 2", "Figures 2 and 3", "Appendix B": captions and parts named by their label. */
+function labelsNamed({ text, kind }: Place, labels: Labels): Reference[] {
+  return [...labels].flatMap(([label, { words, number, one, flags }]) => {
+    const named = new RegExp(`(?<!\\p{L})${words}[ \\u00a0](?<numbers>${one}(?:(?:${JOINED})${one})*)${NO_UNIT}`, flags);
     return [...text.matchAll(named)].flatMap((m): Reference[] => {
       const [before, after] = [text.slice(0, m.index), text.slice(m.index + m[0].length)];
       // A caption typed as words, or its line in a list of figures.
@@ -80,7 +73,7 @@ function referencesIn(place: Place, labels: Labels): Reference[] {
           },
         ],
   );
-  return [...items, ...captionsNamed(place, labels)];
+  return [...items, ...labelsNamed(place, labels)];
 }
 
 const slideOf = (p: Place): string | null => (p.slide === undefined ? null : String(p.slide));
@@ -90,14 +83,16 @@ const numberOf = (p: Place): string | null =>
     ? null
     : (p.mark ?? typedNumber(p.text));
 
-const captionOf = (p: Place): string | null => p.caption?.number ?? null;
-const numberAs = (of: Reference["of"]): ((p: Place) => string | null) => (typeof of === "object" ? captionOf : of === "slide" ? slideOf : numberOf);
+const labelOf = (p: Place): string | null => labelledAs(p)?.number ?? null;
+const numberAs = (of: Reference["of"]): ((p: Place) => string | null) => (typeof of === "object" ? labelOf : of === "slide" ? slideOf : numberOf);
 
 /** The one place that stands under the number; a heading where a list has the same number, and for a section always. */
 function targetOf(number: string, of: Reference["of"], places: readonly Place[]): Place | null {
   if (of === "slide") return places.find((p) => slideOf(p) === number) ?? null;
   if (typeof of === "object") {
-    const [one, ...more] = places.filter((p) => p.caption?.label === of.caption && p.caption.number === number);
+    const labelled = places.filter((p) => { const c = labelledAs(p); return c?.label === of.caption && c.number === number; });
+    const heads = labelled.filter((p) => p.kind === "head");
+    const [one, ...more] = heads.length > 0 ? heads : labelled;
     return one === undefined || more.length > 0 ? null : one;
   }
   const all = places.filter((p) => numberOf(p) === number);
@@ -117,10 +112,6 @@ export interface Astray {
   /** The first words of what it named. */
   readonly named: string;
 }
-
-/** What a place says, a caption's label left out: the text of one has it without its number. */
-const wordsOf = (p: Place | null | undefined): string =>
-  p?.caption === undefined ? (p?.text ?? "") : p.text.slice(p.caption.label.length).replace(/^[\s:.)–—-]+/u, "") || p.caption.label;
 
 /** What tells that a reference whose number named `target` leads its reader right by that number still. */
 function leadsBy(before: readonly Place[], after: readonly Place[]): (citing: Place, r: Reference, n: string, target: Place) => ReturnType<typeof leadsStill> {
@@ -149,12 +140,12 @@ export function astrayIn(
   known: ReadonlySet<string> = new Set(),
 ): Astray[] {
   const now = new Map(after.map((p) => [p.id, p]));
-  const by = [numberOf, slideOf, captionOf];
+  const by = [numberOf, slideOf, labelOf];
   const moved = before.some((p) => by.some((n) => n(p) !== null && n(now.get(p.id) ?? p) !== n(p)));
   const gone = before.some((p) => by.some((n) => n(p) !== null) && !now.has(p.id));
   if (!moved && !gone) return [];
   const had = new Map(before.map((p) => [p.id, p]));
-  const labels = labelsOf(before);
+  const labels = namingsIn(before);
   const leads = leadsBy(before, after);
   const rangeOf = ({ text, of, numbers }: Reference): string | null => {
     if (numbers.length !== 2) return null;
@@ -194,7 +185,7 @@ export function astrayIn(
       const targets = numbers.filter((x) => x.right === null || (sure && x.right === "words"));
       const lost = targets.find((t) => t.target !== null && !now.has(t.target.id))?.target;
       if (lost !== undefined && lost !== null)
-        return [{ place: p, at: r.at, text: r.text, now: null, named: wordsOf(lost) }];
+        return [{ place: p, at: r.at, text: r.text, now: null, named: unlabelled(lost) }];
       const next = new Map(
         targets.flatMap(({ n, target }) => {
           const to = target === null ? undefined : now.get(target.id);
@@ -204,8 +195,8 @@ export function astrayIn(
       );
       if (next.size === 0) return [];
       const named = targets.find((t) => next.has(t.n))?.target;
-      const write = range ?? r.text.replace(typeof r.of === "object" ? (labels.get(r.of.caption) ?? PLAIN) : PLAIN, (n) => next.get(n) ?? n);
-      return [{ place: p, at: r.at, text: r.text, now: write, named: wordsOf(named) }];
+      const write = range ?? r.text.replace(typeof r.of === "object" ? (labels.get(r.of.caption)?.number ?? PLAIN) : PLAIN, (n) => next.get(n) ?? n);
+      return [{ place: p, at: r.at, text: r.text, now: write, named: named === undefined || named === null ? "" : unlabelled(named) }];
     });
   });
 }

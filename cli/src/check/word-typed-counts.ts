@@ -3,16 +3,16 @@
 import { cut, typedCounts, type Finding, type TypedCount } from "@agentic-office/service/ao/check";
 import { fresh, type WordLook } from "./parts.ts";
 
-const NUMBER_ON = "Number them on in their order, and what the text refers to with them";
-
-function lineOf({ of, before, at, number, without }: TypedCount): Finding {
-  const place = { key: `typed count ${of} ${number} ${without?.[0] ?? "twice"}`, at: of === "heading" ? "the headings" : `the captions of each ${of}`, rank: 2 } as const;
-  if (without === null) return { ...place, seen: `two in a row have the number ${number}, "${cut(before)}" and "${cut(at)}"`, fix: NUMBER_ON };
+function lineOf({ of, isCaption, before, at, number, without }: TypedCount): Finding {
+  const is = /\d/u.test(number) ? "number" : "letter";
+  const on = `${is === "number" ? "Number" : "Letter"} them on in their order, and what the text refers to with them`;
+  const place = { key: `typed count ${of} ${number} ${without?.[0] ?? "twice"}`, at: of === "heading" ? "the headings" : `the ${isCaption ? "captions" : "headings"} of each ${of}`, rank: 2 } as const;
+  if (without === null) return { ...place, seen: `two in a row have the ${is} ${number}, "${cut(before)}" and "${cut(at)}"`, fix: on };
   const [first, last] = without;
   return {
     ...place,
     seen: `"${cut(at)}" comes after "${cut(before)}", with ${first === last ? `no ${first}` : `none of ${first} to ${last}`} between them`,
-    fix: `${NUMBER_ON}, or say in your reply that they stay as they are`,
+    fix: `${on}, or say in your reply that they stay as they are`,
   };
 }
 
