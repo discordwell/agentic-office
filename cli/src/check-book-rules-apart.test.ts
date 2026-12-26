@@ -15,11 +15,12 @@ interface Set {
   readonly lists?: readonly (readonly [sqref: string, formula: string])[];
   /** Lists that name another sheet, as Excel 2010 keeps them apart from the others. */
   readonly apart?: readonly (readonly [sqref: string, formula: string])[];
+  readonly name?: string;
 }
 const LOADS = [["L1", "Ash", 1240, 9, "yes"], ["L2", "Tin", 1060, 7, "no"], ["L3", "Salt", 1280, 11, "yes"]] as const;
-/** Sheet "Kiln": three loads under their heads, with the rules given. */
-function kiln({ down = 0, rules = [], lists = [], apart = [] }: Set): string {
-  const s = new XSheet("Kiln");
+/** Three loads under their heads, with the rules given. */
+function loads({ down = 0, rules = [], lists = [], apart = [], name = "Kiln" }: Set): XSheet {
+  const s = new XSheet(name);
   s.cols.push({ min: 1, max: 5, width: 14 });
   for (let r = 1; r <= down; r++) s.line(r, 1, [{ v: "Firings of the spring" }]);
   s.line(down + 1, 1, ["Load", "Glaze", "Heat", "Hours", "Ready"].map((v) => ({ v })));
@@ -28,9 +29,13 @@ function kiln({ down = 0, rules = [], lists = [], apart = [] }: Set): string {
   const list = ([sqref, formula1]: readonly [string, string]) => ({ sqref, type: "list" as const, formula1 });
   s.validations.push(...lists.map(list));
   s.x14Validations.push(...apart.map(list));
+  return s;
+}
+/** Sheet "Kiln", and others beside it. */
+function kiln(...sheets: readonly Set[]): string {
   const l = new XSheet("Lists");
   for (const [k, v] of ["yes", "no"].entries()) l.line(k + 1, 1, [{ v }]);
-  return bookFile("Kiln.xlsx", [s, l]);
+  return bookFile("Kiln.xlsx", [...sheets.map(loads), l]);
 }
 async function gone(now: string, was: string): Promise<string[]> {
   const { text } = await runAo(["check", now, "--against", was], { PATH: "" });
@@ -56,4 +61,10 @@ it("says nothing of rules that moved with their rows, were split, grew or ask so
   expect(await gone(kiln({ down: 1, rules: [["C3:C5", "C3>1250"], ["D3:D5", "D3<8"], ["E3:E5", '$E3="no"']], lists: [["B3:B5", GLAZE[1]], ["E3:E5", READY[1]]] }), was)).toEqual([]);
   expect(await gone(kiln({ rules: [HOT, ["D2:D3", "D2<8"], ["D4:D40", "D4<8"], ["E2:E40", '$E2="no"']], lists: [GLAZE], apart: [READY] }), was)).toEqual([]);
   expect(await gone(kiln({ rules: [["C2:C4", "C2>1300"], SHORT, NOT], lists: [["B2:B4", '"Ash,Tin,Salt,Celadon"']], apart: [READY] }), was)).toEqual([]);
+});
+
+it("names a rule that went from one sheet where another has the same, and not one that moved there", async () => {
+  const [spring, summer] = [{ rules: [HOT, NOT], lists: [GLAZE] }, { name: "Summer", rules: [HOT, NOT], lists: [GLAZE] }];
+  expect(await gone(kiln(spring, { name: "Summer" }), kiln(spring, summer))).toEqual([expect.stringMatching(/^- sheet "Summer": the drop-down list on B2:B4 and 2 colour rules .* are gone\.$/u)]);
+  expect(await gone(kiln({}, summer), kiln(spring, { name: "Summer" }))).toEqual([]);
 });

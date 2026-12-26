@@ -328,7 +328,11 @@ export function goneFrom(was: Holding, now: Holding, { cutToo = false, notesByWo
   for (const [kind, things] of kinds) {
     const left = new Set([...now.things, ...(now.also ?? [])].filter((t) => roles(t) === kind));
     // Of things alike, one cut with what stood round it takes no place from one whose surroundings stand.
-    const same = [(a: Thing, b: Thing) => a.home === b.home && isSame(a, b), isSame].reduce((rest, pairs) => unpaired(rest, left, pairs), [...things.filter(stays), ...things.filter((t) => !stays(t))]);
+    // A rule that another sheet had before too, as each month's has, is no other sheet's that went.
+    const own = new Map<Thing, boolean>();
+    const stood = (b: Thing): boolean => own.get(b) ?? own.set(b, things.some((o) => o.home === b.home && isSame(o, b))).get(b) === true;
+    const moved = (a: Thing, b: Thing): boolean => isSame(a, b) && !(a.any === true && stood(b));
+    const same = [(a: Thing, b: Thing) => a.home === b.home && isSame(a, b), moved].reduce((rest, pairs) => unpaired(rest, left, pairs), [...things.filter(stays), ...things.filter((t) => !stays(t))]);
     if (APART.has(kind)) for (const b of left) if (things.some((a) => isSame(a, b))) left.delete(b);
     out.push(
       ...[
