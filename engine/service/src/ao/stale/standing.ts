@@ -43,6 +43,14 @@ const QUOTED = /[“„«"]([^“”„«»"]*)[”“»"]/gu;
 /** Words of a figure that need not be the workbook's as it is now: a plan, a limit, or the state on some day. */
 const FIXED = /(?<!\p{L})(?:budget|plan|target|limit|forecast|estimate|approved|agreed|signed|as (?:at|of)|then|was|were|last|at the time)(?!\p{L})/iu;
 
+/** The terms a text defines, `"Tenant" means …`, as contracts and rules do. */
+const DEFINED = /(?:^|["“„«])\s*([^"“”„«»]{2,60}?)\s*["“”»]?\s+(?:means?|refers? to|(?:shall |will )?(?:have|has) the (?:same )?meaning|shall mean|bedeutet|bezeichnet|désigne|signifie|significa)(?!\p{L})/gu;
+/** Whether the file defines both names, so that each is a term of its own and one put for the other changes none but its own place. */
+function bothDefined(after: readonly Place[], c: Change): boolean {
+  const terms = new Set(after.flatMap((p) => [...p.text.matchAll(DEFINED)].map((m) => (m[1] ?? "").toLowerCase())));
+  return [c.was.text, c.now.text].every((x) => terms.has(x.toLowerCase()));
+}
+
 /** Whether the words quote what a cell comes to, with no day, month or plan that the figure is of. */
 const quotesCell = (p: Place, at: number): boolean => {
   const said = sentenceAt(p.text, at);
@@ -287,6 +295,7 @@ export function standingIn(
       return sameThing(c, p, at, rivals) ? [{ place: p, ...at }] : [];
     });
     if (left.length === 0 || left.length > c.pairs.length * MOST || isState(c, left)) return [];
+    if (c.was.k === "name" && bothDefined(after, c)) return [];
     const present = c.was.k === "figure" && left.every((l) => quotesCell(l.place, l.at));
     const quoted = present && rivals.length === 0 && c.pairs.every((x) => x.before.computed === true);
     return [

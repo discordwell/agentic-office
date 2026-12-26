@@ -91,6 +91,18 @@ describe("a value a save changed in some places and left in others", () => {
     ]);
   });
 
+  it("says nothing of a term the rules still define beside the one that took its place in some lines, and names it where they define only the new one", async () => {
+    const rules = (...defined: string[]): string =>
+      wordFile(
+        "Allotment rules.docx",
+        [...defined.map((d) => para(d)), para("A Grower who gives up a plot tells the society."), para("The society may ask a Grower for the key of a plot."), para("A person may apply who is a Grower, or waits for a plot.")].join(""),
+      );
+    const saves = [put("Grower", "Tenant", "gives up"), put("Grower", "Tenant", "may ask")] as const;
+    const TENANT = "“Tenant” means a Grower to whom the Trust lets a plot.";
+    expect(await left(rules("“Grower” means a person who works a plot.", TENANT), ...saves)).toEqual([]);
+    expect(await left(rules(TENANT), ...saves)).toEqual([expect.stringMatching(/^"Grower", changed to "Tenant" in 2 places, still stands in /u)]);
+  });
+
   it("names the title of the file once, by the line that writes it", async () => {
     const file = wordFile(
       "Peat survey.docx",
