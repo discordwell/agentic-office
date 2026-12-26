@@ -17,7 +17,7 @@ type Mark = "break" | "words" | "new page" | "end of section" | "empty";
 
 const isBreak = (p: Piece): boolean => p.k === "object" && p.construct === "break.page" && p.label === "page break";
 /** What a block of the text puts on its page, in order. */
-function marksOf({ body, source }: ViewBlock): Mark[] {
+export function marksOf({ body, source }: ViewBlock): Mark[] {
   if (source.k === "sect") return ["end of section"];
   if (source.k !== "p" || source.para.cell !== undefined || (body.k === "text" && body.cell !== null)) return ["words"];
   const { para, pieces } = source.para;

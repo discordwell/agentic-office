@@ -35,6 +35,7 @@ import { withoutFilled, wordHolding } from "./word-things.ts";
 import { unendedFindings } from "./word-unended.ts";
 import { mostGone, unrecorded } from "./word-kept.ts";
 import { lostWordLevels } from "./word-lost-levels.ts";
+import { lostBreaks } from "./word-lost-breaks.ts";
 import { lostStops } from "./word-lost-stops.ts";
 import { lostTabs } from "./word-lost-tabs.ts";
 import { untrueFindings, goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
@@ -130,6 +131,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
     ...(joined ? [] : overInWord(was, now)),
     ...unrecorded(was, now),
     ...lostStops(was, now),
+    ...(joined || rebuilt.length > 0 ? [] : lostBreaks(was, now, pairs)),
     ...(joined || rebuilt.length > 0 ? [] : lostWordLevels(was, now)),
     ...(joined ? [] : lostTabs(was, now)),
     ...(joined ? [] : straightSigns(wordReadPlaces(was), wordReadPlaces(now))),
