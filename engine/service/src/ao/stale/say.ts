@@ -26,6 +26,7 @@ import { ofLettersIn, type OfLetter } from "./letters.ts";
 import { unkeyedIn, type Unkeyed } from "./keys.ts";
 import { unmarkedIn } from "./marked.ts";
 import { unscaledIn, type Unscaled } from "./scaled.ts";
+import { tonguesApart, type TonguesApart } from "./two-tongues.ts";
 import { worksAstray, type WorkOff } from "./works.ts";
 import { undaysIn } from "./plans.ts";
 import { outOfReach, type OutOfReach } from "./reach.ts";
@@ -279,6 +280,13 @@ function keyUntrue({ place, questions, answers }: Unkeyed): Untrue {
 function scaleUntrue({ place, column, shows, seen, fix, figures }: Unscaled): Untrue {
   const at = where({ place, at: Math.max(0, place.text.indexOf(shows)), text: shows }, column);
   return { key: `scaled ${place.id} ${shows}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.`, figures };
+}
+
+/** A day or an amount of a text in two languages that one of them gives anew. */
+function tonguesUntrue({ place, column, shows, tongue, beside, gives }: TonguesApart): Untrue {
+  const at = where({ place, at: Math.max(0, place.text.indexOf(shows)), text: shows }, column);
+  const seen = `the ${tongue} gives "${shows}" and the ${beside} gives ${gives} now, where both gave the same`;
+  return { key: `tongues ${place.id} ${shows}`, at, seen, fix: "Write it alike in both languages", rank: 1, line: `${at}: ${seen}. Write it alike in both languages.` };
 }
 
 const COLUMN_OFF: Readonly<Record<ColumnOff["kind"], string>> = {
@@ -597,6 +605,7 @@ export function untrueIn(
     ...worksAstray(before, after).map(workUntrue),
     ...unmarkedIn(before, after).map(unsaidUntrue),
     ...unscaledIn(before, after).map(scaleUntrue),
+    ...tonguesApart(before, after, rows).map(tonguesUntrue),
     ...[unkeyedIn(before, after)].flatMap((k) => (k === null ? [] : [keyUntrue(k)])),
     ...outOfReach(before, after, rows).map(reachUntrue),
     ...cited,
