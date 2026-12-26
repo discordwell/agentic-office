@@ -23,6 +23,7 @@ import { columnsOff, type ColumnOff } from "./kept-columns.ts";
 import { unsaidIn, type Unsaid } from "./own-words.ts";
 import { unsaidAcross } from "./across.ts";
 import { ofLettersIn, type OfLetter } from "./letters.ts";
+import { worksAstray, type WorkOff } from "./works.ts";
 import { undaysIn } from "./plans.ts";
 import { outOfReach, type OutOfReach } from "./reach.ts";
 import { namedApartIn, type NamedApart } from "./named-apart.ts";
@@ -255,6 +256,12 @@ const LETTER: Readonly<Record<OfLetter["kind"], string>> = {
 function letterUntrue({ kind, place, at: from, shows, seen }: OfLetter): Untrue {
   const at = where({ place, at: from, text: shows });
   return { key: `letter ${kind} ${place.id} ${shows}`, at, seen: `"${shows}" ${seen}`, fix: LETTER[kind], rank: kind === "closes" ? 3 : 1, line: `"${shows}" in ${at} ${seen}. ${LETTER[kind]}.` };
+}
+
+/** A citation that leads to another work than it did, or to none, and an entry that none leads to. */
+function workUntrue({ kind, place, at: from, shows, seen, fix }: WorkOff): Untrue {
+  const at = where({ place, at: from, text: shows });
+  return { key: `${kind === "uncited" ? "entry" : "works"} ${kind} ${place.id} ${shows}`, at, seen: `"${shows}" ${seen}`, fix, rank: kind === "uncited" ? 3 : 1, line: `"${shows}" in ${at} ${seen}. ${fix}.` };
 }
 
 const COLUMN_OFF: Readonly<Record<ColumnOff["kind"], string>> = {
@@ -560,6 +567,7 @@ export function untrueIn(
     ...unsaidAcross(before, after, rows).filter((u) => !unsaid.some((o) => o.place.id === u.place.id && o.at === u.at) && !reckoned.has(u.place.id)).map(unsaidUntrue),
     ...apartUntrue(namedApartIn(rows.before, rows.after)),
     ...ofLettersIn(before, after).map(letterUntrue),
+    ...worksAstray(before, after).map(workUntrue),
     ...outOfReach(before, after, rows).map(reachUntrue),
     ...cited,
     ...of,
