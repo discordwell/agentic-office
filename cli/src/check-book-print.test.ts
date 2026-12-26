@@ -56,10 +56,10 @@ it("says a sheet too wide for that in landscape, and nothing once it is set so",
   expect(said).toEqual([expect.stringMatching(/only the first of its pages down shows its heading, row 1\. Set it to repeat row 1 on each page \(openpyxl: print_title_rows = "1:1"\)\.$/u)]);
 });
 
-/** Sheet "Outings" with a chart over the cells `to` from A20 on; its frame held by that corner and a size where one is given, in EMU. */
-function charted(to: readonly [number, number], size?: string): string {
+/** Sheet "Outings" with a chart from A20 on, or from another cell, over the cells `to`; its frame held by that corner and a size where one is given, in EMU. */
+function charted(to: readonly [number, number], size?: string, from: readonly [number, number] = [0, 19]): string {
   const s = punts("Outings", 12, FOUR);
-  s.chart = { title: "Rowlocks", from: [0, 19], to, series: [{ name: "Outings!$B$1", cat: "Outings!$A$2:$A$13", val: "Outings!$B$2:$B$13" }], cache: [{ cat: ["Punt 1"], val: [7] }] };
+  s.chart = { title: "Rowlocks", from, to, series: [{ name: "Outings!$B$1", cat: "Outings!$A$2:$A$13", val: "Outings!$B$2:$B$13" }], cache: [{ cat: ["Punt 1"], val: [7] }] };
   const file = byScript(s);
   const byCorner = (xml: string): string => xml.replaceAll("xdr:twoCellAnchor", "xdr:oneCellAnchor").replace(/<xdr:to>.*?<\/xdr:to>/u, size ?? "");
   if (size !== undefined) writeFileSync(file, editedPart(new Uint8Array(readFileSync(file)), "xl/drawings/drawing1.xml", byCorner));
@@ -264,6 +264,18 @@ it("says to move a chart under a table it stands beside, or to narrow the widest
       /^- sheets "Outings" and "Towpath": each prints several pages across, with columns on pages of their own; a page's end cuts the chart of "Outings"\. Move the chart of "Outings" under the cells, to A15\. Make columns B and F \d+ wide in "Towpath" with the text wrapped and no height set on its rows\. Set "Outings" to one page; "Towpath" to one page wide, landscape \(openpyxl: sheet_properties\.pageSetUpPr\.fitToPage = True, for one page wide page_setup\.fitToHeight = 0, for landscape page_setup\.orientation = "landscape"\)\.$/u,
     ),
   ]);
+});
+
+it("names a chart that shrinks a sheet set to one page across to less than half its size, and none that a page holds at a size that reads", async () => {
+  const fitted = (file: string): string => edited(edited(file, SHEET, ...FIT), SHEET, FOOT, `${FOOT}<pageSetup fitToHeight="0"/>`);
+  const beside = (columns: number): string => fitted(charted([5 + columns, 20], undefined, [5, 1]));
+  const said = [expect.stringMatching(/^- sheet "Outings": set to one page across, it prints at about \d\d% of its size, as its chart stands beside its cells\. Move its chart under the cells, to A\d+\.$/u)];
+  expect(await findings(beside(16))).toEqual(said);
+  expect(await findings(beside(4))).toEqual([]);
+  expect(await findings(fitted(charted([4, 35])))).toEqual([]);
+  // The person's own sheet, which printed so before; and one that the change made so.
+  expect(await findings(beside(16), beside(16))).toEqual([]);
+  expect(await findings(beside(16), fitted(charted([4, 35])))).toEqual(said);
 });
 
 it("leaves a text on its line that runs on over empty cells in a column that is to be narrower", async () => {

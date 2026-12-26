@@ -1,7 +1,7 @@
 // How the sheets of a workbook print that are new, or that a change made print otherwise: columns pushed onto a page of
 // their own, a chart or a picture cut by a page's end, one column of notes wider than its paper, whose lines lose their
-// ends (book-past-edge.ts), and a table over several pages with its heading on the first
-// alone. One line a workbook, with the page set-up that mends them in Excel's words and in openpyxl's; a text that alone
+// ends (book-past-edge.ts), a chart beside a table that shrinks one set to a page's width to less than half its size, and
+// a table over several pages with its heading on the first alone. One line a workbook, with the page set-up that mends them in Excel's words and in openpyxl's; a text that alone
 // makes a sheet wide is said apart (book-runs.ts), and so is one that only leaves its frame (book-over-frame.ts). Left alone:
 // - a sheet that printed so before, whose set-up is the person's, but for one that now takes more pages across;
 // - a new sheet that prints as an old one with the same headings did: this month's list as last month's;
@@ -15,7 +15,7 @@ import { pastFirstPage, printEstimate, repeatedRows } from "@agentic-office/serv
 import { isFilled, regionsOf } from "@agentic-office/service/core/regions";
 import { fitsPages, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1 } from "@agentic-office/types";
-import { cureOf, cutIn, type Cure } from "./book-cure.ts";
+import { cureOf, cutIn, READS, type Cure } from "./book-cure.ts";
 import { across, both, facesKnown, isPicture, laid, type Laid } from "./book-laid.ts";
 import { overFrames } from "./book-over-frame.ts";
 import { listed } from "./book-places.ts";
@@ -53,11 +53,18 @@ interface Parted {
   readonly cut: readonly string[];
   /** The one column it prints, "A", where that is wider than its paper; null otherwise. */
   readonly edge: string | null;
+  /** Of a sheet that is set to one page across and that its charts or pictures shrink: the percent it prints at, and what does it, "chart". */
+  readonly small: { readonly at: number; readonly by: string } | null;
   readonly cure: Cure;
 }
 
 /** Whether a text that runs on, and no column of values, makes the sheet print over one page across, in one program at least. */
 const textAlone = (l: Laid): boolean => both(l, (e) => e.bare.wide === 1) || (runsWide(l) && [l.mac, l.office].some((e) => e.bare.wide === 1));
+/** The percent under which nobody reads a print, and how many times larger the sheet would print without what stands beside its cells. */
+const [HALF, LARGER] = [50, 1.4];
+/** Whether the charts or pictures beside its cells shrink a sheet that prints one page across. */
+const shrunk = (l: Laid): boolean =>
+  l.sheet.charts.length > 0 && both(l, (e) => e.across.length === 1 && e.scale < HALF) && printEstimate(l.model, { ...l.sheet, charts: [] }).scale >= l.mac.scale * LARGER;
 const parts = (l: Laid): boolean => both(l, (e) => e.across.length > 1) || both(l, (e) => cutIn(e).length > 0);
 
 /** The columns past the first page, named where all programs break it before the same one; null where only texts or charts pass it. */
@@ -70,12 +77,13 @@ function columnsPast({ model, sheet, mac, office, windows }: Laid): string | nul
   return first === last ? `column ${columnLetters(last)} on a page of its own` : `columns ${columnLetters(first)} to ${columnLetters(last)} on ${pages} of their own`;
 }
 
-/** What a page's end cuts, in both programs: "chart", "2 pictures". */
-function cutsOf({ mac, office }: Laid): string[] {
-  const cut = cutIn(mac).filter((n) => cutIn(office).includes(n));
+/** Charts and pictures by their numbers: "chart", "2 pictures". */
+function framesSaid(all: readonly number[]): string[] {
   const count = (ns: readonly number[], word: string): string[] => (ns.length === 0 ? [] : [ns.length === 1 ? word : `${ns.length} ${word}s`]);
-  return [...count(cut.filter((n) => !isPicture(n)), "chart"), ...count(cut.filter(isPicture), "picture")];
+  return [...count(all.filter((n) => !isPicture(n)), "chart"), ...count(all.filter(isPicture), "picture")];
 }
+/** What a page's end cuts, in both programs. */
+const cutsOf = ({ mac, office }: Laid): string[] => framesSaid(cutIn(mac).filter((n) => cutIn(office).includes(n)));
 
 /** "3 pages across and not 2"; "several" where programs differ. */
 function pagesOf(l: Laid, was: Laid | null): string {
@@ -122,9 +130,16 @@ function pageOf(l: Laid, was: Laid | null): Page | null {
   const edge = pastEdge(l);
   const before = was !== null && (parts(was) || pastEdge(was) !== null);
   const cure = (edge === null && (!parts(l) || byText)) || (before && !wider) || sheet.print.titleCols !== null ? null : edge !== null ? narrower(l, edge) : cureOf(model, sheet);
+  const held = edge === null && !parts(l) && shrunk(l) && (was === null || !shrunk(was)) ? cureOf(model, sheet) : null;
+  if (held !== null) {
+    const by = framesSaid(sheet.charts.map((c) => c.n)).join(" and ");
+    // Its own set-up does where the chart alone is moved.
+    const cure: Cure = !held.turned && printEstimate(model, { ...sheet, charts: held.sheet.charts }).scale >= READS ? { ...held, asIs: true } : held;
+    return { name: sheet.name, parted: { pages: null, columns: null, orTexts: false, fits: false, cut: [], edge: null, small: { at: l.mac.scale, by }, cure }, heading: null };
+  }
   const [columns, cut] = [columnsPast(l), cutsOf(l)];
   const wide = both(l, (e) => e.across.length > 1);
-  const parted = cure === null || (columns === null && cut.length === 0 && edge === null) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, orTexts: l.office.bare.wide === 1, fits: l.windows.across.length === 1, cut, edge, cure };
+  const parted = cure === null || (columns === null && cut.length === 0 && edge === null) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, orTexts: l.office.bare.wide === 1, fits: l.windows.across.length === 1, cut, edge, small: null, cure };
   const lost = was !== null && lostHeading(was.model, was.sheet) !== null;
   const heading = lost ? null : lostHeading(model, parted?.cure.sheet ?? sheet);
   return parted === null && heading === null ? null : { name: sheet.name, parted, heading };
@@ -164,7 +179,8 @@ function setUp(pages: readonly Page[]): string {
 }
 
 /** What the pages of one sheet part: "it prints 2 pages across, with column G on a page of its own and its chart cut by a page's end". */
-function oneSeen({ pages, columns, fits, cut, edge }: Parted): string {
+function oneSeen({ pages, columns, fits, cut, edge, small }: Parted): string {
+  if (small !== null) return `set to one page across, it prints at about ${small.at}% of its size, as its ${small.by} ${/^\d| and /u.test(small.by) ? "stand" : "stands"} beside its cells`;
   if (edge !== null) return `its column ${edge} is wider than its paper, whose edge cuts the ends off its lines in print`;
   const what = [...(columns === null ? [] : [`${columns}${fits ? " (Excel for Windows just fits it)" : ""}`]), ...cut.map((c) => `${/^\d/u.test(c) ? "" : "its "}${c} cut by a page's end`)];
   return `it prints ${pages === null ? "" : `${pages}, `}with ${listed(what)}`;
@@ -175,10 +191,12 @@ function allSeen(pages: readonly Page[]): string[] {
   const wide = pages.filter((p) => p.parted !== null && p.parted.columns !== null);
   const fits = wide.filter((p) => p.parted?.fits === true);
   const edges = pages.flatMap((p) => (p.parted?.edge == null ? [] : [`column ${p.parted.edge} of "${p.name}"`]));
+  const small = pages.flatMap((p) => (p.parted?.small == null ? [] : [`"${p.name}" at about ${p.parted.small.at}%`]));
   const cut = pages.flatMap((p) => (p.parted?.cut ?? []).map((c) => `${/^\d/u.test(c) ? "" : "the "}${c} of "${p.name}"`));
   return [
     ...(wide.length === 0 ? [] : [`${wide.length === pages.length ? "each prints" : `${named(wide)} ${wide.length === 1 ? "prints" : "print"}`} several pages across, with columns${wide.some((p) => p.parted?.orTexts === true) ? " or the ends of texts" : ""} on pages of their own${fits.length === 0 ? "" : ` (Excel for Windows just fits ${named(fits)})`}`]),
     ...(cut.length === 0 ? [] : [`a page's end cuts ${listed(cut)}`]),
+    ...(small.length === 0 ? [] : [`set to one page across, ${listed(small)} of ${small.length === 1 ? "its" : "their"} size, as what stands beside ${small.length === 1 ? "its" : "their"} cells takes room (charts, pictures)`]),
     ...(edges.length === 0 ? [] : [`${listed(edges)} ${edges.length === 1 ? "is wider than its" : "are wider than their"} paper, whose edge cuts the ends off the lines in print`]),
   ];
 }
