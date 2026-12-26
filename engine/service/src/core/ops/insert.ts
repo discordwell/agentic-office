@@ -31,12 +31,13 @@ import {
 import { markupIn } from "./text.ts";
 import { PARAGRAPH_BREAK } from "./diff.ts";
 import { copiesOf, type FieldCopy } from "./field-copy.ts";
-import { rewrittenIn } from "./rewritten.ts";
+import { deletes, rewrittenIn } from "./rewritten.ts";
 import { ownLevel, lineKind, tabLook, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
 import { heldBreak, type HeldBreak } from "./held-break.ts";
 import { breaksAt } from "./section.ts";
 import { blocksProblem, isTableBlock } from "./table-blocks.ts";
+import { frameAround } from "./framed.ts";
 import { rowKeep } from "./table-cells.ts";
 import { resolveTableInsert, type TableInsertPlan } from "./table-insert.ts";
 
@@ -285,8 +286,11 @@ function newBlocks(
     after: op.where === "after",
     rewritten: rewrittenIn(c, t.story.story.part),
   };
-  const named = spot.inCell ? c.wdoc.stories.find((s) => s.scope === t.block.scope)?.named : undefined;
-  const kept = named === undefined ? "" : rowKeep(named, element);
+  const named = c.wdoc.stories.find((s) => s.scope === t.block.scope)?.named;
+  const kept =
+    named === undefined
+      ? ""
+      : `${spot.inCell ? rowKeep(named, element) : ""}${frameAround(named, element, spot.after, (p) => deletes(c, p, spot.part))}`;
   for (const [k, b] of op.blocks.entries()) {
     if (b.section !== undefined) {
       blocks.push({ text: "", like: null, likeAnchor: null, style: null, section: b.section });

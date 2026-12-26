@@ -6,6 +6,7 @@ export { layoutOf, type Layout, type Segment } from "./layout.ts";
 export type { Numbered } from "./plan.ts";
 export { expectSpans } from "./replace.ts";
 export { freshStyles, type FreshStyle } from "./fresh-styles.ts";
+export { frameWords } from "./framed.ts";
 export { formatFactsOf } from "./format-facts.ts";
 export { declaredMarks } from "./format-runs.ts";
 export { keptWhole } from "./table-keep.ts";

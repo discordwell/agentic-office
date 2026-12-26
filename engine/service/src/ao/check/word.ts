@@ -10,6 +10,7 @@ import { apartFindings } from "./word-cells-apart.ts";
 import { chartRowsLeft } from "./chart-left-behind.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { fontFindings } from "./word-fonts.ts";
+import { partedFrames } from "./word-framed.ts";
 import { leftInWord } from "./word-left-behind.ts";
 import { lookFindings } from "./word-looks.ts";
 import { anotherOne, rebuiltFindings, sameFile } from "./word-rebuilt.ts";
@@ -103,6 +104,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
     ...rebuilt,
     ...looks,
     ...apartFindings(was, now, pairs),
+    ...(joined ? [] : partedFrames(was, now, pairs)),
     ...(joined ? [] : bareTables(was, now)),
     ...(joined ? [] : overInWord(was, now)),
     ...unrecorded(was, now),

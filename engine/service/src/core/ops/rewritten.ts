@@ -24,3 +24,16 @@ export function rewrittenIn(c: Context, part: PartName): ReadonlySet<number> {
   }
   return out;
 }
+
+/** Whether the batch deletes paragraph `p` of part `part`, given by its element. */
+export const deletes = (c: Context, p: number, part: PartName): boolean =>
+  (c.batch ?? []).some(
+    (op) =>
+      op.op === "delete_blocks" &&
+      op.targets.some((x) => {
+        const t = locateTarget(c, x.anchor);
+        if (!t.ok || t.value.story.story.part !== part) return false;
+        const { source } = t.value.block;
+        return source.k === "p" && source.para.at === p;
+      }),
+  );
