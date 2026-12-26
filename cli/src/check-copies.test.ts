@@ -1062,7 +1062,8 @@ describe("a second markup of a draft", () => {
     write(join(work, "Lettings, our markup 2.docx"), marked(struck(3, AWAY), NEW));
     expect(stop()).toEqual(QUIET);
     write(join(work, "Lettings, our markup 3.docx"), FIRST + para(HEDGES) + para(LADDERS) + para(AWAY) + NEW + LAST);
-    expect(stop()).toEqual(QUIET);
+    // The new paragraph's end is not put in with its words, and that is all there is to say.
+    expect(stop().text.split("\n").filter((l) => l.startsWith("- "))).toEqual([expect.stringMatching(/^- the paragraph "One year, and five miles\.": its words are put in as a tracked change and its paragraph's end is not/u)]);
   }, SLOW);
 });
 
