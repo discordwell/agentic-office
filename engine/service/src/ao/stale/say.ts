@@ -11,6 +11,7 @@ import { misnamedIn, type FileNames, type Misnamed } from "./named.ts";
 import type { Place } from "./places.ts";
 import { astrayIn, type Astray } from "./pointers.ts";
 import { outrankedIn, type Outranked } from "./ranked.ts";
+import { unsharedIn, type Unshared } from "./shared-out.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
 import { wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unkeptIn, type Unkept } from "./kept-relation.ts";
@@ -157,6 +158,13 @@ function leftUntrue({ place, column, shows, of: [x, y], by, makes, rows, figures
   const [a, b] = rows.map((r) => `"${labelIn(r).trim()}"`);
   const was = by === "less" ? `was ${a} less ${b} and no longer is: ${x} less ${y} makes ${makes}` : `was ${a} and ${b} together and no longer is: ${x} and ${y} make ${makes}`;
   return { key: `sum of two ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.`, figures };
+}
+
+function unsharedUntrue({ rows: [first, last], column, adds, now, places }: Unshared): Untrue {
+  const at = where({ place: first, at: 0, text: "" }, column);
+  const seen = `the rows from it to "${labelIn(last).trim()}" still add up to ${adds}, where ${places.length === 1 ? `${places[0]?.at ?? ""} says` : `${places.length} places say`} "${now}" now`;
+  const fix = "Share out the new figure there, or, if the rows are to stay as they are, name this in your reply";
+  return { key: `shared out ${first.id} ${column}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
 }
 
 /** Rows of a table that one line names. */
@@ -410,6 +418,7 @@ export function untrueIn(
     ...madeAnew([...unmadeIn(before, after), ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),
     ...unleftIn(rows.before, rows.after).map(leftUntrue),
+    ...unsharedIn(rows.before, rows.after, changes).map(unsharedUntrue),
     ...undrawnIn(before, after).map(undrawnUntrue),
     ...together(standing).map(standingUntrue),
     ...astrayUntrue([
