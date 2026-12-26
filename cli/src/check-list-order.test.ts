@@ -1,0 +1,39 @@
+// ao check on a new entry that a change put outside the alphabet its list was in, in a Word file and in a workbook.
+import { afterEach, expect, it } from "vitest";
+import { XSheet } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { removeCopies } from "./testing/files.ts";
+import { para } from "./testing/toc.ts";
+import { wordFile } from "./testing/word.ts";
+
+afterEach(removeCopies);
+
+async function said(now: string, old: string): Promise<string[]> {
+  const { text } = await runAo(["check", now, "--against", old], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- ") && l.includes("order of the alphabet"));
+}
+const BOATS = ["Alder", "Curlew", "Heron", "Kelpie", "Osprey", "Teal", "Wren"];
+
+function berths(...names: readonly string[]): string {
+  const s = new XSheet("Berths");
+  s.line(1, 1, ["Boat", "Length", "Paid"].map((v) => ({ v, s: { font: { bold: true } } })));
+  names.forEach((v, k) => s.line(k + 2, 1, [{ v }, { v: 6 + (k % 4) }, { v: 180 + k * 15 }]));
+  return bookFile("Berths.xlsx", [s]);
+}
+const terms = (...words: readonly string[]): string =>
+  wordFile("Mooring.docx", `${para("What the words mean")}${words.map((w) => `<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>${w}</w:t></w:r><w:r><w:t xml:space="preserve"> means the ${w.toLowerCase()} by the lower quay.</w:t></w:r></w:p>`).join("")}${para("All of it holds until the leaves are down.")}`);
+
+it("names a row put under a list of names, and a word defined after the last", async () => {
+  expect(await said(berths(...BOATS, "Gannet"), berths(...BOATS))).toEqual(['- sheet "Berths", A9: "Gannet" is put after "Wren" in a list that was in the order of the alphabet. Put its row before the one of "Heron".']);
+  expect(await said(terms(...BOATS, "Gannet"), terms(...BOATS))).toEqual(['- the text: "Gannet" is put after "Wren" in a list that was in the order of the alphabet. Put it before "Heron".']);
+});
+
+it("says nothing where the entry stands in its place, is one for a list's end, or the list had no such order", async () => {
+  expect(await said(berths("Alder", "Curlew", "Gannet", ...BOATS.slice(2)), berths(...BOATS))).toEqual([]);
+  expect(await said(terms(...BOATS, "Other boats"), terms(...BOATS))).toEqual([]);
+  const mixed = ["Teal", ...BOATS.slice(0, 5), "Wren"];
+  expect(await said(berths(...mixed, "Gannet"), berths(...mixed))).toEqual([]);
+  const numbered = ["Quay 1", "Quay 2", "Quay 3", "Quay 4", "Quay 5", "Quay 6"];
+  expect(await said(terms(...numbered, "Gate"), terms(...numbered))).toEqual([]);
+});
