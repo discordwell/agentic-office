@@ -12,9 +12,9 @@ import type { BookLook } from "./parts.ts";
 const LONG = 120;
 
 /** Functions nobody asks for one value, but for FILTER, which finds one row too. */
-const LISTS = new Set(["FILTER", "GROUPBY", "HSTACK", "PIVOTBY", "SEQUENCE", "SORT", "SORTBY", "TEXTSPLIT", "TOCOL", "TOROW", "TRANSPOSE", "UNIQUE", "VSTACK"]);
+export const LISTS: ReadonlySet<string> = new Set(["FILTER", "GROUPBY", "HSTACK", "PIVOTBY", "SEQUENCE", "SORT", "SORTBY", "TEXTSPLIT", "TOCOL", "TOROW", "TRANSPOSE", "UNIQUE", "VSTACK"]);
 /** The function that gives the cell its value; past IFERROR and IFNA, the one they guard. */
-const outerOf = (cell: CellModel | undefined): string => /^(?:(?:IFERROR|_xlfn\.IFNA)\()*(?:_xlfn\.)?(?:_xlws\.)?([A-Z]+)\(/iu.exec(cell?.formula?.stored ?? "")?.[1]?.toUpperCase() ?? "";
+export const outerOf = (cell: CellModel | undefined): string => /^(?:(?:IFERROR|_xlfn\.IFNA)\()*(?:_xlfn\.)?(?:_xlws\.)?([A-Z]+)\(/iu.exec(cell?.formula?.stored ?? "")?.[1]?.toUpperCase() ?? "";
 
 /** Whether the file holds a cell's formula for that cell alone; one whose list spreads is marked so. */
 const forOne = ({ formula }: CellModel): boolean => {
