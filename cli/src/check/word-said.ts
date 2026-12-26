@@ -1,7 +1,7 @@
 // What is said of a Word file's pages in words for a file whatever wrote it: a save's notes name the lines of its folder
 // and the words those lines take, which a file changed by a script has none of.
 import { listed, type EmptyPage, type Finding } from "@agentic-office/service/ao/check";
-import type { BodyLine } from "../page-lines.ts";
+import { rowsIn, type BodyLine } from "../page-lines.ts";
 import { quoted, type Laid, type PageNote } from "../page-note.ts";
 import { newSince, type Placed } from "./since.ts";
 
@@ -71,7 +71,16 @@ function leadOf(n: PageNote, laid: Laid): string {
   return `the heading ${drawnAt(laid, heading.anchor)} over it${between === 0 ? "" : ` and the ${between === 1 ? "line" : `${between} lines`} between them`}`;
 }
 
+/** Of a table whose last row a page's end cuts: kept whole, that row would stand on the next page alone. */
+const LAST_CUT = "Keep each row of the table on one page (w:cantSplit), and its first two and its last two rows together (w:keepNext in the paragraphs of the first row and of the last but one)";
+function cutsLast(n: PageNote, { lines, placing }: Laid): boolean {
+  const cut = lines[placing.ends[n.page - 1]?.last ?? -1];
+  const rows = cut?.row === undefined ? [] : rowsIn(lines, cut.row.table);
+  return n.key.startsWith("row ") && rows.length > 2 && cut?.anchor === rows.at(-1);
+}
+
 function fixOf(n: PageNote, laid: Laid): string {
+  if (cutsLast(n, laid)) return LAST_CUT;
   const known = FIXES.find(([is]) => is.test(n.key))?.[1].replace(LEAD, () => leadOf(n, laid));
   if (known !== undefined) return /, without the empty /u.test(n.fix) || n.fix.startsWith("Without the empty") ? `${known}, and take out the empty lines under it` : known;
   // The first way it gives needs no line of a folder.

@@ -252,6 +252,24 @@ describe("ao check on a Word file's pages", () => {
     ]);
   });
 
+  it("keeps the last two rows together where the cut one is the last, which would stand on the next page alone", async () => {
+    const lines = Array.from({ length: 29 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
+    const cell = (...words: readonly string[]): string => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${words.map((w) => para(w)).join("")}</w:tc>`;
+    const duties = ["Prune the trees in winter.", "Pick the fruit in autumn.", "Mend the fences in spring.", "Clear the ditch in summer."];
+    const rows = [cell("Grower") + cell("Duties"), cell("Ines Ode") + cell("Keep the gate."), cell("Marta Lind") + cell(...duties)];
+    const table = (last: string): string => `<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>${rows.map((r) => `<w:tr>${r}</w:tr>`).join("")}${last}</w:tbl>`;
+    const file = (last = ""): string => lettings(`${lines.map((l) => para(l)).join("")}${table(last)}${para("Signed at the gate.")}`);
+    const first = [...lines, "Grower\tDuties", "Ines Ode\tKeep the gate.", `Marta Lind\t${duties[0]}`, `\t${duties[1]}`];
+    const rest = duties.slice(2).map((d) => `\t${d}`);
+    const old = lettings(lines.map((l) => para(l)).join(""));
+    expect(await findings(file(), old, [first, [...rest, "Signed at the gate."]], [lines.slice(0, 28), lines.slice(28)])).toEqual([
+      expect.stringContaining("Keep each row of the table on one page (w:cantSplit), and its first two and its last two rows together (w:keepNext in the paragraphs of the first row and of the last but one)."),
+    ]);
+    // Another row under the cut one goes over with it.
+    const more = `<w:tr>${cell("Tove Berg")}${cell("Count the crates.")}</w:tr>`;
+    expect(await findings(file(more), old, [first, [...rest, "Tove Berg\tCount the crates.", "Signed at the gate."]], [lines.slice(0, 28), lines.slice(28)])).toEqual([expect.stringContaining("and its first row with the one under it")]);
+  });
+
   it("names a cut row beside its table's own name where the table stands under a heading", async () => {
     const lines = Array.from({ length: 28 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
     const cell = (...words: readonly string[]): string => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${words.map((w) => para(w)).join("")}</w:tc>`;
