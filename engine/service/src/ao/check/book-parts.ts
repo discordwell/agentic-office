@@ -10,7 +10,7 @@ import { mediaSign, partAt } from "./media.ts";
 
 const attr = (tag: string, name: string): string => decodeAttribute(new RegExp(`\\s${name}="([^"]*)"`, "u").exec(tag)?.[1] ?? "");
 /** A part's text as it stands: VML may be no well-formed XML. */
-function textOf(doc: OpenDocument, part: string | null): string {
+export function textOf(doc: OpenDocument, part: string | null): string {
   const xml = part === null ? undefined : packagePart(doc, part as PartName)?.xml?.text;
   if (xml !== undefined || part === null) return xml ?? "";
   const read = partBytes(doc, part);

@@ -13,6 +13,7 @@ export { newFaults, unreadXml } from "./opens.ts";
 export { borrowedLooks } from "./book-borrowed.ts";
 export { keepsASheet, sheetsNow, type BookRead } from "./book-things.ts";
 export { lookupsBehind } from "./book-lookups.ts";
+export { noteBoxes } from "./book-note-boxes.ts";
 export { otherColumns } from "./book-other-column.ts";
 export { percentTimes } from "./book-percent-times.ts";
 export { totalsAmong } from "./book-total-among.ts";
