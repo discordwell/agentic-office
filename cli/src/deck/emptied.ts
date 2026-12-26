@@ -66,4 +66,4 @@ export const emptiedNote = (
   e: { readonly share: number; readonly was: number },
   n: number,
 ): string =>
-  `slide ${n}: this session's removals left its content area ${pct(e.share)}% full (${pct(e.was)}% when the deck was opened): fill it from the request, or ask the user what goes there; do not leave it so`;
+  `slide ${n}: this session's removals left its content area ${pct(e.share)}% full (${pct(e.was)}% when the deck was opened): fill it from the request, or ask the user what goes there, unless the request asks for less on it`;
