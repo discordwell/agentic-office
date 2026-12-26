@@ -37,3 +37,19 @@ it("names none whose rows went with the figure, add up to another, or that nothi
   const amounts = PARTS.map(([part = "", , amount = ""]) => [part, amount]);
   expect(await said(plan("£52,000", amounts, "£48,000"), plan("£48,000", amounts))).toEqual([]);
 });
+
+it("names the table of who pays, whose total stayed where the costs and the text went on", async () => {
+  const COSTS: readonly Row[] = [["Crane", "£4,000"], ["Berths", "£3,000"], ["Lamps", "£1,500"], ["Total", "£8,500"]];
+  const PAID: readonly Row[] = [["Members", "£5,500"], ["The harbour fund", "£3,000"], ["Total", "£8,500"]];
+  const plans = (costs: readonly Row[], paid: readonly Row[], total: string): string =>
+    wordFile("Quay.docx", `${para("What the new quay costs.")}${table([["Part", "Cost"], ...costs])}${para("Who pays for it.")}${table([["From", "Amount"], ...paid])}${para(`The members are asked to agree to ${total} in April.`)}`);
+  const was = plans(COSTS, PAID, "£8,500");
+  const dearer = COSTS.map(([part = "", cost = ""]) => [part, cost.replace("1,500", "2,250").replace("8,500", "9,250")]);
+  expect(await said(plans(dearer, PAID, "£9,250"), was)).toEqual([
+    expect.stringMatching(/"Members \| £5,500"\): the rows from it to "The harbour fund" still add up to £8,500, where .* says "£9,250" now\. Share out the new figure there/u),
+  ]);
+  // Who pays went too, or the text alone gives another figure.
+  const more = PAID.map(([from = "", amount = ""]) => [from, amount.replace("3,000", "3,750").replace("8,500", "9,250")]);
+  expect(await said(plans(dearer, more, "£9,250"), was)).toEqual([]);
+  expect(await said(plans(COSTS, PAID, "£9,250"), was)).toEqual([]);
+});
