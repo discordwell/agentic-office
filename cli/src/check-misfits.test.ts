@@ -25,6 +25,7 @@ it.each<[was: string, now: string, words: string]>([
   ["There is an 8-week wait for the shed.", "There is an 6-week wait for the shed.", `"There is an 6-week wait for" (needs "a")`],
   ["This is the 2nd meeting.", "This is the 3nd meeting.", `"This is the 3nd meeting." (3rd)`],
   ["The class takes 2 hours.", "The class takes 1 hours.", `"class takes 1 hours." (one alone)`],
+  ["Of the 4 boats two are let.", "Of the 1 boats two are let.", `"Of the 1 boats two are let." (one alone)`],
   ["The club has 1 boat, and boats are dear.", "The club has 3 boat, and boats are dear.", `"The club has 3 boat, and boats are" (several)`],
 ])("names what does not fit: %s", async (was, now, words) => {
   expect(await said(rules(now), rules(was))).toEqual([line("the text", words)]);
@@ -32,6 +33,8 @@ it.each<[was: string, now: string, words: string]>([
 
 it.each<[was: string, now: string]>([
   ["Phase 2 beds are let to the club.", "Phase 1 beds are let to the club."],
+  ["Race 1 uses the short course and Race 2 uses the long one.", "Race 1 uses the long course and Race 2 uses the short one."],
+  ["We row twice: race 1 starts at the shed, and race 2 starts at the quay.", "We row twice: race 1 starts at the quay, and race 2 starts at the shed."],
   ["The boat is for a grower.", "The boat is for a user, a one-off, a European, an honest man and a unit."],
   ["The club has a 6 m boat, 12st 4lb of rope and 2 series of races.", "The club has an 8 m boat, 13st 4lb of rope and 1 series of races."],
   ["Block B opens and point a is the gate.", "Block A opens and point a is the gate, with option a or b."],

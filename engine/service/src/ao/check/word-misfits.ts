@@ -64,18 +64,29 @@ const NAMED = /(?<!\p{L})(?:table|phase|level|stage|group|category|class|type|zo
 const MANY = /(?<![\p{L}\d.,/£$€–-])1 (?<noun>\p{Ll}{2,}s)(?![\p{L}’'-])/gu;
 const ONE = /(?<![\p{L}\d.,/£$€–-])(?<n>[2-9]|[1-9]\d+) (?<noun>\p{Ll}{3,})(?=$|[.,;:)]| (?:is|are|was|were|in|of|and|or|at|on|to|with|a|per|each|before|after)(?!\p{L}))/gu;
 
+const SMALL = /^(?:the|an?|of|with|for|and|or|in|at|on|only|just|we|you|they|has|have|had|from|by|to|these|those|our|your|their|its|this|all|about|up|is|are|than|plus|another)$/iu;
+/** Whether a number is the name of what stands before it, "Run 1 uses the shed": by a capital, or as the texts number several so. */
+function isLabelled(before: string, texts: readonly string[]): boolean {
+  const word = /(\p{L}+) $/u.exec(before)?.[1];
+  if (word === undefined || SMALL.test(word)) return false;
+  if (/^\p{Lu}/u.test(word)) return true;
+  const numbers = new Set(texts.flatMap((t) => [...t.matchAll(new RegExp(`(?<!\\p{L})${word} (\\d+)(?![\\d.,]*\\d)`, "giu"))].map((m) => m[1])));
+  return numbers.size > 1;
+}
+
 /** A number that became one, or several, before a noun that stayed: "1 boats", "3 boat"; by the old texts, where it fitted. */
 export function countsSince(text: string, was: readonly string[], all: readonly string[]): Misfit[] {
   const isTime = (noun: string): boolean => new RegExp(`^(?:${TIMES})s?$`, "u").test(noun);
+  const isName = (noun: string, at: number): boolean => NAMED.test(text.slice(0, at)) || (!isTime(noun) && isLabelled(text.slice(0, at), [...was, ...all]));
   const many = [...text.matchAll(MANY)].flatMap((m): Misfit[] => {
     const noun = m.groups?.["noun"] ?? "";
-    if (SAME.test(noun) || NAMED.test(text.slice(0, m.index)) || !(isTime(noun) || isEnglish(text))) return [];
+    if (SAME.test(noun) || isName(noun, m.index) || !(isTime(noun) || isEnglish(text))) return [];
     const before = new RegExp(`(?<![\\p{L}\\d.,/])(?!1 )\\d+ ${noun}(?!\\p{L})`, "u");
     return was.some((t) => before.test(t)) ? [{ at: m.index, found: m[0], right: "one alone" }] : [];
   });
   const one = [...text.matchAll(ONE)].flatMap((m): Misfit[] => {
     const noun = m.groups?.["noun"] ?? "";
-    if (/s$/u.test(noun) || NAMED.test(text.slice(0, m.index)) || !(isTime(noun) || isEnglish(text))) return [];
+    if (/s$/u.test(noun) || isName(noun, m.index) || !(isTime(noun) || isEnglish(text))) return [];
     const [before, several] = [new RegExp(`(?<![\\p{L}\\d.,/])(?:1|one|an?) ${noun}(?!\\p{L})`, "iu"), new RegExp(`(?<!\\p{L})${noun}s(?!\\p{L})`, "iu")];
     return was.some((t) => before.test(t)) && (isTime(noun) || all.some((t) => several.test(t))) ? [{ at: m.index, found: m[0], right: "several" }] : [];
   });
