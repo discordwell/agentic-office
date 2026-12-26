@@ -17,6 +17,7 @@ import { holesLeft } from "./pdf-holes.ts";
 import { innerStreams } from "./pdf-inner-streams.ts";
 import { leftWords } from "./pdf-left-words.ts";
 import { linesCross } from "./pdf-lines-through.ts";
+import { bareFonts } from "./pdf-bare-fonts.ts";
 import { newFrames } from "./pdf-link-frames.ts";
 import { lostMinus } from "./pdf-lost-minus.ts";
 import { setOverPage } from "./pdf-notes.ts";
@@ -50,6 +51,7 @@ const answersOf = ({ model }: PdfRead): Place[] =>
 /** The finders in files of their own, a line each. */
 const FINDERS: readonly Finder<PdfLook>[] = [
   undrawnTicks,
+  bareFonts,
   answeredBeside,
   pagesAskew,
   pageNumbers,

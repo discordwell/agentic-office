@@ -116,7 +116,7 @@ const PAINT = new Set([...PATHS, "sh", "EI"]);
 const DEEP = 8;
 
 /** A name as the resources hold it, its #xx escapes read. */
-const nameRead = (name: string): string =>
+export const nameRead = (name: string): string =>
   name.replace(/#([\da-f]{2})/giu, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
 
 const nums = (ops: readonly Token[]): number[] => ops.flatMap((t) => (t.t === "num" ? [t.v] : []));
