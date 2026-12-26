@@ -66,6 +66,56 @@ it("names the footnotes of one that are the other's there", async () => {
   expect(await crossed("Both.docx")).toEqual([expect.stringMatching(/^- Boats\.docx: its footnote "A gift of the mill\." is not in this file: Orchard\.docx's stands in its place/u)]);
 });
 
+const point = (words: string, list = 50): string => `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${list}"/></w:numPr></w:pPr><w:r><w:t>${words}</w:t></w:r></w:p>`;
+/** A file of this body whose lists by these numbers mark their items so. */
+function marked(body: string, by: Readonly<Record<number, readonly [string, string]>>): string {
+  const file = wordFile("Marked.docx", body);
+  const defs = Object.entries(by);
+  editStyles(
+    file,
+    (xml) =>
+      xml
+        .replace(/(?=<w:num )|(?=<\/w:numbering>)/u, defs.map(([id, [fmt, text]]) => `<w:abstractNum w:abstractNumId="9${id}"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/></w:lvl></w:abstractNum>`).join(""))
+        .replace("</w:numbering>", `${defs.map(([id]) => `<w:num w:numId="${id}"><w:abstractNumId w:val="9${id}"/></w:num>`).join("")}</w:numbering>`),
+    "/word/numbering.xml",
+  );
+  return file;
+}
+const [STEPS, THINGS] = [["Lock the gate", "Hang up the key", "Tell the miller"], ["Two oars", "A bailer", "Six yards of rope"]];
+const [NUMBERS, BULLETS, LETTERS] = [["decimal", "%1."] as const, ["bullet", "•"] as const, ["lowerLetter", "%1)"] as const];
+const points = (words: readonly string[], list = 50): string => words.map((w) => point(w, list)).join("");
+
+it("names a list of one that shows the other's numbers, or no mark, and leaves its count to that", async () => {
+  const head = (words: string): string => para(words, "Heading1");
+  copyFileSync(marked(`${head("The orchard")}${RULES}${points(STEPS)}`, { 50: NUMBERS }), at("Orchard.docx"));
+  copyFileSync(marked(`${head("The boats")}${BOATS}${points(THINGS)}`, { 50: BULLETS }), at("Boats.docx"));
+  request();
+  const both = (list = 50): string => `${head("The orchard")}${RULES}${points(STEPS)}${head("The boats")}${BOATS}${points(THINGS, list)}`;
+  const lists = async (): Promise<string[]> => (await runAo(["check", at("Both.docx")], envOf())).text.split("\n").filter((l) => /its list from|goes on counting/u.test(l));
+  copyFileSync(marked(both(), { 50: NUMBERS }), at("Both.docx"));
+  expect(await lists()).toEqual([`- Boats.docx: its list from "Two oars" shows "4." here where it had a bullet, as the number its paragraphs name it by (w:numId) means another list there, or none. ${MEND}`]);
+  // The other way about, its numbers are bullets there.
+  copyFileSync(marked(both(), { 50: BULLETS }), at("Both.docx"));
+  expect(await lists()).toEqual([expect.stringContaining('- Orchard.docx: its list from "Lock the gate" shows a bullet here where it had "1.", as')]);
+  copyFileSync(marked(both(), {}), at("Both.docx"));
+  expect(await lists()).toEqual([expect.stringContaining('shows no mark here where it had "1."'), expect.stringContaining("shows no mark here where it had a bullet")]);
+  // With a number of its own, and with marks that are neither file's, which somebody gave it.
+  copyFileSync(marked(both(51), { 50: NUMBERS, 51: BULLETS }), at("Both.docx"));
+  expect(await lists()).toEqual([]);
+  copyFileSync(marked(both(), { 50: LETTERS }), at("Both.docx"));
+  expect((await lists()).filter((l) => l.includes("its list from"))).toEqual([]);
+});
+
+it("says nothing of a list that a later version of the same file marks so", async () => {
+  copyFileSync(marked(`${RULES}${points(STEPS)}`, { 50: BULLETS }), at("Rules 1.docx"));
+  copyFileSync(marked(`${RULES}${points(STEPS)}`, { 50: NUMBERS }), at("Rules 2.docx"));
+  copyFileSync(marked(`${BOATS}${points(THINGS, 60)}`, { 60: BULLETS }), at("Boats.docx"));
+  request();
+  copyFileSync(marked(`${RULES}${points(STEPS)}${BOATS}${points(THINGS, 60)}`, { 50: NUMBERS, 60: BULLETS }), at("Both.docx"));
+  expect((await runAo(["check", at("Both.docx")], envOf())).text).not.toContain("its list from");
+});
+
 it("holds every model's turn", () => {
+  expect(isSure({ key: "crossed lists Boats.docx", rank: 0 })).toBe(true);
   expect(isSure({ key: "crossed Boats.docx", rank: 0 })).toBe(true);
 });

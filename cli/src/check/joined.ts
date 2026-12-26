@@ -49,3 +49,8 @@ export function crossedOf(olds: readonly Old[], bytes: Uint8Array): readonly Fin
   if (now === undefined || docs.length < olds.length) return [];
   return crossedInJoin(docs.map((doc, k) => ({ doc, name: olds[k]?.said === AS_IT_CAME ? "this file" : (olds[k]?.said ?? "") })), now);
 }
+
+/** What was found but for a list that goes on counting, where one crossed over: it goes on by the number it is named by. */
+export function lessCrossed(found: readonly Finding[], crossed: readonly Finding[]): readonly Finding[] {
+  return crossed.some((f) => f.key.startsWith("crossed lists ")) ? found.filter((f) => !f.key.startsWith("counting on ")) : found;
+}

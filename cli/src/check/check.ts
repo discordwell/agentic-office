@@ -14,7 +14,7 @@ import { bookParts } from "./book.ts";
 import { asTurnLeft, copiesFor, wasTold } from "./copy-of.ts";
 import { deckParts } from "./deck.ts";
 import { lessGiven } from "./given.ts";
-import { againstSource, crossedOf, together, type Old } from "./joined.ts";
+import { againstSource, crossedOf, lessCrossed, together, type Old } from "./joined.ts";
 import { keepsSheetOf } from "./kept-sheet.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import { lessMadeBefore } from "./own-made.ts";
@@ -67,11 +67,12 @@ export async function* checked(kind: FileKind, old: Uint8Array | null, bytes: Ui
 /** The same against each document that it was joined from. */
 async function* checkedJoined(kind: FileKind, olds: readonly Old[], bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
   const checks = olds.map((old) => PARTS_OF[kind](old.bytes, bytes, env, limit, true));
+  const crossed = kind === "docx" ? crossedOf(olds, bytes) : [];
   for (const part of PARTS[kind].keys()) {
     const each: (readonly Finding[] | null)[] = [];
     for (const parts of checks) each.push(limit.left() > 0 ? ((await parts[part]?.()) ?? null) : null);
     const all = together(olds, each);
-    const found = all === null || kind !== "docx" || part > 0 ? all : [...crossedOf(olds, bytes), ...all];
+    const found = all === null ? null : [...(part === 0 ? crossed : []), ...lessCrossed(all, crossed)];
     yield { part, found: found === null ? null : await lessGiven(found, olds.map((o) => o.bytes), env, limit) };
   }
 }
