@@ -3,10 +3,11 @@
 // paragraph after £480 a year, "Of these 9 are skiffs and 5 are gigs" under the number of all. Certain, as the figures
 // made each other before; no two are held together that did not.
 import { figuresIn, type FigureIn } from "./figures.ts";
-import { apartTold, inTimesApart, partsTold } from "./in-step.ts";
+import { apartTold, clocksIn, inTimesApart, longIn, partsTold } from "./in-step.ts";
 import type { Unsaid } from "./own-words.ts";
+import { WORKED_OUT } from "./worked-out.ts";
 import { labelOf, sentenceAt, type Place } from "./places.ts";
-import { is, money, partedIn, periodsWithin, type Read, type Told, type Twice } from "./said-twice.ts";
+import { COUNTS, is, money, numberOf, partedIn, periodsWithin, type Read, type Told, type Twice } from "./said-twice.ts";
 import { isAsLong, lengthLike, momentsIn, stretchesIn, type Moment, type Stretch } from "./spans.ts";
 
 /** The most paragraphs that are read as one passage, and the most amounts of one that can be told apart. */
@@ -75,8 +76,56 @@ const ofThese: Read = (text) => {
   return [{ sides: [{ text: `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`, at: first.at }, whole], agrees: () => sum === Number(whole.n), makes: () => String(sum) }];
 };
 
+/** Words by which a stretch is no part of the time between two days: "reply within 5 days", "5 days' notice". */
+const [WITHIN, APIECE] = [/(?<!\p{L})(?:within|every|up to|at least|at most|first|last|next|after|before|allow|about|over|under|than|minimum(?: of)?|maximum(?: of)?|each|per) $/iu, /^['’]?s? (?:before|after|notice|in advance|a week|each|per|later|earlier|of the week)(?!\p{L})/iu];
+/** Two days, and in another sentence how long it is from the one to the other: "Four nights at the inn cost £320". */
+const theTime: Read = (text) => {
+  const [days, longs] = [momentsIn(text), stretchesIn(text)];
+  const [[a, b], [long]] = [days, longs];
+  if (a === undefined || b === undefined || long === undefined || days.length !== 2 || longs.length !== 1 || !a.hasYear || a.n >= b.n) return [];
+  if (long.of === "month" || long.of === "year" || long.n < 2) return [];
+  if ([a, b].every((d) => sentenceOf(text, d.at) === sentenceOf(text, long.at)) || WITHIN.test(text.slice(0, long.at)) || APIECE.test(text.slice(long.at + long.text.length))) return [];
+  return [{ sides: [{ text: `${a.text} to ${b.text}`, at: a.at }, long], agrees: () => isAsLong(a.n, b.n, long), makes: () => lengthLike(a.n, b.n, long) }];
+};
+const timeTold: Told = (from, now, makes) => ({ was: `the time from ${from}`, now: `from ${now} it is ${makes}` });
+
+const [STARTS_AT, ENDS_AT] = [/(?<!\p{L})(?:starts?|begins?|leaves?|sails?|opens?|from|kick.off)(?!\p{L})/iu, /(?<!\p{L})(?:ends?|ending|finish\p{L}*|until|till|back|over|clos\p{L}*|arriv\p{L}*)(?!\p{L})/iu];
+/** A start in one sentence, and in the next how long it runs and when it ends: "It runs for two hours and ends at 9.30 pm". */
+const itRuns: Read = (text) => {
+  const [times, long] = [clocksIn(text), longIn(text)];
+  const end = times.at(-1);
+  if (long === null || end === undefined || times.length < 2 || times.length > 4 || !/(?<!\p{L})(?:runs?|lasts?|takes?|goes on|going on)(?: for)? $/iu.test(text.slice(0, long.at))) return [];
+  const own = sentenceOf(text, long.at);
+  if (sentenceOf(text, end.at) !== own || !ENDS_AT.test(text.slice(own, end.at))) return [];
+  return times.slice(0, -1).flatMap((from): Twice[] => {
+    if (from.at > long.at || !STARTS_AT.test(text.slice(sentenceOf(text, from.at), from.at))) return [];
+    const by = end.n - from.n;
+    return [{ sides: [{ text: `${from.text} to ${end.text}`, at: from.at }, long], agrees: () => by === long.n, makes: () => (by <= 0 ? `not ${long.text}` : by % 30 === 0 && by >= 60 ? `${by / 60} hour${by === 60 ? "" : "s"}` : `${by} minutes`) }];
+  });
+};
+
+const EACH = /(?<!\p{L})(?:each|every|per) (?<of>\p{Ll}{3,})/giu;
+const AMOUNT = /(?<![\p{L}\p{N}.,/-])(?<cur>[£$€])?(?<n>\d[\d,]*(?:\.\d+)?)(?:[ -](?<unit>\p{Ll}+))?/gu;
+/** So many groups, what each has, and what they have together: "seven groups", "Each group has 6 minutes, so the round takes 42 minutes". */
+const ofEach: Read = (text) =>
+  [...text.matchAll(EACH)].flatMap((each): Twice[] => {
+    const of = each.groups?.["of"] ?? "";
+    const own = sentenceOf(text, each.index);
+    const many = [...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}.,/£$€-])(?<n>\\d+|${COUNTS}) (?:\\p{Ll}+ )?${of}(?:e?s)(?!\\p{L})`, "giu"))];
+    const [count] = many;
+    const n = count === undefined ? 0 : Number(count.groups?.["n"]) || (numberOf(count.groups?.["n"] ?? "") ?? 0);
+    if (count === undefined || many.length > 1 || n < 2 || sentenceOf(text, count.index) === own) return [];
+    const amounts = [...text.matchAll(AMOUNT)]
+      .filter((m) => m.index !== count.index && sentenceOf(text, m.index) === own)
+      .map((m) => ({ text: m[0].trim(), at: m.index, n: Number((m.groups?.["n"] ?? "").replaceAll(",", "")), unit: m.groups?.["cur"] ?? (m.groups?.["unit"] ?? "").replace(/s$/u, "") }));
+    const [one, all, ...more] = amounts;
+    if (one === undefined || all === undefined || more.length > 0 || one.unit !== all.unit || one.unit === "") return [];
+    const makes = Math.round(n * one.n * 100) / 100;
+    return [{ sides: [{ text: `${count[0]} with ${one.text}`, at: one.at }, all], agrees: () => makes === all.n, makes: () => all.text.replace(/\d[\d,]*(?:\.\d+)?/u, money(makes, "1,000")) }];
+  });
+
 /** What the first of the two makes the second. */
-const MADE: readonly (readonly [Read, Told])[] = [[ofPrice, is], [theRest, is], [ofThese, partsTold], [inTimesApart, apartTold]];
+const MADE: readonly (readonly [Read, Told])[] = [[theTime, timeTold], [ofEach, is], [ofPrice, is], [theRest, is], [ofThese, partsTold], [inTimesApart, apartTold], [itRuns, timeTold], ...WORKED_OUT];
 const SAID: readonly (readonly [Read, Told])[] = [[periodsWithin(AWAY), is]];
 
 /** Places that follow one another, as one text, before a save and after it. */
@@ -198,11 +247,52 @@ function byTerms(before: readonly Place[], after: readonly Place[]): Unsaid[] {
   });
 }
 
+const [EARLIER, LATER] = [/^ (?:before|earlier|ahead)(?!\p{L})/iu, /^ (?:after|later)(?!\p{L})/iu];
+interface Counted {
+  readonly place: Place;
+  readonly day: Moment;
+  readonly long: Stretch;
+  readonly isBefore: boolean;
+}
+/** The lines of a plan that count from one day: "Six weeks before (1 May 2027): book the band". */
+function countedIn(places: readonly Place[]): Counted[] {
+  return places.flatMap((place): Counted[] => {
+    if (place.kind === "unseen" || place.kind === "running" || isReckoned(place) || place.text.length > 300) return [];
+    const [[day, ...days], [long, ...longs]] = [momentsIn(place.text), stretchesIn(place.text)];
+    if (day === undefined || long === undefined || days.length > 0 || longs.length > 0) return [];
+    const rest = place.text.slice(long.at + long.text.length);
+    return EARLIER.test(rest) || LATER.test(rest) ? [{ place, day, long, isBefore: EARLIER.test(rest) }] : [];
+  });
+}
+const fitsFrom = (c: Counted, n: number): boolean => (c.isBefore ? isAsLong(c.day.n, n, c.long) : isAsLong(n, c.day.n, c.long));
+/** Days that a plan counts from one other, two of them or more, where that one or one of them is another now. */
+function byCounts(before: readonly Place[], after: readonly Place[]): Unsaid[] {
+  const olds = countedIn(before);
+  if (olds.length < 2) return [];
+  const [own, news] = [new Set(olds.map((c) => c.place.id)), new Map(countedIn(after).map((c) => [c.place.id, c]))];
+  const now = new Map(after.map((p) => [p.id, p]));
+  const anchors = before.filter((p) => !own.has(p.id) && p.kind !== "unseen").flatMap((place) => momentsIn(place.text).map((day, k) => ({ place, day, k })));
+  const anchor = anchors.find(({ day }) => olds.every((c) => fitsFrom(c, day.n)));
+  const place = anchor === undefined ? undefined : now.get(anchor.place.id);
+  const day = place === undefined || anchor === undefined ? undefined : momentsIn(place.text)[anchor.k];
+  if (anchor === undefined || day === undefined || momentsIn(anchor.place.text).length !== momentsIn(place?.text ?? "").length) return [];
+  const off = olds.flatMap((c) => { const is = news.get(c.place.id); return is === undefined || fitsFrom(is, day.n) ? [] : [{ was: c, is }]; });
+  const [first] = off;
+  if (first === undefined) return [];
+  const { was, is } = first;
+  const [from, to] = is.isBefore ? [is.day.n, day.n] : [day.n, is.day.n];
+  const more = off.length === 1 ? "" : `; ${off.length - 1} more ${off.length === 2 ? "day is" : "days are"} off so`;
+  const way = is.isBefore ? "before" : "after";
+  const isMoved = day.n !== anchor.day.n;
+  const makes = from > to ? `it is not ${way} ${day.text}` : `it is ${lengthLike(from, to, is.long)} ${way} ${day.text}`;
+  return [{ place: is.place, at: is.day.at, shows: is.day.text, was: isMoved ? `${was.long.text.toLowerCase()} ${way} ${anchor.day.text}` : `"${was.day.text}"`, now: `${makes} now, not ${is.long.text.toLowerCase()}${more}`, figures: [is.day.text, ...(isMoved ? [day.text] : [])] }];
+}
+
 /**
  * What the sentences, paragraphs and rows of a text made of each other before a save, and do not make now. `rows`: of a
  * workbook, whose places are single cells, its whole rows.
  */
 export function unsaidAcross(before: readonly Place[], after: readonly Place[], rows: { readonly before: readonly Place[]; readonly after: readonly Place[] } = { before, after }): Unsaid[] {
-  const all = [...byPassages(new Map(rows.before.map((p) => [p.id, p])), rows.after), ...byTerms(rows.before, rows.after)];
+  const all = [...byPassages(new Map(rows.before.map((p) => [p.id, p])), rows.after), ...byTerms(rows.before, rows.after), ...byCounts(rows.before, rows.after)];
   return [...new Map(all.map((u) => [`${u.place.id} ${u.at}`, u])).values()];
 }

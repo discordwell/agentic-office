@@ -38,6 +38,8 @@ const ONES = "zero one two three four five six seven eight nine ten eleven twelv
 const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
 const SCALES: ReadonlyMap<string, number> = new Map([["hundred", 100], ["thousand", 1000], ["million", 1_000_000]]);
 const WORD = `(?:${[...ONES, ...TENS, ...SCALES.keys()].join("|")})`;
+/** Two to nineteen in words, as a pattern. */
+export const COUNTS: string = ONES.slice(2).join("|");
 const NUMBER_WORDS = new RegExp(`(?<!\\p{L})${WORD}(?:(?:[ -]| and )${WORD})*(?!\\p{L})`, "giu");
 
 /** The number that words say, "four hundred and fifty"; null for words that say none. */
@@ -71,7 +73,7 @@ const inWords: Read = (text) =>
     return [{ sides, agrees: () => Number(f.n) === n, makes: () => "" }];
   });
 
-type Unit = readonly [of: string, by: readonly number[]];
+export type Unit = readonly [of: string, by: readonly number[]];
 const UNITS: readonly (readonly [words: string, unit: Unit])[] = [
   ["mm|millimet(?:re|er)s?", ["length", [0.001]]], ["cm|centimet(?:re|er)s?", ["length", [0.01]]], ["km|kilomet(?:re|er)s?", ["length", [1000]]], ["m|met(?:re|er)s?", ["length", [1]]],
   ["inch(?:es)?", ["length", [0.0254]]], ["ft|foot|feet", ["length", [0.3048]]], ["yards?|yd", ["length", [0.9144]]], ["miles?|mi", ["length", [1609.344]]],
@@ -88,13 +90,13 @@ const SAME = /^,? ?(?:\(|\/|=|≈|or) ?(?:about |around |roughly |approx\.? |ca\
 /** The share by which two measures miss each other that no rounding makes. */
 const OFF = 0.06;
 
-interface Measure extends Side {
+export interface Measure extends Side {
   readonly n: number;
   readonly digits: number;
   readonly unit: Unit;
   readonly name: string;
 }
-const measuresIn = (text: string): Measure[] =>
+export const measuresIn = (text: string): Measure[] =>
   [...text.matchAll(MEASURE)].flatMap((m): Measure[] => {
     const [, unit] = UNITS.find((_, k) => m.groups?.[`u${k}`] !== undefined) ?? [];
     const n = (m.groups?.["n"] ?? "").replace(/,/gu, "");
@@ -242,16 +244,20 @@ const inClock: Read = (text) => {
 
 const YEAR = /(?<![\d.,/-])(?:1[5-9]|20)\d\d(?![\d%]|[.,/-]\d)/gu;
 const AGE = new RegExp(`(?<![\\d.,])(?<n>\\d{1,3}|(?:${TENS.join("|")})(?:[ -](?:${ONES.slice(1, 10).join("|")}))?|${ONES.slice(2).join("|")})[ -]years?(?!\\p{L})`, "giu");
+/** "Turns 40", "their 40th birthday". */
+const TURNS = /(?<!\p{L})(?:turn(?:s|ed|ing)?|aged) (?<n>\d{1,3})(?![\d%]|[.,/-]\d| (?:years?|per))|(?<![\d.,])(?<o>\d{1,3})(?:st|nd|rd|th) (?:birthday|anniversary|jubilee)/giu;
 /** Two years and how many lie between them: "built in 1987 and 40 years old in 2027". */
 const inYears: Read = (text) => {
-  const [years, ages] = [[...text.matchAll(YEAR)], [...text.matchAll(AGE)]];
+  const [years, turns] = [[...text.matchAll(YEAR)], [...text.matchAll(TURNS)]];
+  const ages = turns.length > 0 ? turns : [...text.matchAll(AGE)];
   const [[a, b], [age]] = [years, ages];
   // Two whole dates and the years between them are a stretch of days (own-words.ts).
   if (years.length !== 2 || ages.length !== 1 || datesIn(text).length > 0 || a === undefined || b === undefined || age === undefined) return [];
   const by = Math.abs(Number(a[0]) - Number(b[0]));
-  const n = Number(age.groups?.["n"]) || (numberOf(age.groups?.["n"] ?? "") ?? 0);
+  const said = age.groups?.["o"] ?? age.groups?.["n"] ?? "";
+  const n = Number(said) || (numberOf(said) ?? 0);
   // "A five-year loan", "5 years of free mooring" beside a plan of five years.
-  if (!/^(?:$|[).,;]| (?:old|later|on|long|from|apart|since|after|between)(?!\p{L}))/u.test(text.slice(age.index + age[0].length))) return [];
+  if (turns.length === 0 && !/^(?:$|[).,;]| (?:old|later|on|long|from|apart|since|after|between)(?!\p{L}))/u.test(text.slice(age.index + age[0].length))) return [];
   return [{ sides: [{ text: `${a[0]} to ${b[0]}`, at: a.index }, { text: age[0], at: age.index }], agrees: (from) => (from === null ? by === n : Math.abs(by - n) <= 1), makes: () => `${by} years` }];
 };
 

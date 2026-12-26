@@ -1,11 +1,15 @@
 // What a column of a table held in all its rows before a save, and no longer does: shares that came to 100%, a number
-// that no two rows had, rows in the order of their days or counted one by one, and an end that is not before its start.
+// that no two rows had, rows in the order of their days or counted one by one, an end that is not before its start,
+// bounds of which each began where the one before it ended, and names of which none stood twice in a round.
 // Certain, since each of them was so in every row; the save may have meant to end it, so each is told to be looked at.
+import { bandsUnkept } from "./bands.ts";
+import { onceUnkept } from "./once-each.ts";
 import type { Place } from "./places.ts";
 import { momentsIn, orderIn } from "./spans.ts";
+import { cellOf, newOf, underSaid, type Table } from "./table-columns.ts";
 
 export interface ColumnOff {
-  readonly kind: "shares" | "twice" | "turned" | "order" | "counted";
+  readonly kind: "shares" | "twice" | "turned" | "order" | "counted" | "bands" | "once";
   /** The row and the column where it shows, and the words there. */
   readonly place: Place;
   readonly column: number;
@@ -20,12 +24,6 @@ const [ROWS, IN_ORDER] = [3, 4];
 /** Rows past which a table is a store of its own. */
 const STORE = 2000;
 
-interface Table {
-  readonly heads: readonly string[];
-  readonly body: readonly Place[];
-}
-
-const cellOf = (p: Place, k: number): string => (p.cells?.[k] ?? "").trim();
 const TOTAL = /^(?:(?:grand |sub)?totals?|sum|all|gesamt|summe|total général)(?!\p{L})/iu;
 const isTotal = (p: Place): boolean => (p.cells ?? []).some((c) => TOTAL.test(c.trim()));
 
@@ -63,15 +61,10 @@ function sharesUnkept(was: Table, now: Table, k: number): ColumnOff[] {
   const shows = cellOf(at, k);
   return [{ kind: "shares", place: at, column: k, shows, seen: `the shares ${underSaid(now, k)} came to 100% and come to ${Number((sumOf(is) / WHOLE).toFixed(2))}% now`, figures: now.body.map((p) => cellOf(p, k)) }];
 }
-const underSaid = (t: Table, k: number): string => (t.heads[k] === undefined || t.heads[k] === "" ? "in this column" : `under "${t.heads[k]}"`);
 
 const NUMBERED = /^(?:(?:\p{L}+\.? )?(?:no|nr|num|number|nummer|ref|reference|id|code)\.?|#|n[°º]|№)$/iu;
 const BARE = /^(\d{1,4})[.)]?$/u;
 const CODE = /^(?=\S*\d)[\p{Lu}\d]{1,8}(?:[-–/.][\p{Lu}\d]{1,8}){0,3}$/u;
-const newOf = (was: Table, now: Table, k: number): ReadonlySet<Place> => {
-  const had = new Map(was.body.map((p) => [p.id, cellOf(p, k)]));
-  return new Set(now.body.filter((p) => had.get(p.id) !== cellOf(p, k)));
-};
 const isFirst = (t: Table, k: number): boolean => t.body.every((p) => (p.cells ?? []).slice(0, k).every((c) => c.trim() === ""));
 
 /** Rows counted 1, 2, 3 of which a new one leaves a number out. */
@@ -184,6 +177,6 @@ function tablesOff(olds: readonly Table[], after: readonly Place[]): ColumnOff[]
       return [...sharesUnkept(was, now, k), ...(counted.length > 0 ? counted : twiceUnkept(was, now, k))];
     });
     const turned = turnedIn(was, now);
-    return [...columns, ...turned, ...(turned.length > 0 ? [] : orderUnkept(was, now))];
+    return [...columns, ...turned, ...(turned.length > 0 ? [] : orderUnkept(was, now)), ...bandsUnkept(was, now), ...onceUnkept(was, now)];
   });
 }

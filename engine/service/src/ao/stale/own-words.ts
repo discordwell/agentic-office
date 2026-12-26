@@ -5,7 +5,7 @@ import { decimalsOf, digitsLike, figuresIn, telling, thousandsIn, type FigureIn 
 import { sentenceAt, type Place } from "./places.ts";
 import { backwardsIn } from "./backwards.ts";
 import { outOfStep } from "./in-step.ts";
-import { besideIn, untwiceIn } from "./said-twice.ts";
+import { besideIn, untwiceIn, type Untwice } from "./said-twice.ts";
 import { isAsLong, lengthLike, momentsIn, stretchesIn } from "./spans.ts";
 import { cents, digitsIn } from "./sums.ts";
 
@@ -131,10 +131,14 @@ function sentencesOf(text: string): { readonly text: string; readonly at: number
   return out;
 }
 
+/** One fault that two readings of a sentence name is said by the first. */
+const once = (all: readonly Untwice[]): Untwice[] =>
+  all.filter((u, k) => !all.slice(0, k).some((o) => o.at < u.at + u.shows.length && u.at < o.at + o.shows.length));
+
 /** What a sentence says in two forms, "twenty (20) days", and in one of them alone anew; two that stand side by side may part at a full stop. */
 function byForms(was: Place, now: Place): Unsaid[] {
   const [olds, news] = [sentencesOf(was.text), sentencesOf(now.text)];
-  const own = olds.length !== news.length ? [] : news.flatMap(({ text, at }, k) => (text === olds[k]?.text ? [] : [...untwiceIn(olds[k]?.text ?? "", text), ...backwardsIn(olds[k]?.text ?? "", text), ...outOfStep(olds[k]?.text ?? "", text)].map((u) => ({ ...u, at: at + u.at }))));
+  const own = olds.length !== news.length ? [] : news.flatMap(({ text, at }, k) => (text === olds[k]?.text ? [] : once([...untwiceIn(olds[k]?.text ?? "", text), ...backwardsIn(olds[k]?.text ?? "", text), ...outOfStep(olds[k]?.text ?? "", text)]).map((u) => ({ ...u, at: at + u.at }))));
   const beside = besideIn(was.text, now.text).filter((u) => !own.some((o) => o.at === u.at));
   return [...own, ...beside].map((u) => ({ ...u, place: now }));
 }
@@ -147,6 +151,7 @@ export function unsaidIn(before: readonly Place[], after: readonly Place[]): Uns
     const is = now.get(was.id);
     if (is === undefined || is.text === was.text || was.computed === true) return [];
     const forms = byForms(was, is);
-    return [...forms, ...(was.cells === undefined && forms.length === 0 ? byFigures(was, is, by) : []), ...byDays(was, is)];
+    const days = byDays(was, is).filter((d) => !forms.some((f) => f.at < d.at + d.shows.length && d.at < f.at + f.shows.length));
+    return [...forms, ...(was.cells === undefined && forms.length === 0 ? byFigures(was, is, by) : []), ...days];
   });
 }

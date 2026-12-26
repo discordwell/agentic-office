@@ -10,7 +10,7 @@ import { blocksOf, miscountedIn, type Miscounted } from "./counts.ts";
 import { undrawnIn, type Undrawn } from "./drawn.ts";
 import { unleftIn, type Unleft } from "./less.ts";
 import { misnamedIn, type FileNames, type Misnamed } from "./named.ts";
-import type { Place } from "./places.ts";
+import { sentenceAt, type Place } from "./places.ts";
 import { astrayIn, type Astray } from "./pointers.ts";
 import { outrankedIn, type Outranked } from "./ranked.ts";
 import { unsharedIn, type Unshared } from "./shared-out.ts";
@@ -23,6 +23,9 @@ import { columnsOff, type ColumnOff } from "./kept-columns.ts";
 import { unsaidIn, type Unsaid } from "./own-words.ts";
 import { unsaidAcross } from "./across.ts";
 import { ofLettersIn, type OfLetter } from "./letters.ts";
+import { unkeyedIn, type Unkeyed } from "./keys.ts";
+import { unmarkedIn } from "./marked.ts";
+import { unscaledIn, type Unscaled } from "./scaled.ts";
 import { worksAstray, type WorkOff } from "./works.ts";
 import { undaysIn } from "./plans.ts";
 import { outOfReach, type OutOfReach } from "./reach.ts";
@@ -264,12 +267,28 @@ function workUntrue({ kind, place, at: from, shows, seen, fix }: WorkOff): Untru
   return { key: `${kind === "uncited" ? "entry" : "works"} ${kind} ${place.id} ${shows}`, at, seen: `"${shows}" ${seen}`, fix, rank: kind === "uncited" ? 3 : 1, line: `"${shows}" in ${at} ${seen}. ${fix}.` };
 }
 
+/** A key with more or fewer answers than the questions above it. */
+function keyUntrue({ place, questions, answers }: Unkeyed): Untrue {
+  const [at, shows] = [where({ place, at: 0, text: place.text.trim() }), place.text.trim()];
+  const seen = `has ${answers} answers for ${questions} questions, and had as many as there were`;
+  const fix = "Give each question its own answer, by the number it has now";
+  return { key: `key ${place.id} ${answers} ${questions}`, at, seen: `"${shows}" ${seen}`, fix, rank: 1, line: `"${shows}" in ${at} ${seen}. ${fix}.` };
+}
+
+/** An amount left as it was where the others went up with the number that they are for. */
+function scaleUntrue({ place, column, shows, seen, fix, figures }: Unscaled): Untrue {
+  const at = where({ place, at: Math.max(0, place.text.indexOf(shows)), text: shows }, column);
+  return { key: `scaled ${place.id} ${shows}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.`, figures };
+}
+
 const COLUMN_OFF: Readonly<Record<ColumnOff["kind"], string>> = {
   shares: "Make them add up to the whole again, or, if these figures were given so, leave them and name this in your reply",
   twice: "Give one of the rows a number of its own, or, if both are meant to have this one, name it in your reply",
   turned: "Put right the one that is wrong, or, if both were given so, leave them and name this in your reply",
   order: "Put the row at its place by its day, or, if it is meant to stand there, name it in your reply",
   counted: "Number the rows one by one again, or, if this number is meant, name it in your reply",
+  bands: "Make the bounds follow one another again, or, if they were given so, leave them and name this in your reply",
+  once: "Put right the one that is wrong, or, if both are meant, name it in your reply",
 };
 function columnUntrue({ kind, place, column, shows, seen, figures }: ColumnOff): Untrue {
   const at = where({ place, at: Math.max(0, place.text.indexOf(shows)), text: shows }, column);
@@ -564,10 +583,13 @@ export function untrueIn(
     ...unanswered(before, after),
     ...madeAnew([...unmadeIn(before, after), ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
     ...unsaid.map(unsaidUntrue),
-    ...unsaidAcross(before, after, rows).filter((u) => !unsaid.some((o) => o.place.id === u.place.id && o.at === u.at) && !reckoned.has(u.place.id)).map(unsaidUntrue),
+    ...unsaidAcross(before, after, rows).filter((u) => !unsaid.some((o) => o.place.id === u.place.id && sentenceAt(o.place.text, o.at) === sentenceAt(u.place.text, u.at)) && !reckoned.has(u.place.id)).map(unsaidUntrue),
     ...apartUntrue(namedApartIn(rows.before, rows.after)),
     ...ofLettersIn(before, after).map(letterUntrue),
     ...worksAstray(before, after).map(workUntrue),
+    ...unmarkedIn(before, after).map(unsaidUntrue),
+    ...unscaledIn(before, after).map(scaleUntrue),
+    ...[unkeyedIn(before, after)].flatMap((k) => (k === null ? [] : [keyUntrue(k)])),
     ...outOfReach(before, after, rows).map(reachUntrue),
     ...cited,
     ...of,
