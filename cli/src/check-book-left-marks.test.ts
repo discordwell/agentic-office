@@ -1,4 +1,4 @@
-// ao check on a workbook whose rows a script moved while a name, a table, a link, a note or a hidden row stayed on its numbers.
+// ao check on a workbook whose rows a script moved while a name, a table, a link, a note, a hidden row or a group stayed on its numbers.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { XSheet, type XBook } from "@agentic-office/bench/generator/xlsx";
@@ -58,6 +58,16 @@ it("names a table that ends above its last rows, its totals row left out of its 
   expect(await findings(book(grown, asIs, [], { ...plain, ref: "A1:C23" }), book(LINES, asIs, [], plain))).toEqual([]);
   const summed = { ref: "A1:C21", totals: true };
   expect((await findings(book(grown, asIs, [], summed), book(LINES, asIs, [], summed))).join("\n")).toContain('sheet.tables["NetList"].ref, and its autoFilter.ref A1:C22)');
+});
+
+const group = (...rows: readonly number[]): Edit => (xml) => rows.reduce((x, r) => x.replace(`<row r="${r}"`, `<row r="${r}" outlineLevel="1"`), xml);
+it("names the groups of rows that stayed on their numbers", async () => {
+  const old = book(LINES, group(9, 10, 11, 14, 15));
+  expect(await findings(book(grown, group(9, 10, 11, 14, 15)), old)).toEqual([
+    '- sheet "Nets": rows moved, and their groups went by number: rows 12 to 13 and 16 to 17 are out of their group, and rows 9 to 10 and 14 to 15, which were not, are in one. Group rows 11 to 13 and 16 to 17, with the new ones that belong there, and take rows 9 to 10 and 14 to 15 out (openpyxl: sheet.row_dimensions[...].outlineLevel = 1).',
+  ]);
+  expect(await findings(book(grown, group(11, 12, 13, 16, 17)), old)).toEqual([]);
+  expect(await findings(book(LINES, group(9, 10)), old)).toEqual([]);
 });
 
 const hide = (...rows: readonly number[]): Edit => (xml) => rows.reduce((x, r) => x.replace(`<row r="${r}"`, `<row r="${r}" hidden="1"`), xml);

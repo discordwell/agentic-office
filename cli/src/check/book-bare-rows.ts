@@ -6,7 +6,7 @@ import { isFilled, shownText } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters } from "@agentic-office/types";
 import { codeOf, numeric, plain } from "./book-columns.ts";
-import { listed } from "./book-places.ts";
+import { listed, placesOf } from "./book-places.ts";
 import { putRows, rowsSaid, type PutRows } from "./book-put-rows.ts";
 import type { BookLook } from "./parts.ts";
 
@@ -59,18 +59,34 @@ export function lacks(model: WorkbookModel, pairs: readonly Pair[]): string[] {
   ];
 }
 
+/** The cells of new rows that are locked on a protected sheet, where those of their column in the list's last rows are open. */
+function locked(model: WorkbookModel, { sheet, first, last, like, cols: [left, right] }: PutRows): { readonly row: number; readonly col: number }[] {
+  if (!sheet.protected) return [];
+  const isOpen = (row: number, col: number): boolean => {
+    const xf = sheet.cells.get(row, col)?.xf ?? sheet.rows.get(row)?.xf ?? sheet.cols.get(col)?.xf ?? null;
+    return xf !== null && model.styles.xf(xf)?.protection.locked === false;
+  };
+  const cols = Array.from({ length: right - left + 1 }, (_, k) => left + k).filter((col) => like.every((row) => isOpen(row, col)));
+  return Array.from({ length: last - first + 1 }, (_, k) => first + k).flatMap((row) => cols.filter((col) => !isOpen(row, col)).map((col) => ({ row, col })));
+}
+
 function finding(model: WorkbookModel, rows: PutRows): Finding[] {
   const pairs = pairsOf(rows);
+  const shut = locked(model, rows);
   const [figure, without] = [unformatted(model, pairs), lacks(model, pairs)];
-  if (pairs.length === 0 || (figure === null && without.length === 0)) return [];
+  if (pairs.length === 0 || (figure === null && without.length === 0 && shut.length === 0)) return [];
   const [end = 0] = rows.like;
   const one = rows.first === rows.last;
-  const seen = [...(without.length === 0 ? [] : [`${one ? "its cells" : "their cells"} ${listed(without)}`]), ...(figure === null ? [] : [figure])];
+  const looks = [...(without.length === 0 ? [] : [`${one ? "its cells" : "their cells"} ${listed(without)}`]), ...(figure === null ? [] : [figure])];
+  const seen = [
+    ...(looks.length === 0 ? [] : [`new in the list and not in the look of its other rows: ${looks.join("; ")}`]),
+    ...(shut.length === 0 ? [] : [`nobody can type in ${placesOf(shut)}: the sheet is protected, and ${shut.length === 1 ? "that cell is" : "those cells are"} locked, where the list's other rows are open there`]),
+  ];
   return [{
     key: `barerows ${rows.sheet.name} ${rows.first}`,
     at: `sheet "${rows.sheet.name}", ${rowsSaid(rows)}`,
-    seen: `new in the list and not in the look of its other rows: ${seen.join("; ")}`,
-    fix: `Give ${one ? "its cells" : "their cells"} the look of those of row ${end}, column by column (openpyxl: new._style = copy(old._style))`,
+    seen: seen.join("; and "),
+    fix: `Give ${one ? "its cells" : "their cells"} the ${looks.length === 0 ? "style" : "look"} of those of row ${end}, column by column (openpyxl: new._style = copy(old._style))`,
     rank: 2,
   }];
 }

@@ -37,6 +37,7 @@ export type {
   Tokenized,
   Tokens,
 } from "./syntax.ts";
+export { escapedName } from "./structured.ts";
 export { tokenizeFormula } from "./tokens.ts";
 export { translateFormula, translateTokens, type CellPos, type Translated } from "./translate.ts";
 export { expressionOf, tooDeep, type FormulaNode } from "./tree.ts";

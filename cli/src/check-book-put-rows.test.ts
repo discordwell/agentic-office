@@ -1,8 +1,10 @@
 // ao check on rows that a change put under a list of a workbook: in another look than the list's rows, left out of the
 // list's chart or input rule, or under its total. Each, put right as the line says, leaves nothing to say.
+import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
+import { editedPart } from "./testing/book-part.ts";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
 
@@ -55,6 +57,33 @@ it("names once the new rows of a list without the look of its others, with what 
     '- sheet "Honey", rows 7 to 8: new in the list and not in the look of its other rows: their cells have no lines round them; B7 shows "1400" and would show "1,400.00" in the format of its column. Give their cells the look of those of row 6, column by column (openpyxl: new._style = copy(old._style)).',
   ]);
   expect(await said(book({ rows: 7 }), book())).toEqual([]);
+});
+
+/** The book protected, with the first three cells of rows 2 to `last` left open to type in. */
+function closed(file: string, last: number): string {
+  let styles = 0;
+  const open = (xf: string): string => (xf.endsWith("/>") ? xf.replace("/>", ' applyProtection="1"><protection locked="0"/></xf>') : xf.replace("</xf>", '<protection locked="0"/></xf>'));
+  const more = (xml: string): string =>
+    xml.replace(/<cellXfs count="(\d+)">(.*?)<\/cellXfs>/su, (_, n: string, xfs: string) => {
+      styles = Number(n);
+      return `<cellXfs count="${styles * 2}">${xfs}${[...xfs.matchAll(/<xf [^>]*?(?:\/>|>.*?<\/xf>)/gsu)].map(([xf]) => open(xf)).join("")}</cellXfs>`;
+    });
+  const styled = editedPart(new Uint8Array(readFileSync(file)), "xl/styles.xml", more);
+  const cells = (xml: string): string =>
+    xml
+      .replace(/<c r="[A-C](\d+)"(?: s="(\d+)")?/gu, (c, row: string, xf = "0") => (Number(row) < 2 || Number(row) > last ? c : `${c.replace(/ s="\d+"/u, "")} s="${Number(xf) + styles}"`))
+      .replace("</sheetData>", '</sheetData><sheetProtection sheet="1"/>');
+  writeFileSync(file, editedPart(styled, "xl/worksheets/sheet1.xml", cells));
+  return file;
+}
+
+it("names the locked cells of a new row on a protected sheet whose other rows are open there", async () => {
+  const old = closed(book(), 6);
+  expect(await said(closed(book({ rows: 6 }), 6), old)).toEqual([
+    '- sheet "Honey", row 7: nobody can type in A7 to C7: the sheet is protected, and those cells are locked, where the list\'s other rows are open there. Give its cells the style of those of row 6, column by column (openpyxl: new._style = copy(old._style)).',
+  ]);
+  expect((await said(closed(book({ rows: 6, bare: 5 }), 6), old)).join("\n")).toContain('in the format of its column; and nobody can type in A7 to C7: the sheet is protected');
+  expect(await said(closed(book({ rows: 6 }), 7), old)).toEqual([]);
 });
 
 it("names the chart and the input rule that end above a list's new row, with their new ranges", async () => {

@@ -1,5 +1,5 @@
 // What else belongs to the lines of a sheet and stays on its row numbers where a script puts rows in or takes them out:
-// a name that formulas read, a table, a link, a note, a hidden row or column. Formulas and rules are book-shifted.ts's.
+// a name that formulas read, a table, a link, a note, a hidden or a grouped row or column. Formulas and rules are book-shifted.ts's.
 import { columnLetters, formatA1, quoteSheet, type Area } from "@agentic-office/types";
 import { shownText } from "../../core/regions/index.ts";
 import type { LineProps, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
@@ -127,6 +127,9 @@ const runs = (lines: readonly number[], name: (n: number) => string): string => 
   return more === 0 ? listed(said) : `${said.join(", ")} and ${more} more`;
 };
 
+/** How many runs of lines next to each other they make. */
+const runCount = (lines: readonly number[]): number => new Set(lines.toSorted((a, b) => a - b).map((n, k) => n - k)).size;
+
 /** Rows, or columns, that stayed hidden by their number, so that what was hidden shows. */
 function hiddenLeft(what: "row" | "column", { now, moved }: LineMap, was: ReadonlyMap<number, LineProps>, is: ReadonlyMap<number, LineProps>, isIt: (line: number, to: number) => boolean): Omit<Finding, "at">[] {
   if (!moved) return [];
@@ -142,13 +145,40 @@ function hiddenLeft(what: "row" | "column", { now, moved }: LineMap, was: Readon
   }];
 }
 
+/** Rows, or columns, whose groups went by their number: some left their group as they moved, and others are in it. */
+function groupsLeft(what: "row" | "column", { now, moved }: LineMap, was: ReadonlyMap<number, LineProps>, is: ReadonlyMap<number, LineProps>): Omit<Finding, "at">[] {
+  if (!moved) return [];
+  const level = (of: ReadonlyMap<number, LineProps>, line: number): number => of.get(line)?.outline ?? 0;
+  const pairs = [...now];
+  // Every line still has the level it had by its number: whoever set the groups anew gave another.
+  if (pairs.some(([line]) => level(was, line) !== level(is, line))) return [];
+  const off = pairs.filter(([line, to]) => level(was, line) !== level(is, to));
+  const [out, into] = [off.filter(([line]) => level(was, line) > 0), off.filter(([line]) => level(was, line) === 0)].map((l) => l.map(([, to]) => to));
+  if (out === undefined || into === undefined || out.length === 0) return [];
+  const said = (lines: readonly number[]): string => `${what}${lines.length > 1 ? "s" : ""} ${runs(lines, what === "row" ? String : columnLetters)}`;
+  const grouped = pairs.filter(([line]) => level(was, line) > 0).map(([line, to]) => ({ level: level(was, line), to }));
+  const by = `openpyxl: sheet.${what}_dimensions[...].outlineLevel`;
+  // Of an outline of many groups, or of groups in groups, the lines alone would fill a page.
+  const isDeep = grouped.some((g) => g.level > 1) || runCount(grouped.map((g) => g.to)) > RUNS;
+  const [are, theirs] = out.length > 1 ? ["are", "their"] : ["is", "its"];
+  return [{
+    ...{ key: `shifted groups ${what} ${out.join(" ")}`, rank: 1 },
+    seen: `${what}s moved, and their groups went by number: ${isDeep ? `${off.length} ${what}s have the group of another` : `${said(out)} ${are} out of ${theirs} group${into.length === 0 ? "" : `, and ${said(into)}, which ${into.length > 1 ? "were" : "was"} not, ${into.length > 1 ? "are" : "is"} in one`}`}`,
+    fix: isDeep
+      ? `Give each ${what} the level it had before it moved, and the new ones that of the ${what}s they belong to (${by})`
+      : `Group ${said(grouped.map((g) => g.to))}, with the new ones that belong there${into.length === 0 ? "" : `, and take ${said(into)} out`} (${by} = 1)`,
+  }];
+}
+
 export function leftMarks(x: Sheets, now: WorkbookModel): Finding[] {
   return [...x.now].flatMap(([s, to]): Finding[] => {
     const [rows, cols] = [x.rows(s), x.cols(s)];
-    const hidden = [
+    const lines = [
       ...(rows.resorted ? [] : hiddenLeft("row", rows, s.rows, to.rows, (r, is) => sameRow(x, s, to, r, is))),
       ...hiddenLeft("column", cols, s.cols, to.cols, () => true),
+      ...(rows.resorted ? [] : groupsLeft("row", rows, s.rows, to.rows)),
+      ...groupsLeft("column", cols, s.cols, to.cols),
     ];
-    return [...rangesLeft(x, s, to, now), ...linksLeft(x, now, s, to), ...notesLeft(x, s, to), ...hidden.map((f) => ({ ...f, at: `sheet "${to.name}"` }))];
+    return [...rangesLeft(x, s, to, now), ...linksLeft(x, now, s, to), ...notesLeft(x, s, to), ...lines.map((f) => ({ ...f, at: `sheet "${to.name}"` }))];
   });
 }

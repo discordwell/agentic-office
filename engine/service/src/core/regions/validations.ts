@@ -38,7 +38,7 @@ export function sheetNames(model: WorkbookModel): SheetNames {
 type Range = { readonly sheet: SheetKey | null; readonly range: Area };
 
 /** The one range a list's formula reads, through a name when it names one. */
-function listRange(model: WorkbookModel, host: SheetModel, formula: string): Range | null {
+export function listRange(model: WorkbookModel, host: SheetModel, formula: string): Range | null {
   const refs = readFormula(formula, sheetNames(model)).refs;
   let ref = refs.length === 1 ? refs[0] : undefined;
   if (ref?.kind === "name") {

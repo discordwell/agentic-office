@@ -4,6 +4,7 @@ import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { isFilled, ruleText, takes, validationAt } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, Validation, WorkbookModel } from "@agentic-office/service/core/sml";
 import { oldOf } from "./book-columns.ts";
+import { grownLists, isUnder } from "./book-list-grown.ts";
 import { cellsOn, listed } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
 
@@ -50,9 +51,12 @@ function finding(now: WorkbookModel, sheet: SheetModel, off: readonly Off[]): Fi
   ];
 }
 
-export function offRules({ was, now }: BookLook): Finding[] {
+export function offRules(look: BookLook): Finding[] {
+  const { was, now } = look;
   if (was === null) return [];
+  // An entry that stands right under the list's choices is no wrong one: the list leaves it out, which is said of the list.
+  const isShort = ({ cell, rule }: Off): boolean => cell.input.kind === "text" && grownLists(look).some((g) => g.rule === rule && isUnder(now.model, g, valueSaid(cell).slice(1, -1)));
   return [...sheetsNow(was.model, now.model)].flatMap(([old, sheet]) =>
-    [...Map.groupBy(offOn(was.model, now.model, old, sheet), (o) => ruleText(now.model, sheet, o.rule)).values()].flatMap((off) => finding(now.model, sheet, off)),
+    [...Map.groupBy(offOn(was.model, now.model, old, sheet).filter((o) => !isShort(o)), (o) => ruleText(now.model, sheet, o.rule)).values()].flatMap((off) => finding(now.model, sheet, off)),
   );
 }
