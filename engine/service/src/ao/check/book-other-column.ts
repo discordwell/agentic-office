@@ -35,6 +35,16 @@ function headAt({ sheet, head }: Table, col: number): string {
   return c?.input.kind === "text" && c.formula === null ? spaced(c.input.s) : "";
 }
 
+/** Whether a column's formulas read the sheet `by`: it is filled from there, and can be read by nothing on it without a circle. */
+function isFilledFrom({ sheet, first, last }: Table, col: number, by: SheetModel): boolean {
+  const name = by.name.replaceAll("'", "''").toLowerCase();
+  for (let row = first; row <= last; row++) {
+    const f = sheet.cells.get(row, col)?.formula?.stored.toLowerCase() ?? "";
+    if (f.includes(`${name}!`) || f.includes(`${name}'!`)) return true;
+  }
+  return false;
+}
+
 /** The one column that a formula brings its value from: a cell read as it is, or what a lookup or a sum by a test gives. */
 function columnRead(root: FormulaNode, t: Tokens, at: CellAt, places: Places): { readonly range: RangeAt; readonly col: number } | null {
   const whole = inner(root);
@@ -97,7 +107,7 @@ export function otherColumns(model: WorkbookModel, isNew: (c: CellModel) => bool
     return reads === "" || same.length !== 1 ? [] : [{ cell, cells, own, reads, here, from, col: read.col, right: same[0] ?? 0, plain: inner(root).kind !== "call" }];
   });
   const isCopy = (r: Read): boolean => found.some((x) => x.here === r.here && x.from === r.from && x.right === x.col);
-  const off = found.filter((r) => r.right !== r.col && (r.own.match(/\p{L}/gu) ?? []).length >= LETTERS && !ANY.test(r.own) && r.reads.split(" ").length <= SHORT && (!r.plain || isCopy(r)));
+  const off = found.filter((r) => r.right !== r.col && (r.own.match(/\p{L}/gu) ?? []).length >= LETTERS && !ANY.test(r.own) && r.reads.split(" ").length <= SHORT && (!r.plain || isCopy(r)) && !isFilledFrom(r.from, r.right, r.here.sheet));
   return [...Map.groupBy(off, (r) => `${r.cell.at.sheet} ${r.cell.at.col} ${r.col}`).values()].flatMap((all): Finding[] => {
     const [first] = all;
     if (first === undefined) return [];

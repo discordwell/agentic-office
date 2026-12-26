@@ -64,6 +64,18 @@ it("says nothing where each is right", async () => {
   expect(await said(hire([[{ v: "Share" }, { v: 0.85 }], [{ v: "Points for coming, 20%" }, { f: "B9*20", v: 17 }]]))).toEqual([]);
 });
 
+it("says nothing of a column whose namesake in the list is filled from the new sheet itself", async () => {
+  /** "Hire" with a column "Due" that brings back what the new sheet has reckoned. */
+  const filled = (back: boolean): string => {
+    const s = new XSheet("Hire");
+    s.line(1, 1, ["Punt", "Days", "Next rate", "Due"].map((v) => ({ v, s: BOLD })));
+    PUNTS.forEach(([name, days, rate], k) => s.line(k + 2, 1, [{ v: name }, { v: days }, { v: rate }, back ? { f: `'By punt'!B${k + 2}`, v: rate } : { f: `B${k + 2}*C${k + 2}`, v: days * rate }]));
+    return bookFile("Hire.xlsx", [s, byPunt("Due", (r) => `VLOOKUP(A${r},Hire!$A$2:$D$6,3,FALSE)`)]);
+  };
+  expect(await said(filled(false))).toHaveLength(1);
+  expect(await said(filled(true))).toEqual([]);
+});
+
 it("holds a stronger model's turn for them, as the figures are wrong", () => {
   expect(["other column Punts Due Boats Rate", "total among Counts COUNTIF Hire D", "percent times Hire 20"].map((key) => isSure({ key, rank: 1 }))).toEqual([true, true, true]);
 });
