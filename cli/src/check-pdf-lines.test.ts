@@ -94,3 +94,10 @@ it("names words set on a table's or a form's rule, and none over it or struck ou
   expect(await alone(403)).toEqual([expect.stringContaining("a line runs through the words")]);
   expect(await alone(398)).toEqual([]);
 });
+
+it("says nothing of words struck out before, where a part of their line went", async () => {
+  const rule = "q 0.5 w 60 392 m 400 392 l S Q";
+  const file = (name: string, text: string): string => written(name, page(rule, words(72, 403, text)));
+  const { text } = await runAo(["check", file("Boat house, short.pdf", "hinge of the long door"), "--against", file("Boat house.pdf", "Oil the hinge of the long door")], { PATH: "" });
+  expect(text).not.toContain("a line runs through");
+});

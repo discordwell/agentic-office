@@ -28,9 +28,10 @@ function ruled(page: Page): string[] {
 }
 
 function onRules({ was, now }: PdfLook): Finding[] {
-  const had = new Set((was?.model.pages ?? []).flatMap((p) => p.lines.map((l) => l.text)));
+  // What is left of a line that stood there, as beside a black box, was struck out before.
+  const had = (was?.model.pages ?? []).flatMap((p) => p.lines.map((l) => l.text)).join("\n");
   return now.model.pages.flatMap((page): Finding[] => {
-    const words = ruled(page).filter((w) => !had.has(w));
+    const words = ruled(page).filter((w) => !had.includes(w));
     if (words.length === 0) return [];
     const at = pageName(now.model, page);
     return [{ key: `on a rule ${at}`, at, seen: `a line runs through the words ${some(words.map((w) => `"${cut(w, 40)}"`))}`, fix: "Move the words up or down, clear of the line", rank: 2 }];
