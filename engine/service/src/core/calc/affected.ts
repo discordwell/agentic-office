@@ -67,7 +67,16 @@ export function tableCells(model: WorkbookModel, ref: StructuredRef, at: CellAt)
   ];
 }
 
+const graphs = new WeakMap<WorkbookModel, DependencyGraph>();
+
+/** What reads what in a workbook. A model never changes, so its graph is kept: a check asks for it once a formula. */
 export function graphOf(model: WorkbookModel): DependencyGraph {
+  const made = graphs.get(model) ?? graphFor(model);
+  graphs.set(model, made);
+  return made;
+}
+
+function graphFor(model: WorkbookModel): DependencyGraph {
   const names = sheetNamesOf(model);
   const formulas = function* () {
     for (const c of allCells(model)) if (c.formula !== null) yield { at: c.at, reading: c.formula };
