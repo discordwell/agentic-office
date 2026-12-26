@@ -2,8 +2,10 @@
 import { renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
+import type { GPiece, GSlide } from "@agentic-office/bench/generator/pptx";
 import { runAo } from "./cli.ts";
-import { removeCopies } from "./testing/files.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { contentOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
 
@@ -36,4 +38,32 @@ it("names a new version whose pages still give the old one, and a file that kept
   // Both in step; a record that goes on; a number of the thing's own, which no page calls a version.
   expect(await checked(old, ["Boat house rules v6.docx", rules("Version 6, June 2031", more)])).toEqual([]);
   expect(await checked(["Pump P2.docx", rules("Pump P2 stands by the slip.")], ["Pump P3.docx", rules("Pump P2 stands by the slip.", more)])).toEqual([]);
+});
+
+it("names the headers and footers that give the version before, beside the title and alone", async () => {
+  const text = (title: string): string => [title, "The key hangs in the porch."].map((t) => para(t)).join("");
+  const word = (name: string, title: string, head: string): string => wordFile(name, text(title), para(head));
+  const said = async (now: string, was: string): Promise<string[]> => (await runAo(["check", now, "--against", was], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
+  const was = word("Boat house rules v5.docx", "Version 5, May 2031", "Boat house rules v5");
+  expect(await said(word("Boat house rules v6.docx", "Version 6, May 2031", "Boat house rules v5"), was)).toEqual([
+    `- the text ("Version 6, May 2031"): it gives version 6 now, and 5 still stands in the header ("Boat house rules v5"). Write 6 there too.`,
+  ]);
+  expect(await said(word("Boat house rules v6.docx", "Version 5, May 2031", "Boat house rules v5"), was)).toEqual([
+    `- the text ("Version 5, May 2031") and the header ("Boat house rules v5"): the file's name says 6, and it still calls itself 5 there. Write the version it is now there, or name the file by the one it is.`,
+  ]);
+  expect(await said(word("Boat house rules v6.docx", "Version 6, May 2031", "Boat house rules v6"), was)).toEqual([]);
+  // The header names a pump of its own version, which was no version of the rules.
+  expect(await said(word("Boat house rules v6.docx", "Version 6, May 2031", "For the pump v2"), word("Boat house rules v5.docx", "Version 5, May 2031", "For the pump v2"))).toEqual([]);
+});
+
+it("names the footer of a deck's slides that gives the version before", async () => {
+  const slide = (title: string, foot: string, ...more: GPiece[]): GSlide => ({ layout: "Title and Content", pieces: [titleOf(title), ...more, { kind: "shape", name: "foot words", ph: { type: "ftr", idx: 11 }, body: { paras: [{ runs: [{ text: foot }] }] } }] });
+  const deck = (name: string, version: string, foot: string): string =>
+    written(name, smallDeck("Orchard", [slide(`Orchard rules, version ${version}`, foot), slide("Ladders", foot, contentOf(["Two hold each ladder"])), slide("Crates", foot, contentOf(["No crate is stacked"]))]));
+  const said = async (now: string, was: string): Promise<string[]> => (await runAo(["check", now, "--against", was], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
+  const was = deck("Orchard rules v2.pptx", "2", "Orchard rules v2");
+  expect(await said(deck("Orchard rules v3.pptx", "3", "Orchard rules v2"), was)).toEqual([
+    expect.stringMatching(/^- slide 1 \("Orchard rules, version 3"\): it gives version 3 now, and 2 still stands in .*\("Orchard rules v2"\)\. Write 3 there too\.$/u),
+  ]);
+  expect(await said(deck("Orchard rules v3.pptx", "3", "Orchard rules v3"), was)).toEqual([]);
 });

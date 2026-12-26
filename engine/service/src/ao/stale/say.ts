@@ -9,7 +9,7 @@ import { toldOfRows, type ToldOf } from "./told-of-rows.ts";
 import { blocksOf, miscountedIn, type Miscounted } from "./counts.ts";
 import { undrawnIn, type Undrawn } from "./drawn.ts";
 import { unleftIn, type Unleft } from "./less.ts";
-import { misnamedIn, type FileNames, type Misnamed } from "./named.ts";
+import { misnamedIn, versionsApart, type FileNames, type Misnamed, type VersionsApart } from "./named.ts";
 import { sentenceAt, type Place } from "./places.ts";
 import { astrayIn, type Astray } from "./pointers.ts";
 import { outrankedIn, type Outranked } from "./ranked.ts";
@@ -427,6 +427,14 @@ function misnamedUntrue({ older, name, pages, at }: Misnamed): Untrue {
     : { key, at: "the file's name", seen: `it still says ${name}, and the file calls itself ${pages} now: ${places}`, fix: `Save it under a name that says ${pages}, with the ${name} file as it was beside it, unless the request says to keep the name`, rank: 2, line: "" };
 }
 
+/** A new version in the title, and headers or footers that give the one before. */
+function versionsUntrue({ now, here, left }: VersionsApart): Untrue {
+  const at = where(here);
+  const old = left[0]?.text ?? "";
+  const seen = `it gives version ${now} now, and ${old} still stands in ${placesOnce(left.map((a) => where(a)))}`;
+  return { key: `versions ${here.place.id} ${now} ${old}`, at, seen, fix: `Write ${now} there too`, rank: 1, line: "" };
+}
+
 /** Places as a list, those that read the same once with how many they are. */
 const placesOnce = (all: readonly string[]): string =>
   listed([...Map.groupBy(all, (t) => t)].map(([t, same]) => (same.length === 1 ? t : `${t}, ${same.length} alike`)));
@@ -610,6 +618,7 @@ export function untrueIn(
     ...offAgenda(before, after).map(agendaUntrue),
     ...behindIn(before, after, changes, today).map(behindUntrue),
     ...(misnamed === null ? [] : [misnamedUntrue(misnamed)]),
+    ...[names === undefined ? null : versionsApart(before, after)].flatMap((v) => (v === null ? [] : [versionsUntrue(v)])),
     ...(over.length === 0 ? [] : [leftOver(over)]),
     ...(open.length === 0 ? [] : [openStill(open)]),
     ...[...Map.groupBy(promptsLeft(rows.before, rows.after), (s) => s.text).values()].map(promptUntrue),

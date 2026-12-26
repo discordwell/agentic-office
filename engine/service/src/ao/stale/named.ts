@@ -37,28 +37,56 @@ const formOf = (version: string): string => (/^\d/u.test(version) ? "figure" : /
 
 /** A version that is a sentence or a part of its line for itself, one word before it at most: "By A. Orr. Manuscript version 7." */
 const APART = new RegExp(`(?:^|[.;|·•] )(?:\\p{L}+ )?(?:${NAMES}) (?<n>${NUMBER})(?=$|[.;|·•])`, "diu");
+/** "Site rules v5" in a footer or a file's title. In a slide's title it may be a thing's own. */
+const SHORT = new RegExp(`(?<![\\p{L}\\p{N}])[vV]\\.? ?(?<n>\\d+(?:\\.\\d+)*)(?![\\p{L}\\p{N}]|[.,]\\p{N})`, "du");
+/** A header, a footer or a property: what stands around the text. A picture's alt text may name a thing's own version. */
+const isAround = (p: Place): boolean => p.kind === "running" || (p.kind === "unseen" && !/alt text/u.test(p.at));
 function givenIn(place: Place): Pick<VersionIn, "text" | "at"> | null {
   const own = versionIn(place);
-  if (own !== null || place.kind !== "line") return own;
+  if (own !== null) return own;
+  if (isAround(place)) {
+    const m = SHORT.exec(place.text);
+    return m === null ? null : { text: m.groups?.["n"] ?? "", at: m.indices?.groups?.["n"]?.[0] ?? 0 };
+  }
+  if (place.kind !== "line") return null;
   const m = APART.exec(place.text);
   const text = m?.groups?.["n"] ?? "";
   return /\d/u.test(text) ? { text, at: m?.indices?.groups?.["n"]?.[0] ?? 0 } : null;
 }
 
+type Given = Misnamed["at"][number];
+const givenBy = (places: readonly Place[]): Given[] =>
+  places.flatMap((place) => {
+    const v = givenIn(place);
+    return v === null ? [] : [{ place, at: v.at, text: v.text }];
+  });
+
+export interface VersionsApart {
+  readonly now: string;
+  /** Where the file gives its new version. */
+  readonly here: Given;
+  /** Its headers, footers and title that give the old one still. */
+  readonly left: readonly Given[];
+}
+/** The version that a file gives itself in its title or text was written anew, and its headers or footers give the one before. */
+export function versionsApart(before: readonly Place[], after: readonly Place[]): VersionsApart | null {
+  const said = new Map(givenBy(before).map((g) => [g.place.id, plain(g.text)]));
+  const stands = givenBy(after);
+  const here = stands.find((g) => g.place.kind !== "row" && said.has(g.place.id) && said.get(g.place.id) !== plain(g.text));
+  if (here === undefined) return null;
+  const was = said.get(here.place.id);
+  const left = stands.filter((g) => isAround(g.place) && plain(g.text) === was && said.get(g.place.id) === was && formOf(g.text) === formOf(here.text));
+  return left.length === 0 ? null : { now: here.text, here, left };
+}
+
 /** `before`, `after`: the places of the file as it was and as it is, the same ones under the same id. */
 export function misnamedIn(before: readonly Place[], after: readonly Place[], names: FileNames): Misnamed | null {
-  const said = new Map(before.flatMap((p) => {
-    const v = givenIn(p);
-    return v === null ? [] : [[p.id, plain(v.text)] as const];
-  }));
+  const said = new Map(givenBy(before).map((g) => [g.place.id, plain(g.text)]));
   const was = inName(names.was).find((v) => [...said.values()].includes(plain(v)));
   if (was === undefined) return null;
   const name = inName(names.now).find((v) => formOf(v) === formOf(was));
   if (name === undefined) return null;
-  const stands = after.flatMap((place) => {
-    const v = givenIn(place);
-    return v === null ? [] : [{ place, at: v.at, text: v.text }];
-  });
+  const stands = givenBy(after);
   // Pages that give the version of the name somewhere give others beside it, as a record of them does.
   if (stands.some((s) => plain(s.text) === plain(name))) return null;
   const at = stands.filter((s) => said.get(s.place.id) === plain(was) && formOf(s.text) === formOf(was));
