@@ -64,6 +64,22 @@ describe("ao check on a workbook whose rows or columns moved and left its formul
     ]);
   });
 
+  it("names those of another sheet that read one row of a list that was sorted, whichever way the row went", async () => {
+    const sorted = ["Gurnard", "Ling", "Pilchard", "Sprat"].map((fish, k) => (WEEK.find(([name]) => name?.v === fish) ?? []).map((c, col) => (col === 4 ? { ...c, f: `B${k + 2}*D${k + 2}` } : c)));
+    const tally = (gurnard: string, ling: string): XSheet => {
+      const s = new XSheet("Tally");
+      s.cols.push({ min: 1, max: 2, width: 14 });
+      s.line(1, 1, [{ v: "Gurnard" }, { f: `Hauls!C${gurnard}`, v: 185 }]);
+      s.line(2, 1, [{ v: "Ling" }, { f: `Hauls!C${ling}`, v: 95 }]);
+      return s;
+    };
+    const now = [WEEK[0] ?? [], ...sorted, ...WEEK.slice(5)];
+    expect(await findings(book(now, tally("4", "5")), book(WEEK, tally("4", "5")))).toContain(
+      '- sheet "Tally", B1 and B2: their formulas read other cells than before: rows moved and `=Hauls!C4` stayed as it was, while what it read in Hauls!C4 stands in Hauls!C2 now. Make each read the cells it read before.',
+    );
+    expect(await findings(book(now, tally("2", "3")), book(WEEK, tally("4", "5")))).toEqual([]);
+  });
+
   it("says nothing where the formulas moved with their cells, nor of months rolled on by a column", async () => {
     const months = (from: number): Row[] => [
       [{ v: "Fish" }, ...[0, 1, 2].map((k): XCell => ({ v: `Month ${from + k}` }))],

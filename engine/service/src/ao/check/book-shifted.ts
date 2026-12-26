@@ -75,6 +75,9 @@ function pushed(x: Sheets, on: SheetModel): boolean {
   return [...now].every(([c, is]) => is - c === (c < first ? 0 : by));
 }
 
+/** Where each old row of a sorted list stands now, one that is out of the old order too. */
+const placesNow = ({ now, sorted }: RowMap): ReadonlyMap<number, number> => new Map([...[...sorted].map(([row, from]) => [from, row] as const), ...now]);
+
 export interface Stands {
   readonly at: Area;
   /** What moved. */
@@ -85,11 +88,11 @@ export interface Stands {
 export function movedOut(x: Sheets, on: SheetModel, r: Area, totals = true): Stands | null {
   const [rows, across] = [x.rows(on), pushed(x, on)];
   // In a list that was sorted a rule or a range goes with its place, and one cell that a formula reads with its row.
-  const moved = rows.moved && (!rows.resorted || (totals && r.top === r.bottom));
+  const moved = rows.resorted ? totals && r.top === r.bottom : rows.moved;
   if (!x.now.has(on) || (!moved && !across)) return null;
   const numbers = r.top === r.bottom ? [r.top] : on.cells.rowNumbers().filter((n) => n >= r.top && n <= r.bottom);
   const read = numbers.flatMap((n) => on.cells.row(n).filter((c) => c.at.col >= r.left && c.at.col <= r.right));
-  const down = !moved ? null : (standsNow([...new Set(read.map((c) => c.at.row))], rows.now, [r.top, r.bottom]) ?? (totals && r.top < r.bottom ? takesTotalIn(x, on, r) : null));
+  const down = !moved ? null : (standsNow([...new Set(read.map((c) => c.at.row))], rows.resorted ? placesNow(rows) : rows.now, [r.top, r.bottom]) ?? (totals && r.top < r.bottom ? takesTotalIn(x, on, r) : null));
   const filled = across ? [...new Set(read.filter(isFilled).map((c) => c.at.col))].toSorted((a, b) => a - b) : [];
   const beside = standsNow(filled, x.cols(on).now, [r.left, r.right]);
   if (down === null && beside === null) return null;
