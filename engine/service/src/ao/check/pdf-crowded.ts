@@ -68,7 +68,7 @@ export function crowded(at: string, page: PageModel, old: PageModel | null, face
   for (const [k, upper] of rows.entries()) {
     const lower = rows.slice(k + 1).find((o) => !(had.has(upper.text) && had.has(o.text)) && inOneAnother(upper, o));
     if (lower !== undefined)
-      return [{ key: `crowded ${at}`, at, seen: `the lines "${cut(upper.text)}" and "${cut(lower.text)}" stand in one another`, fix: "Set them further apart (ReportLab: a style that sets `fontSize` needs a `leading` of about 1.2 times it)", rank: 1 }];
+      return [{ key: `crowded ${at}`, at, seen: `the lines "${cut(upper.text)}" and "${cut(lower.text)}" stand in one another`, fix: old === null ? "Set them further apart (ReportLab: a style that sets `fontSize` needs a `leading` of about 1.2 times it)" : "Set the new words clear of the others", rank: 1 }];
   }
   return [];
 }

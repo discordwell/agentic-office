@@ -30,5 +30,5 @@ it("says nothing of lines that stood so in the file as it was", async () => {
   const close = [words(72, 100, TITLE, "F 20"), words(72, 112, SECOND, "F 20")];
   const old = written("Yields, as sent.pdf", drawnPdf([close]));
   expect(await lines([written("Yields.pdf", drawnPdf([[...close, words(72, 300, TEXT, "F 10")]])), "--against", old])).toEqual([]);
-  expect(await lines([written("Yields.pdf", drawnPdf([[...close, words(72, 300, "The lower store, by month and crop", "F 20"), words(72, 312, SECOND, "F 20")]])), "--against", old])).toEqual([expect.stringContaining("stand in one another")]);
+  expect(await lines([written("Yields.pdf", drawnPdf([[...close, words(72, 300, "The lower store, by month and crop", "F 20"), words(72, 312, SECOND, "F 20")]])), "--against", old])).toEqual([expect.stringMatching(/stand in one another\. Set the new words clear of the others\.$/u)]);
 });

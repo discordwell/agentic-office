@@ -53,7 +53,7 @@ export function dimWords({ was, now }: PdfLook): Finding[] {
         {
           ...{ key: `dim ${pageName(now.model, page)} ${key}`, at: pageName(now.model, page), rank: 2 },
           seen: `the words ${some([...new Set(all.map((d) => quoted(d.words)))])} are ${colour(first.ink)} on ${colour(first.on)}, too ${dark ? "dark" : "light"} to read well`,
-          fix: dark ? "Set them white (ReportLab: a Paragraph in a table's cell takes its colour from its own style, not from the table's TEXTCOLOR)" : "Give them a darker colour, or a dark band behind them",
+          fix: dark ? `Set them white (${was === null ? "ReportLab: a Paragraph in a table's cell takes its colour from its own style, not from the table's TEXTCOLOR" : "PyMuPDF: `color=(1, 1, 1)`"})` : "Give them a darker colour, or a dark band behind them",
         },
       ];
     }),

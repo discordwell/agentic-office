@@ -35,6 +35,12 @@ it("names white words on a pale band", async () => {
   expect(await said(table(SKY, WHITE))).toEqual([expect.stringContaining('the words "Crop", "Tonnes" and "Store" are white on #bfdef2, too light to read well. Give them a darker colour')]);
 });
 
+it("names new words written black on a dark band whose own words are white, with how the program that edits takes a colour", async () => {
+  expect(await said(table(NAVY, WHITE, words(410, 114, "Weighed", "B 10")), table(NAVY, WHITE))).toEqual([
+    '- page 1: the words "Weighed" are black on #1f3863, too dark to read well. Set them white (PyMuPDF: `color=(1, 1, 1)`).',
+  ]);
+});
+
 it("says nothing of colours that stood on one another in the file before", async () => {
   expect(await said(table(NAVY, BLACK, words(80, 300, "Weighed by the store")), table(NAVY, BLACK))).toEqual([]);
 });
