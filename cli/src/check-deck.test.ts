@@ -133,6 +133,17 @@ describe("ao check on a deck against the deck as it was", () => {
     expect(await findings(deck(less, less), deck(all, all))).toEqual([]);
   });
 
+  it("names an agenda whose lines come in another order than the slides do now", async () => {
+    const deck = (listed: readonly string[], titles: readonly string[]): Uint8Array =>
+      smallDeck("Hives", [slide("Where we stand", [HONEY]), { layout: "Title and Content", pieces: [titleOf("What this covers"), contentOf([...listed])] }, ...titles.map((t) => slide(t, [boxOf("Text", 3, `${t} by the pound`)]))]);
+    const [all, moved] = [["Honey", "Wax", "Frames", "Swarms"], ["Honey", "Frames", "Wax", "Swarms"]];
+    expect(await findings(deck(all, moved), deck(all, all))).toEqual([
+      '- slide 2 ("Wax"): the agenda has it before "Frames", which is slide 4 now and comes first. Put the agenda\'s lines in the order of the slides.',
+    ]);
+    expect(await findings(deck(moved, moved), deck(all, all))).toEqual([]);
+    expect(await findings(deck(moved, all), deck(moved, all))).toEqual([]);
+  });
+
   it("names a line over a chart's columns that is one more column now", async () => {
     const deck = smallDeck(
       "Kilns",

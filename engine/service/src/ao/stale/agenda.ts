@@ -1,6 +1,6 @@
 // A deck's agenda, a slide whose lines are the titles of the slides after it, once a save gave one of those another
-// title, took one out or put one in: its line still says the old title, names a slide that is gone, or it lists every
-// slide but the new one.
+// title, took one out, put one in or moved one: its line still says the old title, names a slide that is gone, it lists
+// every slide but the new one, or in another order than they come in.
 import type { Place } from "./places.ts";
 
 export interface OffAgenda {
@@ -8,7 +8,7 @@ export interface OffAgenda {
   readonly place: Place;
   readonly slide: number;
   readonly title: string;
-  readonly kind: "renamed" | "gone" | "missing";
+  readonly kind: "renamed" | "gone" | "missing" | "order";
 }
 
 const same = (text: string): string => text.toLowerCase().replace(/^\s*\d+(?:\.\d+)*[.):]?\s+/u, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -36,6 +36,21 @@ function agendaOf(places: readonly Place[], titles: readonly Place[]): Agenda | 
   return best === undefined || best.named.size < 3 || best.named.size * 2 <= best.lines.length ? null : best;
 }
 
+/** The first line whose slide comes after the next line's now, where all came in the agenda's order before. */
+function outOfOrder(agenda: Agenda, after: readonly Place[]): OffAgenda[] {
+  const rises = (all: readonly { readonly slide: number }[]): number => all.findIndex((x, k) => k > 0 && x.slide < (all[k - 1]?.slide ?? 0));
+  const [ids, now] = [new Set(agenda.lines.map((l) => l.id)), new Map(after.map((p) => [p.id, p]))];
+  if (rises(agenda.lines.flatMap((l) => { const t = agenda.named.get(l.id); return t === undefined ? [] : [{ slide: t.slide ?? 0 }]; })) >= 0) return [];
+  const lines = after.filter((p) => ids.has(p.id)).flatMap((place) => {
+    const old = agenda.named.get(place.id);
+    const title = old === undefined ? undefined : now.get(old.id);
+    return title?.slide === undefined || same(title.text) !== same(place.text) ? [] : [{ place, slide: title.slide }];
+  });
+  const k = rises(lines);
+  const [first, next] = [lines[k - 1], lines[k]];
+  return first === undefined || next === undefined ? [] : [{ place: first.place, slide: next.slide, title: next.place.text, kind: "order" }];
+}
+
 /** What the agenda says of the slides that the save made untrue. */
 export function offAgenda(before: readonly Place[], after: readonly Place[]): OffAgenda[] {
   const titlesOf = (ps: readonly Place[]): Place[] => ps.filter((p) => p.slide !== undefined);
@@ -43,14 +58,14 @@ export function offAgenda(before: readonly Place[], after: readonly Place[]): Of
   const agenda = olds.length < 4 ? null : agendaOf(before, olds);
   if (agenda === null) return [];
   const [now, is] = [new Map(after.map((p) => [p.id, p])), new Set(news.map((t) => same(t.text)))];
-  const renamed = agenda.lines.flatMap((was): OffAgenda[] => {
+  const renamed = [...outOfOrder(agenda, after), ...agenda.lines.flatMap((was): OffAgenda[] => {
     const [line, old] = [now.get(was.id), agenda.named.get(was.id)];
     const title = old === undefined ? undefined : now.get(old.id);
     if (line === undefined || old === undefined || line.text !== was.text || is.has(same(line.text))) return [];
     if (title?.slide === undefined) return [{ place: line, slide: old.slide ?? 0, title: old.text, kind: "gone" }];
     // A topic's line may stay for a slide whose title came to say what it shows.
     return title.text === "" || words(title.text) > words(line.text) * 2 ? [] : [{ place: line, slide: title.slide, title: title.text, kind: "renamed" }];
-  });
+  })];
   // It lists every slide after its own but the closing one.
   const listed = new Set([...agenda.named.values()].map((t) => t.id));
   const from = Math.min(...[...agenda.named.values()].map((t) => t.slide ?? 0));

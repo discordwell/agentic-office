@@ -268,6 +268,7 @@ function agendaUntrue({ place, slide, title, kind }: OffAgenda): Untrue {
     renamed: [`it was the title of slide ${slide}, which is "${title}" now`, "Write that there"],
     gone: ["the agenda names a slide there that is gone", "Take the line out, or name the slide that says it now"],
     missing: [`the agenda ends there and lists every slide but the new slide ${slide}, "${title}"`, "Give it its line, or say in your reply that it stays off"],
+    order: [`the agenda has it before "${title}", which is slide ${slide} now and comes first`, "Put the agenda's lines in the order of the slides"],
   } as const;
   const [seen, fix] = said[kind];
   return { key: `agenda ${place.id} ${title}`, at, seen, fix, rank: kind === "missing" ? 2 : 1, line: `${at}: ${seen}. ${fix}.` };
