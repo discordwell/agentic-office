@@ -43,6 +43,9 @@ const valueOf = (n: string): number => {
   return at === undefined ? 0 : at + 2;
 };
 
+/** What the lines of a list are called. */
+const POINTS = /^(?:things|steps|points|reasons|ways|actions|tasks|questions|aims|goals|priorities|risks|lessons|ideas|rules|options|decisions|changes|tips|facts|asks|jobs)$/iu;
+
 interface Run {
   /** The items or the rows it counts. */
   readonly ids: readonly string[];
@@ -130,7 +133,9 @@ function countedIn(sentence: string, n: string): number {
  *  words do not say what stands under it. */
 const speaksOf = (c: Count, p: Place, run: Run): boolean => {
   const sentence = sentenceAt(p.text, c.at);
-  if (countedIn(sentence, c.n) > 1 || p.id === run.head?.id) return false;
+  if (countedIn(sentence, c.n) > 1) return false;
+  // "Three things to do by May" over a list counts it; "Four boats" as a heading may count anything.
+  if (p.id === run.head?.id) return POINTS.test(c.of[0] ?? "") && /^(?:(?:the|our|these) )?$/iu.test(p.text.slice(0, c.at));
   const leads = p.id === run.lead?.id;
   if (c.of.some((w) => run.of.has(kind(w)))) return c.all || leads;
   return leads && run.ids.length > 2 && LEADS.test(sentence);

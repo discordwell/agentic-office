@@ -118,11 +118,53 @@ const inAmounts: Read = (text) => {
   return [{ sides: [{ text: m[0], at: m.index }, total], agrees: () => by === Number(total.n), makes: () => `${/^[£$€]/u.exec(total.text)?.[0] ?? ""}${String(by).replace(/\B(?=(?:\d{3})+(?!\d))(?<!\.\d*)/gu, ",")}` }];
 };
 
-const lower = (words: string): string => words.slice(0, 1).toLowerCase() + words.slice(1);
+const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const DAY = "(?:mon|tues|wednes|thurs|fri|satur|sun)days?|mon|tues?|weds?|thu(?:rs)?|fri|sat|sun";
+const WEEKDAYS = new RegExp(`(?<!\\p{L})(?<a>${DAY})(?: ?(?:–|—|-) ?| to | through )(?<b>${DAY})(?!\\p{L})`, "giu");
+const SO_MANY = /(?<![\d.,\p{L}])(?<n>\d|two|three|four|five|six|seven) days(?!\p{L})(?! (?:before|after|later|earlier|ago|notice|of (?:leave|holiday)))/giu;
+/** "Monday to Friday" beside "five days a week". */
+const inWeekdays: Read = (text) => {
+  const [[span, ...spans], [many, ...others]] = [[...text.matchAll(WEEKDAYS)], [...text.matchAll(SO_MANY)]];
+  if (span === undefined || many === undefined || spans.length > 0 || others.length > 0) return [];
+  const [a, b] = [span.groups?.["a"], span.groups?.["b"]].map((d) => DAYS.indexOf((d ?? "").slice(0, 3).toLowerCase()));
+  const by = (((b ?? 0) - (a ?? 0) + 7) % 7) + 1;
+  const n = Number(many.groups?.["n"]) || (numberOf(many.groups?.["n"] ?? "") ?? 0);
+  return [{ sides: [{ text: span[0], at: span.index }, { text: many[0], at: many.index }], agrees: () => by === n, makes: () => `${by} days` }];
+};
+
+const TIME = /(?<![\d.,:£$€])(\d{1,2})(?:[.:](\d\d))? ?(am|pm|a\.m\.|p\.m\.)|(?<![\d.,:£$€])(\d{1,2})[.:](\d\d)(?![\d%]|[.:]\d)/giu;
+const LATER = /(?<!\p{L})(?:(?<h>half an hour)|(?<o>an hour|one hour)|(?<n>\d+|ten|fifteen|twenty|thirty) minutes|(?<q>a quarter of an hour)) (?:before|after|earlier|later)(?!\p{L})/giu;
+/** Two times of the clock and in words how far they are apart: "at 7 pm, half an hour before the start at 7.30 pm". */
+const inTimesApart: Read = (text) => {
+  const [times, [said, ...more]] = [[...text.matchAll(TIME)], [...text.matchAll(LATER)]];
+  const [a, b] = times.map((m) => {
+    const [h, min, half] = m[3] === undefined ? [m[4], m[5], undefined] : [m[1], m[2], m[3]];
+    return { text: m[0], at: m.index, n: (half === undefined ? Number(h) : (Number(h) % 12) + (/^p/iu.test(half) ? 12 : 0)) * 60 + Number(min ?? 0) };
+  });
+  if (a === undefined || b === undefined || times.length !== 2 || said === undefined || more.length > 0) return [];
+  const { h, o, n, q } = said.groups ?? {};
+  const long = h !== undefined ? 30 : o !== undefined ? 60 : q !== undefined ? 15 : Number(n) || (numberOf(n ?? "") ?? 0);
+  const by = Math.abs(a.n - b.n);
+  return [{ sides: [{ text: `${a.text} and ${b.text}`, at: a.at }, { text: said[0], at: said.index }], agrees: () => by === long, makes: () => `${by} minutes apart` }];
+};
+
+const NAME = "(?:the |our |a )?[\\p{L}’'-]+(?: [\\p{L}’'-]+){0,2}";
+const BOTH = new RegExp(`(?<!\\p{L})both (?<list>${NAME}(?:, ${NAME})*,? and (?:the |our |a )?[\\p{L}’'-]+)`, "iu");
+/** "Both" and the names after it. */
+const inBoth: Read = (text) => {
+  const m = BOTH.exec(text);
+  const list = m?.groups?.["list"] ?? "";
+  if (m === null) return [];
+  const n = list.split(/, (?:and )?| and /u).length;
+  return [{ sides: [{ text: list, at: m.index + 5 }, { text: m[0].slice(0, 4), at: m.index }], agrees: () => n === 2, makes: () => String(n) }];
+};
+const bothTold: Told = (_from, _now, makes) => ({ was: "said of two", now: `${makes} are named after it now` });
+
+const lower = (words: string): string => (DAYS.includes(words.slice(0, 3).toLowerCase()) ? words : words.slice(0, 1).toLowerCase() + words.slice(1));
 const is: Told = (from, now, makes) => ({ was: lower(from), now: `${lower(now)} is ${makes}` });
 /** Two that go in step, and what the first of the two makes the second. */
 const STEPS: readonly (readonly [Read, Told])[] = [[inLimits, limitTold], [inRanges, rangeTold], [inTurns, turnTold]];
-const MAKES: readonly (readonly [Read, Told])[] = [[inDaysApart, apartTold], [inParts, partsTold], [inShares, is], [inAmounts, is]];
+const MAKES: readonly (readonly [Read, Told])[] = [[inDaysApart, apartTold], [inParts, partsTold], [inShares, is], [inAmounts, is], [inWeekdays, is], [inTimesApart, apartTold], [inBoth, bothTold]];
 
 /** What went in step in a sentence before a save and does not after it. */
 export const outOfStep = (was: string, now: string): Untwice[] => [...partedIn(STEPS, was, now), ...partedIn(MAKES, was, now, true)];

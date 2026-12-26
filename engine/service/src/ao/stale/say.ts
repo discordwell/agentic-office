@@ -5,6 +5,7 @@ import { offAgenda, type OffAgenda } from "./agenda.ts";
 import { behindIn, type Behind } from "./behind.ts";
 import { changesOf } from "./changed.ts";
 import { citedIn, type Cited } from "./cited.ts";
+import { toldOfRows, type ToldOf } from "./told-of-rows.ts";
 import { blocksOf, miscountedIn, type Miscounted } from "./counts.ts";
 import { undrawnIn, type Undrawn } from "./drawn.ts";
 import { unleftIn, type Unleft } from "./less.ts";
@@ -227,6 +228,11 @@ function citedUntrue({ place, at: from, shows, row, under, now, isChart }: Cited
   const at = where({ place, at: from, text: shows });
   const seen = `was the figure of "${row}" in ${isChart ? "a chart" : "a table"}${under === "" ? "" : `, under "${under}"`}, which says "${now}" now`;
   return { key: `cited ${place.id} ${from}`, at, seen: `"${shows}" ${seen}`, fix: REACH, rank: 1, line: `"${shows}" in ${at} ${seen}. ${REACH}.` };
+}
+
+function toldUntrue({ kind, place, at: from, shows, seen }: ToldOf): Untrue {
+  const at = where({ place, at: from, text: shows });
+  return { key: `told ${kind} ${place.id} ${from}`, at, seen: `"${shows}" ${seen}`, fix: REACH, rank: 1, line: `"${shows}" in ${at} ${seen}. ${REACH}.` };
 }
 
 const REACH = "Make the two agree, or, if these words are meant to stay, name it in your reply";
@@ -520,6 +526,10 @@ export function untrueIn(
     const id = `${c.place.id} ${digitsOf(c.shows)}`;
     return byCheck?.has(id) === true ? [] : [{ ...citedUntrue(c), ...(byReceipt?.has(id) === true ? { line: "" } : {}) }];
   });
+  const of = toldOfRows(before, after, rows.before === before ? rows : { before: blocksOf(before, rows.before), after: blocksOf(after, rows.after) }).flatMap((c): Untrue[] => {
+    const id = `${c.place.id} ${digitsOf(c.shows)}`;
+    return byCheck?.has(id) === true ? [] : [{ ...toldUntrue(c), ...(byReceipt?.has(id) === true ? { line: "" } : {}) }];
+  });
   const untimed = [...untimedIn(rows.before, rows.after), ...undaysIn(rows.before, rows.after)];
   const timed = new Set(untimed.flatMap((u) => u.parts.map((p) => p.place.id)));
   const columns = (rows.before === before ? columnsOff(before, after) : columnsOff(blocksOf(before, rows.before), blocksOf(after, rows.after))).filter((u) => !timed.has(u.place.id));
@@ -531,6 +541,7 @@ export function untrueIn(
     ...apartUntrue(namedApartIn(rows.before, rows.after)),
     ...outOfReach(before, after, rows).map(reachUntrue),
     ...cited,
+    ...of,
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),
     ...underTotals(rows.before, rows.after).map(underUntrue),
     ...unleftIn(rows.before, rows.after).map(leftUntrue),

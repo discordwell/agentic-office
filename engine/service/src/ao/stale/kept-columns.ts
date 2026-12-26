@@ -145,9 +145,36 @@ function orderUnkept(was: Table, now: Table): ColumnOff[] {
   return [];
 }
 
+/** By what a chart's values are shares, which it may hold as 0.4 or as 40; null for any other values. */
+function scaleOf(p: Place): number | null {
+  const values = (p.cells ?? []).slice(1);
+  if (values.every((v) => PERCENT.test(v.trim()))) return 0;
+  const sum = Math.round(values.reduce((n, v) => n + Number(v.trim() === "" ? Number.NaN : v), 0) * 1e6) / 1e6;
+  return sum === 1 ? WHOLE : sum === WHOLE && /%|(?<!\p{L})(?:shares?|per ?cent)(?!\p{L})/iu.test(p.cells?.[0] ?? "") ? 1 : null;
+}
+/** A chart's series as a table of its categories and their shares. */
+const drawnAs = (p: Place, scale: number): Table => ({
+  heads: ["", (p.cells?.[0] ?? "").trim()],
+  body: (p.drawn ?? []).map((name, k) => {
+    const value = (p.cells?.[k + 1] ?? "").trim();
+    return { ...p, id: name, cells: [name, scale === 0 ? value : `${Number((Number(value) * scale).toFixed(2))}%`] };
+  }),
+});
+function chartsOff(before: readonly Place[], after: readonly Place[]): ColumnOff[] {
+  const now = new Map(after.map((p) => [p.id, p]));
+  return before.flatMap((p): ColumnOff[] => {
+    const place = now.get(p.id);
+    const scale = p.drawn === undefined ? null : scaleOf(p);
+    if (scale === null || place?.drawn === undefined || place.text === p.text) return [];
+    return sharesUnkept(drawnAs(p, scale), drawnAs(place, scale), 1).map((s) => ({ ...s, place, column: 0, seen: s.seen.replace(/^the shares \S+ .*? came to/u, "the shares that the chart draws came to") }));
+  });
+}
+
 export function columnsOff(before: readonly Place[], after: readonly Place[]): ColumnOff[] {
   const olds = tablesIn(before);
-  if (olds.length === 0) return [];
+  return [...chartsOff(before, after), ...(olds.length === 0 ? [] : tablesOff(olds, after))];
+}
+function tablesOff(olds: readonly Table[], after: readonly Place[]): ColumnOff[] {
   return tablesIn(after).flatMap((now): ColumnOff[] => {
     const ids = new Set(now.body.map((p) => p.id));
     const was = olds.find((t) => t.body.filter((p) => ids.has(p.id)).length * 2 > Math.min(t.body.length, now.body.length));

@@ -25,6 +25,9 @@ const TOTAL = /(?<!\p{L})(?:total|totals|sum|all|other|others|average|mean)(?!\p
 /** Digits from which on no two rows have one figure by chance. */
 const LONG = 4;
 
+/** Words of a line that says what the figure beside it is. */
+const CARD = 8;
+
 /** One figure of a row that is another now. */
 interface Moved {
   readonly row: string;
@@ -74,11 +77,14 @@ export function citedIn(before: readonly Place[], after: readonly Place[], rows:
   // Rows that have such a figure now: the words may name one of these, and a long figure is that row's by itself.
   const own = (sentence: string, n: string): boolean =>
     [...rows.after, ...after].some((p) => p.cells !== undefined && p.drawn === undefined && p.cells.some((c) => only(c)?.n === n) && (n.replace(/\D/gu, "").length >= LONG || (isName((p.cells[0] ?? "").trim()) && named(sentence, (p.cells[0] ?? "").trim()))));
-  return after.flatMap((place): Cited[] => {
+  /** What stands right over or under a figure that stands alone, as the words of a card on a slide do. */
+  const beside = (place: Place, k: number): string =>
+    [after[k - 1], after[k + 1]].flatMap((p) => (p === undefined || p.cells !== undefined || p.at.replace(/ line .*$/u, "") !== place.at.replace(/ line .*$/u, "") || /\d/u.test(p.text) || p.text.split(/\s+/u).length > CARD ? [] : [p.text])).join(" ");
+  return after.flatMap((place, k): Cited[] => {
     const was = had.get(place.id);
     if (was === undefined || was.text !== place.text || place.kind === "row" || place.kind === "unseen" || place.kind === "running" || place.cells !== undefined || place.computed === true) return [];
     return figuresIn(place.text).flatMap((f): Cited[] => {
-      const sentence = sentenceAt(place.text, f.at);
+      const sentence = f.text === place.text.trim() ? beside(place, k) : sentenceAt(place.text, f.at);
       const hits = moved.filter((m) => (f.n === m.was.n || sameFigure(f, m.was)) && (f.unit === m.was.unit || m.was.unit === null || f.unit === null) && named(sentence, m.row));
       const [hit] = hits;
       if (hit === undefined || new Set(hits.map((h) => h.now)).size !== 1 || ONCE.test(sentence) || inQuotes(place.text, f.at)) return [];

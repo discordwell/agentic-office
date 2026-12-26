@@ -28,6 +28,10 @@ it.each<[old: string, now: string, words: string]>([
   ["Dues are paid in four parts of £30, £120 in all.", "Dues are paid in four parts of £35, £120 in all.", `"£120" was four parts of £30, and four parts of £35 is £140.`],
   ["The quay is shut from 13 April to 16 April 2027.", "The quay is shut from 20 April to 16 April 2027.", `"20 April to 16 April 2027" was "13 April to 16 April 2027", and ends before it begins.`],
   ["The quay is shut 13–16 April 2027 for tar.", "The quay is shut 20–16 April 2027 for tar.", `"20–16 April 2027" was "13–16 April 2027", and ends before it begins.`],
+  ["The quay is open Monday to Friday, five days a week.", "The quay is open Monday to Saturday, five days a week.", `"five days" was Monday to Friday, and Monday to Saturday is 6 days.`],
+  ["The loft opens at 7 pm, half an hour before the talk at 7.30 pm.", "The loft opens at 7 pm, half an hour before the talk at 8 pm.", `"half an hour before" was said of 7 pm and 7.30 pm, and 7 pm and 8 pm are 60 minutes apart.`],
+  ["Both Ines Ode and Tove Berg have a key.", "Both Ines Ode, Tove Berg and Marta Lind have a key.", `"Both" was said of two, and 3 are named after it now.`],
+  ["Dues are £50 a year (£25 for each half-year).", "Dues are £60 a year (£25 for each half-year).", `"£25 for each half-year" was £50 a year, and £60 a year is £30 for each half-year.`],
 ])("names what no longer goes in step: %s", async (old, now, words) => {
   expect(await said(now, old)).toEqual([words]);
 });
@@ -37,6 +41,8 @@ it.each<[old: string, now: string]>([
   ["Boats up to 6 m pay £80, boats over 9 m pay £120.", "Boats up to 7 m pay £80, boats over 9 m pay £120."],
   ["Boats 1–6 row on Monday, 7–12 on Friday.", "Boats 1–8 row on Monday, 9–12 on Friday."],
   ["Boats 1–6 row on Monday, 9–12 on Friday.", "Boats 1–5 row on Monday, 9–12 on Friday."],
+  ["Both the Gig and the Punt are let.", "Both the Gig and the Skiff are let."],
+  ["The quay is open Monday to Friday, five days after the fair.", "The quay is open Monday to Saturday, five days after the fair."],
   ["Shut 28 December to 3 January 2028.", "Shut 29 December to 3 January 2028."],
   ["As the club agreed on 2 February 2027, the quay is shut from 3 May to 28 May 2027.", "As the club agreed on 2 February 2028, the quay is shut from 3 May to 28 May 2027."],
   ["Of the 40 boats, 25 are let and 12 are free.", "Of the 42 boats, 25 are let and 12 are free."],

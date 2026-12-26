@@ -166,6 +166,7 @@ const inZones: Read = (text) => {
 
 const PERIODS: readonly (readonly [short: RegExp, long: RegExp, times: number])[] = [
   [/^ ?(?:\/|(?:a|per|each|every) )(?:calendar )?month|^ ?monthly/iu, /^ ?(?:\/|(?:a|per|each|every) )(?:year|annum)|^ ?(?:yearly|annually)/iu, 12],
+  [/^ ?(?:\/|(?:a|per|each|every|for (?:a|each|every)) )(?:half[ -]year|six months)|^ ?half[ -]yearly/iu, /^ ?(?:\/|(?:a|per|each|every) )(?:year|annum)|^ ?(?:yearly|annually)/iu, 2],
   [/^ ?(?:\/|(?:a|per|each|every) )quarter|^ ?quarterly/iu, /^ ?(?:\/|(?:a|per|each|every) )(?:year|annum)|^ ?(?:yearly|annually)/iu, 4],
   [/^ ?(?:\/|(?:a|per|each|every) )week|^ ?weekly/iu, /^ ?(?:\/|(?:a|per|each|every) )(?:year|annum)|^ ?(?:yearly|annually)/iu, 52],
   [/^ ?(?:\/|(?:a|per|each|every) )month|^ ?monthly/iu, /^ ?(?:\/|(?:a|per|each|every) )quarter|^ ?quarterly/iu, 3],
@@ -181,7 +182,7 @@ const inPeriods: Read = (text) => {
     if (of === undefined) return [];
     const isUp = of[0].test(after(a)) && of[1].test(after(b));
     const [x, y] = [Number(a.n), Number(b.n)];
-    const [per, by] = [a, b].map((f) => /^ ?(?:\/ ?|\p{L}+ )?(?:calendar )?\p{L}+/u.exec(after(f))?.[0] ?? "") as [string, string];
+    const [per, by] = [a, b].map((f) => /^ ?(?:\/ ?|(?:for )?\p{L}+ )?(?:calendar |six |half[ -])?\p{L}+/u.exec(after(f))?.[0] ?? "") as [string, string];
     const sides = [{ text: a.text + per, at: a.at }, { text: b.text + by, at: b.at }] as const;
     return [{ sides, agrees: () => near(isUp ? x * of[2] : x / of[2], y, 0.011), makes: (s) => (s === 0 ? money(isUp ? x * of[2] : x / of[2], b.text) + by : money(isUp ? y / of[2] : y * of[2], a.text) + per) }];
   });
