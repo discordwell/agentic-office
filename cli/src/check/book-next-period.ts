@@ -42,6 +42,9 @@ function goesOn(model: WorkbookModel, head: CellModel, before: readonly CellMode
   return step > 0 && steps.every((s) => Math.abs(s - step) <= (step > UNEVEN * 2 ? UNEVEN : 0));
 }
 
+/** Whether two headings name times in one form. */
+const isAlike = (a: CellModel | undefined, b: CellModel): boolean => a !== undefined && isFilled(a) && shapeOf(a) === shapeOf(b) && (valueOf(a) === null) === (valueOf(b) === null);
+
 interface Plain {
   readonly cell: CellModel;
   readonly beside: CellModel;
@@ -59,12 +62,21 @@ function plainAt(model: WorkbookModel, cell: CellModel, before: readonly CellMod
   return is === would ? [] : [{ cell, beside, shows: [is, would] }];
 }
 
-/** The columns with nothing in them before, each with the cells that lack the form of the columns before it. */
-function nextOn(was: WorkbookModel, old: SheetModel, now: WorkbookModel, sheet: SheetModel): Map<number, Plain[]> {
+export interface Next {
+  /** The columns before it whose headings go on in one form, up to the last that was there. */
+  readonly first: number;
+  readonly last: number;
+  readonly heading: CellModel;
+  /** The cells that lack the form of the columns before it. */
+  readonly plain: readonly Plain[];
+}
+
+/** The columns with nothing in them before whose heading goes on from the columns before them. */
+function nextOn(was: WorkbookModel, old: SheetModel, now: WorkbookModel, sheet: SheetModel): Map<number, Next> {
   const cols = colsNow(old, sheet, rowsNow(old, sheet)).now;
   const colsWith = (s: SheetModel): Set<number> => new Set(s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter(isFilled).map((c) => c.at.col)));
   const stood = new Set([...colsWith(old)].flatMap((c) => cols.get(c) ?? []));
-  const found = new Map<number, Plain[]>();
+  const found = new Map<number, Next>();
   for (const col of [...colsWith(sheet)].filter((c) => !stood.has(c)).toSorted((a, b) => a - b)) {
     let last = col - 1;
     while (last > 0 && !stood.has(last) && found.has(last)) last--;
@@ -74,9 +86,26 @@ function nextOn(was: WorkbookModel, old: SheetModel, now: WorkbookModel, sheet: 
       const [cell, before] = [sheet.cells.get(row, col), near.flatMap((c) => sheet.cells.get(row, c) ?? []).filter(isFilled)];
       return cell === undefined || !isFilled(cell) || before.length < BEFORE ? [] : [{ cell, before }];
     });
-    const heading = rows.findIndex(({ cell, before }) => goesOn(now, cell, before, col - last));
-    if (heading >= 0) found.set(col, rows.slice(heading).flatMap(({ cell, before }) => plainAt(now, cell, before)));
+    const from = rows.findIndex(({ cell, before }) => goesOn(now, cell, before, col - last));
+    const heading = rows[from]?.cell;
+    if (heading === undefined) continue;
+    let first = last - BEFORE + 1;
+    while (isAlike(sheet.cells.get(heading.at.row, first - 1), heading)) first--;
+    found.set(col, { first, last, heading, plain: rows.slice(from).flatMap(({ cell, before }) => plainAt(now, cell, before)) });
   }
+  return found;
+}
+
+// Several finders ask of one check.
+const known = new WeakMap<BookLook, ReadonlyMap<SheetModel, ReadonlyMap<number, Next>>>();
+
+/** Those of each sheet that was there; none where no old file is known. */
+export function nextCols(look: BookLook): ReadonlyMap<SheetModel, ReadonlyMap<number, Next>> {
+  const { was, now } = look;
+  if (was === null) return new Map();
+  const pairs = [...sheetsNow(was.model, now.model)].filter(([, sheet]) => sheet.kind === "worksheet");
+  const found = known.get(look) ?? new Map(pairs.map(([old, sheet]) => [sheet, nextOn(was.model, old, now.model, sheet)] as const));
+  known.set(look, found);
   return found;
 }
 
@@ -99,9 +128,5 @@ function finding(model: WorkbookModel, sheet: SheetModel, col: number, cells: re
   ];
 }
 
-export function nextPeriods({ was, now }: BookLook): Finding[] {
-  if (was === null) return [];
-  return [...sheetsNow(was.model, now.model)].flatMap(([old, sheet]) =>
-    sheet.kind !== "worksheet" ? [] : [...nextOn(was.model, old, now.model, sheet)].flatMap(([col, cells]) => finding(now.model, sheet, col, cells)),
-  );
-}
+export const nextPeriods = (look: BookLook): Finding[] =>
+  [...nextCols(look)].flatMap(([sheet, next]) => [...next].flatMap(([col, { plain }]) => finding(look.now.model, sheet, col, plain)));

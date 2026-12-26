@@ -24,7 +24,7 @@ interface Short {
   readonly rows: Rows;
   readonly why: Why;
 }
-interface Total {
+export interface Total {
   readonly cell: CellModel;
   readonly name: string;
   readonly on: SheetModel;
@@ -32,7 +32,7 @@ interface Total {
 }
 
 /** What a cell adds up, where it is one function over one range. */
-function totalIn(model: WorkbookModel, sheet: SheetModel, cell: CellModel | undefined): Total | null {
+export function totalIn(model: WorkbookModel, sheet: SheetModel, cell: CellModel | undefined): Total | null {
   const { functions = [], refs = [] } = cell?.formula ?? {};
   const [[name = "", second], [ref, more]] = [functions, refs];
   if (cell === undefined || second !== undefined || more !== undefined || !TOTALS.has(name) || ref?.kind !== "range") return null;
