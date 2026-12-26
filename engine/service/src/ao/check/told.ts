@@ -207,6 +207,9 @@ const AS_VALUES = new RegExp(
 const AS_FORMULAS = /\b(?:with|by|into) (?:\S+ ){0,3}formulas?\b|\bto (?:an? |the |live )?formulas?\b/iu;
 const saysValues = (_: string, reply: string): boolean => sentences(reply).some((s) => AS_VALUES.test(s) && !AS_FORMULAS.test(s));
 
+/** "Beds still has 12.5", "I left the sheet Beds as it was". */
+const KEEPS = /\b(?:still|stays?|kept|keeps?|keeping|left|unchanged|untouched|not (?:changed?|touch(?:ed)?|updated?)|didn['’]t (?:change|touch|update))\b/iu;
+
 /** "The account numbers are plain numbers now, without their leading zeros"; not "I kept the leading zeros". */
 const NO_ZEROS = /\bwithout\b|\bno longer\b|\b(?:dropp?|remov|stripp?|los|cut|took|taken)(?:ed|es?|ing|t)?\b/iu;
 /** "Where the list said None the cell is blank". */
@@ -227,6 +230,7 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: rea
   ["not joined in ", saysAll],
   ["typed totals ", saysValues],
   ["typed over ", saysValues],
+  ["parted from ", (sheet, reply) => sentences(reply).some((s) => saysAll(sheet, s) && KEEPS.test(s))],
   ["still open ", saysOpen],
   ["named ", saysName],
   ["unrecorded ", saysUntracked],

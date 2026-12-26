@@ -9,6 +9,7 @@ import { isGap } from "../xlsx/gaps.ts";
 import { unvalued } from "../xlsx/unvalued.ts";
 import { readsLost } from "./book-lost-sheets.ts";
 import { richValues } from "./book-parts.ts";
+import { partedCells } from "./book-parted.ts";
 import { cellNow, sameRow, type Sheets } from "./book-shifted.ts";
 import { colsNow, rowsNow } from "./book-rows.ts";
 import { sheetsNow, type BookRead } from "./book-things.ts";
@@ -54,12 +55,15 @@ function handedOn(was: SheetModel, s: SheetModel, { old, now }: Pair): boolean {
 }
 
 /** Formulas that hold typed numbers now. */
-function typedOver(was: SheetModel, s: SheetModel, all: readonly Pair[]): Finding[] {
-  const typed = all.filter((p) => p.old.formula !== null && p.old.role === "own" && isTyped(p.now) && !movedOn(was, s, p) && !handedOn(was, s, p));
+function typedOver(x: Sheets, model: WorkbookModel, was: SheetModel, s: SheetModel, all: readonly Pair[]): Finding[] {
+  const over = all.filter((p) => p.old.formula !== null && p.old.role === "own" && isTyped(p.now) && !movedOn(was, s, p) && !handedOn(was, s, p));
+  const parted = partedCells(x, model, was, s, over);
+  const typed = over.filter((p) => !parted.cells.has(p.now));
   const [first] = typed;
-  if (first === undefined) return [];
+  if (first === undefined) return [...parted.findings];
   const n = typed.length;
   return [
+    ...parted.findings,
     {
       key: `typed over ${s.name}`,
       at: `sheet "${s.name}", ${inAreas(typed.map((p) => p.now))}`,
@@ -102,7 +106,7 @@ export function cellFindings(x: Sheets, now: WorkbookModel): Finding[] {
   return [...x.now].flatMap(([s, to]) => {
     if (s.kind !== "worksheet" || to.kind !== "worksheet") return [];
     const all = pairs(x, s, to);
-    return [...typedOver(s, to, all), ...unformatted(x, now, s, to, all)];
+    return [...typedOver(x, now, s, to, all), ...unformatted(x, now, s, to, all)];
   });
 }
 
