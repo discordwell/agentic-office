@@ -7,14 +7,14 @@ import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
-import { para, run } from "./testing/toc.ts";
+import { begin, fld, para, run } from "./testing/toc.ts";
 import { withComments, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
 async function said(now: string, old: string): Promise<string[]> {
   const { text } = await runAo(["check", now, "--against", old], { PATH: "" });
-  return text.split("\n").filter((l) => /twice|once more|in every cell|in all it holds/u.test(l));
+  return text.split("\n").filter((l) => /twice|two places|once more|in every cell|in all it holds/u.test(l));
 }
 
 type Row = readonly [ticket: string, day: number, what: string, cost: number];
@@ -113,6 +113,38 @@ it("names a comment that stands twice on one paragraph", async () => {
   ]);
   expect(await said(noted(4, 5), noted(4, 5))).toEqual([]);
   expect(await said(noted(4), noted())).toEqual([]);
+});
+
+type Fee = readonly [boat: string, fee: string, marks?: string];
+const MARKED = `<w:commentRangeStart w:id="4"/>|<w:commentRangeEnd w:id="4"/><w:r><w:commentReference w:id="4"/></w:r>`;
+/** A list of boats and fees, of which one is commented and marked for the reference in the line under it. */
+function fees(...rows: readonly Fee[]): string {
+  const cell = (text: string, marks = "|"): string => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:p>${marks.split("|")[0]}${run(text)}${marks.split("|")[1]}</w:p></w:tc>`;
+  const list = `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>${rows.map(([boat, fee, marks]) => `<w:tr>${cell(boat)}${cell(fee, marks)}</w:tr>`).join("")}</w:tbl>`;
+  const file = wordFile("Rules.docx", `${list}<w:p>${run("The highest fee is ")}${begin(" REF TopFee \\h ")}${run("140")}${fld("end")}${run(".")}</w:p>`);
+  withComments(file, `<w:comment w:id="4" ${HERS} w:initials="IT"><w:p>${run("Is this the fee of this year?")}</w:p></w:comment>`);
+  return file;
+}
+
+it("names a comment whose marks came along with the copy of a row", async () => {
+  const old = (): string => fees(["Curlew", "95"], ["Teal", "140", MARKED]);
+  expect(await said(fees(["Curlew", "95"], ["Teal", "140", MARKED], ["Eider", "60", MARKED]), old())).toEqual([
+    '- the comment "Is this the fee of this year?": it is marked in two places now, on "140" and on "60". Take its range and its mark out of "60" (w:id 4).',
+  ]);
+  expect(await said(fees(["Eider", "60", MARKED], ["Curlew", "95"], ["Teal", "140", MARKED]), old())).toEqual([
+    '- the comment "Is this the fee of this year?": it is marked in two places now, on "60" and on "140". Take its range and its mark out of "60" (w:id 4).',
+  ]);
+  expect(await said(fees(["Curlew", "95"], ["Teal", "140", MARKED], ["Eider", "60"]), old())).toEqual([]);
+});
+
+it("takes the first of two bookmarks of one name, which a copied row brings along, for the place a reference leads to", async () => {
+  const mark = '<w:bookmarkStart w:id="7" w:name="TopFee"/>|<w:bookmarkEnd w:id="7"/>';
+  const all = async (now: string, old: string): Promise<string[]> => (await runAo(["check", now, "--against", old], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
+  const old = (): string => fees(["Curlew", "95"], ["Teal", "140", mark]);
+  expect(await all(fees(["Curlew", "95"], ["Teal", "140", mark], ["Eider", "60", mark]), old())).toEqual([]);
+  expect(await all(fees(["Eider", "60", mark], ["Curlew", "95"], ["Teal", "140", mark]), old())).toEqual([
+    '- the text: a reference shows what its place was before: "140" in "The highest fee is 140." leads to words that are "60" now. Write what each leads to into the field\'s shown words.',
+  ]);
 });
 
 const slide = (title: string, note: string, left = 3): GSlide => ({ layout: "Title and Content", pieces: [titleOf(title), boxOf("Note", left, note)] });

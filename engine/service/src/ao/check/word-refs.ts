@@ -14,13 +14,15 @@ const REFERENCES = new Set(["REF", "PAGEREF", "NOTEREF"]);
 
 const bodyOf = (r: WordRead): Named | null => r.view.wdoc.stories.find((s) => s.scope === "body")?.named ?? null;
 
-/** Each bookmark of the text, with the paragraph it begins in. */
+/** Each bookmark of the text, with the paragraph it begins in. Of several of one name the first counts, as in a copied row. */
 export function bookmarks(r: WordRead, n: Named): Map<string, TextPara | null> {
   const out = new Map<string, TextPara | null>();
   for (const at of outermost(n, n.t.root, "w:bookmarkStart")) {
+    const name = attr(n, at, "w", "name") ?? "";
+    if (out.has(name)) continue;
     let up = at;
     while (up >= 0 && !r.at.has(up)) up = n.t.parent[up] ?? -1;
-    out.set(attr(n, at, "w", "name") ?? "", r.at.get(up) ?? r.paras.find((p) => p.para.at > at) ?? null);
+    out.set(name, r.at.get(up) ?? r.paras.find((p) => p.para.at > at) ?? null);
   }
   return out;
 }

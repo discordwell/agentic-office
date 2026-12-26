@@ -1,12 +1,12 @@
 // What a change put into a Word file twice, as a script leaves it that ran once more on what it had written: lines of its
-// text that stand there again right after themselves, rows of a table where no two were alike, and a comment on the same
-// paragraph. A form's lines with blanks, for one person after another, are meant to be the same, and so is a sheet of
-// many like tickets.
+// text that stand there again right after themselves, rows of a table where no two were alike, a comment on the same
+// paragraph, and the marks of one comment in a row that was copied. A form's lines with blanks, for one person after
+// another, are meant to be the same, and so is a sheet of many like tickets.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { Piece, WBlock, WPara, WTable } from "../../core/index.ts";
 import { commentText } from "../../core/projection/blocks.ts";
 import { cut, some, type Finding } from "./things.ts";
-import { wordRead, type WordRead } from "./word-read.ts";
+import { wordRead, type TextPara, type WordRead } from "./word-read.ts";
 import { allWords } from "./word-tokens.ts";
 
 /** Words of a sentence, which nobody writes twice in a row. */
@@ -160,8 +160,38 @@ function commentsTwice(was: WordRead, now: WordRead): Finding[] {
   ];
 }
 
+/** Where each comment is marked in the text, by its number. */
+function marksOf(read: WordRead): Map<string, TextPara[]> {
+  const all = read.paras.flatMap((p) => pieces(p.para.pieces).flatMap((x) => (x.k === "mark" && x.mark === "comment_ref" ? [{ id: x.id, p }] : [])));
+  return new Map([...Map.groupBy(all, (m) => m.id)].map(([id, ms]) => [id, ms.map((m) => m.p)]));
+}
+
+/** Comments with one mark that the change left in a second place, as a copy of a row brings it along. */
+function commentsCopied(was: WordRead, now: WordRead): Finding[] {
+  const wordsOf = (read: WordRead, id: string): string => commentText(read.view.wdoc, id);
+  const old = new Map([...marksOf(was)].map(([id, ps]) => [wordsOf(was, id), ps] as const));
+  return [...marksOf(now)].flatMap(([id, ps]): Finding[] => {
+    const words = wordsOf(now, id);
+    const [first, second, ...more] = ps;
+    const [home, ...others] = old.get(words) ?? [];
+    if (first === undefined || second === undefined || more.length > 0 || home === undefined || others.length > 0) return [];
+    if (first === second || ps.some((p) => p.said === "" || isStruck(p.para))) return [];
+    const copies = ps.filter((p) => p.said !== home.said);
+    const copy = copies.length === 1 ? copies[0] : undefined;
+    return [
+      {
+        key: `comment copied ${id}`,
+        at: `the comment "${cut(words)}"`,
+        seen: `it is marked in two places now, on "${cut(first.said)}" and on "${cut(second.said)}"`,
+        fix: `Take its range and its mark out of ${copy === undefined ? "one of the two" : `"${cut(copy.said)}"`} (w:id ${id})`,
+        rank: 1,
+      },
+    ];
+  });
+}
+
 /** What the change put into the file twice. */
 export function putTwice(was: OpenDocument, now: OpenDocument): Finding[] {
   const [old, own] = [wordRead(was), wordRead(now)];
-  return [linesTwice, rowsTwice, commentsTwice].flatMap((find) => find(old, own));
+  return [linesTwice, rowsTwice, commentsTwice, commentsCopied].flatMap((find) => find(old, own));
 }
