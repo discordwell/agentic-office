@@ -84,6 +84,22 @@ describe("ao check on the ticks of a PDF's form", () => {
     ]);
   });
 
+  it("names a group that shows two choices ticked, as where every button is set to the answer's name", async () => {
+    const was = days("/V /Off", "Off", "Off");
+    expect(await findings(days("/V /sun", "sun", "sun"), was)).toEqual([
+      '- the form: "Day" shows "Sunday" and "Saturday" ticked together in some viewers, those built on Poppler or MuPDF among them. Set the state (/AS) of each button that is not the answer to /Off: it has no drawing by the name it is set to now, /sun.',
+    ]);
+    expect(await findings(days("/V /sun", "sat", "sun"), was)).toEqual(['- the form: "Day" shows "Saturday" and "Sunday" ticked together. Set the state (/AS) of each button that is not the answer to /Off.']);
+    expect(await findings(days("/V /sun", "sun", "sun"), days("/V /sun", "sun", "sun"))).toEqual([]);
+  });
+
+  it("names a box that is not ticked and is set to a name none of its drawings has, which some viewers draw ticked", async () => {
+    expect(await findings(ticks(ON, "/V /No /AS /No"), ticks(OFF, OFF))).toEqual([
+      '- the form: "Ferry back" shows a tick that the file does not hold in some viewers, those built on Poppler or MuPDF among them. Set the state (/AS) of each box that is not ticked to /Off: it has no drawing by the name it is set to now, /No.',
+    ]);
+    expect(await findings(ticks("/V /0 /AS /0", "/V /No /AS /No"), ticks(OFF, OFF))).toEqual([expect.stringMatching(/^- the form: "Tea at the yard" and "Ferry back" show a tick that the file does not hold in some viewers/u)]);
+  });
+
   it("names a group whose answer is no name of a button, in a form that asks each viewer to draw it anew", async () => {
     const asks = "/NeedAppearances true";
     const empty = days("/V /Off", "Off", "Off", asks);

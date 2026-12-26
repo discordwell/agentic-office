@@ -3,7 +3,7 @@
 // writes the answer alone, or under a name none of the box's drawings has, leaves the page as it was. A form that sets
 // /NeedAppearances is drawn anew by some viewers, which then ask a group's answer for the name of the ticked button.
 import type { FieldModel, WidgetModel } from "@agentic-office/contracts";
-import { cut, fieldBefore, fieldName, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { cut, fieldBefore, fieldName, fieldNames, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import { blankOnStates, onStatesOf, opsOf, PAINTS } from "@agentic-office/service/core/pdf/form";
 import { dictOf, refOf, type ObjectDoc } from "@agentic-office/service/core/pdf/objects";
 import { at, textString } from "@agentic-office/service/core/pdf/read";
@@ -24,6 +24,13 @@ function shownBy(doc: ObjectDoc, w: WidgetModel): string | null {
   if (state?.t !== "name" || look === null) return null;
   const data = doc.decoded(look);
   return data instanceof Uint8Array && !PAINTS.test(opsOf(data)) ? null : state.v;
+}
+
+/** The state a box is set to that none of its drawings has the name of; null for any other. Poppler and MuPDF draw the box ticked then, and PDFium leaves it empty. */
+function strayIn(doc: ObjectDoc, w: WidgetModel): string | null {
+  const box = { t: "ref", v: w.ref } as const;
+  const [state, looks] = [at(doc, box, "AS"), dictOf(at(doc, at(doc, box, "AP"), "N"))];
+  return state?.t === "name" && state.v !== "Off" && looks !== null && !looks.has(state.v) && onStatesOf(doc, w.ref).length > 0 ? state.v : null;
 }
 
 /** What a tick or a group's choice is told by; null where the page shows what the file holds. */
@@ -173,6 +180,51 @@ function emptySaid(all: readonly UnderEmpty[]): Finding[] {
   ];
 }
 
+/** A field that shows a tick its answer does not hold, beside the one it does or alone. */
+interface Overticked {
+  readonly field: FieldModel;
+  /** The choices that show as ticked, by their words. */
+  readonly shows: readonly string[];
+  /** The names of no drawing that boxes are set to; none where each ticked button draws its own. */
+  readonly strays: readonly string[];
+}
+
+function overticked({ doc, model }: PdfRead): Overticked[] {
+  return (model.form?.fields ?? []).flatMap((field): Overticked[] => {
+    if (field.kind !== "checkbox" && field.kind !== "radio") return [];
+    const boxes = field.widgets.filter((w) => w.visible === "yes");
+    const own = new Set(boxes.flatMap((w) => shownBy(doc, w) ?? []));
+    const stray = boxes.filter((w) => strayIn(doc, w) !== null);
+    const strays = [...new Set(stray.flatMap((w) => strayIn(doc, w) ?? []))];
+    // A box that holds a tick under another name than its drawing's shows none in the other viewers, which is told by itself.
+    if (own.size === 0 ? heldBy(doc, field) !== "" || strays.length === 0 : own.size === 1 && strays.length === 0) return [];
+    if (own.size > 0 && field.kind === "checkbox" && strays.length === 0) return [];
+    return [{ field, strays, shows: [...new Set([...own, ...stray.flatMap((w) => w.onState?.slice(1) ?? [])])].map((s) => wordsOf(field, s)) }];
+  });
+}
+const overKey = ({ field, shows }: Overticked): string => `${field.fullName} ${shows.join(" ")}`;
+
+/** Such fields in one line: groups that show several choices, or boxes that show a tick nobody set. */
+function overtickedSaid(all: readonly Overticked[], isGroup: boolean, nameOf: (f: FieldModel) => string): Finding[] {
+  const [first] = all;
+  if (first === undefined) return [];
+  const [one, strays] = [all.length === 1, [...new Set(all.flatMap((o) => o.strays))].slice(0, 3).map((n) => `/${written(n)}`)];
+  const where = strays.length === 0 ? "" : " in some viewers, those built on Poppler or MuPDF among them";
+  const names = some(all.map(({ field }) => quoted(nameOf(field))));
+  const more = one ? "" : `: ${quoted(nameOf(first.field))} shows ${some(first.shows.map(quoted))}`;
+  return [
+    {
+      key: `ticks over ${all.map(overKey).join("|")}`,
+      at: "the form",
+      seen: isGroup
+        ? `${one ? `${names} shows ${some(first.shows.map(quoted))} ticked together` : `${all.length} groups of buttons (${names}) show more than one choice ticked`}${where}${more}`
+        : `${names} ${one ? "shows" : "show"} a tick that the file does not hold${where}`,
+      fix: `Set the state (/AS) of each ${isGroup ? "button that is not the answer" : "box that is not ticked"} to /Off${strays.length === 0 ? "" : `: it has no drawing by the name it is set to now, ${strays.join(" or ")}`}`,
+      rank: 1,
+    },
+  ];
+}
+
 const otherTick = ({ field, shows }: Unlike): Finding => ({
   key: `ticks other ${field.fullName}`,
   at: "the form",
@@ -188,5 +240,8 @@ export function undrawnTicks({ was, now }: PdfLook): Finding[] {
   const other = new Set(found.map((u) => u.field.fullName));
   const gone = lostRedrawn(now).filter((l) => !other.has(l.field.fullName) && !lost.has(`${l.field.fullName} ${l.state}`));
   const ownOf = ownTickIn(was, now);
-  return [...emptySaid(was === null ? [] : heldEmpty(was, now, ownOf)), ...redrawn(gone), ...noTicks(found.filter((u) => u.shows.length === 0), ownOf), ...found.filter((u) => u.shows.length > 0).map(otherTick)];
+  const stood = new Set((was === null ? [] : overticked(was)).map(overKey));
+  const over = overticked(now).filter((o) => !other.has(o.field.fullName) && !stood.has(overKey(o)));
+  const nameOf = fieldNames(now.model.form?.fields ?? []);
+  return [...overtickedSaid(over.filter((o) => o.shows.length > 1), true, nameOf), ...overtickedSaid(over.filter((o) => o.shows.length <= 1), false, nameOf), ...emptySaid(was === null ? [] : heldEmpty(was, now, ownOf)), ...redrawn(gone), ...noTicks(found.filter((u) => u.shows.length === 0), ownOf), ...found.filter((u) => u.shows.length > 0).map(otherTick)];
 }
