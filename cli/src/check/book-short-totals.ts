@@ -1,11 +1,12 @@
 // Totals that leave out a row of their own list: one a change made to count fewer rows than it did, one that counts fewer
 // than the others of its row, and one a save would name (ao/xlsx/part-totals.ts), as where a script wrote a row under
 // what it added up first. The figure looks right, and nothing on the sheet shows that it is not.
-import { rowsNow, sheetsNow, stuckCells, type Finding } from "@agentic-office/service/ao/check";
+import { rowsNow, saysTotal, sheetsNow, stuckCells, type Finding } from "@agentic-office/service/ao/check";
 import { leavesFigures, shortTotals } from "@agentic-office/service/ao/xlsx";
+import { isFilled } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, type Area } from "@agentic-office/types";
-import { cellsOn } from "./book-places.ts";
+import { cellsOn, placesOf } from "./book-places.ts";
 import { once, type BookLook } from "./parts.ts";
 
 /** The functions that make one figure of a list. */
@@ -95,6 +96,50 @@ function fewerThanList(model: WorkbookModel): Short[] {
   );
 }
 
+/** A label of what a total takes on purpose, and what it does not: "Total without the barn", "Total, first 4". */
+const CHOSEN = /\d|(?<!\p{L})(?:excl\p{L}*|without|before|except|less|net|of|for|from|to|ohne|vor|sans|hors|avant|sin|antes|senza|prima|first|last|top|only|other|others)(?!\p{L})/iu;
+
+/** Whether a row goes on with the list whose last counted row is `like`: a name where that has one, and in the total's columns what that holds there. */
+function goesOn(sheet: SheetModel, row: number, like: number, cols: readonly number[]): boolean {
+  const name = sheet.cells.row(like).find(isFilled);
+  const own = name === undefined ? undefined : sheet.cells.get(row, name.at.col);
+  if (name === undefined || own?.input.kind !== name.input.kind || !isFilled(own) || sheet.cells.row(row).find(isFilled) !== own) return false;
+  if (own.input.kind === "text" && saysTotal(own.input.s)) return false;
+  return cols.every((col) => {
+    const [a, b] = [sheet.cells.get(like, col), sheet.cells.get(row, col)];
+    return a !== undefined && b !== undefined && (a.formula === null ? b.formula === null && a.input.kind === "number" && b.input.kind === "number" : a.formula.relative === b.formula?.relative);
+  });
+}
+
+/**
+ * The totals of a row named for a total that end above the last rows of the list right over them. Under them may stand
+ * more rows named so, "Still owed" and "Paid so far", where the table's reader takes one of those for its total.
+ */
+function endsAbove(model: WorkbookModel): Short[] {
+  return model.sheets.flatMap((sheet) => {
+    const own = cellsOf(sheet).flatMap((c) => totalIn(model, sheet, c) ?? []).filter((t) => t.on === sheet && t.takes.left === t.cell.at.col && t.takes.right === t.cell.at.col && t.takes.bottom < t.cell.at.row - 1);
+    return [...Map.groupBy(own, (t) => `${t.cell.at.row} ${t.takes.top}:${t.takes.bottom}`).values()].flatMap((of): Short[] => {
+      const [t] = of;
+      if (t === undefined) return [];
+      const { row } = t.cell.at;
+      const label = sheet.cells.row(row).find(isFilled);
+      const words = label?.input.kind === "text" ? label.input.s : "";
+      const out = Array.from({ length: row - 1 - t.takes.bottom }, (_, k) => t.takes.bottom + 1 + k);
+      const cols = of.map((x) => x.cell.at.col);
+      const like = of.length > 1 || sheet.cells.get(t.takes.bottom, t.takes.left)?.formula != null;
+      if (!like || !saysTotal(words) || CHOSEN.test(words) || out.length > t.takes.bottom - t.takes.top || !out.every((r) => goesOn(sheet, r, t.takes.bottom, cols))) return [];
+      return of.map((x) => ({ sheet, cell: x.cell, on: sheet, takes: x.takes, rows: { top: x.takes.top, bottom: row - 1 }, why: "above" }));
+    });
+  });
+}
+
+/** The other formulas that take the same rows of the list, as a sum of those marked "Yes" does. */
+const endTheSame = (model: WorkbookModel, { on, takes }: Short, said: ReadonlySet<CellModel>): CellModel[] =>
+  cellsOf(on).filter((c) => {
+    const ranges = (c.formula?.refs ?? []).flatMap((r) => (r.kind === "range" ? [r] : []));
+    return !said.has(c) && ranges.length > 0 && ranges.every((r) => (r.sheet === null || model.sheets.find((s) => s.key === r.sheet) === on) && r.range.top === takes.top && r.range.bottom === takes.bottom);
+  });
+
 const leftOut = ({ takes, rows }: Short): Rows => (takes.top === rows.top ? { top: takes.bottom + 1, bottom: rows.bottom } : { top: rows.top, bottom: takes.top - 1 });
 
 /** The formula with its range over the whole list. */
@@ -105,7 +150,7 @@ function mended({ cell, rows }: Short): string {
   return `=${stored.slice(0, start)}${from.replace(/\d+$/u, String(rows.top))}:${to.replace(/\d+$/u, String(rows.bottom))}${stored.slice(end)}`;
 }
 
-function finding(of: readonly Short[]): Finding[] {
+function finding(model: WorkbookModel, of: readonly Short[]): Finding[] {
   const [t] = of;
   if (t === undefined) return [];
   const { sheet, cell, on, takes, why } = t;
@@ -119,18 +164,19 @@ function finding(of: readonly Short[]): Finding[] {
     above: `right above ${many ? "them" : "it"}`,
     begins: "where the list begins",
   };
+  const too = why === "above" ? endTheSame(model, t, new Set(of.map((x) => x.cell))).map((c) => c.at) : [];
   const range = many ? `rows ${takes.top} to ${takes.bottom}${on === sheet ? "" : ` of ${on.name}`}` : formatA1(takes, on === sheet ? null : on.name);
   return [{
     key: `shorttotal ${sheet.name} ${at}`,
     at: cellsOn(sheet.name, of.map((x) => x.cell.at)),
-    seen: `${many ? "total" : "totals"} ${range} and ${many ? "leave" : "leaves"} out ${row}, ${known[why]}`,
+    seen: `${many ? "total" : "totals"} ${range} and ${many ? "leave" : "leaves"} out ${row}, ${known[why]}${too.length === 0 ? "" : `; ${placesOf(too)} ${too.length === 1 ? "ends" : "end"} there too`}`,
     fix: `Make ${many ? `${at} \`${mended(t)}\`, and the others so` : `it \`${mended(t)}\``}, or say in your reply why ${row} ${out.top === out.bottom ? "is" : "are"} not counted`,
     rank: 1,
   }];
 }
 
 /** Those of a workbook by itself, a cell once. */
-const alone = (model: WorkbookModel): Short[] => [...fewerThanBeside(model), ...fewerThanList(model)].filter((t) => leavesFigures(t.on, t.takes, t.rows));
+const alone = (model: WorkbookModel): Short[] => [...fewerThanBeside(model), ...fewerThanList(model), ...endsAbove(model)].filter((t) => leavesFigures(t.on, t.takes, t.rows));
 
 /**
  * The totals that leave out rows of their list and did not in the old file. Rows the change put in, and formulas left
@@ -159,5 +205,5 @@ export function shortSums({ was, now }: BookLook): Finding[] {
   const each = [...new Map([...fresh.toReversed(), ...before.toReversed()].map((t) => [t.cell, t] as const)).values()].filter((t) => !stuck.has(t.cell));
   return [...Map.groupBy(each.toSorted((a, b) => a.cell.at.row - b.cell.at.row || a.cell.at.col - b.cell.at.col), (t) =>
     [t.sheet.key, t.cell.at.row, t.on.key, t.takes.top, t.takes.bottom, t.rows.top, t.rows.bottom, t.why].join("|"),
-  ).values()].flatMap(finding);
+  ).values()].flatMap((of) => finding(now.model, of));
 }

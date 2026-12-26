@@ -80,6 +80,7 @@ export { fromWeb } from "./word-from-web.ts";
 export { letterForPounds } from "./word-paper.ts";
 export { titleOf, untitled } from "./word-title.ts";
 export { offTotals, type OffTotal } from "./off-totals.ts";
+export { saysTotal } from "../../core/totals.ts";
 export { oddPictures, type OddPicture } from "./word-pictures.ts";
 export { wrongLanguage, wrongPassages } from "./word-language.ts";
 export { lostCaptions, type LostCaption } from "./word-lost-captions.ts";

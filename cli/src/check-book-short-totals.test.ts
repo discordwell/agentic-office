@@ -145,4 +145,29 @@ describe("ao check on totals that leave out a row of their list", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("row 6: no total counts it");
   });
+
+  /** Sheet "Barns": five barns with bales, their weight and whether it is let, a row of totals and rows of parts of them under it. */
+  const barns = (last: number, fifth: XCell = { f: "C6*0.25", v: 11 }): string => {
+    const s = new XSheet("Barns");
+    s.line(1, 1, [{ v: "Barn" }, { v: "Keeper" }, { v: "Bales" }, { v: "Tonnes" }, { v: "Let" }]);
+    for (const [k, name] of ["North", "South", "Upper", "Lower", "Yard"].entries())
+      s.line(k + 2, 1, [{ v: name }, { v: `Keeper ${k + 1}` }, { v: 40 + k }, k === 4 ? fifth : { f: `C${k + 2}*0.25`, v: 10 + k / 4 }, { v: k === 1 ? "No" : "Yes" }]);
+    s.line(7, 1, [{ v: "Totals" }, {}, { f: `SUM(C2:C${last})`, v: 1 }, { f: `SUM(D2:D${last})`, v: 1 }]);
+    s.line(8, 1, [{ v: "Total let" }, {}, {}, { f: `SUMIF(E2:E${last},"Yes",D2:D${last})`, v: 1 }]);
+    s.line(9, 1, [{ v: "Not let" }, {}, {}, { f: `SUMIF(E2:E${last},"No",D2:D${last})`, v: 1 }]);
+    s.line(10, 1, [{ v: "Total weighed" }, {}, {}, { v: 55 }]);
+    s.line(11, 1, [{ v: "Difference" }, {}, {}, { f: "D10-D7", v: 1 }]);
+    return bookFile("Barns.xlsx", [s]);
+  };
+
+  it("names a row of totals with other totals under it, and the formulas that end where it does", async () => {
+    expect(await totals(barns(5))).toEqual([
+      '- sheet "Barns", C7 to D7: total rows 2 to 5 and leave out row 6, right above them; D8 to D9 end there too. Make C7 `=SUM(C2:C6)`, and the others so, or say in your reply why row 6 is not counted.',
+    ]);
+    expect(await totals(barns(6))).toEqual([]);
+  });
+
+  it("says nothing of one over a row that is worked out in another way than the list", async () => {
+    expect(await totals(barns(5, { f: "SUM(D2:D5)*0.1", v: 4 }))).toEqual([]);
+  });
 });
