@@ -4,6 +4,7 @@ import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { drawnPdf, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
+import { notedPdf } from "./testing/noted-pdf.ts";
 
 afterEach(removeCopies);
 
@@ -31,6 +32,14 @@ it("names a program's word for no value in a table's cell, and not the same word
     `- page 1: a cell shows "nan", a program's word for no value. Write the value there, or leave the cell empty.`,
   ]);
   expect(await said(drawnPdf([table(...rows.map((r) => r.map((c) => (c === "nan" ? "22" : c === "dry" ? "nan bread" : c))))]))).toEqual([]);
+});
+
+it("says nothing of a note's words that stand on the page once the file is flattened", async () => {
+  const keys = "/Sub#74ype /FreeText /P {page} /Re#63t [72 500 300 530] /T (Odalys) /Contents (Signed by [Your name], **as sent**) /DA (/Helv 10 Tf 0 g)";
+  const lines = ["Report of the yard", "Forty tonnes came in this year."];
+  const flat = notedPdf([{ lines: [...lines, "Signed by [Your name], **as sent**"] }]);
+  expect(await said(flat, notedPdf([{ lines, notes: [keys] }]))).not.toContainEqual(expect.stringMatching(/name\]" still|Markdown/u));
+  expect(await said(flat, notedPdf([{ lines }]))).toEqual([expect.stringContaining("Markdown"), expect.stringContaining('"[Your name]" still')]);
 });
 
 it("names words that hold the place of others, but not a form's worth of them", async () => {

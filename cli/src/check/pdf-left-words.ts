@@ -41,6 +41,9 @@ function textsOf({ doc, model }: PdfRead): Said[] {
   );
 }
 
+/** The words of a file's notes and answers, which stand on its pages once it is flattened. */
+const besideIn = ({ model }: PdfRead): string[] => [...model.notes.map((n) => n.text ?? ""), ...(model.form?.fields ?? []).map((f) => (f.value.v === "text" ? f.value.text : ""))];
+
 /** The words for no value that stand by themselves in a table's cell. */
 function emptyIn({ model }: PdfRead): Mark[] {
   return model.pages.flatMap((page) =>
@@ -75,8 +78,9 @@ function placesOf(model: PdfRead["model"], pages: readonly Page[]): string {
 export function leftWords({ was, now }: PdfLook): Finding[] {
   const texts = textsOf(now);
   const olds = was === null ? [] : textsOf(was);
-  const had = new Set(olds.flatMap((t) => leftIn(t.text)));
-  const own = was === null ? [] : marksIn(was, olds);
+  const beside = was === null ? [] : besideIn(was);
+  const had = new Set([...olds.map((t) => t.text), ...beside].flatMap((t) => leftIn(t)));
+  const own = was === null ? [] : [...marksIn(was, olds), ...beside.flatMap((t) => markupOf(t, false))];
   const marks = marksIn(now, texts).filter((m) => !isOwnMark(m, own));
   const left = now.model.form === null ? texts.flatMap(({ page, text }) => leftIn(text).filter((w) => !had.has(w)).map((words) => ({ page, words }))) : [];
   const words = [...new Set(left.map((x) => quoted(x.words)))];
