@@ -5,7 +5,8 @@ export { asOver, changedByHand, changedElsewhere, isAnew, isByHand, isOther, los
 export { otherwise, setBackIn } from "./otherwise.ts";
 export { pdfOtherwise, pdfSetBack } from "./pdf-otherwise.ts";
 export { putInSince } from "./own-made.ts";
-export { bookLines, deckLines, pdfLines, wordLines, type Lines } from "./lines.ts";
+export { insideWords } from "./inside-words.ts";
+export { bookLines, deckLines, pdfLines, wordLines, type Lines, type Part as LinesPart } from "./lines.ts";
 export { bookAlone, bookChange, bookWorked, stuckCells, type BookChange } from "./book.ts";
 export { faintFindings } from "./book-faint.ts";
 export { newFaults, unreadXml } from "./opens.ts";

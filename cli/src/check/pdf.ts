@@ -5,6 +5,7 @@ import { joinedForms, untrueFindings, pdfAlone, pdfChange, pdfRead, UNDER_PASSWO
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
+import { insideWordsInPdf } from "./inside-words.ts";
 import { linksApartInPdf } from "./links-apart.ts";
 import { foundBy, once, type Finder, type Part, type PdfLook } from "./parts.ts";
 import { answeredBeside } from "./pdf-beside-fields.ts";
@@ -59,6 +60,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   unshownParts,
   holesLeft,
   newFrames,
+  insideWordsInPdf,
   linksApartInPdf,
   notesMet,
   notesOnWords,

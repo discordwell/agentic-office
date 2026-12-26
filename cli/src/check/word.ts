@@ -5,6 +5,7 @@ import type { FileNames } from "@agentic-office/service/ao";
 import { boundBehind, fromWeb, halfTurned, headAgain, letterForPounds, typedBullets, untitled, wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-office/service/ao/check";
 import { today } from "../left-untrue.ts";
 import { labelGone } from "./label-gone.ts";
+import { insideWordsInWord } from "./inside-words.ts";
 import { linksApartInWord } from "./links-apart.ts";
 import { foundBy, fresh, isWhole, once, type Finder, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
@@ -79,6 +80,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   wordsSigned,
   wrongDaysInWord,
   ({ was, now }) => (was === null ? [] : untitled(was, now)),
+  insideWordsInWord,
   linksApartInWord,
   ({ was, now }) => boundBehind(was, now),
   (at) => fresh(at, headAgain),
