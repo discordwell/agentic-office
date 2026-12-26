@@ -9,6 +9,7 @@ import type { CellModel, Hyperlink, Note, SheetModel, Validation, WorkbookModel 
 import { areasOf } from "../xlsx/areas.ts";
 import { drawnThings } from "./book-drawn.ts";
 import { boxFormats, connections, pastCells, richValues } from "./book-parts.ts";
+import type { LinkShown } from "./links-apart.ts";
 import type { Holding, Thing, ThingKind } from "./things.ts";
 
 export interface BookRead {
@@ -69,6 +70,14 @@ function columnsOf(s: SheetModel, at: readonly Area[]): string[] {
   return heads.length === 0 ? [""] : heads;
 }
 
+/** The links of the sheets with their cells' words. */
+export const bookLinks = (model: WorkbookModel): LinkShown[] =>
+  model.sheets.flatMap((s) =>
+    s.hyperlinks.map((l) => {
+      const beside = s.cells.row(l.at.top).filter((c) => c.at.col !== l.at.left).map(textOf).filter((t) => t !== "");
+      return { at: `sheet "${s.name}"`, cell: a1(l.at), beside, words: textOf(s.cells.get(l.at.top, l.at.left)), to: l.target };
+    }),
+  );
 const linkTo = (l: Hyperlink): string => l.target.replace(/^#/u, "").replace(/\/$/u, "");
 
 /** Columns with a width of their own from which a sheet's widths are somebody's work. */

@@ -8,6 +8,7 @@ import { arrayOf, dictOf, numOf, type ObjectDoc, type PdfValue } from "../../cor
 import { destOf, destPage, explicitDest } from "../../core/pdf/pages/outline.ts";
 import { annotsOf } from "../../core/pdf/pages/page.ts";
 import { at, boxOf, pageTree, resolve, textString, toDisplay, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
+import type { LinkShown } from "./links-apart.ts";
 import { paired, type Alike, type Pairs } from "./pairs.ts";
 import { type Holding, type Thing, type ThingKind } from "./things.ts";
 
@@ -77,6 +78,8 @@ export interface Link {
   readonly to: PageModel | null;
   /** The address it leads to, else the words it stands on. */
   readonly words: string;
+  /** The words it stands on. */
+  readonly shows: () => string;
   /** Where it lies on its page as it is shown; null where the file does not say. */
   readonly box: Rect | null;
   /** Whether a viewer draws a frame round it. */
@@ -99,15 +102,19 @@ export function linksOf({ doc, model }: PdfRead): Link[] {
       if (d === null || on === undefined) return [];
       const rect = boxOf(doc, at(doc, resolve(doc, entry), "Rect"));
       const box = rect === null ? null : toDisplay(node, rect);
-      const look = { on, box, framed: framed(doc, resolve(doc, entry)) };
+      const look = { on, box, framed: framed(doc, resolve(doc, entry)), shows: () => (box === null ? "" : wordsIn(on, box)) };
       const uri = at(doc, at(doc, resolve(doc, entry), "A"), "URI");
       if (uri?.t === "str") return [{ ...look, to: null, words: textString(uri.v) }];
       const page = destPage(destOf(doc, d));
       const to = page === null ? undefined : pageOf.get(page);
-      return to === undefined ? [] : [{ ...look, to, words: box === null ? "" : wordsIn(on, box) }];
+      return to === undefined ? [] : [{ ...look, to, words: look.shows() }];
     });
   });
 }
+
+/** The links that lead out of the file, with the words they stand on. */
+export const pdfLinks = (read: PdfRead): LinkShown[] =>
+  linksOf(read).flatMap((l) => (l.to === null ? [{ at: `page ${read.model.pages.indexOf(l.on) + 1}`, words: l.shows(), to: l.words }] : []));
 
 /** The words of a page whose letters' middles lie in a rectangle, without the dots that lead to a contents entry's page. */
 const wordsIn = (p: PageModel, rect: Rect): string => p.lines.map((l) => under(l, rect)).filter((t) => t !== "").join(" ").replace(/\s*(?:\.\s?){4,}.*$/u, "");

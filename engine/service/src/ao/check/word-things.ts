@@ -18,6 +18,7 @@ import {
   type Story,
 } from "../../core/index.ts";
 import { textContent } from "../../core/xml/index.ts";
+import type { LinkShown } from "./links-apart.ts";
 import { bookmarkOf, fieldsIn, unendedIn, type Field } from "./word-fields.ts";
 import { drawnIn } from "./word-drawn.ts";
 import type { TextPara, ParaPairs, WordRead } from "./word-read.ts";
@@ -68,6 +69,12 @@ function linksIn(n: Named, s: Story): Found[] {
     return to === undefined || bare ? [] : [{ at, kind: "link", same: to, words }];
   });
 }
+
+/** The links that a page shows, with their words. */
+export const wordLinks = (read: WordRead): LinkShown[] =>
+  read.view.wdoc.stories.filter(shown).flatMap((s) =>
+    [...linksIn(s.named, s), ...fieldsIn(s.named).flatMap((f) => fieldThing(f) ?? [])].flatMap((f) => (f.kind === "link" ? [{ at: homeOf(s), words: f.words, to: f.same }] : [])),
+  );
 
 /** The paragraphs from token `from` to token `to`, by their words. */
 const heldBy = (read: WordRead, from: number, to: number): TextPara[] =>

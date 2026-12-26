@@ -6,6 +6,7 @@ import { titleText } from "../../core/deck-refs/app-props.ts";
 import { linkTarget, plainText } from "../../core/pieces/text.ts";
 import type { DeckModel, PieceModel, SlideModel, TextBody } from "../../core/pml/index.ts";
 import { decodeText } from "../../core/xml/index.ts";
+import type { LinkShown } from "./links-apart.ts";
 import { mediaSign } from "./media.ts";
 import { cut, TITLE, type Holding, type Seat, type Thing, type ThingKind } from "./things.ts";
 
@@ -85,6 +86,25 @@ function linksIn(doc: OpenDocument, s: SlideModel, p: PieceModel): Found[] {
     ),
   );
 }
+
+/** The links on the slides with their words, which a deck may keep in several pieces one after another. */
+export const deckLinks = ({ deck, doc }: DeckRead): LinkShown[] =>
+  deck.slides.flatMap((s, k) =>
+    every(s.pieces).flatMap((p) => [p.text, ...(p.table?.rows ?? []).flatMap((r) => r.cells.map((c) => c.text))]).flatMap((b) =>
+      (b?.paragraphs ?? []).flatMap((para) => {
+        const links: { at: string; words: string; to: string }[] = [];
+        let before: string | null = null;
+        for (const r of para.runs) {
+          const to = r.kind === "text" && r.props.link !== undefined ? (linkTarget(doc, s.part, r.props.link) ?? null) : null;
+          const last = links.at(-1);
+          if (r.kind === "text" && to !== null && to === before && last !== undefined) last.words += r.text;
+          else if (r.kind === "text" && to !== null) links.push({ at: `slide ${k + 1}`, words: r.text, to });
+          before = to;
+        }
+        return links;
+      }),
+    ),
+  );
 
 /** A comment's answers, which a deck keeps in it, before its own words. */
 const REPLIES = /<(?:\w+:)?replyLst\b[\s\S]*?<\/(?:\w+:)?replyLst>/u;
