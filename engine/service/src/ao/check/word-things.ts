@@ -270,9 +270,13 @@ const shown = (s: Story): boolean => s.scope !== "cmt" && (s.shows === undefined
 
 const isMerge = (t: Thing): boolean => t.kind === "merge field";
 
-/** The old file's things that count as lost: a letter with none of its merge fields left was filled in, and one that is sent keeps the day it was written on. */
-export const withoutFilled = (was: Holding, now: Holding): Holding =>
-  !was.things.some(isMerge) || now.things.some(isMerge) ? was : { ...was, things: was.things.filter((t) => !isMerge(t) && t.kind !== "date field") };
+/** The old file's things that count as lost: a letter of whose merge fields none shows its own name still, as a footer's may
+ *  stand there and show the reader's number, was filled in, and one that is sent keeps the day it was written on. */
+export function withoutFilled(was: Holding, now: Holding): Holding {
+  const open = new Set(was.things.filter(isMerge).map((t) => t.words));
+  const isFilled = open.size > 0 && !now.things.some((t) => isMerge(t) && open.has(t.words));
+  return isFilled ? { ...was, things: was.things.filter((t) => !isMerge(t) && t.kind !== "date field") } : was;
+}
 
 /** `old`: the old file, and which of its paragraphs and sentences stand no more, for the new file's holding; null for the old file's own. */
 export function wordHolding(read: WordRead, old: { readonly was: WordRead; readonly pairs: ParaPairs } | null): Holding {
