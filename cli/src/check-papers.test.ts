@@ -63,6 +63,9 @@ it("names bounds that leave numbers out, or have some twice", async () => {
     '- a table\'s row ("A | 85 to 100"): each row under "Marks" began where the one before it ended, and "85 to 100" comes after "65 to 79" now: 80 to 84 are in none of them. Make the bounds follow one another again, or, if they were given so, leave them and name this in your reply.',
   ]);
   expect(await said(grades("75 to 100"), grades("80 to 100"))).toEqual([expect.stringContaining("75 to 79 are in two of them")]);
+  // A lower and an upper bound, each in a column of its own.
+  const dues = (to: string): Block[] => ["# Dues", [["From (m)", "To (m)", "Dues"], ["0", "5", "£40"], ["5", to, "£60"], ["8", "12", "£90"], ["12", "20", "£140"]]];
+  expect(await said(dues("7"), dues("8"))).toEqual([expect.stringContaining('each row under "From (m)" began where the one before it ended, and "8 to 12" comes after "5 to 7" now: 7 to 8 are in none of them')]);
 });
 
 it("names somebody who stands twice in one round, or at two tables, and not the choices of a survey", async () => {
