@@ -62,7 +62,8 @@ const SLANT = 3;
 const CROSS = 10;
 const slant = ({ angle }: EngineChar): number => (angle < 0 ? 0 : Math.abs(angle - Math.round(angle / 90) * 90));
 const isAslant = (c: EngineChar): boolean => slant(c) > SLANT;
-const crosses = ({ c }: PlacedChar): boolean => slant(c) > CROSS;
+/** Whether a letter is set across the page, as a mark on it is. */
+export const isAcross = (c: EngineChar): boolean => slant(c) > CROSS;
 
 export function outsideCrop(r: Rect, w: number, h: number): boolean {
   return r.x1 <= 0 || r.x0 >= w || r.bottom <= 0 || r.top >= h;
@@ -118,7 +119,7 @@ function baselineGroups(chars: readonly PlacedChar[]): PlacedChar[][] {
     (a, b) =>
       a.dir - b.dir ||
       Number(a.invisible) - Number(b.invisible) ||
-      Number(crosses(a)) - Number(crosses(b)) ||
+      Number(isAcross(a.c)) - Number(isAcross(b.c)) ||
       a.base - b.base ||
       a.from - b.from,
   );
@@ -136,7 +137,7 @@ function baselineGroups(chars: readonly PlacedChar[]): PlacedChar[][] {
     const tol = Math.max(1, small >= 0.8 * big ? 0.33 * big : under ? 0.7 * small : 0.6 * big);
     if (
       head !== undefined &&
-      (head.dir !== p.dir || head.invisible !== p.invisible || crosses(head) !== crosses(p) || Math.abs(p.base - mean) > tol)
+      (head.dir !== p.dir || head.invisible !== p.invisible || isAcross(head.c) !== isAcross(p.c) || Math.abs(p.base - mean) > tol)
     ) {
       groups.push(group);
       group = [];
@@ -172,7 +173,7 @@ function neighbours(
   return groups.filter((g) => {
     const h = g[0];
     return (
-      g !== group && h !== undefined && h.dir === head.dir && crosses(h) === crosses(head) && Math.abs(h.base - head.base) <= reach
+      g !== group && h !== undefined && h.dir === head.dir && isAcross(h.c) === isAcross(head.c) && Math.abs(h.base - head.base) <= reach
     );
   });
 }
@@ -339,7 +340,7 @@ export function linesOf(
   fonts: ReadonlyMap<ObjRef, string>,
 ): LineInfo[] {
   const groups = withScripts(baselineGroups(withInitials(placed, chars)));
-  const gutters = guttersOf(groups.filter((g) => g[0] !== undefined && !crosses(g[0])));
+  const gutters = guttersOf(groups.filter((g) => g[0] !== undefined && !isAcross(g[0].c)));
   return groups.flatMap((group) =>
     splitAtGaps(group, chars, neighbours(group, groups), gutters).map((run): LineInfo => {
       const spans = spansOf(run, chars, fonts);

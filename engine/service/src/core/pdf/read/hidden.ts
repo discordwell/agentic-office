@@ -5,7 +5,7 @@
 import type { EngineDoc, PdfHiddenFact } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import { quoted } from "./layers-off.ts";
-import { outsideCrop, type EngineChar, type PlacedChar } from "./lines.ts";
+import { isAcross, outsideCrop, type EngineChar, type PlacedChar } from "./lines.ts";
 import type { PastEdge, UnseenWords } from "./model.ts";
 import { isGenerated, isSpace } from "./spaces.ts";
 import { COVERING, coverOf, coveredBy, isWhite } from "./text-kind.ts";
@@ -184,13 +184,15 @@ export function coversOn(p: PageHiddenInput): (c: EngineChar) => PageObject[] {
   const scans = p.objects.filter(
     (o) => o.kind === "image" && coverOf(o.rect, p.w, p.h) >= COVERING,
   );
-  const fills = p.objects.filter((o) => opaque(o) && !scans.includes(o));
+  const paint = p.objects.filter(opaque);
+  const fills = paint.filter((o) => !scans.includes(o));
   const afterScan = (o: PageObject): boolean => scans.some((s) => o.index > s.index);
   return (c) => {
     if (isGenerated(c) || outsideCrop(c.rect, p.w, p.h)) return [];
     // A text layer's glyph boxes are its font's, often taller than the word a box was drawn over: its centre decides.
     if (invisible(c)) return fills.filter((o) => holds(o.rect, centre(c.rect)) && afterScan(o));
-    return c.obj < 0 ? [] : fills.filter((o) => o.index > c.obj && holds(o.rect, c.rect));
+    // Words under a scan's picture are what was read off it, but for a mark set across the page.
+    return c.obj < 0 ? [] : (isAcross(c) ? paint : fills).filter((o) => o.index > c.obj && holds(o.rect, c.rect));
   };
 }
 

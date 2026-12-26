@@ -132,6 +132,16 @@ export interface PastEdge {
   readonly text: string;
   readonly whole: boolean;
 }
+/** Words set on a page as a mark, large or across it. */
+export interface PageMark {
+  readonly text: string;
+  readonly across: boolean;
+  /** Something drawn later hides all of it. */
+  readonly under: boolean;
+  /** The page's words that it makes hard to read, drawn over them with nothing to see them through. */
+  readonly spoils: readonly string[];
+}
+
 export interface PageModel {
   readonly anchor: AnchorId;
   readonly key: PageKey;
@@ -150,6 +160,7 @@ export interface PageModel {
   readonly blank: boolean;
   readonly unseen: readonly UnseenWords[];
   readonly pastEdge: readonly PastEdge[];
+  readonly marks: readonly PageMark[];
   /** What its drawing takes in the file, for a page with no words; null for one with words. */
   readonly stored: Stored | null;
   readonly lines: readonly TextLine[];

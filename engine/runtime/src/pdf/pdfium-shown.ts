@@ -9,6 +9,8 @@ import { pagePixels, type PagePixels } from "./pdfium-draw.ts";
 const LONG_SIDE = 800;
 /** How far a pixel's ink stands from the paper around it before it tells of a letter. */
 const INK = 0x30;
+/** The same for a mark, as a watermark in light grey. */
+const PALE = 0x08;
 /** A page that takes longer than this to draw once, in milliseconds, is not drawn again: nothing is told of its letters. */
 const SLOW = 1_500;
 /** The share of a letter's box left out along each side, where what stands beside it reaches in. */
@@ -29,9 +31,9 @@ const apart = (a: Uint8Array, b: Uint8Array, at: number): number =>
   Math.max(...[0, 1, 2].map((k) => Math.abs((a[at + k] ?? 0) - (b[at + k] ?? 0))));
 
 /** The share of a letter's ink that is seen: what `whole` shows of it against what `clear` does, each beside the same drawing without the letter. */
-function shareOfInk(at: readonly number[], whole: readonly [PagePixels, PagePixels], clear: readonly [PagePixels, PagePixels]): number | null {
+function shareOfInk(at: readonly number[], whole: readonly [PagePixels, PagePixels], clear: readonly [PagePixels, PagePixels], least: number): number | null {
   const [ink, seen] = [clear, whole].map(([withIt, without]) => at.map((p) => apart(withIt.bgrx, without.bgrx, p)));
-  if (ink === undefined || seen === undefined || Math.max(0, ...ink) < INK) return null;
+  if (ink === undefined || seen === undefined || Math.max(0, ...ink) < least) return null;
   const sum = (of: readonly number[]): number => of.reduce((n, v) => n + v, 0);
   return Math.min(1, sum(seen) / sum(ink));
 }
@@ -77,6 +79,6 @@ export function stillShown(l: WrappedPdfiumModule, page: number, letters: readon
     if (at.length === 0) return null;
     return c.obj === null || letterless === null
       ? shareOfContrast(at, whole, clear)
-      : shareOfInk(at, [whole, letterless[0]], [clear, letterless[1]]);
+      : shareOfInk(at, [whole, letterless[0]], [clear, letterless[1]], c.pale === true ? PALE : INK);
   });
 }

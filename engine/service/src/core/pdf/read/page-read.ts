@@ -7,10 +7,11 @@ import type { ObjectDoc } from "../objects/index.ts";
 import { fontNamed, fontRefs } from "./fonts.ts";
 import { lettersUnder } from "./covers.ts";
 import { darkBoxes, hasScan, pageTextFacts, pastEdge, textFacts, unseen, unseenWords } from "./hidden.ts";
+import { marksOf } from "./marks.ts";
 import type { LayerWords, ShownDoc } from "./layers-off.ts";
 import { linesDrawnApart } from "./drawn-apart.ts";
 import { placedChars, type EngineChar, type LineInfo } from "./lines.ts";
-import type { Drawn, PageAnswer, PageImage, PageStamp, PastEdge, UnseenWords } from "./model.ts";
+import type { Drawn, PageAnswer, PageImage, PageMark, PageStamp, PastEdge, UnseenWords } from "./model.ts";
 import { contentStreams, displaySize, type PageNode } from "./pages.ts";
 import { showsShapes, withShown } from "./white.ts";
 import { answersOf } from "../answer/read.ts";
@@ -40,6 +41,7 @@ export interface PageRead {
   readonly hidden: readonly PdfHiddenFact[];
   readonly unseen: readonly UnseenWords[];
   readonly pastEdge: readonly PastEdge[];
+  readonly marks: readonly PageMark[];
   /** The words its switched-off layers hold, which none of the rest has. */
   readonly offLayers: readonly LayerWords[];
   /** The characters a later opaque fill or image hides, by index into `chars`. */
@@ -168,6 +170,7 @@ export async function readPage(
     hidden: pageTextFacts(page.page, facts),
     unseen: unseenWords(chars, facts),
     pastEdge: pastEdge(chars, w, h),
+    marks: await marksOf(page, covered, engine),
     offLayers: inEngine ? ((await engine.offLayers?.(index)) ?? []) : [],
     covered,
     cut,

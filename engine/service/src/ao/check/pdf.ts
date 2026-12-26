@@ -12,6 +12,7 @@ import { facesMisnamed } from "./pdf-face-names.ts";
 import { flattened, unlisted } from "./pdf-flattened.ts";
 import { archivalGone, layersShown } from "./pdf-layers.ts";
 import { leftBehind } from "./pdf-left-behind.ts";
+import { marksAmiss, newlyUnder } from "./pdf-marks.ts";
 import { overprinted } from "./pdf-overprint.ts";
 import { pastEdges } from "./pdf-past-edge.ts";
 import { facesOf, type Faces } from "./pdf-put-in.ts";
@@ -101,13 +102,15 @@ const plain = (t: string): string => t.replace(/[^\p{L}\p{N}]+/gu, "");
 
 /** The words of a page that lie under what is drawn over them, but those printed again on top. */
 function coveredOn(p: PageModel): string[] {
+  const marks = p.marks.filter((m) => m.across && m.under).map((m) => m.text);
   const seen = p.lines.map((l) => ({ l, text: plain(l.text.split("").filter((_, i) => !l.covered.some((c) => i >= c.from && i < c.to)).join("")) }));
   const near = (a: TextLine, b: TextLine): boolean => a.rect.x0 < b.rect.x1 && b.rect.x0 < a.rect.x1 && a.rect.top < b.rect.bottom && b.rect.top < a.rect.bottom;
-  return p.lines.flatMap((l) =>
+  const lines = p.lines.filter((l) => marks.length === 0 || l.aslant !== true).flatMap((l) =>
     l.covered
       .map((c) => l.text.slice(c.from, c.to).trim())
       .filter((t) => WORDS.test(t) && !seen.some((o) => near(o.l, l) && o.text.includes(plain(t)))),
   );
+  return [...lines, ...marks];
 }
 
 /** Fewer letters than this under a box, in a file nobody knows the old one of, are a printer's own correction. */
@@ -119,7 +122,8 @@ function hidden(at: string, p: PageModel, old: PageModel | undefined, known: boo
   // What is drawn over a line that was hidden before cuts it in new pieces, each of them a part of the old one.
   const had = old === undefined ? [] : coveredOn(old).map(plain);
   const all = coveredOn(p).filter((t) => !had.some((o) => o.includes(plain(t))));
-  const covered = known || plain(all.join("")).length >= HIDES ? all : [];
+  // A mark that the page never showed is one drawn in the wrong place (pdf-marks.ts), and no words that a box hides.
+  const covered = (known || plain(all.join("")).length >= HIDES ? all : []).filter((t) => !known || !newlyUnder(p, old).some((m) => m.text === t));
   const white = fresh(whiteOn(p), old === undefined ? [] : whiteOn(old));
   const [is, it] = covered.length === 1 ? ["lies", "it"] : ["lie", "them"];
   return [
@@ -181,7 +185,7 @@ function seen(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => Page
   const faceOf = facesOf(read.doc);
   // Letters read wrong stand on one another and past their boxes, where the page draws its words as it did.
   const words = (p: PageModel): Finding[] =>
-    misnamed?.pages.has(p) === true ? [] : [...hidden(pageName(now, p), p, before(p), was !== null), ...overprinted(pageName(now, p), p, before(p) ?? null, faceOf), ...cutWords(pageName(now, p), p, before(p) ?? null), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))), faceOf)];
+    misnamed?.pages.has(p) === true ? [] : [...hidden(pageName(now, p), p, before(p), was !== null), ...marksAmiss(pageName(now, p), p, before(p), was !== null), ...overprinted(pageName(now, p), p, before(p) ?? null, faceOf), ...cutWords(pageName(now, p), p, before(p) ?? null), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))), faceOf)];
   return [
     ...(misnamed?.findings ?? []),
     ...broken(was, now),

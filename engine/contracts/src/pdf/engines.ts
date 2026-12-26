@@ -102,6 +102,8 @@ export interface EngineDoc {
 export interface LetterUnder extends Pick<Awaited<ReturnType<EngineDoc["chars"]>>[number], "rect"> {
   readonly obj: number | null;
   readonly over: readonly number[];
+  /** A mark's letter, which may be paler than words are: any ink of it tells. */
+  readonly pale?: true;
 }
 /** A page's letters as the second reader finds them: all it would show, and those of them its font has no shape for. */
 export interface SecondLetters {

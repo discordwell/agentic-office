@@ -5,6 +5,7 @@
 import type { EngineDoc, LetterUnder } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import { coversOn, cutsOn, invisible, type PageHiddenInput } from "./hidden.ts";
+import { isAcross } from "./lines.ts";
 
 /** The share of a letter from which a person makes it out, and the share from which nothing is missing of it. */
 const SEEN = { some: 0.2, whole: 0.8 } as const;
@@ -41,7 +42,7 @@ export async function lettersUnder(
     const all = covers(c);
     const over = all.length > 0 ? all : cuts(c);
     const last = over.at(-1);
-    return last === undefined ? [] : [{ i, rect: c.rect, obj: invisible(c) ? null : c.obj, over: over.map((o) => o.index), by: last.index, whole: all.length > 0 }];
+    return last === undefined ? [] : [{ i, rect: c.rect, obj: invisible(c) ? null : c.obj, over: over.map((o) => o.index), by: last.index, whole: all.length > 0, ...(isAcross(c) ? { pale: true as const } : {}) }];
   });
   // The same letter printed again on the box, which the engine lists once.
   const again = (a: Asked): boolean => a.whole && twins.some((o) => o.index > a.by && share(a.rect, o.rect) >= AGAIN);
@@ -52,7 +53,7 @@ export async function lettersUnder(
   const hidden = under.filter((a) => !again(a));
   const asked = hidden.filter((a) => !drawnOn(a));
   // A page too slow to draw is told by its list alone.
-  const shares = asked.length === 0 ? [] : ((await engine.stillShown?.(p.page - 1, asked.map(({ rect, obj, over }) => ({ rect, obj, over }))).catch(() => null)) ?? []);
+  const shares = asked.length === 0 ? [] : ((await engine.stillShown?.(p.page - 1, asked.map(({ rect, obj, over, pale }) => ({ rect, obj, over, ...(pale === true ? { pale } : {}) }))).catch(() => null)) ?? []);
   const shown = new Map(asked.map((a, k) => [a, shares[k] ?? null] as const));
   // A blank or a small mark has no ink of its own to tell by: it goes with most of the letters under the same box. Where
   // none of them has any, as in a typeface that is not in the file, a picture may be see-through there: it is not said to hide them.
