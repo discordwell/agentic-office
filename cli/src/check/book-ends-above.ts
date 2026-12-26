@@ -51,20 +51,27 @@ function namesEnding(model: WorkbookModel, rows: PutRows): Ends[] {
   });
 }
 
+/** The ranges in a rule's formulas that end with the old list, as in "$E9=MIN($E$9:$E$11)", down to its new last row: without them the rule weighs the new rows against the old ones alone. */
+const readDown = (formulas: readonly string[], bottom: number, last: number): string[] =>
+  formulas.flatMap((f) => [...f.matchAll(/(?<![!\w$])(\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$)(\d+)(?![\d(])/gu)].flatMap(([, to = "", row]) => (Number(row) === bottom ? [`${to}${last}`] : [])));
+
 function endingAbove(model: WorkbookModel, rows: PutRows): Ends[] {
   const { sheet, first, last } = rows;
   const down = (r: Area): string => a1({ ...r, bottom: last });
-  /** `all`: every range of such a rule, one of which may hold the new rows by itself. */
-  const over = (what: string, at: readonly Area[], all: readonly Area[]): Ends[] =>
-    at.filter((r) => endsAt(r, rows) && !all.some((o) => o.top <= first && o.bottom >= last && o.left <= r.left && o.right >= r.right)).map((r) => ({ what: `${what} of ${a1(r)}`, fix: `set ${what} on ${down(r)}` }));
+  /** `all`: every range of such a rule, one of which may hold the new rows by itself; `formulas`: what it goes by. */
+  const over = (what: string, at: readonly Area[], all: readonly Area[], formulas: readonly string[]): Ends[] =>
+    at.filter((r) => endsAt(r, rows) && !all.some((o) => o.top <= first && o.bottom >= last && o.left <= r.left && o.right >= r.right)).map((r) => {
+      const read = [...new Set(readDown(formulas, r.bottom, last))];
+      return { what: `${what} of ${a1(r)}`, fix: `set ${what} on ${down(r)}${read.length === 0 ? "" : `, with ${listed(read)} in its formula`}` };
+    });
   return [
     ...sheet.tables.filter((t) => !t.totals && t.query === null && endsAt(t.range, rows)).map((t) => ({
       what: `the table "${t.name}" (${a1(t.range)})`,
       fix: `make the table ${down(t.range)} (openpyxl: t = sheet.tables["${t.name}"]; t.ref = t.autoFilter.ref = "${down(t.range)}")`,
     })),
     ...chartsEnding(model, rows),
-    ...sheet.validations.flatMap((v) => over(v.type === "list" ? "the drop-down list" : "the input rule", v.at, sheet.validations.flatMap((o) => o.at))),
-    ...sheet.conditional.flatMap((c) => over("the colour rule", c.at, sheet.conditional.filter((o) => o.summary === c.summary).flatMap((o) => o.at))),
+    ...sheet.validations.flatMap((v) => over(v.type === "list" ? "the drop-down list" : "the input rule", v.at, sheet.validations.flatMap((o) => o.at), v.type === "list" ? [] : [v.formula1, v.formula2 ?? ""])),
+    ...sheet.conditional.flatMap((c) => over("the colour rule", c.at, sheet.conditional.filter((o) => o.summary === c.summary).flatMap((o) => o.at), c.rules.flatMap((x) => x.formulas))),
     ...namesEnding(model, rows),
   ];
 }

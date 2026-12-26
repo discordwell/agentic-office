@@ -72,6 +72,17 @@ it("names the chart and the input rule that end above a list's new row, with the
   expect(await said(book({ rows: 6, more: set(7) }), old)).toEqual([]);
 });
 
+it("names a colour rule that ends above a list's new row, with the range in its formula that ends there too", async () => {
+  const rule = (to: number, of = to) => (s: XSheet): void => void s.conditional.push({ sqref: `A2:D${to}`, formula: `$D2=MAX($D$2:$D$${of})`, dxf: "good" });
+  const old = book({ more: rule(6) });
+  expect(await said(book({ rows: 6, more: rule(6) }), old)).toEqual([
+    '- sheet "Honey", row 7: new in the list, and the colour rule of A2:D6 still ends right above it. Set the colour rule on A2:D7, with $D$2:$D$7 in its formula.',
+  ]);
+  expect(await said(book({ rows: 6, more: rule(7) }), old)).toEqual([]);
+  // A formula that reads fewer rows than the list has keeps them.
+  expect(await said(book({ rows: 6, more: rule(6, 4) }), book({ more: rule(6, 4) }))).toEqual([expect.stringMatching(/Set the colour rule on A2:D7\.$/u)]);
+});
+
 it("names a name that stands for the list down to its old last row, and no rule that has the new rows in a range of its own", async () => {
   const rule = (sqref: string) => (s: XSheet): void => void s.validations.push({ sqref, type: "decimal", formula1: "0", formula2: "100" });
   const old = book({ more: rule("C2:C6"), prices: "Honey!$C$2:$C$6" });
