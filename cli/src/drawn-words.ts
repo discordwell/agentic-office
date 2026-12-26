@@ -66,6 +66,9 @@ export function drawnOf(rest: string, row: boolean): DrawnOf {
   };
 }
 
+/** A field that counts pages and holds no number, as a script writes it: a page draws one there all the same. */
+const UNCOUNTED = /⟦field (?:PAGE|NUMPAGES|SECTIONPAGES)\b[^⟧"]*(?:"")?⟧/giu;
+
 /** The words of the file's headers and footers, a line each, as the folder's header-footer.md shows them. */
 export function marginLines(folder: string): string[] {
   const path = join(folder, "header-footer.md");
@@ -75,6 +78,6 @@ export function marginLines(folder: string): string[] {
 export const marginLinesIn = (text: string): string[] =>
   text.split("\n").flatMap((l) => {
     const m = /^\{[0-9a-z]{6}\} ?(?:\[[^\]]*\] )?(.*)$/u.exec(l);
-    const words = m === null ? [] : wordsOf(m[1] ?? "");
+    const words = m === null ? [] : wordsOf((m[1] ?? "").replace(UNCOUNTED, " 1 "));
     return words.length === 0 ? [] : [words.join(" ")];
   });

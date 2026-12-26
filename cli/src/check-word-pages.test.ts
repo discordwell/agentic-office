@@ -16,8 +16,8 @@ async function findings(now: string, old: string, pages: Pages, before: Pages = 
 }
 
 /** A Word file set in the face the drawn pages are set in, as pages drawn in another end elsewhere. */
-function lettings(body: string): string {
-  const file = wordFile("Lettings.docx", body);
+function lettings(body: string, header?: string): string {
+  const file = wordFile("Lettings.docx", body, header);
   editStyles(file, (xml) => xml.replaceAll("Calibri", "Helvetica"));
   return file;
 }
@@ -60,6 +60,15 @@ describe("ao check on a Word file's pages", () => {
     };
     expect(await alone(gates(mark))).toEqual([expect.stringContaining('page 2, the last, as LibreOffice ends the pages: it holds only 2 lines, from "Each gate is painted in May."')]);
     expect(await alone(gates(""))).toEqual([]);
+  });
+
+  it("names a page of one line where the header numbers the pages by a field that holds no number yet", async () => {
+    const lines = Array.from({ length: 30 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
+    const header = '<w:p><w:r><w:t xml:space="preserve">Page </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/><w:instrText xml:space="preserve"> PAGE </w:instrText><w:fldChar w:fldCharType="separate"/><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+    const terms = (of: readonly string[]): string => lettings(of.map((l) => para(l)).join(""), header);
+    expect(await findings(terms(lines), terms(lines.slice(1)), [["Page 1", ...lines.slice(0, 29)], ["Page 2", ...lines.slice(29)]], [["Page 1", ...lines.slice(1)]])).toEqual([
+      expect.stringContaining('page 2, the last, as LibreOffice ends the pages: it holds only 1 line "Term 30 of the orchard is …"'),
+    ]);
   });
 
   it("names a word that a column cuts in two on the drawn page, and not two words of the file under each other", async () => {
