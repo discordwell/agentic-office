@@ -12,6 +12,8 @@ export function runsTo(model: WorkbookModel, sheet: SheetModel, c: CellModel): n
   if (cls?.align.wrap === true || (align !== null && align !== "left" && align !== "general"))
     return c.at.col;
   if (c.input.kind !== "text" && c.cached?.kind !== "text") return c.at.col;
+  // Beside a cell that holds something it runs nowhere, however long it is: most cells of a list are not measured.
+  if (holds(sheet.cells.get(c.at.row, c.at.col + 1))) return c.at.col;
   if (
     sheet.merges.some(
       (m) => c.at.row >= m.top && c.at.row <= m.bottom && c.at.col >= m.left && c.at.col <= m.right,

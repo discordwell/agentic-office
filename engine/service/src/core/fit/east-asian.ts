@@ -15,8 +15,12 @@ const CLOSES =
 /** What ends no line: marks that open, and the signs before a figure. */
 const OPENS = /[\p{Ps}\p{Pi}$£¥￥＄￡]/u;
 
+/** The first letter of any of these scripts, one of Bopomofo's: the letters of most texts come before it. */
+const FIRST = "\u02ea";
+
 /** An East Asian letter's width in ems; null for any other character. */
 export function letterEm(ch: string): number | null {
+  if (ch < FIRST) return null;
   if (HALF.test(ch)) return 0.5;
   return UNSPACED.test(ch) || HANGUL.test(ch) ? 1 : null;
 }

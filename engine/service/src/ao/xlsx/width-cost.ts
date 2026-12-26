@@ -3,6 +3,7 @@
 // by themselves; else a line asks for the texts wrapped, or for the sheet one page wide along with the width.
 import { DIGIT_PX, NARROW_DIGIT_PX, printEstimate } from "../../core/printing/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { once } from "../../core/sml/once.ts";
 import { columnLetters } from "@agentic-office/types";
 import { atWidths } from "./at-widths.ts";
 
@@ -42,9 +43,11 @@ type Cost = Omit<WidthCost, "beside">;
 
 /** What the widths cost a sheet whose pages across they make more, in one program at least; null where they do so in none. */
 function pagesMore(model: WorkbookModel, s: SheetModel, then: SheetModel): Cost | null {
-  const grown = DIGITS.flatMap((digit) => {
-    const [a, b] = [s, then].map((x) => printEstimate(model, asDigit(x, digit)));
-    if (a === undefined || b === undefined) return [];
+  // The sheet as it stands is asked for with each of its columns.
+  const laid = once(s, "laid as each program does", [model], () => DIGITS.map((digit) => printEstimate(model, asDigit(s, digit))));
+  const grown = DIGITS.flatMap((digit, k) => {
+    const [a, b] = [laid[k], printEstimate(model, asDigit(then, digit))];
+    if (a === undefined) return [];
     if (b.bare.wide > a.bare.wide) return [{ now: a.bare.wide, then: b.bare.wide }];
     return b.across.length > a.across.length ? [{ now: a.across.length, then: b.across.length }] : [];
   });
@@ -53,7 +56,13 @@ function pagesMore(model: WorkbookModel, s: SheetModel, then: SheetModel): Cost 
   return { pages: first.now, prints: grown.length === DIGITS.length ? "prints" : "can print", how: `on ${first.then} pages across, not ${first.now}` };
 }
 
+/** What the widths cost, kept: those of all columns together are asked for with each of them. */
 function costOf(model: WorkbookModel, s: SheetModel, sizes: Widths): Cost | null {
+  const key = [...sizes].toSorted(([a], [b]) => a - b).join(" ");
+  return once(s, `cost of ${key}`, [model], () => reckoned(model, s, sizes));
+}
+
+function reckoned(model: WorkbookModel, s: SheetModel, sizes: Widths): Cost | null {
   const wider = atWidths(s, sizes);
   if (!s.print.fitWidth) return s.cells.rowNumbers().length > STORE ? null : pagesMore(model, s, wider);
   const [now, then] = [printEstimate(model, s).scale, printEstimate(model, wider).scale];
