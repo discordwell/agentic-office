@@ -26,9 +26,10 @@ const TOP = { vertical: "top" } as const;
 
 it("names the rows where a label and its figure stand lines apart", async () => {
   const said =
-    '- sheet "Seeds", rows 2 to 3 and 5: what belongs together does not stand on one line: A2 is at the top of its row and B2 at the foot, a line or more lower. Give all cells of these rows the same vertical alignment, "top", and leave the rest of each cell\'s alignment as it is.';
+    '- sheet "Seeds", rows 2 to 3 and 5: what belongs together does not stand on one line: A2 is at the top of its row and B2 at the foot, a line or more lower. Give all cells of rows 2 to 5 the same vertical alignment, "top", and leave the rest of each cell\'s alignment as it is: row 4 comes apart too once a text there wraps.';
   expect(await lines(seeds(TOP, {}))).toEqual([said]);
   expect(await lines(seeds(TOP, {}), seeds(TOP, TOP))).toEqual([said]);
+  expect(await lines(seeds(TOP, {}, [2, 3, 4, 5]))).toEqual([expect.stringContaining("Give all cells of these rows the same vertical alignment")]);
 });
 
 it("says nothing where the short cells stand alike, one stands in the middle, one row alone is so, or it was so before", async () => {

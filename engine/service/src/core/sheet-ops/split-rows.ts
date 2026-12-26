@@ -18,10 +18,22 @@ export interface SplitRow {
   readonly foot: CellModel;
 }
 
+const placeIn = (model: WorkbookModel) => (c: CellModel): string => model.styles.classOf(c.xf)?.align.vertical ?? "bottom";
+/** The cells of a row that show something. */
+const shownIn = (sheet: SheetModel, row: number): CellModel[] =>
+  sheet.rows.get(row)?.hidden === true ? [] : sheet.cells.row(row).filter((c) => isFilled(c) && sheet.cols.get(c.at.col)?.hidden !== true);
+
+/** The rows of which some cells are set to the top and others to the foot, however high they are: once a text in one of
+ *  them wraps, it is split too. */
+export function rowsOfTwo(model: WorkbookModel, sheet: SheetModel): number[] {
+  const placed = placeIn(model);
+  return sheet.cells.rowNumbers().filter((row) => { const at = new Set(shownIn(sheet, row).map(placed)); return at.has("top") && at.has("bottom"); });
+}
+
 /** The rows of a sheet whose short cells stand in two places, from the top. */
 export function splitRows(model: WorkbookModel, sheet: SheetModel): SplitRow[] {
   if (sheet.kind !== "worksheet") return [];
-  const placed = (c: CellModel): string => model.styles.classOf(c.xf)?.align.vertical ?? "bottom";
+  const placed = placeIn(model);
   const usual = Math.max(lineHeight(model.styles.classOf(0 as XfIndex)?.font.size ?? 11), sheet.defaultHeight ?? 0);
   const merged = (c: CellModel): boolean => sheet.merges.some((m) => m.top <= c.at.row && m.bottom >= c.at.row && m.left <= c.at.col && m.right >= c.at.col);
   const line = (c: CellModel): number => linePoints(model, sheet, model.styles.classOf(c.xf)?.font ?? { name: "", size: 11 });
@@ -31,7 +43,7 @@ export function splitRows(model: WorkbookModel, sheet: SheetModel): SplitRow[] {
   };
   return sheet.cells.rowNumbers().flatMap((row): SplitRow[] => {
     const set = sheet.rows.get(row);
-    const cells = set?.hidden === true ? [] : sheet.cells.row(row).filter((c) => isFilled(c) && sheet.cols.get(c.at.col)?.hidden !== true);
+    const cells = shownIn(sheet, row);
     if (!cells.some((c) => placed(c) === "top") || !cells.some((c) => placed(c) === "bottom")) return [];
     const alone = cells.filter((c) => !merged(c) && model.styles.classOf(c.xf)?.align.rotation === 0);
     const height = set?.size ?? alone.reduce((h, c) => Math.max(h, least(c)), usual);
