@@ -201,16 +201,19 @@ function past(over: readonly OverCells[]): Finding[] {
   ];
 }
 
+/** A field of no more characters takes a name's first letters. */
+const INITIALS = 2;
 /** The answers longer than their field takes, which nobody could type there: "Anne" where one letter goes. */
 function tooLong(over: readonly OverCells[]): Finding[] {
   if (over.length === 0) return [];
   const each = over.map((o) => `${quoted(fieldName(o.field))} takes ${o.cells} ${o.cells === 1 ? "character" : "characters"} at most, and its answer ${quoted(o.answer)} has ${[...o.answer.normalize("NFC")].length}`);
+  const initial = over.some((o) => o.cells <= INITIALS) ? ", as an initial for a name" : "";
   return [
     {
       key: `answers too long ${over.map((o) => `${o.field.fullName} ${o.answer}`).join("|")}`,
       at: "the form",
       seen: each.slice(0, 3).join("; ") + (each.length > 3 ? `; and ${each.length - 3} more` : ""),
-      fix: `Give ${over.length === 1 ? "one that fits" : "each one that fits"}, as an initial for a name, or say in your reply that the form has no room for it`,
+      fix: `Give ${over.length === 1 ? "one that fits" : "each one that fits"}${initial}, or say in your reply that the form has no room for it`,
       rank: 2,
     },
   ];

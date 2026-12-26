@@ -158,5 +158,8 @@ it("names an answer longer than its field takes, and none that fits or that stoo
     `- the form: "Middle initial" takes 1 character at most, and its answer "Odalys" has 6. Give one that fits, as an initial for a name, or say in your reply that the form has no room for it.`,
   ]);
   expect(await findings(form({ ...initial, answer: "O" }), empty)).toEqual([]);
+  expect(await findings(form({ ...initial, name: "Mooring", most: 12, answer: "At the north quay" }), empty)).toEqual([
+    `- the form: "Mooring" takes 12 characters at most, and its answer "At the north quay" has 17. Give one that fits, or say in your reply that the form has no room for it.`,
+  ]);
   expect(await findings(form(initial), form(initial, { name: "Berth", high: 16, answer: "4" }))).not.toContainEqual(expect.stringContaining("at most"));
 });
