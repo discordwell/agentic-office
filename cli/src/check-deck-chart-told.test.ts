@@ -47,6 +47,17 @@ it("names a sentence that gives a long figure of the chart by its month alone, a
   for (const text of ["June was first counted at 473 loads and came to 528", "The yard has 473 stalls"]) expect(await said({ text, carts }, { text, carts: old })).toEqual([]);
 });
 
+it("names a sentence that gives a long figure of what the chart draws and names no month of it", async () => {
+  const [old, carts] = [[112, 473, 331], [112, 528, 331]];
+  const text = "The most the yard sent out was 473 carts";
+  expect(await said({ text, carts }, { text, carts: old })).toEqual([
+    `- slide 1 ("${text}"): it still says "473", where the chart on the slide now draws 528 for "Carts" in "June". Give what the chart draws now, and see whether the rest of the sentence still holds.`,
+  ]);
+  // A month's figure still, one that gives the new one beside it, and one of another month.
+  expect(await said({ text, carts: [112, 528, 473] }, { text, carts: old })).toEqual([]);
+  for (const other of ["The most the yard sent out was 473 carts, and then 528 carts", "In May the yard could have sent out 473 carts"]) expect(await said({ text: other, carts }, { text: other, carts: old })).toEqual([]);
+});
+
 it("names a chart that shows a program's name for a series, where the old one had real names and no slide speaks of series", async () => {
   const names = ["Series 1", "Series 2"] as const;
   expect(await said({ names }, {})).toEqual([expect.stringMatching(/^- slide 1: the chart shows "Series 1" and "Series 2", the name a program gives a series that nobody named\. Name each series by what it draws, /u)]);
