@@ -83,6 +83,7 @@ import { numberedAs, readBook } from "./read-book.ts";
 import { findingOf, unread } from "./say.ts";
 import { notesSigned } from "./signed-words.ts";
 import { wordLooks } from "./book-word-looks.ts";
+import { isWords, wordsAsFormulas } from "./book-words-formula.ts";
 import { wrongDaysInBook } from "./wrong-days.ts";
 
 /** The share of the call's time left that each evaluation of a workbook may take. */
@@ -95,7 +96,7 @@ const a1 = (c: { readonly row: number; readonly col: number }): string =>
 
 /** The cells that show an error now and showed none, as a save's own checks read them, but those that ao works out where the program that saved the file could not, and those of a circle, which is named as one. */
 async function errorsNow(was: WorkbookModel | null, now: BookRead, worked: () => Promise<StaleWorked>, round: () => Promise<ReadonlySet<string>>): Promise<Made["errors"]> {
-  const all = newErrors(was, now).filter(({ cell }) => !takesOneCell(cell));
+  const all = newErrors(was, now).filter(({ cell }) => !takesOneCell(cell) && !isWords(now.model, cell));
   if (all.length === 0) return [];
   const comes = new Set((await worked()).written.filter((w) => w.now.kind !== "error").map((w) => keyOf(w.at)));
   const inCircles = await round();
@@ -131,7 +132,7 @@ const holdsUnknown = (m: WorkbookModel): boolean => someFormula(m, (stored) => u
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [emptyFirst, notesSigned, notesTyped, groupedSheets, lostSentences, lostInReading, insideWordsInBook, linksApartInBook, unreadFormulas, tableColumns, unreadRules, unprefixed, circles, oneCells, firstAlone, shortSums, shortRows, countedTwice, putTwiceInBook, underTotal, typedTotals, endsAbove, shortRules, rulesRowOff, oddFormulas, offRules, uncounted, rowsOff, filterBehind, stayedCells, listsShort, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, wholePercents, longNumbers, rawDays, oddDates, minusForms, plainNumbers, filledPlain, bareRows, bareCols, rowCounters, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
+const FINDERS: readonly Finder<BookLook>[] = [emptyFirst, notesSigned, notesTyped, groupedSheets, lostSentences, lostInReading, insideWordsInBook, linksApartInBook, unreadFormulas, wordsAsFormulas, tableColumns, unreadRules, unprefixed, circles, oneCells, firstAlone, shortSums, shortRows, countedTwice, putTwiceInBook, underTotal, typedTotals, endsAbove, shortRules, rulesRowOff, oddFormulas, offRules, uncounted, rowsOff, filterBehind, stayedCells, listsShort, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, wholePercents, longNumbers, rawDays, oddDates, minusForms, plainNumbers, filledPlain, bareRows, bareCols, rowCounters, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: Names): Part[] {

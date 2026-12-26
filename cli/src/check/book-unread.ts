@@ -6,6 +6,7 @@ import { whyNot } from "@agentic-office/service/ao/xlsx";
 import { unreadBy } from "@agentic-office/service/core/sheet-ops";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { cellsOn } from "./book-places.ts";
+import { isWords } from "./book-words-formula.ts";
 import type { BookLook } from "./parts.ts";
 
 type Why = ReturnType<typeof unreadBy>[number];
@@ -43,7 +44,7 @@ function unreadIn(model: WorkbookModel, asked: (c: CellModel) => boolean): Unrea
     sheet.cells.rowNumbers().flatMap((r) =>
       sheet.cells.row(r).flatMap((cell) => {
         const stored = cell.formula?.stored ?? "";
-        return stored === "" || !asked(cell) ? [] : unreadBy(stored, sheet, model).flatMap((why) => (passed(why) ? [] : [{ sheet, cell, why }]));
+        return stored === "" || !asked(cell) || isWords(model, cell) ? [] : unreadBy(stored, sheet, model).flatMap((why) => (passed(why) ? [] : [{ sheet, cell, why }]));
       }),
     ),
   );
