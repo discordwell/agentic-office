@@ -147,7 +147,9 @@ function endIn(sentence: string, f: FigureIn, pairs: readonly Pair[], news: read
   const hits = pairs.filter(([was]) => fits(was) && new Set(was.values).size > 1 && unit === was.unit && (isMoney || shares(sentence, was.head)));
   const [hit] = hits;
   if (hit === undefined || news.some((c) => c.unit === unit && of(c) === Number(f.n)) || Math.abs(of(hit[1]) - Number(f.n)) < halfOf(f) + hit[1].miss || new Set(hits.map(([, is]) => of(is))).size > 1) return null;
-  return `was the ${of === least ? "least" : "most"} of ${inWords(hit[0])}, and that is ${like(of(hit[1]), f.text)} now`;
+  // With its row's name the reader sees whether the words mean it at all: "£3, for "Life vest"" is no boat.
+  const whose = hit[1].names[hit[1].values.indexOf(of(hit[1]))] ?? "";
+  return `was the ${of === least ? "least" : "most"} of ${inWords(hit[0])}, and that is ${like(of(hit[1]), f.text)} now${whose === "" ? "" : `, for "${whose}"`}`;
 }
 
 const TIMES: readonly (readonly [words: RegExp, by: number])[] = [

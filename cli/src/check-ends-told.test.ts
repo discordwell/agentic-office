@@ -20,12 +20,12 @@ async function said(sentence: string, k: number, row: string): Promise<string[]>
 }
 
 it.each<[sentence: string, k: number, row: string, seen: string]>([
-  ["Boats are for hire from £12 a day.", 1, "Skiff|£14|3", '"£12" was the least of the rows under "A day", and that is £14 now.'],
-  ["A day on the water costs up to £40.", 4, "Barge|£45|12", '"£40" was the most of the rows under "A day", and that is £45 now.'],
-  ["Day hire: £12–£40.", 1, "Skiff|£14|3", '"£12" was the least of the rows under "A day", and that is £14 now.'],
-  ["A day costs between £12 and £40.", 4, "Barge|£45|12", '"£40" was the most of the rows under "A day", and that is £45 now.'],
-  ["Our boats seat up to 12 people.", 4, "Barge|£40|14", '"12" was the most of the rows under "Seats", and that is 14 now.'],
-  ["The largest boat seats 12.", 4, "Barge|£40|14", '"12" was the most of the rows under "Seats", and that is 14 now.'],
+  ["Boats are for hire from £12 a day.", 1, "Skiff|£14|3", '"£12" was the least of the rows under "A day", and that is £14 now, for "Skiff".'],
+  ["A day on the water costs up to £40.", 4, "Barge|£45|12", '"£40" was the most of the rows under "A day", and that is £45 now, for "Barge".'],
+  ["Day hire: £12–£40.", 1, "Skiff|£14|3", '"£12" was the least of the rows under "A day", and that is £14 now, for "Skiff".'],
+  ["A day costs between £12 and £40.", 4, "Barge|£45|12", '"£40" was the most of the rows under "A day", and that is £45 now, for "Barge".'],
+  ["Our boats seat up to 12 people.", 4, "Barge|£40|14", '"12" was the most of the rows under "Seats", and that is 14 now, for "Barge".'],
+  ["The largest boat seats 12.", 4, "Barge|£40|14", '"12" was the most of the rows under "Seats", and that is 14 now, for "Barge".'],
   ["A punt costs £3 less than a gig.", 3, "Punt|£16|4", '"£3" was the difference of "Punt" and "Gig", £15 and £18, which are £16 and £18 now: that is £2.'],
   ["The gig seats twice as many as the skiff.", 1, "Skiff|£12|4", '"twice" was said of "Gig" and "Skiff", 6 and 3, which are 6 and 4 now.'],
 ])("names %s", async (sentence, k, row, seen) => {
@@ -41,4 +41,11 @@ it.each<[sentence: string, k: number, row: string]>([
   ["Each skiff costs £12.", 3, "Punt|£11|4"],
 ])("says nothing of %s", async (sentence, k, row) => {
   expect(await said(sentence, k, row)).toEqual([]);
+});
+
+it("names the new row that is less than what a sentence gives as the least, a boat or not", async () => {
+  const sentence = "Boats are for hire from £12 a day.";
+  const said = async (row: string): Promise<string[]> =>
+    (await runAo(["check", wordFile("Hire.docx", para(sentence) + table([...HIRE, row.split("|")])), "--against", wordFile("Hire.docx", para(sentence) + table(HIRE))], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- the text"));
+  for (const [row, name] of [["Life vest|£3|1", "Life vest"], ["Punt, old|£9|4", "Punt, old"]] as const) expect(await said(row)).toEqual([expect.stringContaining(`and that is ${row.split("|")[1] ?? ""} now, for "${name}".`)]);
 });
