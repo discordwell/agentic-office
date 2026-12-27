@@ -1,7 +1,9 @@
 // A new count, sum or lookup that reads a list from its first row and stops short of its last: `SUMIF(C2:C8, …)` over a
 // list that goes on to row 11. The rows under it are in none of the figures. Where other formulas read those rows, the
 // list is read in parts on purpose, and a range that holds one end and moves the other on with its row counts what there
-// is so far, or what is still to come. A plain total under its own list is said by book-short-totals.ts.
+// is so far, or what is still to come. A last row of another kind, with a remark where the others have a figure, and one
+// that a formula of the old file stopped above too, are left out on purpose. A plain total under its own list is said by
+// book-short-totals.ts.
 import { formatA1, type CellAt, type RangeAt } from "@agentic-office/types";
 import { inner, Places } from "../../core/calc/index.ts";
 import { isFilled } from "../../core/regions/index.ts";
@@ -17,7 +19,7 @@ const LOOKS = /(?:LOOKUP|MATCH|IFS?)\(/iu;
 const LEAST = 3;
 
 /** The last row of the list that goes on under `bottom` in the same column, with cells of the same kind; `bottom` where it ends there. */
-function endOf(s: SheetModel, { bottom, left }: RangeAt): number {
+function endOf(s: SheetModel, { top, bottom, left }: RangeAt): number {
   const kind = (row: number): string | null => {
     const c = s.cells.get(row, left);
     return c === undefined || !isFilled(c) || isTotal(s, row) ? null : c.formula !== null ? "formula" : c.input.kind;
@@ -33,8 +35,15 @@ function endOf(s: SheetModel, { bottom, left }: RangeAt): number {
   while (holds(bottom, to + 1)) to++;
   const full = (row: number): number => s.cells.row(row).filter((c) => c.at.col >= from && c.at.col <= to && isFilled(c)).length;
   const usual = full(bottom);
+  // A row with a remark in a column where the rows read have figures is of another kind.
+  const typed = (row: number, col: number): boolean => s.cells.get(row, col)?.input.kind === "text" && s.cells.get(row, col)?.formula === null;
+  const figures = (col: number): boolean => {
+    const filled = Array.from({ length: bottom - top + 1 }, (_, k) => top + k).filter((row) => holds(row, col));
+    return filled.length > 1 && !filled.some((row) => typed(row, col));
+  };
+  const isApart = (row: number): boolean => s.cells.row(row).some(({ at: { col } }) => col >= from && col <= to && typed(row, col) && figures(col));
   let end = bottom;
-  while (own !== null && kind(end + 1) === own && full(end + 1) * 2 > usual) end++;
+  while (own !== null && kind(end + 1) === own && full(end + 1) * 2 > usual && !isApart(end + 1)) end++;
   return end;
 }
 /** Whether a range begins where its list does: under a heading, or under nothing. */
@@ -44,6 +53,8 @@ function beginsList(s: SheetModel, { top, left }: RangeAt): boolean {
   const head = s.cells.row(top - 1).filter(isFilled);
   return head.every((c) => c.input.kind === "text" && c.formula === null) && (first?.input.kind !== "text" || s.cells.row(top).some((c) => isFilled(c) && c.input.kind !== "text"));
 }
+
+type SheetsByKey = ReadonlyMap<SheetModel["key"], SheetModel>;
 
 interface Read {
   readonly c: Call;
@@ -64,23 +75,38 @@ function runsOf(all: readonly Read[]): (r: Read) => boolean {
   return (r) => held(r) || alike.get(likeKey(r))?.some((o) => steps(r, o)) === true;
 }
 
-/** `cellsOn` says cells as a person does. */
-export function partsOfLists(model: WorkbookModel, isNew: (c: CellModel) => boolean, cellsOn: (sheet: string, cells: readonly CellAt[]) => string): Finding[] {
+/** Every read of one column of a list. */
+function readsOf(model: WorkbookModel): Read[] {
   const places = new Places(model);
-  const sheets = new Map(model.sheets.map((s) => [s.key, s]));
   const lineOf = (c: Call): RangeAt | null => {
     const arg = c.args[COLUMN[c.name] ?? -1];
     const range = arg == null ? null : places.range(inner(arg), c.t, c.cell.at);
     return range === null || (range.left !== range.right && c.name !== "VLOOKUP") ? null : { ...range, right: range.left };
   };
-  const every = callsIn(model, LOOKS).flatMap((c): Read[] => {
+  return callsIn(model, LOOKS).flatMap((c): Read[] => {
     const line = lineOf(c);
     return line === null ? [] : [{ c, line }];
   });
+}
+
+/** The function, the list and the words of the row that a read stops above; null where that row has none. */
+function stopOf({ c, line }: Read, sheets: SheetsByKey): string | null {
+  const list = sheets.get(line.sheet);
+  const words = list?.cells.row(line.bottom + 1).find((x) => x.input.kind === "text" && x.formula === null)?.input;
+  return list === undefined || words?.kind !== "text" ? null : JSON.stringify([c.name, list.name, words.s]);
+}
+
+/** `cellsOn` says cells as a person does; `was` is the old workbook, null for none. */
+export function partsOfLists(model: WorkbookModel, was: WorkbookModel | null, isNew: (c: CellModel) => boolean, cellsOn: (sheet: string, cells: readonly CellAt[]) => string): Finding[] {
+  const sheetsIn = (m: WorkbookModel): SheetsByKey => new Map(m.sheets.map((s) => [s.key, s]));
+  const sheets = sheetsIn(model);
+  const every = readsOf(model);
   const fresh = every.filter(({ c, line }) => line.bottom - line.top + 1 >= LEAST && isNew(c.cell));
   const isRunning = fresh.length === 0 ? null : runsOf(every);
   const all = fresh.filter((r) => isRunning?.(r) !== true);
   if (all.length === 0) return [];
+  const old = was === null ? null : sheetsIn(was);
+  const stoppedAt = new Set(was === null || old === null ? [] : readsOf(was).map((r) => stopOf(r, old)));
   // The first row that any formula reads of a column's cells, for each range that begins there.
   const begins = new Map<string, Set<number>>();
   for (const s of model.sheets)
@@ -101,6 +127,8 @@ export function partsOfLists(model: WorkbookModel, isNew: (c: CellModel) => bool
     const { line, c } = first;
     const end = endOf(list, line);
     if (end === line.bottom || !beginsList(list, line)) return [];
+    const stop = stopOf(first, sheets);
+    if (stop !== null && stoppedAt.has(stop)) return [];
     // Another formula that begins further down reads the rest, as one in each row that reads its own row does.
     if ([...(begins.get(`${line.sheet} ${line.left}`) ?? [])].some((top) => top > line.bottom && top <= end)) return [];
     const on = sheets.get(c.cell.at.sheet)?.name ?? "";

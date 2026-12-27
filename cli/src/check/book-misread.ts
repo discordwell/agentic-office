@@ -41,7 +41,7 @@ export async function misread(at: BookLook): Promise<Finding[]> {
     ...bandsOpen(model, isNew, cellsOn, worked),
     ...firstDays(model, isNew, cellsOn, worked),
     ...drifting(model, isNew, cellsOn),
-    ...partsOfLists(model, isNew, cellsOn),
+    ...partsOfLists(model, at.was?.model ?? null, isNew, cellsOn),
     ...hoursAmiss(model, isNew, cellsOn, worked),
     ...takenFor(model, isNew, cellsOn, worked),
     ...neverSo(model, isNew, cellsOn, worked),

@@ -102,6 +102,35 @@ describe("a range that stops before its list does", () => {
     noted.put(LAST + 1, 2, { v: "Sides as painted on the posts." });
     expect(await said([noted, sides(until(LAST))], STOPS)).toEqual([]);
   });
+
+  describe("where the last row was left out on purpose", () => {
+    const YARDS = ["Tern Yard", "Alder Yard", "Heron Yard"];
+    /** What each yard asks, one yard more in `more`; under the list the cheapest of all but the last, which has no slip. */
+    const yards = (more: readonly string[], left: XCell | null): XSheet => {
+      const s = new XSheet("Yards");
+      s.line(1, 1, ["Yard", "Mooring", "Slip", "In all"].map((v) => ({ v, s: BOLD })));
+      const names = [...YARDS, ...more];
+      names.forEach((v, k) => s.line(k + 2, 1, [{ v }, { v: 300 + 10 * k }, { v: 40 + k }, { f: `B${k + 2}+C${k + 2}`, v: 340 + 11 * k }]));
+      const end = names.length + 1;
+      s.line(end + 1, 1, [{ v: "Kelpie Yard" }, { v: 290 }, left ?? { v: 0 }, { f: `SUM(B${end + 1}:C${end + 1})`, v: 290 }]);
+      s.line(end + 3, 1, [{ v: "Cheapest with a slip" }, { f: `INDEX(A2:A${end},MATCH(MIN(D2:D${end}),D2:D${end},0))`, v: "Tern Yard" }]);
+      return s;
+    };
+    const lines = async (now: XSheet, was: XSheet): Promise<string[]> => {
+      const { text } = await runAo(["check", bookFile("Yards.xlsx", [now]), "--against", bookFile("Yards.xlsx", [was])], { PATH: "" });
+      return text.split("\n").filter((l) => STOPS.test(l));
+    };
+
+    it("is no fault of a row put in over it, where the formula of the old file stopped above it too", async () => {
+      expect(await lines(yards(["Osprey Yard"], null), yards([], null))).toEqual([]);
+      // One that the old file has not is named.
+      expect(await lines(yards(["Osprey Yard"], null), punts())).toHaveLength(1);
+    });
+
+    it("is no fault of a new formula either, where that row has a remark in place of a figure", async () => {
+      expect(await lines(yards(["Osprey Yard"], { v: "no slip" }), punts())).toEqual([]);
+    });
+  });
 });
 
 describe("a small number under a date's format", () => {
