@@ -64,6 +64,10 @@ describe("ao check of a deck's chart", () => {
     ]);
     // Labels with a format of their own keep it, and the axis alone has lost its.
     expect(await lines(formed("General", "0%"), formed("0%", "0%"))).toEqual([expect.stringContaining('its value axis shows plain numbers now, "0.4"')]);
+    // Another measure has no share to show; the same one of another year has.
+    const series = (name: string): string => scripted(formed("General"), (x) => x.replace(/(<c:tx>.*?<c:v>)[^<]*/su, (_, before: string) => `${before}${name}`));
+    expect(await lines(series("Nets mended"), formed("0%"))).toEqual([]);
+    expect(await lines(series("Spring 2031"), formed("0%"))).toHaveLength(1);
     // The same format, another that was given, and a count of percent for a share.
     for (const [now, old] of [[formed("0%"), formed("0%")], [formed("0.0%"), formed("0%")], [formed("General", null, 100), formed("0%")], [formed("General"), formed("General")]] as const) expect(await lines(now, old)).toEqual([]);
   });
