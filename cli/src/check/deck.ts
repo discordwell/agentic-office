@@ -102,8 +102,8 @@ function namedIn({ files }: DeckLaid["now"]): Named {
   const lines = Object.values(files).flatMap((text) => text.split("\n"));
   return (anchor) => {
     const line = lines.find((l) => l.trimStart().startsWith(`{${anchor}} `)) ?? "";
-    const [, kind = "piece", words = ""] = /^\s*\{\w+\} ([^·:"]+?)(?: "[^"]*")?(?: ·[^:]*)?(?:: (.*))?$/u.exec(line) ?? [];
-    const plain = plainLine(words);
+    const [, kind = "piece", name = "", words = ""] = /^\s*\{\w+\} ([^·:"]+?)(?: "([^"]*)")?(?: ·[^:]*)?(?:: (.*))?$/u.exec(line) ?? [];
+    const plain = plainLine(words) || name;
     return `the ${/^arrow\b/u.test(kind) ? "arrow" : kind}${plain === "" ? "" : ` "${cut(plain)}"`}`;
   };
 }

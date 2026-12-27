@@ -41,3 +41,12 @@ describe("ao check on a slide's picture and a mark its master draws", () => {
     expect(await findings(now, old)).toEqual([]);
   });
 });
+
+it("names pictures that meet by the names they have, as they hold no words", async () => {
+  const at = (name: string, x: number, w: number): GPiece => ({ kind: "picture", name, alt: `The ${name}`, box: box(x, 3, w, 1), media: 0 });
+  const met = smallDeck("Mill", [{ layout: "Title Only", pieces: [titleOf("Flour"), at("Wheel", 1, 1.6), at("Sack", 3, 1.6), at("Scale", 5, 1.6), at("Band", 2, 4)] }], [{ w: 40, h: 40, bands: ["C55A11"] }]);
+  const { text } = await runAo(["check", written("Mill.pptx", met)], { PATH: "" });
+  expect(text.split("\n").filter((l) => l.includes("runs into"))).toEqual([
+    expect.stringMatching(/^- slide 1, the picture "Band": it runs into 3 other pieces: the picture "(?:Wheel|Sack|Scale)", the picture "(?:Wheel|Sack|Scale)" and 1 more\./u),
+  ]);
+});
