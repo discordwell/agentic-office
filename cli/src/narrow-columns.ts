@@ -12,6 +12,9 @@ import { tableAnchor, wideIn, type BodyTables } from "./wide-tables.ts";
 /** At most this many words of a table are said; the rest are counted. */
 const SHOWN = 6;
 
+/** A piece of a place that a program fills in, "{d.fee}" or "<<name>>": nobody reads it as it stands. */
+const FILLED = /[{}]|<<|>>/u;
+
 const pt = (points: number): string => `${Math.round(points)} pt`;
 
 /** The tables of `now` with the words `was` did not hold broken; none for a table that is wider than its page. */
@@ -20,7 +23,7 @@ export function madeBroken(now: BodyTables, was: () => BodyTables): BrokenTable[
   if (narrow.length === 0) return [];
   const had = was().broken.flatMap((t) => t.words.map((w) => w.word));
   return narrow.flatMap((t) => {
-    const words = t.words.filter((w) => {
+    const words = t.words.filter((w) => !FILLED.test(w.word)).filter((w) => {
       const at = had.indexOf(w.word);
       if (at >= 0) had.splice(at, 1);
       return at < 0;

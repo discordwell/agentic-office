@@ -38,6 +38,15 @@ it("names a word its column breaks, with widths that keep every word whole", asy
   expect(await findings(now, other)).toEqual([]);
 });
 
+it("names no place that a program fills in", async () => {
+  const template = (widths: readonly number[]): string => {
+    const at = hives(widths);
+    editMain(at, (xml) => xml.replace("September", "{d.hive.september}"));
+    return at;
+  };
+  expect(await findings(template([200, 200, 45]), template([150, 150, 150]))).toEqual([]);
+});
+
 it("names a table that runs off its page, with widths that fit it", async () => {
   expect(await findings(hives([250, 250, 250]), hives([150, 150, 150]))).toEqual([
     `${TABLE}: it is 750 pt wide where the page's text is 451 pt, so its last column runs off the page. Set its columns to 150, 150, 150 pt, which fits the page.`,
