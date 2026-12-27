@@ -57,6 +57,7 @@ describe("ao check on a slip in a changed line", () => {
     ["a line in another form", 3, "Dry, warm, light · tarred in the 3rd week of March"],
     ["an amount in millions", 1, "Members pay £1,200 a year. Guests bring £310.5 million a day, and 12% of that goes to the oar loft."],
     ["a full stop set off from an address", 4, "Boats that are left on the slip overnight are moved to the yard, see https://heronrowers.example/yard ."],
+    ["a mark behind its name", 4, "Boats that are left on the slip overnight are written down with a comma , or a semicolon ; between them."],
     ["a new phone number", 2, "Tove Berg keeps the keys. You can reach her on 01632 960 118 or at keys@heronrowers.example."],
   ])("says nothing of %s", async (_, k, line) => {
     expect(await changed(k, line)).toEqual([]);

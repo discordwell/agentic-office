@@ -21,8 +21,8 @@ const slipsIn = (text: string): Slip[] => [
   // "£1200.0" is named as a program's own figure.
   ...(LARGE.test(text) ? [] : found(text, /(?<![\p{L}\p{N}])[£$€] ?(?!\d{4,}\.0(?!\d))(?:\d[\d,]*\.0|\d[\d,]{2,}\.\d)(?![\p{L}\p{N}%]|[.,]\d| ?[-–])/gu, "one digit behind the point")),
   ...found(text, /\d ?%%(?![\p{L}\p{N}%])/gu, "a % too many"),
-  // One stands off an address so that the mark is no part of it.
-  ...(NOBODY.test(text) ? [] : found(text, /(?<=\p{L})(?<![/\\@]\S*)[ \u00a0][.,](?=\s\p{L}|$)/gu, "a space before the mark")),
+  // One stands off an address so that the mark is no part of it, and off its own name: "a comma , or a semicolon ;".
+  ...(NOBODY.test(text) ? [] : found(text, /(?<=\p{L})(?<![/\\@]\S*|(?<!\p{L})(?:comma|period|point|dot|stop))[ \u00a0][.,](?=\s\p{L}|$)/gu, "a space before the mark")),
   ...found(text, /(?<![\p{L}\p{N}])[\w.+-]+@[\w-]+,(?:com|org|net|co|eu|info|example|\p{Ll}{2})(?![\p{L}\p{N}@])/gu, "a comma in the address"),
   ...found(text, /[£$€] ?\d{1,3}(?:,\d{3})*,\d{4,}(?![\d.,]*\d)/gu, "a digit too many behind the comma"),
   ...found(text, /(?<![\p{L}\d.:,£$€])(?:0?\d|1[0-2])[.:][6-9]\d ?[ap]\.?m(?![\p{L}\p{N}])/gu, "no such time"),
