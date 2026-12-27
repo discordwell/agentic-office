@@ -2,7 +2,7 @@
 // what people ask for and see.
 import type { PartName } from "@agentic-office/types";
 import { partXml, relationshipsOf } from "../../core/index.ts";
-import type { SlideModel } from "../../core/pml/index.ts";
+import type { PieceModel, SlideModel } from "../../core/pml/index.ts";
 import { statedSlideIds } from "../../core/pml/presentation.ts";
 import { statedWidths } from "../../core/pml/table.ts";
 import { A, descendants } from "../../core/pml/xml.ts";
@@ -132,14 +132,36 @@ function keptBack({ seat }: Thing, now: SlideModel): boolean {
 const DRAWN: ReadonlySet<ThingKind> = new Set(["chart", "picture", "table", "diagram", "object"]);
 const charts = (s: SlideModel): number => every(s.pieces).filter((p) => p.kind === "chart").length;
 
-/** What went on purpose: a thing with a box in its place that says it is withheld, words that stand in another piece of the slide, dots with no arrow among them, a table drawn as a chart, the hiding of a slide written anew. */
+/** Whether a piece stands on a card, whole. */
+const isOn = (card: PieceModel, { box: p }: PieceModel): boolean => {
+  const { x, y, w, h } = card.box;
+  return p.x >= x - EDGE && p.y >= y - EDGE && p.x + p.w <= x + w + EDGE && p.y + p.h <= y + h + EDGE;
+};
+/** A twentieth of an inch in EMU. */
+const EDGE = 45_720;
+/** What stood on a card that was taken out with all it held, while another card of its row stands: "£910" and "Bronze" of the third offer of three. */
+function onCardsCut(was: SlideModel | undefined, now: SlideModel | undefined): readonly string[] {
+  if (was === undefined || now === undefined) return [];
+  const [old, stands] = [every(was.pieces), new Set(every(now.pieces).map((p) => p.fileId))];
+  const cards = old.filter((p) => p.kind === "shape" && p.placeholder === null && bodyWords(p.text) === "" && old.some((q) => q !== p && bodyWords(q.text) !== "" && isOn(p, q)));
+  const like = (a: PieceModel, b: PieceModel): boolean => a !== b && Math.abs(a.box.w - b.box.w) <= EDGE && Math.abs(a.box.h - b.box.h) <= EDGE;
+  return cards.flatMap((c) => {
+    const held = old.filter((p) => p !== c && isOn(c, p));
+    const isCut = !stands.has(c.fileId) && held.every((p) => !stands.has(p.fileId)) && cards.some((o) => like(o, c) && stands.has(o.fileId));
+    return isCut ? held.map((p) => seatOf(p).edges.join(" ")) : [];
+  });
+}
+
+/** What went on purpose: a thing that stood on a card which went, a thing with a box in its place that says it is withheld, words that stand in another piece of the slide, dots with no arrow among them, a table drawn as a chart, the hiding of a slide written anew. */
 function put(gone: readonly Thing[], was: SlideModel | undefined, now: SlideModel | undefined): (t: Thing) => boolean {
   const on = new Set(now === undefined ? [] : wordsOf(slideWords(now)));
   const arrows = gone.some((t) => t.kind === "shape" && /arrow|connector/iu.test(t.same));
   const drawn = was !== undefined && now !== undefined && charts(now) > charts(was);
   const anew = was !== undefined && now !== undefined && slideWords(was) !== slideWords(now);
+  const cut = new Set(onCardsCut(was, now));
   return (t) => {
     if (t.kind === "hiding") return anew;
+    if (t.seat !== undefined && cut.has(t.seat.edges.join(" "))) return true;
     if (DRAWN.has(t.kind) && now !== undefined && keptBack(t, now)) return true;
     const words = wordsOf(t.words);
     if (t.kind === "text box") return words.length > 0 && words.filter((w) => on.has(w)).length >= words.length * MOVED;
