@@ -31,6 +31,19 @@ describe("ao check on the letters of a formula", () => {
   });
 });
 
+describe("ao check on the letters of an italic typeface", () => {
+  it("says nothing of an f or a y that hangs over the letters beside it, and names words printed over others", async () => {
+    const file = (...lines: readonly string[]): string => {
+      const draw = lines.map((l) => `BT /F9 12 Tf 72 500 Td (${l}) Tj ET`).join(" ");
+      return written("Crew notes.pdf", textPdf([{ lines: ["Notes for the crew"], draw, resources: " /Font << /F1 5 0 R /F9 6 0 R >>" }], "", ["<< /Type /Font /Sub#74ype /Type1 /BaseFont /Times-Italic >>"]));
+    };
+    const said = async (now: string): Promise<string> => (await runAo(["check", now, "--against", file("The dues of the first year are paid in spring.")], { PATH: "" })).text;
+    const fifth = "The specific dues of a fifth skiff are identified by its fifty oars.";
+    expect(await said(file(fifth))).toContain("nothing to mend found");
+    expect(await said(file("The dues of the first year are paid in spring.", fifth))).toContain("printed over");
+  });
+});
+
 describe("ao check on black squares", () => {
   /** The letter n as a black square, in the typeface `name`. */
   const square = (name: string): string => `<< /Type /Font /Sub#74ype /Type1 /BaseFont /${name} /ToUnicode 7 0 R >>`;

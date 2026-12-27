@@ -63,8 +63,11 @@ const TANGLED = { alone: { least: 4, share: 0.2, level: 0.2 }, changed: { least:
 /** The same where only the ends of words on one baseline do, as a chart's labels run each into the next. */
 const MET = { least: 4, share: 0.08, level: 0.05 };
 
+/** Letters that hang over the ones beside them in an italic typeface: they tell nothing of a line that they stand in themselves. */
+const HANGING = /[fjyJſ]/u;
+
 function tangled(all: readonly Letter[], { least, share, level }: { readonly least: number; readonly share: number; readonly level: number }): boolean {
-  const sorted = all.toSorted((a, b) => a.x0 - b.x0);
+  const sorted = all.filter((l) => !HANGING.test(l.c)).toSorted((a, b) => a.x0 - b.x0);
   const n = sorted.filter((x, i) => {
     const before = sorted[i - 1];
     return before !== undefined && on(before, x, level);
