@@ -150,6 +150,25 @@ function movedAndGrown(was: SheetModel, now: SheetModel, old: readonly number[],
   return out;
 }
 
+/** The rows without their own whose words one new row between those of the rows round them has, whatever its figures: a "Total" that rows were put in over, with another sum. */
+function byWords(was: SheetModel, now: SheetModel, old: readonly number[], like: ReadonlyMap<number, number>, taken: ReadonlySet<number>, cols: Columns): [number, number][] {
+  const wordsIn = (s: SheetModel, r: number, numberOf: (col: number) => number | undefined): string =>
+    s.cells.row(r).flatMap((c) => (c.input.kind === "text" && c.formula === null && numberOf(c.at.col) !== undefined && c.input.s.trim() !== "" ? [`${numberOf(c.at.col) ?? 0}:${c.input.s.trim()}`] : [])).join("|");
+  const left = old.flatMap((r) => (like.has(r) ? [] : [{ r, words: wordsIn(was, r, (col) => (cols === null ? col : cols.get(col))) }])).filter(({ words }) => words !== "");
+  if (left.length === 0) return [];
+  const own = Map.groupBy(now.cells.rowNumbers().filter((n) => !taken.has(n)), (n) => wordsIn(now, n, (col) => col));
+  const ends = old.flatMap((r) => { const to = like.get(r); return to === undefined ? [] : [{ r, to }]; });
+  let k = 0;
+  const found = left.flatMap(({ r, words }) => {
+    while ((ends[k]?.r ?? Infinity) < r) k++;
+    const [above, below] = [ends[k - 1]?.to ?? 0, ends[k]?.to ?? Infinity];
+    const [to, ...others] = (own.get(words) ?? []).filter((n) => n > above && n < below);
+    return to === undefined || others.length > 0 ? [] : [[r, to] as [number, number]];
+  });
+  const times = Map.groupBy(found, ([, to]) => to);
+  return found.filter(([, to]) => times.get(to)?.length === 1);
+}
+
 // Kept by the two sheets, which never change once read: several checks of one workbook ask for the same two.
 const matched = new WeakMap<SheetModel, WeakMap<SheetModel, RowMap>>();
 
@@ -225,6 +244,10 @@ function matchedBy(was: SheetModel, now: SheetModel, cols: Columns): { readonly 
   follow(-1, isLike);
   const sorted = outOfOrder(old, own, out, taken);
   const [found, elsewhere] = [out.size + sorted.size, new Set(sorted.values())];
+  for (const [r, to] of byWords(was, now, all.filter((r) => !elsewhere.has(r)), out, taken, cols)) {
+    out.set(r, to);
+    taken.add(to);
+  }
   follow(1, (r) => !elsewhere.has(r));
   const resorted = sorted.size > 0 && sorted.size >= SORTED * old.size;
   return { rows: { now: out, sorted, resorted, moved: [...out].some(([r, to]) => r !== to) }, found, of: old.size };

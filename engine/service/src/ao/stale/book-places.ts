@@ -54,11 +54,32 @@ function rowsBy(was: ReadonlyMap<number, string>, now: ReadonlyMap<number, strin
     if (r !== null && to !== null && to !== undefined) out.set(r, to);
   }
   const taken = new Set(out.values());
-  let down = 0;
-  for (const r of was.keys()) {
+  // The next old row that has its own: a row of words that others have too stands before it.
+  const next = new Map<number, number>();
+  let below = Infinity;
+  for (const r of [...was.keys()].toReversed()) {
+    next.set(r, below);
+    below = out.get(r) ?? below;
+  }
+  const alike = Map.groupBy(now.keys(), (r) => now.get(r) ?? "");
+  let [down, above] = [0, 0];
+  for (const [r, words] of was) {
     const to = out.get(r);
-    if (to !== undefined) down = to - r;
-    else if (now.has(r + down) && !taken.has(r + down)) out.set(r, r + down);
+    if (to === undefined) {
+      const isHere = now.has(r + down) && !taken.has(r + down);
+      // A "Total" that rows were put in over, on a sheet with another one.
+      const own = words === "" || (isHere && now.get(r + down) === words) ? undefined : alike.get(words)?.find((n) => n > above && n < (next.get(r) ?? Infinity) && !taken.has(n));
+      const at = own ?? (isHere ? r + down : undefined);
+      if (at === undefined) continue;
+      out.set(r, at);
+      if (own === undefined) continue;
+      taken.add(own);
+      down = own - r;
+      above = own;
+    } else {
+      down = to - r;
+      above = to;
+    }
   }
   return out;
 }
