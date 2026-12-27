@@ -233,6 +233,8 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: rea
   ["parted from ", (sheet, reply) => sentences(reply).some((s) => saysAll(sheet, s) && KEEPS.test(s))],
   ["still open ", saysOpen],
   ["named ", saysName],
+  ["versions ", (old, reply) => sentences(reply).some((s) => /\b(?:footers?|headers?|foot|title)\b/iu.test(s) && (saysAll(old, s) || saysAll(`v${old}`, s)))],
+  ["leaves ", saysAll],
   ["unrecorded ", saysUntracked],
   ["wrong day ", saysOtherDay],
   ["rate ", saysRate],

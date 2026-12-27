@@ -1,5 +1,5 @@
-// What a text says of a table, a chart or a list as a whole, once a save changed what stands in it: the total of its
-// figures, "90 loads carried", one that is twice another or more than it, a change from its first to its last, and an
+// What a text says of a table, a chart or a list as a whole, once a save changed what stands in it: the total or average
+// of its figures, "90 loads carried", one that is twice another or more than it, a change from its first to its last, and an
 // amount over points that made it. Certain, as each was right before; silent where the words speak of a plan or of
 // what was so once.
 import { digitsLike, figuresIn, sameFigure, stem, type FigureIn } from "./figures.ts";
@@ -79,6 +79,20 @@ function totalIn(sentence: string, f: FigureIn, pairs: readonly Pair[], news: re
   if (hit === undefined || n < 10 || new Set(hits.map(([, is]) => cents(sum(is)))).size > 1) return null;
   const now = like(sum(hit[1]), f.text);
   return figuresIn(sentence).some((x) => cents(Number(x.n)) === cents(sum(hit[1]))) ? null : `was what ${inWords(hit[0])} came to, and they come to ${now} now`;
+}
+
+const MEAN = /(?<!\p{L})(?:on average|an? average|averages?|the mean|im Schnitt|im Durchschnitt|durchschnittlich|en moyenne)(?!\p{L})/iu;
+/** The average of a column's rows, to as many places as it is given. */
+function averageIn(sentence: string, f: FigureIn, pairs: readonly Pair[], news: readonly Column[]): string | null {
+  if (f.unit === "%" || !MEAN.test(sentence)) return null;
+  const places = f.n.split(".")[1]?.length ?? 0;
+  const mean = (c: Column): string => (sum(c) / c.values.length).toFixed(places);
+  const fits = (c: Column): boolean => Number(mean(c)) === Number(f.n);
+  const hits = pairs.filter(([was]) => fits(was) && new Set(was.values).size > 1 && (f.unit === null || was.unit === null || f.unit === was.unit) && (digitsIn(Number(f.n)) >= 3 || (f.unit !== null && f.unit === was.unit) || shares(sentence, was.head)));
+  const [hit] = hits;
+  if (hit === undefined || news.some(fits) || new Set(hits.map(([, is]) => mean(is))).size > 1) return null;
+  const now = digitsLike(mean(hit[1]), f.text, ",");
+  return figuresIn(sentence).some((x) => Number(x.n) === Number(mean(hit[1]))) ? null : `was the average of ${inWords(hit[0])}, and that is ${now} now`;
 }
 
 const TIMES: readonly (readonly [words: RegExp, by: number])[] = [
@@ -208,7 +222,7 @@ export function toldOfRows(before: readonly Place[], after: readonly Place[], ro
       const sentence = sentenceAt(place.text.slice(start), 0);
       if (!was.text.includes(sentence) || sentence.trim() === "" || ONCE.test(sentence)) return [];
       const figures = figuresIn(sentence).flatMap((f): ToldOf[] => {
-        const total = pairs.length === 0 ? null : totalIn(sentence, f, pairs, news);
+        const total = pairs.length === 0 ? null : (totalIn(sentence, f, pairs, news) ?? averageIn(sentence, f, pairs, news));
         const change = total === null && spans.length > 0 ? changeIn(sentence, f, spans) : null;
         const seen = total ?? change;
         return seen === null ? [] : [{ kind: total === null ? "change" : "total", place, at: start + f.at, shows: f.text, seen }];

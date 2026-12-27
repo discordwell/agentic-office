@@ -26,6 +26,10 @@ import { ofLettersIn, type OfLetter } from "./letters.ts";
 import { unkeyedIn, type Unkeyed } from "./keys.ts";
 import { unmarkedIn } from "./marked.ts";
 import { unscaledIn, type Unscaled } from "./scaled.ts";
+import { unnamedIn, type Unnamed } from "./by-name.ts";
+import { leavesIn, type Leaves } from "./leaves.ts";
+import { lineRows, sameRuns } from "./line-rows.ts";
+import { unstatIn } from "./typed-stats.ts";
 import { tonguesApart, type TonguesApart } from "./two-tongues.ts";
 import { worksAstray, type WorkOff } from "./works.ts";
 import { undaysIn } from "./plans.ts";
@@ -289,6 +293,20 @@ function tonguesUntrue({ place, column, shows, tongue, beside, gives }: TonguesA
   return { key: `tongues ${place.id} ${shows}`, at, seen, fix: "Write it alike in both languages", rank: 1, line: `${at}: ${seen}. Write it alike in both languages.` };
 }
 
+/** A part named by a heading that has another name now, or none. */
+function unnamedUntrue({ place, at: from, name, now }: Unnamed): Untrue {
+  const at = where({ place, at: from, text: name });
+  const [seen, fix] = now === null ? [`it names "${name}", and no heading has that name any more`, "Name the part it means now, or take the words out"] : [`it names "${name}", and that heading reads "${now}" now`, "Write the name it has now"];
+  return { key: `by name ${place.id} ${name}`, at, seen, fix, rank: 2, line: `${at}: ${seen}. ${fix}.` };
+}
+
+/** A figure that another leaves by the sentence's own words, and that did not go with it. */
+function leavesUntrue({ place, at: from, words, shows, was, now }: Leaves): Untrue {
+  const at = where({ place, at: from, text: shows });
+  const [seen, fix] = [`it still says "${words}", and the figure that this hangs on went from ${was} to ${now}`, "Work it out anew, or say in your reply that it is open"];
+  return { key: `leaves ${shows}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.`, figures: [shows] };
+}
+
 const COLUMN_OFF: Readonly<Record<ColumnOff["kind"], string>> = {
   shares: "Make them add up to the whole again, or, if these figures were given so, leave them and name this in your reply",
   twice: "Give one of the rows a number of its own, or, if both are meant to have this one, name it in your reply",
@@ -443,7 +461,7 @@ function versionsUntrue({ now, here, left }: VersionsApart): Untrue {
   const at = where(here);
   const old = left[0]?.text ?? "";
   const seen = `it gives version ${now} now, and ${old} still stands in ${placesOnce(left.map((a) => where(a)))}`;
-  return { key: `versions ${here.place.id} ${now} ${old}`, at, seen, fix: `Write ${now} there too`, rank: 1, line: "" };
+  return { key: `versions ${old}`, at, seen, fix: `Write ${now} there too`, rank: 1, line: "" };
 }
 
 /** Places as a list, those that read the same once with how many they are. */
@@ -594,13 +612,16 @@ export function untrueIn(
   const timed = new Set(untimed.flatMap((u) => u.parts.map((p) => p.place.id)));
   const columns = (rows.before === before ? columnsOff(before, after) : columnsOff(blocksOf(before, rows.before), blocksOf(after, rows.after))).filter((u) => !timed.has(u.place.id));
   const unsaid = unsaidIn(before, after);
-  const [unsummed, unleft] = [unsummedIn(rows.before, rows.after), unleftIn(rows.before, rows.after)];
+  // Lines of a label and a figure each add up as a table's rows do; a workbook has them in its cells.
+  const typed = rows.before === before ? lineRows(before) : [];
+  const lines = { before: typed, after: typed.length === 0 ? [] : sameRuns(typed, lineRows(after)) };
+  const [unsummed, unleft] = [[...unsummedIn(rows.before, rows.after), ...unsummedIn(lines.before, lines.after)], [...unleftIn(rows.before, rows.after), ...unleftIn(lines.before, lines.after)]];
   // A row whose total or rest is named as a table's own.
   const reckoned = new Set([...unsummed, ...unleft].map((u) => u.place.id));
   return [
     ...wrongWritten(before, after),
     ...unanswered(before, after),
-    ...madeAnew([...unmadeIn(before, after), ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
+    ...madeAnew([...unmadeIn(before, after).filter((u) => u.place.cells !== undefined || !unsaid.some((o) => o.place.id === u.place.id && sentenceAt(o.place.text, o.at) === sentenceAt(u.place.text, u.at))), ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
     ...unsaid.map(unsaidUntrue),
     ...unsaidAcross(before, after, rows).filter((u) => !unsaid.some((o) => o.place.id === u.place.id && sentenceAt(o.place.text, o.at) === sentenceAt(u.place.text, u.at)) && !reckoned.has(u.place.id)).map(unsaidUntrue),
     ...apartUntrue(namedApartIn(rows.before, rows.after)),
@@ -609,6 +630,9 @@ export function untrueIn(
     ...unmarkedIn(before, after).map(unsaidUntrue),
     ...unscaledIn(before, after).map(scaleUntrue),
     ...tonguesApart(before, after, rows).map(tonguesUntrue),
+    ...[...unstatIn(rows.before, rows.after), ...unstatIn(lines.before, lines.after)].map(unsaidUntrue),
+    ...unnamedIn(before, after).map(unnamedUntrue),
+    ...leavesIn(before, after).filter((l) => !unsaid.some((u) => u.place.id === l.place.id)).map(leavesUntrue),
     ...[unkeyedIn(before, after)].flatMap((k) => (k === null ? [] : [keyUntrue(k)])),
     ...outOfReach(before, after, rows).map(reachUntrue),
     ...cited,
