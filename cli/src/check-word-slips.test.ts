@@ -56,6 +56,7 @@ describe("ao check on a slip in a changed line", () => {
     ["things that a letter counts", 0, "The slip at Quay Lane opens on 4 May 2031 at a) 9.30 am and b) 2 pm, and shuts at 5 pm (see the plan)."],
     ["a line in another form", 3, "Dry, warm, light · tarred in the 3rd week of March"],
     ["an amount in millions", 1, "Members pay £1,200 a year. Guests bring £310.5 million a day, and 12% of that goes to the oar loft."],
+    ["a full stop set off from an address", 4, "Boats that are left on the slip overnight are moved to the yard, see https://heronrowers.example/yard ."],
     ["a new phone number", 2, "Tove Berg keeps the keys. You can reach her on 01632 960 118 or at keys@heronrowers.example."],
   ])("says nothing of %s", async (_, k, line) => {
     expect(await changed(k, line)).toEqual([]);
