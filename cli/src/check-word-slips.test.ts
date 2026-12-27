@@ -70,6 +70,13 @@ describe("ao check on a slip in a changed line", () => {
   });
 });
 
+it("says nothing of a bracket that lines of a program open and close further down, and names one that none closes", async () => {
+  const deck = (lines: readonly string[]): string => written("Slip.pptx", smallDeck("Slip", [{ layout: "Title and Content", pieces: [titleOf("The loft"), contentOf(lines)] }]));
+  const was = ["add_dues(loft = heron, order = by(day), mode = last)", "count_boats(loft = heron, slip = quay)"];
+  const program = ["add_dues(loft = heron, order = by(day),", "rate = first(day),", "mode = last)"];
+  expect(await said(deck([...program, "count_boats(loft = heron, slip = quay, day = 4"]), deck(was))).toEqual([`the slides: "count_boats(loft = heron," (the ( is not closed).`]);
+});
+
 it("takes the stop of a word cut short for no sentence's end", async () => {
   const [was, now] = ["Each entry has a note. The number of boats is one of them, and the length another.", "Each entry has a note, e.g. the number of boats or i.e. the length of the longest one. The rest is left out."];
   expect(await said(text(LINES.with(3, now)), text(LINES.with(3, was)))).toEqual([]);

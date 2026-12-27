@@ -47,17 +47,30 @@ function stoodThere(gone: readonly string[]): (text: string) => string | undefin
   };
 }
 
-/** A bracket or a quotation that opens and does not close, or the other way round; "" for none. */
-function open(text: string): string {
+const PAIRS = [["(", ")"], ["“", "”"], ["[", "]"]] as const;
+/** How many of a pair the text opens and does not close; below 0, how many it closes and does not open. */
+function left(text: string, [a, z]: (typeof PAIRS)[number]): number {
   const count = (c: string): number => text.split(c).length - 1;
+  const by = count(a) - count(z);
   // "a)" and "1)" number things.
   const numbers = (text.match(/(?<=^|\s)(?:\p{L}|\d{1,2}|[ivx]{1,4})\)/gu) ?? []).length;
-  return PAIRS.map(([a, z]) => {
-    const by = count(a) - count(z);
-    return by === 0 || (z === ")" && by < 0 && -by <= numbers) ? "" : by > 0 ? `the ${a} is not closed` : `no ${a} before the ${z}`;
-  }).find((x) => x !== "") ?? "";
+  return z === ")" && by < 0 && -by <= numbers ? 0 : by;
 }
-const PAIRS = [["(", ")"], ["“", "”"], ["[", "]"]] as const;
+/** A bracket or a quotation that opens and does not close, or the other way round; "" for none. */
+function open(text: string): string {
+  const [pair, by] = PAIRS.map((p) => [p, left(text, p)] as const).find(([, n]) => n !== 0) ?? [];
+  return pair === undefined || by === undefined ? "" : by > 0 ? `the ${pair[0]} is not closed` : `no ${pair[0]} before the ${pair[1]}`;
+}
+/** As many lines a bracket may stand open over, as of a program shown on a slide. */
+const OVER = 20;
+/** Whether what a line leaves open, the lines under it close, or those over it opened what it closes. */
+const isClosedBeside = (lines: readonly string[], text: string): boolean =>
+  PAIRS.every((pair) => {
+    let by = left(text, pair);
+    const [at, step] = [lines.indexOf(text), by > 0 ? 1 : -1];
+    for (let k = 1; by !== 0 && k <= OVER; k++) by += left(lines[at + step * k] ?? "", pair);
+    return by === 0;
+  });
 /** A line that stops in the middle, by its last word, or that has its full stops inside as before and none at its end. */
 const BROKEN_OFF = /(?:,|(?<![;,] ?)(?<!\p{L}) ?(?:and|or|the|an?|of|to|with|for|from|by|at|in|on|is|are|which|that))$/u;
 const STOPS = /[.!?]["”’)]?$/u;
@@ -118,8 +131,8 @@ export function slips(at: string, was: readonly string[], now: readonly string[]
   const all = news.map(({ text }) => text).join(" ");
   const said = news.flatMap(({ text, own }) => {
     const old = before(text);
-    // A quotation that one new line opens and the next closes.
-    const lost = (old === undefined ? [] : lostIn(text, old)).filter((s) => s.found !== "" || open(all) !== "");
+    // A bracket or a quotation that one line opens and another closes is none.
+    const lost = (old === undefined ? [] : lostIn(text, old)).filter((s) => s.found !== "" || (open(all) !== "" && !isClosedBeside(now, text)));
     return [...own.filter((s) => !known.has(s.found)), ...lost].toSorted((a, b) => a.at - b.at).map((s) => `"${round(text, s)}" (${s.why})`);
   });
   const each = [...new Set(said)];
