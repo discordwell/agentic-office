@@ -72,3 +72,19 @@ it("names a list and a rule that refused a wrong entry before and take any since
   expect(await said(written("Paths.xlsx", both), stops('showErrorMessage="1" '))).toEqual([]);
   expect(await said(stops('showErrorMessage="1" '), stops('showErrorMessage="1" '))).toEqual([]);
 });
+
+it("says nothing of the heading over a list that is set on the whole column", async () => {
+  const whole = (states: readonly string[], head: string): string => {
+    const file = editedPart(new Uint8Array(readFileSync(book({ states }))), "xl/worksheets/sheet1.xml", (x) => x.replace('sqref="B2:B6"', 'sqref="B1:B1048576"').replace(">State<", `>${head}<`));
+    return written("Paths.xlsx", editedPart(file, "xl/sharedStrings.xml", (x) => x.replace(">State<", `>${head}<`)));
+  };
+  expect(await said(whole(STATES, "State now"), whole(STATES, "State"))).toEqual([]);
+  expect(await said(whole(["Dry", "Flooded", "Dry", "Bogged", "Wet"], "State now"), whole(STATES, "State"))).toEqual([expect.stringContaining('B3: it holds "Flooded"')]);
+});
+
+it("leaves a list that lets other words in to those who used it so before", async () => {
+  const free = (states: readonly string[]): string =>
+    written("Paths.xlsx", editedPart(new Uint8Array(readFileSync(book({ states }))), "xl/worksheets/sheet1.xml", (x) => x.replace(/ showErrorMessage="\w+"/gu, "")));
+  expect(await said(free(["Dry", "Flooded", "Shut", "Bogged", "Wet"]), free(["Dry", "Flooded", "Dry", "Bogged", "Wet"]))).toEqual([]);
+  expect(await said(free(["Dry", "Flooded", "Dry", "Bogged", "Wet"]), free(STATES))).toEqual([expect.stringContaining('B3: it holds "Flooded"')]);
+});

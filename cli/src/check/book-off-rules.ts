@@ -1,12 +1,12 @@
 // Values that a change wrote into cells whose drop-down list or input rule does not take them, and a new rule that does
 // not take what stands there: Excel refuses such a value where a person types it, and says nothing of one in a file.
 import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
-import { isFilled, ruleText, takes, validationAt } from "@agentic-office/service/core/regions";
+import { isFilled, regionsOf, ruleText, takes, validationAt } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, Validation, WorkbookModel } from "@agentic-office/service/core/sml";
 import { oldOf } from "./book-columns.ts";
 import { grownLists, isUnder } from "./book-list-grown.ts";
 import { cellsOn, listed } from "./book-places.ts";
-import type { BookLook } from "./parts.ts";
+import { once, type BookLook } from "./parts.ts";
 
 /** The values named; past these they are counted. */
 const NAMED = 3;
@@ -18,21 +18,36 @@ interface Off {
   readonly rule: Validation;
 }
 
-function offOn(was: WorkbookModel, now: WorkbookModel, old: SheetModel, sheet: SheetModel): Off[] {
+/** The typed values of a sheet that their rule does not take. */
+function offIn(model: WorkbookModel, sheet: SheetModel): Off[] {
   if (sheet.validations.length === 0) return [];
-  const from = oldOf(old, sheet);
   return sheet.cells.rowNumbers().flatMap((r) =>
     sheet.cells.row(r).flatMap((cell): Off[] => {
       const { input } = cell;
       if (!isFilled(cell) || cell.formula !== null || (input.kind !== "text" && input.kind !== "number")) return [];
       const rule = validationAt(sheet, r, cell.at.col);
-      if (rule === null || takes(now, sheet, rule, input) !== false) return [];
-      const before = from(cell);
-      const then = before === undefined ? null : validationAt(old, before.at.row, before.at.col);
-      const stood = then !== null && ruleText(was, old, then) === ruleText(now, sheet, rule) && JSON.stringify(before?.input) === JSON.stringify(input);
-      return stood ? [] : [{ cell, rule }];
+      return rule === null || takes(model, sheet, rule, input) !== false ? [] : [{ cell, rule }];
     }),
   );
+}
+
+/** Those that did not stand so before, under the same rule. */
+function offOn(was: WorkbookModel, now: WorkbookModel, old: SheetModel, sheet: SheetModel): Off[] {
+  const from = once(() => oldOf(old, sheet));
+  return offIn(now, sheet).filter(({ cell, rule }) => {
+    const before = from()(cell);
+    const then = before === undefined ? null : validationAt(old, before.at.row, before.at.col);
+    return then === null || ruleText(was, old, then) !== ruleText(now, sheet, rule) || JSON.stringify(before?.input) !== JSON.stringify(cell.input);
+  });
+}
+
+/** Those that are no heading over what a rule set on the whole column is for, and that no rule lets in, as the file's people used one before. */
+function amiss(was: WorkbookModel, now: WorkbookModel, old: SheetModel, sheet: SheetModel, off: readonly Off[]): readonly Off[] {
+  if (off.length === 0) return off;
+  const tables = regionsOf(sheet, now);
+  const isHeading = ({ cell: { at } }: Off): boolean => tables.some((t) => t.headerRow === at.row && t.range.left <= at.col && at.col <= t.range.right);
+  const free = once(() => new Set(old.validations.some((v) => !v.stops) ? offIn(was, old).filter((o) => !o.rule.stops).map((o) => o.rule.type) : []));
+  return off.filter((o) => !isHeading(o) && (o.rule.stops || !free().has(o.rule.type)));
 }
 
 function finding(now: WorkbookModel, sheet: SheetModel, off: readonly Off[]): Finding[] {
@@ -57,6 +72,6 @@ export function offRules(look: BookLook): Finding[] {
   // An entry that stands right under the list's choices is no wrong one: the list leaves it out, which is said of the list.
   const isShort = ({ cell, rule }: Off): boolean => cell.input.kind === "text" && grownLists(look).some((g) => g.rule === rule && isUnder(now.model, g, valueSaid(cell).slice(1, -1)));
   return [...sheetsNow(was.model, now.model)].flatMap(([old, sheet]) =>
-    [...Map.groupBy(offOn(was.model, now.model, old, sheet).filter((o) => !isShort(o)), (o) => ruleText(now.model, sheet, o.rule)).values()].flatMap((off) => finding(now.model, sheet, off)),
+    [...Map.groupBy(amiss(was.model, now.model, old, sheet, offOn(was.model, now.model, old, sheet)).filter((o) => !isShort(o)), (o) => ruleText(now.model, sheet, o.rule)).values()].flatMap((off) => finding(now.model, sheet, off)),
   );
 }
