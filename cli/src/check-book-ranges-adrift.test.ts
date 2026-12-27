@@ -47,6 +47,15 @@ describe("a range that moves down with its formula", () => {
     expect(await said([punts(["Four on"], (r) => (r > 5 ? [] : [{ f: `AVERAGE(C${r}:C${r + 3})`, v: 100 }]))], MOVES)).toEqual([]);
   });
 
+  it("is named where its start alone moves, in a rank and in the days off of a count of working days, and not in a sum of what is still to come", async () => {
+    expect(await said([punts(["Rank"], (r) => [{ f: `RANK(C${r},C${r}:C$9)`, v: 1 }])], MOVES)).toEqual([
+      '- sheet "Punts", E2 to E9: the start of their range moves down with the row: E2 reads C2:C9, the whole list, and E4 reads C4:C9, so that each row leaves out one more (`=RANK(C2,C2:C$9)`). Hold the rows with $, C$2:C$9, in every one.',
+    ]);
+    const off = (r: number): readonly XCell[] => [{ f: `NETWORKDAYS(D${r},D${r}+20,G${r}:G${r + 3})`, v: 14 }, { v: "" }, ...(r < 6 ? [{ v: 47_901 + r, s: DAY }] : [])];
+    expect(await said([punts(["Working days", "", "Days off"], off)], MOVES)).toHaveLength(1);
+    expect(await said([punts(["Still to come"], (r) => [{ f: `SUM(C${r}:C$9)`, v: 838 }])], MOVES)).toEqual([]);
+  });
+
   it("is no fault of totals that stand under one block after another", async () => {
     const s = new XSheet("Weeks");
     s.line(1, 1, ["Day", "Boats"].map((v) => ({ v, s: BOLD })));
