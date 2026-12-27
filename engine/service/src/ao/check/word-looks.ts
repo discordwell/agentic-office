@@ -187,16 +187,27 @@ function ownTables(now: WordRead, pairs: ParaPairs): ReadonlySet<number> {
   return new Set([...tables].flatMap(([table, ps]) => (table !== null && ps.every((p) => fresh.has(p)) && new Set(ps.flatMap(wordsOf).map((w) => typeOf(w.look))).size === 1 ? [table] : [])));
 }
 
+/** Lines in one look, larger than the text, from which on it is the look of the file's headings. */
+const HEADINGS = 3;
+/** The looks that a file's headings were given by hand: a line in a table's cell that shows in one is another heading. */
+function handHeadings(stood: readonly TextPara[]): ReadonlySet<string> {
+  const each = stood.map(wordsOf);
+  const [size] = [...Map.groupBy(each.flat(), (w) => w.look.size)].toSorted((a, b) => b[1].length - a[1].length)[0] ?? [Infinity];
+  const larger = each.filter((ws) => ws.length > 0 && ws.every((w) => w.look.size > size && typeOf(w.look) === typeface(ws)));
+  return new Set([...Map.groupBy(larger, typeface)].flatMap(([look, all]) => (all.length >= HEADINGS ? [look] : [])));
+}
+
 /** New paragraphs in a typeface or size that no other one of their kind shows, now or before. */
 function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
   const [cover, tables] = [coverEnds(now, pairs), ownTables(now, pairs)];
   const stood = [...was.paras.filter((p) => p.words !== ""), ...pairs.to.values()];
   const seen = Map.groupBy(stood, role);
   const known = new Map([...seen].map(([r, ps]) => [r, new Set(ps.flatMap((p) => wordsOf(p).map((w) => typeOf(w.look))))] as const));
+  const headings = handHeadings(stood);
   const odd = pairs.fresh.filter((p) => p.index >= cover).flatMap((p) => {
     const types = known.get(role(p));
     const is = typeface(wordsOf(p));
-    if (tables.has(p.body?.cell?.table ?? -1) || asItsStyle(p, is, stood, now.view.wdoc.sheet)) return [];
+    if (tables.has(p.body?.cell?.table ?? -1) || asItsStyle(p, is, stood, now.view.wdoc.sheet) || (p.cell && headings.has(is))) return [];
     if (wordsOf(p).every((w) => w.look.size <= SMALL) || setApart(p, (seen.get(role(p)) ?? []).flatMap(wordsOf))) return [];
     return types === undefined || is === "" || isSign(p.words) || types.has(is) || filledIn(p, is, was, now) ? [] : [{ words: p.words, said: p.said, is, p }];
   });

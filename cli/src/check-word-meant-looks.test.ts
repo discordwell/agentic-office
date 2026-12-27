@@ -50,6 +50,19 @@ it("says nothing of a new table all in one size, and names one whose rows differ
   ]);
 });
 
+it("says nothing of a heading set by hand in a table's cell as the file's other headings are, and names one in a look that they have not", async () => {
+  const bare = (words: string, size: number): string => `<w:p><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="${size * 2}"/></w:rPr><w:t>${words}</w:t></w:r></w:p>`;
+  const form = (...rows: readonly string[]): string =>
+    `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid>${rows.map((p) => `<w:tr><w:tc><w:tcPr><w:tcW w:w="6000" w:type="dxa"/></w:tcPr>${p}</w:tc></w:tr>`).join("")}</w:tbl>`;
+  const text = ["Gates", "Water", "Dogs"].map((h) => bare(h, 17) + GATE + PUMP).join("");
+  const plot = [bare("Plot: North", 11), bare("Rent: 240", 11)];
+  const now = (size: number): string => rules(text + form(...plot, bare("Who keeps the key", size), bare("Name: Tove Berg", 11)));
+  expect(await findings(now(17), rules(text + form(...plot)))).toEqual([]);
+  expect(await findings(now(20), rules(text + form(...plot)))).toEqual([
+    expect.stringContaining('a new paragraph shows in Calibri 20, where the document\'s other table cells show in Calibri 11: "Who keeps the key"'),
+  ]);
+});
+
 it("says nothing of a text set half a point smaller throughout, and names the style where some of the text stayed as it was", async () => {
   expect(await findings(rules(OLD + terms("Dogs stay on the lead."), 10.5), rules(OLD))).toEqual([]);
   const beside = OLD + para("Ladders are kept in the barn, under the loft.", "Aside");
