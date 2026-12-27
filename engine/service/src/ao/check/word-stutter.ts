@@ -22,10 +22,10 @@ const MARKS: readonly RegExp[] = [
   /([£€])\s?\1(?=\d)/gu,
   /\d\s?% ?per ?cent\b/giu,
 ];
-/** A word that stands twice in a row, with the word before it and the one behind. */
-const TWICE = /(?:(\S+)[ \u00a0])?(?<![\p{L}\p{N}_.’'-])(\p{L}{2,})[ \u00a0]\2(?![\p{L}\p{N}_’'-])([ \u00a0]?\S+)?/gu;
-/** Words that good English says twice, and those that cells side by side hold, which a PDF's line has in a row. */
-const MEANT: ReadonlySet<string> = new Set(["had", "that", "very", "so", "no", "is", "in", "on", "do", "her", "it", "to", "yes", "true", "false", "none"]);
+/** A word that stands twice in a row, with the word before it and the one behind; not the name of a mark and of what it is set to, `<value value="4"/>`. */
+const TWICE = /(?:(\S+)[ \u00a0])?(?<![\p{L}\p{N}_.’'-])(\p{L}{2,})[ \u00a0]\2(?![\p{L}\p{N}_’'=-])([ \u00a0]?\S+)?/gu;
+/** Words that good English says twice, what a program closes one part after another with, and what cells side by side hold, which a PDF's line has in a row. */
+const MEANT: ReadonlySet<string> = new Set(["endif", "endfor", "endwhile", "enddo", "esac", "fi", "had", "that", "very", "so", "no", "is", "in", "on", "do", "her", "it", "to", "yes", "true", "false", "none"]);
 
 interface Stutter {
   readonly text: string;

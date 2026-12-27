@@ -44,6 +44,11 @@ it("does not name words that are meant to stand twice, a field between two marks
   expect(await said(letter("boat_day day Yes Yes No"), letter("boat_day Yes No"))).toEqual([]);
 });
 
+it("leaves the name of a mark that is said again of what it is set to, and what a program closes two parts with", async () => {
+  expect(await said(letter('Write &lt;berth berth="4"/> for each slip.'), letter('Write &lt;slip berth="4"/> for each slip.'))).toEqual([]);
+  expect(await said(letter("if (free) then moor else wait endif endif"), letter("if (free) then moor else wait endif"))).toEqual([]);
+});
+
 it("names them in a cell and on a slide", async () => {
   const book = (note: string): string => { const s = new XSheet("Slip"); s.line(1, 1, [{ v: "Note" }]); s.line(2, 1, [{ v: note }]); return bookFile("Slip.xlsx", [s], []); };
   expect(await said(book("Let by Orchard Ltd Ltd in the spring"), book("Let by Orchard in the spring"))).toEqual([line("the workbook", "by Orchard Ltd Ltd in the spring")]);
