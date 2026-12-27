@@ -70,12 +70,13 @@ export const dark = (rgb: string | null): boolean =>
 /**
  * The black boxes the page's content draws: opaque fills of a dark colour, at least 3 points each way and under half
  * the page, with no visible text drawn on them (a heading's dark band carries its words), as a person draws a box over
- * what they withhold. Where each sits is the read's to say.
+ * what they withhold; no letters drawn by their outlines, as some printers write them. Where each sits is the read's to
+ * say.
  */
 export function darkBoxes(p: PageHiddenInput): Rect[] {
   const shown = p.chars.filter((c) => !isGenerated(c) && !invisible(c) && c.ch.trim() !== "");
   const fills = p.objects.flatMap((o) =>
-    o.kind === "path" && o.opaque && dark(o.fill) && coverOf(o.rect, p.w, p.h) < 0.5
+    o.kind === "path" && o.opaque && o.solid !== false && dark(o.fill) && coverOf(o.rect, p.w, p.h) < 0.5
       ? [{ rect: o.rect, first: o.index, area: areaOf(o.rect) }]
       : [],
   );

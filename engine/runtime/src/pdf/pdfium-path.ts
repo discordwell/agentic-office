@@ -1,7 +1,8 @@
 // The outline a stroked path draws, run inside PDFium's worker: how much of each side of the path's own box its
 // straight lines draw, whether it closes a curve, and whether it is one line across or down. PDFium's page objects give
 // a path's box alone, grown by its stroke, so an arrow's head, a thick rule and a drawn box all look alike without it.
-// And the bars a filled path draws apart: a table's rules drawn as one path have the box of the whole table.
+// And the bars a filled path draws apart: a table's rules drawn as one path have the box of the whole table; and whether
+// it fills its box, which a letter drawn by its outline does not.
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import type { Rect } from "@agentic-office/types";
 import type { DisplayMap } from "./pdfium-read.ts";
@@ -87,18 +88,47 @@ function rectOf(points: readonly Point[]): Rect | null {
 
 const inside = (a: Rect, b: Rect): boolean => a.x0 >= b.x0 && a.x1 <= b.x1 && a.top >= b.top && a.bottom <= b.bottom;
 
-/**
- * The rectangles a filled path draws apart from one another, as a table's rules in one path; null for a path of one
- * part, of any other shape, or with one part inside another, which may be a hole.
- */
-export function barsOf(l: WrappedPdfiumModule, obj: number, map: DisplayMap): Rect[] | null {
-  const n = l.FPDFPath_CountSegments(obj);
-  if (n < 8 || n > MOST) return null;
-  const drawn = piecesOf(l, obj, n, map);
-  if (drawn === null || drawn.parts.length < 2) return null;
-  const bars = drawn.parts.map(rectOf);
+function barsIn({ parts }: Pieces): Rect[] | null {
+  if (parts.length < 2) return null;
+  const bars = parts.map(rectOf);
   if (!bars.every((b) => b !== null)) return null;
   return bars.some((a, i) => bars.some((b, j) => i !== j && inside(a, b))) ? null : bars;
+}
+
+/** The share of its box from which on a path fills it: a rectangle with round corners does, a disc and a letter do not. */
+const SOLID = 0.92;
+/** A path of a few pieces that is narrower or lower than this, in points, is a rule: whether it fills its box is not asked. */
+const WIDE = 3;
+
+/** The area of a part of a path, below 0 where it runs the other way round, as a hole does. */
+const signedArea = (points: readonly Point[]): number =>
+  points.reduce((sum, [x, y], i) => {
+    const [nx, ny] = points[(i + 1) % points.length] ?? [x, y];
+    return sum + (x * ny - nx * y) / 2;
+  }, 0);
+
+function fillsItsBox({ points, parts }: Pieces): boolean {
+  const [xs, ys] = [points.map((p) => p[0]), points.map((p) => p[1])];
+  const [w, h] = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+  return Math.abs(parts.reduce((sum, p) => sum + signedArea(p), 0)) >= SOLID * w * h;
+}
+
+export interface Filled {
+  /**
+   * The rectangles it draws apart from one another, as a table's rules in one path; null for a path of one part, of any
+   * other shape, or with one part inside another, which may be a hole.
+   */
+  readonly bars: readonly Rect[] | null;
+  /** Whether it fills the box it stands in. */
+  readonly solid: boolean;
+}
+/** What a filled path fills; `box`: where it stands. */
+export function filledOf(l: WrappedPdfiumModule, obj: number, map: DisplayMap, box: Rect): Filled {
+  const n = l.FPDFPath_CountSegments(obj);
+  if (n > MOST) return { bars: null, solid: false };
+  if (n < 8 && (box.x1 - box.x0 < WIDE || box.bottom - box.top < WIDE)) return { bars: null, solid: true };
+  const drawn = piecesOf(l, obj, n, map);
+  return drawn === null ? { bars: null, solid: true } : { bars: barsIn(drawn), solid: fillsItsBox(drawn) };
 }
 
 /** How much of `side`, a stretch, the spans cover together, 0 to 1; a side of no length is covered. */

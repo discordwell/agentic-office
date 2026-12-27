@@ -48,7 +48,8 @@ export interface EngineDoc {
    * stroke: a path's colours, "#rrggbb", when it fills or strokes. px: an image's size in pixels.
    * outline: how much of each side of a stroked path's box its straight lines draw, 0 to 1,
    * whether a part of it with a curve closes, and line, that all of it lies on one line across or
-   * down; none where the reader does not say. layers: as a character's.
+   * down; none where the reader does not say. solid: false of a filled path that leaves part of its box open, as a
+   * letter drawn by its outline does. layers: as a character's.
    */
   objects(page: number): Promise<
     readonly {
@@ -64,6 +65,7 @@ export interface EngineDoc {
         readonly closedCurve: boolean;
         readonly line: "across" | "down" | null;
       };
+      readonly solid?: false;
       readonly layers?: readonly string[];
     }[]
   >;

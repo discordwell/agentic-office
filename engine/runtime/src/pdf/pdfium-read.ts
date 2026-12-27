@@ -7,7 +7,7 @@ import { blanksInWords, type Glyph } from "./pdfium-blanks.ts";
 import type { AnnotsAnswer, CharsAnswer, FieldsAnswer, ObjectsAnswer } from "./pdfium-jobs.ts";
 import { drawnGlyph, settingOf, type Setting } from "./pdfium-glyph.ts";
 import { layersOf, objectIndex, utf16, utf8 } from "./pdfium-marks.ts";
-import { barsOf, outlineOf } from "./pdfium-path.ts";
+import { filledOf, outlineOf } from "./pdfium-path.ts";
 
 /** One open document in the worker: the bytes PDFium reads from stay allocated until it closes. */
 export interface OpenDoc {
@@ -213,18 +213,21 @@ export function objects(l: WrappedPdfiumModule, page: number): ObjectsAnswer {
       const paint = kind === "path" ? pathPaint(l, obj) : { fill: null, stroke: null };
       const outline = paint.stroke === null ? null : outlineOf(l, obj, map);
       const layers = layersOf(l, obj);
-      const bars = paint.fill !== null && paint.stroke === null ? barsOf(l, obj, map) : null;
-      const drawn = (rect: Rect) => ({
+      const rect = map.rect(left ?? 0, bottom ?? 0, right ?? 0, top ?? 0);
+      const filled = paint.fill === null ? null : filledOf(l, obj, map, rect);
+      const bars = paint.stroke === null ? (filled?.bars ?? null) : null;
+      const drawn = (at: Rect) => ({
         index: i,
         kind,
-        rect,
+        rect: at,
         ...paint,
         ...(outline === null ? {} : { outline }),
+        ...(bars !== null || filled === null || filled.solid ? {} : { solid: false as const }),
         opaque: !l.FPDFPageObj_HasTransparency(obj),
         px: kind === "image" ? imagePx(l, obj) : null,
         ...(layers.length === 0 ? {} : { layers }),
       });
-      out.push(...(bars ?? [map.rect(left ?? 0, bottom ?? 0, right ?? 0, top ?? 0)]).map(drawn));
+      out.push(...(bars ?? [rect]).map(drawn));
     }
     return out;
   } finally {

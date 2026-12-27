@@ -68,6 +68,17 @@ it("names a name taken out from under a box that a bookmark or another page stil
   expect((await findings(was, clean)).filter((l) => l.includes(`"${NAME}" was`))).toEqual([]);
 });
 
+it("takes no words drawn by their letters' outlines for a black box, as a printer that writes no text there leaves them", async () => {
+  /** Eleven letters L, each a path of its own a point beside the next. */
+  const outlined = Array.from({ length: 11 }, (_, k) => {
+    const [x, y] = [74 + k * 6, 792 - 142];
+    return `q 0 g ${x} ${y} m ${x + 5} ${y} l ${x + 5} ${y + 2} l ${x + 2} ${y + 2} l ${x + 2} ${y + 9} l ${x} ${y + 9} l h f Q`;
+  }).join(" ");
+  const other = [...REST, line(300, `${NAME} signed the log.`)];
+  const first = (last: string): string[] => [...page({}).slice(0, -1), last];
+  expect(await findings(drawnPdf([first(line(142, NAME, 74)), other]), drawnPdf([first(outlined), other]))).toEqual([]);
+});
+
 it("names a name that the file's title, its XMP metadata, a note or a link's address still says", async () => {
   const pages = (first: string[]): Uint8Array => drawnPdf([first, REST]);
   /** The file with these properties, and with these annotations on its second page. */
