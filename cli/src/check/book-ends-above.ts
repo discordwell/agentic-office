@@ -2,7 +2,7 @@
 // a colour rule, a chart, a name. Excel takes such rows in where a person types them; a library that writes the file does not,
 // so the new rows are in no chart and no filter, and nothing on the sheet says so. Rows that a total leaves out are said
 // by themselves (left-faults.ts), as are the cells that print.
-import type { Finding } from "@agentic-office/service/ao/check";
+import { saysPart, yearsOf, yearsSaid, type Finding } from "@agentic-office/service/ao/check";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1, parseA1, quoteSheet, type Area } from "@agentic-office/types";
 import { listed } from "./book-places.ts";
@@ -53,7 +53,7 @@ function chartsEnding(model: WorkbookModel, rows: PutRows): Ends[] {
     on.charts.flatMap((c): Ends[] => {
       const refs = c.series.flatMap((s) => [s.values, s.categories]).flatMap((r) => cellsOf(rows.sheet, r) ?? []);
       const short = [...new Map(refs.filter((r) => endsAt(r, rows)).map((r) => [a1(r), r] as const)).values()];
-      if (short.length === 0) return [];
+      if (short.length === 0 || isOfOthers(c.title ?? "", model, rows)) return [];
       const name = `chart ${c.n}${c.title === null || c.title === "" ? "" : ` "${c.title}"`}${on === rows.sheet ? "" : ` of the sheet "${on.name}"`}`;
       const to = short.map((r) => a1({ ...r, bottom: rows.last }, rows.sheet.name));
       return [{ what: name, fix: `have ${name} read ${listed(to)}` }];
@@ -61,10 +61,16 @@ function chartsEnding(model: WorkbookModel, rows: PutRows): Ends[] {
   );
 }
 
+/** Whether a title or a name is of a year in which none of the new rows lies, "Takings 2031", or of some rows alone, "First ten". */
+function isOfOthers(words: string, model: WorkbookModel, { sheet, first, last }: PutRows): boolean {
+  const [said, years] = [yearsSaid(words), Array.from({ length: last - first + 1 }, (_, k) => yearsOf(model, sheet, first + k))];
+  return saysPart(words) || (said.length > 0 && years.every((ys) => ys.length > 0 && !ys.some((y) => said.includes(y))));
+}
+
 /** The names that stand for rows of the list down to its old last one, which every formula and drop-down list reads by them. */
 function namesEnding(model: WorkbookModel, rows: PutRows): Ends[] {
   return model.names.flatMap(({ name, builtin, hidden, refs: [ref, ...more] }): Ends[] => {
-    if (builtin !== null || hidden || ref?.kind !== "range" || ref.sheet !== rows.sheet.key || more.length > 0 || !endsAt(ref.range, rows)) return [];
+    if (builtin !== null || hidden || ref?.kind !== "range" || ref.sheet !== rows.sheet.key || more.length > 0 || !endsAt(ref.range, rows) || isOfOthers(name, model, rows)) return [];
     const to = `${quoteSheet(rows.sheet.name)}!${a1({ ...ref.range, bottom: rows.last }).replace(/([A-Z]+)(\d+)/gu, "$$$1$$$2")}`;
     return [{ what: `the name "${name}" (${a1(ref.range)})`, fix: `have the name "${name}" stand for ${to}` }];
   });

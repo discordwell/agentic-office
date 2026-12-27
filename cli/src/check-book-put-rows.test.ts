@@ -110,6 +110,23 @@ it("names the chart and the input rule that end above a list's new row, with the
   expect(await said(book({ rows: 6, more: set(7) }), old)).toEqual([]);
 });
 
+it("leaves a chart and a name of one year to its months when those of the next come under them", async () => {
+  /** Hires a month from January 2031 on, with a chart and a name for those of the first `first` months. */
+  const months = (n: number, title: string, name: string, first = 10): string => {
+    const s = new XSheet("Hires");
+    s.cols.push({ min: 1, max: 2, width: 16 });
+    s.line(1, 1, [{ v: "Month" }, { v: "Hires" }]);
+    for (let k = 0; k < n; k++) s.line(k + 2, 1, [{ v: 47_849 + Math.round(k * 30.44), s: { numFmt: "mmm yyyy" } }, { v: 40 + k }]);
+    s.chart = { title, from: [6, 0], to: [12, 14], cache: [{ cat: [], val: [] }], series: [{ name: "Hires!$B$1", cat: `Hires!$A$2:$A$${first + 1}`, val: `Hires!$B$2:$B$${first + 1}` }] };
+    return bookFile("Hires.xlsx", [s], [{ name, formula: `Hires!$B$2:$B$${first + 1}` }]);
+  };
+  const ends = async (now: string, old: string): Promise<string[]> => (await said(now, old)).filter((l) => l.includes("still end"));
+  const [title, name] = ["Hires by month, 2031", "Hires2031"];
+  expect(await ends(months(14, title, name, 12), months(12, title, name, 12))).toEqual([]);
+  expect(await ends(months(12, title, name), months(10, title, name))).toEqual([expect.stringContaining('chart 1 "Hires by month, 2031" and the name "Hires2031" (B2:B11) still end right above them')]);
+  expect(await ends(months(14, "Hires by month", "Months", 12), months(12, "Hires by month", "Months", 12))).toHaveLength(1);
+});
+
 it("names a colour rule that ends above a list's new row, with the range in its formula that ends there too", async () => {
   const rule = (to: number, of = to) => (s: XSheet): void => void s.conditional.push({ sqref: `A2:D${to}`, formula: `$D2=MAX($D$2:$D$${of})`, dxf: "good" });
   const old = book({ more: rule(6) });
