@@ -1,7 +1,7 @@
 // A workbook as it is now against the workbook as it was: what the engine's check finds in the two files, the faults a
 // save looks for in what it wrote, looked for in what changed, and what the change left untrue in words.
 import { bookPlaces, untrueIn } from "@agentic-office/service/ao";
-import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, lookupsBehind, newErrors, noteBoxes, sheetsNow, sheetWordsBehind, unreadXml, type BookRead, type Finding } from "@agentic-office/service/ao/check";
+import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, linksNowhere, lookupsBehind, newErrors, noteBoxes, sheetsNow, sheetWordsBehind, unreadXml, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { unvalued } from "@agentic-office/service/ao/xlsx";
 import { xmlSize } from "@agentic-office/service/core";
 import { keyOf, staleWorkedOut, unknownIn, type StaleWorked } from "@agentic-office/service/core/calc";
@@ -151,7 +151,7 @@ const notPutTwice = (told: readonly Finding[]) => (f: Finding): boolean => !isTw
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const lookups: Finder<BookLook> = ({ was, now }) => (was === null ? [] : [...lookupsBehind(was.model, now.model, cellsOn), ...sheetWordsBehind(was.model, now.model, cellsOn)]);
+const lookups: Finder<BookLook> = ({ was, now }) => [...(was === null ? [] : [...lookupsBehind(was.model, now.model, cellsOn), ...sheetWordsBehind(was.model, now.model, cellsOn)]), ...linksNowhere(was?.model ?? null, now.model, cellsOn)];
 const FINDERS: readonly Finder<BookLook>[] = [emptyFirst, notesSigned, notesTyped, groupedSheets, lostSentences, lostInReading, insideWordsInBook, stuttersInBook, linksApartInBook, unreadFormulas, wordsAsFormulas, tableColumns, unreadRules, unprefixed, besideFilter, circles, oneCells, firstAlone, fixedSpill, shortSums, shortRows, countedTwice, misread, putTwiceInBook, underTotal, farRows, typedTotals, endsAbove, shortRules, rulesRowOff, coloursAmiss, choicesAmiss, oddFormulas, offRules, uncounted, rowsOff, lookups, filterBehind, looksBehind, stayedCells, listsShort, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, nextSheetFindings, wholePercents, rawShares, longNumbers, rawDays, oddDates, minusForms, headMoney, plainNumbers, filledPlain, bareRows, bareCols, plainTotals, lostBold, leftLooks, listOrderFindings, ({ was, now }) => noteBoxes(was, now, cellsOn), rowCounters, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */

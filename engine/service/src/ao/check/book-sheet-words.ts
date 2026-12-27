@@ -14,6 +14,11 @@ const NAMES = /\b(?:INDIRECT|HYPERLINK)\(/iu;
 const FORMULAS = 20_000;
 /** The sheet at the head of an address in words. */
 const SHEET = /^(?:'((?:[^']|'')+)'|([^'!#[\]]+))!/u;
+/** The sheet that an address in words names, and whether it stands between quotation marks there; null where it names none. */
+export function sheetAt(address: string): { readonly name: string; readonly quoted: boolean } | null {
+  const m = SHEET.exec(address);
+  return m === null ? null : { name: (m[1]?.replaceAll("''", "'") ?? m[2] ?? "").trim(), quoted: m[1] !== undefined };
+}
 
 /** What an expression of typed words and single cells comes to, and the cell its words come from; null for one ao does not work out. */
 function wordsOf(n: FormulaNode, t: Tokens, at: CellAt, places: Places): { readonly text: string; readonly from: readonly CellModel[] } | null {
@@ -30,16 +35,21 @@ function wordsOf(n: FormulaNode, t: Tokens, at: CellAt, places: Places): { reado
   return cell === null || held === null || (held.kind !== "text" && held.kind !== "number") ? null : { text: held.kind === "text" ? held.s : String(held.n), from: [cell] };
 }
 
-interface Named {
+/** A call that takes a place in words. */
+export interface InWords {
   readonly cell: CellModel;
   readonly fn: "INDIRECT" | "HYPERLINK";
-  readonly sheet: string;
+  readonly text: string;
+  /** The cells that its words come from. */
   readonly from: readonly CellModel[];
 }
+interface Named extends InWords {
+  readonly sheet: string;
+}
 
-function namedIn(model: WorkbookModel): Named[] {
+export function placesInWords(model: WorkbookModel): InWords[] {
   const places = new Places(model);
-  const out: Named[] = [];
+  const out: InWords[] = [];
   let read = 0;
   for (const cell of allCells(model)) {
     const stored = cell.formula?.stored ?? "";
@@ -53,9 +63,7 @@ function namedIn(model: WorkbookModel): Named[] {
       const [first] = n.kind === "call" ? n.args : [];
       if ((fn === "INDIRECT" || fn === "HYPERLINK") && first != null) {
         const said = wordsOf(first, tokens.tokens, cell.at, places);
-        const address = said === null ? "" : fn === "INDIRECT" ? said.text : said.text.startsWith("#") ? said.text.slice(1) : "";
-        const m = SHEET.exec(address);
-        if (said !== null && m !== null) out.push({ cell, fn, sheet: (m[1]?.replaceAll("''", "'") ?? m[2] ?? "").trim(), from: said.from });
+        if (said !== null) out.push({ cell, fn, ...said });
       }
       childrenOf(n).forEach(walk);
     };
@@ -63,6 +71,12 @@ function namedIn(model: WorkbookModel): Named[] {
   }
   return out;
 }
+
+const namedIn = (model: WorkbookModel): Named[] =>
+  placesInWords(model).flatMap((w) => {
+    const at = sheetAt(w.fn === "INDIRECT" ? w.text : w.text.startsWith("#") ? w.text.slice(1) : "");
+    return at === null ? [] : [{ ...w, sheet: at.name }];
+  });
 
 export function sheetWordsBehind(was: WorkbookModel, now: WorkbookModel, cellsOn: (sheet: string, cells: readonly CellAt[]) => string): Finding[] {
   const own = new Set(now.sheets.map((s) => s.name.toLowerCase()));

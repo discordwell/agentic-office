@@ -30,6 +30,7 @@ export { rangesApart } from "./book-ranges-apart.ts";
 export { rateTotals } from "./book-rate-totals.ts";
 export { totalsAmong } from "./book-total-among.ts";
 export { sheetWordsBehind } from "./book-sheet-words.ts";
+export { linksNowhere } from "./book-links.ts";
 export { editsOf } from "./book-edits.ts";
 export { isTotal } from "./book-list-rows.ts";
 export { colsNow, rowsNow } from "./book-rows.ts";
