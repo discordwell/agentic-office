@@ -147,7 +147,7 @@ const quoted = (words: readonly string[]): string => {
 const placed = (at: readonly Place[]): string => listed([...Map.groupBy(at, (p) => p.sheet)].map(([s, ps]) => cellsOn(s.name, ps.map((p) => p.cell.at))));
 
 /** Of a summary that is new: a word it asks for that no row of the list has, "Partly", beside "Part", which it asks for nowhere. */
-function misspelt(p: Picked): Finding[] {
+function misspelt(model: WorkbookModel, p: Picked): Finding[] {
   const { held, isWhole } = wordsIn(p);
   if (!isWhole) return [];
   const asked = new Set(p.words.map((w) => lower(w.text)));
@@ -155,6 +155,8 @@ function misspelt(p: Picked): Finding[] {
   const free = [...new Map(held.map((h) => [lower(h.text), h.text] as const)).values()].filter((t) => !asked.has(lower(t)) && t !== headOf(p));
   const range = rangeOf(p);
   const begins = (t: string, by: string): boolean => by.length >= SHORT && lower(t).startsWith(lower(by)) && !/\s/u.test(t.slice(by.length).trim());
+  const list = held[0] === undefined ? null : validationAt(p.sheet, held[0].cell.at.row, p.col);
+  const isOffered = (word: string): boolean => list?.type === "list" && takes(model, p.sheet, list, { kind: "text", s: word }) !== false;
   const none = Map.groupBy(p.words.filter((w) => !has.has(lower(w.text))), (w) => lower(w.text));
   // Where most have no row, the formulas look each of their own list up in one of a few.
   if (none.size * 2 > asked.size) return [];
@@ -164,7 +166,7 @@ function misspelt(p: Picked): Finding[] {
     if (w === undefined || /\d/u.test(w.text)) return [];
     const near = free.filter((t) => meant(w.text, [t]) !== null || begins(t, w.text) || begins(w.text, t));
     const [word] = near;
-    if (word === undefined || near.length !== 1) return [];
+    if (word === undefined || near.length !== 1 || isOffered(w.text)) return [];
     const by = placed([...new Map(ws.map((x) => [x.by.cell, x.by] as const)).values()]);
     return [
       {
@@ -192,7 +194,7 @@ export function uncounted({ was, now }: BookLook): Finding[] {
   return all.flatMap((p): Finding[] => {
     const head = headOf(p);
     const old = olds.find((o) => o.sheet === from.get(p.sheet) && (head === "" ? o.col === p.col : headOf(o) === head));
-    if (old === undefined) return misspelt(p);
+    if (old === undefined) return misspelt(now.model, p);
     const [had, has] = [wordsIn(old), wordsIn(p)];
     const missed = (at: Picked, held: typeof has.held): typeof has.held => held.filter((h) => h.text !== head && !at.words.some((w) => lower(w.text) === lower(h.text)));
     // One that left rows out on purpose may do so with the next.

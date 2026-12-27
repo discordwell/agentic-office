@@ -130,6 +130,16 @@ describe("a word that a new summary asks for and no row has", () => {
     expect(await said([punts(), whole], /no row/u)).toEqual([expect.stringContaining('it holds "Partly", which stands in no row of column F of "Punts", where')]);
   });
 
+  it("is no fault where the list's drop-down offers it", async () => {
+    const offers = (list: string): XSheet => {
+      const s = punts();
+      s.validations.push({ sqref: `F2:F${LAST}`, type: "list", formula1: list });
+      return s;
+    };
+    expect(await said([offers('"Open,Part,Partly,Paid"'), states("Paid", "Partly", "Open")], /no row/u)).toEqual([]);
+    expect(await said([offers('"Open,Part,Paid"'), states("Paid", "Partly", "Open")], /no row/u)).toHaveLength(1);
+  });
+
   it("is no fault where it is a state that no row is in", async () => {
     expect(await said([punts(), states("Paid", "Part", "Open", "Partly refunded")], /no row/u)).toEqual([]);
     expect(await said([punts(), states("Paid", "Waived", "Open")], /no row/u)).toEqual([]);
