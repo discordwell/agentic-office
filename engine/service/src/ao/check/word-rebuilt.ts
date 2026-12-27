@@ -3,7 +3,7 @@
 // again with no lines or no shading, are said whoever made them so, but not a table whose lines were taken off where it
 // stands, as a wish; the rest, which people also ask for, only beside one of these or where the file was made anew.
 import { bagOf, similarity } from "../../core/compare/align.ts";
-import { ISO_PAPERS, isPaper, type SectionSetup } from "../../core/index.ts";
+import { ISO_PAPERS, isPaper, paperOfLanguage, type SectionSetup } from "../../core/index.ts";
 import { madeAnew } from "./made-anew.ts";
 import { listed, type Finding } from "./things.ts";
 import { dressOf, turnsOf, type Dress, type Turns } from "./word-dress.ts";
@@ -64,7 +64,9 @@ function headings(turn: Turns["headings"]): string[] {
   const said = (l: typeof a): string => [...(isStock(b.font, a.font) ? [faceName(l.font)] : []), ...(a.colour === b.colour ? [] : [inColour(l.colour)])].join(", ");
   return said(b) === "" ? [] : [`headings in ${said(b)} (${said(a)} before)`];
 }
-function language(a: string, b: string): string[] {
+const landless = (tag: string): string => tag.split("-")[0]?.toLowerCase() ?? "";
+function language(was: string, now: string): string[] {
+  const [a, b] = [landless(was), landless(now)];
   if (a === "" || b === "" || a === b) return [];
   const names = new Intl.DisplayNames("en", { type: "language" });
   return [`words marked as ${names.of(b) ?? b} (${names.of(a) ?? a} before)`];
@@ -109,10 +111,13 @@ export function rebuiltFindings(was: WordRead, now: WordRead, pairs: ParaPairs):
   const [a, b] = [dressOf(was), dressOf(now)];
   if (a === null || b === null || !sameText(was, now, pairs)) return [];
   const sheet = paper(a.page, b.page);
-  const letter = sheet.length > 0 && b.page !== null && paperName(b.page) === STARTS;
+  const anew = madeAnew(was.doc, now.doc);
+  // A file worked over for readers in America, its words marked as theirs, goes on their paper.
+  const american = !anew && paperOfLanguage(b.language) === "letter" && paperOfLanguage(a.language) !== "letter";
+  const letter = sheet.length > 0 && b.page !== null && paperName(b.page) === STARTS && !american;
   const again = b.tables.grids.some((g) => !a.tables.grids.includes(g));
   const bare = again && (lost(a.tables, b.tables, "lined") || lost(a.tables, b.tables, "shaded"));
-  if (!letter && !bare && !madeAnew(was.doc, now.doc)) return [];
+  if (!letter && !bare && !anew) return [];
   const turns = turnsOf(was, now, pairs);
   const all = [...sheet, ...margins(a.page, b.page), ...faceTurned(turns.text), ...lie(turns.lie), ...headings(turns.headings), ...tables(a.tables, b.tables), ...language(a.language, b.language)];
   const [name] = b.page !== null && sheet.length > 0 && all.length === 1 ? [paperName(b.page)] : [];

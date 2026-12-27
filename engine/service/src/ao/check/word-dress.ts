@@ -27,14 +27,14 @@ import {
 } from "../../core/index.ts";
 import { drawsInside } from "../../core/ops/table-cell-looks.ts";
 import { tablesOf } from "./word-cells-apart.ts";
-import { langIn, wordsOf, type Look } from "./word-words.ts";
+import { tagIn, wordsOf, type Look } from "./word-words.ts";
 import { Most, type Face, type Turn } from "./whole-look.ts";
 import type { ParaPairs, TextPara, WordRead } from "./word-read.ts";
 
 export interface Dress {
   /** The setup of the section that holds most of the text; null for a file with no words. */
   readonly page: Pick<SectionSetup, "width" | "height" | "margins"> | null;
-  /** The language its words are marked as, without its country; "" for none. */
+  /** The language its words are marked as, "en-GB"; "" for none. */
   readonly language: string;
   readonly tables: Tables;
 }
@@ -163,7 +163,7 @@ export function dressOf(read: WordRead): Dress | null {
   const spoken = read.paras.filter((p) => p.words !== "");
   if (body === undefined || spoken.length === 0) return null;
   const language = new Most<string>();
-  for (const p of spoken) language.add(langIn(p), p.words.length);
+  for (const p of spoken) language.add(tagIn(p), p.words.length);
   return {
     page: pageOf(read, body.named),
     language: language.get() ?? "",

@@ -45,6 +45,18 @@ describe("ao check on a file written again from an empty document", () => {
     expect(await findings(plain, old)).toEqual([expect.stringContaining("no lines in its table (there before)")]);
   });
 
+  it("says nothing of Letter paper in a file whose words were marked as American English with it", async () => {
+    const file = (tag: string, paper: string): string => {
+      const at = wordFile("Lettings.docx", para("The orchard is let by the season to one grower.") + para("The gate is locked at dusk."), undefined, "Lettings");
+      editStyles(at, (xml) => xml.replaceAll(/(<w:lang [^>]*w:val=")[^"]*"/gu, `$1${tag}"`));
+      editStyles(at, (xml) => xml.replace(/w:w="11906" w:h="16838"/u, paper), "/word/document.xml");
+      return at;
+    };
+    const [a4, letter] = ['w:w="11906" w:h="16838"', 'w:w="12240" w:h="15840"'];
+    expect(await findings(file("en-US", letter), file("en-GB", a4))).toEqual([]);
+    expect(await findings(file("en-GB", letter), file("en-GB", a4))).toEqual([expect.stringContaining("Letter pages (A4 before)")]);
+  });
+
   it("says nothing of headings that are plain and a table that lost its lines where both went into the cells of a table, beside their translation", async () => {
     const cell = (inside: string): string => `<w:tc><w:tcPr><w:tcW w:w="4680" w:type="dxa"/></w:tcPr>${inside}</w:tc>`;
     const table = (grid: number, borders: string, rows: readonly string[]): string =>

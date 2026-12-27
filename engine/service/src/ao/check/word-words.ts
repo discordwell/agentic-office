@@ -84,10 +84,10 @@ export function wordsOf(p: TextPara): Word[] {
   return out;
 }
 
-/** The language its first words are marked as, without its country; "" for none. */
-export function langIn(p: TextPara): string {
+/** The language its first words are marked as, "en-GB"; "" for none. */
+export function tagIn(p: TextPara): string {
   const [first] = textsIn(p.para.pieces);
-  return (first?.props.lang ?? "").split("-")[0]?.toLowerCase() ?? "";
+  return first?.props.lang ?? "";
 }
 
 /** The words both lists hold in one order, as pairs of places: a longest common run of words. */
