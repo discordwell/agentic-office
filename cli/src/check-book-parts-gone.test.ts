@@ -139,6 +139,12 @@ it("names words that had a look of their own in a cell, and none where the text 
   expect(await gone(was(), was())).toEqual([]);
 });
 
+it("says nothing of a look taken off the words of one cell where another cell keeps its own", async () => {
+  const twice = { runs: [{ text: "Haul out " }, { text: "twice", bold: true }, { text: " a year" }] };
+  const was = boats([6, 1, twice], [7, 1, { runs: [{ text: "Keep dry", italic: true }, { text: " below" }] }]);
+  expect(await gone(boats([6, 1, twice], [7, 1, { v: "Keep dry below" }]), was)).toEqual([]);
+});
+
 it("takes no text that stood there in one look for the one that went with its look", async () => {
   const dry = { runs: [{ text: "Keep dry", italic: true }, { text: " below" }] };
   expect(await gone(boats([7, 1, { v: "Keep dry below" }]), boats([7, 1, { v: "Keep dry below" }], [9, 2, dry]))).toEqual([]);

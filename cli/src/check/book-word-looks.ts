@@ -87,12 +87,14 @@ export function wordLooks({ was, now }: BookLook): Finding[] {
   // Words that stood there before, a text of one look or one that is told of itself, are not those of a text that went.
   const stood = new Set(cellsIn(was.model).flatMap(([s, c]) => (wanted.has(words(c)) ? [placeOf(s, c)] : [])));
   const stand = Map.groupBy(cellsIn(now.model).filter(([, c]) => wanted.has(words(c))), ([, c]) => words(c));
+  // A program that drops such looks drops them in every cell: where one still has its own, the others' were taken off.
+  if ([...stand.values()].some((at) => at.some(([, d]) => d.rich))) return [];
   const seen = new Set<string>();
   const lost = olds.flatMap(([s, c]): Lost[] => {
     const text = words(c);
     const at = stand.get(text) ?? [];
     const here = at.find(([t, d]) => t.name === s.name && d.at.row === c.at.row && d.at.col === c.at.col) ?? (seen.has(text) ? undefined : at.find(([t, d]) => !stood.has(placeOf(t, d))));
-    if (here === undefined || at.some(([, d]) => d.rich)) return [];
+    if (here === undefined) return [];
     seen.add(text);
     const is = lostOf(runsOf(was.doc, was.model, s, c), looksOf(now.model.styles.classOf(here[1].xf)?.font));
     return is === null ? [] : [{ sheet: here[0].name, cell: here[1], ...is }];
