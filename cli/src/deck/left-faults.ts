@@ -8,6 +8,7 @@ import type { Standing } from "./faults.ts";
 import { brokenIn } from "./broken-words.ts";
 import { slideSizeIn, type DeckBase } from "./folder.ts";
 import type { FaultLine } from "./last-lines.ts";
+import { plainLine } from "./plain-line.ts";
 
 /** An overflow this small shows in no slide. */
 const SEEN = 0.1;
@@ -35,7 +36,7 @@ function wordsOf(lines: readonly string[], anchor: string): string {
   const own = /: (.*)$/u.exec(lines[at] ?? "")?.[1] ?? "";
   const under = lines.slice(at + 1).find((l) => !NO_WORDS.test(l)) ?? "";
   const words = own !== "" ? own : indentOf(under) > indentOf(lines[at] ?? "") ? under : "";
-  return words.replace(/\{[a-z0-9]+\}|[|•*]|⟦[^⟧]*⟧/gu, "").replace(/\s+/gu, " ").trim();
+  return plainLine(words);
 }
 
 const BOX = / · x (-?[\d.]+) y (-?[\d.]+) w ([\d.]+) h ([\d.]+)/u;

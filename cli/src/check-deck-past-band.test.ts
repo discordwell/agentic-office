@@ -58,6 +58,17 @@ it("tells a word that has no free place on its band to be moved, not to be parte
   expect(line).toMatch(/past the foot of the band they are drawn on, the rectangle\. Move it onto that band, clear of what stands there, or set its text smaller, as a band [\d.]+ in taller would run onto the rectangle\.$/u);
 });
 
+it("says nothing of a row of shapes that all stand across the foot of a band", async () => {
+  const slide = (...tops: readonly number[]): GPiece[] => [lane("Upper", 2), ...tops.map((y, k) => filled(`Step ${k + 1}`, box(1 + 2 * k, y, 1.6, 0.7), "FFFFFF", "Check that the order is within thirty days"))];
+  expect(await findings(...slide(2.75, 2.8, 2.78))).toEqual([]);
+  expect(await findings(...slide(2.75, 2.2, 2.2))).toEqual([expect.stringContaining("past the foot of the band")]);
+});
+
+it("names a box by its words as a person reads them", async () => {
+  const linked: GPiece = { kind: "shape", name: "Words", box: box(0.9, 2, 2, 0.4), fill: { rgb: "DDE6EE" }, body: { paras: [{ runs: [{ text: "The loft\tand ", size: 16 }, { text: "the slip at the quay, with all that lies in them", size: 16, underline: true, link: { url: "https://heronrowers.example/loft" } }] }] } } as GPiece;
+  expect(await findings(linked)).toEqual([expect.stringMatching(/"The loft and the slip at the quay/u)]);
+});
+
 it("names the place that stands a shape whole on its band", async () => {
   const slide = (y: number): GPiece[] => [
     lane("Upper", 2),

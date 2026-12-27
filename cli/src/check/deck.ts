@@ -6,6 +6,7 @@ import { isAnother } from "../deck/another-deck.ts";
 import { deckSaid } from "../deck/deck-said.ts";
 import { DeckUnreadable } from "../deck/engine.ts";
 import { deckPlacesOf } from "../deck/left-untrue.ts";
+import { plainLine } from "../deck/plain-line.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import type { StillFault } from "../still-faults.ts";
@@ -102,7 +103,7 @@ function namedIn({ files }: DeckLaid["now"]): Named {
   return (anchor) => {
     const line = lines.find((l) => l.trimStart().startsWith(`{${anchor}} `)) ?? "";
     const [, kind = "piece", words = ""] = /^\s*\{\w+\} ([^·:"]+?)(?: "[^"]*")?(?: ·[^:]*)?(?:: (.*))?$/u.exec(line) ?? [];
-    const plain = words.replace(/\{\w+\}|[|•*]|⟦[^⟧]*⟧/gu, "").trim();
+    const plain = plainLine(words);
     return `the ${/^arrow\b/u.test(kind) ? "arrow" : kind}${plain === "" ? "" : ` "${cut(plain)}"`}`;
   };
 }

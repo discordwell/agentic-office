@@ -87,6 +87,17 @@ function isPattern(front: Piece, back: Piece, all: readonly Piece[]): boolean {
   });
 }
 
+/** Whether a filled shape stands across an edge of what is behind it, over none of its words, as a row of others like it does: parts that join two layers. */
+function inRow(front: Piece, back: Piece, all: readonly Piece[]): boolean {
+  const { box: b } = back.extent;
+  const over = ({ extent: { box: a } }: Piece): boolean[] =>
+    [[a.y, a.h, b.y, b.h, a.x, a.w, b.x, b.w], [a.x, a.w, b.x, b.w, a.y, a.h, b.y, b.h]].flatMap(([p = 0, l = 0, q = 0, m = 0, r = 0, w = 0, t = 0, v = 0]) =>
+      [q, q + m].map((edge) => p < edge && p + l > edge && r >= t - EDGE && r + w <= t + v + EDGE));
+  if (!front.extent.opaque || front.model.kind !== "shape" || letters(back).some((l) => meet(l, front.extent.box))) return false;
+  const row = all.filter((p) => isLike(p, front) && p.extent.opaque);
+  return over(front).some((is, edge) => is && row.filter((p) => over(p)[edge]).length >= ALIKE);
+}
+
 /** Whether a box ran past no edge of a panel in the slide as it was, both with an edge that a viewer sees, and does now. */
 function slid(front: string, back: string, was: Slide | null, now: Slide): boolean {
   const boxes = [was, now].map((s) => [front, back].map((a) => {
@@ -110,7 +121,7 @@ function pairMeant(d: DrawnDeck, s: Slide, front: string, back: string): boolean
   const [f, b] = [s.at.get(front), s.at.get(back)];
   if (f === undefined || b === undefined) return false;
   const all = leaves(s.fit, []);
-  return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => seen(x, y, d.ink) === false || isPattern(x, y, all)));
+  return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => seen(x, y, d.ink) === false || isPattern(x, y, all) || inRow(x, y, all)));
 }
 
 /** What a layout's shape fills of its box, as a wedge does in a corner; null where that is all of it, or not known. */
