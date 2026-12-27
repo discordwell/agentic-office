@@ -55,6 +55,22 @@ it.each([
   expect(await said(jobs(rules), jobs(rules))).toEqual([]);
 });
 
+it("takes the first choice for the heading over the others only where it stands on top of them or looks like one", async () => {
+  const s = new XSheet("Dues");
+  s.line(1, 1, ["Punt", "Paid"].map((v) => ({ v })));
+  ["Tern", "Alder", "Heron"].forEach((v, k) => s.line(k + 2, 1, [{ v }]));
+  const paid = async (over: string, first: XStyle | undefined): Promise<string[]> => {
+    const lists = new XSheet("Lists");
+    [over, "Paid", "Part paid", "Not paid"].forEach((v, k) => v !== "" && lists.line(k + 1, 1, [k === 1 && first !== undefined ? { v, s: first } : { v }]));
+    const bytes = writeXlsx({ title: "Dues", sheets: [s, lists], names: [], date1904: false });
+    return said(written("Dues.xlsx", withPart(bytes, "xl/worksheets/sheet1.xml", "</sheetData>", `</sheetData>${entry("B2:B4", 'type="list"', "Lists!$A$2:$A$4")}`)));
+  };
+  expect(await paid("Payment", undefined)).toEqual([]);
+  const line = expect.stringContaining('it offers "Paid", the heading over its choices in Lists!A2, as one of them. Begin it at Lists!$A$3.');
+  expect(await paid("", undefined)).toEqual([line]);
+  expect(await paid("Choices", { font: { bold: true } })).toEqual([line]);
+});
+
 it("names a scale that takes the total for one of the figures", async () => {
   expect(await said(jobs(colour("D2:D7", SCALE), true))).toEqual([
     '- sheet "Jobs", the colour rule of D2:D7: its colour scale takes the total in row 7 for one figure among the others: it stands at the top and the others look much alike. Set it on D2:D6.',

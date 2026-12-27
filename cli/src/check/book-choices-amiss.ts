@@ -47,8 +47,10 @@ function wrongCells(model: WorkbookModel, host: SheetModel, v: Validation, other
   // The heading of the column that the list serves, "State" beside "States", says so as well as bold letters do.
   const [served] = v.at;
   const own = served === undefined ? null : wordOf(host.cells.get(served.top - 1, served.left));
-  const isHead = own !== null && words.length > FEW && bare(own) === bare(first) && !words.slice(1).includes(first);
-  if (isHead || (top === 1 && words.length > FEW && isBold(model, at(top)) && !words.slice(1).some((_, k) => isBold(model, at(top + 1 + k)))))
+  const isHead = own !== null && bare(own) === bare(first) && !words.slice(1).includes(first);
+  const isBoldAlone = isBold(model, at(top)) && !words.slice(1).some((_, k) => isBold(model, at(top + 1 + k)));
+  // Under a heading of its own, "Paid" may well be the first choice of the column "Paid".
+  if (words.length > FEW && (isBoldAlone ? isHead || top === 1 : isHead && wordOf(at(top - 1)) === null))
     return { why: "heading", seen: `it offers "${first}", the heading over its choices in ${on}${letters}${top}, as one of them`, fix: `Begin it at ${on}$${letters}$${top + 1}` };
   if (words.some((w) => w === null)) return null;
   const isMore = (r: number): boolean => { const w = wordOf(at(r)); return w !== null && w.length < LONG && !/[.:]$/u.test(w) && at(r)?.xf === at(bottom)?.xf; };
