@@ -56,3 +56,9 @@ it("says nothing of a file that numbers through on purpose", async () => {
 it("says nothing where the list starts at 1 again under each heading", async () => {
   expect(await findings(file(part("Opening", OPEN) + para("Closing", "Heading1") + para("Work back to the gate.") + CLOSE.map((t) => para(t, "ListBullet")).join("")))).toEqual([]);
 });
+
+it("says nothing where a heading was put into a list whose steps keep their numbers", async () => {
+  const [all, more] = [file(part("Opening", [...OPEN, ...CLOSE])), file(part("Opening", OPEN) + part("Outside", CLOSE, ""))];
+  expect(await findings(more, all)).toEqual([]);
+  expect(await findings(file(part("Opening", OPEN) + part("Outside", NIGHT, "")), all)).toEqual([expect.stringContaining('under a new heading: "Outside" starts at 4.')]);
+});

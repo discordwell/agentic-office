@@ -12,6 +12,8 @@ import { wordRead, type TextPara, type WordRead } from "./word-read.ts";
 export interface CountedOn {
   readonly heading: string;
   readonly number: number;
+  /** Its words. */
+  readonly item: string;
 }
 
 interface Item {
@@ -81,6 +83,11 @@ export interface Counting {
   readonly meant: boolean;
 }
 
+/** Whether an item stands in the file under that number, as in a list that a heading was put into since. */
+export function stoodCounted(doc: OpenDocument, { item, number }: CountedOn): boolean {
+  return itemsOf(wordRead(doc)).some((i) => i.number === number && i.p.said === item);
+}
+
 /** Each heading under which a list goes on from the one before it. `alone`: whether there is no old file to go by. */
 export function countedOn(doc: OpenDocument, alone: boolean): Counting {
   const r = wordRead(doc);
@@ -96,7 +103,7 @@ export function countedOn(doc: OpenDocument, alone: boolean): Counting {
   const from = items.filter((i) => i.number >= first.number);
   const asks = from.filter((i) => /[?？]["”»]?$/u.test(i.p.said)).length * 2 >= from.length;
   return {
-    starts: on.map((i) => ({ heading: i.under?.said ?? "", number: i.number })),
+    starts: on.map((i) => ({ heading: i.under?.said ?? "", number: i.number, item: i.p.said })),
     meant: asks || called(r, items, first.number) || areTheText(r, blocks) || (alone ? typedInWord(r, null) : on.some((i) => typedInWord(r, i.p.para.at))),
   };
 }
