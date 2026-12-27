@@ -36,6 +36,12 @@ it("names shares that show as bare fractions, by their heading or by the same on
   expect(await said(survey(["Of 61 boats", THIRDS, false], ["Of 40 boats", [0.5125, 0.2625, 0.225], true]))).toEqual([expect.stringContaining('B2 to B4: shares with no number format show as bare fractions under "Of 61 boats"')]);
 });
 
+it("says nothing of a fraction that its column's others show as fractions too, though some cells there have a percent format", async () => {
+  const LOAD = [0.7, 0.35, 0.1];
+  expect(await said(survey(["Hour 1", LOAD, false], ["Hour 2", [0.530511, 0.2, 0.9], false], ["Hour 3", [0.5, 1, 0.25], true]))).toEqual([]);
+  expect(await said(survey(["Hour 2", [0.530511, 0.2, 0.9], false], ["Hour 3", [0.5, 1, 0.25], true]))).toEqual([expect.stringContaining('B2: a share with no number format shows as a bare fraction under "Hour 2": 0.530511')]);
+});
+
 it("says nothing of shares in a percent format, of percents as people say them, or of what is no share", async () => {
   expect(await said(survey(["Share of 61", THIRDS, true]))).toEqual([]);
   expect(await said(survey(["Share, %", THIRDS.map((x) => x * 100), false]))).toEqual([]);

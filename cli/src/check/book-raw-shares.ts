@@ -46,12 +46,18 @@ function rawOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefi
   const raw = all.filter(({ cell }) => plain(codeOf(model, cell)) && isRaw(valueOf(cell) ?? 0));
   if (raw.length === 0) return [];
   const percents = Map.groupBy(all.filter(({ cell }) => formatKind(codeOf(model, cell)) === "percent"), (u) => stem(u.heading));
+  // Fractions as people type them, 0.7: a heading over more of those than of percents has them so by choice.
+  const typed = Map.groupBy(all.filter(({ cell }) => plain(codeOf(model, cell)) && !isRaw(valueOf(cell) ?? 0) && Math.abs(valueOf(cell) ?? 0) < 1 && valueOf(cell) !== 0), (u) => stem(u.heading));
+  const shownAsPercents = (heading: string): boolean => {
+    const as = percents.get(heading)?.length ?? 0;
+    return as >= LIKE && as >= (typed.get(heading)?.length ?? 0);
+  };
   const was = old === undefined ? null : oldOf(old, sheet);
   const stood = (c: CellModel): boolean => { const then = was?.(c); return then !== undefined && isFilled(then) && plain(codeOf(model, c)) && then.input.kind !== "text"; };
   // Where one of them is more than the whole, they are no fractions of it.
   const whole = new Set(all.filter(({ cell }) => plain(codeOf(model, cell)) && Math.abs(valueOf(cell) ?? 0) > 1).map((u) => u.heading));
   const says = ({ cell, heading }: Under): boolean =>
-    (percents.get(stem(heading))?.length ?? 0) >= LIKE || (!STOCK.test(heading) && !whole.has(heading) && (SHARE.test(heading) || (PERCENT.test(heading) && isDivided(cell))));
+    shownAsPercents(stem(heading)) || (!STOCK.test(heading) && !whole.has(heading) && (SHARE.test(heading) || (PERCENT.test(heading) && isDivided(cell))));
   return raw.filter((u) => !stood(u.cell) && says(u));
 }
 
