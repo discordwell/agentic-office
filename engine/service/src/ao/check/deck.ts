@@ -119,18 +119,18 @@ const wordsOf = (t: string): string[] => t.toLowerCase().match(/[\p{L}\p{N}]{3,}
 const WITHHELD = /\b(?:withheld|redacted|geschwärzt|caviardée?s?|censurad[oa]s?)\b/iu;
 /** The share of a thing's place on its slide that such a box covers. */
 const OVER = 0.5;
-/** Whether a box of the slide says that what stood in this place is kept back. */
-function keptBack({ seat }: Thing, now: SlideModel): boolean {
+/** Whether such a piece of the slide stands in this place, or in most of it. */
+function isTaken({ seat }: Thing, now: SlideModel, by: (p: PieceModel) => boolean): boolean {
   if (seat === undefined) return false;
   const [x = 0, y = 0, w = 0, h = 0] = seat.edges;
   const shared = (from: number, size: number, other: number, its: number): number => Math.max(0, Math.min(from + size, other + its) - Math.max(from, other));
   return every(now.pieces).some((p) => {
     const [left = 0, top = 0, wide = 0, high = 0] = seatOf(p).edges;
-    return WITHHELD.test(bodyWords(p.text)) && shared(x, w, left, wide) * shared(y, h, top, high) > w * h * OVER;
+    return by(p) && shared(x, w, left, wide) * shared(y, h, top, high) > w * h * OVER;
   });
 }
 const DRAWN: ReadonlySet<ThingKind> = new Set(["chart", "picture", "table", "diagram", "object"]);
-const charts = (s: SlideModel): number => every(s.pieces).filter((p) => p.kind === "chart").length;
+const countOf = (s: SlideModel, kind: PieceModel["kind"]): number => every(s.pieces).filter((p) => p.kind === kind).length;
 
 /** Whether a piece stands on a card, whole. */
 const isOn = (card: PieceModel, { box: p }: PieceModel): boolean => {
@@ -152,20 +152,22 @@ function onCardsCut(was: SlideModel | undefined, now: SlideModel | undefined): r
   });
 }
 
-/** What went on purpose: a thing that stood on a card which went, a thing with a box in its place that says it is withheld, words that stand in another piece of the slide, dots with no arrow among them, a table drawn as a chart, the hiding of a slide written anew. */
+/** What went on purpose: a thing that stood on a card which went, a thing with a box in its place that says it is withheld, words that stand in another piece of the slide, dots with no arrow among them, a table drawn as a chart or a chart written as a table, a picture with a new chart in its place, the hiding of a slide written anew. */
 function put(gone: readonly Thing[], was: SlideModel | undefined, now: SlideModel | undefined): (t: Thing) => boolean {
   const on = new Set(now === undefined ? [] : wordsOf(slideWords(now)));
   const arrows = gone.some((t) => t.kind === "shape" && /arrow|connector/iu.test(t.same));
-  const drawn = was !== undefined && now !== undefined && charts(now) > charts(was);
+  const isMore = (kind: PieceModel["kind"]): boolean => was !== undefined && now !== undefined && countOf(now, kind) > countOf(was, kind);
+  const [drawn, written] = [isMore("chart"), isMore("table")];
   const anew = was !== undefined && now !== undefined && slideWords(was) !== slideWords(now);
   const cut = new Set(onCardsCut(was, now));
   return (t) => {
     if (t.kind === "hiding") return anew;
     if (t.seat !== undefined && cut.has(t.seat.edges.join(" "))) return true;
-    if (DRAWN.has(t.kind) && now !== undefined && keptBack(t, now)) return true;
+    if (DRAWN.has(t.kind) && now !== undefined && isTaken(t, now, (p) => WITHHELD.test(bodyWords(p.text)))) return true;
+    if (t.kind === "picture") return drawn && now !== undefined && isTaken(t, now, (p) => p.kind === "chart");
     const words = wordsOf(t.words);
     if (t.kind === "text box") return words.length > 0 && words.filter((w) => on.has(w)).length >= words.length * MOVED;
-    return t.kind === "shape" ? !arrows : t.kind === "table" && drawn;
+    return t.kind === "shape" ? !arrows : (t.kind === "table" && drawn) || (t.kind === "chart" && written);
   };
 }
 

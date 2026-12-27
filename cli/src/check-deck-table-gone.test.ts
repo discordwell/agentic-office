@@ -1,5 +1,5 @@
 // ao check on a table that a script took off a slide, whose words and small figures stand elsewhere in the deck, each
-// by itself.
+// by itself; and on a chart and a picture that gave way to a table and a chart of the same.
 import { afterEach, expect, it } from "vitest";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { checkLines } from "./testing/check-lines.ts";
@@ -24,4 +24,15 @@ it("names the table by the rows that no slide tells now", async () => {
 it("says nothing where the slide tells the rows in words", async () => {
   const told = contentOf(["Month by month, leaks and lost oars:", "April: 12 and 7", "May: 9 and 4", "June: 3 and 2"]);
   expect(await checkLines(deck(told), deck(table))).toEqual([]);
+});
+
+it("says nothing of a chart that is a table now, nor of a picture with a chart in its place, and names either where nothing took it", async () => {
+  const chart: GPiece = { kind: "chart", name: "Leaks", box: box(1, 2, 8, 4), chart: 0, alt: "Leaks by month" };
+  const picture: GPiece = { kind: "picture", name: "Drawn leaks", alt: "Bars: leaks in April, May and June", box: box(1, 2, 8, 4), media: 0 };
+  const slide = (...pieces: readonly GPiece[]): Uint8Array =>
+    smallDeck("The boats", [{ layout: "Title Only", pieces: [titleOf("Leaks and lost oars"), ...pieces] }], [{ w: 60, h: 40, bands: ["7FA3B5"] }], [{ title: "", categories: ["April", "May", "June"], series: [{ name: "Leaks", values: [12, 9, 3] }] }]);
+  expect(await checkLines(slide(table), slide(chart))).toEqual([]);
+  expect(await checkLines(slide(chart), slide(picture))).toEqual([]);
+  expect(await checkLines(slide(), slide(chart))).toEqual([expect.stringMatching(/the chart .* is gone\.$/u)]);
+  expect(await checkLines(slide({ ...chart, box: box(9.2, 2, 3.5, 4) }), slide(picture))).toEqual([expect.stringMatching(/the picture .* is gone\.$/u)]);
 });
