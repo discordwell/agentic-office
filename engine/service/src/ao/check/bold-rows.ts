@@ -5,6 +5,8 @@ import { cut, some, type Finding } from "./things.ts";
 export interface RowCell {
   readonly text: string;
   readonly bold: boolean;
+  /** The fill of its cell, where that is known. */
+  readonly fill?: string;
 }
 type Row = readonly RowCell[];
 
@@ -16,6 +18,7 @@ const SUMS = /(?<!\p{L})(?:totals?|sub-?totals?|sums?|all|altogether|overall|net
 const words = (r: Row): string => r.map((c) => c.text).join("|");
 const filled = (r: Row): RowCell[] => r.filter((c) => c.text !== "");
 const isBold = (r: Row): boolean => filled(r).length > 1 && filled(r).every((c) => c.bold);
+const fillOf = (r: Row): string => r.find((c) => (c.fill ?? "") !== "")?.fill ?? "";
 const said = (r: Row): string => filled(r).map((c) => c.text).join(" | ");
 
 type Table = readonly Row[];
@@ -36,6 +39,8 @@ function boldIn(old: readonly Table[], now: Table): { readonly row: Row; readonl
   const as = body.find((r) => isBold(r) && SUMS.test(said(r))) ?? (isBold(head) ? head : undefined);
   if (as === undefined) return [];
   return body.flatMap((row, k) => {
+    // A copy has the fill too: without it, somebody set the row in bold.
+    if (fillOf(as) !== "" && fillOf(row) !== fillOf(as)) return [];
     if (k === body.length - 1 || had.has(words(row)) || !isBold(row) || SUMS.test(said(row)) || words(row) === words(head)) return [];
     return usual.size > 0 && !figures(row).some((c) => usual.has(c)) ? [] : [{ row, as }];
   });

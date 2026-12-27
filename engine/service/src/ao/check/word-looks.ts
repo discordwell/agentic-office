@@ -2,7 +2,7 @@
 // no more, or are all bold; new words in another typeface or size than those beside them; a style changed under
 // paragraphs nobody touched; a heading or a list item that is plain text now.
 import { boldRows, type RowCell } from "./bold-rows.ts";
-import { headingLevel, paragraphStyleName, type StyleSheet } from "../../core/index.ts";
+import { attr, child, headingLevel, paragraphStyleName, type StyleSheet } from "../../core/index.ts";
 import { isAside } from "./asides.ts";
 import { cut, listed, type Finding } from "./things.ts";
 import { CODE_FACE } from "./markup-in.ts";
@@ -273,12 +273,22 @@ const rowsOf = (read: WordRead): (readonly Cell[])[][] => {
   const cells = read.paras.flatMap((p) => (p.words === "" || p.body?.cell == null || p.body.cell.row === 1 ? [] : [{ p, ...p.body.cell, is: typeface(wordsOf(p)) }]));
   return [...Map.groupBy(cells, (c) => c.table).values()].map((all) => [...Map.groupBy(all, (c) => c.row).values()]);
 };
+/** The fill of its cell, by the token of each paragraph in a table. */
+function fillsIn(read: WordRead): ReadonlyMap<number, string> {
+  const body = read.view.wdoc.stories.find((s) => s.scope === "body");
+  if (body === undefined) return new Map();
+  const { named: n, blocks } = body;
+  const cells = blocks.flatMap((b) => (b.k === "tbl" ? b.rows.flatMap((r) => r.cells) : []));
+  const fill = (at: number): string => (attr(n, child(n, child(n, at, "w:tcPr"), "w:shd"), "w", "fill") ?? "auto").replace("auto", "");
+  return new Map(cells.flatMap((c) => c.blocks.map((b) => [b.at, fill(c.at)] as const)));
+}
 /** New rows bold among plain ones, a table at a time. */
 function rowsBold(was: WordRead, now: WordRead): Finding[] {
   const rows = (read: WordRead): RowCell[][][] => {
+    const fills = fillsIn(read);
     const cells = read.paras.flatMap((p) => (p.body?.cell == null ? [] : [{ p, ...p.body.cell }]));
     return [...Map.groupBy(cells, (c) => c.table).values()].map((all) => [...Map.groupBy(all, (c) => c.row).values()].map((row) =>
-      [...Map.groupBy(row, (c) => c.column).values()].map((ps): RowCell => ({ text: ps.map((c) => c.p.said).join(" ").trim(), bold: ps.flatMap((c) => wordsOf(c.p)).every((w) => w.look.bold) }))));
+      [...Map.groupBy(row, (c) => c.column).values()].map((ps): RowCell => ({ text: ps.map((c) => c.p.said).join(" ").trim(), bold: ps.flatMap((c) => wordsOf(c.p)).every((w) => w.look.bold), fill: fills.get(ps[0]?.p.para.at ?? -1) ?? "" }))));
   };
   return boldRows("the text", rows(was), rows(now));
 }

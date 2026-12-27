@@ -55,3 +55,15 @@ it("says nothing of a plain one, of another total, or where rows of that kind we
   const barge: Row = [["Barge", "Varnish", "£95"], "bold"];
   expect(await said(paper(HEAD, ...BOATS, barge, [CANOE, "bold"], [["Total", "", "£255"], "bold"]), paper(HEAD, ...BOATS, barge, [["Total", "", "£230"], "bold"]))).toEqual([]);
 });
+
+it("says nothing of a row in bold without the fill of the heading it is like, and names one that has it", async () => {
+  const filled = (words: string, bold: boolean, fill: string): string => cell(words, bold).replace("</w:tcPr>", `${fill === "" ? "" : `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`}</w:tcPr>`);
+  const list = (...rows: readonly (readonly [Row, string])[]): string =>
+    wordFile("Refit.docx", `${para("What the refit costs.")}<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid>${'<w:gridCol w:w="3000"/>'.repeat(3)}</w:tblGrid>${rows
+      .map(([[cells, look], fill]) => `<w:tr>${cells.map((c) => filled(c, look === "bold", fill)).join("")}</w:tr>`)
+      .join("")}</w:tbl>${para("The slip fee is apart.")}`);
+  const [head, boats] = [[HEAD, "DDE6F0"] as const, BOATS.map((b) => [b, ""] as const)];
+  const canoe = (fill: string): string => list(head, ...boats.slice(0, 2), [[CANOE, "bold"], fill], ...boats.slice(2));
+  expect(await said(canoe(""), list(head, ...boats))).toEqual([]);
+  expect(await said(canoe("DDE6F0"), list(head, ...boats))).toEqual([line("the text", "Boat | Job | Cost")]);
+});
