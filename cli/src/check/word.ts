@@ -2,7 +2,7 @@
 // pages show drawn.
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { FileNames } from "@agentic-office/service/ao";
-import { barePages, boundBehind, closedGaps, fromWeb, halfTurned, headAgain, letterForPounds, oddItems, partedFrom, putTwice, typedBullets, unevenRows, untitled, wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-office/service/ao/check";
+import { barePages, bothTicked, boundBehind, closedGaps, fromWeb, halfTurned, headAgain, letterForPounds, numbersApart, oddItems, partedFrom, putTwice, typedBullets, unevenRows, untitled, wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-office/service/ao/check";
 import { today } from "../left-untrue.ts";
 import { labelGone } from "./label-gone.ts";
 import { insideWordsInWord } from "./inside-words.ts";
@@ -96,6 +96,8 @@ const FINDERS: readonly Finder<WordLook>[] = [
   (at) => fresh(at, headAgain),
   (at) => fresh(at, fromWeb),
   (at) => fresh(at, halfTurned),
+  (at) => fresh(at, bothTicked),
+  ({ was, now }) => numbersApart(was, now),
   lettersRunOn,
   ({ was, now }) => (was === null ? letterForPounds(now) : []),
   // A file whose bullets were typed before keeps its way.
