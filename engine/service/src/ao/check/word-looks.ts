@@ -420,7 +420,7 @@ function plainNow(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
         ];
   return [
     ...said(headings, "a heading", "headings", "heading style"),
-    ...said(items, "a list item", "list items", "bullet or number, the document's own and not a typed one"),
+    ...said(items, "a list item", "list items", "bullet or number, the document's own and not a typed one, unless it was to be plain text"),
   ];
 }
 

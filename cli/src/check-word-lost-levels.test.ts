@@ -49,5 +49,5 @@ it("names a clause that lost its number where it stands, and not one that went i
   const old = loft("Loft.docx", [RENT[0] ?? "", dry, "The tenant locks the gate"].map(clause).join(""), owner.join(""));
   const text = owner.join(para(dry));
   expect((await said(loft("Loft 2.docx", [RENT[0] ?? "", "The tenant locks the gate"].map(clause).join(""), text), old)).join("\n")).not.toContain("plain text now");
-  expect(await said(loft("Loft 2.docx", `${clause(RENT[0] ?? "")}${para(dry)}${clause("The tenant locks the gate")}`, owner.join("")), old)).toContainEqual(expect.stringContaining(`a list item is plain text now: "${dry}"`));
+  expect(await said(loft("Loft 2.docx", `${clause(RENT[0] ?? "")}${para(dry)}${clause("The tenant locks the gate")}`, owner.join("")), old)).toContainEqual(expect.stringContaining(`a list item is plain text now: "${dry}". Give it its bullet or number, the document's own and not a typed one, unless it was to be plain text.`));
 });
