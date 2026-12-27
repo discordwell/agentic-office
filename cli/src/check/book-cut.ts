@@ -9,6 +9,7 @@ import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/servi
 import { columnLetters, parseA1 } from "@agentic-office/types";
 import type { StillFault } from "../still-faults.ts";
 import { WORKBOOK } from "../xlsx/where.ts";
+import { fewWidths } from "./book-once.ts";
 import { cellsOn, listed } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
 
@@ -52,7 +53,7 @@ function said(sheet: SheetModel, cut: readonly CutColumn[]): Finding[] {
     ...(plain.length === 0 ? [] : [finding(plain, `Set the width of ${listed(widths)}${orWrapped(plain)}`)]),
     ...cut.filter((c) => !plain.includes(c)).map((c) => {
       const { how } = cutSaid(c, WORKBOOK);
-      return finding([c], `${how.charAt(0).toUpperCase()}${how.slice(1)}`);
+      return finding([c], fewWidths(`${how.charAt(0).toUpperCase()}${how.slice(1)}`));
     }),
   ];
 }

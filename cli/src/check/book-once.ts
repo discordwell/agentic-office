@@ -35,22 +35,32 @@ const PAGES = /, and set the sheet to (?:one page|\d+ pages) wide .*?(?=, or wra
 const pagesWide = (fs: readonly StillFault[]): string => fs.flatMap((f) => PAGES.exec(f.fix)?.[0] ?? [])[0] ?? "";
 const wrapThem = (fs: readonly StillFault[]): string => `wrap them${fs.some((f) => f.fix.includes(HEIGHT_OFF)) ? ` and ${HEIGHT_OFF} their rows` : ""}`;
 
+/** The first of the widths, and how many more there are. */
+function few(widths: readonly string[]): string {
+  const rest = widths.length - WIDTHS;
+  return rest > 0 ? `${widths.slice(0, WIDTHS).join(", ")} and ${rest} more` : listed(widths);
+}
+const inParts = (widths: string): string[] => widths.split(/, | and /u).filter((w) => w !== "");
+/** What a line on one column asks, with the first alone of the widths that the others of its sheet would take. */
+export function fewWidths(fix: string): string {
+  const more = WRAP.exec(fix)?.[4];
+  return more === undefined ? fix : `${fix.slice(0, -more.length)}${few(inParts(more))}`;
+}
+
 /** The columns of a sheet whose texts are to be wrapped, as their widths together make it print more pages across. */
 function wraps(fs: readonly StillFault[]): string {
   const said = fs.map((f) => ({ at: /^[A-Z]+/u.exec(f.watch?.cells[0] ?? "")?.[0] ?? "", is: WRAP.exec(f.fix) }));
   const joint = said.find((x) => x.is?.[4] !== undefined) ?? said[0];
   const [, , prints = "", how = "", more] = joint?.is ?? [];
   const own = said.map((x) => `${x.at} ${x.is?.[1] ?? ""}`);
-  const widths = [...new Set([...own, ...(more ?? "").split(/, | and /u).filter((w) => w !== "")])];
-  const rest = widths.length - WIDTHS;
-  const named = rest > 0 ? `${widths.slice(0, WIDTHS).join(", ")} and ${rest} more` : listed(widths);
-  return `Leave the columns as wide as they are and ${wrapThem(fs)}: one line would take ${named}, which ${prints === "prints" ? "print" : prints} the sheet ${how}`;
+  const widths = [...new Set([...own, ...inParts(more ?? "")])];
+  return `Leave the columns as wide as they are and ${wrapThem(fs)}: one line would take ${few(widths)}, which ${prints === "prints" ? "print" : prints} the sheet ${how}`;
 }
 
 function gathered(fs: readonly StillFault[], seen: string): StillFault[] {
   const [first] = fs;
   const wrap = first !== undefined && WRAP.test(first.fix);
-  if (first === undefined || fs.length < MANY) return [...fs];
+  if (first === undefined || fs.length < MANY) return fs.map((f) => ({ ...f, fix: fewWidths(f.fix) }));
   const cells = fs.flatMap((f) => f.watch?.cells ?? []);
   const widths = fs.map((f) => WIDTH.exec(f.fix) ?? []).map(([, width = "", column = ""], i) => `${i === 0 ? "column " : ""}${column} to ${width}`);
   const more = widths.length - COLUMNS;

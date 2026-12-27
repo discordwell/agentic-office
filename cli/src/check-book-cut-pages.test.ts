@@ -79,3 +79,15 @@ it("names the width of each column a title is merged over, and the height that s
   expect(rest).toEqual([]);
   expect(said).toMatch(/Set the width of column A to \d+, B to \d+, C to \d+, or wrap it and make row 1 30 points high, or merge it over D/u);
 });
+
+it("names six of the other columns' widths that together cost a page, and counts the rest", async () => {
+  const heads = ["Tiles held", "Sand in bags", "Slate, grey", "Battens, cut", "Gravel, wet", "Ropes, tarred", "Paint, green", "Nails, boxed", "Hooks, brass", "Tar, in tins"];
+  const bays = (width: number): string => {
+    const s = new XSheet("Loads");
+    s.cols.push({ min: 1, max: heads.length, width });
+    s.line(1, 1, heads.map((v) => ({ v })));
+    s.line(2, 1, heads.map((_, k) => ({ v: k + 1 })));
+    return bookFile("Loads.xlsx", [s]);
+  };
+  expect(await findings(bays(7), bays(16))).toEqual([expect.stringMatching(/one line would take width \d+, which prints the sheet on 2 pages across, not 1, with (?:[B-G] \d+, ){5}G \d+ and 2 more\. 8 more like it: /u)]);
+});
