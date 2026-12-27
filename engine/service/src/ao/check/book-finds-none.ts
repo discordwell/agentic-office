@@ -69,6 +69,10 @@ function wordsAmongFigures(model: WorkbookModel, isNew: (c: CellModel) => boolea
       return line?.kind !== "cells" ? [] : [{ c, line: line.range, value }];
     }),
   );
+  const finds = ({ line, value }: (typeof asked)[number]): boolean => {
+    const cells = sheets.get(line.sheet)?.cells;
+    return value?.kind === "text" && cells?.rowNumbers().some((r) => { const v = r < line.top || r > line.bottom ? undefined : cells.get(r, line.left)?.input; return v?.kind === "text" && v.s.trim().toLowerCase() === value.s.trim().toLowerCase(); }) === true;
+  };
   return [...Map.groupBy(asked, ({ c, line }) => `${c.cell.at.sheet} ${c.cell.at.col} ${line.sheet} ${line.left}`).values()].flatMap((all): Finding[] => {
     const [first] = all;
     const words = all.flatMap(({ value }) => (value?.kind === "text" && /^\p{L}[\p{L} .'’-]*$/u.test(value.s.trim()) ? [value] : []));
@@ -81,6 +85,9 @@ function wordsAmongFigures(model: WorkbookModel, isNew: (c: CellModel) => boolea
     const held = own.map(valueAt).filter((v) => v !== null && !(v.kind === "text" && v.s === ""));
     const [one] = own;
     if (one === undefined || held.length < LEAST || held.some((v) => v?.kind !== "number")) return [];
+    // The same count beside it finds the word in the column over it, as "absent" under one paper and not under the other.
+    const isAlong = asked.some((o) => o.c.cell !== c.cell && o.c.cell.at.sheet === c.cell.at.sheet && o.c.cell.at.row === c.cell.at.row && o.c.cell.formula?.relative === c.cell.formula?.relative && finds(o));
+    if (isAlong) return [];
     const isDay = formatKind(model.styles.xf(one.xf)?.code ?? "General") === "date";
     const on = sheets.get(c.cell.at.sheet)?.name ?? "";
     const at = [...new Set(all.map((x) => x.c.cell.at))];

@@ -229,6 +229,17 @@ it("names a count of figures over words, and a sum of the two ends of a list", a
   expect(await said([under("COUNT(D2:D7)", "COUNTA(B2:B7)", "SUM(D2:D7)", "SUM(D2,D5)", "SUM(D2,E7)", "SUM(D3,D7)")], new RegExp(`${NONE.source}|${ENDS.source}`, "u"))).toEqual([]);
 });
 
+it("does not name a word counted under each column where one of them has it", async () => {
+  const marks = (absent: boolean): XSheet => sheet("Marks", ["Name", "Knots", "Rules"], [["Ines", 12, 14], ["Tove", 9, absent ? "absent" : 11], ["Per", 15, 10], ["Ann", 11, 13]].map((r) => r.map((v) => ({ v }))));
+  const counted = (absent: boolean): XSheet => {
+    const s = marks(absent);
+    s.line(7, 1, [{ v: "Absent" }, ...["B", "C"].map((c) => ({ f: `COUNTIF(${c}2:${c}5,"absent")`, v: 0 }))]);
+    return s;
+  };
+  expect(await said([punts(), counted(true)], /no row is taken/u)).toEqual([]);
+  expect(await said([punts(), counted(false)], /no row is taken/u)).not.toEqual([]);
+});
+
 it("does not name a count of days that are all still to come", async () => {
   const NONE = /COUNT counts numbers/u;
   const fixed = (days: readonly string[]): XSheet => punts((s) => {
