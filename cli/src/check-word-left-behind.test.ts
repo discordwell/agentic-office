@@ -4,7 +4,7 @@ import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { copied, removeCopies } from "./testing/files.ts";
 import { pictureWord } from "./testing/printed-pictures.ts";
-import { editStyles, withComments, wordFile } from "./testing/word.ts";
+import { editStyles, withComments, wordFile, wordFileWithParts } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -47,4 +47,16 @@ it("ao check names a person cut out of a sentence whom the file's properties sti
   expect(await said(now, old)).toEqual([expect.stringMatching(/^- the file: its properties still name "Petra Sandoe" \(author and title\).*core_properties\.author = ""` and `doc\.core_properties\.title = "Lamps on the slip"`/u)]);
   inText(now, (xml) => xml.replace(para("On 3 March the foreman left the slip without a lamp."), para("Ask at the office for a lamp.")));
   expect((await said(now, old)).filter((l) => l.includes("properties"))).toEqual([]);
+});
+
+it("ao check says nothing of a template's footer that each letter has a copy of with its own data in it, and names one that nobody sees any more", async () => {
+  const para = (text: string): string => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const foot = (k: number, words: string) => ({ kind: "footer" as const, id: `rIdF${k}`, file: `footer${k}.xml`, blocks: para(words) });
+  const sect = (k: number): string => `<w:sectPr><w:footerReference w:type="default" r:id="rIdF${k}"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>`;
+  const old = wordFileWithParts("Letter.docx", para("Your boat has a place in the loft.") + sect(1), [foot(1, "The loft is open to all. Berth «Berth»")]);
+  const letters = (...feet: [string, string]): string =>
+    wordFileWithParts("Letters.docx", `${para("Your boat has a place in the loft.")}<w:p><w:pPr>${sect(2)}</w:pPr></w:p>${para("Your boat has a place in the loft.")}${sect(3)}`, [foot(1, "The loft is open to all. Berth «Berth»"), foot(2, feet[0]), foot(3, feet[1])]);
+  const left = async (now: string): Promise<string[]> => (await said(now, old)).filter((l) => l.includes("still in the file"));
+  expect(await left(letters("The loft is open to all. Berth 12", "The loft is open to all. Berth 14"))).toEqual([]);
+  expect(await left(letters("Berth 12", "Berth 14"))).toEqual([expect.stringContaining(`the words "The loft is open to all. Berth «Berth»" of a page's foot are on no page now`)]);
 });

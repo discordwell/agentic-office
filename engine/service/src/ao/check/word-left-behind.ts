@@ -97,6 +97,9 @@ const python = (left: readonly Left[], main: PartName): string => {
   return `python-docx: ${calls.length === 0 ? "open the file and save it" : `${calls.join(", ")}, then save`}`;
 };
 
+/** The words of a header or footer, less the fields that a letter's data fill. */
+const spoken = (words: string): string[] => words.replaceAll(/«[^»]*»/gu, " ").match(/[\p{L}\p{N}]+/gu) ?? [];
+
 function partsLeft(was: WordRead, now: WordRead, had: Holding, has: Holding, lost: readonly Thing[], heads: ReadonlySet<string>): Told[] {
   const left = unused(now.doc);
   if (left.length === 0) return [];
@@ -106,9 +109,13 @@ function partsLeft(was: WordRead, now: WordRead, had: Holding, has: Holding, los
   };
   const [before, still] = [signs(was.doc), signs(now.doc)];
   const fewer = drawn(has) < drawn(had);
+  const used = usedParts(now.doc);
+  const margins = packageParts(now.doc).filter((p) => used.has(partKey(p.name)) && heldIn(p) === "margin").map((p) => new Set(spoken(wordsOf(now.doc, p.name))));
+  /** All it says stands in a header or footer that is shown, as where each letter has a copy of its own with its data filled in. */
+  const isShown = (words: string): boolean => margins.some((m) => spoken(words).every((w) => m.has(w)));
   const shown = left.filter(({ part, held }) => {
     const sign = signOf(now.doc, part, held);
-    return sign !== "words " && before.has(sign) && !still.has(sign) && (held === "margin" ? !heads.has(wordsOf(now.doc, part)) : fewer);
+    return sign !== "words " && before.has(sign) && !still.has(sign) && (held === "margin" ? !heads.has(wordsOf(now.doc, part)) && !isShown(wordsOf(now.doc, part)) : fewer);
   });
   if (shown.length === 0) return [];
   const of = (held: Held): Left[] => shown.filter((l) => l.held === held);
@@ -121,8 +128,8 @@ function partsLeft(was: WordRead, now: WordRead, had: Holding, has: Holding, los
     ...of("margin").map(({ part }) => `the words ${quoted(wordsOf(now.doc, part))} of a page's ${/footer/iu.test(part) ? "foot" : "head"}`),
   ];
   const one = shown.length === 1 && of("margin").length === 0;
-  const margins = new Set(of("margin").map(({ part }) => wordsOf(now.doc, part)));
-  const missed = lost.filter((t) => (t.kind === "picture" && signed.has(t.same)) || (t.kind === "chart" && of("chart").length > 0) || (t.kind !== "text box" && margins.has(spaced(t.words))));
+  const gone = new Set(of("margin").map(({ part }) => wordsOf(now.doc, part)));
+  const missed = lost.filter((t) => (t.kind === "picture" && signed.has(t.same)) || (t.kind === "chart" && of("chart").length > 0) || (t.kind !== "text box" && gone.has(spaced(t.words))));
   return [{ missed, finding: said("parts", listed(phrases), one, `out of the file too (${python(shown, mainDocumentPart(now.doc))})`, missed) }];
 }
 
