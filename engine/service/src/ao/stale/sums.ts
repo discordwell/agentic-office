@@ -45,6 +45,11 @@ export function amountLike(n: number, like: string, by: string): string {
 
 export const cents = (n: number): number => Math.round(n * 100);
 
+/** The digits a cell shows behind its point: none in "1,234", whose comma parts the thousands. */
+const decimalsOf = (cell: string): number => (/[1-9]\d*,\d{3}\D*$/u.test(cell) ? 0 : (/[.,](\d+)\D*$/u.exec(cell)?.[1]?.length ?? 0));
+/** Whether figures miss what they make by no more than their rounding: each may be half its last digit out. */
+const isWithin = (miss: number, cells: readonly string[]): boolean => Math.abs(miss) <= cells.length * 0.5 * 10 ** -Math.max(...cells.map(decimalsOf)) + 1e-9;
+
 /** The head of a column of shares of a whole. */
 const SHARES = /%|(?<!\p{L})(?:per ?cent|percentage|prosent|procent|prozent|share|andel|anteil|part|aandeel|quota|udział)(?!\p{L})/iu;
 
@@ -54,8 +59,7 @@ const SHARES = /%|(?<!\p{L})(?:per ?cent|percentage|prosent|procent|prozent|shar
  */
 function roundedShares(head: string, shown: number, sum: number, cells: readonly string[]): boolean {
   if (Math.abs(shown) !== 100 || !SHARES.test(head)) return false;
-  const digits = Math.max(...cells.map((c) => /[.,](\d+)\D*$/u.exec(c.trim())?.[1]?.length ?? 0));
-  return Math.abs(sum - shown) <= cells.length * 0.5 * 10 ** -digits + 1e-9;
+  return isWithin(sum - shown, cells);
 }
 
 /** The head of a column whose last row is no sum: "Average of dues". */
@@ -185,6 +189,9 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
       if (isNoSum(is.slice(0, top), s.column) && !isNoSum(was, s.column)) return [];
       const anew = rows.filter((r) => had.get(r.id)?.cells?.[s.column] !== r.cells?.[s.column]).map((r) => r.cells?.[s.column] ?? "");
       const isNew = anew.length > 0 || s.total.cells?.[s.column] !== cell;
+      // Figures that were all given anew may have been rounded before they were written, as cells round what they show.
+      const isGiven = anew.length === rows.length && s.total.cells?.[s.column] !== cell && figures.some((f) => decimalsOf(f) > 0);
+      if ((isGiven || [place, ...rows].some((r) => r.rounded?.has(s.column) === true)) && isWithin(sum - shown, [cell, ...figures])) return [];
       return [
         {
           ...{ place, column: s.column, shows: cell.trim(), rows: [head, last] },

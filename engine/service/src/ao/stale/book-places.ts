@@ -9,6 +9,7 @@ import { figuresIn } from "./figures.ts";
 import { exactOf, finerIn, type Exact } from "./finer.ts";
 import type { Place } from "./places.ts";
 import { isRecord, recordLabels } from "./records.ts";
+import { amount } from "./sums.ts";
 
 /** A workbook and what each of its sheets prints atop and under a page, null for nothing. */
 export interface Book {
@@ -133,7 +134,7 @@ function shownRows(s: SheetModel, m: WorkbookModel): Map<number, readonly { read
 type Shown = ReturnType<typeof shownRows>;
 
 /** Each row of the sheet whole, its cells by their columns from A. */
-function wholeRows(s: SheetModel, shown: Shown, idOf: (row: number) => string): Map<number, Place> {
+function wholeRows(s: SheetModel, m: WorkbookModel, shown: Shown, idOf: (row: number) => string): Map<number, Place> {
   if (shown.size > ROWS) return new Map();
   const key = `sheet ${s.key}`;
   const address = addressIn(s);
@@ -141,17 +142,19 @@ function wholeRows(s: SheetModel, shown: Shown, idOf: (row: number) => string): 
   return new Map(
     [...shown].flatMap(([r, cs]): [number, Place][] => {
       const cells = Array.from({ length: width }, () => "");
-      const formulas = new Set<number>();
+      const [formulas, rounded] = [new Set<number>(), new Set<number>()];
       for (const { c, shown: words } of cs) {
         if (c.at.col > width) continue;
         cells[c.at.col - 1] = words;
         if (c.formula !== null) formulas.add(c.at.col - 1);
+        const [holds, shows] = [exactOf(c, m), amount(words)];
+        if (holds !== null && shows !== null && Math.abs(Math.abs(holds.n) - Math.abs(shows)) > 1e-9) rounded.add(c.at.col - 1);
       }
       const [from, to] = [cs[0]?.c.at.col, cs.at(-1)?.c.at.col];
       if (from === undefined || to === undefined) return [];
       const at = formatA1({ top: r, bottom: r, left: from, right: Math.min(to, width) }, s.name);
       const ats = cells.map((_, k) => address(r, k + 1));
-      return [[r, { id: `${key} row ${idOf(r)}`, at, text: cells.join(" | "), kind: "row", cells, formulas, ats, table: `${key} rows` }]];
+      return [[r, { id: `${key} row ${idOf(r)}`, at, text: cells.join(" | "), kind: "row", cells, formulas, ...(rounded.size > 0 ? { rounded } : {}), ats, table: `${key} rows` }]];
     }),
   );
 }
@@ -177,7 +180,7 @@ function cellsIn(s: SheetModel, m: WorkbookModel, idOf: (row: number) => string)
   const heads = new Map<number, string>();
   const key = `sheet ${s.key}`;
   const rows = shownRows(s, m);
-  const whole = wholeRows(s, rows, idOf);
+  const whole = wholeRows(s, m, rows, idOf);
   const logged = loggedIn(whole);
   const address = addressIn(s);
   for (const [r, cells] of rows) {

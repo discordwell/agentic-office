@@ -80,8 +80,10 @@ export function unleftIn(before: readonly Place[], after: readonly Place[]): Unl
         // A row put in between takes its part in it, as a loan paid off does in what is left over.
         if (!sameBetween(was, rows, column, a.id, place.id)) return [];
         const makes = make(p, q, l.by);
-        if (Math.abs(cents(makes) - cents(n)) <= cents(roundOf(shows))) return [];
         const old = [l.row, ...l.of].map((k) => (was[k]?.cells?.[column] ?? "").trim());
+        // Three figures given anew may each have been rounded before they were written.
+        const least = cells.every((c, i) => c !== old[i]) ? 1 : 0;
+        if (Math.abs(cents(makes) - cents(n)) <= Math.max(least, cents(roundOf(shows)))) return [];
         return [{ place, column, shows, of: [x, y], by: l.by, makes: amountLike(makes, shows, by()), rows: [a, b], figures: cells.filter((c, i) => c !== old[i]) }];
       });
     });

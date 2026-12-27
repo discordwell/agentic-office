@@ -25,6 +25,8 @@ export interface Place {
   /** Which of its cells hold formulas, whose results no one writes by hand, and where each cell is, in a workbook. */
   readonly formulas?: ReadonlySet<number>;
   readonly ats?: readonly string[];
+  /** Which of its cells show their figure with fewer digits than they hold, in a workbook. */
+  readonly rounded?: ReadonlySet<number>;
   /** Of one cell alone: what its row starts with, as its label. */
   readonly label?: string;
   /** What its words are about beside themselves: the labels over a table's columns, the row a cell's note is on. */
