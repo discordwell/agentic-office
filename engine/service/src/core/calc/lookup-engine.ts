@@ -75,6 +75,7 @@ export class LookupRules {
   /** MATCH, LOOKUP, VLOOKUP or HLOOKUP of one value over a list ao can place. */
   readonly rule: Rule = (call, r) => {
     const l = this.#reader.lookup(call, functionName(call.name) as LookupFunction, r.t, r.at);
+    if (l !== null && l.last !== null && l.gives !== null) return `INDEX(${r.list(l.gives)},${lastWhere(`(1/(${r.text(l.last)})<=1)*1`)})`;
     const last = call.args.at(-1);
     if (l === null || l.many || l.source === null || l.line === null) return null;
     if (l.way === null && (l.fn === "MATCH" || last == null)) return null;

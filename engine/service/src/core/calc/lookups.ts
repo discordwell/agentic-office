@@ -51,6 +51,8 @@ export interface Lookup {
   readonly line: Source | null;
   /** LOOKUP's list to answer from, where it names one: null for one that is no line as long as the searched one. */
   readonly gives: Source | null;
+  /** The conditions of LOOKUP(2,1/((A2:A9=E1)*(B2:B9<=F1)),C2:C9), whose last row that holds them it answers from; null for any other. */
+  readonly last: FormulaNode | null;
   /** Each IF around the call, outermost first, with the truth of it that reaches the call. */
   readonly guards: readonly Guard[];
 }
@@ -74,6 +76,22 @@ function wayOf(fn: LookupFunction, last: FormulaNode | null | undefined, t: Toke
   if (n === 0) return "exact";
   return n < 0 && fn === "MATCH" ? "above" : "below";
 }
+
+/** Cells past which each formula of a column would take too long over its list. */
+const MOST = 2000;
+/** Whether these are conditions over lines that lie as `along` does, joined by "and" and "or": 0 where a row does not hold them, and else 1 or more. */
+function conditions(n: FormulaNode, along: Source, lineOf: (n: FormulaNode) => Source | null, isMany: (n: FormulaNode) => boolean): boolean {
+  const x = inner(n);
+  if (x.kind !== "binary") return false;
+  if (x.op === "*" || x.op === "+") return [x.left, x.right].every((side) => conditions(side, along, lineOf, isMany));
+  if (!COMPARING.has(x.op)) return false;
+  const sides = [x.left, x.right].map((side) => ({ line: lineOf(side), isMany: isMany(side) }));
+  return (
+    sides.some((s) => s.isMany) &&
+    sides.every(({ line, isMany: several }) => !several || (line?.kind === "cells" && heightOf(line) === heightOf(along) && widthOf(line) === widthOf(along)))
+  );
+}
+const COMPARING: ReadonlySet<string> = new Set(["=", "<>", "<", ">", "<=", ">="]);
 
 /** Reads the lookups of one workbook's formulas. */
 export class LookupReader {
@@ -131,6 +149,7 @@ export class LookupReader {
     const line = searched === null ? null : this.#places.cut(searched, axis);
     const named = vector && fn === "LOOKUP" && third != null ? this.#places.source(third, t, at) : null;
     const long = named !== null && isLine(named) && searched !== null && lengthOf(named) >= lengthOf(searched);
+    const own = named !== null && isLine(named) && source === null ? this.#lastOf(key, table, named, t, at) : null;
     const last = source === null || fn !== "LOOKUP" || vector ? null : edgeOf(source, axis, "last");
     return {
       node,
@@ -143,8 +162,18 @@ export class LookupReader {
       source,
       axis,
       line,
-      gives: long ? named : last,
+      gives: long || own !== null ? named : last,
+      last: own,
       guards,
     };
+  }
+
+  /** The conditions of 1/(…) where the value looked for is past all that it gives: Excel comes to the last row that holds them. */
+  #lastOf(key: FormulaNode, list: FormulaNode, gives: Source, t: Tokens, at: CellAt): FormulaNode | null {
+    const [k, over] = [literalValue(key, t), inner(list)];
+    if (k?.kind !== "number" || k.n <= 1 || over.kind !== "binary" || over.op !== "/" || lengthOf(gives) > MOST) return null;
+    const one = literalValue(over.left, t);
+    const holds = conditions(over.right, gives, (n) => this.#places.source(n, t, at), (n) => this.#places.many(n, t, at));
+    return one?.kind === "number" && one.n === 1 && holds ? over.right : null;
   }
 }

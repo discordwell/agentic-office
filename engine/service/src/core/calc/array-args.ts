@@ -56,18 +56,27 @@ const REFS: ReadonlySet<string> = new Set([
   "MINIFS",
 ]);
 
+/** Functions that give one day, whatever is asked of a list by it. */
+const DAY: ReadonlySet<string> = new Set(["DATE", "TODAY", "EDATE", "EOMONTH"]);
+/** Whether an argument is 1/(…) with no function in it but those of a day, whose conditions lookups.ts reads. */
+function isInverse(t: Tokens, [from, to]: Call["args"][number]): boolean {
+  const [one, over, open, ...rest] = t.list.slice(from, to).filter((k) => k.kind !== "space");
+  const text = (k: Token | undefined): string => (k === undefined ? "" : t.text.slice(k.start, k.end));
+  return text(one) === "1" && text(over) === "/" && text(open) === "(" && rest.every((k) => k.kind !== "func" || DAY.has(functionName(k.name)));
+}
+
 /**
  * LOOKUP whose list to search is worked out, as LOOKUP(2,1/(A2:A9="x"),B2:B9): Excel passes over that list's errors
  * and gives the last row that matches, where IronCalc 0.9.1 searches the list as sorted and does not pass over them
  * (#N/A, or another row's value). Cells, and a list in braces, are handed to it as Excel searches them
- * (lookup-engine.ts).
+ * (lookup-engine.ts), and so are conditions over cells, but in an array formula.
  */
-export function lookupWorkedOut(t: Tokens, calls: readonly Call[]): Risk {
+export function lookupWorkedOut(t: Tokens, calls: readonly Call[], array = false): Risk {
   for (const c of calls) {
     const list = c.args[1];
     if (nameOf(t, c) !== "LOOKUP" || list === undefined) continue;
     const first = t.list.slice(list[0], list[1]).find((tok) => tok.kind !== "space");
-    if (first === undefined || first.kind === "brace_open" || soleToken(t.list, list) !== null) continue;
+    if (first === undefined || first.kind === "brace_open" || soleToken(t.list, list) !== null || (!array && c.args.length === 3 && isInverse(t, list))) continue;
     return {
       feature: "range_as_one_value",
       what: 'LOOKUP over a list the formula works out, as 1/(A2:A9="x"): Excel passes over that list\'s errors, IronCalc does not; =INDEX(B2:B9,MATCH(1,INDEX((A2:A9="x")*1,0),0)) gives the first row that matches and is worked out',

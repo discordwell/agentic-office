@@ -150,6 +150,7 @@ class Decider {
     if (l.way === "exact") return null;
     const spills = c.formula?.storage === "dynamic_array" || c.formula?.storage === "array";
     if (spills || (l.many && !l.each)) return severalAtOnce(l);
+    if (l.last !== null) return null;
     if (l.way === null && l.fn === "MATCH") return WORKED_OUT_TYPE;
     if (l.line === null || (l.line.kind === "cells" && this.#grown.has(l.line.range.sheet)))
       return unseen(l);

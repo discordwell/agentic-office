@@ -20,7 +20,7 @@ it("names the cells that read a cell with no value as one group, and one cell re
     ...rows.flatMap((r) => [
       `A${r}: ${r % 2 === 0 ? "flax" : "hemp"}`,
       `B${r}: ${r}`,
-      `C${r}: =LOOKUP(2,1/($A$2:$A${r}="flax"),$B$2:$B${r})`,
+      `C${r}: =LOOKUP(2,1/EXACT($A$2:$A${r},"flax"),$B$2:$B${r})`,
       `D${r}: =C${r}*2`,
     ]),
     "F2: =C2+1",
@@ -38,7 +38,7 @@ it("names the cells that read a cell with no value as one group, and one cell re
 
   const one = join(dirname(written("seed.txt", new Uint8Array())), "Scree one.xlsx");
   expect((await runAo(["new", one], NO_RENDERER)).exit).toBe(0);
-  const few = ["A2: flax", "B2: 4", 'C2: =LOOKUP(2,1/($A$2:$A$2="flax"),$B$2:$B$2)', "D2: =C2*2", "D3: =C2*3"];
+  const few = ["A2: flax", "B2: 4", 'C2: =LOOKUP(2,1/EXACT($A$2:$A$2,"flax"),$B$2:$B$2)', "D2: =C2*2", "D3: =C2*3"];
   writeFileSync(join(`${one}.ao`, "sheets/Sheet1.md"), `# Sheet1\n${few.join("\n")}\n`);
   const second = await runAo(["save", one], NO_RENDERER);
   expect(second.text).toContain("Sheet1!D2, Sheet1!D3: it reads Sheet1!C2, which is not computed here");

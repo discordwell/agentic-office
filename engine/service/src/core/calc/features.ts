@@ -251,7 +251,7 @@ export const wideOf =
 function callFeature(t: Tokens, model: WorkbookModel, array: boolean): FormulaFacts["risky"] {
   const calls = callsOf(t.list);
   const wide = wideOf(model);
-  const one = (array ? null : rangeFromIf(t, calls, wide)) ?? lookupWorkedOut(t, calls);
+  const one = (array ? null : rangeFromIf(t, calls, wide)) ?? lookupWorkedOut(t, calls, array);
   if (one !== null) return one;
   for (const call of calls) {
     const tok = t.list[call.func];
