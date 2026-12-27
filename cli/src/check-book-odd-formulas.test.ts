@@ -120,3 +120,23 @@ it("says nothing of a formula that went along with the rows of the sheet it read
   expect(lines).toHaveLength(1);
   expect(lines[0]).toContain("reads the row under its own, `=Sums!B4`, where it read its own before. Make it `=Sums!B3`");
 });
+
+it("says nothing of a formula in new rows that differs from the one whose row went further down", async () => {
+  /** From `top` on, a month's four beds, and beside the first two the trays of the upper and of the lower beds. */
+  const month = (s: XSheet, name: string, top: number, first: number): void => {
+    s.line(top, 1, [{ v: name }, { v: "Trays" }, { v: "Both" }, { v: "Beds" }]);
+    for (let k = 0; k < 4; k++) s.line(top + 1 + k, 1, [{ v: `${name}, bed ${k + 1}` }, { v: first + k }]);
+    for (const [k, beds] of ["Upper", "Lower"].entries()) {
+      const from = top + 1 + 2 * k;
+      s.put(top + 1 + k, 3, { v: 2 * first + 4 * k + 1, f: `SUM(B${from}:B${from + 1})` });
+      s.put(top + 1 + k, 4, { v: beds });
+    }
+  };
+  const made = (months: readonly (readonly [string, number, number])[]): string => {
+    const s = new XSheet("Trays");
+    s.line(1, 1, [{ v: "The trays of each month" }]);
+    for (const [name, top, first] of months) month(s, name, top, first);
+    return bookFile("Trays.xlsx", [s]);
+  };
+  expect(await said(made([["April", 4, 31], ["May", 11, 52]]), made([["May", 5, 52]]))).toEqual([]);
+});

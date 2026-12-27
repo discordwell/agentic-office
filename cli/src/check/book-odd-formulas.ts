@@ -86,12 +86,15 @@ type Follows = (now: Formula, had: Formula) => boolean;
 
 function oddOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefined, follows: Follows): Odd[] {
   const was = old === undefined ? null : oldOf(old, sheet);
-  const moved = old !== undefined && rowsNow(old, sheet).moved;
+  const rows = old === undefined ? null : rowsNow(old, sheet);
+  const moved = rows?.moved === true;
+  /** What stood in the cell by its number, where no old cell is known for it: not of a row that stands elsewhere now. */
+  const stoodAt = ({ at }: CellModel): CellModel | undefined => ((rows?.now.get(at.row) ?? at.row) === at.row ? old?.cells.get(at.row, at.col) : undefined);
   const block = blocksOf(sheet);
   const cells = sheet.cells.rowNumbers().flatMap((r) => sheet.cells.row(r).filter(isFilled));
   const odd = [...Map.groupBy(cells, (c) => `${c.at.col} ${block(c.at.row)[0]}`).values()].flatMap((column): Odd[] => {
     const all = column.flatMap((c) => formulaOf(c) ?? []);
-    const hadThere = (c: CellModel): Formula | null => formulaOf(was?.(c) ?? old?.cells.get(c.at.row, c.at.col));
+    const hadThere = (c: CellModel): Formula | null => formulaOf(was?.(c) ?? stoodAt(c));
     const kept = new Set(all.filter((f) => hadThere(f.cell)?.form === f.form).map((f) => f.form));
     const [most = []] = [...Map.groupBy(all, (f) => f.form)].toSorted(([x, a], [y, b]) => Number(kept.has(y)) - Number(kept.has(x)) || b.length - a.length).map(([, fs]) => fs);
     const [like] = most;
@@ -114,7 +117,7 @@ function oddOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefi
     };
     return column.flatMap((cell): Odd[] => {
       const { row } = cell.at;
-      const [now, before] = [formulaOf(cell), was?.(cell) ?? old?.cells.get(row, cell.at.col)];
+      const [now, before] = [formulaOf(cell), was?.(cell) ?? stoodAt(cell)];
       const had = formulaOf(before);
       if (right.has(row) && had === null) return [];
       if (now !== null && had !== null) {
