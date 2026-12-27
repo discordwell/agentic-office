@@ -22,6 +22,8 @@ const OWN = 3;
 const SHORT = 3;
 /** Words that went or came past which a file is written anew. */
 const MOST = 4000;
+/** Letters past which a run of them is no word, as a picture's bytes written into a cell. */
+const LONGEST = 80;
 const PREFIXES: ReadonlySet<string> = new Set(["anti", "auto", "bi", "by", "co", "de", "dis", "em", "en", "ex", "ge", "im", "in", "inter", "mid", "mis", "multi", "non", "on", "out", "over", "per", "post", "pre", "pro", "re", "semi", "sub", "super", "tri", "un", "under", "up", "ver"]);
 /** What a word takes on as it is bent, behind the word itself. */
 const ENDING = /^(?:[’']?s|es|ed|d|ing|er|ers|or|ly|n|en|e|r|y|al|ial|ship|ships|less|ful)$/u;
@@ -41,7 +43,8 @@ const begins = /^\p{Nd}/u;
 export function replacedInside(was: readonly string[], now: readonly string[]): Inside[] {
   const [before, after] = [wordsOf(was), wordsOf(now)];
   const [old, all] = [new Set(before.flat()), new Set(after.flat())];
-  const [gone, come] = [[...old].filter((w) => !all.has(w)), [...all].filter((w) => !old.has(w))];
+  const apart = (a: ReadonlySet<string>, b: ReadonlySet<string>): string[] => [...a].filter((w) => w.length <= LONGEST && !b.has(w));
+  const [gone, come] = [apart(old, all), apart(all, old)];
   if (gone.length > MOST || come.length > MOST) return [];
   const known = new Set([...old, ...all].map((w) => w.toLowerCase()));
   // Whoever replaces "Ash" may replace "ash" too, which stands nowhere by itself.

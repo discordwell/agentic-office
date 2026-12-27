@@ -57,3 +57,15 @@ it("says nothing of whole words replaced, of words bent with the new one, or of 
   const swapped = crew.map((t) => anywhere(anywhere(t, "Manager", "Leader"), "Water", "River"));
   expect(await findings(letter(swapped), letter(crew))).toEqual([]);
 });
+
+it("ends soon where a cell held as many letters as fit in one, as the bytes of a picture do", async () => {
+  const bytes = Array.from({ length: 32_767 }, (_, k) => String.fromCharCode(97 + ((k * k + 7 * k) % 26))).join("");
+  const book = (first: string): string => {
+    const s = new XSheet("Crossing");
+    [first, ...TEXT].forEach((v, k) => s.line(k + 1, 1, [{ v }]));
+    return bookFile("Crossing.xlsx", [s]);
+  };
+  const begun = Date.now();
+  await findings(book("Tern"), book(bytes));
+  expect(Date.now() - begun).toBeLessThan(20_000);
+});
