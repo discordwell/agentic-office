@@ -34,13 +34,13 @@ const greets = (p: TextPara): boolean => p.heading === null && GREETING.test(p.s
 const isShort = (p: TextPara): boolean => p.said.split(" ").length <= SHORT;
 
 /** A letter by the places of its greeting, its close and its name among the lines. */
-interface Letter {
+export interface Letter {
   readonly from: number;
   readonly to: number;
 }
 
 /** The letters a file is made of; none where it holds anything else, or one of them has no close or no name. */
-function lettersIn(lines: readonly TextPara[]): Letter[] {
+export function lettersIn(lines: readonly TextPara[]): Letter[] {
   const starts = lines.flatMap((p, k) => (greets(p) ? [k] : []));
   const letters = starts.flatMap((from, i): Letter[] => {
     const end = starts[i + 1] ?? lines.length;
@@ -54,7 +54,7 @@ function lettersIn(lines: readonly TextPara[]): Letter[] {
   return letters.length < 2 || letters.length < starts.length ? [] : letters;
 }
 
-const NAMES = /\p{Lu}[\p{L}\p{M}'’-]{2,}/gu;
+export const NAMES: RegExp = /\p{Lu}[\p{L}\p{M}'’-]{2,}/gu;
 /** Whether a heading is the name of whom a letter greets: "Adrian Gorse", and "Dear Adrian," or "Dear Mr Gorse,". */
 function isTo(head: TextPara, greeting: TextPara): boolean {
   const greeted = new Set(greeting.said.split(/\s+/u).slice(1).join(" ").match(NAMES) ?? []);

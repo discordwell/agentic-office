@@ -27,6 +27,7 @@ import { wordPages } from "./word-laid.ts";
 import { gridFindings, pastInWord } from "./word-grid.ts";
 import { languageFindings } from "./word-language.ts";
 import { lettersRunOn } from "./word-letters.ts";
+import { lettersUnlike } from "./word-letters-alike.ts";
 import { lostDois } from "./word-lost-dois.ts";
 import { markFindings } from "./word-marks.ts";
 import { markupFindings } from "./word-markup.ts";
@@ -100,6 +101,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   (at) => fresh(at, daysTurnedIn),
   ({ was, now }) => numbersApart(was, now),
   lettersRunOn,
+  lettersUnlike,
   ({ was, now }) => (was === null ? letterForPounds(now) : []),
   // A file whose bullets were typed before keeps its way.
   ({ was, now }) => (was !== null && typedBullets(was).length > 0 ? [] : typedBullets(now)),
