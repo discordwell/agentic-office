@@ -19,6 +19,7 @@ it.each([
   ["It is paid in 3 parts of £1.5m each, £4.5m together.", "It is paid in 3 parts of £1.8m each, £4.5m together.", '"£4.5m" was 3 times £1.5m, and 3 times £1.8m makes £5.4m.'],
   ["The first year takes £1.2m and the second £3.3m, £4.5m in both.", "The first year takes £1.5m and the second £3.3m, £4.5m in both.", '"£4.5m" was £1.2m and £3.3m together, and £1.5m and £3.3m together make £4.8m.'],
   ["That leaves £0.5m of the £5m once the £4.5m is spent.", "That leaves £0.8m of the £5m once the £4.5m is spent.", "£0.8m and £4.5m together make £5.3m."],
+  ["That is £0.2m a month, £2.4m a year.", "That is £0.3m a month, £2.4m a year.", "£0.3m a month is £3.6m a year."],
 ])("names a sentence whose sums in short no longer make each other: %s", async (was, now, said) => {
   expect(await findings(quay(now), quay(was))).toEqual([expect.stringContaining(said)]);
 });

@@ -31,8 +31,9 @@ export interface Untwice {
 
 const near = (a: number, b: number, by: number): boolean => Math.abs(a - b) <= by + 1e-9;
 const plain = (n: number, digits: number): string => String(Math.round(n * 10 ** digits) / 10 ** digits);
-/** An amount in the form of another, its pence only where it has any. */
-export const money = (n: number, like: string): string => digitsLike(n.toFixed(2).replace(/\.00$/u, ""), like, ",");
+/** An amount in the form of another, its pence only where it has any; one in millions in as few decimals as give it. */
+export const money = (n: number, like: string): string =>
+  digitsLike(figuresIn(like).some(isShort) ? String(Number(n.toFixed(3))) : n.toFixed(2).replace(/\.00$/u, ""), like, ",");
 
 const ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
 const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
