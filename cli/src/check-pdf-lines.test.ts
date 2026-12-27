@@ -101,3 +101,9 @@ it("says nothing of words struck out before, where a part of their line went", a
   const { text } = await runAo(["check", file("Boat house, short.pdf", "hinge of the long door"), "--against", file("Boat house.pdf", "Oil the hinge of the long door")], { PATH: "" });
   expect(text).not.toContain("a line runs through");
 });
+
+it("takes the rule between two cells of a row for no line through their words", async () => {
+  const row = [words(72, 400, "Hinge"), words(112, 400, "Oil it in May"), "q 0.4 w 103 380 m 103 404 l S Q"];
+  expect(await findings(...row)).toEqual([]);
+  expect(await findings(words(72, 400, "Hinge of the door"), "q 0.4 w 103 380 m 103 404 l S Q")).toEqual([expect.stringContaining('the new words "Hinge of the door"')]);
+});

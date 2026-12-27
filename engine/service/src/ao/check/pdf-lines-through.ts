@@ -67,12 +67,22 @@ function drawnOn(doc: ObjectDoc, page: PageNode): Drawn[] {
   return out;
 }
 
+/** The widest space between two words, as a share of their size: a wider one parts the cells of a table, and a rule may stand in it. */
+const SPACE = 0.6;
+/** Whether a place along a line of words lies on a letter or between two near each other. */
+function isAmid(x: number, { spans }: TextLine): boolean {
+  const letters = spans.flatMap((s) => [...s.text].flatMap((c, k) => (c.trim() === "" ? [] : [{ x0: s.xs[2 * k] ?? 0, x1: s.xs[2 * k + 1] ?? 0, size: s.size }])));
+  const before = letters.filter((c) => c.x0 < x).toSorted((a, b) => b.x1 - a.x1)[0];
+  const after = letters.filter((c) => c.x1 > x).toSorted((a, b) => a.x0 - b.x0)[0];
+  return before !== undefined && after !== undefined && after.x0 - before.x1 < SPACE * before.size;
+}
+
 /** Where a segment crosses a line of words from over its letters to under them; null where it does not. */
 function through([a, b]: readonly [Point, Point], l: TextLine): Point | null {
   const [top, base] = [l.base - CAPITAL * Math.max(...l.spans.map((s) => s.size)), l.base];
   if (Math.min(a.y, b.y) > top || Math.max(a.y, b.y) < base || a.y === b.y) return null;
   const xAt = (y: number): number => a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y);
-  return [top, base].every((y) => xAt(y) > l.rect.x0 && xAt(y) < l.rect.x1) ? { x: xAt((top + base) / 2), y: (top + base) / 2 } : null;
+  return [top, base].every((y) => isAmid(xAt(y), l)) ? { x: xAt((top + base) / 2), y: (top + base) / 2 } : null;
 }
 
 const told = ([a, b]: readonly [Point, Point]): string => [a.x, a.y, b.x, b.y].map((n) => Math.round(n)).join(" ");
