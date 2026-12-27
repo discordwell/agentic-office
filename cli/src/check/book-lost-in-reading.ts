@@ -86,6 +86,8 @@ function turnedDays(model: WorkbookModel, { given, cells, top }: Column): Turned
     return is === null || from === undefined ? [] : [{ ...from, row: top + k, is }];
   });
   const others = new Set(days.filter((d) => d !== null && !was.has(d) && !was.has(turned(d) ?? ""))).size;
+  // Days of one weekday are those of a course or a meeting: they stood wrong before.
+  if (new Set(days.flatMap((d) => (d === null ? [] : [new Date(d).getUTCDay()]))).size === 1) return [];
   return kindsOf(lost) >= SEVERAL && others * 10 <= kindsOf(lost) && !days.some((d) => d !== null && isRight(d)) ? lost : [];
 }
 

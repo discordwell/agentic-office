@@ -87,6 +87,13 @@ describe("ao check on days read the other way round", () => {
     ]);
   });
 
+  it("says nothing of days put right, which all fall on one weekday now", async () => {
+    /** Thursdays from January to May 2026, and the same with day and month in each other's place. */
+    const [thursdays, wrong] = [[46030, 46058, 46086, 46114, 46149], [46235, 46144, 46145, 46057, 46208]];
+    expect(await findings(book({ Boat: BOATS, Meeting: days(thursdays) }), book({ Boat: BOATS, Meeting: days(wrong) }))).toEqual([]);
+    expect(await findings(book({ Boat: BOATS, Meeting: days(wrong) }), book({ Boat: BOATS, Meeting: days(thursdays) }))).toEqual([expect.stringContaining("have their day and their month in each other's place")]);
+  });
+
   it("says nothing of days read rightly, of others, or where no day tells the order", async () => {
     expect(await findings(beside(book({ Boat: BOATS, Paid: days(right) }), { Boat: BOATS, Paid: written }))).toEqual([]);
     // A new list of days, some of which happen to be another's turned round.
