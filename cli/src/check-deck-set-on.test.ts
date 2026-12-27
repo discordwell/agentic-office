@@ -46,6 +46,13 @@ describe("ao check on pieces set on others", () => {
     expect(await checkLines(high(0.8))).toEqual([expect.stringContaining('"Our choice": it runs')]);
   });
 
+  it("says nothing of a bar on the empty cells of a table, and names one on a cell with words or over two rows", async () => {
+    const rows = [["Work", "March", "April"], ["Roof", "", ""], ["Floor", "", ""]];
+    const on = (x: number, h = 0.4): Uint8Array => deck({ kind: "table", name: "Works", box: box(1, 2, 9, 1.8), rows }, card("Bar", "Slates", [x, 2.7, 2.6, h]));
+    expect(await checkLines(on(4.2))).toEqual([]);
+    for (const other of [on(1.2), on(4.2, 0.9)]) expect(await checkLines(other)).toEqual([expect.stringContaining('"Slates": it')]);
+  });
+
   it("says nothing of an arrow that passes the end of a word in a wider box, and names one that runs through the word", async () => {
     const between = (x: number, text = "by hand"): Uint8Array =>
       deck(card("Quay", "Quay", [x - 1, 2, 2, 0.6]), card("Loft", "Loft", [x - 1, 5, 2, 0.6]), { kind: "connector", name: "Way", from: "Quay", to: "Loft", sites: [2, 0], box: box(x, 2.6, 0, 2.4) }, words("Said", text, [3, 3.6, 3, 0.4]));

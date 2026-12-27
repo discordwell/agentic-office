@@ -44,11 +44,26 @@ function isBadge([p, , e]: Placed, [on, , under]: Placed): boolean {
   return [b.y, b.y + b.h].some((edge) => Math.abs(a.y + a.h / 2 - edge) <= HAIR) && a.x >= b.x && a.x + a.w <= b.x + b.w && 2 * a.h <= b.h;
 }
 
+const isIn = (a: Box, b: Box): boolean => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+const meets = (from: number, by: number, x: number, w: number): boolean => Math.min(from + by, x + w) - Math.max(from, x) > HAIR;
+
+/** Whether a filled shape lies on empty cells of one row of a table, as a bar of a calendar does; not known where its rows grew. */
+function isBar([p, , e]: Placed, [on, , under]: Placed): boolean {
+  if (p.kind !== "shape" || e?.opaque !== true || under === undefined || on.table === null || !isIn(e.box, under.box)) return false;
+  const { cols, rows } = on.table;
+  const [a, b] = [e.box, under.box];
+  const startOf = (sizes: readonly number[], k: number): number => sizes.slice(0, k).reduce((n, x) => n + x, 0);
+  const highs = rows.map((r) => r.h);
+  const [row, ...more] = rows.filter((r, i) => meets(b.y + startOf(highs, i), r.h, a.y, a.h));
+  if (row === undefined || more.length > 0 || b.h > startOf(highs, rows.length) + SAME) return false;
+  return row.cells.every((c, k) => !meets(b.x + startOf(cols, k), cols[k] ?? 0, a.x, a.w) || (bodyWords(c.text) === "" && !c.hMerge && !c.vMerge));
+}
+
 function onPurpose(s: Slide, f: StillFault, two: readonly Placed[]): boolean {
   const isClear = f.seen.startsWith("it runs over ");
   if (two.some(isSign)) return isClear;
   const [back, front] = two;
-  if (isClear && back !== undefined && front !== undefined && (isStamp(front) || isBadge(front, back))) return true;
+  if (back !== undefined && front !== undefined && (isBar(front, back) || (isClear && (isStamp(front) || isBadge(front, back))))) return true;
   if (!two.some(([p]) => p.kind === "group" || p.kind === "picture")) return false;
   const wheel = wheelOn(s);
   return wheel !== null && two.every(([p]) => apart(centre(p.box), wheel.at) <= wheel.reach);
