@@ -8,6 +8,7 @@ import { regionsOf, valueOf } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { figureIn } from "../xlsx/figure-in.ts";
 import { callsIn, type Call } from "./book-lookups.ts";
+import { saysEnds, wordsBeside, wordsOver } from "./label-says.ts";
 import { cut, type Finding } from "./things.ts";
 
 const WHOLE = /^\s*(?:COUNTA?|SUM|AVERAGE)\([^()]*\)\s*$/iu;
@@ -71,6 +72,8 @@ export function countsAmiss(model: WorkbookModel, isNew: (c: CellModel) => boole
     const whole = { ...one, bottom: two.bottom, right: two.right };
     const isLine = one.left === two.left && two.top - one.top > BETWEEN;
     if (sheet === undefined || !isCell(one) || !isCell(two) || !isLine) return null;
+    const here = sheets.get(c.cell.at.sheet);
+    if (c.name === "AVERAGE" && here !== undefined && [wordsBeside(here, c.cell.at), wordsOver(here, c.cell.at)].some(saysEnds)) return null;
     const isNumber = (row: number): boolean => { const x = sheet.cells.get(row, one.left); return x !== undefined && x !== c.cell && (worked.get(x) ?? valueOf(x))?.kind === "number"; };
     const rows = Array.from({ length: two.top - one.top + 1 }, (_, k) => one.top + k);
     // Two totals in a column of figures are no ends of it.

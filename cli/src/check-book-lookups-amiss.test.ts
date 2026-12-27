@@ -213,6 +213,13 @@ it("names a count of figures over words, and a sum of the two ends of a list", a
   expect(await said([under("COUNT(D2:D7)", "COUNTA(B2:B7)", "SUM(D2:D7)", "SUM(D2,D5)", "SUM(D2,E7)", "SUM(D3,D7)")], new RegExp(`${NONE.source}|${ENDS.source}`, "u"))).toEqual([]);
 });
 
+it("does not name the mean of a list's two ends where the words beside it or over it are of both", async () => {
+  const ENDS = /takes the first and the last/u;
+  const mean = (label: string): XSheet => punts((s) => s.line(9, 1, [{ v: label }, { f: "AVERAGE(D2,D7)", v: 90 }]));
+  for (const label of ["Average of opening and closing dues", "Mean of Tern and Curlew"]) expect(await said([mean(label)], ENDS)).toEqual([]);
+  expect(await said([mean("Average dues")], ENDS)).toEqual([expect.stringContaining("Write a colon for the comma, `AVERAGE(D2:D7)`.")]);
+});
+
 it("names words asked for in a column of days, and not in one of words", async () => {
   const DAY = { numFmt: "d mmm yyyy" };
   const months = (col: string): XSheet => sheet("Months", ["Month", "Punts"], ["March", "April", "May"].map((v, k) => [{ v }, { f: `COUNTIF(Punts!$${col}$2:$${col}$${LAST},A${k + 2})`, v: 0 }]));

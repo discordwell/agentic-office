@@ -19,6 +19,10 @@ const PART = /(?<!\p{L})(?:first|last|top|best|half|quarter|erste[nr]?|letzte[nr
 /** Whether a label is of some of a list's rows or months alone: "First ten", "Last half", "May to August". */
 export const saysPart = (label: string): boolean => PART.test(label);
 
+const ENDS = /(?<!\p{L})(?:opening|closing|start|end|first|last|and|anfang|ende|und|début|fin|et)(?!\p{L})/iu;
+/** Whether a label is of two figures: "Average of opening and closing stock", "Mean of January and December". */
+export const saysEnds = (label: string): boolean => ENDS.test(label);
+
 const YEAR = /(?<!\d)(?:19|20)\d\d(?!\d)/gu;
 /** The years that words name: "Takings 2031", "2030/2031". */
 export const yearsSaid = (label: string): number[] => [...label.matchAll(YEAR)].map(([y]) => Number(y));
