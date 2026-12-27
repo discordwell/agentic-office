@@ -5,6 +5,7 @@ import { offAgenda, type OffAgenda } from "./agenda.ts";
 import { behindIn, type Behind } from "./behind.ts";
 import { changesOf } from "./changed.ts";
 import { citedIn, type Cited } from "./cited.ts";
+import { misCited, type MisCited } from "./cites-converted.ts";
 import { toldOfRows, type ToldOf } from "./told-of-rows.ts";
 import { blocksOf, miscountedIn, type Miscounted } from "./counts.ts";
 import { undrawnIn, type Undrawn } from "./drawn.ts";
@@ -284,6 +285,12 @@ function misconvertedUntrue({ place, at: from, shows, from: of, makes, had }: Mi
   const at = where({ place, at: from, text: shows });
   const [seen, fix] = [`it says "${shows}"${had ? ", as it did before" : ""}, and ${of} is ${makes}`, "Put it right, with what is worked out from it, or name it in your reply"];
   return { key: `misconverted ${shows}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
+}
+const CITES = "Cite there the works that it cited, or, where that was asked for, name it in your reply";
+function citesUntrue({ place, at: from, shows, was, more, less }: MisCited): Untrue {
+  const at = where({ place, at: from, text: shows });
+  const seen = `where it cited ${snippet(was, 0, was.length)}, ${[...(more.length === 0 ? [] : [`it cites ${listed(more)} as well now`]), ...(less.length === 0 ? [] : [`${listed(less)} ${less.length === 1 ? "is" : "are"} no longer cited`])].join(", and ")}`;
+  return { key: `cites ${place.id} ${was}`, at, seen, fix: CITES, rank: 1, line: `${at}: ${seen}. ${CITES}.` };
 }
 const TURNED = "Say there what holds now, or take the words out";
 /** One for each thing turned down, with every place that tells of it as to come. */
@@ -747,6 +754,7 @@ export function untrueIn(
     ...misconvertedIn(before, after).filter((m) => !unsaid.some((u) => sameSentence(u, m))).map(misconvertedUntrue),
     ...wrongWays(before, after, blocks).map(wayUntrue),
     ...turnedUntrue(turnedDown(before, after)),
+    ...misCited(before, after).map(citesUntrue),
     ...(rows.before === before ? minutesOff(before, after) : []).map(minuteUntrue),
     ...cited,
     ...of,
