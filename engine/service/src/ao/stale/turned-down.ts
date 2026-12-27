@@ -18,7 +18,11 @@ const DOWN = String.raw`(?:not (?:carried|passed|approved|agreed|adopted|accepte
 const [IS_DOWN, RESULT, CELL] = [new RegExp(String.raw`(?<!\p{L})${DOWN}`, "iu"), new RegExp(String.raw`^\s*(?:result|outcome|decision|status|vote)\s*[:–—-]\s*${DOWN}`, "iu"), new RegExp(String.raw`^\s*${DOWN}\s*(?:[(,;:–—].*)?$`, "iu")];
 /** "Motion 4: " before what a motion is about. */
 const NUMBERED = /^\s*\p{L}[\p{L} ]*\d+[a-z]?\s*[:.–—-]\s*/u;
-const COMES = /(?<!\p{L})(?:starts?|begins?|will|opens?|launch(?:es)?|goes? live|takes? effect|comes? in(?:to)?|runs? from|is to|are to|(?:is|are) (?:due|paid)|from next)(?!\p{L})/iu;
+const verb = (of: string): RegExp => new RegExp(String.raw`(?<!\p{L})(?:${of})(?!\p{L})`, "iu");
+const BEGINS = "starts?|begins?|opens?|launch(?:es)?|goes? live|takes? effect|comes? in(?:to)?|runs? from";
+const [COMES, BEGUN] = [verb(`${BEGINS}|will|is to|are to|(?:is|are) (?:due|paid)|from next`), verb(BEGINS)];
+/** A guest who declined and will send the invoices all the same: a name, each word with a capital, beside that answer. */
+const [PERSON, DECLINED] = [/^\s*\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*)+\s*$/u, /^\s*declined/iu];
 /** What leaves it open, denies it or tells of the past. */
 const OPEN = /(?<!\p{L})(?:not?|nor|never|if|whether|unless|until|once|would|could|should|might|subject to|propos\p{L}*|votes?|motions?|resolutions?|had|was|were|no longer|instead)(?!\p{L})|\?|n[’']t(?!\p{L})/iu;
 
@@ -50,12 +54,13 @@ export function turnedDown(before: readonly Place[], after: readonly Place[]): T
     const name = cell > 0 ? by.cells?.find((c) => /\p{L}/u.test(c)) : by.cells === undefined && by.kind === "line" && RESULT.test(by.text) ? under?.text : undefined;
     const thing = name === undefined ? null : thingIn(name);
     if (thing === null) return [];
+    const comes = PERSON.test(name ?? "") && DECLINED.test(by.cells?.[cell] ?? "") ? BEGUN : COMES;
     const is = new RegExp(`(?<![\\p{L}\\p{N}])${thing.join("[^\\p{L}\\p{N}]+")}(?![\\p{L}\\p{N}])`, "iu");
     return after.flatMap((place): TurnedDown[] => {
       const at = is.exec(place.text)?.index;
       if (at === undefined || !stood.has(place.text) || (place.kind !== "line" && place.kind !== "aside") || (under !== null && heads.get(place) === under)) return [];
       const shows = sentenceAt(place.text, at);
-      if (!COMES.test(shows) || OPEN.test(shows) || MAY.test(shows) || IS_DOWN.test(shows) || seen.has(place.id)) return [];
+      if (!comes.test(shows) || OPEN.test(shows) || MAY.test(shows) || IS_DOWN.test(shows) || seen.has(place.id)) return [];
       seen.add(place.id);
       return [{ place, at, shows: shows.trim(), by, says: (cell > 0 ? by.cells?.[cell] : by.text)?.trim() ?? "", of: thing.join(" ") }];
     });
