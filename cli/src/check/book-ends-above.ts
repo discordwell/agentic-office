@@ -16,6 +16,25 @@ const ROWS = 3;
 interface Ends {
   readonly what: string;
   readonly fix: string;
+  /** Of a rule: which one, the cells it holds and those it is to hold, so that several are said in one. */
+  readonly rule?: { readonly name: string; readonly on: string; readonly to: string };
+  readonly many?: true;
+}
+/** Ranges of one kind of rule that are named; the others are counted. */
+const NAMED = 4;
+
+/** Several drop-down lists, or rules of another kind, in one: twelve columns with a list each would fill a page. */
+function gathered(ends: readonly Ends[], last: number): Ends[] {
+  return [...Map.groupBy(ends, (e) => e.rule?.name ?? e.what)].flatMap(([name, all]): Ends[] => {
+    const rules = all.flatMap((e) => e.rule ?? []);
+    if (rules.length < 2) return all;
+    const [shown, more] = [rules.slice(0, NAMED), Math.max(0, rules.length - NAMED)];
+    return [{
+      many: true,
+      what: `${name}s of ${listed([...shown.map((r) => r.on), ...(more === 0 ? [] : [`${more} more`])])}`,
+      fix: more === 0 ? `set ${name}s on ${listed(shown.map((r) => r.to))}` : `set ${name}s on ${shown.map((r) => r.to).join(", ")}, and the other ${more} down to row ${last} as well`,
+    }];
+  });
 }
 
 const a1 = (r: Area, sheet: string | null = null): string => formatA1(r, sheet);
@@ -62,7 +81,8 @@ function endingAbove(model: WorkbookModel, rows: PutRows): Ends[] {
   const over = (what: string, at: readonly Area[], all: readonly Area[], formulas: readonly string[]): Ends[] =>
     at.filter((r) => endsAt(r, rows) && !all.some((o) => o.top <= first && o.bottom >= last && o.left <= r.left && o.right >= r.right)).map((r) => {
       const read = [...new Set(readDown(formulas, r.bottom, last))];
-      return { what: `${what} of ${a1(r)}`, fix: `set ${what} on ${down(r)}${read.length === 0 ? "" : `, with ${listed(read)} in its formula`}` };
+      const said = { what: `${what} of ${a1(r)}`, fix: `set ${what} on ${down(r)}${read.length === 0 ? "" : `, with ${listed(read)} in its formula`}` };
+      return read.length === 0 ? { ...said, rule: { name: what, on: a1(r), to: down(r) } } : said;
     });
   return [
     ...sheet.tables.filter((t) => !t.totals && t.query === null && endsAt(t.range, rows)).map((t) => ({
@@ -77,7 +97,7 @@ function endingAbove(model: WorkbookModel, rows: PutRows): Ends[] {
 }
 
 function finding(model: WorkbookModel, rows: PutRows): Finding[] {
-  const ends = [...new Map(endingAbove(model, rows).map((e) => [e.what, e] as const)).values()];
+  const ends = gathered([...new Map(endingAbove(model, rows).map((e) => [e.what, e] as const)).values()], rows.last);
   const [first] = ends;
   if (first === undefined) return [];
   const one = rows.first === rows.last;
@@ -85,7 +105,7 @@ function finding(model: WorkbookModel, rows: PutRows): Finding[] {
   return [{
     key: `endsabove ${rows.sheet.name} ${rows.first}`,
     at: `sheet "${rows.sheet.name}", ${rowsSaid(rows)}`,
-    seen: `new in the list, and ${listed(ends.map((e) => e.what))} still ${ends.length === 1 ? "ends" : "end"} right above ${one ? "it" : "them"}`,
+    seen: `new in the list, and ${listed(ends.map((e) => e.what))} still ${ends.length === 1 && first.many !== true ? "ends" : "end"} right above ${one ? "it" : "them"}`,
     fix: `${fix.charAt(0).toUpperCase()}${fix.slice(1)}`,
     rank: 1,
   }];

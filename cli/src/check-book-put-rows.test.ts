@@ -86,6 +86,15 @@ it("names the locked cells of a new row on a protected sheet whose other rows ar
   expect(await said(closed(book({ rows: 6 }), 7), old)).toEqual([]);
 });
 
+it("names several rules of one kind that end above a list's new row in one, and counts those past the fourth", async () => {
+  const set = (...on: readonly string[]) => (s: XSheet): void => on.forEach((sqref) => s.validations.push({ sqref, type: "decimal", formula1: "0", formula2: "100" }));
+  const found = async (...on: readonly string[]): Promise<string[]> => said(book({ rows: 6, more: set(...on) }), book({ more: set(...on) }));
+  expect(await found("B2:B6", "C2:C6")).toEqual(['- sheet "Honey", row 7: new in the list, and the input rules of B2:B6 and C2:C6 still end right above it. Set the input rules on B2:B7 and C2:C7.']);
+  expect(await found("B2:B6", "C2:C6", "D2:D6", "B3:C6", "C3:D6", "B4:D6")).toEqual([
+    '- sheet "Honey", row 7: new in the list, and the input rules of B2:B6, C2:C6, D2:D6, B3:C6 and 2 more still end right above it. Set the input rules on B2:B7, C2:C7, D2:D7, B3:C7, and the other 2 down to row 7 as well.',
+  ]);
+});
+
 it("names the chart and the input rule that end above a list's new row, with their new ranges", async () => {
   const set = (to: number) => (s: XSheet): void => {
     s.chart = {
