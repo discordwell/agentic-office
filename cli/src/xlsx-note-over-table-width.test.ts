@@ -72,9 +72,11 @@ describe("a long line over a table's narrow column, cut off by a cell on its row
 });
 
 describe("a text cut off that is told the width that shows it", () => {
-  it("in a row of the table", async () => {
+  it("in a row of the table, and of no wrap where that would break a word of it", async () => {
     const [line = ""] = await cut("A10: The harbour's own account", "B10: Quince Rowers", "C10: 12", "D10: 3");
-    expect(line).toMatch(/width \d+ shows it whole \(it is 8\): set A \d+ on format\.md's widths line, or wrap it$/u);
+    expect(line).toMatch(/width \d+ shows it whole \(it is 8\): set A \d+ on format\.md's widths line$/u);
+    const [short = ""] = await cut("A10: The slip's own bill", "B10: Quince Rowers", "C10: 12", "D10: 3");
+    expect(short).toMatch(/width \d+ shows it whole \(it is 8\): set A \d+ on format\.md's widths line, or wrap it$/u);
   });
 
   it("over a table, where a little more width shows it", async () => {
