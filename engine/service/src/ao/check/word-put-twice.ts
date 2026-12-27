@@ -5,6 +5,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { Piece, WBlock, WPara, WTable } from "../../core/index.ts";
 import { commentText } from "../../core/projection/blocks.ts";
+import { isToCome } from "./still-to-come.ts";
 import { cut, some, type Finding } from "./things.ts";
 import { wordRead, type TextPara, type WordRead } from "./word-read.ts";
 import { allWords } from "./word-tokens.ts";
@@ -127,9 +128,11 @@ function rowsOf(read: WordRead): Rows[] {
   });
 }
 
-/** Whether a column of a table told its rows apart. */
-const toldApart = (rows: Rows["rows"]): number[] =>
-  rows.length < ROWS ? [] : (rows[0] ?? []).flatMap((_, k) => (rows.every((r) => (r[k] ?? "") !== "") && new Set(rows.map((r) => r[k])).size === rows.length ? [k] : []));
+/** The first column of a table that told its rows apart; null for none. */
+function apartBy(rows: Rows["rows"]): number | null {
+  const by = rows.length < ROWS ? -1 : (rows[0] ?? []).findIndex((_, k) => rows.every((r) => (r[k] ?? "") !== "") && new Set(rows.map((r) => r[k])).size === rows.length);
+  return by < 0 ? null : by;
+}
 
 function rowsTwice(was: WordRead, now: WordRead): Finding[] {
   const olds = Map.groupBy(rowsOf(was), (t) => t.head);
@@ -137,8 +140,9 @@ function rowsTwice(was: WordRead, now: WordRead): Finding[] {
   return [...news].flatMap(([head, [table, ...others]]): Finding[] => {
     const [old, ...more] = olds.get(head) ?? [];
     if (head.replace(/[| ]/gu, "") === "" || table === undefined || old === undefined || others.length > 0 || more.length > 0) return [];
-    const by = toldApart(old.rows);
-    const rows = [...Map.groupBy(table.rows.filter((r) => by.some((k) => (r[k] ?? "") !== "") && r.filter((c) => c !== "").length > 1), (r) => r.join(" | "))];
+    const by = apartBy(old.rows);
+    const isTold = (r: readonly string[]): boolean => by !== null && (r[by] ?? "") !== "" && !isToCome(r[by] ?? "", old.rows.map((o) => o[by] ?? ""));
+    const rows = [...Map.groupBy(table.rows.filter((r) => isTold(r) && r.filter((c) => c !== "").length > 1), (r) => r.join(" | "))];
     const twice = rows.flatMap(([words, all]) => (all.length > 1 && !BLANK.test(words) ? [words] : []));
     if (twice.length === 0) return [];
     const one = twice.length === 1;

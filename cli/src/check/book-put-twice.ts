@@ -1,8 +1,9 @@
 // Rows that a change put into a list twice, as a script leaves them that ran once more on what it had written, and a new
 // sheet that stands there twice, "Summary" and "Summary1". The totals count such rows twice, and each of them looks right.
 // Said of a list only where a column of it told its rows apart before, its first one or one of words, and only of rows
-// that fill it in: four hires of one kind whose numbers are still to come are four.
-import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
+// that fill it in: four hires of one kind whose numbers are still to come are four, whether those cells are empty or say
+// "TBC".
+import { isToCome, sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { isFilled } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel } from "@agentic-office/service/core/sml";
 import { rowsListed } from "./book-places.ts";
@@ -27,10 +28,15 @@ function rowsAgain(runs: readonly PutRows[]): (readonly [row: number, first: num
   const cols = Array.from({ length: right - left + 1 }, (_, k) => left + k);
   const apart = cols.find((c) => (c === left || list.every((r) => sheet.cells.get(r, c)?.input.kind === "text")) && list.every((r) => isTyped(sheet.cells.get(r, c))) && new Set(list.map((r) => holds(sheet.cells.get(r, c)))).size === list.length);
   if (apart === undefined) return [];
+  const others = list.map((r) => holds(sheet.cells.get(r, apart)));
+  const waits = (row: number): boolean => {
+    const v = sheet.cells.get(row, apart)?.input;
+    return v?.kind === "text" && isToCome(v.s, others);
+  };
   const put = new Set(runs.flatMap((r) => Array.from({ length: r.last - r.first + 1 }, (_, k) => r.first + k)));
   const first = new Map<string, number>();
   return [...new Set([...list, ...put])].toSorted((a, b) => a - b).flatMap((row) => {
-    if (!isTyped(sheet.cells.get(row, apart)) || cols.filter((c) => isTyped(sheet.cells.get(row, c))).length < TYPED) return [];
+    if (!isTyped(sheet.cells.get(row, apart)) || waits(row) || cols.filter((c) => isTyped(sheet.cells.get(row, c))).length < TYPED) return [];
     const words = cols.map((c) => holds(sheet.cells.get(row, c))).join("|");
     const above = first.get(words);
     if (above === undefined) first.set(words, row);

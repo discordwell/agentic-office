@@ -80,6 +80,7 @@ export { recordsAnew } from "./word-refused.ts";
 export { emptied, type Emptied } from "./word-emptied.ts";
 export { struckBack } from "./word-struck-back.ts";
 export { pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
+export { isToCome } from "./still-to-come.ts";
 export { isTold } from "./told.ts";
 export { untrueFindings, cut, listed, saysGone, some, type Finding } from "./things.ts";
 export { unseenWords, type Unseen } from "./word-unseen.ts";

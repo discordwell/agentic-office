@@ -41,8 +41,13 @@ it("names the new rows of a list that say in every cell what others of it say, w
 it("does not name like rows in a list that had such, in one whose rows nothing told apart, or where what tells them apart is still to come", async () => {
   const had = [...TICKETS, ...TICKETS.slice(4)];
   expect(await said(ledger([...had, ...NEW, ...NEW]), ledger(had))).toEqual([]);
-  const pumps: Row[] = [["", 46120, "Bilge pump", 80], ["", 46120, "Bilge pump", 80]];
-  expect(await said(ledger([...TICKETS, ...pumps]), ledger(TICKETS))).toEqual([]);
+  const pumps = (ticket: string): Row[] => [[ticket, 46120, "Bilge pump", 80], [ticket, 46120, "Bilge pump", 80]];
+  for (const ticket of ["", "TBC", "New ticket"]) expect(await said(ledger([...TICKETS, ...pumps(ticket)]), ledger(TICKETS))).toEqual([]);
+  // In a list whose rows go by names, "Vacant" is none.
+  const named = (names: readonly string[]): string => ledger(names.map((name) => [name, 46120, "Warden", 80]));
+  const wardens = ["Tern", "Alder", "Heron", "Kelpie", "Osprey"];
+  expect(await said(named([...wardens, "Vacant", "Vacant"]), named(wardens))).toEqual([]);
+  expect(await said(named([...wardens, "Curlew", "Curlew"]), named(wardens))).toHaveLength(1);
   const unnumbered = (rows: readonly Row[]): Row[] => rows.map(([, , what, cost]) => ["Yard", 46101, what, cost]);
   expect(await said(ledger(unnumbered([...TICKETS, ...NEW, ...NEW])), ledger(unnumbered(TICKETS)))).toEqual([]);
 });
@@ -106,6 +111,8 @@ it("names a table's row that stands in it twice, where no two were the same", as
     '- the table "Day | Who opens": a row stands in it twice, where no two of its rows were the same: "Saturday | Wilf". Take one of the two out.',
   ]);
   expect(await said(rules("", [...DAYS, ["Saturday", "Wilf"], ["Sunday", "Wilf"]]), rules(""))).toEqual([]);
+  // Two days more that nobody has named yet are two.
+  for (const day of ["TBC", ""]) expect(await said(rules("", [...DAYS, [day, "Wilf"], [day, "Wilf"]]), rules(""))).toEqual([]);
 });
 
 const HERS = 'w:author="Ines Tolvard" w:date="2026-11-20T09:00:00Z"';
