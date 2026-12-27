@@ -8,6 +8,7 @@ import { functionName, type FormulaNode, type Tokens } from "../../core/formula/
 import { valueOf } from "../../core/regions/index.ts";
 import type { CellModel, WorkbookModel } from "../../core/sml/index.ts";
 import { treesIn } from "./book-lookups.ts";
+import { wordsBeside } from "./label-says.ts";
 import type { Finding } from "./things.ts";
 
 type Cells = (sheet: string, cells: readonly CellAt[]) => string;
@@ -19,6 +20,8 @@ const WEEKS = ["su mo tu we th fr sa", "so mo di mi do fr sa", "di lu ma me je v
 const QUARTER = /(?:INT\(MONTH\((?<a>[^()]+)\)\/3\)|(?:ROUNDDOWN|TRUNC)\(MONTH\((?<b>[^()]+)\)\/3(?:,0)?\)|QUOTIENT\(MONTH\((?<c>[^()]+)\),3\))\+1(?!\d)/iu;
 const YEARS = /^YEAR\((?:TODAY|NOW)\(\)\)-YEAR\((?<born>[^()]+)\)$/iu;
 const AGE = /(?<!\p{L})(?:age|aged|how old|alter|âge|edad|leeftijd|alder)(?!\p{L})/iu;
+/** A label that names a day before the weekend means these days themselves: "Friday and Saturday". */
+const NIGHTS = /(?<!\p{L})(?:fri(?:day)?s?|thu(?:rsday)?s?|freitags?|donnerstags?|vendredi|jeudi)(?!\p{L})/iu;
 const [DAY, EPOCH] = [86_400_000, Date.UTC(1899, 11, 30)];
 
 const nodes = (n: FormulaNode): FormulaNode[] => [n, ...childrenOf(n).flatMap(nodes)];
@@ -101,8 +104,9 @@ export function daysOff(model: WorkbookModel, isNew: (c: CellModel) => boolean, 
     if (quarter !== null && of !== undefined) return [{ cell, cells, said: { why: "quarter", seen: `\`${quarter[0]}\` puts March, June and September into the quarter after their own, and December into a fifth`, fix: `Write ROUNDUP(MONTH(${of})/3,0)` } }];
     const born = YEARS.exec(tight)?.groups?.["born"];
     if (born !== undefined && AGE.test(headOver(cell))) return [{ cell, cells, said: { why: "age", seen: `\`=${t.text}\` counts the years alone, and gives a year too many to all whose birthday is still to come this year`, fix: `Write DATEDIF(${born},TODAY(),"Y")` } }];
+    const isNights = NIGHTS.test(headOver(cell)) || cell.formula?.refs.some((r) => { const on = r.kind === "cell" ? sheets.get(r.sheet ?? cell.at.sheet) : undefined; return r.kind === "cell" && on !== undefined && NIGHTS.test(wordsBeside(on, { row: r.range.top, col: r.range.left })); }) === true;
     for (const n of nodes(root)) {
-      const amiss = weekdays(n, t) ?? monthCut(n, t, cell.at);
+      const amiss = (isNights ? null : weekdays(n, t)) ?? monthCut(n, t, cell.at);
       if (amiss !== null) return [{ cell, cells, said: amiss }];
     }
     return [];

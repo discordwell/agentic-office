@@ -39,6 +39,18 @@ it("names a weekend that is Friday and Saturday", async () => {
   expect(await said("Weekend?", 'IF(WEEKDAY(A2,2)>5,"yes","no")', 'IF(OR(WEEKDAY(A3)=1,WEEKDAY(A3)=7),"yes","no")', 'IF(WEEKDAY(A4)>1,"yes","no")')).toEqual([]);
 });
 
+it("says nothing of Friday and Saturday where the heading or the rate it takes is called so", async () => {
+  expect(await said("Friday or Saturday night?", 'IF(WEEKDAY(A2)>5,"yes","no")')).toEqual([]);
+  const rated = async (label: string): Promise<string[]> => {
+    const s = new XSheet("Hires");
+    s.line(1, 1, [{ v: "Day" }, { v: "Rate" }, null, { v: label }, { v: 60 }]);
+    s.line(2, 1, [{ v: 47851, s: { numFmt: "d mmm yyyy" } }, { f: "IF(WEEKDAY(A2)>=6,$E$1,45)", v: 60 }]);
+    return (await runAo(["check", bookFile("Hires.xlsx", [s])], { PATH: "" })).text.split("\n").filter((l) => l.includes("WEEKDAY"));
+  };
+  expect(await rated("Friday and Saturday")).toEqual([]);
+  expect(await rated("Weekend")).toHaveLength(1);
+});
+
 it("names a quarter that begins with March", async () => {
   expect(await said("Quarter", '"Q"&(INT(MONTH(A2)/3)+1)')).toEqual(['- sheet "Hires", E2: `INT(MONTH(A2)/3)+1` puts March, June and September into the quarter after their own, and December into a fifth. Write ROUNDUP(MONTH(A2)/3,0).']);
   expect(await said("Quarter", '"Q"&(INT((MONTH(A2)-1)/3)+1)', "ROUNDUP(MONTH(A3)/3,0)", "INT(MONTH(A4)/3)+10")).toEqual([]);
