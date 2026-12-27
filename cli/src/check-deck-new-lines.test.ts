@@ -62,3 +62,11 @@ it("names a row put into a table without the look of the rows beside it, and not
   expect(await said(table(...BOATS, [["Teal", "West"], true]), table(...BOATS))).toEqual([]);
   expect(await said(table([["All boats", "In May"], false], ...BOATS.slice(1)), table(...BOATS.slice(1)))).toEqual([]);
 });
+
+it("takes lines that a few bold words lead for plain ones", async () => {
+  const led = (...lines: readonly (readonly [lead: string, rest: string])[]): Uint8Array =>
+    deck({ kind: "shape", name: "Needs", textBox: true, box: box(1, 2, 7, 3), body: { paras: lines.map(([lead, rest]) => ({ runs: [...(lead === "" ? [] : [{ text: lead, bold: true }]), { text: rest }] })) } });
+  const rows = [["Rowers: ", "two new ropes"], ["Guests: ", "a lamp at the far end"]] as const;
+  expect(await said(led(["", "The jetty has to have:"], ...rows), led(...rows))).toEqual([]);
+  expect(await said(led(["", "The jetty has to have:"], ["Rowers and guests", ""], ["Swimmers", ""]), led(["Rowers and guests", ""], ["Swimmers", ""]))).toEqual([expect.stringContaining('"The jetty has to have:" shows in Calibri 18 in')]);
+});

@@ -58,12 +58,13 @@ function heavyIn(deck: DeckModel, slide: SlideModel, { at, body }: Held): Look["
   return bold.every(Boolean) ? "all" : bold.some(Boolean) ? "some" : "none";
 }
 
-/** How the first words of a paragraph show; null where it has none. */
+/** How the first words of a paragraph show, bold only where all of it is: a few bold words may lead any line. Null where it has none. */
 export function paraLook(deck: DeckModel, slide: SlideModel, { at, body }: Pick<Held, "at" | "body">, k: number): Omit<Look, "heavy"> | null {
   const n = body.paragraphs[k]?.runs.findIndex((r) => r.kind === "text" && r.text.trim() !== "") ?? -1;
   const r = body.paragraphs[k]?.runs[n];
   if (r?.kind !== "text") return null;
-  const { face, sizePt, bold, color } = effectiveRun(deck, slide, at, k, n);
+  const { face, sizePt, color } = effectiveRun(deck, slide, at, k, n);
+  const bold = body.paragraphs[k]?.runs.every((x, i) => x.kind !== "text" || x.text.trim() === "" || effectiveRun(deck, slide, at, k, i).bold) === true;
   const { size, font, color: ink, bold: heavy } = r.props;
   const rest = `${face}${bold ? " bold" : ""} #${color.rgb}`;
   return { said: `${face} ${sizePt}${bold ? " bold" : ""} in #${color.rgb}`, sizePt, rest, own: [size, font, ink, heavy].some((x) => x !== undefined) };
@@ -120,10 +121,17 @@ export const wasLabel = (old: OpenDocument, now: OpenDocument, t: Both): boolean
 /** Whether new words kept the look of those before them but for their bold, which a script that sets size and colour anew leaves out. */
 const boldLost = (a: Look, b: Look): boolean => a.heavy === "all" && b.heavy === "none" && Math.abs(a.sizePt - b.sizePt) < SAME_PT && a.rest.replace(" bold", "") === b.rest;
 
+const lineWords = ({ body }: Held): string[] => body.paragraphs.map((p) => bodyWords({ ...body, paragraphs: [p] })).filter((w) => w !== "");
+/** Whether a text's first line was put in before the one that was the first and stands there still. */
+function isPutBefore(was: Held, now: Held): boolean {
+  const [[first], lines] = [lineWords(was), lineWords(now)];
+  return first !== undefined && lines[0] !== first && lines.includes(first);
+}
+
 /** How a text's first words showed and show, where they had a look of their own and have none now, or lost its bold alone. */
 export function ownLookLost(old: DeckModel, now: DeckModel, { slide, from, was, now: h }: Both): { readonly was: string; readonly now: string } | null {
   const [a, b] = [lookOf(old, from, was), lookOf(now, slide, h)];
-  if (a === null || b === null || !a.own) return null;
+  if (a === null || b === null || !a.own || isPutBefore(was, h)) return null;
   if (boldLost(a, b)) return { was: a.said, now: b.said };
   if (b.own || (Math.abs(a.sizePt - b.sizePt) < SAME_PT && a.rest === b.rest)) return null;
   return { was: a.said, now: b.said };
