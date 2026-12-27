@@ -176,6 +176,8 @@ function titleOfOther(c: Chart): Said | null {
   const at = (k: number): Line => ({ ...values, of: { ...values.of, area: values.down ? { ...values.of.area, left: k, right: k } : { ...values.of.area, top: k, bottom: k } } });
   const place = (l: Line): number => (l.down ? l.of.area.left : l.of.area.top);
   const own = new Set(c.drawn.map((d) => place(d.values)));
+  // "Units sold each month" says well what the columns of the months hold, beside the "Sold" that adds them up.
+  if (own.size > 1) return null;
   const first = Math.min(...own);
   const columns: number[] = [first];
   for (let k = first - 1; k >= 1 && words(heldAt(at(k), head)); k--) columns.unshift(k);

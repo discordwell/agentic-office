@@ -74,6 +74,7 @@ it("names a new chart whose bars, or whose series, have no names", async () => {
 it("names a new chart whose title says another column than it draws, and one of its columns that lies flat beside another", async () => {
   expect(await said({ title: "Oars by loft" })).toEqual([`${at("Oars by loft")}its title says "Oars", and it draws "Hulls" (B2:B5). Read its values from C2:C5, or say in its title what it draws.`]);
   expect(await said({ title: "Boats per loft, by oars" })).toEqual([]);
+  expect(await said({ title: "Oars in each half of the year", cols: ["B", "D"] })).not.toContainEqual(expect.stringContaining("its title says"));
   const both = "Hulls and dues by loft";
   expect(await said({ title: both, cols: ["B", "D"] })).toEqual([
     `${at(both)}"Hulls" goes to 21 and "Dues (£)" to 60,100 on one scale, so "Hulls" lies flat on the axis. Draw "Hulls" against a second axis, or in a chart of its own.`,
