@@ -12,7 +12,7 @@ const OWN = { font: { name: "Arial", size: 10 } };
 const row = (values: readonly (string | number)[], s: NonNullable<XCell["s"]> | null): XCell[] => values.map((v) => (s === null ? { v } : { v, s }));
 type Put = readonly (readonly [at: number, col: number, values: readonly (string | number)[], look: NonNullable<XCell["s"]> | null])[];
 /** Sheet "Fees", every cell in Arial 10, with what `more` puts on it. */
-function fees(more: Put = [], own: NonNullable<XCell["s"]> = OWN): XSheet {
+function fees(more: Put = [], own: NonNullable<XCell["s"]> | null = OWN): XSheet {
   const s = new XSheet("Fees");
   s.cols.push({ min: 1, max: 8, width: 22 });
   s.line(1, 1, row(["Berth", "Boat", "Fee"], own));
@@ -58,6 +58,12 @@ describe("ao check on new cells in a workbook's default typeface", () => {
     const whole = fees([], { font: { name: "Calibri", size: 11 } });
     expect(await faces([whole], [fees()])).toEqual([]);
     expect(await faces([whole, feed(null)], [fees()])).toEqual([]);
+  });
+
+  it("names a sheet that a program wrote anew, without the look that its cells had", async () => {
+    expect(await faces([fees([], null)], [fees()])).toEqual([
+      `- sheet "Fees", A1 to C6: these cells are in Calibri, the default of a cell with no look of its own, where the sheet was in Arial. ${SET}`,
+    ]);
   });
 
   it("leaves new rows of a list to the line that says so", async () => {

@@ -56,13 +56,17 @@ export function otherFaces(look: BookLook): Finding[] {
     // A sheet that somebody brought from another workbook has a look of its own.
     const bare = cells.filter((c) => (old === undefined ? c.xf === PLAIN : sizeOf(now, c.xf) === usual));
     if (cells.length < FEW || bare.length * 2 < cells.length) return [];
-    // Where none is left in the old typeface, all of them were set in another.
-    if (!(old === undefined ? now.model.sheets : [sheet]).some((s) => filled(s).some((c) => faceOf(now, c.xf) === own.face))) return [];
-    return [{ sheet, cells, own, isNew: old === undefined }];
+    // Where none is left in the old typeface and most have a look of their own, all of them were set in another; a
+    // program that writes a sheet anew leaves them without one.
+    const kept = (old === undefined ? now.model.sheets.filter((s) => from.has(s)) : [sheet]).flatMap(filled);
+    const isLeft = kept.some((c) => faceOf(now, c.xf) === own.face);
+    if (!isLeft && kept.filter((c) => c.xf !== PLAIN).length * 2 > kept.length) return [];
+    return [{ sheet, cells, own, isNew: old === undefined, isLeft }];
   });
   const [first] = on;
   if (first === undefined) return [];
-  const { sheet, cells, own, isNew } = first;
+  const { sheet, cells, own, isNew, isLeft } = first;
+  const others = isNew ? "the workbook" : isLeft ? "the rest of the sheet" : "the sheet";
   if (bareCols(look).some((f) => f.at.startsWith(`sheet "${sheet.name}"`) && f.seen.includes(`are in ${face}`))) return [];
   const more = on.length === 1 ? "" : `, and the same on ${on.length === 2 ? "one more sheet" : `${on.length - 1} more sheets`}`;
   const size = own.size === 0 || own.size === usual ? "" : `, and size ${own.size} where they are ${usual}`;
@@ -70,7 +74,7 @@ export function otherFaces(look: BookLook): Finding[] {
     {
       key: `other face ${sheet.name}`,
       at: isNew ? `sheet "${sheet.name}"` : cellsOn(sheet.name, cells.map((c) => c.at)),
-      seen: `${isNew ? "its cells" : "these cells"} are in ${face}, the default of a cell with no look of its own, where ${isNew ? "the workbook" : "the rest of the sheet"} is in ${own.face}${more}`,
+      seen: `${isNew ? "its cells" : "these cells"} are in ${face}, the default of a cell with no look of its own, where ${others} ${isLeft ? "is" : "was"} in ${own.face}${more}`,
       fix: `Set ${own.face} on them${size} (openpyxl: f = copy(cell.font); f.name = "${own.face}"; cell.font = f)`,
       rank: 3,
     },
