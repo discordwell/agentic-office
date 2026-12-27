@@ -157,7 +157,7 @@ describe("ao check on a deck against the deck as it was", () => {
       ),
     );
     expect(await findings(deck, lined)).toEqual([
-      '- the chart: "Pots a kiln" was drawn as a line over the others and is drawn as a column like them now. Draw it as a line, in a plot of its own on the same axes.',
+      '- the chart: "Pots a kiln" was drawn as a line over the others and is drawn as a column like them now. Draw it as a line, in a plot of its own on the same axes, unless columns were asked for.',
     ]);
     expect(await findings(lined, deck)).toEqual([]);
   });
