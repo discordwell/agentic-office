@@ -222,6 +222,12 @@ const saysQuoted = (note: string, reply: string): boolean => {
   return words.length >= IN_A_ROW && words.some((_, k) => k + IN_A_ROW <= words.length && said.includes(` ${words.slice(k, k + IN_A_ROW).join(" ")} `));
 };
 
+/** "I changed it to £705,000" says that nothing is left to do; not "neither was changed", nor "both need changing". */
+const CHANGED = /(?<!\b(?:not|never|neither|need|needs|be)(?: \w+)? |n['’]t (?:\w+ )?)\b(?:chang|correct|updat|rais|lower|adjust|amend|mend|fix)ed\b/iu;
+/** Whether a line of a reply says that a total still says the one figure, and gives the other that its rows come to. */
+const saysApart = ([says, comes]: readonly [string, string], reply: string): boolean =>
+  reply.split("\n").some((l) => saysAll(`${says}|${comes}`, l) && !CHANGED.test(l) && sentences(l).some((s) => saysAll(says, s) && KEEPS.test(s)));
+
 /** By what a finding's key starts with, whether the reply says of the rest what the finding says. */
 const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: readonly Thing[]) => boolean])[] = [
   ["gone ", saysGone],
@@ -253,8 +259,9 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: rea
 ];
 
 /** Whether `reply` tells the person already what the finding or the fault with this key says. */
-export const isTold = ({ key, rows, gone }: Pick<Finding, "key" | "rows" | "gone">, reply: string): boolean =>
+export const isTold = ({ key, rows, gone, apart }: Pick<Finding, "key" | "rows" | "gone" | "apart">, reply: string): boolean =>
   (rows !== undefined && saysLacking(rows, reply)) ||
+  (apart !== undefined && saysApart(apart, reply)) ||
   TOLD.some(([start, says]) => {
     const said = key.replace(/^untrue /u, "");
     return said.startsWith(start) && says(said.slice(start.length), reply, gone);

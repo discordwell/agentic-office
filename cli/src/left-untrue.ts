@@ -82,11 +82,11 @@ function foundBy(kept: string | null, own: () => string, find: (found: string) =
 /** What stands in a receipt where the reading of the changes stopped on an error: the file is written, and as good as it would be. */
 const unread = (error: unknown): string => `ao could not read whether this save left other words of the file untrue: look at those that tell of what you changed. The error, a fault of ao's own: ${inOneLine(error)}`;
 
-const faultOf = ({ line, always: _, ...u }: Untrue, named: boolean): StillFault => ({
-  ...u,
-  key: `untrue ${u.key}`,
-  named,
+const faultOf = ({ key, at, seen, fix, rank, line, figures, apart, agree }: Untrue, named: boolean): StillFault => ({
+  ...{ key: `untrue ${key}`, at, seen, fix: agree ?? fix, rank, named },
   ...(line === "" ? {} : { line }),
+  ...(figures === undefined ? {} : { figures }),
+  ...(apart === undefined ? {} : { apart }),
 });
 
 /** What one save left untrue, of which no save before it said anything. */
@@ -122,8 +122,7 @@ export function leftUntrue(
   );
   const next = before.next?.(found) ?? found;
   writeJson(recordIn(p), { version: versionAt(p.file), session, found: next, told: [...told] });
-  const faults = all.map((u) => faultOf(u, told.has(u.key)));
-  return { lines, still: all.filter((u) => saidBefore.has(u.key)).map((u) => u.at), faults };
+  return { lines, still: all.filter((u) => saidBefore.has(u.key)).map((u) => u.at), faults: all.map((u) => faultOf(u, told.has(u.key))) };
 }
 
 const unseenIn = (bytes: Uint8Array): Place[] => {

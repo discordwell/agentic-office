@@ -36,6 +36,9 @@ export interface StillFault {
   /** Its line in the receipt of the save that found it. */
   readonly line?: string | undefined;
   readonly watch?: Watch | undefined;
+  /** Of a total that does not work out, as of a finding of ao check: its figures, and what it says beside what its rows come to. */
+  readonly figures?: readonly string[] | undefined;
+  readonly apart?: readonly [says: string, comes: string] | undefined;
 }
 
 const WatchSchema = z.strictObject({ kind: z.string(), sheet: z.string(), cells: z.array(z.string()), found: z.string() });
@@ -48,6 +51,8 @@ const FaultSchema: Schema<StillFault> = z.strictObject({
   named: z.boolean(),
   line: z.optional(z.string()),
   watch: z.optional(WatchSchema),
+  figures: z.optional(z.array(z.string())),
+  apart: z.optional(z.tuple([z.string(), z.string()])),
 });
 const RecordSchema = z.strictObject({
   version: z.string(),

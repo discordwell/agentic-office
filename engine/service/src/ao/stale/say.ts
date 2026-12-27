@@ -56,6 +56,8 @@ export interface Untrue {
   readonly always?: boolean;
   /** Of a total that is no sum any more, the figures the work wrote, with the total: no fault where they were given so. */
   readonly figures?: readonly string[];
+  /** Of a total that is no sum any more, what it says and what its rows come to: a reply that leaves the one beside the other says as much. */
+  readonly apart?: readonly [says: string, comes: string];
   /** Of a long figure that the file had in both places: what to do where nothing says which of the two is right. */
   readonly agree?: string;
 }
@@ -171,14 +173,14 @@ function sumUntrue({ place, column, shows, adds, rows: [first, last], isPart, fi
   const [from, to] = isPart && top === end ? [labelIn(first), labelIn(last)].map((l) => `"${l.trim()}"`) : [top, end];
   const rows = from === to ? "the rows above it" : `the rows from ${from} to ${to}`;
   const was = `was the sum of ${rows} and no longer is: they add up to ${adds}`;
-  return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.`, figures };
+  return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.`, figures, apart: [shows, adds] };
 }
 
 function leftUntrue({ place, column, shows, of: [x, y], by, makes, rows, figures }: Unleft): Untrue {
   const at = where({ place, at: place.text.lastIndexOf(shows), text: shows }, column);
   const [a, b] = rows.map((r) => `"${labelIn(r).trim()}"`);
   const was = by === "less" ? `was ${a} less ${b} and no longer is: ${x} less ${y} makes ${makes}` : `was ${a} and ${b} together and no longer is: ${x} and ${y} make ${makes}`;
-  return { key: `sum of two ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.`, figures };
+  return { key: `sum of two ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.`, figures, apart: [shows, makes] };
 }
 
 function unsharedUntrue({ rows: [first, last], column, adds, now, places }: Unshared): Untrue {

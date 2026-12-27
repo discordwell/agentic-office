@@ -95,10 +95,10 @@ const READING_MS = 4000;
  * What a check found, less each total that does not work out and whose figures all stand in one file that was given: who
  * gave them so meant them so. `olds`: what the file is held against, which is no such file.
  */
-export async function lessGiven(found: readonly Finding[], olds: readonly Uint8Array[], env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Finding[]> {
+export async function lessGiven<T extends { readonly figures?: readonly string[] | undefined }>(found: readonly T[], olds: readonly Uint8Array[], env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly T[]> {
   const totals = found.filter((f) => (f.figures ?? []).length > 0);
   if (totals.length === 0) return found;
-  const given = new Set<Finding>();
+  const given = new Set<T>();
   const until = performance.now() + Math.min(READING_MS, limit.left() / 2);
   for await (const numbers of givenNumbers(olds, env, limit)) {
     for (const f of totals) if (allIn(f.figures ?? [], numbers)) given.add(f);

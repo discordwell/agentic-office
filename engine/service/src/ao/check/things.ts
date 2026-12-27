@@ -200,6 +200,8 @@ export interface Finding {
   readonly rank: 0 | 1 | 2 | 3;
   /** The figures of a total that does not work out: no fault where all of them were given so. */
   readonly figures?: readonly string[];
+  /** What a total says, and what its rows come to. */
+  readonly apart?: readonly [says: string, comes: string] | undefined;
   /** The numbers it says are typed where a formula belongs: no fault where the request gave all of them. */
   readonly typed?: readonly number[];
   /** The paper that a file has now, where another paper is all it tells: no fault where the request named it. */
@@ -232,7 +234,7 @@ const ASKED = /^(?:standing|made|behind) /u;
 
 /** Things a change left untrue elsewhere, as findings; each under the key a save gives it, so it is said once. */
 export const untrueFindings = (all: readonly (Omit<Finding, "rank"> & { readonly rank: number; readonly agree?: string })[]): Finding[] =>
-  all.filter((u) => !ASKED.test(u.key) || u.agree !== undefined).map((u) => ({ key: `untrue ${u.key}`, at: u.at, seen: u.seen, fix: u.agree ?? u.fix, rank: u.rank <= 1 ? 1 : u.rank === 2 ? 2 : 3, ...(u.figures === undefined ? {} : { figures: u.figures }) }));
+  all.filter((u) => !ASKED.test(u.key) || u.agree !== undefined).map((u) => ({ key: `untrue ${u.key}`, at: u.at, seen: u.seen, fix: u.agree ?? u.fix, rank: u.rank <= 1 ? 1 : u.rank === 2 ? 2 : 3, ...(u.figures === undefined ? {} : { figures: u.figures }), ...(u.apart === undefined ? {} : { apart: u.apart }) }));
 
 /** How like two things' words are for one to be the other changed. */
 const LIKE = 0.5;

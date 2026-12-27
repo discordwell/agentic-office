@@ -7,6 +7,7 @@ import { plural } from "@agentic-office/contracts/view";
 import type { Paths } from "@agentic-office/host/state";
 import { isTold } from "@agentic-office/service/ao/check";
 import { checkDue, noteChecked, NOTHING, type Due } from "./check/due.ts";
+import { lessGiven } from "./check/given.ts";
 import { findingLines, LATER } from "./check/say.ts";
 import type { TurnEnd } from "./check/turn-end.ts";
 import { sessionId } from "./sessions.ts";
@@ -88,7 +89,7 @@ function foundText(name: string, { found, old, later }: Due, also: boolean): str
 
 /** What is due of one file but its pages, as lines, and how the work goes on; none where nothing is. */
 async function dueText(p: Paths, name: string, session: string | null, { first, end, receipt = "", edited = false, reply = "", turn }: Say, at: At): Promise<string[]> {
-  const faults = faultsDue(p, session).filter((f) => !isTold(f, reply));
+  const faults = await lessGiven(faultsDue(p, session).filter((f) => !isTold(f, reply)), [], at.env, at.limit);
   // Edits no save took make another file of it, which its save's hand-over looks at. A check that fails says nothing.
   const check = edited ? NOTHING : await checkDue(p, session, at.env, at.limit).catch(() => NOTHING);
   const known = new Set(faults.map((f) => f.key));
