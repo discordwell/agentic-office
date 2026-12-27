@@ -154,6 +154,26 @@ describe("an empty band", () => {
   });
 });
 
+describe("a new list in a deck whose own lists are as short", () => {
+  afterEach(removeCopies);
+
+  it("is not asked to fill its slide, and one in a deck with a single such list is", async () => {
+    const list = (title: string, ...lines: readonly string[]): string => `# slide · layout "Title and Content"\ntitle: ${title}\ncontent:\n${lines.map((l) => `  • ${l}\n`).join("")}`;
+    const said = async (own: readonly string[]): Promise<boolean> => {
+      const { file } = await newDeck(...own);
+      const theirs = written("Orchard.pptx", readFileSync(file));
+      expect((await ao("open", theirs)).exit).toBe(0);
+      writeFileSync(join(`${theirs}.ao`, "slides", "09a.md"), list("What we pick", "Quinces in the south field", "Medlars by the wall"));
+      const { exit, text } = await ao("save", theirs);
+      expect(exit).toBe(0);
+      return text.includes("stand empty for a third");
+    };
+    const [first, second] = [list("What we plant", "Quinces in the south field", "Medlars by the wall"), list("What we sell", "Jars at the gate", "Crates to the town")];
+    expect(await said([first, second])).toBe(false);
+    expect(await said([first])).toBe(true);
+  });
+});
+
 describe("a slide left emptier", () => {
   afterEach(removeCopies);
 

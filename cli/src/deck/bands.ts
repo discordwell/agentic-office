@@ -261,8 +261,27 @@ export interface Bands {
   readonly stood: ReadonlySet<string>;
 }
 
-export function bandLines(base: DeckBase, disk: Layout, touched: ReadonlySet<string>, before: InkBefore): Bands {
+/** Whether a slide's content is lines of words alone, in one place or in two side by side. */
+function isListed(disk: Layout, file: string): boolean {
+  const { pieces } = parseSlide(disk.files.get(file)?.text ?? "", knownOf(disk.base), disk.base.layouts);
+  const [left, right] = ["left", "right"].map((name) => pieces.find((p) => p.label === name));
+  return [contentOf(pieces), left !== undefined && right !== undefined ? left : null].some((p) => p !== null && p.paras.length > 0 && p.rows.length === 0 && p.chart === null);
+}
+/** Lists of a deck that stand so before a new one that does is as its author has them, and how much emptier it may be. */
+const [AS_THEIRS, NO_MORE] = [2, 0.05];
+/** The largest share of its content area's height that a slide leaves bare in one stretch. */
+function barest([top = 0, foot = 0, ...ink]: readonly number[]): number {
+  const ends = [top, ...ink, foot];
+  return foot <= top ? 0 : Math.max(...ends.flatMap((y, k) => (k % 2 === 0 ? [(ends[k + 1] ?? y) - y] : []))) / (foot - top);
+}
+
+/** `opened`: whether a piece, by its anchor, stood in the deck at ao open. */
+export function bandLines(base: DeckBase, disk: Layout, touched: ReadonlySet<string>, before: InkBefore, opened: (piece: string) => boolean = () => false): Bands {
   const [asFull, stood] = [new Set<string>(), new Set<string>()];
+  const theirs = disk.base.slides
+    .filter((s) => !touched.has(s.anchor) && disk.bands.get(s.anchor)?.said != null && [...byAnchor(disk.files.get(s.file)?.text ?? "", disk.base).keys()].some(opened) && isListed(disk, s.file))
+    .map((s) => barest(disk.bands.get(s.anchor)?.ink ?? []));
+  const usual = theirs.length < AS_THEIRS ? 0 : Math.max(...theirs) + NO_MORE;
   const said = disk.base.slides.flatMap((s) => {
     if (!touched.has(s.anchor)) return [];
     const band = disk.bands.get(s.anchor);
@@ -270,7 +289,8 @@ export function bandLines(base: DeckBase, disk: Layout, touched: ReadonlySet<str
     const less = band === undefined ? shaped : emptier(before(s.anchor), band.ink, shaped ? LESS : BARED);
     if (!less) stood.add(s.anchor);
     if (!shaped || band === undefined || band.said === null) return [];
-    if (less) return [{ anchor: s.anchor, line: `- ${s.file}: ${band.said}${filledBy(disk, s.file, band.ink)}` }];
+    const isUsual = before(s.anchor) === undefined && band.ink.length > 2 && barest(band.ink) <= usual && isListed(disk, s.file);
+    if (less && !isUsual) return [{ anchor: s.anchor, line: `- ${s.file}: ${band.said}${filledBy(disk, s.file, band.ink)}` }];
     asFull.add(s.anchor);
     return [];
   });

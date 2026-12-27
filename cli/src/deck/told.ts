@@ -25,7 +25,7 @@ import { crowdedLines } from "./chart-crowd.ts";
 import { chartFitLines } from "./chart-fit.ts";
 import type { FolderDiff } from "./diff-deck.ts";
 import { faintByTheme } from "./faint.ts";
-import { flagFiles, heldAtOpen } from "./faults.ts";
+import { flagFiles, heldAtOpen, ownAtOpen } from "./faults.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 import { footToldLines } from "./foot-told.ts";
 import type { Already, Respelled } from "./held.ts";
@@ -105,8 +105,9 @@ export function told(
   },
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
   const own = languagesTold(p.file, ownTold(figuresTold(groundsTold(x.sent), base, layout), layout));
+  const atOpen = ownAtOpen(p);
   const settled = new Set([...x.touched].filter((a) => !x.filling.has(a)));
-  const bands = x.failed.length > 0 ? { said: [], asFull: new Set<string>(), stood: new Set<string>() } : bandLines(base, layout, settled, x.ink);
+  const bands = x.failed.length > 0 ? { said: [], asFull: new Set<string>(), stood: new Set<string>() } : bandLines(base, layout, settled, x.ink, (a) => atOpen?.signs.has(a) === true);
   const onPieces = newFlags(
     new Map(flagFiles(base).map((s) => [s.anchor, base.files[s.file] ?? ""] as const)),
     new Map(
