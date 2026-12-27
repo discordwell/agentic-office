@@ -16,6 +16,12 @@ const OTHERS = 3;
 
 const numberOf = (c: CellModel): number | null => (c.formula === null && c.input.kind === "number" ? c.input.n : null);
 
+/** Whether two other figures of its row make it: sales of 200 on a cost of 40 are 500% of it. */
+function isMade(sheet: SheetModel, c: CellModel): boolean {
+  const others = sheet.cells.row(c.at.row).flatMap((x) => (x === c ? [] : (numberOf(x) ?? [])));
+  return others.some((a) => others.some((b) => b !== 0 && Math.abs(a / b - (numberOf(c) ?? 0)) < 1e-9));
+}
+
 function wholeOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefined): CellModel[] {
   const cells = sheet.cells.rowNumbers().flatMap((r) => sheet.cells.row(r).filter((c) => numberOf(c) !== null && formatKind(codeOf(model, c)) === "percent"));
   if (cells.length === 0) return [];
@@ -27,7 +33,7 @@ function wholeOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | unde
     const amounts = fresh.map((c) => numberOf(c) ?? 0);
     const isWhole = amounts.every((n) => n >= 1 && Number.isInteger(n / STEP)) && Math.max(0, ...amounts) >= MOST;
     const enough = fresh.length >= CELLS || others.length >= OTHERS;
-    return isWhole && enough && others.every((c) => Math.abs(numberOf(c) ?? 0) <= 1) ? fresh : [];
+    return isWhole && enough && !fresh.every((c) => isMade(sheet, c)) && others.every((c) => Math.abs(numberOf(c) ?? 0) <= 1) ? fresh : [];
   });
 }
 

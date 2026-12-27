@@ -28,6 +28,17 @@ it("names percents typed as whole numbers, with what they show and what to write
   ]);
 });
 
+it("says nothing of a share that two figures of its row make, sales of five times their cost", async () => {
+  const sales = (...rows: readonly (readonly [cost: number, sold: number, share: number])[]): string => {
+    const s = new XSheet("Sales");
+    s.line(1, 1, ["Glaze", "Cost", "Sold", "Of its cost"].map((v) => ({ v })));
+    rows.forEach(([cost, sold, share], k) => s.line(k + 2, 1, [{ v: `Glaze ${k + 1}` }, { v: cost }, { v: sold }, { v: share, s: { numFmt: "0%" } }]));
+    return bookFile("Sales.xlsx", [s]);
+  };
+  expect(await said(sales([40, 200, 5], [30, 180, 6], [20, 90, 4.5]))).toEqual([]);
+  expect(await said(sales([40, 200, 5], [30, 180, 10], [20, 90, 20]))).toEqual([expect.stringContaining("they hold percents typed as whole numbers")]);
+});
+
 it("says nothing of growth past 100%, nor of what the old workbook held", async () => {
   expect(await said(book([1.2, 2.35, 5.4, 0.8]), book(OLD))).toEqual([]);
   expect(await said(book([5, 10, 20, 12.5, 0.1]), book([5, 10, 20, 12.5]))).toEqual([]);
