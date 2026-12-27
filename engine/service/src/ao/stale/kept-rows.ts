@@ -96,7 +96,9 @@ export function agesUnkept(was: Table, now: Table): ColumnOff[] {
       const sum = (p: Place): number => Number(cellOf(p, b)) + Number(cellOf(p, a));
       const [year, ...more] = new Set(was.body.map(sum));
       if (was.body.length < ROWS || year === undefined || more.length > 0 || new Set(was.body.map((p) => cellOf(p, b))).size < ROWS) continue;
-      const off = now.body.filter((p) => sum(p) !== year);
+      const had = new Set(was.body.map((p) => p.id));
+      // A new child whose birthday is still to come is a year younger than her year of birth says.
+      const off = now.body.filter((p) => sum(p) !== year && (had.has(p.id) || sum(p) !== year - 1));
       const [place] = off;
       // All of them a year on: the table was brought up to date.
       if (place === undefined || (off.length > 1 && new Set(now.body.map(sum)).size === 1)) return [];

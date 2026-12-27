@@ -49,6 +49,11 @@ it("names places that no longer go by the points, and an age beside another year
   expect(await said(points, [3, 1, "35"])).toEqual([]);
   const crew: Rows = [["Name", "Born", "Age in 2031"], ["Ines", "1990", "41"], ["Tove", "1984", "47"], ["Per", "2001", "30"]];
   expect(await said(crew, [2, 1, "1986"])).toEqual([expect.stringContaining('"Born" and "Age in 2031" made 2031 in every row, and 1986 and 47 make 2033.')]);
+  // A new one may have her birthday still to come in the year; one more year is wrong, and so is one less where the row stood there.
+  const joined = async (age: string): Promise<string[]> => (await runAo(["check", file([...crew, ["Marta", "1995", age]]), "--against", file(crew)], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
+  expect(await joined("35")).toEqual([]);
+  expect(await joined("37")).toEqual([expect.stringContaining("and 1995 and 37 make 2032.")]);
+  expect(await said(crew, [2, 1, "1983"])).toEqual([expect.stringContaining("and 1983 and 47 make 2030.")]);
 });
 
 it("says nothing of numbers that never hung together", async () => {
