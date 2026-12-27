@@ -1,7 +1,8 @@
 // A lookup, or a sum by a test, whose two ranges begin a row or two apart: `INDEX(B2:B11, MATCH(x, A1:A11, 0))` gives
 // what stands in the row under the one it finds, and `SUMIF(C2:C11, x, D3:D12)` adds up other rows than those it picks.
 // Each figure looks like one of its kind. Where labels stand over their values, the row's own cell is empty: such a
-// formula reads the next row knowingly.
+// formula reads the next row knowingly, as `SUM(B3:INDEX(B3:B9, MATCH(x, A4:A9, 0)))` does, which adds up what stands
+// before the row it finds.
 import { formatA1, type CellAt, type RangeAt } from "@agentic-office/types";
 import { inner, Places } from "../../core/calc/index.ts";
 import { functionName, type FormulaNode } from "../../core/formula/index.ts";
@@ -17,6 +18,8 @@ const APART = 3;
 const [MOST, LEAST] = [0.8, 3];
 /** Rows looked at. */
 const LONG = 2000;
+/** A cell that is found as the end of a range. */
+const ENDS = /:\s*(?:INDEX|XLOOKUP)\(|\)\s*:/iu;
 
 interface Pair {
   /** The rows it picks by, and those it takes from. */
@@ -52,7 +55,7 @@ export function rangesApart(model: WorkbookModel, isNew: (c: CellModel) => boole
     const own = cells?.rowNumbers().filter((r) => r >= Math.max(by.top, from.top) && r <= Math.min(by.bottom, from.bottom)).slice(0, LONG).filter((r) => isFilled(cells.get(r, by.left))) ?? [];
     return own.length >= LEAST && own.filter((r) => isFilled(cells?.get(r, from.left))).length >= own.length * MOST;
   };
-  const found = callsIn(model, LOOKS, isNew).flatMap((c) =>
+  const found = callsIn(model, LOOKS, isNew).filter((c) => !ENDS.test(c.cell.formula?.stored ?? "")).flatMap((c) =>
     pairsOf(c, places).flatMap((p) => {
       const off = p.from.top - p.by.top;
       const isDown = p.by.left === p.by.right && p.by.top !== p.by.bottom && p.from.top !== p.from.bottom;

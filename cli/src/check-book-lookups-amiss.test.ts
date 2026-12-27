@@ -56,6 +56,10 @@ describe("ranges that begin a row apart", () => {
     expect(await said([punts(), cards, sheet("Ask", ["Punt", "Dues"], ["Tern", "Alder", "Heron"].map((v, k) => [{ v }, { f: `INDEX(Cards!$B$3:$B$7,MATCH(A${k + 2},Cards!$A$2:$A$6,0))`, v: "120" }]))], APART)).toEqual([]);
     expect(await said([punts(), bills((r) => `INDEX(Punts!$B$1:$B$${LAST},MATCH(A${r},Punts!$A$2:$A$${LAST},0)+1)`)], APART)).toEqual([]);
   });
+
+  it("are no fault where the row before the one found ends a range, as in a sum of all that stands above", async () => {
+    expect(await said([punts(), bills((r) => `SUM(Punts!$D$1:INDEX(Punts!$D$1:$D$${LAST - 1},MATCH(A${r},Punts!$A$2:$A$${LAST},0)))`)], APART)).toEqual([]);
+  });
 });
 
 describe("lookups that find nothing and show a 0", () => {
