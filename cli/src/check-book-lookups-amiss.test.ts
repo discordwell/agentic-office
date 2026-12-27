@@ -196,6 +196,7 @@ describe("bands of figures", () => {
   it("are no fault where the bound has its band, or where neither up nor down is meant", async () => {
     expect(await said([banded((r) => `IF(D${r}<80,"Low",IF(D${r}<120,"Mid","High"))`)], BANDS)).toEqual([]);
     expect(await said([banded((r) => `IF(D${r}>120,"Over",IF(D${r}<120,"Under","Even"))`)], BANDS)).toEqual([]);
+    expect(await said([banded((r) => `IF(E${r}<-50,"No more credit",IF(E${r}<0,"Owes",IF(E${r}>0,"In credit","Settled")))`)], BANDS)).toEqual([]);
   });
 });
 

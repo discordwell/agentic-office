@@ -40,7 +40,8 @@ export function bandsOpen(model: WorkbookModel, isNew: (c: CellModel) => boolean
       walk(root);
       return [...asked.values()].flatMap(({ at, by }) => {
         const held = valueAt(places.cell(at));
-        const ops = held?.kind === "number" && by.size >= BOUNDS ? by.get(held.n) : undefined;
+        // Under and over 0 are two states, and 0 is a third, "settled".
+        const ops = held?.kind === "number" && held.n !== 0 && by.size >= BOUNDS ? by.get(held.n) : undefined;
         return held?.kind !== "number" || ops === undefined || ops.size !== 2 || !ops.has("<") || !ops.has(">") ? [] : [{ cell, at, n: held.n, gives: valueAt(cell) }];
       });
     });
