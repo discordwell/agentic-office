@@ -14,9 +14,13 @@ import type { DeckLook } from "./parts.ts";
 /** A value a chart draws. `series`: null where it has one alone, which a sentence need not name. */
 interface Point {
   readonly series: string | null;
+  readonly measure: string;
   readonly category: string;
   readonly value: number;
 }
+
+/** What a series draws, by its name without its figures: "Dues 2030" and "Dues 2031" are one measure, "Dues" and "Members" two. */
+export const measureOf = (name: string | undefined): string => (name?.toLowerCase().match(/\p{L}+/gu) ?? []).join(" ");
 
 export const chartsOn = ({ doc }: DeckRead, s: SlideModel): { readonly piece: PieceModel; readonly read: ChartRead }[] =>
   every(s.pieces).flatMap((piece) =>
@@ -33,7 +37,7 @@ const pointsOf = ({ series }: ChartRead): Point[] =>
   series.flatMap((s) =>
     s.values.points.flatMap((value, k): Point[] => {
       const category = String(s.categories.points[k] ?? "").trim();
-      return typeof value !== "number" || category === "" ? [] : [{ series: series.length === 1 ? null : (s.name?.text.trim() ?? ""), category, value }];
+      return typeof value !== "number" || category === "" ? [] : [{ series: series.length === 1 ? null : (s.name?.text.trim() ?? ""), measure: measureOf(s.name?.text), category, value }];
     }),
   );
 
@@ -55,6 +59,8 @@ interface Stale {
   readonly point: Point;
 }
 
+const isSame = (a: Point, b: Point): boolean => a.series === b.series && a.measure === b.measure && a.category === b.category;
+
 /** The figures of a sentence that the old chart drew for a point it names, and the new one does for none that it names. A
  *  long figure tells its point by the category alone: "August was best, with 201 crates". */
 function staleIn(sentence: string, old: readonly Point[], now: readonly Point[]): Stale[] {
@@ -63,7 +69,7 @@ function staleIn(sentence: string, old: readonly Point[], now: readonly Point[])
   return figures.flatMap((f): Stale[] => {
     if (has.some((p) => gives(f, p.value))) return [];
     const was = had.filter((p) => (telling(f) || names(sentence, p.series)) && gives(f, p.value));
-    const point = has.find((p) => was.length === 1 && p.series === was[0]?.series && p.category === was[0]?.category);
+    const point = has.find((p) => was.length === 1 && was[0] !== undefined && isSame(p, was[0]));
     return point === undefined || point.category === f.text || figures.some((x) => gives(x, point.value)) ? [] : [{ text: f.text.trim(), point }];
   });
 }
@@ -82,7 +88,7 @@ function staleOf(sentence: string, old: readonly Point[], now: readonly Point[],
   return figures.flatMap((f): Stale[] => {
     if (!telling(f) || !things.has(f.of[0] ?? "") || now.some((p) => gives(f, p.value))) return [];
     const [was, ...others] = old.filter((p) => gives(f, p.value));
-    const point = now.find((p) => p.series === was?.series && p.category === was?.category);
+    const point = now.find((p) => was !== undefined && isSame(p, was));
     return point === undefined || others.length > 0 || figures.some((x) => gives(x, point.value)) ? [] : [{ text: f.text.trim(), point }];
   });
 }

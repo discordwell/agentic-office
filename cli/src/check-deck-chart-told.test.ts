@@ -65,6 +65,17 @@ it("names a sentence that gives a long figure of what the chart draws and names 
   for (const other of ["The most the yard sent out was 473 carts, and then 528 carts", "In May the yard could have sent out 473 carts"]) expect(await said({ text: other, carts }, { text: other, carts: old })).toEqual([]);
 });
 
+it("says nothing of a sentence that gives a total where the chart draws another measure now", async () => {
+  const chart = (name: string, values: readonly number[]): Uint8Array =>
+    smallDeck("Stables", [{ layout: "Title Only", pieces: [titleOf("What the carts brought in"), boxOf("Says", 1.6, "The gig brought in £2,100 last year", { size: 18 }), { kind: "chart", name: "Brought in", box: box(1, 2.6, 7, 4), chart: 0, alt: "Money by cart" }] }], [], [
+      { title: "", categories: ["Gig", "Dray", "Trap"], series: [{ name, values: [...values] }] },
+    ]);
+  const lines = async (now: Uint8Array): Promise<string[]> =>
+    (await runAo(["check", written("Stables.pptx", now), "--against", written("Stables, as it was.pptx", chart("Hire 2030", [2100, 1120, 980]))], { PATH: "" })).text.split("\n").filter((l) => l.includes("the chart on the slide"));
+  expect(await lines(chart("Hire a day", [23, 18, 20]))).toEqual([]);
+  expect(await lines(chart("Hire 2031", [2300, 1120, 980]))).toEqual([expect.stringContaining('it still says "£2,100", where the chart on the slide now draws 2300 for "Gig"')]);
+});
+
 it("names a chart that shows a program's name for a series, where the old one had real names and no slide speaks of series", async () => {
   const names = ["Series 1", "Series 2"] as const;
   expect(await said({ names }, {})).toEqual([expect.stringMatching(/^- slide 1: the chart shows "Series 1" and "Series 2", the name a program gives a series that nobody named\. Name each series by what it draws, /u)]);
