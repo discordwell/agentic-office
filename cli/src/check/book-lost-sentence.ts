@@ -70,8 +70,10 @@ export function lostSentences({ was, now }: BookLook): Finding[] {
   if (was === null) return [];
   // One that stood there before is a sentence of its own, however like it reads.
   const written = once(() => { const stood = new Set(textsOf(was.model)); return textsOf(now.model).filter((t) => !stood.has(t)); });
+  // A list's entry with a name in brackets, "Tar, 5 l [Black Swan]", stands in another row once the list was sorted anew.
+  const stands = once(() => new Set(textsOf(now.model)));
   return [...sheetsNow(was.model, now.model)].flatMap(([old, sheet]) =>
-    lostOn(old, sheet, now.model, written).map(
+    lostOn(old, sheet, now.model, written).filter(({ text }) => !stands().has(text)).map(
       ({ cell, text }): Finding => ({
         key: `sentence ${text}`,
         at: cellsOn(sheet.name, [cell.at]),

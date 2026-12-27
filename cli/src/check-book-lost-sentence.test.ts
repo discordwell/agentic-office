@@ -39,3 +39,14 @@ it("says nothing of a sentence filled in where it stands, said in another cell, 
   expect(await findings(form(HEAD, LOCKED, KEYS), form(HEAD, "14 November 2031", KEYS, filled))).toEqual([]);
   expect(await findings(form(HEAD, "Write the day the boathouse was locked, as [day month year]", KEYS), form(HEAD, "14 November 2031", KEYS))).toEqual([]);
 });
+
+it("leaves an entry of a list, a name in its brackets, that stands in another row now", async () => {
+  const [tar, oil] = ["Tar for the hull and the rudder, 5 l [Black Swan]", "Linseed oil, 1 l"];
+  const stores = (...of: readonly string[]): string => {
+    const s = new XSheet("Stores");
+    s.line(1, 1, [{ v: "Taken out" }, { v: "Store" }]);
+    of.forEach((v, k) => s.line(k + 2, 1, [{ v: 48000 - 1700 * k - 13 * of.length }, { v }]));
+    return bookFile("Stores.xlsx", [s]);
+  };
+  expect(await findings(stores(oil, tar, "Rope"), stores("Varnish", oil, tar, "Rope"))).toEqual([]);
+});
