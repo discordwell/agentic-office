@@ -12,6 +12,9 @@ const [GAP, THIN, SMALL] = [228_600, 50_800, 457_200];
 /** How many times as high as wide a line, or a dash of it, is. */
 const UPRIGHT = 4;
 const LABEL = 40;
+/** Whether a piece is drawn as a card, whose edge a line ends at as well further along. */
+const isCard = ({ outline, fill, style }: PieceModel): boolean => outline || (fill !== "none" && (fill !== "inherited" || (style?.fill ?? null) !== null));
+const reaches = (line: Seen, { piece: { box } }: Seen): boolean => line.mid >= box.x && line.mid <= box.x + box.w;
 const PT = 12_700;
 
 interface Seen {
@@ -75,6 +78,7 @@ export function offMark(was: DeckModel, now: DeckModel, before: (s: SlideModel) 
     const parted = tied.flatMap((t) => {
       const [label, mark] = [only(t.label), only(t.marks[0] as Seen)];
       if (label === undefined || mark === undefined || label.words === "" || kindOf(mark) !== t.kind || endAt(label, mark) !== t.end) return [];
+      if (t.kind === "line" && isCard(label.piece) && reaches(mark, label)) return [];
       const off = label.mid - mark.mid;
       // One that stands on another line or mark now went over to it.
       const isElsewhere = all.some((x) => x !== mark && kindOf(x) !== null && Math.abs(x.mid - label.mid) <= ON && endAt(label, x) !== null);

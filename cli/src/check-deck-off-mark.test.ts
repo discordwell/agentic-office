@@ -44,3 +44,9 @@ it("says nothing of labels that were all set to one side by the same step", asyn
   const row = (by: number): GPiece[] => [dot(40, 2), label(50, "3 May", 2 + by, 4.6), dot(41, 6), label(51, "9 June", 6 + by, 4.6)];
   expect(await said(row(0.5), row(0))).toEqual([]);
 });
+
+it("says nothing of a card whose line ends further along its edge, and names one whose line ends beside it", async () => {
+  const card = (x: number): GPiece => ({ kind: "shape", name: "Card 60", geom: "roundRect", box: box(x - 1.5, 4.15, 3, 0.5), fill: { rgb: "E6EEF2" }, body: { paras: [{ align: "ctr", runs: [{ text: "The slip", size: 14 }] }] } });
+  expect(await said([...dashes(3.1), card(4)], [...dashes(4), card(4)])).toEqual([]);
+  expect(await said([...dashes(2.3), card(4)], [...dashes(4), card(4)])).toEqual([expect.stringContaining('"The slip": it stood centred under its line')]);
+});
