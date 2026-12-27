@@ -68,8 +68,11 @@ const shown = (l: TextLine): boolean => !l.invisible && l.text.trim() !== "" && 
 
 /** What a line prints for a letter its font has not: ReportLab the black square of ZapfDingbats, which is a square in any other typeface. */
 const BOXES = /[\u25a0\ufffd]{2,}|\w[\u25a0\ufffd]|[\u25a0\ufffd]\w/u;
-const printsBoxes = (l: TextLine, faceOf: Faces): boolean =>
-  BOXES.test(l.text) && BOXES.test(l.spans.map((s) => (/dingbats/iu.test(faceOf(s.font).name) ? s.text : s.text.replaceAll("\u25a0", " "))).join(""));
+/** The same on a page that sets full squares beside open ones, "\u25a0\u25a0\u274f" for two parts in three: only those amid letters. */
+const AMID = /\ufffd{2,}|\w[\u25a0\ufffd]|[\u25a0\ufffd]\w/u;
+const RATED = /\u25a0 ?[\u274f-\u2752\u25a1]/u;
+const printsBoxes = (l: TextLine, faceOf: Faces, boxes: RegExp): boolean =>
+  boxes.test(l.text) && boxes.test(l.spans.map((s) => (/dingbats/iu.test(faceOf(s.font).name) ? s.text : s.text.replaceAll("\u25a0", " "))).join(""));
 
 /** The fonts that a file need not hold, which programs that draw on a page take by themselves. */
 const STANDARD = /^(?:Helvetica|Times|Courier)(?:$|-)/u;
@@ -88,6 +91,7 @@ function newLines(at: string, page: PageModel, old: PageModel | null, cutAt: boo
   const lines = page.lines.filter(shown);
   const fresh = lines.filter((l) => !had.has(l.text));
   const sideOf = edgeReached(page);
+  const boxes = lines.some((l) => RATED.test(l.text)) ? AMID : BOXES;
   return fresh.flatMap((l): Finding[] => {
     const said = `"${cut(l.text)}"`;
     const lost = lostSign(l, faceOf);
@@ -95,7 +99,7 @@ function newLines(at: string, page: PageModel, old: PageModel | null, cutAt: boo
     const one = (key: string, seen: string, fix: string): Finding => ({ key: `${key} ${at} ${l.text}`, at, seen, fix, rank: 1 });
     return [
       ...(side === null ? [] : [one("past", `${said} is cut off at the page's ${side} edge`, "Set it narrower, smaller or on two lines")]),
-      ...(printsBoxes(l, faceOf) ? [one("boxes", `${said} prints a box for each letter its font has not`, "Set it in a font that has these letters")] : []),
+      ...(printsBoxes(l, faceOf, boxes) ? [one("boxes", `${said} prints a box for each letter its font has not`, "Set it in a font that has these letters")] : []),
       ...(lost === null ? [] : [one("lostsigns", `${said} prints "${lost}" for signs its font has not`, "Set it in a font that has them (PyMuPDF: `insert_htmlbox`, or `fontname` with a `fontfile`)")]),
     ];
   });

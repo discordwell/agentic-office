@@ -55,6 +55,15 @@ describe("ao check on black squares", () => {
     const rated = `BT /F1 12 Tf 72 500 Td (Splicing ) Tj /F9 12 Tf (nnnn) Tj ET`;
     expect(await said("QuoitSymbol", rated)).toEqual([]);
   });
+
+  it("takes full squares beside open ones for so many parts done, and names one amid the letters of a word there", async () => {
+    const said = (draw: string): Promise<string[]> => findings(draw, "/Font << /F1 5 0 R /F9 6 0 R >>", [square("ZapfDingbats"), stream("", cmap(["<6E> <25A0>", "<6F> <274F>"], 1))]);
+    const row = (y: number, name: string, squares: string, end = ""): string => `BT /F1 12 Tf 72 ${y} Td (${name}) Tj /F9 12 Tf (${squares}) Tj /F1 12 Tf (${end}) Tj ET`;
+    const rated = `${row(500, "Splicing ", "nnno")} ${row(480, "Rowing ", "nnnn")}`;
+    expect(await said(rated)).toEqual([]);
+    expect(await said(`${rated} ${row(460, "Prze", "n", "d")}`)).toEqual([expect.stringContaining("Prze■d")]);
+    expect(await said(row(480, "Rowing ", "nnnn"))).toEqual([expect.stringContaining("prints a box for each letter its font has not")]);
+  });
 });
 
 describe("ao check on letters without a shape of their own", () => {
