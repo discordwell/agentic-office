@@ -42,8 +42,9 @@ describe("ao check on the header rows of a deck's tables", () => {
   });
 
   it("says nothing of a new table whose first column is marked in the row's stead", async () => {
-    const sideways = partsRewritten(deck(ALL, ["Fares", "Piers"]), (d) => d.slides.slice(2).map((s) => s.part), (xml) => xml.replace("<a:tblPr", '<a:tblPr firstCol="1"'));
-    expect(await checkLines(sideways, deck(["Fares", "Piers"], ["Fares", "Piers"]))).toEqual([]);
+    const olds = ALL.slice(0, 2);
+    const sideways = partsRewritten(deck(ALL, olds), (d) => d.slides.slice(2).map((s) => s.part), (xml) => xml.replace("<a:tblPr", '<a:tblPr firstCol="1"'));
+    expect(await checkLines(sideways, deck(olds, olds))).toEqual([]);
   });
 
   it("says nothing of a table whose first row is one caption over the names of its columns", async () => {
