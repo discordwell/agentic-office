@@ -112,7 +112,9 @@ function keepsTitle({ sheet, kin }: Next): Finding[] {
     if (c.at.row > HEAD || text === null || text !== textOf(from.cells.get(c.at.row, c.at.col))) return false;
     const [words, months] = [wordsOf(text), monthsIn(text)];
     const says = (w: string): boolean => words.includes(w) || monthsIn(w).some((m) => months.includes(m));
-    return old.length > 0 && old.every(says) && !own.some(says);
+    // One of a row of headings by number or by month, "Grade 1" to "Grade 5", is no title.
+    const isOneOf = sheet.cells.row(c.at.row).some((x) => x !== c && shapeOf(textOf(x) ?? "") === shapeOf(text));
+    return old.length > 0 && old.every(says) && !own.some(says) && !isOneOf;
   });
   return title === undefined ? [] : [{
     key: `names another sheet ${sheet.name}`,

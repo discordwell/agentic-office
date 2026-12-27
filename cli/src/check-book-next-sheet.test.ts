@@ -63,6 +63,18 @@ describe("ao check on a sheet put beside others of its kind", () => {
     expect(await two("Q2 bales checked", "The bales of Q2, by field")).toEqual([]);
   });
 
+  it("takes a heading for no title where it is one of a row of them by number", async () => {
+    const grades = (name: string, more: number): XSheet => {
+      const s = new XSheet(name);
+      s.line(1, 1, [{ v: "Field" }, ...[1, 2, 3, 4, 5].map((n) => ({ v: `Grade ${n}` }))]);
+      for (const [r, field] of FIELDS.entries()) s.line(2 + r, 1, [{ v: field }, ...[1, 2, 3, 4, 5].map((n) => ({ v: 7 * n + r + more }))]);
+      return s;
+    };
+    const old = grades("Bales v4", 0);
+    const { text } = await runAo(["check", bookFile("Bales.xlsx", [old, grades("Bales v5", 3)]), "--against", bookFile("Bales.xlsx", [old])], { PATH: "" });
+    expect(text).not.toContain("its title is still that of");
+  });
+
   it("names a summary that has each of the others and not the new one", async () => {
     expect(await said([...SPRING, JULY], FIRST)).toEqual([
       '- sheet "Year": it reads "April", "May" and "June", and nothing of the new sheet "July". Take it in there too, or say in your reply that it is not counted there.',
