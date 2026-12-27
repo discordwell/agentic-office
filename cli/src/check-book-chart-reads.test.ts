@@ -1,0 +1,77 @@
+// ao check on a new chart of a workbook held against the table it reads: rows left out or too many, bars and lines with no
+// name, a title of another column, and figures too small for their scale; nothing of a chart that stood there before.
+import { afterEach, expect, it } from "vitest";
+import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { withChartXml } from "./testing/chart-xml.ts";
+import { removeCopies, written } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+const LOFTS = ["Tern", "Heron", "Osprey", "Curlew"];
+const HULLS = [14, 9, 21, 12];
+const OARS = [31, 22, 40, 27];
+const DUES = [41_200, 28_900, 60_100, 35_800];
+const HELD: Readonly<Record<string, readonly number[]>> = { B: [...HULLS, 56], C: [...OARS, 120], D: [...DUES, 166_000] };
+
+interface Draws {
+  readonly title?: string;
+  readonly cols?: readonly string[];
+  /** The rows drawn; the lofts stand in 2 to 5, their total in 6. */
+  readonly rows?: readonly [number, number];
+  readonly edit?: (xml: string) => string;
+}
+/** Sheet "Lofts": hulls, oars and dues of four lofts with a total under them, and a chart of it where one is asked for. */
+function lofts(draws: Draws | null): string {
+  const s = new XSheet("Lofts");
+  s.cols.push({ min: 1, max: 4, width: 14 });
+  s.line(1, 1, [{ v: "Loft" }, { v: "Hulls" }, { v: "Oars" }, { v: "Dues (£)" }]);
+  LOFTS.forEach((v, i) => s.line(i + 2, 1, [{ v }, { v: HULLS[i] ?? 0 }, { v: OARS[i] ?? 0 }, { v: DUES[i] ?? 0 }]));
+  s.line(6, 1, [{ v: "Total" }, { f: "SUM(B2:B5)", v: 56 }, { f: "SUM(C2:C5)", v: 120 }, { f: "SUM(D2:D5)", v: 166_000 }]);
+  if (draws !== null) {
+    const { title = "Hulls by loft", cols = ["B"], rows: [from, to] = [2, 5] } = draws;
+    s.chart = {
+      ...{ title, from: [0, 7], to: [6, 22] },
+      series: cols.map((c) => ({ name: `Lofts!$${c}$1`, cat: `Lofts!$A$${from}:$A$${to}`, val: `Lofts!$${c}$${from}:$${c}$${to}` })),
+      cache: cols.map((c) => ({ cat: [...LOFTS, "Total"].slice(from - 2, to - 1), val: (HELD[c] ?? []).slice(from - 2, to - 1) })),
+    };
+  }
+  const bytes = writeXlsx({ title: "Lofts", sheets: [s], names: [], date1904: false });
+  return written("Lofts.xlsx", draws?.edit === undefined ? bytes : withChartXml(bytes, draws.edit));
+}
+
+async function said(now: Draws, old: Draws | null = null): Promise<string[]> {
+  const { text } = await runAo(["check", lofts(now), "--against", lofts(old)], { PATH: "" });
+  return text.split("\n").filter((l) => /^- .*\bcharts? /u.test(l));
+}
+const at = (title: string): string => `- sheet "Lofts", chart 1 "${title}": `;
+const HULLS_AT = at("Hulls by loft");
+
+it("names the row a new chart leaves out, and the total it draws beside what it adds up", async () => {
+  expect(await said({})).toEqual([]);
+  expect(await said({ rows: [2, 4] })).toEqual([`${HULLS_AT}it leaves out the last row of its list, "Curlew" (B5). Read its values from B2:B5 and its labels from A2:A5.`]);
+  expect(await said({ rows: [2, 6] })).toEqual([`${HULLS_AT}it draws the total of its list, "Total" (B6), as one more bar beside what it adds up. Read its values from B2:B5 and its labels from A2:A5.`]);
+  // A person's own chart, which the change left as it was.
+  expect(await said({ rows: [2, 4] }, { rows: [2, 4] })).toEqual([]);
+});
+
+const unnamed = (xml: string): string => xml.replaceAll(/(<c:order val="\d"\/>)<c:tx>.*?<\/c:tx>/gsu, "$1");
+const keyed = (xml: string): string => (xml.includes("<c:legend>") ? xml : xml.replace("</c:plotArea>", '</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'));
+
+it("names a new chart whose bars, or whose series, have no names", async () => {
+  expect(await said({ edit: (x) => x.replaceAll(/<c:cat>.*?<\/c:cat>/gsu, "") })).toEqual([
+    `${HULLS_AT}it has no names along its axis: 1, 2, 3, … stand there, not "Tern", "Heron", …. Read its labels from A2:A5 (openpyxl: \`chart.set_categories\`).`,
+  ]);
+  const both = { title: "Hulls and oars by loft", cols: ["B", "C"] };
+  expect(await said({ ...both, edit: (x) => keyed(unnamed(x)) })).toEqual([`${at(both.title)}its key says "Series1" and "Series2", as those series have no name. Name them by B1 ("Hulls") and C1 ("Oars").`]);
+});
+
+it("names a new chart whose title says another column than it draws, and one of its columns that lies flat beside another", async () => {
+  expect(await said({ title: "Oars by loft" })).toEqual([`${at("Oars by loft")}its title says "Oars", and it draws "Hulls" (B2:B5). Read its values from C2:C5, or say in its title what it draws.`]);
+  expect(await said({ title: "Boats per loft, by oars" })).toEqual([]);
+  const both = "Hulls and dues by loft";
+  expect(await said({ title: both, cols: ["B", "D"] })).toEqual([
+    `${at(both)}"Hulls" goes to 21 and "Dues (£)" to 60,100 on one scale, so "Hulls" lies flat on the axis. Draw "Hulls" against a second axis, or in a chart of its own.`,
+  ]);
+  expect(await said({ title: "Hulls and oars by loft", cols: ["B", "C"] })).toEqual([]);
+});

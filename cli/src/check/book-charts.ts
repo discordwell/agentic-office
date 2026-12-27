@@ -35,7 +35,7 @@ const SHARED = 0.1;
 const HIDDEN = 0.5;
 
 /** An area's first cell. */
-const cellOf = (a: Area): string => formatA1({ top: a.top, bottom: a.top, left: a.left, right: a.left }, null);
+export const cellOf = (a: Area): string => formatA1({ top: a.top, bottom: a.top, left: a.left, right: a.left }, null);
 const shared = (a: Span, b: Span): number => Math.max(0, Math.min(a.to, b.to) - Math.max(a.from, b.from)) / Math.min(a.to - a.from, b.to - b.from);
 const meet = (a: Drawn, b: Drawn, share: number): boolean => shared(a.x, b.x) >= share && shared(a.y, b.y) >= share;
 
@@ -92,13 +92,17 @@ function storedOld(t: XmlTokens, read: ChartRead, model: WorkbookModel): Said | 
 }
 
 /** A chart's part as it is stored, `read`, and as Excel draws it from its cells, `drawn`. */
-function partOf(doc: OpenDocument, model: WorkbookModel, c: ChartModel): { readonly t: XmlTokens; readonly read: ChartRead; readonly drawn: ChartRead } | null {
+export function partOf(doc: OpenDocument, model: WorkbookModel, c: ChartModel): { readonly t: XmlTokens; readonly read: ChartRead; readonly drawn: ChartRead } | null {
   const part = partXml(doc, c.part);
   if (part?.ok !== true) return null;
   const t = part.xml.tokens;
   const read = readChart(t);
   return read.ex || read.plots.length === 0 ? null : { t, read, drawn: asCells(read, model, leavesHidden(t)) };
 }
+
+/** Which chart of the workbook a line speaks of: its number and its title, or where it stands. */
+export const chartAt = (sheet: SheetModel, c: ChartModel, over: Area | undefined): string =>
+  `sheet "${sheet.name}", chart ${c.n}${c.title !== null && c.title !== "" ? ` "${cut(c.title)}"` : over === undefined ? "" : ` at ${cellOf(over)}`}`;
 
 function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): ChartFault[] {
   const on = takenAsOn(doc);
@@ -122,8 +126,7 @@ function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): C
       ...(x === null ? [] : cutOff(x.t, x.drawn)),
     ];
     const cells = c.series.map((s) => s.values ?? "").join(" ");
-    const cell = d === undefined ? "" : ` at ${cellOf(d.over)}`;
-    const at = `sheet "${sheet.name}", chart ${c.n}${c.title === null || c.title === "" ? cell : ` "${cut(c.title)}"`}`;
+    const at = chartAt(sheet, c, d?.over);
     const signs = [...(c.title === null ? [] : [`${sheet.name} ${c.title}`]), `cells ${cells}`];
     return said.flatMap((s) => (s === null ? [] : [{ reach: 1, ...s, at, signs }]));
   });

@@ -8,7 +8,7 @@ import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
 import type { ChartFault } from "./chart-faults.ts";
 
-interface Line {
+export interface Line {
   readonly of: RefCells;
   /** Whether it runs down a column; else along a row. */
   readonly down: boolean;
@@ -18,7 +18,7 @@ interface Line {
 }
 
 /** The cells of a range one column wide or one row high; null for another. */
-function lineOf(book: WorkbookModel, ref: string | null): Line | null {
+export function lineOf(book: WorkbookModel, ref: string | null): Line | null {
   const of = ref === null ? null : refCells(book, ref);
   if (of === null) return null;
   const { top, bottom, left, right } = of.area;
@@ -26,17 +26,17 @@ function lineOf(book: WorkbookModel, ref: string | null): Line | null {
   return top === bottom && right > left ? { of, down: false, from: left, to: right } : null;
 }
 
-type Point = string | number | null;
+export type Point = string | number | null;
 /** What the cell of a line's column, or row, holds at a place along it, which may lie outside the line. */
-function heldAt({ of, down }: Line, i: number): Point {
+export function heldAt({ of, down }: Line, i: number): Point {
   const cell = down ? of.sheet.cells.get(i, of.area.left) : of.sheet.cells.get(of.area.top, i);
   return cell === undefined ? null : cellPoint(cell);
 }
-const named = ({ of, down }: Line, from: number, to: number): string =>
+export const named = ({ of, down }: Line, from: number, to: number): string =>
   formatA1(down ? { ...of.area, top: from, bottom: to } : { ...of.area, left: from, right: to }, null);
 
 const shown = (v: Point): string => (v === null ? "nothing" : typeof v === "number" ? String(v) : `"${cut(v)}"`);
-const words = (v: Point): v is string => typeof v === "string" && /\p{L}/u.test(v);
+export const words = (v: Point): v is string => typeof v === "string" && /\p{L}/u.test(v);
 
 /** The place is a heading of the values: words, seen, with nothing above them and nothing but figures after them. */
 function heads(values: Line, at: number): boolean {
@@ -89,7 +89,7 @@ function namedByFigure(values: Line, labels: Line | null, name: Line["of"] | nul
 }
 
 /** The kinds whose labels stand one to a value, in order. */
-const LABELLED = /^(?:bar|line|area|pie|doughnut|radar)(?:3D)?Chart$/u;
+export const LABELLED: RegExp = /^(?:bar|line|area|pie|doughnut|radar)(?:3D)?Chart$/u;
 
 function ofSeries(values: Line, labels: Line | null): Said | null {
   const beside = labels !== null && labels.down === values.down && labels.of.sheet === values.of.sheet ? labels : null;

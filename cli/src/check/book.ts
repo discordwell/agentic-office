@@ -20,6 +20,7 @@ import { misread } from "./book-misread.ts";
 import { lostBold } from "./book-lost-bold.ts";
 import { plainTotals } from "./book-plain-totals.ts";
 import { bareRows } from "./book-bare-rows.ts";
+import { chartReads } from "./book-chart-reads.ts";
 import { bookCharts } from "./book-charts.ts";
 import { errorCauses } from "./book-error-cause.ts";
 import { chartTexts } from "./book-chart-texts.ts";
@@ -195,7 +196,7 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
         const before = from?.model ?? { ...now.model, sheets: [] };
         const wrongForm = ofOddDates(look);
         const left = bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK).filter((f) => !cutAsBefore(look, f) && !wrongForm(f));
-        return [...runsFirst(now, columnsOnce(now.model, left, narrowed).map(findingOf)), ...(await foundBy([chartTexts, bookCharts], look))];
+        return [...runsFirst(now, columnsOnce(now.model, left, narrowed).map(findingOf)), ...(await foundBy([chartTexts, bookCharts, chartReads], look))];
       }),
     async () => {
       if (!isAsked()) return [];
