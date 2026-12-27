@@ -46,3 +46,9 @@ it("names one on a slide, and leaves one that stood in the deck so", async () =>
   expect(await sums(off(), deck())).toEqual([said("Total | 13 | £400.50", "£400.50", "£390.50").replace("a table's row", "slide 1")]);
   expect(await sums(off(), off())).toEqual([]);
 });
+
+it("names a total once where the table has other headings than the one it was", async () => {
+  const moved = ["Quay", "Rings", "Cost in June"];
+  const [now, old] = [letter(moved, ...ROWS, ["Total", "13", "£400.50"]), letter(HEAD, ...ROWS, ["Total", "13", "£390.50"])];
+  expect(await sums(now, old)).toEqual([said("Total | 13 | £400.50", "£400.50", "£390.50")]);
+});

@@ -32,7 +32,7 @@ import { markFindings } from "./word-marks.ts";
 import { markupFindings } from "./word-markup.ts";
 import { noteLookFindings } from "./word-note-looks.ts";
 import { numberSizeFindings } from "./word-number-size.ts";
-import { offTotalsInWord } from "./off-totals.ts";
+import { notSummed, offTotalsInWord } from "./off-totals.ts";
 import { oldStopFindings } from "./word-old-stops.ts";
 import { pictureFindings } from "./word-pictures.ts";
 import { plainContentsFindings } from "./word-plain-contents.ts";
@@ -116,5 +116,5 @@ export function wordParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     return foundBy(FINDERS, { was: before, now: now.doc, bytes: { was: old, now: bytes }, env, limit });
   };
   if (before === null) return [() => wordAlone(now.doc), others, () => wordUntrueAlone(now.doc, today(), names), pages];
-  return [() => [...calledClean(bytes, names), ...wordChange(before, now.doc, joined, names)], others, () => wordUntrue(before, now.doc, today(), names), pages];
+  return [() => [...calledClean(bytes, names), ...wordChange(before, now.doc, joined, names)], others, () => wordUntrue(before, now.doc, today(), names).filter(notSummed(offTotalsInWord({ was: before, now: now.doc }))), pages];
 }

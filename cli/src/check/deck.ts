@@ -32,7 +32,7 @@ import { noTitles } from "./deck-no-titles.ts";
 import { offAnchor } from "./deck-off-anchor.ts";
 import { oneChart } from "./deck-one-chart.ts";
 import { oldPreview } from "./deck-old-preview.ts";
-import { offTotalsInDeck } from "./off-totals.ts";
+import { notSummed, offTotalsInDeck } from "./off-totals.ts";
 import { footKeepsTitle } from "./deck-foot-title.ts";
 import { footsApart } from "./deck-running-apart.ts";
 import { slidesLeft } from "./deck-slides-left.ts";
@@ -174,7 +174,7 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     },
     async () => {
       const shown = await laid();
-      return shown instanceof DeckUnreadable ? [] : leftUntrue(shown, was === null ? undefined : numbersNow(was, now), names).filter(notOf(chartAlts({ was, now }).filter((f) => f.seen.includes("still gives")))).filter(notDrawn(chartTold({ was, now })));
+      return shown instanceof DeckUnreadable ? [] : leftUntrue(shown, was === null ? undefined : numbersNow(was, now), names).filter(notOf(chartAlts({ was, now }).filter((f) => f.seen.includes("still gives")))).filter(notDrawn(chartTold({ was, now }))).filter(notSummed(offTotalsInDeck({ was, now })));
     },
   ];
 }

@@ -25,11 +25,17 @@ function newTotals(was: readonly Table[], now: readonly Table[]): Finding[] {
   return now.filter((t) => !had.has(headOf(t))).flatMap((t) => offTotals(t.rows).map((x) => lineOf(t.at, x)));
 }
 
+/** Whether no line on a new table names the total already: a table under other headings is another one there, and the same one here. */
+export const notSummed = (told: readonly Finding[]) => ({ key, at, seen }: Finding): boolean => {
+  const shows = key.startsWith("untrue sum ") ? /^"([^"]*)" was the sum/u.exec(seen)?.[1] : undefined;
+  return shows === undefined || !told.some((t) => t.at === at && t.seen.startsWith(`"${shows}" is not the sum`));
+};
+
 const inWord = (doc: WordLook["now"]): Table[] => tableRows(doc).map((rows) => ({ at: "a table's row", rows }));
-export const offTotalsInWord = ({ was, now }: WordLook): Finding[] => newTotals(was === null ? [] : inWord(was), inWord(now));
+export const offTotalsInWord = ({ was, now }: Pick<WordLook, "was" | "now">): Finding[] => newTotals(was === null ? [] : inWord(was), inWord(now));
 
 const inDeck = ({ deck }: DeckRead): Table[] =>
   deck.slides.flatMap((s, i) => every(s.pieces).flatMap((p) => (p.table === null || p.hidden ? [] : [{ at: `slide ${i + 1}`, rows: p.table.rows.map((r) => r.cells.map((c) => bodyWords(c.text))) }])));
-export const offTotalsInDeck = ({ was, now }: DeckLook): Finding[] => newTotals(was === null ? [] : inDeck(was), inDeck(now));
+export const offTotalsInDeck = ({ was, now }: Pick<DeckLook, "was" | "now">): Finding[] => newTotals(was === null ? [] : inDeck(was), inDeck(now));
 
 export const offTotalsInPdf = ({ was, now }: PdfLook): Finding[] => newTotals(was === null ? [] : printedTables(was), printedTables(now));
