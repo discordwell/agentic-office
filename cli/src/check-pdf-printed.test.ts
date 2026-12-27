@@ -1,0 +1,42 @@
+// ao check on what the pages of a PDF say of one another once a script drew it anew: a total beside its rows, a half of
+// an amount, a count of names, an amount told in words over the table. Silent where a black box withholds a figure, a
+// row or a name, and where all fits.
+import { afterEach, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { drawnPdf, words } from "./testing/drawn-pdf.ts";
+import { removeCopies, written } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+type Line = string | readonly [label: string, amount: string];
+/** A page of these lines, an amount in a column of its own; `boxes`: black ones, each by its line and where it begins. */
+const page = (lines: readonly Line[], boxes: readonly (readonly [line: number, x: number])[] = []): string[] => [
+  words(72, 60, "The boats", "B 20"),
+  ...lines.flatMap((l, k) => (typeof l === "string" ? [words(72, 110 + 24 * k, l)] : [words(72, 110 + 24 * k, l[0]), words(320, 110 + 24 * k, l[1])]).filter((t) => t !== "")),
+  ...boxes.map(([k, x]) => `0 g ${x} ${792 - 114 - 24 * k} 60 14 re f`),
+];
+async function said(was: readonly Line[], is: readonly Line[], boxes: readonly (readonly [line: number, x: number])[] = []): Promise<string[]> {
+  const old = written("Refit.pdf", drawnPdf([page(was)]));
+  const now = written("Refit, anew.pdf", drawnPdf([page(is, boxes)]));
+  return (await runAo(["check", now, "--against", old], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
+}
+const GIVEN = "Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.";
+const costs = (rope: string, total: string, told: string): Line[] => [["Item", "Cost"], ["Tar", "£450"], ["Rope", rope], ["Paint", "£1,200"], ["Total", total], `The refit costs ${told} in all, and it is paid from the dues.`];
+
+it("names a total and an amount in words that the rows no longer make", async () => {
+  expect(await said(costs("£250", "£1,900", "£1,900"), costs("£300", "£1,900", "£1,950"))).toEqual([`- page 1 ("Total | £1,900"): "£1,900" was the sum of the rows above it and no longer is: they add up to £1,950. ${GIVEN}`]);
+  expect(await said(costs("£250", "£1,900", "£1,900"), costs("£300", "£1,950", "£1,900"))).toEqual([expect.stringMatching(/^- page 1 \("The refit costs £1,900 in all.*"£1,900" was what the rows under "Cost" came to, and they come to £1,950 now\./u)]);
+  expect(await said(costs("£250", "£1,900", "£1,900"), costs("£300", "£1,950", "£1,950"))).toEqual([]);
+});
+
+it("names a half and a count that a sentence no longer has", async () => {
+  expect(await said(["The refit costs £1,900, and the club pays half of it, £950."], ["The refit costs £2,100, and the club pays half of it, £950."])).toEqual([expect.stringContaining('"half" was said of £1,900 and £950, and it is not so of £2,100 and £950.')]);
+  expect(await said(["Three boats go: the Gig, the Punt and the Barge."], ["Three boats go: the Gig, the Punt, the Skiff and the Barge."])).toEqual([expect.stringContaining('"Three" was the number of what is named after it, and 4 are named now.')]);
+});
+
+it("says nothing of what a black box withholds", async () => {
+  const all = costs("£250", "£1,900", "£1,900");
+  expect(await said(all, costs("", "£1,900", "£1,900"), [[2, 318]])).toEqual([]);
+  expect(await said(all, all.map((l, k) => (k === 2 ? ["", ""] as const : l)), [[2, 72], [2, 318]])).toEqual([]);
+  expect(await said(["Three boats go: the Gig, the Punt and the Barge."], ["Three boats go: the Gig, and the Barge."], [[0, 480]])).toEqual([]);
+});
