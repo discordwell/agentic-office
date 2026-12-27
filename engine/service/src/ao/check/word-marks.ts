@@ -11,9 +11,11 @@ export interface TwiceMarked {
   readonly typed: string;
   /** The line's words, the typed mark first. */
   readonly words: string;
+  /** The two marks' make, the same for "• 3.1" and "• 3.2". */
+  readonly kind: string;
 }
 
-interface Line extends TwiceMarked {
+interface Line extends Omit<TwiceMarked, "kind"> {
   /** The figures or letters of the typed mark and of the own one, their stops and brackets left out: "1.1", "a". */
   readonly count: string;
   readonly drawn: string;
@@ -26,14 +28,19 @@ interface Line extends TwiceMarked {
 const GLYPH = /^([•●○▪■◦‣∙·])\s*(?=[\p{L}\p{N}])/u;
 const DASH = /^([-–—*])\s+(?=\p{L})/u;
 const NUMBER = /^(\(?(?:\d{1,2}(?:\.\d{1,2})*|\p{L}|[ivx]{1,5}|[IVX]{1,5})[.)]|\d{1,2}(?:\.\d{1,2})*)\s+(?=[\p{L}"“„«'‘(])/u;
+/** Before letters that go without spaces: "3.1.2程序". */
+const RUN_ON = /^(\d{1,2}(?:\.\d{1,2}){2,})(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}])/u;
 const MONTH = /^(?:jan|feb|mar|mär|maa|apr|mai|maj|may|mei|jun|juin|jul|juil|aug|aoû|ago|sep|set|okt|oct|out|nov|dec|dez|des|déc|dic|gen|mag|giu|lug|ott|ene|abr)\p{L}{0,7}\.?,?$/iu;
 const UPPER = /^["“„«'‘(]*[\p{Lu}\p{Lo}]/u;
 
 const bare = (mark: string): string => mark.replace(/^\(|[.)]+$/gu, "");
+const makeOf = (mark: string): string => mark.replace(/\d+/gu, "1").replace(/\p{L}+/gu, "a");
+/** A bullet of a typeface of signs has no letter of its own: Word shows it, and no message can. */
+const SIGN = /[\uE000-\uF8FF]/gu;
 const isNumber = (l: Line): boolean => /\p{L}|\d/u.test(l.count);
 
 function lineOf(own: string, words: string): Line | null {
-  const typed = (GLYPH.exec(words) ?? DASH.exec(words) ?? NUMBER.exec(words))?.[1];
+  const typed = (GLYPH.exec(words) ?? DASH.exec(words) ?? NUMBER.exec(words) ?? RUN_ON.exec(words))?.[1];
   if (typed === undefined) return null;
   const next = words.slice(typed.length).trim().split(" ")[0] ?? "";
   return MONTH.test(next) ? null : { own, typed, words, count: bare(typed), drawn: bare(own), closed: /[.)]$/u.test(typed), next };
@@ -89,5 +96,5 @@ export function twiceMarked(doc: OpenDocument): Marked {
   const counted = runsIn(numbers.filter(counting));
   const dashes = glyphs.filter((l) => DASH.test(l.words) && l.own !== l.typed);
   const marks = new Set([...glyphs.filter((l) => !dashes.includes(l)), ...(dashes.length > 1 ? dashes : []), ...saidAgain(numbers), ...counted]);
-  return { lines: listed.length, twice: lines.filter((l) => marks.has(l)).map(({ own, typed, words }) => ({ own, typed, words })) };
+  return { lines: listed.length, twice: lines.filter((l) => marks.has(l)).map(({ own, typed, words }) => ({ own: own.replace(SIGN, "•"), typed, words, kind: `${makeOf(own)} ${makeOf(typed)}` })) };
 }

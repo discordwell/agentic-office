@@ -37,6 +37,14 @@ it("names a number typed again before the one the list draws, and a typed bullet
   ]);
 });
 
+it("says nothing of new lines with the same two marks as some old ones have, among many that have one", async () => {
+  const plain = ["Ropes", "Oars", "Paint", "Tar", "Nails", "Needles", "Lamps", "Buckets", "Flags"];
+  const asked = ["3.1.1 A list of the crew", "3.1.2 The plan of the berths", "3.1.3 Notes on the tides"];
+  const more = ["3.2.1 A list of the boats", "3.2.2 The plan of the sheds"];
+  expect(await findings(bullets(...plain, ...asked, ...more), bullets(...plain, ...asked))).toEqual([]);
+  expect(await findings(bullets(...plain, ...asked, "1. Tar the slip", "2. Oil the winch"), bullets(...plain, ...asked))).toEqual([expect.stringContaining('2 list lines have two marks each, the list\'s own and a typed one: "• 1. Tar the slip"')]);
+});
+
 it("says nothing of a figure that is part of the words", async () => {
   expect(await findings(bullets("2026 budget", "3 rooms", "1.5 mm of play", "1. May is a day off", "2. June is not", "A. Lind lays it", "B. Moe helps"))).toEqual([]);
   expect(await findings(bullets("1. floor, the office", "2. floor, the store", "– 5 degrees at night"))).toEqual([]);

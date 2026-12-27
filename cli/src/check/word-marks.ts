@@ -1,15 +1,19 @@
 // The lines of a Word list that have two marks, the list's own and one typed before the words, as a script leaves them
-// that puts "1. Scope" in a numbered style. A file whose lists had them so before keeps its way.
+// that puts "1. Scope" in a numbered style. A file whose lists had them so before keeps its way: half of all their lines,
+// or some with the same two marks, as "☐ 3.1.2 A list of the roles" in a form that numbers what it asks for.
 import { cut, twiceMarked, type Finding } from "@agentic-office/service/ao/check";
 import type { WordLook } from "./parts.ts";
 
 const NAMED = 3;
+/** Old lines with the same two marks from which they are the file's way. */
+const ITS_WAY = 3;
 
 export function markFindings(at: WordLook): Finding[] {
   const was = at.was === null ? null : twiceMarked(at.was);
   if (was !== null && was.twice.length > 0 && was.twice.length * 2 >= was.lines) return [];
   const had = new Set(was?.twice.map((l) => l.words));
-  const lines = twiceMarked(at.now).twice.filter((l) => !had.has(l.words));
+  const kinds = Map.groupBy(was?.twice ?? [], (l) => l.kind);
+  const lines = twiceMarked(at.now).twice.filter((l) => !had.has(l.words) && (kinds.get(l.kind)?.length ?? 0) < ITS_WAY);
   const [first] = lines;
   if (first === undefined) return [];
   const one = lines.length === 1;
