@@ -76,8 +76,14 @@ export function offAgenda(before: readonly Place[], after: readonly Place[]): Of
   const had = new Set(olds.map((t) => t.id));
   const starts = after.slice(0, after.indexOf(last)).findLast((p) => p.slide !== undefined)?.slide ?? 0;
   const ends = Math.max(...[...listed].map((id) => now.get(id)?.slide ?? 0));
+  // A slide with a title alone is a pause, "Tea, back in ten minutes".
+  const isPause = (t: Place): boolean => {
+    const rest = after.slice(after.indexOf(t) + 1);
+    const next = rest.findIndex((p) => p.slide !== undefined);
+    return rest.slice(0, next < 0 ? rest.length : next).every((p) => p.kind === "running");
+  };
   const missing = news.flatMap((t): OffAgenda[] =>
-    had.has(t.id) || t.text === "" || lines.has(same(t.text)) || (t.slide ?? 0) < starts || (t.slide ?? 0) > ends
+    had.has(t.id) || t.text === "" || isPause(t) || lines.has(same(t.text)) || (t.slide ?? 0) < starts || (t.slide ?? 0) > ends
       ? []
       : [{ place: last, slide: t.slide ?? 0, title: t.text, kind: "missing" }],
   );

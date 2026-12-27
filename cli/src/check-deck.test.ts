@@ -133,6 +133,16 @@ describe("ao check on a deck against the deck as it was", () => {
     expect(await findings(deck(less, less), deck(all, all))).toEqual([]);
   });
 
+  it("names the new slide that the agenda leaves out, and not a pause between two others", async () => {
+    const titles = ["Honey", "Wax", "Frames", "Swarms"];
+    const deck = (...more: readonly GSlide[]): Uint8Array =>
+      smallDeck("Hives", [slide("Where we stand", [HONEY]), { layout: "Title and Content", pieces: [titleOf("What this covers"), contentOf(titles)] }, ...titles.slice(0, 2).map((t) => slide(t, [boxOf("Text", 3, `${t} by the pound`)])), ...more, ...titles.slice(2).map((t) => slide(t, [boxOf("Text", 3, `${t} by the pound`)]))]);
+    expect(await findings(deck(slide("Smoke", [boxOf("Text", 3, "Smoke in the morning")])), deck())).toEqual([
+      '- slide 2 ("Swarms"): the agenda ends there and lists every slide but the new slide 5, "Smoke". Give it its line, or say in your reply that it stays off.',
+    ]);
+    expect(await findings(deck(slide("Tea, back in ten minutes", [])), deck())).toEqual([]);
+  });
+
   it("names an agenda whose lines come in another order than the slides do now", async () => {
     const deck = (listed: readonly string[], titles: readonly string[]): Uint8Array =>
       smallDeck("Hives", [slide("Where we stand", [HONEY]), { layout: "Title and Content", pieces: [titleOf("What this covers"), contentOf([...listed])] }, ...titles.map((t) => slide(t, [boxOf("Text", 3, `${t} by the pound`)]))]);
