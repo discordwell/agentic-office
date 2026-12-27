@@ -44,6 +44,12 @@ it("does not name words that are meant to stand twice, a field between two marks
   expect(await said(letter("boat_day day Yes Yes No"), letter("boat_day Yes No"))).toEqual([]);
 });
 
+it("leaves brackets for a tick, two and more in a row, and names one left empty", async () => {
+  expect(await said(letter(LET, "I will come to the meeting: Yes ( )  No ( )"), letter(LET))).toEqual([]);
+  expect(await said(letter(LET, "I will come to the meeting (see the ( ) board)."), letter(LET))).toEqual([line("the text", "meeting (see the ( ) board).")]);
+  expect(await said(letter("The skiffs () and the gigs () are let."), letter("The skiffs (six) and the gigs (two) are let."))).toEqual([line("the text", "The skiffs () and the gigs", "and the gigs () are let.")]);
+});
+
 it("leaves the slips of a long list brought into a workbook as a sheet of its own, and names those of a short one", async () => {
   const book = (rows: number | null): string => {
     const s = new XSheet("Dues");

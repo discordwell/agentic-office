@@ -32,8 +32,12 @@ interface Stutter {
   readonly at: number;
   readonly found: string;
 }
+/** Two places to put a tick into, as in "Yes ( )  No ( )". */
+const TICKS = /\(\s+\).*\(\s+\)/su;
+const TICK = /^\(\s+\)$/u;
 /** What a text says twice or misses by its own words alone. */
-export const marksIn = (text: string): Stutter[] => MARKS.flatMap((mark) => [...text.matchAll(mark)].map((m) => ({ text, at: m.index, found: m[0] })));
+export const marksIn = (text: string): Stutter[] =>
+  MARKS.flatMap((mark) => [...text.matchAll(mark)].map((m) => ({ text, at: m.index, found: m[0] }))).filter((s) => !TICK.test(s.found) || !TICKS.test(text));
 /** The words that stand twice where one of the old texts had them once, between the same words. */
 export function twiceSince(text: string, was: readonly string[]): Stutter[] {
   return [...text.matchAll(TWICE)].flatMap((m): Stutter[] => {
