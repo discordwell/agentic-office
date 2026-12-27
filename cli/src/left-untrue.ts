@@ -19,6 +19,7 @@ import {
   type Untrue,
 } from "@agentic-office/service/ao";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
+import { inOneLine } from "./save-stopped.ts";
 import { sessionId } from "./sessions.ts";
 import type { StillFault } from "./still-faults.ts";
 
@@ -78,6 +79,9 @@ function foundBy(kept: string | null, own: () => string, find: (found: string) =
   return { found, all: find(found) };
 }
 
+/** What stands in a receipt where the reading of the changes stopped on an error: the file is written, and as good as it would be. */
+const unread = (error: unknown): string => `ao could not read whether this save left other words of the file untrue: look at those that tell of what you changed. The error, a fault of ao's own: ${inOneLine(error)}`;
+
 const faultOf = ({ line, always: _, ...u }: Untrue, named: boolean): StillFault => ({
   ...u,
   key: `untrue ${u.key}`,
@@ -104,7 +108,13 @@ export function leftUntrue(
 ): LeftUntrue {
   const session = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
   const kept = goingOn(p, before.version, session);
-  const { found, all } = foundBy(kept?.found ?? null, before.found, find);
+  let read: ReturnType<typeof foundBy>;
+  try {
+    read = foundBy(kept?.found ?? null, before.found, find);
+  } catch (error) {
+    return { lines: [unread(error)], still: [], faults: [] };
+  }
+  const { found, all } = read;
   const saidBefore = new Set(kept?.told ?? []);
   const lines = untrueLines(all.filter((u) => !saidBefore.has(u.key)));
   const told = new Set(

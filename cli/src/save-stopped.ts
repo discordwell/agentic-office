@@ -10,7 +10,7 @@ export interface Lines {
 const WRITING = new WeakMap<Error, Lines>();
 
 /** The error in one line: its kind where it says one, and its words. */
-function inOneLine(error: unknown): string {
+export function inOneLine(error: unknown): string {
   const words = error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error);
   const line = words.replace(/\s+/gu, " ").trim();
   return line.length > MOST ? `${line.slice(0, MOST - 1)}…` : line;

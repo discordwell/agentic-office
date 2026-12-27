@@ -33,7 +33,7 @@ const STILL = 3;
 
 /** A save's last lines with what its work left untrue in words, beside which none says that no fault is left. */
 export function lastLines(open: readonly string[], untrue: LeftUntrue | null): readonly string[] {
-  if (untrue === null || untrue.faults.length === 0) return open;
+  if (untrue === null || (untrue.faults.length === 0 && untrue.lines.length === 0)) return open;
   const more = untrue.still.length - STILL;
   const named = `${untrue.still.slice(0, STILL).join("; ")}${more > 0 ? `; ${more} more` : ""}`;
   return [
