@@ -5,6 +5,8 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { Piece, WBlock, WPara, WTable } from "../../core/index.ts";
 import { commentText } from "../../core/projection/blocks.ts";
+import { datesIn } from "../stale/dates.ts";
+import { clocksIn } from "../stale/in-step.ts";
 import { isToCome } from "./still-to-come.ts";
 import { cut, some, type Finding } from "./things.ts";
 import { wordRead, type TextPara, type WordRead } from "./word-read.ts";
@@ -128,10 +130,11 @@ function rowsOf(read: WordRead): Rows[] {
   });
 }
 
-/** The first column of a table that told its rows apart; null for none. */
+const isWhen = (cell: string): boolean => datesIn(cell).length > 0 || clocksIn(cell).length > 0;
+/** The first column of a table that told its rows apart; null for none, and for one of dates or beside them, as two like fares of one day are two. */
 function apartBy(rows: Rows["rows"]): number | null {
   const by = rows.length < ROWS ? -1 : (rows[0] ?? []).findIndex((_, k) => rows.every((r) => (r[k] ?? "") !== "") && new Set(rows.map((r) => r[k])).size === rows.length);
-  return by < 0 ? null : by;
+  return by < 0 || rows.some((r) => r.slice(0, by + 1).some(isWhen)) ? null : by;
 }
 
 function rowsTwice(was: WordRead, now: WordRead): Finding[] {

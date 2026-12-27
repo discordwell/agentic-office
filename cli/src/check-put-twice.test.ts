@@ -124,6 +124,16 @@ it("names a table's row that stands in it twice, where no two were the same", as
   for (const day of ["TBC", ""]) expect(await said(rules("", [...DAYS, [day, "Wilf"], [day, "Wilf"]]), rules(""))).toEqual([]);
 });
 
+it("does not name two like rows of one date, where nothing but the dates told the rows apart", async () => {
+  const FARES = [["Day", "What for"], ["3 June 2031", "Bus to the quay"], ["10 June 2031", "Rope"], ["17 June 2031", "Paint"], ["Total", ""]];
+  const [bus, code] = [["24 June 2031", "Bus to the quay"], ["F-24", "Bus to the quay"]];
+  expect(await said(rules("", [...FARES.slice(0, -1), bus, bus, ["Total", ""]]), rules("", FARES))).toEqual([]);
+  const numbered = FARES.slice(0, -1).map(([, what = ""], k) => [k === 0 ? "No" : `F-${k}`, what]);
+  expect(await said(rules("", [...numbered, code, code]), rules("", numbered))).toEqual([
+    '- the table "No | What for": a row stands in it twice, where no two of its rows were the same: "F-24 | Bus to the quay". Take one of the two out.',
+  ]);
+});
+
 const HERS = 'w:author="Ines Tolvard" w:date="2026-11-20T09:00:00Z"';
 function noted(...ids: number[]): string {
   const marks = ids.map((id) => `<w:commentRangeStart w:id="${id}"/>`).join("");
