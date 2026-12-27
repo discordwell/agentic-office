@@ -12,10 +12,14 @@ const OF = `${S}(?:(?:of|de|di|del)${S})?`;
 const START = "(?<![\\p{L}\\p{N}])";
 const END = "(?![\\p{L}\\p{N}])";
 
+/** What stands before the last of several days of the week: "Monday to ". */
+const SPAN = `(?:${S}\\p{L}{1,6}${S}|${S}?[–—-]${S}?)$`;
+
 interface Reading {
   /** Its days' names as they are looked for, lower case: most texts name a day in one language, and the search for a date beside it is slow. */
   readonly days: readonly string[];
   readonly re: RegExp;
+  readonly span: RegExp;
   readonly names: DateNames;
   readonly english: boolean;
 }
@@ -38,7 +42,7 @@ function readingOf(tag: string): Reading {
       .join("|"),
     "giu",
   );
-  return { days: days.map((d) => d.toLowerCase()), re, names: n, english };
+  return { days: days.map((d) => d.toLowerCase()), re, span: new RegExp(`${START}(?:${quoted(days)})\\.?${SPAN}`, "iu"), names: n, english };
 }
 
 let READINGS: readonly Reading[] | null = null;
@@ -82,6 +86,8 @@ export function wrongDays(text: string): WrongDay[] {
       if (year < 1800 || month < 0 || real.getUTCMonth() !== month || real.getUTCDate() !== day) continue;
       // "We sat 5 May 2027": an English short name is one with its capital.
       if (r.english && !/^\p{Lu}/u.test(w)) continue;
+      // "Open Monday to Friday, 1 May 2031 to 30 September 2031": those are the days of each week.
+      if (/^[^\d,]*,/u.test(g[0]) && r.span.test(plain.slice(0, g.index))) continue;
       const falls = real.getUTCDay();
       if (falls === at(names.days, names.shortDays, w)) continue;
       const english = dateNames("en").days[falls] ?? "";

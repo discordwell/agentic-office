@@ -76,6 +76,10 @@ describe("a day of the week that is not its date's", () => {
 });
 
 describe("wrongDays", () => {
+  it("reads the day at the end of a span that ends on its date", () => {
+    for (const text of ["Open Monday to Friday 5 May 2027", "Monday 3 May to Friday, 5 May 2027", "Shut on Monday. Friday, 5 May 2027"]) expect(wrongDays(text), text).toHaveLength(1);
+  });
+
   it.each([
     ["Fri 5 May 2027", "5 May 2027 is a Wednesday"],
     ["Friday the 5th of May 2027", "5th of May 2027 is a Wednesday"],
@@ -101,6 +105,9 @@ describe("wrongDays", () => {
     "onsdag 5. maj 2027",
     "Monday to Friday, from 5 May 2027",
     "Room Friday 5, May 2027",
+    "Open Monday to Friday, 5 May 2027 to 30 September 2027",
+    "Open Mon–Fri, 5 May 2027 to 30 September 2027",
+    "Geöffnet Montag bis Freitag, 5. Mai 2027 bis 30. September 2027",
   ])("says nothing of %s", (text) => {
     expect(wrongDays(text)).toEqual([]);
   });
