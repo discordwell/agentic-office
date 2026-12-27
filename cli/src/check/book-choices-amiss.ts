@@ -16,11 +16,12 @@ const [FEW, LONG, NAMED] = [2, 40, 3];
 const [CELLS, UNDER] = [500, 50];
 const LOOSE = /^=?(?<sheet>.+!)?\$?(?<left>[A-Z]{1,3})(?<top>\d+):\$?(?<right>[A-Z]{1,3})(?<bottom>\d+)$/iu;
 
-/** `Lists!A2:A5` for C2:C40: C3 offers A3:A6, and C6 nothing. */
+/** `Lists!A2:A5` for C2:C40: C3 offers A3:A6, and C6 nothing. Choices that stand side by side in the row itself are its own. */
 function movesAlong(v: Validation): Said | null {
   const [range] = v.at;
   const { sheet = "", left = "", top = "", right = "", bottom = "" } = LOOSE.exec(v.formula1.trim())?.groups ?? {};
   if (v.type !== "list" || range === undefined || range.bottom === range.top || left === "") return null;
+  if (sheet === "" && top === bottom && Number(top) === range.top) return null;
   const by = (n: number): string => `${left}${Number(top) + n}:${right}${Number(bottom) + n}`;
   return {
     why: "along",
