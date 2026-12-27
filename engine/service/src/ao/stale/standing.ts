@@ -33,6 +33,10 @@ export interface Standing {
   readonly quoted?: true;
   /** A figure whose words left name no plan and no day it was of: they give it as it is now. */
   readonly present?: true;
+  /** The words round it at each place left share a word with those at a place changed. */
+  readonly akin?: true;
+  /** Each place left points back to the figure, "60% of the £1.5m", and none states it any more. */
+  readonly back?: true;
 }
 
 /** Words that tell of what was so before: the old value is right there. */
@@ -51,10 +55,16 @@ function bothDefined(after: readonly Place[], c: Change): boolean {
   return [c.was.text, c.now.text].every((x) => terms.has(x.toLowerCase()));
 }
 
+/** Short names of days and months, in one language or another, that are words of their own in small letters. */
+const WORDS_TOO = new Set(["may", "march", "out", "set", "sat", "sun"]);
+/** "£1.2m more than the Jetty", by how much two things differ and no figure of either. */
+export const APART: RegExp = /^ (?:more|less|fewer|higher|lower|above|below|over|under)(?!\p{L})/iu;
+
 /** Whether the words quote what a cell comes to, with no day, month or plan that the figure is of. */
-const quotesCell = (p: Place, at: number): boolean => {
+const quotesCell = ({ place: p, at, text }: Left): boolean => {
   const said = sentenceAt(p.text, at);
-  return !FIXED.test(said) && datesIn(said).length === 0 && !(said.match(/\p{L}+/gu) ?? []).some((w) => DAY_NAMES.has(w.toLowerCase()));
+  const words = (said.match(/\p{L}+/gu) ?? []).filter((w) => !WORDS_TOO.has(w));
+  return !FIXED.test(said) && !APART.test(p.text.slice(at + text.length)) && datesIn(said).length === 0 && !words.some((w) => DAY_NAMES.has(w.toLowerCase()));
 };
 
 /** What the words round a value speak of, as stems: no value of theirs, no day's or month's name, no figure's unit. */
@@ -218,6 +228,30 @@ const alone = (p: Place, word: string): boolean => (p.cells ?? [p.text.replace(/
 const isState = (c: Change, left: readonly Left[]): boolean =>
   c.was.k === "name" && wordsOf(c.was.text).length === 1 && c.pairs.every((p) => alone(p.before, p.was.text)) && left.some((l) => alone(l.place, l.text));
 
+/** Whether the words at `about` speak of what a place that the save changed spoke of. */
+const kinOf = (about: ReadonlySet<string>) => (p: Pair): boolean => [...subjects(p.before, p.was.at, p.was.text)].some((w) => about.has(w));
+
+const POINTS = /(?<!\p{L})(?:the|this|that|these|those|diese[nrsm]?|ces|estos|estas)\s+$/iu;
+/** Words after a figure that name nothing of its own, as "deposit" in "the £450 deposit" does. */
+const GOES_ON =
+  /^\s*(?:$|[^\p{L}\s]|(?:is|are|will|would|can|could|should|must|may|has|have|goes?|comes?|covers?|pays?|buys?|leaves?|needs?|makes?|lasts?|runs?|takes?|gives?|we|you|they|it|i|that|which|for|from|to|in|on|at|by|and|or|as|with|out|over|into|per|each|if|when|once|until|above|below|asked|raised|needed|left|so|but|only|also)(?!\p{L}))/iu;
+/** Whether the words point back to a figure that another place states: "60% of the £1.5m goes to the yard", "the 14 boats". */
+function pointsBack(text: string, f: FigureIn): boolean {
+  const next = text.slice(f.at + f.text.length);
+  return POINTS.test(text.slice(0, f.at)) && (f.unit === null ? f.of.length > 0 : GOES_ON.test(next));
+}
+/**
+ * The places that point back to a figure which none of `places` states any more, each with it: a change took it where it
+ * was stated, so that they can mean none but that one, however short it is.
+ */
+function pointingIn(c: Change, places: readonly Place[]): ReadonlyMap<Place, NonNullable<Found>> {
+  const { was, now } = c;
+  if (was.k !== "figure" || now.k !== "figure" || c.row !== undefined || c.pairs.every((p) => p.was.k !== "figure" || pointsBack(p.before.text, p.was))) return new Map();
+  const isIt = (f: FigureIn): boolean => f.n === was.n && f.unit === was.unit && f.over === was.over && (f.unit !== null || (f.of[0] !== undefined && f.of[0] === was.of[0]));
+  const all = places.flatMap((p) => figuresOf(p).filter(isIt).map((f) => ({ p, f })));
+  return all.every(({ p, f }) => pointsBack(p.text, f)) ? new Map(all.map(({ p, f }) => [p, { at: f.at, text: f.text, now: figureLike(now, f) }])) : new Map();
+}
+
 /** Places left for each one changed, past which the save meant the few it changed. */
 const MOST = 3;
 
@@ -230,7 +264,7 @@ function sameThing(c: Change, left: Place, at: Found, rivals: readonly Rival[]):
   if (c.row !== undefined) return versionIn(left) !== null || ofWhole(labelOf(left) ?? "");
   if (c.was.k === "version") return true;
   const about = subjects(left, at.at, at.text);
-  const kin = (p: Pair): boolean => [...subjects(p.before, p.was.at, p.was.text)].some((w) => about.has(w));
+  const kin = kinOf(about);
   const others = rivals.filter((r) => r.place !== left);
   const other = others.some((r) => [...r.about].some((w) => about.has(w)));
   if (others.length > 0 && !c.pairs.some(kin) && (other || c.was.k === "figure")) return false;
@@ -284,19 +318,21 @@ export function standingIn(
       const at = p.kind === "row" && !recorded.has(p.id) ? find(p) : null;
       return at === null ? [] : [{ place: p, about: subjects(p, at.at, at.text) }];
     });
+    const pointing = pointingIn(c, among(c));
     const left = amongAll(c).flatMap((p): Left[] => {
       const was = p.id.startsWith("unseen") ? p : had.get(p.id);
       if (was === undefined || recorded.has(p.id) || p.computed === true) return [];
-      const [stood, at] = [find(was), find(p)];
+      const back = pointing.get(p);
+      const [stood, at] = back === undefined ? [find(was), find(p)] : [pointingIn(c, [was]).get(was) ?? null, back];
       if (at === null || stood === null || holdsNow(c, p) || saidAnew(was.text, stood, p.text, at)) return [];
       // A version, and what a record's new row says, is of one document: the file, or one quoted in it.
       if ((c.was.k === "version" || c.row !== undefined) && !c.pairs.some((x) => inFile(x.after) === inFile(p))) return [];
       if (BEFORE.test(sentenceAt(p.text, at.at)) || inQuotes(p.text, at.at)) return [];
-      return sameThing(c, p, at, rivals) ? [{ place: p, ...at }] : [];
+      return back !== undefined || sameThing(c, p, at, rivals) ? [{ place: p, ...at }] : [];
     });
     if (left.length === 0 || left.length > c.pairs.length * MOST || isState(c, left)) return [];
     if (c.was.k === "name" && bothDefined(after, c)) return [];
-    const present = c.was.k === "figure" && left.every((l) => quotesCell(l.place, l.at));
+    const present = c.was.k === "figure" && left.every(quotesCell);
     const quoted = present && rivals.length === 0 && c.pairs.every((x) => x.before.computed === true);
     return [
       {
@@ -308,6 +344,8 @@ export function standingIn(
         ...(c.row === undefined ? {} : { row: c.row }),
         ...(quoted ? { quoted } : {}),
         ...(present ? { present } : {}),
+        ...(left.every((l) => c.pairs.some(kinOf(subjects(l.place, l.at, l.text)))) ? { akin: true as const } : {}),
+        ...(left.every((l) => pointing.has(l.place)) ? { back: true as const } : {}),
       },
     ];
   });

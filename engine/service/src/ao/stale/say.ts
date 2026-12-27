@@ -10,6 +10,7 @@ import { blocksOf, miscountedIn, type Miscounted } from "./counts.ts";
 import { undrawnIn, type Undrawn } from "./drawn.ts";
 import { unleftIn, type Unleft } from "./less.ts";
 import { misnamedIn, versionsApart, type FileNames, type Misnamed, type VersionsApart } from "./named.ts";
+import { figuresIn, isShort } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
 import { astrayIn, type Astray } from "./pointers.ts";
 import { outrankedIn, type Outranked } from "./ranked.ts";
@@ -127,7 +128,9 @@ const quoted = (s: Standing): boolean =>
 /** Digits past which no two places have one figure by chance. */
 const LONG = 4;
 const digitsOf = (figure: string): string => figure.replace(/\D/gu, "").replace(/^0+/u, "");
-const isLong = (s: Standing): boolean => s.present === true && s.quoted !== true && s.row === undefined && digitsOf(s.was).length >= LONG;
+/** Whether it is a sum in thousands or millions, "£1.5m", as long as "£1,500,000" where the words speak of one thing. */
+const isShortSum = (s: Standing): boolean => s.akin === true && figuresIn(s.was).some((f) => isShort(f) && f.text === s.was && digitsOf(f.n).length > 1);
+const isLong = (s: Standing): boolean => s.present === true && s.quoted !== true && s.row === undefined && (digitsOf(s.was).length >= LONG || s.back === true || isShortSum(s));
 
 function standingUntrue(group: readonly Standing[]): Untrue {
   const left = group.flatMap((s) => s.left);

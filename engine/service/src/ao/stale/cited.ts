@@ -4,7 +4,7 @@
 import { datesIn } from "./dates.ts";
 import { figuresIn, sameFigure, stem, telling, worthOf, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
-import { inQuotes } from "./standing.ts";
+import { APART, inQuotes } from "./standing.ts";
 
 export interface Cited {
   readonly place: Place;
@@ -21,9 +21,6 @@ export interface Cited {
 const ONCE =
   /(?<!\p{L})(?:budget\p{L}*|plan\p{L}*|target\p{L}*|limit|forecast\p{L}*|estimate\p{L}*|approved|agreed|signed|as (?:at|of)|at the (?:time|end|start)|then|when|once|last|before|former\p{L}*|previous\p{L}*|original\p{L}*|earlier|instead|until|used to|no longer|compared|against)(?!\p{L})|(?<!\p{L})(?:from|than|not)(?= [£$€\d])/iu;
 const TOTAL = /(?<!\p{L})(?:total|totals|sum|all|other|others|average|mean)(?!\p{L})/iu;
-
-/** "£1.2m more than the Jetty", which is of two rows and no row's own. */
-const APART = /^ (?:more|less|fewer|higher|lower|above|below|over|under)(?!\p{L})/iu;
 
 /** Digits from which on no two rows have one figure by chance. */
 const LONG = 4;
