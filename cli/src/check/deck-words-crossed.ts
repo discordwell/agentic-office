@@ -33,11 +33,12 @@ interface Crossed extends Spot {
   readonly way: string | null;
 }
 
-const within = (b: Box, [x, y]: Point, by = 0): boolean => x >= b.x - by && x <= b.x + b.w + by && y >= b.y - by && y <= b.y + b.h + by;
+export const within = (b: Box, [x, y]: Point, by = 0): boolean => x >= b.x - by && x <= b.x + b.w + by && y >= b.y - by && y <= b.y + b.h + by;
 /** The middle of the letters of a line of words. */
-const middle = (l: Box): Box => ({ ...l, x: (l.x + ENDS) as Box["x"], w: Math.max(0, l.w - 2 * ENDS) as Box["w"], y: (l.y + l.h * LETTERS.from) as Box["y"], h: (l.h * (LETTERS.to - LETTERS.from)) as Box["h"] });
+export const middle = (l: Box): Box => ({ ...l, x: (l.x + ENDS) as Box["x"], w: Math.max(0, l.w - 2 * ENDS) as Box["w"], y: (l.y + l.h * LETTERS.from) as Box["y"], h: (l.h * (LETTERS.to - LETTERS.from)) as Box["h"] });
 
-function pointsOf(path: readonly Point[]): Point[] {
+/** Points along a path. */
+export function pointsOf(path: readonly Point[]): Point[] {
   return path.slice(1).flatMap(([x, y], i) => {
     const [x0, y0] = path[i] ?? [x, y];
     const n = Math.max(1, Math.ceil(Math.hypot(x - x0, y - y0) / STEP));
