@@ -1,7 +1,8 @@
 // A list that formulas add up by the words of one of its columns, SUMIF(Hires!B2:B25, A2, …), where each word of the
 // column had its formula, and one that was written since has none: a slip of the pen, "Punts" for "Punt", or a new name
 // with no row in the summary. Its figures are in the list's total and in none of the parts. And the other way round, a
-// word of the summary written anew that stands in no row of the list, so that its figure comes to 0.
+// word of the summary written anew that stands in no row of the list, so that its figure comes to 0. In a summary that is
+// new, such a word where the list has one so like it that nobody meant another.
 import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { callsOf, functionName, tokenizeFormula, type FormulaRef } from "@agentic-office/service/core/formula";
 import { takes, validationAt } from "@agentic-office/service/core/regions";
@@ -20,6 +21,8 @@ const RULE = /^[<>=]|[*?~]/u;
 const MOST = 4000;
 /** Words named; past these they are counted. */
 const NAMED = 3;
+/** Letters of a word that make it the beginning of another by no chance. */
+const SHORT = 4;
 
 interface Place {
   readonly sheet: SheetModel;
@@ -140,12 +143,43 @@ const quoted = (words: readonly string[]): string => {
 };
 const placed = (at: readonly Place[]): string => listed([...Map.groupBy(at, (p) => p.sheet)].map(([s, ps]) => cellsOn(s.name, ps.map((p) => p.cell.at))));
 
+/** Of a summary that is new: a word it asks for that no row of the list has, "Partly", beside "Part", which it asks for nowhere. */
+function misspelt(p: Picked): Finding[] {
+  const { held, isWhole } = wordsIn(p);
+  if (!isWhole) return [];
+  const asked = new Set(p.words.map((w) => lower(w.text)));
+  const has = new Set(held.map((h) => lower(h.text)));
+  const free = [...new Map(held.map((h) => [lower(h.text), h.text] as const)).values()].filter((t) => !asked.has(lower(t)) && t !== headOf(p));
+  const range = formatA1({ top: p.top, left: p.col, bottom: Number.isFinite(p.bottom) ? p.bottom : p.top, right: p.col }, p.sheet.name);
+  const begins = (t: string, by: string): boolean => by.length >= SHORT && lower(t).startsWith(lower(by)) && !/\s/u.test(t.slice(by.length).trim());
+  const none = Map.groupBy(p.words.filter((w) => !has.has(lower(w.text))), (w) => lower(w.text));
+  // Where most have no row, the formulas look each of their own list up in one of a few.
+  if (none.size * 2 > asked.size) return [];
+  return [...none.values()].flatMap((ws): Finding[] => {
+    const [w] = ws;
+    // One code is as like another as can be.
+    if (w === undefined || /\d/u.test(w.text)) return [];
+    const near = free.filter((t) => meant(w.text, [t]) !== null || begins(t, w.text) || begins(w.text, t));
+    const [word] = near;
+    if (word === undefined || near.length !== 1) return [];
+    const by = placed([...new Map(ws.map((x) => [x.by.cell, x.by] as const)).values()]);
+    return [
+      {
+        key: `asks for no row ${p.sheet.name} ${w.text}`,
+        at: w.at === null ? by : placed([w.at]),
+        seen: `it ${w.at === null ? "asks for" : "holds"} "${w.text}", which stands in no row of ${range}${w.at === null ? "" : `, where ${by} look${ws.length === 1 ? "s" : ""} for it`}: "${word}" stands there, and no formula asks for that`,
+        fix: "Write the word as the list has it",
+        rank: 1,
+      },
+    ];
+  });
+}
+
 export function uncounted({ was, now }: BookLook): Finding[] {
-  if (was === null) return [];
   const all = pickedIn(now.model).filter((p) => new Set(p.words.map((w) => lower(w.text))).size > 1);
   if (all.length === 0) return [];
-  const olds = pickedIn(was.model);
-  const from = new Map([...sheetsNow(was.model, now.model)].map(([a, b]) => [b, a] as const));
+  const olds = was === null ? [] : pickedIn(was.model);
+  const from = new Map(was === null ? [] : [...sheetsNow(was.model, now.model)].map(([a, b]) => [b, a] as const));
   /** Whether other words stood in the cell; rows that moved under a formula have a line of their own. */
   const isAnew = ({ sheet, cell }: Place): boolean => {
     const had = from.get(sheet);
@@ -155,7 +189,7 @@ export function uncounted({ was, now }: BookLook): Finding[] {
   return all.flatMap((p): Finding[] => {
     const head = headOf(p);
     const old = olds.find((o) => o.sheet === from.get(p.sheet) && (head === "" ? o.col === p.col : headOf(o) === head));
-    if (old === undefined) return [];
+    if (old === undefined) return misspelt(p);
     const [had, has] = [wordsIn(old), wordsIn(p)];
     const missed = (at: Picked, held: typeof has.held): typeof has.held => held.filter((h) => h.text !== head && !at.words.some((w) => lower(w.text) === lower(h.text)));
     // One that left rows out on purpose may do so with the next.
