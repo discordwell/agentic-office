@@ -40,6 +40,18 @@ it("names the sums typed into a column that was empty, with the formula for the 
   ]);
 });
 
+it("says nothing of sums that were set once, by their heading or by the live ones beside them", async () => {
+  for (const head of ["As closed on 31 March", "Budget 2033"]) expect(await lines(year(head, (b) => ({ v: kg(b) })))).toEqual([]);
+  const beside = (of: (row: number) => string): XSheet => {
+    const s = year("Landed", (b) => ({ v: kg(b) }));
+    s.put(1, 3, { v: "Now" });
+    BOATS.forEach((b, k) => s.put(k + 2, 3, { f: of(k + 2), v: kg(b) }));
+    return s;
+  };
+  expect(await lines(beside((r) => `SUMIF(Loads!$A$2:$A$10,A${r},Loads!$B$2:$B$10)`))).toEqual([]);
+  expect(await lines(beside((r) => `B${r}/SUM(Loads!$B$2:$B$10)`))).toHaveLength(1);
+});
+
 it("says nothing of formulas, of numbers that are not all the sums, of too few of them, and of a workbook that had such a column", async () => {
   expect(await lines(year("Landed", (b, r) => ({ f: `SUMIF(Loads!A2:A10,A${r},Loads!B2:B10)`, v: kg(b) })))).toEqual([]);
   expect(await lines(year("Landed", (b) => ({ v: kg(b) + (b === "Punt" ? 5 : 0) })))).toEqual([]);

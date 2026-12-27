@@ -1,7 +1,7 @@
 // A column of numbers that a change typed beside the names of a list, each of them the sum, or the count, of that name's
 // rows in another table of the workbook: right today, and wrong once one of these rows is corrected. A person whose own
 // workbook holds such a column is told nothing.
-import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
+import { saysSet, sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { isFilled, regionsOf } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
@@ -110,6 +110,12 @@ function summedIn(model: WorkbookModel, isNew: IsNew): Summed[] {
   );
 }
 
+/** Whether a formula beside the numbers works them out too: they are there to be held against it. */
+function isLiveBeside({ typed, by, of }: Summed): boolean {
+  const reads = (c: CellModel, col: number): boolean => c.formula?.refs.some((r) => r.kind === "range" && (r.sheet ?? typed.sheet.key) === by.sheet.key && r.range.left === col) === true;
+  return typed.sheet.cells.row(typed.first).some((c) => reads(c, by.col) && reads(c, (of ?? by).col));
+}
+
 export function typedSums({ was, now }: BookLook): Finding[] {
   if (was === null) return [];
   const olds = new Map([...sheetsNow(was.model, now.model)].map(([old, sheet]) => [sheet, old]));
@@ -117,7 +123,7 @@ export function typedSums({ was, now }: BookLook): Finding[] {
     const old = olds.get(sheet)?.cells.get(c.at.row, c.at.col);
     return old === undefined || !isFilled(old);
   };
-  const found = summedIn(now.model, isNew);
+  const found = summedIn(now.model, isNew).filter((s) => !saysSet(s.typed.head) && !isLiveBeside(s));
   if (found.length === 0 || summedIn(was.model, () => true).length > 0) return [];
   return found.map(({ typed, names, by, of, scale, places }): Finding => {
     const [first] = [...typed.cells.values()];

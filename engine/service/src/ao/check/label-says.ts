@@ -19,7 +19,12 @@ const PART = /(?<!\p{L})(?:first|last|top|best|half|quarter|erste[nr]?|letzte[nr
 /** Whether a label is of some of a list's rows or months alone: "First ten", "Last half", "May to August". */
 export const saysPart = (label: string): boolean => PART.test(label);
 
-const ASIDE = /(?<!\p{L})(?:(?:last|previous|prior) year|year before|budget(?:ed)?|target|plan(?:ned)?|forecast|days|hours|vorjahr\p{L}*|ziel|soll|tage|stunden|jours|heures)(?!\p{L})/iu;
+const PLANNED = "budget(?:ed)?|target|plan(?:ned)?|forecast|ziel|soll";
+const SET = new RegExp(`(?<!\\p{L})(?:${PLANNED}|closed?|as (?:of|at)|abschluss)(?!\\p{L})`, "iu");
+/** Whether a heading is of figures that were set once and are to stay: "As closed on 31 March", "As of June", "Budget". */
+export const saysSet = (label: string): boolean => SET.test(label);
+
+const ASIDE = new RegExp(`(?<!\\p{L})(?:${PLANNED}|(?:last|previous|prior) year|year before|days|hours|vorjahr\\p{L}*|tage|stunden|jours|heures)(?!\\p{L})`, "iu");
 /**
  * Whether these rows are there to hold a list's total against, and no lines of the list, by the words or the year they
  * begin with: "Last year", "Budget", "2030", "Days open". In a list that has such lines, one more is a line of it.
