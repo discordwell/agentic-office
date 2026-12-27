@@ -159,8 +159,11 @@ function sideLost(old: DeckModel, now: DeckModel, { slide, from, was, now: h }: 
 
 export function lostLooks(old: DeckModel, now: DeckModel, texts: readonly Both[]): Finding[] {
   let restyled = 0;
+  /** Whether the slide had the same words in that look before: a job that is done now shows "Done" as the others that were. */
+  const isAsOthers = (t: Both, look: string): boolean => texts.some((o) => o !== t && o.slide === t.slide && o.was.words === t.now.words && lookOf(old, o.from, o.was)?.said === look);
   const lost = texts.flatMap((t): Lost[] => {
-    const [looks, side] = [ownLookLost(old, now, t), sideLost(old, now, t)];
+    const [own, side] = [ownLookLost(old, now, t), sideLost(old, now, t)];
+    const looks = own !== null && isAsOthers(t, own.now) ? null : own;
     if (looks === null && side === null) return [];
     if (t.was.words === t.now.words) {
       restyled += 1;

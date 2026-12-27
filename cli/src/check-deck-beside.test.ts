@@ -91,6 +91,14 @@ it("names words that lost their look when they were written anew, and says nothi
   expect(await all([restyled({}), note("Forty pots a week")], [restyled(own), note("Thirty pots a week", own)])).toEqual([]);
 });
 
+it("says nothing of a state in a table that looks as the same one did in its other rows", async () => {
+  const jobs = (state: string): Uint8Array =>
+    smallDeck("Kilns", [slide("What is left to do", { kind: "table", name: "Jobs", box: box(1, 2, 8, 2), rows: [["Job", "State"], ["Mend the door", "Done"], ["Sweep the flue", state]] })]);
+  const old = partsRewritten(jobs("Open"), (d) => d.slides.map((s) => s.part), (x) => x.replace('<a:rPr lang="en-US" dirty="0"/><a:t>Open<', '<a:rPr lang="en-US" b="1"/><a:t>Open<'));
+  expect(await said(jobs("Done"), old)).toEqual([]);
+  expect(await said(jobs("Begun"), old)).toEqual([expect.stringContaining('"Begun" shows in')]);
+});
+
 it("says nothing of the typeface of words that are in another script now, which has one of its own", async () => {
   const note = (words: string, look: Omit<GRun, "text"> = {}): GSlide => slide("What we fire", boxOf("Note", 5, words, look), boxOf("Hours", 6, "Open on Fridays", { size: 20 }));
   const own = { font: "Georgia" };
