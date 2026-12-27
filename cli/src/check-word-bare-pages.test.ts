@@ -19,6 +19,7 @@ const ENDS = [
   { id: "rIdH1", file: "header1.xml", kind: "header" as const, blocks: para("Rules of the orchard, spring edition") },
   { id: "rIdF1", file: "footer1.xml", kind: "footer" as const, blocks: FIELD },
   { id: "rIdF2", file: "footer2.xml", kind: "footer" as const, blocks: para("Hours by the season") },
+  { id: "rIdF3", file: "footer3.xml", kind: "footer" as const, blocks: "<w:p/>" },
 ];
 const PAGE = '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="720" w:footer="720" w:gutter="0"/>';
 const refs = (foot = "rIdF1"): string => `<w:headerReference w:type="default" r:id="rIdH1"/><w:footerReference w:type="default" r:id="${foot}"/>`;
@@ -67,4 +68,10 @@ it("names every second page where even pages were given ends of their own and no
   expect(await said(withEven("Both.docx", was), was)).toEqual([
     "- every second page: it no longer bears the header, the footer or the page number that the others show: the file has even pages of their own switched on, and nothing is written for them. Switch them off (python-docx: doc.settings.odd_and_even_pages_header_footer = False), or write theirs too.",
   ]);
+});
+
+it("does not name the pages before a part whose count begins at 1, nor those whose own footer was emptied", async () => {
+  const was = rules("Rules.docx", beds + gates + own(refs()));
+  expect(await said(rules("Rules-2.docx", beds + broken("") + gates + own(refs(), '<w:pgNumType w:start="1"/>')), was)).toEqual([]);
+  expect(await said(rules("Rules-3.docx", beds + broken(refs()) + gates + own('<w:footerReference w:type="default" r:id="rIdF3"/>')), was)).toEqual([]);
 });

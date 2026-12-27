@@ -3,7 +3,7 @@
 // section break into the text as bare markup leaves the header with the last section, and the pages before it bare. So
 // does one that switches on headers of their own for even pages and writes none.
 import type { OpenDocument, PageKind } from "@agentic-office/contracts";
-import { outermost, sectionProps } from "../../core/index.ts";
+import { attr, child, outermost, sectionProps } from "../../core/index.ts";
 import { fieldsIn } from "./word-fields.ts";
 import { wordsIn } from "./word-contents.ts";
 import { cut, listed, type Finding } from "./things.ts";
@@ -42,6 +42,22 @@ function wornIn(read: WordRead): Worn[] {
   return out;
 }
 
+/** The ends that a section shows and that hold nothing, as "2 footer": somebody emptied them. */
+const emptiedIn = (read: WordRead): ReadonlySet<string> =>
+  new Set(
+    read.view.wdoc.stories.flatMap((s) => {
+      const at: End | null = s.scope.startsWith("hdr") ? "header" : s.scope.startsWith("ftr") ? "footer" : null;
+      const isEmpty = at !== null && storyLines(read, s.scope).length === 0 && !["w:drawing", "w:pict", "w:object", "w:fldChar", "w:fldSimple"].some((x) => outermost(s.named, s.named.t.root, x).length > 0);
+      return isEmpty ? (s.shows ?? []).filter((p) => p.pages !== "first").map((p) => `${p.section} ${at}`) : [];
+    }),
+  );
+/** Whether the pages of a section count from a number of its own, as a text does after its title and its abstract. */
+function countsAnew(read: WordRead, section: number): boolean {
+  const n = read.view.wdoc.stories.find((s) => s.scope === "body")?.named;
+  const sect = n === undefined ? undefined : sectionProps(n)[section];
+  return n !== undefined && sect !== undefined && attr(n, child(n, sect, "w:pgNumType"), "w", "start") !== undefined;
+}
+
 /** Each paragraph's section, from 0. */
 export function sectionsOf({ paras }: WordRead): Map<TextPara, number> {
   let at = 0;
@@ -59,18 +75,20 @@ export function barePages(before: OpenDocument, after: OpenDocument): Finding[] 
   const borne = BORNE.filter((m) => any(wore, m, true) && any(wears, m, false));
   if (borne.length === 0) return [];
   const [from, to] = [sectionsOf(was), sectionsOf(now)];
+  const emptied = emptiedIn(now);
+  const endOf = (m: Borne): End | undefined => wears.flatMap((w) => [...w.values()]).find((w) => w.has(m))?.get(m);
   const older = new Map([...pairedParas(was, now).to].map(([o, n]) => [n, o] as const));
   const bare = wears.flatMap((worn, k) => {
     const paras = now.paras.filter((p) => to.get(p) === k && p.words !== "");
     const words = paras.reduce((n, p) => n + wordsIn(p), 0);
-    if (paras.length === 0 || (k === 0 && wears.length > 1 && words < COVER)) return [];
+    if (paras.length === 0 || (k === 0 && wears.length > 1 && (words < COVER || countsAnew(now, 1)))) return [];
     // Most of its text stood on pages that bore the thing.
     const bore = (m: Borne): boolean =>
       paras.reduce((n, p) => {
         const old = older.get(p);
         return old !== undefined && wholly(wore[from.get(old) ?? -1], m) ? n + wordsIn(p) : n;
       }, 0) * 2 > words;
-    const lost = borne.filter((m) => !wholly(worn, m) && bore(m));
+    const lost = borne.filter((m) => !wholly(worn, m) && !emptied.has(`${k + 1} ${endOf(m) ?? ""}`) && bore(m));
     return lost.length === 0 ? [] : [{ k, lost, isEven: lost.every((m) => worn.get("odd")?.has(m) === true), first: paras[0]?.said ?? "" }];
   });
   return [...Map.groupBy(bare, (b) => `${b.isEven} ${b.lost.join()}`).values()].flatMap((g): Finding[] => {
