@@ -31,6 +31,7 @@ function book(rows: Rows): string {
 const of = (now: Rows, old: Rows): Promise<string[]> => said(word(now), word(old));
 
 const SHARES: Rows = [["Boat", "Share"], ["Skiff", "40%"], ["Gig", "35%"], ["Barge", "25%"]];
+const BY_BOAT: Rows = [["Boat", "Share"], ["Skiff", "30%"], ["Gig", "25%"], ["Barge", "20%"], ["Punt", "15%"], ["Dory", "10%"]];
 const DAYS: Rows = [["Day", "Boat"], ["2 March 2027", "Skiff"], ["6 April 2027", "Gig"], ["4 May 2027", "Barge"], ["1 June 2027", "Punt"]];
 const JOBS: Rows = [["No", "Boat"], ["Q-101", "Skiff"], ["Q-102", "Gig"], ["Q-103", "Barge"]];
 const COUNTED: Rows = [["", "Boat"], ["1.", "Skiff"], ["2.", "Gig"], ["3.", "Barge"]];
@@ -44,13 +45,14 @@ it("names shares that came to 100% and no longer do", async () => {
   expect(await said(book(put(SHARES, 1, "Skiff", "45%")), book(SHARES))).toEqual([`- Quay!B4 ("Skiff | 45%"): the shares under "Share" came to 100% and come to 105% now. ${fix}`]);
   expect(await of(put(SHARES, 4, "Punt", "10%"), SHARES)).toHaveLength(1);
   expect(await of([["Boat", "Share"], ["Skiff", "45%"], ["Gig", "35%"]], SHARES)).toHaveLength(1);
+  expect(await of(BY_BOAT.slice(0, 5), BY_BOAT)).toEqual([`- a table's row ("Skiff | 30%"): the shares under "Share" came to 100% and come to 90% now. ${fix}`]);
 });
 
 it.each<[what: string, now: Rows, old: Rows]>([
   ["shares that come to 100% again", [["Boat", "Share"], ["Skiff", "45%"], ["Gig", "30%"], ["Barge", "25%"]], SHARES],
   ["shares worked out anew and rounded", [["Boat", "Share"], ["Skiff", "33%"], ["Gig", "33%"], ["Barge", "33%"]], SHARES],
   ["a part of the price that each pays down", [["Boat", "Down"], ["Skiff", "30%"], ["Gig", "25%"], ["Barge", "25%"], ["Punt", "25%"]], [["Boat", "Down"], ["Skiff", "25%"], ["Gig", "25%"], ["Barge", "25%"], ["Punt", "25%"]]],
-  ["the largest shares, kept alone as they were", SHARES.slice(0, 3), SHARES],
+  ["the largest shares, kept alone as they were", BY_BOAT.slice(0, 4), BY_BOAT],
 ])("says nothing of %s", async (_, now, old) => {
   expect(await of(now, old)).toEqual([]);
 });

@@ -5,6 +5,7 @@
 import { digitsLike, figuresIn, halfOf, missOf, sameFigure, stem, worthOf, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
 import { cents, digitsIn, isApart, labelIn, OFF } from "./sums.ts";
+import { isCutDown } from "./table-columns.ts";
 
 export interface ToldOf {
   readonly kind: "total" | "ratio" | "order" | "change" | "points" | "period";
@@ -83,7 +84,7 @@ const inWords = (c: Column): string => `${c.isChart ? "the values" : "the rows"}
 type Pair = readonly [was: Column, is: Column];
 
 /** Whether a table without a total was cut to some of its rows, as to the first three: the words tell of them all yet. */
-const isCut = ([was, is]: Pair): boolean => is.totals.length === 0 && is.cells.length < was.cells.length && is.names.every((name, i) => was.names.some((n, j) => n === name && was.cells[j] === is.cells[i]));
+const isCut = ([was, is]: Pair): boolean => is.totals.length === 0 && isCutDown(was.cells.length, is.cells.length) && is.names.every((name, i) => was.names.some((n, j) => n === name && was.cells[j] === is.cells[i]));
 
 /** A total that no row gives; `isEntry`: the words are a cell among others of its row, "177 Quay Lane", which has to say that it is one. */
 function totalIn(sentence: string, f: FigureIn, pairs: readonly Pair[], news: readonly Column[], isEntry: boolean): string | null {

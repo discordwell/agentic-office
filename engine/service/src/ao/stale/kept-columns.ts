@@ -9,7 +9,7 @@ import { duesUnkept, runsUnkept } from "./kept-runs.ts";
 import type { Place } from "./places.ts";
 import { momentsIn, orderIn } from "./spans.ts";
 import { amount, cents, isApart, labelIn } from "./sums.ts";
-import { cellOf, newOf, underSaid, type Table } from "./table-columns.ts";
+import { cellOf, isCutDown, newOf, underSaid, type Table } from "./table-columns.ts";
 
 export interface ColumnOff {
   readonly kind: "shares" | "twice" | "turned" | "order" | "counted" | "bands" | "once" | "balance" | "places" | "ages" | "run" | "due" | "twin";
@@ -65,7 +65,7 @@ function sharesUnkept(was: Table, now: Table, k: number): ColumnOff[] {
   if (new Set(old).size === 1 && !SHARE.test(was.heads[k] ?? "")) return [];
   const had = new Map(was.body.map((p) => [p.id, cellOf(p, k)]));
   // The three largest shares, kept alone, are still shares of the same whole.
-  if (now.body.length < was.body.length && now.body.every((p) => had.get(p.id) === cellOf(p, k))) return [];
+  if (isCutDown(was.body.length, now.body.length) && now.body.every((p) => had.get(p.id) === cellOf(p, k))) return [];
   const changed = now.body.filter((p) => had.get(p.id) !== cellOf(p, k)).length + was.body.filter((p) => !now.body.some((q) => q.id === p.id)).length;
   // Shares that a program worked out anew and rounded may be off by half a step each.
   const step = is.every((n) => (n ?? 0) % WHOLE === 0) ? WHOLE : is.every((n) => (n ?? 0) % 10 === 0) ? 10 : 1;

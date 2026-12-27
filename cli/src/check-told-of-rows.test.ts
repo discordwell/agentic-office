@@ -155,4 +155,6 @@ it("says nothing of a total in a sentence that the table's total row still gives
   const more: Rows = [...WAS, ["Punt", "12", "£205"], ["Raft", "10", "£145"]];
   expect(await said(word("The boats paid £3,180 this year.", more.slice(0, 4)), word("The boats paid £3,180 this year.", more))).toEqual([]);
   expect(await said(word("The boats paid £3,180 this year.", [...more.slice(0, 4), ["Raft", "10", "£155"]]), word("The boats paid £3,180 this year.", more))).toHaveLength(1);
+  // One row that was taken out leaves the sentence behind.
+  expect(await said(word("The boats paid £3,180 this year.", more.slice(0, 5)), word("The boats paid £3,180 this year.", more))).toEqual([`"£3,180" was what the rows under "Dues" came to, and they come to £3,035 now.`]);
 });
