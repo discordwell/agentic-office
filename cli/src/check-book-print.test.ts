@@ -202,6 +202,18 @@ it("names a long text that alone makes a sheet print more pages across, with the
   ]);
 });
 
+it("tells the long texts of a list to be wrapped in their column, and not merged with the cells beside them", async () => {
+  const loft = (note: string): string => {
+    const s = punts("Towpath", 13, FOUR);
+    for (let row = 1; row <= 8; row++) s.put(row, 6, { v: row === 1 ? "Kept in" : `${note} ${row}` });
+    s.put(9, 8, { v: "Seen" });
+    return bookFile("Punts.xlsx", [s]);
+  };
+  expect(await findings(loft("The loft over the slip, on the long rack behind the sails and the spare oars, ".repeat(3)), loft("The loft"))).toEqual([
+    expect.stringMatching(/^- sheet "Towpath", F2 to F8: the texts run on over the empty cells, .*\. Set column F to width 60 and wrap its texts there\.$/u),
+  ]);
+});
+
 it("says nothing of a text that runs on over the empty columns of the last page, where one program holds them on it", async () => {
   const widths = [20, 15, 12, 18, 12, 12, 12, 13, 14, 12, 14];
   const said = async (note: string): Promise<string[]> => {

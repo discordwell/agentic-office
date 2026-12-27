@@ -77,6 +77,17 @@ export function wrapWithin(model: WorkbookModel, sheet: SheetModel, cells: reado
   return `merge ${listed(each)}${more}, wrap the text there${high}`;
 }
 
+/** The width of a column for texts that take several lines. */
+const WIDE = 60;
+/** What mends the texts of a list, that all but a few stand in one column: the cells of a list that are merged can be neither sorted nor filtered. */
+function wrapInList(sheet: SheetModel, cells: readonly CellAt[], last: number): string | null {
+  const [own = []] = [...Map.groupBy(cells, (c) => c.col).values()].toSorted((a, b) => b.length - a.length);
+  const [first] = own;
+  if (first === undefined || first.col >= last || own.length <= NAMED || (cells.length - own.length) * NAMED > own.length) return null;
+  const off = cells.some((c) => sheet.rows.get(c.row)?.size != null) ? ", and take the height off their rows" : "";
+  return `${(sheet.cols.get(first.col)?.size ?? sheet.defaultWidth) < WIDE ? `set column ${columnLetters(first.col)} to width ${WIDE} and ` : ""}wrap its texts there${own.length < cells.length ? ", and the others in their columns" : ""}${off}`;
+}
+
 /** The last row that holds anything but the texts that run on: a value, another text, a chart or a picture. */
 function keptTo(sheet: SheetModel, runs: readonly CellAt[]): number {
   const own = new Set(runs.map(a1));
@@ -90,7 +101,7 @@ export function runFinding({ model, sheet, mac, office, windows }: Laid): Findin
   const [first] = cells;
   if (first === undefined || mac.spill === null) return [];
   const [one, last] = [cells.length === 1, mac.bare.last];
-  const wrap = wrapWithin(model, sheet, cells, last);
+  const wrap = wrapInList(sheet, cells, last) ?? wrapWithin(model, sheet, cells, last);
   const kept = keptTo(sheet, cells);
   const under = regionsOf(sheet, model).some((r) => r.headerRow !== null) && cells.every((c) => c.row > kept);
   const off = under ? `, or set the print area to ${formatA1({ top: 1, left: 1, bottom: kept, right: last }, null)}, which leaves ${one ? "it" : "them"} off the paper` : "";
