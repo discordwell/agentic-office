@@ -140,8 +140,11 @@ function turnedIn(was: Table, now: Table): ColumnOff[] {
   return turned(now).slice(0, 2).map((place) => ({ kind: "turned", place, column: a, shows: cellOf(place, a), seen: `"${cellOf(place, a)}" under "${now.heads[a] ?? ""}" is after "${cellOf(place, b)}" under "${now.heads[b] ?? ""}"`, figures: [] }));
 }
 
+/** Whether a column counts the rows 1, 2, 3: a new one at the end has its place by its number. */
+const isCounted = (t: Table): boolean => t.heads.some((_, k) => t.body.every((p, i) => Number(BARE.exec(cellOf(p, k))?.[1]) === i + 1));
 /** A new row, or one whose day was changed, that stands out of the order of the days. */
 function orderUnkept(was: Table, now: Table): ColumnOff[] {
+  if (isCounted(now)) return [];
   for (let k = 0; k < was.heads.length; k++) {
     const old = daysIn(was, k);
     if (old.length < IN_ORDER || !was.body.every((p) => ONLY_DAY.test(cellOf(p, k))) || new Set(old).size < IN_ORDER) continue;

@@ -88,6 +88,9 @@ it("names a row that stands out of the order of the days, and none where the row
   ]);
   expect(await of(put(DAYS, 1, "8 April 2027", "Skiff"), DAYS)).toEqual([expect.stringContaining(`and "8 April 2027" stands before "6 April 2027" now`)]);
   expect(await of(put(DAYS, 5, "20 June 2027", "Canoe"), DAYS)).toEqual([]);
+  // By its number the new row stands where it should.
+  const counted = (rows: Rows): Rows => rows.map((r, k) => [k === 0 ? "No" : `${k}`, ...r]);
+  expect(await of(counted(put(DAYS, 5, "20 April 2027", "Canoe")), counted(DAYS))).toEqual([]);
   const loose = put(DAYS, 4, "1 February 2027", "Punt");
   expect(await of(put(loose, 5, "20 April 2027", "Canoe"), loose)).toEqual([]);
 });
