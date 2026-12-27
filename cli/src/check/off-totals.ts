@@ -37,10 +37,15 @@ function rowsOff(at: string, { rows, by, made, kept, isRounded }: OffRows): Find
   }];
 }
 
+/** Whether a row is "Total of all costs" under the three largest: a larger table ends in that amount, and the row says more than "Total". */
+const isOfAll = ({ row, says }: OffTotal, own: Table, tables: readonly Table[]): boolean =>
+  /\p{L}\P{L}+\p{L}/u.test(row.split(" | ")[0] ?? "") &&
+  tables.some(({ rows }) => rows.length > own.rows.length && rows.at(-1)?.some((c) => c.trim() === says) === true);
+
 function newTotals(was: readonly Table[], now: readonly Table[]): Finding[] {
   const had = new Set(was.map(headOf));
   return now.filter((t) => !had.has(headOf(t))).flatMap((t) => [
-    ...offTotals(t.rows).map((x) => lineOf(t.at, x)),
+    ...offTotals(t.rows).filter((x) => !isOfAll(x, t, now)).map((x) => lineOf(t.at, x)),
     ...offRows(t.rows).flatMap((x) => rowsOff(`${t.at} ("${cut((t.rows[x.rows[0]?.row ?? 0] ?? []).join(" | "))}")`, x)),
   ]);
 }

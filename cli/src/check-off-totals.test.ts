@@ -39,6 +39,17 @@ it("says nothing of a total that adds up, rounds, takes a row off or counts what
   expect(await sums(letter(["Quay", "Boats"], ["North", "14"], ["South", "9"], ["Mill", "8"], ["Total", "24"]))).toEqual([]);
 });
 
+it("says nothing of the last balance of a column, or of the total of all under a part of what a larger table lists", async () => {
+  const till = (head: string): string => letter(["Quarter", "Came in", head], ["First", "£120.00", "£300.00"], ["Second", "£180.50", "£410.50"], ["Third", "£90.00", "£380.00"], ["Total", "£390.50", "£380.00"]);
+  expect(await sums(till("Balance at its end"))).toEqual([]);
+  expect(await sums(till("Went out"))).toEqual([said("Total | £390.50 | £380.00", "£380.00", "£1,090.50")]);
+  const all = [...ROWS, ["East", "2", "£20.00"], ["West", "1", "£10.00"]];
+  const both = (label: string, total: string): string => wordFile("Rings.docx", [tableOf([HEAD, ...all, ["Total", "16", "£420.50"]]), ASKED, tableOf([["Largest", "Cost"], ...ROWS.map((r) => [r[0] ?? "", r[2] ?? ""]), [label, total]])].join(""));
+  expect(await sums(both("Total of all quays", "£420.50"))).toEqual([]);
+  expect(await sums(both("Total of all quays", "£425.50"))).toEqual([said("Total of all quays | £425.50", "£425.50", "£390.50")]);
+  expect(await sums(both("Total", "£420.50"))).toEqual([said("Total | £420.50", "£420.50", "£390.50")]);
+});
+
 it("names one on a slide, and leaves one that stood in the deck so", async () => {
   const table = (...rows: Rows): GPiece => ({ kind: "table", name: "Rings", box: box(1, 2, 8, 2), rows });
   const deck = (...pieces: readonly GPiece[]): string => written("Rings.pptx", smallDeck("Rings", [{ layout: "Title Only", pieces: [titleOf("What the rings come to"), ...pieces] }]));

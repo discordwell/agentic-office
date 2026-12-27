@@ -9,6 +9,9 @@ const MONEY = /\p{Sc}|\b(?:EUR|GBP|USD|NOK|SEK|DKK|CHF|kr)\b/u;
 /** Labels of rows that the rows' own sum does not take whole: a part of another row, or what is taken off. */
 const APART = /\b(?:of which|including|incl|excl|excluding|not included|optional|less|minus|discount|deposit|paid|credit|refund|davon|abzüglich|hvorav|dont|average|mean|median)\b|\bper\b/iu;
 
+/** The head of a column whose last figure is where it stood in the end. */
+const RUNS = /(?<!\p{L})(?:balance|running|cumulative|cum|to date|saldo|solde|kumul\p{L}*)(?!\p{L})/iu;
+
 export interface OffTotal {
   /** The total's row, its cells with " | " between them. */
   readonly row: string;
@@ -44,7 +47,7 @@ export function offTotals(rows: readonly (readonly string[])[]): OffTotal[] {
     const cells = above.map((r) => (r[i + 1] ?? "").trim());
     const says = (last[i + 1] ?? "").trim();
     const [amounts, total] = [cells.map(amountOf), amountOf(says)];
-    if (says === "" || total === null || /%/u.test(says) || !/\d/u.test(says) || amounts.includes(null) || cells.filter((c) => /\d/u.test(c)).length < ROWS || APART.test(column)) return [];
+    if (says === "" || total === null || /%/u.test(says) || !/\d/u.test(says) || amounts.includes(null) || cells.filter((c) => /\d/u.test(c)).length < ROWS || APART.test(column) || RUNS.test(column)) return [];
     if (new Set([says, ...cells].filter((c) => /[1-9]/u.test(c)).map(scaleOf)).size > 1) return [];
     const all = amounts.map((n) => n ?? 0);
     const sum = all.reduce((a, b) => a + b, 0);
