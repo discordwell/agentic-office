@@ -42,10 +42,11 @@ const isOfAll = ({ row, says }: OffTotal, own: Table, tables: readonly Table[]):
   /\p{L}\P{L}+\p{L}/u.test(row.split(" | ")[0] ?? "") &&
   tables.some(({ rows }) => rows.length > own.rows.length && rows.at(-1)?.some((c) => c.trim() === says) === true);
 
-function newTotals(was: readonly Table[], now: readonly Table[]): Finding[] {
+/** `all`: the tables of the new file that a total may be found in. */
+function newTotals(was: readonly Table[], now: readonly Table[], all = (): readonly Table[] => now): Finding[] {
   const had = new Set(was.map(headOf));
   return now.filter((t) => !had.has(headOf(t))).flatMap((t) => [
-    ...offTotals(t.rows).filter((x) => !isOfAll(x, t, now)).map((x) => lineOf(t.at, x)),
+    ...offTotals(t.rows).filter((x) => !isOfAll(x, t, all())).map((x) => lineOf(t.at, x)),
     ...offRows(t.rows).flatMap((x) => rowsOff(`${t.at} ("${cut((t.rows[x.rows[0]?.row ?? 0] ?? []).join(" | "))}")`, x)),
   ]);
 }
@@ -91,4 +92,4 @@ const inDeck = ({ deck }: DeckRead): Table[] =>
   deck.slides.flatMap((s, i) => every(s.pieces).flatMap((p) => (p.table === null || p.hidden ? [] : [{ at: `slide ${i + 1}`, rows: p.table.rows.map((r) => r.cells.map((c) => bodyWords(c.text))) }])));
 export const offTotalsInDeck = ({ was, now }: Pick<DeckLook, "was" | "now">): Finding[] => newTotals(was === null ? [] : inDeck(was), inDeck(now));
 
-export const offTotalsInPdf = ({ was, now }: PdfLook): Finding[] => newTotals(was === null ? [] : printedTables(was), printedTables(now));
+export const offTotalsInPdf = ({ was, now }: PdfLook): Finding[] => newTotals(was === null ? [] : printedTables(was), printedTables(now), () => printedTables(now, true));

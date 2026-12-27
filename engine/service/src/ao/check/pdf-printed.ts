@@ -67,8 +67,8 @@ export const printedTexts = ({ model }: PdfRead): { readonly at: string; readonl
     return { at: pageName(model, p), texts: p.blocks.flatMap((b) => (SAID.has(b.kind) && !(runsOn && b.lines.some(isCut)) ? [b.text] : [])) };
   });
 
-/** Each table that begins and ends on a page and has nothing withheld, its cells row by row. */
-export function printedTables({ model }: PdfRead): { readonly at: string; readonly rows: string[][] }[] {
+/** Each table that begins and ends on a page and has nothing withheld, its cells row by row; `all`: those too whose first row may be no heads, as "2030" and "2031". */
+export function printedTables({ model }: PdfRead, all = false): { readonly at: string; readonly rows: string[][] }[] {
   const own = model.pages.map((p) => p.blocks.filter((b) => b.kind !== "header" && b.kind !== "footer" && b.kind !== "page_number"));
   return model.pages.flatMap((p, n) =>
     (own[n] ?? []).flatMap((b, k) => {
@@ -76,7 +76,7 @@ export function printedTables({ model }: PdfRead): { readonly at: string; readon
       const goesOn = k === 0 && own[n - 1]?.at(-1)?.kind === "table";
       const rows = b.kind !== "table" || goesOn || p.darkBoxes.length > 0 ? null : gridOf(p.lines, b.lines);
       const isHeaded = (rows?.[0] ?? []).every((c, i) => i === 0 || (c !== "" && !/\d/u.test(c)));
-      return rows === null || !isHeaded ? [] : [{ at: pageName(model, p), rows }];
+      return rows === null || !(all || isHeaded) ? [] : [{ at: pageName(model, p), rows }];
     }),
   );
 }

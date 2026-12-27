@@ -53,6 +53,13 @@ it("names a total of a new table that its rows do not make, and a slip in the ne
   expect(await said(["The paint dries for a day."], ["The paint dries for a day, and a oar is lent."])).toEqual([expect.stringContaining('(needs "an")')]);
 });
 
+it("takes the total of all under a part of a table for that table's, whose heads may be years", async () => {
+  const [all, part] = [[["Boat", "2031"], ["Gig", "£400"], ["Punt", "£250"], ["Barge", "£350"], ["Skiff", "£120"], ["Total", "£1,120"]] as const, [["Largest", "Dues"], ["Gig", "£400"], ["Barge", "£350"], ["Punt", "£250"]] as const];
+  const shown = (total: string): Line[] => [...all, "Most of it came from three boats, as the list under this line shows.", ...part, ["Total of all boats", total]];
+  expect(await said([...all], shown("£1,120"))).toEqual([]);
+  expect(await said([...all], shown("£1,200"))).toEqual([expect.stringMatching(/"£1,200" is not the sum of the rows above it, which come to £1,000\./u)]);
+});
+
 it("says nothing of what a black box withholds", async () => {
   const all = costs("£250", "£1,900", "£1,900");
   expect(await said(all, costs("", "£1,900", "£1,900"), [[2, 318]])).toEqual([]);
