@@ -46,6 +46,7 @@ it.each<[was: string, now: string]>([
   ["The FAQ is with the club.", "An FAQ, an MBE and an X-ray are with the club, a US one."],
   ["The course is 2 days.", "The 3 day course is 1 day."],
   ["A fee is due, and fees went up.", "Sales of 1,200 divided by the 35 fee is 34, and fees went up."],
+  ["The #1 form and the #2 slip are with the club, and forms are free.", "The #2 form and the #1 slips are with the club, and forms are free."],
   ["A bus goes by, and buses are few.", "Take the 40 bus from the quay, or our 7 bus, and buses are few."],
 ])("says nothing of words that fit: %s", async (was, now) => {
   expect(await said(rules(now), rules(was))).toEqual([]);

@@ -64,8 +64,8 @@ const TIMES = "day|week|month|year|hour|minute|night|weekend";
 const SAME = /(?:ss|us|is|ies)$|^(?:series|means|premises|headquarters|works|barracks|crossroads|gallows|goods|savings|lens|gas|news|sales|sports|arms|accounts|operations|systems)$/iu;
 /** Words that a number is the name of: "Phase 1 beds". */
 const NAMED = /(?<!\p{L})(?:table|phase|level|stage|group|category|class|type|zone|tier|year|week|day|section|part|no\.?|number|version|page|step|round|unit|grade|band|lot|block|room|pier|berth|tranche|quarter|period|schedule|annex|appendix|figure|chapter|clause|item|priority|division|league|team|crew|shed|gate|bed|row|scenario|option|plan|and|or|to|by|of) $/iu;
-const MANY = /(?<![\p{L}\d.,/£$€–-])1 (?<noun>\p{Ll}{2,}s)(?![\p{L}’'-])/gu;
-const ONE = /(?<![\p{L}\d.,/£$€–-])(?<n>[2-9]|[1-9]\d+) (?<noun>\p{Ll}{3,})(?=$|[.,;:)]| (?:is|are|was|were|in|of|and|or|at|on|to|with|a|per|each|before|after)(?!\p{L}))/gu;
+const MANY = /(?<![\p{L}\d.,/£$€#–-])1 (?<noun>\p{Ll}{2,}s)(?![\p{L}’'-])/gu;
+const ONE = /(?<![\p{L}\d.,/£$€#–-])(?<n>[2-9]|[1-9]\d+) (?<noun>\p{Ll}{3,})(?=$|[.,;:)]| (?:is|are|was|were|in|of|and|or|at|on|to|with|a|per|each|before|after)(?!\p{L}))/gu;
 
 const SMALL = /^(?:the|an?|of|with|for|and|or|in|at|on|only|just|we|you|they|has|have|had|from|by|to|these|those|our|your|their|its|this|all|about|up|is|are|than|plus|another)$/iu;
 /** Whether a number is the name of what stands before it, "Run 1 uses the shed": by a capital, or as the texts number several so. */
