@@ -190,7 +190,9 @@ function matchedBy(was: SheetModel, now: SheetModel, cols: Columns): { readonly 
   let last = 0;
   // Pairs that keep their order: a sorted sheet's rows are others, not moved ones.
   for (const [r, sign] of old) {
-    const to = stays(was, now, r, r, cols) ? r : like(r, sign);
+    // One of several alike, "1 | =", may stand where another of them did: the rows over and under it tell which it is.
+    const isOneOfMany = oldAlone.get(sign) !== r && own.get(r) === sign;
+    const to = isOneOfMany ? undefined : stays(was, now, r, r, cols) ? r : like(r, sign);
     if (to !== undefined && to !== null && to > last) {
       out.set(r, to);
       last = to;
@@ -323,7 +325,9 @@ function matchedCols(was: SheetModel, now: SheetModel, rows: LineMap): LineMap {
   const own = columnSigns(now, (r) => r);
   const from = [...old.keys()];
   const stayed = from.every((c) => shared(old.get(c), own.get(c)) * 2 >= (old.get(c)?.size ?? 0));
-  if (stayed || from.length > WIDEST || own.size > WIDEST) return { now: new Map(from.toSorted((a, b) => a - b).map((c) => [c, c])), moved: false };
-  const out = inOrder(old, own, shared, was.used?.right ?? 0);
+  const right = was.used?.right ?? 0;
+  // One of formulas alone, which holds nothing to be told by, stands where it stood with the others.
+  if (stayed || from.length > WIDEST || own.size > WIDEST) return { now: new Map(Array.from({ length: right }, (_, k) => [k + 1, k + 1])), moved: false };
+  const out = inOrder(old, own, shared, right);
   return { now: out, moved: [...out].some(([c, is]) => c !== is) };
 }

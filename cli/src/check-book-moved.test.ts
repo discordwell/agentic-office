@@ -105,4 +105,31 @@ describe("ao check on a workbook whose rows or columns moved and left its formul
     };
     expect((await findings(book(blocks(1)), book(blocks(0)))).filter((l) => l.includes("read other cells"))).toEqual([]);
   });
+
+  it("takes no numbered line for the one that stood there, where the whole block moved down", async () => {
+    // Five turns, each the double of what was kept in the same turn further down, and two lines put in over them.
+    const turns = (put: number): Row[] => {
+      const line = (from: number, k: number, ...rest: Row): Row => [k === 0 ? { v: 1 } : { f: `A${from + k - 1}+1`, v: k + 1 }, ...rest];
+      const [first, kept] = [3 + put, 9 + put];
+      return [
+        [{ v: "Quay dues" }],
+        ...["Slip fee", "Crane fee"].slice(0, put).map((v): Row => [{ v }]),
+        [{ v: "Turns" }],
+        ...[0, 1, 2, 3, 4].map((k) => line(first, k, { v: 0 }, { f: `B${kept + k}*2`, v: k * 6 })),
+        [{ v: "Kept" }],
+        ...[0, 1, 2, 3, 4].map((k) => line(kept, k, { v: k * 3 })),
+      ];
+    };
+    expect(await findings(book(turns(2)), book(turns(0)))).toEqual([]);
+  });
+
+  it("names no error that stood in the row before others were put in over it", async () => {
+    const shares = (...boats: readonly string[]): Row[] => [
+      [{ v: "Boat" }, { v: "Hires" }],
+      ...boats.map((v, k): Row => [{ v }, { v: v.length }, { f: `B${k + 2}/$B$${boats.length + 3}`, v: { error: "#DIV/0!" } }]),
+      [],
+      [{ v: "Boats lent out" }, { v: 0 }],
+    ];
+    expect(await findings(book(shares("Dory", "Skiff", "Gig", "Punt")), book(shares("Skiff", "Gig", "Punt")))).toEqual([]);
+  });
 });
