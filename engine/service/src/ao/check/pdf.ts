@@ -17,7 +17,7 @@ import { crowded } from "./pdf-crowded.ts";
 import { overprinted } from "./pdf-overprint.ts";
 import { edgeReached, pastEdges, runsPast } from "./pdf-past-edge.ts";
 import { facesOf, type Faces } from "./pdf-put-in.ts";
-import { pageName, pagesNow, pdfHolding, wordsOn, type PdfRead } from "./pdf-things.ts";
+import { lettersOf, pageName, pagesNow, pdfHolding, wordsOn, type PdfRead } from "./pdf-things.ts";
 import { picturesUnder } from "./pdf-picture-under.ts";
 import { lostOn, takenAlong } from "./pdf-taken-along.ts";
 import { withheldOpen } from "./pdf-withheld-open.ts";
@@ -113,15 +113,24 @@ function cutWords(at: string, page: PageModel, old: PageModel | null): Finding[]
 const WORDS = /[\p{L}\p{N}]{2}/u;
 const plain = (t: string): string => t.replace(/[^\p{L}\p{N}]+/gu, "");
 
+/** So far apart, in points, two letters drawn one on the other may stand. */
+const SAME_PLACE = 2;
+
 /** The words of a page that lie under what is drawn over them, but those printed again on top. */
 function coveredOn(p: PageModel): string[] {
   const marks = p.marks.filter((m) => m.across && m.under).map((m) => m.text);
   const seen = p.lines.map((l) => ({ l, text: plain(l.text.split("").filter((_, i) => !l.covered.some((c) => i >= c.from && i < c.to)).join("")) }));
   const near = (a: TextLine, b: TextLine): boolean => a.rect.x0 < b.rect.x1 && b.rect.x0 < a.rect.x1 && a.rect.top < b.rect.bottom && b.rect.top < a.rect.bottom;
+  // A diagram's program draws the "0..1" of each line that ends at one place, over a white ground, on the one before it.
+  const again = (l: TextLine, from: number, to: number): boolean => {
+    const beside = p.lines.filter((o) => near(o, l) && Math.abs(o.base - l.base) <= SAME_PLACE).flatMap((o) => lettersOf(o).filter((c) => !c.covered));
+    return lettersOf(l).slice(from, to).every((c) => c.ch.trim() === "" || beside.some((o) => o.ch === c.ch && Math.abs(o.x - c.x) <= SAME_PLACE));
+  };
   const lines = p.lines.filter((l) => marks.length === 0 || l.aslant !== true).flatMap((l) =>
-    l.covered
-      .map((c) => l.text.slice(c.from, c.to).trim())
-      .filter((t) => WORDS.test(t) && !seen.some((o) => near(o.l, l) && o.text.includes(plain(t)))),
+    l.covered.flatMap(({ from, to }) => {
+      const t = l.text.slice(from, to).trim();
+      return WORDS.test(t) && !seen.some((o) => near(o.l, l) && o.text.includes(plain(t))) && !again(l, from, to) ? [t] : [];
+    }),
   );
   return [...lines, ...marks];
 }

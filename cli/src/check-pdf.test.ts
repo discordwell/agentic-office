@@ -62,6 +62,12 @@ describe("ao check on a PDF against the PDF as it was", () => {
     expect(await findings(drawnPdf([[words(72, 100, "The mooring is free from 11 May 2027."), FEE]]), LETTER)).toEqual([]);
   });
 
+  it("leaves words drawn again at the same place, each over a white ground of its own", async () => {
+    // Three lines of a diagram end at one place, each drawn with its "0..1" and with other words after it; a reader has "000......111".
+    const end = (x: number, k: number): string[] => [`q 1 g ${x} 582.5 17 11 re f Q`, words(x, 208, "0..1"), ...Array.from({ length: 8 }, (_, i) => words(72 + 150 * k, 300 + 20 * i, `Berth ${i + 1}${k}`))];
+    expect(await findings(drawnPdf([[DAY, FEE, ...[72, 72.7, 72.7].flatMap(end)]]), LETTER)).toEqual([]);
+  });
+
   it("names words printed over others, and a page with nothing on it", async () => {
     const over = drawnPdf([[DAY, FEE, words(90, 126, "Paid by the harbour office in April")], []]);
     expect(await findings(over, LETTER)).toEqual([
