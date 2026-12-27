@@ -110,6 +110,15 @@ describe("percentages in a total row", () => {
     ]);
   });
 
+  it("are no fault as parts of a full week, which is the same in every row", async () => {
+    const posts = (full: (k: number) => number): XSheet => sheet("Posts", ["Name", "Hours", "Full week", "Post"], [
+      ...[37.5, 30, 18.75, 15].map((v, k): XCell[] => [{ v: `Post ${k + 1}` }, { v }, { v: full(k) }, { f: `B${k + 2}/C${k + 2}`, v: v / full(k), s: PERCENT }]),
+      [{ v: "Total" }, { f: "SUM(B2:B5)", v: 101.25 }, { v: "" }, { f: "SUM(D2:D5)", v: 2.7, s: PERCENT }],
+    ]);
+    expect(await said([punts(), posts(() => 37.5)], RATES)).toEqual([]);
+    expect(await said([punts(), posts((k) => 37.5 + k)], RATES)).toHaveLength(1);
+  });
+
   it("are no fault as the share of the totals, as a mean that is called one, or as shares of one total", async () => {
     expect(await said([paid(`E${LAST + 1}/D${LAST + 1}`, 428 / 653)], RATES)).toEqual([]);
     expect(await said([paid(`AVERAGE(G2:G${LAST})`, 3.5 / 6, "Mean")], RATES)).toEqual([]);

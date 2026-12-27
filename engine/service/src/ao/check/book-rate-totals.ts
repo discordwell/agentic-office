@@ -63,6 +63,9 @@ function lineOf(model: WorkbookModel, places: Places, sheet: SheetModel, cell: C
   const shown = (n: number): string => shownValue(model, own[0] ?? cell, { kind: "number", n });
   const base = { at: cellsOn(sheet.name, [cell.at]), rank: 1 as const };
   const [first] = shares.map((c) => a1(c));
+  // Shares of one figure that every row repeats, as posts of a full week, add up.
+  const wholes = new Set(own.map((c) => number(sheet.cells.get(c.at.row, shares[1]))));
+  if (wholes.size === 1 && !wholes.has(null)) return [];
   if (/^\s*SUM/iu.test(cell.formula?.stored ?? ""))
     return [
       {
