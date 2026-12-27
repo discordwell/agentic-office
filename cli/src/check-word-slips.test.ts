@@ -29,6 +29,7 @@ const changed = (k: number, line: string): Promise<string[]> => said(text(LINES.
 describe("ao check on a slip in a changed line", () => {
   it.each([
     ["a bracket that does not close", 0, "The slip at Quay Lane opens on 4 May 2031 at 9.30 am and shuts at 6 pm (see the plan.", `"and shuts at 6 pm (see the plan." (the ( is not closed)`],
+    ["a bracket that does not close behind one that does", 0, "The slip (the long one) at Quay Lane opens on 4 May 2031 at 9.30 am and shuts at 6 pm (see the plan.", `"and shuts at 6 pm (see the plan." (the ( is not closed)`],
     ["a quotation that does not close", 5, "“Leave no trace is the rule on the water and in the loft.", `"“Leave no trace" (the “ is not closed)`],
     ["a space before a full stop", 3, "The loft is dry, warm and light . We tarred it in the 3rd week of April.", `"dry, warm and light . We tarred it" (a space before the mark)`],
     ["no full stop at the end", 3, "The loft is dry, warm and light. We tarred it in the 3rd week of April", `"the 3rd week of April" (it ends there, without its full stop)`],
@@ -57,6 +58,7 @@ describe("ao check on a slip in a changed line", () => {
     ["a line in another form", 3, "Dry, warm, light · tarred in the 3rd week of March"],
     ["an amount in millions", 1, "Members pay £1,200 a year. Guests bring £310.5 million a day, and 12% of that goes to the oar loft."],
     ["a full stop set off from an address", 4, "Boats that are left on the slip overnight are moved to the yard, see https://heronrowers.example/yard ."],
+    ["an address at the end of a line", 3, "The loft is dry, warm and light. We tarred it in March, see https://heronrowers.example/loft"],
     ["a mark behind its name", 4, "Boats that are left on the slip overnight are written down with a comma , or a semicolon ; between them."],
     ["a new phone number", 2, "Tove Berg keeps the keys. You can reach her on 01632 960 118 or at keys@heronrowers.example."],
   ])("says nothing of %s", async (_, k, line) => {
@@ -75,6 +77,12 @@ it("says nothing of a bracket that lines of a program open and close further dow
   const was = ["add_dues(loft = heron, order = by(day), mode = last)", "count_boats(loft = heron, slip = quay)"];
   const program = ["add_dues(loft = heron, order = by(day),", "rate = first(day),", "mode = last)"];
   expect(await said(deck([...program, "count_boats(loft = heron, slip = quay, day = 4"]), deck(was))).toEqual([`the slides: "count_boats(loft = heron," (the ( is not closed).`]);
+});
+
+it("says nothing of a line that begins small now as those of its list do, and names it where they do not", async () => {
+  const list = (first: string, next: string): string => text([...LINES, `${first} – the boat that two may row, which is kept in the loft all the winter.`, `${next} – the boat for four, which is kept on the slip.`]);
+  expect(await said(list("skiff", "gig"), list("Skiff", "gig"))).toEqual([]);
+  expect(await said(list("skiff", "Gig"), list("Skiff", "Gig"))).toEqual([`the text: "skiff – the boat that" ("Skiff" as before).`]);
 });
 
 it("takes the stop of a word cut short for no sentence's end", async () => {

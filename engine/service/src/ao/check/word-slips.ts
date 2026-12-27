@@ -56,10 +56,19 @@ function left(text: string, [a, z]: (typeof PAIRS)[number]): number {
   const numbers = (text.match(/(?<=^|\s)(?:\p{L}|\d{1,2}|[ivx]{1,4})\)/gu) ?? []).length;
   return z === ")" && by < 0 && -by <= numbers ? 0 : by;
 }
-/** A bracket or a quotation that opens and does not close, or the other way round; "" for none. */
-function open(text: string): string {
+/** Where a mark of a pair stands alone: the last one that nothing closes, or the first that nothing opened. */
+function alone(text: string, [a, z]: (typeof PAIRS)[number], isOpen: boolean): number {
+  const opened: number[] = [];
+  for (const { 0: c, index } of text.matchAll(/[()[\]“”]/gu)) {
+    if (c === a) opened.push(index);
+    else if (c === z && opened.pop() === undefined && !isOpen) return index;
+  }
+  return Math.max(0, opened.at(-1) ?? 0);
+}
+/** A bracket or a quotation that opens and does not close, or the other way round, and where; null for none. */
+function open(text: string): { readonly at: number; readonly why: string } | null {
   const [pair, by] = PAIRS.map((p) => [p, left(text, p)] as const).find(([, n]) => n !== 0) ?? [];
-  return pair === undefined || by === undefined ? "" : by > 0 ? `the ${pair[0]} is not closed` : `no ${pair[0]} before the ${pair[1]}`;
+  return pair === undefined || by === undefined ? null : { at: alone(text, pair, by > 0), why: by > 0 ? `the ${pair[0]} is not closed` : `no ${pair[0]} before the ${pair[1]}` };
 }
 /** As many lines a bracket may stand open over, as of a program shown on a slide. */
 const OVER = 20;
@@ -77,7 +86,9 @@ const STOPS = /[.!?]["”’)]?$/u;
 /** A word cut short, whose stop ends no sentence. */
 const SHORT = /(?<!\p{L})(?:e\.g|i\.e|etc|cf|vs|viz|approx|incl|excl|resp|esp|no|nr|fig|ca|p|pp|z\.B|d\.h|bzw|usw|f\.eks|dvs|osv|bl\.a|p\. ?ex)\. $/iu;
 const inside = (text: string): number => (text.match(/\p{Ll}{2}[.!?] \p{Lu}/gu) ?? []).length;
-const isCut = (text: string, old: string): boolean => BROKEN_OFF.test(text) || (inside(text) > 0 && inside(text) === inside(old) && /[\p{L}\p{N}]$/u.test(text));
+/** A web address, behind which a full stop would become a part of it. */
+const ADDRESS = /(?:^|\s)[(<]?(?:https?:\/\/|www\.)\S+$/iu;
+const isCut = (text: string, old: string): boolean => !ADDRESS.test(text) && (BROKEN_OFF.test(text) || (inside(text) > 0 && inside(text) === inside(old) && /[\p{L}\p{N}]$/u.test(text)));
 const PHONE = /(?<![\p{L}\d.,/-])(?:\+\d|\(?0)\d[\d ()]{7,16}\d(?![\d.,/-]*\d)/gu;
 const digits = (s: string): string => s.replace(/\D/gu, "");
 /** The most that two numbers for one phone differ by in their digits, and how many begin both. */
@@ -89,22 +100,23 @@ const PLAIN = /[£$€] ?\d{4,}(?![\d.,]*\d)/u;
 const TIME = /(?<![\d:.])(?:(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])|\d{1,2}(?:[.:][0-5]\d)? ?[ap]\.?m(?!\p{L}))/u;
 const PAST = /(?<![\d:.])(?:2[5-9]|[3-9]\d):[0-5]\d(?![\d:])/u;
 
-/** What the line has lost that the one which stood there had. */
-function lostIn(text: string, old: string): Slip[] {
+/** What the line has lost that the one which stood there had; a line among others that begin small may begin so. */
+function lostIn(text: string, old: string, amongSmall: boolean): Slip[] {
   const end = /\S+$/u.exec(text);
   const [phone, more] = [...text.matchAll(PHONE)];
   const [olds, others] = [...old.matchAll(PHONE)].map((m) => digits(m[0]));
   const [now, was] = [digits(phone?.[0] ?? ""), olds ?? ""];
+  const unpaired = open(text);
   const grouped = /[£$€] ?\d{1,3}(?:,\d{3})+/u.exec(old)?.[0];
   return [
     ...(grouped === undefined || PLAIN.test(old) ? [] : found(text, new RegExp(PLAIN, "gu"), `"${grouped}" had its comma`)),
     ...(TIME.test(old) && !PAST.test(old) ? found(text, new RegExp(PAST, "gu"), "no such time") : []),
     ...(STOPS.test(old) && end !== null && isCut(text, old) ? [{ at: end.index, found: end[0], why: "it ends there, without its full stop" }] : []),
-    ...(open(old) === "" && open(text) !== "" ? [{ at: Math.max(0, text.search(/[(“[]/u)), found: "", why: open(text) }] : []),
+    ...(unpaired !== null && open(old) === null ? [{ ...unpaired, found: "" }] : []),
     ...[...text.matchAll(/(?:^|(?<=[.!?] ))\p{Ll}[\p{L}’']*/gu)].flatMap((m): Slip[] => {
       const large = `${m[0].slice(0, 1).toUpperCase()}${m[0].slice(1)}`;
       // A line without a full stop, as of a list, begins either way.
-      const isStart = m.index === 0 ? STOPS.test(old) && new RegExp(`^${large}(?![\\p{L}’'])`, "u").test(old) : !SHORT.test(text.slice(0, m.index)) && new RegExp(`[.!?] ${large}(?![\\p{L}’'])`, "u").test(old);
+      const isStart = m.index === 0 ? !amongSmall && STOPS.test(old) && new RegExp(`^${large}(?![\\p{L}’'])`, "u").test(old) : !SHORT.test(text.slice(0, m.index)) && new RegExp(`[.!?] ${large}(?![\\p{L}’'])`, "u").test(old);
       return isStart ? [{ at: m.index, found: m[0], why: `"${large}" as before` }] : [];
     }),
     ...[...text.matchAll(/\p{Ll}{2,}\.(\p{Lu}\p{Ll}*)/gu)].flatMap((m): Slip[] => (old.includes(`. ${m[1] ?? ""}`) && !old.includes(m[0]) ? [{ at: m.index, found: m[0], why: "no space behind the full stop" }] : [])),
@@ -114,6 +126,12 @@ function lostIn(text: string, old: string): Slip[] {
       : [{ at: phone.index, found: phone[0], why: `${now.length} digits, and ${was.length} before` }]),
   ];
 }
+
+/** Whether a line beside it begins small too, as each line of such a list does. */
+const isSmallBeside = (lines: readonly string[], text: string): boolean => {
+  const at = lines.indexOf(text);
+  return [lines[at - 1], lines[at + 1]].some((l) => /^\p{Ll}/u.test(l ?? ""));
+};
 
 /** The words round what was found, as a reader looks for them. */
 function round(text: string, { at, found: what }: Slip): string {
@@ -132,7 +150,7 @@ export function slips(at: string, was: readonly string[], now: readonly string[]
   const said = news.flatMap(({ text, own }) => {
     const old = before(text);
     // A bracket or a quotation that one line opens and another closes is none.
-    const lost = (old === undefined ? [] : lostIn(text, old)).filter((s) => s.found !== "" || (open(all) !== "" && !isClosedBeside(now, text)));
+    const lost = (old === undefined ? [] : lostIn(text, old, isSmallBeside(now, text))).filter((s) => s.found !== "" || (open(all) !== null && !isClosedBeside(now, text)));
     return [...own.filter((s) => !known.has(s.found)), ...lost].toSorted((a, b) => a.at - b.at).map((s) => `"${round(text, s)}" (${s.why})`);
   });
   const each = [...new Set(said)];
