@@ -421,8 +421,21 @@ describe("ao check on a workbook against the workbook as it was", () => {
     };
     const pots = [["Celadon", "P1", 10, true], ["Tenmoku", "P1", 20, true], ["Shino", "P2", 30, true], ["Raku", "P3", 14, true], ["Slip", "P2", 8, true]] as const;
     const old = list(...pots);
+    // One key put together from two cells, neither of which stands in the list alone.
+    const joined = (...rows: readonly (readonly [string, string, boolean])[]): string => {
+      const s = new XSheet("Glazes");
+      s.cols.push({ min: 1, max: 5, width: 14 }, { min: 7, max: 8, width: 14 });
+      s.line(1, 1, ["Kiln", "Glaze", "Shelf", "Price"].map((v) => ({ v })));
+      for (const [k, [kiln, glaze, looked]] of rows.entries()) s.line(k + 2, 1, [{ v: kiln }, { v: glaze }, { v: k + 3 }, looked ? { f: `VLOOKUP(A${k + 2}&B${k + 2},$G$2:$H$4,2,FALSE)`, v: 6 } : null]);
+      for (const [k, code] of ["EastAsh", "WestAsh", "EastLime"].entries()) s.line(k + 2, 7, [{ v: code }, { v: 6 + k }]);
+      return book(s);
+    };
+    const fired = [["East", "Ash", true], ["West", "Ash", true], ["East", "Lime", true], ["East", "Ash", true], ["West", "Ash", true]] as const;
+    expect((await findings(joined(...fired, ["East", "Lime", false]), joined(...fired))).filter((l) => l.includes("empty in a new row"))).toEqual([expect.stringContaining("D7 `=VLOOKUP(A7&B7,$G$2:$H$4,2,FALSE)`")]);
     const blank = async (now: string): Promise<string[]> => (await findings(now, old)).filter((l) => l.includes("empty in a new row"));
     expect(await blank(list(...pots, ["Ash", "TBC", 12, false]))).toEqual([]);
+    // No list of prices has "New": its formula would find nothing, and somebody has to know the price.
+    expect(await blank(list(...pots, ["Ash", "New", 12, false]))).toEqual(['- sheet "Glazes", D7 ("Ash"): empty in a new row, where every row round it holds something. Fill it in only where the request or the file gives the words; else leave it empty and name it in your reply. Never make one up.']);
     expect(await blank(list(...pots, ["Ash", "P3", 12, false]))).toEqual([expect.stringContaining('D7 and E7 ("Ash"): empty in a new row')]);
   });
 

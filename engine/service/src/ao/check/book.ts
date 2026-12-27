@@ -218,7 +218,7 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
       ...chartFindings(was.doc, now.doc),
       ...cellFindings(x, now.model),
       ...emptiedFormulas(x, now.model),
-      ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? blankFindings(to, rows(s), sortIn(now.model)) : [])),
+      ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? blankFindings(to, now.model.sheets, rows(s), sortIn(now.model)) : [])),
     ],
     edits: [
       ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? editsOf(s, to, rows(s), cols(s)) : [])),

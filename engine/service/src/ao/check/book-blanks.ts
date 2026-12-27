@@ -1,7 +1,8 @@
 // Cells left empty in a row that a change put into a list, where every row round it holds one: a price nobody typed, a
 // formula that was not copied down.
 import { shownFormula, translateFormula } from "../../core/formula/index.ts";
-import type { CellModel, SheetModel } from "../../core/sml/index.ts";
+import type { CellModel, FormulaRef, SheetModel } from "../../core/sml/index.ts";
+import { valueOf } from "./book-recast.ts";
 import type { RowMap } from "./book-rows.ts";
 import { cellKey } from "../xlsx/sheet.ts";
 import { cut, listed, type Finding } from "./things.ts";
@@ -68,7 +69,7 @@ function ownBlock(every: readonly number[], own: readonly number[]): number[] {
   return blocks.filter((b) => b.some((c) => own.includes(c))).flat();
 }
 
-export function blankFindings(s: SheetModel, rows: RowMap, sortOf: (c: CellModel) => Sort): Finding[] {
+export function blankFindings(s: SheetModel, sheets: readonly SheetModel[], rows: RowMap, sortOf: (c: CellModel) => Sort): Finding[] {
   const old = new Set([...rows.now.values(), ...rows.sorted.keys()]);
   const all = s.cells.rowNumbers();
   const isRow = (r: number): boolean => colsIn(s, r).length >= HELD;
@@ -90,8 +91,10 @@ export function blankFindings(s: SheetModel, rows: RowMap, sortOf: (c: CellModel
     const instead = (c: number): boolean => [c - 1, c + 1].some((d) => own.includes(d) && beside.filter((b) => holds(s, b, d)).length * 2 < beside.length);
     const cols = every.filter((c) => !own.includes(c) && !merged(r, c) && !noted.has(cellKey(r, c)) && !instead(c));
     // A row that shares less than half of what the others hold is a heading or a note between them.
-    const told = cols.filter((c) => !looksUpNothing(s, r, c, beside)).filter((c, _, left) => !waitsOn(s, r, c, beside, cols.filter((x) => !left.includes(x))));
-    return cols.length === 0 || cols.length * 2 > every.length ? [] : [{ r, cols: told, reckoned: new Map(told.flatMap((c) => { const f = theirs(s, r, c, over, under); return f === null ? [] : [[c, f] as const]; })), texts: s.cells.row(r).flatMap((c) => (c.input.kind === "text" ? [c.input.s] : [])) }];
+    if (cols.length === 0 || cols.length * 2 > every.length) return [];
+    const [waiting, vain] = [cols.filter((c) => looksUpNothing(s, r, c, beside)), cols.filter((c) => looksInVain(s, sheets, r, c, beside))];
+    const told = cols.filter((c) => !waiting.includes(c) && !waitsOn(s, r, c, beside, [...waiting, ...vain]));
+    return [{ r, cols: told, reckoned: new Map(told.filter((c) => !vain.includes(c)).flatMap((c) => { const f = theirs(s, r, c, over, under); return f === null ? [] : [[c, f] as const]; })), texts: s.cells.row(r).flatMap((c) => (c.input.kind === "text" ? [c.input.s] : [])) }];
   });
   // What the rows round it reckon is theirs to copy; the rest somebody has to know.
   return [
@@ -102,16 +105,43 @@ export function blankFindings(s: SheetModel, rows: RowMap, sortOf: (c: CellModel
 
 const LOOKUPS: ReadonlySet<string> = new Set(["VLOOKUP", "HLOOKUP", "XLOOKUP", "LOOKUP", "MATCH", "XMATCH"]);
 const CAUGHT: ReadonlySet<string> = new Set(["IFERROR", "IFNA", "IF"]);
-/** Whether the formula the rows beside have looks up a cell of its row that this row has nothing in yet: it would give #N/A, and the empty cell is told of itself. */
-function looksUpNothing(s: SheetModel, r: number, c: number, beside: readonly number[]): boolean {
+/** The lookup that the rows beside have in a column, and the columns of its own row that it reads; null where they have none, or one that says itself what to show where nothing is found. */
+function lookupIn(s: SheetModel, c: number, beside: readonly number[]): { readonly stored: string; readonly refs: readonly FormulaRef[]; readonly own: readonly number[] } | null {
   const near = beside.flatMap((b) => s.cells.get(b, c) ?? []).find((x) => x.formula !== null);
   const formula = near?.formula;
-  if (near === undefined || formula == null || !formula.functions.some((f) => LOOKUPS.has(f)) || formula.functions.some((f) => CAUGHT.has(f))) return false;
-  return formula.refs.some((ref) => {
-    if (ref.kind !== "cell" || ref.sheet !== null || ref.absolute[0] || ref.range.top !== near.at.row) return false;
-    const read = s.cells.get(r, ref.range.left);
-    return !holds(s, r, ref.range.left) || (read?.input.kind === "text" && WAITS.test(read.input.s.trim()));
-  });
+  if (near === undefined || formula == null || !formula.functions.some((f) => LOOKUPS.has(f)) || formula.functions.some((f) => CAUGHT.has(f))) return null;
+  return { stored: formula.stored, refs: formula.refs, own: formula.refs.flatMap((ref) => (ref.kind === "cell" && ref.sheet === null && !ref.absolute[0] && ref.range.top === near.at.row ? [ref.range.left] : [])) };
+}
+
+/** Whether the formula the rows beside have looks up a cell of its row that this row has nothing in yet: it would give #N/A, and the empty cell is told of itself. */
+const looksUpNothing = (s: SheetModel, r: number, c: number, beside: readonly number[]): boolean =>
+  lookupIn(s, c, beside)?.own.some((col) => {
+    const read = s.cells.get(r, col);
+    return !holds(s, r, col) || (read?.input.kind === "text" && WAITS.test(read.input.s.trim()));
+  }) === true;
+
+/** Whether it looks up words of this row that stand nowhere in the lists it reads, "New" for a code: it would give #N/A too, and somebody has to know what belongs there. */
+function looksInVain(s: SheetModel, sheets: readonly SheetModel[], r: number, c: number, beside: readonly number[]): boolean {
+  const lookup = lookupIn(s, c, beside);
+  const keys = (lookup?.own ?? []).flatMap((col) => s.cells.get(r, col) ?? []).filter((x) => x.input.kind === "text").map(valueOf);
+  const lists = lookup?.refs.filter((ref) => ref.kind !== "cell") ?? [];
+  // Words put together from several cells stand in none of them.
+  if (keys.length === 0 || lists.length === 0 || lookup?.stored.includes("&") === true) return false;
+  const held = lists.map((ref) => cellsOf(ref, s, sheets));
+  // A list by its name, or one whose formulas nobody worked out yet, may hold the words.
+  if (held.some((cells) => cells === null || cells.some((x) => x.formula !== null && x.cached === null))) return false;
+  const values = new Set(held.flatMap((cells) => (cells ?? []).map(valueOf)));
+  return keys.some((k) => !values.has(k));
+}
+
+/** The cells of a range; null where the formula does not say itself which they are. */
+function cellsOf(ref: FormulaRef, s: SheetModel, sheets: readonly SheetModel[]): CellModel[] | null {
+  if (ref.kind !== "range" && ref.kind !== "whole_cols") return null;
+  const on = ref.sheet === null ? s : sheets.find((x) => x.key === ref.sheet);
+  if (on === undefined) return null;
+  const { left, right, top, bottom } = "range" in ref ? ref.range : { left: ref.first, right: ref.last, top: 1, bottom: Infinity };
+  const rows = on.cells.rowNumbers().filter((r) => r >= top && r <= bottom);
+  return rows.flatMap((r) => on.cells.row(r).filter((x) => x.at.col >= left && x.at.col <= right));
 }
 
 /** Whether the formula the rows beside have reads a cell of its row that is left empty for having nothing to look up yet: a cost of a price that is not there. */
