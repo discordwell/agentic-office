@@ -52,7 +52,8 @@ function doubled(was: Table, now: Table, columns: readonly number[], by: (p: Pla
 function seatedTwice(was: Table, now: Table, k: number): ColumnOff[] {
   const all = (t: Table): Stand[] => t.body.flatMap((place) => namesIn(cellOf(place, k)).map((name) => ({ place, column: k, name })));
   const olds = all(was);
-  if (olds.length < GUESTS || olds.length < was.body.length * 2 || twiceIn(olds) !== undefined) return [];
+  // One row that names many, among others for all, is no table of guests.
+  if (olds.length < GUESTS || olds.length < was.body.length * 2 || new Set(olds.map((s) => s.place)).size < 2 || twiceIn(olds) !== undefined) return [];
   const news = all(now);
   const name = twiceIn(news);
   const stands = news.filter((s) => s.name === name);
