@@ -7,6 +7,8 @@ import { quoted, slidesOf } from "./said-once.ts";
 import { nameOf, tablesOf, type TableRead } from "./table-read.ts";
 
 const isMarked = (t: TableRead): boolean => t.piece.table?.flags.firstRow === true;
+/** Whether its first column alone is marked, as of a list of what each thing is, "When | On 21 June". */
+const isSideways = (t: TableRead): boolean => !isMarked(t) && t.piece.table?.flags.firstCol === true;
 
 /** A value and no heading: figures, with what stands before or after them. */
 const FIGURE = /^[^\p{L}]*\d[^\p{L}]*$/u;
@@ -22,7 +24,7 @@ const isHeaded = (t: TableRead): boolean => {
 export function headsUnmarked({ was, now }: DeckLook): Finding[] {
   if (was === null) return [];
   const tables = tablesOf(now.deck);
-  const bare = tables.filter((t) => !isMarked(t) && isHeaded(t));
+  const bare = tables.filter((t) => !isMarked(t) && !isSideways(t) && isHeaded(t));
   const marked = tables.filter(isMarked);
   if (bare.length === 0 || marked.length === 0) return [];
   const before = oldOf(was, now);
