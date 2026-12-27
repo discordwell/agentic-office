@@ -47,3 +47,15 @@ it("says nothing where the file had it so, where the signs agree, where a headin
   writeFileSync(own, editedPart(new Uint8Array(readFileSync(own)), "xl/styles.xml", (text) => text.replace(/<numFmts.*<\/numFmts>/su, "").replace(/numFmtId="16\d"/gu, 'numFmtId="5"')));
   expect(await said(own)).toEqual([]);
 });
+
+it("says nothing of a total whose own row names the other currency, and names one whose row does not", async () => {
+  const withTotal = (label: string | null): string => {
+    const s = new XSheet("Bills");
+    s.line(1, 1, [{ v: "Boat" }, { v: "Cost (£)" }]);
+    BOATS.forEach((v, k) => s.line(k + 2, 1, [{ v }, { v: 120 + k * 35, s: { numFmt: "£#,##0" } }]));
+    if (label !== null) s.line(6, 1, [{ v: label }, { f: "SUM(B2:B5)*1.27", v: 876.3, s: { numFmt: "[$$-409]#,##0.00" } }]);
+    return bookFile("Bills.xlsx", [s]);
+  };
+  for (const label of ["In US dollars, at 1.27", "Total (USD)", "Total in $"]) expect(await said(withTotal(label), withTotal(null)), label).toEqual([]);
+  expect(await said(withTotal("Total"), withTotal(null))).toEqual(['- sheet "Bills", B6: under "Cost (£)" it shows $, as in "$876.30". Put the heading\'s £ in the number format.']);
+});

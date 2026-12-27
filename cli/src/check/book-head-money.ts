@@ -14,6 +14,8 @@ const SIGNS: readonly (readonly [sign: string, said: RegExp])[] = [
   ["€", /€|(?<!\p{L})EUR(?!\p{L})/u],
   ["$", /\$|(?<!\p{L})USD(?!\p{L})/u],
 ];
+/** The same in the words of a row, "Total in US dollars". */
+const IN_WORDS: Readonly<Record<string, RegExp>> = { "£": /(?<!\p{L})(?:pounds?|sterling)(?!\p{L})/iu, "€": /(?<!\p{L})euros?(?!\p{L})/iu, $: /(?<!\p{L})dollars?(?!\p{L})/iu };
 const signsIn = (text: string): string[] => SIGNS.flatMap(([sign, said]) => (said.test(text) ? [sign] : []));
 /** A file's own formats have numbers from here on (ISO/IEC 29500-1 18.8.30); those below follow the reader's country. */
 const OWN = 164;
@@ -31,10 +33,12 @@ interface Off extends Under {
 }
 function offOn(model: WorkbookModel, sheet: SheetModel): Off[] {
   const isNumber = (c: CellModel): boolean => (c.formula === null ? c.input.kind === "number" : c.cached === null || c.cached.kind === "number");
+  const isOwn = ({ at }: CellModel, sign: string): boolean =>
+    sheet.cells.row(at.row).some(({ at: { col }, input }) => col < at.col && input.kind === "text" && (signsIn(input.s).includes(sign) || IN_WORDS[sign]?.test(input.s) === true));
   return headed(sheet, isNumber).flatMap((u): Off[] => {
     const [says, ...more] = signsIn(u.heading);
     const shows = says === undefined || more.length > 0 ? null : signOf(model, u.cell);
-    return says === undefined || shows === null || shows === says ? [] : [{ ...u, says, shows }];
+    return says === undefined || shows === null || shows === says || isOwn(u.cell, shows) ? [] : [{ ...u, says, shows }];
   });
 }
 
