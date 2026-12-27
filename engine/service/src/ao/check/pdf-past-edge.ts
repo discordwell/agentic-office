@@ -1,6 +1,7 @@
 // Words past a page's edges, which no reader of the page sees and the file holds all the same: those a page of the old
 // file showed and none shows now, as after a page was cut down to a part of it, and those the change set there.
 import type { PageModel, PastEdge, PdfModel, TextLine } from "../../core/pdf/read/index.ts";
+import { clippedOn } from "./pdf-clipped.ts";
 import { pageName, shownOf, type PdfRead } from "./pdf-things.ts";
 import { cut, listed, some, type Finding } from "./things.ts";
 
@@ -33,7 +34,7 @@ interface Left {
 
 const sameBoxes = (a: PageModel, b: PageModel): boolean => [a.boxes.crop, a.boxes.media].every((box, k) => box.every((v, i) => Math.abs(v - ([b.boxes.crop, b.boxes.media][k]?.[i] ?? NaN)) < 1));
 
-export function pastEdges({ model: was }: PdfRead, { model: now }: PdfRead, before: (p: PageModel) => PageModel | undefined): Finding[] {
+export function pastEdges({ model: was }: PdfRead, { doc, model: now }: PdfRead, before: (p: PageModel) => PageModel | undefined): Finding[] {
   if (now.pages.every((p) => p.pastEdge.length === 0)) return [];
   const [showed, shows] = [shownBy(was), shownBy(now)];
   const on = (pages: readonly string[], l: PastEdge): boolean => pages.some((t) => t.includes(plain(l.text)));
@@ -51,7 +52,11 @@ export function pastEdges({ model: was }: PdfRead, { model: now }: PdfRead, befo
     const it = (lines: readonly PastEdge[]): string => (lines.length === 1 ? "it" : "them");
     if (enough(gone)) left.push({ at, lines: gone });
     if (!enough(set)) return [];
-    return [{ key: `set_past_edge ${at}`, at, seen: `${lie(set)}, where nobody sees ${it(set)}`, fix: `Move ${it(set)} onto the page`, rank: 1 }];
+    // What a clip cuts away was not to show: a figure taken out of another page brings the rest of it along.
+    const away = plain(clippedOn(doc, p).map((a) => a.ch).join(""));
+    const lost = set.filter((l) => !away.includes(plain(l.text)));
+    if (!enough(lost)) return [];
+    return [{ key: `set_past_edge ${at}`, at, seen: `${lie(lost)}, where nobody sees ${it(lost)}`, fix: `Move ${it(lost)} onto the page`, rank: 1 }];
   });
   return [...stillThere(left), ...put];
 }

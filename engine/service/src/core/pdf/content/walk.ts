@@ -25,9 +25,14 @@ export const point = (m: Matrix, x: number, y: number): { x: number; y: number }
   y: m[1] * x + m[3] * y + m[5],
 });
 
+/** Lower left, then upper right, in user space. */
+export type Box = readonly [number, number, number, number];
+
 /** What a show operator draws with. */
 export interface TextState {
   readonly ctm: Matrix;
+  /** Nothing drawn outside it shows: the box round each clip set so far, where they meet; null where none is set. */
+  readonly clip: Box | null;
   /** The font a Tf named, as the resources hold it; null where they hold none that can be read. */
   readonly font: DrawFont | null;
   readonly size: number;
@@ -215,6 +220,15 @@ function textOp(w: Walk, op: string, ops: readonly Token[]): void {
   } else if (op === "T*") nextLine(w, 0, -w.state.leading);
 }
 
+const meet = (a: Box | null, b: Box): Box => (a === null ? b : [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]);
+
+/** The box round another one that a matrix turns. */
+function boxThrough(m: Matrix, [x0, y0, x1, y1]: Box): Box {
+  const all = [point(m, x0, y0), point(m, x1, y0), point(m, x0, y1), point(m, x1, y1)];
+  const [xs, ys] = [all.map((p) => p.x), all.map((p) => p.y)];
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
 /** An XObject drawn: a form's content under its matrix with its own resources, and nothing it sets outlasting it. */
 function draw(w: Walk, name: string, where: Placed, depth: number): void {
   const entry = dictOf(at(w.doc, w.resources, "XObject"))?.get(name) ?? null;
@@ -227,6 +241,8 @@ function draw(w: Walk, name: string, where: Placed, depth: number): void {
   const matrix = numbers(w.doc, at(w.doc, entry, "Matrix")) ?? [];
   if (matrix.length === 6)
     w.state = { ...w.state, ctm: times(matrix as unknown as Matrix, w.state.ctm) };
+  const bounds = numbers(w.doc, at(w.doc, entry, "BBox")) ?? [];
+  if (bounds.length === 4) w.state = { ...w.state, clip: meet(w.state.clip, boxThrough(w.state.ctm, bounds as unknown as Box)) };
   w.saved = [];
   const { at: from, end, in: by } = where;
   const form = { ref: entry.v, name, at: from, end, by, resources: w.resources };
@@ -237,6 +253,7 @@ function draw(w: Walk, name: string, where: Placed, depth: number): void {
 function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, depth: number): void {
   const path = w.path.hears(op, ops, where, w.state.ctm, PATHS.has(op));
   if (path !== null) w.to.path?.(path);
+  if (path?.clips === true) w.state = { ...w.state, clip: meet(w.state.clip, path.box) };
   if (op === "q") w.saved.push(w.state);
   else if (op === "Q") w.state = w.saved.pop() ?? w.state;
   else if (op === "cm" && ops.length === 6)
@@ -273,6 +290,7 @@ export function walkContent(
 ): void {
   const state: TextState = {
     ctm: IDENTITY,
+    clip: null,
     font: null,
     size: 0,
     charSpace: 0,

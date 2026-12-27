@@ -13,6 +13,7 @@ import { flattened, unlisted } from "./pdf-flattened.ts";
 import { archivalGone, layersShown } from "./pdf-layers.ts";
 import { leftBehind } from "./pdf-left-behind.ts";
 import { marksAmiss, newlyUnder } from "./pdf-marks.ts";
+import { clippedOn, lessClipped } from "./pdf-clipped.ts";
 import { crowded } from "./pdf-crowded.ts";
 import { overprinted } from "./pdf-overprint.ts";
 import { edgeReached, pastEdges, runsPast } from "./pdf-past-edge.ts";
@@ -208,15 +209,23 @@ function seen(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => Page
   // Letters read wrong stand on one another and past their boxes, where the page draws its words as it did.
   const words = (p: PageModel): Finding[] => {
     if (misnamed?.pages.has(p) === true) return [];
-    const [at, page] = [pageName(now, p), before(p) ?? null];
-    const over = overprinted(at, p, page, faceOf);
-    return [
-      ...hidden(at, p, before(p), was !== null),
-      ...marksAmiss(at, p, before(p), was !== null),
-      ...(over.length > 0 ? over : crowded(at, p, page, faceOf)),
-      ...cutWords(at, p, page),
-      ...newLines(at, p, page, runsPast(p) && outside(now, p) > (was === null ? 0 : outside(was, before(p))), faceOf),
-    ];
+    const [at, old] = [pageName(now, p), before(p)];
+    const page = old ?? null;
+    const isPast = runsPast(p) && outside(now, p) > (was === null ? 0 : outside(was, old));
+    const on = (shown: PageModel): Finding[] => {
+      const over = overprinted(at, shown, page, faceOf);
+      return [
+        ...hidden(at, shown, old, was !== null),
+        ...marksAmiss(at, shown, old, was !== null),
+        ...(over.length > 0 ? over : crowded(at, shown, page, faceOf)),
+        ...cutWords(at, shown, page),
+        ...newLines(at, shown, page, isPast, faceOf),
+      ];
+    };
+    const first = on(p);
+    if (first.length === 0) return first;
+    const shown = lessClipped(p, clippedOn(read.doc, p));
+    return shown === p ? first : on(shown);
   };
   return [
     ...(misnamed?.findings ?? []),
