@@ -89,6 +89,31 @@ function linesTwice(was: WordRead, now: WordRead): Finding[] {
   }));
 }
 
+/** The most sentences that stand in a second place and may each be a slip: more of them are a text for several readers. */
+const FAR = 2;
+/** A sentence of a text without any that came twice, which stands in a second place now, by itself. */
+function linesFar(was: WordRead, now: WordRead): Finding[] {
+  const [before, units] = [unitsOf(was), unitsOf(now)];
+  const isSentence = (u: Unit | undefined): u is Unit & { sign: string } => u?.tells === true && u.sign !== null && !u.blank && /[.!?]["”’)]?$/u.test(u.words);
+  const had = counted(before.filter(isSentence).map((u) => u.sign));
+  if ([...had.values()].some((n) => n > 1)) return [];
+  const places = [...Map.groupBy(units.flatMap((u, at) => (isSentence(u) ? [{ u, at }] : [])), ({ u }) => u.sign).values()].filter((all) => all.length > 1);
+  if (places.length === 0 || places.length > FAR) return [];
+  return places.flatMap((all): Finding[] => {
+    const [first, second, ...more] = all;
+    if (first === undefined || second === undefined || more.length > 0 || second.at - first.at < 2) return [];
+    // Lines that came along with it are a part that was copied.
+    if ([-1, 1].some((by) => units[first.at + by]?.sign != null && units[first.at + by]?.sign === units[second.at + by]?.sign)) return [];
+    return [{
+      key: `put twice far ${first.u.words}`,
+      at: `the text ("${cut(first.u.words)}")`,
+      seen: `this line stands in two places now, once more after "${cut(units[second.at - 1]?.words ?? "")}"`,
+      fix: "Take one of the two out, or, if both are meant, leave them and name it in your reply",
+      rank: 2,
+    }];
+  });
+}
+
 interface Rows {
   readonly head: string;
   readonly rows: readonly (readonly string[])[];
@@ -193,5 +218,5 @@ function commentsCopied(was: WordRead, now: WordRead): Finding[] {
 /** What the change put into the file twice. */
 export function putTwice(was: OpenDocument, now: OpenDocument): Finding[] {
   const [old, own] = [wordRead(was), wordRead(now)];
-  return [linesTwice, rowsTwice, commentsTwice, commentsCopied].flatMap((find) => find(old, own));
+  return [linesTwice, linesFar, rowsTwice, commentsTwice, commentsCopied].flatMap((find) => find(old, own));
 }

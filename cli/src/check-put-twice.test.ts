@@ -82,6 +82,16 @@ it("names lines of a Word file that stand there again right after themselves", a
   expect(await said(rules(`${LIFE}${LIFE}`), rules(`${LIFE}${LIFE}`))).toEqual([]);
 });
 
+it("names a sentence that stands in a second place now, by itself, and no part that was copied", async () => {
+  const far = `the text ("Everybody in a boat wears a life jacket, which…"): this line stands in two places now, once more after`;
+  const CLUB = `${para(JACKETS)}${head("Keys")}${para("The keys hang in the office, behind the door.")}`;
+  expect(await said(rules(`${CLUB}${head("Guests")}${para(JACKETS)}`), rules(CLUB))).toEqual([`- ${far} "Guests". Take one of the two out, or, if both are meant, leave them and name it in your reply.`]);
+  const part = `${head("In a boat")}${para(JACKETS)}${para("Nobody stands up in one.")}`;
+  expect(await said(rules(`${part}${head("Keys")}${part}`), rules(part))).toEqual([]);
+  // Another line of the text came twice before.
+  expect(await said(rules(`${CLUB}${head("Guests")}${para(JACKETS)}${para(FUEL)}`), rules(`${CLUB}${para(FUEL)}`))).toEqual([]);
+});
+
 it("does not name lines with blanks for one person after another, a sheet of like tickets, or words struck and written anew", async () => {
   const signed = `${head("Signed for the club")}${para("Name: ______________")}${para("Day: ______________")}`;
   expect(await said(rules(`${signed}${signed}`), rules(""))).toEqual([]);
