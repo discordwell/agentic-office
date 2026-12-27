@@ -23,12 +23,18 @@ function runs(p: PageModel): TextLine["dir"] | null {
   return ([0, 90, 180, 270] as const).find((d) => count(lines.filter((l) => l.dir === d)) >= TOLD.share * all) ?? null;
 }
 
+const isWide = (p: PageModel): boolean => displaySize(p).w > displaySize(p).h;
+
 /** Pages whose words stand on their side or upside down, where they did not, or where only the page's own turn makes them. */
 function turned(at: PdfLook, before: (p: PageModel) => PageModel | undefined): Finding[] {
   const { model } = at.now;
+  const olds = at.was?.model.pages ?? [];
+  const wasUpright = 2 * olds.filter(isWide).length < olds.length;
   return model.pages.flatMap((p): Finding[] => {
     const [dir, old] = [runs(p), before(p)];
     if (dir === null || dir === 0) return [];
+    // A wide page among upright ones is stood up with them to be bound, its words on their side.
+    if (wasUpright && old !== undefined && isWide(old) && !isWide(p) && dir !== 180) return [];
     const was = old === undefined ? null : runs(old);
     if (was === dir || (was !== 0 && dir !== p.rotate)) return [];
     const on = pageName(model, p);

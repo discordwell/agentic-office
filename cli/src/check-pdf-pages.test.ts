@@ -53,6 +53,14 @@ describe("ao check on the pages of a PDF", () => {
     expect(await findings(pages(3, { 2: { turn: 90 } }, table), pages(3, {}, table))).toEqual([]);
   });
 
+  it("leaves a wide page stood up among upright ones to be bound with them, and names one of a file of wide pages", async () => {
+    const wide = { paper: "792 612" };
+    const [was, now] = [pages(3, { 2: wide }), pages(3, { 2: { ...wide, turn: 270 } })];
+    expect(await findings(now, was)).toEqual([]);
+    expect(await findings(pages(3, { 1: wide, 2: { ...wide, turn: 270 }, 3: wide }), pages(3, { 1: wide, 2: wide, 3: wide }))).toEqual(["- page 2: its words stand on their side. Set the page's turn (/Rotate) to 0, not 270."]);
+    expect(await findings(pages(3, { 2: { ...wide, turn: 180 } }), was)).toEqual([expect.stringContaining("page 2: its words stand upside down")]);
+  });
+
   it("names pages on other paper than the rest, and none that were so before or are laid the other way", async () => {
     const said = "- page 4: it is A4 portrait, where the other pages are Letter portrait. Set it on the paper of the others, with the words still inside the margins.";
     expect(await findings(pages(4, { 4: { paper: "595 842" } }), pages(3))).toEqual([said]);
