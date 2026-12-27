@@ -74,6 +74,23 @@ function heads(sheet: SheetModel, { cell }: Text, [first]: Block): boolean {
   return true;
 }
 
+/** Numbers of lines or of versions, 1.2 and 1.10, and two of them that no figure can hold: one of three parts, and a tenth. */
+const COUNTED = /^\d{1,3}(?:\.\d{1,3})+$/u;
+const PARTS = /^\d{1,3}(?:\.\d{1,3}){2,}$/u;
+const TENTH = /^(\d{1,3})\.10$/u;
+/** Whether the texts of a column count its lines or its versions, so that they are texts by right. */
+function countsLines(sheet: SheetModel, texts: readonly Text[], [first]: Block): boolean {
+  const [one] = texts;
+  if (one === undefined || !texts.every((t) => COUNTED.test(t.words.trim()))) return false;
+  const held = sheet.cells.rowNumbers().flatMap((row) => {
+    const input = sheet.cells.get(row, one.cell.at.col)?.input;
+    return input?.kind === "text" ? [{ row, words: input.s.trim() }] : input?.kind === "number" ? [{ row, words: String(input.n) }] : [];
+  });
+  const all = new Set(held.map((h) => h.words));
+  const head = held.find((h) => h.row >= first)?.words ?? "";
+  return NAMES.test(head) || held.some(({ words }) => PARTS.test(words) || all.has(`${TENTH.exec(words)?.[1] ?? ""}.9`));
+}
+
 const SAID: Readonly<Record<Figure, readonly [one: string, many: string, does: string, as: string]>> = {
   number: ["a number", "numbers", "a sum leaves", "openpyxl: a number, not a string"],
   date: ["a date", "dates", "MIN, MAX and a count by date leave", "openpyxl: a datetime.date, not a string"],
@@ -155,6 +172,7 @@ export function figuresAsTexts({ was, now }: BookLook): On[] {
     const found = [...typed.values()].flatMap((col) =>
       [...Map.groupBy(col, (t) => `${t.is} ${block(t.cell.at.row).join(":")}`).values()].flatMap((all): Named[] => {
         const rows = block(all[0]?.cell.at.row ?? 0);
+        if (countsLines(sheet, all, rows)) return [];
         const beside = besides(now.model, sheet, all, rows);
         const [other] = beside;
         const form = other === undefined || beside.some((c) => codeOf(now.model, c) !== codeOf(now.model, other)) ? null : codeOf(now.model, other);

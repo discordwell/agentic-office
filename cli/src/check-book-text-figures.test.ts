@@ -79,6 +79,21 @@ describe("ao check on figures written as text", () => {
       expect(await texts(column(head, ...words)), head).toEqual([]);
   });
 
+  it("leaves the numbers of lines and of versions that were made texts, 1.2 beside 1.10", async () => {
+    const list = (head: string, as: (n: number) => XCell, ...others: readonly string[]): string => {
+      const s = new XSheet("Baling");
+      s.line(1, 1, [{ v: head }, { v: "Step" }]);
+      for (const [k, n] of [1.2, 1.3, 1.4, 1.9].entries()) s.line(k + 2, 1, [as(n), { v: `Turn the ${k + 2} rows` }]);
+      for (const [k, v] of others.entries()) s.line(k + 6, 1, [{ v }, { v: `Tie the ${k + 6} bales` }]);
+      return bookFile("Baling.xlsx", [s]);
+    };
+    const made = async (head: string, ...others: readonly string[]): Promise<string[]> => texts(list(head, (n) => ({ v: String(n) }), ...others), list(head, (n) => ({ v: n }), ...others));
+    expect(await made("Rank", "1.10")).toEqual([]);
+    expect(await made("Rank", "0.9.3")).toEqual([]);
+    expect(await made("Version")).toEqual([]);
+    expect(await made("Hours", "too wet")).toEqual([expect.stringContaining("A2 to A5: texts that read as numbers")]);
+  });
+
   it("names the texts that a total of a new sheet leaves out, however few figures stand by them", async () => {
     const costs = (as: (n: number) => XCell): string => {
       const s = new XSheet("Costs");
