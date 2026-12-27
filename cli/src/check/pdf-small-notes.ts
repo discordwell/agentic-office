@@ -47,14 +47,15 @@ export function smallNotes({ was, now }: PdfLook): Finding[] {
   const small = smallOn(now).filter((s) => !had.has(s.words));
   const [first] = small;
   if (first === undefined) return [];
+  const sizes = [...new Set([Math.min(...small.map((s) => s.size)), Math.max(...small.map((s) => s.size))].map(points))];
   const pages = [...new Set(small.map((s) => pageName(now.model, s.page)))];
   const [boxes, are, them] = small.length === 1 ? ["the text box", "is", "it"] : ["the text boxes", "are", "them"];
   return [
     {
       key: `small notes ${small.map((s) => s.words).join("|")}`,
       at: pages.length === 1 ? (pages[0] ?? "the file") : "the file",
-      seen: `${boxes} ${some(small.map((s) => `"${cut(s.words, 32)}"`))} ${are} set in ${points(Math.min(...small.map((s) => s.size)))}, smaller than anything printed beside ${them}, and hard to read on paper`,
-      fix: `Set ${them} in ${points(Math.max(...small.map((s) => s.print)))}, and make the box large enough for that`,
+      seen: `${boxes} ${some(small.map((s) => `"${cut(s.words, 32)}"`))} ${are} set in ${sizes.join(" to ")}, smaller than anything printed beside ${them}, and hard to read on paper`,
+      fix: `Set ${them} in ${points(Math.max(...small.map((s) => s.print)))}, or as near to that as the room there allows, and make the box large enough`,
       rank: 3,
     },
   ];

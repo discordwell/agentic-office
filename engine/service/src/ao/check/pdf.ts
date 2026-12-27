@@ -20,6 +20,7 @@ import { facesOf, type Faces } from "./pdf-put-in.ts";
 import { pageName, pagesNow, pdfHolding, wordsOn, type PdfRead } from "./pdf-things.ts";
 import { picturesUnder } from "./pdf-picture-under.ts";
 import { lostOn, takenAlong } from "./pdf-taken-along.ts";
+import { withheldOpen } from "./pdf-withheld-open.ts";
 import { withheldSaid } from "./pdf-withheld-said.ts";
 import { answersGone, cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
 
@@ -238,7 +239,7 @@ export function pdfChange(was: PdfRead, now: PdfRead, joined = false): Finding[]
   const lost = new Map(joined ? [] : [...pairs.to].map(([o, n]) => [n, lostOn(o, n)] as const));
   const left = leftBehind(was, now, pairs, lost);
   const missed = gone.filter((t) => !((t.kind === "note" || t.kind === "answer" || t.kind === "attachment") && left.told.has(t.words)));
-  return [...formless, ...goneSaid(missed, joined), ...pastEdges(was, now, (p) => before.get(p)), ...left.findings, ...takenAlong(now, lost), ...withheldSaid(now, lost), ...picturesUnder(now, lost, (p) => before.get(p)), ...layersShown(was, now, (p) => before.get(p)), ...(joined ? [] : archivalGone(was, now, pairs.to.size)), ...seen(was, now, (p) => before.get(p))];
+  return [...formless, ...goneSaid(missed, joined), ...pastEdges(was, now, (p) => before.get(p)), ...left.findings, ...takenAlong(now, lost), ...withheldSaid(now, lost), ...picturesUnder(now, lost, (p) => before.get(p)), ...withheldOpen(now, (p) => before.get(p), was), ...layersShown(was, now, (p) => before.get(p)), ...(joined ? [] : archivalGone(was, now, pairs.to.size)), ...seen(was, now, (p) => before.get(p))];
 }
 
 export const pdfAlone = (now: PdfRead): Finding[] => seen(null, now, () => undefined);

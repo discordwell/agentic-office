@@ -98,11 +98,23 @@ describe("ao check on text boxes and fields a script sets on a PDF's page", () =
     const note = (size: number, text: string): string => `<< /Type /Annot /Sub#74ype /FreeText /P 3 0 R /Re#63t [70 400 300 420] /F 4 /DA (/F ${size} Tf 0 g) /Contents (${text}) /AP << /N 7 0 R >> >>`;
     const set = (size: number, text: string): Uint8Array => page(note(size, text), `BT /F ${size} Tf 2 6 Td (${text}) Tj ET`);
     const ASK = "Ask the owner to confirm this";
-    expect(await findings(set(6.5, ASK))).toEqual([`- page 1: the text box "${ASK}" is set in 6.5 pt, smaller than anything printed beside it, and hard to read on paper. Set it in 10 pt, and make the box large enough for that.`]);
+    expect(await findings(set(6.5, ASK))).toEqual([`- page 1: the text box "${ASK}" is set in 6.5 pt, smaller than anything printed beside it, and hard to read on paper. Set it in 10 pt, or as near to that as the room there allows, and make the box large enough.`]);
     expect(await findings(set(9, ASK))).toEqual([]);
     expect(await findings(set(6.5, "Copy 2"))).toEqual([]);
     expect(await findings(set(6.5, ASK), set(6.5, ASK))).toEqual([]);
     expect(await findings(set(6.5, ASK), null)).toEqual([]);
+  });
+
+  it("names a note that says words are withheld where the box beside it is only drawn over them", async () => {
+    const barred = (note: string, over = "q 0 g 70 656 300 18 re f Q"): Uint8Array => page(note === "" ? "" : box(400, true).replace("Paid in April", note), note === "" ? "" : `BT /F 10 Tf 2 6 Td (${note}) Tj ET`, false, over);
+    const NOTE = "Withheld: a private address";
+    expect(await findings(barred(NOTE), barred(""))).toEqual([
+      `- page 1: "${NOTE}" stands beside a black box, and the words under it are in the file still: it is only drawn over the words, which anybody can select and copy. Take the words themselves out (PyMuPDF: \`page.add_redact_annot(rect, fill=(0, 0, 0))\` for each box, then \`page.apply_redactions()\`), or say in your reply that this file is not safe to give out as it is.`,
+    ]);
+    expect(await findings(barred("Paid in full"), barred(""))).toEqual([]);
+    expect(await findings(barred(NOTE), barred(NOTE))).toEqual([]);
+    const clear = "q 0 g 70 500 300 18 re f Q";
+    expect(await findings(barred(NOTE, clear), barred("", clear))).toEqual([]);
   });
 
   it("names the words under a ground that only the look of a text box or a new field draws, and none under one that lets them through", async () => {
