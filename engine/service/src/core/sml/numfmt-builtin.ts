@@ -40,7 +40,7 @@ const BUILTIN: ReadonlyMap<number, string> = new Map([
   [49, "@"],
 ]);
 
-/** The code a numFmtId names: the file's own, then the built-in one, then General. */
+/** The code a numFmtId names: the file's own, then the built-in one, then General, which one that the file leaves empty is too. */
 export function formatCode(id: number, own: ReadonlyMap<number, string>): string {
-  return own.get(id) ?? BUILTIN.get(id) ?? "General";
+  return (own.get(id) ?? BUILTIN.get(id) ?? "") || "General";
 }

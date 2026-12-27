@@ -20,17 +20,16 @@ export function marksOf(doc: OpenDocument, sheet: SheetModel): string | null {
   return marksText(xml) === "" || xml.includes("&amp;G") ? null : xml;
 }
 
-/** The words a <headerFooter> prints, its codes for place, font, size and colour dropped. */
+/** The words a <headerFooter> prints, those at the left, in the middle and at the right parted, its codes for font, size and colour dropped. */
 export function marksText(xml: string): string {
-  const parts = [...xml.matchAll(/<(\w+)>([^<]*)<\/\1>/gu)].map((m) =>
+  const parts = [...xml.matchAll(/<(\w+)>([^<]*)<\/\1>/gu)].flatMap((m) =>
     (m[2] ?? "")
-      .replaceAll("&amp;", "&")
-      .replace(/&"[^"]*"|&K[0-9A-Fa-f]{6}|&\d+|&[LCRBIUSEXYOH]/gu, "")
-      .replace(/_x000[ad]_/giu, " ")
-      .replaceAll("&lt;", "<")
-      .replaceAll("&gt;", ">")
       .replaceAll("&quot;", '"')
-      .trim(),
+      .replaceAll("&amp;", "&")
+      .replace(/&"[^"]*"|&K[0-9A-Fa-f]{6}|&\d+|&[BIUSEXYOH]/gu, "")
+      .replace(/_x000[ad]_/giu, " ")
+      .split(/&[LCR]/u)
+      .map((p) => p.replaceAll("&lt;", "<").replaceAll("&gt;", ">").trim()),
   );
   return [...new Set(parts.filter((p) => p !== ""))].join(" · ");
 }

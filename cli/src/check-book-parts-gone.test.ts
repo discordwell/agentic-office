@@ -144,3 +144,14 @@ it("takes no text that stood there in one look for the one that went with its lo
   expect(await gone(boats([7, 1, { v: "Keep dry below" }]), boats([7, 1, { v: "Keep dry below" }], [9, 2, dry]))).toEqual([]);
   expect(await gone(boats([7, 1, { v: "Keep dry below" }]), boats([9, 2, dry]))).toEqual([expect.stringContaining('A7: words of the text had a look of their own, and all of it has one look now: "Keep dry" was italic')]);
 });
+
+it("names a header that is gone by its words, without the codes of its look", async () => {
+  const head = atEnd('<headerFooter><oddHeader>&amp;L&amp;&quot;Aptos,Bold&quot;&amp;12The Heron Rowers&amp;R&amp;&quot;Aptos&quot;Page &amp;P</oddHeader></headerFooter>');
+  expect(await gone(boats(), withParts(boats(), {}, { [SHEET]: head }))).toEqual([expect.stringContaining('the header "The Heron Rowers · Page &P" is gone')]);
+});
+
+it("takes a number format that the file leaves empty for none", async () => {
+  const empty = (t: string): string => t.replace(/(<styleSheet\b[^>]*>)(?:<numFmts\b.*?<\/numFmts>)?/su, '$1<numFmts count="1"><numFmt numFmtId="0" formatCode=""/></numFmts>');
+  const was = withParts(boats(), {}, { [STYLES]: empty });
+  expect((await runAo(["check", boats(), "--against", was], { PATH: "" })).text).not.toContain("number format");
+});
