@@ -24,6 +24,9 @@ const NUMBERED = String.raw`(?<number>\d{1,3}(?:[-.]\d{1,3})*|\p{Lu}(?:[-.]?\d{1
 const CAPTION = new RegExp(String.raw`^(?<label>${CAPTIONS})[ \u00a0]${NUMBERED}(?:\s*[:.|–—-](?=\s)|(?=\s+\p{Lu})|(?=\s*$))`, "u");
 const PART = new RegExp(String.raw`^(?<label>${PARTS})[ \u00a0]${NUMBERED}(?:\s*[:.|–—-](?=\s)|(?=\s*$))`, "u");
 
+/** Whether a label is that of a caption or an appendix, "Figure" and "Annex", and no "Option" or "Step". */
+export const isCaptionLabel = (label: string): boolean => CAPTIONS.split("|").includes(label);
+
 const read = new WeakMap<Place, RegExpExecArray | null>();
 function typedIn(p: Place): RegExpExecArray | null {
   const { text, kind } = p;

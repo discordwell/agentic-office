@@ -13,7 +13,8 @@ import {
   PARTS,
   typedNumber,
 } from "../../folder/docx/diff/pointer-words.ts";
-import { labelledAs, namingsIn, PLAIN, unlabelled, type Naming } from "./labelled.ts";
+import { stem, tells } from "./figures.ts";
+import { isCaptionLabel, labelledAs, namingsIn, PLAIN, unlabelled, type Naming } from "./labelled.ts";
 import { leadsStill, partsBy, type Parts } from "./leads-still.ts";
 import type { Place } from "./places.ts";
 import { rangeNow } from "./ranges.ts";
@@ -130,6 +131,18 @@ function leadsBy(before: readonly Place[], after: readonly Place[]): (citing: Pl
   };
 }
 
+const tellingIn = (text: string): Set<string> => new Set((text.match(/\p{L}{3,}/gu) ?? []).filter(tells).map(stem));
+/**
+ * Whether the file still says what "Option B" is, "Option B: the long jetty", with a word of what the heading that went
+ * said: over a table's column, on another slide or in the reference itself. A caption is where its figure stands alone.
+ */
+function isSaidStill(after: readonly Place[], { of }: Reference, n: string, target: Place): boolean {
+  if (typeof of !== "object" || isCaptionLabel(of.caption)) return false;
+  const said = new RegExp(`(?<![\\p{L}\\d])${of.caption}[ \\u00a0]${n.replaceAll(".", "\\.")}\\s*[:–—(-]\\s*(?<words>[^|]{3,120})`, "gu");
+  const named = tellingIn(unlabelled(target));
+  return after.some((p) => p.kind !== "unseen" && p.kind !== "aside" && [...p.text.matchAll(said)].some((m) => [...tellingIn(m.groups?.["words"] ?? "")].some((w) => named.has(w))));
+}
+
 /**
  * Each typed reference whose number named another place before the save, `before` and `after` the file's places; none of
  * a place in `known`, and none that leads right still.
@@ -175,7 +188,7 @@ export function astrayIn(
       const numbers = r.numbers.map((n) => {
         const target = targetOf(n, r.of, before);
         const to = target === null ? undefined : now.get(target.id);
-        const stands = target === null || (to !== undefined && [n, null].includes(numberAs(r.of)(to)));
+        const stands = target === null || (to === undefined ? isSaidStill(after, r, n, target) : [n, null].includes(numberAs(r.of)(to)));
         return { n, target, stands, right: stands ? null : leads(p, r, n, target) };
       });
       return [{ r, range, numbers }];
@@ -183,7 +196,7 @@ export function astrayIn(
     const sure = cited.some((c) => c.numbers.some((x) => !x.stands && x.right === null));
     return cited.flatMap(({ r, range, numbers }): Astray[] => {
       const targets = numbers.filter((x) => x.right === null || (sure && x.right === "words"));
-      const lost = targets.find((t) => t.target !== null && !now.has(t.target.id))?.target;
+      const lost = targets.find((t) => !t.stands && t.target !== null && !now.has(t.target.id))?.target;
       if (lost !== undefined && lost !== null)
         return [{ place: p, at: r.at, text: r.text, now: null, named: unlabelled(lost) }];
       const next = new Map(

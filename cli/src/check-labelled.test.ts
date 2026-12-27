@@ -41,3 +41,13 @@ it("says nothing where the text went along, or names another paper's appendix", 
   const other = "The rent is in Appendix B of the lease.";
   expect(await said([other, ...MORE], [other, ...PARTS])).toEqual([]);
 });
+
+it("says nothing of an option whose slide or heading went where the file still says what it is", async () => {
+  const slip = ["# What we weighed", "We ask you to take Option B: lengthen the slip.", "Option A costs less in the first year."];
+  const both = ["# Option A: Mend the jetty", "Two weeks of work.", "# Option B: Lengthen the slip", "Six weeks of work."];
+  const table = ["Option A: mend", "The jetty is mended each spring."];
+  expect(await said([...slip, ...table], [...slip, ...table, ...both])).toEqual([]);
+  expect(await said(slip, [...slip, ...both])).toEqual([
+    '- the text ("Option A costs less in the first year."): "Option A" names "Mend the jetty", which this work took out. Name what holds now, or take the words out.',
+  ]);
+});
