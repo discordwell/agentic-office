@@ -3,7 +3,8 @@
 // No title is meant that a running head repeats, nor a name alone, which stands under a signature too.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { cut, type Finding } from "./things.ts";
-import { breaks, storyLines, wordRead, type TextPara, type WordRead } from "./word-read.ts";
+import { breaks, pairedParas, storyLines, wordRead, type TextPara, type WordRead } from "./word-read.ts";
+import { sameFile } from "./word-rebuilt.ts";
 
 /** Fewer letters tell nothing. */
 const TELLING = 8;
@@ -49,8 +50,17 @@ function linesOfHead(lines: readonly TextPara[], head: Head): number {
   return 0;
 }
 
-/** The lines of the text that say what the pages' head or foot says, each with where that is. */
-export function headAgain(doc: OpenDocument): Finding[] {
+/** The lines of the text that say what the pages' head or foot says, each with where that is; `was`, the file as it was. */
+export function headAgain(was: OpenDocument | null, doc: OpenDocument): Finding[] {
+  const had = new Set(was === null ? [] : linesOfHeads(was).map((f) => f.key));
+  const found = linesOfHeads(doc).filter((f) => !had.has(f.key));
+  if (was === null || found.length === 0) return found;
+  // In a letter worked on, unlike one made anew from a model, an address may be asked for under the name.
+  const [old, now] = [wordRead(was), wordRead(doc)];
+  return sameFile(old, now, pairedParas(old, now)) ? found.map((f) => ({ ...f, fix: `${f.fix}, unless it was asked for there` })) : found;
+}
+
+function linesOfHeads(doc: OpenDocument): Finding[] {
   const read = wordRead(doc);
   const lines = read.paras.filter((p) => p.said !== "" || breaks(p.para));
   const begun = lines.findIndex(isSentence);

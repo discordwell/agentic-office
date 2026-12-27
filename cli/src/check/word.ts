@@ -95,7 +95,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   ({ was, now }) => (was === null ? [] : barePages(was, now)),
   ({ was, now }) => (was === null ? [] : closedGaps(was, now)),
   ({ was, now }) => (was === null ? [] : [...putTwice(was, now), ...partedFrom(was, now)]),
-  (at) => fresh(at, headAgain),
+  ({ was, now }) => headAgain(was, now),
   (at) => fresh(at, fromWeb),
   (at) => fresh(at, halfTurned),
   (at) => fresh(at, bothTicked),

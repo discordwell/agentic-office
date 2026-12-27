@@ -44,6 +44,15 @@ it("says nothing of a line that stood there before", async () => {
   expect(await said(now, wordFile("Letter.docx", letter(), para(HEAD)))).toHaveLength(1);
 });
 
+it("leaves the choice where the line was put into a letter that was there, and not where a letter was made anew from it", async () => {
+  const old = wordFile("Letter.docx", letter(), para(HEAD));
+  expect(await said(wordFile("Letter.docx", letter(para(AGAIN)), para(HEAD)), old)).toEqual([
+    '- the text ("BRACKEN CHOIR founded 1951 Tannery Loft"): this line stands in the header already, which every page shows, and is printed once more here. Take it out of the text, unless it was asked for there.',
+  ]);
+  const anew = ["To Ann Teal", "Your gig is ready, and the key to the loft hangs in the office behind the door.", "Karl Wren"].map((t) => para(t)).join("");
+  expect(await said(wordFile("Letter.docx", anew + para(AGAIN), para(HEAD)), old)).toEqual([expect.stringMatching(/Take it out of the text\.$/u)]);
+});
+
 it("says nothing of a title that the running head repeats, wherever it stands", async () => {
   const title = "Survey of the old mill 2031";
   for (const body of [
