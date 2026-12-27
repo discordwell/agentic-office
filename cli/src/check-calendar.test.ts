@@ -56,6 +56,11 @@ it("names a quarter that begins with March", async () => {
   expect(await said("Quarter", '"Q"&(INT((MONTH(A2)-1)/3)+1)', "ROUNDUP(MONTH(A3)/3,0)", "INT(MONTH(A4)/3)+10")).toEqual([]);
 });
 
+it("says nothing of seasons, whose first is March and whose winter stands at both ends", async () => {
+  expect(await said("Season", 'CHOOSE(INT(MONTH(A2)/3)+1,"Winter","Spring","Summer","Autumn","Winter")')).toEqual([]);
+  expect(await said("Quarter", 'CHOOSE(INT(MONTH(A2)/3)+1,"First","Second","Third","Fourth")')).toHaveLength(1);
+});
+
 it("names a month that is cut by its first or its last day", async () => {
   const of = (low: string, high: string): string => `SUMIFS(C2:C5,A2:A5,${low},A2:A5,${high})`;
   expect(await said("January", of('">="&DATE(2031,1,1)', '"<"&DATE(2031,1,31)'))).toEqual(['- sheet "Hires", E2: it takes the days from 1 January 2031 to 31 January 2031 and leaves out 31 January 2031, as "<" does not take the day itself. Write "<=" for "<".']);

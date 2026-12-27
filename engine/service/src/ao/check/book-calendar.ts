@@ -101,7 +101,9 @@ export function daysOff(model: WorkbookModel, isNew: (c: CellModel) => boolean, 
     const tight = t.text.replace(/\s/gu, "");
     const quarter = QUARTER.exec(tight);
     const of = Object.values(quarter?.groups ?? {}).find((x) => x !== undefined);
-    if (quarter !== null && of !== undefined) return [{ cell, cells, said: { why: "quarter", seen: `\`${quarter[0]}\` puts March, June and September into the quarter after their own, and December into a fifth`, fix: `Write ROUNDUP(MONTH(${of})/3,0)` } }];
+    // Winter stands first and last among the five of CHOOSE(INT(MONTH(A2)/3)+1, …).
+    const isSeason = nodes(root).some((n) => callOf(n, "CHOOSE")?.args.length === 6);
+    if (quarter !== null && of !== undefined && !isSeason) return [{ cell, cells, said: { why: "quarter", seen: `\`${quarter[0]}\` puts March, June and September into the quarter after their own, and December into a fifth`, fix: `Write ROUNDUP(MONTH(${of})/3,0)` } }];
     const born = YEARS.exec(tight)?.groups?.["born"];
     if (born !== undefined && AGE.test(headOver(cell))) return [{ cell, cells, said: { why: "age", seen: `\`=${t.text}\` counts the years alone, and gives a year too many to all whose birthday is still to come this year`, fix: `Write DATEDIF(${born},TODAY(),"Y")` } }];
     const isNights = NIGHTS.test(headOver(cell)) || cell.formula?.refs.some((r) => { const on = r.kind === "cell" ? sheets.get(r.sheet ?? cell.at.sheet) : undefined; return r.kind === "cell" && on !== undefined && NIGHTS.test(wordsBeside(on, { row: r.range.top, col: r.range.left })); }) === true;
