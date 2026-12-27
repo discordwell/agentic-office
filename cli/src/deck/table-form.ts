@@ -65,6 +65,17 @@ function holdsAt(all: readonly (readonly string[])[], widths: readonly number[],
   });
 }
 
+/** How many times the least the largest may be for the least's bar to be seen. */
+const FAR = 40;
+/** A name that says its own unit, "Sickness days per head" or "Staff (FTE)". */
+const OF_UNIT = /\([^)]*\)|(?<!\p{L})per(?!\p{L})/iu;
+/** Whether bare numbers under these names are of one measure: whole or all with decimals, none against zero, none too small to see. */
+export function isOneMeasure(names: readonly string[], values: readonly string[]): boolean {
+  const all = values.map((v) => Number(v.replace(/,/gu, "")));
+  const [least, most] = [Math.min(...all.filter((n) => n !== 0).map(Math.abs)), Math.max(...all.map(Math.abs))];
+  return !names.some((n) => OF_UNIT.test(n)) && new Set(values.map((v) => v.includes("."))).size === 1 && (all.every((n) => n >= 0) || all.every((n) => n <= 0)) && most <= FAR * least;
+}
+
 /** The column a chart shows: of those that hold numbers of one unit, the one the title names, else the first. */
 function columnOf(rows: readonly (readonly string[])[], head: readonly string[], title: string): { readonly c: number; readonly before: string; readonly after: string } | null {
   const found = head.flatMap((_, c) => {
@@ -72,7 +83,8 @@ function columnOf(rows: readonly (readonly string[])[], head: readonly string[],
     const [first] = cells;
     if (c === 0 || first == null || rows.every((r) => YEAR.test(r[c] ?? ""))) return [];
     const [, before = "", , after = ""] = first;
-    return cells.every((m) => m !== null && m[1] === before && m[3] === after) ? [{ c, before, after }] : [];
+    if (!cells.every((m) => m !== null && m[1] === before && m[3] === after)) return [];
+    return before !== "" || after !== "" || isOneMeasure(rows.map((r) => r[0] ?? ""), cells.map((m) => m?.[2] ?? "")) ? [{ c, before, after }] : [];
   });
   const named = found.find(({ c }) => head[c] !== "" && title.toLowerCase().includes((head[c] ?? "").toLowerCase()));
   return named ?? found[0] ?? null;

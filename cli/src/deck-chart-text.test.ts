@@ -324,5 +324,10 @@ describe("the chart a table is offered", () => {
       expect(text).toContain("categories: Diesel · Crew · Berth\n");
       expect(text).toContain('series "Cost": 420 · 610 · 180\n');
     });
+
+    it("is none for rows of unlike things, whose bars would stand on one scale", async () => {
+      for (const rows of [["Crew at quarter end | 216", "Casual hands | 25", "Days lost for each of them | 5.4"], ["Spent | 4,305", "Against the plan | -15"]])
+        expect(await saved("Measure | Q1", ...rows)).not.toContain("a chart of its");
+    });
   });
 });

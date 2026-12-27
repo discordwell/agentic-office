@@ -35,16 +35,16 @@ export function flagsOf(text: string): Map<string, string> {
 const EMPTY_PART = /^⚑ content ends /u;
 
 /**
- * A ⚑ line, keyed as flagsOf keys it, as one fault: its words with each figure outside a quotation as # and without what
- * deleting it does, and the inches it names first as how far the fault goes, null for a flag of no distance.
+ * A ⚑ line, keyed as flagsOf keys it, as one fault: its words, and its piece's after the anchor, with each figure outside
+ * a quotation as #, so that a chart with fewer categories has the fault it had; without what deleting the line does, and the inches it names first as how far the fault goes, null for a flag of no distance.
  */
 export function flagFault(key: string): { readonly kind: string; readonly by: number | null } {
   const at = Math.max(0, key.indexOf("⚑"));
   // The free place a flag on a master's picture offers is no part of the fault (master-met.ts).
   const flag = key.slice(at).replace(` ${PUT_BACK}`, "").replace(/( run into it| the slide's \w+ edge): .*$/u, "$1");
   const by = EMPTY_PART.test(flag) ? undefined : /(\d+\.\d\d) in\b/u.exec(flag)?.[1];
-  const words = flag.split(/("[^"]*")/u).map((s, i) => (i % 2 === 1 ? s : s.replace(/\d[\d,.]*/gu, "#")));
-  return { kind: `${key.slice(0, at)}${words.join("")}`, by: by === undefined ? null : Number(by) };
+  const plain = (text: string): string => text.split(/("[^"]*"|^\{[a-z0-9]+\})/u).map((s, i) => (i % 2 === 1 ? s : s.replace(/\d[\d,.]*/gu, "#"))).join("");
+  return { kind: `${plain(key.slice(0, at))}${plain(flag)}`, by: by === undefined ? null : Number(by) };
 }
 
 /** Whether a fault that went `was` inches goes no farther `now`; so does one of no distance. */

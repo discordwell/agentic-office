@@ -183,6 +183,22 @@ describe("one that comes back", () => {
       toAnswer: back.text.includes("each new ⚑ listed above is still to answer"),
     }).toEqual({ called: [], toAnswer: false });
   });
+
+  it("does not call new a chart's bare numbers that it had at open with more categories", async () => {
+    const months = (values: readonly number[], names: readonly string[]): GSlide => ({
+      layout: "Title Only",
+      pieces: [titleOf("Loads carried"), { kind: "chart", name: "Loads", box: box(1, 2, 8, 4), chart: 0, alt: `Loads of ${names.join(", ")} up to ${Math.max(...values)}` }],
+    });
+    const [values, names] = [[10_400, 11_200, 12_800], ["May", "June", "July"]];
+    const file = written("Loads.pptx", smallDeck("Loads", [months(values, names)], [], [{ title: "Loads", categories: names, series: [{ name: "Loads", values }] }]));
+    const opened = await ao("open", file);
+    expect(opened.text).toContain("axis numbers have no separators");
+    edit(file, 1, /^ {2}categories: /u, () => "  categories: May · June");
+    edit(file, 1, /^ {2}series "Loads": /u, (l) => l.replace(" · 12800", ""));
+    const { text } = await ao("save", file);
+    expect(text).toContain("June");
+    expect(listed(text, "New ⚑ on the slides this save changed").filter((l) => l.includes("bare numbers"))).toEqual([]);
+  });
 });
 
 describe("the same on many slides", () => {

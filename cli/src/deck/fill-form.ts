@@ -4,7 +4,7 @@
 // not in its words.
 import { isTotalled, type PieceNode } from "@agentic-office/service/ao/deck";
 import { figureIn } from "./one-figure.ts";
-import { holdsFigures, NUMBER, onlyFigures, tableForm, type TableAt } from "./table-form.ts";
+import { holdsFigures, isOneMeasure, NUMBER, onlyFigures, tableForm, type TableAt } from "./table-form.ts";
 
 /** One point of a slide: a line of its list with the deeper ones under it, or a row of its table. */
 interface Point {
@@ -94,6 +94,7 @@ function chartOf(p: PieceNode): Form | null {
   if (first == null) return null;
   const [, before = "", , after = ""] = first;
   if (!cells.every((r) => r.every((m) => m !== null && m[1] === before && m[3] === after))) return null;
+  if (before === "" && after === "" && !isOneMeasure(rows.map((r) => r[0] ?? ""), cells.flatMap((r) => r.map((m) => m?.[2] ?? "")))) return null;
   const names = rows.map((r) => (r[0] ?? "").split(/: | \(/u)[0] ?? "");
   if (names.some((n) => n === "" || n.length > NAME)) return null;
   const series = head
