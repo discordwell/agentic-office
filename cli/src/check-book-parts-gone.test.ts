@@ -163,6 +163,6 @@ it("names a name that is gone, and none that Office gave by itself to what was c
     s.line(2, 1, [{ v: "Gig" }, { v: 28 }]);
     return bookFile("Loads.xlsx", [s], names.map((name) => ({ name, formula: "Loads!$B$2" })));
   };
-  const { text } = await runAo(["check", named(), "--against", named("GigLoads", "OLE_LINK2")], { PATH: "" });
+  const { text } = await runAo(["check", named(), "--against", named("GigLoads", "OLE_LINK2", "__DdeLink__12_345")], { PATH: "" });
   expect(text.split("\n").filter((l) => l.includes("name"))).toEqual([expect.stringMatching(/the defined name "GigLoads" is gone/u)]);
 });

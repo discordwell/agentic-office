@@ -216,9 +216,9 @@ export function bookHolding({ doc, model }: BookRead, nameOf: (s: SheetModel) =>
   });
   // One signature part or two, the macros are one thing.
   const macros = kept.filter((t) => t.kind === "macros").slice(0, 1);
-  // "OLE_LINK2" is a name that Office gives by itself to what somebody copied.
+  // "OLE_LINK2" is a name that Office gives by itself to what somebody copied, "__DdeLink__12_345" LibreOffice.
   const names = model.names.flatMap((n): Thing[] =>
-    n.builtin !== null || n.hidden || /^OLE_LINK\d+$/iu.test(n.name) || /#REF!/u.test(n.formula)
+    n.builtin !== null || n.hidden || /^(?:OLE_LINK|__DdeLink__)[\d_]+$/iu.test(n.name) || /#REF!/u.test(n.formula)
       ? []
       : [{ kind: "name", home: "the workbook", same: n.name.toLowerCase(), words: n.name, place: "", beside: [], says: n.formula.replace(/[$']/gu, "") }],
   );
