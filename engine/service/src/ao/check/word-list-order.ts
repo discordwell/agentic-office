@@ -7,9 +7,11 @@ import type { TextPara, WordRead } from "./word-read.ts";
 import { wordsOf } from "./word-words.ts";
 
 const QUOTED = /^["“„«]([^"”“»]{2,60})["”“»]/u;
+/** A line of a program's data shown in the text, `"berth": 4,`, which defines nothing. */
+const OF_DATA = /^"[^"]*"\s*:\s*(?:["{[\d-]|(?:true|false|null)(?!\p{L}))/u;
 /** The word a paragraph defines: in bold or in quotes at its start, with what it means after it. */
 function termOf(p: TextPara): string | null {
-  if (p.cell || p.heading !== null || p.said === "") return null;
+  if (p.cell || p.heading !== null || p.said === "" || OF_DATA.test(p.said)) return null;
   const quoted = QUOTED.exec(p.said)?.[1];
   if (quoted !== undefined) return quoted;
   const words = wordsOf(p);

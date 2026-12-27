@@ -37,3 +37,10 @@ it("says nothing where the entry stands in its place, is one for a list's end, o
   const numbered = ["Quay 1", "Quay 2", "Quay 3", "Quay 4", "Quay 5", "Quay 6"];
   expect(await said(terms(...numbered, "Gate"), terms(...numbered))).toEqual([]);
 });
+
+it("takes the lines of a program's data in quotes for no words with a meaning", async () => {
+  const data = (...lines: readonly string[]): string => wordFile("Mooring.docx", `${para("What the file holds")}${lines.map((l) => para(l)).join("")}`);
+  const quoted = (mark: string, ...words: readonly string[]): string[] => words.map((w) => `"${w}"${mark}`);
+  expect(await said(data(...quoted(': "by the quay",', ...BOATS, "Gannet")), data(...quoted(': "by the quay",', ...BOATS)))).toEqual([]);
+  expect(await said(data(...quoted(": the one by the quay.", ...BOATS, "Gannet")), data(...quoted(": the one by the quay.", ...BOATS)))).toEqual(['- the text: "Gannet" is put after "Wren" in a list that was in the order of the alphabet. Put it before "Heron".']);
+});
