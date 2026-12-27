@@ -44,6 +44,19 @@ it("does not name words that are meant to stand twice, a field between two marks
   expect(await said(letter("boat_day day Yes Yes No"), letter("boat_day Yes No"))).toEqual([]);
 });
 
+it("leaves the slips of a long list brought into a workbook as a sheet of its own, and names those of a short one", async () => {
+  const book = (rows: number | null): string => {
+    const s = new XSheet("Dues");
+    s.line(1, 1, [{ v: "Boat" }]);
+    const list = new XSheet("Register");
+    for (let r = 1; r <= (rows ?? 0); r++) list.line(r, 1, [{ v: `Mooring ${r}` }, { v: r === 7 ? "Let to the the Heron Rowers , by the year" : `Let to boat ${r}` }]);
+    return bookFile("Dues.xlsx", rows === null ? [s] : [s, list]);
+  };
+  const all = async (now: string): Promise<string[]> => (await runAo(["check", now, "--against", book(null)], { PATH: "" })).text.split("\n").filter((l) => l.includes("the new words have a slip"));
+  expect(await all(book(400))).toEqual([]);
+  expect(await all(book(40))).toEqual([expect.stringContaining('"Let to the the Heron Rowers"'), expect.stringContaining("a space before the mark")]);
+});
+
 it("leaves the name of a mark that is said again of what it is set to, and what a program closes two parts with", async () => {
   expect(await said(letter('Write &lt;berth berth="4"/> for each slip.'), letter('Write &lt;slip berth="4"/> for each slip.'))).toEqual([]);
   expect(await said(letter("if (free) then moor else wait endif endif"), letter("if (free) then moor else wait endif"))).toEqual([]);
