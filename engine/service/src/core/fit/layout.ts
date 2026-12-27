@@ -275,7 +275,7 @@ function coveredArea(
   };
 }
 
-/** Each line that holds words inside the box, one column: its own left and width, its line's top and height. */
+/** Each line that holds words inside the box, one column: from its first word or its bullet to its last word, its line's top and height. */
 function wordLines(
   laid: readonly LaidParagraph[],
   box: Box,
@@ -288,7 +288,8 @@ function wordLines(
     y += p.before;
     p.lines.forEach((l, k) => {
       const h = p.heights[k] ?? 0;
-      const { left, right } = span(p, k);
+      const { left: start, right } = span(p, k);
+      const left = k === 0 && p.hang > 0 ? start : start + l.lead;
       if (l.width > 0)
         out.push({
           x: wholeEmu(s.insets.l + left),

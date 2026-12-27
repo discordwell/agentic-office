@@ -49,6 +49,13 @@ describe("ao check on pieces that stand on one another", () => {
     expect(await on(3.3)).toEqual([expect.stringMatching(/^- slide 1, text box "Six, eight and ten": it runs over the rectangle "Morning"/u)]);
   });
 
+  it("leaves a mark set into the blanks before a line's first word, and names it where it hides the word", async () => {
+    const mark: GPiece = { kind: "shape", name: "Mark", geom: "rect", fill: { rgb: "C8102E" }, box: box(1.12, 3.08, 0.2, 0.2) };
+    const line = (text: string): Promise<string[]> => findings(deck([words("Times", [1, 3, 5], text, FILL), mark]));
+    expect(await line("        Six, eight and ten")).toEqual([]);
+    expect(await line("Six, eight and ten")).toEqual([expect.stringMatching(/^- slide 1, rectangle.*: it hides words of the text box "Six, eight and ten"/u)]);
+  });
+
   it("leaves a box that a line more of the face's stand-in alone runs into, and names it in a face at hand and where the words need the line", async () => {
     const box2 = (text: string, font: string): Promise<string[]> => {
       const upper: GPiece = {

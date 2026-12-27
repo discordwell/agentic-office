@@ -16,19 +16,30 @@ interface Stop {
   readonly at: number;
   readonly rgb: string;
 }
+interface Sheer extends Stop {
+  readonly cover: number;
+}
 
 const WHOLE = 100_000;
+/** The angles of a line that runs straight down and straight up, in sixty thousandths of a degree. */
+const DOWN = 5_400_000;
+const UP = 16_200_000;
 const clamp = (v: number): number => Math.min(1, Math.max(0, v));
 const attrOf = (tag: string, name: string): number => Number(new RegExp(`\\b${name}="(-?\\d+)"`, "u").exec(tag)?.[1] ?? 0);
 
-function stopsOf(xml: string, colors: ColorContext): Stop[] | null {
-  const out: Stop[] = [];
+/** The stops in their order, each with how much of what is behind it shows not; null where one is not read. */
+function sheerStops(xml: string, colors: ColorContext): Sheer[] | null {
+  const out: Sheer[] = [];
   for (const [, tag = "", body = ""] of xml.matchAll(/<(?:\w+:)?gs\b([^>]*)>([\s\S]*?)<\/(?:\w+:)?gs>/gu)) {
     const color = colorIn(body);
-    if (color === null || coverOf(color) < 1) return null;
-    out.push({ at: attrOf(tag, "pos") / WHOLE, rgb: drawColor(color, colors).rgb });
+    if (color === null) return null;
+    out.push({ at: attrOf(tag, "pos") / WHOLE, rgb: drawColor(color, colors).rgb, cover: coverOf(color) });
   }
   return out.length < 2 ? null : out.sort((a, b) => a.at - b.at);
+}
+function stopsOf(xml: string, colors: ColorContext): Stop[] | null {
+  const stops = sheerStops(xml, colors);
+  return stops?.every((s) => s.cover === 1) === true ? stops : null;
 }
 
 /** Along a line at `angle`, clockwise from the right, whose ends lie where the frame `w` by `h` ends. */
@@ -83,6 +94,16 @@ function gradientAt(xml: string, box: Box, colors: ColorContext): ColoursAt | nu
   return (x, y) => [...new Set(along(clamp((x - box.x) / box.w), clamp((y - box.y) / box.h)).flatMap((share) => colourAt(stops, share)))];
 }
 
+const ownFill = (xml: string, { src }: PieceModel): string => /<(?:\w+:)?spPr\b[\s\S]*?<\/(?:\w+:)?spPr>/u.exec(xml.slice(src.from, src.to))?.[0] ?? "";
+/** The colours a shape's own gradient may have along its foot: one, where it stands upright and runs straight up or down; none where they are not read. */
+export function atFoot(xml: string, p: PieceModel, colors: ColorContext): readonly Pick<Sheer, "rgb" | "cover">[] {
+  const fill = /<(?:\w+:)?gradFill\b[\s\S]*?<\/(?:\w+:)?gradFill>/u.exec(ownFill(xml, p))?.[0] ?? "";
+  const line = /<(?:\w+:)?lin\b[^>]*>/u.exec(fill)?.[0] ?? "";
+  const stops = sheerStops(fill, colors) ?? [];
+  const isUpright = p.rotation === 0 && !p.flipH && !p.flipV;
+  return isUpright && attrOf(line, "ang") === DOWN ? stops.slice(-1) : isUpright && attrOf(line, "ang") === UP ? stops.slice(0, 1) : stops;
+}
+
 /** The colours of the background that a slide, layout or master states, of its own or as the style of its `theme` it names. */
 export function backgroundAt(xml: string, theme: string, box: Box, colors: ColorContext): ColoursAt | null {
   const bg = /<(?:\w+:)?bg>([\s\S]*?)<\/(?:\w+:)?bg>/u.exec(xml)?.[1] ?? "";
@@ -94,7 +115,7 @@ export function backgroundAt(xml: string, theme: string, box: Box, colors: Color
 }
 
 /** The colours of the gradient that a shape of the part `xml` states for itself, upright in `box`; null of any other. */
-export function shapeAt(xml: string, { fill, rotation, flipH, flipV, src }: PieceModel, box: Box, colors: ColorContext): ColoursAt | null {
-  if (fill !== "gradient" || rotation !== 0 || flipH || flipV) return null;
-  return gradientAt(/<(?:\w+:)?spPr\b[\s\S]*?<\/(?:\w+:)?spPr>/u.exec(xml.slice(src.from, src.to))?.[0] ?? "", box, colors);
+export function shapeAt(xml: string, p: PieceModel, box: Box, colors: ColorContext): ColoursAt | null {
+  if (p.fill !== "gradient" || p.rotation !== 0 || p.flipH || p.flipV) return null;
+  return gradientAt(ownFill(xml, p), box, colors);
 }

@@ -12,6 +12,7 @@ import type { DrawnDeck } from "../deck/drawn.ts";
 import type { Standing } from "../deck/faults.ts";
 import { inkOf, wordsIn } from "../deck/onto-nothing.ts";
 import { drawingsBehind, inkWhere, type Behind } from "../deck/over.ts";
+import { fadesOut } from "./deck-faded.ts";
 import { leaves, type Piece, type Slide } from "./drawn-slide.ts";
 import { inOwnFace } from "./own-face.ts";
 
@@ -182,7 +183,7 @@ export function meantIn(d: DrawnDeck, slideAt: (anchor: string) => Slide | null,
     const [on, by, band, what] = [FRONT, UNDER, BAND, OVER].map((r) => r.exec(f.text)?.[1]);
     if (on !== undefined) return pairMeant(d, s, own, on) && !slid(own, on, wasAt(f.anchor), s);
     if (by !== undefined) return pairMeant(d, s, by, own);
-    if (band !== undefined) return pairMeant(d, s, own, band);
+    if (band !== undefined) return fadesOut(d, s, band) || pairMeant(d, s, own, band);
     return what !== undefined && panelMeant(d, s, own, what);
   };
 }

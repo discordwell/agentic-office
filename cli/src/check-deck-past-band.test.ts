@@ -3,6 +3,7 @@
 import { afterEach, expect, it } from "vitest";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { runAo } from "./cli.ts";
+import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 
@@ -104,4 +105,20 @@ it("takes a panel for the band of words that end a hair past its side", async ()
     return [filled("Panel", box(1.8, 2, 5.1 - past, 1.6), "DDE6EE"), right];
   };
   for (const past of [0, 0.02]) expect((await findings(...slide(past))).join("\n")).toMatch(/^- .*: its words run [\d.]+ in past the foot of the band they are drawn on, the rectangle\./u);
+});
+
+it("takes a band that fades out before its foot for none that words run off, and one whose foot shows for one", async () => {
+  const pieces = [filled("Panel", box(0.7, 2, 9, 1.1), "DDE6EE"), words(2.05, 16, LONG)];
+  const faded = async (head: string, foot: string, up: boolean): Promise<string[]> => {
+    const stops = (up ? [foot, head] : [head, foot]).map((c, k) => `<a:gs pos="${k * 100_000}">${c}</a:gs>`).join("");
+    const fill = `<a:gradFill><a:gsLst>${stops}</a:gsLst><a:lin ang="${up ? 16_200_000 : 5_400_000}" scaled="0"/></a:gradFill>`;
+    const deck = partsRewritten(smallDeck("Yard", [{ layout: "Title Only", pieces: [titleOf("What waits in the yard"), ...pieces] }]), (d) => d.slides.map((x) => x.part), (xml) => xml.replace('<a:solidFill><a:srgbClr val="DDE6EE"/></a:solidFill>', fill));
+    const { text } = await runAo(["check", written("Yard.pptx", deck)], { PATH: "" });
+    return text.split("\n").filter((l) => l.startsWith("- "));
+  };
+  const [amber, white, thin] = ['<a:srgbClr val="FFA900"/>', '<a:srgbClr val="FFFFFF"/>', '<a:srgbClr val="FFA900"><a:alpha val="3000"/></a:srgbClr>'];
+  for (const up of [true, false]) {
+    for (const foot of [white, thin]) expect(await faded(amber, foot, up)).toEqual([]);
+    expect(await faded(white, amber, up)).toEqual([expect.stringContaining("past the foot of the band they are drawn on, the rectangle.")]);
+  }
 });

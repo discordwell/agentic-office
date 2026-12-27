@@ -11,6 +11,8 @@ export interface Line {
   readonly start: number;
   /** The width of its characters, trailing spaces left out. */
   readonly width: number;
+  /** How much of it the spaces and tabs before its first word take. */
+  readonly lead: number;
   /** The width it may fill. */
   readonly avail: number;
   /** Its single-spacing height: the tallest character's. */
@@ -33,6 +35,7 @@ interface Open {
   start: number;
   x: number;
   visible: number;
+  lead: number;
   lh: number;
   count: number;
 }
@@ -44,17 +47,18 @@ interface State {
   forcedLast: boolean;
 }
 
-const open = (start: number): Open => ({ start, x: 0, visible: 0, lh: 0, count: 0 });
+const open = (start: number): Open => ({ start, x: 0, visible: 0, lead: 0, lh: 0, count: 0 });
 const avail = (s: State): number => Math.max(s.o.column - s.cur.start, 1);
 
 function close(s: State, lh?: number): void {
   const c = s.cur;
   const height = c.count === 0 ? (lh ?? s.o.emptyLh) : Math.max(c.lh, lh ?? 0);
-  s.lines.push({ start: c.start, width: c.visible, avail: avail(s), lh: height, count: c.count });
+  s.lines.push({ start: c.start, width: c.visible, lead: c.lead, avail: avail(s), lh: height, count: c.count });
   s.cur = open(s.o.rest);
 }
 
 function put(s: State, x: Glyph): void {
+  if (s.cur.visible === 0) s.cur.lead = s.cur.x;
   s.cur.x += x.w;
   s.cur.visible = s.cur.x;
   s.cur.lh = Math.max(s.cur.lh, x.lh);
