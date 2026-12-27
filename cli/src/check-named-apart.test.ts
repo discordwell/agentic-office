@@ -54,6 +54,7 @@ it.each<[was: string, now: string]>([
   ["Ask Ines Ode, chair of the Heron Oar Society (HOS).", "Ask Tove Berg, chair of the Heron Oar Society (HOS)."],
   // A PDF whose letters lie apart is read with a space in a word.
   ["The Heron Oar Society (HOS) meets in May.", "The Heron Oar So ciety (HOS) meets in June."],
+  ["The Heron Oar Society (HOS) meets in May.", "The Heron oar society (HOS) meets in May."],
 ])("says nothing where they belong together or nobody can tell: %s", async (was, now) => {
   expect(await said(rules(now), rules(was))).toEqual([]);
 });

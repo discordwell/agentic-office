@@ -96,8 +96,9 @@ function shortsApart(was: Place, now: Place): NamedApart[] {
     // What stands there now, up to where the old line goes on alike.
     const head = was.text.slice(0, old.at);
     const other = now.text.startsWith(head) ? now.text.slice(head.length, m.index).trim() : "";
-    // A PDF may be read with a space inside a word: "Quay So ciety".
-    if (other.replace(/\s+/gu, "") === old.words.replace(/\s+/gu, "")) return [];
+    // The same name in small letters is that name, and a PDF may be read with a space inside a word: "Quay So ciety".
+    const bare = (name: string): string => name.replace(/\s+/gu, "").toLowerCase();
+    if (bare(other) === bare(old.words)) return [];
     const [names, olds] = [capitals(other), capitals(old.words)];
     if (names.length === 0 || other.length > old.words.length * 2 + 12 || /[.;:]/u.test(other)) return [];
     // In another language a short form stays, "Vereinte Nationen (UN)": then the rest of the line is another, too.
