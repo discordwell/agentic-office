@@ -125,6 +125,11 @@ describe("a word that a new summary asks for and no row has", () => {
     ]);
   });
 
+  it("is named by its column where the formula asks a whole one", async () => {
+    const whole = sheet("States", ["State", "Punts"], ["Paid", "Partly", "Open"].map((v, k) => [{ v }, { f: `COUNTIF(Punts!F:F,A${k + 2})`, v: 1 }]));
+    expect(await said([punts(), whole], /no row/u)).toEqual([expect.stringContaining('it holds "Partly", which stands in no row of column F of "Punts", where')]);
+  });
+
   it("is no fault where it is a state that no row is in", async () => {
     expect(await said([punts(), states("Paid", "Part", "Open", "Partly refunded")], /no row/u)).toEqual([]);
     expect(await said([punts(), states("Paid", "Waived", "Open")], /no row/u)).toEqual([]);

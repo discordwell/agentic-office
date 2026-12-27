@@ -45,3 +45,9 @@ it("names an average, a largest value and a count that take the total under a li
   expect(await run("MIN(#2:#4)")).toEqual([]);
   expect(await run("AVERAGE(#2:#3)")).toEqual([]);
 });
+
+it("names a sum that a formula goes on with, over rows and their total", async () => {
+  const over = (f: string): Promise<string[]> => check(jars("SUM(#2:#3)", f), jars("SUM(#2:#3)", "SUM(#4:#5)"));
+  expect(await over("SUM(#2:#5)*1.2")).toEqual(["- sheet \"Jars\", B6 to C6: `=SUM(B2:B5)*1.2` counts B4 too, which is itself the sum of B2:B3: those figures are in it twice. Add up the rows or their totals, not both."]);
+  for (const f of ["SUM(#2:#5)/2", "SUM(#2:#5)*0.5", "SUM(#2:#5)-#4", "SUM(#4:#5)*1.2"]) expect(await over(f), f).toEqual([]);
+});

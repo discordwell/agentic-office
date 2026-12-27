@@ -7,7 +7,7 @@ import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { callsOf, functionName, tokenizeFormula, type FormulaRef } from "@agentic-office/service/core/formula";
 import { takes, validationAt } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { formatA1, type Area } from "@agentic-office/types";
+import { columnLetters, formatA1, type Area } from "@agentic-office/types";
 import { oldOf } from "./book-columns.ts";
 import { cellsOn, listed } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
@@ -122,6 +122,9 @@ const headOf = ({ sheet, col, top }: Picked): string => {
   return "";
 };
 
+const rangeOf = ({ sheet, col, top, bottom }: Picked): string =>
+  Number.isFinite(bottom) ? formatA1({ top, left: col, bottom, right: col }, sheet.name) : `column ${columnLetters(col)} of "${sheet.name}"`;
+
 /** "Punt" for "Punts", "punt " or "Pnut": the one word that differs in a letter or in spaces alone. */
 function meant(text: string, words: readonly string[]): string | null {
   const bare = (t: string): string => lower(t).replace(/[^\p{L}\p{N}]+/gu, "");
@@ -150,7 +153,7 @@ function misspelt(p: Picked): Finding[] {
   const asked = new Set(p.words.map((w) => lower(w.text)));
   const has = new Set(held.map((h) => lower(h.text)));
   const free = [...new Map(held.map((h) => [lower(h.text), h.text] as const)).values()].filter((t) => !asked.has(lower(t)) && t !== headOf(p));
-  const range = formatA1({ top: p.top, left: p.col, bottom: Number.isFinite(p.bottom) ? p.bottom : p.top, right: p.col }, p.sheet.name);
+  const range = rangeOf(p);
   const begins = (t: string, by: string): boolean => by.length >= SHORT && lower(t).startsWith(lower(by)) && !/\s/u.test(t.slice(by.length).trim());
   const none = Map.groupBy(p.words.filter((w) => !has.has(lower(w.text))), (w) => lower(w.text));
   // Where most have no row, the formulas look each of their own list up in one of a few.
@@ -200,7 +203,7 @@ export function uncounted({ was, now }: BookLook): Finding[] {
       const rule = validationAt(p.sheet, cell.at.row, cell.at.col);
       return !stood.has(lower(text)) && (rule === null || takes(now.model, p.sheet, rule, { kind: "text", s: text }) !== false);
     });
-    const range = formatA1({ top: p.top, left: p.col, bottom: Number.isFinite(p.bottom) ? p.bottom : p.top, right: p.col }, p.sheet.name);
+    const range = rangeOf(p);
     const asked = p.words.map((w) => w.text);
     const out: Finding[] = [];
     if (fresh.length > 0) {
