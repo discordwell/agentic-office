@@ -9,6 +9,8 @@ import { insideWordsInPdf } from "./inside-words.ts";
 import { linksApartInPdf } from "./links-apart.ts";
 import { foundBy, once, type Finder, type Part, type PdfLook } from "./parts.ts";
 import { answeredBeside } from "./pdf-beside-fields.ts";
+import { offTotalsInPdf } from "./off-totals.ts";
+import { stuttersInPdf } from "./stutter.ts";
 import { contentsApart } from "./pdf-contents.ts";
 import { unshownParts } from "./pdf-cut-answers.ts";
 import { dimWords } from "./pdf-dim-words.ts";
@@ -55,6 +57,8 @@ const answersOf = ({ model }: PdfRead): Place[] =>
  * part which another file has now, as a page taken out of a document leaves them, nor a blank to fill in.
  */
 const PRINTED = /^(?:sum|made|said|told|cited|column|rate|leaves|scaled|shared out|letter|tongues|versions|apart) /u;
+/** "16 · 6 = 10": a minus that the page's font has not, which pdf-lost-minus.ts names. */
+const DOTTED = /\d · \d/u;
 
 /** The finders in files of their own, a line each. */
 const FINDERS: readonly Finder<PdfLook>[] = [
@@ -77,6 +81,8 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   holesLeft,
   newFrames,
   insideWordsInPdf,
+  stuttersInPdf,
+  offTotalsInPdf,
   linksApartInPdf,
   notesMet,
   notesOnWords,
@@ -125,7 +131,7 @@ export function pdfParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.
       const printed = printedPair(was, now);
       return untrueFindings([
         ...untrueIn({ before, after: pairedPlaces(before, answersOf(now)) }, () => [], today()),
-        ...(printed === null ? [] : untrueIn(printed, () => [], today()).filter((u) => PRINTED.test(u.key))),
+        ...(printed === null ? [] : untrueIn(printed, () => [], today()).filter((u) => PRINTED.test(u.key) && !DOTTED.test(u.seen))),
       ]);
     },
   ];

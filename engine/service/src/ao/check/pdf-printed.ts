@@ -56,6 +56,24 @@ function placesOn(page: PageModel, at: string, n: number): Place[] {
   });
 }
 
+/** The words of each page, a block each, but for its tables' and what stands on every page. */
+export const printedTexts = ({ model }: PdfRead): { readonly at: string; readonly texts: string[] }[] =>
+  model.pages.map((p) => ({ at: pageName(model, p), texts: p.blocks.flatMap((b) => (b.kind === "heading" || b.kind === "paragraph" || b.kind === "list_item" || b.kind === "caption" ? [b.text] : [])) }));
+
+/** Each table that begins and ends on a page and has nothing withheld, its cells row by row. */
+export function printedTables({ model }: PdfRead): { readonly at: string; readonly rows: string[][] }[] {
+  const own = model.pages.map((p) => p.blocks.filter((b) => b.kind !== "header" && b.kind !== "footer" && b.kind !== "page_number"));
+  return model.pages.flatMap((p, n) =>
+    (own[n] ?? []).flatMap((b, k) => {
+      // One that goes on from the page before has rows there too, and prints its heads again.
+      const goesOn = k === 0 && own[n - 1]?.at(-1)?.kind === "table";
+      const rows = b.kind !== "table" || goesOn || p.darkBoxes.length > 0 ? null : gridOf(p.lines, b.lines);
+      const isHeaded = (rows?.[0] ?? []).every((c, i) => i === 0 || (c !== "" && !/\d/u.test(c)));
+      return rows === null || !isHeaded ? [] : [{ at: pageName(model, p), rows }];
+    }),
+  );
+}
+
 const printedOn = ({ model }: PdfRead): Place[] => model.pages.flatMap((p, k) => placesOn(p, pageName(model, p), k));
 
 const wordsOf = (text: string): string[] => text.match(/[\p{L}\p{N}][^\s|]*/gu) ?? [];

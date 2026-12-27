@@ -1,7 +1,7 @@
-// The typed total of a table that a change put into a Word file or onto a slide, where its rows do not come to it. Of a
+// The typed total of a table that a change put into a Word file, onto a slide or on a PDF's page, where its rows do not come to it. Of a
 // table that stood there the change itself is told: a total that was right and no longer is.
-import { bodyWords, cut, every, offTotals, tableRows, type DeckRead, type Finding, type OffTotal } from "@agentic-office/service/ao/check";
-import type { DeckLook, WordLook } from "./parts.ts";
+import { bodyWords, cut, every, offTotals, printedTables, tableRows, type DeckRead, type Finding, type OffTotal } from "@agentic-office/service/ao/check";
+import type { DeckLook, PdfLook, WordLook } from "./parts.ts";
 
 type Rows = readonly (readonly string[])[];
 /** A table, and where a reader finds it. */
@@ -31,3 +31,5 @@ export const offTotalsInWord = ({ was, now }: WordLook): Finding[] => newTotals(
 const inDeck = ({ deck }: DeckRead): Table[] =>
   deck.slides.flatMap((s, i) => every(s.pieces).flatMap((p) => (p.table === null || p.hidden ? [] : [{ at: `slide ${i + 1}`, rows: p.table.rows.map((r) => r.cells.map((c) => bodyWords(c.text))) }])));
 export const offTotalsInDeck = ({ was, now }: DeckLook): Finding[] => newTotals(was === null ? [] : inDeck(was), inDeck(now));
+
+export const offTotalsInPdf = ({ was, now }: PdfLook): Finding[] => newTotals(was === null ? [] : printedTables(was), printedTables(now));

@@ -1,7 +1,7 @@
-// Words that a replacement left twice, or left out, in a Word file, a deck or a workbook.
-import { every, stutters, wordTexts, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
+// Words that a replacement left twice, or left out, in a Word file, a deck, a workbook or a PDF.
+import { every, printedTexts, stutters, wordTexts, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { plainText } from "@agentic-office/service/core/pieces";
-import type { BookLook, DeckLook, WordLook } from "./parts.ts";
+import type { BookLook, DeckLook, PdfLook, WordLook } from "./parts.ts";
 
 const deckTexts = ({ deck }: DeckRead): string[] =>
   deck.slides.flatMap((s) => [...every(s.pieces).flatMap((p) => [p.text, ...(p.table?.rows ?? []).flatMap((r) => r.cells.map((c) => c.text))]), s.notes?.body ?? null].flatMap((t) => t?.paragraphs ?? []).map((x) => plainText(x).trim()));
@@ -10,3 +10,10 @@ const typedIn = ({ model }: BookLook["now"]): string[] => model.sheets.flatMap((
 export const stuttersInWord = ({ was, now }: WordLook): Finding[] => stutters("the text", was === null ? [] : wordTexts(was), wordTexts(now));
 export const stuttersInDeck = ({ was, now }: DeckLook): Finding[] => stutters("the slides", was === null ? [] : deckTexts(was), deckTexts(now));
 export const stuttersInBook = ({ was, now }: BookLook): Finding[] => stutters("the workbook", was === null ? [] : typedIn(was), typedIn(now));
+
+/** Of a PDF by its pages, held against the one before: alone, one prints a list's letters and a bold set twice among its words. */
+export function stuttersInPdf({ was, now }: PdfLook): Finding[] {
+  if (was === null) return [];
+  const had = printedTexts(was).flatMap((p) => p.texts);
+  return printedTexts(now).flatMap(({ at, texts }) => stutters(at, had, texts));
+}

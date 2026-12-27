@@ -1,5 +1,6 @@
 // ao check on what the pages of a PDF say of one another once a script drew it anew: a total beside its rows, a half of
-// an amount, a count of names, an amount told in words over the table. Silent where a black box withholds a figure, a
+// an amount, a count of names, an amount told in words over the table; and a new table's total and new words with a slip,
+// as in a text. Silent where a black box withholds a figure, a
 // row or a name, and where all fits.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -32,6 +33,15 @@ it("names a total and an amount in words that the rows no longer make", async ()
 it("names a half and a count that a sentence no longer has", async () => {
   expect(await said(["The refit costs £1,900, and the club pays half of it, £950."], ["The refit costs £2,100, and the club pays half of it, £950."])).toEqual([expect.stringContaining('"half" was said of £1,900 and £950, and it is not so of £2,100 and £950.')]);
   expect(await said(["Three boats go: the Gig, the Punt and the Barge."], ["Three boats go: the Gig, the Punt, the Skiff and the Barge."])).toEqual([expect.stringContaining('"Three" was the number of what is named after it, and 4 are named now.')]);
+});
+
+it("names a total of a new table that its rows do not make, and a slip in the new words", async () => {
+  const dues = (total: string): Line[] => ["The dues of the boats follow, and they are paid by the end of May.", ["Boat", "Dues"], ["Gig", "£400"], ["Punt", "£250"], ["Barge", "£350"], ["Total", total]];
+  const was = dues("").slice(0, 1);
+  expect(await said(was, dues("£1,100"))).toEqual([expect.stringMatching(/^- page 1 \("Total \| £1,100"\): "£1,100" is not the sum of the rows above it, which come to £1,000\./u)]);
+  expect(await said(was, dues("£1,000"))).toEqual([]);
+  expect(await said(["The paint dries for a day."], ["The paint dries for a day before the the boats go out."])).toEqual([expect.stringContaining('a word or a mark twice or an empty place: "day before the the boats go out.')]);
+  expect(await said(["The paint dries for a day."], ["The paint dries for a day, and a oar is lent."])).toEqual([expect.stringContaining('(needs "an")')]);
 });
 
 it("says nothing of what a black box withholds", async () => {
