@@ -45,6 +45,7 @@ import { namedApartIn, type NamedApart } from "./named-apart.ts";
 import { untimedIn, type Untimed } from "./slots.ts";
 import { atCell, labelIn, underTotals, unsummedIn, type Under, type Unsummed } from "./sums.ts";
 import { termsAmiss, type Term } from "./terms.ts";
+import { turnedDown, type TurnedDown } from "./turned-down.ts";
 
 export interface Untrue {
   /** Stays while the fault does. */
@@ -283,6 +284,17 @@ function misconvertedUntrue({ place, at: from, shows, from: of, makes, had }: Mi
   const at = where({ place, at: from, text: shows });
   const [seen, fix] = [`it says "${shows}"${had ? ", as it did before" : ""}, and ${of} is ${makes}`, "Put it right, with what is worked out from it, or name it in your reply"];
   return { key: `misconverted ${shows}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
+}
+const TURNED = "Say there what holds now, or take the words out";
+/** One for each thing turned down, with every place that tells of it as to come. */
+function turnedUntrue(all: readonly TurnedDown[]): Untrue[] {
+  return [...Map.groupBy(all, (t) => t.of)].map(([of, those]): Untrue => {
+    const by = those[0]?.by;
+    const says = those[0]?.says ?? "";
+    const at = `${listed(those.slice(0, PLACES).map(({ place, at: from, shows }) => where({ place, at: from, text: shows })))}${those.length > PLACES ? ` and ${those.length - PLACES} more places` : ""}`;
+    const seen = `${those.length === 1 ? "it tells" : "they tell"} of ${of} as to come, and ${by?.at ?? ""} says "${snippet(says, 0, says.length)}" of that now`;
+    return { key: `turned ${of} ${those.map((t) => t.place.id).join(" ")}`, at, seen, fix: TURNED, rank: 1, line: `${at}: ${seen}. ${TURNED}.` };
+  });
 }
 const WAY = "Put right the word or the figure, whichever is wrong";
 function wayUntrue({ place, at: from, shows, seen }: WrongWay): Untrue {
@@ -734,6 +746,7 @@ export function untrueIn(
     ...outOfReach(before, after, rows).map(reachUntrue),
     ...misconvertedIn(before, after).filter((m) => !unsaid.some((u) => sameSentence(u, m))).map(misconvertedUntrue),
     ...wrongWays(before, after, blocks).map(wayUntrue),
+    ...turnedUntrue(turnedDown(before, after)),
     ...(rows.before === before ? minutesOff(before, after) : []).map(minuteUntrue),
     ...cited,
     ...of,
