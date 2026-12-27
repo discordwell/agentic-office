@@ -3,7 +3,7 @@
 // be made that high: the wrap is taken off, or the text merged over the table's width.
 import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { linesWithin } from "@agentic-office/service/core/printing";
-import { columnWidth, isFilled, leastLines, shownText } from "@agentic-office/service/core/regions";
+import { columnWidth, isFilled, leastLines, lineHeight, shownText } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
 import { cellsOn, listed } from "./book-places.ts";
@@ -14,6 +14,8 @@ import type { BookLook } from "./parts.ts";
 const LINES = 5;
 const WORDS = 2;
 const NAMED = 3;
+/** Lines from which a height stored for a row stays high once its text goes on one. */
+const HIGH = 2;
 
 export interface Strip {
   readonly cell: CellModel;
@@ -53,7 +55,9 @@ function widened(model: WorkbookModel, sheet: SheetModel, strips: readonly Strip
   const [on, over] = [strips.filter(goes), strips.filter((s) => !goes(s))].map((all) => all.map((s) => s.cell)) as [CellModel[], CellModel[]];
   const more = on.length > NAMED ? ` and ${on.length - NAMED} more` : "";
   const names = on.slice(0, NAMED).map(a1);
-  const off = on.length === 0 ? [] : [`take the wrap off ${more === "" ? listed(names) : `${names.join(", ")}${more}`}, which ${on.length === 1 ? "then runs" : "then run"} on over the empty cells (openpyxl: cell.alignment = Alignment(wrap_text=False))`];
+  const high = on.filter((c) => (sheet.rows.get(c.at.row)?.size ?? 0) >= HIGH * lineHeight(model.styles.classOf(c.xf)?.font.size ?? 11));
+  const rows = high.length === 0 ? "" : `, and take the height off ${high.length === 1 ? `row ${String(high[0]?.at.row)}` : "their rows"}, stored for the wrapped text`;
+  const off = on.length === 0 ? [] : [`take the wrap off ${more === "" ? listed(names) : `${names.join(", ")}${more}`}, which ${on.length === 1 ? "then runs" : "then run"} on over the empty cells (openpyxl: cell.alignment = Alignment(wrap_text=False))${rows}`];
   return [...off, ...(over.length === 0 ? [] : [wrapWithin(model, sheet, over.map((c) => c.at), last)])].join("; ");
 }
 
