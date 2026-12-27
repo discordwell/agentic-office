@@ -63,6 +63,17 @@ it("leaves what was entered before a new rule as it is, and asks for another val
   expect(await said(hours([6, 9, 4, 8], true), hours([6, 7, 4, 8], true))).toEqual([line("Write a value that the rule takes")]);
 });
 
+it("tells of a rule that stayed on its cells as the rows moved, and not of the values that came under it", async () => {
+  const boats = (from: number): string => {
+    const s = new XSheet("Hire");
+    s.line(1, 1, [{ v: "Boat" }, { v: "Hours" }]);
+    [["Tern", 60], ["Alder", 45], ["Heron", 6], ["Kelpie", 4], ["Osprey", 5], ["Curlew", 70], ["Teal", 80]].slice(from).forEach(([boat = "", v = 0], k) => s.line(k + 2, 1, [{ v: boat }, { v }]));
+    s.validations.push({ sqref: "B4:B6", type: "whole", formula1: "1", formula2: "8" });
+    return bookFile("Hire.xlsx", [s]);
+  };
+  expect(await said(boats(1), boats(0))).toEqual([expect.stringContaining("rows moved and left an input rule on B4:B6, whose rows are 3 to 5 now")]);
+});
+
 it("reads the choices from their cells, and says nothing where one of them is a formula whose value the file does not hold", async () => {
   const from = (last: XCell): Made => ({ states: ["Dry", "Flooded", "Dry", "Bogged", "Wet"], list: "States!$A$1:$A$3", choices: [{ v: "Dry" }, { v: "Bogged" }, last] });
   const old = (last: XCell): string => book({ ...from(last), states: STATES });

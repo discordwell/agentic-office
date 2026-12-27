@@ -33,13 +33,15 @@ function offIn(model: WorkbookModel, sheet: SheetModel): Off[] {
   );
 }
 
-/** Those that did not stand so before, under the same rule. */
+/** Those that did not stand so before, under the same rule. Under one that stayed on its cells as the rows moved, it is the rule that has to move, and book-left-marks.ts says so. */
 function offOn(was: WorkbookModel, now: WorkbookModel, old: SheetModel, sheet: SheetModel): Off[] {
   const from = once(() => oldOf(old, sheet));
   return offIn(now, sheet).flatMap(({ cell, rule }): Off[] => {
     const before = from()(cell);
     const then = before === undefined ? null : validationAt(old, before.at.row, before.at.col);
     const stood = JSON.stringify(before?.input) === JSON.stringify(cell.input);
+    const isMoved = stood && before !== undefined && before.at.row !== cell.at.row;
+    if (isMoved && old.validations.some((v) => JSON.stringify(v.at) === JSON.stringify(rule.at) && ruleText(was, old, v) === ruleText(now, sheet, rule))) return [];
     return then !== null && ruleText(was, old, then) === ruleText(now, sheet, rule) && stood ? [] : [{ cell, rule, stood }];
   });
 }
