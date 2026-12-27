@@ -47,6 +47,7 @@ export {
   untrueLines,
   wordPlaces,
   wrongSumsLine,
+  wrongInNew,
   wrongWritten,
   type Book,
   type PdfWords,

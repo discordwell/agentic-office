@@ -1,7 +1,8 @@
 // ao check on a measure and the same in another unit beside it, which it is not: "36 minutes = 0.36 h".
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { removeCopies } from "./testing/files.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
 
@@ -20,6 +21,12 @@ it.each([
   ["It is 12 miles (7.5 km) by road.", `it says "12 miles (7.5 km)", and 12 miles is 19.3 km. ${FIX}`],
 ])("names one in a new file: %s", async (line, seen) => {
   expect(await said(line)).toEqual([expect.stringContaining(seen)]);
+});
+
+it("names one on a slide of a deck with no older one beside it", async () => {
+  const deck = smallDeck("Pump", [{ layout: "Title Only", pieces: [titleOf("Running the pump"), boxOf("Step", 3, "It runs 36 minutes = 0.36 h a day")] }]);
+  const { text } = await runAo(["check", written("Pump.pptx", deck)], { PATH: "" });
+  expect(text.split("\n").filter((l) => l.startsWith("- "))).toEqual([expect.stringMatching(/^- slide 1 .*it says "36 minutes = 0\.36 h", and 36 minutes is 0\.6 h\./u)]);
 });
 
 it("names one in a line that was changed beside it, and none in a line nobody touched", async () => {

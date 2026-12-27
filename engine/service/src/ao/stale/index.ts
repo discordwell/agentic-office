@@ -9,5 +9,5 @@ export { movedPlaces, pairedPlaces } from "./paired.ts";
 export { pagePlaces, pdfPlaces, printedPlaces, type PdfWords } from "./pdf-places.ts";
 export type { Place, PlaceKind } from "./places.ts";
 export { MOST_LEFT, isCleanCopy, isGuidance, leavesDraft, leftIn, promptsIn, toFillIn } from "./stand-ins.ts";
-export { untrueIn, untrueLines, wrongSumsLine, wrongWritten, type Untrue } from "./say.ts";
+export { untrueIn, untrueLines, wrongInNew, wrongSumsLine, wrongWritten, type Untrue } from "./say.ts";
 export { unseenPlaces, wordPlaces } from "./word-places.ts";

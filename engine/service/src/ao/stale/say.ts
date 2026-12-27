@@ -636,6 +636,9 @@ export function wrongWritten(before: readonly Place[], after: readonly Place[]):
   });
 }
 
+/** What a file with no older one says in figures that contradict one another: its printed sums, and a measure beside the same in another unit. */
+export const wrongInNew = (all: readonly Place[]): Untrue[] => [...wrongWritten([], all), ...misconvertedIn([], all).map(misconvertedUntrue)];
+
 /** Each sum that a changed line gives no result of any more. */
 function unanswered(before: readonly Place[], after: readonly Place[]): Untrue[] {
   const had = new Map(before.map((p) => [p.id, p.text]));
