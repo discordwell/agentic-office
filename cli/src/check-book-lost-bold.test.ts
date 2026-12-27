@@ -37,6 +37,19 @@ it("says nothing where it is bold, where bold was taken off words that stand as 
   expect(await said(boats(THREE, "Mean of the boats", null), boats(THREE, "Mean of all", BOLD))).toEqual([]);
 });
 
+it("says nothing of a part's heading that became a row with its figure, and names one that only moved", async () => {
+  const budget = (...rows: readonly (readonly [v: string, n: number | null, isBold: boolean])[]): string => {
+    const s = new XSheet("Budget");
+    s.line(1, 1, [{ v: "Budget 2031", s: BOLD }]);
+    rows.forEach(([v, n, isBold], k) => s.line(k + 3, 1, [isBold ? { v, s: BOLD } : { v }, ...(n === null ? [] : [{ v: n }])]));
+    return bookFile("Budget.xlsx", [s]);
+  };
+  const [costs, income] = [[["Running costs", null, true], ["Rent", 400, false]], [["Income", null, true], ["Dues", 900, false]]] as const;
+  const old = budget(...costs, ["Insurance", null, true], ["Skiffs", 210, false], ["Lofts", 95, false], ...income);
+  expect(await said(budget(...costs, ["Fuel", 120, false], ["Insurance", 305, false], ...income), old)).toEqual([]);
+  expect(await said(budget(...costs, ["Fuel", 120, false], ["Insurance", null, false], ["Skiffs", 210, false], ["Lofts", 95, false], ...income), old)).toEqual([expect.stringContaining('"Insurance" was bold in A5 and is plain now')]);
+});
+
 it("says nothing of a row that is called what the heading of its column was, once that heading says another word", async () => {
   const book = (third: string, rows: readonly (readonly [string, XCell["s"] | null])[]): string => {
     const s = new XSheet("Refit");

@@ -3,6 +3,7 @@
 // of the sheet's other bold words are bold still, of words that moved or were added to; bold taken off words that stand as
 // they stood is somebody's wish.
 import { colsNow, cut, rowsNow, sheetsNow, type Finding } from "@agentic-office/service/ao/check";
+import { isFilled } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { cellsOn, placesOf } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
@@ -30,6 +31,9 @@ function kept(was: WorkbookModel, old: SheetModel, sheet: SheetModel): (readonly
     const [had, has] = [wordsBeside(oldRows, l), wordsBeside(rows, at)];
     return had.size >= HEADS && ![...had].some((w) => has.has(w));
   };
+  // The heading of a part, alone in its row, that is one of the rows with a figure now.
+  const besides = (s: SheetModel, { cell }: Label): CellModel[] => s.cells.row(cell.at.row).filter((c) => c !== cell && isFilled(c));
+  const isRowNow = (l: Label, at: Label): boolean => besides(old, l).length === 0 && besides(sheet, at).some((c) => c.input.kind === "number" || c.formula !== null);
   return [...before].flatMap(([col, all]) => {
     const now = after.get(cols.get(col) ?? 0) ?? [];
     const [had, has] = [all, now].map((labels) => Map.groupBy(labels, (l) => l.words));
@@ -37,7 +41,7 @@ function kept(was: WorkbookModel, old: SheetModel, sheet: SheetModel): (readonly
       if (had?.get(l.words)?.length !== 1 || !isBold(was, l.cell)) return [];
       const same = has?.get(l.words) ?? [];
       const at = same.length > 0 ? only(same) : only(now.filter((x) => x.words.startsWith(l.words) && !/^[\p{L}\p{N}]/u.test(x.words.slice(l.words.length))));
-      return at === undefined || isOther(l, at) ? [] : [[l, at] as const];
+      return at === undefined || isOther(l, at) || isRowNow(l, at) ? [] : [[l, at] as const];
     });
   });
 }
