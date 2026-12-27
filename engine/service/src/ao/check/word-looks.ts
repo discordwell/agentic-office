@@ -141,12 +141,14 @@ function coverEnds(now: WordRead, pairs: ParaPairs): number {
   return before.some((p) => breaks(p.para)) || now.paras[first]?.para.para.pageBreak === true ? first : 0;
 }
 
+/** So many times the size of the text no line is by the way: a library's 11 beside 12 is. */
+const LOUD = 1.3;
 /** The share of a text's words that makes a typeface one of its own, in a text that has several. */
 const OWN_FACE = 0.1;
 
 /**
  * Whether a new paragraph is set apart on purpose, as a letterhead's line, a note or a caption is: in the typeface of
- * the text and all in a colour that most of the text has not; or in one of the text's typefaces, smaller than most of it,
+ * the text and all in a colour that most of the text has not, or bold and much larger, a line to be seen; or in one of the text's typefaces, smaller than most of it,
  * and in italics, or a note or a caption by how it begins.
  */
 function setApart(p: TextPara, text: readonly Word[]): boolean {
@@ -156,6 +158,7 @@ function setApart(p: TextPara, text: readonly Word[]): boolean {
   const all = (is: (l: Look) => boolean): boolean => wordsOf(p).every((w) => is(w.look));
   return (
     all((l) => l.font === font && has(l, "colour") && l.colour !== colour) ||
+    (!p.cell && all((l) => l.font === font && l.bold && l.size >= size * LOUD)) ||
     (all((l) => own.has(l.font) && l.size < size) && (isAside(p.said) || (italic === false && all((l) => l.italic !== false))))
   );
 }

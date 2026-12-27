@@ -41,6 +41,12 @@ it("says nothing of a new heading that shows as the others of its style do, what
   expect(await findings(rules(OLD + heading("Dogs", '<w:rPr><w:sz w:val="52"/></w:rPr>')), rules(OLD))).toEqual([expect.stringContaining('a new paragraph shows in Cambria 26, where the document\'s others show in Calibri 11: "Dogs"')]);
 });
 
+it("says nothing of a new line in bold and much larger than the text, and names one a little larger or in another face", async () => {
+  const loud = (size: number, face = "Calibri"): string => `<w:p><w:pPr><w:pStyle w:val="Terms"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="${face}" w:hAnsi="${face}"/><w:b/><w:sz w:val="${size * 2}"/></w:rPr><w:t>Book by 1 May!</w:t></w:r></w:p>`;
+  expect(await findings(rules(OLD + loud(18)), rules(OLD))).toEqual([]);
+  for (const line of [loud(12), loud(18, "Arial")]) expect(await findings(rules(OLD + line), rules(OLD))).toEqual([expect.stringContaining("a new paragraph shows in")]);
+});
+
 it("says nothing of a new table all in one size, and names one whose rows differ", async () => {
   const [rents, tolls] = [[["Plot", "Rent"], ["North", "240"]], [["Cart", "Toll"], ["Two wheels", "3"], ["Four wheels", "5"]]] as const;
   const old = OLD + table(rents, () => 11);
