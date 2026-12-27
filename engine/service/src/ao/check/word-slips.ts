@@ -1,0 +1,112 @@
+// Slips of the pen in new lines, each told by what the line's own words can not mean, "£1,3000", "9.75 am", "15%%", or by
+// the line that stood there before: a full stop, a capital letter or a closing bracket that it had and this one has not.
+import { cut, some, type Finding } from "./things.ts";
+
+interface Slip {
+  readonly at: number;
+  readonly found: string;
+  /** What is wrong with it, as the line says it in brackets. */
+  readonly why: string;
+}
+
+const found = (text: string, mark: RegExp, why: string): Slip[] => [...text.matchAll(mark)].map((m) => ({ at: m.index, found: m[0], why }));
+/** What no line means to say, whatever stood there before. */
+const slipsIn = (text: string): Slip[] => [
+  ...found(text, /\d ?%%(?![\p{L}\p{N}%])/gu, "a % too many"),
+  ...found(text, /(?<=\p{L})[ \u00a0][.,](?=\s\p{L}|$)/gu, "a space before the mark"),
+  ...found(text, /(?<![\p{L}\p{N}])[\w.+-]+@[\w-]+,(?:com|org|net|co|eu|info|example|\p{Ll}{2})(?![\p{L}\p{N}@])/gu, "a comma in the address"),
+  ...found(text, /[£$€] ?\d{1,3}(?:,\d{3})*,\d{4,}(?![\d.,]*\d)/gu, "a digit too many behind the comma"),
+  ...found(text, /(?<![\p{L}\d.:,£$€])(?:0?\d|1[0-2])[.:][6-9]\d ?[ap]\.?m(?![\p{L}\p{N}])/gu, "no such time"),
+  ...found(text, /(?<![\p{L}\d.:,£$€])(?:1[3-9]|2\d)(?:[.:][0-5]\d)? ?pm(?![\p{L}\p{N}])/gu, "no such time"),
+];
+
+const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** The part of a line's words from which on another is held for the same line, reworded. */
+const SAME = 0.6;
+const LEAST = 4;
+/** Finds the line that stood where a new one stands: the one of those gone that shares the most words with it. */
+function stoodThere(gone: readonly string[]): (text: string) => string | undefined {
+  const all = gone.map((t) => new Set(words(t)));
+  const having = Map.groupBy(all.flatMap((of, k) => [...of].map((word) => ({ word, k }))), ({ word }) => word);
+  return (text) => {
+    const own = new Set(words(text));
+    if (own.size < LEAST) return undefined;
+    const shared = new Map<number, number>();
+    for (const word of own) for (const { k } of having.get(word) ?? []) shared.set(k, (shared.get(k) ?? 0) + 1);
+    const [best, next] = [...shared].map(([k, n]) => ({ k, by: n / Math.max(own.size, all[k]?.size ?? 0) })).toSorted((a, b) => b.by - a.by);
+    return best === undefined || best.by < SAME || next?.by === best.by ? undefined : gone[best.k];
+  };
+}
+
+/** A bracket or a quotation that opens and does not close, or the other way round; "" for none. */
+function open(text: string): string {
+  const count = (c: string): number => text.split(c).length - 1;
+  // "a)" and "1)" number things.
+  const numbers = (text.match(/(?<=^|\s)(?:\p{L}|\d{1,2}|[ivx]{1,4})\)/gu) ?? []).length;
+  return PAIRS.map(([a, z]) => {
+    const by = count(a) - count(z);
+    return by === 0 || (z === ")" && by < 0 && -by <= numbers) ? "" : by > 0 ? `the ${a} is not closed` : `no ${a} before the ${z}`;
+  }).find((x) => x !== "") ?? "";
+}
+const PAIRS = [["(", ")"], ["“", "”"], ["[", "]"]] as const;
+/** A line that stops in the middle, by its last word, or that has its full stops inside as before and none at its end. */
+const BROKEN_OFF = /(?:,|(?<![;,] ?)(?<!\p{L}) ?(?:and|or|the|an?|of|to|with|for|from|by|at|in|on|is|are|which|that))$/u;
+const inside = (text: string): number => (text.match(/\p{Ll}{2}[.!?] \p{Lu}/gu) ?? []).length;
+const isCut = (text: string, old: string): boolean => BROKEN_OFF.test(text) || (inside(text) > 0 && inside(text) === inside(old) && /[\p{L}\p{N}]$/u.test(text));
+const PHONE = /(?<![\p{L}\d.,/-])(?:\+\d|\(?0)\d[\d ()]{7,16}\d(?![\d.,/-]*\d)/gu;
+const digits = (s: string): string => s.replace(/\D/gu, "");
+/** The most that two numbers for one phone differ by in their digits, and how many begin both. */
+const AS_LONG = 2;
+const BEGIN = 5;
+
+/** An amount of thousands without a comma, a time of the day, and one past its end. */
+const PLAIN = /[£$€] ?\d{4,}(?![\d.,]*\d)/u;
+const TIME = /(?<![\d:.])(?:(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])|\d{1,2}(?:[.:][0-5]\d)? ?[ap]\.?m(?!\p{L}))/u;
+const PAST = /(?<![\d:.])(?:2[5-9]|[3-9]\d):[0-5]\d(?![\d:])/u;
+
+/** What the line has lost that the one which stood there had. */
+function lostIn(text: string, old: string): Slip[] {
+  const end = /\S+$/u.exec(text);
+  const [phone, more] = [...text.matchAll(PHONE)];
+  const [olds, others] = [...old.matchAll(PHONE)].map((m) => digits(m[0]));
+  const [now, was] = [digits(phone?.[0] ?? ""), olds ?? ""];
+  const grouped = /[£$€] ?\d{1,3}(?:,\d{3})+/u.exec(old)?.[0];
+  return [
+    ...(grouped === undefined || PLAIN.test(old) ? [] : found(text, new RegExp(PLAIN, "gu"), `"${grouped}" had its comma`)),
+    ...(TIME.test(old) && !PAST.test(old) ? found(text, new RegExp(PAST, "gu"), "no such time") : []),
+    ...(/[.!?]["”’)]?$/u.test(old) && end !== null && isCut(text, old) ? [{ at: end.index, found: end[0], why: "it ends there, without its full stop" }] : []),
+    ...(open(old) === "" && open(text) !== "" ? [{ at: Math.max(0, text.search(/[(“[]/u)), found: "", why: open(text) }] : []),
+    ...[...text.matchAll(/(?:^|(?<=[.!?] ))\p{Ll}[\p{L}’']*/gu)].flatMap((m): Slip[] => {
+      const large = `${m[0].slice(0, 1).toUpperCase()}${m[0].slice(1)}`;
+      const isStart = m.index === 0 ? new RegExp(`^${large}(?![\\p{L}’'])`, "u").test(old) : new RegExp(`[.!?] ${large}(?![\\p{L}’'])`, "u").test(old);
+      return isStart ? [{ at: m.index, found: m[0], why: `"${large}" as before` }] : [];
+    }),
+    ...[...text.matchAll(/\p{Ll}{2,}\.(\p{Lu}\p{Ll}*)/gu)].flatMap((m): Slip[] => (old.includes(`. ${m[1] ?? ""}`) && !old.includes(m[0]) ? [{ at: m.index, found: m[0], why: "no space behind the full stop" }] : [])),
+    ...[...text.matchAll(/(\p{Ll}{2,})- (\p{Ll}{2,})/gu)].flatMap((m): Slip[] => (!old.includes(m[0]) && new RegExp(`(?<!\\p{L})${m[1] ?? ""}-?${m[2] ?? ""}(?!\\p{L})`, "iu").test(old) ? [{ at: m.index, found: m[0], why: "a word in two" }] : [])),
+    ...(phone === undefined || more !== undefined || others !== undefined || now === was || was === "" || now.length === was.length || Math.abs(now.length - was.length) > AS_LONG || now.slice(0, BEGIN) !== was.slice(0, BEGIN)
+      ? []
+      : [{ at: phone.index, found: phone[0], why: `${now.length} digits, and ${was.length} before` }]),
+  ];
+}
+
+/** The words round what was found, as a reader looks for them. */
+function round(text: string, { at, found: what }: Slip): string {
+  const end = text.indexOf(" ", at + what.length + 12);
+  return cut(text.slice(text.lastIndexOf(" ", Math.max(0, at - 16)) + 1, end < 0 ? text.length : end).trim(), 64);
+}
+
+export function slips(at: string, was: readonly string[], now: readonly string[]): Finding[] {
+  const [had, has] = [new Set(was), new Set(now)];
+  const known = new Set(was.flatMap(slipsIn).map((s) => s.found));
+  const before = stoodThere([...had].filter((t) => !has.has(t)));
+  const all = [...has].filter((t) => !had.has(t)).join(" ");
+  const said = [...has].flatMap((text) => {
+    if (had.has(text) || text === "") return [];
+    const old = before(text);
+    // A quotation that one new line opens and the next closes.
+    const lost = (old === undefined ? [] : lostIn(text, old)).filter((s) => s.found !== "" || open(all) !== "");
+    return [...slipsIn(text).filter((s) => !known.has(s.found)), ...lost].toSorted((a, b) => a.at - b.at).map((s) => `"${round(text, s)}" (${s.why})`);
+  });
+  const each = [...new Set(said)];
+  return each.length === 0 ? [] : [{ key: `slips ${each.join("|")}`, at, seen: `the new words have a slip of the pen: ${some(each)}`, fix: "Put it right", rank: 2 }];
+}
