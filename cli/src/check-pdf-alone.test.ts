@@ -18,6 +18,14 @@ async function findings(...pages: readonly (readonly string[])[]): Promise<strin
 const DAY = words(72, 100, "The mooring is free from 4 May 2027.");
 const FEE = words(72, 130, "The fee is 85 pounds a season.");
 
+it("says of a page's new head that its words run into the one beside it, and names the old one only where it still stands there", async () => {
+  const [club, old, head] = [words(200, 60, "Heron Rowers yearbook"), words(360, 60, "OARS AND BOATS"), "BOATS AND THEIR BERTHS"];
+  const page = (...heads: readonly string[]): string => written("Mere yearbook.pdf", drawnPdf([[club, ...heads, DAY]]));
+  const said = async (...heads: readonly string[]): Promise<string> => (await runAo(["check", page(...heads), "--against", page(old)], { PATH: "" })).text;
+  expect(await said(words(290, 60, head))).toMatch(/^- page 1: the words of "Heron Rowers .*" are printed over one another\./mu);
+  expect(await said(old, words(350, 60, head))).toMatch(/^- page 1: other words are printed over "OARS AND BOATS"\./mu);
+});
+
 describe("ao check on a PDF with no older one", () => {
   it("names words that run into others, words under a white box, and a page left empty", async () => {
     expect(await findings([DAY, FEE, words(150, 130, "Soundings by the ferry")])).toEqual([expect.stringMatching(/^- page 1: the words of ".*" are printed over one another\. Move one of the two clear of the other/u)]);

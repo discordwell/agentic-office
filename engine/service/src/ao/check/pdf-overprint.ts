@@ -75,6 +75,10 @@ function tangled(all: readonly Letter[], { least, share, level }: { readonly lea
   return n >= least && n > share * sorted.length;
 }
 
+/** Whether the letters of an old line all stand where they stood, among those of a new one. */
+const stillStand = (was: readonly Letter[], now: readonly Letter[]): boolean =>
+  was.every((o) => now.some((l) => l.c === o.c && Math.abs(l.x0 - o.x0) < SHARED * (o.x1 - o.x0)));
+
 /** The lines of a page that are printed over others, each pair once; `old`: the page as it was, whose own such lines are left; `faceOf`: the new file's typefaces. */
 export function overprinted(at: string, page: PageModel, old: PageModel | null, faceOf: Faces): Finding[] {
   const had = new Set((old?.lines ?? []).map((l) => l.text));
@@ -88,7 +92,7 @@ export function overprinted(at: string, page: PageModel, old: PageModel | null, 
   return lines.flatMap(({ l, letters, fresh }, k): Finding[] => {
     if (!fresh || letters.length === 0) return [];
     if (tangled(letters, old === null ? TANGLED.alone : TANGLED.changed)) {
-      const was = old?.lines.find((o) => over(letters, lettersOf(o, faceOf)));
+      const was = old?.lines.find((o) => ((was) => over(letters, was) && stillStand(was, letters))(lettersOf(o, faceOf)));
       return [finding(l, was === undefined ? `the words of "${cut(l.text)}" are printed over one another` : `other words are printed over "${cut(was.text)}"`)];
     }
     if (old === null && tangled(letters, MET)) return [{ ...finding(l, `the words "${cut(l.text)}" run into one another`), fix: "Give each its own room: turn a chart's labels, or set them on two lines" }];
