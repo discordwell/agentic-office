@@ -372,8 +372,17 @@ function changedStyles(was: WordRead, now: WordRead, same: readonly Side[], pair
   ];
 }
 
+/** Whether a paragraph stands under another heading than it did, and beside no item of a list: it went from its list into running text. */
+function leftItsList(was: WordRead, now: WordRead, pairs: ParaPairs): (a: TextPara, b: TextPara) => boolean {
+  const over = (paras: readonly TextPara[], at: number): TextPara | undefined => paras.slice(0, at).findLast((p) => p.heading !== null);
+  return (a, b) => {
+    const [from, to] = [over(was.paras, a.index), over(now.paras, b.index)];
+    return (from === undefined ? undefined : pairs.to.get(from)) !== to && [b.index - 1, b.index + 1].every((k) => (now.paras[k]?.label ?? null) === null);
+  };
+}
+
 /** Headings and list items whose words still stand, as plain text. One that went into a table's cell has its style still. */
-function plainNow(now: WordRead, pairs: ParaPairs): Finding[] {
+function plainNow(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
   const isHeading = ({ heading, para }: TextPara): boolean => heading !== null || headingLevel(now.view.wdoc.sheet, para.styleId, para.outlineLvl) !== null;
   const all = [...pairs.to];
   // A heading typed over again as a contents list's line stands where it stood.
@@ -382,7 +391,8 @@ function plainNow(now: WordRead, pairs: ParaPairs): Finding[] {
   const lost = (words: string): boolean => heads(paras, words) < heads([...pairs.to.keys(), ...pairs.cut], words);
   const headings = all.filter(([a, b]) => a.heading !== null && !isHeading(b) && a.words === b.words && lost(a.words)).map(([, b]) => b);
   // One whose end is struck runs into the next, and has that one's number.
-  const items = all.filter(([a, b]) => a.heading === null && a.label !== null && b.label === null && b.para.mark === null && a.words === b.words).map(([, b]) => b);
+  const moved = leftItsList(was, now, pairs);
+  const items = all.filter(([a, b]) => a.heading === null && a.label !== null && b.label === null && b.para.mark === null && a.words === b.words && !moved(a, b)).map(([, b]) => b);
   const said = (ps: readonly TextPara[], one: string, many: string, its: string): Finding[] =>
     ps.length === 0
       ? []
@@ -418,7 +428,7 @@ function headLooks(was: WordRead, now: WordRead): Finding[] {
 export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs, whole = false): Finding[] {
   const all = sides(pairs);
   const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
-  const own = [...plainNow(now, pairs), ...lostMarks(all)];
+  const own = [...plainNow(was, now, pairs), ...lostMarks(all)];
   if (whole) return own;
   const anew = strangeAnew(was, all, same);
   const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...anew.findings, ...lostWhole(was, now, all, anew.told), ...headLooks(was, now), ...lostPlace(was, now, all), ...strangeRows(was, now), ...rowsBold(was, now), ...changedStyles(was, now, same, pairs)];

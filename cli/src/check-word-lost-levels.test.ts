@@ -40,3 +40,14 @@ it("says nothing of clauses that kept their level, or whose own clause went", as
   expect(await said(lease("Loft 2.docx", ...RENT, "The tenant insures the loft", " for its full worth"), was())).toEqual([]);
   expect(await said(lease("Loft 2.docx", ...RENT, "and mends its roof"), was())).toEqual([]);
 });
+
+it("names a clause that lost its number where it stands, and not one that went into another part's running text", async () => {
+  const head = (words: string): string => para(words, '<w:outlineLvl w:val="0"/>');
+  const dry = "The tenant keeps the loft dry";
+  const loft = (name: string, clauses: string, text: string): string => wordMadeFile(name, [head("What the tenant does"), clauses, head("What the owner does"), text].join(""), { numbering });
+  const owner = [para("The owner mends the roof."), para("The owner paints the doors.")];
+  const old = loft("Loft.docx", [RENT[0] ?? "", dry, "The tenant locks the gate"].map(clause).join(""), owner.join(""));
+  const text = owner.join(para(dry));
+  expect((await said(loft("Loft 2.docx", [RENT[0] ?? "", "The tenant locks the gate"].map(clause).join(""), text), old)).join("\n")).not.toContain("plain text now");
+  expect(await said(loft("Loft 2.docx", `${clause(RENT[0] ?? "")}${para(dry)}${clause("The tenant locks the gate")}`, owner.join("")), old)).toContainEqual(expect.stringContaining(`a list item is plain text now: "${dry}"`));
+});
