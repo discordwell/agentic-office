@@ -60,6 +60,8 @@ const PAIRS = [["(", ")"], ["“", "”"], ["[", "]"]] as const;
 /** A line that stops in the middle, by its last word, or that has its full stops inside as before and none at its end. */
 const BROKEN_OFF = /(?:,|(?<![;,] ?)(?<!\p{L}) ?(?:and|or|the|an?|of|to|with|for|from|by|at|in|on|is|are|which|that))$/u;
 const STOPS = /[.!?]["”’)]?$/u;
+/** A word cut short, whose stop ends no sentence. */
+const SHORT = /(?<!\p{L})(?:e\.g|i\.e|etc|cf|vs|viz|approx|incl|excl|resp|esp|no|nr|fig|ca|p|pp|z\.B|d\.h|bzw|usw|f\.eks|dvs|osv|bl\.a|p\. ?ex)\. $/iu;
 const inside = (text: string): number => (text.match(/\p{Ll}{2}[.!?] \p{Lu}/gu) ?? []).length;
 const isCut = (text: string, old: string): boolean => BROKEN_OFF.test(text) || (inside(text) > 0 && inside(text) === inside(old) && /[\p{L}\p{N}]$/u.test(text));
 const PHONE = /(?<![\p{L}\d.,/-])(?:\+\d|\(?0)\d[\d ()]{7,16}\d(?![\d.,/-]*\d)/gu;
@@ -88,7 +90,7 @@ function lostIn(text: string, old: string): Slip[] {
     ...[...text.matchAll(/(?:^|(?<=[.!?] ))\p{Ll}[\p{L}’']*/gu)].flatMap((m): Slip[] => {
       const large = `${m[0].slice(0, 1).toUpperCase()}${m[0].slice(1)}`;
       // A line without a full stop, as of a list, begins either way.
-      const isStart = m.index === 0 ? STOPS.test(old) && new RegExp(`^${large}(?![\\p{L}’'])`, "u").test(old) : new RegExp(`[.!?] ${large}(?![\\p{L}’'])`, "u").test(old);
+      const isStart = m.index === 0 ? STOPS.test(old) && new RegExp(`^${large}(?![\\p{L}’'])`, "u").test(old) : !SHORT.test(text.slice(0, m.index)) && new RegExp(`[.!?] ${large}(?![\\p{L}’'])`, "u").test(old);
       return isStart ? [{ at: m.index, found: m[0], why: `"${large}" as before` }] : [];
     }),
     ...[...text.matchAll(/\p{Ll}{2,}\.(\p{Lu}\p{Ll}*)/gu)].flatMap((m): Slip[] => (old.includes(`. ${m[1] ?? ""}`) && !old.includes(m[0]) ? [{ at: m.index, found: m[0], why: "no space behind the full stop" }] : [])),

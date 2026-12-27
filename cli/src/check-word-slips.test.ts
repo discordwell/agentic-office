@@ -68,6 +68,11 @@ describe("ao check on a slip in a changed line", () => {
   });
 });
 
+it("takes the stop of a word cut short for no sentence's end", async () => {
+  const [was, now] = ["Each entry has a note. The number of boats is one of them, and the length another.", "Each entry has a note, e.g. the number of boats or i.e. the length of the longest one. The rest is left out."];
+  expect(await said(text(LINES.with(3, now)), text(LINES.with(3, was)))).toEqual([]);
+});
+
 it("names them in a new file, on a slide and in a cell", async () => {
   expect(await said(text(["Members pay £1,3000 a year, and guests pay 15%% more."]))).toEqual([`the text: "Members pay £1,3000 a year, and" (a digit too many behind the comma) and "and guests pay 15%% more." (a % too many).`]);
   const deck = (l: string): string => written("Slip.pptx", smallDeck("Slip", [{ layout: "Title and Content", pieces: [titleOf("The loft"), contentOf([l])] }]));
