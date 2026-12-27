@@ -11,6 +11,8 @@ const NAMED = new RegExp(`(?<![\\p{L}\\p{N}-])(${OF})\\s(\\d{1,3})(?![\\p{L}\\p{
 /** Words after a number by which it is another paper's, and before it: "the maker's Table 7", "Eurocode 2 Table 7". */
 const ELSEWHERE = /^\s(?:(?:of|in|from|to|on|at|under|von|aus|im|der|des|du|de|dans|del|av|af|van|uit)\b|\(\p{Lu})/u;
 const WHOSE = /(?:['’]s?|\b(?:its|their|his|her|your)|(?<!^|[.!?:]\s)\p{Lu}[^\s]*|\p{Lu}[^\s]*\p{Lu}[^\s]*|\d[^\s]*)\s$/u;
+/** Another text that the sentence names before it: "the handbook that came with the paint (Table 3)". */
+const TEXT = /(?<!\b(?:this|our)\s(?:\p{L}+\s)?)\b(?:handbook|manual|guide|book|leaflet|brochure|paper|study|standard|report|directive|regulations?)\b[^;:]*[(,]\s?(?:see\s)?$/iu;
 const SENTENCE = /(?<=[.!?])\s+(?=\p{Lu})/u;
 
 export interface LostCaption {
@@ -51,7 +53,8 @@ export function lostCaptions(doc: OpenDocument): LostCaption[] {
         const [named, of = "", number] = m;
         const has = captions.get(of) ?? new Set<number>();
         if (has.has(Number(number))) return [];
-        if (WHOSE.test(sentence.slice(0, m.index)) || ELSEWHERE.test(sentence.slice(m.index + named.length))) return [];
+        const front = sentence.slice(0, m.index);
+        if (WHOSE.test(front) || TEXT.test(front) || ELSEWHERE.test(sentence.slice(m.index + named.length))) return [];
         return [{ named, sentence, of, has: [...has].sort((a, b) => a - b) }];
       }),
     );

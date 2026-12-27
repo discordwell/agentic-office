@@ -29,3 +29,9 @@ it("says nothing of a caption that is there, of another paper's table, of a file
   expect(await lost(wordFile("Loft.docx", `${para(ROPES)}${counted}${para("The sizes are in Table 2 below.")}`))).toEqual([]);
   expect(await lost(loft(ROPES, "Tar.", "The sizes are in Table 2 below."), loft(ROPES, "The sizes are in Table 2 below."))).toEqual([]);
 });
+
+it("says nothing of a table that the sentence gives after the name of another text, and names one of its own", async () => {
+  expect(await lost(loft(ROPES, "We took the sizes from the handbook that came with the sails (Table 2)."))).toEqual([]);
+  expect(await lost(loft(ROPES, "This guide gives the sizes of the sails (Table 2)."))).toHaveLength(1);
+  expect(await lost(loft(ROPES, "As the handbook says, the sails are small, and their sizes are in Table 2."))).toHaveLength(1);
+});
