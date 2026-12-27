@@ -31,3 +31,9 @@ it("says nothing where the name was brought along, stands on another heading or 
   expect(await said("The ropes are in the section Mooring.", ["Tar and oil", "Mooring"])).toEqual([]);
   expect(await said("Mooring takes two hands.", RENAMED)).toEqual([]);
 });
+
+it("reads a heading that holds quotation marks and other signs", async () => {
+  const signs = 'Ropes "by the ring" (2 [spare] + 1/2)';
+  const read = async (heads: readonly string[]): Promise<string> => (await runAo(["check", file(`See “${signs}” for the knots.`, heads), "--against", file(`See “${signs}” for the knots.`, [signs, "Tar and oil"])], { PATH: "" })).text;
+  expect(await read(["Knots", "Tar and oil"])).toContain('and that heading reads "Knots" now.');
+});

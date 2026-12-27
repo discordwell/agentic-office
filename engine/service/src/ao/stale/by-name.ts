@@ -16,7 +16,7 @@ const LONG = 4;
 const PARTS = String.raw`(?:section|part|chapter|heading|headed|slide|sheet|tab|annex|appendix|abschnitt|kapitel|teil|section|chapitre|partie|sección|capítulo|capitolo|sezione|hoofdstuk|paragraaf|rozdział)`;
 /** Words that lead to a part of the text. */
 const LEADS = new RegExp(String.raw`(?<!\p{L})(?:see|under|above|below|siehe|unter|voir|véase|zie|${PARTS})(?!\p{L})`, "iu");
-const escaped = (t: string): string => t.replace(/[.*+?^${"$"}{}()|[\]\\]/gu, String.raw`\$&`);
+const escaped = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 /** Where a text names a part so, -1 where it does not. */
 function namedAt(text: string, name: string): number {
