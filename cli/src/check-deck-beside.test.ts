@@ -51,6 +51,14 @@ it("names a new box with square corners in a row of round ones, and not one like
   expect(await findings([slide("What we fire", ...row, step("Celadon", 10, 3))], old)).toEqual([]);
 });
 
+it("names a new box with neither fill nor frame in a row of filled ones, and not one that is framed instead", async () => {
+  const tile = (words: string, x: number, look: Partial<GPiece>): GPiece => ({ ...step(words, x, 3, "rect"), ...look }) as GPiece;
+  const row = [tile("Raku", 1, { fill: { rgb: "E7E6E6" } }), tile("Salt", 4, { fill: { rgb: "E7E6E6" } }), tile("Slip", 7, { fill: { rgb: "E7E6E6" } })];
+  const old = [slide("What we fire", ...row)];
+  expect(await findings([slide("What we fire", ...row, tile("Celadon", 10, { line: { rgb: "1F4E79" } }))], old)).toEqual([]);
+  expect(await findings([slide("What we fire", ...row, tile("Celadon", 10, {}))], old)).toEqual([expect.stringContaining('the new box "Celadon" has no fill, where they have one')]);
+});
+
 it("names the boxes of a new slide drawn otherwise than the same ones of the other slides", async () => {
   const parts = (geom: string): GPiece[] => [step("Clay", 1, 0.2, geom), step("Kiln", 3, 0.2, geom)];
   const old = ["Digging it", "Drying it", "Firing it"].map((t) => slide(t, ...parts("roundRect")));

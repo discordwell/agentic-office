@@ -107,6 +107,9 @@ function marksPlace(deck: DeckModel, s: SlideModel, p: PieceModel): boolean {
   return how !== null && deck.slides.some((o) => o !== s && marks(boxesOn(o)));
 }
 
+/** Whether a box is framed in a row of boxes that are filled and have no frame, as one that is planned only is drawn. */
+const isPlanned = (p: PieceModel, row: readonly PieceModel[]): boolean => p.outline && !filled(p) && row.every((o) => filled(o) && !o.outline);
+
 /** A new box in a row or a column of like boxes that it is drawn unlike. */
 const unlikeRow = (at: string, deck: DeckModel, was: SlideModel, now: SlideModel): Finding[] => {
   const boxes = boxesOn(now);
@@ -115,7 +118,7 @@ const unlikeRow = (at: string, deck: DeckModel, was: SlideModel, now: SlideModel
   return fresh.flatMap((p): Finding[] => {
     const row = stood.filter((o) => inRow(o.box, p.box) && sized(o.box, p.box));
     const how = row.length >= ALIKE ? unlike(p, row) : null;
-    if (how === null || marksPlace(deck, now, p)) return [];
+    if (how === null || isPlanned(p, row) || marksPlace(deck, now, p)) return [];
     const words = pieceWords(p);
     return [{ key: `unlike ${at} ${words}`, at, seen: `the new box "${cut(words, 32)}" has ${how.own}, where ${how.theirs.startsWith("are") ? "theirs" : "they"} ${how.theirs}: ${named(row)}`, fix: "Make it from a copy of one of them", rank: 2 }];
   });
