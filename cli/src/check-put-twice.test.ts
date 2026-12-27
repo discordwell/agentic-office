@@ -52,6 +52,15 @@ it("does not name like rows in a list that had such, in one whose rows nothing t
   expect(await said(ledger(unnumbered([...TICKETS, ...NEW, ...NEW])), ledger(unnumbered(TICKETS)))).toEqual([]);
 });
 
+it("leaves the choice where one new row comes again by itself, as two fares of one day do", async () => {
+  const days = (rows: readonly Row[]): Row[] => rows.map(([, day, what, cost], k) => [`${3 + k} May`, day, what, cost]);
+  const fare: Row = ["16 May", 46120, "Bus", 2.8];
+  expect(await said(ledger([...days(TICKETS), fare, fare]), ledger(days(TICKETS)))).toEqual([
+    '- sheet "Tickets", row 8: it says in every cell what row 7 says, in a list no two rows of which were the same. Take row 8 out, unless both are meant.',
+  ]);
+  expect(await said(ledger([...days(TICKETS), fare, fare, fare]), ledger(days(TICKETS)))).toEqual([expect.stringContaining("Take rows 8 and 9 out, unless all of them are meant.")]);
+});
+
 function summary(name: string, last = 8): XSheet {
   const s = new XSheet(name);
   s.line(1, 1, [{ v: "What" }, { v: "Cost" }]);
