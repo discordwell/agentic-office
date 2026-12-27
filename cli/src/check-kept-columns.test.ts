@@ -1,5 +1,6 @@
 // ao check on what a table's column held in every row before the change and no longer does: shares that came to 100%, a
-// number that no two rows had, rows in the order of their days or counted one by one, and an end after its start.
+// number that no two rows had, rows in the order of their days or counted one by one, and an end after its start, and on
+// two columns that say the same since names went out of one.
 import { afterEach, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
@@ -11,7 +12,7 @@ import { wordFile } from "./testing/word.ts";
 afterEach(removeCopies);
 
 type Rows = readonly (readonly string[])[];
-const LINE = /came to 100%|stands (?:twice|\d+ times)|was counted|were counted|in the order of their days|" is after "|in every cell/u;
+const LINE = /came to 100%|stands (?:twice|\d+ times)|was counted|were counted|in the order of their days|" is after "|in every cell|the same twice/u;
 async function said(now: string, old: string): Promise<string[]> {
   const { text } = await runAo(["check", now, "--against", old], { PATH: "" });
   return text.split("\n").filter((l) => LINE.test(l));
@@ -88,4 +89,15 @@ it("names an end that stands before its start, and not a day paid before it was 
   expect(await of(put(LET, 2, "10 April 2027", "13 April 2027", "Gig"), LET)).toEqual([]);
   const paid = put(LET, 0, "Paid", "Due", "Boat");
   expect(await of(put(paid, 2, "16 April 2027", "13 April 2027", "Gig"), paid)).toEqual([]);
+});
+
+it("names two columns that say the same in several rows since names were taken out of one, and not where one row does or they did before", async () => {
+  const crew: Rows = [["Name", "Post", "Boat"], ["Ann Teal", "Boatman", "Skiff"], ["Karl Wren", "Keeper of the slip", "Gig"], ["Tove Berg", "Sailmaker", "Barge"]];
+  const posts = crew.map((r, k) => (k === 0 ? ["Post held", ...r.slice(1)] : [r[1] ?? "", ...r.slice(1)]));
+  const fix = "Write in the first column what tells the rows apart, or, if nothing may, one column is enough; if both are meant so, name it in your reply.";
+  expect(await of(posts, crew)).toEqual([`- a table's row ("Boatman | Boatman | Skiff"): "Boatman" stands under "Post held" and again under "Post", and 2 more rows say the same twice, as none did before. ${fix}`]);
+  expect(await said(book(posts), book(crew))).toHaveLength(1);
+  expect(await of(put(crew, 1, "Boatman", "Boatman", "Skiff"), crew)).toEqual([]);
+  expect(await of(put(posts, 1, "Boatman", "Boatman", "Punt"), posts)).toEqual([]);
+  expect(await of(crew.map((r, k) => (k === 0 ? r : ["[withheld]", "[withheld]", ...r.slice(2)])), crew)).toEqual([]);
 });

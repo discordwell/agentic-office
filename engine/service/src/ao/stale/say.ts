@@ -397,11 +397,12 @@ const COLUMN_OFF: Readonly<Record<ColumnOff["kind"], string>> = {
   ages: "Put right the one that is wrong, or, if both were given so, leave them and name this in your reply",
   run: "Reckon it anew, or, if these figures were given so, leave them and name this in your reply",
   due: "Set it by the day it hangs on, or, if this one was given so, leave it and name this in your reply",
+  twin: "Write in the first column what tells the rows apart, or, if nothing may, one column is enough; if both are meant so, name it in your reply",
   places: "Give the places anew, or, if these were given so, leave them and name this in your reply",
 };
 function columnUntrue({ kind, place, column, shows, seen, figures }: ColumnOff): Untrue {
   const at = where({ place, at: Math.max(0, place.text.indexOf(shows)), text: shows }, column);
-  return { key: `column ${kind} ${place.id} ${shows}`, at, seen, fix: COLUMN_OFF[kind], rank: kind === "order" ? 3 : 1, line: `${at}: ${seen}. ${COLUMN_OFF[kind]}.`, ...(figures === undefined ? {} : { figures }) };
+  return { key: `column ${kind} ${place.id} ${shows}`, at, seen, fix: COLUMN_OFF[kind], rank: kind === "order" || kind === "twin" ? 3 : 1, line: `${at}: ${seen}. ${COLUMN_OFF[kind]}.`, ...(figures === undefined ? {} : { figures }) };
 }
 
 const OWN_ADDRESS = "Write the address of the one who is named now; where nobody gave it, leave this one and name it in your reply";

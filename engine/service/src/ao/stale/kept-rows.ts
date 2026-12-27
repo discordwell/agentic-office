@@ -3,7 +3,7 @@
 import type { ColumnOff } from "./kept-columns.ts";
 import type { Place } from "./places.ts";
 import { figureOf } from "./products.ts";
-import { cellOf, type Table } from "./table-columns.ts";
+import { cellOf, underSaid, type Table } from "./table-columns.ts";
 
 /** Rows from which on it is no chance that each goes on from the one above it. */
 const ROWS = 3;
@@ -101,4 +101,20 @@ export function agesUnkept(was: Table, now: Table): ColumnOff[] {
       return [{ kind: "ages", place, column: a, shows: cellOf(place, a), seen: `"${now.heads[b] ?? ""}" and "${now.heads[a] ?? ""}" made ${year} in every row, and ${cellOf(place, b)} and ${cellOf(place, a)} make ${sum(place)}${off.length > 1 ? `; so do not ${off.length - 1} more` : ""}`, figures: [cellOf(place, b), cellOf(place, a)] }];
     }
   return [];
+}
+
+const WORDS = /\p{L}{3}/u;
+const saysTwice = (p: Place, k: number): boolean => ((one, next) => WORDS.test(one) && one === next)(cellOf(p, k).toLowerCase(), cellOf(p, k + 1).toLowerCase());
+/** Two columns side by side that never held the same words, and do in several rows, since those of the one were written into the other: names taken out for the parts that already stood beside them. */
+export function twinsUnkept(was: Table, now: Table): ColumnOff[] {
+  const olds = new Map(was.body.map((p) => [p.id, p]));
+  const isAsLong = was.body.length === now.body.length;
+  const oldOf = (p: Place, n: number): Place | undefined => olds.get(p.id) ?? (isAsLong ? was.body[n] : undefined);
+  return now.heads.flatMap((_, k): ColumnOff[] => {
+    const stood = (p: Place, n: number): boolean => ((old) => old !== undefined && [k, k + 1].some((c) => cellOf(old, c).toLowerCase() === cellOf(p, c).toLowerCase()))(oldOf(p, n));
+    const [place, ...more] = now.body.filter((p, n) => saysTwice(p, k) && stood(p, n));
+    if (place === undefined || more.length === 0 || was.body.some((p) => saysTwice(p, k))) return [];
+    const shows = cellOf(place, k);
+    return [{ kind: "twin", place, column: k, shows, seen: `"${shows}" stands ${underSaid(now, k)} and again ${underSaid(now, k + 1)}, and ${more.length === 1 ? "one more row says" : `${more.length} more rows say`} the same twice, as none did before` }];
+  });
 }

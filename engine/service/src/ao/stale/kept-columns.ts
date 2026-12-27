@@ -4,14 +4,14 @@
 // Certain, since each of them was so in every row; the save may have meant to end it, so each is told to be looked at.
 import { bandsUnkept } from "./bands.ts";
 import { onceUnkept } from "./once-each.ts";
-import { agesUnkept, balanceUnkept, placesUnkept } from "./kept-rows.ts";
+import { agesUnkept, balanceUnkept, placesUnkept, twinsUnkept } from "./kept-rows.ts";
 import { duesUnkept, runsUnkept } from "./kept-runs.ts";
 import type { Place } from "./places.ts";
 import { momentsIn, orderIn } from "./spans.ts";
 import { cellOf, newOf, underSaid, type Table } from "./table-columns.ts";
 
 export interface ColumnOff {
-  readonly kind: "shares" | "twice" | "turned" | "order" | "counted" | "bands" | "once" | "balance" | "places" | "ages" | "run" | "due";
+  readonly kind: "shares" | "twice" | "turned" | "order" | "counted" | "bands" | "once" | "balance" | "places" | "ages" | "run" | "due" | "twin";
   /** The row and the column where it shows, and the words there. */
   readonly place: Place;
   readonly column: number;
@@ -169,16 +169,20 @@ export function columnsOff(before: readonly Place[], after: readonly Place[]): C
   const olds = tablesIn(before);
   return [...chartsOff(before, after), ...(olds.length === 0 ? [] : tablesOff(olds, after))];
 }
+/** Whether a table is another written anew in some of its columns, so that no row is known by its words: as many rows, one column the same in all of them. */
+const isLike = (was: Table, now: Table): boolean =>
+  was.heads.length === now.heads.length && was.body.length === now.body.length && now.heads.some((_, k) => now.body.every((p, n) => ((old) => old !== undefined && cellOf(p, k) !== "" && cellOf(old, k) === cellOf(p, k))(was.body[n])));
 function tablesOff(olds: readonly Table[], after: readonly Place[]): ColumnOff[] {
   return tablesIn(after).flatMap((now): ColumnOff[] => {
     const ids = new Set(now.body.map((p) => p.id));
     const was = olds.find((t) => t.body.filter((p) => ids.has(p.id)).length * 2 > Math.min(t.body.length, now.body.length));
-    if (was === undefined || was.heads.length !== now.heads.length || was.body.map((p) => p.text).join("\n") === now.body.map((p) => p.text).join("\n")) return [];
+    if (was === undefined) return olds.filter((t) => isLike(t, now)).slice(0, 1).flatMap((t) => twinsUnkept(t, now));
+    if (was.heads.length !== now.heads.length || was.body.map((p) => p.text).join("\n") === now.body.map((p) => p.text).join("\n")) return [];
     const columns = now.heads.flatMap((_, k): ColumnOff[] => {
       const counted = countUnkept(was, now, k);
       return [...sharesUnkept(was, now, k), ...(counted.length > 0 ? counted : twiceUnkept(was, now, k))];
     });
     const turned = turnedIn(was, now);
-    return [...columns, ...turned, ...(turned.length > 0 ? [] : orderUnkept(was, now)), ...bandsUnkept(was, now), ...onceUnkept(was, now), ...balanceUnkept(was, now), ...placesUnkept(was, now), ...agesUnkept(was, now), ...runsUnkept(was, now), ...duesUnkept(was, now)];
+    return [...columns, ...turned, ...(turned.length > 0 ? [] : orderUnkept(was, now)), ...bandsUnkept(was, now), ...onceUnkept(was, now), ...balanceUnkept(was, now), ...placesUnkept(was, now), ...agesUnkept(was, now), ...runsUnkept(was, now), ...duesUnkept(was, now), ...twinsUnkept(was, now)];
   });
 }
