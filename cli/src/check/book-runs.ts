@@ -2,7 +2,8 @@
 // pages across than its table takes, or shrinks where it is set to print on one: the cell, how many pages or how small,
 // and the text wrapped over the table's width, or left off the paper where it stands under the table.
 import type { Finding } from "@agentic-office/service/ao/check";
-import { linesWithin, type PrintEstimate } from "@agentic-office/service/core/printing";
+import { atWidths } from "@agentic-office/service/ao/xlsx";
+import { linesWithin, printEstimate, type PrintEstimate } from "@agentic-office/service/core/printing";
 import { isFilled, lineHeight, regionsOf } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, type CellAt } from "@agentic-office/types";
@@ -58,6 +59,39 @@ function shorter(model: WorkbookModel, sheet: SheetModel, cells: readonly CellAt
   return out;
 }
 
+/** The width of a column for texts that take several lines. */
+const WIDE = 60;
+/** A column narrower than this in which a text would take more lines than this is made wider first. */
+const [NARROW, TALL] = [30, 4];
+/** The widths to choose from, those past 60 for a sheet of one column, and the percent that a sheet set to one page across keeps. */
+const WIDTHS = [30, 45, WIDE, 75, 90];
+const KEPT = 75;
+/** How wide LibreOffice prints a column beside Excel for Mac, by their digits (book-laid.ts). */
+const OFFICE = 7.4 / 8;
+/**
+ * The width at which the texts of a narrow column take two or three lines and not one for every word, as far as the
+ * sheet has the room for it on its pages; null where the column is wide enough or there is no room.
+ */
+export function roomier(model: WorkbookModel, sheet: SheetModel, cells: readonly CellAt[]): number | null {
+  const col = cells[0]?.col ?? 0;
+  const own = sheet.cols.get(col)?.size ?? sheet.defaultWidth;
+  const linesIn = (s: SheetModel): number =>
+    Math.max(...cells.flatMap((at) => { const c = s.cells.get(at.row, at.col); return c === undefined ? [] : [linesWithin(model, s, c, at.col)?.lines ?? Infinity]; }));
+  if (own >= NARROW || cells.some((c) => c.col !== col) || linesIn(sheet) <= TALL) return null;
+  const isAlone = sheet.used?.left === sheet.used?.right;
+  // A page that just holds the columns in LibreOffice may end before the last one in Excel for Mac.
+  const all = Array.from({ length: Math.max(col, sheet.used?.right ?? 1) }, (_, k) => k + 1);
+  const pages = (s: SheetModel): PrintEstimate["bare"][] =>
+    [s, atWidths(s, new Map(all.map((c) => [c, (s.cols.get(c)?.size ?? s.defaultWidth) * OFFICE])))].map((x) => printEstimate(model, x).bare);
+  const before = pages(sheet);
+  const fits = WIDTHS.filter((w) => w > own && (isAlone || w <= WIDE)).flatMap((w) => {
+    const to = atWidths(sheet, new Map([[col, w]]));
+    const fit = pages(to).every(({ wide, scale }, k) => wide <= (before[k]?.wide ?? 1) && scale >= Math.min(before[k]?.scale ?? 100, KEPT));
+    return fit ? [{ w, lines: linesIn(to) }] : [];
+  });
+  return (fits.find((x) => x.lines <= (isAlone ? 2 : 3)) ?? fits.at(-1))?.w ?? null;
+}
+
 /** "merge A22 to E22, wrap the text there and make row 22 60 points high": the texts of `cells` held within column `last`. */
 export function wrapWithin(model: WorkbookModel, sheet: SheetModel, cells: readonly CellAt[], last: number): string {
   const over = cells.filter((c) => c.col < last);
@@ -68,6 +102,8 @@ export function wrapWithin(model: WorkbookModel, sheet: SheetModel, cells: reado
     const more = shorter(model, sheet, cells);
     const all = [...cells, ...more].toSorted((a, b) => a.row - b.row || a.col - b.col);
     const too = more.length === 0 ? "" : `: the shorter ${more.length === 1 ? "one runs" : "ones run"} over it too`;
+    const width = roomier(model, sheet, cells);
+    if (width !== null) return `set column ${columnLetters(cells[0]?.col ?? 1)} to width ${width} and wrap ${placesOf(all)} there${off}${too}`;
     return `wrap ${placesOf(all)} in ${all.length === 1 ? "its" : "their"} column${off}${too}`;
   }
   const heights = over.flatMap((at) => heightOver(model, sheet, at, last));
@@ -77,8 +113,6 @@ export function wrapWithin(model: WorkbookModel, sheet: SheetModel, cells: reado
   return `merge ${listed(each)}${more}, wrap the text there${high}`;
 }
 
-/** The width of a column for texts that take several lines. */
-const WIDE = 60;
 /** What mends the texts of a list, that all but a few stand in one column: the cells of a list that are merged can be neither sorted nor filtered. */
 function wrapInList(sheet: SheetModel, cells: readonly CellAt[], last: number): string | null {
   const [own = []] = [...Map.groupBy(cells, (c) => c.col).values()].toSorted((a, b) => b.length - a.length);

@@ -64,3 +64,31 @@ it("says nothing of one that stood so before, or beside a filled cell", async ()
   expect(await findings(berths(), berths())).toEqual([]);
   expect((await findings(berths({ note: "North" }), berths({ wrap: false, note: "North" }))).join("\n")).not.toContain("A1 to A2");
 });
+
+/** A sheet of notes in one column. */
+const notes = (width: number | null, wrap: boolean, short = false): string => {
+  const s = new XSheet("Read me");
+  if (width !== null) s.cols.push({ min: 1, max: 1, width });
+  ["Moorings", "Agreements finished before December are excluded throughout: whoever reopened afterwards appears separately, underneath everybody else, including neighbours whose agreements started afterwards.", "Transferred moorings count towards their previous leaseholder until somebody confirms otherwise in writing."].forEach((v, k) => s.line(k + 1, 1, [{ v: short ? v.slice(0, 12) : v, s: { wrap: wrap && k > 0 } }]));
+  return bookFile("Moorings.xlsx", [s]);
+};
+
+it("asks for a wider column where notes stand so in the only one of their sheet, and for that width with the wrap where they run on", async () => {
+  expect(await findings(notes(null, true), notes(null, false, true))).toEqual([expect.stringMatching(/^- sheet "Read me", A2 to A3: are texts wrapped in a column [89] wide .* Set column A to width (?:75|90)\.$/u)]);
+  const [line = "", ...rest] = await findings(notes(null, false), notes(null, false, true));
+  expect({ line, rest }).toEqual({ line: expect.stringMatching(/run on over the empty cells.* and not 1\. Set column A to width (?:75|90) and wrap A2 to A3 there\.$/u), rest: [] });
+  expect(await findings(notes(Number(/to width (\d+)/u.exec(line)?.[1]), true), notes(null, false, true))).toEqual([]);
+});
+
+it("says nothing of a long note wrapped in the last column of a list that has no room for a wider one", async () => {
+  const list = (wrap: boolean, note = `${LONG}, and by whom`): string => {
+    const s = new XSheet("Berths");
+    [7, 22, 22, 22, 9].forEach((width, k) => s.cols.push({ min: k + 1, max: k + 1, width }));
+    s.line(1, 1, ["No.", "Berth", "Let to", "By", "Seen"].map((v) => ({ v })));
+    for (let r = 2; r <= 9; r++) s.line(r, 1, [{ v: r - 1 }, { v: `Berth ${r}` }, { v: "a skiff" }, { v: "Per Strand" }]);
+    s.put(12, 5, { v: note, s: { wrap } });
+    return bookFile("Moorings.xlsx", [s]);
+  };
+  expect(await findings(list(true), list(false, "All seen"))).toEqual([]);
+  expect(await findings(list(false), list(false, "All seen"))).toEqual([expect.stringMatching(/ Wrap E12 in its column, or set the print area to A1:E9/u)]);
+});

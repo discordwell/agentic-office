@@ -63,9 +63,9 @@ it("says nothing of a text that fits, is wrapped or has no frame, or where the o
   expect(await findings(weirs({ notes: ["Yes", `${LONG} and autumn`, LONG] }), weirs({ notes }))).toEqual([]);
   // With no old file known, one that a person saved last is theirs.
   expect(await findings(weirs({ notes }))).toEqual([]);
-  // Where it makes the sheet print wider, that is said, with the same way out.
+  // Where it makes the sheet print wider, that is said, with the width at which it takes three lines and not twenty.
   const long = Array.from({ length: 4 }, () => LONG).join(", and ");
-  expect(await findings(weirs({ notes: ["Yes", "Yes", long] }), weirs())).toEqual([expect.stringMatching(/^- sheet "Weirs", B4: the text runs on over the empty cells to about column [A-Z], so the sheet prints 2 pages across and not 1\. Wrap B4 in its column\.$/u)]);
+  expect(await findings(weirs({ notes: ["Yes", "Yes", long] }), weirs())).toEqual([expect.stringMatching(/^- sheet "Weirs", B4: the text runs on over the empty cells to about column [A-Z], so the sheet prints 2 pages across and not 1\. Set column B to width 60 and wrap B4 there\.$/u)]);
   // Beside a filled cell it is cut off, which is said so.
   expect((await findings(weirs({ notes, beside: "Oak" }), weirs({ beside: "Oak" }))).filter((l) => l.includes("frame"))).toEqual([]);
 });
