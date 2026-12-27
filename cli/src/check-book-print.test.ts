@@ -52,6 +52,12 @@ it("names columns that wider ones before them push off the first page, where the
   expect(await findings(byScript(punts("Outings", 12, [17, 12, 12, 12, 12, 12, 24])), old())).toEqual([]);
 });
 
+it("says of a new sheet that its last column at least stands on a page of its own where one program has no more there", async () => {
+  expect(await findings(byScript(punts("Outings", 12, [28, 12, 12, 12, 12, 12, 12])))).toEqual([
+    expect.stringMatching(/^- sheet "Outings": it prints 2 pages across, with at least its last column on a page of its own\. /u),
+  ]);
+});
+
 const FIT = ["<dimension", '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension'] as const;
 const FOOT = 'footer="0.3"/>';
 const SHEET = "xl/worksheets/sheet1.xml";

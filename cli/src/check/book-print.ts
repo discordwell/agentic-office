@@ -75,12 +75,13 @@ function shrunk(l: Laid): boolean {
 const parts = (l: Laid): boolean => both(l, (e) => e.across.length > 1) || both(l, (e) => cutIn(e).length > 0);
 
 /** The columns past the first page, named where all programs break it before the same one; null where only texts or charts pass it. */
-function columnsPast({ model, sheet, mac, office, windows }: Laid): string | null {
+function columnsPast({ model, sheet, mac, office, windows }: Laid, isPushed: boolean): string | null {
   if (mac.across.length === 1 || office.across.length === 1 || !pastFirstPage(model, sheet, 1).cells) return null;
   const [first, last] = [office.across[1]?.first ?? 1, Math.max(office.across[1]?.first ?? 1, office.bare.last)];
   const pages = mac.across.length === 2 ? "a page" : "pages";
   if (office.bare.wide === 1) return office.spill === null ? null : `its last columns or the ends of its texts on ${pages} of their own`;
-  if (!facesKnown(model) || ![mac, windows].every((e) => e.across[1] === undefined || e.across[1].first === first)) return `its last columns on ${pages} of their own`;
+  const starts = [mac, office, windows].flatMap((e) => e.across[1]?.first ?? []);
+  if (!facesKnown(model) || starts.some((n) => n !== first)) return !isPushed && starts.includes(last) ? "at least its last column on a page of its own" : `its last columns on ${pages} of their own`;
   return first === last ? `column ${columnLetters(last)} on a page of its own` : `columns ${columnLetters(first)} to ${columnLetters(last)} on ${pages} of their own`;
 }
 
@@ -160,7 +161,7 @@ function pageOf(l: Laid, was: Laid | null): Page | null {
     const cure: Cure = !held.turned && printEstimate(model, { ...sheet, charts: held.sheet.charts }).scale >= READS ? { ...held, asIs: true } : held;
     return { name: sheet.name, parted: { pages: null, columns: null, before: null, orTexts: false, fits: false, cut: [], edge: null, small: { at: l.mac.scale, by }, cure }, heading: null };
   }
-  const [columns, cut] = [edge === null ? columnsPast(l) : null, cutsOf(l)];
+  const [columns, cut] = [edge === null ? columnsPast(l, isPushed) : null, cutsOf(l)];
   const wide = both(l, (e) => e.across.length > 1);
   const parted = cure === null || (columns === null && cut.length === 0 && edge === null) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, before: isPushed && was !== null && columns !== null ? stoodPast(was) : null, orTexts: l.office.bare.wide === 1, fits: l.windows.across.length === 1, cut, edge, small: null, cure };
   const lost = was !== null && lostHeading(was.model, was.sheet) !== null;
