@@ -64,6 +64,10 @@ function ratesOf(model: WorkbookModel, places: Places, root: FormulaNode, t: Tok
 const NEAR = 1e-9;
 /** Whether a rate is the percent in one of the ways a formula takes it: 0.2, 1.2 and 0.8 for 20%. */
 const isFor = (rate: number, percent: number): boolean => [percent / 100, 1 + percent / 100, 1 - percent / 100].some((x) => Math.abs(x - rate) < NEAR);
+const YEARLY = /(?<!\p{L})(?:(?:a|per) year|yearly|annual(?:ly)?|p\.? ?a\.?|pro jahr|jährlich|par an)(?!\p{L})/iu;
+/** Whether a rate is the part of a month, a quarter or a half of what a label gives for a year: 0.0075 for "9% a year". */
+const isPartOfYear = (rate: number, { c, p }: { readonly c: CellModel; readonly p: number }): boolean =>
+  c.input.kind === "text" && YEARLY.test(c.input.s) && [2, 4, 12].some((n) => [rate, rate - 1].some((r) => Math.abs((r * 100 * n) / p - 1) < 0.01));
 /** The percent a rate is read as: 20 for 0.2 and for 1.2. */
 const said = (n: number): string => `${Number((100 * (n > 1 ? n - 1 : n)).toPrecision(10))}%`;
 
@@ -79,7 +83,7 @@ export function ratesApart(model: WorkbookModel, isNew: (c: CellModel) => boolea
     // One of a list whose other rows name no percent and are reckoned alike: "Vinegar 5%" is no rate of tax.
     if (label.c.at.row === cell.at.row && cells.some(({ at: { row } }) => { const other = wordsAt(sheet, row, label.c.at.col); return other?.input.kind === "text" && !other.input.s.includes("%"); })) return [];
     const [rate, second] = ratesOf(model, places, root, t, cell.at) ?? [];
-    return rate === undefined || second !== undefined || isFor(rate.n, label.p) ? [] : [{ cell, cells, sheet, label, rate }];
+    return rate === undefined || second !== undefined || isFor(rate.n, label.p) || isPartOfYear(rate.n, label) ? [] : [{ cell, cells, sheet, label, rate }];
   });
   return [...Map.groupBy(found, (f) => `${f.sheet.name} ${f.label.c.at.row} ${f.label.c.at.col}`)].flatMap(([key, all]): Finding[] => {
     const [first] = all;
