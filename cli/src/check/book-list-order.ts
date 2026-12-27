@@ -10,6 +10,12 @@ const textAt = (sheet: SheetModel, row: number, col: number): string | null => {
   return c === undefined || c.formula !== null || c.input.kind !== "text" ? null : c.input.s.trim();
 };
 
+/** Whether a column counts the rows on, the new ones too: members by their numbers, who joined in the order of the alphabet by chance. */
+const countsOn = (sheet: SheetModel, rows: readonly number[], [left, right]: readonly [number, number]): boolean =>
+  Array.from({ length: right - left + 1 }, (_, k) => rows.map((row) => sheet.cells.get(row, left + k)?.input)).some((all) =>
+    all.every((v, k) => { const above = all[k - 1]; return v?.kind === "number" && (k === 0 || (above?.kind === "number" && v.n === above.n + 1)); }),
+  );
+
 export function listOrderFindings(look: BookLook): Finding[] {
   const all = Map.groupBy(putRows(look), (p) => `${p.sheet.name} ${p.list.join(",")}`);
   return [...all.values()].flatMap((runs): Finding[] => {
@@ -17,6 +23,7 @@ export function listOrderFindings(look: BookLook): Finding[] {
     if (one === undefined || one.where === "under total") return [];
     const fresh = runs.flatMap((r) => Array.from({ length: r.last - r.first + 1 }, (_, k) => r.first + k));
     const rows = [...one.list, ...fresh].toSorted((a, b) => a - b);
+    if (countsOn(one.sheet, rows, one.cols)) return [];
     for (let col = one.cols[0]; col <= one.cols[1]; col++) {
       const words = rows.map((row) => textAt(one.sheet, row, col));
       if (words.some((w) => w === null || w === "")) continue;

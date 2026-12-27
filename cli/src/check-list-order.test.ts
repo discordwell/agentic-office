@@ -38,6 +38,19 @@ it("says nothing where the entry stands in its place, is one for a list's end, o
   expect(await said(terms(...numbered, "Gate"), terms(...numbered))).toEqual([]);
 });
 
+it("says nothing of a member with the next number, and names one put last among numbers that do not count on", async () => {
+  const members = (numbers: readonly number[]): string => {
+    const s = new XSheet("Members");
+    s.line(1, 1, ["No.", "Boat"].map((v) => ({ v, s: { font: { bold: true } } })));
+    numbers.forEach((v, k) => s.line(k + 2, 1, [{ v }, { v: [...BOATS, "Gannet"][k] ?? "" }]));
+    return bookFile("Members.xlsx", [s]);
+  };
+  const seven = [101, 102, 103, 104, 105, 106, 107];
+  expect(await said(members([...seven, 108]), members(seven))).toEqual([]);
+  const mixed = [104, 101, 107, 102, 106, 103, 105];
+  expect(await said(members([...mixed, 108]), members(mixed))).toHaveLength(1);
+});
+
 it("takes the lines of a program's data in quotes for no words with a meaning", async () => {
   const data = (...lines: readonly string[]): string => wordFile("Mooring.docx", `${para("What the file holds")}${lines.map((l) => para(l)).join("")}`);
   const quoted = (mark: string, ...words: readonly string[]): string[] => words.map((w) => `"${w}"${mark}`);
