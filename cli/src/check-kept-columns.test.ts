@@ -65,6 +65,14 @@ it("names a number that two rows have since a row was put in, and whole rows twi
   expect(await of(put(berths, 4, "Punt", "Q-103"), berths)).toEqual([]);
 });
 
+it("does not name a number that two rows share, as a bill that two pay or one with a credit note", async () => {
+  const bills: Rows = [["No", "For", "Cost"], ["Q-101", "Rope", "£80"], ["Q-102", "Glazes", "£240"], ["Q-103", "Hives", "£55"]];
+  const paid = (...rows: Rows): Rows => [...bills.slice(0, 2), ...rows, ...bills.slice(3)];
+  expect(await of(paid(["Q-102", "Glazes, the kiln", "£150"], ["Q-102", "Glazes, the loft", "£90"]), bills)).toEqual([]);
+  expect(await of(paid(["Q-102", "Glazes", "£240"], ["Q-102", "Credit for two pots", "−£40"]), bills)).toEqual([]);
+  expect(await of(paid(["Q-102", "Glazes", "£240"], ["Q-102", "Brushes", "£40"]), bills)).toEqual([expect.stringContaining('"Q-102" stands twice under "No"')]);
+});
+
 it("names a row that leaves a number out where the rows were counted one by one", async () => {
   expect(await of(put(COUNTED, 4, "5.", "Punt"), COUNTED)).toEqual([
     `- a table's row ("5. | Punt"): the rows in this column were counted one by one, and "5." stands after "3." now. Number the rows one by one again, or, if this number is meant, name it in your reply.`,

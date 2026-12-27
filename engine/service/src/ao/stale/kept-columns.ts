@@ -8,7 +8,7 @@ import { agesUnkept, balanceUnkept, placesUnkept, twinsUnkept } from "./kept-row
 import { duesUnkept, runsUnkept } from "./kept-runs.ts";
 import type { Place } from "./places.ts";
 import { momentsIn, orderIn } from "./spans.ts";
-import { isApart, labelIn } from "./sums.ts";
+import { amount, cents, isApart, labelIn } from "./sums.ts";
 import { cellOf, newOf, underSaid, type Table } from "./table-columns.ts";
 
 export interface ColumnOff {
@@ -92,6 +92,14 @@ function countUnkept(was: Table, now: Table, k: number): ColumnOff[] {
   return place === undefined ? [] : [{ kind: "counted", place, column: k, shows: cellOf(place, k), seen: `the rows ${underSaid(now, k)} were counted one by one, and "${cellOf(place, k)}" stands after "${cellOf(now.body[at - 1] ?? place, k)}" now` }];
 }
 
+/** Whether rows of one number share what its one row had, as a bill that two budgets pay, or one of them takes off from it, as a credit note. */
+const areShared = (was: Table, code: string, k: number, rows: readonly Place[]): boolean =>
+  was.heads.some((_, c) => {
+    const [had, parts] = [was.body.find((p) => cellOf(p, k) === code), rows.map((p) => amount(cellOf(p, c)))];
+    const whole = had === undefined ? null : amount(cellOf(had, c));
+    return c !== k && whole !== null && !parts.includes(null) && (parts.some((n) => (n ?? 0) < 0) || cents(parts.reduce((n: number, x) => n + (x ?? 0), 0)) === cents(whole));
+  });
+
 /** A number of one row each that two rows have. */
 function twiceUnkept(was: Table, now: Table, k: number): ColumnOff[] {
   const old = was.body.map((p) => cellOf(p, k));
@@ -100,7 +108,7 @@ function twiceUnkept(was: Table, now: Table, k: number): ColumnOff[] {
   const isNumbered = NUMBERED.test(was.heads[k] ?? "");
   if (!isNumbered && !(isFirst(was, k) && old.every((c, i) => /\p{L}/u.test(c) && (i === 0 || c > (old[i - 1] ?? ""))))) return [];
   const fresh = newOf(was, now, k);
-  const twins = [...Map.groupBy(now.body.filter((p) => isCode(cellOf(p, k))), (p) => cellOf(p, k)).entries()].filter(([, ps]) => ps.length > 1 && ps.some((p) => fresh.has(p)) && new Set(ps.map((p) => p.text)).size === ps.length);
+  const twins = [...Map.groupBy(now.body.filter((p) => isCode(cellOf(p, k))), (p) => cellOf(p, k)).entries()].filter(([, ps]) => ps.length > 1 && ps.some((p) => fresh.has(p)) && new Set(ps.map((p) => p.text)).size === ps.length && !areShared(was, cellOf(ps[0] as Place, k), k, ps));
   return twins.slice(0, 1).flatMap(([code, ps]): ColumnOff[] => {
     const place = ps.findLast((p) => fresh.has(p));
     const more = twins.length - 1;
