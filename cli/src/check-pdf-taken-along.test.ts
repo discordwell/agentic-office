@@ -2,7 +2,7 @@
 // words of theirs that the file still says elsewhere, in a bookmark, on another page, in its title or in a note.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { drawnPdf, words } from "./testing/drawn-pdf.ts";
+import { drawnPdf, picture, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { appended, lastBody } from "./testing/pdf-bytes.ts";
 
@@ -99,4 +99,43 @@ it("names a name that the file's title, its XMP metadata, a note or a link's add
   expect(await still({ annots: [`<< /Type /An#6eot /Sub#74ype /Text /Re#63t [300 600 320 620] /Contents (Ask ${NAME} for the log) /T (Mate) >>`] })).toEqual([line("in a note on page 2")]);
   expect(await still({ annots: ["<< /Type /An#6eot /Sub#74ype /Link /Re#63t [72 600 200 620] /A << /S /URI /URI (mailto:nela.toskin@quay.example) >> >>"] })).toEqual([line("in a link's address on page 2")]);
   expect(await still({ info: "/Title (Statement of the first witness)", annots: ["<< /Type /An#6eot /Sub#74ype /Text /Re#63t [300 600 320 620] /Contents (Ask Nela for the log) /T (Mate) >>"] })).toEqual([]);
+});
+
+/** A page with a thick bar under its head and a square before each item; `more`: what is drawn on it last. */
+const listed = ({ first = "Tove Berg has the key to the paint store.", head = line(60, "Heron Rowers"), more = [] }: { readonly first?: string; readonly head?: string; readonly more?: readonly string[] }): string[] => [
+  head,
+  "q 0 g 72 716 460 6 re f Q",
+  ...[first, "Whoever comes last shuts the slip.", "Skiffs are washed on the slip.", "Gigs go in after them.", "The key hangs in the loft."].flatMap((text, k) => [`q 0 g 72 ${690 - 18 * k} 6 6 re f Q`, line(102 + 18 * k, text, 90)]),
+  ...more,
+];
+const SECOND = [...REST, line(300, "Heron Rowers and Tove Berg wrote these rules.")];
+
+it("takes no thick rule and no square before an item for a box that withholds words", async () => {
+  const was = drawnPdf([listed({}), SECOND]);
+  const LOGO = picture(72, 48, 170, 64);
+  expect(await findings(was, drawnPdf([listed({ first: "Per Strand has the key to the paint store.", head: LOGO }), SECOND]))).toEqual([]);
+  const tint = "q 0.9 0.93 0.97 rg 86 684 300 16 re f Q";
+  expect(await findings(was, drawnPdf([listed({ first: "", more: [tint, line(102, "Per Strand has the key to the paint store.", 90)] }), SECOND]))).toEqual([]);
+});
+
+it("names words under a new black box and those that went along beside it on a page with such marks too", async () => {
+  const was = drawnPdf([listed({}), SECOND]);
+  const now = drawnPdf([listed({ first: "", more: [box(90, 102, 46), line(102, "the paint store.", 206)] }), SECOND]);
+  expect(await findings(was, now)).toEqual([
+    expect.stringMatching(/^- page 1: "has the key to" is gone with the words under the black box beside it: nothing covers it,/u),
+    expect.stringMatching(/^- page 1: "Tove Berg" was taken out from under the black box there, and still stands on page 2,/u),
+  ]);
+});
+
+it("names a name that a page made a picture has under a black box, and none that the picture shows", async () => {
+  const drawn = [picture(0, 0, 612, 792), box(90, 102, 46)];
+  const found = (await findings(drawnPdf([listed({}), SECOND]), drawnPdf([drawn, SECOND]))).filter((l) => l.includes("taken out"));
+  expect(found).toEqual([expect.stringMatching(/^- page 1: "Tove Berg" was taken out from under the black box there, and still stands on page 2,/u)]);
+});
+
+it("says nothing of a word beside a black box that another was set in place of", async () => {
+  const [was, now] = ["Ask for the key in Ternport, telephone 01632 960 114", "Ask for the key in Oakport, telephone"].map((text) => line(142, text)) as [string, string];
+  const phone = box(236, 142, 70);
+  expect(await findings(drawnPdf([[...REST, was]]), drawnPdf([[...REST, now, phone]]))).toEqual([]);
+  expect(await findings(drawnPdf([[...REST, was]]), drawnPdf([[...REST, line(142, "Ask for the key in"), phone]]))).toEqual([expect.stringMatching(/^- page 1: "Ternport, telephone" is gone with the words under the black box beside it:/u)]);
 });

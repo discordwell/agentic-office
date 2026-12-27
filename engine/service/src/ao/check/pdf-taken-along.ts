@@ -2,6 +2,7 @@
 // rectangle takes each letter that the rectangle touches, so the words before and after the box, and a line close over or
 // under it, go too, and the page is blank there: nobody covered them, and nothing says that they are gone. Said of a
 // page whose other letters stand where they stood.
+import { dark } from "../../core/pdf/read/hidden.ts";
 import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
 import { lettersOf, pageName, type PdfRead } from "./pdf-things.ts";
 import { cut, listed, some, type Finding } from "./things.ts";
@@ -52,7 +53,7 @@ function standsOn(p: PageModel): (base: number, w: Word) => boolean {
     });
 }
 
-/** What a page lost against the old one, in runs of words: `taken` stood under a box or stand under a new one, `along` were seen beside one. */
+/** What a page lost against the old one, in runs of words: `taken` stood under a black box or stand under a new one, `along` were seen beside one. */
 export interface Lost {
   readonly taken: readonly string[];
   readonly along: readonly string[];
@@ -60,31 +61,44 @@ export interface Lost {
 const NOTHING: Lost = { taken: [], along: [] };
 
 export function lostOn(old: PageModel, now: PageModel): Lost {
-  const boxes = [...old.darkBoxes, ...now.darkBoxes].map((b) => b.rect);
-  if (boxes.length === 0) return NOTHING;
-  const stands = standsOn(now);
   const keyOf = (r: Box): string => [r.x0, r.top, r.x1, r.bottom].map(Math.round).join(" ");
   const had = new Set([...old.fills, ...old.images.map((i) => i.rect)].map(keyOf));
-  // A ground or a picture that is new there, and the new black boxes, cover the words on purpose.
-  const over = [...now.fills, ...now.images.map((i) => i.rect), ...now.darkBoxes.map((b) => b.rect)].filter((r) => !had.has(keyOf(r)));
+  const isNew = (r: Box): boolean => !had.has(keyOf(r));
+  const drawn = [...old.darkBoxes.map((b) => b.rect), ...now.darkBoxes.map((b) => b.rect).filter(isNew)];
+  if (drawn.length === 0) return NOTHING;
+  const lines = old.lines.filter((l) => flat(l) && !l.invisible).map((l) => ({ base: l.base, high: l.rect.bottom - l.rect.top, words: wordsOf(l) }));
+  // A box that withholds has words under it: a thick rule and the square before an item have none.
+  const boxes = drawn.filter((b) => lines.some((l) => l.words.some((w) => inside(b, w))));
+  if (boxes.length === 0) return NOTHING;
+  const grounds = now.fills.filter(isNew);
+  const black = [...boxes, ...grounds.filter((g) => dark(g.color))];
+  // A ground or a picture that is new there covers the words on purpose too, but withholds none: a tint, a logo.
+  const over = [...grounds, ...now.images.map((i) => i.rect).filter(isNew)];
+  const [stands, stood] = [standsOn(now), standsOn(old)];
+  const put = now.lines.filter(flat).flatMap((l) => wordsOf(l).filter((w) => !stood(l.base, w)).map(({ xs }) => ({ base: l.base, from: Math.min(...xs), to: Math.max(...xs) })));
+  /** Whether other words are set where a word stood: it was changed, and did not go along. */
+  const isAnew = (base: number, high: number, w: Word): boolean => put.some((n) => Math.abs(n.base - base) < high / 2 && w.xs.some((x) => x >= n.from && x <= n.to));
   let [seen, kept] = [0, 0];
   const [taken, along]: [string[][], string[][]] = [[], []];
-  for (const l of old.lines.filter((x) => flat(x) && !x.invisible)) {
-    const high = l.rect.bottom - l.rect.top;
+  const anew = new Set<string[]>();
+  for (const { base, high, words } of lines) {
     let last: string[][] | null = null;
-    for (const w of wordsOf(l)) {
-      const under = w.covered || over.some((r) => inside(r, w));
-      const there = stands(l.base, w);
+    for (const w of words) {
+      const boxed = w.covered || black.some((r) => inside(r, w));
+      const under = boxed || over.some((r) => inside(r, w));
+      const there = stands(base, w);
       if (!under) seen += 1;
       if (!under && there) kept += 1;
-      const to = there ? null : under ? taken : boxes.some((b) => w.y > b.top - high && w.y < b.bottom + high) ? along : null;
+      const to = there ? null : boxed ? taken : !under && boxes.some((b) => w.y > b.top - high && w.y < b.bottom + high) ? along : null;
       if (to !== null && to === last) to.at(-1)?.push(w.text);
       else to?.push([w.text]);
       last = to;
+      const run = along.at(-1);
+      if (to === along && run !== undefined && isAnew(base, high, w)) anew.add(run);
     }
   }
   const runs = (all: readonly string[][]): string[] => all.map((r) => r.join(" ")).filter((r) => (r.match(/[\p{L}\p{N}]/gu) ?? []).length >= FEW);
-  return kept < KEPT * seen ? NOTHING : { taken: runs(taken), along: runs(along) };
+  return kept < KEPT * seen ? NOTHING : { taken: runs(taken), along: runs(along.filter((r) => !anew.has(r))) };
 }
 
 export function takenAlong(now: PdfRead, lost: ReadonlyMap<PageModel, Lost>): Finding[] {
