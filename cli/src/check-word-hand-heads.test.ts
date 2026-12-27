@@ -32,3 +32,8 @@ it("leaves alone a file that had such lines, and a bold line that is a sentence 
   expect(await said(rules(KEYS, WATER, SIGNED, bold("The harbour office"), para("Quay Lane")), rules(KEYS, WATER))).toEqual([]);
   expect(await said(rules(para("Berth holders keep these rules from the day they sign."), bold("Visitors"), SIGNED), rules(para("Berth holders keep these rules from the day they sign.")))).toEqual([]);
 });
+
+it("leaves alone a bold line that gives a day or an hour, which is to be seen", async () => {
+  for (const line of ["The hut is closed on 14 and 15 June", "Supper for all at 18.00 in the hut"]) expect(await said(rules(KEYS, WATER, bold(line), SIGNED), rules(KEYS, WATER))).toEqual([]);
+  expect(await said(rules(KEYS, WATER, bold("4.10 Visitors"), SIGNED), rules(KEYS, WATER))).toHaveLength(1);
+});

@@ -1,6 +1,8 @@
 // A new heading of a Word file that is one by its look alone, a bold line in the style of the text, where the file's other
 // headings have a heading style: a contents list, Word's navigation pane and a screen reader pass it over. A file that
 // had such lines before keeps to its own way.
+import { datesIn } from "../stale/dates.ts";
+import { clocksIn } from "../stale/in-step.ts";
 import { listed, cut, type Finding } from "./things.ts";
 import type { ParaPairs, TextPara, WordRead } from "./word-read.ts";
 import { wordsOf } from "./word-words.ts";
@@ -35,6 +37,9 @@ export function numberedByHand(r: WordRead): ReadonlySet<TextPara> {
   return new Set(heads.length * 2 > bold.length ? bold : []);
 }
 
+/** Whether a line gives a day or an hour, as one that is bold to be seen does: "The loft is closed on 14 and 15 June". */
+const givesDay = (p: TextPara): boolean => datesIn(p.said).length > 0 || clocksIn(p.said).some((c) => c.at > 0);
+
 export function handHeads(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
   const spoken = (read: WordRead): TextPara[] => read.paras.filter((p) => p.said !== "");
   const [old, own] = [spoken(was), spoken(now)];
@@ -42,7 +47,7 @@ export function handHeads(was: WordRead, now: WordRead, pairs: ParaPairs): Findi
   const heads = own.filter((p) => p.heading !== null && stood.has(p) && !p.cell);
   if (heads.length < HEADINGS || old.some((_, k) => byHand(old, k))) return [];
   // A bold line over the first heading is the title.
-  const made = own.filter((p, k) => !stood.has(p) && byHand(own, k) && p.index > (heads[0]?.index ?? 0));
+  const made = own.filter((p, k) => !stood.has(p) && byHand(own, k) && !givesDay(p) && p.index > (heads[0]?.index ?? 0));
   const [first] = made;
   if (first === undefined) return [];
   const style = heads.findLast((h) => h.index < first.index)?.body?.style ?? "";
