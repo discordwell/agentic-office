@@ -51,3 +51,33 @@ it("names the fields where no answer is printed, or one the form held is not", a
 it("names them where their boxes are still on the page and no form lists them", async () => {
   expect(await findings(berth(ANSWERS, { Skipper: "Nils Aldous" }, false), berth([], { Skipper: "Nils Aldous" }))).toContainEqual(MISSING);
 });
+
+/** A page of three tick boxes, the first two ticked: as fields, or, `flat`, their looks drawn on the page but those of `lost`. */
+function ticks(flat: boolean, lost: readonly number[] = []): Uint8Array {
+  const all = [0, 1, 2];
+  const look = (on: boolean): string => stream("/Type /XObject /Sub#74ype /Form /BBox [0 0 14 14]", `q 0.5 0.5 13 13 re S${on ? " 3 7 m 6 3 l 11 11 l S" : ""} Q`);
+  const drawn = all.filter((k) => !lost.includes(k)).map((k) => `q 1 0 0 1 50 ${690 - 40 * k} cm /Box${k === 2 ? 2 : 1} Do Q`);
+  return pdfBytes([
+    `<< /Type /Catalog /Pages 2 0 R${flat ? "" : " /AcroForm << /Fields [8 0 R 9 0 R 10 0 R] >>"} >>`,
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> /XObject << ${flat && drawn.length > 0 ? "/Box1 6 0 R /Box2 7 0 R" : ""} >> >> /Annots [${flat ? "" : "8 0 R 9 0 R 10 0 R"}] >>`,
+    stream("", [...PRINT, ...(flat ? drawn : [])].join("\n")),
+    FONT,
+    look(true),
+    look(false),
+    ...(flat ? [] : all.map((k) => `<< /Type /An#6eot /Sub#74ype /Widget /P 3 0 R /FT /Btn /T (${NAMES[k] ?? ""}) /V /${k < 2 ? "Yes" : "Off"} /AS /${k < 2 ? "Yes" : "Off"} /Re#63t [50 ${690 - 40 * k} 64 ${704 - 40 * k}] /F 4 /AP << /N << /Yes 6 0 R /Off 7 0 R >> >> >>`)),
+  ]);
+}
+
+it("says nothing of ticks and empty boxes that are drawn on the page as their fields showed them", async () => {
+  expect(await findings(ticks(true), ticks(false))).toEqual([]);
+  expect(await findings(ticks(true, [0, 1, 2]), ticks(false))).toContainEqual(MISSING);
+});
+
+it("says nothing of answers printed in their places while other fields are left to fill in, and names one that went", async () => {
+  const [all, one] = [{ Skipper: "Nils Aldous", Boat: "Tern", Nights: "" }, (more: readonly string[]): Uint8Array => berth(more, all, true)];
+  /** The form with but its last field left. */
+  const left = (more: readonly string[]): Uint8Array => new Uint8Array(Buffer.from(Buffer.from(one(more)).toString("latin1").replaceAll("6 0 R 8 0 R 10 0 R", "10 0 R            "), "latin1"));
+  expect(await findings(left(ANSWERS), one([]))).toEqual([]);
+  expect(await findings(left(ANSWERS.slice(0, 1)), one([]))).toContainEqual(expect.stringMatching(/the form field "Boat" is gone/u));
+});

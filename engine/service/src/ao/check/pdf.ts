@@ -256,9 +256,9 @@ export function pdfChange(was: PdfRead, now: PdfRead, joined = false): Finding[]
     return old === undefined ? "" : pageName(was.model, old);
   };
   const formless = joined ? [] : unlisted(was, now, pairs.to);
-  const flat = formless.length > 0 || flattened(was, now, pairs.to);
+  const flat = formless.length > 0 ? () => true : flattened(was, now, pairs.to);
   const stands = pdfHolding(now, names);
-  const gone = [...goneFrom(flat ? { ...here, things: here.things.filter((t) => t.kind !== "form field") } : here, stands), ...(joined ? [] : answersGone(here, stands))];
+  const gone = [...goneFrom({ ...here, things: here.things.filter((t) => t.kind !== "form field" || !flat(t.same)) }, stands), ...(joined ? [] : answersGone(here, stands))];
   const lost = new Map(joined ? [] : [...pairs.to].map(([o, n]) => [n, lostOn(o, n)] as const));
   const left = leftBehind(was, now, pairs, lost);
   const missed = gone.filter((t) => !((t.kind === "note" || t.kind === "answer" || t.kind === "attachment") && left.told.has(t.words)));

@@ -1,10 +1,13 @@
-// A form flattened on purpose: its answers stand printed on the page and none of its fields is left. Nothing a person
-// would miss is gone then. Fields that went with their answers are, and so is a form of which a program left the boxes.
+// A form flattened on purpose, or some of its fields: the answers, the ticks and the empty boxes stand printed on the
+// page. Nothing a person would miss is gone then. Fields that went with their answers are, and so is a form of which a
+// program left the boxes.
 import type { FieldModel } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import { dictOf, nameOf } from "../../core/pdf/objects/index.ts";
 import { annotsOf } from "../../core/pdf/pages/page.ts";
 import { at, pageTree, resolve, type PageModel } from "../../core/pdf/read/index.ts";
+import { formXObjects, type PageNode } from "../../core/pdf/read/pages.ts";
+import { lookOf } from "./pdf-looks.ts";
 import { answerOf, fieldName, under, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
@@ -32,20 +35,30 @@ export function unlisted(was: PdfRead, now: PdfRead, to: ReadonlyMap<PageModel, 
   ];
 }
 
-/** `to`: the page of the new file each of the old one is. */
-export function flattened(was: PdfRead, now: PdfRead, to: ReadonlyMap<PageModel, PageModel>): boolean {
-  const fields = (was.model.form?.fields ?? []).filter((f) => f.kind !== "signature");
-  if (fields.length === 0 || (now.model.form?.fields ?? []).length > 0 || boxLeft(now)) return false;
+const keyOf = (d: Uint8Array): string => Buffer.from(d).toString("latin1");
+
+/** `to`: the page of the new file each of the old one is. By its name, whether a field that is gone stands printed on the page, or went with a form whose answers all do. */
+export function flattened(was: PdfRead, now: PdfRead, to: ReadonlyMap<PageModel, PageModel>): (name: string) => boolean {
+  const left = new Set((now.model.form?.fields ?? []).map((f) => f.fullName));
+  const fields = (was.model.form?.fields ?? []).filter((f) => f.kind !== "signature" && !left.has(f.fullName));
+  if (fields.length === 0) return () => false;
   const pages = new Map(was.model.pages.map((p) => [p.key, p] as const));
-  /** Whether words stand in one of a field's boxes that the page itself did not print there. */
+  /** What a page draws as pieces of their own: a program that flattens a form leaves the look of each field so, a tick or an empty box too. */
+  const pieces = (n: PageNode): Set<string> =>
+    new Set([...formXObjects(now.doc, n.resources)].map((ref) => now.doc.decoded(ref)).flatMap((d) => (d instanceof Uint8Array ? [keyOf(d)] : [])));
+  const drawn = new Map(pageTree(now.doc).map((n) => [n.key, pieces(n)] as const));
+  /** Whether words stand in one of a field's boxes that the page itself did not print there, or its look is drawn on the page. */
   const printed = (f: FieldModel): boolean =>
     f.widgets.some((w) => {
       const old = pages.get(w.page);
       const page = old === undefined ? undefined : to.get(old);
       if (old === undefined || page === undefined) return false;
-      const words = inside(page, w.rect);
-      return words !== "" && words !== inside(old, w.rect);
+      const look = lookOf(was.doc, w.ref);
+      return !["", inside(old, w.rect)].includes(inside(page, w.rect)) || (look !== null && drawn.get(page.key)?.has(keyOf(look.data)) === true);
     });
   const written = (f: FieldModel): boolean => f.kind === "text" || f.kind === "combo";
-  return fields.some((f) => written(f) && printed(f)) && fields.every((f) => !written(f) || answerOf(f) === "" || printed(f));
+  const own = new Set(fields.filter(printed));
+  const isWhole = left.size === 0 && !boxLeft(now) && fields.some((f) => written(f) && own.has(f)) && fields.every((f) => !written(f) || answerOf(f) === "" || own.has(f));
+  const stand = new Set((isWhole ? fields : [...own]).map((f) => f.fullName));
+  return (name) => stand.has(name);
 }
