@@ -13,6 +13,12 @@ const WRONG = 5;
 const valueOf = (c: CellModel | undefined): string | null =>
   c === undefined || c.formula !== null || !isFilled(c) ? null : c.input.kind === "text" ? c.input.s.trim() : c.input.kind === "number" ? String(c.input.n) : null;
 
+/** Whether they part the rows into groups of one size, "Table 1" to "Table 6" over four seats each, where whoever is put in moves the others on. */
+function partsRows(held: readonly { readonly row: number; readonly value: string }[]): boolean {
+  const steps = new Set(held.slice(1).map(({ row }, k) => row - (held[k]?.row ?? 0)));
+  return steps.size === 1 && !steps.has(1) && new Set(held.map((h) => h.value)).size === held.length;
+}
+
 interface Stayed {
   readonly col: number;
   /** Lines that had nothing in the column and hold now what stood on their row before. */
@@ -31,7 +37,7 @@ function stayedIn(old: SheetModel, sheet: SheetModel): Stayed[] {
       const value = r === to ? null : valueOf(old.cells.get(r, col));
       return value === null ? [] : [{ row: r, value }];
     });
-    if (held.length < WRONG || held.some(({ row, value }) => valueOf(sheet.cells.get(row, col)) !== value)) return [];
+    if (held.length < WRONG || partsRows(held) || held.some(({ row, value }) => valueOf(sheet.cells.get(row, col)) !== value)) return [];
     const wrong = held.filter(({ row }) => {
       const line = from.get(row);
       return line !== undefined && line !== row && !isFilled(old.cells.get(line, col));

@@ -44,3 +44,13 @@ it("says nothing where the marks went with their lines, where a column counts th
   expect(await findings(book(grown, count), book(LINES, count))).toEqual([]);
   expect(await findings(book(LINES, (row, l) => (row === 4 ? "Yes" : l[2])), book(LINES))).toEqual([]);
 });
+
+it("says nothing of the numbers of tables that stand still while the guests move on a seat, and names words that stand at no such step", async () => {
+  const guests = Array.from({ length: 28 }, (_, k): Line => [`Guest ${101 + k * 3}`, "Upper racks", null]);
+  const more: readonly Line[] = [guests[0] ?? ["", "", null], ["Ines Ode", "Upper racks", null], ...guests.slice(1)];
+  const table = (row: number): string | null => (row % 4 === 2 ? `Table ${(row + 2) / 4}` : null);
+  expect(await findings(book(more, table), book(guests, table))).toEqual([]);
+  const words = ["No nuts", "Comes late", "Brings a cot", "By the door", "No fish", "Leaves at ten"];
+  const word = (row: number): string | null => words[[4, 9, 12, 17, 21, 27].indexOf(row)] ?? null;
+  expect(await findings(book(more, word), book(guests, word))).toEqual([expect.stringContaining("the rows moved and what column C held did not")]);
+});
