@@ -90,6 +90,17 @@ describe("ao check on figures written as text", () => {
       expect(await texts(column(head, ...words)), head).toEqual([]);
   });
 
+  it("leaves the version of a file that is a text beside its label, and names a price that is one", async () => {
+    const cover = (label: string, v: string | number): string => {
+      const s = new XSheet("Cover");
+      s.line(1, 1, [{ v: "The baling book" }]);
+      s.line(3, 1, [{ v: label }, { v }]);
+      return bookFile("Baling.xlsx", [s]);
+    };
+    expect(await texts(cover("Version:", "2.0"), cover("Version:", 1.5))).toEqual([]);
+    expect(await texts(cover("Price of a bale", "2.0"), cover("Price of a bale", 1.5))).toEqual([expect.stringContaining('B3: a text that reads as a number, "2.0"')]);
+  });
+
   it("leaves the numbers of lines and of versions that were made texts, 1.2 beside 1.10", async () => {
     const list = (head: string, as: (n: number) => XCell, ...others: readonly string[]): string => {
       const s = new XSheet("Baling");

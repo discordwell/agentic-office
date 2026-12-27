@@ -25,12 +25,19 @@ const kindOf = (model: WorkbookModel, c: CellModel): Figure => {
   return kind === "date" || kind === "time" ? kind : "number";
 };
 
+/** The label of a version, "2.0", which as a number shows "2". */
+const VERSION = /^\s*(?:version|release|edition|revision|rev|build)\P{L}*$/iu;
+const isVersion = (row: readonly CellModel[], cell: CellModel): boolean => {
+  const label = row.findLast((c) => c.at.col < cell.at.col && isFilled(c))?.input;
+  return label?.kind === "text" && VERSION.test(label.s);
+};
+
 /** The typed texts of a sheet that read as a figure, by their column. A cell whose format is Text holds one on purpose. */
 function textsOf(model: WorkbookModel, sheet: SheetModel): Map<number, Text[]> {
   const all = sheet.cells.rowNumbers().flatMap((r) =>
     sheet.cells.row(r).flatMap((cell): Text[] => {
       const words = cell.formula === null && cell.input.kind === "text" ? cell.input.s : null;
-      const is = words === null || !/\d/u.test(words) || formatKind(codeOf(model, cell)) === "text" ? null : figureIn(words);
+      const is = words === null || !/\d/u.test(words) || formatKind(codeOf(model, cell)) === "text" || isVersion(sheet.cells.row(r), cell) ? null : figureIn(words);
       return is === null || words === null ? [] : [{ cell, words, is }];
     }),
   );
