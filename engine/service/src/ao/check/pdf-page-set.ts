@@ -125,6 +125,14 @@ const OTHER = 0.3;
 /** How many pages on each side of a new one it is compared with. */
 const NEAR = 3;
 
+/** The first line of a page's own text; "" for a short one, which many pages may open with. */
+function opensWith(page: PageModel, runs: ReadonlySet<string>): string {
+  const [first] = page.lines.filter((l) => l.dir === 0 && !l.invisible && !partsOf(l).every((p) => p.text.trim() === "" || runs.has(blank(p.text)))).toSorted((a, b) => a.base - b.base);
+  const words = first?.text.replace(/\s+/gu, " ").trim() ?? "";
+  return words.length < OPENS ? "" : words;
+}
+const OPENS = 20;
+
 /** The pages put into a file, each with the old ones beside it on the same paper. */
 export function newPages(was: PdfRead, now: PdfRead): NewPage[] {
   const { pages } = now.model;
@@ -137,8 +145,11 @@ export function newPages(was: PdfRead, now: PdfRead): NewPage[] {
   const runs = new Set([...count].flatMap(([w, n]) => (n >= RUNS.pages && w.length <= RUNS.letters ? [w] : [])));
   const faces = facesOf(now.doc);
   const sets = pages.map((p) => setOf(p, runs, faces));
+  // An old page with more on it now is no new one.
+  const paired = new Set(pairs.map(([a]) => a));
+  const grown = new Set(was.model.pages.filter((p) => !paired.has(p)).map((p) => opensWith(p, runs)).filter((w) => w !== ""));
   return sets.flatMap((set, at): NewPage[] => {
-    if (kept.has(at) || set === null) return [];
+    if (kept.has(at) || set === null || grown.has(opensWith(set.page, runs))) return [];
     const like = (k: number): PageSet[] => {
       const s = kept.has(k) ? sets[k] : null;
       return s == null || Math.abs(s.wide - set.wide) > 3 || Math.abs(s.high - set.high) > 3 ? [] : [s];

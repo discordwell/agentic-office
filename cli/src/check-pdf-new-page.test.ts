@@ -37,6 +37,14 @@ it("names a new page set with measures of its own that the contents do not list"
   ]);
 });
 
+it("says nothing of an old page that has more on it now", async () => {
+  const last = (...more: readonly string[]): string[] => [words(97, 60, "- Whoever takes the hoist signs."), ...more.map((l, k) => words(97, 90 + 14 * k, l)), words(72, 760, "Yard guide"), words(500, 760, "Page 6")];
+  const of = (page6: string[]): string => written("Yard guide.pdf", drawnPdf([contents(HEADS), ...HEADS.map((h, k) => page(h, k + 2, USUAL)), page6]));
+  const more = ["- Two people stand by, one at the rope and one at the brake of the winch.", "- Loads over half a ton wait for the warden.", "- After dark the lamp on the arm is lit.", "- The chain is oiled when the clocks change.", "- Children stay behind the white line.", "- Wet slings hang in the shed until they are dry.", "- A torn strap goes to the store for a new one.", "- Nothing is left in the air over lunch."];
+  const { text } = await runAo(["check", of(last(...more)), "--against", of(last())], {});
+  expect(text).not.toContain("this new page is not set like");
+});
+
 it("says nothing of a page set as those beside it, nor of one of another document", async () => {
   expect(await said([...HEADS, "Fire"], page("Fire", 6, USUAL))).toEqual([]);
   expect(await said(HEADS, [words(110, 100, "To the members of the club", "B 20"), ...LINES.map((l, k) => words(110, 140 + 18 * k, l, "F 9"))])).toEqual([]);
