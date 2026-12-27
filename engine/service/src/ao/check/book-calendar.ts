@@ -22,6 +22,7 @@ const YEARS = /^YEAR\((?:TODAY|NOW)\(\)\)-YEAR\((?<born>[^()]+)\)$/iu;
 const AGE = /(?<!\p{L})(?:age|aged|how old|alter|âge|edad|leeftijd|alder)(?!\p{L})/iu;
 /** A label that names a day before the weekend means these days themselves: "Friday and Saturday". */
 const NIGHTS = /(?<!\p{L})(?:fri(?:day)?s?|thu(?:rsday)?s?|freitags?|donnerstags?|vendredi|jeudi)(?!\p{L})/iu;
+const BY_YEAR = /(?<!\p{L})(?:(?:this|calendar) year|class(?:es)?|season|jahrgang|saison)(?!\p{L})/iu;
 const [DAY, EPOCH] = [86_400_000, Date.UTC(1899, 11, 30)];
 
 const nodes = (n: FormulaNode): FormulaNode[] => [n, ...childrenOf(n).flatMap(nodes)];
@@ -105,7 +106,7 @@ export function daysOff(model: WorkbookModel, isNew: (c: CellModel) => boolean, 
     const isSeason = nodes(root).some((n) => callOf(n, "CHOOSE")?.args.length === 6);
     if (quarter !== null && of !== undefined && !isSeason) return [{ cell, cells, said: { why: "quarter", seen: `\`${quarter[0]}\` puts March, June and September into the quarter after their own, and December into a fifth`, fix: `Write ROUNDUP(MONTH(${of})/3,0)` } }];
     const born = YEARS.exec(tight)?.groups?.["born"];
-    if (born !== undefined && AGE.test(headOver(cell))) return [{ cell, cells, said: { why: "age", seen: `\`=${t.text}\` counts the years alone, and gives a year too many to all whose birthday is still to come this year`, fix: `Write DATEDIF(${born},TODAY(),"Y")` } }];
+    if (born !== undefined && AGE.test(headOver(cell)) && !BY_YEAR.test(headOver(cell))) return [{ cell, cells, said: { why: "age", seen: `\`=${t.text}\` counts the years alone, and gives a year too many to all whose birthday is still to come this year`, fix: `Write DATEDIF(${born},TODAY(),"Y")` } }];
     const isNights = NIGHTS.test(headOver(cell)) || cell.formula?.refs.some((r) => { const on = r.kind === "cell" ? sheets.get(r.sheet ?? cell.at.sheet) : undefined; return r.kind === "cell" && on !== undefined && NIGHTS.test(wordsBeside(on, { row: r.range.top, col: r.range.left })); }) === true;
     for (const n of nodes(root)) {
       const amiss = (isNights ? null : weekdays(n, t)) ?? monthCut(n, t, cell.at);

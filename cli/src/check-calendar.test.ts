@@ -71,4 +71,6 @@ it("names a month that is cut by its first or its last day", async () => {
 it("names an age that is counted by the years alone", async () => {
   expect(await said("Age", "YEAR(TODAY())-YEAR(A2)")).toEqual(['- sheet "Hires", E2: `=YEAR(TODAY())-YEAR(A2)` counts the years alone, and gives a year too many to all whose birthday is still to come this year. Write DATEDIF(A2,TODAY(),"Y").']);
   expect(await said("Seasons", "YEAR(TODAY())-YEAR(A2)")).toEqual([]);
+  for (const head of ["Age this year", "Age class"]) expect(await said(head, "YEAR(TODAY())-YEAR(A2)")).toEqual([]);
+  expect(await said("Age in years", "YEAR(TODAY())-YEAR(A2)")).toHaveLength(1);
 });
