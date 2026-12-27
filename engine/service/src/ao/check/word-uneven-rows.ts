@@ -21,6 +21,8 @@ interface Table {
   readonly columns: number;
   readonly rows: number;
   readonly uneven: readonly Uneven[];
+  /** Whether its rows count the same columns, though the list of its widths has another number: Word goes by the rows. */
+  readonly even: boolean;
 }
 
 function outside(n: Named, row: WRow): number {
@@ -53,7 +55,7 @@ function tablesIn(doc: OpenDocument): Table[] {
     });
     const name = rows.map(({ row }) => row.cells.map((c) => allWords(n, c.at)).filter((w) => w !== "").join(" | ")).find((w) => w !== "") ?? "";
     const over = paras.findLast((p) => p.para.at < t.at && !p.cell && p.said !== "")?.said ?? "";
-    return grid.length === 0 ? [] : [{ name, over, columns: grid.length, rows: rows.length, uneven }];
+    return grid.length === 0 ? [] : [{ name, over, columns: grid.length, rows: rows.length, uneven, even: rows.length > 1 && new Set(rows.map((r) => r.counts)).size === 1 }];
   });
 }
 
@@ -64,7 +66,7 @@ export const isUneven = (doc: OpenDocument): boolean => tablesIn(doc).some((t) =
 
 export function unevenRows(was: OpenDocument | null, now: OpenDocument): Finding[] {
   const all = tablesIn(now);
-  const uneven = all.filter((t) => t.uneven.length > 0);
+  const uneven = all.filter((t) => t.uneven.length > 0 && !t.even);
   if (uneven.length === 0) return [];
   const old = was === null ? [] : tablesIn(was);
   return uneven.flatMap((t): Finding[] => {

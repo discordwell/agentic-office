@@ -46,4 +46,7 @@ it("says nothing of a cell that spans two columns for real, of empty columns bes
   expect(await lines(week(beside), plain)).toEqual([]);
   const odd = (word: string): string => week(rooms("Monday", NINE, [["10:00"], [word, 2], ["Sails"]]));
   expect(await lines(odd("Barges"), odd("Gigs"))).toEqual([]);
+  // Word lays a table by its rows, whatever the list of its widths says.
+  const pasted = rooms("Monday", NINE, TEN).replace('<w:gridCol w:w="2000"/>'.repeat(3), '<w:gridCol w:w="4000"/><w:gridCol w:w="2000"/>');
+  expect(await lines(week(pasted), week(rooms("Tuesday", NINE)))).toEqual([]);
 });
