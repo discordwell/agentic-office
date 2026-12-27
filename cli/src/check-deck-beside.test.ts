@@ -134,4 +134,8 @@ it("names words put on a picture in a filled box where the others stand on the p
     '- slide 1 "What we fire": "Cooled by morning" stands in a filled box on the picture, where the words on it stood on the picture itself. Take the fill off, and set the words in a colour that reads on the picture.',
   ]);
   expect(await said(deck(more), deck())).toEqual([]);
+  // Words that stood there get a ground to be read on, and a pin has one.
+  const filledIn = (p: GPiece): GPiece => ({ ...p, fill: { rgb: "FFFFFF" } }) as GPiece;
+  expect(await said(deck(filledIn(more)), deck(more))).toEqual([]);
+  expect(await said(deck({ ...filledIn(boxOf("Pin", 4, "3")), geom: "ellipse", box: box(4, 4, 0.5, 0.5) } as GPiece), deck())).toEqual([]);
 });

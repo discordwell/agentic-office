@@ -187,14 +187,18 @@ const over = (p: Frame, on: Frame): number => {
 /** A colour that lets nothing through. */
 const solid = ({ fill }: PieceModel): boolean => typeof fill === "object" && !("mods" in fill && fill.mods.some((m) => m.startsWith("alpha")));
 
-/** Words that stand on a picture in a filled box of their own, where words on it stood on the picture itself. */
+/** Letters of a sign at most, "3", which has its ground as a pin on a map has. */
+const SIGN = 3;
+
+/** New words that stand on a picture in a filled box of their own, where words on it stood on the picture itself. */
 function boxed(at: string, was: SlideModel, now: SlideModel): Finding[] {
   const onPicture = (s: SlideModel): PieceModel[] => {
     const pictures = every(s.pieces).filter((p) => p.kind === "picture");
     return every(s.pieces).filter((p) => p.kind !== "picture" && pieceWords(p) !== "" && pictures.some((q) => over(p.box, q.box) >= ON));
   };
   const before = onPicture(was);
-  const put = before.length === 0 || before.some(filled) ? [] : onPicture(now).filter(solid);
+  const stood = new Set(before.map(pieceWords));
+  const put = before.length === 0 || before.some(filled) ? [] : onPicture(now).filter((p) => solid(p) && !stood.has(pieceWords(p)) && pieceWords(p).length > SIGN);
   if (put.length === 0) return [];
   const one = put.length === 1;
   return [{
