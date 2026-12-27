@@ -132,4 +132,41 @@ describe("ao check on a workbook whose rows or columns moved and left its formul
     ];
     expect(await findings(book(shares("Dory", "Skiff", "Gig", "Punt")), book(shares("Skiff", "Gig", "Punt")))).toEqual([]);
   });
+
+  describe("where what reads a list by its place stayed", () => {
+    /** A log of a meter under its heading, a reading a day, and a sheet that reads some of it. */
+    const log = (days: readonly number[], ...lines: readonly Row[]): string => {
+      const [s, now] = [new XSheet("Log"), new XSheet("Now")];
+      for (const x of [s, now]) x.cols.push({ min: 1, max: 3, width: 24 });
+      s.line(1, 1, [{ v: "Day" }, { v: "Meter" }]);
+      for (const [k, d] of days.entries()) s.line(k + 2, 1, [{ v: d, s: DAY }, { v: 9000 + (d - 48_000) * 7 }]);
+      lines.forEach((cells, k) => now.line(k + 1, 1, [...cells]));
+      return bookFile("Log.xlsx", [s, now]);
+    };
+    const DAY = { numFmt: "dd/mm/yyyy" };
+    const DAYS = [48_050, 48_040, 48_030, 48_020, 48_010];
+    const read = (what: string, f: string): Row => [{ v: what }, { f, v: 9350 }];
+    const stuck = async (now: string, old: string): Promise<string[]> => (await findings(now, old)).filter((l) => l.includes("read other cells") || l.includes("reads other cells"));
+
+    it("says nothing of the last entry of a log that gets its newest on top, nor of months of which the first went as another came", async () => {
+      const latest = [read("Last reading", "Log!B2"), read("Since the one before", "Log!B2-Log!B3")];
+      expect(await stuck(log([48_060, ...DAYS], ...latest), log(DAYS, ...latest))).toEqual([]);
+      expect(await stuck(log([48_070, 48_060, ...DAYS], ...latest), log(DAYS, ...latest))).toEqual([]);
+      const [months, last] = [DAYS.toReversed(), [read("Last month", "Log!B6"), read("Change", "Log!B6-Log!B5")]];
+      expect(await stuck(log([...months.slice(1), 48_060], ...last), log(months, ...last))).toEqual([]);
+      expect(await stuck(log([...months.slice(2), 48_060, 48_070], ...last), log(months, ...last))).toEqual([]);
+    });
+
+    it("names what reads one entry that it calls by its day, and what reads a list that a row came into elsewhere or with no order", async () => {
+      const [first] = DAYS;
+      const called: Row = [{ v: first ?? 0, s: DAY }, { f: "Log!B2", v: 9350 }];
+      expect(await stuck(log([48_060, ...DAYS], called), log(DAYS, called))).toEqual([
+        '- sheet "Now", B1: its formula reads other cells than before: rows moved and `=Log!B2` stayed as it was, while what it read in Log!B2 stands in Log!B3 now. Make it read the cells it read before.',
+      ]);
+      const fourth = read("Reading before the repair", "Log!B4");
+      expect(await stuck(log([48_050, 48_045, 48_040, 48_030, 48_020, 48_010], fourth), log(DAYS, fourth))).toHaveLength(1);
+      expect(await stuck(log([48_005, ...DAYS], fourth), log(DAYS, fourth))).toHaveLength(1);
+      expect(await stuck(log(DAYS.slice(1), fourth), log(DAYS, fourth))).toHaveLength(1);
+    });
+  });
 });

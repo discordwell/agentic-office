@@ -110,6 +110,33 @@ export function movedOut(x: Sheets, on: SheetModel, r: Area, totals = true): Sta
   return { at: { top, left, bottom, right }, moved: down === null ? "columns" : beside === null ? "rows" : "rows and columns" };
 }
 
+/** Rows of a list by whose order it is known which end is the newest, and those looked at. */
+const ORDERED = 3;
+const ENTRIES = 60;
+/**
+ * Whether an entry left its place as its list went on by its days or numbers: newer ones came in on top, right under
+ * the heading, or as many came in last as went out first. What reads the first or the last entry stays on its place then.
+ */
+export function wentOn(x: Sheets, on: SheetModel, { top: row, left, right }: Area, { at, moved }: Stands): boolean {
+  const [is, { now }] = [x.now.get(on), x.rows(on)];
+  const col = on.cells.row(row).find(isFilled)?.at.col ?? 0;
+  const by = at.top - row;
+  if (is === undefined || moved !== "rows" || left !== right || at.top !== at.bottom || by === 0) return false;
+  const numberAt = (s: SheetModel, r: number): number | null => { const v = s.cells.get(r, col)?.input; return v?.kind === "number" ? v.n : null; };
+  const [end, first] = [{ row }, { row }];
+  while (row - first.row < ENTRIES && numberAt(on, first.row - 1) !== null) first.row--;
+  while (end.row - first.row < ENTRIES && numberAt(on, end.row + 1) !== null) end.row++;
+  const [from, to] = [first.row, end.row];
+  /** Whether all rows down to `last` hold a number, none under the next one's, or none over it where `way` is -1. */
+  const runs = (s: SheetModel, last: number, way: 1 | -1): boolean => {
+    const all = Array.from({ length: last - from + 1 }, (_, k) => numberAt(s, from + k));
+    return all.every((n, k) => n !== null && (k === 0 || ((all[k - 1] ?? 0) - n) * way >= 0)) && all[0] !== all.at(-1);
+  };
+  if (numberAt(on, row) === null || to - from + 1 < ORDERED) return false;
+  if (by > 0) return from > 1 && now.get(from - 1) === from - 1 && now.get(from) === from + by && runs(on, to, 1) && runs(is, from + by, 1);
+  return to - from < ENTRIES && now.get(from - by) === from && numberAt(is, to + 1) === null && runs(on, to, -1) && runs(is, to, -1);
+}
+
 interface Stuck {
   readonly cell: CellModel;
   readonly read: Area;
@@ -133,6 +160,9 @@ function readBy(ref: FormulaRef): { readonly sheet: SheetKey | null; readonly ar
   }
 }
 
+/** The words or the number typed in a cell; null for none. */
+const typedIn = (c: CellModel): string | null => (c.formula === null && isFilled(c) ? JSON.stringify(c.input) : null);
+
 type Where = (on: SheetModel, r: Area) => Stands | null;
 /** `movedOut`, worked out once for a range that many formulas read. */
 function whereStands(x: Sheets): Where {
@@ -150,6 +180,12 @@ function whereStands(x: Sheets): Where {
 function stuckIn(x: Sheets, s: SheetModel, to: SheetModel, where: Where): Stuck[] {
   const byKey = new Map(x.was.sheets.map((o) => [o.key, o] as const));
   const { now } = x.rows(s);
+  /** Whether a formula of a row that stayed reads one cell by its place in a list, and nothing beside it names the entry that stood there. */
+  const readsPlace = (r: number, on: SheetModel, read: Area, stands: Stands): boolean => {
+    if (now.get(r) !== r || read.top !== read.bottom || !wentOn(x, on, read, stands)) return false;
+    const held = new Set(on.cells.row(read.top).flatMap((c) => typedIn(c) ?? []));
+    return !s.cells.row(r).some((c) => held.has(typedIn(c) ?? ""));
+  };
   return s.cells.rowNumbers().flatMap((r) => {
     const row = now.get(r);
     if (row === undefined || !sameRow(x, s, to, r, row)) return [];
@@ -161,7 +197,7 @@ function stuckIn(x: Sheets, s: SheetModel, to: SheetModel, where: Where): Stuck[
         const on = read === null ? undefined : byKey.get(read.sheet ?? s.key);
         if (read === null || on === undefined) continue;
         const stands = where(on, read.area);
-        if (stands !== null) return [{ cell, read: read.area, stands, on: on === s ? null : { was: on.name, is: x.now.get(on)?.name ?? on.name } }];
+        if (stands !== null && !readsPlace(r, on, read.area, stands)) return [{ cell, read: read.area, stands, on: on === s ? null : { was: on.name, is: x.now.get(on)?.name ?? on.name } }];
       }
       return [];
     });
