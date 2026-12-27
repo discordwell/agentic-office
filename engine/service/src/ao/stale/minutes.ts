@@ -19,6 +19,10 @@ const NEXT = new RegExp(`(?<!\\p{L})(?:next|nächste[nrs]?|prochaine?)\\s+(?:(?!
 /** Another meeting than this one. */
 const OTHER = /(?<!\p{L})(?:next|last|previous|earlier|nächste\p{L}*|letzte\p{L}*|vorige\p{L}*|prochaine?|dernière?|précédente?)(?!\p{L})/iu;
 const AGREED = /(?<!\p{L})(?:agreed|approved|accepted|confirmed|signed|adopted|taken as read|genehmigt|angenommen|approuvée?s?|adoptée?s?)(?!\p{L})/iu;
+/** "Karl Wren sends them out, as agreed" agrees no minutes. */
+const AS_AGREED = /(?<!\p{L})as agreed(?!\p{L})/giu;
+/** What stands before the day of a meeting back to its name or to a verb that sets it: "the offer of 12 February" is no such day. */
+const SET = new RegExp(`(?:^|[:|–-]|(?<!\\p{L})(?:${MEETING}|is|be|held|place|set|fixed|again|meets?|ist|findet|est|lieu))(?:[^\\p{L}]|(?<!\\p{L})(?:on|at|for|the|am|um|den|le|à|\\p{L}+(?:day|tag|di)|mittwoch|mon|tues?|wed|thu(?:rs)?|fri|sat|sun)(?!\\p{L}))*$`, "iu");
 const PRESENT = /^\s*(?:present|attendees|in attendance|attending|attended|anwesend|anwesende|teilnehmer\p{L}*|présents?)(?!\p{L})\s*(?:[:|\t–-]|$)/iu;
 const APOLOGIES = /^\s*(?:apologies(?: for absence| received(?: from)?)?|absent|absentees|not present|entschuldigt|abwesend|excusés?|absents?)(?!\p{L})\s*(?:[:|\t–-]|$)/iu;
 const CLOSED = /(?<!\p{L})(?:closed|ended|finished|concluded|adjourned|endete|schloss|geschlossen|levée)(?!\p{L})/iu;
@@ -83,13 +87,13 @@ function offIn(places: readonly Place[], last: Own | null, olds: ReadonlyMap<str
     if (date === null || !(NEXT.test(p.text) || (under?.kind === "head" && NEXT.test(under.text) && p.kind !== "head")) || AGREED.test(p.text)) return [];
     const from = NEXT.exec(p.text)?.index ?? 0;
     const [d, ...more] = datesIn(p.text).filter((x) => x.at >= from);
-    if (d === undefined || more.length > 0 || d.days.some((x) => x.d === null)) return [];
+    if (d === undefined || more.length > 0 || d.days.some((x) => x.d === null) || !SET.test(p.text.slice(0, d.at))) return [];
     const isLater = d.days.some((x) => x.y === null) ? !sameDate(d, date) : count(d) > count(date);
     return isLater ? [] : [{ place: p, kind: "next", at: d.at, shows: d.text, seen: `the next meeting is on "${d.text}", and these minutes are of ${said(date)}` }];
   });
   const agreed = all.flatMap((p): MinuteOff[] => {
     const under = all[all.indexOf(p) - 1];
-    if (date === null || own.top.indexOf(p) === 0 || !AGREED.test(p.text) || !(/minutes|protokoll|procès/iu.test(p.text) || (under !== undefined && MINUTES.test(under.text)))) return [];
+    if (date === null || own.top.indexOf(p) === 0 || !AGREED.test(p.text.replace(AS_AGREED, "")) || !(/minutes|protokoll|procès/iu.test(p.text) || (under !== undefined && MINUTES.test(under.text)))) return [];
     const [d, ...more] = datesIn(p.text);
     if (d === undefined || more.length > 0 || d.days.some((x) => x.d === null)) return [];
     if (sameDate(d, date)) return [{ place: p, kind: "agreed", at: d.at, shows: d.text, seen: `the minutes of "${d.text}" are agreed at the meeting of that very day, ${said(date)}` }];

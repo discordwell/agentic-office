@@ -41,6 +41,9 @@ it("says nothing of minutes that were brought on in every place", async () => {
 it.each([
   [{ next: MAY.next }, 'the next meeting is on "9 June 2031", and these minutes are of 9 June 2031'],
   [{ next: "The next meeting is on Tuesday 13 May 2031." }, 'the next meeting is on "13 May 2031", and these minutes are of 9 June 2031'],
+  [{ next: "Next meeting of the committee: Tue 13 May 2031" }, 'the next meeting is on "13 May 2031", and these minutes are of 9 June 2031'],
+  [{ next: "The next meeting will be held at 19:00 on Tuesday, 13 May 2031." }, 'the next meeting is on "13 May 2031", and these minutes are of 9 June 2031'],
+  [{ next: "Tuesday 13 May 2031 at 19:00" }, 'the next meeting is on "13 May 2031", and these minutes are of 9 June 2031'],
   [{ agreed: MAY.agreed }, 'the minutes of "14 April 2031" are agreed here, as they were on 12 May 2031 already, and these are of 9 June 2031'],
   [{ agreed: "The minutes of 9 June 2031 were agreed." }, 'the minutes of "9 June 2031" are agreed at the meeting of that very day, 9 June 2031'],
   [{ apologies: MAY.apologies }, '"Marta Lind" is among those present and among the apologies'],
@@ -52,6 +55,9 @@ it.each([
 it.each([
   [{ next: "The next meeting is on Monday 14 July at 19:00." }],
   [{ next: "There is no next meeting before the winter." }],
+  [{ next: "The next meeting takes up the offer of 13 May 2031 for the slip." }],
+  [{ next: "Tove Berg brings the offer of 13 May 2031 for the slip." }],
+  [{ closed: "Karl Wren sends the minutes of 9 June 2031 to all members, as agreed." }],
   [{ agreed: "The minutes of 14 April 2031 and of 12 May 2031 were agreed." }],
   [{ apologies: "Apologies: Tove Berg, Marta Lind (from 20:00)" }],
   [{ held: "Held on Monday 9 June 2031 at 11:00 in the oar loft", closed: "The meeting closed at 1:15." }],
