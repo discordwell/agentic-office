@@ -97,3 +97,10 @@ it("takes no dates for times, and no table that was turned into another", async 
   expect(await said(dates("08.03"), dates("10.03"))).toEqual([]);
   expect(await said(parts({ 1: "09.30–10.00", 2: "09.30–10.00", 3: "09.30–10.00", 4: "10.00–10.30", 5: "10.00–10.30" }), parts({}))).toEqual([]);
 });
+
+it("says nothing of the stages of a plan put in another order with their days, and names one whose days were changed there", async () => {
+  const stages = [["Slates", "Tove Berg", "1 March 2027", "12 March 2027"], ["Boards", "Per Strand", "15 March 2027", "9 April 2027"], ["Doors", "Tove Berg", "12 April 2027", "30 April 2027"], ["Paint", "Per Strand", "3 May 2027", "7 May 2027"]] as const;
+  const plan = (order: readonly number[], last = "7 May 2027"): string => day(table([["Stage", "Who", "From", "To"], ...order.map((k) => [...(stages[k] ?? []).slice(0, 3), k === 3 ? last : (stages[k]?.[3] ?? "")])]));
+  expect(await said(plan([0, 1, 3, 2]), plan([0, 1, 2, 3]))).toEqual([]);
+  expect(await said(plan([0, 1, 3, 2], "14 May 2027"), plan([0, 1, 2, 3]))).toEqual([expect.stringContaining(`"Doors" begins on 12 April 2027, before "Paint" above it ends on 14 May 2027, where`), expect.stringContaining(`"Paint" begins on 3 May 2027, and "Boards" above it ends on 9 April 2027, where`)]);
+});

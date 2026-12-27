@@ -75,7 +75,9 @@ export function undaysIn(before: readonly Place[], after: readonly Place[]): Unt
     const own = olds.get(table) ?? [];
     if (own.length === 0 || own.length > LIST || rows.length > LIST || own.map((r) => r.text).join("\n") === rows.map((r) => r.text).join("\n")) return [];
     const [had, has] = [stagesOf(own), stagesOf(rows)];
-    return [...unlongIn(had.flatMap((s) => s ?? []), has.flatMap((s) => s ?? [])), ...unjoinedIn(had, has)];
+    // The same rows in another order, by who does each, keep their days.
+    const texts = (all: readonly Place[]): string => all.map((r) => r.text).sort().join("\n");
+    return [...unlongIn(had.flatMap((s) => s ?? []), has.flatMap((s) => s ?? [])), ...(texts(own) === texts(rows) ? [] : unjoinedIn(had, has))];
   });
 }
 
