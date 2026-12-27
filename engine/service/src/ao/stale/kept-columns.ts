@@ -144,7 +144,6 @@ function turnedIn(was: Table, now: Table): ColumnOff[] {
 const isCounted = (t: Table): boolean => t.heads.some((_, k) => t.body.every((p, i) => Number(BARE.exec(cellOf(p, k))?.[1]) === i + 1));
 /** A new row, or one whose day was changed, that stands out of the order of the days. */
 function orderUnkept(was: Table, now: Table): ColumnOff[] {
-  if (isCounted(now)) return [];
   for (let k = 0; k < was.heads.length; k++) {
     const old = daysIn(was, k);
     if (old.length < IN_ORDER || !was.body.every((p) => ONLY_DAY.test(cellOf(p, k))) || new Set(old).size < IN_ORDER) continue;
@@ -156,7 +155,7 @@ function orderUnkept(was: Table, now: Table): ColumnOff[] {
     if (fresh.size > 2 || !kept.every((n, i) => i === 0 || ((n ?? 0) - (kept[i - 1] ?? 0)) * way >= 0)) return [];
     const at = is.findIndex((n, i) => fresh.has(now.body[i] as Place) && ((i > 0 && ((n ?? 0) - (is[i - 1] ?? 0)) * way < 0) || (i < is.length - 1 && ((is[i + 1] ?? 0) - (n ?? 0)) * way < 0)));
     const [place, before, after] = [now.body[at], now.body[at - 1], now.body[at + 1]];
-    if (place === undefined) return [];
+    if (place === undefined || (isCounted(now) && !was.body.some((p) => p.id === place.id))) return [];
     const isLate = before !== undefined && ((is[at] ?? 0) - (is[at - 1] ?? 0)) * way < 0;
     return [{ kind: "order", place, column: k, shows: cellOf(place, k), seen: `the rows stood in the order of their days ${underSaid(now, k)}, and "${cellOf(place, k)}" stands ${isLate ? "after" : "before"} "${cellOf((isLate ? before : after) ?? place, k)}" now` }];
   }
