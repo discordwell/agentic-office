@@ -38,3 +38,7 @@ it("names one in a line that was changed beside it, and none in a line nobody to
 it.each(["36 minutes = 0.6 h a day", "90 minutes (1.30 hours) a day", "4 minutes = 0.0667 h", "a shift of 50 minutes (1 hour)", "fill it to 3/4 inch (2 cm)", "2 weeks (10 days) of rest", "a pint (1 pint/500 ml) of oil", "3 ft (1 m) of hose", "1½ hours (90 minutes) a day"])("says nothing of %s", async (line) => {
   expect(await said(`The pump needs ${line}.`)).toEqual([]);
 });
+
+it.each(["2 hours (15 minutes of it for questions)", "8 m (30 cm more than the old one) of hose", "3 hours (90 minutes for families) a day"])("takes what is told of a part or a difference in brackets for no conversion: %s", async (line) => {
+  expect(await said(`The pump needs ${line}.`)).toEqual([]);
+});

@@ -37,7 +37,9 @@ function wrongIn(text: string): Omit<Misconverted, "place" | "had">[] {
     if (off <= (isOwn && EQUALS.test(between) ? STRICT : LOOSE)) return [];
     const [n = 0] = turned(a, b);
     const to = b.at + b.text.length;
-    return [{ at: a.at, shows: text.slice(a.at, between.includes("(") && text[to] === ")" ? to + 1 : to), from: a.text, makes: `${plain(n, Math.max(b.digits, n < 10 ? 2 : 0))}${b.name}` }];
+    // "2 hours (15 minutes of it for questions)" tells of a part.
+    if (between.includes("(") && text[to] !== ")") return [];
+    return [{ at: a.at, shows: text.slice(a.at, between.includes("(") ? to + 1 : to), from: a.text, makes: `${plain(n, Math.max(b.digits, n < 10 ? 2 : 0))}${b.name}` }];
   });
 }
 
