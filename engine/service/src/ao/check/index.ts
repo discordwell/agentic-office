@@ -114,5 +114,6 @@ export { oldStops, type OldStop } from "./word-old-stops.ts";
 export { deckProse, smallStarts, wordProse, type SmallStart } from "./small-starts.ts";
 export { emptyBetween, type EmptyPage } from "./word-empty-pages.ts";
 export { headlessTables } from "./word-bare-table.ts";
+export { closedGaps } from "./word-closed-gaps.ts";
 export { isUneven, unevenRows } from "./word-uneven-rows.ts";
 export { outOfOrder as listOrderIn } from "./list-order.ts";
