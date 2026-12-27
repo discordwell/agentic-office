@@ -1,12 +1,12 @@
 // What a script's source leaves in a text: Markdown's marks, "**Bring a rope**" or "## Fees", the codes of a program,
 // "Pier A\nPier B" or "Larch &amp; Lowe", the way a program writes a value out for itself, "['Larch', 'Lowe']" or
 // "datetime.date(2026, 1, 5)", the midnight it gives a day that has no time, "2026-01-05 00:00:00", its word for no
-// value, "nan", in a cell, and a figure as it holds one, "12.700000000000001". "None" and "**" beside a figure are a
+// value, "nan", in a cell, a figure as it holds one, "12.700000000000001", and a place it never filled in, "{name}". "None" and "**" beside a figure are a
 // writer's own. So does the mark ao's own text of a Word file starts a line with, "[Title] The year" (word-markup.ts).
 // And letters that it read in the wrong encoding (garbled.ts).
 import { garbledIn } from "./garbled.ts";
 
-export type MarkupKind = "markdown" | "codes" | "values" | "midnights" | "empty" | "emptied" | "style" | "garbled" | "digits";
+export type MarkupKind = "markdown" | "codes" | "values" | "midnights" | "empty" | "emptied" | "style" | "garbled" | "digits" | "places";
 export interface Markup {
   readonly kind: MarkupKind;
   /** The words that show it. */
@@ -49,6 +49,13 @@ const OTHER_TIME = /(?<![\d-])\d{4}-\d{2}-\d{2}[ T](?!00:00:00)\d{2}:\d{2}:\d{2}
 const NO_VALUE = /^(?:[£$€¥]\s?)?(?:nan|NaN)(?:\s?%)?$|^(?:NaT|<NA>|undefined|null|Unnamed: \d+)$/u;
 /** A sum to the last digit a program holds it by, "12.700000000000001", but pi, and the ".0" it puts behind a whole amount, "£1200.0": a writer who sets one decimal parts the thousands. */
 const DIGITS = [/(?<![\d.,])(?!3\.14159|2\.71828)[£$€¥]?\d[\d,]*\.\d{12,17}(?![\d.])%?/gu, /[£$€¥]\s?\d{4,}\.0(?![\d.,]*\d)(?!\s?\p{L})/gu];
+/** A place that a script was to fill in, "{name}", "${owner}", "{fee:,.2f}", "%s" or "%(name)s", and its word for nothing where one was, "£NaN", "Dear None". */
+const PLACES = [
+  /(?<![{\w\\^_])\$?\{(?:[a-z_]\w{2,}(?:\.[a-z_]\w*|\[[^[\]{}]{1,30}\])*(?:![rsa])?(?::[^{}\s]{1,8})?|[a-z_]\w*:[,.\d]*[a-z%])\}(?![}@])/gu,
+  /(?<![\w%])(?<!\d\s)%(?:\([a-z_][\w ]*\)[sd]|s|\.\df)(?![\p{L}\p{N}])/gu,
+  /(?:[£$€¥]\s?|(?<!\p{L})[Dd]ear )(?:nan|NaN|None|undefined|null)(?!\p{L})/gu,
+  /(?:(?<!\p{L})(?:to|for|by|from|with|and)|:) (?:undefined|NaN|NaT|(?<=: )nan)(?=[,.;)]|\s*$| (?:for|on|to|by|from|and|of|in|at)(?!\p{L}))/gu,
+];
 /** A path, whose parts begin with a backslash. */
 const PATH = /\p{L}:\\|\\\\/u;
 /** What a text is about that shows such marks on purpose. */
@@ -63,9 +70,9 @@ export const aboutMarkup = (text: string): boolean => ABOUT.test(text);
 export const lessTimes = <M extends Markup>(marks: readonly M[], texts: readonly string[]): readonly M[] =>
   marks.some((m) => m.kind === "midnights") && texts.some((t) => OTHER_TIME.test(t)) ? marks.filter((m) => m.kind !== "midnights") : marks;
 
-/** Whether a mark is the old file's own, by the marks that it had: the same words, or one of a kind that its owner goes on with in other words, a template's line or a day of an export. */
+/** Whether a mark is the old file's own, by the marks that it had: the same words, or one of a kind that its owner goes on with in other words, a template's line or place or a day of an export. */
 export const isOwnMark = (m: Markup, had: readonly Markup[]): boolean =>
-  had.some((h) => h.words === m.words || (h.kind === m.kind && (m.kind === "style" || m.kind === "midnights")));
+  had.some((h) => h.words === m.words || (h.kind === m.kind && (m.kind === "style" || m.kind === "midnights" || m.kind === "places")));
 
 /** Every such mark of one text; `cell`: the text is all that a cell holds. */
 export function markupOf(text: string, cell: boolean): Markup[] {
@@ -79,5 +86,6 @@ export function markupOf(text: string, cell: boolean): Markup[] {
     ...of("digits", shown(text, DIGITS)),
     ...of("empty", cell && NO_VALUE.test(text) ? [text] : []),
     ...of("garbled", garbledIn(text)),
+    ...of("places", shown(text, PLACES)),
   ];
 }
