@@ -67,12 +67,14 @@ export function runningApart({ was, now }: PdfLook): Finding[] {
     });
     const found = apart(old, places);
     if (found === null) return [];
+    // Pages in a row may be a part of their own, as the winter's prices behind the summer's.
+    const isPart = found.put.length > 1 && (found.put.at(-1) ?? 0) - (found.put[0] ?? 0) === found.put.length - 1;
     return [
       {
         key: `running apart ${old}`,
         at: pagesSaid(found.left),
         seen: `the ${r.line.row === "top" ? "header" : "footer"} still reads ${found.old}, where on ${pagesSaid(found.put)} it reads ${found.new} now, and it was the same on all of them`,
-        fix: "Write it alike on every page",
+        fix: `Write it alike on every page${isPart ? `, unless ${pagesSaid(found.put)} are a part with a ${r.line.row === "top" ? "header" : "footer"} of its own` : ""}`,
         rank: 1,
       },
     ];

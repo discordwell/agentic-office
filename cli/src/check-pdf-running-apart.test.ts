@@ -30,6 +30,13 @@ it("names the pages whose footer kept the old words where others got new ones", 
   ]);
 });
 
+it("leaves it where the pages with the new words stand in a row, as a part of their own does", async () => {
+  expect(await findings(four(() => HEAD, (n) => FOOT(n > 2 ? 3 : 2, n)))).toEqual([
+    expect.stringMatching(/^- pages 1 and 2: the footer still reads .* Write it alike on every page, unless pages 3 and 4 are a part with a footer of its own\.$/u),
+  ]);
+  expect(await findings(four(() => HEAD, (n) => FOOT(n === 4 ? 3 : 2, n)))).toEqual([expect.stringMatching(/ Write it alike on every page\.$/u)]);
+});
+
 it("says nothing where every page got the new words, where a line was filled in or stamped, or where chapters got headers of their own", async () => {
   expect(await findings(four(() => HEAD, (n) => FOOT(3, n)))).toEqual([]);
   expect(await findings(four((n) => (n === 2 ? `${HEAD}: Hesper` : HEAD), (n) => FOOT(2, n)))).toEqual([]);
