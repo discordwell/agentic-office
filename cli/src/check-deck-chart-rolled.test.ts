@@ -4,7 +4,7 @@ import { afterEach, expect, it } from "vitest";
 import { box, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
-import { smallDeck, titleOf } from "./testing/small-deck.ts";
+import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 
 afterEach(removeCopies);
 
@@ -50,4 +50,20 @@ it("names the chart that draws another figure than its own column now", async ()
 
 it("names the chart that stayed where the table moved on", async () => {
   expect(await said(deck([SUMMER, AUTUMN], [SPRING, SUMMER]))).toEqual([expect.stringMatching(/North is 12\.4 in the chart and £13\.2m in /u)]);
+});
+
+it("holds neither the chart nor a sentence against a column that gives another thing now", async () => {
+  const yards = (head: string, told: readonly string[]): Uint8Array =>
+    smallDeck("Yards", [
+      { layout: "Title Only", pieces: [titleOf("What the yards took in"), boxOf("Says", 1.6, "North took in £2,100 on 90 days"), { kind: "chart", name: "Drawn", box: box(1, 3, 7, 3), chart: 0, alt: "Takings by yard" }] },
+      { layout: "Title Only", pieces: [titleOf("Yard by yard"), { kind: "table", name: "Takings", box: box(1, 1.6, 7, 2), rows: [["Yard", "Days", head], ...YARDS.map((yard, k) => [yard, ["90", "64", "48"][k] ?? "", told[k] ?? ""])] }] },
+    ], [], [{ title: "", categories: [...YARDS], series: [{ name: "Taken 2030", values: [2100, 1120, 980] }] }]);
+  const old = written("Yards, as it was.pptx", yards("Taken 2030", ["£2,100", "£1,120", "£980"]));
+  const lines = async (now: Uint8Array): Promise<string[]> =>
+    (await runAo(["check", written("Yards.pptx", now), "--against", old], { PATH: "" })).text.split("\n").filter((l) => /it drew the table's figures|it still says/u.test(l));
+  expect(await lines(yards("Taken a day", ["£23", "£18", "£20"]))).toEqual([]);
+  expect(await lines(yards("Taken 2031", ["£2,300", "£1,180", "£990"]))).toEqual([
+    expect.stringContaining("North is 2100 in the chart and £2,300 in slide 2, and so for 2 more values."),
+    expect.stringContaining('it still says "£2,100", where slide 2 now says "£2,300".'),
+  ]);
 });

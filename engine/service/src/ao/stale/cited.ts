@@ -5,6 +5,7 @@ import { datesIn } from "./dates.ts";
 import { figuresIn, sameFigure, stem, telling, worthOf, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
 import { APART, inQuotes, tellsPast } from "./standing.ts";
+import { turnedIn } from "./table-columns.ts";
 
 export interface Cited {
   readonly place: Place;
@@ -52,6 +53,7 @@ function movedIn(before: readonly Place[], after: readonly Place[]): Moved[] {
   for (const p of before) if (p.cells !== undefined && p.table !== undefined && p.drawn === undefined && !heads.has(p.table)) heads.set(p.table, p.cells);
   const columns = Map.groupBy(after.filter((p) => p.cells !== undefined && p.drawn === undefined), (p) => p.table ?? "");
   const names = Map.groupBy(before.filter((p) => p.cells !== undefined && p.drawn === undefined), (p) => `${p.table ?? ""}|${(p.cells?.[0] ?? "").trim()}`);
+  const isTurned = turnedIn(before, after);
   return before.flatMap((was): Moved[] => {
     const is = now.get(was.id);
     if (was.cells === undefined || is?.cells === undefined || is.text === was.text || is.cells.length !== was.cells.length) return [];
@@ -61,7 +63,7 @@ function movedIn(before: readonly Place[], after: readonly Place[]): Moved[] {
     return was.cells.flatMap((c, k): Moved[] => {
       const [old, own] = [only(c), only(is.cells?.[k])];
       const [row, under] = at(k);
-      if (k === 0 || old === null || own === null || old.n === own.n || !isName(row)) return [];
+      if (k === 0 || old === null || own === null || old.n === own.n || !isName(row) || isTurned(was, is, k)) return [];
       // The same figure in the row or its column yet: the words may give that one.
       if (is.cells?.some((x) => only(x)?.n === old.n) === true || (columns.get(is.table ?? "") ?? []).some((p) => only(p.cells?.[k])?.n === old.n)) return [];
       return [{ row, under, was: old, now: (is.cells?.[k] ?? "").trim(), isChart: was.drawn !== undefined }];

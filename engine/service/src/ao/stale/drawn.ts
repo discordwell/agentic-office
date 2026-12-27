@@ -2,6 +2,7 @@
 // chart's, or the chart's alone. Certain, since every value of the series was the table's before.
 import { figuresIn } from "./figures.ts";
 import type { Place } from "./places.ts";
+import { thingOf } from "./table-columns.ts";
 
 export interface Undrawn {
   /** The chart's series, and the table's row that gives another figure than it does. */
@@ -58,15 +59,17 @@ function cellsOf(series: Place, rows: readonly Place[]): Cell[] | null {
 
 /**
  * The cell of the table as it is now that a value of the chart stands for: a quarter on, "Q2" heads the first column and
- * no longer the second. None where the row is of something else now.
+ * no longer the second. None where the row is of something else now, or its column: "Hire a day" where it gave "Hire".
  */
-function cellNow(cell: Cell, words: { readonly series: string; readonly category: string }, same: Place | undefined, rows: readonly Place[]): { readonly row: Place; readonly says: string } | undefined {
+function cellNow(cell: Cell, words: { readonly series: string; readonly category: string }, same: Place | undefined, rows: readonly Place[], heads: readonly string[]): { readonly row: Place; readonly says: string } | undefined {
   const [head, label] = [cell.head, cell.label].map((own) => (own === null ? null : key(words[own])));
   const labelOf = (p: Place): string => key(p.cells?.[0] ?? "");
   const isSame = label === null || (same !== undefined && labelOf(same).includes(label ?? ""));
   const row = isSame ? same : rows.find((p) => labelOf(p) === label);
   const at = (rows[0]?.cells ?? []).findIndex((h) => key(h) === head);
-  return row === undefined ? undefined : { row, says: row.cells?.[at === -1 ? cell.column : at] ?? "" };
+  const thing = thingOf(rows[0]?.cells?.[cell.column]);
+  const isAnother = at === -1 && !heads.some((h) => thingOf(h) === thing);
+  return row === undefined || isAnother ? undefined : { row, says: row.cells?.[at === -1 ? cell.column : at] ?? "" };
 }
 
 const tablesIn = (places: readonly Place[]): Map<string, Place[]> => Map.groupBy(places.filter((p) => p.cells !== undefined && p.drawn === undefined), (p) => p.table ?? "");
@@ -90,7 +93,7 @@ function seriesOff(before: readonly Place[], after: readonly Place[]): Undrawn[]
       if (cells === null) continue;
       const off = cells.flatMap((c, k) => {
         const [same, category, draws] = [now.get(c.row), series.drawn?.[k] ?? "", series.cells?.[k + 1] ?? ""];
-        const cell = cellNow(c, { series: series.cells?.[0] ?? "", category }, same, tablesNow.get(same?.table ?? "") ?? []);
+        const cell = cellNow(c, { series: series.cells?.[0] ?? "", category }, same, tablesNow.get(same?.table ?? "") ?? [], rows[0]?.cells ?? []);
         const [a, b] = [amount(cell?.says), amount(draws)];
         return cell === undefined || a === null || b === null || a === b ? [] : [{ ...cell, of: category, draws }];
       });

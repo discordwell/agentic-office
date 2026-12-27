@@ -11,6 +11,7 @@ import { figureLike, figuresIn, sameFigure, stem, telling, tells, type FigureIn 
 import { holdsName, namesIn, wordsOf } from "./names.ts";
 import { labelOf, sentenceAt, type Place } from "./places.ts";
 import { quotedIn, versionRecords } from "./records.ts";
+import { turnedIn } from "./table-columns.ts";
 import { ofWhole, versionIn } from "./version.ts";
 
 export interface Left {
@@ -313,7 +314,10 @@ export function standingIn(
 ): Standing[] {
   const [kept, keeps] = [versionRecords(before), versionRecords(after)];
   const grown = grownIn(kept, keeps).filter((g) => !changes.some((c) => sameValue(c.was, g.was)));
-  const all = [...changes, ...grown];
+  // A row's figure under another heading now is another thing's: "£23" for "Hire a day" does not take the place of "£2,100" for "Hire".
+  const isTurned = turnedIn(before, after);
+  const turned = ({ was, before: a, after: b }: Pair): boolean => was.k === "figure" && a.cells !== undefined && isTurned(a, b, a.cells.findIndex((x) => x.includes(was.text)));
+  const all = [...changes.filter((c) => !c.pairs.every(turned)), ...grown];
   if (all.length === 0) return [];
   const had = new Map(before.map((p) => [p.id, p]));
   const recorded = new Set([...kept, ...keeps].flatMap((r) => [...r.ids]));
