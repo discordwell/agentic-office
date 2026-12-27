@@ -46,3 +46,10 @@ it("is silent where the new sheet has it, where one sheet alone or not each had 
   expect(await said({ Fees: CLUB, Dues: "", Totals: "" }, { Fees: CLUB, Dues: "" })).toEqual([]);
   expect(await said({ Fees: "&C&P", Dues: "&C&P", Totals: "" }, { Fees: "&C&P", Dues: "&C&P" })).toEqual([]);
 });
+
+it("says nothing of a sheet for the next year whose header has that year, and names one that has other words", async () => {
+  const of = (year: number): string => `&CThe Withy Punt Club, season ${year}`;
+  const old = { "Fees 2030": of(2031), Dues: of(2031) };
+  expect(await said({ ...old, "Fees 2032": of(2032) }, old)).toEqual([]);
+  expect(await said({ ...old, "Fees 2032": "&CSeason 2032" }, old)).toEqual([expect.stringContaining('sheet "Fees 2032": it prints without "The Withy Punt Club, season 2031"')]);
+});

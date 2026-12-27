@@ -18,6 +18,8 @@ interface Line extends Words {
   readonly on: Head;
 }
 const linesOf = (s: SheetModel): Line[] => HEADS.flatMap(([on]) => wordsIn(s.print.page[on] ?? "").map((w) => ({ ...w, on })));
+/** Words but for their figures: a sheet for the next season has "Season 2032" where the others have "Season 2031". */
+const formOf = (text: string): string => text.replace(/\d+/gu, "0");
 const isShown = (s: SheetModel): boolean => s.kind === "worksheet" && s.state === "visible" && s.cells.rowNumbers().length > 0;
 
 export function unmarkedSheets({ was, now }: BookLook): Finding[] {
@@ -34,7 +36,7 @@ export function unmarkedSheets({ was, now }: BookLook): Finding[] {
     return isDue ? [{ ...first, sheets: [...on] }] : [];
   });
   return due.flatMap((d): Finding[] => {
-    const without = put.filter((s) => !linesOf(s).some((l) => l.text.includes(d.text)));
+    const without = put.filter((s) => !linesOf(s).some((l) => formOf(l.text).includes(formOf(d.text))));
     if (without.length === 0) return [];
     const [name = ""] = d.sheets;
     const at = `ws.${d.on === "header" ? "oddHeader" : "oddFooter"}.${SIDES[d.side]}`;
