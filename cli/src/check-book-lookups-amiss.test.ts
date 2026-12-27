@@ -57,6 +57,12 @@ describe("ranges that begin a row apart", () => {
     expect(await said([punts(), bills((r) => `INDEX(Punts!$B$1:$B$${LAST},MATCH(A${r},Punts!$A$2:$A$${LAST},0)+1)`)], APART)).toEqual([]);
   });
 
+  it("are no fault in one column, where the next entry after the one found is asked for", async () => {
+    const next = (from: string): XSheet => punts((s) => s.line(9, 1, [{ v: "Next dues after" }, { v: 90 }, { f: `INDEX(${from}3:${from}7,MATCH(B9,D2:D6,1))`, v: 95 }]));
+    expect(await said([next("D")], APART)).toEqual([]);
+    expect(await said([next("B")], APART)).toHaveLength(1);
+  });
+
   it("are no fault where the row before the one found ends a range, as in a sum of all that stands above", async () => {
     expect(await said([punts(), bills((r) => `SUM(Punts!$D$1:INDEX(Punts!$D$1:$D$${LAST - 1},MATCH(A${r},Punts!$A$2:$A$${LAST},0)))`)], APART)).toEqual([]);
   });

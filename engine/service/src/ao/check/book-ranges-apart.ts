@@ -59,7 +59,8 @@ export function rangesApart(model: WorkbookModel, isNew: (c: CellModel) => boole
     pairsOf(c, places).flatMap((p) => {
       const off = p.from.top - p.by.top;
       const isDown = p.by.left === p.by.right && p.by.top !== p.by.bottom && p.from.top !== p.from.bottom;
-      return isDown && p.by.sheet === p.from.sheet && off !== 0 && Math.abs(off) <= APART && isOneList(p) ? [{ c, p, off }] : [];
+      // The next sailing after a time is found in one column, a row further down.
+      return isDown && p.by.left !== p.from.left && p.by.sheet === p.from.sheet && off !== 0 && Math.abs(off) <= APART && isOneList(p) ? [{ c, p, off }] : [];
     }),
   );
   return [...Map.groupBy(found, ({ c, p, off }) => `${c.cell.at.sheet} ${c.name} ${p.by.sheet} ${p.by.left} ${p.from.left} ${off}`).values()].flatMap((all): Finding[] => {
