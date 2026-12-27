@@ -62,6 +62,11 @@ describe("ao check on a PDF against the PDF as it was", () => {
     expect(await findings(drawnPdf([[words(72, 100, "The mooring is free from 11 May 2027."), FEE]]), LETTER)).toEqual([]);
   });
 
+  it("names the whole word where something hides the foot of its last letters", async () => {
+    const foot = "q 1 g 190 655 60 10 re f Q";
+    expect(await findings(drawnPdf([[DAY, FEE, foot]]), LETTER)).toEqual(['- page 1: "season" is hidden in part by what is drawn over it. Make what is drawn there smaller, or move it clear of the words.']);
+  });
+
   it("leaves words drawn again at the same place, each over a white ground of its own", async () => {
     // Three lines of a diagram end at one place, each drawn with its "0..1" and with other words after it; a reader has "000......111".
     const end = (x: number, k: number): string[] => [`q 1 g ${x} 582.5 17 11 re f Q`, words(x, 208, "0..1"), ...Array.from({ length: 8 }, (_, i) => words(72 + 150 * k, 300 + 20 * i, `Berth ${i + 1}${k}`))];

@@ -101,9 +101,13 @@ function newLines(at: string, page: PageModel, old: PageModel | null, cutAt: boo
   });
 }
 
+/** The words of a text that a stretch of it lies in, each whole: "RISER" for its last letters. */
+const wordsAt = (text: string, { from, to }: { readonly from: number; readonly to: number }): string =>
+  `${/[\p{L}\p{N}]*$/u.exec(text.slice(0, from))?.[0] ?? ""}${text.slice(from, to)}${/^[\p{L}\p{N}]*/u.exec(text.slice(to))?.[0] ?? ""}`.trim();
+
 /** Words that something drawn over them hides in part, on a page where they were whole. */
 function cutWords(at: string, page: PageModel, old: PageModel | null): Finding[] {
-  const wordsIn = (p: PageModel): string[] => p.lines.flatMap((l) => (l.cut ?? []).map((c) => l.text.slice(c.from, c.to).trim())).filter((t) => t.length > 1);
+  const wordsIn = (p: PageModel): string[] => p.lines.flatMap((l) => (l.cut ?? []).filter((c) => l.text.slice(c.from, c.to).trim().length > 1).map((c) => wordsAt(l.text, c)));
   const had = new Set(old === null ? [] : wordsIn(old));
   const all = wordsIn(page).filter((t) => !had.has(t));
   if (all.length === 0) return [];
