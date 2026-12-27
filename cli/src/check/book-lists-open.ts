@@ -6,17 +6,18 @@ import type { SheetModel, Validation } from "@agentic-office/service/core/sml";
 import { cellsOn, listed } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
 
-/** The first cells of the ranges that a rule of the same type held before and stopped a wrong entry in. */
-const heldIn = (old: SheetModel, v: Validation): { readonly row: number; readonly col: number }[] =>
+/** The first cells of the ranges that a rule of the same type held before and stopped a wrong entry in, and none stops one in now. */
+const heldIn = (old: SheetModel, now: SheetModel, v: Validation): { readonly row: number; readonly col: number }[] =>
   v.at.map((r) => ({ row: r.top, col: r.left })).filter(({ row, col }) => {
     const had = validationAt(old, row, col);
-    return had?.type === v.type && had.stops;
+    const stops = now.validations.some((o) => o.stops && o.at.some((a) => row >= a.top && row <= a.bottom && col >= a.left && col <= a.right));
+    return had?.type === v.type && had.stops && !stops;
   });
 
 export function listsOpen({ was, now }: BookLook): Finding[] {
   if (was === null) return [];
   return [...sheetsNow(was.model, now.model)].flatMap(([old, sheet]) => {
-    const open = sheet.validations.filter((v) => !v.stops && v.type !== "any").map((rule) => ({ rule, cells: heldIn(old, rule) })).filter(({ cells }) => cells.length > 0);
+    const open = sheet.validations.filter((v) => !v.stops && v.type !== "any").map((rule) => ({ rule, cells: heldIn(old, sheet, rule) })).filter(({ cells }) => cells.length > 0);
     if (open.length === 0) return [];
     const [cells, one] = [open.flatMap((o) => o.cells), open.length === 1];
     const kinds = [...new Set(open.map(({ rule }) => (rule.type === "list" ? "drop-down list" : "input rule")))];

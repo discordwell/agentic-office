@@ -67,5 +67,8 @@ it("names a list and a rule that refused a wrong entry before and take any since
   expect(await said(stops('showErrorMessage="0" '), stops('showErrorMessage="1" '))).toEqual([LINE]);
   expect(await said(stops('showErrorMessage="1" errorStyle="warning" '), stops('showErrorMessage="1" '))).toEqual([LINE]);
   expect(await said(stops(""), stops('showErrorMessage="0" '))).toEqual([]);
+  // Another rule on the same cells still stops one, as Excel leaves them where lists were copied over one another.
+  const both = editedPart(new Uint8Array(readFileSync(stops('showErrorMessage="1" '))), "xl/worksheets/sheet1.xml", (x) => x.replace(/(<dataValidations[^>]*>)(.*?)(?=<\/dataValidations>)/su, (_, open: string, all: string) => `${open}${all}${all.replaceAll('showErrorMessage="1"', 'showErrorMessage="0"')}`));
+  expect(await said(written("Paths.xlsx", both), stops('showErrorMessage="1" '))).toEqual([]);
   expect(await said(stops('showErrorMessage="1" '), stops('showErrorMessage="1" '))).toEqual([]);
 });
