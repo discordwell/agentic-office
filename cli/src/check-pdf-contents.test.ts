@@ -43,6 +43,15 @@ it("names two sections of one number, and the entries whose pages moved on", asy
   ]);
 });
 
+it("says nothing where each section stands once more beside its like, in another language, under one number", async () => {
+  const both = OLD.flatMap((h, k) => [h, `${k + 1}. ${["Porten", "Lageret", "Heisen", "Nøklene"][k] ?? ""}`]);
+  const listed = OLD.map((h, k): [string, number] => [h, 2 * k + 2]);
+  expect(await said(guide(listed, both))).toEqual([]);
+  expect((await said(guide(listed, both.filter((h) => !/Porten|Heisen|kl/u.test(h))))).filter((l) => l.includes("has the number of"))).toEqual([
+    expect.stringMatching(/the heading "2\. Lageret" has the number of "2\. The store"/u),
+  ]);
+});
+
 it("says nothing where the numbers and pages were carried on, or did not agree before", async () => {
   expect(await said(guide(inTurn(NEW), NEW))).toEqual([]);
   const astray = OLD.map((h, k): [string, number] => [h.replace(/^\d/u, String(k + 4)), k + 9]);

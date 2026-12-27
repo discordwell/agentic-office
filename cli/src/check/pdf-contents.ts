@@ -87,10 +87,12 @@ function twice(was: Sections, now: Sections, stood: (h: Heading) => boolean): [H
     const old = at(was, d).map((h) => h.number);
     const counts = d > 1 || old.every((n, k) => k === 0 || Number(n) === Number(old[k - 1]) + 1);
     if (old.length < RUN || new Set(old).size < old.length || !counts) return [];
-    return at(now, d).flatMap((h, k, all): [Heading, Heading][] => {
+    const two = at(now, d).flatMap((h, k, all): [Heading, Heading][] => {
       const before = all[k - 1];
       return before !== undefined && before.number === h.number && before.key !== h.key && !facesApart(before.font, h.font) && !(stood(before) && stood(h)) ? [[before, h]] : [];
     });
+    // Where half of the sections and more stand twice, each has its like beside it, as in another language, under one number.
+    return 2 * two.length >= old.length ? [] : two;
   });
 }
 
