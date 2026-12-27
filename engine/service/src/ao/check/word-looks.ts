@@ -1,6 +1,7 @@
 // Looks a change to a Word file lost or brought in without a word: a paragraph written anew whose bold words are bold
 // no more, or are all bold; new words in another typeface or size than those beside them; a style changed under
 // paragraphs nobody touched; a heading or a list item that is plain text now.
+import { boldRows, type RowCell } from "./bold-rows.ts";
 import { headingLevel, paragraphStyleName, type StyleSheet } from "../../core/index.ts";
 import { isAside } from "./asides.ts";
 import { cut, listed, type Finding } from "./things.ts";
@@ -257,6 +258,15 @@ const rowsOf = (read: WordRead): (readonly Cell[])[][] => {
   const cells = read.paras.flatMap((p) => (p.words === "" || p.body?.cell == null || p.body.cell.row === 1 ? [] : [{ p, ...p.body.cell, is: typeface(wordsOf(p)) }]));
   return [...Map.groupBy(cells, (c) => c.table).values()].map((all) => [...Map.groupBy(all, (c) => c.row).values()]);
 };
+/** New rows bold among plain ones, a table at a time. */
+function rowsBold(was: WordRead, now: WordRead): Finding[] {
+  const rows = (read: WordRead): RowCell[][][] => {
+    const cells = read.paras.flatMap((p) => (p.body?.cell == null ? [] : [{ p, ...p.body.cell }]));
+    return [...Map.groupBy(cells, (c) => c.table).values()].map((all) => [...Map.groupBy(all, (c) => c.row).values()].map((row) =>
+      [...Map.groupBy(row, (c) => c.column).values()].map((ps): RowCell => ({ text: ps.map((c) => c.p.said).join(" ").trim(), bold: ps.flatMap((c) => wordsOf(c.p)).every((w) => w.look.bold) }))));
+  };
+  return boldRows("the text", rows(was), rows(now));
+}
 const saidIn = (row: readonly Cell[]): string => row.map((c) => c.p.said).join(" | ");
 /**
  * New rows of a table that stood, in another typeface or size than each of the rows beside them has in every such column,
@@ -399,6 +409,6 @@ export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs, who
   const own = [...plainNow(now, pairs), ...lostMarks(all)];
   if (whole) return own;
   const anew = strangeAnew(was, all, same);
-  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...anew.findings, ...lostWhole(was, now, all, anew.told), ...headLooks(was, now), ...lostPlace(was, now, all), ...strangeRows(was, now), ...changedStyles(was, now, same, pairs)];
+  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...anew.findings, ...lostWhole(was, now, all, anew.told), ...headLooks(was, now), ...lostPlace(was, now, all), ...strangeRows(was, now), ...rowsBold(was, now), ...changedStyles(was, now, same, pairs)];
   return [...own, ...strangeWords(all), ...typefaces, ...passedOver(same)];
 }

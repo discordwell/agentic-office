@@ -1,6 +1,7 @@
 // Lines put into a list of a slide, and rows put into a table, by a script that writes their words alone: they show in
 // the size, colour and face of the layout, where every line beside them has one look of its own. Nothing is said of a
 // line that was given any look, which somebody chose.
+import { boldRows, type RowCell } from "./bold-rows.ts";
 import type { DeckModel, PieceModel, SlideModel, TextBody } from "../../core/pml/index.ts";
 import { paraLook, SAME_PT, type Both, type Look } from "./deck-lost-looks.ts";
 import { bodyWords, slideName } from "./deck-things.ts";
@@ -60,6 +61,10 @@ function newRows(deck: DeckModel, slide: SlideModel, was: PieceModel, now: Piece
   return [...Map.groupBy(cells.flat(), (b) => b.words)].flatMap(([row, [b]]) => (b === undefined ? [] : [{ ...b, words: rowWords(now, Number(row)).filter((w) => w !== "").join(" | ") }]));
 }
 
+/** A table's rows with whether each cell shows bold. */
+const shownRows = (deck: DeckModel, slide: SlideModel, p: PieceModel, path: readonly number[]): RowCell[][] =>
+  (p.table?.rows ?? []).map((r, row) => r.cells.map(({ text: body }, col) => ({ text: body === null ? "" : bodyWords(body), bold: body !== null && paraLook(deck, slide, { at: { piece: [...path], cell: [row, col] }, body }, 0)?.rest.includes(" bold ") === true })));
+
 const tablesIn = (ps: readonly PieceModel[], path: readonly number[] = []): { readonly piece: PieceModel; readonly path: readonly number[] }[] =>
   ps.flatMap((piece, i) => [...(piece.table === null ? [] : [{ piece, path: [...path, i] }]), ...tablesIn(piece.children, [...path, i])]);
 
@@ -79,13 +84,17 @@ function saidOf(at: string, what: "line" | "row", of: readonly Bare[]): Finding[
 }
 
 /** `before`: the old deck's slide each of the new one's is; undefined for a new slide. */
-export const newLooks = (now: DeckModel, texts: readonly Both[], before: (s: SlideModel) => SlideModel | undefined): Finding[] =>
+export const newLooks = (had: DeckModel, now: DeckModel, texts: readonly Both[], before: (s: SlideModel) => SlideModel | undefined): Finding[] =>
   now.slides.flatMap((slide) => {
     const at = slideName(now, slide);
-    const old = new Map(tablesIn(before(slide)?.pieces ?? []).map(({ piece }) => [piece.fileId, piece] as const));
+    const from = before(slide);
+    const stood = tablesIn(from?.pieces ?? []);
+    const old = new Map(stood.map(({ piece }) => [piece.fileId, piece] as const));
     const rows = tablesIn(slide.pieces).flatMap(({ piece, path }) => {
       const was = old.get(piece.fileId);
       return was === undefined ? [] : newRows(now, slide, was, piece, path);
     });
-    return [...saidOf(at, "line", texts.filter((t) => t.slide === slide).flatMap((t) => newLines(now, t))), ...saidOf(at, "row", rows)];
+    const rowsOf = (deck: DeckModel, on: SlideModel, all: typeof stood): RowCell[][][] => all.map(({ piece, path }) => shownRows(deck, on, piece, path));
+    const bold = from === undefined || stood.length === 0 ? [] : boldRows(at, rowsOf(had, from, stood), rowsOf(now, slide, tablesIn(slide.pieces)));
+    return [...bold, ...saidOf(at, "line", texts.filter((t) => t.slide === slide).flatMap((t) => newLines(now, t))), ...saidOf(at, "row", rows)];
   });
