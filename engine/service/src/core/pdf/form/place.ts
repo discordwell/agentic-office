@@ -35,6 +35,8 @@ export const ABOVE_LINES = 2;
 export const LINE = 1.2;
 /** Parts of one split box sit this close on their band. */
 export const GROUP_GAP = 16;
+/** A capital alone, as a button's "M" beside another's "F". */
+const LETTER = /^\p{Lu}$/u;
 export const JOIN_EM = 2;
 export const LED_EM = 4;
 /** Words farther than this many ems from a box may be a margin's notes. */
@@ -102,7 +104,7 @@ export class PagePlaces {
   readonly taken: Set<Piece> = new Set();
   /** Pieces a widget reads as its label from above, which no widget reads as a caption below. */
   readonly claimed: Set<Piece> = new Set();
-  /** A button's "Yes" or "No" after it, which no box after it reads as its own words. */
+  /** A button's "Yes" or "No" after it, or its letter beside another's, "H" and "M", which no box after it reads as its own words. */
   readonly options: Set<Piece> = new Set();
 
   /** pieces: the page's pieces outside every widget; boxes: its ruled rectangles, for `cell`; leaders: dot runs. */
@@ -116,9 +118,16 @@ export class PagePlaces {
     this.widgets = widgets;
     this.boxes = boxes;
     this.leaders = leaders;
+    const letters: Piece[] = [];
     for (const w of widgets)
-      for (const p of (w.button ? this.right(w)?.pieces : null) ?? [])
+      for (const p of (w.button ? this.right(w)?.pieces : null) ?? []) {
         if (YES_NO.test(p.text)) this.options.add(p);
+        if (LETTER.test(p.text)) letters.push(p);
+      }
+    const code = (p: Piece): number => p.text.charCodeAt(0);
+    // Letters in a row, "A" and "B", are the items of a list, and the one before a box may be that box's own.
+    for (const p of letters)
+      if (letters.some((o) => o !== p && onBand(o.rect, p.rect) && Math.abs(code(o) - code(p)) > 1)) this.options.add(p);
   }
 
   /** Where a piece's words reach: to the end of the leaders that start right after them on their band. */

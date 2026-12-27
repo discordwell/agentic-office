@@ -166,6 +166,8 @@ const ownLine = (own: Found, above: Found | null): boolean =>
 /** The order among a widget's own words, the line above and the caption below, with the captions first. */
 function chooseNear(kind: FieldKind, places: PagePlaces, w: PlaceWidget, near: Near): Found | null {
   const { own, above, below } = near;
+  // An option read with the question over it ("Sex: H") holds that line already.
+  if (kind === "checkbox" && own !== null && above?.pieces.every((p) => own.pieces.includes(p)) === true) return own;
   const caption = captionFirst(kind, places, w, near);
   if (caption !== null) return caption;
   // A list's line ("a Gross distribution...") names its box though its item's line touches the box from above.
