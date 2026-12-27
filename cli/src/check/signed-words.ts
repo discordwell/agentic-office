@@ -105,7 +105,7 @@ export function wordsSigned({ was, now }: WordLook): Finding[] {
   const of = (doc: WordLook["now"]): Signed[] =>
     [...wordRead(doc).view.wdoc.comments.values()].map((c) => {
       const words = plain(c.blocks.map((b) => b.pieces.map((p) => (p.k === "text" ? p.text : " ")).join("")).join(" "));
-      return { author: plain(c.author), words, at: `the comment "${cut(words, 40)}"` };
+      return { author: plain(c.author), words, at: `the comment "${cut(words, 40)}"`, date: c.date };
     });
   return found(of(was), of(now), WORD);
 }

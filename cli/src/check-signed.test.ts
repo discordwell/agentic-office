@@ -19,13 +19,13 @@ async function findings(now: string, old: string): Promise<string[]> {
 
 const THEIRS = "The gate was hung late, in May. Take this line out next year.";
 /** A letter with one comment by `author`. */
-function letter(author: string, words: string): string {
+function letter(author: string, words: string, date = "2031-05-04T09:00:00Z"): string {
   const file = wordFile(
     "Lock gates.docx",
     para("The gate at Fennock Lock was hung in May.") +
       '<w:p><w:r><w:t>It is painted</w:t></w:r><w:commentRangeStart w:id="0"/><w:r><w:t> each spring.</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:p>',
   );
-  withComments(file, `<w:comment w:id="0" w:author="${author}" w:initials="X" w:date="2031-05-04T09:00:00Z"><w:p><w:r><w:t>${words}</w:t></w:r></w:p></w:comment>`);
+  withComments(file, `<w:comment w:id="0" w:author="${author}" w:initials="X" w:date="${date}"><w:p><w:r><w:t>${words}</w:t></w:r></w:p></w:comment>`);
   return file;
 }
 
@@ -38,6 +38,8 @@ it("names a comment that says something else than the one whose name it carries 
   expect(await findings(letter("Odalys Marrack", THEIRS.replace("May", "June")), letter("Odalys Marrack", THEIRS))).toEqual([]);
   expect(await findings(letter("Odalys Marrack", `${THEIRS} Done.`), letter("Odalys Marrack", THEIRS))).toEqual([]);
   expect(await findings(letter("Claude", other), letter("Claude", THEIRS))).toEqual([]);
+  // One of a later day, in the place of theirs.
+  expect(await findings(letter("Odalys Marrack", other, "2031-06-11T14:30:00Z"), letter("Odalys Marrack", THEIRS))).toEqual([]);
 });
 
 const FONT = "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica >>";

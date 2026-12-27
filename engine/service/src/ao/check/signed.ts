@@ -11,6 +11,8 @@ export interface Signed {
   readonly at: string;
   /** Whether nothing says why it has no name, where it has none: one of ao's own, or of a program nobody can tell. */
   readonly isBare?: boolean;
+  /** When it was written, where the format says so of each. */
+  readonly date?: string;
 }
 
 /** Names that are no person's: what a program or an agent signs with. */
@@ -21,12 +23,15 @@ const SAME = 0.2;
 
 const like = (a: Signed, b: Signed): number => similarity(bagOf(a.words.toLowerCase()), bagOf(b.words.toLowerCase()));
 
+/** Whether two are of two times: one that somebody took out, and one that they wrote after it. */
+const isAnother = (from: Signed, to: Signed): boolean => (from.date ?? "") !== "" && (to.date ?? "") !== "" && from.date !== to.date;
+
 /** Each of `now` that stands for one of `was` under the same name, in other words; no two stand for one, and the most alike go first. */
 export function reworded(was: readonly Signed[], now: readonly Signed[]): { readonly from: Signed; readonly to: Signed }[] {
   const stands = ({ author, words }: Signed, among: readonly Signed[]): boolean => among.some((s) => s.author === author && s.words.includes(words));
   const gone = was.filter((s) => s.words !== "" && !PROGRAM.test(s.author) && !stands(s, now));
   const fresh = now.filter((s) => s.words !== "" && !was.some((o) => o.words === s.words));
-  const pairs = gone.flatMap((from) => fresh.filter((to) => to.author === from.author).map((to) => ({ from, to, alike: like(from, to) })));
+  const pairs = gone.flatMap((from) => fresh.filter((to) => to.author === from.author && !isAnother(from, to)).map((to) => ({ from, to, alike: like(from, to) })));
   const taken = new Set<Signed>();
   const own = pairs.toSorted((a, b) => b.alike - a.alike).filter(({ from, to, alike }) => {
     if (alike < SAME || taken.has(from) || taken.has(to)) return false;
