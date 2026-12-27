@@ -69,10 +69,26 @@ function isTotalOf(line: Line, labels: Line, at: number): boolean {
   const label = heldAt(labels, at);
   if (!/^(?:grand |overall )?totals?\b|\btotals?$/iu.test(String(label ?? "").trim())) return false;
   const cell = cellAt(line, at);
-  if (cell?.input.kind === "formula" && SUMS.test(cell.input.text)) return true;
-  const [own, ...others] = [at, ...Array.from({ length: line.to - line.from }, (_, i) => line.from + i)].map((i) => heldAt(line, i));
-  const sum = others.reduce<number>((a, v) => a + (typeof v === "number" ? v : 0), 0);
+  return (cell?.input.kind === "formula" && SUMS.test(cell.input.text)) || isSumOf(line, line.to - 1, at);
+}
+/** The figure at one place is the sum of those from the line's first place to another. */
+function isSumOf(line: Line, to: number, at: number): boolean {
+  const own = heldAt(line, at);
+  const sum = Array.from({ length: to - line.from + 1 }, (_, i) => heldAt(line, line.from + i)).reduce<number>((a, v) => a + (typeof v === "number" ? v : 0), 0);
   return typeof own === "number" && own !== 0 && Math.abs(own - sum) <= Math.abs(own) * 0.002;
+}
+/** The place after a line is reckoned from what the line holds, as the year's sum after its months, or how the last one differs from the first. */
+function isReckoned(line: Line, at: number): boolean {
+  if (isSumOf(line, line.to, at)) return true;
+  // A running balance reads the one place before its own, and belongs to the list.
+  const read = (cellAt(line, at)?.formula?.refs ?? []).map((ref) => {
+    if ((ref.kind !== "cell" && ref.kind !== "range") || ref.sheet !== null) return 0;
+    const { range } = ref;
+    const [across, along] = line.down ? [[range.left, range.right], [range.top, range.bottom]] as const : [[range.top, range.bottom], [range.left, range.right]] as const;
+    const own = line.down ? line.of.area.left : line.of.area.top;
+    return across[0] > own || across[1] < own ? 0 : Math.max(0, Math.min(along[1], line.to) - Math.max(along[0], line.from) + 1);
+  });
+  return read.reduce((a, n) => a + n, 0) > 1;
 }
 
 const shown = (v: string | number | null): string => `"${cut(String(v ?? ""))}"`;
@@ -109,7 +125,7 @@ function lastLeftOut(c: Chart): Said | null {
   const n = values.to - values.from + 1;
   const figures = Array.from({ length: n + 1 }, (_, i) => Number(heldAt(values, values.from + i)));
   const isTop = n % 5 === 0 && figures.every((v, i) => i === 0 || v <= (figures[i - 1] ?? v));
-  if (!isEnd || !isWhole || isTop) return null;
+  if (!isEnd || !isWhole || isTop || c.drawn.some((d) => isReckoned(d.values, next))) return null;
   return {
     what: "last left out",
     seen: `it leaves out the last ${values.down ? "row" : "column"} of its list, ${shown(label)} (${cellsOf(c, values, next)})`,

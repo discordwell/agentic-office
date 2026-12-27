@@ -60,6 +60,32 @@ it("names the row a new chart leaves out, and the total it draws beside what it 
   expect(await said({ rows: [2, 4] }, { rows: [2, 4] })).toEqual([]);
 });
 
+/** Sheet "Dues": what three jetties took in each quarter and all of them together, with one more column after the quarters; a chart of the last row. */
+function quarters(isDrawn: boolean, head: string, of: (row: number) => { readonly f: string; readonly v: number }): string {
+  const s = new XSheet("Dues");
+  s.cols.push({ min: 1, max: 6, width: 14 });
+  const took = [[410, 520, 640, 300], [220, 260, 310, 150], [90, 130, 170, 60]];
+  s.line(1, 1, ["Jetty", "Spring", "Summer", "Autumn", "Winter", head].map((v) => ({ v })));
+  took.forEach((row, i) => s.line(i + 2, 1, [{ v: ["North", "South", "East"][i] ?? "" }, ...row.map((v) => ({ v })), of(i + 2)]));
+  const all = [720, 910, 1120, 510];
+  s.line(5, 1, [{ v: "All jetties" }, ...all.map((v, i) => ({ f: `SUM(${"BCDE"[i] ?? ""}2:${"BCDE"[i] ?? ""}4)`, v })), of(5)]);
+  if (isDrawn) s.chart = { title: "Dues by season", from: [0, 7], to: [6, 22], series: [{ name: "Dues!$A$5", cat: "Dues!$B$1:$E$1", val: "Dues!$B$5:$E$5" }], cache: [{ cat: ["Spring", "Summer", "Autumn", "Winter"], val: all }] };
+  return written("Dues.xlsx", writeXlsx({ title: "Dues", sheets: [s], names: [], date1904: false }));
+}
+
+it("does not ask a chart of the quarters for the column that is reckoned from them", async () => {
+  const lines = async (head: string, of: Parameters<typeof quarters>[2]): Promise<string[]> => {
+    const { text } = await runAo(["check", quarters(true, head, of), "--against", quarters(false, head, of)], { PATH: "" });
+    return text.split("\n").filter((l) => /^- .*\bchart /u.test(l));
+  };
+  expect(await lines("Year", (r) => ({ f: `SUM(B${r}:E${r})`, v: [1870, 940, 450, 3260][r - 2] ?? 0 }))).toEqual([]);
+  expect(await lines("Change", (r) => ({ f: `E${r}-B${r}`, v: [-110, -70, -30, -210][r - 2] ?? 0 }))).toEqual([]);
+  // One more season, reckoned as the others are, belongs in it.
+  expect(await lines("Regatta", (r) => (r === 5 ? { f: "SUM(F2:F4)", v: 95 } : { f: "30+1", v: 31 }))).toEqual([
+    '- sheet "Dues", chart 1 "Dues by season": it leaves out the last column of its list, "Regatta" (F5). Read its values from B5:F5 and its labels from B1:F1.',
+  ]);
+});
+
 const unnamed = (xml: string): string => xml.replaceAll(/(<c:order val="\d"\/>)<c:tx>.*?<\/c:tx>/gsu, "$1");
 const keyed = (xml: string): string => (xml.includes("<c:legend>") ? xml : xml.replace("</c:plotArea>", '</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'));
 
