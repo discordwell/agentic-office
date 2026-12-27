@@ -3,7 +3,7 @@
 // words, and only where no reader takes them otherwise.
 
 /** Words by which a text is English, and those by which it is not. */
-const ENGLISH = /(?<!\p{L})(?:the|and|with|from|this|that|has|have|are|must|should|of|for)(?!\p{L})/iu;
+const ENGLISH = /(?<!\p{L})(?:the|and|with|from|this|that|has|have|are|must|should|of|for|may|they|their|your|which|when|than|were|been|each|every|not|into|about)(?!\p{L})/iu;
 const FOREIGN = /(?<!\p{L})(?:der|das|und|ist|mit|le|les|des|est|et|une|los|las|una|por|che|della|di|du|que|uma|não|para|pour|dans|avec|het|een|og|och|som|az|és)(?!\p{L})/iu;
 const isEnglish = (text: string): boolean => ENGLISH.test(text) && !FOREIGN.test(text);
 
@@ -77,6 +77,11 @@ function isLabelled(before: string, texts: readonly string[]): boolean {
   return numbers.size > 1;
 }
 
+/** What stands before a number that may be the price or the name of the thing after it: "the 35 fee", "a 7 iron", "our 40 bus". */
+const PICKS = /(?<!\p{L})(?:the|an?|this|that|each|every|another|my|your|his|her|its|our|their|\p{L}+['’]s) $/iu;
+/** What follows a stretch of time that is counted all the same: "the 14 day after". */
+const COUNTED = /^ (?:of|after|before|from)(?!\p{L})/u;
+
 /** A number that became one, or several, before a noun that stayed: "1 boats", "3 boat"; by the old texts, where it fitted. */
 export function countsSince(text: string, was: readonly string[], all: readonly string[]): Misfit[] {
   const isTime = (noun: string): boolean => new RegExp(`^(?:${TIMES})s?$`, "u").test(noun);
@@ -90,6 +95,7 @@ export function countsSince(text: string, was: readonly string[], all: readonly 
   const one = [...text.matchAll(ONE)].flatMap((m): Misfit[] => {
     const noun = m.groups?.["noun"] ?? "";
     if (/s$/u.test(noun) || isName(noun, m.index) || !(isTime(noun) || isEnglish(text))) return [];
+    if (PICKS.test(text.slice(0, m.index)) && !(isTime(noun) && COUNTED.test(text.slice(m.index + m[0].length)))) return [];
     const [before, several] = [new RegExp(`(?<![\\p{L}\\d.,/])(?:1|one|an?) ${noun}(?!\\p{L})`, "iu"), new RegExp(`(?<!\\p{L})${noun}s(?!\\p{L})`, "iu")];
     return was.some((t) => before.test(t)) && (isTime(noun) || all.some((t) => several.test(t))) ? [{ at: m.index, found: m[0], right: "several" }] : [];
   });

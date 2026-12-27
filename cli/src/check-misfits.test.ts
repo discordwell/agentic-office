@@ -21,6 +21,7 @@ const line = (at: string, words: string): string => `- ${at}: the new words do n
 
 it.each<[was: string, now: string, words: string]>([
   ["Then a grower may let a bed to the club.", "Then a owner may let a bed to the club.", `"Then a owner may let a bed" (needs "an")`],
+  ["A grower may bring one guest.", "A owner may bring one guest.", `"A owner may bring one" (needs "an")`],
   ["The fee pays for an oar and the shed.", "The fee pays for an rope and the shed.", `"fee pays for an rope and the shed." (needs "a")`],
   ["Of the club there is a £60 fee.", "Of the club there is a £80 fee.", `"club there is a £80 fee." (needs "an")`],
   ["There is an 8-week wait for the shed.", "There is an 6-week wait for the shed.", `"There is an 6-week wait for" (needs "a")`],
@@ -44,6 +45,8 @@ it.each<[was: string, now: string]>([
   ["Das Boot liegt an Steg 2 und ist neu.", "Das Boot liegt an Tischen und ist neu."],
   ["The FAQ is with the club.", "An FAQ, an MBE and an X-ray are with the club, a US one."],
   ["The course is 2 days.", "The 3 day course is 1 day."],
+  ["A fee is due, and fees went up.", "Sales of 1,200 divided by the 35 fee is 34, and fees went up."],
+  ["A bus goes by, and buses are few.", "Take the 40 bus from the quay, or our 7 bus, and buses are few."],
 ])("says nothing of words that fit: %s", async (was, now) => {
   expect(await said(rules(now), rules(was))).toEqual([]);
 });
