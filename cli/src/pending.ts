@@ -16,6 +16,7 @@ import { copiesDue, leftDue, untrueDue } from "./check/copies.ts";
 import { copiesOf } from "./check/copy-of.ts";
 import { changedMeanwhile } from "./check/meanwhile.ts";
 import { changedSince, lostSince } from "./check/since-turn.ts";
+import { behindLine, behindSince, printsBehind } from "./check/print-behind.ts";
 import { modelIn, TurnEnd } from "./check/turn-end.ts";
 import { unmarked } from "./check/unmarked.ts";
 import { readBase as deckBase, unsavedOf as deckEdits } from "./deck/folder.ts";
@@ -162,11 +163,15 @@ export async function aoPending(
   if (ending !== null) {
     const lost = await lostSince(session, reply, ending.record, ending.turn.forAll, nameOf, env, start);
     if (lines.length > 0 || lost.said.length > 0) ending.turn.hold();
-    const [meanwhile, copies] = await Promise.all([
+    const [meanwhile, copies, behind] = await Promise.all([
       again ? { said: [], later: [] } : changedMeanwhile(session, ending.record, nameOf, env, start).catch(() => ({ said: [], later: [] })),
       copiesDue(session, reply, nameOf, env, start, ending.turn, lost.places),
+      again ? [] : printsBehind(session, reply, env).catch(() => []),
     ]);
     const changed = [...lost.said, ...meanwhile.said, ...copies];
+    // The PDF of a document is a matter of its own: a stronger model's turn that nothing else holds ends on it.
+    if (ending.turn.forAll || lines.length > 0 || changed.length > 0) changed.push(...behind.map((b) => behindLine(nameOf(b.pdf), nameOf(b.file))));
+    else for (const { pdf, file } of behind) ending.turn.wait(pdf, [behindSince(nameOf(pdf), nameOf(file))]);
     if (!again) lines.push(...untrueDue(session, reply, ending.record, nameOf, env));
     const isHeld = lines.length > 0 || changed.length > 0;
     const left = !again && (isHeld || ending.turn.forAll) ? leftDue(session, reply, nameOf, env, isHeld) : [];
