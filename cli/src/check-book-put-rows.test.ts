@@ -149,3 +149,19 @@ it("says nothing of a row under the total of a whole of which the list shows the
   expect(await said(largest(whole, true), largest(whole))).toEqual([]);
   expect(await said(largest(own, true), largest(own))).toEqual([expect.stringMatching(/^- sheet "Honey", row 7: a row like the list's own under its total in row 6, which does not count it\./u)]);
 });
+
+it("names new rows that stand hidden in the list, and none where a filter or a folded group hides its rows", async () => {
+  const hiding = (rows: number, hidden: readonly number[], filter = ""): string => {
+    const file = book({ rows });
+    const xml = (x: string): string => x.replace(/<row r="(\d+)"/gu, (row, r: string) => (hidden.includes(Number(r)) ? `${row} hidden="1"` : row)).replace("</sheetData>", `</sheetData>${filter}`);
+    writeFileSync(file, editedPart(new Uint8Array(readFileSync(file)), "xl/worksheets/sheet1.xml", xml));
+    return file;
+  };
+  const named = async (now: string, old: string): Promise<string[]> => (await said(now, old)).filter((l) => l.includes("hidden"));
+  expect(await named(hiding(7, [7, 8]), book())).toEqual([
+    '- sheet "Honey", rows 7 and 8: new in the list and hidden: nobody who opens the sheet sees them. Show them (openpyxl: sheet.row_dimensions[row].hidden = False).',
+  ]);
+  expect(await named(hiding(7, [8]), book())).toEqual(['- sheet "Honey", row 8: new in the list and hidden: nobody who opens the sheet sees it. Show it (openpyxl: sheet.row_dimensions[8].hidden = False).']);
+  expect(await named(hiding(7, [4, 5, 6, 7, 8]), hiding(5, [4, 5, 6]))).toEqual([]);
+  expect(await named(hiding(7, [2, 8], '<autoFilter ref="A1:D8"/>'), hiding(5, [2], '<autoFilter ref="A1:D6"/>'))).toEqual([]);
+});

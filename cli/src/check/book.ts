@@ -48,6 +48,7 @@ import { lowRows } from "./book-low.ts";
 import { minusForms } from "./book-minus.ts";
 import { nextSheetFindings } from "./book-next-sheet.ts";
 import { otherKind } from "./book-name-kind.ts";
+import { newHidden } from "./book-new-hidden.ts";
 import { notesTyped } from "./book-note-typed.ts";
 import { oddFormulas } from "./book-odd-formulas.ts";
 import { offRules } from "./book-off-rules.ts";
@@ -152,7 +153,7 @@ const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|c
 
 /** The finders in files of their own, a line each. */
 const lookups: Finder<BookLook> = ({ was, now }) => [...(was === null ? [] : [...lookupsBehind(was.model, now.model, cellsOn), ...sheetWordsBehind(was.model, now.model, cellsOn)]), ...linksNowhere(was?.model ?? null, now.model, cellsOn)];
-const FINDERS: readonly Finder<BookLook>[] = [emptyFirst, notesSigned, notesTyped, groupedSheets, lostSentences, lostInReading, insideWordsInBook, stuttersInBook, linksApartInBook, unreadFormulas, wordsAsFormulas, tableColumns, unreadRules, unprefixed, besideFilter, circles, oneCells, firstAlone, fixedSpill, shortSums, shortRows, countedTwice, misread, putTwiceInBook, underTotal, farRows, typedTotals, endsAbove, shortRules, rulesRowOff, coloursAmiss, choicesAmiss, oddFormulas, offRules, uncounted, rowsOff, lookups, filterBehind, looksBehind, stayedCells, listsShort, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, nextSheetFindings, wholePercents, rawShares, longNumbers, rawDays, oddDates, minusForms, headMoney, plainNumbers, filledPlain, bareRows, bareCols, plainTotals, lostBold, leftLooks, listOrderFindings, ({ was, now }) => noteBoxes(was, now, cellsOn), rowCounters, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
+const FINDERS: readonly Finder<BookLook>[] = [emptyFirst, notesSigned, notesTyped, groupedSheets, lostSentences, lostInReading, insideWordsInBook, stuttersInBook, linksApartInBook, unreadFormulas, wordsAsFormulas, tableColumns, unreadRules, unprefixed, besideFilter, circles, oneCells, firstAlone, fixedSpill, shortSums, shortRows, countedTwice, misread, putTwiceInBook, underTotal, farRows, typedTotals, endsAbove, shortRules, rulesRowOff, coloursAmiss, choicesAmiss, oddFormulas, offRules, uncounted, rowsOff, lookups, filterBehind, looksBehind, stayedCells, listsShort, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, nextSheetFindings, wholePercents, rawShares, longNumbers, rawDays, oddDates, minusForms, headMoney, plainNumbers, filledPlain, bareRows, newHidden, bareCols, plainTotals, lostBold, leftLooks, listOrderFindings, ({ was, now }) => noteBoxes(was, now, cellsOn), rowCounters, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: Names): Part[] {
