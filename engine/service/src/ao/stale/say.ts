@@ -297,6 +297,9 @@ const COLUMN_OFF: Readonly<Record<ColumnOff["kind"], string>> = {
   counted: "Number the rows one by one again, or, if this number is meant, name it in your reply",
   bands: "Make the bounds follow one another again, or, if they were given so, leave them and name this in your reply",
   once: "Put right the one that is wrong, or, if both are meant, name it in your reply",
+  balance: "Reckon it and the rows under it anew, or, if these figures were given so, leave them and name this in your reply",
+  ages: "Put right the one that is wrong, or, if both were given so, leave them and name this in your reply",
+  places: "Give the places anew, or, if these were given so, leave them and name this in your reply",
 };
 function columnUntrue({ kind, place, column, shows, seen, figures }: ColumnOff): Untrue {
   const at = where({ place, at: Math.max(0, place.text.indexOf(shows)), text: shows }, column);

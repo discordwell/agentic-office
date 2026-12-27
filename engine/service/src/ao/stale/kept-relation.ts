@@ -4,6 +4,7 @@
 // rate now.
 import { digitsLike, digitsOf, figuresIn, thousandsIn, type FigureIn } from "./figures.ts";
 import type { Place } from "./places.ts";
+import { otherWays } from "./kept-ways.ts";
 import { figureOf } from "./products.ts";
 
 export interface Unkept {
@@ -30,22 +31,22 @@ const MADE = 3;
 /** Digits of a figure that others make by chance. */
 const SMALL = 2;
 /** Columns of figures past which a table is a grid of measurements. */
-const COLUMNS = 12;
+export const COLUMNS = 12;
 /** A week at 3 days' price or a crate of 12; and so many percent on or off, by halves. */
 const TIMES = Array.from({ length: 11 }, (_, k) => k + 2);
 const PERCENTS = Array.from({ length: 100 }, (_, k) => (k + 1) * 5);
 const RATES: readonly number[] = [...TIMES, ...PERCENTS.flatMap((p) => [(1000 + p) / 1000, (1000 - p) / 1000])];
 
-type Row = readonly (FigureIn | null)[];
+export type Row = readonly (FigureIn | null)[];
 /** What a row's own figures make, and how much more or less where those of the columns `rounded` were rounded themselves. */
-type Rule = (row: Row, rounded?: (column: number) => boolean) => { readonly now: string; readonly n: number; readonly give: number } | null;
+export type Rule = (row: Row, rounded?: (column: number) => boolean) => { readonly now: string; readonly n: number; readonly give: number } | null;
 
-const valueOf = (f: FigureIn): number => Number(f.n);
+export const valueOf = (f: FigureIn): number => Number(f.n);
 /** The decimals a figure shows, 2 of "25.00". */
 const decimals = (f: FigureIn): number => Math.max(/[.,](\d{1,2})\D*$/u.exec(f.text)?.[1]?.length ?? 0, (/\.(\d+)$/u.exec(digitsOf(f.text))?.[1] ?? "").length);
 /** Half its last digit, by which a figure may miss what it was rounded from. */
-const slack = (f: FigureIn): number => 0.5 * 10 ** -decimals(f);
-const isTelling = (f: FigureIn | null | undefined): boolean => f != null && f.text.replace(/\D/gu, "").length > SMALL;
+export const slack = (f: FigureIn): number => 0.5 * 10 ** -decimals(f);
+export const isTelling = (f: FigureIn | null | undefined): boolean => f != null && f.text.replace(/\D/gu, "").length > SMALL;
 
 const rated = (from: number, rate: number): Rule => (row, rounded = () => false) => {
   const a = row[from];
@@ -56,15 +57,15 @@ const multiplied = (i: number, j: number): Rule => (row, rounded = () => false) 
   return a == null || b == null ? null : { now: `${a.text} times ${b.text}`, n: valueOf(a) * valueOf(b), give: (rounded(i) ? slack(a) * valueOf(b) : 0) + (rounded(j) ? slack(b) * valueOf(a) : 0) };
 };
 /** Whether the row has in `to` what its others make: to the digit, or as nearly as rounded ones do. */
-const keeps = (row: Row, rule: Rule, to: number, rounded?: (column: number) => boolean): boolean => {
+export const keeps = (row: Row, rule: Rule, to: number, rounded?: (column: number) => boolean): boolean => {
   const [is, f] = [rule(row, rounded), row[to]];
   return is !== null && f != null && Math.abs(is.n - valueOf(f)) <= slack(f) + is.give + 1e-9;
 };
 
 /** Whether the row gives a figure other than none in each of these columns. */
-const isFull = (row: Row | null, columns: readonly number[]): row is Row => row !== null && columns.every((c) => row[c] != null && valueOf(row[c]) !== 0);
+export const isFull = (row: Row | null, columns: readonly number[]): row is Row => row !== null && columns.every((c) => row[c] != null && valueOf(row[c]) !== 0);
 
-interface Table {
+export interface Table {
   /** Each row's figures as they were and as they are now, null for one that went or has other columns. */
   readonly was: (row: number) => Row;
   readonly now: (row: number) => Row | null;
@@ -117,7 +118,8 @@ function tableOf(rows: readonly Place[], now: ReadonlyMap<string, Place>, after:
     head: (column, first) => {
       for (let k = first - 1; k >= 0; k--) {
         const text = rows[k]?.cells?.[column]?.trim() ?? "";
-        if (/\p{L}/u.test(text) && figuresIn(text).length === 0) return places[k]?.cells?.[column]?.trim() === text ? text : null;
+        // "Age in 2031", "Out of 40" head a column too, at the table's head.
+        if (/\p{L}/u.test(text) && (k === 0 || figuresIn(text).length === 0)) return places[k]?.cells?.[column]?.trim() === text ? text : null;
       }
       return null;
     },
@@ -151,7 +153,7 @@ function atOneRate(rows: readonly (Row | null)[], from: number, to: number): boo
   return rates.length >= MADE && Math.max(...rates.map(([least]) => least)) <= Math.min(...rates.map(([, most]) => most));
 }
 
-function unkept(table: Table, rule: Rule, of: readonly number[], to: number, had: readonly number[], by: (heads: readonly string[]) => string, thousands: () => string): Unkept[] {
+export function unkept(table: Table, rule: Rule, of: readonly number[], to: number, had: readonly number[], by: (heads: readonly string[]) => string, thousands: () => string): Unkept[] {
   const [made, ...heads] = [to, ...of].map((c) => table.head(c, had[0] ?? 0));
   if (made == null || heads.some((h) => h === null)) return [];
   const isSame = (k: number, c: number): boolean => table.now(k)?.[c]?.n === table.was(k)[c]?.n;
@@ -192,7 +194,7 @@ export function unkeptIn(before: readonly Place[], after: readonly Place[]): Unk
     const changed = table.changed.map(table.was);
     const columns = [...new Set(changed.flatMap((r) => r.flatMap((f, c) => (f === null || f.unit === "%" ? [] : [c]))))].toSorted((a, b) => a - b);
     if (columns.length > COLUMNS) return [];
-    return columns.flatMap((to): Unkept[] => {
+    const found = columns.flatMap((to): Unkept[] => {
       const others = columns.filter((c) => c !== to);
       const amounts = others.flatMap((i, n) =>
         others.slice(n + 1).flatMap((j): Unkept[] => {
@@ -211,5 +213,8 @@ export function unkeptIn(before: readonly Place[], after: readonly Place[]): Unk
         return unkept(table, rated(from, rate), [from], to, had, ([a = ""]) => `${String(rate)} times ${a}`, thousands);
       });
     });
+    // One fault of a row is said by the first relation that it breaks.
+    const said = new Set(found.flatMap((u) => u.rows.map((r) => r.id)));
+    return [...found, ...otherWays(table, thousands).filter((u) => !u.rows.some((r) => said.has(r.id)))];
   });
 }
