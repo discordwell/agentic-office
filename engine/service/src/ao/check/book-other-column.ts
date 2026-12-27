@@ -107,7 +107,9 @@ export function otherColumns(model: WorkbookModel, isNew: (c: CellModel) => bool
     return reads === "" || same.length !== 1 ? [] : [{ cell, cells, own, reads, here, from, col: read.col, right: same[0] ?? 0, plain: inner(root).kind !== "call" }];
   });
   const isCopy = (r: Read): boolean => found.some((x) => x.here === r.here && x.from === r.from && x.right === x.col);
-  const off = found.filter((r) => r.right !== r.col && (r.own.match(/\p{L}/gu) ?? []).length >= LETTERS && !ANY.test(r.own) && r.reads.split(" ").length <= SHORT && (!r.plain || isCopy(r)) && !isFilledFrom(r.from, r.right, r.here.sheet));
+  // "Trade price" is a price: which of the two is meant is the reader's to say.
+  const isOneOf = (r: Read): boolean => r.reads.toLowerCase().endsWith(` ${r.own.toLowerCase()}`);
+  const off = found.filter((r) => r.right !== r.col && !isOneOf(r) && (r.own.match(/\p{L}/gu) ?? []).length >= LETTERS && !ANY.test(r.own) && r.reads.split(" ").length <= SHORT && (!r.plain || isCopy(r)) && !isFilledFrom(r.from, r.right, r.here.sheet));
   return [...Map.groupBy(off, (r) => `${r.cell.at.sheet} ${r.cell.at.col} ${r.col}`).values()].flatMap((all): Finding[] => {
     const [first] = all;
     if (first === undefined) return [];

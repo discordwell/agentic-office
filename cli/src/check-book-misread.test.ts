@@ -41,6 +41,20 @@ it("names a column that reads another than its heading says, by a cell and by a 
   expect(await said(hire([], [byPunt("Due", (r) => `VLOOKUP(A${r},Hire!$A$2:$D$6,3,FALSE)`)]))).toEqual([expect.stringContaining('they read column C of "Hire", "Rate"')]);
 });
 
+it("says nothing of a heading that is the last word of the one it reads, and names it for another", async () => {
+  const offer = (head: string, col: number): XSheet[] => {
+    const [prices, s] = [new XSheet("Prices"), new XSheet("Offer")];
+    prices.line(1, 1, ["Article", "Price", "Trade price", "In a box"].map((v) => ({ v, s: BOLD })));
+    PUNTS.forEach(([v, days, rate], k) => prices.line(k + 2, 1, [{ v }, { v: rate }, { v: rate - 9 }, { v: days }]));
+    s.line(1, 1, ["Article", head].map((v) => ({ v, s: BOLD })));
+    PUNTS.slice(1, 4).forEach(([v], k) => s.line(k + 2, 1, [{ v }, { f: `VLOOKUP(A${k + 2},Prices!$A$2:$D$6,${col},FALSE)`, v: 31 }]));
+    return [prices, s];
+  };
+  expect(await said(hire([], offer("Price", 3)))).toEqual([]);
+  expect(await said(hire([], offer("Price", 4)))).toEqual([expect.stringContaining('under the heading "Price" they read column D of "Prices", "In a box"')]);
+  expect(await said(hire([], offer("Trade price", 2)))).toEqual([expect.stringContaining('under the heading "Trade price" they read column B of "Prices", "Price"')]);
+});
+
 it("names a count and a rank that take the total for one of the rows", async () => {
   expect(await said(hire([[{ v: "Punts over 200" }, { v: "" }, { v: "" }, { f: 'COUNTIF(D2:D7,">200")', v: 5 }]]))).toEqual([
     '- sheet "Hire", D9: `=COUNTIF(D2:D7,">200")` counts D7 too, which is the sum of D2:D6. Leave the total out of its range.',
