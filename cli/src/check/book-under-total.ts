@@ -2,7 +2,7 @@
 // the first free row of a sheet puts them there. Rows that a formula reads, as a second list with a total of its own,
 // have their place; and so has a row under a total that is not the list's own sum, as that of a whole of which the list
 // shows the largest parts.
-import type { Finding } from "@agentic-office/service/ao/check";
+import { standAside, type Finding } from "@agentic-office/service/ao/check";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { putRows, rowsSaid, type PutRows } from "./book-put-rows.ts";
 import type { BookLook } from "./parts.ts";
@@ -40,6 +40,7 @@ export function underTotal(look: BookLook): Finding[] {
   const { model } = look.now;
   return putRows(look).flatMap((rows): Finding[] => {
     if (rows.where !== "under total" || isRead(model, rows) || readsList(rows) || !sumsList(rows)) return [];
+    if (standAside(rows.sheet, Array.from({ length: rows.last - rows.first + 1 }, (_, k) => rows.first + k), rows.list)) return [];
     const one = rows.first === rows.last;
     return [{
       key: `undertotal ${rows.sheet.name} ${rows.first}`,

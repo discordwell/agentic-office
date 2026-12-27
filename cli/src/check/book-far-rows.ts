@@ -1,7 +1,7 @@
 // New rows of a list that a script wrote far under it: openpyxl's `append` goes under the last row that holds anything, a
 // line round an empty cell too, so that a list set up for more rows gets the next one below all of these, and one with a
 // note under it below the note. Of a sheet whose lists stand under each other with empty rows between nothing is said.
-import { cut, rowsNow, sheetsNow, type Finding } from "@agentic-office/service/ao/check";
+import { cut, rowsNow, sheetsNow, standAside, type Finding } from "@agentic-office/service/ao/check";
 import { isFilled, regionsOf } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { rowsListed } from "./book-places.ts";
@@ -50,6 +50,7 @@ function farOn(was: WorkbookModel, old: SheetModel, sheet: SheetModel): Far[] {
   if (aside === undefined && !isSetUp && between.length < EMPTY) return [];
   let last = first;
   while (isNew(last + 1) && isLike(sheet, last + 1, like, cols, least)) last++;
+  if (standAside(sheet, Array.from({ length: last - first + 1 }, (_, k) => first + k), own)) return [];
   return isNew(last + 1) ? [] : [{ first, last, end, total, note: aside === undefined || aside.input.kind !== "text" ? null : aside.input.s.trim() }];
 }
 

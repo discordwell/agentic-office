@@ -19,6 +19,20 @@ const PART = /(?<!\p{L})(?:first|last|top|best|half|quarter|erste[nr]?|letzte[nr
 /** Whether a label is of some of a list's rows or months alone: "First ten", "Last half", "May to August". */
 export const saysPart = (label: string): boolean => PART.test(label);
 
+const ASIDE = /(?<!\p{L})(?:(?:last|previous|prior) year|year before|budget(?:ed)?|target|plan(?:ned)?|forecast|days|hours|vorjahr\p{L}*|ziel|soll|tage|stunden|jours|heures)(?!\p{L})/iu;
+/**
+ * Whether these rows are there to hold a list's total against, and no lines of the list, by the words or the year they
+ * begin with: "Last year", "Budget", "2030", "Days open". In a list that has such lines, one more is a line of it.
+ */
+export function standAside(s: SheetModel, rows: readonly number[], list: readonly number[]): boolean {
+  const isAside = (row: number): boolean => {
+    const [first] = s.cells.row(row).filter((c) => c.formula === null && c.input.kind !== "empty");
+    const label = first?.input.kind === "number" ? String(first.input.n) : wordsIn(first);
+    return ASIDE.test(label) || yearsSaid(label).length > 0;
+  };
+  return rows.every(isAside) && !list.some(isAside);
+}
+
 const ENDS = /(?<!\p{L})(?:opening|closing|start|end|first|last|and|anfang|ende|und|début|fin|et)(?!\p{L})/iu;
 /** Whether a label is of two figures: "Average of opening and closing stock", "Mean of January and December". */
 export const saysEnds = (label: string): boolean => ENDS.test(label);

@@ -146,6 +146,17 @@ it("names rows of a list put under its total, and no note or second list there",
   expect(await said(book({ total: 5, more: note }), old)).toEqual([]);
 });
 
+it("says nothing of a row that the total is held against, right under it or further down, unless the list has such rows itself", async () => {
+  const old = book({ total: 5 });
+  const under = (label: string, row: number) => (s: XSheet): void => s.line(row, 1, [{ v: label, s: WORDS }, { v: 5900, s: EUROS }, { v: 7, s: EUROS }, { v: 41_300, s: EUROS }]);
+  const named = async (label: string, row: number, was = old): Promise<string[]> => (await said(book({ total: 5, more: under(label, row) }), was)).filter((l) => /under its total|like the rows of/u.test(l));
+  for (const label of ["Last year", "Budget", "All in 2030", "Days open"]) for (const row of [8, 11]) expect(await named(label, row)).toEqual([]);
+  expect(await named("Hedge", 8)).toEqual([expect.stringContaining("a row like the list's own under its total in row 7")]);
+  expect(await named("Hedge", 11)).toEqual([expect.stringContaining("new and like the rows of the list that ends in row 6, with 3 empty rows between them")]);
+  const years = (more: (s: XSheet) => void = () => undefined): string => book({ total: 5, more: (s) => { [2026, 2027, 2028, 2029, 2030].forEach((v, k) => s.put(k + 2, 1, { v: `Year ${v}`, s: WORDS })); more(s); } });
+  expect((await said(years(under("Year 2031", 8)), years())).filter((l) => l.includes("under its total"))).toHaveLength(1);
+});
+
 it("says nothing of a row under the total of a whole of which the list shows the largest parts, and names one under the list's own typed sum", async () => {
   const largest = (all: readonly [number, number], more = false): string => {
     const s = new XSheet("Honey");
