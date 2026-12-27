@@ -12,6 +12,7 @@ import { richValues } from "./book-parts.ts";
 import { partedCells } from "./book-parted.ts";
 import { cellNow, sameRow, type Sheets } from "./book-shifted.ts";
 import { colsNow, rowsNow } from "./book-rows.ts";
+import { wordsOver } from "./label-says.ts";
 import { sheetsNow, type BookRead } from "./book-things.ts";
 import { placeOf } from "./lines.ts";
 import { cut, listed, type Finding } from "./things.ts";
@@ -54,9 +55,17 @@ function handedOn(was: SheetModel, s: SheetModel, { old, now }: Pair): boolean {
   return isTyped(before) && next?.formula?.stored === old.formula?.stored && !isFilled(was.cells.get(old.at.row, old.at.col + 1));
 }
 
+const colsRead = (c: CellModel): string[] => (c.formula?.refs ?? []).flatMap((r) => (r.kind === "cell" || r.kind === "range" ? [`${r.sheet ?? ""} ${r.range.left}`] : []));
+/** A column under a heading of its own where the formulas stood: a new one beside it reads what they read. */
+function madeWay(was: SheetModel, s: SheetModel, { old, now }: Pair): boolean {
+  const read = colsRead(old);
+  const goesOn = (c: CellModel): boolean => !isFilled(was.cells.get(old.at.row, c.at.col)) && read.every((x) => colsRead(c).includes(x));
+  return read.length > 0 && s.cells.row(now.at.row).some(goesOn) && wordsOver(was, old.at) !== wordsOver(s, now.at);
+}
+
 /** Formulas that hold typed numbers now. */
 function typedOver(x: Sheets, model: WorkbookModel, was: SheetModel, s: SheetModel, all: readonly Pair[]): Finding[] {
-  const over = all.filter((p) => p.old.formula !== null && p.old.role === "own" && isTyped(p.now) && !movedOn(was, s, p) && !handedOn(was, s, p));
+  const over = all.filter((p) => p.old.formula !== null && p.old.role === "own" && isTyped(p.now) && !movedOn(was, s, p) && !handedOn(was, s, p) && !madeWay(was, s, p));
   const parted = partedCells(x, model, was, s, over);
   const typed = over.filter((p) => !parted.cells.has(p.now));
   const [first] = typed;

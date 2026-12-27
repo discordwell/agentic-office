@@ -40,6 +40,20 @@ it("says nothing of it where a new month after it takes over its formula, and na
   expect(text).toContain('sheet "Stall", F3: a typed number stands where the formula `=C10+C11` was');
 });
 
+it("says nothing of a typed column put in where the sums stood, which stand on beside it, and names them typed over", async () => {
+  const bill = (heads: readonly string[], cells: (row: number) => readonly XCell[]): string => {
+    const s = new XSheet("Bill");
+    s.line(1, 1, ["What", "Days", "Rate", ...heads].map((v) => ({ v })));
+    ["Skiff", "Gig", "Punt", "Loft", "Mooring"].forEach((v, k) => s.line(k + 2, 1, [{ v }, { v: k + 2 }, { v: 15 * (k + 1) }, ...cells(k + 2)]));
+    return written("Bill.xlsx", writeXlsx({ title: "Bill", sheets: [s], names: [], date1904: false }));
+  };
+  const sum = (row: number): XCell => ({ f: `B${row}*C${row}` });
+  const old = bill(["Sum"], (r) => [sum(r)]);
+  const found = async (now: string): Promise<string[]> => (await runAo(["check", now, "--against", old], { PATH: "" })).text.split("\n").filter((l) => l.includes("typed number"));
+  expect(await found(bill(["Tax rate", "Sum with tax"], (r) => [{ v: 0.2 }, { f: `B${r}*C${r}*(1+D${r})` }]))).toEqual([]);
+  expect(await found(bill(["Sum agreed", "Tax"], (r) => [{ v: 30 * r }, { f: `D${r}*0.2` }]))).toEqual([expect.stringContaining("5 typed numbers stand where formulas like `=B2*C2` were")]);
+});
+
 it("names the last month's formula typed over, moved on or not", async () => {
   expect(await said(stall(["January", "February", "March", "April", "May"], typed(31, 44, 52, 38, 58)))).toEqual([expect.stringContaining('sheet "Stall", F3: a typed number stands where the formula `=C10+C11` was')]);
   expect(await said(stall(["February", "March", "April", "May", "June"], typed(44, 52, 38, 61, 58)))).toEqual([expect.stringContaining("a typed number stands where the formula `=C10+C11` was")]);
