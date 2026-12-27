@@ -61,3 +61,9 @@ it("names an entry that no sentence cites any more where each had its citation",
   const read = file(TEXT, numbered(berg, lind, strand, ode, heron));
   expect(await said(file(now, numbered(berg, lind, strand, ode, heron)), read)).toEqual([]);
 });
+
+it("does not tell to take out a work that is new to the list and not cited", async () => {
+  expect(await said(file(TEXT, numbered(berg, lind, strand, ode, heron)), file(...OLD))).toEqual([
+    '- the text ("[5] Heron, K. (2020). Mooring rings. Quay Press."): "Heron, K. (2020). Mooring rings. Quay Press." stands in "References", and no sentence cites it. Cite it where it belongs, or name it in your reply as not cited.',
+  ]);
+});

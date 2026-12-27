@@ -183,10 +183,12 @@ export function worksAstray(before: readonly Place[], after: readonly Place[]): 
   // Where the numbers are off, which work each of them means is said above.
   const idle = astray.length > 0 || bare.length > 0 || !was.list.entries.every(isCited(was)) ? [] : now.list.entries.filter((e) => !isCited(now)(e));
   const [unread] = idle;
+  const isOld = unread !== undefined && was.list.entries.some((e) => same(e, unread));
   const uncited: WorkOff[] = unread === undefined ? [] : [{
     kind: "uncited", place: unread.place, at: 0, shows: start(unread.words).slice(1, -1),
-    seen: `stands in ${name}, and no sentence cites it${was.list.entries.some((e) => same(e, unread)) ? " any more" : ""}${idle.length === 1 ? "" : `; nor ${idle.length === 2 ? "1 more entry" : `${idle.length - 1} more entries`}`}`,
-    fix: `Take it out of ${name}${now.list.numbered ? " and number the rest anew, in the text too" : ""}, or cite it where it belongs`,
+    seen: `stands in ${name}, and no sentence cites it${isOld ? " any more" : ""}${idle.length === 1 ? "" : `; nor ${idle.length === 2 ? "1 more entry" : `${idle.length - 1} more entries`}`}`,
+    // Somebody wanted a work that is new to the list there, be it for further reading.
+    fix: isOld ? `Take it out of ${name}${now.list.numbered ? " and number the rest anew, in the text too" : ""}, or cite it where it belongs` : "Cite it where it belongs, or name it in your reply as not cited",
   }];
   return [...astray, ...without, ...uncited];
 }
