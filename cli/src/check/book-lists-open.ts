@@ -24,7 +24,7 @@ export function listsOpen({ was, now }: BookLook): Finding[] {
     return [{
       ...{ key: `lists open ${sheet.name}`, at: cellsOn(sheet.name, cells), rank: 2 },
       seen: `${one ? `its ${kinds[0] ?? ""} takes` : `their ${listed(kinds.map((k) => `${k}s`))} take`} any entry now, and refused a wrong one before the change`,
-      fix: `Let ${one ? "it" : "them"} stop a wrong entry again (openpyxl: \`showErrorMessage = True\` on ${one ? "the" : "each"} DataValidation, which it leaves off by itself)`,
+      fix: `Unless that was asked for, let ${one ? "it" : "them"} stop a wrong entry again (openpyxl: \`showErrorMessage = True\` on ${one ? "the" : "each"} DataValidation, which it leaves off by itself)`,
     }];
   });
 }

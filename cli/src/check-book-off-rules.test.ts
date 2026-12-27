@@ -72,7 +72,7 @@ it("names a list and a rule that refused a wrong entry before and take any since
     const file = book();
     return written("Paths.xlsx", editedPart(new Uint8Array(readFileSync(file)), "xl/worksheets/sheet1.xml", (x) => x.replace(/ show(?:Input|Error)Message="\w+"/gu, "").replace(/<dataValidation /gu, `<dataValidation ${on}`)));
   };
-  const LINE = '- sheet "Paths", B2 to C2: their drop-down lists and input rules take any entry now, and refused a wrong one before the change. Let them stop a wrong entry again (openpyxl: `showErrorMessage = True` on each DataValidation, which it leaves off by itself).';
+  const LINE = '- sheet "Paths", B2 to C2: their drop-down lists and input rules take any entry now, and refused a wrong one before the change. Unless that was asked for, let them stop a wrong entry again (openpyxl: `showErrorMessage = True` on each DataValidation, which it leaves off by itself).';
   expect(await said(stops('showErrorMessage="0" '), stops('showErrorMessage="1" '))).toEqual([LINE]);
   expect(await said(stops('showErrorMessage="1" errorStyle="warning" '), stops('showErrorMessage="1" '))).toEqual([LINE]);
   expect(await said(stops(""), stops('showErrorMessage="0" '))).toEqual([]);
