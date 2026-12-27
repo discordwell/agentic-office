@@ -41,3 +41,19 @@ it("says nothing of points that kept their level, whose own point went, or that 
   expect(await said(deck("Port", ...TIDE, ...ROPE, "The mooring post leans"), was())).toEqual([]);
   expect(await said(deck("Port", "The post leans", "The gate sticks", "The bell is cracked", "The boards rot", "The lamp is out", "The steps are wet"), was())).toEqual([]);
 });
+
+it("reads the levels that a list's typed marks show, by their gaps or by a second kind of mark, where real bullets took their place", async () => {
+  const typed = (name: string, ...lines: readonly string[]): string =>
+    written(`${name}.pptx`, smallDeck(name, [{ layout: "Title and Content", pieces: [titleOf("What may go wrong"), { kind: "shape", name: "Content 2", ph: { type: "body", idx: 1 }, body: { paras: lines.map((text) => ({ runs: [{ text }], level: 1 })) } }] }]));
+  const points = ["The tide is late", "A second pilot stands by", "The ropes wear out", "New ones are ordered"];
+  const flat = [
+    '- slide 1 "What may go wrong": 2 points stood a level under the one above them, by the marks typed before them, and stand beside it now: "A second pilot stands by" and "New ones are ordered". Put them under it again (python-pptx: paragraph.level = 1), or say in your reply that they are points of their own.',
+  ];
+  const of = (...marks: readonly string[]): string => typed("Ferry", ...points.map((p, k) => `${marks[k] ?? ""}${p}`));
+  expect(await said(typed("Port", ...points), of("- ", "* ", "- ", "* "))).toEqual(flat);
+  expect(await said(typed("Port", ...points), of("- ", "  - ", "- ", "\t- "))).toEqual(flat);
+  expect(await said(deck("Port", ...points.map((p, k) => (k % 2 === 0 ? p : ` ${p}`))), of("- ", "* ", "- ", "* "))).toEqual([]);
+  // Two notes under a list, and a list with one kind of mark, have no level more.
+  expect(await said(typed("Port", ...points), of("- ", "- ", "* ", "* "))).toEqual([]);
+  expect(await said(typed("Port", ...points), of("- ", "- ", " - ", "- "))).toEqual([]);
+});

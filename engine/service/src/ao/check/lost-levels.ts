@@ -51,8 +51,37 @@ export function lostLevelsIn(was: readonly Line[], now: readonly Line[]): LostLe
   });
 }
 
-/** What is said of those of one list. `by`: how a script puts them back. */
-export function levelsSaid(lost: readonly LostLevel[], home: string, at: string, by: string): Finding[] {
+/** What is typed before a line's words: a gap, and a mark, "  - Oil the winch". */
+const TYPED = /^(\s*)(?:([-–—*•▪◦·])\s+)?/u;
+/** A gap this much wider than another is a level more: two blanks, where a tab counts for four. */
+const GAP = 2;
+/** A second kind of mark on so many lines, some of which stand between those with the first, is a level of its own. */
+const KIND = 2;
+
+/** A line's words, less what is typed before them. */
+export const lessTyped = (line: string): string => line.replace(TYPED, "");
+
+/** How many levels down each line of a list stands by what is typed before it: by the gap before its mark, else by its kind of mark, as "*" among lines with "-". */
+export function typedLevels(lines: readonly string[]): number[] {
+  const marked = lines.map((l) => {
+    const [, gap = "", mark] = TYPED.exec(l) ?? [];
+    return mark === undefined ? null : { gap: gap.replaceAll("\t", "    ").length, mark: /[-–—]/u.test(mark) ? "-" : mark };
+  });
+  const byGap: number[] = [];
+  for (const [k, m] of marked.entries()) {
+    const up = m === null ? -1 : marked.findLastIndex((o, i) => i < k && o !== null && m.gap - o.gap >= GAP);
+    byGap.push(up < 0 ? 0 : (byGap[up] ?? 0) + 1);
+  }
+  if (byGap.some((n) => n > 0)) return byGap;
+  const each = marked.filter((m) => m !== null);
+  const [first, second, ...more] = [...new Set(each.map((m) => m.mark))];
+  const [ones, others] = [first, second].map((mark) => marked.flatMap((m, k) => (m?.mark === mark ? [k] : []))) as [number[], number[]];
+  const isLevel = second !== undefined && more.length === 0 && each.length === lines.length && Math.min(ones.length, others.length) >= KIND && (ones.at(-1) ?? 0) > (others[0] ?? 0);
+  return marked.map((m) => (isLevel && m?.mark === second ? 1 : 0));
+}
+
+/** What is said of those of one list. `by`: how a script puts them back. `typed`: whether marks typed before them alone showed their level. */
+export function levelsSaid(lost: readonly LostLevel[], home: string, at: string, by: string, typed = false): Finding[] {
   const [first] = lost;
   if (first === undefined) return [];
   const [one, quoted] = [lost.length === 1, some(lost.map((l) => `"${cut(l.words, 40)}"`))];
@@ -63,8 +92,8 @@ export function levelsSaid(lost: readonly LostLevel[], home: string, at: string,
       seen: one
         ? first.anew
           ? `${quoted} took the place of a point a level under the one above it and stands beside that now`
-          : `${quoted} stood a level under the point above it and stands beside it now`
-        : `${lost.length} points stood a level under the one above them and stand beside it now: ${quoted}`,
+          : `${quoted} stood a level under the point above it${typed ? ", by the mark typed before it," : ""} and stands beside it now`
+        : `${lost.length} points stood a level under the one above them${typed ? ", by the marks typed before them," : ""} and stand beside it now: ${quoted}`,
       fix: `Put ${one ? "it" : "them"} under it again (${by}), or say in your reply that ${one ? "it is a point of its own" : "they are points of their own"}`,
       rank: 2,
     },
