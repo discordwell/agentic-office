@@ -84,10 +84,11 @@ interface Tide {
   readonly more?: string;
   readonly listed?: string;
   readonly typed?: boolean;
+  readonly drawn?: boolean;
 }
 
 /** A form that is drawn anew, with a drop-down whose words are set in the font `of`, and a list of fonts in an object of its own or within /DR. */
-function tide(chosen: string, of: string, { apart = true, redrawn = true, more = "", listed = "(Ebb) (Flood)", typed = false }: Tide = {}): string {
+function tide(chosen: string, of: string, { apart = true, redrawn = true, more = "", listed = "(Ebb) (Flood)", typed = false, drawn = true }: Tide = {}): string {
   const own = `<< /F 5 0 R${more} >>`;
   const look = "/Type /XObject /Sub#74ype /Form /BBox [0 0 90 14] /Resources << /Font << /F 5 0 R /Helv 5 0 R >> >>";
   return written(
@@ -98,7 +99,7 @@ function tide(chosen: string, of: string, { apart = true, redrawn = true, more =
       "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [6 0 R] >>",
       stream("", words(72, 100, "Tide")),
       "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-      `<< /Sub#74ype /Widget /P 3 0 R /FT /Ch /Ff ${typed ? 393216 : 131072} /Opt [${listed}] /T (tide) /TU (Tide) /V (${chosen}) /DA (/${of} 10 Tf 0 g) /Re#63t [160 686 250 700] /F 4 /AP << /N 7 0 R >> >>`,
+      `<< /Sub#74ype /Widget /P 3 0 R /FT /Ch /Ff ${typed ? 393216 : 131072} /Opt [${listed}] /T (tide) /TU (Tide) /V (${chosen}) /DA (/${of} 10 Tf 0 g) /Re#63t [160 686 250 700] /F 4${drawn ? " /AP << /N 7 0 R >>" : ""} >>`,
       stream(look, chosen === "" ? "" : `BT /${of} 10 Tf 2 3 Td (${chosen}) Tj ET`),
       own,
     ]),
@@ -123,6 +124,9 @@ it("names a drop-down's answer that a form drawn anew finds among no choices, as
   // A choice listed with the code it stands for is an array there, which that line of a script does not find.
   const coded = `[${utf16("F")} ${utf16("Flood")}]`;
   expect(await findings(tide("F", "F", { listed: coded }), tide("", "F", { listed: coded }))).toEqual([`${lost}.`]);
+  // One that a script gave its value alone, with no look, is not told to be filled as it was.
+  const bare = tide("Flood", "F", { listed, drawn: false });
+  expect((await findings(bare, blank)).at(-1)).toContain("in other bytes. Write its look (/AP) too, and after that set its /V to the choice itself as /Opt holds it");
   // In the list's own bytes, in a form that is not drawn anew, or as it stood.
   for (const now of [tide("Flood", "F"), tide("Flood", "F", { listed, redrawn: false })]) expect(await findings(now, blank)).toEqual([]);
   expect(await findings(tide("Flood", "F", { listed }), tide("Flood", "F", { listed }))).toEqual([]);

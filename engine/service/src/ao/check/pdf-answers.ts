@@ -33,7 +33,7 @@ const drawnIn = (data: Uint8Array): string =>
   [...new TextDecoder("latin1").decode(data).matchAll(/\(((?:\\[\s\S]|[^\\)])*)\)/gu)].map((m) => (m[1] ?? "").replace(/\\([\\()])/gu, "$1")).join("");
 
 /** What a field shows in place of its answer: "" for nothing; null where it shows it, or nobody can tell. */
-function showsElse(doc: ObjectDoc, f: FieldModel): string | null {
+export function showsElse(doc: ObjectDoc, f: FieldModel): string | null {
   const answer = answerOf(f);
   if (answer === "" || f.flags.password || !TEXT.has(f.kind)) return null;
   const seen = f.widgets.filter((w) => w.visible === "yes");

@@ -2,7 +2,7 @@
 // file encodes their font as one of letters, as PyMuPDF writes each tick it sets in a form's box, or since the form does
 // not list it: PyMuPDF has a drop-down it fills name Helvetica as /Helv, whatever font it had.
 import type { FieldModel } from "@agentic-office/contracts";
-import { answerOf, choiceAnew, cut, fieldBefore, fieldName, fontsListed, pageName, signsLostInPrint, signsLostOn, some, ticksLostAnew, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { answerOf, choiceAnew, cut, fieldBefore, fieldName, fontsListed, pageName, showsElse, signsLostInPrint, signsLostOn, some, ticksLostAnew, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 
 /** Where a sign is lost: a field by its name, or a page's own print. */
@@ -97,12 +97,13 @@ function choicesLostAnew(was: PdfRead | null, now: PdfRead): Finding[] {
   if (lost.length === 0) return [];
   const one = lost.length === 1;
   const plain = lost.every((f) => f.choices.every((o) => o.export === o.shown));
+  const drawn = lost.every((f) => showsElse(now.doc, f) === null);
   return [
     {
       key: `choices lost anew ${lost.map(keyOf).join("|")}`,
       at: "the form",
       seen: `${one ? "the answer" : `${lost.length} answers,`} in ${some([...new Set(lost.map((f) => `"${cut(fieldName(f), 32)}"`))])}${one ? " does" : ", do"} not show in viewers built on Poppler, such as Evince and Okular: they draw this form anew (/NeedAppearances) and find ${one ? "it" : "them"} among no choices, as /Opt holds the same words in other bytes`,
-      fix: `Fill ${one ? "it" : "them"} as you did, which writes ${one ? "its look" : "their looks"} (/AP) too, and after that set ${one ? "its" : "each"} /V to the choice itself as /Opt holds it${plain ? ` (pypdf: field[NameObject("/V")] = next(o for o in field["/Opt"] if o == answer))` : ""}`,
+      fix: `${drawn ? `Fill ${one ? "it" : "them"} as you did, which writes ${one ? "its look" : "their looks"} (/AP) too` : `Write ${one ? "its look" : "their looks"} (/AP) too`}, and after that set ${one ? "its" : "each"} /V to the choice itself as /Opt holds it${plain ? ` (pypdf: field[NameObject("/V")] = next(o for o in field["/Opt"] if o == answer))` : ""}`,
       rank: 2,
     },
   ];

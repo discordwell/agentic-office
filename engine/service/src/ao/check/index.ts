@@ -53,7 +53,7 @@ export { looksBare, type BareLook } from "./pdf-bare-fonts.ts";
 export { choiceAnew, fontsListed, signsLostInPrint, signsLostOn, ticksLostAnew } from "./pdf-signs.ts";
 export { lessTold } from "./put-in-lost.ts";
 export { cutAnswers, LEAST_READ, overCells, type CutAnswer, type OverCells } from "./pdf-cut.ts";
-export { CELLS_BY } from "./pdf-answers.ts";
+export { CELLS_BY, showsElse } from "./pdf-answers.ts";
 export { holesIn, type Hole } from "./pdf-holes.ts";
 export { linesThrough, type Crossed } from "./pdf-lines-through.ts";
 export { marginsOf, newPages, type HeadSet, type Margin, type NewPage, type PageSet } from "./pdf-page-set.ts";
