@@ -16,6 +16,8 @@ const valueSaid = ({ input }: CellModel): string => (input.kind === "text" ? `"$
 interface Off {
   readonly cell: CellModel;
   readonly rule: Validation;
+  /** Whether the cell held it before the change. */
+  readonly stood?: boolean;
 }
 
 /** The typed values of a sheet that their rule does not take. */
@@ -34,10 +36,11 @@ function offIn(model: WorkbookModel, sheet: SheetModel): Off[] {
 /** Those that did not stand so before, under the same rule. */
 function offOn(was: WorkbookModel, now: WorkbookModel, old: SheetModel, sheet: SheetModel): Off[] {
   const from = once(() => oldOf(old, sheet));
-  return offIn(now, sheet).filter(({ cell, rule }) => {
+  return offIn(now, sheet).flatMap(({ cell, rule }): Off[] => {
     const before = from()(cell);
     const then = before === undefined ? null : validationAt(old, before.at.row, before.at.col);
-    return then === null || ruleText(was, old, then) !== ruleText(now, sheet, rule) || JSON.stringify(before?.input) !== JSON.stringify(cell.input);
+    const stood = JSON.stringify(before?.input) === JSON.stringify(cell.input);
+    return then !== null && ruleText(was, old, then) === ruleText(now, sheet, rule) && stood ? [] : [{ cell, rule, stood }];
   });
 }
 
@@ -56,12 +59,13 @@ function finding(now: WorkbookModel, sheet: SheetModel, off: readonly Off[]): Fi
   const [values, one] = [[...new Set(off.map((o) => valueSaid(o.cell)))], off.length === 1];
   const named = values.length > NAMED ? `${values.slice(0, NAMED).join(", ")} and ${values.length - NAMED} more` : listed(values);
   const list = first.rule.type === "list";
+  const write = off.every((o) => o.stood) ? "Leave what was entered before the rule and say so in your reply" : "Write a value that the rule takes";
   const [own, rule] = [one ? "its" : "their", ruleText(now, sheet, first.rule).replace(/^list: /u, "").replace(/^list from (.*?): (.*)$/u, "$2, from $1")];
   return [
     {
       ...{ key: `off its rule ${sheet.name} ${rule}`, at: cellsOn(sheet.name, off.map((o) => o.cell.at)), rank: 2 },
       seen: `${one ? "it holds" : "they hold"} ${named}, which ${own} ${list ? "drop-down list does not offer" : "input rule does not take"} (${rule})`,
-      fix: list ? "Write one that it offers, or add it to the list where it belongs there" : "Write a value that the rule takes, or widen the rule where the request asks for it",
+      fix: list ? "Write one that it offers, or add it to the list where it belongs there" : `${write}, or widen the rule where the request asks for it`,
     },
   ];
 }

@@ -50,6 +50,19 @@ it("names what stands in the cells that a new list is put on and that it leaves 
   ]);
 });
 
+it("leaves what was entered before a new rule as it is, and asks for another value where the change wrote it", async () => {
+  const hours = (all: readonly number[], isRuled: boolean): string => {
+    const s = new XSheet("Hire");
+    s.line(1, 1, [{ v: "Boat" }, { v: "Hours" }]);
+    all.forEach((v, k) => s.line(k + 2, 1, [{ v: ["Tern", "Alder", "Heron", "Kelpie"][k] ?? "" }, { v }]));
+    if (isRuled) s.validations.push({ sqref: "B2:B40", type: "whole", formula1: "1", formula2: "8" });
+    return bookFile("Hire.xlsx", [s]);
+  };
+  const line = (fix: string): string => `- sheet "Hire", B3: it holds 9, which its input rule does not take (whole number between 1 and 8). ${fix}, or widen the rule where the request asks for it.`;
+  expect(await said(hours([6, 9, 4, 8], true), hours([6, 9, 4, 8], false))).toEqual([line("Leave what was entered before the rule and say so in your reply")]);
+  expect(await said(hours([6, 9, 4, 8], true), hours([6, 7, 4, 8], true))).toEqual([line("Write a value that the rule takes")]);
+});
+
 it("reads the choices from their cells, and says nothing where one of them is a formula whose value the file does not hold", async () => {
   const from = (last: XCell): Made => ({ states: ["Dry", "Flooded", "Dry", "Bogged", "Wet"], list: "States!$A$1:$A$3", choices: [{ v: "Dry" }, { v: "Bogged" }, last] });
   const old = (last: XCell): string => book({ ...from(last), states: STATES });
