@@ -90,6 +90,8 @@ it.each([
   ["a list of the cells beside it in its row", entry("F2:F6", 'type="list"', "$A2:$B2")],
   ["the cells of a list held fast", entry("B2:B20", 'type="list"', "Lists!$A$2:$A$5")],
   ["a day by its function", entry("C2:C20", 'type="date" operator="greaterThan"', "DATE(2031,1,1)")],
+  ["a rule that asks for the row above to be filled", entry("A3:A40", 'type="custom"', 'A2&lt;&gt;""')],
+  ["the same by its length", entry("A3:A40", 'type="custom"', "LEN($A2)&gt;0")],
   ["a rule for its own row", entry("D2:D20", 'type="custom"', "ISNUMBER(D2)")],
 ])("says nothing of %s", async (_what, rules) => {
   expect(await said(jobs(rules))).toEqual([]);

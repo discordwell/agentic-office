@@ -66,11 +66,15 @@ function wrongCells(model: WorkbookModel, host: SheetModel, v: Validation, other
   return { why: "short", seen: `it leaves out ${named}, which stand${left.length === 1 ? "s" : ""} right under its choices in ${on}${letters}${bottom + 1}`, fix: `End it at ${on}$${letters}$${last}, unless the list is to stop there` };
 }
 
+/** `A1<>""`, `LEN(A1)>0` and `NOT(ISBLANK(A1))`: asked of the row above, so that none stays empty. */
+const IS_FILLED = /^\s*(?:\$?[A-Z]{1,3}\d+\s*<>\s*""|LEN\((?:TRIM\()?\$?[A-Z]{1,3}\d+\)?\)\s*>\s*0|NOT\(ISBLANK\(\$?[A-Z]{1,3}\d+\)\))\s*$/iu;
+
 /** `ISNUMBER(E1)` for E2:E40, which asks each row about the one above it. */
 function rowAbove(v: Validation): Said | null {
   const [range] = v.at;
   if (v.type !== "custom" || range === undefined || range.bottom - range.top < FEW) return null;
   const formula = v.formula1.replace(/^=/u, "");
+  if (IS_FILLED.test(formula)) return null;
   const relative = (relativeForm(formula, { row: range.top, col: range.left }) ?? "").replace(/"[^"]*"/gu, "");
   const rows = [...relative.matchAll(/(?<![\p{L}\p{N}_.])R(\[-?\d+\]|(?=C))/gu)].map((m) => m[1] ?? "");
   if (rows.length === 0 || rows.some((r) => r !== "[-1]")) return null;
