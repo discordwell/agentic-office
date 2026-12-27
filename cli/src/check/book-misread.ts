@@ -1,15 +1,15 @@
 // Formulas that read what their words do not mean, and give a figure that looks right: another column than the heading
 // over them names, a list's total among its figures, a percent as a whole number, the row under the one they find, cells
 // that show nothing among those counted, or nothing at all where that shows as a 0.
-import { bandsOpen, countsAmiss, findsNone, otherColumns, percentTimes, rangesApart, rateTotals, totalsAmong, type Finding } from "@agentic-office/service/ao/check";
-import type { CellModel, CellValue, WorkbookModel } from "@agentic-office/service/core/sml";
-import { workedValues } from "./book-columns.ts";
+import { bandsOpen, countsAmiss, drifting, findsNone, firstDays, otherColumns, partsOfLists, percentTimes, rangesApart, rateTotals, totalsAmong, type Finding } from "@agentic-office/service/ao/check";
+import { formatKind, type CellModel, type CellValue, type WorkbookModel } from "@agentic-office/service/core/sml";
+import { codeOf, workedValues } from "./book-columns.ts";
 import { cellsOn } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
 
-/** Whether a finder may need a value that the file does not hold: that of a cell counted by a test, looked for, or put to a mean. */
+/** Whether a finder may need a value that the file does not hold: that of a cell counted by a test, looked for, put to a mean, or shown as a day. */
 const counts = (model: WorkbookModel): boolean =>
-  model.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => c.formula !== null && c.cached === null && /IFS?\(|IF(?:ERROR|NA)\(|XLOOKUP\(|^\s*(?:SUM|AVERAGE|COUNTA)\(/iu.test(c.formula.stored))));
+  model.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => c.formula !== null && c.cached === null && (formatKind(codeOf(model, c)) === "date" || /IFS?\(|IF(?:ERROR|NA)\(|XLOOKUP\(|^\s*(?:SUM|AVERAGE|COUNTA)\(/iu.test(c.formula.stored)))));
 
 /** The workbook with the formulas alone that the old one did not have: one that stayed while its cells moved is said as that. */
 function newFormulas({ was, now }: BookLook): (c: CellModel) => boolean {
@@ -31,5 +31,8 @@ export async function misread(at: BookLook): Promise<Finding[]> {
     ...rateTotals(model, isNew, cellsOn, worked),
     ...countsAmiss(model, isNew, cellsOn, worked),
     ...bandsOpen(model, isNew, cellsOn, worked),
+    ...firstDays(model, isNew, cellsOn, worked),
+    ...drifting(model, isNew, cellsOn),
+    ...partsOfLists(model, isNew, cellsOn),
   ];
 }

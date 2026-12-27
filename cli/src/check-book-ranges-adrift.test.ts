@@ -1,0 +1,100 @@
+// ao check on ranges that are not the list they mean: one that moves down with its formula, one that stops before the
+// list's last row; and on small numbers that a date's format shows as days of 1900.
+import { afterEach, describe, expect, it } from "vitest";
+import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { removeCopies } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+const BOLD = { font: { bold: true } };
+const DAY = { numFmt: "d mmm yyyy" };
+const NAMES = ["Tern", "Alder", "Heron", "Kelpie", "Osprey", "Curlew", "Teal", "Wren"];
+const SIDES = ["North", "South", "North", "South", "South", "North", "East", "North"];
+const DUES = [120, 95, 140, 88, 150, 60, 75, 110];
+const LAST = NAMES.length + 1;
+
+/** A sheet of eight punts with their side, dues and the day they were let; `more` in the columns after those. */
+const punts = (heads: readonly string[] = [], more: (row: number) => readonly XCell[] = () => []): XSheet => {
+  const s = new XSheet("Punts");
+  s.line(1, 1, ["Punt", "Side", "Dues", "Let on", ...heads].map((v) => ({ v, s: BOLD })));
+  NAMES.forEach((name, k) => s.line(k + 2, 1, [{ v: name }, { v: SIDES[k] ?? "" }, { v: DUES[k] ?? 0 }, { v: 47_900 + 9 * k, s: DAY }, ...more(k + 2)]));
+  return s;
+};
+const sides = (f: (row: number) => string): XSheet => {
+  const s = new XSheet("Sides");
+  s.line(1, 1, ["Side", "Dues"].map((v) => ({ v, s: BOLD })));
+  ["North", "South", "East"].forEach((v, k) => s.line(k + 2, 1, [{ v }, { f: f(k + 2), v: 100 }]));
+  return s;
+};
+async function said(now: readonly XSheet[], what: RegExp): Promise<string[]> {
+  const { text } = await runAo(["check", bookFile("Quay.xlsx", now), "--against", bookFile("Quay.xlsx", [punts()])], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- ") && what.test(l));
+}
+
+describe("a range that moves down with its formula", () => {
+  const MOVES = /moves down with the row/u;
+
+  it("is named where the first formula reads the whole list", async () => {
+    expect(await said([punts(["Rank"], (r) => [{ f: `RANK(C${r},C${r}:C${r + 7})`, v: 1 }])], MOVES)).toEqual([
+      '- sheet "Punts", E2 to E9: their range moves down with the row: E2 reads C2:C9, the whole list, and E9 reads C9:C16, of which the list has 1 (`=RANK(C2,C2:C9)`). Hold the rows with $, C$2:C$9, in every one.',
+    ]);
+  });
+
+  it("is no fault where $ holds it, or where each reads the last few rows", async () => {
+    expect(await said([punts(["Rank"], (r) => [{ f: `RANK(C${r},C$2:C$9)`, v: 1 }])], MOVES)).toEqual([]);
+    expect(await said([punts(["Four on"], (r) => (r > 5 ? [] : [{ f: `AVERAGE(C${r}:C${r + 3})`, v: 100 }]))], MOVES)).toEqual([]);
+  });
+
+  it("is no fault of totals that stand under one block after another", async () => {
+    const s = new XSheet("Weeks");
+    s.line(1, 1, ["Day", "Boats"].map((v) => ({ v, s: BOLD })));
+    for (let week = 0; week < 5; week++) {
+      for (let day = 0; day < 5; day++) s.line(2 + week * 7 + day, 1, [{ v: `Day ${week * 5 + day + 1}` }, { v: 3 + day }]);
+      s.line(7 + week * 7, 1, [{ v: "In all" }, { f: `SUM(B${2 + week * 7}:B${6 + week * 7})`, v: 25 }]);
+    }
+    expect(await said([punts(), s], MOVES)).toEqual([]);
+  });
+});
+
+describe("a range that stops before its list does", () => {
+  const STOPS = /that list goes on/u;
+  const until = (last: number) => (r: number): string => `SUMIF(Punts!$B$2:$B$${last},A${r},Punts!$C$2:$C$${last})`;
+
+  it("is named with the rows it leaves out", async () => {
+    expect(await said([punts(), sides(until(7))], STOPS)).toEqual([
+      '- sheet "Sides", B2 to B4: they go through B2:B7 of "Punts", and that list goes on to row 9: rows 8 to 9 are in none of their figures. Have each range end at row 9.',
+    ]);
+    expect(await said([punts(), sides(until(LAST))], STOPS)).toEqual([]);
+  });
+
+  it("is no fault where another formula reads the rest, or where a note stands under the list", async () => {
+    const halves = new XSheet("Halves");
+    [[2, 5], [6, 9]].forEach(([from, to], k) => halves.line(k + 1, 1, [{ v: `Half ${k + 1}` }, { f: `COUNTIF(Punts!$B$${from}:$B$${to},"North")`, v: 2 }]));
+    expect(await said([punts(), halves], STOPS)).toEqual([]);
+    const noted = punts();
+    for (let r = 1; r < LAST + 4; r++) noted.line(r, 7, [{ v: `Post ${r}` }, { v: "Green" }]);
+    noted.put(LAST + 1, 2, { v: "Sides as painted on the posts." });
+    expect(await said([noted, sides(until(LAST))], STOPS)).toEqual([]);
+  });
+});
+
+describe("a small number under a date's format", () => {
+  const SHOWN = /shows that as/u;
+
+  it("is named as the day of 1900 that it shows", async () => {
+    expect(await said([punts(["Days let"], (r) => [{ f: `DATE(2031,7,1)-D${r}`, v: 130 - 9 * (r - 2), s: DAY }])], SHOWN)).toEqual([
+      '- sheet "Punts", E2 to E9: the formula comes to 130, and the format "d mmm yyyy" shows that as the day "9 May 1900" (E2: `=DATE(2031,7,1)-D2`). Give the cells a number\'s format, or have the formula give a day.',
+    ]);
+  });
+
+  it("is named where the cell it reads is empty, and not where nothing shows", async () => {
+    const next = punts(["Back on", "Free on"], (r) => (r === 4 ? [{ v: "" }, { f: "E4+2", v: 2, s: DAY }] : [{ v: 47_950, s: DAY }, { f: `E${r}+2`, v: 47_952, s: DAY }]));
+    expect(await said([next], SHOWN)).toEqual([
+      '- sheet "Punts", F4: the formula comes to 2, as it reads an empty cell, and the date\'s format shows that as "2 Jan 1900" (F4: `=E4+2`). Have it give "" where the cell it reads is empty.',
+    ]);
+    const none = punts(["Back on"], (r) => [{ f: `IF(C${r}>100,D${r}+30,0)`, v: (DUES[r - 2] ?? 0) > 100 ? 47_930 + 9 * (r - 2) : 0, s: { numFmt: "d mmm yyyy;;" } }]);
+    expect(await said([none], SHOWN)).toEqual([]);
+  });
+});
