@@ -13,6 +13,8 @@ interface Way {
   readonly of: readonly number[];
   readonly rule: Rule;
   readonly by: (heads: readonly string[]) => string;
+  /** One rate for all rows, which they may all have changed for another. */
+  readonly isRate?: true;
 }
 
 const two = (i: number, j: number, now: (a: string, b: string) => string, n: (a: number, b: number) => number): Rule => (row) => {
@@ -45,6 +47,7 @@ function anyRate(rows: readonly Row[], from: number, to: number): Way | null {
       return a == null ? null : { now: `${shown} times ${a.text}`, n: valueOf(a) * rate, give: (valueOf(a) * (most - least)) / 2 + loose(a) * rate };
     },
     by: ([a = ""]) => `some ${shown} times ${a}`,
+    isRate: true,
   };
 }
 
@@ -75,7 +78,7 @@ export function otherWays(table: Table, thousands: () => string): Unkept[] {
     for (const way of ways) {
       if (way === null || !changed.every((r) => !isFull(r, way.of) || r[to] == null || keeps(r, way.rule, to))) continue;
       const had = proved(table, way, to, isFew);
-      if (had.length === 0) continue;
+      if (had.length === 0 || (way.isRate === true && had.filter((k) => { const now = table.now(k); return now !== null && isFull(now, way.of) && now[to] != null && keeps(now, way.rule, to); }).length * 2 < had.length)) continue;
       const lost = unkept(table, way.rule, way.of, to, had, way.by, thousands);
       if (lost.length > 0) return lost;
     }

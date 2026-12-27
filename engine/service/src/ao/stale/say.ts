@@ -612,7 +612,13 @@ export function untrueIn(
   const untimed = [...untimedIn(rows.before, rows.after), ...undaysIn(rows.before, rows.after)];
   const timed = new Set(untimed.flatMap((u) => u.parts.map((p) => p.place.id)));
   const columns = (rows.before === before ? columnsOff(before, after) : columnsOff(blocksOf(before, rows.before), blocksOf(after, rows.after))).filter((u) => !timed.has(u.place.id));
-  const unsaid = unsaidIn(before, after);
+  // A sentence that two readings find at fault is told once: by the figure that others make, unless that is the new one.
+  const sameSentence = (a: { readonly place: Place; readonly at: number }, b: { readonly place: Place; readonly at: number }): boolean => a.place.id === b.place.id && a.place.cells === undefined && sentenceAt(a.place.text, a.at) === sentenceAt(b.place.text, b.at);
+  const own = unsaidIn(before, after);
+  const olds = new Map(before.map((p) => [p.id, p.text]));
+  const unmade = unmadeIn(before, after).filter((u) => olds.get(u.place.id)?.includes(u.shows) !== false || !own.some((o) => sameSentence(o, u)));
+  const isTold = (o: { readonly place: Place; readonly at: number }): boolean => unmade.some((u) => sameSentence(u, o));
+  const unsaid = own.filter((o) => !isTold(o));
   // Lines of a label and a figure each add up as a table's rows do; a workbook has them in its cells.
   const typed = rows.before === before ? lineRows(before) : [];
   const lines = { before: typed, after: typed.length === 0 ? [] : sameRuns(typed, lineRows(after)) };
@@ -624,9 +630,9 @@ export function untrueIn(
   return [
     ...wrongWritten(before, after),
     ...unanswered(before, after),
-    ...madeAnew([...unmadeIn(before, after).filter((u) => u.place.cells !== undefined || !unsaid.some((o) => o.place.id === u.place.id && sentenceAt(o.place.text, o.at) === sentenceAt(u.place.text, u.at))), ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
+    ...madeAnew([...unmade, ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
     ...unsaid.map(unsaidUntrue),
-    ...unsaidAcross(before, after, rows).filter((u) => !unsaid.some((o) => o.place.id === u.place.id && sentenceAt(o.place.text, o.at) === sentenceAt(u.place.text, u.at)) && !reckoned.has(u.place.id)).map(unsaidUntrue),
+    ...unsaidAcross(before, after, rows).filter((u) => !isTold(u) && !unsaid.some((o) => o.place.id === u.place.id && sentenceAt(o.place.text, o.at) === sentenceAt(u.place.text, u.at)) && !reckoned.has(u.place.id)).map(unsaidUntrue),
     ...apartUntrue(namedApartIn(rows.before, rows.after)),
     ...ofLettersIn(before, after).map(letterUntrue),
     ...worksAstray(before, after).map(workUntrue),
