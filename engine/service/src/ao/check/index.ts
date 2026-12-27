@@ -16,6 +16,8 @@ export { lookupsBehind } from "./book-lookups.ts";
 export { noteBoxes } from "./book-note-boxes.ts";
 export { otherColumns } from "./book-other-column.ts";
 export { percentTimes } from "./book-percent-times.ts";
+export { bandsOpen } from "./book-bands-open.ts";
+export { countsAmiss } from "./book-counts-amiss.ts";
 export { findsNone } from "./book-finds-none.ts";
 export { rangesApart } from "./book-ranges-apart.ts";
 export { rateTotals } from "./book-rate-totals.ts";

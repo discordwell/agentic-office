@@ -1,5 +1,6 @@
 // ao check on formulas that give a figure of another row, or none: ranges that begin a row apart, lookups that can find
-// nothing and hide it, a total row that adds up percentages or takes their mean, and a word that no row of a list has.
+// nothing and hide it, a total row that adds up percentages or takes their mean, a word that no row of a list has, counts
+// of what shows nothing, sums over texts, bands without their bound, and whole percents taken for shares.
 import { afterEach, describe, expect, it } from "vitest";
 import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
@@ -124,4 +125,83 @@ describe("a word that a new summary asks for and no row has", () => {
     expect(await said([punts(), states("Paid", "Part", "Open", "Partly refunded")], /no row/u)).toEqual([]);
     expect(await said([punts(), states("Paid", "Waived", "Open")], /no row/u)).toEqual([]);
   });
+});
+
+/** The punts with formulas in column G, and one more row under them. */
+const withColumn = (head: string, cell: (row: number, dues: number, paid: number) => XCell, under: readonly XCell[] = []): XSheet =>
+  punts((s) => {
+    s.line(1, 7, [{ v: head, s: BOLD }]);
+    PUNTS.forEach(([, , , dues, had], k) => s.line(k + 2, 7, [cell(k + 2, dues, had)]));
+    if (under.length > 0) s.line(LAST + 2, 6, under);
+  });
+
+describe("a count that takes too much, and a sum that takes too little", () => {
+  const COUNTS = /COUNTA counts|a sum leaves texts out/u;
+  const reminders = (f: string, v: number): XSheet => withColumn("Reminder", (r, dues, had) => ({ f: `IF(D${r}>E${r},"Send","")`, v: dues > had ? "Send" : "" }), [{ v: "Reminders" }, { f, v }]);
+
+  it("are named: cells that show nothing, a heading, figures given as text", async () => {
+    expect(await said([reminders("COUNTA(G2:G7)", 6)], COUNTS)).toEqual([
+      '- sheet "Punts", G9: COUNTA counts 3 cells of G2:G7 whose formula shows nothing, G2 the first: 6 where 3 show something. Count what shows: `COUNTIF(G2:G7,"?*")` for words, COUNT for figures.',
+    ]);
+    expect(await said([punts((s) => s.line(9, 1, [{ v: "Punts" }, { f: "COUNTA(B1:B7)", v: 7 }]))], COUNTS)).toEqual([
+      '- sheet "Punts", B9: COUNTA counts the heading "Punt" in B1 too, one more than the list has. Begin the range in the row under the heading, or take 1 off.',
+    ]);
+    expect(await said([withColumn("Owed", (r, dues, had) => ({ f: `TEXT(D${r}-E${r},"0.00")`, v: (dues - had).toFixed(2) }), [{ v: "In all" }, { f: "SUM(G2:G7)", v: 0 }])], COUNTS)).toEqual([
+      '- sheet "Punts", G9: 6 formulas in G2:G7 give a text and no number, "0.00" in G2 the first, and a sum leaves texts out. Have them give numbers, without TEXT(…) or &, and let a number format show them as they are to look.',
+    ]);
+  });
+
+  it("are no fault where only what shows is counted, the heading is taken off, or numbers are added", async () => {
+    expect(await said([reminders('COUNTIF(G2:G7,"?*")', 3)], COUNTS)).toEqual([]);
+    expect(await said([punts((s) => s.line(9, 1, [{ v: "Punts" }, { f: "COUNTA(B1:B7)-1", v: 6 }, { f: "COUNTA(B2:B7)", v: 6 }]))], COUNTS)).toEqual([]);
+    expect(await said([withColumn("Owed", (r, dues, had) => ({ f: `D${r}-E${r}`, v: dues - had }), [{ v: "In all" }, { f: "SUM(G2:G7)", v: 225 }])], COUNTS)).toEqual([]);
+  });
+});
+
+describe("bands of figures", () => {
+  const BANDS = /never for/u;
+  const banded = (f: (row: number) => string): XSheet => withColumn("Band", (r) => ({ f: f(r), v: r === 2 ? "" : "Mid" }));
+
+  it("are named where the bound of two is in neither", async () => {
+    expect(await said([banded((r) => `IF(D${r}<80,"Low",IF(AND(D${r}>80,D${r}<120),"Mid",IF(D${r}>120,"High","")))`)], BANDS)).toEqual([
+      '- sheet "Punts", G2: D2 holds 120, and the formula asks for under 120 and for over 120 and never for 120 itself: it shows nothing for it (`=IF(D2<80,"Low",IF(AND(D2>80,D2<120),"Mid",IF(D2>120,"High","")))`). Write <= or >= at one of the two, so that 120 has its band.',
+    ]);
+  });
+
+  it("are no fault where the bound has its band, or where neither up nor down is meant", async () => {
+    expect(await said([banded((r) => `IF(D${r}<80,"Low",IF(D${r}<120,"Mid","High"))`)], BANDS)).toEqual([]);
+    expect(await said([banded((r) => `IF(D${r}>120,"Over",IF(D${r}<120,"Under","Even"))`)], BANDS)).toEqual([]);
+  });
+});
+
+describe("a whole percent in a cell", () => {
+  const WHOLE = /for a share of 1/u;
+  const net = (off: XCell, f: (row: number) => string, head = "Discount %"): XSheet =>
+    punts((s) => {
+      s.line(1, 7, [head, "Net"].map((v) => ({ v, s: BOLD })));
+      PUNTS.forEach(([, , , dues], k) => s.line(k + 2, 7, [off, { f: f(k + 2), v: dues }]));
+    });
+  const byShare = (r: number): string => `D${r}*(1-G${r})`;
+
+  it("is named where a formula takes it for a share", async () => {
+    expect(await said([net({ v: 5 }, byShare)], WHOLE)).toEqual([
+      '- sheet "Punts", H2 to H7: `=D2*(1-G2)` takes G2 for a share of 1, and it holds 5, a whole number under "Discount %": 5 is 500% there. Divide it by 100 in the formula, or write the column as shares with a percent format, 0.05 for 5%.',
+    ]);
+  });
+
+  it("is no fault where the formula divides it, where it is a share, or where nothing calls it a percent", async () => {
+    expect(await said([net({ v: 5 }, (r) => `D${r}*(1-G${r}/100)`)], WHOLE)).toEqual([]);
+    expect(await said([net({ v: 0.05, s: PERCENT }, byShare)], WHOLE)).toEqual([]);
+    expect(await said([net({ v: 5 }, byShare, "Weeks")], WHOLE)).toEqual([]);
+  });
+});
+
+it("names words asked for in a column of days, and not in one of words", async () => {
+  const DAY = { numFmt: "d mmm yyyy" };
+  const months = (col: string): XSheet => sheet("Months", ["Month", "Punts"], ["March", "April", "May"].map((v, k) => [{ v }, { f: `COUNTIF(Punts!$${col}$2:$${col}$${LAST},A${k + 2})`, v: 0 }]));
+  const letOn = withColumn("Let on", (r) => ({ v: 47_900 + 9 * r, s: DAY }));
+  expect(await said([letOn, months("G")], /no row is taken/u)).toEqual([
+    '- sheet "Months", B2 to B4: they ask column G of "Punts" for "March", and that column holds days, 11 Mar 2031 the first: no row is taken (`=COUNTIF(Punts!$G$2:$G$7,A2)`). Ask for the days themselves, with SUMIFS or COUNTIFS from ">="&the first day to "<"&the first day after.',
+  ]);
+  expect(await said([letOn, months("F")], /no row is taken/u)).toEqual([]);
 });

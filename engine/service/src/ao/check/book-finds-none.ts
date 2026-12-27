@@ -1,16 +1,18 @@
 // Lookups that find nothing in any row, and by their IFERROR or IFNA show a 0 or nothing for it, so that no error tells:
-// numbers looked for among texts, or the names of a list whose first column holds its codes. Said only where the reason
-// is sure, since a list of exceptions may well hold none of those asked for.
+// numbers looked for among texts, or the names of a list whose first column holds its codes; and counts and sums by a
+// test that ask a column of days for "March". Said only where the reason is sure, since a list of exceptions may well
+// hold none of those asked for.
 import type { CellValue } from "@agentic-office/contracts";
 import { columnLetters, formatA1, type CellAt, type RangeAt } from "@agentic-office/types";
-import { inner, literalValue, Places } from "../../core/calc/index.ts";
+import { inner, literalValue, Places, shownValue } from "../../core/calc/index.ts";
 import type { FormulaNode, Tokens } from "../../core/formula/index.ts";
 import { valueOf } from "../../core/regions/index.ts";
-import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { callsIn, type Call } from "./book-lookups.ts";
 import { cut, type Finding } from "./things.ts";
 
 const CAUGHT = /IF(?:ERROR|NA)\(|XLOOKUP\(/iu;
+const TESTS = /(?:COUNT|SUM|AVERAGE)IFS?\(/iu;
 /** Different values looked for and held at least. */
 const LEAST = 3;
 /** Rows of a list read, and formulas. */
@@ -47,6 +49,51 @@ function valuesIn(sheet: SheetModel | undefined, { top, bottom }: RangeAt, col: 
   return [...out.values()];
 }
 
+/** The ranges a count or a sum by a test picks its rows by, each with what it asks for. */
+const testsOf = ({ name, args }: Call): readonly (readonly [FormulaNode, FormulaNode])[] => {
+  const from = /^(?:SUM|AVERAGE)IFS$/u.test(name) ? 1 : 0;
+  const all = /IFS$/u.test(name) ? args.slice(from) : /IF$/u.test(name) ? args.slice(0, 2) : [];
+  return all.flatMap((range, k) => { const word = all[k + 1]; return k % 2 === 0 && range != null && word != null ? [[range, word] as const] : []; });
+};
+
+/** Words asked for in a column that holds figures or days alone: "March" is no month to it. */
+function wordsAmongFigures(model: WorkbookModel, isNew: (c: CellModel) => boolean, cellsOn: (sheet: string, cells: readonly CellAt[]) => string, valueAt: (c: CellModel) => CellValue | null): Finding[] {
+  const places = new Places(model);
+  const sheets = new Map(model.sheets.map((s) => [s.key, s]));
+  const asked = callsIn(model, TESTS).filter((c) => isNew(c.cell)).slice(0, FORMULAS).flatMap((c) =>
+    testsOf(c).flatMap(([range, word]) => {
+      const [all, at] = [places.range(inner(range), c.t, c.cell.at), places.range(inner(word), c.t, c.cell.at)];
+      const line = all === null || all.left !== all.right ? null : places.cut({ kind: "cells", range: all }, "down");
+      const cell = at === null || at.top !== at.bottom || at.left !== at.right ? null : places.cell(at);
+      const value = cell === null ? literalValue(inner(word), c.t) : valueAt(cell);
+      return line?.kind !== "cells" ? [] : [{ c, line: line.range, value }];
+    }),
+  );
+  return [...Map.groupBy(asked, ({ c, line }) => `${c.cell.at.sheet} ${c.cell.at.col} ${line.sheet} ${line.left}`).values()].flatMap((all): Finding[] => {
+    const [first] = all;
+    const words = all.flatMap(({ value }) => (value?.kind === "text" && /^\p{L}[\p{L} .'’-]*$/u.test(value.s.trim()) ? [value] : []));
+    if (first === undefined || words.length < all.length) return [];
+    const { line, c } = first;
+    const list = sheets.get(line.sheet);
+    const cells = list?.cells.rowNumbers().filter((r) => r >= line.top && r <= line.bottom).flatMap((r) => list.cells.get(r, line.left) ?? []) ?? [];
+    // A heading stands among them where the range takes the whole column.
+    const own = cells.filter((x, k) => !(k === 0 && x.formula === null && x.input.kind === "text"));
+    const held = own.map(valueAt).filter((v) => v !== null && !(v.kind === "text" && v.s === ""));
+    const [one] = own;
+    if (one === undefined || held.length < LEAST || held.some((v) => v?.kind !== "number")) return [];
+    const isDay = formatKind(model.styles.xf(one.xf)?.code ?? "General") === "date";
+    const on = sheets.get(c.cell.at.sheet)?.name ?? "";
+    const at = [...new Set(all.map((x) => x.c.cell.at))];
+    return [
+      {
+        ...{ key: `finds none ${on} ${c.cell.at.col} ${list?.name ?? ""} ${line.left}`, at: cellsOn(on, at), rank: 1 as const },
+        seen: `${at.length === 1 ? "it asks" : "they ask"} column ${columnLetters(line.left)} of "${list?.name ?? ""}" for ${saidOf(words[0] as Known)}, and that column holds ${isDay ? "days" : "figures"}, ${shownValue(model, one, valueAt(one))} the first: no row is taken (\`=${cut(c.cell.formula?.stored ?? "", 100)}\`)`,
+        fix: isDay ? 'Ask for the days themselves, with SUMIFS or COUNTIFS from ">="&the first day to "<"&the first day after' : "Ask the column that holds these words",
+      },
+    ];
+  });
+}
+
 /** `worked`: what formulas without a value come to. A line for the formulas that look in one list. */
 export function findsNone(model: WorkbookModel, isNew: (c: CellModel) => boolean, cellsOn: (sheet: string, cells: readonly CellAt[]) => string, worked: ReadonlyMap<CellModel, CellValue>): Finding[] {
   const places = new Places(model);
@@ -60,7 +107,7 @@ export function findsNone(model: WorkbookModel, isNew: (c: CellModel) => boolean
     const value = cell === null ? null : valueAt(cell);
     return looks === null || cell === null ? [] : [{ c, ...looks, key: cell, value }];
   });
-  return [...Map.groupBy(asked, ({ c, line, table }) => `${c.cell.at.sheet} ${c.cell.at.col} ${line.sheet} ${line.left} ${table.right}`).values()].flatMap((all): Finding[] => {
+  const lookups = [...Map.groupBy(asked, ({ c, line, table }) => `${c.cell.at.sheet} ${c.cell.at.col} ${line.sheet} ${line.left} ${table.right}`).values()].flatMap((all): Finding[] => {
     const [first] = all;
     const keys = all.flatMap(({ value }) => (value?.kind === "number" || (value?.kind === "text" && value.s.trim() !== "" && !/[*?~]/u.test(value.s)) ? [value] : []));
     // One whose value is not known, or stands for several, may find its own.
@@ -102,4 +149,5 @@ export function findsNone(model: WorkbookModel, isNew: (c: CellModel) => boolean
       },
     ];
   });
+  return [...lookups, ...wordsAmongFigures(model, isNew, cellsOn, valueAt)];
 }
