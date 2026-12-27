@@ -9,6 +9,7 @@ import { toldOfRows, type ToldOf } from "./told-of-rows.ts";
 import { blocksOf, miscountedIn, type Miscounted } from "./counts.ts";
 import { undrawnIn, type Undrawn } from "./drawn.ts";
 import { unleftIn, type Unleft } from "./less.ts";
+import { minutesOff, type MinuteOff } from "./minutes.ts";
 import { halfMoved, underOldHead } from "./moved-on.ts";
 import { misnamedIn, versionsApart, type FileNames, type Misnamed, type VersionsApart } from "./named.ts";
 import { figuresIn, isShort } from "./figures.ts";
@@ -272,6 +273,11 @@ function toldUntrue({ kind, place, at: from, shows, seen }: ToldOf): Untrue {
 }
 
 const REACH = "Make the two agree, or, if these words are meant to stay, name it in your reply";
+function minuteUntrue({ place, kind, at: from, shows, seen }: MinuteOff): Untrue {
+  const at = where({ place, at: from, text: shows });
+  return { key: `minutes ${kind} ${place.id} ${shows}`, at, seen, fix: GIVEN_SO, rank: 1, line: `${at}: ${seen}. ${GIVEN_SO}.` };
+}
+const GIVEN_SO = "Put it right, or, if it was given so, leave it and name this in your reply";
 const WAY = "Put right the word or the figure, whichever is wrong";
 function wayUntrue({ place, at: from, shows, seen }: WrongWay): Untrue {
   const at = where({ place, at: from, text: shows });
@@ -718,6 +724,7 @@ export function untrueIn(
     ...[unkeyedIn(before, after)].flatMap((k) => (k === null ? [] : [keyUntrue(k)])),
     ...outOfReach(before, after, rows).map(reachUntrue),
     ...wrongWays(before, after, blocks).map(wayUntrue),
+    ...(rows.before === before ? minutesOff(before, after) : []).map(minuteUntrue),
     ...cited,
     ...of,
     ...unsummed.map((u) => sumUntrue(u, { before, after })),
