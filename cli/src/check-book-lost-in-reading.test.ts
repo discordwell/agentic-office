@@ -46,7 +46,7 @@ describe("ao check on codes that lost their zeros", () => {
   const numbers = codes.map(Number);
 
   it("names them where the list beside the workbook writes them, or the workbook as it was", async () => {
-    const line = (first: string): string => `- sheet "Moorings", B2 to B4: 3 values under "Berth no" lost the zeros they begin with: ${first}. Read what stands under such a heading as text and write it as text (pandas: dtype=str).`;
+    const line = (first: string): string => `- sheet "Moorings", B2 to B4: 3 values under "Berth no" lost the zeros they begin with: ${first}. Read what stands under such a heading as text and write it as text (pandas: dtype=str), unless numbers were asked for.`;
     expect(await findings(beside(book({ Boat: BOATS, "Berth no": numbers }), { boat: BOATS, berth_no: codes }))).toEqual([line('"00412" in boats.csv is 412 here')]);
     expect(await findings(book({ Boat: BOATS, "Berth no": numbers }), book({ Boat: BOATS, "Berth no": codes }))).toEqual([line('"00412" is 412 now')]);
   });
@@ -109,7 +109,7 @@ describe("ao check on answers that came to be empty", () => {
   it("names them where every word that pandas takes for no value is gone", async () => {
     const now = { Boat: BOATS, Faults: [null, "Rot", null, null, null], Flag: [null, "DE", "FR", null, "GB"] };
     expect(await findings(beside(book(now), { Boat: BOATS, Faults: ill, Flag: land }))).toEqual([
-      '- sheet "Moorings", B2 to C2, B4 and C5: 4 answers under "Faults" and "Flag" are empty cells: boats.csv says "None" and "NA", which pandas reads as no value at all. Write the words back (pandas keeps them where a file is read with keep_default_na=False).',
+      '- sheet "Moorings", B2 to C2, B4 and C5: 4 answers under "Faults" and "Flag" are empty cells: boats.csv says "None" and "NA", which pandas reads as no value at all. Write the words back (pandas keeps them where a file is read with keep_default_na=False), unless empty cells were asked for.',
     ]);
     expect(await findings(book(now), book({ Boat: BOATS, Faults: ill.map((v) => (v === "" ? null : v)), Flag: land }))).toEqual([expect.stringContaining('4 answers under "Faults" and "Flag" are empty cells: they said "None" and "NA", which')]);
   });

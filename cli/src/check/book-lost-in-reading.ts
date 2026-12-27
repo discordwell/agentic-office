@@ -183,7 +183,7 @@ export function lostInReading(look: BookLook): Finding[] {
   return [
     ...finding("lost zeros", wrong(lostZeros, CODE), (first, n, under) => ({
       seen: `${n === 1 ? `a value under ${under} lost the zeros it begins` : `${n} values under ${under} lost the zeros they begin`} with: ${said(first)}`,
-      fix: "Read what stands under such a heading as text and write it as text (pandas: dtype=str)",
+      fix: "Read what stands under such a heading as text and write it as text (pandas: dtype=str), unless numbers were asked for",
     })),
     ...finding("days turned", wrong(turnedDays), (first, n, under) => ({
       seen: `${n} days under ${under} have their day and their month in each other's place: ${said(first)}`,
@@ -191,7 +191,7 @@ export function lostInReading(look: BookLook): Finding[] {
     })),
     ...finding("answers emptied", empty, (first, n, under) => ({
       seen: `${n === 1 ? `an answer under ${under} is an empty cell` : `${n} answers under ${under} are empty cells`}: ${first.list === null ? (n === 1 ? "it said" : "they said") : `${first.list} says`} ${listed([...new Set(empty.flatMap((w) => w.lost.map((l) => `"${l.was}"`)))])}, which pandas reads as no value at all`,
-      fix: "Write the words back (pandas keeps them where a file is read with keep_default_na=False)",
+      fix: "Write the words back (pandas keeps them where a file is read with keep_default_na=False), unless empty cells were asked for",
     })),
     ...finding("tails", tailed.filter(({ column }) => !column.cells().some((c) => figures.has(c))), (first, n, under) => ({
       seen: `${n} texts under ${under} end in ".0", which nobody wrote: ${said(first)}`,
