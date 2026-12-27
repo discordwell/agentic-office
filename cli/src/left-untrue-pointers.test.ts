@@ -140,6 +140,16 @@ describe("a number that counts a list or a table", () => {
     ]);
   });
 
+  it("is named where it says both of two rows that are three now, and not where it names the two itself", async () => {
+    const file = (...lines: readonly string[]): string => wordFile("Yard sites.docx", [...lines.map(para), table("Site | Gate", "North | Oak", "South | Ash")].join(""));
+    const more = inserted("| Ash |", "| West | Fir |");
+    expect(await left(file("Both sites have a keeper.", "Ask at both of the sites."), more)).toEqual([
+      'body.md line 1 ("Both sites have a keeper."): it counts 2, and there are 3 since this work. Make it agree, unless it counts something else.',
+      'body.md line 2 ("Ask at both of the sites."): it counts 2, and there are 3 since this work. Make it agree, unless it counts something else.',
+    ]);
+    expect(await left(file("Both sites and sheds are dry.", "North and South: both keep a dog.", "Both keepers share a boat."), more)).toEqual([]);
+  });
+
   it("is not named where its sentence counts two things, nor in the heading of what it counts", async () => {
     const rules = ["Ring the bell.", "Lock the gate.", "Dry the lamps."].map(rule).join("");
     const more = inserted("Lock the gate", "- Oil the hinge.");

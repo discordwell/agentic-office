@@ -19,10 +19,14 @@ const NUMBERS: readonly (readonly string[])[] = [
   "to tre fire fem seks sju åtte ni ti elleve tolv tretten fjorten femten",
   "dwa trzy cztery pięć sześć siedem osiem dziewięć dziesięć jedenaście dwanaście trzynaście czternaście piętnaście",
 ].map((l) => l.split(" "));
+/** Two, and all of them, in one word; and what makes it say no such thing: "both boats and oars". */
+const BOTH_WORDS = "both(?: (?:of )?(?:the|these|those|our))?|beide[nr]?|amb[oa]s|entramb[ei]|båda|begge|oba|obie|obydwa";
+const BOTH = new RegExp(`^(?:${BOTH_WORDS})$`, "iu");
+const AND = /^(?:and|or|as|und|oder|sowie|y|o|e|ou|en|of|och|eller|og|i|oraz|lub)$/iu;
 const WORDS = [...new Set(NUMBERS.flat())].sort((a, b) => b.length - a.length).join("|");
 /** A number and up to three words after it: the number counts one of them. */
 const COUNTED = new RegExp(
-  `(?<![\\p{L}\\p{N}.,/-])(?<n>${WORDS}|1?\\d|20)(?<of>(?:[ \\u00a0]\\p{L}[\\p{L}’'-]*){1,3})`,
+  `(?<![\\p{L}\\p{N}.,/-])(?<n>${WORDS}|1?\\d|20|${BOTH_WORDS})(?<of>(?:[ \\u00a0]\\p{L}[\\p{L}’'-]*){1,3})`,
   "giu",
 );
 /** The same with the word right after it alone, so that no count hides the next one: "three bells and three lamps". */
@@ -39,6 +43,7 @@ const UNITS =
 
 const valueOf = (n: string): number => {
   if (/^\d/u.test(n)) return Number(n);
+  if (BOTH.test(n)) return 2;
   const at = NUMBERS.map((l) => l.indexOf(n.toLowerCase())).find((k) => k >= 0);
   return at === undefined ? 0 : at + 2;
 };
@@ -117,8 +122,9 @@ function countsIn(p: Place): Count[] {
     const [front, n] = [p.text.slice(0, m.index), m.groups?.["n"] ?? ""];
     // "Two looms run all day" may count two of three; as a title, "Two looms" counts what stands under it.
     const some = valueOf(n) === 2 && p.kind !== "head" && p.kind !== "unseen" && !/\p{L}\s+$/u.test(front);
-    const all = ALL.test(front) && !some;
-    return UNITS.test(of[0] ?? "") ? [] : [{ at: m.index, n, of, all }];
+    const isBoth = BOTH.test(n);
+    const all = isBoth || (ALL.test(front) && !some);
+    return UNITS.test(of[0] ?? "") || (isBoth && words.some((w) => AND.test(w))) ? [] : [{ at: m.index, n, of, all }];
   });
 }
 
