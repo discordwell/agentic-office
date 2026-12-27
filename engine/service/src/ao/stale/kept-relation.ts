@@ -213,7 +213,9 @@ export function unkeptIn(before: readonly Place[], after: readonly Place[]): Unk
         // Where most rows have the same figure in both, a rate such as 0.995 is what one that differs rounds to.
         const same = had.filter((k) => table.was(k)[from]?.n === table.was(k)[to]?.n);
         if (same.length * 2 > had.length) return [];
-        return unkept(table, rated(from, rate), [from], to, had, ([a = ""]) => `${String(rate)} times ${a}`, thousands);
+        const lost = unkept(table, rated(from, rate), [from], to, had, ([a = ""]) => `${String(rate)} times ${a}`, thousands);
+        // A price with its tax that was itself set to another, as at a lower rate, leaves the price before it as it is.
+        return to < from && rate < 1 ? lost.filter((u) => !u.isLeft) : lost;
       });
     });
     // One fault of a row is said by the first relation that it breaks.

@@ -91,6 +91,12 @@ describe("ao check on what each row of a table kept", () => {
     expect(await checkLines(deck(now), deck(was))).toEqual([]);
   });
 
+  it("leaves a price where the price with its tax beside it was set to a lower rate, and names the one with tax where the price was changed", async () => {
+    const taxed: Rows = [["Oars", "Price", "With tax"], ["Short", "240.00", "300.00"], ["Long", "310.00", "387.50"], ["Sculls", "185.00", "231.25"], ["Spare", "96.00", "120.00"], ["Child's", "72.00", "90.00"]];
+    expect(await checkLines(deck(having(taxed, ["Long", "With tax", "356.50"])), deck(taxed))).toEqual([]);
+    expect(await checkLines(deck(having(taxed, ["Long", "Price", "330.00"])), deck(taxed))).toEqual([expect.stringContaining('"With tax" was 1.25 times "Price" in all 5 rows that give them, and no longer is here: 1.25 times 330.00 makes 412.50, not 387.50.')]);
+  });
+
   it("holds a turn for an amount left as it was, and says nothing that the reply says of a rate", () => {
     expect(isSure({ key: 'untrue sum of Cost|"Number" times "Each"|r3', rank: 1 })).toBe(true);
     const key = 'untrue rate Week|3 times "Day"|r1 r2';
