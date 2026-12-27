@@ -108,7 +108,7 @@ function strangeWords(all: readonly Side[]): Finding[] {
     const had = new Set([...kept].map((j) => typeOf((s.now[j] as Word).look)));
     const before = new Set(s.was.map((w) => typeOf(w.look)));
     const words = s.now.filter((w, j) => !kept.has(j) && !had.has(typeOf(w.look)) && !before.has(typeOf(w.look)));
-    if (kept.size === 0 || isSign(words.map((w) => w.text).join(""))) return [];
+    if (kept.size === 0 || isSign(words.map((w) => w.text).join("")) || words.every((w) => CODE_FACE.test(typeOf(w.look)))) return [];
     return [{ words: words.map((w) => w.text).join(" "), is: typeface(words), beside: [...had][0] ?? "", to: s.to }];
   });
   const [first] = odd;
@@ -123,6 +123,9 @@ function strangeWords(all: readonly Side[]): Finding[] {
     },
   ];
 }
+
+/** A face that nobody's program falls back on: words in it are set as code. */
+const CODE_FACE = /courier|consol|mono|menlo|monaco|lucida sans typewriter/iu;
 
 /** A sign alone, as a box to tick, stands in the face that has it: Word itself sets one in another than the text's. */
 const isSign = (words: string): boolean => !/[\p{L}\p{N}]/u.test(words);

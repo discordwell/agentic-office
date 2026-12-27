@@ -62,3 +62,12 @@ it("names a paragraph and a cell that lost the look of their letters with their 
   ]);
   expect(await said(wordFile("Hours-3.docx", text("nine", "£5.00")), was)).toEqual([]);
 });
+
+it("names new words in another face than those beside them, and none in a face for code", async () => {
+  const run = (words: string, face: string): string => `<w:r><w:rPr><w:rFonts w:ascii="${face}" w:hAnsi="${face}"/><w:sz w:val="19"/></w:rPr><w:t xml:space="preserve">${words}</w:t></w:r>`;
+  const line = (words = "", face = "Arial"): string => `<w:p>${run("Before you row, go to the desk by the door, type ", "Arial")}${run(words, face)}${run("and wait for the green lamp over the slip.", "Arial")}</w:p>`;
+  const rest = ["Members sign the book by the door.", "The key hangs behind the desk.", "Two people launch every boat."].map(inArial).join("");
+  const was = wordFile("Tide.docx", line() + rest);
+  expect(await said(wordFile("Tide-2.docx", line("the hour of the tide ", "Georgia") + rest), was)).toEqual([expect.stringContaining("new words show in Georgia 9.5 beside words in Arial 9.5")]);
+  expect(await said(wordFile("Tide-3.docx", line("tide --day=may ", "Courier New") + rest), was)).toEqual([]);
+});
