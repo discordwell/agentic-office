@@ -35,6 +35,15 @@ it("names figures that show in the format of the row that stood there before a s
   expect(await said(figures(sorted, sorted.map((m) => FORMATS[MEASURES.indexOf(m)] ?? "")), old())).toEqual([]);
 });
 
+it.each([
+  [["Growth"], 'it showed "8.1%" and shows "0.081" now, as its number format is gone. Give it the number format it had.'],
+  [["Margin", "Growth"], 'B3 showed "34.2%" and shows "0.342" now, and so does 1 more cell that lost its number format. Give them the number format they had.'],
+  [["Sales", "Margin", "Growth"], 'B2 showed "£41,200" and shows "41200" now, and so do 2 more cells that lost their number format. Give them the number format they had.'],
+])("names figures that lost their number format: %s", async (names, words) => {
+  const { text } = await runAo(["check", figures(MEASURES, FORMATS.map((f, k) => (names.includes(MEASURES[k]?.[0] ?? "") ? "General" : f))), "--against", figures(MEASURES, FORMATS)], { PATH: "" });
+  expect(text.split("\n").filter((l) => /number format/u.test(l))).toEqual([expect.stringContaining(`: ${words}`)]);
+});
+
 type Item = readonly [name: string, place: string, count: number];
 const ITEMS: readonly Item[] = [["Rope", "Yard", 12], ["Paint", "Shop", 30], ["Cleats", "Yard", 8], ["Fenders", "Shop", 5], ["Shackles", "Yard", 40], ["Tarps", "Shop", 9], ["Buoys", "Yard", 14]];
 /** The list with a fill on the rows of `marked`; `under` are lines below it, each on its row. */

@@ -95,7 +95,7 @@ function unformatted(x: Sheets, now: WorkbookModel, was: SheetModel, s: SheetMod
     {
       key: `unformatted ${s.name}`,
       at: `sheet "${s.name}", ${inAreas(bare.map((p) => p.now))}`,
-      seen: bare.length === 1 ? `it showed "${first.a}" and shows "${first.b}" now, as its number format is gone` : `${one(first.now.at)} showed "${first.a}" and shows "${first.b}" now, and so do ${bare.length - 1} more cells that lost their number format`,
+      seen: bare.length === 1 ? `it showed "${first.a}" and shows "${first.b}" now, as its number format is gone` : `${one(first.now.at)} showed "${first.a}" and shows "${first.b}" now, and so ${bare.length === 2 ? "does 1 more cell that lost its" : `do ${bare.length - 1} more cells that lost their`} number format`,
       fix: bare.length === 1 ? "Give it the number format it had" : "Give them the number format they had",
       rank: 1,
     },
