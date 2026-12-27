@@ -1,7 +1,7 @@
 // ao check on a month's sheet that a script made from the last one: the title that names the old month, the formula that
 // carries on from the month before the last, and the year's sheet that leaves the new month out or reads another for it.
 import { afterEach, describe, expect, it } from "vitest";
-import { XSheet } from "@agentic-office/bench/generator/xlsx";
+import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
@@ -79,6 +79,25 @@ describe("ao check on a sheet put beside others of its kind", () => {
     expect(await said([...SPRING, JULY], FIRST)).toEqual([
       '- sheet "Year": it reads "April", "May" and "June", and nothing of the new sheet "July". Take it in there too, or say in your reply that it is not counted there.',
     ]);
+  });
+
+  it("does not ask a summary to take in a quarter that sums its months, an empty form or a plan for a month, and asks it for the next month's empty sheet", async () => {
+    const withSheet = async (name: string, cell: (at: string, v: number) => XCell): Promise<string[]> => {
+      const s = new XSheet(name);
+      s.line(1, 1, [{ v: `Bales, ${name}` }]);
+      s.line(3, 1, [{ v: "Field" }, { v: "Bales" }, { v: "Tonnes" }]);
+      for (const [r, field] of FIELDS.entries()) s.line(4 + r, 1, [{ v: field }, cell(`B${4 + r}`, 100 + r), { f: `B${4 + r}*0.25`, v: 25 + r }]);
+      s.line(8, 1, [{ v: "Total" }, { f: "SUM(B4:B7)", v: 406 }, { f: "SUM(C4:C7)", v: 101 }]);
+      s.line(9, 1, [{ v: "In the barn before" }]);
+      s.line(10, 1, [{ v: "In the barn now" }, { f: "B8+B9", v: 406 }]);
+      const { text } = await runAo(["check", bookFile("Bales.xlsx", [...SPRING.map(month), s, year(FIRST)]), "--against", book(SPRING, FIRST)], { PATH: "" });
+      return text.split("\n").filter((l) => l.includes("nothing of the new sheet"));
+    };
+    expect(await withSheet("Q2", (at, v) => ({ f: `April!${at}+May!${at}+June!${at}`, v }))).toEqual([]);
+    expect(await withSheet("Blank month", () => ({ v: "" }))).toEqual([]);
+    expect(await withSheet("June plan", (_, v) => ({ v }))).toEqual([]);
+    expect(await withSheet("July", () => ({ v: "" }))).toHaveLength(1);
+    expect(await withSheet("Barn", (_, v) => ({ v }))).toHaveLength(1);
   });
 
   it("names a row of the summary that reads another sheet than the one it is named for", async () => {

@@ -177,17 +177,33 @@ function readsAnother(model: WorkbookModel, on: SheetModel, sheets: readonly She
   );
 }
 
+/** The sheets that the formulas of one read, a span of them by each sheet in it. */
+function readBy(model: WorkbookModel, on: SheetModel): (s: SheetModel) => boolean {
+  const refs = cellsIn(on).flatMap((c) => c.formula?.refs ?? []);
+  const spans = refs.flatMap((r) => (r.kind === "three_d" ? [r.sheets.map((k) => model.sheets.findIndex((s) => s.key === k))] : []));
+  const read = new Set(refs.flatMap((r) => (r.kind !== "three_d" && "sheet" in r && r.sheet !== null ? [r.sheet] : [])));
+  return (s) => read.has(s.key) || spans.some(([a = -1, b = -1]) => ((k) => k >= Math.min(a, b) && k <= Math.max(a, b))(model.sheets.indexOf(s)));
+}
+
+/**
+ * Whether a summary would count twice, or count nothing, with it: a quarter that sums its months, a form of another name
+ * with no figure in it, a plan for one of the months.
+ */
+function isApart(model: WorkbookModel, { sheet, kin }: Next): boolean {
+  if (kin.filter(readBy(model, sheet)).length >= KIN) return true;
+  const isFigure = (c: CellModel): boolean => c.formula === null && c.input.kind === "number" && formatKind(codeOf(model, c)) !== "date";
+  if (!kin.some((s) => shapeOf(s.name) === shapeOf(sheet.name)) && !cellsIn(sheet).some(isFigure)) return true;
+  return kin.some((s) => (/\d/u.test(s.name) || monthsIn(s.name).length > 0) && names(sheet.name, s));
+}
+
 function summaries(look: BookLook, kept: ReadonlyMap<SheetModel, SheetModel>, next: readonly Next[]): Finding[] {
   const { model } = look.now;
   const kin = [...new Set(next.flatMap((n) => n.kin))];
   const sheets = [...kin, ...next.map((n) => n.sheet)];
   return model.sheets.filter((s) => s.kind === "worksheet" && !sheets.includes(s) && kept.has(s)).flatMap((on): Finding[] => {
-    const refs = cellsIn(on).flatMap((c) => c.formula?.refs ?? []);
-    const spans = refs.flatMap((r) => (r.kind === "three_d" ? [r.sheets.map((k) => model.sheets.findIndex((s) => s.key === k))] : []));
-    const read = new Set(refs.flatMap((r) => (r.kind !== "three_d" && "sheet" in r && r.sheet !== null ? [r.sheet] : [])));
-    const isRead = (s: SheetModel): boolean => read.has(s.key) || spans.some(([a = -1, b = -1]) => ((k) => k >= Math.min(a, b) && k <= Math.max(a, b))(model.sheets.indexOf(s)));
+    const isRead = readBy(model, on);
     const astray = readsAnother(model, on, sheets);
-    const out = next.filter((n) => n.kin.every(isRead) && !isRead(n.sheet) && !astray.some((x) => x.named === n.sheet)).map((n) => n.sheet.name);
+    const out = next.filter((n) => n.kin.every(isRead) && !isRead(n.sheet) && !astray.some((x) => x.named === n.sheet) && !isApart(model, n)).map((n) => n.sheet.name);
     const missed: Finding[] = out.length === 0 ? [] : [{
       key: `summary without ${on.name} ${out.join("|")}`,
       at: `sheet "${on.name}"`,
