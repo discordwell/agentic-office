@@ -109,8 +109,10 @@ const level = (a: Word, b: Word): boolean => Math.abs(a.look.base - b.look.base)
 /** The share of the narrower of two words that lies over the other, along the line. */
 const over = (a: Word, b: Word): number => (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) / Math.min(a.x1 - a.x0, b.x1 - b.x0);
 
+/** A text without the stop behind it, which may stand there still, and in one piece: bold figures may be read as parted, "1 4 May". */
+const bare = (t: string): string => t.replace(/\s+|[.,;:)]+$/gu, "");
 /** The same word where it went, near a new one's place. */
-const sameThere = (n: Word, gone: readonly Word[]): Word | undefined => gone.find((o) => o.text === n.text && level(o, n) && Math.abs(o.x0 - n.x0) < 3 * n.look.size);
+const sameThere = (n: Word, gone: readonly Word[]): Word | undefined => gone.find((o) => bare(o.text) === bare(n.text) && level(o, n) && Math.abs(o.x0 - n.x0) < 3 * n.look.size);
 
 /** The look the words that went from a new word's place all had, and those that stay beside it; null where they part. */
 function lookThere(n: Word, gone: readonly Word[], kept: readonly Word[]): WordLook | null {
@@ -145,9 +147,8 @@ function putInOn(page: PageModel, before: readonly Word[], after: readonly Word[
       out[out.length - 1] = { ...last, text: `${last.text} ${n.text}`, again: last.again && again, x1: n.x1 };
     else out.push({ page, text: n.text, was, now: n.look, amid, again, x1: n.x1 });
   }
-  // Bold figures may be read as parted, "1 4 May", where the line had "14 May".
   const lineAt = ({ base }: WordLook): string => gone.filter((o) => Math.abs(o.look.base - base) < ACROSS).map((o) => o.text).join("");
-  return out.map((p) => ({ ...p, again: p.again || p.text.replaceAll(" ", "") === lineAt(p.was) }));
+  return out.map((p) => ({ ...p, again: p.again || bare(p.text) === bare(lineAt(p.was)) }));
 }
 
 /** A line that tells by its place whether a file was set anew has as many letters, and as many of them moved in one that was; one that stands is off by less, in points. */

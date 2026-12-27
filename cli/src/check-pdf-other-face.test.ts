@@ -55,6 +55,9 @@ it("says nothing of words that were only made bold, or headings that were all ma
   expect(await lines(day("14 May 2032", "F 10"), day("14 May 2032", "B 10"))).toEqual([]);
   expect(await lines(day("14 May 2032", "F 10"), day("21 May 2032", "B 10"))).toEqual([expect.stringMatching(/does not look like .*: bold\. Set it as/u)]);
   expect(await lines(day("14 May 2032", "B 10"), day("14 May 2032", "F 10"))).toEqual([expect.stringMatching(/does not look like .*: not bold\. Set it as/u)]);
+  // Its stop was no part of what was made bold.
+  const ended = (face: string): string[] => [...day("27 May", "F 10"), words(72, 300, "It ends on"), ...(face === "F 10" ? [words(122, 300, "14 May 2032.")] : [words(122, 300, "14 May 2032", face), words(182.8, 300, ".")])];
+  expect(await lines(ended("F 10"), ended("B 10"))).toEqual([]);
   const heads = (first: string, last: string): string[] => [...day("14 May 2032", "F 10"), ...[first, last].map((ink, k) => `q ${ink} rg ${words(72, 160 + 60 * k, k === 0 ? "What it costs" : "Who may sign", "B 14")} Q`)];
   const [BLUE, BLACK] = ["0.12 0.23 0.37", "0 0 0"];
   expect(await lines(heads(BLUE, BLUE), heads(BLACK, BLACK))).toEqual([]);
