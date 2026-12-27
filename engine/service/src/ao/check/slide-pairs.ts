@@ -7,6 +7,7 @@ import type { PieceModel, SlideModel } from "../../core/pml/index.ts";
 import { bodyWords, every, FOOT, slideWords, type DeckRead } from "./deck-things.ts";
 import { mediaSign } from "./media.ts";
 import { paired, type Pairs } from "./pairs.ts";
+import { onceFor } from "./pdf-things.ts";
 
 /** The share of words in common from which on two slides are one, changed; and that for a title other slides have too. */
 const LIKE = 0.5;
@@ -107,7 +108,8 @@ function withPlaces(olds: readonly Held[], news: readonly Held[], known: Readonl
   return to;
 }
 
-export function slidesNow(was: DeckRead, now: DeckRead): Pairs<SlideModel> {
+/** Which slide of the new deck each of the old one is. */
+export const slidesNow: (was: DeckRead, now: DeckRead) => Pairs<SlideModel> = onceFor((was: DeckRead, now: DeckRead): Pairs<SlideModel> => {
   const [olds, news] = [heldBy(was), heldBy(now)];
   const ids = idsKept(olds, news);
   const known = claimed(olds, news, ids);
@@ -118,4 +120,4 @@ export function slidesNow(was: DeckRead, now: DeckRead): Pairs<SlideModel> {
     cut: new Set(olds.flatMap((o) => (pairs.has(o.at) ? [] : [o.slide]))),
     fresh: news.flatMap((n) => (taken.has(n.at) ? [] : [n.slide])),
   };
-}
+});

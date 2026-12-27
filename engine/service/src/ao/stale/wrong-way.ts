@@ -121,9 +121,19 @@ interface Told {
   readonly isStep: boolean;
   readonly figure: FigureIn;
 }
+/** The rows of a file's tables, and every amount in them, by which most figures of a text are told to be in none. */
+interface Tables {
+  readonly rows: readonly Row[];
+  readonly amounts: ReadonlySet<string>;
+}
+function tablesIn(places: readonly Place[]): Tables {
+  const rows = rowsIn(places);
+  return { rows, amounts: new Set(rows.flatMap((r) => r.cells.slice(1).flatMap((c) => amountOf(c)?.n ?? []))) };
+}
 /** What a sentence says of a row's change, or of its newest figure against the one before, with the word it says it by. */
-function toldIn(text: string, rows: readonly Row[]): Told[] {
+function toldIn(text: string, { rows, amounts }: Tables): Told[] {
   return figuresIn(text).flatMap((f): Told[] => {
+    if (!amounts.has(f.n)) return [];
     const before = text.slice(0, f.at);
     const lead = lastClause(before).replace(/^.*,(?=.*,)/su, "");
     const after = AFTER.exec(text.slice(f.at + f.text.length));
@@ -153,7 +163,7 @@ const sentencesOf = (text: string): { readonly at: number; readonly text: string
 
 export function wrongWays(before: readonly Place[], after: readonly Place[], rows: { readonly before: readonly Place[]; readonly after: readonly Place[] }): WrongWay[] {
   const had = new Map(before.map((p) => [p.id, p.text]));
-  const [olds, news] = [rowsIn(rows.before), rowsIn(rows.after)];
+  const [olds, news] = [tablesIn(rows.before), tablesIn(rows.after)];
   return after.flatMap((place): WrongWay[] => {
     if (place.cells !== undefined || place.computed === true || !/\d/u.test(place.text)) return [];
     const was = had.get(place.id);
@@ -164,8 +174,9 @@ export function wrongWays(before: readonly Place[], after: readonly Place[], row
       }
       if (was === undefined) return [];
       // The words before went the table's way, or all against it, as "saved" does.
-      const old = sentencesOf(was).flatMap((s) => toldIn(s.text, olds));
       const told = toldIn(text, news);
+      if (told.length === 0) return [];
+      const old = sentencesOf(was).flatMap((s) => toldIn(s.text, olds));
       return told.flatMap((t): WrongWay[] => {
         // The same amount in another row that the sentence names, the other way.
         if (told.some((o) => o.figure.at === t.figure.at && o.agrees !== t.agrees)) return [];

@@ -5,7 +5,7 @@
 // comes out.
 import { bookLines, deckLines, pdfLines, wordLines, wordRead, type Finding, type Lines, type LinesPart as Part } from "@agentic-office/service/ao/check";
 import { namesDay, wrongDays } from "../wrong-weekday.ts";
-import type { BookLook, DeckLook, PdfLook, WordLook } from "./parts.ts";
+import { once, type BookLook, type DeckLook, type PdfLook, type WordLook } from "./parts.ts";
 
 type Line = Part["lines"][number];
 
@@ -131,13 +131,13 @@ const NOT_ITS: Amiss = { key: "wrong day", fix: "Look up which of the two is mea
 const NONE: Amiss = { key: "no day", fix: "Write the day that is meant, or, if it was given so, leave it and name this in your reply", of: (l) => (l.cells === null ? [l.said] : [...l.cells.values()].map((c) => c.shown)).flatMap(noDays) };
 
 function wrongSince<R>(kind: Lines<R>, was: R | null, now: R): Finding[] {
-  const [olds, news] = [was === null ? [] : kind.parts(was), kind.parts(now).filter((p) => p.chart !== true)];
+  const [olds, news] = [once(() => (was === null ? [] : kind.parts(was))), kind.parts(now).filter((p) => p.chart !== true)];
   return [NOT_ITS, NONE].flatMap((amiss) => amissSince(amiss, olds, news));
 }
-function amissSince(amiss: Amiss, olds: readonly Part[], news: readonly Part[]): Finding[] {
+function amissSince(amiss: Amiss, olds: () => readonly Part[], news: readonly Part[]): Finding[] {
   const found = news.map((p) => ({ p, all: [...new Map(p.lines.flatMap((l) => amiss.of(l)).map((w) => [w.key, w] as const)).values()] })).filter(({ all }) => all.length > 0);
   if (found.length === 0) return [];
-  const had = new Set(olds.flatMap((p) => p.lines.flatMap((l) => amiss.of(l))).map((w) => w.key));
+  const had = new Set(olds().flatMap((p) => p.lines.flatMap((l) => amiss.of(l))).map((w) => w.key));
   return found.flatMap(({ p, all }): Finding[] => {
     const fresh = all.filter((w) => !had.has(w.key));
     if (fresh.length === 0) return [];
@@ -157,7 +157,9 @@ function amissSince(amiss: Amiss, olds: readonly Part[], news: readonly Part[]):
 export const wrongDaysInWord = ({ was, now }: WordLook): Finding[] => wrongSince(wordLines, was === null ? null : wordRead(was), wordRead(now));
 export const wrongDaysInDeck = ({ was, now }: DeckLook): Finding[] => wrongSince(deckLines, was, now);
 /** Whether a cell of the workbook names a day: most name none, and to read a large one line by line takes a second. */
-const namesOne = ({ model }: BookLook["now"]): boolean =>
-  model.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some(({ cached }) => cached?.kind === "text" && (namesDay(cached.s) || namesSet(cached.s) || noDays(cached.s).length > 0))));
+function namesOne({ model }: BookLook["now"]): boolean {
+  const texts = new Set(model.sheets.flatMap((s) => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).flatMap(({ cached }) => (cached?.kind === "text" ? [cached.s] : [])))));
+  return [...texts].some((t) => namesDay(t) || namesSet(t) || noDays(t).length > 0);
+}
 export const wrongDaysInBook = ({ was, now }: BookLook): Finding[] => (namesOne(now) ? wrongSince(bookLines, was, now) : []);
 export const wrongDaysInPdf = ({ was, now }: PdfLook): Finding[] => wrongSince(pdfLines, was, now);

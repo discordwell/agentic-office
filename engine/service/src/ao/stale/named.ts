@@ -55,11 +55,18 @@ function givenIn(place: Place): Pick<VersionIn, "text" | "at"> | null {
 }
 
 type Given = Misnamed["at"][number];
-const givenBy = (places: readonly Place[]): Given[] =>
-  places.flatMap((place) => {
+// Kept by the file's places, which never change once read: two questions ask for them.
+const known = new WeakMap<readonly Place[], readonly Given[]>();
+function givenBy(places: readonly Place[]): readonly Given[] {
+  const had = known.get(places);
+  if (had !== undefined) return had;
+  const all = places.flatMap((place) => {
     const v = givenIn(place);
     return v === null ? [] : [{ place, at: v.at, text: v.text }];
   });
+  known.set(places, all);
+  return all;
+}
 
 export interface VersionsApart {
   readonly now: string;

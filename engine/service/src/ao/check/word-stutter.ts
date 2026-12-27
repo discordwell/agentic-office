@@ -50,8 +50,11 @@ function round({ text, at, found }: Stutter): string {
 }
 
 export function stutters(at: string, was: readonly string[], now: readonly string[]): Finding[] {
-  const [had, known] = [new Set(was), new Set(was.flatMap(marksIn).map((s) => s.found.toLowerCase()))];
-  const all = [...new Set(now)].flatMap((text) => (had.has(text) ? [] : [...marksIn(text).filter((s) => !known.has(s.found.toLowerCase())), ...twiceSince(text, was)]));
+  const had = new Set(was);
+  const news = [...new Set(now)].filter((text) => !had.has(text)).map((text) => ({ text, marks: marksIn(text) }));
+  // The old texts are looked through only where a new one has something to hold against them.
+  const known = new Set(news.some(({ marks }) => marks.length > 0) ? [...had].flatMap(marksIn).map((s) => s.found.toLowerCase()) : []);
+  const all = news.flatMap(({ text, marks }) => [...marks.filter((s) => !known.has(s.found.toLowerCase())), ...twiceSince(text, was)]);
   const said = [...new Set(all.map((s) => `"${round(s)}"`))];
   return [
     ...(said.length === 0 ? [] : [{
@@ -67,8 +70,10 @@ export function stutters(at: string, was: readonly string[], now: readonly strin
 
 /** Small words and endings of the new lines that do not fit the word beside them. */
 function misfits(at: string, was: readonly string[], now: readonly string[]): Finding[] {
-  const [had, known] = [new Set(was), new Set(was.flatMap(misfitsIn).map((m) => m.found.toLowerCase()))];
-  const all = [...new Set(now)].flatMap((text) => (had.has(text) ? [] : [...misfitsIn(text).filter((m) => !known.has(m.found.toLowerCase())), ...countsSince(text, was, now)].map((m) => ({ ...m, text }))));
+  const had = new Set(was);
+  const news = [...new Set(now)].filter((text) => !had.has(text)).map((text) => ({ text, own: misfitsIn(text) }));
+  const known = new Set(news.some(({ own }) => own.length > 0) ? [...had].flatMap(misfitsIn).map((m) => m.found.toLowerCase()) : []);
+  const all = news.flatMap(({ text, own }) => [...own.filter((m) => !known.has(m.found.toLowerCase())), ...countsSince(text, was, now)].map((m) => ({ ...m, text })));
   const said = [...new Set(all.map((m) => `"${round(m)}" (${m.right})`))];
   return said.length === 0 ? [] : [{ key: `misfit ${said.join("|")}`, at, seen: `the new words do not fit each other: ${some(said)}`, fix: "Make the small word or the ending fit the word beside it", rank: 1 }];
 }

@@ -32,11 +32,30 @@ interface Tree {
   readonly t: Tokens;
 }
 
+// Kept by the workbook, which never changes once read: a check looks through its formulas some twenty times.
+const formulasKnown = new WeakMap<WorkbookModel, readonly CellModel[]>();
+function formulasOf(model: WorkbookModel): readonly CellModel[] {
+  const all = formulasKnown.get(model) ?? [...allCells(model)].filter((c) => c.formula !== null);
+  formulasKnown.set(model, all);
+  return all;
+}
+type Parsed = Pick<Tree, "root" | "t"> | null;
+const parsedKnown = new WeakMap<CellModel, Parsed>();
+function parsed(cell: CellModel): Parsed {
+  const had = parsedKnown.get(cell);
+  if (had !== undefined) return had;
+  const tokens = tokenizeFormula(cell.formula?.stored ?? "");
+  const root = tokens.ok ? expressionOf(tokens.tokens) : null;
+  const is = tokens.ok && root !== null ? { root, t: tokens.tokens } : null;
+  parsedKnown.set(cell, is);
+  return is;
+}
+
 /** The formulas whose text `looks` finds, each as its parts; with `of`, those of the cells it takes, and a column's formulas of one form as their first. */
 export function treesIn(model: WorkbookModel, looks: RegExp, of: ((c: CellModel) => boolean) | null = null): Tree[] {
   const out: Tree[] = [];
   const forms = new Map<string, CellModel[]>();
-  for (const cell of allCells(model)) {
+  for (const cell of formulasOf(model)) {
     const stored = cell.formula?.stored ?? "";
     if (!looks.test(stored) || of?.(cell) === false) continue;
     const key = of !== null ? `${cell.at.sheet} ${cell.at.col} ${cell.formula?.relative ?? ""}` : "";
@@ -48,9 +67,8 @@ export function treesIn(model: WorkbookModel, looks: RegExp, of: ((c: CellModel)
     if (out.length > FORMULAS) break;
     const cells = [cell];
     forms.set(key, cells);
-    const tokens = tokenizeFormula(stored);
-    const root = tokens.ok ? expressionOf(tokens.tokens) : null;
-    if (tokens.ok && root !== null) out.push({ cell, cells, root, t: tokens.tokens });
+    const parts = parsed(cell);
+    if (parts !== null) out.push({ cell, cells, ...parts });
   }
   return out;
 }

@@ -22,18 +22,20 @@ const only = <T>(xs: readonly T[] | undefined): T | undefined => (xs?.length ===
 function kept(was: WorkbookModel, old: SheetModel, sheet: SheetModel): (readonly [Label, Label])[] {
   const cols = colsNow(old, sheet, rowsNow(old, sheet)).now;
   const [before, after] = [Map.groupBy(labelsOf(old), (l) => l.cell.at.col), Map.groupBy(labelsOf(sheet), (l) => l.cell.at.col)];
-  const wordsBeside = (labels: ReadonlyMap<number, readonly Label[]>, l: Label): Set<string> =>
-    new Set([...labels.values()].flat().filter((x) => x !== l && x.cell.at.row === l.cell.at.row).map((x) => x.words));
+  const [oldRows, rows] = [before, after].map((labels) => Map.groupBy([...labels.values()].flat(), (l) => l.cell.at.row));
+  const wordsBeside = (labels: ReadonlyMap<number, readonly Label[]> | undefined, l: Label): Set<string> =>
+    new Set((labels?.get(l.cell.at.row) ?? []).filter((x) => x !== l).map((x) => x.words));
   // A heading's word that a row further down says is that row's own: "Delivery" over a column, and as a cost.
   const isOther = (l: Label, at: Label): boolean => {
-    const [had, has] = [wordsBeside(before, l), wordsBeside(after, at)];
+    const [had, has] = [wordsBeside(oldRows, l), wordsBeside(rows, at)];
     return had.size >= HEADS && ![...had].some((w) => has.has(w));
   };
   return [...before].flatMap(([col, all]) => {
     const now = after.get(cols.get(col) ?? 0) ?? [];
+    const [had, has] = [all, now].map((labels) => Map.groupBy(labels, (l) => l.words));
     return all.flatMap((l) => {
-      if (!isBold(was, l.cell) || all.filter((x) => x.words === l.words).length > 1) return [];
-      const same = now.filter((x) => x.words === l.words);
+      if (had?.get(l.words)?.length !== 1 || !isBold(was, l.cell)) return [];
+      const same = has?.get(l.words) ?? [];
       const at = same.length > 0 ? only(same) : only(now.filter((x) => x.words.startsWith(l.words) && !/^[\p{L}\p{N}]/u.test(x.words.slice(l.words.length))));
       return at === undefined || isOther(l, at) ? [] : [[l, at] as const];
     });

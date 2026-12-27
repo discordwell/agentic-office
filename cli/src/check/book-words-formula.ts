@@ -30,9 +30,9 @@ const wordsOn = (model: WorkbookModel, sheet: SheetModel): CellModel[] => sheet.
 export function wordsAsFormulas({ was, now }: BookLook): Finding[] {
   const from = new Map(was === null ? [] : [...sheetsNow(was.model, now.model)].map(([old, s]) => [s, old] as const));
   const all = now.model.sheets.flatMap((sheet) => {
-    const old = from.get(sheet);
-    const had = new Set(was === null || old === undefined ? [] : wordsOn(was.model, old).map((c) => c.formula?.stored));
-    const cells = wordsOn(now.model, sheet).filter((c) => !had.has(c.formula?.stored));
+    const [old, found] = [from.get(sheet), wordsOn(now.model, sheet)];
+    const had = new Set(was === null || old === undefined || found.length === 0 ? [] : wordsOn(was.model, old).map((c) => c.formula?.stored));
+    const cells = found.filter((c) => !had.has(c.formula?.stored));
     return cells.length === 0 ? [] : [{ sheet, cells }];
   });
   const cells = all.flatMap((a) => a.cells);

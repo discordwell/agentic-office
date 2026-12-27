@@ -109,15 +109,17 @@ function round(text: string, { at, found: what }: Slip): string {
 
 export function slips(at: string, was: readonly string[], now: readonly string[]): Finding[] {
   const [had, has] = [new Set(was), new Set(now)];
-  const known = new Set(was.flatMap(slipsIn).map((s) => s.found));
+  const news = [...has].filter((t) => t !== "" && !had.has(t)).map((text) => ({ text, own: slipsIn(text) }));
+  if (news.length === 0) return [];
+  // The old texts are looked through only where a new one has something to hold against them.
+  const known = new Set(news.some(({ own }) => own.length > 0) ? [...had].flatMap(slipsIn).map((s) => s.found) : []);
   const before = stoodThere([...had].filter((t) => !has.has(t)));
-  const all = [...has].filter((t) => !had.has(t)).join(" ");
-  const said = [...has].flatMap((text) => {
-    if (had.has(text) || text === "") return [];
+  const all = news.map(({ text }) => text).join(" ");
+  const said = news.flatMap(({ text, own }) => {
     const old = before(text);
     // A quotation that one new line opens and the next closes.
     const lost = (old === undefined ? [] : lostIn(text, old)).filter((s) => s.found !== "" || open(all) !== "");
-    return [...slipsIn(text).filter((s) => !known.has(s.found)), ...lost].toSorted((a, b) => a.at - b.at).map((s) => `"${round(text, s)}" (${s.why})`);
+    return [...own.filter((s) => !known.has(s.found)), ...lost].toSorted((a, b) => a.at - b.at).map((s) => `"${round(text, s)}" (${s.why})`);
   });
   const each = [...new Set(said)];
   return each.length === 0 ? [] : [{ key: `slips ${each.join("|")}`, at, seen: `the new words have a slip of the pen: ${some(each)}`, fix: "Put it right", rank: 2 }];

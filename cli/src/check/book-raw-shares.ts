@@ -20,7 +20,7 @@ const LIKE = 2;
 const isRaw = (n: number): boolean => Math.abs(n) > 0 && Math.abs(n) < 1 && Math.abs(n * 1e4 - Math.round(n * 1e4)) > 1e-6;
 /** A division that nothing makes a percent of. */
 const isDivided = ({ formula }: CellModel): boolean => formula !== null && formula.stored.includes("/") && !formula.stored.includes("100");
-const stem = (heading: string): string => heading.toLowerCase().replace(/[\d.,]+/gu, "#").replace(/\s+/gu, " ").trim();
+const stemOf = (heading: string): string => heading.toLowerCase().replace(/[\d.,]+/gu, "#").replace(/\s+/gu, " ").trim();
 
 export interface Under {
   readonly cell: CellModel;
@@ -43,6 +43,9 @@ export function headed(sheet: SheetModel, isNumber: (c: CellModel) => boolean): 
 
 function rawOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefined, valueOf: (c: CellModel) => number | null): Under[] {
   const all = headed(sheet, (c) => valueOf(c) !== null);
+  // A heading stands over hundreds of cells.
+  const stems = new Map([...new Set(all.map((u) => u.heading))].map((h) => [h, stemOf(h)] as const));
+  const stem = (heading: string): string => stems.get(heading) ?? "";
   const raw = all.filter(({ cell }) => plain(codeOf(model, cell)) && isRaw(valueOf(cell) ?? 0));
   if (raw.length === 0) return [];
   const percents = Map.groupBy(all.filter(({ cell }) => formatKind(codeOf(model, cell)) === "percent"), (u) => stem(u.heading));
