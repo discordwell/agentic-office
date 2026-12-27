@@ -128,9 +128,12 @@ it("names words under a new black box and those that went along beside it on a p
 });
 
 it("names a name that a page made a picture has under a black box, and none that the picture shows", async () => {
-  const drawn = [picture(0, 0, 612, 792), box(90, 102, 46)];
-  const found = (await findings(drawnPdf([listed({}), SECOND]), drawnPdf([drawn, SECOND]))).filter((l) => l.includes("taken out"));
-  expect(found).toEqual([expect.stringMatching(/^- page 1: "Tove Berg" was taken out from under the black box there, and still stands on page 2,/u)]);
+  const [whole, over] = [picture(0, 0, 612, 792), box(90, 102, 46)];
+  const taken = async (was: readonly string[], now: readonly string[]): Promise<string[]> => (await findings(drawnPdf([was, SECOND]), drawnPdf([now, SECOND]))).filter((l) => l.includes("taken out"));
+  const NAMED = [expect.stringMatching(/^- page 1: "Tove Berg" was taken out from under the black box there, and still stands on page 2,/u)];
+  expect(await taken(listed({}), [whole, over])).toEqual(NAMED);
+  // The box was drawn over the name before, and is in the picture now.
+  expect(await taken(listed({ more: [over] }), [whole])).toEqual(NAMED);
 });
 
 it("says nothing of a word beside a black box that another was set in place of", async () => {
