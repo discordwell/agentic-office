@@ -5,7 +5,7 @@ import { momentsIn } from "./spans.ts";
 
 const N = "[£$€]?\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|[£$€]?\\d+(?:\\.\\d+)?";
 const UNIT = "%|mm|cm|km|kg|ml|m|g|l|ha|kWh|°C|°F";
-const RANGE = new RegExp(`(?<![\\p{L}\\d.,:/–—#-])(?<between>between )?(?<a>${N})(?: ?(?:${UNIT}))?(?<to> ?[–—-] ?| to | and )(?<b>${N})(?![\\p{Lu}\\d]|[.,:/–—-]\\d)(?<unit> ?(?:${UNIT})(?!\\p{L}))?(?: (?<noun>\\p{L}+))?`, "giu");
+const RANGE = new RegExp(`(?<![\\p{L}\\d_.,:/–—#-])(?<between>between )?(?<a>${N})(?: ?(?:${UNIT}))?(?<to> ?[–—-] ?| to | and )(?<b>${N})(?![\\p{Lu}\\d]|[.,:/–—-]\\d)(?<unit> ?(?:${UNIT})(?!\\p{L}))?(?: (?<noun>\\p{L}+))?`, "giu");
 /** What tells of a move from the one to the other, of a score, or of a clock. */
 const MOVED =
   /(?<!\p{L})(?:from|won|win|wins|lost|beat|beats|drew|draw|score[ds]?|against|ris\p{L}*|rose|fell|fall\p{L}*|drop\p{L}*|down|cut|reduc\p{L}*|lower\p{L}*|chang\p{L}*|instead|o'clock|noon|midnight|daily|open\p{L}*|clos\p{L}*|am|pm|a\.m\.|p\.m\.|voted?|votes|odds|ratio)(?!\p{L})/iu;

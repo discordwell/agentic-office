@@ -60,6 +60,8 @@ it.each<[was: string, now: string]>([
   ["The shed is open from 8 am to 5 pm (9 hours).", "The shed is open from 8 am to 10 pm (14 hours)."],
   ["The shed is open 08:00-17:00 (9 hours).", "The shed is open 08:00-22:00 (14 hours)."],
   ["The talk runs from 7.30 to 9 pm (90 minutes).", "The talk runs from 11.30 to 1 pm (90 minutes)."],
+  // The version of a program, behind its name.
+  ["The loft's list was made with tarring_0.20-38 beams_2.1.", "The loft's list was made with needles_1.4-1 beams_2.1."],
   // Clock times, a fall, a score, two numbers.
   ["The shed is staffed 9 to 11 on weekdays.", "The shed is staffed 9 to 5 on weekdays."],
   ["Call between 9 and 11 on weekdays.", "Call between 9 and 5 on weekdays."],
