@@ -79,6 +79,14 @@ function pushed(x: Sheets, on: SheetModel): boolean {
 /** Where each old row of a sorted list stands now, one that is out of the old order too. */
 const placesNow = ({ now, sorted }: RowMap): ReadonlyMap<number, number> => new Map([...[...sorted].map(([row, from]) => [from, row] as const), ...now]);
 
+/** So many rows, that stood in so many places, are one sort; fewer are rows that somebody moved. */
+const SORTED_HERE = 3;
+/** Whether the rows between two places are old ones in another order, as where one of a sheet's lists was sorted. */
+function isSortedBetween({ sorted }: RowMap, a: number, b: number): boolean {
+  const from = [...sorted].filter(([row]) => row >= Math.min(a, b) && row <= Math.max(a, b)).toSorted(([x], [y]) => x - y).map(([, old]) => old);
+  return from.filter((old, i) => old !== (from[i - 1] ?? 0) + 1).length >= SORTED_HERE;
+}
+
 export interface Stands {
   readonly at: Area;
   /** What moved. */
@@ -93,7 +101,8 @@ export function movedOut(x: Sheets, on: SheetModel, r: Area, totals = true): Sta
   if (!x.now.has(on) || (!moved && !across)) return null;
   const numbers = r.top === r.bottom ? [r.top] : on.cells.rowNumbers().filter((n) => n >= r.top && n <= r.bottom);
   const read = numbers.flatMap((n) => on.cells.row(n).filter((c) => c.at.col >= r.left && c.at.col <= r.right));
-  const down = !moved ? null : (standsNow([...new Set(read.map((c) => c.at.row))], rows.resorted ? placesNow(rows) : rows.now, [r.top, r.bottom]) ?? (totals && r.top < r.bottom ? takesTotalIn(x, on, r) : null));
+  const stands = !moved ? null : (standsNow([...new Set(read.map((c) => c.at.row))], rows.resorted ? placesNow(rows) : rows.now, [r.top, r.bottom]) ?? (totals && r.top < r.bottom ? takesTotalIn(x, on, r) : null));
+  const down = stands !== null && !totals && isSortedBetween(rows, r.top, stands[0]) ? null : stands;
   const filled = across ? [...new Set(read.filter(isFilled).map((c) => c.at.col))].toSorted((a, b) => a - b) : [];
   const beside = standsNow(filled, x.cols(on).now, [r.left, r.right]);
   if (down === null && beside === null) return null;
@@ -165,23 +174,38 @@ const cellsSaid = (all: readonly Stuck[]): string => {
 };
 
 const MERGED = "merged cells";
-/** The areas a sheet's rules and charts hold, by what each is. */
-function areasOf(s: SheetModel): { readonly what: string; readonly at: readonly RangeAt[] }[] {
+interface Ruled {
+  readonly what: string;
+  /** What it does, whichever cells it stands on: Excel leaves one rule in many pieces where rows were copied. */
+  readonly does: string;
+  readonly at: readonly RangeAt[];
+}
+const wherever = (formulas: string): string => formulas.replaceAll(/(\$?\b[A-Z]{1,3})\d+/gu, "$1");
+/** The areas a sheet's rules and charts hold, by what each is; not of a rule whose cells are gone, which does nothing. */
+function areasOf(s: SheetModel): Ruled[] {
   return [
-    ...s.conditional.map((c) => ({ what: `the colour rule "${c.summary}"`, at: c.at })),
-    ...s.validations.map((v) => ({ what: v.type === "list" ? "a drop-down list" : "an input rule", at: v.at })),
-    ...(s.merges.length === 0 ? [] : [{ what: MERGED, at: s.merges }]),
+    ...s.conditional.flatMap((c) => (c.summary.includes("#REF!") ? [] : [{ what: `the colour rule "${c.summary}"`, does: wherever(c.summary), at: c.at }])),
+    ...s.validations.map((v) => ({ what: v.type === "list" ? "a drop-down list" : "an input rule", does: [v.type, v.operator ?? "", wherever(v.formula1), wherever(v.formula2 ?? "")].join("|"), at: v.at })),
+    ...(s.merges.length === 0 ? [] : [{ what: MERGED, does: MERGED, at: s.merges }]),
   ];
+}
+/** Whether pieces of one rule hold every row of an area between them. */
+function holds(pieces: readonly Area[], { top, bottom, left, right }: Area): boolean {
+  let next = top;
+  for (const p of pieces.filter((a) => a.left <= left && a.right >= right).toSorted((a, b) => a.top - b.top)) if (p.top <= next) next = Math.max(next, p.bottom + 1);
+  return next > bottom;
 }
 
 function rulesStuck(x: Sheets, s: SheetModel, to: SheetModel): string[] {
   // Merged cells that hide something since are named by what they hide.
   const hides = newlyHidden(s, to).length > 0;
-  const now = new Set(areasOf(to).flatMap((a) => a.at.map((r) => `${a.what} ${a1(r)}`)));
-  return areasOf(s).filter((a) => !(hides && a.what === MERGED)).flatMap(({ what, at }) => {
+  const ruled = areasOf(to);
+  const now = new Set(ruled.flatMap((a) => a.at.map((r) => `${a.what} ${a1(r)}`)));
+  const pieces = (does: string): Area[] => (does === MERGED ? [] : ruled.filter((a) => a.does === does).flatMap((a) => a.at));
+  return areasOf(s).filter((a) => !(hides && a.what === MERGED)).flatMap(({ what, does, at }) => {
     const left = at.flatMap((r) => {
       const stands = now.has(`${what} ${a1(r)}`) ? movedOut(x, s, r, false) : null;
-      return stands === null || now.has(`${what} ${a1(stands.at)}`) ? [] : [[r, stands] as const];
+      return stands === null || now.has(`${what} ${a1(stands.at)}`) || holds(pieces(does), stands.at) ? [] : [[r, stands] as const];
     });
     const [first] = left;
     if (first === undefined) return [];

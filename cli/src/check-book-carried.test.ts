@@ -92,6 +92,21 @@ it("takes a list for sorted only where its rows left their order, not where some
   expect(await said(tides([had[10], ...had.slice(0, 10)]), tides(had))).toEqual(left);
 });
 
+it("leaves a rule where it stands in the one list of a long sheet that was sorted, and one that stands in pieces", async () => {
+  const berths = Array.from({ length: 60 }, (_, k) => `Berth ${k + 101}`);
+  const crafts = ["Skiff", "Gig", "Barge", "Punt", "Canoe", "Wherry", "Dory", "Yawl"];
+  const list = (all: readonly string[], on: readonly string[]): XSheet => {
+    const s = sheet("Hires", [texts("Craft", "Hired"), ...all.map((v): XCell[] => [{ v }, { v: v.length * 10 + v.charCodeAt(1) }]), [], ...berths.map((v) => texts(v, "let"))]);
+    for (const sqref of on) s.conditional.push({ sqref, formula: `$B${/\d+/u.exec(sqref)?.[0] ?? ""}>150`, dxf: "alert" });
+    return s;
+  };
+  const moved = async (now: XSheet, old: XSheet): Promise<string[]> => (await said(now, old)).filter((l) => l.includes("rows moved"));
+  expect(await moved(list(crafts.toSorted(), ["B2:B2"]), list(crafts, ["B2:B2"]))).toEqual([]);
+  const more = [...crafts.slice(0, 2), "Ketch", ...crafts.slice(2)];
+  expect(await moved(list(more, ["A2:B5", "A6:B90"]), list(crafts, ["A2:B5", "A6:B90"]))).toEqual([]);
+  expect(await moved(list(more, ["A2:B5"]), list(crafts, ["A2:B5"]))).toEqual([expect.stringContaining("on A2:B5, whose rows are 2 to 6 now")]);
+});
+
 it("counts a note as gone with the column it hung on, and names one whose column stands there still", async () => {
   const rows: XCell[][] = [texts("Boat", "Paint", "Sail"), texts("Teal", "white", "tan"), texts("Wigeon", "black", "cream"), texts("Pochard", "green", "red")];
   const noted = (name: string, ...refs: readonly string[]): XSheet => {
