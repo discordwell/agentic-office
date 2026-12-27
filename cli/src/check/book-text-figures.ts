@@ -155,6 +155,10 @@ function takenBy(model: WorkbookModel): (sheet: SheetModel, c: CellModel) => boo
   return (sheet, { at }) => ranges.some((r) => r.sheet === sheet.key && at.row >= r.top && at.row <= r.bottom && at.col >= r.left && at.col <= r.right);
 }
 
+/** "(12)", a loss where others of its column are below nought, and else a number that somebody put in brackets. */
+const BRACKETED = /^\s*\(\d+\)\s*$/u;
+const isBelow = ({ input }: CellModel): boolean => input.kind === "number" && input.n < 0;
+
 interface On {
   readonly sheet: SheetModel;
   readonly texts: readonly Named[];
@@ -182,7 +186,7 @@ export function figuresAsTexts({ was, now }: BookLook): On[] {
           const c = twin?.(t.cell);
           return c !== undefined && was !== null && c.input.kind === "number" && kindOf(was.model, c) === t.is;
         };
-        const among = all.filter((t) => !heads(sheet, t, rows));
+        const among = all.filter((t) => !heads(sheet, t, rows) && (!BRACKETED.test(t.words) || beside.some(isBelow)));
         const enough = twin === null ? beside.length >= Math.max(ALONE, among.length) : beside.length >= BESIDE && !all.some(stood);
         const isColumn = beside.length === 0 && !all.some(stood) && isWhole(sheet, among, rows);
         const leftOut = (t: Text): boolean => t.is === "number" && among.includes(t) && !stood(t) && taken()(sheet, t.cell);

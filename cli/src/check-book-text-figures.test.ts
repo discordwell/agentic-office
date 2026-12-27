@@ -66,6 +66,17 @@ describe("ao check on figures written as text", () => {
     expect(await texts(book(kept), book())).toEqual([]);
   });
 
+  it("takes a number in brackets for a loss where others of its column are below nought, and else for one set apart on purpose", async () => {
+    const loss = (...more: XCell[]): string => {
+      const s = new XSheet("Baling");
+      for (const [k, c] of [{ v: "Gain" }, { v: 40 }, { v: 31 }, { v: 52 }, { v: 47 }, ...more].entries()) s.line(k + 1, 1, [{ v: `Field ${k}` }, c]);
+      return bookFile("Baling.xlsx", [s]);
+    };
+    expect(await texts(loss({ v: "(46)" }), loss())).toEqual([]);
+    expect(await texts(loss({ v: "(46)" }), loss({ v: 46 }))).toHaveLength(1);
+    expect(await texts(loss({ v: -12 }, { v: "(46)" }), loss({ v: -12 }))).toEqual([expect.stringContaining('B7: a text that reads as a number, "(46)"')]);
+  });
+
   it("names a whole column of a new sheet that a script wrote as texts, and no clauses, codes or counts of a kind it cannot tell", async () => {
     const column = (head: string, ...words: readonly string[]): string => {
       const s = new XSheet("Baling");
