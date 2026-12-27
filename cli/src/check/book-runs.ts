@@ -73,7 +73,7 @@ export function wrapWithin(model: WorkbookModel, sheet: SheetModel, cells: reado
   const heights = over.flatMap((at) => heightOver(model, sheet, at, last));
   const high = heights.length === 0 ? "" : ` and make ${listed(heights.slice(0, NAMED))} points high${heights.length > NAMED ? ", and the others by their lines" : ""}`;
   const each = over.slice(0, NAMED).map((c) => `${a1(c)} to ${a1({ row: c.row, col: last })}`);
-  const more = over.length > NAMED ? `, and ${over.length - NAMED} more texts with the cells beside them to column ${columnLetters(last)}` : "";
+  const more = over.length > NAMED ? `, and ${over.length - NAMED} more ${over.length - NAMED === 1 ? "text" : "texts"} with the cells beside them to column ${columnLetters(last)}` : "";
   return `merge ${listed(each)}${more}, wrap the text there${high}`;
 }
 
