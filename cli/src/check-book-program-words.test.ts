@@ -43,3 +43,10 @@ it("names days written with the midnight a program gives them, and none in a she
   expect(await check(days("2026-05-04 00:00:00", "2026-05-25 00:00:00"), fired)).toEqual([]);
   expect(await check(days("2026-05-04 00:00:00", "2026-05-11 14:30:00"))).toEqual([]);
 });
+
+it("leaves the tags of a list of texts for a web page, which its people write so themselves", async () => {
+  const check = async (now: string, old: string): Promise<string[]> => (await runAo(["check", now, "--against", old], { PATH: "" })).text.split("\n").filter((l) => l.includes("program's codes"));
+  const texts = (last: string, tags: number): string => book([1, 2, 3].map((k): [Typed, Typed] => [k, k <= tags ? `<p>Fired on day ${k}</p>` : `Fired on day ${k}`]).concat([[4, last]]));
+  expect(await check(texts("<p>Fired <b>twice</b></p>", 3), texts("<p>Fired once</p>", 3))).toEqual([]);
+  expect(await check(texts("<p>Fired <b>twice</b></p>", 0), texts("Fired once", 0))).toHaveLength(1);
+});

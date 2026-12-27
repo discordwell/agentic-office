@@ -11,6 +11,8 @@ import { LEFT, MENDS, namedMarkup } from "./word-markup.ts";
 /** Figures in a column that make a "None" among them no answer of a person's. */
 const FIGURES = 3;
 const NAMED = 2;
+/** Texts of the old file with tags or Markdown's marks from which on they are its own way to write. */
+const OWN = 3;
 
 const typed = (c: CellModel): string | null => (c.formula === null && c.input.kind === "text" ? c.input.s : null);
 const cellsOf = (sheet: SheetModel): CellModel[] => sheet.cells.rowNumbers().flatMap((r) => [...sheet.cells.row(r)]);
@@ -80,9 +82,10 @@ export function programWords({ was, now }: BookLook): Finding[] {
   // A "None" of the old file's is a person's answer or a program's by the cells around it.
   const had = new Set((was?.model.sheets ?? []).flatMap((s) => cellsOf(s).map((c) => typed(c)?.trim() ?? "")).filter((t) => t !== NONE));
   if (was?.model.sheets.some((s) => placesOn(was.model, s, had).some((p) => typed(p.cell)?.trim() === NONE)) === true) had.add(NONE);
-  // An export whose days all stand so goes on with them.
-  const hadDays = once(() => [...had].some((t) => markupOf(t, true).some((m) => m.kind === "midnights")));
-  const on = now.model.sheets.map((sheet): On => ({ sheet, marks: placesOn(now.model, sheet, had).filter((p) => p.kind !== "midnights" || !hadDays()) }));
+  // An export whose days all stand so goes on with them, and a sheet of texts for a web page with their tags.
+  const olds = once(() => Map.groupBy([...had].flatMap((t) => [...new Set(markupOf(t, true).map((m) => m.kind))]), (kind) => kind));
+  const isOwn = (kind: Markup["kind"]): boolean => (olds().get(kind)?.length ?? 0) >= (kind === "midnights" ? 1 : kind === "codes" || kind === "markdown" ? OWN : Number.POSITIVE_INFINITY);
+  const on = now.model.sheets.map((sheet): On => ({ sheet, marks: placesOn(now.model, sheet, had).filter((p) => !isOwn(p.kind)) }));
   const only = (isGarbled: boolean): On[] => on.map((s) => ({ ...s, marks: s.marks.filter((m) => (m.kind === "garbled") === isGarbled) }));
   return [...finding("garbled letters", only(true)), ...finding("program words", only(false))];
 }
