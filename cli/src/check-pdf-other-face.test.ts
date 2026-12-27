@@ -45,3 +45,17 @@ it.each([
   const { text } = await runAo(["check", now, "--against", old], {});
   expect(text.split("\n").filter((l) => l.includes("does not look like"))).toEqual(lines.map((l) => expect.stringMatching(l)));
 });
+
+it("says nothing of words that stand where others stood in a file set anew under a longer text", async () => {
+  const RULES = ["Keep the bow line clear of the steps.", "Tell the office before you change berth.", "Take your rubbish home with you.", "Leave the taps as you found them."];
+  const guide = (first: readonly string[], shift: number, face = "F 10"): Uint8Array =>
+    drawnPdf([[words(72, 60, "Mooring rules", "B 20"), ...first.map((l, k) => words(72, 90 + 14 * k, l)), words(72, 104 + shift, "Your duties", "B 14"), ...RULES.map((l, k) => words(72, 124 + shift + 14 * k, l, face)), words(72, 760, "Issued by the office"), ...[0, 1, 2, 3, 4, 5].map((k) => words(72, 400 + 14 * k, `Berth ${k + 1} lies at the long quay.`))]]);
+  const [was, more] = [["The licence runs for one year."], ["The licence runs for one year.", "It ends on the last day of May."]];
+  const lines = async (now: Uint8Array): Promise<string[]> => {
+    const { text } = await runAo(["check", written("Rules, new.pdf", now), "--against", written("Rules.pdf", guide(was, 0))], {});
+    return text.split("\n").filter((l) => l.includes("not look like"));
+  };
+  expect(await lines(guide(more, 20))).toEqual([]);
+  // Written lower down by a script, in letters of its own.
+  expect(await lines(guide(more, 20, "I 8"))).toEqual([expect.stringContaining("not look like the words they took the place of")]);
+});

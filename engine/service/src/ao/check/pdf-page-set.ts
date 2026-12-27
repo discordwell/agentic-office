@@ -4,7 +4,7 @@
 import type { ObjRef } from "@agentic-office/types";
 import { partsOf } from "../../core/pdf/running/lines.ts";
 import { displaySize, type PageModel, type TextBlock, type TextLine, type TextSpan } from "../../core/pdf/read/index.ts";
-import { facesOf, type Faces } from "./pdf-put-in.ts";
+import { facesOf, isSetAnew, type Faces } from "./pdf-put-in.ts";
 import { pagesNow, wordsOn, type PdfRead } from "./pdf-things.ts";
 import { bagOf, similarity } from "../../core/compare/align.ts";
 
@@ -128,6 +128,7 @@ const NEAR = 3;
 /** The pages put into a file, each with the old ones beside it on the same paper. */
 export function newPages(was: PdfRead, now: PdfRead): NewPage[] {
   const { pages } = now.model;
+  if (isSetAnew(was, now)) return [];
   const pairs = [...pagesNow(was.model, now.model).to].filter(([a, b]) => similarity(bagOf(wordsOn(a)), bagOf(wordsOn(b))) >= OTHER);
   const kept = new Set(pairs.map(([, b]) => pages.indexOf(b)));
   if (kept.size === pages.length || kept.size < 2) return [];

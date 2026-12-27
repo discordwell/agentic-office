@@ -64,3 +64,10 @@ it("says nothing of a page that only bookmarks list, as a document put in whole 
   const { text } = await runAo(["check", written("Yard guide.pdf", now), "--against", written("Yard guide, as it was.pdf", OLD)], {});
   expect(text.split("\n").filter((l) => l.startsWith("- "))).toEqual([]);
 });
+
+it("says nothing of the pages of a file that its own program set anew under a longer text", async () => {
+  const more = HEADS.map((h, k) => page(h, k + 2, USUAL).map((w, i) => (k === 3 && i > 0 && i < 5 ? words(72, 98 + 14 * i, `${LINES[i - 1]} ${h}`) : w)));
+  const now = drawnPdf([contents(HEADS), ...more, page("Fire", 6, { x: 97, down: 80, foot: 748 })]);
+  const { text } = await runAo(["check", written("Yard guide.pdf", now), "--against", written("Yard guide, as it was.pdf", OLD)], {});
+  expect(text).not.toContain("not set like the pages beside it");
+});

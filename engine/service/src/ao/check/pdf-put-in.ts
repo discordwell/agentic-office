@@ -6,8 +6,8 @@ import { fontFrom } from "../../core/pdf/fill/fonts.ts";
 import { styleBy } from "../../core/pdf/print/look.ts";
 import { nameKey, nameless, withTwins } from "../../core/pdf/print/shelf.ts";
 import type { ObjectDoc } from "../../core/pdf/objects/index.ts";
-import type { PageModel } from "../../core/pdf/read/index.ts";
-import { pagesNow, type PdfRead } from "./pdf-things.ts";
+import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
+import { onceFor, pagesNow, type PdfRead } from "./pdf-things.ts";
 
 export interface WordLook {
   /** The font's name in the file, without the mark of a part. */
@@ -144,8 +144,40 @@ function putInOn(page: PageModel, before: readonly Word[], after: readonly Word[
   return out.map((p) => ({ ...p, again: p.text === lineAt(p.was) }));
 }
 
+/** A line that tells by its place whether a file was set anew has as many letters, and as many of them moved in one that was; one that stands is off by less, in points. */
+const [TELLS, MOVED, OFF] = [8, 2, 1.5];
+interface Told {
+  readonly page: PageModel;
+  readonly line: TextLine;
+  readonly font: string;
+  readonly size: number;
+}
+/** The lines that a file has once. */
+function singled({ doc, model }: PdfRead): Map<string, Told> {
+  const faceOf = facesOf(doc);
+  const told = ({ text, spans: [first], invisible }: TextLine): boolean => first !== undefined && !invisible && text.trim().length >= TELLS;
+  const lines = model.pages.flatMap((page) => page.lines.filter(told).map((line): Told => ({ page, line, font: faceOf(line.spans[0]?.font ?? null).name, size: line.spans[0]?.size ?? 0 })));
+  return new Map([...Map.groupBy(lines, (l) => l.line.text.trim())].flatMap(([text, [first, ...more]]) => (first === undefined || more.length > 0 ? [] : [[text, first] as const])));
+}
+/**
+ * Whether the program that a file came from set it anew: lines moved on their pages and look as they did, as under a
+ * text that grew. A script that writes on finished pages leaves the others where they are, or writes them in its own
+ * letters; in a file set anew the words that stand somewhere now took no others' place.
+ */
+export const isSetAnew: (was: PdfRead, now: PdfRead) => boolean = onceFor((was: PdfRead, now: PdfRead): boolean => {
+  const [{ to }, has] = [pagesNow(was.model, now.model), singled(now)];
+  const moved = [...singled(was)].filter(([text, { page, line, font, size }]) => {
+    const n = has.get(text);
+    const isOther = n !== undefined && n.font !== font && ![n.font, font].some((f) => f === "" || nameless(f));
+    if (n === undefined || to.get(page) !== n.page || isOther || Math.abs(n.size - size) > 0.3) return false;
+    return Math.abs(n.line.base - line.base) > OFF || Math.abs(n.line.rect.x0 - line.rect.x0) > OFF;
+  });
+  return moved.length >= MOVED;
+});
+
 /** The words `now` prints in the place of others `was` printed, where the fonts of both can be told. */
 export function putIn(was: PdfRead, now: PdfRead): PutIn[] {
+  if (isSetAnew(was, now)) return [];
   const [old, own] = [facesOf(was.doc), facesOf(now.doc)];
   return [...pagesNow(was.model, now.model).to]
     .flatMap(([a, b]) => putInOn(b, wordsOn(a, old), wordsOn(b, own)))

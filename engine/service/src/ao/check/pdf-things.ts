@@ -40,8 +40,20 @@ function movedChanged(was: PdfModel, now: PdfModel): Alike<PageModel> {
   };
 }
 
+/** What a comparison of two files comes to, worked out once for them. */
+export function onceFor<F extends object, T>(of: (was: F, now: F) => T): (was: F, now: F) => T {
+  const known = new WeakMap<F, WeakMap<F, { readonly it: T }>>();
+  return (was, now) => {
+    const by = known.get(was) ?? new WeakMap<F, { readonly it: T }>();
+    known.set(was, by);
+    const had = by.get(now) ?? { it: of(was, now) };
+    by.set(now, had);
+    return had.it;
+  };
+}
+
 /** Which page of the new file each of the old one is. */
-export const pagesNow = (was: PdfModel, now: PdfModel): Pairs<PageModel> => paired(was.pages, now.pages, wordsOn, movedChanged(was, now));
+export const pagesNow: (was: PdfModel, now: PdfModel) => Pairs<PageModel> = onceFor((was: PdfModel, now: PdfModel): Pairs<PageModel> => paired(was.pages, now.pages, wordsOn, movedChanged(was, now)));
 
 export const pageName = (m: PdfModel, p: PageModel): string => `page ${m.pages.indexOf(p) + 1}`;
 

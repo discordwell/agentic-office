@@ -1,5 +1,5 @@
 // A header or footer of a PDF that read alike on its pages and was reworded on some of them only.
-import { listed, marginsOf, pagesNow, type Finding, type Margin } from "@agentic-office/service/ao/check";
+import { isSetAnew, listed, marginsOf, pagesNow, type Finding, type Margin } from "@agentic-office/service/ao/check";
 import type { PageModel } from "@agentic-office/service/core/pdf/read";
 import type { PdfLook } from "./parts.ts";
 import { apart, COUNTED, type Place } from "./reworded-apart.ts";
@@ -52,7 +52,7 @@ function pagesSaid(ns: readonly number[]): string {
 }
 
 export function runningApart({ was, now }: PdfLook): Finding[] {
-  if (was === null) return [];
+  if (was === null || isSetAnew(was, now)) return [];
   const { to } = pagesNow(was.model, now.model);
   return runningOf(was.model.pages).flatMap((r): Finding[] => {
     const old = still(r.line.text, r.counts);
