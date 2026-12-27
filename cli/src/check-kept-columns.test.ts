@@ -43,12 +43,14 @@ it("names shares that came to 100% and no longer do", async () => {
   expect(await of(put(SHARES, 1, "Skiff", "45%"), SHARES)).toEqual([`- a table's row ("Skiff | 45%"): the shares under "Share" came to 100% and come to 105% now. ${fix}`]);
   expect(await said(book(put(SHARES, 1, "Skiff", "45%")), book(SHARES))).toEqual([`- Quay!B4 ("Skiff | 45%"): the shares under "Share" came to 100% and come to 105% now. ${fix}`]);
   expect(await of(put(SHARES, 4, "Punt", "10%"), SHARES)).toHaveLength(1);
+  expect(await of([["Boat", "Share"], ["Skiff", "45%"], ["Gig", "35%"]], SHARES)).toHaveLength(1);
 });
 
 it.each<[what: string, now: Rows, old: Rows]>([
   ["shares that come to 100% again", [["Boat", "Share"], ["Skiff", "45%"], ["Gig", "30%"], ["Barge", "25%"]], SHARES],
   ["shares worked out anew and rounded", [["Boat", "Share"], ["Skiff", "33%"], ["Gig", "33%"], ["Barge", "33%"]], SHARES],
   ["a part of the price that each pays down", [["Boat", "Down"], ["Skiff", "30%"], ["Gig", "25%"], ["Barge", "25%"], ["Punt", "25%"]], [["Boat", "Down"], ["Skiff", "25%"], ["Gig", "25%"], ["Barge", "25%"], ["Punt", "25%"]]],
+  ["the largest shares, kept alone as they were", SHARES.slice(0, 3), SHARES],
 ])("says nothing of %s", async (_, now, old) => {
   expect(await of(now, old)).toEqual([]);
 });

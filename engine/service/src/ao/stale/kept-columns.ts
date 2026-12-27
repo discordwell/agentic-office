@@ -64,6 +64,8 @@ function sharesUnkept(was: Table, now: Table, k: number): ColumnOff[] {
   // Four boats that each pay 25% down are no whole.
   if (new Set(old).size === 1 && !SHARE.test(was.heads[k] ?? "")) return [];
   const had = new Map(was.body.map((p) => [p.id, cellOf(p, k)]));
+  // The three largest shares, kept alone, are still shares of the same whole.
+  if (now.body.length < was.body.length && now.body.every((p) => had.get(p.id) === cellOf(p, k))) return [];
   const changed = now.body.filter((p) => had.get(p.id) !== cellOf(p, k)).length + was.body.filter((p) => !now.body.some((q) => q.id === p.id)).length;
   // Shares that a program worked out anew and rounded may be off by half a step each.
   const step = is.every((n) => (n ?? 0) % WHOLE === 0) ? WHOLE : is.every((n) => (n ?? 0) % 10 === 0) ? 10 : 1;
