@@ -31,6 +31,8 @@ interface Picked {
   readonly col: number;
   top: number;
   bottom: number;
+  /** The rows each formula reads, "6 19": two lists may stand one under the other, with others between them. */
+  readonly spans: Set<string>;
   /** Each with the formula that asks for it, and the cell that holds it, null for one that stands in the formula. */
   readonly words: { readonly text: string; readonly at: Place | null; readonly by: Place }[];
   /** One asks by a rule, or for what a formula works out: which rows it takes is not known. */
@@ -84,8 +86,9 @@ function pickedIn(model: WorkbookModel): Picked[] {
         if (range === null) continue;
         const { sheet, area } = range;
         const key = `${sheet.key} ${area.left}`;
-        const picked = out.get(key) ?? { ...{ sheet, col: area.left, top: area.top, bottom: area.bottom }, words: [], isOpen: false };
+        const picked = out.get(key) ?? { ...{ sheet, col: area.left, top: area.top, bottom: area.bottom }, spans: new Set<string>(), words: [], isOpen: false };
         out.set(key, picked);
+        picked.spans.add(`${area.top} ${area.bottom}`);
         [picked.top, picked.bottom] = [Math.min(picked.top, area.top), Math.max(picked.bottom, area.bottom)];
         const [one, ref] = [sole(k + 1), refOf(k + 1)];
         const on = ref?.kind !== "cell" ? undefined : ref.sheet === null ? by.sheet : model.sheets.find((s) => s.key === ref.sheet);
@@ -102,8 +105,9 @@ function pickedIn(model: WorkbookModel): Picked[] {
 
 const lower = (t: string): string => t.toLowerCase();
 /** The column's typed words, each with its cell; `isWhole`: none of its cells is worked out by a formula. */
-function wordsIn({ sheet, col, top, bottom }: Picked): { readonly held: readonly { readonly text: string; readonly cell: CellModel }[]; readonly isWhole: boolean } {
-  const cells = sheet.cells.rowNumbers().flatMap((r) => (r < top || r > bottom ? [] : (sheet.cells.get(r, col) ?? [])));
+function wordsIn({ sheet, col, spans }: Picked): { readonly held: readonly { readonly text: string; readonly cell: CellModel }[]; readonly isWhole: boolean } {
+  const read = [...spans].map((s) => s.split(" ").map(Number));
+  const cells = sheet.cells.rowNumbers().flatMap((r) => (read.some(([top = 0, bottom = 0]) => r >= top && r <= bottom) ? (sheet.cells.get(r, col) ?? []) : []));
   return { held: cells.flatMap((cell) => (cell.input.kind === "text" && cell.formula === null && cell.input.s.trim() !== "" ? [{ text: cell.input.s, cell }] : [])), isWhole: cells.every((c) => c.formula === null) };
 }
 /** The heading over the column, which a range of the whole column takes in. */

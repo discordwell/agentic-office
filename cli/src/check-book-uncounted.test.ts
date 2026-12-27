@@ -58,3 +58,10 @@ it("says nothing of a summary that left words out before, asks by a rule, or who
   const list = '"Skiff,Punt,Dinghy"';
   expect(await said({ list, boats: withOne("Canoe") }, { list })).toEqual([]);
 });
+
+it("takes the rows between two lists that the summary reads for no part of either", async () => {
+  const between = [...BOATS, "Weather", "Rain", "Sun"];
+  const both = { sum: (row: number): string => `SUMIF(Hires!A$2:A$8,A${row},Hires!B$2:B$8)+SUMIF(Hires!A$12:A$13,A${row},Hires!B$12:B$13)` };
+  expect(await said({ ...both, boats: [...between, "Skiff", "Punt"] }, { boats: between })).toEqual([]);
+  expect(await said({ ...both, boats: [...between, "Skiff", "Punts"] }, { boats: between })).toEqual([expect.stringContaining('sheet "Hires", A13: it holds "Punts"')]);
+});
