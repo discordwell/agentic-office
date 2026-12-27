@@ -81,7 +81,10 @@ function feeds(model: WorkbookModel, sheet: SheetModel, { cell }: Formula, row: 
   });
 }
 
-function oddOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefined): Odd[] {
+/** Whether a formula reads the cells it read before, in the rows where they stand now: rows put to the sheet it reads take it along. */
+type Follows = (now: Formula, had: Formula) => boolean;
+
+function oddOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefined, follows: Follows): Odd[] {
   const was = old === undefined ? null : oldOf(old, sheet);
   const moved = old !== undefined && rowsNow(old, sheet).moved;
   const block = blocksOf(sheet);
@@ -118,6 +121,7 @@ function oddOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefi
         // Rows that moved under a formula that stayed as it was are said by themselves (book-shifted.ts).
         const by = had.stored === now.stored ? null : offBy(now.form, had.form);
         const stood = by === null || !moved ? undefined : old?.cells.get(row + by, before?.at.col ?? 0)?.formula?.stored;
+        if (by !== null && follows(now, had)) return [];
         if (by !== null && stood !== now.stored) return [{ cell, kind: "row", by, like: had, count: null }];
       }
       const put = putOff(cell, now);
@@ -172,8 +176,23 @@ function finding(sheet: SheetModel, odd: readonly Odd[]): Finding[] {
 /** The cells that differ from their column since the change; all of them where no old file is known. */
 export function oddFormulas({ was, now }: BookLook): Finding[] {
   const old = new Map(was === null ? [] : [...sheetsNow(was.model, now.model)].map(([a, b]) => [b, a] as const));
+  const sheetOf = (model: WorkbookModel | undefined, on: CellModel, key: SheetModel["key"] | null): SheetModel | undefined => model?.sheets.find((s) => s.key === (key ?? on.at.sheet));
+  const follows: Follows = (is, had) => {
+    const [refs, before] = [is.cell.formula?.refs ?? [], had.cell.formula?.refs ?? []];
+    return (
+      refs.length === before.length &&
+      refs.every((ref, n) => {
+        const from = before[n];
+        if ((ref.kind !== "cell" && ref.kind !== "range") || from === undefined || from.kind !== ref.kind) return false;
+        const [to, own] = [sheetOf(now.model, is.cell, ref.sheet), sheetOf(was?.model, had.cell, from.sheet)];
+        if (to === undefined || own === undefined || old.get(to) !== own) return false;
+        const rows = rowsNow(own, to).now;
+        return ref.range.left === from.range.left && rows.get(from.range.top) === ref.range.top && rows.get(from.range.bottom) === ref.range.bottom;
+      })
+    );
+  };
   return now.model.sheets.flatMap((sheet) => {
     if (sheet.kind !== "worksheet") return [];
-    return [...Map.groupBy(oddOn(now.model, sheet, old.get(sheet)), (o) => `${o.kind} ${o.by} ${o.count === null}`).values()].flatMap((odd) => finding(sheet, odd));
+    return [...Map.groupBy(oddOn(now.model, sheet, old.get(sheet), follows), (o) => `${o.kind} ${o.by} ${o.count === null}`).values()].flatMap((odd) => finding(sheet, odd));
   });
 }

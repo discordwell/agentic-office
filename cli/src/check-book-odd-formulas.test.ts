@@ -106,3 +106,17 @@ it("says nothing of a number typed in a row put in between, whose number the row
   };
   expect(await said(steps(["Kale", "Chard", "Leek", "Endive", "Sorrel"]), steps(["Kale", "Chard", "Endive", "Sorrel"]))).toEqual([]);
 });
+
+it("says nothing of a formula that went along with the rows of the sheet it reads, and names one that did not", async () => {
+  const twoSheets = (rows: readonly string[], f: string): string => {
+    const [sums, card] = [new XSheet("Sums"), new XSheet("Trays")];
+    rows.forEach((name, k) => sums.line(k + 1, 1, [{ v: name }, name === "In all" ? { f: `SUM(B1:B${k})`, v: 60 } : { v: 10 * (k + 1) }]));
+    card.line(3, 1, [{ v: "In all" }, { v: "" }, { f, v: 60 }]);
+    return bookFile("Trays.xlsx", [card, sums]);
+  };
+  const old = twoSheets(["Beans", "Peas", "In all"], "Sums!B3");
+  expect(await said(twoSheets(["Beans", "Kale", "Peas", "In all"], "Sums!B4"), old)).toEqual([]);
+  const lines = await said(twoSheets(["Beans", "Peas", "In all", "Leeks"], "Sums!B4"), old);
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toContain("reads the row under its own, `=Sums!B4`, where it read its own before. Make it `=Sums!B3`");
+});
