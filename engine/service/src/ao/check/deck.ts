@@ -24,7 +24,7 @@ import { datedBehind } from "./properties-dated.ts";
 import { propertiesRenamed } from "./properties-renamed.ts";
 import { versionBehind } from "./properties-version.ts";
 import { slidesNow } from "./slide-pairs.ts";
-import { goneFrom, goneSaid, some, type Finding, type Thing, type ThingKind } from "./things.ts";
+import { answersGone, goneFrom, goneSaid, some, type Finding, type Thing, type ThingKind } from "./things.ts";
 
 const homes = ({ doc, deck }: DeckRead): Homes => ({
   doc,
@@ -155,7 +155,8 @@ export function deckChange(was: DeckRead, now: DeckRead, joined = false): Findin
   const cutHomes = new Set([...pairs.cut].map((s) => slideName(was.deck, s)));
   // One section fewer is a deck cut or put in another order; none left is a program that keeps none.
   const kept = (t: Thing): boolean => (t.kind === "section" ? now.deck.sections.length === 0 : !cutHomes.has(t.home));
-  const all = goneFrom({ things: here.things.filter(kept), stands: here.stands }, deckHolding(now, (s) => names.get(s) ?? ""));
+  const stands = deckHolding(now, (s) => names.get(s) ?? "");
+  const all = [...goneFrom({ things: here.things.filter(kept), stands: here.stands }, stands), ...(joined ? [] : answersGone(here, stands))];
   const slides = new Map(was.deck.slides.map((s) => [slideName(was.deck, s), s] as const));
   const [left, led] = [goneOf(was.deck, now.deck), ledOn(was.deck, now.deck, pairs.to)];
   // A slide that stands is named as the reader of the new deck finds it, with its old number where that is another.

@@ -26,6 +26,7 @@ export type ThingKind =
   | "tracked change"
   | "comment"
   | "note"
+  | "answer"
   | "sentence"
   | "speaker notes"
   | "form field"
@@ -99,6 +100,7 @@ export const KINDS: Readonly<Record<ThingKind, Kind>> = {
   "tracked change": kind("the tracked change", "tracked changes", 1),
   comment: kind("the comment", "comments", 1),
   note: kind("the note", "notes", 1),
+  answer: kind("the answer", "answers", 1),
   sentence: kind("the sentence", "sentences", 1),
   "speaker notes": kind("the speaker notes", "slides' speaker notes", 1, true),
   "form field": kind("the form field", "form fields", 1),
@@ -353,6 +355,19 @@ export function goneFrom(was: Holding, now: Holding, { cutToo = false, notesByWo
   const gone = out.filter((t) => byWords(t) || !changedIn(was, now)(t));
   const drawn = Map.groupBy(gone.filter(isDrawn), (t) => t.home);
   return gone.filter((t) => !isDrawn(t) || (drawn.get(t.home)?.length ?? 0) >= DRAWING);
+}
+
+/** The answers that notes had and have no more, where the notes stand; one that was worded anew is not gone. */
+export function answersGone(was: Holding, now: Holding): Thing[] {
+  const answers = (t: Thing): string[] => (t.answers ?? []).filter((a) => a !== "");
+  const stand = Map.groupBy(now.things.filter(isNote), (t) => `${t.home} ${t.same}`);
+  const had = Map.groupBy(was.things.filter(isNote), (t) => `${t.home} ${t.same}`);
+  return [...had].flatMap(([key, notes]) => {
+    const [olds, news] = [notes.flatMap(answers), (stand.get(key) ?? []).flatMap(answers)];
+    const [first] = notes;
+    if (first === undefined || (stand.get(key)?.length ?? 0) < notes.length || news.length >= olds.length) return [];
+    return olds.filter((a) => !news.includes(a)).map((a): Thing => ({ kind: "answer", home: first.home, same: a, words: a, place: first.words === "" ? "" : `to "${cut(first.words, QUOTED)}"`, beside: [] }));
+  });
 }
 
 /** "the chart "Spend" at H2", "14 comments ("Check this" at B4, … and 11 more)". */

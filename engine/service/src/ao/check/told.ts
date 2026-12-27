@@ -32,14 +32,14 @@ function kindsOf(things: string): ThingKind[] {
 
 /** What else a person calls a kind. */
 const ALSO: Readonly<Partial<Record<ThingKind, string>>> = {
-  ...{ sheet: "|tab|worksheet", picture: "|image|photo|logo", chart: "|graph", diagram: "|smartart", note: "|comment", comment: "|note" },
+  ...{ sheet: "|tab|worksheet", picture: "|image|photo|logo", chart: "|graph", diagram: "|smartart", note: "|comment", comment: "|note", answer: "|repl(?:y|ie)|comment|note" },
   ...{ "tracked change": "|suggestion|revision", "drop-down": "|dropdown", "colour rule": "|conditional format(?:ting)?" },
 };
 /** A kind as a reply would write it: `speaker notes` and `footnote` as "notes" and "note" too, one or several. */
 const nameOf = (kind: ThingKind): string => `(?:${kind.replace(/^speaker /u, "").replace(/^(?:foot|end)(?=note)/u, "(?:foot|end)?").replace(/s$/u, "")}${ALSO[kind] ?? ""})(?:e?s)?\\b`;
 const named = (kind: ThingKind): RegExp => new RegExp(`\\b${nameOf(kind)}`, "iu");
 /** Kinds that a reply speaks of as had or not; "has no page numbers" says nothing of a page. */
-const HAD: ReadonlySet<ThingKind> = new Set(["tracked change", "comment", "note", "speaker notes", "footnote", "endnote", "picture", "drop-down", "link", "macros"]);
+const HAD: ReadonlySet<ThingKind> = new Set(["tracked change", "comment", "note", "answer", "speaker notes", "footnote", "endnote", "picture", "drop-down", "link", "macros"]);
 /** "The copy has no comments", "without the drop-downs", "accepted, and no tracked changes or comments left". */
 const hasNone = (kind: ThingKind): RegExp =>
   new RegExp(`\\b(?:(?:has|have|holds?|contains?|with) no|without(?: any| the)?) (?:\\w+ )?${nameOf(kind)}|\\bno (?:\\w+ )?${nameOf(kind)}[^.;:]{0,30} (?:left(?! out)|remain(?:s|ing)?)\\b`, "iu");

@@ -21,7 +21,7 @@ import { pageName, pagesNow, pdfHolding, wordsOn, type PdfRead } from "./pdf-thi
 import { picturesUnder } from "./pdf-picture-under.ts";
 import { lostOn, takenAlong } from "./pdf-taken-along.ts";
 import { withheldSaid } from "./pdf-withheld-said.ts";
-import { cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
+import { answersGone, cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
 
 /** Why a file does not open that asks for a password; one whose cipher ao does not read asks for it where PDFium does not open it without. */
 export const UNDER_PASSWORD = "it is encrypted, with a password or in a way ao does not read";
@@ -233,10 +233,11 @@ export function pdfChange(was: PdfRead, now: PdfRead, joined = false): Finding[]
   };
   const formless = joined ? [] : unlisted(was, now, pairs.to);
   const flat = formless.length > 0 || flattened(was, now, pairs.to);
-  const gone = goneFrom(flat ? { ...here, things: here.things.filter((t) => t.kind !== "form field") } : here, pdfHolding(now, names));
+  const stands = pdfHolding(now, names);
+  const gone = [...goneFrom(flat ? { ...here, things: here.things.filter((t) => t.kind !== "form field") } : here, stands), ...(joined ? [] : answersGone(here, stands))];
   const lost = new Map(joined ? [] : [...pairs.to].map(([o, n]) => [n, lostOn(o, n)] as const));
   const left = leftBehind(was, now, pairs, lost);
-  const missed = gone.filter((t) => !((t.kind === "note" || t.kind === "attachment") && left.told.has(t.words)));
+  const missed = gone.filter((t) => !((t.kind === "note" || t.kind === "answer" || t.kind === "attachment") && left.told.has(t.words)));
   return [...formless, ...goneSaid(missed, joined), ...pastEdges(was, now, (p) => before.get(p)), ...left.findings, ...takenAlong(now, lost), ...withheldSaid(now, lost), ...picturesUnder(now, lost, (p) => before.get(p)), ...layersShown(was, now, (p) => before.get(p)), ...(joined ? [] : archivalGone(was, now, pairs.to.size)), ...seen(was, now, (p) => before.get(p))];
 }
 
