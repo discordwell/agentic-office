@@ -32,7 +32,7 @@ export function unprinted({ was, now }: PdfLook): Finding[] {
     key: `unprinted marks ${left.length}`,
     at: pages.length === 1 ? (pages[0] ?? "the file") : "the file",
     seen: `${one ? `the new ${what} shows` : `${left.length} new ${what}${pages.length === 1 ? "" : ` (${some(pages)})`} show`} on the screen and ${one ? "is" : "are"} left out when the page${pages.length === 1 ? " is" : "s are"} printed, as ${one ? "its" : "their"} flags do not say to print ${one ? "it" : "them"}`,
-    fix: `Set /F to 4 on ${one ? "it" : "each"} (pypdf: annotation[NameObject("/F")] = NumberObject(4))`,
+    fix: `Set /F to 4 on ${one ? "it" : "each"} (pypdf: annotation[NameObject("/F")] = NumberObject(4)), unless ${one ? "it is" : "they are"} for the screen alone`,
     rank: 2,
   }];
 }

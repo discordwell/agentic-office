@@ -27,7 +27,7 @@ async function said(now: readonly (string | null)[], old: readonly (string | nul
 
 it("names new highlights whose flags leave them out of a print, and how to set them", async () => {
   expect(await said([null, "0", "4"])).toEqual([
-    '- page 1: 2 new highlights show on the screen and are left out when the page is printed, as their flags do not say to print them. Set /F to 4 on each (pypdf: annotation[NameObject("/F")] = NumberObject(4)).',
+    '- page 1: 2 new highlights show on the screen and are left out when the page is printed, as their flags do not say to print them. Set /F to 4 on each (pypdf: annotation[NameObject("/F")] = NumberObject(4)), unless they are for the screen alone.',
   ]);
   expect(await said([null])).toEqual([expect.stringContaining("the new highlight shows on the screen and is left out when the page is printed, as its flags do not say to print it. Set /F to 4 on it")]);
 });
