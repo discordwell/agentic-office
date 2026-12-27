@@ -32,6 +32,7 @@ import { lineRows, sameRuns } from "./line-rows.ts";
 import { measuredUnsummed } from "./measured-sums.ts";
 import { unstatIn } from "./typed-stats.ts";
 import { tonguesApart, type TonguesApart } from "./two-tongues.ts";
+import { tiesBroken, type TieBroken } from "./label-ties.ts";
 import { worksAstray, type WorkOff } from "./works.ts";
 import { undaysIn } from "./plans.ts";
 import { outOfReach, type OutOfReach } from "./reach.ts";
@@ -310,6 +311,12 @@ function tonguesUntrue({ place, column, shows, tongue, beside, gives }: TonguesA
   const at = where({ place, at: Math.max(0, place.text.indexOf(shows)), text: shows }, column);
   const seen = `the ${tongue} gives "${shows}" and the ${beside} gives ${gives} now, where both gave the same`;
   return { key: `tongues ${place.id} ${shows}`, at, seen, fix: "Write it alike in both languages", rank: 1, line: `${at}: ${seen}. Write it alike in both languages.` };
+}
+
+function tieUntrue({ place, at: from, column, shows, other, otherAt, gives }: TieBroken): Untrue {
+  const at = where({ place, at: from, text: shows }, column);
+  const seen = `it gives "${shows}" yet, and ${where({ place: other, at: otherAt, text: gives })} gives "${gives}" now, where both gave the same`;
+  return { key: `tie ${place.id} ${shows}`, at, seen, fix: REACH, rank: 1, line: `${at}: ${seen}. ${REACH}.`, apart: [shows, gives] };
 }
 
 /** A part named by a heading that has another name now, or none. */
@@ -687,6 +694,7 @@ export function untrueIn(
     ...unmarkedIn(before, after).map(unsaidUntrue),
     ...unscaledIn(before, after).map(scaleUntrue),
     ...tonguesApart(before, after, rows).map(tonguesUntrue),
+    ...(rows.before === before ? tiesBroken(before, after) : []).filter((t) => !cited.some((c) => c.at.startsWith(t.place.at)) && byCheck?.has(`${t.place.id} ${digitsOf(t.shows)}`) !== true).map(tieUntrue),
     ...[...unstatIn(rows.before, rows.after), ...unstatIn(lines.before, lines.after)].map(unsaidUntrue),
     ...unnamedIn(before, after).map(unnamedUntrue),
     ...termsUntrue(termsAmiss(before, after)),

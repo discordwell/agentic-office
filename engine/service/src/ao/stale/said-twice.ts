@@ -40,7 +40,9 @@ const SCALES: ReadonlyMap<string, number> = new Map([["hundred", 100], ["thousan
 const WORD = `(?:${[...ONES, ...TENS, ...SCALES.keys()].join("|")})`;
 /** Two to nineteen in words, as a pattern. */
 export const COUNTS: string = ONES.slice(2).join("|");
-const NUMBER_WORDS = new RegExp(`(?<!\\p{L})${WORD}(?:(?:[ -]| and )${WORD})*(?!\\p{L})`, "giu");
+/** A number in words, as a pattern. */
+export const IN_WORDS: string = `(?<!\\p{L})${WORD}(?:(?:[ -]| and )${WORD})*(?!\\p{L})`;
+const NUMBER_WORDS = new RegExp(IN_WORDS, "giu");
 
 /** The number that words say, "four hundred and fifty"; null for words that say none. */
 export function numberOf(words: string): number | null {
