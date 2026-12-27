@@ -88,7 +88,9 @@ const SHORT = /(?<!\p{L})(?:e\.g|i\.e|etc|cf|vs|viz|approx|incl|excl|resp|esp|no
 const inside = (text: string): number => (text.match(/\p{Ll}{2}[.!?] \p{Lu}/gu) ?? []).length;
 /** A web address, behind which a full stop would become a part of it. */
 const ADDRESS = /(?:^|\s)[(<]?(?:https?:\/\/|www\.)\S+$/iu;
-const isCut = (text: string, old: string): boolean => !ADDRESS.test(text) && (BROKEN_OFF.test(text) || (inside(text) > 0 && inside(text) === inside(old) && /[\p{L}\p{N}]$/u.test(text)));
+/** What a cell or a paragraph ends with is a point of a list, which has its stop or none. */
+const ENDS_IN_LIST = /\n\s*[•‣▪◦·*–-][ \t][^\n]*$/u;
+const isCut = (text: string, old: string): boolean => !ENDS_IN_LIST.test(text) && !ADDRESS.test(text) && (BROKEN_OFF.test(text) || (inside(text) > 0 && inside(text) === inside(old) && /[\p{L}\p{N}]$/u.test(text)));
 const PHONE = /(?<![\p{L}\d.,/-])(?:\+\d|\(?0)\d[\d ()]{7,16}\d(?![\d.,/-]*\d)/gu;
 const digits = (s: string): string => s.replace(/\D/gu, "");
 /** The most that two numbers for one phone differ by in their digits, and how many begin both. */

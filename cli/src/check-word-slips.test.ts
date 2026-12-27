@@ -102,3 +102,14 @@ it("names them in a new file, on a slide and in a cell", async () => {
   };
   expect(await said(book("Is lent out until 17 pm on weekdays"), book("Is lent out until 5 pm on weekdays"))).toEqual([`the workbook: "lent out until 17 pm on weekdays" (no such time).`]);
 });
+
+it("leaves a cell that ends in the points of a list, which have no stop at their end", async () => {
+  const book = (note: string): string => {
+    const s = new XSheet("Lofts");
+    s.line(1, 1, [{ v: "Note" }]);
+    s.line(2, 1, [{ v: note }]);
+    return bookFile("Lofts.xlsx", [s]);
+  };
+  const note = (last: string): string => `The loft is dry and warm. We tar it in the spring of each year.\n• 16 of 28 oars are varnished\n• ${last}`;
+  expect(await said(book(note("The rudders are still at the yard - no day yet")), book(note("The rudders are at the yard.")))).toEqual([]);
+});
