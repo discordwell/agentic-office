@@ -386,9 +386,11 @@ export interface ConditionalFormat {
     readonly operator: string | null;
     /** Whether its look gives the cell a fill. */
     readonly fills: boolean;
+    /** The rule as a person reads it, "red fill when value > 0.1". */
+    readonly words: string;
   }[];
   readonly from: "main" | "x14";
-  /** "value > 0.1", "when F5>0.1", "color scale". */
+  /** The words of its rules, one behind the other: "value > 0.1; colour scale". */
   readonly summary: string;
 }
 export interface Note {

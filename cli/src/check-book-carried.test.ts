@@ -166,6 +166,18 @@ it("names the one row that a rule's cells came to", async () => {
   expect(await said(tolls(["Upper", "New", "Lower", "Weir"]), tolls(["Upper", "Lower", "Weir"]))).toEqual([expect.stringMatching(/rows moved and left the colour rule .* on B4, whose row is 5 now\./u)]);
 });
 
+it("says nothing of another list on the cell where one stood before its row moved", async () => {
+  const tolls = (rows: readonly string[], lists: readonly (readonly [string, string])[]): XSheet => {
+    const s = sheet("Tolls", [texts("Bridge", "State"), ...rows.map((name) => texts(name, "open"))]);
+    s.validations.push(...lists.map(([sqref, formula1]) => ({ sqref, type: "list" as const, formula1 })));
+    return s;
+  };
+  const old = tolls(["Upper", "Lower", "Weir"], [["B4", '"open,shut"']]);
+  const four = ["Upper", "New", "Lower", "Weir"];
+  expect(await said(tolls(four, [["B4", '"open,toll"']]), old)).toEqual([]);
+  expect(await said(tolls(four, [["B4", '"open,shut"']]), old)).toEqual([expect.stringMatching(/rows moved and left a drop-down list on B4, whose row is 5 now\./u)]);
+});
+
 it("names a note of a log made into one table with its columns in another order, and none whose words stand in a cell of it now", async () => {
   const fees = [40, 25.5, 31, 18.75, 62, 27.4, 33.3, 21];
   const boats = ["Heron", "Plover", "Curlew", "Dunlin", "Knot", "Teal", "Smew", "Avocet"];

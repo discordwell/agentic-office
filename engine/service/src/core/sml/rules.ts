@@ -128,6 +128,7 @@ interface Rule {
   readonly operator: string | null;
   readonly fills: boolean;
 }
+type SaidRule = ConditionalFormat["rules"][number];
 
 const fillsBy = (dxf: number | null, dxfs: readonly DxfFacts[]): boolean => dxf !== null && dxfs[dxf]?.fill != null;
 
@@ -168,20 +169,24 @@ function formatWords(dxf: DxfFacts | undefined): string {
   return parts.length === 0 ? "" : `${parts.join(", ")} `;
 }
 
-function summaryOf(
-  t: XmlTokens,
-  els: readonly number[],
-  rules: readonly Rule[],
-  dxfs: readonly DxfFacts[],
-): string {
-  return rules
-    .map((rule, k) => {
-      const words = ruleWords(t, els[k] ?? -1, rule);
-      const format = formatWords(rule.dxf === null ? undefined : dxfs[rule.dxf]);
-      return format === "" ? words : `${format}when ${words.replace(/^when /u, "")}`;
-    })
-    .join("; ");
+/** A rule as a person reads it: "red fill when value > 0.1". */
+function saidOf(t: XmlTokens, r: number, rule: Rule, dxfs: readonly DxfFacts[]): string {
+  const words = ruleWords(t, r, rule);
+  const format = formatWords(rule.dxf === null ? undefined : dxfs[rule.dxf]);
+  return format === "" ? words : `${format}when ${words.replace(/^when /u, "")}`;
 }
+function ruleOf(t: XmlTokens, r: number, formulas: readonly number[], dxfs: readonly DxfFacts[]): SaidRule {
+  const rule: Rule = {
+    type: attr(t, r, "type") ?? "",
+    formulas: formulas.map((f) => textContent(t, f)),
+    dxf: int(attr(t, r, "dxfId")),
+    priority: int(attr(t, r, "priority")) ?? 0,
+    operator: attr(t, r, "operator") ?? null,
+    fills: fillsBy(int(attr(t, r, "dxfId")), dxfs),
+  };
+  return { ...rule, words: saidOf(t, r, rule, dxfs) };
+}
+const summaryOf = (rules: readonly SaidRule[]): string => rules.map((r) => r.words).join("; ");
 
 export function mainConditional(
   t: XmlTokens,
@@ -190,19 +195,12 @@ export function mainConditional(
   dxfs: readonly DxfFacts[],
 ): ConditionalFormat {
   const els = kids(t, cf, "cfRule");
-  const rules = els.map((r): Rule => ({
-    type: attr(t, r, "type") ?? "",
-    formulas: kids(t, r, "formula").map((f) => textContent(t, f)),
-    dxf: int(attr(t, r, "dxfId")),
-    priority: int(attr(t, r, "priority")) ?? 0,
-    operator: attr(t, r, "operator") ?? null,
-    fills: fillsBy(int(attr(t, r, "dxfId")), dxfs),
-  }));
+  const rules = els.map((r) => ruleOf(t, r, kids(t, r, "formula"), dxfs));
   return {
     at: sqrefOf(attr(t, cf, "sqref")).map((a) => onSheet(sheet, a)),
     rules,
     from: "main",
-    summary: summaryOf(t, els, rules, dxfs),
+    summary: summaryOf(rules),
   };
 }
 
@@ -216,19 +214,12 @@ function x14Conditional(
   if (list === undefined) return [];
   return kids(t, list, "conditionalFormatting", X14).map((cf) => {
     const els = kids(t, cf, "cfRule", X14);
-    const rules = els.map((r): Rule => ({
-      type: attr(t, r, "type") ?? "",
-      formulas: kids(t, r, "f", XM).map((f) => textContent(t, f)),
-      dxf: int(attr(t, r, "dxfId")),
-      priority: int(attr(t, r, "priority")) ?? 0,
-      operator: attr(t, r, "operator") ?? null,
-      fills: fillsBy(int(attr(t, r, "dxfId")), dxfs),
-    }));
+    const rules = els.map((r) => ruleOf(t, r, kids(t, r, "f", XM), dxfs));
     return {
       at: sqrefOf(xmSqref(t, cf)).map((a) => onSheet(sheet, a)),
       rules,
       from: "x14",
-      summary: summaryOf(t, els, rules, dxfs),
+      summary: summaryOf(rules),
     };
   });
 }

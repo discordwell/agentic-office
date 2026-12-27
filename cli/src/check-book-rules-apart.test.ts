@@ -1,10 +1,12 @@
 // ao check on the colour rules, drop-down lists and print settings of a sheet that has several: one that went is named
 // though the others stay, and one that stands on in another form is not.
+import { readFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
+import { editedPart } from "./testing/book-part.ts";
 import { bookFile } from "./testing/books.ts";
-import { removeCopies } from "./testing/files.ts";
+import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
@@ -48,6 +50,22 @@ it("names a rule or a list that is gone where others of its sheet stay", async (
   const was = kiln({ rules: [HOT, SHORT, NOT], lists: [GLAZE], apart: [READY] });
   expect(await gone(kiln({ rules: [HOT, NOT], lists: [GLAZE], apart: [READY] }), was)).toEqual(['- sheet "Kiln": the colour rule "light red fill when D2<8" on D2:D4 is gone.']);
   expect(await gone(kiln({ rules: [HOT, SHORT, NOT], lists: [GLAZE] }), was)).toEqual(['- sheet "Kiln": the drop-down list on E2:E4 is gone.']);
+});
+
+it("says nothing of a list that went where its cells have the choices of another one now", async () => {
+  const [glaze, ready] = [['"Ash,Tin,Salt"', "B2:B4"], ['"yes,no"', "E2:E4"]] as const;
+  const was = kiln({ lists: [[glaze[1], glaze[0]], [ready[1], ready[0]]] });
+  expect(await gone(kiln({ lists: [[`${glaze[1]} ${ready[1]}`, ready[0]]] }), was)).toEqual([]);
+  expect(await gone(kiln({ lists: [[`B2:B3 ${ready[1]}`, ready[0]]] }), was)).toEqual(['- sheet "Kiln": the drop-down list on B2:B4 is gone.']);
+});
+
+it("names of several rules on the same cells the one that went, and not those that stay", async () => {
+  // As Excel writes them: one block of cells with a rule after the other.
+  const together = (...rules: Set["rules"] & {}): string => {
+    const made = new Uint8Array(readFileSync(kiln({ rules })));
+    return written("Kiln.xlsx", editedPart(made, "xl/worksheets/sheet1.xml", (x) => x.replaceAll('</conditionalFormatting><conditionalFormatting sqref="C2:C4">', "")));
+  };
+  expect(await gone(together(HOT), together(["C2:C4", "C2<900"], HOT))).toEqual(['- sheet "Kiln": the colour rule "light red fill when C2<900" on C2:C4 is gone.']);
 });
 
 it("tells one rule from the same on another column", async () => {

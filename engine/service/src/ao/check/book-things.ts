@@ -126,7 +126,7 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
   });
   const rule = (kind: ThingKind, same: string, at: readonly Area[], says: string, words = ""): Thing => ({
     ...thing(kind, same, words, area(at), header(s, at)),
-    ...{ any: true, says, columns: columnsOf(s, at) },
+    ...{ any: true, says, columns: columnsOf(s, at), cells: at },
   });
   // A rule whose cells were all taken out is on no cell, and a program that leaves it out took nothing.
   const [validations, conditional] = [s.validations.filter((v) => v.at.length > 0), s.conditional.filter((c) => c.at.length > 0)];
@@ -152,7 +152,7 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
       rule(v.type === "list" ? "drop-down" : "input rule", `${v.type} ${seenFrom(v.formula1, v.at)} ${seenFrom(v.formula2, v.at)}`, v.at, ruleSaid(v)),
     ),
     ...conditional.flatMap((c) =>
-      c.rules.map((r) => rule("colour rule", `${r.type} ${c.rules.length === 1 ? HOW.exec(c.summary)?.[1] ?? "" : ""} ${r.formulas.map((f) => seenFrom(f, c.at)).join(" ")}`, c.at, c.summary, c.summary)),
+      c.rules.map((r) => rule("colour rule", `${r.type} ${c.rules.length === 1 ? HOW.exec(c.summary)?.[1] ?? "" : ""} ${r.formulas.map((f) => seenFrom(f, c.at)).join(" ")}`, c.at, r.words, r.words)),
     ),
     ...s.ext.filter((e) => e.known === "sparklines").map(() => thing("sparklines", "", "", "")),
     ...(s.frozen === null ? [] : [thing("panes", "", "", "")]),

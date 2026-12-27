@@ -200,11 +200,12 @@ function rulesStuck(x: Sheets, s: SheetModel, to: SheetModel): string[] {
   // Merged cells that hide something since are named by what they hide.
   const hides = newlyHidden(s, to).length > 0;
   const ruled = areasOf(to);
-  const now = new Set(ruled.flatMap((a) => a.at.map((r) => `${a.what} ${a1(r)}`)));
+  const now = new Set(ruled.flatMap((a) => a.at.flatMap((r) => [`${a.what} ${a1(r)}`, `${a.does} ${a1(r)}`])));
   const pieces = (does: string): Area[] => (does === MERGED ? [] : ruled.filter((a) => a.does === does).flatMap((a) => a.at));
   return areasOf(s).filter((a) => !(hides && a.what === MERGED)).flatMap(({ what, does, at }) => {
     const left = at.flatMap((r) => {
-      const stands = now.has(`${what} ${a1(r)}`) ? movedOut(x, s, r, false) : null;
+      // Another list on the cells where one stood is not that one.
+      const stands = now.has(`${what} ${a1(r)}`) && now.has(`${does} ${a1(r)}`) ? movedOut(x, s, r, false) : null;
       return stands === null || now.has(`${what} ${a1(stands.at)}`) || holds(pieces(does), stands.at) ? [] : [[r, stands] as const];
     });
     const [first] = left;

@@ -2,6 +2,7 @@
 // deck-things.ts, pdf-things.ts), and those of the old file that the new one has no more, whoever took them out. A thing
 // changed, moved or put in another's place is not gone, and neither is one that went with all that stood round it: a
 // person cut that part.
+import type { Area } from "@agentic-office/types";
 import { bagOf, similarity } from "../../core/compare/align.ts";
 import { isGuidance } from "../stale/index.ts";
 
@@ -180,6 +181,8 @@ export interface Thing {
   readonly any?: boolean;
   /** Of a rule on cells, the first words of each column it stands on: one that is alike on other columns is another. */
   readonly columns?: readonly string[];
+  /** Of a rule on cells, those cells. */
+  readonly cells?: readonly Area[];
 }
 
 export interface Holding {

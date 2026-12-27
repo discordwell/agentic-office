@@ -208,7 +208,7 @@ function totalIn({ on, range, rule }: Ruled): Said | null {
 }
 
 /** A fill for 80 and more behind one for 30 and more, which takes the same cells and stands first. */
-function hidden({ rule, tests }: Ruled, others: readonly Ruled[], wordsOf: (r: Rule) => string): Said | null {
+function hidden({ rule, tests }: Ruled, others: readonly Ruled[]): Said | null {
   const [test, more] = tests ?? [];
   if (test === undefined || more !== undefined || !rule.fills || !("n" in test.to)) return null;
   const { op, to: { n }, col, row } = { ...test, to: test.to };
@@ -217,16 +217,15 @@ function hidden({ rule, tests }: Ruled, others: readonly Ruled[], wordsOf: (r: R
     if (t === undefined || another !== undefined || !o.rule.fills || o.rule.priority >= rule.priority || !("n" in t.to) || t.col !== col || t.row !== row || t.op[0] !== op[0]) return false;
     return op.startsWith(">") ? t.to.n < n : op.startsWith("<") && op !== "<>" && t.op !== "<>" ? t.to.n > n : false;
   });
-  return before === undefined ? null : { why: "hidden", seen: `its "${wordsOf(rule)}" never shows, since "${wordsOf(before.rule)}" stands before it and takes the same cells`, fix: "Put the narrower one first (in openpyxl, add it first)" };
+  return before === undefined ? null : { why: "hidden", seen: `its "${rule.words}" never shows, since "${before.rule.words}" stands before it and takes the same cells`, fix: "Put the narrower one first (in openpyxl, add it first)" };
 }
 
 function amissOn(on: On): Finding[] {
-  const summaries = new Map(on.sheet.conditional.flatMap((c) => { const said = c.summary.split("; "); return c.rules.map((r, k) => [r, said.length === c.rules.length ? (said[k] ?? r.type) : r.type] as const); }));
   const all = on.sheet.conditional.flatMap((c) => c.at.flatMap((range) => c.rules.map((rule): Ruled => ({ on, range, rule, tests: testsOf(rule, range) }))));
   return all.flatMap((r): Finding[] => {
     const place = formatA1(r.range, null);
     const others = all.filter((o) => o !== r && formatA1(o.range, null) === place);
-    const said = bareDayIn(r.rule.formulas) ?? otherKind(r) ?? alongColumns(r) ?? noSuchWord(r) ?? heading(r) ?? totalIn(r) ?? hidden(r, others, (x) => summaries.get(x) ?? x.type) ?? emptyRows(r, others);
+    const said = bareDayIn(r.rule.formulas) ?? otherKind(r) ?? alongColumns(r) ?? noSuchWord(r) ?? heading(r) ?? totalIn(r) ?? hidden(r, others) ?? emptyRows(r, others);
     return said === null ? [] : [{ key: `colours amiss ${on.name} ${said.why} ${place} ${r.rule.type} ${r.rule.formulas.join(" ")}`, at: `sheet "${on.name}", the colour rule of ${place}`, seen: said.seen, fix: said.fix, rank: 2 }];
   });
 }

@@ -105,6 +105,16 @@ const inACell = (t: Thing, now: BookRead): boolean => {
   return isNote(t) && words !== "" && now.model.sheets.some((s) => [...valuesOf(s)].some((v) => v.includes(words)));
 };
 
+/** How many of an area's cells others hold, no two of which share one. */
+const shared = (a: Area, others: readonly Area[]): number =>
+  others.reduce((n, o) => n + Math.max(0, Math.min(a.bottom, o.bottom) - Math.max(a.top, o.top) + 1) * Math.max(0, Math.min(a.right, o.right) - Math.max(a.left, o.left) + 1), 0);
+/** Whether each cell of a drop-down list that went has another one now, as where a person gave them the choices of the cells beside. */
+function offersOthers(t: Thing, x: Sheets): boolean {
+  const [, to] = [...x.now].find(([s]) => t.home === `sheet "${s.name}"`) ?? [];
+  const lists = (to?.validations ?? []).filter((v) => v.type === "list").flatMap((v) => v.at);
+  return t.kind === "drop-down" && lists.length > 0 && (t.cells ?? []).every((a) => shared(a, lists) >= shared(a, [a]));
+}
+
 function gone(was: BookRead, now: BookRead, x: Sheets, joined: boolean): Finding[] {
   const still = x.now;
   const oldName = new Map([...still].map(([a, b]) => [b, a.name] as const));
@@ -112,7 +122,7 @@ function gone(was: BookRead, now: BookRead, x: Sheets, joined: boolean): Finding
   const lost = goneFrom(bookHolding(was), bookHolding(now, (s) => oldName.get(s) ?? s.name));
   const made = new Set(madeNotes(lost, now, still));
   const wide = new Set([...still].flatMap(([s, to]) => (asWide(s, to) ? [`sheet "${s.name}"`] : [])));
-  const left = lost.filter((t) => !made.has(t) && !wentWithColumn(t, x) && !inACell(t, now) && !(t.kind === "widths" && wide.has(t.home)) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
+  const left = lost.filter((t) => !made.has(t) && !wentWithColumn(t, x) && !inACell(t, now) && !offersOthers(t, x) && !(t.kind === "widths" && wide.has(t.home)) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
   // Told under the name the sheet has now, which is the one a reader finds.
   const names = new Map<string, string>([...still].map(([s, to]) => [`sheet "${s.name}"`, `sheet "${to.name}"`]));
   const named = (ts: readonly Thing[]): Thing[] => ts.map((t) => ({ ...t, home: names.get(t.home) ?? t.home }));
