@@ -1,6 +1,6 @@
 // A line at the foot or the head of a deck's slides that read alike on them, in its footer's place or in a box of its
 // own, and was reworded on some slides only. A box counts where nearly every slide has it: a source under three charts
-// tells of each chart.
+// tells of each chart. The last slides of a deck may say "annex" where the others give the date.
 import { bodyWords, every, listed, slidesNow, type Finding } from "@agentic-office/service/ao/check";
 import type { PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import type { DeckLook } from "./parts.ts";
@@ -45,7 +45,8 @@ export function footsApart({ was, now }: DeckLook): Finding[] {
       return slide === undefined || own.length === 0 ? [] : [{ at: now.deck.slides.indexOf(slide) + 1, now: own.includes(first.words) ? first.words : (own[0] ?? "") }];
     });
     const found = apart(first.words, places);
-    if (found === null) return [];
+    const isLast = found?.put.every((n) => n > now.deck.slides.length - found.put.length) === true;
+    if (found === null || (isLast && !places.some((x) => x.now !== first.words && /\d/u.test(x.now)))) return [];
     return [
       {
         key: `running apart ${first.words}`,

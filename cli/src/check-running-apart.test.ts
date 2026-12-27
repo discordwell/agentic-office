@@ -58,3 +58,11 @@ it("names the slides whose footer kept the old words", async () => {
   ]);
   expect(await said(deck("Orchard-all.pptx", [now, now, now, now]), was)).toEqual([]);
 });
+
+it("says nothing of the last slides whose footer names their part, and names them where it gives another date", async () => {
+  const [old, annex, now] = ["Orchard review, spring 2026", "Orchard review, annex", "Orchard review, autumn 2026"];
+  const was = deck("Orchard.pptx", [old, old, old, old]);
+  expect(await said(deck("Orchard-annex.pptx", [old, old, annex, annex]), was)).toEqual([]);
+  expect(await said(deck("Orchard-2.pptx", [old, old, now, now]), was)).toEqual([expect.stringContaining('slides 1 and 2: the line at the foot still reads "Orchard review, spring 2026"')]);
+  expect(await said(deck("Orchard-3.pptx", [old, annex, old, annex]), was)).toHaveLength(1);
+});
