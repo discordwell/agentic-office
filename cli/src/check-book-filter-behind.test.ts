@@ -20,9 +20,9 @@ const BOATS: readonly Row[] = [["Heron", "Late", 3], ["Tern", "Back", 0], ["Dunl
 const LATE = '<filterColumn colId="1"><filters><filter val="Late"/></filters></filterColumn>';
 
 /** The boats a row each from row 2, with the rows `hidden` out of view and a filter set to `set`. */
-function boats(rows: readonly Row[], hidden: readonly number[], set = LATE): string {
+function boats(rows: readonly Row[], hidden: readonly number[], set = LATE, state = "State"): string {
   const s = new XSheet("Boats");
-  s.line(1, 1, ["Boat", "State", "Days"].map((v) => ({ v })));
+  s.line(1, 1, ["Boat", state, "Days"].map((v) => ({ v })));
   rows.forEach((row, k) => s.line(k + 2, 1, row.map((v) => ({ v }))));
   const file = bookFile("Boats.xlsx", [s]);
   const edit = (xml: string): string =>
@@ -44,6 +44,15 @@ it("names the rows that a filter is set to show and hides since the list was sor
 it("does not name a new row that a person has not filtered yet, nor rows that were hidden by hand before", async () => {
   expect(await said(boats([...BOATS, ["Ruff", "Out", 0]], FILTERED), boats(BOATS, FILTERED))).toEqual([]);
   expect(await said(boats(BOATS, [2, ...FILTERED]), boats(BOATS, [2, ...FILTERED]))).toEqual([]);
+});
+
+it("takes a filter for the one it was where its column has another heading, and does not name a total that it leaves in view", async () => {
+  // The last boat came in after the filter was applied.
+  const more: readonly Row[] = [...BOATS, ["Ruff", "Out", 0]];
+  expect(await said(boats(more, FILTERED, LATE, "Where it is"), boats(more, FILTERED))).toEqual([]);
+  const totalled: readonly Row[] = [...BOATS, ["Total", "", 13]];
+  expect(await said(boats(totalled, FILTERED), boats(totalled, [], ""))).toEqual([]);
+  expect(await said(boats(totalled, [3, 5]), boats(totalled, [], ""))).toEqual([expect.stringContaining('sheet "Boats", row 6: the filter is set to show State "Late", which it does not hold')]);
 });
 
 it("names a filter that a script set and that hides nothing", async () => {

@@ -3,7 +3,7 @@
 // leaves the hidden rows on their numbers, with other records in them, and one that writes a filter with openpyxl hides
 // nothing. Read where a filter is set to words of its columns alone.
 import type { Finding } from "@agentic-office/service/ao/check";
-import { sheetsNow } from "@agentic-office/service/ao/check";
+import { isTotal, sheetsNow } from "@agentic-office/service/ao/check";
 import { shownText } from "@agentic-office/service/core/regions";
 import { partXml } from "@agentic-office/service/core/opc";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
@@ -23,8 +23,8 @@ interface Column {
   readonly blank: boolean;
 }
 interface Filter {
-  /** What it is set to, the same in two files whose filters are. */
-  readonly sign: string;
+  /** What it is set to, by its columns' headings and by their places: a column may be named anew, or be moved. */
+  readonly signs: readonly [byHead: string, byPlace: string];
   readonly set: readonly Column[];
   /** Rows that it is set to show and that are hidden, and the other way round. */
   readonly hidden: readonly number[];
@@ -76,9 +76,11 @@ function filterOf(read: Read, sheet: SheetModel, part: PartName | null, { top, b
     if (all.includes(null)) return [];
     const isHidden = sheet.rows.get(row)?.hidden === true;
     hides ||= isHidden;
-    if (all.every((x) => x === true) === isHidden) (isHidden ? hidden : shown).push(row);
+    // A total within a filter's range is no record that it is to hide.
+    if (all.every((x) => x === true) === isHidden && (isHidden || !isTotal(sheet, row))) (isHidden ? hidden : shown).push(row);
   }
-  return [{ sign: set.map((c) => [c.head, ...c.words, c.blank].join("|").toLowerCase()).join("||"), set, hidden, shown, hides }];
+  const signBy = (at: (c: Column) => string | number): string => set.map((c) => [at(c), ...c.words, c.blank].join("|").toLowerCase()).join("||");
+  return [{ signs: [signBy((c) => c.head), signBy((c) => c.col)], set, hidden, shown, hides }];
 }
 const filtersOf = (read: Read, sheet: SheetModel): Filter[] => [
   ...(sheet.autoFilter === null ? [] : filterOf(read, sheet, sheet.part, sheet.autoFilter)),
@@ -99,7 +101,7 @@ export function filterBehind({ was, now }: BookLook): Finding[] {
     const old = from.get(sheet);
     const had = was === null || old === undefined ? [] : filtersOf(was, old);
     return filtersOf(now, sheet).flatMap((f): Finding[] => {
-      const before = had.find((o) => o.sign === f.sign);
+      const before = had.find((o) => o.signs.some((s, k) => s === f.signs[k]));
       const isLeft = before !== undefined && before.hidden.length === 0 && f.hidden.length > 0;
       const isBare = before === undefined && f.shown.length > 0 && (!f.hides || was !== null);
       if (!isLeft && !isBare) return [];
