@@ -29,6 +29,16 @@ const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCas
 const isEntry = (c: CellModel | undefined, kind: CellModel["input"]["kind"]): c is CellModel =>
   c !== undefined && isFilled(c) && c.formula === null && c.input.kind === kind && (c.input.kind !== "text" || (c.input.s.length <= ENTRY && !/[.:]\s*$/u.test(c.input.s)));
 
+const wordsIn = (c: CellModel | undefined): number => (c?.input.kind === "text" ? c.input.s.trim().split(/\s+/u).length : 0);
+/** Words of a note that ends without a stop, where no choice has half as many. */
+const NOTE = 6;
+
+/** Whether the formulas of a row read its own cell in this column, "=SUMIF(…,A2,…)"; null where it has none. */
+function readsOwn(sheet: SheetModel, row: number, col: number): boolean | null {
+  const all = sheet.cells.row(row).flatMap((c) => (c.formula === null ? [] : [c.formula]));
+  return all.length === 0 ? null : all.some((f) => f.refs.some((r) => r.kind === "cell" && r.sheet === null && r.range.top === row && r.range.left === col));
+}
+
 function grownUnder(was: WorkbookModel, now: WorkbookModel, before: ReadonlyMap<SheetModel, SheetModel>, host: SheetModel, rule: Validation): Grown[] {
   if (rule.type !== "list" || rule.listValues !== null) return [];
   const read = listRange(now, host, rule.formula1);
@@ -40,10 +50,13 @@ function grownUnder(was: WorkbookModel, now: WorkbookModel, before: ReadonlyMap<
   if (last === undefined || !isFilled(last)) return [];
   // An entry that the column held before was moved there with the rest: that the range stayed is said by another finder.
   const had = new Set(old.cells.rowNumbers().flatMap((r) => old.cells.get(r, col) ?? []).map((c) => shownIn(was, c).toLowerCase()));
+  const most = Math.max(...Array.from({ length: bottom - top + 1 }, (_, k) => wordsIn(sheet.cells.get(top + k, col))));
+  // "No kind given" sums what has none, where the row of each choice sums that choice.
+  const isOther = (c: CellModel): boolean => (wordsIn(c) >= NOTE && wordsIn(c) > 2 * most) || (readsOwn(sheet, c.at.row, col) === false && readsOwn(sheet, bottom, col) === true);
   const entries: CellModel[] = [];
   for (let row = bottom + 1; ; row++) {
     const c = sheet.cells.get(row, col);
-    if (!isEntry(c, last.input.kind) || isTotal(sheet, row) || isFilled(old.cells.get(row, col)) || had.has(shownIn(now, c).toLowerCase())) break;
+    if (!isEntry(c, last.input.kind) || isOther(c) || isTotal(sheet, row) || isFilled(old.cells.get(row, col)) || had.has(shownIn(now, c).toLowerCase())) break;
     entries.push(c);
   }
   // With something else right under them they are no end of this list.

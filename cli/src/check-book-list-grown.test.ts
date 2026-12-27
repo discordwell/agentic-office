@@ -16,10 +16,12 @@ interface Made {
   readonly under?: string;
   readonly named?: boolean;
   readonly second?: boolean;
+  /** What each choice's row sums, and the row under them. */
+  readonly sums?: readonly [of: (row: number) => string, under: string];
 }
 
 /** Sheet "Boats": a boat a row from row 2, its mooring chosen from sheet "Moorings". */
-function book({ choices = ["Quay", "Pontoon"], last = 3, third = "Quay", under, named = false, second = false }: Made = {}): string {
+function book({ choices = ["Quay", "Pontoon"], last = 3, third = "Quay", under, named = false, second = false, sums }: Made = {}): string {
   const boats = new XSheet("Boats");
   boats.cols.push({ min: 1, max: 2, width: 16 });
   boats.line(1, 1, [{ v: "Boat" }, { v: "Mooring" }]);
@@ -27,8 +29,8 @@ function book({ choices = ["Quay", "Pontoon"], last = 3, third = "Quay", under, 
   const moorings = new XSheet("Moorings");
   moorings.cols.push({ min: 1, max: 1, width: 30 });
   moorings.line(1, 1, [{ v: "Name" }]);
-  choices.forEach((v, k) => moorings.line(k + 2, 1, [{ v }]));
-  if (under !== undefined) moorings.line(choices.length + 2, 1, [{ v: under }]);
+  choices.forEach((v, k) => moorings.line(k + 2, 1, [{ v }, ...(sums === undefined ? [] : [{ f: sums[0](k + 2), v: k + 1 }])]));
+  if (under !== undefined) moorings.line(choices.length + 2, 1, [{ v: under }, ...(sums === undefined ? [] : [{ f: sums[1], v: 0 }])]);
   const range = `Moorings!$A$2:$A$${last}`;
   boats.validations.push({ sqref: "B2:B5", type: "list", formula1: named ? "Berths" : range });
   if (second) moorings.validations.push({ sqref: "C2:C9", type: "list", formula1: range });
@@ -62,4 +64,12 @@ it("names all the lists that read those cells in one line, and the name that sta
 it("says nothing of a note under the choices, nor of what stood under them before", async () => {
   expect(await said(book({ under: "Ask the yard before you add one." }), book())).toEqual([]);
   expect(await said(book({ choices: GROWN }), book({ choices: GROWN, third: "Pontoon" }))).toEqual([]);
+  expect(await said(book({ under: "Ask the yard before you add one" }), book())).toEqual([]);
+});
+
+it("says nothing of a row that sums the boats with no mooring, and names a choice whose row sums its own", async () => {
+  const of = (row: number): string => `COUNTIF(Boats!B2:B5,A${row})`;
+  const old = book({ sums: [of, ""] });
+  expect(await said(book({ under: "No mooring given", sums: [of, 'COUNTIF(Boats!B2:B5,"")'] }), old)).toEqual([]);
+  expect(await said(book({ under: "No fixed mooring", sums: [of, of(4)] }), old)).toEqual([expect.stringContaining('its drop-down list does not offer "No fixed mooring"')]);
 });
