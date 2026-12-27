@@ -17,8 +17,8 @@ export interface LostChange {
   /** What stands there still, null for a text put in; and what the draft has there, null for a text taken out. */
   readonly was: string | null;
   readonly now: string | null;
-  /** What a text that was put in follows. */
-  readonly after: string;
+  /** What a text that was put in follows; null for the first of a slide's notes, where the slide has none here. */
+  readonly after: string | null;
   /** How many more lines of the passage that was taken out stand there. */
   readonly more: number;
 }
@@ -50,6 +50,8 @@ interface Line {
   readonly said: string;
   /** What the first cell of a table's row says; "" for another line, and for a row that only has a number there. */
   readonly head: string;
+  /** Whether it stands in a slide's notes. */
+  readonly noted: boolean;
   readonly part: Part;
   /** Its number among the lines of its draft. */
   readonly n: number;
@@ -77,7 +79,7 @@ function headOf({ cells }: Part["lines"][number]): string {
 }
 
 function readOf({ name, parts }: Draft): Read {
-  const lines = parts.flatMap((part) => part.lines.map((l) => ({ key: keyOf(l.text), said: l.said, head: headOf(l), part }))).filter((l) => l.key !== "").map((l, n) => ({ ...l, n }));
+  const lines = parts.flatMap((part) => part.lines.map((l) => ({ key: keyOf(l.text), said: l.said, head: headOf(l), noted: l.noted, part }))).filter((l) => l.key !== "").map((l, n) => ({ ...l, n }));
   return { name, lines, times: timesOf(lines.map((l) => l.key)) };
 }
 
@@ -195,6 +197,11 @@ export function lostInMerge(joined: Draft, drafts: readonly Draft[]): LostChange
   const place = new Map(now.lines.map((l) => [l.key, l.n] as const));
   /** The line of the document that says what `l` does, where one alone does. */
   const here = (l: Line | undefined): Line | undefined => (l !== undefined && now.times.get(l.key) === 1 ? now.lines[place.get(l.key) ?? -1] : undefined);
+  /** The part of the document that holds the most of what a draft's part says. */
+  const partHere = (part: Part): Part | undefined => {
+    const held = Map.groupBy(part.lines.flatMap((l) => { const at = place.get(keyOf(l.text)); return at === undefined || now.times.get(keyOf(l.text)) !== 1 ? [] : [now.lines[at]?.part]; }), (p) => p);
+    return [...held].toSorted(([, a], [, b]) => b.length - a.length)[0]?.[0];
+  };
   return from.flatMap((d) => {
     const isLost = (l: Line): boolean => !text.includes(` ${l.key} `) && reads.every((o) => o === d || !o.times.has(l.key));
     const all = changes.get(d) ?? [];
@@ -213,6 +220,10 @@ export function lostInMerge(joined: Draft, drafts: readonly Draft[]): LostChange
       }
       // Of texts put in one after another the first is told of. A line that no draft has may say in other words what they did.
       const before = d.lines[is.n - 1];
+      const slide = is.noted ? partHere(is.part) : undefined;
+      if (slide !== undefined && !slide.lines.some((l) => l.noted)) {
+        return (before?.noted === true && before.part === is.part) || wordsIn(is).length < WORDS ? [] : [{ by: d.name, on: slide, was: null, now: is.said, after: null, more: 0 }];
+      }
       const above = here(before);
       const next = above === undefined ? undefined : now.lines[above.n + 1];
       const isBare = above !== undefined && (next === undefined || reads.some((o) => o.times.has(next.key)));

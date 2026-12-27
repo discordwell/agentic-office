@@ -36,9 +36,14 @@ const RULES = [
 ];
 type Texts = readonly string[];
 const word = (texts: Texts): Uint8Array => bytesOf(wordFile("Rules.docx", texts.map((t) => para(t)).join("")));
-/** Two rules a slide, each in a box of its own. */
-const deck = (texts: Texts): Uint8Array =>
-  smallDeck("Rules", Array.from({ length: Math.ceil(texts.length / 2) }, (_, k) => ({ layout: "Title Only" as const, pieces: [titleOf(`Rules, part ${k + 1}`), ...texts.slice(k * 2, k * 2 + 2).map((t, i) => boxOf(`Rule ${i + 1}`, 2 + 2 * i, t))] })));
+/** Two rules a slide, each in a box of its own; `notes`: by the slide's number from 0. */
+const noted = (texts: Texts, notes: Readonly<Record<number, Texts>>): Uint8Array =>
+  smallDeck("Rules", Array.from({ length: Math.ceil(texts.length / 2) }, (_, k) => ({
+    layout: "Title Only" as const,
+    pieces: [titleOf(`Rules, part ${k + 1}`), ...texts.slice(k * 2, k * 2 + 2).map((t, i) => boxOf(`Rule ${i + 1}`, 2 + 2 * i, t))],
+    ...(notes[k] === undefined ? {} : { notes: [...notes[k]] }),
+  })));
+const deck = (texts: Texts): Uint8Array => noted(texts, {});
 
 /** The rules with each of these put in the place of the one it names by its number, or after it. */
 const drafted = (texts: Texts, instead: Readonly<Record<number, string>>, after: Readonly<Record<number, string>> = {}): Texts =>
@@ -74,6 +79,19 @@ describe("a file that two drafts of one text were joined into", () => {
     expect(dropped(drafted(RULES, { ...both, 8: RULES[8] ?? "" }), DRAFTS, deck, "pptx")).toEqual([
       'slide 5 "Rules, part 5": "Rules June.pptx" changes "Windfalls belong to whoever picks them up." to "Windfalls go to the school.", which nobody else touched, and the old words stand here. Take the change over, or say in your reply why it is left out.',
     ]);
+  });
+
+  it("is told of a slide's notes that one of them wrote where the slide has none, whatever another changed on it", () => {
+    const [gate, rent] = [["The mill has a new porch.", "Say who holds the second key."], ["Ask who pays in June."]];
+    const may = drafted(mays, { 3: "The gate is locked at ten, and the key hangs at the inn." });
+    const given = { Rules: deck(RULES), "Rules May": deck(may), "Rules June": noted(junes, { 1: gate, 3: rent }) };
+    const joined = (notes: Readonly<Record<number, Texts>>): string[] => dropped(noted(drafted(may, JUNE), notes), given, (b) => b, "pptx");
+    expect(joined({ 3: rent })).toEqual([
+      'slide 2 "Rules, part 2": "Rules June.pptx" alone gives it notes, "The mill has a new porch.", and here it has none. Take the change over, or say in your reply why it is left out.',
+    ]);
+    expect(joined({ 1: gate, 3: rent })).toEqual([]);
+    // Notes in other words stand there, and somebody wrote them.
+    expect(joined({ 1: ["The porch of the mill is new, and a second key exists."], 3: rent })).toEqual([]);
   });
 
   it("is told of a text that one of them put in, by what it follows", () => {

@@ -41,6 +41,7 @@ const changed = (was: string, now: string): string => parted(was, now).map((t) =
 const LEFT_OUT = "Take the change over, or say in your reply why it is left out";
 /** What `by` did, and what stands in the joined file instead. */
 function saidOf({ by, was, now, after, more }: LostChange): string {
+  if (after === null) return `"${by}" alone gives it notes, "${cut(now ?? "")}", and here it has none`;
   if (was === null) return `"${by}" alone puts in "${cut(now ?? "")}" after "${cut(after)}", and it is not here`;
   if (now !== null) return `"${by}" changes ${changed(was, now)}, which nobody else touched, and the old words stand here`;
   return `"${by}" alone takes out "${cut(was)}"${more === 0 ? "" : ` and ${more} more ${more === 1 ? "line" : "lines"} beside it`}, and ${more === 0 ? "it stands" : "they stand"} here`;
