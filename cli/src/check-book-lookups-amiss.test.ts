@@ -205,6 +205,14 @@ describe("a whole percent in a cell", () => {
   });
 });
 
+it("names a count of figures over words, and a sum of the two ends of a list", async () => {
+  const [NONE, ENDS] = [/COUNT counts numbers/u, /takes the first and the last/u];
+  const under = (...fs: readonly string[]): XSheet => punts((s) => fs.forEach((f, k) => s.line(9 + k, 1, [{ v: "In all" }, { f, v: 0 }])));
+  expect(await said([under("COUNT(B2:B7)")], NONE)).toEqual(['- sheet "Punts", B9: COUNT counts numbers alone, and B2:B7 holds 6 texts and no number: it comes to 0. Count what is filled, `COUNTA(B2:B7)`.']);
+  expect(await said([under("SUM(D2,D7)")], ENDS)).toEqual(['- sheet "Punts", B9: `=SUM(D2,D7)` takes the first and the last figure of the list and none of the 4 between them. Write a colon for the comma, `SUM(D2:D7)`.']);
+  expect(await said([under("COUNT(D2:D7)", "COUNTA(B2:B7)", "SUM(D2:D7)", "SUM(D2,D5)", "SUM(D2,E7)", "SUM(D3,D7)")], new RegExp(`${NONE.source}|${ENDS.source}`, "u"))).toEqual([]);
+});
+
 it("names words asked for in a column of days, and not in one of words", async () => {
   const DAY = { numFmt: "d mmm yyyy" };
   const months = (col: string): XSheet => sheet("Months", ["Month", "Punts"], ["March", "April", "May"].map((v, k) => [{ v }, { f: `COUNTIF(Punts!$${col}$2:$${col}$${LAST},A${k + 2})`, v: 0 }]));

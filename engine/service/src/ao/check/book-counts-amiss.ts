@@ -1,15 +1,18 @@
 // Counts and sums that take in what they should not, or leave out what they should take, and show a figure like any
-// other: COUNTA over formulas that show nothing, or from a list's heading on, and a sum over formulas that give text.
+// other: COUNTA over formulas that show nothing, or from a list's heading on, COUNT over words, a sum over formulas that
+// give text, and one of a list's two ends alone.
 import type { CellValue } from "@agentic-office/contracts";
 import { formatA1, type CellAt, type RangeAt } from "@agentic-office/types";
 import { inner, Places } from "../../core/calc/index.ts";
 import { regionsOf, valueOf } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { figureIn } from "../xlsx/figure-in.ts";
-import { callsIn } from "./book-lookups.ts";
+import { callsIn, type Call } from "./book-lookups.ts";
 import { cut, type Finding } from "./things.ts";
 
-const WHOLE = /^\s*(?:COUNTA|SUM|AVERAGE)\([^()]*\)\s*$/iu;
+const WHOLE = /^\s*(?:COUNTA?|SUM|AVERAGE)\([^()]*\)\s*$/iu;
+/** Figures between two cells that make them the ends of a list and no two of their own. */
+const BETWEEN = 3;
 /** Cells read of one range. */
 const LONG = 20_000;
 
@@ -53,16 +56,39 @@ export function countsAmiss(model: WorkbookModel, isNew: (c: CellModel) => boole
     return { why: "text", seen: `${texts.length === 1 ? "a formula" : `${texts.length} formulas`} in ${a1(range)} ${texts.length === 1 ? "gives" : "give"} a text and no number, "${cut(first.words, 20)}" in ${one(first.c)}${texts.length === 1 ? "" : " the first"}, and a sum leaves texts out`, fix: "Have them give numbers, without TEXT(…) or &, and let a number format show them as they are to look" };
   }
 
+  /** COUNT over words alone, which counts none of them. */
+  function numbersOf(sheet: SheetModel, range: RangeAt): Said | null {
+    const full = [...cellsOf(sheet, range)].filter((c) => c.formula !== null || (c.input.kind !== "empty" && !(c.input.kind === "text" && c.input.s === "")));
+    if (full.length < 2 || !full.every((c) => (worked.get(c) ?? valueOf(c))?.kind === "text")) return null;
+    return { why: "words", seen: `COUNT counts numbers alone, and ${a1(range)} holds ${full.length} texts and no number: it comes to 0`, fix: `Count what is filled, \`COUNTA(${a1(range)})\`` };
+  }
+  /** `SUM(D2,D17)`: the first and the last of a list, for the comma between them. */
+  function endsAlone(c: Call): Said | null {
+    const [one, two, ...more] = c.args.map((a) => (a === null ? null : places.range(inner(a), c.t, c.cell.at)));
+    if (one == null || two == null || more.length > 0 || (c.name !== "SUM" && c.name !== "AVERAGE") || one.sheet !== two.sheet) return null;
+    const isCell = (r: RangeAt): boolean => r.top === r.bottom && r.left === r.right;
+    const sheet = sheets.get(one.sheet);
+    const whole = { ...one, bottom: two.bottom, right: two.right };
+    const isLine = one.left === two.left && two.top - one.top > BETWEEN;
+    if (sheet === undefined || !isCell(one) || !isCell(two) || !isLine) return null;
+    const isNumber = (row: number): boolean => { const x = sheet.cells.get(row, one.left); return x !== undefined && x !== c.cell && (worked.get(x) ?? valueOf(x))?.kind === "number"; };
+    const rows = Array.from({ length: two.top - one.top + 1 }, (_, k) => one.top + k);
+    // Two totals in a column of figures are no ends of it.
+    if (!rows.every(isNumber) || isNumber(one.top - 1) || isNumber(two.top + 1) || rows.some((r) => sheet.cells.get(r, one.left)?.formula?.functions.includes("SUM") === true)) return null;
+    return { why: "ends", seen: `\`=${c.cell.formula?.stored ?? ""}\` takes the first and the last figure of the list and none of the ${rows.length - 2} between them`, fix: `Write a colon for the comma, \`${c.name}(${a1(whole)})\`` };
+  }
+
+  const ends = callsIn(model, WHOLE, isNew).flatMap((c) => { const [said, sheet] = [endsAlone(c), sheets.get(c.cell.at.sheet)]; return said === null || sheet === undefined ? [] : [{ c, said, sheet }]; });
   const found = callsIn(model, WHOLE, isNew).flatMap((c) => {
     const at = c.args.length !== 1 || c.args[0] == null ? null : places.range(inner(c.args[0]), c.t, c.cell.at);
     const list = at === null ? null : places.cut({ kind: "cells", range: at }, "down");
     const range = list?.kind === "cells" ? list.range : null;
     const sheet = range === null ? undefined : sheets.get(range.sheet);
     if (range === null || sheet === undefined || (range.bottom - range.top + 1) * (range.right - range.left + 1) > LONG) return [];
-    const said = c.name === "COUNTA" ? counted(sheet, range) : added(sheet, range);
+    const said = c.name === "COUNTA" ? counted(sheet, range) : c.name === "COUNT" ? numbersOf(sheet, range) : added(sheet, range);
     return said === null ? [] : [{ c, said, sheet }];
   });
-  return [...Map.groupBy(found, ({ c, said, sheet }) => `${c.cell.at.sheet} ${said.why} ${sheet.name} ${said.seen}`).values()].flatMap((all): Finding[] => {
+  return [...Map.groupBy([...ends, ...found], ({ c, said, sheet }) => `${c.cell.at.sheet} ${said.why} ${sheet.name} ${said.seen}`).values()].flatMap((all): Finding[] => {
     const [first] = all;
     if (first === undefined) return [];
     const { c, said, sheet } = first;
