@@ -210,6 +210,9 @@ export function unkeptIn(before: readonly Place[], after: readonly Place[]): Unk
         const had = near.length === 0 ? [] : provedBy(table, [from, to], to, RATED);
         const [rate, ...more] = had.length === 0 ? [] : ratesOf(had.map(table.was), from, to, near);
         if (rate === undefined || more.length > 0 || atOneRate(table.all.map(table.now), from, to)) return [];
+        // Where most rows have the same figure in both, a rate such as 0.995 is what one that differs rounds to.
+        const same = had.filter((k) => table.was(k)[from]?.n === table.was(k)[to]?.n);
+        if (same.length * 2 > had.length) return [];
         return unkept(table, rated(from, rate), [from], to, had, ([a = ""]) => `${String(rate)} times ${a}`, thousands);
       });
     });

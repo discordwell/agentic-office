@@ -173,7 +173,8 @@ export const sameFigure = (a: FigureIn, b: FigureIn): boolean =>
   (a.over === b.over || a.over === null || b.over === null) &&
   ((telling(a) && telling(b) && a.over === b.over) || a.of.some((w) => b.of.includes(w)));
 
-const SEPARATED = /\d([.,'’ \u00a0\u202f\u2009])\d{3}(?!\d)/u;
+/** "1,234"; the mark of "0.061" is its point. */
+const SEPARATED = /(?<!\d)[1-9]\d{0,2}([.,'’ \u00a0\u202f\u2009])\d{3}(?!\d)/u;
 
 /**
  * The digits `n` written as the figure `like` is: its separators, its decimals and the currency about it. `sep`: what
@@ -182,8 +183,8 @@ const SEPARATED = /\d([.,'’ \u00a0\u202f\u2009])\d{3}(?!\d)/u;
 export function digitsLike(n: string, like: string, sep = ""): string {
   const shown = /\d[\d.,'’ \u00a0\u202f\u2009]*\d|\d/u.exec(like)?.[0] ?? like;
   const decimals = /[.,](\d{1,2})$/u.exec(shown)?.[1]?.length ?? 0;
-  // "20.21034" shows its own point, whatever parts the thousands elsewhere.
-  const point = /^\d+([.,])\d{4,}$/u.exec(shown)?.[1];
+  // "20.21034" and "0.061" show their own point, whatever parts the thousands elsewhere.
+  const point = /^(?:\d+(?=[.,]\d{4})|0)([.,])\d{3,}$/u.exec(shown)?.[1];
   const parts = SEPARATED.exec(shown)?.[1] ?? (/^\d{4,}/u.test(shown) ? "" : sep);
   const by = parts === point ? "" : parts;
   const [a = "", b = ""] = n.split(".");

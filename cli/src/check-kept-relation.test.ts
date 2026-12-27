@@ -55,6 +55,16 @@ describe("ao check on what each row of a table kept", () => {
     expect(text.split("\n").filter((l) => l.startsWith("- "))).toEqual([`- Needs!D4 ("Buoy | 5 | 41.00 | 123.00"): ${said}`]);
   });
 
+  it("takes no rate from columns that were the same but for one row's last digit", async () => {
+    const share: Rows = [["Use", "Town", "Trade"], ["Heating", "0.0530", "0.0535"], ["Cooling", "0.061", "0.061"], ["Light", "0.110", "0.110"], ["Tools", "0.070", "0.070"], ["Pumps", "0.065", "0.065"]];
+    expect(await checkLines(deck(having(share, ["Cooling", "Trade", "0.072"], ["Tools", "Town", "0.081"])), deck(share))).toEqual([]);
+  });
+
+  it("writes what a rate makes with the point that the figures have", async () => {
+    const share: Rows = [["Boat", "Town", "Trade"], ["Punt", "0.123", "0.246"], ["Skiff", "0.061", "0.122"], ["Canoe", "0.110", "0.220"], ["Dinghy", "0.175", "0.350"], ["Raft", "0.065", "0.130"], ["Barge", "0.087", "0.174"]];
+    expect(await checkLines(deck(having(share, ["Skiff", "Town", "0.072"])), deck(share))).toEqual([expect.stringContaining(": 2 times 0.072 makes 0.144, not 0.122.")]);
+  });
+
   it("names several such rows as one, by what the others keep", async () => {
     const now = having(NEEDS, ["Buoy", "Number", "5"], ["Oar", "Each", "40.00"], ["Rope", "Number", "9"], ["Rowlock", "Number", "20"]);
     expect(await checkLines(deck(now), deck(NEEDS))).toEqual([
