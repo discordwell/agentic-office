@@ -23,15 +23,17 @@ const STORE = 1000;
 const NAMED = 3;
 
 const WIDTH = /^Width (\S+) shows .*?: set that width on (\w+)/u;
-const WRAP = /^Leave column \w+ at width \S+ and wrap .*?: one line would take width (\S+), which (prints|can print) the sheet (on \d+ pages across, not \d+)(?:, with (.*))?$/u;
+const WRAP = /^(?:Leave column \w+ at width \S+|Width \S+ holds \w+ longest word .*?: set that width on .*?),? and wrap .*?(?:: one line would take width (\S+), which (prints|can print) the sheet (on \d+ pages across, not \d+)(?:, with (.*))?)?$/u;
 /** What a line on one column asks: a width for it, which shows its texts or holds them wrapped, or a wrap in the width it has. */
 const ASKED = /^Width (\S+) (?:shows|holds) .*?: set that width on (\w+)/u;
+/** One that asks for the width its longest word takes, and the texts wrapped in it. */
+const WORD = /^Width (\S+) holds \w+ longest word .*?: set that width on (\w+)/u;
 const LEFT = /^Leave column (\w+) at width (\S+) and (wrap (it|them).*?): one line would take width (\S+), which /u;
 const HEIGHT_OFF = "take the height off";
 const SEEN: Readonly<Record<string, string>> = { cut: "show their text cut off by the next cell", hashes: "show ###, not their values" };
 
 /** The set-up that widths need with them, where one of the lines asks for it. */
-const PAGES = /, and set the sheet to (?:one page|\d+ pages) wide .*?(?=, or wrap |$)/u;
+const PAGES = /, and set the sheet to (?:one page|\d+ pages) wide .*?(?=, or wrap |, and wrap |$)/u;
 const pagesWide = (fs: readonly StillFault[]): string => fs.flatMap((f) => PAGES.exec(f.fix)?.[0] ?? [])[0] ?? "";
 const wrapThem = (fs: readonly StillFault[]): string => `wrap them${fs.some((f) => f.fix.includes(HEIGHT_OFF)) ? ` and ${HEIGHT_OFF} their rows` : ""}`;
 
@@ -52,9 +54,14 @@ function wraps(fs: readonly StillFault[]): string {
   const said = fs.map((f) => ({ at: /^[A-Z]+/u.exec(f.watch?.cells[0] ?? "")?.[0] ?? "", is: WRAP.exec(f.fix) }));
   const joint = said.find((x) => x.is?.[4] !== undefined) ?? said[0];
   const [, , prints = "", how = "", more] = joint?.is ?? [];
+  const page = pagesWide(fs);
   const own = said.map((x) => `${x.at} ${x.is?.[1] ?? ""}`);
   const widths = [...new Set([...own, ...inParts(more ?? "")])];
-  return `Leave the columns as wide as they are and ${wrapThem(fs)}: one line would take ${few(widths)}, which ${prints === "prints" ? "print" : prints} the sheet ${how}`;
+  const words = fs.flatMap(({ fix }) => WORD.exec(fix)?.slice(1, 3).toReversed().join(" to ") ?? []);
+  const others = words.length === fs.length ? "" : ", leave the others as wide as they are";
+  const keep = words.length === 0 ? "Leave the columns as wide as they are" : `Set the width of column ${listed(words)}, which hold${words.length === 1 ? "s" : ""} ${words.length === 1 ? "its" : "their"} longest word${words.length === 1 ? "" : "s"}${page}${others}`;
+  if (page !== "") return `${keep}, and ${wrapThem(fs)}`;
+  return `${keep} and ${wrapThem(fs)}: one line would take ${few(widths)}, which ${prints === "prints" ? "print" : prints} the sheet ${how}`;
 }
 
 function gathered(fs: readonly StillFault[], seen: string): StillFault[] {
@@ -129,7 +136,7 @@ function asPrinted(model: WorkbookModel, f: StillFault, narrowed: ReadonlyMap<st
   const column = /^[A-Z]+/u.exec(f.watch?.cells[0] ?? "")?.[0] ?? "";
   const sheet = model.sheets.find((s) => String(s.key) === f.watch?.sheet)?.name ?? "";
   const width = f.watch?.kind === "cut" ? narrowed.get(`${sheet} ${column}`) : undefined;
-  const wrap = LEFT.exec(f.fix)?.[3] ?? /, or (wrap .*)$/u.exec(f.fix)?.[1];
+  const wrap = LEFT.exec(f.fix)?.[3] ?? /, or (wrap .*)$/u.exec(f.fix)?.[1] ?? / and (wrap (?:it|them).*?)(?:: one line would take .*)?$/u.exec(f.fix)?.[1];
   return width === undefined || wrap === undefined ? f : { ...f, fix: `${upper(wrap)}, with column ${column} ${width} wide, as the line on how the sheet prints asks` };
 }
 

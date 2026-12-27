@@ -51,6 +51,15 @@ it("reckons the widths of a sheet's columns together, and says so in one line", 
   ]);
 });
 
+it("asks for a column narrower than the longest word of its texts to be that wide before they are wrapped", async () => {
+  const widths = [8, 16, 14, 11, 11, 11, 11];
+  const more = [["B3", "Battens", "North", "Waterproofed Monday", "Undelivered to noon", 6, 80]];
+  const narrow = widths.map((w, k) => (k === 3 || k === 4 ? 8 : k === 1 ? 12 : w));
+  expect(await findings(loads({ widths: narrow, more }), loads({ widths: narrow }))).toEqual([
+    expect.stringMatching(/^- sheet "Loads", D6, E6: show their text cut off by the next cell\. Set the width of column D to 1[2-5] and E to 1[1-3], which hold their longest words and wrap them: one line would take D \d+ and E \d+, which (?:can print|print) the sheet on 2 pages across, not 1\.$/u),
+  ]);
+});
+
 it("asks for the sheet one page wide with the width that a figure shown as ### needs, and with both it is quiet", async () => {
   const more = [["B3", "Slate", "North", "5 Mar", "7 Mar", 512345678, 80]];
   const [said, ...rest] = await findings(loads({ more }), loads());
@@ -89,5 +98,9 @@ it("names six of the other columns' widths that together cost a page, and counts
     s.line(2, 1, heads.map((_, k) => ({ v: k + 1 })));
     return bookFile("Loads.xlsx", [s]);
   };
-  expect(await findings(bays(7), bays(16))).toEqual([expect.stringMatching(/one line would take width \d+, which prints the sheet on 2 pages across, not 1, with (?:[B-G] \d+, ){5}G \d+ and 2 more\. 8 more like it: /u)]);
+  // "Battens," is longer than a column 7 wide.
+  expect(await findings(bays(7), bays(16))).toEqual([
+    expect.stringMatching(/one line would take width \d+, which prints the sheet on 2 pages across, not 1, with (?:[B-G] \d+, ){5}G \d+ and 2 more\. 7 more like it: /u),
+    expect.stringMatching(/"Loads", D1: .*Width 9 holds its longest word \(it is 7\): set that width on D and wrap it: one line would take width 12, which prints the sheet on 2 pages across, not 1, with /u),
+  ]);
 });

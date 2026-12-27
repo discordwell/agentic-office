@@ -8,7 +8,7 @@
 // width too, and never told to wrap, which Excel does to text alone.
 import { WIDEST_COLUMN } from "@agentic-office/contracts";
 import { linesWithin } from "../../core/printing/index.ts";
-import { cellNeed, cutOf, narrowColumns, regionsOf, runsLeft, showsHashes, standInOf, widthFor, type Cut, type StandIn } from "../../core/regions/index.ts";
+import { cellNeed, cutOf, narrowColumns, regionsOf, runsLeft, showsHashes, shownText, standInOf, textNeed, widthFor, type Cut, type StandIn } from "../../core/regions/index.ts";
 import type { CellModel, Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import { widthOf } from "./at-widths.ts";
@@ -38,6 +38,8 @@ export interface CutColumn {
   readonly need: number;
   /** What the longest of them needs wrapped, when it no longer runs on over empty cells beside it. */
   readonly whole: number;
+  /** What the longest word of them needs, under which a wrap would break it in two. */
+  readonly word: number;
   /** Rows whose text a filled cell past empty ones cuts off, not the next cell. */
   readonly further: readonly number[];
   /** What measured the first of them, where their face is one ao has no widths of. */
@@ -46,6 +48,8 @@ export interface CutColumn {
   readonly beside: Beside | null;
   /** What the column that wide costs the sheet's print; null for nothing. `held`: not with the sheet one page wide. */
   readonly costs: (WidthCost & { readonly held: boolean }) | null;
+  /** What the width of its longest word costs, where the sheet one page wide still reads with it; null for nothing. */
+  readonly wordCosts: WidthCost | null;
   /** Where it costs that, the wider column the page has room for that holds a long text in a few lines; null for none. */
   readonly room: number | null;
 }
@@ -199,6 +203,21 @@ const LINES = 3;
 
 const manyLines = (c: CutColumn): boolean => c.whole > LINES * widthNow(c.sheet, c.col);
 
+/** How many of a text's words are measured, the longest by their letters. */
+const MEASURED = 3;
+
+/** The width the longest word of a cell's text needs, each letter as narrow as a program draws it. */
+function wordNeed(model: WorkbookModel, c: CellModel): number {
+  const words = shownText(c, model).shown.split(/\s+|(?<=-)/u).toSorted((a, b) => b.length - a.length);
+  return Math.max(0, ...words.slice(0, MEASURED).map((w) => textNeed(model, c.xf, w).least));
+}
+
+/** The width that a column too narrow for a word of its texts takes for them to be wrapped; null where each word goes in it. */
+function wordWidth(c: CutColumn): number | null {
+  const width = widthFor(c.word, WIDEST_COLUMN);
+  return c.word > widthNow(c.sheet, c.col) && width <= WRAPPED ? width : null;
+}
+
 /** "wrap it", and the height stored for its row taken off, which openpyxl writes as one set by hand, under which the lines hide. */
 function wrapped(cut: readonly CutColumn[]): string {
   const rows = cut.flatMap((c) => c.rows.map((r) => ({ r, high: c.sheet.rows.get(r)?.size != null })));
@@ -207,8 +226,8 @@ function wrapped(cut: readonly CutColumn[]): string {
   return `wrap ${rows.length === 1 ? "it" : "them"}${off}`;
 }
 
-/** ", or wrap it"; "" where a text takes many lines that way. */
-export const orWrapped = (cut: readonly CutColumn[]): string => (cut.some(manyLines) ? "" : `, or ${wrapped(cut)}`);
+/** ", or wrap it"; "" where a text takes many lines that way, or has a word broken. */
+export const orWrapped = (cut: readonly CutColumn[]): string => (cut.some((c) => manyLines(c) || wordWidth(c) !== null) ? "" : `, or ${wrapped(cut)}`);
 
 /** The width asked for that a text shows whole at, on one line or, for a very long one, wrapped; null for a column that wide already. */
 function asked(c: CutColumn): number | null {
@@ -218,7 +237,7 @@ function asked(c: CutColumn): number | null {
 
 /** The widest column up to WRAPPED that costs the sheet's print nothing, where it holds the text in a few lines; null where none does. */
 function roomFor(model: WorkbookModel, c: CutColumn, others: Widths): number | null {
-  let [low, high] = [Math.max(Math.min(WRAPPED, Math.ceil(c.whole / LINES)), Math.ceil(widthNow(c.sheet, c.col))), WRAPPED];
+  let [low, high] = [Math.max(Math.min(WRAPPED, Math.ceil(c.whole / LINES)), Math.ceil(widthNow(c.sheet, c.col)), wordWidth(c) ?? 0), WRAPPED];
   const free = (width: number): boolean => widthCost(model, c.sheet, new Map([[c.col, width]]), others) === null;
   if (low > high || !free(low)) return null;
   while (low < high) {
@@ -230,20 +249,25 @@ function roomFor(model: WorkbookModel, c: CutColumn, others: Widths): number | n
 }
 
 /**
- * What the width that shows a column's texts on one line costs the sheet's print, with the widths of `others`. A text
+ * What the width that shows a column's texts on one line costs the sheet's print, with the widths of `others`, and what
+ * the one of its longest word does, with `words`, those of the other columns that are wrapped as well. A text
  * that would take many lines in the width there is gets a wider column all the same: the one the page has room for, or
  * its own where the sheet one page wide still reads. On a sheet that prints several pages across already, one such text
  * (`many`) keeps the widths of all.
  */
-function costsOf(model: WorkbookModel, c: CutColumn, others: Widths, many: boolean): Pick<CutColumn, "costs" | "room"> {
+function costsOf(model: WorkbookModel, c: CutColumn, others: Widths, words: Widths, many: boolean): Pick<CutColumn, "costs" | "wordCosts" | "room"> {
   const { sheet, col } = c;
   const line = widthCost(model, sheet, new Map([[col, widthFor(c.need, WIDEST_COLUMN)]]), others);
   const width = asked(c);
-  if (line === null || (many && line.pages !== null && line.pages > 1)) return { costs: null, room: null };
-  if (line.pages === null || !manyLines(c) || width === null) return { costs: { ...line, held: true }, room: null };
+  if (line === null || (many && line.pages !== null && line.pages > 1)) return { costs: null, wordCosts: null, room: null };
+  const word = wordWidth(c);
+  const asWord = new Map(word === null ? [] : [[col, word] as const]);
+  const dear = word === null ? null : widthCost(model, sheet, asWord, words);
+  const wordCosts = dear !== null && fitsWide(model, sheet, new Map([...words, ...asWord])) ? dear : null;
+  if (line.pages === null || !manyLines(c) || width === null) return { costs: { ...line, held: true }, wordCosts, room: null };
   const own = new Map([[col, width]]);
   const costs = widthCost(model, sheet, own, others) ?? line;
-  return { costs: { ...costs, held: !fitsWide(model, sheet, new Map([...others, ...own])) }, room: roomFor(model, c, others) };
+  return { costs: { ...costs, held: !fitsWide(model, sheet, new Map([...others, ...own])) }, wordCosts, room: roomFor(model, c, others) };
 }
 
 /** What shows a column's cut texts whole: its width, or a wrap where one line would take too wide a column or too small a print. */
@@ -258,7 +282,12 @@ function wider(c: CutColumn, ways: Ways): string {
   const holds = (at: number, page: string): string => `width ${at} holds ${them} wrapped, where one line takes ${width} (it is ${now}): ${ways.width(letters, at)}${page === "" ? " and" : `${page}, and`} ${wrap}`;
   if (room !== null) return holds(room, "");
   // The width to keep comes first: a line that began with the wider one was followed in both.
-  if (costs?.held === true) return `leave column ${letters} at width ${now} and ${wrap}: one line would take width ${width}, which ${costs.prints} the sheet ${costs.how}${costs.beside}`;
+  if (costs?.held === true) {
+    const word = wordWidth(c);
+    const holdsWord = `width ${word} holds ${rows.length === 1 ? "its" : "their"} longest word (it is ${now}): ${ways.width(letters, word ?? now)}`;
+    if (c.wordCosts !== null) return `${holdsWord}${andPagesWide(c.wordCosts, ways)}, and ${wrap}`;
+    return `${word === null ? `leave column ${letters} at width ${now}` : holdsWord} and ${wrap}: one line would take width ${width}, which ${costs.prints} the sheet ${costs.how}${costs.beside}`;
+  }
   const page = costs === null ? "" : andPagesWide(costs, ways);
   if (width <= ONE_LINE) return `width ${width} shows ${them} whole (it is ${now}): ${ways.width(letters, width)}${page}${orWrapped([c])}`;
   if (now >= WRAPPED) return `${wrap}, as one line takes width ${width} (it is ${now})`;
@@ -299,7 +328,8 @@ export function cutAmong(after: WorkbookModel, s: SheetModel, cells: Cells, told
   if (cut.length === 0) return cut;
   const columns = [...cutColumns(after, s, told), ...cut].filter((c) => c.beside === null);
   const others = new Map([...hashWidths(after, s), ...columns.flatMap((c) => [[c.col, asked(c) ?? widthNow(s, c.col)] as const])]);
-  return cut.map((c) => (c.beside === null ? { ...c, ...costsOf(after, c, others, columns.some(manyLines)) } : c));
+  const words = new Map([...hashWidths(after, s), ...columns.flatMap((c) => [[c.col, wordWidth(c) ?? widthNow(s, c.col)] as const])]);
+  return cut.map((c) => (c.beside === null ? { ...c, ...costsOf(after, c, others, words, columns.some(manyLines)) } : c));
 }
 
 function cutColumns(after: WorkbookModel, s: SheetModel, cells: Cells): CutColumn[] {
@@ -318,10 +348,12 @@ function cutColumns(after: WorkbookModel, s: SheetModel, cells: Cells): CutColum
       rows: [...(was?.rows ?? []), row],
       need: Math.max(was?.need ?? 0, at.need),
       whole: Math.max(was?.whole ?? 0, at.need, cellNeed(after, s, c)?.need ?? 0),
+      word: Math.max(was?.word ?? 0, wordNeed(after, c)),
       further: at.next ? (was?.further ?? []) : [...(was?.further ?? []), row],
       standIn: was?.standIn ?? standInOf(after, c.xf),
       beside: together(was?.beside ?? null, beside),
       costs: null,
+      wordCosts: null,
       room: null,
     });
   }
