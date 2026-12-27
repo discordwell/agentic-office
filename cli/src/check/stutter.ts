@@ -11,9 +11,11 @@ export const stuttersInWord = ({ was, now }: WordLook): Finding[] => stutters("t
 export const stuttersInDeck = ({ was, now }: DeckLook): Finding[] => stutters("the slides", was === null ? [] : deckTexts(was), deckTexts(now));
 export const stuttersInBook = ({ was, now }: BookLook): Finding[] => stutters("the workbook", was === null ? [] : typedIn(was), typedIn(now));
 
+/** Words drawn twice over one another, "TThhee rreenntt": another matter, or a bold of the page's own. */
+const DRAWN_TWICE = /(\p{L})\1(\p{L})\2(\p{L})\3/u;
 /** Of a PDF by its pages, held against the one before: alone, one prints a list's letters and a bold set twice among its words. */
 export function stuttersInPdf({ was, now }: PdfLook): Finding[] {
   if (was === null) return [];
   const had = printedTexts(was).flatMap((p) => p.texts);
-  return printedTexts(now).flatMap(({ at, texts }) => stutters(at, had, texts));
+  return printedTexts(now).flatMap(({ at, texts }) => stutters(at, had, texts.filter((t) => !DRAWN_TWICE.test(t))));
 }
