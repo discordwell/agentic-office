@@ -34,6 +34,14 @@ it("names a new box of a flow chart that no arrow joins, and not one an arrow le
   expect(await findings([slide("From clay to pot", ...CHART, wide(3.2))], old)).toEqual([]);
 });
 
+it("says nothing of words alone under the boxes that arrows join", async () => {
+  const drawn = CHART.map((p) => (p.kind === "shape" ? { ...p, geom: "rect", fill: { rgb: "E7E6E6" } } : p) as GPiece);
+  const old = [slide("From clay to pot", ...drawn)];
+  const under = { ...step("Ines Ode", 1, 4, "rect") };
+  expect(await findings([slide("From clay to pot", ...drawn, under)], old)).toEqual([]);
+  expect(await findings([slide("From clay to pot", ...drawn, { ...under, fill: { rgb: "E7E6E6" } } as GPiece)], old)).toEqual([expect.stringContaining('the new box "Ines Ode" has no arrow')]);
+});
+
 it("names a new box with square corners in a row of round ones, and not one like them", async () => {
   const row = [step("Raku", 1, 3), step("Salt", 4, 3), step("Slip", 7, 3)];
   const old = [slide("What we fire", ...row)];

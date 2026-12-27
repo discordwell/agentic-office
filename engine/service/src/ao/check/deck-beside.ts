@@ -55,7 +55,10 @@ function joined(s: SlideModel, boxes: readonly PieceModel[]): Set<PieceModel> {
 
 export const named = (ps: readonly PieceModel[]): string => some(ps.map((p) => `"${cut(pieceWords(p), 24)}"`));
 
-/** A new box of the kind that arrows joined, each of them, and that none joins. */
+/** Words alone, with neither ground nor frame. */
+const bare = (p: PieceModel): boolean => !filled(p) && !p.outline;
+
+/** A new box of the kind that arrows joined, each of them, and that none joins. Bare words under boxes that are drawn are of another kind. */
 function unjoined(at: string, was: SlideModel, now: SlideModel): Finding[] {
   const before = boxesOn(was);
   const linked = joined(was, before);
@@ -63,7 +66,7 @@ function unjoined(at: string, was: SlideModel, now: SlideModel): Finding[] {
   const boxes = boxesOn(now);
   // A line that ends at a new box and is joined to another shape is told as that.
   const links = new Set([...joined(now, boxes), ...strayEnds(now, was).map((x) => x.at)]);
-  const alone = boxes.filter(isNew(before)).filter((p) => !links.has(p) && (forms.get(p.geometry) ?? []).some((o) => kin(o.box, p.box)));
+  const alone = boxes.filter(isNew(before)).filter((p) => !links.has(p) && (forms.get(p.geometry) ?? []).some((o) => kin(o.box, p.box) && (bare(o) || !bare(p))));
   if (alone.length === 0) return [];
   const one = alone.length === 1;
   const word = joinWord(was);
