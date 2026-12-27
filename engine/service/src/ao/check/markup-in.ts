@@ -4,6 +4,7 @@
 // value, "nan", in a cell, a figure as it holds one, "12.700000000000001", and a place it never filled in, "{name}". "None" and "**" beside a figure are a
 // writer's own. So does the mark ao's own text of a Word file starts a line with, "[Title] The year" (word-markup.ts).
 // And letters that it read in the wrong encoding (garbled.ts).
+import { inQuotes } from "../stale/standing.ts";
 import { garbledIn } from "./garbled.ts";
 
 export type MarkupKind = "markdown" | "codes" | "values" | "midnights" | "empty" | "emptied" | "style" | "garbled" | "digits" | "places";
@@ -66,6 +67,9 @@ const ABOUT = /\b(?:markdown|html|xml|json|javascript|python|regex|latex|source 
 
 const shown = (text: string, all: readonly RegExp[]): string[] => all.flatMap((re) => [...text.matchAll(re)].map((m) => m[0].trim()));
 
+/** The places left in a text's own words: a letter it quotes whole, "“Dear {name}, your boat is ready”", shows where each name goes. */
+const placesIn = (text: string): string[] => PLACES.flatMap((re) => [...text.matchAll(re)].filter((m) => !inQuotes(text, m.index)).map((m) => m[0].trim()));
+
 /** Whether a text is about such marks: it means those it shows. */
 export const aboutMarkup = (text: string): boolean => ABOUT.test(text);
 
@@ -95,6 +99,6 @@ export function markupOf(text: string, cell: boolean): Markup[] {
     ...of("midnights", shown(text, [MIDNIGHT])),
     ...of("digits", shown(text, DIGITS)),
     ...of("garbled", garbledIn(text)),
-    ...of("places", shown(text, PLACES)),
+    ...of("places", placesIn(text)),
   ];
 }

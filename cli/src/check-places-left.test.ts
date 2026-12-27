@@ -30,6 +30,11 @@ it("says nothing of a template's own places, nor of other braces and signs", asy
   expect(await found(letter("Dear {{name}}, your boat is ready.", "Dear «Name», your boat is ready.", "The set {a, b} has two members.", "Some 5 %s of the boats were late.", "Write to {tove.berg}@quay.example.", "None of the boats was late: the limit is undefined."), letter())).toEqual([]);
 });
 
+it("says nothing of a place in a message that the text quotes, and names one in its own words", async () => {
+  expect(await found(letter("The list sends “Hello {name}, your turn to sweep the loft is on {date}.” each Friday."), letter())).toEqual([]);
+  expect(await found(letter("“The Heron” is let to {owner} from May."), letter())).toEqual([expect.stringContaining('"{owner}"')]);
+});
+
 it("leaves what a class diagram says of a thing in braces, and names it where there is no diagram", async () => {
   expect(await found(letter("«FeatureType» Berth", "+ boats: Boat [0..*] {ordered}"), letter())).toEqual([]);
   expect(await found(letter("«FeatureType» Berth", "+ boats: Boat {number}"), letter())).toEqual([expect.stringContaining('"{number}"')]);
