@@ -25,7 +25,9 @@ export type Fault =
   /** The other way round. */
   | "unplaced"
   /** Drawn by no reader. */
-  | "empty";
+  | "empty"
+  /** Drawn as the box that the font has for a letter it lacks. */
+  | "boxed";
 
 export interface Agreed {
   /** What is wrong with a code of a font, as a page shows it; null where nothing is, or where it cannot be told. */
@@ -41,11 +43,13 @@ const faultBy =
   (g: Glyphs, glyphOf: (cid: number) => number, placed: boolean): Agreed["fault"] =>
   (cid) => {
     const shown = (glyph: number | undefined): boolean => glyph !== undefined && glyph > 0 && glyph < g.count && !g.blank(glyph);
+    const lacked = (glyph: number | undefined): boolean => glyph === undefined || glyph === 0 || glyph >= g.count;
     const place = glyphOf(cid);
     const listed = g.listed === null ? place : g.listed(cid);
-    if (listed === place || !placed) return shown(listed) ? null : "empty";
+    const none = lacked(listed) && lacked(place) && !g.blank(0) ? "boxed" : "empty";
+    if (listed === place || !placed) return shown(listed) ? null : none;
     if (shown(listed) && shown(place)) return "unlisted";
-    return shown(place) ? "unlisted" : shown(listed) ? "unplaced" : "empty";
+    return shown(place) ? "unlisted" : shown(listed) ? "unplaced" : none;
   };
 
 /** A CIDFontType2 font's map from characters to glyphs: a stream of two bytes each, or one number for the other. */

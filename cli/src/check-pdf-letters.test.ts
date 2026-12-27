@@ -59,22 +59,31 @@ describe("ao check on black squares", () => {
 
 describe("ao check on letters without a shape of their own", () => {
   const letters = "!=abc\u200b";
-  const said = (line: string, shapes: { readonly empty: string; readonly back?: string }): Promise<string[]> => {
+  /** Letters that the font has not, the last a sign that only its own typeface knows. */
+  const LACKED = "\u0142\uf0ff";
+  const said = (line: string, shapes: { readonly empty?: string; readonly back?: string; readonly boxed?: boolean }): Promise<string[]> => {
     const all = [...new Set([...letters, " "])].sort((a, b) => a.charCodeAt(0) - b.charCodeAt(0));
     const program = Buffer.from(madeFont({ family: "Quoit Code", letters, outlines: "truetype", ...shapes })).toString("latin1");
-    const codes = [...line].map((c) => hex(all.indexOf(c) + 1)).join("");
+    // A letter the font lacks is written as its glyph 0, or by a number past its last.
+    const codes = [...line].map((c) => hex(all.includes(c) ? all.indexOf(c) + 1 : LACKED.indexOf(c) + 200)).join("");
     return findings(`BT /F9 14 Tf 72 500 Td <${codes}> Tj ET`, "/Font << /F1 5 0 R /F9 6 0 R >>", [
       "<< /Type /Font /Sub#74ype /Type0 /BaseFont /ABCDEF+QuoitCode /Encoding /Identity-H /DescendantFonts [7 0 R] /ToUnicode 10 0 R >>",
       "<< /Type /Font /Sub#74ype /CIDFontType2 /BaseFont /ABCDEF+QuoitCode /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /CIDToGIDMap /Identity /DW 700 /FontDescriptor 8 0 R >>",
       "<< /Type /FontDescriptor /FontName /ABCDEF+QuoitCode /Flags 4 /FontBBox [-700 -120 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 /FontFile2 9 0 R >>",
       stream(`/Length1 ${program.length}`, program),
-      stream("", cmap(all.map((c, k) => `<${hex(k + 1)}> <${hex(c.charCodeAt(0))}>`), 2)),
+      stream("", cmap([...all.map((c, k) => `<${hex(k + 1)}> <${hex(c.charCodeAt(0))}>`), ...[...LACKED].map((c, k) => `<${hex(k + 200)}> <${hex(c.charCodeAt(0))}>`)], 2)),
     ]);
   };
 
   it("says nothing of two signs joined to one, which the second draws over the place of the first", async () => {
     expect(await said("a != b", { empty: "!", back: "=" })).toEqual([]);
     expect(await said("a != b", { empty: "!" })).toEqual([expect.stringMatching(/^- page 1: "a != b" is blank in every reader/u)]);
+  });
+
+  it("says of letters that the font lacks what stands for them, a box or nothing, and passes over a box that is a bullet", async () => {
+    expect(await said("ab\u0142c", { boxed: true })).toEqual([expect.stringMatching(/^- page 1: "ab\u0142c" shows empty boxes for letters: the font it is set in, QuoitCode, does not hold those letters\. Write/u)]);
+    expect(await said("ab\u0142c", {})).toEqual([expect.stringContaining("is blank in every reader")]);
+    expect(await said("\uf0ff abc", { boxed: true })).toEqual([]);
   });
 
   it("says nothing of a place where a word may break, which has none", async () => {

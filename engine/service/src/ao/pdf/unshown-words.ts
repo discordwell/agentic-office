@@ -19,6 +19,7 @@ export function unshownSeen({ words, fault, font }: Unshown): string {
   const are = words.length === 1 ? "is" : "are";
   const why = `the font ${words.length === 1 ? "it is" : "they are"} set in, ${font},`;
   if (fault === "empty") return `${some(words)} ${are} blank in every reader: ${why} holds no shape for ${words.length === 1 ? "it" : "them"}`;
+  if (fault === "boxed") return `${some(words)} ${words.length === 1 ? "shows" : "show"} empty boxes for letters: ${why} does not hold those letters`;
   const where =
     fault === "unlisted"
       ? `${are} drawn here, but ${are} blank or other letters in some readers, Firefox and a Mac's Preview among them`

@@ -18,6 +18,8 @@ export interface MadeFont {
   readonly called?: boolean;
   /** The letters the TrueType outlines leave without a shape. */
   readonly empty?: string;
+  /** Whether the TrueType outlines have a shape for a letter that the font lacks. */
+  readonly boxed?: boolean;
   /** Those whose box stands a letter's width further back, over the one before. */
   readonly back?: string;
 }
@@ -106,7 +108,7 @@ export function madeFont(f: MadeFont): Uint8Array {
   const groups = letters.flatMap((c, k) => [...u32(c.codePointAt(0) ?? 0), ...u32(c.codePointAt(0) ?? 0), ...u32(k + 1)]);
   const blank = letters.indexOf(" ") + 1;
   const has = (list: string | undefined, g: number): boolean => list?.includes(letters[g - 1] ?? "none") === true;
-  const outlines = Array.from({ length: count }, (_, g) => (g === 0 || g === blank || has(f.empty, g) ? [] : glyphData(g - 1, has(f.back, g) ? LEFT - 700 : LEFT)));
+  const outlines = Array.from({ length: count }, (_, g) => ((g === 0 && f.boxed !== true) || g === blank || has(f.empty, g) ? [] : glyphData(g - 1, has(f.back, g) ? LEFT - 700 : LEFT)));
   let at = 0;
   const loca = [0, ...outlines.map((o) => (at += o.length))].flatMap(u32);
   const tables: [string, number[]][] = [

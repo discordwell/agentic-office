@@ -34,6 +34,8 @@ interface Piece {
 
 /** No sign of its own, as the place where a long word may break. */
 const NO_SIGN = /^[\s\p{Default_Ignorable_Code_Point}]*$/u;
+/** A sign that only its own typeface knows, as a bullet is: a box may be what it shows by design. */
+const OWN_SIGN = /^[\uE000-\uF8FF]$/u;
 /** Ink that reaches further than this over the letters beside its own, in thousandths of its size, is a joined sign's. */
 const JOINED = 200;
 /** The share of a letter's place that a joined sign's ink takes at least: ≥ drawn for >= stands in the middle of the two. */
@@ -77,7 +79,7 @@ export function unshownIn(doc: ObjectDoc): (page: PageNode) => Unshown[] {
           joined.push(stretch(s, g.x + ink[0] * thousandth, g.x + ink[1] * thousandth));
         return { g, ch: font.char(g.code) ?? "", fault: agreed.fault(g.code) };
       });
-      const odd = letters.filter((l) => l.fault !== null && !NO_SIGN.test(l.ch));
+      const odd = letters.filter((l) => l.fault !== null && !NO_SIGN.test(l.ch) && !(l.fault === "boxed" && OWN_SIGN.test(l.ch)));
       const name = font.baseFont.replace(/^[A-Z]{6}\+/u, "");
       const text = letters.map((l) => l.ch).join("").trim();
       const empty = odd.flatMap(({ g, fault }) => (fault === "empty" ? [stretch(s, g.x, g.x + g.w)] : []));
