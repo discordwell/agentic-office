@@ -43,6 +43,12 @@ it("takes one of several for a use of the term that names them all", async () =>
   expect(await said(more("Helpers"))).toEqual([expect.stringContaining('it defines "Helpers", and nothing in the text uses that term.')]);
 });
 
+it("takes definitions that were put into one plain sentence for definitions still", async () => {
+  const plain = (words: string): string => agreement([words], CLAUSES);
+  expect(await said(plain("In this agreement the Quay is the stone quay at the end of Oar Street, the Mooring is the ring and the post, and the Quay Day is a day on which the crane works."))).toEqual([]);
+  expect(await said(plain("In this agreement the Quay is the stone quay at the end of Oar Street, and the Mooring is the ring and the post."))).toEqual([expect.stringContaining('it uses the term "Quay Day", whose definition is gone.')]);
+});
+
 it("takes a sentence that says what something includes for no definition of it", async () => {
   const notes = ["Training includes a day afloat.", "Tarring includes the oars.", "Mooring includes the ring and the post.", "Rowers sign for their own Training."];
   expect(await said(agreement([], notes.slice(3)), agreement([], notes))).toEqual([]);

@@ -65,6 +65,7 @@ export function termsAmiss(before: readonly Place[], after: readonly Place[]): T
   const [had, has] = [before, after].map((ps) => Map.groupBy(ps.flatMap(definedIn), (d) => d.term)) as [Map<string, Defined[]>, Map<string, Defined[]>];
   const count = (all: ReadonlyMap<string, readonly Defined[]>): number => [...all.values()].flat().filter((d) => d.isOwn).length;
   if (Math.max(count(had), count(has)) < SOME) return [];
+  const stood = new Set(before.map((p) => p.text));
   const usesOf = (term: string, places: readonly Place[], defined: readonly Defined[]): { readonly place: Place; readonly at: number }[] => {
     const use = usedAs(term);
     return places.flatMap((place) => {
@@ -78,7 +79,9 @@ export function termsAmiss(before: readonly Place[], after: readonly Place[]): T
     const [first] = uses;
     // A definition written another way is one still: "Quay Day: a day on which …".
     const still = new RegExp(String.raw`["“„]${escaped(term)}["”“]|^[\s*]*${escaped(term)}\s*[:–—-]`, "u");
-    if (first === undefined || after.some((p) => still.test(p.text) || p.cells?.[0]?.trim() === term) || usesOf(term, before, defined).length === 0) return [];
+    // And so is one in a new sentence of its own: "In this agreement the Slip is the ramp and the Season runs from …".
+    const plain = new RegExp(String.raw`^\s*In this \p{L}+,? .*(?<!\p{L})[Tt]he ${escaped(term)}(?!\p{L})`, "u");
+    if (first === undefined || after.some((p) => still.test(p.text) || p.cells?.[0]?.trim() === term || (!stood.has(p.text) && plain.test(p.text))) || usesOf(term, before, defined).length === 0) return [];
     return [{ kind: "undefined", ...first, term, uses: uses.length, inSmall: false }];
   });
   // A glossary whose terms stand in other texts uses none of its own.
