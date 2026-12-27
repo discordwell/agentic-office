@@ -224,7 +224,7 @@ function strangeAnew(was: WordRead, all: readonly Side[], same: readonly Side[])
   const known = Map.groupBy([...was.paras, ...same.map((s) => s.to)], role);
   const odd = all.flatMap((s) => {
     const [had, is, words] = [typeface(s.was), typeface(s.now), s.to.words];
-    if (s.from.words === words || had === is || (s.kept.length === 0 && !s.to.cell) || isSign(words) || s.now.some((w) => typeOf(w.look) !== is)) return [];
+    if (s.from.words === words || had === is || CODE_FACE.test(is) || (s.kept.length === 0 && !s.to.cell) || isSign(words) || s.now.some((w) => typeOf(w.look) !== is)) return [];
     const others = same.filter((x) => role(x.to) === role(s.to));
     const still = others.filter((x) => typeface(x.now) === had).length;
     const isKnown = (known.get(role(s.to)) ?? []).some((p) => wordsOf(p).some((w) => typeOf(w.look) === is));
@@ -372,7 +372,7 @@ function plainNow(now: WordRead, pairs: ParaPairs): Finding[] {
   const headings = all.filter(([a, b]) => a.heading !== null && !isHeading(b) && a.words === b.words && lost(a.words)).map(([, b]) => b);
   // One whose end is struck runs into the next, and has that one's number.
   const items = all.filter(([a, b]) => a.heading === null && a.label !== null && b.label === null && b.para.mark === null && a.words === b.words).map(([, b]) => b);
-  const said = (ps: readonly TextPara[], one: string, many: string, fix: string): Finding[] =>
+  const said = (ps: readonly TextPara[], one: string, many: string, its: string): Finding[] =>
     ps.length === 0
       ? []
       : [
@@ -380,13 +380,13 @@ function plainNow(now: WordRead, pairs: ParaPairs): Finding[] {
             key: `plain now ${one} ${ps.map((p) => p.words.slice(0, 40)).join("|")}`,
             at: "the text",
             seen: `${ps.length === 1 ? `${one} is` : `${ps.length} ${many} are`} plain text now: ${quotes(ps)}`,
-            fix,
+            fix: `Give ${ps.length === 1 ? "it" : "each"} its ${its}`,
             rank: 2,
           },
         ];
   return [
-    ...said(headings, "a heading", "headings", "Give each its heading style"),
-    ...said(items, "a list item", "list items", "Give each its bullet or number, the document's own and not a typed one"),
+    ...said(headings, "a heading", "headings", "heading style"),
+    ...said(items, "a list item", "list items", "bullet or number, the document's own and not a typed one"),
   ];
 }
 

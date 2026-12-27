@@ -74,7 +74,7 @@ describe("ao check on a file written again from an empty document", () => {
     const beside = (of: readonly string[]): string => table(4680, none, of.map((e, k) => [e, german[k] ?? ""].map((c) => cell(`${c}${c.startsWith("<w:tbl>") ? para("") : ""}`)).join("")));
     expect(await findings(file(beside(english)), file(english.join("")))).toEqual([]);
     const plain = english.map((e) => e.replace('<w:pStyle w:val="Heading1"/>', ""));
-    expect(await findings(file(beside(plain)), file(english.join("")))).toEqual([expect.stringContaining('a heading is plain text now: "How the orchard is let"')]);
+    expect(await findings(file(beside(plain)), file(english.join("")))).toEqual([expect.stringContaining('a heading is plain text now: "How the orchard is let". Give it its heading style.')]);
   });
 
   it("says nothing of the look of a letter written out of a file of notes, which quotes a line of them", async () => {

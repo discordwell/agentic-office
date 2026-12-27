@@ -61,6 +61,8 @@ it("names a paragraph and a cell that lost the look of their letters with their 
     '- the text: a table cell with new words shows in another face now, where it showed in Arial 9.5 as the document\'s others do: "£5.00". Write the words into the run that held the old ones (python-docx: p.runs[0].text, not cell.text), or give them that typeface and size.',
   ]);
   expect(await said(wordFile("Hours-3.docx", text("nine", "£5.00")), was)).toEqual([]);
+  const typed = (words: string): string => inArial(words).replaceAll(/w:(ascii|hAnsi)="Arial"/gu, 'w:$1="Consolas"');
+  expect((await said(wordFile("Hours-4.docx", text("nine", "£4.00", typed)), was)).filter((l) => l.includes("with new words"))).toEqual([]);
 });
 
 it("names new words in another face than those beside them, and none in a face for code", async () => {
