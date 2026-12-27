@@ -70,12 +70,15 @@ const [ALIKE, FEWEST] = [0.1, 2];
 /** The fewest entries of a list, each the words of a heading elsewhere. */
 const LIST = 3;
 
-const headingsOn = (p: PageModel, page: number, faces: Faces): Heading[] =>
-  p.blocks.flatMap((b) => {
+const headingsOn = (p: PageModel, page: number, faces: Faces): Heading[] => {
+  // The words of a contents line, whose page stands at the other end of it.
+  const listed = new Set(rowsOf(p).flatMap(({ text }) => ((e) => (e.says === null ? [] : [titled(e.words).key]))(entryOf(text))));
+  return p.blocks.flatMap((b) => {
     const text = b.text.replace(/\s+/gu, " ").trim();
     const t = titled(text);
-    return b.kind === "heading" && /\p{L}/u.test(t.key) ? [{ ...t, page, text, font: faces(p.lines[b.lines[0] ?? -1]?.spans[0]?.font ?? null).name }] : [];
+    return b.kind === "heading" && /\p{L}/u.test(t.key) && !listed.has(t.key) ? [{ ...t, page, text, font: faces(p.lines[b.lines[0] ?? -1]?.spans[0]?.font ?? null).name }] : [];
   });
+};
 
 /** A page's lines as they are read across, those at one height as one. */
 function rowsOf(p: PageModel): { readonly text: string; readonly base: number }[] {

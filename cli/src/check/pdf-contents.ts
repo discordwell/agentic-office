@@ -245,7 +245,9 @@ export function contentsApart({ was, now }: PdfLook): Finding[] {
   const own = steady(was, now, old, sectionsOf(now));
   const had = printsOf(was);
   const before: Read = { sections: old, numbers: old.numbers };
-  const after: Read = { sections: own, numbers: own.numbers.printed ? own.numbers : old.numbers };
+  // Contents that give each heading's page by its place in the file are right in one that prints no numbers, whatever they gave before.
+  const byPlace = own.entries.every((e) => e.says === null || e.of === null || e.says === e.of.page + 1);
+  const after: Read = { sections: own, numbers: own.numbers.printed || byPlace ? own.numbers : old.numbers };
   const LINK: Fault = {
     told: (e) => e.opens !== null,
     wrong: (at, e) => {

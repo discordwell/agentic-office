@@ -49,6 +49,17 @@ it("says nothing where the numbers and pages were carried on, or did not agree b
   expect(await said(guide(astray, NEW), guide(astray, OLD))).toEqual([]);
 });
 
+it("says nothing of contents that give the pages by their place in a file that prints no numbers, and names those that a page put in left behind", async () => {
+  const bare = (listed: readonly (readonly [string, number])[], heads: readonly string[]): Uint8Array =>
+    drawnPdf([
+      [words(72, 60, "Contents", "B 16"), ...listed.map(([t, n], k) => words(72, 100 + 20 * k, `${t} ${".".repeat(60)} ${n}`))],
+      ...heads.map((h) => [words(72, 60, h, "B 16"), ...[0, 1, 2, 3].map((n) => words(72, 90 + 14 * n, `What is said of ${h.slice(3).toLowerCase()} is read out on the first day.`))]),
+    ]);
+  const early = inTurn(OLD).map(([h, n]): [string, number] => [h, n - 1]);
+  expect(await said(bare(inTurn(OLD), OLD), bare(early, OLD))).toEqual([]);
+  expect(await said(bare(early, ["A foreword", ...OLD]), bare(early, OLD))).toEqual([expect.stringMatching(/^- page 1: the contents have "The gate" on page 1, not 2/u)]);
+});
+
 it("says nothing of a step of a list that is read as a heading only since the lines under it moved", async () => {
   const lines = [0, 1, 2, 3].map((n) => words(72, 90 + 14 * n, "The gate is shut at dusk, and the last one out hangs the key on its hook."));
   const step = (gap: number): string[] => [words(90, 300, "3. Count the lamps in the store, and write the number", "B 10"), words(90, 300 + gap, "beside the day, so that a lamp that is lent is missed.")];
