@@ -57,7 +57,7 @@ export interface Untrue {
   readonly always?: boolean;
   /** Of a total that is no sum any more, the figures the work wrote, with the total: no fault where they were given so. */
   readonly figures?: readonly string[];
-  /** Of a total that is no sum any more, what it says and what its rows come to: a reply that leaves the one beside the other says as much. */
+  /** Of two that agree no more, a total and what its rows come to, a row and its clause, what the one left says and what the other: a reply that gives the one beside the other says as much. */
   readonly apart?: readonly [says: string, comes: string];
   /** Of a long figure that the file had in both places: what to do where nothing says which of the two is right. */
   readonly agree?: string;
@@ -199,11 +199,11 @@ function leftUntrue({ place, column, shows, of: [x, y], by, makes, rows, figures
   return { key: `sum of two ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.`, figures, apart: [shows, makes] };
 }
 
-function unsharedUntrue({ rows: [first, last], column, adds, now, places }: Unshared): Untrue {
+function unsharedUntrue({ rows: [first, last], column, adds, was, now, places }: Unshared): Untrue {
   const at = where({ place: first, at: 0, text: "" }, column);
   const seen = `the rows from it to "${labelIn(last).trim()}" still add up to ${adds}, where ${places.length === 1 ? `${places[0]?.at ?? ""} says` : `${places.length} places say`} "${now}" now`;
   const fix = "Share out the new figure there, or, if the rows are to stay as they are, name this in your reply";
-  return { key: `shared out ${first.id} ${column}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
+  return { key: `shared out ${first.id} ${column}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.`, apart: [was, now] };
 }
 
 /** Parts of a programme that one line names. */

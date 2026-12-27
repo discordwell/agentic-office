@@ -1,7 +1,7 @@
 // The documents that were there when a session's request came, by the copies the plugin keeps of them, and the plain
 // files beside them: what a change has in common with one of them was given, and is no fault of the change.
 import { readFileSync } from "node:fs";
-import { figuresIn } from "@agentic-office/service/ao";
+import { figuresIn, worthOf } from "@agentic-office/service/ao";
 import { pdfLetters, type Finding } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
@@ -20,7 +20,7 @@ export const givenBooks = (env: NodeJS.ProcessEnv): WorkbookModel[] => givenLike
 
 /** The figures of a text's lines, and of each word and each cell of a line by itself, as columns stand side by side. */
 function numbersIn(text: string, cellsOf: (line: string) => readonly string[] = (line) => line.split(/[\s|]+/u)): number[] {
-  return text.split(/[\r\n]+/u).flatMap((line) => [line, ...cellsOf(line)].flatMap((t) => figuresIn(t).map((f) => Number(f.n))));
+  return text.split(/[\r\n]+/u).flatMap((line) => [line, ...cellsOf(line)].flatMap((t) => figuresIn(t).map((f) => worthOf(f).n)));
 }
 const cellsIn = (line: string): readonly string[] =>
   (/[;\t]/u.test(line) ? line.split(/[;\t]/u) : (line.match(/"[^"]*"|[^,]+/gu) ?? [])).map((c) => c.replaceAll('"', ""));
@@ -67,8 +67,10 @@ async function* givenNumbers(olds: readonly Uint8Array[], env: NodeJS.ProcessEnv
 /** Whether each figure stands among the numbers, or one of them rounded as the figure is. */
 const allIn = (figures: readonly string[], numbers: readonly number[]): boolean =>
   figures.every((text) => {
-    const n = figuresIn(text)[0]?.n;
-    return n !== undefined && numbers.some((x) => Number(x.toFixed(n.split(".")[1]?.length ?? 0)) === Number(n));
+    const [f] = figuresIn(text);
+    if (f === undefined) return false;
+    const by = worthOf(f).n / Number(f.n) || 1;
+    return numbers.some((x) => Number((x / by).toFixed(f.n.split(".")[1]?.length ?? 0)) === Number(f.n));
   });
 
 /** Whether a request names a paper. A letter is also written on any: "Letter" is a paper beside a word for one, or with its capital beside another size. */

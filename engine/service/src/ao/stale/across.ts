@@ -2,7 +2,7 @@
 // counted from the date of the letter, a share and the rest of a price that stands above them, £40 a month in the
 // paragraph after £480 a year, "Of these 9 are skiffs and 5 are gigs" under the number of all. Certain, as the figures
 // made each other before; no two are held together that did not.
-import { figuresIn, type FigureIn } from "./figures.ts";
+import { figuresIn, halfOf, type FigureIn } from "./figures.ts";
 import { apartTold, clocksIn, inTimesApart, longIn, partsTold } from "./in-step.ts";
 import type { Unsaid } from "./own-words.ts";
 import { WORKED_OUT } from "./worked-out.ts";
@@ -34,9 +34,9 @@ const ofPrice: Read = (text) => {
     const beside = [all[k + 1], all[k - 1]].find((f): f is FigureIn => f !== undefined && isMoney(f) && Math.max(f.at - s.at - s.text.length, s.at - f.at - f.text.length) <= BESIDE && sentenceOf(text, f.at) === sentenceOf(text, s.at));
     if (beside === undefined) return [];
     return amounts.flatMap((whole): Twice[] => {
-      if (sentenceOf(text, whole.at) === sentenceOf(text, s.at)) return [];
+      if (whole.unit !== beside.unit || sentenceOf(text, whole.at) === sentenceOf(text, s.at)) return [];
       const makes = (Number(whole.n) * Number(s.n)) / 100;
-      return [{ sides: [{ text: `${s.text} of ${whole.text}`, at: whole.at }, beside], agrees: () => Math.abs(makes - Number(beside.n)) < 0.006, makes: () => money(makes, beside.text) }];
+      return [{ sides: [{ text: `${s.text} of ${whole.text}`, at: whole.at }, beside], agrees: (from) => Math.abs(makes - Number(beside.n)) < 0.006 + (from === null ? 0 : halfOf(beside, amounts) + (halfOf(whole, amounts) * Number(s.n)) / 100), makes: () => money(makes, beside.text) }];
     });
   });
 };
@@ -53,7 +53,7 @@ const theRest: Read = (text) => {
     return before.flatMap((a, i) => before.flatMap((b, j): Twice[] => {
       if (i === j) return [];
       const makes = Number(a.n) - Number(b.n);
-      return [{ sides: [{ text: `${a.text} less ${b.text}`, at: a.at }, rest], agrees: () => makes > 0 && Math.abs(makes - Number(rest.n)) < 0.006, makes: () => money(makes, rest.text) }];
+      return [{ sides: [{ text: `${a.text} less ${b.text}`, at: a.at }, rest], agrees: (from) => makes > 0 && Math.abs(makes - Number(rest.n)) < 0.006 + (from === null ? 0 : 3 * halfOf(rest, amounts)), makes: () => money(makes, rest.text) }];
     }));
   });
 };

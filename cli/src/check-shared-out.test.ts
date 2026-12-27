@@ -28,6 +28,12 @@ it("names a table that still adds up to the figure of before", async () => {
   expect(await said(plan("£52,000", amounts), plan("£48,000", amounts))).toEqual([LINE]);
 });
 
+it("reads a figure that the text writes in short", async () => {
+  const lines = await said(plan("£52k"), plan("£48k"));
+  expect(lines).toEqual([expect.stringMatching(/the rows from it to "Paint" still add up to £48,000, where 2 places say "£52k" now\. Share out the new figure there/u)]);
+  expect(await said(plan("£52k"), plan("£49k"))).toEqual([]);
+});
+
 it("names none whose rows went with the figure, add up to another, or that nothing proves to share it out", async () => {
   const anew: Row[] = [["Roof", "50%", "£26,000"], ["Heating", "30%", "£15,600"], ["Paint", "20%", "£10,400"]];
   expect(await said(plan("£52,000", anew), plan("£48,000"))).toEqual([]);

@@ -2,7 +2,7 @@
 // miles)", "£1,000 (£1,080 with VAT)", "16:00 CET (14:00 GMT)", "£30 a month, £300 a year", "9 of 20, 40%", 65% and
 // "the other 40%", "three boats" and four of them named. Certain, as the two agreed before.
 import { datesIn } from "./dates.ts";
-import { decimalsOf, digitsLike, figuresIn } from "./figures.ts";
+import { decimalsOf, digitsLike, figuresIn, halfOf, isShort } from "./figures.ts";
 
 /** One form of what is said twice, and what the other makes in it. */
 export interface Side {
@@ -137,8 +137,7 @@ const withTax: Read = (text) => {
     if (between.length > 24 || /\d/u.test(between) || !/[(,/]/u.test(between) || !TAX.test(between + end)) return [];
     const value = Number(b.n) / Number(a.n);
     const rate = Math.abs(value > 1 ? value - 1 : 1 / value - 1) * 100;
-    const digits = Math.max(decimalsOf(a), decimalsOf(b));
-    return [{ sides: [a, b], value, agrees: (from) => (from === null ? rate > 1 && rate < 30 && near(rate * 2, Math.round(rate * 2), 0.02) : near(Number(a.n) * (from.value ?? 0), Number(b.n), Math.max(1, digits === 0 ? 1 : 0.011))),
+    return [{ sides: [a, b], value, agrees: (from) => (from === null ? rate > 1 && rate < 30 && near(rate * 2, Math.round(rate * 2), 0.02) : near(Number(a.n) * (from.value ?? 0), Number(b.n), isShort(a) ? halfOf(b) + halfOf(a) * (from.value ?? 0) : 1)),
       makes: (of, from) => money(of === 0 ? Number(a.n) * (from.value ?? 0) : Number(b.n) / (from.value ?? 1), (of === 0 ? b : a).text) }];
   });
 };
@@ -186,7 +185,7 @@ export const periodsWithin = (gap: number): Read => (text) => {
     const [x, y] = [Number(a.n), Number(b.n)];
     const [per, by] = [a, b].map((f) => /^ ?(?:\/ ?|(?:for )?\p{L}+ )?(?:calendar |six |half[ -])?\p{L}+/u.exec(after(f))?.[0] ?? "") as [string, string];
     const sides = [{ text: a.text + per, at: a.at }, { text: b.text + by, at: b.at }] as const;
-    return [{ sides, agrees: () => near(isUp ? x * of[2] : x / of[2], y, 0.011), makes: (s) => (s === 0 ? money(isUp ? x * of[2] : x / of[2], b.text) + by : money(isUp ? y / of[2] : y * of[2], a.text) + per) }];
+    return [{ sides, agrees: (from) => near(isUp ? x * of[2] : x / of[2], y, 0.011 + (from === null ? 0 : halfOf(b) + halfOf(a) * (isUp ? of[2] : 1 / of[2]))), makes: (s) => (s === 0 ? money(isUp ? x * of[2] : x / of[2], b.text) + by : money(isUp ? y / of[2] : y * of[2], a.text) + per) }];
   });
 };
 

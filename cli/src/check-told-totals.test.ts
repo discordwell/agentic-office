@@ -20,3 +20,9 @@ it.each([
 ])("does not take one for told that leaves a figure out or says that it was changed: %s", (reply) => {
   expect(isTold(total, reply)).toBe(false);
 });
+
+it("takes a reply for told that says a table still shares out the old figure", () => {
+  const shares = { key: "untrue shared out t1 r2 2", apart: ["£1.2m", "£1.25m"] as const };
+  expect(isTold(shares, "**What it goes to.** Page 3 still adds up to £1.2m. The grant is £1.25m now, so £50,000 has no use yet.")).toBe(true);
+  expect(isTold(shares, "The grant is £1.25m on pages 1 and 2 now.")).toBe(false);
+});

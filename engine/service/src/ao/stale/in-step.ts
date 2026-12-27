@@ -2,7 +2,7 @@
 // 6 m £80, over 6 m £120", ranges that follow each other, "rows 1–6, rows 7–12", one who has a thing until a day and
 // the next from that day on, "the day after" beside two dates, and parts beside their whole, "of the 40 boats, 25 are
 // let and 15 are free". Certain, as the two went together before.
-import { figuresIn } from "./figures.ts";
+import { figuresIn, isShort } from "./figures.ts";
 import { COUNTS, numberOf, partedIn, PARTS, type Read, type Side, type Told, type Twice, type Untwice } from "./said-twice.ts";
 import { WORKED_OUT } from "./worked-out.ts";
 import { follows, momentsIn } from "./spans.ts";
@@ -114,7 +114,7 @@ const inAmounts: Read = (text) => {
   const k = Number(m.groups?.["k"]) || (numberOf(m.groups?.["k"] ?? "") ?? 0);
   const end = m.index + m[0].length;
   const [each, total] = [amounts.find((f) => f.at < end && f.at > m.index), amounts.find((f) => f.at >= end || f.at < m.index)];
-  if (each === undefined || total === undefined || each.unit !== total.unit) return [];
+  if (each === undefined || total === undefined || each.unit !== total.unit || isShort(each)) return [];
   const by = Math.round(k * Number(each.n) * 100) / 100;
   return [{ sides: [{ text: m[0], at: m.index }, total], agrees: () => by === Number(total.n), makes: () => `${/^[£$€]/u.exec(total.text)?.[0] ?? ""}${String(by).replace(/\B(?=(?:\d{3})+(?!\d))(?<!\.\d*)/gu, ",")}` }];
 };

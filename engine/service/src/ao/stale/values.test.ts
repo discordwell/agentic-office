@@ -62,6 +62,14 @@ describe("a figure", () => {
     expect([sameFigure(a, b), sameFigure(a, c), sameFigure(a, d)]).toEqual([true, false, false]);
   });
 
+  it("in thousands or millions is one amount in the forms of that, and no other", () => {
+    expect(figures("£1.5m of £2 million, $40k, 1,5 Mio. € and £1.234m")).toEqual(["1.5 GBP m", "2 GBP m", "40 USD k", "1.5 EUR m", "1.234 GBP m"]);
+    expect(figures("5 m of rope, £40 kits and 12 mm")).toEqual(["5 -", "40 GBP", "12 -"]);
+    const [short, whole, long] = ["£1.5m", "£1.5", "£1.50 million"].map((t) => figuresIn(t)[0]);
+    if (short === undefined || whole === undefined || long === undefined) throw new Error("no figure");
+    expect([sameFigure(short, long), sameFigure(short, whole)]).toEqual([true, false]);
+  });
+
   it("is no date, year, time, phone number, address or reference", () => {
     expect(figures("On 14 May 2027 at 14.30 or 3 pm, in 2026, call 01632 960 417, write to a12@quay.example, quote Q-2041")).toEqual([]);
   });

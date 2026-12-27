@@ -2,7 +2,7 @@
 // chart draws another value there. Certain, since the sentence names the category, and the series too where the figure is
 // a short one, and gave that very value before. One that names no point, "the crop came to 14.2 tonnes", is told where the
 // chart or the slide says that tonnes are what it draws.
-import { decimalsOf, figuresIn, telling } from "@agentic-office/service/ao";
+import { decimalsOf, figuresIn, telling, worthOf } from "@agentic-office/service/ao";
 import { cut, every, listed, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { titleText } from "@agentic-office/service/core";
 import { readChart, type ChartRead } from "@agentic-office/service/core/charts";
@@ -44,10 +44,10 @@ const escaped = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")
 const names = (sentence: string, name: string | null): boolean => name === null || (name !== "" && new RegExp(`(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}])`, "iu").test(sentence));
 
 type Figure = ReturnType<typeof figuresIn>[number];
-/** Whether a figure is the value, as far as it is rounded there; a share may be drawn as 0.42 and told as 42%. */
+/** Whether a figure is the value, as far as it is rounded there; a share may be drawn as 0.42 and told as 42%, and 1,200,000 told as £1.2m. */
 export function gives(figure: Figure, value: number): boolean {
   const is = (v: number): boolean => Number(Math.abs(v).toFixed(decimalsOf(figure))) === Number(figure.n);
-  return is(value) || (figure.unit === "%" && is(value * 100));
+  return is(value) || (figure.unit === "%" && is(value * 100)) || (Number(figure.n) !== 0 && is((value * Number(figure.n)) / worthOf(figure).n));
 }
 
 interface Stale {

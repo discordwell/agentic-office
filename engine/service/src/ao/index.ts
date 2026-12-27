@@ -26,6 +26,7 @@ export {
   deckPlaces,
   decimalsOf,
   figuresIn,
+  worthOf,
   isCleanCopy,
   shareAWord,
   telling,

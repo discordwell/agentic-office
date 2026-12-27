@@ -2,7 +2,7 @@
 // of its figures, "90 loads carried", one that is twice another or more than it, a change from its first to its last, and an
 // amount over points that made it. Certain, as each was right before; silent where the words speak of a plan or of
 // what was so once.
-import { digitsLike, figuresIn, sameFigure, stem, type FigureIn } from "./figures.ts";
+import { digitsLike, figuresIn, halfOf, missOf, sameFigure, stem, worthOf, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
 import { cents, digitsIn } from "./sums.ts";
 
@@ -29,6 +29,8 @@ interface Column {
   readonly cells: readonly string[];
   readonly values: readonly number[];
   readonly unit: string | null;
+  /** By how much each value may miss, as one in millions does by its rounding. */
+  readonly miss: number;
 }
 const LEAST = 3;
 const MOST = 200;
@@ -41,7 +43,7 @@ function columnOf(id: string, head: string, names: readonly string[], cells: rea
   const figures = cells.map(only);
   const units = new Set(figures.map((f) => f?.unit ?? null));
   if (cells.length < LEAST || cells.length > MOST || figures.includes(null) || units.size > 1 || cells.some((c) => /^\s*[-−(]/u.test(c))) return [];
-  return [{ id, isChart, head: head.replace(/\s*¶\s*/gu, " ").trim(), names: names.map((n) => n.trim()), cells: cells.map((c) => c.trim()), values: figures.map((f) => Number(f?.n ?? 0)), unit: figures[0]?.unit ?? null }];
+  return [{ id, isChart, head: head.replace(/\s*¶\s*/gu, " ").trim(), names: names.map((n) => n.trim()), cells: cells.map((c) => c.trim()), values: figures.map((f) => Number(f?.n ?? 0)), unit: figures[0]?.unit ?? null, miss: Math.min(...figures.map((f) => (f === null ? 0 : halfOf(f)))) }];
 }
 
 /** The columns of figures of each table, up to its total, and the series of each chart. */
@@ -76,7 +78,7 @@ function totalIn(sentence: string, f: FigureIn, pairs: readonly Pair[], news: re
   if (f.unit === "%" || news.some((c) => cents(sum(c)) === cents(n) || c.values.includes(n)) || pairs.some(([c]) => c.values.includes(n))) return null;
   const hits = pairs.filter(([was]) => cents(sum(was)) === cents(n) && (f.unit === null || was.unit === null || f.unit === was.unit) && (digitsIn(n) >= 3 || WHOLE.test(sentence) || shares(f.of.join(" "), was.head) || shares(sentence, was.head)));
   const [hit] = hits;
-  if (hit === undefined || n < 10 || new Set(hits.map(([, is]) => cents(sum(is)))).size > 1) return null;
+  if (hit === undefined || worthOf(f).n < 10 || Math.abs(sum(hit[1]) - n) < halfOf(f) + hit[1].miss * hit[1].values.length || new Set(hits.map(([, is]) => cents(sum(is)))).size > 1) return null;
   const now = like(sum(hit[1]), f.text);
   return figuresIn(sentence).some((x) => cents(Number(x.n)) === cents(sum(hit[1]))) ? null : `was what ${inWords(hit[0])} came to, and they come to ${now} now`;
 }
@@ -90,7 +92,7 @@ function averageIn(sentence: string, f: FigureIn, pairs: readonly Pair[], news: 
   const fits = (c: Column): boolean => Number(mean(c)) === Number(f.n);
   const hits = pairs.filter(([was]) => fits(was) && new Set(was.values).size > 1 && (f.unit === null || was.unit === null || f.unit === was.unit) && (digitsIn(Number(f.n)) >= 3 || (f.unit !== null && f.unit === was.unit) || shares(sentence, was.head)));
   const [hit] = hits;
-  if (hit === undefined || news.some(fits) || new Set(hits.map(([, is]) => mean(is))).size > 1) return null;
+  if (hit === undefined || news.some(fits) || Math.abs(sum(hit[1]) / hit[1].values.length - Number(f.n)) < halfOf(f) + hit[1].miss || new Set(hits.map(([, is]) => mean(is))).size > 1) return null;
   const now = digitsLike(mean(hit[1]), f.text, ",");
   return figuresIn(sentence).some((x) => Number(x.n) === Number(mean(hit[1]))) ? null : `was the average of ${inWords(hit[0])}, and that is ${now} now`;
 }
@@ -139,6 +141,8 @@ function changeIn(sentence: string, f: FigureIn, spans: readonly Span[]): string
   const right = spans.filter((s) => by(s.was) === f.n);
   if (right.length === 0 || spans.some((s) => by(s.now) === f.n) || right.some((s) => by(s.now) === f.n)) return null;
   const [hit] = right;
+  const made = ([a, b]: readonly FigureIn[]): number => (a === undefined || b === undefined ? 0 : Math.abs((Number(b.n) - Number(a.n)) / Number(a.n)) * 100);
+  if (hit !== undefined && Math.abs(made(hit.now) - Number(f.n)) < missOf(made, hit.now)) return null;
   return hit === undefined || !Number.isFinite(Number(by(hit.now))) ? null : `was the change from ${hit.was[0].text} to ${hit.was[1].text}, and from ${hit.now[0].text} to ${hit.now[1].text} it is ${by(hit.now)}%`;
 }
 /** From one figure to another, before the save and now. */
@@ -194,7 +198,7 @@ function pointsApart(before: readonly Place[], after: readonly Place[]): ToldOf[
     const [olds, own] = [was.lead, is?.lead].map((p) => figuresIn(p?.text ?? "").filter((f) => f.unit === was.amounts[0]?.unit));
     const k = olds?.findIndex((f) => cents(Number(f.n)) === cents(added(was))) ?? -1;
     const f = own?.[k];
-    if (is === undefined || f === undefined || olds?.length !== own?.length || own?.some((x) => cents(Number(x.n)) === cents(added(is))) === true || ONCE.test(is.lead.text)) return [];
+    if (is === undefined || f === undefined || olds?.length !== own?.length || own?.some((x) => cents(Number(x.n)) === cents(added(is))) === true || Math.abs(added(is) - Number(f.n)) < halfOf(f) + is.amounts.reduce((n, x) => n + halfOf(x, is.amounts), 0) || ONCE.test(is.lead.text)) return [];
     const old = olds?.[k]?.text ?? "";
     const makes = like(added(is), f.text);
     return [{ kind: "points", place: is.lead, at: f.at, shows: f.text, seen: f.text === old ? `was what the ${was.ids.length} points under it came to, and they come to ${makes} now` : `was "${old}", and the points under it come to ${makes}` }];

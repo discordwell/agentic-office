@@ -1,7 +1,7 @@
 // An amount that a row, a sentence or a tax line works out from two other figures it gives, 12 hours at $140 is
 // $1,680, once a save changed one of the three and the other two no longer make it. Certain, since they made it
 // before: a small number, which two others make by chance, counts only where another row of its table does the same.
-import { digitsLike, figuresIn, telling, thousandsIn, type FigureIn } from "./figures.ts";
+import { digitsLike, figuresIn, halfOf, missOf, telling, thousandsIn, worthOf, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
 
 export interface Unmade {
@@ -28,18 +28,21 @@ const ABOVE = 3;
 const valueOf = (f: FigureIn): number => (f.unit === "%" ? Number(f.n) / 100 : Number(f.n));
 const made = (a: FigureIn, b: FigureIn): number => valueOf(a) * valueOf(b);
 const makes = (a: FigureIn, b: FigureIn, c: FigureIn): boolean => Math.abs(made(a, b) - Number(c.n)) < NEAR;
+/** The same of figures that a save wrote, where those in thousands or millions may miss it by their rounding. */
+const mayMake = (a: FigureIn, b: FigureIn, c: FigureIn): boolean =>
+  Math.abs(made(a, b) - Number(c.n)) < NEAR + halfOf(c, [a, b]) + missOf(([x, y]) => (x === undefined || y === undefined ? 0 : made(x, y)), [a, b]);
 /** Whether two figures can make a third: neither is none or one, and an amount is of what one of them is of. */
 const factors = (a: FigureIn, b: FigureIn): boolean =>
   ![a, b].some((f) => valueOf(f) === 0 || valueOf(f) === 1) && (a.unit === null || b.unit === null || a.unit === "%" || b.unit === "%");
 const words = (a: FigureIn, b: FigureIn): string =>
   a.unit === "%" ? `${a.text} of ${b.text}` : b.unit === "%" ? `${b.text} of ${a.text}` : `${a.text} times ${b.text}`;
 /** Whether an amount is large enough that two other figures do not make it by chance. */
-const told = (c: FigureIn): boolean => telling(c) || (c.unit !== null && c.unit !== "%" && Number(c.n) >= 100);
+const told = (c: FigureIn): boolean => telling(c) || (c.unit !== null && c.unit !== "%" && worthOf(c).n >= 100);
 
 type Three = readonly [a: FigureIn, b: FigureIn, c: FigureIn];
 /** `by`: what the file parts its thousands with. */
 const unmade = (place: Place, at: number, column: number | null, [a, b, c]: Three, [x, y, z]: Three, by: () => string): Unmade[] =>
-  makes(x, y, z)
+  mayMake(x, y, z)
     ? []
     : [{ place, at, column, shows: z.text, was: words(a, b), now: words(x, y), makes: digitsLike(String(Math.round(made(x, y) * 100) / 100), z.text, by()), figures: [z, ...(x.n === a.n ? [] : [x]), ...(y.n === b.n ? [] : [y])].map((f) => f.text) }];
 

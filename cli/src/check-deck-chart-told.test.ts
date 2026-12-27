@@ -40,6 +40,13 @@ it("names a sentence that gives a point as the chart drew it before, and none th
   expect(await said({ text: loose, carts }, { text: loose })).toEqual([]);
 });
 
+it("reads a sum in short for the value drawn in full", async () => {
+  const [old, carts] = [[900_000, 1_200_000, 700_000], [900_000, 1_400_000, 700_000]];
+  const text = "Carts brought in £1.2m in June";
+  expect(await said({ text, carts }, { text, carts: old })).toEqual([expect.stringContaining('it still says "£1.2m", where the chart on the slide now draws 1400000 for "Carts" in "June"')]);
+  expect(await said({ text: text.replace("1.2", "1.4"), carts }, { text, carts: old })).toEqual([]);
+});
+
 it("names a sentence that gives a long figure of the chart by its month alone, and none that gives the new one beside it", async () => {
   const [old, carts] = [[112, 473, 331], [112, 528, 331]];
   const line = (text: string): string => `- slide 1 ("${text}"): it still says "473", where the chart on the slide now draws 528 for "Carts" in "June". Give what the chart draws now, and see whether the rest of the sentence still holds.`;

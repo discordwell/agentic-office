@@ -1,7 +1,7 @@
 // What a sentence, or a row that gives two days, works out of its own figures and says itself: sales that rose by 12%
 // from £100,000 to £112,000, £300 and £450 that make £750, 14 nights from 3 June to 17 June. Once a save changed one of
 // them and the others stayed, the sentence contradicts itself. Certain, since it was right before.
-import { decimalsOf, digitsLike, figuresIn, telling, thousandsIn, type FigureIn } from "./figures.ts";
+import { decimalsOf, digitsLike, figuresIn, halfOf, isShort, missOf, telling, thousandsIn, worthOf, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
 import { backwardsIn } from "./backwards.ts";
 import { outOfStep } from "./in-step.ts";
@@ -70,16 +70,18 @@ function byFigures(was: Place, now: Place, by: () => string): Unsaid[] {
   const all = olds.flatMap((c, k): (Unsaid & { readonly rank: number; readonly sentence: string })[] => {
     const [sentence = "", z] = [sentences[k], news[k]];
     const same = olds.flatMap((_, i) => (sentences[i] === sentence ? [i] : []));
-    const told = c.unit === "%" ? valueOf(c) > 0 : telling(c) || valueOf(c) >= 100;
+    const told = c.unit === "%" ? valueOf(c) > 0 : telling(c) || worthOf(c).n >= 100;
     if (z === undefined || !told || same.length > MOST) return [];
     const near = (t: string): number => t.match(ABOUT)?.length ?? 0;
     if (near(sentenceAt(now.text, z.at)) > near(sentence)) return [];
     const fits = (w: Way, f: readonly FigureIn[]): boolean => cents(w.made(f)) === cents(valueOf(f[k] ?? c));
+    // "£1.2m and £2.4m together" may be £3.7m by their rounding.
+    const mayFit = (w: Way): boolean => fits(w, news) || (news.some(isShort) && Math.abs(w.made(news) - valueOf(z)) <= missOf(w.made, news) + halfOf(z, news) + 1e-9);
     // "Up £450", "£450 more".
     const isSaid = CHANGE.test(was.text.slice(Math.max(0, c.at - NEAR), c.at).split(/[,;]/u).at(-1) ?? "") || CHANGE.test(was.text.slice(c.at + c.text.length, c.at + c.text.length + NEAR).split(/[,;.]/u)[0] ?? "");
     const held = waysTo(olds, k, same, CHANGE.test(sentence), isSaid).filter((w) => fits(w, olds)).toSorted((a, b) => a.rank - b.rank);
     const [way] = held;
-    if (way === undefined || held.some((w) => fits(w, news))) return [];
+    if (way === undefined || held.some(mayFit)) return [];
     const makes = way.made(news);
     if (!Number.isFinite(makes)) return [];
     const like = c.unit === "%" ? `${makes}%` : digitsLike(String(cents(makes) / 100), z.text, by());

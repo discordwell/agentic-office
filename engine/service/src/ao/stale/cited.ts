@@ -2,7 +2,7 @@
 // gave that row another figure: the file says two things of one boat. Sure enough to tell where the words name the row
 // and the figure was the row's own before; not where they speak of a day, a plan or what was so once.
 import { datesIn } from "./dates.ts";
-import { figuresIn, sameFigure, stem, telling, type FigureIn } from "./figures.ts";
+import { figuresIn, sameFigure, stem, telling, worthOf, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
 import { inQuotes } from "./standing.ts";
 
@@ -21,6 +21,9 @@ export interface Cited {
 const ONCE =
   /(?<!\p{L})(?:budget\p{L}*|plan\p{L}*|target\p{L}*|limit|forecast\p{L}*|estimate\p{L}*|approved|agreed|signed|as (?:at|of)|at the (?:time|end|start)|then|when|once|last|before|former\p{L}*|previous\p{L}*|original\p{L}*|earlier|instead|until|used to|no longer|compared|against)(?!\p{L})|(?<!\p{L})(?:from|than|not)(?= [£$€\d])/iu;
 const TOTAL = /(?<!\p{L})(?:total|totals|sum|all|other|others|average|mean)(?!\p{L})/iu;
+
+/** "£1.2m more than the Jetty", which is of two rows and no row's own. */
+const APART = /^ (?:more|less|fewer|higher|lower|above|below|over|under)(?!\p{L})/iu;
 
 /** Digits from which on no two rows have one figure by chance. */
 const LONG = 4;
@@ -87,13 +90,13 @@ export function citedIn(before: readonly Place[], after: readonly Place[], rows:
       const sentence = f.text === place.text.trim() ? beside(place, k) : sentenceAt(place.text, f.at);
       const hits = moved.filter((m) => (f.n === m.was.n || sameFigure(f, m.was)) && (f.unit === m.was.unit || m.was.unit === null || f.unit === null) && named(sentence, m.row));
       const [hit] = hits;
-      if (hit === undefined || new Set(hits.map((h) => h.now)).size !== 1 || ONCE.test(sentence) || inQuotes(place.text, f.at)) return [];
+      if (hit === undefined || new Set(hits.map((h) => h.now)).size !== 1 || ONCE.test(sentence) || APART.test(place.text.slice(f.at + f.text.length)) || inQuotes(place.text, f.at)) return [];
       // "The grade 1 boats" beside the column "Grade 1 boats", and "7.2" as a clause's number.
       if (named(`${hit.row} ${hit.under}`, f.text) || (f.unit === null && place.text.slice(0, f.at).trim() === "")) return [];
       const words = new Set((sentence.match(/\p{L}{3,}/gu) ?? []).map((w) => stem(w).slice(0, 3)));
       const isUnder = (hit.under.match(/\p{L}{3,}/gu) ?? []).some((w) => words.has(stem(w).slice(0, 3)));
       // "28" may count anything; "£980", or a figure under its column's own word, does not.
-      const isAmount = f.unit !== null && f.unit !== "%" && Number(f.n) >= 10;
+      const isAmount = f.unit !== null && f.unit !== "%" && worthOf(f).n >= 10;
       if (!telling(f) && !isAmount && !isUnder) return [];
       if (figuresIn(sentence).some((x) => x.n === only(hit.now)?.n) || own(sentence, f.n)) return [];
       // A day or a month that its column does not name is another's.
