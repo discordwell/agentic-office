@@ -57,3 +57,9 @@ it("names raised letters where the line written anew has them behind a figure ag
   expect(await said(deck("Port", [{ text: "Repairs now end on the 23rd day of June" }]), old)).toEqual([expect.stringContaining('"rd" (raised)')]);
   expect(await said(deck("Port", [{ text: "Les travaux finissent, d'accord, le 3e jour de mai" }]), old)).toEqual([]);
 });
+
+it("says nothing of a line whose label was taken out, and names one whose label is there yet", async () => {
+  const old = deck("Ferry", [{ text: "New: ", bold: true }, { text: "the quay is mended" }]);
+  expect(await said(deck("Port", [{ text: "The quay is mended and paid" }]), old)).toEqual([]);
+  expect(await said(deck("Port", [{ text: "Done: the quay is mended and paid" }]), old)).toEqual([expect.stringContaining('"New:" (bold)')]);
+});

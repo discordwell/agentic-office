@@ -55,6 +55,8 @@ function lostIn(was: readonly Run[], now: readonly Run[], slide: SlideModel): Lo
     const left = now.filter((r) => r.marks.has(mark));
     if (marked.length === 0 || marked.length === was.length || (left.length > 0 && left.length < now.length)) return [];
     const words = wordsSo(was, mark);
+    // A label that was taken out, "New:", has no words that stand for it.
+    if (before.includes(`${words.replace(/:$/u, "")}:`) && !after.includes(":")) return [];
     // A raised "rd" goes with its number's words in another tongue; a sign that is there still was to be raised.
     if ((mark === "raised" || mark === "lowered") && (left.length > 0 || !marked.every((r) => isThere(was, r, after)))) return [];
     return [{ mark, spread: left.length > 0, words, slide }];
