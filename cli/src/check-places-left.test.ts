@@ -43,3 +43,17 @@ it("names them on a slide, in a workbook and on a PDF's page", async () => {
   const page = (text: string): string => written("Boats.pdf", drawnPdf([[words(72, 60, "The boats", "B 20"), words(72, 110, text)]]));
   expect(await found(page("The slip is let to {owner} from May."), page("The slip is let to Tove Berg from May."))).toEqual([expect.stringContaining('"{owner}"')]);
 });
+
+it("leaves the names by which a survey's form reads its own answers", async () => {
+  const form = (rows: readonly (readonly [string, string])[]): string => {
+    const s = new XSheet("survey");
+    s.line(1, 1, [{ v: "name" }, { v: "relevant" }]);
+    rows.forEach(([name, asked], k) => s.line(k + 2, 1, [{ v: name }, { v: asked }]));
+    return bookFile("Survey.xlsx", [s]);
+  };
+  const all = async (now: string, was: string): Promise<string[]> => (await runAo(["check", now, "--against", was], { PATH: "" })).text.split("\n").filter((l) => l.includes("moored"));
+  const was = form([["moored", ""], ["berth", "${moored} = 'yes'"], ["buoy", "${moored} = 'no'"], ["dues", "asked where ${moored} = 'yes'"]]);
+  const now = form([["moored", ""], ["berth", "yes"], ["buoy", "no"], ["fee", "asked of them where ${moored} = 'yes'"]]);
+  expect(await all(now, was)).toEqual([]);
+  expect(await all(form([["berth", "asked of them where ${moored} = 'yes'"]]), form([["berth", "asked of them"]]))).toEqual([expect.stringContaining('"${moored}"')]);
+});

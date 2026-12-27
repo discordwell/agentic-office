@@ -139,6 +139,12 @@ const promptsOf = (places: readonly Place[]): StandIn[] =>
   places.flatMap((place) =>
     place.kind === "unseen" || place.computed === true ? [] : [...place.text.matchAll(GAP)].filter((m) => !isFormat(m) && !isWorkedOut(place, m.index)).map((m) => ({ place, at: m.index, text: m[0], column: null })),
   );
+/** Whether it is "${owner}" in a workbook that has a cell of that name, as a survey's form does: a program reads it, and nobody fills it in. */
+function isReference({ place, at, text }: StandIn, all: readonly Place[]): boolean {
+  if (!place.text.startsWith("${", at - 1)) return false;
+  const name = text.replace(/[{}]/gu, "").trim();
+  return all.some((p) => p.cells?.some((c) => c.trim() === name) === true);
+}
 /** What stands round the prompts of a place, "" for too little to know it by. */
 const roundIt = (text: string): string => {
   const rest = text.split(GAP).reduce((a, b) => (b.length > a.length ? b : a), "").trim();
@@ -157,7 +163,7 @@ export interface PromptLeft extends StandIn {
 
 /** The prompts still there where at least as many of the same words were filled in, or one of those that all ask for the one the file is about. */
 export function promptsLeft(before: readonly Place[], after: readonly Place[]): PromptLeft[] {
-  const [had, now] = [before, after].map((places) => Map.groupBy(promptsOf(places), (s) => s.text));
+  const [had, now] = [before, after].map((places) => Map.groupBy(promptsOf(places).filter((s) => !isReference(s, after)), (s) => s.text));
   // A line that read so before is another one with the same words round it, and nobody filled it in.
   const old = new Set(before.map(cellsOf));
   const written = after.filter((p) => !old.has(cellsOf(p)));

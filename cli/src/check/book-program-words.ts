@@ -35,6 +35,12 @@ interface Place extends Markup {
 /** A day is no text in a sheet. */
 const DAY = "Write each as a date (openpyxl: a datetime.date, not a string), in the number format of a day";
 
+/** Whether a place stands for an entry of the workbook's own by its name, as "${owner}" does where a survey asks for "owner" in a cell. */
+const isReference = ({ kind, words }: Markup, model: WorkbookModel): boolean => {
+  const name = kind === "places" ? /^\$\{(\w+)\}$/u.exec(words)?.[1] : undefined;
+  return name !== undefined && model.sheets.some((s) => cellsOf(s).some((c) => typed(c)?.trim() === name));
+};
+
 function placesOn(model: WorkbookModel, sheet: SheetModel, had: ReadonlySet<string>): readonly Place[] {
   const cells = cellsOf(sheet);
   if (aboutMarkup(sheet.name) || cells.some((c) => aboutMarkup(typed(c) ?? ""))) return [];
@@ -43,7 +49,7 @@ function placesOn(model: WorkbookModel, sheet: SheetModel, had: ReadonlySet<stri
     const text = typed(cell)?.trim() ?? "";
     if (text === "" || had.has(text) || CODE_FACE.test(model.styles.classOf(cell.xf)?.font.name ?? "")) return [];
     const none = text === NONE && amongFigures(model, sheet, cell, block(cell.at.row));
-    const marks: readonly Markup[] = none ? [{ kind: "empty", words: text }] : markupOf(text, true);
+    const marks: readonly Markup[] = none ? [{ kind: "empty", words: text }] : markupOf(text, true).filter((m) => !isReference(m, model));
     return marks.map((m) => ({ ...m, cell }));
   });
   return lessTimes(places, cells.map((c) => typed(c) ?? ""));
