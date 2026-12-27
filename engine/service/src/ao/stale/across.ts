@@ -141,8 +141,10 @@ function isRead(p: Place): boolean {
 }
 function passagesOf(before: ReadonlyMap<string, Place>, after: readonly Place[]): Passage[] {
   const lines = after.filter(isRead);
+  // A row put in right above others of its table, as what was brought forward, takes its part in what they make.
+  const isUnderNew = (k: number): boolean => ((over, own) => over?.table !== undefined && over.table === own?.table && !before.has(over.id))(lines[k - 1], lines[k]);
   return lines.flatMap((_, k) =>
-    Array.from({ length: Math.min(PASSAGE, lines.length - k) }, (__, n) => lines.slice(k, k + n + 1)).flatMap((places): Passage[] => {
+    isUnderNew(k) ? [] : Array.from({ length: Math.min(PASSAGE, lines.length - k) }, (__, n) => lines.slice(k, k + n + 1)).flatMap((places): Passage[] => {
       const olds = places.flatMap((p) => before.get(p.id) ?? []);
       if (olds.length < places.length || olds.every((o, i) => o.text === places[i]?.text)) return [];
       return [{ places, was: olds.map((o) => o.text).join("\n"), now: places.map((p) => p.text).join("\n") }];

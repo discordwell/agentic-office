@@ -49,3 +49,12 @@ it("holds a stronger model's turn for them, as it does for a sentence that contr
   expect(isSure({ key: "untrue said p1 4", rank: 1 })).toBe(true);
   expect(isSure({ key: "untrue letter greets p1 Dear Ms Berg", rank: 1 })).toBe(false);
 });
+
+it("lets a row put in above two others take its part in what they left", async () => {
+  const cell = (words: string): string => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${para(words)}</w:tc>`;
+  const purse = (left: string, ...more: readonly (readonly [string, string])[]): string =>
+    wordFile("Purse.docx", `${para("What came in and went out.")}<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>${[["What", "Amount"], ...more, ["Taken in", "£9,250"], ["Paid out", "£8,400"], ["Left over", left]].map((r) => `<w:tr>${r.map((c) => cell(c ?? "")).join("")}</w:tr>`).join("")}</w:tbl>`);
+  const of = async (now: string): Promise<string[]> => (await runAo(["check", now, "--against", purse("£850")], { PATH: "" })).text.split("\n").filter((l) => l.includes(" less "));
+  expect(await of(purse("£2,050", ["Brought forward", "£1,200"]))).toEqual([]);
+  expect(await of(purse("£2,050"))).toEqual([expect.stringContaining('"£2,050" was "£850", and £9,250 less £8,400 is £850.')]);
+});

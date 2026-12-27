@@ -68,6 +68,7 @@ export function unleftIn(before: readonly Place[], after: readonly Place[]): Unl
   return [...rowsOf(before)].flatMap(([table, was]) => {
     const rows = now.get(table) ?? [];
     const is = new Map(rows.map((r) => [r.id, r]));
+    const had = new Set(was.map((r) => r.id));
     if (is.size === 0 || was.every((r) => is.get(r.id)?.text === r.text)) return [];
     return lessIn(was).flatMap((l): Unleft[] => {
       const [place, a, b] = [l.row, ...l.of].map((k) => is.get(was[k]?.id ?? ""));
@@ -80,6 +81,9 @@ export function unleftIn(before: readonly Place[], after: readonly Place[]): Unl
         // A row put in between takes its part in it, as a loan paid off does in what is left over.
         if (!sameBetween(was, rows, column, a.id, place.id)) return [];
         const makes = make(p, q, l.by);
+        // And so does a new one right above the two, as what was brought forward.
+        const above = rows.slice(0, rows.indexOf(a)).filter((r) => !had.has(r.id)).reduce((sum, r) => sum + (amount(r.cells?.[column]) ?? 0), 0);
+        if (above !== 0 && cents(makes + above) === cents(n)) return [];
         const old = [l.row, ...l.of].map((k) => (was[k]?.cells?.[column] ?? "").trim());
         // Three figures given anew may each have been rounded before they were written.
         const least = cells.every((c, i) => c !== old[i]) ? 1 : 0;

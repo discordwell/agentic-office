@@ -312,6 +312,10 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(book("£2,349.40", ["-£197.00", "£272.50"]), old)).toEqual([]);
     // A row put in between is a part of what is left over.
     expect(await findings(book("£2,049.40", ["£63.00", "£272.50"], ["Loan paid off", "£40.00", "£0.00"]), old)).toEqual([]);
+    // And so is one put in above the two, where the figure went along.
+    const brought = (left: string): string => wordFile("Fair.docx", table(["", "2031", "2030"], ["Brought forward", "£1,200.00", "£0.00"], ["Taken in", "£2,152.40", "£2,203.90"], ["Paid out", "£2,049.40", "£1,931.40"], ["Left over", left, "£272.50"]));
+    expect(await findings(brought("£1,303.00"), old)).toEqual([]);
+    expect(await findings(brought("£1,203.00"), old)).toEqual([expect.stringContaining('was "Taken in" less "Paid out" and no longer is')]);
     const halls = (north: string): string => wordFile("Fair.docx", table(["", "2031"], ["North hall", north], ["South hall", "12,041"], ["Seats", "30,654"]));
     expect(await findings(halls("18,163"), halls("18,613"))).toEqual([
       '- a table\'s row ("Seats | 30,654"): "30,654" was "North hall" and "South hall" together and no longer is: 18,163 and 12,041 make 30,204. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.',
