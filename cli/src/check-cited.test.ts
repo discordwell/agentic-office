@@ -32,6 +32,7 @@ it.each([
   "The Gig, once £980 a year, is let.",
   "The Gig's dues rose from £980 in the spring.",
   "The Gig carried 28 people on the day of the fair.",
+  "The Gig's loads are put down at level 28, by the door.",
   "On 28 May the Gig was let.",
   "The Gig paid £1,120 this year, and £980 went on tar.",
   "The Gig paid £980 when it was let.",

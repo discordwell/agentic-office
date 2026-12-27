@@ -22,6 +22,9 @@ const ONCE =
   /(?<!\p{L})(?:budget\p{L}*|plan\p{L}*|target\p{L}*|limit|forecast\p{L}*|estimate\p{L}*|approved|agreed|signed|as (?:at|of)|at the (?:time|end|start)|then|when|once|last|before|former\p{L}*|previous\p{L}*|original\p{L}*|earlier|instead|until|used to|no longer|compared|against)(?!\p{L})|(?<!\p{L})(?:from|than|not)(?= [£$€\d])/iu;
 const TOTAL = /(?<!\p{L})(?:total|totals|sum|all|other|others|average|mean)(?!\p{L})/iu;
 
+/** Words that a number is the name of: "at level 2". */
+const NAMES = /(?<!\p{L})(?:level|grade|class|type|stage|phase|step|version|group|tier|zone|part|no\.?|number|page|table|figure|section|chapter|clause|item|week|day|berth|gate|shed|bed|row|priority)[ \u00a0]$/iu;
+
 /** Digits from which on no two rows have one figure by chance. */
 const LONG = 4;
 
@@ -88,8 +91,8 @@ export function citedIn(before: readonly Place[], after: readonly Place[], rows:
       const hits = moved.filter((m) => (f.n === m.was.n || sameFigure(f, m.was)) && (f.unit === m.was.unit || m.was.unit === null || f.unit === null) && named(sentence, m.row));
       const [hit] = hits;
       if (hit === undefined || new Set(hits.map((h) => h.now)).size !== 1 || ONCE.test(sentence) || APART.test(place.text.slice(f.at + f.text.length)) || inQuotes(place.text, f.at)) return [];
-      // "The grade 1 boats" beside the column "Grade 1 boats", and "7.2" as a clause's number.
-      if (named(`${hit.row} ${hit.under}`, f.text) || (f.unit === null && place.text.slice(0, f.at).trim() === "")) return [];
+      // "The grade 1 boats" beside the column "Grade 1 boats", "7.2" as a clause's number, and "at level 2".
+      if (named(`${hit.row} ${hit.under}`, f.text) || (f.unit === null && (place.text.slice(0, f.at).trim() === "" || NAMES.test(place.text.slice(0, f.at))))) return [];
       const words = new Set((sentence.match(/\p{L}{3,}/gu) ?? []).map((w) => stem(w).slice(0, 3)));
       const isUnder = (hit.under.match(/\p{L}{3,}/gu) ?? []).some((w) => words.has(stem(w).slice(0, 3)));
       // "28" may count anything; "£980", or a figure under its column's own word, does not.
