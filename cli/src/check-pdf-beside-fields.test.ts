@@ -41,9 +41,15 @@ const beside = (k: number): string => words(176, down(k), String(12 + k));
 
 it("names fields left blank beside which the answers are printed, from three on", async () => {
   expect(await findings(form("Store.pdf", [0, 1, 2].map(beside)))).toEqual([
-    `- page 1: 3 fields are still blank, and what was put in stands on the page beside their boxes ("12" at "Buoys", "13" at "Ropes" and "14" at "Lamps"): who reads the form's fields finds nothing there, and anyone can still type in them. Write each into its field and take it off the page again, or take the fields out if nobody is to fill them in any more.`,
+    `- page 1: 3 fields are still blank, and what was put in stands on the page beside their boxes ("12" at "Buoys", "13" at "Ropes" and "14" at "Lamps"): who reads the form's fields finds nothing there, and anyone can still type in them. Write each into its field and take it off the page again, or take the fields out if nobody is to fill them in any more; leave what is a label or a hint for whoever fills them in.`,
   ]);
   expect(await findings(form("Store.pdf", [0, 1].map(beside)))).toEqual([]);
+});
+
+it("says nothing of hints set beside the boxes in grey", async () => {
+  const hinted = (ink: string): string => form("Store.pdf", ["12", "a dozen", "with the spare one", "e.g. 14"].map((t, k) => `q ${ink} ${words(176, down(k), t)} Q`));
+  expect(await findings(hinted("0.4 g"))).toEqual([]);
+  expect(await findings(hinted("0 0 0.6 rg"))).toEqual([expect.stringContaining("4 fields are still blank")]);
 });
 
 it("counts those whose answer stands somewhat farther off, where others are answered so", async () => {

@@ -15,6 +15,8 @@ const BESIDE = 3;
 const NEAR = 1.2;
 /** The same on a page where others are answered so already. */
 const FAR = 3;
+/** The ink of a hint beside a box, as "e.g. 14 May" is set: a grey lighter than any answer's. */
+const HINT = /^#([4-9a-f].)\1\1$/iu;
 /** The share of a page's words that stand where they stood, below which it was set anew. */
 const STANDS = 0.8;
 
@@ -51,7 +53,7 @@ function answerAt(field: Field, page: Page, put: readonly Word[]): Answered | nu
     const level = put.filter(({ rect: r }) => (r.top + r.bottom) / 2 > box.top && (r.top + r.bottom) / 2 < box.bottom);
     const inside = level.find(({ rect: r }) => (r.x0 + r.x1) / 2 > box.x0 && (r.x0 + r.x1) / 2 < box.x1);
     if (inside !== undefined) return { field, word: inside, side: "in" };
-    const beside = field.kind !== "text" ? undefined : level.find(({ rect: r }) => Math.max(r.x0 - box.x1, box.x0 - r.x1) < NEAR * (box.bottom - box.top));
+    const beside = field.kind !== "text" ? undefined : level.find(({ rect: r, ink }) => !HINT.test(ink) && Math.max(r.x0 - box.x1, box.x0 - r.x1) < NEAR * (box.bottom - box.top));
     if (beside !== undefined) return { field, word: beside, side: beside.rect.x0 > box.x0 ? "right" : "left" };
   }
   return null;
@@ -63,7 +65,7 @@ function answerFar(field: Field, page: Page, put: readonly Word[]): Answered | n
   for (const { rect: box, visible, page: on } of field.widgets) {
     if (on !== page.key || visible !== "yes") continue;
     const next = wordsOf(page).filter(({ rect: r }) => (r.top + r.bottom) / 2 > box.top && (r.top + r.bottom) / 2 < box.bottom && r.x0 >= box.x1).toSorted((a, b) => a.rect.x0 - b.rect.x0)[0];
-    if (next !== undefined && next.rect.x0 - box.x1 < FAR * (box.bottom - box.top) && put.some((w) => same(w, next))) return { field, word: next, side: "right" };
+    if (next !== undefined && next.rect.x0 - box.x1 < FAR * (box.bottom - box.top) && put.some((w) => same(w, next) && !HINT.test(w.ink))) return { field, word: next, side: "right" };
   }
   return null;
 }
@@ -98,7 +100,7 @@ export function answeredBeside({ was, now }: PdfLook): Finding[] {
       key: `answers printed ${all.map((o) => o.field.fullName).join("|")}`,
       at: pages.length === 1 ? (pages[0] ?? "the form") : "the form",
       seen: `${one ? "a field is" : `${all.length} fields are`} still blank, and what was put in stands on the page ${all.every(isInside) ? "over" : all.some(isInside) ? "over or beside" : "beside"} ${one ? "its box" : "their boxes"} (${some(all.map((o) => `"${cut(o.word.text, 24)}" at "${cut(nameOf(o.field), 32)}"`))}): who reads the form's ${one ? "field" : "fields"} finds nothing there, and anyone can still type in ${one ? "it" : "them"}`,
-      fix: `Write ${one ? "it into the field" : "each into its field"} and take it off the page again, or take the ${one ? "field" : "fields"} out if nobody is to fill ${one ? "it" : "them"} in any more`,
+      fix: `Write ${one ? "it into the field" : "each into its field"} and take it off the page again, or take the ${one ? "field" : "fields"} out if nobody is to fill ${one ? "it" : "them"} in any more${all.some(isInside) ? "" : "; leave what is a label or a hint for whoever fills them in"}`,
       rank: 2,
     },
   ];

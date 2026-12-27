@@ -20,6 +20,8 @@ const isSign = (n: Note): boolean => n.kind === "note" && !n.hidden && n.replyTo
 export interface Word {
   readonly text: string;
   readonly rect: Note["rect"];
+  /** "#rrggbb". */
+  readonly ink: string;
 }
 
 /** The words of a page's upright lines, each with its place. */
@@ -29,6 +31,7 @@ export function wordsOf(page: Page): Word[] {
     .flatMap((l) => l.spans.flatMap((s) =>
       [...s.text.matchAll(/[^\s_.…]\S*/gu)].map((m) => ({
         text: m[0],
+        ink: s.color,
         rect: { ...s.rect, x0: s.xs[m.index * 2] ?? s.rect.x0, x1: s.xs[(m.index + m[0].length) * 2 - 1] ?? s.rect.x1 },
       })),
     ));
