@@ -25,6 +25,9 @@ const HERE =
 /** A cell's prompt: "Enter minimum", "Skriv inn beløp". */
 const CELL = /^(?:enter|insert|type|fill in|skriv inn|sett inn|fyll inn)\s+(?:(?:the|a|an|your)\s+)?(\p{L}+(?:\s+\p{L}+){0,2})$/iu;
 
+/** What a cell tells its reader to do, beside which "Enter your name" is a step as well. */
+const STEP = /^(?:choose|pick|select|click|tick|check|sign|leave|give|attach|upload|add|write|velg|klikk|kryss av|skriv)(?!\p{L})/iu;
+
 /** Prompts of the old deck filled in from which one left is an oversight. */
 const FILLED = 2;
 
@@ -40,7 +43,7 @@ const isPrompt = (text: string): boolean => {
 /** Whether a cell asks for a value and is no step to take: its head or its row reads as what it asks for, or the others of its column are figures. */
 function asksThere(words: string, head: string, label: string, others: readonly string[]): boolean {
   const asked = (CELL.exec(words)?.[1] ?? "").toLowerCase();
-  const filled = others.filter((w) => w !== "" && !CELL.test(w));
+  const filled = others.filter((w) => w !== "" && !CELL.test(w) && !STEP.test(w));
   return asked !== "" && filled.length > 0 && (filled.every((w) => /\d/u.test(w)) || [head, label].some((w) => w.toLowerCase().includes(asked)));
 }
 

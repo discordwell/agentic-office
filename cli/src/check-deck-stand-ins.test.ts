@@ -34,6 +34,12 @@ describe("ao check on words that hold the place of others", () => {
     expect(await checkLines(deck(table([["Item", "Owner"], ["Rope", "Enter owner"], ["Paint", "The master"]])))).toEqual([line.replace("minimum", "owner")]);
   });
 
+  it("says nothing of a table that tells how a form is filled in", async () => {
+    const how = (last: string): Uint8Array => deck(table([["Field", "What to do"], ["Name", "Enter your name"], ["Day", "Choose a day"], ["Boat", last]]));
+    expect(await checkLines(how("Tick the boat"))).toEqual([]);
+    expect(await checkLines(how("Heron"))).toEqual([expect.stringContaining('"Enter your name" still stands there')]);
+  });
+
   it("names bracketed and filler words of a deck alone", async () => {
     expect(await checkLines(deck(FARES, text("Crew", "[Name] is the master", "Lorem ipsum dolor sit amet")))).toEqual([`- slide 2: "[Name]" and "Lorem ipsum" still stand there for the real words. ${FIX}`]);
   });
