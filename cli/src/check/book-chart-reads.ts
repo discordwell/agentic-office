@@ -8,6 +8,7 @@ import type { CellModel, ChartModel, SheetModel, WorkbookModel } from "@agentic-
 import type { XmlTokens } from "@agentic-office/service/core/xml";
 import { formatA1 } from "@agentic-office/types";
 import { chartAt, partOf } from "./book-charts.ts";
+import { codeOf } from "./book-columns.ts";
 import { heldAt, LABELLED, lineOf, readsHeading, words, type Line } from "./chart-heading.ts";
 import type { BookLook } from "./parts.ts";
 
@@ -91,11 +92,19 @@ function isReckoned(line: Line, at: number): boolean {
   return read.reduce((a, n) => a + n, 0) > 1;
 }
 
+const bare = (s: string): string => s.toLowerCase().replaceAll(/[^\p{L}\p{N}%]+/gu, " ").trim();
+const plain = (s: string): string => bare(s.replaceAll(/\([^)]*\)/gu, " "));
+/** Whether a chart's title says a label's words. */
+const saysIn = (c: Chart, label: unknown): boolean => { const said = bare(String(label ?? "")); return said !== "" && ` ${bare(c.read.title?.text ?? "")} `.includes(` ${said} `); };
+
+/** "Costs by kind and in total": the total is meant to be drawn. */
+const WITH_TOTAL = /(?:(?<!\p{L})(?:and|with|plus|beside)|[&+]) (?:(?:the|their|its|in) )*(?:grand )?(?:totals?|sum|all)(?!\p{L})/iu;
+
 const shown = (v: string | number | null): string => `"${cut(String(v ?? ""))}"`;
 
 function totalDrawn(c: Chart): Said | null {
   const { labels, drawn: [{ values, series }] } = c;
-  if (labels === null || !c.drawn.every((d) => isTotalOf(d.values, labels, values.to))) return null;
+  if (labels === null || WITH_TOTAL.test(c.read.title?.text ?? "") || !c.drawn.every((d) => isTotalOf(d.values, labels, values.to))) return null;
   const kind = c.read.plots[series.plot]?.local ?? "";
   const as = /pie|doughnut/iu.test(kind) ? "slice" : kind.startsWith("bar") ? "bar" : "point";
   return {
@@ -125,7 +134,10 @@ function lastLeftOut(c: Chart): Said | null {
   const n = values.to - values.from + 1;
   const figures = Array.from({ length: n + 1 }, (_, i) => Number(heldAt(values, values.from + i)));
   const isTop = n % 5 === 0 && figures.every((v, i) => i === 0 || v <= (figures[i - 1] ?? v));
-  if (!isEnd || !isWhole || isTop || c.drawn.some((d) => isReckoned(d.values, next))) return null;
+  // "Costs without the new roof", and one that would leave the others flat.
+  const isMeant = saysIn(c, label) && !figures.some((_, i) => i < n && saysIn(c, heldAt(labels, values.from + i)));
+  const isGiant = (figures[n] ?? 0) > figures.slice(0, n).reduce((a, v) => a + Math.abs(v), 0);
+  if (!isEnd || !isWhole || isTop || isMeant || isGiant || c.drawn.some((d) => isReckoned(d.values, next))) return null;
   return {
     what: "last left out",
     seen: `it leaves out the last ${values.down ? "row" : "column"} of its list, ${shown(label)} (${cellsOf(c, values, next)})`,
@@ -180,8 +192,13 @@ function noKey(c: Chart): Said | null {
   };
 }
 
-const plain = (s: string): string => s.toLowerCase().replaceAll(/\([^)]*\)/gu, " ").replaceAll(/[^\p{L}\p{N}%]+/gu, " ").trim();
 const LONG = 4;
+/** Whether what is drawn is each figure's share of that other column: "How the costs divide". */
+function isShareOf({ book }: Chart, { values }: Drawn, other: Line): boolean {
+  const cell = cellAt(values, values.from);
+  const [at, formula] = [cellAt(other, values.from)?.at, cell?.formula];
+  return at !== undefined && cell !== undefined && codeOf(book, cell).includes("%") && formula?.stored.includes("/") === true && formula.refs.some((r) => r.kind === "cell" && r.sheet === null && r.range.top === at.row && r.range.left === at.col);
+}
 
 /** The title says the heading of another column of figures of the table, and nothing of those drawn. */
 function titleOfOther(c: Chart): Said | null {
@@ -207,6 +224,7 @@ function titleOfOther(c: Chart): Said | null {
   const [other, ...more] = others;
   if (other === undefined || more.length > 0) return null;
   const line = at(other);
+  if (c.drawn.every((d) => isShareOf(c, d, line))) return null;
   return {
     what: "title of another",
     seen: `its title says ${shown(heldAt(line, head))}, and it draws ${listed(c.drawn.map((d) => `${shown(d.series.name?.text ?? "")} (${cellsOf(c, d.values, values.from, values.to)})`))}`,

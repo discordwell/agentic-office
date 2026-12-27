@@ -22,6 +22,8 @@ interface Draws {
   readonly edit?: (xml: string) => string;
   /** One more entry in row 6, where the total stands otherwise. */
   readonly more?: string;
+  /** Its hulls. */
+  readonly moreHulls?: number;
 }
 /** Sheet "Lofts": hulls, oars and dues of four lofts with a total under them, and a chart of it where one is asked for. */
 function lofts(draws: Draws | null): string {
@@ -30,7 +32,7 @@ function lofts(draws: Draws | null): string {
   s.line(1, 1, [{ v: "Loft" }, { v: "Hulls" }, { v: "Oars" }, { v: "Dues (£)" }]);
   LOFTS.forEach((v, i) => s.line(i + 2, 1, [{ v }, { v: HULLS[i] ?? 0 }, { v: OARS[i] ?? 0 }, { v: DUES[i] ?? 0 }]));
   if (draws?.more === undefined) s.line(6, 1, [{ v: "Total" }, { f: "SUM(B2:B5)", v: 56 }, { f: "SUM(C2:C5)", v: 120 }, { f: "SUM(D2:D5)", v: 166_000 }]);
-  else s.line(6, 1, [{ v: draws.more }, { v: 7 }, { v: 11 }, { v: 9400 }]);
+  else s.line(6, 1, [{ v: draws.more }, { v: draws.moreHulls ?? 7 }, { v: 11 }, { v: 9400 }]);
   if (draws !== null) {
     const { title = "Hulls by loft", cols = ["B"], rows: [from, to] = [2, 5] } = draws;
     s.chart = {
@@ -58,6 +60,15 @@ it("names the row a new chart leaves out, and the total it draws beside what it 
   expect(await said({ rows: [2, 4], more: "Other lofts" })).toEqual([]);
   // A person's own chart, which the change left as it was.
   expect(await said({ rows: [2, 4] }, { rows: [2, 4] })).toEqual([]);
+});
+
+it("says nothing of a row left out or a total drawn where the title says so, or of a row that would leave the others flat", async () => {
+  for (const title of ["Hulls without Curlew", "Hulls by loft (Curlew left out)"]) expect(await said({ title, rows: [2, 4] }), title).toEqual([]);
+  expect(await said({ title: "Hulls in Tern, Heron, Osprey and Curlew", rows: [2, 4] })).toHaveLength(1);
+  expect(await said({ rows: [2, 5], more: "The new yard", moreHulls: 480 })).toEqual([]);
+  expect(await said({ rows: [2, 5], more: "The new yard", moreHulls: 40 })).toHaveLength(1);
+  expect(await said({ title: "Hulls by loft and in total", rows: [2, 6] })).toEqual([]);
+  expect(await said({ title: "Total hulls by loft", rows: [2, 6] })).toHaveLength(1);
 });
 
 /** Sheet "Dues": what three jetties took in each quarter and all of them together, with one more column after the quarters; a chart of the last row. */
@@ -88,6 +99,19 @@ it("does not ask a chart of the quarters for the column that is reckoned from th
 
 const unnamed = (xml: string): string => xml.replaceAll(/(<c:order val="\d"\/>)<c:tx>.*?<\/c:tx>/gsu, "$1");
 const keyed = (xml: string): string => (xml.includes("<c:legend>") ? xml : xml.replace("</c:plotArea>", '</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'));
+
+it("says nothing of a chart of the shares of a column that its title names", async () => {
+  const shares = (isDrawn: boolean, form: string): string => {
+    const s = new XSheet("Dues");
+    s.line(1, 1, ["Loft", "Dues", "Part"].map((v) => ({ v })));
+    LOFTS.forEach((v, i) => s.line(i + 2, 1, [{ v }, { v: DUES[i] ?? 0 }, { f: `B${i + 2}/SUM(B$2:B$5)`, v: (DUES[i] ?? 0) / 166_000, s: { numFmt: form } }]));
+    if (isDrawn) s.chart = { title: "How the dues divide", from: [0, 7], to: [6, 22], series: [{ name: "Dues!$C$1", cat: "Dues!$A$2:$A$5", val: "Dues!$C$2:$C$5" }], cache: [{ cat: LOFTS, val: DUES.map((d) => d / 166_000) }] };
+    return written("Dues.xlsx", writeXlsx({ title: "Dues", sheets: [s], names: [], date1904: false }));
+  };
+  const titles = async (form: string): Promise<string[]> => (await runAo(["check", shares(true, form), "--against", shares(false, form)], { PATH: "" })).text.split("\n").filter((l) => l.includes("its title says"));
+  expect(await titles("0%")).toEqual([]);
+  expect(await titles("0.00")).toHaveLength(1);
+});
 
 it("names a new chart whose bars, or whose series, have no names", async () => {
   expect(await said({ edit: (x) => x.replaceAll(/<c:cat>.*?<\/c:cat>/gsu, "") })).toEqual([
