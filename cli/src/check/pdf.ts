@@ -28,6 +28,7 @@ import { notesOnWords } from "./pdf-notes-on-words.ts";
 import { notesOff } from "./pdf-notes-off.ts";
 import { notesTwice } from "./pdf-notes-twice.ts";
 import { unlikeBeside } from "./pdf-new-page.ts";
+import { numbersAsText } from "./pdf-number-text.ts";
 import { oddAnswers } from "./pdf-odd-answers.ts";
 import { otherFace } from "./pdf-other-face.ts";
 import { pageNumbers } from "./pdf-page-numbers.ts";
@@ -70,6 +71,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   pageNumbers,
   setOverPage,
   tinyAnswers,
+  numbersAsText,
   lostSigns,
   unprinted,
   inOneLayer,
