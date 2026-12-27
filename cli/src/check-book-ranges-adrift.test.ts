@@ -78,6 +78,21 @@ describe("a range that stops before its list does", () => {
     expect(await said([punts(), sides(until(LAST))], STOPS)).toEqual([]);
   });
 
+  it("is no fault of a running count or sum with a condition typed in, or of one of what is still to come, with $ or without", async () => {
+    const north = '"North"';
+    const running: readonly ((r: number) => string)[] = [
+      (r) => `COUNTIFS($B$2:$B${r},${north})`,
+      (r) => `COUNTIFS(B2:B${r},${north})`,
+      (r) => `IF(B${r}=${north},SUMIFS($C$2:$C${r},$B$2:$B${r},${north}),0)`,
+      (r) => `AVERAGEIFS(C2:C${r},B2:B${r},${north})`,
+      (r) => `COUNTIFS($B${r}:$B$${LAST},${north})`,
+    ];
+    for (const f of running) expect(await said([punts(["So far"], (r) => [{ f: f(r), v: 1 }])], STOPS)).toEqual([]);
+    // Two that end on the same row stop short.
+    const some = punts(["Of its side", "Dues of it"], () => [{ f: `COUNTIFS(B$2:B$7,${north})`, v: 3 }, { f: `SUMIFS(C$2:C$7,B$2:B$7,${north})`, v: 410 }]);
+    expect(await said([some], STOPS)).toHaveLength(1);
+  });
+
   it("is no fault where another formula reads the rest, or where a note stands under the list", async () => {
     const halves = new XSheet("Halves");
     [[2, 5], [6, 9]].forEach(([from, to], k) => halves.line(k + 1, 1, [{ v: `Half ${k + 1}` }, { f: `COUNTIF(Punts!$B$${from}:$B$${to},"North")`, v: 2 }]));

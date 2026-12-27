@@ -1,6 +1,7 @@
 // A new count, sum or lookup that reads a list from its first row and stops short of its last: `SUMIF(C2:C8, …)` over a
 // list that goes on to row 11. The rows under it are in none of the figures. Where other formulas read those rows, the
-// list is read in parts on purpose. A plain total under its own list is said by book-short-totals.ts.
+// list is read in parts on purpose, and a range that holds one end and moves the other on with its row counts what there
+// is so far, or what is still to come. A plain total under its own list is said by book-short-totals.ts.
 import { formatA1, type CellAt, type RangeAt } from "@agentic-office/types";
 import { inner, Places } from "../../core/calc/index.ts";
 import { isFilled } from "../../core/regions/index.ts";
@@ -44,6 +45,25 @@ function beginsList(s: SheetModel, { top, left }: RangeAt): boolean {
   return head.every((c) => c.input.kind === "text" && c.formula === null) && (first?.input.kind !== "text" || s.cells.row(top).some((c) => isFilled(c) && c.input.kind !== "text"));
 }
 
+interface Read {
+  readonly c: Call;
+  readonly line: RangeAt;
+}
+/** What tells whether a read is one of a run, each a row longer or shorter than the one beside it: by its $, or by the others that a script wrote without any. */
+function runsOf(all: readonly Read[]): (r: Read) => boolean {
+  const likeKey = ({ c, line }: Read): string => `${c.cell.at.sheet} ${c.name} ${line.sheet} ${line.left}`;
+  const alike = Map.groupBy(all, likeKey);
+  const held = ({ c, line }: Read): boolean =>
+    c.cell.formula?.refs.some((ref) => ref.kind === "range" && ref.range.left === line.left && ref.range.top === line.top && ref.range.bottom === line.bottom && ref.absolute[0] !== ref.absolute[2]) === true;
+  const steps = (a: Read, b: Read): boolean => {
+    const [rows, columns] = [b.c.cell.at.row - a.c.cell.at.row, b.c.cell.at.col - a.c.cell.at.col];
+    const by = rows === 0 ? columns : columns === 0 ? rows : 0;
+    const [top, bottom] = [b.line.top - a.line.top, b.line.bottom - a.line.bottom];
+    return by !== 0 && ((top === 0 && bottom === by) || (bottom === 0 && top === by));
+  };
+  return (r) => held(r) || alike.get(likeKey(r))?.some((o) => steps(r, o)) === true;
+}
+
 /** `cellsOn` says cells as a person does. */
 export function partsOfLists(model: WorkbookModel, isNew: (c: CellModel) => boolean, cellsOn: (sheet: string, cells: readonly CellAt[]) => string): Finding[] {
   const places = new Places(model);
@@ -53,10 +73,13 @@ export function partsOfLists(model: WorkbookModel, isNew: (c: CellModel) => bool
     const range = arg == null ? null : places.range(inner(arg), c.t, c.cell.at);
     return range === null || (range.left !== range.right && c.name !== "VLOOKUP") ? null : { ...range, right: range.left };
   };
-  const all = callsIn(model, LOOKS).filter((c) => isNew(c.cell)).flatMap((c) => {
+  const every = callsIn(model, LOOKS).flatMap((c): Read[] => {
     const line = lineOf(c);
-    return line === null || line.bottom - line.top + 1 < LEAST ? [] : [{ c, line }];
+    return line === null ? [] : [{ c, line }];
   });
+  const fresh = every.filter(({ c, line }) => line.bottom - line.top + 1 >= LEAST && isNew(c.cell));
+  const isRunning = fresh.length === 0 ? null : runsOf(every);
+  const all = fresh.filter((r) => isRunning?.(r) !== true);
   if (all.length === 0) return [];
   // The first row that any formula reads of a column's cells, for each range that begins there.
   const begins = new Map<string, Set<number>>();
