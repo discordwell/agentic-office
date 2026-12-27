@@ -39,7 +39,7 @@ it("says nothing where every page got the new words, where a line was filled in 
 });
 
 it("says nothing of heads that differed by their capitals before", async () => {
-  const heads = (n: number): string => (n === 3 ? "6.1 Dues of The Quay" : "6.1 Dues of the quay");
+  const heads = (n: number): string => (n === 3 ? "6.1 Dues of The Slip" : "6.1 Dues of the slip");
   expect(await findings(four(heads, (n) => FOOT(3, n)), four(heads, (n) => FOOT(2, n)))).toEqual([]);
 });
 
