@@ -86,6 +86,8 @@ it.each([
   ["a rule that leaves empty rows out", colour("C2:C20", when('AND(C2&lt;&gt;"",C2&lt;TODAY())'))],
   ["empty rows taken out by a rule before it", colour("C2:C20", ['type="containsBlanks" stopIfTrue="1"', "<formula>LEN(TRIM(C2))=0</formula>"], when("C2&lt;TODAY()"))],
   ["a rule for low figures that ends with the list", colour("D2:D6", by("lessThan", "50"))],
+  ["a state that the drop-down offers and no row has yet", colour("B2:B6", by("equal", '"Opened"')) + entry("B2:B6", 'type="list"', '"Open,Opened,Closed,Late"')],
+  ["a number that no row has yet", colour("A2:A6", by("equal", '"Gig 2"'))],
   ["a rule for a state that is still to come", colour("B2:B6", by("equal", '"Overdue"'))],
   ["a list of the cells beside it in its row", entry("F2:F6", 'type="list"', "$A2:$B2")],
   ["the cells of a list held fast", entry("B2:B20", 'type="list"', "Lists!$A$2:$A$5")],

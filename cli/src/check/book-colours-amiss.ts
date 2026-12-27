@@ -116,11 +116,13 @@ function noSuchWord({ on, range, tests }: Ruled): Said | null {
     const words = [...new Set(cells.flatMap((c) => { const v = on.of(c); return v?.kind === "text" ? [v.s] : []; }))];
     const [first] = cells;
     if (first === undefined || cells.length < FEW || words.length === 0 || words.some((w) => w.toLowerCase() === to.s.toLowerCase())) continue;
-    const near = words.find((w) => isNear(w, to.s));
-    if (near !== undefined) return { why: "word", seen: `it asks for "${to.s}", and the cells of ${columnLetters(col)} say "${near}": it colours none of these`, fix: `Write "${near}" in the rule` };
     const list = validationAt(on.sheet, first.at.row, col);
     const offered = list?.type !== "list" ? [] : (list.listValues ?? listCells(on.model, on.sheet, list).flatMap((c) => { const v = valueOf(c); return v?.kind === "text" ? [v.s] : []; })).map((w) => w.trim());
-    if (offered.length > 0 && !offered.some((w) => w.toLowerCase() === to.s.toLowerCase())) return { why: "word", seen: `it asks for "${to.s}", which no cell of ${columnLetters(col)} says and their drop-down does not offer (${offered.slice(0, 6).join(", ")}): it never colours`, fix: `Ask for one of ${offered.length > 6 ? "its words" : listed(offered.map((w) => `"${w}"`))}, or offer "${to.s}" there` };
+    const isOffered = offered.some((w) => w.toLowerCase() === to.s.toLowerCase());
+    // "Zone 12" is no other spelling of "Zone 1".
+    const near = isOffered || /\d/u.test(to.s) ? undefined : words.find((w) => isNear(w, to.s));
+    if (near !== undefined) return { why: "word", seen: `it asks for "${to.s}", and the cells of ${columnLetters(col)} say "${near}": it colours none of these`, fix: `Write "${near}" in the rule` };
+    if (offered.length > 0 && !isOffered) return { why: "word", seen: `it asks for "${to.s}", which no cell of ${columnLetters(col)} says and their drop-down does not offer (${offered.slice(0, 6).join(", ")}): it never colours`, fix: `Ask for one of ${offered.length > 6 ? "its words" : listed(offered.map((w) => `"${w}"`))}, or offer "${to.s}" there` };
   }
   return null;
 }
