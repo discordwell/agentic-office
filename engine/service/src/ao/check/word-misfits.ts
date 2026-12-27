@@ -23,11 +23,14 @@ const SILENT_H = /^(?:hour|honest|honou?r|heir)/iu;
 const AN_NUMBER = /^(?:8\d*|8\d{0,2}(?:,\d{3})+|11|18|1[18](?:,\d{3})+)$/u;
 const ARTICLE = /(?<![\p{L}\p{N}.’'(&/-])(?<a>an?|An?) (?:(?<sign>[£$€]?)(?<n>\d{1,3}(?:,\d{3})+|\d+)(?=(?:\.\d+)?(?:%|-\p{L}| ?\p{L}))|(?<w>\p{L}\p{Ll}{2,}))(?![\p{Lu}])/gu;
 
+/** A name that begins as no word does, "nginx", "mkdir", and is read by its letters or in a way of its own. */
+const SPELT = /^(?!(?:[bcdfgkpst]?[hlrw]|[cpt]h[lrw]|sph|schw|gn|kn|mn|p[nst]|s[cfhkmnpqtv]|sch|sc[lr]|s[hkp][lr]|spl|str|squ|t[sz]|cz|dj|dv|kv|gj|bj|fj|hj|j|kj|qu|sj|skj|stj|tj|w[hr]|rh|ll)[aeiouy])[bcdfghjklmnpqrstvwxz]{2}/iu;
+
 /** Whether "an" goes before the number or the word; null where it may be read either way. */
 function takesAn(n: string | undefined, w: string | undefined): boolean | null {
   // "An 1100 seat hall" may be eleven hundred.
   if (n !== undefined) return /^1[18]\d\d$/u.test(n) ? null : AN_NUMBER.test(n);
-  if (w === undefined || !/[aeiouy]/iu.test(w)) return null;
+  if (w === undefined || !/[aeiouy]/iu.test(w) || SPELT.test(w)) return null;
   if (/^h/iu.test(w)) return SILENT_H.test(w) ? true : null;
   if (/^u/iu.test(w)) return AN_U.test(w) ? true : null;
   if (/^[aeio]/iu.test(w)) return NOT_AN.test(w) ? null : true;

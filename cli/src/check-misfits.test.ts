@@ -37,6 +37,7 @@ it.each<[was: string, now: string]>([
   ["We row twice: race 1 starts at the shed, and race 2 starts at the quay.", "We row twice: race 1 starts at the quay, and race 2 starts at the shed."],
   ["The boat is for a grower.", "The boat is for a user, a one-off, a European, an honest man and a unit."],
   ["The club has a 6 m boat, 12st 4lb of rope and 2 series of races.", "The club has an 8 m boat, 13st 4lb of rope and 1 series of races."],
+  ["The shed has a lock.", "The shed has an nginx box, an mkdir note, a chrome lock and a three-way valve."],
   ["Block B opens and point a is the gate.", "Block A opens and point a is the gate, with option a or b."],
   ["Il a donné 2 fois un cours.", "Il a offert 1 fois un cours."],
   ["Das Boot liegt an Steg 2 und ist neu.", "Das Boot liegt an Tischen und ist neu."],
