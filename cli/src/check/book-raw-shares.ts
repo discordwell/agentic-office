@@ -22,12 +22,12 @@ const isRaw = (n: number): boolean => Math.abs(n) > 0 && Math.abs(n) < 1 && Math
 const isDivided = ({ formula }: CellModel): boolean => formula !== null && formula.stored.includes("/") && !formula.stored.includes("100");
 const stem = (heading: string): string => heading.toLowerCase().replace(/[\d.,]+/gu, "#").replace(/\s+/gu, " ").trim();
 
-interface Under {
+export interface Under {
   readonly cell: CellModel;
   readonly heading: string;
 }
 /** The number cells of a sheet with the words that stand over their column in their block of rows. */
-function headed(sheet: SheetModel, isNumber: (c: CellModel) => boolean): Under[] {
+export function headed(sheet: SheetModel, isNumber: (c: CellModel) => boolean): Under[] {
   const block = blocksOf(sheet);
   const tops = new Map<string, string>();
   return sheet.cells.rowNumbers().flatMap((row) =>
