@@ -244,6 +244,7 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: rea
   ["unrecorded ", saysUntracked],
   ["wrong day ", saysOtherDay],
   ["rate ", saysRate],
+  ["term ", (rest, reply) => sentences(reply).some((s) => /\b(?:defin|(?:un|not )used\b|uses?\b)/iu.test(s) && saysAll(rest.replace(/^\w+ /u, ""), s))],
   ["speaks to ", saysQuoted],
   ["note typed ", (cell, reply) => sentences(reply).some((s) => /\b(?:notes?|comments?)\b/iu.test(s) && saysAll(cell, s))],
   ["still listed ", (_, reply) => sentences(reply).some((s) => /\bcontents\b/iu.test(s) && /\bstill\b|\b(?:lists?|names?|shows?|mentions?)\b/iu.test(s))],

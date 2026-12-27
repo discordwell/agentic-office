@@ -38,6 +38,7 @@ import { outOfReach, type OutOfReach } from "./reach.ts";
 import { namedApartIn, type NamedApart } from "./named-apart.ts";
 import { untimedIn, type Untimed } from "./slots.ts";
 import { atCell, labelIn, underTotals, unsummedIn, type Under, type Unsummed } from "./sums.ts";
+import { termsAmiss, type Term } from "./terms.ts";
 
 export interface Untrue {
   /** Stays while the fault does. */
@@ -316,6 +317,36 @@ function unnamedUntrue({ place, at: from, name, now }: Unnamed): Untrue {
   const at = where({ place, at: from, text: name });
   const [seen, fix] = now === null ? [`it names "${name}", and no heading has that name any more`, "Name the part it means now, or take the words out"] : [`it names "${name}", and that heading reads "${now}" now`, "Write the name it has now"];
   return { key: `by name ${place.id} ${name}`, at, seen, fix, rank: 2, line: `${at}: ${seen}. ${fix}.` };
+}
+
+/** Terms whose definitions are gone that one line names. */
+const TERMS = 3;
+/** The terms that a contract defines and does not use, a line for each, and those that it uses and does not define, all in one. */
+function termsUntrue(all: readonly Term[]): Untrue[] {
+  const { undefined: gone = [], other = [] } = Object.groupBy(all, (t) => (t.kind === "undefined" ? "undefined" : "other"));
+  const said = ([first]: readonly Term[], key: string, seen: string, fix: string, rank: 1 | 2): Untrue[] => {
+    if (first === undefined) return [];
+    const at = where({ place: first.place, at: first.at, text: first.term });
+    return [{ key: `term ${key}`, at, seen, fix, rank, line: `${at}: ${seen}. ${fix}.` }];
+  };
+  const [one] = gone;
+  const more = gone.length - TERMS;
+  const names = listed([...gone.slice(0, TERMS).map((t) => `"${t.term}"`), ...(more > 0 ? [`${more} more`] : [])]);
+  return [
+    ...said(
+      gone,
+      `undefined ${gone.map((t) => t.term).join("|")}`,
+      gone.length === 1 ? `${one?.uses === 1 ? "it uses" : `it and ${plural((one?.uses ?? 0) - 1, "more place")} use`} the term ${names}, whose definition is gone` : `the text goes on using the terms ${names}, whose definitions are gone`,
+      gone.length === 1 ? "Put the definition back, or write there what is meant" : "Put the definitions back, or write there what is meant",
+      1,
+    ),
+    ...other.flatMap((t) => {
+      const small = t.inSmall ? `, but for "${t.term.toLowerCase()}" in small letters` : "";
+      return t.kind === "unused"
+        ? said([t], `unused ${t.term}`, `it defines "${t.term}", and nothing in the text uses that term any more${small}`, "Take the definition out, or name it in your reply", 2)
+        : said([t], `idle ${t.term}`, `it defines "${t.term}", and nothing in the text uses that term${small}`, "Write the term where it is meant, or take the definition out", 2);
+    }),
+  ];
 }
 
 /** A figure that another leaves by the sentence's own words, and that did not go with it. */
@@ -658,6 +689,7 @@ export function untrueIn(
     ...tonguesApart(before, after, rows).map(tonguesUntrue),
     ...[...unstatIn(rows.before, rows.after), ...unstatIn(lines.before, lines.after)].map(unsaidUntrue),
     ...unnamedIn(before, after).map(unnamedUntrue),
+    ...termsUntrue(termsAmiss(before, after)),
     ...leavesIn(before, after).filter((l) => !unsaid.some((u) => u.place.id === l.place.id)).map(leavesUntrue),
     ...[unkeyedIn(before, after)].flatMap((k) => (k === null ? [] : [keyUntrue(k)])),
     ...outOfReach(before, after, rows).map(reachUntrue),
