@@ -16,14 +16,15 @@ const MARKS: readonly RegExp[] = [
   new RegExp(`(?<![\\p{L}\\p{N}.’'-])(?:(${SMALL})[ \\u00a0]\\1|(${FIRM})\\.?[ \\u00a0]\\2)(?![\\p{L}\\p{N}’'-])`, "giu"),
   /\p{L}\.\.(?=["”’)\]]?(?:\s|$))/gu,
   /\p{L},\s?,(?=\s)/gu,
-  /(?<=\p{L} )\(\s*\)(?=[\s.,;]|$)/gu,
+  // "openGate ()," "gate. Open ()" and "gate () {" are a program's own.
+  /(?<=\p{L} )(?<!(?:(?:[\p{Ll}\d]\p{Lu}|_)\S*|\. \p{L}+) )\(\s*\)(?=[\s.,;]|$)(?! ?\p{L}*[{=>])/gu,
   /([£€])\s?\1(?=\d)/gu,
   /\d\s?% ?per ?cent\b/giu,
 ];
 /** A word that stands twice in a row, with the word before it and the one behind. */
-const TWICE = /(?:(\S+)[ \u00a0])?(?<![\p{L}\p{N}.’'-])(\p{L}{2,})[ \u00a0]\2(?![\p{L}\p{N}’'-])([ \u00a0]?\S+)?/gu;
-/** Words that good English says twice. */
-const MEANT: ReadonlySet<string> = new Set(["had", "that", "very", "so", "no", "is", "in", "on", "do", "her", "it", "to"]);
+const TWICE = /(?:(\S+)[ \u00a0])?(?<![\p{L}\p{N}_.’'-])(\p{L}{2,})[ \u00a0]\2(?![\p{L}\p{N}_’'-])([ \u00a0]?\S+)?/gu;
+/** Words that good English says twice, and those that cells side by side hold, which a PDF's line has in a row. */
+const MEANT: ReadonlySet<string> = new Set(["had", "that", "very", "so", "no", "is", "in", "on", "do", "her", "it", "to", "yes", "true", "false", "none"]);
 
 interface Stutter {
   readonly text: string;

@@ -39,6 +39,8 @@ it("does not name words that are meant to stand twice, a field between two marks
   const field = `<w:p>${run("The rates are in a list (")}${begin(" REF Rates \\h ")}${run("Table 2")}${fld("end")}${run(").")}</w:p>`;
   expect(await said(wordFile("Slip.docx", para("They had had the slip since May, and Walla Walla is far away.") + field), letter(LET))).toEqual([]);
   expect(await said(letter("The the slip is let.", LET, "And the the gate is shut."), letter("The the slip is let."))).toEqual([]);
+  expect(await said(letter("The gate calls openSlip (), then shut_slip () and the gate. Open (), or func () { open }."), letter(LET))).toEqual([]);
+  expect(await said(letter("boat_day day Yes Yes No"), letter("boat_day Yes No"))).toEqual([]);
 });
 
 it("names them in a cell and on a slide", async () => {
