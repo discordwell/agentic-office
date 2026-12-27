@@ -59,11 +59,17 @@ function isBar([p, , e]: Placed, [on, , under]: Placed): boolean {
   return row.cells.every((c, k) => !meets(b.x + startOf(cols, k), cols[k] ?? 0, a.x, a.w) || (bodyWords(c.text) === "" && !c.hMerge && !c.vMerge));
 }
 
+/** Whether a picture is set into another, whole and at most half as wide and as high, or both are turned a little as prints on a table lie. */
+function isInset([p, , e]: Placed, [on, , under]: Placed): boolean {
+  if (p.kind !== "picture" || on.kind !== "picture" || e === undefined || under === undefined) return false;
+  return (e.turned && under.turned) || (isIn(e.box, under.box) && 2 * e.box.w <= under.box.w && 2 * e.box.h <= under.box.h);
+}
+
 function onPurpose(s: Slide, f: StillFault, two: readonly Placed[]): boolean {
   const isClear = f.seen.startsWith("it runs over ");
   if (two.some(isSign)) return isClear;
   const [back, front] = two;
-  if (back !== undefined && front !== undefined && (isBar(front, back) || (isClear && (isStamp(front) || isBadge(front, back))))) return true;
+  if (back !== undefined && front !== undefined && (isBar(front, back) || (isClear && (isStamp(front) || isBadge(front, back) || isInset(front, back))))) return true;
   if (!two.some(([p]) => p.kind === "group" || p.kind === "picture")) return false;
   const wheel = wheelOn(s);
   return wheel !== null && two.every(([p]) => apart(centre(p.box), wheel.at) <= wheel.reach);

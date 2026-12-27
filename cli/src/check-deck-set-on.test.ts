@@ -53,6 +53,15 @@ describe("ao check on pieces set on others", () => {
     for (const other of [on(1.2), on(4.2, 0.9)]) expect(await checkLines(other)).toEqual([expect.stringContaining('"Slates": it')]);
   });
 
+  it("says nothing of a small picture set into a large one, nor of prints that lie askew on one another, and names one half on another", async () => {
+    const picture = (name: string, at: At): GPiece => ({ kind: "picture", name, alt: name, box: box(...at), media: 0 });
+    const two = (second: At): Uint8Array => deck(picture("Quay", [1, 2, 6, 4]), picture("Rail", second));
+    const askew = (bytes: Uint8Array): Uint8Array => partsRewritten(bytes, (d) => d.slides.map((x) => x.part), (x) => x.replace(/(<p:pic>[^]*?<a:xfrm)>/gu, '$1 rot="240000">'));
+    expect(await checkLines(two([4.6, 4.4, 2.2, 1.5]))).toEqual([]);
+    expect(await checkLines(askew(two([5, 2.6, 6, 3.6])))).toEqual([]);
+    for (const at of [[5, 2.6, 6, 3.6], [1.2, 2.2, 5.6, 3.6]] as const) expect(await checkLines(two(at))).toEqual([expect.stringContaining('it runs over the picture "Quay"')]);
+  });
+
   it("says nothing of an arrow that passes the end of a word in a wider box, and names one that runs through the word", async () => {
     const between = (x: number, text = "by hand"): Uint8Array =>
       deck(card("Quay", "Quay", [x - 1, 2, 2, 0.6]), card("Loft", "Loft", [x - 1, 5, 2, 0.6]), { kind: "connector", name: "Way", from: "Quay", to: "Loft", sites: [2, 0], box: box(x, 2.6, 0, 2.4) }, words("Said", text, [3, 3.6, 3, 0.4]));
