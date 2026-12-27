@@ -23,10 +23,12 @@ interface Defined {
   readonly isOwn: boolean;
 }
 
-const MEANS = String.raw`(?:means?|shall mean|will mean|has the meaning|have the meanings?|shall have the meaning|refers? to|includes?)(?!\p{L})`;
+const SURELY = String.raw`means?|shall mean|will mean|has the meaning|have the meanings?|shall have the meaning`;
+const MEANS = String.raw`(?:${SURELY}|refers? to|includes?)(?!\p{L})`;
 const NAME = String.raw`\p{Lu}[\p{L}\p{N}'’&/-]*(?:[ \u00A0](?:(?:of|and|the|for|to|in)[ \u00A0])?\p{Lu}[\p{L}\p{N}'’&/-]*){0,4}`;
 const QUOTED = new RegExp(String.raw`^[\s*]*["“„](${NAME})["”“]\s*(?:\([^()]*\)\s*)?${MEANS}`, "du");
-const BARE = new RegExp(String.raw`^[\s*]*(${NAME}):?\s+${MEANS}`, "du");
+/** A term without its marks: "Training includes a day afloat" is a sentence like any other. */
+const BARE = new RegExp(String.raw`^[\s*]*(${NAME}):?\s+(?:${SURELY})(?!\p{L})`, "du");
 const PASSING = new RegExp(String.raw`\((?:(?:the|each|an?|together|collectively|hereinafter|jointly)[ ,]+)*["“„](${NAME})["”“](?:[ ,]+(?:or|and)[ ,]+(?:the )?["“„][^"”“]+["”“])?\)`, "dgu");
 const ALONE = new RegExp(String.raw`^\s*["“„]?(${NAME})["”“]?\s*:?\s*$`, "u");
 
