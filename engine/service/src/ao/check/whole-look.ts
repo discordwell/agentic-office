@@ -44,7 +44,7 @@ export const wholeLook = (at: string, turned: readonly string[]): Finding[] =>
     ? []
     : [
         {
-          ...{ key: `whole look ${turned.join("|")}`, at, rank: 1 },
+          ...{ key: `whole look ${turned.join("|")}`, at, rank: 1, turned },
           seen: `its look as a whole is another now: ${turned.join(", ")}`,
           fix: "Where nobody asked for that, make the changes in a copy of the file as it was, or set each as it was",
         },

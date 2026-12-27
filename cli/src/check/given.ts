@@ -83,9 +83,24 @@ function namesPaper(asked: string, paper: string): boolean {
   ].some((r) => r.test(asked));
 }
 
-/** Whether a finding tells only what the request gave: typed numbers, 12% as 12 or as 0.12, or another paper. */
-export function isGivenIn(asked: string, { typed = [], paper }: Finding): boolean {
+/** What a look that turned as a whole is said to have changed, each with the words by which a request asks for it. */
+const LOOKS: readonly (readonly [turned: RegExp, asked: RegExp])[] = [
+  [/^margins /u, /\bmargins?\b/iu],
+  [/^text in /u, /\b(?:type|fonts?|typefaces?|print|lettering|letters|text size|\d+ ?-?(?:pt|points?))\b/iu],
+  [/^line spacing /u, /\b(?:spacing|spaced)\b/iu],
+];
+/** What asks for a look to stay. */
+const KEEPS = /\b(?:keep|keeps|same|leave|unchanged|match(?:es|ing)?|as (?:it|they) (?:is|are|was|were)|(?:don['’]?t|do not|without) chang\p{L}*)\b/iu;
+/** Whether a request asks for each part of a look that turned as a whole: big type, wide margins. */
+function asksFor(asked: string, turned: readonly string[]): boolean {
+  const wishes = asked.split(/(?<=[.!?;])\s|\n/u).filter((t) => !KEEPS.test(t)).join("\n");
+  return turned.every((t) => LOOKS.some(([is, words]) => is.test(t) && words.test(wishes)));
+}
+
+/** Whether a finding tells only what the request gave: typed numbers, 12% as 12 or as 0.12, another paper, or a look of its own. */
+export function isGivenIn(asked: string, { typed = [], paper, turned }: Finding): boolean {
   if (paper !== undefined) return namesPaper(asked, paper);
+  if (turned !== undefined) return asksFor(asked, turned);
   const numbers = typed.length === 0 ? [] : numbersIn(asked);
   return typed.length > 0 && typed.every((n) => numbers.some((x) => [x, x / 100].some((v) => Math.abs(v - Math.abs(n)) < 1e-9)));
 }

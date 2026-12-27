@@ -16,7 +16,7 @@ import { pagesOf } from "./testing/pdf-pages.ts";
 import { formOf } from "./testing/pdf-form.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
-import { editMain, wordFile, wordFileWithNotes } from "./testing/word.ts";
+import { editMain, editStyles, wordFile, wordFileWithNotes } from "./testing/word.ts";
 import { builtAo } from "./testing/built.ts";
 
 const HOOKS = join(import.meta.dirname, "../../plugin/hooks");
@@ -609,6 +609,23 @@ describe("what the person changes after a turn's end", () => {
     request("Tidy the other letter so that it stays on one A4 page.");
     onLetter(file);
     expect(stop().text).toContain("its look as a whole is another now: Letter pages (A4 before)");
+  }, SLOW);
+
+  it("says nothing of a look that the request asked for, and names one where it asked for the old one", () => {
+    const second = join(work, "Lettings, the west side.docx");
+    const start = (at: string): void => copyFileSync(wordFile("Lettings.docx", FIRST + LAST, HEAD, "Lettings"), at);
+    const anew = (at: string): void => {
+      start(at);
+      editMain(at, (xml) => xml.replace(/w:right="\d+"/u, 'w:right="2268"').replace(/w:left="\d+"/u, 'w:left="2268"'));
+      editStyles(at, (xml) => xml.replace("</cp:", '<dcterms:created xmlns:dcterms="http://purl.org/dc/terms/">2031-05-04T17:30:00Z</dcterms:created></cp:'), "/docProps/core.xml");
+    };
+    for (const at of [file, second]) start(at);
+    request("I read this one out at the gate: give it big type and wide margins. Keep the words.");
+    anew(file);
+    expect(stop()).toEqual(QUIET);
+    request("Put the day in the one for the west side, and keep its type and its margins as they are.");
+    anew(second);
+    expect(stop().text).toContain("its look as a whole is another now: margins of 2.5/4/2.5/4 cm");
   }, SLOW);
 
   it("says nothing of a typed number in a formula's place that the request gave", () => {
