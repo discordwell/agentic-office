@@ -77,6 +77,17 @@ describe("ao check on pieces that stand on one another", () => {
     expect(await discs(3, 0.5, 0)).toEqual([expect.stringMatching(/^- slide 1, .*"1": it hides words of the rectangle "Six, eight and ten in the morning"/u)]);
   });
 
+  it("leaves a small disc with a number on the edge of a box, and names one that hides the box's words", async () => {
+    const disc = (x: number, y: number, side = 0.28): Promise<string[]> =>
+      findings(deck([
+        { ...card("Loft", 3, 1, "Six, eight and ten"), box: box(1, 3, 3, 1) },
+        { ...{ kind: "shape", name: "Step", geom: "ellipse", fill: { rgb: "C55A11" }, box: box(x, y, side, side) }, body: { paras: [{ runs: [{ text: "1", size: 9, color: LIGHT }], align: "ctr" }], anchor: "ctr" } },
+      ]));
+    expect(await disc(2.4, 3.86)).toEqual([]);
+    expect(await disc(1.3, 2.95)).toEqual([expect.stringMatching(/^- slide 1, oval "1": it hides words of the rectangle "Six, eight and ten"/u)]);
+    expect(await disc(2.4, 3.7, 0.6)).toEqual([expect.stringMatching(/^- slide 1, oval "1": it runs over the rectangle "Six, eight and ten"/u)]);
+  });
+
   it("leaves cards that take one another's place by clicks, and names them where they are all seen at once", async () => {
     const cards = [card("First", 2, 1.5, "Before the bridge opened"), card("Then", 2, 1.5, "While it was mended")];
     expect(await findings(deck(cards, [{ piece: "First", by: "piece" }, { piece: "Then", by: "piece" }]))).toEqual([]);

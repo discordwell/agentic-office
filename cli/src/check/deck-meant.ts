@@ -89,6 +89,16 @@ function isPattern(front: Piece, back: Piece, all: readonly Piece[]): boolean {
   });
 }
 
+/** The most a disc that marks a point measures, 0.32 in, and the letters it holds. */
+const DISC = 292_608;
+const SIGNS = 3;
+/** Whether a small disc with a number or none stands on an edge over none of the words there, as a step's or a line's end is marked. */
+const isMark = (front: Piece, back: Piece): boolean =>
+  front.model.geometry === "ellipse" &&
+  Math.max(front.extent.box.w, front.extent.box.h) <= DISC &&
+  wordsIn(front.model).trim().length <= SIGNS &&
+  !letters(back).some((l) => meet(l, front.extent.box));
+
 /** Whether a filled shape stands across an edge of what is behind it, over none of its words, as a row of others like it does: parts that join two layers. */
 function inRow(front: Piece, back: Piece, all: readonly Piece[]): boolean {
   const { box: b } = back.extent;
@@ -125,7 +135,7 @@ function pairMeant(d: DrawnDeck, s: Slide, front: string, back: string): boolean
   const all = leaves(s.fit, []);
   const ways = (p: Piece): Piece[] => [p, ...inOwnFace(s, p)];
   const clear = (x: Piece, y: Piece): boolean => ways(x).some((v) => ways(y).some((w) => seen(v, w, d.ink) === false));
-  return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => clear(x, y) || isPattern(x, y, all) || inRow(x, y, all)));
+  return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => clear(x, y) || isMark(x, y) || isPattern(x, y, all) || inRow(x, y, all)));
 }
 
 /** What a layout's shape fills of its box, as a wedge does in a corner; null where that is all of it, or not known. */
