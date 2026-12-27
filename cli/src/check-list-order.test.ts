@@ -57,3 +57,11 @@ it("takes the lines of a program's data in quotes for no words with a meaning", 
   expect(await said(data(...quoted(': "by the quay",', ...BOATS, "Gannet")), data(...quoted(': "by the quay",', ...BOATS)))).toEqual([]);
   expect(await said(data(...quoted(": the one by the quay.", ...BOATS, "Gannet")), data(...quoted(": the one by the quay.", ...BOATS)))).toEqual(['- the text: "Gannet" is put after "Wren" in a list that was in the order of the alphabet. Put it before "Heron".']);
 });
+
+it("says nothing of rows under a table of names that are a part of their own, and names two that are not", async () => {
+  const table = (...rows: readonly (readonly [string, string])[]): string =>
+    wordFile("Crews.docx", `${para("Who rows this year")}<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>${[["Name", "Place"] as const, ...rows].map((r) => `<w:tr>${r.map((c) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${para(c)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>${para("Boats go out at nine.")}`);
+  const crew = ["Berg, Tove", "Lind, Marta", "Ode, Ines", "Strand, Per", "Teal, Ann", "Wren, Karl"].map((name, k) => [name, k % 2 === 0 ? "Bow" : "Stroke"] as const);
+  expect(await said(table(...crew, ["Alder, Siri", "Substitute"], ["Quill, Jon", "Substitute"]), table(...crew))).toEqual([]);
+  expect(await said(table(...crew, ["Alder, Siri", "Bow"], ["Quill, Jon", "Stroke"]), table(...crew))).toEqual([expect.stringContaining('"Alder, Siri" is put after "Wren, Karl"')]);
+});
