@@ -40,6 +40,7 @@ it("does not name words that are meant to stand twice, a field between two marks
   expect(await said(wordFile("Slip.docx", para("They had had the slip since May, and Walla Walla is far away.") + field), letter(LET))).toEqual([]);
   expect(await said(letter("The the slip is let.", LET, "And the the gate is shut."), letter("The the slip is let."))).toEqual([]);
   expect(await said(letter("The gate calls openSlip (), then shut_slip () and the gate. Open (), or func () { open }."), letter(LET))).toEqual([]);
+  expect(await said(letter("Write each as [XX, , depth, 4 m] in the list."), letter(LET))).toEqual([]);
   expect(await said(letter("boat_day day Yes Yes No"), letter("boat_day Yes No"))).toEqual([]);
 });
 

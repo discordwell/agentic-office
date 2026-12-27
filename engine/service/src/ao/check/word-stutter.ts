@@ -15,7 +15,8 @@ const FIRM = "Ltd|Limited|Inc|LLC|LLP|plc|GmbH";
 const MARKS: readonly RegExp[] = [
   new RegExp(`(?<![\\p{L}\\p{N}.’'-])(?:(${SMALL})[ \\u00a0]\\1|(${FIRM})\\.?[ \\u00a0]\\2)(?![\\p{L}\\p{N}’'-])`, "giu"),
   /\p{L}\.\.(?=["”’)\]]?(?:\s|$))/gu,
-  /\p{L},\s?,(?=\s)/gu,
+  // In "[XX, , depth, 4 m]" a code leaves one of its places empty.
+  /\p{L},\s?,(?=\s)(?![^[\]]*\])/gu,
   // "openGate ()," "gate. Open ()" and "gate () {" are a program's own.
   /(?<=\p{L} )(?<!(?:(?:[\p{Ll}\d]\p{Lu}|_)\S*|\. \p{L}+) )\(\s*\)(?=[\s.,;]|$)(?! ?\p{L}*[{=>])/gu,
   /([£€])\s?\1(?=\d)/gu,
