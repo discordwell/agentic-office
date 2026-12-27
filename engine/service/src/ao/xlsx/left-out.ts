@@ -62,21 +62,28 @@ const inRows = (a: Area, row: number): boolean => row >= a.top && row <= a.botto
 const overlapCols = (a: Area, b: Area): boolean => a.left <= b.right && b.left <= a.right;
 const overlap = (a: Area, b: Area): boolean => a.top <= b.bottom && b.top <= a.bottom && overlapCols(a, b);
 
+/** The first and the last of the filled cells side by side in a row that `a`'s columns are among. */
+function blockOf(on: SheetModel, a: Area, row: number): readonly [left: number, right: number] {
+  let [left, right] = [a.left, a.right];
+  while (left > 1 && isFilled(on.cells.get(row, left - 1))) left--;
+  while (isFilled(on.cells.get(row, right + 1))) right++;
+  return [left, right];
+}
+
 /** Two rows hold values of the same kinds in the cells side by side that `a`'s columns are among. */
 function alike(on: SheetModel, a: Area, row: number, other: number): boolean {
   const kind = (r: number, col: number): string | null => {
     const c = on.cells.get(r, col);
     return isFilled(c) ? (c.input.kind === "text" ? "text" : "value") : null;
   };
-  let [left, right] = [a.left, a.right];
-  while (left > 1 && kind(row, left - 1) !== null) left--;
-  while (kind(row, right + 1) !== null) right++;
+  const [left, right] = blockOf(on, a, row);
   for (let col = left; col <= right; col++) if (kind(row, col) !== kind(other, col)) return false;
   return true;
 }
 
 /** The rows one sheet's part of a save adds: those it inserted, and by row the columns of empty cells it filled. */
 class Added {
+  readonly #before: SheetModel;
   readonly #sheet: SheetModel;
   /** The row or column a line of the saved sheet was before the save; null for a new one. */
   readonly #was: (n: number, axis: "rows" | "cols") => number | null;
@@ -85,6 +92,7 @@ class Added {
   constructor(was: SheetModel, sheet: SheetModel, edits: readonly SheetEdit[]) {
     const moves = edits.filter((e) => e.kind === "insert" || e.kind === "delete");
     const known = new Map<string, number | null>();
+    this.#before = was;
     this.#sheet = sheet;
     this.#was = (n, axis) => {
       const key = `${axis}${n}`;
@@ -103,6 +111,12 @@ class Added {
 
   inserted(row: number): boolean {
     return row >= 1 && this.#was(row, "rows") === null;
+  }
+
+  /** The row was there and held a number in the range's columns. */
+  stood(row: number, { area }: Reads): boolean {
+    const old = this.#was(row, "rows");
+    return old !== null && this.#before.cells.row(old).some((c) => c.at.col >= area.left && c.at.col <= area.right && c.input.kind === "number");
   }
 
   /** The row is new and holds, in the range's columns, a cell its formula would take in. */
@@ -134,18 +148,25 @@ function windowed(r: Reads, on: SheetModel, first: number, last: number): boolea
   return row === r.area.bottom || same(row - 1) || same(row + 1);
 }
 
+/** Whether all that the row under a range holds stands beside the cells of its last row that lie next to one another: it is a row of another list there. */
+function isBesideOnly(on: SheetModel, row: number, a: Area): boolean {
+  const held = on.cells.row(row).filter(isFilled);
+  const [left, right] = blockOf(on, a, a.bottom);
+  return held.length > 0 && held.every((c) => c.at.col < left || c.at.col > right);
+}
+
 /** The new rows right under or right above the range that it leaves out, or null. */
 function besides(r: Reads, side: "under" | "above", added: Added, on: SheetModel, lists: readonly Region[]): LeftOut | null {
   const step = side === "under" ? 1 : -1;
   const next = side === "under" ? r.area.bottom + 1 : r.area.top - 1;
   const list = lists.find((g) => overlap(g.range, r.area));
   const holds = (row: number): boolean =>
-    added.figures(row, r) && totalAbove(on, row) === null && !labelsTotal(on, row, list?.range ?? r.area);
+    row !== list?.headerRow && added.figures(row, r) && totalAbove(on, row) === null && !labelsTotal(on, row, list?.range ?? r.area);
   let end = next;
   while (holds(end)) end += step;
   if (end === next) {
     // Rows put in under a range with no figure yet are for one; with figures further down they head a section of it.
-    if (side === "above" || !added.inserted(next) || totalAbove(on, next) !== null) return null;
+    if (side === "above" || !added.inserted(next) || totalAbove(on, next) !== null || isBesideOnly(on, next, r.area)) return null;
     while (added.inserted(end) && !added.figures(end, r)) end += step;
     if (added.inserted(end)) return null;
   }
@@ -209,11 +230,17 @@ export interface RowsLeftOut {
 }
 
 /** Each run of new rows of `on` that formulas leave out, by row. */
-function sheetRuns(after: WorkbookModel, on: SheetModel, added: Added, wrote: (r: Reads) => boolean): RowsLeftOut[] {
+function sheetRuns(before: WorkbookModel, after: WorkbookModel, on: SheetModel, added: Added, wrote: (r: Reads) => boolean): RowsLeftOut[] {
   const all = readsOf(after, on);
   const lists = regionsOf(on, after);
+  const read = new Map(before.sheets.map((s) => [s.key, s] as const));
+  /** The formula stood there before and left out the same row, with other figures in it. */
+  const leftBefore = ({ reads, side, first, last }: LeftOut): boolean => {
+    const { sheet, cell, formula } = reads;
+    return read.get(sheet.key)?.cells.get(cell.at.row, cell.at.col)?.formula?.stored === formula.stored && added.stood(side === "under" ? first : last, reads);
+  };
   const out = all.filter((r) => !wrote(r)).flatMap((r) =>
-    (["under", "above"] as const).flatMap((side) => besides(r, side, added, on, lists) ?? []),
+    (["under", "above"] as const).flatMap((side) => besides(r, side, added, on, lists) ?? []).filter((x) => !leftBefore(x)),
   );
   // One answer for each run and the columns read: a list may have a share of its total on every row.
   const known = new Map<string, Reads[]>();
@@ -295,6 +322,6 @@ export function rowsLeftOut(
     const was = before.sheets.find((x) => x.key === s.key);
     const mine = of(s);
     const adds = mine.some((e) => e.kind === "set" || e.kind === "fill" || (e.kind === "insert" && e.axis === "rows"));
-    return was === undefined || s.kind !== "worksheet" || !adds ? [] : sheetRuns(after, s, new Added(was, s, mine), wrote);
+    return was === undefined || s.kind !== "worksheet" || !adds ? [] : sheetRuns(before, after, s, new Added(was, s, mine), wrote);
   });
 }

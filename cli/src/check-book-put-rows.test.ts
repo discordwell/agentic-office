@@ -174,3 +174,30 @@ it("names new rows that stand hidden in the list, and none where a filter or a f
   expect(await named(hiding(7, [4, 5, 6, 7, 8]), hiding(5, [4, 5, 6]))).toEqual([]);
   expect(await named(hiding(7, [2, 8], '<autoFilter ref="A1:D8"/>'), hiding(5, [2], '<autoFilter ref="A1:D6"/>'))).toEqual([]);
 });
+
+/** Sheet "Loads": a table of loads with each one's share of all, in E, and beside it, after an empty column, a list of `places`. */
+function loads(places: readonly string[], years: readonly number[] = []): string {
+  const s = new XSheet("Loads");
+  s.cols.push({ min: 1, max: 8, width: 16 });
+  s.line(1, 1, [{ v: "Load" }, ...(years.length === 0 ? [{ v: "Tonnes" }, { v: "Share" }] : years.map((v) => ({ v })))]);
+  ["Gravel", "Rope", "Coal", "Salt"].forEach((load, k) => s.line(k + 2, 1, [{ v: load }, ...(years.length === 0 ? [{ v: 10 + k }, { f: `B${k + 2}/SUM($B$2:$B$5)`, v: 0.2 }] : years.map((y) => ({ v: y - 2000 + 7 * k })))]));
+  if (years.length === 0) s.line(7, 1, [{ v: "Weighed on the jetty" }]);
+  places.forEach((p, k) => s.put(k + 2, 5, { v: `Place ${p}` }));
+  const all = new XSheet("Year");
+  all.line(1, 1, [{ v: "Salt" }, { f: years.length === 0 ? 'SUMIF(Loads!$A$2:$A$5,"Salt",Loads!$B$2:$B$5)' : "SUM(Loads!D2:D3)/SUM(Loads!D4:D5)", v: 1 }]);
+  return bookFile("Loads.xlsx", [s, all]);
+}
+const read = async (now: string, old: string): Promise<string[]> => {
+  const { text } = await runAo(["check", now, "--against", old], { PATH: "" });
+  return text.split("\n").filter((l) => /total|leaves? (?:it|them) out|read other cells/u.test(l));
+};
+
+it("knows the rows of a table by its own words where a list beside it moved down", async () => {
+  const PLACES = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
+  expect(await read(loads(["new", ...PLACES]), loads(PLACES))).toEqual([]);
+  expect(await read(loads(PLACES.toSpliced(3, 0, "new")), loads(PLACES))).toEqual([]);
+});
+
+it("says nothing of a heading over a range, nor of what a formula left out before, where the years of a table moved on by one", async () => {
+  expect(await read(loads([], [2019, 2020, 2021, 2022]), loads([], [2018, 2019, 2020]))).toEqual([]);
+});

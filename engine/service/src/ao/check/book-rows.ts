@@ -100,9 +100,36 @@ function rowsHolding(was: SheetModel, s: SheetModel, cols: Columns): (r: number)
   };
 }
 
+/** How many cells of a column hold the same, worked out once a column. */
+function timesIn(s: SheetModel): (col: number, sign: string) => number {
+  const columns = new Map<number, Map<string, number>>();
+  return (col, sign) => {
+    const by = columns.get(col) ?? new Map<string, number>();
+    if (!columns.has(col)) {
+      for (const r of s.cells.rowNumbers()) {
+        const cell = s.cells.get(r, col);
+        if (cell !== undefined) by.set(signOf(cell), (by.get(signOf(cell)) ?? 0) + 1);
+      }
+      columns.set(col, by);
+    }
+    return by.get(sign) ?? 0;
+  };
+}
+/** Whether a row still has a text that no other cell of its column holds, before or now: it is the row it was, whatever moved beside it. */
+function standing(was: SheetModel, now: SheetModel, cols: Columns): (r: number) => boolean {
+  const [had, has] = [timesIn(was), timesIn(now)];
+  return (r) =>
+    was.cells.row(r).some((c) => {
+      const to = cols === null ? c.at.col : cols.get(c.at.col);
+      const sign = signOf(c);
+      const is = to === undefined ? undefined : now.cells.get(r, to);
+      return to !== undefined && c.input.kind === "text" && sign !== "" && sign !== "=" && is !== undefined && signOf(is) === sign && had(c.at.col, sign) === 1 && has(to, sign) === 1;
+    });
+}
+
 /** The rows without a like one that stand elsewhere between those with one, with more than they held: each with the one row that holds it all, and none where another such row held it all too. */
 function movedAndGrown(was: SheetModel, now: SheetModel, old: readonly number[], like: ReadonlyMap<number, number>, cols: Columns): [number, number][] {
-  const [holding, held] = [rowsHolding(was, now, cols), rowsHolding(was, was, null)];
+  const [holding, held, isStill] = [rowsHolding(was, now, cols), rowsHolding(was, was, null), standing(was, now, cols)];
   const below = new Map<number, number>();
   let next = Infinity;
   for (const r of old.toReversed()) {
@@ -114,7 +141,7 @@ function movedAndGrown(was: SheetModel, now: SheetModel, old: readonly number[],
   for (const r of old) {
     const to = like.get(r);
     if (to === undefined) {
-      const [one, ...others] = holding(r).filter((n) => n > above && n < (below.get(r) ?? Infinity));
+      const [one, ...others] = holding(r).filter((n) => n > above && n < (below.get(r) ?? Infinity) && (n === r || !isStill(n)));
       if (one === undefined || others.length > 0 || held(r).some((q) => q !== r && !like.has(q))) continue;
       out.push([r, one]);
       above = one;
