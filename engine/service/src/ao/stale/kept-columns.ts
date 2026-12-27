@@ -8,6 +8,7 @@ import { agesUnkept, balanceUnkept, placesUnkept, twinsUnkept } from "./kept-row
 import { duesUnkept, runsUnkept } from "./kept-runs.ts";
 import type { Place } from "./places.ts";
 import { momentsIn, orderIn } from "./spans.ts";
+import { isApart, labelIn } from "./sums.ts";
 import { cellOf, newOf, underSaid, type Table } from "./table-columns.ts";
 
 export interface ColumnOff {
@@ -29,16 +30,25 @@ const STORE = 2000;
 const TOTAL = /^(?:(?:grand |sub)?totals?|sum|all|gesamt|summe|total général)(?!\p{L})/iu;
 const isTotal = (p: Place): boolean => (p.cells ?? []).some((c) => TOTAL.test(c.trim()));
 
-/** The rows of a list, up to its total: what stands under one, last year's or a rest, is no row of it. */
-const listed = (rows: readonly Place[]): Place[] => {
-  const total = rows.findIndex(isTotal);
-  return total > 0 ? rows.slice(0, total) : rows.filter((p) => !isTotal(p));
-};
+/** The rows of the file as it was, by which a new one is known, and those of them that were totals. */
+interface Stood {
+  readonly ids: ReadonlySet<string>;
+  readonly totals: ReadonlySet<string>;
+}
+const stoodIn = (rows: readonly Place[]): Stood => ({ ids: new Set(rows.map((p) => p.id)), totals: new Set(rows.filter(isTotal).map((p) => p.id)) });
+
+/** The rows of a list, up to its total: what stands under one, last year's or a rest, is no row of it, nor is a new subtotal or "of which …". */
+function listed(rows: readonly Place[], stood: Stood | null): Place[] {
+  const old = rows.findIndex((p) => stood?.totals.has(p.id) === true);
+  const total = old > 0 ? old : rows.findIndex(isTotal);
+  const own = total > 0 ? rows.slice(0, total) : rows.filter((p) => !isTotal(p));
+  return own.filter((p) => stood === null || stood.ids.has(p.id) || !isApart(labelIn(p)));
+}
 
 /** The tables of a file, each with the names over its columns and its rows but those of totals. */
-function tablesIn(rows: readonly Place[]): Table[] {
+function tablesIn(rows: readonly Place[], stood: Stood | null = null): Table[] {
   const all = Map.groupBy(rows.filter((p) => p.cells !== undefined && p.table !== undefined && p.drawn === undefined), (p) => p.table ?? "");
-  return [...all.values()].flatMap(([head, ...body]) => (head === undefined || body.length < 2 || body.length > STORE ? [] : [{ heads: (head.cells ?? []).map((c) => c.trim()), body: listed(body) }]));
+  return [...all.values()].flatMap(([head, ...body]) => (head === undefined || body.length < 2 || body.length > STORE ? [] : [{ heads: (head.cells ?? []).map((c) => c.trim()), body: listed(body, stood) }]));
 }
 
 const PERCENT = /^(\d{1,3}(?:[.,]\d+)?)[ \u00a0]?%$/u;
@@ -167,13 +177,13 @@ function chartsOff(before: readonly Place[], after: readonly Place[]): ColumnOff
 
 export function columnsOff(before: readonly Place[], after: readonly Place[]): ColumnOff[] {
   const olds = tablesIn(before);
-  return [...chartsOff(before, after), ...(olds.length === 0 ? [] : tablesOff(olds, after))];
+  return [...chartsOff(before, after), ...(olds.length === 0 ? [] : tablesOff(olds, tablesIn(after, stoodIn(before))))];
 }
 /** Whether a table is another written anew in some of its columns, so that no row is known by its words: as many rows, one column the same in all of them. */
 const isLike = (was: Table, now: Table): boolean =>
   was.heads.length === now.heads.length && was.body.length === now.body.length && now.heads.some((_, k) => now.body.every((p, n) => ((old) => old !== undefined && cellOf(p, k) !== "" && cellOf(old, k) === cellOf(p, k))(was.body[n])));
-function tablesOff(olds: readonly Table[], after: readonly Place[]): ColumnOff[] {
-  return tablesIn(after).flatMap((now): ColumnOff[] => {
+function tablesOff(olds: readonly Table[], news: readonly Table[]): ColumnOff[] {
+  return news.flatMap((now): ColumnOff[] => {
     const ids = new Set(now.body.map((p) => p.id));
     const was = olds.find((t) => t.body.filter((p) => ids.has(p.id)).length * 2 > Math.min(t.body.length, now.body.length));
     if (was === undefined) return olds.filter((t) => isLike(t, now)).slice(0, 1).flatMap((t) => twinsUnkept(t, now));

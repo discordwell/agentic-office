@@ -105,6 +105,11 @@ function isProof(even: readonly Column[]): boolean {
   return own.reduce((n, of) => n + digitsIn(of.shown), 0) >= LONG && (own.length > 1 || own.some((of) => of.count >= MANY));
 }
 
+/** Rows among those of a total that it does not add: a part of the row above, or what is told beside them. */
+const APART = /^\P{L}*(?:of which|of (?:these|them)|thereof|including|incl\.?|average|mean|median|davon|darunter|hvorav|dont|di cui|waarvan|varav|heraf|herav|w tym)(?!\p{L})|(?<!\p{L})(?:optional|not (?:included|counted|in the total))(?!\p{L})/iu;
+/** Whether a row's label says that no total adds it: a subtotal, "of which hull paint", "Rail (optional)". */
+export const isApart = (label: string): boolean => TOTAL.test(label) || APART.test(label);
+
 /** The figures of a table's rows, each read once: null for words, 0 for an empty cell. */
 const figuresOf = (rows: readonly Place[]): (number | null)[][] =>
   rows.length > LIST ? [] : rows.map((r) => (r.cells ?? []).map((c) => (c.trim() === "" ? 0 : amount(c))));
@@ -162,9 +167,6 @@ export function sumsIn(rows: readonly Place[]): Sum[] {
 /** Where one cell of a row is. */
 export const atCell = (p: Place, column: number): string => p.ats?.[column] ?? p.at;
 
-/** A row that is a part of the one over it, "of which from the young", which that one has counted. */
-const OF_WHICH = /^\P{L}*(?:of which|davon|dont|di cui|waarvan|varav|heraf|herav|w tym)(?!\p{L})/iu;
-
 /** Each total of a table that gave its sum before and does not now, by its place now. */
 export function unsummedIn(before: readonly Place[], after: readonly Place[]): Unsummed[] {
   const now = rowsOf(after);
@@ -182,7 +184,7 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
       const above = is.slice(0, first).findLastIndex((r) => had.has(r.id));
       const top = amount(is[above]?.cells?.[s.column]) === null ? above + 1 : first;
       const all = is.slice(top, at).filter((r) => amount(r.cells?.[s.column]) !== null);
-      const rows = all.filter((r) => had.has(r.id) || !OF_WHICH.test(labelIn(r)));
+      const rows = all.filter((r) => had.has(r.id) || !isApart(labelIn(r)));
       const unread = is
         .slice(top, at)
         .some((r) => (r.cells?.[s.column] ?? "").trim() !== "" && amount(r.cells?.[s.column]) === null);

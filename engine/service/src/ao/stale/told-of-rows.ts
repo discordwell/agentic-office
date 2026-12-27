@@ -4,7 +4,7 @@
 // what was so once.
 import { digitsLike, figuresIn, halfOf, missOf, sameFigure, stem, worthOf, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
-import { amount, cents, digitsIn, OFF } from "./sums.ts";
+import { amount, cents, digitsIn, isApart, labelIn, OFF } from "./sums.ts";
 
 export interface ToldOf {
   readonly kind: "total" | "ratio" | "order" | "change" | "points" | "period";
@@ -48,12 +48,15 @@ function columnOf(id: string, head: string, names: readonly string[], cells: rea
   return [{ id, isChart, head: head.replace(/\s*¶\s*/gu, " ").trim(), names: names.map((n) => n.trim()), cells: cells.map((c) => c.trim()), values: figures.map((f) => Number(f?.n ?? 0)), unit: figures[0]?.unit ?? null, miss: Math.min(...figures.map((f) => (f === null ? 0 : halfOf(f)))), total }];
 }
 
-/** The columns of figures of each table, up to its total, and the series of each chart. */
-function columnsIn(places: readonly Place[], rows: readonly Place[]): Column[] {
+/** The columns of figures of each table, up to its total and less the new rows that no total adds, and the series of each chart. */
+function columnsIn(places: readonly Place[], rows: readonly Place[], had?: ReadonlySet<string>): Column[] {
   const tables = Map.groupBy(rows.filter((p) => p.cells !== undefined && p.table !== undefined && p.drawn === undefined), (p) => p.table ?? "");
   const own = [...tables].flatMap(([table, [head, ...rest]]) => {
-    const total = rest.findIndex((p) => (p.cells ?? []).some((c) => TOTAL.test(c)));
-    const body = total < 0 ? rest : rest.slice(0, total);
+    const isTotal = (p: Place): boolean => (p.cells ?? []).some((c) => TOTAL.test(c));
+    // A subtotal put in over the total that stood ends no column.
+    const stood = rest.findIndex((p) => had?.has(p.id) === true && isTotal(p));
+    const total = stood < 0 ? rest.findIndex(isTotal) : stood;
+    const body = (total < 0 ? rest : rest.slice(0, total)).filter((p) => had?.has(p.id) !== false || !isApart(labelIn(p)));
     return (head?.cells ?? []).flatMap((h, k) => (k === 0 ? [] : columnOf(`${table}|${k}`, h, body.map((p) => p.cells?.[0] ?? ""), body.map((p) => p.cells?.[k] ?? ""), false, amount(rest[total]?.cells?.[k]))));
   });
   const charts = places.flatMap((p) => (p.drawn === undefined ? [] : columnOf(p.id, p.cells?.[0] ?? "", p.drawn, (p.cells ?? []).slice(1), true)));
@@ -259,7 +262,7 @@ function pointsApart(before: readonly Place[], after: readonly Place[]): ToldOf[
 }
 
 export function toldOfRows(before: readonly Place[], after: readonly Place[], rows: { readonly before: readonly Place[]; readonly after: readonly Place[] }): ToldOf[] {
-  const [olds, news] = [columnsIn(before, rows.before), columnsIn(after, rows.after)];
+  const [olds, news] = [columnsIn(before, rows.before), columnsIn(after, rows.after, new Set(rows.before.map((p) => p.id)))];
   const own = new Map(news.map((c) => [c.id, c]));
   const pairs = olds.flatMap((was): Pair[] => {
     const is = own.get(was.id);

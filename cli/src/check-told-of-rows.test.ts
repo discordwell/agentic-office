@@ -140,3 +140,10 @@ it("takes the number of a house in a list for no total", async () => {
   expect(await said(book(35, "177 Quay Lane"), book(20, "177 Quay Lane"))).toEqual([]);
   expect(await said(book(35, "Of 177 loads"), book(20, "Of 177 loads"))).toEqual([expect.stringContaining("they come to 192 now")]);
 });
+
+it("does not add a new row that is a part of the one above it to what a sentence tells of the rows", async () => {
+  const line = "The boats carried 90 loads.";
+  const withNight = (words: string): Rows => [...WAS.slice(0, 2), [words, "15", "£200"], ...WAS.slice(2)];
+  expect(await said(word(line, withNight("of which at night")), word(line, WAS))).toEqual([]);
+  expect(await said(word(line, withNight("Punt")), word(line, WAS))).toEqual([`"90" was what the rows under "Loads" came to, and they come to 105 now.`]);
+});

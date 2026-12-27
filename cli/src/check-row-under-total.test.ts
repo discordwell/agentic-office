@@ -29,3 +29,12 @@ it("says nothing of a row that goes with the total, is held against it, or stand
   // Its shares are another matter: with the new row they come to more than the whole.
   expect(await said(wharves(...LOADS, ["Quay", "12", "8%"], ["Total", "150", "100%"]), old)).toEqual([expect.stringContaining(`the shares under "Share" came to 100% and come to 108% now`)]);
 });
+
+it("does not add a new row over the total that says of itself that it is no part of it, and adds any other", async () => {
+  const old = wharves(...LOADS, TOTAL);
+  const apart: readonly Row[] = [["Subtotal, both by the bridge", "109", ""], ["of which at night", "12", ""], ["Quay (optional)", "12", ""], ["Barge, not counted", "12", ""]];
+  for (const row of apart) expect(await said(wharves(LOADS[0] ?? [], LOADS[1] ?? [], row, LOADS[2] ?? [], TOTAL), old)).toEqual([]);
+  expect(await said(wharves(...LOADS, ["Quay", "12", ""], TOTAL), old)).toEqual([expect.stringContaining('"138" was the sum of the rows above it and no longer is: they add up to 150')]);
+  // A subtotal is no part of what is wrong either.
+  expect(await said(wharves(["Upper", "65", "44%"], LOADS[1] ?? [], ["Subtotal", "113", ""], LOADS[2] ?? [], TOTAL), old)).toEqual([expect.stringContaining("they add up to 142")]);
+});
