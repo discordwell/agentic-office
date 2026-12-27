@@ -158,6 +158,9 @@ export function sumsIn(rows: readonly Place[]): Sum[] {
 /** Where one cell of a row is. */
 export const atCell = (p: Place, column: number): string => p.ats?.[column] ?? p.at;
 
+/** A row that is a part of the one over it, "of which from the young", which that one has counted. */
+const OF_WHICH = /^\P{L}*(?:of which|davon|dont|di cui|waarvan|varav|heraf|herav|w tym)(?!\p{L})/iu;
+
 /** Each total of a table that gave its sum before and does not now, by its place now. */
 export function unsummedIn(before: readonly Place[], after: readonly Place[]): Unsummed[] {
   const now = rowsOf(after);
@@ -174,7 +177,8 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
       if (at < 0 || first < 0 || first >= at) return [];
       const above = is.slice(0, first).findLastIndex((r) => had.has(r.id));
       const top = amount(is[above]?.cells?.[s.column]) === null ? above + 1 : first;
-      const rows = is.slice(top, at).filter((r) => amount(r.cells?.[s.column]) !== null);
+      const all = is.slice(top, at).filter((r) => amount(r.cells?.[s.column]) !== null);
+      const rows = all.filter((r) => had.has(r.id) || !OF_WHICH.test(labelIn(r)));
       const unread = is
         .slice(top, at)
         .some((r) => (r.cells?.[s.column] ?? "").trim() !== "" && amount(r.cells?.[s.column]) === null);
@@ -183,9 +187,10 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
       const [head, last] = [rows[0], rows.at(-1)];
       if (shown === null || cell === undefined || place === undefined || head === undefined || last === undefined || unread)
         return [];
-      const sum = rows.reduce((t, r) => t + (amount(r.cells?.[s.column]) ?? 0), 0);
+      const sumOf = (some: readonly Place[]): number => some.reduce((t, r) => t + (amount(r.cells?.[s.column]) ?? 0), 0);
+      const sum = sumOf(rows);
       const figures = rows.map((r) => r.cells?.[s.column] ?? "");
-      if (cents(sum) === cents(shown) || roundedShares(is[0]?.cells?.[s.column] ?? "", shown, sum, figures)) return [];
+      if (cents(sum) === cents(shown) || cents(sumOf(all)) === cents(shown) || roundedShares(is[0]?.cells?.[s.column] ?? "", shown, sum, figures)) return [];
       if (isNoSum(is.slice(0, top), s.column) && !isNoSum(was, s.column)) return [];
       const anew = rows.filter((r) => had.get(r.id)?.cells?.[s.column] !== r.cells?.[s.column]).map((r) => r.cells?.[s.column] ?? "");
       const isNew = anew.length > 0 || s.total.cells?.[s.column] !== cell;

@@ -19,3 +19,12 @@ it("names the total and what its rows make, the rows by their place", async () =
   ]);
   expect(await checkLines(ferry("£4,200"), ferry("£4,200"))).toEqual([]);
 });
+
+it("does not add a new row that is a part of the one over it, and adds any other", async () => {
+  const dues = (...more: readonly (readonly string[])[]): Uint8Array => {
+    const rows = [["From", "Dues"], ["Skiffs", "£4,200"], ["Gigs", "£2,300"], ...more.map((r) => [...r]), ["Punts", "£1,150"], ["Total", "£7,650"]];
+    return smallDeck("Dues", [{ layout: "Title Only", pieces: [titleOf("Dues"), { kind: "table", name: "Dues table", box: box(1, 2, 11, 2), rows }] }]);
+  };
+  expect(await checkLines(dues(["of which from the young", "£450"]), dues())).toEqual([]);
+  expect(await checkLines(dues(["Barges", "£450"]), dues())).toEqual([expect.stringContaining('"£7,650" was the sum of the rows above it and no longer is: they add up to £8,100')]);
+});
