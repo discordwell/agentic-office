@@ -666,21 +666,23 @@ export function untrueIn(
   const [byReceipt, byCheck] = [standing, standing.filter((s) => isLong(s) || s.quoted === true)].map(
     (all) => new Set(all.flatMap((s) => s.left.map((l) => `${l.place.id} ${digitsOf(s.was)}`))),
   );
+  // A sheet's rows, each table of it by itself.
+  const blocks = rows.before === before ? rows : { before: blocksOf(before, rows.before), after: blocksOf(after, rows.after) };
   const quotes = citedIn(before, after, rows);
-  const halves = halfMoved(before, after, rows).filter((h) => !quotes.some((c) => c.place.id === h.place.id && c.at === h.at));
+  const halves = halfMoved(before, after, blocks).filter((h) => !quotes.some((c) => c.place.id === h.place.id && c.at === h.at));
   const cited = [...quotes, ...halves].flatMap((c): Untrue[] => {
     const id = `${c.place.id} ${digitsOf(c.shows)}`;
     return byCheck?.has(id) === true ? [] : [{ ...citedUntrue(c), ...(byReceipt?.has(id) === true ? { line: "" } : {}) }];
   });
-  const of = [...toldOfRows(before, after, rows.before === before ? rows : { before: blocksOf(before, rows.before), after: blocksOf(after, rows.after) }), ...(rows.before === before ? underOldHead(before, after, rows) : [])].flatMap((c): Untrue[] => {
+  const of = [...toldOfRows(before, after, blocks), ...underOldHead(before, after, blocks)].flatMap((c): Untrue[] => {
     const id = `${c.place.id} ${digitsOf(c.shows)}`;
     return byCheck?.has(id) === true ? [] : [{ ...toldUntrue(c), ...(byReceipt?.has(id) === true ? { line: "" } : {}) }];
   });
   const byRank = outrankedIn(before, after);
-  const ranked = [...byRank, ...outrankedByFigure(before, after, rows).filter((r) => !byRank.some((o) => o.place.id === r.place.id))];
+  const ranked = [...byRank, ...outrankedByFigure(before, after, blocks).filter((r) => !byRank.some((o) => o.place.id === r.place.id))];
   const untimed = [...untimedIn(rows.before, rows.after), ...undaysIn(rows.before, rows.after)];
   const timed = new Set(untimed.flatMap((u) => u.parts.map((p) => p.place.id)));
-  const columns = (rows.before === before ? columnsOff(before, after) : columnsOff(blocksOf(before, rows.before), blocksOf(after, rows.after))).filter((u) => !timed.has(u.place.id));
+  const columns = (rows.before === before ? columnsOff(before, after) : columnsOff(blocks.before, blocks.after)).filter((u) => !timed.has(u.place.id));
   // A sentence that two readings find at fault is told once: by the figure that others make, unless that is the new one.
   const sameSentence = (a: { readonly place: Place; readonly at: number }, b: { readonly place: Place; readonly at: number }): boolean => a.place.id === b.place.id && a.place.cells === undefined && sentenceAt(a.place.text, a.at) === sentenceAt(b.place.text, b.at);
   const own = unsaidIn(before, after);
@@ -715,7 +717,7 @@ export function untrueIn(
     ...leavesIn(before, after).filter((l) => !unsaid.some((u) => u.place.id === l.place.id)).map(leavesUntrue),
     ...[unkeyedIn(before, after)].flatMap((k) => (k === null ? [] : [keyUntrue(k)])),
     ...outOfReach(before, after, rows).map(reachUntrue),
-    ...wrongWays(before, after, rows).map(wayUntrue),
+    ...wrongWays(before, after, blocks).map(wayUntrue),
     ...cited,
     ...of,
     ...unsummed.map((u) => sumUntrue(u, { before, after })),
@@ -730,7 +732,7 @@ export function untrueIn(
       ...astrayIn(before, after),
       ...(last === before ? [] : astrayIn(last, after, new Set(before.map((p) => p.id)))),
     ]),
-    ...[...miscountedIn(before, after), ...(rows.before === before ? [] : miscountedIn(blocksOf(before, rows.before), blocksOf(after, rows.after)))].map(miscountedUntrue),
+    ...[...miscountedIn(before, after), ...(rows.before === before ? [] : miscountedIn(blocks.before, blocks.after))].map(miscountedUntrue),
     ...ranked.map(outrankedUntrue),
     ...offAgenda(before, after).map(agendaUntrue),
     ...behindIn(before, after, changes, today).map(behindUntrue),

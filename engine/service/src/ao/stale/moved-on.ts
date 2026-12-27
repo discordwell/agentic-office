@@ -96,13 +96,18 @@ export function halfMoved(before: readonly Place[], after: readonly Place[], row
   });
 }
 
-/** The title or heading that each place stands under. */
+/** The sheet of a workbook's cell, "Hires" of "Hires!A3". */
+const sheetOf = (p: Place): string | undefined => /^(.+)!\$?[A-Z]+\$?\d+$/u.exec(p.at)?.[1];
+/** The title or heading that each place stands under; of a sheet, its first cell with words. */
 function titlesOf(places: readonly Place[]): Map<string, Place> {
   let title: Place | undefined;
+  let sheet: string | undefined;
   const all = new Map<string, Place>();
   for (const p of places) {
-    if (p.kind === "head") title = p;
+    const own = sheetOf(p);
+    if (own === undefined ? p.kind === "head" : own !== sheet) title = p;
     else if (title !== undefined) all.set(p.id, title);
+    sheet = own;
   }
   return all;
 }
@@ -124,7 +129,7 @@ export function underOldHead(before: readonly Place[], after: readonly Place[], 
     if (title === undefined || old === undefined || old.text === title.text) return [];
     const [now, ...others] = [...heads].filter((h) => names(title.text, h));
     if (now === undefined || others.length > 0 || names(old.text, now) || [...heads].some((h) => names(text, h))) return [];
-    return figures.flatMap((f): ToldOf[] => {
+    const olden = figures.flatMap((f) => {
       if ((!telling(f) && f.unit === null) || !figuresIn(was.text).some((g) => same(g, f))) return [];
       const hits = olds.flatMap((r) => r.heads.flatMap((h, k) => (k > 0 && names(old.text, h) && same(f, r.figures[k]) && isOf(text, r, olds) ? [{ r, h }] : [])));
       const [hit] = hits;
@@ -134,7 +139,11 @@ export function underOldHead(before: readonly Place[], after: readonly Place[], 
       const k = row?.heads.indexOf(now) ?? -1;
       const own = row?.figures[k];
       if (row === undefined || is.length > 1 || own == null || same(f, own) || figures.some((x) => same(x, own))) return [];
-      return [{ kind: "period", place, at: at + f.at, shows: f.text, seen: `is what "${row.label}" had under "${hit.h}", and under "${now}", which the title over it names, it has "${row.cells[k] ?? ""}"` }];
+      return [{ f, label: row.label, under: hit.h, is: row.cells[k] ?? "" }];
     });
+    const [first, ...more] = olden;
+    if (first === undefined) return [];
+    const also = more.map((m) => `, and "${m.f.text}" of "${m.label}", which has "${m.is}"`).join("");
+    return [{ kind: "period", place, at: at + first.f.at, shows: first.f.text, seen: `is what "${first.label}" had under "${first.under}", and under "${now}", which the title over it names, it has "${first.is}"${also}` }];
   });
 }

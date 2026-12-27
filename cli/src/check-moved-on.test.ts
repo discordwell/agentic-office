@@ -1,7 +1,9 @@
 // ao check on a monthly report brought on by a month: its table has the new figures, and a sentence beside it keeps one
 // of last month's, calls the wrong row the most, or says "up" of what went down.
 import { afterEach, expect, it } from "vitest";
+import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
 import { para, run } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
@@ -71,4 +73,34 @@ it.each([
   ["The loft cut its price from £9 a day to £12 a half day in the end.", "The loft let the oars go."],
 ])("names nothing where the words are right or speak of something else: %s", async (line, was) => {
   expect(await said(line, was)).toEqual([]);
+});
+
+/** The same report as a sheet: its lines over the table, whose changes and totals are formulas with their values. */
+function sheet(before: Month, month: Month, lines: readonly string[]): string {
+  const s = new XSheet("Hires");
+  const POUNDS = { numFmt: '"£"#,##0;-"£"#,##0' };
+  s.cols.push({ min: 1, max: 1, width: 70 });
+  [`Hire in ${month}`, ...lines].forEach((v, k) => s.line(k + 1, 1, [{ v }]));
+  const head = lines.length + 3;
+  s.line(head, 1, ["Craft", before, month, "Change"].map((v) => ({ v })));
+  const last = head + CRAFT.length;
+  CRAFT.forEach((v, k) => {
+    const [r, from, to] = [head + k + 1, TOOK[before][k] ?? 0, TOOK[month][k] ?? 0];
+    s.line(r, 1, [{ v }, { v: from, s: POUNDS }, { v: to, s: POUNDS }, { f: `C${r}-B${r}`, v: to - from, s: POUNDS }]);
+  });
+  const total = (c: string): string => `SUM(${c}${head + 1}:${c}${last})`;
+  s.line(last + 1, 1, [{ v: "Total" }, { f: total("B"), v: sum(before), s: POUNDS }, { f: total("C"), v: sum(month), s: POUNDS }, { f: `C${last + 1}-B${last + 1}`, v: sum(month) - sum(before), s: POUNDS }]);
+  return bookFile("Hire report.xlsx", [s]);
+}
+
+it("names them in a workbook too, a sentence once", async () => {
+  const [old, right] = [[HIRES, MOST, GIGS], ["Hires came to £927, down £19 on June.", "Skiffs brought in the most, £430, and Punts the least, £95.", "Gigs rose by £31 to £402."]];
+  const saidIn = async (lines: readonly string[]): Promise<string[]> => {
+    const { text } = await runAo(["check", sheet("June", "July", lines), "--against", sheet("May", "June", old)], { PATH: "" });
+    return text.split("\n").filter((l) => l.startsWith("- "));
+  };
+  expect(await saidIn(right)).toEqual([]);
+  expect(await saidIn(right.with(1, MOST))).toEqual([expect.stringContaining('"£455" is what "Skiffs" had under "June", and under "July", which the title over it names, it has "£430", and "£120" of "Punts", which has "£95"')]);
+  expect(await saidIn(right.with(0, "Hires came to £927, up £19 on June."))).toEqual([expect.stringContaining('it says "up", and a table gives "-£19" for "Total" under "Change"')]);
+  expect(await saidIn(right.with(1, "Gigs brought in the most, £402, and Punts the least, £95."))).toEqual([expect.stringContaining('it calls "Gigs" the largest, which is £402 in the table now, and "Skiffs" is £430')]);
 });
