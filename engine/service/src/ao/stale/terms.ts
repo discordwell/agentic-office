@@ -76,7 +76,10 @@ export function termsAmiss(before: readonly Place[], after: readonly Place[]): T
     if (first === undefined || after.some((p) => still.test(p.text) || p.cells?.[0]?.trim() === term) || usesOf(term, before, defined).length === 0) return [];
     return [{ kind: "undefined", ...first, term, uses: uses.length, inSmall: false }];
   });
-  const free = [...has].flatMap(([term, defined]): Term[] => {
+  // A glossary whose terms stand in other texts uses none of its own.
+  const own = [...has].filter(([, defined]) => defined.some((d) => d.isOwn));
+  const isUsing = own.filter(([term, defined]) => usesOf(term, after, defined).length > 0).length * 2 >= own.length;
+  const free = (isUsing ? [...has] : []).flatMap(([term, defined]): Term[] => {
     const [first] = defined;
     if (first === undefined || !defined.every((d) => d.isOwn) || usesOf(term, after, defined).length > 0) return [];
     const old = had.get(term);
