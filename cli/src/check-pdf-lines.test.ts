@@ -52,6 +52,14 @@ it("names the page's own words that a new note's leader runs through, and none u
   expect(await findings(box, NOTE, "q 1 0 0 RG 100 398 m 300 420 l 110 740 l S Q")).toEqual([expect.stringContaining("own words")]);
 });
 
+it("leaves the upright rule between two narrow columns of a table, and names one through a word", async () => {
+  // "Berth" ends 24 to the right of where it starts, and the next column stands 4 behind it.
+  const rows = [400, 414, 428].flatMap((down) => [words(72, down, "Berth"), words(100, down, "Boats")]);
+  const rule = (x: number): string => `q 0.5 w ${x} 404 m ${x} 352 l S Q`;
+  expect(await findings(...rows, rule(98))).toEqual([]);
+  expect(await findings(...rows, rule(85))).toEqual([expect.stringContaining("new lines run through the new words")]);
+});
+
 it("names a sum that shows a dot for its minus, and no product", async () => {
   expect(await findings(words(72, 400, "5y = 16 \u00b7 6 = 10, not 8"))).toEqual([
     '- page 1: "16 \u00b7 6 = 10" shows "\u00b7" where "\u2212" is meant: the font has no such sign. Write "-" there, or set the words in a font that has the sign, and look for other signs of yours lost so.',
