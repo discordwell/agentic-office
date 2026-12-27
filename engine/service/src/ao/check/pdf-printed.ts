@@ -4,6 +4,7 @@
 import { tableCells, type PageModel, type TextLine } from "../../core/pdf/read/index.ts";
 import { pairedPlaces } from "../stale/paired.ts";
 import type { Place } from "../stale/places.ts";
+import { edgeReached, runsPast } from "./pdf-past-edge.ts";
 import { pageName, type PdfRead } from "./pdf-things.ts";
 
 interface Cell {
@@ -56,9 +57,15 @@ function placesOn(page: PageModel, at: string, n: number): Place[] {
   });
 }
 
-/** The words of each page, a block each, but for its tables' and what stands on every page. */
+const SAID: ReadonlySet<string> = new Set(["heading", "paragraph", "list_item", "caption"]);
+/** The words of each page, a block each, but for its tables', what stands on every page and lines that the page's edge cuts in a word. */
 export const printedTexts = ({ model }: PdfRead): { readonly at: string; readonly texts: string[] }[] =>
-  model.pages.map((p) => ({ at: pageName(model, p), texts: p.blocks.flatMap((b) => (b.kind === "heading" || b.kind === "paragraph" || b.kind === "list_item" || b.kind === "caption" ? [b.text] : [])) }));
+  model.pages.map((p) => {
+    const sideOf = edgeReached(p);
+    const isCut = (k: number): boolean => { const l = p.lines[k]; return l !== undefined && sideOf(l) !== null; };
+    const runsOn = p.pastEdge.length > 0 && runsPast(p);
+    return { at: pageName(model, p), texts: p.blocks.flatMap((b) => (SAID.has(b.kind) && !(runsOn && b.lines.some(isCut)) ? [b.text] : [])) };
+  });
 
 /** Each table that begins and ends on a page and has nothing withheld, its cells row by row. */
 export function printedTables({ model }: PdfRead): { readonly at: string; readonly rows: string[][] }[] {

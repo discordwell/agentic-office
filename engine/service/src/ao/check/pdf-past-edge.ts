@@ -1,6 +1,6 @@
 // Words past a page's edges, which no reader of the page sees and the file holds all the same: those a page of the old
 // file showed and none shows now, as after a page was cut down to a part of it, and those the change set there.
-import type { PageModel, PastEdge, PdfModel } from "../../core/pdf/read/index.ts";
+import type { PageModel, PastEdge, PdfModel, TextLine } from "../../core/pdf/read/index.ts";
 import { pageName, shownOf, type PdfRead } from "./pdf-things.ts";
 import { cut, listed, some, type Finding } from "./things.ts";
 
@@ -9,6 +9,16 @@ const plain = (t: string): string => t.replace(/[^\p{L}\p{N}]+/gu, "");
 const FEW = 6;
 /** Pages whose words are quoted. */
 const PAGES = 4;
+
+/** A line that ends this near the page's edge, in points, while words lie past the edge, is cut there. */
+const EDGE = 14;
+/** Whether a line of a page runs on past its edge, and not only words that lie past it whole, as under its foot. */
+export const runsPast = (p: PageModel): boolean => p.pastEdge.length === 0 || p.pastEdge.some((l) => !l.whole);
+/** The side of a page that a line of it reaches. */
+export function edgeReached({ boxes: { crop }, rotate }: PageModel): (l: TextLine) => "right" | "left" | null {
+  const wide = rotate % 180 === 0 ? crop[2] - crop[0] : crop[3] - crop[1];
+  return (l) => (l.dir !== 0 ? null : l.rect.x1 > wide - EDGE ? "right" : l.rect.x0 < EDGE ? "left" : null);
+}
 
 /** What the pages of a file show, each run together so that a line broken elsewhere is found. */
 const shownBy = (m: PdfModel): string[] => m.pages.map((p) => plain(p.lines.map(shownOf).join("")));

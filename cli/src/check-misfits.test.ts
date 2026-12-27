@@ -4,7 +4,8 @@ import { afterEach, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
-import { removeCopies } from "./testing/files.ts";
+import { drawnPdf, inAny, widthInAny, words } from "./testing/drawn-pdf.ts";
+import { removeCopies, written } from "./testing/files.ts";
 import { para } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
 
@@ -51,4 +52,11 @@ it("leaves what the file had already, and names it in a workbook's cells", async
   expect(await said(rules("Then a owner may let two beds to the club."), rules("Then a owner may let a bed to the club."))).toEqual([]);
   const book = (words: string): string => { const s = new XSheet("Quay"); s.line(1, 1, [{ v: "Rule" }]); s.line(2, 1, [{ v: words }]); return bookFile("Quay.xlsx", [s]); };
   expect(await said(book("Then a owner may let a bed to the club."), book("Then a grower may let a bed to the club."))).toEqual([line("the workbook", `"Then a owner may let a bed" (needs "an")`)]);
+});
+
+it("leaves a line of a PDF that the page's edge cuts in a word, which the next line then seems to go on from", async () => {
+  const pdf = (first: string, next: string, right = 540): string => written("Quay.pdf", drawnPdf([[words(72, 72, "Rules of the quay"), ...(first === "" ? [] : [inAny(right - widthInAny(first), 100, `${first}y oar`), inAny(right - widthInAny(first), 114, next)])]]));
+  const [begun, next] = ["The club keeps a list of its gear, and the crew is to put down there an", "boat too, and the key goes back to the shed by dusk."];
+  expect(await said(pdf(begun, next, 612), pdf("", ""))).toEqual([]);
+  expect(await said(pdf(begun.replace("there an", "there an boat or an"), next), pdf("", ""))).toEqual([expect.stringContaining('"down there an boat or any oar boat" (needs "a")')]);
 });

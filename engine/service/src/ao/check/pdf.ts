@@ -15,7 +15,7 @@ import { leftBehind } from "./pdf-left-behind.ts";
 import { marksAmiss, newlyUnder } from "./pdf-marks.ts";
 import { crowded } from "./pdf-crowded.ts";
 import { overprinted } from "./pdf-overprint.ts";
-import { pastEdges } from "./pdf-past-edge.ts";
+import { edgeReached, pastEdges, runsPast } from "./pdf-past-edge.ts";
 import { facesOf, type Faces } from "./pdf-put-in.ts";
 import { pageName, pagesNow, pdfHolding, wordsOn, type PdfRead } from "./pdf-things.ts";
 import { picturesUnder } from "./pdf-picture-under.ts";
@@ -59,15 +59,9 @@ export async function pdfLetters(bytes: Uint8Array, engine: PdfEngine): Promise<
   }
 }
 
-/** A line that ends this near the page's edge, in points, while words lie past the edge, is cut there. */
-const EDGE = 14;
-
 /** How many letters of a page lie past its edges. */
 const outside = (m: PdfModel, p: PageModel | undefined): number =>
   p === undefined ? 0 : m.hidden.reduce((n, h) => (h.fact === "text_outside_crop" && h.page === m.pages.indexOf(p) + 1 ? n + h.chars : n), 0);
-
-/** Whether a line of a page runs on past its edge, and not only words that lie past it whole, as under its foot. */
-const runsPast = (p: PageModel): boolean => p.pastEdge.length === 0 || p.pastEdge.some((l) => !l.whole);
 
 const shown = (l: TextLine): boolean => !l.invisible && l.text.trim() !== "" && l.covered.length === 0;
 
@@ -92,14 +86,14 @@ function newLines(at: string, page: PageModel, old: PageModel | null, cutAt: boo
   const had = new Set((old?.lines ?? []).map((l) => l.text));
   const lines = page.lines.filter(shown);
   const fresh = lines.filter((l) => !had.has(l.text));
-  const [left, , right] = page.boxes.crop;
-  const wide = page.rotate % 180 === 0 ? right - left : page.boxes.crop[3] - page.boxes.crop[1];
+  const sideOf = edgeReached(page);
   return fresh.flatMap((l): Finding[] => {
     const said = `"${cut(l.text)}"`;
     const lost = lostSign(l, faceOf);
+    const side = cutAt ? sideOf(l) : null;
     const one = (key: string, seen: string, fix: string): Finding => ({ key: `${key} ${at} ${l.text}`, at, seen, fix, rank: 1 });
     return [
-      ...(cutAt && l.dir === 0 && (l.rect.x1 > wide - EDGE || l.rect.x0 < EDGE) ? [one("past", `${said} is cut off at the page's ${l.rect.x1 > wide - EDGE ? "right" : "left"} edge`, "Set it narrower, smaller or on two lines")] : []),
+      ...(side === null ? [] : [one("past", `${said} is cut off at the page's ${side} edge`, "Set it narrower, smaller or on two lines")]),
       ...(printsBoxes(l, faceOf) ? [one("boxes", `${said} prints a box for each letter its font has not`, "Set it in a font that has these letters")] : []),
       ...(lost === null ? [] : [one("lostsigns", `${said} prints "${lost}" for signs its font has not`, "Set it in a font that has them (PyMuPDF: `insert_htmlbox`, or `fontname` with a `fontfile`)")]),
     ];
