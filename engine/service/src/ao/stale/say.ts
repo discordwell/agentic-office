@@ -395,6 +395,8 @@ const COLUMN_OFF: Readonly<Record<ColumnOff["kind"], string>> = {
   once: "Put right the one that is wrong, or, if both are meant, name it in your reply",
   balance: "Reckon it and the rows under it anew, or, if these figures were given so, leave them and name this in your reply",
   ages: "Put right the one that is wrong, or, if both were given so, leave them and name this in your reply",
+  run: "Reckon it anew, or, if these figures were given so, leave them and name this in your reply",
+  due: "Set it by the day it hangs on, or, if this one was given so, leave it and name this in your reply",
   places: "Give the places anew, or, if these were given so, leave them and name this in your reply",
 };
 function columnUntrue({ kind, place, column, shows, seen, figures }: ColumnOff): Untrue {

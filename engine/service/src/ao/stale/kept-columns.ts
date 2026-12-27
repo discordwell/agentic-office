@@ -5,12 +5,13 @@
 import { bandsUnkept } from "./bands.ts";
 import { onceUnkept } from "./once-each.ts";
 import { agesUnkept, balanceUnkept, placesUnkept } from "./kept-rows.ts";
+import { duesUnkept, runsUnkept } from "./kept-runs.ts";
 import type { Place } from "./places.ts";
 import { momentsIn, orderIn } from "./spans.ts";
 import { cellOf, newOf, underSaid, type Table } from "./table-columns.ts";
 
 export interface ColumnOff {
-  readonly kind: "shares" | "twice" | "turned" | "order" | "counted" | "bands" | "once" | "balance" | "places" | "ages";
+  readonly kind: "shares" | "twice" | "turned" | "order" | "counted" | "bands" | "once" | "balance" | "places" | "ages" | "run" | "due";
   /** The row and the column where it shows, and the words there. */
   readonly place: Place;
   readonly column: number;
@@ -178,6 +179,6 @@ function tablesOff(olds: readonly Table[], after: readonly Place[]): ColumnOff[]
       return [...sharesUnkept(was, now, k), ...(counted.length > 0 ? counted : twiceUnkept(was, now, k))];
     });
     const turned = turnedIn(was, now);
-    return [...columns, ...turned, ...(turned.length > 0 ? [] : orderUnkept(was, now)), ...bandsUnkept(was, now), ...onceUnkept(was, now), ...balanceUnkept(was, now), ...placesUnkept(was, now), ...agesUnkept(was, now)];
+    return [...columns, ...turned, ...(turned.length > 0 ? [] : orderUnkept(was, now)), ...bandsUnkept(was, now), ...onceUnkept(was, now), ...balanceUnkept(was, now), ...placesUnkept(was, now), ...agesUnkept(was, now), ...runsUnkept(was, now), ...duesUnkept(was, now)];
   });
 }
