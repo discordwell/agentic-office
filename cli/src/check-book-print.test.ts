@@ -67,8 +67,9 @@ it("says a sheet too wide for that in landscape, and nothing once it is set so",
 });
 
 /** Sheet "Outings" with a chart from A20 on, or from another cell, over the cells `to`; its frame held by that corner and a size where one is given, in EMU. */
-function charted(to: readonly [number, number], size?: string, from: readonly [number, number] = [0, 19]): string {
+function charted(to: readonly [number, number], size?: string, from: readonly [number, number] = [0, 19], note = ""): string {
   const s = punts("Outings", 12, FOUR);
+  if (note !== "") s.put(15, 1, { v: note });
   s.chart = { title: "Rowlocks", from, to, series: [{ name: "Outings!$B$1", cat: "Outings!$A$2:$A$13", val: "Outings!$B$2:$B$13" }], cache: [{ cat: ["Punt 1"], val: [7] }] };
   const file = byScript(s);
   const byCorner = (xml: string): string => xml.replaceAll("xdr:twoCellAnchor", "xdr:oneCellAnchor").replace(/<xdr:to>.*?<\/xdr:to>/u, size ?? "");
@@ -304,6 +305,9 @@ it("names a chart that shrinks a sheet set to one page across to less than half 
   // The person's own sheet, which printed so before; and one that the change made so.
   expect(await findings(beside(16), beside(16))).toEqual([]);
   expect(await findings(beside(16), fitted(charted([4, 35])))).toEqual(said);
+  // A note that runs on past the table shrinks the sheet as well, though less than the chart.
+  const note = "Each punt goes out twice a day at most, and never without two poles, a paddle and somebody aboard who can swim, so that a day has fewer outings than hours, as the board by the slip says in larger letters.";
+  expect(await findings(fitted(charted([21, 13], undefined, [5, 1], note)))).toEqual([expect.stringMatching(/^- sheet "Outings": set to one page across, it prints at about \d\d% of its size, as its chart stands beside its cells\. First move its chart under the cells, to A17, or the print gets too small to read\. Then set it to one page, landscape /u)]);
 });
 
 it("gives a text cut off in a column that is to be narrower for the print no other width", async () => {

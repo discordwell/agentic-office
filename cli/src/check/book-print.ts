@@ -64,11 +64,14 @@ interface Parted {
 
 /** Whether a text that runs on, and no column of values, makes the sheet print over one page across, in one program at least. */
 const textAlone = (l: Laid): boolean => both(l, (e) => e.bare.wide === 1) || (runsWide(l) && [l.mac, l.office].some((e) => e.bare.wide === 1));
-/** The percent under which nobody reads a print, and how many times larger the sheet would print without what stands beside its cells. */
-const [HALF, LARGER] = [50, 1.4];
+/** The percent under which nobody reads a print, and how many times larger the sheet would print without what stands beside its cells: with the texts that run on past them, and by the charts and pictures alone. */
+const [HALF, LARGER, FRAMES] = [50, 1.4, 1.15];
 /** Whether the charts or pictures beside its cells shrink a sheet that prints one page across. */
-const shrunk = (l: Laid): boolean =>
-  l.sheet.charts.length > 0 && both(l, (e) => e.across.length === 1 && e.scale < HALF) && printEstimate(l.model, { ...l.sheet, charts: [] }).scale >= l.mac.scale * LARGER;
+function shrunk(l: Laid): boolean {
+  if (l.sheet.charts.length === 0 || !both(l, (e) => e.across.length === 1 && e.scale < HALF)) return false;
+  const cells = printEstimate(l.model, { ...l.sheet, charts: [] });
+  return cells.bare.scale >= l.mac.scale * LARGER && cells.scale >= l.mac.scale * FRAMES;
+}
 const parts = (l: Laid): boolean => both(l, (e) => e.across.length > 1) || both(l, (e) => cutIn(e).length > 0);
 
 /** The columns past the first page, named where all programs break it before the same one; null where only texts or charts pass it. */
