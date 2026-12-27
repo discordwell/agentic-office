@@ -3,7 +3,7 @@
 // and words that hold the place of others, "[Your name]". What stood there before is its owner's; a text about such marks
 // means them, and so do letters in a face for code. A form is there to be filled in.
 import { MOST_LEFT, leftIn } from "@agentic-office/service/ao";
-import { aboutMarkup, facesOf, isOwnMark, lessTimes, lettersOf, markupOf, pageName, some, type Finding, type Markup, type PdfRead } from "@agentic-office/service/ao/check";
+import { CODE_FACE, aboutMarkup, facesOf, isOwnMark, lessTimes, lettersOf, markupOf, pageName, some, type Finding, type Markup, type PdfRead } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 import { quoted } from "./said-once.ts";
 import { LEFT, MENDS, namedMarkup } from "./word-markup.ts";
@@ -20,7 +20,6 @@ interface Mark extends Markup {
   readonly page: Page;
 }
 
-const CODE_FACE = /courier|consol|mono|menlo|monaco|lucida sans typewriter/iu;
 /** Its letters may be right on the page, and only the file not say which they are. */
 const UNKNOWN = "\ufffd";
 const NO_VALUE = /(?<!\S)(?:nan|NaN|NaT|<NA>|undefined|null|Unnamed: \d+)(?!\S)/gu;

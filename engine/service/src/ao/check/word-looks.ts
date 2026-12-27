@@ -5,6 +5,7 @@ import { boldRows, type RowCell } from "./bold-rows.ts";
 import { headingLevel, paragraphStyleName, type StyleSheet } from "../../core/index.ts";
 import { isAside } from "./asides.ts";
 import { cut, listed, type Finding } from "./things.ts";
+import { CODE_FACE } from "./markup-in.ts";
 import { lostPlace } from "./word-lost-place.ts";
 import { lostWhole } from "./word-lost-whole.ts";
 import { paired } from "./pairs.ts";
@@ -123,9 +124,6 @@ function strangeWords(all: readonly Side[]): Finding[] {
     },
   ];
 }
-
-/** A face that nobody's program falls back on: words in it are set as code. */
-const CODE_FACE = /courier|consol|mono|menlo|monaco|lucida sans typewriter/iu;
 
 /** A sign alone, as a box to tick, stands in the face that has it: Word itself sets one in another than the text's. */
 const isSign = (words: string): boolean => !/[\p{L}\p{N}]/u.test(words);

@@ -1,12 +1,11 @@
 // The marks a script's source leaves in the words of a Word file (markup-in.ts). A text that is about such marks, or sets
 // them as code, means them.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { aboutMarkup, lessTimes, markupOf, type Markup } from "./markup-in.ts";
+import { CODE_FACE, aboutMarkup, lessTimes, markupOf, type Markup } from "./markup-in.ts";
 import { allLooks } from "../../folder/docx/parse/index.ts";
 import { wordRead, type TextPara, type WordRead } from "./word-read.ts";
 
 const CODE_STYLE = /code|html|verbatim|source|listing|preformat/iu;
-const CODE_FACE = /courier|consol|mono|menlo|monaco|lucida sans typewriter/iu;
 
 /** Whether a paragraph is set as code, by its style or by the face of any of its letters. */
 const isCode = (p: TextPara): boolean =>

@@ -5,6 +5,7 @@ import { runAo } from "./cli.ts";
 import { drawnPdf, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { notedPdf } from "./testing/noted-pdf.ts";
+import { textPdf } from "./testing/page-files.ts";
 
 afterEach(removeCopies);
 
@@ -54,4 +55,10 @@ it("says nothing of what stood there before, nor in a text about such marks", as
   const old = drawnPdf([page("**In all:** 40 tonnes", "Written by [Your name]")]);
   expect(await said(drawnPdf([page("**In all:** 40 tonnes", "Written by [Your name]", "The store is full.")]), old)).toEqual([]);
   expect(await said(drawnPdf([page("How a page is written in Markdown", "**In all:** 40 tonnes")]))).toEqual([]);
+});
+
+it.each<[face: string, isNamed: boolean]>([["Helvetica", true], ["CMTT10", false], ["LMTypewriter10-Regular", false]])("takes a program's own notes in a face for code as they are: %s", async (face, isNamed) => {
+  const draw = "BT /F9 10 Tf 72 600 Td (## weigh each load) Tj ET";
+  const file = textPdf([{ lines: ["How the loads are weighed"], draw, resources: " /Font << /F1 5 0 R /F9 6 0 R >>" }], "", [`<< /Type /Font /Sub#74ype /Type1 /BaseFont /${face} >>`]);
+  expect((await said(file)).filter((l) => l.includes("Markdown"))).toHaveLength(isNamed ? 1 : 0);
 });

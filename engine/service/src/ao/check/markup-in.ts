@@ -13,6 +13,9 @@ export interface Markup {
   readonly words: string;
 }
 
+/** Faces that code is set in, in which such marks are the code's own. */
+export const CODE_FACE: RegExp = /courier|consol|mono|menlo|monaco|typewriter|cmtt|lmtt|sftt|(?:source|fira|cascadia) ?code/iu;
+
 const MARKDOWN = [
   /(?<![*\p{L}\p{N}])\*\*(?=[^\s*])[^*]{1,120}?(?<=[^\s*])\*\*(?![*\p{L}\p{N}])/gu,
   // "__init__" is a name a program gives, and no word in bold.

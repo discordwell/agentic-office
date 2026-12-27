@@ -1,14 +1,12 @@
 // What a script's source leaves in a deck's words: Markdown's marks, "**Bring a rope**", a program's codes, "Pier A\\nPier
 // B", a value as it writes one out, "['Larch', 'Lowe']", and in a table's cell its word for no value, "nan". One line a
 // kind. A deck about such marks means them, and so do letters in a face for code; what the old deck showed is its owner's.
-import { aboutMarkup, bodyWords, every, isOwnMark, lessTimes, markupOf, type DeckRead, type Finding, type Markup } from "@agentic-office/service/ao/check";
+import { CODE_FACE, aboutMarkup, bodyWords, every, isOwnMark, lessTimes, markupOf, type DeckRead, type Finding, type Markup } from "@agentic-office/service/ao/check";
 import { plainText } from "@agentic-office/service/core/pieces";
 import type { PieceModel, SlideModel, TextBody } from "@agentic-office/service/core/pml";
 import type { DeckLook } from "./parts.ts";
 import { slidesOf, type Spot } from "./said-once.ts";
 import { LEFT, MENDS, namedMarkup } from "./word-markup.ts";
-
-const CODE_FACE = /courier|consol|mono|menlo|monaco|lucida sans typewriter/iu;
 
 interface Mark extends Spot, Markup {}
 

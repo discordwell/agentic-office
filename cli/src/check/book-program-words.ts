@@ -1,7 +1,7 @@
 // Cells of a workbook that show how a program writes a value and not how a person does: "['Larch', 'Lowe']", "nan",
 // "datetime.date(2026, 1, 5)", "Pier A\\nPier B". One line a workbook. A sheet about such code means it, and so does a cell
 // in a face for code; what the old file showed anywhere is its owner's.
-import { aboutMarkup, lessTimes, listed, markupOf, type Finding, type Markup } from "@agentic-office/service/ao/check";
+import { CODE_FACE, aboutMarkup, lessTimes, listed, markupOf, type Finding, type Markup } from "@agentic-office/service/ao/check";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { blocksOf, numeric } from "./book-columns.ts";
 import { cellsOn } from "./book-places.ts";
@@ -11,7 +11,6 @@ import { LEFT, MENDS, namedMarkup } from "./word-markup.ts";
 /** Figures in a column that make a "None" among them no answer of a person's. */
 const FIGURES = 3;
 const NAMED = 2;
-const CODE_FACE = /courier|consol|mono|menlo|monaco|lucida sans typewriter/iu;
 
 const typed = (c: CellModel): string | null => (c.formula === null && c.input.kind === "text" ? c.input.s : null);
 const cellsOf = (sheet: SheetModel): CellModel[] => sheet.cells.rowNumbers().flatMap((r) => [...sheet.cells.row(r)]);
