@@ -40,6 +40,7 @@ import { tonguesApart, type TonguesApart } from "./two-tongues.ts";
 import { tiesBroken, type TieBroken } from "./label-ties.ts";
 import { worksAstray, type WorkOff } from "./works.ts";
 import { wrongWays, type WrongWay } from "./wrong-way.ts";
+import { outOfTimeIn, type OutOfTime } from "./items-in-time.ts";
 import { undaysIn } from "./plans.ts";
 import { outOfReach, type OutOfReach } from "./reach.ts";
 import { namedApartIn, type NamedApart } from "./named-apart.ts";
@@ -419,6 +420,12 @@ const COLUMN_OFF: Readonly<Record<ColumnOff["kind"], string>> = {
   twin: "Write in the first column what tells the rows apart, or, if nothing may, one column is enough; if both are meant so, name it in your reply",
   places: "Give the places anew, or, if these were given so, leave them and name this in your reply",
 };
+const IN_TIME = "Put it at its place by its day, or, if the day is not the one meant, put that right; if both are meant so, name it in your reply";
+function outOfTimeUntrue({ place, shows, beside, isLate }: OutOfTime): Untrue {
+  const at = where({ place, at: Math.max(0, place.text.indexOf(shows)), text: shows });
+  const seen = `the items stood in the order of their days, and "${shows}" stands ${isLate ? "before" : "after"} "${beside}"`;
+  return { key: `out of time ${place.id} ${shows}`, at, seen, fix: IN_TIME, rank: 3, line: `${at}: ${seen}. ${IN_TIME}.` };
+}
 function columnUntrue({ kind, place, column, shows, seen, figures }: ColumnOff): Untrue {
   const at = where({ place, at: Math.max(0, place.text.indexOf(shows)), text: shows }, column);
   return { key: `column ${kind} ${place.id} ${shows}`, at, seen, fix: COLUMN_OFF[kind], rank: kind === "order" || kind === "twin" ? 3 : 1, line: `${at}: ${seen}. ${COLUMN_OFF[kind]}.`, ...(figures === undefined ? {} : { figures }) };
@@ -764,6 +771,7 @@ export function untrueIn(
     ...unsharedIn(rows.before, rows.after, changes).map(unsharedUntrue),
     ...untimed.map(untimedUntrue),
     ...columns.map(columnUntrue),
+    ...outOfTimeIn(before, after).map(outOfTimeUntrue),
     ...undrawnIn(before, after).map(undrawnUntrue),
     ...together(standing).map(standingUntrue),
     ...astrayUntrue([
