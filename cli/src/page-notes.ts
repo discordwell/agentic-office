@@ -120,6 +120,8 @@ function headingNotes(laid: Laid): PageNote[] {
   const heads = headings(lines);
   return placing.ends.flatMap((e, i): PageNote[] => {
     if (e === null || e.within || asked(lines, e)) return [];
+    // A box to fill in has no words by which to know its page: it may stand right under the heading.
+    if (lines.slice(e.last + 1, e.next).some((l) => l.row !== undefined)) return [];
     const foot = footOf(laid, e, i, heads);
     const said = foot === null ? null : footSaid(laid, e, i, foot, heads.has(e.next));
     if (foot === null || said === null) return [];

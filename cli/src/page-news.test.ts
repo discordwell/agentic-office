@@ -140,6 +140,12 @@ describe("a heading left at a page's foot", () => {
     }
   });
 
+  it("is not named where an empty box to fill in stands between it and the next heading", async () => {
+    const file = wordFile("Mill.docx", paras(A) + heading("Upkeep of the race") + tableOf([["", ""]]) + heading("Stores") + paras(C));
+    const said = await told(file, [[...withNew(A), "Upkeep of the race"], ["Stores", ...C]], [[...A, "Upkeep of the race", "Stores", ...C]]);
+    expect(said.news).toEqual([]);
+  });
+
   it("is not named where the one short line under it is all its text, before the next heading", async () => {
     const parts = [1, 2, 3, 4, 5, 6].map((k) => [`Place ${k}`, `Loft ${10 * k}`]);
     const file = wordFile("Mill.docx", paras(A) + parts.map(([h = "", t = ""]) => heading(h) + paras([t])).join(""));
