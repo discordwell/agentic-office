@@ -330,6 +330,10 @@ describe("ao check on a Word file against the file as it was", () => {
     // One of a plan or of a day stays, and of three digits two places may have the same by chance.
     const plan = (over: string): string => wordFile("Fair.docx", para("The plan was to end the year £2,575.50 up on the year before.") + table(["", "2031"], ["Taken in", "9,152.40"], ["Up on the year before", over]));
     expect(await findings(plan("£1,575.50"), plan("£2,575.50"))).toEqual([]);
+    const next = (words: string) => (tar: string): string => wordFile("Fair.docx", para(words) + table(["Item", "Budget"], ["Tar", tar], ["Rope", "£750"]));
+    const [spent, wanted] = [next("Tar came to £2,150 this year."), next("Tar takes £2,150, most of it for the gigs.")];
+    expect(await findings(spent("£2,400"), spent("£2,150"))).toEqual([]);
+    expect(await findings(wanted("£2,400"), wanted("£2,150"))).toEqual([expect.stringContaining('it still says "£2,150"')]);
     expect(await findings(book("£180", "£212"), book("£212", "£212"))).toEqual([]);
   });
 

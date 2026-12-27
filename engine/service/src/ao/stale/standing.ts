@@ -47,6 +47,9 @@ const QUOTED = /[“„«"]([^“”„«»"]*)[”“»"]/gu;
 /** Words of a figure that need not be the workbook's as it is now: a plan, a limit, or the state on some day. */
 const FIXED = /(?<!\p{L})(?:budget|plan|target|limit|forecast|estimate|approved|agreed|signed|as (?:at|of)|then|was|were|last|at the time)(?!\p{L})/iu;
 
+const PLAN = /(?<!\p{L})(?:budget|plan(?:ned)?|target|forecast|estimated?)(?!\p{L})/iu;
+const PAST = /(?<!\p{L})(?:came|cost|paid|spent|took|went|this (?:year|season|month))(?!\p{L})/iu;
+
 /** The terms a text defines, `"Tenant" means …`, as contracts and rules do. */
 const DEFINED = /(?:^|["“„«])\s*([^"“”„«»]{2,60}?)\s*["“”»]?\s+(?:means?|refers? to|(?:shall |will )?(?:have|has) the (?:same )?meaning|shall mean|bedeutet|bezeichnet|désigne|signifie|significa)(?!\p{L})/gu;
 /** Whether the file defines both names, so that each is a term of its own and one put for the other changes none but its own place. */
@@ -66,6 +69,11 @@ const quotesCell = ({ place: p, at, text }: Left): boolean => {
   const words = (said.match(/\p{L}+/gu) ?? []).filter((w) => !WORDS_TOO.has(w));
   return !FIXED.test(said) && !APART.test(p.text.slice(at + text.length)) && datesIn(said).length === 0 && !words.some((w) => DAY_NAMES.has(w.toLowerCase()));
 };
+
+/** Whether a column plans, "Budget", and the words tell what a year brought: "Paint came to £2,150 this year". */
+export const tellsPast = (head: string, said: string): boolean => PLAN.test(head) && PAST.test(said);
+/** What stands over the cell that a change was made in. */
+const headOver = ({ before: p, was }: Pair): string => (p.under ?? "").split(" | ")[p.cells?.findIndex((c) => c.includes(was.text)) ?? -1] ?? "";
 
 /** What the words round a value speak of, as stems: no value of theirs, no day's or month's name, no figure's unit. */
 function subjects(p: Place, at: number, own: string): Set<string> {
@@ -332,7 +340,7 @@ export function standingIn(
     });
     if (left.length === 0 || left.length > c.pairs.length * MOST || isState(c, left)) return [];
     if (c.was.k === "name" && bothDefined(after, c)) return [];
-    const present = c.was.k === "figure" && left.every(quotesCell);
+    const present = c.was.k === "figure" && left.every(quotesCell) && !left.every((l) => c.pairs.every((x) => tellsPast(headOver(x), sentenceAt(l.place.text, l.at))));
     const quoted = present && rivals.length === 0 && c.pairs.every((x) => x.before.computed === true);
     return [
       {

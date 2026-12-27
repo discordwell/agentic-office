@@ -4,7 +4,7 @@
 import { datesIn } from "./dates.ts";
 import { figuresIn, sameFigure, stem, telling, worthOf, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
-import { APART, inQuotes } from "./standing.ts";
+import { APART, inQuotes, tellsPast } from "./standing.ts";
 
 export interface Cited {
   readonly place: Place;
@@ -103,7 +103,7 @@ export function citedIn(before: readonly Place[], after: readonly Place[], rows:
       const sentence = f.text === place.text.trim() ? beside(place, k) : sentenceAt(place.text, f.at);
       const hits = moved.filter((m) => (f.n === m.was.n || sameFigure(f, m.was)) && (f.unit === m.was.unit || m.was.unit === null || f.unit === null) && named(sentence, m.row));
       const [hit] = hits;
-      if (hit === undefined || new Set(hits.map((h) => h.now)).size !== 1 || ONCE.test(sentence) || APART.test(place.text.slice(f.at + f.text.length)) || inQuotes(place.text, f.at)) return [];
+      if (hit === undefined || new Set(hits.map((h) => h.now)).size !== 1 || ONCE.test(sentence) || tellsPast(hit.under, sentence) || APART.test(place.text.slice(f.at + f.text.length)) || inQuotes(place.text, f.at)) return [];
       // "The grade 1 boats" beside the column "Grade 1 boats", "7.2" as a clause's number, and "at level 2".
       if (named(`${hit.row} ${hit.under}`, f.text) || (f.unit === null && (place.text.slice(0, f.at).trim() === "" || NAMES.test(place.text.slice(0, f.at))))) return [];
       const words = new Set((sentence.match(/\p{L}{3,}/gu) ?? []).map((w) => stem(w).slice(0, 3)));
