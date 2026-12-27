@@ -9,11 +9,12 @@ import { toldOfRows, type ToldOf } from "./told-of-rows.ts";
 import { blocksOf, miscountedIn, type Miscounted } from "./counts.ts";
 import { undrawnIn, type Undrawn } from "./drawn.ts";
 import { unleftIn, type Unleft } from "./less.ts";
+import { halfMoved, underOldHead } from "./moved-on.ts";
 import { misnamedIn, versionsApart, type FileNames, type Misnamed, type VersionsApart } from "./named.ts";
 import { figuresIn, isShort } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
 import { astrayIn, type Astray } from "./pointers.ts";
-import { outrankedIn, type Outranked } from "./ranked.ts";
+import { outrankedByFigure, outrankedIn, type Outranked } from "./ranked.ts";
 import { unsharedIn, type Unshared } from "./shared-out.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
 import { resultsLost, wrongSumsIn, type Wrong } from "./printed-sums.ts";
@@ -35,6 +36,7 @@ import { unstatIn } from "./typed-stats.ts";
 import { tonguesApart, type TonguesApart } from "./two-tongues.ts";
 import { tiesBroken, type TieBroken } from "./label-ties.ts";
 import { worksAstray, type WorkOff } from "./works.ts";
+import { wrongWays, type WrongWay } from "./wrong-way.ts";
 import { undaysIn } from "./plans.ts";
 import { outOfReach, type OutOfReach } from "./reach.ts";
 import { namedApartIn, type NamedApart } from "./named-apart.ts";
@@ -270,6 +272,11 @@ function toldUntrue({ kind, place, at: from, shows, seen }: ToldOf): Untrue {
 }
 
 const REACH = "Make the two agree, or, if these words are meant to stay, name it in your reply";
+const WAY = "Put right the word or the figure, whichever is wrong";
+function wayUntrue({ place, at: from, shows, seen }: WrongWay): Untrue {
+  const at = where({ place, at: from, text: shows });
+  return { key: `way ${place.id} ${from}`, at, seen, fix: WAY, rank: 1, line: `${at}: ${seen}. ${WAY}.` };
+}
 function reachUntrue({ place, at: from, shows, kind, isChart, was, now }: OutOfReach): Untrue {
   const at = where({ place, at: from, text: shows });
   const seen = `named the ${kind} of the ${isChart ? "chart" : "table"} by it, ${was.first} to ${was.last}, which runs from ${now.first} to ${now.last} now`;
@@ -482,10 +489,10 @@ function agendaUntrue({ place, slide, title, kind }: OffAgenda): Untrue {
   return { key: `agenda ${place.id} ${title}`, at, seen, fix, rank: kind === "missing" ? 2 : 1, line: `${at}: ${seen}. ${fix}.` };
 }
 
-function outrankedUntrue({ place, at: from, part, most, value, now, over }: Outranked): Untrue {
+function outrankedUntrue({ place, at: from, part, most, value, now, over, isChart }: Outranked): Untrue {
   const at = where({ place, at: from, text: "" });
-  const seen = `it calls "${part}" the ${most ? "largest" : "smallest"}, which is ${value} in the chart now, and "${now}" is ${over}`;
-  const fix = "Write what the chart shows";
+  const seen = `it calls "${part}" the ${most ? "largest" : "smallest"}, which is ${value} in the ${isChart ? "chart" : "table"} now, and "${now}" is ${over}`;
+  const fix = `Write what the ${isChart ? "chart" : "table"} shows`;
   return { key: `ranked ${place.id} ${part}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
 }
 
@@ -659,14 +666,18 @@ export function untrueIn(
   const [byReceipt, byCheck] = [standing, standing.filter((s) => isLong(s) || s.quoted === true)].map(
     (all) => new Set(all.flatMap((s) => s.left.map((l) => `${l.place.id} ${digitsOf(s.was)}`))),
   );
-  const cited = citedIn(before, after, rows).flatMap((c): Untrue[] => {
+  const quotes = citedIn(before, after, rows);
+  const halves = halfMoved(before, after, rows).filter((h) => !quotes.some((c) => c.place.id === h.place.id && c.at === h.at));
+  const cited = [...quotes, ...halves].flatMap((c): Untrue[] => {
     const id = `${c.place.id} ${digitsOf(c.shows)}`;
     return byCheck?.has(id) === true ? [] : [{ ...citedUntrue(c), ...(byReceipt?.has(id) === true ? { line: "" } : {}) }];
   });
-  const of = toldOfRows(before, after, rows.before === before ? rows : { before: blocksOf(before, rows.before), after: blocksOf(after, rows.after) }).flatMap((c): Untrue[] => {
+  const of = [...toldOfRows(before, after, rows.before === before ? rows : { before: blocksOf(before, rows.before), after: blocksOf(after, rows.after) }), ...(rows.before === before ? underOldHead(before, after, rows) : [])].flatMap((c): Untrue[] => {
     const id = `${c.place.id} ${digitsOf(c.shows)}`;
     return byCheck?.has(id) === true ? [] : [{ ...toldUntrue(c), ...(byReceipt?.has(id) === true ? { line: "" } : {}) }];
   });
+  const byRank = outrankedIn(before, after);
+  const ranked = [...byRank, ...outrankedByFigure(before, after, rows).filter((r) => !byRank.some((o) => o.place.id === r.place.id))];
   const untimed = [...untimedIn(rows.before, rows.after), ...undaysIn(rows.before, rows.after)];
   const timed = new Set(untimed.flatMap((u) => u.parts.map((p) => p.place.id)));
   const columns = (rows.before === before ? columnsOff(before, after) : columnsOff(blocksOf(before, rows.before), blocksOf(after, rows.after))).filter((u) => !timed.has(u.place.id));
@@ -704,6 +715,7 @@ export function untrueIn(
     ...leavesIn(before, after).filter((l) => !unsaid.some((u) => u.place.id === l.place.id)).map(leavesUntrue),
     ...[unkeyedIn(before, after)].flatMap((k) => (k === null ? [] : [keyUntrue(k)])),
     ...outOfReach(before, after, rows).map(reachUntrue),
+    ...wrongWays(before, after, rows).map(wayUntrue),
     ...cited,
     ...of,
     ...unsummed.map((u) => sumUntrue(u, { before, after })),
@@ -719,7 +731,7 @@ export function untrueIn(
       ...(last === before ? [] : astrayIn(last, after, new Set(before.map((p) => p.id)))),
     ]),
     ...[...miscountedIn(before, after), ...(rows.before === before ? [] : miscountedIn(blocksOf(before, rows.before), blocksOf(after, rows.after)))].map(miscountedUntrue),
-    ...outrankedIn(before, after).map(outrankedUntrue),
+    ...ranked.map(outrankedUntrue),
     ...offAgenda(before, after).map(agendaUntrue),
     ...behindIn(before, after, changes, today).map(behindUntrue),
     ...(misnamed === null ? [] : [misnamedUntrue(misnamed)]),

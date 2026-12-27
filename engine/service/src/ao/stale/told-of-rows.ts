@@ -7,7 +7,7 @@ import { sentenceAt, type Place } from "./places.ts";
 import { cents, digitsIn } from "./sums.ts";
 
 export interface ToldOf {
-  readonly kind: "total" | "ratio" | "order" | "change" | "points";
+  readonly kind: "total" | "ratio" | "order" | "change" | "points" | "period";
   readonly place: Place;
   readonly at: number;
   readonly shows: string;

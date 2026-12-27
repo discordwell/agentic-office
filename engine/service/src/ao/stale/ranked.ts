@@ -1,5 +1,6 @@
-// A sentence that calls one part of a chart the largest or the smallest, once the chart's figures changed and another
-// part is. Certain, since the part it names was so before, and alone so.
+// A sentence that calls one part of a chart, or one row of a table, the largest or the smallest, once the figures changed
+// and another one is. Certain, since the part it names was so before, and alone so.
+import { saysTotal } from "../../core/totals.ts";
 import { figuresIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
 
@@ -13,16 +14,17 @@ export interface Outranked {
   readonly value: string;
   readonly now: string;
   readonly over: string;
+  readonly isChart: boolean;
 }
 
 /** Fewer parts than this rank nothing. */
 const PARTS = 3;
 const words = (list: string): RegExp => new RegExp(`(?<!\\p{L})(?:${list})(?!\\p{L})`, "iu");
 const MOST = words(
-  "largest|biggest|highest|greatest|größte[mnrs]?|höchste[mnrs]?|plus grande?s?|plus élevée?s?|mayor(?:es)?|más grandes?|más alt[ao]s?|maior(?:es)?|maggior[ei]?|più grand[ei]|più alt[aeio]|grootste|hoogste|största|högsta|største|høyeste|højeste|największ\\p{L}+|najwyższ\\p{L}+",
+  "the most(?=\\s*(?:$|[,.;:)]|of|in|at|with|by|for|from))|largest|biggest|highest|greatest|größte[mnrs]?|höchste[mnrs]?|plus grande?s?|plus élevée?s?|mayor(?:es)?|más grandes?|más alt[ao]s?|maior(?:es)?|maggior[ei]?|più grand[ei]|più alt[aeio]|grootste|hoogste|största|högsta|største|høyeste|højeste|największ\\p{L}+|najwyższ\\p{L}+",
 );
 const LEAST = words(
-  "smallest|lowest|fewest|kleinste[mnrs]?|niedrigste[mnrs]?|geringste[mnrs]?|plus petite?s?|plus faibles?|menor(?:es)?|más pequeñ[ao]s?|más baj[ao]s?|minor[ei]?|più piccol[aeio]|più bass[aeio]|laagste|minsta|lägsta|mindste|minste|laveste|najmniejsz\\p{L}+|najniższ\\p{L}+",
+  "the least(?=\\s*(?:$|[,.;:)]|of|in|at|with|by|for|from))|smallest|lowest|fewest|kleinste[mnrs]?|niedrigste[mnrs]?|geringste[mnrs]?|plus petite?s?|plus faibles?|menor(?:es)?|más pequeñ[ao]s?|más baj[ao]s?|minor[ei]?|più piccol[aeio]|più bass[aeio]|laagste|minsta|lägsta|mindste|minste|laveste|najmniejsz\\p{L}+|najniższ\\p{L}+",
 );
 /** What ranks a change of the figures and not the figures. */
 const CHANGE =
@@ -76,7 +78,66 @@ export function outrankedIn(before: readonly Place[], after: readonly Place[]): 
       if (same === undefined || said === null || (said.most ? old.most : old.least) !== said.part) return [];
       const over = said.most ? ranks.most : ranks.least;
       const value = ranks.shown.get(said.part);
-      return value === undefined || over === said.part ? [] : [{ place: same, at, ...said, value, now: over, over: ranks.shown.get(over) ?? "" }];
+      return value === undefined || over === said.part ? [] : [{ place: same, at, ...said, value, now: over, over: ranks.shown.get(over) ?? "", isChart: true }];
+    });
+  });
+}
+
+/** One column of a table with the labels of its rows down to its total, or one series of a chart. */
+interface Column {
+  readonly table: string;
+  readonly isChart: boolean;
+  readonly ranks: Ranks;
+}
+function columnsIn(places: readonly Place[]): Column[] {
+  const tables = Map.groupBy(places.filter((p) => p.cells !== undefined && p.table !== undefined), (p) => p.table ?? "");
+  return [...tables].flatMap(([table, all]) => {
+    const [head, ...rest] = all;
+    if (head?.drawn !== undefined) return all.flatMap((p) => [ranksOf(p)].flatMap((ranks) => (ranks === null ? [] : [{ table, isChart: true, ranks }])));
+    const end = rest.findIndex((p) => saysTotal(p.cells?.[0] ?? ""));
+    const rows = end < 0 ? rest : rest.slice(0, end);
+    const labels = rows.map((p) => (p.cells?.[0] ?? "").trim());
+    return (head?.cells ?? []).slice(1).flatMap((_, k): Column[] => {
+      const ranks = head === undefined ? null : ranksOf({ ...head, drawn: labels, cells: ["", ...rows.map((p) => (p.cells?.[k + 1] ?? "").trim())] });
+      return ranks === null ? [] : [{ table, isChart: false, ranks }];
+    });
+  });
+}
+
+/** Where a new clause begins, which may speak of another row: "Skiffs took the most, £455, and Punts the least, £120". */
+const CLAUSE = /(?<=\S{2}[.!?;])\s+|\n|,? (?:and|while|but|whereas) /gu;
+/** What a text's clause calls the most or the least of a column, by the figure that it gives beside: the columns where that figure is this part's. */
+function calledIn(text: string, columns: readonly Column[]): { readonly at: number; readonly part: string; readonly most: boolean; readonly column: Column }[] {
+  if (!MOST.test(text) && !LEAST.test(text)) return [];
+  const starts = [0, ...[...text.matchAll(CLAUSE)].map((m) => m.index + m[0].length)];
+  return starts.flatMap((at, k) => {
+    const clause = text.slice(at, starts[k + 1]);
+    const figures = figuresIn(clause);
+    return columns.flatMap((column) => {
+      const said = calls(clause, [...column.ranks.shown.keys()]);
+      const [f] = said === null ? [] : figuresIn(column.ranks.shown.get(said.part) ?? "");
+      return said === null || f === undefined || !figures.some((x) => x.n === f.n && x.unit === f.unit) ? [] : [{ at, ...said, column }];
+    });
+  });
+}
+/** Whether the part is what it is called there. */
+const isSo = ({ part, most, column }: ReturnType<typeof calledIn>[number]): boolean => (most ? column.ranks.most : column.ranks.least) === part;
+
+/** The same of a sentence that gives the part's figure, "Middle took the most, £14.6m", whether or not it was written anew. */
+export function outrankedByFigure(before: readonly Place[], after: readonly Place[], rows: { readonly before: readonly Place[]; readonly after: readonly Place[] }): Outranked[] {
+  const news = columnsIn(rows.after);
+  if (news.length === 0) return [];
+  const [olds, had] = [columnsIn(rows.before), new Map(before.map((p) => [p.id, p]))];
+  return after.flatMap((place): Outranked[] => {
+    const was = had.get(place.id);
+    if (was === undefined || place.cells !== undefined || place.kind === "unseen") return [];
+    const held = calledIn(was.text, olds).filter(isSo);
+    return [...Map.groupBy(calledIn(place.text, news), (c) => c.at).values()].flatMap((now): Outranked[] => {
+      const [first] = now;
+      if (first === undefined || now.some(isSo) || !held.some((o) => o.most === first.most && o.column.table === first.column.table)) return [];
+      const { shown, most, least } = first.column.ranks;
+      const over = first.most ? most : least;
+      return [{ place, at: first.at, part: first.part, most: first.most, value: shown.get(first.part) ?? "", now: over, over: shown.get(over) ?? "", isChart: first.column.isChart }];
     });
   });
 }
