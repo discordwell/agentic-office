@@ -53,3 +53,8 @@ it("names a letter that asks for a sum its table has not", async () => {
   // Two that differ are no slip in one.
   expect(await said([TOVE, MARTA, { ...PER, asks: "£195.00" }, { ...INES, asks: "£937.50" }])).toEqual([]);
 });
+
+it("does not name a letter whose two amounts together come to one of its table", async () => {
+  expect(await said([TOVE, { ...MARTA, asks: "£410, as £100 of it is here already," }, PER, INES])).toEqual([]);
+  expect(await said([TOVE, { ...MARTA, asks: "£420, as £100 of it is here already," }, PER, INES])).toHaveLength(1);
+});

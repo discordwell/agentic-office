@@ -8,6 +8,7 @@ import { lettersIn, NAMES } from "./word-letters.ts";
 
 /** So many letters at least: of three, two may be alike by chance. */
 const LETTERS = 4;
+const CENT = 0.005;
 const AMOUNT = /[£$€] ?\d[\d,]*(?:\.\d+)?/gu;
 
 interface Sent {
@@ -69,7 +70,11 @@ function otherSum(letters: readonly Sent[]): Finding[] {
   const stray = (l: Sent): string[] | null => {
     const held = amountsIn(l.cells);
     const own = [...(said[letters.indexOf(l)] ?? [])].filter(([n]) => !every(n));
-    return held.size === 0 || own.length === 0 ? null : own.flatMap(([n, a]) => (held.has(n) ? [] : [a]));
+    const off = own.filter(([n]) => !held.has(n));
+    // "We have your £100 already, so please pay £225" of a table that comes to £325.
+    const [paid, left, ...more] = off.map(([n]) => n);
+    const isShared = paid !== undefined && left !== undefined && more.length === 0 && [...held.keys()].some((n) => Math.abs(n - paid - left) < CENT);
+    return held.size === 0 || own.length === 0 ? null : isShared ? [] : off.map(([, a]) => a);
   };
   const odd = oddOne(letters, (l) => stray(l)?.length === 0);
   const [amount] = odd === null ? [] : (stray(odd) ?? []);
