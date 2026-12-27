@@ -108,6 +108,9 @@ function upright(r: Rect, cell: Rect, blocks: readonly Rect[]): Rect {
   return { ...r, top, bottom };
 }
 
+/** Whether a box so much wider and taller is another one to who looks at it. */
+export const isGrown = (wider: number, taller: number): boolean => wider >= 1 || taller >= 0.2;
+
 /** The widget's box grown within its printed cell, sideways and, when `tall`, upright; null when it cannot grow. */
 function grown(model: PdfModel, w: WidgetModel, tall: boolean): Fit["widened"] {
   const page = model.pages.find((p) => p.key === w.page);
@@ -118,9 +121,7 @@ function grown(model: PdfModel, w: WidgetModel, tall: boolean): Fit["widened"] {
   const blocks = blocksOn(model, page, w);
   const wide = sideways(r, cell, blocks);
   const rect = tall ? upright(wide, cell, blocks) : wide;
-  const wider = rect.x1 - rect.x0 >= r.x1 - r.x0 + 1;
-  const taller = rect.bottom - rect.top >= r.bottom - r.top + 0.2;
-  if (!wider && !taller) return null;
+  if (!isGrown(rect.x1 - rect.x0 - (r.x1 - r.x0), rect.bottom - rect.top - (r.bottom - r.top))) return null;
   const [x0, y0, x1, y1] = w.box;
   const box: PdfBox = [
     Math.min(x0, x1) + rect.x0 - r.x0,

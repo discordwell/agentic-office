@@ -122,6 +122,16 @@ describe("a one-line box a save set to wrap", () => {
 });
 
 describe("a box a save widened in its printed cell", () => {
+  it("is said to be widened by the save that did it, and by no later one that leaves it so", async () => {
+    const file = await opened(slip("", ROOMY));
+    expect(await save(file, WIDE)).toContain("its box widened within the printed cell it sits in");
+    await again(file);
+    const line = await save(file, WIDE.replace("both", "four"));
+    expect(line).toContain("four whetstones");
+    expect(line).not.toMatch(/widened|grown/u);
+    expect(held(file).rect).not.toBe(RECT);
+  });
+
   it("takes the form's own width back when a later value fits it", async () => {
     const file = await opened(slip("", ROOMY));
     const wide = await save(file, WIDE);

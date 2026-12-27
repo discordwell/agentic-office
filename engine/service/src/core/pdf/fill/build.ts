@@ -42,7 +42,7 @@ import {
 } from "../objects/index.ts";
 import { at, boxOf, catalogOf, terminalFields, type PdfModel } from "../read/index.ts";
 import { appearance, withNormal, wrapping, type Drawing } from "./appearance.ts";
-import { AS_IS, drawnAs, fitOf, printedBeside, type Fit } from "./fit.ts";
+import { AS_IS, drawnAs, fitOf, isGrown, printedBeside, type Fit } from "./fit.ts";
 import { drawFont } from "./fonts.ts";
 import { pdfkitOver, startsLower } from "./layout.ts";
 import { printIn, rulesIn } from "./obstacles.ts";
@@ -261,10 +261,13 @@ function fitEdits(
   const fit = fitOf(model, font, w.field, w.drawing, c.may);
   if (fit.wraps) edits.set(w.field.ref, w.why, "Ff", pdfNum(c.flags | MULTILINE));
   if (fit.widened === null) return fit;
+  // The box as the file has it: an earlier save of ours may have grown it already, as far or almost.
+  const now = boxOf(doc, at(doc, { t: "ref", v: fit.widened.ref }, "Rect")) ?? first.box;
+  if (sameBox(now, fit.widened.box)) return fit;
   edits.set(fit.widened.ref, w.why, "Rect", pdfArray(fit.widened.box.map(pdfNum)));
-  const [a, b] = [first.rect, fit.widened.rect];
-  const [from, to, fromHeight] = [a.x1 - a.x0, b.x1 - b.x0, a.bottom - a.top];
-  drawn.widened.set(w.field.anchor, { from, to, fromHeight, toHeight: b.bottom - b.top });
+  const size = ([x0, y0, x1, y1]: WidgetModel["box"]): readonly [number, number] => [Math.abs(x1 - x0), Math.abs(y1 - y0)];
+  const [[from, fromHeight], [to, toHeight]] = [size(now), size(fit.widened.box)];
+  if (isGrown(to - from, toHeight - fromHeight)) drawn.widened.set(w.field.anchor, { from, to, fromHeight, toHeight });
   return fit;
 }
 
