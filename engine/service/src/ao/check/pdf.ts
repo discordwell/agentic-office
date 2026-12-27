@@ -175,7 +175,7 @@ function emptied(now: PdfModel, p: PageModel, old: PageModel | undefined, known:
   const at = pageName(now, p);
   if (p.blank && old?.blank !== true && (known || now.pages.length <= SHORT)) return [{ key: `blank ${at}`, at, seen: "it is empty", fix: "Take the page out, or say in your reply why it is empty", rank: 2 }];
   if (old !== undefined && wordsOn(old) !== "" && !SCANS.has(old.text) && SCANS.has(p.text) && !p.blank && drawnSince(old, p))
-    return [{ key: `picture ${at}`, at, seen: "its words are a picture now, which nobody can search, copy or have read out", fix: "Write the page's words as text, not as a drawing of them", rank: 1 }];
+    return [{ key: `picture ${at}`, at, seen: "its words are a picture now, which nobody can search, copy or have read out", fix: "Write the page's words as text, not as a drawing of them, unless a picture was asked for, as to keep them from being copied", rank: 1 }];
   return [];
 }
 

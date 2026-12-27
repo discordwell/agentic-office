@@ -22,10 +22,14 @@ const leaflet = (name: string, ...drawn: readonly string[]): string =>
       stream("/Type /XObject /Sub#74ype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", "x"),
     ]),
   );
-const pictured = async (...drawn: readonly string[]): Promise<boolean> =>
-  (await runAo(["check", leaflet("Leaflet, new.pdf", ...drawn), "--against", leaflet("Leaflet.pdf", CREST, WORDS)], { PATH: "" })).text.includes("its words are a picture now");
+const said = async (...drawn: readonly string[]): Promise<string> => (await runAo(["check", leaflet("Leaflet, new.pdf", ...drawn), "--against", leaflet("Leaflet.pdf", CREST, WORDS)], { PATH: "" })).text;
+const pictured = async (...drawn: readonly string[]): Promise<boolean> => (await said(...drawn)).includes("its words are a picture now");
 
 it("calls a picture drawn since the words went a picture of them, and none that stood there", async () => {
   expect(await pictured(CREST, PAGE_WIDE)).toBe(true);
   expect(await pictured(CREST)).toBe(false);
+});
+
+it("leaves a page as a picture where that was asked for", async () => {
+  expect(await said(CREST, PAGE_WIDE)).toContain("Write the page's words as text, not as a drawing of them, unless a picture was asked for, as to keep them from being copied.");
 });
