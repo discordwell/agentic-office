@@ -4,7 +4,7 @@ import { columnLetters, formatA1, quoteSheet, type Area } from "@agentic-office/
 import { shownText } from "../../core/regions/index.ts";
 import type { LineProps, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import type { LineMap } from "./book-rows.ts";
-import { movedOut, sameRow, type Sheets, type Stands } from "./book-shifted.ts";
+import { movedOut, sameRow, wentOn, type Sheets, type Stands } from "./book-shifted.ts";
 import { cut, listed, type Finding } from "./things.ts";
 
 const a1 = (r: Area): string => formatA1(r, null);
@@ -41,7 +41,7 @@ function sameRanges(x: Sheets, s: SheetModel, to: SheetModel, now: WorkbookModel
 function rangesLeft(x: Sheets, s: SheetModel, to: SheetModel, now: WorkbookModel): Finding[] {
   const left = sameRanges(x, s, to, now).flatMap((n) => {
     const stands = movedOut(x, s, n.at, false);
-    return stands === null ? [] : [{ ...n, stands }];
+    return stands === null || (n.at.top === n.at.bottom && wentOn(x, s, n.at, stands)) ? [] : [{ ...n, stands }];
   });
   return [...Map.groupBy(left, (n) => n.what)].flatMap(([what, all]): Finding[] => {
     const [first, ...more] = all;

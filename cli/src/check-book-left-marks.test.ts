@@ -43,6 +43,18 @@ it("names a name that stands for the rows where its cells stood", async () => {
   expect(await findings(book(grown, asIs, fees(23)), book(LINES, asIs, fees(21)))).toEqual([]);
 });
 
+it("leaves a name on the first place of a log whose newest entry came in on top", async () => {
+  const log = (...days: readonly number[]): string => {
+    const s = new XSheet("Log");
+    s.line(1, 1, [{ v: "Day" }, { v: "Meter" }]);
+    days.forEach((d, k) => s.line(k + 2, 1, [{ v: d }, { v: 9000 + d }]));
+    return bookFile("Log.xlsx", [s], [{ name: "Latest", formula: "Log!$B$2" }]);
+  };
+  const stands = async (now: string, old: string): Promise<string[]> => (await findings(now, old)).filter((l) => l.includes("still stands for"));
+  expect(await stands(log(60, 50, 40, 30, 20), log(50, 40, 30, 20))).toEqual([]);
+  expect(await stands(log(15, 50, 40, 30, 20), log(50, 40, 30, 20))).toEqual([expect.stringContaining('Have the name "Latest" stand for Log!$B$3.')]);
+});
+
 it("counts the names past three in one line", async () => {
   const each: XBook["names"] = [10, 11, 12, 13, 14].map((r) => ({ name: `Fee_${r}`, formula: `Nets!$C$${r}` }));
   expect(await findings(book(grown, asIs, each), book(LINES, asIs, each))).toEqual([
