@@ -26,6 +26,8 @@ const CUT =
   /^(?:abbr|abzgl|admin|anon|approx|appt|aprox|assn|assoc|attn|bldgs?|blvd|bros|bzgl|cert|chap|coll|comm|conf|cont|corp|dept|depto|diff|dipl|dist|eigtl|elec|encl|engr|environ|equip|etcs?|evtl|excl|exec|exkl|febr?|figs|ggfs?|govt|hosp|incl|inkl|inst|intl|maint|manuf|messrs|mgmt|mins|misc|mths|natl|núms?|orig|págs?|paras?|pers|pkgs?|poss|pred|prep|pres|prev|prod|prof|prop|publ|qual|quant|recd|refs|reqd|resid|resp|secs|sect|sept|sogen|spec|specs|subj|suppl?|syst|tech|temp|univ|vols|yrs|zzgl|ziff)$/iu;
 /** The end of a sentence, or of a word cut short, and the word after it, no web address, file name or figure being either. */
 const NEXT = /(?<![\p{L}\p{N}.@/\\_])(\p{L}{4,})\. (?=(\p{L}+)(?![\p{L}\p{N}@/\\_-]|\.\S))/gu;
+/** A word that stands alone behind the last sentence and joins it to the next line of a list, "The gate is shut. or". */
+const JOINS = /^\p{Ll}+[\s,;:]*$/u;
 
 /** Sentences with a capital from which on a text is one that starts them so, and how many times those with none. */
 const LEAST = 3;
@@ -71,7 +73,7 @@ function insideStarts(was: readonly string[], now: readonly string[]): SmallStar
   const tag = languageOfWords(now.join(" "));
   if (tag === null) return [];
   const ends = now.flatMap((text) => [...text.matchAll(NEXT)].map((m) => ({ text, last: m[1] ?? "", start: m[2] ?? "", at: m.index })));
-  const small = ends.filter((e) => /^\p{Ll}/u.test(e.start) && !CUT.test(e.last));
+  const small = ends.filter((e) => /^\p{Ll}/u.test(e.start) && !CUT.test(e.last) && !JOINS.test(e.text.slice(e.at + e.last.length + 2)));
   if (ends.filter((e) => /^\p{Lu}/u.test(e.start)).length < Math.max(LEAST, small.length * TIMES)) return [];
   const [had, before] = [new Set(was), was.join("\n")];
   return small

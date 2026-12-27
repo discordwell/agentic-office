@@ -37,6 +37,8 @@ it("ao check says nothing of small letters after what only looks like a sentence
   expect(await said(changed("Lease-short.docx", looks), was)).toEqual([]);
   const own = " The key hangs in the porch. it is not to be copied.";
   expect(await said(word("Lease-own.docx", `${LEASE[0] ?? ""}${own}${BESIDE}`, ...LEASE.slice(1)), changed("Lease.docx", own))).toEqual([]);
+  const joined = word("Lease-joined.docx", ...LEASE, "The gate to the slip is shut. or", "The crane is let to another boat.");
+  expect(await said(joined, was)).toEqual([]);
   const small = LEASE.map((l) => l.toLowerCase());
   expect(await said(word("Small-more.docx", ...small, "the shed is large enough for three years. we will need a second one then."), word("Small.docx", ...small))).toEqual([]);
 });
