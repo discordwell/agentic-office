@@ -90,7 +90,8 @@ export function blankFindings(s: SheetModel, rows: RowMap, sortOf: (c: CellModel
     const instead = (c: number): boolean => [c - 1, c + 1].some((d) => own.includes(d) && beside.filter((b) => holds(s, b, d)).length * 2 < beside.length);
     const cols = every.filter((c) => !own.includes(c) && !merged(r, c) && !noted.has(cellKey(r, c)) && !instead(c));
     // A row that shares less than half of what the others hold is a heading or a note between them.
-    return cols.length === 0 || cols.length * 2 > every.length ? [] : [{ r, cols: cols.filter((c) => !looksUpNothing(s, r, c, beside)), reckoned: new Map(cols.flatMap((c) => { const f = theirs(s, r, c, over, under); return f === null ? [] : [[c, f] as const]; })), texts: s.cells.row(r).flatMap((c) => (c.input.kind === "text" ? [c.input.s] : [])) }];
+    const told = cols.filter((c) => !looksUpNothing(s, r, c, beside)).filter((c, _, left) => !waitsOn(s, r, c, beside, cols.filter((x) => !left.includes(x))));
+    return cols.length === 0 || cols.length * 2 > every.length ? [] : [{ r, cols: told, reckoned: new Map(told.flatMap((c) => { const f = theirs(s, r, c, over, under); return f === null ? [] : [[c, f] as const]; })), texts: s.cells.row(r).flatMap((c) => (c.input.kind === "text" ? [c.input.s] : [])) }];
   });
   // What the rows round it reckon is theirs to copy; the rest somebody has to know.
   return [
@@ -111,6 +112,12 @@ function looksUpNothing(s: SheetModel, r: number, c: number, beside: readonly nu
     const read = s.cells.get(r, ref.range.left);
     return !holds(s, r, ref.range.left) || (read?.input.kind === "text" && WAITS.test(read.input.s.trim()));
   });
+}
+
+/** Whether the formula the rows beside have reads a cell of its row that is left empty for having nothing to look up yet: a cost of a price that is not there. */
+function waitsOn(s: SheetModel, r: number, c: number, beside: readonly number[], unread: readonly number[]): boolean {
+  const near = beside.flatMap((b) => s.cells.get(b, c) ?? []).find((x) => x.formula !== null);
+  return near?.formula?.refs.some((ref) => ref.kind === "cell" && ref.sheet === null && !ref.absolute[0] && ref.range.top === near.at.row && unread.includes(ref.range.left)) === true;
 }
 
 /** Where every row beside a new one but the list's heading has a formula, the one its own cell would have, `E4 =C4*D4`, "" where they differ; null where one of them holds something else. */

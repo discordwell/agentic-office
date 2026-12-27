@@ -406,6 +406,26 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await findings(adding(["Ash", "TBC", 12, false]), old)).not.toContainEqual(formula);
   });
 
+  it("asks for no cost of a price that a new row has nothing to look up by yet, and names no formula of another cell", async () => {
+    const list = (...rows: (readonly [string, string | null, number, boolean])[]): string => {
+      const s = new XSheet("Glazes");
+      s.cols.push({ min: 1, max: 5, width: 14 }, { min: 7, max: 8, width: 14 });
+      const prices: readonly (readonly [string, number])[] = [["P1", 6], ["P2", 7], ["P3", 9]];
+      s.line(1, 1, ["Glaze", "Price code", "Sold", "Price", "Takings"].map((v) => ({ v })));
+      for (const [k, [glaze, code, sold, reckoned]] of rows.entries()) {
+        const price = prices.find(([p]) => p === code)?.[1] ?? 0;
+        s.line(k + 2, 1, [{ v: glaze }, code === null ? null : { v: code }, { v: sold }, ...(reckoned ? [{ f: `VLOOKUP(B${k + 2},$G$2:$H$4,2,FALSE)`, v: price }, { f: `C${k + 2}*D${k + 2}`, v: sold * price }] : [null, null])]);
+      }
+      for (const [k, [code, price]] of prices.entries()) s.line(k + 2, 7, [{ v: code }, { v: price }]);
+      return book(s);
+    };
+    const pots = [["Celadon", "P1", 10, true], ["Tenmoku", "P1", 20, true], ["Shino", "P2", 30, true], ["Raku", "P3", 14, true], ["Slip", "P2", 8, true]] as const;
+    const old = list(...pots);
+    const blank = async (now: string): Promise<string[]> => (await findings(now, old)).filter((l) => l.includes("empty in a new row"));
+    expect(await blank(list(...pots, ["Ash", "TBC", 12, false]))).toEqual([]);
+    expect(await blank(list(...pots, ["Ash", "P3", 12, false]))).toEqual([expect.stringContaining('D7 and E7 ("Ash"): empty in a new row')]);
+  });
+
   it("takes a label with its one value over or under a list for no row of it, and names the cells of a new row that is one", async () => {
     const list = (over: readonly XCell[] | null, ...under: readonly XCell[][]): string => {
       const s = new XSheet("Kiln");
