@@ -73,7 +73,9 @@ function atOdds(text: string): { readonly at: number; readonly shows: string; re
     if (x.unit !== y.unit || x.n === y.n || /[\d.;:!?]/u.test(between)) return [];
     const isPair = between.length <= NEAR;
     const lead = lastClause(before);
-    const [from, to] = FROM.test(before) && TO.test(between) ? [a, b] : TO.test(before) && FROM.test(between) ? [b, a] : [null, null];
+    // "It rose to 240, after it had fallen from 260": the second figure is another turn's.
+    const isOther = turnIn(between) !== null && !/^\s*[,(–—-]?\s*(?:up|down)\s/iu.test(between);
+    const [from, to] = FROM.test(before) && TO.test(between) ? [a, b] : TO.test(before) && FROM.test(between) && !isOther ? [b, a] : [null, null];
     const near = isPair && from !== null ? turnIn(lead) : null;
     const gap = near === null ? "" : lead.slice(near.at + near.word.length).replace(FROM, " ").replace(TO, " ");
     const turn = near !== null && ((PLAIN.test(gap) && (a.unit !== null || !/^cut/iu.test(near.word))) || (TAKES.test(near.word) && OBJECT.test(gap))) ? near : null;

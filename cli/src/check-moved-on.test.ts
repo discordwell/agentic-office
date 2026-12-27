@@ -61,6 +61,11 @@ it.each([
   expect(await said(line, was)).toEqual([expect.stringContaining(`${seen}. Put right the word or the figure, whichever is wrong.`)]);
 });
 
+it("says nothing of a rise to a figure after a fall from another", async () => {
+  expect(await said("Hires rose to £927, after they had fallen from £946 to £902.", HIRES)).toEqual([]);
+  expect(await said("Hires rose to £927, down from £946.", HIRES)).toEqual([expect.stringContaining("£927 is less than £946")]);
+});
+
 it.each([
   ["Hires came to £927, down £19 on June.", HIRES],
   ["Skiffs brought in the most, £430, and Punts the least, £95.", MOST],
