@@ -18,6 +18,6 @@ export function unmarked(dir: string, reply: string): string[] {
   if (one === undefined || linesIn(join(dir, "changed")).some((f) => existsSync(f))) return [];
   const [is, of] = documents.length === 1 ? [`"${basename(one)}" is as it was`, "it"] : ["every document here is as it was", "the document"];
   return [
-    `The request asks for highlights with a note on each, and ${is}, with no marked copy beside it: your answer does not say so. Highlight the passages in a copy of ${of}, each with its note on it, or say in your answer that they stand there alone and not in the file.`,
+    `The request asks for highlights with a note on each, and ${is}, with no marked copy beside it: your answer does not say so. Highlight the passages in a copy of ${of}, each with its note on it, and name that copy in your answer.`,
   ];
 }

@@ -206,7 +206,7 @@ describe("a request's documents, held against their copies when its turn ends", 
     const held = stop(answer);
     expect(held.exit).toBe(2);
     expect(held.text.split("\n")).toEqual([
-      'The request asks for highlights with a note on each, and "Lettings.docx" is as it was, with no marked copy beside it: your answer does not say so. Highlight the passages in a copy of it, each with its note on it, or say in your answer that they stand there alone and not in the file.',
+      'The request asks for highlights with a note on each, and "Lettings.docx" is as it was, with no marked copy beside it: your answer does not say so. Highlight the passages in a copy of it, each with its note on it, and name that copy in your answer.',
       WHOLE,
     ]);
     expect(stop(answer, true)).toEqual(QUIET);
