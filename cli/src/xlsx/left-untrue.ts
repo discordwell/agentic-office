@@ -16,7 +16,8 @@ export const bookOf = ({ doc, model }: Opened): Book => ({
   model,
   marks: (sheet) => {
     const marks = marksOf(doc, sheet);
-    return marks === null ? null : marksText(marks);
+    // Its left, middle and right parts as one line, in which a figure is looked for.
+    return marks === null ? null : marksText(marks.replace(/&amp;[LCR]/gu, " "));
   },
 });
 
