@@ -22,6 +22,10 @@ const TOTAL =
   /(?<!\p{L})(?:sub-?total|total|totals|totale|totaal|totalt|in all|overall|altogether|sum|summe|summa|suma|somme|som|gesamt\p{L}*|insgesamt|zwischensumme|samlet|samtals|i alt|razem|łącznie|ogółem|(?:amount|balance|total) due|(?:left )?to pay|payable|zu zahlen|zahlbetrag|à payer|a pagar|da pagare|te betalen|att betala|at betale|å betale|do zapłaty|netto|brutto|net|gross)(?!\p{L})/iu;
 export const labelIn = (r: Place): string => (r.cells ?? []).find((c) => /\p{L}/u.test(c)) ?? "";
 
+/** Whether a label is a total's word alone, "Total" or "Grand total (£)", and not a rate as "Overhead, % of total cost". */
+const isTotalAlone = (label: string): boolean =>
+  TOTAL.test(label) && !/\p{L}/u.test(label.replace(TOTAL, "").replace(/(?<!\p{L})grand(?!\p{L})/iu, ""));
+
 /** The one figure a cell shows, as a number; null for a cell with none, with several or with words beside it. */
 export function amount(cell: string | undefined): number | null {
   if (cell === undefined || !/^[^\p{L}]*\d[^\p{L}]*(?:\p{L}{1,4}\.?)?$/u.test(cell.trim())) return null;
@@ -127,6 +131,8 @@ export function sumsIn(rows: readonly Place[]): Sum[] {
     return (total.cells ?? []).flatMap((cell, column): Sum[] => {
       const shown = amount(cell);
       if (shown === null || total.formulas?.has(column) === true) return [];
+      // That rows of noughts come to nought proves no sum, so there the label has to say it.
+      let isProven = isTotalAlone(labelIn(total));
       let [sum, count] = [0, 0];
       let best: number | null = null;
       for (let k = r - 1; k >= 0; k--) {
@@ -137,7 +143,8 @@ export function sumsIn(rows: readonly Place[]): Sum[] {
         }
         sum += n;
         count++;
-        if (count > 1 && cents(sum) === cents(shown)) best = k;
+        isProven ||= n !== 0;
+        if (count > 1 && cents(sum) === cents(shown) && isProven) best = k;
       }
       return best === null ? [] : [{ total, column, ids: rows.slice(best, r).map((x) => x.id) }];
     });

@@ -267,6 +267,16 @@ describe("ao check on a Word file against the file as it was", () => {
     );
   });
 
+  it("takes no rate for the sum of rows that all held nought", async () => {
+    const plan = (last: string, ...costs: readonly string[]): string =>
+      wordFile("Roof.docx", table(["Part", "Cost"], ["Scaffold", costs[0] ?? ""], ["Roof", costs[1] ?? ""], [last, "0.00"]));
+    const rate = "Overheads (% of total cost)";
+    expect((await findings(plan(rate, "60.00", "40.00"), plan(rate, "0.00", "0.00"))).join()).not.toContain("was the sum");
+    expect(await findings(plan("Total", "60.00", "40.00"), plan("Total", "0.00", "0.00"))).toContain(
+      `- a table's row ("Total | 0.00"): "0.00" was the sum of the rows above it and no longer is: they add up to 100.00. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.`,
+    );
+  });
+
   it("tells where else such a total stands, as it stood there before", async () => {
     const plan = (roof: string, more = ""): string =>
       wordFile("Roof.docx", para("The works come to £67,600 in all, as the table shows.") + table(["Part", "Cost"], ["Scaffold", "£9,600"], ["Roof", roof], ["Total", "£67,600"]) + para(`The barn is worth £167,600${more}.`));
