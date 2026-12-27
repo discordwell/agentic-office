@@ -18,7 +18,8 @@ const LARGE = /(?<!\p{L})(?:million|billion|trillion|thousand|[mbt]n|m|k|mrd|mio
 const slipsIn = (text: string): Slip[] => [
   ...(NOBODY.test(text) ? [{ at: 0, found: text, why: "the name is missing" }] : []),
   ...found(text, /(?<![\p{L}\p{N}])(?:mr|mrs|ms|miss)\.? (?:mr|mrs|ms|miss)\.?(?= \p{Lu})/giu, "a title too many"),
-  ...(LARGE.test(text) ? [] : found(text, /(?<![\p{L}\p{N}])[£$€] ?(?:\d[\d,]*\.0|\d[\d,]{2,}\.\d)(?![\p{L}\p{N}%]|[.,]\d| ?[-–])/gu, "one digit behind the point")),
+  // "£1200.0" is named as a program's own figure.
+  ...(LARGE.test(text) ? [] : found(text, /(?<![\p{L}\p{N}])[£$€] ?(?!\d{4,}\.0(?!\d))(?:\d[\d,]*\.0|\d[\d,]{2,}\.\d)(?![\p{L}\p{N}%]|[.,]\d| ?[-–])/gu, "one digit behind the point")),
   ...found(text, /\d ?%%(?![\p{L}\p{N}%])/gu, "a % too many"),
   ...(NOBODY.test(text) ? [] : found(text, /(?<=\p{L})[ \u00a0][.,](?=\s\p{L}|$)/gu, "a space before the mark")),
   ...found(text, /(?<![\p{L}\p{N}])[\w.+-]+@[\w-]+,(?:com|org|net|co|eu|info|example|\p{Ll}{2})(?![\p{L}\p{N}@])/gu, "a comma in the address"),
