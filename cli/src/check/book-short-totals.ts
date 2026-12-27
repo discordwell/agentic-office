@@ -1,7 +1,7 @@
 // Totals that leave out a row of their own list: one a change made to count fewer rows than it did, one that counts fewer
 // than the others of its row, and one a save would name (ao/xlsx/part-totals.ts), as where a script wrote a row under
 // what it added up first. The figure looks right, and nothing on the sheet shows that it is not.
-import { rowsNow, saysTotal, sheetsNow, stuckCells, wordsBeside, type Finding } from "@agentic-office/service/ao/check";
+import { rowsNow, saysBalance, saysTotal, sheetsNow, stuckCells, wordsBeside, type Finding } from "@agentic-office/service/ao/check";
 import { leavesFigures, shortTotals } from "@agentic-office/service/ao/xlsx";
 import { isFilled } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
@@ -144,6 +144,10 @@ const endTheSame = (model: WorkbookModel, { on, takes }: Short, said: ReadonlySe
 
 const leftOut = ({ takes, rows }: Short): Rows => (takes.top === rows.top ? { top: takes.bottom + 1, bottom: rows.bottom } : { top: rows.top, bottom: takes.top - 1 });
 
+/** Whether a sum begins after the balance that its list opens with, and is by its own label none: "Change since 1 January". */
+const afterBalance = (t: Short): boolean =>
+  t.on.cells.row(leftOut(t).top).some(({ input }) => input.kind === "text" && saysBalance(input.s)) && !saysBalance(wordsBeside(t.sheet, t.cell.at));
+
 /** The formula with its range over the whole list. */
 function mended({ cell, rows }: Short): string {
   const { stored = "", refs = [] } = cell.formula ?? {};
@@ -191,7 +195,7 @@ export function shortSums({ was, now }: BookLook): Finding[] {
   const before = was === null ? [] : fewerThanBefore(was.model, now.model, sheets, rowIn).filter((t) => leavesFigures(t.on, t.takes, t.rows));
   // A list may well begin with lines that are no part of its total. A sum begun too late, beside a file as it was, leaves out one.
   const late = (t: Short): boolean => was !== null && leftOut(t).top === leftOut(t).bottom;
-  const found = alone(now.model).filter((t) => t.why !== "begins" || late(t));
+  const found = alone(now.model).filter((t) => t.why !== "begins" || (late(t) && !afterBalance(t)));
   if (before.length + found.length === 0) return [];
   const renamed = new Set(before.filter((t) => t.renamed).map((t) => t.cell));
   const had = was === null || found.length === 0 ? [] : alone(was.model);

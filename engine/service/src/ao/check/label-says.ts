@@ -33,6 +33,10 @@ export function standAside(s: SheetModel, rows: readonly number[], list: readonl
   return rows.every(isAside) && !list.some(isAside);
 }
 
+const BALANCE = /(?<!\p{L})(?:balance|in hand|opening|(?:brought|carried) (?:forward|over)|saldo|kontostand|anfangsbestand|übertrag|vortrag|solde|report)(?!\p{L})/iu;
+/** Whether a label is of what was there at a time, and not of what came or went: "In hand on 1 January", "Balance brought forward". */
+export const saysBalance = (label: string): boolean => BALANCE.test(label);
+
 const ENDS = /(?<!\p{L})(?:opening|closing|start|end|first|last|and|anfang|ende|und|début|fin|et)(?!\p{L})/iu;
 /** Whether a label is of two figures: "Average of opening and closing stock", "Mean of January and December". */
 export const saysEnds = (label: string): boolean => ENDS.test(label);

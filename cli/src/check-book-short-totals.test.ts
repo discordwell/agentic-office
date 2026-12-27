@@ -130,6 +130,19 @@ describe("ao check on totals that leave out a row of their list", () => {
     expect(await totals(bookFile("Baling.xlsx", [list, store("400-B8")]), old)).toHaveLength(1);
   });
 
+  it("takes what a cash book opens with for no row that its change leaves out, and for one that its balance does", async () => {
+    const cash = (label?: string): string => {
+      const s = new XSheet("Cash");
+      s.line(1, 1, [{ v: "No." }, { v: "What" }, { v: "Sum" }]);
+      const lines = [["In hand on 1 January", 320], ["Quay dues", -45], ["Hire of the punts", 180], ["Rope", -28], ["Hire of the gigs", 95], ["Paint", -61]] as const;
+      for (const [k, [what, sum]] of lines.entries()) s.line(k + 2, 1, [{ v: k + 1 }, { v: what }, { v: sum }]);
+      if (label !== undefined) s.line(9, 1, [{ v: label }, null, { f: "SUM(C3:C7)", v: 141 }]);
+      return bookFile("Cash.xlsx", [s]);
+    };
+    expect(await totals(cash("Change since 1 January"), cash())).toEqual([]);
+    expect(await totals(cash("In hand on 31 March"), cash())).toEqual([expect.stringContaining("C9: totals C3:C7 and leaves out row 2, where the list begins")]);
+  });
+
   it("takes the lines that the counted ones are worked out from for no rows left out, and a line that one is a part of for one", async () => {
     const list = new XSheet("Baling");
     list.line(1, 1, [{ v: "Field" }, { v: "Trips" }]);
