@@ -1,7 +1,9 @@
 // ao check on sums that a file writes in short, "£1.5m": they are held to one another as those written out are, but for
 // what the rounding of each may make.
 import { afterEach, expect, it } from "vitest";
+import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
 import { para, run } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
@@ -35,4 +37,15 @@ it("holds a sentence to the row that it names, and one that says by how much ano
   const plan = (jetty: string): string =>
     wordFile("Quay.docx", `${para("The Jetty costs £1.2m and is built first.")}${table([["Part", "Cost"], ["Jetty", jetty], ["Slip", "£2.4m"], ["Lamps", "£0.9m"]])}${para("The Slip costs £1.2m more than the Jetty.")}`);
   expect(await findings(plan("£1.4m"), plan("£1.2m"))).toEqual([expect.stringMatching(/The Jetty costs £1\.2m and is built first\..*"£1\.2m" was the figure of "Jetty" in a table, under "Cost", which says "£1\.4m" now/u), expect.stringMatching(/The Slip costs £1\.2m more than the Jetty\..*"£1\.2m" was the difference of "Slip" and "Jetty", £2\.4m and £1\.2m, which are £2\.4m and £1\.4m now: that is £1\.0m\./u)]);
+});
+
+it("takes no average for the sum of its rows, and writes a sum with the point that the figures have", async () => {
+  const loads = (head: string, ...n: readonly number[]): string => {
+    const s = new XSheet("Loads");
+    for (const [k, row] of [["Barge", head], ...["Heron", "Tern", "Teal", "Total"].map((name, i) => [name, n[i] ?? 0]), ["Least", 1.513]].entries()) s.line(k + 1, 1, row.map((v) => ({ v })));
+    return bookFile("Loads.xlsx", [s]);
+  };
+  const sums = async (now: string): Promise<string[]> => (await findings(now, loads("Loads", 19.9, 23.5, 44.6, 88))).filter((l) => l.includes("the sum of the rows"));
+  expect(await sums(loads("Average load", 26.89, 20.01667, 15.16154, 20.21034))).toEqual([]);
+  expect(await sums(loads("Loads", 26.89, 20.01667, 15.16154, 20.21034))).toEqual([expect.stringContaining("they add up to 62.07.")]);
 });

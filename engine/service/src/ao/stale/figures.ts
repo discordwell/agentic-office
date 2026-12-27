@@ -182,10 +182,13 @@ const SEPARATED = /\d([.,'’ \u00a0\u202f\u2009])\d{3}(?!\d)/u;
 export function digitsLike(n: string, like: string, sep = ""): string {
   const shown = /\d[\d.,'’ \u00a0\u202f\u2009]*\d|\d/u.exec(like)?.[0] ?? like;
   const decimals = /[.,](\d{1,2})$/u.exec(shown)?.[1]?.length ?? 0;
-  const by = SEPARATED.exec(shown)?.[1] ?? (/^\d{4,}/u.test(shown) ? "" : sep);
+  // "20.21034" shows its own point, whatever parts the thousands elsewhere.
+  const point = /^\d+([.,])\d{4,}$/u.exec(shown)?.[1];
+  const parts = SEPARATED.exec(shown)?.[1] ?? (/^\d{4,}/u.test(shown) ? "" : sep);
+  const by = parts === point ? "" : parts;
   const [a = "", b = ""] = n.split(".");
   const whole = a.replace(/\B(?=(?:\d{3})+$)/gu, by);
-  const mark = decimals > 0 ? shown.at(-decimals - 1) : by === "." ? "," : ".";
+  const mark = point ?? (decimals > 0 ? shown.at(-decimals - 1) : by === "." ? "," : ".");
   const rest = decimals > 0 ? b.padEnd(decimals, "0") : b;
   return like.replace(shown, rest === "" ? whole : `${whole}${mark ?? "."}${rest}`);
 }

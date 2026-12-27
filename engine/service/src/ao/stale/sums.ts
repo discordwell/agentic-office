@@ -54,6 +54,10 @@ function roundedShares(head: string, shown: number, sum: number, cells: readonly
   return Math.abs(sum - shown) <= cells.length * 0.5 * 10 ** -digits + 1e-9;
 }
 
+/** The head of a column whose last row is no sum: "Average of dues". */
+const NO_SUM = /(?<!\p{L})(?:average|avg|mean|median|min|max|minimum|maximum|durchschnitt|mittelwert|moyenne|media|promedio|gemiddelde|średnia|snitt)(?!\p{L})/iu;
+const isNoSum = (rows: readonly Place[], column: number): boolean => rows.some((r) => NO_SUM.test(r.cells?.[column] ?? ""));
+
 export interface Sum {
   readonly total: Place;
   readonly column: number;
@@ -171,6 +175,7 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
       const sum = rows.reduce((t, r) => t + (amount(r.cells?.[s.column]) ?? 0), 0);
       const figures = rows.map((r) => r.cells?.[s.column] ?? "");
       if (cents(sum) === cents(shown) || roundedShares(is[0]?.cells?.[s.column] ?? "", shown, sum, figures)) return [];
+      if (isNoSum(is.slice(0, top), s.column) && !isNoSum(was, s.column)) return [];
       const anew = rows.filter((r) => had.get(r.id)?.cells?.[s.column] !== r.cells?.[s.column]).map((r) => r.cells?.[s.column] ?? "");
       const isNew = anew.length > 0 || s.total.cells?.[s.column] !== cell;
       return [
