@@ -155,3 +155,14 @@ it("takes a number format that the file leaves empty for none", async () => {
   const was = withParts(boats(), {}, { [STYLES]: empty });
   expect((await runAo(["check", boats(), "--against", was], { PATH: "" })).text).not.toContain("number format");
 });
+
+it("names a name that is gone, and none that Office gave by itself to what was copied", async () => {
+  const named = (...names: readonly string[]): string => {
+    const s = new XSheet("Loads");
+    s.line(1, 1, [{ v: "Boat" }, { v: "Loads" }]);
+    s.line(2, 1, [{ v: "Gig" }, { v: 28 }]);
+    return bookFile("Loads.xlsx", [s], names.map((name) => ({ name, formula: "Loads!$B$2" })));
+  };
+  const { text } = await runAo(["check", named(), "--against", named("GigLoads", "OLE_LINK2")], { PATH: "" });
+  expect(text.split("\n").filter((l) => l.includes("name"))).toEqual([expect.stringMatching(/the defined name "GigLoads" is gone/u)]);
+});
