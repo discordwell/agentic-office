@@ -124,6 +124,17 @@ describe("ao check on text boxes and fields a script sets on a PDF's page", () =
     expect(await findings(page(box(656, true), "1 0 0 RG 0 0 230 20 re S"))).toEqual([]);
   });
 
+  const FILLED = `/Tx BMC ${WHITE} BT /F 10 Tf 2 6 Td (90 pounds) Tj ET EMC`;
+  it("names no row of dots and no printed line under a new field or a text box, and the words that one of them lies over too", async () => {
+    for (const leader of [".".repeat(60), "_".repeat(30)]) {
+      const print = words(72, 392, leader);
+      expect(await findings(page(field(396), FILLED, true, print), page("", "", false, print))).toEqual([]);
+      expect(await findings(page(box(396, true), `${WHITE} ${PAID}`, false, print), page("", "", false, print))).toEqual([]);
+      const told = words(72, 392, `The boat is called ${leader}`);
+      expect(await findings(page(field(396), FILLED, true, told), page("", "", false, told))).toEqual([expect.stringMatching(/"The boat is called .* lies under the new field "Fee"/u)]);
+    }
+  });
+
   it("does not take a form's own field for a new one where a copy of its pages names it otherwise", async () => {
     const form = (name: string, y = 656): Uint8Array => page(field(y).replace("/T (fee)", `/T (${name})`), WHITE, true);
     expect(await findings(form("fee"), form("letter.fee"))).toEqual([]);

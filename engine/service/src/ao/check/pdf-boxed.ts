@@ -20,6 +20,9 @@ export function paintsGround({ doc }: PdfRead, n: NoteModel): boolean {
   return ground.length > 0 || drawsGround(doc, n.ref);
 }
 
+/** Whether a text says anything: a row of dots or a printed line, set for an answer to stand on, does not. */
+const isWords = (t: string): boolean => (t.match(/[\p{L}\p{N}]/gu) ?? []).length > 1;
+
 const keyOf = (n: NoteModel): string => `${n.kind} ${Math.round(n.rect.x0)} ${Math.round(n.rect.top)} ${Math.round(n.rect.x1)} ${Math.round(n.rect.bottom)}`;
 
 /** The share of a line's height from which one that a box runs into looks cut: into the heads of its letters, or up from their feet, past the tails of a few. */
@@ -35,14 +38,14 @@ function cutBy(l: TextLine, rect: NoteModel["rect"]): string {
 const cutThrough = (now: PdfRead, boxes: readonly NoteModel[]): Finding[] =>
   now.model.pages.flatMap((p) =>
     boxes.filter((n) => n.page === p.key).flatMap((n): Finding[] => {
-      const words = p.lines.map((l) => cutBy(l, n.rect)).filter((t) => t.length > 1);
+      const words = p.lines.map((l) => cutBy(l, n.rect)).filter(isWords);
       if (words.length === 0) return [];
       const [at, box] = [pageName(now.model, p), (n.text ?? "").trim() === "" ? "a filled box set on the page as a note" : `the ground of the box "${cut(n.text ?? "", 32)}", set on the page as a note,`];
       return [{ key: `cut by a note ${at} ${words.join("|")}`, at, seen: `${box} covers ${some(words.map((t) => `"${cut(t, 32)}"`))} in part`, fix: `Make the box smaller, or move it clear of ${words.length === 1 ? "that line" : "these lines"}`, rank: 1 }];
     }),
   );
 
-const linesUnder = (p: PageModel, n: NoteModel): TextLine[] => (n.page === p.key ? p.lines.filter((l) => under(l, n.rect, true).length > 1) : []);
+const linesUnder = (p: PageModel, n: NoteModel): TextLine[] => (n.page === p.key ? p.lines.filter((l) => isWords(under(l, n.rect, true))) : []);
 const hides = (p: PageModel, n: NoteModel): string[] => linesUnder(p, n).map((l) => under(l, n.rect, true));
 /** Whether a box is a note that runs over a line, not a correction of it: from the first line it hides to the last is under a quarter of its height. */
 function runsOver(p: PageModel, n: NoteModel): boolean {
@@ -98,7 +101,7 @@ export function fieldsOver(was: PdfRead | null, now: PdfRead): Finding[] {
     const words = fields.flatMap((f: FieldModel) =>
       f.widgets
         .filter((w) => w.page === p.key && w.visible === "yes" && drawsGround(now.doc, w.ref))
-        .flatMap((w) => p.lines.map((l) => ({ f, t: under(l, w.rect, true) })).filter(({ t }) => t.length > 1)),
+        .flatMap((w) => p.lines.map((l) => ({ f, t: under(l, w.rect, true) })).filter(({ t }) => isWords(t))),
     );
     const [first] = words;
     if (first === undefined) return [];
