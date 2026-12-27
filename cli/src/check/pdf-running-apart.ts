@@ -21,6 +21,7 @@ interface Running {
   readonly counts: ReadonlySet<number>;
   readonly pages: readonly PageModel[];
 }
+const alike = (text: string): string => text.replace(/\d+/gu, COUNTED).replace(/\s+/gu, " ").trim();
 const figures = (text: string): string[] => text.match(/\d+/gu) ?? [];
 /** A text without the figures that count pages. */
 function still(text: string, counts: ReadonlySet<number>): string {
@@ -32,7 +33,8 @@ function runningOf(pages: readonly PageModel[]): Running[] {
   const all = pages.flatMap((page) => marginsOf(page).filter((m) => /\p{L}{3}/u.test(m.words)).map((m) => ({ page, m })));
   const groups: (typeof all)[] = [];
   for (const x of all) {
-    const group = groups.find(([g]) => g !== undefined && g.m.words === x.m.words && level(g.m, x.m));
+    // "Quay Dues" on one page and "Quay dues" on another were two lines before any change.
+    const group = groups.find(([g]) => g !== undefined && g.m.words === x.m.words && alike(g.m.text) === alike(x.m.text) && level(g.m, x.m));
     if (group === undefined) groups.push([x]);
     else group.push(x);
   }

@@ -38,6 +38,11 @@ it("says nothing where every page got the new words, where a line was filled in 
   expect(await findings(four((n) => ["For the people of the pump house", "Seals", "Oil", "Records"][n - 1] ?? "", (n) => FOOT(2, n)))).toEqual([]);
 });
 
+it("says nothing of heads that differed by their capitals before", async () => {
+  const heads = (n: number): string => (n === 3 ? "6.1 Dues of The Quay" : "6.1 Dues of the quay");
+  expect(await findings(four(heads, (n) => FOOT(3, n)), four(heads, (n) => FOOT(2, n)))).toEqual([]);
+});
+
 it("says nothing of a file that its own program set anew, where a table's first line stands at the head of its pages", async () => {
   const table = (n: number, first: string, down: number): string[] => [words(72, 40, first), ...TEXT.map((t, k) => words(72, down + 14 * k, `${t} ${n}`)), words(72, 760, `${n} of 4`)];
   const set = (firsts: readonly string[], down: number): Uint8Array => drawnPdf(firsts.map((f, k) => table(k + 1, f, down)));
