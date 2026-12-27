@@ -147,3 +147,12 @@ it("does not add a new row that is a part of the one above it to what a sentence
   expect(await said(word(line, withNight("of which at night")), word(line, WAS))).toEqual([]);
   expect(await said(word(line, withNight("Punt")), word(line, WAS))).toEqual([`"90" was what the rows under "Loads" came to, and they come to 105 now.`]);
 });
+
+it("says nothing of a total in a sentence that the table's total row still gives, or over a table cut to some of its rows", async () => {
+  const [line, all] = ["The boats paid £2,830 this year.", ["All boats, in total", "90", "£2,830"]];
+  const asides: Rows = [...WAS, ["Lockers, if any are let", "", "£310"], all];
+  expect(await said(word(line, asides), word(line, [...WAS, all]))).toEqual([]);
+  const more: Rows = [...WAS, ["Punt", "12", "£205"], ["Raft", "10", "£145"]];
+  expect(await said(word("The boats paid £3,180 this year.", more.slice(0, 4)), word("The boats paid £3,180 this year.", more))).toEqual([]);
+  expect(await said(word("The boats paid £3,180 this year.", [...more.slice(0, 4), ["Raft", "10", "£155"]]), word("The boats paid £3,180 this year.", more))).toHaveLength(1);
+});
