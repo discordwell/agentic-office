@@ -324,11 +324,14 @@ type Cells = Iterable<{ readonly row: number; readonly col: number }>;
 
 /** The columns of a sheet with text cut off by the next cell among `cells`; `told`: those of the sheet a reader is told of with them. */
 export function cutAmong(after: WorkbookModel, s: SheetModel, cells: Cells, told: Cells = []): CutColumn[] {
-  const cut = cutColumns(after, s, cells);
+  const hashes = hashWidths(after, s);
+  // A column that its figures ask to be wider has room for a word that goes in the width they take.
+  const cutIn = (of: Cells): CutColumn[] => cutColumns(after, s, of).map((c) => ((hashes.get(c.col) ?? 0) >= c.word ? { ...c, word: 0 } : c));
+  const cut = cutIn(cells);
   if (cut.length === 0) return cut;
-  const columns = [...cutColumns(after, s, told), ...cut].filter((c) => c.beside === null);
-  const others = new Map([...hashWidths(after, s), ...columns.flatMap((c) => [[c.col, asked(c) ?? widthNow(s, c.col)] as const])]);
-  const words = new Map([...hashWidths(after, s), ...columns.flatMap((c) => [[c.col, wordWidth(c) ?? widthNow(s, c.col)] as const])]);
+  const columns = [...cutIn(told), ...cut].filter((c) => c.beside === null);
+  const others = new Map([...hashes, ...columns.flatMap((c) => [[c.col, asked(c) ?? widthNow(s, c.col)] as const])]);
+  const words = new Map([...hashes, ...columns.flatMap((c) => [[c.col, wordWidth(c) ?? widthNow(s, c.col)] as const])]);
   return cut.map((c) => (c.beside === null ? { ...c, ...costsOf(after, c, others, words, columns.some(manyLines)) } : c));
 }
 
