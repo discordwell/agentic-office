@@ -56,3 +56,12 @@ it("names no words that lay past the edge before, once a mark drawn across the p
     `- page 1: "Not agreed yet" lies past the page's edge, where nobody sees it. Move it onto the page.`,
   ]);
 });
+
+it("names a line that runs off its page as cut off, and none that ends near the edge where another lies under the foot", async () => {
+  const cutOff = async (...lines: readonly string[]): Promise<string[]> => {
+    const { text } = await runAo(["check", written("Ferry news.pdf", drawnPdf([[...LEFT, ...lines]], WIDE)), "--against", written("Ferry sheet.pdf", drawnPdf([LEFT], WIDE))], {});
+    return text.split("\n").filter((l) => l.includes("is cut off"));
+  };
+  expect(await cutOff(words(560, 200, "The evening boat is full."))).toEqual([expect.stringMatching(/^- page 1: "The evening.*" is cut off at the page's right edge\. Set it narrower, smaller or on two lines\.$/u)]);
+  expect(await cutOff(words(530, 200, "The morning boat"), words(40, 830, "The evening boat is full."))).toEqual([]);
+});

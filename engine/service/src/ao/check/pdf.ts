@@ -66,6 +66,9 @@ const EDGE = 14;
 const outside = (m: PdfModel, p: PageModel | undefined): number =>
   p === undefined ? 0 : m.hidden.reduce((n, h) => (h.fact === "text_outside_crop" && h.page === m.pages.indexOf(p) + 1 ? n + h.chars : n), 0);
 
+/** Whether a line of a page runs on past its edge, and not only words that lie past it whole, as under its foot. */
+const runsPast = (p: PageModel): boolean => p.pastEdge.length === 0 || p.pastEdge.some((l) => !l.whole);
+
 const shown = (l: TextLine): boolean => !l.invisible && l.text.trim() !== "" && l.covered.length === 0;
 
 /** What a line prints for a letter its font has not: ReportLab the black square of ZapfDingbats, which is a square in any other typeface. */
@@ -209,7 +212,7 @@ function seen(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => Page
       ...marksAmiss(at, p, before(p), was !== null),
       ...(over.length > 0 ? over : crowded(at, p, page, faceOf)),
       ...cutWords(at, p, page),
-      ...newLines(at, p, page, outside(now, p) > (was === null ? 0 : outside(was, before(p))), faceOf),
+      ...newLines(at, p, page, runsPast(p) && outside(now, p) > (was === null ? 0 : outside(was, before(p))), faceOf),
     ];
   };
   return [
