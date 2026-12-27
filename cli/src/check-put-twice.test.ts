@@ -195,3 +195,12 @@ it("names a new slide that stands in the deck twice", async () => {
   // The same words set otherwise are the next step of a slide that is built up.
   expect(await said(deck(...OLD, NEXT, slide(...PLAN, 4)), deck(...OLD))).toEqual([]);
 });
+
+it("names two new slides that both stand there twice, and none that was put after each part of the deck", async () => {
+  const more = slide("Who sees to it", "Tove Berg keeps the list of the two jobs.");
+  expect(await said(deck(...OLD, NEXT, more, NEXT, more), deck(...OLD))).toEqual([
+    '- slide 5 "What comes next": it is in all it holds the same as slide 3, and new like it. Take it out. 1 more like it: slide 6.',
+  ]);
+  const [slip = NEXT, crane = NEXT] = OLD;
+  expect(await said(deck(slip, NEXT, crane, NEXT), deck(...OLD))).toEqual([]);
+});

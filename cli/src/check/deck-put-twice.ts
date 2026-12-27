@@ -1,7 +1,9 @@
 // A new slide that a change put into a deck twice, as a script leaves it that ran once more on what it had written: the two
-// are the same in all they hold, notes too. A slide copied from one the deck had may be meant, and so may an empty one.
+// are the same in all they hold, notes too. A slide copied from one the deck had may be meant, and so may an empty one,
+// and one that stands after each part, as an exercise or a pause does.
 import { cut, slideName, slidesNow, slideWords, some, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { crc32, partBytes, partXml, relationshipsOf } from "@agentic-office/service/core/opc";
+import type { SlideModel } from "@agentic-office/service/core/pml";
 import type { PartName } from "@agentic-office/types";
 import type { DeckLook } from "./parts.ts";
 
@@ -33,15 +35,19 @@ export function slidesTwice({ was, now }: DeckLook): Finding[] {
     const signs = Map.groupBy(all, (s) => `${s.layout} ${signOf(now.doc, s.part) ?? s.part} ${s.notes === null ? "" : (signOf(now.doc, s.notes.part) ?? s.notes.part)}`);
     return [...signs.values()].filter((same) => same.length > 1);
   });
-  return twice.map((all) => {
-    const [first, ...again] = all;
-    const is = again.map((s) => slideName(now.deck, s));
-    return {
+  const twins = new Set(twice.flat());
+  /** Whether a slide follows the one like it, or the two stand in one run of slides that all came twice. */
+  const isRun = (s: SlideModel, last: SlideModel | undefined): boolean =>
+    last !== undefined && now.deck.slides.slice(now.deck.slides.indexOf(last) + 1, now.deck.slides.indexOf(s)).every((b) => twins.has(b));
+  return twice.flatMap((all): Finding[] => {
+    const [first] = all;
+    const is = all.filter((s, k) => isRun(s, all[k - 1])).map((s) => slideName(now.deck, s));
+    return is.length === 0 ? [] : [{
       key: `put twice ${first === undefined ? "" : cut(slideWords(first))}`,
       at: some(is),
       seen: `${is.length === 1 ? "it is" : "they are"} in all ${is.length === 1 ? "it holds" : "they hold"} the same as slide ${first === undefined ? "" : now.deck.slides.indexOf(first) + 1}, and new like it`,
       fix: `Take ${is.length === 1 ? "it" : "them"} out`,
       rank: 1,
-    };
+    }];
   });
 }
