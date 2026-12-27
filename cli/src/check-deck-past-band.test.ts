@@ -52,6 +52,12 @@ it("names a line of small print that its band's foot cuts through, and none that
   for (const y of [top, 2.31]) expect(await findings(...slide(y))).toEqual([]);
 });
 
+it("tells a word that has no free place on its band to be moved, not to be parted over two slides", async () => {
+  const slide = (y: number): GPiece[] => [lane("Upper", 2), lane("Lower", 3.12), filled("Step", box(0.9, 2.42, 1.6, 0.56), "FFFFFF", "Oil"), { ...words(y, 12, "Yes"), box: box(1, y, 1, 0.3) }];
+  const [line] = await findings(...slide(2.95));
+  expect(line).toMatch(/past the foot of the band they are drawn on, the rectangle\. Move it onto that band, clear of what stands there, or set its text smaller, as a band [\d.]+ in taller would run onto the rectangle\.$/u);
+});
+
 it("names the place that stands a shape whole on its band", async () => {
   const slide = (y: number): GPiece[] => [
     lane("Upper", 2),

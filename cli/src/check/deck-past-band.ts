@@ -1,6 +1,7 @@
 // Words that run past the foot of the band they are drawn on, with the size, or the paragraphs, that keep them on it; of
 // a shape that stands half off its band, as a step over the line of its lane, with the place that is whole on it.
 import type { Box, Emu } from "@agentic-office/types";
+import { bodyWords } from "@agentic-office/service/ao/check";
 import { union, type PieceExtent } from "@agentic-office/service/core/fit";
 import type { PieceModel, TextBody } from "@agentic-office/service/core/pml";
 import type { DrawnDeck } from "../deck/drawn.ts";
@@ -74,10 +75,18 @@ function kept(d: DrawnDeck, s: Slide, { piece, path, extent, text, words, band, 
   return inTheWay === undefined ? null : `${ways}, to keep them on it, ${inTheWay}`;
 }
 
+/** Words so few that none of them go to another slide: "Yes" beside an arrow. */
+const FEW = 3;
+/** What keeps a label on its band that has no free place a little higher on it. */
+function moved({ piece }: Own, fix: string): string | null {
+  const inTheWay = IN_THE_WAY.exec(fix)?.[1];
+  return inTheWay === undefined || (piece.text !== null && bodyWords(piece.text).split(" ").length > FEW) ? null : `move it onto that band, clear of what stands there, or set its text smaller, ${inTheWay}`;
+}
+
 /** A fault of words past their band's foot, with what keeps them on it in place of "a smaller size". */
 export function pastBand(d: DrawnDeck, s: Slide | null, f: StillFault): StillFault {
   const own = s === null ? null : ownOf(s, f);
-  const fix = s === null || own === null ? null : (stoodOn(d, s, own) ?? raised(d, s, own) ?? kept(d, s, own, f.fix));
+  const fix = s === null || own === null ? null : (stoodOn(d, s, own) ?? raised(d, s, own) ?? moved(own, f.fix) ?? kept(d, s, own, f.fix));
   return fix === null ? f : { ...f, fix };
 }
 
