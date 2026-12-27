@@ -38,3 +38,10 @@ it("does not add a new row over the total that says of itself that it is no part
   // A subtotal is no part of what is wrong either.
   expect(await said(wharves(["Upper", "65", "44%"], LOADS[1] ?? [], ["Subtotal", "113", ""], LOADS[2] ?? [], TOTAL), old)).toEqual([expect.stringContaining("they add up to 142")]);
 });
+
+it("does not take a row for a total that has another name now, and names one that kept it", async () => {
+  const [old, more] = [wharves(...LOADS, TOTAL), ["Upper", "75", "44%"]];
+  expect(await said(wharves(...LOADS, ["Average", "46", "33%"]), old)).toEqual([]);
+  expect(await said(wharves(more, ...LOADS.slice(1), ["Barges in May, some at two wharves", "138", "100%"]), old)).toEqual([]);
+  expect(await said(wharves(more, ...LOADS.slice(1), TOTAL), old)).toEqual([expect.stringContaining("they add up to 152")]);
+});

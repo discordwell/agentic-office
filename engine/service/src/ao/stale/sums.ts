@@ -193,6 +193,8 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
       const [head, last] = [rows[0], rows.at(-1)];
       if (shown === null || cell === undefined || place === undefined || head === undefined || last === undefined || unread)
         return [];
+      // "Average a year" in the total's place is no sum any more.
+      if (TOTAL.test(labelIn(s.total)) && !TOTAL.test(labelIn(place))) return [];
       const sumOf = (some: readonly Place[]): number => some.reduce((t, r) => t + (amount(r.cells?.[s.column]) ?? 0), 0);
       const sum = sumOf(rows);
       const figures = rows.map((r) => r.cells?.[s.column] ?? "");
