@@ -81,3 +81,11 @@ it("says nothing of one look taken off, a line that says something else, a fille
   editStyles(large, (xml) => xml.replace(/<w:rPrDefault>.*?<\/w:rPrDefault>/su, '<w:rPrDefault><w:rPr><w:sz w:val="36"/></w:rPr></w:rPrDefault>'));
   expect(await findings(large, rules({}))).toEqual([]);
 });
+
+it("says nothing of an answer that has not the look of the prompt it was written over", async () => {
+  const form = (prompt: string, rows: readonly (readonly [string, string, string])[]): string =>
+    wordFile("Slip form.docx", `${par(run("What the slip will cost."))}<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>${rows.map(([what, sum, look]) => `<w:tr>${cell(par(run(what || prompt, RED)))}${cell(par(run(sum || prompt, look)))}</w:tr>`).join("")}</w:tbl>${par(run(PRINT))}`);
+  const [then, filled] = [[["", "", RED]], [["Oars", "780", ""]]] as [[string, string, string][], [string, string, string][]];
+  expect(await findings(form("", filled), form("Write the answer here.", then))).toEqual([]);
+  expect(await findings(form("", filled), form("Oars for the skiff", then))).toEqual([expect.stringContaining('"780" (in colour)')]);
+});

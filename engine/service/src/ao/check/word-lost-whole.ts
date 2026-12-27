@@ -10,8 +10,8 @@ import { styleLook, typeOf, type Look } from "./word-words.ts";
 const NAMED = 3;
 /** The share of its old words that a paragraph holds still at least, to be the same one with a word or two changed. */
 const SAME = 0.5;
-/** A place to fill in, and a remark to whoever writes: their look goes with them, as it should. */
-const TO_GO = /[[\]{}<>]|_{3}|\.{4}|…|\b(?:tb[cda]|draft|insert|placeholder|example|note to)\b/iu;
+/** A place to fill in ("Write the answer here."), and a remark to whoever writes: their look goes with them, as it should. */
+const TO_GO = /[[\]{}<>]|_{3}|\.{4}|…|\b(?:tb[cda]|draft|insert|placeholder|example|note to)\b|^(?:type|enter|write|click|tap|add|put|choose|select|fill in)\b.*\bhere\b/iu;
 
 const MARKS = [
   ["bold", "bold"],
