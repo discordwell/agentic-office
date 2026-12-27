@@ -92,6 +92,12 @@ function linesTwice(was: WordRead, now: WordRead): Finding[] {
   }));
 }
 
+/** The numbered part that a line stands in, "Boat 2: gig, 8 m", by its name and its number. */
+const PART = /^(\p{L}{3,}) (\d{1,3})(?![\p{L}\d])/u;
+const partOf = (units: readonly Unit[], at: number): RegExpExecArray | null => PART.exec(units.slice(0, at).findLast((u) => PART.test(u.words))?.words ?? "");
+/** Whether two lines stand in parts of one kind, each of which says what holds for its own boat. */
+const areParts = (a: RegExpExecArray | null, b: RegExpExecArray | null): boolean => a !== null && b !== null && a[1] === b[1] && a[2] !== b[2];
+
 /** The most sentences that stand in a second place and may each be a slip: more of them are a text for several readers. */
 const FAR = 2;
 /** A sentence of a text without any that came twice, which stands in a second place now, by itself. */
@@ -107,6 +113,7 @@ function linesFar(was: WordRead, now: WordRead): Finding[] {
     if (first === undefined || second === undefined || more.length > 0 || second.at - first.at < 2) return [];
     // Lines that came along with it are a part that was copied.
     if ([-1, 1].some((by) => units[first.at + by]?.sign != null && units[first.at + by]?.sign === units[second.at + by]?.sign)) return [];
+    if (areParts(partOf(units, first.at), partOf(units, second.at))) return [];
     return [{
       key: `put twice far ${first.u.words}`,
       at: `the text ("${cut(first.u.words)}")`,

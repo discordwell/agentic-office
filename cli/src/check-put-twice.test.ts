@@ -102,6 +102,10 @@ it("names a sentence that stands in a second place now, by itself, and no part t
   expect(await said(rules(`${CLUB}${head("Guests")}${para(JACKETS)}`), rules(CLUB))).toEqual([`- ${far} "Guests". Take one of the two out, or, if both are meant, leave them and name it in your reply.`]);
   const part = `${head("In a boat")}${para(JACKETS)}${para("Nobody stands up in one.")}`;
   expect(await said(rules(`${part}${head("Keys")}${part}`), rules(part))).toEqual([]);
+  // Of two boats, each in a part of its own, the same may hold; in one part it is said once.
+  const boat = `${para("Boat 1: skiff, 5 m")}${para(JACKETS)}${para("It lies at the quay.")}`;
+  expect(await said(rules(`${boat}${para("Boat 2: gig, 8 m")}${para(JACKETS)}`), rules(boat))).toEqual([]);
+  expect(await said(rules(`${boat}${para("It has two oars.")}${para(JACKETS)}`), rules(boat))).toEqual([expect.stringContaining(`${far} "It has two oars."`)]);
   // Another line of the text came twice before.
   expect(await said(rules(`${CLUB}${head("Guests")}${para(JACKETS)}${para(FUEL)}`), rules(`${CLUB}${para(FUEL)}`))).toEqual([]);
 });
