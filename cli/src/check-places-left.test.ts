@@ -30,6 +30,12 @@ it("says nothing of a template's own places, nor of other braces and signs", asy
   expect(await found(letter("Dear {{name}}, your boat is ready.", "Dear «Name», your boat is ready.", "The set {a, b} has two members.", "Some 5 %s of the boats were late.", "Write to {tove.berg}@quay.example.", "None of the boats was late: the limit is undefined."), letter())).toEqual([]);
 });
 
+it("leaves what a class diagram says of a thing in braces, and names it where there is no diagram", async () => {
+  expect(await found(letter("«FeatureType» Berth", "+ boats: Boat [0..*] {ordered}"), letter())).toEqual([]);
+  expect(await found(letter("«FeatureType» Berth", "+ boats: Boat {number}"), letter())).toEqual([expect.stringContaining('"{number}"')]);
+  expect(await found(letter("Your oars were {ordered} in May."), letter())).toEqual([expect.stringContaining('"{ordered}"')]);
+});
+
 it("names them on a slide, in a workbook and on a PDF's page", async () => {
   const deck = (text: string): string => written("Boats.pptx", smallDeck("Boats", [{ layout: "Title and Content", pieces: [titleOf("The boats"), contentOf([text])] }]));
   expect(await found(deck("The {boat} lies at the long quay"), deck("The Gig lies at the long quay"))).toEqual([expect.stringContaining('"{boat}"')]);

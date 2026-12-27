@@ -1,7 +1,7 @@
 // Cells of a workbook that show how a program writes a value and not how a person does: "['Larch', 'Lowe']", "nan",
 // "datetime.date(2026, 1, 5)", "Pier A\\nPier B". One line a workbook. A sheet about such code means it, and so does a cell
 // in a face for code; what the old file showed anywhere is its owner's.
-import { CODE_FACE, aboutMarkup, lessTimes, listed, markupOf, type Finding, type Markup } from "@agentic-office/service/ao/check";
+import { CODE_FACE, aboutMarkup, lessMeant, listed, markupOf, type Finding, type Markup } from "@agentic-office/service/ao/check";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { blocksOf, numeric } from "./book-columns.ts";
 import { cellsOn } from "./book-places.ts";
@@ -53,7 +53,7 @@ function placesOn(model: WorkbookModel, sheet: SheetModel, had: ReadonlySet<stri
     const marks: readonly Markup[] = none ? [{ kind: "empty", words: text }] : markupOf(text, true).filter((m) => !isReference(m, model));
     return marks.map((m) => ({ ...m, cell }));
   });
-  return lessTimes(places, cells.map((c) => typed(c) ?? ""));
+  return lessMeant(places, cells.map((c) => typed(c) ?? ""));
 }
 
 interface On {

@@ -3,7 +3,7 @@
 // and words that hold the place of others, "[Your name]". What stood there before is its owner's; a text about such marks
 // means them, and so do letters in a face for code. A form is there to be filled in.
 import { MOST_LEFT, leftIn } from "@agentic-office/service/ao";
-import { CODE_FACE, aboutMarkup, facesOf, isOwnMark, lessTimes, lettersOf, markupOf, pageName, some, type Finding, type Markup, type PdfRead } from "@agentic-office/service/ao/check";
+import { CODE_FACE, aboutMarkup, facesOf, isOwnMark, lessMeant, lettersOf, markupOf, pageName, some, type Finding, type Markup, type PdfRead } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 import { quoted } from "./said-once.ts";
 import { LEFT, MENDS, namedMarkup } from "./word-markup.ts";
@@ -66,7 +66,7 @@ function marksIn(read: PdfRead, texts: readonly Said[]): readonly Mark[] {
   if (texts.some((t) => aboutMarkup(t.text))) return [];
   // A heading's marks hold for its line alone.
   const marks = texts.flatMap(({ page, text, joined }) => markupOf(text, false).filter((m) => !m.words.includes(UNKNOWN) && !(joined && m.words.startsWith("#"))).map((m): Mark => ({ ...m, page })));
-  return lessTimes([...marks, ...emptyIn(read)], texts.map((t) => t.text));
+  return lessMeant([...marks, ...emptyIn(read)], texts.map((t) => t.text));
 }
 
 function placesOf(model: PdfRead["model"], pages: readonly Page[]): string {

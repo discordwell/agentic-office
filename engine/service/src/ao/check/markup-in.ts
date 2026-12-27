@@ -69,9 +69,15 @@ const shown = (text: string, all: readonly RegExp[]): string[] => all.flatMap((r
 /** Whether a text is about such marks: it means those it shows. */
 export const aboutMarkup = (text: string): boolean => ABOUT.test(text);
 
-/** The marks of a file's texts; where one tells another time, a midnight among them is a time too. */
-export const lessTimes = <M extends Markup>(marks: readonly M[], texts: readonly string[]): readonly M[] =>
-  marks.some((m) => m.kind === "midnights") && texts.some((t) => OTHER_TIME.test(t)) ? marks.filter((m) => m.kind !== "midnights") : marks;
+/** What the diagrams of UML say of a thing in braces, "+ rooms {ordered}", and the sign by which one knows them, "«FeatureType»". */
+const SAID_OF = /^\{(?:ordered|unordered|unique|nonunique|sequence|bag|union|root|leaf|abstract|disjoint|complete|incomplete|overlapping|readOnly|frozen|addOnly|xor)\}$/iu;
+const STEREOTYPE = /(?:«|<<)\s?\p{L}[\p{L} ]*(?:»|>>)/u;
+
+/** The marks of a file's texts, less those that others of its texts explain: where one tells another time, a midnight is a time too, and a diagram says "{ordered}" of what it shows. */
+export function lessMeant<M extends Markup>(marks: readonly M[], texts: readonly string[]): readonly M[] {
+  const [times, said] = [marks.some((m) => m.kind === "midnights") && texts.some((t) => OTHER_TIME.test(t)), marks.some((m) => SAID_OF.test(m.words)) && texts.some((t) => STEREOTYPE.test(t))];
+  return times || said ? marks.filter((m) => !(times && m.kind === "midnights") && !(said && SAID_OF.test(m.words))) : marks;
+}
 
 /** Whether a mark is the old file's own, by the marks that it had: the same words, or one of a kind that its owner goes on with in other words, a template's line or place or a day of an export. */
 export const isOwnMark = (m: Markup, had: readonly Markup[]): boolean =>
