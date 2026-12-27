@@ -29,6 +29,9 @@ it("names a new box of a flow chart that no arrow joins, and not one an arrow le
     '- slide 1 "From clay to pot": the new box "Glaze" has no arrow to or from it, where arrows join every other box. Draw the arrows that lead to it and on.',
   ]);
   expect(await findings([slide("From clay to pot", ...CHART, step("Glaze", 10, 3), joined("Fire", "Glaze", [8.6, 3.4, 1.4, 0]))], old)).toEqual([]);
+  const wide = (w: number): GPiece => ({ ...step("Glaze", 10, 3), box: box(10, 3, w, 0.8) });
+  expect(await findings([slide("From clay to pot", ...CHART, wide(2))], old)).toEqual([expect.stringContaining('the new box "Glaze" has no arrow')]);
+  expect(await findings([slide("From clay to pot", ...CHART, wide(3.2))], old)).toEqual([]);
 });
 
 it("names a new box with square corners in a row of round ones, and not one like them", async () => {

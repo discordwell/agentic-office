@@ -13,12 +13,18 @@ const REACH = 0.15 * INCH;
 /** How far out of line boxes of one row or column stand, at most, and how unlike their sizes are. */
 const LINE = 0.08 * INCH;
 const SIZE = 0.1;
+const KIN = 1.5;
 /** Boxes alike from which another is told to be unlike them; slides that hold the same box. */
 const ALIKE = 3;
 
 type Frame = PieceModel["box"];
 const near = (a: number, b: number, by: number): boolean => Math.abs(a - b) <= by;
 const sized = (a: Frame, b: Frame): boolean => near(a.w, b.w, SIZE * Math.max(a.w, b.w)) && near(a.h, b.h, SIZE * Math.max(a.h, b.h));
+/** Of one kind to the eye: as high or as wide as the other, and not half as large again the other way. */
+const kin = (a: Frame, b: Frame): boolean => {
+  const [w, h] = [Math.max(a.w, b.w) / Math.min(a.w, b.w), Math.max(a.h, b.h) / Math.min(a.h, b.h)];
+  return Math.max(w, h) < KIN && Math.min(w, h) <= 1 + SIZE;
+};
 const inRow = (a: Frame, b: Frame): boolean => (near(a.y, b.y, LINE) && near(a.h, b.h, LINE)) || (near(a.x, b.x, LINE) && near(a.w, b.w, LINE));
 
 const isBox = (p: PieceModel): boolean => (p.kind === "shape" || p.kind === "text") && p.placeholder === null && !p.hidden && p.boxFrom === "slide" && p.connector === null && !isArrow(p);
@@ -57,7 +63,7 @@ function unjoined(at: string, was: SlideModel, now: SlideModel): Finding[] {
   const boxes = boxesOn(now);
   // A line that ends at a new box and is joined to another shape is told as that.
   const links = new Set([...joined(now, boxes), ...strayEnds(now, was).map((x) => x.at)]);
-  const alone = boxes.filter(isNew(before)).filter((p) => !links.has(p) && (forms.get(p.geometry) ?? []).some((o) => sized(o.box, p.box)));
+  const alone = boxes.filter(isNew(before)).filter((p) => !links.has(p) && (forms.get(p.geometry) ?? []).some((o) => kin(o.box, p.box)));
   if (alone.length === 0) return [];
   const one = alone.length === 1;
   const word = joinWord(was);
