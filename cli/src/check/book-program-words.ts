@@ -33,6 +33,8 @@ const NONE = "None";
 interface Place extends Markup {
   readonly cell: CellModel;
 }
+/** Where nothing was taken, "None" may be what somebody asked for. */
+const ANSWER = "Write the value there, leave the cell empty, or leave the word where it is meant";
 /** A day is no text in a sheet. */
 const DAY = "Write each as a date (openpyxl: a datetime.date, not a string), in the number format of a day";
 
@@ -72,7 +74,7 @@ function finding(key: string, all: readonly On[]): Finding[] {
     key,
     at: `${on.slice(0, NAMED).map((s) => cellsOn(s.sheet.name, s.cells)).join(", ")}${more > 0 ? ` and ${more} more on other sheets` : ""}`,
     seen: `${cells === 1 ? "a cell shows" : `${cells} cells show`} ${listed(kinds.map((k) => LEFT[k]))}: ${namedMarkup(marks)}`,
-    fix: kinds.map((k) => (k === "midnights" ? DAY : MENDS[k])).join(". "),
+    fix: kinds.map((k) => (k === "midnights" ? DAY : k === "empty" && marks.some((m) => m.words === NONE) ? ANSWER : MENDS[k])).join(". "),
     rank: 1,
   }];
 }

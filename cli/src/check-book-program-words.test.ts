@@ -27,6 +27,9 @@ it("names the lists, days, codes and words for no value that a program left in c
     expect(lines[0]).toContain('sheet "Kilns", C2 to C3, B4 and C5 to C6: 5 cells show');
     expect(lines[0]).toContain("\"['larch', 'alder']\"");
   }
+  expect(await check(book([[8, "x"], [9, "y"], ["None", "z"], [10, "w"]]))).toEqual([
+    '- sheet "Kilns", B4: a cell shows a program\'s word for no value: "None". Write the value there, leave the cell empty, or leave the word where it is meant.',
+  ]);
   expect(await check(left(), left())).toEqual([]);
   expect(await check(left("Python notes"))).toEqual([]);
   expect(await check(clean())).toEqual([]);
