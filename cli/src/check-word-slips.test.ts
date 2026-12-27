@@ -43,6 +43,9 @@ describe("ao check on a slip in a changed line", () => {
     ["an address with a comma", 2, "Tove Berg keeps the keys. You can reach her on 01632 960 114 or at keys@heronrowers,example.", `"01632 960 114 or at keys@heronrowers,example." (a comma in the address)`],
     ["minutes past the hour", 0, "The slip at Quay Lane opens on 4 May 2031 at 9.75 am and shuts at 5 pm (see the plan).", `"on 4 May 2031 at 9.75 am and shuts at" (no such time)`],
     ["an hour past the day", 0, "The slip at Quay Lane opens on 4 May 2031 at 9.30 am and shuts at 25:00 (see the plan).", `"am and shuts at 25:00 (see the plan)." (no such time)`],
+    ["a greeting with no name", 5, "Dear Ms ,", `"Dear Ms ," (the name is missing)`],
+    ["two titles", 2, "Ms Mr Berg keeps the keys. You can reach her on 01632 960 114 or at keys@heronrowers.example.", `"Ms Mr Berg keeps the" (a title too many)`],
+    ["an amount as a program prints it", 1, "Members pay £1,310.5 a year. Guests pay £35 a day, and 12% of that goes to the oar loft.", `"Members pay £1,310.5 a year. Guests" (one digit behind the point)`],
   ])("names %s", async (_, k, line, seen) => {
     expect(await changed(k, line)).toEqual([`the text: ${seen}.`]);
   });
@@ -52,6 +55,7 @@ describe("ao check on a slip in a changed line", () => {
     ["an item that others follow now", 4, "Boats that are left on the slip overnight are moved to the yard, which costs £25; and"],
     ["things that a letter counts", 0, "The slip at Quay Lane opens on 4 May 2031 at a) 9.30 am and b) 2 pm, and shuts at 5 pm (see the plan)."],
     ["a line in another form", 3, "Dry, warm, light · tarred in the 3rd week of March"],
+    ["an amount in millions", 1, "Members pay £1,200 a year. Guests bring £310.5 million a day, and 12% of that goes to the oar loft."],
     ["a new phone number", 2, "Tove Berg keeps the keys. You can reach her on 01632 960 118 or at keys@heronrowers.example."],
   ])("says nothing of %s", async (_, k, line) => {
     expect(await changed(k, line)).toEqual([]);

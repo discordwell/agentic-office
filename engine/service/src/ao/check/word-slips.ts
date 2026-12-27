@@ -10,10 +10,17 @@ interface Slip {
 }
 
 const found = (text: string, mark: RegExp, why: string): Slip[] => [...text.matchAll(mark)].map((m) => ({ at: m.index, found: m[0], why }));
+/** A greeting with its name left out, as a list with an empty cell makes one. */
+const NOBODY = /^(?:dear|hello|hi) (?:(?:mr|mrs|ms|miss|dr)\.? ?)?,$/iu;
+/** Words of a line whose amounts are in millions or thousands, "£515.0 million", "in £m". */
+const LARGE = /(?<!\p{L})(?:million|billion|trillion|thousand|[mbt]n|m|k|mrd|mio|mill|000)(?!\p{L})/iu;
 /** What no line means to say, whatever stood there before. */
 const slipsIn = (text: string): Slip[] => [
+  ...(NOBODY.test(text) ? [{ at: 0, found: text, why: "the name is missing" }] : []),
+  ...found(text, /(?<![\p{L}\p{N}])(?:mr|mrs|ms|miss)\.? (?:mr|mrs|ms|miss)\.?(?= \p{Lu})/giu, "a title too many"),
+  ...(LARGE.test(text) ? [] : found(text, /(?<![\p{L}\p{N}])[£$€] ?(?:\d[\d,]*\.0|\d[\d,]{2,}\.\d)(?![\p{L}\p{N}%]|[.,]\d| ?[-–])/gu, "one digit behind the point")),
   ...found(text, /\d ?%%(?![\p{L}\p{N}%])/gu, "a % too many"),
-  ...found(text, /(?<=\p{L})[ \u00a0][.,](?=\s\p{L}|$)/gu, "a space before the mark"),
+  ...(NOBODY.test(text) ? [] : found(text, /(?<=\p{L})[ \u00a0][.,](?=\s\p{L}|$)/gu, "a space before the mark")),
   ...found(text, /(?<![\p{L}\p{N}])[\w.+-]+@[\w-]+,(?:com|org|net|co|eu|info|example|\p{Ll}{2})(?![\p{L}\p{N}@])/gu, "a comma in the address"),
   ...found(text, /[£$€] ?\d{1,3}(?:,\d{3})*,\d{4,}(?![\d.,]*\d)/gu, "a digit too many behind the comma"),
   ...found(text, /(?<![\p{L}\d.:,£$€])(?:0?\d|1[0-2])[.:][6-9]\d ?[ap]\.?m(?![\p{L}\p{N}])/gu, "no such time"),
