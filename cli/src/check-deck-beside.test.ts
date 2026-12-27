@@ -91,6 +91,13 @@ it("names words that lost their look when they were written anew, and says nothi
   expect(await all([restyled({}), note("Forty pots a week")], [restyled(own), note("Thirty pots a week", own)])).toEqual([]);
 });
 
+it("says nothing of the typeface of words that are in another script now, which has one of its own", async () => {
+  const note = (words: string, look: Omit<GRun, "text"> = {}): GSlide => slide("What we fire", boxOf("Note", 5, words, look), boxOf("Hours", 6, "Open on Fridays", { size: 20 }));
+  const own = { font: "Georgia" };
+  expect(await all([note("Forty pots a week")], [note("Thirty pots a week", own)])).toEqual([expect.stringContaining('"Forty pots a week" shows in Calibri 18 in #1B1F2A, where the words before it showed in Georgia 18 in #1B1F2A.')]);
+  expect(await all([note("週に四十個の壺")], [note("Thirty pots a week", own)])).toEqual([]);
+});
+
 it("names new words that kept the size of those before them and lost their bold, and not a deck whose words gave it up", async () => {
   const labels = (heavy: Omit<GRun, "text">, ...words: readonly string[]): GSlide => slide("What we fire", ...words.map((w, k) => boxOf(`Label ${k}`, 3 + k, w, { size: 16, ...heavy })));
   const old = [labels({ bold: true }, "Clay, by the pit", "Kiln, in the yard")];

@@ -46,6 +46,7 @@ function heldIn(pieces: readonly PieceModel[], path: readonly number[] = []): He
 export interface Look {
   readonly said: string;
   readonly sizePt: number;
+  readonly face: string;
   readonly rest: string;
   /** Whether its first words have a size, a colour, a face or bold of their own. */
   readonly own: boolean;
@@ -67,7 +68,7 @@ export function paraLook(deck: DeckModel, slide: SlideModel, { at, body }: Pick<
   const bold = body.paragraphs[k]?.runs.every((x, i) => x.kind !== "text" || x.text.trim() === "" || effectiveRun(deck, slide, at, k, i).bold) === true;
   const { size, font, color: ink, bold: heavy } = r.props;
   const rest = `${face}${bold ? " bold" : ""} #${color.rgb}`;
-  return { said: `${face} ${sizePt}${bold ? " bold" : ""} in #${color.rgb}`, sizePt, rest, own: [size, font, ink, heavy].some((x) => x !== undefined) };
+  return { said: `${face} ${sizePt}${bold ? " bold" : ""} in #${color.rgb}`, sizePt, face, rest, own: [size, font, ink, heavy].some((x) => x !== undefined) };
 }
 
 function lookOf(deck: DeckModel, slide: SlideModel, held: Held): Look | null {
@@ -121,6 +122,12 @@ export const wasLabel = (old: OpenDocument, now: OpenDocument, t: Both): boolean
 /** Whether new words kept the look of those before them but for their bold, which a script that sets size and colour anew leaves out. */
 const boldLost = (a: Look, b: Look): boolean => a.heavy === "all" && b.heavy === "none" && Math.abs(a.sizePt - b.sizePt) < SAME_PT && a.rest.replace(" bold", "") === b.rest;
 
+/** Letters that a slide sets in the typeface it has for their script, whatever the others are set in. */
+const APART = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Thai}\p{Script=Devanagari}]/u;
+/** Whether new words look as those before them but for their typeface, as a title translated into Japanese does. */
+const inOwnScript = (a: Look, b: Look, was: Held, now: Held): boolean =>
+  APART.test(was.words) !== APART.test(now.words) && Math.abs(a.sizePt - b.sizePt) < SAME_PT && a.rest.slice(a.face.length) === b.rest.slice(b.face.length);
+
 const lineWords = ({ body }: Held): string[] => body.paragraphs.map((p) => bodyWords({ ...body, paragraphs: [p] })).filter((w) => w !== "");
 /** Whether a text's first line was put in before the one that was the first and stands there still. */
 function isPutBefore(was: Held, now: Held): boolean {
@@ -131,7 +138,7 @@ function isPutBefore(was: Held, now: Held): boolean {
 /** How a text's first words showed and show, where they had a look of their own and have none now, or lost its bold alone. */
 export function ownLookLost(old: DeckModel, now: DeckModel, { slide, from, was, now: h }: Both): { readonly was: string; readonly now: string } | null {
   const [a, b] = [lookOf(old, from, was), lookOf(now, slide, h)];
-  if (a === null || b === null || !a.own || isPutBefore(was, h)) return null;
+  if (a === null || b === null || !a.own || isPutBefore(was, h) || inOwnScript(a, b, was, h)) return null;
   if (boldLost(a, b)) return { was: a.said, now: b.said };
   if (b.own || (Math.abs(a.sizePt - b.sizePt) < SAME_PT && a.rest === b.rest)) return null;
   return { was: a.said, now: b.said };
