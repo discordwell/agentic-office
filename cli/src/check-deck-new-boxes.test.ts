@@ -35,6 +35,13 @@ it("names a box that stands a little lower than the row it is in, and not one of
   expect(await said(deck(SLIP, card("Store", [4.8, 4.8]), LAMPS))).toEqual([]);
 });
 
+it("says nothing of a box that stands higher than its row and was given a frame with it, as the one that is favoured is", async () => {
+  const framed = (p: GPiece): GPiece => ({ ...p, line: { rgb: "C55A11" } }) as GPiece;
+  const raised = card("Store", [4.8, 2.35]);
+  expect(await said(deck(SLIP, framed(raised), LAMPS))).toEqual([]);
+  expect(await said(deck(framed(SLIP), framed(raised), framed(LAMPS)))).toEqual([expect.stringContaining('the box "Store" stands 0.15 in higher than')]);
+});
+
 it("names a new box that stands a little beside the column it is in", async () => {
   const [high, low] = [card("Gate", [0.8, 0.2]), card("Rack", [0.8, 2.4])];
   expect(await said(deck(high, low, card("Keys", [0.95, 4.6])), deck(high, low))).toEqual([

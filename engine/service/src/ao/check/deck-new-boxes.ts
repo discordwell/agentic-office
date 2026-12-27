@@ -63,6 +63,11 @@ export function boxesAstray(now: DeckModel, before: (s: SlideModel) => SlideMode
       return o !== undefined && inPlace(o, p);
     };
     const stood = boxes.filter(stays);
+    // One that was given a frame or another fill, and the others of its row not, is raised to be seen.
+    const isMarked = (p: PieceModel): boolean => {
+      const o = oldOf(p);
+      return o !== undefined && (o.outline !== p.outline || JSON.stringify(o.fill) !== JSON.stringify(p.fill));
+    };
     // Words that the change wrote where the deck keeps a box beside its slide.
     const unseen = s.pieces.filter((p) => boxes.includes(p) && isOff(now, p)).flatMap((p): Finding[] => {
       const [old, words] = [oldOf(p), pieceWords(p)];
@@ -78,7 +83,7 @@ export function boxesAstray(now: DeckModel, before: (s: SlideModel) => SlideMode
       const like = stood.filter((o) => sized(o.box, p.box) && o.geometry === p.geometry);
       const colours = new Set(like.map((o) => JSON.stringify(o.fill)));
       return [
-        ...(line === null || (old !== undefined && outOfLine(old, olds.filter((o) => o !== old)) !== null)
+        ...(line === null || (isMarked(p) && !line.row.some(isMarked)) || (old !== undefined && outOfLine(old, olds.filter((o) => o !== old)) !== null)
           ? []
           : [{ key: `out of line ${at} ${words}`, at, seen: `${name} stands ${inches(line.by)} in ${line.where} than ${named(line.row)}, in whose ${/er$/u.test(line.where) ? "row" : "column"} it is`, fix: "Set it level with them", rank: 2 as const }]),
         ...(past === null || (old !== undefined && pastEdge(now, old) !== null)
