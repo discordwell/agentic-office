@@ -22,7 +22,7 @@ export interface TypedCount {
 
 /** Numbers from which on they are a count; of letters two are one. */
 const LEAST = 3;
-const HEADING = /^(\d{1,2}(?:\.\d{1,2})*)[.):]?\s+(?=\p{L})/u;
+const HEADING = /^(\d{1,2}(?:\.\d{1,2})*)[.):]?\s+(?=[\p{L}([])/u;
 /** A heading's own word before its number, "Appendix B: Costs", "Step 4. Paint". */
 const LABELLED = /^(?:(Chapter|Part|Step|Phase|Kapitel|Teil|Schritt|Chapitre|Étape|Capítulo|Paso|Hoofdstuk|Stap|Steg|Trinn)\s(\d{1,2})|(Appendix|Annex|Attachment|Exhibit|Schedule|Anhang|Anlage|Annexe|Anexo|Bijlage|Bilaga|Bilag|Vedlegg)\s(\d{1,2}|\p{Lu}))(?=\s?[:.–—|-](?!\d)|\s+\p{Lu}|\s*$)/u;
 const CAPTION = /^(Table|Figure|Fig\.|Chart|Exhibit|Tabelle|Abbildung|Tabell|Figur|Tableau|Tabla|Tabel|Tabela|Figura)\s(\d{1,3})(?=\s?[:.–—|-](?!\d)|\s+\p{Lu}|$)/u;

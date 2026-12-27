@@ -43,6 +43,7 @@ it("names captions so", async () => {
 it("says nothing of a count that starts late or anew, of chapters' own, of one that stood so, or of what a pending change strikes", async () => {
   expect(await counts(heads("3. Washing", "4. Mending", "5. Drying"))).toEqual([]);
   expect(await counts(heads("1. Washing", "2. Mending", "1. Ropes", "2. Blocks", "3. Tar"))).toEqual([]);
+  expect(await counts(heads("1. Washing", "2. Mending", "3. (not used)", "4. Folding"), heads("1. Washing", "2. Mending", "3. Drying", "4. Folding"))).toEqual([]);
   expect(await counts(captions("Table 2-1: Sails", "Table 2-2: Ropes", "Table 3-1: Blocks"))).toEqual([]);
   expect(await counts(heads("1. Washing", "2. Mending", "4. Folding", "5. Tar"), heads("1. Washing", "2. Mending", "4. Folding"))).toEqual([]);
   const struck = heads("1. Washing", "2. Mending", "3. Drying", "4. Folding");
