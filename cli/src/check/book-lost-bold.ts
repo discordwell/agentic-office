@@ -14,19 +14,28 @@ interface Label {
 const labelsOf = (s: SheetModel): Label[] =>
   s.cells.rowNumbers().flatMap((r) => s.cells.row(r).flatMap((cell) => (cell.formula === null && cell.input.kind === "text" && /\p{L}/u.test(cell.input.s) ? [{ cell, words: cell.input.s.trim() }] : [])));
 const isBold = (m: WorkbookModel, c: CellModel): boolean => m.styles.classOf(c.xf)?.font.bold === true;
+/** Labels beside a label from which on its row is a table's heading. */
+const HEADS = 2;
 const only = <T>(xs: readonly T[] | undefined): T | undefined => (xs?.length === 1 ? xs[0] : undefined);
 
 /** The bold labels of a sheet that say one thing alone in their column, each with the cell that says it now. */
 function kept(was: WorkbookModel, old: SheetModel, sheet: SheetModel): (readonly [Label, Label])[] {
   const cols = colsNow(old, sheet, rowsNow(old, sheet)).now;
   const [before, after] = [Map.groupBy(labelsOf(old), (l) => l.cell.at.col), Map.groupBy(labelsOf(sheet), (l) => l.cell.at.col)];
+  const wordsBeside = (labels: ReadonlyMap<number, readonly Label[]>, l: Label): Set<string> =>
+    new Set([...labels.values()].flat().filter((x) => x !== l && x.cell.at.row === l.cell.at.row).map((x) => x.words));
+  // A heading's word that a row further down says is that row's own: "Delivery" over a column, and as a cost.
+  const isOther = (l: Label, at: Label): boolean => {
+    const [had, has] = [wordsBeside(before, l), wordsBeside(after, at)];
+    return had.size >= HEADS && ![...had].some((w) => has.has(w));
+  };
   return [...before].flatMap(([col, all]) => {
     const now = after.get(cols.get(col) ?? 0) ?? [];
     return all.flatMap((l) => {
       if (!isBold(was, l.cell) || all.filter((x) => x.words === l.words).length > 1) return [];
       const same = now.filter((x) => x.words === l.words);
       const at = same.length > 0 ? only(same) : only(now.filter((x) => x.words.startsWith(l.words) && !/^[\p{L}\p{N}]/u.test(x.words.slice(l.words.length))));
-      return at === undefined ? [] : [[l, at] as const];
+      return at === undefined || isOther(l, at) ? [] : [[l, at] as const];
     });
   });
 }

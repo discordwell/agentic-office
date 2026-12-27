@@ -36,3 +36,15 @@ it("says nothing where it is bold, where bold was taken off words that stand as 
   expect(await said(boats(THREE, "Mean of all", null), boats(THREE, "Mean of all", BOLD))).toEqual([]);
   expect(await said(boats(THREE, "Mean of the boats", null), boats(THREE, "Mean of all", BOLD))).toEqual([]);
 });
+
+it("says nothing of a row that is called what the heading of its column was, once that heading says another word", async () => {
+  const book = (third: string, rows: readonly (readonly [string, XCell["s"] | null])[]): string => {
+    const s = new XSheet("Refit");
+    s.line(1, 1, [{ v: "Refit 2031", s: BOLD }]);
+    s.line(3, 1, ["Boat", "Coats", third, "Cost"].map((v) => ({ v, s: BOLD })));
+    ["Skiff", "Gig", "Barge"].forEach((v, k) => s.line(k + 4, 1, [{ v }, { v: 2 + k }, { v: `Week ${k + 8}` }, { v: 60 + 5 * k }]));
+    rows.forEach(([v, look], k) => s.line(k + 8, 3, [look === null || look === undefined ? { v } : { v, s: look }, { v: 195 + k }]));
+    return bookFile("Refit.xlsx", [s]);
+  };
+  expect(await said(book("Ready", [["Boats", null], ["Varnish", null], ["Total", BOLD]]), book("Varnish", [["Total", BOLD]]))).toEqual([]);
+});
