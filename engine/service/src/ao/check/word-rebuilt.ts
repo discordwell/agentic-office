@@ -64,7 +64,8 @@ function headings(turn: Turns["headings"]): string[] {
   const said = (l: typeof a): string => [...(isStock(b.font, a.font) ? [faceName(l.font)] : []), ...(a.colour === b.colour ? [] : [inColour(l.colour)])].join(", ");
   return said(b) === "" ? [] : [`headings in ${said(b)} (${said(a)} before)`];
 }
-const landless = (tag: string): string => tag.split("-")[0]?.toLowerCase() ?? "";
+/** The language of a mark without its country, "en" of "en-GB" and of "en_GB"; "" for a mark that names none, as "x-none". */
+const landless = (tag: string): string => /^([a-z]{2,3})(?![a-z])/iu.exec(tag)?.[1]?.toLowerCase() ?? "";
 function language(was: string, now: string): string[] {
   const [a, b] = [landless(was), landless(now)];
   if (a === "" || b === "" || a === b) return [];

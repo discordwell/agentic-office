@@ -57,6 +57,19 @@ describe("ao check on a file written again from an empty document", () => {
     expect(await findings(file("en-GB", letter), file("en-GB", a4))).toEqual([expect.stringContaining("Letter pages (A4 before)")]);
   });
 
+  it("reads a language written with an underscore, and says nothing of a mark that names none", async () => {
+    const file = (tag: string, paper = ""): string => {
+      const at = wordFile("Lettings.docx", para("The orchard is let by the season to one grower.") + para("The gate is locked at dusk."), undefined, "Lettings");
+      editStyles(at, (xml) => xml.replaceAll(/(<w:lang [^>]*w:val=")[^"]*"/gu, `$1${tag}"`));
+      if (paper !== "") editStyles(at, (xml) => xml.replace(/w:w="11906" w:h="16838"/u, paper), "/word/document.xml");
+      return at;
+    };
+    const [letter, look] = ['w:w="12240" w:h="15840"', "its look as a whole is another now: Letter pages (A4 before)"];
+    expect(await findings(file("de_DE", letter), file("en_GB"))).toEqual([expect.stringContaining(`${look}, words marked as German (English before).`)]);
+    expect(await findings(file("x-none", letter), file("en_GB"))).toEqual([expect.stringContaining(`${look}. `)]);
+    expect(await findings(file("en-GB", letter), file("en_GB"))).toEqual([expect.stringContaining(`${look}. `)]);
+  });
+
   it("says nothing of headings that are plain and a table that lost its lines where both went into the cells of a table, beside their translation", async () => {
     const cell = (inside: string): string => `<w:tc><w:tcPr><w:tcW w:w="4680" w:type="dxa"/></w:tcPr>${inside}</w:tc>`;
     const table = (grid: number, borders: string, rows: readonly string[]): string =>
