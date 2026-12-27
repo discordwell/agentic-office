@@ -89,3 +89,14 @@ it("names such a day in every row of a list whose dates show their month in lett
   };
   expect(await lines(tides(46484), tides(46483))).toEqual([`- sheet "Tides": "Tuesday" (A3) stands beside 7 Apr 2027, a Wednesday. ${MEND}`]);
 });
+
+it("names a day that its month does not have, and none that a number of things before a month only looks like", async () => {
+  const word = (text: string): string => wordFile("Supper.docx", para("The barn is let by the week.") + para(text));
+  const of = async (text: string, was = "To come."): Promise<string[]> => (await runAo(["check", word(text), "--against", word(was)], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
+  const NAME = "Write the day that is meant, or, if it was given so, leave it and name this in your reply.";
+  expect(await of("The barn is let until 31 June 2027.")).toEqual([`- the text: it says "31 June 2027", and June has 30 days. ${NAME}`]);
+  expect(await of("The rent is due by the 31st of April.")).toEqual([`- the text: it says "31st of April", and April has 30 days. ${NAME}`]);
+  expect(await of("The rent is due on February 29, 2027.")).toEqual([`- the text: it says "February 29, 2027", and February 2027 has 28 days. ${NAME}`]);
+  for (const right of ["The rent is due on 29 February 2028.", "The rent is due by 29 February.", "There were 31 June lets and 35 April ones.", "In June 31 people came.", "The barn is let until 31 May 2027."]) expect(await of(right)).toEqual([]);
+  expect(await of("The barn is let until 31 June 2027, and the hall too.", "The barn is let until 31 June 2027.")).toEqual([]);
+});

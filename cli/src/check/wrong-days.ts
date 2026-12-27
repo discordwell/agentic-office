@@ -1,12 +1,12 @@
 // Days that are not their dates', in what came into a file since it was as it was: a day of the week, "Friday 5 May
 // 2027" on a Wednesday (../wrong-weekday.ts), and one that the calendar sets for the year, "Easter Sunday, 29 March 2027".
 // A row is read too, where one cell under a heading for dates holds a date, and another nothing but such a day's name.
-// Which of the two is meant the file does not say.
-import { bookLines, deckLines, pdfLines, wordLines, wordRead, type Finding, type Lines } from "@agentic-office/service/ao/check";
+// Which of the two is meant the file does not say. And days that no month has, "31 June", as one put off by a month
+// comes out.
+import { bookLines, deckLines, pdfLines, wordLines, wordRead, type Finding, type Lines, type LinesPart as Part } from "@agentic-office/service/ao/check";
 import { namesDay, wrongDays } from "../wrong-weekday.ts";
 import type { BookLook, DeckLook, PdfLook, WordLook } from "./parts.ts";
 
-type Part = ReturnType<Lines<never>["parts"]>[number];
 type Line = Part["lines"][number];
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -102,23 +102,52 @@ function inText(text: string): Wrong[] {
 
 const wrongIn = (l: Line): Wrong[] => [...(l.cells === null ? [l.said] : [...l.cells.values()].map((c) => c.shown)).flatMap(inText), ...inRow(l)];
 
+const LENGTHS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const MONTH = MONTHS.map((m) => (m.length < 5 ? m : `${m.slice(0, 3)}(?:${m === "September" ? "t|" : ""}${m.slice(3)})?`)).join("|");
+/** "31 June 2031", "June 31, 2031"; without a year only after a word that leads to a day, as "31 June bookings" counts them. */
+const NO_DAY = new RegExp(`(?<![\\p{L}\\d.,:/£$€–-])(?:(?<lead>(?:on|by|until|till|from|to|before|after|since|due|ends?|starts?|begins?)(?: the)? )?(?<d1>\\d{1,2})(?:st|nd|rd|th)? (?:of )?(?<m1>${MONTH})(?!\\p{L})(?:\\.?,? (?<y1>\\d{4})(?!\\d))?|(?<m2>${MONTH})\\.? (?<d2>\\d{1,2})(?:st|nd|rd|th)?,? (?<y2>\\d{4})(?!\\d))`, "giu");
+/** The most that a day's number is mistyped to. */
+const MOST = 39;
+const noDays = (text: string): Wrong[] =>
+  [...text.matchAll(NO_DAY)].flatMap((m): Wrong[] => {
+    const { lead, d1, m1 = "", y1, d2, m2 = "", y2 } = m.groups ?? {};
+    const [month, d, y] = [MONTHS.findIndex((n) => n.slice(0, 3).toLowerCase() === (m1 + m2).slice(0, 3).toLowerCase()), Number(d1 ?? d2), y1 ?? y2];
+    const last = month === 1 && y !== undefined ? at(Number(y), 2, 0).getUTCDate() : (LENGTHS[month] ?? 31);
+    // Excel has a 29 February 1900.
+    if (d <= last || d > MOST || y === "1900" || (y === undefined && lead === undefined)) return [];
+    const said = m[0].slice(lead?.length ?? 0);
+    return [{ key: said, said: `it says "${said}", and ${MONTHS[month] ?? ""}${month === 1 && y !== undefined ? ` ${y}` : ""} has ${last} days` }];
+  });
+
 /** Those of a part that are told one by one; the rest are counted. */
 const NAMED = 3;
 
+interface Amiss {
+  readonly key: string;
+  readonly fix: string;
+  readonly of: (l: Line) => Wrong[];
+}
+const NOT_ITS: Amiss = { key: "wrong day", fix: "Look up which of the two is meant, and set the other by it", of: wrongIn };
+const NONE: Amiss = { key: "no day", fix: "Write the day that is meant, or, if it was given so, leave it and name this in your reply", of: (l) => (l.cells === null ? [l.said] : [...l.cells.values()].map((c) => c.shown)).flatMap(noDays) };
+
 function wrongSince<R>(kind: Lines<R>, was: R | null, now: R): Finding[] {
-  const found = kind.parts(now).filter((p) => p.chart !== true).map((p) => ({ p, all: [...new Map(p.lines.flatMap(wrongIn).map((w) => [w.key, w] as const)).values()] })).filter(({ all }) => all.length > 0);
+  const [olds, news] = [was === null ? [] : kind.parts(was), kind.parts(now).filter((p) => p.chart !== true)];
+  return [NOT_ITS, NONE].flatMap((amiss) => amissSince(amiss, olds, news));
+}
+function amissSince(amiss: Amiss, olds: readonly Part[], news: readonly Part[]): Finding[] {
+  const found = news.map((p) => ({ p, all: [...new Map(p.lines.flatMap((l) => amiss.of(l)).map((w) => [w.key, w] as const)).values()] })).filter(({ all }) => all.length > 0);
   if (found.length === 0) return [];
-  const had = new Set(was === null ? [] : kind.parts(was).flatMap((p) => p.lines.flatMap(wrongIn)).map((w) => w.key));
+  const had = new Set(olds.flatMap((p) => p.lines.flatMap((l) => amiss.of(l))).map((w) => w.key));
   return found.flatMap(({ p, all }): Finding[] => {
     const fresh = all.filter((w) => !had.has(w.key));
     if (fresh.length === 0) return [];
     const more = fresh.length - NAMED;
     return [
       {
-        key: `wrong day ${p.name} ${fresh.map((w) => w.key).join("|")}`,
+        key: `${amiss.key} ${p.name} ${fresh.map((w) => w.key).join("|")}`,
         at: p.name,
         seen: `${fresh.slice(0, NAMED).map((w) => w.said).join("; ")}${more > 0 ? `; and ${more} more` : ""}`,
-        fix: "Look up which of the two is meant, and set the other by it",
+        fix: amiss.fix,
         rank: 1,
       },
     ];
@@ -129,6 +158,6 @@ export const wrongDaysInWord = ({ was, now }: WordLook): Finding[] => wrongSince
 export const wrongDaysInDeck = ({ was, now }: DeckLook): Finding[] => wrongSince(deckLines, was, now);
 /** Whether a cell of the workbook names a day: most name none, and to read a large one line by line takes a second. */
 const namesOne = ({ model }: BookLook["now"]): boolean =>
-  model.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some(({ cached }) => cached?.kind === "text" && (namesDay(cached.s) || namesSet(cached.s)))));
+  model.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some(({ cached }) => cached?.kind === "text" && (namesDay(cached.s) || namesSet(cached.s) || noDays(cached.s).length > 0))));
 export const wrongDaysInBook = ({ was, now }: BookLook): Finding[] => (namesOne(now) ? wrongSince(bookLines, was, now) : []);
 export const wrongDaysInPdf = ({ was, now }: PdfLook): Finding[] => wrongSince(pdfLines, was, now);
