@@ -106,7 +106,9 @@ export function agesUnkept(was: Table, now: Table): ColumnOff[] {
 }
 
 const WORDS = /\p{L}{3}/u;
-const saysTwice = (p: Place, k: number): boolean => ((one, next) => WORDS.test(one) && one === next)(cellOf(p, k).toLowerCase(), cellOf(p, k + 1).toLowerCase());
+/** What a list of who may do what has in many a row under two heads. */
+const ANSWER = /^(?:yes|true|false|none|all|oui|non|nein|nei|nee|required|optional|allowed|denied)$/u;
+const saysTwice = (p: Place, k: number): boolean => ((one, next) => WORDS.test(one) && one === next && !ANSWER.test(one))(cellOf(p, k).toLowerCase(), cellOf(p, k + 1).toLowerCase());
 /** Two columns side by side that never held the same words, and do in several rows, since those of the one were written into the other: names taken out for the parts that already stood beside them. */
 export function twinsUnkept(was: Table, now: Table): ColumnOff[] {
   const olds = new Map(was.body.map((p) => [p.id, p]));

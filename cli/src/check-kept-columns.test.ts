@@ -98,6 +98,9 @@ it("names two columns that say the same in several rows since names were taken o
   expect(await of(posts, crew)).toEqual([`- a table's row ("Boatman | Boatman | Skiff"): "Boatman" stands under "Post held" and again under "Post", and 2 more rows say the same twice, as none did before. ${fix}`]);
   expect(await said(book(posts), book(crew))).toHaveLength(1);
   expect(await of(put(crew, 1, "Boatman", "Boatman", "Skiff"), crew)).toEqual([]);
+  // Who may do what: a yes under two heads tells nothing of either.
+  const may = (...hoist: readonly string[]): Rows => [["Who", "May sail", "May hoist"], ["Ann Teal", "Yes", hoist[0] ?? ""], ["Karl Wren", "Yes", hoist[1] ?? ""], ["Tove Berg", "No", hoist[2] ?? ""], ["Per Strand", "Yes", hoist[3] ?? ""]];
+  expect(await of(may("Yes", "Yes", "Yes", "Yes"), may("No", "No", "Yes", "No"))).toEqual([]);
   expect(await of(put(posts, 1, "Boatman", "Boatman", "Punt"), posts)).toEqual([]);
   expect(await of(crew.map((r, k) => (k === 0 ? r : ["[withheld]", "[withheld]", ...r.slice(2)])), crew)).toEqual([]);
 });
