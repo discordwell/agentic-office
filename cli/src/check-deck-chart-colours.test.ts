@@ -36,3 +36,8 @@ it("says nothing where one of them is the deck's own, a theme's colour or a grey
   expect(await said(deck([fixed("595959"), fixed("A0A0A0")]), deck(null))).toEqual([]);
   expect(await said(deck([fixed("F47230"), fixed("257DE0")]), deck([fixed("1F7A5C"), fixed("1F7A5C")]))).toEqual([]);
 });
+
+it("says nothing of a chart in red, amber and green, and names one in a palette that has them beside a blue", async () => {
+  expect(await said(deck([fixed("2E8B3D"), fixed("E09A10"), fixed("C01F1F")]), deck(null))).toEqual([]);
+  expect(await said(deck([fixed("1F77B4"), fixed("FF7F0E"), fixed("2CA02C"), fixed("D62728")]), deck(null))).toHaveLength(1);
+});

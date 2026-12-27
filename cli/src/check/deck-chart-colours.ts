@@ -14,6 +14,11 @@ const isColoured = (hex: string): boolean => {
   const parts = [0, 2, 4].map((k) => Number.parseInt(hex.slice(k, k + 2), 16));
   return Math.max(...parts) - Math.min(...parts) >= COLOURED;
 };
+/** Whether colours run from red to green with no blue among them, which say good and bad and are no palette's. */
+function areSignals(colours: readonly string[]): boolean {
+  const all = colours.map((hex) => [0, 2, 4].map((k) => Number.parseInt(hex.slice(k, k + 2), 16)) as [number, number, number]);
+  return all.some(([r, g, b]) => r > 2 * Math.max(g, b)) && all.some(([r, g, b]) => g > Math.max(r, b)) && all.every(([r, g, b]) => b <= Math.max(r, g));
+}
 
 interface Chart {
   readonly name: string;
@@ -53,7 +58,7 @@ export function chartColours({ was, now }: Pick<DeckLook, "was" | "now">): Findi
   });
   if (fresh.length === 0) return [];
   const known = coloursIn(was);
-  return fresh.filter((c) => c.colours?.some((x) => known.has(x)) === false).map((c): Finding => ({
+  return fresh.filter((c) => c.colours?.some((x) => known.has(x)) === false && !areSignals(c.colours)).map((c): Finding => ({
     key: `chart colours ${c.at} ${c.name}`,
     at: `${c.at}, the chart`,
     seen: `its series are drawn in ${listed(c.colours ?? [])}, which stand${c.colours?.length === 1 ? "s" : ""} nowhere else in the deck`,
