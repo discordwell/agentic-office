@@ -173,6 +173,10 @@ function programmesOf(places: readonly Place[]): (readonly Place[])[] {
   return [...rowsOf(places).values(), ...runs.filter((r) => r.length >= LENGTHS)];
 }
 
+/** Whether two parts of one time are told apart by more than their names, as by the room each is in: they are to run at once. */
+const areBeside = (a: Part, b: Part, { begin, end, long, name }: Form): boolean =>
+  a.from === b.from && a.to === b.to && (b.place.cells ?? []).some((c, k) => ![begin, end, long, name].includes(k) && c.trim() !== "" && c.trim() !== (a.place.cells?.[k] ?? "").trim());
+
 /** What of the times of a programme fitted before and does not now, by the places of a file before and after a save. */
 export function untimedIn(before: readonly Place[], after: readonly Place[]): Untimed[] {
   const olds = programmesOf(before).flatMap((rows) => {
@@ -192,7 +196,7 @@ export function untimedIn(before: readonly Place[], after: readonly Place[]): Un
     const told = (p: Part, last?: Part) => ({ place: p.place, name: p.name, begins: p.begins, ends: p.ends, lasts: p.lasts, before: last?.name ?? "", until: last?.ends ?? "" });
     const long = isLong ? parts.filter((p) => fits(p) === false) : [];
     const pairs = isJoined ? pairsOf(read).filter((p) => !hasDays || !isBack(p.a, p.b)) : [];
-    const [apart, over] = [pairs.filter((p) => p.by > 0 && p.by < HALF_DAY / 2), pairs.filter((p) => p.by >= HALF_DAY / 2)];
+    const [apart, over] = [pairs.filter((p) => p.by > 0 && p.by < HALF_DAY / 2), pairs.filter((p) => p.by >= HALF_DAY / 2 && !areBeside(p.a, p.b, form))];
     // Where most parts stand apart now, and not beside one alone that was moved, it is another sort of table.
     const isOther = apart.length + over.length > Math.max(2, pairs.length / 2);
     return [

@@ -49,6 +49,12 @@ it("names two parts at once, and time that is no part's", async () => {
   expect(await said(parts({ 2: "09.40–10.10", 5: "11.30–12.00" }), parts({ 5: "11.30–12.00" }))).toEqual([]);
 });
 
+it("does not name two parts of one time in two places, and names them in one", async () => {
+  const places = (...more: readonly Row[]): string => day(table([["Time", "What", "Where"], ["10.00–11.00", "Knots", "Loft"], ["11.00–12.00", "Row a gig", "Quay"], ...more, ["12.00–13.00", "Lunch", "Loft"], ["13.00–14.00", "The boats", "Quay"]]));
+  expect(await said(places(["11.00–12.00", "Paint a paddle", "Yard"]), places())).toEqual([]);
+  for (const row of [["11.00–12.00", "Paint a paddle", "Quay"], ["11.30–12.00", "Paint a paddle", "Yard"]]) expect(await said(places(row), places())).toEqual([expect.stringContaining(`"Paint a paddle" begins at ${row[0]?.slice(0, 5)}, before "Row a gig" above it ends at 12.00`)]);
+});
+
 it("reckons an end that no cell gives from the length, in lines as in tables", async () => {
   const lines = (...all: readonly string[]): string => day(all.map((l) => para(l)).join(""));
   const was = lines("9.30 Welcome (10 minutes)", "9.40 The new crane (45 minutes)", "10.25 Knots (30 minutes)", "10.55 Break");
