@@ -9,12 +9,14 @@ const FEW = 3;
 const LINE = /^(?<label>[^\t:]{2,60}?)(?::\s+|\s*\t+\s*)(?<rest>\S.*)$/u;
 /** The same with a blank between, as a tab reads in a Word text: one amount of money at the end. */
 const MONEY = /^(?<label>[^\t:.;!?]{2,60}?)\s+(?<rest>(?:[-–−]\s?)?(?:[£$€]\s?\d[\d.,\u00A0\u202F]*|\d[\d.,\u00A0\u202F]*\s?€))$/u;
+/** A length of time in words. */
+const LASTS = /^\d{1,3}(?:[.,]\d+)? ?(?:hours?|minutes?|minuten|stunden?|heures?)(?:,? (?:and )?\d{1,2} ?(?:minutes?|minuten|min\.?))?$/iu;
 
 function cellsOf(p: Place): string[] | null {
   if (p.cells !== undefined || (p.kind !== "line" && p.kind !== "head")) return null;
   const m = LINE.exec(p.text.trim()) ?? MONEY.exec(p.text.trim());
   const rest = (m?.groups?.["rest"] ?? "").split(/\s*\t+\s*/u);
-  return m === null || !/\p{L}/u.test(m.groups?.["label"] ?? "") || rest.length > 4 || rest.some((c) => figureOf(c) === null) ? null : [m.groups?.["label"] ?? "", ...rest];
+  return m === null || !/\p{L}/u.test(m.groups?.["label"] ?? "") || rest.length > 4 || rest.some((c) => figureOf(c) === null && !LASTS.test(c)) ? null : [m.groups?.["label"] ?? "", ...rest];
 }
 
 /** Each run of such lines as rows of one table, by the id of its first line; blank lines part none. */

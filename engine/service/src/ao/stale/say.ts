@@ -29,6 +29,7 @@ import { unscaledIn, type Unscaled } from "./scaled.ts";
 import { unnamedIn, type Unnamed } from "./by-name.ts";
 import { leavesIn, type Leaves } from "./leaves.ts";
 import { lineRows, sameRuns } from "./line-rows.ts";
+import { measuredUnsummed } from "./measured-sums.ts";
 import { unstatIn } from "./typed-stats.ts";
 import { tonguesApart, type TonguesApart } from "./two-tongues.ts";
 import { worksAstray, type WorkOff } from "./works.ts";
@@ -615,7 +616,9 @@ export function untrueIn(
   // Lines of a label and a figure each add up as a table's rows do; a workbook has them in its cells.
   const typed = rows.before === before ? lineRows(before) : [];
   const lines = { before: typed, after: typed.length === 0 ? [] : sameRuns(typed, lineRows(after)) };
-  const [unsummed, unleft] = [[...unsummedIn(rows.before, rows.after), ...unsummedIn(lines.before, lines.after)], [...unleftIn(rows.before, rows.after), ...unleftIn(lines.before, lines.after)]];
+  const bare = [...unsummedIn(rows.before, rows.after), ...unsummedIn(lines.before, lines.after)];
+  const measured = [...measuredUnsummed(rows.before, rows.after), ...measuredUnsummed(lines.before, lines.after)].filter((m) => !bare.some((u) => u.place.id === m.place.id && u.column === m.column));
+  const [unsummed, unleft] = [[...bare, ...measured], [...unleftIn(rows.before, rows.after), ...unleftIn(lines.before, lines.after)]];
   // A row whose total or rest is named as a table's own.
   const reckoned = new Set([...unsummed, ...unleft].map((u) => u.place.id));
   return [
