@@ -3,7 +3,8 @@
 // their letters, reaches into what is beside them; words in the room of a chart or of SmartArt, whose ink nobody knows
 // here; and pieces of a slide that works by clicks, which are not all seen at once. A fault is told where letters meet
 // letters or what another piece draws, a picture its ink and a shape its outline, where a filled piece hides letters, and
-// where some of a piece's words stand on a card and some do not, or run over its edge.
+// where some of a piece's words stand on a card and some do not, or run over its edge. Where a piece's face is not at
+// hand, that has to hold in the fewest lines its own face may set it in too.
 import type { Box } from "@agentic-office/types";
 import { boundsIn, filledOf, holdsLine, intersect, type Drawn } from "@agentic-office/service/core/fit";
 import { coverOf, type PieceModel } from "@agentic-office/service/core/pml";
@@ -12,6 +13,7 @@ import type { Standing } from "../deck/faults.ts";
 import { inkOf, wordsIn } from "../deck/onto-nothing.ts";
 import { drawingsBehind, inkWhere, type Behind } from "../deck/over.ts";
 import { leaves, type Piece, type Slide } from "./drawn-slide.ts";
+import { inOwnFace } from "./own-face.ts";
 
 /** Letters that meet by less than this, 0.03 in, are not seen to. */
 const TOUCH = 27_432;
@@ -121,7 +123,9 @@ function pairMeant(d: DrawnDeck, s: Slide, front: string, back: string): boolean
   const [f, b] = [s.at.get(front), s.at.get(back)];
   if (f === undefined || b === undefined) return false;
   const all = leaves(s.fit, []);
-  return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => seen(x, y, d.ink) === false || isPattern(x, y, all) || inRow(x, y, all)));
+  const ways = (p: Piece): Piece[] => [p, ...inOwnFace(s, p)];
+  const clear = (x: Piece, y: Piece): boolean => ways(x).some((v) => ways(y).some((w) => seen(v, w, d.ink) === false));
+  return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => clear(x, y) || isPattern(x, y, all) || inRow(x, y, all)));
 }
 
 /** What a layout's shape fills of its box, as a wedge does in a corner; null where that is all of it, or not known. */

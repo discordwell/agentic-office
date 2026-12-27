@@ -49,6 +49,23 @@ describe("ao check on pieces that stand on one another", () => {
     expect(await on(3.3)).toEqual([expect.stringMatching(/^- slide 1, text box "Six, eight and ten": it runs over the rectangle "Morning"/u)]);
   });
 
+  it("leaves a box that a line more of the face's stand-in alone runs into, and names it in a face at hand and where the words need the line", async () => {
+    const box2 = (text: string, font: string): Promise<string[]> => {
+      const upper: GPiece = {
+        ...{ kind: "shape", name: "Early", textBox: true, box: box(1, 3, 3.2, 0.6) },
+        body: { paras: [{ runs: [{ text, size: 14, font, color: FILL }] }], anchor: "t" },
+      };
+      return findings(deck([upper, words("Late", [1, 3.27, 3.2], "Six from the south quay", FILL)]));
+    };
+    const [close, long] = ["Eight boats from the north quay today", "Eight boats from the north quay today and ten boats tomorrow"];
+    const over = expect.stringMatching(/^- slide 1, text box "Six from the south quay": it runs over the text box "Eight boats/u);
+    expect(await box2(close, "Roboto")).toEqual([]);
+    expect(await box2(close, "Arial")).toEqual([over]);
+    expect(await box2(long, "Roboto")).toEqual([over]);
+    // Its letters are wider than the stand-in's.
+    expect(await box2(close, "Verdana")).toEqual([over]);
+  });
+
   it("leaves three discs alike, each at one corner of its own card, and names two, and three that hide the cards' words", async () => {
     const discs = (n: number, x: number, y: number): Promise<string[]> =>
       findings(deck([1, 5, 9].flatMap((left, k): GPiece[] => [
