@@ -9,6 +9,7 @@ import { destOf, destPage, explicitDest } from "../../core/pdf/pages/outline.ts"
 import { annotsOf } from "../../core/pdf/pages/page.ts";
 import { at, boxOf, pageTree, resolve, textString, toDisplay, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
 import type { LinkShown } from "./links-apart.ts";
+import { onceFor } from "./once-for.ts";
 import { paired, type Alike, type Pairs } from "./pairs.ts";
 import { type Holding, type Thing, type ThingKind } from "./things.ts";
 
@@ -37,18 +38,6 @@ function movedChanged(was: PdfModel, now: PdfModel): Alike<PageModel> {
       const alone = was.pages.every((x) => x === o || apart(x, n) > 2 * by) && now.pages.every((x) => x === n || apart(o, x) > 2 * by);
       return alone ? [[o, n]] : [];
     }));
-  };
-}
-
-/** What a comparison of two files comes to, worked out once for them. */
-export function onceFor<F extends object, T>(of: (was: F, now: F) => T): (was: F, now: F) => T {
-  const known = new WeakMap<F, WeakMap<F, { readonly it: T }>>();
-  return (was, now) => {
-    const by = known.get(was) ?? new WeakMap<F, { readonly it: T }>();
-    known.set(was, by);
-    const had = by.get(now) ?? { it: of(was, now) };
-    by.set(now, had);
-    return had.it;
   };
 }
 

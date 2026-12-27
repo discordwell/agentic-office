@@ -310,8 +310,15 @@ function inOrder<T>(old: ReadonlyMap<number, T>, own: ReadonlyMap<number, T>, al
   return out;
 }
 
+// By the map of the two sheets' rows, of which there is one for the two.
+const colsKnown = new WeakMap<LineMap, LineMap>();
 /** Each old column with the column it is now, in their order, so that the most cells stand under their own. */
 export function colsNow(was: SheetModel, now: SheetModel, rows: LineMap): LineMap {
+  const cols = colsKnown.get(rows) ?? matchedCols(was, now, rows);
+  colsKnown.set(rows, cols);
+  return cols;
+}
+function matchedCols(was: SheetModel, now: SheetModel, rows: LineMap): LineMap {
   const old = columnSigns(was, (r) => rows.now.get(r));
   const own = columnSigns(now, (r) => r);
   const from = [...old.keys()];

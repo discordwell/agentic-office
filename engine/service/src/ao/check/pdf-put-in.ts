@@ -7,7 +7,8 @@ import { styleBy } from "../../core/pdf/print/look.ts";
 import { nameKey, nameless, withTwins } from "../../core/pdf/print/shelf.ts";
 import type { ObjectDoc } from "../../core/pdf/objects/index.ts";
 import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
-import { onceFor, pagesNow, type PdfRead } from "./pdf-things.ts";
+import { onceFor } from "./once-for.ts";
+import { pagesNow, type PdfRead } from "./pdf-things.ts";
 
 export interface WordLook {
   /** The font's name in the file, without the mark of a part. */

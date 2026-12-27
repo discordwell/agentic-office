@@ -6,8 +6,8 @@ import { increasing, bagOf, similarity, type Bag } from "../../core/compare/alig
 import type { PieceModel, SlideModel } from "../../core/pml/index.ts";
 import { bodyWords, every, FOOT, slideWords, type DeckRead } from "./deck-things.ts";
 import { mediaSign } from "./media.ts";
+import { onceFor } from "./once-for.ts";
 import { paired, type Pairs } from "./pairs.ts";
-import { onceFor } from "./pdf-things.ts";
 
 /** The share of words in common from which on two slides are one, changed; and that for a title other slides have too. */
 const LIKE = 0.5;

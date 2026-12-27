@@ -10,6 +10,7 @@ import { areasOf } from "../xlsx/areas.ts";
 import { drawnThings } from "./book-drawn.ts";
 import { boxFormats, connections, pastCells, richValues } from "./book-parts.ts";
 import type { LinkShown } from "./links-apart.ts";
+import { onceFor } from "./once-for.ts";
 import type { Holding, Thing, ThingKind } from "./things.ts";
 
 export interface BookRead {
@@ -238,7 +239,7 @@ export function bookHolding({ doc, model }: BookRead, nameOf: (s: SheetModel) =>
 }
 
 /** Which sheet of the new workbook each of the old one is: by its name, else by its words where they stood, else by its words where rows or columns were put in, else by its figures. */
-export function sheetsNow(was: WorkbookModel, now: WorkbookModel): ReadonlyMap<SheetModel, SheetModel> {
+export const sheetsNow: (was: WorkbookModel, now: WorkbookModel) => ReadonlyMap<SheetModel, SheetModel> = onceFor((was: WorkbookModel, now: WorkbookModel): ReadonlyMap<SheetModel, SheetModel> => {
   const out = new Map<SheetModel, SheetModel>();
   const free = new Set(now.sheets);
   const pair = (find: (s: SheetModel, x: SheetModel) => boolean): void => {
@@ -255,7 +256,7 @@ export function sheetsNow(was: WorkbookModel, now: WorkbookModel): ReadonlyMap<S
   pair(sameWords);
   pair((s, x) => sameFigures(s, x, 1));
   return out;
-}
+});
 
 const HALF = 0.5;
 /** The share of a sheet's words that stand anywhere in one of another name, from which on it is that sheet, and the fewest. */
