@@ -71,7 +71,8 @@ export function onceUnkept(was: Table, now: Table): ColumnOff[] {
     if (seated.length > 0) return seated;
   }
   // Columns that have people in common; "Mon" beside them names the round, as a number does.
-  const people = names.filter((k) => names.some((j) => j !== k && was.body.some((p) => namesIn(cellOf(p, k)).some((n) => was.body.some((q) => namesIn(cellOf(q, j)).includes(n))))));
+  const of = new Map(names.map((k) => [k, new Set(was.body.flatMap((p) => namesIn(cellOf(p, k))))]));
+  const people = names.filter((k) => names.some((j) => j !== k && of.get(k)?.isDisjointFrom(of.get(j) ?? new Set()) === false));
   if (people.length < 2) return [];
   const first = was.heads.findIndex((_, k) => !people.includes(k));
   const label = first < 0 ? "" : (now.heads[first] ?? "");

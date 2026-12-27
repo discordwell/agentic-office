@@ -17,9 +17,12 @@ interface Row {
   readonly id: string;
   readonly table: string;
   readonly label: string;
-  /** What stands over each cell, and each cell with its one figure, null where it holds none or several. */
+  /** What stands over each cell, and each cell. */
   readonly heads: readonly string[];
   readonly cells: readonly string[];
+}
+/** A row with the one figure of each cell, null where it holds none or several. */
+interface Figured extends Row {
   readonly figures: readonly (FigureIn | null)[];
 }
 const only = (cell: string): FigureIn | null => {
@@ -31,12 +34,13 @@ const key = (text: string): string => text.toLowerCase().replace(/\s+/gu, " ").t
 function rowsIn(places: readonly Place[]): Row[] {
   const tables = Map.groupBy(places.filter((p) => p.cells !== undefined && p.table !== undefined && p.drawn === undefined), (p) => p.table ?? "");
   return [...tables].flatMap(([table, [head, ...rest]]) =>
-    rest.map((p) => ({ id: p.id, table, label: (p.cells?.[0] ?? "").trim(), heads: (head?.cells ?? []).map((h) => h.trim()), cells: (p.cells ?? []).map((c) => c.trim()), figures: (p.cells ?? []).map((c, k) => (k === 0 ? null : only(c))) })),
+    rest.map((p) => ({ id: p.id, table, label: (p.cells?.[0] ?? "").trim(), heads: (head?.cells ?? []).map((h) => h.trim()), cells: (p.cells ?? []).map((c) => c.trim()) })),
   );
 }
+const figured = (r: Row): Figured => ({ ...r, figures: r.cells.map((c, k) => (k === 0 ? null : only(c))) });
 
 const same = (a: FigureIn, b: FigureIn | null | undefined): boolean => b != null && a.n === b.n && (a.unit === b.unit || a.unit === null || b.unit === null);
-const has = (r: Row, f: FigureIn): boolean => r.figures.some((x) => same(f, x));
+const has = (r: Figured, f: FigureIn): boolean => r.figures.some((x) => same(f, x));
 const escaped = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace(/\s+/gu, "\\s+");
 const names = (text: string, name: string): boolean => /[\p{L}\p{N}]/u.test(name) && new RegExp(`(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}])`, "iu").test(text);
 
@@ -72,14 +76,14 @@ function isKept(text: string, f: FigureIn, old: string, was: FigureIn): boolean 
 
 /** A sentence that gave two figures of a row and now gives one as the row has it and one that it no longer has. */
 export function halfMoved(before: readonly Place[], after: readonly Place[], rows: { readonly before: readonly Place[]; readonly after: readonly Place[] }): Cited[] {
+  const said = sentencesIn(before, after).filter(({ figures }) => figures.length > 1);
+  if (said.length === 0) return [];
   const [olds, news] = [rowsIn(rows.before), new Map(rowsIn(rows.after).map((r) => [r.id, r]))];
   const moved = olds.flatMap((was) => {
     const is = news.get(was.id);
-    return is === undefined || key(is.label) !== key(was.label) || is.cells.join("|") === was.cells.join("|") ? [] : [{ was, is }];
+    return is === undefined || key(is.label) !== key(was.label) || is.cells.join("|") === was.cells.join("|") ? [] : [{ was: figured(was), is: figured(is) }];
   });
-  if (moved.length === 0) return [];
-  return sentencesIn(before, after).flatMap(({ place, was: old, text, at, figures }): Cited[] => {
-    if (figures.length < 2) return [];
+  return said.flatMap(({ place, was: old, text, at, figures }): Cited[] => {
     const gave = figuresIn(old.text);
     return moved.flatMap(({ was, is }): Cited[] => {
       if (gave.filter((f) => has(was, f)).length < 2) return [];
@@ -119,14 +123,16 @@ const isOf = (text: string, r: Row, all: readonly Row[]): boolean => names(text,
 
 /** A sentence under a title that names the table's newest column now, with a row's figure of the column it named before. */
 export function underOldHead(before: readonly Place[], after: readonly Place[], rows: { readonly before: readonly Place[]; readonly after: readonly Place[] }): ToldOf[] {
-  const [olds, news] = [rowsIn(rows.before), rowsIn(rows.after)];
-  const heads = new Set(news.flatMap((r) => r.heads.slice(1)).filter(isTime));
-  if (heads.size === 0) return [];
   const [titles, had] = [titlesOf(after), new Map(before.map((p) => [p.id, p]))];
-  return sentencesIn(before, after).flatMap(({ place, was, text, at, figures }): ToldOf[] => {
-    const title = titles.get(place.id);
+  const said = sentencesIn(before, after).flatMap((s) => {
+    const title = titles.get(s.place.id);
     const old = title === undefined ? undefined : had.get(title.id);
-    if (title === undefined || old === undefined || old.text === title.text) return [];
+    return title === undefined || old === undefined || old.text === title.text ? [] : [{ ...s, title, old }];
+  });
+  if (said.length === 0) return [];
+  const [olds, news] = [rowsIn(rows.before).map(figured), rowsIn(rows.after).map(figured)];
+  const heads = new Set(news.flatMap((r) => r.heads.slice(1)).filter(isTime));
+  return said.flatMap(({ place, was, text, at, figures, title, old }): ToldOf[] => {
     const [now, ...others] = [...heads].filter((h) => names(title.text, h));
     if (now === undefined || others.length > 0 || names(old.text, now) || [...heads].some((h) => names(text, h))) return [];
     const olden = figures.flatMap((f) => {

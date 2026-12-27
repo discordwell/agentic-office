@@ -111,9 +111,22 @@ export function worthOf({ n, unit }: FigureIn): { readonly n: number; readonly u
 /** Whether a figure is money in thousands or millions, rounded as a rule. */
 export const isShort = ({ unit }: Pick<FigureIn, "unit">): boolean => unit?.includes(" ") === true;
 
+/** The figures of texts as short as a cell's, which several looks ask for, and how many of them are kept. */
+const read = new Map<string, readonly FigureIn[]>();
+const [CELL, KEPT] = [60, 100_000];
 /** Each figure in the text, in its order. */
 export function figuresIn(text: string): FigureIn[] {
   if (!/\d/u.test(text)) return [];
+  const known = read.get(text);
+  if (known !== undefined) return [...known];
+  const all = figuresOf(text);
+  if (text.length <= CELL) {
+    if (read.size >= KEPT) read.clear();
+    read.set(text, all);
+  }
+  return [...all];
+}
+function figuresOf(text: string): FigureIn[] {
   let left = datesIn(text).reduce((t, d) => blank(t, d.at, d.text.length), text);
   for (const m of left.matchAll(NO_FIGURE)) left = blank(left, m.index, m[0].length);
   const shorts = shortsIn(text, left);
