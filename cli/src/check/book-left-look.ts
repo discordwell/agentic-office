@@ -69,8 +69,9 @@ function leftIn(was: WorkbookModel, old: SheetModel, now: WorkbookModel, sheet: 
     });
     const [first] = found;
     if (first === undefined || then.some((c) => words(c) !== "" && here.some((h) => words(h) === words(c)))) return [];
-    // A row that had such a look where it stood brought it along: rows were put in over it.
-    const brought = here.some((h) => words(h) !== "" && old.cells.rowNumbers().some((o) => { const c = old.cells.get(o, h.at.col); return o !== row && c !== undefined && words(c) === words(h) && [...first.marks].some((m) => marksOf(was, c).has(m)); }));
+    // A row that had such a look where it stood, in its label or in the cells beside it, brought it along: rows were put in over it.
+    const looked = (c: CellModel | undefined): boolean => c !== undefined && [...first.marks].some((m) => marksOf(was, c).has(m));
+    const brought = here.some((h) => words(h) !== "" && old.cells.rowNumbers().some((o) => { const c = old.cells.get(o, h.at.col); return o !== row && c !== undefined && words(c) === words(h) && (looked(c) || looked(old.cells.get(o, first.cell.at.col))); }));
     if (brought) return [];
     const label = then.map(words).find((w) => w !== "") ?? "";
     return [{ cells: found.map((f) => f.cell), marks: new Set(found.flatMap((f) => [...f.marks])), was: label, what }];

@@ -42,3 +42,17 @@ it("names the italics of a note, and none of a row that had its look before and 
   const marked: Line[] = [["Skiff", 40], ["Gig", 65], ["Punt", 30], ["Barge", 95, BOLD], ["Total", "SUM(B2:B5)", BOLD], ["Lent out", 15]];
   expect(await said([["Canoe", 25], ...marked], marked)).toEqual([]);
 });
+
+it("says nothing of the line under the last row over a total, which moved down with its row", async () => {
+  const lined = (...boats: readonly string[]): string => {
+    const s = new XSheet("Jobs");
+    s.cols.push({ min: 1, max: 2, width: 30 });
+    s.line(1, 1, [{ v: "Boat", s: BOLD }, { v: "Refit", s: BOLD }]);
+    boats.forEach((v, k) => s.line(k + 2, 1, [{ v }, { v: 40 + k, ...(k === boats.length - 1 ? { s: { border: "bottom" as const } } : {}) }]));
+    s.line(boats.length + 2, 1, [{ v: "Total" }, { f: `SUM(B2:B${boats.length + 1})`, v: 0, s: { border: "bottom" } }]);
+    s.line(boats.length + 3, 1, [{ v: "Per boat" }, { f: `B${boats.length + 2}/${boats.length}`, v: 0 }]);
+    return bookFile("Jobs.xlsx", [s]);
+  };
+  const { text } = await runAo(["check", lined("Canoe", "Skiff", "Gig", "Punt", "Barge"), "--against", lined("Skiff", "Gig", "Punt", "Barge")], { PATH: "" });
+  expect(text).not.toContain("in the middle of the list");
+});
