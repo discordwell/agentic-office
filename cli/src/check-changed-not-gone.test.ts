@@ -2,7 +2,7 @@
 // to what it speaks of: a slide's title that took a box's words, a sheet with another name and a row more, a note's
 // "slide 4" where the slide that is the fourth now says what the note says. What is gone is named still, and by its own words.
 import { afterEach, describe, expect, it } from "vitest";
-import type { GPiece, GSlide } from "@agentic-office/bench/generator/pptx";
+import { box, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
@@ -60,6 +60,17 @@ describe("a thing that has other words now", () => {
       slide("Wax", ["Candles for the lane"]),
     ]);
     expect(await said(now, old())).toEqual(['- slide 1 "What a hive gives": the text box "Nine jars a hive this year" is gone.']);
+  });
+
+  it("is a part's number that was counted anew in a shorter deck, in a wider box", async () => {
+    const part = (n: string, title: string, width: number): GSlide => ({
+      layout: "Title Only",
+      pieces: [titleOf(title), { ...boxOf("Number", 3, n), box: box(1, 3, width, 1) }, boxOf("Text 2", 5, `What ${title.toLowerCase()} asks of the keeper`)],
+    });
+    const all = ["Bees in spring", "Swarms", "Honey", "Winter feed", "Wax", "Selling at the gate"];
+    const was = deck("Hives, as it was.pptx", [slide("A year with bees", ["For the lane"]), ...all.map((t, k) => part(`0${k + 1}`, t, 1.2))]);
+    const now = deck("Hives.pptx", [slide("A year with bees", ["For the lane"]), ...[all[0], all[2], all[5]].map((t, k) => part(`0${k + 1}`, t ?? "", 2))]);
+    expect((await said(now, was)).filter((l) => l.includes("text box"))).toEqual([]);
   });
 
   it("is the same sheet under another name with a row more on top", async () => {

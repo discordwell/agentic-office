@@ -306,6 +306,10 @@ const seated = (a: Thing, b: Thing): boolean => {
   return (placeholder !== undefined && placeholder === a.seat.placeholder) || a.seat.edges.every((e, i) => Math.abs(e - (edges[i] ?? Infinity)) <= LITTLE);
 };
 
+/** Whether two boxes that hold a number alone, a part's "06" and its "03", begin at one point of one slide, however wide. */
+const numbered = (a: Thing, b: Thing): boolean =>
+  a.kind === "text box" && b.kind === "text box" && a.home === b.home && !/\p{L}/u.test(a.words + b.words) && [0, 1].every((i) => Math.abs((a.seat?.edges[i] ?? Infinity) - (b.seat?.edges[i] ?? -Infinity)) <= LITTLE);
+
 /**
  * Whether a thing was changed into the one that stands in its place now, which no other old thing of its home was. A
  * slide's title is changed whatever it says: words it took from a box leave no title gone.
@@ -338,7 +342,7 @@ export function goneFrom(was: Holding, now: Holding, { cutToo = false, notesByWo
     const own = new Map<Thing, boolean>();
     const stood = (b: Thing): boolean => own.get(b) ?? own.set(b, things.some((o) => o.home === b.home && isSame(o, b))).get(b) === true;
     const moved = (a: Thing, b: Thing): boolean => isSame(a, b) && !(a.any === true && stood(b));
-    const same = [(a: Thing, b: Thing) => a.home === b.home && isSame(a, b), moved].reduce((rest, pairs) => unpaired(rest, left, pairs), [...things.filter(stays), ...things.filter((t) => !stays(t))]);
+    const same = [(a: Thing, b: Thing) => a.home === b.home && isSame(a, b), numbered, moved].reduce((rest, pairs) => unpaired(rest, left, pairs), [...things.filter(stays), ...things.filter((t) => !stays(t))]);
     if (APART.has(kind)) for (const b of left) if (things.some((a) => isSame(a, b))) left.delete(b);
     out.push(
       ...[
