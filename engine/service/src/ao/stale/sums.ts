@@ -22,6 +22,10 @@ const TOTAL =
   /(?<!\p{L})(?:sub-?total|total|totals|totale|totaal|totalt|in all|overall|altogether|sum|summe|summa|suma|somme|som|gesamt\p{L}*|insgesamt|zwischensumme|samlet|samtals|i alt|razem|łącznie|ogółem|(?:amount|balance|total) due|(?:left )?to pay|payable|zu zahlen|zahlbetrag|à payer|a pagar|da pagare|te betalen|att betala|at betale|å betale|do zapłaty|netto|brutto|net|gross)(?!\p{L})/iu;
 export const labelIn = (r: Place): string => (r.cells ?? []).find((c) => /\p{L}/u.test(c)) ?? "";
 
+/** A row whose amount comes off the others, and may stand there without a minus: "Discount, 10 %", "Less grant from the town". */
+export const OFF: RegExp =
+  /(?<!\p{L})(?:less|minus|discount|rebate|refund|deposit|grant|paid|credit|rabatt|skonto|abzüglich|anzahlung|remise|acompte|korting|sconto|descuento|avdrag|fradrag|rabat)(?!\p{L})/iu;
+
 /** Whether a label is a total's word alone, "Total" or "Grand total (£)", and not a rate as "Overhead, % of total cost". */
 const isTotalAlone = (label: string): boolean =>
   TOTAL.test(label) && !/\p{L}/u.test(label.replace(TOTAL, "").replace(/(?<!\p{L})grand(?!\p{L})/iu, ""));
@@ -190,7 +194,8 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
       const sumOf = (some: readonly Place[]): number => some.reduce((t, r) => t + (amount(r.cells?.[s.column]) ?? 0), 0);
       const sum = sumOf(rows);
       const figures = rows.map((r) => r.cells?.[s.column] ?? "");
-      if (cents(sum) === cents(shown) || cents(sumOf(all)) === cents(shown) || roundedShares(is[0]?.cells?.[s.column] ?? "", shown, sum, figures)) return [];
+      const off = rows.reduce((t, r) => t + (OFF.test(labelIn(r)) ? Math.max(0, amount(r.cells?.[s.column]) ?? 0) : 0), 0);
+      if ([sum, sumOf(all), sum - 2 * off].some((x) => cents(x) === cents(shown)) || roundedShares(is[0]?.cells?.[s.column] ?? "", shown, sum, figures)) return [];
       if (isNoSum(is.slice(0, top), s.column) && !isNoSum(was, s.column)) return [];
       const anew = rows.filter((r) => had.get(r.id)?.cells?.[s.column] !== r.cells?.[s.column]).map((r) => r.cells?.[s.column] ?? "");
       const isNew = anew.length > 0 || s.total.cells?.[s.column] !== cell;

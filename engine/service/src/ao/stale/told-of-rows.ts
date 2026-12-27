@@ -4,7 +4,7 @@
 // what was so once.
 import { digitsLike, figuresIn, halfOf, missOf, sameFigure, stem, worthOf, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
-import { cents, digitsIn } from "./sums.ts";
+import { amount, cents, digitsIn, OFF } from "./sums.ts";
 
 export interface ToldOf {
   readonly kind: "total" | "ratio" | "order" | "change" | "points" | "period";
@@ -31,6 +31,8 @@ interface Column {
   readonly unit: string | null;
   /** By how much each value may miss, as one in millions does by its rounding. */
   readonly miss: number;
+  /** What the total under them shows; null for none. */
+  readonly total: number | null;
 }
 const LEAST = 3;
 const MOST = 200;
@@ -39,11 +41,11 @@ const only = (cell: string): FigureIn | null => {
   const all = figuresIn(cell);
   return all.length === 1 && !/\p{L}{3}/u.test(cell) ? (all[0] ?? null) : null;
 };
-function columnOf(id: string, head: string, names: readonly string[], cells: readonly string[], isChart: boolean): Column[] {
+function columnOf(id: string, head: string, names: readonly string[], cells: readonly string[], isChart: boolean, total: number | null = null): Column[] {
   const figures = cells.map(only);
   const units = new Set(figures.map((f) => f?.unit ?? null));
   if (cells.length < LEAST || cells.length > MOST || figures.includes(null) || units.size > 1 || cells.some((c) => /^\s*[-−(]/u.test(c))) return [];
-  return [{ id, isChart, head: head.replace(/\s*¶\s*/gu, " ").trim(), names: names.map((n) => n.trim()), cells: cells.map((c) => c.trim()), values: figures.map((f) => Number(f?.n ?? 0)), unit: figures[0]?.unit ?? null, miss: Math.min(...figures.map((f) => (f === null ? 0 : halfOf(f)))) }];
+  return [{ id, isChart, head: head.replace(/\s*¶\s*/gu, " ").trim(), names: names.map((n) => n.trim()), cells: cells.map((c) => c.trim()), values: figures.map((f) => Number(f?.n ?? 0)), unit: figures[0]?.unit ?? null, miss: Math.min(...figures.map((f) => (f === null ? 0 : halfOf(f)))), total }];
 }
 
 /** The columns of figures of each table, up to its total, and the series of each chart. */
@@ -52,13 +54,18 @@ function columnsIn(places: readonly Place[], rows: readonly Place[]): Column[] {
   const own = [...tables].flatMap(([table, [head, ...rest]]) => {
     const total = rest.findIndex((p) => (p.cells ?? []).some((c) => TOTAL.test(c)));
     const body = total < 0 ? rest : rest.slice(0, total);
-    return (head?.cells ?? []).flatMap((h, k) => (k === 0 ? [] : columnOf(`${table}|${k}`, h, body.map((p) => p.cells?.[0] ?? ""), body.map((p) => p.cells?.[k] ?? ""), false)));
+    return (head?.cells ?? []).flatMap((h, k) => (k === 0 ? [] : columnOf(`${table}|${k}`, h, body.map((p) => p.cells?.[0] ?? ""), body.map((p) => p.cells?.[k] ?? ""), false, amount(rest[total]?.cells?.[k]))));
   });
   const charts = places.flatMap((p) => (p.drawn === undefined ? [] : columnOf(p.id, p.cells?.[0] ?? "", p.drawn, (p.cells ?? []).slice(1), true)));
   return [...own, ...charts];
 }
 
 const sum = (c: Column): number => c.values.reduce((n, v) => n + v, 0);
+/** What the rows come to before a discount or a grant that one of them takes off, without a minus, as the total under them shows; else their sum. */
+function beforeOff(c: Column): number {
+  const off = c.values.reduce((n, v, k) => (OFF.test(c.names[k] ?? "") ? n + v : n), 0);
+  return c.total !== null && cents(sum(c) - 2 * off) === cents(c.total) ? sum(c) - off : sum(c);
+}
 const stemsOf = (t: string): Set<string> => new Set((t.match(/\p{L}{3,}/gu) ?? []).map((w) => stem(w).slice(0, 4)));
 const shares = (a: string, b: string): boolean => {
   const own = stemsOf(a);
@@ -75,7 +82,7 @@ type Pair = readonly [was: Column, is: Column];
 /** A total that no row gives; `isEntry`: the words are a cell among others of its row, "177 Quay Lane", which has to say that it is one. */
 function totalIn(sentence: string, f: FigureIn, pairs: readonly Pair[], news: readonly Column[], isEntry: boolean): string | null {
   const n = Number(f.n);
-  if (f.unit === "%" || news.some((c) => cents(sum(c)) === cents(n) || c.values.includes(n)) || pairs.some(([c]) => c.values.includes(n))) return null;
+  if (f.unit === "%" || news.some((c) => [sum(c), beforeOff(c)].some((x) => cents(x) === cents(n)) || c.values.includes(n)) || pairs.some(([c]) => c.values.includes(n))) return null;
   const hits = pairs.filter(([was]) => cents(sum(was)) === cents(n) && (f.unit === null || was.unit === null || f.unit === was.unit) && ((digitsIn(n) >= 3 && !isEntry) || WHOLE.test(sentence) || shares(f.of.join(" "), was.head) || shares(sentence, was.head)));
   const [hit] = hits;
   if (hit === undefined || worthOf(f).n < 10 || Math.abs(sum(hit[1]) - n) < halfOf(f) + hit[1].miss * hit[1].values.length || new Set(hits.map(([, is]) => cents(sum(is)))).size > 1) return null;
