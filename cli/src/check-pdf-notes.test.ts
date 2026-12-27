@@ -135,6 +135,14 @@ describe("ao check on text boxes and fields a script sets on a PDF's page", () =
     }
   });
 
+  it("names no pale hint in the place where a new field stands, and the words set there as all others are", async () => {
+    const hint = (grey: number, label = 20): string => `${grey} g ${words(200, 392, "DD / MM / YYYY")} 0 g ${words(label, 392, "Arrival")}`;
+    const under = async (print: string): Promise<string[]> => findings(page(field(396), FILLED, true, print), page("", "", false, print));
+    expect(await under(hint(0.6))).toEqual([]);
+    expect(await under(hint(0))).toEqual([expect.stringMatching(/"DD \/ MM \/ YYYY" lies under the new field/u)]);
+    expect(await under(hint(0.6, 80))).toEqual([expect.stringMatching(/"Arrival.* lies under the new field/u)]);
+  });
+
   it("does not take a form's own field for a new one where a copy of its pages names it otherwise", async () => {
     const form = (name: string, y = 656): Uint8Array => page(field(y).replace("/T (fee)", `/T (${name})`), WHITE, true);
     expect(await findings(form("fee"), form("letter.fee"))).toEqual([]);

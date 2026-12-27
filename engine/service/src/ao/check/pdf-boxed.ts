@@ -1,6 +1,7 @@
 // Words of a page that a filled note or field lies over: a text box or a shape set on the page as an annotation, or a
 // field put into it, with a ground of its own, hides what is printed there, and anyone can still copy it out.
 import type { FieldModel, NoteModel } from "@agentic-office/contracts";
+import { contrast } from "../../core/checks/sheet-look.ts";
 import { arrayOf, dictOf, numOf, pdfRef } from "../../core/pdf/objects/index.ts";
 import { resolve, type PageModel, type TextLine } from "../../core/pdf/read/index.ts";
 import { drawsGround, hasLook } from "./pdf-looks.ts";
@@ -91,6 +92,13 @@ export function boxedFindings(was: PdfRead | null, now: PdfRead): Finding[] {
   return [...lying, ...cutThrough(now, boxes)];
 }
 
+const WHITE = "ffffff";
+/** The contrast to 1 with paper under which printed words are paler than what a page has to say; white ones stand on a band. */
+const PALE = 4.5;
+/** Whether what a line has in a field's box is set pale, as "DD / MM / YYYY" is: a hint, which an answer takes the place of. */
+const isHint = (l: TextLine, rect: NoteModel["rect"]): boolean =>
+  l.spans.map((s) => ({ ...s.rect, ink: s.color.slice(1) })).every(({ x0, x1, ink }) => x1 <= rect.x0 || x0 >= rect.x1 || (ink !== WHITE && contrast(ink, WHITE) < PALE));
+
 /** The words on each page that a field put into it hides: a text field or a list with a ground of its own. */
 export function fieldsOver(was: PdfRead | null, now: PdfRead): Finding[] {
   // A form's own fields may stand on words they are meant to take the place of, a "write here"; those put in may not.
@@ -101,7 +109,7 @@ export function fieldsOver(was: PdfRead | null, now: PdfRead): Finding[] {
     const words = fields.flatMap((f: FieldModel) =>
       f.widgets
         .filter((w) => w.page === p.key && w.visible === "yes" && drawsGround(now.doc, w.ref))
-        .flatMap((w) => p.lines.map((l) => ({ f, t: under(l, w.rect, true) })).filter(({ t }) => isWords(t))),
+        .flatMap((w) => p.lines.filter((l) => !isHint(l, w.rect)).map((l) => ({ f, t: under(l, w.rect, true) })).filter(({ t }) => isWords(t))),
     );
     const [first] = words;
     if (first === undefined) return [];
