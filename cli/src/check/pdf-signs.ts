@@ -34,7 +34,7 @@ function lostAnew(was: PdfRead | null, now: PdfRead): Finding[] {
   if (ticks.length === 0) return [];
   const [seen, fix] =
     why === "absent"
-      ? ["has no font for a tick, /ZaDb, among its fonts", "Put ZapfDingbats among the form's fonts (/AcroForm /DR /Font) as /ZaDb, with no /Encoding"]
+      ? ["has no font for a tick, /ZaDb, among its fonts", "Put ZapfDingbats among the form's fonts (/AcroForm /DR /Font) as /ZaDb, with no /Encoding, and leave the ticks' own drawings (/AP) as they are"]
       : ["gives its font for ticks, /ZaDb, the encoding of a font of letters", "Take /Encoding out of /ZaDb among the form's fonts (/AcroForm /DR /Font)"];
   return [
     {

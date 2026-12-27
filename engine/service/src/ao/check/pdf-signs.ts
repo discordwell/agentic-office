@@ -42,6 +42,25 @@ export function signsLostOn(doc: ObjectDoc, annot: ObjRef): Set<string> {
   return look === null ? new Set() : lostIn(doc, [look.data], look.resources);
 }
 
+/** Whether a code is none of a sign in ZapfDingbats' own encoding. */
+const isNoSign = (code: number): boolean => code <= 32 || (code >= 0x7f && code <= 0xa0 && !(code >= 0x80 && code <= 0x8d)) || code === 0xf0 || code === 0xff;
+
+/** Whether all that a field's look draws is codes that ZapfDingbats has no sign for: a viewer that draws the look shows nothing then. */
+export function setsNoSign(doc: ObjectDoc, annot: ObjRef): boolean {
+  const look = lookOf(doc, annot);
+  if (look === null) return false;
+  let [codes, draws] = [0, false];
+  const show = ({ state, glyphs }: Show): void => {
+    const font = state.font?.entry ?? null;
+    const isOwn = nameOf(at(doc, font, "BaseFont")) === "ZapfDingbats" && at(doc, font, "Encoding") === null && at(doc, font, "FontDescriptor") === null;
+    if (isOwn && glyphs.every((g) => isNoSign(g.code))) codes += glyphs.length;
+    else draws = true;
+  };
+  const other = (): void => void (draws = true);
+  walkContent(doc, [look.data], look.resources, { show, mark: () => undefined, paint: other, enters: () => true });
+  return codes > 0 && !draws;
+}
+
 /**
  * Why Poppler leaves out each tick of a form that asks for its fields to be drawn anew; null where it draws them. It
  * sets them in the font the form's own list names ZaDb: "encoded" as letters, or "absent" from a list that is an object

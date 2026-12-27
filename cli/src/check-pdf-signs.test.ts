@@ -69,7 +69,7 @@ it("says nothing of a tick that such a viewer draws anew, or that stood so befor
 it("names the ticks of a form drawn anew that has no font for them in a list of its own, or one encoded as letters", async () => {
   const form = (more: string, apart: boolean, ticked = true): string => berth({ ticked, redrawn: true, list: { more, apart } });
   const lost = `- the form: the tick in "Shore power" does not show in viewers built on Poppler, such as Evince and Okular: they draw this form anew (/NeedAppearances), and it`;
-  const absent = `${lost} has no font for a tick, /ZaDb, among its fonts. Put ZapfDingbats among the form's fonts (/AcroForm /DR /Font) as /ZaDb, with no /Encoding.`;
+  const absent = `${lost} has no font for a tick, /ZaDb, among its fonts. Put ZapfDingbats among the form's fonts (/AcroForm /DR /Font) as /ZaDb, with no /Encoding, and leave the ticks' own drawings (/AP) as they are.`;
   const encoded = `${lost} gives its font for ticks, /ZaDb, the encoding of a font of letters. Take /Encoding out of /ZaDb among the form's fonts (/AcroForm /DR /Font).`;
   expect(await findings(form("", true), form("", true, false))).toEqual([absent]);
   expect(await findings(form(" /ZaDb 11 0 R", false), form("", false, false))).toEqual([encoded]);

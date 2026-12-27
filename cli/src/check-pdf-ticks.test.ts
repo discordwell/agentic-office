@@ -25,14 +25,15 @@ const BOX = "/Type /XObject /Sub#74ype /Form /BBox [0 0 12 12]";
 const LOOKS = [stream(BOX, "0 0 12 12 re S 2 2 m 10 10 l 2 10 m 10 2 l S"), stream(BOX, "0 0 12 12 re S")];
 
 /** A form of two tick boxes, each with what is written of its value and its state. */
-function ticks(tea: string, ferry: string, looks = "/AP << /N << /1 6 0 R /Off 7 0 R >> >>", blank?: string): Uint8Array {
+function ticks(tea: string, ferry: string, looks = "/AP << /N << /1 6 0 R /Off 7 0 R >> >>", blank?: string, tick = LOOKS[0] ?? ""): Uint8Array {
   const box = (name: string, y: number, set: string): string =>
     `<< /Type /Annot /Sub#74ype /Widget /P 3 0 R /FT /Btn /T (${name.toLowerCase()}) /F 4 /Re#63t [72 ${y - 2} 84 ${y + 10}] ${looks} ${set} >>`;
   return pdfBytes([
     "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R 9 0 R] >> >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     ...page(`${line(700, "Tea at the yard")}\n${line(670, "Ferry back")}`, "8 0 R 9 0 R"),
-    ...(blank === undefined ? LOOKS : [LOOKS[0] ?? "", stream(BOX, blank)]),
+    tick,
+    blank === undefined ? (LOOKS[1] ?? "") : stream(BOX, blank),
     box("Tea", 700, tea),
     box("Ferry", 670, ferry),
   ]);
@@ -68,6 +69,17 @@ describe("ao check on the ticks of a PDF's form", () => {
     expect(await findings(ticks(ON, OFF, ""), ticks(OFF, OFF, ""))).toEqual([
       `- the form: "Tea at the yard" holds a tick, and its box shows none in many viewers. Give the box a drawing of its tick (/AP), and set its state (/AS) to that drawing's name.`,
     ]);
+  });
+
+  it("names a tick whose drawing writes a character that ZapfDingbats has no sign for, and none that writes a sign", async () => {
+    const sign = (codes: string, more = ""): string =>
+      stream(`${BOX} /Resources << /Font << /ZaDb << /Type /Font /Sub#74ype /Type1 /BaseFont /ZapfDingbats >> >> >>`, `/Tx BMC q BT 0 g /ZaDb 9 Tf 1 1.5 Td ${codes} Tj ET Q EMC ${more}`);
+    const drawn = (tick: string): Uint8Array => ticks(ON, OFF, undefined, undefined, tick);
+    expect(await findings(drawn(sign("<01>")), ticks(OFF, OFF))).toEqual([
+      `- the form: the tick in "Tea at the yard" shows nothing in a viewer that draws the file's own looks, as Chrome does: its drawing writes a character that ZapfDingbats has no sign for. Put that drawing (/AP /N) back as the form had it, in the font the form had there, or write the sign by its code in ZapfDingbats, (4) for a tick and (8) for a cross.`,
+    ]);
+    for (const tick of [sign("(4)"), sign("<A8>"), sign("<01>", "2 2 m 10 10 l S")]) expect(await findings(drawn(tick), ticks(OFF, OFF))).toEqual([]);
+    expect(await findings(drawn(sign("<01>")), drawn(sign("<01>")))).toEqual([]);
   });
 
   it("says nothing of ticks that show, of boxes left empty, and of what stood so before", async () => {

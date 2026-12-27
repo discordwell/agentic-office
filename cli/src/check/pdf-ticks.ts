@@ -3,7 +3,7 @@
 // writes the answer alone, or under a name none of the box's drawings has, leaves the page as it was. A form that sets
 // /NeedAppearances is drawn anew by some viewers, which then ask a group's answer for the name of the ticked button.
 import type { FieldModel, WidgetModel } from "@agentic-office/contracts";
-import { cut, fieldBefore, fieldName, fieldNames, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { cut, fieldBefore, fieldName, fieldNames, setsNoSign, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import { blankOnStates, onStatesOf, opsOf, PAINTS } from "@agentic-office/service/core/pdf/form";
 import { dictOf, refOf, type ObjectDoc } from "@agentic-office/service/core/pdf/objects";
 import { at, textString } from "@agentic-office/service/core/pdf/read";
@@ -225,6 +225,26 @@ function overtickedSaid(all: readonly Overticked[], isGroup: boolean, nameOf: (f
   ];
 }
 
+/** The boxes that are ticked with a drawing that sets no sign: one that writes "<01>", as another font had it, in ZapfDingbats. */
+function noSigns({ doc, model }: PdfRead): FieldModel[] {
+  const isBlank = (w: WidgetModel): boolean => w.visible === "yes" && shownBy(doc, w) !== null && setsNoSign(doc, w.ref);
+  return (model.form?.fields ?? []).filter((f) => (f.kind === "checkbox" || f.kind === "radio") && f.widgets.some(isBlank));
+}
+
+function noSignsSaid(all: readonly FieldModel[]): Finding[] {
+  if (all.length === 0) return [];
+  const one = all.length === 1;
+  return [
+    {
+      key: `ticks without a sign ${all.map((f) => f.fullName).join("|")}`,
+      at: "the form",
+      seen: `${one ? "the tick" : `${all.length} ticks,`} in ${some(all.map((f) => quoted(fieldName(f))))}${one ? " shows" : ", show"} nothing in a viewer that draws the file's own looks, as Chrome does: ${one ? "its drawing writes" : "their drawings write"} a character that ZapfDingbats has no sign for`,
+      fix: `Put ${one ? "that drawing" : "those drawings"} (/AP /N) back as the form had ${one ? "it" : "them"}, in the font the form had there, or write the sign by its code in ZapfDingbats, (4) for a tick and (8) for a cross`,
+      rank: 1,
+    },
+  ];
+}
+
 const otherTick = ({ field, shows }: Unlike): Finding => ({
   key: `ticks other ${field.fullName}`,
   at: "the form",
@@ -242,6 +262,7 @@ export function undrawnTicks({ was, now }: PdfLook): Finding[] {
   const ownOf = ownTickIn(was, now);
   const stood = new Set((was === null ? [] : overticked(was)).map(overKey));
   const over = overticked(now).filter((o) => !other.has(o.field.fullName) && !stood.has(overKey(o)));
+  const bare = new Set(was === null ? [] : noSigns(was).map((f) => f.fullName));
   const nameOf = fieldNames(now.model.form?.fields ?? []);
-  return [...overtickedSaid(over.filter((o) => o.shows.length > 1), true, nameOf), ...overtickedSaid(over.filter((o) => o.shows.length <= 1), false, nameOf), ...emptySaid(was === null ? [] : heldEmpty(was, now, ownOf)), ...redrawn(gone), ...noTicks(found.filter((u) => u.shows.length === 0), ownOf), ...found.filter((u) => u.shows.length > 0).map(otherTick)];
+  return [...noSignsSaid(noSigns(now).filter((f) => !bare.has(f.fullName))), ...overtickedSaid(over.filter((o) => o.shows.length > 1), true, nameOf), ...overtickedSaid(over.filter((o) => o.shows.length <= 1), false, nameOf), ...emptySaid(was === null ? [] : heldEmpty(was, now, ownOf)), ...redrawn(gone), ...noTicks(found.filter((u) => u.shows.length === 0), ownOf), ...found.filter((u) => u.shows.length > 0).map(otherTick)];
 }
