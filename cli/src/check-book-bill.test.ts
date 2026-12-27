@@ -45,7 +45,7 @@ it("says nothing of a rate that the label gives in another way, or of a label th
   expect(await said({ label: "Tax at 5%", tax: "D5*5%" })).toEqual([]);
   expect(await said({ label: "Discount (5%)", tax: "D5*(1-0.05)-D5" })).toEqual([]);
   expect(await said({ label: "With tax, 5%", tax: "D5*1.05" })).toEqual([]);
-  expect(await said({ label: "Settle for 60% of the claim", tax: "D5*0.35" })).toEqual([]);
+  expect(await said({ label: "Offer 70% of the price asked", tax: "D5*0.35" })).toEqual([]);
   expect(await said({ label: "Tax at 5%" }, { label: "Tax at 5%" })).toEqual([]);
 });
 

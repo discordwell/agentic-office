@@ -20,7 +20,7 @@ function labelsOf(s: SheetModel, { row, col }: CellAt): CellModel[] {
   const over = Array.from({ length: Math.min(row - 1, UP) }, (_, k) => wordsAt(s, row - 1 - k, col)).find((c) => c !== null);
   return [left, over].flatMap((c) => c ?? []);
 }
-/** A label that is the name of a rate: "VAT at 20%", "Discount (5%)", "20% VAT"; and not "Settle for 60% of the claim". */
+/** A label that is the name of a rate: "VAT at 20%", "Discount (5%)", "20% VAT"; and not "Offer 70% of the price asked". */
 const NAMED = /^(?:[^\d%]{2,40}\(?|)(\d+(?:[.,]\d+)?)\s?(?:%|per ?cent)(?:\)?:?| [\p{L} ]{2,20})$/iu;
 function percentIn(words: string): number | null {
   const [, n] = NAMED.exec(words.trim()) ?? [];
