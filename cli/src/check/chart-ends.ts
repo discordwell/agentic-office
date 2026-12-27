@@ -17,7 +17,15 @@ function said(p: PastEnd, places: readonly Points[]): Pick<ChartFault, "what" | 
   return { what: `past ${p.end}`, seen: `its scale ${ends} at ${figure(p.at)}, and ${lie}`, fix: `Let its scale ${at} ${figure(p.far)}, or take the end set by hand off`, rank: 1, reach: p.count };
 }
 
+/** How many times past its end one value lies where somebody ends the scale so that the others can be read. */
+const FAR = 2;
+/** Whether the chart's title gives the value that is cut off, "Costs by kind (new roof: 48,000)", for a reader to find it there. */
+function isTold({ end, at, far, count }: PastEnd, { title }: ChartRead): boolean {
+  const told = [...(title?.text ?? "").matchAll(/\d[\d.,\u00a0\u202f ]*/gu)].map((m) => m[0].replace(/\D/gu, ""));
+  return end === "max" && count === 1 && at > 0 && far >= FAR * at && told.includes(figure(far).replace(/\D/gu, ""));
+}
+
 /** What each end of its scales set by hand cuts off of the values it draws. */
 export function cutOff(t: XmlTokens, drawn: ChartRead): ReturnType<typeof said>[] {
-  return pastEnds(t, drawn).map((p) => said(p, drawn.series.map((s) => s.categories.points)));
+  return pastEnds(t, drawn).filter((p) => !isTold(p, drawn)).map((p) => said(p, drawn.series.map((s) => s.categories.points)));
 }

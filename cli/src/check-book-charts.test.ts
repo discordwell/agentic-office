@@ -237,6 +237,15 @@ describe("ao check of a workbook's chart whose scale was given its ends", () => 
     ]);
   });
 
+  it("says nothing of one far past its end that the title gives, and names one that a title only tells of", async () => {
+    const [far, near] = [[{ v: 14 }, { v: 9 }, { v: 380 }], [{ v: 14 }, { v: 9 }, { v: 38 }]];
+    const titled = (title: string): Edit => (b) => withChartXml(b, (x) => x.replace(/(<c:title>.*?<a:t>)[^<]*/su, `$1${title}`));
+    const lines = async (sold: typeof far, title: string): Promise<string[]> => (await runAo(["check", jars({ sold, edits: [unstored, scale(TO_25), titled(title)] })], { PATH: "" })).text.split("\n").filter((l) => l.includes("its scale ends"));
+    expect(await lines(far, "Jars sold (Medlar: 380)")).toEqual([]);
+    expect(await lines(far, "Jars by jam")).toHaveLength(1);
+    expect(await lines(near, "Medlar sold 38 jars")).toHaveLength(1);
+  });
+
   it("names one below its beginning, and is silent of a hair's breadth and of what was cut off before", async () => {
     expect(await said(jars({ edits: [scale(FROM_10)] }))).toEqual([
       `${CHART}its scale begins at 10, and 9 for "Quince" lies below it, cut off there. Let its scale begin below 9, or take the end set by hand off.`,
