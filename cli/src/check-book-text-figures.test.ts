@@ -101,6 +101,31 @@ describe("ao check on figures written as text", () => {
     expect(await texts(cover("Price of a bale", "2.0"), cover("Price of a bale", 1.5))).toEqual([expect.stringContaining('B3: a text that reads as a number, "2.0"')]);
   });
 
+  it("leaves the number of an order, a customer or an account under a list, and names an amount there that is a text", async () => {
+    const order = (...more: readonly (readonly [label: string, v: string])[]): string => {
+      const s = new XSheet("Order");
+      s.line(1, 1, [{ v: "Item" }, { v: "Amount" }]);
+      for (const [k, [v, n]] of ([["Rope", 420], ["Paint", 310.5], ["Oars", 45], ["Freight", 80]] as const).entries()) s.line(k + 2, 1, [{ v }, { v: n, s: { numFmt: "#,##0.00" } }]);
+      for (const [k, [label, v]] of more.entries()) s.line(k + 6, 1, [{ v: label }, { v }]);
+      return bookFile("Order.xlsx", [s]);
+    };
+    for (const row of [["Our order no.", "45001287"], ["Customer number:", "80412"], ["Account to pay to", "15034012345"], ["Phone", "55512345"]] as const) expect(await texts(order(row), order()), row[0]).toEqual([]);
+    for (const row of [["Number of coats", "12"], ["Shed no. 4", "120"], ["Phone", "45"], ["No deposit", "300"]] as const)
+      expect(await texts(order(row), order()), row[0]).toEqual([expect.stringContaining(`"Order", B6: a text that reads as a number, "${row[1]}"`)]);
+  });
+
+  it("leaves a new column of hours, of shelves or of cost centres, and names one of prices", async () => {
+    const courses = (head: string | null, ...words: readonly string[]): string => {
+      const s = new XSheet("Courses");
+      s.line(1, 1, [{ v: "Course" }, { v: "Seats" }, ...(head === null ? [] : [{ v: head }])]);
+      for (const [k, v] of ["Knots", "Glazes", "Oars"].entries()) s.line(k + 2, 1, [{ v }, { v: 12 + k }, ...(head === null ? [] : [{ v: words[k] ?? "" }])]);
+      return bookFile("Courses.xlsx", [s]);
+    };
+    for (const [head, ...words] of [["Starts", "18.30", "19.00", "10.15"], ["Shelf", "641.50", "797.10", "616.02"], ["Cost centre", "4100", "4120", "4100"]] as const) expect(await texts(courses(head, ...words), courses(null)), head).toEqual([]);
+    for (const [head, ...words] of [["Price", "18.30", "19.00", "10.15"], ["Hectares", "18.31", "19.00", "10.15"], ["Cost", "4100", "4120", "4100"]] as const)
+      expect(await texts(courses(head, ...words), courses(null)), head).toEqual([expect.stringContaining('"Courses", C2 to C4: texts that read as numbers')]);
+  });
+
   it("leaves the numbers of lines and of versions that were made texts, 1.2 beside 1.10", async () => {
     const list = (head: string, as: (n: number) => XCell, ...others: readonly string[]): string => {
       const s = new XSheet("Baling");

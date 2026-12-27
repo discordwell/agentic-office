@@ -27,9 +27,17 @@ const kindOf = (model: WorkbookModel, c: CellModel): Figure => {
 
 /** The label of a version, "2.0", which as a number shows "2". */
 const VERSION = /^\s*(?:version|release|edition|revision|rev|build)\P{L}*$/iu;
-const isVersion = (row: readonly CellModel[], cell: CellModel): boolean => {
+/** Of a number that counts nothing, "Our order no.": not "Number of boats", nor "Shed no. 4", which a list has beside its amounts. */
+const NAMED = /^(?!.*(?:\d|\b(?:nos?|nr|number)\.? of\b)).*\b(?:nos?(?=\.|:|\s*$)|nr|number|id|code|ref|reference|zip|postcode)\b/iu;
+/** Beside these a short number may be what they cost. */
+const LINE = /\b(?:account|phone|tel|mobile)\b/iu;
+const LONG = 6;
+/** Whether a text is by its row's label a version, or a number to order, to call or to pay by. */
+const isName = (row: readonly CellModel[], cell: CellModel, words: string): boolean => {
   const label = row.findLast((c) => c.at.col < cell.at.col && isFilled(c))?.input;
-  return label?.kind === "text" && VERSION.test(label.s);
+  if (label?.kind !== "text") return false;
+  const digits = /^\s*\d[\d ]*$/u.test(words) ? words.replace(/ /gu, "").length : 0;
+  return VERSION.test(label.s) || (digits > 0 && NAMED.test(label.s)) || (digits >= LONG && LINE.test(label.s));
 };
 
 /** The typed texts of a sheet that read as a figure, by their column. A cell whose format is Text holds one on purpose. */
@@ -37,7 +45,7 @@ function textsOf(model: WorkbookModel, sheet: SheetModel): Map<number, Text[]> {
   const all = sheet.cells.rowNumbers().flatMap((r) =>
     sheet.cells.row(r).flatMap((cell): Text[] => {
       const words = cell.formula === null && cell.input.kind === "text" ? cell.input.s : null;
-      const is = words === null || !/\d/u.test(words) || formatKind(codeOf(model, cell)) === "text" || isVersion(sheet.cells.row(r), cell) ? null : figureIn(words);
+      const is = words === null || !/\d/u.test(words) || formatKind(codeOf(model, cell)) === "text" || isName(sheet.cells.row(r), cell, words) ? null : figureIn(words);
       return is === null || words === null ? [] : [{ cell, words, is }];
     }),
   );
@@ -56,11 +64,13 @@ function besides(model: WorkbookModel, sheet: SheetModel, [text]: readonly Text[
 const WHOLE = 3;
 /** Cells over them at the most: a heading and a title. */
 const HEADS = 2;
+/** "18.30" and "10.05", as many write the hour. */
+const HOUR = /^(?:[01]?\d|2[0-3])\.[0-5][05]$/u;
 /** A figure's own signs: money, a share, a mark between thousands, two decimals. */
 const AMOUNT = /\p{Sc}|%$|\d[,.\u00a0\u202f ]\d{3}(?!\d)|[.,]\d{2}(?!\d)/u;
 /** Headings over bare digits that are figures, and headings over ones that are names. */
-const COUNTS = /\b(?:qty|quantity|count|units|stock|hours|days|price|cost|costs|amount|total|value|budget|spent|revenue|sales|score|weight|height|length|width|area|age|bales|pieces|boxes|antall|beløp|pris|sum|menge|anzahl|preis|betrag|kosten|montant|prix|quantité|cantidad|precio|importe)\b/iu;
-const NAMES = /\b(?:no|nr|nos|number|id|ids|code|codes|ref|reference|sku|clause|section|item|version|release|released|year|phone|tel|mobile|zip|postcode|account)\b|[#§№]/iu;
+const COUNTS = /\b(?:qty|quantity|count|units|stock|hours|days|price|cost(?! cent(?:re|er))|costs|amount|total|value|budget|spent|revenue|sales|score|weight|height|length|width|area|age|bales|pieces|boxes|antall|beløp|pris|sum|menge|anzahl|preis|betrag|kosten|montant|prix|quantité|cantidad|precio|importe)\b/iu;
+const NAMES = /\b(?:no|nr|nos|number|id|ids|code|codes|ref|reference|sku|shelf|clause|section|item|version|release|released|year|phone|tel|mobile|zip|postcode|account)\b|[#§№]/iu;
 
 /** Whether the texts of one column are all that it holds under its heading, and figures and no names: clauses, 1.1, 1.2, and versions count on. */
 function isWhole(sheet: SheetModel, texts: readonly Text[], [first, last]: Block): boolean {
@@ -70,6 +80,7 @@ function isWhole(sheet: SheetModel, texts: readonly Text[], [first, last]: Block
   const head = cells.slice(0, cells.length - texts.length);
   const words = head.map((c) => (c.input.kind === "text" ? c.input.s : "")).join(" ");
   if (head.length === 0 || head.length > HEADS || cells.at(-1) !== texts.at(-1)?.cell || cells[head.length] !== one.cell || NAMES.test(words)) return false;
+  if (!COUNTS.test(words) && texts.every((t) => HOUR.test(t.words.trim()))) return false;
   const values = texts.map((t) => Number(t.words));
   const countsOn = values.every((v, k) => k === 0 || v > (values[k - 1] ?? 0));
   return texts.some((t) => AMOUNT.test(t.words.trim())) || COUNTS.test(words) || (texts.every((t) => /^-?\d+[.,]\d+$/u.test(t.words.trim())) && !countsOn);
