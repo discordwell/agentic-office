@@ -224,9 +224,9 @@ export interface Under {
   readonly rows: readonly Place[];
 }
 
-/** What stands under a total by right: what comes on it or off it, what it is held against, and what it comes to for each. */
+/** What stands under a total by right: what comes on it or off it, what it is held against, what it comes to for each, and what says of itself that it is not in it. */
 const BESIDE =
-  /(?<!\p{L})(?:vat|tax|mwst|ust|tva|iva|btw|moms|discount|rebate|rabatt|remise|deposit|paid|due|balance|rest|remain\p{L}*|less|plus|of which|average|mean|median|avg|schnitt|moyenne|per|share|last|previous|prior|target|budget|plan|forecast|change|difference|variance|limit|minimum|maximum|min|max|note|source)(?!\p{L})/iu;
+  /(?<!\p{L})(?:vat|tax|mwst|ust|tva|iva|btw|moms|discount|rebate|rabatt|remise|deposit|paid|due|balance|rest|remain\p{L}*|less|plus|of which|average|mean|median|avg|schnitt|moyenne|per|each|share|option(?:al)?|no (?:answer|reply)|not (?:included|counted|in the total)|last|previous|prior|target|budget|plan|forecast|change|difference|variance|limit|minimum|maximum|min|max|note|source)(?!\p{L})/iu;
 
 /** Rows that a change put under a total which the table ended with, and that it adds no more than before; of a workbook book-under-total.ts tells. */
 export function underTotals(before: readonly Place[], after: readonly Place[]): Under[] {

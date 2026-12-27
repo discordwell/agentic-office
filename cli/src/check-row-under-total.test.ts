@@ -25,7 +25,7 @@ it("names a row like the others that stands under the total", async () => {
 
 it("says nothing of a row that goes with the total, is held against it, or stands above it", async () => {
   const old = wharves(...LOADS, TOTAL);
-  for (const row of [["Last May", "131", "100%"], ["Average", "46", "33%"], ["Limit for a day", "40", "29%"], ["Total for the year", "120", "87%"]]) expect(await said(wharves(...LOADS, TOTAL, row), old)).toEqual([]);
+  for (const row of [["Last May", "131", "100%"], ["Average", "46", "33%"], ["Limit for a day", "40", "29%"], ["Total for the year", "120", "87%"], ["For each of 30 skiffs", "5", "3%"], ["Option: the lower wharf at night", "12", "–"], ["No answer", "7", "–"], ["Barge, not counted", "9", "–"]]) expect(await said(wharves(...LOADS, TOTAL, row), old)).toEqual([]);
   // Its shares are another matter: with the new row they come to more than the whole.
   expect(await said(wharves(...LOADS, ["Quay", "12", "8%"], ["Total", "150", "100%"]), old)).toEqual([expect.stringContaining(`the shares under "Share" came to 100% and come to 108% now`)]);
 });
