@@ -1,6 +1,6 @@
 // Days a sheet shows as the numbers Excel keeps them by, 46172 for 30 May 2026: a stored day that a script wrote as its
 // digits, or a number or formula without a date's format, in a column of dates; and a formula that can come to nothing
-// but a day, wherever it stands. An amount has a format of its own, and a column with other numbers is none of dates.
+// but a day, or picks one of a row of days, wherever it stands. An amount has a format of its own, and a column with other numbers is none of dates.
 import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { figureIn } from "@agentic-office/service/ao/xlsx";
 import { formatKind, renderNumber, type CellModel, type CellValue, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
@@ -28,6 +28,8 @@ const LABEL = /^(?:.*[^\p{L}])?(?:date|datum|fecha|dato)\s*:?\s*$/iu;
 const GIVES_DAY = /^=?(?:DATE|EDATE|EOMONTH|WORKDAY|TODAY|DATEVALUE)\([^()]*\)(?:[+-]\d+)?$/iu;
 /** A cell some days on: `B2+30`. */
 const DAYS_ON = /^=?\$?([A-Z]{1,3})\$?(\d+)[+-](?:\d+|\$?[A-Z]{1,3}\$?\d+)$/iu;
+/** A function that gives back one of the cells it reads: `INDEX(D4:Z4,MATCH(…))`. */
+const PICKS = /^=?(?:INDEX|MIN|MAX)(\(.*\))$/iu;
 
 interface Raw {
   readonly cell: CellModel;
@@ -47,11 +49,31 @@ function rawIn(model: WorkbookModel, cell: CellModel, values: Values): number | 
   return n !== null && n >= FROM && n < TO ? n : null;
 }
 
+/** Whether brackets open and close as one, "(A1:A9,MATCH(B1,C1:C9,0))" and not "(A1)-MIN(B1)". */
+function isOnePair(text: string): boolean {
+  let open = 0;
+  return [...text].every((ch, k) => {
+    open += ch === "(" ? 1 : ch === ")" ? -1 : 0;
+    return open > 0 || k === text.length - 1;
+  });
+}
+
+/** Whether its formula gives back one cell of a range whose figures are all days. */
+function picksDay(model: WorkbookModel, sheet: SheetModel, formula: NonNullable<CellModel["formula"]>): boolean {
+  const args = PICKS.exec(formula.stored)?.[1];
+  const [ref] = formula.refs;
+  if (args === undefined || ref?.kind !== "range" || !isOnePair(args)) return false;
+  const { top, bottom, left, right } = ref.range;
+  const from = ref.sheet === null ? sheet : model.sheets.find((s) => s.key === ref.sheet);
+  const figures = (from?.cells.rowNumbers() ?? []).filter((r) => r >= top && r <= bottom).flatMap((r) => from?.cells.row(r).filter((c) => c.at.col >= left && c.at.col <= right && numeric(model, c)) ?? []);
+  return figures.length > 1 && figures.every((c) => isDate(model, c));
+}
+
 /** Whether its formula comes to a day and nothing else. */
 function countsDays(model: WorkbookModel, sheet: SheetModel, { formula }: CellModel): boolean {
   if (formula === null) return false;
   const text = formula.stored.replaceAll(/\s/gu, "");
-  if (GIVES_DAY.test(text)) return true;
+  if (GIVES_DAY.test(text) || picksDay(model, sheet, formula)) return true;
   const [, col, row] = DAYS_ON.exec(text) ?? [];
   const from = col === undefined ? undefined : sheet.cells.get(Number(row), columnNumber(col));
   return from !== undefined && isDate(model, from);

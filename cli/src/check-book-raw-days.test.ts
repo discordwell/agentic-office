@@ -44,6 +44,25 @@ describe("ao check on days shown as their numbers", () => {
     }
   });
 
+  it("names a formula that picks one of a list's days without a date's format, and none that counts between two", async () => {
+    const least = (f: string, v: number, s?: XCell["s"]): string => {
+      const sheet = new XSheet("Baling");
+      sheet.line(1, 1, [{ v: "Field" }, { v: "Cut" }, { v: "Bales" }]);
+      for (const [k, bales] of [310, 295, 340, 305].entries()) sheet.line(k + 2, 1, [{ v: `Field ${k + 1}` }, day(46_200 + 7 * k), { v: bales }]);
+      const sums = new XSheet("In short");
+      sums.line(1, 1, [{ v: "Bales" }, { f: "SUM(Baling!C2:C5)", v: 1250 }]);
+      sums.line(2, 1, [{ v: "The fewest were on" }, { f, v, ...(s === undefined ? {} : { s }) }]);
+      return bookFile("Baling.xlsx", [sheet, sums]);
+    };
+    const picks = "INDEX(Baling!B2:B5,MATCH(MIN(Baling!C2:C5),Baling!C2:C5,0))";
+    expect(await rawDays(least(picks, 46_207))).toEqual([expect.stringContaining('sheet "In short", B2: shows a day as the number Excel keeps it by: 46207 is 2026-07-04')]);
+    expect(await rawDays(least("MAX(Baling!B2:B5)", 46_221))).toHaveLength(1);
+    expect(await rawDays(least(picks, 46_207, DAY))).toEqual([]);
+    // A figure of the bales, and one worked out from two days, are none.
+    expect(await rawDays(least("MAX(Baling!B2:C5)", 46_221))).toEqual([]);
+    expect(await rawDays(least("MAX(Baling!B2:B5)*MIN(Baling!C2:C5)/295", 46_221))).toEqual([]);
+  });
+
   it("says nothing of an amount among a few dates", async () => {
     const s = new XSheet("Baling");
     for (const [k, [name, cell]] of ([["Cut from", day(46_200)], ["Cut to", day(46_260)], ["Bales", { v: 46_210 }]] as const).entries()) s.line(k + 1, 1, [{ v: name }, cell]);
