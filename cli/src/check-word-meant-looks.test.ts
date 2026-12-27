@@ -79,9 +79,11 @@ it("says nothing of a style of tables alone made smaller or larger throughout, a
     return at;
   };
   const weir = [["Weir", "185"]];
-  for (const size of [8, 11.5]) expect(await findings(file(size, "Calibri", 0, weir), file(9.5))).toEqual([]);
-  expect(await findings(file(8, "Calibri", 1, weir), file(9.5))).toEqual([expect.stringContaining('the style "Cells" (Calibri 9.5 before, Calibri 8 now): 4 paragraphs')]);
-  expect(await findings(file(8, "Georgia", 0, weir), file(9.5))).toEqual([expect.stringContaining('the style "Cells" (Calibri 9.5 before, Georgia 8 now): 6 paragraphs')]);
+  // With the weir there are three, and the text says "both plots".
+  const both = expect.stringContaining("it counts 2, and there are 3 since this work");
+  for (const size of [8, 11.5]) expect(await findings(file(size, "Calibri", 0, weir), file(9.5))).toEqual([both]);
+  expect(await findings(file(8, "Calibri", 1, weir), file(9.5))).toEqual([both, expect.stringContaining('the style "Cells" (Calibri 9.5 before, Calibri 8 now): 4 paragraphs')]);
+  expect(await findings(file(8, "Georgia", 0, weir), file(9.5))).toEqual([both, expect.stringContaining('the style "Cells" (Calibri 9.5 before, Georgia 8 now): 6 paragraphs')]);
 });
 
 it("says nothing of a caption, a note or a line in italics set smaller than the text, and names a plain line so and a note in another typeface", async () => {

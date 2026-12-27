@@ -53,7 +53,8 @@ it("says nothing of what Excel reads: an argument left out, a union, a name of t
   const names = [{ name: "Rate", formula: "Kegs!$B$2" }];
   const formulas = ["SUM(B2:B5,)", "SUM((B2,B4))", "B2*rate", "_xlfn.LET(_xlpm.x,B2,_xlpm.x*2)", 'HYPERLINK("#Cellar Book!B1","The book")', "'Cellar Book'!B1*DATEDIF(1,40,\"d\")", "sum(B2:B5)", "+B2-TRUE", "=SUM(B2:B5)"];
   const file = written("Kegs.xlsx", writeXlsx({ title: "Kegs", sheets: kegs(undefined, ...formulas), names, date1904: false }));
-  expect(await findings(file)).toEqual([]);
+  // Excel reads the link's formula; the click is another matter (book-links.ts).
+  expect(await findings(file)).toEqual([expect.stringContaining('D6: its link names the sheet "Cellar Book" without the quotation marks')]);
 });
 
 it("says nothing of one whose value a program worked out, or that the old file holds so too", async () => {
