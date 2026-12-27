@@ -49,6 +49,9 @@ const escaped = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")
 /** The term as a text uses it, one or several: "Quay Day", "Quay Days", "Parties". */
 const usedAs = (term: string, flags = "u"): RegExp => new RegExp(String.raw`(?<![\p{L}\p{N}])${term.endsWith("y") ? `${escaped(term.slice(0, -1))}(?:ys?|ies)` : `${escaped(term)}(?:e?s)?`}(?![\p{L}\p{N}])`, flags);
 
+/** One of what a term names, as a clause uses it: "each Guest" of "Guests". */
+const oneOf = (term: string): string => term.replace(/ies$/u, "y").replace(/(?<!s)s$/u, "");
+
 /** Where a place uses the term, but in what defines it; -1 where it does not. */
 function useIn(place: Place, use: RegExp, defined: readonly Defined[]): number {
   if (place.kind === "unseen") return -1;
@@ -80,12 +83,12 @@ export function termsAmiss(before: readonly Place[], after: readonly Place[]): T
   });
   // A glossary whose terms stand in other texts uses none of its own.
   const own = [...has].filter(([, defined]) => defined.some((d) => d.isOwn));
-  const isUsing = own.filter(([term, defined]) => usesOf(term, after, defined).length > 0).length * 2 >= own.length;
+  const isUsing = own.filter(([term, defined]) => usesOf(oneOf(term), after, defined).length > 0).length * 2 >= own.length;
   const free = (isUsing ? [...has] : []).flatMap(([term, defined]): Term[] => {
     const [first] = defined;
-    if (first === undefined || !defined.every((d) => d.isOwn) || usesOf(term, after, defined).length > 0) return [];
+    if (first === undefined || !defined.every((d) => d.isOwn) || usesOf(oneOf(term), after, defined).length > 0) return [];
     const old = had.get(term);
-    if (old !== undefined && usesOf(term, before, old).length === 0) return [];
+    if (old !== undefined && usesOf(oneOf(term), before, old).length === 0) return [];
     const small = usedAs(term.toLowerCase());
     const inSmall = after.some((p) => useIn(p, small, defined) >= 0);
     return [{ kind: old === undefined ? "idle" : "unused", place: first.place, at: first.at, term, uses: 0, inSmall }];

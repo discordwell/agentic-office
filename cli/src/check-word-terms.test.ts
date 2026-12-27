@@ -37,6 +37,12 @@ it("names a new definition that nothing uses", async () => {
   expect(await said(agreement([...TERMS, more], [...CLAUSES, "The Craft is ashore in Winter."]))).toEqual([]);
 });
 
+it("takes one of several for a use of the term that names them all", async () => {
+  const more = (term: string): string => agreement([...TERMS, `“${term}” means the people whom a member brings along.`, "“Lost Parties” means crews that are overdue."], [...CLAUSES, "Each Guest signs the book, and a Lost Party is looked for."]);
+  expect(await said(more("Guests"))).toEqual([]);
+  expect(await said(more("Helpers"))).toEqual([expect.stringContaining('it defines "Helpers", and nothing in the text uses that term.')]);
+});
+
 it("takes a sentence that says what something includes for no definition of it", async () => {
   const notes = ["Training includes a day afloat.", "Tarring includes the oars.", "Mooring includes the ring and the post.", "Rowers sign for their own Training."];
   expect(await said(agreement([], notes.slice(3)), agreement([], notes))).toEqual([]);
