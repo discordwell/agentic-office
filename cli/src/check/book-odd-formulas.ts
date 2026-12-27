@@ -3,7 +3,7 @@
 // those round it, or a typed number among them. Nothing on the sheet shows it. Named only where many like ones make it
 // sure, and never where the cell has a note or a look of its own, by which a person marks what is so on purpose; a
 // formula whose words or typed figures differ, as a rate that changed, is a person's too.
-import { rowsNow, sheetsNow, type Finding } from "@agentic-office/service/ao/check";
+import { isTotal, rowsNow, sheetsNow, wordsBeside, type Finding } from "@agentic-office/service/ao/check";
 import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
 import { isFilled } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
@@ -81,6 +81,16 @@ function feeds(model: WorkbookModel, sheet: SheetModel, { cell }: Formula, row: 
   });
 }
 
+/** Whether a cell shows the total of another sheet in a row whose name no other row there has: "All boats" under five of them. */
+function showsTotal(model: WorkbookModel, sheet: SheetModel, cell: CellModel): boolean {
+  const name = wordsBeside(sheet, cell.at).toLowerCase();
+  return name !== "" && (cell.formula?.refs ?? []).every((ref) => {
+    const on = ref.kind === "cell" && ref.sheet !== null ? model.sheets.find((s) => s.key === ref.sheet) : undefined;
+    if (ref.kind !== "cell" || on === undefined || on === sheet || !isTotal(on, ref.range.top)) return false;
+    return !on.cells.rowNumbers().some((r) => r !== ref.range.top && on.cells.row(r).some(({ input }) => input.kind === "text" && input.s.trim().toLowerCase() === name));
+  });
+}
+
 /** Whether a formula reads the cells it read before, in the rows where they stand now: rows put to the sheet it reads take it along. */
 type Follows = (now: Formula, had: Formula) => boolean;
 
@@ -112,7 +122,7 @@ function oddOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefi
       const had = formulaOf(before);
       if (!sure || (had !== null && had.form !== like.form) || inOld.has(holds(cell) ?? "") || isMarked(model, sheet, cell, most) || !feeds(model, sheet, like, cell.at.row)) return null;
       if (now === null) return kept.has(like.form) && before === undefined && cell.input.kind === "number" && !typedBefore ? { kind: "typed", by: 0 } : null;
-      const by = offBy(now.form, like.form);
+      const by = showsTotal(model, sheet, cell) ? null : offBy(now.form, like.form);
       return by !== null ? { kind: "row", by } : partlyOff(now.form, like.form) ? { kind: "cells", by: 0 } : null;
     };
     return column.flatMap((cell): Odd[] => {

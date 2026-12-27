@@ -71,6 +71,22 @@ it.each<[string, (row: number) => XCell, string]>([
   expect(lines[0]).toContain(words);
 });
 
+it("says nothing of a row for the whole that reads the total of the list its other rows copy, and names one of the list that does", async () => {
+  const best = (last?: string): string => {
+    const [list, s] = [new XSheet("Yard"), new XSheet("Trays")];
+    const boats = ["Tern", "Alder", "Heron", "Kelpie", "Osprey", "Teal", "Wren", "Gannet"];
+    list.line(1, 1, [{ v: "Boat" }, { v: "Days" }, { v: "Hire" }]);
+    boats.forEach((v, k) => list.line(k + 2, 1, [{ v }, { v: 12 - k }, { v: 480 - 35 * k }]));
+    list.line(11, 1, [{ v: "Total" }, { f: "SUM(B2:B9)", v: 68 }, { f: "SUM(C2:C9)", v: 2860 }]);
+    s.line(1, 1, [{ v: "Boat" }, { v: "Berth" }, { v: "Hire" }]);
+    boats.slice(0, 5).forEach((v, k) => s.line(k + 2, 1, [{ v }, null, { f: `Yard!C${k + 2}`, v: 480 - 35 * k }]));
+    if (last !== undefined) s.line(7, 1, [{ v: last }, null, { f: "Yard!C11", v: 2860 }]);
+    return bookFile("Yard.xlsx", [list, s]);
+  };
+  expect(await said(best("All boats"), best())).toEqual([]);
+  expect(await said(best("Teal"), best())).toEqual([expect.stringContaining("C7: its formula reads 4 rows under its own, `=Yard!C11`")]);
+});
+
 it("says nothing of rows put under a list that do as it does, nor of a line of its own below them", async () => {
   const below = (s: XSheet): void => void s.line(11, 1, [{ v: "Last sown" }, null, { v: 280, f: "A7*B7" }]);
   expect(await said(longer(reads, below), six())).toEqual([]);
