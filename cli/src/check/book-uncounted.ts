@@ -180,6 +180,22 @@ function misspelt(model: WorkbookModel, p: Picked): Finding[] {
   });
 }
 
+/**
+ * Whether the formulas leave other words out on purpose: they count words typed in them, "Yes" and "Maybe", and nothing
+ * adds these up, or a formula beside them has the rest, the whole list less theirs.
+ */
+function leavesOthers(p: Picked): boolean {
+  const cells = [...new Set(p.words.map((w) => w.by.cell))];
+  const own = [...new Set(p.words.map((w) => w.by.sheet))].flatMap((on) => on.cells.rowNumbers().flatMap((r) => on.cells.row(r).map((cell) => ({ on, cell }))));
+  const readers = own.filter(({ cell }) => cell.formula !== null && !cells.includes(cell)).flatMap(({ on, cell }) => {
+    const refs = (cell.formula?.refs ?? []).flatMap((r) => (r.kind === "range" || r.kind === "cell" ? [{ sheet: r.sheet ?? on.key, ...r.range }] : r.kind === "whole_cols" ? [{ sheet: r.sheet ?? on.key, top: 1, bottom: Infinity, left: r.first, right: r.last }] : []));
+    const reads = cells.filter(({ at }) => refs.some((r) => r.sheet === at.sheet && r.top <= at.row && r.bottom >= at.row && r.left <= at.col && r.right >= at.col)).length;
+    return reads === 0 ? [] : [{ reads, isRest: refs.some((r) => r.sheet === p.sheet.key && r.top <= p.top && r.bottom >= p.bottom) }];
+  });
+  const isCounted = p.words.every((w) => w.at === null && w.by.cell.formula?.functions.every((f) => /^COUNTIFS?$/iu.test(f)) === true);
+  return readers.some((r) => r.isRest) || (isCounted && !readers.some((r) => r.reads > 1));
+}
+
 export function uncounted({ was, now }: BookLook): Finding[] {
   const all = pickedIn(now.model).filter((p) => new Set(p.words.map((w) => lower(w.text))).size > 1);
   if (all.length === 0) return [];
@@ -213,7 +229,7 @@ export function uncounted({ was, now }: BookLook): Finding[] {
       const one = fresh.length === 1;
       const as = new Set(fresh.map((f) => meant(f.text, asked)));
       const [word] = as;
-      out.push({
+      if ([...as].some((w) => w !== null) || !leavesOthers(p)) out.push({
         key: `uncounted ${p.sheet.name} ${[...new Set(fresh.map((f) => f.text))].join("|")}`,
         at: cellsOn(p.sheet.name, fresh.map((f) => f.cell.at)),
         seen: `${one ? "it holds" : "they hold"} ${quoted(fresh.map((f) => f.text))}, which no formula that picks the column's rows by their word asks for: ${placed(p.words.map((w) => w.by))} ask for ${quoted(asked)}, so ${one ? "this row is" : "these rows are"} in none of their figures`,

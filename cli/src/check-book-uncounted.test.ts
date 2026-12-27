@@ -59,6 +59,26 @@ it("says nothing of a summary that left words out before, asks by a rule, or who
   expect(await said({ list, boats: withOne("Canoe") }, { list })).toEqual([]);
 });
 
+it("says nothing of a word that the summary leaves out on purpose", async () => {
+  /** The hires counted by two boats typed in the formulas, or summed by the boats beside them, and what stands under those. */
+  const summed = (boats: readonly string[], sums: readonly string[], ...under: readonly string[]): string => {
+    const [hires, s] = [new XSheet("Hires"), new XSheet("Sums")];
+    hires.line(1, 1, [{ v: "Boat" }, { v: "Hours" }]);
+    boats.forEach((v, k) => hires.line(k + 2, 1, [{ v }, { v: k + 1 }]));
+    ["Skiff", "Punt"].forEach((v, k) => s.line(k + 1, 1, [{ v }, { f: sums[k] ?? "", v: 3 }]));
+    under.forEach((f, k) => s.line(k + 3, 1, [{ v: "Others" }, { f, v: 3 }]));
+    return bookFile("Hires.xlsx", [hires, s]);
+  };
+  const [old, now] = [BOATS.map((b) => (b === "Dinghy" ? "Punt" : b)), withOne("Canoe").map((b) => (b === "Dinghy" ? "Punt" : b))];
+  const lines = async (...how: readonly [readonly string[], ...string[]]): Promise<string[]> =>
+    (await runAo(["check", summed(now, ...how), "--against", summed(old, ...how)], { PATH: "" })).text.split("\n").filter((l) => l.includes("none of their figures"));
+  const [typed, beside] = [['COUNTIF(Hires!A$2:A$8,"Skiff")', 'COUNTIF(Hires!A$2:A$8,"Punt")'], ["SUMIF(Hires!A$2:A$8,A1,Hires!B$2:B$8)", "SUMIF(Hires!A$2:A$8,A2,Hires!B$2:B$8)"]];
+  expect(await lines(typed)).toEqual([]);
+  expect(await lines(typed, "SUM(B1:B2)")).toHaveLength(1);
+  expect(await lines(beside, "SUM(Hires!B$2:B$8)-SUM(B1:B2)")).toEqual([]);
+  expect(await lines(beside, "SUM(B1:B2)")).toHaveLength(1);
+});
+
 it("takes the rows between two lists that the summary reads for no part of either", async () => {
   const between = [...BOATS, "Weather", "Rain", "Sun"];
   const both = { sum: (row: number): string => `SUMIF(Hires!A$2:A$8,A${row},Hires!B$2:B$8)+SUMIF(Hires!A$12:A$13,A${row},Hires!B$12:B$13)` };
