@@ -72,11 +72,24 @@ function movedIn(before: readonly Place[], after: readonly Place[]): Moved[] {
 const escaped = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace(/\s+/gu, "\\s+");
 const named = (sentence: string, name: string): boolean => new RegExp(`(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}])`, "iu").test(sentence);
 
+const YEAR = /(?<![\p{L}\d.,])(?:19|20)\d\d(?![\p{L}\d]|[.,]\d)/gu;
+const yearsIn = (text: string): string[] => [...text.matchAll(YEAR)].map((m) => m[0]);
+/** The years that a title, or any other line, gave before and has another for now: a sentence on one of them, "in 2030", is not of the table as it was taken on. */
+function oldYears(before: readonly Place[], now: ReadonlyMap<string, Place>): ReadonlySet<string> {
+  return new Set(before.flatMap((p) => {
+    const text = now.get(p.id)?.text ?? p.text;
+    const is = text === p.text ? [] : yearsIn(text);
+    return is.length === 0 ? [] : yearsIn(p.text).filter((y) => !is.includes(y));
+  }));
+}
+
 /** The sentences that name a row and give the figure it had. */
 export function citedIn(before: readonly Place[], after: readonly Place[], rows: { readonly before: readonly Place[]; readonly after: readonly Place[] }): Cited[] {
   const moved = [...movedIn(rows.before, rows.after), ...(rows.before === before ? [] : movedIn(before.filter((p) => p.drawn !== undefined), after))];
   if (moved.length === 0) return [];
   const had = new Map(before.map((p) => [p.id, p]));
+  let old: ReadonlySet<string> | null = null;
+  const isOld = (year: string): boolean => (old ??= oldYears(before, new Map(after.map((p) => [p.id, p])))).has(year);
   // Rows that have such a figure now: the words may name one of these, and a long figure is that row's by itself.
   const own = (sentence: string, n: string): boolean =>
     [...rows.after, ...after].some((p) => p.cells !== undefined && p.drawn === undefined && p.cells.some((c) => only(c)?.n === n) && (n.replace(/\D/gu, "").length >= LONG || (isName((p.cells[0] ?? "").trim()) && named(sentence, (p.cells[0] ?? "").trim()))));
@@ -99,6 +112,7 @@ export function citedIn(before: readonly Place[], after: readonly Place[], rows:
       const isAmount = f.unit !== null && f.unit !== "%" && worthOf(f).n >= 10;
       if (!telling(f) && !isAmount && !isUnder) return [];
       if (figuresIn(sentence).some((x) => x.n === only(hit.now)?.n) || own(sentence, f.n)) return [];
+      if (yearsIn(sentence).some(isOld)) return [];
       // A day or a month that its column does not name is another's.
       if (datesIn(sentence).length > 0 && !(isUnder && datesIn(hit.under).length > 0)) return [];
       return [{ place, at: f.at, shows: f.text, row: hit.row, under: hit.under, now: hit.now, isChart: hit.isChart }];

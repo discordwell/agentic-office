@@ -57,3 +57,14 @@ it("names it in a workbook's note under the list, and nothing where the note wen
   expect(await said(book(note, 1120), book(note, 980))).toEqual([`- Dues!A7 ("${note}"): "£980" was the figure of "Gig" in a table, under "Dues", which says "1120" now. ${KEEP}`]);
   expect(await said(book("The Gig paid £1,120 this year.", 1120), book(note, 980))).toEqual([]);
 });
+
+it("says nothing of words on a year that the table over them was taken on from, and names the figure where it is that year's still", async () => {
+  const book = (year: number, dues: number): string => {
+    const s = new XSheet("Dues");
+    for (const [k, row] of [[`Dues in ${year}`], ["Boat", "Dues"], ["Skiff", 1240], ["Gig", dues], ["Barge", 2310]].entries()) s.line(k + 1, 1, row.map((v) => ({ v })));
+    ["The Gig paid £980 in 2030, its best year so far.", "The Barge came to the quay in 2030."].forEach((v, k) => s.line(k + 8, 1, [{ v }]));
+    return bookFile("Dues.xlsx", [s]);
+  };
+  expect(await said(book(2031, 875), book(2030, 980))).toEqual([]);
+  expect(await said(book(2030, 875), book(2030, 980))).toEqual([expect.stringContaining('"£980" was the figure of "Gig" in a table, which says "875" now')]);
+});
