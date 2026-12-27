@@ -1,8 +1,10 @@
 // What the rows of a table kept one under another: a balance that goes on from the row above it, and places that go by
 // points; and a year of birth beside an age, which make one year in every row. Certain where every row kept it before.
+import { thousandsIn } from "./figures.ts";
 import type { ColumnOff } from "./kept-columns.ts";
 import type { Place } from "./places.ts";
 import { figureOf } from "./products.ts";
+import { amountLike } from "./sums.ts";
 import { cellOf, underSaid, type Table } from "./table-columns.ts";
 
 /** Rows from which on it is no chance that each goes on from the one above it. */
@@ -52,7 +54,7 @@ export function balanceUnkept(was: Table, now: Table): ColumnOff[] {
       const [place, above, row] = [now.body[at], now.body[at - 1], news[at]];
       if (place === undefined || above === undefined || row === undefined || row[k] === null || news[at - 1]?.[k] == null || Number.isNaN(flowAt(row, flow))) return [];
       const brings = [...flow.plus.map((c) => ["and", c] as const), ...flow.less.map((c) => ["less", c] as const)].filter(([, c]) => row[c] !== 0).map(([word, c]) => ` ${word} ${cellOf(place, c)}`).join("");
-      const makes = Number(((news[at - 1]?.[k] ?? 0) + flowAt(row, flow)).toFixed(2));
+      const makes = amountLike((news[at - 1]?.[k] ?? 0) + flowAt(row, flow), cellOf(place, k), thousandsIn(was.body)());
       return [{ kind: "balance", place, column: k, shows: cellOf(place, k), seen: `each row of "${now.heads[k] ?? ""}" went on from the one above it, and this one does not now: ${cellOf(above, k)}${brings} makes ${makes}, not ${cellOf(place, k)}`, figures: now.body.flatMap((p) => [k, ...flow.plus, ...flow.less].map((c) => cellOf(p, c))) }];
     }
   return [];

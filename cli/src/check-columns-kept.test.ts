@@ -35,10 +35,12 @@ it("names what a row's own columns make", async () => {
 const DUES: Rows = [["Week", "Paid in", "Paid out", "In the box"], ["1", "£40", "", "£40"], ["2", "£25", "£10", "£55"], ["3", "£60", "£5", "£110"], ["4", "£20", "", "£130"]];
 it("names the row of a balance that does not go on from the one above it", async () => {
   expect(await said(DUES, [2, 1, "£35"])).toEqual([
-    `- a table's row ("2 | £35 | £10 | £55"): each row of "In the box" went on from the one above it, and this one does not now: £40 and £35 less £10 makes 65, not £55. Reckon it and the rows under it anew, or, if these figures were given so, leave them and name this in your reply.`,
+    `- a table's row ("2 | £35 | £10 | £55"): each row of "In the box" went on from the one above it, and this one does not now: £40 and £35 less £10 makes £65, not £55. Reckon it and the rows under it anew, or, if these figures were given so, leave them and name this in your reply.`,
   ]);
-  expect(await said(DUES, [2, 1, "£35"], [2, 3, "£65"])).toEqual([expect.stringContaining("£65 and £60 less £5 makes 120, not £110")]);
+  expect(await said(DUES, [2, 1, "£35"], [2, 3, "£65"])).toEqual([expect.stringContaining("£65 and £60 less £5 makes £120, not £110")]);
   expect(await said(DUES, [2, 1, "£35"], [2, 3, "£65"], [3, 3, "£120"], [4, 3, "£140"])).toEqual([]);
+  const more = DUES.map((r, k) => r.map((c, j) => (k > 0 && j > 0 && c !== "" ? c.replace(/£(\d+)/u, (_, n: string) => `£${Number(n) * 100}`.replace(/(\d)(\d{3})$/u, "$1,$2")) : c)));
+  expect(await said(more, [2, 1, "£3,500"])).toEqual([expect.stringContaining("£4,000 and £3,500 less £1,000 makes £6,500, not £5,500")]);
 });
 
 it("names places that no longer go by the points, and an age beside another year of birth", async () => {
