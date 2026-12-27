@@ -20,6 +20,8 @@ interface Draws {
   /** The rows drawn; the lofts stand in 2 to 5, their total in 6. */
   readonly rows?: readonly [number, number];
   readonly edit?: (xml: string) => string;
+  /** One more entry in row 6, where the total stands otherwise. */
+  readonly more?: string;
 }
 /** Sheet "Lofts": hulls, oars and dues of four lofts with a total under them, and a chart of it where one is asked for. */
 function lofts(draws: Draws | null): string {
@@ -27,7 +29,8 @@ function lofts(draws: Draws | null): string {
   s.cols.push({ min: 1, max: 4, width: 14 });
   s.line(1, 1, [{ v: "Loft" }, { v: "Hulls" }, { v: "Oars" }, { v: "Dues (£)" }]);
   LOFTS.forEach((v, i) => s.line(i + 2, 1, [{ v }, { v: HULLS[i] ?? 0 }, { v: OARS[i] ?? 0 }, { v: DUES[i] ?? 0 }]));
-  s.line(6, 1, [{ v: "Total" }, { f: "SUM(B2:B5)", v: 56 }, { f: "SUM(C2:C5)", v: 120 }, { f: "SUM(D2:D5)", v: 166_000 }]);
+  if (draws?.more === undefined) s.line(6, 1, [{ v: "Total" }, { f: "SUM(B2:B5)", v: 56 }, { f: "SUM(C2:C5)", v: 120 }, { f: "SUM(D2:D5)", v: 166_000 }]);
+  else s.line(6, 1, [{ v: draws.more }, { v: 7 }, { v: 11 }, { v: 9400 }]);
   if (draws !== null) {
     const { title = "Hulls by loft", cols = ["B"], rows: [from, to] = [2, 5] } = draws;
     s.chart = {
@@ -51,6 +54,8 @@ it("names the row a new chart leaves out, and the total it draws beside what it 
   expect(await said({})).toEqual([]);
   expect(await said({ rows: [2, 4] })).toEqual([`${HULLS_AT}it leaves out the last row of its list, "Curlew" (B5). Read its values from B2:B5 and its labels from A2:A5.`]);
   expect(await said({ rows: [2, 6] })).toEqual([`${HULLS_AT}it draws the total of its list, "Total" (B6), as one more bar beside what it adds up. Read its values from B2:B5 and its labels from A2:A5.`]);
+  // The list goes on under the row left out, so that is not its last.
+  expect(await said({ rows: [2, 4], more: "Other lofts" })).toEqual([]);
   // A person's own chart, which the change left as it was.
   expect(await said({ rows: [2, 4] }, { rows: [2, 4] })).toEqual([]);
 });

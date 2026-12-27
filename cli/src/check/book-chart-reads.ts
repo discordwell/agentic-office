@@ -59,8 +59,10 @@ const cellsOf = ({ on }: Chart, { of, down }: Line, from: number, to = from): st
   formatA1(down ? { ...of.area, top: from, bottom: to } : { ...of.area, left: from, right: to }, of.sheet === on ? null : of.sheet.name);
 
 const SUMS = /^=?\s*(?:SUM|SUBTOTAL)\(/iu;
-/** A row or column that is no entry of the list: a total, an average, a target, or those that belong nowhere. */
-const ASIDE = /^(?:grand |sub-?\s?)?totals?\b|^(?:sum|average|mean|median|all|overall|target|budget|forecast|plan|other|others|unknown|none|not |no |n\/a|blank|note|source)\b/iu;
+/** A row or column that is no entry of the list, and ends it: a total, an average, a target, a note. */
+const ENDS = /^(?:grand |sub-?\s?)?totals?\b|^(?:sum|average|mean|median|all|overall|target|budget|forecast|plan|note|source)\b/iu;
+/** The entry of those that belong nowhere, left out on purpose as well. */
+const NOWHERE = /^(?:other|others|unknown|none|not |no |n\/a|blank)\b/iu;
 
 /** The place of a line holds the total of the others that are drawn. */
 function isTotalOf(line: Line, labels: Line, at: number): boolean {
@@ -96,12 +98,12 @@ function lastLeftOut(c: Chart): Said | null {
   const next = values.to + 1;
   if (labels === null || isHidden(values, next)) return null;
   const [label, last] = [heldAt(labels, next), heldAt(labels, values.to)];
-  if (!words(label) || !words(last) || TIME.test(label.trim()) || ASIDE.test(label.trim()) || (values.down && isTotal(values.of.sheet, next))) return null;
+  if (!words(label) || !words(last) || [TIME, ENDS, NOWHERE].some((x) => x.test(label.trim())) || (values.down && isTotal(values.of.sheet, next))) return null;
   if (!c.drawn.every((d) => typeof heldAt(d.values, next) === "number" && cellAt(d.values, next)?.input.kind === cellAt(d.values, values.to)?.input.kind)) return null;
   // One place alone is left: under it the list ends, or its total stands.
   const after = heldAt(labels, next + 1);
   const under = cellAt(values, next + 1);
-  const isEnd = after === null ? !isFilled(under) || under?.input.kind === "formula" : ASIDE.test(String(after).trim());
+  const isEnd = after === null ? !isFilled(under) || under?.input.kind === "formula" : ENDS.test(String(after).trim());
   // It begins right under the heading, so it is no window of the last few.
   const isWhole = values.from === 1 || typeof heldAt(values, values.from - 1) !== "number";
   const n = values.to - values.from + 1;
