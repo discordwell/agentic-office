@@ -2,12 +2,14 @@
 // most viewers draw, letters of the answer that are not in it or that stand past the box's edge; and by Preview, which
 // lays an answer out itself from its value (core/pdf/fill/layout.ts), the lines its box has no room for.
 import type { FieldModel, WidgetModel } from "@agentic-office/contracts";
+import type { Rect } from "@agentic-office/types";
 import { point, times, walkContent } from "../../core/pdf/content/walk.ts";
 import { frame } from "../../core/pdf/fill/appearance.ts";
-import { drawFont } from "../../core/pdf/fill/index.ts";
+import { drawFont, textWidth } from "../../core/pdf/fill/fonts.ts";
 import { pdfkitShows, pdfkitSize } from "../../core/pdf/fill/layout.ts";
 import type { ObjectDoc } from "../../core/pdf/objects/index.ts";
 import { toDisplay, type PageModel } from "../../core/pdf/read/index.ts";
+import { showsElse } from "./pdf-answers.ts";
 import { lookOf } from "./pdf-looks.ts";
 import type { PdfRead } from "./pdf-things.ts";
 
@@ -112,6 +114,29 @@ export function cutAnswers({ doc, model }: PdfRead): CutAnswer[] {
       if (cut !== null) return [cut];
     }
     return [];
+  });
+}
+
+/** An answer of one line that has no look yet, and the room its letters take at the size its field asks for. */
+export interface Undrawn {
+  readonly field: FieldModel;
+  readonly answer: string;
+  readonly page: PageModel;
+  readonly box: Rect;
+  readonly size: number;
+  readonly wide: number;
+}
+export function undrawnAnswers({ doc, model }: PdfRead): Undrawn[] {
+  const pages = new Map(model.pages.map((p) => [p.key, p] as const));
+  return (model.form?.fields ?? []).flatMap((f) => {
+    const answer = f.value.v === "text" ? f.value.text.trim() : "";
+    if (f.kind !== "text" || answer === "" || f.flags.multiline || f.flags.comb || f.flags.password || showsElse(doc, f) !== "") return [];
+    return f.widgets.flatMap((w): Undrawn[] => {
+      const [page, font, size] = [pages.get(w.page), drawFont(doc, w.look.fontName), w.look.size];
+      const letters = font?.encode(answer);
+      if (w.visible !== "yes" || page === undefined || font === null || size <= 0 || letters === undefined || letters.missing.length > 0) return [];
+      return [{ field: f, answer, page, box: w.rect, size, wide: textWidth(font, letters.codes, size) }];
+    });
   });
 }
 

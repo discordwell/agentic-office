@@ -113,11 +113,16 @@ export function cutShort(put: readonly Put[], anew: boolean): Finding[] {
   const cuts = put.filter((c) => c.field !== null && !isStretched(c) && isCut(c, anew));
   const [first] = cuts;
   if (first === undefined) return [];
+  // Of answers with no look yet, another line says that they do not show.
+  const later = cuts.every((c) => c.later);
+  const fields = some([...new Set(cuts.map(nameOf))]);
+  const now = cuts.length === 1 ? `the end of ${quoted(first.words)} is cut off in its field ${nameOf(first)}` : `${cuts.length} answers are cut off at the end of their fields (${fields}), ${quoted(first.words)} the first`;
+  const then = cuts.length === 1 ? `${quoted(first.words)} has no room in its field ${nameOf(first)} once it is drawn there` : `${cuts.length} answers have no room in their fields (${fields}) once they are drawn there, ${quoted(first.words)} the first`;
   return [
     {
       key: `answers cut ${cuts.map((c) => `${c.field?.fullName ?? ""} ${c.words}`).join("|")}`,
       at: "the form",
-      seen: cuts.length === 1 ? `the end of ${quoted(first.words)} is cut off in its field ${nameOf(first)}` : `${cuts.length} answers are cut off at the end of their fields (${some([...new Set(cuts.map(nameOf))])}), ${quoted(first.words)} the first`,
+      seen: later ? then : now,
       fix: mended(cuts, anew),
       rank: 1,
     },

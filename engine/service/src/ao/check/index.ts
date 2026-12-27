@@ -52,7 +52,7 @@ export { secondLayer, type SecondLayer } from "./pdf-second-layer.ts";
 export { looksBare, type BareLook } from "./pdf-bare-fonts.ts";
 export { choiceAnew, fontsListed, signsLostInPrint, signsLostOn, ticksLostAnew } from "./pdf-signs.ts";
 export { lessTold } from "./put-in-lost.ts";
-export { cutAnswers, LEAST_READ, overCells, type CutAnswer, type OverCells } from "./pdf-cut.ts";
+export { cutAnswers, LEAST_READ, overCells, undrawnAnswers, type CutAnswer, type OverCells } from "./pdf-cut.ts";
 export { CELLS_BY, showsElse } from "./pdf-answers.ts";
 export { holesIn, type Hole } from "./pdf-holes.ts";
 export { linesThrough, type Crossed } from "./pdf-lines-through.ts";

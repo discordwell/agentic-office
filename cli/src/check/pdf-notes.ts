@@ -2,7 +2,7 @@
 // look of its own, which some viewers do not draw, words that stand on the printed ones, and an answer its field cuts.
 import type { FieldModel, NoteModel } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
-import { answerOf, cut, drawsGround, hasLook, lettersOf, pageName, paintsGround, some, stretchOf, wordsDrawn, type DrawnWords, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { answerOf, cut, drawsGround, hasLook, lettersOf, pageName, paintsGround, some, stretchOf, undrawnAnswers, wordsDrawn, type DrawnWords, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import type { PageModel, TextLine } from "@agentic-office/service/core/pdf/read";
 import { fresh, type PdfLook } from "./parts.ts";
 import { cutShort, stretched } from "./pdf-cut-answers.ts";
@@ -44,6 +44,8 @@ export interface Put {
   readonly stretch: number;
   /** The size a field asks for its letters (/DA), 0 for one that its viewer is to choose, and for a note. */
   readonly asks: number;
+  /** An answer that has no look yet: where it will stand. */
+  readonly later?: true;
 }
 
 export function putOn(read: PdfRead): Put[] {
@@ -60,6 +62,13 @@ export function putOn(read: PdfRead): Put[] {
     ...answered.flatMap((f) => f.widgets.flatMap((w) => (w.visible === "yes" ? put(w, answerOf(f), f, w.look.size) : []))),
   ];
 }
+
+/** The answers that a script gave their value alone, as they stand once they are drawn too. */
+const putLater = (read: PdfRead): Put[] =>
+  undrawnAnswers(read).map(({ field, answer, page, box, size, wide }) => {
+    const past = Math.max(0, wide - (box.x1 - box.x0)) / size;
+    return { page, words: answer, field, box, ground: false, stretch: 1, asks: size, later: true, runs: [{ rect: box, wide, size, past }] };
+  });
 
 /** The share of a letter's height that must be written over for it to be spoilt, and how many letters of a line. */
 const SPOILT = { high: 0.4, letters: 2 };
@@ -85,5 +94,5 @@ export const setOverPage = (at: PdfLook): Finding[] =>
   fresh(at, (read) => {
     const put = putOn(read);
     const anew = read.model.form?.needAppearances === true;
-    return [...undrawn(read), ...onPrint(read, put), ...stretched(put, anew), ...cutShort(put, anew)];
+    return [...undrawn(read), ...onPrint(read, put), ...stretched(put, anew), ...cutShort([...put, ...putLater(read)], anew)];
   });
