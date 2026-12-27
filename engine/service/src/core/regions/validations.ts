@@ -3,7 +3,7 @@
 // formula, or a bound that reads a cell, is shown as written and never checked.
 import type { SheetView } from "@agentic-office/contracts";
 import { formatA1, type Area, type SheetKey } from "@agentic-office/types";
-import { readFormula, type SheetNames } from "../formula/index.ts";
+import { readFormula, type FormulaRef, type SheetNames } from "../formula/index.ts";
 import type { CellModel, SheetModel, Validation, WorkbookModel } from "../sml/model.ts";
 import { renderNumber } from "../sml/numfmt.ts";
 import { valueOf } from "./grid.ts";
@@ -37,18 +37,31 @@ export function sheetNames(model: WorkbookModel): SheetNames {
 
 type Range = { readonly sheet: SheetKey | null; readonly range: Area };
 
-/** The one range a list's formula reads, through a name when it names one. */
+/** "A2#": all that the formula of A2 spills. */
+const SPILLED = /^\s*_xlfn\.ANCHORARRAY\(/iu;
+
+/**
+ * The one range a list's formula reads, through a name when it names one. Null where a function works it out:
+ * "INDIRECT(B2)" reads the list that B2 names, and not B2.
+ */
 export function listRange(model: WorkbookModel, host: SheetModel, formula: string): Range | null {
-  const refs = readFormula(formula, sheetNames(model)).refs;
-  let ref = refs.length === 1 ? refs[0] : undefined;
+  const names = sheetNames(model);
+  const sole = (f: string): FormulaRef | null => {
+    const { refs, functions } = readFormula(f, names);
+    return refs.length === 1 && functions.length === 0 ? (refs[0] ?? null) : null;
+  };
+  let [ref, by] = [sole(formula), formula];
   if (ref?.kind === "name") {
     const want = ref.name.toLowerCase();
-    const n = model.names.find(
-      (x) => x.name.toLowerCase() === want && (x.scope === null || x.scope === host.key),
-    );
-    ref = n?.refs.length === 1 ? n.refs[0] : undefined;
+    by = model.names.find((x) => x.name.toLowerCase() === want && (x.scope === null || x.scope === host.key))?.formula ?? "";
+    ref = sole(by);
   }
-  return ref?.kind === "cell" || ref?.kind === "range" ? ref : null;
+  if (ref?.kind !== "cell" && ref?.kind !== "range") return null;
+  if (!SPILLED.test(by)) return ref;
+  const { sheet: key, range } = ref;
+  const sheet = key === null ? host : model.sheets.find((s) => s.key === key);
+  const spill = sheet?.cells.get(range.top, range.left)?.formula?.spill ?? null;
+  return spill === null ? null : { sheet: key, range: spill };
 }
 
 interface Entry {

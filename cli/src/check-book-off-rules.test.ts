@@ -58,6 +58,15 @@ it("reads the choices from their cells, and says nothing where one of them is a 
   expect((await said(book(from(unworked)), old(unworked))).filter((l) => l.includes("drop-down"))).toEqual([]);
 });
 
+it("says nothing of a list that a function works out, and reads all that a formula spills", async () => {
+  // "INDIRECT(States!A1)" offers what stands under the name that A1 holds, and not that name.
+  const from = (list: string, choices: readonly XCell[]): Made => ({ list, choices, states: ["Dry", "Flooded", "Dry", "Bogged", "Wet"] });
+  for (const list of ["INDIRECT(States!$A$1)", "OFFSET(States!$A$1,1,0,9)"]) expect(await said(book(from(list, [{ v: "Hill_paths" }])), book({ ...from(list, [{ v: "Hill_paths" }]), states: STATES }))).toEqual([]);
+  const spilled: readonly XCell[] = [{ f: "_xlfn.UNIQUE(C1:C9)", v: "Dry", store: { kind: "array", ref: "A1:A3", dynamic: true } }, { v: "Bogged", member: true }, { v: "Wet", member: true }];
+  const [now, old] = [from("_xlfn.ANCHORARRAY(States!$A$1)", spilled), { ...from("_xlfn.ANCHORARRAY(States!$A$1)", spilled), states: STATES }];
+  expect(await said(book(now), book(old))).toEqual([expect.stringMatching(/B3: it holds "Flooded", which its drop-down list does not offer \(Dry, Bogged, Wet, from /u)]);
+});
+
 it("names a list and a rule that refused a wrong entry before and take any since a script wrote them anew", async () => {
   const stops = (on: string): string => {
     const file = book();
