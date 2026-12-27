@@ -141,6 +141,21 @@ describe("ao check on a Word file's pages", () => {
     ]);
   });
 
+  it("asks for each heading with such a line under it to go with its text, where one stands at a page's foot", async () => {
+    const heads = ["Pumps", "Sluices", "Hoses"];
+    const terms = Array.from({ length: 40 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
+    const part = (k: number, from: number, to: number): string[] => [heads[k] ?? "", `Last read: ${k + 3} May`, ...terms.slice(from, to)];
+    const book = (label = "Last read"): string => lettings(terms.slice(0, 25).map((l) => para(l)).join("") + [part(0, 25, 30), part(1, 30, 35), part(2, 35, 40)].map(([h = "", under = "", ...ls]) => para(h, "Heading1") + para(under.replace("Last read", label)) + ls.map((l) => para(l)).join("")).join(""));
+    const pages = (label = "Last read"): Pages => {
+      const [a, b, c] = [part(0, 25, 30), part(1, 30, 35), part(2, 35, 40)].map((ls) => ls.map((l) => l.replace("Last read", label)));
+      return [[...terms.slice(0, 25), ...(a ?? []).slice(0, 2)], [...(a ?? []).slice(2), ...(b ?? []), ...(c ?? [])]];
+    };
+    const old = lettings(para("Term 1 of the orchard is kept."));
+    expect(await findings(book(), old, pages(), [["Term 1 of the orchard is kept."]])).toEqual([
+      `- page 1, as LibreOffice ends the pages: its last lines are the heading "Pumps" and the one short line under it "Last read: 3 May", and the text under them starts page 2. Set "keep with next" (w:keepNext) on the heading and on what stands under it there, and on the 2 other headings with a line "Last read:" under them, and on that line, so that no page ends so next.`,
+    ]);
+  });
+
   it("names the lines to sign, in a table too, and the end of a letter alone on a page, and no part under its own heading", async () => {
     const terms = Array.from({ length: 28 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
     const text = terms.map((l) => para(l)).join("");

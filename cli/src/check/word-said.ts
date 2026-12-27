@@ -112,12 +112,24 @@ const isHeading = (n: PageNote): boolean => n.key.startsWith("heading ");
 /** Whether a line or two stand between the heading and the page's foot. */
 const hasUnder = (n: PageNote): boolean => /\blines? under (?:it|them), /u.test(n.seen);
 
+/** The one line under the heading of a note, and what it begins with up to its colon: "Last read". */
+const UNDER = /\blines? under (?:it|them), \{([0-9a-z]{6})\} "([\p{L}][\p{L} ]{2,28}):/u;
+
+/** The other headings with a line under them that begins as the one of this note does: a page ends with one of those once this one has gone over. */
+function alikeUnder(n: PageNote, { lines }: Laid): string {
+  const [, anchor, label = ""] = UNDER.exec(n.seen) ?? [];
+  if (anchor === undefined) return "";
+  const begins = `${label.toLowerCase()} `;
+  const others = lines.filter((l, k) => l.anchor !== anchor && l.heading === undefined && lines[k - 1]?.heading !== undefined && l.words.startsWith(begins)).length;
+  return others === 0 ? "" : `, and on the ${others === 1 ? "other heading" : `${others} other headings`} with a line "${label}:" under ${others === 1 ? "it" : "them"}, and on that line, so that no page ends so next`;
+}
+
 /** The headings that end a page, all as one: one mend serves them. */
 function headingsSaid(all: readonly PageNote[], laid: Laid): Finding[] {
   const [first] = all;
   if (first === undefined) return [];
   const fix = `Set "keep with next" (w:keepNext) on ${all.length === 1 ? "the heading" : "each heading"}${all.some(hasUnder) ? " and on what stands under it there" : ""}`;
-  if (all.length === 1) return [{ ...pageSaid(first, laid), fix }];
+  if (all.length === 1) return [{ ...pageSaid(first, laid), fix: `${fix}${alikeUnder(first, laid)}` }];
   const names = all.map((n) => /\{[0-9a-z]{6}\} ("[^"]+")/u.exec(n.seen)?.[1] ?? "");
   return [
     {
