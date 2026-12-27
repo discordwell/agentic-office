@@ -42,6 +42,9 @@ const nameOf = (s: SheetModel, row: number): string => s.cells.row(row).flatMap(
 
 /** Figures that show in the format of the record that stood on their row. */
 function formatsBehind(was: WorkbookModel, now: WorkbookModel, { old, sheet, rows }: Moved): Finding[] {
+  // A column whose figures all have one format now was given it.
+  const codes = Map.groupBy([...rows.values()].flatMap((r) => sheet.cells.row(r).filter((c) => c.input.kind === "number")), (c) => c.at.col);
+  const isOne = (col: number): boolean => new Set(codes.get(col)?.map((c) => codeOf(now, c))).size === 1;
   const off = [...rows].flatMap(([from, to]) =>
     from === to
       ? []
@@ -49,7 +52,7 @@ function formatsBehind(was: WorkbookModel, now: WorkbookModel, { old, sheet, row
           const [is, stood] = [sheet.cells.get(to, c.at.col), old.cells.get(to, c.at.col)];
           if (is === undefined || stood === undefined || c.input.kind !== "number" || c.formula !== null || !isFilled(stood)) return [];
           const [had, has] = [codeOf(was, c), codeOf(now, is)];
-          if (had === has || has !== codeOf(was, stood)) return [];
+          if (had === has || has !== codeOf(was, stood) || isOne(c.at.col)) return [];
           const [before, shown] = [shownText(c, was), shownText(is, now)];
           return before.rendered && shown.rendered && before.shown !== shown.shown ? [{ is, name: nameOf(sheet, to), before: before.shown, shown: shown.shown }] : [];
         }),

@@ -35,6 +35,13 @@ it("names figures that show in the format of the row that stood there before a s
   expect(await said(figures(sorted, sorted.map((m) => FORMATS[MEASURES.indexOf(m)] ?? "")), old())).toEqual([]);
 });
 
+it("says nothing of a sort that gave a column with several formats one", async () => {
+  const shares: readonly Measure[] = [["Skiffs", 0.31], ["Gigs", 0.34], ["Punts", 0.08], ["Barges", 0.27]];
+  const mixed = ["0%", SHARE, "0.00%", SHARE];
+  expect(await said(figures(byName(shares), [SHARE, SHARE, SHARE, SHARE]), figures(shares, mixed))).toEqual([]);
+  expect(await said(figures(byName(shares), mixed), figures(shares, mixed))).toHaveLength(1);
+});
+
 it.each([
   [["Growth"], 'it showed "8.1%" and shows "0.081" now, as its number format is gone. Give it the number format it had.'],
   [["Margin", "Growth"], 'B3 showed "34.2%" and shows "0.342" now, and so does 1 more cell that lost its number format. Give them the number format they had.'],
