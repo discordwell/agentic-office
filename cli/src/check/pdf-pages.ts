@@ -86,6 +86,8 @@ const VAST = 2.2;
 
 /** "A4 portrait", of the papers that go by a letter and a number. */
 const METRIC = /^[AB]\d/u;
+/** Those of an American office. */
+const OFFICE = /^(?:Letter|Legal)\b/u;
 
 const close = (a: PageModel, b: PageModel): boolean => {
   const [x, y] = [sidesOf(a), sidesOf(b)];
@@ -123,6 +125,9 @@ export function rowsOf(ns: readonly number[]): number[][] {
 /** New pages in a row from which on they are another document put in whole, which keeps its own paper. */
 const WHOLE = 3;
 
+/** Whether a page is the paper it was, less of it shown: a white foot cut off, or all but a table. */
+const isCropped = (p: PageModel, old: PageModel): boolean => p.boxes.media.join(" ") === old.boxes.media.join(" ");
+
 /** Pages on other paper than the rest of the file, but those that were so before. */
 function otherPaper(at: PdfLook, before: (p: PageModel) => PageModel | undefined): Finding[] {
   const { pages } = at.now.model;
@@ -130,12 +135,13 @@ function otherPaper(at: PdfLook, before: (p: PageModel) => PageModel | undefined
   if (main === null || !pages.some((p) => close(p, main))) return [];
   const odd = pages.filter((p) => {
     const old = before(p);
-    if (close(p, main) || !mistaken(p, main) || (old !== undefined && close(p, old))) return false;
+    if (close(p, main) || !mistaken(p, main) || (old !== undefined && (close(p, old) || isCropped(p, old)))) return false;
     // With no old file to go by, only a paper of the other country's is taken for a slip: Legal among Letter is a bundle's.
     return at.was !== null || (!/pt$/u.test(p.size + main.size) && METRIC.test(p.size) !== METRIC.test(main.size));
   });
   const own = new Set(rowsOf(odd.filter((p) => before(p) === undefined).map((p) => pages.indexOf(p))).filter((row) => row.length < WHOLE).flat());
-  const slips = odd.filter((p) => before(p) !== undefined || own.has(pages.indexOf(p)));
+  // A lease on Legal paper, put behind Letter pages as it was signed, is a bundle's too.
+  const slips = odd.filter((p) => before(p) !== undefined || (own.has(pages.indexOf(p)) && !(OFFICE.test(p.size) && OFFICE.test(main.size))));
   return [...Map.groupBy(slips, (p) => p.size).values()].map((ps): Finding => {
     const on = placesOf(ps.map((p) => pages.indexOf(p) + 1));
     const [are, it] = ps.length === 1 ? ["it is", "it"] : ["they are", "them"];

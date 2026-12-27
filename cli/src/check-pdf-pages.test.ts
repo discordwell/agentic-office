@@ -74,6 +74,14 @@ describe("ao check on the pages of a PDF", () => {
     ]);
   });
 
+  it("leaves a page of Legal paper put behind Letter ones and a page cropped on its own paper, and names one set on another", async () => {
+    const legal = { paper: "612 1008" };
+    expect(await findings(pages(4, { 4: legal }), pages(3))).toEqual([]);
+    expect(await findings(pages(3, { 2: legal }), pages(3))).toEqual([expect.stringMatching(/^- page 2: it is Legal portrait, where the other pages are Letter portrait\./u)]);
+    expect(await findings(pages(3, { 2: { paper: "612 792] /CropBox [0 150 612 792" } }), pages(3))).toEqual([]);
+    expect(await findings(pages(3, { 2: { paper: "612 642" } }), pages(3))).toEqual([expect.stringMatching(/^- page 2: it is 8\.5 × 8\.9 in,/u)]);
+  });
+
   it("says nothing of the paper of a document put in whole, and names one or two pages put in on another", async () => {
     const [a4, legal] = [{ paper: "595 842" }, { paper: "612 1008" }];
     expect(await findings(pages(8, { 6: a4, 7: a4, 8: a4 }), pages(5))).toEqual([]);
