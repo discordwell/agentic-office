@@ -98,6 +98,8 @@ interface Against {
   /** It is the file as the session's last turn left it; and the end of a turn named something in it. */
   readonly left?: boolean;
   readonly told?: boolean;
+  /** It is one earlier state of the file, whose own faults are not named: no source that the file was made from. */
+  readonly older?: boolean;
   /** Not a byte of it differs. */
   readonly same?: boolean;
 }
@@ -119,7 +121,7 @@ export function answerOf(name: string, against: Against | null, kind: FileKind, 
   if (against?.left === true && against.same === true) return said(0, ...stored, `${file}: nothing in it has changed since your last answer.`);
   if (against?.left === true) return said(0, ...stored, `${file}: nothing to mend found in what changed since your last answer.${against.told === true ? " What was open then is not named again." : ""}`);
   if (against?.same === true) return said(0, ...stored, `${file}: the two files are the same, so there is no change to check.`);
-  return said(0, ...stored, `${file}: nothing to mend found.`);
+  return said(0, ...stored, `${file}: nothing to mend found${against?.older === true ? " in what changed; older faults are not named" : ""}.`);
 }
 
 const OPENED = "the file as ao open found it";
@@ -163,5 +165,5 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
     done.push(d);
     told(d);
   }
-  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true), left: olds.some((o) => asTurnLeft(p, o.bytes, env)), told: wasTold(p, env), same: !values && olds.every((o) => Buffer.compare(bytes, o.bytes) === 0) }, kind, done, stored, limit.seconds, noAnswerIn(limit) ?? (done.some((d) => stops(d.found)) ? "the file does not open as it should" : null));
+  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true), older: olds.length === 1 && olds[0]?.source !== true, left: olds.some((o) => asTurnLeft(p, o.bytes, env)), told: wasTold(p, env), same: !values && olds.every((o) => Buffer.compare(bytes, o.bytes) === 0) }, kind, done, stored, limit.seconds, noAnswerIn(limit) ?? (done.some((d) => stops(d.found)) ? "the file does not open as it should" : null));
 }

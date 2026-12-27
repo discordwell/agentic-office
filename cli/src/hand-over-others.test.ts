@@ -118,7 +118,7 @@ describe("a file that somebody else saved without a part of it while the work we
     expect(held.text).not.toContain("somebody else");
     typed(file, /\bEast\b/u, "West");
     expect((await mine("save", file)).exit).toBe(0);
-    expect((await mine("check", file)).text).toBe("Fees.xlsx against the file as somebody else last saved it: nothing to mend found.");
+    expect((await mine("check", file)).text).toBe("Fees.xlsx against the file as somebody else last saved it: nothing to mend found in what changed; older faults are not named.");
     expect((await mine("close", file)).exit).toBe(0);
   });
 });

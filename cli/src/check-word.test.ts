@@ -533,7 +533,7 @@ describe("ao check on a Word file against the file as it was", () => {
   it("says so in one line where nothing is wrong, and names a file it cannot take", async () => {
     const old = wordFile("Lettings.docx", OPENING + RENTS + CLOSING);
     const now = wordFile("Lettings.docx", OPENING + RENTS + CLOSING + para("Ladders are kept in the barn."));
-    expect(await ao("check", now, "--against", old)).toEqual({ exit: 0, text: "Lettings.docx against Lettings.docx: nothing to mend found." });
+    expect(await ao("check", now, "--against", old)).toEqual({ exit: 0, text: "Lettings.docx against Lettings.docx: nothing to mend found in what changed; older faults are not named." });
     expect(await ao("check", now)).toEqual({ exit: 0, text: "Lettings.docx: nothing to mend found." });
     expect(await ao("check", now, "--against", `${old}x`)).toEqual({ exit: 2, text: `ao: no file ${old}x` });
   });

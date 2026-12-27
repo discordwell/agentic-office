@@ -195,7 +195,7 @@ it("says nothing of a total that is no sum of its rows where a file that was giv
   copyFileSync(wordFile("Letter.docx", para("Porch pays £1,325 from June, and all three together £2,980.")), at("Letter.docx"));
   request();
   copyFileSync(rents(1325, 2980), at("Rents.xlsx"));
-  expect(await checked("Rents.xlsx")).toEqual(["Rents.xlsx against the file as it was when this request came: nothing to mend found."]);
+  expect(await checked("Rents.xlsx")).toEqual(["Rents.xlsx against the file as it was when this request came: nothing to mend found in what changed; older faults are not named."]);
   copyFileSync(rents(1325, 2985), at("Rents.xlsx"));
   expect((await checked("Rents.xlsx"))[1]).toContain('"2985"');
 });

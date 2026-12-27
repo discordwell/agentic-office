@@ -151,7 +151,7 @@ describe("a request's documents, held against their copies when its turn ends", 
     const given = join(root, "t", "given.docx");
     copyFileSync(join(work, "Notice.docx"), given);
     write(join(work, "Notice.docx"), FIRST + DOGS + LAST);
-    expect((await runAo(["check", join(work, "Notice.docx"), "--against", given], env)).text).toMatch(/: nothing to mend found\.$/u);
+    expect((await runAo(["check", join(work, "Notice.docx"), "--against", given], env)).text).toMatch(/: nothing to mend found in what changed; older faults are not named\.$/u);
     // Where that turn ended with nothing to name in the document, no word of what was open.
     expect(stop()).toEqual(QUIET);
     request("And say it at the end too.");
