@@ -9,6 +9,7 @@ import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.
 import { figureIn } from "../xlsx/figure-in.ts";
 import { callsIn, type Call } from "./book-lookups.ts";
 import { saysEnds, wordsBeside, wordsOver } from "./label-says.ts";
+import { isToCome } from "./still-to-come.ts";
 import { cut, type Finding } from "./things.ts";
 
 const WHOLE = /^\s*(?:COUNTA?|SUM|AVERAGE)\([^()]*\)\s*$/iu;
@@ -60,7 +61,9 @@ export function countsAmiss(model: WorkbookModel, isNew: (c: CellModel) => boole
   /** COUNT over words alone, which counts none of them. */
   function numbersOf(sheet: SheetModel, range: RangeAt): Said | null {
     const full = [...cellsOf(sheet, range)].filter((c) => c.formula !== null || (c.input.kind !== "empty" && !(c.input.kind === "text" && c.input.s === "")));
-    if (full.length < 2 || !full.every((c) => (worked.get(c) ?? valueOf(c))?.kind === "text")) return null;
+    const texts = full.flatMap((c) => { const v = worked.get(c) ?? valueOf(c); return v?.kind === "text" ? [v.s] : []; });
+    // A count of days that are all still "TBC" is 0 until the first is fixed.
+    if (full.length < 2 || texts.length < full.length || texts.every((t) => isToCome(t, []))) return null;
     return { why: "words", seen: `COUNT counts numbers alone, and ${a1(range)} holds ${full.length} texts and no number: it comes to 0`, fix: `Count what is filled, \`COUNTA(${a1(range)})\`` };
   }
   /** `SUM(D2,D17)`: the first and the last of a list, for the comma between them. */

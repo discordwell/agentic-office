@@ -213,6 +213,17 @@ it("names a count of figures over words, and a sum of the two ends of a list", a
   expect(await said([under("COUNT(D2:D7)", "COUNTA(B2:B7)", "SUM(D2:D7)", "SUM(D2,D5)", "SUM(D2,E7)", "SUM(D3,D7)")], new RegExp(`${NONE.source}|${ENDS.source}`, "u"))).toEqual([]);
 });
 
+it("does not name a count of days that are all still to come", async () => {
+  const NONE = /COUNT counts numbers/u;
+  const fixed = (days: readonly string[]): XSheet => punts((s) => {
+    s.line(1, 7, [{ v: "Let on", s: BOLD }]);
+    days.forEach((v, k) => s.line(k + 2, 7, [{ v }]));
+    s.line(9, 1, [{ v: "Days fixed" }, { f: "COUNT(G2:G7)", v: 0 }]);
+  });
+  expect(await said([fixed(["TBC", "TBC", "To be fixed", "TBC", "TBC", "pending"])], NONE)).toEqual([]);
+  expect(await said([fixed(["TBC", "TBC", "in May", "TBC", "TBC", "in June"])], NONE)).toHaveLength(1);
+});
+
 it("does not name the mean of a list's two ends where the words beside it or over it are of both", async () => {
   const ENDS = /takes the first and the last/u;
   const mean = (label: string): XSheet => punts((s) => s.line(9, 1, [{ v: label }, { f: "AVERAGE(D2,D7)", v: 90 }]));
