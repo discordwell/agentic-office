@@ -51,6 +51,9 @@ function moves(gone: ReturnType<typeof movedIn>): Cure["first"] {
   return (of) => (gone.length === 0 ? [] : [`move ${of === null ? "its" : "the"} ${what}${of === null ? "" : ` of ${of}`} under the cells, to ${listed(cells)}`]);
 }
 
+/** Where no column of texts keeps a width that reads at READS: the narrowest it is made, and the percent the sheet prints at then. */
+const [NOTES, SMALLER] = [30, 60];
+
 /** Texts named one by one. */
 const NAMED = 3;
 /** The width of a column of which the file says none, in digits. */
@@ -121,6 +124,6 @@ export function cureOf(model: WorkbookModel, sheet: SheetModel): Cure | null {
   const held = cells.length === 0 ? null : setUpOf(model, s);
   if (held !== null) return { ...held, first: (of) => [...held.first(of), ...wraps(of)] };
   const wide = setTo(s, true, null);
-  const to = s.charts.length > 0 ? null : columnsCapped(model, wide);
+  const to = s.charts.length > 0 ? null : (columnsCapped(model, wide) ?? columnsCapped(model, wide, NOTES, SMALLER));
   return to === null ? null : { sheet: to, turned: !s.print.landscape, whole: false, from: s.print, first: (of) => [...narrowed(wide, to)(of), ...wraps(of)] };
 }

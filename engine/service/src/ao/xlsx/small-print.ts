@@ -89,11 +89,11 @@ function roomy(model: WorkbookModel, s: SheetModel, needs: ReadonlyMap<number, n
   return { sheet: at(share), share };
 }
 
-/** The widest a column may be for the sheet's columns to print at `READABLE`, from the scale they print at now. */
-function capOf(s: SheetModel, e: PrintEstimate): number {
+/** The widest a column may be for the sheet's columns to print at `size`, from the scale they print at now. */
+function capOf(s: SheetModel, e: PrintEstimate, size: number): number {
   const cols = Array.from({ length: e.bare.last }, (_, i) => i + 1).filter((c) => columnPoints(s, c) > 0);
   const widths = cols.map((c) => widthOf(s, c));
-  const room = (widths.reduce((n, w) => n + w, 0) * e.bare.scale) / READABLE;
+  const room = (widths.reduce((n, w) => n + w, 0) * e.bare.scale) / size;
   let cap = Math.floor(Math.max(...widths));
   while (cap > 1 && widths.reduce((n, w) => n + Math.min(w, cap), 0) > room) cap--;
   return cap;
@@ -115,10 +115,10 @@ function capped(model: WorkbookModel, s: SheetModel, last: number, cap: number):
   return atWidths(s, sizes);
 }
 
-/** The sheet with its widest columns capped at one width, so that it prints at `READABLE`; null where that is under `least` or prints too small still. */
-export function columnsCapped(model: WorkbookModel, s: SheetModel, least: number = TURNED): SheetModel | null {
+/** The sheet with its widest columns capped at one width, so that it prints at `size`; null where that is under `least` or prints too small still. */
+export function columnsCapped(model: WorkbookModel, s: SheetModel, least: number = TURNED, size: number = READABLE): SheetModel | null {
   const now = printEstimate(model, s);
-  const cap = capOf(s, now);
+  const cap = capOf(s, now, size);
   if (cap < least) return null;
   const sheet = capped(model, s, now.bare.last, cap);
   return printEstimate(model, sheet).bare.scale < FAINT ? null : sheet;

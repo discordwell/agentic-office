@@ -287,6 +287,13 @@ it("says to move a chart under a table it stands beside, or to narrow the widest
   ]);
 });
 
+it("says to narrow a column of notes beside a dozen others, at a somewhat smaller print", async () => {
+  const dozen = Array.from({ length: 12 }, () => 12);
+  expect(await findings(byScript(punts("Outings", 12, [...dozen, 80])))).toEqual([
+    expect.stringMatching(/^- sheet "Outings": it prints 3 pages across, with .*\. First make column M [34]\d wide with the text wrapped and no height set on its rows, or the print gets too small to read\. Then set it to one page(?: wide)?, landscape \(openpyxl: /u),
+  ]);
+});
+
 it("names a chart that shrinks a sheet set to one page across to less than half its size, and none that a page holds at a size that reads", async () => {
   const fitted = (file: string): string => edited(edited(file, SHEET, ...FIT), SHEET, FOOT, `${FOOT}<pageSetup fitToHeight="0"/>`);
   const beside = (columns: number): string => fitted(charted([5 + columns, 20], undefined, [5, 1]));
