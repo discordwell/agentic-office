@@ -129,3 +129,14 @@ it("names a title that counts the points under it, and none that counts somethin
   expect(await counted("Three things to do by May", four)).toEqual([`- slide 1 ("Three things to do by May"): it counts 3, and there are 4 since this work. Make it agree, unless it counts something else.`]);
   expect(await counted("Three boats and what they need", four)).toEqual([]);
 });
+
+it("takes the number of a house in a list for no total", async () => {
+  const book = (barge: number, note: string): string => {
+    const s = new XSheet("Quay");
+    s.line(1, 1, ["Boat", "Kept at", "Loads"].map((v) => ({ v })));
+    [["Skiff", "12 Oar Street", 87], ["Gig", note, 70], ["Barge", "9 Oar Street", barge]].forEach((r, k) => s.line(k + 2, 1, r.map((v) => ({ v }))));
+    return bookFile("Quay.xlsx", [s]);
+  };
+  expect(await said(book(35, "177 Quay Lane"), book(20, "177 Quay Lane"))).toEqual([]);
+  expect(await said(book(35, "Of 177 loads"), book(20, "Of 177 loads"))).toEqual([expect.stringContaining("they come to 192 now")]);
+});

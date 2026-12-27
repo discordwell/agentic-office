@@ -72,11 +72,11 @@ const inWords = (c: Column): string => `${c.isChart ? "the values" : "the rows"}
 /** One column before and after the save, its figures others now. */
 type Pair = readonly [was: Column, is: Column];
 
-/** A total that no row gives. */
-function totalIn(sentence: string, f: FigureIn, pairs: readonly Pair[], news: readonly Column[]): string | null {
+/** A total that no row gives; `isEntry`: the words are a cell among others of its row, "177 Quay Lane", which has to say that it is one. */
+function totalIn(sentence: string, f: FigureIn, pairs: readonly Pair[], news: readonly Column[], isEntry: boolean): string | null {
   const n = Number(f.n);
   if (f.unit === "%" || news.some((c) => cents(sum(c)) === cents(n) || c.values.includes(n)) || pairs.some(([c]) => c.values.includes(n))) return null;
-  const hits = pairs.filter(([was]) => cents(sum(was)) === cents(n) && (f.unit === null || was.unit === null || f.unit === was.unit) && (digitsIn(n) >= 3 || WHOLE.test(sentence) || shares(f.of.join(" "), was.head) || shares(sentence, was.head)));
+  const hits = pairs.filter(([was]) => cents(sum(was)) === cents(n) && (f.unit === null || was.unit === null || f.unit === was.unit) && ((digitsIn(n) >= 3 && !isEntry) || WHOLE.test(sentence) || shares(f.of.join(" "), was.head) || shares(sentence, was.head)));
   const [hit] = hits;
   if (hit === undefined || worthOf(f).n < 10 || Math.abs(sum(hit[1]) - n) < halfOf(f) + hit[1].miss * hit[1].values.length || new Set(hits.map(([, is]) => cents(sum(is)))).size > 1) return null;
   const now = like(sum(hit[1]), f.text);
@@ -272,7 +272,7 @@ export function toldOfRows(before: readonly Place[], after: readonly Place[], ro
       const sentence = sentenceAt(place.text.slice(start), 0);
       if (!was.text.includes(sentence) || sentence.trim() === "" || ONCE.test(sentence)) return [];
       const figures = figuresIn(sentence).flatMap((f): ToldOf[] => {
-        const total = pairs.length === 0 ? null : (totalIn(sentence, f, pairs, news) ?? averageIn(sentence, f, pairs, news) ?? endIn(sentence, f, pairs, news));
+        const total = pairs.length === 0 ? null : (totalIn(sentence, f, pairs, news, was.kind === "row" && was.table !== undefined) ?? averageIn(sentence, f, pairs, news) ?? endIn(sentence, f, pairs, news));
         const change = total === null && spans.length > 0 ? changeIn(sentence, f, spans) : null;
         const seen = total ?? change;
         return seen === null ? [] : [{ kind: total === null ? "change" : "total", place, at: start + f.at, shows: f.text, seen }];
