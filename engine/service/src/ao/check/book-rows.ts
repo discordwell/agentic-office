@@ -326,8 +326,11 @@ function matchedCols(was: SheetModel, now: SheetModel, rows: LineMap): LineMap {
   const from = [...old.keys()];
   const stayed = from.every((c) => shared(old.get(c), own.get(c)) * 2 >= (old.get(c)?.size ?? 0));
   const right = was.used?.right ?? 0;
-  // One of formulas alone, which holds nothing to be told by, stands where it stood with the others.
-  if (stayed || from.length > WIDEST || own.size > WIDEST) return { now: new Map(Array.from({ length: right }, (_, k) => [k + 1, k + 1])), moved: false };
+  if (stayed || from.length > WIDEST || own.size > WIDEST) {
+    // One of formulas alone, which holds nothing to be told by, stands where it stood with the others.
+    const reckoned = was.cells.rowNumbers().filter((r) => rows.now.has(r)).flatMap((r) => was.cells.row(r).flatMap((c) => (signOf(c) === "=" ? [c.at.col] : [])));
+    return { now: new Map([...new Set([...from, ...reckoned])].toSorted((a, b) => a - b).map((c) => [c, c])), moved: false };
+  }
   const out = inOrder(old, own, shared, right);
   return { now: out, moved: [...out].some(([c, is]) => c !== is) };
 }
