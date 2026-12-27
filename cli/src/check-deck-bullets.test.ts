@@ -33,6 +33,14 @@ describe("ao check on a mark typed behind the one a box draws", () => {
     ]);
   });
 
+  it("names one dash typed behind a bullet among lines without, and not where the list is a line or two", async () => {
+    const fares = ["Adults pay four pounds", "Children ride free"];
+    expect(await checkLines(list(...fares, "- Bikes go for a pound"), list(...fares))).toEqual([
+      '- slide 1: a line has two marks before the words, the bullet the box draws and a bullet typed behind it: "• - Bikes go for a pound". Take the typed one out.',
+    ]);
+    expect(await checkLines(list("Adults pay four pounds", "- Bikes go for a pound"))).toEqual([]);
+  });
+
   it.each([
     ["ordinals before one word", ["1. Quartal: 40 Fahrten", "2. Quartal: 60 Fahrten"]],
     ["days of a month", ["1. mai", "17. mai"]],

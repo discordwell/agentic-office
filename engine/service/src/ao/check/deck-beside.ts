@@ -31,11 +31,11 @@ const isBox = (p: PieceModel): boolean => (p.kind === "shape" || p.kind === "tex
 const isArrow = (p: PieceModel): boolean => p.connector !== null || /arrow|chevron/iu.test(p.geometry ?? "");
 /** What a slide joins its boxes with: plain lines where none of them has a head, as in a chart of who leads whom. */
 const joinWord = (s: SlideModel): "arrow" | "line" => (every(s.pieces).filter(isArrow).some(({ connector: c }) => c === null || c.heads.start === true || c.heads.end === true) ? "arrow" : "line");
-const filled = (p: PieceModel): boolean => p.fill !== "none" && !(p.fill === "inherited" && (p.style?.fill ?? null) === null);
+export const filled = (p: PieceModel): boolean => p.fill !== "none" && !(p.fill === "inherited" && (p.style?.fill ?? null) === null);
 
 /** Boxes with words, and those among them the old slide does not hold. */
-const boxesOn = (s: SlideModel): PieceModel[] => every(s.pieces).filter((p) => isBox(p) && pieceWords(p) !== "");
-const isNew = (was: readonly PieceModel[]): ((p: PieceModel) => boolean) => {
+export const boxesOn = (s: SlideModel): PieceModel[] => every(s.pieces).filter((p) => isBox(p) && pieceWords(p) !== "");
+export const isNew = (was: readonly PieceModel[]): ((p: PieceModel) => boolean) => {
   const words = new Set(was.map(pieceWords));
   return (p) => !words.has(pieceWords(p)) && !was.some((o) => o.fileId === p.fileId && sized(o.box, p.box) && near(o.box.x, p.box.x, LINE) && near(o.box.y, p.box.y, LINE));
 };
@@ -53,7 +53,7 @@ function joined(s: SlideModel, boxes: readonly PieceModel[]): Set<PieceModel> {
   return out;
 }
 
-const named = (ps: readonly PieceModel[]): string => some(ps.map((p) => `"${cut(pieceWords(p), 24)}"`));
+export const named = (ps: readonly PieceModel[]): string => some(ps.map((p) => `"${cut(pieceWords(p), 24)}"`));
 
 /** A new box of the kind that arrows joined, each of them, and that none joins. */
 function unjoined(at: string, was: SlideModel, now: SlideModel): Finding[] {

@@ -33,7 +33,7 @@ function linesOf(deck: DeckModel, s: SlideModel, path: readonly number[], body: 
   });
 }
 
-/** The typed marks behind drawn ones: numbers that count up from 1, bullets, or dashes on two lines or more. */
+/** The typed marks behind drawn ones: numbers that count up from 1, bullets, or dashes, one of them only among more lines without. */
 function typedIn(lines: readonly Line[]): readonly Line[] {
   const drawn = lines.filter((l) => l.marked !== null);
   const counted = drawn.filter((l) => NUMBER.test(l.words));
@@ -43,7 +43,7 @@ function typedIn(lines: readonly Line[]): readonly Line[] {
   const dots = drawn.filter((l) => DOT.test(l.words));
   if (dots.length > 0) return dots;
   const dashes = drawn.filter((l) => DASH.test(l.words));
-  return dashes.length > 1 ? dashes : [];
+  return dashes.length > 1 || drawn.length > 2 ? dashes : [];
 }
 
 const textsOn = (ps: readonly PieceModel[], path: readonly number[] = []): (readonly [readonly number[], TextBody])[] =>
