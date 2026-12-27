@@ -12,11 +12,11 @@ const OWN = { font: { name: "Arial", size: 10 } };
 const row = (values: readonly (string | number)[], s: NonNullable<XCell["s"]> | null): XCell[] => values.map((v) => (s === null ? { v } : { v, s }));
 type Put = readonly (readonly [at: number, col: number, values: readonly (string | number)[], look: NonNullable<XCell["s"]> | null])[];
 /** Sheet "Fees", every cell in Arial 10, with what `more` puts on it. */
-function fees(more: Put = []): XSheet {
+function fees(more: Put = [], own: NonNullable<XCell["s"]> = OWN): XSheet {
   const s = new XSheet("Fees");
   s.cols.push({ min: 1, max: 8, width: 22 });
-  s.line(1, 1, row(["Berth", "Boat", "Fee"], OWN));
-  ["Teal", "Wren", "Plover", "Dunlin", "Avocet"].forEach((boat, k) => s.line(k + 2, 1, row([`B${k + 1}`, boat, 140 + k * 5], OWN)));
+  s.line(1, 1, row(["Berth", "Boat", "Fee"], own));
+  ["Teal", "Wren", "Plover", "Dunlin", "Avocet"].forEach((boat, k) => s.line(k + 2, 1, row([`B${k + 1}`, boat, 140 + k * 5], own)));
   for (const [at, col, values, look] of more) s.line(at, col, row(values, look));
   return s;
 }
@@ -52,6 +52,12 @@ describe("ao check on new cells in a workbook's default typeface", () => {
     expect(await faces([mixed, feed(null)], [mixed])).toEqual([]);
     expect(await faces([fees(), feed({ font: { name: "Calibri", size: 11, bold: true }, fill: "DDEEDD" })], [fees()])).toEqual([]);
     expect(await faces([fees(), feed(OWN)], [fees()])).toEqual([]);
+  });
+
+  it("says nothing of a workbook that was set in the default as a whole, with or without a new sheet", async () => {
+    const whole = fees([], { font: { name: "Calibri", size: 11 } });
+    expect(await faces([whole], [fees()])).toEqual([]);
+    expect(await faces([whole, feed(null)], [fees()])).toEqual([]);
   });
 
   it("leaves new rows of a list to the line that says so", async () => {

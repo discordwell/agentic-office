@@ -56,6 +56,8 @@ export function otherFaces(look: BookLook): Finding[] {
     // A sheet that somebody brought from another workbook has a look of its own.
     const bare = cells.filter((c) => (old === undefined ? c.xf === PLAIN : sizeOf(now, c.xf) === usual));
     if (cells.length < FEW || bare.length * 2 < cells.length) return [];
+    // Where none is left in the old typeface, all of them were set in another.
+    if (!(old === undefined ? now.model.sheets : [sheet]).some((s) => filled(s).some((c) => faceOf(now, c.xf) === own.face))) return [];
     return [{ sheet, cells, own, isNew: old === undefined }];
   });
   const [first] = on;
