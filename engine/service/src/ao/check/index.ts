@@ -81,6 +81,7 @@ export { pagedContents, type PagedContents, type PagedEntry } from "./word-conte
 export { isTold } from "./told.ts";
 export { untrueFindings, cut, listed, saysGone, some, type Finding } from "./things.ts";
 export { unseenWords, type Unseen } from "./word-unseen.ts";
+export { daysTurned, daysTurnedIn, type AskedDay } from "./asked-day.ts";
 export { answersIn, type Answer } from "./word-answers.ts";
 export { controlsOff, type ControlOff } from "./word-controls-off.ts";
 export { twiceMarked, type TwiceMarked } from "./word-marks.ts";

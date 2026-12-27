@@ -77,6 +77,7 @@ export const isOwnMark = (m: Markup, had: readonly Markup[]): boolean =>
 /** Every such mark of one text; `cell`: the text is all that a cell holds. */
 export function markupOf(text: string, cell: boolean): Markup[] {
   const of = (kind: MarkupKind, words: readonly string[]): Markup[] => words.map((w) => ({ kind, words: w }));
+  if (cell && NO_VALUE.test(text)) return of("empty", [text]);
   return [
     ...of("markdown", shown(text, MARKDOWN)),
     ...of("emptied", STARRED.test(text) ? [] : shown(text, [EMPTIED])),
@@ -84,7 +85,6 @@ export function markupOf(text: string, cell: boolean): Markup[] {
     ...of("values", shown(text, VALUES)),
     ...of("midnights", shown(text, [MIDNIGHT])),
     ...of("digits", shown(text, DIGITS)),
-    ...of("empty", cell && NO_VALUE.test(text) ? [text] : []),
     ...of("garbled", garbledIn(text)),
     ...of("places", shown(text, PLACES)),
   ];

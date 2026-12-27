@@ -28,6 +28,7 @@ import { notesOnWords } from "./pdf-notes-on-words.ts";
 import { notesOff } from "./pdf-notes-off.ts";
 import { notesTwice } from "./pdf-notes-twice.ts";
 import { unlikeBeside } from "./pdf-new-page.ts";
+import { oddAnswers } from "./pdf-odd-answers.ts";
 import { otherFace } from "./pdf-other-face.ts";
 import { pageNumbers } from "./pdf-page-numbers.ts";
 import { pagesAskew } from "./pdf-pages.ts";
@@ -97,6 +98,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   wrongDaysInPdf,
   runningApart,
   joinedForms,
+  oddAnswers,
 ];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */

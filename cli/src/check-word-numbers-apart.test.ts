@@ -1,5 +1,5 @@
-// ao check on a new caption or heading whose number is not made as the others' are, and on a question with both its
-// boxes ticked.
+// ao check on a new caption or heading whose number is not made as the others' are, on a question with both its boxes
+// ticked, and on a day in another order than its line asks for.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { table } from "./testing/clauses.ts";
@@ -61,4 +61,16 @@ it("names a question with both its boxes ticked, in the text and in a table's ro
   expect(await said(/both ticked/u, form("☒ Yes ☐ No", "☐ Yes", "☒ No"), was)).toEqual([]);
   expect(await said(/both ticked/u, form("Yes ☐ No ☒", "Yes ☒", "No ☒"), was)).toHaveLength(1);
   expect(await said(/both ticked/u, form("☒ Yes ☒ No", "☐ Yes", "☒ No"), form("☒ Yes ☒ No", "☐ Yes", "☐ No"))).toEqual([]);
+});
+
+it("names a day in another order than its line, its row or its column asks for", async () => {
+  const form = (line: string, beside: string, under: string): string =>
+    wordFile("Berth.docx", `${para(`First day (dd/mm/yyyy): ${line}`)}${table(["Last day (dd/mm/yyyy)", beside].map((w) => para(w)))}${DRY}${table(["Boat", "Paid on (MM/DD/YYYY)"].map((w) => para(w)), ["Curlew", under].map((w) => para(w)))}`);
+  const was = form("", "", "");
+  expect(await said(/asks for/u, form("2031-05-31", "09/30/2031", "31/05/2031"), was)).toEqual([
+    '- the line "First day (dd/mm/yyyy): 2031-05-31": "2031-05-31" stands there, where the form asks for dd/mm/yyyy. Write the day in that order. 1 more like it: the line "Last day (dd/mm/yyyy) | 09/30/2031".',
+    expect.stringContaining('the line "Curlew | 31/05/2031": "31/05/2031" stands there, where the form asks for MM/DD/YYYY.'),
+  ]);
+  expect(await said(/asks for/u, form("31/05/2031", "05/09/2031", "05/31/2031"), was)).toEqual([]);
+  expect(await said(/asks for/u, form("2031-05-31", "", ""), form("2031-05-31", "", ""))).toEqual([]);
 });
