@@ -134,6 +134,9 @@ function countedIn(sentence: string, n: string): number {
   return [...sentence.matchAll(NUMBER)].filter((m) => like(m.groups?.["n"] ?? "") && !UNITS.test(m.groups?.["of"] ?? "") && !SMALL_WORDS.has((m.groups?.["of"] ?? "").toLowerCase())).length;
 }
 
+/** The words of a count that end their line, and the word right before one: "in four steps:", "the following three boats". */
+const [ENDS, POINTING] = [/^(?:[ \u00a0]\p{L}[\p{L}’'-]*){1,2}\s*:?\s*$/u, /\p{L}+\s+$/u];
+
 /** Whether the count speaks of the run: it names what the run holds, or it leads to it, "in four steps:". A sentence that
  *  counts two things, "three bells, three lamps", says of neither how many lines tell them, and a heading's own
  *  words do not say what stands under it. */
@@ -144,7 +147,9 @@ const speaksOf = (c: Count, p: Place, run: Run): boolean => {
   if (p.id === run.head?.id) return POINTS.test(c.of[0] ?? "") && /^(?:(?:the|our|these) )?$/iu.test(p.text.slice(0, c.at));
   const leads = p.id === run.lead?.id;
   if (c.of.some((w) => run.of.has(kind(w)))) return c.all || leads;
-  return leads && run.ids.length > 2 && LEADS.test(sentence);
+  // "For four people you need:" and "The three parties agree as follows:" count something else.
+  const counts = POINTS.test(c.of[0] ?? "") || ENDS.test(p.text.slice(c.at + c.n.length)) || LEADS.test(POINTING.exec(p.text.slice(0, c.at))?.[0] ?? "");
+  return leads && counts && run.ids.length > 2 && LEADS.test(sentence);
 };
 
 /** A sheet's cells that stand alone in their row as lines, and its rows block by block, each between two empty rows a
