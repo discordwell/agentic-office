@@ -168,8 +168,16 @@ export function promptsLeft(before: readonly Place[], after: readonly Place[]): 
   const old = new Set(before.map(cellsOf));
   const written = after.filter((p) => !old.has(cellsOf(p)));
   return [...(now ?? [])].flatMap(([text, left]) => {
+    // One whose whole line stands there as it did is not filled in, though a new line has the words round it too.
+    const stands = new Map([...Map.groupBy(left, (s) => cellsOf(s.place))].map(([line, all]) => [line, new Set(all.map((s) => s.place)).size]));
+    const open = [...Map.groupBy(had?.get(text) ?? [], (s) => s.place)].filter(([place]) => {
+      const line = cellsOf(place);
+      const still = stands.get(line) ?? 0;
+      stands.set(line, still - 1);
+      return still <= 0;
+    });
     // A paragraph may hold several, some of them filled in now.
-    const filled = [...Map.groupBy(had?.get(text) ?? [], (s) => s.place)].reduce((sum, [place, all]) => {
+    const filled = open.reduce((sum, [place, all]) => {
       const round = roundIt(place.text);
       const is = round === "" ? undefined : written.filter((p) => p.text.includes(round)).map((p) => p.text.split(text).length - 1);
       return sum + (is === undefined || is.length === 0 ? 0 : Math.max(0, all.length - Math.min(...is)));

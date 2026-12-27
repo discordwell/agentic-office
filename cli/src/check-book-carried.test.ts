@@ -142,6 +142,13 @@ it("holds a sheet against itself where one was put in before it, and names a gap
   expect(await saidOf([letter("Till Marrow"), fees(4)], [fees(4), letter("[Tenant]")])).toEqual([expect.stringContaining('"[Tenant]" still stands there')]);
 });
 
+it("takes a program's own field name in brackets for no gap, where a new row has the words beside it", async () => {
+  const fields = (name: string, ...more: string[]): XSheet =>
+    sheet(name, [texts("Kind", "Field", "Label"), ...["berthOwner", "[MADE_ON]", ...more].map((field) => texts("Berth_On_The_Quay", field, `Label ${field.length}`))]);
+  const three = [fields("Search"), fields("Results"), fields("Basket")];
+  expect(await saidOf([...three, fields("Events", "keysLentTo")], [...three, fields("Events")])).toEqual([]);
+});
+
 it("takes neither a number's form in a cell nor a formula's result for a gap to fill in", async () => {
   const forms = (all: readonly string[]): XSheet => sheet("Forms", [texts("What", "Form"), ...all.map((form, k) => texts(`Elapsed since start ${"abcd"[k] ?? ""}`, form))]);
   expect(await said(forms(["h:mm:ss", "h:mm:ss", "[mm]:ss.0", "[hh]:mm"]), forms(["[mm]:ss.0", "[mm]:ss.0", "[mm]:ss.0", "[hh]:mm"]))).toEqual([]);
