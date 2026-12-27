@@ -126,7 +126,8 @@ export function linesThrough(was: PdfRead, now: PdfRead): Crossed[] {
     };
     const hidden = (at: Point, k: number): boolean => drawn.slice(k + 1).some(({ fill }) => fill !== null && inside(at, fill));
     const crossed = (lines: readonly TextLine[], by: typeof news): string[] => {
-      const level = lines.filter((l) => l.dir === 0 && l.aslant !== true && shownOf(l).trim() !== "");
+      // A chart's dots, set as letters of a font of signs, are no words.
+      const level = lines.filter((l) => l.dir === 0 && l.aslant !== true && /[\p{L}\p{N}]/u.test(shownOf(l)));
       const meets = (l: TextLine): boolean => by.some(({ of, k }) => of.some((s) => {
         const at = through(s, l);
         return at !== null && !hidden(at, k);

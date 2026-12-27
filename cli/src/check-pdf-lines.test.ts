@@ -36,6 +36,8 @@ it("names new words that a new line runs through, and none that it stops at, str
   expect(await findings(NOTE, "q 1 0 0 RG 90 492 m 110 410 l S Q")).toEqual([]);
   expect(await findings("q 1 0 0 RG 90 740 m 160 650 l S Q")).toEqual([]);
   expect(await findings(LEADER, "q 1 g 60 380 300 30 re f Q", NOTE)).toEqual([]);
+  // The dots of a chart, set as signs, with its line among them.
+  expect(await findings(words(72, 400, "\u0095".repeat(30)), LEADER)).toEqual([]);
 });
 
 it("names the page's own words that a new note's leader runs through, and none under a line that leads from no note", async () => {
