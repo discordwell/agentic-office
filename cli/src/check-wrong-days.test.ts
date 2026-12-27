@@ -78,6 +78,20 @@ it("names such a day in a row beside the date that its column is headed for", as
   expect(await lines(calls(["Date", "Service"], [[day(3), { v: "Sunday" }]]), none)).toEqual([]);
 });
 
+it("says nothing of a list whose rows have another day than their date, as the calls for a boat do, and names a row of one where they agree", async () => {
+  const list = (...rows: readonly (readonly [day: number, wants: string])[]): string => {
+    const s = new XSheet("Calls");
+    s.line(1, 1, ["Date", "Name", "Day"].map((v) => ({ v })));
+    // Monday 3 May 2027 and the days after it.
+    rows.forEach(([d, wants], k) => s.line(k + 2, 1, [{ v: 46510 + d, s: { numFmt: "dd/mm/yyyy" } }, { v: `Caller ${k + 1}` }, { v: wants }]));
+    return bookFile("Calls.xlsx", [s]);
+  };
+  const apart = [[0, "Sat"], [1, "Sun"], [2, "Wed"]] as const;
+  expect(await lines(list(...apart, [3, "Sun"]), list(...apart))).toEqual([]);
+  const alike = [[0, "Mon"], [1, "Tue"], [2, "Sat"]] as const;
+  expect(await lines(list(...alike, [3, "Sun"]), list(...alike))).toEqual([`- sheet "Calls": "Sun" (C5) stands beside 06/05/2027, a Thursday. ${MEND}`]);
+});
+
 it("names such a day in every row of a list whose dates show their month in letters", async () => {
   const tides = (gig: number): string => {
     const s = new XSheet("Tides");

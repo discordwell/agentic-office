@@ -53,6 +53,8 @@ function readingsOf({ d1, m1, y1, m2, d2, y2, y3, m3, d3, a, b, y4 }: Readonly<R
 interface Wrong {
   readonly key: string;
   readonly said: string;
+  /** Of a row, the headings of its date and of its day. */
+  readonly under?: string;
 }
 
 /** The one day of a sentence that the calendar sets, right beside the one date in it. */
@@ -83,15 +85,25 @@ const WEEKDAY = /^(?:Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)
 const SET_DAY = new RegExp(`^(?:${NAME})$`, "iu");
 const WHOLE = new RegExp(`^(?:\\p{L}+\\.?,? )?${DATE}(?: \\d{1,2}:\\d{2}(?::\\d{2})?)?$`, "iu");
 
-/** The days' names in a row that are not its date's. */
-function inRow({ cells, heads }: Line): Wrong[] {
+/** Each day's name in a row beside the row's one date, and whether it is that date's. */
+function daysInRow({ cells, heads }: Line): { readonly under: string; readonly wrong: readonly Wrong[] }[] {
   const held = [...(cells ?? [])];
   const names = held.filter(([col, c]) => c.formula === null && (SET_DAY.test(c.shown) || (WEEKDAY.test(c.shown) && DAY_HEAD.test(heads.get(col) ?? ""))));
   if (names.length === 0) return [];
-  const dates = held.flatMap(([col, { shown }]) => (DATE_HEAD.test(heads.get(col) ?? "") ? [WHOLE.exec(shown)] : [])).filter((m) => m !== null);
+  const dates = held.flatMap(([col, { shown }]) => (DATE_HEAD.test(heads.get(col) ?? "") ? [{ col, m: WHOLE.exec(shown) }] : [])).flatMap(({ col, m }) => (m === null ? [] : [{ col, m }]));
   const [date] = dates;
   if (date === undefined || dates.length > 1 || held.some(([, c]) => OTHERWISE.test(c.shown))) return [];
-  return names.flatMap(([, c]) => apart(c.shown, date[0], readingsOf(date.groups ?? {}), c.at));
+  return names.map(([col, c]) => {
+    const under = `${heads.get(date.col) ?? ""}|${heads.get(col) ?? ""}`;
+    return { under, wrong: apart(c.shown, date.m[0], readingsOf(date.m.groups ?? {}), c.at).map((w) => ({ ...w, under })) };
+  });
+}
+const inRow = (l: Line): Wrong[] => daysInRow(l).flatMap((d) => d.wrong);
+
+/** The headings, by part, under which no more days than not were their dates': of a list of calls, the day that each wants a boat for. */
+function ofOthers(parts: readonly Part[]): ReadonlySet<string> {
+  const rows = parts.flatMap((p) => p.lines.flatMap(daysInRow).map((d) => ({ at: `${p.name} ${d.under}`, off: d.wrong.length > 0 })));
+  return new Set([...Map.groupBy(rows, (r) => r.at)].flatMap(([at, all]) => (all.length > 1 && all.filter((r) => r.off).length * 2 >= all.length ? [at] : [])));
 }
 
 /** Those of a sentence: "Easter Sunday, 29 March 2027" is told as the one day it is. */
@@ -138,8 +150,9 @@ function amissSince(amiss: Amiss, olds: () => readonly Part[], news: readonly Pa
   const found = news.map((p) => ({ p, all: [...new Map(p.lines.flatMap((l) => amiss.of(l)).map((w) => [w.key, w] as const)).values()] })).filter(({ all }) => all.length > 0);
   if (found.length === 0) return [];
   const had = new Set(olds().flatMap((p) => p.lines.flatMap((l) => amiss.of(l))).map((w) => w.key));
+  const others = once(() => ofOthers(olds()));
   return found.flatMap(({ p, all }): Finding[] => {
-    const fresh = all.filter((w) => !had.has(w.key));
+    const fresh = all.filter((w) => !had.has(w.key) && (w.under === undefined || !others().has(`${p.name} ${w.under}`)));
     if (fresh.length === 0) return [];
     const more = fresh.length - NAMED;
     return [
