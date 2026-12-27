@@ -49,6 +49,18 @@ it("says nothing of a rate that the label gives in another way, or of a label th
   expect(await said({ label: "Tax at 5%" }, { label: "Tax at 5%" })).toEqual([]);
 });
 
+it("says nothing of a percent in the name of an article, whose list is reckoned at one rate", async () => {
+  const shop = (names: readonly string[], f?: (row: number) => string): string => {
+    const s = new XSheet("Shop");
+    s.line(1, 1, ["Article", "Price", ...(f === undefined ? [] : ["With tax"])].map((v) => ({ v })));
+    names.forEach((v, k) => s.line(k + 2, 1, [{ v }, { v: 3 + k }, ...(f === undefined ? [] : [{ f: f(k + 2), v: 3.6 + 1.2 * k }])]));
+    return bookFile("Shop.xlsx", [s]);
+  };
+  const lines = async (...names: readonly string[]): Promise<string[]> => (await runAo(["check", shop(names, (r) => `B${r}*1.2`), "--against", shop(names)], { PATH: "" })).text.split("\n").filter((l) => l.includes("says 5%"));
+  expect(await lines("Vinegar 5%", "Rope", "Varnish")).toEqual([]);
+  expect(await lines("Tax at 5%", "Tax at 20%")).toHaveLength(1);
+});
+
 it("names a total of single cells that leaves one out now, or takes one twice", async () => {
   expect(await said({ total: "D5" })).toEqual(['- sheet "Bills", D7: `=D5` leaves out D6 ("Tax at 20%"), which it counted before. Add it too, or say in your reply why it is not counted.']);
   expect(await said({ total: "D5+D6+D6" })).toEqual(['- sheet "Bills", D7: `=D5+D6+D6` adds D6 ("Tax at 20%") twice. Take it once.']);

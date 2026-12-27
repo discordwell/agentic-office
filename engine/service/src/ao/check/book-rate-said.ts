@@ -76,6 +76,8 @@ export function ratesApart(model: WorkbookModel, isNew: (c: CellModel) => boolea
     const labels = sheet === undefined ? [] : labelsOf(sheet, cell.at).flatMap((c) => { const p = percentIn(c.input.kind === "text" ? c.input.s : ""); return p === null ? [] : [{ c, p }]; });
     const [label, more] = labels;
     if (sheet === undefined || label === undefined || more !== undefined || !(isNew(cell) || isNewText(label.c))) return [];
+    // One of a list whose other rows name no percent and are reckoned alike: "Vinegar 5%" is no rate of tax.
+    if (label.c.at.row === cell.at.row && cells.some(({ at: { row } }) => { const other = wordsAt(sheet, row, label.c.at.col); return other?.input.kind === "text" && !other.input.s.includes("%"); })) return [];
     const [rate, second] = ratesOf(model, places, root, t, cell.at) ?? [];
     return rate === undefined || second !== undefined || isFor(rate.n, label.p) ? [] : [{ cell, cells, sheet, label, rate }];
   });
