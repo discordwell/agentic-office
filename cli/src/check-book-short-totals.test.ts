@@ -41,6 +41,18 @@ describe("ao check on totals that leave out a row of their list", () => {
     expect(await totals(book(5, sums(2, 5), (k) => `Plot ${k + 1}`), book(5, sums(2, 5)))).toEqual([]);
   });
 
+  it("says nothing of one that was given another label with its range", async () => {
+    const hives = (label: string, first: number, last = 7): string => {
+      const s = new XSheet("Hives");
+      s.line(1, 1, [{ v: "Hive" }, { v: "Honey (kg)" }]);
+      ["Tern", "Alder", "Heron", "Kelpie", "Osprey", "Teal"].forEach((v, k) => s.line(k + 2, 1, [{ v }, { v: 31 - 3 * k }]));
+      s.line(9, 1, [{ v: label }, { f: `AVERAGE(B${first}:B${last})`, v: 20 }]);
+      return bookFile("Hives.xlsx", [s]);
+    };
+    expect(await totals(hives("Average of the three best", 2, 4), hives("Average", 2))).toEqual([]);
+    expect(await totals(hives("Average", 5), hives("Average", 2))).toEqual([expect.stringContaining("B9: totals B5:B7 and leaves out rows 2 to 4, which it counted before")]);
+  });
+
   it("names one on another sheet than its list, whose rows moved down", async () => {
     const made = (first: number, total: string): string => {
       const [list, sum] = [new XSheet("Baling"), new XSheet("Sums")];

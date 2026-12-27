@@ -1,7 +1,7 @@
 // Totals that leave out a row of their own list: one a change made to count fewer rows than it did, one that counts fewer
 // than the others of its row, and one a save would name (ao/xlsx/part-totals.ts), as where a script wrote a row under
 // what it added up first. The figure looks right, and nothing on the sheet shows that it is not.
-import { rowsNow, saysTotal, sheetsNow, stuckCells, type Finding } from "@agentic-office/service/ao/check";
+import { rowsNow, saysTotal, sheetsNow, stuckCells, wordsBeside, type Finding } from "@agentic-office/service/ao/check";
 import { leavesFigures, shortTotals } from "@agentic-office/service/ao/xlsx";
 import { isFilled } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
@@ -24,6 +24,8 @@ interface Short {
   readonly takes: Area;
   readonly rows: Rows;
   readonly why: Why;
+  /** Whether it had another label when it took more rows: "Total" then, and "Best five" now. */
+  readonly renamed?: boolean;
 }
 export interface Total {
   readonly cell: CellModel;
@@ -66,7 +68,7 @@ function fewerThanBefore(was: WorkbookModel, now: WorkbookModel, sheets: Readonl
       if (had === null || has === null || had.name !== has.name || sheets.get(had.on) !== has.on || had.takes.left !== has.takes.left || had.takes.right !== has.takes.right) return [];
       const [top, bottom] = [rowIn(had.on, had.takes.top), rowIn(had.on, had.takes.bottom)];
       if (top === undefined || bottom === undefined || !partOf(has.takes, { top, bottom }) || headOf(old, c.at) !== headOf(sheet, has.cell.at)) return [];
-      return [{ sheet, cell: has.cell, on: has.on, takes: has.takes, rows: { top, bottom }, why: "before" }];
+      return [{ sheet, cell: has.cell, on: has.on, takes: has.takes, rows: { top, bottom }, why: "before", renamed: wordsBeside(old, c.at) !== wordsBeside(sheet, has.cell.at) }];
     }),
   );
 }
@@ -191,6 +193,7 @@ export function shortSums({ was, now }: BookLook): Finding[] {
   const late = (t: Short): boolean => was !== null && leftOut(t).top === leftOut(t).bottom;
   const found = alone(now.model).filter((t) => t.why !== "begins" || late(t));
   if (before.length + found.length === 0) return [];
+  const renamed = new Set(before.filter((t) => t.renamed).map((t) => t.cell));
   const had = was === null || found.length === 0 ? [] : alone(was.model);
   const stuck = was === null ? new Set<CellModel>() : stuckCells(was, now);
   const olds = new Map([...sheets].map(([old, sheet]) => [sheet, old] as const));
@@ -202,7 +205,7 @@ export function shortSums({ was, now }: BookLook): Finding[] {
     const put = Array.from({ length: bottom - top + 1 }, (_, k) => top + k).some((r) => !stood.has(r));
     return !put && !had.some((h) => h.sheet === old && h.cell.at.col === t.cell.at.col && (rowIn(old, h.cell.at.row) ?? t.cell.at.row) === t.cell.at.row);
   });
-  const each = [...new Map([...fresh.toReversed(), ...before.toReversed()].map((t) => [t.cell, t] as const)).values()].filter((t) => !stuck.has(t.cell));
+  const each = [...new Map([...fresh.toReversed(), ...before.toReversed()].map((t) => [t.cell, t] as const)).values()].filter((t) => !stuck.has(t.cell) && !renamed.has(t.cell));
   return [...Map.groupBy(each.toSorted((a, b) => a.cell.at.row - b.cell.at.row || a.cell.at.col - b.cell.at.col), (t) =>
     [t.sheet.key, t.cell.at.row, t.on.key, t.takes.top, t.takes.bottom, t.rows.top, t.rows.bottom, t.why].join("|"),
   ).values()].flatMap((of) => finding(now.model, of));

@@ -70,6 +70,11 @@ describe("ao check on totals along a row", () => {
     ]);
   });
 
+  it("says nothing of one that was given another heading with its range", async () => {
+    expect(await said(book({ total: "Since February", sum: (r) => `SUM(C${r}:E${r})` }), book())).toEqual([]);
+    expect(await said(book({ sum: (r) => `SUM(C${r}:E${r})` }), book())).toEqual([expect.stringContaining('F2 to F5: total columns C to E and leave out column B, "Jan", which they counted before')]);
+  });
+
   it("says nothing of a total of a part of the year, of a chart of a set time, or of what the old file left out", async () => {
     const short = { sum: (r: number) => `SUM(B${r}:E${r})`, drawn: "B:E" };
     for (const total of ["Q1", "Total to Apr", "Last 4 months"]) {

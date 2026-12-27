@@ -77,6 +77,7 @@ function fewerThanBefore(was: WorkbookModel, old: SheetModel, now: WorkbookModel
     const out = takes.left === left ? { left: takes.right + 1, right } : { left, right: takes.left - 1 };
     const from = new Map([...cols].map(([o, n]) => [n, o] as const));
     const [top, before] = [(c: number) => topOf(sheet, c, at.row), (c: number) => topOf(old, from.get(c) ?? 0, had.cell.at.row)];
+    if (wordsOf(top(at.col)) !== wordsOf(before(at.col))) return [];
     if (!isAny(out, (c) => holdsFigure(sheet.cells.get(at.row, c))) || isAny(out, (c) => JSON.stringify(top(c)?.input) !== JSON.stringify(before(c)?.input))) return [];
     return [{ cell: has.cell, takes, out, heads: [wordsOf(top(out.left)), wordsOf(top(out.right))], why: "before" }];
   });
