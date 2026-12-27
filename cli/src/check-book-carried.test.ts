@@ -120,6 +120,18 @@ it("counts a note as gone with the column it hung on, and names one whose column
   expect(await said(sheet("Boats ashore", rows), noted("Boats", "C1"))).toEqual(['- sheet "Boats ashore": the note "Ask before the haul-out (C1)" at C1 is gone.']);
 });
 
+it("names no note as gone that said itself when it was to go, and still one that asks for something else to be removed", async () => {
+  const rows: XCell[][] = [texts("Boat", "Paint", "Sail"), texts("Teal", "white", "tan"), texts("Wigeon", "black", "cream"), texts("Pochard", "green", "red")];
+  const noted = (text: string): XSheet => {
+    const s = sheet("Boats", rows);
+    s.notes.push({ ref: "B3", author: "Yard", text });
+    return s;
+  };
+  expect(await said(sheet("Boats", rows), noted("The yard has yet to weigh the tin. Remove after the haul-out."))).toEqual([]);
+  expect(await said(sheet("Boats", rows), noted("Delete this note once the tin is in."))).toEqual([]);
+  expect(await said(sheet("Boats", rows), noted("Remove it, then paint anew."))).toEqual(['- sheet "Boats": the note "Remove it, then paint anew." at B3 is gone.']);
+});
+
 /** What the check says of a workbook of these sheets, each numbered by its place, as a script's library numbers them anew. */
 async function saidOf(now: readonly XSheet[], old: readonly XSheet[]): Promise<string[]> {
   const { text } = await runAo(["check", bookFile("Quay.xlsx", [...now]), "--against", bookFile("Quay, as it was.xlsx", [...old])], { PATH: "" });

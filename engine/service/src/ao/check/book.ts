@@ -105,6 +105,9 @@ const inACell = (t: Thing, now: BookRead): boolean => {
   return isNote(t) && words !== "" && now.model.sheets.some((s) => [...valuesOf(s)].some((v) => v.includes(words)));
 };
 
+/** A note that says itself when it is to go: "Remove after the haul-out", "Delete this note once the tin is in". */
+const TO_GO = /\b(?:remove|delete|take out) (?:this (?:note|comment)\b|(?:it )?(?:next|after|once|when|before)\b)/iu;
+
 /** How many of an area's cells others hold, no two of which share one. */
 const shared = (a: Area, others: readonly Area[]): number =>
   others.reduce((n, o) => n + Math.max(0, Math.min(a.bottom, o.bottom) - Math.max(a.top, o.top) + 1) * Math.max(0, Math.min(a.right, o.right) - Math.max(a.left, o.left) + 1), 0);
@@ -122,7 +125,7 @@ function gone(was: BookRead, now: BookRead, x: Sheets, joined: boolean): Finding
   const lost = goneFrom(bookHolding(was), bookHolding(now, (s) => oldName.get(s) ?? s.name));
   const made = new Set(madeNotes(lost, now, still));
   const wide = new Set([...still].flatMap(([s, to]) => (asWide(s, to) ? [`sheet "${s.name}"`] : [])));
-  const left = lost.filter((t) => !made.has(t) && !wentWithColumn(t, x) && !inACell(t, now) && !offersOthers(t, x) && !(t.kind === "widths" && wide.has(t.home)) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
+  const left = lost.filter((t) => !made.has(t) && !wentWithColumn(t, x) && !inACell(t, now) && !(isNote(t) && TO_GO.test(t.words)) && !offersOthers(t, x) && !(t.kind === "widths" && wide.has(t.home)) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
   // Told under the name the sheet has now, which is the one a reader finds.
   const names = new Map<string, string>([...still].map(([s, to]) => [`sheet "${s.name}"`, `sheet "${to.name}"`]));
   const named = (ts: readonly Thing[]): Thing[] => ts.map((t) => ({ ...t, home: names.get(t.home) ?? t.home }));
