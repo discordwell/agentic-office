@@ -267,6 +267,14 @@ describe("ao check on a Word file against the file as it was", () => {
     );
   });
 
+  it("tells where else such a total stands, as it stood there before", async () => {
+    const plan = (roof: string, more = ""): string =>
+      wordFile("Roof.docx", para("The works come to £67,600 in all, as the table shows.") + table(["Part", "Cost"], ["Scaffold", "£9,600"], ["Roof", roof], ["Total", "£67,600"]) + para(`The barn is worth £167,600${more}.`));
+    expect(await findings(plan("£61,400", " and the shed £67,600"), plan("£58,000"))).toContain(
+      `- a table's row ("Total | £67,600"): "£67,600" was the sum of the rows above it and no longer is: they add up to £71,000; "£67,600" stands in the text ("The works come to £67,600 in all, as the table shows.") too. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.`,
+    );
+  });
+
   it("tells of a sum that no label calls one, once its own rows no longer make it", async () => {
     const rows = [["", "2031", "2030"], ["Entry fees", "1,410.00", "1,655.00"], ["Raffle", "742.40", "548.90"], ["Taken in", "2,152.40", "2,203.90"], ["Hall hire", "1,740.00", "1,320.00"], ["Prizes", "684.20", "611.40"], ["Printing", "75.20", "0.00"]];
     const book = (spent: readonly string[], hall = "1,740.00"): string => wordFile("Fair.docx", table(...rows.map((r) => (r[0] === "Hall hire" ? [r[0], hall, "1,320.00"] : r)), ["Spent", ...spent]));

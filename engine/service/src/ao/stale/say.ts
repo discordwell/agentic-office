@@ -166,13 +166,28 @@ const GIVEN = "Put right the one that is wrong, or, if these figures were given 
 
 const capital = (s: string): string => s.slice(0, 1).toUpperCase() + s.slice(1);
 
-function sumUntrue({ place, column, shows, adds, rows: [first, last], isPart, figures }: Unsummed): Untrue {
+/** Places that give a total again which one line names. */
+const AGAIN = 2;
+/** Where else a long total stood before and stands still, as "the sum of the values in Schedule 1": whoever puts one right has to know of the others. */
+function againIn({ place, shows }: Pick<Unsummed, "place" | "shows">, { before, after }: Both): string {
+  if (digitsOf(shows).length < LONG) return "";
+  const whole = (p: Place): number => {
+    for (let at = p.text.indexOf(shows); at >= 0; at = p.text.indexOf(shows, at + 1)) if (!/[\d.,]/u.test(p.text[at - 1] ?? "") && !/^[.,]?\d/u.test(p.text.slice(at + shows.length))) return at;
+    return -1;
+  };
+  const had = new Set(before.filter((p) => whole(p) >= 0).map((p) => p.id));
+  const all = after.filter((p) => p.id !== place.id && p.lineless !== true && had.has(p.id) && whole(p) >= 0);
+  const more = all.length - AGAIN;
+  return all.length === 0 ? "" : `; "${shows}" stands in ${listed([...all.slice(0, AGAIN).map((p) => where({ place: p, at: whole(p), text: shows })), ...(more > 0 ? [plural(more, "more place")] : [])])} too`;
+}
+
+function sumUntrue({ place, column, shows, adds, rows: [first, last], isPart, figures }: Unsummed, words: Both): Untrue {
   const at = where({ place, at: place.text.lastIndexOf(shows), text: shows }, column);
   const [top, end] = [atCell(first, column), atCell(last, column)];
   // Rows no reader can tell apart by their place are named by what they are called, where they are not all above the total.
   const [from, to] = isPart && top === end ? [labelIn(first), labelIn(last)].map((l) => `"${l.trim()}"`) : [top, end];
   const rows = from === to ? "the rows above it" : `the rows from ${from} to ${to}`;
-  const was = `was the sum of ${rows} and no longer is: they add up to ${adds}`;
+  const was = `was the sum of ${rows} and no longer is: they add up to ${adds}${againIn({ place, shows }, words)}`;
   return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.`, figures, apart: [shows, adds] };
 }
 
@@ -648,7 +663,7 @@ export function untrueIn(
     ...outOfReach(before, after, rows).map(reachUntrue),
     ...cited,
     ...of,
-    ...unsummed.map(sumUntrue),
+    ...unsummed.map((u) => sumUntrue(u, { before, after })),
     ...underTotals(rows.before, rows.after).map(underUntrue),
     ...unleft.map(leftUntrue),
     ...unsharedIn(rows.before, rows.after, changes).map(unsharedUntrue),
