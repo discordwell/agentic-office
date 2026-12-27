@@ -11,6 +11,7 @@ import { undrawnIn, type Undrawn } from "./drawn.ts";
 import { unleftIn, type Unleft } from "./less.ts";
 import { minutesOff, type MinuteOff } from "./minutes.ts";
 import { halfMoved, underOldHead } from "./moved-on.ts";
+import { misconvertedIn, type Misconverted } from "./misconverted.ts";
 import { misnamedIn, versionsApart, type FileNames, type Misnamed, type VersionsApart } from "./named.ts";
 import { figuresIn, isShort } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
@@ -278,6 +279,11 @@ function minuteUntrue({ place, kind, at: from, shows, seen }: MinuteOff): Untrue
   return { key: `minutes ${kind} ${place.id} ${shows}`, at, seen, fix: GIVEN_SO, rank: 1, line: `${at}: ${seen}. ${GIVEN_SO}.` };
 }
 const GIVEN_SO = "Put it right, or, if it was given so, leave it and name this in your reply";
+function misconvertedUntrue({ place, at: from, shows, from: of, makes, had }: Misconverted): Untrue {
+  const at = where({ place, at: from, text: shows });
+  const [seen, fix] = [`it says "${shows}"${had ? ", as it did before" : ""}, and ${of} is ${makes}`, "Put it right, with what is worked out from it, or name it in your reply"];
+  return { key: `misconverted ${shows}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
+}
 const WAY = "Put right the word or the figure, whichever is wrong";
 function wayUntrue({ place, at: from, shows, seen }: WrongWay): Untrue {
   const at = where({ place, at: from, text: shows });
@@ -723,6 +729,7 @@ export function untrueIn(
     ...leavesIn(before, after).filter((l) => !unsaid.some((u) => u.place.id === l.place.id)).map(leavesUntrue),
     ...[unkeyedIn(before, after)].flatMap((k) => (k === null ? [] : [keyUntrue(k)])),
     ...outOfReach(before, after, rows).map(reachUntrue),
+    ...misconvertedIn(before, after).filter((m) => !unsaid.some((u) => sameSentence(u, m))).map(misconvertedUntrue),
     ...wrongWays(before, after, blocks).map(wayUntrue),
     ...(rows.before === before ? minutesOff(before, after) : []).map(minuteUntrue),
     ...cited,

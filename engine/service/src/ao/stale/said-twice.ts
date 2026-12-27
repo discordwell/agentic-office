@@ -30,7 +30,7 @@ export interface Untwice {
 }
 
 const near = (a: number, b: number, by: number): boolean => Math.abs(a - b) <= by + 1e-9;
-const plain = (n: number, digits: number): string => String(Math.round(n * 10 ** digits) / 10 ** digits);
+export const plain = (n: number, digits: number): string => String(Math.round(n * 10 ** digits) / 10 ** digits);
 /** An amount in the form of another, its pence only where it has any; one in millions in as few decimals as give it. */
 export const money = (n: number, like: string): string =>
   digitsLike(figuresIn(like).some(isShort) ? String(Number(n.toFixed(3))) : n.toFixed(2).replace(/\.00$/u, ""), like, ",");
@@ -106,7 +106,7 @@ export const measuresIn = (text: string): Measure[] =>
     return unit === undefined ? [] : [{ text: m[0], at: m.index, n: Number(n), digits: n.split(".")[1]?.length ?? 0, unit, name: m[0].slice((m.groups?.["n"] ?? "").length) }];
   });
 /** A measure in the unit of another, in each of the ways these units have. */
-function turned({ n, unit: [of, by] }: Measure, { unit: [, to] }: Measure): number[] {
+export function turned({ n, unit: [of, by] }: Measure, { unit: [, to] }: Measure): number[] {
   if (of === "heat") return by[0] === to[0] ? [n] : [by[0] === 1 ? n * 1.8 + 32 : (n - 32) / 1.8];
   return by.flatMap((a) => to.map((b) => (n * a) / b));
 }
