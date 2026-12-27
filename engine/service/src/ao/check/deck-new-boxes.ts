@@ -1,5 +1,6 @@
 // A box put on a slide, or moved there, that misses its place or its look by what a script reckons wrongly: a little out
-// of the line of its row, past the slide's edge, or in the theme's own colour where the boxes like it have another.
+// of the line of its row, past the slide's edge, or in the theme's own colour where the boxes like it have another. And one
+// that stood beside its slide, where nobody sees it, and has other words now.
 import type { DeckModel, PieceModel, SlideModel } from "../../core/pml/index.ts";
 import { boxesOn, filled, isNew, named } from "./deck-beside.ts";
 import { pieceWords, slideName } from "./deck-things.ts";
@@ -42,6 +43,9 @@ function pastEdge({ size }: DeckModel, p: PieceModel): { readonly by: number; re
   return by <= EDGE || !filled(p) || b.w >= size.cx || b.h >= size.cy ? null : { by, edge };
 }
 
+/** Whether a box has nothing on the slide. */
+const isOff = ({ size }: DeckModel, { box: b }: PieceModel): boolean => b.x >= size.cx || b.y >= size.cy || b.x + b.w <= 0 || b.y + b.h <= 0;
+
 const isOwn = ({ fill }: PieceModel): boolean => typeof fill === "object";
 
 /** `before`: the old deck's slide each of the new one's is; undefined for a new slide. */
@@ -59,7 +63,13 @@ export function boxesAstray(now: DeckModel, before: (s: SlideModel) => SlideMode
       return o !== undefined && inPlace(o, p);
     };
     const stood = boxes.filter(stays);
-    return boxes.filter((p) => !stays(p)).flatMap((p): Finding[] => {
+    // Words that the change wrote where the deck keeps a box beside its slide.
+    const unseen = s.pieces.filter((p) => boxes.includes(p) && isOff(now, p)).flatMap((p): Finding[] => {
+      const [old, words] = [oldOf(p), pieceWords(p)];
+      if (old === undefined || !isOff(now, old) || pieceWords(old) === words) return [];
+      return [{ key: `unseen ${at} ${words}`, at, seen: `the box "${cut(words, 40)}", whose words were changed, stands wholly off the slide: no viewer sees it, and whoever gets the file reads it`, fix: "Take it out, or name it in your reply", rank: 2 }];
+    });
+    const astray = boxes.filter((p) => !stays(p)).flatMap((p): Finding[] => {
       const words = pieceWords(p);
       const name = `${fresh(p) ? "the new box" : "the box"} "${cut(words, 32)}"`;
       const line = outOfLine(p, stood);
@@ -79,5 +89,6 @@ export function boxesAstray(now: DeckModel, before: (s: SlideModel) => SlideMode
           : []),
       ];
     });
+    return [...unseen, ...astray];
   });
 }

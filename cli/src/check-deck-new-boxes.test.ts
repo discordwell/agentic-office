@@ -62,3 +62,12 @@ it("names a new box in the theme's own colour among boxes that have one of their
   ]);
   expect(await said(deck(SLIP, STORE, LAMPS, card("Keys", [0.8, 4.9])))).toEqual([]);
 });
+
+it("names a box beside the slide whose words were changed, and not one that was left as it was", async () => {
+  const aside = (words: string): GPiece => ({ ...card(words, [-4, 2.5], false), name: "Aside" });
+  const old = deck(SLIP, STORE, aside("Ask Tove about the dues"));
+  expect(await said(deck(SLIP, STORE, aside("Ask Marta about the dues")), old)).toEqual([
+    '- slide 1 "Who does what": the box "Ask Marta about the dues", whose words were changed, stands wholly off the slide: no viewer sees it, and whoever gets the file reads it. Take it out, or name it in your reply.',
+  ]);
+  expect(await said(deck(card("Ramp", [0.8, 2.5]), STORE, aside("Ask Tove about the dues")), old)).toEqual([]);
+});
