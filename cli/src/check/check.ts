@@ -115,6 +115,8 @@ export function answerOf(name: string, against: Against | null, kind: FileKind, 
   const file = `${name}${against === null ? "" : ` against ${against.said}`}`;
   if (found.length > 0) return said(1, ...stored, `${file}, the worst first:`, ...findingLines(found), ...(against === null || against.own ? [] : [MAYBE_OTHERS]), ...late);
   if (late.length > 0) return said(1, ...stored, `${file}: nothing to mend found in what was checked.`, ...late);
+  // As after a script that failed before it saved.
+  if (against?.left === true && against.same === true) return said(0, ...stored, `${file}: nothing in it has changed since your last answer.`);
   if (against?.left === true) return said(0, ...stored, `${file}: nothing to mend found in what changed since your last answer.${against.told === true ? " What was open then is not named again." : ""}`);
   if (against?.same === true) return said(0, ...stored, `${file}: the two files are the same, so there is no change to check.`);
   return said(0, ...stored, `${file}: nothing to mend found.`);

@@ -142,6 +142,9 @@ describe("a request's documents, held against their copies when its turn ends", 
     const said = ": nothing to mend found in what changed since your last answer. What was open then is not named again.";
     expect(await runAo(["check", file, "--against", mine], env)).toEqual({ exit: 0, text: `Lettings.docx against before.docx${said}` });
     expect(await runAo(["check", file], env)).toEqual({ exit: 0, text: `Lettings.docx against the file as it was when this request came${said}` });
+    // As after a script that failed before it saved.
+    copyFileSync(mine, file);
+    expect((await runAo(["check", file, "--against", mine], env)).text).toBe("Lettings.docx against before.docx: nothing in it has changed since your last answer.");
     // A document that no turn of the session has changed yet is held against what the person gave.
     write(join(work, "Notice.docx"), FIRST + LAST);
     request("Now the notice.");
