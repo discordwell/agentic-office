@@ -57,6 +57,24 @@ const putBack = (notes: readonly FolderNote[], lineOf: LineOfAnchor): Restored[]
       n.note === "attach_restored" && (n.gone === undefined || lineOf(n.gone) !== null),
   );
 
+/** The words of a pending insertion's ↳ line; null for another line. */
+const insertedIn = (line: string | null): string | null => /^↳ your pending insertion, [^:]*: "(.*)"$/u.exec(line?.trim() ?? "")?.[1] ?? null;
+
+/**
+ * The report without the ↳ lines of the agent's own insertions whose words it typed over there and in the text alike:
+ * the save wrote them. `was` and `now`: how often the file held an insertion of these words, before the save and after.
+ */
+export function writtenSo(r: SaveReport, was: (words: string) => number, now: (words: string) => number): SaveReport {
+  if (r.outcome === "refused") return r;
+  const alike = (n: Restored): string => `${n.was ?? ""}\u0000${n.wrote ?? ""}`;
+  const all = Map.groupBy(r.notes.flatMap((n) => (n.note === "attach_restored" ? [n] : [])), alike);
+  const isWritten = (n: Restored): boolean => {
+    const [old, typed, times] = [insertedIn(n.was), insertedIn(n.wrote ?? null), all.get(alike(n))?.length ?? 0];
+    return old !== null && typed !== null && was(old) - now(old) >= times && now(typed) - was(typed) >= times;
+  };
+  return { ...r, notes: r.notes.filter((n) => n.note !== "attach_restored" || !isWritten(n)) };
+}
+
 /**
  * Whether a save that refused no line still left an edit out: a link it left as the line had it, a ↳ line of the
  * agent's own words that it put back, or, where it wrote nothing at all, any line it put back.

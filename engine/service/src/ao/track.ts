@@ -13,6 +13,7 @@ import {
   protectionOf,
   readDocument,
 } from "../core/index.ts";
+import { decodeText } from "../core/xml/index.ts";
 import { OPEN_FORM, protectionSaid } from "../folder/docx/render/protection.ts";
 
 const SETTINGS = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
@@ -43,6 +44,17 @@ export function fileTracks(bytes: Uint8Array): boolean {
 export function holdsRevisions(bytes: Uint8Array): boolean {
   const opened = openPackage(bytes, DEFAULT_LIMITS);
   return opened.ok && REVISION.test(textOf(opened.doc, mainDocumentPart(opened.doc)));
+}
+
+const INSERTED = /<w:ins\b[^>]*(?<!\/)>([^]*?)<\/w:ins>/gu;
+const WORDS = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/gu;
+
+/** How often a file holds a tracked insertion of just these words. */
+export function insertionsOf(bytes: Uint8Array): (words: string) => number {
+  const opened = openPackage(bytes, DEFAULT_LIMITS);
+  const parts = opened.ok ? packageParts(opened.doc).filter((p) => p.contentType?.includes("wordprocessingml") === true).map((p) => textOf(opened.doc, p.name)) : [];
+  const all = Map.groupBy(parts.flatMap((t) => [...t.matchAll(INSERTED)].map((m) => decodeText([...(m[1] ?? "").matchAll(WORDS)].map((w) => w[1] ?? "").join("")))), (words) => words);
+  return (words) => all.get(words)?.length ?? 0;
 }
 
 /** A file's tracked changes, by kind, and its comments and their replies. */

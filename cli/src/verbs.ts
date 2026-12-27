@@ -20,6 +20,7 @@ import {
   drawnLines,
   contentsByHand,
   handHeadings,
+  insertionsOf,
   linesNow,
   LONG_SAVE_LINES,
   mostTaken,
@@ -38,6 +39,7 @@ import {
   trackedOutside,
   trackingSaid,
   uncheckedLines,
+  writtenSo,
   withCites,
 } from "@agentic-office/service/ao";
 import { setAsides } from "@agentic-office/service/core";
@@ -552,12 +554,13 @@ async function saved(
   doing((s) => `${s} s: ${p.name} is being saved.`);
   const call = `ao-save-${host.turns + 1}` as CallId;
   const { result, cited, kept } = await folderSaved(t, now, call, over);
-  const [report] = t.folder.reports();
+  const [made] = t.folder.reports();
   // A partial save's file is written as its turn closes, so the version it wrote is known only after.
   const closed = await t.close([before]);
   const after = t.door.onDisk().version;
   if (after !== before) writeUndos(p, [...readUndos(p), { before, after }]);
-  if (report === undefined) throw new Error(`the save of ${p.name} gave no report`);
+  if (made === undefined) throw new Error(`the save of ${p.name} gave no report`);
+  const report = after === before ? made : writtenSo(made, insertionsOf(was), insertionsOf(new Uint8Array(readFileSync(p.file))));
   if (after !== before && report.outcome !== "refused") keepTables(p, report.kept ?? [], after);
   // The file's own checks run as the turn closes: changes they refuse are not written, though the save made them.
   if (closed.documents.some((d) => d.applied === "failed_checks")) {
