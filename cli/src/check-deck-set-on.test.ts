@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { checkLines } from "./testing/check-lines.ts";
+import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies } from "./testing/files.ts";
 import { smallDeck, titleOf } from "./testing/small-deck.ts";
 
@@ -27,6 +28,16 @@ describe("ao check on pieces set on others", () => {
     const on = (text: string): Uint8Array => deck(card("Skiff", "Skiff", [2, 3, 2.4, 0.8]), words("Mark", text, [4.1, 2.8, 0.8, 0.4], 18));
     expect(await checkLines(on("*"))).toEqual([]);
     expect(await checkLines(on("New"))).toEqual([expect.stringContaining('it runs over the rounded rectangle "Skiff"')]);
+  });
+
+  it("says nothing of a stamp set askew on a card or a star on its corner, and names a stamp over the card's words or one set straight", async () => {
+    const [way, stamp] = [card("Loan", "With a loan", [2, 3, 4, 2.6]), card("Stamp", "Voted down", [3, 5, 2.8, 0.45])] as const;
+    const on = (more: GPiece, rot?: number): Uint8Array =>
+      partsRewritten(deck(way, more), (d) => d.slides.map((x) => x.part), (x) => (rot === undefined ? `${x} ` : x.replace(new RegExp(`(name="${more.name}"[^]*?<a:xfrm)>`, "u"), `$1 rot="${rot * 60_000}">`)));
+    expect(await checkLines(on(stamp, 4))).toEqual([]);
+    expect(await checkLines(on({ ...card("Star", "New", [5.4, 2.5, 1.1, 1.1]), geom: "star10" } as GPiece))).toEqual([]);
+    expect(await checkLines(on(card("Stamp", "Voted down", [2, 3, 2.8, 0.45]), 4))).toEqual([expect.stringContaining('it hides words of the rounded rectangle "With a loan"')]);
+    expect(await checkLines(on(card("Stamp", "Voted down", [3, 5.4, 2.8, 0.45])))).toEqual([expect.stringContaining('"Voted down": it runs')]);
   });
 
   it("says nothing of an arrow that passes the end of a word in a wider box, and names one that runs through the word", async () => {

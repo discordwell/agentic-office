@@ -1,5 +1,6 @@
 // Pieces that stand on others on purpose, or beside words whose box alone they meet: the pictures and groups of a wheel
-// drawn about one middle, a "*" set on a card's corner, an arrow that passes the end of a word in a wider text box.
+// drawn about one middle, a "*" set on a card's corner, an arrow that passes the end of a word in a wider text box, and
+// a stamp, "Voted down", set askew on a card.
 import { joinedOn, stoodOf, type Point } from "@agentic-office/service/core/connect";
 import type { Box } from "@agentic-office/types";
 import { pairOf } from "../deck/overlaps.ts";
@@ -30,8 +31,14 @@ const wordsOf = ([p]: Placed): string => (p.text?.paragraphs ?? []).flatMap((x) 
 /** A mark such as "*" or "†", which is set on the corner of what it marks. */
 const isSign = (p: Placed): boolean => /^[^\p{L}\p{N}\s]{1,2}$/u.test(wordsOf(p));
 
+/** A filled shape with words that is turned a little, or a star: nobody sets one so by mistake. */
+const isStamp = (p: Placed): boolean => p[0].kind === "shape" && p[2]?.opaque === true && wordsOf(p) !== "" && (p[2].turned || /^(?:star|irregularSeal)/u.test(p[0].geometry ?? ""));
+
 function onPurpose(s: Slide, f: StillFault, two: readonly Placed[]): boolean {
-  if (two.some(isSign)) return f.seen.startsWith("it runs over ");
+  const isClear = f.seen.startsWith("it runs over ");
+  if (two.some(isSign)) return isClear;
+  const [, front] = two;
+  if (isClear && front !== undefined && isStamp(front)) return true;
   if (!two.some(([p]) => p.kind === "group" || p.kind === "picture")) return false;
   const wheel = wheelOn(s);
   return wheel !== null && two.every(([p]) => apart(centre(p.box), wheel.at) <= wheel.reach);
@@ -58,6 +65,8 @@ const ownOf = (f: StillFault): string => f.key.split(">")[0] ?? "";
 export function isSetOn(s: Slide, f: StillFault): boolean {
   const through = throughOf(f);
   if (through.length > 0) return through.every((a) => passes(s, placed(s, ownOf(f)), placed(s, a)));
-  const two = (pairOf(f.key)?.of ?? "").split(" ").flatMap((a) => { const p = placed(s, a); return p === undefined ? [] : [p]; });
+  const of = (pairOf(f.key)?.of ?? "").split(" ").map((a) => placed(s, a));
+  // The one behind first.
+  const two = s.fit.all.filter((p) => of.includes(p));
   return two.length === 2 && onPurpose(s, f, two);
 }
