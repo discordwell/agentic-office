@@ -63,6 +63,17 @@ describe("ao check on days shown as their numbers", () => {
     expect(await rawDays(least("MAX(Baling!B2:B5)*MIN(Baling!C2:C5)/295", 46_221))).toEqual([]);
   });
 
+  it("takes a column of so much a day for amounts, and one headed by the day for days", async () => {
+    const water = (head: string): string => {
+      const s = new XSheet("Water");
+      s.line(1, 1, [{ v: "Tap" }, { v: head }]);
+      for (const [k, v] of [41_200, 43_850, 39_900, 44_100].entries()) s.line(k + 2, 1, [{ v: `Tap ${k + 1}` }, { v }]);
+      return bookFile("Water.xlsx", [s]);
+    };
+    for (const head of ["Loads per day", "Loads a day", "Loads/day"]) expect(await rawDays(water(head)), head).toEqual([]);
+    for (const head of ["Day", "Last day"]) expect(await rawDays(water(head)), head).toEqual([expect.stringContaining('sheet "Water", B2 to B5: show days as the numbers')]);
+  });
+
   it("says nothing of an amount among a few dates", async () => {
     const s = new XSheet("Baling");
     for (const [k, [name, cell]] of ([["Cut from", day(46_200)], ["Cut to", day(46_260)], ["Bales", { v: 46_210 }]] as const).entries()) s.line(k + 1, 1, [{ v: name }, cell]);

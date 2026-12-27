@@ -20,7 +20,8 @@ const HEADED = 3;
 const DAYS = 4;
 /** Cells whose day is given. */
 const NAMED = 6;
-const HEADING = /^(?:.*[^\p{L}])?(?:date|day|datum|fecha|dato)$|^date\P{L}/iu;
+/** "Day" and "Due date", and not "Loads per day". */
+const HEADING = /^(?:.*[^\p{L}])?(?<!(?<!\p{L})(?:per|a|each|every) |\/ ?)(?:date|day|datum|fecha|dato)$|^date\P{L}/iu;
 
 /** What stands before a cell that holds one day, "Date" or "Due date:". */
 const LABEL = /^(?:.*[^\p{L}])?(?:date|datum|fecha|dato)\s*:?\s*$/iu;
