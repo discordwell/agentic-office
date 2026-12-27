@@ -125,7 +125,11 @@ interface Rule {
   readonly formulas: readonly string[];
   readonly dxf: number | null;
   readonly priority: number;
+  readonly operator: string | null;
+  readonly fills: boolean;
 }
+
+const fillsBy = (dxf: number | null, dxfs: readonly DxfFacts[]): boolean => dxf !== null && dxfs[dxf]?.fill != null;
 
 type Words = (t: XmlTokens, r: number, f: readonly string[]) => string;
 
@@ -191,6 +195,8 @@ export function mainConditional(
     formulas: kids(t, r, "formula").map((f) => textContent(t, f)),
     dxf: int(attr(t, r, "dxfId")),
     priority: int(attr(t, r, "priority")) ?? 0,
+    operator: attr(t, r, "operator") ?? null,
+    fills: fillsBy(int(attr(t, r, "dxfId")), dxfs),
   }));
   return {
     at: sqrefOf(attr(t, cf, "sqref")).map((a) => onSheet(sheet, a)),
@@ -215,6 +221,8 @@ function x14Conditional(
       formulas: kids(t, r, "f", XM).map((f) => textContent(t, f)),
       dxf: int(attr(t, r, "dxfId")),
       priority: int(attr(t, r, "priority")) ?? 0,
+      operator: attr(t, r, "operator") ?? null,
+      fills: fillsBy(int(attr(t, r, "dxfId")), dxfs),
     }));
     return {
       at: sqrefOf(xmSqref(t, cf)).map((a) => onSheet(sheet, a)),

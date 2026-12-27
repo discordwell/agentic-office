@@ -382,6 +382,10 @@ export interface ConditionalFormat {
     readonly formulas: readonly string[];
     readonly dxf: number | null;
     readonly priority: number;
+    /** What a cellIs rule holds its cells against its formula by, "greaterThan". */
+    readonly operator: string | null;
+    /** Whether its look gives the cell a fill. */
+    readonly fills: boolean;
   }[];
   readonly from: "main" | "x14";
   /** "value > 0.1", "when F5>0.1", "color scale". */
