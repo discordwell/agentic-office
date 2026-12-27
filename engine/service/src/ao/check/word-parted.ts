@@ -3,6 +3,7 @@
 // it there. Only new paragraphs part them: what was moved, or a new line that leads in itself, may be meant.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { WBlock } from "../../core/index.ts";
+import { isAside } from "./asides.ts";
 import { cut, type Finding } from "./things.ts";
 import { pairedParas, wordRead, type TextPara, type WordRead } from "./word-read.ts";
 import { tokensOf } from "./word-tokens.ts";
@@ -13,6 +14,11 @@ const FEW = 3;
 const SHORT = 30;
 const CAPTION = /^(?:table|figure|fig\.|chart|photo|picture|map|tabelle|abbildung|abb\.|tableau|tabla|figura|tabell|figur|tabel|afbeelding|tabela)\s+\d/iu;
 const STYLED = /caption|beschriftung|légende|bildetekst|epígrafe/iu;
+
+/** What the figures of a table are, as its caption goes on to say: "All times in hours", "Mean of three tests". */
+const TELLS = /^(?:all \p{L}+ (?:are )?(?:given )?in|(?:figures|values|amounts|prices|times|sizes|numbers|shares|costs) (?:are )?(?:given )?in|in (?:thousands|millions|per ?cent|(?=[\p{Sc}%]))|(?:means?|averages?|medians?|sums?|totals?) (?:of|for|over))(?!\p{L})/iu;
+const NOTE = 10;
+const isNote = (p: TextPara): boolean => isAside(p.said) || (TELLS.test(p.said) && p.said.split(" ").length <= NOTE);
 
 /** A paragraph of the text or a table of it, no empty line among them. */
 interface Unit {
@@ -83,7 +89,7 @@ export function partedFrom(was: OpenDocument, now: OpenDocument): Finding[] {
     const isBy = met !== undefined && met.is === by.is && (by.is === "picture" || met.paras.some((p) => held.has(p)));
     const news = between.flatMap((u) => u.paras);
     const [first] = news;
-    if (!isBy || first === undefined || news.length > FEW || news.some((p) => leadsIn(p) || p.label !== null || p.heading !== null || isCaption(p))) return [];
+    if (!isBy || first === undefined || news.length > FEW || news.some((p) => leadsIn(p) || p.label !== null || p.heading !== null || isCaption(p)) || (kind === "caption" && by.is === "table" && news.length === 1 && isNote(first))) return [];
     const words = `"${cut(way === 1 ? first.said : (news.at(-1)?.said ?? ""))}"`;
     const those = news.length === 1 ? "a new line parts" : `${news.length} new lines part`;
     const them = news.length === 1 ? "it" : "them";

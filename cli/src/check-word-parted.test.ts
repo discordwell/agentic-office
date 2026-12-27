@@ -43,3 +43,8 @@ it("says nothing of new lines beside the two, of a new item, or of one that lead
   expect(await said(report(LEAD, para("Of these the first is the more urgent:"), LIST), report(LEAD, LIST))).toEqual([]);
   expect(await said(report(CAPTION, NOON, TABLE), report(CAPTION, NOON, TABLE))).toEqual([]);
 });
+
+it("says nothing of a short line under a caption that tells what the figures of its table are", async () => {
+  for (const note of ["All depths in metres at low water.", "Mean of three readings at each post.", "In £ a metre.", "Source: own readings, June 2031."]) expect(await said(report(CAPTION, para(note), TABLE), report(CAPTION, TABLE))).toEqual([]);
+  for (const line of ["All posts were painted in June.", "In June the posts were painted."]) expect(await said(report(CAPTION, para(line), TABLE), report(CAPTION, TABLE))).toHaveLength(1);
+});
