@@ -33,7 +33,8 @@ export function daysAsWords({ was, now }: BookLook): Finding[] {
   const known = kept.map((s) => ({ name: s.name, days: daysOf(now.model, s) })).filter((k) => k.days.size >= DIFFERENT);
   return put.flatMap((sheet) => {
     const block = blocksOf(sheet);
-    const texts = sheet.cells.rowNumbers().flatMap((r) => sheet.cells.row(r)).flatMap((cell) => (cell.formula === null && cell.input.kind === "text" && /\d/u.test(cell.input.s) ? [{ cell, words: cell.input.s.trim() }] : []));
+    // A cell whose format is Text holds one on purpose, as a file for another program does.
+    const texts = sheet.cells.rowNumbers().flatMap((r) => sheet.cells.row(r)).flatMap((cell) => (cell.formula === null && cell.input.kind === "text" && /\d/u.test(cell.input.s) && formatKind(codeOf(now.model, cell)) !== "text" ? [{ cell, words: cell.input.s.trim() }] : []));
     const lists = [...Map.groupBy(texts, ({ cell }) => `${cell.at.col} ${block(cell.at.row).join(":")}`).values()].flatMap((col): { readonly cells: readonly CellModel[]; readonly words: string; readonly from: string }[] => {
       const from = known.find((k) => col.every((t) => k.days.has(t.words)));
       const [first] = col;

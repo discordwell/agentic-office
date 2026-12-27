@@ -32,7 +32,8 @@ it("names the days of a new sheet that are texts where another sheet holds them 
   expect(await lines(sheet("Workings", ISO.map((d) => ({ v: `${d} 00:00:00` }))))).toHaveLength(1);
 });
 
-it("says nothing of days that no other sheet holds, of a dozen, or of dates", async () => {
+it("says nothing of days that no other sheet holds, of a dozen, of dates, or of cells in the Text format", async () => {
+  expect(await lines(sheet("Import", ISO.map((v) => ({ v, s: { numFmt: "@" } }))))).toEqual([]);
   expect(await lines(sheet("Plan", ISO.map((d) => ({ v: d.replace("2026", "2027") }))))).toEqual([]);
   expect(await lines(sheet("Workings", ISO.slice(0, 12).map((v) => ({ v }))))).toEqual([]);
   expect(await lines(sheet("Workings", DAYS.map((v) => ({ v, s: { numFmt: "dd/mm/yyyy" } }))))).toEqual([]);
