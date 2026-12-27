@@ -66,7 +66,7 @@ export function toldOnce(d: DrawnDeck, slideAt: (n: number) => Slide | null, fau
     const s = slideAt(Number(/^slide (\d+)/u.exec(place)?.[1] ?? 0));
     const flat = [...new Map(fs.flatMap((f) => flatBox(s, f) ?? []).map((f) => [ownOf(f), f] as const)).values()];
     const isFlat = (f: StillFault): boolean => flat.some((x) => (pairOf(f.key)?.of.split(" ") ?? [ownOf(f)]).includes(ownOf(x)));
-    const seen = fs.filter((f) => !isFlat(f) && (s === null || (!isSetOn(s, f) && (OVERFLOWS.test(f.seen) ? !runsUnseen(d, s, ownOf(f)) && !runsPerhaps(d, s, ownOf(f)) : !boxHolds(s, f, fs)))));
+    const seen = fs.filter((f) => !isFlat(f) && (s === null || (!isSetOn(d, s, f) && (OVERFLOWS.test(f.seen) ? !runsUnseen(d, s, ownOf(f)) && !runsPerhaps(d, s, ownOf(f)) : !boxHolds(s, f, fs)))));
     return [...flat, ...onePerPiece(s, seen).map((f) => pastBand(d, s, pastEdge(d, s, aboveInk(d, s, apart(d, s, withMove(d, s, f))))))];
   });
 }

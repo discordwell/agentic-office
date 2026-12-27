@@ -62,6 +62,18 @@ describe("ao check on pieces set on others", () => {
     for (const at of [[5, 2.6, 6, 3.6], [1.2, 2.2, 5.6, 3.6]] as const) expect(await checkLines(two(at))).toEqual([expect.stringContaining('it runs over the picture "Quay"')]);
   });
 
+  it("says nothing of a word that lies turned behind every slide, and names it where one slide alone has it", async () => {
+    const mark = words("Draft", "DRAFT", [2, 2.6, 7, 1.8], 96);
+    const slides = (...has: readonly boolean[]): Uint8Array =>
+      partsRewritten(
+        smallDeck("Ferry", has.map((is, k) => ({ layout: "Title Only", pieces: [...(is ? [mark] : []), titleOf(`Load ${k + 1}`), card("Skiff", "Skiff", [3, 2.8, 2.4, 1.4])] }))),
+        (d) => d.slides.map((x) => x.part),
+        (x) => `${x.replace(/(name="Draft"[^]*?<a:xfrm)>/u, '$1 rot="-1500000">')} `,
+      );
+    expect(await checkLines(slides(true, true))).toEqual([]);
+    expect((await checkLines(slides(true, false))).join()).toContain('the text box "DRAFT"');
+  });
+
   it("says nothing of an arrow that passes the end of a word in a wider box, and names one that runs through the word", async () => {
     const between = (x: number, text = "by hand"): Uint8Array =>
       deck(card("Quay", "Quay", [x - 1, 2, 2, 0.6]), card("Loft", "Loft", [x - 1, 5, 2, 0.6]), { kind: "connector", name: "Way", from: "Quay", to: "Loft", sites: [2, 0], box: box(x, 2.6, 0, 2.4) }, words("Said", text, [3, 3.6, 3, 0.4]));

@@ -5,7 +5,7 @@ import { joinedOn, stoodOf, type Point } from "@agentic-office/service/core/conn
 import type { Box } from "@agentic-office/types";
 import { bodyWords } from "@agentic-office/service/ao/check";
 import { pairOf } from "../deck/overlaps.ts";
-import type { Placed } from "../deck/drawn.ts";
+import type { DrawnDeck, Placed } from "../deck/drawn.ts";
 import type { StillFault } from "../still-faults.ts";
 import { middle, pointsOf, within } from "./deck-words-crossed.ts";
 import type { Slide } from "./drawn-slide.ts";
@@ -65,6 +65,12 @@ function isInset([p, , e]: Placed, [on, , under]: Placed): boolean {
   return (e.turned && under.turned) || (isIn(e.box, under.box) && 2 * e.box.w <= under.box.w && 2 * e.box.h <= under.box.h);
 }
 
+/** Whether words lie turned behind all else on every slide, as "DRAFT" does. */
+function isWatermark({ deck: { slides } }: DrawnDeck, [p, path, e]: Placed): boolean {
+  const words = bodyWords(p.text);
+  return e?.turned === true && !e.opaque && path.join() === "0" && words !== "" && slides.length > 1 && slides.every(({ pieces: [first] }) => first?.rotation === p.rotation && bodyWords(first.text) === words);
+}
+
 function onPurpose(s: Slide, f: StillFault, two: readonly Placed[]): boolean {
   const isClear = f.seen.startsWith("it runs over ");
   if (two.some(isSign)) return isClear;
@@ -93,11 +99,11 @@ function passes(s: Slide, own: Placed | undefined, on: Placed | undefined): bool
 
 const ownOf = (f: StillFault): string => f.key.split(">")[0] ?? "";
 /** Whether a fault is of two pieces that stand so on purpose, or of an arrow that runs through no word. */
-export function isSetOn(s: Slide, f: StillFault): boolean {
+export function isSetOn(d: DrawnDeck, s: Slide, f: StillFault): boolean {
   const through = throughOf(f);
   if (through.length > 0) return through.every((a) => passes(s, placed(s, ownOf(f)), placed(s, a)));
   const of = (pairOf(f.key)?.of ?? "").split(" ").map((a) => placed(s, a));
   // The one behind first.
   const two = s.fit.all.filter((p) => of.includes(p));
-  return two.length === 2 && onPurpose(s, f, two);
+  return two.length === 2 && (two.some((p) => isWatermark(d, p)) || onPurpose(s, f, two));
 }
