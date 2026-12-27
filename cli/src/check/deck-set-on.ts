@@ -3,6 +3,7 @@
 // a stamp, "Voted down", set askew on a card.
 import { joinedOn, stoodOf, type Point } from "@agentic-office/service/core/connect";
 import type { Box } from "@agentic-office/types";
+import { bodyWords } from "@agentic-office/service/ao/check";
 import { pairOf } from "../deck/overlaps.ts";
 import type { Placed } from "../deck/drawn.ts";
 import type { StillFault } from "../still-faults.ts";
@@ -12,6 +13,8 @@ import type { Slide } from "./drawn-slide.ts";
 const ROUND = new Set(["ellipse", "pie", "blockArc", "arc", "donut", "chord", "flowChartOr", "flowChartConnector", "flowChartSummingJunction"]);
 /** How many round shapes about one middle are a wheel, and how far apart their middles are at the most, 0.05 in. */
 const [RINGS, SAME] = [3, 45_720];
+/** How far the middle of a badge may stand from the edge that it is set on, 0.02 in. */
+const HAIR = 18_288;
 /** Words no longer than this, 0.2 in, are met wherever a line is over them. */
 const SHORT = 182_880;
 
@@ -34,11 +37,18 @@ const isSign = (p: Placed): boolean => /^[^\p{L}\p{N}\s]{1,2}$/u.test(wordsOf(p)
 /** A filled shape with words that is turned a little, or a star: nobody sets one so by mistake. */
 const isStamp = (p: Placed): boolean => p[0].kind === "shape" && p[2]?.opaque === true && wordsOf(p) !== "" && (p[2].turned || /^(?:star|irregularSeal)/u.test(p[0].geometry ?? ""));
 
+/** Whether a filled shape with words stands on the top or the foot of a larger one, half over it to a hair, as a badge does. */
+function isBadge([p, , e]: Placed, [on, , under]: Placed): boolean {
+  if (p.kind !== "shape" || on.kind !== "shape" || e?.opaque !== true || under === undefined || bodyWords(p.text) === "") return false;
+  const [a, b] = [e.box, under.box];
+  return [b.y, b.y + b.h].some((edge) => Math.abs(a.y + a.h / 2 - edge) <= HAIR) && a.x >= b.x && a.x + a.w <= b.x + b.w && 2 * a.h <= b.h;
+}
+
 function onPurpose(s: Slide, f: StillFault, two: readonly Placed[]): boolean {
   const isClear = f.seen.startsWith("it runs over ");
   if (two.some(isSign)) return isClear;
-  const [, front] = two;
-  if (isClear && front !== undefined && isStamp(front)) return true;
+  const [back, front] = two;
+  if (isClear && back !== undefined && front !== undefined && (isStamp(front) || isBadge(front, back))) return true;
   if (!two.some(([p]) => p.kind === "group" || p.kind === "picture")) return false;
   const wheel = wheelOn(s);
   return wheel !== null && two.every(([p]) => apart(centre(p.box), wheel.at) <= wheel.reach);

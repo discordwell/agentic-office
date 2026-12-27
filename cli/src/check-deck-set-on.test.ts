@@ -40,6 +40,12 @@ describe("ao check on pieces set on others", () => {
     expect(await checkLines(on(card("Stamp", "Voted down", [3, 5.4, 2.8, 0.45])))).toEqual([expect.stringContaining('"Voted down": it runs')]);
   });
 
+  it("says nothing of a badge set half over the edge of a card, and names one that is not on its middle", async () => {
+    const high = (h: number): Uint8Array => deck(card("Loan", "", [2, 3, 4, 2.6]), card("Badge", "Our choice", [3, 2.8, 2, h]), words("Said", "With a loan", [2.2, 4, 3, 0.5]));
+    expect(await checkLines(high(0.4))).toEqual([]);
+    expect(await checkLines(high(0.8))).toEqual([expect.stringContaining('"Our choice": it runs')]);
+  });
+
   it("says nothing of an arrow that passes the end of a word in a wider box, and names one that runs through the word", async () => {
     const between = (x: number, text = "by hand"): Uint8Array =>
       deck(card("Quay", "Quay", [x - 1, 2, 2, 0.6]), card("Loft", "Loft", [x - 1, 5, 2, 0.6]), { kind: "connector", name: "Way", from: "Quay", to: "Loft", sites: [2, 0], box: box(x, 2.6, 0, 2.4) }, words("Said", text, [3, 3.6, 3, 0.4]));
