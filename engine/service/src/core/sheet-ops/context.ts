@@ -19,7 +19,9 @@ import {
 } from "@agentic-office/types";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { regionAt, rowLabel } from "../regions/find-hits.ts";
-import { defaultClass, shownCell } from "../regions/shown.ts";
+import { isFilled } from "../regions/grid.ts";
+import { defaultClass, shownCell, shownText } from "../regions/shown.ts";
+import { formatKind } from "../sml/index.ts";
 import type { CellModel, ColumnProfile, Region, SheetModel, WorkbookModel } from "../sml/index.ts";
 import type { CellContent } from "../sheet-write/index.ts";
 import type { StyleWriter } from "../sheet-write/index.ts";
@@ -153,7 +155,20 @@ export function columnAt(model: WorkbookModel, sheet: SheetModel, at: CellAt): C
 }
 
 export function labelOf(model: WorkbookModel, sheet: SheetModel, at: CellAt): string | null {
-  return rowLabel(sheet, regionAt(sheet, model, at.row, at.col), at.row);
+  return dayOf(model, sheet, at) ?? rowLabel(sheet, regionAt(sheet, model, at.row, at.col), at.row);
+}
+
+/** The day or month that the filled cells before this one begin with, an empty one on their left and no words among them: a table by month beside a list, whose words say nothing of it. */
+function dayOf(model: WorkbookModel, sheet: SheetModel, at: CellAt): string | null {
+  let first: CellModel | null = null;
+  for (let col = at.col - 1; col > 0; col--) {
+    const c = sheet.cells.get(at.row, col);
+    if (!isFilled(c)) break;
+    if (c.cached?.kind === "text" || col === 1) return null;
+    first = c;
+  }
+  if (first === null || formatKind(model.styles.xf(first.xf)?.code ?? "General") !== "date") return null;
+  return shownText(first, model).shown;
 }
 
 /** A cell's row label and column header, as a receipt and the card print them beside its address. */
