@@ -40,6 +40,12 @@ function differences({ was, now, amid }: PutIn, file: string | null): string[] {
   ];
 }
 
+/** What a person has done to words that stay as they are: bold or slanted letters to stress them. */
+const STRESS: ReadonlySet<string> = new Set(["bold", "italic"]);
+/** Whether the same words were only stressed, or made black as all that had their colour. */
+const isMeant = ({ was, again }: PutIn, how: readonly string[], colours: ReadonlySet<string>): boolean =>
+  how.every((h) => again && (STRESS.has(h) || (h.startsWith("black, not ") && !colours.has(was.colour))));
+
 /** Whether a whole line was only made larger or smaller. */
 const isResized = ({ was, now, amid, again }: PutIn): boolean =>
   again && !amid && whole(was.font) === whole(now.font) && was.bold === now.bold && was.italic === now.italic && was.colour === now.colour;
@@ -80,10 +86,11 @@ export function otherFace({ was, now, env }: PdfLook): Finding[] {
   const put = was === null ? [] : putIn(was, now).filter((p) => !isResized(p));
   if (put.length === 0) return [];
   const fonts = machineFonts(null, env);
+  const colours = new Set(now.model.pages.flatMap((p) => p.lines.flatMap((l) => l.spans.map((s) => s.color))));
   const odd = put.flatMap((p) => {
     const file = fileOf(fonts, p);
-    const how = differences(p, file).join("; ");
-    return how === "" ? [] : [{ p, how, look: lookSaid(p.was, file) }];
+    const how = differences(p, file);
+    return isMeant(p, how, colours) ? [] : [{ p, how: how.join("; "), look: lookSaid(p.was, file) }];
   });
   return odd.length === 0 ? [] : [oneOf(odd.toSorted((a, b) => countOf(odd, b) - countOf(odd, a)), now.model)];
 }

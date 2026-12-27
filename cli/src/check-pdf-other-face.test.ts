@@ -46,6 +46,21 @@ it.each([
   expect(text.split("\n").filter((l) => l.includes("does not look like"))).toEqual(lines.map((l) => expect.stringMatching(l)));
 });
 
+it("says nothing of words that were only made bold, or headings that were all made black, and names one of two", async () => {
+  const lines = async (was: readonly string[], now: readonly string[]): Promise<string[]> => {
+    const { text } = await runAo(["check", written("Licence, new.pdf", drawnPdf([now])), "--against", written("Licence.pdf", drawnPdf([was]))], {});
+    return text.split("\n").filter((l) => l.includes("not look like"));
+  };
+  const day = (text: string, face: string): string[] => page(words(154, 104, text, face));
+  expect(await lines(day("14 May 2032", "F 10"), day("14 May 2032", "B 10"))).toEqual([]);
+  expect(await lines(day("14 May 2032", "F 10"), day("21 May 2032", "B 10"))).toEqual([expect.stringMatching(/does not look like .*: bold\. Set it as/u)]);
+  expect(await lines(day("14 May 2032", "B 10"), day("14 May 2032", "F 10"))).toEqual([expect.stringMatching(/does not look like .*: not bold\. Set it as/u)]);
+  const heads = (first: string, last: string): string[] => [...day("14 May 2032", "F 10"), ...[first, last].map((ink, k) => `q ${ink} rg ${words(72, 160 + 60 * k, k === 0 ? "What it costs" : "Who may sign", "B 14")} Q`)];
+  const [BLUE, BLACK] = ["0.12 0.23 0.37", "0 0 0"];
+  expect(await lines(heads(BLUE, BLUE), heads(BLACK, BLACK))).toEqual([]);
+  expect(await lines(heads(BLUE, BLUE), heads(BLUE, BLACK))).toEqual([expect.stringMatching(/"Who may sign" does not look like .*: black, not #1f3b5e/u)]);
+});
+
 it("says nothing of words that stand where others stood in a file set anew under a longer text", async () => {
   const RULES = ["Keep the bow line clear of the steps.", "Tell the office before you change berth.", "Take your rubbish home with you.", "Leave the taps as you found them."];
   const guide = (first: readonly string[], shift: number, face = "F 10"): Uint8Array =>

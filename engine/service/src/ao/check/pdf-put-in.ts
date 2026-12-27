@@ -28,7 +28,7 @@ export interface PutIn {
   readonly now: WordLook;
   /** Whether other words of the old line still stand where they did. */
   readonly amid: boolean;
-  /** Whether they are the whole of the words they replaced, said again. */
+  /** Whether they are the words they replaced, said again. */
   readonly again: boolean;
 }
 
@@ -109,9 +109,12 @@ const level = (a: Word, b: Word): boolean => Math.abs(a.look.base - b.look.base)
 /** The share of the narrower of two words that lies over the other, along the line. */
 const over = (a: Word, b: Word): number => (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) / Math.min(a.x1 - a.x0, b.x1 - b.x0);
 
+/** The same word where it went, near a new one's place. */
+const sameThere = (n: Word, gone: readonly Word[]): Word | undefined => gone.find((o) => o.text === n.text && level(o, n) && Math.abs(o.x0 - n.x0) < 3 * n.look.size);
+
 /** The look the words that went from a new word's place all had, and those that stay beside it; null where they part. */
 function lookThere(n: Word, gone: readonly Word[], kept: readonly Word[]): WordLook | null {
-  const same = gone.find((o) => o.text === n.text && level(o, n) && Math.abs(o.x0 - n.x0) < 3 * n.look.size);
+  const same = sameThere(n, gone);
   const there = same === undefined ? gone.filter((o) => level(o, n) && over(o, n) > 0.2) : [same];
   const [first] = there;
   if (first === undefined || n.look.size > LARGER * first.look.size) return null;
@@ -130,19 +133,21 @@ function putInOn(page: PageModel, before: readonly Word[], after: readonly Word[
   const [stood, stands] = [standing(before, after), standing(after, before)];
   if (stood.size < STANDS * before.length) return [];
   const [gone, kept] = [before.filter((w) => !stood.has(w)), after.filter((w) => stands.has(w))];
-  const out: (Omit<PutIn, "again"> & { readonly x1: number })[] = [];
+  const out: (PutIn & { readonly x1: number })[] = [];
   for (const n of after) {
     if (stands.has(n) || !/[\p{L}\p{N}]/u.test(n.text) || after.some((o) => o !== n && level(o, n) && over(o, n) > OVER)) continue;
     const was = lookThere(n, gone, kept);
     if (was === null) continue;
     const amid = kept.some((k) => Math.abs(k.look.base - was.base) < ACROSS);
+    const again = sameThere(n, gone) !== undefined;
     const last = out.at(-1);
     if (last !== undefined && sameLook(last.now, n.look) && sameLook(last.was, was) && n.x0 >= last.x1 && n.x0 - last.x1 < n.look.size)
-      out[out.length - 1] = { ...last, text: `${last.text} ${n.text}`, x1: n.x1 };
-    else out.push({ page, text: n.text, was, now: n.look, amid, x1: n.x1 });
+      out[out.length - 1] = { ...last, text: `${last.text} ${n.text}`, again: last.again && again, x1: n.x1 };
+    else out.push({ page, text: n.text, was, now: n.look, amid, again, x1: n.x1 });
   }
-  const lineAt = ({ base }: WordLook): string => gone.filter((o) => Math.abs(o.look.base - base) < ACROSS).map((o) => o.text).join(" ");
-  return out.map((p) => ({ ...p, again: p.text === lineAt(p.was) }));
+  // Bold figures may be read as parted, "1 4 May", where the line had "14 May".
+  const lineAt = ({ base }: WordLook): string => gone.filter((o) => Math.abs(o.look.base - base) < ACROSS).map((o) => o.text).join("");
+  return out.map((p) => ({ ...p, again: p.again || p.text.replaceAll(" ", "") === lineAt(p.was) }));
 }
 
 /** A line that tells by its place whether a file was set anew has as many letters, and as many of them moved in one that was; one that stands is off by less, in points. */
