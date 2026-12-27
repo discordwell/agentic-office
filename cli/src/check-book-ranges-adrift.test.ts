@@ -103,6 +103,23 @@ describe("a range that stops before its list does", () => {
     expect(await said([noted, sides(until(LAST))], STOPS)).toEqual([]);
   });
 
+  it("is no fault where its heading, its label or its sheet is of the first rows alone, or where the list goes on into another year", async () => {
+    const part = (name: string, head: string, label: string, last = 7): XSheet => {
+      const s = new XSheet(name);
+      s.line(1, 1, [{ v: "Side", s: BOLD }, { v: head, s: BOLD }]);
+      s.line(2, 1, [{ v: label }, { f: `COUNTIF(Punts!$B$2:$B$${last},"North")`, v: 3 }]);
+      return s;
+    };
+    for (const s of [part("First six", "Punts", "North"), part("Sides", "Among the first six", "North"), part("Sides", "Punts", "North, January to March")]) expect(await said([punts(), s], STOPS)).toEqual([]);
+    expect(await said([punts(), part("Sides", "Punts", "North")], STOPS)).toHaveLength(1);
+    // Paid nine days apart, those in rows 2 to 6 in 2031 and the others in 2032.
+    const paid = new XSheet("Punts");
+    paid.line(1, 1, ["Punt", "Side", "Dues", "Paid on"].map((v) => ({ v, s: BOLD })));
+    NAMES.forEach((name, k) => paid.line(k + 2, 1, [{ v: name }, { v: SIDES[k] ?? "" }, { v: DUES[k] ?? 0 }, { v: 48_173 + 9 * k, s: DAY }]));
+    expect(await said([paid, part("Sides", "Punts", "North", 6)], STOPS)).toEqual([]);
+    expect(await said([paid, part("Sides", "Punts", "North", 7)], STOPS)).toHaveLength(1);
+  });
+
   describe("where the last row was left out on purpose", () => {
     const YARDS = ["Tern Yard", "Alder Yard", "Heron Yard"];
     /** What each yard asks, one yard more in `more`; under the list the cheapest of all but the last, which has no slip. */

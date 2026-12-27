@@ -2,14 +2,15 @@
 // list that goes on to row 11. The rows under it are in none of the figures. Where other formulas read those rows, the
 // list is read in parts on purpose, and a range that holds one end and moves the other on with its row counts what there
 // is so far, or what is still to come. A last row of another kind, with a remark where the others have a figure, and one
-// that a formula of the old file stopped above too, are left out on purpose. A plain total under its own list is said by
-// book-short-totals.ts.
+// that a formula of the old file stopped above too, are left out on purpose, and so are the rows after the "First ten"
+// and those of a ledger's next year. A plain total under its own list is said by book-short-totals.ts.
 import { formatA1, type CellAt, type RangeAt } from "@agentic-office/types";
 import { inner, Places } from "../../core/calc/index.ts";
 import { isFilled } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { isTotal } from "./book-list-rows.ts";
 import { callsIn, type Call } from "./book-lookups.ts";
+import { saysPart, wordsBeside, wordsOver, yearsOf } from "./label-says.ts";
 import type { Finding } from "./things.ts";
 
 /** By which argument each function is given the column it goes through. */
@@ -127,11 +128,15 @@ export function partsOfLists(model: WorkbookModel, was: WorkbookModel | null, is
     const { line, c } = first;
     const end = endOf(list, line);
     if (end === line.bottom || !beginsList(list, line)) return [];
+    const here = sheets.get(c.cell.at.sheet);
+    if (here !== undefined && [here.name, wordsBeside(here, c.cell.at), wordsOver(here, c.cell.at)].some(saysPart)) return [];
+    const [read, out] = [yearsOf(model, list, line.bottom), yearsOf(model, list, line.bottom + 1)];
+    if (read.length > 0 && out.length > 0 && !read.some((y) => out.includes(y))) return [];
     const stop = stopOf(first, sheets);
     if (stop !== null && stoppedAt.has(stop)) return [];
     // Another formula that begins further down reads the rest, as one in each row that reads its own row does.
     if ([...(begins.get(`${line.sheet} ${line.left}`) ?? [])].some((top) => top > line.bottom && top <= end)) return [];
-    const on = sheets.get(c.cell.at.sheet)?.name ?? "";
+    const on = here?.name ?? "";
     const cells = [...new Set(own.map((x) => x.c.cell.at))];
     const rows = end === line.bottom + 1 ? `row ${end} is` : `rows ${line.bottom + 1} to ${end} are`;
     const where = line.sheet === c.cell.at.sheet ? "" : ` of "${list.name}"`;
