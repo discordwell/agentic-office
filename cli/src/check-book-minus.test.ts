@@ -34,5 +34,7 @@ it("names the figure with a minus among those in brackets, with the format of th
 it("says nothing of figures in one form, of another unit, or of two forms that stood before", async () => {
   expect(await lines(book(total(BRACKETS)), book(null))).toEqual([]);
   expect(await lines(book(total("0.0%", -0.12)), book(null))).toEqual([]);
+  // A change is told by its sign.
+  expect(await lines(book(total("+$#,##0;-$#,##0")), book(null))).toEqual([]);
   expect(await lines(book(total("$#,##0"), "Pier"), book(total("$#,##0")))).toEqual([]);
 });

@@ -21,6 +21,8 @@ interface Negative {
 function negativeOf(model: WorkbookModel, cell: CellModel): Negative | null {
   const v = cell.input.kind === "number" ? cell.input : cell.cached;
   if (v?.kind !== "number" || v.n >= 0) return null;
+  // "+30" and "-45" show a change, beside whatever the column's other figures are.
+  if (/^(?:\[[^\]]*\])*"?\+/u.test(codeOf(model, cell))) return null;
   const shown = shownText(cell, model).shown.trim();
   const [brackets, minus] = [/^\(.*\)$/u.test(shown), /^[^\d(]*[-−]/u.test(shown)];
   return brackets === minus || !/\d/u.test(shown) ? null : { cell, shown, brackets, unit: shown.replace(/[\s\d.,'’()−-]/gu, "") };
