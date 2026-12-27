@@ -11,6 +11,8 @@ import { WAITS } from "./written-over.ts";
 const [ROUND, LEAST] = [6, 4];
 /** Fewer cells than this make no row of a list. */
 const HELD = 2;
+/** A balance taken over from before the list, or on to the next: nobody it was paid to, and no kind of its own. */
+const CARRIED = /\b(?:opening|starting|closing) balance\b|\b(?:brought|carried) (?:forward|down|over)\b|\b[bc]\/[fd]\b/iu;
 /** Rows told one by one. */
 const NAMED = 4;
 
@@ -93,7 +95,7 @@ export function blankFindings(s: SheetModel, rows: RowMap, sortOf: (c: CellModel
   // What the rows round it reckon is theirs to copy; the rest somebody has to know.
   return [
     ...emptyIn(s, blank.map((b) => ({ ...b, cols: b.cols.filter((c) => b.reckoned.get(c) !== undefined) })), blank.flatMap((b) => [...b.reckoned.values()]).toSorted((a, b) => Number(a === "") - Number(b === ""))[0]),
-    ...emptyIn(s, blank.map((b) => ({ ...b, cols: b.cols.filter((c) => b.reckoned.get(c) === undefined) }))),
+    ...emptyIn(s, blank.filter((b) => !b.texts.some((t) => CARRIED.test(t))).map((b) => ({ ...b, cols: b.cols.filter((c) => b.reckoned.get(c) === undefined) }))),
   ];
 }
 

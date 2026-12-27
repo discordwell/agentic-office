@@ -351,6 +351,21 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await findings(list(...gaps.toSorted((a, b) => Number(a[1]) - Number(b[1]))), list(...gaps))).toEqual([]);
   });
 
+  it("asks nobody for the kind of a balance brought forward", async () => {
+    const list = (...rows: (readonly (string | number | null)[])[]): string => {
+      const s = new XSheet("Till");
+      s.cols.push({ min: 1, max: 4, width: 18 });
+      s.line(1, 1, ["Day", "Kind", "For", "Amount"].map((v) => ({ v })));
+      for (const [k, row] of rows.entries()) s.line(k + 2, 1, row.map((v) => (v === null ? null : { v })));
+      return book(s);
+    };
+    const paid = [["Mon", "Glaze", "Two tubs", 14], ["Tue", "Clay", "Ten bags", 90], ["Wed", "Gas", "One bottle", 41], ["Thu", "Clay", "Two bags", 18], ["Fri", "Glaze", "One tub", 7]];
+    expect(await findings(list(["Sun", null, "Opening balance", 250], ...paid), list(...paid))).toEqual([]);
+    expect(await findings(list(["Sun", null, "One shelf", 25], ...paid), list(...paid))).toEqual([
+      '- sheet "Till", B2 ("Sun"): empty in a new row, where every row round it holds something. Fill it in only where the request or the file gives the words; else leave it empty and name it in your reply. Never make one up.',
+    ]);
+  });
+
   it("gives a new row the formulas its list reckons by, of the rows over it where those under it moved without theirs", async () => {
     const list = (...rows: (readonly [string, number, number, string | null])[]): string => {
       const s = new XSheet("Glazes");
