@@ -1,6 +1,6 @@
 // What a text says of a table, a chart or a list as a whole, once a save changed what stands in it: the total or average
-// of its figures, "90 loads carried", one that is twice another or more than it, a change from its first to its last, and an
-// amount over points that made it. Certain, as each was right before; silent where the words speak of a plan or of
+// of its figures, "90 loads carried", its least and its most, "from £12 a day", one that is twice another, so much more or
+// more than it, a change from its first to its last, and an amount over points that made it. Certain, as each was right before; silent where the words speak of a plan or of
 // what was so once.
 import { digitsLike, figuresIn, halfOf, missOf, sameFigure, stem, worthOf, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
@@ -97,6 +97,49 @@ function averageIn(sentence: string, f: FigureIn, pairs: readonly Pair[], news: 
   return figuresIn(sentence).some((x) => Number(x.n) === Number(mean(hit[1]))) ? null : `was the average of ${inWords(hit[0])}, and that is ${now} now`;
 }
 
+/** Right before a figure, what makes it the least or the most of a list: "from £12", "up to 12", "between £12 and £40". */
+const LEAST_AT = /(?<!\p{L})(?:from|start(?:s|ing)? at|as little as|as few as|between|ab|à partir de|desde)(?: (?:just|only))? ?$/iu;
+const MOST_AT = /(?<!\p{L})(?:up to|as much as|as many as|bis zu|jusqu['’]à|hasta)(?: (?:just|only))? ?$/iu;
+/** "The largest boat seats 12", "the cheapest is £12 a day": one that is the largest by another measure is no such. */
+const [LARGEST, SMALLEST] = [/(?<!\p{L})the (?:largest|biggest|highest)(?!\p{L})/iu, /(?<!\p{L})the (?:smallest|lowest)(?!\p{L})/iu];
+const [DEAREST, CHEAPEST] = [/(?<!\p{L})the (?:dearest|most expensive|costliest)(?!\p{L})/iu, /(?<!\p{L})the (?:cheapest|least expensive)(?!\p{L})/iu];
+const MONEY = /^(?:[A-Z]{3}|\p{Sc})$/u;
+/** From the figure before this one to it, as two ends are written: "£12 to £40", "£12–£40", "£12 and £40". */
+const UP_TO = /^\s*(?:to|and|bis|und|à|et|y|[-–—])\s*\p{Sc}?$/iu;
+const WENT = /(?<!\p{L})(?:went|gone|moved?|chang\p{L}*|rais\p{L}*|now)(?!\p{L})/iu;
+
+type End = (c: Column) => number;
+const least: End = (c) => Math.min(...c.values);
+const most: End = (c) => Math.max(...c.values);
+/** The least or the most of a column's rows, called so. */
+function endIn(sentence: string, f: FigureIn, pairs: readonly Pair[], news: readonly Column[]): string | null {
+  if (f.unit === "%" || CHANGE.test(sentence.replace(/(?<!\p{L})up to(?!\p{L})/giu, "")) || WENT.test(sentence)) return null;
+  const all = figuresIn(sentence);
+  const k = all.findIndex((x) => x.at === f.at);
+  const [last, next] = [all[k - 1], all[k + 1]];
+  const upTo = (a: FigureIn | undefined, b: FigureIn | undefined): boolean => a !== undefined && b !== undefined && (a.unit === b.unit || b.unit === null) && UP_TO.test(sentence.slice(a.at + a.text.length, b.at));
+  const before = sentence.slice(0, f.at);
+  const unit = f.unit ?? (last !== undefined && upTo(last, f) ? last.unit : null);
+  const isMoney = unit !== null && MONEY.test(unit);
+  const alone = (words: RegExp): boolean => words.test(before) && all.length === 1 && !pairs.some(([was]) => was.names.some((name) => nameAt(sentence, name) >= 0));
+  const isOne = (of: End) => (c: Column): boolean => of(c) === Number(f.n);
+  /** Two ends hold as such only where both were. */
+  const areBoth = (a: FigureIn, b: FigureIn) => (c: Column): boolean => least(c) === Number(a.n) && most(c) === Number(b.n);
+  const ways: readonly (readonly [isSaid: boolean, of: End, fits: (c: Column) => boolean])[] = [
+    [LEAST_AT.test(before) && !upTo(f, next), least, isOne(least)],
+    [MOST_AT.test(before) || alone(LARGEST) || (isMoney && alone(DEAREST)), most, isOne(most)],
+    [alone(SMALLEST) || (isMoney && alone(CHEAPEST)), least, isOne(least)],
+    ...(next !== undefined && upTo(f, next) ? [[true, least, areBoth(f, next)] as const] : []),
+    ...(last !== undefined && upTo(last, f) ? [[true, most, areBoth(last, f)] as const] : []),
+  ];
+  const [, of, fits] = ways.find(([isSaid]) => isSaid) ?? [];
+  if (of === undefined || fits === undefined) return null;
+  const hits = pairs.filter(([was]) => fits(was) && new Set(was.values).size > 1 && unit === was.unit && (isMoney || shares(sentence, was.head)));
+  const [hit] = hits;
+  if (hit === undefined || news.some((c) => c.unit === unit && of(c) === Number(f.n)) || Math.abs(of(hit[1]) - Number(f.n)) < halfOf(f) + hit[1].miss || new Set(hits.map(([, is]) => of(is))).size > 1) return null;
+  return `was the ${of === least ? "least" : "most"} of ${inWords(hit[0])}, and that is ${like(of(hit[1]), f.text)} now`;
+}
+
 const TIMES: readonly (readonly [words: RegExp, by: number])[] = [
   [/(?<!\p{L})(?:twice|double|two times)(?= (?:as|the|what|that)(?!\p{L}))/iu, 2],
   [/(?<!\p{L})(?:three times|treble|triple)(?= (?:as|the|what|that)(?!\p{L}))/iu, 3],
@@ -124,8 +167,11 @@ function comparedIn(sentence: string, pairs: readonly Pair[]): Said[] {
     if (!was.isChart && pairs.filter(([c]) => c.id.split("|")[0] === was.id.split("|")[0]).length > 1 && !shares(sentence, was.head)) return [];
     const [old, own] = [(was.values[a.k] ?? 0) / (was.values[b.k] ?? 0), (is.values[i] ?? 0) / (is.values[j] ?? 0)];
     const values = `"${a.name}" and "${b.name}", ${was.cells[a.k] ?? ""} and ${was.cells[b.k] ?? ""}, which are ${is.cells[i] ?? ""} and ${is.cells[j] ?? ""} now`;
+    const by = times.length > 0 ? undefined : figuresIn(sentence).find((f) => /^\s*(?:\p{L}+ )?$/u.test(sentence.slice(f.at + f.text.length, said)) && f.unit === was.unit);
+    const [gap, gapNow] = [Math.abs((was.values[a.k] ?? 0) - (was.values[b.k] ?? 0)), Math.abs((is.values[i] ?? 0) - (is.values[j] ?? 0))];
+    if (by !== undefined && cents(gap) === cents(Number(by.n)) && Math.abs(gapNow - Number(by.n)) >= halfOf(by) + was.miss + is.miss) return [{ kind: "order", shows: by.text, seen: `was the difference of ${values}: that is ${like(gapNow, by.text)}` }];
     const [time] = times;
-    if (time !== undefined) return Math.abs(old / time.by - 1) <= NEAR && Math.abs(own / time.by - 1) > FAR ? [{ kind: "ratio", shows: time.said, seen: `was said of ${values}` }] : [];
+    if (time !== undefined) return Math.abs(old / time.by - 1) <= NEAR && Math.abs(own / time.by - 1) >= FAR ? [{ kind: "ratio", shows: time.said, seen: `was said of ${values}` }] : [];
     const isMore = more !== null;
     return (isMore ? old > 1 && own < 1 : old < 1 && own > 1) ? [{ kind: "order", shows: (more ?? less)?.[0] ?? "", seen: `was said of ${values}` }] : [];
   });
@@ -226,7 +272,7 @@ export function toldOfRows(before: readonly Place[], after: readonly Place[], ro
       const sentence = sentenceAt(place.text.slice(start), 0);
       if (!was.text.includes(sentence) || sentence.trim() === "" || ONCE.test(sentence)) return [];
       const figures = figuresIn(sentence).flatMap((f): ToldOf[] => {
-        const total = pairs.length === 0 ? null : (totalIn(sentence, f, pairs, news) ?? averageIn(sentence, f, pairs, news));
+        const total = pairs.length === 0 ? null : (totalIn(sentence, f, pairs, news) ?? averageIn(sentence, f, pairs, news) ?? endIn(sentence, f, pairs, news));
         const change = total === null && spans.length > 0 ? changeIn(sentence, f, spans) : null;
         const seen = total ?? change;
         return seen === null ? [] : [{ kind: total === null ? "change" : "total", place, at: start + f.at, shows: f.text, seen }];

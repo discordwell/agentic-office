@@ -31,8 +31,8 @@ it("leaves alone what their rounding may make", async () => {
   expect(await findings(quay("It is paid in 3 parts of £1.6m each, £4.9m together."), quay("It is paid in 3 parts of £1.5m each, £4.5m together."))).toEqual([]);
 });
 
-it("holds a sentence to the row that it names, and not one that says by how much another is more", async () => {
+it("holds a sentence to the row that it names, and one that says by how much another is more to the difference of the two", async () => {
   const plan = (jetty: string): string =>
     wordFile("Quay.docx", `${para("The Jetty costs £1.2m and is built first.")}${table([["Part", "Cost"], ["Jetty", jetty], ["Slip", "£2.4m"], ["Lamps", "£0.9m"]])}${para("The Slip costs £1.2m more than the Jetty.")}`);
-  expect(await findings(plan("£1.4m"), plan("£1.2m"))).toEqual([expect.stringMatching(/The Jetty costs £1\.2m and is built first\..*"£1\.2m" was the figure of "Jetty" in a table, under "Cost", which says "£1\.4m" now/u)]);
+  expect(await findings(plan("£1.4m"), plan("£1.2m"))).toEqual([expect.stringMatching(/The Jetty costs £1\.2m and is built first\..*"£1\.2m" was the figure of "Jetty" in a table, under "Cost", which says "£1\.4m" now/u), expect.stringMatching(/The Slip costs £1\.2m more than the Jetty\..*"£1\.2m" was the difference of "Slip" and "Jetty", £2\.4m and £1\.2m, which are £2\.4m and £1\.4m now: that is £1\.0m\./u)]);
 });
