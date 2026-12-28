@@ -12,6 +12,7 @@ import { withoutNamedRows } from "./named-rows.ts";
 import { criteriaRules } from "./criteria-engine.ts";
 import { dateRules } from "./date-engine.ts";
 import { DEEP, deepFormula, wideOf } from "./features.ts";
+import { FilledRows } from "./filled-rows.ts";
 import { finiteRules } from "./finite-engine.ts";
 import { hiddenRules } from "./hidden-errors.ts";
 import { textRules } from "./join-engine.ts";
@@ -59,6 +60,8 @@ export class EngineFormulas {
   readonly #places: Places;
   /** The columns the engine names otherwise. */
   readonly columns: PlainColumns;
+  /** The rows of whole columns that it is to look at. */
+  readonly rows: FilledRows;
   readonly #rules: Rules;
   /** Only a formula whose text could hold what a rule knows is read. */
   readonly #mayHold: RegExp;
@@ -70,6 +73,7 @@ export class EngineFormulas {
   constructor(model: WorkbookModel, hidden: HiddenRows, whose: Whose = AMERICAN) {
     this.#places = new Places(model);
     this.columns = new PlainColumns(model);
+    this.rows = new FilledRows(model);
     const lookup = new LookupRules(new LookupReader(this.#places)).rule;
     const calls = new Map<string, Rule>([
       ...criteriaRules({ year: yearOf(whose, model.date1904), date1904: model.date1904, region: whose.region }),
@@ -106,9 +110,9 @@ export class EngineFormulas {
     if (deepFormula(given)) return this.#deep(at);
     const stored = withoutNamedRows(withoutChosenTables(given, this.#places, at));
     const read = crumb || this.#mayHold.test(stored) ? parsed(stored) : null;
-    if (read === null) return engineText(this.columns.formula(stored));
+    if (read === null) return this.rows.formula(engineText(this.columns.formula(stored)), at.sheet);
     const r = this.#rewriting(read, at, false);
-    return this.#settled(engineText(this.columns.formula(r.whole(read.root, "one", crumb))), r, at);
+    return this.#settled(this.rows.formula(engineText(this.columns.formula(r.whole(read.root, "one", crumb))), at.sheet), r, at);
   }
 
   /**
