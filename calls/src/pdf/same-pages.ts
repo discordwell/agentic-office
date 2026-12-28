@@ -149,7 +149,18 @@ export function sharedWords(a: string, b: string): number {
   return both / Math.max(1, size(x), size(y));
 }
 
-export function pairPages(old: readonly Face[], now: readonly Face[]): PagesPaired {
+/** Whether a program gave the pages other numbers when it wrote the file anew, so that a page's number says nothing of which it is. */
+function numberedAnew(old: readonly Face[], now: readonly Face[]): boolean {
+  const once = (faces: readonly Face[]): Map<string, string> => new Map([...Map.groupBy(faces, (f) => f.print)].flatMap(([print, on]) => (on.length === 1 ? [[print, on[0]?.key ?? ""]] : [])));
+  const [a, b] = [once(old), once(now)];
+  const both = [...a].filter(([print]) => b.has(print));
+  if (both.length > 0) return both.every(([print, key]) => b.get(print) !== key);
+  const [olds, news] = [new Set(old.map((f) => f.key)), new Set(now.map((f) => f.key))];
+  return olds.difference(news).size > 0 && news.difference(olds).size > 0;
+}
+
+export function pairPages(old: readonly Face[], given: readonly Face[]): PagesPaired {
+  const now = numberedAnew(old, given) ? given.map((f, j) => ({ ...f, key: `anew ${j}` })) : given;
   const was: (number | null)[] = now.map(() => null);
   const taken = new Set<number>();
   const pair = (i: number, j: number): void => {

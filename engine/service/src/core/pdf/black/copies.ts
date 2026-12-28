@@ -159,6 +159,8 @@ export interface Said {
   readonly on: "field" | "mark" | "drawn" | "other";
 }
 
+const OWN_NAMES: ReadonlySet<string> = new Set(["SubFilter", "BaseFont", "FontName", "FontFamily"]);
+
 /** Where a file still says any of the words, as strings and names of its objects say them, and texts that are not pages'. */
 export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<ObjRef>): Said[] {
   const found: Said[] = [];
@@ -183,8 +185,8 @@ export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<Obj
       const here = d.has("FT") || (d.has("T") && d.has("Kids")) ? "field" : d.has("Subtype") && d.has("Rect") ? "mark" : on;
       for (const [k, x] of d) {
         if (key === "Dests" ? tells.by(k) : named(k)) found.push({ key: k, on: here });
-        // What a signature is made of is no text, and how it is packed is a name of the format's.
-        if (!(k === "Contents" && d.has("ByteRange")) && k !== "SubFilter") look(x, k, here);
+        // What a signature is made of is no text, and how it is packed is a name of the format's, as a typeface's is its own.
+        if (!(k === "Contents" && d.has("ByteRange")) && !OWN_NAMES.has(k)) look(x, k, here);
       }
     }
   };
