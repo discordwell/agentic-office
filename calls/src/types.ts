@@ -103,27 +103,46 @@ export interface ChangeOptions {
   readonly now?: Date;
 }
 
+/**
+ * One thing that is different between two files: of `change` between the file given and the one given back, of
+ * `compare` between `old` and `now`.
+ */
 export interface Change {
-  /** For a tracked change what `accept` and `reject` take, in a later call on the file given back. */
+  /**
+   * What `join`'s `only` takes, the same whichever of the two files is called the older. For a tracked change it is also
+   * what `accept` and `reject` take, in a later call on the file that holds it.
+   */
   readonly id: string;
-  /** "format": the line shows the same words, and their look or where a link leads changed. */
-  readonly kind: "text" | "added" | "removed" | "format" | "accepted" | "rejected";
-  readonly part: Part;
-  /** The line in the file given back; for a removed one, in the file given. */
-  readonly line: string;
+  /**
+   * "format": the line shows the same words, and their look, a picture's size or where a link leads changed. "moved":
+   * the line stands elsewhere, with the same words or others. "comment": a comment on the line; `was` and `now` are its
+   * words. "pages": the paper, margins or columns of the section that the line ends. "style": a style's look.
+   */
+  readonly kind: "text" | "added" | "removed" | "moved" | "format" | "accepted" | "rejected" | "comment" | "pages" | "style";
+  /** Null for a style. */
+  readonly part: Part | null;
+  /** The line in the newer file; for a removed one, in the older. Null for a style and for the last section's pages. */
+  readonly line: string | null;
   readonly para: string | null;
-  /** The line's text in the file given; null for an added one. */
+  /** The line in the older file, and its paragraph there; null for an added one. */
+  readonly oldLine: string | null;
+  readonly oldPara: string | null;
+  /** Of an added or a moved line, the line of the newer file that it stands after; null for the first of its part. */
+  readonly after?: string | null;
+  /** The line's text in the older file; null for an added one. */
   readonly was: string | null;
-  /** Its text in the file given back; null for a removed one. */
+  /** Its text in the newer file; null for a removed one. */
   readonly now: string | null;
+  /** What changed where the two texts do not show it, as "12 pt before → 6 pt before". */
+  readonly what?: string;
   /**
    * The w:id of each tracked change in the file that makes it; none for a direct one. A moved line's are on both its
    * lines, and those of a whole table on the table's own line as on its rows.
    */
   readonly revisions: readonly number[];
-  /** The edit that asked for it, by its place in `edits`, from 0. */
+  /** The edit that asked for it, by its place in `edits`, from 0. Only `change` can say it. */
   readonly edit?: number;
-  /** No edit named this line: the change follows from another one, as the number in a reference does. */
+  /** No edit named this line: the change follows from another one, as the number in a reference does. Only `change` can say it. */
   readonly followed?: true;
 }
 
@@ -154,4 +173,63 @@ export interface Changed {
   readonly changes: readonly Change[];
   readonly notes: readonly Note[];
   readonly refused: readonly Refusal[];
+}
+
+/** What two files differ in, whoever made one of the other: of a file `change` gave back, the changes it gave. */
+export interface Compared {
+  readonly ok: true;
+  readonly format: "word";
+  readonly changes: readonly Change[];
+  /** What a program that wrote the whole file anew lost or wrote its own way everywhere, which no person changed. */
+  readonly notes: readonly Note[];
+}
+
+/** Three versions of one document. */
+export interface Versions {
+  /** The file that both others come from. */
+  readonly base: Uint8Array;
+  /** What somebody made of it, in any program: what they changed goes onto `now`. */
+  readonly theirs: Uint8Array;
+  /** The file it goes onto. All that `theirs` did not change stays in it as it is. */
+  readonly now: Uint8Array;
+}
+
+export interface JoinOptions {
+  /** Whose name the tracked changes carry. What `theirs` holds tracked comes over under its own authors. */
+  readonly author: string;
+  /** Whether what `theirs` changed directly is tracked. Left out, it is where `now` tracks changes. */
+  readonly tracked?: boolean;
+  /** Whose words stand where `theirs` and `now` both changed the same ones. */
+  readonly prefer?: "now" | "theirs";
+  /** Only these changes, by the ids that `compare(base, theirs)` gives them, or `change` where it made one of the two. */
+  readonly only?: readonly string[];
+  /** The date the tracked changes carry; now where it is left out. */
+  readonly date?: Date;
+}
+
+/** A place that `theirs` and `now` both changed, each its own way. The line's text in each file; null where it is gone. */
+export interface Clash {
+  /** The change of `theirs`, as `compare(base, theirs)` names it. */
+  readonly id: string;
+  readonly part: Part | null;
+  /** The line in the file given back; where it is gone there, in `theirs`. */
+  readonly line: string | null;
+  readonly para: string | null;
+  readonly base: string | null;
+  readonly theirs: string | null;
+  readonly now: string | null;
+  readonly stands: "now" | "theirs";
+}
+
+export interface Joined {
+  readonly ok: true;
+  readonly format: "word";
+  /** `now` with what `theirs` changed; the bytes of `now` where nothing came over. */
+  readonly file: Uint8Array;
+  /** What came over: `compare(now, file)`. */
+  readonly changes: readonly Change[];
+  readonly clashes: readonly Clash[];
+  /** What a program that shows `theirs` has to change to show `file`: `compare(theirs, file)`. Empty: they read alike. */
+  readonly differs: readonly Change[];
+  readonly notes: readonly Note[];
 }
