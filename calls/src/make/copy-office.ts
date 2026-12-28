@@ -28,7 +28,7 @@ import type { CleanCopy } from "./types.ts";
 
 export interface Asked {
   readonly changes: CleanCopy["changes"];
-  readonly keep: ReadonlySet<"comments" | "names" | "hidden">;
+  readonly keep: ReadonlySet<"comments" | "names" | "hidden" | "charts">;
   readonly author: string | null;
   readonly now: Date;
 }

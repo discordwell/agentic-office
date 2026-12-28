@@ -1,5 +1,5 @@
 // Small decks for the tests of read and change, written by the bench's generator, and a slide's XML read back.
-import { DEFAULT_LIMITS, openPackage, packageParts, partBytes, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, openPackage, packageParts, partBytes, partXml, relationshipsOf, replaceParts, savePackage } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { box, writePptx, type GDeck, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
 
@@ -92,6 +92,15 @@ export function withPart(file: Uint8Array, name: string, edit: (xml: string) => 
   if (next === xml) throw new Error(`${name} stays as it was`);
   const made = replaceParts(opened.doc, [{ part: name as PartName, text: next }]);
   if (!made.ok) throw new Error(made.refusal.detail);
+  return savePackage(made.doc);
+}
+
+/** The deck with this workbook behind a chart of it. */
+export function withBook(file: Uint8Array, chart: string, workbook: Uint8Array): Uint8Array {
+  const r = openPackage(file, DEFAULT_LIMITS, ["presentation"]);
+  const part = r.ok ? relationshipsOf(r.doc, chart as PartName).find((x) => x.type.endsWith("/package"))?.part : undefined;
+  const made = r.ok && part != null ? replaceParts(r.doc, [{ part, bytes: workbook }]) : null;
+  if (made?.ok !== true) throw new Error("the chart has no workbook");
   return savePackage(made.doc);
 }
 

@@ -1,4 +1,5 @@
 // make: a new file out of what others hold, its maker found by what is asked.
+import { recordedFile } from "@agentic-office/service/core";
 import { called } from "../called.ts";
 import type { CallOptions, Refused } from "../types.ts";
 import { askRead } from "./asked.ts";
@@ -29,7 +30,14 @@ export async function make(ask: MakeAsk, options: CallOptions = {}): Promise<Mad
 async function madeOf(given: MakeAsk): Promise<Made | Refused> {
   const read = askRead(given);
   if (!read.ok) return read;
-  const { ask } = read;
+  const made = await madeBy(read.ask);
+  // A template in which nothing was filled is the file it was.
+  if (!made.ok || made.format === "pdf" || ("fill" in read.ask && made.file === read.ask.fill)) return made;
+  const file = recordedFile(made.file);
+  return file === made.file ? made : { ...made, file };
+}
+/** The file made, by who makes such. */
+async function madeBy(ask: MakeAsk): Promise<Made | Refused> {
   if ("fill" in ask) return wordFilled(ask);
   if ("parts" in ask) return wordJoined(ask);
   if ("papers" in ask) return pdfBundle(ask);

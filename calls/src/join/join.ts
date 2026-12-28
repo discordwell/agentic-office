@@ -1,7 +1,7 @@
 // join: what one side did to a Word file both sides come from, put onto the other side's. The lines of the three are
 // paired as `compare` pairs them, the core merges their markup (core/onto), and the file given back is read again to
 // say what changed in it and what `theirs` has otherwise.
-import { brokenMarks, putOnto, savePackage, viewOf, withoutRemarks, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
+import { brokenMarks, putOnto, savePackage, viewOf, withoutRemarks, wordRecorded, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { giveWay, inTurns } from "@agentic-office/contracts/turns";
@@ -58,7 +58,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   }));
   await giveWay();
   if (!made.ok) return refusal("not_joined", `The files could not be made one: ${made.why}. That is a fault of ao.`);
-  const file = made.doc === null ? now : savePackage(made.doc);
+  const file = made.doc === null ? now : savePackage(wordRecorded(made.doc));
   await giveWay();
   const last = made.doc === null ? n : await laidOut(file);
   if (!last.ok) return refusal("not_joined", `The file made of the three does not open: ${last.refused.said} That is a fault of ao.`);

@@ -930,3 +930,15 @@ test("a sheet with a button takes rows where they do not move it, and another na
   const not = (await refused(file, [{ into: "Dues", text: "insert 1 row before 2" }])).refused[0];
   expect([not?.code, not?.said]).toEqual(["kept_part_refers", expect.stringMatching(/from 3 on/u)]);
 });
+
+test("a chart that finds its names through a name for cells or a table's column shows what these cells say now", async () => {
+  const cached = (ref: string): string => `<c:f>${ref}</c:f><c:strCache><c:ptCount val="3"/>${["Gig", "Punt", "Skiff"].map((t, k) => `<c:pt idx="${k}"><c:v>${t}</c:v></c:pt>`).join("")}</c:strCache>`;
+  const rows: SheetGiven["rows"] = [["Boat", "Fee"], ["Gig", 40], ["Punt", 15], ["Skiff", 7]];
+  const sheets: SheetGiven[] = [{ name: "Fees", rows }, { name: "Yard", rows, table: { name: "Boats", ref: "A1:B4", columns: ["Boat", "Fee"] } }];
+  for (const [formula, cell] of [["Fees!$A$2:$A$4", "Fees!A2"], ["Boats[Boat]", "Yard!A2"]] as const) {
+    const plain = withChart(book(sheets, `<definedName name="boats_shown">${formula}</definedName>`), "Fees!$A$1");
+    const file = over(plain, { "/xl/charts/chart1.xml": (xml) => xml.replace("<c:f>Fees!$A$2:$A$4</c:f>", cached("[0]!boats_shown")) });
+    const r = await changed(file, [{ cell, value: "Yawl" }]);
+    expect([...(partsOf(r.file).get("/xl/charts/chart1.xml") ?? "").matchAll(/<c:v>([A-Z][a-z]+)</gu)].map((m) => m[1]).filter((t) => t !== "Boat")).toEqual(["Yawl", "Punt", "Skiff"]);
+  }
+});

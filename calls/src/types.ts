@@ -59,6 +59,19 @@ export interface LineBase {
   readonly part: string;
   /** Its words as ao's folder writes them, which `change` takes back for the line and for a new one of its kind. */
   readonly text: string;
+  /** Left out where there is none, and in a PDF. */
+  readonly hints?: readonly Hint[];
+}
+
+/**
+ * What a reader comes to see of a line only by pointing at something, clicking it or having it read out: "link", what a link
+ * says under the mouse; "alt", the alternative text of a table in a Word file or of a box in a workbook, and "alt_title",
+ * the title beside any; "cell", what a cell asks for, or says to whoever types something else. `change` leaves them as
+ * they are.
+ */
+export interface Hint {
+  readonly what: "link" | "alt" | "alt_title" | "cell";
+  readonly text: string;
 }
 
 export interface ReadingBase {
@@ -658,6 +671,12 @@ export interface Note extends Reason {
   readonly code: string;
   /** The line it is about, in the file given back, or null. */
   readonly line: string | null;
+  /**
+   * The words that a chart says no more and that still stand beside it: with "words_left" on this line, with
+   * "in_chart_book" in the workbook behind the chart of this line, in these `cells` of its sheets or where `said` tells.
+   */
+  readonly words?: readonly string[];
+  readonly cells?: readonly { readonly sheet: string; readonly cells: readonly string[] }[];
   /** Of a deck, where it is about how a box stands on its slide: the slide's number, from 1. */
   readonly slide?: number;
 }
@@ -670,7 +689,7 @@ export interface Refusal extends Reason {
    * "words_not_found" the nearest ones, the nearest first.
    */
   readonly lines?: readonly LineBase[];
-  /** With "words_lost" and "words_misplaced", of a join: the words, in their order. */
+  /** With "words_lost", and with "words_misplaced" of a join: the words, in their order. */
   readonly words?: readonly string[];
 }
 

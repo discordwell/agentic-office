@@ -2,10 +2,12 @@
 // down, or gives a person another name in it, writes the chart's part; the workbook beside it, which Word opens on "Edit
 // Data", keeps each row. Certain, since the cell the old chart read the name from still holds it.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { formatA1, type Area, type PartName } from "@agentic-office/types";
+import { formatA1, parseA1, type Area, type PartName } from "@agentic-office/types";
 import { namedPart, packageParts, partKey, usedParts } from "../../core/index.ts";
 import { cellPoint, chartSource, openEmbedded, readChart, refCells, type ChartRead } from "../../core/charts/index.ts";
+import { chartBookOf, leftInChartBook, placesSaid } from "../../core/chart-book/index.ts";
 import type { SheetModel } from "../../core/sml/index.ts";
+import { every, slideName, type DeckRead } from "./deck-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
 const CHART_PART = /\/charts\/[^/]+\.xml$/iu;
@@ -96,6 +98,36 @@ function said(chart: ChartRead, book: PartName, kept: readonly Kept[]): Finding 
   };
 }
 
+/** Words that the chart said and that stand anywhere else in its workbook, beside its figures or on another sheet. */
+function wordsLeft(chart: ChartRead, part: PartName, book: PartName, was: OpenDocument, now: OpenDocument, own: readonly Kept[], slide: string): Finding[] {
+  const all = leftInChartBook(was, now, part);
+  const isKnown = (sheet: string, cell: string): boolean => {
+    const at = parseA1(cell);
+    return at.ok && own.some((k) => k.sheet === sheet && at.range.top >= k.cells.top && at.range.top <= k.cells.bottom && at.range.left >= k.cells.left && at.range.left <= k.cells.right);
+  };
+  const cells = (all?.cells ?? []).map((s) => ({ ...s, cells: s.cells.filter((c) => !isKnown(s.sheet, c)) })).filter((s) => s.cells.length > 0);
+  if (all === null || (cells.length === 0 && all.beside.length === 0)) return [];
+  const title = chart.title?.text.replace(/\s+/gu, " ").trim() ?? "";
+  return [{
+    key: `left behind chart words ${book}`,
+    at: `${slide}${title === "" ? "a chart" : `the chart "${cut(title)}"`}`,
+    seen: `its own workbook still says ${some(all.words.map((w) => `"${cut(w, 40)}"`))}, which the chart no longer does (${placesSaid({ ...all, cells })}): anybody who opens its data reads ${all.words.length === 1 ? "it" : "them"}`,
+    fix: `Write there what the chart says now, or take out of ${book} what the chart does not draw (openpyxl)`,
+    rank: 2,
+  }];
+}
+
+/** The same of a deck's charts, each with its slide. */
+export const chartWordsBehind = (was: DeckRead, now: DeckRead): Finding[] =>
+  now.deck.slides.flatMap((s) =>
+    every(s.pieces).flatMap((p) => {
+      const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
+      const chart = part === undefined ? null : chartAt(now.doc, part);
+      const book = part === undefined ? null : chartBookOf(now.doc, part);
+      return part === undefined || chart === null || book === null ? [] : wordsLeft(chart, part, book, was.doc, now.doc, [], `${slideName(now.deck, s)}, `);
+    }),
+  );
+
 /** `shown`: the words of the new file's text. */
 export function chartRowsLeft(was: OpenDocument, now: OpenDocument, shown: string): Finding[] {
   const used = usedParts(now);
@@ -107,6 +139,6 @@ export function chartRowsLeft(was: OpenDocument, now: OpenDocument, shown: strin
     const book = openEmbedded(now, source.part);
     if (typeof book === "string") return [];
     const kept = keptOf(old, chart, (ref) => refCells(book.model, ref), shown);
-    return kept.length === 0 ? [] : [said(chart, source.part, kept)];
+    return [...(kept.length === 0 ? [] : [said(chart, source.part, kept)]), ...wordsLeft(chart, name, source.part, was, now, kept, "")];
   });
 }

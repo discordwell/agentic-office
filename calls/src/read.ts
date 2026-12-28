@@ -1,6 +1,8 @@
 import { matchText } from "@agentic-office/contracts/marks";
 import { giveWay } from "@agentic-office/contracts/turns";
+import { wordLineAt } from "./check/word.ts";
 import { factsOf, openedFile } from "./file.ts";
+import { hintsIn, withHints } from "./hints.ts";
 import type { Laid, Layout } from "./layout.ts";
 import { chartsOn } from "./objects/charts.ts";
 import { picturesOn } from "./objects/pictures.ts";
@@ -59,7 +61,8 @@ export async function readWord(file: Uint8Array, { part, find, struck }: ReadOpt
   const isAsked = (l: Laid): boolean => (part === undefined || l.part === part) && holds(l.text);
   const lines = layout.lines.filter(isAsked);
   await giveWay();
-  const shown = given(layout, lines);
+  const lineAt = wordLineAt(layout.doc, layout.lines);
+  const shown = withHints(given(layout, lines), hintsIn(layout.doc), (h) => lineAt(h.part, h.at));
   await giveWay();
   const waiting = struck === true ? await struckLines(opened.file) : null;
   return { ok: true, format: "word", lines: waiting === null ? shown : withStruck(layout, lines, shown, waiting, isAsked), facts: factsOf(layout) };

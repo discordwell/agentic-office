@@ -165,6 +165,11 @@ export type ObjectEdit =
       readonly title?: string | null;
       readonly categories?: readonly string[];
       readonly series?: readonly ChartSeries[];
+      /**
+       * That workbook keeps only what the chart is drawn from: its other sheets, cells, names, comments, properties and
+       * links go. A formula stays where all it reads does, else its value. The note `chart_trimmed` says what went.
+       */
+      readonly trim?: true;
     }
   /**
    * A header or footer where the file, or the section named, has none of its own: a line of `text` is a paragraph, and

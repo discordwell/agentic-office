@@ -8,7 +8,7 @@ import { change, make, read, type CleanCopy, type MadeCopy } from "../index.ts";
 import { latin1 } from "../pdf/testing/calls.ts";
 import { pdf } from "../pdf/testing/pdf.ts";
 import { book, partsOf } from "../testing/book.ts";
-import { deckOf, harbour, partsOf as deckParts, textBox, title } from "../testing/deck.ts";
+import { deckOf, harbour, partsOf as deckParts, textBox, title, withBook } from "../testing/deck.ts";
 import { over, related } from "../testing/over.ts";
 
 const NOW = new Date("2027-03-02T09:00:00Z");
@@ -20,14 +20,6 @@ async function copied(of: Uint8Array, more: Partial<CleanCopy> = {}): Promise<Ma
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
   if (r.format !== "pdf") expect(unreadPart(of, r.file)).toBeNull();
   return r;
-}
-/** The deck with this workbook behind its chart. */
-function withBytes(deck: Uint8Array, chart: string, workbook: Uint8Array): Uint8Array {
-  const r = openPackage(deck, DEFAULT_LIMITS, ["presentation"]);
-  const part = r.ok ? relationshipsOf(r.doc, chart as PartName).find((x) => x.type.endsWith("/package"))?.part : undefined;
-  const made = r.ok && part != null ? replaceParts(r.doc, [{ part, bytes: workbook }]) : null;
-  if (made?.ok !== true) throw new Error("the chart has no workbook");
-  return savePackage(made.doc);
 }
 const lines = async (file: Uint8Array): Promise<string[]> => {
   const r = await read(file);
@@ -124,7 +116,7 @@ test("a deck goes without hidden slides, boxes beside a slide, its speaker's not
   expect(kept.took).toEqual([]);
 });
 
-test("the workbook behind a deck's chart goes without its names, and a box that a path brings in stays", async () => {
+test("the workbook behind a deck's chart goes without its names and what the chart does not draw, and a box that a path brings in stays", async () => {
   const inside = over(book([{ name: "Sheet1", rows: [["", "Boats", null, "Karl pays 900"], ["Q1", 12], ["Q2", 30], ["Q3", 44]] }]), {
     "/_rels/.rels": (xml) => xml.replace("</Relationships>", '<Relationship Id="rIdQ" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>'),
     "/docProps/core.xml": '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Karl Wren</dc:creator></cp:coreProperties>',
@@ -132,10 +124,11 @@ test("the workbook behind a deck's chart goes without its names, and a box that 
   const deck = deckOf([{ layout: "Title Only", pieces: [title("Visitors"), { kind: "chart", name: "Boats", box: box(1, 2, 5, 4), chart: 0 }, { ...textBox("Late", 2, "And now"), box: box(20, 2, 3, 1) }] }], { charts: [{ title: "Boats", categories: ["Q1", "Q2", "Q3"], series: [{ name: "Boats", values: [12, 30, 44] }] }] });
   const chart = [...deckParts(deck).keys()].find((n) => /\/charts\/[^/]*\.xml$/u.test(n)) ?? "";
   const shape = /<p:cNvPr id="(\d+)" name="Late"/u.exec(deckParts(deck).get("/ppt/slides/slide1.xml") ?? "")?.[1];
-  const file = withBytes(over(deck, { "/ppt/slides/slide1.xml": (xml) => xml.replace("</p:sld>", `<p:timing><p:tnLst><p:par><p:cTn id="1"><p:childTnLst><p:animMotion path="M 0 0 L -0.5 0"><p:cBhvr><p:cTn id="2"/><p:tgtEl><p:spTgt spid="${shape}"/></p:tgtEl></p:cBhvr></p:animMotion></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing></p:sld>`) }), chart, inside);
+  const file = withBook(over(deck, { "/ppt/slides/slide1.xml": (xml) => xml.replace("</p:sld>", `<p:timing><p:tnLst><p:par><p:cTn id="1"><p:childTnLst><p:animMotion path="M 0 0 L -0.5 0"><p:cBhvr><p:cTn id="2"/><p:tgtEl><p:spTgt spid="${shape}"/></p:tgtEl></p:cBhvr></p:animMotion></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing></p:sld>`) }), chart, inside);
   const made = await copied(file);
-  expect(made.took.filter((h) => h.said.includes("behind a chart")).map((h) => h.kind)).toEqual(["name"]);
-  expect(made.left.map((h) => ("text" in h ? h.text : ""))).toContain("Karl pays 900");
+  expect(made.took.filter((h) => h.said.includes("behind a chart")).map((h) => h.kind)).toEqual(["name", "left_in_file"]);
+  const texts = async (more: Partial<CleanCopy>): Promise<string[]> => (await copied(file, more)).left.map((h) => ("text" in h ? h.text : ""));
+  expect([(await texts({})).includes("Karl pays 900"), (await texts({ keep: ["charts"] })).includes("Karl pays 900")]).toEqual([false, true]);
   expect((await lines(made.file)).some((t) => t.includes("And now"))).toBe(true);
 });
 

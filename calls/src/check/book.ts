@@ -10,8 +10,9 @@ import { commentsOn } from "../book/cells.ts";
 import { factsOf } from "../book/facts.ts";
 import type { Book } from "../book/open.ts";
 import type { BookFacts } from "../book/types.ts";
+import { cellsAt, sheetPartOf, type HintAt } from "../hints.ts";
 import { openIn, openingsHeld } from "./marks.ts";
-import { counted, insideHeld, leftHeld, LOCAL, nameHeld, pathsHeld, propertiesHeld, short, type LineAt } from "./office.ts";
+import { counted, hintsHeld, insideHeld, leftHeld, LOCAL, nameHeld, pathsHeld, propertiesHeld, short, type LineAt } from "./office.ts";
 import type { Held } from "./types.ts";
 
 function commentsHeld(model: WorkbookModel): Held[] {
@@ -208,6 +209,15 @@ function givenHeld({ doc }: Book): Held[] {
   return [...copies, ...[...sources].map(([path, all]): Held => ({ kind: "path", path, as: "data", count: all.length, lines: [], said: `It fetches data from ${path}${all.some((c) => c.open) ? ", and keeps the password for it" : ""}.` }))];
 }
 
+/** The cells or, for a drawing, the sheet that a place of a workbook's part is on. */
+export function bookPlaceAt({ doc, model }: Book): (h: HintAt) => { readonly sheet: string; readonly cells: string | null } | null {
+  const sheets = new Map(model.sheets.flatMap((s) => (s.part === null ? [] : [[s.part, s.name] as const])));
+  return (h) => {
+    const sheet = sheets.get(sheetPartOf(doc, h.part));
+    return sheet === undefined ? null : { sheet, cells: sheets.has(h.part) ? cellsAt(doc, h) : null };
+  };
+}
+
 export function bookHolds(book: Book): Held[] {
   const { doc, model } = book;
   const sheets = new Map(model.sheets.flatMap((s) => (s.part === null ? [] : [[s.part, s.name] as const])));
@@ -232,6 +242,10 @@ export function bookHolds(book: Book): Held[] {
     ...comments,
     ...openingsHeld(open),
     ...hiddenIn(model),
+    ...hintsHeld(doc, (h) => {
+      const at = bookPlaceAt(book)(h);
+      return at === null ? null : at.cells === null ? at.sheet : addressOf(at.sheet, at.cells.split(" ")[0] ?? "");
+    }),
     ...propertiesHeld(doc),
     ...peopleOf(doc).filter((name) => !known.has(name)).map((name) => nameHeld(name, "person", "beside its cells, as who commented, shared it or refreshed a table")),
     ...pathsHeld(doc, lineAt).filter((h) => h.as !== "other" || !fetched.has(h.path)),

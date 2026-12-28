@@ -34,7 +34,7 @@ test("a line's charts say their title, kind, categories and figures, under the i
   const { id } = await only(FILE);
   const r = await changed(FILE, [{ picture: id, width: 150 }, { chart: id, title: "Berths" }]);
   expect(whats(r.changes)).toEqual([["format", 0, 'chart 300 × 200 pt → 150 × 100 pt · chart "Boats": title "Boats" → "Berths"']]);
-  expect(r.notes).toEqual([]);
+  expect(r.notes).toMatchObject([{ code: "words_left", words: ["Boats"] }]);
 });
 
 test("other figures stand on the page and in the workbook, and nothing else of either is touched", async () => {

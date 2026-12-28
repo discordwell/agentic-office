@@ -22,7 +22,7 @@ const HEADS: ReadonlySet<string> = new Set(
     "grouped sheets|guidance|hand heads|hangs|head|head again|head keeps title|head money|headless|headless table",
     "heads unmarked|hidden|highlight|holes|hours|inner streams|inside words|joined forms|joined forms unlisted|key",
     "label gone|landscape page upright|language|layers shown|layout places scaled twice|layout places with no height",
-    "layouts narrower than the slides|leads nowhere|leaves|left behind|left behind chart|left behind link|left behind list",
+    "layouts narrower than the slides|leads nowhere|leaves|left behind|left behind chart|left behind chart words|left behind link|left behind list",
     "left behind pivot|left behind properties|left behind strings|left ends|left look|left numbers|letter|letter greets",
     "letter paper|letter sum|letters|letters run on|levels lost|line numbers|lines lost|lines through|link nowhere",
     "links apart|list ends above|list order|lists open|look flattened|look lost|look lost whole|looks behind formats",
