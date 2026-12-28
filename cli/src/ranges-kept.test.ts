@@ -27,9 +27,9 @@ async function edited(file: string, edit: (l: string) => string): Promise<void> 
 
 describe.each(["commentRange", "bookmark"] as const)("a %s on one word of a line", (kind) => {
   it.each([
-    ["The keys are held by the agent.", "[deposit]keys are"],
+    ["The keys are held by the agent.", "[deposit]keys"],
     ["A new sentence altogether, with other words.", null],
-    ["The deposits are held by the landlord.", "[deposit]deposits are"],
+    ["The deposits are held by the landlord.", "[deposit]deposits"],
     ["The is held by the landlord.", "[deposit]"],
     ["The deposit is held by the agent.", "deposit"],
   ])("rewritten as %j", async (text, pending) => {

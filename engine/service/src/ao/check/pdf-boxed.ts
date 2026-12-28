@@ -4,8 +4,9 @@ import type { FieldModel, NoteModel } from "@agentic-office/contracts";
 import { contrast } from "../../core/checks/sheet-look.ts";
 import { arrayOf, dictOf, numOf, pdfRef } from "../../core/pdf/objects/index.ts";
 import { resolve, type PageModel, type TextLine } from "../../core/pdf/read/index.ts";
+import { under } from "../../core/pdf/read/links.ts";
 import { drawsGround, hasLook } from "./pdf-looks.ts";
-import { fieldBefore, fieldName, pageName, under, type PdfRead } from "./pdf-things.ts";
+import { fieldBefore, fieldName, pageName, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
 /**

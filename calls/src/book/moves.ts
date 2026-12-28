@@ -2,8 +2,8 @@
 import { mapped, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { shiftFormula, type LineChange, type SheetOrder } from "@agentic-office/service/core/formula";
 import type { SheetModel } from "@agentic-office/service/core/sml";
-import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
-import type { BookMove } from "./types.ts";
+import { columnLetters, formatA1, MAX_COLS, MAX_ROWS, parseA1, type Area } from "@agentic-office/types";
+import type { BookMoved } from "./types.ts";
 
 type Line = Extract<SheetEdit, { kind: "insert" | "delete" }>;
 
@@ -89,11 +89,13 @@ export const carriedSheet = (text: string, moves: Moves): string =>
       return z === undefined ? at(a) : `${at(a)} to ${at(z)}`;
     });
 
-/** The runs of a sheet's rows and columns that stand elsewhere, or are gone. */
-export function movedIn(sheet: SheetModel, moves: Moves): BookMove[] {
-  if (!moves.any || sheet.used === null) return [];
-  const out: BookMove[] = [];
-  for (const [axis, last, to] of [["rows", sheet.used.bottom, moves.row], ["columns", sheet.used.right, moves.col]] as const) {
+/** The runs of a sheet's rows and columns that stand elsewhere, or are gone: the last of them to the sheet's end. */
+export function movedIn(sheet: SheetModel, moves: Moves): BookMoved[] {
+  if (!moves.any) return [];
+  const out: BookMoved[] = [];
+  for (const [axis, of, end, to] of [["rows", "row", MAX_ROWS, moves.row], ["columns", "col", MAX_COLS, moves.col]] as const) {
+    // Past the last line put in or taken out all lines move alike.
+    const last = moves.changes.reduce((n, c) => (c.axis === of ? Math.max(n, c.at + Math.max(0, -c.delta)) : n), 0);
     let run: { from: number; count: number; to: number | null } | null = null;
     for (let n = 1; n <= last; n++) {
       const now = to(n);
@@ -103,7 +105,7 @@ export function movedIn(sheet: SheetModel, moves: Moves): BookMove[] {
         run = now === n ? null : { from: n, count: 1, to: now };
       }
     }
-    if (run !== null) out.push({ sheet: sheet.name, axis, ...run });
+    if (run !== null) out.push({ sheet: sheet.name, axis, ...run, count: run.to === null ? run.count : end - Math.max(run.from, run.to) + 1 });
   }
   return out;
 }

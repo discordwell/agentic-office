@@ -4,7 +4,7 @@
 // The look an a:pPr states for its paragraph's text (its a:defRPr) stands apart from it, as every run without its own
 // takes it; a paragraph whose look is copied or moved states it on its runs first (onRuns).
 import { fieldAtom } from "../pieces/text.ts";
-import { A, A14, MC } from "../pml/xml.ts";
+import { A, A14, MC, wordsIn } from "../pml/xml.ts";
 import { escapeText } from "../xml/escape.ts";
 import {
   attribute,
@@ -13,7 +13,6 @@ import {
   localName,
   namespaceOf,
   tagName,
-  textContent,
 } from "../xml/access.ts";
 import { TOKEN, type XmlTokens } from "../xml/tokenize.ts";
 import {
@@ -116,7 +115,7 @@ function textOfRun(t: XmlTokens, r: number): string {
   const tt = childElements(t, r).find(
     (c) => localName(tagName(t, c)) === "t" && namespaceOf(t, c) === A,
   );
-  return tt === undefined ? "" : textContent(t, tt);
+  return tt === undefined ? "" : wordsIn(t, tt);
 }
 
 function rPrOf(t: XmlTokens, r: number): El | null {

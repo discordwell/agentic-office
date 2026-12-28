@@ -1,6 +1,5 @@
 // A workbook's save in memory: each of its turns opens the workbook session over the bytes as the last one left them,
-// on a door and a side store that end with the call. The engine that works formulas out is one for the process, kept
-// warm between calls: it holds nothing of a file, and lets the process end.
+// on a door and a side store that end with the call.
 import {
   CONTROL_DECK_ARM,
   CONTROL_DECK_VIEW,
@@ -18,7 +17,6 @@ import {
 } from "@agentic-office/contracts";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
-import { ironCalc, type IronCalc } from "@agentic-office/runtime/calc";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { openSheetSession } from "@agentic-office/service/engine";
 import { linePlaces, type LinePlaces } from "@agentic-office/service/ao/xlsx";
@@ -26,17 +24,15 @@ import type { SheetModel } from "@agentic-office/service/core/sml";
 import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
+import { MemoryDoor } from "../door.ts";
 import { ENTROPY } from "../file.ts";
 import type { OpenFile } from "../open.ts";
-import { MemoryDoor } from "../session.ts";
+import { calculator } from "./calculator.ts";
 import { isLocked } from "./facts.ts";
 import { linesBeside, linesOf, type Lines, type Named } from "./lines.ts";
 import { bookIn, type Book } from "./open.ts";
 
 const NAME = "file.xlsx";
-
-let engine: IronCalc | null = null;
-const calculator = (): IronCalc => (engine ??= ironCalc());
 
 /** The file as a turn leaves it. */
 export interface InMemory {

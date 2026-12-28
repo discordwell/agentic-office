@@ -2,7 +2,7 @@
 // the model and its text in the arm's view; findPdf runs pdf_find's seven query kinds; renderPdfPages draws page
 // images with marks. shownValue is the one way a field's value is printed, which receipts use too.
 export { pdfFacts, type FactsContext } from "./facts.ts";
-export { fieldLine, kindOf, NO_LABEL, viewName } from "./fields.ts";
+export { fieldLine, formatText, kindOf, NO_LABEL, viewName } from "./fields.ts";
 export { FIND_LIMIT, findPdf, type PdfFindContext, type PdfFindResult } from "./find.ts";
 export { lineText, pageView, placeOf } from "./pages.ts";
 export { decodePng, encodePng, type Pixels } from "./png.ts";

@@ -16,17 +16,9 @@ function holds(entry: ZipEntry, s: Slot, limits: OpenLimits): boolean {
   return now.ok && sameBytes(now.bytes, s.data);
 }
 
-/** What a save's bytes were opened as, for as long as somebody has them. */
-const OPENED = new WeakMap<Uint8Array, { readonly doc: OpenDocument; readonly limits: OpenLimits }>();
-
-/** The document that bytes a save gave were opened as when it was checked; undefined for any others. */
-export const openedAs = (bytes: Uint8Array): OpenDocument | undefined => OPENED.get(bytes)?.doc;
-
 /** `doc` saved and opened under `limits`; each part it holds as `doc` does is the same object. */
 export function reopenPackage(doc: OpenDocument, limits: OpenLimits): OpenResult {
   const bytes = savePackage(doc);
-  const had = OPENED.get(bytes);
-  if (had?.limits === limits) return { ok: true, doc: had.doc };
   const m = model(doc);
   const before: ReadBefore = (entry, contentType) => {
     const at = m.index.get(partKey(partNameOf(entry.name)));
@@ -34,9 +26,6 @@ export function reopenPackage(doc: OpenDocument, limits: OpenLimits): OpenResult
     return s !== undefined && s.part.contentType === contentType && holds(entry, s, limits) ? s.part : null;
   };
   const r = openPackage(bytes, limits, [m.kind], undefined, before);
-  if (r.ok) {
-    OPENED.set(bytes, { doc: r.doc, limits });
-    openedFrom(r.doc, bytes);
-  }
+  if (r.ok) openedFrom(r.doc, bytes);
   return r;
 }

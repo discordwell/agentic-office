@@ -1,6 +1,6 @@
 // Rule 6 on an Excel table: a row added right after the table's last data row joins it, before its totals row or with
-// none, and every reference over exactly its data rows grows; only on a table of high confidence, and not in arm
-// wb-noclass, which follows Excel's rule.
+// none, and every reference over exactly its data rows grows, however few they are: a table says itself which rows are
+// its own. Not in arm wb-noclass, which follows Excel's rule.
 import { describe, expect, test } from "vitest";
 import { partXml } from "../../opc/index.ts";
 import { applied, inputAt, insertRows, row, sheetData, type Book } from "../refs.fixture.ts";
@@ -41,7 +41,7 @@ describe("rule 6 on an Excel table", () => {
     ]).toEqual(["A1:D8", "A1:D7", `=${AMOUNT}`, "=SUBTOTAL(109,T[Amount])", "=SUM(Data!D2:D7)"]);
   });
 
-  test("a table of two rows grows as a longer one does, as the workbook itself says it is a table", async () => {
+  test("a table of two rows, which would be no sure list without its table, grows as any other", async () => {
     const b = await applied(tableBook({ rows: 2, other: sum("2:D3") }), [insertRows(4)]);
     expect([
       ref(b),

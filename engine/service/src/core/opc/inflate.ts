@@ -40,7 +40,7 @@ function inflateSmall(data: Uint8Array, size: number, meter: WorkMeter): Uint8Ar
  */
 function inflateWhole(data: Uint8Array, size: number, meter: WorkMeter): Uint8Array | null {
   try {
-    const bytes = inflateRawSync(data, { maxOutputLength: Math.max(1, size) });
+    const bytes = inflateRawSync(data, { maxOutputLength: Math.max(1, size), chunkSize: Math.max(64, size) });
     if (bytes.length !== size) return null;
     meter.units += data.length + size;
     return new Uint8Array(bytes.buffer, bytes.byteOffset, size);

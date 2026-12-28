@@ -22,6 +22,7 @@ import {
   type FillStep,
   type PdfReaders,
 } from "../../core/pdf/fill/index.ts";
+import type { MachineFonts } from "../../core/pdf/print/shelf.ts";
 import { isNoteOp, type NoteOp, type NoteStep } from "../../core/pdf/notes/index.ts";
 import { shownValue } from "../../core/pdf/projection/index.ts";
 import { noteAnchors, objectsOf, replacedBy, savedOf } from "./apply.ts";
@@ -32,6 +33,7 @@ export interface ReplayDeps {
   readonly engine: PdfEngine;
   readonly readers: PdfReaders;
   readonly arm: PdfViewSwitches;
+  readonly faces: MachineFonts | null;
 }
 export type Rebuilt =
   | {
@@ -65,7 +67,7 @@ export async function rebuild(
     return { ok: true, state: own, readBack: NONE_READ, written: null };
   const fb = { doc: base.doc, model: base.model };
   const applied = fillPdf(
-    { base: fb, view: d.arm, call: { base: 0 as DraftRev, input: null }, pdfium: base.pdfium },
+    { base: fb, view: d.arm, call: { base: 0 as DraftRev, input: null }, pdfium: base.pdfium, faces: d.faces },
     kept,
     [],
     { all: notes, sent: [] },
@@ -173,7 +175,7 @@ function displacedNote(e: PdfProposalEntry, note: NoteOp, by: ToolActor): Displa
     note.op === "reply"
       ? note.to
       : "note" in note
-        ? note.note
+        ? (note.note ?? ("" as AnchorId))
         : "on" in note && "field" in note.on
           ? note.on.field
           : ("" as AnchorId);

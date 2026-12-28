@@ -14,6 +14,7 @@ import { present } from "../projection/present.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import { occurrences } from "../projection/span.ts";
 import type { WPara } from "../wml/index.ts";
+import { keptOutOfComments } from "./comment-edges.ts";
 import { across, breakProblem, paragraphsAfter, type Joined } from "./breaks.ts";
 import {
   applyRegions,
@@ -158,7 +159,7 @@ function keptInOrder(had: readonly string[], given: readonly string[]): boolean 
 
 /**
  * The atoms of a replacement are the span's, in their order, less any it leaves out, which are deleted as Word deletes
- * them, a note reference with its note on Accept, and more of a field `copied` names, each a copy. A span edge inside
+ * them, a note reference with its note on Accept, and more of what `copied` names, each a field's copy or words. A span edge inside
  * a token, a token the span lacks and a reordered token are refused, and so is a note's own number left out (`kept`),
  * which the note needs.
  */
@@ -343,18 +344,19 @@ export function resolveReplace(
   const made = copiesOf(c, t, op.fields, spot, `ops[${index}].replace`);
   if (!made.ok) return made;
   const copies = made.value;
-  const atoms = atomProblem(t, layout, span, op.replace, kept, new Set(copies.keys()));
+  const may = new Set([...copies.keys(), ...(op.words ?? [])]);
+  const atoms = atomProblem(t, layout, span, op.replace, kept, may);
   if (atoms !== null) return refuse(atoms);
   const docSpan = layout.text.slice(span.from, span.to);
   const regionsBy = (rewrite: Rewritable | null): Found<Region[]> => {
     const diffed = markedDiff(c, t, para.value, op, index, span, layout, rewrite);
     if (!diffed.ok) return diffed;
-    const regions = diffed.value;
+    const regions = keptOutOfComments(diffed.value, c.wdoc.stories.find((x) => x.scope === t.block.scope)?.named, para.value, layout);
     const fault = diffFault(t, layout.text, span, op, regions);
     if (fault !== null) return refuse(fault);
     if (regions.length === 0) return refuse({ code: "no_change", index, why: "same_text" });
     const problem =
-      editProblem(t, layout, regions, new Set(copies.keys()), closedMove(c)) ??
+      editProblem(t, layout, regions, may, closedMove(c)) ??
       markProblem(t, para.value, layout, regions) ??
       breakProblem(c, t, para.value, layout, regions, joined, index);
     return problem === null ? found(regions) : refuse(problem);

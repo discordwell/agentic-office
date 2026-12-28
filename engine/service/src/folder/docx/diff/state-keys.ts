@@ -22,7 +22,7 @@ export interface KeyAt {
 type Key = KeyCell<KeyAt>;
 type Text = Extract<InlineToken, { t: "text" }>;
 
-const READ = new WeakMap<BaseView, readonly (readonly Key[])[]>();
+const READ = new WeakMap<BaseView["groups"], readonly (readonly Key[])[]>();
 
 const inked = (text: string, color: string | undefined): Text => ({
   t: "text",
@@ -113,7 +113,7 @@ function tableKeys(view: BaseView, table: AnchorId, rows: readonly BaseEntry[]):
 
 /** The groups of words the file colours apart, each in the order it stands. */
 export function keysOf(view: BaseView): readonly (readonly Key[])[] {
-  const known = READ.get(view);
+  const known = READ.get(view.groups);
   if (known !== undefined) return known;
   const found = [...view.groups.values()].flatMap((entries) => {
     const tables = Map.groupBy(entries, (e) => (e.block.kind === "row" ? e.block.table : null));
@@ -127,6 +127,6 @@ export function keysOf(view: BaseView): readonly (readonly Key[])[] {
     );
   });
   const keys = keysAmong(found);
-  READ.set(view, keys);
+  READ.set(view.groups, keys);
   return keys;
 }

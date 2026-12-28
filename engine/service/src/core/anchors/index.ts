@@ -6,7 +6,7 @@ export {
   type PdfAnchorEdits,
   type StoryParts,
 } from "./inherit.ts";
-export { drawAnchor, issuedBy, mintForOp, mintInitialAnchors, withCellAnchors } from "./mint.ts";
+export { drawAnchor, issuedBy, mintForOp, mintInitialAnchors, withCellAnchors, hash32 } from "./mint.ts";
 export { keyedNotes, matchedNotes } from "./note-names.ts";
 export { bindDeckAnchors, type BoundDeck } from "./deck-bind.ts";
 export {

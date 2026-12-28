@@ -5,6 +5,7 @@
 // A paragraph whose words' own runs do not hold all of it, one with a note, goes the same way, directly alone.
 import type { AnchorId, InsertBlocks, OpId, PartName } from "@agentic-office/types";
 import type { RefusalReason } from "@agentic-office/contracts";
+import { tokensIn } from "@agentic-office/contracts/marks";
 import { present } from "../projection/present.ts";
 import { heldByRuns, tableCopy } from "../revisions/write/index.ts";
 import type { WDoc, WTable } from "../wml/index.ts";
@@ -45,7 +46,7 @@ function notCopied(c: Context, t: Target): RefusalReason | null {
     if (block?.body.k === "opaque")
       return { code: "opaque_target", anchor, construct: block.body.construct };
     if (block?.source.k !== "p" || heldByRuns(block.source.para, true)) continue;
-    const atoms = present(block.source.para.pieces, c.wdoc).text.match(/⟦[^⟧]*⟧/gu) ?? [];
+    const atoms = tokensIn(present(block.source.para.pieces, c.wdoc).text);
     return { code: "would_drop_atom", anchor, atoms: [...atoms], how: "missing" };
   }
   return null;

@@ -77,7 +77,8 @@ test("rows go into a list by its headings, above its total, which counts them", 
     "Dues!B3": 90,
   });
   expect(r.changes.filter((c) => c.edit === 0).map((c) => c.cells)).toEqual(["5:5", "6:6"]);
-  expect(r.moved).toEqual([{ sheet: "Hires", axis: "rows", from: 5, count: 1, to: 7 }]);
+  // The rows under the list's end go with them, as far as the sheet goes.
+  expect(r.moved).toEqual([{ sheet: "Hires", axis: "rows", from: 5, count: 1_048_570, to: 7 }]);
 });
 
 test("rows put under a table of two rows are rows of it, and what counts its column counts them", async () => {
@@ -115,9 +116,18 @@ test("rows, columns and cells go, and sheets are renamed, added and copied, with
     ["text", "Hires!C4", "C5: =SUM(C2:C4) → 69.00", "C4: =SUM(C2:C3) → 39.00", true],
     ["text", "Night dues!B1", "B1: =Hires!C5 → 69", "B1: =Hires!C4 → 39", true],
   ]);
+  // Each says where it stood: the row taken out stands nowhere now, and the total stood a row lower.
+  expect(r.changes.slice(0, 5).map((c) => [c.oldLine, c.oldCells])).toEqual([
+    ["Dues", null],
+    [null, null],
+    ["Hires!3:3", "3:3"],
+    ["Hires!5:5", "C5"],
+    ["Dues!B1", "B1"],
+  ]);
   expect(r.moved).toEqual([
+    { sheet: "Dues", axis: "sheet", to: "Night dues" },
     { sheet: "Hires", axis: "rows", from: 3, count: 1, to: null },
-    { sheet: "Hires", axis: "rows", from: 4, count: 2, to: 3 },
+    { sheet: "Hires", axis: "rows", from: 4, count: 1_048_573, to: 3 },
   ]);
   expect(await valuesOf(r.file)).toMatchObject({ "Night dues!B3": 39, "May!C2": 1, "May!C5": 43, "Hires!C4": 39 });
   expect(r.notes).toEqual([]);

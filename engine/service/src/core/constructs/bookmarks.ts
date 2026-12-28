@@ -3,22 +3,18 @@
 import { bookmarkNameFault, freeBookmarkName, type ReceiptNote } from "@agentic-office/contracts";
 import type { AddBookmark, OpId } from "@agentic-office/types";
 import { found, ownBy, refuse, type Context, type Found } from "../ops/targets.ts";
-import { attr, type Named, type WDoc } from "../wml/index.ts";
+import { attr, placesOf, type Named, type WDoc } from "../wml/index.ts";
 import { edgesOf, type Edge } from "./edges.ts";
 import { issue, resolveWords, type Words } from "./words.ts";
 
-function namesIn(n: Named, out: string[]): string[] {
-  for (let i = 0; i < n.t.count; i++)
-    if (n.name[i] === "w:bookmarkStart") {
-      const name = attr(n, i, "w", "name");
-      if (name !== undefined && !out.includes(name)) out.push(name);
-    }
-  return out;
-}
+/** Each name once, in the order the parts first give it. */
+const namesIn = (parts: readonly Named[]): string[] => [
+  ...new Set(parts.flatMap((n) => placesOf(n, "w:bookmarkStart").flatMap((i) => attr(n, i, "w", "name") ?? []))),
+];
 
 export function bookmarkNames(wdoc: WDoc): string[] {
   const n = wdoc.stories.find((s) => s.scope === "body")?.named;
-  return n === undefined ? [] : namesIn(n, []);
+  return n === undefined ? [] : namesIn([n]);
 }
 
 /** Levenshtein distance, for the one name nearest what was sent. */
@@ -89,7 +85,7 @@ export function bookmarkAround(
   const words = resolveWords(c, op, index, path);
   if (!words.ok) return words;
   const w = words.value;
-  const names = c.wdoc.stories.reduce<string[]>((out, s) => namesIn(s.named, out), []);
+  const names = namesIn(c.wdoc.stories.map((s) => s.named));
   if (names.some((name) => name.toLowerCase() === op.name.toLowerCase()))
     return refuse(
       issue(

@@ -1,0 +1,18 @@
+// A name for each thing two workbooks differ in, by which a join is told what of it to take.
+import type { SheetModel } from "../sml/index.ts";
+import type { CellDiff, SheetDiff } from "./diff.ts";
+import type { Reordered } from "./line-map.ts";
+
+export type Axis = "rows" | "cols";
+
+export const itemOf = {
+  cell: (s: SheetDiff, c: CellDiff): string => `cell ${s.old.key} ${c.was.row},${c.was.col} ${c.is.row},${c.is.col}`,
+  /** A filled line of the newer sheet that is new. */
+  added: (s: SheetDiff, axis: Axis, n: number): string => `added ${axis} ${s.old.key} ${n}`,
+  /** A filled line of the older sheet that is gone. */
+  removed: (s: SheetDiff, axis: Axis, n: number): string => `removed ${axis} ${s.old.key} ${n}`,
+  order: (s: SheetDiff, axis: Axis, r: Reordered): string => `order ${axis} ${s.old.key} ${r.first}`,
+  sheetAdded: (s: SheetModel): string => `sheet added ${s.key}`,
+  sheetRemoved: (s: SheetModel): string => `sheet removed ${s.key}`,
+  renamed: (s: SheetDiff): string => `renamed ${s.old.key}`,
+} as const;

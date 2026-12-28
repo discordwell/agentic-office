@@ -15,7 +15,9 @@ import type {
 import type { AnchorId, OpId, PartName, RevisionKey } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { inheritAnchors, type StoryParts } from "../anchors/inherit.ts";
-import { takenThreads } from "../comments/threads.ts";
+import { referencesKept } from "../comments/kept-ref.ts";
+import { listedUnder, takenThreads } from "../comments/threads.ts";
+import { dataDecided } from "../fields/decided.ts";
 import { staysOnAccept } from "../comments/visible.ts";
 import { rangesShown } from "../comments/widen.ts";
 import { packagePart, packageParts, replaceParts, withoutLostLinks } from "../opc/index.ts";
@@ -64,7 +66,7 @@ function staying(
   doc: OpenDocument,
 ): ReceiptNote[] {
   const moved = plans.flatMap((p) =>
-    (p.k === "add" || p.k === "reply") && p.notes.some((n) => n.note === "thread_moved") ? [p] : [],
+    p.k === "add" && p.notes.some((n) => n.note === "thread_moved") ? [p] : [],
   );
   if (moved.length === 0) return notes;
   const stays = staysOnAccept(readDocument(doc));
@@ -251,16 +253,30 @@ function reviewed(
   if (refs === null) return refused(fault("the cross-references' part no longer reads"), null);
   if (!binds(refs.state)) return refused(fault("the reviewed draft's references and its anchors differ"), null);
   const notes = [...takenThreads(base, r.next, false), ...refs.notes];
-  return {
+  const out: NumberedOutcome = {
     outcome: { ok: true, next: refs.state, effect: refs.effect, notes },
     perOp: new Map(reviews.map((o) => [o.id, []])),
     decisions: new Map(r.decisions),
   };
+  return withPart(out, dataDecided(base.doc, refs.state.doc));
 }
 
 /** `out` with the addresses of the links the batch took away or gave another gone from the file (opc/link-rels.ts). */
 function tidied(base: DocState, out: NumberedOutcome): NumberedOutcome {
   return out.outcome.ok ? withPart(out, withoutLostLinks(base.doc, out.outcome.next.doc)) : out;
+}
+
+/** `out` with a note for each thread that the write let reach a living word, on the block that lists it. */
+function withReached(out: NumberedOutcome, reached: ReturnType<typeof rangesShown>["reached"]): NumberedOutcome {
+  if (!out.outcome.ok || reached.length === 0) return out;
+  const { next } = out.outcome;
+  const bound = bindAnchors(viewOf(next.doc), next.anchors);
+  const [on, stay] = [listedUnder(bound), staysOnAccept(bound.view.wdoc)];
+  const notes = reached.flatMap(({ id, word }): ReceiptNote[] => {
+    const anchor = on.get(id);
+    return anchor === undefined ? [] : [{ note: "thread_moved", anchor, words: word, ...(stay.has(id) ? { stays: true as const } : {}) }];
+  });
+  return { ...out, outcome: { ...out.outcome, notes: [...out.outcome.notes, ...notes] } };
 }
 
 /** `out` with the document another pass made of it, and the parts that pass changed. */
@@ -290,7 +306,8 @@ export function applyNumbered(
 function applied(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): NumberedOutcome {
   const done = tidied(base, reviewed(base, ops, ctx) ?? written(base, ops, ctx));
   if (!done.outcome.ok || ops.some((o) => o.op.op === "review_revisions")) return done;
-  const out = withPart(done, rangesShown(base.doc, done.outcome.next.doc, ctx));
+  const shown = rangesShown(base.doc, done.outcome.next.doc, ctx);
+  const out = withReached(withPart(done, shown), shown.reached);
   if (!out.outcome.ok) return out;
   const theirs = foreignTaken(base, out.outcome.next, ctx.stamp, out.outcome.effect, ops);
   return theirs === null ? out : refused(theirs.reason, theirs.index);
@@ -320,8 +337,10 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
   };
   const planned = planBatch(c, ops, ctx);
   if (!planned.ok) return refused(planned.reason, planned.index);
-  const done = writePlans(base, c.wdoc, planned.plans, ctx);
-  if (!done.ok) return refused(done.reason, null);
+  const plain = writePlans(base, c.wdoc, planned.plans, ctx);
+  if (!plain.ok) return refused(plain.reason, null);
+  const stood = referencesKept(plain.doc, ctx);
+  const done = { ...plain, doc: stood.doc, effect: { ...plain.effect, parts: [...new Set([...plain.effect.parts, ...stood.parts])] } };
   const notesGo = takenNotes(bound, done.doc, done.effect);
   const ordered = notesInOrder(bound.view.wdoc, done.doc);
   if (ordered === null) return refused(fault("the notes' ids no longer read"), null);

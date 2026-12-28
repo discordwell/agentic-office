@@ -26,6 +26,13 @@ function markers(bytes: Uint8Array): { readonly names: number; readonly end: num
   return out;
 }
 
+/** Where what an offset names starts: one save may name a section by the blanks before it, and another by its first letter. */
+function afterBlanks(bytes: Uint8Array, at: number): number {
+  let k = at;
+  while (k < bytes.length && [0x00, 0x09, 0x0a, 0x0c, 0x0d, 0x20].includes(bytes[k] ?? -1)) k++;
+  return k;
+}
+
 export function revisionsOf(
   bytes: Uint8Array,
   sections: readonly XrefSection[],
@@ -37,7 +44,7 @@ export function revisionsOf(
     ...new Set(
       markers(bytes)
         .filter((m) => {
-          const k = sections.findIndex((s) => s.at === m.names);
+          const k = sections.findIndex((s) => afterBlanks(bytes, s.at) === afterBlanks(bytes, m.names));
           return k >= 0 && sections.slice(k + 1).every((s) => s.at < m.end);
         })
         .map((m) => m.end),

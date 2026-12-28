@@ -195,6 +195,8 @@ async function readBack(
           ...drawnAsCopies(read, rendered.base, sectionBlocks(a.receipts)),
           ...newNoteLines(read, rendered.base),
           ...unshownIn(read.doc.base, a.receipts).map((u) => u.anchor),
+          // Fields that took the words of another, tied to the same data.
+          ...a.receipts.flatMap((x) => x.notes.flatMap((n) => (n.note === "tied_followed" ? n.anchors.map((y) => lineOfBlock(read.doc, rendered, y)) : []))),
         ]),
         decided: decided.texts,
         blame,

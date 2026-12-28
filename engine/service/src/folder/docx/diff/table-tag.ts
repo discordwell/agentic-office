@@ -4,8 +4,10 @@
 // row] in the line's [ ] asks, which wins over it. Its style, and any word ao prints elsewhere, is no change it takes.
 import type { FolderNote } from "@agentic-office/contracts/folder";
 import { TABLE_LOOK } from "../parse/table-words.ts";
+import { keptWith } from "../../../core/kept.ts";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { lineText } from "./line.ts";
+import { rowsOf } from "./rows.ts";
 import type { Entry } from "./seq.ts";
 
 const { header: HEADER, noHeader: NO_HEADER } = TABLE_LOOK;
@@ -70,6 +72,13 @@ export function withHeader(was: Anchored, line: Anchored, given: Given | null): 
   return { ...line, meta: [...metaOf(line), word] };
 }
 
+const mergedBy = keptWith<boolean>();
+/** Whether a row's line, as the folder writes it, shows a merged cell. */
+function mergedIn(l: Anchored): boolean {
+  const made = (): boolean => /(?<!\\)⟨merged/u.test(lineText(l));
+  return l.kind === "row" ? mergedBy(l.cells, [l.ids, l.looks, l.forms, l.fills, l.above], made) : made();
+}
+
 /**
  * The rows and columns the lines under a table's line give, by what they added to or took from the base's lines, as a
  * table's own count holds a row or column no line shows.
@@ -79,22 +88,21 @@ export function givenBy(view: BaseView, entries: readonly Entry[], table: Entry)
   if (b === null || b.block.kind !== "table") return null;
   const nested = table.line.kind === "fixed" && table.line.nested === true;
   const rows: Anchored[] = [];
-  for (const e of entries.slice(entries.indexOf(table) + 1)) {
-    const l = e.line;
+  for (let k = entries.indexOf(table) + 1; k < entries.length; k++) {
+    const l = entries[k]?.line;
+    if (l === undefined) break;
     // The lines of a table in a cell stand under the row that holds it.
     if (!nested && (l.kind === "row" || l.kind === "fixed") && l.nested === true) continue;
     if (l.kind !== "row" || (l.nested === true) !== nested) break;
     rows.push(l);
   }
-  const was = (view.groups.get(b.group) ?? []).filter(
-    (x) => x.block.kind === "row" && x.block.table === b.anchor,
-  );
+  const was = rowsOf(view, b.group, b.anchor);
   const width = (l: Anchored | undefined): number => (l?.kind === "row" ? l.cells.length : 0);
   const added = rows.length === 0 ? 0 : width(rows[0]) - width(was[0]?.line);
   return {
     rows: b.block.rows + rows.length - was.length,
     columns: b.block.columns + added,
-    merged: rows.some((l) => /(?<!\\)⟨merged/u.test(lineText(l))),
+    merged: rows.some(mergedIn),
     first: rows.some((l) => l.anchor === was[0]?.anchor),
   };
 }

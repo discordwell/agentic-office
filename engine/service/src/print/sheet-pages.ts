@@ -18,8 +18,8 @@ export async function sheetSpans(pdf: Uint8Array, names: readonly string[]): Pro
   const at = new Map(pages.map((p, i) => [p.key, i]));
   const outline = readOutline(opened.doc, pages);
   const firsts = names.map((n) => {
-    const t = outline.find((o) => o.title === n)?.target;
-    return t !== undefined && "page" in t ? (at.get(t.page) ?? null) : null;
+    const t = outline.find((o) => o.title === n)?.target ?? null;
+    return t !== null && "page" in t ? (at.get(t.page) ?? null) : null;
   });
   if (firsts.every((f) => f === null)) return null;
   const starts = firsts.filter((f) => f !== null).sort((a, b) => a - b);

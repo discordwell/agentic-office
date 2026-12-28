@@ -14,9 +14,8 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 import { partStops, tablesAlike, type HeldParts, type Stop } from "./excel-stops.ts";
 import { entryBytes } from "./inflate.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
+import { openedBefore, packagePart } from "./package.ts";
 import { partNameOf } from "./part-name.ts";
-import { partXml } from "./package.ts";
-import { openedAs } from "./reopen.ts";
 import { readPart } from "./xml-part.ts";
 import { readZip, type ZipEntry } from "./zip-read.ts";
 
@@ -62,30 +61,36 @@ function unboundName(t: XmlTokens): string | null {
   return null;
 }
 
-/** An entry's tokens, or why a program would not read it whole: it does not parse as XML, an entry of a list is lost, or a name in it is. */
+/** An entry read as XML, or why it does not read. */
+function readEntry(entry: ZipEntry, name: PartName, meter: WorkMeter): XmlTokens | string {
+  const data = entryBytes(entry, DEFAULT_LIMITS, meter);
+  if (!data.ok) return data.refusal.detail;
+  const read = readPart(name, data.bytes, meter);
+  return read.ok ? read.xml.tokens : read.refusal.detail;
+}
+
+/** An entry's tokens, or why a program would not read it whole: it does not parse as XML, an entry of a list is lost, or a name in it is. `known`: its tokens, where it was read. */
 type Read = { readonly t: XmlTokens } | { readonly fault: string };
 
-function readOf(entry: ZipEntry, meter: WorkMeter, opened?: OpenDocument): Read {
+function readOf(entry: ZipEntry, meter: WorkMeter, known?: XmlTokens): Read {
   const name = partNameOf(entry.name);
-  // What the save was opened as, to be checked, has read the part already.
-  let read = opened === undefined ? undefined : partXml(opened, name);
-  if (read === undefined) {
-    const data = entryBytes(entry, DEFAULT_LIMITS, meter);
-    if (!data.ok) return { fault: data.refusal.detail };
-    read = readPart(name, data.bytes, meter);
-  }
-  if (!read.ok) return { fault: read.refusal.detail };
-  const t = read.xml.tokens;
+  const read = known ?? readEntry(entry, name, meter);
+  if (typeof read === "string") return { fault: read };
+  const t = read;
   const lost = (LIST.test(entry.name) ? strayEntry(t) : null) ?? unboundName(t);
   return lost === null ? { t } : { fault: `${name}: ${lost}` };
 }
+
+/** An entry's tokens in the document its archive was opened as, where it was. */
+const tokensIn = (opened: OpenDocument | undefined, entry: ZipEntry): XmlTokens | undefined =>
+  opened === undefined ? undefined : packagePart(opened, partNameOf(entry.name))?.xml?.tokens;
 
 /** The archive's parts as the rules for workbooks ask for others beside the one at hand, each of those read once. */
 function heldParts(entries: ReadonlyMap<string, ZipEntry>, meter: WorkMeter, opened?: OpenDocument): HeldParts {
   const read = new Map<string, XmlTokens | null>();
   const tokens = (name: string): XmlTokens | null => {
     const entry = entries.get(name);
-    const r = entry === undefined ? null : readOf(entry, meter, opened);
+    const r = entry === undefined ? null : readOf(entry, meter, tokensIn(opened, entry));
     return r !== null && "t" in r ? r.t : null;
   };
   return {
@@ -131,15 +136,16 @@ export function unreadPart(was: Uint8Array, now: Uint8Array): UnreadPart | null 
   const meter = workMeter();
   const before = entriesOf(was, meter);
   const after = entriesOf(now, meter);
+  // The save of a Word file or a workbook has opened these very bytes, and read what it wrote, before it asks here.
+  const opened = openedBefore(now, DEFAULT_LIMITS, ["wordprocessing", "spreadsheet"]);
   const faultOf = (e: ZipEntry): string => {
     const read = readOf(e, meter);
     return "t" in read ? "" : read.fault;
   };
-  const opened = openedAs(now);
   const book = isBook(after) ? heldParts(after, meter, opened) : null;
   const stops: Stop[] = [];
   for (const entry of written(before, after)) {
-    const read = readOf(entry, meter, opened);
+    const read = readOf(entry, meter, tokensIn(opened, entry));
     if ("t" in read) {
       if (book !== null) for (const detail of partStops(entry.name, read.t, book)) stops.push({ name: entry.name, detail });
       continue;
