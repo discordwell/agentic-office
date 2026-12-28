@@ -7,7 +7,7 @@ import type { PropDiff } from "../deck-compare/ctx.ts";
 import type { GroundDiff } from "../deck-compare/ground.ts";
 import { fileProperties, propertiesPart, propertySplice, relationshipsOf, type FileProperty } from "../opc/index.ts";
 import { piecesOfSheet } from "../pml/index.ts";
-import { A, attr, descendants, kid, P, P14 } from "../pml/xml.ts";
+import { A, attr, descendants, kid, nsAttr, P, R } from "../pml/xml.ts";
 import { childElements } from "../xml/access.ts";
 import { escapeAttribute } from "../xml/escape.ts";
 import { relKind } from "../deck-compare/side.ts";
@@ -82,14 +82,15 @@ function mergeOwn(m: Merge, theirs: PartName, now: PartName, keys: ReadonlySet<s
 
 const FILE: Readonly<Record<string, FileProperty>> = { "deck title": "title", "deck author": "author" };
 
-/** The deck's own properties: the slides' size, its sections, its title and author. */
-export function mergeDeck(m: Merge, props: readonly PropDiff[]): void {
+/** The deck's own properties: the slides' size, its title and author. Given back is whether theirs' sections come over, which are written with the list of slides. */
+export function mergeDeck(m: Merge, props: readonly PropDiff[]): boolean {
+  let sections = false;
   const at: Place = { slide: null, unit: "deck", path: [] };
   for (const p of props) {
     const act = m.act(p, "deck");
     if (act === null || wantedKeys(m, act, [p], m.n.diff.props, at).size === 0) continue;
     if (p.key === "deck size") mergeSize(m);
-    else if (p.key === "deck sections") mergeSections(m);
+    else if (p.key === "deck sections") sections = true;
     else if (FILE[p.key] !== undefined) {
       const name = FILE[p.key] as FileProperty;
       const part = propertiesPart(m.now.s.doc, "core");
@@ -97,6 +98,7 @@ export function mergeDeck(m: Merge, props: readonly PropDiff[]): void {
       m.plan.splice(part, propertySplice(m.now.tokens(part), name, value));
     }
   }
+  return sections;
 }
 
 function mergeSize(m: Merge): void {
@@ -106,40 +108,34 @@ function mergeSize(m: Merge): void {
   if (x !== undefined && y !== undefined) e.replace(x, sourceOf({ side: m.theirs, part: theirs }, y));
 }
 
-/** Theirs' sections over the slides that now has, by the slides both know. */
-function mergeSections(m: Merge): void {
-  const back = new Map([...m.t.diff.slidePairs].map(([a, b]) => [b, a] as const));
-  const theirs = m.theirs.s.deck;
-  const keyNow = (key: number): string | null => {
-    const a = back.get(theirs.slides.findIndex((s) => s.key === key));
-    const to = a === undefined ? undefined : m.n.diff.slidePairs.get(a);
-    return to === undefined ? null : String(m.now.s.deck.slides[to]?.key ?? "");
+/**
+ * What slides that go stood on goes with them, a layout and a whole master, where theirs has it no more and no slide of
+ * the deck made stands on it. `went`: the layouts of those slides in the base. `stands`: those of the slides that are left.
+ */
+export function dropGrounds(m: Merge, went: ReadonlySet<PartName>, stands: ReadonlySet<PartName>): void {
+  if (m.rule.rewritten) return;
+  const { deck } = m.now.s;
+  const [theirs, own] = [m.t.diff.grounds, m.n.diff.grounds];
+  const unlist = (holder: PartName, list: string, entry: string, part: PartName): void => {
+    const e = m.edit(holder);
+    const rel = relationshipsOf(m.now.s.doc, holder).find((r) => r.part === part);
+    if (rel === undefined) return;
+    for (const el of descendants(e.t, childNamed(e.t, e.t.root, list) ?? e.t.root, entry, P)) if (nsAttr(e.t, el, R, "id") === rel.id) e.cut(el);
+    m.plan.unrelate(holder, rel.id);
   };
-  const e = m.edit(m.now.s.deck.part);
-  const { t } = e;
-  const list = descendants(t, t.root, "sectionLst", P14)[0];
-  const named = theirs.sections.map((s) => ({ s, ids: s.slides.flatMap((k) => keyNow(k) ?? []) }));
-  // A slide of now that theirs does not know stays in the section of the one before it.
-  const listed = new Set(named.flatMap((x) => x.ids));
-  m.now.s.deck.slides.forEach((s, k) => {
-    if (listed.has(String(s.key))) return;
-    const before = String(m.now.s.deck.slides[k - 1]?.key ?? "");
-    const home = named.find((x) => x.ids.includes(before)) ?? named[0];
-    home?.ids.splice(before === "" ? 0 : home.ids.indexOf(before) + 1, 0, String(s.key));
-  });
-  const xml = named.map(({ s, ids }) => `<p14:section name="${escapeAttribute(s.name, '"')}" id="${s.id}"><p14:sldIdLst>${ids.map((id) => `<p14:sldId id="${id}"/>`).join("")}</p14:sldIdLst></p14:section>`).join("");
-  const made = xml === "" ? "" : `<p14:sectionLst xmlns:p14="${P14}">${xml}</p14:sectionLst>`;
-  if (list !== undefined) {
-    const ext = t.parent[list] ?? list;
-    if (made === "") e.cut(ext);
-    else e.replace(list, made);
-    return;
+  for (const master of m.rule.a.s.deck.masters) {
+    const gone = master.layouts.filter((l) => went.has(l.part) && !theirs.layouts.has(l.part));
+    const now = deck.masters.find((x) => x.part === own.masters.get(master.part));
+    if (gone.length === 0 || now === undefined) continue;
+    if (!theirs.masters.has(master.part) && !now.layouts.some((l) => stands.has(l.part))) {
+      if (deck.masters.length > 1) unlist(deck.part, "sldMasterIdLst", "sldMasterId", now.part);
+      continue;
+    }
+    for (const l of gone) {
+      const to = own.layouts.get(l.part);
+      if (to !== undefined && !stands.has(to)) unlist(now.part, "sldLayoutIdLst", "sldLayoutId", to);
+    }
   }
-  if (made === "") return;
-  const ext = `<p:ext uri="{521415D9-36F7-43E2-AB2F-B90AF26B5E84}">${made}</p:ext>`;
-  const all = kid(t, t.root, "extLst", P);
-  if (all === undefined) e.append(t.root, `<p:extLst>${ext}</p:extLst>`);
-  else e.append(all, ext);
 }
 
 /** Lists the layouts and masters that came along where the deck looks for them. */

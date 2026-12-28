@@ -1,8 +1,9 @@
 // What join makes of two versions of a deck: both hands' work stands, the same words are the caller's to decide, one
 // change can be taken back, and nothing is written that nobody changed.
 import { expect, test } from "vitest";
-import { compare, join, type JoinOptions } from "../index.ts";
-import { anew, bullets, deck, image, partNames, partOf, picture, rewritten, shape, table, title, type Slide } from "../testing/decks.ts";
+import { change, compare, join, read, type JoinOptions } from "../index.ts";
+import { harbour } from "../testing/deck.ts";
+import { anew, bullets, deck, image, partNames, partOf, pasted, picture, rewritten, shape, table, title, withFont, type Slide } from "../testing/decks.ts";
 import type { DeckChange, DeckJoined } from "../deck/types.ts";
 
 const BY: JoinOptions = { author: "Ann Teal" };
@@ -70,8 +71,9 @@ test("one change is taken back later, with everything written since staying", as
   const back = await joined(after, club, later, { only: [fees?.id ?? ""] });
   expect(told(back.changes)).toEqual(["text • Fees rise by 4% for all of the boats → • Fees rise by 3% for all of the boats"]);
   expect(partOf(back.file, SLIDE(1))).toContain("costs two pounds");
-  const none = await joined(after, club, later, { only: ["none"] });
-  expect([none.changes, none.notes.map((n) => n.code)]).toEqual([[], ["change_unknown"]]);
+  // An id that is not there is told, and the others are done.
+  const some = await joined(after, club, later, { only: ["none", fees?.id ?? ""] });
+  expect([some.file, some.notes.map((n) => n.code)]).toEqual([back.file, ["change_unknown"]]);
 });
 
 test("only the part that a change is in is written anew", async () => {
@@ -99,13 +101,23 @@ test("a slide from the other version brings its picture, under names and ids tha
   expect(new Set(ids).size).toBe(5);
 });
 
-test("a box that one hand took out and the other wrote in is told, and stays out unless theirs is preferred", async () => {
-  const theirs = said(club, 1, "Ask at the gate", "Ask at the pier");
-  const now = deck([{ id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% for all of the boats", "The slip stays free", "Keys hang in the shed") }, ...SLIDES.slice(1)]);
-  const [own, other] = [await joined(club, theirs, now), await joined(club, theirs, now, { prefer: "theirs" })];
-  expect(own.clashes.map((c) => [c.now, c.stands])).toEqual([[null, "now"]]);
-  expect(partOf(own.file, SLIDE(1))).not.toContain("Ask at");
-  expect(partOf(other.file, SLIDE(1))).toContain("Ask at the pier");
+test("words that one hand wrote in a line, a row, a box or a slide that the other took out stand, whoever is preferred", async () => {
+  const [first, second, third] = SLIDES as readonly [Slide, Slide, Slide];
+  const fees = (rows: readonly (readonly string[])[]): Uint8Array => deck([first, { id: 257, shapes: title("Fees") + table(4, rows) }, third]);
+  const cases: readonly (readonly [wrote: Uint8Array, without: Uint8Array, slide: number, words: string])[] = [
+    [said(club, 1, "Keys hang in the shed", "Keys hang in the loft"), deck([{ id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% for all of the boats", "The slip stays free") + shape({ id: 5, at: [1, 5, 3, 1], words: ["Ask at the gate"] }) }, second, third]), 1, "in the loft"],
+    [said(club, 1, "Ask at the gate", "Ask at the pier"), deck([{ id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% for all of the boats", "The slip stays free", "Keys hang in the shed") }, second, third]), 1, "Ask at the pier"],
+    [said(club, 2, ">80<", ">85<"), fees([["Boat", "Fee"], ["Gig", "120"]]), 2, ">85<"],
+    [said(club, 2, ">80<", ">85<"), fees([["Boat"], ["Gig"], ["Skiff"]]), 2, ">85<"],
+    [said(club, 3, "North pier", "South pier"), deck([first, second]), 3, "South pier"],
+  ];
+  for (const [wrote, without, slide, words] of cases)
+    for (const prefer of ["now", "theirs"] as const) {
+      const [back, stays] = [await joined(club, wrote, without, { prefer }), await joined(club, without, wrote, { prefer })];
+      expect([partOf(back.file, SLIDE(slide)).includes(words), back.clashes.map((c) => [c.stands, c.now])]).toEqual([true, [["theirs", null]]]);
+      expect((await joined(club, wrote, back.file, { prefer })).changes).toEqual([]);
+      expect([Buffer.compare(stays.file, wrote), stays.clashes.map((c) => [c.stands, c.theirs])]).toEqual([0, [["now", null]]]);
+    }
 });
 
 const MOVES = (id: number): string =>
@@ -119,4 +131,162 @@ test("a box that is taken out takes its movements along, and brings them when it
   expect([told(out.changes).length, partOf(out.file, SLIDE(1)).includes("spTgt")]).toEqual([1, false]);
   const again = await joined(without, moving, out.file);
   expect(partOf(again.file, SLIDE(1))).toContain('<p:spTgt spid="5"/>');
+});
+
+const boxes = (first: string, second: string): string => shape({ id: 5, at: [1, 5, 3, 1], words: [first] }) + shape({ id: 6, at: [5, 5, 3, 1], words: [second] });
+const grouped = (inside: string): string =>
+  `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="9" name="Group 8"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="914400" y="4572000"/><a:ext cx="6400800" cy="914400"/><a:chOff x="914400" y="4572000"/><a:chExt cx="6400800" cy="914400"/></a:xfrm></p:grpSpPr>${inside}</p:grpSp>`;
+test("boxes that one hand grouped while the other wrote in one are in the group once, as they read now, also when joined twice", async () => {
+  const pier = (shapes: string): Uint8Array => deck([{ id: 256, shapes: title("Berths") + shapes }]);
+  const [base, theirs, now] = [pier(boxes("North", "South")), pier(grouped(boxes("North", "South"))), pier(boxes("North pier", "South"))];
+  const one = await joined(base, theirs, now);
+  const xml = partOf(one.file, SLIDE(1));
+  expect([xml.split("North pier").length - 1, xml.split("South").length - 1, one.changes.length]).toEqual([1, 1, 1]);
+  expect(xml).toMatch(/<p:grpSp>.*North pier.*<\/p:grpSp>/su);
+  expect((await joined(base, theirs, one.file)).changes).toEqual([]);
+  // The grouping is one change, and taking it back leaves both boxes.
+  const [group] = await changes(base, theirs);
+  const back = partOf((await joined(theirs, base, one.file, { only: [group?.id ?? ""] })).file, SLIDE(1));
+  expect([back.includes("grpSp>"), back.includes("North pier"), back.includes("South")]).toEqual([false, true, true]);
+});
+
+test("a line that one hand split while the other wrote in its second half is split, with those words, once", async () => {
+  const theirs = said(club, 1, "Fees rise by 3% for all of the boats</a:t></a:r></a:p>", "Fees rise by 3%</a:t></a:r></a:p><a:p><a:r><a:t>for all of the boats</a:t></a:r></a:p>");
+  const both = await joined(club, theirs, said(club, 1, "of the boats", "of the old boats"));
+  const texts = [...partOf(both.file, SLIDE(1)).matchAll(/<a:t>([^<]*)<\/a:t>/gu)].map((m) => m[1]);
+  expect([both.clashes, texts.slice(1, 3)]).toEqual([[], ["Fees rise by 3%", "for all of the old boats"]]);
+});
+
+test("a new slide stands in the section of the slide before it, and a link to it leads there", async () => {
+  const SECTIONS = '<p:extLst><p:ext uri="{521415D9-36F7-43E2-AB2F-B90AF26B5E84}"><p14:sectionLst xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><p14:section name="Start" id="{11111111-1111-1111-1111-111111111111}"><p14:sldIdLst><p14:sldId id="256"/></p14:sldIdLst></p14:section><p14:section name="Rest" id="{22222222-2222-2222-2222-222222222222}"><p14:sldIdLst><p14:sldId id="257"/><p14:sldId id="258"/></p14:sldIdLst></p14:section></p14:sectionLst></p:ext></p:extLst></p:presentation>';
+  const now = rewritten(club, "/ppt/presentation.xml", (xml) => xml.replace("</p:presentation>", SECTIONS));
+  const [first, second, third] = SLIDES as readonly [Slide, Slide, Slide];
+  const link = deck([first, { id: 300, shapes: title("Tides") }, second, third]);
+  const rel = '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide2.xml"/></Relationships>';
+  const linked = rewritten(rewritten(link, "/ppt/slides/_rels/slide1.xml.rels", (xml) => xml.replace("</Relationships>", rel)), SLIDE(1), (xml) => xml.replace('<p:cNvPr id="5" name="Box 5"/>', '<p:cNvPr id="5" name="Box 5"><a:hlinkClick r:id="rId9" action="ppaction://hlinksldjump"/></p:cNvPr>'));
+  const both = await joined(club, linked, now);
+  const list = partOf(both.file, "/ppt/presentation.xml");
+  expect([...list.matchAll(/<p14:section name="(\w+)".*?<\/p14:section>/gsu)].map((m) => [m[1], [...m[0].matchAll(/sldId id="(\d+)"/gu)].map((x) => x[1])])).toEqual([["Start", ["256", "300"]], ["Rest", ["257", "258"]]]);
+  const target = partNames(both.file).filter((n) => /\/slides\/slide\d+\.xml$/u.test(n)).find((n) => partOf(both.file, n).includes("Tides"));
+  expect(partOf(both.file, "/ppt/slides/_rels/slide1.xml.rels")).toContain(`Target="${target?.split("/").at(-1)}"`);
+});
+
+test("a column put into cells that the other hand joined is under them", async () => {
+  const fees = (rows: readonly (readonly string[])[]): Uint8Array => deck([{ id: 257, shapes: title("Fees") + table(4, rows) }]);
+  const base = fees([["Boat", "Fee"], ["Gig", "120"]]);
+  const join_ = said(base, 1, "<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Boat</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:tc>", '<a:tc gridSpan="2"><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Boat</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:tc hMerge="1">');
+  const both = await joined(base, fees([["Boat", "", "Fee"], ["Gig", "3", "120"]]), join_);
+  const [head = ""] = partOf(both.file, SLIDE(1)).match(/<a:tr .*?<\/a:tr>/su) ?? [];
+  expect([...head.matchAll(/<a:tc\b([^>]*)>/gu)].map((m) => m[1]?.trim())).toEqual(['gridSpan="3"', 'hMerge="1"', 'hMerge="1"']);
+});
+
+test("words that both hands write on at the end of one line are a clash, and one side's stand, however often it is joined", async () => {
+  const [june, map] = [said(club, 3, "North pier", "North pier in June"), said(club, 3, "North pier", "North pier (see map)")];
+  for (const [prefer, stands, gone] of [["now", "North pier (see map)", "in June"], ["theirs", "North pier in June", "(see map)"]] as const) {
+    const both = await joined(club, june, map, { prefer });
+    const words = partOf(both.file, SLIDE(3)).replace(/<[^>]*>/gu, "");
+    expect([both.clashes.map((c) => c.stands), words.includes(stands), words.includes(gone)]).toEqual([[prefer], true, false]);
+    expect((await joined(club, june, both.file, { prefer })).changes).toEqual([]);
+  }
+});
+
+test("a chart whose title one hand changed and whose figures the other did has both, and each series is a clash of its own", async () => {
+  const file = harbour();
+  const read_ = await read(file);
+  const chart = !read_.ok || read_.format !== "deck" ? undefined : read_.lines.find((l) => l.chart !== undefined);
+  const edited = async (edit: { readonly title?: string; readonly boats?: readonly number[]; readonly guests?: readonly number[] }): Promise<Uint8Array> => {
+    const series = [{ name: "Boats", values: edit.boats ?? [12, 30, 44] }, { name: "Guests", values: edit.guests ?? [40, 85, 120] }];
+    const r = await change(file, [{ chart: chart?.line ?? "", series, ...(edit.title === undefined ? {} : { title: edit.title }) }], BY);
+    if (!r.ok) throw new Error(JSON.stringify(r.refused));
+    return r.file;
+  };
+  const drawn = async (deck_: Uint8Array): Promise<unknown> => {
+    const r = await read(deck_);
+    const c = !r.ok || r.format !== "deck" ? undefined : r.lines.find((l) => l.chart !== undefined)?.chart;
+    return [c?.title, c?.series.map((s) => s.values)];
+  };
+  const [theirs, now] = [await edited({ title: "Boats and guests", guests: [40, 85, 125] }), await edited({ boats: [12, 31, 44], guests: [40, 85, 130] })];
+  const both = await joined(file, theirs, now);
+  expect(await drawn(both.file)).toEqual(["Boats and guests", [[12, 31, 44], [40, 85, 130]]]);
+  expect(both.clashes.map((c) => [c.base?.slice(0, 30), c.theirs?.slice(0, 30), c.now?.slice(0, 30), c.stands])).toEqual([['series "Guests": 40 · 85 · 120', 'series "Guests": 40 · 85 · 125', 'series "Guests": 40 · 85 · 130', "now"]]);
+  expect(await drawn((await joined(file, theirs, now, { prefer: "theirs" })).file)).toEqual(["Boats and guests", [[12, 31, 44], [40, 85, 125]]]);
+});
+
+test("a slide copied from another deck brings its master, layout and theme, and takes them along when it is taken back", async () => {
+  const [theirs, now] = [pasted(club, { id: 400, shapes: title("Harbour") + bullets("From the harbour's deck") }), said(club, 3, "North", "South")];
+  const both = await joined(club, theirs, now);
+  expect(told(both.changes).map((x) => x.split("\n")[0])).toEqual(['added - → # slide · layout "Title and Content"']);
+  const deck_ = await read(both.file);
+  expect(deck_.ok && deck_.format === "deck" ? deck_.facts.themes.map((t) => t.bodyFont === "Georgia") : null).toEqual([false, true]);
+  const back = await joined(theirs, club, both.file);
+  expect(partNames(back.file).sort()).toEqual(partNames(now).sort());
+});
+
+test("a font packed in the deck comes with the words that are written in it, and goes with them", async () => {
+  const lora = deck([...SLIDES, { id: 259, shapes: title("Harbour").replace("<a:t>Harbour", '<a:rPr lang="en-GB"><a:latin typeface="Lora"/></a:rPr><a:t>Harbour') }]);
+  const [theirs, now] = [withFont(lora, "Lora"), said(club, 3, "North", "South")];
+  const both = await joined(club, theirs, now);
+  expect([partNames(both.file).filter((n) => n.endsWith(".fntdata")).length, partOf(both.file, "/ppt/presentation.xml").includes('<p:font typeface="Lora"/>')]).toEqual([1, true]);
+  expect(partNames((await joined(theirs, club, both.file)).file).sort()).toEqual(partNames(now).sort());
+  // Another change of the same two decks needs none.
+  const other = withFont(said(club, 1, "gate", "pier"), "Lora");
+  expect(partNames((await joined(club, other, now)).file).some((n) => n.endsWith(".fntdata"))).toBe(false);
+});
+
+test("one line of several that came over before is known again, and the others come to their places", async () => {
+  const lines = (...words: readonly string[]): Uint8Array => deck([{ id: 256, shapes: title("Boat club") + bullets(...words) }]);
+  const read_ = async (file: Uint8Array): Promise<unknown> => {
+    const r = await read(file);
+    return r.ok && r.format === "deck" ? r.lines.filter((l) => l.kind === "paragraph").map((l) => l.words) : null;
+  };
+  const [base, theirs] = [lines("Fees rise in May", "The slip stays free"), lines("Ask Ann", "Fees rise in May", "The slip stays free for boats")];
+  expect(await read_((await joined(base, theirs, theirs)).file)).toEqual(await read_(theirs));
+  expect(await read_((await joined(base, theirs, lines("Ask Ann", "Fees rise in May", "The slip stays free"))).file)).toEqual(await read_(theirs));
+  expect(await read_((await joined(base, theirs, lines("Fees rise in May", "The slip stays free for boats"))).file)).toEqual(await read_(theirs));
+});
+
+test("slides and boxes that both hands put in under one number both stand, and `moved` says which number that of theirs has now", async () => {
+  const slides = (words: string): Uint8Array => deck([...SLIDES, { id: 259, shapes: title(words) + bullets(`About ${words}`) }]);
+  const both = await joined(club, slides("Hull"), slides("Leeds"));
+  expect(both.moved).toEqual([{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]);
+  const boxes_ = (words: string): Uint8Array => said(club, 3, "</p:spTree>", `${shape({ id: 9, at: [words.length, 5, 3, 1], words: [words] })}</p:spTree>`);
+  const box = await joined(club, boxes_("Call York"), boxes_("Call Leeds"));
+  expect(box.moved).toEqual([{ slideId: 258, shape: 9, to: { slideId: 258, shape: 10 } }]);
+  expect([box.clashes, partOf(box.file, SLIDE(3)).match(/Call \w+/gu)]).toEqual([[], ["Call Leeds", "Call York"]]);
+});
+
+test("a picture that is taken out leaves no image in the file, and a whole line that is made bold is bold with the words the other hand wrote in it", async () => {
+  const [first, second] = SLIDES as readonly [Slide, Slide, Slide];
+  const shown = (shapes: string): Uint8Array => deck([first, second, { id: 258, shapes: title("Berths") + shapes, media: { rId7: image(1) } }]);
+  const out = await joined(shown(picture(6, "rId7", [1, 2, 3, 2])), rewritten(shown(picture(6, "rId7", [1, 2, 3, 2])), SLIDE(3), (xml) => xml.replace(/<p:pic>.*<\/p:pic>/su, "")), shown(picture(6, "rId7", [1, 2, 3, 2])));
+  expect(partNames(out.file).filter((n) => n.includes("/media/"))).toEqual([]);
+  const bold = await joined(club, rewritten(club, SLIDE(3), (xml) => xml.replace("<a:r><a:t>North pier", '<a:r><a:rPr b="1"/><a:t>North pier')), said(club, 3, "North pier", "North pier in June"));
+  expect((await changes(club, bold.file)).at(-1)?.now).toContain("**North pier in June**");
+});
+
+test("what stands in the deck already is not taken for something else when more of the other version comes, or it comes again", async () => {
+  const lines = (...words: readonly string[]): Uint8Array => deck([{ id: 256, shapes: title("Boat club") + bullets(...words) }]);
+  const words = async (file: Uint8Array): Promise<unknown> => {
+    const r = await read(file);
+    return r.ok && r.format === "deck" ? r.lines.filter((l) => l.kind === "paragraph").map((l) => l.words) : null;
+  };
+  const twice = async (base: Uint8Array, theirs: Uint8Array, now: Uint8Array, prefer: "now" | "theirs" = "now"): Promise<unknown> => {
+    const first = await joined(base, theirs, now, { prefer });
+    expect((await joined(base, theirs, first.file, { prefer })).changes).toEqual([]);
+    return words(first.file);
+  };
+  // A new line of one hand that the other's begins with is no part of it.
+  expect(await twice(lines("One", "Two"), lines("One", "Fee 125", "Two"), lines("One", "Fee 12", "Two"))).toEqual(["One", "Fee 12", "Fee 125", "Two"]);
+  expect(await twice(lines("Text is set to the left", "Two", "Three"), lines("Gig is set to the left", "Two", "Three"), lines("Two", "Text is set to the right", "Three"))).toEqual(["Two", "Gig is set to the right", "Three"]);
+  expect(await twice(lines("My Bar Chart", "Two"), lines("My Chart", "Two"), lines("My new Bar Chart", "Two"), "theirs")).toEqual(["My new Bar Chart", "Two"]);
+  // A slide that theirs took out, and of which now has a copy.
+  const [first, second, third] = SLIDES as readonly [Slide, Slide, Slide];
+  const both = await joined(club, deck([second, third]), deck([first, second, third, { ...first, id: 300 }]));
+  expect((await joined(club, deck([second, third]), both.file)).changes).toEqual([]);
+  // A row and a column of theirs, one after the other: the cell that is new in both ways has its words.
+  const fees = (rows: readonly (readonly string[])[]): Uint8Array => deck([{ id: 257, shapes: title("Fees") + table(4, rows) }]);
+  const [base, theirs] = [fees([["Boat", "Fee"], ["Gig", "120"]]), fees([["Boat", "Fee", "Days"], ["Gig", "120", "2"], ["Yawl", "180", "5"]])];
+  let now = base;
+  for (const c of await changes(base, theirs)) now = (await joined(base, theirs, now, { only: [c.id] })).file;
+  expect(await changes(theirs, now)).toEqual([]);
 });

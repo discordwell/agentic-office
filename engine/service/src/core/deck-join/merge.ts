@@ -4,9 +4,11 @@ import type { PartName } from "@agentic-office/types";
 import type { Act, Acts, Place } from "../deck-compare/acts.ts";
 import type { Ctx, SideCtx } from "../deck-compare/ctx.ts";
 import type { PieceDiff } from "../deck-compare/pieces.ts";
+import type { BodyDiff } from "../deck-compare/text.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
 import { Carrier, type Known } from "./carry.ts";
 import { PartEdit } from "./edit.ts";
+import type { TableAt } from "./spans.ts";
 import type { Walked } from "./turn.ts";
 
 /** A place that both changed: the act of `theirs`, where it is in `now`, and whose stands. */
@@ -16,6 +18,40 @@ export interface Clashed {
   readonly stands: "now" | "theirs";
 }
 
+/** What a caller should know of the deck made; `at`: where in now, for what is of one line. */
+export interface JoinNote {
+  readonly code: string;
+  readonly said: string;
+  readonly at: Place | null;
+}
+
+/**
+ * Where something of theirs goes that stands behind the line `a` of the base, now's line `to`, both -1 for the first
+ * place: behind what now put in there too, whose own stands first. Where now took out the line after it, what now put
+ * in stands for that one, and theirs before it.
+ */
+export function behindOwn(a: number, to: number, n: { readonly gone: readonly number[]; readonly added: readonly number[] } | null): number {
+  if (n === null || n.gone.includes(a + 1)) return to;
+  let at = to;
+  while (n.added.includes(at + 1)) at++;
+  return at;
+}
+
+/**
+ * Whether `a` stands among the others as theirs has it, as when it was moved here too: the same ones before it. Both lists
+ * are of things of the base, by their places in it, in the order that each deck has them.
+ */
+export function isInPlace(a: number, theirs: readonly number[], now: readonly number[]): boolean {
+  const before = (own: readonly number[], other: readonly number[]): number[] => own.slice(0, own.indexOf(a)).filter((x) => other.includes(x));
+  const [x, y] = [before(theirs, now), before(now, theirs)];
+  return now.includes(a) && x.length === y.length && x.every((k) => y.includes(k));
+}
+/** The things of the base that pairs lead to, in the order of the other deck. */
+export const orderIn = (pairs: Iterable<readonly [number, number]>): number[] => [...pairs].sort((x, y) => x[1] - y[1]).map(([a]) => a);
+
+/** What the acts on whole lines, rows or columns are kept under. */
+const linesOf = (l: { readonly gone: readonly number[]; readonly added: readonly number[]; readonly moved?: ReadonlySet<number> }): string[] => [...l.gone.map((n) => `gone ${n}`), ...l.added.map((n) => `added ${n}`), ...[...(l.moved ?? [])].map((n) => `moved ${n}`)];
+
 export class Merge {
   /** What `theirs` made of the base, and what `now` did. */
   readonly t: Walked;
@@ -24,7 +60,9 @@ export class Merge {
   readonly carrier: Carrier;
   readonly prefer: "now" | "theirs";
   readonly clashes: Clashed[] = [];
-  readonly notes: { readonly code: string; readonly said: string }[] = [];
+  /** The tables whose rows, columns or joined cells theirs changed, to be looked through once all is written. */
+  readonly tables: TableAt[] = [];
+  readonly notes: JoinNote[] = [];
   readonly #wanted: (act: Act) => boolean;
   readonly #edits = new Map<PartName, PartEdit>();
 
@@ -55,16 +93,31 @@ export class Merge {
     return act !== undefined && this.#wanted(act) ? act : null;
   }
 
+  isWanted(act: Act): boolean {
+    return this.#wanted(act);
+  }
+
+  /** What theirs did has no place in now, whoever is preferred. An act is told once. */
+  lost(act: Act): void {
+    if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now: null, stands: "now" });
+  }
+
+  #named(node: object, parts: readonly string[]): Act[] {
+    return parts.flatMap((p) => this.act(node, p) ?? []);
+  }
+  actsInBody(b: BodyDiff): Act[] {
+    return [...this.#named(b, linesOf(b)), ...b.pairs.flatMap((k) => this.#named(k, ["moved", "text", "format"]))];
+  }
   /** Every act that something of a piece's difference is part of. */
   actsIn(d: PieceDiff): Act[] {
     const bodies = [...(d.body === null ? [] : [d.body]), ...(d.table?.cells.map((c) => c.body) ?? [])];
-    const named = (node: object, parts: readonly string[]): Act[] => parts.flatMap((p) => this.act(node, p) ?? []);
-    const lines = (l: { readonly gone: readonly number[]; readonly added: readonly number[]; readonly moved?: ReadonlySet<number> }): string[] => [...l.gone.map((n) => `gone ${n}`), ...l.added.map((n) => `added ${n}`), ...[...(l.moved ?? [])].map((n) => `moved ${n}`)];
+    const named = this.#named.bind(this);
     return [
       ...new Set([
-        ...named(d, ["place", "format", "alt", "chart", "diagram"]),
-        ...bodies.flatMap((b) => [...named(b, lines(b)), ...b.pairs.flatMap((k) => named(k, ["moved", "text", "format"]))]),
-        ...(d.table === null ? [] : [...named(d.table.rows, lines(d.table.rows)), ...named(d.table.cols, lines(d.table.cols)), ...d.table.cells.flatMap((c) => named(c, ["text", "format", "joined"]))]),
+        ...named(d, ["place", "format", "alt", "diagram"]),
+        ...(d.chart?.figures ?? []).flatMap((f) => named(f, ["figures"])),
+        ...bodies.flatMap((b) => this.actsInBody(b)),
+        ...(d.table === null ? [] : [...named(d.table.rows, linesOf(d.table.rows)), ...named(d.table.cols, linesOf(d.table.cols)), ...d.table.cells.flatMap((c) => named(c, ["text", "format", "joined"]))]),
       ]),
     ];
   }
