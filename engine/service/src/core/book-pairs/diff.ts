@@ -63,8 +63,32 @@ const holds = (c: CellModel | undefined): c is CellModel => c !== undefined && (
 const isShownFrom = (c: CellModel): boolean => c.role === "pivot_cell" || (c.role !== "own" && c.formula === null);
 
 /** Whether a merge hides a cell under its first one: what a program leaves of it nobody sees. */
-const isUnder = (s: SheetModel, at: { readonly row: number; readonly col: number }): boolean =>
-  s.merges.some((m) => at.row >= m.top && at.row <= m.bottom && at.col >= m.left && at.col <= m.right && (at.row > m.top || at.col > m.left));
+export const isUnder = (s: SheetModel, at: { readonly row: number; readonly col: number }): boolean =>
+  mergesIn(s).get(at.row)?.some((m) => at.col >= m.left && at.col <= m.right && (at.row > m.top || at.col > m.left)) === true;
+
+const MERGES = new WeakMap<SheetModel, ReadonlyMap<number, SheetModel["merges"]>>();
+/** The merges over each row that holds a cell. */
+export function mergesIn(s: SheetModel): ReadonlyMap<number, SheetModel["merges"]> {
+  const had = MERGES.get(s);
+  if (had !== undefined) return had;
+  const out = new Map<number, SheetModel["merges"][number][]>();
+  const rows = s.cells.rowNumbers();
+  for (const m of s.merges) {
+    let [lo, hi] = [0, rows.length];
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((rows[mid] ?? 0) < m.top) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let k = lo; k < rows.length && (rows[k] ?? 0) <= m.bottom; k++) {
+      const list = out.get(rows[k] ?? 0);
+      if (list === undefined) out.set(rows[k] ?? 0, [m]);
+      else list.push(m);
+    }
+  }
+  MERGES.set(s, out);
+  return out;
+}
 
 /** How far apart two programs' results of one formula are and still the same figure. */
 const RESULT = 1e-9;

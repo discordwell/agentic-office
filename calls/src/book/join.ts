@@ -1,13 +1,13 @@
 // join for workbooks: what somebody made of a file, put onto another version of it.
 import { savePackage, unreadPart } from "@agentic-office/service/core";
 import { joinBooks, type JoinClash, type LeftOut, type Spot } from "@agentic-office/service/core/book-join";
-import { diffBooks } from "@agentic-office/service/core/book-pairs";
+import { diffBooks, thingsOf } from "@agentic-office/service/core/book-pairs";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { ironCalc } from "@agentic-office/runtime/calc";
 import type { JoinOptions, Note, Refused, Versions } from "../types.ts";
-import { changesOf, movedOf, toldOf } from "./changes.ts";
+import { changesOf, movedOf, toldOf } from "./told.ts";
 import { notesOf, openBook } from "./compare.ts";
-import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
+import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./wording.ts";
 import type { BookChange, BookClash, BookJoined } from "./types.ts";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 
@@ -86,6 +86,6 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
       return [{ id: change.id, part: change.part, ...at, base: textAt(b.model, c.base, c.of), theirs: textAt(t.model, c.theirs, c.of), now: textAt(n.model, c.now, c.of), stands: c.stands }];
     }),
     forTheirs: changesOf(diffBooks(t.model, model)),
-    notes: [...notesOf(made.did), ...made.left.map((l) => leftOut(t.model, l, byItem.get(l.item)))],
+    notes: [...notesOf(made.did, thingsOf(made.did)), ...made.left.map((l) => leftOut(t.model, l, byItem.get(l.item)))],
   };
 }

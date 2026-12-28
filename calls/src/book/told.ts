@@ -1,12 +1,13 @@
 // What two workbooks differ in, as the changes a caller gets: each cell, row, column, sorted list and sheet once, in the
 // order of the newer file, and where the rows, columns and sheets of the older one went.
-import { itemOf, orderBoth, type BookDiff, type CellDiff, type LineMap, type Run, type SheetDiff } from "@agentic-office/service/core/book-pairs";
+import { itemOf, orderBoth, thingsOf, type BookDiff, type BookThings, type CellDiff, type LineMap, type Run, type SheetDiff } from "@agentic-office/service/core/book-pairs";
 import type { CellModel, SheetModel } from "@agentic-office/service/core/sml";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import { bookCell } from "./cell.ts";
 import { idsOf } from "./ids.ts";
-import { addressOf, cellLine, cellsLine, colsText, orderLine, rowLine, rowsText, sheetLine } from "./lines.ts";
+import { addressOf, cellLine, cellsLine, colsText, orderLine, rowLine, rowsText, sheetLine } from "./wording.ts";
+import { thingsTold } from "./told-things.ts";
 import type { BookChange, BookMoved } from "./types.ts";
 
 type Change = Omit<BookChange, "id">;
@@ -185,31 +186,14 @@ function sheetChange(d: BookDiff, kind: "added" | "removed", s: SheetModel): Cha
   };
 }
 
-function renamed(s: SheetDiff): Change[] {
-  if (s.old.name === s.now.name) return [];
-  return [
-    {
-      kind: "text",
-      part: "sheets",
-      line: s.now.name,
-      oldLine: s.old.name,
-      sheet: s.now.name,
-      cells: null,
-      oldCells: null,
-      was: s.old.name,
-      now: s.now.name,
-      held: [],
-      holds: [],
-    },
-  ];
-}
-
 /** The changes, each with what it is of, as a join names it. */
-export function toldOf(d: BookDiff): { readonly item: string; readonly change: BookChange }[] {
+export function toldOf(d: BookDiff, things: BookThings = thingsOf(d)): { readonly item: string; readonly change: BookChange }[] {
+  const beside = thingsTold(d, things);
   const all = [
     ...d.sheetsRemoved.map((s): Told => ({ item: itemOf.sheetRemoved(s), change: sheetChange(d, "removed", s) })),
     ...d.sheetsAdded.map((s): Told => ({ item: itemOf.sheetAdded(s), change: sheetChange(d, "added", s) })),
-    ...d.sheetsKept.flatMap((s) => [...renamed(s).map((change): Told => ({ item: itemOf.renamed(s), change })), ...new SheetChanges(d, s).all()]),
+    ...beside.book,
+    ...d.sheetsKept.flatMap((s) => [...new SheetChanges(d, s).all(), ...(beside.bySheet.get(s) ?? [])]),
   ];
   const says = all.map(({ change: c }) => ({
     part: c.part,
@@ -219,7 +203,7 @@ export function toldOf(d: BookDiff): { readonly item: string; readonly change: B
   const ids = idsOf(says);
   return all.map(({ item, change }, k) => ({ item, change: { id: ids[k] ?? "", ...change } }));
 }
-export const changesOf = (d: BookDiff): BookChange[] => toldOf(d).map((t) => t.change);
+export const changesOf = (d: BookDiff, things?: BookThings): BookChange[] => toldOf(d, things).map((t) => t.change);
 
 /** The runs with a list's last lines that are gone, on whose places nothing stands: `end` is the last filled line now. */
 function withLastGone(runs: readonly Run[], removed: readonly number[], map: LineMap, end: number): Run[] {

@@ -107,7 +107,7 @@ function ledTo(p: Prefix | null, host: SheetKey, names: SheetNames): { book: str
 }
 
 /** The lines `a` to `b` of the older sheet as an area is written, where they stand now: from the first that is left to the last. */
-function linesNow(map: AxisMap, a: number, b: number): readonly [number, number] | null {
+export function linesNow(map: AxisMap, a: number, b: number): readonly [number, number] | null {
   let [p, q] = [a, b];
   while (p <= q && map.place(p) === null) p++;
   while (q >= p && map.place(q) === null) q--;

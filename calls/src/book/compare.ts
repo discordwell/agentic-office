@@ -1,13 +1,13 @@
 // compare for workbooks: the changes between two files, whoever made them.
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
-import { diffBooks, type BookDiff } from "@agentic-office/service/core/book-pairs";
+import { diffBooks, thingsOf, type BookDiff, type BookThings, type LostKind } from "@agentic-office/service/core/book-pairs";
 import { readWorkbook, type WorkbookModel } from "@agentic-office/service/core/sml";
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import { openFile } from "../open.ts";
 import type { Note, Refusal, Refused } from "../types.ts";
-import { changesOf, movedOf } from "./changes.ts";
-import { addressOf } from "./lines.ts";
+import { changesOf, movedOf } from "./told.ts";
+import { addressOf } from "./wording.ts";
 import type { BookCompared } from "./types.ts";
 
 export interface OpenBook {
@@ -39,9 +39,26 @@ export function openBook(bytes: Uint8Array): Opened {
   });
 }
 
+const LOST: Readonly<Record<LostKind, string>> = {
+  charts: "charts",
+  tables: "tables",
+  colours: "conditional formats",
+  lists: "rules for what may be typed",
+  notes: "comments",
+  links: "links",
+  names: "defined names",
+  pivots: "PivotTables",
+  pictures: "pictures and drawings",
+  macros: "macro parts",
+};
+
 /** What the program that wrote the newer file did all over it, which is nobody's change. */
-export function notesOf(d: BookDiff): Note[] {
-  const notes: Note[] = [];
+export function notesOf(d: BookDiff, things: BookThings): Note[] {
+  const notes = things.lost.map(({ kind, count }): Note => ({
+    code: "lost",
+    line: null,
+    said: `The newer file has none of the ${count} ${LOST[kind]} that the older one has: the program that wrote it keeps none, and nobody took them out.`,
+  }));
   if (d.without !== null) {
     const which = d.without === "now" ? "newer" : "older";
     notes.push({ code: d.without === "now" ? "values_gone" : "values_new", line: null, said: `The ${which} file holds no formula's value: the program that wrote it works none out, so no value is compared. Excel works them out as it opens the file.` });
@@ -65,5 +82,6 @@ export async function compareBooks(old: Uint8Array, now: Uint8Array): Promise<Bo
   if (!a.ok) return { ok: false, refused: [a.refused] };
   if (!b.ok) return { ok: false, refused: [b.refused] };
   const d = diffBooks(a.model, b.model);
-  return { ok: true, format: "workbook", changes: changesOf(d), moved: movedOf(d), notes: notesOf(d) };
+  const things = thingsOf(d);
+  return { ok: true, format: "workbook", changes: changesOf(d, things), moved: movedOf(d), notes: notesOf(d, things) };
 }
