@@ -25,18 +25,17 @@ function read(t: XmlTokens): unknown {
 
 describe("a part tokenized again where its text changed", () => {
   const was = all(400);
-  const cases: readonly (readonly [string, string, string?])[] = [
+  const cases: readonly (readonly [string, string])[] = [
     ["a word", all(400, (k) => (k === 7 ? p(k, "Clause 7 is new.") : p(k)))],
     ["two far apart", all(400, (k) => (k === 3 || k === 390 ? p(k, "New.") : p(k)))],
     ["one gone, one put in", all(400, (k) => (k === 5 ? "" : k === 200 ? p(k) + p(999) : p(k)))],
-    ["one of two alike gone after a change", all(400, (k) => (k === 3 ? p(k, "New.") : p(k))), all(401, (k) => p(k > 300 ? k - 1 : k))],
     ["the first and the last", all(400, (k) => (k === 0 || k === 399 ? p(k, "") : p(k)))],
     ["a word struck in its run", was.replace("Clause 7 stands", "Clause 7 </w:t></w:r><w:del><w:r><w:delText>stands</w:delText></w:r></w:del><w:r><w:t>")],
     ["text beside the first", was.replace("<w:body>", "<w:body>  ")],
     ["an element round one", all(400, (k) => (k === 9 ? `<w:x xmlns:v="urn:v" v:a="1">${p(k)}</w:x>` : p(k)))],
     ["none left", part("")],
   ];
-  it.each(cases)("gives the tokens and the names a whole reading gives: %s", (_, now, before = was) => {
+  const readsAsWhole = (before: string, now: string): void => {
     const old = whole(before);
     nameElements(old);
     const again = tokenizeAgain(old, now);
@@ -44,6 +43,11 @@ describe("a part tokenized again where its text changed", () => {
     madeFrom(again.tokens, old, again.copied);
     expect(read(again.tokens)).toEqual(read(whole(now)));
     expect(again.tokens.start.at(-1)).toBe(now.length);
+  };
+  it.each(cases)("gives the tokens and the names a whole reading gives: %s", (_, now) => readsAsWhole(was, now));
+
+  it("gives them where one of two paragraphs alike is gone after a change", () => {
+    readsAsWhole(all(401, (k) => p(k > 300 ? k - 1 : k)), all(400, (k) => (k === 3 ? p(k, "New.") : p(k))));
   });
 
   it("leaves the blocks after an edit at the tokens they were at", () => {
