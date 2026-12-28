@@ -71,6 +71,74 @@ test("a line is not told as changed where only the name of its style is left out
   expect(r.changes.map((c) => [c.kind, c.now, c.followed])).toEqual([["format", expect.stringContaining("One."), undefined]]);
 });
 
+/** A paragraph style of a file, on Normal unless `more` says otherwise. */
+const style = (id: string, name: string, props: string, on = "Normal"): string =>
+  `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="${on}"/>${props}</w:style>`;
+
+test("an indent changes alone and leaves the style's others, and what the base has is turned off", async () => {
+  const file = word(para(run("One.")), {
+    styles:
+      style("Hung", "hung note", '<w:pPr><w:ind w:left="720" w:right="300" w:hanging="360"/></w:pPr>') +
+      style("Web", "web text", '<w:pPr><w:pageBreakBefore/><w:spacing w:before="100" w:beforeAutospacing="1"/></w:pPr>') +
+      style("Sub", "web part", "", "Web"),
+  });
+  const r = await changed(file, [
+    { style: "hung note", look: { left: 50 } },
+    { style: "web part", look: { before: 6, pageBreakBefore: false } },
+    { newStyle: "Quay", like: "Normal", look: { left: 36 } },
+  ]);
+  const now = partOf(r.file, "/word/styles.xml");
+  expect(now).toContain('<w:ind w:left="1000" w:right="300" w:hanging="360"/>');
+  expect(now).toMatch(/w:styleId="Sub">.*?<w:pageBreakBefore w:val="0"\/><w:spacing w:before="120" w:beforeAutospacing="0"\/>/u);
+  expect(r.changes.map((c) => [c.now, c.edit, c.what])).toEqual([
+    ["hung note", 0, "left indent 36 → 50"],
+    ["web part", 1, "space before 14 → 6 · page break before on → off"],
+    ["Quay", 2, "based on Normal · left indent 0 → 36"],
+  ]);
+});
+
+test("each look of a call counts on what the ones before it left, and a new style may be like another new one", async () => {
+  const file = word(para(run("One.")) + para(run("Harbour"), { props: '<w:pStyle w:val="Title"/>' }) + para(run("Two.")));
+  const title = await lookIn(file, "Title");
+  const r = await changed(file, [
+    { style: "Normal", look: { bold: true } },
+    { style: "Title", look: { ...title, bold: false } },
+    { newStyle: "pier note", like: "quay note", look: { italic: true } },
+    { newStyle: "quay note", like: "Normal", look: { size: 9 } },
+    { style: "quay note", look: { color: "336699" } },
+    { lines: [await named(file, "One.")], style: "pier note" },
+  ]);
+  expect([(await lookIn(r.file, "Normal"))?.bold, (await lookIn(r.file, "Title"))?.bold]).toEqual([true, false]);
+  expect(await lookIn(r.file, "pier note")).toMatchObject({ size: 9, color: "336699", italic: true, bold: true });
+});
+
+test("a heading style stays as the file defines it, whatever its first line looked like, and its linked half keeps up with it", async () => {
+  const half = '<w:style w:type="character" w:customStyle="1" w:styleId="HarbourChar"><w:name w:val="harbour Char"/><w:link w:val="Harbour"/></w:style>';
+  const file = word(para('<w:r><w:rPr><w:b/></w:rPr><w:t>The quay</w:t></w:r>') + para(run("End.")), {
+    styles: style("Harbour", "harbour", '<w:link w:val="HarbourChar"/><w:rPr><w:color w:val="4F81BD"/></w:rPr>') + half,
+  });
+  const line = await named(file, "The quay");
+  const was = partOf(file, "/word/styles.xml");
+  for (const edit of [{ lines: [line], style: "Heading 2" }, { line, text: "## The quay" }]) expect(partOf((await changed(file, [edit])).file, "/word/styles.xml")).toBe(was);
+  const r = await changed(file, [{ style: "harbour", look: { color: "AA3300" } }]);
+  expect(partOf(r.file, "/word/styles.xml").match(/<w:color w:val="AA3300"\/>/gu)).toHaveLength(2);
+});
+
+test("a right-to-left style is read and written as the page shows it", async () => {
+  const file = word(para(run("One."), { props: '<w:pStyle w:val="Rtl"/>' }), { styles: style("Rtl", "right to left", '<w:pPr><w:bidi/><w:ind w:left="720"/></w:pPr>') });
+  expect(await lookIn(file, "right to left")).toMatchObject({ align: "right", left: 0, right: 36 });
+  const r = await changed(file, [{ style: "right to left", look: { align: "left", left: 10 } }]);
+  expect(await lookIn(r.file, "right to left")).toMatchObject({ align: "left", left: 10, right: 36 });
+  expect(partOf(r.file, "/word/styles.xml")).toContain('<w:jc w:val="right"/>');
+});
+
+test("one of Word's own styles that the file lacks takes a look and is told, also where every line has a pending change", async () => {
+  const file = (await changed(word(para(run("Only."))), [{ line: await named(word(para(run("Only."))), "Only."), text: "Only one." }], { tracked: true })).file;
+  const r = await changed(file, [{ style: "Body Text", look: { size: 12 } }], { tracked: false });
+  expect(r.changes.map((c) => [c.kind, c.now, c.edit])).toEqual([["style", "Body Text", 0]]);
+  expect(r.changes[0]?.what).toContain("size 11 → 12");
+});
+
 test("a refusal says which styles there are, and which edit makes one", async () => {
   const row = (await linesOf(FILE)).find((l) => l.text.includes("Berth"))?.line ?? "";
   const cases = [
@@ -78,6 +146,7 @@ test("a refusal says which styles there are, and which edit makes one", async ()
     [{ newStyle: "heading 1", like: "Normal" }, "style_exists", "{ style, look }"],
     [{ lines: [row], style: "Quote" }, "no_paragraph", "a table's row"],
     [{ style: "Normal", look: { size: "big" } }, "look_unread", "`size`"],
+    [{ newStyle: "[Side] note", like: "Normal" }, "name_unread", "bracket"],
   ] as const;
   for (const [edit, code, words] of cases) {
     const r = await refused(FILE, [edit as never]);

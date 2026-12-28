@@ -1,6 +1,6 @@
 // The typed edits of styles read: another look for one, a new one like another, and one for lines.
-import { findStyle, lackedStyle, viewOf } from "@agentic-office/service/core";
 import type { Laid, Layout } from "../layout.ts";
+import { keptByWord, styleKnown } from "./styles.ts";
 import type { Look } from "./types.ts";
 import { no, only, record, UNHELD, type Given, type Read } from "./unread.ts";
 
@@ -12,7 +12,7 @@ export type AskedStyles =
 const FORMS =
   "An edit of styles is { style, look } for another look of one, { newStyle, like, look? } for a new one, or { lines, style } to give lines a style.";
 const LOOK =
-  "A look is { font?, size?, bold?, italic?, color?, before?, after?, line?, align?, left?, right?, first?, keepWithNext?, keepLines?, pageBreakBefore?, border?, fill? }: lengths in points, `line` in lines as 1.15, colours as six hex digits, align left, center, right or justify, border { sides: none, box, top, bottom or left, color? }, fill a colour or null for none.";
+  "A look is { font?, size?, bold?, italic?, color?, before?, after?, line?, align?, left?, right?, first?, keepWithNext?, keepLines?, pageBreakBefore?, border?, fill? }: size from 1 to 1638 points, before and after from 0 to 1584, the indents left, right and first from -1584 to 1584, `line` in lines as 1.15, colours as six hex digits or null for none, align left, center, right or justify, border { sides: none, box, top, bottom or left, color? }.";
 
 const number = (least: number, most: number) => (x: unknown): boolean => typeof x === "number" && x >= least && x <= most;
 const colour = (x: unknown): boolean => typeof x === "string" && /^[0-9a-f]{6}$/iu.test(x);
@@ -66,30 +66,36 @@ function linesAsked(edit: number, e: Given, { lines }: Layout): Read<AskedStyles
   return { ok: true, value: { k: "style", edit, style, lines: found } };
 }
 
-/** Whether the file or Word has a paragraph style of this name; else the nearest there are. */
-function styleKnown({ doc }: Layout, style: string): Read<null> {
-  const { sheet } = viewOf(doc).wdoc;
-  const found = findStyle(sheet, style, "paragraph");
-  if (found.ok || lackedStyle(sheet, style) !== null) return { ok: true, value: null };
-  const near = found.candidates.slice(0, 5).map((c) => c.name).join(", ");
-  return no("style_unknown", `The file has no paragraph style ${style}${near === "" ? "" : `; the nearest are ${near}`}: make it with { newStyle, like }.`);
-}
+/** What the lines' notation has a meaning of its own for, which no name between [ ] can hold. */
+const UNNAMED = /[[\]·\t\n\r]/u;
 
-export function stylesAsked(edit: number, e: Given, layout: Layout): Read<AskedStyles> {
-  if (e["lines"] !== undefined) return linesAsked(edit, e, layout);
+/** `made`: the names of the call's new styles, in small letters. */
+export function stylesAsked(edit: number, e: Given, layout: Layout, made: ReadonlySet<string>): Read<AskedStyles> {
+  const unknown = (style: string): ReturnType<typeof no> | null => {
+    const found = made.has(style.trim().toLowerCase()) ? { known: true as const } : styleKnown(layout, style);
+    return found.known ? null : no("style_unknown", `The file has no paragraph style ${style}${found.near === "" ? "" : `; the nearest are ${found.near}`}: make it with { newStyle, like }.`);
+  };
+  if (e["lines"] !== undefined) {
+    const asked = linesAsked(edit, e, layout);
+    return (asked.ok && asked.value.k === "style" ? unknown(asked.value.style) : null) ?? asked;
+  }
   const [look, style] = [lookIn(e["look"] ?? {}), e["style"]];
   if (!look.ok) return look;
   if (e["newStyle"] !== undefined) {
     const { newStyle, like } = e;
     if (!only(e, ["newStyle", "like", "look"]) || !name(newStyle) || newStyle.length > 253 || !name(like)) return no("edit_unread", FORMS);
-    const base = styleKnown(layout, like);
-    if (!base.ok) return base;
-    if (styleKnown(layout, newStyle).ok) return no("style_exists", `The file, or Word itself, has a style ${newStyle.trim()} already: change it with { style, look }, or give the new one another name.`);
-    return { ok: true, value: { k: "new_style", edit, style: newStyle.trim(), like, look: look.value } };
+    const as = newStyle.trim();
+    if (UNNAMED.test(as)) return no("name_unread", `The name ${JSON.stringify(as)} holds a bracket, a middle dot, a tab or a line break, which no style's name can hold where a line names it.`);
+    const base = unknown(like);
+    if (base !== null) return base;
+    if (like.trim().toLowerCase() === as.toLowerCase()) return no("edit_unread", FORMS);
+    if (styleKnown(layout, as).known || keptByWord(as))
+      return no("style_exists", `The file, or Word itself, has a style ${as} already: change it with { style, look }, or give the new one another name.`);
+    return { ok: true, value: { k: "new_style", edit, style: as, like, look: look.value } };
   }
   if (!only(e, ["style", "look"]) || !name(style)) return no("edit_unread", FORMS);
-  const known = styleKnown(layout, style);
-  if (!known.ok) return known;
+  const known = unknown(style);
+  if (known !== null) return known;
   if (Object.keys(look.value).length === 0) return no("look_unread", LOOK);
   return { ok: true, value: { k: "look", edit, style, look: look.value } };
 }

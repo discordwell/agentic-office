@@ -8,7 +8,7 @@ import { idOf, type Laid, type Layout } from "./layout.ts";
 import { drawnOtherwise } from "./objects/drawn.ts";
 import { movedLines } from "./objects/moved.ts";
 import { pageEdits, pagesChanged } from "./objects/pages.ts";
-import { restyled, stylesChanged, unstyled } from "./objects/styles.ts";
+import { restyled, stylesChanged, unlooked } from "./objects/styles.ts";
 import type { Wrote } from "./objects/write.ts";
 import { newRevisions, sameMarkup, sectionRevisions } from "./revisions.ts";
 import type { WordChange } from "./types.ts";
@@ -32,6 +32,9 @@ export interface Saved {
   readonly tracked: boolean;
   readonly author: string;
 }
+
+/** The lines whose text says how their paragraphs look beside their styles; another such text of the same markup is a style's change. */
+const PARAGRAPHS: ReadonlySet<string> = new Set(["paragraph", "heading", "list_item", "row"]);
 
 /** Where the folder as written has each block a save wrote. */
 function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
@@ -162,7 +165,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
       const still =
         !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && !revisions.has(l) &&
-        (old.text === l.text || unstyled(before, old) === unstyled(after, l)) && sameMarkup(before, old, after, l);
+        (old.text === l.text || (PARAGRAPHS.has(l.kind) && unlooked(old) === unlooked(l))) && sameMarkup(before, old, after, l);
       const own =
         t === undefined || still || decisions.some((d) => edit === undefined || edit === d.edit)
           ? []

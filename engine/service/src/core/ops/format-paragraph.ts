@@ -11,13 +11,17 @@ import {
   cellParaProps,
   edgeOf,
   holds,
+  indentHolds,
   mergePara,
+  mergeProps,
   ownLeft,
   paragraphStyleName,
   SLOT_SCRIPT,
   styleParaProps,
   styleStops,
+  withFaces,
   type ParaProps,
+  type RunProps,
   type StyleSheet,
 } from "../styles/index.ts";
 import {
@@ -144,6 +148,8 @@ function inheritedOf(sheet: StyleSheet, id: string | null): Inherited {
     lines: p.keepLines === true,
     border: borderOf(p).sides !== "none",
     shade: (p.fill ?? "none") !== "none",
+    pageBreak: p.pageBreak === true,
+    ...(p.counted === undefined ? {} : { counted: p.counted }),
   };
 }
 
@@ -255,7 +261,11 @@ export function resolveParagraph(
       ? null
       : styleLanguage(sheet, style, op.language, slots, index);
   if (language !== null && "code" in language) return { ok: false, reason: language };
-  if (holds(styled, set) && face === null && language === null)
+  // Of a style's indents, those the format does not name stay.
+  const own = sheet.byId.get(style)?.para;
+  const kept = Object.entries({ left: own?.left, right: own?.right, first: own?.first }).filter(([, v]) => v !== undefined);
+  if (set.indent != null) set.indent = { ...Object.fromEntries(kept), ...set.indent };
+  if (holds(styled, set) && indentHolds(styled, set.indent) && face === null && language === null)
     return { ok: false, reason: already(index) };
   const said = [face?.said, language?.said].filter((x) => x !== undefined);
   const run = {
@@ -298,7 +308,10 @@ export function resolveParagraph(
           k: "restyle",
           id: style,
           set,
-          inherited: inheritedOf(sheet, base),
+          inherited: {
+            ...inheritedOf(sheet, base),
+            recolour: set.border != null && set.border.sides !== "none" && borderOf(own ?? {}).sides === set.border.sides,
+          },
           ...(Object.keys(run).length === 0 ? {} : { run }),
         },
         ...follows.levels,
@@ -306,4 +319,20 @@ export function resolveParagraph(
       ...(follows.runs.length === 0 ? {} : { follows: follows.runs }),
     }),
   };
+}
+
+/** The sheet as a format of its style `id` (toStyle) leaves it, for the next format of a run of them. */
+export function restyledSheet(sheet: StyleSheet, id: string, op: SetParagraph): StyleSheet {
+  const def = sheet.byId.get(id);
+  if (def === undefined) return sheet;
+  const { indent, tabs: _, ...set } = paraSet(op);
+  const run: RunProps = {
+    ...(op.font === undefined && op.fonts === undefined ? {} : withFaces(def.rPr, op)),
+    ...(op.size === undefined ? {} : { sz: String(Math.round(op.size * 2)) }),
+    ...(op.color === undefined ? {} : { color: op.color }),
+    ...(op.bold === undefined ? {} : { b: op.bold }),
+    ...(op.italic === undefined ? {} : { i: op.italic }),
+  };
+  const para = { ...applied(def.para, set), ...indent };
+  return { ...sheet, byId: new Map([...sheet.byId, [id, { ...def, para, rPr: mergeProps(def.rPr, run) }]]) };
 }

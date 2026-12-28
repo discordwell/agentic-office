@@ -92,7 +92,7 @@ export interface Page {
 
 /** What a paragraph style gives the paragraphs that have it, with what it takes from the style it is based on. */
 export interface Look {
-  /** Null where the file names none, or one for each script. */
+  /** The typeface of its Latin letters; null where the file names none. */
   readonly font: string | null;
   /** In points, as every length here. */
   readonly size: number | null;

@@ -41,7 +41,8 @@ export type Asked =
   | AskedPages
   | AskedStyles;
 
-type Reader = (edit: number, e: Given, layout: Layout) => Read<Asked>;
+/** `made`: the names of the styles that the call makes, in small letters. */
+type Reader = (edit: number, e: Given, layout: Layout, made: ReadonlySet<string>) => Read<Asked>;
 /** What reads an edit, by the key that names what it is of. */
 const READERS: readonly (readonly [string, Reader])[] = [
   ["picture", (edit, e, layout) => pictureAsked(edit, e, layout)],
@@ -162,8 +163,9 @@ export function objectsAsked(
   written: Written,
 ): { readonly asked: readonly Asked[]; readonly refused: readonly Refusal[] } {
   const [asked, refused]: [Asked[], Refusal[]] = [[], []];
+  const made = new Set(edits.flatMap(([, given]) => [record(given)?.["newStyle"]].flatMap((x) => (typeof x === "string" ? [x.trim().toLowerCase()] : []))));
   for (const [edit, given] of edits) {
-    const r = (readerOf(given) ?? pagesAsked)(edit, record(given) ?? {}, layout);
+    const r = (readerOf(given) ?? pagesAsked)(edit, record(given) ?? {}, layout, made);
     if (!r.ok) {
       refused.push({ edit, code: r.code, said: r.said });
       continue;
@@ -178,6 +180,10 @@ export function objectsAsked(
     if (beside !== null) refused.push(beside);
     else if (value.k === "page" && asked.some((x) => x.k === "page" && x.section === value.section))
       refused.push({ edit, code: "page_named_twice", said: `Another edit changes the page of section ${value.section} already: ask all of one page in one edit.` });
+    else if (value.k === "new_style" && asked.some((x) => x.k === "new_style" && x.style.toLowerCase() === value.style.toLowerCase()))
+      refused.push({ edit, code: "style_exists", said: `Another edit makes the style ${value.style} already.` });
+    else if (value.k === "style" && asked.some((x) => x.k === "style" && x.lines.some((l) => value.lines.includes(l))))
+      refused.push({ edit, code: "line_named_twice", said: "Another edit gives one of these lines a style already: name each line in one of them." });
     else if ((value.k === "picture" || value.k === "chart") && asked.some((x) => x.k === value.k && x.of.picture.id === value.of.picture.id))
       refused.push({ edit, code: `${value.k}_named_twice`, said: `Another edit changes the ${value.k} ${value.of.picture.id} already: ask all of one ${value.k} in one edit.` });
     else asked.push(value);

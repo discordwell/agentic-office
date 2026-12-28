@@ -42,5 +42,8 @@ export { chartPartOf } from "./constructs/chart.ts";
 export { chartShown, figuresKept, figuresSource, formulasRead, readChart, typedLabels, type ChartRead } from "./charts/index.ts";
 export { pictureFile, type NoPicture } from "./pictures/file.ts";
 export { increasing } from "./compare/align.ts";
+export { sheetWithNew } from "./constructs/new-style.ts";
+export { restyledSheet } from "./ops/format-paragraph.ts";
+export { withStyle } from "./ops/first-use.ts";
 export { lackedStyle } from "./ops/fresh-styles.ts";
 export { builtinNamed } from "./styles/builtins.ts";

@@ -1,6 +1,23 @@
 // The paragraph styles of a file: those its lines have, each with the look its paragraphs take from it, what the typed
 // edits ask of them, and what of them differs between two files.
-import { borderOf, builtinNamed, displayName, findStyle, lackedStyle, styleParaProps, viewOf, type StyleSheet, type WPara } from "@agentic-office/service/core";
+import {
+  borderOf,
+  builtinNamed,
+  displayName,
+  edgeOf,
+  findStyle,
+  lackedStyle,
+  listLevel,
+  restyledSheet,
+  sheetWithNew,
+  styleLevel,
+  styleNumbering,
+  styleParaProps,
+  viewOf,
+  type Numbering,
+  type StyleSheet,
+  type WPara,
+} from "@agentic-office/service/core";
 import { styleLookOf } from "@agentic-office/service/folder";
 import type { AnchorId, DocOp, SetParagraph } from "@agentic-office/types";
 import type { Laid, Layout } from "../layout.ts";
@@ -9,35 +26,70 @@ import { Unwritten, type Draft } from "./draft.ts";
 import type { Places } from "./place.ts";
 import type { Look, Style } from "./types.ts";
 
-const sheetOf = (layout: Layout): StyleSheet => viewOf(layout.doc).wdoc.sheet;
-const points = (twips: number | undefined): number => Math.round((twips ?? 0) / 2) / 10;
+/** The styles of a file with the lists that some of them are numbered by. */
+interface Sheet {
+  readonly sheet: StyleSheet;
+  readonly numbering: Numbering;
+}
+const sheetIn = ({ doc }: Layout): Sheet => viewOf(doc).wdoc;
+const sheetOf = (layout: Layout): StyleSheet => sheetIn(layout).sheet;
 
-function lookOf(sheet: StyleSheet, id: string | null): Look {
+/** Word's space for "automatic", as a web page has it between its paragraphs. */
+const AUTOMATIC = 14;
+const points = (twips: number | undefined): number => Math.round((twips ?? 0) / 2) / 10;
+const hex = (color: string | null): string | null => color?.replace(/^#/u, "") ?? null;
+
+function lookOf({ sheet, numbering }: Sheet, id: string | null): Look {
   const look = styleLookOf(sheet, id);
   const para = styleParaProps(sheet, id);
   const { sides, color } = borderOf(para);
   const has = new Set(look.marks);
-  const drawn = sides === "none" ? {} : { color: color === "AUTO" ? null : color };
+  const drawn = sides === "none" ? {} : { color: color === "AUTO" ? null : hex(color) };
+  const align = edgeOf(para.align ?? "left", para.bidi);
+  // A style that a list numbers stands where its level does, unless it says otherwise.
+  const num = styleNumbering(sheet, id);
+  const level = num?.numId == null ? undefined : listLevel(numbering, sheet, num.numId, num.ilvl ?? styleLevel(numbering, sheet, num.numId, id))?.indent;
+  const [start, end] = [para.left ?? level?.left, para.right];
+  const space = (k: "before" | "after"): number => ((para.counted?.[`${k}Autospacing`] ?? 0) === 0 ? look[k] : AUTOMATIC);
   return {
     font: look.font,
     size: look.size,
     bold: has.has("b"),
     italic: has.has("i"),
-    color: look.color,
-    before: look.before,
-    after: look.after,
+    color: hex(look.color),
+    before: space("before"),
+    after: space("after"),
     line: look.line,
-    align: look.align === "both" ? "justify" : look.align === "center" || look.align === "right" ? look.align : "left",
-    left: points(para.left),
-    right: points(para.right),
-    first: points(para.first),
+    align: align === "center" ? "center" : align === "right" || align === "end" ? "right" : align === "left" || align === "start" ? "left" : "justify",
+    left: points(para.bidi === true ? end : start),
+    right: points(para.bidi === true ? start : end),
+    first: points(para.first ?? level?.first),
     keepWithNext: look.keep,
     keepLines: look.lines,
     pageBreakBefore: look.pageBreak,
     border: { sides, ...drawn },
-    fill: look.fill === "none" ? null : look.fill,
+    fill: look.fill === "none" ? null : hex(look.fill),
   };
 }
+
+/** The id of the paragraph style that a name names: a style of that name before one whose id it is. */
+function idNamed(sheet: StyleSheet, name: string): string | undefined {
+  const want = name.trim().toLowerCase();
+  const all = [...sheet.byId].filter(([, s]) => s.type === "paragraph");
+  const [id] = all.find(([k]) => displayName(sheet, k, k).toLowerCase() === want) ?? [];
+  const found = id === undefined ? findStyle(sheet, name, "paragraph") : undefined;
+  return id ?? (found?.ok === true ? found.style.id : undefined);
+}
+
+/** Whether the file or Word has a paragraph style of this name; else the nearest there are. */
+export function styleKnown(layout: Layout, name: string): { readonly known: true } | { readonly known: false; readonly near: string } {
+  const sheet = sheetOf(layout);
+  if (idNamed(sheet, name) !== undefined || lackedStyle(sheet, name) !== null) return { known: true };
+  const found = findStyle(sheet, name, "paragraph");
+  return { known: false, near: found.ok ? "" : found.candidates.slice(0, 5).map((c) => c.name).join(", ") };
+}
+/** Whether Word keeps a name for a style that is no paragraph's, as "Table Grid". */
+export const keptByWord = (name: string): boolean => builtinNamed(name, "table") !== null || builtinNamed(name, "character") !== null || /^default paragraph font$/iu.test(name.trim());
 
 /** The style of each paragraph that a line shows, a row's cells' among them. */
 function* usesOf(layout: Layout): Generator<{ readonly id: string | null; readonly para: WPara; readonly line: Laid }> {
@@ -59,25 +111,27 @@ interface Known {
 }
 /** Every paragraph style of the file by its id, the Normal it may leave out too, and whether Word has one of that name. */
 function definedIn(layout: Layout): Map<string, Known & { readonly own: boolean }> {
-  const sheet = lackedStyle(sheetOf(layout), "Normal")?.sheet ?? sheetOf(layout);
+  const { sheet: as, numbering } = sheetIn(layout);
+  const sheet = lackedStyle(as, "Normal")?.sheet ?? as;
   const name = (id: string): string => displayName(sheet, id, id);
   return new Map(
     [...sheet.byId].flatMap(([id, s]) =>
       s.type !== "paragraph"
         ? []
-        : [[id, { name: name(id), look: lookOf(sheet, id), basedOn: s.basedOn === null ? null : name(s.basedOn), own: !wordsOwn(sheet, s.name ?? id) }] as const],
+        : [[id, { name: name(id), look: lookOf({ sheet, numbering }, id), basedOn: s.basedOn === null ? null : name(s.basedOn), own: !wordsOwn(sheet, s.name ?? id) }] as const],
     ),
   );
 }
+
+/** The id of the style a paragraph is drawn in: the default one's where its own names none that the file defines. */
+const drawnIn = (sheet: StyleSheet, id: string | null): string =>
+  id !== null && sheet.byId.get(id)?.type === "paragraph" ? id : (sheet.defaultParagraph ?? "Normal");
 
 /** The paragraph styles in use, the most used first. */
 export function stylesOf(layout: Layout): Style[] {
   const sheet = sheetOf(layout);
   const uses = new Map<string, number>();
-  for (const { id } of usesOf(layout)) {
-    const style = id !== null && sheet.byId.get(id)?.type === "paragraph" ? id : (sheet.defaultParagraph ?? "Normal");
-    uses.set(style, (uses.get(style) ?? 0) + 1);
-  }
+  for (const { id } of usesOf(layout)) uses.set(drawnIn(sheet, id), (uses.get(drawnIn(sheet, id)) ?? 0) + 1);
   const defined = definedIn(layout);
   return [...uses]
     .sort(([, a], [, b]) => b - a)
@@ -91,7 +145,7 @@ export function stylesOf(layout: Layout): Style[] {
 export function styleOn(layout: Layout): ReadonlyMap<Laid, string> {
   const sheet = sheetOf(layout);
   const out = new Map<Laid, string>();
-  for (const { id, line } of usesOf(layout)) if (line.kind !== "row") out.set(line, displayName(sheet, id ?? sheet.defaultParagraph, "Normal"));
+  for (const { id, line } of usesOf(layout)) if (line.kind !== "row") out.set(line, displayName(sheet, drawnIn(sheet, id), "Normal"));
   return out;
 }
 
@@ -101,12 +155,17 @@ export function restyled(before: Layout, after: Layout, was: ReadonlyMap<Laid, L
   return new Map([...was].flatMap(([l, then]) => (now.get(l) === old.get(then) ? [] : [[l, `style ${old.get(then) ?? "none"} → ${now.get(l) ?? "none"}`] as const])));
 }
 
-/** A line's text without the names of its paragraphs' styles: `read` leaves out that of the style most lines have. */
-export function unstyled(layout: Layout, l: Laid): string {
-  const sheet = sheetOf(layout);
-  const names = new Set([...sheet.byId.keys()].map((id) => displayName(sheet, id, id)));
-  return l.text.replace(/\[([^\]·]+)(\] | · )/gu, (m, name: string, end: string) => (!names.has(name.trim()) ? m : end === "] " ? "" : "["));
-}
+/** What a header's or footer's line says of its place, which is no look of it. */
+const PLACE = /^(?:sections? \d|(?:first-page |even-page )?(?:header|footer)\b)/u;
+
+/**
+ * A line's text without the looks it states, which `read` says as they differ from its style's, and without its style's
+ * name, which it leaves out for the style most lines have: other markup or another place shows in what is left.
+ */
+export const unlooked = ({ text }: Laid): string =>
+  text
+    .replace(/\[([^[\]]*)\]\{[^{}]*\}/gu, "$1")
+    .replace(/\[([^[\]]*)\] ?/gu, (_, tag: string) => tag.split(" · ").filter((x) => PLACE.test(x)).join(" · "));
 
 const NAMES: Readonly<Record<keyof Look, string>> = {
   font: "font",
@@ -156,7 +215,7 @@ export function stylesChanged(before: Layout, after: Layout, asked: ReadonlyMap<
       const one = a ?? b;
       if (one === undefined || (!one.own && !asked.has(one.name.toLowerCase()))) return [];
       const base = [...(b === undefined ? old : now).values()].find((s) => s.name === one.basedOn);
-      const own = lookWords(base?.look ?? lookOf(sheetOf(b === undefined ? before : after), null), one.look);
+      const own = lookWords(base?.look ?? lookOf(sheetIn(b === undefined ? before : after), null), one.look);
       const what = [...(base === undefined ? [] : [`based on ${base.name}`]), ...(own === "" ? [] : [own])].join(" · ");
       return [{ was: a?.name ?? null, now: b?.name ?? null, what }];
     }
@@ -168,24 +227,27 @@ export function stylesChanged(before: Layout, after: Layout, asked: ReadonlyMap<
 
 /** What of the look asked is other than the look there is: `read`'s own look with one thing changed asks that one. */
 function other(asked: Partial<Look>, is: Look): Partial<Look> {
-  const keys = Object.keys(asked) as (keyof Look)[];
-  return Object.fromEntries(keys.flatMap((k) => (said(asked[k] ?? null).toLowerCase() === said(is[k]).toLowerCase() ? [] : [[k, asked[k]] as const])));
+  // A border with no colour given keeps the one it has.
+  const all = asked.border?.color === undefined && asked.border !== undefined ? { ...asked, border: { ...asked.border, color: is.border.color ?? null } } : asked;
+  const same = (k: keyof Look): boolean => said(all[k] ?? null).toLowerCase() === said(is[k]).toLowerCase() || (k === "border" && all.border?.sides === "none" && is.border.sides === "none");
+  return Object.fromEntries((Object.keys(all) as (keyof Look)[]).flatMap((k) => (same(k) ? [] : [[k, all[k]] as const])));
 }
 
-/** The look asked, as the engine's paragraph format of a style takes it. */
-function formatOf(look: Partial<Look>): Partial<SetParagraph> {
+/** The look asked, as the engine's format of a style takes it, whose edges are turned over in a `bidi` style as the file's are. */
+function formatOf(look: Partial<Look>, bidi: boolean, scripts: boolean): Omit<Partial<SetParagraph>, "op" | "anchor"> {
   const { font, size, bold, italic, color, before, after, line, align, left, right, first, keepWithNext, keepLines, pageBreakBefore, border, fill } = look;
-  const indent = { ...(left === undefined ? {} : { left }), ...(right === undefined ? {} : { right }), ...(first === undefined ? {} : { first }) };
+  const [start, end] = bidi ? [right, left] : [left, right];
+  const indent = { ...(start === undefined ? {} : { left: start }), ...(end === undefined ? {} : { right: end }), ...(first === undefined ? {} : { first }) };
   const given = {
-    font: font ?? undefined,
+    ...(scripts && font != null ? { fonts: { latin: font } } : { font: font ?? undefined }),
     size: size ?? undefined,
     bold,
     italic,
-    color: color ?? undefined,
+    color: color === null ? "auto" : color,
     spaceBefore: before,
     spaceAfter: after,
     lineSpacing: line ?? undefined,
-    align,
+    align: align === undefined ? undefined : edgeOf(align, bidi),
     keepWithNext,
     keepLines,
     pageBreakBefore,
@@ -197,51 +259,94 @@ function formatOf(look: Partial<Look>): Partial<SetParagraph> {
   return Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
 }
 
-/** The looks and styles of a call, written on its draft. */
+type Made = Extract<Asked, { k: "new_style" }>;
+
+/** The looks and styles of a call, written on its draft; each is measured against what those before it left. */
 class Styles {
   readonly #draft: Draft;
   readonly #layout: Layout;
   readonly #standing: (l: Laid) => boolean;
+  #now: Sheet;
 
   constructor(draft: Draft, layout: Layout, standing: (l: Laid) => boolean) {
     this.#draft = draft;
     this.#layout = layout;
     this.#standing = standing;
+    this.#now = sheetIn(layout);
   }
 
-  /** A paragraph of the body: the engine takes a style's look beside one, whatever style that has. */
+  /** A paragraph of the file: the engine takes a style's look beside one, whatever style that has. */
   #beside(edit: number): AnchorId {
-    const text = this.#layout.lines.find((l) => l.scope === "body" && ["paragraph", "heading", "list_item"].includes(l.kind) && l.pending.length === 0 && this.#standing(l));
-    if (text === undefined) throw new Unwritten({ edit, code: "body_empty", said: "The body has no paragraph beside which a style can be written: put a line of text in it first." });
-    return text.line;
+    for (const { line } of usesOf(this.#layout)) if (line.kind !== "row" && this.#standing(line)) return line.line;
+    throw new Unwritten({ edit, code: "body_empty", said: "The file has no paragraph outside its tables beside which a style can be written: put a line of text in it first." });
   }
 
-  /** `like`: the style of the file given whose look `style` has so far. */
-  async look(edit: number, style: string, given: Partial<Look>, like = style): Promise<void> {
-    const sheet = sheetOf(this.#layout);
-    const own = findStyle(sheet, like, "paragraph");
-    const lacked = own.ok ? null : lackedStyle(sheet, like);
-    const asks = other(given, own.ok ? lookOf(sheet, own.style.id) : lookOf(lacked?.sheet ?? sheet, lacked?.id ?? null));
-    const [bare] = Object.entries(asks).filter(([k, v]) => (v === null && k !== "fill") || (k === "border" && (v as Look["border"]).sides === "other"));
-    if (bare !== undefined) throw new Unwritten({ edit, code: "look_unread", said: `\`${bare[0]}\` of the style ${style} cannot be taken off: give it a value.` });
-    if (Object.keys(asks).length === 0) return;
-    await this.#draft.write([{ edit, op: { op: "set_paragraph", anchor: this.#beside(edit), toStyle: true, ofStyle: style, ...formatOf(asks) } }]);
+  /** The operation that gives a style what of the look it has not; null for none. */
+  #format(edit: number, style: string, given: Partial<Look>): Omit<Partial<SetParagraph>, "op" | "anchor"> | null {
+    const { sheet, numbering } = this.#now;
+    const id = idNamed(sheet, style);
+    const lacked = id === undefined ? lackedStyle(sheet, style) : null;
+    const [as, of] = [lacked?.sheet ?? sheet, id ?? lacked?.id ?? null];
+    const asks = other(given, lookOf({ sheet: as, numbering }, of));
+    const bare = Object.entries(asks).find(([k, v]) => (v === null && k !== "fill" && k !== "color") || (k === "border" && (v as Look["border"]).sides === "other"));
+    if (bare !== undefined)
+      throw new Unwritten({ edit, code: "look_unread", said: `\`${bare[0]}\` of the style ${style} cannot be made ${bare[1] === null ? "null" : "other"}, which \`read\` gives where the file says none that these words name: give it a value, or leave it out.` });
+    if (Object.keys(asks).length === 0) return null;
+    const format = formatOf(asks, styleParaProps(as, of).bidi === true, styleLookOf(as, of, ["latin", "eastAsia", "complex"]).fonts !== undefined);
+    if (of !== null) this.#now = { sheet: restyledSheet(as, of, { op: "set_paragraph", anchor: "" as AnchorId, ...format }), numbering };
+    return format;
   }
 
-  async make(a: Extract<Asked, { k: "new_style" }>): Promise<void> {
-    await this.#draft.write([{ edit: a.edit, op: { op: "make_style", name: a.style, like: a.like } }]);
-    await this.look(a.edit, a.style, a.look, a.like);
+  async look(edit: number, style: string, given: Partial<Look>): Promise<void> {
+    const ofStyle = idNamed(this.#now.sheet, style) ?? style;
+    const format = this.#format(edit, style, given);
+    if (format === null) return;
+    const wrote = await this.#draft.write([{ edit, op: { op: "set_paragraph", anchor: this.#beside(edit), toStyle: true, ofStyle, ...format } }]);
+    const name = style.trim().toLowerCase();
+    if (wrote.size > 0 && !this.#draft.styles.has(name)) this.#draft.styles.set(name, edit);
   }
+
+  /** A new style; with `written`, one that is on the draft already, taken into account for those after it. */
+  async make({ edit, style, like, look }: Made, written: boolean): Promise<void> {
+    if (!written) {
+      await this.#draft.write([{ edit, op: { op: "make_style", name: style, like: idNamed(this.#now.sheet, like) ?? like } }]);
+      this.#draft.styles.set(style.toLowerCase(), edit);
+    }
+    this.#now = { ...this.#now, sheet: sheetWithNew(viewOf(this.#layout.doc).wdoc, this.#now.sheet, style, idNamed(this.#now.sheet, like) ?? like) };
+    if (written) this.#format(edit, style, look);
+    else await this.look(edit, style, look);
+  }
+
+  async put({ edit, lines, style }: Extract<Asked, { k: "style" }>): Promise<void> {
+    const id = idNamed(this.#now.sheet, style) ?? style;
+    await this.#draft.write(lines.map((l) => ({ edit, op: { op: "set_style", anchor: l.line, style: id } satisfies DocOp })));
+  }
+}
+
+/** The new styles of a call, each after the one of them it is like. */
+function inOrder(asked: readonly Asked[]): Made[] {
+  const left = new Map(asked.flatMap((a) => (a.k === "new_style" ? [[a.style.toLowerCase(), a] as const] : [])));
+  const out: Made[] = [];
+  const take = (a: Made): void => {
+    left.delete(a.style.toLowerCase());
+    const like = left.get(a.like.trim().toLowerCase());
+    if (like !== undefined) take(like);
+    out.push(a);
+  };
+  for (const a of [...left.values()]) if (left.has(a.style.toLowerCase())) take(a);
+  return out;
 }
 
 export async function makeStyles(draft: Draft, layout: Layout, asked: readonly Asked[]): Promise<void> {
   const s = new Styles(draft, layout, () => true);
-  for (const a of asked) if (a.k === "new_style") await s.make(a);
+  for (const a of inOrder(asked)) await s.make(a, false);
 }
 
 /** The looks, then the lines that take a style. */
 export async function writeStyles(draft: Draft, layout: Layout, asked: readonly Asked[], places: Places): Promise<void> {
+  if (!asked.some((a) => a.k === "look" || a.k === "style")) return;
   const s = new Styles(draft, layout, places.standing);
+  for (const a of inOrder(asked)) await s.make(a, true);
   for (const a of asked) if (a.k === "look") await s.look(a.edit, a.style, a.look);
-  await draft.write(asked.flatMap((a) => (a.k !== "style" ? [] : a.lines.map((l) => ({ edit: a.edit, op: { op: "set_style", anchor: l.line, style: a.style } satisfies DocOp })))));
+  for (const a of asked) if (a.k === "style") await s.put(a);
 }

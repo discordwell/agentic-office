@@ -440,7 +440,7 @@ export interface SetParagraph {
   /** With toStyle: the style's typeface for the letters of one script alone, over `font` (FormatRuns.fonts). */
   readonly fonts?: { readonly latin?: string; readonly eastAsia?: string; readonly complex?: string };
   readonly size?: number;
-  /** With toStyle: the style's text colour, six hex digits, and whether its text is bold or italic. */
+  /** With toStyle: the style's text colour, six hex digits or "auto", and whether its text is bold or italic. */
   readonly color?: string;
   readonly bold?: boolean;
   readonly italic?: boolean;
@@ -459,7 +459,7 @@ export interface SetParagraph {
   readonly borderColor?: string;
   /** Its fill, six hex digits, or "none". */
   readonly shade?: string | null;
-  /** Its own indent, in place of the one it has; null takes its own off. Not with toStyle. */
+  /** Its own indent, in place of the one it has; null takes its own off. With toStyle those named, and the others stay. */
   readonly indent?: ParaIndent | null;
   /** Its own tab stops, in place of those it has; null or none takes them off. Not with toStyle. */
   readonly tabs?: readonly TabStop[] | null;

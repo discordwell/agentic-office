@@ -68,6 +68,7 @@ export {
   edgeOf,
   cellFill,
   holds,
+  indentHolds,
   ownLeft,
   indented,
   mergePara,

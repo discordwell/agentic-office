@@ -504,7 +504,7 @@ export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
     }),
   ),
   size: opt(z.number().min(1).max(1638)),
-  color: opt(HexColorSchema),
+  color: opt(z.string().regex(/^(?:[0-9A-Fa-f]{6}|auto)$/u)),
   bold: opt(z.boolean()),
   italic: opt(z.boolean()),
   language: opt(z.string().regex(WRITTEN_TAGS).nullable()),

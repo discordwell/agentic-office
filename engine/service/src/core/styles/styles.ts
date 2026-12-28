@@ -269,14 +269,21 @@ const SHOWN: Readonly<Record<string, string>> = {
   "annotation text": "Comment Text",
   "annotation reference": "Comment Reference",
   "annotation subject": "Comment Subject",
+  "table of figures": "Table of Figures",
+  "table of authorities": "Table of Authorities",
+  "toa heading": "TOA Heading",
 };
 
-/** A style's name as Word shows it. */
+/** The other names of its own that Word stores in small letters. */
+const SMALL =
+  /^(?:heading \d|index \d|index heading|caption|header|footer|(?:footnote|endnote) (?:text|reference)|table of (?:figures|authorities)|toa heading|envelope (?:address|return)|line number|page number|macro)$/u;
+
+/** A style's name as Word shows it: its own names in capitals, and the document's as they are written. */
 export function shownName(name: string): string {
   const shown = SHOWN[name];
   if (shown !== undefined) return shown;
   if (/^toc \d$/.test(name)) return name.toUpperCase();
-  if (name !== name.toLowerCase()) return name;
+  if (!SMALL.test(name)) return name;
   return name.replace(/(^|\s)(\p{Ll})/gu, (_, space: string, c: string) => space + c.toUpperCase());
 }
 

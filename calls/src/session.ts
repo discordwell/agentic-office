@@ -165,7 +165,7 @@ interface Turn {
 }
 
 /** Word's session over the file: the one turn of a call. */
-function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked">): Turn {
+function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked"> & Partial<Writing>): Turn {
   const clock: Clock = { now: () => writing.now };
   const door = new MemoryDoor(file);
   const sidecar = new SideStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() }, writing.now);
@@ -177,7 +177,7 @@ function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked">): Turn {
       sidecar,
       entropy: ENTROPY,
       clock,
-      policy: policyOf(writing.tracked ? "tracked" : "direct", [], null, false, writing.author),
+      policy: { ...policyOf(writing.tracked ? "tracked" : "direct", [], null, false, writing.author), ...(writing.onlyAsked === true ? { stylesAsDefined: true as const } : {}) },
       limits: DEFAULT_LIMITS,
       regex: regexRunner,
       calculator: NO_CALCULATOR,

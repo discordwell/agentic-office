@@ -222,6 +222,11 @@ export interface DocPolicy {
   /** A new table looks as its lines say alone, with no bold header or total row of ao's: it stands for one read from a PDF. */
   readonly tablesAsTyped?: true;
   /**
+   * A line that takes a heading style the file defines leaves that style as it is. Absent: the first lines to take one
+   * that looks as Word draws it by itself give it their own colour and weight (ops/first-look.ts).
+   */
+  readonly stylesAsDefined?: true;
+  /**
    * A workbook batch widens a column where text it wrote is cut off by a filled neighbour. Absent: true. The agentic
    * office's folder gives false: its receipt names the cells and the width that shows them, and the model decides.
    */

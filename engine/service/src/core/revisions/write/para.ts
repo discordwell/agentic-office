@@ -3,6 +3,7 @@
 // w:spacing attributes the format does not name kept. A paragraph's own pPr takes them tracked (format.ts); a
 // style's, directly (define.ts).
 import type { ParaSetEffect } from "@agentic-office/contracts";
+import { countedFor, type Counted } from "../../styles/para.ts";
 import type { Named } from "../../wml/index.ts";
 import { attributesOf, escapeAttribute } from "../../xml/index.ts";
 import type { W } from "./xml.ts";
@@ -17,6 +18,11 @@ export interface Inherited {
   readonly lines?: boolean;
   readonly border: boolean;
   readonly shade: boolean;
+  readonly pageBreak?: boolean;
+  /** Automatic spacing, and measures in lines or characters, which a length stated beside them must turn off. */
+  readonly counted?: Counted;
+  /** Of a style: its border has the sides asked already, whose lines stay as they are, in another colour. */
+  readonly recolour?: boolean;
   /** Where the style has tab stops the paragraph's own are to stand in place of, in twentieths of a point. */
   readonly stops?: readonly number[];
 }
@@ -54,6 +60,14 @@ function borderXml(
   return `<${w.el("pBdr")}>${edges.join("")}</${w.el("pBdr")}>`;
 }
 
+/** The w:pBdr `xml` with every line that is drawn in another colour. */
+const recoloured = (w: W, xml: string, color: string): string =>
+  xml.replace(/<[^>]*\/>/gu, (line) =>
+    /\bval="(?:nil|none)"/u.test(line)
+      ? line
+      : line.replace(/ [\w:]*\b(?:color|themeColor|themeTint|themeShade)="[^"]*"/gu, "").replace("/>", ` ${w.el("color")}="${color === "auto" ? color : color.toUpperCase()}"/>`),
+  );
+
 /** The w:shd `shade` writes, a clear pattern over its fill; null takes the paragraph's own away. */
 function shadeXml(w: W, shade: string, inherited: boolean): string | null {
   if (shade === "none" && !inherited) return null;
@@ -61,8 +75,12 @@ function shadeXml(w: W, shade: string, inherited: boolean): string | null {
   return `<${w.el("shd")} ${w.el("val")}="clear" ${w.el("color")}="auto" ${w.el("fill")}="${fill}"/>`;
 }
 
+/** What turns off the measures of the style that would go before the length `k`. */
+const off = (w: W, counted: Counted | undefined, k: Parameters<typeof countedFor>[1]): string[] =>
+  countedFor(counted, k).map((name) => ` ${w.el(name)}="0"`);
+
 /** The w:ind of an own indent; null for none, which takes the paragraph's own away. */
-function indentXml(w: W, indent: NonNullable<ParaSet["indent"]> | null): string | null {
+function indentXml(w: W, indent: NonNullable<ParaSet["indent"]> | null, counted: Counted | undefined): string | null {
   if (indent === null) return null;
   const parts = [
     indent.left === undefined ? "" : ` ${w.el("left")}="${indent.left}"`,
@@ -72,6 +90,7 @@ function indentXml(w: W, indent: NonNullable<ParaSet["indent"]> | null): string 
       : indent.first < 0
         ? ` ${w.el("hanging")}="${-indent.first}"`
         : ` ${w.el("firstLine")}="${indent.first}"`,
+    ...(["left", "right", "first"] as const).flatMap((k) => (indent[k] === undefined ? [] : off(w, counted, k))),
   ].join("");
   return parts === "" ? null : `<${w.el("ind")}${parts}/>`;
 }
@@ -154,7 +173,7 @@ const SPACES = ["before", "after", "line"] as const;
  * The w:spacing with `set`'s values over `spacing`'s (-1: none), null for one left with none; an autospacing flag would
  * override a stated value.
  */
-function spacingXml(w: W, n: Named, spacing: number, set: ParaSet): string | null {
+function spacingXml(w: W, n: Named, spacing: number, set: ParaSet, counted: Counted | undefined): string | null {
   const drop = new Set<string>(SPACES.filter((k) => set[k] !== undefined));
   if (set.before !== undefined) ["beforeAutospacing", "beforeLines"].forEach((k) => drop.add(k));
   if (set.after !== undefined) ["afterAutospacing", "afterLines"].forEach((k) => drop.add(k));
@@ -165,7 +184,8 @@ function spacingXml(w: W, n: Named, spacing: number, set: ParaSet): string | nul
     .join("");
   const given = (k: (typeof SPACES)[number]): boolean => (set[k] ?? null) !== null;
   const values = SPACES.filter(given).map((k) => ` ${w.el(k)}="${set[k]}"`);
-  const all = `${kept}${values.join("")}${given("line") ? ` ${w.el("lineRule")}="auto"` : ""}`;
+  const turned = (["before", "after"] as const).flatMap((k) => (given(k) ? off(w, counted, k) : []));
+  const all = `${kept}${values.join("")}${turned.join("")}${given("line") ? ` ${w.el("lineRule")}="auto"` : ""}`;
   return all === "" ? null : `<${w.el("spacing")}${all}/>`;
 }
 
@@ -187,7 +207,7 @@ export function withParagraph(
     out = out.filter((x) => x.name !== name);
     if (xml !== null) out.push({ name, xml });
   };
-  if (SPACES.some((k) => set[k] !== undefined)) put("w:spacing", spacingXml(w, n, spacing, set));
+  if (SPACES.some((k) => set[k] !== undefined)) put("w:spacing", spacingXml(w, n, spacing, set, inherited.counted));
   const toggle = (name: string, on: boolean | null, styled: boolean): string | null =>
     on === true
       ? `<${w.el(name)}/>`
@@ -199,9 +219,10 @@ export function withParagraph(
   if (set.keepLines !== undefined)
     put("w:keepLines", toggle("keepLines", set.keepLines, inherited.lines === true));
   if (set.pageBreak !== undefined)
-    put("w:pageBreakBefore", set.pageBreak ? `<${w.el("pageBreakBefore")}/>` : null);
+    put("w:pageBreakBefore", toggle("pageBreakBefore", set.pageBreak, inherited.pageBreak === true));
+  const lines = inherited.recolour === true ? items.find((x) => x.name === "w:pBdr")?.xml : undefined;
   if (set.border !== undefined)
-    put("w:pBdr", set.border === null ? null : borderXml(w, set.border, inherited.border));
+    put("w:pBdr", set.border === null ? null : lines !== undefined ? recoloured(w, lines, set.border.color) : borderXml(w, set.border, inherited.border));
   if (set.shade !== undefined)
     put("w:shd", set.shade === null ? null : shadeXml(w, set.shade, inherited.shade));
   if (set.align !== undefined)
@@ -211,7 +232,7 @@ export function withParagraph(
         ? null
         : `<${w.el("jc")} ${w.el("val")}="${escapeAttribute(set.align)}"/>`,
     );
-  if (set.indent !== undefined) put("w:ind", indentXml(w, set.indent));
+  if (set.indent !== undefined) put("w:ind", indentXml(w, set.indent, inherited.counted));
   if (set.tabs !== undefined)
     put(
       "w:tabs",
