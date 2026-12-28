@@ -312,6 +312,31 @@ function colsIn(rows: readonly Line[], rowOf: ((n: number) => number | null) | n
   return out;
 }
 
+/** The same of all rows, each column's bag made as it is asked for: that of a long sheet holds every text of it. */
+function headsIn(rows: readonly Line[]): Map<number, Col> {
+  const out = new Map<number, { heading: string; size: number }>();
+  for (const l of rows)
+    for (let k = 0; k < l.at.length; k++) {
+      const at = l.at[k] ?? 0;
+      let col = out.get(at);
+      if (col === undefined) out.set(at, (col = { heading: "", size: 0 }));
+      if (col.heading === "" && l.signs[k] !== FORMULA) col.heading = l.signs[k] ?? "";
+      col.size++;
+    }
+  const bagOf = (n: number): ReadonlyMap<string, number> => {
+    const bag = new Map<string, number>();
+    for (const l of rows) {
+      const sign = l.signs[l.at.indexOf(n)];
+      if (sign !== undefined) bag.set(sign, (bag.get(sign) ?? 0) + 1);
+    }
+    return bag;
+  };
+  return new Map([...out].map(([n, { heading, size }]) => {
+    const bag = once(() => bagOf(n));
+    return [n, { n, heading, size, get bag() { return bag(); } }] as const;
+  }));
+}
+
 /** The columns by what stands in them: by row where the rows are known, else by how often each thing does. */
 function pairCols(old: readonly Line[], now: readonly Line[], rows: LineMap | null): AxisMap {
   const [had, has] = [colsIn(old, rows === null ? null : (n) => rows.to(n)), colsIn(now, rows === null ? null : (n) => n)];
@@ -355,7 +380,7 @@ function pairCols(old: readonly Line[], now: readonly Line[], rows: LineMap | nu
 
 /** The map without the columns in whose place another stands: another heading, and under it nothing of what stood there. */
 function withoutOthers(cols: AxisMap, old: readonly Line[], now: readonly Line[]): AxisMap {
-  const [had, has] = [colsIn(old, null), colsIn(now, null)];
+  const [had, has] = [headsIn(old), headsIn(now)];
   const isOther = (x: Col, y: Col): boolean => {
     // One with a heading, and with another or next to nothing in its place.
     const isText = (c: Col): boolean => c.heading.startsWith("t");

@@ -614,43 +614,38 @@ function isMovedRow(p: PieceCells, k: number, q: PieceCells, m: number, follows:
 
 /**
  * The rows of two states of a sheet but for those that a change of rows only moved: `to` says where a row of the older one
- * is in the newer, never one over another that it stood under; `follows`, whether a formula of a form that goes from a row
- * to another as it is reads there what it read.
+ * is in the newer; `follows`, whether a formula of a form that goes from a row to another as it is reads there what it read.
  */
 export function rowsApartMoved(was: CellStore, now: CellStore, to: (row: number) => number | null, follows: (form: FormulaForm, row: number, at: number) => boolean): Apart {
-  const out = { was: [] as number[], now: [] as number[] };
-  let [piece, m] = [0, 0];
-  /** The next row of the newer state, where one is left. */
-  const next = (): { readonly of: CellRows; readonly row: number } | null => {
-    for (let of = now.parts[piece]; of !== undefined; of = now.parts[++piece], m = 0) {
-      const row = of.rowNumbers()[m];
-      if (row !== undefined) return { of, row };
+  const gone: number[] = [];
+  /** By piece of the newer state, the places of its rows that hold what one of the older did. */
+  const met = now.parts.map((p) => new Uint8Array(p.rowNumbers().length));
+  let [piece, next] = [0, 0];
+  /** Where a row of the newer state stands: most often behind the one asked for before. */
+  const find = (row: number): boolean => {
+    if (now.parts[piece]?.rowNumbers()[next] === row) return true;
+    if (now.parts[piece + 1]?.rowNumbers()[0] === row) {
+      [piece, next] = [piece + 1, 0];
+      return true;
     }
-    return null;
+    piece = now.pieceOf(row);
+    const p = now.parts[piece];
+    next = p?.columns?.rowAt(row) ?? p?.rowNumbers().indexOf(row) ?? -1;
+    return next >= 0;
   };
   for (const a of was.parts)
     for (const [k, row] of a.rowNumbers().entries()) {
       const at = to(row);
-      let b = next();
-      for (; b !== null && at !== null && b.row < at; b = next()) {
-        out.now.push(b.row);
-        m++;
-      }
-      if (at === null || b?.row !== at) {
-        out.was.push(row);
+      if (at === null || !find(at)) {
+        gone.push(row);
         continue;
       }
-      if (!(a instanceof PieceCells && b.of instanceof PieceCells && a.isPlain && b.of.isPlain && isMovedRow(a, k, b.of, m, (form) => follows(form, row, at)))) {
-        out.was.push(row);
-        out.now.push(at);
-      }
-      m++;
+      const b = now.parts[piece];
+      if (a instanceof PieceCells && b instanceof PieceCells && a.isPlain && b.isPlain && isMovedRow(a, k, b, next, (form) => follows(form, row, at))) (met[piece] as Uint8Array)[next] = 1;
+      else gone.push(row);
+      next++;
     }
-  for (let b = next(); b !== null; b = next()) {
-    out.now.push(b.row);
-    m++;
-  }
-  return out;
+  return { was: gone, now: now.parts.flatMap((p, k) => p.rowNumbers().filter((_, n) => met[k]?.[n] !== 1)) };
 }
 
 /** Whether a cell of the columns, by its place, holds an input or a value. `strings`: how many texts there are to name. */

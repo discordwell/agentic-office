@@ -6,7 +6,7 @@ import { tokenizeFormula, type FormulaForm } from "../formula/index.ts";
 import type { SheetModel, WorkbookModel } from "./model.ts";
 import { rowsApartMoved, type Apart } from "./store.ts";
 
-/** Where a row is after a change of rows, none over another that it stood under; null for one that is gone. */
+/** Where a row is after a change of rows; null for one that is gone. */
 export type Through = (row: number) => number | null;
 
 /** A row that the formulas of a form name: with a $ the row itself, else so many from the formula's own. */

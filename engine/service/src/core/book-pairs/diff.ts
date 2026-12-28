@@ -402,10 +402,10 @@ function diffOf(old: WorkbookModel, now: WorkbookModel, known: (old: SheetModel,
   const isStill = (m: AxisMap): boolean => m.same;
   const still = [...kept].every(([b, { a, map }]) => a.name === b.name && isStill(map.rows) && isStill(map.cols) && map.strips === undefined);
   const isDay = isDayIn(old);
-  /** Where the rows of a sheet went that kept their order, with all their columns. */
+  /** Where the rows of a sheet went, each with all its columns. */
   const rowsTo = (key: SheetKey): Through | null => {
     const map = sheets.get(key)?.map;
-    return map === undefined || !map.cols.same || map.rows.reordered.length > 0 || map.strips !== undefined ? null : (n) => map.rows.to(n);
+    return map === undefined || !map.cols.same || map.strips !== undefined ? null : (n) => map.rows.to(n);
   };
   // A sheet that is no worksheet, as one of an old macro, no person puts in or takes out by itself: a program lost it.
   const sheetsAdded = now.sheets.filter((s) => !kept.has(s) && s.part !== null);
