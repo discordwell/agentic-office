@@ -32,6 +32,14 @@ test("what theirs did comes over and what now did stays, in lines and inside one
   ]);
 });
 
+test("a sum that one side changed stands, though the other typed on in that line at the same time and a figure is between", async () => {
+  const clause = "The tenant shall pay £500 within 30 days of each notice.";
+  for (const typed of [`${clause.slice(0, -1)} in writing.`, `${clause} Late payment costs 5 pounds.`]) {
+    const r = await joined({ base: lines(LOFT, clause, TAR), theirs: lines(LOFT, typed, TAR), now: lines(LOFT, clause.replace("£500", "£560"), TAR) }, { prefer: "theirs" });
+    expect([(await texts(r.file))[1], r.clashes]).toEqual([typed.replace("£500", "£560"), []]);
+  }
+});
+
 test("where theirs changed nothing, the bytes of now come back, and where now is base, the file reads like theirs", async () => {
   const now = lines(LOFT, GATE);
   expect((await joined({ base, theirs: base, now })).file).toBe(now);
