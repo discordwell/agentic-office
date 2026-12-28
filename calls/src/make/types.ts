@@ -16,7 +16,8 @@ interface AskBase {
  * What goes into a place. A day is shown as the place's own pattern has it, else as the document's language writes one;
  * a number likewise, with no mark between its thousands. `true` and `false` are for a tick. "" empties the place, and
  * null takes the line away too where nothing else stands on it: the paragraph, or its part between two line breaks. A
- * cell, a head or a box keeps its last paragraph. A line break in words is one in the file.
+ * control round whole paragraphs, as a clause that may be left out, goes with all that is in it. A cell, a head or a
+ * box keeps its last paragraph. A line break in words is one in the file.
  */
 export type FillWords = string | number | boolean | null | { readonly date: string };
 export type FillRow = Readonly<Record<string, FillWords>>;

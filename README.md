@@ -924,7 +924,7 @@ that is no choice of its list, refuses the call and says which.
 
 ```js
 const values = {
-  Firm: null, // its line goes too, where nothing else stands on it; "" leaves the line empty
+  Firm: null, // its line goes too, where nothing else stands on it, and so does a clause; "" leaves the line empty
   Day: ["3 March", "10 March"], // the first place of the name and the second
   Bills: { columns: ["Invoice", "Left"], rows: [] }, // the row with «Invoice» and «Left» goes
 };
@@ -954,8 +954,8 @@ references to them follow. What does not come along, as macros or a protection, 
 
 A new file has the styles, paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its
 language. Its `text` is in the notation of `read`: `[^1]` and a line `[^1]: …` make a footnote, `[^e1]` an endnote,
-`Table ⟦field SEQ: "1"⟧: Fees` a caption, `⟦field REF: "Table 1"⟧` a reference to it, `⟦field TOC⟧` a list of contents, and
-`[Client]` a place to fill in later.
+`Table ⟦field SEQ: "1"⟧: Fees` a caption, `⟦field REF: "Table 1"⟧` a reference to it, and `[Client]` a place to fill in
+later. `⟦field TOC⟧` is a list of contents: a heading "Contents" over it, in any language of the usual ones, is its title.
 
 A copy to send has none of what its reader is not meant to get:
 
