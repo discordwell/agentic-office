@@ -117,16 +117,18 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     const d = diffBooks(n.model, model);
     const why = whyEmpty(made.recalc === null ? [] : [made.recalc], limitMs);
     const [changes, moved] = [changesOf(d, reader.habits).map((c) => withReason(c, why)), movedOf(d)];
+    /** What `now` did beside the cells, for the clashes there. */
+    const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile, reader.habits).map((x) => [x.item, x.change]) : []);
     const texts = [
-      ...made.clashes.flatMap((c) => { const its = changeOf(c.item); return [its?.was ?? null, its?.now ?? null, ...(c.of === "thing" ? [] : [textAt(b.model, c.base, c.of), textAt(t.model, c.theirs, c.of), textAt(n.model, c.now, c.of)])]; }),
+      ...made.clashes.flatMap((c) => { const its = changeOf(c.item); const own = c.of === "thing" && c.its !== null ? byNow.get(c.its) : undefined; return [its?.was ?? null, its?.now ?? null, own?.was ?? null, own?.now ?? null, ...(c.of === "thing" ? [] : [textAt(b.model, c.base, c.of), textAt(t.model, c.theirs, c.of), textAt(n.model, c.now, c.of)])]; }),
       ...made.left.flatMap((l) => { const its = changeOf(l.item); return [its?.was ?? null, its?.now ?? null]; }),
     ];
-    return { made, model, changes, moved, fault: unanswered({ made, model, did: told.filter((x) => isWanted(x.item)).map((x) => x.change), done: changes, told: texts }) };
+    return { made, model, changes, moved, byNow, fault: unanswered({ made, model, did: told.filter((x) => isWanted(x.item)).map((x) => x.change), done: changes, told: texts }) };
   };
   let tried = await attempt(false);
   // Two lists side by side that both sides moved, each its own way: what `theirs` did to them stays out, and is told.
   if (tried.fault !== null && tried.made.hasBlocks) tried = await attempt(true);
-  const { made, model, changes, moved, fault } = tried;
+  const { made, model, changes, moved, byNow, fault } = tried;
   if (fault !== null) return { ok: false, refused: [fault] };
   const file = made.book.doc === n.doc ? now : savePackage(made.book.doc);
   if (file !== now) {
@@ -136,7 +138,6 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
   }
   const back = diffBooks(t.model, model);
   const differs = changesOf(back, reader.habits);
-  const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile, reader.habits).map((x) => [x.item, x.change]) : []);
   return {
     ok: true,
     format: "workbook",

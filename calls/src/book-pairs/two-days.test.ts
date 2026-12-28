@@ -1,7 +1,7 @@
 // What two people do to one workbook in a day, joined: rows under a list on both sides, formulas filled down, sheets
 // copied and renamed, figures that another program rounds, and the same join made once more.
 import { expect, test } from "vitest";
-import { compare, join, read, type BookJoined, type BookReading, type JoinOptions } from "../index.ts";
+import { change, compare, join, read, type BookJoined, type BookReading, type JoinOptions } from "../index.ts";
 import { book, type Cell, type Rows } from "../testing/books.ts";
 
 async function joined(base: Uint8Array, theirs: Uint8Array, now: Uint8Array, more: Partial<JoinOptions> = {}): Promise<BookJoined> {
@@ -114,6 +114,15 @@ test("a formula that reads a row which the other side took out says so, and a no
   const r = await joined(of(PRICES, null), of(PRICES.slice(0, 2), null), of(PRICES, { f: "B4*2", v: 60 }));
   expect(await formulas(r.file)).toEqual(['Costs!B5 =#REF!*2 {"error":"#REF!"}']);
   expect(r.notes).toMatchObject([{ code: "reads_gone", line: "Costs!B5" }]);
+});
+
+test("a comment where `now` took the last column out stays, though the other side writes further right", async () => {
+  const of = (rows: Rows): Uint8Array => book({ Boats: rows });
+  const [wide, narrow] = [[["Boat", "Fee", "Note"], ["Gig 1", 24, "dry"], ["Gig 2", 27, "new"]], [["Boat", "Fee"], ["Gig 1", 24], ["Gig 2", 27]]];
+  const noted = await change(of(narrow), [{ cell: "Boats!C3", comment: "ask Bo" }], { author: "Ann Teal" });
+  if (!noted.ok) throw new Error(JSON.stringify(noted));
+  const r = await joined(of(wide), of([wide[0] ?? [], [...(wide[1] ?? []), null, "Quill"], wide[2] ?? []]), noted.file);
+  expect((await seen(r.file)).lines.filter((l) => l.line.startsWith("note:")).map((l) => l.text)).toEqual([expect.stringContaining("ask Bo")]);
 });
 
 test("a balance goes on over the rows of both sides, and is the same when the join is made once more", async () => {

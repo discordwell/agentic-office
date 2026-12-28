@@ -112,10 +112,10 @@ export function mergeLines(a: LineAsk): MergedLines {
     drop(node);
     byBase.delete(base);
   }
-  // The blank places of rows that `now` took out close up where `theirs` wrote more under them.
+  // The blank places of rows that `now` took out, and wrote nothing on, close up where `theirs` wrote more under them.
   for (const base of a.goneLastNow) {
     const node = byBase.get(base);
-    if (node === undefined || a.typedTheirs(base) || (a.theirs.to(base) ?? a.theirsEnd) >= a.theirsEnd) continue;
+    if (node === undefined || a.typedTheirs(base) || a.typedNow(base) || (a.theirs.to(base) ?? a.theirsEnd) >= a.theirsEnd) continue;
     drop(node);
     byBase.delete(base);
   }
