@@ -69,7 +69,9 @@ function headsPaired(xs: readonly Unit[], ys: readonly Unit[], item: (u: Unit) =
   const out: (readonly [number, number])[] = [];
   for (const [name, some] of partsX) {
     const others = partsY.get(name);
-    if (others !== undefined) out.push(...pairLines(some.map(item), others.map(item)).of);
+    if (others === undefined) continue;
+    const among = (units: readonly Unit[]): Item[] => units.map((u, at) => ({ ...item(u), at, of: units.findIndex((t) => t.at === u.of) }));
+    for (const [i, j] of pairLines(among(some), among(others)).of) out.push([some[i]?.at ?? 0, others[j]?.at ?? 0]);
   }
   const free = new Set([...partsY].flatMap(([name, some]) => (partsX.has(name) ? [] : some)));
   for (const [name, some] of partsX)
