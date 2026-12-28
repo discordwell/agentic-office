@@ -922,7 +922,21 @@ these stand in the file. An editor that writes files its own way gives `join` th
 anybody types, `{ ...base, shown }`: what is otherwise in that one is no change.
 
 A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
-the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`.
+the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`:
+
+```js
+const from = await origin(theirs, [first, second, third]);
+if (!from.ok) throw new Error(from.refused[0].said);
+
+from.index; // 1: it was made from the second, and somebody put a line in
+from.sure; // true: no other would do as well
+from.alike; // [1]
+```
+
+It goes by the words, by the order they stand in, and by the looks where the other program left the files' own. Where
+nothing in the file tells two versions apart, as when the one word that the later one changed was changed again, or when
+they differ in bold alone and the other program writes every paragraph its own way, it is not `sure`: `alike` names all
+that would do as well, and `index` is the last of them. `compare` of each with the file says what to choose by.
 
 ##### Workbooks compared and joined
 

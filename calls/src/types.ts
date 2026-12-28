@@ -248,10 +248,15 @@ export interface JoinedBase {
 export interface Origin {
   readonly ok: true;
   readonly format: Format;
-  /** Its place among them, from 0; null where it is none of theirs. */
+  /** Its place among them, from 0, and the last of `alike` where that names several; null where it is none of theirs. */
   readonly index: number | null;
   /** No other of them would do as well. */
   readonly sure: boolean;
+  /**
+   * The places of all that would do as well, `index` among them, from the first on. Where these are several, `compare` of
+   * each with the file may show which it is: what stands in the files does not tell.
+   */
+  readonly alike: readonly number[];
 }
 
 /** Why something is so: `code` for a program, `said` for a person or a model. */
