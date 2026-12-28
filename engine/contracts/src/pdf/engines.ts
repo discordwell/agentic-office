@@ -12,6 +12,18 @@ export interface PdfEngine {
    *  never written back, the objects under their numbers; null where it asks for a password. */
   unlocked?(bytes: Uint8Array, deadlineMs: number): Promise<Uint8Array | null>;
 }
+/** A page as it is shown: its size in points, turned as /Rotate says, and that turn. */
+export interface ShownPage {
+  readonly w: number;
+  readonly h: number;
+  readonly rotate: number;
+}
+/** A page's visible lines, in the order its file draws them: their words, and each one's foot and top as a share of the page's height. */
+export interface PageLines {
+  readonly lines: readonly string[];
+  readonly feet: readonly number[];
+  readonly tops: readonly number[];
+}
 /** One open document in PDFium. Pages are 0-based here, as PDFium counts them. */
 export interface EngineDoc {
   readonly pageCount: number;
@@ -74,6 +86,11 @@ export interface EngineDoc {
    * them read while it works on the pages before. Without it each page is read when it is asked.
    */
   ahead?(pages: readonly number[]): void;
+  /**
+   * The page's visible lines, as the service's render/lined works them out of `chars`, worked out where the characters
+   * are read, so that they need not be handed over. Without it, as where a layer is switched off, the caller asks `chars`.
+   */
+  lined?(page: number, shown: ShownPage): Promise<PageLines>;
   /** PDFium's own form layer. */
   formFields(): Promise<
     readonly {

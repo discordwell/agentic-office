@@ -1,6 +1,7 @@
 // PDFium's WebAssembly build (@embedpdf/pdfium 2.15.1) in a worker of kernel/tools' worker host: the module the one
 // loader (pdfium.ts) starts. It keeps documents open between calls, each with its form-fill environment, so a page
 // read is one call; the host ends the worker past a call's deadline, and every document goes with it.
+import { pageLines } from "@agentic-office/service/render/lined";
 import { serveWorker } from "@agentic-office/tools/worker-host";
 import { init, type WrappedPdfiumModule } from "@embedpdf/pdfium";
 import { calledDirectly } from "./pdfium-direct.ts";
@@ -111,6 +112,8 @@ function onPage(
   switch (job.kind) {
     case "chars":
       return { kind: "chars", chars: withPage(l, d, job.page, (p) => chars(l, p)) };
+    case "lined":
+      return { kind: "lined", lines: pageLines(withPage(l, d, job.page, (p) => chars(l, p)), job.shown) };
     case "objects":
       return { kind: "objects", objects: withPage(l, d, job.page, (p) => objects(l, p)) };
     case "annots":
@@ -145,6 +148,7 @@ export function handle(job: PdfiumJob): PdfiumReply {
     case "exports":
       return { kind: "exports", names: exported(l) };
     case "chars":
+    case "lined":
     case "objects":
     case "annots":
     case "render":

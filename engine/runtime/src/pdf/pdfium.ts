@@ -133,6 +133,7 @@ function engineDoc(
     objects: async (page) =>
       (await ahead.of(page))?.objects ?? expect(await ask({ kind: "objects", id, page }), "objects").objects,
     ahead: (pages) => ahead.read(pages),
+    lined: async (page, shown) => expect(await ask({ kind: "lined", id, page, shown }), "lined").lines,
     formFields: async () => expect(await ask({ kind: "fields", id }), "fields").fields,
     annots: async (page) => expect(await ask({ kind: "annots", id, page }), "annots").annots,
     render: async (page, o) =>

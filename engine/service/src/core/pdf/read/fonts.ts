@@ -4,6 +4,7 @@
 import type { FontFact } from "@agentic-office/contracts";
 import type { ObjRef } from "@agentic-office/types";
 import { dictOf, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import { SUBSET } from "./font-name.ts";
 import { arrayAt, at, nameAt, resolve } from "./values.ts";
 
 const STANDARD_14 = new Set([
@@ -28,7 +29,6 @@ const STANDARD_ENCODINGS = new Set([
   "StandardEncoding",
   "MacExpertEncoding",
 ]);
-const SUBSET = /^[A-Z]{6}\+/u;
 
 /** OS/2 fsType from an sfnt (TrueType or OpenType) program: null when it is no sfnt or has no OS/2 table. */
 export function fsTypeOf(program: Uint8Array): number | null {
@@ -130,12 +130,4 @@ export function fontRefs(doc: ObjectDoc, resources: PdfValue | null): Map<ObjRef
   };
   walk(resolve(doc, resources), 0);
   return out;
-}
-
-/** The font PDFium names for a character: the resources' font whose /BaseFont, subset tag dropped, is that name. */
-export function fontNamed(fonts: ReadonlyMap<ObjRef, string>, name: string): ObjRef | null {
-  if (name === "") return null;
-  for (const [ref, base] of fonts)
-    if (base === name || base.replace(SUBSET, "") === name) return ref;
-  return null;
 }

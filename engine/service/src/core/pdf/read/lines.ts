@@ -5,7 +5,7 @@
 import type { EngineDoc } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import { isBold } from "./bold.ts";
-import { fontNamed } from "./fonts.ts";
+import { fontNamed } from "./font-name.ts";
 import { guttersOf, type Gutter } from "./gutters.ts";
 import { withInitials } from "./initials.ts";
 import { stretched } from "./justified.ts";
