@@ -20,7 +20,7 @@ export interface ClaimDoc {
   readonly file: string;
   /** Each block that differs from the base, with its accepted text now; null: deleted. */
   readonly changed: readonly { readonly anchor: AnchorId; readonly now: string | null }[];
-  readonly texts: ReadonlyMap<AnchorId, string>;
+  readonly texts: Pick<ReadonlyMap<AnchorId, string>, "get">;
   readonly ledger: TurnLedger;
   /**
    * Each table that holds a changed block, or was itself changed: every block inside it, and its cells' text now, null

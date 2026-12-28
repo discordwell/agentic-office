@@ -17,8 +17,10 @@ import { ownStamp, type AnchorId, type RevisionKey } from "@agentic-office/types
 import { blockIndex } from "../revisions/registry/blocks.ts";
 import { newRevisions, revisionsOf, stillAs } from "../revisions/registry/index.ts";
 import { decideAll, decideRevisions } from "../revisions/write/index.ts";
-import { bindAnchors } from "../anchors/bind.ts";
+import { bindAnchors, type BoundStory } from "../anchors/bind.ts";
+import { keptInPlace } from "../kept.ts";
 import { withRefsDecided } from "../ops/refs.ts";
+import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import { byAnchor, keyedStories, noteKeys, shownStories, type Shown } from "./blocks.ts";
 import { constructStatements } from "./constructs.ts";
@@ -26,9 +28,9 @@ import { commentFacts, struckMarks, type CommentFact } from "../comments/threads
 import { rangesPastStruck } from "../comments/visible.ts";
 import { commentStatements, rootIn } from "./comments.ts";
 import { lessKeep } from "./kept.ts";
-import { storyPrints, type Print } from "./structure.ts";
+import { printsBeside, storyPieces, type Print } from "./structure.ts";
 import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
-import { attr, readDocument, relTypeIs } from "../wml/index.ts";
+import { attr, placesOf, readDocument, relTypeIs, type Revision } from "../wml/index.ts";
 
 /**
  * The first block of each story where the two drafts' texts part, and the stories where they do. A story is paired
@@ -41,8 +43,10 @@ function firstDifferences(
   const statements: CheckStatement[] = [];
   const stories = new Set<string>();
   base.forEach((story, s) => {
+    const holds = (g: readonly Shown[] | undefined): boolean => g?.some((x) => x.anchor === story[0]?.anchor) === true;
+    // One story holds the anchor, mostly the one at the same place.
     const other =
-      got.find((g) => g.some((x) => x.anchor === story[0]?.anchor)) ??
+      (holds(got[s]) ? got[s] : got.find(holds)) ??
       got.find((g) => g[0]?.scope === story[0]?.scope) ??
       got[s] ??
       [];
@@ -50,7 +54,7 @@ function firstDifferences(
     for (let i = 0; i < n; i++) {
       const b = story[i];
       const g = other[i];
-      if (b?.text === g?.text) continue;
+      if (b === g || b?.text === g?.text) continue;
       const anchor = b?.anchor ?? g?.anchor;
       stories.add(b?.scope ?? g?.scope ?? "");
       if (anchor !== undefined)
@@ -70,12 +74,11 @@ const SHOWN = 160;
 const cut = (s: string): string => (s.length > SHOWN ? `${s.slice(0, SHOWN)}…` : s);
 
 /**
- * The first print where two lists of a story's prints part, as a statement. A paragraph the engine's keep wrote
- * (`engine`) is compared without its keep with next, which the engine's rule decides and no revision records.
+ * The first print where two drafts of a story part, as a statement. A paragraph the engine's keep wrote (`engine`) is
+ * compared without its keep with next, which the engine's rule decides and no revision records.
  */
 function firstPrintDifference(
-  want: readonly Print[],
-  have: readonly Print[],
+  prints: Iterable<readonly [Print | undefined, Print | undefined]>,
   anchorOf: (p: Print) => AnchorId | null,
   engine: ReadonlySet<AnchorId>,
 ): CheckStatement | null {
@@ -83,9 +86,7 @@ function firstPrintDifference(
     const a = w?.what === "paragraph" ? anchorOf(w) : null;
     return a !== null && engine.has(a);
   };
-  for (let i = 0; i < Math.max(want.length, have.length); i++) {
-    const w = want[i];
-    const h = have[i];
+  for (const [w, h] of prints) {
     if (w?.what === h?.what && w?.text === h?.text) continue;
     if (w?.what === h?.what && ruled(w) && lessKeep(w?.text ?? "") === lessKeep(h?.text ?? ""))
       continue;
@@ -108,13 +109,12 @@ function structureDifferences(
   fresh: ReadonlySet<string>,
   engine: ReadonlySet<AnchorId>,
 ): CheckStatement[] {
-  const have = storyPrints(got, fresh, "links and controls");
-  const index = blockIndex(bindAnchors(viewOf(expected.doc), expected.anchors));
-  return storyPrints(expected, fresh, "links and controls").flatMap((story) => {
+  const have = storyPieces(got, fresh, "links and controls");
+  return storyPieces(expected, fresh, "links and controls").flatMap((story) => {
     if (skip.has(story.scope) || story.scope === "cmt") return [];
-    const other = have.find((h) => h.part === story.part)?.prints ?? [];
-    const anchorOf = (p: Print): AnchorId | null => index.anchorAt(story.part, p.at);
-    const d = firstPrintDifference(story.prints, other, anchorOf, engine);
+    const other = have.find((h) => h.part === story.part);
+    const anchorOf = (p: Print): AnchorId | null => blockIndex(bindAnchors(viewOf(expected.doc), expected.anchors)).anchorAt(story.part, p.at);
+    const d = firstPrintDifference(printsBeside(story, other), anchorOf, engine);
     return d === null ? [] : [d];
   });
 }
@@ -172,15 +172,21 @@ function acceptedTexts(draft: DocState, ctx: CheckContext): Map<AnchorId, string
     r.author === ctx.stamp.author && r.date === ctx.stamp.date;
   const text = (a: AnchorId): string => (want.has(a) ? want.get(a) : shown.get(a)?.text) ?? "";
   for (const s of bindAnchors(viewOf(draft.doc), draft.anchors).stories)
-    s.story.blocks.forEach((b, i) => {
-      const [anchor, next] = [s.anchors[i], s.anchors[i + 1]];
-      const mark = b.source.k === "p" ? b.source.para.mark : null;
-      if (anchor === undefined || next === undefined || mark?.kind !== "del" || !own(mark)) return;
+    for (const i of struckIn(s)) {
+      const [anchor, next, b] = [s.anchors[i], s.anchors[i + 1], s.story.blocks[i]];
+      const mark = b?.source.k === "p" ? b.source.para.mark : null;
+      if (anchor === undefined || next === undefined || mark === null || !own(mark)) continue;
       want.set(next, `${text(anchor)}${text(next)}`);
       want.set(anchor, null);
-    });
+    }
   return want;
 }
+
+const struckBy = keptInPlace<readonly number[]>();
+/** The blocks of a story, by their places, whose paragraph's mark or whose cell a pending deletion takes. */
+const struckIn = ({ story: { blocks } }: BoundStory): readonly number[] =>
+  [...struckBy(blocks, [], [], (from, to) => blocks.slice(from, to).flatMap((b, i) => (deletionOf(b)?.kind === "del" ? [from + i] : [])))].flat();
+const deletionOf = ({ source: s }: ViewBlock): Revision | null => (s.k === "p" ? s.para.mark : s.k === "row" ? (s.cell?.mark ?? null) : null);
 
 function acceptDiffers(
   accepted: DocState,
@@ -217,19 +223,18 @@ function acceptDiffers(
 function cellsTaken(draft: DocState, ctx: CheckContext): Set<AnchorId> {
   const bound = bindAnchors(viewOf(draft.doc), draft.anchors);
   const out = new Set<AnchorId>();
-  for (const s of bound.stories) {
-    const gone: (readonly number[])[] = [];
-    s.story.blocks.forEach((b, i) => {
-      const anchor = s.anchors[i];
-      const mark = b.source.k === "row" ? (b.source.cell?.mark ?? null) : null;
-      if (mark?.kind === "del" && mark.author === ctx.stamp.author && mark.date === ctx.stamp.date)
-        gone.push(b.path);
-      const under = gone.some(
-        (p) => p.length <= b.path.length && p.every((x, k) => b.path[k] === x),
-      );
-      if (anchor !== undefined && under) out.add(anchor);
-    });
-  }
+  for (const s of bound.stories)
+    for (const from of struckIn(s)) {
+      const cell = s.story.blocks[from];
+      const mark = cell?.source.k === "row" ? deletionOf(cell) : null;
+      if (cell === undefined || mark?.author !== ctx.stamp.author || mark.date !== ctx.stamp.date) continue;
+      // What a cell holds follows it.
+      for (let i = from; i < s.story.blocks.length; i++) {
+        const [path, anchor] = [s.story.blocks[i]?.path ?? [], s.anchors[i]];
+        if (!cell.path.every((x, k) => path[k] === x)) break;
+        if (anchor !== undefined) out.add(anchor);
+      }
+    }
   return out;
 }
 
@@ -241,10 +246,10 @@ function takenWithMark(draft: DocState): Set<AnchorId> {
     [...wdoc.comments.values()].flatMap((c) => (ids.has(c.id) ? c.blocks.map((p) => p.at) : [])),
   );
   const out = new Set<AnchorId>();
-  for (const s of bound.stories)
+  for (const s of bound.stories.filter((x) => x.story.scope === "cmt"))
     s.story.blocks.forEach((b, i) => {
       const anchor = s.anchors[i];
-      if (anchor === undefined || b.scope !== "cmt" || b.source.k !== "p") return;
+      if (anchor === undefined || b.source.k !== "p") return;
       if (paras.has(b.source.para.at)) out.add(anchor);
     });
   return out;
@@ -275,8 +280,8 @@ function ownBookmarks(draft: DocState, ctx: CheckContext): string[] {
   const out: string[] = [];
   if (names.size === 0) return out;
   for (const { named: n } of readDocument(draft.doc).stories)
-    for (let i = 0; i < n.t.count; i++)
-      if (n.name[i] === "w:bookmarkStart" && names.has(attr(n, i, "w", "name") ?? ""))
+    for (const i of placesOf(n, "w:bookmarkStart"))
+      if (names.has(attr(n, i, "w", "name") ?? ""))
         out.push(`bookmark ${attr(n, i, "w", "id") ?? ""}`);
   return out;
 }
