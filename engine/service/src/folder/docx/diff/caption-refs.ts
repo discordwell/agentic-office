@@ -2,7 +2,7 @@
 // save counts the captions on, so by then a number names another caption than the one it stood at when it was typed.
 // Each is therefore led by its caption's place among those of its label in the text as typed, a new caption before an
 // old one that shows the same number: that is the one the new words are about.
-import { captionLead, refShown, tokensMatchText, wordPlaces } from "@agentic-office/contracts/marks";
+import { captionLead, refShown, TOKENS, tokensMatchText, wordPlaces } from "@agentic-office/contracts/marks";
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import type { SetRef } from "@agentic-office/types";
 import { isBody, type BaseView } from "./base.ts";
@@ -30,7 +30,7 @@ const spaced = (s: string): string => s.replaceAll("\u00a0", " ").trim();
 /** The labels whose captions the text refers to by fields, more often than by words. */
 function liveLabels(texts: readonly string[], labels: Iterable<string>): Set<string> {
   const live = texts.flatMap((t) => (t.match(/⟦[^⟦⟧]*⟧/gu) ?? []).flatMap((x) => refShown(x) ?? []));
-  const plain = texts.map((t) => spaced(t.replace(/⟦[^⟦⟧]*⟧/gu, "\uFFFC")));
+  const plain = texts.map((t) => spaced(t.replace(TOKENS, "\uFFFC")));
   const said = (label: string, all: readonly string[]): number =>
     all.reduce((n, t) => n + t.split(new RegExp(`(?<!\\p{L})${label} (?=\\d)`, "u")).length - 1, 0);
   return new Set([...labels].filter((l) => said(l, live.map(spaced)) > said(l, plain)));

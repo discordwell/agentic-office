@@ -4,6 +4,7 @@
 import type { Mark } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { TypedSpan } from "@agentic-office/types";
+import { TOKEN_SOURCE } from "@agentic-office/contracts/marks";
 import { addedFitted, type Fit } from "./added-fit.ts";
 import { deletedFitted, type Struck } from "./deleted-fit.ts";
 import { isWord, WORD_SOURCE } from "./words.ts";
@@ -21,7 +22,7 @@ export interface Token {
 export { PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
 
 // Three full stops are one token, as an ellipsis folds to them.
-const TOKEN = new RegExp(`⟦[^⟦⟧]*⟧|[⇥↵￿]|\\s+|${WORD_SOURCE}|\\.\\.\\.|\\S`, "gu");
+const TOKEN = new RegExp(`${TOKEN_SOURCE}|[⇥↵￿]|\\s+|${WORD_SOURCE}|\\.\\.\\.|\\S`, "gu");
 
 export function tokenize(text: string): Token[] {
   return [...text.matchAll(TOKEN)].map((m) => ({ text: m[0], at: m.index }));

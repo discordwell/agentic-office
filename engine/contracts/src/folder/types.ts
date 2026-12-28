@@ -216,6 +216,8 @@ export type FolderChange =
       readonly marks?: readonly TypedSpan[];
       /** The field tokens `after` adds, each a copy of a field of the body (ReplaceText.fields). */
       readonly fields?: readonly string[];
+      /** What `after` has in ⟦ ⟧ as words (ReplaceText.words). */
+      readonly words?: readonly string[];
     }
   | {
       readonly c: "inserted";
