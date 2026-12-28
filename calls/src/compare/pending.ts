@@ -141,14 +141,24 @@ export function deciderOf(before: Layout, nowOf: ReadonlyMap<Laid, Laid>, after:
     const [to, n] = [nowOf.get(l), old.get(l.scope)];
     const m = to === undefined ? undefined : now.get(to.scope);
     if (to !== undefined && n !== undefined && m !== undefined && l.el >= 0 && to.el >= 0) {
-      const tokens = tokensIn(n, l.el);
-      const { at: place } = diffOf(tokens, tokensIn(m, to.el));
+      const [tokens, theirs] = [tokensIn(n, l.el), tokensIn(m, to.el)];
+      const { at: place } = diffOf(tokens, theirs);
       tokens.forEach((t, i) => {
-        if ((place[i] ?? -1) >= 0) for (const a of t.atoms) for (const w of a.chain) if (w.rev !== null) out.add(w.rev.id);
+        const same = theirs[place[i] ?? -1];
+        const went = same === undefined ? null : wentOf(t, same);
+        if (same !== undefined) for (const a of t.atoms) for (const w of a.chain) if (w.rev !== null && (went === null || STRIKES.has(w.rev.kind) !== went)) out.add(w.rev.id);
       });
     }
     kept.set(l, out);
     return out;
+  };
+  /** Of a line that waits with things that are no words, as a picture, an equation or a tab: whether they stand in the newer file; null where it has none. */
+  const thingsStand = (l: Laid): boolean | null => {
+    const [to, n] = [nowOf.get(l), old.get(l.scope)];
+    const m = to === undefined ? undefined : now.get(to.scope);
+    if (to === undefined || n === undefined || m === undefined || l.el < 0 || to.el < 0) return null;
+    const [struck, living] = [thingsIn(n, l.el), thingsIn(n, l.el, true)];
+    return struck === living ? null : thingsIn(m, to.el, true) > living;
   };
   const read = new Set(news.map((l) => bare(textIn(now.get(l.scope) as Named, l.el))));
   /** Whether the words of a revision stand in the newer file; null for one of no words. */
@@ -167,8 +177,35 @@ export function deciderOf(before: Layout, nowOf: ReadonlyMap<Laid, Laid>, after:
     const own = p.id.split("+").map((id) => stands(l, id)).find((x) => x !== null);
     const same = (q: Pending): boolean => q !== p && q.author === p.author && q.date === p.date && /deletion/u.test(q.kind) === strikes;
     // A mark's own change is decided with the words beside it.
-    const there = own ?? l.pending.filter(same).flatMap((q) => q.id.split("+").map((id) => stands(l, id))).find((x) => x !== null) ?? (strikes ? false : nowOf.has(l));
+    const there = own ?? l.pending.filter(same).flatMap((q) => q.id.split("+").map((id) => stands(l, id))).find((x) => x !== null) ?? (strikes ? (thingsStand(l) ?? false) : nowOf.has(l));
     return there === strikes ? "rejected" : "accepted";
   };
 }
+const STRIKES: ReadonlySet<string> = new Set(["del", "moveFrom"]);
+type Token = ReturnType<typeof tokensIn>[number];
+/**
+ * Of a field in which what it showed waits struck beside what it shows, as a clause's number that followed: whether it reads
+ * in the newer file as with that accepted (true) or refused (false); null where it does not tell. It is one word in its line.
+ */
+function wentOf(was: Token, is: Token): boolean | null {
+  const reads = (t: Token, without: (kind: string) => boolean): string =>
+    t.atoms.map((a) => (a.k === "char" && !a.code && !a.chain.some((w) => w.rev !== null && without(w.rev.kind)) ? a.ch : "")).join("");
+  const [accepted, refused] = [reads(was, (kind) => STRIKES.has(kind)), reads(was, (kind) => !STRIKES.has(kind) && kind !== "format")];
+  const now = reads(is, (kind) => STRIKES.has(kind));
+  return accepted === refused || (now !== accepted && now !== refused) ? null : now === accepted;
+}
+
 const bare = (s: string): string => s.replace(/\s+/gu, "");
+const THINGS: ReadonlySet<string> = new Set(["w:drawing", "w:pict", "w:object", "w:sym", "w:tab", "w:ptab", "w:br", "w:footnoteReference", "w:endnoteReference", "w:fldChar", "m:oMath"]);
+/** How many things that are no words stand in an element, those in one of them not counted; `living`: less those that wait to go. */
+function thingsIn(n: Named, el: number, living = false): number {
+  const end = n.t.pair[el] ?? el;
+  let count = 0;
+  for (let i = el + 1; i < end; i++) {
+    const name = n.name[i] ?? "";
+    const isThing = THINGS.has(name) && n.name[n.t.parent[i] ?? -1] !== "w:tabs";
+    if (isThing) count++;
+    if (isThing || (living && (name === "w:del" || name === "w:moveFrom"))) i = Math.max(i, n.t.pair[i] ?? i);
+  }
+  return count;
+}

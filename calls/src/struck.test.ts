@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { cut, join, read, type Edit, type WordChange, type WordLine } from "./index.ts";
 import { changed, compared, linesOf, named, NOW } from "./testing/calls.ts";
-import { commented, control, edited, ITEM, noteMark, para, run, SECTION_END, table, tracked, word } from "./testing/word.ts";
+import { commented, control, edited, field, ITEM, marked, noteMark, para, run, SECTION_END, table, tracked, word } from "./testing/word.ts";
 
 async function all(file: Uint8Array, more: { part?: string; find?: string } = {}): Promise<readonly WordLine[]> {
   const r = await read(file, { struck: true, ...more });
@@ -67,11 +67,11 @@ test("a note whose sign is struck is there with the name it had and the change t
 });
 
 test("a struck line reads as among all the others: its number, its field's place among those of one id, and a comment that ends further on", async () => {
-  const field = (shown: string): string => control(7, run(shown), { title: "Berth" });
+  const berth = (shown: string): string => control(7, run(shown), { title: "Berth" });
   const file = word(
     ["Berths are let by the year.", "Keys are kept here.", "Dogs stay on a lead."].map((t) => para(run(t), { props: ITEM })).join("") +
-      para(run("Berth ") + field("4")) +
-      para(`<w:commentRangeStart w:id="5"/>${run("The other berth is ")}${field("9")}`) +
+      para(run("Berth ") + berth("4")) +
+      para(`<w:commentRangeStart w:id="5"/>${run("The other berth is ")}${berth("9")}`) +
       para(`${run("by the wall.")}<w:commentRangeEnd w:id="5"/><w:r><w:commentReference w:id="5"/></w:r>`),
     { comments: { 5: "Which wall?" } },
   );
@@ -140,4 +140,19 @@ test("a struck line is cut by its name, with its number, and what is decided of 
     }
   }
   expect(await cut(LETTER, ["zzzzzz"])).toMatchObject({ ok: false, refused: [{ code: "line_unknown" }] });
+});
+
+test("a reference whose number followed a strike is told as it was decided, and so is a picture or a tab that was struck", async () => {
+  const from = word(
+    ["Berths are let by the year.", "Keys are kept here."].map((t) => para(run(t), { props: ITEM })).join("") + para(marked("Lead", 3, run("Dogs stay on a lead.")), { props: ITEM }) + para(run("Whoever breaks clause ") + field("REF Lead \\r \\h", "3") + run(" pays.")) + para("<w:r><w:tab/></w:r>") + para(run("Yours,")),
+  );
+  const struck = await strike(from, { remove: await named(from, "Keys") }, { remove: (await linesOf(from)).find((l) => l.at === 4)?.line ?? "" });
+  const ids = [...new Set((await linesOf(struck)).flatMap((l) => l.pending.map((p) => p.id)))];
+  for (const [how, kind] of [["accept", "accepted"], ["reject", "rejected"]] as const) {
+    const { file } = await changed(struck, ids.map((id): Edit => (how === "accept" ? { accept: id } : { reject: id })), { tracked: false });
+    const { changes } = await compared(struck, file);
+    const decided = changes.filter((c) => c.kind === "accepted" || c.kind === "rejected");
+    expect(new Set(decided.map((c) => c.kind))).toEqual(new Set([kind]));
+    expect(new Set(decided.map((c) => c.pending))).toEqual(new Set(ids));
+  }
 });
