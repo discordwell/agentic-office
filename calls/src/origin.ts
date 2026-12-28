@@ -16,15 +16,17 @@ const NOISE = /\s(?:\w+:rsid\w*|w14:(?:paraId|textId)|spans|xml:space)="[^"]*"|<
 
 /** A piece of a part from the end of one paragraph, or row, to the end of the next. */
 class Piece {
-  /** What it says: a paragraph's line, or one for each cell that holds something. */
+  /** What it says: a paragraph's line, and one for each empty paragraph before it; of a row, one where a cell of it holds something. */
   readonly lines: readonly string[];
-  /** The number of its row in a sheet. */
+  /** In a sheet, the row's number, and the formulas in it that other cells share. */
   readonly row: number;
+  readonly shared: readonly (readonly [string, string])[];
   readonly #xml: string;
   #look: string | null = null;
-  constructor(xml: string, lines: readonly string[], row = 0) {
+  constructor(xml: string, lines: readonly string[], row = 0, shared: Piece["shared"] = []) {
     this.lines = lines;
     this.row = row;
+    this.shared = shared;
     this.#xml = xml;
   }
   /** How it is written, but for what each saving writes anew and the numbers of rows. */
@@ -48,24 +50,49 @@ const STRUCK = /<w:delText(?:\s[^>]*)?>([^<]*)</gu;
 const DRAWN = /<a:t(?:\s[^>]*)?>([^<]*)</gu;
 const [T, V, F] = [/<t(?:\s[^>]*)?>([^<]*)</gu, /<v(?:\s[^>]*)?>([^<]*)</gu, /<f(?:\s[^>]*)?>([^<]*)</gu];
 
+/** A piece's lines: the words before the paragraph's end, and an empty one for each paragraph before it that has no end of its own. What stands behind a part's last paragraph is no line. */
+function linesOf(xml: string, tag: "w:p" | "a:p", words: string): string[] {
+  const starts = [...xml.matchAll(tag === "w:p" ? /<w:p(?:\s[^>]*|\/)?>/gu : /<a:p(?:\s[^>]*|\/)?>/gu)].map((m) => m[0]);
+  const empty = starts.filter((start) => start.endsWith("/>"));
+  return [...empty.map(() => ""), ...(words !== "" || starts.length > empty.length ? [words] : [])];
+}
 function paragraph(xml: string): Piece {
   const struck = xml.includes("<w:delText") ? said(xml, STRUCK) : "";
-  return new Piece(xml, [`${said(xml, WORDS)}${struck === "" ? "" : `\n${struck}`}`]);
+  return new Piece(xml, linesOf(xml, "w:p", `${said(xml, WORDS)}${struck === "" ? "" : `\n${struck}`}`));
 }
-const drawn = (xml: string): Piece => new Piece(xml, [said(xml, DRAWN)]);
+const drawn = (xml: string): Piece => new Piece(xml, linesOf(xml, "a:p", said(xml, DRAWN)));
 
-/** A reference to a cell in a formula, its row not held fast by a "$". */
-const CELL = /(?<![\w$.])(\$?[A-Z]{1,3})(\d+)(?![\w(])/gu;
-/** A row's cells. A formula names others by how many rows they are away, since a row put in anywhere above moves them all. */
+const columnOf = (letters: string): number => [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+/** A reference to a cell in a formula. */
+const CELL = /(?<![\w$.])\$?[A-Z]{1,3}\$?\d+(?![\w(])/gu;
+/** A formula without the cells it names: a row or a column that somebody puts in anywhere has it name others. */
+const shapeOf = (formula: string): string => formula.replace(CELL, "#").replace(/\s+/gu, "");
+/** A cell that takes a formula from another: by this sign and its number, until the sheet is read. */
+const SHARES = "\u0001";
+/** A number as it is typed: of the last digits of a sum each program writes its own. */
+const typed = (value: string): string => (/^-?[\d.]+(?:E[-+]?\d+)?$/iu.test(value) ? String(Number(Number(value).toPrecision(12))) : value);
+/** So many cells or rows with nothing in them are told apart from one more. */
+const EMPTY = 50;
+
+/** A row as one line. A cell that works its value out counts by its formula, since that value follows from what stands elsewhere. */
 function row(xml: string, strings: readonly string[]): Piece {
   const at = Number([...xml.matchAll(/<row\s[^>]*?\br="(\d+)"/gu)].at(-1)?.[1] ?? 0);
-  const lines: string[] = [];
+  const shared: (readonly [string, string])[] = [];
+  let [line, column, last] = ["", 0, 0];
   for (const [, given = "", inner = ""] of xml.matchAll(/<c\s([^>]*?)(?:\/>|>(.*?)<\/c>)/gsu)) {
-    const value = /(?:^|\s)t="s"/u.test(given) ? (strings[Number(said(inner, V))] ?? "") : `${said(inner, V)}${said(inner, T)}`;
-    const formula = said(inner, F).replace(CELL, (_, column: string, n: string) => `${column}[${Number(n) - at}]`);
-    if (value + formula !== "") lines.push(`${/(?:^|\s)r="([A-Z]+)/u.exec(given)?.[1] ?? ""} ${value}${formula === "" ? "" : ` =${formula}`}`);
+    const letters = /(?:^|\s)r="([A-Z]+)/u.exec(given)?.[1];
+    column = letters === undefined ? column + 1 : columnOf(letters);
+    const [, how = ""] = /<f(\s[^>]*?)?\/?>/u.exec(inner) ?? [];
+    const number = /\st="shared"/u.test(how) ? /\ssi="(\d+)"/u.exec(how)?.[1] : undefined;
+    const formula = shapeOf(said(inner, F));
+    if (number !== undefined && formula !== "") shared.push([number, formula]);
+    const value = /(?:^|\s)t="s"/u.test(given) ? (strings[Number(said(inner, V))] ?? "") : `${typed(said(inner, V))}${said(inner, T)}`;
+    const holds = formula !== "" ? `=${formula}` : number !== undefined ? `=${SHARES}${number};` : value;
+    if (holds === "") continue;
+    line += `${"\t".repeat(Math.min(column - last, EMPTY))}${holds}`;
+    last = column;
   }
-  return new Piece(xml, lines, at);
+  return new Piece(xml, line === "" ? [] : [line], at, shared);
 }
 /** A sheet's text, or that of the list of strings, without the prefix that some programs set before each name. */
 function plainNames(text: string): string {
@@ -104,127 +131,174 @@ function* contentOf(bytes: Uint8Array, madeOf: Map<string, Made>): Steps<(Conten
   for (const { type, xml } of parts) {
     if (/sharedstrings\+xml$/u.test(type)) continue;
     let last = 0;
+    const formulas = new Map<string, string>();
     for (const piece of kind === "spreadsheet"
       ? yield* piecesOf(plainNames(xml.text), "</row>", made, (x) => row(x, strings))
       : yield* piecesOf(xml.text, kind === "presentation" ? "</a:p>" : "</w:p>", made, kind === "presentation" ? drawn : paragraph)) {
       pieces.push(piece);
       if (kind === "spreadsheet" && piece.lines.length > 0) {
         // Rows with nothing in them stand in a file or not, as the program has it that wrote it.
-        if (piece.row > last + 1) lines.push(`${piece.row - last - 1} empty`);
+        if (piece.row > last + 1) lines.push("\t".repeat(Math.min(piece.row - last - 1, EMPTY)));
         last = piece.row;
       }
-      for (const line of piece.lines) lines.push(line);
+      for (const [number, formula] of piece.shared) formulas.set(number, formula);
+      for (const line of piece.lines) lines.push(line.includes(SHARES) ? line.replace(/\u0001(\d+);/gu, (_, number: string) => formulas.get(number) ?? "") : line);
     }
   }
   yield;
-  const times = new Map<string, number>();
-  for (const line of lines) times.set(line, (times.get(line) ?? 0) + 1);
-  return { kind, pieces, lines, times };
+  return { kind, pieces, lines, times: counted(lines) };
 }
 
-/** By their length, how much of what stands in the two is in both, from 0 to 1. */
-function shared(a: Content, b: Content): number {
+/** By their length, how much of the things in the two is in both, from 0 to 1. */
+function shared(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): number {
   let [all, both] = [0, 0];
-  for (const { times } of [a, b]) for (const [line, n] of times) if (line !== "") all += (line.length + 1) * n;
-  for (const [line, n] of a.times) if (line !== "") both += (line.length + 1) * Math.min(n, b.times.get(line) ?? 0);
+  for (const things of [a, b]) for (const [thing, n] of things) if (thing !== "") all += (thing.length + 1) * n;
+  for (const [thing, n] of a) if (thing !== "") both += (thing.length + 1) * Math.min(n, b.get(thing) ?? 0);
   return all === 0 ? 1 : (2 * both) / all;
 }
+const counted = (things: Iterable<string>): Map<string, number> => {
+  const times = new Map<string, number>();
+  for (const x of things) times.set(x, (times.get(x) ?? 0) + 1);
+  return times;
+};
+/** Signs from Thai on, some of which are words by themselves, and all others of which are not split in two by a space alone. */
+const LATER = /[\u0e00-\u1fff\u2e80-\uffff]/u;
+const wordsIn = (line: string): string[] => (LATER.test(line) ? wordsOf(line).flatMap((w) => (w.kind === "space" ? [] : [w.key])) : line.split(/[^\S\u00a0\u202f\u2007]+/u).filter((w) => w !== ""));
+/** Each two words that follow one another: any two texts have words in common, and hardly these. */
+function* pairsIn(lines: readonly string[]): Generator<string> {
+  for (const line of lines) {
+    let last = "";
+    for (const word of wordsIn(line)) {
+      yield `${last} ${word}`;
+      last = word;
+    }
+  }
+}
+/** Whether the one can have been made of the other: enough of its lines stand there, or, where something was changed in each line, of its words. */
+const isKin = (a: Content, b: Content): boolean => shared(a.times, b.times) >= SHARED || shared(counted(pairsIn(a.lines)), counted(pairsIn(b.lines))) >= SHARED;
 
 /** What stands in `a` and not in `b`, each as often as it does there more. */
 function without(a: readonly string[], b: readonly string[]): string[] {
-  const left = new Map<string, number>();
-  for (const x of b) left.set(x, (left.get(x) ?? 0) + 1);
+  const left = counted(b);
   return a.filter((x) => {
     const n = left.get(x) ?? 0;
     left.set(x, n - 1);
     return n <= 0;
   });
 }
-/** How many of two rows of things are otherwise: one that stands for another is one, and so is one more or one less. */
-const differing = (a: readonly string[], b: readonly string[]): number => Math.max(without(a, b).length, without(b, a).length);
 
-const wordsIn = (line: string): string[] => wordsOf(line).flatMap((w) => (w.kind === "space" ? [] : [w.key]));
-/** A word that stands in more of the lines at hand than so many tells none of them from the others. */
-const COMMON = 12;
+/** How much was done. Where that is as much for two versions, the words count that were in neither, and then the lines and words struck. */
+interface Done {
+  readonly acts: number;
+  readonly typed: number;
+  readonly struck: number;
+}
+/** A word that stands in more lines than so many, or in more than a quarter of all, tells none of them from the others. */
+const MANY = 12;
+function* commonIn(lines: readonly string[]): Steps<ReadonlySet<string>> {
+  const times = new Map<string, number>();
+  for (const [k, line] of lines.entries()) {
+    if (k % STEP === 0) yield;
+    for (const word of new Set(wordsIn(line))) times.set(word, (times.get(word) ?? 0) + 1);
+  }
+  const many = Math.min(MANY, Math.max(2, lines.length / 4));
+  return new Set([...times].flatMap(([word, n]) => (n > many ? [word] : [])));
+}
 /**
- * How many lines and words are otherwise between two places. A line that has half of its words in common with one there
- * was changed, and the words that were are what counts; any other came or went, itself and each of its words.
+ * What was done where the lines `gone` stood and `come` stand. One that has half of its words in common with one there,
+ * but for the `common` ones, was changed. What was typed counts by the word, since nobody types by chance what another
+ * version has; what was struck counts once, however much it is.
  */
-function changed(gone: readonly string[], come: readonly string[]): number {
-  const [was, now] = [gone.map(wordsIn), come.map(wordsIn)];
+function doneTo(gone: readonly string[], come: readonly string[], common: ReadonlySet<string>): Done {
+  const now = come.map(wordsIn);
+  const own = (words: readonly string[]): string[] => words.filter((w) => !common.has(w));
+  const telling = now.map(own);
   const holds = new Map<string, number[]>();
-  now.forEach((words, k) => {
+  telling.forEach((words, k) => {
     for (const w of new Set(words)) {
       const lines = holds.get(w);
       if (lines === undefined) holds.set(w, [k]);
       else lines.push(k);
     }
   });
-  const free = new Set(now.keys());
-  const [left, right] = [[] as string[], [] as string[]];
-  let out = 0;
-  for (const words of was) {
+  const fresh = new Set(now.keys());
+  const left: string[][] = [];
+  let [acts, struck] = [0, 0];
+  for (const line of gone) {
+    const words = wordsIn(line);
+    const its = own(words);
     const both = new Map<number, number>();
-    for (const w of new Set(words)) for (const k of (holds.get(w)?.length ?? 0) > COMMON ? [] : (holds.get(w) ?? [])) if (free.has(k)) both.set(k, (both.get(k) ?? 0) + 1);
-    const [k = -1] = [...both].reduce<readonly [number, number] | []>((best, x) => (x[1] > (best[1] ?? 0) ? x : best), []);
-    const other = now[k] ?? [];
-    if (k >= 0 && 4 * (words.length - without(words, other).length) >= words.length + other.length) {
-      out += differing(words, other);
-      free.delete(k);
+    for (const w of new Set(its)) for (const k of holds.get(w) ?? []) if (fresh.has(k)) both.set(k, (both.get(k) ?? 0) + 1);
+    let [k, most] = [-1, 0];
+    for (const [other, n] of both) if (n > most) [k, most] = [other, n];
+    const there = telling[k] ?? [];
+    if (k >= 0 && 4 * (its.length - without(its, there).length) >= its.length + there.length) {
+      const lost = without(words, now[k] ?? []).length;
+      acts += Math.max(1, without(now[k] ?? [], words).length + (lost > 0 ? 1 : 0));
+      struck += lost;
+      fresh.delete(k);
     } else {
-      out++;
-      left.push(...words);
+      left.push(its);
+      struck += 1 + words.length;
     }
   }
-  for (const k of free) right.push(...(now[k] ?? []));
-  return out + free.size + without(left, right).length + without(right, left).length;
+  for (const k of fresh) acts += 1 + (now[k]?.length ?? 0);
+  const typed = without([...fresh].flatMap((k) => telling[k] ?? []), left.flat()).length;
+  return { acts: acts + (left.length > 0 ? 1 : 0), typed, struck };
 }
 
 /**
- * How much has to be done to make the one of the other: a line put in another place is one thing, and so is a word, or a
- * line, that came, went or stands for another. Lines that stand once in both and in the same order stayed, and what is
- * between two of them is held against what is between them in the other.
+ * What was done to make `b` of `a`. Lines that stand once in both and in the same order stayed, and what is between two of
+ * them is held against what is between them in the other; lines that stand in another place, one behind the other as
+ * before, were moved at once.
  */
-function* farFrom(a: Content, b: Content): Steps<number> {
+function* done(a: Content, b: Content, common: ReadonlySet<string>): Steps<Done> {
   const at = new Map(b.lines.flatMap((line, k) => (b.times.get(line) === 1 && a.times.get(line) === 1 ? [[line, k] as const] : [])));
   yield;
   const stayed = increasing(a.lines.flatMap((line, k) => (at.has(line) ? [[k, at.get(line) ?? 0] as const] : [])));
   yield;
   const between: { readonly gone: string[]; readonly come: string[] }[] = [];
-  let [i, k] = [0, 0];
+  let [i, k, acts, typed, struck] = [0, 0, 0, 0, 0];
   for (const [x, y] of [...stayed, [a.lines.length, b.lines.length] as const]) {
     let from = 0;
     while (i + from < x && k + from < y && a.lines[i + from] === b.lines[k + from]) from++;
     if (i + from < x || k + from < y) {
       const [was, now] = [a.lines.slice(i + from, x), b.lines.slice(k + from, y)];
-      between.push({ gone: without(was, now), come: without(now, was) });
+      const [gone, come] = [without(was, now), without(now, was)];
+      if (gone.length + come.length > 0) between.push({ gone, come });
+      // What stands in both, in another order.
+      const [left, right] = [without(was, gone), without(now, come)];
+      if (left.some((line, n) => line !== right[n])) acts++;
     }
     [i, k] = [x + 1, y + 1];
   }
   const [gone, come] = [between.flatMap((g) => g.gone), between.flatMap((g) => g.come)];
-  const [went, came] = [without(gone, come), without(come, gone)].map((lines) => {
-    const times = new Map<string, number>();
-    for (const line of lines) times.set(line, (times.get(line) ?? 0) + 1);
-    return { size: lines.length, times };
-  });
-  const taken = (lines: readonly string[], of: Map<string, number> | undefined): string[] =>
+  const moved = counted(without(gone, without(gone, come)));
+  const taken = (lines: readonly string[], of: Map<string, number>): string[] =>
     lines.filter((line) => {
-      const n = of?.get(line) ?? 0;
-      of?.set(line, n - 1);
+      const n = of.get(line) ?? 0;
+      of.set(line, n - 1);
       return n > 0;
     });
-  let out = gone.length - (went?.size ?? 0);
+  const [here, there] = [taken(gone, new Map(moved)), taken(come, new Map(moved))];
+  const beside = new Set(here.map((line, n) => `${here[n - 1] ?? ""}\n${line}`));
+  acts += there.filter((line, n) => n === 0 || !beside.has(`${there[n - 1] ?? ""}\n${line}`)).length;
+  const [went, came] = [counted(without(gone, here)), counted(without(come, there))];
   for (const g of between) {
     yield;
-    out += changed(taken(g.gone, went?.times), taken(g.come, came?.times));
+    const one = doneTo(taken(g.gone, went), taken(g.come, came), common);
+    acts += one.acts;
+    typed += one.typed;
+    struck += one.struck;
   }
-  return out;
+  return { acts, typed, struck };
 }
 
 /** How many pieces the two have written otherwise; Infinity where that is over half of them, since a program that writes a file its own way tells nothing by it. */
 function writtenApart(a: Content, b: Content): number {
-  const out = differing(a.pieces.map((p) => p.look), b.pieces.map((p) => p.look));
-  return 4 * out > a.pieces.length + b.pieces.length ? Number.POSITIVE_INFINITY : out;
+  const [was, now] = [a.pieces.map((p) => p.look), b.pieces.map((p) => p.look)];
+  const out = Math.max(without(was, now).length, without(now, was).length);
+  return 4 * out > was.length + now.length ? Number.POSITIVE_INFINITY : out;
 }
 
 const isSame = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && Buffer.compare(a, b) === 0;
@@ -238,16 +312,18 @@ function* steps(theirs: Uint8Array, earlier: readonly Uint8Array[]): Steps<Origi
   const format = FORMATS[its.kind];
   const equal = earlier.flatMap((e, k) => (isSame(e, theirs) ? [k] : []));
   if (equal.length > 0) return originAmong(format, equal);
+  const common = yield* commonIn(its.lines);
   let near: { readonly index: number; readonly content: Content }[] = [];
-  let least = Number.POSITIVE_INFINITY;
+  let least: Done = { acts: Number.POSITIVE_INFINITY, typed: 0, struck: 0 };
   for (const [index, e] of earlier.entries()) {
     const content = yield* contentOf(e, made);
-    if (content === null || content.kind !== its.kind || shared(content, its) < SHARED) continue;
-    const far = yield* farFrom(content, its);
-    if (far > least) continue;
-    if (far < least) near = [];
+    if (content === null || content.kind !== its.kind || !isKin(content, its)) continue;
+    const one = yield* done(content, its, common);
+    const more = one.acts - least.acts || one.typed - least.typed || one.struck - least.struck;
+    if (more > 0) continue;
+    if (more < 0) near = [];
     near.push({ index, content });
-    least = far;
+    least = one;
   }
   if (near.length < 2) return originAmong(format, near.map((x) => x.index));
   const written = near.map(({ index, content }) => ({ index, apart: writtenApart(content, its) }));

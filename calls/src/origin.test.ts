@@ -64,3 +64,31 @@ test("a row put into a workbook leaves its other rows what they were, and slides
   for (const [index, its] of [shown, turned].entries())
     expect(await origin(rewritten(its, "/ppt/slides/slide3.xml", (xml) => xml.replaceAll("outside", "indoors")), [shown, turned])).toMatchObject({ format: "deck", index, sure: true });
 });
+
+test("what a version has that no other had outweighs what was struck again, or left out by the other program", async () => {
+  const later = lines("The loft is swept daily.", "The gate is shut at dusk.", "The tar is kept outside.", "Every boat has a lamp of its own, and a keeper who fills it once a week.");
+  // Somebody took the new clause out and left the new word.
+  expect(await origin(elsewhere(two), [one, later])).toMatchObject({ index: 1, sure: true });
+  // Each added a line at one place, and the two lines have the small words in common alone.
+  const page = (...added: readonly string[]): Uint8Array =>
+    lines("The loft of the mill is swept by the boy.", "The gate of the yard is shut by the warden.", "The tar of the shed is stirred by the cook.", ...added, "The oars of the skiff are oiled by the clerk.", "The nets of the pier are dried by the wind.");
+  const [first, second] = [page(), page("The lamp of the quay is lit by the keeper.")];
+  expect(await origin(page("The rope of the boat is held by the mate."), [first, second])).toMatchObject({ index: 0, sure: true });
+});
+
+test("how a program writes an empty paragraph, a sum's last digits or a value that is worked out tells nothing", async () => {
+  const empty = (file: Uint8Array, as: string): Uint8Array => edited(file, "/word/document.xml", (xml) => xml.replaceAll("<w:p/>", as));
+  const [first, second] = [one, two].map((file) => edited(file, "/word/document.xml", (xml) => xml.replace("<w:p>", "<w:p/><w:p/><w:p/><w:p/><w:p>"))) as [Uint8Array, Uint8Array];
+  const its = empty((await changed(first, [{ find: "outside", text: "indoors" }])).file, "<w:p><w:pPr/></w:p>");
+  expect(await origin(its, [first, empty(second, "<w:p><w:pPr/></w:p>")])).toMatchObject({ index: 0, sure: true });
+
+  const fees = (rate: number, hours: number, digits = ""): Uint8Array =>
+    book({ Fees: [["Rate", rate], ...[3, 5, hours, 9, 2].map((n, k) => [`Boat ${k}`, n, { f: `B${k + 2}*$B$1`, v: `${n * rate}${digits}` }])] });
+  // The rate of the first, and with it every fee, though the hours of the second are what one of the fees was.
+  expect(await origin(fees(3, 4), [fees(2, 4), fees(2, 6)])).toMatchObject({ index: 0, sure: true });
+  expect(await origin(fees(2.1, 4), [fees(2.1, 4, "00000000000004"), fees(2.1, 6)])).toMatchObject({ index: 0, sure: true });
+});
+
+test("what is no file is refused", async () => {
+  expect(await origin(one, [null as unknown as Uint8Array])).toMatchObject({ ok: false, refused: [{ code: "file_unread" }] });
+});

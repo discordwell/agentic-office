@@ -114,5 +114,7 @@ export async function join(files: Versions | CutVersions, options: JoinOptions):
 
 /** Which of some earlier versions, from the first on, a file was made from that came back from another program. */
 export async function origin(theirs: Uint8Array, earlier: readonly Uint8Array[], options: CallOptions = {}): Promise<Origin | Refused> {
-  return called(options, [theirs, earlier], async (file, before) => (formatOf(file) === "pdf" ? originPdf(file, before) : originOf(file, before)));
+  const [its, versions] = [bytesOf(theirs), Array.isArray(earlier) ? earlier.map(bytesOf) : [null]];
+  if (its === null || !versions.every((v) => v !== null)) return NO_BYTES;
+  return called(options, [its, versions], async (file, before) => (formatOf(file) === "pdf" ? originPdf(file, before) : originOf(file, before)));
 }
