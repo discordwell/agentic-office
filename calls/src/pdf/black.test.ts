@@ -1,9 +1,9 @@
 // Words and what stands under a box blacked out: gone from the pages, the pictures and every copy in the file, or refused.
-import { inflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import type { PdfEdit } from "../index.ts";
 import { changed, latin1, part, reading, refused, said } from "./testing/calls.ts";
-import { pdf, stream, textField } from "./testing/pdf.ts";
+import { BOX_LOOKS, pdf, stream, textField } from "./testing/pdf.ts";
 
 /** All that a file holds as text, its packed streams unpacked, and the strings of its text joined. */
 function all(file: Uint8Array): string {
@@ -36,9 +36,9 @@ const FILE = pdf([
 test("words are blacked out wherever the pages have them, whole words in any letters and over a line's end", async () => {
   const r = await changed(FILE, [{ blackOut: "Karl Wren" }]);
   expect(said(r.changes)).toEqual([
-    { kind: "blacked_out", was: "The boat of Karl Wren is moored at the north berth.", now: "The boat of is moored at the north berth.", edit: 0 },
-    { kind: "blacked_out", was: "Annual dues are paid by karl wren in May.", now: "Annual dues are paid by in May.", edit: 0 },
-    { kind: "blacked_out", was: expect.stringContaining("Karl Wren keeps"), now: expect.stringMatching(/^keeps the keys with the elder, not with Karl Wrenner\.$/u), edit: 0 },
+    { kind: "blacked_out", was: "The boat of \u2026 is moored at the north berth.", now: "The boat of is moored at the north berth.", edit: 0 },
+    { kind: "blacked_out", was: "Annual dues are paid by \u2026 in May.", now: "Annual dues are paid by in May.", edit: 0 },
+    { kind: "blacked_out", was: expect.stringMatching(/^\u2026 keeps the keys with \u2026 the elder/u), now: expect.stringMatching(/^keeps the keys with the elder, not with Karl Wrenner\.$/u), edit: 0 },
   ]);
   expect(r.written).toBe("whole");
   expect((await texts(r.file)).join(" ")).not.toMatch(/karl wren\b/iu);
@@ -147,6 +147,34 @@ test("words are the same with and without accents, before a footnote's figure an
   expect(await texts((await changed(file, [{ blackOut: "K\u00e1rl Wr\u00e9n" }])).file)).toEqual(["1 keeps the keys", "The boat is that of", "the elder."]);
 });
 
+/** A page whose lines are in any script, in a typeface that numbers its letters as the lines first use them. */
+function inScript(lines: readonly string[]): Uint8Array {
+  const letters = [...new Set(lines.flatMap((l) => [...l]))];
+  const hex = (n: number, digits: number): string => n.toString(16).padStart(digits, "0");
+  const code = (ch: string): string => hex(33 + letters.indexOf(ch), 2);
+  const table = `begincmap 1 begincodespacerange <00> <ff> endcodespacerange\n${letters.length} beginbfchar\n${letters.map((ch) => `<${code(ch)}> <${hex(ch.charCodeAt(0), 4)}>`).join("\n")}\nendbfchar endcmap`;
+  return pdf([{ drawn: lines.map((l, k) => `BT /F9 11 Tf 72 ${842 - 100 - 40 * k} Td <${[...l].map(code).join("")}> Tj ET`).join("\n"), keys: "/Resources << /Font << /F9 {o1} >> >>" }], {
+    objects: [stream("", table), `<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 33 /LastChar 255 /Widths [${Array(223).fill(600).join(" ")}] /ToUnicode {o0} >>`],
+  });
+}
+
+test.each([
+  ["\u738b\u5c0f\u660e", "\u88ab\u544a\u738b\u5c0f\u660e\u4e8e\u4e94\u6708", ["\u88ab\u544a", "\u4e8e\u4e94\u6708"]],
+  ["\uae40\ucca0\uc218", "\ud53c\uace0 \uae40\ucca0\uc218\ub294", ["\ud53c\uace0", "\ub294"]],
+  ["\u0e2a\u0e21\u0e0a\u0e32\u0e22", "\u0e19\u0e32\u0e22\u0e2a\u0e21\u0e0a\u0e32\u0e22\u0e08\u0e48\u0e32\u0e22", ["\u0e19\u0e32\u0e22", "\u0e08\u0e48\u0e32\u0e22"]],
+  ["\u0393\u03b9\u03ce\u03c1\u03b3\u03bf\u03c2", "\u039f \u0393\u0399\u03a9\u03a1\u0393\u039f\u03a3 \u03b5\u03b4\u03ce", ["\u039f", "\u03b5\u03b4\u03ce"]],
+])("a name is found within a sentence of its script: %s", async (name, sentence, rest) => {
+  const r = await changed(inScript([sentence]), [{ blackOut: name }]);
+  expect((await texts(r.file)).join(" ").split(/\s+/u)).toEqual(rest);
+});
+
+test("a name with an ending stays and is told, and a typeface's table of letters does not spell what went", async () => {
+  const r = await changed(inScript(["Wren keeps the keys", "It is one of the Wrens"]), [{ blackOut: "Wren" }]);
+  expect([await texts(r.file), r.notes.map((n) => [n.code, n.line])]).toEqual([["keeps the keys", "It is one of the Wrens"], [["typeface_numbered", null], ["longer_words", "p1"]]]);
+  const table = /beginbfchar([\s\S]*?)endbfchar/u.exec(all(r.file))?.[1] ?? "";
+  expect([...table.matchAll(/> <([\dA-F]{4})>/gu)].map((m) => String.fromCharCode(Number.parseInt(m[1] ?? "", 16))).join("")).toBe(" IWefhiknoprsty");
+});
+
 test("a pattern with the words, or under a box, is refused, whatever colour is set after it", async () => {
   const tile = stream("/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 100 30] /XStep 100 /YStep 30 /Resources << /Font << /F1 3 0 R >> >>", "BT /F1 10 Tf 5 10 Td [(Kar) 20 (l Wren)] TJ ET");
   const file = pdf([{ text: [{ at: [72, 100], words: "Karl Wren" }], drawn: "/Pattern cs /P1 scn 0 G 0 0 595 600 re f 0 g", keys: "/Resources << /Font << /F1 3 0 R >> /Pattern << /P1 {o0} >> >>" }], { objects: [tile] });
@@ -186,7 +214,7 @@ test("words go from the title and the bookmarks of a file with a scan, which is 
     const r = await changed(SCAN, edits);
     expect([all(r.file).includes("Wren"), r.written, (await reading(r.file)).facts.outline.map((o) => o.title)]).toEqual([false, "whole", ["\u2026"]]);
     expect(r.notes.map((n) => [n.code, n.line])).toEqual([["page_unsearched", "p1"], ["properties_out", null], ["bookmarks_out", null]]);
-    expect(r.changes.map((c) => [c.kind, c.page, c.edit])).toEqual(edits.length === 1 ? [] : [["blacked_out", 1, 0]]);
+    expect(r.changes.map((c) => [c.kind, c.page, c.was, c.edit])).toEqual([...(edits.length === 1 ? [] : [["blacked_out", 1, expect.stringContaining("a scan"), 0]]), ["text", null, "bookmark: Absence of \u2026", edits.length - 1]]);
   }
   // The box alone takes what is under it, and says that nobody has read it.
   const r = await changed(SCAN, [box]);
@@ -196,9 +224,26 @@ test("words go from the title and the bookmarks of a file with a scan, which is 
 test("words that stand in the properties alone, or in a field, are gone from the file that is given back", async () => {
   const file = pdf([{ text: [{ at: [72, 100], words: "Berths" }], on: [{ box: [120, 88, 200, 16], keys: textField("owner", "Karl Wren") }] }]);
   const author = await changed(file, [{ blackOut: "Ann Teal" }]);
-  expect([all(author.file).includes("Teal"), author.changes, author.written, author.notes.map((n) => n.code)]).toEqual([false, [], "whole", ["properties_out"]]);
+  expect([all(author.file).includes("Teal"), author.written, author.notes.map((n) => n.code)]).toEqual([false, "whole", ["properties_out"]]);
+  // What a person sees of it is a change, and the answer does not say the words.
+  expect(author.changes).toMatchObject([{ kind: "removed", part: "file", line: null, page: null, was: "author: \u2026", now: null, edit: 0 }]);
   const owner = await changed(file, [{ blackOut: "Ann Teal" }, { blackOut: "Karl Wren" }]);
-  expect([/Teal|Wren/u.test(all(owner.file)), owner.changes.map((c) => [c.field, c.edit])]).toEqual([false, [["owner", 1]]]);
+  expect([/Teal|Wren/u.test(all(owner.file)), /Teal|Wren/u.test(JSON.stringify([owner.changes, owner.notes])), owner.changes.map((c) => [c.field, c.edit])]).toEqual([false, false, [["owner", 1], [null, 0]]]);
+});
+
+test("a file that has the words where nothing takes them out, as in the name of a button's state or a photograph's remarks, is not given back", async () => {
+  const text = [{ at: [72, 100] as const, words: "Paid by Wren" }];
+  const state = pdf([{ text, on: [{ box: [72, 120, 12, 12], keys: "/Subtype /Widget /FT /Btn /T (payer) /V /Off /AS /Off /F 4 /AP << /N << /Wren {o0} /Off {o1} >> >>" }] }], { objects: BOX_LOOKS });
+  const photo = pdf([{ text, drawn: `q 80 0 0 80 100 ${842 - 280} cm /Im0 Do Q`, keys: "/Resources << /XObject << /Im0 {o0} >> /Font << /F1 3 0 R >> >>" }], {
+    objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode", "\xff\xd8\xff\xe1 Taken by Wren in May \xff\xd9")],
+  });
+  const packed = pdf([{ text, drawn: `q 80 0 0 80 100 ${842 - 280} cm /Im0 Do Q`, keys: "/Resources << /XObject << /Im0 {o0} >> /Font << /F1 3 0 R >> >>" }], {
+    objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]", deflateSync(Buffer.from("\xff\xd8\xff\xe1 Exif\0\0W\0r\0e\0n\0\xff\xd9", "latin1")).toString("latin1"))],
+  });
+  for (const file of [state, photo, packed]) expect((await refused(file, [{ blackOut: "Wren" }]))[0]).toMatchObject({ edit: 0, code: "not_provable" });
+  // A word that the format has for itself is none of these.
+  const page = pdf([{ text: [{ at: [72, 100], words: "Page Title Font Image" }] }]);
+  for (const words of ["Page", "Title", "Font", "Image"]) expect((await texts((await changed(page, [{ blackOut: words }])).file)).join(" ").split(" ")).toEqual(["Page", "Title", "Font", "Image"].filter((w) => w !== words));
 });
 
 test("what cannot be found, searched or placed is refused with why", async () => {

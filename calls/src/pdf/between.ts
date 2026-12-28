@@ -1,6 +1,7 @@
 // compare, of two PDFs: what is different between two states of a file. Only the pages that differ are read.
 import { dictOf, type ObjectDoc } from "@agentic-office/service/core/pdf/objects";
 import type { Refused } from "../types.ts";
+import { aboutChanges } from "./about.ts";
 import { changesOf, pairsOf, type Pair } from "./compare.ts";
 import { linesOf } from "./lines.ts";
 import { objectsOf, opened, refusalOf, type PagesOf, type Read } from "./open.ts";
@@ -62,7 +63,7 @@ export function isAnother(base: State, file: State, { alike }: PagesPaired): boo
 export function between(old: State, now: State): Difference {
   const pages = withBlack(pairPages(facesOf(old.read.doc, old.lines), facesOf(now.read.doc, now.lines)), old.read, now.read);
   const pairs = pairsOf(old.lines, now.lines, pages);
-  return { pages, pairs, found: changesOf(old.lines, now.lines, pages, pairs) };
+  return { pages, pairs, found: changesOf(old.lines, now.lines, pages, aboutChanges(old.read, now.read), pairs) };
 }
 
 export async function comparePdf(old: Uint8Array, now: Uint8Array): Promise<PdfCompared | Refused> {
