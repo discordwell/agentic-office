@@ -1,6 +1,5 @@
 // Edits a program makes in a Word file it has as bytes: what each changes in the file given back, what follows from
 // it, and what is refused with nothing written.
-import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { change, read, type Edit } from "./index.ts";
 import { BY, changed, linesOf, named, NOW, refused, said, texts } from "./testing/calls.ts";
@@ -83,7 +82,7 @@ test("tracked edits stand in the file as revisions under the author's name and t
   const xml = partOf(r.file);
   for (const c of r.changes) {
     expect(c.revisions.length).toBeGreaterThan(0);
-    expect(c.id).toBe(c.revisions.join("+"));
+    expect(c.pending).toBe(c.revisions.join("+"));
     for (const id of c.revisions)
       expect(xml).toMatch(new RegExp(`<w:(?:ins|del)\\b(?=[^>]* w:id="${id}")(?=[^>]* w:author="Ann Teal")[^>]* w:date="2027-03-02T09:00:00Z"`, "u"));
   }
@@ -92,7 +91,7 @@ test("tracked edits stand in the file as revisions under the author's name and t
   expect([...xml.matchAll(/<w:(?:ins|del)\b[^>]* w:id="(\d+)"/gu)].map((m) => Number(m[1])).sort()).toEqual([...all].sort());
 
   // Each of them can be decided by its id in a later call.
-  const back = await changed(r.file, r.changes.map((c) => ({ reject: c.id })));
+  const back = await changed(r.file, r.changes.map((c) => ({ reject: c.pending ?? "" })));
   expect(await texts(back.file)).toEqual(await texts(rules));
 });
 
@@ -110,7 +109,7 @@ test("a pending change is accepted or rejected by its id, and the others stay pe
   );
   const r = await changed(file, [{ accept: "11" }, { reject: "13" }]);
   expect(await texts(r.file)).toEqual(["The beam is tarred.", "The loft is swept."]);
-  expect(r.changes.map((c) => [c.kind, c.id, c.edit])).toEqual([["accepted", "11", 0], ["rejected", "13", 1]]);
+  expect(r.changes.map((c) => [c.kind, c.pending, c.edit])).toEqual([["accepted", "11", 0], ["rejected", "13", 1]]);
   const xml = partOf(r.file);
   expect(xml).toContain('w:id="12"');
   expect(xml).not.toMatch(/w:id="1[13]"/u);
@@ -321,5 +320,5 @@ test("calls run at once in one process, each on its own file and under its own n
 });
 
 test("another format is refused, and no edit is looked at", async () => {
-  expect(await change(xlsxStarter(), [{ remove: "a1b2c3" }], BY)).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });
+  expect(await change(new TextEncoder().encode("The beam."), [{ remove: "a1b2c3" }], BY)).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });
 });

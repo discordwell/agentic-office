@@ -96,7 +96,8 @@ export function readOnlyCell(
     const owner = ref === null ? address : rangeText(ctx.model, ref);
     return { code: "read_only_cell", at: address, why, owner };
   }
-  if (c.rich) return { code: "rich_text_cell", at: address, runs: runsOf(ctx, sheet, c) };
+  // Who need not say what a cell holds writes over it whole, words of several looks too.
+  if (c.rich && !ctx.expectOptional) return { code: "rich_text_cell", at: address, runs: runsOf(ctx, sheet, c) };
   return null;
 }
 

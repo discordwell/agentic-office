@@ -18,6 +18,7 @@ import {
   allPieces,
   attr,
   fieldName,
+  firstRead,
   type ObjectPiece,
   type Piece,
   type Revision,
@@ -217,7 +218,8 @@ class Flattener implements TableHost {
       const kind = level !== null ? "heading" : list !== null ? "list_item" : "paragraph";
       out.push(this.add(path, kind, ordinal, at.place, body, { k: "p", para: p }, this.editable));
     }
-    pres.units.forEach((unit, m) => out.push(this.unit(unit, p, [...path, m], ordinal, at.place)));
+    const alone = pres.comments.filter((c) => this.attach(c.id));
+    pres.units.forEach((unit, m) => out.push(this.unit(unit, p, [...path, m], ordinal, at.place, m === 0 ? alone : [])));
     if (p.sect >= 0) out.push(this.sectionMark(p, [...path, pres.units.length], ordinal, at.place));
     return out;
   }
@@ -246,7 +248,7 @@ class Flattener implements TableHost {
     const gone = this.gone;
     this.gone = { paras: [], comments: [] };
     return gone.paras.length === 0
-      ? body
+      ? asBefore(p, body)
       : { ...body, gone: gone.paras, comments: [...gone.comments, ...body.comments] };
   }
 
@@ -270,8 +272,10 @@ class Flattener implements TableHost {
     return true;
   }
 
-  private unit(u: ObjectPiece, p: WPara, path: BlockPath, ordinal: number, place: Place): number {
+  /** `comments`: those of its paragraph that no block of words lists. */
+  private unit(u: ObjectPiece, p: WPara, path: BlockPath, ordinal: number, place: Place, comments: ViewText["comments"]): number {
     const words = boxWords(u.inner);
+    const said = [...comments, ...this.commentsIn(u.inner)];
     const plain =
       u.construct === "textbox" && words.length > 0
         ? plainParts(boxForms(this.story, this.wdoc, u))
@@ -284,6 +288,7 @@ class Flattener implements TableHost {
       ...(u.alt === null || u.alt === "" ? {} : { alt: u.alt }),
       ...(words.length === 0 ? {} : { words }),
       ...(plain.length === 0 ? {} : { plain }),
+      ...(said.length === 0 ? {} : { comments: said }),
     };
     const source: ViewSource = { k: "object", piece: u, para: p };
     return this.add(path, "opaque", ordinal, place, body, source, this.structural("opaque"));
@@ -311,12 +316,23 @@ class Flattener implements TableHost {
     return held;
   }
 
+  /** The comments on what an object or a block content control holds, those in a text box inside it too. */
+  private commentsIn(blocks: readonly WBlock[]): ViewText["comments"][number][] {
+    return blocks.flatMap((b) => {
+      if (b.k === "sdt") return this.commentsIn(b.blocks);
+      if (b.k === "tbl") return b.rows.flatMap((r) => r.cells.flatMap((c) => this.commentsIn(c.blocks)));
+      const { comments, units } = present(b.pieces, this.wdoc);
+      return [...comments.filter((c) => this.attach(c.id)), ...units.flatMap((u) => this.commentsIn(u.inner))];
+    });
+  }
+
   private sdt(s: WSdtBlock, path: BlockPath, cell: CellContext | null): number[] {
     if (goneWhole(s, this.wdoc)) {
       for (const b of s.blocks) if (b.k === "p") this.paragraph(b, path, cell);
       return [];
     }
     const held = this.countLists(s.blocks, []);
+    const comments = this.commentsIn(s.blocks);
     const ordinal = this.nextOrdinal(cell);
     const place = cell?.place ?? this.placeOf(ordinal);
     const contents = holdsContents(s);
@@ -331,6 +347,7 @@ class Flattener implements TableHost {
       description,
       altText: "n/a",
       ...(held.length === 0 ? {} : { held }),
+      ...(comments.length === 0 ? {} : { comments }),
       ...(words.length === 0 ? {} : { words }),
     };
     return [
@@ -359,6 +376,35 @@ class Flattener implements TableHost {
     const b = this.blocks[at];
     if (b !== undefined) this.blocks[at] = { ...b, body };
   }
+}
+
+const BODIES = new WeakMap<readonly Piece[], ViewText>();
+
+const alike = <T extends object>(a: T, b: T): boolean => {
+  if (a === b) return true;
+  const keys = Object.keys(a) as (keyof T)[];
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+};
+const allAlike = <T extends object>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((x, k) => alike(x, b[k] as T));
+
+/** A paragraph's body, the very one it had in an earlier draft where it is the same: what is made of it is kept by it. */
+function asBefore(p: WPara, body: ViewText): ViewText {
+  const key = firstRead(p.pieces);
+  const had = BODIES.get(key);
+  const same =
+    had !== undefined &&
+    had.text === body.text &&
+    had.inline === body.inline &&
+    had.style === body.style &&
+    had.headingLevel === body.headingLevel &&
+    (had.list === body.list || (had.list !== null && body.list !== null && alike(had.list, body.list))) &&
+    (had.cell === body.cell || (had.cell !== null && body.cell !== null && alike(had.cell, body.cell))) &&
+    alike(had.facts, body.facts) &&
+    allAlike(had.pending, body.pending) &&
+    allAlike(had.comments, body.comments);
+  if (same) return had;
+  BODIES.set(key, body);
+  return body;
 }
 
 /**

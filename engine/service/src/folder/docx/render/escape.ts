@@ -22,6 +22,7 @@ function cutAt(chars: readonly string[], limit: number): number {
  * the block's line and each other on a `{anchor}+ ` line. Joined with one space, the pieces are the text again.
  */
 export function cutMore(text: string): string[] {
+  if (text.length <= MORE_AFTER) return [text];
   const pieces: string[] = [];
   let rest = Array.from(text);
   while (rest.length > MORE_AFTER) {

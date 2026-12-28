@@ -23,6 +23,8 @@ export interface Written {
   readonly decided: readonly Decided[];
   /** The edit that gives a line of the file its words, or takes it out. */
   readonly named: ReadonlyMap<Laid, number>;
+  /** The lines the edits take out. */
+  readonly removed: ReadonlySet<Laid>;
   /** Where several edits by words change one line: all of them, by the first. */
   readonly together: ReadonlyMap<number, readonly number[]>;
   /** The edit a line of `files` comes from. */
@@ -96,7 +98,7 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     const refuse = (code: string, said: string): void => void refused.push({ edit, code, said });
     const e = askedBy(given);
     if (e === null)
-      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { find, text }, { remove }, { accept } and { reject }, each a string.");
+      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { find, text }, { remove }, { accept }, { reject }, { comment, text, on, nth }, { answer, text }, { settle }, { reopen }, { reword, text } and { field, value }.");
     if (e.k === "find") {
       const r = replacedBy(layout, edit, e);
       if ("code" in r) return void refused.push({ edit, ...r });
@@ -236,6 +238,7 @@ function laidOut(
     refused,
     decided: kept,
     named,
+    removed: gone,
     together,
     editAt: ({ file, line }) => from.get(file)?.[line - 1],
     editNew: (text) => fresh.get(text),

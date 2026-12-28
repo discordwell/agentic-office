@@ -9,7 +9,7 @@ import { formatA1 } from "@agentic-office/types";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 afterEach(removeCopies);
 

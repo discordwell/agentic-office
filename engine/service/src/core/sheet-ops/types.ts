@@ -47,6 +47,8 @@ export interface SheetOpsContext {
   readonly fresh: (sheet: SheetKey) => boolean;
   /** DocPolicy.widenCutText: text the batch wrote that a neighbour cuts off widens its column. */
   readonly widenText: boolean;
+  /** Columns of a width of their own are widened only where Excel does it (DocPolicy.onlyAskedLayout). */
+  readonly keepWidths: boolean;
   /** DocPolicy.wholeSave: no cap on the batch's cells, and a format op's look laid onto an earlier op's cell. */
   readonly wholeSave?: boolean;
 }

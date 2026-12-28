@@ -62,8 +62,8 @@ const AT: Readonly<Record<string, readonly Place[]>> = {
   "w15:commentEx": [["para", "w15", "paraId"], ["para", "w15", "paraIdParent"]],
   "w16cid:commentId": [["para", "w16cid", "paraId"], ["durable", "w16cid", "durableId"]],
   "w16cex:commentExtensible": [["durable", "w16cex", "durableId"]],
-  [`${DATA}datastoreItem`]: [["store", DATA, "itemID"]],
-  [`${OFFICE}OLEObject`]: [["shape", "", "ShapeID"]],
+  [`${DATA}:datastoreItem`]: [["store", DATA, "itemID"]],
+  [`${OFFICE}:OLEObject`]: [["shape", "", "ShapeID"]],
   ...Object.fromEntries(VML.map((x) => [`v:${x}`, SHAPE])),
 };
 const MARK: readonly Place[] = [["mark", "w", "id"]];

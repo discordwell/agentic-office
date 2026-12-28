@@ -4,7 +4,7 @@ import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { expect, it } from "vitest";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { mayBeStale } from "../../engine/service/src/core/calc/may-be-stale.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 interface Kiln {
   readonly pots?: number | string;

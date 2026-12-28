@@ -44,14 +44,17 @@ export class Carry {
   private readonly abstracts: string[] = [];
   private readonly nums: string[] = [];
 
-  constructor(long: OpenDocument, small: OpenDocument, lists: readonly MoreList[], now: OpenDocument) {
+  /** `lists`: those the small file has beside the long one's, each by the one its items are of there. */
+  constructor(long: OpenDocument, small: OpenDocument, lists: readonly Pick<MoreList, "numId" | "from">[], now: OpenDocument) {
     this.long = long;
     this.now = now;
     this.fill = new Filling(long);
     this.was = partsNamed(small).map(idsIn);
-    for (const { numId, from, abstract, copyOf } of lists) {
+    const [own, there] = [small, long].map((doc) => definitionsOf(doc));
+    for (const { numId, from } of lists) {
       this.lists.set(numId, from);
-      this.definitions.set(abstract, copyOf);
+      const [copy, of] = [own?.get(numId), there?.get(from)];
+      if (copy !== undefined && of !== undefined) this.definitions.set(copy, of);
     }
     const had = servingPart(small, "numbering")?.n;
     for (const c of had === undefined ? [] : children(had, had.t.root)) {
@@ -60,6 +63,11 @@ export class Carry {
       const definition = had?.name[c] === "w:abstractNum" ? attr(had, c, "w", "abstractNumId") : undefined;
       if (definition !== undefined && !this.definitions.has(definition)) this.definitions.set(definition, definition);
     }
+  }
+
+  /** The lists the small file has now that have another number in the long one. */
+  others(): { readonly numId: number; readonly from: number }[] {
+    return [...this.lists].flatMap(([numId, from]) => (numId === from ? [] : [{ numId, from }]));
   }
 
   /** What an id of the small file is in the long one: itself, or for a new one that is taken there a free one. */
@@ -211,6 +219,16 @@ export class Carry {
     const [first, last] = [at(["w:num", "w:numIdMacAtCleanup"]), at(["w:numIdMacAtCleanup"])];
     this.fill.put({ part: long.part, text: spliceXml(n.t.source, [{ from: first, to: first, text: this.abstracts.join("") }, { from: last, to: last, text: this.nums.join("") }]) }, null);
   }
+}
+
+/** The definition of each list, by its number. */
+function definitionsOf(doc: OpenDocument): Map<number, string> {
+  const n = servingPart(doc, "numbering")?.n;
+  return new Map(
+    (n === undefined ? [] : children(n, n.t.root)).flatMap((c) =>
+      n?.name[c] === "w:num" ? [[Number(attr(n, c, "w", "numId")), wVal(n, child(n, c, "w:abstractNumId")) ?? ""] as const] : [],
+    ),
+  );
 }
 
 function valued(n: Named, el: number, local: string, text: string): XmlSplice[] {

@@ -4,9 +4,9 @@
 import { valueOf } from "@agentic-office/service/core/regions";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1, parseA1 } from "@agentic-office/types";
-import { LOOKS_SAID } from "../chart-looks-said.ts";
+import { LOOKS_SAID } from "@agentic-office/service/ao";
 import { savedNumber } from "./charts-over.ts";
-import type { Sent } from "./send.ts";
+import type { Sent } from "@agentic-office/service/folder/xlsx";
 
 /** The receipt's line for each chart whose series lines gave one that stays another place: what the looks went by. */
 export function chartLooks(sent: Sent): string[] {

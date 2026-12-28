@@ -5,8 +5,8 @@ import type { CheckStatement, OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { REVISION_ELEMENTS } from "../revisions/registry/index.ts";
 import { packageParts, relationshipsOf, type PackagePart } from "../opc/index.ts";
-import { attr, nameElements, type Named } from "../wml/index.ts";
-import { attributesOf, tagName, TOKEN } from "../xml/index.ts";
+import { attr, nameElements, tally, type Named } from "../wml/index.ts";
+import { attributesOf, tagName } from "../xml/index.ts";
 
 export interface Scan {
   /** Each id kind's ids, with how often each occurs. */
@@ -34,10 +34,13 @@ const LIMIT: Partial<Record<IdKind, number>> = { para: 0x80000000, durable: 0x7f
 
 const cache = new WeakMap<OpenDocument, Scan>();
 
-function count(ids: Map<string, Map<string, number>>, kind: string, id: string): void {
+/** `of`: the kind and the id, "para|0A1B2C3D". */
+function count(ids: Map<string, Map<string, number>>, of: string, times: number): void {
+  const at = of.indexOf("|");
+  const [kind, id] = [of.slice(0, at), of.slice(at + 1)];
   let m = ids.get(kind);
   if (m === undefined) ids.set(kind, (m = new Map()));
-  m.set(id, (m.get(id) ?? 0) + 1);
+  m.set(id, (m.get(id) ?? 0) + times);
 }
 
 /** A part of the type any XML has, as an item of customXml: whose data it is, it needs no namespace. */
@@ -55,76 +58,53 @@ function hasUnbound(n: Named, i: number, any: boolean): boolean {
   });
 }
 
-interface Markers {
-  readonly open: Map<string, number>;
-  fields: number;
-}
-
-const PAIRS: ReadonlyMap<string, readonly [string, number]> = new Map([
-  ["w:commentRangeStart", ["comment_range", 1]],
-  ["w:commentRangeEnd", ["comment_range", -1]],
-  ["w:bookmarkStart", ["bookmark", 1]],
-  ["w:bookmarkEnd", ["bookmark", -1]],
+const PAIRS: ReadonlyMap<string, string> = new Map([
+  ["w:commentRangeStart", "open|comment_range"],
+  ["w:commentRangeEnd", "close|comment_range"],
+  ["w:bookmarkStart", "open|bookmark"],
+  ["w:bookmarkEnd", "close|bookmark"],
 ]);
+const FIELD: Readonly<Record<string, string>> = { begin: "open|field|", end: "close|field|" };
 
-function marker(n: Named, i: number, name: string, m: Markers): void {
-  const id = attr(n, i, "w", "id") ?? "";
-  const p = PAIRS.get(name);
-  if (p !== undefined) {
-    const k = `${p[0]}|${id}`;
-    m.open.set(k, (m.open.get(k) ?? 0) + p[1]);
-  }
-  if (name === "w:fldChar") {
-    const type = attr(n, i, "w", "fldCharType");
-    if (type === "begin") m.fields++;
-    if (type === "end") m.fields--;
-  }
-}
-
-/** The id kinds an element carries, a revision's w:id among them. */
-function element(n: Named, i: number, name: string, into: MutableScan): void {
-  if (REVISION_ELEMENTS.has(name)) count(into.ids, "revision", attr(n, i, "w", "id") ?? "");
+/** What an element says for the scan, its id last, which may hold any sign: "id|para|0A1B2C3D". */
+const facts = tally((n, i, say) => {
+  const name = n.name[i] ?? "";
+  if (hasUnbound(n, i, false)) say("unbound");
+  if (hasUnbound(n, i, true)) say("unbound|any");
+  if (REVISION_ELEMENTS.has(name)) say(`id|revision|${attr(n, i, "w", "id") ?? ""}`);
   const idOf = ID_OF.get(name);
   const id = idOf === undefined ? undefined : attr(n, i, idOf[1], idOf[2]);
-  if (idOf === undefined || id === undefined) return;
-  count(into.ids, idOf[0], id);
-  const limit = LIMIT[idOf[0]];
-  if (limit !== undefined && /^[0-9A-Fa-f]{1,8}$/u.test(id) && Number.parseInt(id, 16) >= limit)
-    into.outOfRange.add(`${idOf[0]}|${id}`);
-}
-
-/** Each r: attribute names a relationship of the part; an empty one names none, as PowerPoint writes on a link to the
- *  next slide and on the shapes of a diagram's layout. */
-function references(
-  n: Named,
-  i: number,
-  part: PartName,
-  rels: ReadonlySet<string>,
-  into: MutableScan,
-): void {
+  if (idOf !== undefined && id !== undefined) {
+    say(`id|${idOf[0]}|${id}`);
+    const limit = LIMIT[idOf[0]];
+    if (limit !== undefined && /^[0-9A-Fa-f]{1,8}$/u.test(id) && Number.parseInt(id, 16) >= limit) say(`past|${idOf[0]}|${id}`);
+  }
+  // Each r: attribute names a relationship of the part; an empty one names none, as PowerPoint writes on a link to the
+  // next slide and on the shapes of a diagram's layout.
   for (const a of attributesOf(n.t, i)) {
     const colon = a.name.indexOf(":");
     if (colon === -1 || n.scope[i]?.get(a.name.slice(0, colon)) !== "r") continue;
     const rel = attr(n, i, "r", a.name.slice(colon + 1)) ?? "";
-    if (rel !== "" && !rels.has(rel)) into.broken.add(`${part}|${rel}`);
+    if (rel !== "") say(`rel|${rel}`);
   }
-}
+  const pair = PAIRS.get(name);
+  if (pair !== undefined) say(`${pair}|${attr(n, i, "w", "id") ?? ""}`);
+  const field = name === "w:fldChar" ? FIELD[attr(n, i, "w", "fldCharType") ?? ""] : undefined;
+  if (field !== undefined) say(field);
+});
 
 function scanPart(doc: OpenDocument, { name: part, contentType }: PackagePart, n: Named, into: MutableScan): void {
   const rels = new Set(relationshipsOf(doc, part).map((r) => r.id));
-  const m: Markers = { open: new Map(), fields: 0 };
-  const any = ANY_XML.test(contentType ?? "");
-  for (let i = 0; i < n.t.count; i++) {
-    const kind = n.t.kind[i];
-    if (kind !== TOKEN.start && kind !== TOKEN.empty) continue;
-    const name = n.name[i] ?? "";
-    if (hasUnbound(n, i, any)) into.unbound.add(part);
-    element(n, i, name, into);
-    references(n, i, part, rels, into);
-    marker(n, i, name, m);
+  const all = facts(n);
+  if (all.has(ANY_XML.test(contentType ?? "") ? "unbound|any" : "unbound")) into.unbound.add(part);
+  for (const [fact, times] of all) {
+    const at = fact.indexOf("|");
+    const [what, of] = [fact.slice(0, at), fact.slice(at + 1)];
+    if (what === "id") count(into.ids, of, times);
+    else if (what === "past") into.outOfRange.add(of);
+    else if (what === "rel" && !rels.has(of)) into.broken.add(`${part}|${of}`);
+    else if (what === "open" && times > (all.get(`close|${of}`) ?? 0)) into.unclosed.add(of === "field|" ? `field|${part}` : of);
   }
-  for (const [k, open] of m.open) if (open > 0) into.unclosed.add(k);
-  if (m.fields > 0) into.unclosed.add(`field|${part}`);
 }
 
 interface MutableScan {

@@ -68,6 +68,8 @@ export interface LayoutAsk {
   readonly shown: readonly CellAt[];
   /** false: text cut off by a neighbour leaves its column as it is (DocPolicy.widenCutText). Absent: widened. */
   readonly widenText?: boolean;
+  /** Columns of a width of their own that Excel does not fit to its figures stay as they are (DocPolicy.onlyAskedLayout). */
+  readonly keepWidths?: boolean;
   /** The sheets the turn fills from nothing, whose paper is still to choose. Absent: none. */
   readonly fresh?: (sheet: SheetKey) => boolean;
 }
@@ -201,6 +203,7 @@ function widened(
     if (sheet === undefined || c === undefined) continue;
     const was = widths.get(sheet.key)?.get(at.col);
     if (was?.why === "set" || was?.why === "fit") continue;
+    if (ask.keepWidths === true && sheet.cols.get(at.col)?.size != null && !sheet.fitted.has(at.col)) continue;
     const cut = text ? cutOf(model, sheet, c) : null;
     const why = showsHashes(model, sheet, c) ? "shown" : cut !== null ? "text" : null;
     if (why === null) continue;

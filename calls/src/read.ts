@@ -5,7 +5,7 @@ import { linesOf } from "./session.ts";
 import type { ReadOptions, Refused, WordLine, WordReading } from "./types.ts";
 
 /** A line of the caller's own: what is held of the file stays as it is, whatever is done with it. */
-const lineOf = ({ line, para, part, partName, at, text, pending }: Laid): WordLine => ({
+const lineOf = ({ line, para, part, partName, at, text, pending, comments, fields }: Laid): WordLine => ({
   line,
   para,
   part,
@@ -13,6 +13,8 @@ const lineOf = ({ line, para, part, partName, at, text, pending }: Laid): WordLi
   at,
   text,
   pending: pending.map((p) => ({ ...p })),
+  comments: comments.map((c) => ({ ...c, answers: c.answers.map((a) => ({ ...a })) })),
+  fields: fields.map((f) => (f.choices === undefined ? { ...f } : { ...f, choices: [...f.choices] })),
 });
 
 /** A Word file's lines, in the order its folder has them, and its facts. */

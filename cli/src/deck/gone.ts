@@ -14,7 +14,7 @@ import { readDeck } from "@agentic-office/service/core/pml";
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { goneLine, telling, type Shown } from "../gone-text.ts";
-import type { DeckBase } from "./folder.ts";
+import type { DeckBase } from "@agentic-office/deck/folder";
 
 const RUN =
   /<(?:[\w.-]+:)?t(?:\s[^>]*)?>([^<]*)<\/(?:[\w.-]+:)?t>|<(?:[\w.-]+:)?text>([^<]*)<\/(?:[\w.-]+:)?text>/gu;

@@ -206,7 +206,7 @@ export function planChartData(
   const clash = chartClash(w, part, "data", index, op.anchor);
   if (clash !== null) return clash;
   writeBook(w, op, at, table);
-  for (const s of [...splices, ...namesClear(tokens, read, table)]) w.plan.splice(part, s);
+  for (const s of [...splices, ...(w.ctx.onlyAsked === true ? [] : namesClear(tokens, read, table))]) w.plan.splice(part, s);
   const axis = read.axes.find((a) => a.kind === "value");
   if (fmt !== undefined && axis !== undefined)
     w.plan.splice(part, axisFormatSplice(tokens, axis.el, fmt));

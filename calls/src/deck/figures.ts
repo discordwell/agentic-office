@@ -1,0 +1,80 @@
+// A chart's figures given as data, put on the folder's lines of it: its title, its categories and each series. A value
+// that stands keeps the text the chart draws it by, and a series the look its line gives it.
+import { EMPTY_POINT, oneLine } from "@agentic-office/service/ao/deck";
+import { Unmade, type Entry } from "./edits.ts";
+import type { DeckChart, DeckEdit } from "./types.ts";
+
+export interface Figures {
+  /** What the chart draws now. */
+  readonly chart: DeckChart;
+  /** Its slide's lines, the chart's own from `from` to `to`. */
+  readonly entries: Entry[];
+  readonly from: number;
+  readonly to: number;
+  readonly edit: number;
+}
+
+type Series = DeckChart["series"][number];
+type Given = Extract<DeckEdit, { chart: string }>;
+
+/** The value texts and what is said of the series behind them, on a line `series "Boats": 12 · 30 · colour accent1`. */
+function partsOf(line: string): { readonly values: readonly string[]; readonly asks: string } {
+  const parts = line.replace(/^\s*series "(?:[^"\\]|\\.|"(?!:))*": ?/u, "").split(" · ");
+  const at = parts.findIndex((p) => /^(?:colour |as |on |data labels|and \d)/u.test(p));
+  const values = at < 0 ? parts : parts.slice(0, at);
+  return { values, asks: at < 0 ? "" : parts.slice(at).filter((p) => !/^and \d/u.test(p)).map((p) => ` · ${p}`).join("") };
+}
+
+function unread(given: Given): string | null {
+  const { categories, series } = given;
+  if (categories !== undefined && !(Array.isArray(categories) && categories.every((c) => typeof c === "string"))) return "`categories` is a list of texts.";
+  if (series === undefined) return null;
+  if (!Array.isArray(series) || series.length === 0) return "`series` is a list of at least one { name, values }.";
+  const isSeries = (s: Partial<Series> | null): boolean =>
+    typeof s?.name === "string" && Array.isArray(s.values) && s.values.every((v) => v === null || (typeof v === "number" && Number.isFinite(v)));
+  return series.every(isSeries) ? null : "A series is { name, values }, its values numbers, or null for a point with none.";
+}
+
+/** The series the chart has that stands for the i-th given: of its name, else at its place where neither name is the other's. */
+function stoodFor(was: readonly Series[], now: readonly Series[], i: number): number {
+  const byName = was.findIndex((s) => s.name === now[i]?.name);
+  if (byName >= 0) return byName;
+  const there = was[i];
+  return there !== undefined && !now.some((s) => s.name === there.name) ? i : -1;
+}
+
+export function figuresPut(f: Figures, given: Given): void {
+  const why = unread(given);
+  if (why !== null) throw new Unmade("edit_unread", why);
+  const { chart, entries, edit } = f;
+  const categories = given.categories ?? chart.categories;
+  const series = given.series ?? chart.series;
+  const short = series.find((s) => s.values.length !== categories.length);
+  if (short !== undefined && (given.series !== undefined || given.categories !== undefined))
+    throw new Unmade("values_unfit", `The chart has ${categories.length} categories, and the series ${JSON.stringify(short.name)} ${short.values.length} values: give each series a value for each category, null for a point with none.`);
+  const own = (): Entry[] => entries.slice(f.from, f.from + (entries.length - rest));
+  const rest = entries.length - (f.to - f.from);
+  const lineOf = (key: string): Entry | undefined => own().find((e) => e.text.trimStart().startsWith(key));
+  const pad = entries[f.from]?.text.match(/^ */u)?.[0] ?? "  ";
+  const set = (entry: Entry | undefined, text: string): void => {
+    if (entry !== undefined && entry.text !== text) Object.assign(entry, { text, edit });
+  };
+  if (given.title !== undefined) set(lineOf("title:"), `${pad}title: ${oneLine(given.title)}`);
+  if (given.categories === undefined && given.series === undefined) return;
+  /** What the chart draws a value by, where it has it; else the number itself. */
+  const shown = (was: readonly string[], old: Series | undefined, v: number | null, k: number): string =>
+    v === null ? EMPTY_POINT : old?.values[k] === v && (was[k] ?? "") !== "" ? (was[k] ?? "") : String(v);
+  if (given.categories !== undefined) set(lineOf("categories:"), `${pad}categories: ${categories.map(oneLine).join(" · ")}`);
+  const old = own().filter((e) => e.text.trimStart().startsWith('series "'));
+  const news = series.map((s, i): Entry => {
+    const at = stoodFor(chart.series, series, i);
+    const { values, asks } = partsOf(old[at]?.text ?? "");
+    const text = `${pad}series "${oneLine(s.name)}": ${s.values.map((v, k) => shown(values, chart.series[at], v, k)).join(" · ")}${asks}`;
+    const entry = old[at];
+    if (entry === undefined) return { text, edit };
+    return entry.text === text ? entry : { ...entry, text, edit };
+  });
+  const first = old[0] === undefined ? f.to : entries.indexOf(old[0]);
+  for (const e of old) entries.splice(entries.indexOf(e), 1);
+  entries.splice(first, 0, ...news);
+}

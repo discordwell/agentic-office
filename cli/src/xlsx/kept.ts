@@ -39,17 +39,7 @@ import { keptLooks } from "./kept-looks.ts";
 import { newKept, type NewKept, type Wrote } from "./kept-new.ts";
 import { cellsUnwritten, headedNow, secondsKept, type Seconds } from "./kept-second.ts";
 import { shownAnew, wholeAnew, type Turned } from "./kept-shown.ts";
-import { sheetPath, type WorkbookLayout } from "./layout.ts";
-import type { Sent } from "./send.ts";
-
-export const keyOf = (p: Parsed): string | null =>
-  p.kind === "cell" || p.kind === "range"
-    ? p.key
-    : p.kind === "row"
-      ? rowKey(p.row)
-      : p.kind === "note"
-        ? noteKey(p)
-        : null;
+import { keyOf, type Sent, sheetPath, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 /**
  * Files kept whole: every changed one when the save wrote nothing and refused something (laying the folder out again

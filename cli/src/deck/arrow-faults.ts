@@ -3,7 +3,7 @@
 // across, down or turn; and, against what ao open showed, one that ends in nothing since a piece it joined is gone and
 // words that no longer stand beside theirs. Each names the line that puts it right.
 import { arrowOf, type ArrowName } from "@agentic-office/service/ao/deck";
-import type { Overlap } from "./overlaps.ts";
+import type { Overlap } from "@agentic-office/deck/overlaps";
 
 interface Found extends Overlap {
   readonly size: number | null;

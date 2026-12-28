@@ -222,18 +222,30 @@ export const bulletShown = (f: DeckFlag): boolean =>
       (["no bullet", "numbered"].includes(d.value) || (d.value === '"•"' && d.classValue === "no bullet")),
   );
 
+/** What a line of a slide's file is. */
+export type LineKind = "head" | "flag" | "piece" | "chart" | "paragraph" | "row" | "alt" | "notes";
+export interface PlacedLine {
+  readonly text: string;
+  readonly of: LineKind;
+  /** The piece whose line it is, or under whose line it stands; null for the slide's own and the notes'. */
+  readonly piece: FolderPiece | null;
+  readonly paragraph?: ParagraphView;
+  readonly row?: NonNullable<PieceView["table"]>[number];
+}
+
 function paragraphLines(
   x: ParagraphView,
   depth: number,
+  piece: FolderPiece | null,
   pieces: ReadonlyMap<string, PieceView>,
   backs: ReadonlySet<string> = NO_BACKS,
-): string[] {
+): PlacedLine[] {
   const at = depth + x.level - 1;
   const bullet = x.bullet === null ? "" : `${x.bullet} `;
   const anchor = x.anchor === null ? "" : `{${x.anchor}} `;
   return [
-    `${pad(at)}${anchor}${bullet}${oneLine(x.text)}`,
-    ...x.flags.filter((f) => !bulletShown(f)).map((f) => `${pad(at + 1)}${flagLine(f, pieces, backs)}`),
+    { text: `${pad(at)}${anchor}${bullet}${oneLine(x.text)}`, of: "paragraph", piece, paragraph: x },
+    ...x.flags.filter((f) => !bulletShown(f)).map((f) => ({ text: `${pad(at + 1)}${flagLine(f, pieces, backs)}`, of: "flag", piece }) as const),
   ];
 }
 
@@ -243,8 +255,7 @@ const values = (xs: readonly string[]): string =>
   xs.map((v) => (v === "" ? EMPTY_POINT : oneLine(v))).join(" · ");
 
 /** A chart's words and values, each on a line the save can read back, and its look's lines where ao read it; `file`: a long chart's points. */
-export function chartLines(c: ChartView, depth: number, look: ChartLook | null = null, file: string | null = null): string[] {
-  const inner = pad(depth);
+function chartLines(c: ChartView, look: ChartLook | null, file: string | null): string[] {
   const more = (n: number, shown: number, what: string, where = ""): string =>
     n > shown ? ` · and ${n - shown} more ${what}${where}` : "";
   const asks = (i: number): string => {
@@ -255,70 +266,64 @@ export function chartLines(c: ChartView, depth: number, look: ChartLook | null =
   const axisName = (a: ChartView["axes"][number], i: number): string =>
     a.axis === "value" && c.axes.findIndex((b) => b.axis === "value") < i ? "second value" : a.axis;
   return [
-    `${inner}title: ${oneLine(c.title ?? "")}`,
+    `title: ${oneLine(c.title ?? "")}`,
     ...c.axes.flatMap((a, i) =>
-      a.title === null ? [] : [`${inner}${axisName(a, i)} axis title: ${oneLine(a.title)}`],
+      a.title === null ? [] : [`${axisName(a, i)} axis title: ${oneLine(a.title)}`],
     ),
-    `${inner}categories: ${listed(c.categories)}${more(c.categoryCount, c.categories.length, "categories", file === null ? "" : `: a row each in ${file}`)}`,
+    `categories: ${listed(c.categories)}${more(c.categoryCount, c.categories.length, "categories", file === null ? "" : `: a row each in ${file}`)}`,
     ...c.series.flatMap((s, i) => [
-      `${inner}series "${oneLine(s.name ?? "")}": ${values(s.values)}${more(s.count, s.values.length, "values")}${asks(i)}`,
+      `series "${oneLine(s.name ?? "")}": ${values(s.values)}${more(s.count, s.values.length, "values")}${asks(i)}`,
       // A data label's words of its own, which a chart's word edits count among its texts.
       ...s.labels.map(
-        (l) => `${inner}label "${oneLine(s.name ?? "")}" ${l.point}: ${oneLine(l.text)}`,
+        (l) => `label "${oneLine(s.name ?? "")}" ${l.point}: ${oneLine(l.text)}`,
       ),
     ]),
-    ...(c.moreSeries > 0 ? [`${inner}and ${c.moreSeries} more series${file === null ? ", not shown" : `: a column each in ${file}`}`] : []),
-    ...(look === null || look.format === "" ? [] : [`${inner}${FORMAT_KEY}: ${look.format}`]),
-    ...(look === null || look.axis === "" ? [] : [`${inner}${AXIS_KEY}: ${look.axis}`]),
-    ...(look === null || look.second === "" ? [] : [`${inner}second ${AXIS_KEY}: ${look.second}`]),
-    ...(look === null || look.gridlines === "" ? [] : [`${inner}gridlines: ${look.gridlines}`]),
-    ...(look?.values === true ? [`${inner}data labels`] : []),
-    ...(look === null || look.stack === "" ? [] : [`${inner}${look.stack}`]),
-    ...(look === null || look.firstAt === "" ? [] : [`${inner}first at ${look.firstAt}`]),
-    ...(look === null || look.labels === "" ? [] : [`${inner}labels: ${look.labels}`]),
-    ...(c.legend === null ? [] : [`${inner}legend: ${c.legend}`]),
-    ...(look === null || look.sizes === "" ? [] : [`${inner}${SIZES_KEY}: ${look.sizes}`]),
-    ...(look === null || look.ink === "" ? [] : [`${inner}text colour: ${look.ink}`]),
-    ...(c.readOnly === null ? [] : [`${inner}⚑ its points cannot be changed here: ${c.readOnly}`]),
+    ...(c.moreSeries > 0 ? [`and ${c.moreSeries} more series${file === null ? ", not shown" : `: a column each in ${file}`}`] : []),
+    ...(look === null || look.format === "" ? [] : [`${FORMAT_KEY}: ${look.format}`]),
+    ...(look === null || look.axis === "" ? [] : [`${AXIS_KEY}: ${look.axis}`]),
+    ...(look === null || look.second === "" ? [] : [`second ${AXIS_KEY}: ${look.second}`]),
+    ...(look === null || look.gridlines === "" ? [] : [`gridlines: ${look.gridlines}`]),
+    ...(look?.values === true ? [`data labels`] : []),
+    ...(look === null || look.stack === "" ? [] : [`${look.stack}`]),
+    ...(look === null || look.firstAt === "" ? [] : [`first at ${look.firstAt}`]),
+    ...(look === null || look.labels === "" ? [] : [`labels: ${look.labels}`]),
+    ...(c.legend === null ? [] : [`legend: ${c.legend}`]),
+    ...(look === null || look.sizes === "" ? [] : [`${SIZES_KEY}: ${look.sizes}`]),
+    ...(look === null || look.ink === "" ? [] : [`text colour: ${look.ink}`]),
+    ...(c.readOnly === null ? [] : [`⚑ its points cannot be changed here: ${c.readOnly}`]),
     ...(c.data.from === "embedded" && c.data.differs.length > 0
-      ? [`${inner}⚑ its points differ from its own workbook: ${c.data.differs.join("; ")}`]
+      ? [`⚑ its points differ from its own workbook: ${c.data.differs.join("; ")}`]
       : []),
   ];
 }
 
-function rowLines(p: PieceView, depth: number): string[] {
-  return (p.table ?? []).map(
-    (row) => `${pad(depth)}| ${row.map((c) => `{${c.anchor}} ${cellText(c.text)} |`).join(" ")}`,
-  );
-}
-
 /** A piece's line, then its words, rows, chart, alt, flags and members, each two spaces in. */
-export function pieceLines(
+function pieceLines(
   p: FolderPiece,
   depth: number,
   pieces: ReadonlyMap<string, PieceView>,
   places: readonly PlaceClass[] = [],
-): string[] {
+): PlacedLine[] {
   const own = ownWords(p) !== null;
   const fit = fitFlag(p);
   const title = p.altTitle ?? null;
+  const under = (of: LineKind, lines: readonly string[]): PlacedLine[] => lines.map((text) => ({ text: `${pad(depth + 1)}${text}`, of, piece: p }));
   return [
-    `${pad(depth)}${pieceHead(p)}`,
-    ...(fit === null ? [] : [`${pad(depth + 1)}${fit}`]),
-    ...p.flags
-      .filter((f) => p.fit === null || (f.flag !== "overflows" && f.flag !== "may_overflow"))
-      .map((f) => `${pad(depth + 1)}${flagLine(f, pieces, p.backs, places, sizeLine(p))}`),
-    ...(p.loneWords ?? []).map((l) => `${pad(depth + 1)}${l}`),
-    ...(p.unseen === undefined ? [] : [`${pad(depth + 1)}${p.unseen}`]),
-    ...(p.chart === null ? [] : chartLines(p.chart, depth + 1, p.chartLook ?? null, p.chartTable === undefined ? null : rowsFile(p.anchor))),
-    ...(own
+    { text: `${pad(depth)}${pieceHead(p)}`, of: "piece", piece: p },
+    ...under("flag", [
+      ...(fit === null ? [] : [fit]),
+      ...p.flags
+        .filter((f) => p.fit === null || (f.flag !== "overflows" && f.flag !== "may_overflow"))
+        .map((f) => flagLine(f, pieces, p.backs, places, sizeLine(p))),
+      ...(p.loneWords ?? []),
+      ...(p.unseen === undefined ? [] : [p.unseen]),
+    ]),
+    ...(p.chart === null
       ? []
-      : p.units.flatMap((u) =>
-          u.paragraphs.flatMap((x) => paragraphLines(x, depth + 1, pieces, p.backs)),
-        )),
-    ...rowLines(p, depth + 1),
-    ...(wantsAlt(p, depth) ? [`${pad(depth + 1)}alt: ${oneLine(p.alt ?? "")}`] : []),
-    ...(title === null ? [] : [`${pad(depth + 1)}alt title: ${oneLine(title)}`]),
+      : chartLines(p.chart, p.chartLook ?? null, p.chartTable === undefined ? null : rowsFile(p.anchor)).flatMap((l) => under(l.startsWith("⚑") ? "flag" : "chart", [l]))),
+    ...(own ? [] : p.units.flatMap((u) => u.paragraphs.flatMap((x) => paragraphLines(x, depth + 1, p, pieces, p.backs)))),
+    ...(p.table ?? []).map((row): PlacedLine => ({ text: `${pad(depth + 1)}| ${row.map((c) => `{${c.anchor}} ${cellText(c.text)} |`).join(" ")}`, of: "row", piece: p, row })),
+    ...under("alt", [...(wantsAlt(p, depth) ? [`alt: ${oneLine(p.alt ?? "")}`] : []), ...(title === null ? [] : [`alt title: ${oneLine(title)}`])]),
     ...p.children.flatMap((c) => pieceLines(c, depth + 1, pieces, places)),
   ];
 }
@@ -346,17 +351,20 @@ export function slideHeadLine(s: FolderSlide): string {
   ].join(" · ");
 }
 
-/** The slide's file text. */
-export function slideText(s: FolderSlide): string {
+/** Every line of the slide's file, with what it is. */
+export function slideLines(s: FolderSlide): PlacedLine[] {
   const pieces = piecesByAnchor(s.pieces);
-  return `${[
-    slideHeadLine(s),
-    ...(s.slideFlags ?? []).map((l) => `${pad(1)}${l}`),
+  return [
+    { text: slideHeadLine(s), of: "head", piece: null },
+    ...(s.slideFlags ?? []).map((l) => ({ text: `${pad(1)}${l}`, of: "flag", piece: null }) as const),
     ...s.pieces.flatMap((p) => pieceLines(p, 0, pieces, s.places)),
-    `notes {${s.notes.anchor}}:`,
-    ...s.notes.paragraphs.flatMap((x) => paragraphLines(x, 1, pieces)),
-  ].join("\n")}\n`;
+    { text: `notes {${s.notes.anchor}}:`, of: "notes", piece: null },
+    ...s.notes.paragraphs.flatMap((x) => paragraphLines(x, 1, null, pieces)),
+  ];
 }
+
+/** The slide's file text. */
+export const slideText = (s: FolderSlide): string => `${slideLines(s).map((l) => l.text).join("\n")}\n`;
 
 /** How many ⚑ lines a slide's file prints: the count deck.md gives for the slide is of these lines themselves. */
 export const flagCount = (s: FolderSlide): number => slideText(s).match(/^ *⚑/gmu)?.length ?? 0;

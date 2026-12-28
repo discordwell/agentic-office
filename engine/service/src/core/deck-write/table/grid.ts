@@ -29,6 +29,8 @@ export interface GridRow {
 }
 export interface Grid {
   widths: number[];
+  /** What each column's a:gridCol holds, its id among it; "" for a column the batch made. */
+  readonly cols: string[];
   rows: GridRow[];
 }
 
@@ -87,20 +89,24 @@ export function deleteRow(g: Grid, r: number): void {
   g.rows.splice(r, 1);
 }
 
-export function addColumn(g: Grid, at: number, cells: readonly GridCell[]): void {
+/** `width`: the new column's, the others as they are; null: a share of the table's, which stays as wide. */
+export function addColumn(g: Grid, at: number, cells: readonly GridCell[], width: number | null): void {
   const total = g.widths.reduce((s, x) => s + x, 0);
-  const share = total / (g.widths.length + 1);
-  g.widths = kept(g.widths, total - share);
+  const share = width ?? total / (g.widths.length + 1);
+  if (width === null) g.widths = kept(g.widths, total - share);
   g.widths.splice(at, 0, share);
+  g.cols.splice(at, 0, "");
   g.rows.forEach((row, r) => {
     const cell = cells[r];
     if (cell !== undefined) row.cells.splice(at, 0, cell);
   });
 }
 
-export function deleteColumn(g: Grid, c: number): void {
+/** `isKept`: the other columns stay as wide as they are, else the table does. */
+export function deleteColumn(g: Grid, c: number, isKept: boolean): void {
   const total = g.widths.reduce((s, x) => s + x, 0);
   g.widths.splice(c, 1);
-  g.widths = kept(g.widths, total);
+  g.cols.splice(c, 1);
+  if (!isKept) g.widths = kept(g.widths, total);
   for (const row of g.rows) row.cells.splice(c, 1);
 }

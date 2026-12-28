@@ -5,6 +5,7 @@ export { listIndent, numberDrawn } from "./describe.ts";
 export { storyEditability } from "./flatten.ts";
 export { applyParts, editabilityOf, viewParts } from "./policy.ts";
 export {
+  commentsListed,
   pathKey,
   type CountedItem,
   type DocView,
