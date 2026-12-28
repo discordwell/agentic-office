@@ -13,6 +13,7 @@ import {
   markRevision,
   newRun,
   openRevision,
+  runContent,
   wAt,
   type W,
 } from "../revisions/write/xml.ts";
@@ -143,18 +144,15 @@ function retyped(n: Named, f: TocField, line: Extract<Line, { k: "retyped" }>, h
   return [...(props?.ok === true ? [props.splice] : []), ...struck, { from: to, to, text }];
 }
 
-/** The runs that end the code and the result of the last field of an entry that shows a page, or null. */
-export function pageField(n: Named, para: WPara): { readonly separate: number; readonly end: number } | null {
-  let found: { separate: number; end: number } | null = null;
+/** The runs that end the code and the result of the last field of an entry that shows its page number, `page`, and nothing else; null for none. */
+export function pageField(n: Named, para: WPara, page: string): { readonly separate: number; readonly end: number } | null {
+  let found: { readonly separate: number; readonly end: number } | null = null;
   const open: { code: string; separate: number }[] = [];
   for (let i = para.at; i < (n.t.pair[para.at] ?? para.at); i++) {
-    if (n.t.kind[i] === TOKEN.end) continue;
-    if (n.name[i] === "w:instrText") {
-      const last = open.at(-1);
-      if (last !== undefined) last.code += textContent(n.t, i);
-    }
-    const type = n.name[i] === "w:fldChar" ? attr(n, i, "w", "fldCharType") : undefined;
     const last = open.at(-1);
+    if (n.t.kind[i] === TOKEN.end || (n.name[i] !== "w:instrText" && n.name[i] !== "w:fldChar") || deleted(n, i)) continue;
+    if (n.name[i] === "w:instrText" && last !== undefined) last.code += textContent(n.t, i);
+    const type = attr(n, i, "w", "fldCharType");
     if (type === "begin") open.push({ code: "", separate: -1 });
     else if (type === "separate" && last !== undefined) last.separate = runOf(n, i);
     else if (type === "end") {
@@ -162,18 +160,23 @@ export function pageField(n: Named, para: WPara): { readonly separate: number; r
       if (done !== undefined && done.separate >= 0 && /^\s*PAGEREF\b/iu.test(done.code)) found = { separate: done.separate, end: runOf(n, i) };
     }
   }
-  return found;
+  if (found === null || (page === "" && n.t.parent[found.separate] !== n.t.parent[found.end])) return null;
+  const shown = shownBy(n, found.separate, found.end);
+  const text = shown.map(({ el, seg }) => (seg.k === "text" ? seg.text : n.name[el] === "w:tab" ? "⇥" : symbolAt(n, el))).join("");
+  return text === page ? found : null;
 }
 
-/** A page number written where its field shows it, in the look it has there, and in whatever pending change holds the field. */
-function paged(n: Named, { para, page }: Extract<Line, { k: "paged" }>): XmlSplice[] {
-  const at = pageField(n, para);
+/** A page number written where its field shows it, in the look and in the pending change that it has there. */
+function paged(n: Named, { para, was, page }: Extract<Line, { k: "paged" }>): XmlSplice[] {
+  const at = pageField(n, para, was);
   if (at === null) return [];
-  const from = elementRange(n.t, at.separate).to;
-  const to = elementRange(n.t, at.end).from;
-  const shown = shownBy(n, at.separate + 1, at.end)[0]?.run ?? shownBy(n, para.at + 1, at.separate).at(-1)?.run;
   const w = wAt(n.t, at.separate);
-  return [{ from, to, text: newRun(w, shown === undefined ? "" : looksOf(n, shown), page) }];
+  const [first, ...more] = shownBy(n, at.separate, at.end);
+  if (first !== undefined)
+    return [{ ...elementRange(n.t, first.el), text: runContent(w, page) }, ...more.map((s) => ({ ...elementRange(n.t, s.el), text: "" }))];
+  const before = shownBy(n, para.at + 1, at.separate).at(-1)?.run;
+  const { from } = elementRange(n.t, at.end);
+  return [{ from, to: from, text: newRun(w, before === undefined ? "" : looksOf(n, before), page) }];
 }
 
 /** The splices that make one line of the plan of its paragraph; none for one kept, struck or new. */

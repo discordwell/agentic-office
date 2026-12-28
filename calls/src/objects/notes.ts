@@ -23,6 +23,7 @@ export function objectNotes(
   was: ReadonlyMap<Laid, Laid>,
   tracked: boolean,
 ): Told[] {
+  if (asked.length === 0) return [];
   const now = (a: Pictured): PictureAt | undefined => {
     const made = a.k !== "new_picture" ? a.of.anchor : [...by].find(([, edits]) => edits.includes(a.edit))?.[0];
     const line = made === undefined ? undefined : lineNow(made);
@@ -75,11 +76,11 @@ function listNotes(asked: readonly Asked[], by: ReadonlyMap<AnchorId, readonly n
     const short = at === undefined ? [] : contentsUnlisted(after.doc, at.el);
     return [
       ...short.map(({ at: el, left, none }) => ({ code: "entry_short", line: bodyLine(after, el), said: shortSaid(left.join(" and "), none) })),
-      {
+      ...(asked.some((x) => x.k === "refresh") ? [] : [{
         code: "pages_unknown",
         line,
         said: "The list shows no page numbers yet, since only a program that draws the pages knows them. Word asks on opening whether to update the fields and then fills them in; F9 in the list does so at any time.",
-      },
+      }]),
       ...(tracked
         ? [{ code: "not_tracked", line, said: `Word tracks no bookmark: \`reject\` takes the list out and leaves those on the ${what} it links to, which nobody sees.` }]
         : []),

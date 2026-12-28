@@ -4,7 +4,7 @@
 import type { DocState } from "@agentic-office/contracts";
 import type { AnchorId, PartName } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors } from "../anchors/bind.ts";
-import { picturesOf } from "../constructs/alt.ts";
+import { drawsAny, picturesOf } from "../constructs/alt.ts";
 import { chartPartOf } from "../constructs/chart.ts";
 import { relationshipsOf, samePart } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
@@ -38,10 +38,11 @@ function picturesShown(state: DocState): Map<AnchorId, readonly Shown[]> {
     const bound = bindAnchors(viewOf(state.doc), state.anchors);
     for (const s of bound.stories) {
       const n = bound.view.wdoc.stories.find((x) => x.scope === s.story.scope)?.named;
+      if (n === undefined || !drawsAny(n)) continue;
       s.story.blocks.forEach((b, i) => {
         const anchor = s.anchors[i];
         const pictures = picturesOf(b.source);
-        if (n === undefined || anchor === undefined || pictures.length === 0) return;
+        if (anchor === undefined || pictures.length === 0) return;
         out.set(anchor, pictures.map((p) => ({ label: p.label, ...lookOf(state, s.story.part, n, p.el, p.alt) })));
       });
     }

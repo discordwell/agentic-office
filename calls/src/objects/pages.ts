@@ -28,6 +28,7 @@ export const sectionAt = (layout: Layout, line: Laid): number => {
 
 /** The lines of the breaks whose sections have another page, each with what changed. `was`: a line's own in the file before. */
 export function pagesChanged(before: Layout, after: Layout, was: ReadonlyMap<Laid, Laid>): ReadonlyMap<Laid, string> {
+  if (sectionsOf(after).length < 2) return new Map();
   const looks = ({ doc }: Layout): (k: number) => Look | null => {
     const { wdoc } = viewOf(doc);
     const story = wdoc.stories.find((s) => s.scope === "body");

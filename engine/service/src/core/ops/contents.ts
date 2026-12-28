@@ -8,6 +8,7 @@ import type { AnchorId, ContentsHeld, OpId, PartName, UpdateToc } from "@agentic
 import { mintForOp } from "../anchors/mint.ts";
 import { showsNow, wantedEntries, type Entry } from "../contents/entries.ts";
 import type { OldEntry, TocField } from "../contents/fields.ts";
+import type { Candidate } from "../contents/headings.ts";
 import { contentsIn, heldFor } from "../contents/held.ts";
 import { bookmarksByPara, contentsLinks } from "../contents/links.ts";
 import { pageLabels } from "../contents/pages.ts";
@@ -163,11 +164,11 @@ function rebuilt(
   held: ContentsHeld,
   bookmarks: ReadonlyMap<number, readonly string[]>,
   names: ContentsMarks,
-  pages: { readonly labels: readonly (string | null | undefined)[]; readonly laid: boolean },
+  pages: { readonly of: (heading: Candidate) => string | null | undefined; readonly laid: boolean },
   defines: Definition[],
   unchecked: { held: number; unnumbered: number },
 ): Update | null {
-  const want = wantedEntries(f, c.wdoc.sheet, bodyBlocks(c), pages.labels, pages.laid, held);
+  const want = wantedEntries(f, c.wdoc.sheet, bodyBlocks(c), pages.of, pages.laid, held);
   if (showsNow(f, want.entries)) return null;
   unchecked.held += want.held;
   unchecked.unnumbered += want.unnumbered;
@@ -193,9 +194,9 @@ function rebuilt(
       const at = home.get(name);
       return at === undefined ? !known : at === e.heading || !(headings.has(at) || struck(n, at));
     });
-  // In a list that is itself pending the numbers go into the change that holds it, and with it where it is rejected.
-  const numbers = apart(n, f) || c.tracked === true ? null : pagedLines(f, want.entries, (para) => pageField(n, para) !== null);
-  const lines = apart(n, f) ? linesOf(f, want.entries, leads, make) : numbers;
+  // Not tracked, a number goes into the pending change that holds its entry, and out with it where that is rejected.
+  const inField = (old: OldEntry): boolean => c.tracked !== true && pageField(n, old.para, old.page) !== null;
+  const lines = apart(n, f) ? linesOf(f, want.entries, leads, make, inField) : pagedLines(f, want.entries, inField);
   if (lines !== null) return { lines, paras: [], marks };
   marks.length = 0;
   const begin = `${f.before}${opened(w, f.instr)}`;
@@ -295,7 +296,13 @@ export function resolveContents(
   const n = story.named;
   const drawn = new Map((op.pages ?? []).map((p) => [p.anchor, p.page]));
   const labels = pageLabels(n, bound.story.blocks, bound.anchors, drawn);
-  const pages = { labels, laid: op.pages !== undefined };
+  const numbers = new Map((op.numbers ?? []).map((x) => [`${x.anchor} ${x.held ?? ""}`, x.number]));
+  const given = (h: Candidate): string | undefined => {
+    const b = bound.story.blocks[h.block];
+    const held = b?.body.k === "opaque" ? (b.body.held ?? []).findIndex((p) => p.para === h.para) : -1;
+    return numbers.get(`${bound.anchors[h.block]} ${held < 0 ? "" : held}`);
+  };
+  const pages = { of: op.numbers === undefined ? (h: Candidate) => labels[h.block] : given, laid: op.pages !== undefined || op.numbers !== undefined };
   const defines: Definition[] = [];
   const fields: ContentsField[] = [];
   const unchecked = { held: 0, unnumbered: 0 };

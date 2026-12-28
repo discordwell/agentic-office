@@ -5,6 +5,7 @@ import type { PartName } from "@agentic-office/types";
 import type { Laid, Layout } from "../layout.ts";
 import { chartOtherwise } from "./chart-drawn.ts";
 import { chartsOn } from "./charts.ts";
+import { listLines, listOtherwise } from "./listed.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
 
 /** The part that holds a picture's file; null for one of none. */
@@ -35,8 +36,13 @@ function chartSaid(before: Layout, p: PictureAt, after: Layout, q: PictureAt, na
 
 const size = ({ picture: p }: PictureAt): string => `${p.width} × ${p.height} pt`;
 
-/** What of `was`'s pictures is drawn otherwise on `now`, in words; null for nothing, or where a picture came or went. */
+/** The lines of a file that draw or list something their words do not say whole. */
+export const drawingLines = (layout: Layout): Iterable<Laid> => new Set([...picturesOn(layout).keys(), ...listLines(layout)]);
+
+/** What `now` draws or lists otherwise than `was`, in words; null for nothing, or where a picture came or went. */
 export function drawnOtherwise(before: Layout, was: Laid, after: Layout, now: Laid): string | null {
+  const list = listOtherwise(before, was, after, now);
+  if (list !== null) return list;
   const [old, own] = [picturesOn(before).get(was) ?? [], picturesOn(after).get(now) ?? []];
   if (old.length !== own.length) return null;
   const said = old.flatMap((p, k) => {
