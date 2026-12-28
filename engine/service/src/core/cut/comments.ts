@@ -4,6 +4,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { attr, placesOf, readDocument, type CommentInfo, type Named } from "../wml/index.ts";
 import { replaceParts } from "../opc/index.ts";
+import { textContent } from "../xml/index.ts";
 import { wordsOf } from "./align.ts";
 
 /** Names have the prefix that a file binds to Word's namespace. */
@@ -165,9 +166,39 @@ export interface Broken {
   readonly key: string;
   readonly said: string;
 }
-const RANGES = [["bookmark", "bookmark"], ["moveFromRange", "move"], ["moveToRange", "move"]] as const;
+const RANGES = [["bookmark", "bookmark"], ["moveFromRange", "move"], ["moveToRange", "move"], ["perm", "range that some may edit"]] as const;
 
-/** The comments, bookmarks and moves of a file with a start or an end alone, a mark without a comment, or a comment without one. */
+/**
+ * The fields of a part that a pending change holds one half of: each is there from its beginning to its end, or not at all,
+ * once all changes are accepted and once they are rejected.
+ */
+function halfFields(n: Named): Broken[] {
+  const chars = placesOf(n, "w:fldChar");
+  const within = (at: number, names: RegExp): boolean => {
+    for (let el = n.t.parent[at] ?? -1; el >= 0; el = n.t.parent[el] ?? -1) if (names.test(n.name[el] ?? "")) return true;
+    return false;
+  };
+  const codeOf = (at: number): string => {
+    const i = n.name.findIndex((name, k) => k > at && (name === "w:instrText" || name === "w:delInstrText"));
+    return i < 0 ? "" : textContent(n.t, i).trim().split(/\s+/u).slice(0, 2).join(" ");
+  };
+  const out = new Map<string, Broken>();
+  const tell = (code: string): void => void out.set(code, { key: `field ${code}`, said: code === "" ? "a field without its beginning" : `the field "${code}", of which one half alone would be struck or put in,` });
+  for (const gone of [/^w:(?:del|moveFrom)$/u, /^w:(?:ins|moveTo)$/u]) {
+    const open: number[] = [];
+    for (const at of chars) {
+      if (within(at, gone)) continue;
+      const type = attr(n, at, "w", "fldCharType");
+      if (type === "begin") open.push(at);
+      else if (open.length === 0) tell("");
+      else if (type === "end") open.pop();
+    }
+    for (const at of open) tell(codeOf(at));
+  }
+  return [...out.values()];
+}
+
+/** The comments, bookmarks, moves and fields of a file with a start or an end alone, a mark without a comment, or a comment without one. */
 export function brokenMarks(doc: OpenDocument): Broken[] {
   const { stories, comments } = readDocument(doc);
   const out: Broken[] = [];
@@ -194,6 +225,7 @@ export function brokenMarks(doc: OpenDocument): Broken[] {
       const whole = m.length === 1 && m.every(inLine) && s.length === e.length && s.length <= 1 && (s[0] ?? 0) <= (e[0] ?? 0) && (s[0] ?? 0) <= (m[0] ?? 0);
       if (!whole || !comments.has(id)) out.push({ key: `comment ${said(id)}`, said: said(id) });
     }
+    out.push(...halfFields(n));
     for (const [name, what] of RANGES) {
       const [from, to] = [byId(n, `w:${name}Start`), byId(n, `w:${name}End`)];
       for (const id of new Set([...from.keys(), ...to.keys()])) {

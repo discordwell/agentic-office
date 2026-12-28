@@ -159,6 +159,13 @@ function linesOnceAccepted(file: Layout): string[] {
   const goesOn = (el: number): boolean => child(n, child(n, child(n, el, "w:pPr"), "w:rPr"), "w:del") >= 0;
   const out: string[] = [];
   let before = "";
+  // As lines are read, with their breaks, notes and fields; a cell's are one line of its row, and are read from the markup.
+  for (const u of unitsOf(file).get("body") ?? []) {
+    if (u.kind === "pages") continue;
+    const isOpen = u.kind === "text" && n.name[u.line.el] === "w:p" && goesOn(u.line.el);
+    if (before !== "" && u.kind === "text" && !isOpen) out.push(before + u.words);
+    before = isOpen ? before + u.words : "";
+  }
   let last = -1;
   n.name.forEach((name, el) => {
     if (name !== "w:p") return;

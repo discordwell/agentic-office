@@ -432,13 +432,16 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
       out.push(...dress.brought([t], null, null, true).flat());
       return;
     }
+    // A mark that nobody wrote, as of Word's spell checker, can part what a field shows in one file alone. The field is one all the same.
+    const isInPieces = new Set([b, t, token].map((some) => some.atoms.length)).size > 1;
     token.atoms.forEach((a, c) => {
-      const [x, y] = [b.atoms[c], t.atoms[c]];
+      const [x, y] = isInPieces ? [undefined, undefined] : [b.atoms[c], t.atoms[c]];
+      const its = isInPieces ? t.atoms[0] : y;
       let made: Atom = a;
-      if (y !== undefined && decided && revsOf(b.atoms[0] as Atom).length > revsOf(t.atoms[0] as Atom).length) untracked.add(DECIDED);
-      if (y !== undefined && decided) made = { ...made, chain: [...boxesOf(made), ...revsOf(y).map((w) => revsOf(a).find((own) => markKey(own.rev) === markKey(w.rev)) ?? dress.revision(w.key, w.name, w.rev as Rev))] };
-      if (y !== undefined && linked && only === null && !(bothLink && ask.prefer === "now")) untracked.add("a link or a control");
-      if (y !== undefined && linked && only === null && !(bothLink && ask.prefer === "now")) made = { ...made, chain: [...dress.chained({ ...y, chain: boxesOf(y) } as Atom), ...revsOf(made)] };
+      if (its !== undefined && decided && revsOf(b.atoms[0] as Atom).length > revsOf(t.atoms[0] as Atom).length) untracked.add(DECIDED);
+      if (its !== undefined && decided) made = { ...made, chain: [...boxesOf(made), ...revsOf(its).map((w) => revsOf(a).find((own) => markKey(own.rev) === markKey(w.rev)) ?? dress.revision(w.key, w.name, w.rev as Rev))] };
+      if (its !== undefined && linked && only === null && !(bothLink && ask.prefer === "now")) untracked.add("a link or a control");
+      if (its !== undefined && linked && only === null && !(bothLink && ask.prefer === "now")) made = { ...made, chain: [...dress.chained({ ...its, chain: boxesOf(its) } as Atom), ...revsOf(made)] };
       if (base !== null && x !== undefined && y !== undefined && made.k !== "split" && made.run !== null && x.k !== "split" && y.k !== "split" && x.run !== null && y.run !== null && (only === null || decidedIn(x.run.rPr, y.run.rPr, only).size > 0)) {
         if (decidedIn(x.run.rPr, "").size > decidedIn(y.run.rPr, "").size) untracked.add(DECIDED);
         dress.style = styleIn(lookOf(lineT[toTheirs.at[i] ?? -1] ?? 0).pPr);
