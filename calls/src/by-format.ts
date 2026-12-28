@@ -70,9 +70,10 @@ const NO_BYTES: Refused = {
 export async function read(file: Uint8Array, options: ReadOptions = {}): Promise<Reading | Refused> {
   const bytes = bytesOf(file);
   if (bytes === null) return NO_BYTES;
-  const { part, find } = (options ?? {}) as Readonly<Record<string, unknown>>;
+  const { part, find, struck } = (options ?? {}) as Readonly<Record<string, unknown>>;
   if ([part, find].some((x) => x !== undefined && typeof x !== "string"))
     return { ok: false, refused: [{ edit: null, code: "options_unread", said: "`part` and `find` are words." }] };
+  if (struck !== undefined && typeof struck !== "boolean") return { ok: false, refused: [{ edit: null, code: "options_unread", said: "`struck` is true or false." }] };
   return called(options, [bytes], async (own) => {
     const r = await callsOf(own).read(own, options ?? {});
     return r.ok && options?.only === "facts" ? { ...r, lines: [] } : r;

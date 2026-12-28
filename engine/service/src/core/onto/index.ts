@@ -2,4 +2,5 @@
 export { putOnto, recounted, type Onto, type OntoAsk, type PartKin, type PlacedMet } from "./onto.ts";
 export type { Only } from "./blocks.ts";
 export { NO_REMARKS, type Remarks } from "./remarks.ts";
+export { goingIn, withStanding } from "./standing.ts";
 export { diffOf, tokensIn, type Token } from "./words.ts";
