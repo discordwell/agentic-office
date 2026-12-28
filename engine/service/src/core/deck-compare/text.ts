@@ -89,7 +89,7 @@ function sortOf(x: BodyAt): string {
   return ph === null ? "box" : ph.type;
 }
 
-function runProperties(x: BodyAt, p: number, i: number): Properties {
+export function runProperties(x: BodyAt, p: number, i: number): Properties {
   const r = x.body.paragraphs[p]?.runs[i];
   const t = x.side.tokens(x.part);
   const el = r === undefined ? undefined : kid(t, r.src.token, "rPr", A);
@@ -102,7 +102,7 @@ function runProperties(x: BodyAt, p: number, i: number): Properties {
   return { stated, seen, of: `${sortOf(x)} ${x.body.paragraphs[p]?.level ?? 1}`, unit: `${x.part} ${x.body.paragraphs[p]?.src.from ?? 0}` };
 }
 
-function paraProperties(x: BodyAt, p: number): Properties {
+export function paraProperties(x: BodyAt, p: number): Properties {
   const para = x.body.paragraphs[p];
   if (para === undefined) return { stated: new Map(), seen: new Map() };
   const t = x.side.tokens(x.part);

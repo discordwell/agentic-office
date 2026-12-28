@@ -159,12 +159,13 @@ export class PartPlan {
     return id;
   }
 
-  /** A relationship of source led to another part under the id its markup names. */
-  retarget(source: PartName | null, r: Pick<Relationship, "id" | "type">, part: PartName): void {
+  /** A relationship of source led to another part, or to an address, under the id its markup names. */
+  retarget(source: PartName | null, r: Pick<Relationship, "id" | "type">, to: PartName | RelTarget): void {
     this.unrelate(source, r.id);
+    this.used(source).add(r.id);
     const key = source === null ? "" : partKey(source);
     const entry = this.adds.get(key) ?? { source, rels: [] };
-    entry.rels.push({ id: r.id, type: r.type, target: { part } });
+    entry.rels.push({ id: r.id, type: r.type, target: typeof to === "string" ? { part: to } : to });
     this.adds.set(key, entry);
   }
 

@@ -34,14 +34,18 @@ export function compareDecks(x: DeckSide, y: DeckSide): DeckDiff {
   const beside = { layouts: layoutNames(ctx, grounds), authors: [authorsOf(a), authorsOf(b)] as const };
   const moved = outOfOrder([...slidePairs]);
   const taken = new Set(slidePairs.values());
+  const slides = [...slidePairs].sort((p, q) => p[0] - q[0]).flatMap(([i, j]) => compareSlides(ctx, i, j, moved.has(i), beside) ?? []);
+  const standing = compareGrounds(ctx, grounds);
+  const props = ctx.differing("deck", deckProperties(a), deckProperties(b));
+  ctx.isDone = true;
   return {
     ctx,
     slidePairs,
-    slides: [...slidePairs].sort((p, q) => p[0] - q[0]).flatMap(([i, j]) => compareSlides(ctx, i, j, moved.has(i), beside) ?? []),
+    slides,
     gone: x.deck.slides.map((_, k) => k).filter((k) => !slidePairs.has(k)),
     added: y.deck.slides.map((_, k) => k).filter((k) => !taken.has(k)),
     grounds,
-    standing: compareGrounds(ctx, grounds),
-    props: ctx.differing("deck", deckProperties(a), deckProperties(b)),
+    standing,
+    props,
   };
 }

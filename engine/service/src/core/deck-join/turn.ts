@@ -2,7 +2,7 @@
 // with what a person changed alone, without a program's own spelling. Each difference keeps the act it is part of.
 import { Acts, type Act } from "../deck-compare/acts.ts";
 import type { CommentDiff } from "../deck-compare/comments.ts";
-import type { PropDiff } from "../deck-compare/ctx.ts";
+import { turnedProp, type PropDiff } from "../deck-compare/ctx.ts";
 import type { DeckDiff } from "../deck-compare/deck.ts";
 import type { GroundDiff } from "../deck-compare/ground.ts";
 import type { PieceAt } from "../deck-compare/pair-pieces.ts";
@@ -42,7 +42,7 @@ export function walked(d: DeckDiff, acts: Acts, turned: boolean, words: (d: Body
     keep(was, now, gone.map((n) => [`gone ${n}`, turned ? `added ${n}` : `gone ${n}`] as const));
     keep(was, now, added.map((n) => [`added ${n}`, turned ? `gone ${n}` : `added ${n}`] as const));
   };
-  const prop = <T extends PropDiff>(p: T): T => (turned ? { ...p, a: p.b, b: p.a, seenA: p.seenB, seenB: p.seenA } : p);
+  const prop = <T extends PropDiff>(p: T): T => (turned ? turnedProp(p) : p);
   const props = (ps: readonly PropDiff[]): PropDiff[] => ps.filter((p) => d.ctx.isChange(p)).map(prop);
 
   const body = (b: BodyDiff): BodyDiff => {
@@ -125,7 +125,7 @@ export function walked(d: DeckDiff, acts: Acts, turned: boolean, words: (d: Body
     return made;
   });
   const diff: DeckDiff = {
-    ctx: d.ctx,
+    ctx: turned ? d.ctx.turned() : d.ctx,
     slidePairs: turned ? swapped(d.slidePairs) : d.slidePairs,
     slides: d.slides.map(slide),
     gone: turned ? d.added : d.gone,

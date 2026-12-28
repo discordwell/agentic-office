@@ -1,0 +1,194 @@
+// A table of theirs brought onto now's, by its rows and columns and not by their numbers: the cells both have merged,
+// rows and columns put in behind the one they stand behind, each new row with a cell for every column now has.
+import type { Act, Place } from "../deck-compare/acts.ts";
+import { CELL, TABLE } from "../deck-compare/stated.ts";
+import type { CellDiff, Lines, TableDiff } from "../deck-compare/table.ts";
+import type { BodyAt } from "../deck-compare/text.ts";
+import type { PieceAt } from "../deck-compare/pair-pieces.ts";
+import type { PieceModel, TableCell } from "../pml/index.ts";
+import { A, descendants, kid, kids } from "../pml/xml.ts";
+import { mergeBody, sourceOf, type BodyActs } from "./body.ts";
+import { childNamed, elAt, withKeys, writeEl } from "./edit.ts";
+import type { Merge } from "./merge.ts";
+import type { Sheet } from "../deck-compare/pieces.ts";
+import { wantedKeys } from "./words.ts";
+
+interface Grid {
+  readonly sheet: Sheet;
+  readonly at: PieceAt;
+  readonly table: NonNullable<PieceModel["table"]>;
+  readonly rows: readonly number[];
+  readonly cols: readonly number[];
+  readonly tbl: number;
+}
+function gridOf(sheet: Sheet, at: PieceAt): Grid | null {
+  const t = sheet.side.tokens(sheet.part);
+  const tbl = descendants(t, at.piece.src.token, "tbl", A)[0];
+  if (tbl === undefined || at.piece.table === null) return null;
+  const grid = kid(t, tbl, "tblGrid", A);
+  return { sheet, at, table: at.piece.table, tbl, rows: kids(t, tbl, "tr", A), cols: grid === undefined ? [] : kids(t, grid, "gridCol", A) };
+}
+const bodyOf = (g: Grid, r: number, c: number, cell: TableCell): BodyAt => ({ side: g.sheet.side, part: g.sheet.part, slide: g.sheet.slide, at: { piece: g.at.path, cell: [r, c] }, body: cell.text });
+
+/** Where each row or column of the base is in now; null where now took it out. */
+const inNow = (l: Lines | undefined) => (a: number): number | null => (l === undefined ? a : (l.pairs.get(a) ?? null));
+
+/** A cell with the look of one of now and no words. */
+function emptyLike(g: Grid, cell: TableCell | undefined): string {
+  const t = g.sheet.side.tokens(g.sheet.part);
+  const pr = cell === undefined ? undefined : kid(t, cell.src.token, "tcPr", A);
+  return `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody>${pr === undefined ? "<a:tcPr/>" : sourceOf(g.sheet, pr)}</a:tc>`;
+}
+
+export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: Act | null, base: readonly [Sheet, PieceAt], theirs: readonly [Sheet, PieceAt], now: readonly [Sheet, PieceAt], slide: number | null, nowProps: Parameters<typeof wantedKeys>[3]): void {
+  const [gb, gt, gn] = [gridOf(...base), gridOf(...theirs), gridOf(...now)];
+  if (gb === null || gt === null || gn === null) return;
+  const e = m.edit(now[0].part);
+  const [t, tt] = [gn.sheet.side.tokens(gn.sheet.part), gt.sheet.side.tokens(gt.sheet.part)];
+  const carried = (xml: string): string => m.carrier.markup(xml, gt.sheet.part, gn.sheet.part);
+  const [rowNow, colNow] = [inNow(n?.rows), inNow(n?.cols)];
+  const place = (row: number, col: number): Place => ({ slide, unit: "cell", path: now[1].path, cell: [row, col] });
+  const ofN = new Map((n?.cells ?? []).map((c) => [`${c.row} ${c.col}`, c] as const));
+
+  for (const c of d.cells) {
+    const [row, col] = [rowNow(c.row), colNow(c.col)];
+    const [text, look] = [m.act(c, "text"), m.act(c, "format")];
+    if (text === null && look === null) continue;
+    const [cb, ct, cn] = [gb.table.rows[c.row]?.cells[c.col], gt.table.rows[c.rowB]?.cells[c.colB], row === null || col === null ? undefined : gn.table.rows[row]?.cells[col]];
+    if (cb === undefined || ct === undefined) continue;
+    if (cn === undefined || row === null || col === null) {
+      const act = text ?? look;
+      if (act !== null) m.clash(act, null);
+      continue;
+    }
+    const other: CellDiff | null = ofN.get(`${c.row} ${c.col}`) ?? null;
+    const acts: BodyActs = { pair: (_, part) => (part === "format" ? look : text), gone: () => text, added: () => text };
+    mergeBody(m, c.body, other?.body ?? null, bodyOf(gb, c.row, c.col, cb), bodyOf(gt, c.rowB, c.colB, ct), bodyOf(gn, row, col, cn), acts, () => place(row, col));
+    const keys = wantedKeys(m, look, c.props, other?.props ?? [], place(row, col));
+    if (keys.delete("joined"))
+      for (const name of ["gridSpan", "rowSpan", "hMerge", "vMerge"]) {
+        const value = /^\d+$/u.exec(attrRaw(tt, ct.src.token, name) ?? "")?.[0] ?? null;
+        e.attribute(cn.src.token, name, value);
+      }
+    if (keys.size > 0) {
+      const pr = kid(t, cn.src.token, "tcPr", A);
+      const xml = writeEl(withKeys(elAt(t, pr, "a:tcPr"), CELL, keys, { t: tt, el: kid(tt, ct.src.token, "tcPr", A) }, carried));
+      if (pr === undefined) e.append(cn.src.token, xml);
+      else e.replace(pr, xml);
+    }
+  }
+
+  if (format !== null) {
+    const keys = wantedKeys(m, format, d.props, nowProps, { slide, unit: "box", path: now[1].path });
+    const pr = kid(t, gn.tbl, "tblPr", A);
+    if (keys.size > 0) {
+      const xml = writeEl(withKeys(elAt(t, pr, "a:tblPr"), TABLE, keys, { t: tt, el: kid(tt, gt.tbl, "tblPr", A) }, carried));
+      if (pr === undefined) e.before(gn.rows[0] ?? gn.tbl, xml);
+      else e.replace(pr, xml);
+    }
+    for (const c of d.widths) {
+      const to = colNow(c);
+      const [el, w] = [to === null ? undefined : gn.cols[to], gt.table.cols[d.cols.pairs.get(c) ?? -1]];
+      if (el !== undefined && w !== undefined && !(n?.widths.includes(c) === true && !m.clash(format, { slide, unit: "box", path: now[1].path }))) e.attribute(el, "w", String(w));
+    }
+    for (const r of d.heights) {
+      const to = rowNow(r);
+      const [el, h] = [to === null ? undefined : gn.rows[to], gt.table.rows[d.rows.pairs.get(r) ?? -1]?.h];
+      if (el !== undefined && h !== undefined && !(n?.heights.includes(r) === true && !m.clash(format, { slide, unit: "box", path: now[1].path }))) e.attribute(el, "h", String(h));
+    }
+  }
+
+  /** The column of theirs that a column of now is, by the base's. */
+  const backCols = new Map([...(n?.cols.pairs ?? gb.table.cols.map((_, k) => [k, k] as const))].map(([a, b]) => [b, a] as const));
+  const nowWords = new Set((n?.rows.added ?? []).map((r) => rowWords(gn, r)));
+
+  // Rows, then columns: a new column gives a cell to each row now has, and the rows of theirs come with theirs.
+  const goneCols = new Set<number>();
+  for (const c of d.cols.gone) {
+    const [act, to] = [m.act(d.cols, `gone ${c}`), colNow(c)];
+    if (act !== null && to !== null) goneCols.add(to);
+  }
+  const newCols = d.cols.added.flatMap((c) => (m.act(d.cols, `added ${c}`) === null ? [] : [c]));
+  const behind = (lines: Lines, at: number, inNow_: (a: number) => number | null, gone: ReadonlySet<number>): number | null => {
+    const back = new Map([...lines.pairs].map(([a, b]) => [b, a] as const));
+    for (let k = at - 1; k >= 0; k--) {
+      const a = back.get(k);
+      const to = a === undefined ? null : inNow_(a);
+      if (to !== null && !gone.has(to)) return to;
+    }
+    return null;
+  };
+  /** Theirs' cells of a row in now's columns, with those of the columns that come over. */
+  const rowOf = (r: number): string => {
+    const cells = gn.table.cols.map((_, c): string => {
+      if (goneCols.has(c)) return "";
+      const a = backCols.get(c);
+      const from = a === undefined ? undefined : d.cols.pairs.get(a);
+      const cell = from === undefined ? undefined : gt.table.rows[r]?.cells[from];
+      return cell === undefined ? emptyLike(gn, gn.table.rows.at(-1)?.cells[c]) : carried(sourceOf(gt.sheet, cell.src.token));
+    });
+    for (const c of newCols) {
+      const [to, cell] = [behind(d.cols, c, colNow, goneCols), gt.table.rows[r]?.cells[c]];
+      const xml = cell === undefined ? emptyLike(gn, undefined) : carried(sourceOf(gt.sheet, cell.src.token));
+      if (to === null) cells[0] = `${xml}${cells[0] ?? ""}`;
+      else cells[to] = `${cells[to] ?? ""}${xml}`;
+    }
+    const source = carried(sourceOf(gt.sheet, gt.rows[r] ?? gt.tbl));
+    const open = /^<a:tr\b[^>]*>/u.exec(source)?.[0] ?? "<a:tr>";
+    const list = /<a:extLst>.*<\/a:extLst>(?=<\/a:tr>$)/su.exec(source)?.[0] ?? "";
+    return `${open}${cells.join("")}${list}</a:tr>`;
+  };
+
+  const goneRows = new Set<number>();
+  for (const r of d.rows.gone) {
+    const [act, to] = [m.act(d.rows, `gone ${r}`), rowNow(r)];
+    if (act === null || to === null) continue;
+    if ((n?.cells ?? []).some((c) => c.row === r) && !m.clash(act, { slide, unit: "row", path: now[1].path, at: to })) continue;
+    goneRows.add(to);
+  }
+  if (goneRows.size < gn.rows.length) for (const r of goneRows) e.cut(gn.rows[r] ?? -1);
+  if (goneCols.size + newCols.length > 0 && goneCols.size < gn.cols.length) {
+    for (const c of goneCols) {
+      e.cut(gn.cols[c] ?? -1);
+      gn.table.rows.forEach((row, r) => (goneRows.has(r) || row.cells[c] === undefined ? null : e.cut(row.cells[c].src.token)));
+    }
+    for (const c of newCols) {
+      const to = behind(d.cols, c, colNow, goneCols);
+      const col = carried(sourceOf(gt.sheet, gt.cols[c] ?? gt.tbl));
+      const first = to === null ? undefined : gn.cols[to];
+      if (first === undefined) e.before(gn.cols[0] ?? gn.tbl, col);
+      else e.after(first, col);
+      gn.table.rows.forEach((row, r) => {
+        if (goneRows.has(r)) return;
+        const a = n === null ? r : ([...n.rows.pairs].find(([, b]) => b === r)?.[0] ?? null);
+        const from = a === null ? undefined : d.rows.pairs.get(a);
+        const cell = from === undefined ? undefined : gt.table.rows[from]?.cells[c];
+        const beside = row.cells[to ?? 0];
+        const xml = cell === undefined ? emptyLike(gn, beside) : carried(sourceOf(gt.sheet, cell.src.token));
+        if (beside === undefined) e.append(gn.rows[r] ?? -1, xml);
+        else if (to === null) e.before(beside.src.token, xml);
+        else e.after(beside.src.token, xml);
+      });
+    }
+  }
+  const putRow = (b: number, xml: string, gone: ReadonlySet<number>): void => {
+    const to = behind(d.rows, b, rowNow, gone);
+    if (to === null) e.before(gn.rows[0] ?? gn.tbl, xml);
+    else e.after(gn.rows[to] ?? gn.tbl, xml);
+  };
+  for (const a of d.rows.moved) {
+    const [act, to] = [m.act(d.rows, `moved ${a}`), rowNow(a)];
+    if (act === null || to === null || (n?.rows.moved.has(a) === true && !m.clash(act, { slide, unit: "row", path: now[1].path, at: to }))) continue;
+    goneRows.add(to);
+    putRow(d.rows.pairs.get(a) ?? 0, e.cut(gn.rows[to] ?? -1), goneRows);
+  }
+  for (const b of d.rows.added) {
+    if (m.act(d.rows, `added ${b}`) === null || nowWords.has(rowWords(gt, b))) continue;
+    putRow(b, rowOf(b), goneRows);
+  }
+}
+
+const rowWords = (g: Grid, r: number): string => (g.table.rows[r]?.cells ?? []).map((c) => c.text.paragraphs.map((p) => p.runs.map((x) => ("text" in x ? x.text : "")).join("")).join("\n")).join("\t");
+function attrRaw(t: Parameters<typeof childNamed>[0], el: number, name: string): string | undefined {
+  return new RegExp(`\\s${name}="([^"]*)"`, "u").exec(t.source.slice(t.start[el], t.start[el + 1]))?.[1];
+}

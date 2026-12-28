@@ -19,6 +19,8 @@ export interface PropDiff {
   readonly of?: string;
 }
 
+export const turnedProp = <T extends PropDiff>(p: T): T => ({ ...p, a: p.b, b: p.a, seenA: p.seenB, seenB: p.seenA });
+
 export class SideCtx {
   readonly s: DeckSide;
   /** What a slide is called in both decks, by its part: set once the slides are paired. */
@@ -119,13 +121,22 @@ export class Ctx {
   /** One of the two was written anew by another program than the other. */
   readonly rewritten: boolean;
   readonly ways: Ways = new Ways();
+  /** The comparison that this one is, the other way round. */
+  readonly #turned: Ctx | null;
+  /** Once the decks are compared, what is asked beside tells nothing more of either. */
+  isDone = false;
   /** The properties a program can lose of which both decks have one. */
   readonly #kept = new Set<string>();
 
-  constructor(a: SideCtx, b: SideCtx, rewritten: boolean) {
+  constructor(a: SideCtx, b: SideCtx, rewritten: boolean, turned: Ctx | null = null) {
     this.a = a;
     this.b = b;
     this.rewritten = rewritten;
+    this.#turned = turned;
+  }
+
+  turned(): Ctx {
+    return new Ctx(this.b, this.a, this.rewritten, this);
   }
 
   /** The properties of one kind of unit that both state otherwise and that do not look the same. */
@@ -136,8 +147,8 @@ export class Ctx {
       const [a, b] = [x.stated.get(key) ?? null, y.stated.get(key) ?? null];
       const [seenA, seenB] = [x.seen.get(key) ?? null, y.seen.get(key) ?? null];
       const known = seenA !== null && seenB !== null;
-      if (this.rewritten && !known) this.ways.saw(`${kind} ${key}`, a, b, x.unit);
-      if (this.rewritten && known) this.ways.saw(`${kind} ${key} seen ${x.of ?? ""} ${a ?? ""}`, seenSaid(seenA), looksSame(seenA, seenB) ? seenSaid(seenA) : seenSaid(seenB), x.unit);
+      if (this.rewritten && !known && !this.isDone) this.ways.saw(`${kind} ${key}`, a, b, x.unit);
+      if (this.rewritten && known && !this.isDone) this.ways.saw(`${kind} ${key} seen ${x.of ?? ""} ${a ?? ""}`, seenSaid(seenA), looksSame(seenA, seenB) ? seenSaid(seenA) : seenSaid(seenB), x.unit);
       if (a !== null && b !== null) this.#kept.add(`${kind} ${key}`);
       if (a === b || (known && looksSame(seenA, seenB))) continue;
       out.push({ key: `${kind} ${key}`, a, b, seenA, seenB, ...(x.of === undefined ? {} : { of: x.of }) });
@@ -156,6 +167,7 @@ export class Ctx {
 
   /** Whether a person made this difference, as far as the two files show it. */
   isChange(d: PropDiff): boolean {
+    if (this.#turned !== null) return this.#turned.isChange(turnedProp(d));
     if (this.rewritten && LOSABLE.has(d.key) && (d.a === null || d.b === null)) return this.#kept.has(d.key);
     if (!this.rewritten) return true;
     if (d.seenA !== null && d.seenB !== null) return !this.ways.isEverywhere(`${d.key} seen ${d.of ?? ""} ${d.a ?? ""}`, seenSaid(d.seenA), seenSaid(d.seenB), d.a === null && DOUBTED.has(d.key) && this.isFallenBack(d.seenB) ? 1 : 3);
