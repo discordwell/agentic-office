@@ -3,7 +3,7 @@
 // rules, and ISO/IEC 29500-1 18.8.30 as Microsoft's NumberingFormat class page gives it (NF) for the built-in codes.
 // A "?" pads with a space and "_x" leaves one space (NFC), so those spaces are written out.
 import { describe, expect, test } from "vitest";
-import { renderNumber } from "./numfmt.ts";
+import { generalText, renderNumber } from "./numfmt.ts";
 
 type Row = readonly [code: string, value: number, shown: string];
 
@@ -235,4 +235,8 @@ describe.each([
   test.each(rows)("%s shows %s as %j", (code, value, expected) => {
     expect(shown(code, value)).toEqual({ shown: expected });
   });
+});
+
+test("a negative number in General is the same digits behind its sign", () => {
+  expect([-3, -1.4, -250, -0.5, -1234567890123, -0.00001234].map(generalText)).toEqual(["-3", "-1.4", "-250", "-0.5", "-1.23457E+12", "-0.00001234"]);
 });

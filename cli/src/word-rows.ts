@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { folderText } from "@agentic-office/host/page-marks";
 import { writeAtomic, type Paths } from "@agentic-office/host/state";
 import { isBody } from "./layout.ts";
-import { rowsSaid, rowsTyped, type Form } from "./typed-rows.ts";
+import { rowsSaid, rowsTyped, type Form } from "@agentic-office/service/ao";
 
 const form = (base: string): Form => {
   const laid = new Set(base.split("\n"));

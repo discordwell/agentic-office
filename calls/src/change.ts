@@ -7,12 +7,13 @@ import { changesOf, toldChanges, type SaidChange, type Saved } from "./changes.t
 import { pairsOf } from "./compare/compare.ts";
 import { toldMoves } from "./compare/moves.ts";
 import { contentsBrought } from "./contents.ts";
+import { PartNotRead } from "./door.ts";
 import { written, type Written } from "./edits.ts";
 import { isSigned, openedFile, type WordFile } from "./file.ts";
 import type { Laid, Layout } from "./layout.ts";
 import { notesOf, type Noted, type Told } from "./notes.ts";
 import { faultSaid, problemSaid } from "./said.ts";
-import { linesOf, openSession, PartNotRead, type Session, type Writing } from "./session.ts";
+import { linesOf, openSession, type Session, type Writing } from "./session.ts";
 import { thingsIn, thingsWritten, type Thing } from "./things.ts";
 import type { ChangeOptions, Edit, Note, Refusal, Refused, WordChanged } from "./types.ts";
 import { untrackedNotes } from "./untracked.ts";

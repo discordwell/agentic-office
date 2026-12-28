@@ -122,7 +122,7 @@ function copyRels(
       continue;
     }
     if (rel.part === null || rel.external) continue;
-    const to = retarget.get(partKey(rel.part)) ?? (COPIED.has(kind) ? copyPart(c, rel.part) : null);
+    const to = retarget.get(partKey(rel.part)) ?? (COPIED.has(kind) && partBytes(c.doc, rel.part)?.ok === true ? copyPart(c, rel.part) : null);
     const target = attributesOf(t, i).find((a) => a.name === "Target");
     if (to !== null && target !== undefined)
       splices.push({

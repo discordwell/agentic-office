@@ -294,8 +294,8 @@ line. A straight quote is written as the document has its own.
 
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
-beside its edits, such as keeping a caption on the page of its table. A file that is no Word document answers with the
-code `format_not_served`.
+beside its edits, such as keeping a caption on the page of its table. A file of another kind answers with the code
+`format_not_served`.
 
 ##### Workbooks
 
@@ -352,7 +352,7 @@ in `empty`; Excel works it out as it opens the file. A width set by hand stays a
 
 ##### Decks
 
-The types below stand. Until a version serves them, a deck is answered with the code `format_not_served`.
+Comments are not served yet: `read` gives none, and `change` refuses an edit of one.
 
 ```js
 const file = await readFile("club.pptx");
@@ -389,7 +389,7 @@ await writeFile("club.pptx", done.file);
 A line of a deck stands on a slide (`slide`, from 1; `slideId`, the file's own id of it) or in its notes, and in a shape
 (`shape`, the file's id of it). `{ slide: 3 }` reads one slide's lines alone. In a line's text the places are in inches,
 as `ao open` writes them; `box` gives them in points, `[x, y, width, height]` from the slide's top left corner, and
-`{ line, box }` sets them.
+`{ line, box }` sets them. `words` are a line's words as they are read, with no marks and no bullet.
 
 Lines are edited as in a Word file. Where a program has data and no line, it gives that: `{ line, words }`,
 `{ cell, value }`, a chart's figures, a picture's bytes, a slide like another one with `edits` that name the lines of the

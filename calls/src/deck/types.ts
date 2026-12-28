@@ -8,8 +8,16 @@ export type DeckPart = "slide" | "notes";
 export interface DeckCell {
   /** What an edit's `cell`, `columnAfter` or `removeColumn` names. */
   readonly cell: string;
-  /** Its words in the notation of the lines: `**Total**`, a `↵` between two of its paragraphs. */
+  /** Its words in the notation of the lines: `**Total**`, a ` ¶ ` between two of its paragraphs. */
   readonly text: string;
+}
+
+export interface DeckSeries {
+  readonly name: string;
+  readonly values: readonly (number | null)[];
+  /** Of a scatter or a bubble chart: where each point stands across, and a bubble's size. */
+  readonly x?: readonly (number | null)[];
+  readonly sizes?: readonly (number | null)[];
 }
 
 /** What a chart draws, every point of it. */
@@ -17,9 +25,10 @@ export interface DeckChart {
   /** "clustered column", "line", "pie"; several joined by " and ". */
   readonly type: string;
   readonly title: string | null;
+  /** None for a scatter or a bubble chart, whose points stand at an `x`. */
   readonly categories: readonly string[];
-  /** A value for each category; null where the chart draws none. */
-  readonly series: readonly { readonly name: string; readonly values: readonly (number | null)[] }[];
+  /** A value for each category, or for each `x`; null where the chart draws none. */
+  readonly series: readonly DeckSeries[];
   /** Why its figures cannot be changed, as those of a workbook elsewhere; null where they can. */
   readonly readOnly: string | null;
 }
@@ -43,8 +52,8 @@ export interface DeckComment {
 export interface DeckLine extends LineBase {
   readonly part: DeckPart;
   /**
-   * As ao's folder writes it, in inches, without the anchors and without what ao works out for an agent (how the words
-   * fit, the lines that start with ⚑):
+   * As ao's folder writes it, in inches, without the {name} before it and without what ao works out for an agent (how the
+   * words fit, the lines that start with ⚑). A {name} within it is another line's or a cell's, as an arrow's ends are:
    * `# slide · layout "Title and Content"`, `title · x 0.50 y 0.30 w 9.00 h 1.25: What changes`,
    * `• Fees rise by **3%**` with two spaces before it for each level below the first, `| Boat | Fee |`,
    * `series "Boats": 12 · 30 · 44`, `alt: A boat at its berth`.
@@ -59,13 +68,20 @@ export interface DeckLine extends LineBase {
   readonly shape: number | null;
   /** The line it stands under: a paragraph's, row's or alt text's is its box, a group's member's the group. */
   readonly under: string | null;
-  /** A box's place; null for any other line, and for a box that takes its place from nothing. */
+  /**
+   * The words of a box, a paragraph or the notes as they are read, without marks and bullets: a `\n` between two
+   * paragraphs, a `\v` for a line break within one. `{ line, words }` takes them back. Null for a line that has none of its own, as a table's or a chart's.
+   */
+  readonly words: string | null;
+  /** The bullet or the number a paragraph is drawn with; null for none, whatever its words begin with. */
+  readonly bullet: string | null;
+  /** A box's place, of a turned one the bounds it fills; null for any other line, and for a box that has none. */
   readonly box: Box | null;
   /** A row's cells. */
   readonly cells?: readonly DeckCell[];
   /** On a chart's own line: what it draws. */
   readonly chart?: DeckChart;
-  /** The comments on this slide or box; none for most lines. */
+  /** The comments on this slide or box. Not given yet. */
   readonly comments?: readonly DeckComment[];
 }
 
@@ -91,7 +107,7 @@ export interface DeckFacts {
     /** Whether something on it moves or comes in by itself or at a click. */
     readonly animated: boolean;
   }[];
-  /** Each layout with its places, as the lines of a new slide name them. */
+  /** Each layout of the masters in use with its places, as the lines of a new slide name them. */
   readonly layouts: readonly { readonly name: string; readonly places: readonly string[]; readonly slides: number }[];
   /** One for each master in use. */
   readonly themes: readonly {

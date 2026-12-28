@@ -394,7 +394,7 @@ const SlideOpSchemas = [
     op: z.literal("duplicate_slide"),
     slide: AnchorIdSchema,
     expect: z.string(),
-    after: z.nullable(AnchorIdSchema),
+    after: z.nullable(slideAfter),
     replace: z.array(z.strictObject({ expect: z.string().min(1), replace: z.string() })),
   }),
   z.strictObject({

@@ -3,7 +3,7 @@
 import { bodyWords, type Finding } from "@agentic-office/service/ao/check";
 import { effectivePara, type DeckModel, type EffectivePara, type ParagraphModel } from "@agentic-office/service/core/pml";
 import type { BodyFit } from "@agentic-office/service/core/fit";
-import { slideFit } from "../deck/drawn.ts";
+import { slideFit } from "@agentic-office/deck/drawn";
 import type { DeckLook } from "./parts.ts";
 import { quoted, saidOnce, type Spot } from "./said-once.ts";
 

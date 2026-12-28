@@ -28,9 +28,9 @@ import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/se
 import { callRenderer } from "@agentic-office/tools";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
+import { MemoryDoor } from "../door.ts";
 import { ENTROPY } from "../file.ts";
 import type { OpenFile } from "../open.ts";
-import { MemoryDoor } from "../session.ts";
 import { linesIn, type Laid } from "./lines.ts";
 import { bookIn, type Book } from "./open.ts";
 

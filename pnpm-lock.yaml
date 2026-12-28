@@ -268,6 +268,9 @@ importers:
       '@agentic-office/crypto':
         specifier: workspace:*
         version: link:../kernel/crypto
+      '@agentic-office/deck':
+        specifier: workspace:*
+        version: link:../engine/deck
       '@agentic-office/files':
         specifier: workspace:*
         version: link:../kernel/files
@@ -289,12 +292,19 @@ importers:
       '@agentic-office/types':
         specifier: workspace:*
         version: link:../engine/types
+    devDependencies:
+      '@agentic-office/bench':
+        specifier: workspace:*
+        version: link:../bench
 
   cli:
     dependencies:
       '@agentic-office/contracts':
         specifier: workspace:*
         version: link:../engine/contracts
+      '@agentic-office/deck':
+        specifier: workspace:*
+        version: link:../engine/deck
       '@agentic-office/files':
         specifier: workspace:*
         version: link:../kernel/files
@@ -351,6 +361,24 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.0(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.0))
+
+  engine/deck:
+    dependencies:
+      '@agentic-office/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@agentic-office/files':
+        specifier: workspace:*
+        version: link:../../kernel/files
+      '@agentic-office/service':
+        specifier: workspace:*
+        version: link:../service
+      '@agentic-office/tools':
+        specifier: workspace:*
+        version: link:../../kernel/tools
+      '@agentic-office/types':
+        specifier: workspace:*
+        version: link:../types
 
   engine/runtime:
     dependencies:

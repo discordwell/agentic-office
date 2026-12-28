@@ -8,6 +8,7 @@
   "dependencies": {
     "@agentic-office/contracts": "workspace:*",
     "@agentic-office/crypto": "workspace:*",
+    "@agentic-office/deck": "workspace:*",
     "@agentic-office/files": "workspace:*",
     "@agentic-office/host": "workspace:*",
     "@agentic-office/ids": "workspace:*",
@@ -15,5 +16,8 @@
     "@agentic-office/service": "workspace:*",
     "@agentic-office/tools": "workspace:*",
     "@agentic-office/types": "workspace:*"
+  },
+  "devDependencies": {
+    "@agentic-office/bench": "workspace:*"
   }
 }
