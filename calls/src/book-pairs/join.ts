@@ -47,6 +47,7 @@ const WHY: Readonly<Record<string, string>> = {
   holds_values: "some of these cells hold something in the file, which merged they would hide",
   name_taken: "the file has another thing of its name",
   pivot_made: "a PivotTable is made in Excel, over the list it counts",
+  block_moved: "both files have the cells round it moved, each its own way, and those of the file stand",
   chart_sheet: "a chart that is a sheet of its own stays in its file: moved onto a sheet with cells, in Excel, it comes over",
   read_by_formulas: "formulas of the file name the table",
   filled_by_query: "a query fills the table",
@@ -82,25 +83,32 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
   const changeOf = (item: string): BookChange | undefined => byItem.get(item) ?? told.find((x) => x.item.startsWith(`${item} `))?.change;
   const unknown = (only ?? []).filter((id) => !told.some((x) => x.change.id === id));
   const wanted = only === undefined ? null : new Set(told.filter((x) => only.includes(x.change.id)).map((x) => x.item));
-  const made = await joined({
-    base: b,
-    theirs: t,
-    now: n,
-    prefer,
-    wants: (item) => wanted === null || wanted.has(item),
-    isAll: wanted === null,
-    reckoning: { calculator: calculator(), deadlineMs: Math.min(limitMs, LONGEST_MS), today: date.toISOString().slice(0, 10) },
-  });
-  const { model } = made.book;
-  const d = diffBooks(n.model, model);
-  const why = whyEmpty(made.recalc === null ? [] : [made.recalc], limitMs);
-  const [changes, moved] = [changesOf(d).map((c) => withReason(c, why)), movedOf(d)];
   const isWanted = (item: string): boolean => wanted === null || wanted.has(item);
-  const texts = [
-    ...made.clashes.flatMap((c) => { const its = changeOf(c.item); return [its?.was ?? null, its?.now ?? null, ...(c.of === "thing" ? [] : [textAt(b.model, c.base, c.of), textAt(t.model, c.theirs, c.of), textAt(n.model, c.now, c.of)])]; }),
-    ...made.left.flatMap((l) => { const its = changeOf(l.item); return [its?.was ?? null, its?.now ?? null]; }),
-  ];
-  const fault = unanswered({ made, model, did: told.filter((x) => isWanted(x.item)).map((x) => x.change), done: changes, told: texts });
+  const attempt = async (leavesBlocks: boolean) => {
+    const made = await joined({
+      base: b,
+      theirs: t,
+      now: n,
+      prefer,
+      wants: isWanted,
+      isAll: wanted === null,
+      leavesBlocks,
+      reckoning: { calculator: calculator(), deadlineMs: Math.min(limitMs, LONGEST_MS), today: date.toISOString().slice(0, 10) },
+    });
+    const { model } = made.book;
+    const d = diffBooks(n.model, model);
+    const why = whyEmpty(made.recalc === null ? [] : [made.recalc], limitMs);
+    const [changes, moved] = [changesOf(d).map((c) => withReason(c, why)), movedOf(d)];
+    const texts = [
+      ...made.clashes.flatMap((c) => { const its = changeOf(c.item); return [its?.was ?? null, its?.now ?? null, ...(c.of === "thing" ? [] : [textAt(b.model, c.base, c.of), textAt(t.model, c.theirs, c.of), textAt(n.model, c.now, c.of)])]; }),
+      ...made.left.flatMap((l) => { const its = changeOf(l.item); return [its?.was ?? null, its?.now ?? null]; }),
+    ];
+    return { made, model, changes, moved, fault: unanswered({ made, model, did: told.filter((x) => isWanted(x.item)).map((x) => x.change), done: changes, told: texts }) };
+  };
+  let tried = await attempt(false);
+  // Two lists side by side that both sides moved, each its own way: what `theirs` did to them stays out, and is told.
+  if (tried.fault !== null && tried.made.hasBlocks) tried = await attempt(true);
+  const { made, model, changes, moved, fault } = tried;
   if (fault !== null) return { ok: false, refused: [fault] };
   const file = made.book.doc === n.doc ? now : savePackage(made.book.doc);
   if (file !== now) {

@@ -7,7 +7,7 @@ import { filledAlike, FormulaReader, isDataTable, readsOwnRow, type BookMaps, ty
 import type { Reordered } from "./line-map.ts";
 import { sortsOf } from "./order.ts";
 import { reasoned } from "./reasons.ts";
-import { mapSheets, type AxisMap, type SheetMap, mapKnown, type KnownMoves } from "./sheet-map.ts";
+import { mapSheets, type AxisMap, type SheetMap, mapKnown, type KnownMoves, type Strip } from "./sheet-map.ts";
 import { pairSheets } from "./sheets.ts";
 import { FORMULA, signOf, textSign } from "./signs.ts";
 
@@ -37,6 +37,8 @@ export interface SheetDiff {
   /** Those of the older sheet that are gone, and filled ones that stand blank. */
   readonly rowsRemoved: readonly number[];
   readonly colsRemoved: readonly number[];
+  /** Blocks of columns whose rows went elsewhere by themselves: a cell of theirs is held against the one it was. */
+  readonly strips: readonly Strip[];
   /** Rows and columns that stand in another order, a sorted list once. */
   readonly sorts: { readonly rows: readonly Reordered[]; readonly cols: readonly Reordered[] };
   /** Row by row of the newer sheet. */
@@ -157,7 +159,7 @@ class SheetReader {
     const isFilled = filledAlike(x, y);
     if (isFilled && this.#map.cols.same && readsOwnRow(x)) return "same";
     // A row that a sort moved reads as far from itself as before.
-    if (isFilled && !this.#map.rows.stays(x.at.row)) return "same";
+    if (isFilled && (!this.#map.rows.stays(x.at.row) || (this.#strips.length > 0 && x.at.row !== y.at.row))) return "same";
     return this.#reader.sameness(a.stored, x.at.sheet, b.stored, y.at.sheet);
   }
 
@@ -178,9 +180,30 @@ class SheetReader {
     return isSame && sameness === "same" ? null : { ...d, followed: true, grew: sameness === "same" ? null : sameness, emptied: !isSame && b.cached === null };
   }
 
+  get #strips(): readonly Strip[] {
+    return this.#map.strips ?? [];
+  }
+
+  /** The cells of a row of one of the two sheets, `row` of it, with those of a block that went by itself from where that has them. */
+  #across(s: SheetModel["cells"], row: number | null, own: (rows: AxisMap) => number | null): readonly CellModel[] {
+    const strips = this.#strips;
+    const all = row === null ? [] : s.row(row);
+    if (strips.length === 0) return all;
+    const isIn = (c: CellModel, x: Strip): boolean => c.at.col >= x.left && c.at.col <= x.right;
+    return [...all.filter((c) => !strips.some((x) => isIn(c, x))), ...strips.flatMap((x) => { const at = own(x.rows); return at === null ? [] : s.row(at).filter((c) => isIn(c, x)); })].sort((x, y) => x.at.col - y.at.col);
+  }
+
+  /** The cells of rows that are gone from a block while others stand beside them. */
+  #goneIn(x: Strip, isTold: (row: number) => boolean): CellDiff[] {
+    return this.#a.cells.rowNumbers().flatMap((row) =>
+      x.rows.to(row) !== null || isTold(row) ? [] : this.#a.cells.row(row).flatMap((c) => (c.at.col < x.left || c.at.col > x.right ? [] : (this.cell(c, undefined, { row, col: c.at.col }, { row, col: c.at.col }) ?? []))),
+    );
+  }
+
   diff(): SheetDiff {
     const { rows, cols } = this.#map;
     const [a, b] = [this.#a.cells, this.#b.cells];
+    const strips = this.#strips;
     // What a pivot table or an array shows is told cell by cell: it comes and goes with what these read.
     const fills = (c: CellModel): boolean => !isShownFrom(c) && holds(c);
     const shows = (s: SheetModel["cells"], r: number): boolean => s.row(r).some((c) => isShownFrom(c) && holds(c));
@@ -192,15 +215,16 @@ class SheetReader {
     const cells: CellDiff[] = [];
     // Where nothing moved in the whole book, a row read as the same one in both says the same.
     const isStill = this.#still && rows.same && cols.same;
-    const isSame = (r: number): boolean => { const own = isStill ? a.same(r) : undefined; return own !== undefined && own === b.same(r); };
+    const isSame = (r: number): boolean => { const own = isStill && strips.every((x) => x.rows.from(r) === r) ? a.same(r) : undefined; return own !== undefined && own === b.same(r); };
     for (const r of b.rowNumbers()) {
       if (isSame(r)) continue;
       const was = rows.from(r);
       const list = b.row(r);
-      const old = was === null ? [] : a.row(was);
+      const old = this.#across(a, was, (x) => x.from(r));
       const inPivot = shows(b, r) || (was !== null && shows(a, was));
       if (!inPivot && !list.some(fills)) continue;
-      if (!inPivot && !old.some(fills)) {
+      // One that is new in a block that went by itself is no new row where the cells of another stood in its place.
+      if (!inPivot && !old.some(fills) && (strips.length === 0 || was === null || !a.row(was).some(fills))) {
         rowsAdded.push(r);
         continue;
       }
@@ -211,7 +235,9 @@ class SheetReader {
           const [x, y] = [old[i], list[j]];
           const col = Math.min(x?.at.col ?? Infinity, y?.at.col ?? Infinity);
           const [p, q] = [x?.at.col === col ? old[i++] : undefined, y?.at.col === col ? list[j++] : undefined];
-          const d = this.cell(p, q, { row: was, col }, { row: r, col });
+          // One that is new in a block that went by itself stood nowhere: row 0.
+          const own = strips.find((x) => col >= x.left && col <= x.right);
+          const d = this.cell(p, q, { row: own === undefined ? was : (own.rows.from(r) ?? 0), col }, { row: r, col });
           if (d !== null) cells.push(d);
         }
         continue;
@@ -234,8 +260,10 @@ class SheetReader {
     for (const r of a.rowNumbers()) {
       if (isSame(r)) continue;
       const is = rows.to(r);
-      if (!shows(a, r) && a.row(r).some(fills) && (is === null || (!shows(b, is) && !b.row(is).some(fills)))) rowsRemoved.push(r);
+      if (!shows(a, r) && a.row(r).some(fills) && (is === null || (!shows(b, is) && !this.#across(b, is, (x) => x.to(r)).some(fills) && !b.row(is).some(fills)))) rowsRemoved.push(r);
     }
+    const told = new Set(rowsRemoved);
+    for (const x of strips) cells.push(...this.#goneIn(x, (r) => told.has(r)));
     const last = (s: SheetModel): number => s.used?.bottom ?? 0;
     if (!rows.same) {
       const [news, gone] = [new Set(rowsAdded), new Set(rowsRemoved)];
@@ -251,7 +279,7 @@ class SheetReader {
       colsAdded.push(...more(this.#b, colsAdded, (c) => cols.from(c)));
       colsRemoved.push(...more(this.#a, colsRemoved, (c) => cols.to(c)));
     }
-    return { old: this.#a, now: this.#b, map: this.#map, rowsAdded, colsAdded, rowsRemoved, colsRemoved, sorts: { rows: sortsOf(this.#a, this.#b, rows), cols: cols.reordered }, cells };
+    return { old: this.#a, now: this.#b, map: this.#map, strips, rowsAdded, colsAdded, rowsRemoved, colsRemoved, sorts: { rows: sortsOf(this.#a, this.#b, rows), cols: cols.reordered }, cells };
   }
 
   /**

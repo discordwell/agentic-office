@@ -2,7 +2,7 @@
 import { cellKey, cellText, linePlaces, sheetLinesOf, wordsOf } from "@agentic-office/service/ao/xlsx";
 import { sortedBy } from "@agentic-office/service/core/book-pairs";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { columnLetters, quoteSheet } from "@agentic-office/types";
+import { columnLetters, formatA1, quoteSheet, type Area } from "@agentic-office/types";
 
 export const addressOf = (s: SheetModel, cells: string): string => `${quoteSheet(s.name)}!${cells}`;
 export const rowsText = (first: number, last: number): string => `${first}:${last}`;
@@ -31,4 +31,12 @@ export function orderLine(s: SheetModel, first: number, last: number, past?: Rea
   const by = sortedBy(s, first, last, past);
   if (by !== null) return `sort rows ${first} to ${last} by ${columnLetters(by.col)}${by.descending ? " descending" : ""}`;
   return `rows ${first} to ${last} in no order of a column`;
+}
+
+/** The same of a block of columns, whose rows went by themselves while other cells beside them stood still. */
+export function blockOrder(s: SheetModel, { top, bottom, left, right }: Area): string {
+  const others = Array.from({ length: s.used?.right ?? 0 }, (_, k) => k + 1).filter((c) => c < left || c > right);
+  const by = sortedBy(s, top, bottom, new Set(others));
+  const cells = formatA1({ top, bottom, left, right }, null);
+  return by === null ? `${cells} in no order of a column` : `sort ${cells} by ${columnLetters(by.col)}${by.descending ? " descending" : ""}`;
 }

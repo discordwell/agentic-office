@@ -155,4 +155,10 @@ describe("blocks and sheets in a join of workbooks", () => {
     expect(all.notes).toEqual([]);
     expect(await formulasOf(all.file)).toEqual(["B5 =SUM(B2:B4) 92"]);
   });
+
+  it("a sum whose text a script left as it was while it put a row in reads that row, whatever the other side typed", async () => {
+    const summed = (fees: readonly Fee[]): Uint8Array => book({ S: [["Boat", "Fee"], ...fees], Sum: [[{ f: "SUM(S!B2:B40)", v: sum(fees) }]] });
+    const r = await joined(summed(FEES), summed([["Ann", 25], ...FEES.slice(1)]), summed([["Di", 7], ...FEES]));
+    expect(await formulasOf(r.file, "Sum")).toEqual(["A1 =SUM(S!B2:B40) 102"]);
+  });
 });
