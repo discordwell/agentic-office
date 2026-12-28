@@ -14,6 +14,7 @@ import { attribute, escapeAttribute, lastChild } from "../xml/index.ts";
 import { ledAreas, type Onto } from "./asks.ts";
 import { typesOf } from "./carry.ts";
 import { grafted } from "./graft.ts";
+import { baseOf, nowOf } from "./parts.ts";
 
 interface Put {
   readonly notes: readonly Note[];
@@ -59,7 +60,7 @@ export function commentsOf(o: Onto, book: HolderBook, clashed: Clashed): Comment
     if (own === null) return null;
     const k = own.did.notes.findIndex((n) => {
       const [was, is] = [cellOf(n.old), cellOf(n.now)];
-      const base = was ?? (is === undefined ? undefined : { row: own.s.map.rows.from(is.row), col: own.s.map.cols.from(is.col) });
+      const base = was ?? (is === undefined ? undefined : baseOf(own.s.map, is));
       return base?.row === row && base.col === col;
     });
     return k < 0 ? null : itemOf.thing(own.s, "notes", k);
@@ -67,14 +68,15 @@ export function commentsOf(o: Onto, book: HolderBook, clashed: Clashed): Comment
   for (const [k, c] of o.did.notes.entries()) {
     const item = o.item("notes", k);
     if (item === null) continue;
-    const was = cellOf(c.old) ?? baseOf(o, cellOf(c.now));
+    const now = cellOf(c.now);
+    const was = cellOf(c.old) ?? (now === undefined || o.lines === null ? undefined : (baseOf(o.lines, now) ?? undefined));
     const its = was === undefined ? null : itsAt(was.row, was.col);
     if (c.now.length > 0) {
       put(c.now, item, its);
       continue;
     }
-    const [row, col] = was === undefined || own === null ? [null, null] : [own.s.map.rows.to(was.row), own.s.map.cols.to(was.col)];
-    const [there] = row === null || col === null || own === null ? [] : ledAreas(o.routes.now, own.s.now.key, [{ top: row, bottom: row, left: col, right: col }]);
+    const its_ = was === undefined || own === null ? null : nowOf(own.s, was);
+    const [there] = its_ === null || own === null ? [] : ledAreas(o.routes.now, own.s.now.key, [{ top: its_.row, bottom: its_.row, left: its_.col, right: its_.col }]);
     if (there === undefined || on(there.top, there.left).length === 0) continue;
     if (its !== null && clashed(item, its, [there]) === "now") continue;
     work.gone.push({ row: there.top, col: there.left });
@@ -89,12 +91,6 @@ export function commentsOf(o: Onto, book: HolderBook, clashed: Clashed): Comment
   }
   return work;
 }
-
-const baseOf = (o: Onto, at: { readonly row: number; readonly col: number } | undefined): { readonly row: number; readonly col: number } | undefined => {
-  if (at === undefined || o.lines === null) return undefined;
-  const [row, col] = [o.lines.rows.from(at.row), o.lines.cols.from(at.col)];
-  return row === null || col === null ? undefined : { row, col };
-};
 
 export const hasWork = (w: CommentWork): boolean => w.gone.length + w.puts.length > 0;
 

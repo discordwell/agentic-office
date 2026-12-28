@@ -65,6 +65,7 @@ const underIt = (x: TableModel, c: HolderChange): boolean =>
 
 function rowsMoved(x: TableModel, c: HolderChange): Moved {
   const r = x.range;
+  if (c.moves?.(r.left, r.right) === false) return { range: r };
   const data = dataOf(x);
   if (c.delta > 0) {
     if (c.at <= r.top) return { range: { ...r, top: r.top + c.delta, bottom: r.bottom + c.delta } };

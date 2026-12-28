@@ -229,7 +229,7 @@ function anywhere(p: Pairs, old: readonly Line[], now: readonly Line[], worth: (
     for (const x of seen) {
       const y = now[x];
       // Of two as much alike, the one in the same place.
-      const s = y === undefined ? 0 : likeness(l, y, worth) + (y.n === l.n ? 0.001 : 0);
+      const s = y === undefined ? 0 : Math.max(likeness(l, y, worth), isNamesake(l, y, worth) ? CHANGED : 0) + (y.n === l.n ? 0.001 : 0);
       if (s > best.s) best = { b: x, s };
     }
     if (best.s < CHANGED) continue;

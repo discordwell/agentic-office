@@ -951,7 +951,8 @@ A sorted list is one change, also where it stands beside another list that nobod
 elsewhere since rows went in above it is none. `followed` is on a cell whose formula is the one it was, with another
 value, and on a sum that got longer with its list. `moved` is for a program that keeps places in a workbook, as notes
 beside it: it says where each row, column and sheet of the older file is in the newer one, with `to: null` for one that
-is gone. Of two rows that are alike in everything, `compare` cannot tell which one went, and says the last; `change`
+is gone; of two lists side by side it gives the rows of one alone, with `axis: "cells"` and its `columns`. In `join`,
+`moved` goes from `now` to the file given back, and `movedFromTheirs` from `theirs` to it. Of two rows that are alike in everything, `compare` cannot tell which one went, and says the last; `change`
 knows, and says so.
 
 What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
@@ -972,8 +973,11 @@ both.differs.map((c) => c.now); // ["C6: 5", "E6: =C6*D6 → 105"]: what who has
 ```
 
 Rows that both sides wrote under one list both stand, and its sum has both; a row that both wrote alike stands once, and
-a total that one of them put there stays last. Formulas go with their rows. One that reads changes of both sides is
-worked out again; any other keeps the value that its side had. The same cell changed on both sides stands as `prefer`
+a total that one of them put there stays last. Two lists side by side are joined each as a list of its own: one may be
+sorted, or get a row, on the one side while the other side works on any row of the sheet. Formulas go with their rows, and
+a balance goes on over the rows of both. One that reads changes of both sides is worked out again; any other keeps the
+value that its side had. One that reads a row which the other side took out says `#REF!`, as in Excel, and the note
+`reads_gone` tells it. The same cell changed on both sides stands as `prefer`
 says, and `clashes` has its three texts. What one side typed into a row, a column or a sheet that the other took out
 stands with it, whatever `prefer` says, and is a clash. A change that the file cannot take, as one inside a PivotTable,
 is left out and told by a note, `not_brought`. Before it answers, `join` counts what people typed, in cells, comments,

@@ -21,7 +21,8 @@ import { asksOf, calledNow, calledTheirs, isOne, ledAreas, meets, union, type On
 import { bringBeside } from "./beside.ts";
 import { Carrier } from "./carry.ts";
 import { commentsOf, hasWork, putOn, takeOff, type CommentWork } from "./comments.ts";
-import { ledFormula, united, type Routes } from "./formulas.ts";
+import { ledFormula, rowsOn, STILL, united, type Routes } from "./formulas.ts";
+import { nowOf } from "./parts.ts";
 import { Frames, TABLES, type FrameWhy } from "./frames.ts";
 import { grafted } from "./graft.ts";
 import { Looks } from "./ink.ts";
@@ -39,7 +40,15 @@ export interface ThingsAsk {
   readonly prefer: "now" | "theirs";
   readonly wants: (item: string) => boolean;
   /** The sheets that all three have. */
-  readonly trios: readonly { readonly t: SheetDiff; readonly n: SheetDiff; readonly rows: MergedLines; readonly cols: MergedLines }[];
+  readonly trios: readonly {
+    readonly t: SheetDiff;
+    readonly n: SheetDiff;
+    readonly rows: MergedLines;
+    readonly cols: MergedLines;
+    /** Whether the row that a cell of `theirs` stands in comes over as a new one, and the change that put it in, null for one that was there. */
+    readonly isFresh: (row: number, col: number) => boolean;
+    readonly rowPutIn: (row: number, col: number) => string | null;
+  }[];
   /** The sheets that `theirs` put in, by their keys there, where the join made them. */
   readonly added: ReadonlyMap<SheetKey, SheetKey>;
   readonly routes: { readonly theirs: Routes; readonly now: Routes };
@@ -120,12 +129,12 @@ class ThingsJoin {
   #ontos(): Onto[] {
     const { trios, added, wants, theirs } = this.#ask;
     const routes = { ...this.#ask.routes, made: stillIn(this.#book) };
-    const kept = trios.map(({ t, n, rows, cols }): Onto => ({
+    const kept = trios.map(({ t, n, cols, isFresh, rowPutIn }): Onto => ({
       sheet: t.now,
       did: this.#did.sheets.get(t) ?? NOTHING,
       lines: t.map,
-      isNew: (row, col) => rows.fresh.has(row) || cols.fresh.has(col),
-      newLine: (row, col) => [t.map.rows.from(row) === null ? itemOf.added(t, "rows", row) : "", t.map.cols.from(col) === null ? itemOf.added(t, "cols", col) : ""].find((x) => x !== "" && wants(x)) ?? null,
+      isNew: (row, col) => isFresh(row, col) || cols.fresh.has(col),
+      newLine: (row, col) => [rowPutIn(row, col) ?? "", t.map.cols.from(col) === null ? itemOf.added(t, "cols", col) : ""].find((x) => x !== "" && wants(x)) ?? null,
       meanwhile: { s: n, did: this.#meanwhile.sheets.get(n) ?? NOTHING },
       key: n.now.key,
       routes,
@@ -212,12 +221,13 @@ class ThingsJoin {
         }
         for (let row = l.now.top; row <= l.now.bottom; row++)
           for (let col = l.now.left; col <= l.now.right; col++) {
-            const [r, c] = [route.rows.at(row), route.cols.at(col)];
+            const [r, c] = [rowsOn(route, col).at(row), route.cols.at(col)];
             if (r === null || c === null) continue;
             const was = { row: l.old.top + row - l.now.top, col: l.old.left + col - l.now.left };
-            const [nr, nc] = [n.map.rows.to(was.row), n.map.cols.to(was.col)];
+            const its_ = nowOf(n, was);
             let bring = parts;
-            if (nr !== null && nc !== null) {
+            if (its_ !== null) {
+              const { row: nr, col: nc } = its_;
               const xf = xfOf(n.now, nr, nc);
               const mine = partsOf(meanwhile.now.styles, xf);
               const both = others.changed(xfOf(n.old, was.row, was.col), xf).filter((p) => parts.includes(p) && JSON.stringify(mine.get(p) ?? null) !== JSON.stringify(its.get(p) ?? null));
@@ -441,7 +451,8 @@ class ThingsJoin {
       if (a.put !== null && led !== null && standing?.formula === led.text && standing.name === a.put.name) continue;
       if (a.grew) {
         const still = standing === undefined ? null : ledFormula(standing.formula, standing.scope ?? model.sheets[0]?.key ?? (0 as SheetKey), stillIn(this.#book));
-        const both = led === null || still === null ? null : united(led, still);
+        // Where `now` left it alone it is over what `theirs` has it over, and that may be less.
+        const both = led === null || still === null ? null : mine === undefined ? led.text : united(led, still);
         if (both === null || el === undefined || both === standing?.formula) continue;
         splices.push({ ...elementRange(t, el), text: grafted(t, el, { prefix: cellPrefix(t), text: () => both }) });
         continue;
@@ -618,6 +629,5 @@ const baseScope = (did: BookDiff, n: DefinedName): SheetKey | null => (n.scope =
 
 /** The routes of a file to itself. */
 function stillIn(book: HolderBook): Routes {
-  const still = { at: (n: number) => n, span: (a: number, b: number) => [a, b] as const };
-  return { names: namesOf(book.model), sheets: new Map(book.model.sheets.map((s) => [s.key, { to: { key: s.key, name: s.name }, rows: still, cols: still }])) };
+  return { names: namesOf(book.model), sheets: new Map(book.model.sheets.map((s) => [s.key, { to: { key: s.key, name: s.name }, rows: STILL, cols: STILL }])) };
 }

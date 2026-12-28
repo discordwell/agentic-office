@@ -885,7 +885,8 @@ test("a sheet put in among several that a formula adds up is counted, and a filt
   const run = book([{ name: "Jan", rows: [[1, { f: "SUM(Jan:Mar!A1)", v: 13 }]] }, { name: "Mar", rows: [[12]] }, { name: "Dory", rows: [[100]] }]);
   expect(await valuesOf((await changed(run, [{ addSheet: "Feb", copyOf: "Dory", after: "Jan" }])).file)).toMatchObject({ "Jan!B1": 113 });
   const filtered = book([{ name: "Dues", rows: [["Boat", "Fee", "x"], ["Gig", 1]], after: '<autoFilter ref="A1:B2"/>' }], '<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Dues!$A$1:$B$2</definedName>');
-  expect(partsOf((await changed(filtered, [{ remove: "Dues!A:B" }])).file).get("/xl/workbook.xml")).not.toContain("_FilterDatabase");
+  // One cell is all that is left, too little for `compare` to know its column by.
+  expect(partsOf((await wrote(filtered, [{ remove: "Dues!A:B" }])).file).get("/xl/workbook.xml")).not.toContain("_FilterDatabase");
 });
 
 test("a workbook handed in without its values has them, lacks no sheet that is read, and an empty cell of it is 0", async () => {

@@ -11,7 +11,7 @@ import { rising } from "./line-map.ts";
 import { lookPairs, partsOf } from "./look-pairs.ts";
 import { lookOf } from "./looks.ts";
 import { isDrawnAlike, sheetSettings, type SettingDiff } from "./settings.ts";
-import type { SheetMap } from "./sheet-map.ts";
+import { inverseMap, isWithin, rowsOf, rowsOfNow, type SheetMap } from "./sheet-map.ts";
 import { textSign } from "./signs.ts";
 
 /** One thing in both files, null where it is not in one of them; `grew`: only its cells are more or fewer, with their lines. */
@@ -66,7 +66,7 @@ export interface ThingsDiff {
 
 /** An area where it stands in the newer sheet; null where none of it is there. */
 function areaNow(map: SheetMap, a: Area): Area | null {
-  const [rows, cols] = [a.top === 1 && a.bottom === MAX_ROWS ? ([1, MAX_ROWS] as const) : linesNow(map.rows, a.top, a.bottom), a.left === 1 && a.right === MAX_COLS ? ([1, MAX_COLS] as const) : linesNow(map.cols, a.left, a.right)];
+  const [rows, cols] = [a.top === 1 && a.bottom === MAX_ROWS ? ([1, MAX_ROWS] as const) : linesNow(rowsOf(map, a.left, a.right), a.top, a.bottom), a.left === 1 && a.right === MAX_COLS ? ([1, MAX_COLS] as const) : linesNow(map.cols, a.left, a.right)];
   return rows === null || cols === null ? null : { top: rows[0], bottom: rows[1], left: cols[0], right: cols[1] };
 }
 /** The area without the lines at its ends that are gone, one past the last line of a sheet too, on whose place nothing stands. */
@@ -101,7 +101,7 @@ class Things {
     this.#isAnew = isAnew;
     this.#d = d;
     this.#s = s;
-    this.#back = { rows: s.map.rows.inverse(), cols: s.map.cols.inverse() };
+    this.#back = inverseMap(s.map);
     this.#reader = reader;
   }
 
@@ -182,17 +182,20 @@ class Things {
       if (byLine.some((l) => row >= l.now.top && row <= l.now.bottom && col >= l.now.left && col <= l.now.right && isPart(parts, is, l.is))) return;
       found.push({ row, col, oldRow, oldCol, was, is });
     };
-    const isStill = map.rows.same && map.cols.same && isOneTable(a, b) && !byLine.length;
+    const { strips } = this.#s;
+    const isStill = map.rows.same && map.cols.same && strips.length === 0 && isOneTable(a, b) && !byLine.length;
     const [had, has] = isStill ? [rowsNotIn(old.cells, now.cells), rowsNotIn(now.cells, old.cells)] : [old.cells.rowNumbers(), now.cells.rowNumbers()];
     const gone = had.flatMap((r) => { const to = map.rows.to(r); return to === null || now.cells.row(to).length > 0 ? [] : [to]; });
     for (const row of [...has, ...gone]) {
       const oldRow = map.rows.from(row);
       if (isStill && oldRow !== null) { const own = now.cells.same(row); if (own !== undefined && own === old.cells.same(oldRow)) continue; }
-      if (oldRow === null || newRows.has(row) || pastRows.has(oldRow)) continue;
-      const cols = new Set([...now.cells.row(row).map((c) => c.at.col), ...old.cells.row(oldRow).flatMap((c) => map.cols.to(c.at.col) ?? [])]);
+      if (newRows.has(row)) continue;
+      const own = strips.flatMap((x) => { const was = x.rows.from(row); return was === null ? [] : old.cells.row(was).filter((c) => isWithin(x.old, c.at.col)); });
+      const rest = oldRow === null || pastRows.has(oldRow) ? [] : old.cells.row(oldRow).filter((c) => !strips.some((x) => isWithin(x.old, c.at.col)));
+      const cols = new Set([...now.cells.row(row).map((c) => c.at.col), ...[...rest, ...own].flatMap((c) => map.cols.to(c.at.col) ?? [])]);
       for (const col of [...cols].sort((x, y) => x - y)) {
-        const oldCol = map.cols.from(col);
-        if (oldCol !== null && !newCols.has(col) && !past.has(oldCol)) look(row, col, oldRow, oldCol);
+        const [wasRow, oldCol] = [rowsOfNow(map, col).from(row), map.cols.from(col)];
+        if (wasRow !== null && !pastRows.has(wasRow) && oldCol !== null && !newCols.has(col) && !past.has(oldCol)) look(row, col, wasRow, oldCol);
       }
     }
     return [...byLine, ...blocksOf(found, (x, y) => lookOf(a, x.was) === lookOf(a, y.was) && lookOf(b, x.is) === lookOf(b, y.is))];
@@ -311,7 +314,7 @@ class Things {
     const met = new Set<string>();
     for (const [, a] of had) {
       const at = a[0]?.at;
-      const [row, col] = at === undefined ? [null, null] : [map.rows.to(at.row), map.cols.to(at.col)];
+      const [row, col] = at === undefined ? [null, null] : [rowsOf(map, at.col).to(at.row), map.cols.to(at.col)];
       if (row === null || col === null) continue;
       const b = has.get(`${row},${col}`) ?? [];
       met.add(`${row},${col}`);
@@ -319,7 +322,7 @@ class Things {
     }
     for (const [key, b] of has) {
       const at = b[0]?.at;
-      if (met.has(key) || at === undefined || map.rows.from(at.row) === null || map.cols.from(at.col) === null) continue;
+      if (met.has(key) || at === undefined || rowsOfNow(map, at.col).from(at.row) === null || map.cols.from(at.col) === null) continue;
       out.push({ old: [], now: b });
     }
     return out;
@@ -626,7 +629,7 @@ function thingsIn(d: BookDiff): BookThings {
       continue;
     }
     free.delete(b);
-    const same = a.formula === b.formula && (d.sheetsKept.every((s) => s.map.rows.same && s.map.cols.same) || isByPlace(a.formula)) ? "same" : first === undefined || firstNow === undefined ? "other" : reader.sameness(a.formula, a.scope ?? first.key, b.formula, b.scope ?? firstNow.key);
+    const same = a.formula === b.formula && (d.sheetsKept.every((s) => s.map.rows.same && s.map.cols.same && s.strips.length === 0) || isByPlace(a.formula)) ? "same" : first === undefined || firstNow === undefined ? "other" : reader.sameness(a.formula, a.scope ?? first.key, b.formula, b.scope ?? firstNow.key);
     if (same === "other") changed.push({ old: a, now: b });
     else if (same !== "same") changed.push({ old: a, now: b, grew: true });
   }
