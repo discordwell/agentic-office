@@ -74,7 +74,9 @@ export class Draft {
       if (op.op === "set_section") {
         if (op.make === undefined && op.own === undefined) this.pages.set(op.anchor, edit);
       } else if (op.op !== "make_style" && !(op.op === "set_paragraph" && op.ofStyle !== undefined))
-        for (const a of op.op === "insert_blocks" ? anchors : "anchor" in op ? [op.anchor] : []) if (!this.by.has(a)) this.by.set(a, edit);
+        for (const a of op.op === "insert_blocks" ? anchors : "anchor" in op ? [op.anchor] : [])
+          // A chart is written after the pictures, whichever edit is first.
+          if (!this.by.has(a) || (op.op === "set_chart" && edit < (this.by.get(a) ?? edit))) this.by.set(a, edit);
     return out;
   }
 

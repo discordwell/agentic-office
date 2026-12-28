@@ -5,6 +5,7 @@ import type { DocState, OpenDocument, ReceiptNote, RefusalReason } from "@agenti
 import type { AnchorId, ChartFigures, OpId, PartName, SetChart } from "@agentic-office/types";
 import { bindAnchors } from "../anchors/bind.ts";
 import {
+  allStay,
   byX,
   categoriesShown,
   categoryPoints,
@@ -15,7 +16,10 @@ import {
   openEmbedded,
   ownX,
   paintOf,
+  pointText,
+  pointsByX,
   readChart,
+  standsFor,
   themeGround,
   titleShown,
   writtenBook,
@@ -24,6 +28,7 @@ import {
   type FigureRow,
   type Figures,
   type NotWritten,
+  type PointsFrom,
 } from "../charts/index.ts";
 import { mainDocumentPart, nextPartName, packagePart, packageParts, partXml, relationshipsOf, relationshipsPartOf, type PartEdit } from "../opc/index.ts";
 import { found, refuse, type Context, type Found, type Target } from "../ops/targets.ts";
@@ -83,13 +88,8 @@ export function chartNamed(state: DocState, op: Pick<SetChart, "anchor" | "pictu
 
 const same = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** Which of the chart's series each one asked for is: the one of its name, else the one at its place, else none. */
-function standsFor(was: ChartShown["series"], asked: NonNullable<SetChart["series"]>): (number | null)[] {
-  const free = new Set(was.keys());
-  const take = (i: number | undefined): number | null => (i !== undefined && free.delete(i) ? i : null);
-  const named = asked.map((s) => take([...free].find((i) => was[i]?.name === s.name)));
-  return named.map((i, k) => i ?? take(k));
-}
+/** Which of the chart's series each one asked for is (standsFor). */
+const seriesFrom = (was: ChartShown["series"], asked: readonly ChartFigures[]): (number | null)[] => standsFor<Pick<ChartFigures, "name">>(was, asked, (s) => s.name);
 
 /** The row that gives the series `i` of the chart these values; `k`: its place among those asked for. */
 function rowOf(read: ChartRead, shown: ChartShown, s: ChartFigures, i: number | null, k: number, n: number): FigureRow {
@@ -106,25 +106,29 @@ function rowOf(read: ChartRead, shown: ChartShown, s: ChartFigures, i: number | 
 const unmoved = (read: ChartRead, series: readonly FigureRow[]): boolean =>
   series.length === read.series.length && series.every((s, i) => s.stays === true && s.x === undefined && s.name === null && s.from === i);
 
+/** `from`, which of `count` points each one is, where any stands otherwise than before. */
+const movedFrom = (from: PointsFrom, count: number): PointsFrom | undefined => (allStay(from, count) ? undefined : from);
+
 /** The points asked of a scatter, each series at x values: those given, else those it has, else those all share. */
 function pointsAsked(read: ChartRead, shown: ChartShown, asked: readonly ChartFigures[], path: string): Figures | null | RefusalReason | NotWritten {
-  const [from, own] = [standsFor(shown.series, asked), ownX(read)];
+  const [from, own] = [seriesFrom(shown.series, asked), ownX(read)];
   const all = shown.series[0]?.x ?? [];
   const xs: (readonly (number | null)[])[] = [];
   const series: FigureRow[] = [];
   for (const [k, s] of asked.entries()) {
     const n = s.values.length;
     const i = from[k] ?? null;
-    const had = i === null ? undefined : shown.series[i]?.x;
+    const was = i === null ? undefined : shown.series[i];
+    const had = was?.x;
     const x = s.x ?? [had, own ? undefined : all].find((v) => v?.length === n);
     if (x === undefined || x.length !== n || n === 0) return issue(`${path}.series`, `"${s.name}" has ${n} values and ${x?.length ?? "no"} x values for them`, "an x for each value");
     const others = !same(x, had ?? all);
     if (others && x.includes(null)) return issue(`${path}.series`, `"${s.name}" has a value at no x`, "a number for each x");
     xs.push(x);
-    series.push({ ...rowOf(read, shown, s, i, k, n), ...(own && others ? { x } : {}) });
+    series.push({ ...rowOf(read, shown, s, i, k, n), ...(own && others ? { x } : {}), points: was && movedFrom(pointsByX(was, { x, values: s.values }), was.values.length) });
   }
   const [first = []] = xs;
-  if (!own && xs.some((x) => !same(x, first))) return { why: "layout", detail: "its series all stand at one line of x values, and these stand at several" };
+  if (!own && xs.some((x) => !same(x, first))) return { why: "x", detail: "its series all stand at one line of x values, and these stand at several" };
   const categories = own || same(first, all) ? null : first.flatMap((x) => x ?? []);
   return categories === null && unmoved(read, series) ? null : { categories, series };
 }
@@ -143,19 +147,22 @@ function figuresAsked(t: XmlTokens, read: ChartRead, op: SetChart, path: string)
   if (n === 0 || op.series?.length === 0) return issue(path, "no figures", "at least one category and one series");
   if (op.series === undefined && n !== names.length)
     return issue(`${path}.categories`, `${n} categories for series of ${names.length} values`, `series with ${n} values each`);
-  const from = standsFor(shown.series, op.series ?? shown.series);
+  const from = seriesFrom(shown.series, op.series ?? shown.series);
+  // Those the application counts for a chart that has none of its own are none to write.
+  const counted = had?.kind === "none" && given.every((c, i) => c === String(i + 1));
+  const written = categoryPoints(had, given, read.date1904);
+  const drawn = written.map((c) => pointText(c, had?.formatCode ?? null, read.date1904));
+  const points = movedFrom(standsFor(names, drawn, (c) => c), names.length);
   const series: FigureRow[] = [];
   for (const [k, s] of (op.series ?? shown.series).entries()) {
     if (s.values.length !== n)
       return issue(`${path}.series`, `"${s.name}" has ${s.values.length} values for ${n} categories`, `${n} values`);
-    series.push(rowOf(read, shown, s, from[k] ?? null, k, n === names.length ? n : -1));
+    series.push({ ...rowOf(read, shown, s, from[k] ?? null, k, n === names.length ? n : -1), points });
   }
-  // Those the application counts for a chart that has none of its own are none to write.
-  const counted = had?.kind === "none" && given.every((c, i) => c === String(i + 1));
   // The page names the categories of the first series: where another is first, it takes them.
   const first = series[0]?.from ?? 0;
   const others = !same(had?.points ?? [], read.series[first]?.categories.points ?? []) && had?.kind !== "multi";
-  const categories = counted || (same(given, names) && !others) ? null : categoryPoints(had, given, read.date1904);
+  const categories = counted || (same(given, names) && !others) ? null : written;
   return categories === null && unmoved(read, series) ? null : { categories, series };
 }
 
@@ -225,7 +232,7 @@ export function resolveChart(c: Context, op: SetChart, index: number, id: OpId):
   const plan = { k: "chart" as const, index, op: id, notes: [], target, part };
   if (out === null || out.book === null) return found({ ...plan, book: null, edits: [{ part, text }] });
   const book = openEmbedded(doc, out.book.part);
-  const wrote = typeof book === "string" ? { ok: false as const, why: book } : writtenBook(book, out.book.cells, out.book.moves, true);
-  if (!wrote.ok) return kept({ why: wrote.why.includes("formula") ? "formula" : "workbook", detail: `its workbook: ${wrote.why}` });
+  const wrote = typeof book === "string" ? { ok: false as const, kept: "workbook" as const, why: book } : writtenBook(book, out.book.cells, out.book.moves, true);
+  if (!wrote.ok) return kept({ why: wrote.kept, detail: `its workbook: ${wrote.why}` });
   return found({ ...plan, book: out.book.part, edits: [{ part, text }, ...bookEdits(doc, part, out.book.part, wrote.bytes)] });
 }

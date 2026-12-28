@@ -7,17 +7,21 @@ import { attributesOf, childElements, elementRange, localName, tagName, textCont
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { kid, kids } from "../sml/xml.ts";
+import { descendants, kid, kids } from "../sml/xml.ts";
+import { cellLabels } from "./cell-labels.ts";
 import { boundPrefix, type Palette } from "./colours.ts";
 import { placesOf } from "./combine.ts";
 import { labelFormatSplices } from "./format.ts";
 import type { ChartRead } from "./model.ts";
-import { A, CHART, onFirst } from "./read.ts";
+import { allStay, inPlaces, moved, placeIn, rewritten, type AtPlace, type PointsFrom } from "./points.ts";
+import { A, CHART, onFirst, valOf } from "./read.ts";
 import type { Ground } from "./shades.ts";
 import { namesAxisSplices } from "./time-axis.ts";
 import {
   colourPlan,
+  hiddenSeries,
   newLook,
+  newPointLooks,
   perPoint,
   recoloured,
   type NewLook,
@@ -40,6 +44,10 @@ export interface SeriesOut {
   readonly x?: { readonly ref: string | null; readonly points: readonly (number | null)[] } | undefined;
   /** The format its own values are drawn in; absent: the one it has, a new one the chart's. */
   readonly format?: string | undefined;
+  /** Which of the points it had, a new one its template, each is now, where they stand otherwise: what is drawn at one alone goes with it. */
+  readonly points?: PointsFrom | undefined;
+  /** The cells the labels it takes from cells are then in, null for cells of no workbook here; absent: those labels stay as they are. */
+  readonly labelCells?: string | null | undefined;
 }
 export interface DataOut {
   /** All numbers, dates among them, or all text; null: what each series says of its categories stays as it is. */
@@ -51,6 +59,8 @@ export interface DataOut {
   readonly colours: SeriesColours;
   /** The number format its value labels take; undefined: the one they have. */
   readonly labelFormat: string | undefined;
+  /** What the cell says then that the chart's title is read from; undefined: what it said. */
+  readonly title?: string | undefined;
 }
 
 /** What a series' categories and values stand in. */
@@ -202,6 +212,28 @@ function rewriteKept(
   return out;
 }
 
+/** The looks of a series' points once these stand as `from` says, with one for each new slice of a pie. */
+type Looks = (looks: readonly number[], from: PointsFrom) => readonly AtPlace[];
+
+/** What a series draws at one point alone, gone with its points: its looks, its labels, and those it takes from cells. */
+function atPoints(t: XmlTokens, el: number, p: string, { points, labelCells }: SeriesOut, looks: Looks): XmlSplice[] {
+  if (points === undefined) return [];
+  const own = kids(t, el, "dPt", CHART);
+  const all = kid(t, el, "dLbls", CHART);
+  const labels = all === undefined ? [] : kids(t, all, "dLbl", CHART);
+  const taken = labelCells === undefined ? null : cellLabels(t, el);
+  return [
+    ...rewritten(t, own, looks(own, points)),
+    ...rewritten(t, labels, moved(t, labels, placeIn(points))),
+    ...(taken === null
+      ? []
+      : [
+          ...worded(t, taken.f, labelCells ?? null),
+          { ...elementRange(t, taken.cache), text: `<${tagName(t, taken.cache)}>${pts(p, points.map((i) => (i === null ? null : (taken.texts[i] ?? null))))}</${tagName(t, taken.cache)}>` },
+        ]),
+  ];
+}
+
 const labelsIn = (t: XmlTokens, holders: readonly number[], code: string | undefined): XmlSplice[] =>
   code === undefined ? [] : labelFormatSplices(t, holders, code);
 
@@ -252,6 +284,8 @@ function newSeries(
     /** A colour for each point, and not for the series. */
     readonly points: boolean;
     readonly tags: Tags;
+    /** The looks of its template's points as they stand now; null where they stand as they did. */
+    readonly looks: ((own: readonly number[]) => readonly AtPlace[]) | null;
   },
 ): string {
   const { p } = x;
@@ -265,9 +299,11 @@ function newSeries(
   };
   const text = (k: number): string => {
     if (localName(tagName(t, k)) === "dLbls") return recolour(labelsAlike(t, tpl, k, x.labelFormat));
-    return recolour(raw(t, k));
+    return localName(tagName(t, k)) === "dPt" ? raw(t, k) : recolour(raw(t, k));
   };
-  const before = kids.filter((k, i) => keep(k) && (val < 0 || i < val)).map(text);
+  const own = kids.filter((k) => localName(tagName(t, k)) === "dPt");
+  const looks = x.looks === null || !x.points ? null : inPlaces(x.looks(own));
+  const before = kids.filter((k, i) => keep(k) && (val < 0 || i < val)).map((k) => (looks === null || !own.includes(k) ? text(k) : k === own[0] ? looks : ""));
   const after = kids.filter((k, i) => keep(k) && val >= 0 && i > val).map(text);
   return [
     `<${p}ser><${p}idx val="${n.idx}"/><${p}order val="${order}"/>`,
@@ -279,6 +315,32 @@ function newSeries(
     ...after,
     `</${p}ser>`,
   ].join("");
+}
+
+/** The c:order of `n` series, one after another, with none that a series has which a filter hides. */
+function freeOrders(t: XmlTokens, n: number): number[] {
+  const hidden = new Set(hiddenSeries(t).map((el) => valOf(t, el, "order")));
+  const out: number[] = [];
+  for (let order = 0; out.length < n; order++) if (!hidden.has(String(order))) out.push(order);
+  return out;
+}
+
+/** The chart's title as the cell it is read from says it now. */
+function titleSaid(t: XmlTokens, { title }: ChartRead, now: string | undefined): XmlSplice[] {
+  const v = title === null || now === undefined ? undefined : descendants(t, title.el, "v", CHART)[0];
+  return v === undefined ? [] : worded(t, v, now ?? null);
+}
+
+/** The legend's entries that somebody took out or gave a look, each by the place of its slice in a pie, else of its series. */
+function entriesMoved(t: XmlTokens, read: ChartRead, out: DataOut, slices: boolean): XmlSplice[] {
+  const entries = descendants(t, t.root, "legendEntry", CHART);
+  const [had, now] = [read.series.length, out.series.length];
+  const points = slices ? out.series.find((s) => s.points !== undefined)?.points : undefined;
+  const series = out.series.map((s) => s.from);
+  if (entries.length === 0 || (slices ? points === undefined : allStay(series, had))) return [];
+  // The trend lines stand after all the series.
+  const to = slices ? placeIn(points ?? []) : (was: number): number | null => (was < had ? placeIn(series)(was) : was - had + now);
+  return rewritten(t, entries, moved(t, entries, to));
 }
 
 /**
@@ -313,21 +375,30 @@ export function dataSplices(
   const first = onFirst(t, read);
   const splices = labelsIn(t, [...read.plots.map((q) => q.el), ...stays].filter((el) => first.has(el)), out.labelFormat);
   if (read.series[0]?.categories.kind === "number" && out.categories !== null && !numbered(out.categories)) splices.push(...namesAxisSplices(t, read));
+  splices.push(...titleSaid(t, read, out.title), ...entriesMoved(t, read, out, x.points));
   const plan = colourPlan(t, read, from, palette, { ...x, by: out.colours }, ground);
   const looks = [...(plan?.fresh ?? [])];
+  const pointed: Looks = (own, points) => [...moved(t, own, placeIn(points)), ...(x.points ? newPointLooks(t, own, points, x.a, ground) : [])];
+  const orders = freeOrders(t, out.series.length);
   const now: (number | string)[] = [];
   const fresh: { readonly text: string; readonly tpl: number }[] = [];
-  out.series.forEach((s, order) => {
+  out.series.forEach((s, k) => {
+    const order = orders[k] ?? k;
     const code = s.format ?? read.series[s.from ?? -1]?.values.formatCode ?? fc;
     const part = parts(x.p, read, out, s, code, tags);
     const el = s.from === null ? undefined : read.series[s.from]?.el;
     const n = el === undefined ? looks.shift() : undefined;
-    if (el !== undefined) splices.push(...rewriteKept(t, el, x.p, part, order, { s, fc: code, formatted: out.labelFormat !== undefined, tags }));
+    if (el !== undefined) splices.push(...rewriteKept(t, el, x.p, part, order, { s, fc: code, formatted: out.labelFormat !== undefined, tags }), ...atPoints(t, el, x.p, s, pointed));
     if (el !== undefined) now.push(el);
     if (n === undefined) return;
     // The labels it copies may be fixed in a format its neighbour has of its own.
     const like = read.series.find((r) => r.el === n.tpl)?.values.formatCode ?? fc;
-    const text = newSeries(t, n, part, order, { ...x, labelFormat: s.format ?? out.labelFormat ?? (like === fc ? undefined : fc) });
+    const { points } = s;
+    const text = newSeries(t, n, part, order, {
+      ...x,
+      labelFormat: s.format ?? out.labelFormat ?? (like === fc ? undefined : fc),
+      looks: points === undefined ? null : (own) => pointed(own, points),
+    });
     now.push(text);
     fresh.push({ text, tpl: n.tpl });
   });
