@@ -68,18 +68,27 @@ const TWICE = 2;
  * same place on each where the drawing gives its place, unless some page has it, its numbers aside, more than TWICE. A
  * line of numbers alone may still be a page number, however many of the body's there are.
  */
-export function bodyFlags(pages: readonly PageText[]): boolean[][] {
+export function bodyFlags(pages: readonly PageText[]): Flags {
+  const flags = FLAGS.get(pages) ?? flagsOf(pages);
+  FLAGS.set(pages, flags);
+  return flags;
+}
+type Flags = readonly (readonly boolean[])[];
+/** Those of the pages asked for before: each note on them asks for the same. */
+const FLAGS = new WeakMap<readonly PageText[], Flags>();
+
+function flagsOf(pages: readonly PageText[]): Flags {
+  const shapes = pages.map((p) => p.lines.map(shape));
   const at = new Map<string, { page: number; off: number | undefined }[]>();
   const offOf = (p: PageText, k: number): number | undefined => (p.feet?.[k] === undefined ? undefined : fromEdge(p, p.feet[k]));
   const rows = new Set<string>();
-  for (const p of pages) {
+  for (const own of shapes) {
     const counts = new Map<string, number>();
-    for (const s of p.lines.map(shape)) counts.set(s, (counts.get(s) ?? 0) + 1);
+    for (const s of own) counts.set(s, (counts.get(s) ?? 0) + 1);
     for (const [s, n] of counts) if (n > TWICE && /\p{L}/u.test(s)) rows.add(s);
   }
   pages.forEach((p, page) =>
-    p.lines.forEach((l, k) => {
-      const s = shape(l);
+    shapes[page]?.forEach((s, k) => {
       const list = at.get(s) ?? [];
       list.push({ page, off: offOf(p, k) });
       at.set(s, list);
@@ -88,13 +97,15 @@ export function bodyFlags(pages: readonly PageText[]): boolean[][] {
   const often = Math.max(2, Math.ceil(pages.length / 2));
   const repeats = (s: string, off: number | undefined): boolean => {
     if (rows.has(s)) return false;
-    const near = (at.get(s) ?? []).filter(
+    const all = at.get(s) ?? [];
+    if (all.length < often) return false;
+    const near = all.filter(
       (x) => off === undefined || x.off === undefined || Math.abs(x.off - off) <= SAME_PLACE,
     );
     return new Set(near.map((x) => x.page)).size >= often;
   };
-  return pages.map((p) =>
-    p.lines.map((l, k) => norm(l) !== "" && (pages.length < 2 || !repeats(shape(l), offOf(p, k)))),
+  return pages.map((p, page) =>
+    (shapes[page] ?? []).map((s, k) => s !== "" && (pages.length < 2 || !repeats(s, offOf(p, k)))),
   );
 }
 
@@ -293,13 +304,27 @@ export function bodyTexts(folder: string): string[] {
 }
 
 /** The folder's body lines, in order; none when the file has no folder. A {anchor}+ line goes on its line's row. */
-export function folderLines(folder: string): BodyLine[] {
+export function folderLines(folder: string): readonly BodyLine[] {
   const styles = join(folder, "styles.md");
   return bodyLinesIn(bodyTexts(folder), existsSync(styles) ? readFileSync(styles, "utf8") : "");
 }
 
+/** The lines read last, each with the texts they were read from: what a save says of its pages asks for them again and again. */
+let readLast: readonly { readonly from: readonly string[]; readonly lines: readonly BodyLine[] }[] = [];
+/** A save's folder as it was, as it is, and as it was opened. */
+const LAST = 3;
+
 /** The body lines of the folder's body files' texts, in their order; `styles`: styles.md's text. */
-export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
+export function bodyLinesIn(texts: readonly string[], styles = ""): readonly BodyLine[] {
+  const from = [styles, ...texts];
+  const had = readLast.find((r) => r.from.length === from.length && r.from.every((text, k) => text === from[k]));
+  if (had !== undefined) return had.lines;
+  const lines = linesIn(texts, styles);
+  readLast = [{ from, lines }, ...readLast].slice(0, LAST);
+  return lines;
+}
+
+function linesIn(texts: readonly string[], styles: string): BodyLine[] {
   const out: BodyLine[] = [];
   const rows = styleRows(styles);
   let table: RowOf | null = null;

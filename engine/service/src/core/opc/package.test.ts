@@ -106,6 +106,23 @@ describe("the package layer", () => {
     expect(packagePart(open(saved), DOC_PART)?.xml?.text).toBe(edited);
   });
 
+  test("the same bytes opened again are the document they opened as, and what differs is opened anew", () => {
+    const bytes = docx();
+    const doc = open(bytes);
+    expect(open(bytes.slice())).toBe(doc);
+    expect(openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet", "wordprocessing"])).toEqual({ ok: true, doc });
+    // Other limits, other kinds and other bytes of the same length each have an answer of their own.
+    expect(open(bytes, { ...DEFAULT_LIMITS, maxEntries: 9 })).not.toBe(doc);
+    expect(openPackage(bytes, { ...DEFAULT_LIMITS, maxEntries: 2 }).ok).toBe(false);
+    expect(openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]).ok).toBe(false);
+    const other = docx({ "word/document.xml": DOC.replace("Hello", "Jello") });
+    expect(packagePart(open(other), DOC_PART)?.xml?.text).toContain("Jello");
+    // The caller's own bytes, written over since, are not those the document was opened from.
+    bytes.fill(0);
+    expect(openPackage(bytes, DEFAULT_LIMITS).ok).toBe(false);
+    expect(packagePart(doc, DOC_PART)?.xml?.text).toBe(DOC);
+  });
+
   test("an empty folder entry is no part, and a save carries it as it was", () => {
     const bytes = docx({ "word/": new Uint8Array(0) });
     const doc = open(bytes);

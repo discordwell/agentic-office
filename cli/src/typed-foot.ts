@@ -66,6 +66,7 @@ export function typedFeet(lines: readonly BodyLine[]): Foot[] {
   const all = endings(lines);
   const count = new Map<string, number>();
   for (const f of all) count.set(shape(f.words), (count.get(shape(f.words)) ?? 0) + 1);
+  if ([...count.values()].every((n) => n < 2)) return all.filter((f) => f.number);
   const inside = new Map<string, number>();
   const ends = new Set(all.map((f) => f.at));
   for (const [at, l] of lines.entries())

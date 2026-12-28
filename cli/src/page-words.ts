@@ -39,6 +39,13 @@ interface Said {
 }
 
 const wordsIn = (text: string): string[] => norm(text).split(" ").filter((w) => w !== "");
+/** Each line's words of a page, worked out once: its edges, its body and what it draws are each told by them. */
+const ON_PAGE = new WeakMap<PageText, readonly (readonly string[])[]>();
+function wordsOn(p: PageText): readonly (readonly string[])[] {
+  const words = ON_PAGE.get(p) ?? p.lines.map(wordsIn);
+  ON_PAGE.set(p, words);
+  return words;
+}
 
 /** A header's or footer's words, each number one sign: a page number differs from page to page. */
 const shapeOf = (words: readonly string[]): string =>
@@ -76,10 +83,10 @@ function drawnBy(found: readonly Found[], margins: readonly string[]): Edge[] {
 /** Each page's first and last lines down the page, as long as they are words of a header or footer (`margins`). */
 function edgesOf(pages: readonly PageText[], margins: readonly string[]): Edge[] {
   return pages.flatMap((p, page) => {
-    const all = p.lines
-      .map((l, line): Found => {
+    const all = wordsOn(p)
+      .map((words, line): Found => {
         const foot = p.feet?.[line] ?? line / p.lines.length;
-        return { page, line, foot, off: fromEdge(p, foot), shape: shapeOf(wordsIn(l)) };
+        return { page, line, foot, off: fromEdge(p, foot), shape: shapeOf(words) };
       })
       .filter((f) => f.shape.trim() !== "")
       .sort((a, b) => a.foot - b.foot);
@@ -107,7 +114,7 @@ export function bodyOf(pages: readonly PageText[], margins: readonly string[]): 
     const more = had === undefined ? 1 : near(e) - near(had);
     if (had === undefined || more > 0 || (more === 0 && Math.abs(e.off) < Math.abs(had.off))) place.set(e.margin, e);
   }
-  const body = pages.map((p) => p.lines.map((l) => wordsIn(l).length > 0));
+  const body = pages.map((p) => wordsOn(p).map((words) => words.length > 0));
   for (const e of edges) {
     const at = place.get(e.margin);
     // A second line of one: not a number, as those of a list stand anywhere.
@@ -131,9 +138,7 @@ function drawnWords(
     ),
   );
   return pages.flatMap((p, page) => {
-    const own = p.lines.flatMap((l, line) =>
-      body[page]?.[line] === true ? [{ line, words: wordsIn(l) }] : [],
-    );
+    const own = wordsOn(p).flatMap((words, line) => (body[page]?.[line] === true ? [{ line, words }] : []));
     const head = page === 0 ? 0 : headLines(own.map((o) => o.words), heads);
     return own.flatMap((o, k) =>
       o.words.map((word) => ({ word, page, line: o.line, head: k < head })),
@@ -185,7 +190,8 @@ function placesOf(text: readonly Said[]): (key: string, from: number) => number 
 
 /** For each drawn word, the index of the folder word it is, or -1. Both run forward only. */
 function matched(drawn: readonly Drawn[], text: readonly Said[]): Int32Array {
-  const next = placesOf(text);
+  // Made where the two part first: most of a file's words are drawn as they stand in the folder.
+  let next: ReturnType<typeof placesOf> | null = null;
   const out = new Int32Array(drawn.length).fill(-1);
   for (let i = 0, j = 0; i < drawn.length && j < text.length; ) {
     if (drawn[i]?.word === text[j]?.word) {
@@ -193,6 +199,7 @@ function matched(drawn: readonly Drawn[], text: readonly Said[]): Int32Array {
       continue;
     }
     // The nearest place where both go on together, by the words passed over on either side.
+    next ??= placesOf(text);
     let best: { i: number; j: number; cost: number } | null = null;
     for (let a = 0; a < Math.min(PASSED, best?.cost ?? PASSED) && i + a < drawn.length; a++) {
       const to = next(keyAt(drawn, i + a), j);
@@ -211,6 +218,7 @@ function rowWords(
   text: readonly Said[],
   blocks: readonly Block[],
 ): void {
+  if (!found.includes(-1)) return;
   const taken = new Set(found);
   const free = new Map<number, number[]>();
   text.forEach((w, j) => {

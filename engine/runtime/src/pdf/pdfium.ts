@@ -38,6 +38,8 @@ export class PdfiumCallFailed extends Error {
 }
 
 export interface PdfiumEngine extends PdfEngine {
+  /** Starts the worker for a file still to come, which its first call would else wait for. */
+  start(): void;
   /** Ends the worker; a later call starts another. */
   close(): Promise<void>;
 }
@@ -49,6 +51,11 @@ interface Reads {
 }
 /** The files whose reads are kept: the versions one save reads, before it, with its words and with its pages. */
 const KEPT = 4;
+
+/** How long a worker may take to start: past it the first call starts another. */
+const START_MS = 10_000;
+/** No document's. */
+const NO_ID = 0;
 
 /** `read` asked once for each page; one that failed is asked again. */
 function once<T>(kept: Map<number, Promise<T>>, read: (page: number) => Promise<T>): (page: number) => Promise<T> {
@@ -76,6 +83,7 @@ export function pdfiumEngine(
     return reads;
   };
   return {
+    start: () => void host.call({ kind: "close", id: NO_ID }, START_MS),
     async open(bytes, deadlineMs) {
       const id = ++ids;
       const r = await host.call({ kind: "open", id, pdf: bytes }, deadlineMs);

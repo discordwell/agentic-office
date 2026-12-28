@@ -23,7 +23,7 @@ function isNew(p: Paths, base: ReadonlyMap<string, string>): boolean {
   const texts = [...base].flatMap(([path, text]) =>
     path === "body.md" || path.startsWith("body/") ? [text] : [],
   );
-  if (bodyLinesIn(texts).some((l) => l.words !== "")) return false;
+  if (bodyLinesIn(texts, base.get("styles.md")).some((l) => l.words !== "")) return false;
   writeAtomic(mark, "");
   return true;
 }
