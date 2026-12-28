@@ -9,6 +9,7 @@ import {
   cutSteps,
   foundIn,
   mainDocumentPart,
+  onNothing,
   partXml,
   pasteCut,
   readDocument,
@@ -209,7 +210,7 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   if ("ok" in here) return here;
   const lines = await joinedLines(base, theirs, here, options);
   if (!lines.ok) return lines;
-  let r: WordJoined = lines;
+  const r = lines;
   const notes = [...r.notes, ...here.notes];
   const as = (file: Uint8Array, hash: string, small: Uint8Array, stands: Standing, more: readonly Note[]): WordJoined => ({ ...r, file, cut: { file: small, places: placesOf(hash, stands) }, notes: [...notes, ...more] });
   if (r.file === here.file) return as(now, long.file.open.hash, here.file, here.stands, []);
@@ -248,11 +249,12 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   const more: Note[] = signatureNotes(long.file.doc, "`now`");
   if (outside > 0) more.push({ code: "numbers_renewed", line: null, said: `${outside === 1 ? "A line" : `${outside} lines`} of the whole file beside the cut named a number that is another one now, as of a clause or a caption, and ${outside === 1 ? "shows" : "show"} the new one.` });
   // A comment on more lines than the cut has goes from the small file with the one it had, and stays in the whole one.
-  if (r.changes.some((c) => c.kind === "uncommented") && commentsIn(made.doc) === commentsIn(long.file.doc)) r = { ...r, changes: r.changes.filter((c) => c.kind !== "uncommented") };
+  const stays = commentsIn(made.doc) === commentsIn(long.file.doc);
+  const told = (changes: readonly WordChange[], now: Standing): readonly WordChange[] => ofLines(changes, here.stands, now).filter((c) => !(stays && c.kind === "uncommented"));
   // The small file shows a number or a comment as the whole one has it now.
-  const again = inside > 0 || made.left || newly(is.file.doc, was.file.doc).length > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
-  if (again === null) return { ...as(made.bytes, hash, r.file, made.stands, more), changes: ofLines(r.changes, here.stands, made.stands) };
+  const again = inside > 0 || made.left || onNothing(is.file.doc) > onNothing(was.file.doc) || newly(is.file.doc, was.file.doc).length > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
+  if (again === null) return { ...as(made.bytes, hash, r.file, made.stands, more), changes: told(r.changes, made.stands) };
   const into = await compareWord(here.file, again.file);
   const known = into.ok ? into.changes : r.changes;
-  return { ...as(made.bytes, hash, again.file, again.stands, more), changes: ofLines(known, here.stands, again.stands) };
+  return { ...as(made.bytes, hash, again.file, again.stands, more), changes: told(known, again.stands) };
 }

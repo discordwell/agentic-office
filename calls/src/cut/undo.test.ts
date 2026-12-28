@@ -200,6 +200,15 @@ test("a comment that reaches beyond the cut is answered, settled, taken off or l
   }
 });
 
+test("a comment on a line whose words were all deleted is on them again when they come back", async () => {
+  const file = word(para(run("One.")) + para(commented(1, run("Two."))) + para(run("Three.")), { comments: { 1: "Is this right?" } });
+  const base = await cutOf(file, "Two.");
+  const out = await joined({ base, theirs: swap(base.file, run("Two."), ""), now: file });
+  expect(await texts(out.file)).toEqual(["One.", "", "Three."]);
+  const back = await joined({ base: asKept(out.cut), theirs: base.file, now: out.file });
+  expect(await remarksOf(back.file)).toEqual(["Is this right? | Two. | "]);
+});
+
 test("a file that came with half a mark is still joined with, and a whole one is told from it", async () => {
   const [first = ""] = commented(1, "|").split("|");
   const file = word(para(first + run("One.")) + para('<w:bookmarkEnd w:id="7"/>' + run("Two.")) + para(run("Three.")), { comments: { 1: "Is this right?" } });

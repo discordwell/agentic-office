@@ -552,7 +552,7 @@ class Story {
 
   /** What the cut wrote its own way among a paragraph's properties, its list or its section's, as the long file has it. */
   private kept(was: number, now: number, own: number): XmlSplice[] {
-    const { c, j, n } = this;
+    const { c, j, n, brings } = this;
     if (c.name[was] !== "w:p") return [];
     const [a, b, d] = [child(c, was, "w:pPr"), child(j, now, "w:pPr"), child(n, own, "w:pPr")];
     const out: XmlSplice[] = [];
@@ -567,6 +567,16 @@ class Story {
     const inWas = (at: number): boolean => was < at && at < endOf(c, was);
     // A comment that begins here and whose mark goes with another line begins here still.
     for (const start of placesOf(c, "w:commentRangeStart")) if (inWas(start) && this.isLeft(attr(c, start, "w", "id"))) out.push({ from: first, to: first, text: markupOf(c, start) });
+    // One whose mark alone came with the words is on them as in the file that brings them.
+    for (const mark of placesOf(j, "w:commentReference")) {
+      const id = attr(j, mark, "w", "id");
+      const has = (n: Named, name: string): number | undefined => placesOf(n, name).find((at) => attr(n, at, "w", "id") === id);
+      if (!(now < mark && mark < endOf(j, now)) || brings === undefined || wordsOf(j, now) === "" || ["w:commentRangeStart", "w:commentRangeEnd"].some((name) => has(j, name) !== undefined)) continue;
+      const [from, to] = [has(brings, "w:commentRangeStart"), has(brings, "w:commentRangeEnd")];
+      if (from === undefined || to === undefined || !placesOf(brings, "w:t").some((at) => from < at && at < to)) continue;
+      const end = j.t.start[j.t.parent[mark] ?? mark] ?? last;
+      out.push({ from: first, to: first, text: markupOf(brings, from) }, { from: end, to: end, text: markupOf(brings, to) });
+    }
     // So does a bookmark that no line has any more, as when nothing is left of this one's words.
     for (const [name, at] of [["w:bookmarkStart", first], ["w:bookmarkEnd", last]] as const)
       for (const mark of placesOf(c, name)) if (inWas(mark) && !placesOf(j, name).some((x) => attr(j, x, "w", "id") === attr(c, mark, "w", "id") && isInLine(j, x))) out.push({ from: at, to: at, text: markupOf(c, mark) });
