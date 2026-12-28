@@ -395,12 +395,15 @@ class Joiner {
       const isLed = c.now?.formula == null ? null : ledFormula(c.now.formula.stored, t.now.key, routes.theirs);
       const from = spot(t.now.key, c.is.row, c.is.col);
       let stored = isLed?.text ?? null;
-      const its_ = its?.now;
-      if (its !== undefined) {
+      // Rows that `now` put in at an end of what the formula reads are read by it too, where it had it as it was.
+      const [r, k] = [n.map.rows.to(c.was.row), n.map.cols.to(c.was.col)];
+      const its_ = its === undefined ? (r === null || k === null ? undefined : n.now.cells.get(r, k)) : its.now;
+      if (its !== undefined || (isLed !== null && its_?.formula != null)) {
         const had = c.old?.formula == null ? null : ledFormula(c.old.formula.stored, t.old.key, routes.base);
         const other = its_?.formula == null ? null : ledFormula(its_.formula.stored, n.now.key, routes.now);
         const [mine, others] = had === null || isLed === null || other === null ? [null, null] : [growthsOf(had, isLed), growthsOf(had, other)];
         if (isLed !== null && others !== null) stored = grown(isLed, others);
+        else if (its === undefined) stored = isLed?.text ?? null;
         else if (other !== null && mine !== null) stored = grown(other, mine);
         // One side's formula only went along with its lines, and the other wrote something else there.
         else if (c.grew !== null) continue;

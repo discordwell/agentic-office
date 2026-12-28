@@ -317,21 +317,22 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
   if (old === now) return still;
   const cells = old.reduce((n, l) => n + l.at.length, 0);
   const counts = countingIn(old, now);
-  const plain = costOf(old, had, has, UNMOVED, UNMOVED, counts);
-  let best: { cost: number; map: SheetMap } = { cost: plain, map: still };
-  if (plain === 0) return best.map;
-  const offer = (rows: AxisMap, cols: AxisMap): void => {
-    const cost = costOf(old, had, has, rows, cols, counts);
-    if (cost < best.cost) best = { cost, map: { rows, cols } };
+  let best: { cost: number; map: SheetMap } = { cost: Infinity, map: still };
+  const offer = (read: SheetMap): void => {
+    const map = apart(read, had, has);
+    const cost = costOf(old, had, has, map.rows, map.cols, counts);
+    if (cost < best.cost) best = { cost, map };
   };
+  offer(still);
+  if (best.cost === 0) return still;
   const byRows = (cols: AxisMap): AxisMap => {
     const pairs = pairLines(through(old, cols), ofOld(now, cols));
     const rows = filledIn(new Map(pairs), had, has, MAX_ROWS);
-    offer(rows, cols);
+    offer({ rows, cols });
     if (rows.reordered.length > 0) {
       const all = [...pairs].sort((a, b) => a[0] - b[0]);
       const keep = rising(all.map(([, to]) => to));
-      offer(filledIn(new Map(all.filter((_, k) => keep.has(k))), had, has, MAX_ROWS), cols);
+      offer({ rows: filledIn(new Map(all.filter((_, k) => keep.has(k))), had, has, MAX_ROWS), cols });
     }
     return rows;
   };
@@ -341,7 +342,7 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
       const cols = pairCols(old, now, by);
       if (!cols.same) byRows(cols);
     }
-  return apart(best.map, had, has);
+  return best.map;
 }
 
 /**
