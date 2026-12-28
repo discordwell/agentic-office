@@ -708,12 +708,13 @@ empties a field. A number is written with the marks that the field itself writes
 ```js
 const author = "Ann Teal";
 const filled = await change(file, [{ field: "boat.name", value: "Heron" }, { field: "insured", value: true }], { author });
-for (const c of filled.changes) console.log(c.field, c.now, c.followed ? "(follows)" : "");
-// boat.name Boat [required]: Heron
-// insured Insured: checked
+for (const c of filled.changes) console.log(c.field, "|", c.now, "|", c.holds.value, c.followed ? "(follows)" : "");
+// boat.name | Boat [required]: Heron | Heron
+// insured | Insured: checked | true
 ```
 
-Each field is drawn as every viewer shows it, in the form's own typeface, or in one that comes with ao where that lacks a
+`was` and `now` are the field's whole line, and `held` and `holds` what it held and holds alone, as data in `value` and as
+the field shows it in `shown`. Each field is drawn as every viewer shows it, in the form's own typeface, or in one that comes with ao where that lacks a
 letter. A sum that the form works out by itself follows; one that only a script knows is named in a note,
 `not_worked_out`, as no script is run.
 
@@ -1000,7 +1001,9 @@ that was taken out of `now` while somebody wrote on it in `theirs` comes back wi
 Only the pages that differ are read.
 
 An older copy may still have words that were blacked out since. Nothing of `theirs` comes over that says what stood under
-the black of `now`, as the older copy has it. `never` keeps other words out too:
+the black of `now`, as the older copy has it: a short text as a whole, a longer one by its names and figures and by any
+four words of it together, and nothing that stood there itself. A page comes over whole, so it stays out where anything on
+it says the words. `never` keeps other words out too, however they are spelt:
 `join(files, { author, never: { words: ["Karl Wren"] } })`. A note, `kept_out`, says on which page something stayed out.
 The words themselves stand nowhere in the answer, as whoever reads it may be the one who is not to see them: its changes,
 clashes and notes have `…` in their place.

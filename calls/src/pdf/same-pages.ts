@@ -26,6 +26,8 @@ export interface PagesPaired {
   readonly moved: ReadonlySet<number>;
   /** The black boxes that pages of the new file have, by their place from 0, and the old ones had not. */
   readonly black?: ReadonlyMap<number, readonly Box[]>;
+  /** The black boxes that the old ones had, and these pages have not. */
+  readonly bared?: ReadonlyMap<number, readonly Box[]>;
 }
 
 /** Every page is the one that it was, and prints what it printed. */
@@ -42,15 +44,16 @@ export function withBlack(pages: PagesPaired, old: Read, now: Read): PagesPaired
     const drawn = [...(read.model.pages[i ?? -1]?.darkBoxes ?? []).map((b) => b.rect), ...(node === undefined ? [] : blackDrawn(read.doc, node))];
     return drawn.map((r) => [r.x0, r.top, r.x1 - r.x0, r.bottom - r.top] as const);
   };
-  const black = new Map(
-    pages.was.flatMap((i, j) => {
-      if (pages.alike.has(j)) return [];
-      const had = boxes(old, i);
-      const fresh = boxes(now, j).filter((b) => !had.some((h) => h.every((v, n) => Math.abs(v - (b[n] ?? 0)) < 0.5)));
-      return fresh.length === 0 ? [] : [[j, fresh] as const];
-    }),
-  );
-  return { ...pages, black };
+  /** By the place of the pages from 0, the boxes that one of the two states has and the other has not. */
+  const alone = (of: (i: number | null, j: number) => readonly [has: Box[], other: Box[]]): Map<number, Box[]> =>
+    new Map(pages.was.flatMap((i, j) => {
+      const [has, other] = pages.alike.has(j) ? [[], []] : of(i, j);
+      const only = has.filter((b) => !other.some((h) => h.every((v, n) => Math.abs(v - (b[n] ?? 0)) < 0.5)));
+      return only.length === 0 ? [] : [[j, only] as const];
+    }));
+  const black = alone((i, j) => [boxes(now, j), boxes(old, i)]);
+  const bared = alone((i, j) => [boxes(old, i), boxes(now, j)]);
+  return { ...pages, black, bared };
 }
 
 /** So much of a stream tells it from another, beside its length. */
