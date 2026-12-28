@@ -403,7 +403,7 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 
 #### What changed between two files, and two versions made into one
 
-The types of `compare` and `join` are there to write against; the two calls themselves come next.
+The types of `compare` and `join` are there to write against. `compare` works for workbooks; the rest comes next.
 
 ```js
 import { compare, join } from "agentic-office/calls";
@@ -427,25 +427,32 @@ list. `join` puts what `theirs` did to `base` onto `now`. Where both changed one
 the same words `now` stands, or `theirs` with `prefer: "theirs"`, and `clashes` has the texts of all three. `differs`
 says what a program that shows `theirs` has to change to show the file given back.
 
-Of a workbook, rows and columns are told by what stands in them. A person sorts a list, puts a row in and corrects a fee,
-while a script fills in another column: the fee and the script's figures both stand, each on its row.
+##### Two workbooks
+
+`compare` works for workbooks; `join` comes next, and its types stand. Rows and columns are told by what stands in them,
+not by their numbers. Here a person sorted a list by its fees, put a row in and corrected a fee:
 
 ```js
 const seen = await compare(base, theirs); // both hold the list "Hires"
-for (const c of seen.changes) console.log(c.kind, c.oldLine, c.line, c.now);
-// moved Hires!2:5 Hires!2:6 sort rows 2 to 6 by D descending
-// added null Hires!4:4 4 | Gig 7 | 2027-04-08 | 2 | 28 | → 56
-// text Hires!D3 Hires!D5 D5: 24
-// text Hires!E3 Hires!E5 E5: =C5*D5 → 72, and `followed`: its formula is the one it had
+if (!seen.ok) throw new Error(seen.refused[0].said);
 
-seen.moved; // [{ sheet: "Hires", axis: "rows", from: 2, count: 1, to: 3 }, …], where each row went
-const both = await join({ base, theirs, now }, { author: "Ann Teal" });
+for (const c of seen.changes) console.log(c.kind, c.oldLine, c.line, c.now, c.followed ? "(follows)" : "");
+// moved Hires!2:4 Hires!2:5 sort rows 2 to 5 by D descending
+// added null Hires!3:3 3 | Gig 7 | 8 Apr | 2 | 28 | → 56
+// text Hires!D2 Hires!D5 D5: 24
+// text Hires!E2 Hires!E5 E5: =C5*D5 → 72 (follows)
+
+seen.moved[0]; // { sheet: "Hires", axis: "rows", from: 2, count: 1, to: 5 }
 ```
 
-`moved` is for a program that keeps places in a workbook, as notes beside it: with `to: null`, the row is gone. In `join`
-the same cell changed on both sides is a clash, and stands as `prefer` says; a formula goes with its row and is worked
-out again. `forTheirs` has what somebody who has `theirs` open must still take in, cell by cell. The two calls for
-workbooks come next; until then their types stand.
+A sorted list is one change. A cell that only stands elsewhere since rows went in above it is none, and `followed` is on
+a cell whose formula is the one it was, with another value. `moved` is for a program that keeps places in a workbook, as
+notes beside it: it says where each row, column and sheet of the older file is in the newer one, with `to: null` for one
+that is gone.
+
+What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
+last digit. Two things of such a program are in `notes`: `values_gone`, where it wrote no formula's value, and
+`worked_out_elsewise`, where results differ though nothing they read does.
 
 ### What else it uses
 

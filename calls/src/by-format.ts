@@ -1,5 +1,7 @@
 // read and change: a file's format found from its bytes, and that format's own two calls.
 import { DEFAULT_LIMITS, kindOfBytes } from "@agentic-office/service/core";
+import { compareBooks } from "./book/compare.ts";
+import type { BookCompared } from "./book/types.ts";
 import { changeWord } from "./change.ts";
 import { readWord } from "./read.ts";
 import type { Changed, ChangeOptions, Edit, Format, Reading, ReadOptions, Refused } from "./types.ts";
@@ -23,6 +25,15 @@ function formatOf(file: Uint8Array): Format | null {
   return isPdf(file) ? "pdf" : null;
 }
 const callsOf = (file: Uint8Array): Calls => SERVED[formatOf(file) ?? "word"] ?? WORD;
+
+const notServed = (said: string): Refused => ({ ok: false, refused: [{ edit: null, code: "format_not_served", said }] });
+
+/** What two files differ in, whoever made one of the other. */
+export async function compare(old: Uint8Array, now: Uint8Array): Promise<BookCompared | Refused> {
+  const [a, b] = [formatOf(old), formatOf(now)];
+  if (a !== b) return notServed("The two files are of different formats: compare takes two versions of one file.");
+  return a === "workbook" ? compareBooks(old, now) : notServed("Two workbooks are compared here, and no other format yet.");
+}
 
 /** A file's lines, in the order its folder has them, and its facts. */
 export async function read(file: Uint8Array, options: ReadOptions = {}): Promise<Reading | Refused> {
