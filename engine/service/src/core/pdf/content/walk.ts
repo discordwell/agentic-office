@@ -43,6 +43,8 @@ export interface TextState {
   readonly leading: number;
   readonly rise: number;
   readonly mode: number;
+  /** What is painted is filled or drawn with a tile that has a content of its own. */
+  readonly tiled?: boolean;
 }
 
 /** A form XObject drawn, by the name its Do gives and where that operator stands in the content that draws it. */
@@ -92,6 +94,15 @@ export interface Mark {
   readonly resources: PdfValue | null;
 }
 
+/** A picture drawn over the unit square of `ctm`: an XObject's, or one that stands in the content itself. */
+export interface ImageDrawn extends Placed {
+  readonly ref: ObjRef | null;
+  readonly name: string | null;
+  readonly ctm: Matrix;
+  /** The resources of the content it is drawn by. */
+  readonly resources: PdfValue | null;
+}
+
 export interface Visitor {
   show(s: Show): void;
   mark(m: Mark): void;
@@ -99,6 +110,11 @@ export interface Visitor {
   paint(): void;
   /** A path painted or set as the clip, whole. */
   path?(p: PathDrawn): void;
+  image?(i: ImageDrawn): void;
+  /** What is drawn from here on shows as far as a form lets it, whose own content is drawn under `ctm`. */
+  masked?(form: PdfValue, ctm: Matrix): void;
+  /** A form XObject or another part of the content that is drawn and cannot be walked. */
+  unread?(): void;
   /** Whether to walk into a form XObject the content draws. */
   enters(): boolean;
 }
@@ -117,6 +133,8 @@ interface Walk {
 
 const PATHS = new Set(["f", "F", "f*", "B", "B*", "b", "b*", "S", "s"]);
 const PAINT = new Set([...PATHS, "sh", "EI"]);
+/** The operators that set a colour. */
+const COLOURS = new Set(["g", "G", "rg", "RG", "k", "K", "cs", "CS", "sc", "SC", "scn", "SCN"]);
 /** Form XObjects drawn in one another, past which a file draws itself. */
 const DEEP = 8;
 
@@ -168,7 +186,7 @@ function glyphsOf(s: TextState, parts: readonly Token[]): { glyphs: Glyph[]; wid
 }
 
 /** An operator's place: the content it is in and its bytes there, its operands' included. */
-interface Placed {
+export interface Placed {
   readonly in: Drawer;
   readonly at: number;
   readonly end: number;
@@ -232,9 +250,13 @@ function boxThrough(m: Matrix, [x0, y0, x1, y1]: Box): Box {
 /** An XObject drawn: a form's content under its matrix with its own resources, and nothing it sets outlasting it. */
 function draw(w: Walk, name: string, where: Placed, depth: number): void {
   const entry = dictOf(at(w.doc, w.resources, "XObject"))?.get(name) ?? null;
-  if (nameOf(at(w.doc, entry, "Subtype")) !== "Form") return w.to.paint();
+  if (nameOf(at(w.doc, entry, "Subtype")) !== "Form") {
+    if (entry !== null) w.to.image?.({ ...where, ref: entry.t === "ref" ? entry.v : null, name, ctm: w.state.ctm, resources: w.resources });
+    return w.to.paint();
+  }
   const data = entry?.t === "ref" && w.doc.get(entry.v)?.t === "stream" ? w.doc.decoded(entry.v) : null;
-  if (entry?.t !== "ref" || !(data instanceof Uint8Array) || depth >= DEEP || !w.to.enters()) return;
+  if (entry?.t !== "ref" || !(data instanceof Uint8Array) || depth >= DEEP) return w.to.unread?.();
+  if (!w.to.enters()) return;
   const outer = { ...w };
   const own = at(w.doc, entry, "Resources");
   if (own !== null) [w.resources, w.fonts] = [own, fontsOf(w.doc, own)];
@@ -252,8 +274,19 @@ function draw(w: Walk, name: string, where: Placed, depth: number): void {
 
 function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, depth: number): void {
   const path = w.path.hears(op, ops, where, w.state.ctm, PATHS.has(op));
-  if (path !== null) w.to.path?.(path);
+  if (path !== null) w.to.path?.(w.state.tiled === true ? { ...path, tiled: true } : path);
+  if (COLOURS.has(op)) {
+    const name = ops.at(-1);
+    const tile = name?.t === "name" ? at(w.doc, dictOf(at(w.doc, w.resources, "Pattern"))?.get(nameRead(name.v)) ?? null, "PatternType") : null;
+    w.state = { ...w.state, tiled: tile?.t === "num" && tile.v === 1 };
+  }
   if (path?.clips === true) w.state = { ...w.state, clip: meet(w.state.clip, path.box) };
+  if (op === "gs" && w.to.masked !== undefined) {
+    const name = ops.at(-1);
+    const mask = name?.t === "name" ? at(w.doc, dictOf(at(w.doc, w.resources, "ExtGState"))?.get(nameRead(name.v)) ?? null, "SMask") : null;
+    const form = dictOf(mask)?.get("G");
+    if (form !== undefined) w.to.masked(form, w.state.ctm);
+  }
   if (op === "q") w.saved.push(w.state);
   else if (op === "Q") w.state = w.saved.pop() ?? w.state;
   else if (op === "cm" && ops.length === 6)
@@ -261,7 +294,10 @@ function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, dept
   else if (op === "Do") {
     const name = ops.at(-1);
     if (name?.t === "name") draw(w, nameRead(name.v), where, depth);
-  } else if (PAINT.has(op)) w.to.paint();
+  } else if (PAINT.has(op)) {
+    if (op === "EI") w.to.image?.({ ...where, ref: null, name: null, ctm: w.state.ctm, resources: w.resources });
+    w.to.paint();
+  }
   else if (op === "BMC" || op === "BDC" || op === "EMC")
     w.to.mark({ op, ...where, operands: ops, resources: w.resources });
   else if (op === "Tj" || op === "TJ" || op === "'" || op === '"') showOp(w, op, ops, where);
@@ -270,12 +306,15 @@ function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, dept
 
 function content(w: Walk, data: Uint8Array, by: Drawer, depth: number): void {
   let ops: PlacedToken[] = [];
+  // A picture that stands in the content begins at its BI.
+  let inline: number | null = null;
   for (const t of placedTokens(data)) {
     if (t.token.t !== "op") {
       ops.push(t);
       continue;
     }
-    const where = { in: by, at: ops[0]?.at ?? t.at, end: t.end };
+    if (t.token.v === "BI") inline = t.at;
+    const where = { in: by, at: t.token.v === "EI" && inline !== null ? inline : (ops[0]?.at ?? t.at), end: t.end };
     operate(w, t.token.v, ops.map((o) => o.token), where, depth);
     ops = [];
   }
@@ -304,4 +343,5 @@ export function walkContent(
   const w: Walk = { doc, to, resources, fonts, state, saved: [], tm: IDENTITY, tlm: IDENTITY, path: new PathWalk() };
   for (const [stream, d] of data.entries())
     if (d instanceof Uint8Array) content(w, d, { stream }, 0);
+    else to.unread?.();
 }

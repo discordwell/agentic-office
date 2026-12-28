@@ -44,8 +44,27 @@ const words = (l: PdfWords): string => l.text.replace(/^# /u, "");
 /** Words without what parts them as lines, rows or cells. */
 const bare = (text: string): string => text.replace(/ [|\u00b7] |\s+/gu, "");
 
+/** Whether a text is another one with some of its letters gone. */
+function leaves(all: string, some: string): boolean {
+  let k = 0;
+  for (const ch of all) if (ch === some[k]) k++;
+  return k === some.length;
+}
+
 /** The words of one page in two states: a line is the one that says the same, or else the one that stood in its place. */
-function wordsOf(was: readonly PdfWords[], now: readonly PdfWords[]): Pair[] {
+function wordsOf(was: readonly PdfWords[], now: readonly PdfWords[], black: readonly Box[]): Pair[] {
+  // What is left of a line beside the black in it is one line, however far apart its words stand now.
+  const cut = was.filter((w) => black.some((b) => over(w.box, b) > 0.1) && !now.some((n) => words(n) === words(w)));
+  if (cut.length > 0) {
+    const rest = new Set(now);
+    const left = cut.map((w): Pair => {
+      const parts = now.filter((n) => rest.has(n) && over(n.box, w.box) >= 0.5 && leaves(bare(words(w)), bare(words(n))));
+      for (const p of parts) rest.delete(p);
+      const [first] = parts;
+      return [w, first === undefined ? null : { ...first, text: parts.map((p) => p.text).join(" ") }];
+    });
+    return [...left, ...wordsOf(was.filter((w) => !cut.includes(w)), now.filter((n) => rest.has(n)), [])];
+  }
   const pairs = byKey(was, now, words);
   const gone = pairs.flatMap(([w, n]) => (n === null && w?.part === "words" ? [w] : []));
   const instead = new Map<PdfLine, PdfWords>();
@@ -129,7 +148,7 @@ export function pairsOf(was: readonly PdfLine[], now: readonly PdfLine[], pages:
   return [
     ...pages.was.flatMap((i, j) => {
       const [olds, news] = [oldWords.get(i ?? -1) ?? [], newWords.get(j) ?? []];
-      if (!pages.alike.has(j)) return i === null ? [] : wordsOf(olds, news);
+      if (!pages.alike.has(j)) return i === null ? [] : wordsOf(olds, news, pages.black?.get(j) ?? []);
       // One of the two may not have been read.
       return olds.length === news.length ? olds.map((l, k): Pair => [l, news[k] ?? null]) : [];
     }),
@@ -184,6 +203,8 @@ interface Places {
   readonly pages: PagesPaired;
   readonly was: readonly PdfPage[];
   readonly now: readonly PdfPage[];
+  /** Pages with black on them that no printed line lost words to, from 0. */
+  readonly blackAlone: ReadonlySet<number>;
 }
 function stands(was: PdfLine, now: PdfLine, { pages, was: olds, now: news }: Places): boolean {
   if (now.part === "pages") return !pages.moved.has(now.page - 1);
@@ -197,9 +218,14 @@ function stands(was: PdfLine, now: PdfLine, { pages, was: olds, now: news }: Pla
   return samePlace(unturned(was.box, from), unturned(now.box, to), upright ? Math.max(now.box[2], now.box[3]) : 0);
 }
 
+/** Whether black lies now where a printed line stood. */
+const isBlack = (was: PdfLine, { pages }: Places): boolean =>
+  was.part === "words" && (pages.black?.get(pages.was.indexOf(was.page - 1)) ?? []).some((b) => over(was.box, b) > 0.1);
+
 /** What became of a line that is in both files; null where it is as it was. */
 function kindOf(was: PdfLine, now: PdfLine, places: Places): PdfChange["kind"] | null {
-  if (!same(says(was), says(now))) return "text";
+  if (now.part === "pages" && places.blackAlone.has(now.page - 1)) return "blacked_out";
+  if (!same(says(was), says(now))) return isBlack(was, places) ? "blacked_out" : "text";
   if (!stands(was, now, places)) return "moved";
   return same(looks(was), looks(now)) ? null : "format";
 }
@@ -208,7 +234,7 @@ function kindOf(was: PdfLine, now: PdfLine, places: Places): PdfChange["kind"] |
 function changeOf([was, now]: Pair, places: Places): Omit<PdfChange, "id"> | null {
   const line = now ?? was;
   if (line === null) return null;
-  const kind = was === null ? "added" : now === null ? "removed" : kindOf(was, now, places);
+  const kind = was === null ? "added" : now === null ? (isBlack(was, places) ? "blacked_out" : "removed") : kindOf(was, now, places);
   if (kind === null) return null;
   const moved = was !== null && now !== null && !stands(was, now, places);
   return {
@@ -226,7 +252,11 @@ function changeOf([was, now]: Pair, places: Places): Omit<PdfChange, "id"> | nul
 
 /** The changes from one state of a file to another, in the order of the pages, each with the pair it is of. */
 export function changesOf(was: readonly PdfLine[], now: readonly PdfLine[], pages: PagesPaired, pairs: readonly Pair[] = pairsOf(was, now, pages)): { readonly change: PdfChange; readonly pair: Pair }[] {
-  const places = { pages, was: partOf(was, "pages"), now: partOf(now, "pages") };
+  // Black that no printed line lost words to is told of its page.
+  const lost = (j: number, boxes: readonly Box[]): boolean =>
+    pairs.some(([w, n]) => w?.part === "words" && w.page - 1 === pages.was[j] && (n === null || says(w) !== says(n)) && boxes.some((b) => over(w.box, b) > 0.1));
+  const blackAlone = new Set([...(pages.black ?? [])].flatMap(([j, boxes]) => (lost(j, boxes) ? [] : [j])));
+  const places = { pages, was: partOf(was, "pages"), now: partOf(now, "pages"), blackAlone };
   const at = (l: PdfLine | null): readonly number[] => [l?.page ?? 0, l?.box?.[1] ?? 0, l?.box?.[0] ?? 0];
   const before = (a: readonly number[], b: readonly number[]): number => a.map((v, i) => v - (b[i] ?? 0)).find((d) => d !== 0) ?? 0;
   const found = pairs

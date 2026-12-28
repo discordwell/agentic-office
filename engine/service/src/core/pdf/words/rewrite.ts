@@ -108,3 +108,30 @@ export function rewritten(s: Show, change: ShowChange): string {
   out.push(line.written());
   return out.filter((x) => x !== "").join(" ");
 }
+
+/** The operator without some of its glyphs, all it holds besides as it stands: a gap as wide as they were in their place. */
+export function thinned(s: Show, gone: ReadonlySet<number>): string {
+  const { font, size, scale } = s.state;
+  if (font === null) throw new Error("a show operator with no font is not written again");
+  const per = size * scale;
+  const items: string[] = [];
+  let run: number[] = [];
+  const flush = (): void => {
+    if (run.length > 0) items.push(`<${run.map((c) => hex(c, font.twoByte ? 4 : 2)).join("")}>`);
+    run = [];
+  };
+  s.parts.forEach((part, p) => {
+    if (part.t === "num") {
+      flush();
+      items.push(exact(part.v));
+    }
+    s.glyphs.forEach((g, k) => {
+      if (g.part !== p) return;
+      if (!gone.has(k)) return void run.push(g.code);
+      flush();
+      if (per !== 0) items.push(exact((-g.w * 1000) / per));
+    });
+    flush();
+  });
+  return [...before(s), `[${items.join(" ")}] TJ`].join(" ");
+}

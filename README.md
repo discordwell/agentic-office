@@ -410,10 +410,7 @@ With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or 
 
 ##### PDFs
 
-`read` serves PDFs, and `change` serves the fields of their forms, what lies on their pages (marks, and words, ticks and
-pictures put at a place), the pages themselves, lines that run over many of them and the words they print. The edits that
-black something out are the shape of what it will take: until a version serves them, they are refused with the code
-`not_served`.
+A PDF has pages and places, so its lines and its edits say where on a page they are.
 
 ```js
 const file = await readFile("mooring.pdf");
@@ -502,12 +499,17 @@ No word of a PDF moves to another line, so a text that has no room where the old
 how many characters fit. What stands under a new line goes down for it where the page has room. A page that is a scan
 stays as it is: `{ page, at, text }` puts words over it.
 
-Words are blacked out for good: what is under the black is taken out of the file, and so are its copies in the
-properties, the attached files and the text a search finds. Where that cannot be shown, the call is refused:
+Words are blacked out for good, wherever the pages have them or on one page alone, and so is what stands under a box:
 
 ```js
 await change(file, [{ blackOut: "Karl Wren" }, { blackOut: [[72, 300, 180, 14]], page: 2 }], { author });
 ```
+
+The letters, the drawings and the pixels of pictures under the black are taken out of the file, seen or not, with the
+marks and fields there and what those held. Copies of the words go from the properties, the bookmarks and what is read
+aloud; attached files go as a whole, as any of them may hold one, and `notes` says so. Then the file is read again, and is
+given back only if nothing of it is left. Otherwise the call is refused as `not_provable`, with where it is and, for a
+drawing that goes on past the box, the box that takes it. A scan has no words to look for: black out a box on it.
 
 A signed file takes what its signatures allow, written after the signed bytes, which stay as they were. An edit that would
 break a signature is refused, unless the call has `breakSignature: true`. `written` in the answer says how the file was
@@ -593,7 +595,9 @@ one.differs.map((c) => c.slide); // [3, 7], the slides the person's program has 
 
 Of a PDF, a form that a person has half filled and a script has filled in elsewhere has both, two people's marks both stand,
 and one mark that one moved and the other worded otherwise is moved and has the new words. A field, a mark or a line that
-both changed, each its own way, is a clash. Only the pages that differ are read.
+both changed, each its own way, is a clash. Only the pages that differ are read. An older copy may still have words that
+were blacked out since: `join(files, { author, never: { words: ["Karl Wren"] } })` lets nothing of `theirs` over that
+says them.
 
 What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
 figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.
