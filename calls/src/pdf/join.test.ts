@@ -1,6 +1,7 @@
 // Two people's changes of one PDF made into one file, and one change taken back later.
 import { expect, test } from "vitest";
 import { compare, join, origin, type JoinOptions, type PdfJoined } from "../index.ts";
+import { wordsLost } from "./counted.ts";
 import { changed, NOW, part, reading } from "./testing/calls.ts";
 import { pdf, textField } from "./testing/pdf.ts";
 
@@ -170,4 +171,12 @@ test("the version that a file was made from is told by its bytes, or by what is 
   // Pages put in another order write the file whole.
   const anew = (await changed(two, [{ pages: [2, 1] }])).file;
   expect(await origin(anew, [BASE, two, three])).toEqual({ ok: true, format: "pdf", index: 1, sure: true });
+});
+
+test("a word that would be lost without anybody hearing of it is counted", () => {
+  const put = (now: string, was: string | null = null): { part: "words"; was: string | null; now: string } => ({ part: "words", was, now });
+  const did = [put("The boat is moored at the south berth.", "The boat is moored at the north berth."), put("Two keys")];
+  expect(wordsLost(did, [], [put("The boat is moored at the south berth.", "The boat is moored at the north berth.")], [])).toEqual(["Two", "keys"]);
+  expect(wordsLost(did, [put("Two keys")], did.slice(0, 1), [])).toEqual([]);
+  expect(wordsLost(did, [], did.slice(0, 1), ["Two keys"])).toEqual([]);
 });

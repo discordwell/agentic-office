@@ -9,6 +9,7 @@ import { between, comparePdf, isAnother, statesOf, type State } from "./between.
 import { changePdf } from "./change.ts";
 import { markName } from "./lines.ts";
 import type { Pair } from "./compare.ts";
+import { wordsLost } from "./counted.ts";
 import { refuse } from "./said.ts";
 import type { PagesPaired } from "./same-pages.ts";
 import type { PageAsked, PdfChange, PdfClash, PdfEdit, PdfField, PdfJoined, PdfLine, PdfMark, PdfPage, PdfRunning, PdfWords } from "./types.ts";
@@ -64,6 +65,9 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
   const differs = await comparePdf(files.theirs, made.file);
   if (!differs.ok) return differs;
   const not = [...made.refused.map((x) => ({ did: onto.doing[x.edit ?? -1]?.did ?? null, said: x.said })), ...onto.left];
+  const told = [...onto.clashes.map((c) => c.theirs), ...not.map((n) => n.did?.now ?? null)];
+  const lost = other !== null ? [] : wordsLost(chosen.map((d) => d.change).filter((c) => !onto.follow.has(c)), mine.found.map((f) => f.change), made.changes, told);
+  if (lost.length > 0) return refused("words_lost", `The file made would not have ${lost.slice(0, 5).map((w) => `"${w}"`).join(", ")}, which \`theirs\` wrote, and nothing would say so: a fault of ao and not of the files`);
   return {
     ok: true,
     format: "pdf",
@@ -112,6 +116,8 @@ async function sayer({ read }: State, all: readonly Did[], barred: Telling): Pro
 class Onto {
   readonly doing: Doing[] = [];
   readonly clashes: Clashed[] = [];
+  /** Sums that the form works out by itself, from what comes over. */
+  readonly follow: Set<PdfChange> = new Set();
   /** What does not come over, and why. */
   readonly left: { readonly did: PdfChange; readonly said: string }[] = [];
   private readonly theirs: State;
@@ -170,7 +176,7 @@ class Onto {
     const [was, is] = [d.was as PdfField | null, d.is as PdfField | null];
     // What the form works out of other fields follows from them.
     const calc = this.now.read.model.form?.fields.find((x) => x.fullName === is?.field)?.calc?.kind;
-    if (calc === "simple" || calc === "expression") return;
+    if (calc === "simple" || calc === "expression") return void this.follow.add(d.change);
     if (was === null || is === null) return void this.left.push({ did: d.change, said: is === null ? "The field is gone there, and stays here" : "The field is new there: a form's fields are not carried from one file to another" });
     const here = this.here.get(was) as PdfField | null | undefined;
     if (here == null) return void this.clash(d, null, "now");
