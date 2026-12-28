@@ -1,7 +1,8 @@
 // What a join may not bring over: words that `never` names, and what stands under the black of `now`, as the two other files
 // still have it. The black says where that is and nothing of what it was. Whatever has one of these words stays out, and
 // no text of the answer has them.
-import { blackAreas, Telling, tellsMark, userBox, wordsOf, wordsUnder } from "@agentic-office/service/core/pdf/black";
+import { blackAreas, Telling, tellsMark, userBox, wordsLeft, wordsOf, wordsUnder } from "@agentic-office/service/core/pdf/black";
+import type { ObjectDoc } from "@agentic-office/service/core/pdf/objects";
 import { pageTree } from "@agentic-office/service/core/pdf/read";
 import type { Box } from "../types.ts";
 import type { State } from "./between.ts";
@@ -24,12 +25,14 @@ function signsOf(text: string): string[] {
 
 export class Barred {
   private readonly words: Telling;
+  /** Those of them that are looked for in the bytes too, where one short word is too often something else. */
+  private readonly sure: readonly string[];
   /** Where the pages of `base` are black in `now`; and those of `theirs`, where `base` has no words there, as it was black before. */
   private readonly black: { readonly base: Covered; readonly theirs: Covered };
   private readonly theirs: State;
   private readonly pages = new Map<number, Promise<boolean>>();
-  private constructor(words: Telling, black: Barred["black"], theirs: State) {
-    [this.words, this.black, this.theirs] = [words, black, theirs];
+  private constructor(never: readonly string[], signs: readonly string[], black: Barred["black"], theirs: State) {
+    [this.words, this.sure, this.black, this.theirs] = [new Telling([...never, ...signs]), [...never, ...signs.filter((s) => wordsOf(s).length > 1)], black, theirs];
   }
 
   /** `never`: words that a caller names. `did` and `mine`: the pages of `theirs` and of `now` as `base` has them, or null where nothing is known of them. */
@@ -50,7 +53,7 @@ export class Barred {
     // What `now` still says is no secret of it.
     const signs = [...new Set(under.flatMap(signsOf))];
     const open = new Set(new Telling(signs).those(now.lines.map(saidBy).join("\n")));
-    return new Barred(new Telling([...never, ...signs.filter((s) => !open.has(s))]), black, theirs);
+    return new Barred(never, signs.filter((s) => !open.has(s)), black, theirs);
   }
 
   /**
@@ -63,6 +66,11 @@ export class Barred {
     const alone = changes.filter((c) => says([c]));
     const printed = [...Map.groupBy(changes.filter((c) => c.part === "words" && c.now !== null), (c) => c.page).values()];
     return (alone.length > 0 ? alone : printed.filter(says).flat()).map((c) => c.edit ?? null);
+  }
+
+  /** Whether a file made of `now` has any of the words anywhere in its bytes that `now` has not there. */
+  left(file: ObjectDoc, now: ObjectDoc): boolean {
+    return wordsLeft(file, this.sure, now).length > 0;
   }
 
   /** Whether a text has any of the words. */

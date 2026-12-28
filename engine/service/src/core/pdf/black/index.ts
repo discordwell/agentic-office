@@ -37,6 +37,7 @@ import { copiesOut, Edited, listLess, saidIn, stillDrawn, stillSaid, type Copy }
 import { blackened, isBlack } from "./pictures.ts";
 import { prepared } from "./prepare.ts";
 import { elementsQuieted, marksOwn, partOf, quieted, stillLoud } from "./quiet.ts";
+import { wordsLeft } from "./last.ts";
 import { lookSays, refsIn } from "./said.ts";
 import { meets, underOn, type Area, type Kept, type Origin, type Under } from "./take.ts";
 import { Telling, wordsOf } from "./telling.ts";
@@ -45,6 +46,7 @@ import { unusedOut } from "./unused.ts";
 export { wordsAt, type Spot } from "./find.ts";
 export type { Copy } from "./copies.ts";
 export { userBox } from "../notes/space.ts";
+export { wordsLeft } from "./last.ts";
 export { lookSays } from "./said.ts";
 export { Telling, wordsOf } from "./telling.ts";
 
@@ -447,7 +449,7 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tel
   const pages = new Set(nodes.flatMap((n) => contentStreams(now, n)));
   const said = new Telling(ask.words);
   const found = stillSaid(now, tells, pages);
-  const words = said.any ? [...stillSaid(now, said, pages), ...stillDrawn(now, said)] : [];
+  const words = said.any ? [...stillSaid(now, said, pages), ...stillDrawn(now, said), ...wordsLeft(now, ask.words).map((key) => ({ key }))] : [];
   const still = [...found.filter((s) => s.on === "other"), ...words][0];
   if (still !== undefined) refused.push({ why: "said", key: still.key });
   return { refused, elsewhere: found.some((s) => s.on === "field" || s.on === "mark") };

@@ -11,6 +11,7 @@ import { bare as letters, over, partsOf, type Pair } from "./compare.ts";
 import { besideBlack, harmless, spread } from "./stretches.ts";
 import { lostSaid, lostWords, takes } from "./counted.ts";
 import { refuse } from "./said.ts";
+import { objectsOf } from "./open.ts";
 import type { PagesPaired } from "./same-pages.ts";
 import type { PageAsked, PdfChange, PdfClash, PdfEdit, PdfField, PdfJoined, PdfLine, PdfMark, PdfPage, PdfRunning, PdfWords } from "./types.ts";
 
@@ -103,6 +104,9 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
     } else onto.left.push(...out.map((c) => ({ did: c, said: "It would take out words that stand beside what was kept out" })));
     made = await make();
   }
+  // The last look, whatever was done before.
+  const out = await objectsOf(made.file);
+  if (!out.ok || barred.left(out.doc, now.read.doc)) return refused("not_provable", "The file made would hold words that are to stay out, where no line shows them, so it is not given back: `only` brings the changes over one by one, and leaves out the one that has them");
   const differs = await comparePdf(files.theirs, made.file);
   if (!differs.ok) return differs;
   // Whoever reads the answer is often the one who is not to see the words that were kept out: no text of it has them.
