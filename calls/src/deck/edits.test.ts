@@ -56,6 +56,29 @@ test("a table's columns come, go and change by name, its cells each by itself, a
   expect(looks.changes.map((c) => [c.kind, c.what, c.edit])).toEqual([["format", "left → centered, 18 pt → 24 pt", 0]]);
 });
 
+test("rows and columns that come and go in one call fit one another, in either order", async () => {
+  const file = harbour();
+  const [gig, yawl] = [await lineWith(file, "| Gig |"), await lineWith(file, "| Yawl |")];
+  const first = gig.cells?.[1]?.cell ?? "";
+  const edits: DeckEdit[] = [{ after: yawl.line, text: "| Skiff | 90 | 95 |" }, { columnAfter: first, values: ["Crew", "2", "3"] }, { remove: gig.line }];
+  for (const some of [edits, edits.toReversed()]) {
+    const done = await changed(file, some);
+    expect(await rowsOf(done.file)).toEqual(["| Boat | 2026 | Crew | 2027 |", "| Yawl | 180 | 3 | 185 |", "| Skiff | 90 |  | 95 |"]);
+    expect(done.notes).toEqual([]);
+  }
+  const both = await changed(file, [{ remove: gig.line }, { cell: yawl.cells?.[1]?.cell ?? "", value: "181" }]);
+  expect(said(both)).toEqual(expect.arrayContaining([{ kind: "removed", slide: 2, was: gig.text, now: null, edit: 0 }, { kind: "text", slide: 2, was: "180", now: "181", edit: 1 }]));
+});
+
+test("a look given to a list is its own edit's beside other words, and a size that its levels have already is no fault", async () => {
+  const file = harbour();
+  const [list, fees] = [(await reading(file)).lines.find((l) => l.text.startsWith("content")), await lineWith(file, "Fees rise")];
+  const done = await changed(file, [{ line: list?.line ?? "", text: `${list?.text ?? ""} · centered` }, { line: fees.line, words: "Fees fall" }]);
+  expect(done.changes.filter((c) => c.kind === "format").every((c) => c.edit === 0)).toBe(true);
+  expect(done.changes.filter((c) => c.kind === "text").map((c) => c.edit)).toEqual([1]);
+  for (const size of [18, 20, 24, 28]) await changed(file, [{ line: list?.line ?? "", text: `${list?.text ?? ""} · text ${size} pt` }]);
+});
+
 test("two edits that contradict one another are refused, whichever stands first", async () => {
   const file = harbour();
   const [row, cell, below, box] = [await lineWith(file, "| Gig |"), await cellOf(file, "Gig", 1), await cellOf(file, "Yawl", 1), await lineWith(file, "Counted at the gate")];

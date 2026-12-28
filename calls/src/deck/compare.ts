@@ -50,7 +50,10 @@ function claimed(c: DeckChange, old: LaidDeck, { claims, columns }: Asked): numb
     const own = old.lines.find((l) => l.line === c.oldLine)?.cells?.filter((x) => x.text === c.was) ?? [];
     return own.flatMap((x) => claims.get(`${x.cell}:cell`) ?? [])[0];
   }
-  return (CLAIMS[c.kind] ?? []).flatMap((what) => claims.get(`${c.oldLine}:${what}`) ?? [])[0];
+  const own = (CLAIMS[c.kind] ?? []).flatMap((what) => claims.get(`${c.oldLine}:${what}`) ?? [])[0];
+  // A look set on a box is told on each of its paragraphs.
+  const box = old.lines.find((l) => l.line === c.oldLine)?.under;
+  return own ?? (c.kind === "format" && box != null ? claims.get(`${box}:text`) : undefined);
 }
 
 /** The edit that asked for a comment, or whose box or slide it went with. */
@@ -80,7 +83,7 @@ function editsOf(all: readonly DeckChange[], old: LaidDeck, now: LaidDeck, asked
     if (before !== undefined || taken !== undefined) return before ?? [taken ?? 0];
     // Words that came to stand on the box's own line, or on lines of theirs, are those of the edit of that box, and a
     // diagram's words are told together.
-    const box = c.kind === "added" ? is?.under : c.kind === "text" ? was?.line : undefined;
+    const box = c.kind === "added" ? (is?.kind === "box" ? is.line : is?.under) : c.kind === "text" ? was?.line : undefined;
     return box == null ? [] : [...new Set(asked.within.get(box) ?? [])].slice(c.kind === "added" ? -1 : 0);
   });
   // Of two lines that changed places either is the one that moved: the edit that moved the other made the difference. What

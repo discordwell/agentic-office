@@ -13,6 +13,7 @@ import { PARA_KEYS, PARA_LOOKS, paraFact, type ParaLook, type PiecesOf } from ".
 import type { Layout } from "./folder.ts";
 import { fontOf, showsFont, themeFonts } from "./piece-font.ts";
 import { linkSet } from "./piece-link.ts";
+import { sizeText } from "./text-size.ts";
 import { putsBack } from "./put-back.ts";
 
 /** What a line states of a piece's own that a save takes off with it: the key of the op's `set`, and how it is shown. */
@@ -100,8 +101,9 @@ export const givenSize = (disk: Pick<Layout, "sizes">, anchor: string | undefine
 
 /** The facts a piece's layout gives it, as its line would show them were they its own, and the theme's fonts, which no line states. */
 export const givenFacts = (disk: Pick<Layout, "sizes" | "paras" | "files">, anchor: string | undefined): readonly string[] => {
-  const pt = givenSize(disk, anchor);
-  return [...(pt === null ? [] : [`text ${pt} pt`]), ...(disk.paras?.get(anchor ?? "") ?? []), ...themeFonts(disk.files.get("theme.md")?.text ?? "")];
+  const sizes = disk.sizes?.get(anchor ?? "") ?? [];
+  const [first, last] = [sizes[0], sizes.at(-1)];
+  return [...(first === undefined || last === undefined ? [] : [sizeText(first, last)]), ...(disk.paras?.get(anchor ?? "") ?? []), ...themeFonts(disk.files.get("theme.md")?.text ?? "")];
 };
 
 /** A written alignment or spacing told so: undefined for a change of none. */

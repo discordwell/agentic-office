@@ -91,3 +91,15 @@ export function setColumn(rows: readonly { readonly entry: Entry; readonly l: La
     put(entry, l, cells, step);
   }
 }
+
+/**
+ * A new row beside columns that came or went in the same call: its cells are those of the table as it was given, each
+ * goes with its column, and a new column's is empty. `beside`: a row of the table with these columns, as it was.
+ */
+export function fitRow(entry: Entry, beside: Entry, was: Laid): void {
+  const texts = between(entry.text);
+  const own = was.cells ?? [];
+  if (texts.length !== own.length) return;
+  const pad = /^ */u.exec(entry.text)?.[0] ?? "";
+  entry.text = `${pad}| ${cellsOf(beside).map((c) => (c.cell === null ? "" : (texts[own.findIndex((x) => x.cell === c.cell)] ?? ""))).join(" | ")} |`;
+}

@@ -2,7 +2,7 @@
 // the drawing of it that every viewer shows.
 import { expect, test } from "vitest";
 import type { DeckEdit } from "../index.ts";
-import { diagrammed, partsOf } from "../testing/deck.ts";
+import { diagrammed, partsOf, withPart } from "../testing/deck.ts";
 import { changed, differing, lineWith, reading, refusal, said } from "../testing/edits.ts";
 
 const [DATA, DRAWING] = ["/ppt/diagrams/data1.xml", "/ppt/diagrams/drawing1.xml"];
@@ -38,4 +38,20 @@ test("a diagram's words change beside other edits, and what cannot be done with 
   for (const edit of [{ after: spring.line, text: "Summer" }, { remove: spring.line }]) expect(await codes([edit])).toEqual(["diagram_fixed"]);
   expect(await codes([{ line: spring.line, words: "March" }, { remove: box.line }])).toEqual(["line_removed"]);
   expect(await codes([{ line: spring.line, text: "**March**" }])).toEqual(["text_unread"]);
+});
+
+test("a diagram's lines are taken back as read gives them, and one that goes leaves none of its words in the file", async () => {
+  const file = diagrammed();
+  const two = await changed(file, [{ line: (await lineWith(file, "Tar the hull")).line, words: "Tar the hull\nMend\tsails" }]);
+  const [box, tar] = [await lineWith(two.file, "SmartArt diagram"), await lineWith(two.file, "Tar the hull")];
+  const same = await changed(two.file, [{ line: tar.line, text: tar.text }, { line: box.line, text: box.text }]);
+  expect([same.file, same.changes]).toEqual([two.file, []]);
+  const gone = await changed(file, [{ remove: (await lineWith(file, "SmartArt diagram")).line }]);
+  expect([...partsOf(gone.file)].filter(([part, xml]) => part.includes("/diagrams/") || xml.includes("Tar the hull"))).toEqual([]);
+});
+
+test("a diagram whose drawing shows words that its data has not is left as it is", async () => {
+  const file = withPart(diagrammed(), DATA, (xml) => xml.replaceAll(/<a:t>[^<]*<\/a:t>/gu, "<a:t></a:t>"));
+  const shape = (await reading(file)).lines.find((l) => l.kind === "paragraph" && l.shape === 40);
+  expect(await refusal(file, [{ line: shape?.line ?? "", words: "Winter" }])).toMatchObject([{ edit: 0, code: "diagram_fixed" }]);
 });

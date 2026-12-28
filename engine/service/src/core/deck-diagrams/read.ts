@@ -116,8 +116,13 @@ export function shownAt({ data: { t }, drawing }: Diagram, id: string): Shown[] 
     if (k < 0 || body === undefined) continue;
     const from = its.slice(0, k).reduce((n, l) => n + linesOf(l.from).length, 0);
     const shown = parasIn(drawing.t, body).slice(from, from + own.length).map((x) => saidIn(drawing.t, x));
-    if (shown.join("\n") !== own.join("\n") && own.some((x) => x !== "")) return null;
+    if (shown.join("\n") !== own.join("\n")) return null;
     out.push({ body, from });
+  }
+  // A drawing with words that no point has is of another program's making, and shows none that are written here.
+  if (own.every((x) => x.trim() === "")) {
+    const known = new Set([...points.keys()].flatMap(linesOf));
+    if (descendants(drawing.t, drawing.t.root, "p", A).some((x) => saidIn(drawing.t, x).trim() !== "" && !known.has(saidIn(drawing.t, x)))) return null;
   }
   // Words that a shape of another name shows would be changed in the data alone.
   const [first = ""] = own.filter((x) => x.trim() !== "");

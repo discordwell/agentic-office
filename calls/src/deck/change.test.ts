@@ -41,6 +41,14 @@ test("words are plain: what notation would read as marks stands as it is given",
   expect(partsOf(done.file).get("/ppt/slides/slide2.xml")).toContain("<a:t>5 * 3 | &lt;b&gt; [x] \\ 1. {total}</a:t>");
 });
 
+test("words with a line break within a paragraph are taken back as read gives them", async () => {
+  const file = withPart(harbour(), "/ppt/slides/slide1.xml", (xml) => xml.replace("<a:t>Fees rise by 3%</a:t></a:r>", '<a:t>Fees</a:t></a:r><a:br/><a:r><a:rPr lang="en-US"/><a:t>rise by 3%</a:t></a:r>'));
+  const l = await lineWith(file, "rise by 3%");
+  expect(l.words).toBe("Fees\vrise by 3%");
+  const done = await changed(file, [{ line: l.line, words: "Fees\vrise by 4%" }]);
+  expect((await lineWith(done.file, "rise by 4%")).words).toBe("Fees\vrise by 4%");
+});
+
 test("a box's words are its paragraphs: fewer take lines out, more put lines in", async () => {
   const file = harbour();
   const box = await lineWith(file, "content ·");
