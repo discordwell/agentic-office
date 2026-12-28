@@ -30,6 +30,7 @@ import {
   type ObjectChange,
   type ObjectDoc,
   type PdfValue,
+  PDF_NULL,
 } from "../objects/index.ts";
 import { latin1Bytes } from "../objects/syntax.ts";
 import { at, OURS, type PageModel, type PdfModel } from "../read/index.ts";
@@ -62,7 +63,7 @@ import {
   type PrintedLayout,
 } from "./printed.ts";
 import { REPLY_AP, REPLY_BLUE } from "./reply.ts";
-import { annotsChange } from "./page-annots.ts";
+import { annotsChange, sharedAnnots, type Listed } from "./page-annots.ts";
 import { answeredModel, planAnswers, type AnswerBuilt } from "../answer/write.ts";
 import { buildPageMarks, type StampBuilt } from "../stamp/write.ts";
 import { iconRect, userBox, userQuads } from "./space.ts";
@@ -448,7 +449,7 @@ export function buildNotes(
   const shown = answeredModel(model, answers);
   const changes: ObjectChange[] = [];
   const added: NotesBuilt["added"][number][] = [];
-  const addedOn = new Map<PageKey, PdfValue[]>();
+  const addedOn = new Map<PageKey, Listed[]>();
   // The new notes, then the replies: each reply's objects follow every new note's.
   const adds: (AddStep | ReplyStep)[] = [
     ...steps.flatMap((s) => (s.note.op === "note" ? [{ ...s, note: s.note }] : [])),
@@ -482,7 +483,7 @@ export function buildNotes(
     added.push({ op: s.op, ref: newRef(doc, at0), page, nm, ...saidOf(p) });
     // A sticky note's popup is listed after it; a printed note has none.
     const printed = p.laid !== null || p.inside !== null;
-    const listed = (printed ? [at0] : [at0, at0 + 1]).map((i) => pdfRef(newRef(doc, i)));
+    const listed = (printed ? [at0] : [at0, at0 + 1]).map((i) => ({ value: pdfRef(newRef(doc, i)) }));
     addedOn.set(page, [...(addedOn.get(page) ?? []), ...listed]);
   }
   const moved: NotesBuilt["moved"][number][] = [];
@@ -507,10 +508,13 @@ export function buildNotes(
   changes.push(...laid.changes);
   added.push(...laid.added.map((a) => ({ ...LAID, ...a, nm: a.nm ?? "" })));
   for (const [page, refs] of laid.listed) addedOn.set(page, [...(addedOn.get(page) ?? []), ...refs]);
+  const [out, shared] = [new Set([...removed, ...laid.left]), sharedAnnots(doc, model.pages)];
   for (const page of model.pages) {
-    const c = annotsChange(doc, page, new Set([...removed, ...laid.left]), addedOn.get(page.key) ?? []);
+    const c = annotsChange(doc, page, out, addedOn.get(page.key) ?? [], shared);
     if (c !== null) changes.push(c);
   }
+  // Nothing of a removed note stays for what else names it, as the structure of a tagged file does.
+  for (const ref of removed) if (doc.get(ref) !== null) changes.push({ ref, value: PDF_NULL, why: "remove_note" });
   const marks = buildPageMarks(doc, model, steps, k, { changes, answers, notes: held });
   if (typeof marks === "string") return marks;
   const { stamped, answered } = marks;

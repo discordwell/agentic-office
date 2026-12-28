@@ -520,9 +520,10 @@ With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or 
 
 ##### PDFs
 
-`read` serves PDFs, and `change` serves the fields of their forms and what lies on their pages: marks, and words, ticks and
-pictures put at a place. The edits of whole pages, of printed words and of what is blacked out are the shape of what it
-will take: until a version serves one, it is refused with the code `not_served`.
+`read` serves PDFs, and `change` serves the fields of their forms, what lies on their pages (marks, and words, ticks and
+pictures put at a place), the pages themselves, lines that run over many of them and the words they print. The edits that
+black something out are the shape of what it will take: until a version serves them, they are refused with the code
+`not_served`.
 
 ```js
 const file = await readFile("mooring.pdf");
@@ -578,18 +579,37 @@ await change(
 ```
 
 A mark's `box` is its place and its size: a picture is drawn as wide and as high as it, and words go on to the next line
-in a narrower one. `{ back: line, from: earlier }` puts a mark back as another state of the file has it: one that was taken off, moved
-or worded otherwise since.
+in a narrower one. A mark that is taken off takes the answers to it along. `{ back: line, from: earlier }` puts a mark
+back as another state of the file has it, one that was taken off, moved or worded otherwise since, and its answers with it.
 
-`pages` is the list of all pages the file has from then on. A page that is not in it goes:
+`pages` is the list of all pages the file has from then on. A page that is not in it goes, and what was on it is gone from
+the file; `{ remove: "p3" }` takes out one:
 
 ```js
 await change(file, [{ pages: [2, { page: 1, turn: 90 }, { from: await readFile("map.pdf") }, { blank: true }] }], { author });
 ```
 
-A printed line is changed on its own place, in the page's typeface: `{ line, text }`, `{ after: line, text }` and
-`{ remove: line }`. `{ running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true }` prints a line on many
-pages.
+A page put elsewhere, turned, taken out or brought in is one change, and the pages that only have another number are none.
+In every edit of a call a page is meant by the number it has in the file given, whatever becomes of the pages.
+
+A printed line is changed in its own place, in the page's typeface, and a new one goes under another:
+
+```js
+await change(
+  file,
+  [
+    { line: of("words")[3].line, text: "The berth is let until May." },
+    { after: of("words")[3].line, text: "It can be renewed in April." },
+    { remove: of("words")[5].line },
+    { running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true },
+  ],
+  { author },
+);
+```
+
+No word of a PDF moves to another line, so a text that has no room where the old one stood is refused as `no_room`, with
+how many characters fit. What stands under a new line goes down for it where the page has room. A page that is a scan
+stays as it is: `{ page, at, text }` puts words over it.
 
 Words are blacked out for good: what is under the black is taken out of the file, and so are its copies in the
 properties, the attached files and the text a search finds. Where that cannot be shown, the call is refused:
@@ -604,7 +624,7 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 
 #### What changed between two files, and two versions made into one
 
-`compare` and `join` take Word files, workbooks and decks. For PDFs their types stand, to write against.
+`compare` and `join` take two or three files of one format: Word files, workbooks, decks or PDFs.
 
 ```js
 import { compare, join } from "agentic-office/calls";

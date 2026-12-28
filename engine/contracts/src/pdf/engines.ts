@@ -87,6 +87,13 @@ export interface EngineDoc {
    */
   ahead?(pages: readonly number[]): void;
   /**
+   * Each page is to be read for itself: what is a heading or a column on it is told by that page alone, so that it reads
+   * the same whichever other pages are read. Without it the pages of a file tell it together.
+   */
+  readonly apart?: true;
+  /** Whether a page, by the core's number, is left out: nobody asked for it, and it reads as one with nothing on it. */
+  leaves?(page: number): boolean;
+  /**
    * The page's visible lines, as the service's render/lined works them out of `chars`, worked out where the characters
    * are read, so that they need not be handed over. Without it, as where a layer is switched off, the caller asks `chars`.
    */
@@ -105,10 +112,10 @@ export interface EngineDoc {
   ): Promise<
     readonly { readonly kind: string; readonly rect: Rect; readonly contents: string | null }[]
   >;
-  /** A PNG. `bare`: what the page itself draws, without its notes. */
+  /** A PNG. `bare`: what the page itself draws, without its notes. `loose`: its pixels are not packed, as it is read at once and not kept. */
   render(
     page: number,
-    o: { readonly longSidePx: number; readonly clip: Rect | null; readonly withForms: boolean; readonly bare?: boolean },
+    o: { readonly longSidePx: number; readonly clip: Rect | null; readonly withForms: boolean; readonly bare?: boolean; readonly loose?: boolean },
   ): Promise<Uint8Array>;
   /**
    * Of each letter that what is drawn after it may hide, the share the page still shows, from 0 to 1; null where it has

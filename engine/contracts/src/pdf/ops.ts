@@ -36,6 +36,7 @@ const turn = z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270
 export const BlankPageSchema: Schema<BlankPage> = z.strictObject({
   paper: z.enum(["A4", "Letter"]).nullable(),
   landscape: z.boolean().nullable(),
+  size: opt(z.tuple([z.number().positive(), z.number().positive()])),
 });
 export const AskedPageSchema: Schema<AskedPage> = z.union([
   z.strictObject({ blank: BlankPageSchema }),

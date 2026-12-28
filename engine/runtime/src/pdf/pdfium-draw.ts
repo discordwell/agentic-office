@@ -31,6 +31,7 @@ export function encodePng(
   width: number,
   height: number,
   stride: number,
+  level: number = LEVEL,
 ): Uint8Array {
   const raw = new Uint8Array(height * (1 + width * 3));
   for (let y = 0; y < height; y++) {
@@ -51,7 +52,7 @@ export function encodePng(
   const parts = [
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
-    chunk("IDAT", deflateSync(raw, { level: LEVEL })),
+    chunk("IDAT", deflateSync(raw, { level })),
     chunk("IEND", new Uint8Array(0)),
   ];
   const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -87,8 +88,8 @@ function drawnOn<T>(
 }
 
 /** A white bitmap of the size, drawn by `draw`, as a PNG. */
-const bitmapPng = (l: WrappedPdfiumModule, width: number, height: number, draw: (bitmap: number) => void): Uint8Array =>
-  drawnOn(l, width, height, draw, (bgrx, stride) => encodePng(bgrx, width, height, stride));
+const bitmapPng = (l: WrappedPdfiumModule, width: number, height: number, draw: (bitmap: number) => void, level?: number): Uint8Array =>
+  drawnOn(l, width, height, draw, (bgrx, stride) => encodePng(bgrx, width, height, stride, level));
 
 /** What a page draws, without its notes, as pixels: four bytes each, blue, green, red and one unused. */
 export interface PagePixels {
@@ -117,7 +118,7 @@ export function renderPage(
   l: WrappedPdfiumModule,
   d: OpenDoc,
   index: number,
-  o: { readonly longSidePx: number; readonly clip: Rect | null; readonly withForms: boolean; readonly bare?: boolean },
+  o: { readonly longSidePx: number; readonly clip: Rect | null; readonly withForms: boolean; readonly bare?: boolean; readonly loose?: boolean },
 ): Uint8Array {
   return withPage(l, d, index, (page) => {
     const [pw, ph] = [l.FPDF_GetPageWidthF(page), l.FPDF_GetPageHeightF(page)];
@@ -136,7 +137,7 @@ export function renderPage(
       return bitmapPng(l, width, height, (bitmap) => {
         l.FPDF_RenderPageBitmap(bitmap, page, ...place, 0, o.bare === true ? 0 : FPDF_ANNOT);
         if (o.withForms) l.FPDF_FFLDraw(d.form, bitmap, page, ...place, 0, FPDF_ANNOT);
-      });
+      }, o.loose === true ? 0 : LEVEL);
     } finally {
       if (o.withForms) l.FORM_OnBeforeClosePage(page, d.form);
     }
