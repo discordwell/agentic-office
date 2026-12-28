@@ -8,13 +8,14 @@ import { isFilled } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { placedAt } from "@agentic-office/service/folder/xlsx";
 import { columnLetters, parseA1, type Area, type SheetKey } from "@agentic-office/types";
+import { withIds } from "../change-id.ts";
 import type { Reason } from "../types.ts";
 import { addressOf, cellSaid, cellsSaid, meets } from "./address.ts";
 import { cellOf, commentsOn } from "./cells.ts";
 import type { Laid } from "./lines.ts";
 import { carried, movedIn, movesOf, shifted, type Moves } from "./moves.ts";
 import type { InMemory } from "./session.ts";
-import type { BookCell, BookChange, BookMove, BookPart } from "./types.ts";
+import type { BookCell, BookChange, BookMoved, BookPart } from "./types.ts";
 
 export interface Compared {
   readonly before: InMemory;
@@ -86,7 +87,7 @@ class Cells {
   };
 }
 
-export function changesOf(x: Compared): { readonly changes: BookChange[]; readonly moved: BookMove[] } {
+export function changesOf(x: Compared): { readonly changes: BookChange[]; readonly moved: BookMoved[] } {
   const [before, after] = [x.before.book.model, x.after.book.model];
   const [was, now] = [new Cells(x.before), new Cells(x.after)];
   const lines = x.written.filter((e) => e.kind === "insert" || e.kind === "delete");
@@ -101,15 +102,19 @@ export function changesOf(x: Compared): { readonly changes: BookChange[]; readon
     ...linesChanged(x, pairs),
   ];
   const asked = askedIn(x, pairs);
-  const changes = made.map((c): BookChange => {
+  const changes = made.map((c) => {
     const edit = asked(c);
-    const id = `${c.kind}:${c.part === "cells" && c.cells !== null ? addressOf(c.sheet ?? "", c.cells) : c.line}`;
-    return { id, ...c, ...(edit === undefined ? { followed: true as const } : { edit }) };
+    return { ...c, ...(edit === undefined ? { followed: true as const } : { edit }) };
   });
-  return { changes, moved: pairs.flatMap((p) => movedIn(p.was, p.moves)) };
+  const tabs = before.sheets.flatMap((s): BookMoved[] => {
+    const to = pairs.find((p) => p.was === s)?.now.name ?? null;
+    return to === s.name ? [] : [{ sheet: s.name, axis: "sheet", to }];
+  });
+  return { changes: withIds(changes), moved: [...tabs, ...pairs.flatMap((p) => movedIn(p.was, p.moves))] };
 }
 
 const none = { held: [], holds: [] } as const;
+const NEW = { oldLine: null, oldCells: null } as const;
 
 /** Sheets put in, taken out, moved, renamed, hidden or set to print another way. */
 function sheetsChanged({ before, after }: Compared, pairs: readonly Pair[], was: Cells, now: Cells): Made[] {
@@ -122,14 +127,14 @@ function sheetsChanged({ before, after }: Compared, pairs: readonly Pair[], was:
   const moved = outOfOrder(had, order);
   return [
     ...before.book.model.sheets.flatMap((s): Made[] =>
-      paired.has(s.key) ? [] : [{ kind: "removed", part: "sheets", line: s.name, was: words(line(before, s.name)), now: null, sheet: s.name, cells: null, held: all(s, was), holds: [] }],
+      paired.has(s.key) ? [] : [{ kind: "removed", part: "sheets", line: s.name, oldLine: s.name, oldCells: null, was: words(line(before, s.name)), now: null, sheet: s.name, cells: null, held: all(s, was), holds: [] }],
     ),
     ...after.book.model.sheets.flatMap((s): Made[] => {
       const [text, pair] = [words(line(after, s.name)), pairs.find((p) => p.now.key === s.key)];
-      if (pair === undefined) return [{ kind: "added", part: "sheets", line: s.name, was: null, now: text, sheet: s.name, cells: null, held: [], holds: all(s, now) }];
+      if (pair === undefined) return [{ kind: "added", part: "sheets", line: s.name, ...NEW, was: null, now: text, sheet: s.name, cells: null, held: [], holds: all(s, now) }];
       const old = words(line(before, pair.was.name));
       if (carried(old, pair.moves) === text && !moved.has(s.key)) return [];
-      return [{ kind: carried(old, pair.moves) === text ? "moved" : "text", part: "sheets", line: s.name, was: old, now: text, sheet: s.name, cells: null, ...none }];
+      return [{ kind: carried(old, pair.moves) === text ? "moved" : "text", part: "sheets", line: s.name, oldLine: pair.was.name, oldCells: null, was: old, now: text, sheet: s.name, cells: null, ...none }];
     }),
   ];
 }
@@ -180,11 +185,13 @@ function cellsChanged(x: Compared, { was: s, now: t, moves }: Pair, pairs: reado
     if (a !== undefined && b !== undefined && had && has && sameValue(a, b) && sameFormula(a, b)) return;
     // What was taken out has the address it had.
     const name = has || a === undefined ? cellSaid(row, col) : at(a);
+    const older = had && a !== undefined ? { oldLine: addressOf(s.name, lineShowing(gone, a.at.row, a.at.col)), oldCells: at(a) } : NEW;
     const why = has && b?.formula != null && b.cached === null ? x.empty.get(addressOf(t.name, name)) : undefined;
     out.push({
       ...base,
       kind: !had ? "added" : has ? "text" : "removed",
       line: has ? addressOf(t.name, lineShowing(layout, row, col)) : addressOf(s.name, a === undefined ? name : lineShowing(gone, a.at.row, a.at.col)),
+      ...older,
       was: had && a !== undefined ? said(a, before) : null,
       now: has && b !== undefined ? said(b, after) : null,
       cells: name,
@@ -238,7 +245,8 @@ function cellsChanged(x: Compared, { was: s, now: t, moves }: Pair, pairs: reado
     const text = of.rowWords(sheet, row);
     const name = `${row}:${row}`;
     const line = addressOf(sheet.name, name);
-    return { ...base, sheet: sheet.name, kind, line, was: kind === "added" ? null : text, now: kind === "added" ? text : null, cells: name, held: kind === "added" ? [] : cells, holds: kind === "added" ? cells : [], row, col: 0 };
+    const older = kind === "added" ? NEW : { oldLine: line, oldCells: name };
+    return { ...base, sheet: sheet.name, kind, line, ...older, was: kind === "added" ? null : text, now: kind === "added" ? text : null, cells: name, held: kind === "added" ? [] : cells, holds: kind === "added" ? cells : [], row, col: 0 };
   };
   const column = (kind: "added" | "removed", col: number): Made & { readonly row: number; readonly col: number } => {
     const [sheet, of] = kind === "added" ? [t, now] : [s, was];
@@ -248,7 +256,9 @@ function cellsChanged(x: Compared, { was: s, now: t, moves }: Pair, pairs: reado
     });
     const name = `${columnLetters(col)}:${columnLetters(col)}`;
     const text = `${name}: ${cells.map((c) => c.shown || (c.formula ?? "")).join(" | ")}`.trimEnd();
-    return { ...base, sheet: sheet.name, kind, line: addressOf(sheet.name, name), was: kind === "added" ? null : text, now: kind === "added" ? text : null, cells: name, held: kind === "added" ? [] : cells, holds: kind === "added" ? cells : [], row: 0, col };
+    const line = addressOf(sheet.name, name);
+    const older = kind === "added" ? NEW : { oldLine: line, oldCells: name };
+    return { ...base, sheet: sheet.name, kind, line, ...older, was: kind === "added" ? null : text, now: kind === "added" ? text : null, cells: name, held: kind === "added" ? [] : cells, holds: kind === "added" ? cells : [], row: 0, col };
   };
   return [
     ...[...goneRows].map((row) => whole("removed", row)),
@@ -316,7 +326,9 @@ function looksChanged({ before, after }: Compared, { was: s, now: t, moves }: Pa
   }
   const looks = areas.map((r): Made => {
     const cells = cellsSaid(r.area);
-    return { ...base, line: `looks:${addressOf(t.name, cells)}`, cells, was: `${cells}: ${r.was}`, now: `${cells}: ${r.now}` };
+    const [top, left] = [moves.wasRow(r.area.top) ?? r.area.top, moves.wasCol(r.area.left) ?? r.area.left];
+    const oldCells = cellsSaid({ top, left, bottom: moves.wasRow(r.area.bottom) ?? top, right: moves.wasCol(r.area.right) ?? left });
+    return { ...base, line: `looks:${addressOf(t.name, cells)}`, cells, oldLine: `looks:${addressOf(s.name, oldCells)}`, oldCells, was: `${cells}: ${r.was}`, now: `${cells}: ${r.now}` };
   });
   return [...looks, ...sizes(base, "widths", s, t, moves), ...sizes(base, "heights", s, t, moves), ...merged(base, s, t, moves)];
 }
@@ -340,7 +352,7 @@ function sizes(base: Pick<Made, "kind" | "part" | "sheet" | "held" | "holds">, w
   }
   if (by.size === 0) return [];
   const list = (which: "was" | "now"): string => `${what}: ${[...by.values()].map((g) => `${runs(g.at, name)} ${g[which]}`).join(" · ")}`;
-  return [{ ...base, line: `looks:${addressOf(t.name, what)}`, cells: null, was: list("was"), now: list("now") }];
+  return [{ ...base, line: `looks:${addressOf(t.name, what)}`, cells: null, oldLine: `looks:${addressOf(s.name, what)}`, oldCells: null, was: list("was"), now: list("now") }];
 }
 
 /** 1, 2, 3 and 7 as "A:C G". */
@@ -355,10 +367,14 @@ function runs(ns: readonly number[], name: (n: number) => string): string {
 }
 
 function merged(base: Pick<Made, "kind" | "part" | "sheet" | "held" | "holds">, s: SheetModel, t: SheetModel, moves: Moves): Made[] {
-  const was = new Set(s.merges.flatMap((m) => moves.area(m) ?? []).map(cellsSaid));
+  const was = new Map(s.merges.flatMap((m) => { const to = moves.area(m); return to === null ? [] : [[cellsSaid(to), cellsSaid(m)] as const]; }));
   const now = new Set(t.merges.map(cellsSaid));
-  const line = (cells: string, kind: "added" | "removed"): Made => ({ ...base, kind, line: `looks:${addressOf(t.name, cells)}`, cells, was: kind === "added" ? null : `${cells}: merged`, now: kind === "added" ? `${cells}: merged` : null });
-  return [...[...was].filter((m) => !now.has(m)).map((m) => line(m, "removed")), ...[...now].filter((m) => !was.has(m)).map((m) => line(m, "added"))];
+  const gone = [...was].flatMap(([to, cells]): Made[] => {
+    const line = `looks:${addressOf(s.name, cells)}`;
+    return now.has(to) ? [] : [{ ...base, kind: "removed", line, cells, oldLine: line, oldCells: cells, was: `${cells}: merged`, now: null }];
+  });
+  const fresh = [...now].filter((m) => !was.has(m)).map((cells): Made => ({ ...base, kind: "added", line: `looks:${addressOf(t.name, cells)}`, cells, ...NEW, was: null, now: `${cells}: merged` }));
+  return [...gone, ...fresh];
 }
 
 const OTHERS: ReadonlySet<BookPart> = new Set(["rules", "charts", "names"]);
@@ -385,12 +401,12 @@ function linesChanged({ before, after }: Compared, pairs: readonly Pair[]): Made
     for (const l of fresh) {
       const k = gone.findIndex((g) => g.part === l.part && (nameOf(g) === l.line || g.line === l.line));
       const [g] = k < 0 ? [] : gone.splice(k, 1);
-      out.push({ kind: g === undefined ? "added" : "text", part: l.part, line: l.line, sheet: l.sheet, cells: l.cells, was: g?.text.trim() ?? null, now: l.text.trim(), ...none });
+      out.push({ kind: g === undefined ? "added" : "text", part: l.part, line: l.line, sheet: l.sheet, cells: l.cells, oldLine: g?.line ?? null, oldCells: g?.cells ?? null, was: g?.text.trim() ?? null, now: l.text.trim(), ...none });
     }
     for (const g of gone) {
       // A comment or a link of a row taken out went with it.
       if (pair !== undefined && isBeside(g) && g.areas.every((a) => pair.moves.area(a) === null)) continue;
-      out.push({ kind: "removed", part: g.part, line: g.line, sheet: g.sheet, cells: g.cells, was: g.text.trim(), now: null, ...none });
+      out.push({ kind: "removed", part: g.part, line: g.line, sheet: g.sheet, cells: g.cells, oldLine: g.line, oldCells: g.cells, was: g.text.trim(), now: null, ...none });
     }
   }
   return out;

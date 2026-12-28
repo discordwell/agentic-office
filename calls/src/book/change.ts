@@ -13,7 +13,7 @@ import { bookIn } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
 import { refusalSaid, sentence } from "./said.ts";
 import { CheckFailed, inMemory, openTurn, type InMemory, type Writing } from "./session.ts";
-import type { BookChange, BookChanged, BookEdit, BookMove } from "./types.ts";
+import type { BookChange, BookChanged, BookEdit, BookMoved } from "./types.ts";
 
 /** The formulas' time where the caller sets none. */
 const LIMIT_MS = 20_000;
@@ -24,7 +24,7 @@ interface Made {
   /** Null: the file is as it was given. */
   readonly file: Uint8Array | null;
   readonly changes: readonly BookChange[];
-  readonly moved: readonly BookMove[];
+  readonly moved: readonly BookMoved[];
   readonly notes: readonly Note[];
 }
 type Outcome = { readonly ok: true; readonly made: Made } | { readonly ok: false; readonly refused: readonly Refusal[] };
