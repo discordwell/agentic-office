@@ -29,7 +29,7 @@ import { pagesOf } from "../xlsx/look.ts";
 import { longSidePx, pixelsOf, sizesSaid, ZOOM_TAKES, zoomOf } from "../zoom.ts";
 import { beforeLines, rightStill, showing, showsOf, type Before, type Shows } from "../picture-shows.ts";
 import { openDeckTurn } from "./engine.ts";
-import type { DeckTurn } from "./turn.ts";
+import type { DeckTurn } from "@agentic-office/deck/turn";
 import { slidesShow } from "./slide-shows.ts";
 
 interface Picture extends Before {

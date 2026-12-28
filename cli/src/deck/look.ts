@@ -24,7 +24,7 @@ import type { Drawings, Said } from "../verbs.ts";
 import { deckOf, emptiedNote, emptiedSlides } from "./emptied.ts";
 import { crowdedFeet, crowdedNote } from "./footer-gap.ts";
 import { openDeckTurn } from "./engine.ts";
-import type { DeckTurn } from "./turn.ts";
+import type { DeckTurn } from "@agentic-office/deck/turn";
 import {
   clearDrawings,
   deckLookAt,

@@ -5,7 +5,7 @@ import { openDeckSession, type DeckSession } from "@agentic-office/service/engin
 import type { Ports } from "../ports.ts";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
 import { openTypedTurn, type TypedTurn } from "../typed.ts";
-import type { DeckTurn } from "./turn.ts";
+import type { DeckTurn } from "@agentic-office/deck/turn";
 
 /** Where a deck made in another's look keeps what of that one no layout holds (ao new --like). */
 export const likePath = (p: Paths): string => join(p.state, "like.pptx");

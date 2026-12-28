@@ -6,7 +6,7 @@ import type { Paths } from "@agentic-office/host/state";
 import { numbered, openedSaid, size, within, type Shown } from "../open-print.ts";
 import type { Said } from "../verbs.ts";
 import { workingLine } from "../working.ts";
-import type { Layout } from "./folder.ts";
+import type { Layout } from "@agentic-office/deck/folder";
 import { mastersNamed } from "./master-named.ts";
 import { deckSums } from "./left-untrue.ts";
 

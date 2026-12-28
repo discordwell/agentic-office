@@ -37,14 +37,14 @@ import {
 import { keepFaults, type StillFault } from "../still-faults.ts";
 import { withStrays } from "../astray.ts";
 import { withScratchNote } from "../working.ts";
-import type { At } from "./change.ts";
-import { freshSlides, untitledLine } from "./blank-fields.ts";
+import type { At } from "@agentic-office/deck/change";
+import { freshSlides, untitledLine } from "@agentic-office/deck/blank-fields";
 import { goneSlides } from "./gone.ts";
 import { openDeckTurn } from "./engine.ts";
-import { DeckUnreadable } from "./turn.ts";
-import { isEditable, type Layout } from "./folder.ts";
+import { DeckUnreadable } from "@agentic-office/deck/turn";
+import { isEditable, type Layout } from "@agentic-office/deck/folder";
 import { folderNow, laidOutNow, readBase, unsavedOf, writeGuide, writeLayout } from "./on-disk.ts";
-import { PASSES, savePass, type Before, type DeckPlace } from "./pass.ts";
+import { PASSES, savePass, type Before, type DeckPlace } from "@agentic-office/deck/pass";
 import { deckOpened } from "./lines.ts";
 import { keepOpened, oversAtOpen, ownAtOpen, standingIn } from "./faults.ts";
 import { faultLines, namedLast, stillOpen } from "./last-lines.ts";
@@ -56,8 +56,8 @@ import { lostIn } from "./lost.ts";
 import { told } from "./told.ts";
 import { drawSlides, NO_DRAWINGS, READ_ONE } from "./look.ts";
 import { clearDrawings } from "./look-at.ts";
-import { askedOf } from "./touched.ts";
-import type { InkBefore } from "./bands.ts";
+import { askedOf } from "@agentic-office/deck/touched";
+import type { InkBefore } from "@agentic-office/deck/bands";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
 

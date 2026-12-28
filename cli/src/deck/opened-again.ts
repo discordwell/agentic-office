@@ -4,8 +4,8 @@
 // the same line, else one that starts the same, on the same slide. What stands for none was changed or taken out there.
 import type { Paths } from "@agentic-office/host/state";
 import { reanchorOpened } from "./faults.ts";
-import type { DeckBase } from "./folder.ts";
-import { MASTER_MD } from "./master-text.ts";
+import type { DeckBase } from "@agentic-office/deck/folder";
+import { MASTER_MD } from "@agentic-office/deck/master-text";
 
 const ANCHOR = /\{([a-z0-9]+)\}/gu;
 const bare = (s: string): string => s.replace(ANCHOR, "{}");

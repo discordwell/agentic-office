@@ -4,11 +4,11 @@
 import type { MadeLikeDeck } from "@agentic-office/service/core";
 import { hasText, masterPieces, plainText } from "@agentic-office/service/core/pieces";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
-import { q } from "./change.ts";
-import { picturesOf } from "./master-pictures.ts";
-import { inches } from "./master-room.ts";
-import { MASTER_MD, wordsOf } from "./master-words.ts";
-import { boxSaid } from "./say-inches.ts";
+import { q } from "@agentic-office/deck/change";
+import { picturesOf } from "@agentic-office/deck/master-pictures";
+import { inches } from "@agentic-office/deck/master-room";
+import { MASTER_MD, wordsOf } from "@agentic-office/deck/master-words";
+import { boxSaid } from "@agentic-office/deck/say-inches";
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 const listed = (xs: readonly string[]): string =>

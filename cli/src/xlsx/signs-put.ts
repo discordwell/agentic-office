@@ -1,7 +1,7 @@
 // HTML's signs typed in a sheet's cells (../html-signs.ts), put in the folder's file as what they show before a save reads
 // it. A line with a cell typed after a leading ' keeps its signs.
 import type { Paths } from "@agentic-office/host/state";
-import { signsRead, signsSaid, type SignForm } from "../html-signs.ts";
+import { signsRead, signsSaid, type SignForm } from "@agentic-office/service/ao";
 import { putText } from "../laid.ts";
 import type { WorkbookLayout } from "./layout.ts";
 

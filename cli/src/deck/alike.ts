@@ -2,9 +2,9 @@
 // a row look like one slide shown twice. A save that adds them names each pair, with the form the words of one of the
 // two ask for as the lines that write it (fill-form.ts); a pair whose words name no other form is not named.
 import { parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
-import { standsAt } from "./bands.ts";
-import { contentOf, formFor, writeOver, type Form } from "./fill-form.ts";
-import { knownOf, type DeckBase, type Layout } from "./folder.ts";
+import { standsAt } from "@agentic-office/deck/bands";
+import { contentOf, formFor, writeOver, type Form } from "@agentic-office/deck/fill-form";
+import { knownOf, type DeckBase, type Layout } from "@agentic-office/deck/folder";
 
 type Kind = "list" | "table" | "figure";
 const SAID: Readonly<Record<Kind, string>> = {

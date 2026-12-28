@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { pathsOf, readHost } from "@agentic-office/host/state";
 import { afterEach, describe, expect, it } from "vitest";
 import { openDeckTurn } from "./deck/engine.ts";
-import type { DeckTool } from "./deck/turn.ts";
+import type { DeckTool } from "@agentic-office/deck/turn";
 import { aoPorts } from "./ports.ts";
 import { ao, pieceAdded, reread, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";

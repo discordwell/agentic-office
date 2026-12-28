@@ -6,7 +6,7 @@ import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { seedOf } from "../look.ts";
 import type { StillFault } from "../still-faults.ts";
 import { deckSaid, DeckSaidSchema, type DeckSaid } from "./deck-said.ts";
-import type { DeckBase } from "./folder.ts";
+import type { DeckBase } from "@agentic-office/deck/folder";
 import { readBase } from "./on-disk.ts";
 import { leftOfOld, writtenOver } from "./left-of-old.ts";
 import { missingPoints } from "./missing-points.ts";

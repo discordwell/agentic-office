@@ -10,9 +10,9 @@ import { aoPorts, type Ports } from "../ports.ts";
 import { isScratch } from "../working.ts";
 import { openDeckTurn } from "./engine.ts";
 import { overflowing, overflowingLeft, ownAtOpen } from "./faults.ts";
-import { isEditable, type DeckBase, type Layout } from "./folder.ts";
-import { laidFrom } from "./laid-out.ts";
-import type { Before } from "./lone-words.ts";
+import { isEditable, type DeckBase, type Layout } from "@agentic-office/deck/folder";
+import { laidFrom } from "@agentic-office/deck/laid-out";
+import type { Before } from "@agentic-office/deck/lone-words";
 
 const SlideSchema = z.strictObject({
   anchor: z.string(),

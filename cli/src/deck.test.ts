@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "no
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { folderDiff } from "./deck/diff-deck.ts";
+import { folderDiff } from "@agentic-office/deck/diff-deck";
 import { folderNow, readBase } from "./deck/on-disk.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import { copied, removeCopies } from "./testing/files.ts";

@@ -12,11 +12,11 @@ import { newHost } from "@agentic-office/host/session";
 import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import type { Said } from "../verbs.ts";
 import { pagesOf } from "../xlsx/look.ts";
-import { viewsOf } from "./departs.ts";
-import { nearEdges } from "./drawn.ts";
+import { viewsOf } from "@agentic-office/deck/departs";
+import { nearEdges } from "@agentic-office/deck/drawn";
 import { openDeckTurn } from "./engine.ts";
-import { wholeProjection } from "./turn.ts";
-import { inksOf } from "./image-parts.ts";
+import { wholeProjection } from "@agentic-office/deck/turn";
+import { inksOf } from "@agentic-office/deck/image-parts";
 import { leavingNoFolder } from "./look-at.ts";
 
 const said = (text: string): Said => ({ exit: 2, text: `ao look: ${text}` });

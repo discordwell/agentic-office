@@ -1,9 +1,7 @@
 // HTML's signs typed among a slide's words (../html-signs.ts), `****`, which marks none (../astray-marks.ts), and a line of dashes typed to part its pieces, which would
 // stand on the slide, read before anything else reads the files.
 import { ESCAPABLE } from "@agentic-office/contracts/marks";
-import { emptyMarksOut, emptySaid } from "../astray-marks.ts";
-import { marksIn, signsRead, signsSaid, type SignForm } from "../html-signs.ts";
-import { linesSaid } from "../typed-rows.ts";
+import { emptyMarksOut, emptySaid, linesSaid, marksIn, type SignForm, signsRead, signsSaid } from "@agentic-office/service/ao";
 import type { Noted } from "./change.ts";
 import type { DeckBase } from "./folder.ts";
 

@@ -1,7 +1,7 @@
 // A table's rows typed on a slide as Markdown types them, read as the rows the folder writes (typed-rows.ts), before
 // anything else reads the slide's lines; its notes are words.
 import { headRule } from "@agentic-office/contracts/marks";
-import { rowsSaid, rowsTyped, type Form } from "../typed-rows.ts";
+import { rowsSaid, rowsTyped, type Form } from "@agentic-office/service/ao";
 import type { Noted } from "./change.ts";
 import type { DeckBase } from "./folder.ts";
 

@@ -1,7 +1,7 @@
 // What a new line of a slide may be. A line whose form no slide takes, or whose facts its piece does not, is told with
 // its likes in one entry that names every such word, and once under them all stands the list of the forms there are,
 // each as a line that a save writes.
-import { and } from "../and.ts";
+import { and } from "@agentic-office/service/ao";
 import { q, type At, type Problem } from "./change.ts";
 
 /** Words of a new line that a save does not take: facts of a piece, `of` its name; null for the words the line starts with. */

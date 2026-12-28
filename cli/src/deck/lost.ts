@@ -8,10 +8,10 @@
 // `slide numbers: off` takes away.
 import { matchText } from "@agentic-office/contracts/marks";
 import { allPieces, parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
-import { isBlank } from "./blank-fields.ts";
-import { q } from "./change.ts";
-import { footerWords, numbersSet } from "./diff-props.ts";
-import { knownOf, type DeckBase } from "./folder.ts";
+import { isBlank } from "@agentic-office/deck/blank-fields";
+import { q } from "@agentic-office/deck/change";
+import { footerWords, numbersSet } from "@agentic-office/deck/diff-props";
+import { knownOf, type DeckBase } from "@agentic-office/deck/folder";
 
 interface Words {
   readonly text: string;

@@ -6,7 +6,7 @@
 // chart led on by a month has them, are new data in the same places: each stands for the series at its place.
 import { oneLine, type ChartNode, type SeriesNode } from "@agentic-office/service/ao/deck";
 import { looksMoved, newInPlace } from "@agentic-office/service/core/charts";
-import { LOOKS_SAID } from "../chart-looks-said.ts";
+import { LOOKS_SAID } from "@agentic-office/service/ao";
 
 const valuesIn = (s: SeriesNode | undefined): string => s?.values.join("\u0000") ?? "";
 

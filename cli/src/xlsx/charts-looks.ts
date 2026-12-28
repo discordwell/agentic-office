@@ -4,7 +4,7 @@
 import { valueOf } from "@agentic-office/service/core/regions";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1, parseA1 } from "@agentic-office/types";
-import { LOOKS_SAID } from "../chart-looks-said.ts";
+import { LOOKS_SAID } from "@agentic-office/service/ao";
 import { savedNumber } from "./charts-over.ts";
 import type { Sent } from "./send.ts";
 
