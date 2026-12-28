@@ -139,6 +139,15 @@ export interface ComparedBase {
   readonly notes: readonly Note[];
 }
 
+/** What every call takes beside its own. */
+export interface CallOptions {
+  /**
+   * Stops the call: aborted before the answer is there, it is refused with the code "stopped", at once, and nothing of it
+   * is kept. A call lets the program's event loop turn while it works, so that a signal can come.
+   */
+  readonly signal?: AbortSignal;
+}
+
 /** Three versions of one document, all of one format. */
 export interface Versions {
   /** The file that both others come from. */
@@ -149,7 +158,7 @@ export interface Versions {
   readonly now: Uint8Array;
 }
 
-export interface JoinOptions {
+export interface JoinOptions extends CallOptions {
   /** Whose name the tracked changes carry. What `theirs` holds tracked comes over under its own authors. */
   readonly author: string;
   /**
@@ -430,7 +439,7 @@ export type WordEdit =
   | { readonly field: string; readonly value: string | number | boolean }
   | ObjectEdit;
 
-export interface ReadOptions {
+export interface ReadOptions extends CallOptions {
   /**
    * The facts alone, `lines` empty: what a file allows, before it is shown. Of a PDF no page is read for them, so that
    * `links` and `unseen` are empty too.
@@ -461,7 +470,7 @@ export interface ReadOptions {
   readonly timeZone?: string;
 }
 
-export interface ChangeOptions {
+export interface ChangeOptions extends CallOptions {
   /** Whose name the tracked changes, the comments and the marks on a PDF carry. */
   readonly author: string;
   /** Whether the edits are tracked. Left out, they are where the file tracks changes. */
@@ -561,7 +570,7 @@ export interface WordChanged extends ChangedBase {
   readonly renamed: readonly Renamed[];
 }
 
-/** Where a stretch of paragraphs of a cut stands in the file it was cut from: those of one line, or of one row or table. */
+/** Where a stretch of paragraphs of a cut stands in the file it was cut from: those of one line, or of one table. */
 export interface Place {
   /** The XML part, the same in both files. */
   readonly partName: string;
@@ -579,7 +588,7 @@ export interface Place {
 /**
  * A line of a Word file by where it stands, for a program that has not read the file: `partName` as "/word/header2.xml",
  * the body's where it is left out, and Word's id of the paragraph or row, w14:paraId, or the number of its paragraph
- * among all `w:p` elements of the part, from 0. A paragraph in a table stands for its row.
+ * among all `w:p` elements of the part, from 0. A paragraph in a table stands for the table.
  */
 export type LineAt = { readonly partName?: string } & ({ readonly para: string } | { readonly at: number });
 

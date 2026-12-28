@@ -11,6 +11,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { TOKENS } from "@agentic-office/contracts/marks";
+import type { Steps } from "@agentic-office/contracts/turns";
 import { isNameStyle, isPlaceStyle } from "../../../core/styles/place-styles.ts";
 import { endAttach, fixedAttach, rowAttach, rowKeys, textAttach } from "./attach.ts";
 import { ownWords } from "./faces.ts";
@@ -144,7 +145,7 @@ function headingOf(b: TextBlock): Unit["heading"] {
 }
 
 /** The body's blocks as units, in order. */
-export function bodyUnits(blocks: readonly ProjectedBlock[], ctx: LineContext): Unit[] {
+export function* bodyUnits(blocks: readonly ProjectedBlock[], ctx: LineContext): Steps<Unit[]> {
   const body = blocks.filter((b) => b.scope === "body");
   const nested = ctx.nested ?? new Set<AnchorId>();
   const inRow = enclosed(body, nested);
@@ -152,6 +153,7 @@ export function bodyUnits(blocks: readonly ProjectedBlock[], ctx: LineContext): 
   const units: Unit[] = [];
   let table: Unit | null = null;
   for (const b of body) {
+    yield;
     const line = inRow.get(b.anchor);
     if (line !== undefined) {
       const holder = table?.placed.findLast((p) => p.anchor === line);

@@ -11,6 +11,7 @@ import type {
 } from "@agentic-office/contracts";
 import { lineText } from "@agentic-office/contracts/marks";
 import { headingLine } from "@agentic-office/contracts/view";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import { bindAnchors, type BoundStory } from "../anchors/bind.ts";
 import { showsMarks, styleMarksOf } from "../marks/index.ts";
@@ -20,7 +21,7 @@ import type { ViewBlock } from "./model.ts";
 import { editabilityOf, storyPart, viewParts } from "./policy.ts";
 import type { RawPending } from "./present.ts";
 import { headerOf, locate, sectionEnd } from "./project.ts";
-import { viewOf } from "./view.ts";
+import { viewSteps } from "./view.ts";
 
 /** doc.outline's default depth. */
 export const DEFAULT_DEPTH = 2;
@@ -97,13 +98,12 @@ function pendingTotals(
   return { yours, others };
 }
 
-export function outline(
-  state: DocState,
-  view: ViewContext,
-  turn: TurnLedger,
-  opts: OutlineOptions = {},
-): DocOutline {
-  const docView = viewOf(state.doc);
+export const outline = (state: DocState, view: ViewContext, turn: TurnLedger, opts: OutlineOptions = {}): DocOutline => atOnce(outlineSteps(state, view, turn, opts));
+
+/** As outline, in steps. */
+export function* outlineSteps(state: DocState, view: ViewContext, turn: TurnLedger, opts: OutlineOptions = {}): Steps<DocOutline> {
+  const docView = yield* viewSteps(state.doc);
+  yield;
   const bound = bindAnchors(docView, state.anchors);
   const body = bound.stories.find((s) => s.story.scope === "body");
   const author = view.viewer.author;
@@ -111,6 +111,7 @@ export function outline(
   const sheet = showsMarks(view) ? docView.wdoc.sheet : null;
   const all = body === undefined ? [] : headingsOf(body, author, sheet);
   const fromAt = opts.from === undefined ? -1 : locate(bound, opts.from).block;
+  yield;
   const first = all.findIndex((h) => h.at >= fromAt);
   const start = first === -1 ? all.length : first;
   const onward = all.slice(start).map((h) => h.heading);
@@ -134,11 +135,13 @@ export function outline(
             ...(opts.depth === undefined ? {} : { depth }),
           } satisfies OutlineInput,
         };
+  const counts = constructCounts(docView, author);
+  yield;
   return {
     header: headerOf(view),
     blocks: body?.story.total ?? 0,
     headings: listed.slice(0, shown),
-    counts: constructCounts(docView, author),
+    counts,
     replies: [...docView.wdoc.comments.values()].filter((c) => c.replyTo !== null).length,
     stories: docView.stories.map((s) => {
       const editable = editabilityOf(s.editable, s.scope, viewParts(view));
