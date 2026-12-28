@@ -1,5 +1,8 @@
 // A Word file's bytes opened, or why they are not, and the facts of the file.
+import { randomBytes } from "node:crypto";
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import type { FileId } from "@agentic-office/files";
+import { newId, type Entropy } from "@agentic-office/ids";
 import { tracksChanges } from "@agentic-office/service/ao";
 import {
   DEFAULT_LIMITS,
@@ -7,13 +10,17 @@ import {
   mainDocumentPart,
   namedPart,
   openPackage,
+  packageParts,
   protectionOf,
   relationshipsOf,
   sectionProps,
   setupOf,
 } from "@agentic-office/service/core";
 import type { Layout } from "./layout.ts";
-import type { Facts, Refusal, Section } from "./types.ts";
+import { openFile, type OpenFile } from "./open.ts";
+import type { Refusal, Section, WordFacts } from "./types.ts";
+
+export const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
 const SIGNED = /\/digital-signature\/origin$/u;
 const OTHER_FORMATS: ReadonlySet<PackageRefusal["reason"]> = new Set([
@@ -23,13 +30,29 @@ const OTHER_FORMATS: ReadonlySet<PackageRefusal["reason"]> = new Set([
 ]);
 const isZip = (bytes: Uint8Array): boolean => bytes[0] === 0x50 && bytes[1] === 0x4b;
 
+/** A Word file held open. */
+export interface WordFile {
+  readonly open: OpenFile;
+  /** What the sessions over it call it. */
+  readonly id: FileId;
+  readonly doc: OpenDocument;
+}
 export type Opened =
-  | { readonly ok: true; readonly doc: OpenDocument }
+  | { readonly ok: true; readonly file: WordFile }
   | { readonly ok: false; readonly refused: Refusal };
 
 export function openedFile(bytes: Uint8Array): Opened {
+  const open = openFile(bytes);
+  return open.held("word file", () => openedAnew(open));
+}
+
+function openedAnew(open: OpenFile): Opened {
+  const { bytes } = open;
   const read = openPackage(bytes, DEFAULT_LIMITS);
-  if (read.ok) return read;
+  if (read.ok) {
+    for (const p of packageParts(read.doc)) open.weight += p.xml?.text.length ?? 0;
+    return { ok: true, file: { open, id: newId<"file">({ now: () => new Date(0) }, ENTROPY), doc: read.doc } };
+  }
   const { reason, detail } = read.refusal;
   const refused = (code: string, said: string): Opened => ({ ok: false, refused: { edit: null, code, said } });
   if (reason === "encrypted") return refused("encrypted", "The file is encrypted: only its password opens it.");
@@ -62,7 +85,7 @@ function sectionsOf({ doc, lines }: Layout): Section[] {
   });
 }
 
-export function factsOf(layout: Layout): Facts {
+export function factsOf(layout: Layout): WordFacts {
   const { doc } = layout;
   const lock = protectionOf(doc);
   return {

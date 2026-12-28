@@ -162,6 +162,12 @@ export function linksIn(text: string): LinkAt[] {
 const NOTE = /^\[\^(e?)([0-9]+|new)\]/u;
 /** A paragraph's text up to the sign after the number it starts with, its marks before it: "2", "**(iv". */
 const NUMBER_HEAD = /(?:^|\uffff)(?:[ *~]|<[a-z]+>)*\(?(?:\d{1,3}|[a-z]|[ivxlc]{1,5})$/iu;
+/**
+ * What a paragraph can start with that a line reads as a list's number or bullet, a clause's number or a caption's: "12.",
+ * "(a)", "iv)", "3.1", "47A", "•", "C1", "Clause 4", "Appendix B". After a backslash there it is words.
+ */
+export const LABEL_HEAD: RegExp =
+  /^(?:\(?(?:\p{N}|[A-Za-z]{1,5}[.)](?=[\s⇥⍽]|$))|[•·◦▪–—](?=[\s⇥⍽]|$)|↳|\p{L}{1,2}\p{N}|\p{Lu}[\p{L}\p{M}]*(?:\.|\.?[ \u00a0⍽])(?:\p{N}|\p{Lu}+(?=[\s⍽.:)–—-]|$)))/u;
 const TAG = /^<(\/?)(u|sup|sub|b|i|s)>/u;
 /** A stretch of a text that step() reads as itself, sign after sign. */
 const PLAIN = /[^\\⟦[<*~⇥↵⍽{\uffff]+/uy;
@@ -226,8 +232,13 @@ class Scanner {
     const ch = this.text[this.at] ?? "";
     const rest = this.text.slice(this.at);
     if (ch === "\\" && ESCAPABLE.has(rest[1] ?? "")) {
+      // A bullet's sign, as a list's number after a backslash is.
+      if (rest[1] === "-" && this.starts()) this.signs = true;
       this.buffer += rest[1] ?? "";
       this.at += 2;
+    } else if (ch === "\\" && this.startsLabel(rest)) {
+      this.signs = true;
+      this.at += 1;
     } else if (ch === "\\" && this.numberSign(rest)) {
       this.signs = true;
       this.buffer += rest[1] ?? "";
@@ -256,6 +267,16 @@ class Scanner {
     if (inner.unclosed !== null) this.open(inner.unclosed, inner.unclosedAt ?? undefined);
     this.looseLook ??= inner.looseLook;
     return inner.nodes;
+  }
+
+  /** A backslash before what would number a paragraph, as in "\2. Deliveries" or "\Clause 4 says": it is words. */
+  private startsLabel(rest: string): boolean {
+    return this.starts() && LABEL_HEAD.test(rest.slice(1));
+  }
+
+  /** Whether a paragraph's words start here. */
+  private starts(): boolean {
+    return this.base === 0 && (this.at === 0 || this.text[this.at - 1] === PARAGRAPH_BREAK);
   }
 
   /** A backslash before the sign after a paragraph's first number, as in "2\. Deliveries": the number is words. */

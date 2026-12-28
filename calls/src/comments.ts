@@ -6,7 +6,7 @@ import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { AnchorId, CommentKey, DocOp } from "@agentic-office/types";
 import { atPlace, type Laid, type Layout } from "./layout.ts";
 import type { Asks, Fault, Now } from "./things.ts";
-import type { Answer, Comment, CommentChange } from "./types.ts";
+import type { Answer, Comment, CommentKind, WordChange } from "./types.ts";
 
 /** An id of a comment: no name of a line reads so, and `remove` takes both. */
 const COMMENT = /^cmt:/u;
@@ -179,7 +179,7 @@ function added(now: Now, line: Laid, text: string, on?: string, nth?: number): r
 
 /** What a call asked of comments: the edit that asked for a kind of change of one, by both. */
 export type AskedOf = ReadonlyMap<string, number>;
-export const askedKey = (kind: CommentChange["kind"], id: string): string => `${kind} ${id}`;
+export const askedKey = (kind: CommentKind, id: string): string => `${kind} ${id}`;
 
 /** How the comments of `after` differ from those of `before`, by the line each change is told on. */
 export function commentChanges(
@@ -187,14 +187,17 @@ export function commentChanges(
   after: Layout,
   nowOf: ReadonlyMap<Laid, Laid>,
   asked: AskedOf,
-): Map<Laid, Omit<CommentChange, "id">[]> {
+): Map<Laid, Omit<WordChange, "id">[]> {
   const [old, now] = [saidIn(before), saidIn(after)];
-  const out = new Map<Laid, Omit<CommentChange, "id">[]>();
-  const tell = (kind: CommentChange["kind"], line: Laid, { of, said }: Said, was: string | null, words: string | null): void => {
+  const out = new Map<Laid, Omit<WordChange, "id">[]>();
+  const oldOf = new Map([...nowOf].map(([was, is]) => [is, was] as const));
+  const tell = (kind: CommentKind, line: Laid, { of, said }: Said, was: string | null, words: string | null): void => {
     // What was said to a comment goes with it.
     const edit = asked.get(askedKey(kind, said.id)) ?? (kind === "uncommented" ? asked.get(askedKey(kind, of.id)) : undefined);
     const by = edit === undefined ? { followed: true as const } : { edit };
-    const place = { part: line.part, line: line.line, para: line.para };
+    // A comment that is gone is told on its line as that stands now, or as it was.
+    const older = oldOf.get(line) ?? (kind === "uncommented" ? line : undefined);
+    const place = { part: line.part, line: line.line, para: line.para, oldLine: older?.line ?? null, oldPara: older?.para ?? null };
     out.set(line, [...(out.get(line) ?? []), { kind, ...place, comment: said.id, was, now: words, revisions: [], ...by }]);
   };
   for (const [id, was] of old) if (!now.has(id)) tell("uncommented", nowOf.get(was.line) ?? was.line, was, was.said.text, null);

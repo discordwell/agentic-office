@@ -133,3 +133,15 @@ export function tokenAt(t: XmlTokens, at: number): number {
   }
   return low;
 }
+
+/** Every value that an attribute of this local name has in a text, as a reader sees it, and maybe some that only look so. */
+export function attributeValues(source: string, local: string): string[] {
+  const out: string[] = [];
+  for (let at = source.indexOf(local); at >= 0; at = source.indexOf(local, at + local.length)) {
+    const quote = /^\s*=\s*(["'])/u.exec(source.slice(at + local.length, at + local.length + 40));
+    if (quote === null) continue;
+    const from = at + local.length + quote[0].length;
+    out.push(decodeAttribute(source.slice(from, source.indexOf(quote[1] ?? "", from))));
+  }
+  return out;
+}

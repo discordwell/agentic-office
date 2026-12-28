@@ -4,6 +4,7 @@ import {
   attributesOf,
   childElements,
   decodeAttribute,
+  earlier,
   OFFICE_PREFIXES,
   tagName,
   textContent,
@@ -60,21 +61,41 @@ const NAMED = new WeakMap<XmlTokens, Named>();
 export function nameElements(t: XmlTokens): Named {
   const had = NAMED.get(t);
   if (had !== undefined) return had;
-  const name: string[] = Array.from({ length: t.count }, () => "");
-  const scopes: (ReadonlyMap<string, string> | undefined)[] = Array.from({ length: t.count });
-  const stack: ReadonlyMap<string, string>[] = [];
-  // By scope, each tag's qualified name's canonical name, so a part's thousand w:r tags make one string.
-  const seen = new Map<ReadonlyMap<string, string>, Map<string, string>>();
-  let current = XML_SCOPE;
-  for (let i = 0; i < t.count; i++) {
+  const from = earlier(t, (was) => NAMED.get(was));
+  const name: string[] = [];
+  const scope: (ReadonlyMap<string, string> | undefined)[] = [];
+  const named = { t, name, scope };
+  const seen: Seen = new Map();
+  let at = 0;
+  for (const c of from?.copied ?? []) {
+    nameNew(named, at, c.at, seen);
+    append(name, from?.was.name ?? [], c.from, c.to);
+    append(scope, from?.was.scope ?? [], c.from, c.to);
+    at = c.at + c.to - c.from;
+  }
+  nameNew(named, at, t.count, seen);
+  NAMED.set(t, named);
+  return named;
+}
+
+function append<T>(into: T[], from: readonly T[], a: number, b: number): void {
+  for (let i = a; i < b; i++) into.push(from[i] as T);
+}
+
+/** By scope, each tag's qualified name's canonical name, so a part's thousand w:r tags make one string. */
+type Seen = Map<ReadonlyMap<string, string>, Map<string, string>>;
+
+/** Names the tokens [from, to), which every token before them has been. */
+function nameNew(n: { readonly t: XmlTokens; readonly name: string[]; readonly scope: (ReadonlyMap<string, string> | undefined)[] }, from: number, to: number, seen: Seen): void {
+  const { t } = n;
+  for (let i = from; i < to; i++) {
     const kind = t.kind[i];
-    if (kind === TOKEN.end) {
-      current = stack.pop() ?? XML_SCOPE;
+    if (kind !== TOKEN.start && kind !== TOKEN.empty) {
+      n.name.push("");
+      n.scope.push(undefined);
       continue;
     }
-    if (kind !== TOKEN.start && kind !== TOKEN.empty) continue;
-    const scope = declaredScope(t, i, current);
-    scopes[i] = scope;
+    const scope = declaredScope(t, i, n.scope[t.parent[i] ?? -1] ?? XML_SCOPE);
     const q = tagName(t, i);
     const names = seen.get(scope) ?? new Map<string, string>();
     seen.set(scope, names);
@@ -85,15 +106,9 @@ export function nameElements(t: XmlTokens): Named {
       shown = `${scope.get(prefix) ?? "?"}:${q.slice(colon + 1)}`;
       names.set(q, shown);
     }
-    name[i] = shown;
-    if (kind === TOKEN.start) {
-      stack.push(current);
-      current = scope;
-    }
+    n.name.push(shown);
+    n.scope.push(scope);
   }
-  const named = { t, name, scope: scopes };
-  NAMED.set(t, named);
-  return named;
 }
 
 const BREAKS = /[\n\r]+/u;

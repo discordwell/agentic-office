@@ -4,7 +4,7 @@
 // of it leads to, and no picture and no chart's figures that no page shows.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
-import { attributesOf, childElements, decodeAttribute, elementRange, spliceXml, type XmlTokens } from "../xml/index.ts";
+import { attributesOf, changedIn, childElements, decodeAttribute, elementRange, spliceXml, type XmlTokens } from "../xml/index.ts";
 import { CONTENT_TYPES_PART } from "./content-types.ts";
 import { packagePart, packageParts, relationshipsOf } from "./package.ts";
 import { partKey, relationshipsPartOf } from "./part-name.ts";
@@ -29,10 +29,14 @@ function without(t: XmlTokens, name: string, gone: (value: string) => boolean): 
 }
 
 /** The relationships of the part that `was` names and `now` does not, of a link or of a thing its page shows. */
-const lostOf = (doc: OpenDocument, part: PartName, was: string, now: string): Relationship[] =>
-  relationshipsOf(doc, part).filter(
-    (r) => (r.type.endsWith("/hyperlink") || (NAMED.test(r.type) && r.part !== null)) && names(was, r.id) && !names(now, r.id),
+function lostOf(doc: OpenDocument, part: PartName, was: string, now: string): Relationship[] {
+  const s = changedIn(was, now);
+  // An id that is named no more was named where the two differ, or across an end of that.
+  const gone = (id: string): boolean => names(was.slice(Math.max(0, s.from - id.length - 1), s.was + id.length + 1), id) && !names(now, id);
+  return relationshipsOf(doc, part).filter(
+    (r) => (r.type.endsWith("/hyperlink") || (NAMED.test(r.type) && r.part !== null)) && gone(r.id),
   );
+}
 
 /** The parts that `lost` led to and nothing leads to in `doc`, each with what it alone leads to. */
 function unreached(doc: OpenDocument, lost: readonly Relationship[]): PartName[] {

@@ -7,7 +7,7 @@ import { commentChanges, type AskedOf } from "./comments.ts";
 import type { Decided, Written } from "./edits.ts";
 import { idOf, type Laid, type Layout } from "./layout.ts";
 import { newRevisions, sameMarkup } from "./revisions.ts";
-import type { Change, LineChange } from "./types.ts";
+import type { WordChange } from "./types.ts";
 
 export interface Saved {
   readonly before: Layout;
@@ -42,7 +42,7 @@ function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
   return out;
 }
 
-export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, asked, lines, tracked, author }: Saved): Change[] {
+export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, asked, lines, tracked, author }: Saved): WordChange[] {
   // A line of the file given stands in the new one where its block does, unless that is now part of another's line.
   const was = new Map<Laid, Laid>();
   const nowOf = new Map<Laid, Laid>();
@@ -78,14 +78,22 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   for (const l of [...after.lines, ...gone]) if (revisions.has(l)) touch(l, false, undefined);
   const order = orderOf(before, after, nowOf);
   const comments = commentChanges(before, after, nowOf, asked);
-  let n = 0;
-  const made = <C extends Omit<Change, "id">>(c: C): C & Pick<Change, "id"> => ({ id: c.revisions.length > 0 ? idOf(c.revisions) : `c${++n}`, ...c });
+  const made = (c: Omit<WordChange, "id">): WordChange => ({ id: changeId(c), ...c });
   return [...order]
-    .flatMap((l): Change[] => {
+    .flatMap((l): WordChange[] => {
       const isGone = gone.includes(l);
       const old = isGone ? l : was.get(l);
       const now = isGone ? null : l;
-      const place = { part: l.part, line: l.line, para: l.para, was: old?.text ?? null, now: now?.text ?? null };
+      const place = {
+        part: l.part,
+        line: l.line,
+        para: l.para,
+        oldLine: old?.line ?? null,
+        oldPara: old?.para ?? null,
+        ...(old === undefined ? { after: lineBefore(after, l) } : {}),
+        was: old?.text ?? null,
+        now: now?.text ?? null,
+      };
       const decisions = old === undefined || written === null ? [] : written.decided.filter((d) => d.line === old);
       const t = touched.get(l);
       const at = t?.at === undefined ? undefined : written?.editAt(t.at);
@@ -98,7 +106,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
         t === undefined || still || decisions.some((d) => edit === undefined || edit === d.edit)
           ? []
           : [
-              made<Omit<LineChange, "id">>({
+              made({
                 kind: isGone ? "removed" : old === undefined ? "added" : t.words && old.text !== l.text ? "text" : "format",
                 ...place,
                 revisions: revisions.get(l) ?? [],
@@ -110,8 +118,22 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
     });
 }
 
+/** A change's id: its revisions, or the names of its line in both files, the same whichever file is the older. */
+export function changeId({ revisions, line, oldLine, now, kind, comment }: Omit<WordChange, "id">): string {
+  if (revisions.length > 0) return idOf(revisions);
+  // One comment can have two changes, of its words and of its state, and each reads the same from the other side.
+  if (comment !== undefined) return kind === "reworded" ? `${comment}.words` : kind === "settled" || kind === "reopened" ? `${comment}.settled` : comment;
+  return [oldLine, now === null ? null : line].flatMap((name) => name ?? []).sort().join(".");
+}
+
+/** The line that stands before one in its part. */
+function lineBefore({ lines }: Layout, l: Laid): string | null {
+  const before = lines[lines.indexOf(l) - 1];
+  return before?.part === l.part ? before.line : null;
+}
+
 /** What one edit decides on a line. */
-function decision(of: readonly Decided[], place: Omit<LineChange, "id" | "kind" | "revisions">): Omit<LineChange, "id"> {
+function decision(of: readonly Decided[], place: Omit<WordChange, "id" | "kind" | "revisions">): Omit<WordChange, "id"> {
   const revisions = of.flatMap((d) => (d.line.pending[d.nth]?.id ?? "").split("+").map(Number)).sort((a, b) => a - b);
   const [first] = of;
   return { kind: first?.choice === "reject" ? "rejected" : "accepted", ...place, revisions, edit: first?.edit ?? 0 };

@@ -23,7 +23,7 @@ import type { Layout } from "../docx/render/index.ts";
 import { renderSave, saveReport } from "../results/index.ts";
 import { folderCheck } from "./check.ts";
 import { FailedEdits } from "./ledger.ts";
-import { renderDraft } from "./render.ts";
+import { renderDraft, type Rendered } from "./render.ts";
 import { save } from "./save.ts";
 import { syncAll } from "./sync.ts";
 import { renderedAs } from "./turn.ts";
@@ -104,7 +104,7 @@ function inFolder(st: SessionState, path: string): string {
 /**
  * `laidOut`: a document's body files from an earlier turn of the same session, kept by this turn's first rendering so
  * its base is the folder the agent edits and an undo renames no file it works in (after a save, see split.ts
- * splitOf); null lays the body out anew.
+ * splitOf); null lays the body out anew. `rendered`: the rendering of a document that a session on the same draft made.
  */
 export async function openFolderSession(
   doc: DocSession,
@@ -112,6 +112,7 @@ export async function openFolderSession(
   switches: FolderSwitches,
   laidOut: (file: FileId) => Layout | null = () => null,
   kept: (file: FileId) => readonly AnchorId[] = () => [],
+  rendered: (file: FileId) => Rendered | null = () => null,
 ): Promise<OpenedFolderSession> {
   let n = 0;
   const st: SessionState = {
@@ -148,7 +149,7 @@ export async function openFolderSession(
   }
   const names = folderNames(listed.map((d) => d.name));
   for (const [i, d] of listed.entries()) {
-    const r = await renderDraft(doc, d.file, switches, () => st.call(), null, laidOut(d.file));
+    const r = rendered(d.file) ?? (await renderDraft(doc, d.file, switches, () => st.call(), null, laidOut(d.file)));
     const folder = docFolder(d.file, d.name, names[i] ?? d.name, r.header, kept(d.file));
     renderedAs(folder, r);
     await store.write(d.file, r.files);

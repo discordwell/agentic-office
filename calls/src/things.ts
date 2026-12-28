@@ -8,7 +8,7 @@ import { fieldAsked } from "./fields.ts";
 import type { Laid, Layout } from "./layout.ts";
 import { reasonOf } from "./said.ts";
 import type { Session } from "./session.ts";
-import type { CommentChange, Refusal } from "./types.ts";
+import type { CommentKind, Refusal } from "./types.ts";
 
 const CALL = "things" as CallId;
 
@@ -78,7 +78,7 @@ const notesOf = (receipts: readonly Applied[]): WidenedNote[] =>
   }]));
 
 /** The change an operation makes of a comment. */
-function kindOf(op: DocOp): CommentChange["kind"] | null {
+function kindOf(op: DocOp): CommentKind | null {
   switch (op.op) {
     case "add_comment":
       return "commented";

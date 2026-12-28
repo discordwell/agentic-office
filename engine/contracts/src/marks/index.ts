@@ -43,9 +43,10 @@ export {
   type MathNode,
   type MathSeq,
 } from "./equation-form.ts";
-export { minimalEscapes } from "./escape.ts";
+export { asShown, leastEscaped, minimalEscapes } from "./escape.ts";
 export { headRule, type RuleAlign } from "./head-rule.ts";
 export { unmarked } from "./page-end.ts";
+export { remembering } from "./remember.ts";
 export {
   escapedForm,
   quoteOf,
@@ -130,7 +131,7 @@ export {
   type InlineRead,
   type Unclosed,
 } from "./parse.ts";
-export { atomText, escapeAll, renderMarked, type FaceOf } from "./render.ts";
+export { atomText, escapeAll, plain, renderMarked, type FaceOf } from "./render.ts";
 export {
   atomEnd,
   atomKindOfToken,
