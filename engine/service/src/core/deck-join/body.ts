@@ -230,6 +230,8 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
   for (const a of t.gone) {
     if (ofBase.has(a)) continue;
     const [act, to] = [acts.gone(a), nowOf(a)];
+    // Now carried it to another box, where it stays.
+    if (act !== null && to === null && m.carried.line(wordsAt(base, a)) === "taken out of theirs") m.lost(act);
     if (act === null || to === null) continue;
     const k = own.get(a);
     if (k !== undefined && k.regions.length + k.looks.length + k.props.length > 0 && !m.clash(act, at(to), wroteInLine(k) ? "now" : null)) continue;
@@ -274,6 +276,10 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
       added.splice(there, 1);
       continue;
     }
+    // A line from another box that now has elsewhere by itself, or with other words, stands there; one that now took out is asked.
+    const whose = m.carried.line(wordsAt(theirs, b));
+    if (whose === "now's") m.lost(act);
+    if (whose === "now's" || (whose === "theirs'" && !m.clash(act, null))) continue;
     const near = [...Array(b).keys()].reverse().find((k) => back.has(k)) ?? t.pairs.find((k) => k.b > b)?.b;
     const of = near === undefined ? null : nowOf(back.get(near) ?? -1);
     placed.push({ b, set: () => put(b, paragraphOf(m, theirs, now, b, near === undefined || of === null ? null : [near, of])) });

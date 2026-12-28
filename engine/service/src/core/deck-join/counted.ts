@@ -97,6 +97,8 @@ export interface Joined {
   readonly file: DeckSide;
   /** What theirs did, by its places in `base` and in `theirs`. */
   readonly acts: readonly { readonly act: Act; readonly base: Place | null; readonly theirs: Place | null }[];
+  /** What now did, from `base` to `now`. */
+  readonly own: readonly Act[];
   /** Another program wrote `theirs` anew: what it did besides its acts is told in notes, and does not come over. */
   readonly isAnew: boolean;
   /** All of it was asked for, and not single changes. */
@@ -109,7 +111,7 @@ export interface Unaccounted {
   readonly misplaced: readonly string[];
 }
 
-export function unaccounted({ base, theirs, now, file, acts, isAnew, whole, clashes }: Joined): Unaccounted {
+export function unaccounted({ base, theirs, now, file, acts, own, isAnew, whole, clashes }: Joined): Unaccounted {
   const same = sameIn([base, theirs, now, file]);
   const [B, T, N, F] = [base, theirs, now, file].map((d) => linesOf(d, same)) as [Lines, Lines, Lines, Lines];
   const keys = (d: DeckSide): Set<number> => new Set(d.asRead.slides.map((x) => x.key));
@@ -157,7 +159,12 @@ export function unaccounted({ base, theirs, now, file, acts, isAnew, whole, clas
   );
 
   // Whatever both sides took out or put in is in the file as `now` has it, once: so much less can have come over.
-  const [gT, cT, gN, cN] = [more([], gone), more([], came), more([], without(B, base, ofN, N, now, ofB)), more([], without(N, now, ofB, B, base, ofN))];
+  // A line or a box that went from one place to another counts at both.
+  const carried = (lines: Lines, some: readonly Line[], places: readonly (Place | null)[]): Count => more([], [...new Set([...some, ...[...lines.values()].flat().filter((l) => places.some((p) => p !== null && isAt(l, p)))])]);
+  const whither = (act: Act): boolean => act.kind === "added" || act.kind === "removed" || (act.kind === "moved" && act.a?.slide !== act.b?.slide);
+  const [did_, own_] = [acts.filter((x) => whither(x.act)), own.filter(whither)];
+  const [gT, cT] = [carried(B, gone, did_.map((x) => x.base)), carried(T, came, did_.map((x) => x.theirs))];
+  const [gN, cN] = [carried(B, without(B, base, ofN, N, now, ofB), own_.map((x) => x.a)), carried(N, without(N, now, ofB, B, base, ofN), own_.map((x) => x.b))];
   const alike = (x: Count, y: Count, w: string): number => Math.min(x.get(w) ?? 0, y.get(w) ?? 0);
   const lost = [...new Set([...did.keys(), ...made.keys(), ...unkept])].filter((w) => {
     if (unkept.includes(w)) return true;

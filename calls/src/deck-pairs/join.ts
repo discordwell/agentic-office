@@ -87,7 +87,7 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
   if (made.bytes !== null) {
     const acts = did.acts.all.map((act) => ({ act, base: did.turned ? act.b : act.a, theirs: did.turned ? act.a : act.b }));
     const asked = acts.filter(({ act }) => wanted === null || wanted.has(idOf(act)));
-    const { lost, misplaced } = unaccounted({ base: base.side, theirs: theirs.side, now: now.side, file: file.side, acts: asked, isAnew: did.diff.ctx.rewritten, whole: wanted === null, clashes: made.clashes });
+    const { lost, misplaced } = unaccounted({ base: base.side, theirs: theirs.side, now: now.side, file: file.side, acts: asked, own: made.own, isAnew: did.diff.ctx.rewritten, whole: wanted === null, clashes: made.clashes });
     const first = (words: readonly string[]): string => words.slice(0, NAMED).map((w) => `"${w}"`).join(", ");
     const wrong = (code: string, said: string, words: readonly string[]): Refused => ({ ok: false, refused: [{ edit: null, code, said: `The files could not be made one: ${said}, and no clash says so. That is a fault of ao.`, words }] });
     if (lost.length > 0) return wrong("words_lost", `${first(lost)} would stand in the file another number of times than the two sides have it`, lost);

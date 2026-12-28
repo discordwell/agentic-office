@@ -6,6 +6,7 @@ import type { Ctx, SideCtx } from "../deck-compare/ctx.ts";
 import type { PieceDiff } from "../deck-compare/pieces.ts";
 import type { BodyDiff } from "../deck-compare/text.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
+import { Carried } from "./carried.ts";
 import { Carrier, type Known } from "./carry.ts";
 import { PartEdit } from "./edit.ts";
 import type { TableAt } from "./spans.ts";
@@ -67,6 +68,7 @@ export class Merge {
   /** The tables whose rows, columns or joined cells theirs changed, to be looked through once all is written. */
   readonly tables: TableAt[] = [];
   readonly notes: JoinNote[] = [];
+  readonly carried: Carried;
   readonly #wanted: (act: Act) => boolean;
   readonly #edits = new Map<PartName, PartEdit>();
 
@@ -76,6 +78,7 @@ export class Merge {
     this.plan = plan;
     this.prefer = prefer;
     this.#wanted = wanted;
+    this.carried = new Carried(this);
     this.carrier = new Carrier(t.diff.ctx.b.s, n.diff.ctx.b.s, plan, known);
   }
 

@@ -23,7 +23,7 @@ import { Comments } from "./comments.ts";
 import { behindOwn, isInPlace, orderIn, type Merge } from "./merge.ts";
 import { newRemarks, wroteOnSlide } from "./wrote.ts";
 import { dropGrounds } from "./ground.ts";
-import { mergeSheet, type SheetMerged } from "./pieces.ts";
+import { mergeSheet, outer, type SheetMerged } from "./pieces.ts";
 import { wantedKeys } from "./words.ts";
 
 /** A slide's own children by what they are, its transition inside an mc:AlternateContent too. */
@@ -90,7 +90,7 @@ export class Slides {
       const remarks = newRemarks(d.comments.filter((c) => this.m.act(c, "comment") !== null));
       const wrote = remarks.length > 0 || (wroteOnSlide(d) && acts.some((a) => a.kind === "text" || a.kind === "added")) ? "theirs" : null;
       for (const a of acts)
-        if (this.m.clash(a, null, wrote, { comments: a.kind === "comment" ? remarks : [] }) && !this.#back.has(d.b)) {
+        if ((a.kind === "moved" ? this.m.carried.goes(a) : true) && this.m.clash(a, null, wrote, { comments: a.kind === "comment" ? remarks : [] }) && !this.#back.has(d.b)) {
           this.#back.add(d.b);
           this.#name(d.b);
         }
@@ -240,6 +240,11 @@ export class Slides {
       for (const x of descendants(t, t.root, "sld", P)) if (nsAttr(t, x, R, "id") === slide.rel) e.cut(x);
       m.plan.unrelate(deck.part, slide.rel);
       this.#unlink(slide.part);
+    }
+
+    for (const { slide, piece } of m.carried.cut) {
+      const own = m.edit(this.slideOf("now", slide).part);
+      own.cut(outer(own.t, piece.piece.src.token));
     }
 
     if (cut.size > 0) {

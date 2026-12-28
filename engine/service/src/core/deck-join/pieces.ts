@@ -167,7 +167,10 @@ class SheetMerge {
 
   run(): void {
     for (const d of this.t.pieces) this.merge(d);
-    const news = this.t.added.filter((q) => this.m.act(q, "added") !== null && !this.#has(q));
+    const news = this.t.added.filter((q) => {
+      const act = this.m.act(q, "added");
+      return act !== null && !this.#has(q) && this.m.carried.goes(act);
+    });
     // Every new piece's id is known before any connector or movement names it.
     for (const q of news)
       for (const p of [q, ...piecesIn(q.piece.children, q)]) {
@@ -331,7 +334,8 @@ class SheetMerge {
 
   remove(p: PieceAt): void {
     const [act, to] = [this.m.act(p, "gone"), this.nowOf(p)];
-    if (act === null || to === null || this.#cut.has(to.piece.src.token)) return;
+    if (act !== null && act.kind !== "moved" && to === null && this.base.slide !== null) this.m.carried.takenOut(act, this.m.rule.a.s.deck.slides.indexOf(this.base.slide), p);
+    if (act === null || to === null || this.#cut.has(to.piece.src.token) || !this.m.carried.goes(act)) return;
     // Members that theirs took out of the group first are no part of what goes.
     const stays = (x: PieceAt): boolean => [...this.t.pairs.keys()].some((a) => pathOf(a) === pathOf(x));
     const changed = [p, ...piecesIn(p.piece.children, p).filter((x) => !stays(x))].some((x) => this.own(x) !== null && !(x === p && p.piece.children.length > 0 && this.own(x)?.props.length === 0));
@@ -341,7 +345,8 @@ class SheetMerge {
     const inside = new Set([to, ...piecesIn(to.piece.children, to)].map((x) => x.piece.fileId));
     const remarks = this.#remarks.filter((r) => inside.has(r.on[0] ?? -1)).map((r) => r.text);
     const wrote = remarks.length > 0 || news.some(hasWords) || did.some(wroteInPiece);
-    if ((changed || news.length > 0 || wrote) && !this.m.clash(act, this.place(to), wrote ? "now" : null, { comments: remarks })) return;
+    // What goes to another slide is decided already.
+    if (act.kind !== "moved" && (changed || news.length > 0 || wrote) && !this.m.clash(act, this.place(to), wrote ? "now" : null, { comments: remarks })) return;
     for (const x of [to, ...piecesIn(to.piece.children, to)]) if (!this.#cut.has(x.piece.src.token)) this.gone.add(x.piece.fileId);
     this.#cut.add(to.piece.src.token);
     this.e.cut(outer(this.e.t, to.piece.src.token));
@@ -599,7 +604,7 @@ class SheetMerge {
 }
 
 /** A piece's element, or the mc:AlternateContent round it, which is the piece. */
-function outer(t: PartEdit["t"], el: number): number {
+export function outer(t: PartEdit["t"], el: number): number {
   let at = el;
   for (let p = t.parent[el] ?? -1; p > 0; p = t.parent[p] ?? -1) {
     if (isEl(t, p, "AlternateContent", MC)) at = p;

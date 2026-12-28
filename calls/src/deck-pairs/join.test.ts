@@ -414,3 +414,36 @@ test("a box, a group or a slide with a new comment on it stays where the other h
       }
   }
 });
+
+test("a box or a line that one hand carried to another slide stands in one place, whatever the other did to it or to the slides", async () => {
+  const BOX = shape({ id: 20, at: [1, 4, 3, 1], words: ["Bring boots"] });
+  type On = readonly [id: number, name: string, lines: readonly string[], more?: string];
+  const slides = (...some: readonly On[]): Uint8Array => deck(some.map(([id, name, lines, more = ""]) => ({ id, shapes: title(name) + bullets(...lines) + more })));
+  const [plan, end]: readonly [On, On] = [[256, "Plan", ["Costs are flat"]], [258, "End", ["Thank you"]]];
+  const fees = (lines: readonly string[], more = ""): On => [257, "Fees", lines, more];
+  const boxed = slides(plan, fees(["Open all year"], BOX), end);
+  const toPlan = slides([256, "Plan", ["Costs are flat"], BOX], fees(["Open all year"]), end);
+  const toEnd = slides(plan, fees(["Open all year"]), [258, "End", ["Thank you"], BOX]);
+  const lined = slides(plan, fees(["Boats go out at ten", "Open all year"]), end);
+  const lineToPlan = slides([256, "Plan", ["Costs are flat", "Boats go out at ten"]], fees(["Open all year"]), end);
+  const lineToEnd = slides(plan, fees(["Open all year"]), [258, "End", ["Thank you", "Boats go out at ten"]]);
+  const cases: readonly (readonly [base: Uint8Array, theirs: Uint8Array, now: Uint8Array, prefer: "now" | "theirs", words: string, on: string | null, clashes: number])[] = [
+    [boxed, toPlan, toEnd, "now", "Bring boots", "End", 1],
+    [boxed, toPlan, toEnd, "theirs", "Bring boots", "Plan", 1],
+    [boxed, toPlan, slides(plan, fees(["Open all year"]), end), "now", "Bring boots", null, 1],
+    [boxed, toPlan, slides(plan, end), "now", "Bring boots", "Plan", 0],
+    [boxed, toEnd, slides(plan, fees(["Open all year"], BOX)), "now", "Bring boots", "Fees", 1],
+    [boxed, slides(plan, fees(["Open all year"]), end), toPlan, "now", "Bring boots", "Plan", 1],
+    [lined, lineToPlan, lineToEnd, "theirs", "Boats go out at ten", "End", 1],
+    [lined, lineToPlan, slides(plan, fees(["Open all year"]), end), "now", "Boats go out at ten", null, 1],
+  ];
+  for (const [base, theirs, now, prefer, words, on, clashes] of cases) {
+    const r = await joined(base, theirs, now, { prefer });
+    const file = await read(r.file);
+    if (!file.ok || file.format !== "deck") throw new Error("unread");
+    const where = file.lines.filter((l) => l.words === words && (l.kind === "paragraph" || l.shape === 20)).map((l) => file.facts.slides[l.slide - 1]?.title);
+    expect([where, r.clashes.length]).toEqual([on === null ? [] : [on], clashes]);
+  }
+  const both = await joined(boxed, toPlan, slides(plan, fees(["Open all year"], shape({ id: 20, at: [1, 4, 3, 1], words: ["Bring coats"] })), end), { prefer: "theirs" });
+  expect([[...partOf(both.file, SLIDE(1)).matchAll(/Bring \w+/gu)].length, partOf(both.file, SLIDE(2)).includes("Bring coats"), both.clashes.every((c) => c.stands === "now")]).toEqual([0, true, true]);
+});
