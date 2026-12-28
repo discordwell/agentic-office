@@ -97,7 +97,7 @@ function keptNotes(kept: readonly PdfChange[], cut: ReadonlySet<PdfChange>): Not
   return kept.flatMap((c): Note[] => {
     if (c.part !== "pages" && pages.has(c.page)) return [];
     const what = c.part === "pages" ? `Page ${c.page}` : `${cut.has(c) ? "A stretch of a printed line" : KEPT[c.part]} on page ${c.page}`;
-    return [{ code: "kept_out", line: null, said: `${what} of \`theirs\` did not come over: it says words that \`never\` names or that are blacked out in \`now\`.` }];
+    return [{ code: "kept_out", line: null, said: `${what} of \`theirs\` did not come over: it says words that \`never\` names or that are blacked out in \`now\`, or marks them.` }];
   });
 }
 

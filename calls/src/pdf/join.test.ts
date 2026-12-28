@@ -142,14 +142,27 @@ test("words that were blacked out do not come back from an older copy", async ()
   expect(allSaid(r)).not.toMatch(/berth\s*office/iu);
 });
 
+test("a highlight on words that were blacked out since stays out and is told, one that goes on beside them comes over", async () => {
+  const page = pdf([{ text: [{ at: [72, 90], words: "The boat of Karl Wren is moored at the north berth." }] }]);
+  const now = (await changed(page, [{ blackOut: "Karl Wren" }])).file;
+  for (const [on, words, stays] of [["Karl Wren", undefined, true], ["Karl Wren", "Since when?", true], ["boat of Karl Wren is moored at the north berth", undefined, false], ["north berth", "Which?", false]] as const) {
+    const theirs = (await changed(page, [{ mark: "highlight", page: 1, on, ...(words === undefined ? {} : { words }) }])).file;
+    for (const never of [undefined, { words: ["Karl Wren"] }]) {
+      const r = await joined({ base: page, theirs, now }, never === undefined ? {} : { never });
+      expect([on, part(await reading(r.file), "marks").length, r.notes.map((n) => n.code)]).toEqual([on, stays ? 0 : 1, stays ? ["kept_out"] : []]);
+      expect(await everywhere(r)).not.toMatch(/Wren/u);
+    }
+  }
+});
+
 test("what was kept out is told without its words, also where they stood before or a longer text has them", async () => {
   const base = (await changed(BASE, [{ field: "owner", value: "Karl Wren" }, { field: "remarks", value: "Karl Wren has the keys, and KARL  WREN\nthe boat" }])).file;
   const now = (await changed(base, [{ field: "owner", value: null }, { field: "remarks", value: "He has the keys" }])).file;
   const theirs = (await changed(base, [{ field: "owner", value: "Ida Quill" }, { field: "remarks", value: null }, { field: "boat", value: "Heron of Karl Wren" }, { mark: "highlight", page: 1, on: "Two keys", words: "KarlWren agreed" }])).file;
   const r = await joined({ base, theirs, now }, { never: { words: ["Karl Wren"] } });
   expect(r.notes).toEqual([
-    { code: "kept_out", line: null, said: "A mark on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`." },
-    { code: "kept_out", line: null, said: "The value of a field on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`." },
+    { code: "kept_out", line: null, said: "A mark on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`, or marks them." },
+    { code: "kept_out", line: null, said: "The value of a field on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`, or marks them." },
   ]);
   expect(r.clashes.map((c) => c.base)).toEqual([expect.stringMatching(/: \u2026$/u), expect.stringMatching(/: \u2026 has the keys, and \u2026\\nthe boat$/u)]);
   expect(r.differs.map((c) => c.was)).toContainEqual(expect.stringMatching(/: Heron of \u2026$/u));
