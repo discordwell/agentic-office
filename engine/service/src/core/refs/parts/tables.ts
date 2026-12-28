@@ -145,12 +145,10 @@ function lines(p: TablePass, c: HolderChange): RefusalReason | null {
   const m = moved(x, c);
   const at = `table ${x.name}`;
   if ("broken" in m) {
-    p.out.broken.push({
-      at,
-      formula: `table ${x.name} at ${areaText(x.range)}, ${m.broken}`,
-      reads: `${quoteSheet(p.sheet.name)}!${areaText(x.range)}`,
-      label: null,
-    });
+    const own = { at, formula: `table ${x.name} at ${areaText(x.range)}, ${m.broken}`, reads: `${quoteSheet(p.sheet.name)}!${areaText(x.range)}`, label: null };
+    // No table stands without them, whatever may break: one that goes whole is off the sheet by now (tables-gone.ts).
+    if (c.breaks === true) return wouldBreak(c, [own]);
+    p.out.broken.push(own);
     return null;
   }
   if (!sameArea(m.range, x.range)) {

@@ -3,17 +3,21 @@
 // Cells with a shared string that the delete takes leave the string table's count. The result is the next draft,
 // read again.
 import type { RefusalReason } from "@agentic-office/contracts";
+import type { PartName } from "@agentic-office/types";
 import { replaceParts, type PartEdit } from "../opc/index.ts";
 import { readWorkbook } from "../sml/index.ts";
 import { StringTable } from "../sheet-write/index.ts";
 import { expansionEdits } from "./expand.ts";
 import { rewriteAll, type Rewritten } from "./holders.ts";
 import { wouldBreak } from "./refusals.ts";
+import { tablesGone } from "./tables-gone.ts";
 import type { HolderBook, HolderChange } from "./types.ts";
 
 export interface Stepped {
   readonly book: HolderBook;
   readonly edits: readonly PartEdit[];
+  /** Parts written or taken out beside those of `edits`: a table that went whole. */
+  readonly parts: readonly PartName[];
   readonly rewritten: Rewritten;
 }
 
@@ -39,9 +43,12 @@ export function written(
 }
 
 export function applyChange(
-  book: HolderBook,
+  given: HolderBook,
   c: HolderChange,
 ): Stepped | { readonly refused: RefusalReason } {
+  const gone = tablesGone(given, c);
+  if ("code" in gone) return { refused: gone };
+  const { book } = gone;
   const expansion = expansionEdits(book, c);
   const expanded = written(book, expansion, "shared_expand");
   if ("code" in expanded) return { refused: expanded };
@@ -63,5 +70,6 @@ export function applyChange(
   }
   const next = written(expanded, edits, "line_write");
   if ("code" in next) return { refused: next };
-  return { book: next, edits: [...expansion, ...edits], rewritten: rw };
+  const cells = gone.cells.length === 0 ? rw.cells : [...gone.cells, ...rw.cells];
+  return { book: next, edits: [...gone.edits, ...expansion, ...edits], parts: gone.parts, rewritten: { ...rw, cells } };
 }

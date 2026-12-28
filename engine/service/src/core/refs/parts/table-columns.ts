@@ -86,7 +86,7 @@ const tagOf = (t: XmlTokens, el: number): string =>
   t.source.slice((t.start[el] ?? 0) + 1, t.nameEnd[el]);
 
 /** The names of the table's columns a delete of `c` takes. */
-function deletedNames(table: TableModel, c: HolderChange): Set<string> {
+export function deletedNames(table: TableModel, c: HolderChange): Set<string> {
   const [d0, d1] = deletedSpan(c);
   const out = new Set<string>();
   table.columns.forEach((col, i) => {

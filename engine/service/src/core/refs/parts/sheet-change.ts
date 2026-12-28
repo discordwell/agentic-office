@@ -36,7 +36,10 @@ function readsSheet(p: Prefix, site: FormulaSite, c: SheetRemoval): Reading {
   );
   const [x, y] = at;
   if (x === null || y === null || x === undefined || y === undefined) return "no";
-  return c.position >= Math.min(x, y) && c.position <= Math.max(x, y) ? "spans" : "no";
+  const [first, last] = [Math.min(x, y), Math.max(x, y)];
+  // One between the two that name the span goes out of it, and the formula stays as it is written.
+  if (c.breaks === true && c.position > first && c.position < last) return "no";
+  return c.position >= first && c.position <= last ? "spans" : "no";
 }
 
 function ok(stored: string, text: string, broken: readonly string[]): FormulaShift {
@@ -66,7 +69,7 @@ export function tabFormula(
       if (r === "reads") broken.push(text);
     } else if (k.target.kind === "structured" && k.target.table !== "") {
       if (tables(k.target.table) === c.sheet) broken.push(text);
-    }
+    } else if (k.target.kind === "name" && tables(k.target.name) === c.sheet) broken.push(text);
     if (broken.length > before) gone.add(at);
   }
   return ok(stored, c.breaks === true && gone.size > 0 ? printWith(t.tokens, (_, at) => (gone.has(at) ? "#REF!" : null)) : stored, broken);

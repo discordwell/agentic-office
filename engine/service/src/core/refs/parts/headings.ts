@@ -9,6 +9,7 @@ import { attrSplice, childNamed, childrenNamed } from "../sheet-xml.ts";
 import type { ColumnRename } from "../types.ts";
 
 const fold = (s: string): string => s.toLowerCase();
+const BROKEN = "#REF!";
 
 /** What a reference reads of `table`; null for one that names another table or none. */
 function readOf({ prefix, target }: RefToken, table: string): StructuredReading | null {
@@ -17,13 +18,15 @@ function readOf({ prefix, target }: RefToken, table: string): StructuredReading 
 }
 
 /** The formula with the renamed columns, and the table where it takes a name, spelled as they are named now. */
-export function withHeadings(tokens: Tokens, { table, names, to }: Pick<ColumnRename, "table" | "names" | "to">): string {
+export function withHeadings(tokens: Tokens, { table, names, to, gone }: Pick<ColumnRename, "table" | "names" | "to" | "gone">): string {
   const now = (name: string | null): string | null => (name === null ? null : (names.get(fold(name)) ?? name));
   return printWith(tokens, (k) => {
     // The table by its name alone, =ROWS(Berths).
     if (to !== undefined && k.prefix === null && k.target.kind === "name" && fold(k.target.name) === fold(table)) return refText(null, { ...k.target, name: to });
+    if (gone === "all" && k.prefix === null && k.target.kind === "name" && fold(k.target.name) === fold(table)) return BROKEN;
     const read = readOf(k, table);
     if (read === null || k.target.kind !== "structured") return null;
+    if (gone === "all" || gone?.(read) === true) return BROKEN;
     const [column, toColumn] = [now(read.column), now(read.toColumn)];
     if (column === read.column && toColumn === read.toColumn) return to === undefined ? null : refText(null, { ...k.target, table: to });
     return refText(null, { ...k.target, ...(to === undefined ? {} : { table: to }), body: printStructured({ item: read.item, column, toColumn }) });

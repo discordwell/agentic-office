@@ -173,7 +173,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     habits: writing.reader.habits,
     empty: whyEmpty(saved.sent.applied.map((a) => a.result.recalc), writing.limitMs),
   });
-  const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...workedOutAnew(others), ...looksLost(now, changes), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
+  const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...workedOutAnew(others), ...looksLost(now, changes), ...(edits.some(([, e]) => "breaks" in e) ? referencesBroken(changes) : []), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
   const told = [...did, ...written.flatMap((e) => { const all = plan.editsOf(e.from); return (e.kind !== "tab" && fresh.has(e.sheet)) || all.some((k) => did.has(k)) ? all : []; })];
@@ -226,6 +226,21 @@ function pivotsOlder({ sent }: Saved<InMemory>): Note[] {
   const pivots = sent.applied.flatMap((a) => a.result.notes.flatMap((n) => (n.note === "pivot_older" ? n.pivots : [])));
   const last = new Map(pivots.map((p) => [`${p.sheet}!${p.name}`, p]));
   return last.size === 0 ? [] : [{ code: "pivot_older", line: null, said: sentence(pivotsText([...last.values()])) }];
+}
+
+/** So many formulas are named by the note; `changes` has all of them. */
+const BROKEN_NAMED = 100;
+/** The formulas, names, rules and charts that named what an edit took out knowingly, and what they said. */
+function referencesBroken(changes: readonly BookChange[]): Note[] {
+  const count = (text: string | null | undefined): number => (text ?? "").split("#REF!").length - 1;
+  const broken = changes.flatMap((c) => {
+    const [was, now] = [c.held[0]?.formula ?? c.was, c.holds[0]?.formula ?? c.now];
+    if (c.kind !== "text" || count(now) <= count(was)) return [];
+    return [`${c.part === "cells" ? addressOf(c.sheet ?? "", c.cells ?? "") : c.line.replace(/^names:/u, "the name ")} said ${was ?? ""}`];
+  });
+  if (broken.length === 0) return [];
+  const more = broken.length - BROKEN_NAMED;
+  return [{ code: "references_broken", line: null, said: `${broken.length === 1 ? "One formula has" : `${broken.length} formulas have`} #REF! where ${broken.length === 1 ? "it" : "they"} named what went: ${broken.slice(0, BROKEN_NAMED).join("; ")}${more > 0 ? `; and ${more} more, which \`changes\` has` : ""}.` }];
 }
 
 /** The cells whose words had several looks and have one now. */

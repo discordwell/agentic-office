@@ -34,6 +34,8 @@ export interface TabPhaseOut {
     /** The cells of it that hold another value than the cells they are made of or stood on. */
     readonly changed: readonly CellAt[];
   }[];
+  /** The formula cells that named a sheet taken out knowingly, by the op that took it. */
+  readonly lost: readonly { readonly op: OpId; readonly at: CellAt }[];
 }
 type Refused = { readonly reason: RefusalReason; readonly index: number };
 
@@ -112,6 +114,7 @@ const NO_TABS = (book: SheetDraft): TabPhaseOut => ({
   seeds: [],
   placed: [],
   held: [],
+  lost: [],
 });
 
 /** The batch's sheet items, or its sorts, in the order sent. */
@@ -130,6 +133,8 @@ export function tabsPhase(book: SheetDraft, ops: readonly SheetOp[], first: OpId
         removed: [...out.removed, ...s.removed],
         structure: [...out.structure, ...s.structure],
         placed: s.placed,
+        seeds: [...out.seeds, ...s.lost.map((x) => x.at)],
+        lost: [...out.lost, ...s.lost],
       };
     } else if (isPlanned(op)) {
       const s = planned(out, op, id, index);
@@ -148,12 +153,18 @@ export function tabsPhase(book: SheetDraft, ops: readonly SheetOp[], first: OpId
  * The cells the phase emptied on a copied sheet or sorted, which a chart's stored points may read. A copy's other cells
  * hold what the first sheet's do, so a chart that reads them alone stays as the first sheet's is.
  */
-export const changedCells = ({ held }: TabPhaseOut): CellAt[] => held.flatMap((h) => h.changed);
+export const changedCells = ({ held, lost }: TabPhaseOut): CellAt[] => [...held.flatMap((h) => h.changed), ...lost.map((x) => x.at)];
 
 type LayoutEffect = NonNullable<SheetEffect["layout"]>[number];
 
-/** The batch's effect with what its copied sheets and sorted rows hold. */
-export function withHeld(effect: SheetEffect, { held }: TabPhaseOut): SheetEffect {
+/** The batch's effect with what its copied sheets and sorted rows hold, and the formulas that lost a sheet they named. */
+export function withHeld(given: SheetEffect, { held, lost, book }: TabPhaseOut): SheetEffect {
+  const told = new Set(given.cells.map((c) => `${String(c.at.sheet)}!${c.at.row},${c.at.col}`));
+  const broken = lost.flatMap(({ op, at }) => {
+    const c = book.model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col);
+    return c === undefined || told.has(`${String(at.sheet)}!${at.row},${at.col}`) ? [] : [{ op, at, input: c.input, xf: c.xf }];
+  });
+  const effect = broken.length === 0 ? given : { ...given, cells: [...given.cells, ...broken] };
   if (held.length === 0) return effect;
   const laid = effect.layout ?? [];
   const by = new Map<SheetKey, LayoutEffect>();

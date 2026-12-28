@@ -91,5 +91,6 @@ export function deleteStep(book: SheetDraft, op: Delete, call: TabCall, breaks =
     fact: factOf(call.id, `${sheet.name} deleted`, rw, [...rw.removed, ...goneParts(book, lower)]),
     rename: null,
     removed: { sheet: sheet.key, op: call.id },
+    lost: rw.cells.map((x) => x.at),
   };
 }

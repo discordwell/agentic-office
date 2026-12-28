@@ -322,6 +322,7 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
     sheet: SheetKeySchema,
     axis: z.enum(["rows", "cols"]),
     spans: z.array(z.strictObject({ first: line, last: line, expect: z.array(z.string()) })),
+    breaks: opt(z.literal(true)),
   }),
   z.strictObject({
     op: z.literal("format"),
@@ -389,7 +390,7 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
     sheet: SheetKeySchema,
     after: z.nullable(SheetKeySchema),
   }),
-  z.strictObject({ op: z.literal("delete_sheet"), sheet: SheetKeySchema, expectUsed: z.string() }),
+  z.strictObject({ op: z.literal("delete_sheet"), sheet: SheetKeySchema, expectUsed: z.string(), breaks: opt(z.literal(true)) }),
   z.strictObject({ op: z.literal("hide_sheet"), sheet: SheetKeySchema }),
   z.strictObject({ op: z.literal("unhide_sheet"), sheet: SheetKeySchema }),
   z.strictObject({ op: z.literal("open_sheet"), sheet: SheetKeySchema }),

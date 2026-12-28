@@ -29,6 +29,8 @@ export interface TabPhase {
   readonly structure: readonly StructureFact[];
   /** Formula cells whose value can follow a sheet's name or place, where the phase leaves them. */
   readonly placed: readonly CellAt[];
+  /** Formula cells that named a sheet taken out knowingly, by the op that took it. */
+  readonly lost: readonly { readonly op: OpId; readonly at: CellAt }[];
 }
 
 function placedIn(model: WorkbookModel): CellAt[] {
@@ -47,7 +49,7 @@ function stepOf(book: SheetDraft, op: TabEditOp, call: TabCall): TabStep | Refus
     case "move_sheet":
       return moveStep(book, op, call);
     case "delete_sheet":
-      return deleteStep(book, op, call);
+      return deleteStep(book, op, call, op.breaks === true);
   }
 }
 
@@ -64,6 +66,7 @@ export function tabSteps(
   const renames: SheetRenameShift[] = [];
   const removed: SheetRemovedShift[] = [];
   const structure: StructureFact[] = [];
+  const lost: { readonly op: OpId; readonly at: CellAt }[] = [];
   for (const [i, op] of ops.entries()) {
     const call = { id: (firstOp + i) as OpId, index: offset + i };
     const s = stepOf(book, op, call);
@@ -73,8 +76,9 @@ export function tabSteps(
     if (s.rename !== null) renames.push(s.rename);
     if (s.removed !== null) removed.push(s.removed);
     structure.push(s.fact);
+    for (const at of s.lost ?? []) lost.push({ op: call.id, at });
   }
-  return { book, parts, renames, removed, structure, placed: placedIn(book.model) };
+  return { book, parts, renames, removed, structure, placed: placedIn(book.model), lost };
 }
 
 export async function applyTabOps(

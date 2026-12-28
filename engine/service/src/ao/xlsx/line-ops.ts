@@ -58,6 +58,7 @@ export function lineOp(
         expect: range(e.first, e.last).map((n) => lineLabel(model, s, line, n)),
       },
     ],
+    ...(e.breaks === undefined ? {} : { breaks: e.breaks }),
   };
 }
 

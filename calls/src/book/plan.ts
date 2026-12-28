@@ -166,10 +166,10 @@ class Plan {
     if (isText(e["line"]) && isText(e["text"])) this.#line(e["line"], e["text"]);
     else if (isText(e["after"]) && isText(e["text"])) this.#after(e["after"], this.#there(e["text"]));
     else if (isText(e["into"]) && isText(e["text"])) this.#into(e["into"], (e["part"] ?? "cells") === "cells" ? this.#there(e["text"]) : e["text"], e["part"]);
-    else if (isText(e["remove"])) this.#remove(e["remove"]);
+    else if (isText(e["remove"])) this.#remove(e["remove"], e["breaks"] === true);
     else if (Array.isArray(e["rows"]) && isText(e["into"])) this.#rowsInto(e["rows"] as BookRow[], e["into"], e["once"]);
     else if (Array.isArray(e["rows"]) && isText(e["after"])) this.#rowsAfter(e["rows"] as BookRow[], e["after"], e["once"]);
-    else if (isText(e["removeDoubles"])) this.#removeDoubles(e["removeDoubles"], e["by"]);
+    else if (isText(e["removeDoubles"])) this.#removeDoubles(e["removeDoubles"], e["by"], e["breaks"] === true);
     else if (isText(e["cell"]) && "value" in e) this.#cell(e["cell"], valueGiven(e["value"], e["cell"]));
     else if (isText(e["cell"]) && isText(e["typed"])) this.#cell(e["cell"], this.#typed(e["typed"], e["cell"]));
     else if (isText(e["cell"]) && isText(e["formula"])) this.#cell(e["cell"], formulaGiven(e["formula"]));
@@ -458,7 +458,8 @@ class Plan {
     this.#after(addressOf(title, `${only.data.last}:${only.data.last}`), rows.join("\n"));
   }
 
-  #remove(name: string): void {
+  #remove(name: string, isMeant = false): void {
+    const breaks = isMeant ? { breaks: true as const } : {};
     const line = this.#laidLine(name);
     if (line !== undefined && line.part !== "cells" && line.part !== "sheets") {
       const own = this.#known(name);
@@ -477,11 +478,11 @@ class Plan {
     if (area === null) {
       this.#unlocked();
       const used = sheet.used === null ? "" : cellsSaid(sheet.used);
-      return void this.beside.push({ kind: "tab", item: { delete: sheet.name, expect: used }, from: this.#fromHere(sheet.name, `${sheet.name} removed`) });
+      return void this.beside.push({ kind: "tab", item: { delete: sheet.name, expect: used }, ...breaks, from: this.#fromHere(sheet.name, `${sheet.name} removed`) });
     }
     const from = this.#fromHere(sheet.name, `${cellsSaid(area)} removed`);
-    if (whole === "rows" || list !== undefined) return void this.beside.push({ kind: "delete", sheet: sheet.name, axis: "rows", first: area.top, last: area.bottom, from });
-    if (whole === "cols") return void this.beside.push({ kind: "delete", sheet: sheet.name, axis: "cols", first: area.left, last: area.right, from });
+    if (whole === "rows" || list !== undefined) return void this.beside.push({ kind: "delete", sheet: sheet.name, axis: "rows", first: area.top, last: area.bottom, ...breaks, from });
+    if (whole === "cols") return void this.beside.push({ kind: "delete", sheet: sheet.name, axis: "cols", first: area.left, last: area.right, ...breaks, from });
     for (const row of sheet.cells.rowNumbers())
       if (row >= area.top && row <= area.bottom)
         for (const c of sheet.cells.row(row))
@@ -654,7 +655,7 @@ class Plan {
   }
 
   /** Takes out each row that is one before it again, and names what only the row that goes held. */
-  #removeDoubles(name: string, by: unknown): void {
+  #removeDoubles(name: string, by: unknown, isMeant: boolean): void {
     const list = this.#list(name);
     const rows = new RowsBy(this.#model, list, this.#tellingRows(list, by, "by"));
     const { at, left, right } = list;
@@ -662,7 +663,7 @@ class Plan {
       if (at.cells.row(row).some((c) => isFilled(c) && (c.at.col < left || c.at.col > right)))
         throw new Unread("list_beside", `Row ${row} of ${at.name} is row ${first} again, and holds something beside the list too, which would go with it: empty the cells ${cellsSaid({ top: row, bottom: row, left, right })} in its place, or move what stands beside.`);
       const only = rows.only(row, first);
-      this.beside.push({ kind: "delete", sheet: at.name, axis: "rows", first: row, last: row, from: this.#fromHere(at.name, `row ${row} removed`) });
+      this.beside.push({ kind: "delete", sheet: at.name, axis: "rows", first: row, last: row, ...(isMeant ? { breaks: true as const } : {}), from: this.#fromHere(at.name, `row ${row} removed`) });
       this.notes.push({ code: "double_removed", line: addressOf(at.name, `${row}:${row}`), said: `Row ${row} was row ${first} again and is taken out${only.length === 0 ? "" : `. Only it held ${only.join("; ")}`}.` });
     }
   }

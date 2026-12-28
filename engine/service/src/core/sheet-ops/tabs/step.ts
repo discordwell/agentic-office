@@ -6,7 +6,7 @@ import type {
   SheetRenameShift,
   StructureFact,
 } from "@agentic-office/contracts";
-import type { OpId, PartName, SheetKey, TabOp } from "@agentic-office/types";
+import type { CellAt, OpId, PartName, SheetKey, TabOp } from "@agentic-office/types";
 import { rewriteAll, type Rewritten, type TabChange } from "../../refs/index.ts";
 import type { SheetModel } from "../../sml/index.ts";
 import type { SheetDraft } from "../types.ts";
@@ -23,6 +23,8 @@ export interface TabStep {
   readonly fact: StructureFact;
   readonly rename: SheetRenameShift | null;
   readonly removed: SheetRemovedShift | null;
+  /** The formula cells that named a sheet taken out knowingly, and have #REF! there. */
+  readonly lost?: readonly CellAt[];
 }
 
 export interface TabCall {

@@ -127,12 +127,16 @@ export type SheetEdit =
       readonly axis: "rows" | "cols";
       readonly first: number;
       readonly last: number;
+      /** What reads them is left with #REF!, as Excel leaves it. */
+      readonly breaks?: true;
       readonly from: From;
     }
   /** A sheet added, renamed, moved, hidden, shown or deleted: one op of sheet.tabs; `like`: one added as a copy. */
   | {
       readonly kind: "tab";
       readonly item: TabItem;
+      /** Of a sheet taken out: as a delete's. */
+      readonly breaks?: true;
       readonly like?: { readonly of: string; readonly empty: boolean };
       readonly from: From;
     }

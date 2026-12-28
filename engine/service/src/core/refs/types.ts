@@ -3,6 +3,7 @@
 // any refusal writes nothing.
 import type { OpenDocument, RefusalReason } from "@agentic-office/contracts";
 import type { CellAt, OpId, PartName, SheetKey } from "@agentic-office/types";
+import type { StructuredReading } from "../formula/structured.ts";
 import type { WorkbookModel } from "../sml/index.ts";
 import type { XmlSplice } from "../xml/index.ts";
 import type { Change } from "./span.ts";
@@ -63,6 +64,8 @@ export interface ColumnRename {
   readonly names: ReadonlyMap<string, string>;
   /** The table's own new name, where it takes one. */
   readonly to?: string;
+  /** Which of the references to it name what a delete takes, and have #REF! in their place; all of them where it goes whole. */
+  readonly gone?: ((reads: StructuredReading) => boolean) | "all";
   /** Formula cells the batch wrote, by "sheet!row,col", which name the columns as they are now. */
   readonly keep: ReadonlySet<string>;
 }

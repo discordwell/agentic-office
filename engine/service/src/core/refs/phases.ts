@@ -2,7 +2,7 @@
 // guards and every holder; then the new lines' styles, fills and whole-line looks, and the payload planned by
 // core/sheet-ops' set_cells on the draft that holds them.
 import type { RefusalReason, SheetReceiptNote, StructureFact } from "@agentic-office/contracts";
-import type { CellAt, InsertLines, OpId, XfIndex } from "@agentic-office/types";
+import type { CellAt, InsertLines, OpId, PartName, XfIndex } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
 import type { SheetOpsContext, SheetDraft, SheetOpsOutcome } from "../sheet-ops/index.ts";
 import type { CellWrite, LineWrite, PlanContext } from "../sheet-ops/context.ts";
@@ -45,6 +45,8 @@ export interface Done {
   readonly readers: readonly CellAt[];
   readonly rw: Rewritten;
   readonly edits: readonly PartEdit[];
+  /** As Stepped's. */
+  readonly parts: readonly PartName[];
   readonly landing: Landing | null;
   /** The block whose rows the new lines' formulas, header and looks go by: the one they join or, a column, stand beside. */
   readonly block: Region | null;
@@ -113,6 +115,7 @@ function one(
       readers,
       rw: s.rewritten,
       edits: s.edits,
+      parts: s.parts,
       landing,
       block,
       fact: structureFact(sheet, c, s.rewritten, region, facts),

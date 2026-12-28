@@ -312,6 +312,8 @@ export interface DeleteLines {
     readonly last: number;
     readonly expect: readonly string[];
   }[];
+  /** What read the lines is left with #REF!, as Excel leaves it; without it such a delete is refused. */
+  readonly breaks?: true;
 }
 /** The weights of a cell's border line that a format draws (ECMA-376 Part 1, 18.18.3 ST_BorderStyle). */
 export const BORDER_WEIGHTS = ["thin", "medium", "thick", "double"] as const;
@@ -443,7 +445,8 @@ export type TabOp =
   | { readonly op: "rename_sheet"; readonly sheet: SheetKey; readonly to: string }
   /** after null: first. */
   | { readonly op: "move_sheet"; readonly sheet: SheetKey; readonly after: SheetKey | null }
-  | { readonly op: "delete_sheet"; readonly sheet: SheetKey; readonly expectUsed: string }
+  /** `breaks`: as a delete of lines. */
+  | { readonly op: "delete_sheet"; readonly sheet: SheetKey; readonly expectUsed: string; readonly breaks?: true }
   | { readonly op: "hide_sheet" | "unhide_sheet"; readonly sheet: SheetKey }
   /** The sheet the workbook opens on. */
   | { readonly op: "open_sheet"; readonly sheet: SheetKey };

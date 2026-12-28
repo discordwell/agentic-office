@@ -144,6 +144,12 @@ export type BookEdit =
    * "sort by Fee, largest first". With `part`, lines of its looks, rules or charts.
    */
   | { readonly into: string; readonly text: string; readonly part?: "cells" | "looks" | "rules" | "charts" }
+  /**
+   * Rows, columns or a sheet out though a formula reads them, which is refused without `breaks`: as Excel does it, the
+   * formula has #REF! where it named what went, and the note `references_broken` says what it was. A range that keeps
+   * some of its rows is only shorter then, with or without it.
+   */
+  | { readonly remove: string; readonly breaks: boolean }
   | { readonly cell: string; readonly value: CellValue }
   /** What a person typed, as the Excel of their `country` takes it: "03.04.2027", "1.234,50", "12,5 %", "WAHR". */
   | { readonly cell: string; readonly typed: string }
@@ -174,7 +180,7 @@ export type BookEdit =
    * Rows of a list, named as in `into`, that are an earlier one again by the values under `by`, or under every heading
    * where it is left out: the first stays, and for each that goes the note `double_removed` names what only it held.
    */
-  | { readonly removeDoubles: string; readonly by?: readonly string[] }
+  | { readonly removeDoubles: string; readonly by?: readonly string[]; readonly breaks?: boolean }
   /** A new sheet, last where `after` names none. `copyOf`: with all that sheet has; `empty`: without its typed figures. */
   | { readonly addSheet: string; readonly after?: string; readonly copyOf?: string; readonly empty?: boolean }
   | { readonly renameSheet: string; readonly to: string }
