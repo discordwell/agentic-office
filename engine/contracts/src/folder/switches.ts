@@ -46,6 +46,11 @@ export interface FolderSwitches {
    */
   readonly everyLine?: true;
   /**
+   * A line reads the same whoever edits, since a program gives one reading to all and takes any line of it back. Absent:
+   * the pending look of a paragraph's mark, as of an item's number, is words of the line for its own author alone.
+   */
+  readonly sameForAll?: true;
+  /**
    * The lines that whoever wrote the folder moved, where that is known: of a line and those it went past, it is the one
    * that moves. Absent, or none: the fewest lines that explain the new order.
    */
