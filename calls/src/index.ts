@@ -3,6 +3,7 @@
 export { plain } from "@agentic-office/contracts/marks";
 export { change, read } from "./by-format.ts";
 export { forget } from "./open.ts";
+export { make } from "./make/index.ts";
 export type * from "./types.ts";
 export type * from "./book/types.ts";
 export type * from "./deck/types.ts";

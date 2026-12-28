@@ -429,8 +429,6 @@ says what a program that shows `theirs` has to change to show the file given bac
 
 #### New files, and what a file still holds
 
-The types of `make` and `check` are there to write against; the two calls come next, one kind after the other.
-
 `make` gives a new file out of what others hold. `as` says what is made. A template and values give a filled Word file:
 
 ```js
@@ -453,7 +451,11 @@ made.open; // [{ name: "Berth", place: "merge", mark: "«Berth»", count: 1 }]
 
 A place is a content control or an older form field, by its title or tag, a merge field, or a mark typed as words:
 `[Client]`, `«Client»`, `<<Client>>`, `{{Client}}`, `{Client}`. Every place of a name gets the value in its own look. A
-list repeats the table row or the item that holds the names of its rows.
+list repeats the table row, the paragraph or the repeating section that holds the names of its columns. A day and a number
+take the place's own pattern, else the form of the document's language. A value that a place does not take, as a word
+that is no choice of its list, refuses the call and says which.
+
+The types of the kinds below stand. Until a version serves them, `make` answers with the code `not_served`:
 
 | Asked | Given |
 | ----- | ----- |
@@ -465,7 +467,7 @@ list repeats the table row or the item that holds the names of its rows.
 | `{ as: "deck", like, text }` | A new deck in the look of another |
 | `{ as: "word", from, convert }` | A file of today's kind from a `.doc`, `.odt`, `.xls` and so on, by a program of yours, with what differs |
 
-`check` says what a file holds beside what its reader sees, as data and without advice:
+`check` comes after them. It says what a file holds beside what its reader sees, as data and without advice:
 
 ```js
 const seen = await check(made.file);
