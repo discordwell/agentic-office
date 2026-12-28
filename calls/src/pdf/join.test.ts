@@ -22,7 +22,7 @@ const BASE = pdf([
 ]);
 
 async function joined(files: Parameters<typeof join>[0], more: Partial<JoinOptions> = {}): Promise<PdfJoined> {
-  const r = await join(files, { author: "Ann Teal", date: NOW, ...more });
+  const r = await join(files, { author: "Ann Teal", now: NOW, ...more });
   if (!r.ok || r.format !== "pdf") throw new Error(JSON.stringify(r));
   // What it says came over, and what an open `theirs` still has to change, is what stands in the files; words that are
   // black in `now`, or that were kept out, it does not say.

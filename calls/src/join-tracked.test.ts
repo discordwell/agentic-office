@@ -13,7 +13,7 @@ const base = word(
 );
 const LORNA = { author: "Lorna Reed", now: new Date("2027-02-01T09:00:00Z"), tracked: true };
 async function joined(theirs: Uint8Array, tracked: boolean): Promise<WordJoined> {
-  const r = await join({ base, theirs, now: base }, { author: "Dana Finch", date: NOW, tracked });
+  const r = await join({ base, theirs, now: base }, { author: "Dana Finch", now: NOW, tracked });
   if (!r.ok || r.format !== "word") throw new Error(JSON.stringify(r));
   return r;
 }
@@ -49,7 +49,7 @@ const lined = (...runs: readonly string[]): Uint8Array => word(para(runs.join(""
 const by = (kind: "ins" | "del", words: string): string =>
   `<w:${kind} w:id="${kind === "ins" ? 41 : 42}" w:author="Lorna Reed" w:date="2027-02-01T09:00:00Z">${kind === "del" ? run(words).replaceAll("w:t", "w:delText") : run(words)}</w:${kind}>`;
 async function onto(from: Uint8Array, theirs: Uint8Array, now: Uint8Array, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
-  const r = await join({ base: from, theirs, now }, { author: "Lorna Reed", date: NOW, tracked: true, ...more });
+  const r = await join({ base: from, theirs, now }, { author: "Lorna Reed", now: NOW, tracked: true, ...more });
   if (!r.ok || r.format !== "word") throw new Error(JSON.stringify(r));
   return r;
 }

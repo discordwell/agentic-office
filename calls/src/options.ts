@@ -1,7 +1,8 @@
 // What each call takes beside the files it is of, looked at once for all formats: a program may be in no typed language,
-// and an option that no call has, or one with a value of another kind, must not be passed over in silence.
+// and an option that no call has, or one with a value of another kind, must not be passed over in silence. One that only
+// another call has is: a program may keep one set of options for all.
 import type { CheckOptions } from "./check/types.ts";
-import { among, date, file, flag, isFields, isFile, isList, isWords, misfit, namesOf, pages, whole, words, type Kind, type Kinds, type KindsOf } from "./kinds.ts";
+import { among, date, file, flag, isFields, isFile, isList, isWords, misfit, namesOf, pages, whole, words, type Kind, type Kinds, type KindsOf, type Misfit } from "./kinds.ts";
 import type { CallOptions, ChangeOptions, CompareOptions, CutOptions, JoinOptions, ReadOptions, Refused } from "./types.ts";
 
 const country: Kind = { is: isWords, said: 'is the two letters of a country, as "DE"', code: "country_unknown" };
@@ -64,7 +65,7 @@ const TAKES: { readonly [Call in CallName]: KindsOf<Options[Call]> } = {
     tracked: flag,
     prefer: among("now", "theirs"),
     only: { is: (x) => isList(x, isWords), said: "is a list of the ids of changes", code: "only_unread" },
-    date: day,
+    now: day,
     country,
     timeZone,
     limitMs,
@@ -81,12 +82,20 @@ const TAKES: { readonly [Call in CallName]: KindsOf<Options[Call]> } = {
   check: { against: { ...file, code: "file_unread" }, limitMs, ...EVERY },
 };
 
+const KNOWN: ReadonlySet<string> = new Set(Object.values(TAKES).flatMap((kinds) => Object.keys(kinds)));
+
+function wrongIn(call: CallName, options: unknown): Pick<Misfit, "code" | "said"> | null {
+  const kinds: Kinds = TAKES[call];
+  if (!isFields(options)) return { code: null, said: `What \`${call}\` takes last is an object. It may have ${namesOf(kinds)}.` };
+  const { date: day, ...others } = options;
+  // `join` had this name for it once, and one who gives both means one day.
+  if (day !== undefined && options["now"] === undefined) return { code: null, said: "The day is `now` in every call, and none has `date`." };
+  const own = Object.fromEntries(Object.entries(others).filter(([name]) => Object.hasOwn(kinds, name) || !KNOWN.has(name)));
+  return misfit(own, kinds, { who: `\`${call}\``, orNull: false });
+}
+
 /** Why a call cannot be made with these options; null where it can. */
 export function optionsFault(call: CallName, options: unknown): Refused | null {
-  if (options === undefined || options === null) return null;
-  const kinds: Kinds = TAKES[call];
-  const wrong = isFields(options)
-    ? misfit(options, kinds, { who: `\`${call}\``, orNull: false })
-    : { code: null, said: `What \`${call}\` takes last is an object. It may have ${namesOf(kinds)}.` };
+  const wrong = options === undefined || options === null ? null : wrongIn(call, options);
   return wrong === null ? null : { ok: false, refused: [{ edit: null, code: wrong.code ?? "options_unread", said: wrong.said }] };
 }

@@ -19,7 +19,7 @@ import { signAlone } from "./signs.ts";
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
 export async function joinWord({ base, theirs, now }: Versions, options: JoinOptions): Promise<WordJoined | Refused> {
-  const { author, prefer = "now", only, date = new Date() } = (options ?? {}) as JoinOptions;
+  const { author, prefer = "now", only, now: day = new Date() } = (options ?? {}) as JoinOptions;
   if (typeof author !== "string" || (author.trim() === "" && options.tracked !== false)) return refusal("author_missing", "`author` is the name that the tracked changes carry.");
   const b = await laidOut(base);
   const [t, n] = [await laidOut(theirs), await laidOut(now)];
@@ -48,7 +48,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     now: N.doc,
     parts,
     prefer,
-    stamp: tracked ? stampOf(author, date) : null,
+    stamp: tracked ? stampOf(author, day) : null,
     habit: did.habit,
     anew: did.anew,
     styles: new Map([...did.styles].filter(([name, turns]) => turns.length > 0 && (chosen === null || chosen.styles.has(name)))),

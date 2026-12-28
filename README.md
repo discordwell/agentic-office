@@ -204,9 +204,10 @@ button.onclick = () => stop.abort();
 const found = await read(file, { signal: stop.signal });
 ```
 
-Nothing that a call is asked is passed over: an option that it does not have, as `trackd` for `tracked`, is refused with
-those it has, as `options_unread`, and so is one of another kind, as `"no"` for `false`. `make` does the same with what it
-is asked, as `ask_unread`, and an edit that is none is `edit_unread`.
+A slip in what a call is asked is not passed over: an option that no call has, as `trackd` for `tracked`, is refused with
+those there are, as `options_unread`, and so is one of another kind, as `"no"` for `false`. An option of another call may
+stand there, so one set of options can go with all of them. `make` refuses a slip in what it is to make as `ask_unread`,
+and an edit that is none is `edit_unread`.
 
 The format is found from the bytes, and `format` in the answer says it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`.
 `Line`, `Edit`, `Change` and `Facts` differ by it over a common part. Files with macros, templates and slide shows
@@ -630,7 +631,7 @@ and write words by its habits, `shown` is what that person sees, and a line may 
 the lines of `read` are the same everywhere. `now` and `timeZone` say which day `TODAY()` is; `read` works out what counts
 by the day where it is given a `now`, and `change(file, [], { author, now, country })` gives the file back with every
 formula worked out for that day and that country, and nothing else of it changed. `compare` and `join` take a `country`
-too, and `join` counts the days from its `date`.
+too, and `join` a `now`.
 
 ```js
 const there = { author: "Jana Kurz", country: "DE", now: new Date(), timeZone: "Europe/Berlin" };

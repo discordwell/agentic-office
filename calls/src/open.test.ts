@@ -81,7 +81,7 @@ test.each(KINDS)("each call answers of %s as it does of one opened anew, whichev
     between();
     const apart = await compare(file, made.file);
     between();
-    const both = await join({ base: file, theirs: made.file, now: file }, { ...by, date: NOW });
+    const both = await join({ base: file, theirs: made.file, now: file }, { ...by, now: NOW });
     between();
     const last = await read(made.file);
     expect([apart.ok, both.ok, last.ok]).toEqual([true, true, true]);
@@ -108,7 +108,7 @@ test.each(KINDS)("a caller may write into the bytes it got of %s", async (_, fil
   const twice = async (between: () => void): Promise<unknown[]> => {
     const made = taken(await change(file.slice(), [await editOf(file)], by));
     between();
-    const back = taken(await join({ base: made, theirs: file.slice(), now: made.slice() }, { author: "Ann Teal", date: NOW }));
+    const back = taken(await join({ base: made, theirs: file.slice(), now: made.slice() }, { author: "Ann Teal", now: NOW }));
     between();
     return [made, back, await read(made), await read(back), taken(await change(back, [await editOf(back)], by))];
   };

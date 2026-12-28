@@ -5,7 +5,7 @@ import { book as tabled } from "../testing/book.ts";
 import { book, type Rows } from "../testing/books.ts";
 
 async function joined(base: Uint8Array, theirs: Uint8Array, now: Uint8Array): Promise<BookJoined> {
-  const r = await join({ base, theirs, now }, { author: "Ann Teal", date: new Date("2027-03-02T09:00:00Z") });
+  const r = await join({ base, theirs, now }, { author: "Ann Teal", now: new Date("2027-03-02T09:00:00Z") });
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
   if (r.format !== "workbook") throw new Error(r.format);
   return r;

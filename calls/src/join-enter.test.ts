@@ -12,7 +12,7 @@ type Line = readonly [id: number, text: string];
 const file = (named: boolean, lines: readonly Line[]): Uint8Array => word(lines.map(([id, text]) => para(run(text), named ? { id: `1B00000${id}` } : {})).join(""));
 
 async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
-  const r = await join(v, { author: "Ann Teal", date: NOW, tracked: false, ...more });
+  const r = await join(v, { author: "Ann Teal", now: NOW, tracked: false, ...more });
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
   if (r.format !== "word") throw new Error(`joined as a ${r.format}`);
   return r;

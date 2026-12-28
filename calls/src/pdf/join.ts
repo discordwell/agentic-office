@@ -28,7 +28,7 @@ interface Kept {
 export async function joinPdf(files: Versions, options: JoinOptions): Promise<PdfJoined | Refused> {
   const asked = (options ?? {}) as JoinOptions;
   if (typeof asked.author !== "string") return refused("author_missing", "`author` is the name that new marks carry, or \"\" for none");
-  const { author, prefer = "now", only, date = new Date(), never } = asked;
+  const { author, prefer = "now", only, now: day = new Date(), never } = asked;
   const r = await statesOf([files.base, files.theirs, files.now]);
   if (!r.ok) return { ok: false, refused: r.refused.map((x): Refusal => ({ ...x, said: `\`${["base", "theirs", "now"][r.file] ?? ""}\`: ${x.said}` })) };
   const [base, theirs, now] = r.states as [State, State, State];
@@ -46,7 +46,7 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
     onto.put(sifted.come);
     kept.all.push(...sifted.kept, ...onto.kept);
   }
-  const run = (edits: readonly PdfEdit[]): ReturnType<typeof changePdf> => changePdf(files.now, edits, { author, now: date, allOrNothing: false });
+  const run = (edits: readonly PdfEdit[]): ReturnType<typeof changePdf> => changePdf(files.now, edits, { author, now: day, allOrNothing: false });
   const joined = await making(onto, run, { chosen: other === null ? chosen : [], mine, kept, barred });
   if (!joined.ok) return joined;
   const { made, left } = joined;
