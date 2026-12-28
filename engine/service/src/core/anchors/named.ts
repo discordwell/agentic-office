@@ -3,6 +3,7 @@
 // file where it has one, else by its words, with what stands before it where they are few; units named alike are told
 // apart by their order. A stored map holds each entry's name, so the units of the file's next version from another
 // program, which can drop every id or number them anew, find the anchors they had (match.ts).
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, AnchorMap, AnyAnchorEntry, DraftRev, RetiredAnchor } from "@agentic-office/types";
 import { keptWith } from "../kept.ts";
 import { matched, PART } from "./match.ts";
@@ -58,9 +59,17 @@ export class StoredNames {
   }
 }
 
-export function storedNames(names: readonly UnitName[]): string[] {
+export const storedNames = (names: readonly UnitName[]): string[] => atOnce(storedSteps(names));
+
+/** As storedNames, in steps. */
+export function* storedSteps(names: readonly UnitName[]): Steps<string[]> {
   const stored = new StoredNames();
-  return names.map((n) => stored.of(n));
+  const out: string[] = [];
+  for (const n of names) {
+    yield;
+    out.push(stored.of(n));
+  }
+  return out;
 }
 
 /** The anchor a stored name gives, from its id where it has one; never one in `issued`. */

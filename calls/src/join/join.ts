@@ -3,8 +3,9 @@
 // say what changed in it and what `theirs` has otherwise.
 import { putOnto, savePackage, viewOf, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
+import { giveWay } from "@agentic-office/contracts/turns";
 import { unknownIds } from "../change-id.ts";
-import { changesBetween, laidOut, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
+import { changesBetween, laidOut, paired, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
 import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
@@ -23,14 +24,20 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const refused: Refusal[] = [["base", b] as const, ["theirs", t] as const, ["now", n] as const].flatMap(([name, x]) => (x.ok ? [] : [{ ...x.refused, said: `\`${name}\`: ${x.refused.said}` }]));
   if (!b.ok || !t.ok || !n.ok) return { ok: false, refused };
   const [B, T, N] = [b.layout, t.layout, n.layout];
+  // What is paired is kept for the steps after.
+  await paired(B, T);
+  await paired(B, N);
   const asked = askedIn(B, T, only ?? null);
   const { did, pairs, only: chosen, unknown } = asked;
   const tracked = options.tracked ?? tracksChanges(N.doc);
+  await giveWay();
+  const parts = partsOf([B, T, N], pairs, pairsOf(B, N), chosen, did.changes);
+  await giveWay();
   const made = putOnto({
     base: B.doc,
     theirs: T.doc,
     now: N.doc,
-    parts: partsOf([B, T, N], pairs, pairsOf(B, N), chosen, did.changes),
+    parts,
     prefer,
     stamp: tracked ? { author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") } : null,
     habit: did.habit,
@@ -40,13 +47,17 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     heads: chosen === null ? null : chosen.heads,
     remarks: remarksOf(B, T, N, pairs, pairsOf(B, N), () => pairsOf(T, N), chosen === null ? null : chosen.changes),
   });
+  await giveWay();
   if (!made.ok) return refusal("not_joined", `The files could not be made one: ${made.why}. That is a fault of ao.`);
   const file = made.doc === null ? now : savePackage(made.doc);
+  await giveWay();
   const last = made.doc === null ? n : await laidOut(file);
   if (!last.ok) return refusal("not_joined", `The file made of the three does not open: ${last.refused.said} That is a fault of ao.`);
   const F = last.layout;
-  const same = pairsOf(N, F);
+  const same = await paired(N, F);
+  await paired(T, F);
   const into = changesBetween(N, F, same);
+  await giveWay();
   // What the program that wrote `theirs` did all through it is not there for a person to take back.
   const differs = changesBetween(T, F, pairsOf(T, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
   const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);

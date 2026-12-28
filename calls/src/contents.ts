@@ -58,7 +58,7 @@ export async function contentsBrought(
   };
   const entries = map.entries.flatMap((e) => at(names.get(placeOf(e))).map((x) => ({ ...x, anchor: e.anchor })));
   const known = lists.map(({ left, unknown }) => pages !== null && left === null && unknown.length === 0);
-  const bytes = outcome === "updated" && !writing.tracked ? settled(s.bytes(), held, known) : s.bytes();
+  const bytes = outcome === "updated" && !writing.tracked ? await settled(s.bytes(), held, known) : s.bytes();
   return { updated: outcome === "updated", bytes, map: { ...map, entries }, wrote: wrote.flatMap(at), lists: lists.map((l) => ({ ...l, unknown: l.unknown.flatMap(at) })) };
 }
 
@@ -87,8 +87,8 @@ function numbersKnown(file: WordFile, held: readonly ContentsHeld[], map: Anchor
 }
 
 /** The lists whose numbers are all known ask Word no more to bring them up to date when it opens the file. */
-function settled(bytes: Uint8Array, held: readonly ContentsHeld[], known: readonly boolean[]): Uint8Array {
-  const open = openedFile(bytes);
+async function settled(bytes: Uint8Array, held: readonly ContentsHeld[], known: readonly boolean[]): Promise<Uint8Array> {
+  const open = await openedFile(bytes);
   if (!open.ok) return bytes;
   const { doc } = open.file;
   const done = contentsSettled(doc, contentsLists(doc, held).filter((_, k) => known[k] === true).map((l) => l.at));

@@ -3,7 +3,8 @@
 // whatever else has no line of its own on the line round it.
 import { atomText, withoutAlt } from "@agentic-office/contracts/marks";
 import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
-import { attr, bindAnchors, countBelow, placesOf, REVISION_ELEMENTS, revisionsIn, sameAsBefore, tally, viewOf, type BoundDoc, type DocView, type Named, type StoryView, type ViewBlock } from "@agentic-office/service/core";
+import { attr, bindAnchors, countBelow, placesOf, REVISION_ELEMENTS, revisionsIn, sameAsBefore, tally, viewOf, viewSteps, type BoundDoc, type DocView, type Named, type StoryView, type ViewBlock } from "@agentic-office/service/core";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import type { FolderBase, FolderFile } from "@agentic-office/contracts/folder";
 import { listedUnder } from "@agentic-office/service/folder";
@@ -159,7 +160,7 @@ function linesOn<L extends Bare>(view: DocView, on: readonly On[], lines: readon
 }
 
 /** The lines of the folder's files as each file tells them, and where the block of each is. */
-function linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at }: BoundDoc): { readonly lines: Bare[]; readonly on: On[] } {
+function* linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at }: BoundDoc): Steps<{ readonly lines: Bare[]; readonly on: On[] }> {
   const wdoc = viewOf(doc).wdoc.stories;
   const places = stories.map((s, k): Place => {
     const { part, named } = wdoc[k] as (typeof wdoc)[number];
@@ -170,7 +171,8 @@ function linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at 
   const starts = shown.map((f) => at.get(writtenIn(f)[0]?.anchor as AnchorId));
   const lines: Bare[] = [];
   const on: On[] = [];
-  shown.forEach((f, k) => {
+  for (const [k, f] of shown.entries()) {
+    yield;
     const [start, next] = [starts[k], starts[k + 1]];
     const place = places[start?.story ?? -1];
     if (start !== undefined && place !== undefined) {
@@ -179,7 +181,7 @@ function linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at 
       if (all !== null) {
         for (const l of all.lines) lines.push(l);
         for (const k of all.blocks) on.push({ story: start.story, block: start.block + k });
-        return;
+        continue;
       }
     }
     for (const own of writtenIn(f)) {
@@ -190,25 +192,31 @@ function linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at 
       lines.push(lineOfBlock(f, own, b, over));
       on.push(there);
     }
-  });
+  }
   return { lines, on };
 }
 
 /** The lines of `doc` as its folder has them, its blocks named as `map` names them. */
-export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: OpenDocument, map: AnchorMap): Layout {
+export function* layoutOf(files: readonly FolderFile[], base: FolderBase, doc: OpenDocument, map: AnchorMap): Steps<Layout> {
   const under = listedUnder(base);
-  const view = viewOf(doc);
+  const view = yield* viewSteps(doc);
   const revisions = revisionsIn(view.wdoc);
+  yield;
   const notes = newNotes(doc);
   const bound = bindAnchors(view, map);
-  const { lines, on } = linesIn(files, doc, bound);
+  yield;
+  const { lines, on } = yield* linesIn(files, doc, bound);
+  for (const { named } of view.wdoc.stories) yield* idsIn.steps(named);
   const idOwned = idsOwned(lines, view);
+  yield;
   const isPending = view.wdoc.stories.some((x) => [...REVISION_ELEMENTS].some((name) => placesOf(x.named, name).length > 0));
   const pending = lines.map((l): Pending[] => {
     const block = isPending ? base.blocks.get(l.line)?.block : undefined;
     return block === undefined ? [] : under(block).map((p) => pendingOf(p, revisions, notes));
   });
+  yield;
   const comments = commentsBy(view, lines.map(({ line, scope, path }, k) => ({ line, scope, path, pending: pending[k] ?? [] })));
+  yield;
   const fields = fieldsBy(doc, linesOn(view, on, lines));
   const body = lines.filter((l) => l.scope === "body");
   const last = body.findLast((l) => l.path.length === 1) ?? body.at(-1);
@@ -223,6 +231,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
     return laid((view.stories[story]?.blocks[at] as ViewBlock).body, { ...l, para, ...more });
   });
   const end = all[last === undefined ? -1 : lines.indexOf(last)];
+  yield;
   const place = once(() => atPlace(all));
   const lineOn = linesOn(view, on, all);
   const names = once(() => byPlace(map.entries));

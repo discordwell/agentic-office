@@ -2,6 +2,7 @@
 // by Word's id of them (pair.ts); a pair differs where its words, its look or its tracked changes do. For a file that
 // `change` gave back the list is the one `change` gave, but for which edit asked for what.
 import { DEFAULTS, keyOf, pairLines, styleLooks, turnsOf, turnsSaid, viewOf, type Item, type Look, type Turn } from "@agentic-office/service/core";
+import { giveWay } from "@agentic-office/contracts/turns";
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
 import { commentChanges, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
@@ -40,6 +41,16 @@ export function pairsOf(before: Layout, after: Layout, known: readonly (readonly
   kept.set(before, held);
   const pairs = held.get(after) ?? pairsIn(before, after, known, apart);
   held.set(after, pairs);
+  return pairs;
+}
+/** As pairsOf, for a call, which gives way before and after. */
+export async function paired(before: Layout, after: Layout): Promise<Pairs> {
+  for (const x of [before, after]) {
+    unitsOf(x);
+    await giveWay();
+  }
+  const pairs = pairsOf(before, after);
+  await giveWay();
   return pairs;
 }
 /** The pairs of two files that are held open, by the older one. */
@@ -284,7 +295,7 @@ function ownKind(
 
 /** A file laid out as its lines. */
 export async function laidOut(file: Uint8Array): Promise<LaidOut> {
-  const opened = openedFile(file);
+  const opened = await openedFile(file);
   return opened.ok ? { ok: true, layout: await linesOf(opened.file) } : opened;
 }
 export type LaidOut = { readonly ok: true; readonly layout: Layout } | { readonly ok: false; readonly refused: Refusal };
@@ -301,7 +312,8 @@ export async function compareWord(old: Uint8Array, now: Uint8Array): Promise<Wor
     ...(b.ok ? [] : [{ ...b.refused, said: `The newer file: ${b.refused.said}` }]),
   ];
   if (!a.ok || !b.ok) return { ok: false, refused };
-  const pairs = pairsOf(a.layout, b.layout);
+  await giveWay();
+  const pairs = await paired(a.layout, b.layout);
   const { changes, notes } = changesBetween(a.layout, b.layout, pairs);
   return { ok: true, format: "word", changes, renamed: renamedIn(pairs), notes };
 }

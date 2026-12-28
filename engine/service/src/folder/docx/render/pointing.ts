@@ -4,6 +4,7 @@
 // not defined.", and such a break as a blank page.
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FieldSpan, Pointing, PointingKind } from "@agentic-office/contracts/folder";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import {
   attr,
@@ -19,7 +20,7 @@ import {
   type ViewBlock,
   type WDoc,
 } from "../../../core/index.ts";
-import { keptByRun, keptWith } from "../../../core/kept.ts";
+import { keptByRun, keptSteps } from "../../../core/kept.ts";
 import { keptByNames } from "../../../core/wml/names.ts";
 
 const REFS: ReadonlySet<string> = new Set(["REF", "PAGEREF", "NOTEREF"]);
@@ -269,18 +270,20 @@ function crossingIn(n: Named): Crossing[] {
 }
 
 /** The body's lines that point at nothing. `shown`: the body's view blocks, one for one with `blocks`. */
-export function pointingOf(
+export function* pointingOf(
   wdoc: WDoc,
   n: Named,
   blocks: readonly ProjectedBlock[],
   shown: readonly ViewBlock[],
-): Pointing[] {
+): Steps<Pointing[]> {
   const body = blocks.filter((b) => b.kind !== "cell");
-  const found = pointingBy(n, [wdoc], () => {
+  const found = yield* pointingBy(n, [wdoc], function* () {
     const places = new Map(body.map((b, k) => [b.anchor, k] as const));
-    return [...fieldFaults(wdoc, n, body, shown), ...blanks(body, lastSection(n))].map((p) => ({ p, k: places.get(p.anchor) ?? -1 }));
+    const faults = fieldFaults(wdoc, n, body, shown);
+    yield;
+    return [...faults, ...blanks(body, lastSection(n))].map((p) => ({ p, k: places.get(p.anchor) ?? -1 }));
   });
   return found.map(({ p, k }) => ({ ...p, anchor: body[k]?.anchor ?? p.anchor }));
 }
 /** By the document, each with the place of its block, whose name another session may have given anew. */
-const pointingBy = keptWith<readonly { readonly p: Pointing; readonly k: number }[]>();
+const pointingBy = keptSteps<readonly { readonly p: Pointing; readonly k: number }[]>();

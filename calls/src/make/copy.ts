@@ -15,7 +15,7 @@ import type { CleanCopy, MadeCopy } from "./types.ts";
 
 const CLEANED: Readonly<Record<Format, (file: Uint8Array, holds: readonly Held[], asked: Asked) => Promise<Cleaned | Refusal>>> = {
   word: async (file, _, asked) => {
-    const opened = openedFile(file);
+    const opened = await openedFile(file);
     if (!opened.ok) throw new Error(opened.refused.said);
     return cleanWord(opened.file.doc, asked);
   },
