@@ -237,6 +237,11 @@ class SheetReader {
       for (let r = 1; r < last(this.#b); r++) if (rows.from(r) === null && !news.has(r) && b.row(r).every((c) => !holds(c))) rowsAdded.push(r);
       for (let r = 1; r < last(this.#a); r++) if (rows.to(r) === null && !gone.has(r) && a.row(r).every((c) => !holds(c))) rowsRemoved.push(r);
     }
+    if (!cols.same) {
+      const blank = (own: AxisMap["from"], end: number, told: ReadonlySet<number>, isBlank: (n: number) => boolean): number[] => Array.from({ length: Math.max(0, end - 1) }, (_, k) => k + 1).filter((c) => own(c) === null && !told.has(c) && isBlank(c));
+      colsAdded.push(...blank((c) => cols.from(c), this.#b.used?.right ?? 0, skipNow, (c) => cols.inverse().isBlank(c)));
+      colsRemoved.push(...blank((c) => cols.to(c), this.#a.used?.right ?? 0, skipOld, (c) => cols.isBlank(c)));
+    }
     return { old: this.#a, now: this.#b, map: this.#map, rowsAdded, colsAdded, rowsRemoved, colsRemoved, sorts: { rows: sortsOf(this.#a, this.#b, rows), cols: cols.reordered }, cells };
   }
 

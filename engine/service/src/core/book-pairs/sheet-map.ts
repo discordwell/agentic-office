@@ -347,7 +347,8 @@ function mapOneWay(old: readonly Line[], now: readonly Line[], alike: Alike): Sh
     return rows;
   };
   const rows = byRows(still.cols);
-  if (best.cost > Math.max(4, cells * (1 - FOUND)))
+  // In a small sheet a few cells are a whole column, which then stands where none did.
+  if (best.cost > Math.max(4, cells * (1 - FOUND)) || (best.cost > LINE && [...colsNow].some((n) => !cols.has(n)) && [...cols].some((n) => !colsNow.has(n))))
     for (const by of [rows, null]) {
       const cols = pairCols(old, now, by);
       if (!cols.same) byRows(cols);

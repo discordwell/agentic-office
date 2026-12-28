@@ -63,6 +63,11 @@ export function changesOf(x: Compared): { readonly changes: BookChange[]; readon
 function withLines(x: Compared, pairs: readonly Pair[], told: readonly BookChange[], asked: readonly (number | undefined)[]): readonly (number | undefined)[] {
   const out = [...asked];
   for (const e of x.written) {
+    // Of two sheets that changed places the files do not say which one was moved.
+    if (e.kind === "tab" && e.item.move !== undefined && x.editOf(e) !== undefined && !out.includes(x.editOf(e))) {
+      const k = told.findIndex((c, n) => out[n] === undefined && c.part === "sheets" && c.kind === "moved");
+      if (k >= 0) out[k] = x.editOf(e);
+    }
     const edit = e.kind === "insert" || e.kind === "delete" ? x.editOf(e) : undefined;
     if ((e.kind !== "insert" && e.kind !== "delete") || edit === undefined || out.includes(edit)) continue;
     const sheet = pairs.find((p) => p.was.name === e.sheet || p.now.name === e.sheet)?.now.name ?? e.sheet;

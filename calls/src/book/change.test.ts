@@ -756,7 +756,7 @@ test("cells that move take along what reads them and what lies on them", async (
   expect(r.changes.filter((c) => c.part === "looks").map((c) => [c.now, c.edit])).toEqual([["B2: plain", 0], ["B3: plain", 0]]);
   // A formula that goes to another sheet reads on what it read, and a rule stays on its own.
   const away = await changed(shop, [{ move: "Dues!C2:D2", to: "Quay!C5" }]);
-  expect(away.changes.map((c) => c.now).filter((x) => x?.includes("="))).toEqual(["C6: =SUM(C2:C4) → 39", "D6: =SUM(D2:D4)*Rate → 7.8", "A3: =C5 → 27"]);
+  expect(away.changes.map((c) => c.now).filter((x) => x?.includes("="))).toEqual(["C6: =SUM(C2:C4) → 39", "D6: =SUM(D2:D4)*Rate → 7.8", "A3: =Quay!C5 → 27"]);
   expect(await valuesOf(away.file)).toMatchObject({ "Quay!C5": 27, "Quay!D5": 54 });
   expect((await refused(file, [{ move: "Dues!B2:B4", to: "Quay!C1" }])).refused[0]?.code).toBe("move_parts");
 });
@@ -789,6 +789,12 @@ test("a row among blank ones is known by the looks of those round it, and every 
   // Of blank rows that look alike the files do not say which is new, and `moved` does.
   const plain = await changed(book([{ name: "Form", rows: [["Skipper"], [], [], ["Signed"]] }]), [{ into: "Form", text: "insert 1 row after 2" }]);
   expect([plain.changes.map((c) => [c.kind, c.edit]), plain.moved]).toEqual([[["added", 0]], [{ sheet: "Form", axis: "rows", from: 3, count: 1_048_574 - 1, to: 4 }]]);
+});
+
+test("a blank column between others is told as new, and the others are the ones they were", async () => {
+  const file = book([{ name: "Dues", rows: [["Boat", "Fee"], ["Gig", 1], ["Punt", 2]] }]);
+  for (const [text, cells] of [["insert 1 column before A", "A:A"], ["insert 1 column before B", "B:B"]] as const)
+    expect((await changed(file, [{ into: "Dues", text }])).changes.map((c) => [c.kind, c.cells, c.edit])).toEqual([["added", cells, 0]]);
 });
 
 test("a hidden last row that goes is not told as shown again, and how the pages are set up is told", async () => {
