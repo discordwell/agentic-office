@@ -7,6 +7,10 @@ import { faultSaid } from "../said.ts";
 
 const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
   [/\bnone of this folder's line forms \(a cell, a range, a row, a note, a link, an insert, a delete or a sort\)/gu, "no line of a sheet: a cell is written `B7: 12`, a row as `read` gives it, a new row `+ | …`"],
+  [/^line \d+ writes (\S+) too; give each cell one line$/gu, "another edit of the call writes $1 too: give each cell one edit"],
+  [/^a second line for (\S+): only the first is read$/gu, "another edit of the call writes $1 too: give each cell one edit"],
+  [/: a leading ' keeps it as text$/gu, ""],
+  [/, save, and then /gu, " in a call of its own, and then "],
   [/ \(lines? \d+(?:(?:, | and | to )\d+)*\)/gu, ""],
   [/, so write the line again in the workbook laid out anew if that is the cell you meant, or keep the row/gu, ": name that cell in a later call if it is the one you mean, or keep the row"],
   [/\bonce the delete is written\b/gu, "then"],

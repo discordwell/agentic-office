@@ -6,10 +6,12 @@ import { CHART } from "../sml/strict.ts";
 import { attr, descendants, int, kid, kids, num } from "../sml/xml.ts";
 import { childElements, textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
+import { cellLabels } from "./cell-labels.ts";
 import { figuresSource, kindKept } from "./figures.ts";
 import type { ChartPoints, ChartRead, ChartSeries } from "./model.ts";
 import { pointText } from "./point-text.ts";
-import { A, CHART_EX } from "./read.ts";
+import { A, CHART_EX, richText, textOf } from "./read.ts";
+import { hiddenSeries } from "./series-look.ts";
 
 type Numbers = readonly (number | null)[];
 export interface ShownSeries {
@@ -87,7 +89,10 @@ export function categoriesShown(t: XmlTokens, read: ChartRead): string[] {
 export function titleShown(t: XmlTokens, read: ChartRead): { readonly text: string | null; readonly of: "chart" | "series" | "application" | "none" } {
   const none = { text: null, of: "none" } as const;
   if (read.titleDeleted) return none;
-  if (read.title !== null) return { text: read.title.text, of: "chart" };
+  if (read.title !== null) {
+    const rich = kid(t, read.title.el, "rich", CHART);
+    return { text: rich === undefined ? read.title.text : richText(t, rich, "\n"), of: "chart" };
+  }
   const [one, ...more] = read.series;
   if (one?.name != null && more.length === 0) return { text: one.name.text, of: "series" };
   const chart = kid(t, t.root, "chart", CHART);
@@ -150,9 +155,30 @@ function exShown(t: XmlTokens, read: ChartRead): ChartShown {
   };
 }
 
-/** The labels of a series that somebody typed, which no figure changes; not one of fields, which the application words. */
-export const typedLabels = (t: XmlTokens, series: ChartSeries): string[] =>
-  series.labels.flatMap(({ text: { from, el, text } }) => (from === "rich" && text.trim() !== "" && descendants(t, el, "fld", A).length === 0 ? [text] : []));
+/** What a chart draws beside a series' figures that no figure changes. */
+export interface Beside {
+  /** Its labels in words of their own, by the points it draws: those somebody typed, not one of fields, which the application words, and those taken from cells. */
+  readonly typed: ReadonlyMap<number, string>;
+  readonly fromCells: ReadonlyMap<number, string>;
+  /** Its error bars have an amount for each point, by its place. */
+  readonly amounts: boolean;
+  /** It has a trend line, which over categories runs by the points' places. */
+  readonly trend: boolean;
+}
+export function besideOf(t: XmlTokens, series: ChartSeries): Beside {
+  const drawn = (labels: readonly (readonly [number, string])[]) => new Map(labels.filter(([point, text]) => text.trim() !== "" && (series.values.points[point] ?? null) !== null));
+  const taken = cellLabels(t, series.el);
+  const amounts = kids(t, series.el, "errBars", CHART).flatMap((e) => descendants(t, e, "ptCount", CHART)).some((n) => (int(attr(t, n, "val")) ?? 0) > 1);
+  return {
+    typed: drawn(series.labels.flatMap(({ point, text: { from, el, text } }) => (from === "rich" && descendants(t, el, "fld", A).length === 0 ? [[point, text] as const] : []))),
+    fromCells: drawn(taken?.drawn === true ? taken.texts.map((text, i) => [i, text ?? ""] as const) : []),
+    amounts,
+    trend: kid(t, series.el, "trendline", CHART) !== undefined,
+  };
+}
+
+/** The names of the series that Word's chart filter hides. */
+export const hiddenNames = (t: XmlTokens): string[] => hiddenSeries(t).map((el) => textOf(t, kid(t, el, "tx", CHART))?.text ?? "");
 
 /** Why no other figures can be given to a chart, as a sentence's end; null where they can. */
 export function figuresKept(doc: OpenDocument, part: PartName, t: XmlTokens, read: ChartRead): string | null {

@@ -54,6 +54,8 @@ interface OnLine {
 
 /** What a header's or footer's line begins with: the section it is of, and what sets it apart from the others there. */
 const PLACE = /^\[sections? \d+(?:, \d+)* · (?:[^\]\\]|\\.)*\] /u;
+/** What a note's line begins with: its look, and the mark that says which it is. */
+const NOTE = /^(?:\[[^\]^][^\]]*\] )?\[\^e?\d+\]:?[ ⇥]?/u;
 const PENDING = /^(\s*↳ (?:your )?)pending /u;
 /** What the folder would read as a line of the file, or as one under a line. */
 const NO_WORDS = /^\s*(?:\{[0-9a-z]{6}\}|↳)/u;
@@ -78,11 +80,11 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
   const { lines } = layout;
   const refused: Refusal[] = [];
   const byName = new Map(lines.map((l) => [l.line as string, l] as const));
-  const changes = new Map(lines.flatMap((line) => line.pending.map((p, nth) => [p.id, { line, nth }] as const)));
+  const changes = lines.flatMap((line) => line.pending.map((p, nth) => [p.id, { line, nth }] as const));
   /** The changes an id names: one, or those that together are an earlier call's change; none where it has others too. */
   const changesOf = (id: string): Under[] => {
     const left = new Set(id.split("+"));
-    const all = [...changes].filter(([one]) => one.split("+").every((x) => left.has(x)));
+    const all = changes.filter(([one]) => one.split("+").every((x) => left.has(x)));
     for (const [one] of all) for (const x of one.split("+")) left.delete(x);
     return left.size === 0 ? all.map(([, at]) => at) : [];
   };
@@ -94,6 +96,7 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
   };
   const decided: Decided[] = [];
   const goneBy = new Map<Laid, number>();
+  const removed = new Set<Laid>();
   const byWords = new Map<Laid, Replaced[]>();
   edits.forEach(([edit, given]) => {
     const refuse = (code: string, said: string): void => void refused.push({ edit, code, said });
@@ -120,9 +123,18 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     const l = byName.get(e.name);
     if (l === undefined) return refuse("line_unknown", `The file has no line ${e.name}.`);
     if (e.k === "remove") {
-      if (at(l).own !== undefined) return void refused.push(namedTwice(edit, l));
-      at(l).own = { edit, words: null };
-      return void goneBy.set(l, edit);
+      const had = at(l).own;
+      // A line that went with its note may be taken out by its own name too.
+      if (had !== undefined && (had.words !== null || removed.has(l))) return void refused.push(namedTwice(edit, l));
+      removed.add(l);
+      for (const x of had === undefined ? noteOf(lines, l) : []) {
+        const own = at(x).own;
+        if (own?.words === null) continue;
+        if (own !== undefined) refused.push(goneToo(own.edit, x));
+        at(x).own = { edit, words: null };
+        goneBy.set(x, edit);
+      }
+      return;
     }
     if (e.k !== "words" && e.k !== "after") return;
     const [first = "", ...more] = e.text.replace(/\r\n?/gu, "\n").split("\n");
@@ -132,6 +144,7 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
       return refuse("text_unread", "A text holds words alone: no {name} of a line, and no ↳ line.");
     if (e.k === "after" && l.kind === "row" && !isRow(texts[0] ?? "") && !endsTable(lines, l))
       return refuse("between_rows", betweenRows(l));
+    if (inNotes(l) && texts.slice(e.k === "words" ? 1 : 0).some((t) => !OPENS_NOTE.test(t))) return refuse("no_line_here", NO_MORE);
     if (e.k === "words") {
       if (at(l).own !== undefined) return void refused.push(namedTwice(edit, l));
       const words = texts.shift() ?? "";
@@ -154,8 +167,22 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
   return laidOut(files, layout, on, decided, goneBy, together, refused);
 }
 
+const inNotes = (l: Laid): boolean => l.part === "footnotes" || l.part === "endnotes";
+/** The first line of a note says the note with a colon, "[^2]: Its words.", and the others without, "[^2] More of them.". */
+const OPENS_NOTE = /^(?:\[[^\]^][^\]]*\] )?\[\^[^\]]+\]:/u;
+const NO_MORE = "A paragraph cannot be added to a note that is there: put its words into a line of the note, or take the note out and put a new one there in the same call, with { footnote: line, text }, where each line of `text` is a paragraph.";
+
+/** The lines that go with `l`: of the first line of a note, the whole note. */
+function noteOf(lines: readonly Laid[], l: Laid): readonly Laid[] {
+  if (!inNotes(l) || !OPENS_NOTE.test(l.text)) return [l];
+  const later = lines.slice(lines.indexOf(l) + 1);
+  const end = later.findIndex((x) => x.scope !== l.scope || OPENS_NOTE.test(x.text));
+  return [l, ...later.slice(0, end < 0 ? later.length : end)];
+}
+
 /** The words of a line with the place its tag says, which no text of it changes: a [ ] typed before them says its look alone. */
 function placed(l: Laid, words: string): string {
+  if (inNotes(l)) return NOTE.test(words) ? words : `${NOTE.exec(l.text)?.[0] ?? ""}${words}`;
   const [tag] = PLACE.exec(l.text) ?? [];
   if (tag === undefined || PLACE.test(words)) return words;
   const look = /^\[(?=[^\]^]*\](?: |$))/u;

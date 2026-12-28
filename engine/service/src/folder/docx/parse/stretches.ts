@@ -38,9 +38,9 @@ export function stretchesOf(line: string, part: string): Stretch[] {
   const lead = line.length - line.trimStart().length;
   const own = line.slice(lead);
   if (BOX.test(own)) return quoted(own, lead);
-  let at = lead + (ROW_LEAD.exec(own)?.[0].length ?? 0);
-  if (line.startsWith("| ", at)) {
-    const cells = parted(line.slice(at + 2, -2), at + 2, " | ");
+  const row = lead + (ROW_LEAD.exec(own)?.[0].length ?? 0);
+  if (line.startsWith("| ", row)) {
+    const cells = parted(line.slice(row + 2, -2), row + 2, " | ");
     return cells.flatMap((cell) =>
       parted(line.slice(cell.from, cell.to), cell.from, "¶").flatMap(({ from, to }) => {
         // The spaces round a ¶ part its cell's paragraphs too.
@@ -52,7 +52,9 @@ export function stretchesOf(line: string, part: string): Stretch[] {
       }),
     );
   }
-  if (/^⟦(?:table|section break|nested table)\b[^⟧]*⟧$/u.test(line.slice(at))) return [];
+  if (/^⟦(?:table|section break|nested table)\b[^⟧]*⟧$/u.test(own)) return [];
+  // The spaces a paragraph starts with are its words, and a # after them no heading's.
+  let at = 0;
   if (part === "header" || part === "footer") for (let m = lineLead(line.slice(at)); m !== null; m = lineLead(line.slice(at))) at += m[0].length + 1;
   if (part === "footnotes" || part === "endnotes") at += NOTE_LEAD.exec(line.slice(at))?.[0].length ?? 0;
   return [{ from: line.length - blockLead(line.slice(at)).rest.length, to: line.length }];

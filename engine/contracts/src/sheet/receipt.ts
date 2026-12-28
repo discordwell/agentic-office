@@ -169,6 +169,8 @@ export interface StructureFact {
   readonly removed: readonly string[];
   /** "classes from row 186", "the total row is 213". */
   readonly facts: readonly string[];
+  /** Cells of a running total under new rows, whose formula reads past these: the one each keeps, and the one that goes on from them. */
+  readonly past?: readonly { readonly at: string; readonly keeps: string; readonly on: string }[];
 }
 export interface SheetApplied extends AppliedEnvelope<SheetReceiptNote> {
   readonly format: "xlsx";
@@ -343,6 +345,7 @@ export const StructureFactSchema: Schema<StructureFact> = z.strictObject({
   widened: z.array(z.strictObject({ at: text, from: text, to: text })),
   removed: z.array(text),
   facts: z.array(text),
+  past: opt(z.array(z.strictObject({ at: text, keeps: text, on: text }))),
 });
 const OP_KINDS = [
   "set_cells",

@@ -20,8 +20,10 @@ import { ownColours } from "./behind.ts";
 import { bare, colorsOf, fillFact, insetFact, paired, styleFact, withStyle, type Departed, type Pair } from "./departs.ts";
 import { isMeasured } from "./facts.ts";
 import { groundSaid } from "./ground.ts";
+import { masterFacts } from "./master-facts.ts";
 import { langsOf } from "./languages.ts";
-import { paraLooks } from "./para-looks.ts";
+import { sizesGiven } from "./own-looks.ts";
+import { paraFacts, paraLooks } from "./para-looks.ts";
 import { sizeFacts } from "./text-size.ts";
 import { unprintedMarks } from "./unprinted.ts";
 
@@ -35,6 +37,14 @@ export interface Filed {
   readonly deck: DeckModel;
   /** Each piece by the anchor its line has. */
   readonly pieces: ReadonlyMap<string, PieceModel>;
+}
+
+/** What each piece's layout gives it, by its anchor, which its line does not say (own-looks.ts). */
+export function givenBy({ deck, pieces }: Filed): { readonly sizes: ReadonlyMap<string, readonly number[]>; readonly paras: ReadonlyMap<string, readonly string[]> } {
+  const names = new Map([...pieces].map(([a, m]) => [m, a] as const));
+  const all = deck.slides.map((slide) => ({ slide, all: withPaths(slide.pieces) }));
+  const anchorOf = (m: PieceModel): string | null => names.get(m) ?? null;
+  return { sizes: sizesGiven(deck, all, anchorOf), paras: paraFacts(deck, all, anchorOf).given };
 }
 
 /** The deck's lines as its file has them; null for a file whose model does not read. */
@@ -110,6 +120,7 @@ export function asFiled(x: DeckProjection, bytes: Uint8Array): { readonly laid: 
   });
   const laid = {
     ...bare({ ...x, slides }),
+    masters: masterFacts(deck, { fits: deck.slides.map(() => null), anchorOf: () => null, doc }),
     parts: new Map(x.slides.map((s, i) => [s.anchor, deck.slides[i]?.part.split("/").at(-1) ?? ""] as const)),
     filled,
     unprinted: unprintedMarks(deck, x.slides),

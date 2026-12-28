@@ -75,8 +75,8 @@ class Table implements StyleTable {
   }
 }
 
-/** The style table, with classes numbered by the xf of each cell in tab order (`used`). */
-export function styleTable(read: StylesRead, used: Iterable<XfIndex>): StyleTable {
+/** The style table, with classes numbered by the xfs of the cells in tab order (`used`, each with how many it has). */
+export function styleTable(read: StylesRead, used: ReadonlyMap<XfIndex, number>): StyleTable {
   const facts = read.xfs.length === 0 ? [DEFAULT_XF] : read.xfs;
   const keyOf = facts.map((x) => visibleKey(x, read.styleNames.get(x.xfId) ?? null));
   const order: string[] = [];
@@ -88,10 +88,10 @@ export function styleTable(read: StylesRead, used: Iterable<XfIndex>): StyleTabl
       order.push(key);
     }
   };
-  for (const xf of used) {
+  for (const [xf, n] of used) {
     const key = keyOf[xf] ?? keyOf[0] ?? "";
     note(key);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    counts.set(key, (counts.get(key) ?? 0) + n);
   }
   keyOf.forEach(note);
   const idOf = new Map(order.map((key, k) => [key, `S${k + 1}` as StyleClassId]));

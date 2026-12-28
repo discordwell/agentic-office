@@ -23,3 +23,14 @@ export function splitInsertions(base: RawRegistry, draft: RawRegistry): Set<Revi
   });
   return new Set(pieces.map((e) => e.key));
 }
+
+/** An insertion of `base` as `draft` has it, in the pieces that an edit split it into, in their order; none where it is gone. */
+export function piecesOf(r: RawEntry, base: RawRegistry, draft: RawRegistry): readonly RawEntry[] {
+  const at = draft.entries.findIndex((e) => e.key === r.key);
+  const [first] = at < 0 ? [] : draft.entries.slice(at);
+  const place = first === undefined ? null : insertedIn(first);
+  if (first === undefined || place === null) return [];
+  const later = draft.entries.slice(at + 1).filter((e) => insertedIn(e) === place);
+  const next = later.findIndex((e) => base.byKey.has(e.key));
+  return [first, ...later.slice(0, next < 0 ? later.length : next)];
+}

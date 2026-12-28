@@ -22,7 +22,7 @@ const SAID: Partial<Record<PackageRefusal["reason"], readonly [string, string]>>
 /** `name`: what the caller calls the file, which a refusal names where a call takes several. */
 export function openedDeck(bytes: Uint8Array, name?: string): DeckOpened {
   const open = openFile(bytes);
-  const opened = open.held("deck file", (): DeckOpened => {
+  const opened = open.held("deck side", (): DeckOpened => {
     const read = sideOf(open.bytes, DEFAULT_LIMITS);
     if (!read.ok) {
       const { reason, detail } = read.refusal;

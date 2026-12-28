@@ -9,8 +9,8 @@ import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import type { RevisionIds } from "../revisions/write/index.ts";
 import { formatNumber, headingLevel, paragraphStyleName, type StyleSheet } from "../styles/index.ts";
-import type { WBlock, WPara } from "../wml/index.ts";
-import type { XmlSplice } from "../xml/index.ts";
+import { attr, placesAmong, type Named, type WBlock, type WPara } from "../wml/index.ts";
+import { textContent, type XmlSplice } from "../xml/index.ts";
 import { chaptersIn, countsIn, seriesIn, seriesOf } from "../contents/captions.ts";
 import { resultSplices, shown, type Field } from "./ref-written.ts";
 
@@ -111,12 +111,18 @@ function chapterReader(sheet: StyleSheet): (b: ViewBlock, p: WPara) => Numbered[
   };
 }
 
+/** Whether a part may hold a field that counts captions or shows a chapter, by its fields' codes. */
+const countsAny = (n: Named): boolean => {
+  const codes = placesAmong(n, ["w:instrText", "w:fldSimple"]).map((i) => (n.name[i] === "w:fldSimple" ? (attr(n, i, "w", "instr") ?? "") : textContent(n.t, i)));
+  return /seq|styleref/iu.test(codes.join(""));
+};
+
 /** Each series of the body and its captions' chapters, the fields in reading order; none for a series this cannot count. */
 function bodySeries(state: DocState): ReadonlyMap<string, readonly Numbered[]> {
   const view = viewOf(state.doc);
   const story = view.wdoc.stories.find((s) => s.scope === "body");
   const out = new Map<string, Numbered[]>();
-  if (story === undefined) return out;
+  if (story === undefined || !countsAny(story.named)) return out;
   const last = new Map<string, number>();
   const under = new Map<string, number>();
   const off = new Set<string>();

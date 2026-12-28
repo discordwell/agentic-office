@@ -30,12 +30,14 @@ export { asKept, inNewOrder, looksMoved, newInPlace, type LooksBy } from "./seri
 export { axisTitleXml } from "./new-text.ts";
 export { axisTitleSplices, sideOf } from "./axis-title.ts";
 export { firstAtOf, firstAtSplices } from "./first-at.ts";
+export { chartFromBook, linkedBook, type FromBook, type LinkedBook } from "./from-book.ts";
 export { dressed, endsSplices, gridlinesOf, type DressIn } from "./dress.ts";
 export { EMU_PT, labelRoom, labelsFitted, type Frame, type LabelRoom } from "./label-room.ts";
 export { labelsCross, type Crossing } from "./labels-cross.ts";
 export { heldBy, leavesHidden, type HeldBy } from "./held-by.ts";
 export { isTyped, pointLooks } from "./point-looks.ts";
 export { pointText } from "./point-text.ts";
+export { allStay, pointsByX, standsFor, type PointsFrom } from "./points.ts";
 export { pastEnds, type PastEnd } from "./past-ends.ts";
 export { labelledSeries } from "./series-labels.ts";
 export { unsaidIn, type LabelPart, type Unsaid } from "./unsaid.ts";
@@ -67,7 +69,7 @@ export {
 export { OFFICE_GROUND, paintOf, ruleColour, type OnDark, type Paint } from "./paint.ts";
 export { apart, hexOf, type Ground } from "./shades.ts";
 export { themeGround } from "./theme-ground.ts";
-export { byX, categoriesShown, chartShown, figuresKept, titleShown, typedLabels, type ChartShown } from "./shown.ts";
+export { besideOf, byX, categoriesShown, chartShown, figuresKept, hiddenNames, titleShown, type Beside, type ChartShown } from "./shown.ts";
 export { freshPlaces, idxOf, keptColour, perPoint } from "./series-look.ts";
 export { legendSplices, LEGEND_WORDS, legendWords } from "./legend.ts";
 export { GROUPING, stackSplices } from "./stack.ts";

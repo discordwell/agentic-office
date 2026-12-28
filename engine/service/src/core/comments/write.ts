@@ -271,8 +271,8 @@ export type CommentsWritten =
 function rejoined(w: Writer, part: PartName, text: string): string {
   const tokens = tokenizeXml(text);
   if (!tokens.ok) throw new RangeError(`${part} no longer reads: ${tokens.fault.detail}`);
-  const entries = revisionsOf(w.state.doc).entries.filter((e) => e.part === part);
-  const splices = rejoinSplices(nameElements(tokens.tokens), entries);
+  const was = revisionsOf(w.state.doc);
+  const splices = rejoinSplices(nameElements(tokens.tokens), was.entries.filter((e) => e.part === part), was.named.get(part));
   return splices.length === 0 ? text : spliceXml(text, splices);
 }
 

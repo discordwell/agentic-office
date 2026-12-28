@@ -129,7 +129,10 @@ function storyNames(story: StoryView, n: Named): UnitName[] {
 }
 
 /** Each block's name, story by story in the view's order. */
-function wordNames(view: DocView): string[] {
+const wordNames = (view: DocView): readonly string[] => namesBy(view, [], () => namesIn(view));
+const namesBy = keptWith<readonly string[]>();
+
+function namesIn(view: DocView): string[] {
   const parts = new Map(view.wdoc.stories.map((s) => [s.scope, s.named] as const));
   return storedNames(
     view.stories.flatMap((s) => {

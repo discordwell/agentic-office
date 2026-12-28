@@ -50,7 +50,7 @@ export type Onto =
     }
   | { readonly ok: false; readonly why: string };
 
-const COUNTS = /\b(?:REF|PAGEREF|STYLEREF|SEQ)\b/u;
+const COUNTS = /\b(?:REF|NOTEREF|PAGEREF|STYLEREF|SEQ)\b/u;
 const NOTE = { fn: "w:footnote", en: "w:endnote" } as const;
 
 const storyOf = (w: WDoc, scope: StoryScope | null): Story | undefined => w.stories.find((s) => s.scope === scope);

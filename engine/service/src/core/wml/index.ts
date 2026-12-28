@@ -1,5 +1,7 @@
 // The document model (OpenDocument's reading): every story's blocks and pieces, read once per document.
 import type { OpenDocument } from "@agentic-office/contracts";
+import { keptWith } from "../kept.ts";
+import { CONTENT_TYPES_PART, mainDocumentPart, packagePart, packageParts, relationshipsOf } from "../opc/index.ts";
 import type { WDoc } from "./model.ts";
 import { readStories } from "./stories.ts";
 
@@ -27,7 +29,7 @@ export { blockReader, collect, readBlocks } from "./blocks.ts";
 export { fieldName, FieldReader, unendedFields } from "./fields.ts";
 export type { FormField } from "./form-field.ts";
 export { holderOf } from "./held.ts";
-export { firstRead, isCopy } from "./known.ts";
+export { firstRead, isCopy, isMoved } from "./known.ts";
 export { outermost } from "./objects.ts";
 export { linkCodes, linkCodeTarget, retargetedCode } from "./link-field.ts";
 export { attr, child, children, nameElements, otherForm, placesAmong, placesOf, relTypeIs, toggleOn, wVal, type Named } from "./names.ts";
@@ -55,12 +57,19 @@ export { chartIdOf, frameOf, imageIdOf, type Frame } from "./frames.ts";
 export { cellWidth, gridWidths, rowWidth, sideMargin, widthsAsked, type FixedWidth, type WidthUnit } from "./widths.ts";
 
 const read = new WeakMap<OpenDocument, WDoc>();
+const readBy = keptWith<WDoc>();
 
-/** The document model of an open package. A document is a value, so its model is read once and kept. */
+/**
+ * The document model of an open package. A document is a value, so its model is read once and kept, and a package written
+ * and opened again, each part of it the same, has the same.
+ */
 export function readDocument(doc: OpenDocument): WDoc {
   const hit = read.get(doc);
   if (hit !== undefined) return hit;
-  const model = readStories(doc);
+  // The list of types, which no story is read from, is read anew at every opening.
+  const parts = packageParts(doc).filter((p) => p.name !== CONTENT_TYPES_PART);
+  const main = packagePart(doc, mainDocumentPart(doc));
+  const model = main === undefined ? readStories(doc) : readBy(main, [parts.length, ...parts, ...parts.map((p) => relationshipsOf(doc, p.name))], () => readStories(doc));
   read.set(doc, model);
   return model;
 }

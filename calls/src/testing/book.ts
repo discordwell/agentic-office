@@ -24,8 +24,8 @@ const TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml";
 export const DAY = 1, MONEY = 2, BOLD = 3, OPEN = 4;
 const STYLES = `${XML_DECLARATION}<styleSheet ${NS}><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyProtection="1"><protection locked="0"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
-/** A typed value; or a formula with what it came to, or a value with its style. */
-export type Given = number | string | boolean | null | { readonly f?: string; readonly v?: number | string | boolean; readonly s?: number };
+/** A typed value; or a formula with what it came to, the cells it fills where it fills several, or a value with its style. */
+export type Given = number | string | boolean | null | { readonly f?: string; readonly fills?: string; readonly v?: number | string | boolean; readonly s?: number };
 export interface SheetGiven {
   readonly name: string;
   readonly rows: readonly (readonly Given[])[];
@@ -41,9 +41,9 @@ const escaped = (s: string): string => s.replaceAll("&", "&amp;").replaceAll("<"
 
 function cell(given: Given, at: string): string {
   if (given === null) return "";
-  const { f, v, s } = typeof given === "object" ? given : { v: given };
+  const { f, fills, v, s } = typeof given === "object" ? given : { v: given };
   const style = s === undefined ? "" : ` s="${s}"`;
-  const formula = f === undefined ? "" : `<f>${escaped(f)}</f>`;
+  const formula = f === undefined ? "" : `<f${fills === undefined ? "" : ` t="array" ref="${fills}"`}>${escaped(f)}</f>`;
   if (v === undefined) return `<c r="${at}"${style}>${formula}</c>`;
   if (typeof v === "string" && f === undefined) return `<c r="${at}"${style} t="inlineStr"><is><t xml:space="preserve">${escaped(v)}</t></is></c>`;
   const type = typeof v === "string" ? ' t="str"' : typeof v === "boolean" ? ' t="b"' : "";

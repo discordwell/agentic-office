@@ -21,6 +21,7 @@ import {
   usedParts,
   type FileProperty,
 } from "@agentic-office/service/core";
+import { holdsMacros, isSigned } from "../kept.ts";
 import type { Held } from "./types.ts";
 
 export type Path = Extract<Held, { kind: "path" }>;
@@ -163,12 +164,10 @@ export function insideHeld(doc: OpenDocument, lineAt: LineAt): Held[] {
   const files = packageParts(doc).flatMap(({ name }) =>
     /\/charts?\//u.test(name) || !used.has(partKey(name)) ? [] : relationshipsOf(doc, name).flatMap((r) => (r.part !== null && FILES.test(r.type) ? [{ file: r.part, by: name, at: xmlText(doc, name).indexOf(`"${r.id}"`) }] : [])),
   );
-  const macros = packageParts(doc).some((p) => /\/vbaProject\.bin$/iu.test(p.name));
-  const signed = relationshipsOf(doc, null).some((r) => r.type.endsWith("/digital-signature/origin"));
   return [
     ...files.map(({ file, by, at }): Held => ({ kind: "embedded", file: file.slice(1), count: 1, lines: [at < 0 ? "" : (lineAt(by, at) ?? "")].filter((l) => l !== ""), said: `A whole file is inside it: ${file.slice(1)}.` })),
-    ...(macros ? [{ kind: "macros" as const, count: 1, lines: [], said: "It holds macros." }] : []),
-    ...(signed ? [{ kind: "signature" as const, count: 1, lines: [], said: "It is signed." }] : []),
+    ...(holdsMacros(doc) ? [{ kind: "macros" as const, count: 1, lines: [], said: "It holds macros." }] : []),
+    ...(isSigned(doc) ? [{ kind: "signature" as const, count: 1, lines: [], said: "It is signed." }] : []),
   ];
 }
 

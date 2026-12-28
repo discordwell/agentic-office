@@ -10,6 +10,8 @@ export interface Target {
   readonly numbers: readonly string[];
   /** The words between its ends; null where they are not one paragraph's, or it moved. */
   readonly words: string | null;
+  /** The number of the footnote or endnote whose mark stands between its ends; null for none. */
+  readonly note: string | null;
   /** Where its paragraph stands in the body. */
   readonly at: number;
   /** The change moved its paragraph. */
@@ -99,7 +101,7 @@ export function writtenAs(numbers: readonly string[], shown: string): NumberForm
  * The word for where the bookmark stands from the field, "above" or "below", as Word writes it after the change; null
  * for another language's word, where one of the two moved.
  */
-export function sideNow(word: string, now: Target, field: Place): string | null {
+export function sideNow(word: string, now: Place, field: Place): string | null {
   if (word === "above" || word === "below") return now.at < field.at ? "above" : "below";
   return now.moved || field.moved ? null : word;
 }
@@ -117,6 +119,11 @@ export function shownNow(
   now: Target,
   field: Place,
 ): Shown {
+  if (fieldName(instr) === "NOTEREF") {
+    const { lead, words, tail } = signsApart(shown);
+    if (was.note === now.note || now.note === words) return null;
+    return was.note === words && now.note !== null ? { text: `${lead}${now.note}${tail}` } : "left";
+  }
   if (fieldName(instr) !== "REF") return null;
   const code = instr.trim().split(/\s+/u);
   const has = (s: string): boolean => code.some((w) => w.toLowerCase() === s);

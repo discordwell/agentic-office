@@ -469,7 +469,7 @@ const USUAL: Readonly<Record<string, string>> = {
   indent: "0 pt", "right indent": "0 pt", "first line": "0 pt", "space before": "0 pt", "space after": "0 pt", columns: "1", starts: "nextPage",
 };
 /** Values that read on their own, with no name before them. */
-const PLAIN: ReadonlySet<string> = new Set(["bold", "italic", "underlined", "struck", "double struck", "place", "hidden", "size", "alignment"]);
+const PLAIN: ReadonlySet<string> = new Set(["bold", "italic", "underlined", "struck", "double struck", "place", "hidden", "size", "alignment", "alt text"]);
 
 /** One value of a look that two files have differently, null where one has none. */
 export interface Turn {

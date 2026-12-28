@@ -7,7 +7,7 @@
 // so where a save changed such a look, or the line types a mark all its words have, the agent's line and the file's are
 // compared without those marks.
 import type { Mark } from "@agentic-office/contracts";
-import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
+import { dropOf, markedText, matchText, parseInline } from "@agentic-office/contracts/marks";
 import {
   allPieces,
   FOOTER_KEY,
@@ -373,7 +373,8 @@ function chartHeld(s: Sides, p: PieceNode, line: number): Found {
       : disk.find((x) => x.anchor === p.anchor)
   )?.chart;
   if (mine === null || d == null) return not(null);
-  if (mine.title?.line === line) return words(mine.title.text, d.title?.text);
+  // A chart's title holds no marks, so its line shows a * as it is, which a save is given with a backslash before it.
+  if (mine.title?.line === line) return matchText(mine.title.text) === d.title?.text ? HELD : words(mine.title.text, d.title?.text);
   if (mine.categories?.line === line)
     return words(mine.categories.list.join(" · "), d.categories?.list.join(" · "));
   const label = mine.labels.find((l) => l.line === line);

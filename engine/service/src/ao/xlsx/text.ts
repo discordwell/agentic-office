@@ -33,8 +33,10 @@ const pad = (n: number): string => String(n).padStart(2, "0");
 
 /** A serial as 2026-01-05, 2026-01-05 09:30 or 09:30, in the workbook's own date system. */
 export function isoOf(n: number, date1904: boolean, timeOnly: boolean): string {
-  const days = Math.floor(n);
-  const secs = Math.round((n - days) * 86_400);
+  // To the second: the last half second of a day is the next one's first.
+  const all = Math.round(n * 86_400);
+  const days = Math.floor(all / 86_400);
+  const secs = all - days * 86_400;
   const clock =
     secs === 0 && !timeOnly
       ? ""

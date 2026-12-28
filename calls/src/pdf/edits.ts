@@ -8,6 +8,7 @@ import { fieldLine } from "@agentic-office/service/core/pdf/projection";
 import type { PdfHeld } from "@agentic-office/service/session/pdf";
 import type { FillValue, PdfOp } from "@agentic-office/types";
 import type { Refusal } from "../types.ts";
+import { Black } from "./black.ts";
 import { has, lineIn, Marks, wordsIn, type Raw } from "./marks.ts";
 import type { Read } from "./open.ts";
 import { ofPages, pageList, type PageList } from "./pages.ts";
@@ -27,6 +28,8 @@ export interface Asked {
   readonly joined: ReadonlyMap<number, number>;
   readonly running: Running;
   readonly words: Words;
+  /** What is blacked out once all else is done. */
+  readonly black: Black;
   /** What becomes of the pages once the rest is done; null where they stay as they are. */
   readonly pages: PageList | null;
   readonly refused: readonly Refusal[];
@@ -164,8 +167,6 @@ class Fields {
   }
 }
 
-const NOT_SERVED = "This edit of a PDF is not served yet";
-
 /** What an edit is told by, and what else it may say. The first that an edit has is what it is. */
 const FORMS: readonly (readonly [name: string, beside: readonly string[]])[] = [
   ["field", ["value"]],
@@ -194,7 +195,7 @@ function unformed(k: number, e: Raw): Refusal | null {
 
 /** Each edit read, on a file whose lines are `lines`. */
 export function askedOf(edits: readonly (readonly [number, unknown])[], read: Read, lines: readonly PdfLine[], { from, counts }: Beside): Asked {
-  const [fields, marks, running, words] = [new Fields(read, lines), new Marks(read, from), new Running(read), new Words(read)];
+  const [fields, marks, running, words, black] = [new Fields(read, lines), new Marks(read, from), new Running(read), new Words(read), new Black(read)];
   const { list, refused: unlisted } = pageList(edits, read.model.pages.length, counts);
   const barred = forbiddenFor(read.model, "pages");
   const byLine = new Map(lines.map((l) => [l.line, l] as const));
@@ -205,12 +206,12 @@ export function askedOf(edits: readonly (readonly [number, unknown])[], read: Re
     if (no !== null) return no;
     if (ofPages(e)) return barred === null ? null : refusalOf(k, barred, namesOf([]));
     if ("running" in e) return running.put(k, e);
+    if ("blackOut" in e) return black.take(k, e);
     if (has(e, "field")) {
       const line = fields.named(k, e);
       return "part" in line ? fields.set(k, line, e["value"]) : line;
     }
     if (has(e, "back") || has(e, "answer") || has(e, "mark") || (has(e, "page") && has(e, "at"))) return marks.take(k, e);
-    if (has(e, "blackOut")) return refuse(k, "not_served", NOT_SERVED);
     if (!has(e, "line") && !has(e, "remove") && !has(e, "after")) return refuse(k, "edit_unread", "Words, a tick and a picture are put at a `page` and a place on it, `at`");
     const name = lineIn(e["line"] ?? e["remove"] ?? e["after"]);
     const line = byLine.get(name);
@@ -241,6 +242,7 @@ export function askedOf(edits: readonly (readonly [number, unknown])[], read: Re
     joined: marks.joined,
     running,
     words,
+    black,
     pages: list,
     refused,
   };

@@ -85,7 +85,7 @@ function one(
   // A whole save's deletes name the lines of the version it began from, and its own writes may have changed their labels.
   const problem =
     p.insert !== null
-      ? (insertProblem(sheet, c) ?? (plain ? null : partsProblem(p.insert, block, c.index)))
+      ? (insertProblem(sheet, c, ctx.wholeSave === true) ?? (plain ? null : partsProblem(p.insert, block, c.index)))
       : ctx.wholeSave === true
         ? null
         : deleteExpectProblem(book.model, sheet, c, p.expect ?? []);
@@ -238,8 +238,8 @@ interface Phase5 {
   readonly made: NewCell[];
   /** Each column of a rows insert between two formulas, filled or left empty (between.ts). */
   readonly between: Between[];
-  /** Rows the file had, right under new ones, given their column's formula again (one-formula.ts). */
-  readonly again: readonly Again[];
+  /** Cells the file had, right under new rows, that keep a formula which reads past these (one-formula.ts). */
+  readonly past: readonly Again[];
   /** Each rows insert whose new rows take their looks from the data below them, by its op: that row. */
   readonly looksBelow: ReadonlyMap<OpId, number>;
   /** Each line at a list's edge that went to the new row there. */
@@ -276,8 +276,8 @@ function lineLooks(
 
 /**
  * Phase 5's writes: the new lines' styles and fills, their whole-line looks, then the payload planned on the draft
- * that holds them, so a value typed in a new line's empty cell takes the line's look. `again`: the cells that get
- * their column's formula again.
+ * that holds them, so a value typed in a new line's empty cell takes the line's look. `again`: the
+ * formulas that go on from the row above (one-formula.ts).
  */
 export function phase5(
   book: HolderBook,
@@ -322,7 +322,7 @@ export function phase5(
   const looksBelow = new Map(
     blocks.flatMap((b) => (b.looks === null || b.looks === b.before ? [] : [[b.op, b.looks] as const])),
   );
-  return { book: second.book, edits, made, between, again: again.filter((a) => !a.fresh), looksBelow, edges, payload };
+  return { book: second.book, edits, made, between, past: again.filter((a) => !a.fresh), looksBelow, edges, payload };
 }
 
 function writeAll(

@@ -10,7 +10,7 @@ export { columnXf, startXf } from "./classes.ts";
 export { departuresAt } from "./departures.ts";
 export { unreadBy } from "./formula.ts";
 export { dateSerial, numberFromText } from "./values.ts";
-export type { SheetTabOp } from "./sheets.ts";
+export { freeName, nameWhy, type SheetTabOp } from "./sheets.ts";
 export type { CellOp, SheetCellOp, SheetDraft, SheetOpsContext } from "./types.ts";
 export { coveredBy, type Covered } from "./chart-room.ts";
 export { storedAnew } from "./chart-caches.ts";

@@ -5,6 +5,10 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import { closestMiss, foldMap, sourceSpanOf } from "@agentic-office/contracts/fold";
 import {
+  BOX_OFF,
+  BOX_ON,
+  boxState,
+  equationForm,
   faceWords,
   formText,
   isForm,
@@ -15,6 +19,7 @@ import {
   renderMarked,
   tokensMatchText,
   withFormText,
+  wordsAlone,
 } from "@agentic-office/contracts/marks";
 import { longerQuote, tokenize } from "@agentic-office/service/core";
 import { stretchesOf, type Stretch } from "@agentic-office/service/folder";
@@ -70,27 +75,62 @@ const PARTS: ReadonlySet<string> = new Set<Part>(["body", "header", "footer", "f
 
 const flat = (tokens: readonly InlineToken[], link: string | null = null): Piece[] =>
   tokens.flatMap((t) => (t.t === "link" ? flat(t.children, t.target) : [{ own: t, link }]));
-const piecesOf = ({ line, stretch: { from, to, boxed } }: Omit<Passage, "shown">): Piece[] => {
-  const text = line.text.slice(from, to);
-  if (boxed !== true) return flat(parseInline(text, true).tokens);
-  return linkedWords(text).map((x) => ({ own: { t: "text", text: x.words, marks: [] }, link: x.target }));
-};
+const piecesIn = (text: string, { boxed }: Stretch): Piece[] =>
+  boxed !== true
+    ? flat(parseInline(text, true).tokens)
+    : linkedWords(text).map((x) => ({ own: { t: "text", text: x.words, marks: [] }, link: x.target }));
+const piecesOf = ({ line, stretch }: Omit<Passage, "shown">): Piece[] => piecesIn(line.text.slice(stretch.from, stretch.to), stretch);
 /** What a reader sees of a piece: of an object a form's words or a field's result, else nothing. */
 const seenOf = ({ own }: Piece, named = false): string => {
   if (own.t !== "atom" || named) return tokensMatchText([own]);
   return isForm(own.token) ? formText(own.token) : (FIELD.exec(own.token)?.[1] ?? "");
 };
 const shownBy = (pieces: readonly Piece[], named = false): string => pieces.map((p) => seenOf(p, named)).join("");
+/** What a reader sees of a stretch of a line's text, a tab as ⇥ and a line break as ↵. */
+function shownIn(line: string, stretch: Stretch, seen: (p: Piece) => string = seenOf): string {
+  const text = line.slice(stretch.from, stretch.to);
+  return MARKUP.test(text) ? piecesIn(text, stretch).map((p) => seen(p)).join("") : text;
+}
+
+/** What the [ ] of a header's or a footer's first line starts with, and what a note's first line does. */
+const PLACED = /^\[sections? \d[^\]]*? · [^\]·]*(?:header|footer)\b/u;
+const NOTED = /^(?:\[[^\]^][^\]]*\] )?\[\^e?\w+\]: /u;
+/** What parts a cell from the next one: any other thing between two paragraphs is within one cell or text box. */
+const NEXT_CELL = /^(?:"⟧)? \|(?: |$)/u;
+
+const BLOCK_CONTROL = /^⟦block content control: "(.*)" · kept as is⟧$/su;
+/** Also what no edit by words finds: a tick, an equation, and the paragraphs of a control that is kept as it is. */
+function readOf(p: Piece): string {
+  if (p.own.t !== "atom") return seenOf(p);
+  const { token } = p.own;
+  const ticked = boxState(token);
+  if (ticked !== null) return ticked ? BOX_ON : BOX_OFF;
+  const held = BLOCK_CONTROL.exec(token)?.[1];
+  return held === undefined ? (equationForm(token) ?? seenOf(p)) : wordsAlone(held).replaceAll('" · "', "\n");
+}
+
+/**
+ * The words of a line of `read` as a reader sees them, and so what was given to `plain`: without the line's looks, its
+ * marker and number, bold and the other marks, and backslashes. A field, a control and a link are the words they show; a
+ * picture, a note's sign, a table's own line and a section's end have none. A tab and a line break are "\t" and "\n", as
+ * are what parts two cells and what parts two paragraphs in one.
+ */
+export function words(text: string): string {
+  const all = stretchesOf(text, PLACED.test(text) ? "header" : NOTED.test(text) ? "footnotes" : "body");
+  const seen = all.map((stretch, i) => {
+    const before = all[i - 1];
+    const parted = before === undefined ? "" : NEXT_CELL.test(text.slice(before.to)) ? "\t" : "\n";
+    return `${parted}${shownIn(text, stretch, readOf)}`;
+  });
+  return seen.join("").replaceAll("⇥", "\t").replaceAll("↵", "\n");
+}
 
 const PASSAGES = new WeakMap<Layout, readonly Passage[]>();
 function passagesOf(layout: Layout): readonly Passage[] {
   const had = PASSAGES.get(layout);
   if (had !== undefined) return had;
   const all = layout.lines.flatMap((line) =>
-    stretchesOf(line.text, line.part).map((stretch): Passage => {
-      const text = line.text.slice(stretch.from, stretch.to);
-      return { line, stretch, shown: MARKUP.test(text) ? shownBy(piecesOf({ line, stretch })) : text };
-    }),
+    stretchesOf(line.text, line.part).map((stretch): Passage => ({ line, stretch, shown: shownIn(line.text, stretch) })),
   );
   PASSAGES.set(layout, all);
   return all;

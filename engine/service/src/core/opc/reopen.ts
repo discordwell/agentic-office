@@ -4,9 +4,9 @@
 import type { OpenDocument, OpenLimits, OpenResult } from "@agentic-office/contracts";
 import { workMeter } from "../xml/meter.ts";
 import { entryBytes } from "./inflate.ts";
-import { model, openPackage, savePackage, type ReadBefore, type Slot } from "./package.ts";
+import { model, openedAsWritten, openPackage, type ReadBefore, type Slot } from "./package.ts";
 import { partKey, partNameOf } from "./part-name.ts";
-import { sameBytes, samePacked } from "./same-part.ts";
+import { sameBytes, samePacked } from "./packed.ts";
 import { decodePart } from "./xml-part.ts";
 import type { ZipEntry } from "./zip-read.ts";
 
@@ -48,5 +48,5 @@ export function reopenPackage(doc: OpenDocument, limits: OpenLimits): OpenResult
     const s = at === undefined ? undefined : m.slots[at];
     return s !== undefined && s.part.contentType === contentType && holds(entry, s, limits) ? s.part : null;
   };
-  return openPackage(savePackage(doc), limits, [m.kind], undefined, before);
+  return openedAsWritten(doc, limits, before);
 }

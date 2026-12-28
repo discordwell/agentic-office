@@ -5,7 +5,7 @@
 // and what is left of whole numbers, 1 or more, stays.
 import type { EngineValue } from "@agentic-office/contracts";
 import type { WorkbookModel } from "../sml/index.ts";
-import { allCells, keyOf } from "./cells.ts";
+import { formulaCells, keyOf } from "./cells.ts";
 import { side } from "./operators.ts";
 import type { OperatorRule } from "./rewriting.ts";
 
@@ -43,7 +43,7 @@ function crumb(v: EngineValue | undefined): boolean {
 /** The cells whose formula may end in a sum that leaves a crumb, by the values the book was worked out to. */
 export function crumbsOf(model: WorkbookModel, values: ReadonlyMap<string, EngineValue>): string[] {
   const out: string[] = [];
-  for (const c of allCells(model)) {
+  for (const c of formulaCells(model)) {
     const f = c.formula;
     if (f === null || f.storage === "array" || f.storage === "dynamic_array") continue;
     const key = keyOf(c.at);

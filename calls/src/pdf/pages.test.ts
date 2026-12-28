@@ -3,7 +3,7 @@
 import { expect, test } from "vitest";
 import { changed, latin1, part, reading, refused, said } from "./testing/calls.ts";
 import { comparePdf } from "./between.ts";
-import { pdf, textField } from "./testing/pdf.ts";
+import { BOX_LOOKS, pdf, textField } from "./testing/pdf.ts";
 
 const page = (words: string, ...more: Parameters<typeof pdf>[0]): Parameters<typeof pdf>[0] => [{ text: [{ at: [72, 100], words }] }, ...more];
 const FILE = pdf([
@@ -117,4 +117,21 @@ test("two files that say the same under other object numbers have no change betw
   const [one, other] = [notes, notes.toReversed()].map((on) => pdf([{ text: [{ at: [72, 100], words: "The first berth is let." }], on }]));
   const r = await comparePdf(one ?? FILE, other ?? FILE);
   expect(r.ok && r.changes).toEqual([]);
+});
+
+test("a choice whose button goes with its page is chosen no more, and can be made anew", async () => {
+  const button = (state: string): string => `/Subtype /Widget /Parent {o0} /AS /Off /F 4 /AP << /N << /${state} {o1} /Off {o2} >> >>`;
+  const file = pdf(["north", "south", "east"].map((name) => ({ text: [{ at: [72, 100] as const, words: `The ${name} berth` }], on: [{ box: [72, 200, 12, 12] as const, keys: button(name) }] })), {
+    catalog: "/AcroForm << /Fields [{o0}] >>",
+    objects: ["<< /FT /Btn /Ff 49152 /T (berth) /V /north /Kids [{m0} {m1} {m2}] >>", ...BOX_LOOKS],
+  });
+  const r = await changed(file, [{ remove: "p1" }]);
+  expect(part(await reading(r.file), "fields")).toMatchObject([{ value: null, fixed: null }]);
+  expect(part(await reading((await changed(r.file, [{ field: "berth", value: "south" }])).file), "fields")[0]?.value).toBe("south");
+});
+
+test("a page that is turned keeps the running line printed on it, which is no change", async () => {
+  const on = await changed(FILE, [{ running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true }]);
+  const r = await changed(on.file, [{ pages: [1, 2, { page: 3, turn: 90 }] }]);
+  expect(r.changes.filter((c) => c.kind === "removed" || c.kind === "added")).toEqual([]);
 });

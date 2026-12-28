@@ -14,6 +14,11 @@ export interface AskedChart {
   readonly categories: readonly string[] | undefined;
   readonly series: readonly ChartSeries[] | undefined;
 }
+/** Whether two edits give one chart, drawn in two places, a different title or different figures. */
+export const drawnTwice = (a: AskedChart, b: AskedChart): boolean =>
+  a.of.part === b.of.part &&
+  (["title", "categories", "series"] as const).some((k) => a[k] !== undefined && b[k] !== undefined && JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+
 type No = ReturnType<typeof no>;
 
 const FORMS =
@@ -29,12 +34,12 @@ function seriesIn(given: unknown): Read<readonly ChartSeries[]> {
   if (!Array.isArray(given)) return no("edit_unread", FORMS);
   const out: ChartSeries[] = [];
   for (const [k, s] of (given as readonly unknown[]).entries()) {
-    const { name, values, x, ...more } = record(s) ?? {};
-    if (typeof name !== "string" || Object.keys(more).some((key) => key !== "sizes")) return no("edit_unread", FORMS);
+    const { name, values, x, sizes, ...more } = record(s) ?? {};
+    if (typeof name !== "string" || Object.keys(more).length > 0) return no("edit_unread", FORMS);
     if (/[\t\n\r]/u.test(name)) return no("text_unread", `The name of series ${k + 1} holds a line break or a tab, which the head of a column takes none of.`);
     if (!isPoints(values) || (x !== undefined && !isPoints(x)))
       return no("chart_unread", `The values of series ${k + 1}, "${name}", are a list of numbers, null where the chart is to draw none.`);
-    out.push({ name, values, ...(x === undefined ? {} : { x }) });
+    out.push({ name, values, ...(x === undefined ? {} : { x }), ...(sizes === undefined ? {} : { sizes: isPoints(sizes) ? sizes : [] }) });
   }
   return { ok: true, value: out };
 }
@@ -44,6 +49,9 @@ function unfitX(chart: Chart, categories: readonly string[] | undefined, series:
   if (categories !== undefined) return no("chart_no_categories", `A ${chart.kind} chart has no categories: each of its \`series\` has \`x\`, a number for each of its values.`);
   const had = (s: ChartSeries): number => (chart.series.find((x) => x.name === s.name) ?? chart.series[0])?.x?.length ?? 0;
   const odd = series.find((s) => s.values.length === 0 || (s.x?.length ?? had(s)) !== s.values.length);
+  const nowhere = series.find((s) => s.x?.includes(null) === true && !chart.series.some((c) => String(c.x) === String(s.x)));
+  if (odd === undefined && nowhere !== undefined)
+    return no("chart_unread", `A point of "${nowhere.name}" has null in \`x\`: give every point a number there, and null in \`values\` where the chart is to draw none.`);
   return odd === undefined ? null : no("chart_uneven", `"${odd.name}" has ${valuesSaid(odd.values.length)} and ${odd.x === undefined ? "no `x`" : `${odd.x.length} in \`x\``}: give it an x for each value.`);
 }
 
@@ -53,12 +61,17 @@ function unfit({ chart }: ChartAt, categories: readonly string[] | undefined, se
   if (chart.readOnly !== null)
     return no("chart_not_editable", `The chart ${chart.id} can be given no other figures: ${chart.readOnly}. Word changes them under "Edit Data"; its size and alt text can be changed by \`picture\`.`);
   if (categories?.length === 0 || series?.length === 0) return no("chart_empty", "A chart has one category and one series at least: to take it out, remove its line.");
+  const sized = series?.find((s) => s.sizes !== undefined);
+  if (sized !== undefined) return no("chart_no_sizes", `"${sized.name}" has \`sizes\`, which only a bubble chart draws, and this is a ${chart.kind} chart: leave them out.`);
   if (chart.series.some((s) => s.x !== undefined)) return unfitX(chart, categories, series ?? []);
   const n = (categories ?? chart.categories).length;
   if (series === undefined)
     return n === chart.categories.length
       ? null
       : no("chart_uneven", `The chart has ${valuesSaid(chart.categories.length)} in each series, and this gives it ${categoriesSaid(n)}: give \`series\` too, each with ${valuesSaid(n)}.`);
+  const across = series.find((s) => s.x !== undefined);
+  if (across !== undefined)
+    return no("chart_no_x", `"${across.name}" has \`x\`, and a ${chart.kind} chart draws its values over \`categories\`: leave \`x\` out, and name the categories there.`);
   const odd = series.find((s) => s.values.length !== n);
   if (odd === undefined) return null;
   const has = `"${odd.name}" has ${valuesSaid(odd.values.length)} and ${categories === undefined ? "the chart" : "`categories`"} ${categoriesSaid(n)}`;
@@ -75,6 +88,12 @@ export function chartKeptSaid({ why, detail }: Extract<RefusalReason, { code: "c
       return `${said} So it takes other values in \`series\`, as many as now and in the series it has, and no more, fewer or other categories or series.`;
     case "pie":
       return `${said} Give it one, or put a second chart beside it.`;
+    case "names":
+      return `${said} Give each a name that no other has, whatever its capitals.`;
+    case "x":
+      return `${said} Give every series the same \`x\`, with null in \`values\` where one has no point.`;
+    case "cells":
+      return `${said} Leave the values of that series as they are: the other series take other values, as many as now, and the categories other names.`;
     case "workbook":
       return `${said} Only a title can be given to it.`;
     default:

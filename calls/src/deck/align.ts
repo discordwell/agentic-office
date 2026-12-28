@@ -2,7 +2,7 @@
 // another.
 
 /** Pairs of places in `a` and `b`, in order, the most for which `same` holds. */
-function common<A, B>(a: readonly A[], b: readonly B[], same: (x: A, y: B) => boolean): (readonly [number, number])[] {
+export function common<A, B>(a: readonly A[], b: readonly B[], same: (x: A, y: B) => boolean): (readonly [number, number])[] {
   let [from, a1, b1] = [0, a.length, b.length];
   const out: (readonly [number, number])[] = [];
   while (from < a1 && from < b1 && same(a[from] as A, b[from] as B)) out.push([from, from++]);
@@ -26,7 +26,7 @@ function common<A, B>(a: readonly A[], b: readonly B[], same: (x: A, y: B) => bo
 }
 
 /** How alike two texts are, 0 to 1, by the words they share. */
-export function likeness(a: string, b: string): number {
+function likeness(a: string, b: string): number {
   const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const [x, y] = [words(a), words(b)];
   if (x.length === 0 || y.length === 0) return a === b ? 1 : 0;
@@ -62,10 +62,4 @@ export function paired(a: readonly string[], b: readonly string[]): (number | nu
     if (olds.length === free.length) free.forEach((j, n) => (out[j] = olds[n] ?? null));
   }
   return out;
-}
-
-/** The places in `now`, a list of places in a list before, that keep their order: the longest run of them that does. */
-export function inOrder(now: readonly number[]): ReadonlySet<number> {
-  const sorted = [...now].sort((x, y) => x - y);
-  return new Set(common(sorted, now, (x, y) => x === y).map(([, j]) => j));
 }

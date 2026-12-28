@@ -100,6 +100,8 @@ export interface TextBlock extends BlockBase {
   /** The match text: the accepted view, as stored, with ⇥, ↵ and ⟦…⟧ atoms. */
   readonly text: string;
   readonly inline: readonly InlineToken[];
+  /** The mark of the note it is the first paragraph of, "⟦fn 2⟧", where its text does not hold it. */
+  readonly opens?: string;
   /** The marks its paragraph style gives. Set when the line shows marks (DocArmSwitches.lineMarks). */
   readonly styleMarks?: readonly Mark[];
   /** The style's display name. For a paragraph in a cell, its table's style: search prints it "[Table Grid cell]". */

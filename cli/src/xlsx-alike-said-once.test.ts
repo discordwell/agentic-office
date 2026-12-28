@@ -21,7 +21,7 @@ it("counts every cell a formula left with an error, past the twentieth", async (
   await runAo(["open", file], NO_RENDERER);
   const path = join(`${file}.ao`, "sheets", "Vats.md");
   const text = readFileSync(path, "utf8");
-  const none = text.replace(/^F1: 40$/mu, "F1: 0");
+  const none = text.replace(/^(1 \| Vat .* \| )40$/mu, "$1no").replace("| no", "| 0");
   expect(none).not.toBe(text);
   writeFileSync(path, none);
   const saved = await runAo(["save", file], NO_RENDERER);

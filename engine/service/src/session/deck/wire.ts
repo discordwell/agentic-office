@@ -29,6 +29,8 @@ import { DECK_FIELDS } from "./fields.ts";
 export interface DeckSwitches {
   readonly view: DeckViewSwitches;
   readonly arm: DeckArmSwitches;
+  /** The calls come from a save, which says of every look it sets that it departs, whether classes are shown or not. */
+  readonly onlyAsked?: true;
 }
 
 function schemaOf(tool: string, s: DeckSwitches): WireSchema<unknown> {
@@ -57,7 +59,7 @@ function schemaOf(tool: string, s: DeckSwitches): WireSchema<unknown> {
     case "deck.picture":
       return optional ? DeckPictureInputExpectOptionalSchema : DeckPictureInputSchema;
     case "deck.style":
-      return s.view.classes ? DeckStyleInputSchema : DeckStyleInputNoClassSchema;
+      return s.view.classes || s.onlyAsked === true ? DeckStyleInputSchema : DeckStyleInputNoClassSchema;
     case "deck.chart":
       return DeckChartInputSchema;
     default:

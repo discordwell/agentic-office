@@ -1,0 +1,90 @@
+// A workbook read and worked out as the Excel of a person's country does it: what a formula reads out of words and
+// writes into them, what they type, what they see, and which day it is there.
+import { expect, test } from "vitest";
+import { change, read, type BookChanged, type BookEdit, type BookReading, type ChangeOptions, type ReadOptions } from "../index.ts";
+import { book, DAY, MONEY, type Given } from "../testing/book.ts";
+
+const NOW = new Date("2027-04-09T23:30:00Z");
+async function changed(file: Uint8Array, edits: readonly BookEdit[], more: Partial<ChangeOptions>): Promise<BookChanged> {
+  const r = await change(file, edits, { author: "Ann Teal", now: NOW, ...more });
+  if (!r.ok || r.format !== "workbook") throw new Error(JSON.stringify(r));
+  return r;
+}
+async function reading(file: Uint8Array, options: ReadOptions = {}): Promise<BookReading> {
+  const r = await read(file, options);
+  if (!r.ok || r.format !== "workbook") throw new Error(JSON.stringify(r));
+  return r;
+}
+const codes = async (file: Uint8Array, edits: readonly BookEdit[], more: Partial<ChangeOptions>): Promise<string[]> =>
+  (await change(file, edits, { author: "Ann Teal", now: NOW, ...more })).refused.map((r) => r.code);
+
+/** A sheet whose first cell is a number, and under it a formula a row, with no value. */
+const asked = (first: Given, ...formulas: readonly string[]): Uint8Array => book([{ name: "Loft", rows: [[first], ...formulas.map((f): Given[] => [{ f }])] }]);
+/** What each of those formulas comes to once the first cell holds `value`. */
+async function worked(file: Uint8Array, value: number, country?: string): Promise<unknown[]> {
+  const r = await changed(file, [{ cell: "Loft!A1", value }], country === undefined ? {} : { country });
+  return r.changes.slice(1).map((c) => c.empty?.code ?? c.holds[0]?.value);
+}
+
+test("a formula reads and writes words by the habits of the country", async () => {
+  const file = asked(1, 'A1+MONTH("03.04.2027")', 'TEXT(A1+46479,"TT.MM.JJJJ")', 'TEXT(A1*1234.5,"#.##0,00")', 'A1*1.5&" kg"', 'A1*VALUE("1.234,50")', 'IF(A1>0,"am "&TEXT(A1+46479,"T. MMMM"),"")', 'LEN(A1*0.25)', '(A1>1)&""');
+  expect(await worked(file, 2, "DE")).toEqual([6, "03.04.2027".replace("03", "04"), "2.469,00", "3 kg", 2469, "am 4. April", 3, "WAHR"]);
+  expect(await worked(asked(1, 'A1+MONTH("03/04/2027")', 'TEXT(A1+46479,"dd/mm/yyyy")', 'A1*1.25&""'), 1.5, "GB")).toEqual([5.5, "03/04/2027", "1.875"]);
+  expect(await worked(asked(1, 'A1+MONTH("03/04/2027")'), 2)).toEqual([5]);
+});
+
+test("a number with a fraction goes into a text with the country's sign, and a criterion is read by it", async () => {
+  const rows: Given[][] = [["Oar", 1.5, { f: 'B1&" m"', v: "1,5 m" }], ["Mast", 7.25, { f: 'COUNTIF(B1:B2,">1,75")', v: 1 }], ["Keel", 2, { f: 'SUMIF(B1:B3,">"&B3)', v: 7.25 }]];
+  const r = await changed(book([{ name: "Loft", rows }]), [{ cell: "Loft!B1", value: 2.5 }], { country: "DE" });
+  expect(r.changes.map((c) => [c.cells, c.holds[0]?.value])).toEqual([["B1", 2.5], ["C1", "2,5 m"], ["C2", 2], ["C3", 9.75]]);
+});
+
+test("what is not settled for a country is left for Excel, and says so", async () => {
+  const file = book([{ name: "Loft", rows: [[1], [{ f: 'TEXT(A1,"[$-407]TTTT")', v: "Sonntag" }], [{ f: "FIXED(A1,1)", v: "1,0" }]] }]);
+  const r = await changed(file, [{ cell: "Loft!A1", value: 2 }], { country: "DE" });
+  expect(r.changes.slice(1).map((c) => [c.cells, c.empty?.code])).toEqual([["A2", "engine_lacks"], ["A3", "engine_lacks"]]);
+  for (const c of r.changes.slice(1)) expect(c.empty?.said).toContain("country");
+});
+
+test("what a person typed is what their Excel makes of it", async () => {
+  const file = book([{ name: "Loft", rows: [["x"], [{ v: 5, s: MONEY }], [{ v: 46480, s: DAY }]] }]);
+  const typed = async (words: string, country?: string): Promise<unknown> =>
+    (await changed(file, [{ cell: "Loft!A1", typed: words }], country === undefined ? {} : { country })).changes[0]?.holds[0]?.value;
+  expect(await Promise.all(["03.04.2027", "3.4.", "1.234,50", "12,5 %", "wahr", "'007", "Gig 4", "3. April 2027 14:30"].map((w) => typed(w, "DE")))).toEqual([
+    { date: "2027-04-03" }, { date: "2027-04-03" }, 1234.5, 0.125, true, "007", "Gig 4", { date: "2027-04-03T14:30" },
+  ]);
+  expect([await typed("4/3/2027"), await typed("3/4/2027", "GB"), await typed("1,234.50")]).toEqual([{ date: "2027-04-03" }, { date: "2027-04-03" }, 1234.5]);
+  expect(await codes(file, [{ cell: "Loft!A1", typed: "=SUMME(A1:A2)" }], { country: "DE" })).toEqual(["typed_formula"]);
+});
+
+test("words of the country in a line are read by it, what read gave stays, and what is two things is refused", async () => {
+  const file = book([{ name: "Loft", rows: [["Boat", "Day", "Fee"], ["Gig 1", { v: 46480, s: DAY }, 1.5], ["Gig 2", { v: 46481, s: DAY }, 2.5], ["Gig 3", { v: 46482, s: DAY }, 3.5]] }]);
+  const row = (await reading(file)).lines.find((l) => l.line === "Loft!2:2")?.text ?? "";
+  expect(row).toBe("2 | Gig 1 | 2027-04-03 | 1.5");
+  const r = await changed(file, [{ line: "Loft!2:2", text: row.replace("2027-04-03", "09.04.2027") }, { after: "Loft!4:4", text: "+ | Gig 4 | 10.4.2027 | 1.234,75" }], { country: "DE" });
+  expect(r.changes.filter((c) => c.part === "cells").map((c) => c.holds.map((h) => h.value))).toEqual([[{ date: "2027-04-09" }], ["Gig 4", { date: "2027-04-10" }, 1234.75]]);
+  expect(await codes(file, [{ line: "Loft!2:2", text: row.replace("1.5", "3.5") }], { country: "DE" })).toEqual(["value_ambiguous"]);
+});
+
+test("cells are shown as in the country, and their values and lines are the same everywhere", async () => {
+  const file = book([{ name: "Loft", rows: [[{ v: 1234.5, s: MONEY }, 0.25, true, { v: 46480, s: DAY }]] }]);
+  const [here, there] = [await reading(file), await reading(file, { country: "DE" })];
+  expect(there.cells.map((c) => c.shown)).toEqual(["1.234,50", "0,25", "WAHR", "2027-04-03"]);
+  expect([there.lines, there.cells.map((c) => c.value)]).toEqual([here.lines, here.cells.map((c) => c.value)]);
+});
+
+test("TODAY is the day it is there, in what is read and in what a change works out", async () => {
+  const file = book([{ name: "Loft", rows: [[{ f: "TODAY()", v: 46000, s: DAY }, { f: "A1+C1", v: 46001, s: DAY }, 1, { f: 'WEBSERVICE("https://example.com/")&A1', v: "x" }]] }]);
+  const days = async (options: ReadOptions): Promise<unknown[]> => (await reading(file, options)).cells.map((c) => c.value);
+  expect(await days({})).toEqual([{ date: "2025-12-09" }, { date: "2025-12-10" }, 1, "x"]);
+  expect(await days({ now: NOW, timeZone: "UTC" })).toEqual([{ date: "2027-04-09" }, { date: "2027-04-10" }, 1, "x"]);
+  expect(await days({ now: NOW, timeZone: "Europe/Berlin" })).toEqual([{ date: "2027-04-10" }, { date: "2027-04-11" }, 1, "x"]);
+  const r = await changed(file, [{ cell: "Loft!E1", formula: "=TODAY()+C1" }], { timeZone: "Europe/Berlin" });
+  expect(r.changes.find((c) => c.cells === "E1")?.holds[0]?.value).toEqual({ date: "2027-04-11" });
+});
+
+test("a country or a time zone that is none is refused, and nothing is done", async () => {
+  const file = book([{ name: "Loft", rows: [[1]] }]);
+  expect(await codes(file, [{ cell: "Loft!A1", value: 2 }], { country: "Germany" })).toEqual(["country_unknown"]);
+  expect((await read(file, { now: NOW, timeZone: "Berlin" })).ok).toBe(false);
+});

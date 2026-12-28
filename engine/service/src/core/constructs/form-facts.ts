@@ -1,7 +1,8 @@
 // What the form fields of a document take, for the folder's guide: each date field's format and each drop-down's list,
 // by the name a person reads the field by.
 import { formPlaces, TOKENS } from "@agentic-office/contracts/marks";
-import type { ViewBlock, ViewText } from "../projection/model.ts";
+import { keptWith } from "../kept.ts";
+import type { DocView, ViewBlock, ViewText } from "../projection/model.ts";
 import { fillablesIn } from "./fill-place.ts";
 import { wordsOf } from "./words.ts";
 
@@ -70,8 +71,11 @@ function beside(blocks: readonly ViewBlock[], i: number): ViewBlock | undefined 
 export const textBeside = (blocks: readonly ViewBlock[], b: ViewBlock): string =>
   textOf(beside(blocks, blocks.indexOf(b)));
 
-/** What the date fields and the lists of these blocks take, in order. */
-export function formFacts(blocks: readonly ViewBlock[]): FormFacts {
+const factsBy = keptWith<FormFacts>();
+/** What the date fields and the lists of a document take, in order. */
+export const formFacts = (view: DocView): FormFacts => factsBy(view, [], () => factsIn(view.stories.flatMap((s) => s.blocks)));
+
+function factsIn(blocks: readonly ViewBlock[]): FormFacts {
   const dates: DateForm[] = [];
   const lists: ListForm[] = [];
   blocks.forEach((b, i) => {

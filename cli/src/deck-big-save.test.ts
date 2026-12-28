@@ -169,9 +169,10 @@ it("reads the deck no more often for forty copies of a slide than for one, and l
   };
   const file = mill();
   const one = await copies(copied(file, "one copy.pptx"), 1);
+  const twenty = await copies(copied(file, "twenty copies.pptx"), SLIDES / 2);
   const forty = await copies(file, SLIDES);
   expect(await reread(file, SLIDES + 1)).toContain(`Loom ${100 + SLIDES} warp ${BOXES}`);
   expect(forty.reads - one.reads).toBeLessThanOrEqual(2);
-  // The copies double the deck's slides: each slide's looks are worked out once, whichever copy is made after it.
-  expect(forty.looks).toBeLessThan(4 * one.looks);
+  // Each slide's looks are worked out once, whichever copy is made after it: the last twenty copies take no more than the first.
+  expect(forty.looks - twenty.looks).toBeLessThan(1.2 * (twenty.looks - one.looks));
 });
