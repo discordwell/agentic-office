@@ -10,7 +10,7 @@ import { layoutOf, type Laid, type Layout } from "./layout.ts";
 import { notesOf, type Told } from "./notes.ts";
 import { faultSaid, problemSaid } from "./said.ts";
 import { openSession, PartNotRead, READING, type Session, type Writing } from "./session.ts";
-import type { Change, Changed, ChangeOptions, Edit, Note, Refusal, Refused } from "./types.ts";
+import type { ChangeOptions, Edit, Note, Refusal, Refused, WordChange as Change, WordChanged as Changed } from "./types.ts";
 import { untrackedNotes } from "./untracked.ts";
 
 const CALL = "change" as CallId;
@@ -61,14 +61,14 @@ export async function change(file: Uint8Array, edits: readonly Edit[], options: 
     if (outcome.ok) {
       const { file: bytes, changes, notes } = outcome.made;
       const broken = isSigned(given.doc) && bytes !== file ? [SIGNATURE_BROKEN] : [];
-      return { ok: true, file: bytes, changes, notes: [...noted(left, changes, notes), ...broken], refused: told() };
+      return { ok: true, format: "word", file: bytes, changes, notes: [...noted(left, changes, notes), ...broken], refused: told() };
     }
     refused.push(...(await blamed(outcome, left, tried)));
     if (allOrNothing) return { ok: false, refused: told() };
     const not = new Set(refused.map((r) => r.edit));
     left = left.filter(([k]) => !not.has(k));
   }
-  return { ok: true, file, changes: [], notes: [], refused: told() };
+  return { ok: true, format: "word", file, changes: [], notes: [], refused: told() };
 }
 
 const SIGNATURE_BROKEN: Note = {

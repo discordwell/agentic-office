@@ -2,12 +2,12 @@ import { matchText } from "@agentic-office/contracts/marks";
 import { factsOf, openedFile } from "./file.ts";
 import { layoutOf, type Laid } from "./layout.ts";
 import { openSession, READING } from "./session.ts";
-import type { Line, Reading, ReadOptions, Refused } from "./types.ts";
+import type { ReadOptions, Refused, WordLine, WordReading } from "./types.ts";
 
-const lineOf = ({ line, para, part, text, pending }: Laid): Line => ({ line, para, part, text, pending });
+const lineOf = ({ line, para, part, text, pending }: Laid): WordLine => ({ line, para, part, text, pending });
 
 /** A Word file's lines, in the order its folder has them, and its facts. */
-export async function read(file: Uint8Array, { part, find }: ReadOptions = {}): Promise<Reading | Refused> {
+export async function read(file: Uint8Array, { part, find }: ReadOptions = {}): Promise<WordReading | Refused> {
   const opened = openedFile(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const s = await openSession(file, READING);
@@ -17,5 +17,5 @@ export async function read(file: Uint8Array, { part, find }: ReadOptions = {}): 
   const holds = (text: string): boolean =>
     sought === undefined || [text, matchText(text)].some((t) => t.toLowerCase().includes(sought));
   const lines = layout.lines.filter((l) => (part === undefined || l.part === part) && holds(l.text));
-  return { ok: true, lines: lines.map(lineOf), facts: factsOf(layout) };
+  return { ok: true, format: "word", lines: lines.map(lineOf), facts: factsOf(layout) };
 }

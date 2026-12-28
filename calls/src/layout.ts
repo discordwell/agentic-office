@@ -5,11 +5,11 @@ import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
 import { attr, revisionsIn, viewOf, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import type { Session } from "./session.ts";
-import type { Line, Part, Pending } from "./types.ts";
+import type { Part, Pending, WordLine } from "./types.ts";
 
 type RevisionsIn = ReturnType<typeof revisionsIn>;
 
-export interface Laid extends Line {
+export interface Laid extends WordLine {
   readonly line: AnchorId;
   readonly scope: StoryScope;
   readonly path: BlockPath;

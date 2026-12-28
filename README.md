@@ -237,6 +237,49 @@ An edit that cannot be made refuses the whole call, and the answer says which ed
 beside its edits, such as keeping a caption on the page of its table. A file that is no Word document answers with the
 code `format_not_served`.
 
+The format of a file is found from its bytes, and every answer names it: `format` is `"word"`, `"workbook"`, `"deck"` or
+`"pdf"`, and tells TypeScript which lines, facts and changes the answer holds.
+
+#### Workbooks from a program
+
+The types of `read` and `change` for a workbook stand, for a program to be written against. The calls do not serve
+workbooks yet, and answer with `format_not_served`.
+
+`read` gives the lines of each sheet as `ao open` writes them, for an agent, and the same cells as data, for a program:
+
+```js
+const found = await read(file, { part: "Hires" }); // or "Hires!A1:D20"; with none, the whole workbook
+if (!found.ok || found.format !== "workbook") throw new Error("no workbook");
+
+found.lines[2]; // { line: "Hires!3:3", part: "cells", text: "3 | Gig 4 | 2027-04-04 | 3 | 27 | →", sheet: "Hires", cells: "A3:E3" }
+found.cells.find((c) => c.cell === "B3"); // { sheet: "Hires", cell: "B3", value: { date: "2027-04-04" }, shown: "4 Apr", formula: null, comments: [] }
+found.lists[0].headings.map((h) => h.text); // ["Boat", "Day", "Hours", "Fee", "Total"]
+```
+
+A line's name is its address in Excel's notation, so a program can name a cell it has not read. Edits come by line, as
+with a Word file, and by address, with values:
+
+```js
+const done = await change(
+  file,
+  [
+    { line: "Hires!3:3", text: "3 | Gig 4 | 2027-04-04 | 5 | 27 | →" },
+    { cell: "Hires!D2", value: 30 },
+    { rows: [{ Boat: "Gig 7", Day: { date: "2027-04-08" }, Hours: 2, Fee: 27 }], into: "Hires" },
+  ],
+  { author: "Ann Teal" },
+);
+if (!done.ok || done.format !== "workbook") throw new Error("not written");
+
+for (const c of done.changes) console.log(c.kind, c.was, "→", c.now, c.followed ? "(follows)" : "");
+// text D2: 27 → D2: 30
+// text E2: =C2*D2 → 54 → E2: =C2*D2 → 60 (follows)
+// …
+```
+
+Every formula is worked out again. The answer lists each cell whose value is another one now, also where only a formula
+changed it, and each formula left with no value, with the reason. `held` and `holds` are its data before and after.
+
 ### What else it uses
 
 `ao look`, and the drawing of a deck's changed slides, need LibreOffice for Word files, workbooks and decks. Set
@@ -285,7 +328,7 @@ package alone, into `<out>/agentic-office-<version>.tgz`.
 | `kernel/`         | The small shared parts the engine is built on: ids, the tool contract, the worker host, hashing.                             |
 | `engine/`         | The four format engines, the session, the save and the folder mapping, as a library.                                         |
 | `host/`           | The file on disk as the engine's version door, and the side store beside the file.                                           |
-| `calls/`          | `read` and `change`: a Word file's bytes in, its lines or its changes out, for a program.                                    |
+| `calls/`          | `read` and `change`: a file's bytes in, its lines or its changes out, for a program.                                         |
 | `cli/`            | `ao` itself, and its build into one executable.                                                                              |
 | `plugin/`         | The Claude Code plugin: its manifest, its hooks, and `skills/office/`, the skill with the launcher and its table.            |
 | `bench/`          | The generators that make the decks and workbooks `ao`'s tests run on, and the task files those tests open.                   |

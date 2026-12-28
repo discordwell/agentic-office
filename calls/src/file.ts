@@ -13,7 +13,7 @@ import {
   setupOf,
 } from "@agentic-office/service/core";
 import type { Layout } from "./layout.ts";
-import type { Facts, Refusal, Section } from "./types.ts";
+import type { Refusal, Section, WordFacts } from "./types.ts";
 
 const SIGNED = /\/digital-signature\/origin$/u;
 const OTHER_FORMATS: ReadonlySet<PackageRefusal["reason"]> = new Set([
@@ -62,7 +62,7 @@ function sectionsOf({ doc, lines }: Layout): Section[] {
   });
 }
 
-export function factsOf(layout: Layout): Facts {
+export function factsOf(layout: Layout): WordFacts {
   const { doc } = layout;
   const lock = protectionOf(doc);
   return {

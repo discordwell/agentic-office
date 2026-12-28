@@ -2,12 +2,12 @@
 // facts.
 import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
-import { read, type Line, type Reading } from "./index.ts";
+import { read, type Line, type WordReading } from "./index.ts";
 import { HEADING, ITEM, para, run, table, tracked, word } from "./testing/word.ts";
 
-async function reading(file: Uint8Array, options = {}): Promise<Reading> {
+async function reading(file: Uint8Array, options = {}): Promise<WordReading> {
   const r = await read(file, options);
-  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  if (!r.ok || r.format !== "word") throw new Error(JSON.stringify(r));
   return r;
 }
 const texts = (lines: readonly Line[]): string[] => lines.map((l) => l.text);

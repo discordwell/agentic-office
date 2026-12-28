@@ -6,7 +6,7 @@ import type { AnchorId, AnchorMap } from "@agentic-office/types";
 import type { Decided, Written } from "./edits.ts";
 import { idOf, type Laid, type Layout } from "./layout.ts";
 import { newRevisions, sameMarkup } from "./revisions.ts";
-import type { Change } from "./types.ts";
+import type { WordChange as Change } from "./types.ts";
 
 export interface Saved {
   readonly before: Layout;
