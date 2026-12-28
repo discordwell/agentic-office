@@ -16,7 +16,7 @@ const THREE = word(
 
 async function sections(file: Uint8Array): Promise<readonly Section[]> {
   const r = await read(file);
-  if (!r.ok) throw new Error(r.refused[0]?.said);
+  if (!r.ok || r.format !== "word") throw new Error("no Word file");
   return r.facts.sections;
 }
 /** The words the pages of each section show at their head or foot. */
@@ -63,7 +63,7 @@ test("a section's page changes alone, and the change says from what to what; tra
     const [was, now] = [await sections(THREE), await sections(r.file)];
     expect(now.map((s) => s.width)).toEqual(was.map((s, k) => (k === section - 1 ? 792 : s.width)));
     expect(now[section - 1]).toMatchObject({ height: 612, columns: 2, margins: { left: 36 } });
-    expect(r.changes.map((c) => [c.kind, c.edit, c.revisions.length])).toEqual([["page", 0, 1]]);
+    expect(r.changes.map((c) => [c.kind, c.edit, c.revisions.length])).toEqual([["pages", 0, 1]]);
     expect(r.changes[0]?.what).toMatch(/^page 595\.3 × 841\.9 pt → 792 × 612 pt · left margin 72 → 36 pt · columns 1 → 2$/u);
     expect((await sections(await decided(r.file, "reject"))).map((s) => s.width)).toEqual(was.map((s) => s.width));
     expect((await sections(await decided(r.file, "accept"))).map((s) => s.width)).toEqual(now.map((s) => s.width));
@@ -75,7 +75,7 @@ test("a new section starts at its line with its page, and a tracked one goes whe
   const r = await changed(PLAIN, edits);
   const now = await sections(r.file);
   expect(now.map((s) => [Math.round(s.width), s.start, s.numbersFrom])).toEqual([[595, "nextPage", null], [842, "nextPage", 1]]);
-  expect(r.changes.map((c) => [c.kind, c.edit])).toEqual([["added", 0], ["page", 0]]);
+  expect(r.changes.map((c) => [c.kind, c.edit])).toEqual([["added", 0], ["pages", 0]]);
   const back = await decided((await changed(PLAIN, edits, { tracked: true })).file, "reject");
   expect([(await linesOf(back)).map((l) => l.text), (await sections(back)).length]).toEqual([(await linesOf(PLAIN)).map((l) => l.text), 1]);
 });

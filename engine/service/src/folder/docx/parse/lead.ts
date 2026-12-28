@@ -1,10 +1,13 @@
 // The [ ] a line, or a cell's paragraph, starts with: its look words and its style tag.
-import { bracketEnd, holdsRuleWidth, isFaceWord, isParaLookWord, runTogether, tableWidthOf } from "@agentic-office/contracts/marks";
+import { bracketEnd, holdsRuleWidth, isFaceWord, isParaLookWord, remembering, runTogether, tableWidthOf } from "@agentic-office/contracts/marks";
 import { atCommas } from "../diff/commas.ts";
 import { mayBeFont } from "../diff/style-face.ts";
 import { spacingWord } from "../diff/styles.ts";
 import { isTableLook } from "./table-words.ts";
 import { isMarkWord, MARK_WORDS } from "./word-look.ts";
+
+/** What is kept of the words a [ ] holds: a document has a few hundred of them, in thousands of places. */
+const WORDS = 1 << 16;
 
 const LINE = /^\[([^\]^][^\]]*)\](?= |$)/u;
 const CELL = /^\[([^\]^][^\]]*)\](?: |$)/u;
@@ -24,8 +27,10 @@ export const cellLead = (text: string): RegExpExecArray | null => unlessSpan(CEL
 const OWN = [...MARK_WORDS, "size", "centered", "justified", "left-aligned", "right-aligned"].join("|");
 /** A font's name with a look word in it, "bold" of "bold 14 pt" and "Georgia bold" of "Georgia bold 14 pt", is no font's. */
 const MIXED = new RegExp(`(?:^|\\s)(?:${OWN})(?=\\s)`, "u");
-export const isLook = (w: string): boolean =>
-  isMarkWord(w) || isParaLookWord(w) || spacingWord(w, {}) || (isFaceWord(w) && !MIXED.test(w));
+export const isLook: (w: string) => boolean = remembering(
+  (w) => isMarkWord(w) || isParaLookWord(w) || spacingWord(w, {}) || (isFaceWord(w) && !MIXED.test(w)),
+  WORDS,
+);
 
 const MARKED = new RegExp(`^(\\S.*?)((?: (?:${MARK_WORDS.join("|")}|size))+) (\\d+(?:\\.\\d+)?)(?: pt)?$`, "u");
 const SIZE = /^(?:(?:font|text) )?size (\d+(?:\.\d+)?)(?: ?pt)?$/u;
@@ -53,11 +58,14 @@ const marksIn = (words: string): string[] =>
  * as in [12 pt before, 3 pt after] and [centered bold 14 pt]; a style's name may hold a comma or a space, so any other
  * word with one is a word whole.
  */
-export const leadWords = (words: string): string[] =>
-  words
-    .split(" · ")
-    .flatMap((w) => atCommas(w, isLook))
-    .flatMap((w) => (isLook(w) || holdsRuleWidth(w) ? [w] : (runTogether(w, lookSaid) ?? [w])));
+export const leadWords: (words: string) => readonly string[] = remembering(
+  (words) =>
+    words
+      .split(" · ")
+      .flatMap((w) => atCommas(w, isLook))
+      .flatMap((w) => (isLook(w) || holdsRuleWidth(w) ? [w] : (runTogether(w, lookSaid) ?? [w]))),
+  WORDS,
+);
 const isTableWord = (w: string): boolean => isTableLook(w) || tableWidthOf(w) !== null;
 /** The words of a table line's [ ], parted so; its widths hold commas of their own. */
 export const tableWords = (words: string): string[] =>

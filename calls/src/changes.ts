@@ -10,7 +10,7 @@ import { movedLines } from "./objects/moved.ts";
 import { pageEdits, pagesChanged } from "./objects/pages.ts";
 import type { Wrote } from "./objects/write.ts";
 import { newRevisions, sameMarkup } from "./revisions.ts";
-import type { Change } from "./types.ts";
+import type { WordChange } from "./types.ts";
 
 export interface Saved {
   readonly before: Layout;
@@ -44,7 +44,7 @@ function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
 
 /** The changes, and the edits that made one: a line moved has two, which takes it out and which puts it in. */
 export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, typed, tracked, author }: Saved): {
-  readonly changes: readonly Change[];
+  readonly changes: readonly WordChange[];
   readonly made: ReadonlySet<number>;
   /** Each line of the file given back that the file given had, by its line there. */
   readonly was: ReadonlyMap<Laid, Laid>;
@@ -110,14 +110,22 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   const revisions = newRevisions(before, after, was, gone, tracked, author);
   for (const l of [...after.lines, ...gone]) if (revisions.has(l)) touch(l, false, undefined);
   const order = orderOf(before, after, nowOf);
-  let n = 0;
-  const made = (c: Omit<Change, "id">): Change => ({ id: c.revisions.length > 0 ? idOf(c.revisions) : `c${++n}`, ...c });
+  const made = (c: Omit<WordChange, "id">): WordChange => ({ id: changeId(c), ...c });
   const all = [...order]
-    .flatMap((l): Change[] => {
+    .flatMap((l): WordChange[] => {
       const isGone = gone.includes(l);
       const old = isGone ? l : was.get(l);
       const now = isGone ? null : l;
-      const place = { part: l.part, line: l.line, para: l.para, was: old?.text ?? null, now: now?.text ?? null };
+      const place = {
+        part: l.part,
+        line: l.line,
+        para: l.para,
+        oldLine: old?.line ?? null,
+        oldPara: old?.para ?? null,
+        ...(old === undefined || moved.has(l) ? { after: lineBefore(after, l) } : {}),
+        was: old?.text ?? null,
+        now: now?.text ?? null,
+      };
       const decisions = old === undefined ? [] : written.decided.filter((d) => d.line === old);
       const t = touched.get(l);
       const at = t?.at === undefined ? undefined : written.editAt(t.at);
@@ -132,7 +140,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
           ? []
           : [
               made({
-                kind: isGone ? "removed" : old === undefined ? "added" : moved.has(l) ? "moved" : pageAlone(l, old) ? "page" : t.words && old.text !== l.text ? "text" : "format",
+                kind: isGone ? "removed" : old === undefined ? "added" : moved.has(l) ? "moved" : pageAlone(l, old) ? "pages" : t.words && old.text !== l.text ? "text" : "format",
                 ...place,
                 revisions: revisions.get(l) ?? [],
                 ...(beside.has(l) ? { what: beside.get(l) ?? "" } : {}),
@@ -145,8 +153,20 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   return { changes: all, made: new Set([...all.flatMap((c) => c.edit ?? []), ...typed.by.values(), ...typed.pages.values(), ...took]), was };
 }
 
+/** A change's id: its revisions, or the names of its line in both files, the same whichever file is the older. */
+export function changeId({ revisions, line, oldLine, now }: Omit<WordChange, "id">): string {
+  if (revisions.length > 0) return idOf(revisions);
+  return [oldLine, now === null ? null : line].flatMap((name) => name ?? []).sort().join(".");
+}
+
+/** The line that stands before one in its part. */
+function lineBefore({ lines }: Layout, l: Laid): string | null {
+  const before = lines[lines.indexOf(l) - 1];
+  return before?.part === l.part ? before.line : null;
+}
+
 /** What one edit decides on a line. */
-function decision(of: readonly Decided[], place: Omit<Change, "id" | "kind" | "revisions">, made: (c: Omit<Change, "id">) => Change): Change {
+function decision(of: readonly Decided[], place: Omit<WordChange, "id" | "kind" | "revisions">, made: (c: Omit<WordChange, "id">) => WordChange): WordChange {
   const revisions = of.flatMap((d) => (d.line.pending[d.nth]?.id ?? "").split("+").map(Number)).sort((a, b) => a - b);
   const [first] = of;
   return made({ kind: first?.choice === "reject" ? "rejected" : "accepted", ...place, revisions, edit: first?.edit ?? 0 });
