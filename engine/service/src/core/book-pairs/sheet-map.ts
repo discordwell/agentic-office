@@ -15,7 +15,7 @@ export interface AxisMap extends LineMap {
 export interface SheetMap {
   readonly rows: AxisMap;
   readonly cols: AxisMap;
-  /** Blocks of columns whose rows went elsewhere by themselves; those of the other columns stand where they stood. */
+  /** Blocks of columns whose rows went elsewhere by themselves, and not as `rows` has it for the other columns. */
   readonly strips?: readonly Strip[];
   /** Every block of columns that a blank one parts from the others, where there are two and more: a row may be blank in one alone. */
   readonly blocks?: () => readonly Strip[];
@@ -414,35 +414,65 @@ function blocksBy({ rows, cols }: SheetMap, old: readonly Line[], now: readonly 
 
 /** What a map saves in telling before it is taken for one that leaves a block of columns where it stood. */
 const SAVED = 1;
-/** The map by which some blocks of columns stood still and others went by themselves, and what it leaves to tell; null for none. */
-function byBlocks(old: readonly Line[], now: readonly Line[], blocks: readonly Span[], rowsStill: AxisMap, cols: AxisMap): { readonly cost: number; readonly map: SheetMap } | null {
-  const [strips, stands]: [Strip[], Strip[]] = [[], []];
-  let all = tellingOf(cols, null, null);
-  for (const span of blocks) {
+/** The lines that a map says are gone, or new, and in how many places they are. */
+function goneBy(rows: AxisMap, old: Filled, now: Filled): { readonly old: ReadonlySet<number>; readonly now: ReadonlySet<number> } {
+  return { old: new Set([...old.keys()].filter((n) => rows.to(n) === null)), now: new Set([...now.keys()].filter((n) => rows.from(n) === null)) };
+}
+const placesIn = (lines: ReadonlySet<number>): number => [...lines].filter((n) => !lines.has(n - 1)).length;
+
+/**
+ * The maps by which some blocks of columns went by themselves, where the rows of the others went as one of `commons` has
+ * them, and what the best of them leaves to tell; null for none.
+ */
+function byBlocks(old: readonly Line[], now: readonly Line[], spans: readonly Span[], commons: readonly AxisMap[], cols: AxisMap, isSmall: boolean): { readonly cost: number; readonly map: SheetMap } | null {
+  const [hadAll, hasAll] = [byNumber(old), byNumber(now)];
+  const blocks = spans.map((span) => {
     const [a, b] = [linesIn(old, span), linesIn(now, span)];
     const [had, has] = [byNumber(a), byNumber(b)];
-    const still: Strip = { old: spanBefore(span, cols), now: span, rows: blankBy(rowsStill, (n) => !had.has(n), (n) => !has.has(n)) };
-    // Somebody wrote in blank columns, or emptied some: no row went anywhere for that.
-    if (a.length === 0 || b.length === 0) {
-      all += [...a, ...b].reduce((n, l) => n + l.at.length, 0);
-      stands.push(still);
-      continue;
-    }
     const counts = countingIn(a, b);
-    const stood = costOf(a, had, has, UNMOVED, UNMOVED, counts);
-    if (stood > SAVED) {
-      const { rows } = apart({ rows: filledIn(new Map(pairLines(a, b)), had, has, MAX_ROWS), cols: UNMOVED }, had, has);
-      const went = costOf(a, had, has, rows, UNMOVED, counts);
-      if (!rows.same && went + SAVED <= stood) {
-        strips.push({ ...still, rows });
-        all += went;
+    // Where somebody wrote in blank columns, or emptied some, no row went anywhere for that.
+    const isWritten = a.length === 0 || b.length === 0;
+    return {
+      a, had, has, counts, span, was: spanBefore(span, cols),
+      written: isWritten ? [...a, ...b].reduce((n, l) => n + l.at.length, 0) : null,
+      own: once(() => apart({ rows: filledIn(new Map(pairLines(a, b)), had, has, MAX_ROWS), cols: UNMOVED }, had, has).rows),
+    };
+  });
+  let best: { readonly cost: number; readonly map: SheetMap } | null = null;
+  const all = isSmall ? [...commons, ...blocks.flatMap((x) => (x.written === null && !x.own().same ? [x.own()] : []))] : commons;
+  for (const common of all) {
+    const lines = goneBy(common, hadAll, hasAll);
+    let cost = tellingOf(cols, null, null) + tellingOf(common, hadAll, hasAll) + LINE * (lines.old.size + lines.now.size);
+    const [strips, stands]: [Strip[], Strip[]] = [[], []];
+    for (const { a, had, has, counts, span, was, written, own } of blocks) {
+      const still: Strip = { old: was, now: span, rows: blankBy(common, (n) => !had.has(n), (n) => !has.has(n)) };
+      if (written !== null) {
+        cost += written;
+        stands.push(still);
         continue;
       }
+      // What the common way of the rows tells is told once.
+      const by = goneBy(common, had, has);
+      const here = apart({ rows: common, cols: UNMOVED }, had, has).rows;
+      const stood = costOf(a, had, has, here, UNMOVED, counts) - (common.same ? 0 : tellingOf(common, had, has) + LINE * (by.old.size + by.now.size));
+      if (stood > SAVED) {
+        const rows = own();
+        const mine = goneBy(rows, had, has);
+        const [both, bothNow] = [new Set([...mine.old].filter((n) => by.old.has(n))), new Set([...mine.now].filter((n) => by.now.has(n)))];
+        const went = costOf(a, had, has, rows, UNMOVED, counts) - LINE * (both.size + bothNow.size) - 0.9 * (placesIn(both) + placesIn(bothNow));
+        if (!(rows.same && common.same) && went + SAVED <= stood) {
+          strips.push({ ...still, rows });
+          cost += went;
+          continue;
+        }
+      }
+      cost += stood;
+      if (here === common) stands.push(still);
+      else strips.push({ ...still, rows: here });
     }
-    all += stood;
-    stands.push(still);
+    if (strips.length > 0 && (best === null || cost < best.cost)) best = { cost, map: { rows: common, cols, strips, blocks: () => [...strips, ...stands] } };
   }
-  return strips.length === 0 ? null : { cost: all, map: { rows: rowsStill, cols, strips, blocks: () => [...strips, ...stands] } };
+  return best;
 }
 
 /** So many rows differ at most in a long sheet that somebody typed in, and it has so many at least. */
@@ -483,14 +513,27 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
   const cells = old.reduce((n, l) => n + l.at.length, 0);
   const counts = countingIn(old, now);
   let best: { cost: number; map: SheetMap } = { cost: Infinity, map: still };
+  /** The best way of the rows by each way of the columns. */
+  const byCols = new Map<AxisMap, { readonly cost: number; readonly rows: AxisMap }>();
   const offer = (read: SheetMap): void => {
     const map = apart(read, had, has);
     const cost = costOf(old, had, has, map.rows, map.cols, counts);
     if (cost < best.cost) best = { cost, map };
+    if (!map.rows.same && cost < (byCols.get(read.cols)?.cost ?? Infinity)) byCols.set(read.cols, { cost, rows: map.rows });
   };
   offer(still);
-  /** `map` with its blocks. */
-  const parted = (map: SheetMap): SheetMap => (map.blocks === undefined ? { ...map, blocks: once(() => blocksBy(map, old, now)) } : map);
+  /** `map` with its blocks; one of these may have another row in the place of one, though the rest of the row is what it was. */
+  const parted = (map: SheetMap): SheetMap => {
+    if (map.blocks !== undefined) return map;
+    const blocks = once(() => blocksBy(map, old, now));
+    if (map.rows.same && map.cols.same && best.cost < 2) return { ...map, blocks };
+    const all = blocks().map((x) => {
+      const rows = apart({ rows: x.rows, cols: UNMOVED }, byNumber(linesIn(through(old, map.cols), x.now)), byNumber(linesIn(now, x.now))).rows;
+      return rows === x.rows ? x : { ...x, rows };
+    });
+    const strips = all.filter((x, k) => x !== blocks()[k]);
+    return { ...map, ...(strips.length === 0 ? {} : { strips }), blocks: () => all };
+  };
   if (best.cost === 0) return parted(still);
   const byRows = (cols: AxisMap): AxisMap => {
     const pairs = pairLines(through(old, cols), ofOld(now, cols));
@@ -517,7 +560,8 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
     const [a, b] = [through(old, by), ofOld(now, by)];
     // A column that is new in one of them is of the block that it was put into.
     for (const blocks of blocksOf(filledBoth(old, colsNow, by), colsNow)) {
-      const is = byBlocks(a, b, blocks, still.rows, by);
+      const common = byCols.get(by);
+      const is = byBlocks(a, b, blocks, [still.rows, ...(common === undefined ? [] : [common.rows])], by, cells < SMALL);
       // Where every block went the same way the rows did, that is less to tell.
       if (is !== null && is.cost + SAVED <= best.cost) best = is;
     }

@@ -268,6 +268,21 @@ export function grown(f: Led, growths: readonly Growth[], heldOnly = false): str
   });
 }
 
+/** Whether two formulas read the same but for rows at the ends of their areas that are blank, as `isBlank` says of some cells. */
+export function readsAlike(a: Led, b: Led, isBlank: (cells: Rect) => boolean): boolean {
+  const solid = (l: Led): number[] => l.tokens.list.flatMap((t, k) => (t.kind === "space" ? [] : [k]));
+  const [x, y] = [solid(a), solid(b)];
+  return x.length === y.length && x.every((i, k) => {
+    const j = y[k] ?? 0;
+    const [p, q] = [a.targets.get(i)?.rect, b.targets.get(j)?.rect];
+    if (p === undefined || q === undefined) return p === q && wordAt(a, i) === wordAt(b, j);
+    if (p.sheet !== q.sheet || p.left !== q.left || p.right !== q.right) return false;
+    const between = (top: number, bottom: number): boolean => top === bottom || isBlank({ ...p, top: Math.min(top, bottom), bottom: Math.max(top, bottom) - 1 });
+    return between(p.top, q.top) && between(p.bottom + 1, q.bottom + 1);
+  });
+}
+const wordAt = (l: Led, k: number): string => { const t = l.tokens.list[k]; return (l.said.get(k) ?? (t === undefined ? "" : l.tokens.text.slice(t.start, t.end))).toUpperCase(); };
+
 /** The formula with each area less the lines at its end that `isGone`, as far as its first one. */
 export const trimmed = (f: Led, isGone: (area: Rect, axis: "rows" | "cols", line: number) => boolean): string =>
   printed(f, (rect, target) => {

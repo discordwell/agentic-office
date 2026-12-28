@@ -132,12 +132,30 @@ function sameLines(map: AxisMap, way: Way, max: number, a: readonly [Corner, Cor
   // One that was written on a blank line is new there too, and one that was emptied is gone.
   const ways = (m: AxisMap, first: number, last: number) => [linesNow(m, first, last), linesNow(m, ...filledEnds(m, first, last))];
   const is = ways(map, lo, hi);
-  if (way !== "ends") return is.some((w) => w !== null && w[0] === x && w[1] === y);
-  const was = ways(map.inverse(), x, y);
+  // A script that puts rows in may leave the text as it was: what it reads more or less at an end is blank then.
+  const isText = lo === x && hi === y;
+  const isAt = (m: AxisMap, end: 0 | 1, a: number, b: number): boolean => a === b || (isText && isBlankTo(m, end, a, b));
+  if (way !== "ends") return is.some((w) => w !== null && isAt(map, 0, w[0], x) && isAt(map, 1, w[1], y));
+  const back = map.inverse();
+  const was = ways(back, x, y);
   // The last line both have may be the same though the list lost some there and got others.
   const meets = (end: 0 | 1, now: number, old: number): boolean =>
-    is.some((w) => w?.[end] === now) || was.some((w) => w?.[end] === old) || is.some((w) => w !== null && was.some((v) => v !== null && map.place(v[end]) === w[end]));
+    is.some((w) => w !== null && isAt(map, end, w[end], now)) || was.some((w) => w !== null && isAt(back, end, w[end], old)) || is.some((w) => w !== null && was.some((v) => v !== null && map.place(v[end]) === w[end]));
   return meets(0, x, lo) && meets(1, y, hi);
+}
+
+/** So many blank lines are looked at. */
+const MOST_BLANK = 5_000;
+/** Whether the lines of the newer sheet by which areas that end at `a` and at `b` differ are blank there, and were in the older one. */
+function isBlankTo(map: AxisMap, end: 0 | 1, a: number, b: number): boolean {
+  const other = map.inverse();
+  const [first, last] = [Math.min(a, b) + end, Math.max(a, b) + end - 1];
+  if (last - first > MOST_BLANK) return false;
+  for (let n = first; n <= last; n++) {
+    const was = map.from(n);
+    if (!other.isBlank(n) || (was !== null && !map.isBlank(was))) return false;
+  }
+  return true;
 }
 
 /** The lines without those at the ends that hold something here and stand blank there. */

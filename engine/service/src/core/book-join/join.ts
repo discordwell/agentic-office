@@ -18,7 +18,7 @@ import { deleteStep, renameStep } from "../sheet-ops/tabs/index.ts";
 import { addSheetEdits, blankOrphanStrings, StringTable, writeCells, type CellChange, type CellContent } from "../sheet-write/index.ts";
 import type { CellModel, SheetModel, TableModel } from "../sml/index.ts";
 import { isOneSheet, lineWord, tellingWord } from "./alike.ts";
-import { areasBefore, filledFormula, grown, grownBefore, growthsOf, ledFormula, linesBy, rowsOn, trimmed, united, type Growth, type Led, type Lines, type Rect, type Route, type Routes } from "./formulas.ts";
+import { areasBefore, filledFormula, grown, grownBefore, growthsOf, ledFormula, linesBy, readsAlike, rowsOn, trimmed, united, type Growth, type Led, type Lines, type Rect, type Route, type Routes } from "./formulas.ts";
 import { Looks } from "./ink.ts";
 import { mergeLines, type LineAsk, type MergedLines } from "./lines.ts";
 import { filledCols, nowOf, partsOf, type PartDiff } from "./parts.ts";
@@ -95,7 +95,7 @@ export interface JoinMade {
   readonly strays: readonly string[];
   /** How the formulas that read changes of both sides were worked out; null where there were none. */
   readonly recalc: RecalcFacts | null;
-  /** Whether a side moved the rows of some columns by themselves on a sheet that all three have. */
+  /** Whether the rows of some columns went by themselves, on a side or in the file made, on a sheet that all three have. */
   readonly hasBlocks: boolean;
   /** What `theirs` did, as it was found. */
   readonly did: BookDiff;
@@ -144,7 +144,7 @@ export async function joinBooks(ask: JoinAsk): Promise<JoinMade> {
     try {
       const j = new Joiner({ ...ask, leavesBlocks, wants: (item) => ask.wants(item) && !skipped.has(item) }, did, meanwhile);
       const made = j.made();
-      const told = { clashes: j.clashes, left: [...left, ...j.left], did, meanwhile, hasBlocks };
+      const told = { clashes: j.clashes, left: [...left, ...j.left], did, meanwhile, hasBlocks: hasBlocks || j.isParted };
       if (made === ask.now) return { ...told, book: made, lost: [], strays: [], recalc: null };
       const { book: whole, recalc } = await valued(made, ask.now, ask.theirs, ask.base, ask.reckoning);
       const book = charted(whole, ask.now);
@@ -269,6 +269,11 @@ class Joiner {
     this.clashes.push(...things.clashes);
     this.left.push(...things.left);
     return things.book;
+  }
+
+  /** Whether the rows of some columns were joined by themselves. */
+  get isParted(): boolean {
+    return this.#trios.some((x) => x.parts.length > 1);
   }
 
   /** A name in the whole sheet for what a part of it differs in, as the caller knows it: the first that is asked for. */
@@ -763,6 +768,15 @@ class Joiner {
         return gone.some((x) => x.sheet === a.sheet && ((x[axis].has(line) && (axis === "cols" || x.isIn(a))) || across.some((at) => x.cells.has(at.join())))) && !across.some(([row, col]) => holds(cells?.get(row, col)));
       });
     };
+    /** The text that both sides have, where it reads what `stored` does but for blank rows: a script writes a wider range than its list. */
+    const asWritten = (stored: string, both: string | null, on: SheetKey): string => {
+      const [a, b] = [ledFormula(stored, on, here), both === null || both === stored ? null : ledFormula(both, on, here)];
+      const isBlank = ({ sheet, top, bottom, left, right }: Rect): boolean => {
+        const cells = model.sheets.find((s) => s.key === sheet)?.cells;
+        return bottom - top < MOST_BLANK && right - left < MOST_ACROSS && range(top, bottom, MOST_BLANK).every((r) => !range(left, right, MOST_ACROSS).some((c) => holds(cells?.get(r, c))));
+      };
+      return both !== null && a !== null && b !== null && readsAlike(a, b, isBlank) ? both : stored;
+    };
     const writes: CellChange[] = [];
     for (const { cols, part } of this.#trios.flatMap((x) => x.parts.map((part) => ({ cols: x.cols, part })))) {
       const { t, n, rows } = part;
@@ -805,12 +819,16 @@ class Joiner {
           const isRepeated = isKept || (repeats(t.now, c) && its?.formula == null);
           const changed = nowRow === null || nowCol === null ? undefined : meanwhile.get(`${nowRow},${nowCol}`);
           const [mine, other] = [led(c, theirs), led(its, now)];
+          const both = its?.formula?.stored === c.formula.stored ? c.formula.stored : null;
           // Only `now` changed it: another text, or the same one though the lines it reads moved, as a script leaves it.
           if (own === undefined && changed !== undefined && changed.grew === null) settle(row, col, other === null ? null : grown(other, byTheirs));
           else if (isRepeated) {
             const goesOn = filledFormula(c.formula.stored, t.now.key, r, row, theirs);
             settle(row, col, goesOn === null ? null : overBoth(goesOn, sheet.key, byNow));
-          } else if (mine !== null && other !== null && (own === undefined || own.grew !== null) && (changed === undefined || changed.grew !== null)) settle(row, col, own?.grew === "shorter" || changed?.grew === "shorter" ? shortened(united(mine, other) ?? mine.text, sheet.key) : (united(mine, other) ?? mine.text));
+          } else if (mine !== null && other !== null && (own === undefined || own.grew !== null) && (changed === undefined || changed.grew !== null)) {
+            const whole = united(mine, other) ?? mine.text;
+            settle(row, col, asWritten(own !== undefined || changed !== undefined ? shortened(whole, sheet.key) : whole, both, sheet.key));
+          }
           // What both wrote anew was settled as a clash, or stands as the one side has it.
           else if (changed !== undefined && changed.grew === null && its?.formula?.relative !== c.formula.relative) continue;
           else {
@@ -910,6 +928,9 @@ function repeats(s: SheetModel, c: CellModel): boolean {
   const own = c.formula?.relative ?? "";
   return /R(?:\[|\d)/u.test(own) && [-1, 1].some((by) => s.cells.get(c.at.row + by, c.at.col)?.formula?.relative === own);
 }
+/** So many rows, and columns, of a range are looked at for whether they are blank. */
+const MOST_BLANK = 5_000;
+const MOST_ACROSS = 64;
 const isSpelledAlike = (a: string, b: string): boolean => a === b || a.replace(/\s/gu, "").toUpperCase() === b.replace(/\s/gu, "").toUpperCase();
 
 /** The first of a run of lines whose base line is one that `theirs` took out. */

@@ -96,6 +96,40 @@ test("a comment goes with its row when the other side sorted the list it stands 
     expect(await compare(SORTED, r.file)).toMatchObject({ ok: true, changes: [{ line: "note:Harbour!A6", now: "note on A6 by Ann Teal: Leaks a little" }] });
 });
 
+test("under the shorter of two lists the rows of both sides stand, and one taken out there stands whole where the other side typed on it", async () => {
+  const four = PIERS.slice(0, 4);
+  const ferry: Row = ["Ferry", 14, 2];
+  const [base, theirs, now] = [four, [...four, ferry], [...four, ["Barge", 9, 3] as Row]].map((berths) => harbour(GIGS, berths)) as [Uint8Array, Uint8Array, Uint8Array];
+  const both = await joined(base, theirs, now);
+  expect(await inFile(both.file)).toMatchObject({ "Gig 5": [29, 5, 145], Barge: [9, 3, 27], Ferry: [14, 2, 28] });
+  expect(both.clashes).toEqual([]);
+  const typed = await joined(base, harbour(GIGS, PIERS.slice(0, 3)), harbour(GIGS, paid(four, "Pier 4", 66)));
+  expect(await inFile(typed.file)).toMatchObject({ "Pier 4": [66, 4, 264] });
+  expect(typed.clashes).toMatchObject([{ cells: "F5:I5", theirs: null, stands: "now" }]);
+});
+
+test("a side may take out a row of the sheet and, in one list, another: a berth put under that list still stands over its total", async () => {
+  const [gigs, piers] = [GIGS.filter((r) => r[0] !== "Gig 2"), PIERS.filter((r) => r[0] !== "Pier 2")];
+  const [theirs, now] = [summed(gigs, piers.filter((r) => r[0] !== "Pier 4"), true), summed(GIGS, [...PIERS, ["Barge", 9, 1]], true)];
+  for (const r of [await joined(summed(GIGS, PIERS, true), theirs, now), await joined(summed(GIGS, PIERS, true), now, theirs)])
+    expect(await compare(summed(gigs, [...piers.filter((x) => x[0] !== "Pier 4"), ["Barge", 9, 1]], true), r.file)).toMatchObject({ ok: true, changes: [] });
+});
+
+test("a boat put in where the other side took one out comes once, however often it is joined", async () => {
+  const [theirs, now] = [harbour([...GIGS.slice(0, 3), ["Punt", 5, 6], ...GIGS.slice(3)], PIERS), harbour(GIGS.filter((r) => r[0] !== "Gig 4"), PIERS)];
+  const r = await joined(BASE, theirs, now);
+  expect(await inFile(r.file)).toMatchObject({ Punt: [5, 6, 30], "Gig 5": [29, 5, 145], "Pier 5": [11, 5, 55] });
+  expect((await joined(BASE, theirs, r.file)).changes).toEqual([]);
+});
+
+test("a blank column within one list parts no row of it", async () => {
+  const list = (rows: readonly (readonly [string, number, string, number])[]): Uint8Array => book([{ name: "Hires", rows: [["Boat", "Fee", null, "Berth", "Paid"], ...rows.map(([a, b, c, d], k) => [a, b, null, c, d, { f: `B${k + 2}-E${k + 2}`, v: b - d }])] }]);
+  const rows = GIGS.map(([name, fee], k) => [name, fee, `Pier ${k}`, k] as const);
+  const [more, other] = [["Punt", 5, "Pier 8", 1] as const, ["Skiff", 6, "Pier 9", 2] as const];
+  const r = await joined(list(rows), list([...rows.toSorted((a, b) => a[1] - b[1]), more]), list([...rows, other]));
+  expect(await compare(list([...rows.toSorted((a, b) => a[1] - b[1]), other, more]), r.file)).toMatchObject({ ok: true, changes: [] });
+});
+
 /** Two lists, the second with a total under it, and what each comes to on another sheet, as Excel leaves them. */
 function summed(boats: readonly Row[], berths: readonly Row[], hasTotal: boolean): Uint8Array {
   const sum = (of: readonly Row[]): number => of.reduce((n, r) => n + r[1], 0);

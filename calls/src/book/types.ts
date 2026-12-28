@@ -194,7 +194,10 @@ export type BookMoved =
       readonly count: number;
       readonly to: number | null;
     }
-  /** Rows of these columns alone, 1 being A, as those of one of two lists side by side that was sorted: its first and its last column. */
+  /**
+   * Rows of these columns alone, 1 being A, as those of one of two lists side by side that was sorted: its first and its
+   * last column. What "rows" says of the sheet is of the other columns then.
+   */
   | { readonly sheet: string; readonly axis: "cells"; readonly columns: readonly [first: number, last: number]; readonly from: number; readonly count: number; readonly to: number | null }
   /** A sheet that has another name now, or is gone. */
   | { readonly sheet: string; readonly axis: "sheet"; readonly to: string | null };

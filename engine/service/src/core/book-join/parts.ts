@@ -24,11 +24,46 @@ export function filledCols(s: SheetModel): ReadonlySet<number> {
 }
 
 /**
- * The blocks that went by themselves on a side, each with what either side wrote in the blank columns right beside it.
- * Null where the two sides' blocks do not cover one another, or the columns themselves stand in another order.
+ * Whether the columns of a sheet hold a list with names of its own: each row has another, and no formula reads the same
+ * row past them, as it would where a blank column only parts the columns of one list.
+ */
+function isNamed(s: SheetModel, { left, right }: Span): boolean {
+  const names = new Set<string>();
+  let [first, count] = [0, 0];
+  for (const r of s.cells.rowNumbers()) {
+    const row = s.cells.row(r);
+    const isIn = (col: number): boolean => col >= left && col <= right;
+    if (row.some((c) => c.formula?.relative.match(ACROSS)?.some((by) => isIn(c.at.col) !== isIn(c.at.col + Number(by.slice(3, -1)))) === true)) return false;
+    const own = row.find((c) => isIn(c.at.col) && holds(c));
+    if (own === undefined) continue;
+    first ||= own.at.col;
+    if (own.at.col !== first || own.formula !== null || own.input.kind !== "text") return false;
+    names.add(own.input.s);
+    count++;
+  }
+  return count > 2 && names.size === count;
+}
+/** A cell of the formula's own row, in the relative form. */
+const ACROSS = /(?<![\]\w])RC\[-?\d+\]/gu;
+
+/** The blocks of the base of which a side filled or emptied a row, while the rest of that row stands as it stood. */
+function ownRows(d: SheetDiff): readonly Span[] {
+  const holdsIn = (s: SheetModel, row: number | null, x: Span): number => (row === null ? 0 : s.cells.row(row).filter((c) => isWithin(x, c.at.col) && holds(c)).length);
+  const lone = d.cells.filter((c) => (c.old === undefined || c.now === undefined) && c.was.row > 0);
+  if (lone.length === 0) return [];
+  return (d.map.blocks?.() ?? []).filter((x) => {
+    const rows = new Set(lone.filter((c) => isWithin(x.old, c.was.col)).map((c) => c.was.row));
+    const isOne = [...rows].some((r) => { const [had, has] = [holdsIn(d.old, r, x.old), holdsIn(d.now, x.rows.to(r), x.now)]; return Math.min(had, has) === 0 && Math.max(had, has) > 1; });
+    return isOne && isNamed(d.old, x.old);
+  }).map((x) => x.old);
+}
+
+/**
+ * The blocks that went by themselves on a side, or got or lost a row of their own there, each with what either side wrote
+ * in the blank columns right beside it. Null where the two sides' blocks do not cover one another, or the columns themselves stand in another order.
  */
 function blocksIn(t: SheetDiff, n: SheetDiff): readonly Block[] | null {
-  const spans = [...t.strips.map((x) => ({ side: t, ...x.old })), ...n.strips.map((x) => ({ side: n, ...x.old }))].sort((a, b) => a.left - b.left);
+  const spans = [t, n].flatMap((side) => [...side.strips.map((x) => x.old), ...ownRows(side).filter((x) => !side.strips.some((y) => y.old.left === x.left))].map((x) => ({ side, ...x }))).sort((a, b) => a.left - b.left);
   if (spans.length === 0) return [];
   if (t.map.cols.reordered.length + n.map.cols.reordered.length > 0) return null;
   const all: { left: number; right: number; sides: SheetDiff[] }[] = [];

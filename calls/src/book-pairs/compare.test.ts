@@ -174,4 +174,10 @@ describe("compare of two workbooks", () => {
     const r = await compare(book({ Hires: [[1]] }), new TextEncoder().encode("a,b\n1,2"));
     expect(r).toMatchObject({ ok: false, refused: [{ code: "file_unreadable" }] });
   });
+
+  it("tells no other formula where a script put a row in and left the text of a sum over a wider range as it was", async () => {
+    const of = (fees: readonly number[]): Uint8Array => book({ Hires: [["Boat", "Fee"], ...fees.map((fee) => [`Gig ${fee}`, fee])], Sum: [[{ f: "SUM(Hires!B2:B40)", v: fees.reduce((n, x) => n + x, 0) }]] });
+    const r = await compare(of([21, 24, 27]), of([21, 24, 26, 27]));
+    expect(r.ok && r.changes).toMatchObject([{ kind: "added", line: "Hires!4:4" }, { line: "Sum!A1", followed: true }]);
+  });
 });

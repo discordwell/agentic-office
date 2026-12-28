@@ -196,10 +196,13 @@ class SheetReader {
     return [...all.filter((c) => !strips.some((x) => isIn(c, x))), ...strips.flatMap((x) => { const at = own(x.rows); return at === null ? [] : s.row(at).filter((c) => isIn(c, x)); })].sort((x, y) => x.at.col - y.at.col);
   }
 
-  /** The cells of rows that are gone from a block while others stand beside them. */
-  #goneIn(x: Strip, isTold: (row: number, col: number) => boolean): CellDiff[] {
+  /** The cells of rows that are gone from one block, or from the columns of none, while others of the row still stand. */
+  #goneIn(isTold: (row: number, col: number) => boolean): CellDiff[] {
+    const strips = this.#strips;
+    if (strips.length === 0) return [];
+    const rowsAt = (col: number): AxisMap => strips.find((x) => isWithin(x.old, col))?.rows ?? this.#map.rows;
     return this.#a.cells.rowNumbers().flatMap((row) =>
-      x.rows.to(row) !== null ? [] : this.#a.cells.row(row).flatMap((c) => (!isWithin(x.old, c.at.col) || isTold(row, c.at.col) ? [] : (this.cell(c, undefined, { row, col: c.at.col }, { row, col: this.#map.cols.to(c.at.col) ?? c.at.col }) ?? []))),
+      this.#a.cells.row(row).flatMap((c) => (rowsAt(c.at.col).to(row) !== null || isTold(row, c.at.col) ? [] : (this.cell(c, undefined, { row, col: c.at.col }, { row, col: this.#map.cols.to(c.at.col) ?? c.at.col }) ?? []))),
     );
   }
 
@@ -235,9 +238,8 @@ class SheetReader {
         rowsAdded.push(r);
         continue;
       }
-      if (was === null) continue;
-      // One that is new in a block that went by itself stood nowhere: row 0.
-      const wasRow = (col: number): number => { const own = strips.find((x) => isWithin(x.now, col)); return own === undefined ? was : (own.rows.from(r) ?? 0); };
+      // One that is new in a block that went by itself, or beside one, stood nowhere: row 0.
+      const wasRow = (col: number): number => (strips.find((x) => isWithin(x.now, col))?.rows ?? rows).from(r) ?? 0;
       if (cols.same && skipNow.size === 0 && skipOld.size === 0) {
         let [i, j] = [0, 0];
         while (i < old.length || j < list.length) {
@@ -268,10 +270,10 @@ class SheetReader {
     for (const r of a.rowNumbers()) {
       if (isSame(r)) continue;
       const is = rows.to(r);
-      if (!shows(a, r) && a.row(r).some(fills) && (is === null || (!shows(b, is) && !this.#across("now", is, (x) => x.to(r)).some(fills) && !b.row(is).some(fills)))) rowsRemoved.push(r);
+      if (!shows(a, r) && a.row(r).some(fills) && !this.#across("now", is, (x) => x.to(r)).some(fills) && (is === null || (!shows(b, is) && !b.row(is).some(fills)))) rowsRemoved.push(r);
     }
     const told = new Set(rowsRemoved);
-    for (const x of strips) cells.push(...this.#goneIn(x, (r, c) => told.has(r) || skipOld.has(c)));
+    cells.push(...this.#goneIn((r, c) => told.has(r) || skipOld.has(c)));
     const last = (s: SheetModel): number => s.used?.bottom ?? 0;
     if (!rows.same) {
       const [news, gone] = [new Set(rowsAdded), new Set(rowsRemoved)];

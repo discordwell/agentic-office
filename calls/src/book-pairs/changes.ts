@@ -301,7 +301,8 @@ export function movedOf(d: BookDiff): BookMoved[] {
         const { left, right } = filledIn(old, was);
         const filled = (s: SheetModel, x: Span): number[] => s.cells.rowNumbers().filter((r) => s.cells.row(r).some((c) => c.at.col >= x.left && c.at.col <= x.right && (c.input.kind !== "empty" || c.cached !== null)));
         const end = filled(now, is).at(-1) ?? 0;
-        return withLastGone(rows.runs(MAX_ROWS), filled(old, was), rows, end).map((r) => ({ sheet: old.name, axis: "cells" as const, columns: [left, right] as const, ...r }));
+        const runs = withLastGone(rows.runs(MAX_ROWS), filled(old, was), rows, end);
+        return (runs.length > 0 ? runs : [{ from: 1, count: MAX_ROWS, to: 1 }]).map((r) => ({ sheet: old.name, axis: "cells" as const, columns: [left, right] as const, ...r }));
       }),
     ]),
   ];
