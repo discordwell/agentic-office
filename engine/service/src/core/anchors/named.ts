@@ -92,10 +92,16 @@ export function anchorNamed(name: string, issued: ReadonlySet<AnchorId>): Anchor
 const NONE: ReadonlySet<AnchorId> = new Set();
 const drawnFirst = keptWith<readonly AnchorId[]>();
 
-/** The anchors these names give in a file no version of which is known; null where two names draw the same. */
-export function anchorsNamed(runs: readonly (readonly string[])[]): AnchorId[] | null {
-  const anchors = runs.flatMap((names) => drawnFirst(names, [], () => names.map((name) => anchorNamed(name, NONE))));
-  return new Set(anchors).size === anchors.length ? anchors : null;
+/** The anchors these names give in a file no version of which is known: each the first it draws that none before it has. */
+export function anchorsNamed(runs: readonly (readonly string[])[]): AnchorId[] {
+  const issued = new Set<AnchorId>();
+  return runs.flatMap((names) =>
+    drawnFirst(names, [], () => names.map((name) => anchorNamed(name, NONE))).map((first, i) => {
+      const anchor = issued.has(first) ? anchorNamed(names[i] ?? "", issued) : first;
+      issued.add(anchor);
+      return anchor;
+    }),
+  );
 }
 
 /** A map in the making: each unit has the anchor it had in `last`, its file's last known version, or one by its name. */

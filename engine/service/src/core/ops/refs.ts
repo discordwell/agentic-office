@@ -136,15 +136,18 @@ interface Mark {
 
 function markAt(n: Named, start: number, end: number): Mark {
   const para = paraAt(n, start);
-  const between = end > start ? textBetween(n, start, end) : null;
+  const whole = end > start && paraAt(n, end) === para;
+  const gone = end > start && markDeleted(n, para);
+  // One from clause to clause can hold half the file.
+  const between = whole || gone ? textBetween(n, start, end) : null;
   return {
     start,
     end,
     name: attr(n, start, "w", "name"),
     id: attr(n, start, "w", "id") ?? "",
     para,
-    struck: between === "" && markDeleted(n, para),
-    words: between !== null && paraAt(n, end) === para ? between : null,
+    struck: gone && between === "",
+    words: whole ? between : null,
   };
 }
 

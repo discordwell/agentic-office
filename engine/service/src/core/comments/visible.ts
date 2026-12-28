@@ -10,7 +10,7 @@
 // comment whose range takes in a kept word and whose reference is outside the deletion Word draws, and Accept keeps.
 // A comment ao puts on struck words ends its range and has its reference directly after the deletion (end-after.ts),
 // which Word and LibreOffice draw and Accept keeps on the kept word; it and (b) read alike here, but for `stays`.
-import { attr, child, children, type Named, type WDoc } from "../wml/index.ts";
+import { attr, child, children, placesOf, placesWithin, type Named, type WDoc } from "../wml/index.ts";
 import { decodeText } from "../xml/index.ts";
 
 /** The text of the w:t or w:delText element `i`. */
@@ -99,6 +99,13 @@ function rangeSegs(wdoc: WDoc): ReadonlyMap<string, readonly Seg[]> {
     const open = new Map<string, Seg[]>();
     let para = -1;
     for (let i = 0; i < n.t.count; i++) {
+      if (open.size === 0) {
+        // Nothing is read between the ranges.
+        const next = placesWithin(n, "w:commentRangeStart", i, n.t.count)[0];
+        if (next === undefined) break;
+        para = placesWithin(n, "w:p", 0, next).at(-1) ?? -1;
+        i = next;
+      }
       const name = n.name[i];
       if (name === "w:p") para = i;
       if (name === "w:commentRangeStart" || name === "w:commentRangeEnd") {
@@ -111,7 +118,6 @@ function rangeSegs(wdoc: WDoc): ReadonlyMap<string, readonly Seg[]> {
         }
         continue;
       }
-      if (open.size === 0) continue;
       // A paragraph's start parts the words of a range that runs on into it.
       const seg: Seg | null =
         name === "w:p"
@@ -192,8 +198,6 @@ export function takenBy(n: Named, i: number, kinds: ReadonlySet<string>): boolea
 export function staysOnAccept(wdoc: WDoc): Set<string> {
   const out = new Set<string>();
   for (const { named: n } of wdoc.stories)
-    for (let i = 0; i < n.t.count; i++)
-      if (n.name[i] === "w:commentReference" && !takenBy(n, i, GONE))
-        out.add(attr(n, i, "w", "id") ?? "");
+    for (const i of placesOf(n, "w:commentReference")) if (!takenBy(n, i, GONE)) out.add(attr(n, i, "w", "id") ?? "");
   return out;
 }

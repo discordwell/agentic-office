@@ -165,7 +165,7 @@ export function wordAnchors(doc: OpenDocument, last?: AnchorMap): AnchorMap {
   const map = new NamedMap(last);
   const runs = wordNames(view);
   const names = runs.flat();
-  const anchors = (last === undefined ? anchorsNamed(runs) : null) ?? map.anchors(names);
+  const anchors = last === undefined ? anchorsNamed(runs) : map.anchors(names);
   return map.of(
     names.flatMap((name, i): AnchorEntry[] => {
       const [b, anchor] = [blocks[i], anchors[i]];

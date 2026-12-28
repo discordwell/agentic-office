@@ -52,7 +52,7 @@ function firstDifferences(
     for (let i = 0; i < n; i++) {
       const b = story[i];
       const g = other[i];
-      if (b?.text === g?.text) continue;
+      if (b === g || b?.text === g?.text) continue;
       const anchor = b?.anchor ?? g?.anchor;
       stories.add(b?.scope ?? g?.scope ?? "");
       if (anchor !== undefined)
@@ -223,8 +223,9 @@ function cellsTaken(draft: DocState, ctx: CheckContext): Set<AnchorId> {
   const out = new Set<AnchorId>();
   for (const s of bound.stories)
     for (const from of struckIn(s)) {
-      const [cell, mark] = [s.story.blocks[from], s.story.blocks[from] === undefined ? null : deletionOf(s.story.blocks[from])];
-      if (cell?.source.k !== "row" || mark?.author !== ctx.stamp.author || mark.date !== ctx.stamp.date) continue;
+      const cell = s.story.blocks[from];
+      const mark = cell?.source.k === "row" ? deletionOf(cell) : null;
+      if (cell === undefined || mark?.author !== ctx.stamp.author || mark.date !== ctx.stamp.date) continue;
       // What a cell holds follows it.
       for (let i = from; i < s.story.blocks.length; i++) {
         const [path, anchor] = [s.story.blocks[i]?.path ?? [], s.anchors[i]];

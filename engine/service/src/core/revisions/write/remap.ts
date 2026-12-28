@@ -58,8 +58,9 @@ function keys(
 const strays = (was: Named, now: Named, left: Survivors | undefined): ReadonlySet<number> =>
   new Set(
     IDENTITY_NAMES.flatMap((name) => {
-      const before = placesOf(was, name);
-      return placesOf(now, name).filter((el, nth) => before[left?.old(name, nth) ?? nth] !== el);
+      const [before, after] = [placesOf(was, name), placesOf(now, name)];
+      if (left?.all(name) !== false) return before === after ? [] : after.filter((el, nth) => before[nth] !== el);
+      return after.filter((el, nth) => before[left.old(name, nth) ?? nth] !== el);
     }),
   );
 
