@@ -251,6 +251,8 @@ export function commentChanges(before: Layout, after: Layout, { nowOf, ids, aske
     if (was.of.settled !== is.of.settled) tell(is.of.settled ? "settled" : "reopened", is.line, is, then, words);
     // It goes with the words it is on, and with a line that is gone to what is left.
     const to = nowOf.get(was.line);
+    // On the same words it is where it was, though Enter cut their line in two.
+    if (was.of.on !== is.of.on && was.of.on.replace(/\s/gu, "") === is.of.on.replace(/\s/gu, "")) continue;
     if (to !== undefined && (to !== is.line || (isSame(was.line, to) && isElsewhere(was.of.on, is.of.on)))) tell("moved", is.line, is, then, words, `on "${was.of.on}" → on "${is.of.on}"`);
   }
   return out;
@@ -264,7 +266,10 @@ export function commentPairs(before: Layout, after: Layout, nowOf: Between["nowO
   const by = ({ said: x }: Said, { said: y }: Said): boolean => x.author === y.author && x.date === y.date;
   const alone = (some: readonly Said[], c: Said): boolean => some.filter((x) => by(x, c)).length === 1;
   const stays = (c: Said, n: Said): boolean => nowOf.get(c.line) === n.line;
+  // Of two that read alike on one line each is the one on its words, or with its id.
   const same: ((c: Said, n: Said) => boolean)[] = [
+    (c, n) => by(c, n) && c.said.text === n.said.text && stays(c, n) && c.of.on === n.of.on,
+    (c, n) => by(c, n) && c.said.id === n.said.id && stays(c, n) && (c.said.text === n.said.text || c.of.on === n.of.on),
     (c, n) => by(c, n) && c.said.text === n.said.text && stays(c, n),
     (c, n) => by(c, n) && c.said.text === n.said.text,
     (c, n) => c.said.author === n.said.author && c.said.text === n.said.text,

@@ -94,8 +94,9 @@ export function declaredConstructs(
       const forms = op.blocks.some((b) => makesForm(b.fields)) ? formsOn(state, made) : [];
       const own = op.blocks.flatMap((b, k): DeclaredConstruct[] => {
         const on = made[k];
-        // One that went as it stands is the same block with the same links and controls; one made here brings its own.
-        if (isMovedWhole(b)) return [];
+        // One that went as it stands is the same block with the same links and controls; its copy, where the move is
+        // tracked, has them on blocks of its own, and one made here brings its own.
+        if (isMovedWhole(b)) return b.like !== undefined && made.includes(b.like) ? [] : copiedConstructs(state, made.filter((a) => live.has(a)));
         if (on !== undefined && live.has(on) && b.moved === true)
           return copiedConstructs(state, [on]);
         return on === undefined || !live.has(on) || (b.links ?? []).length === 0

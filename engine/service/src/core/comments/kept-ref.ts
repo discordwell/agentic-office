@@ -46,7 +46,7 @@ function childOfParagraph(n: Named, i: number): number {
   return at;
 }
 
-function splicesIn(n: Named, ctx: ApplyContext, fresh: () => number): XmlSplice[] {
+function splicesIn(n: Named, ctx: Pick<ApplyContext, "mode" | "stamp" | "floor">, fresh: () => number): XmlSplice[] {
   const out: XmlSplice[] = [];
   const t = n.t;
   for (const { start, end, ref } of marksOf(n).values()) {
@@ -72,7 +72,7 @@ function splicesIn(n: Named, ctx: ApplyContext, fresh: () => number): XmlSplice[
 }
 
 /** `doc`, a batch's tracked writing, with the reference of every comment that keeps living words out of its deletions. */
-export function referencesKept(doc: OpenDocument, ctx: ApplyContext): { readonly doc: OpenDocument; readonly parts: PartName[] } {
+export function referencesKept(doc: OpenDocument, ctx: Pick<ApplyContext, "mode" | "stamp" | "floor">): { readonly doc: OpenDocument; readonly parts: PartName[] } {
   const now = readDocument(doc);
   if (now.comments.size === 0) return { doc, parts: [] };
   const ids = new RevisionIds(idFloor(doc, ctx.floor));

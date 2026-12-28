@@ -59,6 +59,9 @@ export function paragraphsOf(n: Named): number[] {
   return out;
 }
 
+/** Whether an element stands in the copy of a text box that only old programs read. */
+export const isTwin = (n: Named, i: number): boolean => around(n, i, new Set(["mc:Fallback"])) >= 0;
+
 /** The nearest element round `i` of one of these names, or -1; none past `stop`. */
 export function around(n: Named, i: number, names: ReadonlySet<string>, stop: ReadonlySet<string> = new Set()): number {
   for (let el = n.t.parent[i] ?? -1; el >= 0; el = n.t.parent[el] ?? -1) {

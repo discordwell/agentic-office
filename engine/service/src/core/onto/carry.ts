@@ -18,6 +18,7 @@ import {
 } from "../opc/index.ts";
 import { definitionEdits, type Definition } from "../styles/define.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
+import { tagsRound } from "../revisions/write/index.ts";
 import { attr, child, children, namedPart, NOTE_PARTS, readDocument, related, settingsWithNotes, wVal, type Named, type WDoc } from "../wml/index.ts";
 import { attributesOf, decodeAttribute, elementRange, escapeAttribute, localName, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 
@@ -82,7 +83,11 @@ export class Carrying {
     const range = elementRange(n.t, el);
     const own = this.#splices(n, from, el, n.t.pair[el] ?? el, into);
     const splices = own.map((s) => ({ ...s, from: s.from - range.from, to: s.to - range.from }));
-    return this.#declared(n, into, spliceXml(n.t.source.slice(range.from, range.to), splices));
+    const xml = this.#declared(n, into, spliceXml(n.t.source.slice(range.from, range.to), splices));
+    // The marks that a control's tags are new or struck stand on both sides of each.
+    const marks = n.name[el] === "w:sdt" ? tagsRound(n, el) : [];
+    const beside = (before: boolean): string => marks.filter((m) => m < el === before).map((m) => this.element(n, from, m, into)).join("");
+    return marks.length === 0 ? xml : `${beside(true)}${xml}${beside(false)}`;
   }
 
   /** A stretch of markup of `theirs` that has no more than tags and properties, as a run's or a link's opening. */

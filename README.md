@@ -323,6 +323,45 @@ tied to the same place, in the text, the heads and the notes; the lines of those
 rejection takes the data back too. Where the path to the data is one that ao does not read, the words change alone, and a
 note, `data_unread`, says so.
 
+A form can have a part that stands once for each thing it lists, as a table's row for each boat: Word's repeating section.
+`facts.repeats` has each with its items from the top, the lines that show them and the ids of their fields.
+
+```js
+const [boats] = found.facts.repeats; // { id, name: "Boats", items: [{ id, lines, fields }, …], open }
+await change(
+  file,
+  [
+    { itemAfter: boats.items.at(-1).id, values: { Boat: "Gull", Berth: 9 } }, // one more, like that one
+    { removeItem: boats.items[0].id },
+  ],
+  { author: "Ann Teal" },
+);
+```
+
+A new item has the words of the one it is like, and its fields are empty but for `values`, which go by the fields' names,
+whatever their case and spaces. A picture or a figure in a field, which no value can empty, comes along as it is, and a note,
+`item_kept`, names the field. Several after one item stand in the order given. A section keeps one item at least. One
+that its maker locked, or whose items the file keeps as data beside the text, is not `open`.
+
+`facts.places` has what is still to be filled in, once for each name and mark: a field of a form that holds nothing, a
+merge field, and the marks that people type, as `[Client]`, `«Client»`, `<<Client>>`, `{{Client}}`, `{Client}` and a row of
+dots, which goes by the words before it. Square brackets are often words: `sure` is false for `[sic]` and for a clause as
+`[and any guest]`, and who calls decides.
+
+```js
+found.facts.places[0]; // { name: "Client", place: "typed", mark: "[Client]", sure: true, open: true, count: 5, lines: […] }
+await change(
+  file,
+  [
+    { place: "Client", value: "Tove Berg" }, // every place of that name, whatever its brackets, in the look of its mark
+    { place: "Start", value: { date: "2027-05-03" } }, // as the field's pattern or the document writes a day
+    { place: "[Yard]", value: "Alder Quay", line }, // of this mark alone, and on this line alone
+    { place: "[●]", value: "5 per cent", nth: 2 }, // the second of several that nothing tells apart
+  ],
+  { author: "Ann Teal" },
+);
+```
+
 The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
 which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a
 paragraph and no item 12, and `` `- ${plain("5 * 3")}` `` an item with two figures and a star. It takes the words of one
@@ -799,6 +838,11 @@ says so, the call is refused as `words_lost` or `words_misplaced`, and `refused[
 A field of a form, a content control or an older one, is one thing in this: what it holds comes whole, with the tick, the
 day or the data behind it, however near to other changes it stands, and a value from both sides is a clash. A join that
 would give a field what neither side gave it is refused, with `value_lost`.
+
+A comment goes with the line that somebody took out, with the answers to it, and a note, `comment_taken`, names it. What
+one side said to a comment that the other had not seen when it took the comment or its line out keeps it, with its line,
+and is a clash: `comments` has the new words for which a line stands, and `comment` the id of a comment that itself is what
+both changed. A comment over several lines stands on those that are left.
 
 Tracked changes in `theirs` come over under their own authors, each once, and one that `theirs` accepted or rejected
 is decided. What it did directly is tracked where `now` tracks changes, or as `tracked` says. Word keeps no tracked

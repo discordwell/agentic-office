@@ -44,6 +44,7 @@ export {
   cellDeletion,
   bolded,
   cellInsertion,
+  tagsRound,
   withControl,
   cellMerge,
   MARK_ITEMS,
@@ -54,5 +55,6 @@ export {
   type RunItem,
 } from "./tables.ts";
 export { heldByRuns } from "./own-runs.ts";
+export { itemCopy } from "./item-copy.ts";
 export { rowCopy, tableCopy } from "./table-copy.ts";
 export { tableInsertion, type CellFinish, type TableLook } from "./table-insertion.ts";

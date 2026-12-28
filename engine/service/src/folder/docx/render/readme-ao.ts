@@ -70,6 +70,7 @@ export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
   set_list: null,
   fill_place: null,
   set_field: null,
+  repeat_item: null,
   set_section: null,
   insert_note: null,
   set_link: null,

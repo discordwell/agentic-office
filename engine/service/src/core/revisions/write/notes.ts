@@ -21,7 +21,8 @@ import {
 } from "../../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../../xml/index.ts";
 import { hasRun, MARKERS, openMarkers, source } from "./merges.ts";
-import { Survivors } from "./survivors.ts";
+import { nthOf, Survivors } from "./survivors.ts";
+import { tagsRound } from "./tables.ts";
 import { holder, outermost, type Range } from "./taken.ts";
 
 type Refs = { readonly fn: Set<string>; readonly en: Set<string> };
@@ -228,9 +229,11 @@ export function commentPass(pass: Pass, before: CommentsBefore, w: PartWriter): 
 const has = (ids: ReadonlySet<string>, n: Named, c: number, prefix: "w15" | "w16cid"): boolean =>
   ids.has((attr(n, c, prefix, "paraId") ?? "").toUpperCase());
 
+/** A link or a control: what a decision can leave empty. */
 interface Wrapper {
   readonly el: number;
   readonly content: number[];
+  readonly isControl: boolean;
   /** A control outside every paragraph, of paragraphs, rows or cells. */
   readonly block: boolean;
   /** The marks that its tags are inserted or deleted, round it and in it. */
@@ -239,103 +242,121 @@ interface Wrapper {
 const TAG_RANGE = /^w:customXml(?:Ins|Del)Range(?:Start|End)$/u;
 const REVISED = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo"]);
 
-/** The marks at the sides of the control `sdt` whose other ends are in it, and those. */
-function tagRanges(n: Named, sdt: number, body: readonly number[]): number[] {
-  const id = (i: number): string => attr(n, i, "w", "id") ?? "";
-  const inside = body.filter((c) => TAG_RANGE.test(n.name[c] ?? ""));
-  if (inside.length === 0) return [];
-  const beside = children(n, n.t.parent[sdt] ?? -1).filter((c) => TAG_RANGE.test(n.name[c] ?? ""));
-  const pairs = inside.flatMap((c) => beside.filter((b) => id(b) === id(c)).map((b) => [b, c]));
-  return pairs.flat();
-}
-
 function inParagraph(n: Named, i: number): boolean {
   for (let a = n.t.parent[i] ?? -1; a >= 0; a = n.t.parent[a] ?? -1)
     if (n.name[a] === "w:p") return true;
   return false;
 }
 
-/** A link, or a control: the wrappers a decision can empty. */
 function wrappers(n: Named): Wrapper[] {
   const out: Wrapper[] = [];
   for (const i of placesAmong(n, ["w:hyperlink", "w:sdt"])) {
     if (n.t.kind[i] !== TOKEN.start) continue;
-    if (n.name[i] === "w:hyperlink") out.push({ el: i, content: children(n, i), block: false, ranges: [] });
+    if (n.name[i] === "w:hyperlink") out.push({ el: i, content: children(n, i), isControl: false, block: false, ranges: [] });
     else {
       const body = children(n, i).find((c) => n.name[c] === "w:sdtContent");
       const inner = body === undefined ? [] : children(n, body);
-      const block = !inParagraph(n, i);
-      const ranges = block ? tagRanges(n, i, inner) : [];
-      out.push({ el: i, content: inner.filter((c) => !ranges.includes(c)), block, ranges });
+      const marks = inner.filter((c) => TAG_RANGE.test(n.name[c] ?? ""));
+      const round = tagsRound(n, i);
+      // The marks in it of a control that it holds are that one's.
+      const own = marks.filter((c) => round.some((r) => attr(n, r, "w", "id") === attr(n, c, "w", "id")));
+      out.push({ el: i, content: inner.filter((c) => !marks.includes(c)), isControl: true, block: !inParagraph(n, i), ranges: [...own, ...round] });
     }
   }
   return out;
 }
 
-/** Each wrapper outside the first pass's removed ranges, by kind in order: whether it may be left empty. */
+/** What a decision may do to a wrapper that stands outside all that its first pass removes. */
+interface Before {
+  /** It may be left empty: a link or a control of words whose all goes, and any control of blocks, which merges empty later. */
+  readonly empties: boolean;
+  /** It holds a change that is decided. */
+  readonly decided: boolean;
+  /** Its tags are inserted or deleted; `goes`: the decision takes such a control out. */
+  readonly tagged: boolean;
+  readonly goes: boolean;
+}
 export interface Emptied {
-  readonly inline: readonly boolean[];
-  readonly block: readonly boolean[];
-  /** Whether a control of blocks held a change that the decision decides, and whether it held words. */
-  readonly decided: readonly boolean[];
-  readonly worded: readonly boolean[];
+  /** By a control's order among the part's controls. */
+  readonly controls: ReadonlyMap<number, Before>;
+  /** Of the links outside those ranges, in order. */
+  readonly links: readonly boolean[];
 }
 
 /**
- * Before a part's first pass: a link or an inline control the removals empty. A control of blocks is emptied by the
- * merges that take its paragraphs, after the first pass, so each that holds any is judged after every pass. The kinds
- * are matched apart, since a paragraph that goes whole takes its links along. `els`: the changes decided.
+ * Before a part's first pass: the links and controls the decision can empty. A control of blocks is emptied by the
+ * merges that take its paragraphs, after the first pass, so each that holds any is judged after every pass. A paragraph
+ * that goes whole takes its links along. `els`: the changes decided, all accepted or all rejected.
  */
-export function emptied(n: Named, removed: readonly Range[], els: readonly number[]): Emptied {
+export function emptied(n: Named, removed: readonly Range[], els: readonly number[], accepted: boolean): Emptied {
   const outer = outermost(removed);
   const inside = (i: number): boolean => {
     const at = n.t.start[i] ?? 0;
     return holder(outer, { from: at, to: at + 1 }) !== null;
   };
   const kept = wrappers(n).filter((w) => !inside(w.el));
-  const blocks = kept.filter((w) => w.block);
+  const empties = (w: Wrapper): boolean => w.content.length > 0 && (w.block || w.content.every(inside));
+  const taken = accepted ? "Del" : "Ins";
   return {
-    decided: blocks.map((w) => els.some((e) => e > w.el && e < (n.t.pair[w.el] ?? w.el))),
-    worded: blocks.map((w) => hasRun(n, w.el)),
-    inline: kept
-      .filter((w) => !w.block)
-      .map((w) => w.content.length > 0 && w.content.every(inside)),
-    block: blocks.map((w) => w.content.length > 0),
+    links: kept.filter((w) => !w.isControl).map(empties),
+    controls: new Map(
+      kept.flatMap((w) =>
+        w.isControl
+          ? [[nthOf(n, "w:sdt", w.el), {
+              empties: empties(w),
+              decided: els.some((e) => e > w.el && e < (n.t.pair[w.el] ?? w.el)),
+              tagged: w.ranges.length > 0,
+              goes: w.ranges.some((r) => (n.name[r] ?? "").includes(`Xml${taken}Range`)),
+            }] as const]
+          : [],
+      ),
+    ),
   };
 }
 
-/** After every pass: removes the wrappers `before` marked emptied that are empty now, each kind matched by order. */
+/**
+ * After every pass: removes the wrappers that are empty now and could be left so, a control that holds such ones alone
+ * among them, and a control put in or struck with the last of its words, whatever paragraph without any is left in it.
+ * One that stays has no mark of its tags left. A control is known by what survived of the part, a link by its order.
+ */
 export function wrapperPass(pass: Pass, part: PartName, before: Emptied, w: PartWriter): void {
-  if (!before.inline.includes(true) && !before.block.includes(true)) return;
+  const known = [...before.controls.values()];
+  if (!before.links.includes(true) && !known.some((x) => x.empties || (x.decided && x.tagged))) return;
   const n = named(pass.doc, part);
   if (n === null) return;
-  const now = wrappers(n);
-  const gone = (xs: readonly Wrapper[], flags: readonly boolean[]): Wrapper[] =>
-    xs.length !== flags.length
-      ? []
-      : xs.filter((x, k) => flags[k] === true && x.content.every((c) => x.block && MARKERS.has(n.name[c] ?? "")));
-  const blocks = now.filter((x) => x.block);
+  const survivors = pass.survivors.get(part);
+  const all = wrappers(n);
+  const was = new Map(
+    all.flatMap((x) => {
+      const now = nthOf(n, "w:sdt", x.el);
+      const own = !x.isControl || now < 0 ? undefined : before.controls.get(survivors === undefined ? now : (survivors.old("w:sdt", now) ?? -1));
+      return own === undefined ? [] : [[x.el, own] as const];
+    }),
+  );
   const settled = (x: Wrapper): boolean => {
     for (let i = x.el; i < (n.t.pair[x.el] ?? x.el); i++) if (REVISED.has(n.name[i] ?? "")) return false;
     return true;
   };
-  const same = blocks.length === before.decided.length;
-  const done = blocks.filter((x, k) => same && before.decided[k] === true && x.ranges.length > 0 && settled(x));
-  // One put in or struck goes with the last of its words too, whatever paragraph without any is left in it.
-  const wordless = done.filter((x) => before.worded[blocks.indexOf(x)] === true && !hasRun(n, x.el));
-  const empty = [...new Set([...gone(blocks, before.block), ...wordless])];
-  const stays = done.filter((x) => !empty.includes(x));
+  const links = all.filter((x) => !x.isControl);
+  const gone = new Set(links.flatMap((x, k) => (links.length === before.links.length && before.links[k] === true && x.content.length === 0 ? [x.el] : [])));
+  // The inner ones first, as what stands round them is empty with them.
+  for (const x of all.toReversed()) {
+    const own = was.get(x.el);
+    if (own === undefined) continue;
+    const isBare = own.empties && x.content.every((c) => gone.has(c) || (x.block && MARKERS.has(n.name[c] ?? "")));
+    if (isBare || (own.decided && own.goes && settled(x) && !hasRun(n, x.el))) gone.add(x.el);
+  }
+  const outside = (x: Wrapper): number[] => x.ranges.filter((r) => r < x.el || r > (n.t.pair[x.el] ?? x.el));
   // A range's mark in an emptied control whose other end is elsewhere stays, where the control stood.
-  const left = new Map(empty.map((x) => [x.el, openMarkers(n, x.content).map((c) => source(n, c)).join("")]));
-  const splices = [
-    ...gone(
-      now.filter((x) => !x.block),
-      before.inline,
-    ).map((x) => x.el),
-    ...empty.flatMap((x) => [x.el, ...x.ranges.filter((r) => r < x.el || r > (n.t.pair[x.el] ?? x.el))]),
-    ...stays.flatMap((x) => x.ranges),
-  ]
-    .map((el) => ({ ...elementRange(n.t, el), text: left.get(el) ?? "" }))
-    .sort((a, b) => a.from - b.from);
-  removeAll(pass, part, n, splices, w);
+  const text = (x: Wrapper): string => (x.block ? openMarkers(n, x.content).map((c) => source(n, c)).join("") : "");
+  const splices = all.flatMap((x): XmlSplice[] => {
+    const own = was.get(x.el);
+    const drop = (els: readonly number[]): XmlSplice[] => els.map((el) => ({ ...elementRange(n.t, el), text: "" }));
+    if (gone.has(x.el)) return [{ ...elementRange(n.t, x.el), text: text(x) }, ...drop(outside(x))];
+    return own?.decided === true && own.tagged && settled(x) ? drop(x.ranges) : [];
+  });
+  // What stands in one that goes, goes with it.
+  let end = -1;
+  const apart = splices.sort((a, b) => a.from - b.from || b.to - a.to).filter((s) => (s.from < end ? false : ((end = s.to), true)));
+  removeAll(pass, part, n, apart, w);
 }

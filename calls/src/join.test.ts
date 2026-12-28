@@ -348,13 +348,14 @@ test("a comment over two lines shrinks to the one that stays, stands on both aga
   const both = word(para(start + run(LOFT)) + para(run(NEEDLES) + end) + para(run(GATE)), { comments: { 3: "Is all of this right?" } });
   const first = word(para(start + run(LOFT) + end) + para(run(GATE)), { comments: { 3: "Is all of this right?" } });
   const on = async (file: Uint8Array): Promise<unknown> => (await linesOf(file)).flatMap((l) => l.comments.map((c) => [c.id, c.on]));
-  for (const [from, to, words] of [[both, first, LOFT], [first, both, `${LOFT}\n${NEEDLES}`]] as const) {
+  const all = `${LOFT}\n${NEEDLES}`;
+  for (const [from, to, words, before] of [[both, first, LOFT, all], [first, both, all, LOFT]] as const) {
     const direct = await joined({ base: from, theirs: to, now: from }, { tracked: false });
     expect(await texts(direct.file)).toEqual(await texts(to));
     expect(await on(direct.file)).toEqual([["cmt:3", words]]);
     const pending = await joined({ base: from, theirs: to, now: from }, { tracked: true });
     expect(await on(await decided(pending.file, "accept"))).toEqual([["cmt:3", words]]);
-    expect(await on(await decided(pending.file, "reject"))).toEqual([["cmt:3", LOFT]]);
+    expect(await on(await decided(pending.file, "reject"))).toEqual([["cmt:3", before]]);
   }
 });
 
@@ -569,5 +570,20 @@ test("a reference follows its clause directly, or tracked under the caller's nam
     const r = await joined({ base, theirs, now: base }, { tracked: how });
     expect((await texts(r.file)).at(-1)).toBe('See ⟦field REF: "2"⟧.');
     expect(new Set([...partOf(r.file).matchAll(/w:author="([^"]*)"/gu)].map((m) => m[1]))).toEqual(new Set(how ? ["Ann Teal"] : []));
+  }
+});
+
+test("the number of a clause that was put in or struck as a tracked change is plain again once that is taken back or rejected", async () => {
+  const before = word(para(run("Keys"), { props: ITEM }) + para(marked("_Ref1", 1, run("Tar")), { props: ITEM }) + para(run("See rule ") + field("REF _Ref1 \\r \\h", "2") + run(".")) + para(run("End")));
+  const keys = await named(before, "Keys");
+  for (const edit of [{ after: keys, text: "- Oars" }, { remove: keys }] as const) {
+    const { file, changes } = await changed(before, [edit], { tracked: true });
+    const [clause] = changes;
+    for (const more of [{}, { tracked: true }, { tracked: false }, { only: [clause?.id ?? ""] }]) expect(partOf((await joined({ base: file, theirs: before, now: file }, more)).file)).toBe(partOf(before));
+    // Whoever decides it.
+    expect(partOf((await changed(file, [{ reject: clause?.pending ?? "" }], { author: "Tove Berg", tracked: true })).file)).toBe(partOf(before));
+    // A colleague's comes over with the number as they have it, under their name.
+    const theirs = partOf((await joined({ base: before, theirs: file, now: before }, { author: "Tove Berg", tracked: false })).file);
+    expect([...theirs.matchAll(/<w:(?:ins|del)\b[^>]*w:author="([^"]*)"/gu)].map((m) => m[1])).toEqual(["Ann Teal", "Ann Teal", "Ann Teal", "Ann Teal"]);
   }
 });

@@ -18,6 +18,7 @@ import { resolveSection, type SectionPlan } from "./section.ts";
 import { sectionTables } from "./section-tables.ts";
 import { resolveInsert, type InsertPlan } from "./insert.ts";
 import { resolveFormat } from "./format.ts";
+import { resolveItem, type ItemPlan } from "./item.ts";
 import { listsApart } from "./new-lists.ts";
 import { tiedOnce } from "../fields/resolve.ts";
 import { placedGaps } from "./plan-gaps.ts";
@@ -37,7 +38,8 @@ export type Plan =
   | TableFormatPlan
   | ConstructPlan
   | SectionPlan
-  | ContentsPlan;
+  | ContentsPlan
+  | ItemPlan;
 export interface Numbered {
   readonly op: DocOp;
   readonly id: OpId;
@@ -151,8 +153,8 @@ function overlap(plans: readonly Plan[]): RefusalReason | null {
             ]
           : p.k === "tablefmt"
             ? p.touches.map((anchor) => ({ anchor, regions: cellRegions(p), table: p.table }))
-            : p.k === "section"
-              ? [{ anchor: p.anchor, regions: null }]
+            : p.k === "section" || p.k === "item"
+              ? [{ anchor: p.k === "item" ? p.target.anchor : p.anchor, regions: null }]
               : [];
     for (const t of touches) {
       const prior = seen.get(at(t.anchor));
@@ -295,6 +297,8 @@ function resolveWrite(
       return resolveFormat(c, op, index, id);
     case "set_table":
       return resolveTableFormat(c, op, index, id);
+    case "repeat_item":
+      return resolveItem(c, op, index, id);
     case "fill_slot":
     case "fill_place":
     case "set_field":

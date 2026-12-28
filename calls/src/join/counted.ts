@@ -75,7 +75,7 @@ export interface Joined {
   readonly whole: boolean;
   /** The lines of the clashes. */
   readonly met: ReadonlySet<Laid>;
-  /** The comments of the clashes over what they say, by their ids in each file. */
+  /** What the comments say that are in a clash or a note, or on words that wait to go. */
   readonly talked: readonly string[];
 }
 /** The words that stand in the file too often or not often enough, in their order there; none where all are accounted for. */
@@ -105,10 +105,7 @@ function unaccounted({ base, theirs, now, file, told, whole, met, talked }: Join
   const [gT, cT, gN, cN] = [count(gone), count(came), count(beyond(B, N)), count(beyond(N, B))];
   // Of a table that stays whole for a word somebody wrote in it, that is all its words.
   const clash = new Set(met.size === 0 ? [] : [base, theirs, now].flatMap((l) => [...unitsOf(l).values()].flatMap((units) => units.filter((u) => met.has(u.line)).flatMap((u) => readIn(u.words.replaceAll("\n", " "))))));
-  if (place.length === 0)
-    for (const l of [base, theirs, now])
-      for (const line of l.lines)
-        for (const c of line.comments) if (met.has(line) || talked.includes(c.id.replace(/^cmt:/u, ""))) for (const x of [c, ...c.answers]) for (const w of readIn(x.text)) clash.add(w);
+  if (place.length === 0) for (const text of [...talked, ...[...met].flatMap((line) => line.comments.flatMap((c) => [c, ...c.answers].map((x) => x.text)))]) for (const w of readIn(text)) clash.add(w);
   // A line that stands in a clash has its notes with it.
   if (met.size > 0 && place.includes("footnotes"))
     for (const l of [base, theirs, now]) {

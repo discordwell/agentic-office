@@ -9,6 +9,7 @@ import { openedFile } from "../file.ts";
 import { placed, unsectioned, unworded, type Laid, type Layout } from "../layout.ts";
 import { lastPageRevisions, newRevisions } from "../revisions.ts";
 import { drawingLines, drawnOtherwise } from "../objects/drawn.ts";
+import { itemTurns } from "../repeats.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, Renamed, WordChange, WordCompared } from "../types.ts";
 import { among, lastPageChange, PAGE, stylesBeside, styleTurns, type StyleTurns } from "./beside.ts";
@@ -225,6 +226,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs, known:
     const what = old === undefined ? null : drawnOtherwise(before, old, after, l);
     if (what !== null) drawings.set(l, what);
   }
+  for (const [l, what] of itemTurns(before, after, was)) drawings.set(l, [drawings.get(l), what].filter((x) => x !== undefined).join(" · "));
   // An object that floats has a line of its own, and its paragraph's line shows nothing of it.
   const other = (l: Laid): boolean => (found.get(l) ?? []).length > 0 || units.get(l)?.words !== units.get(was.get(l) as Laid)?.words;
   const floats = new Set([...found].some(([, some]) => some.some(ofObject)) ? [...was.keys()].flatMap((l) => (l.kind === "opaque" && other(l) ? [`${l.scope} ${l.el}`] : [])) : []);

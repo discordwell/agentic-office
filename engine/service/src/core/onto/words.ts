@@ -514,7 +514,10 @@ export const revsRound = ({ field }: Token, a: Atom): readonly Wrap[] => {
   return (at < 0 ? a.chain : a.chain.slice(0, at)).filter((w) => w.rev !== null);
 };
 /** The revisions that a token stands in, as one text. */
-export const stateOf = (t: Token): string => (t.atoms[0] === undefined ? "" : keyOfRevs(revsRound(t, t.atoms[0])));
+export const stateOf = (t: Token): string =>
+  isMixed(t) ? t.atoms.map(revsKey).filter((x, k, all) => x !== all[k - 1]).join("\u0003") : t.atoms[0] === undefined ? "" : keyOfRevs(revsRound(t, t.atoms[0]));
+/** Whether some of a field stands in another tracked change than the rest: its number, struck and written anew. */
+export const isMixed = ({ key, atoms }: Token): boolean => key.startsWith("⟦field ") && new Set(atoms.map(revsKey)).size > 1;
 
 /** The tokens of every paragraph in an element, one after the other, deleted words too. */
 export function tokensIn(n: Named, el: number): Token[] {

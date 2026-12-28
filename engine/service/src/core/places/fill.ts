@@ -289,7 +289,7 @@ function afterNames(n: Named, pr: number): number {
 }
 
 /** The language a template's days and numbers are written in, by what it says of itself and by its words. */
-function usageOf(doc: OpenDocument, parts: readonly StoryPart[]): Usage {
+export function usageOf(doc: OpenDocument, parts: readonly StoryPart[] = storyParts(doc)): Usage {
   const body = parts[0]?.n;
   return usualDate(documentLanguages(doc)?.val, body === undefined ? "" : textContent(body.t, body.t.root).slice(0, 20_000));
 }

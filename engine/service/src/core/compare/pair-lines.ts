@@ -270,13 +270,19 @@ class Pairing {
     }
   }
 
+  /** Whether a line of text can be the one in its place with other words; `of`: so many stand there, one under another. */
+  #isAnew(x: Item, y: Item, of: number): boolean {
+    if ((this.#named && x.id !== y.id) || allNew(x, y) || allNew(y, x)) return false;
+    // Of several, one that has words where the other has none is another line.
+    return of === 1 || (x.words === "") === (y.words === "");
+  }
   /** As many lines of one kind left at one place as there were are the same lines, their words written anew. */
   #leftOver(xs: readonly Item[], ys: readonly Item[]): void {
     for (const kind of ["table", "row", "object", "pages", "text"] as const) {
       const [p, q] = [xs.filter((x) => x.kind === kind), ys.filter((y) => y.kind === kind)];
       const [x, y] = [p[0], q[0]];
       if (x === undefined || y === undefined || p.length !== q.length) continue;
-      if (kind === "text" && (p.length !== 1 || (this.#named && x.id !== y.id) || allNew(x, y) || allNew(y, x))) continue;
+      if (kind === "text" && !p.every((a, k) => this.#isAnew(a, q[k] as Item, p.length))) continue;
       p.forEach((a, k) => {
         const b = q[k];
         if (b !== undefined && this.#fits(a, b) && this.#inOrder(xs, a, b)) this.pair(a, b);
