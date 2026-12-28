@@ -289,6 +289,12 @@ are as they are without `struck`: one struck in part is among them, and what is 
 is told there still. Where lines read alike and the one that stays has the name now that the struck one had, the struck one
 has another. Only the struck lines are laid out for it, so in a long file it takes little longer than `read` without.
 
+Two versions of such a file are paired by these names. Of a line whose strike was accepted `change` and `compare` say that it
+is `removed`, of one whose strike was refused that it is `added`, both with its name in the older file as `oldLine`, and of
+one that waits to go again, as after an undo, that it is `added`. All three have `struck: true`: whoever shows no struck lines
+passes over them. `renamed`, in the answer of `compare`, has the struck lines too that the newer file calls otherwise. `cut`
+takes the name of a struck line as any other.
+
 A line has its comments too: who wrote each and when, its words, the words of the line it stands on, whether it is
 settled, and its answers in order. They have ids of their own, which hold in the file given back as well.
 

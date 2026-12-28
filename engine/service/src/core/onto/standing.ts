@@ -5,7 +5,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { StoryScope } from "@agentic-office/types";
 import { replaceParts, type PartEdit } from "../opc/index.ts";
 import { deletedNotes } from "../projection/flatten.ts";
-import { attr, child, children, countBelow, placesOf, readDocument, type Named } from "../wml/index.ts";
+import { attr, child, children, countBelow, placesOf, placesWithin, readDocument, type Named } from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 
 const GOES = new Set(["w:del", "w:moveFrom"]);
@@ -126,6 +126,24 @@ export function withStanding(doc: OpenDocument): StruckStanding | null {
     }),
   );
   return { doc: r.doc, again };
+}
+
+const taking = new WeakMap<OpenDocument, ReadonlySet<string>>();
+/** The w:id of each tracked change that takes a line away: read off the markup alone, with nothing standing again. */
+export function takingLines(doc: OpenDocument): ReadonlySet<string> {
+  const had = taking.get(doc);
+  if (had !== undefined) return had;
+  const wdoc = readDocument(doc);
+  const waits = wdoc.stories.filter(({ named: n }) => [...GOES].some((name) => placesOf(n, name).length > 0));
+  const notes = waits.length === 0 ? new Set<string>() : deletedNotes(wdoc);
+  const ids = new Set(
+    waits.flatMap(({ named: n }) => {
+      const marks = [...goingIn(n)].flatMap((el) => [...GOES].flatMap((name) => placesWithin(n, name, el, n.t.pair[el] ?? el)));
+      return [...marks, ...(notes.size === 0 ? [] : signsIn(n, notes))].map((i) => attr(n, i, "w", "id") ?? "");
+    }),
+  );
+  taking.set(doc, ids);
+  return ids;
 }
 
 /** The element of `there` that is as many-th of its name as `el` is in `n`: that one, where the one is the other with its lines standing. */

@@ -13,7 +13,7 @@ import {
   type SessionAttachments,
 } from "@agentic-office/contracts";
 import type { FolderFile, FolderStore, FolderSwitches } from "@agentic-office/contracts/folder";
-import { inTurns } from "@agentic-office/contracts/turns";
+import { inTurns, type Steps } from "@agentic-office/contracts/turns";
 import type { FileId } from "@agentic-office/files";
 import { policyOf, SWITCHES } from "@agentic-office/host/session";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
@@ -183,13 +183,17 @@ function startOf(file: WordFile, author: string): Promise<Start> {
 
 /** For whom the lines of a file were laid out last. */
 const ASKED = new WeakMap<WordFile, string>();
+/** What the lines of a file were laid out from. */
+const LAID = new WeakMap<Layout, { readonly file: WordFile; readonly rendered: Rendered }>();
 
 /** The file's lines, which are the same whoever asks. `author`: whose folder they are read from, where a session needs that. */
 export function linesOf(file: WordFile, author = ""): Promise<Layout> {
   return file.open.held("word lines", async () => {
     ASKED.set(file, author);
     const { rendered, anchors } = await startOf(file, author);
-    return inTurns(layoutOf(rendered.files, rendered.base, file.doc, anchors));
+    const layout = await inTurns(layoutOf(rendered.files, rendered.base, file.doc, anchors));
+    LAID.set(layout, { file, rendered });
+    return layout;
   });
 }
 
@@ -206,18 +210,21 @@ export async function linesOnFrom(was: WordFile, file: WordFile): Promise<void> 
 const NOBODY: Writing = { author: "", tracked: false, now: new Date(0), onlyAsked: false };
 
 /**
- * The lines of some blocks of `doc`, which is `file` with more lines standing, by the names they have among all of its
- * lines: those are not laid out.
+ * The lines of some blocks of `doc`, which is the file of `layout` with more lines standing, by the names they have among
+ * all of its lines: those are not laid out.
  */
-export async function linesAmong(file: WordFile, doc: OpenDocument, isShown: (b: ViewBlock) => boolean): Promise<Layout> {
-  const { rendered } = await startOf(file, ASKED.get(file) ?? "");
-  await inTurns(viewSteps(doc));
-  const anchors = await inTurns(anchorSteps(doc));
+export function* linesAmong(layout: Layout, doc: OpenDocument, isShown: (b: ViewBlock) => boolean): Steps<Layout> {
+  const laid = LAID.get(layout);
+  if (laid === undefined) throw new Error("these lines are not a file's");
+  const { file, rendered } = laid;
+  yield* viewSteps(doc);
+  const anchors = yield* anchorSteps(doc);
+  yield;
   const some = showingOnly(doc, isShown);
   const { header } = rendered;
   const view = { file: file.id, name: header.doc, draft: header.draft, mode: header.mode, viewer: actorOf(NOBODY.author), policy: policyFor(NOBODY), changedSinceBase: [] };
-  const { files, base } = await inTurns(renderAmong({ doc: some, anchors }, view, LAID_OUT, rendered));
-  return inTurns(layoutOf(files, base, some, anchors, doc));
+  const { files, base } = yield* renderAmong({ doc: some, anchors }, view, LAID_OUT, rendered);
+  return yield* layoutOf(files, base, some, anchors, doc);
 }
 
 export async function openSession(file: WordFile, writing: Writing): Promise<Session> {

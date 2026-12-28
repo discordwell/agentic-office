@@ -5,6 +5,7 @@ import { called, notBytes } from "../called.ts";
 import { openedFile, type WordFile } from "../file.ts";
 import { hashOf, isOpen } from "../open.ts";
 import { linesOf } from "../session.ts";
+import { struckSteps } from "../struck.ts";
 import type { CutOptions, Cut, LineAt, Note, Places, Refusal, Refused } from "../types.ts";
 
 /** Where a small file stands in the one with this hash, as plain data. */
@@ -22,7 +23,10 @@ type Named = { readonly asked: readonly Asked[] } | { readonly refused: readonly
 /** The elements that lines show, asked for by their names or by where they stand. */
 async function askedOf(file: WordFile, lines: readonly unknown[]): Promise<Named> {
   // A name is one that the file as a folder gives its lines, which has to be made for it.
-  const byName = lines.some((l) => typeof l === "string") ? new Map((await linesOf(file)).lines.map((l) => [l.line as string, l] as const)) : null;
+  const layout = lines.some((l) => typeof l === "string") ? await linesOf(file) : null;
+  const byName = layout === null ? null : new Map(layout.lines.map((l) => [l.line as string, l] as const));
+  // One that waits to go has a name too, which `read` gives with `struck`.
+  const struck = layout === null || lines.every((l) => typeof l !== "string" || byName?.has(l) === true) ? null : new Map(((await inTurns(struckSteps(layout)))?.lines ?? []).map((s) => [s.name, { scope: s.line.scope, el: s.el, ...(s.item === undefined ? {} : { item: s.item }) }] as const));
   const refused: Refusal[] = [];
   const asked = lines.flatMap((line, edit): readonly Asked[] => {
     const refuse = (code: string, said: string): [] => {
@@ -30,7 +34,7 @@ async function askedOf(file: WordFile, lines: readonly unknown[]): Promise<Named
       return [];
     };
     if (typeof line === "string") {
-      const l = byName?.get(line);
+      const l = byName?.get(line) ?? struck?.get(line);
       return l === undefined ? refuse("line_unknown", `The file has no line ${line}.`) : [l];
     }
     if (!isLineAt(line)) return refuse("line_unread", "A line is its name, as `read` gives it, or { partName, para } or { partName, at }: Word's id of its paragraph, or the paragraph's number in the part, from 0.");
@@ -53,7 +57,8 @@ function isLineAt(x: unknown): x is LineAt {
 /**
  * A small, whole .docx of these lines, by the names `read` gives them or by where they stand: they look and read as in the
  * long file, and keep their numbers, notes, comments, tracked changes, pictures and paper. A row comes with its whole table,
- * and a note with the lines its mark is on.
+ * and a note with the lines its mark is on. A line that waits to go is asked for by the name that `read` gives it with
+ * `struck`, and comes struck.
  */
 export async function cut(file: Uint8Array, lines: readonly (string | LineAt)[], options: CutOptions = {}): Promise<Cut | Refused> {
   const { styles = [], beside = false } = (options as CutOptions | null) ?? {};

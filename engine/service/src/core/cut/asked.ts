@@ -3,6 +3,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { StoryScope } from "@agentic-office/types";
 import { mainDocumentPart, partKey } from "../opc/index.ts";
+import type { CountedItem } from "../projection/index.ts";
 import { attr, placesAmong, readDocument } from "../wml/index.ts";
 import { paragraphAt } from "./units.ts";
 
@@ -10,6 +11,8 @@ import { paragraphAt } from "./units.ts";
 export interface Asked {
   readonly scope: StoryScope;
   readonly el: number;
+  /** What it counts in its list, where it waits to go: a list counts it no more. */
+  readonly item?: CountedItem;
 }
 /** `part`: the body's, where it is left out. */
 export type AskedBy = { readonly part?: string | undefined } & ({ readonly para: string } | { readonly at: number });

@@ -1,12 +1,12 @@
 import { matchText } from "@agentic-office/contracts/marks";
-import { giveWay } from "@agentic-office/contracts/turns";
+import { giveWay, inTurns } from "@agentic-office/contracts/turns";
 import { factsOf, openedFile } from "./file.ts";
 import type { Laid, Layout } from "./layout.ts";
 import { chartsOn } from "./objects/charts.ts";
 import { picturesOn } from "./objects/pictures.ts";
 import { styleOn } from "./objects/styles.ts";
 import { linesOf } from "./session.ts";
-import { struckLines, type Struck } from "./struck.ts";
+import { struckSteps, type Struck } from "./struck.ts";
 import type { ReadOptions, Refused, WordLine, WordReading } from "./types.ts";
 
 /** Lines of the caller's own: what is held of the file stays as it is, whatever is done with them. */
@@ -37,8 +37,9 @@ function given(layout: Layout, shown: readonly Laid[]): WordLine[] {
 }
 
 /** The lines with those that wait to go, each at its place. `shown`: what is given of `lines`. */
-function withStruck({ lines: all }: Layout, lines: readonly Laid[], shown: readonly WordLine[], { standing, behind }: Struck, isAsked: (l: Laid) => boolean): WordLine[] {
+function withStruck({ lines: all }: Layout, lines: readonly Laid[], shown: readonly WordLine[], { standing, lines: waiting }: Struck, isAsked: (l: Laid) => boolean): WordLine[] {
   const own = new Map(lines.map((l, k) => [l, shown[k]] as const));
+  const behind = Map.groupBy(waiting, (s) => s.after);
   return [null, ...all].flatMap((l) => {
     const line = l === null ? undefined : own.get(l);
     const some = (behind.get(l) ?? []).filter((s) => isAsked(s.line));
@@ -61,6 +62,6 @@ export async function readWord(file: Uint8Array, { part, find, struck }: ReadOpt
   await giveWay();
   const shown = given(layout, lines);
   await giveWay();
-  const waiting = struck === true ? await struckLines(opened.file) : null;
+  const waiting = struck === true ? await inTurns(struckSteps(layout)) : null;
   return { ok: true, format: "word", lines: waiting === null ? shown : withStruck(layout, lines, shown, waiting, isAsked), facts: factsOf(layout) };
 }

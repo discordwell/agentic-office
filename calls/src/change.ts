@@ -5,9 +5,10 @@ import { giveWay } from "@agentic-office/contracts/turns";
 import { bindAnchors, viewOf } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, CallId } from "@agentic-office/types";
 import { callUnread } from "./asked.ts";
-import { changesOf, toldChanges, type SaidChange, type Saved } from "./changes.ts";
+import { changesOf, orderOf, toldChanges, type SaidChange, type Saved } from "./changes.ts";
 import { among } from "./compare/beside.ts";
 import { pairsOf } from "./compare/compare.ts";
+import { struckBetween, struckTold } from "./compare/struck.ts";
 import { toldMoves } from "./compare/moves.ts";
 import { numbersBetween, type Numbers } from "./compare/numbers.ts";
 import { contentsBrought, contentsLeft, linesBrought, refreshNotes } from "./contents.ts";
@@ -285,10 +286,16 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
     const old = was.get(l);
     return old === undefined || changes.some((c) => c.line === l.line) ? [] : [{ kind: "format", ...placed(l, old), was: old.text, now: l.text, what, revisions: [], followed: true }];
   });
-  const moves = (some: readonly SaidChange[]): readonly SaidChange[] =>
+  const moved = (some: readonly SaidChange[]): readonly SaidChange[] =>
     ["added", "removed"].every((kind) => some.some((c) => c.kind === kind))
       ? toldMoves(some, pairsOf(before, after, stays))
       : some;
+  // What becomes of a struck line is decided by an edit, and by nothing else that a save does.
+  const moves = (some: readonly SaidChange[]): readonly SaidChange[] => {
+    if (asked === null || asked.decided.length === 0) return moved(some);
+    const nowOf = new Map([...was].map(([now, old]) => [old, now] as const));
+    return struckTold(moved(some), struckBetween(before, after, { was, nowOf }), orderOf(before, after, nowOf), { nowOf }, true);
+  };
   return { ok: true, made: { file: last, changes: among(changes, renumbered, after), moves, notes: note === null || notes.some((n) => n.code === note.code) ? notes : [...notes, note], did: new Set([...done.did, ...made]), stays } };
 }
 
