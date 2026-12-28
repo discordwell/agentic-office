@@ -48,7 +48,8 @@ export async function deckChecks(view: DeckView, deps: DocSessionDeps): Promise<
   return [
     result("package", deckPackageStatements(view.base, view.state)),
     result("scope", deckScopeStatements(view.base, view.state, named(view))),
-    result("layout", deckLayoutStatements(view.base, view.state, deps.fonts), true),
+    // It fails nothing, and is said in the turn's statement alone.
+    result("layout", deps.policy.unstated === true ? [] : deckLayoutStatements(view.base, view.state, deps.fonts), true),
     result("round_trip", deckRoundTripStatements(view.state, deps.limits)),
   ];
 }

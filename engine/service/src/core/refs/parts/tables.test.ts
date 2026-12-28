@@ -124,8 +124,13 @@ describe("a table's rows", () => {
   });
 
   test("a row inserted at the first data row refuses when the calculated column, read from it, leaves the sheet", async () => {
-    const r = await refusal(tableBook({ calc: "B1*2" }), [insertRows(2)], "would_break_references");
+    const r = await refusal(tableBook({ calc: "B1*2", rows: 1 }), [insertRows(2)], "would_break_references");
     expect(r.readers.map((x) => [x.at, x.formula])).toEqual([["table T", "=B1*2"]]);
+  });
+
+  test("a calculated column that reads the row above reads it still in the rows under one inserted at the first", async () => {
+    const b = await applied(tableBook({ calc: "B1*2" }), [insertRows(2)]);
+    expect([A1(table(b)?.range), /<calculatedColumnFormula>([^<]*)</u.exec(tablePart(b))?.[1]]).toEqual(["A1:D7", "B1*2"]);
   });
 });
 

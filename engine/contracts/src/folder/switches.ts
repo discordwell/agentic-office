@@ -52,4 +52,6 @@ export interface FolderSwitches {
   readonly went?: ReadonlySet<AnchorId>;
   /** The form README.md is asked for in (guide.ts). Absent: all its lines. */
   readonly guide?: GuideForm;
+  /** False: the folder has no README.md, as no one reads its guide where a program holds the folder (calls). */
+  readonly readme?: false;
 }

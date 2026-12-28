@@ -252,10 +252,38 @@ export function scopeOf(g: Grid, taken: readonly RegionShape[]): Scope {
   return { grid: g, rows: g.rows.filter((r) => cells(r).length > 0), cells };
 }
 
-/** Every region shape of a sheet: its tables, then the regions the scan finds around them, top to bottom. */
+/** The columns of a scope in runs, parted by a column with nothing in any of its rows. */
+function bandsOf(s: Scope): Cols[] {
+  const held = new Set(s.rows.flatMap((r) => s.cells(r).map((c) => c.at.col)));
+  const out: { left: number; right: number }[] = [];
+  for (const col of [...held].sort((a, b) => a - b)) {
+    const last = out.at(-1);
+    if (last !== undefined && last.right === col - 1) last.right = col;
+    else out.push({ left: col, right: col });
+  }
+  return out;
+}
+
+/**
+ * Every region shape of a sheet: its tables, then the regions the scan finds around them, top to bottom, then those it
+ * finds in what is left where an empty column parts it: a figure beside a list's headings makes them no less headings.
+ */
 export function regionShapes(g: Grid, tables: readonly TableModel[]): RegionShape[] {
-  const shapes = tables.map(tableShape);
-  let scope = scopeOf(g, shapes);
+  const shapes = scanned(g, tables.map(tableShape));
+  const bands = bandsOf(scopeOf(g, shapes));
+  return bands.length < 2 ? shapes : bands.reduce((found, b) => (b.right > b.left ? scanned(g, found, b) : found), shapes);
+}
+
+/** The shapes and those the scan finds beside them, in the columns of `band` where one is given. */
+function scanned(g: Grid, found: readonly RegionShape[], band: Cols | null = null): RegionShape[] {
+  const shapes = [...found];
+  const left = (): Scope => {
+    const s = scopeOf(g, shapes);
+    if (band === null) return s;
+    const cells = (row: number): readonly CellModel[] => within(s.cells(row), band);
+    return { grid: g, rows: s.rows.filter((r) => cells(r).length > 0), cells };
+  };
+  let scope = left();
   let k = 0;
   while (k < scope.rows.length) {
     const row = scope.rows[k] ?? 0;
@@ -266,7 +294,7 @@ export function regionShapes(g: Grid, tables: readonly TableModel[]): RegionShap
       continue;
     }
     shapes.push(region);
-    scope = scopeOf(g, shapes);
+    scope = left();
     k = scope.rows.findIndex((r) => r > row);
     if (k < 0) break;
   }

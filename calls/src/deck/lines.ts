@@ -3,9 +3,13 @@
 import { breaksOf, matchText } from "@agentic-office/contracts/marks";
 import type { Filed } from "@agentic-office/deck/as-filed";
 import type { FiledLayout } from "@agentic-office/deck/laid-out";
+import { deckThreads } from "@agentic-office/service/core/deck-comments";
+import { diagramPoints } from "@agentic-office/service/core/deck-diagrams";
+import type { PieceModel } from "@agentic-office/service/core/pml";
 import { cellText, chartFigures, oneLine, plainOf, slideLines, type FolderPiece } from "@agentic-office/service/ao/deck";
 import type { Box } from "../types.ts";
-import type { DeckChart, DeckLine } from "./types.ts";
+import { plain } from "./reworded.ts";
+import type { DeckChart, DeckComment, DeckLine } from "./types.ts";
 
 export interface Laid extends DeckLine {
   /** The folder's file it stands in, and its place there, from 0. */
@@ -16,6 +20,8 @@ export interface Laid extends DeckLine {
   readonly brace: string;
   /** The bullet or number a paragraph's text starts with, with the spaces round it; "" for none. */
   readonly mark: string;
+  /** The words of a SmartArt diagram's shape, which stand on no line of the folder: its id in the diagram. */
+  readonly point?: string;
 }
 
 const EMU_IN_POINT = 12_700;
@@ -29,23 +35,62 @@ function chartOf({ doc, pieces }: Filed, p: FolderPiece): DeckChart | null {
   const model = pieces.get(p.anchor);
   const c = p.chart;
   if (c === null || model === undefined) return null;
-  const { data } = c;
-  const readOnly = c.readOnly ?? (data.from === "unreadable" ? data.why : data.from === "linked" ? `its figures stand in another file, ${data.target}` : null);
-  return { type: c.type, title: c.title, ...chartFigures(doc, model), readOnly };
+  const { fixed, ...figures } = chartFigures(doc, model);
+  return { type: c.type, title: c.title, ...figures, readOnly: fixed };
 }
 
 /** The word a chart's or an alt text's line begins with, which names it under its box: `title`, `series "Boats"`. */
 const keyOf = (text: string): string => /^((?:series|label) "(?:[^"\\]|\\.|"(?!:))*"(?: \d+)?|[^:"]+?)(?::|$)/su.exec(text)?.[1] ?? text;
 
 /** A line of the folder that stands for `l` with this text. */
-export const asLine = (l: Laid, text: string): string => {
+export const asLine = (l: Pick<Laid, "pad" | "brace">, text: string): string => {
   const own = text.trimStart();
   return `${l.pad}${" ".repeat(text.length - own.length)}${l.brace}${own}`;
 };
 
+/** The place of the cell whose words show at row r, column c of a table: that cell's own, or the one it is joined to. */
+function shownAt(table: PieceModel["table"], r: number, c: number): readonly [number, number] {
+  while (r > 0 && table?.rows[r]?.cells[c]?.vMerge === true) r--;
+  while (c > 0 && table?.rows[r]?.cells[c]?.hMerge === true) c--;
+  return [r, c];
+}
+
+/** The words in a diagram's shapes as lines under its box. */
+function pointLines({ filed: { doc, pieces } }: FiledLayout, box: Laid): Laid[] {
+  const model = pieces.get(box.line);
+  if (model?.kind !== "smartart") return [];
+  const had = new Set<string>();
+  return diagramPoints(doc, model).map(({ id, level, text }): Laid => {
+    const short = id.replace(/[^0-9a-z]/giu, "").slice(0, 8).toLowerCase();
+    const line = `${box.line}:${had.has(short) ? id : short}`;
+    had.add(short);
+    const mark = " ".repeat(2 * (level - 1));
+    const words = text.replaceAll("↵", "\v");
+    return { ...box, line, kind: "paragraph", under: box.line, box: null, text: `${mark}${words.split("\n").map(plain).join(" ¶ ")}`, words, bullet: null, mark, file: "", at: -1, pad: "", brace: "", point: id };
+  });
+}
+
+/** Each comment by the line it is on: its shape's own, else its slide's. */
+function commentsOn({ filed: { doc, deck } }: FiledLayout, lines: readonly Laid[]): ReadonlyMap<string, readonly DeckComment[]> {
+  const out = new Map<string, DeckComment[]>();
+  const ids = new Set<string>();
+  const boxes = new Map(lines.flatMap((l) => (l.kind === "box" ? [[`${l.slideId} ${l.shape}`, l.line] as const] : [])));
+  const slides = new Map(lines.flatMap((l) => (l.kind === "slide" ? [[l.slideId, l.line] as const] : [])));
+  for (const c of deckThreads(doc, deck)) {
+    const line = c.shapes.toReversed().flatMap((id) => boxes.get(`${c.slide} ${id}`) ?? [])[0] ?? slides.get(c.slide);
+    if (line === undefined || ids.has(c.id)) continue;
+    ids.add(c.id);
+    const { id, author, date, text, settled } = c;
+    const answers = c.answers.map((a) => ({ id: a.id, author: a.author, date: a.date, text: a.text }));
+    out.set(line, [...(out.get(line) ?? []), { id, author, date, text, settled, answers }]);
+  }
+  return out;
+}
+
 /** Every line of the slides' files, in their order. */
-export function linesOf({ base, shown, filed }: FiledLayout): Laid[] {
-  return shown.slides.flatMap((s, i): Laid[] => {
+export function linesOf(layout: FiledLayout): Laid[] {
+  const { base, shown, filed } = layout;
+  const lines = shown.slides.flatMap((s, i): Laid[] => {
     const under = new Map<FolderPiece, FolderPiece>();
     const holds = (p: FolderPiece): void => p.children.forEach((c) => (under.set(c, p), holds(c)));
     s.pieces.forEach(holds);
@@ -73,24 +118,30 @@ export function linesOf({ base, shown, filed }: FiledLayout): Laid[] {
         const chart = chartOf(filed, piece);
         const paras = piece.units.flatMap((u) => u.paragraphs);
         const isWorded = paras.length > 0 || (piece.placeholder !== null && piece.file.element === "sp");
-        return [
-          {
-            ...on,
-            line: piece.anchor,
-            kind: "box",
-            under: under.get(piece)?.anchor ?? null,
-            box: piece.box === null ? null : points(piece.box),
-            text: raw.slice(pad.length + brace.length),
-            words: isWorded ? paras.map((p) => wordsOf(p.text)).join("\n") : null,
-            pad,
-            brace,
-            ...(chart === null ? {} : { chart }),
-          },
-        ];
+        const box: Laid = {
+          ...on,
+          line: piece.anchor,
+          kind: "box",
+          under: under.get(piece)?.anchor ?? null,
+          box: piece.box === null ? null : points(piece.box),
+          // Its words stand under it, and can be changed.
+          text: raw.slice(pad.length + brace.length).replace("kept as is, text not editable here", "kept as is"),
+          words: isWorded ? paras.map((p) => wordsOf(p.text)).join("\n") : null,
+          pad,
+          brace,
+          ...(chart === null ? {} : { chart }),
+        };
+        return [box, ...pointLines(layout, box)];
       }
       const pad = " ".repeat((indents.get(piece) ?? 0) + 2);
       if (row !== undefined) {
-        const cells = row.map((c) => ({ cell: c.anchor, text: cellText(c.text) }));
+        const rows = piece.table ?? [];
+        const r = rows.indexOf(row);
+        const cells = row.map((c, k) => {
+          const [r0, k0] = shownAt(filed.pieces.get(piece.anchor)?.table ?? null, r, k);
+          const to = rows[r0]?.[k0]?.anchor;
+          return { cell: c.anchor, text: cellText(c.text), ...(to === undefined || to === c.anchor ? {} : { joinedTo: to }) };
+        });
         return [{ ...on, line: `${cells[0]?.cell ?? ""}:row`, kind: "row", under: piece.anchor, text: `| ${cells.map((c) => c.text).join(" | ")} |`, cells, pad }];
       }
       const text = raw.slice(pad.length);
@@ -101,4 +152,6 @@ export function linesOf({ base, shown, filed }: FiledLayout): Laid[] {
       return [{ ...on, line: nth === 1 ? key : `${key} ${nth}`, kind: of === "alt" ? "alt" : "chart", under: piece.anchor, text, pad }];
     });
   });
+  const comments = commentsOn(layout, lines);
+  return comments.size === 0 ? lines : lines.map((l) => (comments.has(l.line) ? { ...l, comments: comments.get(l.line) ?? [] } : l));
 }

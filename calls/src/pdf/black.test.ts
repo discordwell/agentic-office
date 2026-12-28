@@ -30,7 +30,7 @@ const FILE = pdf([
       { at: [72, 170], words: "Annual dues are paid by karl wren in May." },
     ],
   },
-  { text: [{ at: [72, 100], words: "Karl" }, { at: [97, 100], words: "Wren keeps the keys with Karl" }, { at: [72, 114], words: "Wren the elder, not with Karl Wrenfield." }] },
+  { text: [{ at: [72, 100], words: "Karl" }, { at: [97, 100], words: "Wren keeps the keys with Karl" }, { at: [72, 114], words: "Wren the elder, not with Karl Wrenner." }] },
 ]);
 
 test("words are blacked out wherever the pages have them, whole words in any letters and over a line's end", async () => {
@@ -38,7 +38,7 @@ test("words are blacked out wherever the pages have them, whole words in any let
   expect(said(r.changes)).toEqual([
     { kind: "blacked_out", was: "The boat of Karl Wren is moored at the north berth.", now: "The boat of is moored at the north berth.", edit: 0 },
     { kind: "blacked_out", was: "Annual dues are paid by karl wren in May.", now: "Annual dues are paid by in May.", edit: 0 },
-    { kind: "blacked_out", was: expect.stringContaining("Karl Wren keeps"), now: expect.stringMatching(/^keeps the keys with the elder, not with Karl Wrenfield\.$/u), edit: 0 },
+    { kind: "blacked_out", was: expect.stringContaining("Karl Wren keeps"), now: expect.stringMatching(/^keeps the keys with the elder, not with Karl Wrenner\.$/u), edit: 0 },
   ]);
   expect(r.written).toBe("whole");
   expect((await texts(r.file)).join(" ")).not.toMatch(/karl wren\b/iu);

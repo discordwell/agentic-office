@@ -2,7 +2,7 @@
 // content controls included, and which of the old file's each of the new one's is. A table of contents' own entries are
 // no text of the document: they are what its headings make them.
 import type { OpenDocument, PageKind } from "@agentic-office/contracts";
-import { words as plainWords } from "../../core/contents/parted.ts";
+import { plainWords } from "../../core/contents/parted.ts";
 import { viewOf, type DocView, type ViewBlock, type ViewText, type WPara } from "../../core/index.ts";
 import { paired, type Pairs } from "./pairs.ts";
 

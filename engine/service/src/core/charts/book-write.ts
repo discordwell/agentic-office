@@ -3,6 +3,7 @@
 // blanks them, and the package saved again. A cell that holds a formula is not overwritten, or, where the caller has it
 // so, takes the number in its place unless that is what it shows already. Formulas that stay are counted again when Excel
 // opens the workbook.
+import type { ChartKeptWhy } from "@agentic-office/contracts";
 import { formatA1, type XfIndex } from "@agentic-office/types";
 import { calcFlagEdit } from "../calc/splice.ts";
 import { replaceParts, savePackage, withoutParts, type PartEdit } from "../opc/index.ts";
@@ -14,7 +15,7 @@ import {
   writeCells,
   type CellChange,
 } from "../sheet-write/index.ts";
-import { tableEdits, type BlockMove } from "./book-tables.ts";
+import { headCells, tableEdits, type BlockMove } from "./book-tables.ts";
 import type { EmbeddedBook } from "./data.ts";
 import { cellPoint, refCells } from "./data.ts";
 
@@ -29,9 +30,9 @@ export interface BookCell {
 
 export type BookWritten =
   | { readonly ok: true; readonly bytes: Uint8Array }
-  | { readonly ok: false; readonly why: string };
+  | { readonly ok: false; readonly kept: ChartKeptWhy; readonly why: string };
 
-const no = (why: string): BookWritten => ({ ok: false, why });
+const no = (why: string, kept: ChartKeptWhy = "workbook"): BookWritten => ({ ok: false, kept, why });
 
 const counts = (book: WorkbookModel): boolean =>
   book.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => c.formula !== null)));
@@ -54,10 +55,11 @@ export function writtenBook(
     if (r === null || at === undefined)
       return no(`${c.ref} names no cell ${c.index + 1} of its workbook`);
     const had = r.sheet.cells.get(at.row, at.col);
-    if (c.value === null && had === undefined) continue;
+    const empty = c.value === null || c.value === "";
     if (had?.formula != null && !over)
       return no(
         `${formatA1({ top: at.row, left: at.col, bottom: at.row, right: at.col }, r.sheet.name)} holds a formula`,
+        "formula",
       );
     const key = `${r.sheet.key}|${at.row}|${at.col}`;
     if (had?.formula != null && cellPoint(had) === c.value) {
@@ -65,16 +67,26 @@ export function writtenBook(
       continue;
     }
     given.set(`${r.sheet.name}|${at.row}|${at.col}`, c.value);
+    if (empty && had === undefined) {
+      changes.delete(key);
+      continue;
+    }
     changes.set(key, {
       at: { sheet: r.sheet.key, row: at.row, col: at.col },
       ...(had === undefined && c.xf !== undefined ? { xf: c.xf as XfIndex } : {}),
       content:
-        c.value === null
+        c.value === null || c.value === ""
           ? { kind: "empty" }
           : typeof c.value === "number"
             ? { kind: "number", n: c.value }
             : { kind: "text", s: c.value },
     });
+  }
+  const heads = headCells(book.model, given, moves);
+  if (typeof heads === "string") return no(heads, "names");
+  for (const { sheet, row, col, name } of heads) {
+    given.set(`${sheet.name}|${row}|${col}`, name);
+    changes.set(`${sheet.key}|${row}|${col}`, { at: { sheet: sheet.key, row, col }, content: { kind: "text", s: name } });
   }
   const strings = new StringTable(book.doc, book.model);
   const edits: PartEdit[] = writeCells(book.doc, book.model, [...changes.values()], strings);

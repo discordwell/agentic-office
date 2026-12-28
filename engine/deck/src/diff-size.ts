@@ -61,7 +61,8 @@ export function sizeChange(
       why: `{${a}} stays ${was}: a deleted size sets none; write \`text N pt\` on its line with the size it should have`,
     });
   if (is === undefined || is === was) return [];
-  if (isEmpty(base) && isEmpty(now)) {
+  // Spaces alone have a size, which the line shows.
+  if (isEmpty(base) && isEmpty(now) && was === undefined) {
     problems.push({ at, why: `{${a}} is empty, and ${nothingToSize(base.label, is)}` });
     return [];
   }

@@ -93,8 +93,9 @@ export function keyedStories(
 ): readonly [ShownStories, ShownStories] | null {
   const b = bindOrNull(before);
   const a = bindOrNull(after);
-  return b === null || a === null ? null : keyedBy(a, [b], () => keyedAnew(b, a));
+  return b === null || a === null ? null : keyedBy(b, [a], () => keyedAnew(b, a));
 }
+/** Kept with the earlier draft: a later one that held those before it would hold every draft there was. */
 const keyedBy = keptWith<readonly [ShownStories, ShownStories]>();
 
 function keyedAnew(b: BoundDoc, a: BoundDoc): readonly [ShownStories, ShownStories] {

@@ -41,6 +41,22 @@ describe("rule 6: totals grow at a region's end", () => {
     expect(partText(b, ITEMS)).toContain('sqref="D2:D7"');
   });
 
+  test.each([
+    ["its own cells", "$D2&gt;100"],
+    ["the row above", "$A2&lt;&gt;$A1"],
+  ])("a conditional format that tests each row by %s does so still where a row goes in under the headings", async (_, formula) => {
+    const tail = `<conditionalFormatting sqref="A2:D6"><cfRule type="expression" priority="1" dxfId="0"><formula>${formula}</formula></cfRule></conditionalFormatting>`;
+    const b = await applied(items({ tail }), [insertRows(2)]);
+    expect(partText(b, ITEMS)).toContain(`sqref="A2:D7"><cfRule type="expression" priority="1" dxfId="0"><formula>${formula}</formula>`);
+  });
+
+  test("a validation that holds each row against the next does so still where rows go in between the first two", async () => {
+    const tail =
+      '<dataValidations count="1"><dataValidation type="custom" sqref="B2:B6"><formula1>B2&lt;=B3</formula1></dataValidation></dataValidations>';
+    const b = await applied(items({ tail }), [insertRows(3, 2)]);
+    expect(partText(b, ITEMS)).toContain('sqref="B2:B8"><formula1>B2&lt;=B3</formula1>');
+  });
+
   test("5. a validation range over the data rows grows", async () => {
     const tail =
       '<dataValidations count="1"><dataValidation type="whole" sqref="B2:B6"><formula1>0</formula1></dataValidation></dataValidations>';

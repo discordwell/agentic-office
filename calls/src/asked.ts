@@ -16,14 +16,16 @@ export function callUnread(edits: unknown, options: unknown): Refusal | null {
   if (now !== undefined && !(now instanceof Date && !Number.isNaN(now.getTime())))
     return refuse("date_unread", "`now` is a Date.");
   for (const [at, e] of edits.entries()) {
+    if (typeof e !== "object" || e === null) return { edit: at, code: "edit_unread", said: "An edit is an object, as { line, text }." };
     const text = textsOf(e).find((t) => UNHELD.test(t));
     if (text !== undefined) return { edit: at, code: "text_unread", said: unheldSaid("The text", text) };
   }
   return null;
 }
 
-/** Every text an edit holds, its rows' and values' too. */
-function textsOf(x: unknown): string[] {
+/** Every text an edit holds, its rows' and values' too, which lie no deeper than a value in a row of an edit. */
+function textsOf(x: unknown, deep = 0): string[] {
   if (typeof x === "string") return [x];
-  return typeof x === "object" && x !== null ? Object.values(x).flatMap(textsOf) : [];
+  return typeof x === "object" && x !== null && deep < DEEPEST ? Object.values(x).flatMap((v) => textsOf(v, deep + 1)) : [];
 }
+const DEEPEST = 4;

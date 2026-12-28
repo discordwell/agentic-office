@@ -317,15 +317,19 @@ function newNotes(base: DocState, draft: DocState): number {
 }
 
 /** Each fill slot's content, by block, name and order: a control's words, whether a merge field or a tag shows. */
-function slotFacts(state: DocState): Map<string, string> {
-  const out = new Map<string, string>();
-  let bound;
+function slotFacts(state: DocState): ReadonlyMap<string, string> {
   try {
-    bound = bindAnchors(viewOf(state.doc), state.anchors);
+    const bound = bindAnchors(viewOf(state.doc), state.anchors);
+    return slotsBy(bound, [], () => slotsBound(bound));
   } catch (error) {
-    if (error instanceof AnchorMapMismatch) return out;
+    if (error instanceof AnchorMapMismatch) return new Map();
     throw error;
   }
+}
+const slotsBy = keptWith<ReadonlyMap<string, string>>();
+
+function slotsBound(bound: BoundDoc): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
   const wdoc = bound.view.wdoc;
   const seen = new Map<string, number>();
   for (const slot of slotsOf(bound)) {
