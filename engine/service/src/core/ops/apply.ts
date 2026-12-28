@@ -296,7 +296,7 @@ export function applyNumbered(
 function applied(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): NumberedOutcome {
   const done = tidied(base, reviewed(base, ops, ctx) ?? written(base, ops, ctx));
   if (!done.outcome.ok || ops.some((o) => o.op.op === "review_revisions")) return done;
-  const out = withPart(done, rangesShown(base.doc, done.outcome.next.doc));
+  const out = withPart(done, rangesShown(base.doc, done.outcome.next.doc, ctx));
   if (!out.outcome.ok) return out;
   const theirs = foreignTaken(base, out.outcome.next, ctx.stamp, out.outcome.effect, ops);
   return theirs === null ? out : refused(theirs.reason, theirs.index);

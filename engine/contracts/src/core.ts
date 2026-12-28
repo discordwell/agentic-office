@@ -233,6 +233,11 @@ export interface DocPolicy {
    */
   readonly dropBlocks?: boolean;
   /**
+   * A comment on words that all go in a tracked deletion stays on them where its paragraph keeps no other, as Word
+   * leaves it. Absent: its range reaches into the next paragraph, for Word shows no comment on deleted words alone.
+   */
+  readonly rangesStay?: true;
+  /**
    * How long one evaluation of a workbook may run, given its standard deadline (CALC_DEADLINES): at open, after a
    * batch, and at the turn's check. Absent: the standard. A host whose command may wait minutes, as the agentic
    * office's save, gives the time it has left.
