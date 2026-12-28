@@ -407,7 +407,8 @@ a slide, `{ slide, layout }` gives it another layout, and `{ move: slide, sectio
 
 `words` are plain. The words that stay keep their bold, their links and their fields, and new ones take the look of those
 they stand for. A chart whose figures cannot be written says why in `chart.readOnly`, and a cell joined to another one
-names that one in `joinedTo`.
+names that one in `joinedTo`. The words in a SmartArt diagram stand under its box, a line for each of its shapes, and
+`{ line, words }` changes them in the diagram and in the picture of it that viewers show.
 
 A comment stands in `comments` on the line of its box or its slide, with its answers:
 

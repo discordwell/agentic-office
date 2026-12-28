@@ -8,7 +8,7 @@ import { PartNotRead } from "../door.ts";
 import { isSigned } from "../file.ts";
 import { faultSaid } from "../said.ts";
 import type { ChangeOptions, Edit, Note, Refusal, Refused } from "../types.ts";
-import { commentsMade } from "./comments.ts";
+import { madeAfterwards } from "./afterwards.ts";
 import { changesOf, type Asked } from "./compare.ts";
 import { written, type Numbered, type Written } from "./edits.ts";
 import { openedDeck, type DeckFile, type LaidDeck } from "./open.ts";
@@ -93,7 +93,7 @@ async function tried({ file, layout, lines, options }: Given, edits: Numbered): 
     base = now.base;
     prev = { again, cut: pass.cut };
   }
-  const remarked = commentsMade(place.written() ?? file.open.bytes, asked, options);
+  const remarked = madeAfterwards(place.written() ?? file.open.bytes, asked, options);
   if (!remarked.ok) return remarked;
   const { bytes, remarks } = remarked;
   if (bytes === file.open.bytes) return { ok: true, made: null, asked: { ...asked, remarks }, notes };

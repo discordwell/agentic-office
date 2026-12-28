@@ -87,7 +87,7 @@ function editsOf(all: readonly Difference[], now: LaidDeck, asked: Asked): (read
       if (by[i]?.length !== 0) return;
       const its = d.was ?? d.now;
       const isBeside = asked.moves.has(edit) && d.kind === "moved" && its?.kind === l.kind && (l.kind === "slide" || (its.slideId === l.slideId && its.under === l.under));
-      const isOn = [d.was, d.now].some((x) => x !== null && x.slideId === l.slideId && (x.line === l.line || x.under === l.line));
+      const isOn = [d.was, d.now].some((x) => x !== null && x.slideId === l.slideId && (x.line === l.line || x.under === l.line || (d.what?.startsWith("column ") === true && x.line === l.under)));
       if (isBeside || isOn) by[i] = [edit];
     });
   return by;

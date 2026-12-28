@@ -74,7 +74,8 @@ export interface DeckLine extends LineBase {
   readonly under: string | null;
   /**
    * The words of a box, a paragraph or the notes as they are read, without marks and bullets: a `\n` between two
-   * paragraphs, a `\v` for a line break within one. `{ line, words }` takes them back. Null for a line that has none of its own, as a table's or a chart's.
+   * paragraphs, a `\v` for a line break within one. `{ line, words }` takes them back. The words in a SmartArt diagram
+   * stand under its box, a line for each of its shapes. Null for a line that has none of its own, as a table's or a chart's.
    */
   readonly words: string | null;
   /** The bullet or the number a paragraph is drawn with; null for none, whatever its words begin with. */

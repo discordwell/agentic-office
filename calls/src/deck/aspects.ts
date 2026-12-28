@@ -53,15 +53,16 @@ const isSame = (a: string, b: string): boolean => a === b || sameKind(a, b) || (
 const saidOf = (fact: string): string => fact.replace(/^layout /u, "on the layout ").replace(/^section /u, "in the section ");
 
 /** The facts that differ, in the older line's order: "text 18 pt → 24 pt", "hidden", "centered taken off"; null for none. */
-export function factsSaid(was: readonly string[], now: readonly string[]): string | null {
+export function factsSaid(old: readonly string[], is: readonly string[]): string | null {
+  // A line may have two facts of one kind, a picture's crop and what is left of it.
+  const [was, now] = [old.filter((f) => !is.includes(f)), is.filter((f) => !old.includes(f))];
   const other = (list: readonly string[], f: string): string | undefined => list.find((x) => isSame(x, f));
   const changed = was.flatMap((f) => {
-    const is = other(now, f);
-    if (is === f) return [];
-    if (is === undefined) return [f === "hidden" ? "shown again" : f.startsWith("section ") ? "in no section" : `${saidOf(f)} taken off`];
-    if (/^(?:layout|section) /u.test(is)) return [saidOf(is)];
+    const its = other(now, f);
+    if (its === undefined) return [f === "hidden" ? "shown again" : f.startsWith("section ") ? "in no section" : `${saidOf(f)} taken off`];
+    if (/^(?:layout|section) /u.test(its)) return [saidOf(its)];
     const first = `${f.split(" ")[0] ?? ""} `;
-    return [`${f} → ${is.startsWith(first) ? is.slice(first.length) : is}`];
+    return [`${f} → ${its.startsWith(first) ? its.slice(first.length) : its}`];
   });
   const all = [...changed, ...now.filter((f) => other(was, f) === undefined).map(saidOf)];
   return all.length === 0 ? null : all.join(", ");

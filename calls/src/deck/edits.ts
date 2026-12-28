@@ -3,6 +3,7 @@
 // text leaves out of a box's place and looks stays as it is. Each line of the files keeps the edit it comes from, since a
 // save answers by line.
 import { kindOf } from "@agentic-office/deck/facts";
+import { matchText } from "@agentic-office/contracts/marks";
 import type { DeckBase } from "@agentic-office/deck/folder";
 import type { DeckCommentOp } from "@agentic-office/service/core/deck-comments";
 import { cellText, holdsBox, isShapeName, newKind, oneLine, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
@@ -54,6 +55,8 @@ export interface Written {
   readonly claims: ReadonlyMap<string, number>;
   /** The columns that edits put in, by the texts of their cells. */
   readonly columns: readonly { readonly edit: number; readonly values: readonly string[] }[];
+  /** Other words for the shapes of diagrams. */
+  readonly diagrams: readonly { readonly edit: number; readonly line: Laid; readonly text: string }[];
   /** What is asked of the deck's comments, in its order. */
   readonly comments: readonly CommentAsk[];
 }
@@ -140,6 +143,7 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
   const columns = new Set<Step>();
   const added: { readonly edit: number; readonly values: readonly string[] }[] = [];
   const comments: CommentAsk[] = [];
+  const diagrams: { readonly edit: number; readonly line: Laid; readonly text: string }[] = [];
   /** The lines whose comments an edit asks something of; `isNew`: it puts one there. */
   const remarked: { readonly on: Laid; readonly isNew: boolean; readonly edit: number }[] = [];
   const threads = new Map(lines.flatMap((l) => (l.comments ?? []).flatMap((c) => [c.id, ...c.answers.map((a) => a.id)].map((id) => [id, { on: l, thread: c.id }] as const))));
@@ -151,7 +155,7 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
     const other = block.flatMap((e) => (e.by ?? []).filter((by) => isOn(e, by)))[0];
     // A comment stays at the slide where its box goes, so one that stands may be answered in the same call.
     const said = remarked.find((r) => block.some((e) => e.laid === r.on) && (r.isNew || block[0]?.laid?.kind === "slide"));
-    if (said !== undefined) throw new Unmade("line_removed", `Edit ${said.edit} asks for a comment on what this one takes out: give one of the two.`);
+    if (said !== undefined) throw new Unmade("line_removed", `Edit ${said.edit} asks something of what this one takes out: give one of the two.`);
     if (other !== undefined) throw new Unmade("line_removed", `Edit ${other.edit} writes on what this one takes out: give one of the two.`);
     entries.splice(from, count);
     if (step.of === undefined) for (const e of block) if (e.laid !== undefined) gone.set(e.laid, step.edit);
@@ -326,6 +330,9 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
       }
     };
 
+    const [name] = ["line", "after", "remove", "move"].flatMap((k) => (k in given ? [(given as Readonly<Record<string, unknown>>)[k]] : []));
+    const shape = typeof name === "string" ? byName.get(name) : undefined;
+    if (shape?.point !== undefined) return inDiagram(shape, given, { lineOf, find, endOf, step, claim });
     if ("line" in given && "text" in given) {
       const l = lineOf(given.line);
       const [first = "", ...more] = linesIn(given.text);
@@ -500,13 +507,27 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
     readonly claim: Claim;
     readonly step: Step;
   }
+  /** Other words in a shape of a diagram, which is all that changes of one here. */
+  const inDiagram = (l: Laid, given: DeckEdit, { lineOf, find, step, claim }: Tools): void => {
+    if (step.of !== undefined) throw new Unmade("diagram_fixed", "The words of a diagram on a slide like another one change in a later call.");
+    const said = "line" in given ? ("words" in given ? given.words : "text" in given ? given.text.trim() : undefined) : undefined;
+    if (said === undefined) throw new Unmade("diagram_fixed", `The line ${l.line} is a shape of a SmartArt diagram: its words change, with \`{ line, words }\`, and no shape comes, goes or moves here.`);
+    if (typeof said !== "string") throw new Unmade("edit_unread", "`words` is a string.");
+    if ("text" in given && matchText(said) !== said.replace(/\\(?=[^\p{L}\p{N}\s])/gu, "")) throw new Unmade("text_unread", "The words of a diagram's shape take no marks and no links here: give them as `words`.");
+    claim(`${lineOf(l.line).line}:words`, `the words of ${l.line}`);
+    const box = byName.get(l.under ?? "");
+    if (box !== undefined) find(box), remarked.push({ on: box, isNew: true, edit: step.edit });
+    const words = "words" in given ? said : matchText(said);
+    if (words !== l.words) diagrams.push({ edit: step.edit, line: l, text: words.replace(/\r\n?/gu, "\n").replaceAll("\v", "↵") });
+  };
   /** A comment put on a slide or a box, or something done with one that is there. */
   const remark = (given: Extract<DeckEdit, { comment: string } | { answer: string } | { settle: string } | { reopen: string } | { uncomment: string }>, { lineOf, find, step, claim }: Tools): void => {
     const { edit } = step;
     if (step.of !== undefined) throw new Unmade("edit_unread", "A slide like another one has no comments yet: a later call puts one on it.");
     if ("text" in given && (typeof given.text !== "string" || given.text.trim() === "")) throw new Unmade("text_empty", "A comment has words: give them as `text`.");
     if ("comment" in given) {
-      const l = lineOf(given.comment);
+      const on = lineOf(given.comment);
+      const l = on.point === undefined ? on : (byName.get(on.under ?? "") ?? on);
       if (l.part === "notes") throw new Unmade("place_unfit", "A comment goes on a slide's own line or on a box of it, and not in its notes.");
       find(l);
       remarked.push({ on: l, isNew: true, edit });
@@ -603,7 +624,7 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
   }
   for (const [l, k] of [...gone, ...[...named].map(([k, l]) => [l, k] as const)]) touched(l, [k]);
   const claims = new Map([...taken].flatMap(([what, by]) => (by.of === undefined ? [[what, by.edit] as const] : [])));
-  return { files, from, on, within, refused, comments, claims, columns: added, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
+  return { files, from, on, within, refused, comments, diagrams, claims, columns: added, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
 }
 
 /** A chart's line with how its series is drawn, `· colour accent1`, where the line typed in its place leaves that out. */

@@ -4,9 +4,11 @@ import { breaksOf, matchText } from "@agentic-office/contracts/marks";
 import type { Filed } from "@agentic-office/deck/as-filed";
 import type { FiledLayout } from "@agentic-office/deck/laid-out";
 import { deckThreads } from "@agentic-office/service/core/deck-comments";
+import { diagramPoints } from "@agentic-office/service/core/deck-diagrams";
 import type { PieceModel } from "@agentic-office/service/core/pml";
 import { cellText, chartFigures, oneLine, plainOf, slideLines, type FolderPiece } from "@agentic-office/service/ao/deck";
 import type { Box } from "../types.ts";
+import { plain } from "./reworded.ts";
 import type { DeckChart, DeckComment, DeckLine } from "./types.ts";
 
 export interface Laid extends DeckLine {
@@ -18,6 +20,8 @@ export interface Laid extends DeckLine {
   readonly brace: string;
   /** The bullet or number a paragraph's text starts with, with the spaces round it; "" for none. */
   readonly mark: string;
+  /** The words of a SmartArt diagram's shape, which stand on no line of the folder: its id in the diagram. */
+  readonly point?: string;
 }
 
 const EMU_IN_POINT = 12_700;
@@ -49,6 +53,21 @@ function shownAt(table: PieceModel["table"], r: number, c: number): readonly [nu
   while (r > 0 && table?.rows[r]?.cells[c]?.vMerge === true) r--;
   while (c > 0 && table?.rows[r]?.cells[c]?.hMerge === true) c--;
   return [r, c];
+}
+
+/** The words in a diagram's shapes as lines under its box. */
+function pointLines({ filed: { doc, pieces } }: FiledLayout, box: Laid): Laid[] {
+  const model = pieces.get(box.line);
+  if (model?.kind !== "smartart") return [];
+  const had = new Set<string>();
+  return diagramPoints(doc, model).map(({ id, level, text }): Laid => {
+    const short = id.replace(/[^0-9a-z]/giu, "").slice(0, 8).toLowerCase();
+    const line = `${box.line}:${had.has(short) ? id : short}`;
+    had.add(short);
+    const mark = " ".repeat(2 * (level - 1));
+    const words = text.replaceAll("↵", "\v");
+    return { ...box, line, kind: "paragraph", under: box.line, box: null, text: `${mark}${words.split("\n").map(plain).join(" ¶ ")}`, words, bullet: null, mark, file: "", at: -1, pad: "", brace: "", point: id };
+  });
 }
 
 /** Each comment by the line it is on: its shape's own, else its slide's. */
@@ -99,20 +118,20 @@ export function linesOf(layout: FiledLayout): Laid[] {
         const chart = chartOf(filed, piece);
         const paras = piece.units.flatMap((u) => u.paragraphs);
         const isWorded = paras.length > 0 || (piece.placeholder !== null && piece.file.element === "sp");
-        return [
-          {
-            ...on,
-            line: piece.anchor,
-            kind: "box",
-            under: under.get(piece)?.anchor ?? null,
-            box: piece.box === null ? null : points(piece.box),
-            text: raw.slice(pad.length + brace.length),
-            words: isWorded ? paras.map((p) => wordsOf(p.text)).join("\n") : null,
-            pad,
-            brace,
-            ...(chart === null ? {} : { chart }),
-          },
-        ];
+        const box: Laid = {
+          ...on,
+          line: piece.anchor,
+          kind: "box",
+          under: under.get(piece)?.anchor ?? null,
+          box: piece.box === null ? null : points(piece.box),
+          // Its words stand under it, and can be changed.
+          text: raw.slice(pad.length + brace.length).replace("kept as is, text not editable here", "kept as is"),
+          words: isWorded ? paras.map((p) => wordsOf(p.text)).join("\n") : null,
+          pad,
+          brace,
+          ...(chart === null ? {} : { chart }),
+        };
+        return [box, ...pointLines(layout, box)];
       }
       const pad = " ".repeat((indents.get(piece) ?? 0) + 2);
       if (row !== undefined) {

@@ -161,3 +161,26 @@ export function commented(): Uint8Array {
   ]);
   return withPart(file, "/ppt/slides/slide1.xml", (xml) => xml.replace("</p:sld>", `<p:extLst><p:ext uri="{6950BFC3-D8DA-4A85-94F7-54DA5524770B}"><p188:commentRel xmlns:p188="${P188}" r:id="rIdC1"/></p:ext></p:extLst></p:sld>`));
 }
+
+/** The harbour's plan with a SmartArt diagram on its first slide: "Spring" with "Tar the hull" under it, and "Autumn". */
+export function diagrammed(): Uint8Array {
+  const DGM = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
+  const DSP = "http://schemas.microsoft.com/office/drawing/2008/diagram";
+  const words = (text: string, look = ""): string => `<a:p><a:r><a:rPr lang="en-GB"${look}/><a:t>${text}</a:t></a:r></a:p>`;
+  const point = (id: string, text: string): string => `<dgm:pt modelId="{${id}}"><dgm:prSet phldrT="[Text]"/><dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/>${words(text)}</dgm:t></dgm:pt>`;
+  const shown = (id: string, of: string): string => `<dgm:pt modelId="{${id}}" type="pres"><dgm:prSet presAssocID="{${of}}" presName="node"/><dgm:spPr/></dgm:pt>`;
+  const link = (id: string, from: string, to: string, at: number, type = ""): string => `<dgm:cxn modelId="{${id}}"${type} srcId="{${from}}" destId="{${to}}" srcOrd="${type === "" ? at : 0}" destOrd="${type === "" ? 0 : at}"/>`;
+  const PRES = ' type="presOf"';
+  const data =
+    `<dgm:dataModel xmlns:dgm="${DGM}" xmlns:a="${A}"><dgm:ptLst><dgm:pt modelId="{D0}" type="doc"/>${point("A1", "Spring")}${point("A2", "Tar the hull")}${point("B1", "Autumn")}${shown("S1", "A1")}${shown("S2", "B1")}</dgm:ptLst>` +
+    `<dgm:cxnLst>${link("L1", "D0", "A1", 0)}${link("L2", "D0", "B1", 1)}${link("L3", "A1", "A2", 0)}${link("L4", "A1", "S1", 0, PRES)}${link("L5", "A2", "S1", 1, PRES)}${link("L6", "B1", "S2", 0, PRES)}</dgm:cxnLst><dgm:bg/><dgm:whole/>` +
+    `<dgm:extLst><a:ext uri="http://schemas.microsoft.com/office/drawing/2008/diagram"><dsp:dataModelExt xmlns:dsp="${DSP}" relId="rIdD2"/></a:ext></dgm:extLst></dgm:dataModel>`;
+  const shape = (id: string, paras: string): string => `<dsp:sp modelId="{${id}}"><dsp:spPr/><dsp:txBody><a:bodyPr/><a:lstStyle/>${paras}</dsp:txBody></dsp:sp>`;
+  const drawing = `<dsp:drawing xmlns:dsp="${DSP}" xmlns:a="${A}"><dsp:spTree>${shape("S1", words("Spring", ' sz="2400" b="1"') + words("Tar the hull", ' sz="1600"'))}${shape("S2", words("Autumn", ' sz="2400" b="1"'))}</dsp:spTree></dsp:drawing>`;
+  const file = withParts(harbour(), [
+    { part: "/ppt/diagrams/data1.xml", xml: data, type: "application/vnd.openxmlformats-officedocument.drawingml.diagramData+xml", of: "/ppt/slides/slide1.xml", rel: "diagramData", id: "rIdD1" },
+    { part: "/ppt/diagrams/drawing1.xml", xml: drawing, type: "application/vnd.ms-office.drawingml.diagramDrawing+xml", of: "/ppt/slides/slide1.xml", rel: "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing", id: "rIdD2" },
+  ]);
+  const frame = `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="40" name="Seasons"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="914400" y="4572000"/><a:ext cx="4572000" cy="1371600"/></p:xfrm><a:graphic><a:graphicData uri="${DGM}"><dgm:relIds xmlns:dgm="${DGM}" xmlns:r="${RELS}" r:dm="rIdD1"/></a:graphicData></a:graphic></p:graphicFrame>`;
+  return withPart(file, "/ppt/slides/slide1.xml", (xml) => xml.replace("</p:spTree>", `${frame}</p:spTree>`));
+}
