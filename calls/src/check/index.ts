@@ -6,6 +6,7 @@ import { formatOf } from "../by-format.ts";
 import { readDeck } from "../deck/read.ts";
 import { openedFile } from "../file.ts";
 import type { Format, Refused } from "../types.ts";
+import { foundSince } from "./against.ts";
 import { bookHolds } from "./book.ts";
 import { deckHolds } from "./deck.ts";
 import { pdfHolds } from "./pdf.ts";
@@ -48,7 +49,8 @@ export async function holdsOf(file: Uint8Array): Promise<{ readonly ok: true; re
 
 /** What the file holds beside what its reader sees, as data and without advice. Nothing is changed. */
 export async function check(file: Uint8Array, { against }: CheckOptions = {}): Promise<Checked | Refused> {
-  if (against !== undefined) return { ok: false, refused: [{ edit: null, code: "not_served", said: "This version does not hold a file against an earlier one yet: leave `against` out." }] };
   const held = await holdsOf(file);
-  return held.ok ? { ...held, found: [] } : held;
+  if (!held.ok || against === undefined) return held.ok ? { ...held, found: [] } : held;
+  const found = await foundSince(file, held.format, against);
+  return "ok" in found ? found : { ...held, found };
 }

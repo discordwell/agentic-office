@@ -4,7 +4,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import { beforeChanges, cut, deckLines, lostInBooks, lostInMerge, sharedStart, wordLines, wordRead, type BookDraft, type Draft, type Finding, type LostChange } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { modelOf } from "@agentic-office/service/folder/xlsx";
-import { readOf } from "./deck-shown.ts";
+import { readDeckOf } from "@agentic-office/service/ao/found";
 import { bytesOf, kindOf } from "./kinds.ts";
 
 /** So many drafts are read; and a file of two drafts needs these and the one they started from, but for Word files, which may hold that themselves. */
@@ -15,7 +15,7 @@ const ALL_NAMED = 6;
 const NAMED = 3;
 
 const inDeck = (path: string): Draft["parts"] => {
-  const read = readOf(bytesOf(path));
+  const read = readDeckOf(bytesOf(path));
   return typeof read === "string" ? [] : deckLines.parts(read);
 };
 const wordParts = (doc: OpenDocument): Draft["parts"] => wordLines.parts(wordRead(doc));

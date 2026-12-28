@@ -9,7 +9,7 @@ import { deckPlacesOf } from "../deck/left-untrue.ts";
 import { plainLine } from "../deck/plain-line.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
-import { chartAlts, chartTold, DECK_RULES, type Finder, notSummed, offTotalsInDeck, once, type StillFault, unread } from "@agentic-office/service/ao/found";
+import { chartAlts, chartTold, DECK_RULES, type Finder, notSummed, offTotalsInDeck, once, readDeckOf, type StillFault, unread } from "@agentic-office/service/ao/found";
 import { givenLike } from "./copy-of.ts";
 import { isEmptyPlace, leftToFill } from "./deck-empty-places.ts";
 import { hanging } from "./deck-hanging.ts";
@@ -19,7 +19,7 @@ import { tableFoot } from "./deck-low-rows.ts";
 import { besideDrawing } from "./deck-narrow-clone.ts";
 import { oldPreview } from "./deck-old-preview.ts";
 import { deckSaid as faultSaid, type Named } from "./deck-said.ts";
-import { readOf, SHOWN } from "./deck-shown.ts";
+import { SHOWN } from "./deck-shown.ts";
 import { slidesOf } from "./drawn-slide.ts";
 import { bytesOf } from "./kinds.ts";
 import { foundBy, type DeckLook, type Part } from "./parts.ts";
@@ -90,7 +90,7 @@ const FINDERS: readonly Finder<DeckLook>[] = [...DECK_RULES, ...SHOWN, hanging, 
 /** The faults a laid-out deck shows, less the places that it leaves empty as the deck it was, or one that was given, does. */
 function shownFaults(shown: DeckLaid, was: DeckRead | null, toFill: boolean, env: NodeJS.ProcessEnv): Finding[] {
   const given = givenLike("pptx", env).map((path) => () => {
-    const read = readOf(bytesOf(path));
+    const read = readDeckOf(bytesOf(path));
     return typeof read === "string" ? null : read;
   });
   const isMeant = toFill ? isEmptyPlace : leftToFill(shown, [() => was, ...given]);
@@ -112,10 +112,10 @@ const onOneSlide = (fix: string): string => fix.replace(TO_ANOTHER, (_, m: strin
 
 /** The parts of a deck's check. `old`: the deck as it was, null where none is known. */
 export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
-  const opened = readOf(bytes);
+  const opened = readDeckOf(bytes);
   const now = typeof opened === "string" ? opened : (unreadXml(opened.doc) ?? opened);
   if (typeof now === "string") return [() => [unread("PowerPoint", now)], () => [], () => [], () => []];
-  const read = old === null ? null : readOf(old);
+  const read = old === null ? null : readDeckOf(old);
   const was = typeof read === "string" ? null : read;
   const toFill = names !== undefined && toFillIn(names.now);
   const laid = once(async () => {

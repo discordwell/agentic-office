@@ -3,7 +3,7 @@
 // changed places on them are told of here for a joined deck too, of whichever deck they came from.
 import { notesLeft, picturesCrossed, type Finding } from "@agentic-office/service/ao/check";
 import type { Copy } from "./copy-of.ts";
-import { readOf } from "./deck-shown.ts";
+import { readDeckOf } from "@agentic-office/service/ao/found";
 import { bytesOf, kindOf } from "./kinds.ts";
 
 /** So many other decks are read. */
@@ -17,8 +17,8 @@ export function broughtSlides(file: string, from: readonly Copy[], kept: Readonl
   // What it was made from alone, it is held against as it is.
   const others = [...kept].filter(([was, at]) => kindOf(was) === "pptx" && !(from.length === 1 && at === first.path)).slice(0, DECKS);
   if (others.length === 0) return [];
-  const deckAt = (path: string): Exclude<ReturnType<typeof readOf>, string>[] => {
-    const read = readOf(bytesOf(path));
+  const deckAt = (path: string): Exclude<ReturnType<typeof readDeckOf>, string>[] => {
+    const read = readDeckOf(bytesOf(path));
     return typeof read === "string" ? [] : [read];
   };
   const [now] = deckAt(file);
