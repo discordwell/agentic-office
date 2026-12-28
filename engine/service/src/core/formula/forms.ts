@@ -20,6 +20,8 @@ export interface FormulaForm extends Pick<FormulaReading, "parsed" | "functions"
    * over several sheets, which a change of any of them concerns.
    */
   readonly rows: { readonly fixed: number; readonly down: number } | null;
+  /** It names cells or whole columns by their letters, which a change of columns may move. */
+  readonly isByColumn: boolean;
   /** How far the references that move with the cell reach from it; null where a move may turn one's corners round. */
   readonly reach: { readonly up: number; readonly down: number; readonly left: number; readonly right: number } | null;
 }
@@ -189,6 +191,7 @@ export class Forms {
       stored,
       at: { row: at.row, col: at.col },
       rows: t.ok ? rowsNamed(t.tokens, at) : null,
+      isByColumn: !t.ok || t.tokens.list.some((x) => x.kind === "ref" && (x.target.kind === "cell" || x.target.kind === "area" || x.target.kind === "cols")),
       reach: t.ok ? reachOf(t.tokens, at) : null,
     };
     if (t.ok) this.#known.set(key, form);

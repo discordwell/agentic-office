@@ -18,13 +18,17 @@ const lastNamed = (p: CellRows): number =>
     return last;
   });
 
+/** Whether no formula of a piece names cells, or whole columns, by their letters. */
+const isWithoutColumns = (p: CellRows): boolean =>
+  once(p, "without columns", [], () => p.forms !== undefined && [...p.forms.keys()].every((f) => f.parsed && f.rows !== null && !f.isByColumn));
+
 type Lines = Pick<LineChange, "sheet" | "axis" | "at"> & { readonly grow?: Change["grow"] };
 
 /** Whether the changes, one after the other, leave each cell of the piece where it is and each formula as it reads. */
 export const isUnreached = (p: CellRows, sheet: SheetKey, changes: readonly Lines[]): boolean =>
   changes.every((c) => {
+    if (c.axis === "col") return c.sheet !== sheet && isWithoutColumns(p);
     const [bottom, named] = [p.columns?.bottom ?? Infinity, lastNamed(p)];
-    if (c.axis === "col") return c.sheet !== sheet && named === 0;
     // A span that ends right above new rows may grow over them (span.ts).
     return (c.sheet !== sheet || bottom < c.at) && named < Math.min(c.at, c.grow?.last ?? Infinity);
   });

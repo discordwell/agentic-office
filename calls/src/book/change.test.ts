@@ -967,3 +967,12 @@ test("a row in the middle of a long list moves every formula, name, rule and fil
   const compared = await compare(file, done.file);
   expect(compared.ok && compared.changes.length).toBe(done.changes.length);
 });
+
+test("a column goes though another sheet adds up whole columns, beside it and over it", async () => {
+  const file = book([
+    { name: "Fees", rows: [["Boat", "Hours", "Fee", "Tax"], ["Ada", 2, 10, 1], ["Bea", 3, 20, 2]] },
+    { name: "Sum", rows: [[{ f: "SUM(Fees!D:D)", v: 3 }, { f: "SUM(Fees!B:C)", v: 35 }]] },
+  ]);
+  const r = await changed(file, [{ remove: "Fees!B:B" }]);
+  expect(partsOf(r.file).get("/xl/worksheets/sheet2.xml")).toMatch(/<f>SUM\(Fees!C:C\)<\/f><v>3<\/v>.*<f>SUM\(Fees!B:B\)<\/f><v>30<\/v>/u);
+});
