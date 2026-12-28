@@ -33,9 +33,9 @@ it.each([
   {
     what: "a refused insert line and the lines under it",
     under: "",
-    end: `${ABOVE}insert 20000 rows after 4\nA5: Mast\nB5: 7\nC5: =B5*B4\n`,
-    held: "insert 20000 rows after 5\nA6: Mast\nB6: 7\nC6: =B6*B5\n",
-    fix: ["20000 rows", "1 row"],
+    end: `${ABOVE}insert 2000000 rows after 4\nA5: Mast\nB5: 7\nC5: =B5*B4\n`,
+    held: "insert 2000000 rows after 5\nA6: Mast\nB6: 7\nC6: =B6*B5\n",
+    fix: ["2000000 rows", "1 row"],
     row: "6 | Mast | 7 | =B6*B5 → 210",
   },
   {

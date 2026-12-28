@@ -85,7 +85,7 @@ function one(
   // A whole save's deletes name the lines of the version it began from, and its own writes may have changed their labels.
   const problem =
     p.insert !== null
-      ? (insertProblem(sheet, c) ?? (plain ? null : partsProblem(p.insert, block, c.index)))
+      ? (insertProblem(sheet, c, ctx.wholeSave === true) ?? (plain ? null : partsProblem(p.insert, block, c.index)))
       : ctx.wholeSave === true
         ? null
         : deleteExpectProblem(book.model, sheet, c, p.expect ?? []);

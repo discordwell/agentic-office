@@ -12,7 +12,8 @@ function dateOf(serial: number, date1904: boolean): string | null {
   // To the second, as a time is kept: 14:30 is no whole part of a day.
   const seconds = Math.round((serial % 1) * 86_400);
   const day = Math.floor(serial) + (seconds === 86_400 ? 1 : 0);
-  if (day < (date1904 ? 0 : 1)) return null;
+  // Excel counts a 29 February 1900 that never was, day 60, and no day past the year 9999.
+  if (day < (date1904 ? 0 : 1) || (!date1904 && day === 60) || day > (date1904 ? 2_957_003 : 2_958_465)) return null;
   // Serial 1 is 1900-01-01 and serial 60 Excel's 29 February 1900, so from serial 61 on a day counts from 1899-12-30.
   const first = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, day < 61 ? 31 : 30);
   const at = new Date(first + day * DAY_MS);

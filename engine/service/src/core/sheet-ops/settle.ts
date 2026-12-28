@@ -72,7 +72,7 @@ export async function settle(
     set: writes.filter((w) => w.content !== undefined).map((w) => w.at),
     rewritten: [...rewritten, ...named],
     named,
-    trustAt: ctx.trustAt,
+    trusted: ctx.trusted,
     baseFlag: ctx.baseFlag,
     calculator: ctx.calculator,
     deadlineMs: ctx.deadlineMs,

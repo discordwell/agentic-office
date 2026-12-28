@@ -9,4 +9,5 @@ export { readWorkbook, type WorkbookRead } from "./read.ts";
 export { NORMAL_EDGE, NORMAL_MARGINS } from "./page-settings.ts";
 export { fitsPages, NO_PRINT } from "./print.ts";
 export { DEFAULT_WIDTH } from "./sheet.ts";
+export { cellsOfRows } from "./store.ts";
 export { transitionalNs } from "./strict.ts";

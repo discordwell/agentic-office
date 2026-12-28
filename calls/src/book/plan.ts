@@ -3,13 +3,14 @@
 // by line.
 import { sheetPath } from "@agentic-office/service/folder/xlsx";
 import { linkGoes, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
-import { translateFormula } from "@agentic-office/service/core/formula";
+import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
+import { dateSerial, freeName, nameWhy } from "@agentic-office/service/core/sheet-ops";
 import { isFilled } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { columnLetters, type Area, type ValueInput } from "@agentic-office/types";
+import { columnLetters, MAX_COLS, MAX_ROWS, parseA1, type Area, type ValueInput } from "@agentic-office/types";
 import type { Refusal } from "../types.ts";
 import { addressOf, cellSaid, cellsSaid, isPlace, placeOf, type Place } from "./address.ts";
-import type { Laid } from "./lines.ts";
+import { bookLines, type Laid } from "./lines.ts";
 import { listsOf, type List } from "./lists.ts";
 import type { InMemory } from "./session.ts";
 import type { BookEdit, BookRow } from "./types.ts";
@@ -25,6 +26,8 @@ export interface Planned {
   readonly refused: readonly Refusal[];
   /** The edit that something the save says a line of a file asked comes from. */
   editOf(from: Pick<From, "file" | "lines" | "gone">): number | undefined;
+  /** Tells it of the files a step made first leaves, in whose lines the save answers from then on. */
+  follow(kept: ReadonlyMap<string, string>): void;
 }
 
 /** Why an edit cannot be read. */
@@ -44,6 +47,8 @@ class FileEdits {
   /** The edit each line comes from: of the file as it is to be, and as it was laid out. Both from 1. */
   readonly now: Map<number, number> = new Map();
   readonly was: Map<number, number> = new Map();
+  /** As it was before a step of the save laid the file out anew. */
+  readonly #before: ReadonlyMap<number, number>[] = [];
 
   constructor(text: string) {
     this.#base = text.replace(/\n$/u, "").split("\n");
@@ -62,6 +67,27 @@ class FileEdits {
 
   after(at: number, edit: number, text: string): void {
     this.#after.set(at, [...(this.#after.get(at) ?? []), ...text.split("\n").map((line) => ({ edit, line }))]);
+  }
+
+  /** The edit a line comes from, by its number now or before a step. */
+  editAt(line: number): number | undefined {
+    return this.now.get(line) ?? this.#before.map((b) => b.get(line)).find((edit) => edit !== undefined) ?? this.was.get(line);
+  }
+
+  /** The lines of another text of the file that are its own by their words, in order. */
+  follow(text: string): void {
+    const own = this.text().split("\n").flatMap((l, k) => {
+      const edit = this.now.get(k + 1);
+      return edit === undefined ? [] : [[l.trim(), edit] as const];
+    });
+    this.#before.unshift(new Map(this.now));
+    this.now.clear();
+    for (const [k, l] of text.split("\n").entries()) {
+      const n = own.findIndex(([words]) => words === l.trim());
+      if (n < 0) continue;
+      this.now.set(k + 1, own[n]?.[1] ?? 0);
+      own.splice(n, 1);
+    }
   }
 
   text(): string {
@@ -89,8 +115,8 @@ const isText = (x: unknown): x is string => typeof x === "string";
 class Plan {
   readonly #model: WorkbookModel;
   readonly #now: InMemory;
-  readonly #lines: ReadonlyMap<string, Laid>;
-  readonly #laid: readonly Laid[];
+  #byName: ReadonlyMap<string, Laid> | null = null;
+  #bySheet: ReadonlyMap<string, Laid> | null = null;
   readonly #files = new Map<string, FileEdits>();
   readonly #from = new Map<Pick<From, "file" | "lines" | "gone">, number>();
   /** The sheets the call renames and adds: by the new name, the one the file has, or null. */
@@ -103,8 +129,6 @@ class Plan {
   constructor(now: InMemory, edits: Numbered) {
     this.#now = now;
     this.#model = now.book.model;
-    this.#laid = now.lines;
-    this.#lines = new Map(now.lines.map((l) => [l.line, l]));
     for (const [, e] of edits) {
       const { renameSheet, to, addSheet } = e as Loose;
       if (isText(renameSheet) && isText(to)) this.#names.set(to.toLowerCase(), renameSheet);
@@ -136,9 +160,35 @@ class Plan {
     return new Map([...this.#files].map(([path, f]) => [path, f.text()]));
   }
 
+  /** The edits of cells in a row or column that another edit takes out. */
+  onRemoved(): Refusal[] {
+    const gone = this.beside.flatMap((e) => (e.kind === "delete" ? [e] : []));
+    if (gone.length === 0) return [];
+    const out = new Map<number, Refusal>();
+    for (const e of this.beside) {
+      const at = e.kind === "set" || e.kind === "note" ? e.at : e.kind === "fill" ? e.range : null;
+      const p = at === null || (e.kind === "set" && e.under !== undefined) ? null : parseA1(at);
+      const edit = this.#from.get(e.from);
+      if (p?.ok !== true || edit === undefined || !("sheet" in e)) continue;
+      const by = gone.find((d) => d.sheet === e.sheet && (d.axis === "rows" ? d.first <= p.range.top && p.range.bottom <= d.last : d.first <= p.range.left && p.range.right <= d.last));
+      if (by === undefined) continue;
+      const line = by.axis === "rows" ? `row ${p.range.top}` : `column ${columnLetters(p.range.left)}`;
+      out.set(edit, { edit, code: "cell_removed", said: `Edit ${this.#from.get(by.from)} takes ${line} of ${e.sheet} out, and ${at} with it: leave one of the two out.` });
+    }
+    return [...out.values()];
+  }
+
+  /** The files as a step made first leaves them hold the same lines at other places. */
+  follow(kept: ReadonlyMap<string, string>): void {
+    for (const [path, text] of kept) {
+      const file = this.#files.get(path);
+      if (file !== undefined) file.follow(text);
+    }
+  }
+
   editOf(from: Pick<From, "file" | "lines" | "gone">): number | undefined {
     const file = this.#files.get(from.file);
-    const by = (at: number): number | undefined => (from.gone === true ? file?.was.get(at) : (file?.now.get(at) ?? file?.was.get(at)));
+    const by = (at: number): number | undefined => (from.gone === true ? file?.was.get(at) : file?.editAt(at));
     return this.#from.get(from) ?? from.lines.map(by).find((edit) => edit !== undefined);
   }
 
@@ -180,9 +230,19 @@ class Plan {
     return { sheet: sheet.name, model: sheet, area };
   }
 
+  /** The lines by their names: laid out only for an edit that names one, as those of a large book take a while. */
+  get #lines(): ReadonlyMap<string, Laid> {
+    return (this.#byName ??= new Map(this.#now.lines.lines.map((l) => [l.line, l])));
+  }
+
+  /** The sheets' own lines. */
+  get #sheets(): ReadonlyMap<string, Laid> {
+    return (this.#bySheet ??= new Map(bookLines(this.#model).map((l) => [l.line, l])));
+  }
+
   /** The line a name stands for, also as an address written another way. */
   #laidLine(name: string): Laid | undefined {
-    const own = this.#lines.get(name);
+    const own = this.#sheets.get(name) ?? this.#lines.get(name);
     if (own !== undefined) return own;
     const m = /^((?:list|note|link|looks|rules|charts):)?(.*)$/su.exec(name);
     const place = placeOf(this.#model, m?.[2] ?? name);
@@ -218,15 +278,19 @@ class Plan {
     // A sheet's number and a cell's address may be left out: the line's name says them.
     const start = own.part === "sheets" ? /^\d+\. /u : own.line === addressOf(own.sheet ?? "", own.key) ? /^\s*[A-Z]+\d+(?::[A-Z]+\d+)?:/iu : null;
     const words = start === null || start.test(text) ? text : `${own.key}${own.part === "sheets" ? "." : ":"} ${text}`;
+    // Protect Workbook leaves a sheet's printing and panes to change, and nothing of what the tabs show.
+    const tab = (t: string): string => `${t.replace(/^\d+\. /u, "").split(" · ")[0]}${/ · hidden\b/u.test(t)}`;
+    if (own.part === "sheets" && tab(words) !== tab(own.text)) this.#unlocked();
     this.#file(this.#path(own)).write(own.at, this.#edit, words);
   }
 
   #after(name: string, text: string): void {
     const own = this.#known(name);
+    if (own.part === "sheets") this.#unlocked();
     // A row's comments and links stand under it, and what goes after the row goes after them.
     let last = own;
     if (own.file === "sheet" && !/^(?:note|link|list):/u.test(own.line))
-      for (const l of this.#laid)
+      for (const l of this.#now.lines.lines)
         if (l.file === "sheet" && l.sheet === own.sheet && l.at === last.at + 1 && /^(?:note|link):/u.test(l.line)) last = l;
     this.#file(this.#path(own)).after(last.at, this.#edit, text);
   }
@@ -262,7 +326,7 @@ class Plan {
 
   #remove(name: string): void {
     const line = this.#laidLine(name);
-    if (line !== undefined && line.part !== "cells") {
+    if (line !== undefined && line.part !== "cells" && line.part !== "sheets") {
       const own = this.#known(name);
       return this.#file(this.#path(own)).write(own.at, this.#edit, null);
     }
@@ -276,7 +340,11 @@ class Plan {
     }
     const list = /^list:(.*)$/su.exec(name)?.[1];
     const { sheet, area, whole } = this.#place(list ?? name);
-    if (area === null) return this.#known(sheet.name) && this.#file("book.md").write(this.#known(sheet.name).at, this.#edit, null);
+    if (area === null) {
+      this.#unlocked();
+      const used = sheet.used === null ? "" : cellsSaid(sheet.used);
+      return void this.beside.push({ kind: "tab", item: { delete: sheet.name, expect: used }, from: this.#fromHere(sheet.name, `${sheet.name} removed`) });
+    }
     const from = this.#fromHere(sheet.name, `${cellsSaid(area)} removed`);
     if (whole === "rows" || list !== undefined) return void this.beside.push({ kind: "delete", sheet: sheet.name, axis: "rows", first: area.top, last: area.bottom, from });
     if (whole === "cols") return void this.beside.push({ kind: "delete", sheet: sheet.name, axis: "cols", first: area.left, last: area.right, from });
@@ -288,12 +356,24 @@ class Plan {
 
   #set(sheet: string, row: number, col: number, value: ValueInput, from: From, under?: number): void {
     const at = cellSaid(row, col);
+    const merge = under === undefined ? this.#mergeOver(sheet, row, col) : undefined;
+    // An empty value for a cell that shows nothing of its own asks for nothing.
+    if (merge !== undefined && value === null) return;
+    if (merge !== undefined)
+      throw new Unread("in_merged_cell", `${addressOf(sheet, at)} is under the merged cells ${cellsSaid(merge)}, which show what ${cellSaid(merge.top, merge.left)} holds: write that cell, or one outside them.`);
     const key = `${sheet.toLowerCase()}!${at}`;
     const had = this.#cells.get(key);
     if (had !== undefined && under === undefined) throw new Unread("cell_twice", `Edit ${had} writes ${addressOf(sheet, at)} already: give each cell one edit.`);
     this.#cells.set(key, this.#edit);
     const departure = !(typeof value === "string" && value.startsWith("="));
     this.beside.push({ kind: "set", sheet, at, value, expect: null, departure, from, ...(under === undefined ? {} : { under: { axis: "rows", after: under } }) });
+  }
+
+  /** The merge that covers a cell but for its first one. */
+  #mergeOver(sheet: string, row: number, col: number): Area | undefined {
+    return this.#model.sheets
+      .find((s) => s.name === sheet)
+      ?.merges.find((m) => m.top <= row && row <= m.bottom && m.left <= col && col <= m.right && (row !== m.top || col !== m.left));
   }
 
   #cell(address: string, value: ValueInput): void {
@@ -315,7 +395,9 @@ class Plan {
   }
 
   #fill(address: string, formula: string): void {
-    const { sheet, area } = this.#cellsOn(address);
+    const { sheet, model, area: asked } = this.#cellsOn(address);
+    // Whole columns and rows are filled as far as the sheet holds something.
+    const area = { ...asked, bottom: Math.min(asked.bottom, Math.max(asked.top, asked.bottom === MAX_ROWS ? (model?.used?.bottom ?? 1) : asked.bottom)), right: Math.min(asked.right, Math.max(asked.left, asked.right === MAX_COLS ? (model?.used?.right ?? 1) : asked.right)) };
     const range = cellsSaid(area);
     const from = this.#fromHere(sheet, `${range}: ${formula}`);
     if (!range.includes(":")) return this.#set(sheet, area.top, area.left, formula, from);
@@ -338,6 +420,8 @@ class Plan {
     const all = this.#model.sheets.flatMap((s) => listsOf(this.#model, s));
     const table = all.find((l) => l.table?.toLowerCase() === into.trim().toLowerCase());
     if (table !== undefined) return table;
+    if (this.#names.get(into.trim().toLowerCase()) === null)
+      throw new Unread("list_unknown", `${into} is a sheet this call adds, which holds no list yet: write its headings and rows as { cells: "${addressOf(into.trim(), "A1:B3")}", values }, or add the rows in a call after this one.`);
     const place = this.#place(into);
     const on = all.filter((l) => l.at === place.sheet);
     const { area } = place;
@@ -379,10 +463,14 @@ class Plan {
     const values = this.#byColumn(list, rows);
     if (values.length === 0) return;
     const { at, last, left, right } = list;
+    const lists = listsOf(this.#model, at).filter((l) => l.left !== left && (l.header ?? l.first) <= last + 1 && (list.header ?? list.first) <= l.last);
+    const besideList = (row: number): boolean => row > last || lists.some((l) => l.first <= row && row <= l.last);
     const filled = (own: boolean, row: number): boolean => at.cells.row(row).some((c) => isFilled(c) && (c.at.col >= left && c.at.col <= right) === own);
-    // A row put in is one of the whole sheet: it would part a list that goes on beside this one, whose own rows then go
-    // into the empty ones under its last.
-    if (!filled(false, last) || !filled(false, last + 1)) return this.#insert(list, last, values);
+    this.#filterOver(list, values.length);
+    // A row put in is one of the whole sheet: it would part a list that goes on beside this one, and take the formulas of
+    // one that ends higher. Rows of a list with others in its rows go into the empty ones under its last.
+    const beside = at.cells.rowNumbers().some((row) => row >= list.first && row <= last + 1 && filled(false, row) && besideList(row));
+    if (!beside) return this.#insert(list, last, values);
     const next = at.cells.rowNumbers().find((row) => row > last && filled(true, row));
     if (next !== undefined && next - last <= values.length)
       throw new Unread("list_beside", `${addressOf(at.name, list.cells)} has ${next - last - 1} empty rows under it, and a row put in would part the list beside it, which goes on there: write the rows where there is room, as { cells, values }.`);
@@ -390,8 +478,22 @@ class Plan {
     for (const [n, row] of values.entries()) for (const [col, value] of row) this.#set(at.name, last + 1 + n, col, value, from);
     for (let col = left; col <= right; col++) {
       const range = cellsSaid({ top: last + 1, bottom: last + values.length, left: col, right: col });
+      const formula = at.cells.get(last, col)?.formula?.stored;
+      if (list.headings[col - left]?.formula != null && formula !== undefined)
+        for (const [n, row] of values.entries()) {
+          const own = row.has(col) ? null : translateFormula(formula, { row: last, col }, { row: last + 1 + n, col });
+          if (own !== null) this.#set(at.name, last + 1 + n, col, `=${shownFormula(own.text)}`, from);
+        }
       this.beside.push({ kind: "look", sheet: at.name, target: { range, like: cellSaid(last, col) }, from });
     }
+  }
+
+  /** The filter buttons over just this list take its new rows in. */
+  #filterOver({ at, header, last, left, right }: List, count: number): void {
+    const on = at.autoFilter;
+    if (on === null || on.top !== header || on.bottom !== last || on.left !== left || on.right !== right) return;
+    const area = { top: on.top, bottom: on.bottom, left: on.left, right: on.right };
+    this.beside.push({ kind: "rule", sheet: at.name, rule: { kind: "filter", from: [area], to: [{ ...area, bottom: last + count }] }, late: true, from: this.#fromHere(at.name, "filter buttons") });
   }
 
   #rowsAfter(rows: readonly BookRow[], after: string): void {
@@ -411,26 +513,64 @@ class Plan {
     const sheet = list.at.name;
     const filled = new Set(list.headings.flatMap((h, k) => (h.formula === null ? [] : [list.left + k])));
     const from = this.#fromHere(sheet, `${rows.length} rows after row ${after}`);
+    const had = this.beside.find((e) => e.kind === "insert" && e.sheet === sheet && e.axis === "rows" && e.after === after);
+    if (had !== undefined)
+      throw new Unread("rows_twice", `Edit ${this.#from.get(had.from)} puts rows in under row ${after} already: give them all in one edit's \`rows\`.`);
     const values = rows.map((row) => Object.fromEntries([...row].filter(([col]) => !filled.has(col)).map(([col, v]) => [columnLetters(col), v])));
     this.beside.push({ kind: "insert", sheet, axis: "rows", after, count: rows.length, values, header: null, formula: null, numberFormat: null, ofList: true, from });
     for (const [n, row] of rows.entries()) for (const [col, v] of row) if (filled.has(col)) this.#set(sheet, after + 1 + n, col, v, from, after);
   }
 
+  /** Refuses what changes the workbook's sheets where Protect Workbook is on. */
+  #unlocked(): void {
+    if (this.#now.locked)
+      throw new Unread("protected_workbook", "Protect Workbook is on, so no sheet is added, renamed, moved or taken out: turn it off in Excel first.");
+  }
+
+  /** Refuses a name no sheet can have, or that this call gives twice. */
+  #named(name: string): void {
+    this.#unlocked();
+    const why = nameWhy(this.#model, name);
+    if (why === null && !/[\n\r]/u.test(name)) return;
+    const said = why === null ? "it holds a line break" : NAME_WHY[why];
+    throw new Unread("sheet_name_invalid", `"${name}" cannot name a sheet, as ${said}: "${freeName(this.#model, name.replace(/[\n\r]+/gu, " "))}" can.`);
+  }
+
   #addSheet(name: string, { after, copyOf, empty }: Loose): void {
-    if (this.#model.sheets.some((s) => s.name.toLowerCase() === name.toLowerCase()))
-      throw new Unread("sheet_there", `The workbook has a sheet ${name} already: give the new one another name.`);
+    this.#named(name);
     const of = isText(copyOf) ? this.#place(copyOf).sheet.name : null;
     const beside = isText(after) ? this.#place(after).sheet.name : (this.#model.sheets.at(-1)?.name ?? "");
+    if (!PLAIN_NAME.test(name)) {
+      const like = of === null ? {} : { like: { of, empty: empty === true } };
+      return void this.beside.push({ kind: "tab", item: { add: name, after: beside }, ...like, from: this.#fromHere(name, `${name} added`) });
+    }
     const line = `${name}${of === null ? "" : ` · copy of ${of}${empty === true ? ", figures empty" : ""}`}`;
     this.#file("book.md").after(this.#known(beside).at, this.#edit, line);
   }
 
   #renameSheet(name: string, to: string): void {
-    const line = this.#known(this.#place(name).sheet.name);
+    const { sheet } = this.#place(name);
+    // Its own name in other capitals is no other sheet's.
+    if (to.toLowerCase() !== sheet.name.toLowerCase()) this.#named(to);
+    else this.#unlocked();
+    const line = this.#known(sheet.name);
+    if (!PLAIN_NAME.test(to) || /[\n\r]/u.test(to))
+      return void this.beside.push({ kind: "tab", item: { rename: sheet.name, to }, from: this.#fromHere(sheet.name, `${sheet.name} renamed to ${to}`) });
     const start = `${line.key}. ${line.line}`;
     this.#file("book.md").write(line.at, this.#edit, `${line.key}. ${to}${line.text.slice(start.length)}`);
   }
 }
+
+/** A name that a sheet's own line holds as it is: its words end at " · ", and a number before it is the line's. */
+const PLAIN_NAME = /^(?!\d+\. )(?!\s)(?!.* · )(?!.*\s$).+$/u;
+const NAME_WHY: Readonly<Record<NonNullable<ReturnType<typeof nameWhy>>, string>> = {
+  empty: "it is empty",
+  too_long: "it is longer than Excel's 31 characters",
+  bad_character: "Excel takes none of : \\ / ? * [ ] in one",
+  apostrophe: "it begins or ends with an apostrophe",
+  reserved: "Excel keeps that name for itself",
+  taken: "the workbook has a sheet of that name",
+};
 
 const saidValue = (v: ValueInput): string => (v === null ? "" : typeof v === "object" ? String(Object.values(v)[0]) : String(v));
 
@@ -440,7 +580,11 @@ function valueGiven(v: unknown, at: string): ValueInput {
   if (typeof v === "string") return v === "" ? null : { text: v };
   if (typeof v === "number" && Number.isFinite(v)) return v;
   const { date, error } = (typeof v === "object" ? v : {}) as Partial<Record<"date" | "error", unknown>>;
-  if (typeof date === "string") return { date: date.trim().replace(" ", "T") };
+  if (typeof date === "string") {
+    const day = date.trim().replace(" ", "T");
+    if (dateSerial(day, false) !== null) return { date: day };
+    throw new Unread("date_unread", `"${date}" for ${at} is no day a workbook holds: write it as "2027-04-03" or "2027-04-03T14:30", with no time zone.`);
+  }
   if (typeof error === "string") throw new Unread("value_unread", `An error, as ${error} for ${at}, is what a formula comes to and cannot be typed: write the formula, as =NA() for #N/A.`);
   const what = v instanceof Date ? `a Date: a day is { date: "${Number.isNaN(v.getTime()) ? "2027-04-03" : v.toISOString().slice(0, 10)}" }, which has no time zone` : `${typeof v === "number" ? String(v) : typeof v}: a value is a number, a string, true or false, null, or a day as { date: "2027-04-03" }`;
   throw new Unread("value_unread", `The value for ${at} is ${what}.`);
@@ -464,5 +608,6 @@ export function planned(now: InMemory, edits: Numbered): Planned {
       if (!(error instanceof Unread)) throw error;
       refused.push({ edit: k, code: error.code, said: error.message });
     }
-  return { files: refused.length > 0 ? new Map() : plan.files(), beside: plan.beside, refused, editOf: (from) => plan.editOf(from) };
+  if (refused.length === 0) refused.push(...plan.onRemoved());
+  return { files: refused.length > 0 ? new Map() : plan.files(), beside: plan.beside, refused, editOf: (from) => plan.editOf(from), follow: (kept) => plan.follow(kept) };
 }

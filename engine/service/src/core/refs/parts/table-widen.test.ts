@@ -41,14 +41,14 @@ describe("rule 6 on an Excel table", () => {
     ]).toEqual(["A1:D8", "A1:D7", `=${AMOUNT}`, "=SUBTOTAL(109,T[Amount])", "=SUM(Data!D2:D7)"]);
   });
 
-  test("a table of low confidence grows nothing, and the receipt notes the range not widened with its call", async () => {
+  test("a table of two rows grows as a longer one does, as the workbook itself says it is a table", async () => {
     const b = await applied(tableBook({ rows: 2, other: sum("2:D3") }), [insertRows(4)]);
     expect([
       ref(b),
       inputAt(b, DATA, "D4"),
       inputAt(b, OTHER, "A1"),
       b.outcome.notes.filter((n) => n.note === "range_not_widened").map((n) => n.range),
-    ]).toEqual(["A1:D3", null, "=SUM(Data!D2:D3)", ["Other!A1"]]);
+    ]).toEqual(["A1:D4", `=${AMOUNT}`, "=SUM(Data!D2:D4)", []]);
   });
 
   test("arm wb-noclass follows Excel's rule: the table, its filter and the sum stay, and nothing fills", async () => {

@@ -13,12 +13,12 @@ import type {
 import type { SheetKey } from "@agentic-office/types";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { writtenOver } from "./branches.ts";
-import { allCells, keyOf, sameValue } from "./cells.ts";
+import { formulaCells, keyOf, sameValue } from "./cells.ts";
 import { bookFacts, formulaFacts } from "./features.ts";
 import { crumbsOf } from "./last-sum.ts";
 import { leftForExcel } from "./left-for-excel.ts";
 import { decideLookups } from "./lookup-order.ts";
-import { NO_EDITS, writeCalcPackage, type PackageEdits } from "./package.ts";
+import { engineFormula, NO_EDITS, writeCalcPackage, type PackageEdits } from "./package.ts";
 import {
   decidePass,
   isArray,
@@ -168,7 +168,7 @@ function finish(
 /** What the texts of a book need read: its facts, the year a date reads in, and the plans read so far. */
 function readingOf(model: WorkbookModel, crumbs: ReadonlySet<string>): BookReading {
   let probing = true;
-  for (const c of allCells(model))
+  for (const c of formulaCells(model))
     if (c.formula?.functions.some((f) => COUNTS_SHEETS.has(f))) probing = false;
   return {
     model,
@@ -182,6 +182,7 @@ function readingOf(model: WorkbookModel, crumbs: ReadonlySet<string>): BookReadi
   };
 }
 
+const NOTHING_ASKED: Ok = { ok: true, ms: 0, values: new Map(), unsupported: new Map(), circular: [] };
 const NOTHING_READ: Omit<Worked, "outcome"> = { texts: [], swaps: new Map(), left: new Set(), crumbed: null };
 const NO_DECISION: PassDecision = {
   swaps: new Map(),
@@ -249,6 +250,8 @@ export async function evaluateBook(
   deadlineMs: number,
 ): Promise<BookEvaluation> {
   const started = performance.now();
+  // The engine reads the whole book, and a book with no formula has nothing for it.
+  if (!formulaCells(model).some(engineFormula)) return { outcome: NOTHING_ASKED, texts: [], left: new Set(), crumbed: null };
   const crumbs = new Set<string>();
   let worked = await evaluated(calculator, doc, model, crumbs, deadlineMs);
   const crumbed = worked.outcome.ok ? worked.outcome.values : null;

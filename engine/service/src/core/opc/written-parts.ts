@@ -6,6 +6,7 @@
 // a new one copied from such a part, as a copied slide's is.
 // A relationship or a content type that parses and is of no namespace, or another's, is as lost to that program as one
 // that does not parse, so it is named here too.
+import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { attribute, attributesOf, childElements, isElement, localName, namespaceOf, prefixOf, resolvePrefix, tagName, tokenAt } from "../xml/access.ts";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
@@ -14,6 +15,8 @@ import { partStops, tablesAlike, type HeldParts, type Stop } from "./excel-stops
 import { entryBytes } from "./inflate.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
 import { partNameOf } from "./part-name.ts";
+import { partXml } from "./package.ts";
+import { openedAs } from "./reopen.ts";
 import { readPart } from "./xml-part.ts";
 import { readZip, type ZipEntry } from "./zip-read.ts";
 
@@ -62,11 +65,15 @@ function unboundName(t: XmlTokens): string | null {
 /** An entry's tokens, or why a program would not read it whole: it does not parse as XML, an entry of a list is lost, or a name in it is. */
 type Read = { readonly t: XmlTokens } | { readonly fault: string };
 
-function readOf(entry: ZipEntry, meter: WorkMeter): Read {
-  const data = entryBytes(entry, DEFAULT_LIMITS, meter);
-  if (!data.ok) return { fault: data.refusal.detail };
+function readOf(entry: ZipEntry, meter: WorkMeter, opened?: OpenDocument): Read {
   const name = partNameOf(entry.name);
-  const read = readPart(name, data.bytes, meter);
+  // What the save was opened as, to be checked, has read the part already.
+  let read = opened === undefined ? undefined : partXml(opened, name);
+  if (read === undefined) {
+    const data = entryBytes(entry, DEFAULT_LIMITS, meter);
+    if (!data.ok) return { fault: data.refusal.detail };
+    read = readPart(name, data.bytes, meter);
+  }
   if (!read.ok) return { fault: read.refusal.detail };
   const t = read.xml.tokens;
   const lost = (LIST.test(entry.name) ? strayEntry(t) : null) ?? unboundName(t);
@@ -74,11 +81,11 @@ function readOf(entry: ZipEntry, meter: WorkMeter): Read {
 }
 
 /** The archive's parts as the rules for workbooks ask for others beside the one at hand, each of those read once. */
-function heldParts(entries: ReadonlyMap<string, ZipEntry>, meter: WorkMeter): HeldParts {
+function heldParts(entries: ReadonlyMap<string, ZipEntry>, meter: WorkMeter, opened?: OpenDocument): HeldParts {
   const read = new Map<string, XmlTokens | null>();
   const tokens = (name: string): XmlTokens | null => {
     const entry = entries.get(name);
-    const r = entry === undefined ? null : readOf(entry, meter);
+    const r = entry === undefined ? null : readOf(entry, meter, opened);
     return r !== null && "t" in r ? r.t : null;
   };
   return {
@@ -128,10 +135,11 @@ export function unreadPart(was: Uint8Array, now: Uint8Array): UnreadPart | null 
     const read = readOf(e, meter);
     return "t" in read ? "" : read.fault;
   };
-  const book = isBook(after) ? heldParts(after, meter) : null;
+  const opened = openedAs(now);
+  const book = isBook(after) ? heldParts(after, meter, opened) : null;
   const stops: Stop[] = [];
   for (const entry of written(before, after)) {
-    const read = readOf(entry, meter);
+    const read = readOf(entry, meter, opened);
     if ("t" in read) {
       if (book !== null) for (const detail of partStops(entry.name, read.t, book)) stops.push({ name: entry.name, detail });
       continue;

@@ -9,14 +9,11 @@ import {
   CONTROL_SHEET_ARM,
   CONTROL_SHEET_VIEW,
   CONTROL_SWITCHES,
-  docRender,
   NO_ATTACHMENTS,
   NO_FONTS,
   NO_PDFIUM,
   NO_PDFJS,
   NO_RENDERER,
-  WORKBOOK_TABLE,
-  withClosing,
   type DocPolicy,
 } from "@agentic-office/contracts";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
@@ -24,18 +21,19 @@ import { SideStore } from "@agentic-office/runtime/ao";
 import { ironCalc, type IronCalc } from "@agentic-office/runtime/calc";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { openSheetSession } from "@agentic-office/service/engine";
+import { linePlaces, type LinePlaces } from "@agentic-office/service/ao/xlsx";
+import type { SheetModel } from "@agentic-office/service/core/sml";
 import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
-import { callRenderer } from "@agentic-office/tools";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
 import { ENTROPY } from "../file.ts";
 import type { OpenFile } from "../open.ts";
 import { MemoryDoor } from "../session.ts";
-import { linesIn, type Laid } from "./lines.ts";
+import { isLocked } from "./facts.ts";
+import { linesBeside, linesOf, type Lines, type Named } from "./lines.ts";
 import { bookIn, type Book } from "./open.ts";
 
 const NAME = "file.xlsx";
-const RENDER = callRenderer("mcp", withClosing([...WORKBOOK_TABLE, docRender], "built"));
 
 let engine: IronCalc | null = null;
 const calculator = (): IronCalc => (engine ??= ironCalc());
@@ -44,13 +42,41 @@ const calculator = (): IronCalc => (engine ??= ironCalc());
 export interface InMemory {
   readonly file: OpenFile;
   readonly book: Book;
+  readonly locked: boolean;
   readonly layout: WorkbookLayout;
-  readonly lines: readonly Laid[];
+  /** Every line, and those beside the cells' and the looks': each laid out as it is asked for, once while the file is held. */
+  readonly lines: Lines;
+  readonly beside: readonly Named[];
+  /** Where a sheet's cells and rows stand among its lines. */
+  placesOn(sheet: SheetModel): LinePlaces;
 }
 
 /** A file's workbook laid out, once for as long as the file is held. */
 export const inMemory = (file: OpenFile, book: Book): InMemory =>
-  file.held("workbook layout", () => ({ file, book, layout: layoutOf(NAME, book), lines: linesIn(file, book).lines }));
+  file.held("workbook layout", (): InMemory => {
+    const layout = layoutOf(NAME, book);
+    const places = new Map<SheetModel, LinePlaces>();
+    return {
+      file,
+      book,
+      locked: isLocked(book),
+      layout,
+      get lines() {
+        return file.held("workbook lines", () => linesOf(layout));
+      },
+      get beside() {
+        return file.held("workbook lines beside", () => linesBeside(book.model));
+      },
+      placesOn(sheet) {
+        const on = places.get(sheet) ?? linePlaces(book.model, sheet);
+        places.set(sheet, on);
+        return on;
+      },
+    };
+  });
+
+/** The longest a timer runs: a call with no limit to its formulas has this one. */
+const LONGEST_MS = 2 ** 31 - 1;
 
 /** A save whose file would not pass ao's own check of it: nothing is given back. */
 export class CheckFailed extends Error {}
@@ -60,7 +86,8 @@ export interface Writing {
   readonly author: string;
   readonly now: Date;
   readonly onlyAsked: boolean;
-  /** The milliseconds the formulas still have. */
+  /** The milliseconds the formulas have, and what is left of them. */
+  readonly limitMs: number;
   readonly left: () => number;
 }
 
@@ -81,7 +108,7 @@ export async function openTurn({ author, now, onlyAsked, left }: Writing, from: 
     pdfArm: () => CONTROL_PDF_ARM,
     maxOpsPerTurn: Number.MAX_SAFE_INTEGER,
     closing: "built",
-    calcDeadlineMs: left,
+    calcDeadlineMs: () => Math.min(left(), LONGEST_MS),
     widenCutText: false,
     onlyAskedLayout: onlyAsked,
     wholeSave: true,
@@ -111,11 +138,10 @@ export async function openTurn({ author, now, onlyAsked, left }: Writing, from: 
   return {
     s,
     file: id,
-    render: RENDER,
     call: () => `change-${++calls}` as CallId,
     async close() {
-      const { documents } = await s.closeTurn("end_of_turn");
-      if (documents.some((d) => d.applied === "failed_checks")) throw new CheckFailed();
+      const { workbooks = [] } = await s.closeTurn("end_of_turn");
+      if (workbooks.some((d) => d.applied === "failed_checks")) throw new CheckFailed();
       const { bytes } = door.now();
       if (bytes === from.file.bytes) return from;
       const opened = bookIn(bytes);

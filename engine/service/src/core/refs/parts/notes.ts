@@ -58,7 +58,10 @@ const zeroLine = (n: number, c: HolderChange): number | null => {
   return l === null ? null : l - 1;
 };
 
-/** x:Anchor's four corners, "col, off, row, off" twice, each line moved; a deleted corner's offset goes to 0. */
+/**
+ * x:Anchor's four corners, "col, off, row, off" twice, each line moved; a deleted corner's offset goes to 0. Null where
+ * none moves, so that the text stays as it is written.
+ */
 function anchorText(text: string, c: HolderChange): string | null {
   const v = text.split(",").map((s) => Number(s.trim()));
   if (v.length !== 8 || v.some((n) => !Number.isInteger(n))) return null;
@@ -71,7 +74,7 @@ function anchorText(text: string, c: HolderChange): string | null {
     out[line] = moved ?? keptLine(n + 1, c) - 1;
     if (moved === null) out[line + 1] = 0;
   }
-  return out.join(", ");
+  return out.every((n, i) => n === v[i]) ? null : out.join(", ");
 }
 
 /** One note shape's splices, or "gone" when a delete takes its cell. */
@@ -85,7 +88,7 @@ function shapeSplices(shape: NoteShape, c: HolderChange): XmlSplice[] | "gone" {
   }
   const box = boxField(shape, "Anchor");
   const text = box === null ? null : anchorText(box.value, c);
-  if (box !== null && text !== null && text !== box.value) out.push({ from: box.from, to: box.to, text });
+  if (box !== null && text !== null) out.push({ from: box.from, to: box.to, text });
   return out;
 }
 

@@ -9,7 +9,7 @@ import { formatA1, type CellAt, type RangeAt, type SheetKey } from "@agentic-off
 import { functionName, type FormulaNode, type FormulaRef, type Tokens } from "../formula/index.ts";
 import type { CellModel, TableModel, WorkbookModel } from "../sml/index.ts";
 import { isCut, writtenOver } from "./branches.ts";
-import { allCells, keyOf } from "./cells.ts";
+import { allCells, formulaCells, keyOf } from "./cells.ts";
 import { formulaFacts, type BookFacts } from "./features.ts";
 import { severalAt, type Takes } from "./lift-engine.ts";
 import { nameOf } from "./named.ts";
@@ -265,7 +265,7 @@ export function reachOf(b: BookReading, outcome: Ok): Reach {
   const holders = holdersOf(b.model, outcome);
   return {
     holders,
-    cells: [...allCells(b.model)].filter((c) => converts(b, c) && meets(c, b, holders)),
+    cells: formulaCells(b.model).filter((c) => converts(b, c) && meets(c, b, holders)),
   };
 }
 

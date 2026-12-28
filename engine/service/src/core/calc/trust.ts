@@ -10,9 +10,11 @@ import {
   type Trust,
   type TrustMap,
 } from "@agentic-office/contracts";
+import type { CellAt } from "@agentic-office/types";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
-import { allCells, keyOf } from "./cells.ts";
+import { formulaCells, keyOf } from "./cells.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
+import { partOfBook } from "./part-of-book.ts";
 import { evaluateBook, stores, type BookEvaluation } from "./readings.ts";
 import { LEFT } from "./rewriting.ts";
 
@@ -76,17 +78,50 @@ export function trustMap(
   const { outcome } = worked;
   const book = bookFacts(model);
   const circular = new Set(outcome.ok ? outcome.circular : []);
-  for (const c of allCells(model)) {
-    if (c.formula === null) continue;
+  for (const c of formulaCells(model)) {
     out.set(keyOf(c.at), outcome.ok ? trustOfCell(c, book, outcome, worked, circular) : "not_checked");
   }
   return out;
 }
 
+/** The check of a file whose formulas are checked when a write reaches them (trustWhenAsked). */
+export const NOT_ASKED: TrustCheck = { trust: new Map(), engine: "", ran: "ran", ms: 0, counts: trustCounts(new Map()) };
+
 export function trustCounts(trust: TrustMap): Record<Trust, number> {
   const counts = Object.fromEntries(TRUST_ORDER.map((t) => [t, 0])) as Record<Trust, number>;
   for (const t of trust.values()) counts[t]++;
   return counts;
+}
+
+/** The trust of `cells` as another draft's addresses name them, `was` being their addresses there; null for a new one. */
+export const askedAt =
+  (ask: TrustAsk, was: (at: CellAt) => CellAt | null): TrustAsk =>
+  async (cells) => {
+    const there = new Map(cells.map((at) => [keyOf(at), was(at)] as const));
+    const of = await ask([...there.values()].filter((at) => at !== null));
+    return (at) => {
+      const old = there.get(keyOf(at)) ?? null;
+      return old === null ? undefined : of(old);
+    };
+  };
+
+/** Says the trust of formula cells once it has worked out what it takes; undefined for a formula the base does not hold. */
+export type TrustAsk = (cells: readonly CellAt[]) => Promise<(at: CellAt) => Trust | undefined>;
+
+/**
+ * The trust of the formulas of `model` that are asked for, each worked out once, from the values the file stores for
+ * the cells it reads.
+ */
+export function trustWhenAsked(doc: OpenDocument, model: WorkbookModel, calculator: Calculator, deadlineMs: () => number): TrustAsk {
+  const known = new Map<string, Trust>();
+  return async (cells) => {
+    const fresh = cells.filter((at) => !known.has(keyOf(at)));
+    if (fresh.length > 0) {
+      const part = partOfBook(model, fresh).model;
+      for (const [key, t] of trustMap(part, await evaluateBook(calculator, doc, part, deadlineMs()))) if (!known.has(key)) known.set(key, t);
+    }
+    return (at) => known.get(keyOf(at));
+  };
 }
 
 /** The check at open: the base worked out under the open deadline. The caller caches it by content hash. */

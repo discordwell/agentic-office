@@ -117,17 +117,21 @@ describe("cells typed right under a list", () => {
 
   it("are named with every range of a formula that reads their rows, and counted by each row's share", async () => {
     const kinds = ["1 | Tree | Kind | Crates", "2 | Quince | a | 4", "3 | Medlar | b | 5", "4 | Damson | a | 6"];
-    expect(await leftOut([...kinds, "E1: a", "F1: =SUMIF(B2:B4,E1,C2:C4)"], typed("5 | Hornbeam | a | 7"))).toEqual([
-      "- Sheet1 row 5 is in no total: F1 totals B2:B4 and C2:C4, which end right above it; to count it, make those B2:B5 and C2:C5",
+    const beside = (range: string): string[] => [...kinds, "E1: a", `F1: =SUMIF(${range})`];
+    expect(await leftOut(beside("B3:B4,E1,C3:C4"), typed("5 | Hornbeam | a | 7"))).toEqual([
+      "- Sheet1 row 5 is in no total: F1 totals B3:B4 and C3:C4, which end right above it; to count it, make those B3:B5 and C3:C5",
     ]);
+    expect(await leftOut(beside("B2:B4,E1,C2:C4"), typed("5 | Hornbeam | a | 7"))).toEqual([]);
     const shares = LIST.map((l, k) => (k === 0 ? `${l} | Share` : `${l} | =B${k + 1}/SUM(B$2:B$4)`));
     expect(await leftOut(shares, typed("A5: Hornbeam", "B5: 7"))).toEqual([]);
   });
 
   it("are named with a lookup that would not find them", async () => {
-    expect(await leftOut([...LIST, "D1: Medlar", "E1: =VLOOKUP(D1,A2:B4,2,FALSE)"], typed("A5: Hornbeam", "B5: 7"))).toEqual([
-      "- Sheet1 row 5 is left out: E1 reads A2:B4, which ends right above it; to take it in, make that A2:B5",
+    const beside = (range: string): string[] => [...LIST, "D1: Medlar", `E1: =VLOOKUP(D1,${range},2,FALSE)`];
+    expect(await leftOut(beside("A3:B4"), typed("A5: Hornbeam", "B5: 7"))).toEqual([
+      "- Sheet1 row 5 is left out: E1 reads A3:B4, which ends right above it; to take it in, make that A3:B5",
     ]);
+    expect(await leftOut(beside("A2:B4"), typed("A5: Hornbeam", "B5: 7"))).toEqual([]);
   });
 });
 

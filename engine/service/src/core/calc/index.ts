@@ -1,7 +1,7 @@
 // core/calc: the calculation package, the trust map, the affected set, value write-back and the receipt's
 // recalculation facts. It calls the Calculator seam and never loads an engine.
 export { affectedSet, graphOf, tableCells } from "./affected.ts";
-export { allCells, cellOfKey, keyOf, sameValue } from "./cells.ts";
+export { allCells, cellOfKey, formulaCells, keyOf, sameValue } from "./cells.ts";
 export { addressOf, shownValue, type Decided, type ValueDecision } from "./facts.ts";
 export { bookFacts, formulaFacts, type BookFacts, type FormulaFacts } from "./features.ts";
 export { engineFormula, writeCalcPackage } from "./package.ts";
@@ -11,4 +11,5 @@ export { calcFlagEdit, rewriteCell, valueEdits, type ValueWrite } from "./splice
 export { childrenOf, inner, literalValue, Places, type CallNode } from "./sources.ts";
 export { staleWorkedOut, type Book, type StaleWorked } from "./stale.ts";
 export { knownForm, unknownIn } from "./unworked.ts";
-export { checkAtOpen, membersOf, trustCounts, trustMap, type TrustCheck } from "./trust.ts";
+export { partOfBook, type PartOfBook } from "./part-of-book.ts";
+export { askedAt, checkAtOpen, membersOf, NOT_ASKED, trustCounts, trustMap, trustWhenAsked, type TrustAsk, type TrustCheck } from "./trust.ts";
