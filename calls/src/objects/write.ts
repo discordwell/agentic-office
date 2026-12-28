@@ -1,5 +1,6 @@
 // The typed edits written: each as operations of the engine on the draft that the save of the text edits left, so that
 // the checks of the file as it is given back see them with the rest.
+import type { Written } from "../edits.ts";
 import type { Layout } from "../layout.ts";
 import type { Session, Writing } from "../session.ts";
 import type { Refusal } from "../types.ts";
@@ -7,6 +8,7 @@ import type { Asked, Bytes } from "./asked.ts";
 import type { AskedChart } from "./chart-asked.ts";
 import { Draft, Unwritten, type Op } from "./draft.ts";
 import { listOp } from "./asked-lists.ts";
+import { writeNotes } from "./foot.ts";
 import type { Beside, Places } from "./place.ts";
 import { writeSections } from "./sections.ts";
 import { makeStyles, writeStyles } from "./styles.ts";
@@ -97,11 +99,13 @@ export const writeObjects = (
   layout: Layout,
   asked: readonly Asked[],
   places: Places,
+  written: Written,
   writing: Writing,
 ): Promise<readonly Refusal[]> =>
   tried(async () => {
     await writeLines(s, draft, asked, places);
     await writeStyles(draft, layout, asked, places);
     await writeSections(draft, layout, asked, places, writing.onlyAsked);
+    await writeNotes(s, draft, asked, written);
     await writeLists(draft, asked, places);
   });

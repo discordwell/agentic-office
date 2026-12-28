@@ -186,7 +186,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
   const asked = texts.length === 0 ? null : all;
   const lines = asked === null ? null : await linesSaved({ s, before }, asked);
   if (lines !== null && "ok" in lines) return lines;
-  const unwritten = await writeObjects(s, typed, before, objects, placesOf(before, edits, all, lines?.report.lines ?? [], lines?.receipts ?? []), writing);
+  const unwritten = await writeObjects(s, typed, before, objects, placesOf(before, edits, all, lines?.report.lines ?? [], lines?.receipts ?? []), all, writing);
   if (unwritten.length > 0) return { ok: false, refused: unwritten };
   if (typed.receipts.length > 0 && things.length > 0) await s.folder.relaid();
   const done = await thingsWritten(s, things, before, asked?.removed ?? new Set(), writing.tracked);

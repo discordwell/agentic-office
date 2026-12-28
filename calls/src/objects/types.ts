@@ -198,4 +198,11 @@ export type ObjectEdit =
    * captions after it count on. It looks as the file's own captions do, else as Word's. `label` left out is that of the
    * file's captions of such things, else "Table" beside a table and "Figure" elsewhere.
    */
-  | (Place & { readonly caption: string; readonly label?: string });
+  | (Place & { readonly caption: string; readonly label?: string })
+  /**
+   * A new footnote whose mark stands after the words `on` of a line of the body as the call's other edits leave it, the
+   * `nth` of them from 1, or after all of its words. Each line of `text` is a paragraph of it, in the notation of a line.
+   */
+  | { readonly footnote: string; readonly text: string; readonly on?: string; readonly nth?: number }
+  /** The same at the end of the document. */
+  | { readonly endnote: string; readonly text: string; readonly on?: string; readonly nth?: number };

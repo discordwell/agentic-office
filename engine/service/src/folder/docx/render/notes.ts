@@ -45,8 +45,8 @@ export function renderNotes(blocks: readonly ProjectedBlock[], ctx: LineContext)
     for (const b of blocks) {
       if (b.scope !== scope || !("text" in b)) continue;
       const first = b.inline[0];
-      if (isNoteRef(first, scope) && first?.t === "atom")
-        notes.push({ mark: atomText(first.token).slice(2, -1), blocks: [] });
+      const token = isNoteRef(first, scope) && first?.t === "atom" ? first.token : b.opens;
+      if (token !== undefined) notes.push({ mark: atomText(token).slice(2, -1), blocks: [] });
       if (notes.length === 0) notes.push({ mark: "0", blocks: [] });
       notes.at(-1)?.blocks.push(b);
     }
@@ -54,7 +54,7 @@ export function renderNotes(blocks: readonly ProjectedBlock[], ctx: LineContext)
     for (const { mark, blocks: own } of notes.sort((a, b) => number(a.mark) - number(b.mark)))
       for (const [k, b] of own.entries()) {
         const meta = factsOf(b, ctx.styleMarks.get(b.anchor) ?? []);
-        const words = k === 0 && mark !== "0" ? b.inline.slice(1) : b.inline;
+        const words = k === 0 && mark !== "0" && b.opens === undefined ? b.inline.slice(1) : b.inline;
         const text = renderMarked(words, ctx.styleMarks.get(b.anchor) ?? []);
         const head = `${meta.length === 0 ? "" : `[${meta.join(" · ")}] `}[^${mark}]${k === 0 && mark !== "0" ? ":" : " "}`;
         const content = minimalEscapes(`${head}${text}`, (c) => JSON.stringify(readNote(c)));
@@ -71,7 +71,7 @@ export function noteCounts(blocks: readonly ProjectedBlock[]): {
   readonly endnotes: number;
 } {
   const first = (scope: StoryScope): number =>
-    blocks.filter((b) => b.scope === scope && "text" in b && isNoteRef(b.inline[0], scope)).length;
+    blocks.filter((b) => b.scope === scope && "text" in b && (isNoteRef(b.inline[0], scope) || b.opens !== undefined)).length;
   return { footnotes: first("fn"), endnotes: first("en") };
 }
 

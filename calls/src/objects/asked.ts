@@ -10,6 +10,7 @@ import { listAsked, type AskedList } from "./asked-lists.ts";
 import { pagesAsked, type AskedPages } from "./asked-pages.ts";
 import { stylesAsked, type AskedStyles } from "./asked-styles.ts";
 import { chartAsked, type AskedChart } from "./chart-asked.ts";
+import { noteAsked, type AskedNote } from "./foot.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
 import { no, only, record, UNHELD, type Given, type Read } from "./unread.ts";
 
@@ -38,6 +39,7 @@ export type Asked =
     }
   | AskedChart
   | AskedList
+  | AskedNote
   | AskedPages
   | AskedStyles;
 
@@ -54,6 +56,8 @@ const READERS: readonly (readonly [string, Reader])[] = [
   ["section", pagesAsked],
   ["contents", listAsked],
   ["caption", listAsked],
+  ["footnote", noteAsked],
+  ["endnote", noteAsked],
 ];
 const readerOf = (edit: unknown): Reader | undefined => READERS.find(([k]) => record(edit)?.[k] !== undefined)?.[1];
 /** Whether an edit is one of these: it is told by the key that names what it is of. */

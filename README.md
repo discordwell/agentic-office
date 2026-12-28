@@ -392,6 +392,19 @@ on opening whether to update the fields and then fills them in, as F9 in the lis
 so. A list that the file has is not made twice. One that no longer shows what it lists is named by a note,
 `contents_left`; `onlyAsked: false` brings it up to date with the edits of a call.
 
+A footnote or an endnote, the first of a file too, is an edit of its own. Its mark goes after the words `on` of the line,
+as the other edits leave them, or after all its words, and Word's numbers count on from it:
+
+```js
+await change(file, [
+  { footnote: line, on: "a day", text: "In *winter*, two." },
+  { endnote: line, text: "Agreed in May." }, // a line of text a paragraph
+], { author: "Ann Teal" });
+```
+
+The words of a note have a line among the file's, "[^1]: In *winter*, two.", and are changed there as any others. A note
+goes when its mark is left out of the line it stands on.
+
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
 beside its edits, such as keeping a caption on the page of its table. A file of another kind answers with the code
