@@ -62,7 +62,7 @@ describe("ao check on the pages of a PDF", () => {
   });
 
   it("names pages on other paper than the rest, and none that were so before or are laid the other way", async () => {
-    const said = "- page 4: it is A4 portrait, where the other pages are Letter portrait. Set it on the paper of the others, with the words still inside the margins.";
+    const said = "- page 4: it is A4 portrait, where the other pages are Letter portrait. Unless it was to keep its own, set it on the paper of the others, with the words still inside the margins.";
     expect(await findings(pages(4, { 4: { paper: "595 842" } }), pages(3))).toEqual([said]);
     expect(await findings(pages(4, { 4: { paper: "595 842" } }))).toEqual([said]);
     expect(await findings(pages(4, { 4: { paper: "595 842" } }), pages(4, { 4: { paper: "595 842" } }))).toEqual([]);
@@ -70,7 +70,7 @@ describe("ao check on the pages of a PDF", () => {
     expect(await findings(pages(4, { 4: { paper: "612 1008" } }))).toEqual([]);
     expect(await findings(pages(3, { 1: { paper: "595 842" }, 2: { paper: "595 842" }, 3: { paper: "595 842" } }), pages(3))).toEqual([]);
     expect(await findings(pages(4, { 4: { paper: "3024 4032" } }), pages(3))).toEqual([
-      "- page 4: it is 42 × 56 in, where the other pages are Letter portrait. Set it on the paper of the others, with the words still inside the margins.",
+      "- page 4: it is 42 × 56 in, where the other pages are Letter portrait. Unless it was to keep its own, set it on the paper of the others, with the words still inside the margins.",
     ]);
   });
 

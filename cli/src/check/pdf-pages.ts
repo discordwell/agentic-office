@@ -144,12 +144,12 @@ function otherPaper(at: PdfLook, before: (p: PageModel) => PageModel | undefined
   const slips = odd.filter((p) => before(p) !== undefined || (own.has(pages.indexOf(p)) && !(OFFICE.test(p.size) && OFFICE.test(main.size))));
   return [...Map.groupBy(slips, (p) => p.size).values()].map((ps): Finding => {
     const on = placesOf(ps.map((p) => pages.indexOf(p) + 1));
-    const [are, it] = ps.length === 1 ? ["it is", "it"] : ["they are", "them"];
+    const [are, it, kept] = ps.length === 1 ? ["it is", "it", "it was to keep its"] : ["they are", "them", "they were to keep their"];
     return {
       key: `paper ${on}`,
       at: on,
       seen: `${are} ${paper(ps[0] ?? main)}, where the other pages are ${paper(main)}`,
-      fix: `Set ${it} on the paper of the others, with the words still inside the margins`,
+      fix: `Unless ${kept} own, set ${it} on the paper of the others, with the words still inside the margins`,
       rank: 3,
     };
   });

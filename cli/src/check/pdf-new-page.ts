@@ -141,7 +141,7 @@ export function unlikeBeside({ was, now }: PdfLook): Finding[] {
     const unlisted = on === null ? [] : [`the contents on page ${on + 1} do not list "${cut(p.set.head?.text ?? "", 40)}"`];
     const plain = off.reduce((n, o) => n + o.plain, 0) >= PLAIN ? off.map((o) => o.says) : [];
     if (plain.length + unlisted.length === 0) return [];
-    const fix = [...(plain.length === 0 ? [] : ["Set it with their measures"]), ...(on === null ? [] : [`write its line in the contents, with page ${sections.numbers.of(p.at) ?? p.at + 1}`])].join(", and ");
+    const fix = [...(plain.length === 0 ? [] : ["unless another look was asked for, set it with their measures"]), ...(on === null ? [] : [`write its line in the contents, with page ${sections.numbers.of(p.at) ?? p.at + 1}`])].join(", and ");
     return [
       {
         key: `unlike beside ${wordsKey(p)}`,

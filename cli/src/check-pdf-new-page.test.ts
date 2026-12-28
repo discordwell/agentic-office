@@ -33,7 +33,7 @@ async function said(listed: readonly string[], put: readonly string[]): Promise<
 
 it("names a new page set with measures of its own that the contents do not list", async () => {
   expect(await said(HEADS, page("Fire", 6, { x: 97, down: 80, foot: 748 }))).toEqual([
-    '- page 6: this new page is not set like the pages beside it: its text starts at 97 pt, theirs 72 pt from the left edge; its heading stands 80 pt, theirs 60 pt from the top; its footer stands 44 pt, theirs 32 pt from the foot; the contents on page 1 do not list "Fire". Set it with their measures, and write its line in the contents, with page 6.',
+    '- page 6: this new page is not set like the pages beside it: its text starts at 97 pt, theirs 72 pt from the left edge; its heading stands 80 pt, theirs 60 pt from the top; its footer stands 44 pt, theirs 32 pt from the foot; the contents on page 1 do not list "Fire". Unless another look was asked for, set it with their measures, and write its line in the contents, with page 6.',
   ]);
 });
 
