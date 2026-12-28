@@ -62,7 +62,7 @@ class Sections {
     const { edit } = a;
     const [first, ...rest] = a.typed.blocks as readonly [NewBlock, ...NewBlock[]];
     const { text = "", marks, fields, links } = first;
-    this.#draft.by.set(anchor, edit);
+    this.#draft.mark(anchor, edit);
     if (text !== "")
       await this.#draft.write([
         { edit, op: { op: "replace_text", anchor, expect: "", replace: text, ...(marks === undefined ? {} : { marks }), ...(fields === undefined ? {} : { fields }) } },

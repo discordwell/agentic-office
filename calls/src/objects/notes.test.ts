@@ -40,6 +40,7 @@ test("a note before another counts first, in a cell too, and an endnote has its 
     "[^e1] Or by crane.",
   ]);
   expect(r.changes.filter((c) => c.followed)).toEqual([]);
+  expect(r.changes[0]).toMatchObject({ edit: 0, edits: [0, 1, 2] });
 });
 
 test("a refusal says how a new note is written, and which of several words is meant", async () => {

@@ -14,7 +14,7 @@ type Pictured = Extract<Asked, { k: "picture" | "new_picture" | "chart" }>;
 /** `by`: the block each edit made. `was`: a line's own in the file given. `lineNow`: the line of the file given back that a block is on. */
 export function objectNotes(
   asked: readonly Asked[],
-  by: ReadonlyMap<AnchorId, number>,
+  by: ReadonlyMap<AnchorId, readonly number[]>,
   before: Layout,
   after: Layout,
   lineNow: (anchor: AnchorId) => Laid | undefined,
@@ -22,7 +22,7 @@ export function objectNotes(
   tracked: boolean,
 ): Told[] {
   const now = (a: Pictured): PictureAt | undefined => {
-    const made = a.k !== "new_picture" ? a.of.anchor : [...by].find(([, edit]) => edit === a.edit)?.[0];
+    const made = a.k !== "new_picture" ? a.of.anchor : [...by].find(([, edits]) => edits.includes(a.edit))?.[0];
     const line = made === undefined ? undefined : lineNow(made);
     const on = line === undefined ? [] : (picturesOn(after).get(line) ?? []);
     // A row's pictures are those of its cells' paragraphs, each of which counts its own.
@@ -52,10 +52,10 @@ export function objectNotes(
 }
 
 /** What a new list of contents does not know, and what a rejection of it leaves. */
-function listNotes(asked: readonly Asked[], by: ReadonlyMap<AnchorId, number>, lineNow: (anchor: AnchorId) => Laid | undefined, tracked: boolean): Told[] {
+function listNotes(asked: readonly Asked[], by: ReadonlyMap<AnchorId, readonly number[]>, lineNow: (anchor: AnchorId) => Laid | undefined, tracked: boolean): Told[] {
   return asked.flatMap((a): Told[] => {
     if (a.k !== "contents") return [];
-    const line = [...by].flatMap(([anchor, edit]) => (edit === a.edit ? (lineNow(anchor)?.line ?? []) : []))[0] ?? null;
+    const line = [...by].flatMap(([anchor, edits]) => (edits.includes(a.edit) ? (lineNow(anchor)?.line ?? []) : []))[0] ?? null;
     const what = "captions" in a.of ? "captions" : "headings";
     return [
       {

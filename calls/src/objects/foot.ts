@@ -57,7 +57,7 @@ export async function writeNotes(s: Session, draft: Draft, asked: readonly Asked
     for (const [k, { text = "", marks }] of a.typed.blocks.entries()) {
       const anchor = made[k];
       if (anchor === undefined) continue;
-      draft.by.set(anchor, a.edit);
+      draft.mark(anchor, a.edit);
       if (marks !== undefined) await draft.write([{ edit: a.edit, op: { op: "replace_text", anchor, expect: STAND_IN, replace: text, marks } }]);
     }
     for (const op of a.typed.formats) {

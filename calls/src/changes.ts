@@ -131,10 +131,11 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   const last = after.end?.line;
   const ofPages = pageEdits(after, typed.pages, lineNow);
   const byPage = new Map([...ofPages].filter(([l]) => l !== last));
-  const byTyped = new Map([...typed.by].flatMap(([a, edit]) => {
+  const byTyped = new Map<Laid, readonly number[]>();
+  for (const [a, some] of typed.by) {
     const l = lineNow(a);
-    return l === undefined ? [] : [[l, edit] as const];
-  }));
+    if (l !== undefined) byTyped.set(l, [...(byTyped.get(l) ?? []), ...some]);
+  }
   const gone = before.lines.filter((l) => !nowOf.has(l));
   for (const l of gone) touch(l, true, undefined);
   for (const l of after.lines) if (!was.has(l)) touch(l, true, undefined);
@@ -162,9 +163,10 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       // A new note's line is written with the line its mark is on, which is all the save says of it.
       const note = old === undefined ? written?.editNew(l.text) : undefined;
       const put = moved.has(l) ? written?.editNew(l.text) : undefined;
-      const edits = [put, old === undefined ? undefined : written?.named.get(old), byTyped.get(l), byPage.get(l), at, note, old === undefined ? undefined : lines.get(old)].filter((x) => x !== undefined);
+      const edits = [put, old === undefined ? undefined : written?.named.get(old), ...(byTyped.get(l) ?? []), byPage.get(l), at, note, old === undefined ? undefined : lines.get(old)].filter((x) => x !== undefined);
       const [edit] = edits;
-      const together = edit === undefined ? undefined : written?.together.get(edit);
+      const all = [...new Set(edits.flatMap((x) => [x, ...(written?.together.get(x) ?? [])]))].sort((a, b) => a - b);
+      const together = all.length < 2 ? undefined : all;
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
       const still =
         !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && !revisions.has(l) &&
