@@ -109,6 +109,8 @@ export function lostValue(base: Layout, theirs: Layout, now: Layout, file: Layou
     const [was, theirsIs, own, is] = [x, y, z, { field }].map((o) => o.field.value);
     if (is === own && (!whole || theirsIs === was)) continue;
     if (is === theirsIs && theirsIs !== was) continue;
+    // Words that both sides wrote in, apart from each other, are the words of both: they are counted with the others.
+    if (field.kind === "words" && whole && theirsIs !== was && own !== was) continue;
     if (![x, y, z].some((o) => met.has(o.line))) return field;
   }
   return null;

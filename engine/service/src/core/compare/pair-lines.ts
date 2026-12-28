@@ -18,6 +18,8 @@ export interface Item {
   readonly id: string | null;
   /** What it read before the tracked changes that only one of the files has, "" for nothing; null where none has any. */
   readonly before: string | null;
+  /** The fields of a form that it holds, by their names in the file, which tell a line whatever somebody filled in. */
+  readonly fields?: string | null;
   /** It is no line of the other file, whatever it reads. */
   readonly alone?: true;
 };
@@ -188,6 +190,7 @@ class Pairing {
       take(this.#alone(a.filter((x) => !found.has(x)), b.filter((y) => !seen.has(y)), key).filter(([x, y]) => fits(x, y)));
     };
     by((x) => (x.id === null ? null : `${x.id} ${x.words}`));
+    by((x) => (x.fields ? `${x.kind} ${x.fields}` : null));
     by(readsAlone);
     by((x) => x.before || null);
     // An id alone tells a line whose words changed: but a program can give one to another line.
@@ -215,7 +218,7 @@ class Pairing {
       }
   }
   /** Whether a line that stands elsewhere is known to be the same one. */
-  #tells = (x: Item): boolean => this.#known.has(x.at) || x.kind === "table" || x.words.length >= TELLING || x.id !== null;
+  #tells = (x: Item): boolean => this.#known.has(x.at) || x.kind === "table" || x.words.length >= TELLING || x.id !== null || Boolean(x.fields);
 
   /** What is left between two lines found, all of one container. */
   #gap(xs: Item[], ys: Item[]): void {

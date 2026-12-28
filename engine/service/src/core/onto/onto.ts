@@ -263,15 +263,20 @@ export function putOnto(asked: OntoAsk): Onto {
   const { gone, changed, settled } = ask.remarks;
   if (placed.size + gone.length + changed.length + settled.length > 0) untracked.add("a comment");
   const remarked = placed.size + gone.length + changed.length + settled.length > 0;
-  if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, untracked: [] };
+  const isTied = docs.now.stories.some((s) => s.named.t.source.includes("<w:dataBinding"));
+  const tied = (doc: OpenDocument): OpenDocument => (isTied ? withData(ask, doc, ask.heads === null) : doc);
+  if (!remarked && [...splices.values()].every((s) => s.length === 0)) {
+    // A program can give a field its value in the data alone.
+    const doc = tied(ask.now);
+    return { ok: true, doc: doc === ask.now ? null : doc, clashes, untracked: [] };
+  }
   const joined = carry.finish(splices);
   const doc = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed);
   if (typeof doc === "string") return { ok: false, why: doc };
   const kept = withoutLostNotes(ask.now, doc);
   if (typeof kept === "string") return { ok: false, why: kept };
   const counted = renumbers ? recounted(ask, kept) : kept;
-  const isTied = docs.now.stories.some((s) => s.named.t.source.includes("<w:dataBinding"));
-  return { ok: true, doc: isTied ? withData(ask, counted, ask.heads === null) : counted, clashes, untracked: ask.stamp === null ? [] : [...untracked] };
+  return { ok: true, doc: tied(counted), clashes, untracked: ask.stamp === null ? [] : [...untracked] };
 }
 
 /** A note that `base` has not, by its words: both sides can have put in the same. */

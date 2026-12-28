@@ -235,7 +235,9 @@ export class Carrying {
         const now =
           x.kind === "para"
             ? this.#id("para", x.value, () => this.#para(x.value))
-            : ["mark", "drawing", "textbox", "control"].includes(x.kind)
+            : x.kind === "control"
+              ? this.#id("control", x.value, () => this.#control(x.value))
+            : ["mark", "drawing", "textbox"].includes(x.kind)
               ? this.#id(x.kind, x.value, () => String(this.next()))
               : x.kind === "bookmark" && name === "w:bookmarkStart"
                 ? (this.#marks.add(x.value), x.value)
@@ -244,6 +246,16 @@ export class Carrying {
       }
     }
     return out;
+  }
+
+  #ownControls: Set<string> | null = null;
+  /** A control's number, which is its field's name: its own where `now` has none of it. */
+  #control(id: string): string {
+    this.#ownControls ??= this.#named(/<w:id\s+w:val="([^"]*)"/gu);
+    let to = id;
+    for (let k = 1; this.#ownControls.has(to); k++) to = String((hash(`${id}/${String(k)}`) % 0x7ffffffe) + 1);
+    this.#ownControls.add(to);
+    return to;
   }
 
   /** The paragraph keeps its id where `now` has none of it, so that a program that shows `theirs` finds it again. */
@@ -379,7 +391,7 @@ export class Carrying {
 
   /** A control that came has the id it had, by which a program finds its field, where none of the file has it any more. */
   #namedControls(texts: Map<PartName, string>): void {
-    const came = [...this.#ids].flatMap(([key, now]) => (key.startsWith("control|") ? [[key.slice("control|".length), now] as const] : []));
+    const came = [...this.#ids].flatMap(([key, now]) => (key.startsWith("control|") && key !== `control|${now}` ? [[key.slice("control|".length), now] as const] : []));
     if (came.length === 0) return;
     const all = this.#sheets.now.stories.map((s) => texts.get(s.part) ?? s.named.t.source);
     const has = new Set(all.flatMap((text) => [...text.matchAll(CONTROL_ID)].map((m) => m[2])));

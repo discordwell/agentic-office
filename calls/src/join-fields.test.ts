@@ -136,3 +136,59 @@ test("a value that neither side gave a field is seen, however the join was made"
   expect(lostValue(open, ticked, open, ticked, { whole: true, met: new Set() })).toBeNull();
   expect(lostValue(open, ticked, open, open, { whole: true, met: new Set(open.lines) })).toBeNull();
 });
+
+test("a line is known by the fields in it, whatever somebody filled in and wherever it went", async () => {
+  const yesNo = (first: boolean, a: number): string => line(control(a, run(first ? "☒" : "☐"), { kind: tick(first) }), " Yes ", control(a + 1, run(first ? "☐" : "☒"), { kind: tick(!first) }), " No");
+  const base = doc(yesNo(false, 11), yesNo(true, 21));
+  const theirs = doc(yesNo(true, 11), yesNo(false, 21));
+  expect((await compared(base, theirs)).changes.map((c) => c.kind)).toEqual(["text", "text"]);
+  const r = await joined({ base, theirs, now: base });
+  expect((await linesOf(r.file)).flatMap((l) => l.fields.map((f) => [f.id, f.value]))).toEqual([["fld:11", true], ["fld:12", false], ["fld:21", false], ["fld:22", true]]);
+  // One side took the line out, the other moved it and filled it in.
+  const who = (words: string): string => line("Swept by ", control(31, run(words), { title: "Who" }));
+  const met = await joined({ base: doc(who("Ada"), line("Beds are dug in March."), line("Paths are swept in May.")), theirs: doc(line("Beds are dug in March."), line("Paths are swept in May.")), now: doc(line("Beds are dug in March."), line("Paths are swept in May."), who("Ben")) });
+  expect(await values(met.file)).toEqual(["Ben"]);
+  expect(met.clashes).toHaveLength(1);
+});
+
+test("two fields for words side by side are two places, and one long answer takes the words of both", async () => {
+  const named = (first: string, last: string): Uint8Array => doc(line("Name: ", control(1, run(first), { title: "First" }), " ", control(2, run(last), { title: "Last" })));
+  const both = await joined({ base: named("Ada", "Finch"), theirs: named("Ben", "Finch"), now: named("Ada", "Moss") });
+  expect([await values(both.file), both.clashes]).toEqual([["Ben", "Moss"], []]);
+  const over = await joined({ base: named("Ada", "Finch"), theirs: named("Ben Karl", "Moss Berg"), now: named("Ada", "Finch") }, { tracked: true });
+  expect(await values(over.file)).toEqual(["Ben Karl", "Moss Berg"]);
+  expect(partOf(over.file).match(/<w:sdt>/gu)).toHaveLength(2);
+  const long = (a: string, b: string): Uint8Array => doc(line(control(1, run(`The ${a} beds by the old north wall are dug and raked each year in ${b}.`), { title: "Answer" })));
+  expect(await values((await joined({ base: long("rose", "March"), theirs: long("iris", "March"), now: long("rose", "April") })).file)).toEqual(["The iris beds by the old north wall are dug and raked each year in April."]);
+});
+
+test("a field that comes has the name it had, and one that is there keeps its own", async () => {
+  const who = (id: number, words: string): string => line("Swept by ", control(id, run(words), { title: "Who" }));
+  const base = doc(who(1, "Ada"));
+  const r = await joined({ base, theirs: doc(who(1, "Ada"), who(7, "Ben")), now: base });
+  expect((await linesOf(r.file)).flatMap((l) => l.fields.map((f) => [f.id, f.value]))).toEqual([["fld:1", "Ada"], ["fld:7", "Ben"]]);
+});
+
+test("a change of a field asked for alone comes where its control stands round the paragraph", async () => {
+  const [base, theirs] = ["Tulip", "Rose"].map((x) => doc(control(1, para(run(x)), { title: "Bed", kind: choices("Tulip", "Rose", "Iris") }))) as [Uint8Array, Uint8Array];
+  const only = (await compared(base, theirs)).changes.map((c) => c.id);
+  expect(await values((await joined({ base, theirs, now: base }, { only })).file)).toEqual(["Rose"]);
+});
+
+test("a control is one whether it stands round its paragraph or in it, as some programs write it", async () => {
+  const at = (inside: boolean, words: string): Uint8Array => doc(inside ? para(control(1, run(words), { title: "Who" })) : control(1, para(run(words)), { title: "Who" }));
+  for (const [theirs, now] of [[at(true, "Ben"), at(false, "Ada")], [at(false, "Ben"), at(true, "Ada")], [at(true, "Ada"), at(false, "Ben")]] as const) {
+    const r = await joined({ base: at(false, "Ada"), theirs, now });
+    expect(await values(r.file)).toEqual(["Ben"]);
+    expect(partOf(r.file).match(/<w:sdt>/gu)).toHaveLength(1);
+  }
+});
+
+test("a short line with a field in it is found again when somebody pressed Enter before it or Backspace", async () => {
+  const [apart, one] = [(on: boolean): Uint8Array => doc(line("The beds are dug by all who live here."), line(box(on), " done")), (on: boolean): Uint8Array => doc(line("The beds are dug by all who live here.", box(on), " done"))];
+  for (const [base, theirs, now] of [[apart(false), apart(true), one(false)], [one(false), one(true), apart(false)]] as const) {
+    const r = await joined({ base, theirs, now });
+    expect(await values(r.file)).toEqual([true]);
+    expect(r.clashes).toEqual([]);
+  }
+});

@@ -1,7 +1,7 @@
 // What a colleague did with Track Changes on, joined by somebody else: it waits under the colleague's name, once.
 import { expect, test } from "vitest";
 import { join, type Edit, type JoinOptions, type WordJoined } from "./index.ts";
-import { changed, decided, named, NOW, texts } from "./testing/calls.ts";
+import { changed, decided, linesOf, named, NOW, texts } from "./testing/calls.ts";
 import { para, partOf, run, table, word } from "./testing/word.ts";
 
 const base = word(
@@ -93,4 +93,16 @@ test("of two words alike the one goes that was struck", async () => {
   const r = await onto(old, theirs, lined(run("Sheds, paths, beds and more beds are dug, raked and watered by May.")), { author: "Dana Finch" });
   expect(await firstLine(r.file)).toBe("Sheds, paths, beds and more are dug, raked and watered by May.");
   expect(r.clashes).toEqual([]);
+});
+
+test("one empty row of several is struck where it stands, and a word cut into two runs is one word", async () => {
+  const old = word(para(run("Offer")) + table([["Bed", "Plant"], ["", ""], ["", ""], ["", ""]]) + para(run("Yours, Dana")));
+  const [, second] = (await linesOf(old)).filter((l) => /^\|\s+\|\s+\|$/u.test(l.text));
+  const theirs = (await changed(old, [{ remove: second?.line ?? "" }], LORNA)).file;
+  const rowsOf = (file: Uint8Array): boolean[] => [...partOf(file).matchAll(/<w:tr[ >].*?<\/w:tr>/gsu)].map(([row]) => /<w:trPr>.*?<w:del\b/su.test(row));
+  const r = await onto(old, theirs, old, { author: "Dana Finch" });
+  expect(rowsOf(r.file)).toEqual(rowsOf(theirs));
+  expect(authorsIn(r.file)).toEqual(["Lorna Reed"]);
+  const [whole, cut] = [lined(run("Bring your gloves.")), lined(by("del", "Bring your glo"), by("del", "ves.").replace('w:id="42"', 'w:id="43"'))];
+  expect(authorsIn((await onto(whole, cut, whole, { author: "Dana Finch" })).file)).toEqual(["Lorna Reed"]);
 });

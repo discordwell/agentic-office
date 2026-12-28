@@ -67,6 +67,8 @@ export interface Known {
   readonly side: string;
   readonly nameOf: ReadonlyMap<number, string>;
   readonly whole: ReadonlySet<string>;
+  /** Those that every version has. */
+  readonly shared: ReadonlySet<string>;
   readonly control: (el: number) => Control;
 }
 const isEmptied = (a: Atom): a is Extract<Atom, { k: "item" }> => a.k === "item" && a.key === "⟦w:sdt⟧";
@@ -107,10 +109,19 @@ export function knownControls(versions: readonly Holds[]): Known[] {
     return new Map(some.map(({ el, is }, k) => [el, names[same === null ? k : (same.get(k) ?? -1)] ?? `new ${is.id === "" ? `~${String(k)}` : is.id}`] as const));
   });
   const whole = new Set(all.flatMap((some, v) => some.flatMap(({ el, is }) => (is.whole ? [named[v]?.get(el) ?? ""] : []))));
-  return versions.map(({ side, control }, v) => ({ side, nameOf: named[v] ?? new Map<number, string>(), whole, control }));
+  const shared = new Set(names.filter((name) => named.every((some) => [...some.values()].includes(name))));
+  return versions.map(({ side, control }, v) => ({ side, nameOf: named[v] ?? new Map<number, string>(), whole, shared, control }));
 }
 /** The name of the control that a wrapper is; undefined for any other. */
 export const nameIn = (known: Known, w: Wrap): string | undefined => (w.name === "w:sdt" ? known.nameOf.get(elementOf(w)) : undefined);
+
+/** The control for words that an atom stands in, where all versions have it: "" for none. */
+export function placeIn(a: Atom, known: Known): string {
+  if (known.shared.size === 0) return "";
+  const name = nameIn(known, a.chain.findLast((w) => w.name === "w:sdt") ?? NO_WRAP);
+  return name !== undefined && known.shared.has(name) ? name : "";
+}
+const NO_WRAP: Wrap = { name: "", open: "", close: "", key: "", rev: null };
 
 /** What a form's field in a line holds, or a text box. */
 export interface Filled {
@@ -231,6 +242,9 @@ export function olderAs(now: string, theirs: string): string {
   };
   return now.replace(BOX, ticked).replace(LIST, chosen);
 }
+/** The names of the fields in some markup, as a line is known by them; "" for none. */
+export const namesIn = (xml: string): string =>
+  !/<w:ffData\b|<w:sdtPr\b/u.test(xml) ? "" : [...xml.matchAll(/<w:sdtPr\b.*?<\/w:sdtPr>|<w:ffData\b.*?<\/w:ffData>/gsu)].map(([x]) => (x.startsWith("<w:ff") ? NAME.exec(x)?.[1] : /<w:id\s+w:val="([^"]*)"/u.exec(x)?.[1]) ?? "").filter((x) => x !== "").join("|");
 /** What the fields in some markup hold that no word of it says. */
 export const heldIn = (xml: string): string =>
   !/<w:ffData\b|<w:sdtPr\b/u.test(xml) ? "" : [...xml.matchAll(/<w:ffData\b.*?<\/w:ffData>|<w14:checked\b[^>]*\/>|<w:showingPlcHdr\b[^>]*\/>/gsu)].map(([x]) => (x.startsWith("<w:ff") ? (olderHeld(x)?.value ?? "") : x.startsWith("<w14:") ? String(/="(?:1|true|on)"/u.test(x)) : "hint")).join("\u0001");

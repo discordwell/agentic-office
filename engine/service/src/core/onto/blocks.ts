@@ -6,12 +6,13 @@ import type { TurnStamp } from "@agentic-office/types";
 import { heaviest, pairLines, type Item } from "../compare/pair-lines.ts";
 import { keyOf, turnsOf, type Turn } from "../compare/look.ts";
 import { canonical } from "../compare/format.ts";
+import type { Wrap } from "../bring/atoms.ts";
 import { relationshipsOf } from "../opc/index.ts";
 import { attr, child, children, otherForm, sectionProps } from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Carrying } from "./carry.ts";
 import { emptied, fitting, type Column } from "./columns.ts";
-import { heldIn, openedAs, sameControls } from "./controls.ts";
+import { heldIn, namesIn, openedAs, sameControls } from "./controls.ts";
 import { DECIDED, mergedParagraph, paragraphLike } from "./paragraph.ts";
 import { decidedIn, elementsOf, insert, patched, propsIn, withProp, type Kind, type Prop } from "./props.ts";
 import type { Side } from "./side.ts";
@@ -74,6 +75,8 @@ interface Kids {
 }
 /** What a pending change did to the end of a paragraph. */
 const MARKED = /^<w:p\b[^>]*>\s*<w:pPr>(?:(?!<\/w:pPr>).)*?<w:rPr>\s*(<w:(?:ins|del|moveFrom|moveTo)\b)/su;
+/** What one did to a row. */
+const MARKED_ROW = /^<w:tr\b[^>]*>\s*(?:<w:tblPrEx\b.*?<\/w:tblPrEx>\s*)?<w:trPr>(?:(?!<\/w:trPr>).)*?(<w:(?:ins|del)\b)/su;
 /** Two new lines at one place are one line, further on in one file, where they share more than this of the longer one's words. */
 const ONE_LINE = 0.6;
 /** So many letters tell that one paragraph holds the end of another. */
@@ -129,7 +132,15 @@ export class Blocks {
 
   #asked(b: number | null, t: number | null, whole: boolean): boolean {
     const { only } = this.#ask;
-    return whole || only === null || (b !== null && only.base.has(b)) || (t !== null && only.theirs.has(t));
+    const has = (some: ReadonlySet<number>, s: Side, el: number): boolean => some.has(el) || (s.n.name[el] === "w:sdt" && some.has(this.#paraIn(s, el)));
+    return whole || only === null || (b !== null && has(only.base, this.#b, b)) || (t !== null && has(only.theirs, this.#t, t));
+  }
+  /** A control round one paragraph has that one's line: its paragraph; the control itself where it holds more. */
+  #paraIn(s: Side, el: number): number {
+    const last = s.n.t.pair[el] ?? el;
+    const paras: number[] = [];
+    for (let i = el; i <= last && paras.length < 2; i++) if (s.n.name[i] === "w:p") paras.push(i);
+    return paras.length === 1 ? (paras[0] ?? el) : el;
   }
   /** Whether a line that only one file has is one that a compare tells: what a program built anew is passed over. */
   #told(side: "base" | "theirs", el: number): boolean {
@@ -161,6 +172,14 @@ export class Blocks {
     const only = (s: Side, some: readonly number[], name: string): number[] => some.filter((el) => s.n.name[el] === name);
     if (out.size === 0 && xs.length === ys.length && only(x, xs, "w:tc").length === xs.length && only(y, ys, "w:tc").length === ys.length) return new Map(xs.map((a, k) => [a, ys[k] as number] as const));
     const [cx, cy] = [only(x, xs, "w:sdt").filter((a) => !out.has(a)), only(y, ys, "w:sdt").filter((b) => ![...out.values()].includes(b))];
+    // A control round one paragraph is one in it to some programs.
+    const names = (s: Side, el: number): string => (this.#paraIn(s, el) === el && s.n.name[el] !== "w:p" ? "" : namesIn(s.source(el)));
+    for (const [p, ps, q, qs] of [[x, cx, y, only(y, ys, "w:p")], [y, cy, x, only(x, xs, "w:p")]] as const)
+      for (const a of ps) {
+        const [name, isX] = [names(p, a), p === x];
+        const b = name === "" || name.includes("|") ? undefined : qs.find((o) => (isX ? ![...out.values()].includes(o) : !out.has(o)) && isAloneIn(q, o) && names(q, o) === name);
+        if (b !== undefined && !(isX ? cy : cx).some((o) => names(q, o) === name)) out.set(isX ? a : b, isX ? b : a);
+      }
     for (const [k, to] of cx.length === 0 || cy.length === 0 ? [] : sameControls(cx.map((el) => x.control(el)), cy.map((el) => y.control(el)))) out.set(cx[to] as number, cy[k] as number);
     const item = (s: Side) => (el: number, at: number): Item => ({
       at,
@@ -170,6 +189,7 @@ export class Blocks {
       of: -1,
       id: attr(s.n, el, "w14", "paraId") ?? null,
       before: null,
+      fields: namesIn(s.source(el)),
     });
     // A paragraph or a row that a pending change strikes whole is no line, and can be one in the other file.
     const some = (p: readonly number[], q: readonly number[], alike = false): void => {
@@ -186,7 +206,20 @@ export class Blocks {
     const now = new Set(out.values());
     some(plainX.filter((a) => !out.has(a)), lineY, true);
     some(lineX, plainY.filter((b) => !now.has(b)), true);
-    return out;
+    return this.#uncrossed(x, xs, y, ys, out);
+  }
+  /** Of blocks that read alike, as empty rows do, each is the one in its place: a struck one among them was not moved. */
+  #uncrossed(x: Side, xs: readonly number[], y: Side, ys: readonly number[], of: Map<number, number>): Map<number, number> {
+    const at = new Map(ys.map((el, k) => [el, k] as const));
+    const order = xs.filter((a) => of.has(a));
+    const place = (a: number): number => at.get(of.get(a) ?? -1) ?? 0;
+    if (order.every((a, k) => k === 0 || place(order[k - 1] as number) < place(a))) return of;
+    const reads = (s: Side, el: number): string => `${s.n.name[el] ?? ""} ${this.#words(s, el, true)}`;
+    for (const some of Map.groupBy(order.filter((a) => reads(x, a) === reads(y, of.get(a) ?? -1)), (a) => reads(x, a)).values()) {
+      const there = some.map((a) => of.get(a) as number).sort((p, q) => (at.get(p) ?? 0) - (at.get(q) ?? 0));
+      some.forEach((a, k) => of.set(a, there[k] as number));
+    }
+    return of;
   }
 
   /**
@@ -222,6 +255,7 @@ export class Blocks {
       taken.add(y);
       toT.set(x, y);
     }
+    this.#uncrossed(this.#b, B, this.#t, T, toT);
   }
 
   /** One container in all three: its blocks made one. `whole`: all that differs in it is asked for. */
@@ -353,6 +387,12 @@ export class Blocks {
       // A line that is there whole is no half of itself.
       return common > 1 && share > ONE_LINE && share > shares(whole)[1];
     };
+    /** Whether a paragraph has all the fields that another had: they tell it however few its words are. */
+    const hasFields = (s: Side, el: number, of: Side, from: number): boolean => {
+      const names = namesIn(of.source(from)).split("|");
+      const there = names[0] === "" ? [] : namesIn(s.source(el)).split("|");
+      return names[0] !== "" && names.every((name) => there.includes(name));
+    };
     const placeIn = (kids: readonly number[]): Map<number, number> => new Map(kids.map((el, k) => [el, k] as const));
     const [atB, atT, atN] = [placeIn(all.B), placeIn(all.T), placeIn(all.N)];
     /** `first` with the paragraphs right after it that hold the end of what `of` reads, and are nothing in `base`. */
@@ -375,6 +415,10 @@ export class Blocks {
         if (!isP(s, next) || from.has(next)) break;
         const words = bare(s, next);
         if (k === (at.get(first) ?? -1) + 1 && rest(s, first, next, x)) return [first, next];
+        if (hasFields(b, x, s, next)) {
+          out.push(next);
+          continue;
+        }
         if (words.length < TELLS || !of.some((text) => text.includes(words)) || bare(s, first).includes(words)) break;
         out.push(next);
       }
@@ -386,7 +430,7 @@ export class Blocks {
       const at = to.get(x);
       if (!isP(b, next) || to.has(next) || at === undefined) return undefined;
       const y = there.get(next);
-      const holds = [bare(b, next), ...(y === undefined ? [] : [bare(other, y)])].some((words) => words.length >= TELLS && often(bare(s, at), words) > often(bare(b, x), words));
+      const holds = hasFields(s, at, b, next) || [bare(b, next), ...(y === undefined ? [] : [bare(other, y)])].some((words) => words.length >= TELLS && often(bare(s, at), words) > often(bare(b, x), words));
       return holds ? next : undefined;
     };
     /** Paragraphs of all three that are one stretch of text. */
@@ -430,7 +474,7 @@ export class Blocks {
       const gT = y2 !== undefined ? [y, y2] : cut(t, all.T, atT, all.fromT, y, [reads, bare(n, z)], x);
       const gN = z2 !== undefined ? [z, z2] : cut(n, all.N, atN, all.fromN, z, [reads, bare(t, y)], x);
       const gB = second === undefined ? [x] : [x, second];
-      if (gB.length + gT.length + gN.length === 3 || (gT.length === gB.length && gT.every((p, k) => bare(t, p) === bare(b, gB[k] as number)))) continue;
+      if (gB.length + gT.length + gN.length === 3 || (gT.length === gB.length && gT.every((p, k) => bare(t, p) === bare(b, gB[k] as number) && heldIn(t.source(p)) === heldIn(b.source(gB[k] as number))))) continue;
       if (gN.some((p, k) => k > 0 && atN.get(p) !== (atN.get(gN[k - 1] as number) ?? -1) + 1)) continue;
       group(gB, gT, gN);
     }
@@ -601,10 +645,11 @@ export class Blocks {
   }
   #fromTheirs: Map<number, number> | null = null;
 
-  /** Whether a pending change put in or struck a paragraph's end in one of the two and not in the other, as Enter in an empty line. */
+  /** Whether a pending change put in or struck a paragraph's end, or a row, in one of the two and not in the other, as Enter in an empty line. */
   #marked(x: number, y: number): boolean {
-    if (this.#b.n.name[x] !== "w:p" || !(this.#ask.revised && this.#asked(x, y, false))) return false;
-    const mark = (s: Side, el: number): string => MARKED.exec(s.source(el))?.[1] ?? "";
+    const name = this.#b.n.name[x];
+    if ((name !== "w:p" && name !== "w:tr") || !(this.#ask.revised && this.#asked(x, y, false))) return false;
+    const mark = (s: Side, el: number): string => (name === "w:p" ? MARKED : MARKED_ROW).exec(s.source(el))?.[1] ?? "";
     return mark(this.#b, x) !== mark(this.#t, y);
   }
   /** Tables of `now` that take other widths of their columns, which each cell says too. */
@@ -629,6 +674,7 @@ export class Blocks {
     if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && !this.#marked(x, y) && !this.#widened.has(n.n.t.parent[z] ?? -1) && lines.base.has(x) && !this.#holds.base.has(x) && !this.#holds.theirs.has(y)) return;
     if (b.source(x) === t.source(y) && b.leads(x) === t.leads(y)) return;
     const whole = this.#asked(x, y, outer);
+    if (new Set([b.n.name[x], t.n.name[y], name]).size > 1) return this.#reframed(x, y, z, whole);
     if (name === "w:p") return this.#paragraph(x, y, z, whole);
     if (name === "w:sdt") {
       return this.#control(x, y, z, whole);
@@ -648,12 +694,7 @@ export class Blocks {
     const pr = (s: Side, el: number): number => child(s.n, el, "w:sdtPr");
     const [cb, ct, cn] = [content(b, x), content(t, y), content(n, z)];
     const [p, q, r] = [b.control(x), t.control(y), n.control(z)];
-    // A control round one paragraph has that one's line.
-    const line = (s: Side, el: number): number => {
-      for (let i = el; i <= (s.n.t.pair[el] ?? el); i++) if (s.n.name[i] === "w:p") return i;
-      return el;
-    };
-    const met = { base: line(b, x), theirs: line(t, y), now: line(n, z) };
+    const met = { base: this.#paraIn(b, x), theirs: this.#paraIn(t, y), now: this.#paraIn(n, z) };
     const kids = (s: Side, c: number): number[] => children(s.n, c).filter((k) => BLOCKS.has(s.n.name[k] ?? ""));
     /** Both sides wrote all of its paragraphs anew, so that nothing of `base` is left to put one's words beside the other's. */
     const isAnew = (): boolean =>
@@ -732,6 +773,23 @@ export class Blocks {
   #within(x: number, y: number): boolean {
     const { only } = this.#ask;
     return only !== null && (within(only.boxes.base, this.#b, x) || within(only.boxes.theirs, this.#t, y));
+  }
+
+  /** A control that stands round its paragraph in one version and in it in another: the paragraphs, with it in both. */
+  #reframed(x: number, y: number, z: number, whole: boolean): void {
+    if (!whole) return;
+    const at = (s: Side, el: number, side: string) => {
+      const p = this.#paraIn(s, el);
+      return { ...s.version(p), ...(p === el ? {} : { round: roundOf(s, el, side) }) };
+    };
+    const [b, t, n] = [this.#b, this.#t, this.#n];
+    const m = mergedParagraph(at(b, x, "b"), at(t, y, "t"), at(n, z, "n"), this.#carry, { ...this.#ask, only: null, box: (p, q, r) => this.#box(p, q, r, true) });
+    const p = this.#paraIn(n, z);
+    if (m.clash) this.clashes.push({ base: this.#paraIn(b, x), theirs: this.#paraIn(t, y), now: p, ...(m.stands === null ? {} : { stands: m.stands }) });
+    for (const what of m.untracked) this.untracked.add(what);
+    if (m.xml !== null) this.splices.push({ ...elementRange(n.n.t, p), text: m.xml });
+    const { from } = elementRange(n.n.t, z);
+    if (m.round !== undefined) this.splices.push({ from, to: n.n.t.start[child(n.n, z, "w:sdtContent") + 1] ?? from, text: m.round });
   }
 
   #paragraph(x: number, y: number, z: number, whole: boolean): void {
@@ -1030,6 +1088,18 @@ export class Blocks {
     return `${open}${withProp("pPr", pPr, { name: "w:sectPr", xml: brought })}${rest}`;
   }
 }
+
+/** Whether a paragraph is one control and nothing beside it. */
+const isAloneIn = (s: Side, p: number): boolean => {
+  const kids = children(s.n, p).filter((k) => !/^w:(?:pPr|bookmarkStart|bookmarkEnd|proofErr)$/u.test(s.n.name[k] ?? ""));
+  return kids.length === 1 && s.n.name[kids[0] ?? -1] === "w:sdt";
+};
+/** A control round a paragraph as a wrapper of its words. */
+const roundOf = (s: Side, sdt: number, side: string): Wrap => {
+  const content = child(s.n, sdt, "w:sdtContent");
+  const { from } = elementRange(s.n.t, sdt);
+  return { name: "w:sdt", open: s.n.t.source.slice(from, s.n.t.start[content + 1] ?? from), close: "</w:sdtContent></w:sdt>", key: `${side}:${String(sdt)}`, rev: null };
+};
 
 /** Whether one of some elements of a version is `el` or stands in it. */
 const within = (some: ReadonlySet<number>, s: Side, el: number): boolean => [...some].some((k) => k >= el && k <= (s.n.t.pair[el] ?? el));

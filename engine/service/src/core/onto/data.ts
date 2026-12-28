@@ -2,7 +2,7 @@
 // as it opens a file, so that words alone would be gone again.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
-import { formFields, textIn, type FormField } from "../fields/find.ts";
+import { formFields, heldFor, textIn, type FormField } from "../fields/find.ts";
 import { emptyPropertyPart, NEW_PROPERTY_PART, partXml, registryEdits, replaceParts } from "../opc/index.ts";
 import { spliceXml, type XmlSplice } from "../xml/index.ts";
 
@@ -16,8 +16,10 @@ export function withData({ base, theirs, now }: Versions, doc: OpenDocument, all
   const [b, t, n] = [base, theirs, now].map((d) => new Map(formFields(d).map((f) => [f.key, f] as const))) as [Map<string, FormField>, Map<string, FormField>, Map<string, FormField>];
   const splices = new Map<PartName, Map<string, readonly XmlSplice[]>>();
   for (const f of formFields(doc)) {
-    const [was, is, own] = [b, t, n].map((some) => some.get(f.key)?.tie?.held);
     const [before, after] = [b.get(f.key), t.get(f.key)];
+    const [was, own] = [before?.tie?.held, n.get(f.key)?.tie?.held];
+    // A program can lose the way to the data, and has the words alone.
+    const is = after?.tie?.held ?? (after !== undefined && before !== undefined && textIn(after) !== textIn(before) ? heldFor(f, textIn(after), after.day ?? undefined) : undefined);
     if (f.tie === null || was === undefined || is === undefined || before === undefined || after === undefined || was === is || is === f.tie.held) continue;
     const isTheirs = textIn(before) === textIn(after) ? all && own === was : textIn(f) === textIn(after);
     if (!isTheirs) continue;

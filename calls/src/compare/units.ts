@@ -26,6 +26,8 @@ export interface Unit extends Omit<Item, "id" | "before"> {
   readonly line: Laid;
   /** The blocks the line shows, its own first. */
   readonly blocks: readonly ViewBlock[];
+  /** The names of the fields that it holds, a table's rows' too. */
+  readonly names: readonly string[];
 }
 
 /** A note's number follows from the notes before it, and what some fields show from when and where they are shown. */
@@ -93,7 +95,7 @@ function unitsIn(layout: Layout): Map<Part, Unit[]> {
     }
     const n = parts.get(line.scope);
     const markup = n === undefined || line.el < 0 ? "" : n.t.source.slice(n.t.start[line.el], n.t.start[n.t.pair[line.el] ?? line.el]);
-    units.push({ line, at, kind, words: wordsOf(kind, own), markup, of, blocks: own });
+    units.push({ line, at, kind, words: wordsOf(kind, own), markup, of, blocks: own, names: line.fields.map((f) => f.id) });
     if (kind === "table") tables.push(at);
   }
   for (const units of out.values()) tablesRead(units);
@@ -102,11 +104,10 @@ function unitsIn(layout: Layout): Map<Part, Unit[]> {
 
 /** Each table reads as its rows do. */
 function tablesRead(units: Unit[]): void {
-  const rows = new Map<number, string[]>();
-  for (const u of units) if (u.of >= 0) rows.set(u.of, [...(rows.get(u.of) ?? []), u.words]);
-  for (const [at, words] of rows) {
+  const rows = Map.groupBy(units.filter((u) => u.of >= 0), (u) => u.of);
+  for (const [at, some] of rows) {
     const t = units[at];
-    if (t !== undefined) units[at] = { ...t, words: words.join("\n") };
+    if (t !== undefined) units[at] = { ...t, words: some.map((u) => u.words).join("\n"), names: some.flatMap((u) => u.names) };
   }
 }
 

@@ -7,7 +7,7 @@ import { Writer } from "../bring/emit.ts";
 import { keyOf as lookKey, turnsOf, type Look, type Turn } from "../compare/look.ts";
 import type { Named } from "../wml/index.ts";
 import type { Carrying } from "./carry.ts";
-import { knownControls, nameIn, olderAs, olderNames, openedAs, wholeAt, type Control, type Known } from "./controls.ts";
+import { knownControls, nameIn, olderAs, olderNames, openedAs, placeIn, wholeAt, type Control, type Known } from "./controls.ts";
 import { decidedIn, elementsOf, outright, patched, propsIn, withProp, wrapped, type Prop } from "./props.ts";
 import { boxesOf, diffOf, ENDS, planOf, threeOf, revsKey, revsOf, revsRound, rowOf, rowsOf, stateOf, type Diff, type Row, type Token } from "./words.ts";
 
@@ -15,6 +15,8 @@ import { boxesOf, diffOf, ENDS, planOf, threeOf, revsKey, revsOf, revsRound, row
 export interface Version {
   readonly n: Named;
   readonly el: number;
+  /** The control round the paragraph, where another version has it in the paragraph, as some programs write it. */
+  readonly round?: Wrap;
   /** The paragraphs of a group, this one first: one that a side cut in two, or two that it made one. */
   readonly group?: readonly number[];
   readonly part: PartName;
@@ -53,6 +55,8 @@ export interface Asking {
 export interface MergedParagraph {
   /** The paragraph as `now` holds it then; null where nothing of it changes. */
   readonly xml: string | null;
+  /** The opening of the control round it, where that says otherwise now. */
+  readonly round?: string;
   readonly clash: boolean;
   /** Whose words stand in its clashes, where it is one side's in all of them; null where nothing tells but the caller. */
   readonly stands: "theirs" | "now" | null;
@@ -68,7 +72,11 @@ const NO_LOOK: Look = new Map();
 /** `base` null: a line that both sides put in, each its own way. */
 export function mergedParagraph(base: Version | null, theirs: Version, now: Version, carry: Carrying, ask: Asking): MergedParagraph {
   const read = (v: Version, side: string) => (v.group ?? [v.el]).map((el, k, all) => ({ atoms: side === "t" ? withLoose(v, atomsOf(v.n, el, side), k === 0, k === all.length - 1) : atomsOf(v.n, el, side), end: { k: "split" as const, p: paraOf(v.n, el), chain: [] } }));
-  const [rb, rt, rn] = [base === null ? [] : read(base, "b"), read(theirs, "t"), read(now, "n")];
+  const inside = (v: Version, some: ReturnType<typeof read>): ReturnType<typeof read> => {
+    const { round } = v;
+    return round === undefined ? some : some.map((p) => ({ ...p, atoms: p.atoms.map((a) => ({ ...a, chain: [round, ...a.chain] })) }));
+  };
+  const [rb, rt, rn] = [base === null ? [] : inside(base, read(base, "b")), inside(theirs, read(theirs, "t")), inside(now, read(now, "n"))];
   const [kn, kt, kb] = knownControls(([["b", base, rb], ["t", theirs, rt], ["n", now, rn]] as const).flatMap(([side, v, some]) => (v === null ? [] : [{ side, atoms: some.flatMap((p) => p.atoms), control: v.control }]))).reverse() as [Known, Known, Known | undefined];
   const names = olderNames((base === null ? [rt, rn] : [rb, rt, rn]).map((some) => some.flatMap((p) => p.atoms)));
   const isBox = (a: Atom): boolean => a.k === "item" && a.xml.includes("<w:txbxContent");
@@ -80,6 +88,7 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
       (a) => (boxed && isBox(a) ? { key: "⟦text box⟧", field: { value: v.object(a.xml, a.key), untracked: null, wrap: null, box: a.at } } : v.object(a.xml, a.key)),
       (a) => wholeAt(a, known),
       names,
+      (a) => placeIn(a, known),
     );
   const [B, T, N] = [base === null || kb === undefined ? { tokens: [], tail: [] } : row(base, rb, kb), row(theirs, rt, kt), row(now, rn, kn)];
   const three = threeOf(B.tokens, T.tokens, N.tokens);
@@ -156,8 +165,8 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     if (p.clash) clash = true;
     let xml = p.xml;
     if (!p.clash) xml = outright("pPr", xml, turns, now.plain(styleIn(xml), null));
-    // The mark of a paragraph with no words gives it its height.
-    const size = turns.filter((t) => t.name === "size" && t.now !== null);
+    // The mark of a paragraph with no words gives it its height; one whose words wait struck has them still.
+    const size = T.tokens.some(strikesIn) ? [] : turns.filter((t) => t.name === "size" && t.now !== null);
     if (size.length > 0) {
       const m = patched("rPr", { base: markOf(pb.pPr), theirs: markOf(pt.pPr), now: markOf(xml) }, elementsOf("rPr", size), ask.prefer, dress.mapped);
       const rPr = outright("rPr", m.xml, size, now.plain(styleIn(xml), null));
@@ -229,7 +238,7 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   const broken = new Set<string>();
   toTheirs.at.forEach((j, i) => {
     const [b, t] = [B.tokens[i]?.atoms[0], T.tokens[j]?.atoms[0]];
-    if (b === undefined || t === undefined || (toNow.at[i] ?? -1) >= 0 || revsKey(b) === revsKey(t) || B.tokens[i]?.key.trim() === "") return;
+    if (b === undefined || t === undefined || (toNow.at[i] ?? -1) >= 0 || revsKey(b) === revsKey(t) || (B.tokens[i]?.reads ?? B.tokens[i]?.key)?.trim() === "") return;
     for (const w of revsOf(t)) broken.add(w.key);
   });
   for (const [k, j] of objects) plan.put.set(k, (plan.put.get(k) ?? []).filter(([a, b]) => a !== j || b !== j + 1));
@@ -399,6 +408,9 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     if (both.length > 0 && (before.length === next.length || both.some((w) => w.name === "w:sdt"))) out[i] = { ...a, chain: both.length === before.length ? before : both.slice(0, both.findLastIndex((w) => w.name === "w:sdt") + 1) };
   }
   if (reopened.size > 0) out.forEach((a, i) => (out[i] = { ...a, chain: a.chain.map((w) => reopened.get(w.key) ?? w) }));
+  // One that stands round the paragraph in `now` stays there.
+  if (now.round !== undefined) out.forEach((a, i) => (out[i] = { ...a, chain: a.chain.filter((w) => w.key !== now.round?.key) }));
+  const round = reopened.get(now.round?.key ?? "")?.open;
   const writer = new Writer({ next: () => carry.next() });
   // Of a group, what holds the last words has the properties of the last paragraph, or of the first where that is left alone.
   const cut = out.some((a) => a.k === "split");
@@ -414,7 +426,7 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     });
     return { xml: apart(writer.paragraphs(out, { ...last, open: open(k) }), () => carry.next()), clash, stands, untracked: [...untracked] };
   }
-  return { xml: apart(writer.paragraphs(out, last), () => carry.next()), clash, stands, untracked: [...untracked] };
+  return { xml: apart(writer.paragraphs(out, last), () => carry.next()), ...(round === undefined ? {} : { round }), clash, stands, untracked: [...untracked] };
 }
 
 /** The atoms of a paragraph with the marks of moves that stand beside it, which are as good in it. */
@@ -718,7 +730,9 @@ function recorded(was: string, now: string, stamp: TurnStamp, next: () => number
 }
 function recordedPara(was: string, now: string, stamp: TurnStamp, next: () => number): string {
   if (now.includes("<w:pPrChange")) return now;
-  const old = propsIn(was).filter((p) => p.name !== "w:rPr" && p.name !== "w:sectPr");
+  const [old, own] = [was, now].map((x) => propsIn(x).filter((p) => p.name !== "w:rPr" && p.name !== "w:sectPr")) as [Prop[], Prop[]];
+  // What its end alone looks like is none of its properties.
+  if (old.map((p) => p.xml).join("") === own.map((p) => p.xml).join("")) return now;
   const xml = `<w:pPrChange w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"><w:pPr>${old.map((p) => p.xml).join("")}</w:pPr></w:pPrChange>`;
   return `${now === "" ? "<w:pPr>" : now.replace(/<\/w:pPr>$/u, "")}${xml}</w:pPr>`;
 }

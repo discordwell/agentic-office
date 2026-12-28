@@ -9,6 +9,10 @@ export interface Word extends Keyed {
    * between words. "space": what is between words. "object": a picture, a note's mark, which reads as no word.
    */
   readonly kind: "word" | "sign" | "space" | "object";
+  /** A place of its own that it stands in, as a field of a form: a change there is clearly apart from any outside. */
+  readonly place?: string;
+  /** What it reads, where `key` says more. */
+  readonly text?: string;
 }
 export type Span = readonly [from: number, to: number];
 /** Words that a side or both have otherwise than `base`, by their places in the three rows. */
@@ -41,12 +45,14 @@ interface Unit extends Keyed {
   readonly word: number;
   /** The space as it is written. */
   readonly before: string;
+  readonly place: string;
+  readonly text: string;
 }
 function unitsOf(row: readonly Word[]): Unit[] {
   const out: Unit[] = [];
   let space = 0;
   const add = (key: string, kind: Unit["kind"], word: number): void => {
-    out.push({ key, kind, space, word, before: reads(row.slice(space, word)) });
+    out.push({ key, kind, space, word, before: reads(row.slice(space, word)), place: row[word]?.place ?? "", text: row[word]?.text ?? key });
     space = word + 1;
   };
   row.forEach((w, i) => {
@@ -111,12 +117,19 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
   const [still, digits] = [[0], [0]];
   B.forEach((u, i) => {
     still.push((still[i] ?? 0) + (changed.has(i) ? 0 : weigh(u)));
-    digits.push((digits[i] ?? 0) + (writes([u]) && DIGIT.test(u.key) ? 1 : 0));
+    digits.push((digits[i] ?? 0) + (writes([u]) && DIGIT.test(u.text) ? 1 : 0));
   });
   const between = (of: readonly number[], from: number, to: number): number => (of[to] ?? 0) - (of[from] ?? 0);
   /** Whether something that is no word is in the way of a change from `from` to `to`: inside it, or taken out by it. */
   const within = (e: Edit, from: number, to: number): boolean => (e.from < e.to ? e.from < to && e.to > from : from < e.from && e.to < to);
+  /** The one place that a change stands in; null for one that goes over several. */
+  const placeOf = (s: Side, e: Edit): string | null => {
+    const all = new Set([...B.slice(e.from, e.to), ...s.units.slice(e.a, e.b)].filter((u) => u.kind !== "end").map((u) => u.place));
+    return all.size === 1 ? ([...all][0] ?? null) : null;
+  };
   const near = (t: Edit, n: Edit): boolean => {
+    const [p, q] = [placeOf(T, t), placeOf(N, n)];
+    if (p !== null && q !== null && p !== q) return false;
     if (T.wordless(t)) return within(t, n.from, n.to) || within(n, t.from, t.to);
     if (N.wordless(n)) return within(n, t.from, t.to);
     const [end, start] = [Math.min(t.to, n.to), Math.max(t.from, n.from)];

@@ -18,6 +18,8 @@ export interface Token {
   readonly field?: Filled;
   /** Where `key` says more than what it reads, what it reads. */
   readonly reads?: string;
+  /** The control for words that it stands in. */
+  readonly place?: string;
 }
 export type { Diff } from "../threeway/index.ts";
 export interface Row {
@@ -27,14 +29,15 @@ export interface Row {
 }
 
 const WORD = /[\p{L}\p{N}\p{M}_]/u;
-const chainKey = (a: Atom): string => a.chain.map((w) => w.key).join("|");
+/** What an atom stands in: a word cut into two runs that one author struck at once is one word. */
+const chainKey = (a: Atom): string => a.chain.map((w) => (w.rev === null ? w.key : revKey(w))).join("|");
 const isMark = (a: Atom): a is Mark => a.k === "mark" || (a.k === "item" && a.key === "");
 
 /** The end of a paragraph among the tokens of several. */
 export const ENDS = "\u2029";
 /** The paragraphs of a group as one row, each end but the last a token of its own. */
-export function rowsOf(some: readonly { readonly atoms: readonly Atom[]; readonly end: Extract<Atom, { k: "split" }> }[], keyOf: Key, whole: Whole = () => null, older: ReadonlySet<string> = NONE): Row {
-  const rows = some.map(({ atoms }) => rowOf(atoms, keyOf, whole, older));
+export function rowsOf(some: readonly { readonly atoms: readonly Atom[]; readonly end: Extract<Atom, { k: "split" }> }[], keyOf: Key, whole: Whole = () => null, older: ReadonlySet<string> = NONE, placeOf: (a: Atom) => string = () => ""): Row {
+  const rows = some.map(({ atoms }) => rowOf(atoms, keyOf, whole, older, placeOf));
   const tokens = rows.flatMap((r, k) => (k === rows.length - 1 ? r.tokens : [...r.tokens, { key: ENDS, atoms: [some[k]?.end as Atom], marks: r.tail }]));
   return { tokens, tail: rows.at(-1)?.tail ?? [] };
 }
@@ -44,13 +47,15 @@ type Whole = (a: Atom) => ReturnType<typeof wholeAt>;
 type Key = (a: Extract<Atom, { k: "item" }>) => string | { readonly key: string; readonly field: Filled };
 /**
  * A paragraph's atoms as tokens. `keyOf`: what an object or a note's mark is, so that another one reads otherwise;
- * `whole`: the control that begins at an atom, where it is one word; `older`: the names by which an older field is known.
+ * `whole`: the control that begins at an atom, where it is one word; `older`: the names by which an older field is known;
+ * `placeOf`: the control that an atom stands in, the words of which are the same words only there.
  */
-export function rowOf(atoms: readonly Atom[], keyOf: Key, whole: Whole = () => null, older: ReadonlySet<string> = NONE): Row {
+export function rowOf(atoms: readonly Atom[], keyOf: Key, whole: Whole = () => null, older: ReadonlySet<string> = NONE, placeOf: (a: Atom) => string = () => ""): Row {
   const tokens: Token[] = [];
   let marks: Atom[] = [];
   const add = (key: string, some: readonly Atom[], field: Filled | null = null): void => {
-    tokens.push({ key, atoms: some, marks, ...(field === null ? {} : { field }) });
+    const place = some[0] === undefined || field?.wrap != null ? "" : placeOf(some[0]);
+    tokens.push({ key: place === "" ? key : `\u0006${place}\u0006${key}`, atoms: some, marks, ...(field === null ? {} : { field }), ...(place === "" ? {} : { reads: key, place }) });
     marks = [];
   };
   for (let i = 0; i < atoms.length; ) {
@@ -129,7 +134,8 @@ function fieldKey(atoms: readonly Atom[]): string {
   return `⟦field ${code.trim().split(/\s+/u).slice(0, 2).join(" ")}: ${shown}⟧`;
 }
 
-const weightOf = (key: string): number => (key === ENDS ? 20 : WORD.test(key) ? 2 + Math.min(key.length, 8) : key.startsWith("⟦") ? 6 : 1);
+const weightOf = (key: string): number => weightAlone(key.replace(/^(?:[\u0004\u0005]|\u0006[^\u0006]*\u0006)+/u, ""));
+const weightAlone = (key: string): number => (key === ENDS ? 20 : WORD.test(key) ? 2 + Math.min(key.length, 8) : key.startsWith("⟦") ? 6 : 1);
 export const diffOf = (x: readonly Token[], y: readonly Token[]): Diff => diffBy(x, y, weightOf);
 
 /** A field that shows words, as a number or a date, is read as they are. */
@@ -145,7 +151,7 @@ const isStruck = (t: Token): boolean => t.atoms.length > 0 && t.atoms.every((a) 
  * length. What a pending change strikes is no word: it goes with what stands before it.
  */
 function wordsIn(tokens: readonly Token[]): { readonly words: Word[]; readonly starts: number[] } {
-  const words: { key: string; kind: Word["kind"] }[] = [];
+  const words: { key: string; kind: Word["kind"]; place: string; text: string }[] = [];
   const starts: number[] = [];
   let before: Token | null = null;
   const alone = (t: Token | null): boolean => t === null || readsAs(t).startsWith("⟦") || t.key === ENDS;
@@ -155,9 +161,12 @@ function wordsIn(tokens: readonly Token[]): { readonly words: Word[]; readonly s
     if (struck && last !== undefined) return;
     const kind = struck ? "space" : kindOf(t);
     // A field stands for itself; the end of a paragraph is no other space.
-    if (last !== undefined && last.kind === kind && kind !== "sign" && kind !== "object" && !alone(t) && !alone(before)) last.key += `\u0000${kind === "space" ? readsAs(t) : t.key}`;
-    else {
-      words.push({ key: struck ? "" : kind === "space" ? readsAs(t) : t.key, kind });
+    const place = t.place ?? "";
+    if (last !== undefined && last.kind === kind && last.place === place && kind !== "sign" && kind !== "object" && !alone(t) && !alone(before)) {
+      last.key += `\u0000${kind === "space" ? readsAs(t) : t.key}`;
+      last.text += readsAs(t);
+    } else {
+      words.push({ key: struck ? "" : kind === "space" ? readsAs(t) : t.key, kind, place, text: struck ? "" : readsAs(t) });
       starts.push(i);
     }
     if (!struck) before = t;
@@ -209,9 +218,10 @@ function threeByMarks(base: readonly Token[], theirs: readonly Token[], now: rea
     /** What a side put in before a word of `base`. */
     const comes = (i: number): boolean => i >= 0 && i <= base.length && sides.some((side, k) => ((span) => span[1] > span[0])(put(side, k === 0 ? theirs.length : now.length, i)));
     const isSpace = (i: number): boolean => base[i] !== undefined && kindOf(base[i] as Token) === "space";
-    // With the space beside it, behind which a side put more.
-    while (p > 0 && (sides.some((side) => isOther(side, p - 1)) || (isSpace(p - 1) && comes(p - 1)))) p--;
-    while (q < base.length && (sides.some((side) => isOther(side, q)) || (isSpace(q) && comes(q + 1)))) q++;
+    const together = (i: number, j: number): boolean => (base[i]?.place ?? "") === (base[j]?.place ?? "");
+    // With the space beside it, behind which a side put more, but not out of a field.
+    while (p > 0 && (p === base.length || p === q || together(p - 1, p)) && (sides.some((side) => isOther(side, p - 1)) || (isSpace(p - 1) && comes(p - 1)))) p--;
+    while (q < base.length && (q === p || together(q - 1, q)) && (sides.some((side) => isOther(side, q)) || (isSpace(q) && comes(q + 1)))) q++;
     const span = (side: (typeof sides)[number], length: number): Span => [put(side, length, p)[0], put(side, length, q)[1]];
     return { base: [p, q], theirs: span(sides[0], theirs.length), now: span(sides[1], now.length) };
   };
@@ -227,7 +237,8 @@ function threeByMarks(base: readonly Token[], theirs: readonly Token[], now: rea
   for (const s of told.toSorted((a, b) => a.base[0] - b.base[0] || a.base[1] - b.base[1])) {
     const last = out.at(-1);
     // Those that touch are one change, and a clash with it where one of them is.
-    if (last !== undefined && s.base[0] <= last.base[1]) {
+    const isApart = last !== undefined && s.base[0] === last.base[1] && last.theirs[1] <= s.theirs[0] && last.now[1] <= s.now[0] && (base[s.base[0] - 1]?.place ?? "") !== (base[s.base[0]]?.place ?? "");
+    if (last !== undefined && s.base[0] <= last.base[1] && !isApart) {
       const [c, d] = [last, s].filter((x) => x.by === "clash");
       out[out.length - 1] = { base: [last.base[0], Math.max(last.base[1], s.base[1])], theirs: [last.theirs[0], Math.max(last.theirs[1], s.theirs[1])], now: [last.now[0], Math.max(last.now[1], s.now[1])], by: c === undefined ? last.by : "clash", wrote: c?.wrote ?? d?.wrote ?? null };
     } else out.push(s);
@@ -329,7 +340,7 @@ function placedIn(base: readonly Token[], row: readonly Token[]): readonly Token
     const [asItWas, asItIs] = [kept(put, struck), kept(struck, put)];
     // Where either would do, what is put in is new, but for a phrase that `base` has word for word.
     const isNew = asItWas.weight > asItIs.weight || (asItWas.weight === asItIs.weight && !(struck.size > 0 && asItIs.all));
-    for (const k of isNew ? put : struck) out[k] = { ...(out[k] as Token), reads: (out[k] as Token).key, key: `${isNew ? "\u0004" : "\u0005"}${(out[k] as Token).key}` };
+    for (const k of isNew ? put : struck) out[k] = { ...(out[k] as Token), reads: readsAs(out[k] as Token), key: `${isNew ? "\u0004" : "\u0005"}${(out[k] as Token).key}` };
     from = to;
   }
   return out;
@@ -437,7 +448,11 @@ export function planOf(
     const [first, last] = [kept[0], kept.at(-1)];
     if (first === undefined || last === undefined || !kept.some(decided)) continue;
     clashes.push(prefer);
-    if (prefer === "theirs") lay(n.a, toTheirs.at[first] ?? 0, (toTheirs.at[last] ?? 0) + 1);
+    if (prefer === "now") continue;
+    lay(n.a, toTheirs.at[first] ?? 0, (toTheirs.at[last] ?? 0) + 1);
+    // What `theirs` took out with the same decision goes, though `now` decided to keep it.
+    for (const e of toTheirs.edits.filter((x) => x.to === first || x.from === last + 1))
+      for (let i = e.from; i < e.to; i++) if ((toNow.at[i] ?? -1) >= 0 && turned(toNow.at[i] ?? -1)) gone.add(toNow.at[i] ?? -1);
   }
   return { gone, put, clashes, held };
 }
