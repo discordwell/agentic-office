@@ -47,6 +47,7 @@ import { Telling, wordsOf } from "./telling.ts";
 import { lettersOfFace, unusedOut } from "./unused.ts";
 
 export { wordsAt, wordsOver, type Spot } from "./find.ts";
+export { lettered, type Lettered } from "./letters.ts";
 export type { Copy } from "./copies.ts";
 export { userBox } from "../notes/space.ts";
 export { wordsLeft } from "./last.ts";

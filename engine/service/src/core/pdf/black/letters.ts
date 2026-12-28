@@ -15,7 +15,8 @@ export interface Letter {
   /** What stands between it and the one before: nothing, a line's end after a hyphen, a sign that the file gives no meaning, a blank that nobody drew and PDFium guesses, or what parts words. */
   readonly gap: "" | "-\n" | "\ufffd" | "\u200a" | " ";
 }
-const isJoined = (l: Letter | undefined): boolean => l !== undefined && (l.gap === "" || l.gap === "-\n");
+const isGoing = (gap: Letter["gap"]): boolean => gap === "" || gap === "-\n";
+const isJoined = (l: Letter | undefined): boolean => l !== undefined && isGoing(l.gap);
 /** A sign that may be a part of a letter, or one of its own, and is told as neither. */
 const UNTOLD = /^[\0\u0001\u0003-\u0008\u000e-\u001f\ue000-\uf8ff\ufffd]$/u;
 
@@ -23,6 +24,26 @@ const UNTOLD = /^[\0\u0001\u0003-\u0008\u000e-\u001f\ue000-\uf8ff\ufffd]$/u;
 const ACCENT = /^[`^~\u00a8\u00af\u00b4\u00b8\u02c6\u02c7\u02d8-\u02dd]$/u;
 const standsOver = (accent: Char, letter: Char | undefined): boolean =>
   letter !== undefined && /^\p{L}/u.test(letter.ch) && Math.min(accent.rect.x1, letter.rect.x1) - Math.max(accent.rect.x0, letter.rect.x0) > (accent.rect.x1 - accent.rect.x0) / 2;
+
+/** What a character is to a search: the letters that it says, and what it does to those beside it. */
+interface Sign {
+  readonly said: string;
+  readonly half: "first" | "second" | null;
+  readonly isAccent: boolean;
+  readonly isMark: boolean;
+  readonly isHyphen: boolean;
+  readonly isUntold: boolean;
+  readonly isBlank: boolean;
+}
+const signOf = (ch: string): Sign => ({
+  said: flat(ch),
+  half: /^[\ud800-\udbff]$/.test(ch) ? "first" : /^[\udc00-\udfff]$/.test(ch) ? "second" : null,
+  isAccent: ACCENT.test(ch),
+  isMark: /^[\p{M}\u0640]+$/u.test(ch),
+  isHyphen: /[-\u00ad\u0002\u2010]/u.test(ch),
+  isUntold: UNTOLD.test(ch),
+  isBlank: ch.trim() === "",
+});
 
 /** Letters nearer to each other than this share of their size are at one place: no letter is as narrow. */
 const ONE_PLACE = 0.15;
@@ -64,42 +85,51 @@ export const farApart = (a: Char, b: Char): boolean => {
 /** The characters in an order, as letters alone. A hyphen at a line's end parts a word that goes on; any other sign parts words. */
 export function lettersOf(chars: readonly Char[], order: readonly (number | null)[], twice: ReadonlyMap<number, number>): Letter[] {
   const out: Letter[] = [];
-  const first = new Map<number, Letter>();
+  const [first, signs] = [new Map<number, Letter>(), new Map<string, Sign>()];
+  const sign = (i: number | null | undefined): Sign | undefined => {
+    const ch = chars[i ?? -1]?.ch;
+    if (ch === undefined) return undefined;
+    const now = signs.get(ch) ?? signOf(ch);
+    signs.set(ch, now);
+    return now;
+  };
   let gap: Letter["gap"] = " ";
   let over: number[] = [];
   let last: Char | undefined;
   order.forEach((i, k) => {
-    const c = i === null ? undefined : chars[i];
+    const [c, is] = [chars[i ?? -1], sign(i)];
+    if (i === null || c === undefined || is === undefined) {
+      gap = isGoing(gap) && sign(order[k - 1])?.isHyphen === true ? "-\n" : " ";
+      return;
+    }
     // A letter that is two units of UTF-16 is given as two characters, one after the other.
-    const [half, rest] = [order[k - 1], order[k + 1]];
-    if (i !== null && c !== undefined && /^[\udc00-\udfff]$/.test(c.ch) && /^[\ud800-\udbff]$/.test(chars[half ?? -1]?.ch ?? "")) return;
-    const again = i === null ? undefined : first.get(twice.get(i) ?? i);
-    if (i !== null && again !== undefined) {
+    if (is.half === "second" && sign(order[k - 1])?.half === "first") return;
+    const again = first.get(twice.get(i) ?? i);
+    if (again !== undefined) {
       again.is.push(i);
       return;
     }
-    const pair = /^[\ud800-\udbff]$/.test(c?.ch ?? "") && rest != null ? [rest] : [];
-    const text = `${c?.ch ?? ""}${pair.map((r) => chars[r]?.ch ?? "").join("")}`;
-    const said = flat(text);
-    if (i !== null && c !== undefined && ACCENT.test(c.ch) && standsOver(c, chars[order[k + 1] ?? -1])) {
+    const rest = order[k + 1];
+    const pair = is.half === "first" && rest != null ? [rest] : [];
+    const text = `${c.ch}${pair.map((r) => chars[r]?.ch ?? "").join("")}`;
+    const said = pair.length === 0 ? is.said : flat(text);
+    if (is.isAccent && standsOver(c, chars[rest ?? -1])) {
       over.push(i);
       return;
     }
-    const before = (gap === "" || gap === "-\n") && said === "" && /^[\p{M}\u0640]+$/u.test(c?.ch ?? "") ? out.at(-1) : undefined;
-    if (i !== null && before !== undefined) {
+    const before = isGoing(gap) && said === "" && is.isMark ? out.at(-1) : undefined;
+    if (before !== undefined) {
       before.is.push(i);
       before.said += text;
       return;
     }
-    if (i === null || c === undefined || said === "") {
-      const hyphen = c !== undefined && /[-\u00ad\u0002\u2010]/u.test(c.ch) && (order[k + 1] === null || (chars[order[k + 1] ?? -1]?.ch.trim() ?? "") === "");
-      const after = k > 0 ? chars[order[k - 1] ?? -1]?.ch : undefined;
-      if (gap !== " " && c !== undefined && UNTOLD.test(c.ch)) {
+    if (said === "") {
+      if (gap !== " " && is.isUntold) {
         gap = "\ufffd";
         return;
       }
-      const goes = hyphen || (after !== undefined && /[-\u00ad\u0002\u2010]/u.test(after) && (c === undefined || c.ch.trim() === ""));
-      gap = (gap === "" || gap === "-\n") && goes ? "-\n" : gap !== " " && c?.ch === " " && c.obj < 0 ? "\u200a" : " ";
+      const goes = is.isHyphen ? rest === null || (sign(rest)?.isBlank ?? true) : is.isBlank && sign(order[k - 1])?.isHyphen === true;
+      gap = isGoing(gap) && goes ? "-\n" : gap !== " " && c.ch === " " && c.obj < 0 ? "\u200a" : " ";
       return;
     }
     if (gap === "" && last !== undefined && farApart(last, c)) gap = " ";
@@ -152,16 +182,16 @@ function raisedOn(chars: readonly Char[]): ReadonlySet<number> {
   return out;
 }
 
-/** A page's letters as they are searched: in the order that PDFium reads its characters in, those that are seen alone too where others lie under them, and in the order of its lines, each also without the numbers of notes. */
-interface Ordered {
+/** A page ready to be searched: its letters in the order that PDFium reads its characters in, those that are seen alone too where others lie under them, and in the order of its lines, each also without the numbers of notes. */
+export interface Lettered {
+  readonly page: PageModel;
+  readonly chars: readonly Char[];
   readonly twice: ReadonlyMap<number, number>;
   readonly raised: ReadonlySet<number>;
-  readonly orders: readonly (readonly Letter[])[];
+  /** Each order, and all that it says. */
+  readonly orders: readonly { readonly letters: readonly Letter[]; readonly text: string }[];
 }
-const ordered = new WeakMap<readonly Char[], Ordered>();
-export function orderedOn(page: PageModel, chars: readonly Char[]): Ordered {
-  const had = ordered.get(chars);
-  if (had !== undefined) return had;
+export function lettered(page: PageModel, chars: readonly Char[]): Lettered {
   const lines = new Set([...page.blocks.flatMap((b) => b.lines), ...page.lines.keys()]);
   const all = [...chars.keys()];
   const seen = all.filter((i) => chars[i]?.mode !== 3);
@@ -169,7 +199,5 @@ export function orderedOn(page: PageModel, chars: readonly Char[]): Ordered {
   const [twice, raised] = [drawnTwice(chars), raisedOn(chars)];
   const whole = [all, ...apart, [...lines].flatMap((l) => orderOf(page.lines[l], chars))];
   const orders = raised.size === 0 ? whole : [...whole, ...whole.map((order) => order.filter((i) => i === null || !raised.has(i)))];
-  const now = { twice, raised, orders: orders.map((order) => lettersOf(chars, order, twice)) };
-  ordered.set(chars, now);
-  return now;
+  return { page, chars, twice, raised, orders: orders.map((order) => lettersOf(chars, order, twice)).map((letters) => ({ letters, text: letters.map((l) => l.ch).join("") })) };
 }

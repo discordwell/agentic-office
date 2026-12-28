@@ -1,8 +1,8 @@
 // The edits of a call that black something out: words wherever the file has them, or what stands under boxes. They are
 // made last, on the file as the other edits leave it, and either all of what they name is gone from it or nothing is done.
-import { blackOut, ENDED, othersIn, saidBesides, Telling, wordsAt, wordsOver, type BlackRefusal, type Copy, type Place, type Spot } from "@agentic-office/service/core/pdf/black";
+import { blackOut, ENDED, lettered, othersIn, saidBesides, Telling, wordsAt, wordsOver, type BlackRefusal, type Copy, type How, type Lettered, type Place, type Spot } from "@agentic-office/service/core/pdf/black";
 import { forbiddenFor } from "@agentic-office/service/core/pdf/fill";
-import { displaySize, pageTree, type PageModel } from "@agentic-office/service/core/pdf/read";
+import { displaySize, keptReads, pageTree, type PageModel } from "@agentic-office/service/core/pdf/read";
 import { readOnce } from "@agentic-office/service/session/pdf";
 import type { EngineDoc } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
@@ -88,6 +88,10 @@ const blindSaid = (page: number, why: Blind): string => `Page ${page + 1} ${BLIN
 const meet = (a: Rect, b: Rect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.top < b.bottom && b.top < a.bottom;
 
 type Chars = Awaited<ReturnType<EngineDoc["chars"]>>;
+/** The letters of a page of one file, as PDFium gives them. */
+type Letters = (page: number) => Promise<Chars>;
+/** Those of pages that were read already are held with the file. */
+const lettersOf = (doc: Read["doc"], opened: EngineDoc): Letters => async (page) => keptReads(doc)?.[page]?.chars ?? opened.chars(page);
 /** A text that is asked for, with the page it is asked for on in the file as it is now, from 0: null for all pages, and for one that is out. */
 interface Ask {
   readonly of: Extract<Asked, { readonly words: string }>;
@@ -105,19 +109,20 @@ interface Hit {
 /** A page with so few lines or fewer has none of the text that goes on over it, but a picture, or nothing. */
 const FEW = 3;
 /** Where pages have the words, one page after another; `see`: what else is to be known of a page that is searched. */
-async function hitsOf(pages: readonly PageModel[], letters: EngineDoc, asks: readonly Ask[], see: (page: number, chars: Chars) => void | Promise<void> = () => undefined): Promise<Hit[]> {
+async function hitsOf(pages: readonly PageModel[], letters: Letters, asks: readonly Ask[], see: (page: number, chars: Chars, left: ReadonlySet<How>) => void | Promise<void>): Promise<Hit[]> {
   const out: Hit[] = [];
   // The pages before, from which a text may go on: the last one, and the one before it where a picture stands between.
-  let before: { readonly at: number; readonly own: readonly [PageModel, Chars] }[] = [];
+  let before: { readonly at: number; readonly own: Lettered }[] = [];
   for (const [page, p] of pages.entries()) {
     const here = asks.filter((a) => isOn(a, page));
     if (here.length === 0) {
       before = [];
       continue;
     }
-    const own = [p, await letters.chars(page)] as const;
-    await see(page, own[1]);
-    for (const { of } of here) out.push(...wordsAt(...own, of.words).map((spot) => ({ of, page, spot, place: { page, from: spot.from, to: spot.to, said: spot.said } })));
+    const own = lettered(p, await letters(page));
+    const found = here.flatMap(({ of }) => wordsAt(own, of.words).map((spot) => ({ of, page, spot, place: { page, from: spot.from, to: spot.to, said: spot.said } })));
+    out.push(...found.filter((f) => f.spot.how === "whole"));
+    await see(page, own.chars, new Set(found.flatMap((f) => (f.spot.how === "longer" && f.of.words.replace(/[^\p{L}]/gu, "").length < ENDED ? [] : [f.spot.how]))));
     for (const earlier of before)
       for (const { of } of here.filter((a) => a.of.page === null))
         for (const { head, tail } of wordsOver(earlier.own, own, of.words)) {
@@ -140,9 +145,9 @@ interface Searched {
   readonly refused: readonly Refusal[];
 }
 
-async function searched(model: Read["model"], letters: EngineDoc, asks: readonly Ask[], besides: (words: string) => boolean): Promise<Searched> {
+async function searched(model: Read["model"], letters: Letters, asks: readonly Ask[], besides: (words: string) => boolean): Promise<Searched> {
   const [pictures, longer, ordinary, blind, unsearched] = [new Set<number>(), new Set<number>(), new Set<number>(), new Map<number, Blind>(), new Map<Ask["of"], Blind>()];
-  const hits = await hitsOf(model.pages, letters, asks, (page, chars) => {
+  const hits = await hitsOf(model.pages, letters, asks, (page, chars, left) => {
     const p = model.pages[page];
     if (p === undefined) return;
     const why = p.text === "scanned" ? "scan" : UNTOLD.test(chars.map((c) => c.ch).join("")) ? "letters" : null;
@@ -150,9 +155,9 @@ async function searched(model: Read["model"], letters: EngineDoc, asks: readonly
     for (const { of } of asks.filter((a) => isOn(a, page))) {
       if (why !== null && of.page !== null) unsearched.set(of, why);
       else if (why !== null) blind.set(page, why);
-      if (of.words.replace(/[^\p{L}]/gu, "").length >= ENDED && wordsAt(p, chars, of.words, "longer").length > 0) longer.add(page + 1);
-      if (wordsAt(p, chars, of.words, "ordinary").length > 0) ordinary.add(page + 1);
     }
+    if (left.has("longer")) longer.add(page + 1);
+    if (left.has("ordinary")) ordinary.add(page + 1);
   });
   const refused: Refusal[] = [];
   for (const { of, on } of asks) {
@@ -188,7 +193,7 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
   if (!opened.ok || bare === null || "refused" in bare) return no(refuse(null, "check_failed", LOST));
   const { doc, model } = opened.state;
   try {
-    const { hits, pictures, longer, ordinary, blind, refused } = await searched(model, bare, asks, (words) => saidBesides(doc, words));
+    const { hits, pictures, longer, ordinary, blind, refused } = await searched(model, lettersOf(doc, bare), asks, (words) => saidBesides(doc, words));
     if (refused.length > 0) return no(...refused);
     const boxes = asked.flatMap((of) => {
       const page = "boxes" in of ? now(of.page) : null;
@@ -212,7 +217,7 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
       const again = await readOnce(made.doc, engine);
       if (!again.ok) return no(refuse(null, "check_failed", LOST));
       const read = readOf(again.state, engine);
-      const left = await leftOn(read, model, bare, asks, hits, boxed);
+      const left = await leftOn(read, model, lettersOf(doc, bare), asks, hits, boxed);
       if (left === null) return no(refuse(null, "check_failed", LOST));
       if (left.hits.length > 0 && round < ROUNDS) {
         black = [...black, ...under(left.hits)];
@@ -267,7 +272,7 @@ interface Left {
  * The whole of a file searched again as whoever gets it would, also its pages that nothing was done to, and its lines as
  * they are read; `model` and `was`: what it was made from, where `gone` was found; null where it does not open.
  */
-async function leftOn(read: Read, model: Read["model"], was: EngineDoc, asks: readonly Ask[], gone: readonly Hit[], boxed: ReadonlyMap<number, readonly Rect[]>): Promise<Left | null> {
+async function leftOn(read: Read, model: Read["model"], was: Letters, asks: readonly Ask[], gone: readonly Hit[], boxed: ReadonlyMap<number, readonly Rect[]>): Promise<Left | null> {
   const { engine } = read;
   if (asks.length === 0) return { hits: [], said: [], beside: new Map() };
   const opened = await engine.open(read.doc.plain, OPEN_MS);
@@ -275,12 +280,12 @@ async function leftOn(read: Read, model: Read["model"], was: EngineDoc, asks: re
   const isRead = (page: number): boolean => engine.only?.has(page) ?? true;
   const beside = new Map<number, number>();
   try {
-    const hits = await hitsOf(read.model.pages.map((p, i) => (isRead(i) ? p : (model.pages[i] ?? p))), opened, asks, async (page, chars) => {
+    const hits = await hitsOf(read.model.pages.map((p, i) => (isRead(i) ? p : (model.pages[i] ?? p))), lettersOf(read.doc, opened), asks, async (page, chars) => {
       const own = gone.filter((h) => h.page === page).flatMap((h) => h.spot.letters);
       if (own.length === 0) return;
       const stay = placesTaken(chars);
       // The same letter over one of the words, about as large, is of a layer that lies under them.
-      const n = (await was.chars(page)).filter((c) => /[\p{L}\p{N}]/u.test(c.ch) && c.obj >= 0 && !stay(c) && !(boxed.get(page) ?? []).some((b) => meet(b, c.rect)) && !own.some((o) => o.ch === c.ch && Math.abs(o.size - c.size) < o.size / 3 && meet(o.rect, c.rect))).length;
+      const n = (await was(page)).filter((c) => /[\p{L}\p{N}]/u.test(c.ch) && c.obj >= 0 && !stay(c) && !(boxed.get(page) ?? []).some((b) => meet(b, c.rect)) && !own.some((o) => o.ch === c.ch && Math.abs(o.size - c.size) < o.size / 3 && meet(o.rect, c.rect))).length;
       if (n > 0) beside.set(page, n);
     });
     const said = read.model.pages.flatMap((_, page) => {

@@ -4,7 +4,7 @@
 import type { Rect } from "@agentic-office/types";
 import type { PageModel, TextBlock } from "../read/index.ts";
 import { boxesOf } from "./boxes.ts";
-import { farApart, goesOn, lettersOf, orderedOn, orderOf, saidBy, withinOne, type Char, type Letter } from "./letters.ts";
+import { farApart, goesOn, lettersOf, orderOf, saidBy, withinOne, type Char, type Letter, type Lettered } from "./letters.ts";
 import { flat, isOrdinary, isShort, wordsOf, type How, type Place } from "./telling.ts";
 
 /** Words on a page: a box for each line that they stand on, and how the page spells them, by the places of its characters. */
@@ -30,25 +30,25 @@ const spotOf = (chars: readonly Char[], letters: readonly Letter[]): Spot => {
   return { boxes: boxesOf(chars, all), letters: all.flatMap((i) => chars[i] ?? []), from: Math.min(...first), to: Math.max(...first) + 1, said: saidBy(letters) };
 };
 
-/** Each place of the words on a page; `how`: of those that a longer word has, only such as part them no more than they were asked for. */
-export function wordsAt(page: PageModel, chars: readonly Char[], words: string, how: How = "whole"): Spot[] {
+/** Each place of the letters of some words on a page, and as what it has them; of those in a longer word only such as part them no more than they were asked for. */
+export function wordsAt({ chars, orders }: Lettered, words: string): (Spot & { readonly how: How })[] {
   const want = [...flat(words)];
   if (want.length === 0) return [];
   // Before which of its letters a word of them begins.
   const parted = new Set(wordsOf(words).map((_, k, all) => all.slice(0, k).join("").length));
-  const all = orderedOn(page, chars).orders.flatMap((letters) => hitsIn(letters, want, words));
+  const all = orders.flatMap(({ letters, text }) => (text.includes(want.join("")) ? hitsIn(letters, want, words) : []));
   // What is one word in one order is none that is parted in another.
-  const taken = new Set(how === "ordinary" ? all.flatMap((h) => (h.how === "whole" ? h.letters.map((l) => l.is[0]) : [])) : []);
-  const hits = all.filter((h) => !h.letters.some((l) => taken.has(l.is[0]))).flatMap((h) => (h.how === how && !(how === "longer" && h.letters.some((l, k) => k > 0 && l.gap === " " && !parted.has(k))) ? [h.letters] : []));
+  const taken = new Set(all.flatMap((h) => (h.how === "whole" ? h.letters.map((l) => l.is[0]) : [])));
+  const hits = all.filter((h) => (h.how === "longer" ? h.letters.every((l, k) => k === 0 || l.gap !== " " || parted.has(k)) : h.how === "whole" || !h.letters.some((l) => taken.has(l.is[0]))));
   const had = new Set<string>();
-  const signs = hits.map((h) => new Set(h.flatMap((l) => l.is)));
+  const signs = hits.map((h) => new Set(h.letters.flatMap((l) => l.is)));
   return hits.flatMap((hit, k) => {
     const own = signs[k] ?? new Set();
-    const key = [...own].sort((a, b) => a - b).join();
+    const key = `${hit.how} ${[...own].sort((a, b) => a - b).join()}`;
     // One order may leave out an accent that the other has.
-    if (had.has(key) || signs.some((o) => o.size > own.size && own.isSubsetOf(o))) return [];
+    if (had.has(key) || signs.some((o, n) => hits[n]?.how === hit.how && o.size > own.size && own.isSubsetOf(o))) return [];
     had.add(key);
-    return [spotOf(chars, hit)];
+    return [{ ...spotOf(chars, hit.letters), how: hit.how }];
   });
 }
 
@@ -75,14 +75,14 @@ function openOn(page: PageModel, end: boolean, want: string): TextBlock[] {
 }
 
 /** The cells of the last row of a page, or of the first: what stands far apart on one line, each with where it begins. */
-function cellsOn(page: PageModel, chars: readonly Char[], end: boolean): { readonly x: number; readonly size: number; readonly of: number; readonly letters: Letter[] }[] {
+function cellsOn({ page, chars, twice }: Lettered, end: boolean): { readonly x: number; readonly size: number; readonly of: number; readonly letters: Letter[] }[] {
   return [...edgesOf(page, end)].flatMap((b) => {
     const edge = page.lines[(end ? b?.lines.at(-1) : b?.lines[0]) ?? -1]?.rect;
     const row = edge === undefined ? [] : (b?.lines ?? []).filter((l) => { const r = page.lines[l]?.rect; return r !== undefined && Math.min(r.bottom, edge.bottom) - Math.max(r.top, edge.top) > (edge.bottom - edge.top) / 2; });
     const cells: Letter[][] = [];
     for (const l of row) {
       let last: Char | undefined;
-      for (const letter of lettersOf(chars, orderOf(page.lines[l], chars), orderedOn(page, chars).twice)) {
+      for (const letter of lettersOf(chars, orderOf(page.lines[l], chars), twice)) {
         const c = chars[letter.is[0] ?? -1];
         if (last === undefined || (c !== undefined && farApart(last, c))) cells.push([]);
         cells.at(-1)?.push(letter);
@@ -94,28 +94,27 @@ function cellsOn(page: PageModel, chars: readonly Char[], end: boolean): { reado
 }
 
 /** Where the words begin at the end of what one page says and go on at the beginning of the next, between any two of their letters. */
-export function wordsOver([page, chars]: readonly [PageModel, readonly Char[]], [next, after]: readonly [PageModel, readonly Char[]], words: string): { readonly head: Spot; readonly tail: Spot }[] {
+export function wordsOver(above: Lettered, below: Lettered, words: string): { readonly head: Spot; readonly tail: Spot }[] {
   const want = [...flat(words)];
   // As its lines are laid out, and as PDFium reads its characters: a line that runs to the left is laid out from its end.
-  const texts = (p: PageModel, of: readonly Char[], b: TextBlock | undefined): Letter[][] => {
-    const laid = b?.lines.flatMap((l) => orderOf(p.lines[l], of)) ?? [];
+  const texts = ({ page, chars, twice, raised }: Lettered, b: TextBlock | undefined): Letter[][] => {
+    const laid = b?.lines.flatMap((l) => orderOf(page.lines[l], chars)) ?? [];
     const own = new Set(laid.filter((i) => i !== null));
-    const all = [...of.keys()].slice(Math.min(...own), Math.max(-1, ...own) + 1).filter((i) => own.has(i) || of[i]?.ch.trim() === "");
-    const { twice, raised } = orderedOn(p, of);
-    return own.size === 0 ? [] : [laid, all].flatMap((order) => [order, ...(raised.size === 0 ? [] : [order.filter((i) => i === null || !raised.has(i))])]).map((order) => lettersOf(of, order, twice));
+    const all = [...chars.keys()].slice(Math.min(...own), Math.max(-1, ...own) + 1).filter((i) => own.has(i) || chars[i]?.ch.trim() === "");
+    return own.size === 0 ? [] : [laid, all].flatMap((order) => [order, ...(raised.size === 0 ? [] : [order.filter((i) => i === null || !raised.has(i))])]).map((order) => lettersOf(chars, order, twice));
   };
-  const [ends, begins] = [edgesOf(page, true), edgesOf(next, false)];
-  const [open, goesOnIn] = [openOn(page, true, want.join("")), openOn(next, false, want.join(""))];
+  const [ends, begins] = [edgesOf(above.page, true), edgesOf(below.page, false)];
+  const [open, goesOnIn] = [openOn(above.page, true, want.join("")), openOn(below.page, false, want.join(""))];
   // What is at the edge of neither page is told by both being running text.
   const isWide = open.length > 0 && goesOnIn.length > 0;
-  const heads = [...ends.union(new Set(isWide ? open : []))].flatMap((b) => texts(page, chars, b));
-  const tails = [...begins.union(new Set(isWide ? goesOnIn : []))].flatMap((b) => texts(next, after, b));
+  const heads = [...ends.union(new Set(isWide ? open : []))].flatMap((b) => texts(above, b));
+  const tails = [...begins.union(new Set(isWide ? goesOnIn : []))].flatMap((b) => texts(below, b));
   // A row of a table that goes on over the page's end does so cell by cell.
-  const [above, below] = [cellsOn(page, chars, true), cellsOn(next, after, false)];
-  const inCells = above.flatMap((a) => below.flatMap((b) => (a.of + b.of > 2 && Math.abs(a.x - b.x) < Math.max(a.size, b.size) ? [[a.letters, b.letters] as const] : [])));
+  const [last, first] = [cellsOn(above, true), cellsOn(below, false)];
+  const inCells = last.flatMap((a) => first.flatMap((b) => (a.of + b.of > 2 && Math.abs(a.x - b.x) < Math.max(a.size, b.size) ? [[a.letters, b.letters] as const] : [])));
   return [...heads.flatMap((h) => tails.map((t) => [h, t] as const)), ...inCells].flatMap(([h, t]) => want.flatMap((_, k) => {
     const [head, tail] = [h.slice(h.length - k), t.slice(0, want.length - k)];
     if (k === 0 || h.length < k || [...head, ...tail].map((l) => l.ch).join("") !== want.join("") || goesOn(h, h.length - k) || withinOne(h, h.length - k) || goesOn(t, tail.length) || withinOne(t, tail.length)) return [];
-    return [{ head: spotOf(chars, head), tail: spotOf(after, tail) }];
+    return [{ head: spotOf(above.chars, head), tail: spotOf(below.chars, tail) }];
   }));
 }
