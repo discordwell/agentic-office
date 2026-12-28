@@ -26,7 +26,7 @@ export interface PartKin extends Kin {
   readonly scope: { readonly base: StoryScope; readonly theirs: StoryScope | null; readonly now: StoryScope | null };
   readonly only: Only | null;
 }
-export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked" | "shifted" | "newer" | "back" | "whole" | "again" | "revised"> {
+export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked" | "shifted" | "newer" | "back" | "whole" | "again" | "revised" | "both" | "keeps"> {
   readonly base: OpenDocument;
   readonly theirs: OpenDocument;
   readonly now: OpenDocument;
@@ -171,10 +171,11 @@ export function putOnto(asked: OntoAsk): Onto {
   const nowNote = new Map([...noteN].map(([x, b]) => [b, x] as const));
   const added = new Set([...ask.remarks.added, ...ask.remarks.moved.map((c) => c.theirs)]);
   const shifted = ask.remarks.same.filter((c) => c.shifted);
-  const comment = (side: "base" | "theirs" | "now"): ((id: string) => string | null) => {
-    const names = new Map(ask.remarks.same.map((c) => [c[side], c.base] as const));
+  const named = (some: readonly { readonly base: string; readonly theirs: string; readonly now: string }[]) => (side: "base" | "theirs" | "now"): ((id: string) => string | null) => {
+    const names = new Map(some.map((c) => [c[side], c.base] as const));
     return (id) => names.get(id) ?? null;
   };
+  const [comment, anywhere] = [named(ask.remarks.same), named([...ask.remarks.same, ...ask.remarks.moved])];
   const placed = new Map<string, string>();
   /** A number that no comment of `theirs` comes over with. */
   const freeId = (): string => {
@@ -196,6 +197,9 @@ export function putOnto(asked: OntoAsk): Onto {
     // One that goes on past the line stays on its old place.
     return xml.replace(/<w:comment(?:RangeStart|RangeEnd|Reference)\b[^>]*\sw:id="([^"]*)"[^>]*\/>/gu, (mark, id: string) => (fresh.get(id) == null ? "" : mark.replace(/(\sw:id=)"[^"]*"/u, `$1"${fresh.get(id) ?? ""}"`)));
   };
+  /** The comments of `theirs` that `now` has too, with the number there; and those that lines taken as they are brought along. */
+  const both = new Map([...ask.remarks.same, ...ask.remarks.moved].map((c) => [c.theirs, c.now] as const));
+  const kept = new Set<string>();
   /** Whether a block of `theirs` is on its way into `now` whole. */
   let isWhole = false;
   const whole = (made: () => string): string => {
@@ -220,6 +224,7 @@ export function putOnto(asked: OntoAsk): Onto {
       return base === undefined ? null : (([...heads.now].find(([, as]) => as === base)?.[0] as PartName | undefined) ?? null);
     },
     comment: (id) => {
+      if (kept.has(id)) return both.get(id) ?? null;
       // One that `now` has reaches to a line that comes: of two ends of it the outer one stands (remarks.ts).
       if (!added.has(id)) return (isWhole && !held.has(id) ? inNow.get(id) : undefined) ?? null;
       const now = placed.get(id) ?? (docs.now.comments.has(id) ? freeId() : id);
@@ -261,12 +266,12 @@ export function putOnto(asked: OntoAsk): Onto {
     if (b !== undefined && (t === undefined) !== (n === undefined) && (part.scope.base === "fn" || part.scope.base === "en")) clashes.push(...lostNotes(b, t, n, part));
     if (b === undefined || t === undefined || n === undefined) continue;
     const blocks = new Blocks(
-      new Side(ask.base, docs.base, b, (kind, id) => `${kind}:${id}`, comment("base")),
-      new Side(ask.theirs, docs.theirs, t, (kind, id) => noteT.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.theirs, kind, id)}`, comment("theirs")),
-      new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.now, kind, id)}`, comment("now")),
+      new Side(ask.base, docs.base, b, (kind, id) => `${kind}:${id}`, comment("base"), anywhere("base")),
+      new Side(ask.theirs, docs.theirs, t, (kind, id) => noteT.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.theirs, kind, id)}`, comment("theirs"), anywhere("theirs")),
+      new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.now, kind, id)}`, comment("now"), anywhere("now")),
       part,
       carry,
-      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, shifted: new Set(shifted.map((c) => c.base)), revised: [b, t].some((s) => /<w:(?:ins|del|moveFrom|moveTo)\b/u.test(s.named.t.source)), remarked: roundMarks(t.named, new Set([...added, ...shifted.map((c) => c.theirs)])), newer: { theirs: roundMarks(t.named, newer.theirs), now: roundMarks(n.named, newer.now) }, back: (el) => comesBack(t.named, el), whole, again: (xml) => again(n.named, xml) },
+      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, shifted: new Set(shifted.map((c) => c.base)), revised: [b, t].some((s) => /<w:(?:ins|del|moveFrom|moveTo)\b/u.test(s.named.t.source)), remarked: roundMarks(t.named, new Set([...added, ...shifted.map((c) => c.theirs)])), newer: { theirs: roundMarks(t.named, newer.theirs), now: roundMarks(n.named, newer.now) }, back: (el) => comesBack(t.named, el), whole, again: (xml) => again(n.named, xml), both, keeps: (id) => void kept.add(id) },
     );
     const [cb, ct, cn] = [containers(b.named, part.scope.base), containers(t.named, part.scope.theirs), containers(n.named, part.scope.now)];
     for (const [name, x] of cb) {
@@ -277,6 +282,7 @@ export function putOnto(asked: OntoAsk): Onto {
       else if (name !== "" && (y === undefined) !== (z === undefined)) blocks.lostNote(x, y, z);
     }
     if (part.scope.base === "body") {
+      blocks.keepSections();
       const [x, y, z] = [b, t, n].map((s) => sectionProps(s.named).at(-1));
       if (x !== undefined && y !== undefined && z !== undefined) {
         const now = blocks.section(x, y, z, ask.pages);

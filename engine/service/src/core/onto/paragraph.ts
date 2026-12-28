@@ -25,6 +25,8 @@ export interface Version {
   readonly own: Look;
   /** The look of a paragraph of its group. */
   readonly ownOf: (el: number) => Look;
+  /** The names of the properties that a paragraph of its group says though its style gives them. */
+  readonly twice: (el: number) => ReadonlySet<string>;
   /** By paragraph of its group, the one of `base` that it is; one that is none of them is new. */
   readonly was: ReadonlyMap<number, number>;
   /** The look of words of a character style, and of the paragraph, that set nothing themselves: in a style, or its own. */
@@ -55,6 +57,8 @@ export interface Asking {
   readonly shifted: ReadonlySet<string>;
   /** A text box of `now` as markup, with what that of `theirs` has otherwise than that of `base` in its paragraphs. */
   readonly box: (base: number, theirs: number, now: number) => string;
+  /** The line of `now` that a new one of `theirs`, by its element, looks like, as it does like that one there; null for none. */
+  readonly beside?: (el: number) => number | null;
   /** The change that waits at the paragraph's end in `theirs` is of another one's end in `now`. */
   readonly endStays?: boolean;
 }
@@ -208,7 +212,8 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
       }
       pPr = xml;
     }
-    if (markDecided.size > 0) {
+    // The end of a line has a look of its own, which counts for the height of its last row.
+    if (markDecided.size > 0 || (only === null && stamp === null && !ask.anew)) {
       const [x, y] = [markOf(pb.pPr), markOf(pt.pPr)];
       const all = [...propsIn(x), ...propsIn(y)].map((q) => q.name).filter((name) => !MARK.test(name));
       const m = patched("rPr", { base: x, theirs: y, now: markOf(pPr) }, new Set(all), ask.prefer, dress.mapped);
@@ -218,10 +223,28 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     if (ownDecided.size + markDecided.size > 0) untracked.add(DECIDED);
     return { pPr, isDecided: ownDecided.size > 0 };
   };
+  const besides = new Map<number, LineLook | null>();
+  /** Those of the line beside a new one that it looks like in `theirs`: so it does in the file, whatever `now` did to that. Null where it has a look of its own. */
+  const likeBeside = (t: number): LineLook | null => {
+    const had = besides.get(t);
+    if (had !== undefined) return had;
+    const own = lookKey(theirs.ownOf(parasT[t]?.at ?? -1));
+    const [above, below] = [Array.from({ length: t }, (_, k) => t - 1 - k), Array.from({ length: parasT.length - 1 - t }, (_, k) => t + 1 + k)];
+    const k = [...above, ...below].find((o) => (wasT[o] ?? -1) >= 0 && lookKey(theirs.ownOf(parasT[o]?.at ?? -1)) === own);
+    const there = k === undefined ? (ask.beside?.(parasT[t]?.at ?? -1) ?? null) : null;
+    const pPr = k !== undefined ? lookOf(k).pPr : there === null ? null : plainOf(paraOf(now.n, there).pPr);
+    const made = pPr === null ? null : { pPr: markedWith(wrapped("pPr", propsIn(pPr).filter((q) => q.name !== "w:pPrChange"), pPr), []), isDecided: false };
+    besides.set(t, made);
+    return made;
+  };
   /** Those of a line that `theirs` made: they are its own, whatever the line it came out of has. */
   const broughtWhole = (pt: Para, pn: Para): LineLook => {
     const own = plainOf(pn.pPr);
-    if (!ask.anew) return { pPr: markedWith(plainOf(dress.mapped({ name: "w:pPr", xml: pt.pPr })), []), isDecided: false };
+    if (!ask.anew) {
+      const twice = theirs.twice(pt.at);
+      const its = plainOf(dress.mapped({ name: "w:pPr", xml: pt.pPr }));
+      return { pPr: markedWith(wrapped("pPr", propsIn(its).filter((q) => !twice.has(q.name)), its), []), isDecided: false };
+    }
     // What the program that wrote `theirs` puts into every line is none of its look.
     const turns = turnsOf(now.ownOf(pn.at), theirs.ownOf(pt.at)).filter((t) => !ask.habit(t));
     const p = patched("pPr", { base: own, theirs: pt.pPr, now: own }, elementsOf("pPr", turns), "theirs", dress.mapped);
@@ -235,7 +258,7 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     const b = wasT[t] ?? -1;
     const j = lineT.findIndex((line, j) => line === t && kept.has(j));
     const [pt, pn] = [parasT[t] as Para, (parasN[b < 0 ? -1 : wasN.indexOf(b)] ?? parasN[lineN[kept.get(j) ?? -1] ?? parasN.length - 1]) as Para];
-    const made = base !== null && b < 0 ? broughtWhole(pt, pn) : merged(parasB[b] ?? pt, pt, pn, T.tokens.filter((_, k) => lineT[k] === t));
+    const made = base !== null && b < 0 ? (likeBeside(t) ?? broughtWhole(pt, pn)) : merged(parasB[b] ?? pt, pt, pn, T.tokens.filter((_, k) => lineT[k] === t));
     looks.set(t, made);
     return made;
   };
@@ -254,7 +277,7 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   });
 
   /** Whether all of a line's look is what `theirs` gives it: the program that wrote `theirs` puts something of its own into every line. */
-  const isWhole = (t: number): boolean => base !== null && (wasT[t] ?? -1) < 0 && !ask.anew;
+  const isWhole = (t: number): boolean => base !== null && (wasT[t] ?? -1) < 0 && !ask.anew && likeBeside(t) === null;
   /** The words `theirs` put in, line by line. */
   const brought = (a: number, b: number): Atom[][] => {
     const out: Atom[][] = [];
@@ -798,8 +821,9 @@ class Dress {
   }
   /** Words of `theirs`: `beside` is a run whose look they are told from, and `like` what that run is in `now`; `decided`: they were there. */
   brought(tokens: readonly Token[], beside: { readonly run: Run; readonly look: Look } | null, like: Run | null, decided = false): Atom[][] {
+    // A run without words, as one with the mark of a field, shows no look that could be told from another's.
     const runOf = (r: Run): Run =>
-      beside === null || like === null
+      beside === null || like === null || this.#theirs.look(runEl(r)).size === 0
         ? { ...r, key: `t|${r.key}`, open: "<w:r>", rPr: this.mapped({ name: "w:rPr", xml: r.rPr }) }
         : this.runAs(like, { rPr: beside.run.rPr, look: beside.look }, { rPr: r.rPr, look: this.#theirs.look(runEl(r)) }, "theirs", null);
     return tokens.map((t) =>

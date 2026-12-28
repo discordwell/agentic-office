@@ -6,6 +6,7 @@ import { attr, children, type Named, type Story, type WBlock, type WCell, type W
 import { decodeText, elementRange } from "../xml/index.ts";
 import { controlAt, heldIn, type Control } from "./controls.ts";
 import type { Version } from "./paragraph.ts";
+import { givenIn, saidTwice } from "./said.ts";
 
 /** One version of a part. */
 export class Side {
@@ -21,14 +22,17 @@ export class Side {
 
   /** A comment of the file by its w:id, as all three versions call it; null for one that the others lack. */
   readonly #comment: (id: string) => string | null;
+  /** The same for one that stands on other lines than it did, too. */
+  readonly #anywhere: (id: string) => string | null;
   #bookmarks: Map<string, string> | null = null;
 
-  constructor(doc: OpenDocument, wdoc: WDoc, story: Story, note: (kind: "fn" | "en", id: string) => string, comment: (id: string) => string | null) {
+  constructor(doc: OpenDocument, wdoc: WDoc, story: Story, note: (kind: "fn" | "en", id: string) => string, comment: (id: string) => string | null, anywhere: (id: string) => string | null = comment) {
     this.at = { doc, wdoc, story };
     this.n = story.named;
     this.story = story;
     this.#note = note;
     this.#comment = comment;
+    this.#anywhere = anywhere;
     const walk = (blocks: readonly WBlock[]): void => {
       for (const b of blocks)
         if (b.k === "p") this.#paras.set(b.at, b);
@@ -68,6 +72,7 @@ export class Side {
       look: (run) => (looks ??= new Map(group.flatMap((p) => [...(this.#paras.has(p) ? runLooks(this.at, this.#paras.get(p) as WPara) : [])]))).get(run) ?? NO_LOOK,
       own: ownOf(el),
       ownOf,
+      twice: (p) => this.twice(p),
       plain: (pStyle, rStyle) => plainLook(this.at.wdoc, pStyle, rStyle, para?.cell),
       shape: shapeOf,
       control: (at) => this.control(at),
@@ -132,12 +137,21 @@ export class Side {
     this.#controls.set(el, had);
     return had;
   }
+  #given: ReturnType<typeof givenIn> | null = null;
+  /** The names of the properties that a paragraph has of its own though its style gives them. */
+  twice(p: number): ReadonlySet<string> {
+    const para = this.#paras.get(p);
+    const pPr = children(this.n, p).find((c) => this.n.name[c] === "w:pPr");
+    if (para === undefined || pPr === undefined) return new Set();
+    this.#given ??= givenIn(this.at.doc);
+    return saidTwice(this.source(pPr), this.#given, paraLook({ ...this.at }, para).own.has("list level"));
+  }
   /** The marks of bookmarks and comments in an element, as all three versions call them. */
   marksIn(el: number): string[] {
     const out: string[] = [];
     for (let i = el; i <= (this.n.t.pair[el] ?? el); i++) {
       const [name = "", id] = [this.n.name[i], attr(this.n, i, "w", "id") ?? ""];
-      const is = /^w:bookmark(?:Start|End)$/u.test(name) ? this.#bookmarkOf(id) : /^w:comment(?:RangeStart|RangeEnd|Reference)$/u.test(name) ? this.#comment(id) : null;
+      const is = /^w:bookmark(?:Start|End)$/u.test(name) ? this.#bookmarkOf(id) : /^w:comment(?:RangeStart|RangeEnd|Reference)$/u.test(name) ? this.#anywhere(id) : null;
       if (is != null) out.push(`${name} ${is}`);
     }
     return out;

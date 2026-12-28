@@ -18,6 +18,7 @@ import { DECIDED, markedWith, mergedParagraph, paragraphLike, pendingEnd, record
 import { decidedIn, elementsOf, insert, patched, propsIn, withProp, wrapped, type Kind, type Prop } from "./props.ts";
 import { kindred } from "./shared.ts";
 import type { Side } from "./side.ts";
+import { takenLines } from "./taken.ts";
 import { elements, movedHalf, struck, written } from "./tracked.ts";
 import { movesMarked } from "../revisions/write/index.ts";
 
@@ -72,6 +73,10 @@ export interface Wishes {
   readonly whole: (made: () => string) => string;
   /** The markup of a block of `now` that stands twice, struck where it was and put in elsewhere: the comments on it are others there. */
   readonly again: (xml: string) => string;
+  /** The comments that `theirs` and `now` both have, by their numbers in each. */
+  readonly both: ReadonlyMap<string, string>;
+  /** A comment of `theirs` stands where a line taken as it is has it. */
+  readonly keeps: (id: string) => void;
   /** By the part of a page head in each version, the part it is in `base`; `only`: those asked for, null for all. */
   readonly heads: { readonly theirs: ReadonlyMap<string, string>; readonly now: ReadonlyMap<string, string>; readonly only: ReadonlySet<string> | null };
 }
@@ -158,7 +163,83 @@ export class Blocks {
       base: new Set(blank(base).filter((x) => isOther(x, kin.theirs.get(x)))),
       theirs: new Set(blank(theirs).filter((y) => !known.has(y) || isOther(this.#before(y)[0], y))),
     };
-    this.#holds = { base: round(base, new Set([...kin.touched.base, ...this.#blank.base])), theirs: round(theirs, new Set([...kin.touched.theirs, ...this.#ending, ...this.#blank.theirs])) };
+    this.#closings = ask.only === null ? this.#closingsOf() : [];
+    const moved = this.#closings.filter((c) => c.goes === "theirs" && c.base !== null);
+    this.#holds = {
+      base: round(base, new Set([...kin.touched.base, ...this.#blank.base, ...moved.flatMap((c) => c.base?.el ?? [])])),
+      theirs: round(theirs, new Set([...kin.touched.theirs, ...this.#ending, ...this.#blank.theirs, ...moved.flatMap((c) => c.theirs?.el ?? [])])),
+    };
+  }
+  /** The ends of sections in the text of the three files. */
+  readonly #closings: readonly Closing[];
+  /**
+   * Which end of a section is which, and whose place it has: that of `theirs` where `theirs` alone has it in another line
+   * than it was, and else that of `now`, with a clash where both have, each in its own.
+   */
+  #closingsOf(): Closing[] {
+    const [b, t, n] = [this.#b, this.#t, this.#n];
+    const ends = (s: Side): End[] => sectionProps(s.n).flatMap((sect) => ((el) => (s.n.name[el] === "w:p" ? [{ el, sect }] : []))(s.n.t.parent[s.n.t.parent[sect] ?? -1] ?? -1));
+    const [B, T, N] = [ends(b), ends(t), ends(n)];
+    /** As many are the same ones; of others, those with the same pages. */
+    const pairs = (s: Side, some: readonly End[]): (End | null)[] => {
+      const left = [...some];
+      return B.map((x, k) => (some.length === B.length ? (some[k] ?? null) : ((at) => (at < 0 ? null : (left.splice(0, at + 1).at(-1) ?? null)))(left.findIndex((y) => canonical(b.n, x.sect) === canonical(s.n, y.sect)))));
+    };
+    const [toT, toN] = [pairs(t, T), pairs(n, N)];
+    const { theirs, now } = this.#kin;
+    const known = B.map((x, k): Closing => {
+      const [y, z] = [toT[k] ?? null, toN[k] ?? null];
+      const [isT, isN] = [y === null || theirs.get(x.el) !== y.el, z === null || now.get(x.el) !== z.el];
+      const isOne = y !== null && z !== null && this.#words(t, y.el) === this.#words(n, z.el) && this.#words(t, y.el) !== "\u0002";
+      if (isT && isN && !isOne && !(y === null && z === null)) this.clashes.push({ base: x.el, theirs: y?.el ?? null, now: z?.el ?? null, stands: "now" });
+      return { base: x, theirs: y, now: z, goes: isT && !isN ? "theirs" : "now", stays: !isT && !isN };
+    });
+    const isNew = (s: Side, y: End): boolean => !N.some((z) => !toN.includes(z) && canonical(n.n, z.sect) === canonical(s.n, y.sect));
+    return [
+      ...known,
+      ...T.flatMap((y): Closing[] => (toT.includes(y) || !isNew(t, y) ? [] : [{ base: null, theirs: y, now: null, goes: "theirs", stays: false }])),
+      ...N.flatMap((z): Closing[] => (toN.includes(z) ? [] : [{ base: null, theirs: null, now: z, goes: "now", stays: false }])),
+    ];
+  }
+  readonly #pages = new Map<Closing, string>();
+  /** The properties of a section that stands, as markup, with what `theirs` did to its pages. */
+  #pagesOf(c: Closing): string {
+    const had = this.#pages.get(c);
+    if (had !== undefined) return had;
+    const { base, theirs, now } = c;
+    const pages = base === null || theirs === null || now === null ? null : this.section(base.sect, theirs.sect, now.sect, true);
+    if (pages !== null || c.goes === "theirs") this.untracked.add("the pages of a section");
+    const made = pages ?? (now !== null ? this.#n.source(now.sect) : theirs === null ? "" : this.#carry.element(this.#t.n, this.#t.story.part, theirs.sect, this.#n.story.part));
+    this.#pages.set(c, made);
+    return made;
+  }
+  /** The end of a section that a line of `theirs`, or one of `now`, has in the file; null for none. */
+  #endOf(side: "theirs" | "now", el: number): string | null {
+    const c = this.#closings.find((x) => x.goes === side && x[side]?.el === el);
+    if (c === undefined) return null;
+    this.#placed.add(c);
+    return this.#pagesOf(c);
+  }
+  readonly #placed = new Set<Closing>();
+  /** By the end of a section that left its line of `now` for one of `theirs`, how it comes back there. */
+  readonly #backs = new Map<Closing, (sect: string) => void>();
+  /** A line of `now` loses the end of its section to one of `theirs`. */
+  #leaves(z: number, back: (sect: string) => void): void {
+    const c = this.#closings.find((x) => x.goes === "theirs" && x.now?.el === z);
+    if (c !== undefined) this.#backs.set(c, back);
+  }
+  /** No section goes without a word: one whose line of `theirs` did not come into the file stays where `now` has it. */
+  keepSections(): void {
+    for (const [c, back] of this.#backs) {
+      if (this.#placed.has(c) || c.theirs === null) continue;
+      back(this.#pagesOf(c));
+      this.clashes.push({ base: c.base?.el ?? null, theirs: c.theirs.el, now: c.now?.el ?? null, stands: "now" });
+    }
+  }
+  /** Writes a splice that was made anew. */
+  #instead(was: XmlSplice, text: string): void {
+    const k = this.splices.indexOf(was);
+    if (k >= 0) this.splices[k] = { ...was, text };
   }
   /** The lines without words that end a section and are otherwise than in the other file, or not there. */
   readonly #blank: Touched;
@@ -295,6 +376,8 @@ export class Blocks {
     const put = ends.filter((p) => p.name === "w:ins" || p.name === "w:moveTo");
     const range = elementRange(n.t, z);
     const own = this.splices.find((s) => s.from === range.from && s.to === range.to);
+    // The last line is one stretch with others, whose ends wait already.
+    if (own === undefined && this.splices.some((s) => s.from <= range.from && range.to <= s.to && s.to > s.from)) return;
     const line = headOf(own?.text ?? this.#n.source(z));
     const marks = waits.length > 0 ? waits.map((p) => ({ ...p, xml: this.#carry.loose(p.xml, this.#t.story.part, this.#n.story.part) })) : put.map((p) => ({ name: "w:ins", xml: p.xml.replace(/^<w:moveTo\b/u, "<w:ins") }));
     // With the end of a section goes the section.
@@ -391,7 +474,8 @@ export class Blocks {
       if (grouped.has(x)) continue;
       if (y !== undefined && z !== undefined) this.#node(x, y, z, whole);
       else if (y === undefined && z !== undefined && this.#told("base", x) && this.#asked(x, null, whole)) {
-        if (this.#same(b, x, n, z) && !this.#ask.newer.now.has(z)) gone.add(z);
+        const isEnd = this.#closings.some((c) => c.goes === "now" && c.now?.el === z && c.base?.el !== x);
+        if (this.#same(b, x, n, z) && !this.#ask.newer.now.has(z) && !isEnd) gone.add(z);
         // Words that somebody wrote stand, whoever took their line out, and so does a comment.
         else {
           this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
@@ -437,7 +521,7 @@ export class Blocks {
       const x = fromT.get(y);
       const z = x === undefined ? undefined : toN.get(x);
       if (x !== undefined && z !== undefined && (stayT.has(x) || !stayN.has(x) || !this.#asked(x, y, whole))) {
-        anchor = stayN.has(x) ? z : anchor;
+        anchor = stayN.has(x) ? (grouped.parted.get(z) ?? z) : anchor;
         beside = stayN.has(x);
         continue;
       }
@@ -518,11 +602,12 @@ export class Blocks {
   /**
    * A paragraph that one side cut in two, or two that it made one, is made one with what the other did to its words as
    * one stretch of text, the end of a paragraph a sign in it. What is grouped so, by its blocks in `base`, and by those
-   * in `theirs` the blocks of `now` that the group ends with (`theirs`) and begins with (`begins`).
+   * in `theirs` the blocks of `now` that the group ends with (`theirs`) and begins with (`begins`); `parted`: by the first
+   * part of a line that `now` alone cut, the last one.
    */
-  #groups(all: Kids, whole: boolean): Set<number> & { readonly theirs: Map<number, number>; readonly begins: Map<number, number> } {
+  #groups(all: Kids, whole: boolean): Set<number> & { readonly theirs: Map<number, number>; readonly begins: Map<number, number>; readonly parted: Map<number, number> } {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    const done = Object.assign(new Set<number>(), { theirs: new Map<number, number>(), begins: new Map<number, number>() });
+    const done = Object.assign(new Set<number>(), { theirs: new Map<number, number>(), begins: new Map<number, number>(), parted: new Map<number, number>() });
     const isP = (s: Side, el: number | undefined): el is number => el !== undefined && s.n.name[el] === "w:p";
     const bare = (s: Side, el: number): string => this.#words(s, el).replace(/[\s\u0002]+/gu, "");
     const often = (text: string, words: string): number => text.split(words).length - 1;
@@ -598,19 +683,21 @@ export class Blocks {
       return holds ? next : undefined;
     };
     /** Paragraphs of all three that are one stretch of text. */
-    const group = (gB: readonly number[], gT: readonly number[], gN: readonly number[]): void => {
+    const group = (gB: readonly number[], gT: readonly number[], gN: readonly number[], taken: readonly MergedLine[] | null = null): void => {
       const [x, y, z] = [gB[0], gT[0], gN[0]] as [number, number, number];
-      const m = mergedParagraph(b.version(x, gB), t.version(y, gT, all.fromT), n.version(z, gN, all.fromN), this.#carry, { ...this.#ask, only: null, box: (p, q, r) => this.#box(p, q, r, true) });
+      const m = taken !== null ? { xml: "", lines: taken, clash: false, stands: null } : mergedParagraph(b.version(x, gB), t.version(y, gT, all.fromT), n.version(z, gN, all.fromN), this.#carry, { ...this.#ask, only: null, beside: (y) => this.#alikeBeside(y)?.to ?? null, box: (p, q, r) => this.#box(p, q, r, true) });
       const more = Array.from({ length: Math.max(gB.length, gT.length, gN.length) - 1 }, (_, k) => ({ base: gB[k + 1] ?? null, theirs: gT[k + 1] ?? null, now: gN[k + 1] ?? null }));
       if (m.clash) this.clashes.push({ base: x, theirs: y, now: z, more, ...(m.stands === null ? {} : { stands: m.stands }) });
       // Where no word and no look is another one, the end of a section can still stand in another line.
-      const lines = m.lines ?? (gT.length === gN.length ? gN.map((el, k): MergedLine => ({ xml: withSection(n.source(el), null), theirs: [gT[k] as number], now: [el] })) : null);
-      if (lines !== null && (m.xml !== null || [gB, gT, gN].some((some, k) => some.some((el) => sectionOf([b, t, n][k] as Side, el) >= 0)))) {
+      const lines = m.lines ?? gN.map((el, k): MergedLine => ({ xml: withSection(n.source(el), null), theirs: gT.length === gN.length ? [gT[k] as number] : [], now: [el] }));
+      if (m.xml !== null || [gB, gT, gN].some((some, k) => some.some((el) => sectionOf([b, t, n][k] as Side, el) >= 0))) {
         const { from, to } = { from: elementRange(n.n.t, z).from, to: elementRange(n.n.t, gN.at(-1) ?? z).to };
-        const text = this.#withEnds([gB, gT, gN], all, lines);
+        const text = this.#withEnds(gT, gN, lines);
         if (m.xml !== null || text !== n.n.t.source.slice(from, to)) {
           this.renumbers = true;
-          this.splices.push({ from, to, text });
+          const splice = { from, to, text };
+          this.splices.push(splice);
+          for (const el of gN) this.#leaves(el, (sect) => this.#instead(splice, this.#withEnds(gT, gN, lines, [el, sect])));
         }
       }
       for (const p of gB) {
@@ -623,7 +710,12 @@ export class Blocks {
         done.begins.set(p, z);
       }
     };
-    if (this.#ask.only === null || whole) for (const some of this.#stretches(all)) group(...some);
+    if (this.#ask.only === null || whole)
+      for (const some of this.#stretches(all)) {
+        const taken = this.#taken(some, all);
+        // One line for another is no line parted: it comes as it stands, or the two are what they are.
+        if (taken !== null || some[0].length + some[1].length > 2) group(...some, taken);
+      }
     for (const x of all.B) {
       const [y, z] = [all.toT.get(x), all.toN.get(x)];
       if (!isP(b, x) || !isP(t, y) || !isP(n, z) || done.has(x)) continue;
@@ -649,9 +741,16 @@ export class Blocks {
         }
       }
       const [y2, z2] = second === undefined ? [] : [all.toT.get(second), all.toN.get(second)];
-      const gT = y2 !== undefined ? [y, y2] : cut(t, all.T, atT, all.fromT, y, [reads, bare(n, z)], x);
-      const gN = z2 !== undefined ? [z, z2] : cut(n, all.N, atN, all.fromN, z, [reads, bare(t, y)], x);
+      /** The second line that a side has still, with the parts that it cut that in; those before it are of the first. */
+      const parts = (s: Side, kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, el: number, other: string): number[] => {
+        const some = second === undefined || !isP(s, el) ? [el] : cut(s, kids, at, from, el, [bare(b, second), other], second);
+        return some.slice(some.indexOf(el));
+      };
+      const gT = y2 !== undefined ? [y, ...parts(t, all.T, atT, all.fromT, y2, bare(n, z))] : cut(t, all.T, atT, all.fromT, y, [reads, bare(n, z)], x);
+      const gN = z2 !== undefined ? [z, ...parts(n, all.N, atN, all.fromN, z2, bare(t, y))] : cut(n, all.N, atN, all.fromN, z, [reads, bare(t, y)], x);
       const gB = second === undefined ? [x] : [x, second];
+      // What `theirs` puts in behind a line that `now` parted stands behind the last part.
+      if (gB.length === 1 && gN[0] === z && gN.length > 1) done.parted.set(z, gN.at(-1) as number);
       if (gB.length + gT.length + gN.length === 3 || (gT.length === gB.length && gT.every((p, k) => bare(t, p) === bare(b, gB[k] as number) && heldIn(t.source(p)) === heldIn(b.source(gB[k] as number))))) continue;
       if (gN.some((p, k) => k > 0 && atN.get(p) !== (atN.get(gN[k - 1] as number) ?? -1) + 1) || gT.some((p) => done.theirs.has(p))) continue;
       group(gB, gT, gN);
@@ -701,6 +800,8 @@ export class Blocks {
       const [xs, ys] = [with_("x"), with_("y")];
       /** By row, whether it is of one group with the next. */
       const goesOn = new Set<number>();
+      /** Rows between which a bookmark went. */
+      const marked = new Set<number>();
       const link = (p: number, q: number): void => {
         for (let r = Math.min(p, q); r < Math.max(p, q); r++) goesOn.add(r);
       };
@@ -708,12 +809,13 @@ export class Blocks {
       const shared = kindred(b.n, xs.map(({ el }) => el), t.n, ys.map(({ el }) => el), own);
       xs.forEach((x, i) => ys.forEach((y, m) => void (x.row !== y.row && shared(i, m)?.isOf === true && link(x.row, y.row))));
       // A line with words of its own that came or went takes its comments along (remarks.ts), whatever stood beside it.
-      const isAlone = (r: number): boolean => ((row) => row !== undefined && (row.x === null || row.y === null) && this.#words(row.x === null ? t : b, (row.x ?? row.y) as number, true) !== "\u0002")(some[r]);
+      const isAlone = (r: number): boolean => ((row) => row !== undefined && (row.x === null || row.y === null) && this.#words(row.x === null ? t : b, (row.x ?? row.y) as number, true).replace(/[\s\u0002]+/gu, "") !== "")(some[r]);
       const marks = new Map(xs.flatMap(({ el, row }, i) => b.marksIn(el).map((mark) => [mark, { row, i }] as const)));
       ys.forEach(({ el, row }, m) => {
         for (const mark of t.marksIn(el)) {
           const was = marks.get(mark);
           if (was !== undefined && (mark.startsWith("w:bookmark") || shared(was.i, m) !== null || !(isAlone(was.row) || isAlone(row)))) link(was.row, row);
+          if (was !== undefined && was.row !== row && mark.startsWith("w:bookmark")) marked.add(was.row).add(row);
         }
       });
       const ends = [xs.filter(({ el }) => sectionOf(b, el) >= 0), ys.filter(({ el }) => sectionOf(t, el) >= 0)].map((all, side, both) => all.filter(({ row }) => both[1 - side]?.every((o) => o.row !== row)));
@@ -724,7 +826,7 @@ export class Blocks {
         const own = some.slice(first, r + 1);
         const [gB, gT] = [own.flatMap(({ x }) => x ?? []), own.flatMap(({ y }) => y ?? [])];
         const gN = gB.flatMap((x) => toN.get(x) ?? []);
-        if (gB.length === 0 || gT.length === 0 || gB.length + gT.length < 3 || gN.length !== gB.length) continue;
+        if (gB.length === 0 || gT.length === 0 || own.length === 1 || (gB.length + gT.length < 3 && !marked.has(r)) || gN.length !== gB.length) continue;
         if (gN.some((z, i) => (i > 0 && atN.get(z) !== (atN.get(gN[i - 1] as number) ?? -1) + 1) || !isP(n, z) || this.#words(n, z, true) !== this.#words(b, gB[i] as number, true))) continue;
         out.push([gB, gT, gN]);
       }
@@ -732,49 +834,51 @@ export class Blocks {
     return out;
   }
 
-  /**
-   * The lines of a group with the ends of sections in them. One belongs to the line that it stands in in `theirs` where
-   * only `theirs` changed the lines round it, and stays at the end of those it closed in `now` where both did.
-   */
-  #withEnds([gB, gT, gN]: readonly [readonly number[], readonly number[], readonly number[]], { fromT, fromN }: Kids, lines: readonly MergedLine[]): string {
+  /** The lines of a stretch as `theirs` has them, where nothing in it is anything but `theirs`' doing; null where they are to be made one. */
+  #taken([gB, gT, gN]: readonly [readonly number[], readonly number[], readonly number[]], { fromT, toN }: Kids): MergedLine[] | null {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    const endsIn = (s: Side, some: readonly number[]): End[] => some.flatMap((el) => ((sect) => (sect < 0 ? [] : [{ el, sect }]))(sectionOf(s, el)));
-    const [B, T, N] = [endsIn(b, gB), endsIn(t, gT), endsIn(n, gN)];
-    if (B.length + T.length + N.length === 0) return lines.map((l) => l.xml).join("");
-    /** Which end of `base` one of a side is: as many are the same ones, of others those with the same pages. */
-    const pairs = (s: Side, some: readonly End[]): (End | undefined)[] => {
-      const left = [...some];
-      return B.map((x, k) => (some.length === B.length ? some[k] : ((at) => (at < 0 ? undefined : left.splice(0, at + 1).at(-1)))(left.findIndex((y) => canonical(b.n, x.sect) === canonical(s.n, y.sect)))));
-    };
-    const [toT, toN] = [pairs(t, T), pairs(n, N)];
-    const lastIn = (side: "theirs" | "now", el: number): number => lines.findLastIndex((l) => l[side].includes(el));
-    const isAsBefore = (s: Side, some: readonly number[], from: ReadonlyMap<number, number>): boolean => some.length === gB.length && some.every((el, k) => from.get(el) === gB[k] && this.#words(s, el) === this.#words(b, gB[k] as number));
-    const [stayedT, stayedN] = [isAsBefore(t, gT, fromT), isAsBefore(n, gN, fromN)];
-    const at = new Map<number, string>();
-    const put = (line: number, xml: string): void => {
-      // Two ends in one line: the one before it ends the lines before it.
-      let k = line < 0 ? lines.length - 1 : line;
-      while (at.has(k) && k > 0) k--;
-      at.set(k, xml);
-    };
-    B.forEach((x, k) => {
-      const [y, z] = [toT[k], toN[k]];
-      if (z === undefined) return;
-      if (y === undefined) return void this.untracked.add("the pages of a section");
-      const [there, here] = [lastIn("theirs", y.el), lastIn("now", z.el)];
-      const isTheirs = there !== here && there >= 0 && stayedN;
-      if (isTheirs) this.untracked.add("the pages of a section");
-      if (there !== here && !stayedN && !stayedT) this.clashes.push({ base: x.el, theirs: y.el, now: z.el, stands: "now" });
-      const pages = this.section(x.sect, y.sect, z.sect, true);
-      if (pages !== null) this.untracked.add("the pages of a section");
-      put(isTheirs ? there : here, pages ?? n.source(z.sect));
+    if (this.#ask.stamp !== null || this.#ask.anew || this.#ask.revised) return null;
+    if (gN.some((z, k) => this.#ask.newer.now.has(z) || quiet(n.source(z)) !== quiet(b.source(gB[k] as number)))) return null;
+    const stays = new Map(
+      gT.flatMap((y) => {
+        const x = fromT.get(y);
+        const z = x === undefined ? undefined : toN.get(x);
+        const isAsBefore = x !== undefined && z !== undefined && !this.#holds.base.has(x) && !this.#holds.theirs.has(y) && this.#words(b, x, true) === this.#words(t, y, true) && heldIn(b.source(x)) === heldIn(t.source(y)) && b.leads(x) === t.leads(y) && b.marksIn(x).join("|") === t.marksIn(y).join("|") && !this.#ask.remarked.has(y);
+        return isAsBefore ? [[y, z] as const] : [];
+      }),
+    );
+    const come = takenLines(t, n, { theirs: gT, now: gN, stays, comments: this.#ask.both }, this.#carry, this.#ask.keeps);
+    if (come === null) return null;
+    return gT.map((y): MergedLine => {
+      const z = toN.get(fromT.get(y) ?? -1);
+      const taken = come.get(y);
+      const own = taken === undefined ? undefined : this.#own(y, taken);
+      // A program that keeps no names leaves a line that both have the one it had.
+      const named = own === undefined || z === undefined || !gN.includes(z) || this.#name(t, y) !== "" || this.#name(n, z) === "" || t.n.t.source.includes(` w14:paraId="${this.#name(n, z)}"`) ? own : own.replace(/^<w:p\b/u, `<w:p w14:paraId="${this.#name(n, z)}"`);
+      return { xml: withSection(named ?? n.source(stays.get(y) ?? -1), null), theirs: [y], now: z === undefined || !gN.includes(z) ? [] : [z] };
     });
-    for (const z of N) if (!toN.includes(z)) put(lastIn("now", z.el), n.source(z.sect));
-    for (const y of T) {
-      if (toT.includes(y) || N.some((z) => !toN.includes(z) && canonical(n.n, z.sect) === canonical(t.n, y.sect))) continue;
-      this.untracked.add("the pages of a section");
-      put(lastIn("theirs", y.el), this.#carry.element(t.n, t.story.part, y.sect, n.story.part));
-    }
+  }
+
+  /** The lines of a group with the ends of sections in them; `back`: one that a line of `now` keeps after all. */
+  #withEnds(gT: readonly number[], gN: readonly number[], lines: readonly MergedLine[], back: readonly [line: number, sect: string] | null = null): string {
+    const at = new Map<number, string>();
+    for (const [side, some] of [["now", gN], ["theirs", gT]] as const)
+      for (const el of some) {
+        const xml = side === "now" && back?.[0] === el ? back[1] : this.#endOf(side, el);
+        if (xml === null) continue;
+        // Two ends in one line: the one before it ends the lines before it.
+        let k = lines.findLastIndex((l) => l[side].includes(el));
+        // A line that `theirs` made longer, tracked, is there as two until that is decided: its end is the second one's.
+        const its = side === "now" ? this.#closings.find((c) => c.stays && c.now?.el === el)?.theirs?.el : undefined;
+        const there = its === undefined ? -1 : lines.findLastIndex((l) => l.theirs.includes(its));
+        if (there > k) {
+          k = there;
+          this.untracked.add("the pages of a section");
+        }
+        if (k < 0) k = lines.length - 1;
+        while (at.has(k) && k > 0) k--;
+        at.set(k, xml);
+      }
     return lines.map((l, k) => ((xml) => (xml === undefined ? l.xml : withSection(l.xml, xml)))(at.get(k))).join("");
   }
 
@@ -930,9 +1034,17 @@ export class Blocks {
   }
   #brought(y: number, into: number): string {
     if (this.#t.n.name[y] === "w:p" && MOVED.test(this.#t.source(y))) return this.#stamped(this.#withMarks(y, this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part)));
-    const own = this.#ask.whole(() => this.#likeNeighbour(y) ?? this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part));
-    const xml = this.#t.n.name[y] === "w:tr" ? this.#fit(own, into) : own;
+    const own = this.#ask.whole(() => this.#likeNeighbour(y) ?? this.#own(y, this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part)));
+    const xml = this.#t.n.name[y] === "w:tr" ? this.#fit(own, into) : this.#ask.only === null && sectionOf(this.#t, y) >= 0 ? withSection(own, this.#endOf("theirs", y)) : own;
     return this.#stamped(xml);
+  }
+
+  /** A paragraph of `theirs`, as markup, without what its style gives it all the same. */
+  #own(y: number, xml: string): string {
+    const twice = this.#t.n.name[y] === "w:p" ? this.#t.twice(y) : new Set<string>();
+    if (twice.size === 0) return xml;
+    const { open, pPr, rest } = headOf(xml);
+    return `${open}${wrapped("pPr", propsIn(pPr).filter((p) => !twice.has(p.name)), pPr)}${rest}`;
   }
 
   /** A paragraph on its way elsewhere with the marks of the move that stand beside it. */
@@ -951,6 +1063,12 @@ export class Blocks {
     const [t, n] = [this.#t, this.#n];
     if (t.n.name[y] === "w:tr" && this.#ask.anew) return this.#likeRow(y);
     if (t.n.name[y] !== "w:p") return null;
+    const beside = this.#alikeBeside(y);
+    return beside === null ? null : paragraphLike(t.version(y), this.#b.version(beside.from), t.version(beside.like), n.version(beside.to), this.#carry, this.#ask);
+  }
+  /** A paragraph beside one of `theirs` that has its look there, with what it is in `base` and in `now`. */
+  #alikeBeside(y: number): { readonly from: number; readonly like: number; readonly to: number } | null {
+    const [t, n] = [this.#t, this.#n];
     const kids = children(t.n, t.n.t.parent[y] ?? -1).filter((k) => t.n.name[k] === "w:p");
     const at = kids.indexOf(y);
     const own = keyOf(t.version(y).own);
@@ -959,7 +1077,7 @@ export class Blocks {
         const like = kids[k];
         const [from, to] = like === undefined ? [] : this.#before(like);
         if (like === undefined || from === undefined || to === undefined || this.#b.n.name[from] !== "w:p" || n.n.name[to] !== "w:p" || keyOf(t.version(like).own) !== own) continue;
-        return paragraphLike(t.version(y), this.#b.version(from), t.version(like), n.version(to), this.#carry, this.#ask);
+        return { from, like, to };
       }
     return null;
   }
@@ -1194,7 +1312,9 @@ export class Blocks {
     // Its number and its style, and whether a pending change strikes it: a struck item counts no more.
     const numbered = (x: string): string => `${(/<w:(?:numPr>.*?<\/w:numPr>|pStyle\b[^>]*>)/gsu.exec(x) ?? []).join("")} ${MARKED.exec(x)?.[1] ?? ""}`;
     if (old.includes("<w:bookmarkStart") || numbered(old) !== numbered(xml)) this.renumbers = true;
-    this.splices.push({ ...elementRange(n.n.t, z), text: xml });
+    const splice = { ...elementRange(n.n.t, z), text: xml };
+    this.splices.push(splice);
+    this.#leaves(z, (sect) => this.#instead(splice, withSection(xml, sect)));
   }
 
   /** An element whose three versions differ whole or not at all. */
@@ -1486,11 +1606,9 @@ export class Blocks {
       const now = this.section(p, q, r, whole);
       return now === null ? xml : xml.replace(n.source(r), () => now);
     }
-    if (!whole) return xml;
-    if (p >= 0 && q < 0 && r >= 0) return xml.replace(n.source(r), "");
-    if (p >= 0 || q < 0 || r >= 0) return xml;
-    const brought = this.#carry.element(t.n, t.story.part, q, n.story.part);
-    return withSection(xml, brought);
+    if (!whole || (p < 0 && q < 0)) return xml;
+    const end = this.#endOf("theirs", y) ?? this.#endOf("now", z);
+    return end === null && r < 0 ? xml : withSection(xml, end);
   }
 }
 
@@ -1498,6 +1616,15 @@ export class Blocks {
 interface End {
   readonly el: number;
   readonly sect: number;
+}
+/** The end of one section in each file, null where it has none, and in whose line it stands. */
+interface Closing {
+  readonly base: End | null;
+  readonly theirs: End | null;
+  readonly now: End | null;
+  readonly goes: "theirs" | "now";
+  /** Neither side has it in another line than it was. */
+  readonly stays: boolean;
 }
 /** The end of a section in a paragraph; -1 for none. */
 const sectionOf = (s: Side, el: number): number => child(s.n, child(s.n, el, "w:pPr"), "w:sectPr");

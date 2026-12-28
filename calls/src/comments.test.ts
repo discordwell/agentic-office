@@ -233,3 +233,11 @@ test("a struck row that is accepted leaves the comments that began above it on t
   expect(await on(await decided(struck.file, "accept"))).toEqual([["Which?", "What\nWhere\nOars\nShed"], ["Whose?", "Oars\nShed"]]);
   expect(partOf(await decided(struck.file, "reject"))).toBe(partOf(file));
 });
+
+test("a comment that begins in an empty line which ends a section is on the first words under it, and one there alone on that line", async () => {
+  const land = '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr>';
+  const [start, end] = ['<w:commentRangeStart w:id="1"/>', '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>'];
+  const on = async (...body: readonly string[]): Promise<number[]> => (await linesOf(word(body.join(""), { comments: { 1: "Which gate?" } }))).map((l) => l.comments.length);
+  expect(await on(para(start, { props: land }), para(run("The gate is shut.") + end))).toEqual([0, 1]);
+  expect(await on(para(start + end, { props: land }), para(run("The gate is shut.")))).toEqual([1, 0]);
+});
