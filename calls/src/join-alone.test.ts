@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { join, type WordJoined } from "./index.ts";
 import { decided, NOW } from "./testing/calls.ts";
 import { cutOf, joined as joinedCut } from "./testing/cuts.ts";
-import { commented, HEADING, ITEM, marked, para, partOf, replaced, run, word } from "./testing/word.ts";
+import { commented, field, HEADING, ITEM, marked, para, partOf, replaced, run, word } from "./testing/word.ts";
 
 const [LOFT, TAR, GATE, KEYS] = ["The loft is swept weekly.", "The tar is kept outside.", "The gate is shut at dusk.", "Bring the keys."] as const;
 const [CENTRE, LAND] = ['<w:jc w:val="center"/>', '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr>'];
@@ -19,7 +19,7 @@ const seen = (file: Uint8Array): string[] =>
   (partOf(file).replace(/<w:sectPr>(?:(?!<w:sectPr>).)*<\/w:body>.*/su, "").match(/<w:p(?: [^>]*)?\/>|<w:p[ >].*?<\/w:p>/gsu) ?? []).map((p) => {
     const props = /<w:pPr>(.*?)<\/w:pPr>/su.exec(p)?.[1] ?? "";
     const looks = [["Heading1", "# "], ["<w:numPr>", "1. "], ["<w:jc ", ">< "], ["<w:sectPr>", "§ "]].map(([has = "", as]) => (props.includes(has) ? as : "")).join("");
-    const words = p.replace(/<w:pPr>.*?<\/w:pPr>/su, "").replace(/<w:bookmarkStart[^>]*>/gu, "[").replace(/<w:bookmarkEnd[^>]*>/gu, "]").replace(/<w:commentRangeStart[^>]*>/gu, "{").replace(/<w:commentRangeEnd[^>]*>/gu, "}");
+    const words = p.replace(/<w:pPr>.*?<\/w:pPr>/su, "").replace(/<w:bookmarkStart[^>]*>/gu, "[").replace(/<w:bookmarkEnd[^>]*>/gu, "]").replace(/<w:commentRangeStart[^>]*>/gu, "{").replace(/<w:commentRangeEnd[^>]*>/gu, "}").replace(/<w:permStart[^>]*>/gu, "(").replace(/<w:permEnd[^>]*>/gu, ")");
     return looks + words.replace(/<[^>]*>/gu, "");
   });
 async function joined(base: Uint8Array, theirs: Uint8Array, tracked = false): Promise<WordJoined> {
@@ -42,6 +42,13 @@ const STEPS: Readonly<Record<string, readonly string[]>> = {
   "Enter in a line with a bookmark, and the next line joined to its end": [first + line(2, START + run(TAR) + END) + line(3, run(GATE)) + last, first + line(2, START + run("The tar")) + line(4, run(" is kept outside.") + END + run(GATE)) + last],
   "Enter at the end of a bookmark, which goes along": [first + line(2, START + run(TAR) + END) + last, first + line(2, START + run(TAR)) + line(4, END + run("Tar, not pitch.")) + last],
   "a line of one short word with a bookmark joined to another": [first + line(2, run(TAR)) + line(3, marked("Tar", 7, run("Tar"))) + last, first + line(2, run(TAR) + marked("Tar", 7, run("Tar"))) + last],
+  "Enter in front of a line, whose name the empty line takes, and the next one joined to it": [two("", HEADING), first + line(2, "") + para(run(TAR) + run(GATE)) + last],
+  "a line taken out beside a bold one, and taken back": [first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + line(3, field("PAGE", "3")) + last, first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + last, first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + line(3, field("PAGE", "3")) + last],
+  "a line joined to another, in a range that some may edit": [first + line(2, run(TAR)) + line(3, `<w:permStart w:id="12" w:edGrp="everyone"/>${run(GATE)}`) + line(9, `${run(KEYS)}<w:permEnd w:id="12"/>`), first + line(2, run(TAR) + `<w:permStart w:id="12" w:edGrp="everyone"/>${run(GATE)}`) + line(9, `${run(KEYS)}<w:permEnd w:id="12"/>`)],
+  "all words of a line deleted but for the bookmark that begins in it, and a line typed behind it": [first + line(2, run("Tar ") + START) + line(3, run(GATE) + END) + last, first + line(2, run(" ") + START) + line(4, run(KEYS)) + line(3, run(GATE) + END) + last],
+  "a comment over lines that were made one, and taken back": [first + line(2, run("The ") + '<w:commentRangeStart w:id="1"/>' + run("tar.")) + line(3, run("The gate") + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>' + run(" is shut.")) + last, para('<w:commentRangeStart w:id="1"/>' + run(LOFT) + run("The ") + run("tar."), { id: "1B000001" }) + line(3, run("The gate") + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>' + run(" is shut.")) + last, first + line(2, run("The ") + '<w:commentRangeStart w:id="1"/>' + run("tar.")) + line(3, run("The gate") + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>' + run(" is shut.")) + last],
+  "Backspace that takes the front of a comment into the empty line that ends a section": [first + line(2, "", LAND) + line(3, '<w:commentRangeStart w:id="1"/>') + line(4, run(GATE) + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>') + last, first + line(2, '<w:commentRangeStart w:id="1"/>', LAND) + line(4, run(GATE) + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>') + last],
+  "Enter behind the space that follows a comment": [first + line(2, commented(1, run("The tar")) + run(" stays.")) + last, first + line(2, commented(1, run("The tar")) + run(" ")) + line(4, run("stays.")) + last],
   "Enter, and a comment on the second half, and taken back": [first + line(2, run(TAR)) + last, first + line(2, run("The tar ")) + line(4, commented(1, run("is kept outside."))) + last, first + line(2, run(TAR)) + last],
 };
 test.each(Object.entries(STEPS))("%s", async (_, bodies) => {
@@ -50,8 +57,81 @@ test.each(Object.entries(STEPS))("%s", async (_, bodies) => {
   for (const theirs of files.slice(1)) {
     const r = await joined(now, theirs);
     expect([seen(r.file), r.differs]).toEqual([seen(theirs), []]);
+    const ids = partOf(r.file).match(/w14:paraId="\w+"/gu) ?? [];
+    expect(new Set(ids).size).toBe(ids.length);
     now = r.file;
   }
+});
+
+test("a line that theirs left as it was keeps its markup, though the lines round it were changed as one and an editor dropped what it does not know", async () => {
+  const own = line(3, run(GATE), '<w:widowControl w:val="0"/><w:snapToGrid w:val="0"/>');
+  const base = word(first + line(2, run(TAR), LAND) + own + last);
+  const r = await joined(base, word(first + line(2, run(TAR)) + line(3, run(GATE)) + line(9, run(KEYS), LAND)));
+  expect(partOf(r.file)).toContain(own);
+  expect(seen(r.file)).toEqual([LOFT, TAR, GATE, `§ ${KEYS}`]);
+});
+
+test("of two lines with a floating picture alone that are made one both pictures stay", async () => {
+  const picture = (id: number): string =>
+    `<w:r><w:drawing><wp:anchor simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="9" cy="9"/><wp:wrapNone/><wp:docPr id="${id}" name="Boat"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"/></a:graphic></wp:anchor></w:drawing></w:r>`;
+  const [base, theirs] = [word(first + line(2, picture(1)) + line(3, picture(2)) + last), word(first + line(2, picture(1) + picture(2)) + last)];
+  const { file } = await joined(base, theirs);
+  expect(partOf(file).match(/<w:p[ >].*?<\/w:p>/gsu)?.map((p) => p.split("<w:drawing>").length - 1)).toEqual([0, 2, 0]);
+});
+
+test("a line that comes back has its own style where another has the same name but for its capitals", async () => {
+  const styles = '<w:style w:type="paragraph" w:styleId="Tender"><w:name w:val="Tender"/></w:style><w:style w:type="paragraph" w:styleId="tender0"><w:name w:val="tender"/></w:style>';
+  const [base, theirs] = [one(""), two("", '<w:pStyle w:val="tender0"/>')].map((body) => word(body, { styles })) as [Uint8Array, Uint8Array];
+  expect(partOf((await joined(base, theirs)).file)).toContain('<w:pStyle w:val="tender0"/>');
+});
+
+test("the end of a section that both sides moved, each to another line, stays once where now has it, and a clash says so", async () => {
+  const body = (...some: readonly string[]): Uint8Array => word(first + some.join("") + last);
+  const [above, below] = [line(2, run(TAR)), line(3, run(GATE), LAND)];
+  const base = body(above, below);
+  const split = body(above, line(3, run("The gate ")), line(5, run("is shut at dusk."), LAND));
+  const after = body(above, line(3, run(GATE)), line(4, "", LAND));
+  const made = body(line(2, run(TAR) + run(GATE), LAND));
+  const reworded = body(above, line(3, run("The gate is shut at nine."), LAND));
+  const at = async (theirs: Uint8Array, now: Uint8Array): Promise<unknown> => {
+    const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
+    return r.ok ? [seen(r.file).slice(1, -1), r.clashes.map((c) => c.stands)] : r.refused;
+  };
+  expect(await at(split, made)).toEqual([[`${TAR}The gate `, "§ is shut at dusk."], ["now"]]);
+  expect(await at(after, split)).toEqual([[TAR, "The gate ", "§ is shut at dusk.", ""], ["now"]]);
+  expect(await at(after, reworded)).toEqual([[TAR, "The gate is shut at nine.", "§ "], []]);
+});
+
+test("a parted line follows what the other side did to its look, and what comes over does not say what its style says", async () => {
+  const styles = '<w:style w:type="paragraph" w:styleId="Rule"><w:name w:val="Rule"/><w:pPr><w:spacing w:before="60" w:after="160" w:line="259" w:lineRule="auto"/><w:contextualSpacing/></w:pPr></w:style>';
+  const [rule, twice] = ['<w:pStyle w:val="Rule"/>', '<w:pStyle w:val="Rule"/><w:spacing w:after="160" w:line="259" w:lineRule="auto"/><w:contextualSpacing/>'];
+  const file = (...some: readonly string[]): Uint8Array => word(first + some.join("") + last, { styles });
+  const base = file(line(2, run(TAR), rule));
+  const grey = file(line(2, run(TAR), `${rule}${CENTRE}`));
+  const theirs = file(line(2, run("The tar "), rule), line(4, run("is kept outside."), twice));
+  const props = async (now: Uint8Array): Promise<(string | undefined)[]> => {
+    const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
+    if (!r.ok) throw new Error(JSON.stringify(r.refused));
+    return [...partOf(r.file).matchAll(/<w:pPr>(.*?)<\/w:pPr>/gsu)].map((m) => m[1]).slice(0, 2);
+  };
+  expect(await props(base)).toEqual([rule, rule]);
+  expect(await props(grey)).toEqual([`${rule}${CENTRE}`, `${rule}${CENTRE}`]);
+});
+
+test("a section stands though the line that theirs ends it in does not come over, as now joined the lines round that", async () => {
+  const [base, theirs, now] = [
+    first + line(3, run(GATE), LAND) + last,
+    first + line(3, run(GATE)) + line(4, "", LAND) + last,
+    first + line(3, run(GATE) + run(KEYS), LAND),
+  ].map((body) => word(body)) as [Uint8Array, Uint8Array, Uint8Array];
+  const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
+  expect(r.ok && seen(r.file).join().split("§").length).toBe(2);
+});
+
+test("a line typed behind one that the other side parted stands behind both parts", async () => {
+  const lines = (...some: readonly string[]): Uint8Array => word(some.map((l, k) => line(k + 1, run(l))).join(""));
+  const r = await join({ base: lines(LOFT, GATE), theirs: lines(LOFT, KEYS, GATE), now: lines("The loft is ", "swept weekly.", GATE) }, { author: "Ann Teal", now: NOW, tracked: false });
+  expect(r.ok && seen(r.file)).toEqual(["The loft is ", "swept weekly.", KEYS, GATE]);
 });
 
 test("a heading that is joined to a line through a cut, and taken back, is a heading in the whole file", async () => {
@@ -64,12 +144,33 @@ test("a heading that is joined to a line through a cut, and taken back, is a hea
 });
 
 test("Backspace between two lines waits as the end of the first one struck, and is the one or the other file once decided", async () => {
+  const { file: ended } = await joined(word(two(LAND, "")), word(one(LAND)), true);
+  expect(seen(await decided(ended, "accept"))).toEqual(seen(word(one(LAND))));
   for (const [above, below] of [["", ""], [HEADING, ""], ["", HEADING]] as const) {
     const [now, theirs] = [word(two(above, below)), word(one(above))];
     const { file } = await joined(now, theirs, true);
     expect(partOf(file)).not.toContain("<w:delText");
     expect([seen(await decided(file, "accept")), seen(await decided(file, "reject"))]).toEqual([seen(theirs), seen(now)]);
   }
+});
+
+test("Backspace waits in a cell, between words with no space, and beside an Enter at the very end, and is the one or the other file once decided", async () => {
+  const cell = (...some: readonly string[]): string => `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>${some.join("")}</w:tc></w:tr></w:tbl>`;
+  const [a, b] = [line(2, run("The tar is kept outside")), line(3, run("the gate is shut"))];
+  const both = line(2, run("The tar is kept outside") + run("the gate is shut"));
+  for (const [now, theirs] of [[first + cell(a, b) + last, first + cell(both) + last], [first + a + b, first + both + line(4, "")]] as const) {
+    const [N, T] = [word(now), word(theirs)];
+    const { file } = await joined(N, T, true);
+    expect(seen(await decided(file, "accept"))).toEqual(seen(T));
+    expect(seen(await decided(file, "reject")).filter((l) => l !== "")).toEqual(seen(N));
+  }
+});
+
+test("a formula alone in a line stays when the end of that line, struck, is accepted", async () => {
+  const formula = (words: string): string => `<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>${words}</m:t></m:r></m:oMath>`;
+  const [now, theirs] = [word(first + line(2, formula("a+b")) + line(3, formula("c-d")) + last), word(first + line(2, formula("a+b") + formula("c-d")) + last)];
+  const { file } = await joined(now, theirs, true);
+  expect([seen(await decided(file, "accept")), seen(await decided(file, "reject"))]).toEqual([seen(theirs), seen(now)]);
 });
 
 test("a line that theirs made has the look that theirs gives it, whatever now did to the line it came out of", async () => {

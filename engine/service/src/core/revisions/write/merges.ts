@@ -25,9 +25,9 @@ export function source(n: Named, el: number): string {
   return n.t.source.slice(r.from, r.to);
 }
 
-/** Whether an element holds a run. */
+/** Whether an element holds a run, or a formula, which can stand in a line without one. */
 export function hasRun(n: Named, p: number): boolean {
-  for (let i = p + 1; i < (n.t.pair[p] ?? p); i++) if (n.name[i] === "w:r") return true;
+  for (let i = p + 1; i < (n.t.pair[p] ?? p); i++) if (n.name[i] === "w:r" || n.name[i] === "m:oMath") return true;
   return false;
 }
 
