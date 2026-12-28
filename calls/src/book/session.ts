@@ -17,9 +17,10 @@ import {
 } from "@agentic-office/contracts";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
-import { DEFAULT_LIMITS } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, savePackage } from "@agentic-office/service/core";
 import { openSheetSession } from "@agentic-office/service/engine";
-import { bookAsOf, type AsOf } from "@agentic-office/service/core/calc";
+import { bookAsOf, type AsOf, type AsOfWhat } from "@agentic-office/service/core/calc";
+import { refreshCaches } from "@agentic-office/service/core/sheet-ops";
 import { linePlaces, type LinePlaces } from "@agentic-office/service/ao/xlsx";
 import type { SheetModel } from "@agentic-office/service/core/sml";
 import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
@@ -83,6 +84,16 @@ export async function linesAsOf({ book, file }: { readonly book: Book; readonly 
   return { book: then, older, lines: then === book ? inMemory(file, book).lines : linesOf(layoutOf(NAME, then)) };
 }
 
+/** The file with its formulas worked out for the reader, and nothing else of it changed; `older`: as bookAsOf says. */
+export async function workedOut(from: InMemory, reader: Reader, what: AsOfWhat, limitMs: number): Promise<{ readonly at: InMemory; readonly older: AsOf["older"] }> {
+  const { book, older, changed } = await bookAsOf(from.book, { region: reader.region, now: nowIn(from.book.model, reader) }, calculator(), limitMs, what);
+  if (changed.length === 0) return { at: from, older };
+  const drawn = refreshCaches(book, changed);
+  const opened = bookIn(savePackage(typeof drawn === "string" ? book.doc : drawn.book.doc));
+  if (!opened.ok) throw new CheckFailed(opened.refused.said);
+  return { at: inMemory(opened.file, opened.book), older };
+}
+
 /** The longest a timer runs: a call with no limit to its formulas has this one. */
 const LONGEST_MS = 2 ** 31 - 1;
 
@@ -121,7 +132,7 @@ export async function openTurn({ author, now, reader, onlyAsked, left }: Writing
     calcDeadlineMs: () => Math.min(left(), LONGEST_MS),
     widenCutText: false,
     onlyAskedLayout: onlyAsked,
-    worksOutMissing: !onlyAsked,
+    worksOutMissing: true,
     filterTakesRows: true,
     excelOf: { country: reader.country, now: nowIn(from.book.model, reader) },
     wholeSave: true,

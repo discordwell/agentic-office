@@ -5,8 +5,8 @@ import { change, read, type BookChanged, type BookEdit, type ChangeOptions, type
 import { book, BOLD, DAY, MONEY, OPEN, partsOf, withChart, type Given, type SheetGiven } from "../testing/book.ts";
 
 const BY: ChangeOptions = { author: "Ann Teal", now: new Date("2027-03-02T09:00:00Z") };
-async function changed(file: Uint8Array, edits: readonly BookEdit[], more: Partial<ChangeOptions> = {}): Promise<BookChanged> {
-  const r = await change(file, edits, { ...BY, ...more });
+async function changed(file: Uint8Array, edits: readonly BookEdit[], more: Partial<ChangeOptions> = {}, by = BY): Promise<BookChanged> {
+  const r = await change(file, edits, { ...by, ...more });
   if (!r.ok || r.format !== "workbook") throw new Error(JSON.stringify(r));
   return r;
 }
@@ -272,6 +272,7 @@ test("a formula that nothing changed for keeps its value, one ao cannot work out
   expect(told(r)).toEqual([
     ["text", "Loft!A1", "A1: 2", "A1: 4", 0],
     ["text", "Loft!C1", "C1: =A1*B1 → 10", "C1: =A1*B1 → 20", true],
+    ["text", "Loft!B2", "B2: =A2*2 →", "B2: =A2*2 → 6", true],
     ["text", "Loft!C2", "C2: =B2+A1 → 8", "C2: =B2+A1 → 10", true],
   ]);
 });
@@ -362,14 +363,26 @@ test("a formula with a comma outside every bracket is refused, as Excel refuses 
   expect(no?.said).toContain("2.5");
 });
 
-test("formulas that a script left with no value are named, and worked out where more than the edits is wanted", async () => {
-  const file = book([{ name: "Loft", rows: [[1, { f: "A1*2" }], [2, { f: "A2*2" }], [3, { f: "SUM(B1:B2)" }]] }]);
-  const r = await changed(file, [{ cell: "Loft!A1", value: 5 }]);
-  expect(await valuesOf(r.file)).toMatchObject({ "Loft!B1": 10, "Loft!B2": null, "Loft!B3": 14 });
+test("every formula has its value in the file given back, also where a script had left none", async () => {
+  const file = book([{ name: "Loft", rows: [[1, { f: "A1*2" }], [2, { f: "A2*2" }], [3, { f: "SUM(B1:B2)" }], [4, { f: "FORECAST.ETS(4,A1:A3,A1:A3)" }]] }]);
+  const all = { "Loft!B1": 2, "Loft!B2": 4, "Loft!B3": 6, "Loft!B4": null };
+  const r = await changed(file, [{ cell: "Loft!C1", value: "x" }]);
+  expect(await valuesOf(r.file)).toMatchObject(all);
+  expect(r.changes.map((c) => [c.cells, c.edit, c.followed ?? false])).toEqual([["B1", undefined, true], ["C1", 0, false], ["B2", undefined, true], ["B3", undefined, true]]);
   expect(r.notes.map((n) => n.code)).toEqual(["values_missing"]);
-  expect(r.notes[0]?.said).toContain("Loft!B2");
-  const all = await changed(file, [{ cell: "Loft!A1", value: 5 }], { onlyAsked: false });
-  expect([await valuesOf(all.file), all.notes]).toMatchObject([{ "Loft!B1": 10, "Loft!B2": 4, "Loft!B3": 14 }, []]);
+  expect(r.notes[0]?.said).toContain("Loft!B4");
+  const none = await changed(file, [], {}, { author: "Ann Teal" });
+  expect([await valuesOf(none.file), none.changes.map((c) => c.cells)]).toMatchObject([all, ["B1", "B2", "B3"]]);
+  expect((await changed(none.file, [], {}, { author: "Ann Teal" })).file).toEqual(none.file);
+});
+
+test("with no edit a workbook is worked out for the day and the country given, and nothing else of it changes", async () => {
+  const file = book([{ name: "Loft", rows: [[1.5, { f: "TODAY()", v: 46000 }, { f: 'TEXT(A1,"0.0")', v: "1.5" }, { f: "B1+1", v: 46001 }, { f: '"it is "&A1', v: "it is 1.5" }, { f: "Lost*2", v: 8 }]] }]);
+  const r = await changed(file, [], { country: "DE", timeZone: "UTC" });
+  expect(await valuesOf(r.file)).toMatchObject({ "Loft!B1": 46448, "Loft!C1": "02", "Loft!D1": 46449, "Loft!E1": "it is 1,5", "Loft!F1": 8 });
+  expect(r.changes.every((c) => c.followed === true)).toBe(true);
+  expect(r.notes.map((n) => [n.code, n.said.includes("Loft!F1")])).toEqual([["values_kept", true]]);
+  expect((await changed(r.file, [], { country: "DE", timeZone: "UTC" })).file).toEqual(r.file);
 });
 
 test("a formula reads a name that stands for a formula or a number, and keeps its value where nothing it reads changed", async () => {
@@ -379,6 +392,8 @@ test("a formula reads a name that stands for a formula or a number, and keeps it
   expect(r.changes.map((c) => [c.cells, c.holds[0]?.value, c.empty])).toEqual([["B1", 80, undefined], ["A2", 40, undefined], ["B2", 41, undefined]]);
   expect(await valuesOf(r.file)).toMatchObject({ "Fees!C1": 15, "Fees!B3": 3, "Fees!B4": 7 });
   expect(await valuesOf((await changed(file, [{ cell: "Fees!A1", value: 20 }])).file)).toMatchObject({ "Fees!B1": 70, "Fees!C1": 30, "Fees!B2": 36 });
+  // One value to a formula that is typed, though it reads several cells.
+  expect((await changed(file, [{ cell: "Fees!D1", formula: "=All" }, { cell: "Fees!D2", formula: "=Half*2+All" }])).changes.map((c) => c.now)).toEqual(["D1: =All → 60", "D2: =Half*2+All → 120"]);
 });
 
 test("a formula over cells whose address it makes is worked out, and keeps its value where the change is elsewhere", async () => {

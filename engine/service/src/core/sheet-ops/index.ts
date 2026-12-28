@@ -14,7 +14,7 @@ export { allFree, freeCells, isFree } from "./free-cells.ts";
 export { freeName, nameWhy, type SheetTabOp } from "./sheets.ts";
 export type { CellOp, SheetCellOp, SheetDraft, SheetOpsContext } from "./types.ts";
 export { coveredBy, type Covered } from "./chart-room.ts";
-export { storedAnew } from "./chart-caches.ts";
+export { refreshCaches, storedAnew } from "./chart-caches.ts";
 export { drawnOver, type Drawn, type Span } from "./chart-reach.ts";
 export { lowTexts, type LowText } from "./low-rows.ts";
 export { rowsOfTwo, splitRows, type SplitRow } from "./split-rows.ts";

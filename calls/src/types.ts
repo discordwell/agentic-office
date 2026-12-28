@@ -416,10 +416,7 @@ export interface ChangeOptions {
   readonly allOrNothing?: boolean;
   /** Of a PDF: true lets an edit break the file's signatures. Left out, such an edit is refused. */
   readonly breakSignature?: boolean;
-  /**
-   * False: what ao does for an agent beside its edits is done too, such as keeping a caption with its table, or working
-   * out every formula of a workbook that the file has no value for.
-   */
+  /** False: what ao does for an agent beside its edits is done too, such as keeping a caption with its table. */
   readonly onlyAsked?: boolean;
   /** The date they carry, and the day by which a workbook's formulas count TODAY; now where it is left out. */
   readonly now?: Date;

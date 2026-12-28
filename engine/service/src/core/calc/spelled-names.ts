@@ -17,9 +17,13 @@ const BINDERS: ReadonlySet<string> = new Set(["LET", "LAMBDA"]);
 /** Whether the engine reads the name as Excel does: it stands for a cell or cells, wherever it is used. */
 function isPlace(n: DefinedName): boolean {
   const [ref] = n.refs;
-  if (n.refs.length !== 1 || ref === undefined || !("sheet" in ref) || ref.sheet === null || ref.span[0] !== 0 || ref.span[1] !== n.formula.length) return false;
+  if (ref === undefined || !isOneRef(n)) return false;
+  if (ref.kind === "structured") return ref.table !== null && ref.item !== "this_row";
+  if (!("sheet" in ref) || ref.sheet === null) return false;
   return ref.kind === "whole_rows" || ref.kind === "whole_cols" || ((ref.kind === "cell" || ref.kind === "range") && !ref.absolute.includes(false));
 }
+
+const isOneRef = ({ refs: [ref, more], formula }: DefinedName): boolean => ref !== undefined && more === undefined && ref.span[0] === 0 && ref.span[1] === formula.length;
 
 /** The names a book has that are written out, or null where every one is a place. */
 const kept = new WeakMap<WorkbookModel, ReadonlySet<string> | null>();
@@ -50,6 +54,12 @@ function written(stored: string, at: CellAt, model: WorkbookModel, names: Readon
       from = k.end;
       continue;
     }
+    if (k.kind === "ref" && k.target.kind === "structured" && k.target.body === "[]") {
+      // A name's own formula may be stored so, and the engine reads it with its word.
+      out += `${t.tokens.text.slice(from, k.end - 2)}[#Data]`;
+      from = k.end;
+      continue;
+    }
     if (k.kind !== "ref" || k.target.kind !== "name" || !names.has(k.target.name.toLowerCase()) || k.prefix?.book != null) continue;
     const sheet = k.prefix?.first == null ? at.sheet : (sheets.key(k.prefix.first) ?? at.sheet);
     const name = nameOf(model, k.target.name, sheet);
@@ -57,7 +67,8 @@ function written(stored: string, at: CellAt, model: WorkbookModel, names: Readon
     const here = translateFormula(name.formula, { row: 1, col: 1 }, at);
     const text = here === null || deep >= DEEPEST ? null : written(here.text, at, model, names, sheets, deep + 1);
     if (text === null) return null;
-    out += `${t.tokens.text.slice(from, k.start)}(${text})`;
+    // A function that takes cells, as ROWS does, takes them with no brackets round them.
+    out += `${t.tokens.text.slice(from, k.start)}${isOneRef(name) ? text : `(${text})`}`;
     from = k.end;
   }
   return from === 0 ? stored : out + t.tokens.text.slice(from);

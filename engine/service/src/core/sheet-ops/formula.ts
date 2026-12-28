@@ -16,7 +16,7 @@ import {
   type Tokenized,
   type Tokens,
 } from "../formula/index.ts";
-import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import type { DefinedName, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { miscounted } from "./argument-counts.ts";
 import { pastLimit } from "./formula-limits.ts";
 import { lookupsOf } from "./lookup-shape.ts";
@@ -163,8 +163,18 @@ function refusedToken(
   return null;
 }
 
+/** Whether a name's own formula, which is more than a reference, gives several values: `deep`: names within names. */
+function givesSeveral(name: DefinedName, model: WorkbookModel, deep: number): boolean {
+  const read = tokenizeFormula(name.formula);
+  const [sheet] = model.sheets;
+  if (!read.ok || sheet === undefined || deep > 8) return false;
+  const at = { sheet: name.scope ?? sheet.key, row: 1, col: 1 };
+  const many = (k: Token): boolean => multiCell(k, model, deep + 1);
+  return takenAsOne(read.tokens, many, lookupsOf(read.tokens, model, at).calls) !== null && !givesOneValue(read.tokens, model, at, many);
+}
+
 /** Whether a reference token covers more than one cell. */
-function multiCell(k: Token, model: WorkbookModel): boolean {
+function multiCell(k: Token, model: WorkbookModel, deep = 0): boolean {
   if (k.kind !== "ref") return false;
   const t = k.target;
   if (k.prefix?.last != null) return true;
@@ -179,13 +189,9 @@ function multiCell(k: Token, model: WorkbookModel): boolean {
     case "name": {
       const d = model.names.find((n) => n.name.toLowerCase() === t.name.toLowerCase());
       const r = d?.refs[0];
-      return (
-        d !== undefined &&
-        d.refs.length === 1 &&
-        r !== undefined &&
-        r.kind !== "cell" &&
-        r.kind !== "name"
-      );
+      if (d === undefined) return false;
+      if (d.refs.length !== 1 || r === undefined || r.span[0] !== 0 || r.span[1] !== d.formula.length) return givesSeveral(d, model, deep);
+      return r.kind !== "cell" && r.kind !== "name";
     }
     case "cell":
     case "error":
