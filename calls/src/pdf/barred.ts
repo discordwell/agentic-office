@@ -81,6 +81,12 @@ export class Barred {
     return this.words.without(text);
   }
 
+  /** Whether a page of `theirs` prints what one of `base` does but for the words, however either is read as lines. */
+  same(was: readonly PdfLine[], now: readonly PdfLine[]): boolean {
+    const said = (lines: readonly PdfLine[]): string => lines.flatMap((l) => (l.part === "words" ? (this.bare(l.text).match(/[\p{L}\p{N}]+/gu) ?? []) : [])).sort().join(" ");
+    return said(was) === said(now);
+  }
+
   /** Whether a line of `base` is black in `now`, or a part of it. */
   cuts(was: PdfLine): boolean {
     return this.black.base.under(was) > 0;

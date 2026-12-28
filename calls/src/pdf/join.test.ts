@@ -1,8 +1,7 @@
 // Two people's changes of one PDF made into one file, and one change taken back later.
 import { expect, test } from "vitest";
-import { Telling } from "@agentic-office/service/core/pdf/black";
 import { compare, join, origin, type JoinOptions, type PdfJoined } from "../index.ts";
-import { unanswered } from "./counted.ts";
+import { lostSaid, lostWords } from "./counted.ts";
 import { changed, NOW, part, reading } from "./testing/calls.ts";
 import { pdf, textField } from "./testing/pdf.ts";
 
@@ -285,13 +284,11 @@ test("the version that a file was made from is told by its bytes, or by what is 
 
 test("a word that would be lost without anybody hearing of it is counted, and the join refused with a list of such", () => {
   const put = (now: string | null, was: string | null = null): { part: "words"; was: string | null; now: string | null; held: null; holds: null } => ({ part: "words", was, now, held: null, holds: null });
-  const did = [put("The boat is moored at the south berth.", "The boat is moored at the north berth."), put("Two keys")];
-  const [moored] = did;
-  const lost = (mine: typeof did, told: string[] = [], barred: string[] = []): unknown => unanswered({ did, mine, made: moored === undefined ? [] : [moored], told, stood: [] }, { says: (w) => new Telling(barred).all(w) });
-  expect(lost([])).toMatchObject({ edit: null, code: "words_lost", said: expect.stringContaining('would not have "Two", "keys", which'), words: ["Two", "keys"] });
-  expect([lost([put("Two keys")]), lost([], ["Two keys"])]).toEqual([null, null]);
-  expect(lost([], [], ["Keys"])).toMatchObject({ said: expect.not.stringContaining("keys"), words: ["Two"] });
+  const [moored, keys] = [put("The boat is moored at the south berth.", "The boat is moored at the north berth."), put("Two keys")];
+  const some = { did: [moored, keys], mine: [], made: [moored], told: [], stood: [] };
+  expect(lostWords(some)).toEqual({ theirs: ["Two", "keys"], now: [] });
+  expect([lostWords({ ...some, mine: [keys] }), lostWords({ ...some, told: ["Two keys"] })]).toEqual([{ theirs: [], now: [] }, { theirs: [], now: [] }]);
   // Nor does a word of `now` go that nobody took out.
-  const gone = (stood: string[]): unknown => unanswered({ did: [put("Two keys", "Two old keys")], mine: [], made: [put("Two keys", "Two old keys"), put(null, "Tea at four")], told: [], stood }, { says: () => false });
-  expect(gone([])).toMatchObject({ code: "words_lost", said: expect.stringContaining("which `now` has"), words: ["Tea", "at", "four"] });
+  expect(lostWords({ ...some, did: [moored], made: [moored, put(null, "Tea for four")] })).toEqual({ theirs: [], now: ["Tea", "for", "four"] });
+  expect(lostSaid({ theirs: ["Two", "keys"], now: [] }, { says: (w) => w === "keys" })).toMatchObject({ edit: null, code: "words_lost", said: expect.stringContaining('would not have "Two", which `theirs`'), words: ["Two"] });
 });

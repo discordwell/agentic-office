@@ -39,22 +39,31 @@ export interface Counted {
   readonly stood: readonly (string | null)[];
 }
 
-/**
- * Why the file made is not given: words that `theirs` put in are not in it, or words of `now` are gone that `theirs` did
- * not take out, though nothing says so; null where all are there or told. `barred`: words that are to be read nowhere,
- * here either.
- */
-export function unanswered({ did, mine, made, told, stood }: Counted, barred: Pick<Barred, "says">): Refusal | null {
+/** Words that a join lost, though nothing says so. */
+export interface Lost {
+  /** Those that `theirs` put in and the file made has not. */
+  readonly theirs: readonly string[];
+  /** Those of `now` that are gone, though `theirs` did not take them out. */
+  readonly now: readonly string[];
+}
+
+export function lostWords({ did, mine, made, told, stood }: Counted): Lost {
   const [theirs, now, file] = [gained(did), gained(mine), gained(made)];
   const [named, clashed] = [told, stood].map((all) => new Set(all.flatMap(wordsIn))) as [Set<string>, Set<string>];
-  const lost = [...theirs].flatMap(([w, n]) => (n > 0 && !named.has(w) && (file.get(w) ?? 0) + Math.max(0, now.get(w) ?? 0) < n ? [w] : []));
-  // What follows from a change, as a sum does, has another value and lost none.
-  const gone = [...gained(made.filter((c) => c.followed !== true))].flatMap(([w, n]) => (n < 0 && !clashed.has(w) && n < Math.min(0, theirs.get(w) ?? 0) ? [w] : []));
-  const some = (words: readonly string[]): string => {
-    const open = words.filter((w) => !barred.says(w));
-    return open.length === 0 ? "a word" : open.slice(0, 5).map((w) => `"${w}"`).join(", ");
+  return {
+    theirs: [...theirs].flatMap(([w, n]) => (n > 0 && !named.has(w) && (file.get(w) ?? 0) + Math.max(0, now.get(w) ?? 0) < n ? [w] : [])),
+    // What follows from a change, as a sum does, has another value and lost none.
+    now: [...gained(made.filter((c) => c.followed !== true))].flatMap(([w, n]) => (n < 0 && !clashed.has(w) && n < Math.min(0, theirs.get(w) ?? 0) ? [w] : [])),
   };
-  const what = lost.length > 0 ? `${some(lost)}, which \`theirs\` wrote` : `${some(gone)}, which \`now\` has and \`theirs\` did not take out`;
-  if (lost.length + gone.length === 0) return null;
-  return { ...refuse(null, "words_lost", `The file made would not have ${what}, and nothing would say so: a fault of ao and not of the files`), words: [...lost, ...gone].filter((w) => !barred.says(w)) };
+}
+
+/** Whether a change takes any of the words out. */
+export const takes = (c: Texts, words: readonly string[]): boolean => words.length > 0 && [...gained([c])].some(([w, n]) => n < 0 && words.includes(w));
+
+/** Why the file made is not given, where words are lost; `barred`: words that are to be read nowhere, here either. */
+export function lostSaid({ theirs, now }: Lost, barred: Pick<Barred, "says">): Refusal {
+  const open = (words: readonly string[]): string[] => words.filter((w) => !barred.says(w));
+  const some = (words: readonly string[]): string => (words.length === 0 ? "a word" : words.slice(0, 5).map((w) => `"${w}"`).join(", "));
+  const what = theirs.length > 0 ? `${some(open(theirs))}, which \`theirs\` wrote` : `${some(open(now))}, which \`now\` has and \`theirs\` did not take out`;
+  return { ...refuse(null, "words_lost", `The file made would not have ${what}, and nothing would say so: a fault of ao and not of the files`), words: open([...theirs, ...now]) };
 }
