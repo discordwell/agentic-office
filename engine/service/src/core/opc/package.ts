@@ -67,9 +67,8 @@ export interface Slot {
   readonly part: Part;
   /** The archive entry it was read from, or null for a part added since. */
   readonly entry: ZipEntry | null;
-  /** The part's new bytes, uncompressed, once it was edited, and those of the edit before. */
+  /** The part's new bytes, uncompressed, once it was edited. */
   readonly data: Uint8Array | null;
-  readonly before?: Uint8Array | null;
 }
 export interface Container {
   readonly comment: Uint8Array;
@@ -500,7 +499,6 @@ function written(doc: OpenDocument, meter: WorkMeter | undefined): Uint8Array {
           kind: "data",
           name: itemNameOf(s.part.name),
           data: s.data ?? new Uint8Array(0),
-          before: s.before ?? null,
           like: s.entry,
         },
   );
