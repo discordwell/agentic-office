@@ -20,10 +20,12 @@ export interface Remarks {
   readonly settled: readonly { readonly now: string; readonly done: boolean }[];
   /** Those that `theirs` has on another line than they were: their marks alone go there, and who answered them still does. */
   readonly moved: readonly { readonly theirs: string; readonly now: string }[];
+  /** The comments that somebody put into `now`, wrote anew or answered there, by their ids in it: they keep the lines they are on. */
+  readonly wrote: readonly string[];
   /** The comments of all three, by their ids in each; `shifted`: `theirs` set it on other words of its line. */
   readonly same: readonly { readonly base: string; readonly theirs: string; readonly now: string; readonly shifted: boolean }[];
 }
-export const NO_REMARKS: Remarks = { added: [], gone: [], changed: [], settled: [], moved: [], same: [] };
+export const NO_REMARKS: Remarks = { added: [], gone: [], changed: [], settled: [], moved: [], wrote: [], same: [] };
 
 /**
  * What a compare calls new, or gone to another line, that the other two files hold all the same in a paragraph which a

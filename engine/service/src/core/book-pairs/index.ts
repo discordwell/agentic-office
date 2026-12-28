@@ -7,7 +7,7 @@ export type { LineMap, Reordered, Run } from "./line-map.ts";
 export { lookPairs, partsOf, type LookPairs } from "./look-pairs.ts";
 export { lookOf } from "./looks.ts";
 export { orderBoth, sortedBy, type SortedBy } from "./order.ts";
-export { mapSheets, type KnownMoves, UNMOVED_SHEET, type AxisMap, type SheetMap } from "./sheet-map.ts";
+export { mapSheets, type KnownMoves, UNMOVED_SHEET, type AxisMap, type SheetMap, type Strip } from "./sheet-map.ts";
 export { pairSheets } from "./sheets.ts";
 export { inputSign, numberSign, signOf, textSign } from "./signs.ts";
 export { unsaidIn, type Unsaid, type UnsaidKind } from "./unsaid.ts";

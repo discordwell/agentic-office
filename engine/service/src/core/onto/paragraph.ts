@@ -8,7 +8,7 @@ import { keyOf as lookKey, turnsOf, type Look, type Turn } from "../compare/look
 import type { Named } from "../wml/index.ts";
 import type { Carrying } from "./carry.ts";
 import { decidedIn, elementsOf, outright, patched, propsIn, withProp, wrapped, type Prop } from "./props.ts";
-import { boxesOf, diffOf, ENDS, planOf, threeOf, revsKey, revsOf, rowOf, rowsOf, type Diff, type Row, type Token } from "./words.ts";
+import { boxesOf, diffOf, ENDS, isStruck, planOf, threeOf, revsKey, revsOf, rowOf, rowsOf, type Diff, type Row, type Token } from "./words.ts";
 
 /** A paragraph of one version: its element, the looks of its runs, and what its objects are. */
 export interface Version {
@@ -68,10 +68,11 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     only === null || some.slice(from, to).some((t) => t.atoms.some((a) => revsOf(a).some((w) => only.has(w.rev?.id ?? ""))));
   const inBase = new Map<number, number>();
   toNow.at.forEach((k, i) => void (k >= 0 && inBase.set(k, i)));
-  /** Whether `now` struck a word of `base`, or decided a change that it stands in. */
+  /** Whether `now` struck a word of `base`, or decided a change that it stands in. One that only waits for a yes there is the word it was. */
   const turned = (k: number): boolean => {
-    const [b, n] = [B.tokens[inBase.get(k) ?? -1]?.atoms[0], N.tokens[k]?.atoms[0]];
-    return b !== undefined && n !== undefined && revsKey(b) !== revsKey(n);
+    const [b, n] = [B.tokens[inBase.get(k) ?? -1], N.tokens[k]];
+    const [x, y] = [b?.atoms[0], n?.atoms[0]];
+    return b !== undefined && n !== undefined && x !== undefined && y !== undefined && revsKey(x) !== revsKey(y) && (revsOf(x).length > 0 || isStruck(n));
   };
   /** Whether `theirs` decided a change that a word of `base` stands in, and the word stays. */
   const decided = (i: number): boolean => {
@@ -246,7 +247,12 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
         const run = joins && x.run.rPr !== y.run.rPr ? dress.runJoined(made.run, x.run.rPr, y.run.rPr, ask.prefer) : dress.runAs(made.run, { rPr: x.run.rPr, look: lookAt(base, x) }, { rPr: y.run.rPr, look: lookAt(theirs, y) }, ask.prefer);
         if (run !== made.run) made = { ...made, run } as Atom;
       }
-      if (x?.k === "item" && y?.k === "item" && made.k === "item" && only === null) {
+      if (x?.k === "item" && y?.k === "item" && made.k === "item" && only === null && filledIn(x.xml) !== filledIn(y.xml) && filledIn(y.xml) !== filledIn(made.xml)) {
+        const alone = filledIn(x.xml) === filledIn(made.xml);
+        if (!alone) clash = true;
+        if (alone || ask.prefer === "theirs") untracked.add("a link or a control");
+        if (alone || ask.prefer === "theirs") made = { ...made, xml: filledAs(made.xml, filledIn(y.xml)) };
+      } else if (x?.k === "item" && y?.k === "item" && made.k === "item" && only === null) {
         const [p, q, r] = [x, y, made].map((o) => now.shape(o.xml, ask.anew)) as [string, string, string];
         if (p !== q && q !== r && !(ask.anew && [p, q].includes(""))) {
           if (p !== r) clash = true;
@@ -379,6 +385,15 @@ function place(out: Atom[], stand: readonly { readonly j: number; readonly from:
   });
   for (const { atom, at: to } of at.sort((x, y) => y.at - x.at || y.order - x.order)) out.splice(to, 0, atom);
 }
+
+/** What is ticked or picked in an older form field, as its first mark holds it; empty where nobody did. */
+const filledIn = (xml: string): string => (xml.includes("<w:ffData") ? (/<w:(?:checked|result)\b[^>]*>/u.exec(xml)?.[0] ?? "") : "");
+/** The mark of a field with that in it. */
+const filledAs = (xml: string, filled: string): string =>
+  xml
+    .replace(/<w:(?:checked|result)\b[^>]*>/u, "")
+    .replace(/<w:checkBox\s*\/>/u, "<w:checkBox></w:checkBox>")
+    .replace(/(?=<\/w:checkBox>)|(?<=<w:ddList>)/u, filled);
 
 const lookAt = (v: Version, a: Atom): Look => (a.k === "split" || a.run === null ? NO_LOOK : v.look(runEl(a.run)));
 /** The first run whose words show a look, which a field's code has not. */
