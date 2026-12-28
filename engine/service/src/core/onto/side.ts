@@ -6,6 +6,7 @@ import { attr, children, type Named, type Story, type WBlock, type WCell, type W
 import { decodeText, elementRange } from "../xml/index.ts";
 import { controlAt, heldIn, type Control } from "./controls.ts";
 import type { Version } from "./paragraph.ts";
+import { givenIn, saidTwice } from "./said.ts";
 
 /** One version of a part. */
 export class Side {
@@ -68,6 +69,7 @@ export class Side {
       look: (run) => (looks ??= new Map(group.flatMap((p) => [...(this.#paras.has(p) ? runLooks(this.at, this.#paras.get(p) as WPara) : [])]))).get(run) ?? NO_LOOK,
       own: ownOf(el),
       ownOf,
+      twice: (p) => this.twice(p),
       plain: (pStyle, rStyle) => plainLook(this.at.wdoc, pStyle, rStyle, para?.cell),
       shape: shapeOf,
       control: (at) => this.control(at),
@@ -131,6 +133,15 @@ export class Side {
     const had = this.#controls.get(el) ?? controlAt(this.n, el, this.leads(el));
     this.#controls.set(el, had);
     return had;
+  }
+  #given: ReturnType<typeof givenIn> | null = null;
+  /** The names of the properties that a paragraph has of its own though its style gives them. */
+  twice(p: number): ReadonlySet<string> {
+    const para = this.#paras.get(p);
+    const pPr = children(this.n, p).find((c) => this.n.name[c] === "w:pPr");
+    if (para === undefined || pPr === undefined) return new Set();
+    this.#given ??= givenIn(this.at.doc);
+    return saidTwice(this.source(pPr), this.#given, paraLook({ ...this.at }, para).own.has("list level"));
   }
   /** The marks of bookmarks and comments in an element, as all three versions call them. */
   marksIn(el: number): string[] {

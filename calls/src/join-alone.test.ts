@@ -99,6 +99,22 @@ test("the end of a section that both sides moved, each to another line, stays on
   expect(await at(after, reworded)).toEqual([[TAR, "The gate is shut at nine.", "§ "], []]);
 });
 
+test("a parted line follows what the other side did to its look, and what comes over does not say what its style says", async () => {
+  const styles = '<w:style w:type="paragraph" w:styleId="Rule"><w:name w:val="Rule"/><w:pPr><w:spacing w:before="60" w:after="160" w:line="259" w:lineRule="auto"/><w:contextualSpacing/></w:pPr></w:style>';
+  const [rule, twice] = ['<w:pStyle w:val="Rule"/>', '<w:pStyle w:val="Rule"/><w:spacing w:after="160" w:line="259" w:lineRule="auto"/><w:contextualSpacing/>'];
+  const file = (...some: readonly string[]): Uint8Array => word(first + some.join("") + last, { styles });
+  const base = file(line(2, run(TAR), rule));
+  const grey = file(line(2, run(TAR), `${rule}${CENTRE}`));
+  const theirs = file(line(2, run("The tar "), rule), line(4, run("is kept outside."), twice));
+  const props = async (now: Uint8Array): Promise<(string | undefined)[]> => {
+    const r = await join({ base, theirs, now }, { author: "Ann Teal", date: NOW, tracked: false });
+    if (!r.ok) throw new Error(JSON.stringify(r.refused));
+    return [...partOf(r.file).matchAll(/<w:pPr>(.*?)<\/w:pPr>/gsu)].map((m) => m[1]).slice(0, 2);
+  };
+  expect(await props(base)).toEqual([rule, rule]);
+  expect(await props(grey)).toEqual([`${rule}${CENTRE}`, `${rule}${CENTRE}`]);
+});
+
 test("a section stands though the line that theirs ends it in does not come over, as now joined the lines round that", async () => {
   const [base, theirs, now] = [
     first + line(3, run(GATE), LAND) + last,

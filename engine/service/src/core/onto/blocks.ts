@@ -683,7 +683,7 @@ export class Blocks {
     /** Paragraphs of all three that are one stretch of text. */
     const group = (gB: readonly number[], gT: readonly number[], gN: readonly number[], taken: readonly MergedLine[] | null = null): void => {
       const [x, y, z] = [gB[0], gT[0], gN[0]] as [number, number, number];
-      const m = taken !== null ? { xml: "", lines: taken, clash: false, stands: null } : mergedParagraph(b.version(x, gB), t.version(y, gT, all.fromT), n.version(z, gN, all.fromN), this.#carry, { ...this.#ask, only: null, box: (p, q, r) => this.#box(p, q, r, true) });
+      const m = taken !== null ? { xml: "", lines: taken, clash: false, stands: null } : mergedParagraph(b.version(x, gB), t.version(y, gT, all.fromT), n.version(z, gN, all.fromN), this.#carry, { ...this.#ask, only: null, beside: (y) => this.#alikeBeside(y)?.to ?? null, box: (p, q, r) => this.#box(p, q, r, true) });
       const more = Array.from({ length: Math.max(gB.length, gT.length, gN.length) - 1 }, (_, k) => ({ base: gB[k + 1] ?? null, theirs: gT[k + 1] ?? null, now: gN[k + 1] ?? null }));
       if (m.clash) this.clashes.push({ base: x, theirs: y, now: z, more, ...(m.stands === null ? {} : { stands: m.stands }) });
       // Where no word and no look is another one, the end of a section can still stand in another line.
@@ -840,7 +840,8 @@ export class Blocks {
     if (come === null) return null;
     return gT.map((y): MergedLine => {
       const z = toN.get(fromT.get(y) ?? -1);
-      const own = come.get(y);
+      const taken = come.get(y);
+      const own = taken === undefined ? undefined : this.#own(y, taken);
       // A program that keeps no names leaves a line that both have the one it had.
       const named = own === undefined || z === undefined || !gN.includes(z) || this.#name(t, y) !== "" || this.#name(n, z) === "" || t.n.t.source.includes(` w14:paraId="${this.#name(n, z)}"`) ? own : own.replace(/^<w:p\b/u, `<w:p w14:paraId="${this.#name(n, z)}"`);
       return { xml: withSection(named ?? n.source(stays.get(y) ?? -1), null), theirs: [y], now: z === undefined || !gN.includes(z) ? [] : [z] };
@@ -1015,9 +1016,17 @@ export class Blocks {
   }
   #brought(y: number, into: number): string {
     if (this.#t.n.name[y] === "w:p" && MOVED.test(this.#t.source(y))) return this.#stamped(this.#withMarks(y, this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part)));
-    const own = this.#ask.whole(() => this.#likeNeighbour(y) ?? this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part));
+    const own = this.#ask.whole(() => this.#likeNeighbour(y) ?? this.#own(y, this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part)));
     const xml = this.#t.n.name[y] === "w:tr" ? this.#fit(own, into) : this.#ask.only === null && sectionOf(this.#t, y) >= 0 ? withSection(own, this.#endOf("theirs", y)) : own;
     return this.#stamped(xml);
+  }
+
+  /** A paragraph of `theirs`, as markup, without what its style gives it all the same. */
+  #own(y: number, xml: string): string {
+    const twice = this.#t.n.name[y] === "w:p" ? this.#t.twice(y) : new Set<string>();
+    if (twice.size === 0) return xml;
+    const { open, pPr, rest } = headOf(xml);
+    return `${open}${wrapped("pPr", propsIn(pPr).filter((p) => !twice.has(p.name)), pPr)}${rest}`;
   }
 
   /** A paragraph on its way elsewhere with the marks of the move that stand beside it. */
@@ -1036,6 +1045,12 @@ export class Blocks {
     const [t, n] = [this.#t, this.#n];
     if (t.n.name[y] === "w:tr" && this.#ask.anew) return this.#likeRow(y);
     if (t.n.name[y] !== "w:p") return null;
+    const beside = this.#alikeBeside(y);
+    return beside === null ? null : paragraphLike(t.version(y), this.#b.version(beside.from), t.version(beside.like), n.version(beside.to), this.#carry, this.#ask);
+  }
+  /** A paragraph beside one of `theirs` that has its look there, with what it is in `base` and in `now`. */
+  #alikeBeside(y: number): { readonly from: number; readonly like: number; readonly to: number } | null {
+    const [t, n] = [this.#t, this.#n];
     const kids = children(t.n, t.n.t.parent[y] ?? -1).filter((k) => t.n.name[k] === "w:p");
     const at = kids.indexOf(y);
     const own = keyOf(t.version(y).own);
@@ -1044,7 +1059,7 @@ export class Blocks {
         const like = kids[k];
         const [from, to] = like === undefined ? [] : this.#before(like);
         if (like === undefined || from === undefined || to === undefined || this.#b.n.name[from] !== "w:p" || n.n.name[to] !== "w:p" || keyOf(t.version(like).own) !== own) continue;
-        return paragraphLike(t.version(y), this.#b.version(from), t.version(like), n.version(to), this.#carry, this.#ask);
+        return { from, like, to };
       }
     return null;
   }
