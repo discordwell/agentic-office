@@ -65,36 +65,43 @@ function idsOf(x: TableAt, axis: "col" | "row"): string[] | null {
 
 const lineItem = (words: string, index: number): Item => ({ index, anchor: null, cls: "text", nested: false, text: words, key: words, row: -1, column: -1 });
 
+/** Lines whose words stand once in both first, wherever they stand; then equal ones, each at its own place or in order; then those alike in what is between. */
+function byWords(p: readonly string[], q: readonly string[]): Map<number, number> {
+  const pairs = new Map<number, number>();
+  const taken = new Set<number>();
+  const take = (i: number, j: number): void => {
+    pairs.set(i, j);
+    taken.add(j);
+  };
+  const once = (list: readonly string[], w: string): boolean => list.indexOf(w) === list.lastIndexOf(w);
+  p.forEach((w, i) => q.includes(w) && once(p, w) && once(q, w) && take(i, q.indexOf(w)));
+  if (p.length === q.length) p.forEach((w, k) => !pairs.has(k) && !taken.has(k) && q[k] === w && take(k, k));
+  p.forEach((w, i) => {
+    const j = pairs.has(i) ? -1 : q.findIndex((v, k) => v === w && !taken.has(k));
+    if (j >= 0) take(i, j);
+  });
+  const [as, bs] = [p.map((_, k) => k).filter((k) => !pairs.has(k)), q.map((_, k) => k).filter((k) => !taken.has(k))];
+  for (const [i, j] of align(as.map((k, n) => lineItem(p[k] ?? "", n)), bs.map((k, n) => lineItem(q[k] ?? "", n)), false)) take(as[i] ?? 0, bs[j] ?? 0);
+  if (as.length === bs.length && as.every((k, n) => k === bs[n])) for (const k of as) if (!pairs.has(k) && !taken.has(k)) take(k, k);
+  return pairs;
+}
+
+/** By the ids both files give their lines, unless the words say more plainly which is which, as after a sort. */
+function pairLines(p: readonly string[], q: readonly string[], ids: readonly string[] | null, idsB: readonly string[] | null): Map<number, number> {
+  const words = byWords(p, q);
+  if (ids === null || idsB === null) return words;
+  const known = new Map(ids.flatMap((id, k): [number, number][] => (idsB.includes(id) ? [[k, idsB.indexOf(id)]] : [])));
+  const same = (pairs: ReadonlyMap<number, number>): number => [...pairs].filter(([i, j]) => p[i] === q[j]).length;
+  return known.size > 0 && same(known) >= same(words) ? known : words;
+}
+
 function linesOf(x: TableAt, y: TableAt, axis: "col" | "row"): Lines {
   const words = ({ table }: TableAt): string[] =>
     axis === "row"
       ? table.rows.map((r, i) => r.cells.map((_, c) => cellWords(table, i, c)).join(" ⇥ "))
       : table.cols.map((_, c) => table.rows.map((_r, i) => cellWords(table, i, c)).join(" ⇥ "));
   const [p, q] = [words(x), words(y)];
-  const [ids, idsB] = [idsOf(x, axis), idsOf(y, axis)];
-  const pairs = new Map<number, number>();
-  if (ids !== null && idsB !== null && ids.some((id) => idsB.includes(id))) {
-    ids.forEach((id, k) => {
-      const at = idsB.indexOf(id);
-      if (at >= 0) pairs.set(k, at);
-    });
-  } else if (p.length === q.length && p.filter((w, k) => w === q[k]).length * 2 >= p.length) {
-    p.forEach((_, k) => pairs.set(k, k));
-  } else {
-    for (const [i, j] of align(p.map(lineItem), q.map(lineItem), false)) pairs.set(i, j);
-    const taken = new Set(pairs.values());
-    // One sorted list is the same rows elsewhere.
-    p.forEach((w, i) => {
-      const j = pairs.has(i) ? -1 : q.findIndex((v, k) => v === w && !taken.has(k));
-      if (j < 0) return;
-      pairs.set(i, j);
-      taken.add(j);
-    });
-    if (p.length === q.length && pairs.size < p.length) {
-      const [restA, restB] = [p.map((_, k) => k).filter((k) => !pairs.has(k)), q.map((_, k) => k).filter((k) => !taken.has(k))];
-      if (restA.every((k, n) => k === restB[n])) restA.forEach((k) => pairs.set(k, k));
-    }
-  }
+  const pairs = pairLines(p, q, idsOf(x, axis), idsOf(y, axis));
   const taken = new Set(pairs.values());
   return {
     pairs,

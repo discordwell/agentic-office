@@ -34,7 +34,8 @@ import {
   type ReadContext,
 } from "./masters.ts";
 import type { DeckModel, ListStyle, MasterModel, PieceModel, SlideModel } from "./model.ts";
-import { readPieces } from "./pieces.ts";
+import { masterMatch } from "./match.ts";
+import { readPieces, type PieceReader } from "./pieces.ts";
 import { readPresentation, type PresentationRead } from "./presentation.ts";
 import { readSlide } from "./slides.ts";
 import { readTableStyles } from "./table.ts";
@@ -313,8 +314,8 @@ export function readDeck(doc: OpenDocument, meter: WorkMeter = workMeter()): Dec
 
 const SHEET_PIECES = new WeakMap<object, readonly PieceModel[]>();
 
-/** Every piece a layout or a master holds, its placeholders among them, from back to front. */
-export function piecesOfSheet(doc: OpenDocument, part: PartName): readonly PieceModel[] {
+/** Every piece a layout or a master holds, its placeholders among them, from back to front. `master`: a layout's, whose places it takes. */
+export function piecesOfSheet(doc: OpenDocument, part: PartName, master?: MasterModel): readonly PieceModel[] {
   const own = packagePart(doc, part);
   const had = own === undefined ? undefined : SHEET_PIECES.get(own);
   if (had !== undefined) return had;
@@ -326,7 +327,11 @@ export function piecesOfSheet(doc: OpenDocument, part: PartName): readonly Piece
   if (own === undefined || x === null || tree === undefined) return [];
   const rels = relationshipsOf(doc, part);
   const target = (id: string): (typeof rels)[number] | undefined => rels.find((r) => r.id === id);
-  const made = readPieces({ t: x, part, target, inherited: () => null, pixels: ctx.pixels, even: ctx.even, keep: ctx.keep(part) }, tree);
+  const inherited: PieceReader["inherited"] = (ph) => {
+    const box = master === undefined ? null : (masterMatch(master, ph.type)?.box ?? null);
+    return box === null ? null : { box, from: "master" };
+  };
+  const made = readPieces({ t: x, part, target, inherited, pixels: ctx.pixels, even: ctx.even, keep: ctx.keep(part) }, tree);
   SHEET_PIECES.set(own, made);
   return made;
 }

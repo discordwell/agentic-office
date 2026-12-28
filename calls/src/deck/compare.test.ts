@@ -2,7 +2,7 @@
 // whichever file is the older, and nothing of what another program only spells its own way.
 import { expect, test } from "vitest";
 import { compare } from "../index.ts";
-import { bullets, deck, image, para, partOf, picture, rewritten, run, shape, table, title, type Slide } from "../testing/deck.ts";
+import { anew, bullets, deck, image, para, picture, rewritten, run, shape, table, title, type Slide } from "../testing/deck.ts";
 import type { DeckCompared } from "./types.ts";
 
 async function compared(old: Uint8Array, now: Uint8Array): Promise<DeckCompared> {
@@ -64,20 +64,6 @@ test("a change has one id whichever file is called the older, and equal changes 
   expect(back.changes.map((c) => c.id)).toEqual(ids);
   expect(back.changes.map((c) => [c.was, c.now])).toEqual(there.changes.map((c) => [c.now, c.was]));
 });
-
-/** The deck as a program writes it that knows only what is drawn: every shape's id and name anew, its place, size, face and colour spelled out. */
-function anew(bytes: Uint8Array, slides: number): Uint8Array {
-  const renamed = (xml: string): string => xml.replace(/<p:cNvPr id="(\d+)" name="[^"]*"/gu, (_, id: string) => `<p:cNvPr id="${Number(id) + 80}" name="PlaceHolder ${id}"`);
-  let out = rewritten(bytes, "/ppt/slideMasters/slideMaster1.xml", (xml) => renamed(xml).replace(/<p:clrMap /u, '<p:clrMap  '));
-  for (let k = 1; k <= 12; k++) if (partOf(out, `/ppt/slideLayouts/slideLayout${k}.xml`).includes("<p:cNvPr ")) out = rewritten(out, `/ppt/slideLayouts/slideLayout${k}.xml`, (xml) => renamed(xml));
-  for (let k = 1; k <= slides; k++)
-    out = rewritten(out, `/ppt/slides/slide${k}.xml`, (xml) =>
-      renamed(xml)
-        .replace(/<a:off x="(\d+)"/gu, (_, x: string) => `<a:off x="${Number(x) - 360}"`)
-        .replace(/<a:r><a:t>(\w+) /gu, '<a:r><a:rPr lang="en-GB" spc="-1" strike="noStrike"/><a:t>$1</a:t></a:r><a:r><a:rPr strike="noStrike" u="none"/><a:t> '),
-    );
-  return out;
-}
 
 test("what another program spells its own way is no change, and one hand's edit in its file is", async () => {
   const theirs = anew(club, 3);

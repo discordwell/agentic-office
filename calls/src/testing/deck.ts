@@ -131,3 +131,17 @@ export function deck(slides: readonly Slide[]): Uint8Array {
     },
   ]);
 }
+
+/** The deck as a program writes it that knows only what is drawn: every shape's id and name anew, its place, size, face and colour spelled out. */
+export function anew(bytes: Uint8Array, slides: number): Uint8Array {
+  const renamed = (xml: string): string => xml.replace(/<p:cNvPr id="(\d+)" name="[^"]*"/gu, (_, id: string) => `<p:cNvPr id="${Number(id) + 80}" name="PlaceHolder ${id}"`);
+  let out = rewritten(bytes, "/ppt/slideMasters/slideMaster1.xml", (xml) => renamed(xml).replace(/<p:clrMap /u, '<p:clrMap  '));
+  for (let k = 1; k <= 12; k++) if (partOf(out, `/ppt/slideLayouts/slideLayout${k}.xml`).includes("<p:cNvPr ")) out = rewritten(out, `/ppt/slideLayouts/slideLayout${k}.xml`, (xml) => renamed(xml));
+  for (let k = 1; k <= slides; k++)
+    out = rewritten(out, `/ppt/slides/slide${k}.xml`, (xml) =>
+      renamed(xml)
+        .replace(/<a:off x="(\d+)"/gu, (_, x: string) => `<a:off x="${Number(x) - 360}"`)
+        .replace(/<a:r><a:t>(\w+) /gu, '<a:r><a:rPr lang="en-GB" spc="-1" strike="noStrike"/><a:t>$1</a:t></a:r><a:r><a:rPr strike="noStrike" u="none"/><a:t> '),
+    );
+  return out;
+}

@@ -27,6 +27,8 @@ export interface ShapeIds {
   readonly gone: ReadonlySet<number>;
 }
 export interface SheetMerged extends ShapeIds {
+  /** Theirs' ids of the pieces that came over with it. */
+  readonly came: ReadonlySet<number>;
   readonly charts: readonly ChartAsk[];
 }
 
@@ -99,6 +101,7 @@ class SheetMerge {
   readonly e: PartEdit;
   readonly charts: ChartAsk[] = [];
   readonly gone = new Set<number>();
+  readonly came = new Set<number>();
   /** Theirs' ids of the pieces that now has, and of those that came over. */
   readonly ids = new Map<number, number>();
   /** Elements of now that left their place, by their tokens. */
@@ -145,7 +148,11 @@ class SheetMerge {
     for (const p of this.t.gone) if (this.m.act(p, "gone") !== null) this.release(p);
     const news = this.t.added.filter((q) => this.m.act(q, "added") !== null && !this.#has(q));
     // Every new piece's id is known before any connector or movement names it.
-    for (const q of news) for (const p of [q, ...piecesIn(q.piece.children, q)]) this.#name(p);
+    for (const q of news)
+      for (const p of [q, ...piecesIn(q.piece.children, q)]) {
+        this.#name(p);
+        if (!this.#back.has(p)) this.came.add(p.piece.fileId);
+      }
     for (const q of news) this.put(q, this.#whole(q));
     for (const d of this.t.pieces) if (d.moved !== null) this.move(d);
     for (const p of this.t.gone) if (this.m.act(p, "gone") !== null) this.remove(p);
@@ -267,7 +274,7 @@ class SheetMerge {
     const part = (name: string): Act | null => this.m.act(d, name);
     if (to === null) {
       // Now took the piece out: what theirs did to it has nowhere to go.
-      const acts = [part("place"), part("format"), part("alt"), part("chart"), ...(d.body?.pairs ?? []).flatMap((k) => [this.m.act(k, "text"), this.m.act(k, "format")])].filter((a) => a !== null);
+      const acts = this.m.actsIn(d);
       if (acts.map((a) => this.m.clash(a, null)).includes(true) && d.b.parent === null) {
         this.#name(d.b);
         this.ids.set(d.b.piece.fileId, ++this.#top);
@@ -278,7 +285,9 @@ class SheetMerge {
     const own = this.own(d.a);
     if (d.place) this.mergePlace(d, own, to, part("place"));
     const format = part("format");
-    const keys = wantedKeys(this.m, format, d.props.filter((p) => !p.key.startsWith("table ")), own?.props ?? [], this.place(to));
+    const isDiagram = (p: PropDiff): boolean => p.key === "box diagram";
+    const keys = wantedKeys(this.m, format, d.props.filter((p) => !p.key.startsWith("table ") && !(isDiagram(p) && d.diagram !== null)), own?.props ?? [], this.place(to));
+    if (d.diagram !== null) for (const key of wantedKeys(this.m, part("diagram"), d.props.filter(isDiagram), own?.props ?? [], this.place(to))) keys.add(key);
     if (keys.size > 0) this.setLooks(d, to, keys);
     if (d.alt) this.mergeAlt(d, own, to, part("alt"));
     this.mergeInside(d, own, to, format);
@@ -430,6 +439,6 @@ function outer(t: PartEdit["t"], el: number): number {
 export function mergeSheet(m: Merge, t: SheetDiff, n: SheetDiff | null, base: Sheet, theirs: Sheet, now: Sheet, slide: number | null, key: SlideKey | null): SheetMerged {
   const s = new SheetMerge(m, t, n, base, theirs, now, slide, key);
   s.run();
-  return { charts: s.charts, toNow: s.ids, gone: s.gone };
+  return { charts: s.charts, toNow: s.ids, gone: s.gone, came: s.came };
 }
 

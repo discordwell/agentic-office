@@ -8,7 +8,9 @@ import { relationshipsOf } from "../opc/index.ts";
 import type { SlideModel } from "../pml/index.ts";
 import { layoutOf } from "../pml/match.ts";
 import { attr, descendants, kid, MC, P } from "../pml/xml.ts";
+import { goneWith } from "../deck-refs/timing.ts";
 import { childElements, localName, tagName } from "../xml/access.ts";
+import type { XmlTokens } from "../xml/tokenize.ts";
 import { canon, type Spelling } from "./canon.ts";
 import { commentsOf, compareComments, type CommentDiff } from "./comments.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
@@ -114,10 +116,15 @@ export function sameSlide(ctx: Ctx, x: SlideModel, y: SlideModel, sameLayout: bo
   return same(x.part, y.part, 0);
 }
 
+function isInside(t: XmlTokens, el: number, outer: ReadonlySet<number> | undefined): boolean {
+  for (let p = el; p !== -1 && outer !== undefined; p = t.parent[p] ?? -1) if (outer.has(p)) return true;
+  return false;
+}
+
 /** What moves on a slide, each effect by its kind, its piece and what sets it off: what any program keeps of it. */
 function effectsSaid(s: Spelling, timing: number): string {
   return descendants(s.t, timing, "cTn", P)
-    .filter((e) => attr(s.t, e, "presetClass") !== undefined)
+    .filter((e) => attr(s.t, e, "presetClass") !== undefined && !isInside(s.t, e, s.without))
     .map((e) => {
       const on = descendants(s.t, e, "spTgt", P)[0];
       return `${attr(s.t, e, "presetClass")} ${attr(s.t, e, "presetID")} ${on === undefined ? "" : s.shape?.(Number(attr(s.t, on, "spid")))}`;
@@ -125,7 +132,8 @@ function effectsSaid(s: Spelling, timing: number): string {
     .join(", ");
 }
 
-function slideProperties(ctx: Ctx, side: SideCtx, slide: SlideModel, shape: (id: number) => string, layout: string): Properties {
+/** `alone`: the shapes that only this slide has, whose movements came or went with them. */
+function slideProperties(ctx: Ctx, side: SideCtx, slide: SlideModel, shape: (id: number) => string, layout: string, alone: ReadonlySet<number>): Properties {
   const s: Spelling = { ...side.spelling(slide.part), shape };
   const { t } = s;
   const stated = new Map<string, string>([["layout", layout]]);
@@ -142,8 +150,14 @@ function slideProperties(ctx: Ctx, side: SideCtx, slide: SlideModel, shape: (id:
     if (name === "transition" || (tagName(t, c) === "mc:AlternateContent" && inner === "transition" && kid(t, c, "Choice", MC) !== undefined))
       stated.set("transition", ctx.rewritten ? (slide.transition?.kind ?? "") : canon(s, c));
     if (name !== "timing") continue;
-    const effects = effectsSaid(s, c);
-    const said = ctx.rewritten ? effects : canon(s, c).replace(/ id=\d+/gu, "");
+    const own = new Set(piecesIn(slide.pieces).map((p) => p.piece.fileId));
+    const named = descendants(t, c, "spTgt", P).map((e) => Number(attr(t, e, "spid")));
+    const without = goneWith(t, c, new Set(named.filter((id) => alone.has(id) || !own.has(id))));
+    if (without.has(c)) continue;
+    const left: Spelling = { ...s, without };
+    const effects = effectsSaid(left, c);
+    // The count that each step has among all is the program's.
+    const said = ctx.rewritten ? effects : canon(left, c).replace(/(?<=[ |])id=\d+/gu, "");
     if (said !== "" && (effects !== "" || (slide.timing?.media.length ?? 0) > 0)) stated.set("movements", said);
   }
   return { stated, seen: new Map([["hidden", String(slide.hidden)]]) };
@@ -173,11 +187,13 @@ export function compareSlides(ctx: Ctx, a: number, b: number, moved: boolean, be
   if (!ctx.rewritten && sameSlide(ctx, x, y, la === lb)) return moved ? { a, b, moved, props: [], sheet: NO_DIFF, notes: null, comments: [] } : null;
   const sheet = compareSheets(ctx, sheetOf(ctx.a, x), sheetOf(ctx.b, y));
   const { names } = sheet;
+  const [had, has] = [new Set([...sheet.pairs.keys()].map((p) => p.piece.fileId)), new Set([...sheet.pairs.values()].map((p) => p.piece.fileId))];
+  const alone = (s: SlideModel, known: ReadonlySet<number>): Set<number> => new Set(piecesIn(s.pieces).map((p) => p.piece.fileId).filter((id) => !known.has(id)));
   return {
     a,
     b,
     moved,
-    props: ctx.differing("slide", slideProperties(ctx, ctx.a, x, names[0], la), slideProperties(ctx, ctx.b, y, names[1], lb)),
+    props: ctx.differing("slide", slideProperties(ctx, ctx.a, x, names[0], la, alone(x, had)), slideProperties(ctx, ctx.b, y, names[1], lb, alone(y, has))),
     sheet,
     notes: compareNotes(ctx, x, y),
     comments: compareComments(commentsOf(ctx.a, x, beside.authors[0]), commentsOf(ctx.b, y, beside.authors[1])),

@@ -8,6 +8,7 @@ import { A, attr, descendants, kid, P } from "../pml/xml.ts";
 import { childElements, localName, tagName } from "../xml/access.ts";
 import { canon } from "./canon.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
+import { piecesIn } from "./pair-pieces.ts";
 import { compareSheets, type SheetDiff } from "./pieces.ts";
 import { sameBytes } from "./side.ts";
 import type { Seen } from "./seen.ts";
@@ -33,11 +34,23 @@ const layoutsOf = (side: SideCtx): { readonly layout: LayoutModel; readonly mast
 /** A sheet in one spelling, without the ids its lists count others by. */
 const saidOf = (side: SideCtx, part: PartName): string => canon(side.spelling(part), side.tokens(part).root);
 
+/** The program a file names as its writer, whatever its version and system. */
+const writerOf = ({ s }: SideCtx): string => {
+  const app = s.deck.savedBy.app ?? "";
+  return /PowerPoint/iu.test(app) ? "PowerPoint" : (/^[A-Za-z ]+/u.exec(app)?.[0].trim() ?? "");
+};
+
 /**
- * Whether one deck was written anew by another program: under half of its masters and layouts read as in the other. A
- * person who changes a master leaves its layouts as they were, and a program that keeps what it does not know keeps all.
+ * Whether one deck was written anew by another program: under half of its masters and layouts read as in the other, and
+ * under half of the shapes on its slides go by their ids and names there, or the two files name other programs as their
+ * writers. A person who gives a deck another design leaves the shapes what they are, and a program that keeps what it does
+ * not know keeps all.
  */
 export function isRewritten(a: SideCtx, b: SideCtx): boolean {
+  const shapes = (side: SideCtx): string[] => side.s.deck.slides.flatMap((s) => piecesIn(s.pieces).map((p) => `${p.piece.fileId} ${p.piece.name}`));
+  const [ours, those] = [shapes(a), new Set(shapes(b))];
+  const isKnown = ours.length > 0 && those.size > 0 && ours.filter((x) => those.has(x)).length * 2 >= Math.min(ours.length, those.size);
+  if (isKnown && writerOf(a) === writerOf(b)) return false;
   const parts = (side: SideCtx): PartName[] => [...side.s.deck.masters.map((m) => m.part), ...layoutsOf(side).map((l) => l.layout.part)];
   const [xs, ys] = [parts(a), parts(b)];
   if (xs.length === 0 || ys.length === 0) return false;
@@ -124,7 +137,7 @@ export function compareGrounds(ctx: Ctx, pairs: GroundPairs): GroundDiff[] {
   if (ctx.rewritten) return [];
   const sheet = (kind: Ground, name: string, part: PartName, partB: PartName): GroundDiff[] => {
     if (sameBytes(ctx.a.s, part, ctx.b.s, partB)) return [];
-    const at = (side: SideCtx, p: PartName) => ({ side, part: p, slide: null, pieces: piecesOfSheet(side.s.doc, p) });
+    const at = (side: SideCtx, p: PartName) => ({ side, part: p, slide: null, pieces: piecesOfSheet(side.s.doc, p, side.s.deck.masters.find((x) => x.layouts.some((l) => l.part === p))) });
     const props = ctx.differing(kind, sheetProperties(ctx.a, part), sheetProperties(ctx.b, partB));
     return [{ kind, name, part, partB, props, sheet: compareSheets(ctx, at(ctx.a, part), at(ctx.b, partB)) }];
   };

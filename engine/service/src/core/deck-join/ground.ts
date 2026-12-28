@@ -20,20 +20,18 @@ import { wantedKeys } from "./words.ts";
 const AT: Place = { slide: null, unit: "ground", path: [] };
 
 export function mergeGround(m: Merge, g: GroundDiff): void {
-  const act = m.act(g, "ground");
-  if (act === null) return;
   const n = m.n.diff.standing.find((x) => x.kind === g.kind && x.part === g.part) ?? null;
   const { masters, layouts } = m.n.diff.grounds;
   const now = g.kind === "theme" ? (n?.partB ?? themeNow(m, g.part)) : ((g.kind === "master" ? masters : layouts).get(g.part) ?? null);
   if (now === null) return;
-  const keys = wantedKeys(m, act, g.props, n?.props ?? [], AT);
-  if (g.kind === "theme") mergeTheme(m, g.partB, now, keys);
-  else {
-    mergeOwn(m, g.partB, now, keys);
-    const at = (side: Merge["now"], part: PartName) => ({ side, part, slide: null, pieces: piecesOfSheet(side.s.doc, part) });
-    const { sheet } = g;
-    if (sheet !== null) m.within(act, () => mergeSheet(m, sheet, n?.sheet ?? null, at(m.rule.a, g.part), at(m.theirs, g.partB), at(m.now, now), null, null));
+  const keys = wantedKeys(m, m.act(g, "ground"), g.props, n?.props ?? [], AT);
+  if (g.kind === "theme") {
+    mergeTheme(m, g.partB, now, keys);
+    return;
   }
+  mergeOwn(m, g.partB, now, keys);
+  const at = (side: Merge["now"], part: PartName) => ({ side, part, slide: null, pieces: piecesOfSheet(side.s.doc, part, side.s.deck.masters.find((x) => x.layouts.some((l) => l.part === part))) });
+  if (g.sheet !== null) mergeSheet(m, g.sheet, n?.sheet ?? null, at(m.rule.a, g.part), at(m.theirs, g.partB), at(m.now, now), null, null);
 }
 
 /** The theme of now's master that is the one of the base with this theme. */

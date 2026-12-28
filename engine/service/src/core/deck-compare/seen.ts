@@ -211,19 +211,30 @@ function lineSeen(s: DeckSide, piece: PieceModel, g: Ground): Seen | null {
 const geometrySeen = (p: PieceModel): Seen | null => (p.geometry === null ? "rect" : p.kind === "connector" && /^(?:line|straightConnector1)$/u.test(p.geometry) ? "line" : p.geometry === "custom" || p.adjusts !== undefined ? null : p.geometry);
 
 /** What a box draws of its fill: its own, its placeholder's, or its style's plain one. */
-export function shapeSeen(s: DeckSide, slide: SlideModel, piece: PieceModel): SeenBy {
+export function shapeSeen(s: DeckSide, slide: SlideModel, piece: PieceModel, isAnew: boolean): SeenBy {
   const g = groundOf(s, slide);
   if (g === null) return new Map();
   const [line, geometry] = [lineSeen(s, piece, g), geometrySeen(piece)];
   const given = piece.placeholder === null ? null : placeholderFill(s, slide, piece);
   const own = piece.fill !== "inherited" ? piece.fill : (given ?? null);
   // A style names one of the theme's fills, each in shades of the colour that the style gives.
-  const fill: Seen | null = own !== null ? fillSeen(own, g) : piece.style?.fill == null ? "none" : { like: inkOf(piece.style.fill, g) };
+  // A program that writes a deck anew spells a style's shades out, which are told by the first of them.
+  const shade = own === "gradient" && isAnew ? firstShade(s, piece, g) : null;
+  const fill: Seen | null = shade !== null ? { like: shade } : own !== null ? fillSeen(own, g) : piece.style?.fill == null ? "none" : { like: inkOf(piece.style.fill, g) };
   return new Map<string, Seen>([
     ...(fill === null ? [] : [["fill", fill] as const]),
     ...(line === null ? [] : [["line", line] as const]),
     ...(geometry === null ? [] : [["geometry", geometry] as const]),
   ]);
+}
+function firstShade(s: DeckSide, piece: PieceModel, g: Ground): Ink | null {
+  const t = tokensOf(s, piece.src.part);
+  const pr = kid(t, piece.src.token, "spPr", P);
+  const fill = pr === undefined ? undefined : kid(t, pr, "gradFill", A);
+  const stops = fill === undefined ? undefined : kid(t, fill, "gsLst", A);
+  const stop = stops === undefined ? undefined : kid(t, stops, "gs", A);
+  const colour = stop === undefined ? null : firstColor(t, stop);
+  return colour === null ? null : inkOf(colour, g);
 }
 function placeholderFill(s: DeckSide, slide: SlideModel, piece: PieceModel): Fill | null {
   const ph = piece.placeholder;

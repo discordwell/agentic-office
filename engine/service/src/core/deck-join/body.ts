@@ -5,7 +5,7 @@ import type { BodyAt, BodyDiff, ParaPair } from "../deck-compare/text.ts";
 import { runProperties, paraProperties } from "../deck-compare/text.ts";
 import { plainText } from "../pieces/text.ts";
 import { A, kid } from "../pml/xml.ts";
-import { elementRange } from "../xml/access.ts";
+import { childElements, elementRange, tagName } from "../xml/access.ts";
 import { escapeText } from "../xml/escape.ts";
 import { PARA, RUN } from "../deck-compare/stated.ts";
 import { childNamed, elAt, isBare, withKeys, writeEl, type PartEdit } from "./edit.ts";
@@ -67,6 +67,8 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
   let left = now.body.paragraphs.length;
 
   const cut = new Set<number>();
+  /** The paragraphs of a body that has none, as a cell nobody wrote in. */
+  const first: string[] = [];
   /** Where a paragraph of theirs goes: behind the nearest one before it there that now has too. */
   const put = (theirsAt: number, xml: string): void => {
     for (let k = theirsAt - 1; k >= 0; k--) {
@@ -77,7 +79,7 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
         return;
       }
     }
-    if (now.body.paragraphs.length === 0) e.append(now.body.src.token, xml);
+    if (now.body.paragraphs.length === 0) first.push(xml);
     else e.before(el(0), xml);
   };
 
@@ -122,6 +124,17 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     put(b, paragraphOf(m, theirs, now, b, near === undefined || of === null ? null : [near, of]));
     left++;
   }
+  if (first.length === 0) return;
+  const t_ = now.side.tokens(now.part);
+  const holder = now.body.src.token;
+  if (!tagName(t_, holder).endsWith(":tc")) {
+    e.append(holder, first.join(""));
+    return;
+  }
+  const body = `<a:txBody><a:bodyPr/><a:lstStyle/>${first.join("")}</a:txBody>`;
+  const pr = childElements(t_, holder)[0];
+  if (pr === undefined) e.append(holder, body);
+  else e.before(pr, body);
 }
 
 /** The element's text in the deck it is of. */

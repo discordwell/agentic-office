@@ -73,7 +73,7 @@ export function walked(d: DeckDiff, acts: Acts, turned: boolean, words: (d: Body
     cols: lines(t.cols),
     cells: t.cells.map((c): CellDiff => {
       const made: CellDiff = { ...(turned ? { row: c.rowB, col: c.colB, rowB: c.row, colB: c.col } : c), body: body(c.body), props: props(c.props) };
-      keep(c, made, [["text", "text"], ["format", "format"]]);
+      keep(c, made, [["text", "text"], ["format", "format"], ["joined", "joined"]]);
       return made;
     }),
     props: props(t.props),
@@ -88,11 +88,12 @@ export function walked(d: DeckDiff, acts: Acts, turned: boolean, words: (d: Body
       place: p.place,
       props: props(p.props),
       alt: p.alt,
+      diagram: p.diagram === null || !turned ? p.diagram : [p.diagram[1], p.diagram[0]],
       body: p.body === null ? null : body(p.body),
       table: p.table === null ? null : table(p.table),
-      chart: p.chart === null || !turned ? p.chart : { ...p.chart, part: p.chart.partB, partB: p.chart.part, a: p.chart.b, b: p.chart.a },
+      chart: p.chart === null ? null : { ...p.chart, ...(turned ? { part: p.chart.partB, partB: p.chart.part, a: p.chart.b, b: p.chart.a } : {}), looks: props(p.chart.looks) },
     };
-    keep(p, made, ["moved", "place", "alt", "format", "chart"].map((x) => [x, x] as const));
+    keep(p, made, ["moved", "place", "alt", "format", "chart", "diagram"].map((x) => [x, x] as const));
     return made;
   };
   const sheet = (s: SheetDiff): SheetDiff => {

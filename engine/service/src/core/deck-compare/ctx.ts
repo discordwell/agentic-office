@@ -63,6 +63,12 @@ export class SideCtx {
 class Ways {
   readonly #by = new Map<string, Map<string, number>>();
   readonly #seen = new Set<string>();
+  readonly #units = new Map<string, number>();
+
+  /** One more unit of a kind was compared, whatever it states. */
+  met(kind: string): void {
+    this.#units.set(kind, (this.#units.get(kind) ?? 0) + 1);
+  }
 
   /** `unit`: what stands behind it, which counts once however many pieces a program cut it into. */
   saw(key: string, a: string | null, b: string | null, unit: string | undefined): void {
@@ -85,7 +91,11 @@ class Ways {
     const to = this.#by.get(`${key}|${a ?? ""}`);
     if (to === undefined) return true;
     const counts = [...to.values()];
-    const all = counts.reduce((n, x) => n + x, 0);
+    const told = counts.reduce((n, x) => n + x, 0);
+    // Units that state nothing in either deck are told by their number alone.
+    const silent = a === null ? Math.max(0, (this.#units.get(key.slice(0, key.indexOf(" "))) ?? 0) - told) : 0;
+    counts.push(silent);
+    const all = told + silent;
     const own = to.get(b ?? "") ?? 0;
     return !(own <= 2 && all > 2 && Math.max(...counts) * 2 > all && own * 2 < all);
   }
@@ -142,6 +152,7 @@ export class Ctx {
   /** The properties of one kind of unit that both state otherwise and that do not look the same. */
   differing(kind: string, x: Properties, y: Properties): PropDiff[] {
     const out: PropDiff[] = [];
+    if (this.rewritten && !this.isDone) this.ways.met(kind);
     for (const key of new Set([...x.stated.keys(), ...y.stated.keys()])) {
       if (this.rewritten && OWN_WAY.has(`${kind} ${key}`)) continue;
       const [a, b] = [x.stated.get(key) ?? null, y.stated.get(key) ?? null];

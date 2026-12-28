@@ -5,7 +5,9 @@ import type { CommentAt } from "./comments.ts";
 import type { Ctx, PropDiff } from "./ctx.ts";
 import type { DeckDiff } from "./deck.ts";
 import type { GroundDiff } from "./ground.ts";
-import type { PieceAt } from "./pair-pieces.ts";
+import type { SlideModel } from "../pml/index.ts";
+import { plainText } from "../pieces/text.ts";
+import { piecesIn, wordsIn, type PieceAt } from "./pair-pieces.ts";
 import type { PieceDiff, SheetDiff } from "./pieces.ts";
 import { saidOf } from "./said.ts";
 import type { SlideDiff } from "./slides.ts";
@@ -49,6 +51,11 @@ export class Acts {
     this.#of.set(node, at);
   }
 
+  /** Every part of a difference with its act. */
+  each(of: (node: object, part: string, act: Act) => void): void {
+    for (const [node, parts] of this.#of) for (const [part, act] of parts) of(node, part, act);
+  }
+
   of(node: object, part: string): Act | undefined {
     return this.#of.get(node)?.get(part);
   }
@@ -87,19 +94,23 @@ interface At {
   readonly ctx: Ctx;
   readonly a: number | null;
   readonly b: number | null;
+  /** The pieces that went to another slide, or came from one, with the one act this is. */
+  readonly across: ReadonlyMap<PieceAt, Act>;
 }
 
-function bodyActs(w: At, d: BodyDiff, p: Pick<Place, "path" | "cell">, q: Pick<Place, "path" | "cell">): void {
+/** `texts`: the paragraphs' words in each, of a body that no line of the deck holds. */
+function bodyActs(w: At, d: BodyDiff, p: Pick<Place, "path" | "cell">, q: Pick<Place, "path" | "cell">, texts?: readonly [readonly string[], readonly string[]]): void {
+  const words = (a: number | null, b: number | null): Pick<Act, "words"> => (texts === undefined ? {} : { words: [a === null ? null : (texts[0][a] ?? ""), b === null ? null : (texts[1][b] ?? "")] });
   const at = (slide: number | null, on: typeof p, n: number): Place => ({ slide, unit: "paragraph", ...on, at: n });
   for (const k of d.pairs) {
     const [a, b] = [at(w.a, p, k.a), at(w.b, q, k.b)];
-    if (k.moved) w.acts.add(k, "moved", { kind: "moved", a, b, what: null });
-    if (k.regions.length > 0) w.acts.add(k, "text", { kind: "text", a, b, what: null });
+    if (k.moved) w.acts.add(k, "moved", { kind: "moved", a, b, what: null, ...words(k.a, k.b) });
+    if (k.regions.length > 0) w.acts.add(k, "text", { kind: "text", a, b, what: null, ...words(k.a, k.b) });
     const what = whatOf(w.ctx, [...k.props, ...k.looks]);
     if (what !== null) w.acts.add(k, "format", { kind: "format", a, b, what });
   }
-  for (const n of d.gone) w.acts.add(d, `gone ${n}`, { kind: "removed", a: at(w.a, p, n), b: null, what: null });
-  for (const n of d.added) w.acts.add(d, `added ${n}`, { kind: "added", a: null, b: at(w.b, q, n), what: null });
+  for (const n of d.gone) w.acts.add(d, `gone ${n}`, { kind: "removed", a: at(w.a, p, n), b: null, what: null, ...words(n, null) });
+  for (const n of d.added) w.acts.add(d, `added ${n}`, { kind: "added", a: null, b: at(w.b, q, n), what: null, ...words(null, n) });
 }
 
 /** A cell's words and looks, all of one kind one act: a cell is as large a thing as a hand changes there at once. */
@@ -109,8 +120,21 @@ function cellActs(w: At, d: CellDiff, p: readonly number[], q: readonly number[]
   const { body } = d;
   const says = body.gone.length + body.added.length > 0 || body.pairs.some((k: ParaPair) => k.moved || k.regions.length > 0);
   if (says) w.acts.add(d, "text", { kind: "text", a, b, what: null });
-  const what = whatOf(w.ctx, [...d.props, ...body.pairs.flatMap((k) => [...k.props, ...k.looks])]);
+  const what = whatOf(w.ctx, [...d.props.filter((k) => k.key !== "cell joined"), ...body.pairs.flatMap((k) => [...k.props, ...k.looks])]);
   if (what !== null) w.acts.add(d, "format", { kind: "format", a, b, what });
+}
+
+/** Cells joined or taken apart are one act on their table, however many they are. */
+function joinedActs(w: At, d: TableDiff, p: PieceAt, q: PieceAt): void {
+  const cells = d.cells.filter((c) => c.props.some((k) => k.key === "cell joined" && w.ctx.isChange(k)));
+  const [first] = cells;
+  if (first === undefined) return;
+  const said = (to: PieceAt, x: "rowB" | "row", y: "colB" | "col"): string => {
+    const cell = to.piece.table?.rows[first[x]]?.cells[first[y]];
+    return cell !== undefined && cell.gridSpan * cell.rowSpan > 1 ? "cells joined" : "cells taken apart";
+  };
+  const act: Act = { kind: "format", a: { slide: w.a, unit: "cell", path: p.path, cell: [first.row, first.col] }, b: { slide: w.b, unit: "cell", path: q.path, cell: [first.rowB, first.colB] }, what: [said(q, "rowB", "colB"), said(p, "row", "col")] };
+  for (const c of cells) w.acts.add(c, "joined", act);
 }
 
 function tableActs(w: At, d: TableDiff, p: PieceAt, q: PieceAt): PropDiff[] {
@@ -122,6 +146,7 @@ function tableActs(w: At, d: TableDiff, p: PieceAt, q: PieceAt): PropDiff[] {
     for (const n of lines.moved) w.acts.add(lines, `moved ${n}`, { kind: "moved", a: at(w.a, p.path, n), b: at(w.b, q.path, lines.pairs.get(n) ?? 0), what: null });
   }
   for (const c of d.cells) cellActs(w, c, p.path, q.path);
+  joinedActs(w, d, p, q);
   const sized = (key: string, of: readonly number[]): PropDiff[] => (of.length === 0 || w.ctx.rewritten ? [] : [{ key, a: null, b: null, seenA: null, seenB: null }]);
   return [...d.props, ...sized("table columnWidths", d.widths), ...sized("table rowHeights", d.heights)];
 }
@@ -142,10 +167,12 @@ function pieceActs(w: At, d: PieceDiff): void {
     w.acts.add(d, "alt", { kind: "text", a: p, b: q, what: null });
   }
   const props = d.table === null ? d.props : [...d.props, ...tableActs(w, d.table, d.a, d.b)];
-  const looks = d.chart?.look === true ? [...props, { key: "chart look", a: null, b: "1", seenA: "", seenB: "1" }] : props;
+  const looks = [...props, ...(d.chart?.looks ?? [])].filter((p) => !(p.key === "box diagram" && d.diagram !== null));
   const what = whatOf(w.ctx, looks);
   if (what !== null) w.acts.add(d, "format", { kind: "format", a, b, what });
-  if (d.body !== null) bodyActs(w, d.body, d.a, d.b);
+  if (d.diagram !== null) w.acts.add(d, "diagram", { kind: "text", a, b, what: null, words: d.diagram });
+  const own = [d.a, d.b].map((p) => (p.piece.text?.paragraphs ?? []).map(plainText));
+  if (d.body !== null) bodyActs(w, d.body, d.a, d.b, w.a === null ? [own[0] ?? [], own[1] ?? []] : undefined);
   if (d.chart?.figures === true) {
     const [p, q] = place("chart");
     w.acts.add(d, "chart", { kind: "text", a: p, b: q, what: null });
@@ -156,14 +183,17 @@ function pieceActs(w: At, d: PieceDiff): void {
 function sheetActs(w: At, d: SheetDiff): void {
   for (const p of d.pieces) pieceActs(w, p);
   const own = (ps: readonly PieceAt[]): PieceAt[] => ps.filter((p) => p.parent === null || !ps.includes(p.parent));
-  for (const p of own(d.gone)) w.acts.add(p, "gone", { kind: "removed", a: { slide: w.a, unit: "box", path: p.path }, b: null, what: null });
-  for (const q of own(d.added)) w.acts.add(q, "added", { kind: "added", a: null, b: { slide: w.b, unit: "box", path: q.path }, what: null });
+  for (const p of own(d.gone)) w.acts.add(p, "gone", w.across.get(p) ?? { kind: "removed", a: { slide: w.a, unit: "box", path: p.path }, b: null, what: null });
+  for (const q of own(d.added)) w.acts.add(q, "added", w.across.get(q) ?? { kind: "added", a: null, b: { slide: w.b, unit: "box", path: q.path }, what: null });
 }
 
 const commentWords = (c: CommentAt | null): string | null => (c === null ? null : `${c.author}: ${c.text}${c.settled ? " (settled)" : ""}`);
 
-function slideActs(acts: Acts, ctx: Ctx, d: SlideDiff): void {
-  const w: At = { acts, ctx, a: d.a, b: d.b };
+/** The piece of a slide with this id. */
+const pieceWith = (slide: SlideModel | undefined, id: number | undefined): PieceAt | undefined => (id === undefined ? undefined : piecesIn(slide?.pieces ?? []).find((p) => p.piece.fileId === id));
+
+function slideActs(acts: Acts, ctx: Ctx, d: SlideDiff, across: At["across"]): void {
+  const w: At = { acts, ctx, a: d.a, b: d.b, across };
   const [a, b]: [Place, Place] = [
     { slide: d.a, unit: "slide", path: [] },
     { slide: d.b, unit: "slide", path: [] },
@@ -176,28 +206,80 @@ function slideActs(acts: Acts, ctx: Ctx, d: SlideDiff): void {
   if (d.notes === "added") acts.add(d, "notes", { kind: "added", a: null, b: notes(d.b), what: null });
   else if (d.notes === "gone") acts.add(d, "notes", { kind: "removed", a: notes(d.a), b: null, what: null });
   else if (d.notes !== null) bodyActs(w, d.notes, { path: [-1] }, { path: [-1] });
-  for (const c of d.comments) acts.add(c, "comment", { kind: "comment", a, b, what: null, words: [commentWords(c.a), commentWords(c.b)] });
+  for (const c of d.comments) {
+    const [p, q] = [pieceWith(ctx.a.s.deck.slides[d.a], (c.a ?? c.b)?.on[0]), pieceWith(ctx.b.s.deck.slides[d.b], (c.b ?? c.a)?.on[0])];
+    const on = (slide: Place, at: PieceAt | undefined): Place => (at === undefined ? slide : { slide: slide.slide, unit: "box", path: at.path });
+    acts.add(c, "comment", { kind: "comment", a: on(a, p), b: on(b, q), what: null, words: [commentWords(c.a), commentWords(c.b)] });
+  }
 }
 
 const onGround = (g: GroundDiff): string => (g.kind === "layout" ? `on the layout "${g.name}"` : g.kind === "master" ? "on the slide master" : "in the theme");
 
-/** A master, a layout or a theme is one act: what a hand changes there, every slide on it shows. */
+/** What differs on a master or a layout is told as on a slide, and says where it is in `what`: no line holds it. */
 function groundActs(acts: Acts, ctx: Ctx, g: GroundDiff): void {
-  const inner = new Acts();
-  if (g.sheet !== null) sheetActs({ acts: inner, ctx, a: null, b: null }, g.sheet);
-  const props = whatOf(ctx, g.props);
-  const said = (k: 0 | 1): string => {
-    const parts = [...(props === null ? [] : [props[k]]), ...new Set(inner.all.map((x) => x.what?.[k] ?? { text: "words", added: k === 0 ? "a new piece" : "a piece taken out", removed: k === 0 ? "a piece taken out" : "a new piece", moved: "the order", place: "a place", format: "a look", comment: "a comment" }[x.kind]))];
-    return `${onGround(g)}: ${parts.join(", ")}`;
-  };
   const at: Place = { slide: null, unit: "ground", path: [] };
-  if (props !== null || inner.all.length > 0) acts.add(g, "ground", { kind: "format", a: at, b: at, what: [said(0), said(1)] });
+  const props = whatOf(ctx, g.props);
+  if (props !== null) acts.add(g, "ground", { kind: "format", a: at, b: at, what: [`${onGround(g)}: ${props[0]}`, `${onGround(g)}: ${props[1]}`] });
+  if (g.sheet === null) return;
+  const inner = new Acts();
+  sheetActs({ acts: inner, ctx, a: null, b: null, across: new Map() }, g.sheet);
+  const pieces = new Map<Act, string>();
+  for (const [ps, part] of [[g.sheet.gone, "gone"], [g.sheet.added, "added"]] as const)
+    for (const p of ps) {
+      const act = inner.of(p, part);
+      if (act !== undefined) pieces.set(act, [p.piece.name, wordsIn(p.piece)].filter((w) => w.trim() !== "").join(": "));
+    }
+  const made = new Map<Act, Act>();
+  inner.each((node, part, act) => {
+    const piece = pieces.get(act) ?? null;
+    const said = (k: 0 | 1): string => `${onGround(g)}${act.what === null ? "" : `: ${act.what[k]}`}`;
+    const own = made.get(act) ?? {
+      kind: act.kind,
+      a: act.a === null ? null : { ...at, path: act.a.path },
+      b: act.b === null ? null : { ...at, path: act.b.path },
+      what: [said(0), said(1)] as const,
+      ...(piece !== null ? { words: [act.a === null ? null : piece, act.b === null ? null : piece] as const } : act.words === undefined ? {} : { words: act.words }),
+    };
+    made.set(act, own);
+    acts.add(node, part, own);
+  });
+}
+
+/** A box taken from one slide and put on another, the only one alike there, is one act. */
+function acrossSlides(slides: readonly SlideDiff[], ctx: Ctx): Map<PieceAt, Act> {
+  type On = { readonly slide: number; readonly at: PieceAt };
+  const top = (ps: readonly PieceAt[], slide: number): On[] => ps.filter((p) => p.parent === null).map((at) => ({ slide, at }));
+  const [gone, added] = [slides.flatMap((s) => top(s.sheet.gone, s.a)), slides.flatMap((s) => top(s.sheet.added, s.b))];
+  const bare = (side: Ctx["a"], { at }: On): string => side.tokens(at.piece.src.part).source.slice(at.piece.src.from, at.piece.src.to).replace(/<p:cNvPr id="\d+"|\br:embed="[^"]*"|<a:off [^>]*>/gu, "");
+  const isOne = (x: On, y: On): boolean => {
+    const [p, q] = [x.at.piece, y.at.piece];
+    if (p.kind !== q.kind) return false;
+    if (bare(ctx.a, x) === bare(ctx.b, y)) return true;
+    const words = wordsIn(p).trim();
+    return words !== "" && words === wordsIn(q).trim() && Math.abs(p.box.w - q.box.w) + Math.abs(p.box.h - q.box.h) < 40_000;
+  };
+  const out = new Map<PieceAt, Act>();
+  for (const x of gone) {
+    const to = added.filter((y) => isOne(x, y));
+    const [y] = to;
+    if (y === undefined || to.length > 1 || out.has(y.at) || gone.some((o) => o !== x && isOne(o, y))) continue;
+    const act: Act = {
+      kind: "moved",
+      a: { slide: x.slide, unit: "box", path: x.at.path },
+      b: { slide: y.slide, unit: "box", path: y.at.path },
+      what: [`slide ${x.slide + 1} → slide ${y.slide + 1}`, `slide ${y.slide + 1} → slide ${x.slide + 1}`],
+    };
+    out.set(x.at, act);
+    out.set(y.at, act);
+  }
+  return out;
 }
 
 export function actsOf(d: DeckDiff): Acts {
   const acts = new Acts();
   const slide = (n: number): Place => ({ slide: n, unit: "slide", path: [] });
-  for (const s of d.slides) slideActs(acts, d.ctx, s);
+  const across = acrossSlides(d.slides, d.ctx);
+  for (const s of d.slides) slideActs(acts, d.ctx, s, across);
   for (const n of d.gone) acts.add(d, `gone ${n}`, { kind: "removed", a: slide(n), b: null, what: null });
   for (const n of d.added) acts.add(d, `added ${n}`, { kind: "added", a: null, b: slide(n), what: null });
   for (const g of d.standing) groundActs(acts, d.ctx, g);

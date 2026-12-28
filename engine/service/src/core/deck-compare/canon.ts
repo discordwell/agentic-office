@@ -13,6 +13,8 @@ export interface Spelling {
   readonly target: (id: string) => string;
   /** What a shape's id is called in both decks, where an attribute names a shape of the slide by it. */
   readonly shape?: (id: number) => string;
+  /** Elements left out, with all they hold. */
+  readonly without?: ReadonlySet<number>;
 }
 
 /** What a program notes for itself in a run or a list: spelling, language, what it drew last. */
@@ -80,7 +82,7 @@ export function canon(s: Spelling, el: number): string {
   const attrs = attrsSaid(s, el);
   const words = HOLDS_WORDS.has(localName(name)) ? textContent(s.t, el) : "";
   const kids = childElements(s.t, el)
-    .filter((c) => !isUnseen(s.t, c))
+    .filter((c) => !isUnseen(s.t, c) && s.without?.has(c) !== true)
     .map((c) => canon(s, c));
   return `<${name}${attrs === "" ? "" : ` ${attrs}`}>${words}${kids.join("")}</>`;
 }

@@ -62,7 +62,7 @@ const relOf = (m: Merge, part: PartName, chart: PartName) => relationshipsOf(m.n
 export function mergeChart(m: Merge, d: ChartDiff, n: ChartDiff | null, acts: { readonly figures: Act | null; readonly look: Act | null }, now: PieceAt, slide: SlideKey | null, at: Place): ChartAsk | null {
   const own = chartPart(now.piece);
   if (own === null || (acts.figures === null && acts.look === null)) return null;
-  const wantsAll = (!d.figures || acts.figures !== null) && (!d.look || acts.look !== null);
+  const wantsAll = (!d.figures || acts.figures !== null) && (d.looks.length === 0 || acts.look !== null);
   const nowIs = n?.b ?? d.a;
   if (wantsAll && n === null && !m.rule.rewritten) {
     const rel = relOf(m, now.piece.src.part, own);
@@ -71,7 +71,7 @@ export function mergeChart(m: Merge, d: ChartDiff, n: ChartDiff | null, acts: { 
     return null;
   }
   // Both gave the chart another look: one of them stands, whole.
-  if (acts.look !== null && d.look && (n === null || !n.look || m.clash(acts.look, at))) {
+  if (acts.look !== null && d.looks.length > 0 && (n === null || n.looks.length === 0 || m.clash(acts.look, at))) {
     const rel = relOf(m, now.piece.src.part, own);
     const part = m.rule.rewritten ? null : m.carrier.part(d.partB, "chart");
     if (rel !== undefined && part !== null) m.plan.retarget(now.piece.src.part, rel, part);

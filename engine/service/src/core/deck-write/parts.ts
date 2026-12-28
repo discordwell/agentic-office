@@ -239,8 +239,11 @@ export class PartPlan {
         rootChild(t, "Override", `PartName=${q(name)} ContentType="${f.contentType ?? ""}"`),
       )
       .join("");
+    // A file whose every relationships part is listed by its own name gets the type of all, or a new one has none.
+    const isListed = childElements(t, t.root).some((i) => localName(tagName(t, i)) === "Default" && attribute(t, i, "Extension")?.toLowerCase() === "rels");
+    const rels = isListed ? "" : rootChild(t, "Default", 'Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"');
     if (cuts.length === 0 && overrides === "") return null;
-    const add = overrides === "" ? [] : [appendToRoot(t, overrides)];
+    const add = overrides + rels === "" ? [] : [appendToRoot(t, overrides + rels)];
     return { part: CONTENT_TYPES_PART, text: spliceXml(t.source, [...cuts, ...add]) };
   }
 

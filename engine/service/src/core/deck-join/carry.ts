@@ -59,7 +59,8 @@ export class Carrier {
   part(part: PartName, kind: string): PartName | null {
     const had = this.#known.get(part) ?? this.#carried.get(part);
     if (had !== undefined) return had;
-    if (kind === "slide") return null;
+    // A part the file names and does not hold comes along no more than it is there.
+    if (kind === "slide" || packagePart(this.from.doc, part) === undefined) return null;
     if (packagePart(this.from.doc, part)?.xml == null) {
       this.#byBytes ??= new Map(packageParts(this.to.doc).flatMap((p) => (p.xml === null ? [[bytesKey(this.to.doc, p.name), p.name] as const] : [])));
       const same = this.#byBytes.get(bytesKey(this.from.doc, part));
@@ -120,7 +121,7 @@ export class Carrier {
         const r = rels.find((x) => x.id === id);
         const own = r === undefined ? null : this.leadingTo(at, r);
         if (own !== null) to.set(id, own);
-        else if (r !== undefined) lost.push(id);
+        else if (id !== "") lost.push(id);
       }
       xml = without(xml, lost).replace(REL_ID, (all, id: string) => (to.has(id) ? all.replace(`"${id}"`, `"${to.get(id)}"`) : all));
     }

@@ -2,9 +2,10 @@
 import { DEFAULT_LIMITS, kindOfBytes } from "@agentic-office/service/core";
 import { changeWord } from "./change.ts";
 import { compareDeck } from "./deck/compare.ts";
-import type { DeckCompared } from "./deck/types.ts";
+import { joinDeck } from "./deck/join.ts";
+import type { DeckCompared, DeckJoined } from "./deck/types.ts";
 import { readWord } from "./read.ts";
-import type { Changed, ChangeOptions, Edit, Format, Reading, ReadOptions, Refused } from "./types.ts";
+import type { Changed, ChangeOptions, Edit, Format, JoinOptions, Reading, ReadOptions, Refused, Versions } from "./types.ts";
 
 interface Calls {
   read(file: Uint8Array, options: ReadOptions): Promise<Reading | Refused>;
@@ -33,6 +34,13 @@ export async function compare(old: Uint8Array, now: Uint8Array): Promise<DeckCom
   const [a, b] = [formatOf(old), formatOf(now)];
   if (a !== b) return notServed("The two files are of different formats: compare takes two versions of one file.");
   return a === "deck" ? compareDeck(old, now) : notServed("Two decks are compared here, and no other format yet.");
+}
+
+/** Two versions of a file made into one: what `theirs` did to `base` goes onto `now`. */
+export async function join(versions: Versions, options: JoinOptions): Promise<DeckJoined | Refused> {
+  const formats = new Set([versions.base, versions.theirs, versions.now].map(formatOf));
+  if (formats.size > 1) return notServed("The three files are of different formats: join takes three versions of one file.");
+  return formats.has("deck") ? joinDeck(versions, options) : notServed("Two versions of a deck are joined here, and of no other format yet.");
 }
 
 /** A file's lines, in the order its folder has them, and its facts. */

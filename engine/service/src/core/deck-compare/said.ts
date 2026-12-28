@@ -82,7 +82,7 @@ const SAID: Readonly<Record<string, readonly [string, Say | null]>> = {
   "box link": ["link", (v) => (v.stated === null ? "none" : isNamed.test(v.stated) ? v.stated : null)],
   "box from": ["leads from another box", null],
   "box to": ["leads to another box", null],
-  "box diagram": ["the diagram's words or look", null],
+  "box diagram": ["the diagram's look", null],
   "box object": ["what the object holds", null],
   "cell fill": ["fill", inkOf],
   "cell joined": ["cells joined otherwise", null],
@@ -94,7 +94,8 @@ const SAID: Readonly<Record<string, readonly [string, Say | null]>> = {
   "slide movements": ["movements", null],
   "slide masterPieces": ["the master's pieces", (v) => v.stated ?? "shown"],
   "deck size": ["slides", (v) => { const [w = 0, h = 0] = (v.stated ?? "").split(" ").map(Number); return `${(w / 914_400).toFixed(2)} × ${(h / 914_400).toFixed(2)} in`; }],
-  "deck sections": ["the sections", null],
+  "deck sections": ["sections", (v) => (v.stated ?? "").split("\n").map((l) => l.replace(/: [^:]*$/u, "")).filter((l) => l !== "").join(", ") || "none"],
+  "chart kind": ["chart", (v) => v.stated],
   "deck title": ["the file's title", quoted],
   "deck author": ["the file's author", quoted],
   "deck language": ["the file's language", quoted],
@@ -103,12 +104,15 @@ const SAID: Readonly<Record<string, readonly [string, Say | null]>> = {
 };
 
 /** "insetLeft" as "inset left". */
-const plainName = (key: string): string => key.slice(key.indexOf(" ") + 1).replace(/([A-Z])/gu, (c) => ` ${c.toLowerCase()}`);
+const plainName = (key: string): string => {
+  const [name = "", quoted = ""] = key.slice(key.indexOf(" ") + 1).split(/(?=")/u);
+  return `${name.replace(/([A-Z])/gu, (c) => ` ${c.toLowerCase()}`)}${key.includes('"') ? key.slice(key.indexOf('"')) : quoted}`;
+};
 
 /** The difference from `a` to `b`, or with `back` from `b` to `a`. */
 export function saidOf(d: PropDiff, back: boolean): string {
   const [was, now]: readonly [Value, Value] = back ? [{ stated: d.b, seen: d.seenB }, { stated: d.a, seen: d.seenA }] : [{ stated: d.a, seen: d.seenA }, { stated: d.b, seen: d.seenB }];
-  const [name, say] = SAID[d.key] ?? (/^theme (?:accent|dk|lt|hlink|folHlink)/u.test(d.key) ? [plainName(d.key), inkOf] : [plainName(d.key), null]);
+  const [name, say] = SAID[d.key] ?? (/^theme (?:accent|dk|lt|hlink|folHlink)|^chart colour of /u.test(d.key) ? [plainName(d.key), inkOf] : [plainName(d.key), null]);
   const [x, y] = say === null ? [null, null] : [say(was), say(now)];
   const lead = name === "" ? "" : `${name} `;
   if (x !== null && y !== null && x !== y) return /^(?:not |on the line$|shown$|hidden$|bold$|italic$|underlined$|struck out$|raised$|lowered$)/u.test(y) && name === "" ? y : `${lead}${x} → ${y}`;

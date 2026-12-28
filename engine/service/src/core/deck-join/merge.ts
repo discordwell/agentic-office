@@ -3,6 +3,7 @@
 import type { PartName } from "@agentic-office/types";
 import type { Act, Acts, Place } from "../deck-compare/acts.ts";
 import type { Ctx, SideCtx } from "../deck-compare/ctx.ts";
+import type { PieceDiff } from "../deck-compare/pieces.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
 import { Carrier, type Known } from "./carry.ts";
 import { PartEdit } from "./edit.ts";
@@ -47,20 +48,25 @@ export class Merge {
     return this.t.diff.ctx;
   }
 
-  #one: Act | null = null;
-  /** Every difference that `write` meets is part of this one act, as all of a layout's are. */
-  within(act: Act, write: () => void): void {
-    this.#one = act;
-    write();
-    this.#one = null;
-  }
-
   /** The act a difference of theirs is part of, where it is wanted. */
   act(node: object, part: string): Act | null {
-    if (this.#one !== null) return this.#one;
     const acts: Acts = this.t.acts;
     const act = acts.of(node, part);
     return act !== undefined && this.#wanted(act) ? act : null;
+  }
+
+  /** Every act that something of a piece's difference is part of. */
+  actsIn(d: PieceDiff): Act[] {
+    const bodies = [...(d.body === null ? [] : [d.body]), ...(d.table?.cells.map((c) => c.body) ?? [])];
+    const named = (node: object, parts: readonly string[]): Act[] => parts.flatMap((p) => this.act(node, p) ?? []);
+    const lines = (l: { readonly gone: readonly number[]; readonly added: readonly number[]; readonly moved?: ReadonlySet<number> }): string[] => [...l.gone.map((n) => `gone ${n}`), ...l.added.map((n) => `added ${n}`), ...[...(l.moved ?? [])].map((n) => `moved ${n}`)];
+    return [
+      ...new Set([
+        ...named(d, ["place", "format", "alt", "chart", "diagram"]),
+        ...bodies.flatMap((b) => [...named(b, lines(b)), ...b.pairs.flatMap((k) => named(k, ["moved", "text", "format"]))]),
+        ...(d.table === null ? [] : [...named(d.table.rows, lines(d.table.rows)), ...named(d.table.cols, lines(d.table.cols)), ...d.table.cells.flatMap((c) => named(c, ["text", "format", "joined"]))]),
+      ]),
+    ];
   }
 
   edit(part: PartName): PartEdit {

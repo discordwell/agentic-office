@@ -58,5 +58,7 @@ export function sameBytes(a: DeckSide, x: PartName, b: DeckSide, y: PartName): b
   const [p, q] = [partStamp(a.doc, x), partStamp(b.doc, y)];
   if (p !== null && q !== null) return p === q;
   const [m, n] = [partBytes(a.doc, x), partBytes(b.doc, y)];
+  // A part that both files name and neither holds.
+  if (m === undefined && n === undefined) return true;
   return m?.ok === true && n?.ok === true && m.bytes.length === n.bytes.length && m.bytes.every((v, k) => v === n.bytes[k]);
 }

@@ -18,7 +18,7 @@ import { mergeBody, ownActs, sourceOf } from "./body.ts";
 import type { ChartAsk } from "./chart.ts";
 import { Comments } from "./comments.ts";
 import type { Merge } from "./merge.ts";
-import { mergeSheet, type ShapeIds } from "./pieces.ts";
+import { mergeSheet, type SheetMerged } from "./pieces.ts";
 import { wantedKeys } from "./words.ts";
 
 /** A slide's own children by what they are, its transition inside an mc:AlternateContent too. */
@@ -58,8 +58,9 @@ export class Slides {
   merge(d: SlideDiff): void {
     const to = this.nowOf(d.a);
     if (to === null) {
-      const act = [this.m.act(d, "format"), ...d.sheet.pieces.flatMap((p) => ["place", "format", "alt", "chart"].map((x) => this.m.act(p, x))), ...d.sheet.pieces.flatMap((p) => (p.body?.pairs ?? []).flatMap((k) => [this.m.act(k, "text"), this.m.act(k, "format")]))];
-      for (const a of act) if (a !== null) this.m.clash(a, null);
+      // Now took the slide out: what theirs did on it has nowhere to go.
+      const own = ["format", "notes"].flatMap((x) => this.m.act(d, x) ?? []);
+      for (const a of [...own, ...d.sheet.pieces.flatMap((p) => this.m.actsIn(p)), ...d.sheet.added.flatMap((p) => this.m.act(p, "added") ?? [])]) this.m.clash(a, null);
       return;
     }
     const n = this.m.n.diff.slides.find((s) => s.a === d.a) ?? null;
@@ -73,7 +74,7 @@ export class Slides {
     for (const c of d.comments) this.comments.merge(c, all, now.part, (id) => merged.toNow.get(id) ?? id);
   }
 
-  mergeOwn(d: SlideDiff, n: SlideDiff | null, theirs: SlideModel, now: SlideModel, to: number, ids: ShapeIds): void {
+  mergeOwn(d: SlideDiff, n: SlideDiff | null, theirs: SlideModel, now: SlideModel, to: number, ids: SheetMerged): void {
     const at: Place = { slide: to, unit: "slide", path: [] };
     const keys = wantedKeys(this.m, this.m.act(d, "format"), d.props, n?.props ?? [], at);
     const e = this.m.edit(now.part);
@@ -110,12 +111,17 @@ export class Slides {
       const layout = this.m.carrier.part(theirs.layout, "slideLayout");
       if (rel !== undefined && layout !== null) this.m.plan.retarget(now.part, rel, layout);
     }
-    if (keys.has("movements")) swap("timing", (el) => this.movements(carried(el), ids));
+    // A box that came over brings its movements, which stand among those of all others.
+    const named = other.has("timing") ? descendants(tt, other.get("timing") ?? 0, "spTgt", P).map((x) => Number(attr(tt, x, "spid"))) : [];
+    const brings = named.some((id) => ids.came.has(id));
+    const isFree = !d.props.some((p) => p.key === "slide movements") && !(n?.props ?? []).some((p) => p.key === "slide movements") && !(n?.sheet.added.length ?? 0);
+    if (brings && !isFree && !keys.has("movements")) this.m.notes.push({ code: "movements_left", said: `A box that came over to slide ${to + 1} moves in \`theirs\`; the slide's movements are others in \`now\`, so it came without its own.` });
+    if (keys.has("movements") || (brings && isFree)) swap("timing", (el) => this.movements(carried(el), ids));
     else if (ids.gone.size > 0 && own.has("timing")) for (const el of topmost(t, goneWith(t, own.get("timing") ?? 0, ids.gone))) e.cut(el);
   }
 
   /** Movements of theirs, of the shapes as now has them; those of a shape that now lacks go. */
-  movements(xml: string, ids: ShapeIds): string {
+  movements(xml: string, ids: SheetMerged): string {
     const GONE = 2_000_000_000;
     const named = xml.replace(/\bspid="(\d+)"/gu, (_, id: string) => {
       const to = ids.toNow.get(Number(id));

@@ -24,9 +24,9 @@ export function compareDecks(x: DeckSide, y: DeckSide): DeckDiff {
   const rewritten = isRewritten(a, b);
   const slidePairs = pairSlides(a, b, rewritten);
   const [names, namesB] = [new Map<PartName, string>(), new Map<PartName, string>()];
-  x.deck.slides.forEach((s, k) => names.set(s.part, `slide ${k}`));
-  for (const [i, j] of slidePairs) namesB.set(y.deck.slides[j]?.part ?? ("" as PartName), `slide ${i}`);
-  y.deck.slides.forEach((s, k) => namesB.has(s.part) || namesB.set(s.part, `a new slide ${k}`));
+  x.deck.slides.forEach((s, k) => names.set(s.part, `slide ${k + 1}`));
+  for (const [i, j] of slidePairs) namesB.set(y.deck.slides[j]?.part ?? ("" as PartName), `slide ${i + 1}`);
+  y.deck.slides.forEach((s, k) => namesB.has(s.part) || namesB.set(s.part, `a new slide ${k + 1}`));
   a.slideName = names;
   b.slideName = namesB;
   const ctx = new Ctx(a, b, rewritten);

@@ -2,7 +2,7 @@
 // the words both keep. A paragraph's words are one string, a break and a field in it one sign or name each, with the
 // place where each of its runs begins, so that a place in the words finds its run.
 import type { PartName } from "@agentic-office/types";
-import { align, increasing, type Item } from "../compare/align.ts";
+import { align, bagOf, increasing, similarity, type Item } from "../compare/align.ts";
 import { wordRegions, type Region } from "../ops/diff.ts";
 import { fieldAtom, plainText } from "../pieces/text.ts";
 import { pieceAt, type ParagraphModel, type RunModel, type SlideModel, type TextAt, type TextBody } from "../pml/index.ts";
@@ -65,13 +65,16 @@ export function pairParagraphs(a: TextBody, b: TextBody): Map<number, number> {
   const [xs, ys] = [a.paragraphs.map(item), b.paragraphs.map(item)];
   const pairs = align(xs, ys, false);
   const taken = new Set(pairs.values());
-  for (const x of xs) {
-    if (pairs.has(x.index) || x.text.trim() === "") continue;
-    const y = ys.find((q) => !taken.has(q.index) && q.text === x.text);
-    if (y === undefined) continue;
-    pairs.set(x.index, y.index);
-    taken.add(y.index);
-  }
+  // One that went elsewhere has its words still, or most of them.
+  for (const enough of [1, 0.6])
+    for (const x of xs) {
+      if (pairs.has(x.index) || x.text.trim() === "") continue;
+      const alike = (q: Item): number => (q.text === x.text ? 1 : similarity(bagOf(x.text), bagOf(q.text)) * 0.99);
+      const y = ys.filter((q) => !taken.has(q.index) && alike(q) >= enough).sort((p, q) => alike(q) - alike(p))[0];
+      if (y === undefined) continue;
+      pairs.set(x.index, y.index);
+      taken.add(y.index);
+    }
   return pairs;
 }
 
@@ -92,7 +95,9 @@ function sortOf(x: BodyAt): string {
 export function runProperties(x: BodyAt, p: number, i: number): Properties {
   const r = x.body.paragraphs[p]?.runs[i];
   const t = x.side.tokens(x.part);
-  const el = r === undefined ? undefined : kid(t, r.src.token, "rPr", A);
+  const mark = r === undefined ? x.body.paragraphs[p]?.src.token : undefined;
+  // Past the last run, what the paragraph's end mark states.
+  const el = r !== undefined ? kid(t, r.src.token, "rPr", A) : mark === undefined ? undefined : kid(t, mark, "endParaRPr", A);
   const stated = x.side.stated(x.part, el, RUN);
   const plainFill = stated.get("fill")?.startsWith("<a:solidFill") ?? true;
   const seen = x.slide === null ? new Map<string, Seen>() : new Map(runSeen(x.side.s, x.slide, x.at, p, i, r, plainFill));
@@ -188,7 +193,9 @@ export function compareBodies(ctx: Ctx, x: BodyAt, y: BodyAt, own = false): Body
   const taken = new Set(pairs.values());
   const at = (n: number): number[] => Array.from({ length: n }, (_, k) => k);
   const isEmpty = [x, y].every(({ body }) => body.paragraphs.every((p) => plainText(p).trim() === ""));
-  if (isEmpty && ctx.rewritten) return { pairs: [], gone: [], added: [] };
+  // A cell that nobody wrote in may hold no paragraph at all.
+  const isUntyped = isEmpty && [x, y].some(({ body }) => body.paragraphs.length === 0);
+  if (isEmpty && (ctx.rewritten || isUntyped)) return { pairs: [], gone: [], added: [] };
   return {
     pairs: [...pairs].sort((p, q) => p[0] - q[0]).map(([a, b]) => {
       const k = pairOf(ctx, x, y, a, b, moved.has(a));

@@ -34,6 +34,8 @@ export interface PieceDiff {
   readonly body: BodyDiff | null;
   readonly table: TableDiff | null;
   readonly chart: ChartDiff | null;
+  /** The words of a diagram in each, where they differ. */
+  readonly diagram: readonly [a: string, b: string] | null;
 }
 
 export interface SheetDiff {
@@ -203,9 +205,9 @@ function pieceProperties(ctx: Ctx, x: Sheet, at: PieceAt, nameOf: (id: number) =
     say("name", piece.name);
     say("placeholder", piece.placeholder === null ? null : `${piece.placeholder.type} ${piece.placeholder.idx}`);
   }
-  if (piece.kind === "smartart") say("diagram", ctx.rewritten ? diagramWords(x.side, piece) : heldSaid(x, piece));
+  if (piece.kind === "smartart") say("diagram", ctx.rewritten ? "a diagram" : heldSaid(x, piece));
   else if (piece.kept !== null && piece.kind !== "chart") say("object", heldSaid(x, piece));
-  return { stated, seen: x.slide === null ? new Map() : shapeSeen(x.side.s, x.slide, piece) };
+  return { stated, seen: x.slide === null ? new Map() : shapeSeen(x.side.s, x.slide, piece, ctx.rewritten) };
 }
 
 function linkSaid(x: Sheet, el: number): string {
@@ -236,15 +238,17 @@ function comparePieces(ctx: Ctx, x: Sheet, y: Sheet, p: PieceAt, q: PieceAt, pai
   const [a, b] = [p.piece, q.piece];
   const text = a.text === null || b.text === null ? null : ([a.text, b.text] as const);
   const table = a.table === null || b.table === null ? null : ([a.table, b.table] as const);
+  const words = [diagramWords(x.side, a), diagramWords(y.side, b)] as const;
   return {
     a: p,
     b: q,
     moved,
     place: !samePlace(ctx, p, q, pairs),
     // Some programs drop what a picture says to those who hear the slides.
-    alt: (a.alt ?? "").trim() !== (b.alt ?? "").trim() && !(ctx.rewritten && [a, b].some((z) => (z.alt ?? "").trim() === "")),
+    alt: (a.alt ?? "").trim() !== (b.alt ?? "").trim() && !(ctx.rewritten && (b.alt ?? "").trim() === ""),
     props: [
-      ...ctx.differing("box", pieceProperties(ctx, x, p, names[0]), pieceProperties(ctx, y, q, names[1])),
+      // A name that came with another id is the program's: a hand that gives a box a name leaves its id.
+      ...ctx.differing("box", pieceProperties(ctx, x, p, names[0]), pieceProperties(ctx, y, q, names[1])).filter((d) => d.key !== "box name" || a.fileId === b.fileId),
       ...ctx.differing("body", bodyProperties(ctx, x, p), bodyProperties(ctx, y, q)),
     ],
     body:
@@ -260,7 +264,8 @@ function comparePieces(ctx: Ctx, x: Sheet, y: Sheet, p: PieceAt, q: PieceAt, pai
       table === null
         ? null
         : compareTables(ctx, { side: x.side, slide: x.slide, path: p.path, piece: a, table: table[0], isAnew: ctx.rewritten }, { side: y.side, slide: y.slide, path: q.path, piece: b, table: table[1], isAnew: ctx.rewritten }),
-    chart: compareCharts(ctx, a, b),
+    diagram: words[0] === words[1] ? null : words,
+    chart: compareCharts(ctx, { slide: x.slide, piece: a }, { slide: y.slide, piece: b }),
   };
 }
 
@@ -269,7 +274,7 @@ const tableDiffers = (d: TableDiff | null): boolean =>
   d !== null &&
   (d.cells.length + d.props.length + d.widths.length + d.heights.length > 0 || [d.rows, d.cols].some((l) => l.gone.length + l.added.length + l.moved.size > 0));
 const differs = (d: PieceDiff): boolean =>
-  d.moved !== null || d.place || d.alt || d.props.length > 0 || bodyDiffers(d.body) || tableDiffers(d.table) || d.chart !== null;
+  d.moved !== null || d.place || d.alt || d.props.length > 0 || bodyDiffers(d.body) || tableDiffers(d.table) || d.chart !== null || d.diagram !== null;
 
 /** The pieces that both have in one group, or at the top, that stand in another order. */
 function reordered(pairs: ReadonlyMap<PieceAt, PieceAt>): Set<PieceAt> {

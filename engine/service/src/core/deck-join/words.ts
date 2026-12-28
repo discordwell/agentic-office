@@ -57,6 +57,21 @@ const touch = (r: Region, n: Region): boolean => {
   return r.from < n.to && n.from < r.to;
 };
 
+/** A region without the letters that its old and its new words begin and end with alike. */
+function trimmed(base: string, r: Region, fromB: number): { readonly from: number; readonly to: number; readonly fromB: number; readonly toB: number } {
+  const was = base.slice(r.from, r.to);
+  const most = Math.min(was.length, r.text.length);
+  let head = 0;
+  while (head < most && was[head] === r.text[head]) head++;
+  let tail = 0;
+  while (tail < most - head && was.at(-1 - tail) === r.text.at(-1 - tail)) tail++;
+  // No letter of two units, as an emblem, is cut in half.
+  const half = (s: string, at: number): boolean => /[\uDC00-\uDFFF]/u.test(s.charAt(at));
+  if (half(was, head) || half(r.text, head)) head = Math.max(0, head - 1);
+  if (tail > 0 && (half(was, was.length - tail) || half(r.text, r.text.length - tail))) tail--;
+  return { from: r.from + head, to: r.to - tail, fromB: fromB + head, toB: fromB + r.text.length - tail };
+}
+
 /** The changes of theirs as swaps in now's words; where now changed the same words, whose stand is asked once. */
 function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Region[], now: readonly Region[], at: Place): Swap[] {
   if (act === null) return [];
@@ -79,12 +94,16 @@ function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Regio
     }
     for (const x of mine) done.add(x.r);
     const [from, to] = [Math.min(...mine.map((x) => x.r.from), ...others.map((n) => n.from)), Math.max(...mine.map((x) => x.r.to), ...others.map((n) => n.to))];
-    const beside = p.r.from < p.r.to ? p.r.from : Math.max(0, p.r.from - 1);
+    const besideOf = (a: number, b: number): number => (a < b ? a : Math.max(0, a - 1));
     if (others.length === 0) {
-      const isNew = p.r.from === p.r.to;
-      out.push({ from: placeIn(now, p.r.from, true), to: isNew ? placeIn(now, p.r.from, true) : placeIn(now, p.r.to, false), fromB: p.fromB, toB: p.toB, beside });
+      // Clashes are told by whole words; written are the letters that differ, so that the others keep their looks.
+      const { from: a, to: b, fromB, toB } = trimmed(base, p.r, p.fromB);
+      const isNew = a === b;
+      const start = placeIn(now, a, true);
+      out.push({ from: start, to: isNew ? start : placeIn(now, b, false), fromB, toB, beside: besideOf(a, b) });
       continue;
     }
+    const beside = besideOf(p.r.from, p.r.to);
     const made = (rs: readonly Region[]): string => {
       let [text, k] = ["", from];
       for (const r of [...rs].sort((x, y) => x.from - y.from)) [text, k] = [text + base.slice(k, r.from) + r.text, r.to];

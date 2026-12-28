@@ -52,8 +52,8 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
 
   for (const c of d.cells) {
     const [row, col] = [rowNow(c.row), colNow(c.col)];
-    const [text, look] = [m.act(c, "text"), m.act(c, "format")];
-    if (text === null && look === null) continue;
+    const [text, look, joined] = [m.act(c, "text"), m.act(c, "format"), m.act(c, "joined")];
+    if (text === null && look === null && joined === null) continue;
     const [cb, ct, cn] = [gb.table.rows[c.row]?.cells[c.col], gt.table.rows[c.rowB]?.cells[c.colB], row === null || col === null ? undefined : gn.table.rows[row]?.cells[col]];
     if (cb === undefined || ct === undefined) continue;
     if (cn === undefined || row === null || col === null) {
@@ -64,8 +64,9 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     const other: CellDiff | null = ofN.get(`${c.row} ${c.col}`) ?? null;
     const acts: BodyActs = { pair: (_, part) => (part === "format" ? look : text), gone: () => text, added: () => text };
     mergeBody(m, c.body, other?.body ?? null, bodyOf(gb, c.row, c.col, cb), bodyOf(gt, c.rowB, c.colB, ct), bodyOf(gn, row, col, cn), acts, () => place(row, col));
-    const keys = wantedKeys(m, look, c.props, other?.props ?? [], place(row, col));
-    if (keys.delete("joined"))
+    const isJoin = (p: (typeof c.props)[number]): boolean => p.key === "cell joined";
+    const keys = wantedKeys(m, look, c.props.filter((p) => !isJoin(p)), other?.props ?? [], place(row, col));
+    if (wantedKeys(m, joined, c.props.filter(isJoin), other?.props ?? [], place(row, col)).size > 0)
       for (const name of ["gridSpan", "rowSpan", "hMerge", "vMerge"]) {
         const value = /^\d+$/u.exec(attrRaw(tt, ct.src.token, name) ?? "")?.[0] ?? null;
         e.attribute(cn.src.token, name, value);
