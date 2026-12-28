@@ -2,12 +2,11 @@
 // save counts the captions on, so by then a number names another caption than the one it stood at when it was typed.
 // Each is therefore led by its caption's place among those of its label in the text as typed, a new caption before an
 // old one that shows the same number: that is the one the new words are about.
-import { captionLead, refShown, wordPlaces } from "@agentic-office/contracts/marks";
+import { captionLead, refShown, tokensMatchText, wordPlaces } from "@agentic-office/contracts/marks";
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import type { SetRef } from "@agentic-office/types";
 import { isBody, type BaseView } from "./base.ts";
 import { anotherBefore, ELSEWHERE, OF_ANOTHER } from "./pointer-words.ts";
-import { textOf, unitsOf } from "./units.ts";
 
 export interface CaptionTyped {
   readonly label: string;
@@ -41,7 +40,7 @@ export function captionFacts(view: BaseView, now: ReadonlyMap<string, readonly F
   const byLabel = new Map<string, { readonly shown: string; readonly fresh: boolean }[]>();
   const body = view.base.files.filter((f) => isBody(f.path));
   for (const line of body.flatMap((f) => now.get(f.path) ?? [])) {
-    const lead = line.kind === "block" ? captionLead(textOf(unitsOf(line.text))) : null;
+    const lead = line.kind === "block" ? captionLead(tokensMatchText(line.text)) : null;
     if (lead === null || line.kind !== "block") continue;
     const label = spaced(lead.label);
     byLabel.set(label, [...(byLabel.get(label) ?? []), { shown: spaced(lead.shown), fresh: line.anchor === "new" }]);

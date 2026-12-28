@@ -16,7 +16,7 @@ import { tagOf } from "./block.ts";
 import { likeOf } from "./like.ts";
 import type { BlockLine, RowLine } from "./line.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
-import { align, unitsOf } from "./units.ts";
+import { align, sameText, unitsOf } from "./units.ts";
 
 /** The kinds a save types curly: double quotes, and single quotes with apostrophes. */
 export interface QuoteKinds {
@@ -56,8 +56,11 @@ function codeSpans(s: string): (readonly [number, number])[] {
   return [...brackets, ...[...s.matchAll(ASSIGNED)].map((m) => [m.index, m.index + m[0].length] as const)];
 }
 
-const count = (text: string, chars: string): number =>
-  Array.from(text).filter((c) => chars.includes(c)).length;
+function count(text: string, chars: string): number {
+  let n = 0;
+  for (const c of chars) for (let at = text.indexOf(c); at >= 0; at = text.indexOf(c, at + 1)) n++;
+  return n;
+}
 
 /**
  * Each kind is typed curly unless the document's own text, fields and code aside, holds more straight ones of it than
@@ -157,7 +160,7 @@ function typedIn(
   said: Said,
   code = false,
 ): InlineToken[] | null {
-  if (base !== null && folded(base) === folded(now)) return null;
+  if (base !== null && (sameText(base, now) || folded(base) === folded(now))) return null;
   const c = new Curl(base === null ? ALL : freshIn(base, now), kinds, code);
   const out = c.tokens(now);
   said.unseen ||= c.unseen;

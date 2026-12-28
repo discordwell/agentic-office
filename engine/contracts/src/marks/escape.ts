@@ -4,6 +4,7 @@ import { ESCAPABLE } from "./scan.ts";
 
 /** Takes off, to a fixed point, each backslash whose removal leaves `read` of the text as it was, and makes no page's mark. */
 export function minimalEscapes(text: string, read: (text: string) => string): string {
+  if (!text.includes("\\")) return text;
   const want = read(text);
   let out = text;
   let changed = true;

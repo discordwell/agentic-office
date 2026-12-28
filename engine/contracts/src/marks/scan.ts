@@ -16,6 +16,7 @@ export const ESCAPABLE: ReadonlySet<string> = new Set("\\*~[]<⟦⟨⍽⇥↵#-|
 export const PARAGRAPH_BREAK = "￿";
 /** The text with each ¶ that no backslash makes literal as PARAGRAPH_BREAK; every escape stays for the reader. */
 export function breaksOf(text: string): string {
+  if (!text.includes("¶")) return text;
   let out = "";
   for (let i = 0; i < text.length; i++) {
     const ch = text[i] ?? "";
@@ -162,6 +163,8 @@ const NOTE = /^\[\^(e?)([0-9]+|new)\]/u;
 /** A paragraph's text up to the sign after the number it starts with, its marks before it: "2", "**(iv". */
 const NUMBER_HEAD = /(?:^|\uffff)(?:[ *~]|<[a-z]+>)*\(?(?:\d{1,3}|[a-z]|[ivxlc]{1,5})$/iu;
 const TAG = /^<(\/?)(u|sup|sub|b|i|s)>/u;
+/** A stretch of a text that step() reads as itself, sign after sign. */
+const PLAIN = /[^\\⟦[<*~⇥↵⍽{\uffff]+/uy;
 
 class Scanner {
   private readonly text: string;
@@ -203,10 +206,20 @@ class Scanner {
   }
 
   run(): Scanned {
-    while (this.at < this.text.length) this.step();
+    while (this.at < this.text.length) {
+      this.plain();
+      if (this.at < this.text.length) this.step();
+    }
     this.flush();
     const { nodes, unclosed, unclosedAt, looseLook } = this;
     return { nodes, unclosed, unclosedAt, looseLook };
+  }
+
+  private plain(): void {
+    PLAIN.lastIndex = this.at;
+    const run = PLAIN.exec(this.text)?.[0] ?? "";
+    this.buffer += run;
+    this.at += run.length;
   }
 
   private step(): void {

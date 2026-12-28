@@ -2,11 +2,11 @@
 // bookmark of the file and one heading alone has those words, the save puts a bookmark on the heading and the link
 // leads there.
 import type { FolderChange, FolderLine, LineAt } from "@agentic-office/contracts/folder";
+import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { BOOKMARK_NAME, type AddBookmark, type AnchorId } from "@agentic-office/types";
 import { isBody, type BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import type { Places } from "./places.ts";
-import { textOf, unitsOf } from "./units.ts";
 
 type BlockLine = Extract<FolderLine, { kind: "block" }>;
 
@@ -18,7 +18,7 @@ interface Led {
 }
 
 const lineKey = (at: LineAt): string => `${at.file}:${at.line}`;
-const wordsOf = (line: BlockLine): string => textOf(unitsOf(line.text));
+const wordsOf = (line: BlockLine): string => tokensMatchText(line.text);
 
 /** A heading's words, or the name typed for them, as Markdown's readers make one; `mark`: what a sign gives. */
 const slug = (words: string, mark: "" | " "): string =>

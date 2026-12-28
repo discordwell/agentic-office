@@ -50,6 +50,10 @@ export function unitsOf(tokens: readonly InlineToken[], link: string | null = nu
   });
 }
 
+/** Whether two texts are the same in every word, object, mark, look and link. */
+export const sameText = (a: readonly InlineToken[], b: readonly InlineToken[]): boolean =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
+
 export const textOf = (units: readonly Unit[]): string => units.map((u) => u.ch).join("");
 
 export const sameMarks = (a: readonly Mark[], b: readonly Mark[]): boolean =>

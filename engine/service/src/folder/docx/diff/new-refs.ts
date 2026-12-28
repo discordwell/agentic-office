@@ -10,7 +10,7 @@ import type { AnchorId, DocOp, MarkSpan, NewBlock, SetRef } from "@agentic-offic
 import { occurrences } from "../../../core/projection/span.ts";
 import { isBody, type BaseView } from "./base.ts";
 import { captionFacts, captionOf, captionWords, NO_CAPTIONS, type CaptionFacts } from "./caption-refs.ts";
-import { lineText } from "./line.ts";
+import { lineText, sameLine } from "./line.ts";
 import { meantIn, plainFacts, type PlainFacts } from "./plain-refs.ts";
 import { spanAt } from "./span-at.ts";
 
@@ -33,7 +33,7 @@ export function refFacts(view: BaseView, now: ReadonlyMap<string, readonly Folde
   const retyped = new Set<string>();
   for (const line of [...now.values()].flat()) {
     const was = line.kind === "attach" || line.anchor === "new" ? undefined : view.entries.get(line.anchor);
-    if (was === undefined || line.kind === "attach") continue;
+    if (was === undefined || line.kind === "attach" || sameLine(was.line, line)) continue;
     const [had, has] = [refsIn(lineText(was.line)), refsIn(lineText(line))];
     if (had.length !== has.length) continue;
     for (const t of had) if (count(has, t) < count(had, t)) retyped.add(t);
