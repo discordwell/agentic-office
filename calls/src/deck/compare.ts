@@ -84,6 +84,9 @@ function editsOf(all: readonly DeckChange[], old: LaidDeck, now: LaidDeck, asked
     // Words that came to stand on the box's own line, or on lines of theirs, are those of the edit of that box, and a
     // diagram's words are told together.
     const box = c.kind === "added" ? (is?.kind === "box" ? is.line : is?.under) : c.kind === "text" ? was?.line : undefined;
+    // Notes without words have no line of theirs.
+    const notes = was === undefined && c.part === "notes" ? old.lines.find((l) => l.kind === "notes" && l.slideId === (c.oldSlideId ?? c.slideId))?.line : undefined;
+    if (notes !== undefined) return (asked.within.get(notes) ?? []).slice(-1);
     return box == null ? [] : [...new Set(asked.within.get(box) ?? [])].slice(c.kind === "added" ? -1 : 0);
   });
   // Of two lines that changed places either is the one that moved: the edit that moved the other made the difference. What
