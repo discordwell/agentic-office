@@ -29,7 +29,6 @@ import {
 } from "./kind.ts";
 import { holdsEncryptionInfo, holdsStream, isCompoundFile, PRESENTATION_STREAMS } from "./ole2.ts";
 import { samePacked } from "./packed.ts";
-import { isInPieces } from "./pieces.ts";
 import { itemNameOf, partKey, partNameOf, relationshipsSource } from "./part-name.ts";
 import { parseRelationships, type Relationship } from "./relationships.ts";
 import {
@@ -68,9 +67,8 @@ export interface Slot {
   readonly part: Part;
   /** The archive entry it was read from, or null for a part added since. */
   readonly entry: ZipEntry | null;
-  /** The part's new bytes, uncompressed, once it was edited, and those that it had when it was packed last. */
+  /** The part's new bytes, uncompressed, once it was edited. */
   readonly data: Uint8Array | null;
-  readonly before?: Uint8Array | null;
 }
 export interface Container {
   readonly comment: Uint8Array;
@@ -516,14 +514,6 @@ export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
   return bytes;
 }
 
-/** The bytes that a part was packed from, by the part, which a file opened beside the one written has too. */
-const PACKED_FROM = new WeakMap<LazyXml, Uint8Array>();
-/** The bytes a slot's part had when it was packed last, some edits ago or in the file it was read from; null for none known. */
-export function lastPacked({ part, data, before = null }: Slot): Uint8Array | null {
-  if (data !== null && isInPieces(data)) return data;
-  return before ?? (part.xml === null ? null : (PACKED_FROM.get(part.xml) ?? null));
-}
-
 function written(doc: OpenDocument, meter: WorkMeter | undefined): Uint8Array {
   const m = model(doc);
   const entries = m.slots.map((s): WriteEntry =>
@@ -533,13 +523,10 @@ function written(doc: OpenDocument, meter: WorkMeter | undefined): Uint8Array {
           kind: "data",
           name: itemNameOf(s.part.name),
           data: s.data ?? new Uint8Array(0),
-          before: s.before ?? null,
           like: s.entry,
         },
   );
-  const bytes = writeZip(entries, m.comment, m.trailing, meter);
-  for (const { part, data } of m.slots) if (data !== null && part.xml !== null && isInPieces(data)) PACKED_FROM.set(part.xml, data);
-  return bytes;
+  return writeZip(entries, m.comment, m.trailing, meter);
 }
 
 /** The parts in archive order. */

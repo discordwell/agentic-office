@@ -6,7 +6,9 @@
 // file's own has where files were joined. Any other switch builds a list a save does not make (of TC entries), so such
 // a field is left as it is. Words and breaks beside the field in its first or last paragraph, a page break after its end among them, are kept as they are.
 import { allPieces, type Named, type WBlock, type WPara } from "../wml/index.ts";
-import { keptWith } from "../kept.ts";
+import { apart } from "@agentic-office/contracts/marks";
+import { joined, keptByRun, keptWith } from "../kept.ts";
+import { keptByNames } from "../wml/names.ts";
 import { attr, children, fieldName, placesAmong, placesOf } from "../wml/index.ts";
 import { elementRange, textContent, TOKEN } from "../xml/index.ts";
 import { isCaption, seriesIn } from "./captions.ts";
@@ -108,7 +110,7 @@ export function tocSwitches(instr: string): { readonly switches: TocSwitches; re
 /** The tokens between which a bookmark of this name, its case aside, stands; null for none. */
 function marked(n: Named, name: string): TocField["part"] | null {
   let [from, id] = [-1, ""];
-  for (let i = 0; i < n.t.count; i++) {
+  for (const i of placesAmong(n, ["w:bookmarkStart", "w:bookmarkEnd"])) {
     if (from < 0 && n.name[i] === "w:bookmarkStart" && attr(n, i, "w", "name")?.toLowerCase() === name)
       [from, id] = [i, attr(n, i, "w", "id") ?? ""];
     else if (from >= 0 && n.name[i] === "w:bookmarkEnd" && attr(n, i, "w", "id") === id) return { from, to: i };
@@ -145,10 +147,13 @@ export function textBetween(n: Named, from: number, to: number, symbol: typeof s
 }
 
 /** Each paragraph of the story, its controls' too, by its token. */
-function parasOf(blocks: readonly WBlock[], out: Map<number, WPara>): Map<number, WPara> {
+const parasOf = (blocks: readonly WBlock[]): ReadonlyMap<number, WPara> =>
+  joined([...parasByRun(blocks, [], [], (from, to) => parasInto(new Map(), blocks.slice(from, to)))]);
+const parasByRun = keptByRun<ReadonlyMap<number, WPara>>();
+function parasInto(out: Map<number, WPara>, blocks: readonly WBlock[]): Map<number, WPara> {
   for (const b of blocks)
     if (b.k === "p") out.set(b.at, b);
-    else if (b.k === "sdt") parasOf(b.blocks, out);
+    else if (b.k === "sdt") parasInto(out, b.blocks);
   return out;
 }
 
@@ -168,10 +173,14 @@ function referred(n: Named, para: WPara): string | null {
   return separate === undefined || end === undefined || end < separate ? null : textBetween(n, separate, end, symbolAt);
 }
 
-/** An entry's level from its paragraph style's name, "toc 2", given by `styleName`. */
-function oldEntry(n: Named, para: WPara, from: number, to: number, name: string): OldEntry {
+const entriesBy = keptWith<OldEntry>();
+/** The entry a paragraph shows between tokens `from` and `to`. `name`: its style's, whose level, as of "toc 2", is the entry's. */
+const oldEntry = (n: Named, para: WPara, from: number, to: number, name: string): OldEntry =>
+  entriesBy(para, [from, to, name], () => entryIn(n, para, from, to, name));
+
+function entryIn(n: Named, para: WPara, from: number, to: number, name: string): OldEntry {
   const level = /^toc (\d)$/iu.exec(name)?.[1];
-  const shown = textBetween(n, from, to, symbolAt);
+  const shown = apart(textBetween(n, from, to, symbolAt));
   const cut = shown.lastIndexOf("⇥");
   const page = cut < 0 ? "" : shown.slice(cut + 1);
   const blank = cut > 0 && page === "";
@@ -220,13 +229,12 @@ export const tocFields = (n: Named, blocks: readonly WBlock[], styleName: (para:
 /** By the story's blocks, which are read with the styles that `styleName` names. */
 const fieldsBy = keptWith<readonly TocField[]>();
 
-function tocFieldsIn(
-  n: Named,
-  blocks: readonly WBlock[],
-  styleName: (para: WPara) => string,
-): TocField[] {
-  const paras = parasOf(blocks, new Map());
-  const out: Omit<TocField, "under">[] = [];
+/** A TOC field by the tokens of its begin, separate and end characters, and its instruction. */
+type Span = Pick<TocField, "begin" | "separate" | "end" | "instr">;
+const spansBy = keptByNames<readonly Span[]>(["w:instrText", "w:fldChar"]);
+
+function spansIn(n: Named): Span[] {
+  const out: Span[] = [];
   const stack: { begin: number; instr: string; separate: number }[] = [];
   for (const i of placesAmong(n, ["w:instrText", "w:fldChar"])) {
     const top = stack.at(-1);
@@ -238,10 +246,21 @@ function tocFieldsIn(
     else if (type === "separate" && top !== undefined) top.separate = i;
     else if (type === "end" && top !== undefined) {
       stack.pop();
-      if (stack.length === 0 && fieldName(top.instr) === "TOC")
-        out.push(field(n, paras, top, i, styleName));
+      if (stack.length === 0 && fieldName(top.instr) === "TOC") out.push({ ...top, instr: apart(top.instr), end: i });
     }
   }
+  return out;
+}
+
+function tocFieldsIn(
+  n: Named,
+  blocks: readonly WBlock[],
+  styleName: (para: WPara) => string,
+): TocField[] {
+  const found = spansBy(n, [], () => spansIn(n));
+  if (found.length === 0) return [];
+  const paras = parasOf(blocks);
+  const out = found.map((f) => field(n, paras, f, f.end, styleName));
   const held = new Set(out.flatMap((f) => f.paras.map((p) => p.at)));
   const loose = (series: string | null): boolean =>
     series !== null && seriesIn(n).get(series) !== [...allPieces(blocks)].filter((p) => isCaption(p, series)).length;

@@ -210,6 +210,35 @@ export function keptByNames<T>(names: readonly string[]): (n: Named, by: readonl
   return (n, by, make) => kept(PART.get(n) ?? n, [...names.map((x) => placesOf(n, x)), ...by], make);
 }
 
+/**
+ * What `read` reads of each element with a name and of what it holds, in the part's order: of one no edit has touched, what
+ * was read of it in an earlier draft. It names no token, since an edit before one moves it.
+ */
+export function readOfEach<T>(name: string, read: (n: Named, i: number) => T): (n: Named) => readonly T[] {
+  const kept = new WeakMap<Named, { readonly places: readonly number[]; readonly made: readonly T[] }>();
+  const readAnew = (n: Named): readonly T[] => {
+    const places = placesOf(n, name);
+    const from = earlier(n.t, (was) => {
+      const had = kept.get(NAMED.get(was) ?? n);
+      return had === undefined ? undefined : { ...had, count: was.count };
+    });
+    if (from === null) return places.map((i) => read(n, i));
+    const { from: a, to: b } = stirred(from.copied, from.was.count);
+    const { places: were, made } = from.was;
+    const [i, j] = [countBelow(were, a), countBelow(were, b)];
+    const now = places.slice(i, places.length - (were.length - j)).map((at) => read(n, at));
+    const out = [...made.slice(0, i), ...now, ...made.slice(j)];
+    // An element round the edit begins before it.
+    for (let e = n.t.parent[a] ?? -1; e >= 0; e = n.t.parent[e] ?? -1) if (n.name[e] === name) out[countBelow(places, e)] = read(n, e);
+    return out;
+  };
+  return (n) => {
+    const had = kept.get(n)?.made ?? readAnew(n);
+    kept.set(n, { places: placesOf(n, name), made: had });
+    return had;
+  };
+}
+
 /** Where the elements with any of these names stand, in the part's order. */
 export const placesAmong = (n: Named, names: readonly string[]): number[] =>
   names.flatMap((name) => placesOf(n, name)).sort((a, b) => a - b);
@@ -226,14 +255,25 @@ export function attr(n: Named, i: number, ns: string, local: string): string | u
   const scope = n.scope[i];
   for (const a of attributesOf(n.t, i)) {
     const colon = a.name.indexOf(":");
-    if (a.name.slice(colon + 1) !== local) continue;
-    const prefix = colon === -1 ? null : a.name.slice(0, colon);
-    const canon = prefix === null ? "" : (scope?.get(prefix) ?? "?");
-    if (canon !== ns) continue;
-    const value = decodeAttribute(a.raw);
-    return ns !== "" && BREAKS.test(value) ? value.split(BREAKS).join(" ").trim() : apart(value);
+    if (a.name.slice(colon + 1) === local && canonOf(scope, a.name, colon) === ns) return shownValue(a.raw, ns);
   }
   return undefined;
+}
+const canonOf = (scope: Named["scope"][number] | undefined, name: string, colon: number): string => (colon === -1 ? "" : (scope?.get(name.slice(0, colon)) ?? "?"));
+function shownValue(raw: string, ns: string): string {
+  const value = decodeAttribute(raw);
+  return ns !== "" && BREAKS.test(value) ? value.split(BREAKS).join(" ").trim() : apart(value);
+}
+
+/** The attributes of an element in the namespace whose canonical prefix is `ns`, by their local names, each as attr gives it. */
+export function attrsIn(n: Named, i: number, ns: string): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  for (const a of attributesOf(n.t, i)) {
+    const colon = a.name.indexOf(":");
+    const local = a.name.slice(colon + 1);
+    if (!out.has(local) && canonOf(n.scope[i], a.name, colon) === ns) out.set(local, shownValue(a.raw, ns));
+  }
+  return out;
 }
 
 /** w:val, the attribute most WordprocessingML properties carry. */

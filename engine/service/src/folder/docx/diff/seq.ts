@@ -53,6 +53,8 @@ export interface Entry {
   away?: boolean;
   /** The look words read off the line (looks.ts). */
   look?: LineLook;
+  /** The line was the very one its block had when a table's were read off it: they ask for nothing. */
+  readOwn?: boolean;
   /**
    * A line of a table moved whole: the unmoved paragraph it goes beside (table-moved.ts), or its new table (replace.ts);
    * or a line whose paragraph goes to its place as it stands (moved-as-is.ts).
@@ -82,6 +84,13 @@ export interface Entry {
    */
   lettered?: { readonly after: number; readonly letters: string };
 }
+/** Whether an entry's line is the very one its block had: it asks for nothing by itself. */
+export const isOwn = (e: Entry): boolean => e.base !== null && e.line === e.base.line;
+
+/** Whether every line stands for a block and every block of the document has its line: none is new, none is missing. */
+export const isWhole = (view: BaseView, seq: Seq): boolean =>
+  seq.entries.length === (view.groups.get(seq.group) ?? []).length && seq.entries.every((e) => e.base !== null);
+
 /** A header or footer a save gives a section, from 1, as a new line's [section N · first-page header] names it. */
 export interface NewPlace {
   readonly section: number;
@@ -159,7 +168,7 @@ export function seqOf(
   for (const f of view.files.get(group) ?? []) {
     const lines = now.get(f.path) ?? readFolderFile(f, f.text).lines;
     for (const line of lines) {
-      const refused = refusedAt.has(`${line.at.file}:${line.at.line}`);
+      const refused = refusedAt.size > 0 && refusedAt.has(`${line.at.file}:${line.at.line}`);
       if (line.kind === "attach") attach.push(line);
       else if (line.kind === "fixed" && line.raw === END_LINE) end = line;
       else entries.push({ line, base: null, refused, moved: false });
@@ -256,7 +265,13 @@ function outOfCell(view: BaseView, seq: Seq, e: Entry, anchor: AnchorId): BaseEn
 
 /** The anchor checks: each anchored line paired with its block, or refused with the nearest issued anchor. */
 export function checkAnchors(view: BaseView, seq: Seq, out: Sink): void {
-  const byAnchor = new Map<AnchorId, Entry[]>();
+  const first = new Map<AnchorId, Entry>();
+  const twice = new Map<AnchorId, Entry[]>();
+  const paired = (b: BaseEntry, e: Entry): void => {
+    const had = first.get(b.anchor);
+    if (had === undefined) first.set(b.anchor, e);
+    else twice.set(b.anchor, [...(twice.get(b.anchor) ?? [had]), e]);
+  };
   for (const e of seq.entries) {
     if (e.line.anchor === "new") continue;
     const b = view.entries.get(e.line.anchor) ?? outOfCell(view, seq, e, e.line.anchor);
@@ -264,6 +279,11 @@ export function checkAnchors(view: BaseView, seq: Seq, out: Sink): void {
     if (e.refused) {
       // The parser refused the line: its block stays, and its problem is the parser's.
       if (known) e.base = b;
+      continue;
+    }
+    if (known && e.line === b.line) {
+      e.base = b;
+      paired(b, e);
       continue;
     }
     if (!known) {
@@ -290,10 +310,11 @@ export function checkAnchors(view: BaseView, seq: Seq, out: Sink): void {
       if (count !== null) out.notes.push(count);
       e.line = withHeader(b.line, e.line, given);
     }
-    byAnchor.set(b.anchor, [...(byAnchor.get(b.anchor) ?? []), e]);
+    paired(b, e);
   }
-  for (const [anchor, lines] of byAnchor) {
-    if (lines.length < 2) continue;
+  // In the order their first lines stand in.
+  const order = new Map(twice.size < 2 ? [] : [...first.keys()].map((a, k) => [a, k] as const));
+  for (const [anchor, lines] of [...twice].sort(([a], [b]) => (order.get(a) ?? 0) - (order.get(b) ?? 0))) {
     const equal = lines.filter(
       (e) => e.base !== null && withoutAt(e.line) === withoutAt(e.base.line),
     );

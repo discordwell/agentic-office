@@ -38,7 +38,6 @@ export class LazyXml implements XmlPart {
   readonly encoding: XmlEncoding;
   #read: XmlRead | null = null;
   #office: LazyXml | null = null;
-  #madeOf: LazyXml["madeOf"] = null;
 
   constructor(name: PartName, text: string, encoding: XmlEncoding) {
     this.name = name;
@@ -90,13 +89,7 @@ export class LazyXml implements XmlPart {
     for (const x of again.fresh) meter.units += x.length;
     const made = new LazyXml(this.name, text, this.encoding);
     made.#read = { ok: true, xml: { text, encoding: this.encoding, tokens: again.tokens } };
-    made.#madeOf = { was: new WeakRef(this), fresh: again.fresh, gone: again.gone };
     return made;
-  }
-
-  /** The part an edit made this one of, with the text of each stretch that is new here, and of each gone from there. */
-  get madeOf(): { readonly was: WeakRef<LazyXml>; readonly fresh: readonly string[]; readonly gone: readonly string[] } | null {
-    return this.#madeOf;
   }
 
   /** The part under Office's prefixes (office-names.ts): itself where it has them, or is not well formed. */
