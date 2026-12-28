@@ -71,6 +71,8 @@ export type PasteOutcome =
       readonly renewed: { readonly inside: number; readonly outside: number };
       /** The edits have marks of comments, bookmarks or moves in them, or took such out: only then can one be without its other half. */
       readonly marked: boolean;
+      /** A comment stays on other lines that the small file has no more. */
+      readonly left: boolean;
     }
   /** "places": it does not stand where it says; `words`: those that would be lost, or stand there though nobody wrote them, in their order. */
   | { readonly ok: false; readonly why: "places" | { readonly words: readonly string[] } | PackageRefusal };
@@ -126,7 +128,7 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
     beside.push(...besideOf(now, part, own));
   }
   const sections = stories.get(main)?.sectionsIn(namedOf(doc, main), blocks) ?? stood.sections;
-  return { ok: true, doc, bytes: savePackage(doc), stands: { blocks, lists: carry.others(), sections, renamed: carry.renamed(), beside }, renewed: { inside, outside: apart.length - inside }, marked };
+  return { ok: true, doc, bytes: savePackage(doc), stands: { blocks, lists: carry.others(), sections, renamed: carry.renamed(), beside }, renewed: { inside, outside: apart.length - inside }, marked, left: [...stories.values()].some((s) => s.leaves(remarked.taken)) };
 }
 
 const namedOf = (doc: OpenDocument, name: string): Named | undefined => {
@@ -170,9 +172,9 @@ class Story {
   /** By element of the small file as it was: the one it is in the long file. */
   private readonly there = new Map<number, number>();
   private readonly units = new Set<number>();
-  /** The units that the small file has still, changed or not. */
+  /** The units that the small file has still, changed or not, with words where they had some. */
   private readonly stay = new Set<number>();
-  /** Those that go. */
+  /** Those that go, or whose words do. */
   private readonly went = new Set<number>();
   /** By the properties of a section as the small file has it now: those it had, by their element. */
   private readonly sects: ReadonlyMap<number, number>;
@@ -262,12 +264,8 @@ class Story {
     // The body's last section properties are those of some section of the file.
     const at = new Map(cs.map((el, k) => [el, whole ? (ns[k] ?? -1) : (this.there.get(el) ?? (this.c.name[el] === "w:sectPr" ? -1 : this.propertyAt(el, n)))] as const));
     const ownOf = ({ was }: Pair): number => (was === null ? -1 : (at.get(was) ?? -1));
-    const left = whole ? -1 : this.nothingLeft();
-    const pairs = aligned(this.c, cs, this.j, js).flatMap((one) => {
-      const found = left >= 0 && one.now === left ? { ...one, now: null, same: false } : one;
-      return whole ? [found] : this.apart(found, ownOf(found));
-    });
-    if (!whole) for (const p of pairs) if (p.now === null && p.was !== null && this.units.has(p.was)) this.went.add(p.was);
+    const pairs = whole ? aligned(this.c, cs, this.j, js) : this.inEmptied(aligned(this.c, cs, this.j, js), ownOf).flatMap((one) => this.apart(one, ownOf(one)));
+    if (!whole) for (const p of pairs) if (p.was !== null && this.units.has(p.was) && (p.now === null || (wordsOf(this.j, p.now) === "" && wordsOf(this.c, p.was) !== ""))) this.went.add(p.was);
     /** The offset at which the next line begins that both have. */
     const nextFrom = (k: number): number => {
       const next = pairs.slice(k + 1).find((p) => p.was !== null && ownOf(p) >= 0 && isBlock(this.c, p.was));
@@ -326,6 +324,30 @@ class Story {
       const p = children(brings, topOf(brings)).find((x) => x < mark && mark < endOf(brings, x)) ?? -1;
       return p >= 0 && isBlank(brings, p, true) && lineBefore(brings, p) === lineBefore(j, el);
     });
+  }
+
+  /**
+   * An empty line of the cut, and several that come in: those that have a place of their own among what was taken out go
+   * there, and the one that has none is what was written in the empty line.
+   */
+  private inEmptied(pairs: readonly Pair[], ownOf: (pair: Pair) => number): Pair[] {
+    const out = [...pairs];
+    const hasPlace = (el: number | null): boolean => {
+      const words = el === null ? [] : this.wordsIn(el);
+      return words.length > 0 && !words.every(isBlankKey) && this.spots.some((s) => itemAt(s, words, null) >= 0);
+    };
+    for (const [k, p] of out.entries()) {
+      if (p.was === null || p.same || ownOf(p) < 0 || !isBlank(this.c, p.was, true) || !hasPlace(p.now)) continue;
+      const isBeside = (q: Pair): boolean => q.was === null && q.now !== null && isBlock(this.j, q.now) && !hasPlace(q.now) && wordsOf(this.j, q.now) !== "";
+      const next = out.findIndex((q, i) => i > k && q.was !== null && ownOf(q) >= 0);
+      const last = out.findLastIndex((q, i) => i < k && q.was !== null && ownOf(q) >= 0);
+      const at = out.findIndex((q, i) => i > last && (next < 0 || i < next) && isBeside(q));
+      const other = out[at];
+      if (other === undefined) continue;
+      out[k] = { was: null, now: p.now, same: false };
+      out[at] = { was: p.was, now: other.now, same: false };
+    }
+    return out;
   }
 
   /** A line that was taken out before and comes back in the row of another that goes: no change of that one. */
@@ -412,17 +434,6 @@ class Story {
     leave();
   }
 
-  /**
-   * The blank paragraph of the small file now where it has nothing else and the cut had: every line went, and a file has
-   * one paragraph at least. Else -1, as where the cut had a blank line, which this one is, or the long file has no other.
-   */
-  private nothingLeft(): number {
-    const { c, j, n } = this;
-    const only = onlyBlank(j, true);
-    const had = only < 0 ? [] : [...this.units];
-    const stood = had.reduce((sum, el) => sum + paragraphsIn(c, el), 0);
-    return stood > 0 && paragraphsIn(n, n.t.root) > stood && !had.some((el) => isBlank(c, el, true)) ? only : -1;
-  }
 
   /** A property of a control that the cut has in part, in the long file. */
   private propertyAt(el: number, holder: number): number {
@@ -482,7 +493,7 @@ class Story {
   private child({ was, now, same }: Pair, own: number, whole: boolean): void {
     if (was === null) return;
     const inside = whole || this.units.has(was);
-    if (now !== null && this.units.has(was)) this.stay.add(was);
+    if (now !== null && this.units.has(was) && !this.went.has(was)) this.stay.add(was);
     if (now === null) {
       // With a control of which the cut had a part, that part goes; all of it, where nothing is left.
       const held = [...this.there].flatMap(([unit, el]) => (this.units.has(unit) && was < unit && unit < endOf(this.c, was) ? [el] : []));
@@ -569,6 +580,11 @@ class Story {
     const edit = { from: at, to: at, text: withAttributes(text, this.more), went: 0, came: paragraphsIn(this.j, el) };
     this.edits.push(edit);
     if (!whole) this.stands.push({ el, from: at, edit });
+  }
+
+  /** Whether one of these comments, which the small file has no more, was not taken off. */
+  leaves(ids: readonly string[]): boolean {
+    return this.takenOff(ids).length < ids.length;
   }
 
   /** Which of these comments of the small file were taken off: a line they were on is there still. One that went with its lines stays on the others. */
@@ -761,12 +777,6 @@ export function onlyBlank(n: Named, marked = false): number {
   const [only, ...more] = children(n, topOf(n)).filter((el) => n.name[el] !== "w:sectPr" && !SHOWS_NOTHING.has(n.name[el] ?? "") && !(marked && (n.name[el] ?? "").startsWith("w:comment")));
   return only !== undefined && more.length === 0 && isBlank(n, only, marked) ? only : -1;
 }
-
-/** Whether a body has a blank paragraph among its blocks; one with the marks of a comment is blank too. */
-export const hasBlankLine = (doc: OpenDocument): boolean => {
-  const n = namedOf(doc, mainDocumentPart(doc));
-  return n !== undefined && children(n, bodyOf(n)).some((el) => isBlank(n, el, true));
-};
 
 /** Whether an element is a paragraph with nothing in it, no break of a section either; `marked`: but the marks of a comment. */
 export function isBlank(n: Named, el: number, marked = false): boolean {

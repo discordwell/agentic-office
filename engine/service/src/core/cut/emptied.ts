@@ -1,6 +1,7 @@
-// Small files of which no line is left. A Word file has one paragraph at least, so a blank one stands there that is no
-// line of the whole file; and a join of three files takes it for one. So such a cut is joined with a line below that all
-// three have, and without the blank one: what was taken out is out then, and what comes back comes whole.
+// Small files that have no line of the whole one, as when every line of a cut went there. A Word file has one paragraph at
+// least, so a blank one stands there that is no line, and a join of three files takes it for one. So such a file is joined
+// with a line below that all three have, and without the blank one: what comes back comes whole. A blank paragraph that
+// somebody left of a line of the cut is an empty line, and is one in the whole file too.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { markupAt } from "../constructs/xml.ts";
 import { mainDocumentPart, replaceParts, savePackage } from "../opc/index.ts";

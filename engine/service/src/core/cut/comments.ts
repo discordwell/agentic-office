@@ -3,6 +3,7 @@
 // it is answered), and its marks are then set right in the text that the edits made.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { attr, placesOf, readDocument, type CommentInfo, type Named } from "../wml/index.ts";
+import { replaceParts } from "../opc/index.ts";
 import { wordsOf } from "./align.ts";
 
 /** Names have the prefix that a file binds to Word's namespace. */
@@ -21,6 +22,9 @@ const isWhole = (text: string, id: string): boolean => {
   return starts.length === 1 && ends.length === 1 && marks.length === 1 && (starts[0] ?? 0) < (ends[0] ?? 0);
 };
 
+/** Whether a comment's range has words. */
+const hasWords = (text: string, id: string): boolean => new RegExp(`<${NS}t(?:\\s[^>]*)?>[^<]*\\S`, "u").test(text.slice(all(text, "RangeStart", id)[0] ?? 0, all(text, "RangeEnd", id)[0] ?? 0));
+
 /** What came of the comments of a cut, by their ids in the whole file. */
 export interface Remarked {
   /** Those taken off. */
@@ -29,13 +33,15 @@ export interface Remarked {
   readonly answers: readonly { readonly id: string; readonly to: string }[];
   /** Those that came back with a line, of which the whole file has the comment still, on other lines. */
   readonly again: readonly { readonly id: string; readonly of: string }[];
+  /** Those that the small file has now. */
+  readonly there: ReadonlySet<string>;
 }
 
 /**
  * The text of a story after the edits, `was` before, with each comment's marks whole that were so or are new: those taken
  * off in the cut go wherever they stand, and an answer stands where the comment does that it is to.
  */
-export function withMarks(text: string, was: string, { taken, answers, again }: Remarked): string {
+export function withMarks(text: string, was: string, { taken, answers, again, there }: Remarked): string {
   if (!text.includes("comment")) return text;
   let out = again.reduce((all, { id, of }) => reaching(all, id, of), taken.reduce(off, text));
   for (const { id, to } of answers) {
@@ -52,9 +58,12 @@ export function withMarks(text: string, was: string, { taken, answers, again }: 
   const isNew = (all: string): boolean => !was.includes(all);
   out = out
     .replace(new RegExp(`(${starts})(<${NS}p(?:\\s[^>]*)?>(?:<${NS}pPr>(?:(?!</${NS}pPr>).)*</${NS}pPr>)?)(?!</)`, "gsu"), (all, marks: string, open: string) => (isNew(all) ? open + marks : all))
+    .replace(new RegExp(`<(${NS}p)((?:\\s[^>]*?)?)/>(${ends})`, "gsu"), (all, name: string, more: string, marks: string) => (isNew(all) ? `<${name}${more}>${marks}</${name}>` : all))
     .replace(new RegExp(`(</${NS}p>)(${ends})`, "gsu"), (all, close: string, marks: string) => (isNew(all) ? marks + close : all));
+  // One that the cut has no more, and that no line with words is left of, went with them.
+  for (const id of idsIn(out)) if (!there.has(id) && isWhole(out, id) && hasWords(was, id) && !hasWords(out, id)) out = off(out, id);
   // A mark that found no line beside it is of a comment that went with its lines.
-  return idsIn(out).reduce((text, id) => (new RegExp(`</${NS}(?:tbl|sdt)>(?:${ends})?${runOf(id).source}`, "su").test(text) ? off(text, id) : text), out);
+  return idsIn(out).reduce((text, id) => (new RegExp(`(?:</${NS}(?:p|tbl|sdt)>|<${NS}p(?:\\s[^>]*)?/>|<${NS}body>)(?:${ends})?${runOf(id).source}`, "su").test(text) ? off(text, id) : text), out);
 }
 
 /** The range of the comment `of` as far as the marks of `id` reach, which came back with a line; those are gone then. */
@@ -65,9 +74,24 @@ function reaching(text: string, id: string, of: string): string {
   const [start, first] = [at("RangeStart", id), at("RangeStart", of)];
   if (start >= 0 && start < first) out = without(out, "RangeStart", of).replace(new RegExp(tag("RangeStart", id), "u"), renamed);
   const [end, last] = [at("RangeEnd", id), at("RangeEnd", of)];
-  const run = runOf(of).exec(out)?.[0];
-  if (last >= 0 && end > last && run !== undefined) out = withoutMark(without(out, "RangeEnd", of), of).replace(new RegExp(tag("RangeEnd", id), "u"), (own) => renamed(own) + run);
+  const run = runOf(of).exec(out)?.[0] ?? runOf(id).exec(out)?.[0].replace(new RegExp(`(\\s${NS}id=")${id}"`, "u"), `$1${of}"`);
+  if ((last < 0 || end > last) && end >= 0 && run !== undefined) out = withoutMark(without(out, "RangeEnd", of), of).replace(new RegExp(tag("RangeEnd", id), "u"), (own) => renamed(own) + run);
   return off(out, id);
+}
+
+/**
+ * What somebody made of a small file without the start or the end of a comment whose mark went, as an editor leaves them
+ * that takes lines out: the comment is gone there. Null where there is none so.
+ */
+export function withoutLeftRanges(doc: OpenDocument): OpenDocument | null {
+  const edits = readDocument(doc).stories.flatMap(({ named: n, part }) => {
+    const text = n.t.source;
+    const now = idsIn(text).reduce((xml, id) => (all(xml, "Reference", id).length === 0 ? off(xml, id) : xml), text);
+    return now === text ? [] : [{ part, text: now }];
+  });
+  if (edits.length === 0) return null;
+  const made = replaceParts(doc, edits);
+  return made.ok ? made.doc : null;
 }
 
 /** The marks of one comment made one range and one mark; none where its mark is gone, and the mark alone where the range is. */
@@ -113,6 +137,7 @@ export function remarkedIn(was: OpenDocument, now: OpenDocument, long: OpenDocum
   const fresh = [...has.values()].filter((c) => !had.has(c.id));
   const there = fresh.length === 0 ? [] : [...readDocument(long).comments.values()];
   return {
+    there: new Set([...has.keys()].map(own)),
     taken: [...had.keys()].filter((id) => !has.has(id)),
     answers: fresh.flatMap((c) => (c.replyTo === null || !had.has(c.replyTo) ? [] : [{ id: own(c.id), to: own(c.replyTo) }])),
     again: fresh.flatMap((c) => {
@@ -148,7 +173,12 @@ export function brokenMarks(doc: OpenDocument): Broken[] {
       marked.add(id);
       const [s, e, m] = [starts, ends, marks].map((x) => x.get(id) ?? []) as [number[], number[], number[]];
       // A mark alone is a comment on a place and no words.
-      const whole = m.length === 1 && s.length === e.length && s.length <= 1 && (s[0] ?? 0) <= (e[0] ?? 0) && (e[0] ?? 0) <= (m[0] ?? 0);
+      const inLine = (at: number): boolean => {
+        let el = at;
+        while (el >= 0 && n.name[el] !== "w:p") el = n.t.parent[el] ?? -1;
+        return el >= 0;
+      };
+      const whole = m.length === 1 && m.every(inLine) && s.length === e.length && s.length <= 1 && (s[0] ?? 0) <= (e[0] ?? 0) && (e[0] ?? 0) <= (m[0] ?? 0);
       if (!whole || !comments.has(id)) out.push({ key: `comment ${said(id)}`, said: said(id) });
     }
     for (const [name, what] of RANGES) {
