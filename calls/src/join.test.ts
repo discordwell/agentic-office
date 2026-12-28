@@ -1,6 +1,6 @@
 // What one side did to a file both sides come from, put onto the other side's.
 import { expect, test } from "vitest";
-import { join, type JoinOptions, type Versions, type WordChange, type WordJoined } from "./index.ts";
+import { forget, join, type JoinOptions, type Versions, type WordChange, type WordJoined } from "./index.ts";
 import { changed, compared, decided, linesOf, named, NOW, texts } from "./testing/calls.ts";
 import { commented, edited, field, HEADING, ITEM, link, marked, noteMark, para, partOf, picture, run, table, tracked, word } from "./testing/word.ts";
 
@@ -392,4 +392,15 @@ test("a row of a table that came whole does nothing alone, and a note says which
   const r = await joined({ base: from, theirs, now: from }, { only: [id("Tern")] });
   expect(r.file).toBe(from);
   expect(r.notes).toMatchObject([{ code: "not_alone", said: expect.stringContaining(id("⟦table")) }]);
+});
+
+test("a version opened as an edit of another gives what it gives opened anew", async () => {
+  const theirs = lines("The loft is swept daily.", NEEDLES, "The beam is tarred in May.", GATE);
+  const now = lines(LOFT, "The new needles are kept dry.", GATE, TAR);
+  const first = await joined({ base, theirs, now });
+  forget();
+  for (const file of [first.file, theirs, now, base]) await linesOf(file);
+  const again = await joined({ base, theirs, now });
+  expect([again.changes, again.differs]).toEqual([first.changes, first.differs]);
+  expect(again.file).toEqual(first.file);
 });

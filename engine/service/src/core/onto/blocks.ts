@@ -3,113 +3,18 @@
 // it, and a block that both have is made one from the inside. Where one side took out what the other changed, that is
 // a clash. `now`'s markup is written in only where something changes.
 import type { TurnStamp } from "@agentic-office/types";
-import type { OpenDocument } from "@agentic-office/contracts";
 import { heaviest, pairLines, type Item } from "../compare/pair-lines.ts";
-import { cellLook, keyOf, pagesLook, paraLook, plainLook, rowLook, runLooks, tableLook, turnsOf, type Look, type LookIn, type Turn } from "../compare/look.ts";
+import { keyOf, turnsOf, type Turn } from "../compare/look.ts";
 import { canonical } from "../compare/format.ts";
-import { partStamp, relationshipsOf, type Relationship } from "../opc/index.ts";
-import { attr, child, children, sectionProps, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
+import { relationshipsOf } from "../opc/index.ts";
+import { attr, child, children, sectionProps } from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Carrying } from "./carry.ts";
-import { mergedParagraph, paragraphLike, type Version } from "./paragraph.ts";
+import { emptied, fitting, type Column } from "./columns.ts";
+import { mergedParagraph, paragraphLike } from "./paragraph.ts";
 import { elementsOf, insert, patched, propsIn, withProp, type Kind, type Prop } from "./props.ts";
+import type { Side } from "./side.ts";
 import { elements, struck, written } from "./tracked.ts";
-
-/** One version of a part. */
-export class Side {
-  readonly at: LookIn;
-  readonly n: Named;
-  readonly story: Story;
-  readonly #paras = new Map<number, WPara>();
-  readonly #rows = new Map<number, { readonly row: WRow; readonly table: WTable }>();
-  readonly #cells = new Map<number, { readonly cell: WCell; readonly row: WRow; readonly table: WTable }>();
-  readonly #tables = new Map<number, WTable>();
-  /** A note of the file by its kind and w:id, as all three versions call it. */
-  readonly #note: (kind: "fn" | "en", id: string) => string;
-
-  constructor(doc: OpenDocument, wdoc: WDoc, story: Story, note: (kind: "fn" | "en", id: string) => string) {
-    this.at = { doc, wdoc, story };
-    this.n = story.named;
-    this.story = story;
-    this.#note = note;
-    const walk = (blocks: readonly WBlock[]): void => {
-      for (const b of blocks)
-        if (b.k === "p") this.#paras.set(b.at, b);
-        else if (b.k === "sdt") walk(b.blocks);
-        else {
-          this.#tables.set(b.at, b);
-          for (const row of b.rows) {
-            this.#rows.set(row.at, { row, table: b });
-            for (const cell of row.cells) {
-              this.#cells.set(cell.at, { cell, row, table: b });
-              walk(cell.blocks);
-            }
-          }
-        }
-    };
-    walk(story.blocks);
-  }
-  source(el: number): string {
-    const { from, to } = elementRange(this.n.t, el);
-    return this.n.t.source.slice(from, to);
-  }
-  version(el: number, group: readonly number[] = [el]): Version {
-    const para = this.#paras.get(el);
-    let looks: Map<number, Look> | null = null;
-    const { doc, story } = this.at;
-    return {
-      n: this.n,
-      el,
-      ...(group.length < 2 ? {} : { group }),
-      part: story.part,
-      look: (run) => (looks ??= new Map(group.flatMap((p) => [...(this.#paras.has(p) ? runLooks(this.at, this.#paras.get(p) as WPara) : [])]))).get(run) ?? NO_LOOK,
-      own: para === undefined ? NO_LOOK : paraLook({ ...this.at }, para).own,
-      plain: (pStyle, rStyle) => plainLook(this.at.wdoc, pStyle, rStyle, para?.cell),
-      shape: shapeOf,
-      object: (xml, key) => {
-        const note = /^<w:(foot|end)noteReference\b[^>]*\sw:id="([^"]*)"/u.exec(xml);
-        if (note !== null) return `⟦${this.#note(note[1] === "foot" ? "fn" : "en", note[2] ?? "")}⟧`;
-        if (!key.startsWith("⟦") || !xml.startsWith("<")) return key;
-        // An object is told by what is in it, in the first of the forms the file holds it in: programs name its element otherwise.
-        const first = /<mc:Choice\b[^>]*>(.*?)<\/mc:Choice>/su.exec(xml)?.[1] ?? xml;
-        const words = [...first.matchAll(/<(?:w|m|a):t(?:\s[^>]*)?>([^<]*)</gu)].map((m) => m[1]).join(" ");
-        const ids = [...first.matchAll(/\sr:\w+="([^"]+)"/gu)].map((m) => m[1]);
-        const what = words !== "" && !key.includes("oMath") ? "⟦text⟧" : key;
-        if (ids.length === 0) return `${what}${words}`;
-        const rels = relationshipsOf(doc, story.part);
-        return `${what}${words}${ids.map((id) => leadsWhere(doc, rels.find((r) => r.id === id))).join()}`;
-      },
-    };
-  }
-  /** What the pictures, links and the like in an element are: a picture that another took the place of keeps its markup. */
-  leads(el: number): string {
-    const xml = this.source(el);
-    if (!/\sr:\w+="/u.test(xml)) return "";
-    const rels = relationshipsOf(this.at.doc, this.story.part);
-    return [...xml.matchAll(/\sr:\w+="([^"]+)"/gu)].map((m) => leadsWhere(this.at.doc, rels.find((r) => r.id === m[1]))).join();
-  }
-  look(el: number): Look {
-    const name = this.n.name[el];
-    const [row, cell, table] = [this.#rows.get(el), this.#cells.get(el), this.#tables.get(el)];
-    if (name === "w:tr" && row !== undefined) return rowLook(row.row);
-    if (name === "w:tc" && cell !== undefined) return cellLook(this.at, cell.cell, cell.row, cell.table);
-    return name === "w:tbl" && table !== undefined ? tableLook(this.at, table) : NO_LOOK;
-  }
-  pages(sect: number): Look {
-    return pagesLook(this.at, sect);
-  }
-}
-const NO_LOOK: Look = new Map();
-const leadsWhere = (doc: OpenDocument, r: Relationship | undefined): string => (r === undefined ? "" : r.part === null ? r.target : (partStamp(doc, r.part) ?? r.part));
-const EMU = 12_700;
-function shapeOf(xml: string, anew: boolean): string {
-  if (!/<(?:w:drawing|w:pict|w:object|mc:AlternateContent)\b/u.test(xml)) return "";
-  const points = (v: string | undefined): string => String(Math.round(Number(v ?? 0) / EMU));
-  const extent = /<wp:extent\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/u.exec(xml);
-  if (anew) return extent === null ? "" : [points(extent[1]), points(extent[2])].join("|");
-  const found = (what: RegExp): string => [...xml.matchAll(what)].map((m) => m[1] ?? "").join();
-  return [points(extent?.[1]), points(extent?.[2]), found(/<wp:docPr\b[^>]*\sdescr="([^"]*)"/gu), found(/<a:srcRect\b([^>]*?)\/?>/gu), found(/<a:xfrm\b[^>]*\srot="(-?\d+)"/gu), [...xml.matchAll(/<wp:posOffset>(-?\d+)</gu)].map((m) => points(m[1])).join(), found(/<(?:pic|wps):spPr\b[^>]*>.*?<\/a:xfrm>(.*?)<\/(?:pic|wps):spPr>/gsu)].join("|");
-}
 
 /** Which element of `base` is which of the others, for the lines a compare paired; `lines`: all that are lines. */
 export interface Kin {
@@ -374,10 +279,12 @@ export class Blocks {
     const done = Object.assign(new Set<number>(), { theirs: new Map<number, number>() });
     const isP = (s: Side, el: number | undefined): el is number => el !== undefined && s.n.name[el] === "w:p";
     const bare = (s: Side, el: number): string => this.#words(s, el).replace(/\s+/gu, "");
+    const placeIn = (kids: readonly number[]): Map<number, number> => new Map(kids.map((el, k) => [el, k] as const));
+    const [atB, atT, atN] = [placeIn(all.B), placeIn(all.T), placeIn(all.N)];
     /** `first` with the paragraphs right after it that hold the end of what `of` reads, and are nothing in `base`. */
-    const cut = (s: Side, kids: readonly number[], from: ReadonlyMap<number, number>, first: number, of: string): number[] => {
+    const cut = (s: Side, kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, first: number, of: string): number[] => {
       const out = [first];
-      for (let k = kids.indexOf(first) + 1; k < kids.length; k++) {
+      for (let k = (at.get(first) ?? -1) + 1; k < kids.length; k++) {
         const next = kids[k];
         if (!isP(s, next) || from.has(next)) break;
         const words = bare(s, next);
@@ -388,7 +295,7 @@ export class Blocks {
     };
     /** Whether the paragraph after `x` in `base` is gone from a side, and what `with_` reads there holds its words. */
     const joined = (x: number, s: Side, to: ReadonlyMap<number, number>, other: Side, there: ReadonlyMap<number, number>): number | undefined => {
-      const next = all.B[all.B.indexOf(x) + 1];
+      const next = all.B[(atB.get(x) ?? -1) + 1];
       const at = to.get(x);
       if (!isP(b, next) || to.has(next) || at === undefined) return undefined;
       const y = there.get(next);
@@ -399,15 +306,19 @@ export class Blocks {
       const [y, z] = [all.toT.get(x), all.toN.get(x)];
       if (!isP(b, x) || !isP(t, y) || !isP(n, z) || done.has(x)) continue;
       if (this.#ask.only !== null && !whole) continue;
+      const goesOn = (kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, el: number): boolean => from.has(kids[(at.get(el) ?? -1) + 1] ?? -1);
+      const after = all.B[(atB.get(x) ?? -1) + 1] ?? -1;
+      // What follows it is what followed it, on both sides: nothing was cut or made one here.
+      if (all.toT.has(after) && all.toN.has(after) && goesOn(all.T, atT, all.fromT, y) && goesOn(all.N, atN, all.fromN, z)) continue;
       const reads = bare(b, x);
       const [byT, byN] = [joined(x, t, all.toT, n, all.toN), joined(x, n, all.toN, t, all.toT)];
       const second = byT ?? byN;
       const [y2, z2] = second === undefined ? [] : [all.toT.get(second), all.toN.get(second)];
-      const gT = y2 !== undefined ? [y, y2] : cut(t, all.T, all.fromT, y, reads);
-      const gN = z2 !== undefined ? [z, z2] : cut(n, all.N, all.fromN, z, reads);
+      const gT = y2 !== undefined ? [y, y2] : cut(t, all.T, atT, all.fromT, y, reads);
+      const gN = z2 !== undefined ? [z, z2] : cut(n, all.N, atN, all.fromN, z, reads);
       const gB = second === undefined ? [x] : [x, second];
       if (gB.length + gT.length + gN.length === 3 || (gT.length === gB.length && gT.every((p, k) => bare(t, p) === bare(b, gB[k] as number)))) continue;
-      if (gN.some((p, k) => k > 0 && all.N.indexOf(p) !== all.N.indexOf(gN[k - 1] as number) + 1)) continue;
+      if (gN.some((p, k) => k > 0 && atN.get(p) !== (atN.get(gN[k - 1] as number) ?? -1) + 1)) continue;
       const m = mergedParagraph(b.version(x, gB), t.version(y, gT), n.version(z, gN), this.#carry, { ...this.#ask, only: null });
       if (m.clash) this.clashes.push({ base: x, theirs: y, now: z });
       if (m.xml !== null) {
@@ -878,31 +789,6 @@ export class Blocks {
     const { open, pPr, rest } = headOf(xml);
     return `${open}${withProp("pPr", pPr, { name: "w:sectPr", xml: brought })}${rest}`;
   }
-}
-
-/** A column of a table that both sides changed, by its place in each; null where a side has it not. */
-interface Column {
-  readonly theirs: number | null;
-  readonly now: number | null;
-}
-function fitting(theirs: ReadonlyMap<number, number>, now: ReadonlyMap<number, number>, twins: ReadonlyMap<number, number>, nT: number, nN: number): Column[] {
-  const [inT, inN] = [new Set([...theirs.values(), ...twins.keys()]), new Map([...now].map(([b, n]) => [n, b] as const))];
-  const twinOf = new Map([...twins].map(([t, n]) => [n, t] as const));
-  // The columns of `now`, less those `theirs` took out, and after each what `theirs` put in there.
-  const out: Column[] = Array.from({ length: nN }, (_, k) => ({ now: k, theirs: inN.has(k) ? (theirs.get(inN.get(k) as number) ?? -1) : (twinOf.get(k) ?? null) })).filter((c) => c.theirs !== -1);
-  for (let j = 0; j < nT; j++) {
-    if (inT.has(j)) continue;
-    const before = out.findLastIndex((c) => c.theirs !== null && c.theirs < j);
-    out.splice(before + 1, 0, { theirs: j, now: null });
-  }
-  return out;
-}
-/** A cell of the same look with no words. */
-function emptied(cell: string): string {
-  const open = /^<[^>]*>/u.exec(cell)?.[0] ?? "<w:tc>";
-  const parts = elements(cell.slice(open.length, cell.length - "</w:tc>".length));
-  const pPr = /<w:pPr>.*?<\/w:pPr>/su.exec(parts.find((p) => p.startsWith("<w:p")) ?? "")?.[0] ?? "";
-  return `<w:tc>${parts.find((p) => p.startsWith("<w:tcPr")) ?? ""}<w:p>${pPr}</w:p></w:tc>`;
 }
 
 /** A paragraph's start tag, its properties and what follows them. */

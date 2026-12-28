@@ -11,8 +11,9 @@ import { idFloor } from "../revisions/write/ids.ts";
 import { attr, child, children, namedPart, readDocument, related, sectionProps, type Named, type Story, type WDoc, type WPara } from "../wml/index.ts";
 import { mainDocumentPart, relationshipsOf, replaceParts } from "../opc/index.ts";
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
-import { Blocks, Side, type Kin, type Met, type Only, type Wishes } from "./blocks.ts";
+import { Blocks, type Kin, type Met, type Only, type Wishes } from "./blocks.ts";
 import { Carrying } from "./carry.ts";
+import { Side } from "./side.ts";
 import { patched, elementsOf, type Kind, type Prop } from "./props.ts";
 import { withRemarks, type Remarks } from "./remarks.ts";
 
