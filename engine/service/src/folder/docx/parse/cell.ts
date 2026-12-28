@@ -53,7 +53,8 @@ export function splitOutside(text: string, sep: string): string[] {
   return out;
 }
 
-const MERGED = "⟨merged⟩";
+/** A place that the merge of the cell before it covers. */
+export const MERGED = "⟨merged⟩";
 /** A cell that continues the vertical merge of the cell above it (render/lines.ts); typed, it joins that merge. */
 export const MERGED_ABOVE = "⟨merged above⟩";
 /** A cell's own fill in its [ ], as styles.md words a fill; "none" takes it off. */

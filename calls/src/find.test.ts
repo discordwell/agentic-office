@@ -86,6 +86,43 @@ test("words that stand nowhere are refused with the nearest line", async () => {
   expect((await refused(licence, [{ find: "Heron", text: "Tern", part: "body" }])).refused).toMatchObject([{ code: "words_not_found", lines: [] }]);
 });
 
+test("what the new words do not name stays: a note's mark among bold ones, the file's own dash, and the words of a second edit beside them", async () => {
+  const file = word(
+    para(run("Rent is due") + noteMark(1) + run(" in May.")) + para(run("The years 2026–2027 (net) are due.")) + para(run("The loft is ") + bold("swept") + run(" weekly.")),
+    { footnotes: { 1: "By noon." } },
+  );
+  const r = await changed(file, [
+    { find: "is due in May", text: "is due **in June**" },
+    { find: "2026-2027", text: "2026-2027, all," },
+    { find: "net", text: "net of tax" },
+    { find: ") are due", text: "] are paid" },
+    { find: "swept weekly", text: "**cleaned** weekly" },
+  ]);
+  expect(await texts(r.file)).toEqual(["Rent is due[^1] **in June**.", "The years 2026–2027, all, (net of tax] are paid.", "The loft is **cleaned** weekly.", "[^1]: By noon."]);
+});
+
+test("words of a script without spaces are found in every place, and a letter without its accent in none", async () => {
+  const file = word(para(run("租金应按月支付。")) + para(run("一、租金")) + para(run("The cafe\u0301 is open.")));
+  expect((await refused(file, [{ find: "租金", text: "费用" }])).refused).toMatchObject([{ code: "words_in_places", lines: [{ text: "租金应按月支付。" }, { text: "一、租金" }] }]);
+  expect((await refused(file, [{ find: "cafe", text: "bar" }])).refused).toMatchObject([{ code: "words_not_found" }]);
+});
+
+test("words in a control, in a text box and in its link are changed there, and signs of the notation are no words", async () => {
+  const control = `<w:sdt><w:sdtPr><w:text/></w:sdtPr><w:sdtContent>${run("Ann Teal")}</w:sdtContent></w:sdt>`;
+  const box = `<w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape id="s" style="width:200pt;height:50pt"><v:textbox><w:txbxContent>${para(run("Mind the step.") + link("rIdMap", run("The map")))}</w:txbxContent></v:textbox></v:shape></w:pict></w:r>`;
+  const cell = (merge: string, text: string): string => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/>${merge}</w:tcPr>${para(run(text))}</w:tc>`;
+  const merged = `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>${cell('<w:vMerge w:val="restart"/>', "Berths")}${cell("", "Tern")}</w:tr><w:tr>${cell("<w:vMerge/>", "")}${cell("", "Heron")}</w:tr></w:tbl>`;
+  const file = word(para(run("Between ") + control + run(" and the club.")) + para(box) + merged, { links: { rIdMap: "https://example.org/map" } });
+  const r = await changed(file, [
+    { find: "Between Ann Teal and", text: "Between Tove Teal and" },
+    { find: "Mind the step", text: "Mind the beam" },
+    { find: "The map", text: "The chart" },
+  ]);
+  expect((await texts(r.file)).slice(0, 2)).toEqual(['Between ⟦control "Tove Teal"⟧ and the club.', '⟦text box: "Mind the beam.[The chart](https://example.org/map)"⟧']);
+  const { refused: some } = await refused(file, [{ find: "merged above", text: "x" }, { find: "example.org", text: "x" }], { allOrNothing: true });
+  expect(some.map((x) => x.code)).toEqual(["words_not_found", "words_not_found"]);
+});
+
 test("a number that a field shows is not written over by words", async () => {
   const file = word(para(marked("_Ref1", 1, run("A berth may not be let.")), { props: ITEM }) + para(run("Clause ") + field("REF _Ref1 \\r \\h", "1") + run(" binds all.")));
   expect((await refused(file, [{ find: "Clause 1", text: "Clause 2" }])).refused).toMatchObject([{ edit: 0, code: "words_in_field" }]);

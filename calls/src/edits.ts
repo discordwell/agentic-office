@@ -60,8 +60,8 @@ const isRow = (text: string): boolean => /^\s*(?:\[[^\]]*\] )?\|/u.test(text);
 function askedBy(edit: unknown): Asked | null {
   if (typeof edit !== "object" || edit === null) return null;
   const e = edit as Readonly<Record<string, unknown>>;
-  const holds = (...keys: string[]): boolean =>
-    Object.keys(e).length === keys.length && keys.every((key) => typeof e[key] === "string");
+  const given = Object.keys(e).filter((key) => e[key] !== undefined);
+  const holds = (...keys: string[]): boolean => given.length === keys.length && keys.every((key) => typeof e[key] === "string");
   if (holds("line", "text")) return { k: "words", name: String(e["line"]), text: String(e["text"]) };
   if (holds("after", "text")) return { k: "after", name: String(e["after"]), text: String(e["text"]) };
   if (holds("find", "text") || holds("find", "text", "part"))
@@ -100,9 +100,10 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     if (e.k === "find") {
       const r = replacedBy(layout, edit, e);
       if ("code" in r) return void refused.push({ edit, ...r });
-      const had = byWords.get(r.passage.line) ?? [];
+      const { line } = r.hit.passage;
+      const had = byWords.get(line) ?? [];
       if (had.some((x) => overlap(x, r))) return refuse("words_named_twice", `Another edit changes the words "${e.find}" already.`);
-      return void byWords.set(r.passage.line, [...had, r]);
+      return void byWords.set(line, [...had, r]);
     }
     if (e.k === "accept" || e.k === "reject") {
       const some = changesOf(e.name);
