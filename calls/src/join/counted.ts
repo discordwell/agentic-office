@@ -1,9 +1,10 @@
 // The proof of a join, which needs no knowledge of how it was made: each word stands in the file as often as in `now`,
 // more or less by as much as `theirs` has it more or less than `base`; or both sides changed it alike, or a clash has it.
-import { wordsOf } from "@agentic-office/service/core";
+import { attr, viewOf, wordsOf } from "@agentic-office/service/core";
 import { rebuilt } from "../compare/habits.ts";
 import { unitsOf, type Unit } from "../compare/units.ts";
 import type { Laid, Layout } from "../layout.ts";
+import type { Part } from "../types.ts";
 
 type Count = Map<string, number>;
 
@@ -12,15 +13,47 @@ const SIGN = /⟦[^⟧]*⟧/gu;
 const readIn = (words: string): string[] =>
   wordsOf(words.replace(SIGN, " ").replace(/[\u0001\u0002⇥]/gu, " ")).flatMap((w) => (w.kind === "space" ? [] : [w.key]));
 
+/** What is counted by itself: the text, what stands on each page, the notes, and what comments say. */
+const PLACES: readonly (readonly Part[])[] = [["body"], ["header", "footer"], ["footnotes", "endnotes"], []];
+interface Read {
+  readonly words: string;
+  readonly at: number;
+  readonly line: Laid;
+}
+
+/** The notes of a file: which one a line is in, and to which ones the marks in a line lead, or all marks. */
+function notesOf(layout: Layout): { readonly of: (l: Laid) => string | null; readonly marks: (l: Laid | null) => string[] } {
+  const { stories } = viewOf(layout.doc).wdoc;
+  const story = (scope: Laid["scope"]) => stories.find((s) => s.scope === scope)?.named;
+  const marksIn = (xml: string): string[] => [...xml.matchAll(/<w:(foot|end)noteReference\b[^>]*\sw:id="([^"]*)"/gu)].map((m) => `${m[1] === "foot" ? "fn" : "en"} ${m[2] ?? ""}`);
+  return {
+    of: ({ scope, el }) => {
+      const n = story(scope);
+      for (let at = el; n !== undefined && at >= 0; at = n.t.parent[at] ?? -1) if (/^w:(?:foot|end)note$/u.test(n.name[at] ?? "")) return `${scope} ${attr(n, at, "w", "id") ?? ""}`;
+      return null;
+    },
+    marks: (l) => {
+      if (l === null) return stories.flatMap((s) => marksIn(s.named.t.source));
+      const n = story(l.scope);
+      return n === undefined || l.el < 0 ? [] : marksIn(n.t.source.slice(n.t.start[l.el], n.t.start[(n.t.pair[l.el] ?? l.el) + 1]));
+    },
+  };
+}
+
 /**
- * What the lines of a file's body read, each as often as it does. A table's own line reads as its rows do, a text box
- * comes whole or not at all, and a table of contents is built anew. Notes go with their marks, and heads with their
- * sections, which leaves some in the file that nobody sees.
+ * What the lines of one of the places in a file read, each as often as it does. A table's own line reads as its rows
+ * do, a text box comes whole or not at all, and a table of contents is built anew.
  */
-function linesIn(layout: Layout): Map<string, Unit[]> {
-  const out = new Map<string, Unit[]>();
-  for (const u of unitsOf(layout).get("body") ?? []) {
-    if ((u.kind !== "text" && u.kind !== "row") || u.words === "" || rebuilt(u)) continue;
+function linesIn(layout: Layout, place: readonly Part[]): Map<string, Read[]> {
+  const out = new Map<string, Read[]>();
+  const said = place.length > 0 ? [] : layout.lines.flatMap((line) => line.comments.flatMap((c) => [c, ...c.answers].map((x) => ({ words: x.text, at: 0, line }))));
+  // One that went with its mark can be left in the file, where nobody sees it.
+  const notes = place.includes("footnotes") ? notesOf(layout) : null;
+  const marks = new Set(notes?.marks(null));
+  const seen = (l: Laid): boolean => notes === null || marks.has(notes.of(l) ?? "");
+  const some = place.flatMap((part) => (unitsOf(layout).get(part) ?? []).filter((u) => (u.kind === "text" || u.kind === "row") && !rebuilt(u) && seen(u.line)));
+  for (const u of [...some, ...said]) {
+    if (u.words === "") continue;
     const had = out.get(u.words);
     if (had === undefined) out.set(u.words, [u]);
     else had.push(u);
@@ -28,7 +61,7 @@ function linesIn(layout: Layout): Map<string, Unit[]> {
   return out;
 }
 /** The lines of one that the other has not, or has less often. */
-const beyond = (of: ReadonlyMap<string, Unit[]>, other: ReadonlyMap<string, Unit[]>): Unit[] => [...of].flatMap(([words, units]) => units.slice(other.get(words)?.length ?? 0));
+const beyond = (of: ReadonlyMap<string, Read[]>, other: ReadonlyMap<string, Read[]>): Read[] => [...of].flatMap(([words, units]) => units.slice(other.get(words)?.length ?? 0));
 
 export interface Joined {
   readonly base: Layout;
@@ -41,33 +74,47 @@ export interface Joined {
   readonly whole: boolean;
   /** The lines of the clashes. */
   readonly met: ReadonlySet<Laid>;
+  /** The comments of the clashes over what they say, by their ids in each file. */
+  readonly talked: readonly string[];
 }
 /** The words that stand in the file too often or not often enough, in their order there; none where all are accounted for. */
-export function lostWords(joined: Joined): string[] {
-  const words = unaccounted(joined, readIn);
-  // Two words between which a control or a picture went read as one: then every letter is there all the same.
-  return words.length === 0 || unaccounted(joined, (line) => readIn(line).flatMap((w) => [...w])).length === 0 ? [] : words;
-}
-function unaccounted({ base, theirs, now, file, told, whole, met }: Joined, readIn: (words: string) => string[]): string[] {
-  const add = (to: Count, some: readonly Unit[], by: 1 | -1): void => {
+export const lostWords = (joined: Joined): string[] =>
+  PLACES.flatMap((place) => {
+    const words = unaccounted(joined, place, readIn);
+    // Two words between which a control or a picture went read as one: then every letter is there all the same.
+    return words.length === 0 || unaccounted(joined, place, (line) => readIn(line).flatMap((w) => [...w])).length === 0 ? [] : words;
+  });
+function unaccounted({ base, theirs, now, file, told, whole, met, talked }: Joined, place: readonly Part[], readIn: (words: string) => string[]): string[] {
+  const add = (to: Count, some: readonly Read[], by: 1 | -1): void => {
     for (const u of some) for (const w of readIn(u.words)) to.set(w, (to.get(w) ?? 0) + by);
   };
-  const more = (gone: readonly Unit[], came: readonly Unit[]): Count => {
+  const more = (gone: readonly Read[], came: readonly Read[]): Count => {
     const out: Count = new Map();
     add(out, gone, -1);
     add(out, came, 1);
     return out;
   };
-  const [B, T, N, F] = [base, theirs, now, file].map(linesIn) as [Map<string, Unit[]>, Map<string, Unit[]>, Map<string, Unit[]>, Map<string, Unit[]>];
+  const [B, T, N, F] = [base, theirs, now, file].map((l) => linesIn(l, place)) as [Map<string, Read[]>, Map<string, Read[]>, Map<string, Read[]>, Map<string, Read[]>];
   const [gone, came] = [beyond(B, T).filter((u) => told(u.line)), beyond(T, B).filter((u) => told(u.line))];
   const [did, made] = [more(gone, came), more(beyond(N, F), beyond(F, N))];
   const off = [...new Set([...did.keys(), ...made.keys()])].filter((w) => (did.get(w) ?? 0) !== (made.get(w) ?? 0));
   if (off.length === 0) return [];
   // Whatever both sides took out or put in is in the file as `now` has it, once: so much less can have come over.
-  const count = (some: readonly Unit[]): Count => more([], some);
+  const count = (some: readonly Read[]): Count => more([], some);
   const [gT, cT, gN, cN] = [count(gone), count(came), count(beyond(B, N)), count(beyond(N, B))];
   // Of a table that stays whole for a word somebody wrote in it, that is all its words.
   const clash = new Set(met.size === 0 ? [] : [base, theirs, now].flatMap((l) => [...unitsOf(l).values()].flatMap((units) => units.filter((u) => met.has(u.line)).flatMap((u) => readIn(u.words.replaceAll("\n", " "))))));
+  if (place.length === 0)
+    for (const l of [base, theirs, now])
+      for (const line of l.lines)
+        for (const c of line.comments) if (met.has(line) || talked.includes(c.id.replace(/^cmt:/u, ""))) for (const x of [c, ...c.answers]) for (const w of readIn(x.text)) clash.add(w);
+  // A line that stands in a clash has its notes with it.
+  if (met.size > 0 && place.includes("footnotes"))
+    for (const l of [base, theirs, now]) {
+      const notes = notesOf(l);
+      const told = new Set([...met].filter((x) => l.lines.includes(x)).flatMap(notes.marks));
+      if (told.size > 0) for (const [words, some] of linesIn(l, place)) if (some.some((u) => told.has(notes.of(u.line) ?? ""))) for (const w of readIn(words)) clash.add(w);
+    }
   // Words that somebody typed into a table of contents can stand there without it.
   for (const l of [base, theirs, now]) for (const u of unitsOf(l).get("body") ?? []) if (rebuilt(u)) for (const w of readIn(u.words.replace(/[⟦⟧"]|\w+: "/gu, " "))) clash.add(w);
   const wrong = off.filter((w) => {
@@ -79,6 +126,40 @@ function unaccounted({ base, theirs, now, file, told, whole, met }: Joined, read
   });
   if (wrong.length === 0) return [];
   const order = [...T.values(), ...N.values()].flat().sort((a, b) => a.at - b.at).flatMap((u) => readIn(u.words));
-  const place = new Map(order.map((w, k) => [w, k] as const).reverse());
-  return wrong.sort((a, b) => (place.get(a) ?? 0) - (place.get(b) ?? 0));
+  const first = new Map(order.map((w, k) => [w, k] as const).reverse());
+  return wrong.sort((a, b) => (first.get(a) ?? 0) - (first.get(b) ?? 0));
+}
+
+/**
+ * The words that `theirs` put into the text and that stand in the file with neither of the neighbours they have there:
+ * they went into another line, which the count does not see. Nothing here knows which line is which, so it cannot be
+ * wrong together with that.
+ */
+export function strayWords({ base, theirs, now, file, told, whole, met }: Joined): string[] {
+  if (!whole) return [];
+  const [B, T, N, F] = [base, theirs, now, file].map((l) => linesIn(l, ["body"])) as [Map<string, Read[]>, Map<string, Read[]>, Map<string, Read[]>, Map<string, Read[]>];
+  const [gone, came] = [beyond(B, T).filter((u) => told(u.line)), beyond(T, B).filter((u) => told(u.line))];
+  if (came.length === 0) return [];
+  const more: Count = new Map();
+  for (const [some, by] of [[gone, -1], [came, 1]] as const) for (const u of some) for (const w of readIn(u.words)) more.set(w, (more.get(w) ?? 0) + by);
+  const near = new Set<string>();
+  const beside = (words: string): (readonly [string, string, string])[] =>
+    words.split(/[\u0001\u0002\n]/u).flatMap((cell) => {
+      const row = ["", ...readIn(cell), ""];
+      return row.slice(1, -1).map((w, k) => [`${row[k] ?? ""}\u0000${w}`, w, `${w}\u0000${row[k + 2] ?? ""}`] as const);
+    });
+  for (const u of [...beyond(F, N), ...beyond(N, B)]) for (const [left, , right] of beside(u.words)) near.add(left).add(right);
+  const clash = new Set([base, theirs, now].flatMap((l) => (met.size === 0 ? [] : l.lines.filter((x) => met.has(x)).flatMap((x) => readIn(x.text)))));
+  // Words that a control stood between read as one where it is gone: a line whose every letter is there is there.
+  const letters = (words: string): string => words.replace(SIGN, "").replace(/\s/gu, "");
+  const there = new Set(beyond(F, N).map((u) => letters(u.words)));
+  const stray = new Map<string, number>();
+  const stands = new Set<string>();
+  for (const u of came.filter((x) => !there.has(letters(x.words))))
+    for (const [left, w, right] of beside(u.words)) {
+      if ((more.get(w) ?? 0) <= 0 || clash.has(w)) continue;
+      if (near.has(left) || near.has(right)) stands.add(w);
+      else stray.set(w, (stray.get(w) ?? 0) + 1);
+    }
+  return [...stray].flatMap(([w, n]) => (n >= (more.get(w) ?? 0) && !stands.has(w) ? [w] : []));
 }

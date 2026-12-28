@@ -335,6 +335,48 @@ test("a comment that one side put on a line or a row keeps it where the other to
   expect((await linesOf(one.file)).flatMap((l) => l.comments.map((c) => [l.text, c.text]))).toEqual([[LOFT, "Who does it?"]]);
 });
 
+test("what somebody wrote in a comment stands where the other side took it out, and of two wordings it is one", async () => {
+  const from = word(para(commented(1, run(LOFT))) + para(run(GATE)), { comments: { 1: "By hand?" } });
+  const [line] = await linesOf(from);
+  const [id, author] = [line?.comments[0]?.id ?? "", line?.comments[0]?.author ?? ""];
+  const did = async (e: Edit, by = author): Promise<Uint8Array> => (await changed(from, [e], { author: by, tracked: false })).file;
+  const [answers, rewords, deletes, takesOut] = [await did({ answer: id, text: "With a broom." }, "Tove Berg"), await did({ reword: id, text: "By whom?" }), await did({ uncomment: id }), await did({ remove: line?.line ?? "" })];
+  const said = async (file: Uint8Array): Promise<unknown> => (await linesOf(file)).flatMap((l) => l.comments.map((c) => [c.text, ...c.answers.map((x) => x.text)]));
+  for (const without of [deletes, takesOut])
+    for (const [wrote, words, all] of [[answers, "With a broom.", ["By hand?", "With a broom."]], [rewords, "By whom?", ["By whom?"]]] as const)
+      for (const [theirs, now, stands] of [[wrote, without, "theirs"], [without, wrote, "now"]] as const) {
+        const r = await joined({ base: from, theirs, now }, { tracked: false });
+        expect(await texts(r.file)).toEqual([LOFT, GATE]);
+        expect(await said(r.file)).toEqual([all]);
+        expect(r.clashes.map((c) => [c.stands, c.comments])).toEqual([[stands, [words]]]);
+      }
+  const other = await did({ reword: id, text: "Since when?" });
+  for (const [prefer, stands] of [["now", "Since when?"], ["theirs", "By whom?"]] as const) {
+    const r = await joined({ base: from, theirs: rewords, now: other }, { prefer });
+    expect(await said(r.file)).toEqual([[stands]]);
+    expect(r.clashes).toMatchObject([{ base: "By hand?", theirs: "By whom?", now: "Since when?", stands: prefer, comment: id }]);
+  }
+});
+
+test("of two page heads that both sides put in, prefer says which stands, and two that say the same are one", async () => {
+  const from = lines(LOFT, GATE);
+  const headed = (text: string): Uint8Array => word(para(run(LOFT)) + para(run(GATE)), { header: para(run(text)) });
+  const v = { base: from, theirs: headed("The sail loft"), now: headed("The rope loft") };
+  for (const [prefer, text] of [["now", "The rope loft"], ["theirs", "The sail loft"]] as const) {
+    const r = await joined(v, { prefer });
+    expect((await texts(r.file)).at(-1)).toContain(text);
+    expect(r.clashes).toMatchObject([{ part: "header", base: null, theirs: expect.stringContaining("The sail loft"), now: expect.stringContaining("The rope loft"), stands: prefer }]);
+  }
+  expect((await joined({ ...v, now: headed("The sail loft") })).clashes).toEqual([]);
+});
+
+test("a footnote that one side wrote in is told where the other took out its mark, though that has no footnotes left", async () => {
+  const noted = (text: string): Uint8Array => word(para(run(LOFT) + noteMark(1)), { footnotes: { 1: text } });
+  const r = await joined({ base: noted("By hand."), theirs: lines(LOFT), now: noted("By hand, with a broom.") });
+  expect(await texts(r.file)).toEqual([LOFT]);
+  expect(r.clashes).toMatchObject([{ part: "footnotes", theirs: null, now: "[^1]: By hand, with a broom.", stands: "theirs" }]);
+});
+
 test("a comment over two lines shrinks to the one that stays, stands on both again when that is taken back, and is never lost", async () => {
   const [start, end] = commented(3, "|").split("|") as [string, string];
   const both = word(para(start + run(LOFT)) + para(run(NEEDLES) + end) + para(run(GATE)), { comments: { 3: "Is all of this right?" } });
