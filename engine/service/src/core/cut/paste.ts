@@ -57,8 +57,8 @@ export type PasteOutcome =
       /** How many lines name a number that is another one now, of the cut, where `now` shows the older one, and beside it. */
       readonly renewed: { readonly inside: number; readonly outside: number };
     }
-  /** "places": it does not stand where it says; "words": some would be lost, or stand there that nobody wrote. */
-  | { readonly ok: false; readonly why: "places" | "words" | PackageRefusal };
+  /** "places": it does not stand where it says; `words`: those that would be lost, or stand there though nobody wrote them, in their order. */
+  | { readonly ok: false; readonly why: "places" | { readonly words: readonly string[] } | PackageRefusal };
 
 /**
  * `long`: the file the cut was made of; `small`: the cut as it was made, which `stood` so there; `now`: the cut as it is now;
@@ -78,7 +78,8 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
     const story = new Story({ part, name, c, n, j }, stood.blocks.filter((p) => p.part === part), part === main ? stood.sections : [], carry);
     if (!story.sync()) return { ok: false, why: "places" };
     texts.set(part, story.write());
-    if (!story.hasEveryWord()) return { ok: false, why: "words" };
+    const words = story.wordsOff();
+    if (words.length > 0) return { ok: false, why: { words } };
     stories.set(part, story);
   }
   const remarks = new Remarks([...texts.values()], long);
@@ -433,8 +434,8 @@ class Story {
     return this.edits.map((e) => ({ was: this.n.t.source.slice(e.from, e.to), now: e.text }));
   }
 
-  /** Whether the long file has with the edits as many of each word more, or fewer, as the small one has now. */
-  hasEveryWord(): boolean {
+  /** The words that the long file would lose with the edits, by how many more or fewer the small one has now; else those it would have too often. */
+  wordsOff(): string[] {
     const { c, j, n } = this;
     const count = new Map<string, number>();
     const add = (text: string, by: 1 | -1): void => {
@@ -446,7 +447,9 @@ class Story {
       add(textOf(e.text), -1);
       add(textOf(n.t.source.slice(e.from, e.to)), 1);
     }
-    return [...count.values()].every((times) => times === 0);
+    const off = (by: 1 | -1): string[] => [...count].flatMap(([word, times]) => (Math.sign(times) === by ? [word] : []));
+    const lost = off(1);
+    return lost.length > 0 ? lost : off(-1);
   }
 
   /** What stays where a paragraph goes: the marks of ranges, and in a paragraph the runs of a field. */
