@@ -9,7 +9,7 @@ import { refShown, wordPlaces } from "@agentic-office/contracts/marks";
 import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, DocOp, MarkSpan, NewBlock, SetRef } from "@agentic-office/types";
 import { occurrences } from "../../../core/projection/span.ts";
-import { keptWith } from "../../../core/kept.ts";
+import { keptSteps } from "../../../core/kept.ts";
 import { asItWas, isBody, type BaseView } from "./base.ts";
 import { captionFacts, captionOf, captionWords, NO_CAPTIONS, type CaptionFacts } from "./caption-refs.ts";
 import { lineText, sameLine } from "./line.ts";
@@ -20,7 +20,7 @@ const refsIn = (text: string): string[] =>
   (text.match(/⟦[^⟦⟧]*⟧/gu) ?? []).filter((t) => refShown(t) !== null);
 const count = (tokens: readonly string[], token: string): number => tokens.filter((t) => t === token).length;
 
-const plainOf = keptWith<PlainFacts | null>();
+const plainOf = keptSteps<PlainFacts | null>();
 
 /** What each text of a save is read against. */
 export interface RefFacts {
@@ -43,7 +43,7 @@ export function* refFacts(view: BaseView, now: ReadonlyMap<string, readonly Fold
     for (const t of had) if (count(has, t) < count(had, t)) retyped.add(t);
   }
   yield;
-  const plain = plainOf(view.base, [], () => plainFacts(view.base));
+  const plain = yield* plainOf(view.base, [], () => plainFacts(view.base));
   yield;
   return { copies: new Set(view.base.copies ?? []), retyped, plain, captions: captionFacts(view, now) };
 }

@@ -5,6 +5,7 @@
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderBase } from "@agentic-office/contracts/folder";
 import { refShown, remembering, TOKENS, tokensIn } from "@agentic-office/contracts/marks";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import { keptWith } from "../../../core/kept.ts";
 import { wordDiff } from "../../../core/ops/diff.ts";
@@ -128,8 +129,12 @@ function saidIn(blocks: readonly ProjectedBlock[]): Said {
 }
 
 /** What the document says of its references; null: they are plain words, in the main, and new ones stay so. */
-export function plainFacts(base: FolderBase): PlainFacts | null {
-  const all = blocksIn(base).map((blocks) => saidBy(blocks, [], () => saidIn(blocks)));
+export function* plainFacts(base: FolderBase): Steps<PlainFacts | null> {
+  const all: Said[] = [];
+  for (const blocks of blocksIn(base)) {
+    all.push(saidBy(blocks, [], () => saidIn(blocks)));
+    yield;
+  }
   const words = [...new Set(all.flatMap((s) => s.words))];
   const live = all.reduce((n, s) => n + s.live, 0);
   const plain = new Map<string, number>();

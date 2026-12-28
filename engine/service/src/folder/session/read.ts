@@ -94,6 +94,8 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
   const noted: FolderNote[] = [];
   const restore: FolderFile[] = [];
   const labels = captionLabels(d.base.files);
+  // The view of the base reads every file of it, so each is read before, in steps.
+  for (const f of d.base.files) await inTurns(readSteps(f, f.text));
   const view = baseView(d.base);
   const lists = JSON.stringify((d.base.spans ?? []).flatMap((s) => (s.rebuilt === true ? [s.anchors] : [])));
   for (const f of d.base.files) {
@@ -106,7 +108,6 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
     if (fenced && now !== undefined && now.sha256 !== f.sha256) restore.push(f);
     await giveWay();
     const r = await inTurns(readSteps(f, text));
-    await inTurns(readSteps(f, f.text));
     // A typed page field reads as the field the save writes, its stored result in it (diff/copies.ts).
     const paged =
       f.path === HEADER_FOOTER_FILE && f.editable
