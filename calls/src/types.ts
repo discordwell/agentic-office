@@ -669,8 +669,12 @@ export interface Note extends Reason {
   readonly code: string;
   /** The line it is about, in the file given back, or null. */
   readonly line: string | null;
-  /** With "words_left": the words that a chart says no more and that still stand beside it, on this line. */
+  /**
+   * The words that a chart says no more and that still stand beside it: with "words_left" on this line, with
+   * "in_chart_book" in the workbook behind the chart of this line, in these `cells` of its sheets or where `said` tells.
+   */
   readonly words?: readonly string[];
+  readonly cells?: readonly { readonly sheet: string; readonly cells: readonly string[] }[];
 }
 
 export interface Refusal extends Reason {

@@ -1,9 +1,11 @@
 // change, of a deck: edits by line, or by what a program has as data, made by the passes a save makes (engine/deck
 // pass.ts), and what each of them changed.
+import type { OpenDocument } from "@agentic-office/contracts";
 import type { At } from "@agentic-office/deck/change";
 import type { DeckBase } from "@agentic-office/deck/folder";
 import { PASSES, savePass, type Before, type PassDone } from "@agentic-office/deck/pass";
 import { callUnread } from "../asked.ts";
+import type { NamedChart } from "../chart-trim.ts";
 import { chartWordsLeft, type ShownChart } from "../chart-words.ts";
 import { PartNotRead } from "../door.ts";
 import { signatureNotes } from "../kept.ts";
@@ -69,6 +71,14 @@ const shownCharts = ({ lines, layout }: LaidDeck): ShownChart[] =>
     const part = l.chart === undefined ? undefined : layout.filed.pieces.get(l.line)?.kept?.parts[0];
     return part === undefined ? [] : [{ line: l.line, part, beside: lines.flatMap((x) => (x.kind === "alt" && x.under === l.line ? [{ line: x.line, text: x.text.replace(/^[^:]*: ?/u, "") }] : [])) }];
   });
+
+/** The charts of a deck's file by the names that edits give them; null for one that does not open. */
+export async function chartsInDeck(file: Uint8Array): Promise<{ readonly doc: OpenDocument; readonly charts: readonly NamedChart[] } | null> {
+  const opened = openedDeck(file);
+  if (!opened.ok) return null;
+  const laid = await opened.file.laid();
+  return { doc: laid.layout.filed.doc, charts: shownCharts(laid).map(({ line, part }) => ({ id: line, line, part })) };
+}
 
 /** A note for each edit that changed nothing. */
 const idle = (edits: Numbered): Note[] =>

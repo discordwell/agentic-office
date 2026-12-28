@@ -27,7 +27,7 @@ test("a name that the ask does not have is refused with those it has, in what it
     [{ as: "word", parts: [part, { ...part, newPage: "no" }] }, 1, "`parts[1]`: `newPage` is true or false."],
     [{ as: "word", parts: [part], heads: "same" }, null, '`heads` is "own" or "one".'],
     [{ as: "copy", of: FILE, changes: "acept" }, null, '`changes` is "accept" or "reject" or "keep".'],
-    [{ as: "copy", of: FILE, changes: "keep", keep: ["coments"] }, null, '`keep` is a list of what stays: "comments", "names", "hidden".'],
+    [{ as: "copy", of: FILE, changes: "keep", keep: ["coments"] }, null, '`keep` is a list of what stays: "comments", "names", "hidden", "charts".'],
   ];
   for (const [ask, edit, words] of asks) {
     const r = await make(ask as Extract<MakeAsk, { as: "deck" }>);

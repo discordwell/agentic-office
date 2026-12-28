@@ -196,6 +196,12 @@ export type DeckEdit =
       readonly categories?: readonly string[];
       readonly series?: DeckChart["series"];
     }
+  /**
+   * The workbook behind a chart, which "Edit Data" opens, keeps only what the chart is drawn from: its other sheets,
+   * cells, names, comments, properties and links go. A formula stays where all it reads does, else its value. The fields
+   * above can stand beside `trim`. The note `chart_trimmed` says what went.
+   */
+  | { readonly chart: string; readonly trim: true; readonly title?: string | null; readonly categories?: readonly string[]; readonly series?: DeckChart["series"] }
   /** A chart's figures as the workbook they come from has them now, by its bytes (`DeckChart.source`). */
   | { readonly chart: string; readonly workbook: Uint8Array }
   /** Another image (PNG, JPEG, GIF, TIFF, SVG) in a picture's frame, or a new picture on a slide, by its own line. */

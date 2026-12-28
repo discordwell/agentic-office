@@ -16,6 +16,7 @@ import type { AnchorId, FileId, IdempotencyKey, OpId } from "@agentic-office/typ
 import { AnchorMapMismatch } from "../../core/anchors/bind.ts";
 import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
 import { deckAnchors, withDeckNames } from "../../core/anchors/deck-names.ts";
+import { chartBooksFollowed } from "../../core/chart-book/index.ts";
 import { verifyDeckEffect } from "../../core/deck-write/index.ts";
 import { readLike, type LikeDeck } from "../../core/forms/index.ts";
 import { openPackage, reopenPackage, savePackage } from "../../core/opc/index.ts";
@@ -125,8 +126,8 @@ export function deckCore(deps: DocSessionDeps): DeckCore {
       return { ok: true, state };
     },
     save: (state) => savePackage(state.doc),
-    closing: ({ state }) => {
-      const doc = deckRecorded(state.doc, state.deck);
+    closing: ({ base, state }) => {
+      const doc = deckRecorded(chartBooksFollowed(base.doc, state.doc), state.deck);
       return doc === state.doc ? null : { ...state, doc };
     },
     saved(version, { deck, anchors }) {

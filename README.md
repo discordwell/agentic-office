@@ -439,7 +439,14 @@ What is drawn at one category alone, as a column in a colour of its own or a lab
 note says what stays: words that somebody typed (`chart_labels_left`), or error bars and trend lines, which go by place
 (`chart_by_place`). The points of a scatter have an `x` each and no categories. Where a chart's workbook is not in the
 file, the page alone changes and a note, `chart_no_workbook`, says so. Words that are out of the chart and stand in its
-alternative text still are in a note, `words_left`. `readOnly` says why a chart takes no other figures,
+alternative text still are in a note, `words_left`.
+
+The workbook behind a chart, which "Edit Data" opens, can be a whole one that somebody pasted the chart from. A cell in it
+that says only a name which went out of the chart gets the new one too, on every sheet, unless it heads a table or a formula
+has the name in it, as figures would change. Where the name stands still, a note, `in_chart_book`, has the `words` and the
+`cells`, and `check` finds it with `against`. `{ chart: chart.id, trim: true }`, alone or with the fields above, takes out all
+that the chart is not drawn from: other sheets, cells, names, comments, properties and links; what went is in the note
+`chart_trimmed`. All of this holds for the charts of a deck as well. `readOnly` says why a chart takes no other figures,
 as a waterfall.
 
 `facts.sections` says of each section its paper, margins, columns and page numbers, and which headers and footers its
@@ -699,7 +706,8 @@ a slide, `{ slide, layout }` gives it another layout, and `{ move: slide, sectio
 they stand for. A chart whose figures cannot be written says why in `chart.readOnly`. One whose figures come from a workbook
 elsewhere names it in `chart.source`, and `{ chart, workbook }` takes them anew from that workbook's bytes. The alternative
 text that ao gives a chart, "Column chart of Boats a month", follows its title and its kind; one that a person worded stays,
-and where it has words that the chart says no more, a note, `words_left`, names the line and the `words`. A cell joined
+and where it has words that the chart says no more, a note, `words_left`, names the line and the `words`. `{ chart, trim: true }`
+takes out of the workbook behind a chart what the chart does not draw, as in a Word file. A cell joined
 to another one names that one in `joinedTo`. The words in a SmartArt diagram stand under its box, a line for each of its shapes, and
 `{ line, words }` changes them in the diagram and in the picture of it that viewers show.
 
@@ -1179,8 +1187,8 @@ copy.took.map((h) => h.said); // ["3 tracked changes by Karl Wren are not decide
 copy.left; // what a person would still find in it, as `check` gives it: a link to a file on your disk, its title
 ```
 
-`changes: "reject"` takes them back and `"keep"` leaves them. `keep: ["comments", "names", "hidden"]` names what stays
-all the same. Of a workbook the hidden sheets, rows and columns go, but for those that a formula which shows reads: these
+`changes: "reject"` takes them back and `"keep"` leaves them. `keep: ["comments", "names", "hidden", "charts"]` names what
+stays all the same: with `"charts"` the workbooks behind charts whole, of which else only the cells drawn are left. Of a workbook the hidden sheets, rows and columns go, but for those that a formula which shows reads: these
 are in `left`. Of a deck the hidden slides, boxes beside a slide and the speaker's notes go; of a PDF the notes on its
 pages and the earlier states of the file.
 

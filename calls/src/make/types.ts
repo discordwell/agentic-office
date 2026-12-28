@@ -85,8 +85,11 @@ export interface CleanCopy extends AskBase {
   readonly of: Uint8Array;
   /** What becomes of the tracked changes nobody has decided. "keep" leaves them, under their authors' names. */
   readonly changes: "accept" | "reject" | "keep";
-  /** What stays all the same. Left out, all three go: the names of authors and earlier paths, and what does not show. */
-  readonly keep?: readonly ("comments" | "names" | "hidden")[];
+  /**
+   * What stays all the same. Left out, all four go: the names of authors and earlier paths, what does not show, and
+   * ("charts") what the workbooks behind charts hold beside the cells that these are drawn from.
+   */
+  readonly keep?: readonly ("comments" | "names" | "hidden" | "charts")[];
 }
 
 /** One paper of a bundle: a PDF. */
