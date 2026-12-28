@@ -185,6 +185,15 @@ export interface Said {
   readonly on: "field" | "mark" | "drawn" | "other";
 }
 
+/** What a string may say: a text in the file's own letters or as UTF-8, or in two bytes for each. One of other bytes, as a table of colours, says nothing. */
+export function textsOf(s: Uint8Array): string[] {
+  if (s[0] === 0xfe && s[1] === 0xff) return [textString(s)];
+  if (s[0] === 0xff && s[1] === 0xfe) return [new TextDecoder("utf-16le").decode(s)];
+  if (!s.some((b) => b < 0x09 || (b > 0x0d && b < 0x18))) return [textString(s), new TextDecoder("utf-8").decode(s)];
+  const isWide = (first: number): boolean => s.length > 3 && s.length % 2 === 0 && s.every((b, i) => i % 2 !== first || b === 0);
+  return isWide(0) ? [new TextDecoder("utf-16be").decode(s)] : isWide(1) ? [new TextDecoder("utf-16le").decode(s)] : [];
+}
+
 const OWN_NAMES: ReadonlySet<string> = new Set(["SubFilter", "BaseFont", "FontName", "FontFamily", "RoleMap", "ClassMap", "S"]);
 /** Entries whose strings a program makes for itself, of figures and names. */
 export const MADE_UP: ReadonlySet<string> = new Set(["T", "NM", "ID", "M", "CreationDate", "ModDate", "DA", "DS", "Ordering", "Registry", "Names", "Dests", "D", "Dest", "Panose", "Limits", "AOBlacked"]);
@@ -203,7 +212,7 @@ export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<Obj
     } else if (v.t === "str") {
       const least = key === "JS" ? 3 : 2;
       // The names of a typeface's letters are no text.
-      if (key !== "CharSet" && [textString(v.v), ...(v.v[0] === 0xfe ? [] : [new TextDecoder("utf-8").decode(v.v)])].some((t) => (MADE_UP.has(key) ? tells.named(t) || (key === "T" && on === "mark" && tells.by(t)) : tells.by(t, least)))) found.push({ key, on });
+      if (key !== "CharSet" && textsOf(v.v).some((t) => (MADE_UP.has(key) ? tells.named(t) || (key === "T" && on === "mark" && tells.by(t)) : tells.by(t, least)))) found.push({ key, on });
     } else if (v.t === "name") {
       if (named(v.v)) found.push({ key, on });
     } else if (v.t === "array") for (const x of v.v) look(x, key, on);

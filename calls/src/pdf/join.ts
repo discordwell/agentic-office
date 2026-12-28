@@ -111,7 +111,7 @@ function spellings(kept: readonly PdfChange[], theirs: State, barred: Barred): N
     const n = barred.otherwise(saidBy(l)) - barred.otherwise(pages.has(l.page) ? "" : (had.get(l.line) ?? ""));
     if (n > 0) by.set(l.page, (by.get(l.page) ?? 0) + n);
   }
-  return [...by].map(([page, n]) => ({ code: "other_spelling", line: null, said: `Of what did not come over, ${placesOf(n)} on page ${page} of \`theirs\` had the words with other accents than \`never\` names them with, as one name is often written in both ways.` }));
+  return [...by].map(([page, n]) => ({ code: "other_spelling", line: null, said: `Of what did not come over, ${placesOf(n)} on page ${page} of \`theirs\` had the words spelt otherwise than \`never\` names them, with other accents or with other blanks, as one name is often written in more than one way.` }));
 }
 
 /** What `theirs` did, parted: what comes over, what is to stay out, and lines that only seem others as black parts the rest of their page. */

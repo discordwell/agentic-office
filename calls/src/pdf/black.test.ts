@@ -400,6 +400,78 @@ test("several texts in one edit are blacked out as by an edit for each, with box
   expect(await code({ blackOut: ["Karl Wren", 7] })).toEqual([[0, "box_unread", undefined]]);
 });
 
+/** What the notes say of words that were spelt otherwise: on which line, and in how many places. */
+const spelt = (r: Awaited<ReturnType<typeof changed>>): unknown[] => r.notes.filter((n) => n.code === "other_spelling").map((n) => [n.line, /(\d+) place/u.exec(n.said)?.[1]]);
+
+test.each([
+  ["Li Wei", "LiWei"],
+  ["LiWei", "Li Wei"],
+  ["An Do", "Ando"],
+])("a name goes wherever the file has it with other blanks, and a note says so: %s for %s", async (asked, has) => {
+  const file = pdf([{ text: [{ at: [72, 100], words: `The boat of ${has} is here` }, { at: [72, 140], words: "Andorra and Liweiler stay" }], on: [{ box: [400, 90, 20, 20], keys: `/Subtype /Text /Contents (Ask ${has}) /F 4` }] }], {
+    catalog: "/Outlines {o0}", objects: ["<< /Type /Outlines /First {o1} /Last {o1} /Count 1 >>", `<< /Title (Berth of ${has}) /Parent {o0} /Dest [{p0} /Fit] >>`], info: `/Subject (${has})`,
+  });
+  const r = await changed(file, [{ blackOut: asked }]);
+  expect([(await texts(r.file)).join(" "), new RegExp(`${has}(?!\\p{L})`, "u").test(all(r.file))]).toEqual([expect.stringMatching(/^The boat of (is here Andorra and Liweiler stay|Andorra and Liweiler stay is here)$/u), false]);
+  expect(spelt(r)).toEqual([["p1", "2"], [null, "2"]]);
+  expect(spelt(await changed(file, [{ blackOut: has }]))).toEqual([]);
+});
+
+test("a name goes from the choices of a list, the subject and the rich text of a mark and the address of a link, and other spellings are told", async () => {
+  const file = pdf([{ text: [{ at: [72, 100], words: "Owner" }], on: [
+    { box: [120, 88, 200, 16], keys: "/Subtype /Widget /FT /Ch /Ff 131072 /T (owner) /F 4 /DA (/Helv 0 Tf 0 g) /Opt [(LiWei) (Ida Quill)]" },
+    { box: [400, 90, 20, 20], keys: "/Subtype /Text /Contents (Li Wei) /Subj (To LiWei) /RC (<p>L\\355 Wei</p>) /F 4" },
+    { box: [72, 300, 90, 12], keys: "/Subtype /Link /A << /S /URI /URI (https://club.example/liwei) >>" },
+  ] }]);
+  const r = await changed(file, [{ blackOut: "Li Wei" }]);
+  expect([/wei/iu.test(all(r.file)), spelt(r), part(await reading(r.file), "fields").map((f) => f.choices.map((c) => c.value))]).toEqual([false, [["p1", "4"]], [["Ida Quill"]]]);
+});
+
+test("a name that a page's end parts goes from both pages, in any script, above the page's foot, and nothing else", async () => {
+  const lines = (last: string): { at: [number, number]; words: string }[] => [{ at: [72, 100], words: "The lease of a berth goes on over two lines of the page and says" }, { at: [72, 114], words: last }, { at: [280, 800], words: "Lease 7" }];
+  const file = pdf([{ text: lines("who has the keys of the boat, and that is Karl") }, { text: [{ at: [72, 40], words: "Lease 7" }, ...lines("nothing of the house.").slice(1, 2), { at: [72, 100], words: "Wren the elder, who keeps the shed at the slip and the crane, and" }] }]);
+  const r = await changed(file, [{ blackOut: "Karl Wren" }]);
+  expect([(await texts(r.file)).join(" | "), r.notes]).toEqual([expect.stringMatching(/that is \| Lease 7 \| Lease 7 \| the elder, who/u), []]);
+  // In a script without blanks it is parted anywhere.
+  const letters = "\u7acb\u4f1a\u4eba\u306f\u5c71\u7530\u592a\u90ce\u3068\u3059\u308b";
+  const table = `begincmap 1 begincodespacerange <00> <ff> endcodespacerange\n${letters.length} beginbfchar\n${[...letters].map((c, k) => `<${(33 + k).toString(16)}> <${c.charCodeAt(0).toString(16)}>`).join("\n")}\nendbfchar endcmap`;
+  const drawn = (from: number, to: number, y: number): string => `BT /F9 11 Tf 72 ${y} Td <${[...letters.slice(from, to)].map((c) => (33 + letters.indexOf(c)).toString(16)).join("")}> Tj ET`;
+  const keys = "/Resources << /Font << /F9 {o1} >> >>";
+  const two = pdf([{ drawn: drawn(0, 6, 62), keys }, { drawn: drawn(6, 11, 762), keys }], { objects: [stream("", table), `<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 33 /LastChar 255 /Widths [${Array(223).fill(600).join(" ")}] /ToUnicode {o0} >>`] });
+  expect(await texts((await changed(two, [{ blackOut: "\u5c71\u7530\u592a\u90ce" }])).file)).toEqual(["\u7acb\u4f1a\u4eba\u306f", "\u3068\u3059\u308b"]);
+});
+
+test("where what is left of a line would say the name anew it goes too, and the letters beside it are told", async () => {
+  const r = await changed(inScript(["\uae40\uc9c0 \uc9c0\uc218 \uc218\uc544"]), [{ blackOut: "\uc9c0\uc218" }]);
+  expect([(await texts(r.file)).join(" "), r.notes.filter((n) => n.code === "letters_beside").map((n) => [n.line, /\d+ letters/u.exec(n.said)?.[0]])]).toEqual(["\uae40 \uc544", [["p1", "2 letters"]]]);
+});
+
+test("a letter that is drawn in pieces, another letter between them, is read once and goes whole", async () => {
+  // As word processors print Thai: the mark says \u0e1c\u0e39\u0e49 for two pieces, and the next letter begins before the second.
+  const table = "begincmap 1 begincodespacerange <00> <ff> endcodespacerange\n4 beginbfchar\n<21> <0e1c0e39>\n<22> <0e49>\n<23> <0e40>\n<24> <0e2d>\nendbfchar endcmap";
+  const font = "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 33 /LastChar 36 /Widths [560 0 380 580] /ToUnicode {o0} >>";
+  const at = (x: number, y: number, code: string): string => `BT /F9 11 Tf ${x} ${y} Td <${code}> Tj ET`;
+  const drawn = `/Span << /ActualText <feff0e1c0e390e49> >> BDC ${at(72, 742, "21")} ${at(78.3, 740.7, "22")} EMC ${at(78.2, 742, "23")} ${at(82.4, 742, "24")}`;
+  const file = pdf([{ drawn, keys: "/Resources << /Font << /F9 {o1} >> >>" }], { objects: [stream("", table), font] });
+  expect(await texts(file)).toEqual(["\u0e1c\u0e39\u0e49\u0e40\u0e2d"]);
+  const r = await changed(file, [{ blackOut: "\u0e1c\u0e39\u0e49\u0e40\u0e2d" }]);
+  expect([await texts(r.file), /<2[1-4]> Tj/u.test(all(r.file))]).toEqual([[], false]);
+});
+
+test("a name whose letters are each drawn twice goes, and on a slanted line the letters beside it stay", async () => {
+  const widths: Readonly<Record<string, number>> = { K: 667, a: 556, r: 333, l: 222, " ": 278, W: 944, e: 556, n: 556 };
+  let x = 72;
+  const twice = [..."Karl Wren"].map((ch) => {
+    const at = x;
+    x += (widths[ch] ?? 0) * 0.011;
+    return ch === " " ? "" : [at, at + 1.4].map((left) => `BT /F1 11 Tf ${left.toFixed(2)} 742 Td (${ch}) Tj ET`).join(" ");
+  });
+  expect(await texts((await changed(pdf([{ drawn: twice.join(" ") }]), [{ blackOut: "Karl Wren" }])).file)).toEqual([]);
+  const slanted = pdf([{ drawn: "BT /F1 11 Tf 0.866 0.5 -0.5 0.866 100 400 Tm (Told by Karl Wren, that is all of it) Tj ET" }]);
+  const r = await changed(slanted, [{ blackOut: "Karl Wren" }]);
+  expect([[...(await texts(r.file)).join("").replace(/\s/gu, "")].sort().join(""), r.notes]).toEqual([[..."Toldby,thatisallofit"].sort().join(""), []]);
+});
+
 test("a file that has the words where nothing takes them out, as in the name of a button's state or a photograph's remarks, is not given back", async () => {
   const text = [{ at: [72, 100] as const, words: "Paid by Wren" }];
   const state = pdf([{ text, on: [{ box: [72, 120, 12, 12], keys: "/Subtype /Widget /FT /Btn /T (payer) /V /Off /AS /Off /F 4 /AP << /N << /Wren {o0} /Off {o1} >> >>" }] }], { objects: BOX_LOOKS });
@@ -410,6 +482,11 @@ test("a file that has the words where nothing takes them out, as in the name of 
     objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]", deflateSync(Buffer.from("\xff\xd8\xff\xe1 Exif\0\0W\0r\0e\0n\0\xff\xd9", "latin1")).toString("latin1"))],
   });
   for (const file of [state, photo, packed]) expect((await refused(file, [{ blackOut: "Wren" }]))[0]).toMatchObject({ edit: 0, code: "not_provable" });
+  // The remark may be written otherwise than the page.
+  const remark = pdf([{ text: [{ at: [72, 100], words: "Paid by Karl Wren" }], drawn: `q 80 0 0 80 100 ${842 - 280} cm /Im0 Do Q`, keys: "/Resources << /XObject << /Im0 {o0} >> /Font << /F1 3 0 R >> >>" }], {
+    objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode", "\xff\xd8\xff\xfe\0\x18Taken by K\xe1rl Wren \xff\xd9")],
+  });
+  for (const words of ["Karl Wren", "KarlWren"]) expect((await refused(remark, [{ blackOut: words }]))[0]?.code).toBe("not_provable");
   // A word that the format has for itself is none of these.
   const page = pdf([{ text: [{ at: [72, 100], words: "Page Title Font Image" }] }]);
   for (const words of ["Page", "Title", "Font", "Image"]) expect((await texts((await changed(page, [{ blackOut: words }])).file)).join(" ").split(" ")).toEqual(["Page", "Title", "Font", "Image"].filter((w) => w !== words));

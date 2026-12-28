@@ -75,15 +75,18 @@ export class Barred {
   }
 
   /**
-   * The edits by whose changes the words stand in a file all the same, by one or by two printed lines together; null for a
+   * The edits by whose changes the words stand in a file all the same, by one or by two printed lines together, also on two pages; null for a
    * change that no edit named.
    */
   through(changes: readonly PdfChange[]): (number | null)[] {
     const said = (c: PdfChange, text: string | null): string => (text === null || c.part === "pages" ? "" : c.part === "marks" ? saidInMark(text) : text);
     const says = (all: readonly PdfChange[]): boolean => this.says(all.map((c) => said(c, c.now)).join("\n")) && !this.says(all.map((c) => said(c, c.was)).join("\n"));
     const alone = changes.filter((c) => says([c]));
-    const printed = [...Map.groupBy(changes.filter((c) => c.part === "words" && c.now !== null), (c) => c.page).values()];
-    return (alone.length > 0 ? alone : printed.filter(says).flat()).map((c) => c.edit ?? null);
+    const printed = Map.groupBy(changes.filter((c) => c.part === "words" && c.now !== null), (c) => c.page ?? 0);
+    const pages = [...printed.values()];
+    // The last line of a page and the first of the next may say them too.
+    const over = [...printed].flatMap(([page, on]) => { const [last, next] = [on.at(-1), printed.get(page + 1)?.[0]]; return last === undefined || next === undefined ? [] : [[last, next]]; });
+    return (alone.length > 0 ? alone : [...pages, ...over].filter(says).flat()).map((c) => c.edit ?? null);
   }
 
   /** Whether a file made of `now` has any of the words anywhere in its bytes that `now` has not there. */
@@ -155,7 +158,7 @@ export class Barred {
     if (node !== undefined && !picturesOf(read.doc, node).isDisjointFrom(this.pictures)) return true;
     if (!this.words.any) return false;
     const on = lines.filter((l) => l.page === page && l.part !== "pages");
-    if (this.says(on.map((l) => `${l.text}\n${saidBy(l)}`).join("\n")) || on.some((l) => this.carries(l))) return true;
+    if (this.says(on.map((l) => `${l.text}\n${saidBy(l)}`).join("\n")) || on.some((l) => this.carries(l)) || this.goesOver(page) || this.goesOver(page - 1)) return true;
     const doc = await read.engine.open(read.doc.plain, OPEN_MS);
     if ("refused" in doc) return true;
     try {
@@ -163,6 +166,13 @@ export class Barred {
     } finally {
       doc.close();
     }
+  }
+
+  /** Whether the words begin at the end of a page of `theirs`, from 1, and go on at the beginning of the next. */
+  private goesOver(page: number): boolean {
+    const on = (p: number): PdfLine[] => this.theirs.lines.filter((l) => l.part === "words" && l.page === p);
+    const [last, next] = [on(page).at(-1), on(page + 1)[0]];
+    return last !== undefined && next !== undefined && this.says(`${last.text}\n${next.text}`);
   }
 
   /** Whether a mark of `theirs` has the words where its line does not: in its drawing, or in what a viewer keeps with it. */

@@ -1,8 +1,9 @@
 // Where a file's pages have some words, in whatever way they are drawn: whole words, in large or small letters, over a
-// line's end, set letter by letter, and also where no viewer shows them.
+// line's end or a page's, set letter by letter or with no blank between them, drawn twice, and also where no viewer shows
+// them.
 import type { EngineDoc } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
-import type { PageModel } from "../read/index.ts";
+import type { PageModel, TextBlock, TextLine } from "../read/index.ts";
 import { lineChars } from "../words/printed.ts";
 import { flat, isOne, isRunOn, type Place } from "./telling.ts";
 
@@ -11,13 +12,17 @@ type Char = Awaited<ReturnType<EngineDoc["chars"]>>[number];
 /** Words on a page: a box for each line that they stand on, and how the page spells them, by the places of its characters. */
 export interface Spot extends Place {
   readonly boxes: readonly Rect[];
+  /** Its characters, as the page draws them. */
+  readonly letters: readonly Char[];
 }
 
-/** One letter of a text that is searched: what it says, the characters it is, an accent that is drawn by itself among them, and whether it goes on with the one before. */
+/** One letter of a text that is searched: what it says, as the page has it too, and the characters it is, an accent that is drawn by itself among them, and the same letter drawn there again. */
 interface Letter {
   readonly ch: string;
+  said: string;
   readonly is: number[];
-  readonly joins: boolean;
+  /** What stands between it and the one before: nothing, a line's end after a hyphen, or what parts words. */
+  readonly gap: "" | "-\n" | " ";
 }
 
 /** An accent as a sign of its own, which typesetters draw first and the letter under it after. */
@@ -25,63 +30,150 @@ const ACCENT = /^[`^~\u00a8\u00af\u00b4\u00b8\u02c6\u02c7\u02d8-\u02dd]$/u;
 const standsOver = (accent: Char, letter: Char | undefined): boolean =>
   letter !== undefined && /^\p{L}/u.test(letter.ch) && Math.min(accent.rect.x1, letter.rect.x1) - Math.max(accent.rect.x0, letter.rect.x0) > (accent.rect.x1 - accent.rect.x0) / 2;
 
+/** Letters nearer to each other than this share of their size are at one place: no letter is as narrow. */
+const ONE_PLACE = 0.15;
+/** For each character that says again what another object has at its place, as programs draw a word twice to have it bold or to have a scan searched, the first one there. */
+function drawnTwice(chars: readonly Char[]): Map<number, number> {
+  const [out, at] = [new Map<number, number>(), new Map<string, number[]>()];
+  chars.forEach((c, i) => {
+    if (c.obj < 0 || c.ch.trim() === "") return;
+    const by = ONE_PLACE * c.size;
+    const [col, row] = [c.origin.x, c.origin.y].map((n) => Math.floor(n / CELL)) as [number, number];
+    const same = (k: number): boolean => {
+      const o = chars[k];
+      // The characters that one glyph stands for are at one place too.
+      return o !== undefined && o.ch === c.ch && (o.obj !== c.obj || i - k > 3) && [o.origin.x - c.origin.x, o.origin.y - c.origin.y, o.rect.x0 - c.rect.x0].every((d) => Math.abs(d) < by);
+    };
+    const near = [col - 1, col, col + 1].flatMap((x) => [row - 1, row, row + 1].flatMap((y) => at.get(`${x} ${y}`) ?? []));
+    const first = near.find(same);
+    if (first !== undefined) out.set(i, first);
+    else at.set(`${col} ${row}`, [...(at.get(`${col} ${row}`) ?? []), i]);
+  });
+  return out;
+}
+/** Places are looked for in squares of so many points. */
+const CELL = 12;
+
+/** Letters of one line further apart than this many times their size, or back over what stands before them, are of two words. */
+const FAR = 1;
+const farApart = (a: Char, b: Char): boolean => {
+  const size = Math.max(4, a.size, b.size);
+  return Math.max(a.rect.x0 - b.rect.x1, b.rect.x0 - a.rect.x1, a.rect.top - b.rect.bottom, b.rect.top - a.rect.bottom) > FAR * size;
+};
+
 /** The characters in an order, as letters alone. A hyphen at a line's end parts a word that goes on; any other sign parts words. */
-function lettersOf(chars: readonly Char[], order: readonly (number | null)[]): Letter[] {
+function lettersOf(chars: readonly Char[], order: readonly (number | null)[], twice: ReadonlyMap<number, number>): Letter[] {
   const out: Letter[] = [];
-  let joins = false;
+  const first = new Map<number, Letter>();
+  let gap: Letter["gap"] = " ";
   let over: number[] = [];
+  let last: Char | undefined;
   order.forEach((i, k) => {
     const c = i === null ? undefined : chars[i];
     // A letter that is two units of UTF-16 is given as two characters, one after the other.
     const [half, rest] = [order[k - 1], order[k + 1]];
     if (i !== null && c !== undefined && /^[\udc00-\udfff]$/.test(c.ch) && /^[\ud800-\udbff]$/.test(chars[half ?? -1]?.ch ?? "")) return;
+    const again = i === null ? undefined : first.get(twice.get(i) ?? i);
+    if (i !== null && again !== undefined) {
+      again.is.push(i);
+      return;
+    }
     const pair = /^[\ud800-\udbff]$/.test(c?.ch ?? "") && rest != null ? [rest] : [];
-    const said = c === undefined ? "" : flat(`${c.ch}${pair.map((r) => chars[r]?.ch ?? "").join("")}`);
+    const text = `${c?.ch ?? ""}${pair.map((r) => chars[r]?.ch ?? "").join("")}`;
+    const said = flat(text);
     if (i !== null && c !== undefined && ACCENT.test(c.ch) && standsOver(c, chars[order[k + 1] ?? -1])) {
       over.push(i);
       return;
     }
-    const before = joins && said === "" && /^[\p{M}\u0640]+$/u.test(c?.ch ?? "") ? out.at(-1) : undefined;
+    const before = gap !== " " && said === "" && /^[\p{M}\u0640]+$/u.test(c?.ch ?? "") ? out.at(-1) : undefined;
     if (i !== null && before !== undefined) {
       before.is.push(i);
+      before.said += text;
       return;
     }
-    if (i === null || said === "") {
+    if (i === null || c === undefined || said === "") {
       const hyphen = c !== undefined && /[-\u00ad\u0002\u2010]/u.test(c.ch) && (order[k + 1] === null || (chars[order[k + 1] ?? -1]?.ch.trim() ?? "") === "");
       const after = k > 0 ? chars[order[k - 1] ?? -1]?.ch : undefined;
-      joins = joins && (hyphen || (after !== undefined && /[-\u00ad\u0002\u2010]/u.test(after) && (c === undefined || c.ch.trim() === "")));
+      gap = gap !== " " && (hyphen || (after !== undefined && /[-\u00ad\u0002\u2010]/u.test(after) && (c === undefined || c.ch.trim() === ""))) ? "-\n" : " ";
       return;
     }
-    for (const ch of said) {
-      out.push({ ch, is: [i, ...pair, ...over], joins });
-      [joins, over] = [true, []];
+    if (gap === "" && last !== undefined && farApart(last, c)) gap = " ";
+    last = c;
+    for (const [n, ch] of [...said].entries()) {
+      const letter: Letter = { ch, said: n === 0 ? `${text}${over.map((o) => chars[o]?.ch ?? "").join("")}` : "", is: [i, ...pair, ...over], gap };
+      out.push(letter);
+      if (n === 0) for (const x of [i, ...pair]) first.set(twice.get(x) ?? x, letter);
+      [gap, over] = ["", []];
     }
   });
   return out;
 }
 
+/** Whether a letter goes on with the one before it, as one word. A figure after a name, as a footnote's, is no part of it, nor is a letter after a number. */
+const goesOn = (letters: readonly Letter[], k: number): boolean =>
+  letters[k] !== undefined && letters[k]?.gap !== " " && !isRunOn(letters[k - 1]?.ch) && !isRunOn(letters[k]?.ch) && /\p{N}/u.test(letters[k - 1]?.ch ?? "") === /\p{N}/u.test(letters[k]?.ch ?? "");
+/** Whether a place between two letters is within one of them. */
+const withinOne = (letters: readonly Letter[], k: number): boolean => letters[k] !== undefined && letters[k]?.gap !== " " && isOne(letters[k - 1]?.ch, letters[k]?.ch);
+const saidBy = (letters: readonly Letter[]): string => letters.map((l, k) => `${k === 0 ? "" : l.gap}${l.said}`).join("");
+
 /** Where the letters say it. `longer`: a part of a longer word, which is left. What begins or ends within a letter is another word. */
-function hitsIn(letters: readonly Letter[], want: readonly string[]): { readonly at: readonly number[]; readonly longer: boolean }[] {
+function hitsIn(letters: readonly Letter[], want: readonly string[]): { readonly letters: readonly Letter[]; readonly longer: boolean }[] {
   return letters.flatMap((first, at) => {
     const end = at + want.length;
     if (first.ch !== want[0] || !want.every((ch, k) => letters[at + k]?.ch === ch)) return [];
-    // A figure after a name, as a footnote's, is no part of it, nor is a letter after a number.
-    const goesOn = (k: number): boolean => letters[k]?.joins === true && !isRunOn(letters[k - 1]?.ch) && !isRunOn(letters[k]?.ch) && /\p{N}/u.test(letters[k - 1]?.ch ?? "") === /\p{N}/u.test(letters[k]?.ch ?? "");
-    const longer = goesOn(at) || goesOn(end);
-    if (!longer && [at, end].some((k) => letters[k]?.joins === true && isOne(letters[k - 1]?.ch, letters[k]?.ch))) return [];
-    return [{ at: letters.slice(at, end).flatMap((l) => l.is), longer }];
+    const longer = goesOn(letters, at) || goesOn(letters, end);
+    return !longer && (withinOne(letters, at) || withinOne(letters, end)) ? [] : [{ letters: letters.slice(at, end), longer }];
   });
 }
 
 const area = (r: Rect): number => Math.max(0, r.x1 - r.x0) * Math.max(0, r.bottom - r.top);
 const around = (a: Rect, b: Rect): Rect => ({ x0: Math.min(a.x0, b.x0), top: Math.min(a.top, b.top), x1: Math.max(a.x1, b.x1), bottom: Math.max(a.bottom, b.bottom) });
 
-/** The boxes round letters, one for those of a line. */
+/** Whether a letter leans, by more than a page that was laid askew on a scanner. */
+const leans = ({ angle }: Char): boolean => Math.abs((((angle % 90) + 90) % 90) - 45) < 40;
+/** How far under its line and over it a letter reaches, of its size. */
+const [FOOT, HEAD] = [0.2, 0.75];
+
+/** Boxes that make up the slanted strip some letters of one line stand in: none of them reaches over a letter beside it. `next`: the character after them. */
+function stripOf(line: readonly Char[], next: Char | undefined): Rect[] {
+  const [first, last] = [line[0], line.at(-1)];
+  if (first === undefined || last === undefined) return [];
+  const middle = (c: Char): { x: number; y: number } => ({ x: (c.rect.x0 + c.rect.x1) / 2, y: (c.rect.top + c.rect.bottom) / 2 });
+  const long = Math.hypot(last.origin.x - first.origin.x, last.origin.y - first.origin.y);
+  if (long < 0.01) return line.map((c) => c.rect);
+  const [ux, uy] = [(last.origin.x - first.origin.x) / long, (last.origin.y - first.origin.y) / long];
+  // A letter ends as far behind its middle as it begins before it.
+  const own = long + 2 * ((middle(last).x - last.origin.x) * ux + (middle(last).y - last.origin.y) * uy);
+  const [dx, dy] = [(next?.origin.x ?? 0) - first.origin.x, (next?.origin.y ?? 0) - first.origin.y];
+  const [on, off] = [dx * ux + dy * uy, dx * uy - dy * ux];
+  const end = next !== undefined && on > long + 0.01 && Math.abs(off) < 0.1 * last.size ? Math.min(own, on) : own;
+  const size = Math.max(...line.map((c) => c.size));
+  const at = (along: number, up: number): { x: number; y: number } => ({ x: first.origin.x + along * ux + up * size * uy, y: first.origin.y + along * uy - up * size * ux });
+  const corners = [at(0, -FOOT), at(end, -FOOT), at(end, HEAD), at(0, HEAD)];
+  const [top, bottom] = [Math.min(...corners.map((p) => p.y)), Math.max(...corners.map((p) => p.y))];
+  const count = Math.min(200, Math.ceil(bottom - top));
+  return Array.from({ length: count }, (_, k) => k).flatMap((k): Rect[] => {
+    const [from, to] = [k, k + 1].map((n) => top + (n * (bottom - top)) / count) as [number, number];
+    const y = (from + to) / 2;
+    const xs = corners.flatMap((p, i) => { const q = corners[(i + 1) % 4] ?? p; return (p.y <= y) === (q.y <= y) ? [] : [p.x + ((y - p.y) / (q.y - p.y)) * (q.x - p.x)]; });
+    // Each reaches a little over the next, so that nothing shines through between them.
+    return xs.length < 2 ? [] : [{ x0: Math.min(...xs), x1: Math.max(...xs), top: from, bottom: to + 0.02 }];
+  });
+}
+
+/** The boxes round letters, one for those of a line; where the line is slanted, as many as follow it. */
 function boxesOf(chars: readonly Char[], hit: readonly number[]): Rect[] {
   const out: { box: Rect; ink: number }[] = [];
+  const slanted: { readonly line: Char[]; next: Char | undefined }[] = [];
   for (const i of new Set(hit)) {
     const c = chars[i];
     if (c === undefined) continue;
+    if (leans(c)) {
+      const [strip, before] = [slanted.at(-1), slanted.at(-1)?.line.at(-1)];
+      if (strip !== undefined && before !== undefined && before.angle === c.angle && !farApart(before, c)) [strip.next] = [chars[i + 1], strip.line.push(c)];
+      else slanted.push({ line: [c], next: chars[i + 1] });
+      continue;
+    }
     const last = out.at(-1);
     const size = Math.max(4, c.size);
     const box = last === undefined ? c.rect : around(last.box, c.rect);
@@ -89,39 +181,74 @@ function boxesOf(chars: readonly Char[], hit: readonly number[]): Rect[] {
     if (last !== undefined && near) out[out.length - 1] = { box, ink: last.ink + area(c.rect) };
     else out.push({ box: c.rect, ink: area(c.rect) });
   }
-  return out.map((o) => o.box);
+  return [...out.map((o) => o.box), ...slanted.flatMap((x) => stripOf(x.line, x.next))];
 }
 
-/** Each place of the words on a page: in the order that PDFium reads its characters in, and in the order of its lines. `longer`: those in longer words alone. */
+/** What a line prints, by its characters, a blank of its text between its words and at its end. */
+function orderOf(line: TextLine | undefined, chars: readonly Char[]): (number | null)[] {
+  const own = line === undefined ? null : lineChars(line, chars);
+  if (line === undefined || own === null) return [];
+  const out: (number | null)[] = [];
+  let k = 0;
+  for (const word of line.text.split(/\s+/u)) {
+    for (let n = 0; n < word.length && k < own.length;) {
+      const i = own[k++] ?? 0;
+      out.push(i);
+      n += chars[i]?.ch.length ?? 1;
+    }
+    out.push(null);
+  }
+  return out;
+}
+
+const spotOf = (chars: readonly Char[], letters: readonly Letter[]): Spot => {
+  const [first, all] = [letters.map((l) => l.is[0] ?? 0), letters.flatMap((l) => l.is)];
+  return { boxes: boxesOf(chars, all), letters: all.flatMap((i) => chars[i] ?? []), from: Math.min(...first), to: Math.max(...first) + 1, said: saidBy(letters) };
+};
+
+/** Each place of the words on a page: in the order that PDFium reads its characters in, those that are seen alone too where others lie under them, and in the order of its lines. `longer`: those in longer words alone. */
 export function wordsAt(page: PageModel, chars: readonly Char[], words: string, longer = false): Spot[] {
-  const want = [...[...words].map(flat).join("")];
+  const want = [...flat(words)];
   if (want.length === 0) return [];
   const read = [...page.blocks.flatMap((b) => b.lines), ...page.lines.keys()].filter((l, k, all) => all.indexOf(l) === k);
-  const byLine = read.flatMap((l): (number | null)[] => {
-    const line = page.lines[l];
-    if (line === undefined) return [];
-    const own = lineChars(line, chars);
-    if (own === null) return [];
-    // A blank of the line's text parts its words.
-    const out: (number | null)[] = [];
-    let k = 0;
-    for (const word of line.text.split(/\s+/u)) {
-      for (let n = 0; n < word.length && k < own.length;) {
-        const i = own[k++] ?? 0;
-        out.push(i);
-        n += chars[i]?.ch.length ?? 1;
-      }
-      out.push(null);
-    }
-    return out;
-  });
-  const hits = [chars.map((_, i) => i), byLine].flatMap((order) => hitsIn(lettersOf(chars, order), want)).flatMap((h) => (h.longer === longer ? [h.at] : []));
-  const seen = new Set<string>();
-  return hits.flatMap((hit) => {
-    const key = [...hit].sort((a, b) => a - b).join();
+  const all = [...chars.keys()];
+  const seen = all.filter((i) => chars[i]?.mode !== 3);
+  const apart = seen.length === all.length || seen.length === 0 ? [] : [seen, all.filter((i) => (chars[i]?.mode ?? 0) === 3 || (chars[i]?.obj ?? 0) < 0)];
+  const twice = drawnTwice(chars);
+  const hits = [all, ...apart, read.flatMap((l) => orderOf(page.lines[l], chars))].flatMap((order) => hitsIn(lettersOf(chars, order, twice), want)).flatMap((h) => (h.longer === longer ? [h.letters] : []));
+  const had = new Set<string>();
+  const signs = hits.map((h) => new Set(h.flatMap((l) => l.is)));
+  return hits.flatMap((hit, k) => {
+    const own = signs[k] ?? new Set();
+    const key = [...own].sort((a, b) => a - b).join();
     // One order may leave out an accent that the other has.
-    if (seen.has(key) || hits.some((h) => h.length > hit.length && hit.every((i) => h.includes(i)))) return [];
-    seen.add(key);
-    return [{ boxes: boxesOf(chars, hit), from: Math.min(...hit), to: Math.max(...hit) + 1, said: [...new Set(hit)].map((i) => chars[i]?.ch ?? "").join("") }];
+    if (had.has(key) || signs.some((o) => o.size > own.size && own.isSubsetOf(o))) return [];
+    had.add(key);
+    return [spotOf(chars, hit)];
   });
+}
+
+/** What stands at the head and at the foot of a page, and is no part of its text. */
+const ROUND: ReadonlySet<TextBlock["kind"]> = new Set(["header", "footer", "page_number"]);
+/** Notes under the text and the like. */
+const BESIDE: ReadonlySet<TextBlock["kind"]> = new Set(["other", "caption", "form_area"]);
+/** What may be the end of a page's text, or the beginning of it: its last block, the last that is no note, and the one before a line that stands apart from it, as a page's foot does. */
+function edgesOf(page: PageModel, end: boolean): ReadonlySet<TextBlock | undefined> {
+  const all = page.blocks.filter((b) => !ROUND.has(b.kind) && b.text.trim() !== "");
+  const [edge, next, ...rest] = end ? all.toReversed() : all;
+  if (edge === undefined || next === undefined) return new Set([edge]);
+  const away = Math.max(edge.rect.top - next.rect.bottom, next.rect.top - edge.rect.bottom);
+  return new Set([edge, [edge, next, ...rest].find((b) => !BESIDE.has(b.kind)), ...(edge.lines.length === 1 && away > 1.5 * (edge.rect.bottom - edge.rect.top) ? [next] : [])]);
+}
+
+/** Where the words begin at the end of what one page says and go on at the beginning of the next, between any two of their letters. */
+export function wordsOver([page, chars]: readonly [PageModel, readonly Char[]], [next, after]: readonly [PageModel, readonly Char[]], words: string): { readonly head: Spot; readonly tail: Spot }[] {
+  const want = [...flat(words)];
+  const text = (p: PageModel, of: readonly Char[], b: TextBlock | undefined): Letter[] => (b === undefined ? [] : lettersOf(of, b.lines.flatMap((l) => orderOf(p.lines[l], of)), drawnTwice(of)));
+  const [heads, tails] = [[...edgesOf(page, true)].map((b) => text(page, chars, b)), [...edgesOf(next, false)].map((b) => text(next, after, b))];
+  return heads.flatMap((h) => tails.flatMap((t) => want.flatMap((_, k) => {
+    const [head, tail] = [h.slice(h.length - k), t.slice(0, want.length - k)];
+    if (k === 0 || h.length < k || [...head, ...tail].map((l) => l.ch).join("") !== want.join("") || goesOn(h, h.length - k) || withinOne(h, h.length - k) || goesOn(t, tail.length) || withinOne(t, tail.length)) return [];
+    return [{ head: spotOf(chars, head), tail: spotOf(after, tail) }];
+  })));
 }

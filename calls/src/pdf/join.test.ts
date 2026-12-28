@@ -170,6 +170,7 @@ test("what was kept out is told without its words, also where they stood before 
   expect(r.notes).toEqual([
     { code: "kept_out", line: null, said: "A mark on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`, or marks them." },
     { code: "kept_out", line: null, said: "The value of a field on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`, or marks them." },
+    { code: "other_spelling", line: null, said: expect.stringContaining("1 place on page 1") },
   ]);
   expect(r.clashes.map((c) => c.base)).toEqual([expect.stringMatching(/: \u2026$/u), expect.stringMatching(/: \u2026 has the keys, and \u2026\\nthe boat$/u)]);
   expect(r.differs.map((c) => c.was)).toContainEqual(expect.stringMatching(/: Heron of \u2026$/u));
@@ -254,6 +255,17 @@ test("words are kept out however they are spelt or parted, and a harmless value 
   const two = (await changed(base, [{ after: await lineOf(base, "Mooring"), text: "It is paid by Karl\nWren the elder, in May." }])).file;
   const both = await joined({ base, theirs: two, now: base }, NEVER);
   expect(await everywhere(both)).not.toMatch(/Karl\b[^|]*Wren the/u);
+});
+
+test("a name that a page's end parts is kept out, on new pages and in lines worded otherwise", async () => {
+  const at = (y: number, words: string): { at: [number, number]; words: string } => ({ at: [72, y], words });
+  const pages = (...all: readonly (readonly { at: [number, number]; words: string }[])[]): Uint8Array => pdf(all.map((text) => ({ text })));
+  const one = pages([at(90, "Minutes")]);
+  const more = await joined({ base: one, theirs: pages([at(90, "Minutes")], [at(90, "The boat is that of Karl")], [at(90, "Wren the elder.")]), now: one }, NEVER);
+  expect([await texts(more.file), more.notes.map((n) => n.code)]).toEqual([["Minutes"], ["kept_out", "kept_out"]]);
+  const [was, is] = [["Kept by them", "now and then."], ["Kept by Karl", "Wren and then."]].map(([last = "", first = ""]) => pages([at(90, "Minutes of May"), at(780, last)], [at(90, first), at(400, "End")])) as [Uint8Array, Uint8Array];
+  const worded = await joined({ base: was, theirs: is, now: was }, NEVER);
+  expect([await texts(worded.file), worded.notes.map((n) => n.code)]).toEqual([await texts(was), ["kept_out", "kept_out"]]);
 });
 
 test("a name in another spelling is kept out and told, and one that only begins like it comes over", async () => {
