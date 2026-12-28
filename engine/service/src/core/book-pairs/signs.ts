@@ -46,27 +46,36 @@ export interface Line {
   readonly signs: readonly string[];
 }
 
+/** The line of a row, by what it was read as: the same object for a row that is the same in two versions; null for a blank one. */
+const LINES = new WeakMap<object, Line | null>();
+const SHEETS = new WeakMap<object, readonly Line[]>();
+
 /** The rows of a sheet that hold something, in their order. */
-export function rowLines(s: SheetModel): Line[] {
+export function rowLines(s: SheetModel): readonly Line[] {
+  const known = SHEETS.get(s.cells);
+  if (known !== undefined) return known;
   const out: Line[] = [];
   for (const n of s.cells.rowNumbers()) {
     // A row past a sheet's last one, which some files name, is none that Excel shows.
     if (n > MAX_ROWS) break;
-    const line = rowLine(s, n);
-    if (line.at.length > 0) out.push(line);
+    const own = s.cells.same(n);
+    const had = own === undefined ? undefined : LINES.get(own);
+    if (had !== undefined) {
+      if (had !== null) out.push(had);
+      continue;
+    }
+    const at: number[] = [];
+    const signs: string[] = [];
+    for (const c of s.cells.row(n)) {
+      const sign = signOf(c);
+      if (sign === "") continue;
+      at.push(c.at.col);
+      signs.push(sign);
+    }
+    const line = at.length > 0 ? { n, at, signs } : null;
+    if (own !== undefined) LINES.set(own, line);
+    if (line !== null) out.push(line);
   }
+  SHEETS.set(s.cells, out);
   return out;
-}
-
-/** One row's line, with no cell where it holds nothing. */
-export function rowLine(s: SheetModel, n: number): Line {
-  const at: number[] = [];
-  const signs: string[] = [];
-  for (const c of s.cells.row(n)) {
-    const sign = signOf(c);
-    if (sign === "") continue;
-    at.push(c.at.col);
-    signs.push(sign);
-  }
-  return { n, at, signs };
 }

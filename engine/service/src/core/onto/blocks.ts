@@ -194,12 +194,12 @@ export class Blocks {
     const fromN = new Map([...toN].map(([x, y]) => [y, x] as const));
     const gone = new Set<number>();
     const grouped = this.#groups({ B, T, N, toT, toN, fromT, fromN }, whole);
+    const remarks = (s: Side, el: number): number => s.source(el).split("<w:commentReference").length;
     for (const x of B) {
       const [y, z] = [toT.get(x), toN.get(x)];
       if (grouped.has(x)) continue;
       if (y !== undefined && z !== undefined) this.#node(x, y, z, whole);
       else if (y === undefined && z !== undefined && this.#told("base", x) && this.#asked(x, null, whole)) {
-        const remarks = (s: Side, el: number): number => s.source(el).split("<w:commentReference").length;
         if (this.#same(b, x, n, z) && remarks(n, z) <= remarks(b, x)) gone.add(z);
         // Words that somebody wrote stand, whoever took their line out.
         else this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
@@ -247,8 +247,9 @@ export class Blocks {
         xml = this.#stamped(this.#moved(z));
         gone.add(z);
       } else if (x !== undefined) {
-        // `now` took out what `theirs` has still.
-        if (this.#same(b, x, t, y) || !this.#asked(x, y, whole) || twin()) continue;
+        // `now` took out what `theirs` has still. A comment that somebody wrote there keeps the line, as words do.
+        const commented = this.#ask.remarked.has(y) && remarks(t, y) > remarks(b, x);
+        if ((!commented && (this.#same(b, x, t, y) || !this.#asked(x, y, whole))) || twin()) continue;
         this.clashes.push({ base: x, theirs: y, now: null, stands: "theirs" });
         xml = this.#brought(y, cn);
       } else if (this.#told("theirs", y) && this.#asked(null, y, whole)) {
@@ -293,17 +294,26 @@ export class Blocks {
     const rest = (s: Side, first: number, next: number, x: number): boolean => {
       const [whole, head, tail] = [wordsIn(b, x), wordsIn(s, first), wordsIn(s, next)];
       if (head.length === 0 || head.length >= whole.length || head.some((w, k) => w !== whole[k])) return false;
-      const left = whole.slice(head.length);
-      const common = tail.filter((w) => {
-        const at = left.indexOf(w);
-        return at >= 0 && left.splice(at, 1).length > 0;
-      }).length;
-      return common > 1 && common > Math.max(whole.length - head.length, tail.length) * ONE_LINE;
+      /** How many words of `next` some hold, and what share of the longer of the two that is. */
+      const shares = (some: readonly string[]): readonly [number, number] => {
+        const left = [...some];
+        const common = tail.filter((w) => {
+          const at = left.indexOf(w);
+          return at >= 0 && left.splice(at, 1).length > 0;
+        }).length;
+        return [common, common / Math.max(some.length, tail.length)];
+      };
+      const [common, share] = shares(whole.slice(head.length));
+      // A line that is there whole is no half of itself.
+      return common > 1 && share > ONE_LINE && share > shares(whole)[1];
     };
     const placeIn = (kids: readonly number[]): Map<number, number> => new Map(kids.map((el, k) => [el, k] as const));
     const [atB, atT, atN] = [placeIn(all.B), placeIn(all.T), placeIn(all.N)];
     /** `first` with the paragraphs right after it that hold the end of what `of` reads, and are nothing in `base`. */
     const cut = (s: Side, kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, first: number, of: readonly string[], x: number): number[] => {
+      // Where the second half has more of the line it is taken for it, and the first half is the new one right before.
+      const head = kids[(at.get(first) ?? 0) - 1];
+      if (isP(s, head) && !from.has(head) && rest(s, head, first, x)) return [head, first];
       const out = [first];
       // Those that read together as the whole did are its pieces, however short they are.
       let all = bare(s, first);
@@ -350,7 +360,10 @@ export class Blocks {
       const [y, z] = [all.toT.get(x), all.toN.get(x)];
       if (!isP(b, x) || !isP(t, y) || !isP(n, z) || done.has(x)) continue;
       if (this.#ask.only !== null && !whole) continue;
-      const goesOn = (kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, el: number): boolean => from.has(kids[(at.get(el) ?? -1) + 1] ?? -1);
+      const goesOn = (kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, el: number): boolean => {
+        const k = at.get(el) ?? -1;
+        return from.has(kids[k + 1] ?? -1) && (k === 0 || from.has(kids[k - 1] ?? -1));
+      };
       const after = all.B[(atB.get(x) ?? -1) + 1] ?? -1;
       // What stands beside it is what stood there, on both sides: nothing was cut or made one here.
       const above = all.B[(atB.get(x) ?? 0) - 1];

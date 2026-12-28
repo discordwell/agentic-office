@@ -41,7 +41,8 @@ export function linesBy(at: (n: number) => number | null, end: number): Lines {
     const [x, y] = [at(p), at(q)];
     if (p > q || x === null || y === null) return null;
     const { own, places, isRising } = told();
-    if (isRising || p === q) return [x, y];
+    // Lines past the last one that is told by itself stand in their order.
+    if (isRising || p === q || p > end) return [x, y];
     // Among lines in another order: where they hold only one another's places still, all those places; else, as Excel
     // leaves an area that reads some rows of a list that was sorted, the places themselves.
     let [min, max, count] = [Infinity, 0, 0];
@@ -68,6 +69,8 @@ export function linesBy(at: (n: number) => number | null, end: number): Lines {
 /** One version's sheets, by their keys and by the names its formulas give them. */
 export interface Routes {
   readonly names: SheetNames;
+  /** What each of its tables, by its name in lower case, is called in the file made, where that is another name. */
+  readonly tables?: ReadonlyMap<string, string>;
   readonly sheets: ReadonlyMap<SheetKey, Route>;
 }
 
@@ -129,6 +132,14 @@ function within(t: Target, r: Omit<Rect, "sheet">): Target {
   return t;
 }
 
+/** A table by the name it has in the file made; null for one that keeps its own, and for a name of something else. */
+function calledThere({ prefix, target }: Extract<Token, { kind: "ref" }>, { tables }: Routes): string | null {
+  const own = target.kind === "structured" ? target.table : target.kind === "name" ? target.name : "";
+  const to = tables?.get(own.toLowerCase());
+  if (to === undefined || to === own) return null;
+  return target.kind === "structured" ? refText(prefix, { ...target, table: to }) : target.kind === "name" ? refText(prefix, { ...target, name: to }) : null;
+}
+
 /** `stored`, on the sheet `on` of a version, as the file made has it; null for one that does not read. */
 export function ledFormula(stored: string, on: SheetKey, routes: Routes): Led | null {
   const read = tokenizeFormula(stored);
@@ -138,7 +149,8 @@ export function ledFormula(stored: string, on: SheetKey, routes: Routes): Led | 
   const words = new Map<number, string>();
   const print = (t: Extract<Token, { kind: "ref" }>, k: number): string | null => {
     const p = t.prefix;
-    if ((p !== null && p.book !== null) || t.target.kind === "error" || t.target.kind === "structured") return null;
+    if (t.target.kind === "structured" || (t.target.kind === "name" && p === null)) return calledThere(t, routes);
+    if ((p !== null && p.book !== null) || t.target.kind === "error") return null;
     const key = p?.first == null ? on : routes.names.key(p.first);
     const route = key === null ? undefined : routes.sheets.get(key);
     if (route === undefined) return null;
@@ -208,7 +220,7 @@ export function growthsOf(base: Led, side: Led): readonly Growth[] | null {
     if (x === undefined || y === undefined || x.kind !== y.kind) return null;
     const [from, to] = [base.targets.get(i)?.rect, side.targets.get(j)?.rect];
     if (from === undefined || to === undefined) {
-      if (base.tokens.text.slice(x.start, x.end).toUpperCase() !== side.tokens.text.slice(y.start, y.end).toUpperCase()) return null;
+      if ((base.said.get(i) ?? base.tokens.text.slice(x.start, x.end)).toUpperCase() !== (side.said.get(j) ?? side.tokens.text.slice(y.start, y.end)).toUpperCase()) return null;
     } else if (same(from, to)) continue;
     else if (holds(to, from) && (from.top < from.bottom || from.left < from.right)) out.push({ from, to });
     else return null;
@@ -247,6 +259,44 @@ export function grown(f: Led, growths: readonly Growth[], heldOnly = false): str
     if (heldOnly && !isHeld(target)) return null;
     const more = growths.filter((g) => holds(rect, g.from));
     return more.length === 0 ? null : more.reduce<Omit<Rect, "sheet">>((r, g) => union(r, g.to), rect);
+  });
+}
+
+/** A cell of the file made, and where its formula stood in the version it is from. */
+export interface Placed {
+  readonly sheet: SheetKey;
+  readonly row: number;
+  readonly col: number;
+  readonly was: { readonly row: number; readonly col: number };
+}
+
+/** The areas of a formula on its own sheet that end right before its cell, or a line short of it, over more lines than one. */
+export function areasBefore(stored: string, { row, col }: { readonly row: number; readonly col: number }): { readonly rows: boolean; readonly cols: boolean } {
+  const read = tokenizeFormula(stored);
+  const areas = read.ok ? read.tokens.list.flatMap((t) => (t.kind === "ref" && t.prefix === null && t.target.kind === "area" ? [t.target] : [])) : [];
+  const ends = (a: number, b: number, own: number): boolean => a !== b && Math.max(a, b) < own && Math.max(a, b) >= own - 2;
+  return { rows: areas.some((t) => ends(t.a.row.n, t.b.row.n, row)), cols: areas.some((t) => ends(t.a.col.n, t.b.col.n, col)) };
+}
+
+/**
+ * The formula of a line that a side put in, over the areas that `growths` made longer: one that ended right before its own
+ * line still does, whatever the other side put in between, and none reads the line itself. `isTotal`: whether a line of
+ * the file made adds up others as this one does, and is not counted with them.
+ */
+export function grownBefore(f: Led, growths: readonly Growth[], own: Placed, isTotal: (axis: "rows" | "cols", line: number, over: Omit<Rect, "sheet">) => boolean): string {
+  return printed(f, (rect, _, k) => {
+    const token = f.tokens.list[k];
+    const t = token?.kind === "ref" && token.target.kind === "area" ? token.target : null;
+    if (t === null) return null;
+    const more = growths.filter((g) => holds(rect, g.from)).reduce<Omit<Rect, "sheet">>((r, g) => union(r, g.to), rect);
+    if (rect.sheet !== own.sheet) return more;
+    let { bottom, right } = more;
+    const inCols = rect.left <= own.col && own.col <= rect.right;
+    if (Math.max(t.a.row.n, t.b.row.n) === own.was.row - 1 || (inCols && rect.bottom < own.row && bottom >= own.row)) bottom = own.row - 1;
+    else if (Math.max(t.a.col.n, t.b.col.n) === own.was.col - 1 || (!inCols && rect.right < own.col && right >= own.col)) right = own.col - 1;
+    while (bottom > rect.bottom && isTotal("rows", bottom, rect)) bottom--;
+    while (right > rect.right && isTotal("cols", right, rect)) right--;
+    return { ...more, bottom, right };
   });
 }
 

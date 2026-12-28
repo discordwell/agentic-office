@@ -17,6 +17,8 @@ export class OpenFile {
   /** Its own: a caller may write into the bytes it gave. */
   readonly bytes: Uint8Array;
   readonly hash: ContentHash;
+  /** The same object for files read beside one another, which share most of what they hold: one takes little beside the other. */
+  family: object = {};
   /** About the bytes of memory it takes to hold it: its own, and what its format adds for what is made of it. */
   get weight(): number {
     return this.#weight;
@@ -60,13 +62,14 @@ const OWN = new WeakMap<Uint8Array, OpenFile>();
 export const hashOf = (bytes: Uint8Array): ContentHash => digest("sha256", bytes).slice("sha256:".length) as ContentHash;
 export const isOpen = (bytes: Uint8Array): boolean => open.has(hashOf(bytes));
 
-/** The file with these bytes, as it is held or opened now. */
-export function openFile(bytes: Uint8Array): OpenFile {
+/** The file with these bytes, as it is held or opened now; `beside`: one that it is most likely made from, or that from it. */
+export function openFile(bytes: Uint8Array, beside?: OpenFile): OpenFile {
   const own = OWN.get(bytes);
   const hash = own?.hash ?? hashOf(bytes);
   const had = open.get(hash);
   const file = had ?? own ?? new OpenFile(bytes, hash);
   if (had === undefined) whenStopped(() => open.get(hash) === file && open.delete(hash));
+  if (had === undefined && beside !== undefined) file.family = beside.family;
   OWN.set(file.bytes, file);
   open.delete(hash);
   open.set(hash, file);
@@ -74,12 +77,20 @@ export function openFile(bytes: Uint8Array): OpenFile {
   return file;
 }
 
+/** So many files that share their insides with the one opened last are held with it, whatever they weigh: a join has three, and makes one. */
+const KIN = 3;
+
 /** Lets go of the files used longest ago that are more than the limits hold. */
 function shut(): void {
-  let weight = 0;
-  for (const [k, [hash, file]] of [...open].reverse().entries()) {
-    weight += file.weight;
-    if (k > 0 && (k >= FILES || weight > WEIGHT)) open.delete(hash);
+  const files = [...open].reverse();
+  const family = files[0]?.[1].family;
+  let [weight, kin] = [0, 0];
+  for (const [k, [hash, file]] of files.entries()) {
+    if (k > 0 && k < FILES && kin < KIN && file.family === family) kin++;
+    else {
+      weight += file.weight;
+      if (k > 0 && (k >= FILES || weight > WEIGHT)) open.delete(hash);
+    }
   }
 }
 

@@ -1,9 +1,9 @@
 // What the formulas of a file made of two come to. A formula all of whose cells are as one side had them comes to what it
 // came to there, and is not worked out again: that side's program knew. Only what reads changes of both is worked out.
-import type { Calculator } from "@agentic-office/contracts";
+import type { Calculator, RecalcFacts } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
 import { diffBooks, type BookDiff } from "../book-pairs/index.ts";
-import { affectedSet, askedAt, calcFlagEdit, graphOf, keyOf, recalculate, trustWhenAsked, valueEdits, type ValueWrite } from "../calc/index.ts";
+import { affectedSet, askedAt, calcFlagEdit, graphOf, hasGraph, keyOf, recalculate, trustWhenAsked, valueEdits, type ValueWrite } from "../calc/index.ts";
 import { written } from "../refs/step.ts";
 import type { HolderBook } from "../refs/index.ts";
 import { chainDrop } from "../sheet-write/index.ts";
@@ -61,18 +61,45 @@ function before(d: BookDiff, at: CellAt): CellModel | undefined {
   return undefined;
 }
 
-/** `made` with the value of every formula that its changes reach; `now` is the file it was made from. */
-export async function valued(made: HolderBook, now: HolderBook, theirs: HolderBook, reckoning: Reckoning | null): Promise<HolderBook> {
+/** Whether every formula of `d`'s newer file stands where it stood in the older and says what it said there. */
+const isSameByFormula = (d: BookDiff): boolean =>
+  d.sheetsAdded.length + d.sheetsRemoved.length === 0 &&
+  d.sheetsKept.every((s) => s.old.name === s.now.name && s.map.rows.same && s.map.cols.same && s.rowsAdded.length + s.colsAdded.length + s.rowsRemoved.length + s.colsRemoved.length === 0 && s.cells.every((c) => c.grew === null && (c.followed || (c.old?.formula == null && c.now?.formula == null))) && JSON.stringify(s.old.tables.map((t) => t.range)) === JSON.stringify(s.now.tables.map((t) => t.range))) &&
+  JSON.stringify(d.old.names.map((n) => [n.name, n.formula])) === JSON.stringify(d.now.names.map((n) => [n.name, n.formula]));
+
+/** A version of the workbook in which the same cells read the same: the one whose graph is made already, if any. */
+function alikeByFormula(made: WorkbookModel, others: readonly WorkbookModel[]): WorkbookModel {
+  const alike = others.filter((m) => m === made || isSameByFormula(diffBooks(m, made)));
+  return alike.find(hasGraph) ?? alike[0] ?? made;
+}
+
+/** The formulas that were written otherwise, though they read what they read, and lost the value they had. */
+const unvalued = (d: BookDiff): CellAt[] =>
+  d.sheetsKept.flatMap((s) =>
+    s.now.cells.rowNumbers().flatMap((r) => (s.now.cells.same(r) === s.old.cells.same(r) ? [] : s.now.cells.row(r).flatMap((c) => (c.formula !== null && c.cached === null && before(d, c.at)?.cached != null ? [c.at] : [])))),
+  );
+
+export interface Valued {
+  readonly book: HolderBook;
+  /** How the formulas that read changes of both sides were worked out; null where there were none. */
+  readonly recalc: RecalcFacts | null;
+}
+
+/** `made` with the value of every formula that its changes reach; `now` is the file it was made from, and that from `base`. */
+export async function valued(made: HolderBook, now: HolderBook, theirs: HolderBook, base: HolderBook, reckoning: Reckoning | null): Promise<Valued> {
   const [fromNow, fromTheirs] = [diffBooks(now.model, made.model), diffBooks(theirs.model, made.model)];
   const seeds = seedsOf(fromNow);
-  if (seeds.length === 0) return made;
-  const graph = graphOf(made.model);
-  const reached = affectedSet(made.model, graph, seeds);
+  const bare = unvalued(fromNow);
+  if (seeds.length + bare.length === 0) return { book: made, recalc: null };
+  const model = alikeByFormula(made.model, [now.model, base.model]);
+  const graph = graphOf(model);
+  const reached = affectedSet(model, graph, seeds);
   const others = seedsOf(fromTheirs);
-  const apart = new Set((others.length === 0 ? [] : affectedSet(made.model, graph, others)).map(keyOf));
+  const apart = new Set((others.length === 0 ? [] : affectedSet(model, graph, others)).map(keyOf));
   const known: ValueWrite[] = [];
   const rest: CellAt[] = [];
-  for (const at of reached) {
+  const met = new Set(reached.map(keyOf));
+  for (const at of [...reached, ...bare.filter((x) => !met.has(keyOf(x)))]) {
     const c = cellIn(made.model, at);
     if (c === undefined || (c.formula === null && c.role === "own")) continue;
     const its = apart.has(keyOf(at)) ? undefined : before(fromTheirs, at);
@@ -82,8 +109,19 @@ export async function valued(made: HolderBook, now: HolderBook, theirs: HolderBo
     else if (c.formula !== null) rest.push(at);
   }
   let book = known.length === 0 ? made : read(written(made, valueEdits(made.doc, made.model, known), "values"));
-  if (rest.length > 0) book = await worked(book, now, fromNow, rest, reckoning);
-  return withoutChain(now, book);
+  let recalc: RecalcFacts | null = null;
+  if (rest.length > 0) ({ book, recalc } = await worked(book, now, fromNow, rest, reckoning));
+  return { book: withoutChain(now, book), recalc };
+}
+
+/** A workbook without its list of formula cells, where these are not those of `was` any more: Excel makes it anew. */
+export function withoutChain(was: { readonly model: WorkbookModel }, book: HolderBook): HolderBook {
+  const drop = chainDrop(book.doc, was.model, book.model);
+  if (drop === null) return book;
+  const r = replaceParts(book.doc, drop.edits);
+  const out = r.ok ? withoutParts(r.doc, [drop.part]) : r;
+  const again = out.ok ? readWorkbook(out.doc) : null;
+  return out.ok && again?.ok === true ? { doc: out.doc, model: again.model } : book;
 }
 
 const read = (b: HolderBook | { readonly code: string }): HolderBook => {
@@ -92,11 +130,11 @@ const read = (b: HolderBook | { readonly code: string }): HolderBook => {
 };
 
 /** The formulas that read changes of both sides worked out; with nothing to work them out by, left with no value for Excel. */
-async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest: readonly CellAt[], reckoning: Reckoning | null): Promise<HolderBook> {
+async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest: readonly CellAt[], reckoning: Reckoning | null): Promise<Valued> {
   if (reckoning === null) {
     const writes = rest.flatMap((at) => { const cell = cellIn(book.model, at); return cell === undefined ? [] : [{ cell, value: null }]; });
     const flag = calcFlagEdit(book.doc, true);
-    return read(written(book, [...valueEdits(book.doc, book.model, writes), ...(flag === null ? [] : [flag])], "values"));
+    return { book: read(written(book, [...valueEdits(book.doc, book.model, writes), ...(flag === null ? [] : [flag])], "values")), recalc: null };
   }
   const { calculator, deadlineMs, today } = reckoning;
   const anew = new Set(rest.map(keyOf));
@@ -111,16 +149,5 @@ async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest
     deadlineMs,
     today,
   });
-  return read(written(book, recalc.edits, "values"));
-}
-
-/** A workbook without its list of formula cells, where these are not those of `was` any more: Excel makes it anew. */
-export function withoutChain(was: { readonly model: WorkbookModel }, book: HolderBook): HolderBook {
-  const drop = chainDrop(book.doc, was.model, book.model);
-  if (drop === null) return book;
-  const r = replaceParts(book.doc, drop.edits);
-  const out = r.ok ? withoutParts(r.doc, [drop.part]) : r;
-  if (!out.ok) return book;
-  const again = readWorkbook(out.doc);
-  return again.ok ? { doc: out.doc, model: again.model } : book;
+  return { book: read(written(book, recalc.edits, "values")), recalc: recalc.facts };
 }

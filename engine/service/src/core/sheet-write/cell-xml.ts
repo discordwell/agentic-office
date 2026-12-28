@@ -13,7 +13,8 @@ import { escapeText } from "../xml/index.ts";
 export type CellContent =
   | { readonly kind: "empty" }
   | { readonly kind: "number"; readonly n: number }
-  | { readonly kind: "text"; readonly s: string }
+  /** `runs`: its words with their own looks, as the elements of an <is> under the part's prefix. */
+  | { readonly kind: "text"; readonly s: string; readonly runs?: (prefix: string) => string }
   | { readonly kind: "bool"; readonly b: boolean }
   | { readonly kind: "error"; readonly e: ErrorValue }
   /** `spills`: its answer fills as many cells as it needs, "maybe" where that is told once it is worked out; `mark`: the cm that says so in the workbook (dynamic-mark.ts). */
@@ -52,6 +53,7 @@ function bodyOf(content: CellContent, ref: string, p: string, slot: (s: string) 
       return { t: x.t, inner: v(x.v) };
     }
     case "text": {
+      if (content.runs !== undefined) return { t: "inlineStr", inner: `<${p}is>${content.runs(p)}</${p}is>` };
       const s = slot(content.s);
       return s.kind === "shared"
         ? { t: "s", inner: v(String(s.index)) }

@@ -5,6 +5,7 @@ import { setImmediate as turned } from "node:timers/promises";
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { StaleWorked } from "../../core/calc/index.ts";
 import type { BookRead, DeckRead, Finding, PdfRead } from "../check/index.ts";
+import type { WorkbookModel } from "../../core/sml/index.ts";
 import type { SheetEdit } from "../xlsx/index.ts";
 
 /** What a file is, as the check takes it apart. */
@@ -28,9 +29,18 @@ export interface BookLook extends Look<BookRead> {
   readonly edits: () => readonly SheetEdit[];
   /** The values its formulas come to where the file holds none or a stale one, worked out once for all that ask. */
   readonly worked: () => Promise<StaleWorked>;
-  /** Where it lies; null where nobody says it. */
-  readonly file: string | null;
+  readonly beside: Beside;
 }
+/** What lies with a workbook, for who has more than the two files. */
+export interface Beside {
+  /** Lists (.csv, .tsv) that its values may come from. */
+  readonly lists: () => readonly { readonly name: string; readonly bytes: Uint8Array }[];
+  /** Other workbooks that were given with it, which show how their owner does things. */
+  readonly books: () => readonly WorkbookModel[];
+  /** Whether it was made just now, and what is typed in it is nobody's of before. */
+  readonly isNew: () => boolean;
+}
+export const NOTHING_BESIDE: Beside = { lists: () => [], books: () => [], isNew: () => false };
 export type PdfLook = Look<PdfRead>;
 export interface DeckLook extends Look<DeckRead> {
   /** By its name it is one to fill in: a prompt or an empty place in it is what it is for. */

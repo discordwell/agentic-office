@@ -2,11 +2,11 @@
 // order of the newer file, and where the rows, columns and sheets of the older one went.
 import { itemOf, orderBoth, thingsOf, type BookDiff, type BookThings, type CellDiff, type LineMap, type Run, type SheetDiff } from "@agentic-office/service/core/book-pairs";
 import type { CellModel, Habits, SheetModel } from "@agentic-office/service/core/sml";
-import { cellKey } from "@agentic-office/service/ao/xlsx";
+import { cellKey, linePlaces } from "@agentic-office/service/ao/xlsx";
 import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import { withIds } from "../change-id.ts";
 import { cellOf, commentsOn } from "../book/cells.ts";
-import { addressOf, cellLine, cellsLine, colsText, orderLine, rowLine, rowsText, sheetLine } from "./lines.ts";
+import { addressOf, cellLine, colsText, lineShowing, orderLine, rowLine, rowsText, sheetLine } from "./lines.ts";
 import { thingsTold } from "./things.ts";
 import type { BookChange, BookMoved } from "../book/types.ts";
 
@@ -27,9 +27,8 @@ const TOLD = 40;
 class SheetChanges {
   readonly #d: BookDiff;
   readonly #s: SheetDiff;
-  readonly #comments: { readonly old: ReturnType<typeof commentsOn>; readonly now: ReturnType<typeof commentsOn> };
-  /** Those of the country whose Excel shows the cells. */
   readonly #habits: Habits | undefined;
+  readonly #comments: { readonly old: ReturnType<typeof commentsOn>; readonly now: ReturnType<typeof commentsOn> };
 
   constructor(d: BookDiff, s: SheetDiff, habits: Habits | undefined) {
     this.#d = d;
@@ -43,21 +42,22 @@ class SheetChanges {
     return cells.flatMap((c) => (c === undefined || (c.input.kind === "empty" && c.cached === null) ? [] : [cellOf(m, s, c.at.row, c.at.col, this.#comments[of], this.#habits)]));
   }
 
-  #cell(c: CellDiff): Placed {
+  #cell(c: CellDiff, item = itemOf.cell(this.#s, c)): Placed {
     const { old, now } = this.#d;
     const s = this.#s;
-    const [is, was] = [cellKey(c.is.row, c.is.col), cellKey(c.was.row, c.was.col)];
+    const oldLine = c.old === undefined ? null : lineShowing(old, s.old, c.was.row, c.was.col);
+    const oldCells = c.old === undefined ? null : cellKey(c.was.row, c.was.col);
     return {
       at: c.is.row,
-      item: itemOf.cell(s, c),
+      item,
       change: {
-        kind: "text",
+        kind: c.old === undefined ? "added" : c.now === undefined ? "removed" : "text",
         part: "cells",
-        line: addressOf(s.now, is),
-        oldLine: addressOf(s.old, was),
-        sheet: s.now.name,
-        cells: is,
-        oldCells: was,
+        line: c.now === undefined ? (oldLine ?? "") : lineShowing(now, s.now, c.is.row, c.is.col),
+        oldLine,
+        sheet: (c.now === undefined ? s.old : s.now).name,
+        cells: c.now === undefined ? oldCells : cellKey(c.is.row, c.is.col),
+        oldCells,
         was: c.old === undefined ? null : cellLine(old, c.old),
         now: c.now === undefined ? null : cellLine(now, c.now),
         held: this.#cells("old", [c.old]),
@@ -69,9 +69,9 @@ class SheetChanges {
   }
 
   /** A row or a column put in or taken out, `cells` its address and `text` its line. */
-  #line(kind: "added" | "removed", item: string, at: number, cells: string, text: string, of: readonly CellModel[]): Placed {
+  #line(kind: "added" | "removed", item: string, at: number, cells: string, text: string, of: readonly CellModel[], line = cells): Placed {
     const s = kind === "added" ? this.#s.now : this.#s.old;
-    const line = addressOf(s, cells);
+    const named = addressOf(s, line);
     const isNew = kind === "added";
     return {
       at,
@@ -79,8 +79,8 @@ class SheetChanges {
       change: {
         kind,
         part: "cells",
-        line,
-        oldLine: isNew ? null : line,
+        line: named,
+        oldLine: isNew ? null : named,
         sheet: s.name,
         cells,
         oldCells: isNew ? null : cells,
@@ -98,7 +98,31 @@ class SheetChanges {
     const lines = new Set(kind === "added" ? this.#s.rowsAdded : this.#s.rowsRemoved);
     const cells = s.cells.rowNumbers().flatMap((r) => (lines.has(r) ? [] : (s.cells.get(r, n) ?? [])));
     const name = colsText(n, n);
-    return this.#line(kind, itemOf[kind](this.#s, "cols", n), 0, name, cellsLine(m, name.slice(0, name.indexOf(":")), cells, (c) => c.at.row - (s.used?.top ?? 1)), cells);
+    const held = this.#cells(kind === "added" ? "now" : "old", cells);
+    const text = `${name}: ${held.map((c) => c.shown || (c.formula ?? "")).join(" | ")}`.trimEnd();
+    return this.#line(kind, itemOf[kind](this.#s, "cols", n), 0, name, text, cells);
+  }
+
+  /** A row put in or taken out; one that only got its first cells, or lost its last, is told by these where it has no line of its own. */
+  #row(kind: "added" | "removed", n: number, at: number): Placed[] {
+    const s = this.#s;
+    const [m, sheet] = kind === "added" ? [this.#d.now, s.now] : [this.#d.old, s.old];
+    const item = itemOf[kind](s, "rows", n);
+    const other = kind === "added" ? s.map.rows.from(n) : s.map.rows.to(n);
+    const cells = sheet.cells.row(n).filter((c) => c.input.kind !== "empty" || c.cached !== null);
+    if (other === null) return [this.#line(kind, item, at, rowsText(n, n), rowLine(m, sheet, n), cells)];
+    if (cells.length > 1 && linePlaces(m, sheet).row(n) !== null) {
+      // The row was there: these cells of it are new, or gone.
+      const [a, z] = [cells[0]?.at.col ?? 1, cells.at(-1)?.at.col ?? 1];
+      return [this.#line(kind, item, at, a === 1 && z === (sheet.used?.right ?? z) ? rowsText(n, n) : `${cellKey(n, a)}:${cellKey(n, z)}`, rowLine(m, sheet, n), cells, rowsText(n, n))];
+    }
+    return cells.flatMap((c) => {
+      const col = kind === "added" ? s.map.cols.from(c.at.col) : s.map.cols.to(c.at.col);
+      const [here, there] = [{ row: n, col: c.at.col }, { row: other, col: col ?? c.at.col }];
+      const d = { followed: false, grew: null, emptied: false };
+      const cell: CellDiff = kind === "added" ? { ...d, old: undefined, now: c, was: there, is: here } : { ...d, old: c, now: undefined, was: here, is: there };
+      return [this.#cell(cell, itemOf.within(item, c.at.col))];
+    });
   }
 
   /** Lines in another order: one run of them that went elsewhere by its own lines, anything more by the order they are in. */
@@ -150,6 +174,8 @@ class SheetChanges {
 
   all(): Told[] {
     const s = this.#s;
+    linePlaces(this.#d.old, s.old).expect([...s.rowsRemoved, ...s.cells.flatMap((c) => (c.old === undefined ? [] : [c.was.row]))]);
+    linePlaces(this.#d.now, s.now).expect([...s.rowsAdded, ...s.cells.flatMap((c) => (c.now === undefined ? [] : [c.is.row]))]);
     const { rows } = s.map;
     /** Where a row that is gone stood: under the last one before it that is there. */
     const gap = (n: number): number => {
@@ -164,18 +190,21 @@ class SheetChanges {
       ...s.colsAdded.map((c) => this.#col("added", c)),
       ...this.#reordered("cols"),
       ...this.#reordered("rows"),
-      ...s.rowsRemoved.map((r) => this.#line("removed", itemOf.removed(s, "rows", r), gap(r), rowsText(r, r), rowLine(this.#d.old, s.old, r), s.old.cells.row(r))),
-      ...s.rowsAdded.map((r) => this.#line("added", itemOf.added(s, "rows", r), r, rowsText(r, r), rowLine(this.#d.now, s.now, r), s.now.cells.row(r))),
+      ...s.rowsRemoved.flatMap((r) => this.#row("removed", r, gap(r))),
+      ...s.rowsAdded.flatMap((r) => this.#row("added", r, r)),
       ...s.cells.map((c) => this.#cell(c)),
     ];
     return placed.sort((a, b) => a.at - b.at);
   }
 }
 
-/** A sheet put in or taken out. What stands on it is read from the file that has it. */
-function sheetChange(d: BookDiff, kind: "added" | "removed", s: SheetModel): Change {
+/** A sheet put in or taken out, with all that stands on it. */
+function sheetChange(d: BookDiff, kind: "added" | "removed", s: SheetModel, habits: Habits | undefined): Change {
   const isNew = kind === "added";
-  const text = sheetLine(isNew ? d.now : d.old, s);
+  const m = isNew ? d.now : d.old;
+  const text = sheetLine(m, s);
+  const comments = commentsOn(s);
+  const cells = s.cells.rowNumbers().flatMap((r) => s.cells.row(r).flatMap((c) => (c.input.kind === "empty" && c.cached === null ? [] : [cellOf(m, s, r, c.at.col, comments, habits)])));
   return {
     kind,
     part: "sheets",
@@ -186,24 +215,25 @@ function sheetChange(d: BookDiff, kind: "added" | "removed", s: SheetModel): Cha
     oldCells: null,
     was: isNew ? null : text,
     now: isNew ? text : null,
-    held: [],
-    holds: [],
+    held: isNew ? [] : cells,
+    holds: isNew ? cells : [],
   };
 }
 
-/** The changes, each with what it is of, as a join names it. */
-export function toldOf(d: BookDiff, things: BookThings = thingsOf(d), habits?: Habits): { readonly item: string; readonly change: BookChange }[] {
-  const beside = thingsTold(d, things);
+/** The changes, each with what it is of, as a join names it; `habits`: those of the country whose Excel shows the cells. */
+export function toldOf(d: BookDiff, habits?: Habits, things: BookThings = thingsOf(d)): { readonly item: string; readonly change: BookChange }[] {
+  const news = new Map(d.sheetsAdded.map((s): [SheetModel, Told] => [s, { item: itemOf.sheetAdded(s), change: sheetChange(d, "added", s, habits) }]));
+  const beside = thingsTold(d, things, news);
   const all = [
-    ...d.sheetsRemoved.map((s): Told => ({ item: itemOf.sheetRemoved(s), change: sheetChange(d, "removed", s) })),
-    ...d.sheetsAdded.map((s): Told => ({ item: itemOf.sheetAdded(s), change: sheetChange(d, "added", s) })),
-    ...beside.book,
+    ...d.sheetsRemoved.map((s): Told => ({ item: itemOf.sheetRemoved(s), change: sheetChange(d, "removed", s, habits) })),
+    ...beside.sheets,
     ...d.sheetsKept.flatMap((s) => [...new SheetChanges(d, s, habits).all(), ...(beside.bySheet.get(s) ?? [])]),
+    ...beside.names,
   ];
   const changes = withIds(all.map((t) => t.change));
   return all.flatMap(({ item }, k) => { const change = changes[k]; return change === undefined ? [] : [{ item, change }]; });
 }
-export const changesOf = (d: BookDiff, things?: BookThings, habits?: Habits): BookChange[] => toldOf(d, things, habits).map((t) => t.change);
+export const changesOf = (d: BookDiff, things?: BookThings): BookChange[] => toldOf(d, undefined, things).map((t) => t.change);
 
 /** The runs with a list's last lines that are gone, on whose places nothing stands: `end` is the last filled line now. */
 function withLastGone(runs: readonly Run[], removed: readonly number[], map: LineMap, end: number): Run[] {
@@ -231,10 +261,13 @@ function withLastGone(runs: readonly Run[], removed: readonly number[], map: Lin
 }
 
 export function movedOf(d: BookDiff): BookMoved[] {
+  const kept = new Map(d.sheetsKept.map((s) => [s.old, s.now]));
   return [
-    ...d.sheetsRemoved.map((s): BookMoved => ({ sheet: s.name, axis: "sheet", to: null })),
+    ...d.old.sheets.flatMap((s): BookMoved[] => {
+      const to = kept.get(s)?.name ?? null;
+      return to === s.name ? [] : [{ sheet: s.name, axis: "sheet", to }];
+    }),
     ...d.sheetsKept.flatMap(({ old, now, map, rowsRemoved, colsRemoved }): BookMoved[] => [
-      ...(old.name === now.name ? [] : [{ sheet: old.name, axis: "sheet" as const, to: now.name }]),
       ...withLastGone(map.rows.runs(MAX_ROWS), rowsRemoved, map.rows, now.used?.bottom ?? 0).map((r) => ({ sheet: old.name, axis: "rows" as const, ...r })),
       ...withLastGone(map.cols.runs(MAX_COLS), colsRemoved, map.cols, now.used?.right ?? 0).map((r) => ({ sheet: old.name, axis: "columns" as const, ...r })),
     ]),

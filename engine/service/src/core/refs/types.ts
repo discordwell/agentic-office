@@ -48,6 +48,8 @@ export interface SheetRemoval {
   readonly sheet: SheetKey;
   readonly name: string;
   readonly position: number;
+  /** What reads it is left with #REF!, as Excel leaves it. */
+  readonly breaks?: true;
 }
 /** Headings of one table reworded: every formula, name, rule and table formula that names the columns (headings.ts). */
 export interface ColumnRename {
@@ -59,6 +61,8 @@ export interface ColumnRename {
   readonly table: string;
   /** Each column's new name by the one it had, folded: all at once, as two columns may trade theirs. */
   readonly names: ReadonlyMap<string, string>;
+  /** The table's own new name, where it takes one. */
+  readonly to?: string;
   /** Formula cells the batch wrote, by "sheet!row,col", which name the columns as they are now. */
   readonly keep: ReadonlySet<string>;
 }

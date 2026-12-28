@@ -3,7 +3,7 @@
 // though their words would fit. Smaller words or other columns lift nothing there; lower rows do, or both together: a
 // save of ao's lets the rows shrink with their words, another program keeps the height that is stored.
 import { listed, type StillFault } from "@agentic-office/service/ao/found";
-import type { Slide } from "./drawn-slide.ts";
+import type { Slide } from "@agentic-office/deck/found/drawn-slide";
 
 const PAST = /^the table's foot runs ([\d.]+) in past /u;
 const EMU = 914_400;

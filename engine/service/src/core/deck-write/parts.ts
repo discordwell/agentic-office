@@ -142,15 +142,15 @@ export class PartPlan {
     return s;
   }
 
-  /** A new relationship from source; its id one above the largest number any id of the source ends in. */
-  relate(source: PartName | null, type: string, target: RelTarget): string {
+  /** A new relationship from source; its id one above the largest number any id of the source ends in, or `own`. */
+  relate(source: PartName | null, type: string, target: RelTarget, own?: string): string {
     const used = this.used(source);
     let top = 0;
     for (const id of used) {
       const m = /(\d+)$/u.exec(id);
       if (m !== null) top = Math.max(top, Number(m[1]));
     }
-    const id = `rId${top + 1}`;
+    const id = own ?? `rId${top + 1}`;
     used.add(id);
     const key = source === null ? "" : partKey(source);
     const entry = this.adds.get(key) ?? { source, rels: [] };

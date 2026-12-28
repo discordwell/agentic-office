@@ -5,7 +5,7 @@ import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import type { SheetModel } from "../sml/index.ts";
 import { lineMap, rising, SAME, type LineMap, type Reordered } from "./line-map.ts";
 import { pairLines } from "./lines.ts";
-import { FORMULA, rowLine, rowLines, type Line } from "./signs.ts";
+import { FORMULA, rowLines, type Line } from "./signs.ts";
 
 export interface AxisMap extends LineMap {
   readonly reordered: readonly Reordered[];
@@ -100,6 +100,7 @@ function isLater(old: readonly Line[], now: readonly Line[]): boolean {
   for (const [k, a] of old.entries()) {
     const b = now[k];
     if (b === undefined) break;
+    if (a === b) continue;
     const [x, y] = [`${a.n} ${a.at.join()} ${a.signs.join("\u0001")}`, `${b.n} ${b.at.join()} ${b.signs.join("\u0001")}`];
     if (x !== y) return x > y;
   }
@@ -300,38 +301,10 @@ function pairCols(old: readonly Line[], now: readonly Line[], rows: LineMap | nu
 /** The share of an older sheet's cells found where they stood, from which on its columns are taken to be where they were. */
 const FOUND = 0.95;
 
-/** So many cells that differ where they stand are fewer than any lines that moved would take to tell. */
-const IN_PLACE = 2;
-
-/**
- * Whether all but a few cells stand where they stood, seen by the rows that a workbook shares with the one it was made
- * from: every way to read lines as moved takes more to tell then, so that none is looked for.
- */
-function isInPlace(old: SheetModel, now: SheetModel): boolean {
-  const [had, has] = [old.cells.rowNumbers(), now.cells.rowNumbers()];
-  if (has.length < had.length) return false;
-  let apart = 0;
-  for (const [k, n] of had.entries()) {
-    if (has[k] !== n) return false;
-    if (old.cells.row(n) === now.cells.row(n)) continue;
-    const [a, b] = [rowLine(old, n), rowLine(now, n)];
-    if (a.at.length !== b.at.length || a.at.some((c, j) => c !== b.at[j]) || isOther(a, b, UNMOVED)) return false;
-    apart += a.signs.filter((s, j) => s !== b.signs[j]).length;
-    if (apart > IN_PLACE) return false;
-  }
-  // Rows under all the others are new ones, where none of those is another than it was.
-  return had.length === has.length || (had.length > 0 && apart === 0);
-}
+/** So few cells that it takes no time to read them twice more. */
+const SMALL = 20_000;
 
 export function mapSheets(old: SheetModel, now: SheetModel): SheetMap {
-  if (old.cells !== now.cells && isInPlace(old, now)) {
-    const blank = (s: SheetModel): AxisMap["isBlank"] => (n) => rowLine(s, n).at.length === 0;
-    const blankCol = (s: SheetModel): AxisMap["isBlank"] => {
-      let filled: Set<number> | null = null;
-      return (c) => !(filled ??= new Set(rowLines(s).flatMap((l) => l.at))).has(c);
-    };
-    return { rows: unmoved(blank(old), blank(now)), cols: unmoved(blankCol(old), blankCol(now)) };
-  }
   const [a, b] = [old, now].map((s) => (n: number): string => {
     const line = s.rows.get(n);
     return `${line?.size ?? ""} ${line?.hidden === true} ${line?.xf ?? ""} ${s.cells.row(n).map((c) => `${c.at.col}:${c.xf}`).join()}`;
@@ -339,11 +312,65 @@ export function mapSheets(old: SheetModel, now: SheetModel): SheetMap {
   return mapLines(rowLines(old), old.cells === now.cells ? null : rowLines(now), (x, y) => a(x) === b(y));
 }
 
+/** Where a program that put lines in and took lines out itself says each went; null for one it took out. */
+export interface KnownMoves {
+  readonly row: (n: number) => number | null;
+  readonly col: (n: number) => number | null;
+  /** From this row, and this column, on they all go as far. */
+  readonly past: { readonly row: number; readonly col: number };
+}
+/** The map of two sheets by what a program did to the one, not by what stands in them. */
+export function mapKnown(old: SheetModel, now: SheetModel, by: KnownMoves): SheetMap {
+  const [had, has] = [byNumber(rowLines(old)), byNumber(rowLines(now))];
+  const columns = (lines: Filled): Set<number> => { const out = new Set<number>(); for (const l of lines.values()) for (const at of l.at) out.add(at); return out; };
+  const axis = (at: (n: number) => number | null, past: number, filled: ReadonlySet<number>, isFilled: ReadonlySet<number>, max: number): AxisMap => {
+    const far = (at(past) ?? past) - past;
+    const [last, is] = [Math.max(0, ...filled), Math.max(0, ...isFilled)];
+    const end = Math.min(max, Math.max(last, is - far, past));
+    const pairs = new Map<number, number>();
+    for (let n = 1; n <= end; n++) { const to = at(n); if (to !== null) pairs.set(n, to); }
+    return axisMap(pairs, { end, isBlank: (n) => !filled.has(n) }, { end: end + far, isBlank: (n) => !isFilled.has(n) });
+  };
+  const map = { rows: axis(by.row, by.past.row, new Set(had.keys()), new Set(has.keys()), MAX_ROWS), cols: axis(by.col, by.past.col, columns(had), columns(has), MAX_COLS) };
+  return apart(map, had, has);
+}
+
 /** `now` null: the sheets hold the same cells. The map is the same read from either of the two. */
-function mapLines(old: readonly Line[], now: readonly Line[] | null, alike: Alike): SheetMap {
-  if (now === null || !isLater(old, now)) return mapOneWay(old, now ?? old, alike);
+export function mapLines(old: readonly Line[], now: readonly Line[] | null, alike: Alike = () => true): SheetMap {
+  if (now === null || isEdited(old, now)) return stillOf(old, now ?? old);
+  if (!isLater(old, now)) return mapOneWay(old, now, alike);
   const { rows, cols } = mapOneWay(now, old, (x, y) => alike(y, x));
   return { rows: rows.inverse(), cols: cols.inverse() };
+}
+
+/** So many rows differ at most in a long sheet that somebody typed in, and it has so many at least. */
+const TYPED = 8;
+const MANY = 200;
+/** Whether a few rows of a long sheet hold other things where they stand, and most of what they held: nothing moved. */
+function isEdited(old: readonly Line[], now: readonly Line[]): boolean {
+  if (old.length !== now.length || old.length < MANY) return false;
+  let apart = 0;
+  for (const [k, a] of old.entries()) {
+    const b = now[k];
+    if (a === b) continue;
+    if (b === undefined || a.n !== b.n) return false;
+    const same = a.at.filter((at, i) => { const j = b.at.indexOf(at); return j >= 0 && a.signs[i] === b.signs[j]; }).length;
+    if (same === a.at.length && same === b.at.length) continue;
+    if (++apart > TYPED || same * 2 <= Math.max(a.at.length, b.at.length)) return false;
+  }
+  return true;
+}
+/** The map of two versions of a sheet in which every line stands where it stood. */
+function stillOf(old: readonly Line[], now: readonly Line[]): SheetMap {
+  const filled = (lines: readonly Line[], of: (l: Line) => readonly number[]): (() => ReadonlySet<number>) => {
+    let made: Set<number> | null = null;
+    return () => (made ??= new Set(lines.flatMap(of)));
+  };
+  const axis = (of: (l: Line) => readonly number[]): AxisMap => {
+    const [had, has] = [filled(old, of), filled(now, of)];
+    return unmoved((n) => !had().has(n), (n) => !has().has(n));
+  };
+  return { rows: axis((l) => [l.n]), cols: axis((l) => l.at) };
 }
 
 function mapOneWay(old: readonly Line[], now: readonly Line[], alike: Alike): SheetMap {
@@ -355,7 +382,6 @@ function mapOneWay(old: readonly Line[], now: readonly Line[], alike: Alike): Sh
     return out;
   }) as [Set<number>, Set<number>];
   const still: SheetMap = { rows: unmoved((n) => !had.has(n), (n) => !has.has(n)), cols: unmoved((n) => !cols.has(n), (n) => !colsNow.has(n)) };
-  if (old === now) return still;
   const cells = old.reduce((n, l) => n + l.at.length, 0);
   const counts = countingIn(old, now);
   let best: { cost: number; map: SheetMap } = { cost: Infinity, map: still };
@@ -378,8 +404,8 @@ function mapOneWay(old: readonly Line[], now: readonly Line[], alike: Alike): Sh
     return rows;
   };
   const rows = byRows(still.cols);
-  // In a small sheet a few cells are a whole column, which then stands where none did.
-  if (best.cost > Math.max(4, cells * (1 - FOUND)) || (best.cost > LINE && [...colsNow].some((n) => !cols.has(n)) && [...cols].some((n) => !colsNow.has(n))))
+  // Of a small sheet every reading is tried; in a large one a column that went elsewhere leaves half of its rows apart.
+  if (best.cost > (cells < SMALL ? 1 : Math.min(cells * (1 - FOUND), Math.min(had.size, has.size) / 2)))
     for (const by of [rows, null]) {
       const cols = pairCols(old, now, by);
       if (!cols.same) byRows(cols);

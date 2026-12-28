@@ -22,8 +22,6 @@ import { DEFAULT_LIMITS, savePackage, replaceParts } from "@agentic-office/servi
 import { openSheetSession } from "@agentic-office/service/engine";
 import { bookAsOf, type AsOf, type AsOfWhat, type AsOfWhich } from "@agentic-office/service/core/calc";
 import { refreshCaches } from "@agentic-office/service/core/sheet-ops";
-import { linePlaces, type LinePlaces } from "@agentic-office/service/ao/xlsx";
-import type { SheetModel } from "@agentic-office/service/core/sml";
 import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
@@ -37,8 +35,6 @@ import { bookIn, type Book } from "./open.ts";
 import { nowIn, type Reader } from "./reader.ts";
 
 const NAME = "file.xlsx";
-/** The formulas' time where the caller sets none. */
-export const LIMIT_MS = 20_000;
 
 /** The file as a turn leaves it. */
 export interface InMemory {
@@ -49,8 +45,6 @@ export interface InMemory {
   /** Every line, and those beside the cells' and the looks': each laid out as it is asked for, once while the file is held. */
   readonly lines: Lines;
   readonly beside: readonly Named[];
-  /** Where a sheet's cells and rows stand among its lines. */
-  placesOn(sheet: SheetModel): LinePlaces;
 }
 
 /** A file's workbook laid out, once for as long as the file is held. */
@@ -59,7 +53,6 @@ export const inMemory = (file: OpenFile, book: Book): InMemory => file.held("wor
 /** A workbook laid out. */
 function laidOut(file: OpenFile, book: Book): InMemory {
   const layout = layoutOf(NAME, book);
-  const places = new Map<SheetModel, LinePlaces>();
   return {
     file,
     book,
@@ -70,11 +63,6 @@ function laidOut(file: OpenFile, book: Book): InMemory {
     },
     get beside() {
       return file.held("workbook lines beside", () => linesBeside(book.model));
-    },
-    placesOn(sheet) {
-      const on = places.get(sheet) ?? linePlaces(book.model, sheet);
-      places.set(sheet, on);
-      return on;
     },
   };
 }

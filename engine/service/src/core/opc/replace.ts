@@ -13,6 +13,7 @@ import {
   decodeEntry,
   isFolder,
   isXmlPart,
+  lastPacked,
   model,
   refuse,
   type PackageModel,
@@ -58,7 +59,7 @@ function withEdits(m: PackageModel, edits: readonly PartEdit[]): Edited | Refuse
       edited.set(slots.length, null);
       slots.push({ part: { name: edit.part, contentType: null, xml: null }, entry: null, data });
     } else {
-      slots[at] = { ...old, data, before: old.data };
+      slots[at] = { ...old, data, before: lastPacked(old) };
       edited.set(at, text);
     }
   }
