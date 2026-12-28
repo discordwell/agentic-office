@@ -20,13 +20,15 @@ const FORMS: readonly ((r: number) => string)[] = [
   (r) => `Other!A${r}+SUM(S:Other!A${r})`,
   (r) => (r === 5 ? "INDIRECT(\"A\"&amp;2)" : `MAX(B${r}:AK${r + 1})`),
   (r) => `A${r}+)`,
+  () => "Beside*2+Further",
+  (r) => `SUMIF($A$2:$A$9,A${r},B$2)`,
 ];
 
 function given(): Book {
   const letter = (k: number): string => String.fromCharCode(66 + k);
   const rows = Array.from({ length: ROWS }, (_, k) => k + 2).map((r) => row(r, [[`A${r}`, `<v>${r}</v>`], ...FORMS.map((f, k) => [`${letter(k)}${r}`, `<f>${f(r)}</f><v>1</v>`] as const)]));
   const total = row(ROWS + 2, [[`A${ROWS + 2}`, `<f>SUBTOTAL(9,A2:A${ROWS + 1})</f><v>66</v>`]]);
-  return book({ sheets: [{ name: "S", body: sheetData(...rows, total) }, { name: "Other", body: sheetData(...rows) }], names: '<definedName name="Rate">S!$A$3:$A$4</definedName>' });
+  return book({ sheets: [{ name: "S", body: sheetData(...rows, total) }, { name: "Other", body: sheetData(...rows) }], names: '<definedName name="Beside">S!$A2</definedName><definedName name="Further">Beside+Rate</definedName><definedName name="Rate">S!$A$3:$A$4</definedName>' });
 }
 
 test("every cell has the readers, and is followed by the cells, that the formulas read one by one give it", () => {
@@ -42,7 +44,7 @@ test("every cell has the readers, and is followed by the cells, that the formula
   expect(forms.opaque).toEqual(alone.opaque);
   for (const sheet of [1, 2] as SheetKey[])
     for (let r = 1; r <= ROWS + 3; r++)
-      for (let col = 1; col <= 11; col++) {
+      for (let col = 1; col <= 13; col++) {
         const at: CellAt = { sheet, row: r, col };
         const cell = { sheet, top: r, left: col, bottom: r, right: col };
         expect(forms.precedents(at)).toEqual(alone.precedents(at));

@@ -332,6 +332,13 @@ test("a formula with no result in the file gets one as soon as what it reads can
   expect([told(r).at(-1), r.notes]).toEqual([["text", "Fees!B2", "B2: =ROUND(A2/3,2) →", "B2: =ROUND(A2/3,2) → 2", true], []]);
 });
 
+test("a formula that uses a name for its own row of a table follows what changes in that row", async () => {
+  const rows = Array.from({ length: 8 }, (_, k): Given[] => [`Gig ${k}`, k + 1, { f: "Own*2", v: (k + 1) * 2 }]);
+  const file = book([{ name: "Fees", rows: [["Boat", "Fee", "Twice"], ...rows], table: { name: "Berths", ref: "A1:B9", columns: ["Boat", "Fee"] } }], '<definedName name="Own">Berths[[#This Row],[Fee]]</definedName>');
+  const values = await valuesOf((await changed(file, [{ cell: "Fees!B6", value: 100 }])).file);
+  expect([values["Fees!C5"], values["Fees!C6"]]).toEqual([8, 200]);
+});
+
 test("a SUMIF whose range to add up is written shorter than the one it looks at follows every cell it adds up", async () => {
   const rows = Array.from({ length: 6 }, (_, k): Given[] => [k % 2 === 0 ? "gig" : "punt", k + 1]);
   const file = book([{ name: "Fees", rows: [...rows, ["Gigs", { f: 'SUMIF(A1:A6,"gig",B1)', v: 9 }], ["Punts", { f: 'AVERAGEIF(A:A,"punt",B1:B2)', v: 4 }]] }]);

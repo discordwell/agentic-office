@@ -244,13 +244,16 @@ function cellsByForm({ cells }: SheetModel): Map<FormulaForm, Place[]> | null {
   return out;
 }
 
-/** The names whose formulas name a place beside the cell that uses them, or such a name. */
+/** The names whose formulas name a place beside the cell that uses them, or its row of a table, or such a name. */
 function namesThatMove(names: readonly GraphName[]): ReadonlySet<string> {
   const out = new Set<string>();
+  const moves = (r: FormulaRef): boolean => {
+    if (r.kind === "name") return out.has(r.name.toLowerCase());
+    return r.kind === "structured" ? r.item === "this_row" : (r.kind === "cell" || r.kind === "range") && r.absolute.includes(false);
+  };
   for (let had = -1; had < out.size; ) {
     had = out.size;
-    for (const { name, reading } of names)
-      if (reading.refs.some((r) => (r.kind === "name" ? out.has(r.name.toLowerCase()) : (r.kind === "cell" || r.kind === "range") && r.absolute.includes(false)))) out.add(name.toLowerCase());
+    for (const { name, reading } of names) if (reading.refs.some(moves)) out.add(name.toLowerCase());
   }
   return out;
 }
