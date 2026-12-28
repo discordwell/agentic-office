@@ -149,7 +149,7 @@ class SheetMerge {
       const back = this.#goneWith({ a, b: q });
       // What now has still of a group stands by itself, and the comment is on the slide.
       if (piecesIn(back.a.piece.children, back.a).some((x) => this.nowOf(x) !== null)) continue;
-      this.m.clash(act, null, "theirs", [text]);
+      this.m.clash(act, null, "theirs", { comments: [text] });
       this.#bringBack(back.b);
     }
   }
@@ -341,7 +341,7 @@ class SheetMerge {
     const inside = new Set([to, ...piecesIn(to.piece.children, to)].map((x) => x.piece.fileId));
     const remarks = this.#remarks.filter((r) => inside.has(r.on[0] ?? -1)).map((r) => r.text);
     const wrote = remarks.length > 0 || news.some(hasWords) || did.some(wroteInPiece);
-    if ((changed || news.length > 0 || wrote) && !this.m.clash(act, this.place(to), wrote ? "now" : null, remarks)) return;
+    if ((changed || news.length > 0 || wrote) && !this.m.clash(act, this.place(to), wrote ? "now" : null, { comments: remarks })) return;
     for (const x of [to, ...piecesIn(to.piece.children, to)]) if (!this.#cut.has(x.piece.src.token)) this.gone.add(x.piece.fileId);
     this.#cut.add(to.piece.src.token);
     this.e.cut(outer(this.e.t, to.piece.src.token));

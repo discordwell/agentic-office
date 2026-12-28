@@ -90,7 +90,7 @@ export class Slides {
       const remarks = newRemarks(d.comments.filter((c) => this.m.act(c, "comment") !== null));
       const wrote = remarks.length > 0 || (wroteOnSlide(d) && acts.some((a) => a.kind === "text" || a.kind === "added")) ? "theirs" : null;
       for (const a of acts)
-        if (this.m.clash(a, null, wrote, a.kind === "comment" ? remarks : []) && !this.#back.has(d.b)) {
+        if (this.m.clash(a, null, wrote, { comments: a.kind === "comment" ? remarks : [] }) && !this.#back.has(d.b)) {
           this.#back.add(d.b);
           this.#name(d.b);
         }
@@ -232,7 +232,7 @@ export class Slides {
       const own = m.n.diff.slides.find((s) => s.a === a);
       const isChanged = own !== undefined && (own.props.length + own.sheet.pieces.length + own.sheet.gone.length + own.sheet.added.length + own.comments.length > 0 || own.notes !== null);
       const remarks = newRemarks(own?.comments ?? []);
-      if (isChanged && !m.clash(act, { slide: to, unit: "slide", path: [] }, wroteOnSlide(own) || remarks.length > 0 ? "now" : null, remarks)) continue;
+      if (isChanged && !m.clash(act, { slide: to, unit: "slide", path: [] }, wroteOnSlide(own) || remarks.length > 0 ? "now" : null, { comments: remarks })) continue;
       const slide = this.slideOf("now", to);
       cut.add(to);
       e.cut(entries[to]?.el ?? -1);

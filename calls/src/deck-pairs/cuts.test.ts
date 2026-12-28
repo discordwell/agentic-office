@@ -64,3 +64,28 @@ test("a line that reads as two short ones that stood there before is not taken f
   const r = await compare(file(".", ".", "..", "."), file(".", ".", "Tides ..", "."));
   expect(r.ok && r.changes.map((c) => [c.kind, c.was, c.now])).toEqual([["text", "• ..", "• Tides .."]]);
 });
+
+test("the two changes of one Enter are taken back together, and one of them alone does nothing and names the other", async () => {
+  const [before, after] = [file(...BASE), file(HEAD, TAIL, KEPT, SHUT)];
+  const seen = await compare(before, after);
+  const [one = "", other = ""] = seen.ok ? seen.changes.map((c) => c.id) : [];
+  const alone = await joined(after, before, after, { only: [one] });
+  expect([await words(alone.file), alone.notes.map((n) => [n.code, n.said.includes(other)])]).toEqual([[HEAD, TAIL, KEPT, SHUT], [["not_alone", true]]]);
+  expect(await words((await joined(after, before, after, { only: [one, other] })).file)).toEqual(BASE);
+});
+
+const HARD: readonly (readonly [says: string, theirs: readonly string[], now: readonly string[], prefer: "now" | "theirs", reads: readonly string[], clashes: number])[] = [
+  ["a line made one with the next, which the other took out", [`${SWEPT} ${KEPT}`, SHUT], [SWEPT, SHUT], "now", [SWEPT, SHUT], 0],
+  ["a line cut, and taken out whole by the other", [KEPT, SHUT], [HEAD, TAIL, KEPT, SHUT], "theirs", [KEPT, SHUT], 1],
+  ["a line cut with new words, and taken out by the other", [KEPT, SHUT], [HEAD, `Each day ${TAIL}`, KEPT, SHUT], "theirs", [HEAD, `Each day ${TAIL}`, KEPT, SHUT], 1],
+  ["a line cut, and moved by the other", [KEPT, SHUT, SWEPT], [HEAD, TAIL, KEPT, SHUT], "now", [KEPT, SHUT, HEAD, TAIL], 0],
+  ["Enter pressed twice, and a word by the other", [HEAD, "", TAIL, KEPT, SHUT], [SWEPT.replace("loft", "barn"), KEPT, SHUT], "now", [HEAD.replace("loft", "barn"), "", TAIL, KEPT, SHUT], 0],
+  ["Enter within a word, and a word by the other", [SWEPT.replace("loft", "barn"), KEPT, SHUT], ["The loft is swept weekly and the nee", "dles are kept dry by the door", KEPT, SHUT], "now", ["The barn is swept weekly and the nee", "dles are kept dry by the door", KEPT, SHUT], 0],
+  ["a word typed after Enter, and a word near it by the other", [SWEPT.replace("needles", "sails"), KEPT, SHUT], [HEAD, `Now ${TAIL}`, KEPT, SHUT], "theirs", [SWEPT.replace("needles", "sails"), KEPT, SHUT], 1],
+];
+test.each(HARD)("%s", async (_says, theirs, now, prefer, reads, clashes) => {
+  const r = await joined(file(...BASE), file(...theirs), file(...now), { prefer });
+  expect([await words(r.file), r.clashes.length]).toEqual([reads, clashes]);
+  if (clashes === 1) expect(r.clashes[0]?.now?.split("\n")).toHaveLength(2);
+  expect((await joined(r.file, file(...now), r.file)).differs).toEqual([]);
+});

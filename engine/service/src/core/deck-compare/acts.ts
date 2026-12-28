@@ -303,3 +303,15 @@ export function actsOf(d: DeckDiff): Acts {
   }
   return acts;
 }
+
+/** The acts that are one edit: a line cut in two, or made of two, whose words would stand twice or nowhere with one of them alone. */
+export function actsTogether(d: DeckDiff, acts: Acts): (readonly Act[])[] {
+  const bodies = [...d.slides.flatMap((s) => [...s.sheet.pieces, ...(s.notes === null || typeof s.notes === "string" ? [] : [{ body: s.notes }])]), ...d.standing.flatMap((g) => g.sheet?.pieces ?? [])].flatMap((p) => p.body ?? []);
+  return bodies.flatMap((body) =>
+    body.cuts.flatMap((c) => {
+      const pair = body.pairs.find((k) => k.a === c.a[0] && k.b === c.b[0]);
+      const some = [pair === undefined ? undefined : acts.of(pair, "text"), ...c.a.slice(1).map((n) => acts.of(body, `gone ${n}`)), ...c.b.slice(1).map((n) => acts.of(body, `added ${n}`))].filter((x) => x !== undefined);
+      return some.length > 1 ? [some] : [];
+    }),
+  );
+}

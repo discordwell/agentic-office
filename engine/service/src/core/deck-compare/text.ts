@@ -84,7 +84,7 @@ const item = (p: ParagraphModel, index: number): Item => {
 /** The paragraphs of two bodies that are one, those that stay in order first, then those that went elsewhere. */
 export function pairParagraphs(a: TextBody, b: TextBody, news: Said | null): { readonly pairs: Map<number, number>; readonly cuts: readonly Cut[] } {
   const [olds, all] = [a.paragraphs.map(item), b.paragraphs.map(item)];
-  const cuts = cutsBetween(olds.map((x) => x.text), all.map((y) => y.text));
+  const cuts = cutsBetween(olds.map((x) => x.text), all.map((y) => y.text), news?.cuts);
   const known = new Map(cuts.map((c) => [c.a[0] ?? 0, c.b[0] ?? 0] as const));
   /** The other pieces, which are no line of the other version. */
   const [apartA, apartB] = [new Set(cuts.flatMap((c) => c.a.slice(1))), new Set(cuts.flatMap((c) => c.b.slice(1)))];

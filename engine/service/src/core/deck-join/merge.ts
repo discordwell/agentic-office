@@ -18,6 +18,8 @@ export interface Clashed {
   readonly stands: "now" | "theirs";
   /** The words of new comments for which something stands that the other side took out. */
   readonly comments?: readonly string[];
+  /** The other lines of now that it is over. */
+  readonly more?: readonly Place[];
 }
 
 /** What a caller should know of the deck made; `at`: where in now, for what is of one line. */
@@ -134,11 +136,12 @@ export class Merge {
 
   /**
    * Both changed what this act changed: whether theirs is to stand. An act is told once. `wrote`: whose words stand
-   * there whatever is preferred, as the other took out what they were written into; `comments`: those that hold it.
+   * there whatever is preferred, as the other took out what they were written into; `comments`: those that hold it;
+   * `more`: the other lines of now it is over.
    */
-  clash(act: Act, now: Place | null, wrote: "now" | "theirs" | null = null, comments: readonly string[] = []): boolean {
+  clash(act: Act, now: Place | null, wrote: "now" | "theirs" | null = null, { comments = [], more = [] }: { readonly comments?: readonly string[]; readonly more?: readonly Place[] } = {}): boolean {
     const stands = wrote ?? this.prefer;
-    if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now, stands, ...(comments.length === 0 ? {} : { comments }) });
+    if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now, stands, ...(comments.length === 0 ? {} : { comments }), ...(more.length === 0 ? {} : { more }) });
     return stands === "theirs";
   }
 

@@ -13,6 +13,8 @@ export interface Said {
   readonly added: ReadonlySet<string>;
   /** What one of the old deck says in it, by what it says in the version. */
   readonly was: ReadonlyMap<string, string>;
+  /** Of lines: those that the version cut, each with its pieces. */
+  readonly cuts?: readonly { readonly whole: string; readonly pieces: readonly string[] }[];
 }
 export interface News {
   /** The words of each new slide, by its id. */
@@ -38,11 +40,12 @@ export const bareBox = (side: SideCtx, { piece }: PieceAt): string => side.token
 /** `d`: from the deck both come from to the version. */
 export function newsOf(d: DeckDiff): News {
   const deck: DeckModel = d.ctx.b.s.deck;
-  const made = (): { readonly added: Set<string>; readonly was: Map<string, string> } => ({ added: new Set(), was: new Map() });
+  const made = (): { readonly added: Set<string>; readonly was: Map<string, string>; readonly cuts: { readonly whole: string; readonly pieces: readonly string[] }[] } => ({ added: new Set(), was: new Map(), cuts: [] });
   const on = new Map<SlideKey, NewsOnSlide>();
   const body = (lines: ReturnType<typeof made>, diff: BodyDiff | null, from: TextBody | null, to: TextBody | null): void => {
     if (diff === null) return;
     const said = (text: TextBody | null, n: number): string => (text?.paragraphs[n] === undefined ? "" : plainText(text.paragraphs[n]));
+    for (const { a, b } of diff.cuts) if (a.length === 1) lines.cuts.push({ whole: said(from, a[0] ?? 0), pieces: b.map((n) => said(to, n)) });
     for (const n of diff.added) if (said(to, n).trim() !== "") lines.added.add(said(to, n));
     for (const k of diff.pairs) if (k.regions.length > 0 && said(from, k.a).trim() !== "" && said(to, k.b).trim() !== "") lines.was.set(said(to, k.b), said(from, k.a));
   };

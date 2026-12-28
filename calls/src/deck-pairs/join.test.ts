@@ -348,6 +348,11 @@ test("words that each hand changed in shapes of their own of one diagram stand b
   const both = await joined(base, tar, autumn);
   for (const part of ["/ppt/diagrams/data1.xml", "/ppt/diagrams/drawing1.xml"]) expect([...partOf(both.file, part).matchAll(/<a:t>([^<]*)/gu)].map((m) => m[1])).toEqual(["Spring", "Tar the deck", "Winter"]);
   expect([both.clashes, (await joined(both.file, autumn, both.file)).differs, (await joined(base, tar, both.file)).changes]).toEqual([[], [], []]);
+  // Beside other work of now, and new on a slide, a diagram has the drawing that viewers show.
+  const wordsIn = (file: Uint8Array): string[][] => partNames(file).filter((n) => /\/diagrams\/(?:data|drawing)\d*\.xml$/u.test(n)).sort().map((n) => [...partOf(file, n).matchAll(/<a:t>([^<]*)/gu)].map((m) => m[1] ?? ""));
+  const renamed = rewritten(base, SLIDE(1), (xml) => xml.replace("What changes", "What stays"));
+  expect(wordsIn((await joined(base, tar, renamed)).file)).toEqual([["Spring", "Tar the deck", "Autumn"], ["Spring", "Tar the deck", "Autumn"]]);
+  expect(wordsIn((await joined(harbour(), base, rewritten(harbour(), SLIDE(1), (xml) => xml.replace("What changes", "What stays")))).file)).toEqual([["Spring", "Tar the hull", "Autumn"], ["Spring", "Tar the hull", "Autumn"]]);
   const one = await joined(base, tar, paint);
   expect(one.clashes.map((c) => [c.base, c.theirs, c.now, c.stands])).toEqual([["Spring · Tar the hull · Autumn", "Spring · Tar the deck · Autumn", "Spring · Paint the hull · Autumn", "now"]]);
 });

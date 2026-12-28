@@ -157,7 +157,9 @@ export function heldSaid(x: Sheet, p: PieceModel): string {
   return (p.kept?.parts ?? [])
     .map((part) => {
       if (packagePart(doc, part)?.xml == null) return bytesKey(doc, part);
-      return p.kind === "smartart" && !/data\d*\.xml$/u.test(part) ? "" : canon(x.side.spelling(part), x.side.tokens(part).root);
+      const said = p.kind === "smartart" && !/data\d*\.xml$/u.test(part) ? "" : canon(x.side.spelling(part), x.side.tokens(part).root);
+      // By which id a slide leads to a diagram's drawing is no matter.
+      return said.replace(/(dataModelExt [^>]*?\brelId=)[^\s>]*/gu, "$1");
     })
     .sort()
     .join("");

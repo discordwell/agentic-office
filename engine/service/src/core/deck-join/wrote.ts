@@ -7,6 +7,18 @@ import type { SlideDiff } from "../deck-compare/slides.ts";
 import type { BodyDiff, ParaPair } from "../deck-compare/text.ts";
 
 export const wroteInLine = (k: ParaPair): boolean => k.regions.some((r) => r.text.trim() !== "");
+const wordsOf = (text: string): string[] => text.split(/[\s↵]+/u).filter((w) => w !== "");
+const lettersOf = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, "");
+/** Whether a line cut in pieces, or gone into others, has words there that it had not. */
+export function wroteInPieces(whole: readonly string[], pieces: readonly string[]): boolean {
+  if (lettersOf(whole.join("")) === lettersOf(pieces.join(""))) return false;
+  const had = whole.flatMap(wordsOf);
+  return pieces.flatMap(wordsOf).some((w) => {
+    const at = had.indexOf(w);
+    if (at >= 0) had.splice(at, 1);
+    return at < 0;
+  });
+}
 export const wroteInBody = (d: BodyDiff): boolean => d.added.length > 0 || d.pairs.some(wroteInLine);
 export const hasWords = (p: PieceAt): boolean => wordsIn(p.piece).trim() !== "";
 

@@ -8,7 +8,7 @@ import { chartPart } from "../deck-compare/chart.ts";
 import { piecesIn } from "../deck-compare/pair-pieces.ts";
 import { tokensOf, type DeckSide } from "../deck-compare/side.ts";
 import { deckThreads } from "../deck-comments/index.ts";
-import { diagramPoints } from "../deck-diagrams/index.ts";
+import { diagramPoints, drawnLines } from "../deck-diagrams/index.ts";
 import type { ParagraphModel } from "../pml/index.ts";
 import { wordsOf } from "../threeway/index.ts";
 import { packagePart } from "../opc/index.ts";
@@ -49,7 +49,8 @@ function linesOf({ doc, asRead: deck }: DeckSide, same: ReadonlySet<SlideModel>)
       const drawn = chart === null || packagePart(doc, chart)?.xml == null ? null : readChart(tokensOf({ doc }, chart));
       if (drawn !== null)
         for (const text of [drawn.title?.text, ...drawn.axes.map((a) => a.title?.text), ...drawn.series.map((s) => s.name?.text), ...(drawn.series[0]?.categories.points ?? [])]) add(String(text ?? ""), k, "chart", path);
-      if (piece.kind === "smartart") for (const [at, p] of diagramPoints(doc, piece).entries()) add(p.text.replaceAll("\n", " "), k, "diagram", path, at);
+      // What viewers show of a diagram is a drawing beside its data.
+      if (piece.kind === "smartart") for (const [at, text] of [...diagramPoints(doc, piece).map((p) => p.text), ...drawnLines(doc, piece)].entries()) add(text.replaceAll("\n", " "), k, "diagram", path, at);
     }
     for (const [at, p] of (s.notes?.body?.paragraphs ?? []).entries()) add(textOf(p), k, "paragraph", [-1], at);
   }
@@ -123,16 +124,22 @@ export function unaccounted({ base, theirs, now, file, acts, isAnew, whole, clas
     return [...beyond(kept(lines, still), kept(other, there)), ...[...lines.values()].flat().filter((l) => !still(l))];
   };
   // A program that writes a deck anew numbers its slides anew.
-  const [gone, came] = isAnew
+  // Of single changes each is looked at for itself, though another of them gives back what it took.
+  const all = (lines: Lines, of: "base" | "theirs"): Line[] => [...lines.values()].flat().filter((l) => isTold(l, of));
+  const [gone, came] = !whole
+    ? [all(B, "base"), all(T, "theirs")]
+    : isAnew
     ? [beyond(B, T, (l) => isTold(l, "base")), beyond(T, B, (l) => isTold(l, "theirs"))]
     : [without(B, base, ofT, T, theirs, ofB), without(T, theirs, ofB, B, base, ofT)];
   const [did, made] = [more(gone, came), more(beyond(N, F), beyond(F, N))];
   const inFile = new Set([...F.values()].flatMap(([l]) => l?.words ?? []));
   const met = clashes.flatMap((c) => {
     const act = acts.find((x) => x.act === c.act);
-    return ([[B, act?.base], [T, act?.theirs], [N, c.now]] as const).flatMap(([lines, at]) => (at == null ? [] : [...lines.values()].flat().filter((l) => isAt(l, at) || (l.unit === "comment" && c.act.kind === "comment" && l.slide === at.slide))));
+    return ([[B, act?.base], [T, act?.theirs], [N, c.now], ...(c.more ?? []).map((x) => [N, x] as const)] as const).flatMap(([lines, at]) => (at == null ? [] : [...lines.values()].flat().filter((l) => isAt(l, at) || (l.unit === "comment" && c.act.kind === "comment" && l.slide === at.slide))));
   });
-  const clash = new Set(met.flatMap((l) => l.words));
+  const told = new Set(met.flatMap((l) => l.words));
+  // A word cut in two, or made of two, is in the clash with its other half.
+  const clash = { has: (w: string): boolean => told.has(w) || [...told].some((x) => x.startsWith(w) || x.endsWith(w)) };
   // What a clash says that stands is there: the words that this side alone has at that place.
   const unkept = clashes.flatMap((c) => {
     const act = acts.find((x) => x.act === c.act);

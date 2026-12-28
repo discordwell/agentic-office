@@ -2,6 +2,7 @@
 // whole part with all it stands on. A picture the deck has already is used as it is; a layout or master of both is
 // the deck's own, and one it lacks comes along.
 import type { PartName } from "@agentic-office/types";
+import { DRAWN } from "../deck-diagrams/index.ts";
 import { PartPlan } from "../deck-write/parts.ts";
 import { parseContentTypes, type ContentTypes } from "../opc/content-types.ts";
 import { nextPartName } from "../opc/edits.ts";
@@ -110,6 +111,20 @@ export class Carrier {
     return id;
   }
 
+  /** As `leadingTo`, of a diagram's data on the slide `part`: they name the drawing that viewers show by its id among the slide's own. */
+  #diagram(at: PartName, part: PartName, r: Relationship): string | null {
+    const text = r.part === null || this.#known.has(r.part) || this.#carried.has(r.part) ? undefined : packagePart(this.from.doc, r.part)?.xml?.text;
+    const id = text === undefined ? undefined : DRAWN.exec(text)?.[2];
+    const drawing = id === undefined ? undefined : relationshipsOf(this.from.doc, part).find((x) => x.id === id);
+    const own = drawing === undefined ? null : this.leadingTo(at, drawing);
+    if (r.part !== null && text !== undefined && own !== null) {
+      const name = this.nameFor(r.part);
+      this.set(r.part, name);
+      this.copy(r.part, name, text.replace(DRAWN, (_, before: string) => `${before}${own}"`));
+    }
+    return this.leadingTo(at, r);
+  }
+
   /** Markup of `part` as it can stand in `at`: what it names by a relationship is there, and every prefix it uses. */
   markup(xml: string, part: PartName, at: PartName): string {
     const ids = new Set([...xml.matchAll(REL_ID)].map((m) => m[1] ?? ""));
@@ -119,7 +134,7 @@ export class Carrier {
       const lost: string[] = [];
       for (const id of ids) {
         const r = rels.find((x) => x.id === id);
-        const own = r === undefined ? null : this.leadingTo(at, r);
+        const own = r === undefined ? null : relKind(r.type) === "diagramData" ? this.#diagram(at, part, r) : this.leadingTo(at, r);
         if (own !== null) to.set(id, own);
         else if (id !== "") lost.push(id);
       }

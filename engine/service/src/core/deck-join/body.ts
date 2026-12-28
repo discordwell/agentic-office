@@ -11,7 +11,7 @@ import { escapeText } from "../xml/escape.ts";
 import { PARA, RUN } from "../deck-compare/stated.ts";
 import { childNamed, elAt, isBare, withKeys, writeEl, type PartEdit } from "./edit.ts";
 import { behindOwn, isInPlace, orderIn, type Merge } from "./merge.ts";
-import { wroteInLine } from "./wrote.ts";
+import { wroteInLine, wroteInPieces } from "./wrote.ts";
 import { keysOf, mergedParagraphs, wantedKeys, type RowDiff, type Rows } from "./words.ts";
 
 /** Which act each difference of a body is part of: its own, or in a table's cell the cell's. */
@@ -77,8 +77,9 @@ function groupsOf(t: BodyDiff, n: BodyDiff | null): Group[] {
   const inOther = (d: BodyDiff, base: readonly number[]): { readonly some: readonly number[]; readonly touched: boolean } | null => {
     const [pairs, cuts] = [d.pairs.filter((k) => base.includes(k.a)), d.cuts.filter((c) => c.a.some((x) => base.includes(x)))];
     const some = [...new Set([...pairs.map((k) => k.b), ...cuts.flatMap((c) => c.b)])].sort((x, y) => x - y);
-    const isWhole = base.every((x) => pairs.some((k) => k.a === x) || cuts.some((c) => c.a.includes(x)));
-    return isWhole && isRow(some) && !pairs.some((k) => k.moved) ? { some, touched: cuts.length > 0 || pairs.some(isTouched) } : null;
+    // A line that is gone from a side is no words of its row.
+    const isGone = base.some((x) => d.gone.includes(x));
+    return isRow(some) && !pairs.some((k) => k.moved) ? { some, touched: isGone || cuts.length > 0 || pairs.some(isTouched) } : null;
   };
   return spans.flatMap((base): Group[] => {
     const [theirs, now] = [inOther(t, base), inOther(n, base)];
@@ -125,8 +126,40 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
   /** Lines of either side that a group has, which are done with it. */
   const [ofTheirs, ofBase, ofNow] = [new Set<number>(), new Set<number>(), new Set<number>()];
   /** By the first paragraph of now of a group, how many it is now, and which of theirs those are. */
-  const grouped = new Map<number, { readonly count: number; readonly theirs: readonly number[] }>();
+  const grouped = new Map<number, { readonly count: number; readonly theirs: readonly number[]; readonly now: readonly number[] }>();
+  /** Pieces of now that went with the line they are of. */
+  const goneOf: number[] = [];
+  /** The lines of now that a line of the base is there: its pieces, where it was cut. */
+  const piecesOf = (a: number): readonly number[] => n?.cuts.find((c) => c.a.length === 1 && c.a[0] === a)?.b ?? [];
+  const done = (...some: readonly (readonly [Set<number>, readonly number[]])[]): void => {
+    for (const [set, ks] of some) for (const k of ks) set.add(k);
+  };
+  // A line that one side cut and the other took out comes or goes with all its pieces.
+  for (const { a, b } of t.cuts) {
+    if (!a.every((x) => nowOf(x) === null) || (n?.cuts ?? []).some((c) => c.a.some((x) => a.includes(x)))) continue;
+    const asked = [...t.pairs.filter((k) => a.includes(k.a)).map((k) => acts.pair(k, "text")), ...b.map((x) => (back.has(x) ? null : acts.added(x))), ...a.map((x) => (t.gone.includes(x) ? acts.gone(x) : null))].filter((x) => x !== null);
+    // Now may have them, as when this join was made before.
+    const isThere = b.every((x) => (n?.added ?? []).some((z) => wordsAt(now, z) === wordsAt(theirs, x)));
+    const wrote = wroteInPieces(a.map((x) => wordsAt(base, x)), b.map((x) => wordsAt(theirs, x)));
+    done([ofTheirs, b], [ofBase, a]);
+    if (!isThere && asked.length > 0 && asked.map((act) => m.clash(act, null, wrote ? "theirs" : null)).includes(true)) for (const x of b) put(x, paragraphOf(m, theirs, now, x, null));
+  }
+  for (const a of t.gone) {
+    const [act, pieces] = [acts.gone(a), piecesOf(a)];
+    if (act === null || pieces.length === 0 || t.cuts.some((c) => c.a.includes(a))) continue;
+    const wrote = wroteInPieces([wordsAt(base, a)], pieces.map((x) => wordsAt(now, x)));
+    done([ofBase, [a]], [ofNow, pieces]);
+    if (!m.clash(act, at(pieces[0] ?? 0), wrote ? "now" : null, { more: pieces.slice(1).map(at) })) continue;
+    for (const x of pieces) {
+      if (left > 1) e.cut(el(x));
+      else e.replace(el(x), "<a:p/>");
+      left--;
+    }
+    cut.add(a);
+    goneOf.push(...pieces);
+  }
   for (const g of groupsOf(t, n)) {
+    if (g.base.some((x) => ofBase.has(x))) continue;
     const [pairsT, pairsN] = [t.pairs.filter((k) => g.base.includes(k.a)), (n?.pairs ?? []).filter((k) => g.base.includes(k.a))];
     const texts = [
       ...pairsT.filter((k) => k.regions.length > 0).map((k) => ({ act: acts.pair(k, "text"), base: k.a, theirs: k.b })),
@@ -143,7 +176,9 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     const props: Rows["props"] = new Map(
       pairsT.flatMap((k) => {
         const mine = pairsN.find((x) => x.a === k.a);
-        return mine === undefined ? [] : [[mine.b, { theirs: k.b, keys: wantedKeys(m, acts.pair(k, "format"), k.props, mine.props, at(mine.b)) }] as const];
+        if (mine === undefined) return [];
+        const keys = wantedKeys(m, acts.pair(k, "format"), k.props, mine.props, at(mine.b));
+        return [mine.b, ...piecesOf(k.a).slice(1)].map((z) => [z, { theirs: k.b, keys }] as const);
       }),
     );
     const look = (a: number): Act | null => acts.pair(pairsT.find((k) => k.a === a) ?? (pairsT[0] as ParaPair), "format");
@@ -153,9 +188,9 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
       for (const z of g.now.slice(1)) e.cut(el(z));
     }
     const count = made?.length ?? g.now.length;
-    grouped.set(g.now[0] ?? 0, { count, theirs: g.theirs });
+    grouped.set(g.now[0] ?? 0, { count, theirs: g.theirs, now: g.now });
     left += count - g.now.length - t.added.filter((b) => g.theirs.includes(b)).length;
-    for (const [some, own_] of [[g.theirs, ofTheirs], [g.base, ofBase], [g.now, ofNow]] as const) for (const x of some) own_.add(x);
+    done([ofTheirs, g.theirs], [ofBase, g.base], [ofNow, g.now]);
   }
 
   for (const k of t.pairs) {
@@ -223,7 +258,10 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     const [act, to] = [acts.pair(k, "moved"), nowOf(k.a)];
     if (act === null || to === null || (own.get(k.a)?.moved === true && !m.clash(act, at(to)))) continue;
     cut.add(k.a);
-    const xml = e.cut(el(to));
+    // A line that now cut goes there in all its pieces.
+    const all = [to, ...piecesOf(k.a).slice(1)];
+    goneOf.push(...all.slice(1));
+    const xml = all.map((x) => e.cut(el(x))).join("");
     placed.push({ b: k.b, set: () => put(k.b, xml) });
   }
   for (const b of t.added) {
@@ -242,7 +280,8 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
   }
   for (const p of placed.sort((x, y) => x.b - y.b)) p.set();
   const stands = new Map<number, number>();
-  const gone = new Set([...cut].map(nowOf));
+  const gone = new Set([...[...cut].map(nowOf), ...goneOf]);
+  const inGroup = new Set([...grouped.values()].flatMap((g) => g.now.slice(1)));
   const theirsOf = new Map(
     t.pairs.flatMap((k) => {
       const to = nowOf(k.a);
@@ -255,7 +294,7 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     if (group !== undefined) {
       for (const [i, b] of group.theirs.entries()) stands.set(b, count + Math.min(i, group.count - 1));
       count += group.count;
-    } else if (k >= 0 && !gone.has(k) && !ofNow.has(k)) {
+    } else if (k >= 0 && !gone.has(k) && !inGroup.has(k)) {
       const b = theirsOf.get(k);
       if (b !== undefined) stands.set(b, count);
       count++;
