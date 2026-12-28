@@ -361,12 +361,15 @@ class Story {
   private apart(pair: Pair, own: number): Pair[] {
     const { was, now } = pair;
     if (was === null || now === null || own < 0 || pair.same || !isBlock(this.j, now)) return [pair];
-    const id = attr(this.c, was, "w14", "paraId");
     const [old, text] = [wordsOf(this.c, was), wordsOf(this.j, now)];
-    if ((id !== undefined && id === attr(this.j, now, "w14", "paraId")) || old === text) return [pair];
+    if (old === text) return [pair];
     const words = this.wordsIn(now);
-    // One that is like the line in whose row it stands is that one, changed; what stands in an empty line is typed there.
-    const ways: readonly LineBy[] = old.trim() === "" || alike(old, text) >= 0.5 ? SURE : [...SURE, "likeness"];
+    const id = attr(this.c, was, "w14", "paraId");
+    // One that is like the line in whose row it stands is that one, changed; a join can give it the id of that line too.
+    const like = alike(old, text) >= 0.5;
+    const isItsId = id !== undefined && id === attr(this.j, now, "w14", "paraId");
+    // What stands in an empty line is typed there.
+    const ways: readonly LineBy[] = isItsId ? (like ? [] : ["words"]) : like || old.trim() === "" ? SURE : [...SURE, "likeness"];
     const spot = words.every(isBlankKey) ? undefined : this.spots.find((s) => itemAt(s, words, null, ways) >= 0);
     if (spot === undefined) return [pair];
     const [goes, comes] = [{ was, now: null, same: false }, { was: null, now, same: false }];
