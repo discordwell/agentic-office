@@ -259,3 +259,15 @@ test("a series put before the others leaves each its own number and colour", asy
   const series = [...(partsOf(done.file).get("/ppt/charts/chart1.xml") ?? "").matchAll(/<c:ser>.*?<\/c:ser>/gsu)].map(([x]) => [/<c:idx val="(\d+)"/u.exec(x)?.[1], /<a:schemeClr val="(\w+)"/u.exec(x)?.[1]]);
   expect([series.length, new Set(series.map(([idx]) => idx)).size, new Set(series.map(([, colour]) => colour)).size]).toEqual([3, 3, 3]);
 });
+
+test("each change names its own edit where several name one row, one box or one table", async () => {
+  const file = harbour();
+  const [gig, yawl, head, source] = [await lineWith(file, "Gig"), await lineWith(file, "Yawl"), await lineWith(file, "Boat | 2026"), await lineWith(file, "Counted at")];
+  const cell = (row: DeckLine, k: number): string => row.cells?.[k]?.cell ?? "";
+  const told = async (edits: readonly DeckEdit[]): Promise<unknown[]> => (await changed(file, edits)).changes.map((c) => [c.kind, c.now?.split("\n")[0] ?? c.was, c.edit]);
+  expect(await told([{ cell: cell(gig, 1), value: "121" }, { cell: cell(gig, 2), value: "125" }])).toEqual([["text", "121", 0], ["text", "125", 1]]);
+  expect(await told([{ cell: cell(gig, 1), value: "121" }, { removeColumn: cell(head, 2) }])).toEqual([["text", "121", 0], ["removed", "| 2027 | 124 | 185 |", 1]]);
+  expect(await told([{ remove: yawl.line }, { after: head.line, text: "| Skiff | 90 | 95 |" }])).toEqual([["added", "| Skiff | 90 | 95 |", 1], ["removed", "| Yawl | 180 | 185 |", 0]]);
+  expect((await told([{ line: source.line, words: "By hand" }, { line: source.line, box: [10, 400, 200, 30] }])).map((c) => (c as unknown[])[2])).toEqual([1, 0]);
+  expect(await told([{ remove: source.line }, { after: (await reading(file)).facts.slides[2]?.line ?? "", text: "text box · x 1.00 y 1.60 w 4.00 h 0.40: In May" }])).toEqual([["added", "text box · x 1.00 y 1.60 w 4.00 h 0.40: In May", 1], ["removed", expect.stringContaining("Counted at"), 0]]);
+});

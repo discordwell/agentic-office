@@ -74,8 +74,11 @@ function alike(x: Traits, y: Traits, sameIds: boolean): number {
     n += a.placeholder.type === b.placeholder.type && a.placeholder.idx === b.placeholder.idx ? 3 : masterType(a.placeholder.type) === masterType(b.placeholder.type) ? 2 : -1;
   else if (a.placeholder !== null || b.placeholder !== null) n -= sameIds ? 1.5 : 0.5;
   if (x.element !== "shape") n += 1;
-  if (x.words.size > 0 && y.words.size > 0) n += 4 * similarity(x.words, y.words);
-  else if (x.words.size === 0 && y.words.size === 0) n += 0.5;
+  const shared = x.words.size > 0 && y.words.size > 0 ? similarity(x.words, y.words) : null;
+  if (shared !== null) n += 4 * shared;
+  // A new box may be given the id of one that is gone: with another name and other words it is that one no more.
+  if (shared === 0 && a.name !== b.name) n -= 1.5;
+  if (x.words.size === 0 && y.words.size === 0) n += 0.5;
   if (x.image !== null && y.image !== null) n += x.image === y.image ? 3 : 0;
   if (a.geometry === b.geometry && a.geometry !== null) n += 0.5;
   if ((x.at.parent === null) === (y.at.parent === null)) n += 0.25;

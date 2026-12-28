@@ -4,9 +4,8 @@ import { packagePart } from "@agentic-office/service/core";
 import { actsOf, compareDecks, notesOf, type Act, type Acts, type DeckDiff, type Place } from "@agentic-office/service/core/deck-compare";
 import { withIds } from "../change-id.ts";
 import type { Note, Refused } from "../types.ts";
-import { paired } from "../deck/align.ts";
-import type { Written } from "../deck/edits.ts";
 import type { Laid } from "../deck/lines.ts";
+import { editsIn, type Asked } from "./edit-of.ts";
 import { openedDeck, type DeckFile } from "./open.ts";
 import { lineAt, lineBefore, NOWHERE, sideIn, type Line, type Side } from "./places.ts";
 import type { DeckChange, DeckCompared } from "../deck/types.ts";
@@ -21,7 +20,7 @@ export interface Difference {
   /** Each act as it is told, but for its place in the list. */
   readonly told: ReadonlyMap<Act, Told>;
 }
-interface Told {
+export interface Told {
   readonly id: string;
   readonly was: Line;
   readonly now: Line;
@@ -79,8 +78,8 @@ function byOrder(x: readonly number[], y: readonly number[]): number {
   return 0;
 }
 
-/** The changes in the order of the newer file. `asked`: the edits that made it, by line. */
-export function changesOf({ old, now, diff, acts, told, turned }: Difference, asked: Written | null = null): DeckChange[] {
+/** The changes in the order of the newer file. `asked`: the edits that made it. */
+export function changesOf({ old, now, diff, acts, told, turned }: Difference, asked: Asked | null = null): DeckChange[] {
   const pairs = new Map([...diff.slidePairs].map(([i, j]): [number, number] => (turned ? [j, i] : [i, j])));
   const slideNow = (gone: number): number => {
     for (let k = gone; k >= 0; k--) if (pairs.has(k)) return (pairs.get(k) ?? 0) + 0.5;
@@ -95,7 +94,7 @@ export function changesOf({ old, now, diff, acts, told, turned }: Difference, as
     const kind = !isWhole(act) ? act.kind : to === null ? "removed" : "added";
     const what = act.what?.[turned ? 1 : 0];
     const here = to === null ? said.was : said.now;
-    const edit = editOf?.(said, to === null);
+    const edit = editOf?.(kind, from, said, to === null);
     const change: DeckChange = {
       id: said.id,
       kind,
@@ -118,46 +117,6 @@ export function changesOf({ old, now, diff, acts, told, turned }: Difference, as
     return [{ change, order: orderOf(at, to === null ? null : at, slideNow) }];
   });
   return made.sort((x, y) => byOrder(x.order, y.order)).map((m) => m.change);
-}
-
-/** The edit that a change of `now` comes from; undefined for one that followed from another. */
-function editsIn(now: Side, asked: Written): (told: Told, isGone: boolean) => number | undefined {
-  const of = attributed(now, asked);
-  const first = (laid: readonly Laid[], edit: (l: Laid) => number | undefined): number | undefined => {
-    for (const l of laid) {
-      const k = edit(l);
-      if (k !== undefined) return k;
-    }
-    return undefined;
-  };
-  return ({ was, now: is }, isGone) => (isGone ? first(was.laid, (l) => takenBy(l, asked)) : first(is.laid, of));
-}
-
-/** The edit that took a line out: the one that names it, one like it beside it, or what it stands under. */
-function takenBy(l: Laid, { gone, named }: Written): number | undefined {
-  const like = [...gone].find(([w]) => w.under === l.under && w.text === l.text && w.slideId === l.slideId);
-  const holder = [...named].find(([, n]) => n.slideId === l.slideId && (n.line === l.under || (l.kind === "row" && n.under === l.under)));
-  return gone.get(l) ?? like?.[1] ?? holder?.[0];
-}
-
-/** What of a line stays when a save lays it out anew: its words, without its names and places. */
-const words = (text: string): string => text.replace(/\{[a-z0-9]+\} ?/gu, "").replace(/ · x \S+ y \S+ w \S+ h \S+/u, "").replace(/^# slide \d+/u, "# slide").trim();
-
-/** The edit each line of the file given back comes from: the files written, in their order, are its slides. */
-function attributed(now: Side, asked: Written): (l: Laid) => number | undefined {
-  const out = new Map<Laid, number>();
-  const files = [...asked.from.keys()].filter((f) => f.startsWith("slides/")).sort();
-  files.forEach((f, i) => {
-    const from = asked.from.get(f) ?? [];
-    if (!from.some((e) => e !== undefined)) return;
-    const own = now.lines(i);
-    const texts = (asked.files.get(f) ?? "").replace(/\n$/u, "").split("\n").map(words);
-    paired(texts, own.map((l) => words(l.text))).forEach((k, j) => {
-      const [edit, l] = [k === null ? undefined : from[k], own[j]];
-      if (edit !== undefined && l !== undefined) out.set(l, edit);
-    });
-  });
-  return (l) => out.get(l);
 }
 
 /** At most this many new numbers are named, and the rest counted. */

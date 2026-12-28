@@ -50,7 +50,7 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
       const after = openedDeck(outcome.file);
       if (!after.ok) return { ok: false, refused: [{ edit: null, code: "check_failed", said: faultSaid(after.refused.said) }] };
       const did = differenceOf(before, sideIn(after.file));
-      const changes = changesOf(did, asked);
+      const changes = changesOf(did, { edits: left, written: asked });
       const broken = isSigned(opened.file.side.doc) ? [SIGNATURE_BROKEN] : [];
       return { ok: true, format: "deck", file: outcome.file, changes, notes: [...notes, ...idle(left, changes), ...notesFor(did), ...broken], refused };
     }

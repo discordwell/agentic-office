@@ -1,6 +1,6 @@
 // Two tables compared: their rows and columns paired by the ids PowerPoint gives them where both have them, else by
 // their words, then the cells both have, their words and looks, and the widths and heights.
-import { align, type Item } from "../compare/align.ts";
+import { align, bagOf, similarity, type Item } from "../compare/align.ts";
 import { plainText } from "../pieces/text.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 import { A, attr, descendants, kid, kids } from "../pml/xml.ts";
@@ -65,6 +65,8 @@ function idsOf(x: TableAt, axis: "col" | "row"): string[] | null {
 
 const lineItem = (words: string, index: number): Item => ({ index, anchor: null, cls: "text", nested: false, text: words, key: words, row: -1, column: -1 });
 
+/** What stands between the cells of a line's words. */
+const BETWEEN = " ⇥ ";
 /** Lines whose words stand once in both first, wherever they stand; then equal ones, each at its own place or in order; then those alike in what is between. */
 function byWords(p: readonly string[], q: readonly string[]): Map<number, number> {
   const pairs = new Map<number, number>();
@@ -81,7 +83,13 @@ function byWords(p: readonly string[], q: readonly string[]): Map<number, number
     if (j >= 0) take(i, j);
   });
   const [as, bs] = [p.map((_, k) => k).filter((k) => !pairs.has(k)), q.map((_, k) => k).filter((k) => !taken.has(k))];
-  for (const [i, j] of align(as.map((k, n) => lineItem(p[k] ?? "", n)), bs.map((k, n) => lineItem(q[k] ?? "", n)), false)) take(as[i] ?? 0, bs[j] ?? 0);
+  // One that says something else altogether is the same line only between the same two.
+  const stands = (i: number, j: number): boolean => (i === 0 ? j === 0 : pairs.get(i - 1) === j - 1) && (i === p.length - 1 ? j === q.length - 1 : pairs.get(i + 1) === j + 1);
+  for (const [n, m] of align(as.map((k, x) => lineItem(p[k] ?? "", x)), bs.map((k, x) => lineItem(q[k] ?? "", x)), false)) {
+    const [i, j] = [as[n] ?? 0, bs[m] ?? 0];
+    const bag = (line: string | undefined): ReturnType<typeof bagOf> => bagOf((line ?? "").replaceAll(BETWEEN, " "));
+    if (similarity(bag(p[i]), bag(q[j])) > 0 || stands(i, j)) take(i, j);
+  }
   if (as.length === bs.length && as.every((k, n) => k === bs[n])) for (const k of as) if (!pairs.has(k) && !taken.has(k)) take(k, k);
   return pairs;
 }
@@ -124,8 +132,8 @@ function withLike(x: TableAt, y: TableAt, axis: "col" | "row", own: Lines, other
 function linesOf(x: TableAt, y: TableAt, axis: "col" | "row"): Lines {
   const words = ({ table }: TableAt): string[] =>
     axis === "row"
-      ? table.rows.map((r, i) => r.cells.map((_, c) => cellWords(table, i, c)).join(" ⇥ "))
-      : table.cols.map((_, c) => table.rows.map((_r, i) => cellWords(table, i, c)).join(" ⇥ "));
+      ? table.rows.map((r, i) => r.cells.map((_, c) => cellWords(table, i, c)).join(BETWEEN))
+      : table.cols.map((_, c) => table.rows.map((_r, i) => cellWords(table, i, c)).join(BETWEEN));
   const [p, q] = [words(x), words(y)];
   const pairs = pairLines(p, q, idsOf(x, axis), idsOf(y, axis));
   const taken = new Set(pairs.values());
