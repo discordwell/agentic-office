@@ -44,6 +44,7 @@ export {
   cellDeletion,
   bolded,
   cellInsertion,
+  withControl,
   cellMerge,
   MARK_ITEMS,
   rowDeletion,

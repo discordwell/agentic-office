@@ -4,7 +4,7 @@
 // w:cellMerge. The row and cell edits of core/ops call these.
 import type { RowHeight, TurnStamp } from "@agentic-office/types";
 import type { Named } from "../../wml/index.ts";
-import { child, children } from "../../wml/index.ts";
+import { child, children, partsOf } from "../../wml/index.ts";
 import { attr } from "../../wml/names.ts";
 import { elementRange, escapeAttribute, TOKEN, type XmlSplice } from "../../xml/index.ts";
 import { withCopies, type FieldCopy } from "../../ops/field-copy.ts";
@@ -246,7 +246,7 @@ export function rowInsertion(
   opts: RowOptions = {},
 ): XmlSplice | null {
   const shape = opts.like ?? tr;
-  const theirs = children(n, shape).filter((c) => n.name[c] === "w:tc");
+  const theirs = partsOf(n, shape, "w:tc");
   const cells = opts.from === undefined ? theirs : opts.from.flatMap((k) => theirs[k] ?? []);
   if (cells.length !== texts.length) return null;
   const w = wAt(n.t, tr);
@@ -326,6 +326,21 @@ export function rowDeletion(n: Named, tr: number, ids: RevisionIds, stamp: TurnS
  * A new cell beside cell `tc`, shaped like it and holding `text`, marked inserted. `props`: the new cell's properties
  * as markup, in place of `tc`'s (a column's cell: one grid column, no merge).
  */
+/**
+ * The content control round cell or row `el` that ends with it on this side, or on `both` holds it alone, which goes
+ * where it goes and beside which another stands; `el` itself where none does.
+ */
+export function withControl(n: Named, el: number, side: "before" | "after" | "both"): number {
+  let at = el;
+  for (let up = n.t.parent[at] ?? -1; n.name[up] === "w:sdtContent"; up = n.t.parent[at] ?? -1) {
+    const inside = children(n, up);
+    const [first, last] = [inside[0] === at, inside.at(-1) === at];
+    if (side === "before" ? !first : side === "after" ? !last : !first || !last) return at;
+    at = n.t.parent[up] ?? at;
+  }
+  return at;
+}
+
 export function cellInsertion(
   n: Named,
   tc: number,
@@ -342,7 +357,8 @@ export function cellInsertion(
   const mark = `<${w.el("cellIns")}${w.revision(ids.next(), stamp)}/>`;
   const own = props ?? cellProps(n, tc);
   const cell = newCell(n, tc, own, mark, text, ids, stamp, pieces, look, copies);
-  const at = where === "before" ? (n.t.start[tc] ?? 0) : elementRange(n.t, tc).to;
+  const beside = elementRange(n.t, withControl(n, tc, where));
+  const at = where === "before" ? beside.from : beside.to;
   return { from: at, to: at, text: cell };
 }
 

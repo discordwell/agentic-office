@@ -119,7 +119,7 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     const refuse = (code: string, said: string): void => void refused.push({ edit, code, said });
     const e = askedBy(given);
     if (e === null)
-      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { find, text }, { remove }, { move, after }, { accept }, { reject }, { comment, text, on, nth }, { answer, text }, { settle }, { reopen }, { reword, text }, { uncomment } and { field, value }.");
+      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { find, text }, { remove }, { move, after }, { accept }, { reject }, { comment, text, on, nth }, { answer, text }, { settle }, { reopen }, { reword, text }, { uncomment }, { field, value }, { columnAfter, column, values } and { removeColumn, column }.");
     if (e.k === "find") {
       const r = replacedBy(layout, edit, e);
       if ("code" in r) return void refused.push({ edit, ...r });

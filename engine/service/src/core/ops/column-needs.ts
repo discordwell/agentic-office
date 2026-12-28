@@ -7,7 +7,7 @@ import { fallbackMetrics, packMetrics, parted, widestWord } from "../fit/index.t
 import type { Break, Glyph } from "../fit/measure.ts";
 import { NO_PROPS, type CellSides, type RunProps } from "../styles/index.ts";
 import { child, sideMargin, type Named, type Piece, type WBlock } from "../wml/index.ts";
-import { columnSlot } from "./table-column.ts";
+import { columnSlot, isCell } from "./table-column.ts";
 import { shownRows, type GridRow, type GridSlot, type TableTarget } from "./table-grid.ts";
 import type { ColumnNeed } from "./table-widths.ts";
 
@@ -143,6 +143,7 @@ export function columnNeeds(
   at: number,
   columns: readonly (readonly string[])[],
   marks: readonly (readonly (readonly MarkSpan[])[] | undefined)[] = [],
+  leaves: readonly boolean[] = [],
 ): ColumnNeed[] {
   const count = columns.length;
   const tbl = t.grid.w.at;
@@ -162,8 +163,8 @@ export function columnNeeds(
       const k = s.column >= at ? s.column - 1 + count : s.column - 1;
       if (s.span === 1) take(k, blocksChars(s.w.blocks), sideMargins(n, tbl, s.w.at));
     }
-    const slot = columnSlot(row, at);
-    if (slot === null || slot.k === "widen") return;
+    const slot = columnSlot(row, at, leaves[r]);
+    if (!isCell(slot) || slot.k === "widen") return;
     const props = rowProps(row, slot.cell);
     const side = sideMargins(n, tbl, slot.cell.w.at);
     columns.forEach((texts, j) =>

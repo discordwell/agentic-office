@@ -56,14 +56,16 @@ export interface Sized extends Placed {
 
 /**
  * Each placed cell's width in the unit row `cells` used before the edit (old cells, the ones the edit deletes
- * included): its share, by the grid widths it covers in `grid`, of the row's sum. With no one fixed unit, an old cell
- * keeps its width and a new one takes its grid width in dxa.
+ * included): its share, by the grid widths it covers in `grid`, of the row's sum, which grows or shrinks with what the
+ * row covers of the table where it leaves columns out (`old`: the grid's widths before). With no one fixed unit, an old
+ * cell keeps its width and a new one takes its grid width in dxa.
  */
 export function sized(
   n: Named,
   cells: readonly GridSlot[],
   placed: readonly Placed[],
   grid: readonly number[],
+  old?: readonly number[],
 ): Sized[] {
   const covered = placed.map((p) => sum(grid.slice(p.first - 1, p.first - 1 + p.span)));
   const row = rowWidth(
@@ -75,7 +77,8 @@ export function sized(
       ...p,
       width: p.old === null ? { unit: "dxa", value: covered[k] ?? 0 } : null,
     }));
-  const widths = shares(covered, row.value);
+  const had = old === undefined ? 0 : sum(cells.map((s) => sum(old.slice(s.column - 1, s.column - 1 + s.span))));
+  const widths = shares(covered, had === 0 ? row.value : Math.round((row.value * sum(covered)) / had));
   return placed.map((p, k) => ({ ...p, width: { unit: row.unit, value: widths[k] ?? 0 } }));
 }
 

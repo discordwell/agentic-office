@@ -6,7 +6,7 @@
 import { NOT_COPIED_LOOK, type CellLook, type RunItem } from "../revisions/write/index.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { styledProps, type StyleSheet } from "../styles/index.ts";
-import { child, children, wVal, type Named, type WPara } from "../wml/index.ts";
+import { child, children, partsOf, wVal, type Named, type WPara } from "../wml/index.ts";
 import { toggleOn } from "../wml/names.ts";
 import { elementRange, TOKEN } from "../xml/index.ts";
 import type { GridRow, GridSlot } from "./table-grid.ts";
@@ -86,8 +86,7 @@ export function cellLooks(
     return !HEAD_RUN.has(name) && name !== "w:shd";
   };
   const keepNext = `<${wAt(n.t, tr).el("keepNext")}/>`;
-  return children(n, tr)
-    .filter((c) => n.name[c] === "w:tc")
+  return partsOf(n, tr, "w:tc")
     .map((tc) => {
       const p = children(n, tc).find((c) => n.name[c] === "w:p");
       const pPr = p === undefined ? -1 : child(n, p, "w:pPr");

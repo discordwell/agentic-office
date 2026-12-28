@@ -1,7 +1,7 @@
 // Cells merged across columns as a new row and new columns make them (NewBlock.covered): each new cell's columns, its
 // width of the row's, and where a row's old and new cells stand after new columns.
 import { rowWidth, type Named } from "../wml/index.ts";
-import type { ColumnSlot } from "./table-column.ts";
+import { isCell, type ColumnSlot } from "./table-column.ts";
 import { shares } from "./table-fit.ts";
 import type { GridRow } from "./table-grid.ts";
 import type { ColumnsPlan } from "./table-insert.ts";
@@ -43,12 +43,13 @@ export function placedAfter(
   own: ReturnType<typeof ownColumns>,
 ): Placed[] {
   const count = plan.columns.length;
+  const cell = isCell(slot) ? slot.cell : null;
   const more = slot.k === "widen" ? count : slot.k === "after" ? (own[0]?.j ?? count) : 0;
   const old = row.cells.map((s): Placed => {
-    if (more > 0 && s === slot.cell) return { old: s, first: s.column, span: s.span + more };
+    if (more > 0 && s === cell) return { old: s, first: s.column, span: s.span + more };
     return { old: s, first: s.column >= plan.at ? s.column + count : s.column, span: s.span };
   });
-  if (slot.k === "widen") return old;
+  if (slot.k === "widen" || cell === null) return old;
   const fresh = own.map(({ j, span }): Placed => ({ old: null, first: plan.at + j, span }));
   return [...old, ...fresh].sort((a, b) => a.first - b.first);
 }

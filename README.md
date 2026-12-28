@@ -235,7 +235,10 @@ change, read the new file.
 An edit of the text is one of `{ line, text }`, `{ after: line, text }`, `{ find, text }`, `{ remove: line }`,
 `{ move: line, after: line }`, `{ accept: id }` and `{ reject: id }`; the ids are those of the pending changes. `move` puts a paragraph, an item, a row or a
 whole table after another line, with its comments and fields and with the words another edit gives it, and `after: null`
-puts it first; it is one change of the kind `moved`, which one `reject` takes back. The answer lists each change with the line before and after it, the ids of its
+puts it first; it is one change of the kind `moved`, which one `reject` takes back. A table whose
+rows differ in length or have joined cells takes a column by its number: `{ columnAfter: line, column: 2, values }` puts one
+after the second, with the words of each row's new cell, or null for a row that takes none, and
+`{ removeColumn: line, column: 2 }` takes the second out; a cell joined over that place grows or shrinks. The answer lists each change with the line before and after it, the ids of its
 revisions in the file, and which edit asked for it. The last one above follows from the others: the clause it names has
 the number 4 now. Word tracks no change of a link's address, a tick or an alt text: a note, `not_tracked`, says where a
 `reject` leaves one as it was written.

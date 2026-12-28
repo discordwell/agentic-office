@@ -370,6 +370,14 @@ export type WordEdit =
   | { readonly reopen: string }
   /** Other words for a comment or an answer of the call's own author. */
   | { readonly reword: string; readonly text: string }
+  /**
+   * A new column of the table of this line, its own or one of its rows: right after the `column`th, from 0 for the first
+   * place, as a row's line counts them, a ⟨merged⟩ cell among them. `values`: for each row from the top the plain words
+   * of its cell; null for a row that takes none, as one whose joined cell reaches over that place and grows with it.
+   */
+  | { readonly columnAfter: string; readonly column: number; readonly values: readonly (string | null)[] }
+  /** The `column`th column goes, from 1; a joined cell that reaches over it gets narrower. */
+  | { readonly removeColumn: string; readonly column: number }
   /** The comment goes with its answers, or the answer alone. */
   | { readonly uncomment: string }
   /**

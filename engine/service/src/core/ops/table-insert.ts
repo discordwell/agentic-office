@@ -7,7 +7,7 @@ import { gridWidths, type WDoc } from "../wml/index.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
 import { anchorAtPath, placeBefore, type Place } from "./place.ts";
 import { columnProblem, columnTexts, coveredProblem } from "./table-column.ts";
-import { shownRows, tableTarget, type GridRow, type TableTarget } from "./table-grid.ts";
+import { amongColumns, shownRows, tableTarget, type GridRow, type TableTarget } from "./table-grid.ts";
 import { COLUMN_INSERT_LEAVES, pendingIn, ROW_COPY_LEAVES, shapesIn, spanOf } from "./table-guard.ts";
 import type { Definition } from "../styles/define.ts";
 import { lookOf } from "./table-look.ts";
@@ -53,6 +53,8 @@ export interface ColumnsPlan extends Base {
   readonly covered?: readonly (readonly boolean[] | undefined)[];
   /** Each new column's cells merged down it (NewBlock.merges), by row from the top. */
   readonly merges?: readonly NewBlock["merges"][];
+  /** The rows that take no cell where they can be without (NewBlock.leaves), by row from the top. */
+  readonly leaves?: readonly boolean[];
   /** The grid's widths after the edit, the new columns' among them (table-widths.ts). */
   readonly grid: readonly number[];
 }
@@ -209,8 +211,10 @@ function resolveColumns(
   id: OpId,
   t: Target,
 ): Found<ColumnsPlan> {
-  const tt = tableTarget(c, t);
-  if (!tt.ok) return tt;
+  const own = tableTarget(c, t);
+  if (!own.ok) return own;
+  const tt = { value: amongColumns(own.value) };
+  const leaves = op.blocks[0]?.leaves;
   const cell = tt.value.cell;
   if (cell === null) return refuse(issue(`ops[${index}].anchor`, "no cell", "a cell anchor"));
   const at = op.where === "after" ? cell.column + cell.span : cell.column;
@@ -220,7 +224,7 @@ function resolveColumns(
   const covered = op.blocks.map((b) => b.covered);
   for (const [k, b] of op.blocks.entries()) {
     const path = `ops[${index}].blocks[${k}]`;
-    const texts = columnTexts(tt.value, at, b.cells ?? [], `${path}.cells`);
+    const texts = columnTexts(tt.value, at, b.cells ?? [], `${path}.cells`, leaves);
     if (!texts.ok) return texts;
     const no = coveredProblem(tt.value, at, k, b, path);
     if (no !== null) return refuse(no);
@@ -248,7 +252,8 @@ function resolveColumns(
     looks,
     ...(covered.some((x) => x !== undefined) ? { covered } : {}),
     ...(op.blocks.some((b) => b.merges !== undefined) ? { merges: op.blocks.map((b) => b.merges) } : {}),
-    grid: newGrid(c, tt.value, at, columns, marks),
+    ...(leaves === undefined ? {} : { leaves }),
+    grid: newGrid(c, tt.value, at, columns, marks, leaves),
     ...copied.value,
   });
 }
@@ -260,10 +265,11 @@ function newGrid(
   at: number,
   columns: readonly (readonly string[])[],
   marks: readonly (readonly (readonly MarkSpan[])[] | undefined)[],
+  leaves?: readonly boolean[],
 ): number[] {
   const old = widthsOf(c.wdoc, t);
   const n = c.wdoc.stories.find((s) => s.part === t.target.story.story.part)?.named;
-  return n === undefined ? old : gridWithColumns(old, columnNeeds(n, t, old, at, columns, marks));
+  return n === undefined ? old : gridWithColumns(old, columnNeeds(n, t, old, at, columns, marks, leaves));
 }
 
 /** The widths of a table's grid columns, from its w:tblGrid. */

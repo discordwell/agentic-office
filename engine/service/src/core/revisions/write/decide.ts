@@ -4,10 +4,11 @@
 // A rejected property change and a cell merge rewrite their properties element, each in a later pass (restore.ts).
 import type { ReviewDecision } from "@agentic-office/contracts";
 import type { Named } from "../../wml/index.ts";
-import { attr, children } from "../../wml/index.ts";
+import { attr, children, partsOf } from "../../wml/index.ts";
 import { elementRange, TOKEN, tokenText, type XmlSplice } from "../../xml/index.ts";
 import type { Found } from "../registry/walk.ts";
 import { carriedWith, type MoveHalf } from "./moves.ts";
+import { withControl } from "./tables.ts";
 import { holder, outermost, type Range } from "./taken.ts";
 
 export type ReviewChoice = ReviewDecision["choice"];
@@ -112,7 +113,8 @@ function removeStructure(
     if (RANGE_MARKERS.has(n.name[i] ?? "") && n.t.kind[i] !== TOKEN.end && !gone.has(i))
       markers.push(i);
   const open = markers.filter((m) => markers.filter((o) => key(o) === key(m)).length === 1);
-  const range = elementRange(n.t, el);
+  // A control round it alone goes with it: one without a cell or a row is no part of a table.
+  const range = elementRange(n.t, withControl(n, el, "both"));
   const text = open.map((m) =>
     n.t.source.slice(elementRange(n.t, m).from, elementRange(n.t, m).to),
   );
@@ -166,8 +168,8 @@ export function rejectedChange(n: Named, el: number): XmlSplice[] {
 
 /** A row goes whole, and its table with it when no row of the table is left. */
 function removeRow(n: Named, tr: number, gone: ReadonlySet<number>, out: PartDecision): void {
-  const tbl = n.t.parent[tr] ?? -1;
-  const rows = children(n, tbl).filter((c) => n.name[c] === "w:tr");
+  const tbl = ancestor(n, tr, "w:tbl");
+  const rows = partsOf(n, tbl, "w:tr");
   removeStructure(n, rows.every((r) => gone.has(r)) ? tbl : tr, out);
 }
 
@@ -195,13 +197,8 @@ function structureGone(
       cells.add(ancestor(n, f.el, "w:tc"));
   }
   for (const tc of cells) {
-    const tr = n.t.parent[tc] ?? -1;
-    if (
-      children(n, tr)
-        .filter((c) => n.name[c] === "w:tc")
-        .every((c) => cells.has(c))
-    )
-      rows.add(tr);
+    const tr = ancestor(n, tc, "w:tr");
+    if (partsOf(n, tr, "w:tc").every((c) => cells.has(c))) rows.add(tr);
   }
   return { rows, cells };
 }

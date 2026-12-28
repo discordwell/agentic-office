@@ -80,6 +80,10 @@ function reasonSaid(r: RefusalReason, lines: readonly Laid[]): string | null {
       const words = text === "" ? "" : `, "${text}"`;
       return `It would rewrite a tracked change that nobody has decided yet (${change}, a pending ${kind.replaceAll("_", " ")} by ${author === "" ? "no author" : author}${words}): \`accept\` or \`reject\` it in a call before this one, or leave the line as it is.`;
     }
+    case "opaque_target": {
+      const what = r.construct.startsWith("control") ? "a content control round whole paragraphs" : r.construct.startsWith("drawing") ? "a picture or a drawing" : "an object";
+      return `It would take ${what} along (${r.anchor}), which no call takes out: leave that part of the document, or take the object out in Word first.`;
+    }
     case "revision_not_found":
       return "The file gives this tracked change no id of its own, so a call cannot decide it: accept or reject it in Word.";
     case "stale_target":
@@ -98,7 +102,7 @@ function reasonSaid(r: RefusalReason, lines: readonly Laid[]): string | null {
 /** A refusal of the core by itself, of an edit that is of no line's words. */
 export const reasonOf = (r: RefusalReason, lines: readonly Laid[]): Pick<Refusal, "code" | "said"> => ({
   code: r.code,
-  said: reasonSaid(r, lines) ?? sentence(reasonLines(r)[0]?.text ?? r.code),
+  said: reasonSaid(r, lines) ?? sentence((reasonLines(r)[0]?.text ?? r.code).replace(/^[a-z_]+: /u, "")),
 });
 
 /** Why the save refused an edit. `named`: the lines of the file that the edit names, or that go with them; `lines`: all. */

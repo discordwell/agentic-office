@@ -4,6 +4,7 @@ import type { Applied, OpBatch, RefusalReason } from "@agentic-office/contracts"
 import { formFields, type FormField } from "@agentic-office/service/core";
 import type { AnchorId, CallId, DocOp } from "@agentic-office/types";
 import type { Numbered } from "./change.ts";
+import { columnAsked } from "./columns.ts";
 import { askedKey, commentAsked, type AskedOf } from "./comments.ts";
 import { fieldAsked } from "./fields.ts";
 import type { Written } from "./edits.ts";
@@ -19,7 +20,9 @@ const CALL = "things" as CallId;
 export interface Now extends Pick<Session["folder"], "blockOf" | "listing"> {
   /** Whether one of them takes the line out, though it may stand in a tracked file still. */
   takenOut(line: Laid): boolean;
-  /** A field of a line that one of them gives other words, as those leave it; undefined for a field of any other line. */
+  /** Whether one of them gives the line other words. */
+  isReworded(line: Laid): boolean;
+  /** A field of such a line as those words leave it; undefined for a field of any other line. */
   reworded(line: Laid, key: string): FormField | undefined;
 }
 export type Fault = Pick<Refusal, "code" | "said">;
@@ -29,7 +32,9 @@ export interface Asks {
   readonly line: Laid;
   /** The thing it is about, and the one that holds it, as an answer's comment does; null for a new one. */
   readonly of: { readonly thing: string; readonly within: string } | null;
-  readonly does: "adds" | "rewords" | "settles" | "removes" | "fills";
+  readonly does: "adds" | "rewords" | "settles" | "removes" | "fills" | "widens" | "narrows";
+  /** The lines whose words it changes, where those are more than its own. */
+  readonly lines?: readonly Laid[];
   /** The data a field is tied to, and what that takes with its value. */
   readonly tied?: { readonly key: string; readonly held: string };
   /** What a note says of the file as it was found, and the line it says it of. */
@@ -52,7 +57,7 @@ export function thingsIn(edits: Numbered, before: Layout, author: string): { rea
   const [things, refused, left]: [Thing[], Refusal[], [number, unknown][]] = [[], [], []];
   for (const [edit, given] of edits) {
     const e = typeof given === "object" && given !== null ? (given as Readonly<Record<string, unknown>>) : {};
-    const asks = commentAsked(e, before, author) ?? fieldAsked(e, before);
+    const asks = commentAsked(e, before, author) ?? fieldAsked(e, before) ?? columnAsked(e, before);
     if (asks === null) left.push([edit, given]);
     else if ("code" in asks) refused.push({ edit, ...asks });
     else if (things.some((x) => clash(x, asks))) refused.push({ edit, code: "thing_named_twice", said: `Another edit asks the same or the opposite of ${asks.of?.thing} already.` });
@@ -83,7 +88,7 @@ export type ThingsWritten =
       readonly did: ReadonlySet<number>;
       readonly notes: readonly LineNote[];
       readonly asked: AskedOf;
-      readonly lines: ReadonlyMap<Laid, number>;
+      readonly lines: ReadonlyMap<Laid, readonly number[]>;
     }
   | { readonly ok: false; readonly refused: readonly Refusal[] };
 
@@ -120,11 +125,12 @@ function kindOf(op: DocOp): CommentKind | null {
 
 /** The things' edits written in the session, whose lines are saved. */
 export async function thingsWritten(s: Session, things: readonly Thing[], before: Layout, asked: Pick<Written, "removed" | "named"> | null, tracked: boolean): Promise<ThingsWritten> {
-  const done = { receipts: [] as Applied[], did: new Set<number>(), asked: new Map<string, number>(), lines: new Map<Laid, number>(), notes: [] as LineNote[] };
-  // A comment names words as the other edits leave them, those a field shows among them.
-  const [fills, others] = [things.filter((x) => x.does === "fills"), things.filter((x) => x.does !== "fills")];
-  for (const some of [fills, others]) {
-    if (some === others && some.length > 0 && done.receipts.length > 0) await s.folder.relaid();
+  const done = { receipts: [] as Applied[], did: new Set<number>(), asked: new Map<string, number>(), lines: new Map<Laid, readonly number[]>(), notes: [] as LineNote[] };
+  // A comment names words as the other edits leave them, those a field shows among them. A column that goes may hold the
+  // cell that a new one is put beside.
+  const phases = [["widens"], ["narrows"], ["fills"], ["adds", "rewords", "settles", "removes"]].map((does) => things.filter((x) => does.includes(x.does)));
+  for (const some of phases) {
+    if (some.length > 0 && done.receipts.length > 0) await s.folder.relaid();
     const refused = await phaseWritten(s, some, before, asked, tracked, done);
     if (refused.length > 0) return { ok: false, refused };
   }
@@ -135,7 +141,7 @@ interface Done {
   readonly receipts: Applied[];
   readonly did: Set<number>;
   readonly asked: Map<string, number>;
-  readonly lines: Map<Laid, number>;
+  readonly lines: Map<Laid, readonly number[]>;
   readonly notes: LineNote[];
 }
 
@@ -153,9 +159,10 @@ async function phaseWritten(s: Session, things: readonly Thing[], before: Layout
   const now: Now = {
     ...s.folder,
     takenOut: (line) => asked?.removed.has(line) === true,
+    isReworded: (line) => asked?.named.has(line) === true,
     reworded: (line, key) => (asked?.named.has(line) === true ? (fields ??= fieldsNow(s)).find((f) => f.key === key) : undefined),
   };
-  for (const { edit, ops, does, line, of, untracked, unread, echoes, found } of things) {
+  for (const { edit, ops, does, line, lines, of, untracked, unread, echoes, found } of things) {
     const made = echoes ? [] : ops(now);
     if (made === "done") {
       done.did.add(edit);
@@ -173,9 +180,10 @@ async function phaseWritten(s: Session, things: readonly Thing[], before: Layout
       done.did.add(edit);
     }
     if (echoes) done.did.add(edit);
+    for (const l of made.length === 0 ? [] : (lines ?? [])) done.lines.set(l, [...(done.lines.get(l) ?? []), edit]);
     if (does !== "fills" || (made.length === 0 && !echoes)) continue;
     if (found !== undefined && !echoes) done.notes.push({ code: "data_differed", anchor: found.line.line, said: found.said });
-    if (!done.lines.has(line)) done.lines.set(line, edit);
+    if (!done.lines.has(line)) done.lines.set(line, [edit]);
     if (unread !== undefined) done.notes.push({ code: "data_unread", anchor: line.line, said: unread });
     if (tracked && untracked !== undefined) done.notes.push({ code: "not_tracked", anchor: line.line, said: untracked });
   }

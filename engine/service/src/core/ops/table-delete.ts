@@ -9,6 +9,7 @@ import { contentProblem } from "./content.ts";
 import { isMovedWhole } from "./table-blocks.ts";
 import { columnProblem, type Columns } from "./table-column.ts";
 import {
+  amongColumns,
   rowExpectText,
   shownRows,
   tableTarget,
@@ -104,7 +105,8 @@ const issue = (path: string, problem: string, expected: string): RefusalReason =
   issues: [{ path, problem, expected, didYouMean: null }],
 });
 
-function columnsDrop(c: Context, tt: TableTarget, index: number): Found<TableDrop> {
+function columnsDrop(c: Context, target: TableTarget, index: number): Found<TableDrop> {
+  const tt = amongColumns(target);
   const cell = tt.cell;
   if (cell === null) return refuse(issue(`ops[${index}].targets`, "no cell", "a cell anchor"));
   const own = ownBy(c.stamp);
