@@ -234,7 +234,18 @@ function readSlides(
   return slides;
 }
 
-export function readDeck(doc: OpenDocument, meter: WorkMeter = workMeter()): DeckRead {
+const READ = new WeakMap<OpenDocument, DeckRead>();
+
+/** The deck a package holds, read once unless its work is counted (`meter`). */
+export function readDeck(doc: OpenDocument, meter?: WorkMeter): DeckRead {
+  const had = meter === undefined ? READ.get(doc) : undefined;
+  if (had !== undefined) return had;
+  const read = readAnew(doc, meter ?? workMeter());
+  if (meter === undefined) READ.set(doc, read);
+  return read;
+}
+
+function readAnew(doc: OpenDocument, meter: WorkMeter): DeckRead {
   if (packageKind(doc) !== "presentation")
     return refuse("unsupported_main_part", "the package is not a deck");
   const main = mainDocumentPart(doc);

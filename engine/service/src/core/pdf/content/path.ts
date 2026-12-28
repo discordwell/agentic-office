@@ -16,6 +16,8 @@ export interface PathDrawn {
   readonly painted: boolean;
   /** The part of its box that is filled and shows, and how light with, 0 for black to 1 (null: not known); null where it is not filled. */
   readonly filled: { readonly box: readonly [number, number, number, number]; readonly light: number | null } | null;
+  /** Painted with a tile that has a content of its own. */
+  readonly tiled?: true;
 }
 
 const BUILDS: ReadonlySet<string> = new Set(["m", "l", "c", "v", "y", "h", "re"]);

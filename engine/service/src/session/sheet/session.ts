@@ -77,6 +77,8 @@ export interface SheetSession {
    * sends the ops of all its calls as one batch through apply.
    */
   parse(tool: SheetTool, input: unknown, call: CallId): Promise<SheetBatch | Refused>;
+  /** Opens the turn's one workbook, as a read of it does, and gives the draft its next write starts from; or why not. */
+  draft(call: CallId): Promise<DraftRev | Refused>;
   /**
    * The key of the sheet a name gives in draft `base`, as a call names one: through the renames since, and a sheet the
    * turn added since by its name now; null when it names none. A batch in the core's terms names its sheet by key.
@@ -232,6 +234,11 @@ function sheetDoors(
       const p = await k.parse(tool, input, call);
       return "outcome" in p ? p : p.batch;
     },
+    draft: (call) =>
+      k.serial(async (s) => {
+        const o = await opened(s, "sheet.read", SheetReadInputSchema, {}, call);
+        return isRefused(o) ? o : o.doc.draft;
+      }),
     sheetKey: (doc, name, base) =>
       k.serial(async (s) => {
         const d = s.docs.get(doc);

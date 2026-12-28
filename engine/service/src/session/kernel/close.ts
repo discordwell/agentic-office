@@ -34,7 +34,7 @@ interface SaveOutcome {
 const COMMIT_TRIES = 3;
 /**
  * The checks of the file itself: a part that does not parse, a signature broken, rights the file forbids. A failure
- * of one keeps the draft out of the door, unless a deck's base held the same fault (draftFailing). Every other check
+ * of one keeps the draft out of the door, unless the base of a deck or a workbook held the same fault (draftFailing). Every other check
  * is on what the turn declared, and a failure is recorded, never a reason to save nothing.
  */
 const OF_THE_FILE: ReadonlySet<CheckId> = new Set(["package", "signatures", "rights"]);
@@ -222,6 +222,7 @@ export async function closeTurn<X extends Parts>(
       unconfirmed.push({ doc: doc.name, text: `${statementText(st)}${HELD}` });
     await s.deps.sidecar.carry(s.session, doc.file, carried(doc, r.committed, changed));
     const ledger = ledgerOf(s, doc);
+    if (s.deps.policy.unstated === true) continue;
     const entry: FormatStatements[DocFormat] = doc.core.statement(doc, ledger);
     const head = { doc: doc.name, committed: r.committed, applied: r.applied };
     if (s.made.has(doc.file))

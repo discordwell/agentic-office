@@ -5,6 +5,9 @@ import { asksStart, seriesAsks, type SeriesAsks } from "../chart-series-asks.ts"
 import { chartNumber, EMPTY_POINT } from "./chart-number.ts";
 import { lineTail } from "./parse-line.ts";
 
+/** An item as render.ts lists it, a ` · ` of its own no end of it. */
+const itemIn = (typed: string): string => lineTail(typed).replaceAll(" \\· ", " · ");
+
 /** A list as a line holds it; `cut`: it ends `and N more …`, whose items are not shown. */
 export interface ChartList {
   readonly list: readonly string[];
@@ -60,7 +63,7 @@ function waysOf(typed: string, values: boolean): readonly (readonly string[])[] 
 /** The ways a line reads, one a count of items, the sound ones before the others. */
 function readingsOf(typed: string, values: boolean): readonly Reading[] {
   const all = waysOf(typed, values).map((items) => ({
-    items: items.map((x) => (values && x === "" ? EMPTY_POINT : lineTail(x))),
+    items: items.map((x) => (values && x === "" ? EMPTY_POINT : itemIn(x))),
     sound: !values || items.every((x) => chartNumber(x) !== undefined),
   }));
   const ranked = [...all.filter((r) => r.sound), ...all.filter((r) => !r.sound)];
@@ -71,7 +74,7 @@ function readingsOf(typed: string, values: boolean): readonly Reading[] {
 function written(typed: string, values: boolean): ChartList {
   const parts = typed.trim() === "" ? [] : trimmed(typed.split(values ? "·" : " · "));
   const cut = /^and \d+ more /u.test(parts.at(-1) ?? "");
-  const list = (cut ? parts.slice(0, -1) : parts).map((x) => (values && x === "" ? EMPTY_POINT : lineTail(x)));
+  const list = (cut ? parts.slice(0, -1) : parts).map((x) => (values && x === "" ? EMPTY_POINT : itemIn(x)));
   return { list, cut };
 }
 

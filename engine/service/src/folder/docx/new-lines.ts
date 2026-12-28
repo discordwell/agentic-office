@@ -10,6 +10,7 @@ import { newLinks } from "./diff/links.ts";
 import { newLookOps, readLooks } from "./diff/looks.ts";
 import { markSpans } from "./diff/marks.ts";
 import { newProblems } from "./diff/new-refusal.ts";
+import { inQuotes, type QuoteKinds } from "./diff/quotes.ts";
 import type { Entry } from "./diff/seq.ts";
 import { readContent } from "./parse/line.ts";
 
@@ -17,8 +18,11 @@ export type TypedLines =
   | { readonly ok: true; readonly blocks: readonly NewBlock[]; readonly formats: readonly DocOp[] }
   | { readonly ok: false; readonly code: string; readonly said: string };
 
-/** `text`: a line a paragraph. `pages`: how many pages the file says it has, where the place takes page fields; else null. */
-export function typedLines(text: string, pages: number | null): TypedLines {
+/**
+ * `text`: a line a paragraph. `pages`: how many pages the file says it has, where the place takes page fields; else null.
+ * `quotes`: those the document's text has.
+ */
+export function typedLines(text: string, pages: number | null, quotes: QuoteKinds): TypedLines {
   const [blocks, formats]: [NewBlock[], DocOp[]] = [[], []];
   const makes = copiesOf([], true, pages !== null, true);
   for (const [j, typed] of text.split("\n").entries()) {
@@ -28,7 +32,7 @@ export function typedLines(text: string, pages: number | null): TypedLines {
     if (content === null || content.k !== "block" || content.marker !== null || content.label !== null)
       return { ok: false, code: "not_words", said: "Only paragraphs of words go here: no heading, list item, table row or section break." };
     const at = { file: "", line: j + 1 };
-    const line: BlockLine = { kind: "block", at, anchor: "new", meta: content.meta, marker: null, label: null, text: content.text };
+    const line: BlockLine = { kind: "block", at, anchor: "new", meta: content.meta, marker: null, label: null, text: inQuotes(content.text, quotes) };
     const [problem] = newProblems(line, makes);
     if (problem !== undefined) return { ok: false, code: problem.code, said: problem.said };
     const e: Entry = { line, base: null, refused: false, moved: false };

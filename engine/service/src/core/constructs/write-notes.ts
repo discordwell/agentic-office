@@ -4,6 +4,7 @@
 // In tracked mode the reference, the note's runs and its paragraph marks but the last are the turn's insertion:
 // Word cannot reject an inserted mark that ends a story (revisions/write/blocks.ts), and rejecting the reference
 // removes the note (revisions/write/notes.ts). A link in a note is related from the note part.
+import { ownStamp } from "@agentic-office/types";
 import { mintForOp } from "../anchors/mint.ts";
 import {
   appendToRoot,
@@ -14,6 +15,7 @@ import {
 } from "../opc/index.ts";
 import { closeRevision, markRevision, openRevision, runContent } from "../revisions/write/xml.ts";
 import {
+  attr,
   namedPart,
   NOTE_PARTS,
   noteIdsIn,
@@ -23,6 +25,7 @@ import {
 } from "../wml/index.ts";
 import { escapeAttribute } from "../xml/index.ts";
 import type { ConstructState, NotesWork } from "./host.ts";
+import { lookOfNotes } from "./note-look.ts";
 import type { NotePlan } from "./note.ts";
 import { linkedRuns } from "./write-runs.ts";
 import { markupAt, REL_NS, styledProps, W_NS, type Markup } from "./xml.ts";
@@ -50,6 +53,7 @@ function notesWork(s: ConstructState, kind: "fn" | "en"): NotesWork {
     part,
     exists: story !== undefined,
     next: Math.max(0, ...ids) + 1,
+    like: story === undefined ? null : lookOfNotes(story.named, k),
     xml: [],
   };
   s.notes.set(kind, work);
@@ -67,18 +71,21 @@ function noteXml(
   const el = (local: string): string => m.w.el(local);
   const styles = plan.look;
   const linkPr = styledProps(m, styles.link, null);
+  const { like } = work;
   const paras = plan.blocks.map((b, k) => {
     const last = k === plan.blocks.length - 1;
-    const style = styles.text === null ? "" : m.tag("pStyle", [["w:val", styles.text]], true);
+    const style = like?.paragraph ?? (styles.text === null ? "" : m.tag("pStyle", [["w:val", styles.text]], true));
     const mark = last
       ? ""
       : `<${el("rPr")}>${markRevision(m.w, "ins", ids, ctx.stamp)}</${el("rPr")}>`;
     const pPr = style === "" && mark === "" ? "" : `<${el("pPr")}>${style}${mark}</${el("pPr")}>`;
+    const between = like?.gap ?? " ";
+    const gap = between === "" ? "" : `<${el("r")}>${like?.words ?? ""}${runContent(m.w, between)}</${el("r")}>`;
     const own =
       k === 0
-        ? `${openRevision(m.w, "ins", ids, ctx.stamp)}<${el("r")}>${styledProps(m, styles.reference, "superscript")}<${el(work.kind.mark)}/></${el("r")}><${el("r")}>${runContent(m.w, " ")}</${el("r")}>${closeRevision(m.w, "ins")}`
+        ? `${openRevision(m.w, "ins", ids, ctx.stamp)}<${el("r")}>${like?.mark ?? styledProps(m, styles.reference, "superscript")}<${el(work.kind.mark)}/></${el("r")}>${gap}${closeRevision(m.w, "ins")}`
         : "";
-    const runs = linkedRuns(s, m, work.part, "", linkPr, b.text, plan.links[k] ?? []);
+    const runs = linkedRuns(s, m, work.part, like?.words ?? "", linkPr, b.text, plan.links[k] ?? []);
     return `<${el("p")}>${pPr}${own}${runs}</${el("p")}>`;
   });
   return `${m.tag(work.kind.note, [["w:id", String(id)]])}${paras.join("")}</${el(work.kind.note)}>`;
@@ -100,10 +107,16 @@ export function writeNote(s: ConstructState, plan: NotePlan): void {
   s.laidOut(body, w.layout);
   const m = markupAt(w.n, w.para.at);
   const run = `<${m.w.el("r")}>${styledProps(m, plan.look.reference, "superscript")}${m.tag(work.kind.reference, [["w:id", String(id)]], true)}</${m.w.el("r")}>`;
-  const joins = w.n.name[plan.at.parent] === "w:ins";
-  const ref = joins
-    ? run
-    : `${openRevision(m.w, "ins", ids, ctx.stamp)}${run}${closeRevision(m.w, "ins")}`;
+  const parent = plan.at.parent;
+  const within = w.n.name[parent] === "w:ins" ? { author: attr(w.n, parent, "w", "author") ?? "", date: attr(w.n, parent, "w", "date") ?? "" } : null;
+  const own = `${openRevision(m.w, "ins", ids, ctx.stamp)}${run}${closeRevision(m.w, "ins")}`;
+  // In what somebody else has pending the mark is no words of theirs: their insertion ends before it and goes on after it.
+  const ref =
+    within === null
+      ? own
+      : ownStamp(ctx.stamp, within.author, within.date)
+        ? run
+        : `${closeRevision(m.w, "ins")}${own}<${m.w.el("ins")}${m.w.revision(ids.unrecorded(), within)}>`;
   s.place(body, plan.at, ref, REFERENCE_RANK + plan.index);
   const notesN = work.exists ? s.host.part(work.part).n : null;
   const nm = notesN === null ? freshMarkup() : markupAt(notesN, notesN.t.root);
@@ -121,7 +134,7 @@ export function writeNote(s: ConstructState, plan: NotePlan): void {
     text: token,
   });
   blocks.forEach((b, k) => {
-    const text = k === 0 ? `${token} ${b.text}` : b.text;
+    const text = k === 0 ? `${token}${work.like?.gap ?? " "}${b.text}` : b.text;
     s.host.effect.inserted.push({
       op: plan.op,
       anchor: b.anchor,

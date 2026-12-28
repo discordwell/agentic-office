@@ -3,6 +3,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { basename } from "node:path";
 import { listed, type Finding } from "@agentic-office/service/ao/check";
+import { sameFile } from "@agentic-office/service/core";
 import { brought, givenTo } from "@agentic-office/host/door";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
 import { noAnswerIn } from "@agentic-office/host/soffice";
@@ -100,7 +101,7 @@ interface Against {
   readonly told?: boolean;
   /** It is one earlier state of the file, whose own faults are not named: no source that the file was made from. */
   readonly older?: boolean;
-  /** Not a byte of it differs. */
+  /** Not a byte of its parts differs. */
   readonly same?: boolean;
 }
 
@@ -165,5 +166,5 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
     done.push(d);
     told(d);
   }
-  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true), older: olds.length === 1 && olds[0]?.source !== true, left: olds.some((o) => asTurnLeft(p, o.bytes, env)), told: wasTold(p, env), same: !values && olds.every((o) => Buffer.compare(bytes, o.bytes) === 0) }, kind, done, stored, limit.seconds, noAnswerIn(limit) ?? (done.some((d) => stops(d.found)) ? "the file does not open as it should" : null));
+  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true), older: olds.length === 1 && olds[0]?.source !== true, left: olds.some((o) => asTurnLeft(p, o.bytes, env)), told: wasTold(p, env), same: !values && olds.every((o) => sameFile(bytes, o.bytes)) }, kind, done, stored, limit.seconds, noAnswerIn(limit) ?? (done.some((d) => stops(d.found)) ? "the file does not open as it should" : null));
 }

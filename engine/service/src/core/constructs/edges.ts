@@ -31,6 +31,8 @@ export interface EdgeInput {
   readonly path: string;
   /** The tags are a bookmark's, which may stand in a pending change as beside it. */
   readonly mark?: true;
+  /** What goes in closes an insertion of another's that it stands in, and opens it again (write-notes.ts). */
+  readonly parts?: true;
 }
 
 /** The match range a revision's shown text covers in the paragraph. */
@@ -48,7 +50,7 @@ function revisionProblem(e: EdgeInput, rev: Revision): RefusalReason | null {
       anchor: e.words.target.anchor,
       shape: "span_crosses_move",
     };
-  if (e.own(rev)) return null;
+  if (e.own(rev) || (e.parts === true && rev.kind === "ins")) return null;
   const { from, to } = revisionRange(e.words, rev);
   return {
     code: "overlaps_foreign_revision",

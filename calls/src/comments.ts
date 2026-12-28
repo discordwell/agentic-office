@@ -131,51 +131,71 @@ export function commentAsked(e: Readonly<Record<string, unknown>>, before: Layou
 }
 
 /** The blocks of a line as the call has left them: its own and, of a row, its cells' paragraphs. */
-const blocksOf = ({ blockOf }: Now, { line }: Laid): ProjectedBlock[] =>
+const blocksOf = ({ blockOf }: Pick<Now, "blockOf">, { line }: Laid): ProjectedBlock[] =>
   [line, ...(blockOf(line)?.cells ?? []).flat()].flatMap((a) => blockOf(a)?.block ?? []);
 
-/** The ⟦…⟧ of a text that a stretch of it lies in, and not all of it; undefined for none. */
-const tokenRound = (text: string, { from, to }: { readonly from: number; readonly to: number }): string | undefined =>
-  [...text.matchAll(/⟦(?:[^⟦⟧]|⟦[^⟦⟧]*⟧)*⟧/gu)].find((m) => {
+/** The ⟦…⟧ of a text that a stretch of it lies in, and not all of it, and where it begins; undefined for none. */
+function tokenRound(text: string, { from, to }: { readonly from: number; readonly to: number }): { readonly text: string; readonly at: number } | undefined {
+  const round = [...text.matchAll(/⟦(?:[^⟦⟧]|⟦[^⟦⟧]*⟧)*⟧/gu)].find((m) => {
     const end = m.index + m[0].length;
     return (from > m.index && from < end) || (to > m.index && to < end);
-  })?.[0];
+  });
+  return round === undefined ? undefined : { text: round[0], at: round.index };
+}
 /** The words a token shows, as "4.2" of ⟦field REF: "4.2"⟧. */
 const shownIn = (token: string): string => /"((?:[^"]|"(?!⟧$))*)"⟧$/u.exec(token)?.[1] ?? "";
 
-/** A new comment on a line's words `on`, the `nth` place of them, or on all of its first paragraph that has some. */
-function added(now: Now, line: Laid, text: string, on?: string, nth?: number): readonly DocOp[] | Fault {
+/** Where words of a line stand in the file as the call has left it, as an operation names them. */
+export interface WordsAt {
+  readonly anchor: AnchorId;
+  readonly expect: string;
+  readonly occurrence?: number;
+  readonly exact?: true;
+}
+
+/**
+ * The words `on` of a line, the `nth` place of them. Without `on`, a comment is on all of its first paragraph that has
+ * some, and a note stands after its last.
+ */
+export function wordsAt(now: Pick<Now, "blockOf" | "takenOut">, line: Laid, on: string | undefined, nth: number | undefined, what: "a comment" | "a note"): WordsAt | Fault {
   const blocks = blocksOf(now, line);
   if (blocks.length === 0 || now.takenOut(line))
-    return { code: "line_removed", said: `Another edit of this call takes the line ${line.line} out: comment on it in a call before this one, or on a line that stays.` };
+    return { code: "line_removed", said: `Another edit of this call takes the line ${line.line} out: put ${what} on it in a call before this one, or on a line that stays.` };
   const paras = blocks.flatMap((b) => ("text" in b ? [b] : []));
   if (on === undefined) {
-    const whole = paras.find((p) => p.text.trim() !== "");
-    const object = blocks.find((b) => b.kind === "opaque" && b.construct !== "control.block");
-    if (whole === undefined && object !== undefined) return [{ op: "add_comment", anchor: object.anchor, expect: "", text }];
-    if (whole === undefined) return { code: "no_words", said: `The line ${line.line} has no words and no picture for a comment to stand on: name a paragraph or a row that has some.` };
-    return [{ op: "add_comment", anchor: whole.anchor, expect: whole.text, exact: true, occurrence: 1, text }];
+    const worded = paras.filter((p) => p.text.trim() !== "");
+    const whole = what === "a note" ? worded.at(-1) : worded[0];
+    if (whole === undefined) return { code: "no_words", said: `The line ${line.line} has no words for ${what} to stand on: name a paragraph or a row that has some.` };
+    return { anchor: whole.anchor, expect: whole.text, exact: true, occurrence: 1 };
   }
   for (const expect of new Set([signed(on), matchText(on)])) {
-    const spans = paras.flatMap((p) => expectSpans(p.text, expect, false).map((at, k) => ({ p, at, k })));
-    if (spans.length === 0) continue;
-    const inside = spans.map(({ p, at }) => tokenRound(p.text, at));
-    const [token] = inside;
-    // Words that a field alone shows are the field, which a comment stands on whole.
-    if (token !== undefined && inside.every((x) => x === token)) {
-      if (matchText(shownIn(token)) === expect || shownIn(token) === expect) return added(now, line, text, token, nth);
-      return { code: "words_inside", said: `"${on}" stands inside ${token}, which a comment stands on whole: give that as \`on\`.` };
-    }
-    const places = spans.map(({ p, k }) => ({ anchor: p.anchor, occurrence: k + 1 }));
-    const place = places.length === 1 && nth === undefined ? places[0] : places[(nth ?? 0) - 1];
-    if (place !== undefined) return [{ op: "add_comment", ...place, expect, text }];
-    const times = places.length === 1 ? "once" : `${places.length} times`;
-    return { code: "words_ambiguous", said: `The line holds "${on}" ${times}: say with \`nth\` which one is meant, from 1 to ${places.length}.` };
+    // Of a sign such as ⟦field REF: "4.2"⟧ the page shows only what it holds.
+    const places = paras.flatMap((p) => expectSpans(p.text, expect, false).map((at, k) => ({ p, at, k, sign: tokenRound(p.text, at) }))).filter(({ sign }) => sign === undefined || shownIn(sign.text).includes(expect));
+    const [first] = places;
+    if (first === undefined) continue;
+    const isOne = places.length === 1 || (first.sign !== undefined && places.every(({ p, sign }) => p === first.p && sign?.at === first.sign?.at));
+    const place = isOne && (nth === undefined || nth === 1) ? first : places[(nth ?? 0) - 1];
+    if (place === undefined) return { code: "words_ambiguous", said: `The line holds "${on}" ${places.length === 1 ? "once" : `${places.length} times`}: say with \`nth\` which one is meant, from 1 to ${places.length}.` };
+    const { p, k, sign } = place;
+    if (sign === undefined) return { anchor: p.anchor, occurrence: k + 1, expect };
+    // Words that a field alone shows are the field, on which it stands whole.
+    if (matchText(shownIn(sign.text)) === expect || shownIn(sign.text) === expect)
+      return { anchor: p.anchor, occurrence: expectSpans(p.text, sign.text, false).findIndex((x) => x.from === sign.at) + 1, expect: sign.text };
+    return { code: "words_inside", said: `"${on}" stands inside ${sign.text}, and ${what} stands on that whole: give it as \`on\`.` };
   }
+  return { code: "words_unknown", said: `The line does not hold "${on}": quote words of it as the page shows them, with a note's mark as [^1] where one stands between them and without the signs before an item or between a row's cells, or leave \`on\` out for the whole line.` };
+}
+
+/** A new comment on a line's words, or on the object a line of no words is. */
+function added(now: Now, line: Laid, text: string, on?: string, nth?: number): readonly DocOp[] | Fault {
+  const at = wordsAt(now, line, on, nth, "a comment");
+  if (!("code" in at)) return [{ op: "add_comment", ...at, text }];
+  const blocks = blocksOf(now, line);
+  const object = on === undefined && at.code === "no_words" ? blocks.find((b) => b.kind === "opaque" && b.construct !== "control.block") : undefined;
+  if (object !== undefined) return [{ op: "add_comment", anchor: object.anchor, expect: "", text }];
   // Words a tracked deletion strikes are in no line's text, and a comment can stand on them.
-  const struck = paras.find((p) => p.pending.some((x) => x.text.includes(matchText(on))));
-  if (struck !== undefined) return [{ op: "add_comment", anchor: struck.anchor, expect: matchText(on), text }];
-  return { code: "words_unknown", said: `The line does not hold "${on}": quote words of it as the page shows them, without the signs before an item or between a row's cells, or leave \`on\` out for the whole line.` };
+  const struck = on === undefined || at.code !== "words_unknown" ? undefined : blocks.find((b) => "text" in b && b.pending.some((x) => x.text.includes(matchText(on))));
+  return struck === undefined || on === undefined ? at : [{ op: "add_comment", anchor: struck.anchor, expect: matchText(on), text }];
 }
 
 /** What a call asked of comments: the edit that asked for a kind of change of one, by both. */

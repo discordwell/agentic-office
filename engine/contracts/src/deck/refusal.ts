@@ -172,9 +172,11 @@ export type DeckRefusal =
 /**
  * linked: its points come from a workbook outside the file that PowerPoint reloads; formula: a cell it reads holds a
  * formula; workbook: its own workbook does not open or save; kind: a chart type deck.chart does not change; plots: it
- * combines chart types; layout: its cells are not one block of categories and series; pie: a pie draws one series.
+ * combines chart types; layout: its cells are not one block of categories and series; pie: a pie draws one series;
+ * names: a table of its workbook would have two heads alike or an empty one; x: the series of a scatter all stand at one
+ * line of x values; cells: what a series' values are read from is no line of cells.
  */
-export type ChartKeptWhy = "linked" | "formula" | "workbook" | "kind" | "plots" | "layout" | "pie";
+export type ChartKeptWhy = "linked" | "formula" | "workbook" | "kind" | "plots" | "layout" | "pie" | "names" | "x" | "cells";
 const anchors = z.array(AnchorIdSchema);
 const twoCalls = z.tuple([CorrectedCallSchema, CorrectedCallSchema]);
 export const DeckRefusalSchema: Schema<DeckRefusal> = z.discriminatedUnion("code", [
@@ -308,7 +310,7 @@ export const DeckRefusalSchema: Schema<DeckRefusal> = z.discriminatedUnion("code
   z.strictObject({
     code: z.literal("chart_not_editable"),
     anchor: AnchorIdSchema,
-    why: z.enum(["linked", "formula", "workbook", "kind", "plots", "layout", "pie"]),
+    why: z.enum(["linked", "formula", "workbook", "kind", "plots", "layout", "pie", "names", "x", "cells"]),
     detail: z.string(),
   }),
 ]);

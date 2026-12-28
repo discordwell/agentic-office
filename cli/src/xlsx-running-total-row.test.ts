@@ -1,7 +1,7 @@
-// Rows put into a list with a running total, =C3+B4 down column C, leave it one running total: each new row's reads the
-// row above it, and the row under them reads the last new one, where it read on past them and every total below was
-// short, unsaid. So wherever the rows go in, several at once, and in a column a file holds as one shared formula; the
-// receipt names each cell of the file that was set to go on.
+// Rows put into a list with a running total, =C3+B4 down column C: each new row's reads the row above it, and a row the
+// file had keeps its formula as Excel moves it. So the one under the new rows reads past them, and what they hold is in
+// no total below; the receipt names it, with the formula that goes on from there. So wherever the rows go in, several
+// at once, and in a column a file holds as one shared formula.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -49,17 +49,20 @@ function shared(): Uint8Array {
   return savePackage(edited.doc);
 }
 
-/** The book opened, its sheet's file changed by `edit`, saved: the receipt, and column C from row 3 down. */
-async function saved(bytes: Uint8Array, edit: (text: string) => string): Promise<{ text: string; column: string[] }> {
+/** The book opened, its sheet's file changed by each edit and saved: the last receipt, and column C from row 3 down. */
+async function saved(bytes: Uint8Array, ...edits: readonly ((text: string) => string)[]): Promise<{ text: string; column: string[] }> {
   const file = written("Osiers.xlsx", bytes);
   await runAo(["open", file], NO_RENDERER);
   const path = join(`${file}.ao`, "sheets/Osiers.md");
-  const was = readFileSync(path, "utf8");
-  const now = edit(was);
-  expect(now).not.toBe(was);
-  writeFileSync(path, now);
-  const said = await runAo(["save", file], NO_RENDERER);
-  expect(said.exit, said.text).toBe(0);
+  let said = { exit: 1, text: "nothing saved" };
+  for (const edit of edits) {
+    const was = readFileSync(path, "utf8");
+    const now = edit(was);
+    expect(now).not.toBe(was);
+    writeFileSync(path, now);
+    said = await runAo(["save", file], NO_RENDERER);
+    expect(said.exit, said.text).toBe(0);
+  }
   const m = modelOf(new Uint8Array(readFileSync(file)));
   if (typeof m === "string") throw new Error(m);
   const column: string[] = [];
@@ -74,29 +77,45 @@ async function saved(bytes: Uint8Array, edit: (text: string) => string): Promise
 const under = (row: number, ...loads: number[]) => (text: string): string =>
   text.replace(new RegExp(`^${row} \\| .*$`, "mu"), (line) => [line, ...loads.map((n, k) => `+ | Late ${k + 1} | ${n}`)].join("\n"));
 
-/** Column C of a running total of these loads. */
-const running = (...loads: number[]): string[] =>
-  upTo(loads).map((n, k) => `=${k === 0 ? "B3" : `C${k + 2}+B${k + 3}`} ${n}`);
+/** Column C of these loads, a `late` one put in: it goes on from the row above, and the others from the one they went on from. */
+function kept(...loads: readonly (number | { readonly late: number })[]): string[] {
+  const own = { row: 0, sum: 0 };
+  const above = { row: 0, sum: 0 };
+  return loads.map((load, k) => {
+    const row = k + 3;
+    const [n, from] = typeof load === "number" ? [load, own] : [load.late, above];
+    const sum = from.sum + n;
+    const formula = from.row === 0 ? "B3" : `C${from.row}+B${row}`;
+    Object.assign(above, { row, sum });
+    if (typeof load === "number") Object.assign(own, { row, sum });
+    return `=${formula} ${sum}`;
+  });
+}
 
 describe("rows put into a list with a running total", () => {
   it.each([
-    ["under its first row", 3, [30, 5, 12, 45, 8, 21], "Osiers!C5 goes on from the row above it, =C4+B5, as its column does"],
-    ["in its middle", 5, [30, 12, 45, 5, 8, 21], "Osiers!C7 goes on from the row above it, =C6+B7, as its column does"],
-    ["above its last", 6, [30, 12, 45, 8, 5, 21], "Osiers!C8 goes on from the row above it, =C7+B8, as its column does"],
-  ])("are counted by it %s", async (_, row, loads, named) => {
+    ["under its first row", 3, [30, { late: 5 }, 12, 45, 8, 21], "Osiers!C5 keeps =C3+B5, which reads past what was put in above it; C5: =C4+B5 goes on from there"],
+    ["in its middle", 5, [30, 12, 45, { late: 5 }, 8, 21], "Osiers!C7 keeps =C5+B7, which reads past what was put in above it; C7: =C6+B7 goes on from there"],
+    ["above its last", 6, [30, 12, 45, 8, { late: 5 }, 21], "Osiers!C8 keeps =C6+B8, which reads past what was put in above it; C8: =C7+B8 goes on from there"],
+  ])("go on from the row above, and the row under them is named, %s", async (_, row, loads, named) => {
     const { text, column } = await saved(osiers(), under(row, 5));
-    expect(column).toEqual(running(...loads));
+    expect(column).toEqual(kept(...loads));
     expect(text).toContain(named);
   });
 
-  it("are counted several at once and in two places", async () => {
+  it("go on one from the other, in two places at once", async () => {
     const { column } = await saved(osiers(), (t) => under(6, 7)(under(3, 5, 6)(t)));
-    expect(column).toEqual(running(30, 5, 6, 12, 45, 8, 7, 21));
+    expect(column).toEqual(kept(30, { late: 5 }, { late: 6 }, 12, 45, 8, { late: 7 }, 21));
   });
 
-  it("are counted where the column is one shared formula", async () => {
+  it("go on where the column is one shared formula", async () => {
     const { column } = await saved(shared(), under(4, 5));
-    expect(column).toEqual(running(30, 12, 5, 45, 8, 21));
+    expect(column).toEqual(kept(30, 12, { late: 5 }, 45, 8, 21));
+  });
+
+  it("are counted by every row below once the formula that the receipt names is written", async () => {
+    const { column } = await saved(osiers(), under(4, 5), (t) => `${t.trimEnd()}\nC6: =C5+B6\n`);
+    expect(column).toEqual(kept(30, 12, 5, 45, 8, 21));
   });
 
   it("leave a row that holds another formula as it was", async () => {

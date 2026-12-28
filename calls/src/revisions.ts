@@ -5,6 +5,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import { attr, placesAmong, REVISION_ELEMENTS, textContent, viewOf, type Named } from "@agentic-office/service/core";
 import type { StoryScope } from "@agentic-office/types";
 import type { Laid, Layout } from "./layout.ts";
+import { newNotes } from "./note-changes.ts";
 
 export const idAt = (n: Named, i: number): string =>
   REVISION_ELEMENTS.has(n.name[i] ?? "") ? (attr(n, i, "w", "id") ?? "") : "";
@@ -121,8 +122,10 @@ export function newRevisions(
     });
     // A paragraph put in or taken out at the end of its part has the break before it marked, on the line that stays.
     for (const { line, id, name } of marks) {
-      const next = lines.slice(lines.indexOf(line) + 1).findIndex((l) => was.has(l));
-      const added = lines.slice(lines.indexOf(line) + 1).slice(0, next < 0 ? undefined : next).at(-1);
+      // What floats beside the line is of its paragraph too.
+      const later = lines.slice(lines.indexOf(line) + 1).filter((l) => l.el !== line.el);
+      const next = later.findIndex((l) => was.has(l));
+      const added = later.slice(0, next < 0 ? undefined : next).at(-1);
       const until = lines.filter((l) => l.el > line.el && was.has(l)).reduce((least, l) => Math.min(least, l.el), n.t.count);
       const taken = [...struck].filter(([el]) => el > line.el && el < until).sort(([a], [b]) => a - b).at(-1);
       if (name === "w:ins" && added !== undefined) put(added, [id]);
@@ -194,7 +197,8 @@ export function sameMarkup(before: Layout, was: Laid, after: Layout, now: Laid):
     if (n === undefined || l.el < 0) return null;
     const last = n.t.pair[l.el] ?? l.el;
     const row = l.kind === "table" ? n.name.findIndex((name, i) => i > l.el && i < last && name === "w:tr") : -1;
-    return n.t.source.slice(n.t.start[l.el], n.t.start[row < 0 ? last : row]);
+    // A note before this one gives it another id, as it does another number, and it is the same.
+    return n.t.source.slice(n.t.start[l.el], n.t.start[row < 0 ? last : row]).replace(/(<(?:\w+:)?(?:foot|end)noteReference\b[^>]*?) (?:\w+:)?id="\d+"/gu, "$1");
   };
   const old = markup(before.doc, was);
   return old !== null && old === markup(after.doc, now);
@@ -237,9 +241,9 @@ function beside(n: Named, a: number, b: number): boolean {
   return true;
 }
 
-/** `by` with the revisions that one decision decides on one line: the first of them's, and a move's on both its lines. */
+/** `by` with the revisions that one decision decides on one line: the first of them's, and a move's and a new note's on both its lines. */
 function whole(by: ReadonlyMap<Laid, readonly number[]>, { lines, doc }: Layout): Map<Laid, number[]> {
-  const moved = new Set([...storiesOf(doc).values()].flatMap((n) => placesAmong(n, [...MOVES]).flatMap((i) => idAt(n, i) || [])));
+  const both = new Set([...newNotes(doc).keys(), ...[...storiesOf(doc).values()].flatMap((n) => placesAmong(n, [...MOVES]).flatMap((i) => idAt(n, i) || []))]);
   const line = new Map([...by].flatMap(([l, ids]) => ids.map((id) => [id, l] as const)));
   for (const p of lines.flatMap((l) => l.pending)) {
     const ids = p.id.split("+").map(Number).filter((id) => line.has(id));
@@ -248,7 +252,7 @@ function whole(by: ReadonlyMap<Laid, readonly number[]>, { lines, doc }: Layout)
   }
   const out = new Map<Laid, number[]>();
   for (const [id, l] of [...line].sort(([a], [b]) => a - b)) out.set(l, [...(out.get(l) ?? []), id]);
-  for (const [l, ids] of by) if (!out.has(l) && ids.some((id) => moved.has(`${id}`))) out.set(l, out.get(line.get(ids[0] ?? -1) ?? l) ?? [...ids]);
+  for (const [l, ids] of by) if (!out.has(l) && ids.some((id) => both.has(`${id}`))) out.set(l, out.get(line.get(ids[0] ?? -1) ?? l) ?? [...ids]);
   return out;
 }
 const MOVES = new Set(["w:moveFrom", "w:moveTo"]);

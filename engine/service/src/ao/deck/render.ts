@@ -249,7 +249,9 @@ function paragraphLines(
   ];
 }
 
-const listed = (xs: readonly string[]): string => xs.map(oneLine).join(" · ");
+/** A name as it stands in a list of them: a ` · ` of its own is no end of it. */
+export const listItem = (name: string): string => oneLine(name).replaceAll(" · ", " \\· ");
+const listed = (xs: readonly string[]): string => xs.map(listItem).join(" · ");
 
 const values = (xs: readonly string[]): string =>
   xs.map((v) => (v === "" ? EMPTY_POINT : oneLine(v))).join(" · ");

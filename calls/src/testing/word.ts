@@ -32,6 +32,13 @@ export function partOf(bytes: Uint8Array, part = `${DIR}/document.xml`): string 
   return read?.ok === true ? read.xml.text : "";
 }
 
+/** A file with one part's text made another. */
+export function replaced(file: Uint8Array, part: string, to: (xml: string) => string): Uint8Array {
+  const made = replaceParts(opened(file), [{ part: part as PartName, text: to(partOf(file, part)) }]);
+  if (!made.ok) throw new Error(made.refusal.detail);
+  return savePackage(made.doc);
+}
+
 export const run = (text: string): string => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 /** A paragraph of these runs; `id` its w14:paraId. */
 export const para = (runs: string, { id, props = "" }: { id?: string; props?: string } = {}): string =>

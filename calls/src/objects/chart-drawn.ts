@@ -1,5 +1,6 @@
 // What a chart draws otherwise than before, in words, worked out from what `read` says of it in the two files: a few of
 // its figures by name, and the rest counted.
+import { standsFor } from "@agentic-office/service/core";
 import type { Chart, ChartSeries } from "./types.ts";
 
 /** At most this many names or figures of one kind are said, and the rest counted. */
@@ -9,14 +10,6 @@ const listed = (said: readonly string[], one: string, more: string): string[] =>
   said.length <= NAMED + 1 ? [...said] : [...said.slice(0, NAMED), `${said.length - NAMED} more ${said.length - NAMED === 1 ? one : more}`];
 const quoted = (title: string | null): string => (title === null ? "none" : `"${title}"`);
 const shown = (v: number | null | undefined): string => (v === null || v === undefined ? "none" : String(v));
-
-/** Which of `was` each of `now` is: the one of its name, else the one at its place that no other is. */
-function pairs<T>(was: readonly T[], now: readonly T[], name: (x: T) => string): (number | null)[] {
-  const free = new Set(was.keys());
-  const take = (i: number | undefined): number | null => (i !== undefined && free.delete(i) ? i : null);
-  const named = now.map((x) => take([...free].find((i) => name(was[i] as T) === name(x))));
-  return named.map((i, k) => i ?? take(k));
-}
 
 /** The names that came, went or are others, of the categories or the series. */
 function names<T>(was: readonly T[], now: readonly T[], of: readonly (number | null)[], name: (x: T) => string): string[] {
@@ -40,10 +33,10 @@ function points(key: "values" | "x" | "sizes", what: string, a: ChartSeries, b: 
 
 /** What `now` draws otherwise than `was`; none for nothing. */
 export function chartOtherwise(was: Chart, now: Chart): string[] {
-  const ofSeries = pairs(was.series, now.series, (s) => s.name);
+  const ofSeries = standsFor(was.series, now.series, (s) => s.name);
   const byX = now.series.some((s) => s.x !== undefined);
   const count = (c: Chart, s: number): number => (byX ? (c.series[s]?.values.length ?? 0) : c.categories.length);
-  const ofCategory = pairs(was.categories, now.categories, (c) => c);
+  const ofCategory = standsFor(was.categories, now.categories, (c) => c);
   const [had, has] = [was.categories.length, now.categories.length];
   const figures = now.series.flatMap((s, k) => {
     const i = ofSeries[k] ?? null;

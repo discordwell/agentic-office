@@ -5,9 +5,9 @@
 // column is written once for each such run of rows, as a range line, and its cells read `→ value`, whichever of the
 // column's formulas it is; a range line never covers a cell that does not hold its formula. Everything else is a cell
 // a line.
-import { regionsOf } from "../../core/regions/index.ts";
+import { regionsOf, rowsBetween } from "../../core/regions/index.ts";
 import { startXf } from "../../core/sheet-ops/index.ts";
-import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import type { CellModel, SheetModel, StyleTable, WorkbookModel } from "../../core/sml/index.ts";
 import { endOf } from "./carried-on.ts";
 import { sideLists, type SideList } from "./side-lists.ts";
 
@@ -125,7 +125,7 @@ function ownForm(c: CellModel | undefined): string | null {
 }
 
 /** The block's columns that a row right under it takes the look of the row above in. */
-function belowOf(sheet: SheetModel, span: Span, left: number, right: number): number[] {
+function belowOf(sheet: SheetModel, span: Pick<Span, "bottom" | "data">, left: number, right: number): number[] {
   if (span.bottom > span.data.last) return [];
   const look = (row: number, col: number): number => startXf(sheet, { sheet: sheet.key, row, col });
   const out: number[] = [];
@@ -135,7 +135,7 @@ function belowOf(sheet: SheetModel, span: Span, left: number, right: number): nu
 }
 
 /** The block's columns whose last two rows show numbers in one number format, other than General, by that format. */
-function numbersOf(sheet: SheetModel, model: WorkbookModel, span: Span, cols: readonly [number, number]): Map<number, string> {
+function numbersOf(sheet: SheetModel, model: WorkbookModel, span: Pick<Span, "bottom">, cols: readonly [number, number]): Map<number, string> {
   const at = (row: number, col: number): { readonly xf: ReturnType<typeof startXf>; readonly n: boolean } => ({
     xf: startXf(sheet, { sheet: sheet.key, row, col }),
     n: sheet.cells.get(row, col)?.cached?.kind === "number",
@@ -173,9 +173,25 @@ export function looseLooks(sheet: SheetModel, rows: readonly number[]): Map<numb
 export const blockOf = (blocks: readonly Block[], row: number): Block | undefined =>
   blocks.find((b) => row >= b.top && row <= b.bottom);
 
+/** The blocks told last of a sheet's drafts, by the cells of its first row, which a draft shares with the one before. */
+const LAST = new WeakMap<readonly CellModel[], { readonly sheet: SheetModel; readonly styles: StyleTable; readonly blocks: readonly Block[] }>();
+
 /** The sheet's blocks, top to bottom; their rows hold no line of another form. */
-export function blocksOf(sheet: SheetModel, model: WorkbookModel): Block[] {
+export function blocksOf(sheet: SheetModel, model: WorkbookModel): readonly Block[] {
   if (sheet.kind !== "worksheet") return [];
+  const { styles } = model;
+  const first = sheet.cells.row(sheet.cells.rowNumbers()[0] ?? 0);
+  const last = LAST.get(first);
+  // Where its regions lie as they lay, so do its blocks; lists side by side are told by their words too.
+  const same = last !== undefined && last.blocks.every((b) => b.lists.length === 0) && rowsBetween(last, { sheet, styles }) !== null;
+  const blocks = same
+    ? last.blocks.map((b): Block => ({ ...b, below: belowOf(sheet, b, b.left, b.right), numbers: numbersOf(sheet, model, b, [b.left, b.right]) }))
+    : blocksAnew(sheet, model);
+  LAST.set(first, { sheet, styles, blocks });
+  return blocks;
+}
+
+function blocksAnew(sheet: SheetModel, model: WorkbookModel): Block[] {
   return spansOf(sheet, model).flatMap((span) => {
     let [left, right] = [Number.MAX_SAFE_INTEGER, 0];
     for (let row = span.top; row <= span.bottom; row++)

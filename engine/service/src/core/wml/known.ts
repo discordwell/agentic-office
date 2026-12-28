@@ -1,21 +1,26 @@
 // The blocks of a story as they were read of an earlier draft. A write leaves nearly every block's markup as it was: such
 // a block says the same, and only its place among the part's tokens moves. So a story is read again where it changed.
 import type { CellStyle } from "../styles/index.ts";
-import { earlier, type Copied, type XmlTokens } from "../xml/index.ts";
+import { earlier, stirred, type Copied, type XmlTokens } from "../xml/index.ts";
 import type { ControlProps } from "./controls.ts";
 import type { Counted, Piece, Revision, ShapeProblem, WBlock, WPara, WSdtBlock, WTable } from "./model.ts";
 
-/** A block read whole: it began and ended with no field open, and no row's or cell's change was on what it stands in. */
+/**
+ * A block read whole, or those a field goes through, as a table of contents': reading them began and ended with no field
+ * open, and no row's or cell's change was on what they stand in.
+ */
 export interface Known {
-  readonly block: WBlock;
-  /** How many tokens further it stands than `block` says. */
+  readonly blocks: readonly WBlock[];
+  /** The token the last of the elements they were read of begins at. */
+  readonly last: number;
+  /** How many tokens further they stand than they and `last` say. */
   readonly by: number;
-  /** What it was read in: the cell's look, and the note it is of. */
+  /** What they were read in: the cell's look, and the note they are of. */
   readonly cell: CellStyle | null;
   readonly note: string | null;
-  /** What reading it counted outside every block. */
+  /** What reading them counted outside every block. */
   readonly counted: Counted;
-  /** It asked where a relationship leads. */
+  /** One asked where a relationship leads. */
   readonly led: boolean;
 }
 
@@ -49,19 +54,26 @@ function movedBy(copied: readonly Copied[], from: number, to: number): number | 
 
 /** What is known of the blocks of a part from an earlier draft of it, by the token each stands at now. */
 export function knownOf(t: XmlTokens, by: ReadBy): Map<number, Known> {
-  const out = new Map<number, Known>();
   const from = earlier(t, (was) => {
     const story = STORIES.get(was);
     return story?.sheet === by.sheet ? { story, was } : undefined;
   });
-  if (from === null) return out;
+  if (from === null) return new Map();
   const { story, was } = from.was;
   const led = story.rels.length === by.rels.length && story.rels.every((r, k) => r === by.rels[k]);
+  // All before and after what an edit stirred stands where it stood.
+  const { from: a, to: b } = stirred(from.copied, was.count);
+  const out = new Map(story.known);
+  const there: [number, Known][] = [];
   for (const [at, k] of story.known) {
-    const moved = k.led && !led ? null : movedBy(from.copied, at, was.pair[at] ?? at);
-    if (moved === null) continue;
-    out.set(at + moved, moved === 0 ? k : { ...k, by: k.by + moved });
+    const to = was.pair[k.last + k.by] ?? at;
+    const gone = k.led && !led;
+    if (!gone && (to < a || at >= b)) continue;
+    out.delete(at);
+    const moved = gone ? null : movedBy(from.copied, at, to);
+    if (moved !== null) there.push([at + moved, moved === 0 ? k : { ...k, by: k.by + moved }]);
   }
+  for (const [at, k] of there) out.set(at, k);
   return out;
 }
 
@@ -72,9 +84,17 @@ export const firstRead = (pieces: readonly Piece[]): readonly Piece[] => FIRST.g
 /** Whether two paragraphs of drafts of one file have the same markup, as a write copied it from the one to the other. */
 export const isCopy = (a: WPara, b: WPara): boolean => a === b || firstRead(a.pieces) === firstRead(b.pieces);
 
+const FIRST_BLOCK = new WeakMap<WBlock, WBlock>();
+/** Whether two blocks of drafts of one file are one that a write left as it was, whatever its place among the tokens. */
+export const isMoved = (a: WBlock | undefined, b: WBlock | undefined): boolean =>
+  a !== undefined && b !== undefined && (FIRST_BLOCK.get(a) ?? a) === (FIRST_BLOCK.get(b) ?? b);
+
 /** The block `by` tokens further on. */
 export function moved(block: WBlock, by: number): WBlock {
-  return by === 0 ? block : new Mover(by).block(block);
+  if (by === 0) return block;
+  const now = new Mover(by).block(block);
+  FIRST_BLOCK.set(now, FIRST_BLOCK.get(block) ?? block);
+  return now;
 }
 
 class Mover {

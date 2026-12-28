@@ -153,15 +153,19 @@ export function shiftStored(stored: string, site: FormulaSite, c: Change): Formu
   );
 }
 
-/** A rule's formula, written for `anchor`, the top-left cell of `ranges` on the site's sheet, after the change. */
+/**
+ * A rule's formula, written for `anchor`, the top-left cell of `ranges` on the site's sheet, after the change; `lands`:
+ * the cell they start at then, where they grew.
+ */
 export function shiftRuleFormula(
   stored: string,
   anchor: CellPos,
   ranges: readonly Area[],
   site: FormulaSite,
   c: Change,
+  lands?: CellPos,
 ): FormulaShift {
-  const s = shiftAnchored(stored, anchor, ranges, site, c);
+  const s = shiftAnchored(stored, anchor, ranges, site, c, lands);
   if (!s.ok) return { ok: false, why: s.why };
   return finished(
     stored,

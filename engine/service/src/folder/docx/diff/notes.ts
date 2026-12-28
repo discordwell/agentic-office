@@ -2,7 +2,7 @@
 // of its note's paragraph, as a body line's. A note goes with its reference, so a deleted note line is no change when
 // the body drops its [^n] too, or when every line of its note is deleted, which drops it (new-notes.ts); a deleted
 // later paragraph alone is refused. A new note's lines are read apart (new-notes.ts); any other new line is refused.
-import type { FolderLine, FolderProblem } from "@agentic-office/contracts/folder";
+import type { FolderChange, FolderLine, FolderProblem } from "@agentic-office/contracts/folder";
 import { atomText } from "@agentic-office/contracts/marks";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
@@ -64,6 +64,16 @@ function heldRefs(now: ReadonlyMap<string, readonly FolderLine[]>): Set<string> 
   return held;
 }
 
+/** A note's new words less the mark its line shows, where the note itself holds none (TextBlock.opens). */
+function unopened(view: BaseView, c: TextChange): TextChange {
+  const block = view.base.blocks.get(c.anchor)?.block;
+  const mark = block !== undefined && "opens" in block ? block.opens : undefined;
+  if (mark === undefined || !c.after.startsWith(mark)) return c;
+  const marks = c.marks?.map((m) => ({ ...m, from: m.from - mark.length, to: m.to - mark.length }));
+  return { ...c, after: c.after.slice(mark.length), ...(marks === undefined ? {} : { marks }) };
+}
+type TextChange = Extract<FolderChange, { c: "text" }>;
+
 /**
  * The notes group's changes, walked into `mine`, passed on to `out`: text and format changes as they are, a deleted
  * note's lines, its later paragraphs' too, when the body no longer holds its reference or the note is `dropped` (its
@@ -87,7 +97,8 @@ export function passNotes(
     if (a !== undefined) out.pinned.set(told[k] ?? p, a);
   });
   for (const c of mine.result().changes) {
-    if (c.c === "text" || c.c === "format") out.change(out.key(c.at), c);
+    if (c.c === "text") out.change(out.key(c.at), unopened(view, c));
+    else if (c.c === "format") out.change(out.key(c.at), c);
     else if (c.c === "deleted")
       c.anchors.forEach((anchor, k) => {
         const line = view.entries.get(anchor)?.line;
