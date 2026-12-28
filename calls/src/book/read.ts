@@ -10,7 +10,7 @@ import type { BookCell, BookLine, BookReading } from "./types.ts";
 const lineOf = ({ line, part, text, sheet, cells }: Laid): BookLine => ({ line, part, text, sheet, cells });
 
 /** A workbook's lines, sheet by sheet as its folder has them, and the same cells as data. */
-export function readBook(file: Uint8Array, { part, find }: ReadOptions = {}): BookReading | Refused {
+export async function readBook(file: Uint8Array, { part, find }: ReadOptions = {}): Promise<BookReading | Refused> {
   const opened = openedBook(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const { book } = opened;

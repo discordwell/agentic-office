@@ -16,7 +16,6 @@ export {
   type Registry as PartRegistry,
 } from "./edits.ts";
 export { repairedLists } from "./excel-stops.ts";
-export { kindOfBytes } from "./kind-of.ts";
 export type { EntryBytes } from "./inflate.ts";
 export { DEFAULT_LIMITS } from "./limits.ts";
 export { Unopened } from "./unopened.ts";
@@ -24,6 +23,7 @@ export { transitionalType, type Conformance, type PackageKind } from "./kind.ts"
 export {
   changedParts,
   isXmlPart,
+  kindOfBytes,
   mainDocumentPart,
   openPackage,
   packageConformance,

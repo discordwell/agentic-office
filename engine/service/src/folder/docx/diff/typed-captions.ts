@@ -61,7 +61,7 @@ const counts = ({ numbers }: Label): boolean =>
 /** A line's tokens with the numbers of its caption as the fields that show `had`, else what is typed; null where it starts with none. */
 function fielded(line: readonly InlineToken[], labels: Labels, had?: readonly string[]): InlineToken[] | null {
   const [first, ...rest] = line;
-  if (first?.t !== "text") return null;
+  if (first?.t !== "text" || first.signs === true) return null;
   const [all = "", ...parts] = TYPED.exec(first.text) ?? [];
   const [label = "", space = "", chapter = "", sign = "", number = "", after = ""] = parts;
   // "Figure 4 shows the pass" starts a sentence: a caption's number has the sign behind it that the others have.

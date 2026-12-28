@@ -7,7 +7,7 @@ import type { ReadOptions, Refused, WordLine, WordReading } from "./types.ts";
 const lineOf = ({ line, para, part, text, pending }: Laid): WordLine => ({ line, para, part, text, pending });
 
 /** A Word file's lines, in the order its folder has them, and its facts. */
-export async function read(file: Uint8Array, { part, find }: ReadOptions = {}): Promise<WordReading | Refused> {
+export async function readWord(file: Uint8Array, { part, find }: ReadOptions = {}): Promise<WordReading | Refused> {
   const opened = openedFile(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const s = await openSession(file, READING);

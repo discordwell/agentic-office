@@ -2,7 +2,8 @@
 // everything that is different then.
 import { whyNot, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { saveBook, type Files, type Saved } from "@agentic-office/service/folder/xlsx";
-import type { ChangeOptions, Note, Refusal, Refused, Reason } from "../types.ts";
+import { callUnread } from "../asked.ts";
+import type { ChangeOptions, Edit, Note, Refusal, Refused, Reason } from "../types.ts";
 import { isSigned } from "../file.ts";
 import { faultSaid } from "../said.ts";
 import { changesOf } from "./changes.ts";
@@ -25,7 +26,9 @@ interface Made {
 }
 type Outcome = { readonly ok: true; readonly made: Made } | { readonly ok: false; readonly refused: readonly Refusal[] };
 
-export async function changeBook(file: Uint8Array, edits: readonly BookEdit[], options: ChangeOptions): Promise<BookChanged | Refused> {
+export async function changeBook(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<BookChanged | Refused> {
+  const unread = callUnread(edits, options);
+  if (unread !== null) return { ok: false, refused: [unread] };
   const { author, allOrNothing = true, onlyAsked = true, now = new Date(), tracked, limitMs = LIMIT_MS } = options;
   const opened = openedBook(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
@@ -34,7 +37,7 @@ export async function changeBook(file: Uint8Array, edits: readonly BookEdit[], o
   const given: Given = { at: inMemory(file, opened.book), lines: linesOf(opened.book).lines, writing };
   const refused: Refusal[] = [];
   // The edits that can be made are made without the others, from the file as it was given: no edit is half done.
-  let left: Numbered = [...edits.entries()];
+  let left: Numbered = [...(edits as readonly BookEdit[]).entries()];
   while (left.length > 0) {
     const outcome = await tried(given, left);
     if (outcome.ok) {

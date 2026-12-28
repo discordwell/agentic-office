@@ -354,7 +354,7 @@ export function diffTable(
     if (col !== null) columnChange(view, run.table, base, kept, col, ctx, out, lines);
     else columnsChange(view, run.table, base, kept, many, ctx, out, lines);
     const places = basePlaces(many);
-    freshRows(view, run.table, run, base, places.length, ctx, out, seq, places);
+    freshRows(view, run.table, run, base, ctx, out, seq, places);
     // A new row is as wide as the columns make the table, and a deleted one is named without theirs: they go together.
     const first = (paired[0] as Entry).line.at;
     if (fresh.length > 0) out.joined.push([first, ...fresh.map((e) => e.line.at)]);
@@ -382,6 +382,6 @@ export function diffTable(
     }
   }
   for (const e of paired) if (!held.has(e)) heightChange(e, out);
-  freshRows(view, run.table, run, base, width, ctx, out, seq);
+  freshRows(view, run.table, run, base, ctx, out, seq);
   looksChange(run.table, run.rows, base, held, out);
 }

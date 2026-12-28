@@ -5,7 +5,7 @@
 import type { InlineToken, Mark, RunLook } from "../projection.ts";
 import { readFace } from "./look.ts";
 import { FACED, MARK_ORDER, parseInline } from "./parse.ts";
-import { ESCAPABLE, NBSP } from "./scan.ts";
+import { ESCAPABLE, LABEL_HEAD, NBSP } from "./scan.ts";
 
 const MARKDOWN: Readonly<Record<Mark, string>> = {
   b: "**",
@@ -61,6 +61,16 @@ export function escapeAll(text: string): string {
     else out += ch;
   }
   return out;
+}
+
+/**
+ * Words somebody typed, as a line writes them: whatever they look like, they read back as these words, less the spaces
+ * around them. They are of one line, so a line's end in them is a space. A tab is ⇥; the signs ⇥ and ↵ themselves are a
+ * tab and a line break in a document, which has no such letters of ao's, nor a word in ⟦ ⟧.
+ */
+export function plain(words: string): string {
+  const own = words.replace(/^[ \n\r]+|[ \n\r]+$/gu, "");
+  return `${LABEL_HEAD.test(own) ? "\\" : ""}${escapeAll(own).replaceAll("\t", "⇥")}`;
 }
 
 /** An atom as the folder spells it: a note reference as [^n] or [^en], every other atom as the core's token. */

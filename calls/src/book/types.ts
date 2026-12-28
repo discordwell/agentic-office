@@ -154,6 +154,7 @@ export interface BookChange extends ChangeBase {
   /** "format": the same value, shown another way. */
   readonly kind: "text" | "added" | "removed" | "moved" | "format";
   readonly part: BookPart;
+  readonly line: string;
   readonly sheet: string | null;
   /** "E7", "6:6", "C:C"; for what was taken out, as the file given has it. Null for a sheet or a name. */
   readonly cells: string | null;
