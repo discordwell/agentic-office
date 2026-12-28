@@ -6,10 +6,11 @@ import type { Calculator, EngineValue, OpenDocument } from "@agentic-office/cont
 import { MAX_COLS, MAX_ROWS, type CellAt, type RangeAt } from "@agentic-office/types";
 import { expressionOf, functionName, readFormula, relativeTokens, tokenizeFormula, type FormulaNode, type FormulaRef, type SheetNames, type Tokens } from "../formula/index.ts";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
-import { graphOf, learnReads, sheetNamesOf, tableCells } from "./affected.ts";
+import { graphOf, learnReads } from "./affected.ts";
 import { formulaCells, keyOf, sheetOf, withCells } from "./cells.ts";
 import { tell, toldOf, type MadeReads, type Told } from "./made-told.ts";
 import { nameOf } from "./named.ts";
+import { sheetNamesOf, tableCells } from "./ref-cells.ts";
 import { partOfBook } from "./part-of-book.ts";
 import { evaluateBook } from "./readings.ts";
 import type { Whose } from "./region.ts";
@@ -88,6 +89,8 @@ function sitesOf(model: WorkbookModel, c: CellModel): { readonly sites: readonly
   const f = c.formula;
   // An array formula's address may be several.
   if (f === null || f.spill !== null || !isPlaced(model, c)) return null;
+  // Of a range that ends in one, A1:OFFSET(A1,2,0), the cells between are read too.
+  if ((f.beyond?.between.length ?? 0) > 0) return null;
   const read = tokenizeFormula(f.stored);
   const root = read.ok ? expressionOf(read.tokens) : null;
   if (!read.ok || root === null || f.functions.includes("LET") || f.functions.includes("LAMBDA")) return null;

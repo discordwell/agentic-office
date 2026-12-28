@@ -2,7 +2,7 @@
 // round it, and the list's end, set under one another as if those between were not there. Laying out fifty thousand
 // rows to name the line of one takes seconds.
 import type { Area, RangeAt } from "@agentic-office/types";
-import type { CellModel, CellStore, LineProps, SheetModel } from "../../core/sml/index.ts";
+import { cellsOfRows, type CellModel, type LineProps, type SheetModel } from "../../core/sml/index.ts";
 
 /** From this many rows on a sheet is long. */
 export const LONG = 2_000;
@@ -22,34 +22,6 @@ export interface Cut {
   readonly from: (row: number) => number;
   /** So many rows it is of. */
   readonly length: number;
-}
-
-class ShortStore implements CellStore {
-  readonly count: number;
-  readonly #rows: ReadonlyMap<number, readonly CellModel[]>;
-  readonly #numbers: readonly number[];
-
-  constructor(rows: ReadonlyMap<number, readonly CellModel[]>) {
-    this.#rows = rows;
-    this.#numbers = [...rows.keys()];
-    this.count = [...rows.values()].reduce((n, r) => n + r.length, 0);
-  }
-  get(row: number, col: number): CellModel | undefined {
-    return this.#rows.get(row)?.find((c) => c.at.col === col);
-  }
-  row(row: number): readonly CellModel[] {
-    return this.#rows.get(row) ?? [];
-  }
-  rowNumbers(): readonly number[] {
-    return this.#numbers;
-  }
-  same(): undefined {
-    return undefined;
-  }
-  /** It is no part's: nobody writes it. */
-  srcOf(): never {
-    throw new RangeError("a sheet cut short has no part");
-  }
 }
 
 /** The first and the last row of the list that `row` stands in, by the rows that hold anything. */
@@ -118,7 +90,7 @@ export function cutRound(sheet: SheetModel, asked: readonly number[], { head, ro
     }
   const short: SheetModel = {
     ...sheet,
-    cells: new ShortStore(rows),
+    cells: cellsOfRows(rows),
     rows: props,
     heightsByHand: byHand,
     used: sheet.used === null ? null : area(sheet.used),

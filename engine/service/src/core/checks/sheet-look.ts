@@ -4,8 +4,8 @@
 // on pale blue in a TableStyleMedium2 header. LibreOffice draws no table style font, so only Excel shows it. Totals
 // rows and styles the workbook defines are not stated.
 import type { SheetStatement } from "@agentic-office/contracts";
-import { formatA1, type CellAt } from "@agentic-office/types";
-import type { CellModel, SheetModel, TableModel, WorkbookModel } from "../sml/index.ts";
+import { formatA1, type CellAt, type XfIndex } from "@agentic-office/types";
+import { xfsIn, type SheetModel, type TableModel, type WorkbookModel } from "../sml/index.ts";
 import { OFFICE_THEME } from "../starters/theme.ts";
 
 type Accent = `accent${1 | 2 | 3 | 4 | 5 | 6}`;
@@ -104,16 +104,15 @@ interface Group {
   readonly cells: CellAt[];
 }
 
-/** The style's font and the cell's own fill a cell shows, when Excel draws one on the other below LEAST. */
+/** The style's font and the own fill of a cell with this xf, when Excel draws one on the other below LEAST. */
 function clash(
   model: WorkbookModel,
-  c: CellModel,
+  index: XfIndex,
   ink: Ink,
 ): { readonly font: string; readonly fill: string } | null {
-  const xf = model.styles.xf(c.xf);
-  const fill = model.styles.classOf(c.xf)?.fill ?? null;
-  const shows = c.input.kind !== "empty" || c.cached !== null;
-  if (ink === null || !shows || xf === undefined || !xf.own.fill || xf.own.color || fill === null)
+  const xf = model.styles.xf(index);
+  const fill = model.styles.classOf(index)?.fill ?? null;
+  if (ink === null || xf === undefined || !xf.own.fill || xf.own.color || fill === null)
     return null;
   const font = model.styles.theme[SLOT[ink]] ?? OFFICE.get(ink) ?? "000000";
   return contrast(font, fill) < LEAST ? { font, fill } : null;
@@ -125,11 +124,16 @@ function groupsOf(model: WorkbookModel, sheet: SheetModel, t: TableModel): Group
   if (inks === null) return [];
   const last = t.totals ? t.range.bottom - 1 : t.range.bottom;
   const groups = new Map<string, Group>();
-  for (let row = t.range.top; row <= last; row++) {
+  const clashes = new Set(model.styles.xfs.flatMap(({ index }) => (clash(model, index, inks.header) === null && clash(model, index, inks.body) === null ? [] : [index])));
+  const rows = sheet.cells.parts.flatMap((p) =>
+    p.columns !== undefined && ![...xfsIn(p.columns).keys()].some((xf) => clashes.has(xf)) ? [] : p.rowNumbers().filter((r) => r >= t.range.top && r <= last),
+  );
+  for (const row of rows) {
     const kind = t.header && row === t.range.top ? "header" : "body";
     for (const c of sheet.cells.row(row)) {
       if (c.at.col < t.range.left || c.at.col > t.range.right) continue;
-      const hit = clash(model, c, kind === "header" ? inks.header : inks.body);
+      if (c.input.kind === "empty" && c.cached === null) continue;
+      const hit = clash(model, c.xf, kind === "header" ? inks.header : inks.body);
       if (hit === null) continue;
       const key = `${kind} ${hit.font} ${hit.fill}`;
       const g = groups.get(key) ?? { row: kind, ...hit, cells: [] };

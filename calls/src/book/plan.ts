@@ -4,17 +4,20 @@
 import { sheetPath } from "@agentic-office/service/folder/xlsx";
 import { asTyped, linkGoes, lineText, lineWords, typedPlain, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
-import { dateSerial, freeName, nameWhy } from "@agentic-office/service/core/sheet-ops";
+import { freeName, nameWhy } from "@agentic-office/service/core/sheet-ops";
 import { isFilled } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, MAX_COLS, MAX_ROWS, parseA1, type Area, type ValueInput } from "@agentic-office/types";
-import type { Refusal } from "../types.ts";
+import type { Note, Refusal } from "../types.ts";
 import { addressOf, cellSaid, cellsSaid, isPlace, placeOf, type Place } from "./address.ts";
+import { ofCell, ofGiven, RowsBy } from "./doubles.ts";
+import { Unread, valueGiven } from "./given.ts";
 import { bookLines, type Laid } from "./lines.ts";
-import { listsOf, type List } from "./lists.ts";
+import { columnKeys, listChosen, listsOf, type List } from "./lists.ts";
 import type { Reader } from "./reader.ts";
 import type { InMemory } from "./session.ts";
 import type { BookEdit, BookRow } from "./types.ts";
+import { windowEdit, type Host } from "./window.ts";
 
 /** A call's edits, each with its place among those given. */
 export type Numbered = readonly (readonly [number, BookEdit])[];
@@ -25,6 +28,8 @@ export interface Planned {
   /** The edits that no line of the files asks. */
   readonly beside: readonly SheetEdit[];
   readonly refused: readonly Refusal[];
+  /** What the edits left out, and why. */
+  readonly notes: readonly Note[];
   /** The edit that something the save says a line of a file asked comes from. */
   editOf(from: Origin): number | undefined;
   /** Tells it of the files a step made first leaves, in whose lines the save answers from then on. */
@@ -33,15 +38,6 @@ export interface Planned {
 
 /** Where in the folder's files something the save wrote comes from. */
 type Origin = Pick<From, "file" | "lines" | "gone"> & Partial<Pick<From, "before">>;
-
-/** Why an edit cannot be read. */
-class Unread extends Error {
-  readonly code: string;
-  constructor(code: string, said: string) {
-    super(said);
-    this.code = code;
-  }
-}
 
 /** What the edits make of one file: a line's new ones, null where it goes, and those put in after it. */
 class FileEdits {
@@ -132,6 +128,7 @@ class Plan {
   /** The cells an edit by address writes, by the edit. */
   readonly #cells = new Map<string, number>();
   readonly beside: SheetEdit[] = [];
+  readonly notes: Note[] = [];
   #edit = 0;
 
   constructor(now: InMemory, edits: Numbered, reader: Reader) {
@@ -152,8 +149,9 @@ class Plan {
     else if (isText(e["after"]) && isText(e["text"])) this.#after(e["after"], this.#there(e["text"]));
     else if (isText(e["into"]) && isText(e["text"])) this.#into(e["into"], (e["part"] ?? "cells") === "cells" ? this.#there(e["text"]) : e["text"], e["part"]);
     else if (isText(e["remove"])) this.#remove(e["remove"]);
-    else if (Array.isArray(e["rows"]) && isText(e["into"])) this.#rowsInto(e["rows"] as BookRow[], e["into"]);
-    else if (Array.isArray(e["rows"]) && isText(e["after"])) this.#rowsAfter(e["rows"] as BookRow[], e["after"]);
+    else if (Array.isArray(e["rows"]) && isText(e["into"])) this.#rowsInto(e["rows"] as BookRow[], e["into"], e["once"]);
+    else if (Array.isArray(e["rows"]) && isText(e["after"])) this.#rowsAfter(e["rows"] as BookRow[], e["after"], e["once"]);
+    else if (isText(e["removeDoubles"])) this.#removeDoubles(e["removeDoubles"], e["by"]);
     else if (isText(e["cell"]) && "value" in e) this.#cell(e["cell"], valueGiven(e["value"], e["cell"]));
     else if (isText(e["cell"]) && isText(e["typed"])) this.#cell(e["cell"], this.#typed(e["typed"], e["cell"]));
     else if (isText(e["cell"]) && isText(e["formula"])) this.#cell(e["cell"], formulaGiven(e["formula"]));
@@ -162,7 +160,32 @@ class Plan {
     else if (isText(e["cells"]) && isText(e["formula"])) this.#fill(e["cells"], formulaGiven(e["formula"]));
     else if (isText(e["addSheet"])) this.#addSheet(e["addSheet"], e);
     else if (isText(e["renameSheet"]) && isText(e["to"])) this.#renameSheet(e["renameSheet"], e["to"]);
-    else throw new Unread("edit_unread", "An edit is one of { line, text }, { after, text }, { into, text }, { remove }, { cell, value }, { cell, typed }, { cell, formula }, { cell, comment }, { cells, values }, { cells, formula }, { rows, into }, { rows, after }, { addSheet } and { renameSheet, to }.");
+    else if (!windowEdit(e, this.#host())) throw new Unread("edit_unread", "An edit is one of { line, text }, { after, text }, { into, text }, { remove }, { cell, value }, { cell, typed }, { cell, formula }, { cell, comment }, { cells, values }, { cells, formula }, { rows, into }, { rows, after }, { removeDoubles, by }, { sort, by }, { copy, to }, { move, to }, { hide }, { show }, { freeze }, { width, of }, { height, of }, { filter }, { choices, of }, { table, over }, { name, refers }, { addSheet }, { renameSheet, to } and { moveSheet, after }.");
+  }
+
+  /** What the edits of a window take of this plan. */
+  #host(): Host {
+    return {
+      model: this.#model,
+      place: (address) => this.#place(address),
+      list: (name) => this.#list(name, false),
+      headed: (list, heading) => this.#headed(list, heading),
+      rule: (sheet, text) => this.#into(sheet.name, text, "rules"),
+      typing: (sheet) => [...this.#lines.values()].filter((l) => l.part === "rules" && l.sheet === sheet.name && l.text.startsWith("validation ")).map((l) => ({ line: l.line, text: l.text.trim(), at: l.areas })),
+      line: (name, text) => this.#line(name, text),
+      remove: (name) => this.#remove(name),
+      set: (sheet, row, col, value, from) => this.#set(sheet, row, col, value, from),
+      takes: (sheet, row, col) => this.#takes(sheet, cellSaid(row, col)),
+      push: (e) => void this.beside.push(e),
+      from: (sheet, after) => this.#fromHere(sheet, after),
+      unlocked: () => this.#unlocked(),
+      open(sheet) {
+        if (sheet.protected) throw new Unread("protected_sheet", `The sheet ${sheet.name} is protected, which keeps its rows and columns as they are: turn Protect Sheet off in Excel first.`);
+      },
+      refuse(code, said) {
+        throw new Unread(code, said);
+      },
+    };
   }
 
   /** What a person typed, as a value. */
@@ -311,7 +334,7 @@ class Plan {
     if (line === undefined)
       throw new Unread("line_unknown", `The file has no line ${name}. The names are those \`read\` gives for the same bytes; a cell is written by its address too, as { cell: "Hires!B7", value: 12 }.`);
     if (line.part === "names")
-      throw new Unread("names_read_only", "Defined names and tables are read only here: write the range itself in a formula, as Hires!$B$2:$B$40.");
+      throw new Unread("names_read_only", "Defined names and tables are not changed by their lines: give { name: \"Rate\", refers: \"=0.19\" }, or { table: \"Fees\", over: \"Hires!A1:D20\" }.");
     return line;
   }
 
@@ -420,19 +443,24 @@ class Plan {
 
   /** `goes`: the row it is put in under, or that its row is one of the list right above. */
   #set(sheet: string, row: number, col: number, value: ValueInput, from: From, goes?: number | "ofList"): void {
-    const under = goes === "ofList" ? undefined : goes;
+    const under = typeof goes === "number" ? goes : undefined;
     const at = cellSaid(row, col);
     const merge = under === undefined ? this.#mergeOver(sheet, row, col) : undefined;
     // An empty value for a cell that shows nothing of its own asks for nothing.
     if (merge !== undefined && value === null) return;
     if (merge !== undefined)
       throw new Unread("in_merged_cell", `${addressOf(sheet, at)} is under the merged cells ${cellsSaid(merge)}, which show what ${cellSaid(merge.top, merge.left)} holds: write that cell, or one outside them.`);
-    const key = `${sheet.toLowerCase()}!${at}`;
-    const had = this.#cells.get(key);
-    if (had !== undefined && under === undefined) throw new Unread("cell_twice", `Edit ${had} writes ${addressOf(sheet, at)} already: give each cell one edit.`);
-    this.#cells.set(key, this.#edit);
+    this.#takes(sheet, at, under !== undefined);
     const departure = !(typeof value === "string" && value.startsWith("="));
     this.beside.push({ kind: "set", sheet, at, value, expect: null, departure, from, ...(goes === undefined ? {} : goes === "ofList" ? { ofList: true } : { under: { axis: "rows", after: goes } }) });
+  }
+
+  /** Marks a cell as written by this edit, where no other one writes it; `isNew`: it is one of a new row. */
+  #takes(sheet: string, at: string, isNew = false): void {
+    const key = `${sheet.toLowerCase()}!${at}`;
+    const had = this.#cells.get(key);
+    if (had !== undefined && !isNew) throw new Unread("cell_twice", `Edit ${had} writes ${addressOf(sheet, at)} already: give each cell one edit.`);
+    this.#cells.set(key, this.#edit);
   }
 
   /** The merge that covers a cell but for its first one. */
@@ -482,39 +510,73 @@ class Plan {
     this.beside.push({ kind: "note", sheet, at, text, expect: had, from: this.#fromHere(sheet, `note on ${at}: ${text ?? ""}`) });
   }
 
-  #list(into: string): List {
+  #list(into: string, adds = true): List {
     const all = this.#model.sheets.flatMap((s) => listsOf(this.#model, s));
     const table = all.find((l) => l.table?.toLowerCase() === into.trim().toLowerCase());
     if (table !== undefined) return table;
     if (this.#names.get(into.trim().toLowerCase()) === null)
       throw new Unread("list_unknown", `${into} is a sheet this call adds, which holds no list yet: write its headings and rows as { cells: "${addressOf(into.trim(), "A1:B3")}", values }, or add the rows in a call after this one.`);
-    const place = this.#place(into);
-    const on = all.filter((l) => l.at === place.sheet);
-    const { area } = place;
-    const found = area === null ? on : on.filter((l) => area.top <= (l.total ?? l.last) && (l.header ?? l.first) <= area.bottom && area.left <= l.right && l.left <= area.right);
-    const [only, second] = found;
-    if (only !== undefined && second === undefined) return only;
-    const lists = on.map((l) => addressOf(l.sheet, l.cells)).join(", ");
-    throw new Unread(
-      only === undefined ? "list_unknown" : "list_unclear",
-      only === undefined
-        ? `${into} holds no rows under headings to add to${lists === "" ? "" : `; the lists of ${place.sheet.name} are ${lists}`}: write the cells by their addresses, as { cells, values }.`
-        : `${into} holds ${found.length} lists, ${lists}: name one of them in \`into\`.`,
-    );
+    const chosen = listChosen(all, into, this.#place(into));
+    if (!("code" in chosen)) return chosen;
+    throw new Unread(chosen.code, chosen.code === "list_unknown" && adds ? `${chosen.said.replace("under headings", "under headings to add to")}: write the cells by their addresses, as { cells, values }.` : chosen.code === "list_unknown" ? `${chosen.said}. Rows with no headings are sorted by a line, as { into: "${this.#place(into).sheet.name}", text: "sort rows 2 to 9 by A" }.` : `${chosen.said}, by an address in it.`);
+  }
+
+  /** The column under a heading. */
+  #headed(list: List, heading: string, more = ""): number {
+    const keys = columnKeys(list);
+    const key = keys.indexOf(heading.trim());
+    if (key >= 0) return list.left + key;
+    const fold = (t: string): string => t.trim().toLowerCase();
+    const found = list.headings.flatMap((h, k) => (fold(h.text) === fold(heading) ? [k] : []));
+    const [k] = found;
+    if (k !== undefined && found.length === 1) return list.left + k;
+    throw new Unread("heading_unknown", `${found.length === 0 ? "No column" : "More than one column"} of the list is headed "${heading}": its headings are ${keys.join(", ")}${keys.some((t, n) => t !== list.headings[n]?.text.trim()) ? ", a column's letters where its heading is empty or stands twice" : ""}.${more}`);
+  }
+
+  /** The columns by whose values a row is told from the others: those under `headings`, or all. */
+  #tellingRows(list: List, headings: unknown, what: string): number[] {
+    if (headings === undefined) return list.headings.map((_, k) => list.left + k);
+    if (!Array.isArray(headings) || headings.length === 0 || !headings.every(isText)) throw new Unread("edit_unread", `\`${what}\` is a list of headings, as ["${list.headings.find((h) => h.text !== "")?.text ?? "No."}"].`);
+    return headings.map((h: string) => this.#headed(list, h));
+  }
+
+  /** The given rows without those that the list has already, or that are given twice; a note says which. */
+  #onceOnly(list: List, values: Map<number, ValueInput>[], once: unknown): Map<number, ValueInput>[] {
+    if (once === undefined) return values;
+    const cols = this.#tellingRows(list, once, "once");
+    // A column that fills itself has its value only once the row is there.
+    const filled = cols.find((col) => list.headings[col - list.left]?.formula != null && values.some((v) => !v.has(col)));
+    if (filled !== undefined) throw new Unread("once_worked_out", `The column ${columnKeys(list)[filled - list.left] ?? columnLetters(filled)} fills itself by a formula, so that a new row has no value under it to look for: name in \`once\` the headings it is worked out from.`);
+    const rows = new RowsBy(this.#model, list, cols);
+    return values.filter((row, n) => {
+      const had = rows.has(row, -1 - n);
+      if (had === undefined) return true;
+      const given = had < 0;
+      const others = given ? [] : [...row].flatMap(([col, v]) => (cols.includes(col) || v === null || ofGiven(v, this.#model.date1904) === ofCell(list.at.cells.get(had, col)) ? [] : [`${list.headings[col - list.left]?.text ?? columnLetters(col)}: ${saidValue(v)} given, ${rows.shown(had, col) || "nothing"} there`]));
+      const where = given ? `is row ${-1 - had} of the same \`rows\` again` : `is in the list already, as row ${had}`;
+      this.notes.push({ code: "row_there", line: given ? null : addressOf(list.at.name, `${had}:${had}`), said: `Row ${n} of \`rows\` ${where}, and was not added${others.length === 0 ? "" : `. The two differ: ${others.join("; ")}`}.` });
+      return false;
+    });
+  }
+
+  /** Takes out each row that is one before it again, and names what only the row that goes held. */
+  #removeDoubles(name: string, by: unknown): void {
+    const list = this.#list(name);
+    const rows = new RowsBy(this.#model, list, this.#tellingRows(list, by, "by"));
+    const { at, left, right } = list;
+    for (const { row, first } of rows.again) {
+      if (at.cells.row(row).some((c) => isFilled(c) && (c.at.col < left || c.at.col > right)))
+        throw new Unread("list_beside", `Row ${row} of ${at.name} is row ${first} again, and holds something beside the list too, which would go with it: empty the cells ${cellsSaid({ top: row, bottom: row, left, right })} in its place, or move what stands beside.`);
+      const only = rows.only(row, first);
+      this.beside.push({ kind: "delete", sheet: at.name, axis: "rows", first: row, last: row, from: this.#fromHere(at.name, `row ${row} removed`) });
+      this.notes.push({ code: "double_removed", line: addressOf(at.name, `${row}:${row}`), said: `Row ${row} was row ${first} again and is taken out${only.length === 0 ? "" : `. Only it held ${only.join("; ")}`}.` });
+    }
   }
 
   /** Each row's values by its column's number. */
   #byColumn(list: List, rows: readonly BookRow[]): Map<number, ValueInput>[] {
     const texts = list.headings.map((h) => h.text.trim());
-    const named = (heading: string): number => {
-      const fold = (s: string): string => s.trim().toLowerCase();
-      const exact = texts.flatMap((t, k) => (t === heading.trim() ? [k] : []));
-      const found = exact.length > 0 ? exact : texts.flatMap((t, k) => (fold(t) === fold(heading) ? [k] : []));
-      const [k] = found;
-      if (k !== undefined && found.length === 1) return list.left + k;
-      const all = texts.filter((t) => t !== "").join(", ");
-      throw new Unread("heading_unknown", `${found.length === 0 ? "No column" : "More than one column"} of the list is headed "${heading}": its headings are ${all}. A row can also be an array, in the order of the columns.`);
-    };
+    const named = (heading: string): number => this.#headed(list, heading, " A row can also be an array, in the order of the columns.");
     return rows.map((row, n) => {
       if (typeof row !== "object" || row === null) throw new Unread("row_unread", `Row ${n} of \`rows\` is neither an object by headings nor an array.`);
       const cells: [number, unknown][] = Array.isArray(row) ? row.map((v: unknown, k) => [list.left + k, v]) : Object.entries(row).map(([h, v]) => [named(h), v]);
@@ -524,9 +586,9 @@ class Plan {
     });
   }
 
-  #rowsInto(rows: readonly BookRow[], into: string): void {
+  #rowsInto(rows: readonly BookRow[], into: string, once: unknown): void {
     const list = this.#list(into);
-    const values = this.#byColumn(list, rows);
+    const values = this.#onceOnly(list, this.#byColumn(list, rows), once);
     if (values.length === 0) return;
     const { at, last, left, right } = list;
     const lists = listsOf(this.#model, at).filter((l) => l.left !== left && (l.header ?? l.first) <= last + 1 && (list.header ?? list.first) <= l.last);
@@ -544,7 +606,8 @@ class Plan {
     for (const [n, row] of values.entries()) for (const [col, value] of row) this.#set(at.name, last + 1 + n, col, value, from, "ofList");
     for (let col = left; col <= right; col++) {
       const range = cellsSaid({ top: last + 1, bottom: last + values.length, left: col, right: col });
-      const formula = at.cells.get(last, col)?.formula?.stored;
+      // A table fills its formula columns itself, as its rows join it.
+      const formula = list.table === null ? at.cells.get(last, col)?.formula?.stored : undefined;
       if (list.headings[col - left]?.formula != null && formula !== undefined)
         for (const [n, row] of values.entries()) {
           const own = row.has(col) ? null : translateFormula(formula, { row: last, col }, { row: last + 1 + n, col });
@@ -554,7 +617,7 @@ class Plan {
     }
   }
 
-  #rowsAfter(rows: readonly BookRow[], after: string): void {
+  #rowsAfter(rows: readonly BookRow[], after: string, once: unknown): void {
     const { sheet, area, whole } = this.#place(after);
     if (area === null || whole !== "rows" || area.top !== area.bottom)
       throw new Unread("row_unknown", `\`after\` names one row, as ${addressOf(sheet.name, "5:5")}.`);
@@ -563,7 +626,8 @@ class Plan {
     const [list, second] = lists;
     if (list === undefined || second !== undefined)
       throw new Unread(list === undefined ? "list_unknown" : "list_unclear", `Row ${row} of ${sheet.name} is in ${list === undefined ? "no list, so its columns have no headings" : `${lists.length} lists side by side`}: put it in with { into: "${sheet.name}", text: "insert 1 row after ${row}" } and write its cells.`);
-    this.#insert(list, row, this.#byColumn(list, rows));
+    const values = this.#onceOnly(list, this.#byColumn(list, rows), once);
+    if (values.length > 0) this.#insert(list, row, values);
   }
 
   /** Rows put in after row `after`. One of a column that a formula runs down takes its value once the row is in. */
@@ -632,22 +696,6 @@ const NAME_WHY: Readonly<Record<NonNullable<ReturnType<typeof nameWhy>>, string>
 
 const saidValue = (v: ValueInput): string => (v === null ? "" : typeof v === "object" ? String(Object.values(v)[0]) : String(v));
 
-/** A value as the save takes it. A string is words, whatever they look like. */
-function valueGiven(v: unknown, at: string): ValueInput {
-  if (v === null || typeof v === "boolean") return v;
-  if (typeof v === "string") return v === "" ? null : { text: v };
-  if (typeof v === "number" && Number.isFinite(v)) return v;
-  const { date, error } = (typeof v === "object" ? v : {}) as Partial<Record<"date" | "error", unknown>>;
-  if (typeof date === "string") {
-    const day = date.trim().replace(" ", "T");
-    if (dateSerial(day, false) !== null) return { date: day };
-    throw new Unread("date_unread", `"${date}" for ${at} is no day a workbook holds: write it as "2027-04-03" or "2027-04-03T14:30", with no time zone.`);
-  }
-  if (typeof error === "string") throw new Unread("value_unread", `An error, as ${error} for ${at}, is what a formula comes to and cannot be typed: write the formula, as =NA() for #N/A.`);
-  const what = v instanceof Date ? `a Date: a day is { date: "${Number.isNaN(v.getTime()) ? "2027-04-03" : v.toISOString().slice(0, 10)}" }, which has no time zone` : `${typeof v === "number" ? String(v) : typeof v}: a value is a number, a string, true or false, null, or a day as { date: "2027-04-03" }`;
-  throw new Unread("value_unread", `The value for ${at} is ${what}.`);
-}
-
 /** A formula with its "=", which may be left out. */
 function formulaGiven(text: string): string {
   const f = text.trim().replace(/^=/u, "").trim();
@@ -667,5 +715,5 @@ export function planned(now: InMemory, edits: Numbered, reader: Reader): Planned
       refused.push({ edit: k, code: error.code, said: error.message });
     }
   if (refused.length === 0) refused.push(...plan.onRemoved());
-  return { files: refused.length > 0 ? new Map() : plan.files(), beside: plan.beside, refused, editOf: (from) => plan.editOf(from), follow: (kept) => plan.follow(kept) };
+  return { files: refused.length > 0 ? new Map() : plan.files(), beside: plan.beside, refused, notes: plan.notes, editOf: (from) => plan.editOf(from), follow: (kept) => plan.follow(kept) };
 }

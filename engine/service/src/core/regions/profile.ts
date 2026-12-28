@@ -6,6 +6,7 @@ import type { ColumnType } from "@agentic-office/contracts";
 import type { Area, StyleClassId, XfIndex } from "@agentic-office/types";
 import type { CellModel, ColumnProfile, SheetModel, StyleTable, Validation } from "../sml/model.ts";
 import { columnDepartures } from "./departures.ts";
+import { later } from "../later.ts";
 import type { RegionShape } from "./detect.ts";
 import { filledRows, isFilled, kindOf, textOf } from "./grid.ts";
 import { columnGroup } from "./groups.ts";
@@ -33,7 +34,7 @@ function cellsOf(ctx: ProfileContext, col: number): { cells: CellModel[]; empty:
   for (let r = ctx.shape.data.first; r <= ctx.shape.data.last; r++) {
     const c = ctx.sheet.cells.get(r, col);
     if (isFilled(c)) cells.push(c);
-    else if (!ctx.sections.has(r) && ctx.sheet.cells.row(r).some(isFilled)) empty.push(r);
+    else if (!ctx.sections.has(r) && (ctx.entries.has(r) || ctx.sheet.cells.row(r).some(isFilled))) empty.push(r);
   }
   return { cells, empty };
 }
@@ -82,7 +83,7 @@ function codesIn(cells: readonly CellModel[]): boolean {
   );
 }
 
-export function validationOf(
+function validationOf(
   sheet: SheetModel,
   col: number,
   first: number,
@@ -167,11 +168,14 @@ function totalOf(ctx: ProfileContext, col: number): ColumnProfile["total"] {
 /** A cell a formula fills: its own formula, or a member of a spill or legacy array. */
 const computed = (c: CellModel): boolean => c.input.kind === "formula" || c.role !== "own";
 
-export function profileOf(ctx: ProfileContext, col: number, header: string | null): ColumnProfile {
+type Read = Omit<ColumnProfile, "col" | "header" | "total" | "departures">;
+
+/** What reads the column's every row. */
+function readColumn(ctx: ProfileContext, col: number): Read {
   const { sheet, styles, shape } = ctx;
   const { cells, empty } = cellsOf(ctx, col);
   const rows = shape.data.last - shape.data.first + 1;
-  const group = columnGroup(sheet.key, sheet.cells, col, shape.data, ctx.entries);
+  const group = columnGroup(sheet.key, sheet.cells, col, shape.data, ctx);
   const type = typeOf(cells, styles);
   // A column most of whose cells a formula fills is a formula column even with no one pattern: a formula per row, or a
   // spill. Only a shared pattern is its group.
@@ -183,9 +187,7 @@ export function profileOf(ctx: ProfileContext, col: number, header: string | nul
         ? "label"
         : "input";
   const xf = dominantXf(cells);
-  const base = {
-    col,
-    header,
+  return {
     type,
     role,
     group: shared ? group : null,
@@ -199,7 +201,55 @@ export function profileOf(ctx: ProfileContext, col: number, header: string | nul
     },
     values: type === "text" ? valuesOf(cells) : null,
     codes: codesIn(cells),
-    total: totalOf(ctx, col),
-  } satisfies Omit<ColumnProfile, "departures">;
-  return { ...base, departures: columnDepartures(ctx, base, cells, empty) };
+  };
+}
+
+/** A column's heading at once, and what is told of its cells as it is first asked for. */
+export function profileOf(ctx: ProfileContext, col: number, header: string | null): ColumnProfile {
+  const total = later(() => totalOf(ctx, col));
+  const read = later(() => readColumn(ctx, col));
+  const departures = later(() => {
+    const { cells, empty } = cellsOf(ctx, col);
+    return columnDepartures(ctx, { ...read(), col, header, total: total() }, cells, empty);
+  });
+  return {
+    col,
+    header,
+    get total() {
+      return total();
+    },
+    get type() {
+      return read().type;
+    },
+    get role() {
+      return read().role;
+    },
+    get group() {
+      return read().group;
+    },
+    get style() {
+      return read().style;
+    },
+    get dominantXf() {
+      return read().dominantXf;
+    },
+    get validation() {
+      return read().validation;
+    },
+    get filled() {
+      return read().filled;
+    },
+    get blanks() {
+      return read().blanks;
+    },
+    get values() {
+      return read().values;
+    },
+    get codes() {
+      return read().codes;
+    },
+    get departures() {
+      return departures();
+    },
+  };
 }

@@ -13,6 +13,7 @@ import {
   mainDocumentPart,
   namedPart,
   openSteps,
+  ownSteps,
   packageParts,
   protectionOf,
   related,
@@ -63,16 +64,15 @@ const wordFile = (open: OpenFile, doc: OpenDocument): WordFile => {
   return { open, id: newId<"file">({ now: () => new Date(0) }, ENTROPY), doc };
 };
 
-/** Holds a file that a call wrote open, as the document it was written from. */
-export function holdFile(bytes: Uint8Array, doc: OpenDocument): OpenFile {
+/** A file that a call wrote, held open; `doc`: the document it was written from, every part of which it has as it was read. */
+export async function writtenFile(bytes: Uint8Array, doc: OpenDocument): Promise<Opened> {
   const open = openFile(bytes);
-  open.held("word file", async (): Promise<Opened> => ({ ok: true, file: wordFile(open, doc) }));
-  return open;
+  return open.held("word file", () => openedAnew(open, doc));
 }
 
-async function openedAnew(open: OpenFile): Promise<Opened> {
+async function openedAnew(open: OpenFile, from?: OpenDocument): Promise<Opened> {
   const { bytes } = open;
-  const read = await inTurns(openSteps(bytes, DEFAULT_LIMITS));
+  const read = await inTurns(from === undefined ? openSteps(bytes, DEFAULT_LIMITS) : ownSteps(from, DEFAULT_LIMITS));
   if (read.ok) {
     await inTurns(viewSteps(read.doc));
     return { ok: true, file: wordFile(open, read.doc) };

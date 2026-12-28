@@ -3,9 +3,9 @@
 // formula that stands as it was, comes to an error now and reads nothing that changed is one it cannot do either. None
 // of these results is the formula's, nor is any of a formula that reads one: the workbook is read here as if it held none.
 import type { CellAt } from "@agentic-office/types";
-import type { CellModel, CellStore, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { cellsShown, type CellModel, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { graphOf } from "./affected.ts";
-import { allCells, keyOf } from "./cells.ts";
+import { allCells, keyOf, withOthers } from "./cells.ts";
 
 const UNKNOWN = /_xlfn\.(?:_xlws\.)?([a-z][a-z\d.]*)(?=\()/gu;
 /** The functions of a stored formula that the program which wrote it did not know, "XLOOKUP". */
@@ -19,23 +19,6 @@ const plain = (stored: string): string =>
     .split(/("(?:[^"]|"")*")/u)
     .map((part, i) => (i % 2 === 1 ? part : part.replace(/\s+/gu, "").toUpperCase().replace(/\b(TRUE|FALSE)\(\)/gu, "$1")))
     .join("");
-
-function withCells(s: SheetModel, others: ReadonlyMap<string, CellModel>): SheetModel {
-  const { cells } = s;
-  const as = (c: CellModel): CellModel => others.get(keyOf(c.at)) ?? c;
-  const store: CellStore = {
-    count: cells.count,
-    srcOf: (c) => cells.srcOf(c),
-    rowNumbers: () => cells.rowNumbers(),
-    row: (r) => cells.row(r).map(as),
-    same: () => undefined,
-    get: (r, c) => {
-      const cell = cells.get(r, c);
-      return cell === undefined ? undefined : as(cell);
-    },
-  };
-  return { ...s, cells: store };
-}
 
 /**
  * The workbook without the results its last program could not work out; itself where it holds none. `was`: the version
@@ -63,5 +46,5 @@ export function withoutUnworked(now: WorkbookModel, was: WorkbookModel): Workboo
     without.set(keyOf(at), { ...c, cached: null, formula: { ...c.formula, stored: formerly(c)?.formula?.stored ?? knownForm(c.formula.stored) } });
     queue.push(...graph.dependents({ sheet: at.sheet, top: at.row, left: at.col, bottom: at.row, right: at.col }));
   }
-  return { ...now, sheets: now.sheets.map((s) => withCells(s, without)) };
+  return { ...now, sheets: now.sheets.map((s) => withOthers(s, without)) };
 }

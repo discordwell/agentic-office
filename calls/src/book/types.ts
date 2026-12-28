@@ -116,6 +116,18 @@ export interface BookReading extends ReadingBase {
   /** The cells of the lines given that hold something or have a comment, row by row. */
   readonly cells: readonly BookCell[];
   readonly facts: BookFacts;
+  /** Where `list` was asked for: its rows that `where` finds, from `from` on, and how many it finds in all. */
+  readonly rows?: readonly BookListRow[];
+  readonly found?: number;
+}
+
+/** A row of a list as data. */
+export interface BookListRow {
+  /** "Hires!5:5", as `after` and `remove` take it. */
+  readonly line: string;
+  readonly row: number;
+  /** By heading; by the column's letters where a heading is empty or stands twice. A cell that holds nothing is null. */
+  readonly values: Readonly<Record<string, CellValue>>;
 }
 
 /** A row for a list: values by its headings, or in the order of its columns. A column with a formula fills itself. */
@@ -146,12 +158,51 @@ export type BookEdit =
    * Rows at the end of a list, above its total. `into`: an Excel table's name, a sheet that holds one list, or an
    * address in the list.
    */
-  | { readonly rows: readonly BookRow[]; readonly into: string }
+  /**
+   * `once`: headings whose values tell a row from the others, as ["Invoice no."]: a row that the list has already is not
+   * added again, and the note `row_there` says where it is and in what the two differ.
+   */
+  | { readonly rows: readonly BookRow[]; readonly into: string; readonly once?: readonly string[] }
   /** New rows under one row of the sheet, "Hires!5:5". */
-  | { readonly rows: readonly BookRow[]; readonly after: string }
+  | { readonly rows: readonly BookRow[]; readonly after: string; readonly once?: readonly string[] }
+  /**
+   * Rows of a list, named as in `into`, that are an earlier one again by the values under `by`, or under every heading
+   * where it is left out: the first stays, and for each that goes the note `double_removed` names what only it held.
+   */
+  | { readonly removeDoubles: string; readonly by?: readonly string[] }
   /** A new sheet, last where `after` names none. `copyOf`: with all that sheet has; `empty`: without its typed figures. */
   | { readonly addSheet: string; readonly after?: string; readonly copyOf?: string; readonly empty?: boolean }
-  | { readonly renameSheet: string; readonly to: string };
+  | { readonly renameSheet: string; readonly to: string }
+  /** A sheet behind another one, or first with null. */
+  | { readonly moveSheet: string; readonly after: string | null }
+  /** The rows of a list, named as in `into`, in the order of the values under its headings, one after the other. */
+  | { readonly sort: string; readonly by: SortBy | readonly SortBy[] }
+  /**
+   * Cells copied with their looks to a place whose first cell is `to`, a formula by its distance, or moved: the formulas
+   * that read them then read them there. What stood there goes.
+   */
+  | { readonly copy: string; readonly to: string }
+  | { readonly move: string; readonly to: string }
+  /** Whole rows, "Hires!5:7", columns, "Hires!C:D", or a sheet, "Hires". */
+  | { readonly hide: string }
+  | { readonly show: string }
+  /** The rows over a cell and the columns before it stay in view, "Hires!B2"; a sheet's name alone lets them go. */
+  | { readonly freeze: string }
+  /** In characters, as Excel says it, of whole columns; "fit" as wide as what they hold. */
+  | { readonly width: number | "fit"; readonly of: string }
+  /** In points, of whole rows. */
+  | { readonly height: number | "fit"; readonly of: string }
+  /** Filter buttons on the headings of a list; `off`: none on the sheet. */
+  | { readonly filter: string; readonly off?: boolean }
+  /** The words that may be typed into cells, or the cells that hold those words, "Lists!A2:A9"; null for anything. */
+  | { readonly choices: readonly string[] | string | null; readonly of: string }
+  /** An Excel table over cells whose first row is its headings: a new one, or one of that name made longer or shorter. */
+  | { readonly table: string; readonly over: string }
+  /** A name for cells or a formula, "Hires!B2:B40" or "=0.19"; null takes the name out. */
+  | { readonly name: string; readonly refers: string | null };
+
+/** A heading of a list, whose values are put from the least to the most. */
+export type SortBy = string | { readonly heading: string; readonly descending?: boolean };
 
 /**
  * One cell with another value or formula, whole rows, columns or a sheet put in, taken out or moved, or one line of
@@ -194,6 +245,11 @@ export type BookMoved =
       readonly count: number;
       readonly to: number | null;
     }
+  /**
+   * Rows of these columns alone, 1 being A, as those of one of two lists side by side that was sorted: its first and its
+   * last column. What "rows" says of the sheet is of the other columns then.
+   */
+  | { readonly sheet: string; readonly axis: "cells"; readonly columns: readonly [first: number, last: number]; readonly from: number; readonly count: number; readonly to: number | null }
   /** A sheet that has another name now, or is gone. */
   | { readonly sheet: string; readonly axis: "sheet"; readonly to: string | null };
 
@@ -211,6 +267,7 @@ export interface BookChanged extends ChangedBase {
 export interface BookCompared extends ComparedBase {
   readonly format: "workbook";
   readonly changes: readonly BookChange[];
+  /** From the older file to the newer one. */
   readonly moved: readonly BookMoved[];
 }
 
@@ -226,7 +283,10 @@ export interface BookClash extends ClashBase {
 export interface BookJoined extends JoinedBase {
   readonly format: "workbook";
   readonly changes: readonly BookChange[];
+  /** From `now` to the file given back, as in `change`. */
   readonly moved: readonly BookMoved[];
+  /** From `theirs` to the file given back, for a program that has `theirs` open. */
+  readonly movedFromTheirs: readonly BookMoved[];
   readonly clashes: readonly BookClash[];
   readonly differs: readonly BookChange[];
 }

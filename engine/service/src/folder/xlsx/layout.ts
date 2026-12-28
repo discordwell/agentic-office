@@ -5,12 +5,14 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { GuideForm } from "@agentic-office/contracts/folder";
 import { DEFAULT_LIMITS, openPackage } from "../../core/index.ts";
+import { later } from "../../core/later.ts";
 import {
   bookText,
   chartsLayout,
   drawingsOf,
   looksLayout,
   namesText,
+  sheetFrame,
   sheetLayout,
   sheetLinesOf,
   sheetPath,
@@ -20,7 +22,7 @@ import {
   type SheetLayout,
   type SheetLine,
 } from "../../ao/xlsx/index.ts";
-import { readWorkbook, type WorkbookModel } from "../../core/sml/index.ts";
+import { readWorkbook, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 
 export { sheetPath };
 
@@ -37,6 +39,8 @@ export interface WorkbookLayout {
   readonly book: readonly SheetLine[];
   /** Each sheet's file, by its path, in tab order. */
   readonly sheets: ReadonlyMap<string, SheetLayout>;
+  /** A sheet's file as it is but for the lines of its rows, of which it has those from one to another (sheetLayout). */
+  part(sheet: SheetModel, first: number, last: number): SheetLayout;
   readonly looks: LooksLayout;
   readonly charts: ChartsLayout;
   readonly files: ReadonlyMap<string, LaidFile>;
@@ -58,11 +62,6 @@ export function modelOf(
   return { doc: opened.doc, model: read.model };
 }
 
-function once<T>(make: () => T): () => T {
-  let made: { readonly value: T } | null = null;
-  return () => (made ??= { value: make() }).value;
-}
-
 /** A map whose values are made as they are asked for, each once. */
 class Made<V> implements ReadonlyMap<string, V> {
   readonly #make: ReadonlyMap<string, () => V>;
@@ -76,6 +75,7 @@ class Made<V> implements ReadonlyMap<string, V> {
     return this.#make.size;
   }
   has = (key: string): boolean => this.#make.has(key);
+  isMade = (key: string): boolean => this.#made.has(key);
   keys = (): MapIterator<string> => this.#make.keys();
   get(key: string): V | undefined {
     const make = this.#make.get(key);
@@ -104,13 +104,20 @@ export function layoutOf(
 ): WorkbookLayout {
   const { model } = opened;
   const book = sheetLinesOf(model);
-  const [looksOnce, chartsOnce, drawings] = [once(() => looksLayout(model)), once(() => chartsLayout(model, guide)), once(() => drawingsOf(opened.doc, model))];
-  const sheets = new Made(model.sheets.map((s) => [sheetPath(s.name), () => sheetLayout(model, s, drawings())] as const));
+  const [looksOnce, chartsOnce, drawings] = [later(() => looksLayout(model)), later(() => chartsLayout(model, guide)), later(() => drawingsOf(opened.doc, model))];
+  const frames = new Map(model.sheets.map((s) => [s, sheetFrame(model, s, drawings)] as const));
+  const sheets = new Made([...frames].map(([s, frame]) => [sheetPath(s.name), () => sheetLayout(frame)] as const));
   const file = (text: () => string, editable = true): (() => LaidFile) => () => ({ text: text(), editable });
   return {
     ...opened,
     book,
     sheets,
+    part(sheet, first, last) {
+      const path = sheetPath(sheet.name);
+      const isWhole = sheet.used !== null && first <= sheet.used.top && last >= sheet.used.bottom;
+      const whole = isWhole || sheets.isMade(path) ? sheets.get(path) : undefined;
+      return whole ?? sheetLayout(frames.get(sheet) ?? sheetFrame(model, sheet, drawings), { first, last });
+    },
     get looks() {
       return looksOnce();
     },

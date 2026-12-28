@@ -46,9 +46,11 @@ export function unanswered({ made, model, did, done, told }: Counted): Refusal |
   const isTold = (sign: string): boolean => named.size > 0 && (!sign.startsWith("t") || (sign.slice(1).match(WORD) ?? []).every((w) => named.has(w)));
   const [theirs, file] = [gained(did), gained(done)];
   const missing = [...theirs].filter(([w, n]) => n > 0 && !named.has(w) && (file.get(w) ?? 0) < n).map(([w]) => w);
+  // A word of `now` that goes, though `theirs` took none of it out.
+  const gone = [...file].filter(([w, n]) => n < 0 && !named.has(w) && (theirs.get(w) ?? 0) >= 0).map(([w]) => w);
   // What `now` has too stands there once, and one in a new line is told with the line.
-  const there = missing.length === 0 ? null : wordsBeside(model);
-  const lost = [...made.lost.filter((s) => !isTold(s)).map((s) => s.slice(1)), ...missing.filter((w) => there?.has(w) !== true)];
+  const there = missing.length + gone.length === 0 ? null : wordsBeside(model);
+  const lost = [...made.lost.filter((s) => !isTold(s)).map((s) => s.slice(1)), ...[...missing, ...gone].filter((w) => there?.has(w) !== true)];
   const strays = made.strays.filter((s) => !isTold(s)).map((s) => s.slice(1));
   const refused = (code: string, words: readonly string[], what: string): Refusal => ({ edit: null, code, said: `${what} ${words.slice(0, 5).map((w) => `"${w}"`).join(", ")}, and nothing would say so: a fault of ao. \`now\` is as it was.`, words });
   if (lost.length > 0) return refused("words_lost", lost, "The file made would not have");

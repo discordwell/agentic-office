@@ -106,8 +106,9 @@ async function readOnce(
   const bare = stories.every((p) => !/^(hdr|ftr)\d+$/u.test(p.blocks[0]?.scope ?? "body"));
   const open = bare && sw.expressible.has("set_section") && partsOpen(doc, file);
   const faced = sw.voice === "ao";
+  const reader = sw.sameForAll === true ? null : header.editAuthor;
   const src = {
-    ...(await inTurns(sourceBy(opened.doc, [faced, header.editAuthor, ...stories.map((p) => p.blocks)], () => folderSource(stories, opened.doc, faced)))),
+    ...(await inTurns(sourceBy(opened.doc, [faced, header.editAuthor, reader, ...stories.map((p) => p.blocks)], () => folderSource(stories, opened.doc, faced, reader)))),
     header,
     ...(pages === null ? {} : { pages: pages.text }),
     ...(open ? { partsOpen: true } : {}),

@@ -85,13 +85,17 @@ export const PROPERTIES: ReadonlySet<string> = new Set(["Title", "Author", "Subj
 /** The names of the others as a person reads them, of a file's list of its properties: a name is bytes, most often of UTF-8. */
 export const givenNames = (info: PdfDict): (readonly [key: string, name: string])[] =>
   [...info.keys()].filter((k) => !PROPERTIES.has(k)).map((k) => [k, /[^\0-\xff]/u.test(k) ? k : new TextDecoder("utf-8").decode(latin1Bytes(k))] as const);
-/** The namespaces of metadata whose names are the format's own, by what everybody calls them. */
-const SPACES = /^(?:x|xml|xmlns|rdf|dc|pdf|pdf[aux]*id|pdfaExtension|pdfaSchema|pdfaProperty|pdfaType|pdfaField|xmp\w*|xap\w*|st[A-Z]\w*|photoshop|tiff|exif|aux|crs)$/u;
-/** The names of the properties in a piece of metadata that somebody gave one, with a sign that no name may have as it was: it is written as \u2182 and its number. */
+/** What everybody calls the namespaces of metadata, and the names that these have for properties and their parts: others are somebody's own. */
+const SPACES = /^(?:x|xml|xmlns|rdf|dc|pdf|pdf[aux]*id|pdfx|pdfaExtension|pdfaSchema|pdfaProperty|pdfaType|pdfaField|xmp\w*|xap\w*|st[A-Z]\w*|photoshop|tiff|exif|aux|crs)$/u;
+const NAMES: ReadonlySet<string> = new Set(
+  "RDF Description Alt Bag Seq li about parseType resource lang xmpmeta xmptk title creator description subject format date language rights publisher contributor identifier relation source type coverage CreateDate ModifyDate MetadataDate CreatorTool Identifier Label Nickname Rating Thumbnails BaseURL Advisory Author Creator Title Subject Producer Keywords PDFVersion Trapped DocumentID InstanceID OriginalDocumentID VersionID RenditionClass DerivedFrom History Versions Manager documentID instanceID originalDocumentID renditionClass action when changed softwareAgent parameters part conformance amd corr rev Marked WebStatement Owner UsageTerms Certificate NPages MaxPageSize Fonts Colorants PlateNames SwatchGroups HasVisibleTransparency HasVisibleOverprint schemas schema namespaceURI prefix property name valueType category field unit w h SourceModified".split(" "),
+);
+/** The names in a piece of metadata that somebody gave, with a sign that no name may have as it was: Acrobat writes it as \u2182 and its number, others between `_x` and `_`. */
 export const namesIn = (xml: string): string[] =>
-  [...xml.matchAll(/[<\s]([^\s<>/="':?!]+):([^\s<>/="':]+)(?=[\s=>/])/gu)]
-    .filter((m) => !SPACES.test(m[1] ?? ""))
-    .map((m) => `${m[1]} ${m[2]}`.replace(/\u2182([\da-f]{4})/giu, (_, h: string) => String.fromCharCode(Number.parseInt(h, 16))));
+  [...xml.matchAll(/<(?:([^\s<>/="':?!]+):)?([^\s<>/="':?!]+)(?=[\s>/])|\s([^\s<>/="':?!]+):([^\s<>/="':]+)(?=\s*=)/gu)]
+    .flatMap(([, space, name, spaceOf, attribute]) => [...[space ?? spaceOf ?? ""].filter((n) => !SPACES.test(n)), ...[name ?? attribute ?? ""].filter((n) => !NAMES.has(n))])
+    .filter((n) => n !== "")
+    .map((n) => n.replace(/\u2182([\da-f]{4})|_x([\da-f]{4})_/giu, (_, a: string | undefined, b: string | undefined) => String.fromCharCode(Number.parseInt(a ?? b ?? "", 16))));
 
 /** Takes them out; which kinds of copy there were. */
 export function copiesOut(e: Edited, tells: Telling): Set<Copy> {

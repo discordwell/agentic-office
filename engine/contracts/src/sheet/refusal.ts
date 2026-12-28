@@ -103,6 +103,14 @@ export type SheetRefusal =
       readonly name: string;
       readonly nearest: readonly string[];
     }
+  /** A formula into another workbook: one the file has no link to, `links` being those it has, or a cell it has no value for. */
+  | {
+      readonly code: "link_unknown";
+      readonly at: string;
+      readonly reads: string;
+      readonly why: "no_link" | "no_value";
+      readonly links: readonly string[];
+    }
   | {
       readonly code: "name_unknown";
       readonly at: string;
@@ -275,6 +283,7 @@ const OPTIONS = [
     ),
   }),
   z.strictObject({ code: z.literal("function_unknown"), at, name: z.string(), nearest: names }),
+  z.strictObject({ code: z.literal("link_unknown"), at, reads: z.string(), why: z.enum(["no_link", "no_value"]), links: names }),
   z.strictObject({
     code: z.literal("name_unknown"),
     at,

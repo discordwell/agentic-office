@@ -1,5 +1,6 @@
 // The receipt's recalculation facts, from the decisions of one batch: what changed downstream, the largest changes,
 // every new error with its cause, every cell not computed with why, and each value the reader's region decides.
+import { later } from "../later.ts";
 import type {
   CellValue,
   ErrorValue,
@@ -7,7 +8,7 @@ import type {
   NotComputedWhy,
   RecalcFacts,
 } from "@agentic-office/contracts";
-import { formatA1, type CellAt } from "@agentic-office/types";
+import { formatA1, type Area, type CellAt } from "@agentic-office/types";
 import {
   generalText,
   renderNumber,
@@ -21,7 +22,10 @@ import type { TextRead } from "./reading-pass.ts";
 import type { ReadAs } from "./text-reading.ts";
 
 export type ValueDecision =
-  | { readonly kind: "write"; readonly value: CellValue; readonly volatile: boolean }
+  /** `over`: the cells its answer lies over now, where they are others than the file says; null for a plain formula. */
+  | { readonly kind: "write"; readonly value: CellValue; readonly volatile: boolean; readonly over?: Area | null }
+  /** A cell that a formula's answer lay over and does no more. */
+  | { readonly kind: "gone" }
   | { readonly kind: "blank"; readonly why: NotComputedWhy | "circular"; readonly detail: string };
 export interface Decided {
   readonly cell: CellModel;
@@ -131,8 +135,7 @@ function causeOf(i: FactsInput, c: CellModel, error: ErrorValue): string | null 
 export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> {
   const changed: {
     at: string;
-    label: string | null;
-    header: string | null;
+    place: () => { label: string | null; header: string | null };
     before: string;
     after: string;
     sheet: string;
@@ -146,6 +149,7 @@ export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> 
   for (const { cell: c, decision: d } of i.decided) {
     const at = addressOf(i.model, c.at);
     const formula = c.input.kind === "formula" ? c.input.text : "";
+    if (d.kind === "gone") continue;
     if (d.kind === "blank") {
       if (d.why === "circular") newErrors.push({ at, error: "circular", formula, cause: null });
       else notComputed.push({ at, why: d.why, detail: d.detail });
@@ -158,9 +162,10 @@ export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> 
     if (before !== null && after === null) fixedErrors++;
     if (i.own.has(keyOf(c.at))) continue;
     const date = d.volatile ? ` · computed with today's date, ${i.today}` : "";
+    const place = later(() => i.placeOf(c.at));
     changed.push({
       at,
-      ...i.placeOf(c.at),
+      place,
       before: shownValue(i.model, c, c.cached),
       after: `${shownValue(i.model, c, d.value)}${date}`,
       sheet: String(c.at.sheet),
@@ -181,7 +186,18 @@ export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> 
         b.rank - a.rank,
     )
     .slice(0, TOP)
-    .map(({ at, label, header, before, after }) => ({ at, label, header, before, after }));
+    .map(({ at, place, before, after }) => ({
+      at,
+      // Only a receipt that is shown names them: a label is looked for in the whole of its list.
+      get label() {
+        return place().label;
+      },
+      get header() {
+        return place().header;
+      },
+      before,
+      after,
+    }));
   const regional = regionalOf(i);
   return {
     ran: true,

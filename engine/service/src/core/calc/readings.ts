@@ -159,6 +159,7 @@ function finish(
       values: new Map([...outcome.values].filter(([k]) => own(k))),
       unsupported,
       circular: outcome.circular.filter(own),
+      ...(outcome.spills === undefined ? {} : { spills: outcome.spills }),
     },
     texts: d.texts.filter((t) => !unsupported.has(t.at)),
     swaps: sent.swaps,

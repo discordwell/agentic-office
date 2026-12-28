@@ -251,23 +251,27 @@ export interface DeckChange extends ChangeBase {
 export interface DeckChanged extends ChangedBase {
   readonly format: "deck";
   readonly changes: readonly DeckChange[];
+  /** From the file given to the one given back. */
+  readonly moved: readonly DeckMoved[];
 }
 
 /**
- * A slide or a box that has another number in the newer file than in the older, for a program that keeps places in a deck,
- * as notes beside it: what none of these names has the number it had, or is gone. `shape` is null for a slide, with which
- * all on it goes; a box is named by its slide's number and its own.
+ * Where a slide or a box of the older file is in the newer, for a program that keeps places in a deck, as notes beside it:
+ * a slide or a box that none of these names has the number it had. `shape` is null for a slide, with which all on it goes;
+ * a box is named by its slide's number and its own. `to` is null for what was taken out, whose number something new may
+ * have by now.
  */
 export interface DeckMoved {
   readonly slideId: number;
   readonly shape: number | null;
-  readonly to: { readonly slideId: number; readonly shape: number | null };
+  readonly to: { readonly slideId: number; readonly shape: number | null } | null;
 }
 
 /** What two decks differ in, whoever made one of the other. */
 export interface DeckCompared extends ComparedBase {
   readonly format: "deck";
   readonly changes: readonly DeckChange[];
+  /** From the older file to the newer one. */
   readonly moved: readonly DeckMoved[];
 }
 
@@ -291,6 +295,11 @@ export interface DeckJoined extends JoinedBase {
   readonly changes: readonly DeckChange[];
   readonly clashes: readonly DeckClash[];
   readonly differs: readonly DeckChange[];
-  /** From `theirs` to the file: where both had put something in under one number, that of `theirs` has another now. */
+  /** From `now` to the file given back, as in `change`. */
   readonly moved: readonly DeckMoved[];
+  /**
+   * From `theirs` to the file given back, for a program that has `theirs` open: where both had put something in under one
+   * number, that of `theirs` has another now.
+   */
+  readonly movedFromTheirs: readonly DeckMoved[];
 }

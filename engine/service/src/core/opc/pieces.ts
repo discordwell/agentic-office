@@ -1,19 +1,24 @@
 // A long part packed in pieces, one deflate stream together: a write that changed a line of it packs the piece the line is
 // in and takes the others as they were packed before, where packing a body of 700 pages whole takes a tenth of a second
-// at every write. Where a piece ends hangs on the words there and on nothing else, and what it is packed as on its own
-// bytes and those just before it, so the same bytes are always packed to the same bytes, whatever was written before.
+// at every write. Where a piece ends hangs on the words there and on nothing else, or in a sheet on the numbers of the
+// rows there, and what it is packed as on its own bytes and, but in a sheet, those just before it, so the same bytes are
+// always packed to the same bytes, whatever was written before.
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { constants, deflateRawSync, inflateRawSync } from "node:zlib";
 import { emptiedToo } from "@agentic-office/contracts/marks";
 
-/** From this many bytes on a part is packed in pieces. */
+/** From this many bytes on a part is packed in pieces, and from fewer a sheet, which a caller changes a value at a time. */
 const LONG = 1 << 20;
-/** What a piece can end with, a paragraph or a sheet's row, and about how many of them it has. */
-const ENDS: readonly Buffer[] = ["</w:p>", "</row>"].map((x) => Buffer.from(x));
+export const LONG_SHEET: number = 1 << 17;
+/** What a piece ends with, and about how many of them it has. */
+const PARAGRAPH = Buffer.from("</w:p>");
 const EVERY = 256;
-/** So many bytes on each side of an end say whether a piece ends there: the rows of a list may all end in the same words. */
+/** So many bytes on each side of a paragraph's end say whether a piece ends there. */
 const SAYING = 24;
+/** What a sheet's row begins with: a piece begins with the first row of each so many. */
+export const ROW = "<row ";
+const ROWS = 128;
 /** So many bytes before a piece an unpacker still has, and the piece may refer back to them. */
 const WINDOW = 1 << 15;
 
@@ -24,55 +29,85 @@ let early = new Map<string, Uint8Array>();
 let held = 0;
 emptiedToo(() => ([early, late, held] = [new Map(), new Map(), 0]));
 
-/** What a long part was packed as, each piece of it unpacked again once to see that it is its bytes. */
-const PROVED = new WeakMap<Uint8Array, Uint8Array>();
-/** The packed bytes that are known to unpack to `data`; undefined where nobody has seen it. */
-export const provedAs = (data: Uint8Array): Uint8Array | undefined => PROVED.get(data);
-
 const viewOf = (bytes: Uint8Array): Buffer => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
 
-function endsIn(bytes: Buffer): number[] {
-  const end = ENDS.find((x) => bytes.includes(x));
-  const out: number[] = [];
-  for (let i = end === undefined ? -1 : bytes.indexOf(end); i >= 0 && end !== undefined; i = bytes.indexOf(end, i + end.length)) {
-    let hash = 0x811c9dc5;
-    for (let k = Math.max(0, i - SAYING); k < Math.min(bytes.length, i + end.length + SAYING); k++) hash = Math.imul(hash ^ (bytes[k] ?? 0), 0x01000193);
-    if (((hash >>> 8) & 0xffff) % EVERY === 0) out.push(i + end.length);
+const [SPACE, NUMBER, CLOSE] = [0x20, [0x72, 0x3d, 0x22], 0x3e];
+/** The number that the row's start tag at `i` says, `code` giving each byte or character of the part; 0 for none. */
+export function rowNumber(code: (i: number) => number, i: number): number {
+  for (let k = i + ROW.length - 1; ; k++) {
+    const c = code(k);
+    if (Number.isNaN(c) || c === CLOSE) return 0;
+    if (c !== SPACE || NUMBER.some((x, n) => code(k + 1 + n) !== x)) continue;
+    let n = 0;
+    for (k += 1 + NUMBER.length; code(k) >= 0x30 && code(k) <= 0x39; k++) n = n * 10 + code(k) - 0x30;
+    return n;
   }
+}
+/** Whether a piece begins with row `n`, `last` being the one before it. */
+export const beginsPiece = (last: number, n: number): boolean => Math.floor(n / ROWS) > Math.floor(last / ROWS);
+
+function rowsIn(bytes: Buffer): number[] {
+  const out: number[] = [];
+  let last = 0;
+  for (let i = bytes.indexOf(ROW); i >= 0; i = bytes.indexOf(ROW, i + ROW.length)) {
+    const n = rowNumber((k) => bytes[k] ?? NaN, i);
+    if (beginsPiece(last, n)) out.push(i);
+    last = n;
+  }
+  return out;
+}
+
+function paragraphsIn(bytes: Buffer): number[] {
+  const out: number[] = [];
+  for (let i = bytes.indexOf(PARAGRAPH); i >= 0; i = bytes.indexOf(PARAGRAPH, i + PARAGRAPH.length)) {
+    let hash = 0x811c9dc5;
+    for (let k = Math.max(0, i - SAYING); k < Math.min(bytes.length, i + PARAGRAPH.length + SAYING); k++) hash = Math.imul(hash ^ (bytes[k] ?? 0), 0x01000193);
+    if (((hash >>> 8) & 0xffff) % EVERY === 0) out.push(i + PARAGRAPH.length);
+  }
+  return out;
+}
+
+function endsIn(bytes: Buffer, isSheet: boolean): number[] {
+  const out = isSheet ? rowsIn(bytes) : paragraphsIn(bytes);
   return out.at(-1) === bytes.length ? out : [...out, bytes.length];
 }
 
-/** The bytes [from, to) packed as they go on from those before them, with more to follow. */
-function packed(bytes: Buffer, from: number, to: number): Uint8Array {
-  const before = Math.max(0, from - WINDOW);
+/** The last block of the stream, empty. */
+export const LAST_BLOCK: Uint8Array = Uint8Array.of(0x03, 0x00);
+
+/** The bytes [from, to) packed as they go on from the `window` bytes before them, with more to follow. */
+function packed(bytes: Buffer, from: number, to: number, window: number): Uint8Array {
+  const before = Math.max(0, from - window);
   const key = createHash("sha256").update(bytes.subarray(before, to)).update(`${to - from}`).digest("latin1");
   const had = late.get(key);
   if (had !== undefined) return had;
-  const piece = early.get(key) ?? packedAnew(bytes.subarray(from, to), bytes.subarray(before, from));
+  const piece = early.get(key) ?? packedPiece(bytes.subarray(from, to), bytes.subarray(before, from));
   if (held > HELD) [early, late, held] = [late, new Map(), 0];
   late.set(key, piece);
   held += piece.length;
   return piece;
 }
 
-function packedAnew(own: Buffer, before: Buffer): Uint8Array {
-  const flush = { finishFlush: constants.Z_SYNC_FLUSH, ...(before.length === 0 ? {} : { dictionary: before }) };
+/** The bytes packed as they go on from those `before` them, and unpacked again once to see that they come out. */
+export function packedPiece(own: Uint8Array, before: Uint8Array | null = null): Uint8Array {
+  const flush = { finishFlush: constants.Z_SYNC_FLUSH, ...(before === null || before.length === 0 ? {} : { dictionary: before }) };
   const piece = deflateRawSync(own, { level: 6, ...flush });
-  if (!inflateRawSync(piece, flush).equals(own)) throw new Error("a packed piece of a part does not unpack to its bytes");
+  if (Buffer.compare(inflateRawSync(piece, flush), own) !== 0) throw new Error("a packed piece of a part does not unpack to its bytes");
   return piece;
 }
 
+/** Whether these bytes are packed in pieces. */
+export const isInPieces = (bytes: Uint8Array): boolean => bytes.length >= LONG || (bytes.length >= LONG_SHEET && viewOf(bytes).includes(ROW));
+
 export function deflated(data: Uint8Array): Uint8Array {
-  if (data.length < LONG) return deflateRawSync(data, { level: 6 });
+  if (!isInPieces(data)) return deflateRawSync(data, { level: 6 });
   const bytes = viewOf(data);
+  const isSheet = bytes.includes(ROW);
   let from = 0;
-  const pieces = endsIn(bytes).map((to) => {
-    const piece = packed(bytes, from, to);
+  const pieces = endsIn(bytes, isSheet).map((to) => {
+    const piece = packed(bytes, from, to, isSheet ? 0 : WINDOW);
     from = to;
     return piece;
   });
-  // The last block of the stream, empty.
-  const all = Buffer.concat([...pieces, Uint8Array.of(0x03, 0x00)]);
-  PROVED.set(data, all);
-  return all;
+  return Buffer.concat([...pieces, LAST_BLOCK]);
 }

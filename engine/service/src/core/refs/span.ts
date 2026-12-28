@@ -91,6 +91,7 @@ export function keptLine(n: number, c: LineChange): number {
 /** An area of the changed sheet after the change, or null when a delete takes all of it. */
 export function shiftArea<A extends Area>(a: A, c: Change): A | null {
   if (c.axis === "row") {
+    if (c.moves?.(a.left, a.right) === false) return a;
     const s = shiftSpan(a.top, a.bottom, growsIn(a.left, a.right, c) ? c : { ...c, grow: null });
     return s === null ? null : { ...a, top: s[0], bottom: s[1] };
   }

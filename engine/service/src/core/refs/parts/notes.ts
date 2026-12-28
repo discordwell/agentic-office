@@ -80,6 +80,8 @@ function anchorText(text: string, c: HolderChange): string | null {
 /** One note shape's splices, or "gone" when a delete takes its cell. */
 function shapeSplices(shape: NoteShape, c: HolderChange): XmlSplice[] | "gone" {
   const out: XmlSplice[] = [];
+  const col = Number(boxField(shape, "Column")?.value.trim()) + 1;
+  if (c.moves?.(col, col) === false) return out;
   const line = boxField(shape, c.axis === "row" ? "Row" : "Column");
   if (line !== null) {
     const n = zeroLine(Number(line.value.trim()), c);

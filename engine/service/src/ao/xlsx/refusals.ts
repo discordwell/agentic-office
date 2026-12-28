@@ -100,6 +100,10 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
     r.table === true && r.nearest.length === 0
       ? `the workbook has no table or name ${r.name} yet: \`table ${r.name}\` on the look line of its range in format.md makes one, in the same save too`
       : `the workbook has no table or name ${r.name}${r.nearest.length === 0 ? "" : `: did you mean ${r.nearest.join(", ")}`}; names.md lists them`,
+  link_unknown: (r) =>
+    r.why === "no_link"
+      ? `${r.reads} is in a workbook this one has no link to${r.links.length === 0 ? "" : `; it has links to ${r.links.join(", ")}`}: write the value, or make the link in Excel`
+      : `this workbook holds no value of ${r.reads}, so its formula could not be worked out: write the value, or make the formula in Excel with the other workbook open`,
   in_merged_cell: (r) =>
     `${underMerge(r.range, r.merge, r.topLeft)}: write it in ${r.topLeft}, or in a cell outside them`,
   read_only_cell: (r) =>

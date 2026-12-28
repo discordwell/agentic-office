@@ -16,7 +16,7 @@ import {
   type Target,
 } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
-import { grownBy, growsIn, type Change } from "./span.ts";
+import { grownBy, growsIn, inPlace, type Change } from "./span.ts";
 
 export type FormulaShift =
   | {
@@ -70,10 +70,28 @@ function grownRows(a: Corner, b: Corner, c: Change): readonly [Corner, Corner] |
   return a.n <= b.n ? [a, up] : [up, b];
 }
 
-function grownTarget(t: Target, c: Change): Target | null {
+/**
+ * The rows of a range that a formula in one of the list's own rows reads up to its row or from it on, as a running total
+ * does: SUM(B$2:B4) in row 4 ends there also as the last, and begins with a row put in as the first; SUM(B2:B$4) goes on
+ * to a row put in as the last. Undefined for a range of another kind. `own`: the formula's row before the change.
+ */
+function runningRows(a: Corner, b: Corner, c: Change, own: number): readonly [Corner, Corner] | null | undefined {
+  const g = c.grow;
+  if (g === null || own < g.first || own > g.last) return undefined;
+  const isFirst = !inPlace(c) && c.at === g.first;
+  const was = (n: number): number => (isFirst ? n - c.delta : n);
+  const [lo, hi] = a.n <= b.n ? [a, b] : [b, a];
+  const order = (x: Corner, y: Corner): readonly [Corner, Corner] => (lo === a ? [x, y] : [y, x]);
+  if (!hi.abs && was(hi.n) === own && lo.abs) return isFirst && was(lo.n) === g.first ? order({ ...lo, n: g.first }, hi) : null;
+  if (!lo.abs && was(lo.n) === own && hi.abs && was(hi.n) === g.last) return isFirst ? null : order(lo, { ...hi, n: hi.n + c.delta });
+  return undefined;
+}
+
+function grownTarget(t: Target, c: Change, own: number | null): Target | null {
   if (t.kind === "area") {
     if (!growsIn(t.a.col.n, t.b.col.n, c)) return null;
-    const rows = grownRows(t.a.row, t.b.row, c);
+    const running = own === null ? undefined : runningRows(t.a.row, t.b.row, c, own);
+    const rows = running === undefined ? grownRows(t.a.row, t.b.row, c) : running;
     return rows === null
       ? null
       : { kind: "area", a: { ...t.a, row: rows[0] }, b: { ...t.b, row: rows[1] } };
@@ -85,14 +103,17 @@ function grownTarget(t: Target, c: Change): Target | null {
   return null;
 }
 
-/** Rule 6 on a shifted formula: each reference into the changed sheet over exactly the grown rows takes the new ones. */
-export function growText(text: string, site: FormulaSite, c: Change): string {
+/**
+ * Rule 6 on a shifted formula: each reference into the changed sheet over exactly the grown rows takes the new ones.
+ * `own`: the row before the change of a cell's formula on that sheet.
+ */
+export function growText(text: string, site: FormulaSite, c: Change, own: number | null = null): string {
   if (c.grow === null || c.axis !== "row" || c.delta <= 0) return text;
   const t = tokenizeFormula(text);
   if (!t.ok) return text;
   return printWith(t.tokens, (ref) => {
     if (!onChanged(ref, site, c)) return null;
-    const grown = grownTarget(ref.target, c);
+    const grown = grownTarget(ref.target, c, own);
     return grown === null ? null : refText(ref.prefix, grown);
   });
 }
@@ -103,8 +124,9 @@ function finished(
   site: FormulaSite,
   c: Change,
   broken: readonly string[],
+  own: number | null = null,
 ): FormulaShift {
-  const text = growText(shifted, site, c);
+  const text = growText(shifted, site, c, own);
   return {
     ok: true,
     text,
@@ -138,8 +160,8 @@ export function resized(before: string, after: string): boolean {
   return a === null || a !== sizes(after);
 }
 
-/** A cell's or a name's formula, as stored, after the change. */
-export function shiftStored(stored: string, site: FormulaSite, c: Change): FormulaShift {
+/** A cell's or a name's formula, as stored, after the change; `own`: the row a cell on the changed sheet had. */
+export function shiftStored(stored: string, site: FormulaSite, c: Change, own: number | null = null): FormulaShift {
   const t = tokenizeFormula(stored);
   if (!t.ok) return { ok: false, why: "unparsed" };
   const s = shiftTokens(t.tokens, site, c);
@@ -150,7 +172,30 @@ export function shiftStored(stored: string, site: FormulaSite, c: Change): Formu
     site,
     c,
     s.broken.map((b) => b.text),
+    site.host === c.sheet && c.axis === "row" ? own : null,
   );
+}
+
+/** Whether a reference names lines on the change's axis by their distance from the cell that uses the name. */
+function isByDistance(t: Target, c: Change): boolean {
+  if (t.kind === "cell") return !(c.axis === "row" ? t.a.row : t.a.col).abs;
+  if (t.kind === "area") return c.axis === "row" ? !t.a.row.abs || !t.b.row.abs : !t.a.col.abs || !t.b.col.abs;
+  return (t.kind === "rows" && c.axis === "row") || (t.kind === "cols" && c.axis === "col") ? !t.a.abs || !t.b.abs : false;
+}
+
+/**
+ * A defined name's formula after the change. What it names without a "$" is so far from the cell that uses the name,
+ * S!$B1 the cell of its own row, and stays so wherever lines go in or out; the rest moves as a cell's formula does.
+ */
+export function shiftNamed(stored: string, site: FormulaSite, c: Change): FormulaShift {
+  const t = tokenizeFormula(stored);
+  if (!t.ok) return { ok: false, why: "unparsed" };
+  const held: string[] = [];
+  const masked = printWith(t.tokens, (k) => (isByDistance(k.target, c) ? `_ao_held_${held.push(t.tokens.text.slice(k.start, k.end)) - 1}_` : null));
+  const r = shiftStored(held.length === 0 ? stored : masked, site, c);
+  if (held.length === 0 || !r.ok) return r;
+  const back = (text: string): string => text.replaceAll(/_ao_held_(\d+)_/gu, (_, n: string) => held[Number(n)] ?? "");
+  return { ...r, text: back(r.text), plain: back(r.plain), changed: back(r.text) !== stored };
 }
 
 /**

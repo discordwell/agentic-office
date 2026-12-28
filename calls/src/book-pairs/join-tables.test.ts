@@ -198,4 +198,7 @@ test("words within a cell that somebody only made bold are said by a note", asyn
   const seen = await compare(PLAIN, bold);
   expect(seen).toMatchObject({ ok: true, changes: [], notes: [{ code: "no_word", line: "Berths" }] });
   expect(await compare(bold, bold)).toMatchObject({ ok: true, notes: [] });
+  // Other letters of it, the words and all the rest being the same.
+  const other = withPart(bold, "/xl/worksheets/sheet2.xml", (xml) => xml.replace("<t>Ber</t>", "<t>Be</t>").replace("<t>th</t>", "<t>rth</t>"));
+  expect(await compare(bold, other)).toMatchObject({ ok: true, changes: [], notes: [{ code: "no_word", line: "Berths" }] });
 });

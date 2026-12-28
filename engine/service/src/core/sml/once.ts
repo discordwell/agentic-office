@@ -18,3 +18,9 @@ export function once<T>(of: object, what: string, beside: readonly unknown[], ma
   KEPT.set(of, all);
   return value;
 }
+
+/** What `once` keeps under that name for `of` and `beside`, if it was made. */
+export function madeOnce<T>(of: object, what: string, beside: readonly unknown[]): T | undefined {
+  const had = KEPT.get(of)?.get(what);
+  return had !== undefined && had.beside.length === beside.length && had.beside.every((x, k) => x === beside[k]) ? (had.value as T) : undefined;
+}
