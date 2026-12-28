@@ -16,6 +16,17 @@ export interface Target {
   readonly moved: boolean;
 }
 
+/**
+ * What a reference shows less the direction signs round it, which print nothing: where a language that runs from the
+ * right may stand in the file, Word puts U+200E before a number, in a run of its own.
+ */
+export function signsApart(shown: string): { readonly lead: string; readonly words: string; readonly tail: string } {
+  const [, lead = "", words = "", tail = ""] =
+    /^([\p{Bidi_C}\s]*)(.*?)([\p{Bidi_C}\s]*)$/su.exec(shown) ?? [];
+  const signs = (s: string): string => s.replace(/\s/gu, "");
+  return { lead: signs(lead), words, tail: signs(tail) };
+}
+
 const ENDS: readonly ((s: string) => string)[] = [
   (s) => s,
   (s) => s.replace(/\.+$/u, ""),
@@ -109,8 +120,8 @@ export function shownNow(
   if (fieldName(instr) !== "REF") return null;
   const code = instr.trim().split(/\s+/u);
   const has = (s: string): boolean => code.some((w) => w.toLowerCase() === s);
-  const result = shown.trim();
-  const said = (text: string): Shown => (text === result ? null : { text });
+  const { lead, words: result, tail } = signsApart(shown);
+  const said = (text: string): Shown => (text === result ? null : { text: `${lead}${text}${tail}` });
   const [, number = result, word = ""] = has("\\p")
     ? (/^(?:(.*\S)\s+)?(\S+)$/u.exec(result) ?? [])
     : [];

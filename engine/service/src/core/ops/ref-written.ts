@@ -6,7 +6,7 @@ import { deletedRun } from "../revisions/write/blocks.ts";
 import type { RevisionIds } from "../revisions/write/index.ts";
 import { closeRevision, newRun, openRevision, reopenTags, wAt, type W } from "../revisions/write/xml.ts";
 import { attr, child, children, type Named, type Piece } from "../wml/index.ts";
-import { childElements, elementRange, escapeText, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { childElements, elementRange, escapeText, tagName, textContent, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { mark, opened } from "./contents-runs.ts";
 import { goes } from "./pointers.ts";
 
@@ -81,18 +81,44 @@ export function looksOf(n: Named, run: number): string {
   return rPr < 0 ? "" : source(n, rPr);
 }
 
+/** The direction signs a run holds and nothing beside them, as Word puts one before a number; "" for any other run. */
+function signOf(n: Named, run: number | undefined): string {
+  const held = run === undefined ? [] : children(n, run).filter((c) => n.name[c] !== "w:rPr");
+  const text = held.map((c) => (n.name[c] === "w:t" ? textContent(n.t, c) : " ")).join("");
+  return /^\p{Bidi_C}+$/u.test(text) ? text : "";
+}
+
+/** The runs of a result that `text` replaces, less those at its ends whose direction signs `text` has there too. */
+function changing(
+  n: Named,
+  runs: readonly number[],
+  text: string,
+): { readonly runs: readonly number[]; readonly text: string } {
+  const sign = (r: number | undefined): string => signOf(n, r);
+  let [from, to, left] = [0, runs.length, text];
+  for (let s = sign(runs[from]); s !== "" && left.startsWith(s); s = sign(runs[from])) {
+    left = left.slice(s.length);
+    from += 1;
+  }
+  for (let s = sign(runs[to - 1]); to > from && s !== "" && left.endsWith(s); s = sign(runs[to - 1])) {
+    left = left.slice(0, -s.length);
+    to -= 1;
+  }
+  return from === to ? { runs, text } : { runs: runs.slice(from, to), text: left };
+}
+
 /**
- * A field's result taken out and `text` put in, in the look of the result's first run. In an insertion of the turn's
+ * A field's result taken out and `result` put in, in the look of the result's first run. In an insertion of the turn's
  * own the text takes the result's place; in another addition it goes between the halves of it, since none holds one.
  */
 export function resultSplices(
   n: Named,
   f: Field,
-  text: string,
+  result: string,
   ids: RevisionIds,
   stamp: TurnStamp,
 ): XmlSplice[] {
-  const runs = resultRuns(n, f);
+  const { runs, text } = changing(n, resultRuns(n, f), result);
   const last = runs.at(-1);
   if (last === undefined) return [];
   const w = wAt(n.t, last);

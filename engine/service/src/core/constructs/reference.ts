@@ -7,7 +7,7 @@ import type { AnchorId, OpId, SetRef } from "@agentic-office/types";
 import { placesNamed, type NamedPlace } from "../ops/ref-named.ts";
 import type { Field } from "../ops/ref-written.ts";
 import { shown } from "../ops/ref-written.ts";
-import { sideNow, writtenAs, type NumberForm, type Target as Marked } from "../ops/ref-shown.ts";
+import { sideNow, signsApart, writtenAs, type NumberForm, type Target as Marked } from "../ops/ref-shown.ts";
 import { movedTo, targets } from "../ops/refs.ts";
 import {
   found,
@@ -53,7 +53,7 @@ export function referencesIn(pieces: readonly Piece[], name: "REF" | "PAGEREF" =
 /** The name of the bookmark a reference is given to the paragraph `anchor` names, where that has none: Word's kind. */
 export const refMark = (anchor: AnchorId): string => `_Ref${Number.parseInt(anchor, 36)}`;
 
-export const plain = (s: string): string => s.replace(/[\s\u00a0]+/gu, " ").trim().replace(/\.+$/u, "");
+export const plain = (s: string): string => signsApart(s).words.replace(/[\s\u00a0]+/gu, " ").trim().replace(/\.+$/u, "");
 export const NUMBER: readonly string[] = ["\\r", "\\n", "\\w"];
 /** The bookmarks Word makes and takes away by itself. */
 const PASSING = /^_(?:Toc|GoBack)/u;
@@ -121,11 +121,11 @@ export function resolveRef(
     );
   const plan = (write: RefPlan["write"], notes: readonly ReceiptNote[] = []): Found<RefPlan> =>
     found({ k: "ref", index, op: id, notes, target, n, field, write, inPlace: !tracked });
-  const now = shown(field.result).trim();
+  const { lead: before, words: now, tail } = signsApart(shown(field.result));
   if (plain(now) === plain(op.shown)) return plan(null);
   const kept = { note: "ref_led", anchor: op.anchor, was: now, shown: op.shown, to: null, words: "" } as const;
   // Word works out page numbers when it lays the pages out: the field shows the one typed until then.
-  if (op.page === true) return plan({ text: op.shown, code: null, mark: null }, [kept]);
+  if (op.page === true) return plan({ text: `${before}${signsApart(op.shown).words}${tail}`, code: null, mark: null }, [kept]);
   const words = field.instr.match(/"[^"]*"|[^\s"]+/gu) ?? [];
   const own = (words[1] ?? "").replace(/^"|"$/gu, "");
   const has = (s: string): boolean => words.some((w) => w.toLowerCase() === s);
@@ -157,7 +157,7 @@ export function resolveRef(
     return refuse(unnamed(path, typed, why, stands));
   }
   const note: ReceiptNote = { ...kept, shown: text, to: same ? null : place.anchor, words: place.text };
-  return plan({ text, code: same ? null : code, mark }, [note]);
+  return plan({ text: `${before}${text}${tail}`, code: same ? null : code, mark }, [note]);
 }
 
 /** The bookmark that leads to a place: one that starts there, the one of now first, or a new one round its words. */
