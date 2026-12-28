@@ -228,12 +228,14 @@ interface FieldAt {
   readonly p: WPara;
   readonly f: Field;
   readonly kind: string;
+  /** The bookmark its code names, "" for none. */
+  readonly name: string;
 }
 const fieldsBy = keptByRun<readonly FieldAt[]>();
 /** The fields of a story's blocks, in their order. */
 const fieldsOf = (blocks: readonly ViewBlock[]): readonly FieldAt[] =>
   fieldsBy(blocks, [], [], (from, to) =>
-    blocks.slice(from, to).flatMap(({ source }) => parasIn(source).flatMap((p) => [...fieldsIn(p.pieces)].map((f): FieldAt => ({ source, p, f, kind: fieldName(f.instr) })))),
+    blocks.slice(from, to).flatMap(({ source }) => parasIn(source).flatMap((p) => [...fieldsIn(p.pieces)].map((f): FieldAt => ({ source, p, f, kind: fieldName(f.instr), name: (f.instr.trim().split(/\s+/u)[1] ?? "").replace(/^"|"$/gu, "") })))),
   ).flat();
 
 interface RefsDone extends Recounted {
@@ -396,18 +398,16 @@ interface Changes {
 const shownBy = keptWith<{ readonly now: Shown }>();
 
 /**
- * The splices that make the field `f` of paragraph `p` show what its bookmark stands for now, and lead to the
+ * The splices that make a field show what its bookmark stands for now, and lead to the
  * bookmark's copy where it has one and the field is a reference a save writes anew; "left" where what it shows cannot
  * be worked out.
  */
 function refreshed(
   c: Changes,
   n: Named,
-  f: Field,
-  p: WPara,
+  { f, p, name }: FieldAt,
   references: ReadonlySet<number>,
 ): { readonly splices: readonly XmlSplice[]; readonly left: boolean } {
-  const name = (f.instr.trim().split(/\s+/u)[1] ?? "").replace(/^"|"$/gu, "");
   const b = c.now.get(name);
   const place = { at: p.at, moved: c.movedHere.has(p.at) };
   const nexts = c.was.map((was) => {
@@ -453,13 +453,14 @@ function refreshRefs(
     if (n === undefined) return;
     const led = made.names.size === 0 ? [] : pointersIn(n);
     const references = new Set(led.flatMap((p) => (p.k === "reference" ? [p.at] : [])));
-    for (const { source, p, f, kind } of fieldsOf(story.blocks)) {
+    for (const at of fieldsOf(story.blocks)) {
+      const { source, f, kind } = at;
       const body = story.scope === "body" && source.k === "p";
       if (renumbered && body && (kind === "TOC" || kind === "PAGEREF"))
         left.add(kind === "TOC" ? "the table of contents" : "page numbers");
       // No other field shows what a bookmark stands for, and none leads to a copy where there is none.
       if (!showsTarget(kind) && references.size === 0) continue;
-      const done = refreshed(changes, n, f, p, references);
+      const done = refreshed(changes, n, at, references);
       if (done.left) left.add(`the reference "${shown(f.result).trim()}"`);
       if (done.splices.length === 0) continue;
       splices.set(story.part, [...(splices.get(story.part) ?? []), ...done.splices]);
