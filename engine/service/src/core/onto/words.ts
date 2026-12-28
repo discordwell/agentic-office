@@ -3,7 +3,7 @@
 // here it is told by tokens, so that what is the same in a changed word keeps its run. A token has its state beside its
 // words, the tracked changes and the link it stands in: where `theirs` changed that alone, the token of `now` takes it.
 import { atomsOf, isResult, type Atom, type Wrap } from "../bring/atoms.ts";
-import { diffOf as diffBy, editsOf, stretchesOf, UNSPACED, type Diff, type Edit, type Span, type Stretch, type Word } from "../threeway/index.ts";
+import { diffOf as diffBy, editsOf, stretchesOf, UNSPACED, type Diff, type Edit, type Placed, type Span, type Stretch, type Word } from "../threeway/index.ts";
 import type { Named } from "../wml/index.ts";
 import { olderAt, type Filled, type wholeAt } from "./controls.ts";
 
@@ -16,6 +16,8 @@ export interface Token {
   readonly marks: readonly Atom[];
   /** A field of a form, which is one word whatever it holds. */
   readonly field?: Filled;
+  /** Where `key` says more than what it reads, what it reads. */
+  readonly reads?: string;
 }
 export type { Diff } from "../threeway/index.ts";
 export interface Row {
@@ -132,7 +134,9 @@ export const diffOf = (x: readonly Token[], y: readonly Token[]): Diff => diffBy
 
 /** A field that shows words, as a number or a date, is read as they are. */
 const SHOWS = /^⟦field [^:]*: *[^\s⟧]/u;
-const kindOf = ({ key }: Token): Word["kind"] => (key === ENDS || /^[^\S\u00a0\u202f\u2007]+$/u.test(key) ? "space" : key.startsWith("⟦") && !SHOWS.test(key) ? "object" : UNSPACED.test(key) && key.length === 1 ? "sign" : "word");
+const readsAs = (t: Token): string => t.reads ?? t.key;
+const kindOf = (t: Token): Word["kind"] => kindOfKey(readsAs(t));
+const kindOfKey = (key: string): Word["kind"] => (key === ENDS || /^[^\S\u00a0\u202f\u2007]+$/u.test(key) ? "space" : key.startsWith("⟦") && !SHOWS.test(key) ? "object" : UNSPACED.test(key) && key.length === 1 ? "sign" : "word");
 
 const isStruck = (t: Token): boolean => t.atoms.length > 0 && t.atoms.every((a) => revsRound(t, a).some((w) => w.rev?.kind === "del" || w.rev?.kind === "moveFrom"));
 
@@ -144,16 +148,16 @@ function wordsIn(tokens: readonly Token[]): { readonly words: Word[]; readonly s
   const words: { key: string; kind: Word["kind"] }[] = [];
   const starts: number[] = [];
   let before: Token | null = null;
-  const alone = (t: Token | null): boolean => t === null || t.key.startsWith("⟦") || t.key === ENDS;
+  const alone = (t: Token | null): boolean => t === null || readsAs(t).startsWith("⟦") || t.key === ENDS;
   tokens.forEach((t, i) => {
     const last = words.at(-1);
     const struck = isStruck(t);
     if (struck && last !== undefined) return;
     const kind = struck ? "space" : kindOf(t);
     // A field stands for itself; the end of a paragraph is no other space.
-    if (last !== undefined && last.kind === kind && kind !== "sign" && kind !== "object" && !alone(t) && !alone(before)) last.key += `\u0000${t.key}`;
+    if (last !== undefined && last.kind === kind && kind !== "sign" && kind !== "object" && !alone(t) && !alone(before)) last.key += `\u0000${kind === "space" ? readsAs(t) : t.key}`;
     else {
-      words.push({ key: struck ? "" : t.key, kind });
+      words.push({ key: struck ? "" : kind === "space" ? readsAs(t) : t.key, kind });
       starts.push(i);
     }
     if (!struck) before = t;
@@ -169,6 +173,80 @@ export interface Three {
   readonly stretches: readonly (Stretch & { readonly quiet?: true })[];
 }
 export function threeOf(base: readonly Token[], theirs: readonly Token[], now: readonly Token[]): Three {
+  const [t, n] = [placedIn(base, theirs), placedIn(base, now)];
+  return t === theirs && n === now ? threeByWords(base, theirs, now) : threeByMarks(base, t, n);
+}
+
+/** Where changes wait in a line that `base` has not, they say which word is which: the words tell only what is a clash. */
+function threeByMarks(base: readonly Token[], theirs: readonly Token[], now: readonly Token[]): Three {
+  const [toTheirs, toNow] = [diffOf(base, theirs), diffOf(base, now)];
+  const sides = [[theirs, toTheirs.at], [now, toNow.at]] as const;
+  const [B, T, N] = [wordsIn(base), wordsIn(theirs), wordsIn(now)];
+  /** Whether a side has a word of `base` still, in the state it had or waiting. */
+  const has = ([row, at]: (typeof sides)[number], i: number): boolean => {
+    const to = row[at[i] ?? -1];
+    return to !== undefined && (isStruck(base[i] as Token) || !isStruck(to));
+  };
+  const placed = (side: (typeof sides)[number], as: typeof B): Placed => {
+    const wordAt = new Map(as.words.map((_, w) => [as.starts[w] ?? -1, w] as const));
+    return (word) => {
+      const [from, to] = [B.starts[word] ?? 0, B.starts[word + 1] ?? 0];
+      const live = Array.from({ length: to - from }, (_, k) => from + k).filter((i) => !isStruck(base[i] as Token));
+      const v = live.every((i) => has(side, i)) ? (wordAt.get(side[1][live[0] ?? -1] ?? -1) ?? -1) : -1;
+      return v >= 0 && as.words[v]?.key === B.words[word]?.key ? v : -1;
+    };
+  };
+  const put = ([, at]: (typeof sides)[number], length: number, i: number): Span => {
+    let [before, after] = [i - 1, i];
+    while (before >= 0 && (at[before] ?? -1) < 0) before--;
+    while (after < base.length && (at[after] ?? -1) < 0) after++;
+    return [before < 0 ? 0 : (at[before] ?? 0) + 1, after < base.length ? (at[after] ?? length) : length];
+  };
+  const isOther = (side: (typeof sides)[number], i: number): boolean => !has(side, i);
+  type Told = Three["stretches"][number];
+  const across = (from: number, to: number): Pick<Told, "base" | "theirs" | "now"> => {
+    let [p, q] = [from, to];
+    /** What a side put in before a word of `base`. */
+    const comes = (i: number): boolean => i >= 0 && i <= base.length && sides.some((side, k) => ((span) => span[1] > span[0])(put(side, k === 0 ? theirs.length : now.length, i)));
+    const isSpace = (i: number): boolean => base[i] !== undefined && kindOf(base[i] as Token) === "space";
+    // With the space beside it, behind which a side put more.
+    while (p > 0 && (sides.some((side) => isOther(side, p - 1)) || (isSpace(p - 1) && comes(p - 1)))) p--;
+    while (q < base.length && (sides.some((side) => isOther(side, q)) || (isSpace(q) && comes(q + 1)))) q++;
+    const span = (side: (typeof sides)[number], length: number): Span => [put(side, length, p)[0], put(side, length, q)[1]];
+    return { base: [p, q], theirs: span(sides[0], theirs.length), now: span(sides[1], now.length) };
+  };
+  const reading = (some: readonly Token[]): string => some.flatMap((t) => (isStruck(t) ? [] : [readsAs(t)])).join("\u0001");
+  const told: Told[] = stretchesOf(B.words, T.words, N.words, { theirs: placed(sides[0], T), now: placed(sides[1], N) }).map((s) => ({ ...s, ...across(B.starts[s.base[0]] ?? 0, B.starts[s.base[1]] ?? 0) }));
+  // What no word tells: another space, and words that wait struck and stand in no other file.
+  const isTold = (i: number, gap: boolean): boolean => told.some(({ base: [p, q] }) => (gap ? p <= i && i <= q : p <= i && i < q));
+  for (let i = 0; i <= base.length; i++) {
+    const gap = sides.some((side, k) => ((span) => span[1] > span[0])(put(side, k === 0 ? theirs.length : now.length, i)) && (side[1][i] ?? 0) >= 0 && (i === 0 || (side[1][i - 1] ?? 0) >= 0));
+    if ((gap && !isTold(i, true)) || (i < base.length && sides.some((side) => isOther(side, i)) && !isTold(i, false))) told.push({ ...across(i, i), by: "both", wrote: null });
+  }
+  const out: Told[] = [];
+  for (const s of told.toSorted((a, b) => a.base[0] - b.base[0] || a.base[1] - b.base[1])) {
+    const last = out.at(-1);
+    // Those that touch are one change, and a clash with it where one of them is.
+    if (last !== undefined && s.base[0] <= last.base[1]) {
+      const [c, d] = [last, s].filter((x) => x.by === "clash");
+      out[out.length - 1] = { base: [last.base[0], Math.max(last.base[1], s.base[1])], theirs: [last.theirs[0], Math.max(last.theirs[1], s.theirs[1])], now: [last.now[0], Math.max(last.now[1], s.now[1])], by: c === undefined ? last.by : "clash", wrote: c?.wrote ?? d?.wrote ?? null };
+    } else out.push(s);
+  }
+  const stretches = out.map((s): Told => {
+    const [x, y, z] = [reading(base.slice(...s.base)), reading(theirs.slice(...s.theirs)), reading(now.slice(...s.now))];
+    const same = (row: readonly Token[], [p, q]: Span): boolean => q - p === s.base[1] - s.base[0] && row.slice(p, q).every((t, k) => t.key === base[s.base[0] + k]?.key && stateOf(t) === stateOf(base[s.base[0] + k] as Token));
+    if (same(theirs, s.theirs)) return { ...s, by: "now", wrote: null };
+    if (same(now, s.now)) return { ...s, by: "theirs", wrote: null };
+    // Read alike, one of them waits: that of `now` stays. Where one side reads as `base` does, the other has changed it.
+    if (y === z) return { ...s, by: x === y ? "theirs" : "both", wrote: null };
+    if (x === z) return { ...s, by: "theirs", wrote: null };
+    if (x === y) return { ...s, by: "now", wrote: null };
+    return { ...s, by: "clash", wrote: s.by === "clash" ? s.wrote : null };
+  });
+  return { toTheirs, toNow, stretches };
+}
+
+function threeByWords(base: readonly Token[], theirs: readonly Token[], now: readonly Token[]): Three {
   const [B, T, N] = [wordsIn(base), wordsIn(theirs), wordsIn(now)];
   const by = ({ starts }: typeof B, [from, to]: Span): Span => [starts[from] ?? 0, starts[to] ?? 0];
   const state = (t: Token | undefined): string => (t === undefined ? "" : stateOf(t));
@@ -221,6 +299,43 @@ export function threeOf(base: readonly Token[], theirs: readonly Token[], now: r
   return { toTheirs: against(theirs, "theirs"), toNow: against(now, "now"), stretches: all };
 }
 
+/**
+ * A row told against `base`, where changes wait in it that `base` has not. A phrase struck with another put in behind it
+ * stands there twice, and one of the two is what `base` has: the struck one, and the other is new; or the other, which
+ * only waits, as when somebody's first copy was joined with its changes tracked. What `base` has not says so in its key.
+ */
+function placedIn(base: readonly Token[], row: readonly Token[]): readonly Token[] {
+  const known = new Set(base.flatMap((t) => t.atoms.flatMap((a) => revsRound(t, a).map(revKey))));
+  const how = row.map((t): "in" | "out" | null => {
+    const news = (t.atoms[0] === undefined ? [] : revsRound(t, t.atoms[0])).filter((w) => !known.has(revKey(w)));
+    if (news.some((w) => w.rev?.kind === "del" || w.rev?.kind === "moveFrom")) return news.some((w) => w.rev?.kind === "ins") ? null : "out";
+    return news.length > 0 ? "in" : null;
+  });
+  if (how.every((x) => x === null)) return row;
+  const out = [...row];
+  /** How much of `base` the row has without some of its tokens, and whether it then has all of `of`. */
+  const kept = (less: ReadonlySet<number>, of: ReadonlySet<number>): { readonly weight: number; readonly all: boolean } => {
+    const some = out.flatMap((t, k) => (less.has(k) ? [] : [{ t, k }]));
+    const { at } = diffOf(base, some.map((x) => x.t));
+    const found = new Set([...at].flatMap((j) => (j < 0 ? [] : [some[j]?.k])));
+    return { weight: at.reduce((sum, k, i) => sum + (k < 0 ? 0 : weightOf(base[i]?.key ?? "")), 0), all: [...of].every((k) => found.has(k)) };
+  };
+  for (let from = 0; from < row.length; from++) {
+    if (how[from] === null) continue;
+    let to = from;
+    while (to < row.length && how[to] !== null) to++;
+    const which = (x: "in" | "out"): Set<number> => new Set(Array.from({ length: to - from }, (_, k) => from + k).filter((k) => how[k] === x));
+    const [put, struck] = [which("in"), which("out")];
+    const [asItWas, asItIs] = [kept(put, struck), kept(struck, put)];
+    // Where either would do, what is put in is new, but for a phrase that `base` has word for word.
+    const isNew = asItWas.weight > asItIs.weight || (asItWas.weight === asItIs.weight && !(struck.size > 0 && asItIs.all));
+    for (const k of isNew ? put : struck) out[k] = { ...(out[k] as Token), reads: (out[k] as Token).key, key: `${isNew ? "\u0004" : "\u0005"}${(out[k] as Token).key}` };
+    from = to;
+  }
+  return out;
+}
+const revKey = (w: Wrap): string => [w.rev?.kind, w.rev?.author, w.rev?.date].join("\u0001");
+
 /** `stretches` with those between them where the rows read alike, and differ in what is struck: one decided that. */
 function withStruck(stretches: Three["stretches"], base: readonly Token[], theirs: readonly Token[], now: readonly Token[]): Three["stretches"] {
   const out: (Stretch & { readonly quiet?: true })[] = [];
@@ -262,7 +377,8 @@ export interface Plan {
 /**
  * `theirs`' edits on `now`'s tokens. `takes`: whether an edit is asked for; `prefer`: whose words stand in a clash;
  * `turned`: whether `now` struck a token, or decided a change it is in, which meets an edit of it; `decided`: whether
- * `theirs` decided a change that a token of `base` is in so that its words stay.
+ * `theirs` decided a change that a token of `base` is in so that its words stay; `tracked`: what goes for a clash is
+ * struck, and what `theirs` had struck there of `base` is not put beside it; `struckNew`: whether `theirs` struck a token.
  */
 export function planOf(
   { toTheirs, toNow, stretches }: Three,
@@ -271,6 +387,8 @@ export function planOf(
   takes: (e: Edit) => boolean,
   turned: (token: number) => boolean,
   decided: (token: number) => boolean,
+  tracked: boolean,
+  struckNew: (token: number) => boolean,
 ): Plan {
   const gone = new Set<number>();
   const put = new Map<number, (readonly [number, number])[]>();
@@ -281,7 +399,10 @@ export function planOf(
   };
   for (const s of stretches) {
     const own = toTheirs.edits.filter((e) => s.base[0] <= e.from && e.to <= s.base[1] && s.theirs[0] <= e.a && e.b <= s.theirs[1] && takes(e));
-    if (own.length === 0 || s.by === "now" || s.by === "both") continue;
+    if (s.by === "now" || s.by === "both") continue;
+    // Words that `theirs` only struck are its change too.
+    const strikes = Array.from({ length: s.base[1] - s.base[0] }, (_, k) => toTheirs.at[s.base[0] + k] ?? -1).some((j) => j >= 0 && struckNew(j));
+    if (own.length === 0 && !(s.by === "clash" && strikes && takes({ from: s.base[0], to: s.base[1], a: s.theirs[0], b: s.theirs[1] }))) continue;
     if (s.by === "clash") {
       const stands = s.wrote ?? prefer;
       if (s.quiet !== true) clashes.push(stands);
@@ -289,11 +410,13 @@ export function planOf(
         for (let k = s.now[0]; k < s.now[1]; k++) held.add(k);
         continue;
       }
-      // The whole stretch reads as `theirs` has it; what `now` has of that stays where it is.
-      for (const e of diffOf(rows.now.slice(...s.now), rows.theirs.slice(...s.theirs)).edits) {
+      // The whole stretch reads as `theirs` has it; what `now` has of that stays where it is, if it waits or stands alike.
+      const alike = (some: readonly Token[]): Token[] => some.map((t) => ({ ...t, key: `${t.key}\u0001${stateOf(t)}` }));
+      for (const e of diffOf(alike(rows.now.slice(...s.now)), alike(rows.theirs.slice(...s.theirs))).edits) {
         for (let k = e.from; k < e.to; k++) gone.add(s.now[0] + k);
-        lay(s.now[0] + e.from, s.theirs[0] + e.a, s.theirs[0] + e.b);
+        for (let j = e.a; j < e.b; j++) if (!(tracked && isStruck(rows.theirs[s.theirs[0] + j] as Token))) lay(s.now[0] + e.from, s.theirs[0] + j, s.theirs[0] + j + 1);
       }
+      for (let k = s.now[0]; k < s.now[1]; k++) if (!gone.has(k)) held.add(k);
       continue;
     }
     for (const e of own) {

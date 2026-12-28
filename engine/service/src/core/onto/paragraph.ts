@@ -89,10 +89,13 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     only === null || some.slice(from, to).some((t) => t.atoms.some((a) => revsOf(a).some((w) => only.has(w.rev?.id ?? ""))));
   const inBase = new Map<number, number>();
   toNow.at.forEach((k, i) => void (k >= 0 && inBase.set(k, i)));
-  /** Whether `now` struck a word of `base`, or decided a change that it stands in. */
+  /** Whether `now` struck a word of `base`, or decided a change that it stands in: one that waits there reads as it did. */
   const turned = (k: number): boolean => {
     const [b, n] = [B.tokens[inBase.get(k) ?? -1], N.tokens[k]];
-    return b !== undefined && n !== undefined && (stateOf(b) !== stateOf(n) || b.field?.value !== n.field?.value);
+    if (b === undefined || n === undefined) return false;
+    const [was, is] = [b, n].map((t) => (t.atoms[0] === undefined ? [] : revsRound(t, t.atoms[0]))) as [readonly Wrap[], readonly Wrap[]];
+    const waits = is.length > was.length && is.every((w) => w.rev?.kind === "ins" || w.rev?.kind === "moveTo");
+    return (stateOf(b) !== stateOf(n) && !waits) || b.field?.value !== n.field?.value;
   };
   /** Whether what `theirs` did to a field of `base` is asked for. */
   const fills = (b: Token, t: Token): boolean => b.field?.value !== t.field?.value && b.field?.box === undefined && (only === null || [...b.atoms, ...t.atoms].some((a) => revsOf(a).some((w) => only.has(w.rev?.id ?? ""))));
@@ -104,7 +107,11 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     if (b === undefined || t === undefined || (only !== null && !revsOf(b).some((w) => only.has(w.rev?.id ?? "")))) return false;
     return revsOf(t).length < revsOf(b).length;
   };
-  const plan = planOf(three, { theirs: T.tokens, now: N.tokens }, ask.prefer, (e) => revised(B.tokens, e.from, e.to) || revised(T.tokens, e.a, e.b), turned, decided);
+  /** Whether a word waits struck in `theirs` that `base` has standing. */
+  const strikesIn = (t: Token | undefined): boolean => t !== undefined && t.atoms[0] !== undefined && revsRound(t, t.atoms[0]).some((w) => w.rev?.kind === "del" || w.rev?.kind === "moveFrom");
+  const ofBase = new Map([...toTheirs.at].flatMap((j, i) => (j < 0 ? [] : [[j, i] as const])));
+  const struckNew = (j: number): boolean => strikesIn(T.tokens[j]) && !strikesIn(B.tokens[ofBase.get(j) ?? -1]);
+  const plan = planOf(three, { theirs: T.tokens, now: N.tokens }, ask.prefer, (e) => revised(B.tokens, e.from, e.to) || revised(T.tokens, e.a, e.b), turned, decided, stamp !== null, struckNew);
   // Words written in a line that `theirs` struck whole, pending: they stand, and whoever decides that sees it.
   const strikes = (v: Version): boolean => paraOf(v.n, v.el).mark?.kind === "del";
   let clash = plan.clashes.length > 0 || (base !== null && toNow.edits.length > 0 && strikes(theirs) && !strikes(base) && !strikes(now));
