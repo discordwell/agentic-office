@@ -15,6 +15,7 @@ import { Blocks, type Kin, type Met, type Only, type Wishes } from "./blocks.ts"
 import { Carrying } from "./carry.ts";
 import { Side } from "./side.ts";
 import { patched, elementsOf, type Kind, type Prop } from "./props.ts";
+import { referencesKept } from "../comments/kept-ref.ts";
 import { wholeBookmarks } from "./bookmarks.ts";
 import { roundMarks, wholeRemarks, withMoved, withRemarks, withStruck, type Remarks } from "./remarks.ts";
 
@@ -293,7 +294,8 @@ export function putOnto(asked: OntoAsk): Onto {
   const joined = carry.finish(splices);
   const marked = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed, twice);
   if (typeof marked === "string") return { ok: false, why: marked };
-  let made: OpenDocument | string = marked;
+  // A comment that has living words left keeps its mark out of what is struck, so that it is there however that is decided.
+  let made: OpenDocument | string = ask.stamp === null ? marked : referencesKept(marked, { mode: "tracked", stamp: ask.stamp, floor: idFloor(marked) }).doc;
   for (const step of [withoutLostNotes, wholeRemarks, wholeBookmarks]) if (typeof made !== "string") made = step(ask.now, made);
   if (typeof made === "string") return { ok: false, why: made };
   return { ok: true, doc: renumbers ? recounted(ask, made) : made, clashes, untracked: ask.stamp === null ? [] : [...untracked] };
@@ -324,7 +326,7 @@ function withoutLostNotes(now: OpenDocument, doc: OpenDocument): OpenDocument | 
 }
 
 /** The file with each reference and caption that shows a number which is another one now brought up to it, tracked where the join is. */
-function recounted(ask: OntoAsk, doc: OpenDocument): OpenDocument {
+export function recounted(ask: Pick<OntoAsk, "now" | "theirs" | "stamp">, doc: OpenDocument): OpenDocument {
   if (![ask.now, ask.theirs].some((d) => readDocument(d).stories.some((s) => COUNTS.test(s.named.t.source)))) return doc;
   const state = (d: OpenDocument) => ({ doc: d, anchors: wordAnchors(d) });
   const [was, now, floor, first] = [state(ask.now), state(doc), idFloor(doc), 1 as OpId];

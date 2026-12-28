@@ -20,7 +20,7 @@ import type { Asked } from "./asked.ts";
 import { besideOf, type LineBeside } from "./found.ts";
 import { CutLists, type CutItem, type MoreList } from "./lists.ts";
 import { numberingText } from "./numbering.ts";
-import { fontsNamed, goneSplices, Reached, without } from "./reached.ts";
+import { type Along, fontsNamed, goneSplices, Reached, without } from "./reached.ts";
 import { CutSections } from "./sections.ts";
 import { CutStory, type PlacedUnit } from "./story.ts";
 import { bodyOf, elementsOf, noteRound, paragraphsBefore, Units, type Unit } from "./units.ts";
@@ -43,6 +43,8 @@ export type CutOutcome =
       readonly beside: readonly LineBeside[];
       /** Notes stand between two that the cut has in one section, so the second has another number there. */
       readonly notesApart: boolean;
+      /** The styles asked for by names that the file has not. */
+      readonly unknown: readonly string[];
     }
   | { readonly ok: false; readonly refusal: PackageRefusal };
 
@@ -57,10 +59,10 @@ const NOTES = { fn: "w:footnoteReference", en: "w:endnoteReference" } as const;
 const isNotes = (scope: StoryScope): scope is "fn" | "en" => scope === "fn" || scope === "en";
 
 /** `counts`: what the paragraphs of the body count in their lists, by their element, where `doc` has not all of them. */
-export const cutDocument = (doc: OpenDocument, asked: readonly Asked[], counts?: ReadonlyMap<number, CountedItem>): CutOutcome => atOnce(cutSteps(doc, asked, counts));
+export const cutDocument = (doc: OpenDocument, asked: readonly Asked[], along?: Along, counts?: ReadonlyMap<number, CountedItem>): CutOutcome => atOnce(cutSteps(doc, asked, along, counts));
 
 /** As cutDocument, in steps. */
-export function* cutSteps(doc: OpenDocument, asked: readonly Asked[], counts?: ReadonlyMap<number, CountedItem>): Steps<CutOutcome> {
+export function* cutSteps(doc: OpenDocument, asked: readonly Asked[], along: Along = {}, counts?: ReadonlyMap<number, CountedItem>): Steps<CutOutcome> {
   const view = yield* viewSteps(doc);
   const { wdoc } = view;
   const stories = new Map(wdoc.stories.map((s) => [s.scope, s] as const));
@@ -162,6 +164,7 @@ export function* cutSteps(doc: OpenDocument, asked: readonly Asked[], counts?: R
   const [sheet, numbering, fonts, theme] = [part("styles"), part("numbering"), part("fontTable"), part("theme")];
   const reached = new Reached(sheet?.n ?? null, numbering?.n ?? null, wdoc.numbering);
   for (const n of made.values()) reached.from({ n, elements: [n.t.root] });
+  const unknown = reached.along(along);
   // The styles that the settings give what names none.
   for (const name of ["w:defaultTableStyle", "w:clickAndTypeStyle"]) if (settings !== null) reached.style(wVal(settings, child(settings, settings.t.root, name)) ?? "");
   if (sheet !== null) texts.set(sheet.name, reached.sheetText() ?? "");
@@ -205,7 +208,7 @@ export function* cutSteps(doc: OpenDocument, asked: readonly Asked[], counts?: R
     const n = namedPart(doc, name);
     return n === null ? [] : besideOf(n, name, own);
   });
-  return { ok: true, bytes: savePackage(built.doc), places, lists: lists.more, sections: sections.written, beside, notesApart: sections.gap };
+  return { ok: true, bytes: savePackage(built.doc), places, lists: lists.more, sections: sections.written, beside, notesApart: sections.gap, unknown };
 }
 
 /** The units of the lines asked for: those of the body, those of each header and footer, and the ids of the notes asked for. */

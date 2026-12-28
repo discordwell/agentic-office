@@ -7,7 +7,7 @@ import type { Emu } from "@agentic-office/types";
 import type { DrawnDeck } from "@agentic-office/deck/drawn";
 import { drawingsBehind, inOwnPlace } from "@agentic-office/deck/over";
 import type { StillFault } from "@agentic-office/service/ao/found";
-import type { Slide } from "./drawn-slide.ts";
+import type { Slide } from "@agentic-office/deck/found/drawn-slide";
 
 const SMALLER = /give it fewer words, or set its text smaller$/u;
 const OVER = /^its words run over (the (?:layout|master)'s \w+)/u;

@@ -224,10 +224,10 @@ export async function sendWhole(
   const goAlone = async (): Promise<void> => {
     for (let c = alone.shift(); c !== undefined; c = alone.shift()) {
       const r = await sendAlone(t, base, c, pace);
-      applied.push(...r.sent.applied);
-      refused.push(...r.sent.refused);
-      same.push(...r.sent.same);
-      late.push(...r.late);
+      for (const x of r.sent.applied) applied.push(x);
+      for (const x of r.sent.refused) refused.push(x);
+      for (const x of r.sent.same) same.push(x);
+      for (const x of r.late) late.push(x);
     }
   };
   let queue = [...calls];

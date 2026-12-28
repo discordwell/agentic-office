@@ -32,6 +32,8 @@ export interface RemarkMet {
   readonly now: string | null;
   /** Null: whose the caller prefers. */
   readonly stands: "theirs" | "now" | null;
+  /** What was said there since, each by its words. */
+  readonly said: readonly string[];
 }
 
 interface Pair {
@@ -75,12 +77,13 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
   const thread = (all: readonly Remark[], root: string | undefined): string | null => (root === undefined ? null : all.filter((r) => r.root === root).map((r) => r.text).join("\n"));
   const met: RemarkMet[] = [];
   // What `now` said since, by the comment it said it to.
-  const heard = new Map([...own.added, ...own.pairs.filter(isReworded).map((p) => p.is)].map((r) => [r.root, r] as const));
+  const words = [...own.added, ...own.pairs.filter(isReworded).map((p) => p.is)];
+  const heard = new Set(words.map((r) => r.root));
   const asGone = did.gone.filter((c) => takes(c, null));
   const spoken = new Set(asGone.flatMap((c) => (c.id === c.root && heard.has(inNow.get(c.id)?.id ?? "") ? [c.id] : [])));
   for (const c of asGone.filter((x) => spoken.has(x.id))) {
     const is = inNow.get(c.id) as Remark;
-    met.push({ comment: is.id, side: "now", line: is.line, base: thread(allB, c.id), theirs: null, now: thread(allN, is.id), stands: "now" });
+    met.push({ comment: is.id, side: "now", line: is.line, base: thread(allB, c.id), theirs: null, now: thread(allN, is.id), stands: "now", said: words.filter((r) => r.root === is.id).map((r) => r.text) });
   }
   const rewordedByNow = new Set(own.pairs.filter(isReworded).map((p) => p.was.id));
   const gone = asGone.filter((c) => !spoken.has(c.root) && !rewordedByNow.has(c.id));
@@ -90,14 +93,15 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
   // What `theirs` said to a comment that `now` took out: it comes back with all that was said to it.
   const wasIn = new Map([...inTheirs].map(([was, is]) => [is.id, was] as const));
   const lost = (r: Remark): boolean => wasIn.has(r.root) && !inNow.has(wasIn.get(r.root) ?? "");
-  const back = new Map([...news, ...changed.filter(isReworded).map((p) => p.is)].filter(lost).map((r) => [r.root, r] as const));
-  for (const root of back.keys()) {
+  const theirWords = [...news, ...changed.filter(isReworded).map((p) => p.is)];
+  const back = new Set(theirWords.filter(lost).map((r) => r.root));
+  for (const root of back) {
     const is = allT.find((r) => r.id === root);
-    if (is !== undefined) met.push({ comment: root, side: "theirs", line: is.line, base: thread(allB, wasIn.get(root)), theirs: thread(allT, root), now: null, stands: "theirs" });
+    if (is !== undefined) met.push({ comment: root, side: "theirs", line: is.line, base: thread(allB, wasIn.get(root)), theirs: thread(allT, root), now: null, stands: "theirs", said: theirWords.filter((r) => r.root === root).map((r) => r.text) });
   }
   // A new one, for the clash of its line where the other took that out.
   for (const [side, some] of [["theirs", news], ["now", own.added]] as const)
-    for (const r of some) if (!met.some((m) => m.side === side && m.comment === r.root)) met.push({ comment: r.id, side, line: r.line, base: null, theirs: side === "theirs" ? r.text : null, now: side === "now" ? r.text : null, stands: side });
+    for (const r of some) if (!met.some((m) => m.side === side && m.comment === r.root)) met.push({ comment: r.id, side, line: r.line, base: null, theirs: side === "theirs" ? r.text : null, now: side === "now" ? r.text : null, stands: side, said: [r.text] });
   if (did.pairs.length + gone.length + news.length + heard.size === 0) return { remarks: NO_REMARKS, met };
   // One that both put in is there already.
   const there = news.length === 0 ? new Set<string>() : new Set(commentsBetween(T, N, mine()).pairs.flatMap((p) => (p.was.text === p.is.text && !p.elsewhere && !p.shifted ? [p.was.id] : [])));
@@ -110,7 +114,7 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
     return to === undefined ? [] : [{ was, theirs: is, now: to }];
   });
   const [turns, both] = [stays.filter((x) => x.was.text !== x.theirs.text && x.now.text !== x.theirs.text), (x: (typeof stays)[number]): boolean => x.now.text !== x.was.text];
-  for (const x of turns.filter(both)) met.push({ comment: x.now.id, side: "now", line: x.now.line, base: x.was.text, theirs: x.theirs.text, now: x.now.text, stands: null });
+  for (const x of turns.filter(both)) met.push({ comment: x.now.id, side: "now", line: x.now.line, base: x.was.text, theirs: x.theirs.text, now: x.now.text, stands: null, said: [] });
   return {
     met,
     remarks: {
@@ -120,7 +124,7 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
         return now === undefined ? [] : [{ base: c.id, now, went: asked === null && !theirs.nowOf.has(c.line) }];
       }),
       moved: moved.map((m) => ({ base: m.was.id, theirs: m.theirs.id, now: m.now.id, held: heard.has(m.now.root) })),
-      newer: { theirs: [...news, ...changed.filter(isReworded).map((p) => p.is)].map((r) => r.id), now: [...own.added, ...own.pairs.filter(isReworded).map((p) => p.is)].map((r) => r.id) },
+      newer: { theirs: theirWords.map((r) => r.id), now: words.map((r) => r.id) },
       changed: turns.filter((x) => !both(x) || prefer === "theirs").map((x) => ({ theirs: x.theirs.id, now: x.now.id })),
       settled: stays.filter((x) => x.was.resolved !== x.theirs.resolved && x.now.resolved === x.was.resolved).map((x) => ({ now: x.now.id, done: x.theirs.resolved })),
       same: did.pairs.flatMap(({ was, is, elsewhere, shifted }) => {

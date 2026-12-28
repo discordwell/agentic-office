@@ -255,8 +255,8 @@ export class Blocks {
         xml = this.#stamped(this.#ask.stamp === null ? this.#moved(z) : this.#ask.again(this.#moved(z)));
         gone.add(z);
       } else if (x !== undefined) {
-        // `now` took out what `theirs` has still.
-        if ((this.#same(b, x, t, y) && !this.#ask.newer.theirs.has(y)) || !this.#asked(x, y, whole)) continue;
+        // `now` took out what `theirs` has still. What somebody said there since keeps the line, as words do.
+        if (!this.#ask.newer.theirs.has(y) && (this.#same(b, x, t, y) || !this.#asked(x, y, whole))) continue;
         if (twin()) {
           // It stands elsewhere there: what `theirs` said on it goes along.
           if (anchor !== null && t.n.name[y] === "w:p" && this.#ask.newer.theirs.has(y)) this.#paragraph(x, y, anchor, true);

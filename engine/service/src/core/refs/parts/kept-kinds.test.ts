@@ -128,20 +128,24 @@ describe("parts no holder rewrites refuse an op next to them", () => {
     expect(r.description).toContain("{01252117-D84E-4E92-8308-4BE1C098FCBB}");
   });
 
-  test("a pivot table's location refuses an op that moves it, and an op past it applies", async () => {
+  test("a pivot table refuses a row put into it, and moves with one put in above it", async () => {
     const book = parts(pivot("Data", "A12:B15", "Other", "A1:A1"));
-    const r = await refusal(book, [insertRows(5)], "kept_part_refers");
-    await applied(book, [insertRows(16)]);
+    const r = await refusal(book, [insertRows(13)], "kept_part_refers");
     expect([r.kind, r.occupies, r.free]).toEqual(["pivot_table", ["Data!A12:B15"], "16"]);
+    const at = async (row: number): Promise<unknown> => (await applied(book, [insertRows(row)])).model.kept.find((k) => k.kind === "pivot_table")?.occupies[0]?.range;
+    expect([await at(5), await at(16)]).toMatchObject([{ top: 13, bottom: 16 }, { top: 12, bottom: 15 }]);
   });
 
-  test("a pivot cache refuses an op that moves the cells it reads", async () => {
-    const r = await refusal(
-      parts(pivot("Other", "C3:D6", "Data", "A1:C5")),
-      [insertRows(3)],
-      "kept_part_refers",
-    );
-    expect([r.kind, r.reads]).toEqual(["pivot_table", ["Data!A1:C5"]]);
+  test("a pivot's source grows and shrinks with its rows, and refuses to lose its headings, all its rows or a column", async () => {
+    const book = parts(pivot("Other", "C3:D6", "Data", "A1:C5"));
+    const counts = async (...ops: Parameters<typeof applied>[1]): Promise<unknown> => (await applied(book, ops)).model.kept.find((k) => k.kind === "pivot_cache")?.reads[0]?.range;
+    expect([await counts(insertRows(3)), await counts(insertRows(1, 2)), await counts(deleteRows(4, 5, ["r4", "r5"]))]).toMatchObject([
+      { top: 1, bottom: 6 }, { top: 3, bottom: 7 }, { top: 1, bottom: 3 },
+    ]);
+    for (const op of [deleteRows(1, 1, ["Item"]), deleteRows(2, 5, ["r2", "r3", "r4", "r5"])]) {
+      const r = await refusal(book, [op], "kept_part_refers");
+      expect(r.reads).toEqual(["Data!A1:C5"]);
+    }
   });
 
   test("a VML control linked to a cell refuses an op that moves it", async () => {

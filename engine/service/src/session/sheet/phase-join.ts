@@ -17,10 +17,11 @@ export interface JoinPhase {
 export function joinPhase(
   start: SheetDraft,
   ops: readonly { readonly op: JoinRows; readonly id: OpId; readonly index: number }[],
+  filter: boolean,
 ): JoinPhase | { readonly reason: RefusalReason; readonly index: number } {
   let out: JoinPhase = { book: start, parts: [], grown: [], seeds: [], structure: [] };
   for (const { op, id, index } of ops) {
-    const j = joinRows(out.book, op, id, index);
+    const j = joinRows(out.book, op, id, index, filter);
     if ("refused" in j) return { reason: j.refused, index };
     out = {
       book: j.book,

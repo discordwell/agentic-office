@@ -107,7 +107,7 @@ function intoRow(t: XmlTokens, row: RowEl, adds: readonly Placement[]): XmlSplic
   const end = endTagStart(t, row.el);
   for (const p of sorted) {
     const at = row.cells.find((c) => c.col > p.at.col)?.from ?? end;
-    byOffset.set(at, [...(byOffset.get(at) ?? []), p.text]);
+    listAt(byOffset, at).push(p.text);
   }
   const out: XmlSplice[] = [...byOffset].map(([at, texts]) => ({
     from: at,
@@ -121,6 +121,15 @@ function intoRow(t: XmlTokens, row: RowEl, adds: readonly Placement[]): XmlSplic
   );
   if (spans !== null) out.push(spans);
   return out;
+}
+
+/** The list a map holds for a key, an empty one put there where it holds none. */
+function listAt<K, V>(map: Map<K, V[]>, key: K): V[] {
+  const had = map.get(key);
+  if (had !== undefined) return had;
+  const list: V[] = [];
+  map.set(key, list);
+  return list;
 }
 
 /** A splice applied to a text that starts at `base` in the source. */
@@ -154,10 +163,13 @@ function newRows(
   }
   const end = endTagStart(t, sheetData);
   const byOffset = new Map<number, string[]>();
+  const later = rows.toSorted((a, b) => a.row - b.row);
+  let k = 0;
   for (const [row, cells] of sorted) {
-    const next = rows.find((r) => r.row > row);
+    while ((later[k]?.row ?? Infinity) <= row) k++;
+    const next = later[k];
     const at = next === undefined ? end : (t.start[next.el] ?? end);
-    byOffset.set(at, [...(byOffset.get(at) ?? []), text(row, cells)]);
+    listAt(byOffset, at).push(text(row, cells));
   }
   return [...byOffset].map(([at, texts]) => ({ from: at, to: at, text: texts.join("") }));
 }
@@ -203,16 +215,17 @@ export function placeCells(t: XmlTokens, placements: readonly Placement[]): XmlS
   const fresh = new Map<number, Placement[]>();
   for (const p of placements) {
     if (p.src !== null) out.push({ from: p.src.start, to: p.src.end, text: p.text });
-    else fresh.set(p.at.row, [...(fresh.get(p.at.row) ?? []), p]);
+    else listAt(fresh, p.at.row).push(p);
   }
   const rows = fresh.size === 0 ? [] : rowsOf(t, sheetData, prefix);
+  const elements = new Map(rows.toReversed().map((r) => [r.row, r]));
   const missing = new Map<number, Placement[]>();
   for (const [row, adds] of fresh) {
-    const el = rows.find((r) => r.row === row);
+    const el = elements.get(row);
     if (el === undefined) missing.set(row, adds);
-    else out.push(...intoRow(t, el, adds));
+    else for (const x of intoRow(t, el, adds)) out.push(x);
   }
-  if (missing.size > 0) out.push(...newRows(t, sheetData, rows, missing, prefix));
+  if (missing.size > 0) for (const s of newRows(t, sheetData, rows, missing, prefix)) out.push(s);
   const dim = dimensionSplice(
     t,
     placements.filter((p) => p.src === null),

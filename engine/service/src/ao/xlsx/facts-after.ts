@@ -2,7 +2,7 @@
 // it, every cell that now shows an error, values left for Excel, widths and heights the tools set, notes the engine
 // adds to a write (a value off a cell's list, a table column to name), charts redrawn, and the cells whose values the
 // reader's region decides.
-import { headingsText, mergeText, totalsText, type SheetApplied } from "@agentic-office/contracts";
+import { headingsText, mergeText, pivotsText, totalsText, type SheetApplied } from "@agentic-office/contracts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, columnNumber, formatA1, parseA1 } from "@agentic-office/types";
 import type { NewName } from "../stale/index.ts";
@@ -100,6 +100,8 @@ function noteLine(n: Note, x: Wrote): string | null {
       return besideLine(n, after);
     case "merged_anchor":
       return `${n.from} is under the merged cells ${n.merge}, which show only what ${n.to} holds: written there`;
+    case "pivot_older":
+      return pivotsText(n.pivots);
     case "range_not_widened":
       return `${n.range} was not grown to take the new rows: check it`;
     case "typed_among_formulas": {
@@ -215,6 +217,9 @@ export function factsAfter(
   if (manyGone !== null) out.other.push(manyGone);
   for (const a of applied) {
     const r = a.recalc;
+    const [stands, ...others] = (r.stood ?? []).map((at) => at.replaceAll("$", ""));
+    if (stands !== undefined)
+      out.other.push(`${stands}${others.length === 0 ? " keeps its value" : ` and ${others.length} more formulas keep their values`}: ao cannot tell whether what changed is read there, and Excel works ${others.length === 0 ? "it" : "them"} out as it opens the file`);
     if (!r.ran) notRun.push(r.detail);
     else {
       out.errors.push(...r.newErrors);

@@ -65,7 +65,7 @@ test("a line stays, or comes back, with what was said on it after somebody took 
         expect(await texts(r.file)).toEqual(await texts(base));
         expect(await remarks(r.file)).toEqual(all);
         const [c] = (await linesOf(r.file)).flatMap((l) => l.comments);
-        expect(r.clashes).toMatchObject([{ comment: expect.stringMatching(/^cmt:/u), stands: r === kept ? "now" : "theirs" }]);
+        expect(r.clashes).toMatchObject([{ comments: [edit.text], stands: r === kept ? "now" : "theirs" }]);
         expect(c?.on).toContain(words === "Keys" ? "Keys" : KEYS);
       }
     }
@@ -175,4 +175,19 @@ test("a comment taken off a line that is left is gone though its first line went
   expect(gone.changes.map((c) => c.kind)).toContain("uncommented");
   const left = await joined({ base: over, theirs: await taken(over, "keys"), now: over });
   expect((await linesOf(left.file)).flatMap((l) => l.comments.map((c) => c.on))).toEqual([TAR]);
+});
+
+test("a tracked join that takes lines of a comment out, or brings them back, leaves the comment right whichever way it is decided", async () => {
+  const lines = ["One.", "Two.", "Three."];
+  const three = word(para(run(BOATS)) + para(start(1) + run("One.")) + para(run("Two.")) + para(run("Three.") + end(1)) + para(run(TAR)), ASKED);
+  const on = async (file: Uint8Array): Promise<string[]> => (await linesOf(file)).flatMap((l) => l.comments.map((c) => c.on));
+  for (const out of [[0], [1], [2], [0, 1], [1, 2], [0, 2]]) {
+    const fewer = (await changed(three, await Promise.all(out.map(async (k) => ({ remove: await lineOf(three, lines[k] ?? "") }))), { tracked: false })).file;
+    const left = lines.filter((_, k) => !out.includes(k)).join("\n");
+    for (const [base, theirs, was, now] of [[three, fewer, lines.join("\n"), left], [fewer, three, left, lines.join("\n")]] as const) {
+      const { file } = await joined({ base, theirs, now: base }, { tracked: true });
+      expect(await on(await decided(file, "accept"))).toEqual([now]);
+      expect(await on(await decided(file, "reject"))).toEqual([was]);
+    }
+  }
 });

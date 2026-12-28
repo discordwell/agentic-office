@@ -4,6 +4,7 @@
 import { putOnto, savePackage, viewOf, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
 import { giveWay } from "@agentic-office/contracts/turns";
+import type { TurnStamp } from "@agentic-office/types";
 import { unknownIds } from "../change-id.ts";
 import { changesBetween, laidOut, paired, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
 import { signatureNotes } from "../kept.ts";
@@ -41,7 +42,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     now: N.doc,
     parts,
     prefer,
-    stamp: tracked ? { author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") } : null,
+    stamp: tracked ? stampOf(author, date) : null,
     habit: did.habit,
     anew: did.anew,
     styles: new Map([...did.styles].filter(([name, turns]) => turns.length > 0 && (chosen === null || chosen.styles.has(name)))),
@@ -94,6 +95,9 @@ const takenNotes = (changes: readonly WordChange[], N: Layout, { nowOf }: Pairs)
   });
 };
 
+/** Whose tracked changes are written, and when. */
+export const stampOf = (author: string, date: Date): TurnStamp => ({ author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") });
+
 const listed = (some: readonly string[], last: "and" | "or"): string => (some.length < 2 ? (some[0] ?? "") : `${some.slice(0, -1).join(", ")} ${last} ${some.at(-1) ?? ""}`);
 
 /** The part of the package that a scope is; one all lines of which are taken out has none left to pair it by. */
@@ -135,15 +139,15 @@ function partsOf([B, T, N]: readonly [Layout, Layout, Layout], theirs: Pairs, no
       }
       return out;
     };
-    const all = (p: Pairs, to: Laid["scope"] | null): Set<number> => new Set([...p.units.keys()].flatMap((l) => (l.scope === to && l.el >= 0 && !own.has(l) ? [l.el] : [])));
+    const all = (p: Pairs, of: Layout, to: Laid["scope"] | null): Set<number> => new Set(of.lines.flatMap((l) => (l.scope === to && l.el >= 0 && p.units.has(l) ? [l.el] : [])));
     const kin: PartKin = {
       scope: { base: scope, theirs: t, now: n },
       theirs: elements(theirs, t),
       now: elements(now, n),
-      lines: { base: new Set(lines.map((l) => l.el)), theirs: all(theirs, t), now: all(now, n) },
+      lines: { base: new Set(lines.map((l) => l.el)), theirs: all(theirs, T, t), now: all(now, N, n) },
       touched: {
         base: new Set(lines.flatMap((l) => (gone.has(l.line) ? [l.el] : []))),
-        theirs: new Set([...theirs.units.keys()].flatMap((l) => (l.scope === t && !own.has(l) && came.has(l.line) ? [l.el] : []))),
+        theirs: new Set(T.lines.flatMap((l) => (l.scope === t && l.el >= 0 && came.has(l.line) ? [l.el] : []))),
       },
       only: chosen === null ? null : onlyIn(chosen, scope, t),
     };
@@ -201,13 +205,13 @@ function clashesOf(
       stands: m.stands ?? prefer,
     });
   }
-  const comments = F.lines.flatMap((line) => line.comments.map((c) => ({ line, c, all: [c, ...c.answers] })));
+  const there = F.lines.flatMap((line) => line.comments.map((c) => ({ line, c, all: [c, ...c.answers] })));
   for (const m of remarked) {
     const said = m.side === "theirs" ? (m.theirs ?? "").split("\n") : [];
-    const at = comments.find(({ all }) => (m.side === "theirs" ? said.every((text) => all.some((a) => a.text.split("\n").includes(text))) : all.some((a) => a.id === `cmt:${m.comment}`)));
+    const at = there.find(({ all }) => (m.side === "theirs" ? said.every((text) => all.some((a) => a.text.split("\n").includes(text))) : all.some((a) => a.id === `cmt:${m.comment}`)));
     // One on a line that the other took out is why that line stands.
     const [key, own] = at === undefined ? [] : ([...out].find(([, c]) => c.line === at.line.line && (!c.theirs || !c.now)) ?? []);
-    if (at !== undefined && key !== undefined && own !== undefined) out.set(key, { ...own, comment: at.c.id });
+    if (at !== undefined && key !== undefined && own !== undefined) out.set(key, { ...own, comments: [...new Set([...(own.comments ?? []), ...m.said])] });
     else if (at === undefined || m.base !== null) {
       const { base, theirs, now } = m;
       const id = changes.find((c) => c.comment !== undefined && (c.now === null ? c.was === base?.split("\n")[0] : said.includes(c.now)))?.id ?? "";

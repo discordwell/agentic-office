@@ -93,13 +93,13 @@ describe("drawings: each cell anchor is the cells it covers, 0-based in the file
   });
 });
 
-describe("a chart series the scanner cannot place makes the chart opaque", () => {
-  test("a series on a sheet the workbook lacks", () => {
+describe("a chart series on a sheet the workbook lacks", () => {
+  test("reads nothing, so the chart is no hindrance to a row or a column", () => {
     const c = kept(
       model(withDrawing(anchor(0, 0, 1, 1), chart("Gone!$A$1:$A$3"))),
       "/xl/charts/chart1.xml",
     );
-    expect(c.scan).toBe("opaque");
+    expect([c.scan, c.reads]).toEqual(["complete", []]);
   });
 });
 

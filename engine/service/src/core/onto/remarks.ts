@@ -74,6 +74,13 @@ export function withMoved(ask: Remarks, { base, theirs }: { readonly base: WDoc;
       if (b === undefined || t === undefined) return false;
       const [was, is] = [roundMarks(b.named, new Set([c.base])), roundMarks(t.named, new Set([c.theirs]))];
       if ([...p.theirs].some(([x, y]) => was.has(x) && is.has(y) && placesIn(b.named, x, was).some((at) => placesIn(t.named, y, is).includes(at)))) return true;
+      // Or one of the two reaches over a line that the other is on, from one before it to one after.
+      const reach = (n: Named, id: string): readonly [number, number] => {
+        const ends = n.name.flatMap((name, i) => (RANGE.test(name) && attr(n, i, "w", "id") === id ? [i] : []));
+        return [ends[0] ?? 0, ends.at(-1) ?? 0];
+      };
+      const [[fromB, toB], [fromT, toT]] = [reach(b.named, c.base), reach(t.named, c.theirs)];
+      if ([...p.theirs].some(([x, y]) => b.named.name[x] !== "w:tbl" && ((was.has(x) && fromT < y && y < toT) || (is.has(y) && fromB < x && x < toB)))) return true;
       // Struck whole as a tracked change it is no line, and holds its words still.
       const paras = (n: Named, round: ReadonlySet<number>): number[] => [...round].filter((el) => n.name[el] === "w:p");
       const old = paras(b.named, was).map((el) => lettersIn(b.named, el));
@@ -183,6 +190,7 @@ function around(n: Named, mark: number): number {
   return /^w:(?:ins|del|moveFrom|moveTo)$/u.test(n.name[change] ?? "") && children(n, change).length === 1 ? change : run;
 }
 
+const NEW = new Set(["w:ins", "w:moveTo"]);
 /** What a comment can stand on. */
 const SHOWN = new Set(["w:t", "w:delText", "w:drawing", "w:pict", "w:object", "w:sym", "w:footnoteReference", "w:endnoteReference", "m:t"]);
 
@@ -273,9 +281,10 @@ function marksMended(n: Named, ids: ReadonlySet<string>, stands: Set<string>, be
         ...(paraOf(e0) >= 0 ? [] : [drop(e0), put(ends(paraOf(last)), `<w:commentRangeEnd w:id="${id}"/>`)]),
       ];
     }
-    // Where a line came that it reached to in `theirs`, it has two ends there: the outer one stands.
-    const [start, end, ref] = [s[0], e.at(-1), r.at(-1)];
-    const extra = [...s.slice(1), ...e.slice(0, -1), ...r.slice(0, -1)].map(drop);
+    // Where a line came that it reached to in `theirs`, it has two ends there: the outer one stands. Its reference is the
+    // one that no pending change put in, so that it is there whether that line stays or not.
+    const [start, end, ref] = [s[0], e.at(-1), r.findLast((i) => !NEW.has(n.name[t.parent[t.parent[i] ?? -1] ?? -1] ?? "")) ?? r.at(-1)];
+    const extra = [...s.slice(1), ...e.slice(0, -1), ...r.filter((i) => i !== ref)].map(drop);
     const open = `<w:commentRangeStart w:id="${id}"/>`;
     const close = `<w:commentRangeEnd w:id="${id}"/>`;
     if (ref !== undefined) {
