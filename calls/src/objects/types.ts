@@ -106,7 +106,7 @@ export type ObjectEdit =
   /**
    * What is given of a chart takes the place of what it has, on the page and in the workbook that "Edit Data" opens.
    * `series` is every series it then draws, in their order, each with a value for each category; one keeps its look by its
-   * name, or under a new name by its place, and a further one takes the next colour. `categories` alone are other names for
+   * name, or under a new name by its place, and a further one takes that of the one before it, in the next colour. `categories` alone are other names for
    * the same values. `title: null` takes the title off.
    */
   | {

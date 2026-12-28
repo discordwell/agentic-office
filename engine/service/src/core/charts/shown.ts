@@ -7,7 +7,7 @@ import { attr, descendants, int, kid, kids, num } from "../sml/xml.ts";
 import { childElements, textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { figuresSource, kindKept } from "./figures.ts";
-import type { ChartPoints, ChartRead } from "./model.ts";
+import type { ChartPoints, ChartRead, ChartSeries } from "./model.ts";
 import { pointText } from "./point-text.ts";
 import { A, CHART_EX } from "./read.ts";
 
@@ -150,11 +150,16 @@ function exShown(t: XmlTokens, read: ChartRead): ChartShown {
   };
 }
 
+/** The labels of a series that somebody typed, which no figure changes; not one of fields, which the application words. */
+export const typedLabels = (t: XmlTokens, series: ChartSeries): string[] =>
+  series.labels.flatMap(({ text: { from, el, text } }) => (from === "rich" && text.trim() !== "" && descendants(t, el, "fld", A).length === 0 ? [text] : []));
+
 /** Why no other figures can be given to a chart, as a sentence's end; null where they can. */
 export function figuresKept(doc: OpenDocument, part: PartName, t: XmlTokens, read: ChartRead): string | null {
   if (read.ex) return `ao reads a ${kindOf(read)} chart and writes none`;
   const kind = kindKept(t, read);
   if (kind !== null) return read.plots.length === 0 ? "its part does not read as a chart" : `ao writes no figures into a chart of this kind (${read.plots.map((p) => p.words).join(" and ")})`;
+  if (read.series.length === 0) return "it draws no series whose look a new one could take";
   const src = figuresSource(doc, part, read);
   return src.kind === "linked" && read.autoUpdate ? `its figures come from a workbook outside the file (${src.target}), which the application reads again when it opens the file` : null;
 }

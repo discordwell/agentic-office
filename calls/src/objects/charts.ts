@@ -1,5 +1,5 @@
 // The charts of a file's lines: each a picture of its line (pictures.ts), with what its part draws.
-import { chartPartOf, chartShown, figuresKept, figuresSource, formulasRead, frameOf, partXml, readChart, viewOf, type ChartRead } from "@agentic-office/service/core";
+import { chartPartOf, chartShown, figuresKept, figuresSource, formulasRead, frameOf, partXml, readChart, typedLabels, viewOf, type ChartRead } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import type { Laid, Layout } from "../layout.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
@@ -8,6 +8,8 @@ import type { Chart } from "./types.ts";
 export interface ChartAt extends PictureAt {
   readonly part: PartName;
   readonly read: ChartRead;
+  /** The labels that somebody typed, by series. */
+  readonly labels: readonly (readonly string[])[];
   readonly chart: Chart;
 }
 
@@ -28,7 +30,8 @@ export function chartsOn(layout: Layout): ReadonlyMap<Laid, readonly ChartAt[]> 
     const { tokens } = xml.xml;
     const read = readChart(tokens);
     const { title, kind, categories, series } = chartShown(tokens, read);
-    return [{ ...p, part, read, chart: { id: p.picture.id, title, kind, categories, series, readOnly: figuresKept(doc, part, tokens, read) } }];
+    const labels = read.series.map((s) => typedLabels(tokens, s));
+    return [{ ...p, part, read, labels, chart: { id: p.picture.id, title, kind, categories, series, readOnly: figuresKept(doc, part, tokens, read) } }];
   };
   const on = new Map([...picturesOn(layout)].map(([l, of]) => [l, of.flatMap(chartOf)] as const).filter(([, of]) => of.length > 0));
   FOUND.set(layout, on);
@@ -45,6 +48,15 @@ export function formulasSaid(before: Layout, was: ChartAt, after: Layout, now: C
     ...(gone.length === 0 ? [] : [{ code: "chart_formula_replaced", said: `${cellsSaid(gone)} of the chart's workbook held a formula that gave another number, and ${gone.length === 1 ? "holds" : "hold"} the new one now.` }]),
     ...(has.length === 0 ? [] : [{ code: "chart_formula_kept", said: `${cellsSaid(has)} of the chart's workbook ${has.length === 1 ? "holds a formula" : "hold formulas"}, left as the chart's number there is the same: "Edit Data" in Word counts it anew from the cells it names.` }]),
   ];
+}
+
+/** The typed labels of the series that have other values now, which still say what they said. */
+export function labelsLeft(was: ChartAt, now: ChartAt): string | null {
+  const old = new Set(was.chart.series.map((s) => JSON.stringify([s.name, s.values])));
+  const left = now.chart.series.flatMap((s, k) => (old.has(JSON.stringify([s.name, s.values])) ? [] : (now.labels[k] ?? [])));
+  if (left.length === 0) return null;
+  const more = left.length > 3 ? ` and ${left.length - 3} more` : "";
+  return `The chart has labels that somebody typed, and they say what they said before: ${left.slice(0, 3).map((x) => `"${x}"`).join(", ")}${more}. They are changed in Word.`;
 }
 
 /** What Word finds behind a chart's figures when a person asks to edit them, where that is not what the page shows. */

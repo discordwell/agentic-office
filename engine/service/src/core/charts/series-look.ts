@@ -7,6 +7,7 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 import { attr, bool, int, kid } from "../sml/xml.ts";
 import { drawsLine, ownColour, scatters, seriesColours, shades, type Colour, type Palette } from "./colours.ts";
 import type { ChartRead } from "./model.ts";
+import { OFFICE_GROUND } from "./paint.ts";
 import { A, CHART } from "./read.ts";
 import { hexOf, pickColour, SHADES, type Ground } from "./shades.ts";
 
@@ -14,7 +15,7 @@ export interface NewLook {
   readonly idx: number;
   /** null: automatic, no fill written. */
   readonly colour: Colour | null;
-  /** The series whose look it copies: the one it takes the place of, else the last kept one. */
+  /** The series whose look it copies: the one it takes the place of, else a kept one beside it or the last. */
   readonly tpl: number;
 }
 export interface ColourPlan {
@@ -199,13 +200,14 @@ function bySeries(read: ChartRead, from: readonly (number | null)[], b: Before):
   const gone = read.series.map((_, i) => i).filter((i) => !keep.has(i));
   const usedIdx = new Set([...keep].map((i) => b.idxs[i] ?? i));
   const used = seen([...keep].map((i) => b.colours[i]), b.ground);
-  const fresh = from.flatMap((f): NewLook[] => {
+  const fresh = from.flatMap((f, p): NewLook[] => {
     if (f !== null) return [];
+    const beside = read.series[from.slice(0, p).findLast((x) => x !== null) ?? -1]?.el ?? b.last;
     const g = gone.shift();
     const el = g === undefined ? undefined : read.series[g]?.el;
     const n =
       g === undefined || el === undefined
-        ? { ...nextLook(b.choose, usedIdx, used, b.ground), tpl: b.last }
+        ? { ...nextLook(b.choose, usedIdx, used, b.ground), tpl: beside }
         : { idx: b.idxs[g] ?? g, colour: b.colours[g] ?? null, tpl: el };
     usedIdx.add(n.idx);
     used.push(...seen([n.colour ?? undefined], b.ground));
@@ -263,6 +265,13 @@ function keptMarks(
   return out;
 }
 
+/** A palette whose colours go by value, as the Office theme has them: in a file with no theme a viewer finds none by name. */
+const byValue = (palette: NonNullable<Palette>, a: string): NonNullable<Palette> => (idx) => {
+  const c = palette(idx);
+  const hex = c.xml === null ? null : hexOf(c.xml, OFFICE_GROUND);
+  return hex === null ? c : { ...c, xml: `<${a}srgbClr val="${hex}"/>` };
+};
+
 /**
  * Each new series' c:idx, colour and template, and each kept series given the colour it now draws in as its own
  * fill; null: no series came or went.
@@ -271,10 +280,12 @@ export function colourPlan(
   t: XmlTokens,
   read: ChartRead,
   from: readonly (number | null)[],
-  palette: Palette,
+  named: Palette,
   x: Prefixes & { readonly by: SeriesColours },
   ground: Ground | null,
 ): ColourPlan | null {
+  const themed = ground !== OFFICE_GROUND;
+  const palette = themed || named === null ? named : byValue(named, x.a);
   const plot = read.plots[0];
   const keep = new Set(from.flatMap((f) => (f === null ? [] : [f])));
   const gone = read.series.filter((_, i) => !keep.has(i)).length;
@@ -290,7 +301,7 @@ export function colourPlan(
     read.series[[...keep].at(-1) ?? read.series.length - 1]?.el ?? read.series[0]?.el ?? 0;
   // Series that each carry their own colour take the next accent even where the chart's own palette is unknown.
   const known = palette !== null || colours.some((c) => c.own && c.xml !== null);
-  const choose = palette?.cycles === true ? palette : known ? shades(x.a) : null;
+  const choose = named?.cycles === true ? palette : known ? (themed ? shades(x.a) : byValue(shades(x.a), x.a)) : null;
   const b: Before = { idxs, colours, choose, last, ground };
   const plan = x.by === "series" ? bySeries(read, from, b) : byPosition(read, from, b);
   if (perPoint(t, plot.el, from.length)) return { fresh: plan.fresh, kept: [] };

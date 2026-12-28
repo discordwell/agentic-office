@@ -31,6 +31,7 @@ function seriesIn(given: unknown): Read<readonly ChartSeries[]> {
   for (const [k, s] of (given as readonly unknown[]).entries()) {
     const { name, values, x, ...more } = record(s) ?? {};
     if (typeof name !== "string" || Object.keys(more).some((key) => key !== "sizes")) return no("edit_unread", FORMS);
+    if (/[\t\n\r]/u.test(name)) return no("text_unread", `The name of series ${k + 1} holds a line break or a tab, which the head of a column takes none of.`);
     if (!isPoints(values) || (x !== undefined && !isPoints(x)))
       return no("chart_unread", `The values of series ${k + 1}, "${name}", are a list of numbers, null where the chart is to draw none.`);
     out.push({ name, values, ...(x === undefined ? {} : { x }) });

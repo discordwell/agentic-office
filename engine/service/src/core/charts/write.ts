@@ -18,6 +18,7 @@ import { namesAxisSplices } from "./time-axis.ts";
 import {
   colourPlan,
   newLook,
+  perPoint,
   recoloured,
   type NewLook,
   type Prefixes,
@@ -237,7 +238,8 @@ const OWN = new Set(["idx", "order", "tx", "spPr", "cat", "val", "xVal", "yVal"]
  * A new series cut from the template's text in the schema's order: index, order, name, look, the template's other
  * settings that come before its data (a bar's invertIfNegative, a line's marker), the data, then those after (smooth).
  * Categories that stay as they are it takes from the template, on as many levels as they have.
- * Where every series of the chart writes its values, it does too, with no point's own label among them.
+ * Where every series of the chart writes its values, it does too, with no point's own label among them. A ring of a
+ * doughnut draws each point as the others do.
  */
 function newSeries(
   t: XmlTokens,
@@ -247,6 +249,8 @@ function newSeries(
   x: Prefixes & {
     readonly labelled: boolean;
     readonly labelFormat: string | undefined;
+    /** A colour for each point, and not for the series. */
+    readonly points: boolean;
     readonly tags: Tags;
   },
 ): string {
@@ -257,7 +261,7 @@ function newSeries(
   const val = kids.findIndex((k) => localName(tagName(t, k)) === x.tags.val);
   const keep = (k: number): boolean => {
     const local = localName(tagName(t, k));
-    return !DROPPED.has(local) && !OWN.has(local) && (local !== "dLbls" || x.labelled);
+    return (!DROPPED.has(local) || (local === "dPt" && x.points)) && !OWN.has(local) && (local !== "dLbls" || x.labelled);
   };
   const text = (k: number): string => {
     if (localName(tagName(t, k)) === "dLbls") return recolour(labelsAlike(t, tpl, k, x.labelFormat));
@@ -296,6 +300,7 @@ export function dataSplices(
   const tags = plot.local === "scatterChart" ? AT_X : OVER;
   const x = {
     tags,
+    points: perPoint(t, plot.el, out.series.length),
     p: prefixOfEl(t, t.root),
     a: a ?? "a:",
     bound: a !== null,

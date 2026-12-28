@@ -26,15 +26,6 @@ export {
   type TextWrite,
 } from "./texts.ts";
 export { type BlockMove } from "./book-tables.ts";
-export {
-  blockCells,
-  blockOf,
-  pointsAfter,
-  refsAfter,
-  type Block,
-  type BlockWrite,
-  type Refs,
-} from "./layout.ts";
 export { asKept, inNewOrder, looksMoved, newInPlace, type LooksBy } from "./series-order.ts";
 export { axisTitleXml } from "./new-text.ts";
 export { axisTitleSplices, sideOf } from "./axis-title.ts";
@@ -76,7 +67,7 @@ export {
 export { OFFICE_GROUND, paintOf, ruleColour, type OnDark, type Paint } from "./paint.ts";
 export { apart, hexOf, type Ground } from "./shades.ts";
 export { themeGround } from "./theme-ground.ts";
-export { byX, categoriesShown, chartShown, figuresKept, titleShown, type ChartShown, type ShownSeries } from "./shown.ts";
+export { byX, categoriesShown, chartShown, figuresKept, titleShown, typedLabels, type ChartShown } from "./shown.ts";
 export { freshPlaces, idxOf, keptColour, perPoint } from "./series-look.ts";
 export { legendSplices, LEGEND_WORDS, legendWords } from "./legend.ts";
 export { GROUPING, stackSplices } from "./stack.ts";

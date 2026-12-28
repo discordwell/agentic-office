@@ -4,7 +4,7 @@ import type { AnchorId } from "@agentic-office/types";
 import type { Laid, Layout } from "../layout.ts";
 import type { Told } from "../notes.ts";
 import type { Asked } from "./asked.ts";
-import { chartsOn, formulasSaid, noWorkbook } from "./charts.ts";
+import { chartsOn, formulasSaid, labelsLeft, noWorkbook } from "./charts.ts";
 import { outgrown } from "./pages.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
 import type { Wrote } from "./write.ts";
@@ -38,8 +38,10 @@ export function objectNotes(
       const chart = chartsOn(after).get(p.line)?.find((c) => c.picture.id === p.picture.id);
       const figures = chart !== undefined && (a.categories !== undefined || a.series !== undefined);
       const left = figures ? noWorkbook(after, chart) : null;
+      const labels = figures ? labelsLeft(a.of, chart) : null;
       return [
         ...(left === null ? [] : [{ code: "chart_no_workbook", line, said: left }]),
+        ...(labels === null ? [] : [{ code: "chart_labels_left", line, said: labels }]),
         ...(figures ? formulasSaid(before, a.of, after, chart).map((x) => ({ ...x, line })) : []),
         ...(tracked ? [{ code: "not_tracked", line, said: "Word tracks no change of a chart, so `reject` leaves this one as it is now." }] : []),
       ];
