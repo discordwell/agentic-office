@@ -285,11 +285,35 @@ test("a tracked change that the two sides decided otherwise is a clash", async (
   }
 });
 
-test("a comment that now put on a line keeps the line that theirs took out", async () => {
-  const now = word(para(commented(3, run(LOFT))) + para(run(NEEDLES)), { comments: { 3: "Who does it?" } });
-  const r = await joined({ base: lines(LOFT, NEEDLES), theirs: lines(NEEDLES), now });
-  expect(await texts(r.file)).toEqual([LOFT, NEEDLES]);
-  expect(r.clashes).toMatchObject([{ base: LOFT, theirs: null, stands: "now" }]);
+test("a comment that one side put on a line or a row keeps it where the other took it out, and is told with the clash", async () => {
+  const file = (line: string, cell: string, more = {}): Uint8Array => word(para(line) + para(run(NEEDLES)) + table([["Tern", "9"], [cell, "4"]]), more);
+  const from = file(run(LOFT), "Skiff");
+  const asked = word(para(commented(3, run(LOFT))) + para(run(NEEDLES)) + table([["Tern", "9"], ["Skiff", "4"]]).replace(run("4"), commented(4, run("4"))), { comments: { 3: "Who does it?", 4: "Since when?" } });
+  const without = word(para(run(NEEDLES)) + table([["Tern", "9"]]));
+  for (const prefer of ["now", "theirs"] as const)
+    for (const [theirs, now, stands] of [[asked, without, "theirs"], [without, asked, "now"]] as const) {
+      const r = await joined({ base: from, theirs, now }, { prefer, tracked: false });
+      expect((await linesOf(r.file)).filter((l) => !l.text.includes("⟦table")).map((l) => [l.text, l.comments.map((c) => c.text)])).toEqual([[LOFT, ["Who does it?"]], [NEEDLES, []], ["| Tern | 9 |", []], ["| Skiff | 4 |", ["Since when?"]]]);
+      expect(r.clashes.map((c) => [c.stands, c.comments]).sort()).toEqual([[stands, ["Since when?"]], [stands, ["Who does it?"]]]);
+    }
+  const [only] = (await compared(from, asked)).changes.map((c) => c.id);
+  const one = await joined({ base: from, theirs: asked, now: without }, { only: [only ?? ""], tracked: false });
+  expect((await linesOf(one.file)).flatMap((l) => l.comments.map((c) => [l.text, c.text]))).toEqual([[LOFT, "Who does it?"]]);
+});
+
+test("a comment over two lines shrinks to the one that stays, stands on both again when that is taken back, and is never lost", async () => {
+  const [start, end] = commented(3, "|").split("|") as [string, string];
+  const both = word(para(start + run(LOFT)) + para(run(NEEDLES) + end) + para(run(GATE)), { comments: { 3: "Is all of this right?" } });
+  const first = word(para(start + run(LOFT) + end) + para(run(GATE)), { comments: { 3: "Is all of this right?" } });
+  const on = async (file: Uint8Array): Promise<unknown> => (await linesOf(file)).flatMap((l) => l.comments.map((c) => [c.id, c.on]));
+  for (const [from, to, words] of [[both, first, LOFT], [first, both, `${LOFT}\n${NEEDLES}`]] as const) {
+    const direct = await joined({ base: from, theirs: to, now: from }, { tracked: false });
+    expect(await texts(direct.file)).toEqual(await texts(to));
+    expect(await on(direct.file)).toEqual([["cmt:3", words]]);
+    const pending = await joined({ base: from, theirs: to, now: from }, { tracked: true });
+    expect(await on(await decided(pending.file, "accept"))).toEqual([["cmt:3", words]]);
+    expect(await on(await decided(pending.file, "reject"))).toEqual([["cmt:3", LOFT]]);
+  }
 });
 
 test("a row that one side put in has a cell for the column that the other put in, once, however often it is joined", async () => {

@@ -16,15 +16,17 @@ function readOf({ prefix, target }: RefToken, table: string): StructuredReading 
   return own ? readStructured(target.body) : null;
 }
 
-/** The formula with the renamed columns spelled as they are named now. */
-export function withHeadings(tokens: Tokens, { table, names }: Pick<ColumnRename, "table" | "names">): string {
+/** The formula with the renamed columns, and the table where it takes a name, spelled as they are named now. */
+export function withHeadings(tokens: Tokens, { table, names, to }: Pick<ColumnRename, "table" | "names" | "to">): string {
   const now = (name: string | null): string | null => (name === null ? null : (names.get(fold(name)) ?? name));
   return printWith(tokens, (k) => {
+    // The table by its name alone, =ROWS(Berths).
+    if (to !== undefined && k.prefix === null && k.target.kind === "name" && fold(k.target.name) === fold(table)) return refText(null, { ...k.target, name: to });
     const read = readOf(k, table);
     if (read === null || k.target.kind !== "structured") return null;
     const [column, toColumn] = [now(read.column), now(read.toColumn)];
-    if (column === read.column && toColumn === read.toColumn) return null;
-    return refText(null, { ...k.target, body: printStructured({ item: read.item, column, toColumn }) });
+    if (column === read.column && toColumn === read.toColumn) return to === undefined ? null : refText(null, { ...k.target, table: to });
+    return refText(null, { ...k.target, ...(to === undefined ? {} : { table: to }), body: printStructured({ item: read.item, column, toColumn }) });
   });
 }
 
@@ -32,10 +34,14 @@ export function withHeadings(tokens: Tokens, { table, names }: Pick<ColumnRename
 export function headingSplices(t: XmlTokens, table: TableModel, c: ColumnRename): XmlSplice[] {
   const list = childNamed(t, t.root, "tableColumns");
   if (list === undefined || fold(table.name) !== fold(c.table)) return [];
-  return childrenNamed(t, list, "tableColumn").flatMap((el, i) => {
-    const now = c.names.get(fold(table.columns[i]?.name ?? ""));
-    return now === undefined ? [] : [attrSplice(t, el, "name", now)];
-  });
+  const own = c.to === undefined ? [] : [attrSplice(t, t.root, "name", c.to), attrSplice(t, t.root, "displayName", c.to)];
+  return [
+    ...own,
+    ...childrenNamed(t, list, "tableColumn").flatMap((el, i) => {
+      const now = c.names.get(fold(table.columns[i]?.name ?? ""));
+      return now === undefined ? [] : [attrSplice(t, el, "name", now)];
+    }),
+  ];
 }
 
 /** The formula cells that name `table`; those that name a column `column` takes, where it is given. */

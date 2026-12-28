@@ -7,7 +7,7 @@ import { filledAlike, FormulaReader, isDataTable, readsOwnRow, type BookMaps, ty
 import type { Reordered } from "./line-map.ts";
 import { sortsOf } from "./order.ts";
 import { reasoned } from "./reasons.ts";
-import { mapSheets, type AxisMap, type SheetMap } from "./sheet-map.ts";
+import { mapSheets, type AxisMap, type SheetMap, mapKnown, type KnownMoves } from "./sheet-map.ts";
 import { pairSheets } from "./sheets.ts";
 import { FORMULA, signOf, textSign } from "./signs.ts";
 
@@ -190,7 +190,11 @@ class SheetReader {
     const [skipNow, skipOld] = [new Set(colsAdded), new Set(colsRemoved)];
     const [rowsAdded, rowsRemoved]: [number[], number[]] = [[], []];
     const cells: CellDiff[] = [];
+    // Where nothing moved in the whole book, a row read as the same one in both says the same.
+    const isStill = this.#still && rows.same && cols.same;
+    const isSame = (r: number): boolean => { const own = isStill ? a.same(r) : undefined; return own !== undefined && own === b.same(r); };
     for (const r of b.rowNumbers()) {
+      if (isSame(r)) continue;
       const was = rows.from(r);
       const list = b.row(r);
       const old = was === null ? [] : a.row(was);
@@ -228,6 +232,7 @@ class SheetReader {
       cells.push(...found.sort((x, y) => x.is.col - y.is.col));
     }
     for (const r of a.rowNumbers()) {
+      if (isSame(r)) continue;
       const is = rows.to(r);
       if (!shows(a, r) && a.row(r).some(fills) && (is === null || (!shows(b, is) && !b.row(is).some(fills)))) rowsRemoved.push(r);
     }
@@ -236,6 +241,15 @@ class SheetReader {
       const [news, gone] = [new Set(rowsAdded), new Set(rowsRemoved)];
       for (let r = 1; r < last(this.#b); r++) if (rows.from(r) === null && !news.has(r) && b.row(r).every((c) => !holds(c))) rowsAdded.push(r);
       for (let r = 1; r < last(this.#a); r++) if (rows.to(r) === null && !gone.has(r) && a.row(r).every((c) => !holds(c))) rowsRemoved.push(r);
+    }
+    if (!cols.same) {
+      // Blank columns between others are told as rows are, and those whose every cell stands in a row that is new too.
+      const more = (s: SheetModel, told: readonly number[], other: (c: number) => number | null): number[] => {
+        const news = new Set(told);
+        return Array.from({ length: s.used?.right ?? 0 }, (_, k) => k + 1).filter((c) => other(c) === null && !news.has(c));
+      };
+      colsAdded.push(...more(this.#b, colsAdded, (c) => cols.from(c)));
+      colsRemoved.push(...more(this.#a, colsRemoved, (c) => cols.to(c)));
     }
     return { old: this.#a, now: this.#b, map: this.#map, rowsAdded, colsAdded, rowsRemoved, colsRemoved, sorts: { rows: sortsOf(this.#a, this.#b, rows), cols: cols.reordered }, cells };
   }
@@ -258,16 +272,28 @@ class SheetReader {
   }
 }
 
-export function diffBooks(old: WorkbookModel, now: WorkbookModel): BookDiff {
+/** `known`: where the lines of a sheet went, by whoever moved them and worked its formulas out; null for one to be told by what stands in it. */
+export function diffBooks(old: WorkbookModel, now: WorkbookModel, known?: (old: SheetModel, now: SheetModel) => KnownMoves | null): BookDiff {
+  if (known !== undefined) return diffOf(old, now, known, null);
+  // A join asks for what each side did, and its caller for the words of it.
+  const had = DIFFS.get(old)?.get(now);
+  if (had !== undefined) return had;
+  const [was, is] = [hasResults(old), hasResults(now)];
+  const made = diffOf(old, now, () => null, was === true && is === false ? "now" : was === false && is === true ? "old" : null);
+  const by = DIFFS.get(old) ?? new WeakMap<WorkbookModel, BookDiff>();
+  DIFFS.set(old, by.set(now, made));
+  return made;
+}
+const DIFFS = new WeakMap<WorkbookModel, WeakMap<WorkbookModel, BookDiff>>();
+
+function diffOf(old: WorkbookModel, now: WorkbookModel, known: (old: SheetModel, now: SheetModel) => KnownMoves | null, without: BookDiff["without"]): BookDiff {
   const paired = pairSheets(old, now);
-  const kept = new Map([...paired].map(([a, b]) => [b, { a, map: mapSheets(a, b) }]));
+  const kept = new Map([...paired].map(([a, b]): [SheetModel, { a: SheetModel; map: SheetMap }] => { const by = known(a, b); return [b, { a, map: by === null ? mapSheets(a, b) : mapKnown(a, b, by) }]; }));
   const sheets = new Map<SheetKey, { now: SheetModel; map: SheetMap }>([...kept].map(([b, { a, map }]) => [a.key, { now: b, map }]));
   const maps: BookMaps = { old, now, sheets };
   const reader = new FormulaReader(maps);
   const isStill = (m: AxisMap): boolean => m.same;
   const still = [...kept].every(([b, { a, map }]) => a.name === b.name && isStill(map.rows) && isStill(map.cols));
-  const [had, has] = [hasResults(old), hasResults(now)];
-  const without = had === true && has === false ? "now" : had === false && has === true ? "old" : null;
   const isDay = (c: CellModel): boolean => /^(?:date|time)$/u.test(formatKind(old.styles.xf(c.xf)?.code ?? "General"));
   // A sheet that is no worksheet, as one of an old macro, no person puts in or takes out by itself: a program lost it.
   const sheetsAdded = now.sheets.filter((s) => !kept.has(s) && s.part !== null);
@@ -276,7 +302,7 @@ export function diffBooks(old: WorkbookModel, now: WorkbookModel): BookDiff {
     const k = kept.get(b);
     return k === undefined ? [] : [new SheetReader(reader, k.a, b, k.map, still, without !== null, isDay).diff()];
   });
-  const isReasoned = reasoned(old, now, sheetsKept, sheetsAdded.length + sheetsRemoved.length > 0);
+  const isReasoned = reasoned(old, now, sheetsKept, sheetsAdded.length + sheetsRemoved.length > 0 || sheetsKept.some((s) => s.old.name !== s.now.name));
   return {
     ...maps,
     sheetsAdded,

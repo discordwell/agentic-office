@@ -2,18 +2,20 @@
 // place there, one that came goes in beside the one it stands next to, and one that went goes. Everything else of the long
 // file stays the same bytes.
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
-import type { PartName } from "@agentic-office/types";
+import type { PartName, TurnStamp } from "@agentic-office/types";
 import { markupAt } from "../constructs/xml.ts";
 import type { IdKind } from "../join/ids.ts";
 import { Root, withAttributes } from "../join/parts.ts";
+import { recounted } from "../onto/index.ts";
 import { mainDocumentPart, packagePart, packageParts, partBytes, relationshipsOf, savePackage } from "../opc/index.ts";
 import { withoutLostLinks } from "../opc/link-rels.ts";
 import { attr, child, children, nameElements, sectionProps, type Named } from "../wml/index.ts";
 import { decodeAttribute, elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 import { aligned, markupOf, wordsOf, type Pair } from "./align.ts";
 import { Carry, openRoot, type Renamed } from "./carry.ts";
-import { besideOf, type LineBeside } from "./found.ts";
+import { besideOf, linesApart, wordsAt, type LineBeside } from "./found.ts";
 import { fieldLeft, marksLeft, Remarks } from "./halves.ts";
+import { renumbers } from "./renumbers.ts";
 import { bodyOf, paragraphAt, paragraphsBefore, paragraphsIn } from "./units.ts";
 
 /** Where a stretch of the small file stands in the long one. */
@@ -26,6 +28,13 @@ export interface Block {
   readonly at: number;
   readonly cutAt: number;
   readonly count: number;
+  /** Of one with none: the words of each paragraph that stood there, as a LineBeside keeps them. */
+  readonly gone?: readonly string[];
+}
+/** What was taken out at one place of the long file: before which paragraph it stood, and its paragraphs' words. */
+interface Spot {
+  readonly at: number;
+  readonly gone: readonly string[];
 }
 /** Where a small file stands in the long one that it was cut from. */
 export interface Standing {
@@ -45,12 +54,17 @@ export type PasteOutcome =
       readonly doc: OpenDocument;
       readonly bytes: Uint8Array;
       readonly stands: Standing;
+      /** How many lines name a number that is another one now, of the cut, where `now` shows the older one, and beside it. */
+      readonly renewed: { readonly inside: number; readonly outside: number };
     }
-  /** "places": it does not stand where it says; "words": some would be lost, or stand there that nobody wrote. */
-  | { readonly ok: false; readonly why: "places" | "words" | PackageRefusal };
+  /** "places": it does not stand where it says; `words`: those that would be lost, or stand there though nobody wrote them, in their order. */
+  | { readonly ok: false; readonly why: "places" | { readonly words: readonly string[] } | PackageRefusal };
 
-/** `long`: the file the cut was made of; `small`: the cut as it was made, which `stood` so there; `now`: the cut as it is now. */
-export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standing, now: OpenDocument): PasteOutcome {
+/**
+ * `long`: the file the cut was made of; `small`: the cut as it was made, which `stood` so there; `now`: the cut as it is now;
+ * `stamp`: whose tracked changes the numbers are that lines name otherwise after it, null where they are none.
+ */
+export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standing, now: OpenDocument, stamp: TurnStamp | null = null): PasteOutcome {
   const carry = new Carry(long, small, stood, now);
   const main = mainDocumentPart(long);
   const parts = packageParts(now).flatMap(({ name }) => {
@@ -64,7 +78,8 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
     const story = new Story({ part, name, c, n, j }, stood.blocks.filter((p) => p.part === part), part === main ? stood.sections : [], carry);
     if (!story.sync()) return { ok: false, why: "places" };
     texts.set(part, story.write());
-    if (!story.hasEveryWord()) return { ok: false, why: "words" };
+    const words = story.wordsOff();
+    if (words.length > 0) return { ok: false, why: { words } };
     stories.set(part, story);
   }
   const remarks = new Remarks([...texts.values()], long);
@@ -72,8 +87,14 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
   for (const { name } of packageParts(now)) others(long, small, now, name, carry);
   const made = carry.finish();
   if (!made.ok) return { ok: false, why: made.refusal };
-  const { doc } = withoutLostLinks(long, made.doc);
-  const [blocks, beside] = [[...stories].flatMap(([, story]) => story.places()), [...stories].flatMap(([, story]) => story.beside(stood.beside))];
+  const { doc: laid } = withoutLostLinks(long, made.doc);
+  // What comes or goes gives the lines after it other numbers, which references and captions name in all the file.
+  const doc = renumbers(long, now, [...stories.values()].flatMap((s) => s.rewritten())) ? recounted({ now: long, theirs: now, stamp }, laid) : laid;
+  const [blocks, before] = [[...stories].flatMap(([, story]) => story.places()), [...stories].flatMap(([, story]) => story.beside(stood.beside))];
+  const own = new Set(blocks.flatMap((b) => range(b.at, b.at + b.count).map((at) => `${b.part} ${at}`)));
+  const apart = doc === laid ? [] : packageParts(doc).flatMap(({ name }) => linesApart(namedOf(laid, name), namedOf(doc, name)).map((at) => `${name} ${at}`));
+  const inside = apart.filter((x) => own.has(x)).length;
+  const beside = doc === laid ? before : before.map((x) => ({ ...x, words: wordsAt(namedOf(doc, x.part), x.at) ?? x.words }));
   for (const { part, n, j, root } of parts) {
     if (!NOTES.test(root) || !stood.blocks.some((b) => b.part === part)) continue;
     const now = namedOf(doc, part) ?? n;
@@ -82,7 +103,7 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
     beside.push(...besideOf(now, part, own));
   }
   const sections = stories.get(main)?.sectionsIn(namedOf(doc, main), blocks) ?? stood.sections;
-  return { ok: true, doc, bytes: savePackage(doc), stands: { blocks, lists: carry.others(), sections, renamed: carry.renamed(), beside } };
+  return { ok: true, doc, bytes: savePackage(doc), stands: { blocks, lists: carry.others(), sections, renamed: carry.renamed(), beside }, renewed: { inside, outside: apart.length - inside } };
 }
 
 const namedOf = (doc: OpenDocument, name: string): Named | undefined => {
@@ -129,11 +150,11 @@ class Story {
   /** Whether it stands where it says. */
   private stood = true;
   /** Where in the long file something was taken out before, by the number of the paragraph that follows in the small one. */
-  private readonly spots = new Map<number, number[]>();
+  private readonly spots = new Map<number, readonly Spot[]>();
   /** Those at which something came back. */
-  private readonly used = new Set<number>();
+  private readonly used = new Set<Spot>();
   /** The other places by the small file as it is now. */
-  private readonly spotsNow: { readonly at: number; readonly cutAt: number }[] = [];
+  private readonly spotsNow: { readonly spot: Spot; readonly cutAt: number }[] = [];
   private readonly part: PartName;
   private readonly name: PartName;
   private readonly c: Named;
@@ -155,7 +176,7 @@ class Story {
     this.root = new Root(n);
     this.more = this.root.admit(j);
     this.sects = sectionsPaired(c, j);
-    for (const b of blocks) if (b.count === 0) this.spots.set(b.cutAt, [...(this.spots.get(b.cutAt) ?? []), b.at]);
+    for (const b of blocks) if (b.count === 0) this.spots.set(b.cutAt, [...(this.spots.get(b.cutAt) ?? []), { at: b.at, gone: b.gone ?? [] }]);
     for (const { at, cutAt, count } of blocks) {
       // The struck paragraphs or rows of a block stand beside the one it is of.
       for (let k = 0; k < count;) {
@@ -211,16 +232,21 @@ class Story {
     const pending: number[] = [];
     // The number of the paragraph that is next in the small file, as it was and as it is now.
     let [next, nextNow] = [cs[0] ?? c + 1, js[0] ?? j + 1].map((el, k) => paragraphsBefore(k === 0 ? this.c : this.j)[el] ?? 0) as [number, number];
-    for (const found of aligned(this.c, cs, this.j, js)) {
+    // The paragraph after the last one that the long file has too: the cut's own stand nowhere there.
+    let gap = next;
+    const left = whole ? -1 : this.nothingLeft();
+    for (const one of aligned(this.c, cs, this.j, js)) {
+      const found = left >= 0 && one.now === left ? { ...one, now: null, same: false } : one;
       const pair = found.same && found.now !== null && this.carry.leadsElsewhere(this.name, this.j, found.now) ? { ...found, same: false } : found;
-      const [spot, here, place] = [whole ? undefined : this.spotIn(n, next), nextNow, next];
+      const [first, here] = [next, nextNow];
       if (pair.was !== null) {
-        if (!whole && pair.now !== null) this.spotsStay(next, here);
+        if (!whole && pair.now !== null) this.spotsStay(first, here);
         next += paragraphsIn(this.c, pair.was);
       }
       if (pair.now !== null) nextNow += paragraphsIn(this.j, pair.now);
       const own = pair.was === null ? -1 : (at.get(pair.was) ?? -1);
       if (own >= 0) {
+        gap = next;
         this.child(pair, own, whole, here);
         // The properties of a control of which the cut has some blocks stand far from these.
         if (!whole && pair.was !== null && !isBlock(this.c, pair.was)) continue;
@@ -232,7 +258,9 @@ class Story {
       // A block of the cut's own stands nowhere: what was typed into it is new.
       const came = pair.now !== null && !pair.same && isBlock(this.j, pair.now) && (pair.was === null || (wordsOf(this.j, pair.now) !== "" && wordsOf(this.c, pair.was) === "")) ? pair.now : null;
       if (came === null) continue;
-      if (spot !== undefined) this.putBack(came, spot, place);
+      const spot = whole ? null : this.spotFor(came, range(gap, first + 1), n);
+      // What came with it stands right after it.
+      if (spot !== null) before = this.putBack(came, spot, n);
       else if (before === null) pending.push(came);
       else this.insert(came, before, whole);
     }
@@ -241,39 +269,81 @@ class Story {
     for (const el of pending) this.insert(el, last, whole);
   }
 
+  /**
+   * The blank paragraph of the small file now where it has nothing else and the cut had: every line went, and a file has
+   * one paragraph at least. Else -1, as where the cut had a blank line, which this one is, or the long file has no other.
+   */
+  private nothingLeft(): number {
+    const { c, j, n } = this;
+    const only = onlyBlank(j);
+    const had = only < 0 ? [] : [...this.units];
+    const stood = had.reduce((sum, el) => sum + paragraphsIn(c, el), 0);
+    return stood > 0 && paragraphsIn(n, n.t.root) > stood && !had.some((el) => isBlank(c, el, true)) ? only : -1;
+  }
+
   /** A property of a control that the cut has in part, in the long file. */
   private propertyAt(el: number, holder: number): number {
     const name = this.c.name[el] ?? "";
     return name.endsWith("Pr") ? child(this.n, holder, name) : -1;
   }
 
-  /** Where in the text of an element of the long file something stood that was taken out before this paragraph of the small one. */
-  private spotIn(holder: number, next: number): number | undefined {
+  /**
+   * Where something that comes back stood, among what was taken out before these paragraphs of the small file: by its
+   * words, or else the first place at which nothing came back yet. Null where there is none in this element of the long file.
+   */
+  private spotFor(el: number, before: readonly number[], holder: number): Spot | null {
+    const all = before.flatMap((k) => this.spots.get(k) ?? []).filter((s) => this.offsetOf(s, holder) !== null);
+    const first = paragraphsBefore(this.j)[el] ?? 0;
+    const words = range(first, first + paragraphsIn(this.j, el)).map((at) => wordsAt(this.j, at) ?? "");
+    return all.find((s) => words.some((w) => w !== "" && s.gone.includes(w))) ?? all.find((s) => !this.used.has(s)) ?? null;
+  }
+
+  /** Where in the text of an element of the long file a place is; null where it is in another. */
+  private offsetOf({ at }: Spot, holder: number): number | null {
     const { n } = this;
-    const at = this.spots.get(next)?.[0];
-    if (at === undefined) return undefined;
     const inHolder = (number: number): number => {
       let el = paragraphAt(n, number);
       while (el >= 0 && n.t.parent[el] !== holder) el = n.t.parent[el] ?? -1;
       return el;
     };
     const [after, before] = [inHolder(at), inHolder(at - 1)];
-    if (after < 0 && before < 0) return undefined;
+    if (after < 0 && before < 0) return null;
     return after >= 0 ? (n.t.start[after] ?? 0) : (n.t.start[endOf(n, before) + 1] ?? 0);
   }
 
-  /** The places before a paragraph of the small file at which nothing came back: before the same one now. */
+  /** The places before a paragraph of the small file: before the same one now, where nothing comes back there. */
   private spotsStay(was: number, now: number): void {
-    if (!this.used.has(was)) for (const at of this.spots.get(was) ?? []) this.spotsNow.push({ at, cutAt: now });
+    for (const spot of this.spots.get(was) ?? []) this.spotsNow.push({ spot, cutAt: now });
   }
 
-  /** What was taken out comes back where it stood. */
-  private putBack(el: number, spot: number, next: number): void {
-    // Where several things went from between two that stayed, each has its own place, and the last takes what is left.
-    const all = this.spots.get(next) ?? [];
-    if (all.length > 1) all.shift();
-    else this.used.add(next);
-    this.insert(el, spot, false);
+  /** What was taken out comes back where it stood. Gives the place after it. */
+  private putBack(el: number, place: Spot, holder: number): number {
+    this.used.add(place);
+    const spot = this.offsetOf(place, holder) ?? 0;
+    const { n, j } = this;
+    const left = this.leftFor(el, spot);
+    if (left < 0) {
+      this.insert(el, spot, false);
+      return spot;
+    }
+    const [own, there] = [sectOf(j, el), sectOf(n, left)];
+    const text = this.carry.text(this.name, j, el, [{ ...elementRange(j.t, own), text: markupOf(n, there) }]);
+    const edit = { ...elementRange(n.t, left), text: withAttributes(text, this.more), went: 1, came: 1 };
+    this.edits.push(edit);
+    this.stands.push({ el, from: edit.from, edit });
+    return edit.to;
+  }
+
+  /** The paragraph that stayed for the break of one that comes back (see breakLeft): it has no more than a section's properties, and those say all that the cut had of them. */
+  private leftFor(el: number, spot: number): number {
+    const { n, j } = this;
+    const at = lowest(paragraphStarts(n), spot);
+    const p = paragraphAt(n, at);
+    const [own, there] = [j.name[el] === "w:p" ? sectOf(j, el) : -1, p < 0 ? -1 : sectOf(n, p)];
+    if (own < 0 || there < 0 || n.t.start[p] !== spot || children(n, p).length > 1) return -1;
+    const says = (x: Named, sect: number): string[] => children(x, sect).flatMap((k) => (/^w:(?:foot|end)notePr$/u.test(x.name[k] ?? "") ? [] : [markupOf(x, k)]));
+    const [had, has] = [says(j, own), says(n, there)];
+    return has.length > had.length && had.every((s) => has.includes(s)) ? p : -1;
   }
 
   private child({ was, now, same }: Pair, own: number, whole: boolean, spot: number): void {
@@ -299,9 +369,9 @@ class Story {
    * show: nobody asked for these to go. "" where the break goes too, or stands in another paragraph now.
    */
   private breakLeft(was: number): string {
-    const sect = child(this.c, child(this.c, was, "w:pPr"), "w:sectPr");
+    const sect = sectOf(this.c, was);
     if (this.c.name[was] !== "w:p" || sect < 0 || [...this.sects.values()].includes(sect)) return "";
-    const there = child(this.n, child(this.n, this.there.get(was) ?? -1, "w:pPr"), "w:sectPr");
+    const there = sectOf(this.n, this.there.get(was) ?? -1);
     if (there < 0 || markupOf(this.n, there) === markupOf(this.c, sect)) return "";
     const { el } = markupAt(this.n, this.there.get(was) ?? 0).w;
     return `<${el("p")}><${el("pPr")}>${markupOf(this.n, there)}</${el("pPr")}></${el("p")}>`;
@@ -328,11 +398,11 @@ class Story {
    */
   private sectionIn(now: number): XmlSplice[] {
     const { c, j, n } = this;
-    const sect = child(j, child(j, now, "w:pPr"), "w:sectPr");
+    const sect = sectOf(j, now);
     const was = this.sects.get(sect);
     if (sect < 0 || was === undefined) return [];
     const there = this.there.get(holderOf(c, was));
-    const own = there === undefined ? -1 : child(n, child(n, there, "w:pPr"), "w:sectPr");
+    const own = there === undefined ? -1 : sectOf(n, there);
     return [{ ...elementRange(j.t, sect), text: own < 0 ? "" : markupOf(c, was) === markupOf(j, sect) ? markupOf(n, own) : sectionOf(c, was, j, sect, n, own) }];
   }
 
@@ -359,8 +429,13 @@ class Story {
     return text;
   }
 
-  /** Whether the long file has with the edits as many of each word more, or fewer, as the small one has now. */
-  hasEveryWord(): boolean {
+  /** The markup of the long file that the edits write anew, and what they write. */
+  rewritten(): { readonly was: string; readonly now: string }[] {
+    return this.edits.map((e) => ({ was: this.n.t.source.slice(e.from, e.to), now: e.text }));
+  }
+
+  /** The words that the long file would lose with the edits, by how many more or fewer the small one has now; else those it would have too often. */
+  wordsOff(): string[] {
     const { c, j, n } = this;
     const count = new Map<string, number>();
     const add = (text: string, by: 1 | -1): void => {
@@ -372,7 +447,9 @@ class Story {
       add(textOf(e.text), -1);
       add(textOf(n.t.source.slice(e.from, e.to)), 1);
     }
-    return [...count.values()].every((times) => times === 0);
+    const off = (by: 1 | -1): string[] => [...count].flatMap(([word, times]) => (Math.sign(times) === by ? [word] : []));
+    const lost = off(1);
+    return lost.length > 0 ? lost : off(-1);
   }
 
   /** What stays where a paragraph goes: the marks of ranges, and in a paragraph the runs of a field. */
@@ -436,14 +513,41 @@ class Story {
       const moved = edit === null ? this.movedAt(from) : (shift.get(edit) ?? 0);
       out.push({ part: this.part, at: numberAt(from) + moved, cutAt: paragraphsBefore(j)[el] ?? 0, count });
     }
+    // Of what goes, a paragraph may stay for a break or half of a field: the place is before it.
+    const words = (from: number, count: number): string[] => range(from, from + count).map((at) => wordsAt(n, at) ?? "");
     const gone = [
-      ...order.flatMap((e) => (e.spot !== undefined && e.came === 0 ? [{ at: numberAt(e.from) + (shift.get(e) ?? 0), cutAt: e.spot }] : [])),
-      ...this.spotsNow.map(({ at, cutAt }) => ({ at: at + this.movedAt(n.t.start[paragraphAt(n, at)] ?? n.t.source.length), cutAt })),
+      ...order.flatMap((e) => (e.spot !== undefined ? [{ at: numberAt(e.from) + (shift.get(e) ?? 0), cutAt: e.spot, gone: words(numberAt(e.from), e.went) }] : [])),
+      ...this.spotsNow.filter(({ spot }) => !this.used.has(spot)).map(({ spot: { at, gone }, cutAt }) => ({ at: at + this.movedAt(n.t.start[paragraphAt(n, at)] ?? n.t.source.length), cutAt, gone })),
     ];
-    for (const [, { at, cutAt }] of new Map(gone.map((g) => [`${g.cutAt} ${g.at}`, g] as const))) out.push({ part: this.part, at, cutAt, count: 0 });
+    for (const all of Map.groupBy(gone, (g) => `${g.cutAt} ${g.at}`).values()) for (const { at, cutAt } of all.slice(0, 1)) out.push({ part: this.part, at, cutAt, count: 0, gone: [...new Set(all.flatMap((g) => g.gone))] });
     return out.sort((a, b) => a.cutAt - b.cutAt || a.count - b.count || a.at - b.at);
   }
 }
+
+/** Markup that shows nothing. */
+const SHOWS_NOTHING: ReadonlySet<string> = new Set(["w:bookmarkStart", "w:bookmarkEnd", "w:proofErr", "w:lastRenderedPageBreak"]);
+const HOLDS_WORDS: ReadonlySet<string> = new Set(["w:p", "w:r", "w:t"]);
+
+/** The paragraph of a body that has no other block and nothing in it; else -1. */
+function onlyBlank(n: Named): number {
+  if (n.name[n.t.root] !== "w:document") return -1;
+  const [only, ...more] = children(n, bodyOf(n)).filter((el) => n.name[el] !== "w:sectPr" && !SHOWS_NOTHING.has(n.name[el] ?? ""));
+  return only !== undefined && more.length === 0 && isBlank(n, only) ? only : -1;
+}
+
+/** Whether an element is a paragraph with nothing in it, no break of a section either; `marked`: but the marks of a comment. */
+function isBlank(n: Named, el: number, marked = false): boolean {
+  if (n.name[el] !== "w:p" || sectOf(n, el) >= 0 || wordsOf(n, el) !== "") return false;
+  for (let i = el; i <= endOf(n, el); i++) {
+    const name = n.name[i] ?? "";
+    if (/^w:[pr]Pr$/u.test(name)) i = endOf(n, i);
+    else if (name !== "" && !HOLDS_WORDS.has(name) && !SHOWS_NOTHING.has(name) && !(marked && name.startsWith("w:comment"))) return false;
+  }
+  return true;
+}
+
+/** The section's properties that a paragraph holds, or -1. */
+const sectOf = (n: Named, p: number): number => child(n, child(n, p, "w:pPr"), "w:sectPr");
 
 /** The paragraph that holds a section's properties; -1 for the last section's, which end the body. */
 function holderOf(n: Named, sect: number): number {
@@ -469,6 +573,8 @@ function sectionsPaired(c: Named, j: Named): Map<number, number> {
   for (const y of now) if (y !== endNow && !out.has(y)) pair(y, [...left].find((x) => markupOf(c, x) === markupOf(j, y)) ?? -1);
   return out;
 }
+
+const range = (from: number, to: number): number[] => Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k);
 
 /** The blocks that a paragraph begins, of at most so many paragraphs, from itself outwards. */
 function blocksFrom(n: Named, paragraph: number, most: number): number[] {

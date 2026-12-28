@@ -5,16 +5,13 @@
 // gives one space.
 import type { CellValue } from "@agentic-office/contracts";
 import type { NumberFormatKind } from "./model.ts";
-import { AMERICAN_HABITS, inEnglish, type Habits } from "./habits.ts";
+import { AMERICAN_HABITS, tagged, type Habits } from "./habits.ts";
 import { isMinute, renderDate } from "./numfmt-date.ts";
 import { digitsOf, renderDigits, roundDigits } from "./numfmt-number.ts";
 import { literalOf, parseCode, type Section, type Tok } from "./numfmt-parse.ts";
 
 export type Rendered = { readonly shown: string } | { readonly notRendered: true };
 const NOT: Rendered = { notRendered: true };
-
-/** A tag of a language of English, [$-409]: the last two digits of its number say which language it is. */
-const ENGLISH_TAG = /\[\$[^\]]*-[0-9A-F]*09\]/iu;
 
 const parsed = new Map<string, readonly Section[]>();
 function sectionsOf(code: string): readonly Section[] {
@@ -195,6 +192,6 @@ export function renderNumber(value: CellValue, code: string, date1904: boolean, 
     case "text":
       return renderText(value.s, code);
     case "number":
-      return Number.isFinite(value.n) ? renderNumeric(value.n, code, date1904, ENGLISH_TAG.test(code) ? inEnglish(habits) : habits) : NOT;
+      return Number.isFinite(value.n) ? renderNumeric(value.n, code, date1904, tagged(habits, code)) : NOT;
   }
 }

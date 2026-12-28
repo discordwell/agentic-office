@@ -131,13 +131,16 @@ function newStop(stops: readonly Stop[], before: ReadonlyMap<string, ZipEntry>, 
   return found === undefined ? null : { part: partNameOf(found.name), detail: found.detail };
 }
 
-/** The first part a save wrote that no program opens whole, where the file held none such before; null where each one is. */
-export function unreadPart(was: Uint8Array, now: Uint8Array): UnreadPart | null {
+/**
+ * The first part a save wrote that no program opens whole, where the file held none such before; null where each one is.
+ * `saved`: the document that `now` was saved from, whose parts are read already.
+ */
+export function unreadPart(was: Uint8Array, now: Uint8Array, saved?: OpenDocument): UnreadPart | null {
   const meter = workMeter();
   const before = entriesOf(was, meter);
   const after = entriesOf(now, meter);
   // The save of a Word file or a workbook has opened these very bytes, and read what it wrote, before it asks here.
-  const opened = openedBefore(now, DEFAULT_LIMITS, ["wordprocessing", "spreadsheet"]);
+  const opened = saved ?? openedBefore(now, DEFAULT_LIMITS, ["wordprocessing", "spreadsheet"]);
   const faultOf = (e: ZipEntry): string => {
     const read = readOf(e, meter);
     return "t" in read ? "" : read.fault;

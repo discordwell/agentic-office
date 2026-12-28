@@ -4,7 +4,7 @@
 // reference whose span holds the deleted sheet refuses the op, since Excel would move its end or drop the sheet from
 // it (inferred).
 import { quoteSheet, type SheetKey } from "@agentic-office/types";
-import {
+import { printWith,
   renameTokens,
   tokenizeFormula,
   type FormulaSite,
@@ -55,7 +55,9 @@ export function tabFormula(
   if (c.kind === "rename") return ok(stored, renameTokens(t.tokens, c.from, c.to).text, []);
   if (c.kind === "rename_columns") return ok(stored, withHeadings(t.tokens, c), []);
   const broken: string[] = [];
-  for (const k of t.tokens.list) {
+  const gone = new Set<number>();
+  for (const [at, k] of t.tokens.list.entries()) {
+    const before = broken.length;
     if (k.kind !== "ref") continue;
     const text = stored.slice(k.start, k.end);
     if (k.prefix !== null) {
@@ -65,8 +67,9 @@ export function tabFormula(
     } else if (k.target.kind === "structured" && k.target.table !== "") {
       if (tables(k.target.table) === c.sheet) broken.push(text);
     }
+    if (broken.length > before) gone.add(at);
   }
-  return ok(stored, stored, broken);
+  return ok(stored, c.breaks === true && gone.size > 0 ? printWith(t.tokens, (_, at) => (gone.has(at) ? "#REF!" : null)) : stored, broken);
 }
 
 /** Whether a formula on sheet `host` may read what the change moves without naming it: not where only headings change. */

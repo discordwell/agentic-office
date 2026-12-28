@@ -11,7 +11,7 @@ import type {
   SheetEffect,
   SheetEffectDiff,
 } from "@agentic-office/contracts";
-import type { CellAt, SheetKey } from "@agentic-office/types";
+import { parseA1, type CellAt, type SheetKey } from "@agentic-office/types";
 import { addressOf, keyOf, sameValue } from "../calc/index.ts";
 import { renameSheet, shiftFormula, shownFormula, type SheetOrder } from "../formula/index.ts";
 import { packagePart, packageParts, partBytes } from "../opc/index.ts";
@@ -308,8 +308,10 @@ function layoutDiffs(
 const chartKey = (c: { kind: unknown; title: unknown; series: unknown }): string =>
   JSON.stringify([c.kind, c.title, c.series]);
 // A line or tab op rewrites an undeclared chart's references (core/refs); partDiffs holds a chart part it did not write.
-const shapeKey = (c: { kind: unknown; title: unknown; series: readonly unknown[] }): string =>
-  JSON.stringify([c.kind, c.title, c.series.length]);
+const shapeKey = (c: { kind: unknown; title: string | null; series: readonly unknown[] }): string =>
+  JSON.stringify([c.kind, isLinked(c.title) ? "a cell's" : c.title, c.series.length]);
+/** A title that a cell gives, which is held as the cell's reference. */
+const isLinked = (title: string | null): boolean => title?.includes("!") === true && parseA1(title).ok;
 
 /** Each declared chart as declared, a deleted one gone; every other chart still there with its kind, title and number of series. */
 function chartDiffs(

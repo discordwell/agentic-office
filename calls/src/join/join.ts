@@ -4,6 +4,7 @@
 import { putOnto, savePackage, viewOf, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
 import { giveWay } from "@agentic-office/contracts/turns";
+import type { TurnStamp } from "@agentic-office/types";
 import { unknownIds } from "../change-id.ts";
 import { changesBetween, laidOut, paired, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
 import { signatureNotes } from "../kept.ts";
@@ -40,7 +41,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     now: N.doc,
     parts,
     prefer,
-    stamp: tracked ? { author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") } : null,
+    stamp: tracked ? stampOf(author, date) : null,
     habit: did.habit,
     anew: did.anew,
     styles: new Map([...did.styles].filter(([name, turns]) => turns.length > 0 && (chosen === null || chosen.styles.has(name)))),
@@ -79,6 +80,9 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   ];
   return { ok: true, format: "word", file, changes: into.changes, renamed: renamedIn(same), clashes, differs: differs.changes, notes };
 }
+
+/** Whose tracked changes are written, and when. */
+export const stampOf = (author: string, date: Date): TurnStamp => ({ author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") });
 
 const listed = (some: readonly string[], last: "and" | "or"): string => (some.length < 2 ? (some[0] ?? "") : `${some.slice(0, -1).join(", ")} ${last} ${some.at(-1) ?? ""}`);
 
@@ -121,15 +125,15 @@ function partsOf([B, T, N]: readonly [Layout, Layout, Layout], theirs: Pairs, no
       }
       return out;
     };
-    const all = (p: Pairs, to: Laid["scope"] | null): Set<number> => new Set([...p.units.keys()].flatMap((l) => (l.scope === to && l.el >= 0 && !own.has(l) ? [l.el] : [])));
+    const all = (p: Pairs, of: Layout, to: Laid["scope"] | null): Set<number> => new Set(of.lines.flatMap((l) => (l.scope === to && l.el >= 0 && p.units.has(l) ? [l.el] : [])));
     const kin: PartKin = {
       scope: { base: scope, theirs: t, now: n },
       theirs: elements(theirs, t),
       now: elements(now, n),
-      lines: { base: new Set(lines.map((l) => l.el)), theirs: all(theirs, t), now: all(now, n) },
+      lines: { base: new Set(lines.map((l) => l.el)), theirs: all(theirs, T, t), now: all(now, N, n) },
       touched: {
         base: new Set(lines.flatMap((l) => (gone.has(l.line) ? [l.el] : []))),
-        theirs: new Set([...theirs.units.keys()].flatMap((l) => (l.scope === t && !own.has(l) && came.has(l.line) ? [l.el] : []))),
+        theirs: new Set(T.lines.flatMap((l) => (l.scope === t && l.el >= 0 && came.has(l.line) ? [l.el] : []))),
       },
       only: chosen === null ? null : onlyIn(chosen, scope, t),
     };
@@ -165,6 +169,8 @@ function clashesOf(
     const line = (n === undefined ? undefined : fromN.nowOf.get(n)) ?? (t === undefined ? undefined : fromT.nowOf.get(t));
     const c = changes.find((x) => (t !== undefined && x.line === t.line && x.now !== null) || (b !== undefined && x.oldLine === b.line));
     const id = c?.id ?? "";
+    const had = new Set(b?.comments.map((x) => `${x.author} ${x.text}`));
+    const comments = t !== undefined && n !== undefined ? [] : ((t ?? n)?.comments ?? []).filter((x) => !had.has(`${x.author} ${x.text}`)).map((x) => x.text);
     out.set(`${id} ${b?.line ?? ""}`, {
       id,
       part: (line ?? t ?? n ?? b)?.part ?? null,
@@ -174,6 +180,7 @@ function clashesOf(
       theirs: t?.text ?? null,
       now: n?.text ?? null,
       stands: m.stands ?? prefer,
+      ...(comments.length === 0 ? {} : { comments }),
     });
   }
   return [...out.values()];

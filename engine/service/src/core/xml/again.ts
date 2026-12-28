@@ -108,6 +108,14 @@ function runsOf(t: XmlTokens, source: string, el: number, a: number, b: number, 
     else runs.push({ from, to });
     gap = where + (t.start[to] ?? 0) - (t.start[from] ?? 0);
   };
+  /** The child from token `c` on, with the text before it: an element with it ends where a tag does. */
+  const childFrom = (c: number): { readonly e: number; readonly to: number; readonly text: string } | null => {
+    let e = c;
+    while (e < b && t.kind[e] !== TOKEN.start && t.kind[e] !== TOKEN.empty) e++;
+    if (e >= b) return null;
+    const to = past(t, e);
+    return { e, to, text: t.source.slice(t.start[c], t.start[to]) };
+  };
   for (let c = a; c < b && lost < LOST;) {
     const start = t.start[c] ?? 0;
     const whole = wholeTo(t, el, c, b, start + Math.min(alikeFrom(t.source, start, source, gap), end - gap));
@@ -116,12 +124,20 @@ function runsOf(t: XmlTokens, source: string, el: number, a: number, b: number, 
       c = whole;
       continue;
     }
-    // An element with the text before it ends where a tag does.
-    let e = c;
-    while (e < b && t.kind[e] !== TOKEN.start && t.kind[e] !== TOKEN.empty) e++;
-    if (e >= b) break;
-    const to = past(t, e);
-    const text = t.source.slice(t.start[c], t.start[to]);
+    const child = childFrom(c);
+    if (child === null) break;
+    const { e, to, text } = child;
+    // The one after it stands behind the one that is there in its place, or where it stood itself.
+    const next = childFrom(to);
+    const close = next === null || t.kind[e] !== TOKEN.start ? "" : `</${t.source.slice((t.start[e] ?? 0) + 1, t.nameEnd[e])}>`;
+    const behind = close === "" ? -1 : source.indexOf(close, gap);
+    const then =
+      next === null ? undefined : [behind < 0 ? end : behind + close.length, gap].find((w) => w + next.text.length <= end && source.startsWith(next.text, w));
+    if (next !== null && then !== undefined) {
+      same(to, next.to, then);
+      c = next.to;
+      continue;
+    }
     if (text.length >= TELLING) {
       const where = source.indexOf(text, gap);
       if (where < 0 || where + text.length > end) lost++;

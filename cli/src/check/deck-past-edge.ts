@@ -6,10 +6,10 @@ import { union } from "@agentic-office/service/core/fit";
 import { effectiveBody, type TextBody } from "@agentic-office/service/core/pml";
 import type { DrawnDeck } from "@agentic-office/deck/drawn";
 import type { StillFault } from "@agentic-office/service/ao/found";
-import { landsClear, roomFor } from "./deck-lands.ts";
-import { shareWay, sizeWay } from "./deck-size-ways.ts";
-import { wrappedIn } from "./deck-wrapped.ts";
-import type { Slide } from "./drawn-slide.ts";
+import { landsClear, roomFor } from "@agentic-office/deck/found/deck-lands";
+import { shareWay, sizeWay } from "@agentic-office/deck/found/deck-size-ways";
+import { wrappedIn } from "@agentic-office/deck/found/deck-wrapped";
+import type { Slide } from "@agentic-office/deck/found/drawn-slide";
 
 const PAST = /^its words run [\d.]+ in past the slide's (left|top|right|bottom) edge$/u;
 const EMU = 914_400;

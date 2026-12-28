@@ -2,7 +2,7 @@
 // of a number, the months' names and the letters of a TEXT code. Excel takes them from the system it runs on, and the
 // file does not say which that was. The habits come from the Unicode data JavaScript holds (Intl); the letters are
 // those of Excel's own translations. What is not settled for a country is said to be so, and its cell is left for Excel.
-import { renderNumber, type Habits } from "../sml/index.ts";
+import { namesIn, renderNumber, type Habits } from "../sml/index.ts";
 
 export interface Region {
   readonly order: "dmy" | "mdy" | "ymd";
@@ -103,15 +103,28 @@ const TRUTHS: Readonly<Record<string, readonly [string, string]>> = {
 
 const LATIN = { numberingSystem: "latn", calendar: "gregory", timeZone: "UTC" } as const;
 
+/** Countries that go by other letters than those of the standard. */
+const OTHERWISE: Readonly<Record<string, string>> = { UK: "GB", EL: "GR" };
+/** Countries whose offices write in another language than most people at home speak. */
+const WORKS_IN: Readonly<Record<string, string>> = { IN: "en", PK: "en", PH: "en", KE: "en" };
+
+/** The code of a country's long date, "dddd, d. mmmm yyyy" in Germany. */
+function longDateIn(tag: string): string {
+  const parts = new Intl.DateTimeFormat(tag, { ...LATIN, dateStyle: "full" }).formatToParts(Date.UTC(2027, 0, 3));
+  const codes: Readonly<Record<string, string>> = { weekday: "dddd", day: "d", month: "mmmm", year: "yyyy" };
+  return parts.map((p) => codes[p.type] ?? p.value.replace(/\p{L}+/gu, (w) => `"${w}"`)).join("");
+}
+
 /**
  * The habits of a country, "DE", or of one of its languages, "fr-CH". Null for the United States, whose habits every
  * reading here takes where none is given; undefined for no country.
  */
 export function regionFor(country: string): Region | null | undefined {
-  const code = country.trim();
+  const given = country.trim();
+  const code = /^[a-z]{2}$/iu.test(given) ? (OTHERWISE[given.toUpperCase()] ?? given) : given;
   let locale: Intl.Locale;
   try {
-    locale = new Intl.Locale(/^[a-z]{2}$/iu.test(code) ? `und-${code}` : code).maximize();
+    locale = new Intl.Locale(/^[a-z]{2}$/iu.test(code) ? `${WORKS_IN[code.toUpperCase()] ?? "und"}-${code}` : code).maximize();
   } catch {
     return undefined;
   }
@@ -126,10 +139,8 @@ export function regionFor(country: string): Region | null | undefined {
   const sign = (type: string): string => number.find((p) => p.type === type)?.value ?? "";
   const group = sign("group").replace("’", "'").replace(/\s/u, " ");
   const months = Array.from({ length: 12 }, (_, k) => Date.UTC(2027, k, 1));
-  const names = (width: "long" | "short"): string[] => months.map((at) => new Intl.DateTimeFormat(tag, { ...LATIN, month: width }).format(at));
-  const [long, short] = [names("long"), names("short")];
-  // 3 January 2027 is a Sunday.
-  const week = (width: "long" | "short"): string[] => Array.from({ length: 7 }, (_, k) => plain(new Intl.DateTimeFormat(tag, { ...LATIN, weekday: width }).format(Date.UTC(2027, 0, 3 + k))));
+  const names = namesIn(tag);
+  const said = months.map((at) => new Intl.DateTimeFormat(tag, { ...LATIN, month: "short" }).format(at));
   const own = language === "no" ? "nb" : language;
   const between = date.find((p) => p.type === "literal")?.value.trim() || "/";
   return {
@@ -138,27 +149,24 @@ export function regionFor(country: string): Region | null | undefined {
     decimal: sign("decimal") === "," ? "," : ".",
     group: group === "." || group === "," || group === "'" ? group : " ",
     english: language === "en",
-    months: new Map([...long, ...short].map((n, k) => [n.toLowerCase().replace(/\.$/u, ""), (k % 12) + 1])),
-    monthNames: NAMED.has(language) ? long : [],
-    dayNames: NAMED.has(language) ? week("long") : [],
+    months: new Map([...names.months, ...names.shortMonths, ...said].map((n, k) => [n.toLowerCase().replace(/\.$/u, ""), (k % 12) + 1])),
+    monthNames: NAMED.has(language) ? names.months : [],
+    dayNames: NAMED.has(language) ? names.days : [],
     letters: LETTERS[own] ?? null,
     money: MONEY[region ?? ""] ?? [],
     habits: {
       decimal: sign("decimal"),
       thousands: sign("group"),
       between,
-      months: long,
-      shortMonths: short.map(plain),
-      days: week("long"),
-      shortDays: week("short"),
+      ...names,
       truths: TRUTHS[own] ?? ["TRUE", "FALSE"],
       shortDate: { dmy: "dd/mm/yyyy", mdy: "mm/dd/yyyy", ymd: "yyyy/mm/dd" }[order] ?? "dd/mm/yyyy",
+      shortTime: "hh:mm",
+      longDate: longDateIn(tag),
+      longTime: "hh:mm:ss",
     },
   };
 }
-
-/** A short name without the point that some countries' texts end it with. */
-const plain = (name: string): string => name.replace(/\.$/u, "");
 
 const escaped = (s: string): string => s.replace(/[$()*+.?[\\\]^{|}]/gu, "\\$&");
 

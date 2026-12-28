@@ -288,6 +288,28 @@ export function* openSteps(
   return opened;
 }
 
+/**
+ * openPackage for a file made from another that is open, or that one was made from: each part that holds the same bytes
+ * is the other's own, and one that says something else is read only where the two differ. What it answers is the same.
+ */
+export const openBeside = (bytes: Uint8Array, limits: OpenLimits, accept: readonly PackageKind[], near: OpenDocument): OpenResult => atOnce(besideSteps(bytes, limits, accept, near));
+
+/** As openBeside, in steps. */
+export function* besideSteps(bytes: Uint8Array, limits: OpenLimits, accept: readonly PackageKind[], near: OpenDocument): Steps<OpenResult> {
+  const m = model(near);
+  const meter = workMeter();
+  return yield* openedAnew(new Uint8Array(bytes), limits, accept, meter, (entry, contentType) => {
+    const at = m.index.get(partKey(partNameOf(entry.name)));
+    const s = at === undefined ? undefined : m.slots[at];
+    if (s === undefined || s.entry === null || s.part.contentType !== contentType || s.part.name !== partNameOf(entry.name) || !sameLimits(m.limits, limits)) return null;
+    if (s.data === null && s.entry.crc === entry.crc && s.entry.size === entry.size) return s.part;
+    if (s.part.xml === null) return null;
+    const read = decodeEntry(entry, s.part.name, limits, meter, decodePart);
+    const again = read.ok && read.xml.encoding === s.part.xml.encoding ? s.part.xml.withText(read.xml.text, meter) : null;
+    return again === null ? null : { name: s.part.name, contentType, xml: again };
+  });
+}
+
 function* openedAnew(
   bytes: Uint8Array,
   limits: OpenLimits,

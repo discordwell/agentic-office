@@ -30,7 +30,7 @@ export async function fromOld({ as, from, convert }: FromOld): Promise<MadeFromO
   try {
     file = await convert(from, NEW[as].to);
   } catch (error) {
-    return refused("not_converted", `The converter made no file: ${error instanceof Error ? error.message : String(error)}`);
+    return refused("not_converted", `The converter made no file: ${error instanceof Error && error.message !== "" ? error.message : typeof error === "string" && error !== "" ? error : "it gave no reason"}`);
   }
   if (!(file instanceof Uint8Array) || !opens(file, as)) return refused("not_converted", `What the converter gave does not open as ${NEW[as].said} (.${NEW[as].to}).`);
   const compared = held.kind === "read" ? held.against(file) : null;

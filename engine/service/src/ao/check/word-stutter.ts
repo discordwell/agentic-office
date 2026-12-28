@@ -38,6 +38,13 @@ const TICK = /^\(\s+\)$/u;
 /** What a text says twice or misses by its own words alone. */
 export const marksIn = (text: string): Stutter[] =>
   MARKS.flatMap((mark) => [...text.matchAll(mark)].map((m) => ({ text, at: m.index, found: m[0] }))).filter((s) => !TICK.test(s.found) || !TICKS.test(text));
+/** The old texts in one, a blank round each, and between two a sign that no text has. */
+const joined = new WeakMap<readonly string[], string>();
+function inOne(was: readonly string[]): string {
+  const known = joined.get(was) ?? was.map((t) => ` ${t} `).join("\0");
+  joined.set(was, known);
+  return known;
+}
 /** The words that stand twice where one of the old texts had them once, between the same words. */
 export function twiceSince(text: string, was: readonly string[]): Stutter[] {
   return [...text.matchAll(TWICE)].flatMap((m): Stutter[] => {
@@ -45,7 +52,7 @@ export function twiceSince(text: string, was: readonly string[]): Stutter[] {
     // "xxxx xxxx" stands for words.
     if (MEANT.has(word.toLowerCase()) || new Set(word.toLowerCase()).size < 2 || (before === "" && after === "")) return [];
     const [once, twice] = [`${before} ${word}${after}`.trim(), `${word} ${word}`];
-    return was.some((t) => ` ${t} `.includes(` ${once} `)) ? [{ text, at: text.indexOf(twice, m.index), found: twice }] : [];
+    return inOne(was).includes(` ${once} `) ? [{ text, at: text.indexOf(twice, m.index), found: twice }] : [];
   });
 }
 /** The words round what was found, as a reader looks for them. */
