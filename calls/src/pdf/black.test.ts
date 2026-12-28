@@ -228,6 +228,28 @@ test("a name with other accents than it was asked for with goes too, and a note 
   expect(told(await changed(file, [{ blackOut: "Chloe Wren" }, { blackOut: "Chlo\u00eb Wren" }, { blackOut: "chlo\u00eb wr\u00e9n" }, { blackOut: "Chloe Wr\u00e9n" }]))).toEqual([]);
 });
 
+/** A page with a line in a typeface that viewers have themselves, whose letters are numbered as an encoding by name has it. */
+const eastAsian = (encoding: string, codes: string): Uint8Array =>
+  pdf([{ drawn: `BT /F9 14 Tf 72 742 Td <${codes}> Tj ET`, keys: "/Resources << /Font << /F9 {o0} >> >>" }], {
+    objects: [
+      `<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiMin-W3 /Encoding /${encoding} /DescendantFonts [{o1}] >>`,
+      "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiMin-W3 /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /DW 1000 /W [1 16 300 17 26 500 27 95 900 231 632 500] /FontDescriptor {o2} >>",
+      "<< /Type /FontDescriptor /FontName /HeiseiMin-W3 /Flags 6 /FontBBox [-123 -257 1001 910] /ItalicAngle 0 /Ascent 709 /Descent -241 /CapHeight 709 /StemV 69 >>",
+    ],
+  });
+
+test("a number in a Japanese line goes with all of its figures, or not at all", async () => {
+  const line = "\u756a\u53f7\u306f20449173\u3067\u3059\u3002";
+  const wide = [...line].map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+  for (const encoding of ["UniJIS-UCS2-H", "UniJIS-UTF16-H"]) {
+    const r = await changed(eastAsian(encoding, wide), [{ blackOut: "20449173" }]);
+    expect((await texts(r.file)).join(" ").replaceAll(" ", "")).toBe("\u756a\u53f7\u306f\u3067\u3059\u3002");
+  }
+  // One byte for a figure and two for the others: that is not read here.
+  const [no] = await refused(eastAsian("90ms-RKSJ-H", "94d48d8682cd3230343439313782c582b78142"), [{ blackOut: "2044917" }]);
+  expect(no).toMatchObject({ code: "not_provable", said: expect.stringContaining("typeface that is not read") });
+});
+
 test("a letter whose vowel is drawn by itself, beside where the page says the letter is, goes with it", async () => {
   // As word processors print Thai: the mark says the letter, each piece of it is drawn at its own place, and the vowel takes no room.
   const table = "begincmap 1 begincodespacerange <00> <ff> endcodespacerange\n3 beginbfchar\n<21> <0e14>\n<22> <0e35>\n<23> <0e01>\nendbfchar endcmap";

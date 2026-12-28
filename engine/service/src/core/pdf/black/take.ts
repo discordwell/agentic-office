@@ -201,6 +201,17 @@ const MOSTLY = 0.5;
 /** Whether a typeface sets its letters one under the other: their places are told only of those that run along a line. */
 const runsDown = (doc: ObjectDoc, font: DrawFont): boolean => nameOf(at(doc, font.entry, "Encoding"))?.endsWith("V") === true;
 
+/** Whether some letters are written in one byte and others in two, as the older encodings of East Asia have it: which are which is not read here. */
+const mixed = (doc: ObjectDoc, s: Show): boolean => {
+  const encoding = s.state.font?.twoByte === true ? nameOf(at(doc, s.state.font.entry, "Encoding")) : null;
+  return encoding !== null && !/^(?:Identity|Uni\w+-(?:UCS2|UTF16))-/u.test(encoding) && s.parts.some((p) => p.t === "str" && (p.v.length % 2 === 1 || p.v.some((b, i) => i % 2 === 0 && b < 0x80)));
+};
+/** Whether an area is as high as the line that a show operator writes, wherever along it; always where it does not run across the page. */
+const besideLine = (s: Show, areas: readonly Area[]): boolean => {
+  const [, y0, , y1] = letterBox(s, 0);
+  return Math.abs(s.start[1]) > 0.01 * Math.abs(s.start[0]) || areas.some((a) => a[1] < y1 && a[3] > y0);
+};
+
 /** Where a letter begins on its line, in user space, and how large it is. */
 export interface Origin {
   readonly x: number;
@@ -272,7 +283,7 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
       const strings = s.parts.some((p) => p.t === "str" && p.v.length > 0);
       const { tiled, mode } = s.state;
       if (tiled !== undefined && ((tiled.fill && [0, 2, 4, 6].includes(mode)) || (tiled.stroke && [1, 2, 5, 6].includes(mode))) && s.glyphs.some((_, k) => areas.some((a) => meets(a, letterBox(s, k))))) return void kept.push({ why: "pattern" });
-      if (s.state.font === null || runsDown(doc, s.state.font)) return void (strings && kept.push({ why: "letters" }));
+      if (s.state.font === null || runsDown(doc, s.state.font) || (mixed(doc, s) && besideLine(s, areas))) return void (strings && kept.push({ why: "letters" }));
       const gone = s.glyphs.flatMap((_, k) => (under(letterBox(s, k), areas) || begins(s, k) ? [k] : []));
       for (const k of gone) if ((s.glyphs[k]?.w ?? 0) > 0) begun.push({ at: from(s, k), size: 0.1 * s.state.size * Math.hypot(s.start[0], s.start[1]) });
       const piece = open.findLast((m) => pieces.has(m));
