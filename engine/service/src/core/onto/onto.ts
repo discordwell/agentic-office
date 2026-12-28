@@ -13,6 +13,7 @@ import { mainDocumentPart, relationshipsOf, replaceParts } from "../opc/index.ts
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 import { Blocks, type Kin, type Met, type Only, type Wishes } from "./blocks.ts";
 import { Carrying } from "./carry.ts";
+import { withData } from "./data.ts";
 import { Side } from "./side.ts";
 import { patched, elementsOf, type Kind, type Prop } from "./props.ts";
 import { withFollowing, withRemarks, withStruck, type Remarks } from "./remarks.ts";
@@ -263,13 +264,20 @@ export function putOnto(asked: OntoAsk): Onto {
   const { gone, changed, settled } = ask.remarks;
   if (placed.size + gone.length + changed.length + settled.length > 0) untracked.add("a comment");
   const remarked = placed.size + gone.length + changed.length + settled.length > 0;
-  if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, untracked: [] };
+  const isTied = docs.now.stories.some((s) => s.named.t.source.includes("<w:dataBinding"));
+  const tied = (doc: OpenDocument): OpenDocument => (isTied ? withData(ask, doc, ask.heads === null) : doc);
+  if (!remarked && [...splices.values()].every((s) => s.length === 0)) {
+    // A program can give a field its value in the data alone.
+    const doc = tied(ask.now);
+    return { ok: true, doc: doc === ask.now ? null : doc, clashes, untracked: [] };
+  }
   const joined = carry.finish(splices);
   const doc = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed);
   if (typeof doc === "string") return { ok: false, why: doc };
   const kept = withoutLostNotes(ask.now, doc);
   if (typeof kept === "string") return { ok: false, why: kept };
-  return { ok: true, doc: renumbers ? recounted(ask, kept) : kept, clashes, untracked: ask.stamp === null ? [] : [...untracked] };
+  const counted = renumbers ? recounted(ask, kept) : kept;
+  return { ok: true, doc: tied(counted), clashes, untracked: ask.stamp === null ? [] : [...untracked] };
 }
 
 /** The notes that one side wrote in where the other has none at all any more: they go with their marks, and are told. */

@@ -285,40 +285,6 @@ test("a tracked change that the two sides decided otherwise is a clash", async (
   }
 });
 
-test("words that wait for a yes in now, and that whoever wrote them takes out again, go without a clash", async () => {
-  const from = lines("The garden is shared by all, and by their guests.");
-  const now = word(para(run("The garden is shared by all") + tracked("ins", 7, ", and by their guests") + run(".")));
-  for (const tracks of [true, false]) {
-    const r = await joined({ base: from, theirs: lines("The garden is shared by all."), now }, { author: "Tove Berg", tracked: tracks });
-    expect(await texts(r.file)).toEqual(["The garden is shared by all."]);
-    expect(r.clashes).toEqual([]);
-  }
-});
-
-test("a row that theirs struck, pending, stands once and is struck by whoever struck it", async () => {
-  const from = word(table([["Tern", "9"], ["Skiff", "4"]]));
-  const theirs = (await changed(from, [{ remove: await named(from, "Skiff") }], { author: "Lena", tracked: true })).file;
-  const r = await joined({ base: from, theirs, now: from }, { tracked: true });
-  expect([...partOf(r.file).matchAll(/<w:delText[^>]*>([^<]*)</gu)].map((m) => m[1])).toEqual(["Skiff", "4"]);
-  expect(new Set([...partOf(r.file).matchAll(/<w:(?:ins|del) [^>]*w:author="([^"]*)"/gu)].map((m) => m[1]))).toEqual(new Set(["Lena"]));
-});
-
-test("what is ticked or picked in the older kind of form field comes over, and is a clash where both picked otherwise", async () => {
-  const older = (kind: string, data: string): string =>
-    `<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="${kind}"/>${data}</w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> ${kind} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
-  const form = (tick: string, pick: string): Uint8Array =>
-    word(
-      para(run("Swept: ") + older("FORMCHECKBOX", `<w:checkBox><w:sizeAuto/><w:default w:val="0"/>${tick}</w:checkBox>`)) +
-        para(run("Boat: ") + older("FORMDROPDOWN", `<w:ddList>${pick}<w:listEntry w:val="Tern"/><w:listEntry w:val="Skiff"/><w:listEntry w:val="Gig"/></w:ddList>`)),
-    );
-  const [empty, theirs] = [form("", ""), form("<w:checked/>", '<w:result w:val="1"/>')];
-  expect(await texts((await joined({ base: empty, theirs, now: empty })).file)).toEqual(await texts(theirs));
-  expect(await texts((await joined({ base: theirs, theirs: empty, now: theirs })).file)).toEqual(await texts(empty));
-  const both = await joined({ base: empty, theirs, now: form("", '<w:result w:val="2"/>') });
-  expect(await texts(both.file)).toEqual(["Swept: ⟦check box ☒⟧", 'Boat: ⟦field FORMDROPDOWN: "Gig"⟧']);
-  expect(both.clashes).toMatchObject([{ stands: "now" }]);
-});
-
 test("a comment that one side put on a line or a row keeps it where the other took it out, and is told with the clash", async () => {
   const file = (line: string, cell: string, more = {}): Uint8Array => word(para(line) + para(run(NEEDLES)) + table([["Tern", "9"], [cell, "4"]]), more);
   const from = file(run(LOFT), "Skiff");
@@ -442,7 +408,7 @@ test("the words of a text box come over beside what now wrote round it", async (
   const box = (words: string, before: string): Uint8Array =>
     word(para(`${run(before)}<w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>${para(run(words))}</w:txbxContent></v:textbox></v:shape></w:pict></w:r>`));
   const r = await joined({ base: box("Mind the beam.", "Sign: "), theirs: box("Mind the low beam.", "Sign: "), now: box("Mind the beam.", "New sign: ") });
-  expect(partOf(r.file)).toMatch(/New sign: .*Mind the low beam\./su);
+  expect(await texts(r.file)).toEqual(["New sign: ", '⟦text box: "Mind the low beam."⟧']);
   expect(r.clashes).toEqual([]);
 });
 

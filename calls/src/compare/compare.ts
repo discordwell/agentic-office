@@ -32,7 +32,7 @@ export interface Pairs {
 /** `were`: how a line read before what is tracked in only one of the files. */
 const itemOf = (were: ((u: Unit) => string) | null, apart: ReadonlySet<string>) => (u: Unit): Item => {
   const { at, kind, words, markup, of } = u;
-  return { at, kind, words, markup, of, id: u.line.para, before: were === null ? null : were(u), ...(apart.has(u.line.line) ? { alone: true } : {}) };
+  return { at, kind, words, markup, of, id: u.line.para, before: were === null ? null : were(u), fields: u.names.some((name) => /^fld:~|~\d+$/u.test(name)) ? null : u.names.join("|"), ...(apart.has(u.line.line) ? { alone: true } : {}) };
 };
 
 /** `known`: lines of the two that are one, by their names; `apart`: lines that are none of the other file's. */

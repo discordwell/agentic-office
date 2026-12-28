@@ -18,6 +18,8 @@ export interface Item {
   readonly id: string | null;
   /** What it read before the tracked changes that only one of the files has, "" for nothing; null where none has any. */
   readonly before: string | null;
+  /** The fields of a form that it holds, by their names in the file, which tell a line whatever somebody filled in. */
+  readonly fields?: string | null;
   /** It is no line of the other file, whatever it reads. */
   readonly alone?: true;
 };
@@ -50,10 +52,12 @@ interface Bag {
   readonly words: ReadonlyMap<string, number>;
   readonly size: number;
 }
+/** A box that somebody ticked is the box it was, and says less of its line than the words beside it. */
+const TICK = /⟦check box [^⟧"]*⟧/gu;
 function bagOf(text: string): Bag {
   const words = new Map<string, number>();
   let size = 0;
-  for (const [w] of text.matchAll(WORD)) {
+  for (const [w] of text.replace(TICK, "⟦☐⟧").matchAll(WORD)) {
     words.set(w, (words.get(w) ?? 0) + 1);
     size += w.length;
   }
@@ -151,6 +155,20 @@ class Pairing {
     });
   }
 
+  /** Tables that somebody took a row out of, or put one in: each with the one that it has the most fields in common with. */
+  #byFields(xs: readonly Item[], ys: readonly Item[]): (readonly [Item, Item])[] {
+    const names = (x: Item): string[] => (x.kind === "table" && x.fields ? x.fields.split("|") : []);
+    const there = ys.filter((y) => names(y).length > 0);
+    if (there.length === 0) return [];
+    const all = xs.flatMap((x) => {
+      const own = new Set(names(x));
+      return own.size === 0 ? [] : there.map((y) => [x, y, names(y).filter((name) => own.has(name)).length] as const).filter(([, , n]) => n > 0);
+    });
+    const out = new Map<Item, Item>();
+    for (const [x, y] of all.sort((p, q) => q[2] - p[2])) if (!out.has(x) && ![...out.values()].includes(y) && this.#fits(x, y)) out.set(x, y);
+    return [...out];
+  }
+
   /** Lines of one container in both files, in their order. */
   within(xs: readonly Item[], ys: readonly Item[]): void {
     const [a, b] = [xs.filter(this.#freeA), ys.filter(this.#freeB)];
@@ -186,6 +204,8 @@ class Pairing {
       take(this.#alone(a.filter((x) => !found.has(x)), b.filter((y) => !seen.has(y)), key).filter(([x, y]) => fits(x, y)));
     };
     by((x) => (x.id === null ? null : `${x.id} ${x.words}`));
+    by((x) => (x.fields ? `${x.kind} ${x.fields}` : null));
+    take(this.#byFields(a.filter((x) => !found.has(x)), b.filter((y) => ![...found.values()].includes(y))));
     by(readsAlone);
     by((x) => x.before || null);
     // An id alone tells a line whose words changed: but a program can give one to another line.
@@ -213,7 +233,7 @@ class Pairing {
       }
   }
   /** Whether a line that stands elsewhere is known to be the same one. */
-  #tells = (x: Item): boolean => this.#known.has(x.at) || x.kind === "table" || x.words.length >= TELLING || x.id !== null;
+  #tells = (x: Item): boolean => this.#known.has(x.at) || x.kind === "table" || x.words.length >= TELLING || x.id !== null || Boolean(x.fields);
 
   /** What is left between two lines found, all of one container. */
   #gap(xs: Item[], ys: Item[]): void {

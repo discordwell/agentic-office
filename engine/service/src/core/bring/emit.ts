@@ -91,9 +91,10 @@ export class Writer {
         out.push(this.openOf(w), this.content(atoms.slice(i, j), depth + 1), w.close);
       } else if (a.k !== "split" && a.run !== null) {
         const key = a.run.key;
+        // A field begins in a run of its own, by which readers know it.
         while (j < atoms.length) {
           const b = atoms[j] as Atom;
-          if (b.chain.length !== depth || b.k === "split" || b.run?.key !== key) break;
+          if (b.chain.length !== depth || b.k === "split" || b.run?.key !== key || (b.k === "item" && b.key === "⟦field begin⟧")) break;
           j++;
         }
         out.push(this.run(atoms.slice(i, j), a.run));

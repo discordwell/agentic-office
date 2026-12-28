@@ -2,8 +2,9 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { cellLook, pagesLook, paraLook, plainLook, rowLook, runLooks, tableLook, type Look, type LookIn } from "../compare/look.ts";
 import { partStamp, relationshipsOf, type Relationship } from "../opc/index.ts";
-import { attr, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
+import { attr, children, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
+import { controlAt, heldIn, type Control } from "./controls.ts";
 import type { Version } from "./paragraph.ts";
 
 /** One version of a part. */
@@ -62,10 +63,17 @@ export class Side {
       own: para === undefined ? NO_LOOK : paraLook({ ...this.at }, para).own,
       plain: (pStyle, rStyle) => plainLook(this.at.wdoc, pStyle, rStyle, para?.cell),
       shape: shapeOf,
+      control: (at) => this.control(at),
+      loose: this.loose(group),
+      hasMove: (name) => this.#moves().has(name),
       mark: ({ kind, id, xml }) => {
         if (id === null) return null;
         if (kind === "bookmark") {
           const name = this.#bookmarkOf(id);
+          return name === undefined ? null : `${/^<[^\s/>]+/u.exec(xml)?.[0] ?? ""} ${name}`;
+        }
+        if (kind === "move") {
+          const name = [...this.#moves()].find(([, ids]) => ids.has(id))?.[0];
           return name === undefined ? null : `${/^<[^\s/>]+/u.exec(xml)?.[0] ?? ""} ${name}`;
         }
         const comment = kind === "start" || kind === "end" || kind === "ref" ? this.#comment(id) : null;
@@ -76,8 +84,8 @@ export class Side {
         if (note !== null) return `⟦${this.#note(note[1] === "foot" ? "fn" : "en", note[2] ?? "")}⟧`;
         if (!key.startsWith("⟦") || !xml.startsWith("<")) return key;
         // An object is told by what is in it, in the first of the forms the file holds it in: programs name its element otherwise.
-        const first = /<mc:Choice\b[^>]*>(.*?)<\/mc:Choice>/su.exec(xml)?.[1] ?? xml;
-        const words = [...first.matchAll(/<(?:w|m|a):t(?:\s[^>]*)?>([^<]*)</gu)].map((m) => m[1]).join(" ");
+        const first = firstForm(xml);
+        const words = [...first.matchAll(/<(?:w|m|a):t(?:\s[^>]*)?>([^<]*)</gu)].map((m) => m[1]).join(" ") + heldIn(first);
         const ids = [...first.matchAll(/\sr:\w+="([^"]+)"/gu)].map((m) => m[1]);
         const what = words !== "" && !key.includes("oMath") ? "⟦text⟧" : key;
         if (ids.length === 0) return `${what}${words}`;
@@ -85,6 +93,37 @@ export class Side {
         return `${what}${words}${ids.map((id) => leadsWhere(doc, rels.find((r) => r.id === id))).join()}`;
       },
     };
+  }
+  #named: Map<string, Set<string>> | null = null;
+  /** The moves that wait here, by their names and whose they are, each with the numbers of its two places. */
+  #moves(): ReadonlyMap<string, ReadonlySet<string>> {
+    if (this.#named !== null) return this.#named;
+    this.#named = new Map();
+    for (const [i, tag] of this.n.name.entries()) {
+      if (tag !== "w:moveFromRangeStart" && tag !== "w:moveToRangeStart") continue;
+      const name = ["name", "author", "date"].map((k) => attr(this.n, i, "w", k) ?? "").join("\u0001");
+      this.#named.set(name, (this.#named.get(name) ?? new Set()).add(attr(this.n, i, "w", "id") ?? ""));
+    }
+    return this.#named;
+  }
+  /** The marks of moves that stand between paragraphs: a range begins with the paragraph behind its mark, and ends with the one before it. */
+  loose(paras: readonly number[]): { readonly before: readonly number[]; readonly after: readonly number[] } {
+    const [first, last] = [paras[0] ?? -1, paras.at(-1) ?? -1];
+    if (!this.story.named.t.source.includes("<w:moveFromRange")) return { before: [], after: [] };
+    const beside = children(this.n, this.n.t.parent[first] ?? -1);
+    const isMark = (el: number | undefined): el is number => el !== undefined && /^w:move(?:From|To)Range(?:Start|End)$/u.test(this.n.name[el] ?? "");
+    const isPara = (el: number): boolean => this.n.name[el] === "w:p";
+    const [from, to] = [beside.indexOf(first), beside.indexOf(last)];
+    const begins = (el: number): boolean => /Start$/u.test(this.n.name[el] ?? "");
+    const [previous, next] = [beside.findLastIndex((el, k) => k < from && isPara(el)), beside.findIndex((el, k) => k > to && isPara(el))];
+    const [above, below] = [beside.slice(previous + 1, from), beside.slice(to + 1, next < 0 ? undefined : next)].map((some) => some.filter(isMark)) as [number[], number[]];
+    return { before: previous < 0 ? above : above.filter(begins), after: next < 0 ? below : below.filter((el) => !begins(el)) };
+  }
+  readonly #controls = new Map<number, Control>();
+  control(el: number): Control {
+    const had = this.#controls.get(el) ?? controlAt(this.n, el, this.leads(el));
+    this.#controls.set(el, had);
+    return had;
   }
   /** A bookmark's name by its w:id, which its end has alone. */
   #bookmarkOf(id: string): string | undefined {
@@ -112,6 +151,15 @@ export class Side {
   pages(sect: number): Look {
     return pagesLook(this.at, sect);
   }
+}
+/** The first of the forms that the file holds an object in, all of it: a drawing has forms of its own for where it stands. */
+function firstForm(xml: string): string {
+  let [depth, from] = [0, 0];
+  for (const m of xml.matchAll(/<(\/?)mc:Choice\b[^>]*>/gu)) {
+    if (m[1] === "" && depth++ === 0) from = m.index + m[0].length;
+    if (m[1] === "/" && --depth === 0) return xml.slice(from, m.index);
+  }
+  return xml;
 }
 const NO_LOOK: Look = new Map();
 const leadsWhere = (doc: OpenDocument, r: Relationship | undefined): string => (r === undefined ? "" : r.part === null ? r.target : (partStamp(doc, r.part) ?? r.part));
