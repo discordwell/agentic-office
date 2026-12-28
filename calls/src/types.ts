@@ -507,6 +507,13 @@ export interface Place {
   readonly count: number;
 }
 
+/**
+ * A line of a Word file by where it stands, for a program that has not read the file: `partName` as "/word/header2.xml",
+ * the body's where it is left out, and Word's id of the paragraph or row, w14:paraId, or the number of its paragraph
+ * among all `w:p` elements of the part, from 0. A paragraph in a table stands for its row.
+ */
+export type LineAt = { readonly partName?: string } & ({ readonly para: string } | { readonly at: number });
+
 /** Where the paragraphs of a cut stand in the file it was cut from: plain data, to be kept with the cut. */
 export interface Places {
   /** The SHA-256 of the long file, in hex. */

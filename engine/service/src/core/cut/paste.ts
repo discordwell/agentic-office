@@ -14,7 +14,7 @@ import { aligned, markupOf, wordsOf, type Pair } from "./align.ts";
 import { Carry, openRoot, type Renamed } from "./carry.ts";
 import { besideOf, type Beside } from "./found.ts";
 import { fieldLeft, marksLeft, Remarks } from "./halves.ts";
-import { bodyOf, paragraphsBefore, paragraphsIn } from "./units.ts";
+import { bodyOf, paragraphAt, paragraphsBefore, paragraphsIn } from "./units.ts";
 
 /** Where a stretch of the small file stands in the long one. */
 export interface Block {
@@ -374,18 +374,6 @@ class Story {
     }
     return out.sort((a, b) => a.cutAt - b.cutAt);
   }
-}
-
-/** The paragraph of a part by its number; -1 for none. */
-function paragraphAt(n: Named, number: number): number {
-  const before = paragraphsBefore(n);
-  let [lo, hi] = [0, n.t.count];
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if ((before[mid + 1] ?? 0) > number) hi = mid;
-    else lo = mid + 1;
-  }
-  return number < 0 || lo >= n.t.count ? -1 : lo;
 }
 
 /** The paragraph that holds a section's properties; -1 for the last section's, which end the body. */

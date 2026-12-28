@@ -7,7 +7,7 @@ import { hash32 } from "../anchors/mint.ts";
 import { packageParts } from "../opc/index.ts";
 import { attr, namedPart, readDocument, type Named } from "../wml/index.ts";
 import { alike, wordsOf } from "./align.ts";
-import type { Asked } from "./cut.ts";
+import type { Asked } from "./asked.ts";
 import type { Block, Standing } from "./paste.ts";
 import { oncePerPart, paragraphsIn } from "./units.ts";
 

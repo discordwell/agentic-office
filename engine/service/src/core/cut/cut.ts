@@ -15,6 +15,7 @@ import { PPR_ORDER } from "../revisions/write/para.ts";
 import { styleParaProps, type StyleSheet } from "../styles/index.ts";
 import { attr, child, children, namedPart, relTypeIs, wVal, type Named, type Story } from "../wml/index.ts";
 import { attributesOf, elementRange, localName, spliceXml, type XmlSplice } from "../xml/index.ts";
+import type { Asked } from "./asked.ts";
 import { besideOf, type Beside } from "./found.ts";
 import { CutLists, type CutItem, type MoreList } from "./lists.ts";
 import { numberingText } from "./numbering.ts";
@@ -23,11 +24,6 @@ import { CutSections } from "./sections.ts";
 import { CutStory, type PlacedUnit } from "./story.ts";
 import { bodyOf, elementsOf, noteRound, paragraphsBefore, Units, type Unit } from "./units.ts";
 
-/** A line asked for: the element it shows, in its story. */
-export interface Asked {
-  readonly scope: StoryScope;
-  readonly el: number;
-}
 /** A unit of the cut, by its element in its story, and where its paragraphs stand. */
 export interface CutPlace extends PlacedUnit {
   readonly scope: StoryScope;
