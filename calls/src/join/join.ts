@@ -21,8 +21,6 @@ const refusal = (code: string, said: string): Refused => ({ ok: false, refused: 
 export async function joinWord({ base, theirs, now }: Versions, options: JoinOptions): Promise<WordJoined | Refused> {
   const { author, prefer = "now", only, date = new Date() } = (options ?? {}) as JoinOptions;
   if (typeof author !== "string" || (author.trim() === "" && options.tracked !== false)) return refusal("author_missing", "`author` is the name that the tracked changes carry.");
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return refusal("date_unread", "`date` is a Date.");
-  if (only !== undefined && !(Array.isArray(only) && only.every((id) => typeof id === "string"))) return refusal("only_unread", "`only` is a list of the ids of changes.");
   const b = await laidOut(base);
   const [t, n] = [await laidOut(theirs), await laidOut(now)];
   const refused: Refusal[] = [["base", b] as const, ["theirs", t] as const, ["now", n] as const].flatMap(([name, x]) => (x.ok ? [] : [{ ...x.refused, said: `\`${name}\`: ${x.refused.said}` }]));

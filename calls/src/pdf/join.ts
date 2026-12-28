@@ -14,15 +14,6 @@ import type { PdfChange, PdfChanged, PdfEdit, PdfJoined } from "./types.ts";
 
 const refused = (code: string, said: string): Refused => ({ ok: false, refused: [refuse(null, code, said)] });
 
-/** What a call asks that cannot be read: a program may be in no typed language. */
-function unread({ author, only, date, never }: JoinOptions): Refused | null {
-  if (typeof author !== "string") return refused("author_missing", "`author` is the name that new marks carry, or \"\" for none");
-  if (date !== undefined && (!(date instanceof Date) || Number.isNaN(date.getTime()))) return refused("date_unread", "`date` is a Date");
-  if (only !== undefined && !(Array.isArray(only) && only.every((id) => typeof id === "string"))) return refused("only_unread", "`only` is a list of the ids of changes");
-  const words: unknown = never?.words ?? [];
-  return Array.isArray(words) && words.every((w) => typeof w === "string") ? null : refused("never_unread", "`never.words` is a list of words");
-}
-
 /** What did not come over, and why. */
 interface Left {
   readonly did: PdfChange | null;
@@ -36,8 +27,7 @@ interface Kept {
 
 export async function joinPdf(files: Versions, options: JoinOptions): Promise<PdfJoined | Refused> {
   const asked = (options ?? {}) as JoinOptions;
-  const no = unread(asked);
-  if (no !== null) return no;
+  if (typeof asked.author !== "string") return refused("author_missing", "`author` is the name that new marks carry, or \"\" for none");
   const { author, prefer = "now", only, date = new Date(), never } = asked;
   const r = await statesOf([files.base, files.theirs, files.now]);
   if (!r.ok) return { ok: false, refused: r.refused.map((x): Refusal => ({ ...x, said: `\`${["base", "theirs", "now"][r.file] ?? ""}\`: ${x.said}` })) };

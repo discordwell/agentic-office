@@ -204,6 +204,10 @@ button.onclick = () => stop.abort();
 const found = await read(file, { signal: stop.signal });
 ```
 
+Nothing that a call is asked is passed over: an option that it does not have, as `trackd` for `tracked`, is refused with
+those it has, as `options_unread`, and so is one of another kind, as `"no"` for `false`. `make` does the same with what it
+is asked, as `ask_unread`, and an edit that is none is `edit_unread`.
+
 The format is found from the bytes, and `format` in the answer says it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`.
 `Line`, `Edit`, `Change` and `Facts` differ by it over a common part. Files with macros, templates and slide shows
 (`.docm`, `.dotx`, `.xlsm`, `.ppsx` and the like) are read and changed as the others, keep their kind and their macros,

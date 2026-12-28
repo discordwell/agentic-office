@@ -10,15 +10,10 @@ const unheldSaid = (what: string, text: string): string =>
 export function callUnread(edits: unknown, options: unknown, breaks = false): Refusal | null {
   const refuse = (code: string, said: string): Refusal => ({ edit: null, code, said });
   if (!Array.isArray(edits)) return refuse("edits_unread", "`edits` is a list of edits.");
-  const { author, books, now, tracked, limitMs } = (options ?? {}) as Readonly<Record<string, unknown>>;
+  const { author, tracked } = (options ?? {}) as Readonly<Record<string, unknown>>;
   if (typeof author !== "string" || (author.trim() === "" && tracked !== false))
     return refuse("author_missing", "`author` is the name that tracked changes and comments carry.");
   if (UNHELD.test(author)) return refuse("author_unread", unheldSaid("`author`", author));
-  if (books !== undefined && !(typeof books === "object" && books !== null && Object.values(books).every((b) => b instanceof Uint8Array)))
-    return refuse("books_unread", '`books` holds other workbooks by their file\'s name: { "Rates.xlsx": bytes }.');
-  if (limitMs !== undefined && !(typeof limitMs === "number" && limitMs >= 0)) return refuse("limit_unread", "`limitMs` is a number of milliseconds.");
-  if (now !== undefined && !(now instanceof Date && !Number.isNaN(now.getTime())))
-    return refuse("date_unread", "`now` is a Date.");
   for (const [at, e] of edits.entries()) {
     if (typeof e !== "object" || e === null) return { edit: at, code: "edit_unread", said: "An edit is an object, as { line, text }." };
     const text = textsOf(e).map((t) => (breaks ? t.replaceAll("\v", "\n") : t)).find((t) => UNHELD.test(t));
