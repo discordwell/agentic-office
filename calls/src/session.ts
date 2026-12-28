@@ -175,13 +175,18 @@ function startOf(file: WordFile, author: string): Promise<Start> {
   });
 }
 
-const LINES = "word lines";
-/** Whether somebody has asked for the file's lines. */
-export const hasLines = ({ open }: WordFile): boolean => open.has(LINES);
+/** For whom the lines of a file were laid out first. */
+const ASKED = new WeakMap<WordFile, string>();
+/** The lines of a file made of `was`, where somebody has those of `was`: for the same name, as most of what was made for it serves again. */
+export async function linesOnFrom(was: WordFile, file: WordFile): Promise<void> {
+  const author = ASKED.get(was);
+  if (author !== undefined) await linesOf(file, author);
+}
 
 /** The file's lines, which are the same whoever asks. */
 export function linesOf(file: WordFile, author = ""): Promise<Layout> {
-  return file.open.held(LINES, async () => {
+  return file.open.held("word lines", async () => {
+    ASKED.set(file, author);
     const { rendered, anchors } = await startOf(file, author);
     return inTurns(layoutOf(rendered.files, rendered.base, file.doc, anchors));
   });

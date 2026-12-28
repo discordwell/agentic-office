@@ -32,7 +32,7 @@ import { compareWord } from "../compare/compare.ts";
 import { openedFile, writtenFile, type WordFile } from "../file.ts";
 import { joinWord, stampOf } from "../join/join.ts";
 import { signatureNotes } from "../kept.ts";
-import { hasLines, linesOf } from "../session.ts";
+import { linesOnFrom } from "../session.ts";
 import type { CutFile, CutVersions, JoinOptions, Note, Places, Refused, Versions, WordChange, WordJoined } from "../types.ts";
 import { placesOf } from "./cut.ts";
 
@@ -244,7 +244,7 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   if (!whole.ok) return refusal("not_joined", `The whole file with the lines in it does not open: ${whole.refused.said} That is a fault of ao.`);
   const { hash } = whole.file.open;
   // Whoever has read `now` reads this one next, and nearly all of its lines are those of `now`.
-  if (hasLines(long.file)) await linesOf(whole.file);
+  await linesOnFrom(long.file, whole.file);
   const { inside, outside } = made.renewed;
   const more: Note[] = signatureNotes(long.file.doc, "`now`");
   if (outside > 0) more.push({ code: "numbers_renewed", line: null, said: `${outside === 1 ? "A line" : `${outside} lines`} of the whole file beside the cut named a number that is another one now, as of a clause or a caption, and ${outside === 1 ? "shows" : "show"} the new one.` });
