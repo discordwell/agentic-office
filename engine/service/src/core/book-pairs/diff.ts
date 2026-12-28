@@ -3,7 +3,7 @@
 // end, a result of no letters stored as none.
 import type { SheetKey } from "@agentic-office/types";
 import { formatKind, type CellModel, type CellValue, type SheetModel, type WorkbookModel } from "../sml/index.ts";
-import { filledAlike, FormulaReader, isDataTable, readsOwnRow, type BookMaps } from "./formulas.ts";
+import { filledAlike, FormulaReader, isDataTable, readsOwnRow, type BookMaps, type Sameness } from "./formulas.ts";
 import type { Reordered } from "./line-map.ts";
 import { sortsOf } from "./order.ts";
 import { reasoned } from "./reasons.ts";
@@ -19,6 +19,11 @@ export interface CellDiff {
   readonly is: { readonly row: number; readonly col: number };
   /** Its formula is the one it was, and what it comes to is another value. */
   readonly followed: boolean;
+  /**
+   * Its formula reads some lines more, or fewer, those that are new or gone at the end of what it reads: it follows them.
+   * Fewer comes of itself where lines are taken out; more, somebody or some program wrote.
+   */
+  readonly grew: "longer" | "shorter" | null;
   /** It had a value and has none, though its formula is the one it was. */
   readonly emptied: boolean;
 }
@@ -26,10 +31,10 @@ export interface SheetDiff {
   readonly old: SheetModel;
   readonly now: SheetModel;
   readonly map: SheetMap;
-  /** Filled rows and columns of the newer sheet that are new, or that stood blank. */
+  /** Rows and columns of the newer sheet that are new, blank ones between others too, and filled ones that stood blank. */
   readonly rowsAdded: readonly number[];
   readonly colsAdded: readonly number[];
-  /** Filled ones of the older sheet that are gone, or stand blank. */
+  /** Those of the older sheet that are gone, and filled ones that stand blank. */
   readonly rowsRemoved: readonly number[];
   readonly colsRemoved: readonly number[];
   /** Rows and columns that stand in another order, a sorted list once. */
@@ -47,8 +52,8 @@ export interface BookDiff extends BookMaps {
   readonly sheetsRemoved: readonly SheetModel[];
   /** In the newer book's order. */
   readonly sheetsKept: readonly SheetDiff[];
-  /** No formula of the newer book has a value, though the older one's have: a program wrote it that works none out. */
-  readonly valuesGone: boolean;
+  /** No formula of this one of the two has a value, though the other's have: a program wrote it that works none out. */
+  readonly without: "old" | "now" | null;
 }
 
 /** Cells with something in them, whoever put it there. */
@@ -98,46 +103,48 @@ class SheetReader {
   readonly #a: SheetModel;
   readonly #b: SheetModel;
   readonly #map: SheetMap;
-  readonly #valuesGone: boolean;
+  readonly #noValues: boolean;
   /** Whether a formula of another row can be told by its text alone: nothing moved in the whole book. */
   readonly #still: boolean;
 
-  constructor(reader: FormulaReader, a: SheetModel, b: SheetModel, map: SheetMap, still: boolean, valuesGone: boolean, isDay: (c: CellModel) => boolean) {
+  constructor(reader: FormulaReader, a: SheetModel, b: SheetModel, map: SheetMap, still: boolean, noValues: boolean, isDay: (c: CellModel) => boolean) {
     this.#isDay = isDay;
     this.#reader = reader;
     this.#a = a;
     this.#b = b;
     this.#map = map;
     this.#still = still;
-    this.#valuesGone = valuesGone;
+    this.#noValues = noValues;
   }
 
   readonly #isDay: (c: CellModel) => boolean;
 
-  #sameFormula(x: CellModel, y: CellModel): boolean {
+  #sameness(x: CellModel, y: CellModel): Sameness {
     const [a, b] = [x.formula, y.formula];
-    if (a === null || b === null) return false;
-    if (this.#still && a.stored === b.stored) return true;
+    if (a === null || b === null) return "other";
+    if (this.#still && a.stored === b.stored) return "same";
     const isFilled = filledAlike(x, y);
-    if (isFilled && this.#map.cols.same && readsOwnRow(x)) return true;
-    if (this.#reader.same(a.stored, x.at.sheet, b.stored, y.at.sheet)) return true;
+    if (isFilled && this.#map.cols.same && readsOwnRow(x)) return "same";
     // A row that a sort moved reads as far from itself as before.
-    return isFilled && !this.#map.rows.stays(x.at.row);
+    if (isFilled && !this.#map.rows.stays(x.at.row)) return "same";
+    return this.#reader.sameness(a.stored, x.at.sheet, b.stored, y.at.sheet);
   }
 
   cell(x: CellModel | undefined, y: CellModel | undefined, was: CellDiff["was"], is: CellDiff["is"]): CellDiff | null {
     const [a, b] = [holds(x) ? x : undefined, holds(y) ? y : undefined];
     if (a === undefined && b === undefined) return null;
-    const d = { old: a, now: b, was, is, followed: false, emptied: false };
+    const d = { old: a, now: b, was, is, followed: false, grew: null, emptied: false };
     const isShown = (c: CellModel | undefined): boolean => c === undefined || signOf(c) === "" || isDataTable(c);
     // What another cell's array, a data table or a pivot shows in it, as a program that has none of these leaves it too.
-    if (isShown(a) && isShown(b)) return this.#valuesGone || sameResult(a?.cached ?? null, b?.cached ?? null) ? null : { ...d, followed: true, emptied: b?.cached == null };
+    if (isShown(a) && isShown(b)) return this.#noValues || sameResult(a?.cached ?? null, b?.cached ?? null) ? null : { ...d, followed: true, emptied: b?.cached == null };
     if (a === undefined || b === undefined) return d;
     const [x_, y_] = [signOf(a), signOf(b)];
     if (x_ === "" || y_ === "") return sameResult(a.cached, b.cached) ? null : d;
     if (x_ !== FORMULA || y_ !== FORMULA) return sameTyped(a, b, this.#isDay(a)) ? null : d;
-    if (!this.#sameFormula(a, b)) return d;
-    return this.#valuesGone || sameResult(a.cached, b.cached) ? null : { ...d, followed: true, emptied: b.cached === null };
+    const sameness = this.#sameness(a, b);
+    if (sameness === "other") return d;
+    const isSame = this.#noValues || sameResult(a.cached, b.cached);
+    return isSame && sameness === "same" ? null : { ...d, followed: true, grew: sameness === "same" ? null : sameness, emptied: !isSame && b.cached === null };
   }
 
   diff(): SheetDiff {
@@ -146,8 +153,9 @@ class SheetReader {
     // What a pivot table shows is told cell by cell: it comes and goes with what the table counts.
     const fills = (c: CellModel): boolean => c.role !== "pivot_cell" && holds(c);
     const shows = (s: SheetModel["cells"], r: number): boolean => s.row(r).some((c) => c.role === "pivot_cell" && holds(c));
-    const colsAdded = this.#newCols(this.#a, this.#b, (c) => cols.from(c));
-    const colsRemoved = this.#newCols(this.#b, this.#a, (c) => cols.to(c));
+    const holdsOwn = (s: SheetModel["cells"], r: number | null): boolean => r !== null && s.row(r).some(holds);
+    const colsAdded = this.#newCols(this.#a, this.#b, (c) => cols.from(c), (r) => holdsOwn(a, rows.from(r)));
+    const colsRemoved = this.#newCols(this.#b, this.#a, (c) => cols.to(c), (r) => holdsOwn(b, rows.to(r)));
     const [skipNow, skipOld] = [new Set(colsAdded), new Set(colsRemoved)];
     const [rowsAdded, rowsRemoved]: [number[], number[]] = [[], []];
     const cells: CellDiff[] = [];
@@ -192,20 +200,26 @@ class SheetReader {
       const is = rows.to(r);
       if (!shows(a, r) && a.row(r).some(fills) && (is === null || (!shows(b, is) && !b.row(is).some(fills)))) rowsRemoved.push(r);
     }
-    return { old: this.#a, now: this.#b, map: this.#map, rowsAdded, colsAdded, rowsRemoved, colsRemoved, sorts: { rows: sortsOf(this.#b, rows), cols: cols.reordered }, cells };
+    const last = (s: SheetModel): number => s.used?.bottom ?? 0;
+    if (!rows.same) {
+      const [news, gone] = [new Set(rowsAdded), new Set(rowsRemoved)];
+      for (let r = 1; r < last(this.#b); r++) if (rows.from(r) === null && !news.has(r) && b.row(r).every((c) => !holds(c))) rowsAdded.push(r);
+      for (let r = 1; r < last(this.#a); r++) if (rows.to(r) === null && !gone.has(r) && a.row(r).every((c) => !holds(c))) rowsRemoved.push(r);
+    }
+    return { old: this.#a, now: this.#b, map: this.#map, rowsAdded, colsAdded, rowsRemoved, colsRemoved, sorts: { rows: sortsOf(this.#a, this.#b, rows), cols: cols.reordered }, cells };
   }
 
   /**
    * The filled columns of `now` that `old` has not: those put in between others, and those written past its last one, but
-   * for a lone cell there, which is a cell.
+   * for a lone cell there, which is a cell. A cell in a row that is new is the row's: `isOld` tells of the others.
    */
-  #newCols(old: SheetModel, now: SheetModel, from: (c: number) => number | null): number[] {
+  #newCols(old: SheetModel, now: SheetModel, from: (c: number) => number | null, isOld: (row: number) => boolean): number[] {
     const count = new Map<number, number>();
     const right = old.used?.right ?? 0;
     const wide = (now.used?.right ?? 0) > right;
     if (!wide && this.#map.cols.same) return [];
     for (const r of now.cells.rowNumbers())
-      for (const c of now.cells.row(r)) if (holds(c) && c.role !== "pivot_cell") count.set(c.at.col, (count.get(c.at.col) ?? 0) + 1);
+      if (isOld(r)) for (const c of now.cells.row(r)) if (holds(c) && c.role !== "pivot_cell") count.set(c.at.col, (count.get(c.at.col) ?? 0) + 1);
     return [...count]
       .filter(([c, n]) => { const was = from(c); return was === null || (was > right && right > 0 && n > 1); })
       .map(([c]) => c)
@@ -221,21 +235,22 @@ export function diffBooks(old: WorkbookModel, now: WorkbookModel): BookDiff {
   const reader = new FormulaReader(maps);
   const isStill = (m: AxisMap): boolean => m.same;
   const still = [...kept].every(([b, { a, map }]) => a.name === b.name && isStill(map.rows) && isStill(map.cols));
-  const valuesGone = hasResults(now) === false && hasResults(old) === true;
+  const [had, has] = [hasResults(old), hasResults(now)];
+  const without = had === true && has === false ? "now" : had === false && has === true ? "old" : null;
   const isDay = (c: CellModel): boolean => /^(?:date|time)$/u.test(formatKind(old.styles.xf(c.xf)?.code ?? "General"));
   const sheetsAdded = now.sheets.filter((s) => !kept.has(s));
   const sheetsRemoved = old.sheets.filter((s) => !paired.has(s));
   const sheetsKept = now.sheets.flatMap((b) => {
     const k = kept.get(b);
-    return k === undefined ? [] : [new SheetReader(reader, k.a, b, k.map, still, valuesGone, isDay).diff()];
+    return k === undefined ? [] : [new SheetReader(reader, k.a, b, k.map, still, without !== null, isDay).diff()];
   });
-  const has = reasoned(old, now, sheetsKept, sheetsAdded.length + sheetsRemoved.length > 0);
+  const isReasoned = reasoned(old, now, sheetsKept, sheetsAdded.length + sheetsRemoved.length > 0);
   return {
     ...maps,
     sheetsAdded,
     sheetsRemoved,
-    sheetsKept: sheetsKept.map((s) => ({ ...s, cells: s.cells.filter((c) => !c.followed || has(c)) })),
-    unreasoned: sheetsKept.flatMap((s) => s.cells.filter((c) => c.followed && !has(c))),
-    valuesGone,
+    sheetsKept: sheetsKept.map((s) => ({ ...s, cells: s.cells.filter((c) => !c.followed || c.grew !== null || isReasoned(c)) })),
+    unreasoned: sheetsKept.flatMap((s) => s.cells.filter((c) => c.followed && c.grew === null && !isReasoned(c))),
+    without,
   };
 }

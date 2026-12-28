@@ -1,10 +1,11 @@
 // read and change: a file's format found from its bytes, and that format's own two calls.
 import { DEFAULT_LIMITS, kindOfBytes } from "@agentic-office/service/core";
 import { compareBooks } from "./book/compare.ts";
-import type { BookCompared } from "./book/types.ts";
+import { joinWorkbooks } from "./book/join.ts";
+import type { BookCompared, BookJoined } from "./book/types.ts";
 import { changeWord } from "./change.ts";
 import { readWord } from "./read.ts";
-import type { Changed, ChangeOptions, Edit, Format, Reading, ReadOptions, Refused } from "./types.ts";
+import type { Changed, ChangeOptions, Edit, Format, JoinOptions, Reading, ReadOptions, Refused, Versions } from "./types.ts";
 
 interface Calls {
   read(file: Uint8Array, options: ReadOptions): Promise<Reading | Refused>;
@@ -33,6 +34,13 @@ export async function compare(old: Uint8Array, now: Uint8Array): Promise<BookCom
   const [a, b] = [formatOf(old), formatOf(now)];
   if (a !== b) return notServed("The two files are of different formats: compare takes two versions of one file.");
   return a === "workbook" ? compareBooks(old, now) : notServed("Two workbooks are compared here, and no other format yet.");
+}
+
+/** What `theirs` did to `base`, done to `now`. */
+export async function join(files: Versions, options: JoinOptions): Promise<BookJoined | Refused> {
+  const formats = new Set([files.base, files.theirs, files.now].map(formatOf));
+  if (formats.size > 1) return notServed("The three files are of different formats: join takes three versions of one file.");
+  return formats.has("workbook") ? joinWorkbooks(files, options) : notServed("Workbooks are joined here, and no other format yet.");
 }
 
 /** A file's lines, in the order its folder has them, and its facts. */

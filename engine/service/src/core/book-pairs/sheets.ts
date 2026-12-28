@@ -26,6 +26,8 @@ function likeness(a: SheetModel, b: SheetModel): number {
   return Math.max(had, has) === 0 ? 1 : both / Math.max(had, has);
 }
 
+/** By how much more a sheet of another name must hold what one held than the sheet of its name does. */
+const CLEARLY = 0.2;
 /** From which likeness on a sheet of another name is the same one, renamed. */
 const RENAMED = 0.5;
 
@@ -43,8 +45,7 @@ export function pairSheets(old: WorkbookModel, now: WorkbookModel): Map<SheetMod
   for (const a of old.sheets) {
     const [name, key] = [named(a), numbered(a)];
     if (name === undefined || key === undefined || name === key) continue;
-    if (old.sheets.some((x) => nameOf(x) === nameOf(key))) continue;
-    if (likeness(a, key) > Math.max(RENAMED, likeness(a, name))) pair(a, key);
+    if (a.used !== null && likeness(a, key) > Math.max(RENAMED, likeness(a, name) + CLEARLY)) pair(a, key);
   }
   for (const a of old.sheets) pair(a, named(a));
   for (const a of old.sheets) {

@@ -131,7 +131,8 @@ function worths(lists: readonly (readonly Line[])[]): (at: number, sign: string)
     by = new Map();
     for (const lines of lists)
       for (const l of lines) {
-        const k = l.at.indexOf(at);
+        // Most lines have a cell at each place, so it stands at its own number or close before.
+        const k = l.at[at - (l.at[0] ?? 0)] === at ? at - (l.at[0] ?? 0) : l.at.indexOf(at);
         if (k >= 0) by.set(l.signs[k] ?? "", (by.get(l.signs[k] ?? "") ?? 0) + 1);
       }
     columns.set(at, by);
@@ -163,8 +164,8 @@ export function likeness(a: Line, b: Line, worth: (at: number, sign: string) => 
 
 /** From which share of what it held a line is the same one, changed. */
 const CHANGED = 0.5;
-/** The most pairs of lines between two known ones that are all held against each other. */
-const PRODUCT = 40_000;
+/** The most cells looked at to hold every line between two known ones against every other. */
+const CELLS_LOOKED_AT = 1_000_000;
 
 /** The lines between two that are known: those most alike, in their order. */
 function between(p: Pairs, old: readonly Line[], now: readonly Line[], a: readonly number[], b: readonly number[], worth: (at: number, sign: string) => number): void {
@@ -270,8 +271,9 @@ export function pairLines(old: readonly Line[], now: readonly Line[]): Map<numbe
   }
   if (x.length > 0 && y.length > 0) {
     const worth = worths([old, now]);
+    const wide = (lines: readonly Line[], of: readonly number[]): number => of.reduce((n, k) => n + (lines[k]?.at.length ?? 0), 0);
     inGaps(p, (i, j) => {
-      if (i.length * j.length <= PRODUCT) between(p, old, now, i, j, worth);
+      if (wide(old, i) * j.length + wide(now, j) * i.length <= CELLS_LOOKED_AT) between(p, old, now, i, j, worth);
     });
     for (let k = 0; k < PASSES && anywhere(p, old, now, worth); k++);
   }

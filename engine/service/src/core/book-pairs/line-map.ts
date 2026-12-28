@@ -28,12 +28,14 @@ export interface LineMap {
    * a reference from outside the list leads on. Null for one that was taken out.
    */
   place(n: number): number | null;
+  /** Whether nothing stood on an older line. */
+  isBlank(n: number): boolean;
   /** The lines that stand elsewhere or were taken out, `max` being the last one a sheet has. */
   runs(max: number): Run[];
 }
 
 /** The map that `pairs` make, older to newer, one to one: each line past the last pair goes as far as `past`. */
-export function lineMap(pairs: ReadonlyMap<number, number>, stays: ReadonlySet<number> | null, oldEnd: number, newEnd: number): LineMap {
+export function lineMap(pairs: ReadonlyMap<number, number>, stays: ReadonlySet<number> | null, oldEnd: number, newEnd: number, isBlank: (n: number) => boolean): LineMap {
   const [to, from] = [new Int32Array(oldEnd + 1), new Int32Array(newEnd + 1)];
   let same = oldEnd === newEnd;
   for (const [a, b] of pairs) {
@@ -56,6 +58,7 @@ export function lineMap(pairs: ReadonlyMap<number, number>, stays: ReadonlySet<n
     from: (n) => (same ? n : n > newEnd ? n - past : from[n] === 0 ? null : (from[n] ?? null)),
     stays: (n) => now(n) !== null && (stays === null || n > oldEnd || stays.has(n)),
     place: (n) => (same || n > oldEnd ? now(n) : places[n] === 0 ? null : (places[n] ?? null)),
+    isBlank,
     runs: (max) => {
       if (same) return [];
       const out: { from: number; count: number; to: number | null }[] = [];
@@ -77,7 +80,7 @@ export function lineMap(pairs: ReadonlyMap<number, number>, stays: ReadonlySet<n
   };
 }
 
-export const SAME: LineMap = {
+export const SAME: Omit<LineMap, "isBlank"> = {
   same: true,
   to: (n) => n,
   from: (n) => n,

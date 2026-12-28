@@ -45,6 +45,13 @@ class Places {
   }
 }
 
+/** The names and tables of a book that lead elsewhere, or are not there, in the other. */
+function ledElsewhere(a: WorkbookModel, b: WorkbookModel): ReadonlySet<string> {
+  const nameIn = (m: WorkbookModel): Map<string, string> => new Map(m.names.map((n) => [n.name.toLowerCase(), n.formula]));
+  const [had, has] = [nameIn(a), nameIn(b)];
+  return new Set([...had.keys(), ...has.keys()].filter((n) => had.get(n) !== has.get(n)));
+}
+
 /** The areas a formula reads, names and tables followed; null for one that no reading of its text tells. */
 function areasRead(m: WorkbookModel, on: SheetKey, refs: readonly FormulaRef[], seen: ReadonlySet<DefinedName> = new Set()): readonly RangeAt[] | null {
   const out: RangeAt[] = [];
@@ -96,7 +103,10 @@ export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonl
     if (s.rowsRemoved.length + s.rowsAdded.length + s.colsAdded.length + s.colsRemoved.length + s.map.rows.reordered.length + s.map.cols.reordered.length > 0) changed = true;
   }
   const out = new Set<CellDiff>();
+  const names = ledElsewhere(old, now);
+  if (names.size > 0) changed = true;
   if (!changed) return () => false;
+  const readsName = (c: CellModel | undefined): boolean => c?.formula?.refs.some((r) => r.kind === "name" && names.has(r.name.toLowerCase())) === true;
   const pivots = (m: WorkbookModel, on: SheetKey, at: CellModel): readonly RangeAt[] =>
     m.kept.filter((k) => k.kind === "pivot_table" && k.occupies.some((o) => o.sheet === on && at.at.row >= o.range.top && at.at.row <= o.range.bottom && at.at.col >= o.range.left && at.at.col <= o.range.right)).flatMap((k) => k.reads.map((r) => ({ sheet: r.sheet, ...r.range })));
   const reads = (m: WorkbookModel, on: SheetKey, c: CellModel | undefined): readonly RangeAt[] | null => {
@@ -108,6 +118,7 @@ export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonl
   };
   const waiting = followed.map(({ c, s }) => ({ c, s, old: reads(old, s.old.key, c.old), now: reads(now, s.now.key, c.now) }));
   const found = (w: (typeof waiting)[number]): boolean =>
+    (names.size > 0 && (readsName(w.c.old) || readsName(w.c.now))) ||
     w.old === null || w.now === null || w.old.some((r) => had.meets(r.sheet, r)) || w.now.some((r) => has.meets(r.sheet, r));
   let left = waiting;
   for (let pass = 0; pass < PASSES && left.length > 0; pass++) {

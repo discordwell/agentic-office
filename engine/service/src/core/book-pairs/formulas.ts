@@ -159,7 +159,40 @@ const plain = (stored: string): string => stored.replace(/\s/gu, "").replaceAll(
 const TABLES = /^(?:TABLE|MULTIPLE\.OPERATIONS)\(/iu;
 export const isDataTable = (c: CellModel): boolean => c.formula !== null && (c.formula.storage === "data_table" || TABLES.test(c.formula.stored));
 
+/** The maps read from the newer book to the older. */
+function inverseOf({ old, now, sheets }: BookMaps): BookMaps {
+  const byKey = new Map(old.sheets.map((s) => [s.key, s]));
+  const back = new Map<SheetKey, { now: SheetModel; map: SheetMap }>();
+  for (const [key, s] of sheets) {
+    const was = byKey.get(key);
+    if (was !== undefined) back.set(s.now.key, { now: was, map: { rows: s.map.rows.inverse(), cols: s.map.cols.inverse() } });
+  }
+  return { old: now, now: old, sheets: back };
+}
+
+/**
+ * How a newer formula stands to the older one of its cell. "longer", "shorter": it is the same but for an area with
+ * lines more or fewer at an end, those that are new or gone there, as a sum over a list that got a last row.
+ */
+export type Sameness = "same" | "longer" | "shorter" | "other";
+
 export class FormulaReader {
+  readonly #there: OneWay;
+  readonly #back: OneWay;
+
+  constructor(maps: BookMaps) {
+    this.#there = new OneWay(maps);
+    this.#back = new OneWay(inverseOf(maps));
+  }
+
+  /** Of the formula `stored` on an older sheet and `now` on a newer one, wherever what it reads went. */
+  sameness(stored: string, on: SheetKey, now: string, onNow: SheetKey): Sameness {
+    const [there, back] = [this.#there.same(stored, on, now, onNow), this.#back.same(now, onNow, stored, on)];
+    return there && back ? "same" : back ? "longer" : there ? "shorter" : "other";
+  }
+}
+
+class OneWay {
   readonly #maps: BookMaps;
   readonly #names: readonly [SheetNames, SheetNames];
 
@@ -168,7 +201,6 @@ export class FormulaReader {
     this.#names = [namesOf(maps.old), namesOf(maps.now)];
   }
 
-  /** Whether the formula `stored` on an older sheet is `now` on a newer one, wherever what it reads went. */
   same(stored: string, on: SheetKey, now: string, onNow: SheetKey): boolean {
     const [x, y] = [tokenizeFormula(stored), tokenizeFormula(now)];
     if (!x.ok || !y.ok) return plain(stored) === plain(now);

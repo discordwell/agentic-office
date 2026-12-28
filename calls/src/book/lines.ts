@@ -31,9 +31,12 @@ export const sheetLine = (m: WorkbookModel, s: SheetModel): string => {
   return line === undefined ? s.name : [s.name, ...wordsOf({ ...line, opens: false })].join(" · ");
 };
 
-/** How rows stand, as the line of the folder that sorts them says it, or as they stand where no column orders them. */
-export function orderLine(s: SheetModel, first: number, last: number): string {
-  const by = sortedBy(s, first, last);
+/**
+ * How rows stand, as the line of the folder that sorts them says it, or as they stand where no column orders them.
+ * `past`: columns that say nothing of it.
+ */
+export function orderLine(s: SheetModel, first: number, last: number, past?: ReadonlySet<number>): string {
+  const by = sortedBy(s, first, last, past);
   if (by !== null) return `sort rows ${first} to ${last} by ${columnLetters(by.col)}${by.descending ? " descending" : ""}`;
   return `rows ${first} to ${last} in no order of a column`;
 }

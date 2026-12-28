@@ -42,8 +42,10 @@ export function openBook(bytes: Uint8Array): Opened {
 /** What the program that wrote the newer file did all over it, which is nobody's change. */
 export function notesOf(d: BookDiff): Note[] {
   const notes: Note[] = [];
-  if (d.valuesGone)
-    notes.push({ code: "values_gone", line: null, said: "The newer file holds no formula's value: the program that wrote it works none out. Excel does as it opens the file." });
+  if (d.without !== null) {
+    const which = d.without === "now" ? "newer" : "older";
+    notes.push({ code: d.without === "now" ? "values_gone" : "values_new", line: null, said: `The ${which} file holds no formula's value: the program that wrote it works none out, so no value is compared. Excel works them out as it opens the file.` });
+  }
   const [first] = d.unreasoned;
   if (first !== undefined) {
     const sheet = d.now.sheets.find((s) => s.key === (first.now ?? first.old)?.at.sheet);

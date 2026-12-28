@@ -403,7 +403,7 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 
 #### What changed between two files, and two versions made into one
 
-The types of `compare` and `join` are there to write against. `compare` works for workbooks; the rest comes next.
+`compare` and `join` work for workbooks. For the other formats their types are there to write against.
 
 ```js
 import { compare, join } from "agentic-office/calls";
@@ -427,10 +427,10 @@ list. `join` puts what `theirs` did to `base` onto `now`. Where both changed one
 the same words `now` stands, or `theirs` with `prefer: "theirs"`, and `clashes` has the texts of all three. `differs`
 says what a program that shows `theirs` has to change to show the file given back.
 
-##### Two workbooks
+##### Workbooks compared and joined
 
-`compare` works for workbooks; `join` comes next, and its types stand. Rows and columns are told by what stands in them,
-not by their numbers. Here a person sorted a list by its fees, put a row in and corrected a fee:
+Rows and columns are told by what stands in them, not by their numbers. Here a person sorted a list by its fees, put a
+row in and corrected a fee:
 
 ```js
 const seen = await compare(base, theirs); // both hold the list "Hires"
@@ -445,14 +445,33 @@ for (const c of seen.changes) console.log(c.kind, c.oldLine, c.line, c.now, c.fo
 seen.moved[0]; // { sheet: "Hires", axis: "rows", from: 2, count: 1, to: 5 }
 ```
 
-A sorted list is one change. A cell that only stands elsewhere since rows went in above it is none, and `followed` is on
-a cell whose formula is the one it was, with another value. `moved` is for a program that keeps places in a workbook, as
-notes beside it: it says where each row, column and sheet of the older file is in the newer one, with `to: null` for one
-that is gone.
+A sorted list is one change. A cell that only stands elsewhere since rows went in above it is none. `followed` is on a
+cell whose formula is the one it was, with another value, and on a sum that got longer with its list. `moved` is for a
+program that keeps places in a workbook, as notes beside it: it says where each row, column and sheet of the older file
+is in the newer one, with `to: null` for one that is gone.
 
 What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
-last digit. Two things of such a program are in `notes`: `values_gone`, where it wrote no formula's value, and
-`worked_out_elsewise`, where results differ though nothing they read does.
+last digit. `notes` tells what such a program did all over the file: `values_gone` or `values_new`, where one of the two
+files holds no formula's value, and `worked_out_elsewise`, where results differ though nothing they read does.
+
+`join` puts what `theirs` did to `base` onto `now`, by rows and columns too. A script had written the hours of "Gig 4"
+meanwhile; its row went to the end of the sorted list, and the hours stand there:
+
+```js
+const both = await join({ base, theirs, now }, { author: "Ann Teal" });
+if (!both.ok) throw new Error(both.refused[0].said);
+
+both.changes; // what came over: the same four as above
+both.forTheirs.map((c) => c.now); // ["C6: 5", "E6: =C6*D6 → 105"]: what who has `theirs` open must still take in
+```
+
+Rows that both sides wrote under one list both stand, and its sum has both. Formulas go with their rows. One that reads
+changes of both sides is worked out again; any other keeps the value that its side had. The same cell changed on both
+sides stands as `prefer` says, and `clashes` has its three texts. A change that the file cannot take, as one inside a
+PivotTable, is left out and told by a note, `not_brought`.
+
+Both calls look at values, formulas, rows, columns and sheets. Looks, widths, merged cells, rules, tables, names, charts
+and comments of `theirs` come next; until then `join` leaves those of `now` as they are, and `compare` does not name them.
 
 ### What else it uses
 

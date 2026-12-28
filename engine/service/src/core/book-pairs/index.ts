@@ -1,9 +1,11 @@
 // core/book-pairs: which sheet, row and column of a newer workbook each of an older one's is, by what stands in them, and
 // what the two differ in.
 export { diffBooks, sameResult, sameTyped, type BookDiff, type CellDiff, type SheetDiff } from "./diff.ts";
-export { FormulaReader, namesOf, type BookMaps } from "./formulas.ts";
+export { namesOf, type BookMaps } from "./formulas.ts";
+export { itemOf, type Axis } from "./items.ts";
 export type { LineMap, Reordered, Run } from "./line-map.ts";
-export { sortedBy, type SortedBy } from "./order.ts";
+export { lookOf } from "./looks.ts";
+export { orderBoth, sortedBy, type SortedBy } from "./order.ts";
 export { mapSheets, UNMOVED_SHEET, type AxisMap, type SheetMap } from "./sheet-map.ts";
 export { pairSheets } from "./sheets.ts";
 export { inputSign, numberSign, signOf, textSign } from "./signs.ts";

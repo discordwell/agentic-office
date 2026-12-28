@@ -54,6 +54,12 @@ describe("compare of two workbooks", () => {
     ]);
   });
 
+  it("names the column a list was sorted by, and not one that counts its rows or was in order before", async () => {
+    const list = (rows: readonly (readonly [string, number])[]): Rows => [["No", "Boat", "Day"], ...rows.map(([boat, day], k) => [k + 1, boat, day])];
+    const r = await sheets(list([["Ann", 7], ["Bo", 9], ["Cy", 3], ["Di", 5]]), list([["Bo", 9], ["Ann", 7], ["Di", 5], ["Cy", 3]]));
+    expect(r.changes.filter((c) => c.kind === "moved").map((c) => [c.was, c.now])).toEqual([["sort rows 2 to 5 by B", "sort rows 2 to 5 by C descending"]]);
+  });
+
   it("gives a change the same id whichever file is called the older", async () => {
     const [old, now] = [book({ Hires: hires(BOATS) }), book({ Hires: hires([THREE, ONE, ["Gig 9", 1, 20], TWO, ["Gig 4", 9, 21]]) })];
     const [there, back] = [await compared(old, now), await compared(now, old)];
@@ -109,8 +115,58 @@ describe("compare of two workbooks", () => {
   it("says in a note where a program wrote no results, and where it works one out its own way", async () => {
     const bare = await sheets([[2, { f: "A1*2", v: 4 }]], [[2, { f: "A1*2" }]]);
     expect([bare.changes, bare.notes.map((n) => n.code)]).toEqual([[], ["values_gone"]]);
+    const worked = await sheets([[2, { f: "A1*2" }]], [[2, { f: "A1*2", v: 4 }]]);
+    expect([worked.changes, worked.notes.map((n) => n.code)]).toEqual([[], ["values_new"]]);
     const other = await sheets([[2, { f: "XLOOKUP(2,A1,A1)", v: 2 }]], [[2, { f: "XLOOKUP(2,A1,A1)", v: "#NAME?" }]]);
     expect([other.changes, other.notes.map((n) => [n.code, n.line])]).toEqual([[], [["worked_out_elsewise", "Hires!B1"]]]);
+  });
+
+  it("leaves what stands under a sorted list where it is, and what reads the list by its places", async () => {
+    const list = BOATS.map((r) => [...r]);
+    const [old, now] = [[["Boat", "Hours", "Fee"], ...list], [["Boat", "Hours", "Fee"], ...list.toSorted((a, b) => Number(b[2]) - Number(a[2]))]];
+    const sum = { f: "SUM(Hires!B2:B50)", v: 17 };
+    const r = await compared(book({ Hires: old, Sum: [[sum]] }), book({ Hires: now, Sum: [[sum]] }));
+    expect(r.changes.map((c) => c.kind)).toEqual(["moved"]);
+    expect(r.moved.every((m) => m.axis === "rows" && m.from <= 6 && m.to !== null)).toBe(true);
+  });
+
+  it("knows a row put in over the total of a short list", async () => {
+    const list = (items: readonly (readonly [string, number])[]): Rows => [["Item", "Cost"], ...items, ["Total", { f: `SUM(B2:B${items.length + 1})`, v: items.reduce((n, [, cost]) => n + cost, 0) }]];
+    const items = [["Rent", 500], ["Water", 40], ["Power", 60]] as const;
+    const r = await sheets(list(items), list([...items, ["Gas", 80]]));
+    expect(said(r.changes)).toEqual([
+      ["added", null, "5:5", null, "5 | Gas | 80"],
+      ["text", "B5", "B6", "B5: =SUM(B2:B4) → 600", "B6: =SUM(B2:B5) → 680", "follows"],
+    ]);
+  });
+
+  it("knows a row put into a numbered list whose numbers went on", async () => {
+    const list = (steps: readonly string[]): Rows => [["No", "Step"], ...steps.map((s, k) => [k + 1, s])];
+    const r = await sheets(list(["Survey", "Dig", "Pour", "Build"]), list(["Survey", "Permit", "Dig", "Pour", "Build"]));
+    expect(r.changes.filter((c) => c.kind !== "text").map((c) => [c.kind, c.now])).toEqual([["added", "3 | 2 | Permit"]]);
+  });
+
+  it("names a blank row that was put in", async () => {
+    const r = await sheets([["Rent", 5], ["Water", 6]], [["Rent", 5], [], ["Water", 6]]);
+    expect(said(r.changes)).toEqual([["added", null, "2:2", null, "2 |"]]);
+  });
+
+  it("tells a cell in a new row and a new column once, with the row", async () => {
+    const r = await sheets([["Name", "Tel"], ["Ann", 11], ["Bo", 12]], [["Name", "Tel"], ["Ann", 11], ["Bo", 12], ["Cy", 13, "new"], ["Di", 14, "new"]]);
+    expect(r.changes.map((c) => [c.kind, c.cells])).toEqual([["added", "4:4"], ["added", "5:5"]]);
+  });
+
+  it("tells two sheets that changed names as that", async () => {
+    const [jan, feb] = [[["Ann", 1], ["Bo", 2], ["Cy", 3]], [["Di", 7], ["Ed", 8], ["Flo", 9]]];
+    const r = await compared(book({ Jan: jan, Feb: feb }), book({ Feb: jan, Jan: feb }));
+    expect(said(r.changes)).toEqual([["text", null, null, "Jan", "Feb"], ["text", null, null, "Feb", "Jan"]]);
+  });
+
+  it("takes a name that leads elsewhere for a reason of a result", async () => {
+    const at = (cell: string, v: number): Uint8Array =>
+      book({ Rates: [[5], [8], [{ f: "Rate*10", v }]] }, { names: `<definedName name="Rate">Rates!${cell}</definedName>` });
+    const r = await compared(at("$A$1", 50), at("$A$2", 80));
+    expect([said(r.changes), r.notes]).toEqual([[["text", "A3", "A3", "A3: =Rate*10 → 50", "A3: =Rate*10 → 80", "follows"]], []]);
   });
 
   it("answers for a file that is no workbook with a refusal", async () => {
