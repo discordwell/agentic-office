@@ -92,8 +92,10 @@ export interface Joined {
   readonly tracked: boolean;
   /** All of it was asked for, and not single changes. */
   readonly whole: boolean;
-  /** The lines of the clashes. */
+  /** The lines of the clashes, with a table's rows and the notes of a line. */
   readonly met: ReadonlySet<Laid>;
+  /** Of those, the ones whose words the clashes' texts say. */
+  readonly shown: ReadonlySet<Laid>;
   /** What the comments say that are in a clash or a note. */
   readonly talked: readonly string[];
 }
@@ -108,7 +110,7 @@ export const lostWords = (joined: Joined): string[] =>
     // Two words between which a control or a picture went read as one: then every letter is there all the same.
     return words.length === 0 || unaccounted(joined, place, (line) => readIn(line).flatMap((w) => [...w])).length === 0 || unaccounted(joined, place, readInside).length === 0 ? [] : words;
   });
-function unaccounted({ base, theirs, now, file, told, tracked, whole, met, talked }: Joined, place: readonly Part[], readIn: (words: string) => string[]): string[] {
+function unaccounted({ base, theirs, now, file, told, tracked, whole, met, shown, talked }: Joined, place: readonly Part[], readIn: (words: string) => string[]): string[] {
   const add = (to: Count, some: readonly Read[], by: 1 | -1): void => {
     for (const u of some) for (const w of readIn(u.words)) to.set(w, (to.get(w) ?? 0) + by);
   };
@@ -127,6 +129,8 @@ function unaccounted({ base, theirs, now, file, told, tracked, whole, met, talke
   const count = (some: readonly Read[]): Count => more([], some);
   const [gT, cT, gN, cN] = [count(gone), count(came), count(beyond(B, N)), count(beyond(N, B))];
   const clash = clashWords([base, theirs, now], met, readIn);
+  // A word that is not in the file is told only where the clash says it, and not where it stood in one of its lines.
+  const said = place.includes("body") ? clashWords([base, theirs, now], shown, readIn) : clash;
   if (place.length === 0) for (const text of [...talked, ...[base, theirs, now].flatMap((l) => remarksOn(l, met))]) for (const w of readIn(text)) clash.add(w);
   // A line that stands in a clash has its notes with it.
   if (met.size > 0 && place.includes("footnotes"))
@@ -136,10 +140,10 @@ function unaccounted({ base, theirs, now, file, told, tracked, whole, met, talke
       if (told.size > 0) for (const [words, some] of linesIn(l, place)) if (some.some((u) => told.has(notes.of(u.line) ?? ""))) for (const w of readIn(words)) clash.add(w);
     }
   // Words that somebody typed into a table of contents can stand there without it.
-  for (const l of [base, theirs, now]) for (const u of unitsOf(l).get("body") ?? []) if (rebuilt(u)) for (const w of readIn(u.words.replace(/[⟦⟧"]|\w+: "/gu, " "))) clash.add(w);
+  for (const l of [base, theirs, now]) for (const u of unitsOf(l).get("body") ?? []) if (rebuilt(u)) for (const w of readIn(u.words.replace(/[⟦⟧"]|\w+: "/gu, " "))) for (const some of [clash, said]) some.add(w);
   const wrong = off.filter((w) => {
-    if (clash.has(w)) return false;
     const [d, f] = [did.get(w) ?? 0, made.get(w) ?? 0];
+    if ((f < d ? said : clash).has(w)) return false;
     const alike = (x: Count, y: Count): number => Math.min(x.get(w) ?? 0, y.get(w) ?? 0);
     const [least, out] = [d - alike(cT, cN), d + alike(gT, gN)];
     const most = tracked && place.length === 0 ? Math.max(out, 0) : out;

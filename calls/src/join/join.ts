@@ -69,6 +69,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   await giveWay();
   // What the program that wrote `theirs` did all through it is not there for a person to take back.
   const differs = changesBetween(given, F, T === given ? pairsOf(T, F) : await paired(given, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
+  const shown = new Set(made.clashes.flatMap((m) => ([[B, "base"], [T, "theirs"], [N, "now"]] as const).flatMap(([l, side]) => linesShown(l, m, side))));
   const lines = new Set(
     made.clashes.flatMap((m) =>
       m.head !== undefined
@@ -80,7 +81,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const taken = takenIn(into.changes, N, pairsOf(N, F));
   const named = new Set(did.changes.flatMap((c) => [`b ${c.oldLine ?? ""}`, `t ${c.line ?? ""}`]));
   const own = new Set(B.lines);
-  const joined: Joined = { base: B, theirs: T, now: N, file: F, told: (l) => !did.anew || named.has(`${own.has(l) ? "b" : "t"} ${l.line}`), tracked, whole: chosen === null, met: lines, talked: [...talkedIn(clashes, met), ...taken.flatMap(({ c }) => [c, ...c.answers].map((x) => x.text))] };
+  const joined: Joined = { base: B, theirs: T, now: N, file: F, told: (l) => !did.anew || named.has(`${own.has(l) ? "b" : "t"} ${l.line}`), tracked, whole: chosen === null, met: lines, shown, talked: [...talkedIn(clashes, met), ...taken.flatMap(({ c }) => [c, ...c.answers].map((x) => x.text))] };
   const wrong = (code: string, words: readonly string[], how: string): Refused => {
     const some = words.slice(0, 5).map((w) => `"${w}"`).join(", ");
     return { ok: false, refused: [{ edit: null, code, said: `The files could not be made one: ${some} would stand in the file ${how}, and no clash says so. That is a fault of ao.`, words }] };
@@ -237,6 +238,9 @@ const lineAt = (l: Layout, m: PlacedMet, side: "base" | "theirs" | "now"): Laid 
   // What waits struck whole has no line.
   return own.find((x) => x.el === last?.el && ((box) => box !== null && box < el && el < (pair?.[box] ?? 0))(boxAt(l.doc, x))) ?? (last !== undefined && el <= (pair?.[last.el] ?? last.el) ? last : undefined);
 };
+/** The lines that a clash tells of a file: all that a side has there, where one was parted or several were made one. */
+const linesShown = (l: Layout, m: PlacedMet, side: "base" | "theirs" | "now"): Laid[] =>
+  m.head !== undefined ? headLines(l, m.head[side]) : [...new Set([m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => lineAt(l, x, side) ?? []))];
 /** All lines of a place that both changed: of a table its rows too, and the notes that a line of it has marks of. */
 const linesAt = (l: Layout, m: PlacedMet, side: "base" | "theirs" | "now"): Laid[] => {
   const at = lineAt(l, m, side);
@@ -271,10 +275,9 @@ function clashesOf(
     const line = (n === undefined ? undefined : fromN.nowOf.get(n)) ?? (t === undefined ? undefined : fromT.nowOf.get(t));
     const c = changes.find((x) => (t !== undefined && x.line === t.line && x.now !== null) || (b !== undefined && x.oldLine === b.line));
     const id = c?.id ?? "";
-    /** What a side has there: all its lines, where one was parted or several were made one. */
     const reads = (l: Layout, side: "base" | "theirs" | "now"): string | null => {
-      const lines = new Set([m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => lineAt(l, x, side) ?? []));
-      return lines.size === 0 ? null : [...lines].map((x) => x.text).join("\n");
+      const lines = linesShown(l, m, side);
+      return lines.length === 0 ? null : lines.map((x) => x.text).join("\n");
     };
     out.set(`${id} ${b?.line ?? ""}`, {
       id,

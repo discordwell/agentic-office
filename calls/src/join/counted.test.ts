@@ -12,7 +12,7 @@ const laid = async (body: string, more: Made = {}): Promise<Layout> => {
 };
 const lines = (...some: readonly string[]): string => some.map((l) => para(run(l))).join("");
 const [SWEPT, KEPT] = ["The loft is swept weekly by hand.", "The needles are kept dry by the door."] as const;
-const all = { told: () => true, tracked: false, whole: true, met: new Set<never>(), talked: [] };
+const all = { told: () => true, tracked: false, whole: true, met: new Set<never>(), shown: new Set<never>(), talked: [] };
 
 test("a word of theirs that is not in the file is found, in the text, a page head, a note and a comment", async () => {
   const made = (text: string, head: string, note: string, comment: string): Promise<Layout> =>
@@ -24,6 +24,15 @@ test("a word of theirs that is not in the file is found, in the text, a page hea
     expect(lostWords({ base, theirs, now: base, file: base, ...all })).toEqual(["tarred"]);
     expect(lostWords({ base, theirs, now: base, file: theirs, ...all })).toEqual([]);
   }
+});
+
+test("a word that is not in the file is found though a clash has its line, where the clash does not say it", async () => {
+  const base = await laid(lines(SWEPT));
+  const theirs = await laid(lines("The loft is swept", "weekly and early by hand."));
+  const now = await laid(lines(SWEPT.replace("loft", "shed")));
+  const clash = { ...all, base, theirs, now, file: now, met: new Set([...base.lines, ...theirs.lines, ...now.lines]) };
+  expect(lostWords({ ...clash, shown: new Set([base, theirs, now].flatMap((l) => l.lines.slice(0, 1))) })).toEqual(["and", "early"]);
+  expect(lostWords({ ...clash, shown: clash.met })).toEqual([]);
 });
 
 test("a word of theirs that went into another line is found, which the count does not see", async () => {
