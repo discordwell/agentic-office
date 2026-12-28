@@ -1,7 +1,7 @@
 // What join makes of two versions of a deck: both hands' work stands, the same words are the caller's to decide, one
 // change can be taken back, and nothing is written that nobody changed.
 import { expect, test } from "vitest";
-import { change, compare, join, read, type JoinOptions } from "../index.ts";
+import { change, compare, join, read, type DeckEdit, type JoinOptions } from "../index.ts";
 import { diagrammed, harbour } from "../testing/deck.ts";
 import { anew, bullets, deck, image, para, partNames, partOf, pasted, picture, rewritten, run, shape, table, title, withFont, type Slide } from "../testing/decks.ts";
 import type { DeckChange, DeckJoined } from "../deck/types.ts";
@@ -384,4 +384,28 @@ test("a table that would be left without a column keeps the last one, and says s
   expect(told(await changes(fees(blank), wide))).toEqual(["added - → | Fee | Days |  |", "added - → | Gig |  | 120 |"]);
   const both = await joined(fees(blank), fees([["", ""], ["Yawl", "180"], ["", ""]]), wide);
   expect(partOf(both.file, SLIDE(1)).match(/Fee(?=<\/a:t>)|Days|Gig|120|Yawl|180/gu)?.sort()).toEqual(["120", "180", "Days", "Fee", "Gig", "Yawl"]);
+});
+
+test("a box, a group or a slide with a new comment on it stays where the other hand took it out, whoever is preferred", async () => {
+  const base = harbour();
+  const r = await read(base);
+  if (!r.ok || r.format !== "deck") throw new Error("unread");
+  const [box, slide] = [r.lines.find((l) => l.text.includes("Counted at"))?.line ?? "", r.facts.slides[2]?.line ?? ""];
+  const edited = async (edit: DeckEdit): Promise<Uint8Array> => {
+    const done = await change(base, [edit], BY);
+    if (!done.ok) throw new Error(JSON.stringify(done.refused));
+    return done.file;
+  };
+  for (const line of [box, slide]) {
+    const [asked, gone] = [await edited({ comment: line, text: "Who counted?" }), await edited({ remove: line })];
+    for (const [theirs, now] of [[asked, gone], [gone, asked]] as const)
+      for (const prefer of ["now", "theirs"] as const) {
+        const both = await joined(base, theirs, now, { prefer });
+        const file = await read(both.file);
+        if (!file.ok || file.format !== "deck") throw new Error("unread");
+        expect(file.lines.filter((l) => (l.comments ?? []).length > 0).map((l) => [l.kind, l.comments?.map((c) => c.text)])).toEqual([[line === box ? "box" : "slide", ["Who counted?"]]]);
+        expect(both.clashes.map((c) => [c.stands, c.comments])).toEqual([[now === gone ? "theirs" : "now", ["Who counted?"]]]);
+        expect((await joined(base, theirs, both.file, { prefer })).changes).toEqual([]);
+      }
+  }
 });

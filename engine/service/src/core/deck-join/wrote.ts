@@ -1,5 +1,6 @@
 // Whether one hand wrote words in something, new ones and not only fewer. Such words stand where the other hand took out
 // what they are in, whoever is preferred.
+import type { CommentDiff } from "../deck-compare/comments.ts";
 import { wordsIn, type PieceAt } from "../deck-compare/pair-pieces.ts";
 import type { PieceDiff } from "../deck-compare/pieces.ts";
 import type { SlideDiff } from "../deck-compare/slides.ts";
@@ -15,6 +16,9 @@ export const wroteInPiece = ({ body, table, alt, chart, diagram, b }: PieceDiff)
   (alt && (b.piece.alt ?? "") !== "") ||
   (chart?.figures.length ?? 0) > 0 ||
   diagram !== null;
+
+/** The words of the comments that one hand put in. */
+export const newRemarks = (some: readonly CommentDiff[]): string[] => some.flatMap(({ a, b }) => (a === null && b !== null && b.text.trim() !== "" ? [b.text] : []));
 
 export const wroteOnSlide = ({ sheet, notes }: SlideDiff): boolean =>
   sheet.pieces.some(wroteInPiece) || sheet.added.some(hasWords) || notes === "added" || (notes !== null && typeof notes !== "string" && wroteInBody(notes));

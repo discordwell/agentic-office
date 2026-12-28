@@ -138,6 +138,23 @@ class SheetMerge {
     }
   }
 
+  /** New comments, of theirs on what now took out, and of now on what theirs took out: what they are on stays. */
+  keepFor(remarks: readonly (Remark & { readonly act: Act })[], own: readonly Remark[]): void {
+    this.#remarks = own;
+    const byId = new Map(piecesIn(this.theirs.pieces).map((q) => [q.piece.fileId, q] as const));
+    for (const { on, text, act } of remarks) {
+      const q = byId.get(on[0] ?? -1);
+      const a = q === undefined ? undefined : this.#back.get(pathOf(q));
+      if (q === undefined || a === undefined || this.nowOf(a) !== null) continue;
+      const back = this.#goneWith({ a, b: q });
+      // What now has still of a group stands by itself, and the comment is on the slide.
+      if (piecesIn(back.a.piece.children, back.a).some((x) => this.nowOf(x) !== null)) continue;
+      this.m.clash(act, null, "theirs", [text]);
+      this.#bringBack(back.b);
+    }
+  }
+  #remarks: readonly Remark[] = [];
+
   nowOf(a: PieceAt): PieceAt | null {
     return this.#nowAt.get(pathOf(a)) ?? null;
   }
@@ -321,15 +338,17 @@ class SheetMerge {
     // What now put in a group goes with the group.
     const news = (this.n?.added ?? []).filter((x) => x.path.length > to.path.length && to.path.every((k, at) => x.path[at] === k));
     const did = [p, ...piecesIn(p.piece.children, p)].flatMap((x) => (stays(x) ? [] : (this.own(x) ?? [])));
-    const wrote = news.some(hasWords) || did.some(wroteInPiece);
-    if ((changed || news.length > 0 || wrote) && !this.m.clash(act, this.place(to), wrote ? "now" : null)) return;
+    const inside = new Set([to, ...piecesIn(to.piece.children, to)].map((x) => x.piece.fileId));
+    const remarks = this.#remarks.filter((r) => inside.has(r.on[0] ?? -1)).map((r) => r.text);
+    const wrote = remarks.length > 0 || news.some(hasWords) || did.some(wroteInPiece);
+    if ((changed || news.length > 0 || wrote) && !this.m.clash(act, this.place(to), wrote ? "now" : null, remarks)) return;
     for (const x of [to, ...piecesIn(to.piece.children, to)]) if (!this.#cut.has(x.piece.src.token)) this.gone.add(x.piece.fileId);
     this.#cut.add(to.piece.src.token);
     this.e.cut(outer(this.e.t, to.piece.src.token));
   }
 
   /** What now took out with a piece: the piece, or the outermost group round it that is gone too. */
-  #goneWith({ a, b }: PieceDiff): { readonly a: PieceAt; readonly b: PieceAt } {
+  #goneWith({ a, b }: Pick<PieceDiff, "a" | "b">): { readonly a: PieceAt; readonly b: PieceAt } {
     let [found, at] = [{ a, b }, b.parent];
     for (; at !== null; at = at.parent) {
       const was = this.#back.get(pathOf(at));
@@ -589,8 +608,26 @@ function outer(t: PartEdit["t"], el: number): number {
   return at;
 }
 
-export function mergeSheet(m: Merge, t: SheetDiff, n: SheetDiff | null, base: Sheet, theirs: Sheet, now: Sheet, slide: number | null, key: SlideKey | null): SheetMerged {
+/** A comment that one side put in, by the shapes of its slide it is on: the shape itself first. */
+interface Remark {
+  readonly on: readonly number[];
+  readonly text: string;
+}
+
+export function mergeSheet(
+  m: Merge,
+  t: SheetDiff,
+  n: SheetDiff | null,
+  base: Sheet,
+  theirs: Sheet,
+  now: Sheet,
+  slide: number | null,
+  key: SlideKey | null,
+  remarks: readonly (Remark & { readonly act: Act })[] = [],
+  own: readonly Remark[] = [],
+): SheetMerged {
   const s = new SheetMerge(m, t, n, base, theirs, now, slide, key);
+  s.keepFor(remarks, own);
   s.run();
   return { charts: s.charts, diagrams: s.diagrams, toNow: s.ids, gone: s.gone, came: s.came, paragraphs: s.paragraphs };
 }
