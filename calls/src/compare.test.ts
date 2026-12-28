@@ -94,7 +94,7 @@ test("comments, the paper and a style are told beside the lines", async () => {
   expect(await between(old, gone)).toMatchObject([{ kind: "comment", was: "At nine in June.", now: null, line: await named(gone, "gate") }]);
 
   const turned = edited(gone, "/word/document.xml", (xml) => xml.replace('w:w="11906" w:h="16838"', 'w:w="16838" w:h="11906"'));
-  expect(await between(gone, turned)).toMatchObject([{ kind: "pages", part: "body", line: null, what: "paper 595.3 pt × 841.9 pt → 841.9 pt × 595.3 pt" }]);
+  expect(await between(gone, turned)).toMatchObject([{ kind: "pages", part: "body", line: null, what: "paper 595 × 842 pt → 842 × 595 pt" }]);
   const large = edited(gone, "/word/styles.xml", (xml) => xml.replace(/(w:styleId="Heading1"[^]*?<w:sz w:val=")\d+/u, "$190"));
   expect((await between(gone, large)).map((c) => [c.kind, c.part, c.line, c.now])).toEqual([["style", null, null, "Heading 1: 45 pt"]]);
 });
@@ -110,6 +110,17 @@ test("lines that read alike keep their places when one of them goes", async () =
   const rows = (some: readonly string[]): Uint8Array => word(some.map((l) => para(run(l))).join(""));
   const r = await between(rows(["Yes", "No", "Yes", "No", "Yes"]), rows(["Yes", "No", "No", "Yes"]));
   expect(brief(r)).toEqual([["removed", "Yes", null]]);
+});
+
+test("what a program does to every line when it writes the file anew is a note, and one change made there a change", async () => {
+  const lines = (first: string, rPr = "", props = ""): Uint8Array =>
+    word([first, ...LINES.slice(1)].map((l) => para(`<w:r>${rPr}<w:t>${l}</w:t></w:r>`, { props })).join(""));
+  const now = lines("The loft is swept daily.", '<w:rPr><w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif"/><w:kern w:val="2"/></w:rPr>', '<w:spacing w:before="0" w:after="140"/>');
+  const r = await compare(lines(LINES[0] ?? ""), now);
+  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  expect(brief(r.changes)).toEqual([["text", LINES[0], "[Liberation Serif 11 pt · 7 pt after] The loft is swept daily."]]);
+  expect(r.notes).toMatchObject([{ code: "written_anew", line: null }]);
+  expect(r.notes[0]?.said).toContain("Liberation Serif");
 });
 
 test("a file that is no Word document is refused by name", async () => {

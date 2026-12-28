@@ -134,7 +134,7 @@ export function styleTurns(before: Layout, after: Layout): StyleTurns {
 function styleChanges(before: Layout, after: Layout, styles: StyleTurns): Change[] {
   if (styles.size === 0) return [];
   const used = new Set([before, after].flatMap((l) => viewOf(l.doc).stories.flatMap((s) => s.blocks.flatMap((b) => (b.body.k === "text" ? [b.body.style] : [])))));
-  return [...styles].filter(([name]) => used.has(name)).map(([name, turns]) => ofNoLine("style", null, name, turns));
+  return [...styles].filter(([name, turns]) => turns.length > 0 && used.has(name)).map(([name, turns]) => ofNoLine("style", null, name, turns));
 }
 
 export function changesBeside(before: Layout, after: Layout, pairs: Pairs, styles: StyleTurns): Change[] {

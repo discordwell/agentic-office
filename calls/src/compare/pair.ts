@@ -6,7 +6,7 @@ import type { Unit } from "./units.ts";
 /** What the pairing reads of a line. */
 export type Item = Pick<Unit, "at" | "kind" | "words" | "markup" | "of"> & {
   readonly id: string | null;
-  /** What it read before the tracked changes that only one of the files has; null where it has none, or read nothing. */
+  /** What it read before the tracked changes that only one of the files has, "" for nothing; null where none has any. */
   readonly before: string | null;
 };
 export interface Paired {
@@ -71,6 +71,9 @@ export function heaviest(pairs: readonly (readonly [number, number])[], weight: 
   for (let k = top.k; k >= 0; k = from[k] ?? -1) out.push(pairs[k] as readonly [number, number]);
   return out.reverse();
 }
+
+/** Whether tracked changes put in the whole of a line whose words another file's line is not. */
+const allNew = (x: Item, other: Item): boolean => x.before === "" && x.words !== "" && other.words !== "";
 
 class Pairing {
   readonly of = new Map<number, number>();
@@ -151,7 +154,7 @@ class Pairing {
     by((x) => x.markup || null);
     by((x) => (x.id === null ? null : `${x.id} ${x.words}`));
     by(readsAlone);
-    by((x) => x.before);
+    by((x) => x.before || null);
     // An id alone tells a line whose words changed: but a program can give one to another line.
     by((x) => x.id, (x, y) => this.#alike(x, y) >= ALIKE / 2 || x.words === "" || y.words === "");
     const pairs = [...found].map(([x, y]) => [x.at, y.at] as const).sort((p, q) => p[0] - q[0]);
@@ -202,14 +205,24 @@ class Pairing {
       return;
     }
     this.#byWords(xs, ys);
-    const [restA, restB] = [xs.filter(this.#freeA), ys.filter(this.#freeB)];
-    // As many of one kind left at one place as there were: the same lines, their words written anew.
+    let [i, j] = [0, 0];
+    for (const x of [...xs.filter((o) => !this.#freeA(o)), null]) {
+      const to = x === null ? ys.length : ys.findIndex((y) => y.at === this.of.get(x.at));
+      this.#leftOver(xs.slice(i, x === null ? undefined : xs.indexOf(x)), ys.slice(j, to));
+      [i, j] = [x === null ? xs.length : xs.indexOf(x) + 1, to + 1];
+    }
+  }
+
+  /** As many lines of one kind left at one place as there were are the same lines, their words written anew. */
+  #leftOver(xs: readonly Item[], ys: readonly Item[]): void {
     for (const kind of ["table", "row", "object", "pages", "text"] as const) {
-      const [p, q] = [restA.filter((x) => x.kind === kind), restB.filter((y) => y.kind === kind)];
-      if (p.length !== q.length || (kind === "text" && (p.length !== 1 || (this.#named && p[0]?.id !== q[0]?.id)))) continue;
-      p.forEach((x, k) => {
-        const y = q[k];
-        if (y !== undefined && this.#fits(x, y) && this.#inOrder(xs, x, y)) this.pair(x, y);
+      const [p, q] = [xs.filter((x) => x.kind === kind), ys.filter((y) => y.kind === kind)];
+      const [x, y] = [p[0], q[0]];
+      if (x === undefined || y === undefined || p.length !== q.length) continue;
+      if (kind === "text" && (p.length !== 1 || (this.#named && x.id !== y.id) || allNew(x, y) || allNew(y, x))) continue;
+      p.forEach((a, k) => {
+        const b = q[k];
+        if (b !== undefined && this.#fits(a, b) && this.#inOrder(xs, a, b)) this.pair(a, b);
       });
     }
   }
@@ -232,14 +245,19 @@ class Pairing {
         const [x, y] = [xs[i] as Item, ys[j] as Item];
         const near = Math.abs(j - (i * q) / p) <= reach;
         const s = near && this.#fits(x, y) ? this.#alike(x, y) : 0;
-        const l = s >= ALIKE ? s : 0;
+        // Of two ways to pair as many, the one that leaves a line changed where it stood.
+        const l = s >= ALIKE ? s : near && this.#fits(x, y) ? 0.001 : 0;
         like[i * q + j] = l;
         const skip = Math.max(sums[(i + 1) * w + j] ?? 0, sums[i * w + j + 1] ?? 0);
         sums[i * w + j] = l > 0 ? Math.max(skip, (sums[(i + 1) * w + j + 1] ?? 0) + l) : skip;
       }
     for (let i = 0, j = 0; i < p && j < q;) {
       const s = like[i * q + j] ?? 0;
-      if (s > 0 && sums[i * w + j] === (sums[(i + 1) * w + j + 1] ?? 0) + s) this.pair(xs[i++] as Item, ys[j++] as Item);
+      if (s > 0 && sums[i * w + j] === (sums[(i + 1) * w + j + 1] ?? 0) + s) {
+        if (s >= ALIKE) this.pair(xs[i] as Item, ys[j] as Item);
+        i++;
+        j++;
+      }
       else if (sums[i * w + j] === sums[(i + 1) * w + j]) i++;
       else j++;
     }

@@ -21,10 +21,12 @@ import {
   readBorders,
   readStops,
   stopsOver,
+  styleBorders,
   styleParaProps,
   styleStops,
   tableStyleName,
   textSlot,
+  type Edge,
   type ParaProps,
   type RunProps,
 } from "../styles/index.ts";
@@ -103,7 +105,7 @@ function others(n: Named, pr: number, read: ReadonlySet<string>, names: Readonly
   }
 }
 
-const inkOf = (c: string | undefined): string => (c === undefined || /^(?:auto|000000)$/iu.test(c) ? "auto" : c.toUpperCase());
+const inkOf = (c: string | undefined): string => (c === undefined || /^#?(?:auto|000000)$/iu.test(c) ? "auto" : c.replace("#", "").toUpperCase());
 const VERT = { sup: "superscript", sub: "subscript", base: "on the line" } as const;
 
 /** The look of a run, or of no run in particular: `props` its effective properties, `text` its words, whose scripts have a font each. */
@@ -234,7 +236,7 @@ function valuesOf(props: ParaProps, out: Map<string, string>): void {
   put(out, "right to left", props.bidi === true ? "on" : undefined);
   const edge = borderOf(props);
   if (edge.sides !== "none") out.set("border", edge.color === "AUTO" ? edge.sides : `${edge.sides} in ${edge.color}`);
-  put(out, "shading", props.fill, "none");
+  put(out, "shading", props.fill?.replace("#", ""), "none");
 }
 
 /** A paragraph's own look: its style, its list, and each value it has through them. */
@@ -286,16 +288,35 @@ export function paraLook(at: LookIn, p: WPara): ParaLook {
   return { own, words };
 }
 
-const bordersOf = (n: Named, el: number): string | undefined => (el < 0 ? undefined : JSON.stringify(readBorders(n, el)));
+const drawn = (e: Edge | undefined): string | null =>
+  e === undefined || e.val === "nil" || e.val === "none" ? null : `${e.val} ${String((e.sz ?? 0) / 8)} pt ${inkOf(e.color ?? undefined)}`;
 
-export function cellLook({ story: { named: n } }: LookIn, c: WCell): Look {
+/** The lines round a cell as they are drawn: its own, else its table's, else its table's style's. */
+function edgesOf({ wdoc, story: { named: n } }: LookIn, c: WCell, r: WRow, t: WTable): string {
+  const own = readBorders(n, child(n, child(n, c.at, "w:tcPr"), "w:tcBorders"));
+  const table = { ...styleBorders(wdoc.sheet, t.styleId), ...readBorders(n, child(n, child(n, t.at, "w:tblPr"), "w:tblBorders")) };
+  const [row, col] = [t.rows.indexOf(r), r.cells.indexOf(c)];
+  const of: readonly (readonly ["top" | "left" | "bottom" | "right", boolean, "insideH" | "insideV"])[] = [
+    ["top", row === 0, "insideH"],
+    ["left", col === 0, "insideV"],
+    ["bottom", row === t.rows.length - 1, "insideH"],
+    ["right", col === r.cells.length - 1, "insideV"],
+  ];
+  return of.flatMap(([side, outer, inside]) => {
+    const line = drawn(own[side] ?? table[outer ? side : inside]);
+    return line === null ? [] : [`${side} ${line}`];
+  }).join(", ");
+}
+
+export function cellLook(at: LookIn, c: WCell, r: WRow, t: WTable): Look {
+  const n = at.story.named;
   const out = new Map<string, string>();
   put(out, "shading", cellFill(n, c.at), "none");
   if (c.span > 1) out.set("columns covered", String(c.span));
   if (c.vmerge !== null) out.set("joined downwards", c.vmerge === "restart" ? "begins" : "goes on");
+  put(out, "lines", edgesOf(at, c, r, t));
   const pr = child(n, c.at, "w:tcPr");
   if (pr >= 0) {
-    put(out, "~border", bordersOf(n, child(n, pr, "w:tcBorders")));
     put(out, "vertical alignment", attr(n, child(n, pr, "w:vAlign"), "w", "val"), "top");
     put(out, "text direction", attr(n, child(n, pr, "w:textDirection"), "w", "val"), "lrTb");
   }
@@ -317,11 +338,10 @@ export function tableLook({ wdoc, story: { named: n } }: LookIn, t: WTable): Loo
   if (widths.length > 0) out.set("column widths", widths.map((w) => String(Math.round(w / 20))).join(", "));
   const pr = child(n, t.at, "w:tblPr");
   if (pr >= 0) {
-    put(out, "~border", bordersOf(n, child(n, pr, "w:tblBorders")));
     put(out, "alignment", attr(n, child(n, pr, "w:jc"), "w", "val"), "left");
     const ind = attr(n, child(n, pr, "w:tblInd"), "w", "w");
     if (ind !== undefined) put(out, "indent", pt(Number(ind)), "0 pt");
-    put(out, "columns", attr(n, child(n, pr, "w:tblLayout"), "w", "type") === "fixed" ? "fixed" : undefined);
+    put(out, "fixed columns", attr(n, child(n, pr, "w:tblLayout"), "w", "type") === "fixed" ? "on" : undefined);
     if (child(n, pr, "w:tblpPr") >= 0) out.set("floating", "on");
   }
   return out;
@@ -331,15 +351,19 @@ export function tableLook({ wdoc, story: { named: n } }: LookIn, t: WTable): Loo
 export function pagesLook({ story: { named: n } }: LookIn, sect: number): Look {
   const out = new Map<string, string>();
   const s = setupOf(n, sect);
-  out.set("paper", `${pt(s.width)} × ${pt(s.height)}`);
-  for (const side of ["top", "right", "bottom", "left"] as const) out.set(`${side} margin`, pt(s.margins[side]));
+  const points = (twips: number): string => String(Math.round(twips / 20));
+  out.set("paper", `${points(s.width)} × ${points(s.height)} pt`);
+  for (const side of ["top", "right", "bottom", "left"] as const) out.set(`${side} margin`, `${points(s.margins[side])} pt`);
   put(out, "columns", String(s.columns), "1");
   put(out, "starts", s.start, "nextPage");
-  for (const [name, el] of [["page numbers", "w:pgNumType"], ["line numbers", "w:lnNumType"], ["page border", "w:pgBorders"]] as const) {
+  const numbers = child(n, sect, "w:pgNumType");
+  put(out, "page numbers", attr(n, numbers, "w", "fmt"), "decimal");
+  put(out, "page numbers from", attr(n, numbers, "w", "start"));
+  for (const [name, el] of [["line numbers", "w:lnNumType"], ["page border", "w:pgBorders"]] as const) {
     const at = child(n, sect, el);
     if (at >= 0) put(out, `~${name}`, canonical(n, at), `<${el} ></>`);
   }
-  put(out, "first page of its own", child(n, sect, "w:titlePg") >= 0 ? "on" : undefined);
+  put(out, "first page of its own", s.firstPage ? "on" : undefined);
   return out;
 }
 

@@ -31,8 +31,12 @@ export interface Unit {
   readonly blocks: readonly ViewBlock[];
 }
 
-/** A note's number follows from the notes before it. */
+/** A note's number follows from the notes before it, and what some fields show from when and where they are shown. */
 const NOTE = /⟦(fn|en) \d+⟧/gu;
+const FIELD = /⟦field ([A-Z]+)[^":⟧]*(?:"[^"]*"[^":⟧]*)*?(: "[^⟧]*")?⟧/gu;
+const SHOWN_ANEW = /^(?:PAGE|NUMPAGES|SECTIONPAGES|SECTION|DATE|TIME|FILENAME|PRINTDATE|SAVEDATE|NUMWORDS|NUMCHARS)$/u;
+/** A picture's name is its program's. */
+const PICTURE = /⟦((?:floating )?picture) "[^"⟧]*"/gu;
 const KIND: Readonly<Partial<Record<Laid["kind"], UnitKind>>> = { table: "table", row: "row", opaque: "object", section_mark: "pages" };
 /** Between a row's cells, and between a cell's paragraphs: signs no words hold. */
 const CELL = "\u0001";
@@ -46,7 +50,12 @@ function wordsOf(kind: UnitKind, blocks: readonly ViewBlock[]): string {
     else if (b.body.k === "opaque")
       out += `${kind === "object" ? "" : PARA}${b.body.description}${PARA}${b.body.alt ?? ""}${PARA}${(b.body.words ?? b.body.held?.map((h) => h.text) ?? []).join(PARA)}`;
   }
-  return out.replace(NOTE, "⟦$1⟧");
+  if (!out.includes("⟦") && !out.includes("\t")) return out;
+  return out
+    .replace(NOTE, "⟦$1⟧")
+    .replace(FIELD, (_, name: string, shown: string | undefined) => `⟦${name}${SHOWN_ANEW.test(name) ? "" : (shown ?? "")}⟧`)
+    .replace(PICTURE, "⟦$1")
+    .replace(/\t/gu, "⇥");
 }
 
 /** The units of one part of the document, a table's after it. */
@@ -115,7 +124,7 @@ export function lookOf({ doc }: Layout, u: Unit): UnitLook {
     for (const { source: s, body } of u.blocks) {
       if (s.k === "p") paras.push(paraLook(at, s.para));
       else if (s.k === "tbl") own.push(tableLook(at, s.table));
-      else if (s.k === "row") own.push(s.cell === undefined ? rowLook(s.row) : cellLook(at, s.cell));
+      else if (s.k === "row") own.push(s.cell === undefined ? rowLook(s.row) : cellLook(at, s.cell, s.row, s.table));
       else if (s.k === "object") paras.push(paraLook(at, { ...s.para, pieces: [s.piece] }));
       else if (s.k === "sect") own.push(pagesLook(at, s.para.sect));
       else if (body.k === "opaque") for (const h of body.held ?? []) paras.push(paraLook(at, h.para));
