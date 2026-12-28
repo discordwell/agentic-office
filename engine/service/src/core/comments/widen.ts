@@ -1,9 +1,10 @@
-// A thread whose range holds struck words alone is one Word does not show (visible.ts). A write that strikes the last
-// living word of a range, or that adds a comment or a reply to a range that has none, lets the range reach one living
-// word more: the last before it in its paragraph, else the first after it there, else the first of the paragraphs that
-// follow. The first comment and its replies keep one range. A range somebody else left so, and that nobody answers now,
-// stays as it is, and so does one on words a pending move took: it goes with them when the move is accepted. The marks
-// never go inside an insertion, whose rejection would take the comment along: this write's own is split round them.
+// A thread whose range holds struck words alone is one Word does not show (visible.ts). A write that adds a comment or a
+// reply to such a range lets it reach one living word more: the last before it in its paragraph, else the first after it
+// there, else the first of the paragraphs that follow. The first comment and its replies keep one range. A range that
+// nobody answers now stays as it is, whoever struck its words: an edit moves nobody's marks, so that its rejection gives
+// back the comment on the words it was on. So does one on words a pending move took: it goes with them when the move is
+// accepted. The marks never go inside an insertion, whose rejection would take the comment along: this write's own is
+// split round them.
 import type { ApplyContext, OpenDocument } from "@agentic-office/contracts";
 import { ownStamp, type PartName, type TurnStamp } from "@agentic-office/types";
 import { replaceParts } from "../opc/index.ts";
@@ -130,8 +131,8 @@ function marksOf(n: Named, ids: ReadonlySet<string>): { readonly starts: number[
   return out;
 }
 
-/** The splices that widen the range of the thread `ids` in story `n`, in its paragraph where it `stays`; none where no living word can be reached. */
-function widened(n: Named, ids: ReadonlySet<string>, stays: boolean, by: Writing): XmlSplice[] {
+/** The splices that widen the range of the thread `ids` in story `n`; none where no living word can be reached. */
+function widened(n: Named, ids: ReadonlySet<string>, by: Writing): XmlSplice[] {
   const { starts, ends, refs } = marksOf(n, ids);
   const [first, last] = [Math.min(...starts), Math.max(...ends)];
   if (starts.length === 0 || ends.length === 0 || last < first) return [];
@@ -139,7 +140,7 @@ function widened(n: Named, ids: ReadonlySet<string>, stays: boolean, by: Writing
   const living = livingWords(n).filter((l) => above(n, l.from, "w:txbxContent") === box);
   const before = living.findLast((l) => l.to < first && above(n, l.from, "w:p") === home);
   const at = before ?? living.find((l) => l.from > last);
-  if (at === undefined || (stays && above(n, at.from, "w:p") !== home)) return [];
+  if (at === undefined) return [];
   // A reference stands after its range's end, as Word writes it.
   const cuts = (before === undefined ? [...ends, ...refs] : starts).map((i): XmlSplice => ({ ...elementRange(n.t, i), text: "" }));
   return [...cuts, placed(n, at, cuts.map((c) => n.t.source.slice(c.from, c.to)).join(""), before === undefined, by)];
@@ -149,20 +150,19 @@ function widened(n: Named, ids: ReadonlySet<string>, stays: boolean, by: Writing
 const ranged = (doc: WDoc): Set<string> =>
   new Set(doc.stories.flatMap(({ named: n }) => n.name.flatMap((name, i) => (name === "w:commentRangeStart" ? [attr(n, i, "w", "id") ?? ""] : []))));
 
-/** The threads of `now`, each by its w:ids, that the write from `was` hid from Word's reader, or answered and left hidden. */
+/** The threads of `now`, each by its w:ids, that Word's reader does not see and the write from `was` began or answered. */
 function hidden(was: WDoc, now: WDoc): Set<string>[] {
-  const [before, after] = [struckRanges(was), struckRanges(now)];
-  const alone = new Set([...after].flatMap(([id, s]) => (s.kept === null && !s.moved ? [id] : [])));
+  const alone = new Set([...struckRanges(now)].flatMap(([id, s]) => (s.kept === null && !s.moved ? [id] : [])));
   if (alone.size === 0) return [];
-  const [had, has] = [ranged(was), ranged(now)];
+  const has = ranged(now);
   return [...Map.groupBy(now.comments.keys(), (id) => rootOf(now, id)).values()]
     .map((ids) => ids.filter((id) => has.has(id)))
     .filter((ids) => ids.length > 0 && ids.every((id) => alone.has(id)))
-    .filter((ids) => ids.some((id) => !was.comments.has(id) || (had.has(id) && before.get(id)?.kept !== null)))
+    .filter((ids) => ids.some((id) => !was.comments.has(id)))
     .map((ids) => new Set(ids));
 }
 
-/** `doc`, written from `base`, with the range of each thread that the write hid from Word's reader widened, and the parts that changes. */
+/** `doc`, written from `base`, with the range of each thread widened that the write began or answered on struck words alone, and the parts that changes. */
 export function rangesShown(base: OpenDocument, doc: OpenDocument, ctx: ApplyContext): { readonly doc: OpenDocument; readonly parts: PartName[] } {
   const now = readDocument(doc);
   const threads = now.comments.size === 0 ? [] : hidden(readDocument(base), now);
@@ -174,7 +174,7 @@ export function rangesShown(base: OpenDocument, doc: OpenDocument, ctx: ApplyCon
   // One thread after the other: two may reach for one word, whose run the first one cuts.
   for (const thread of threads)
     for (const { part, named: n } of readDocument(out).stories) {
-      const splices = widened(n, thread, ctx.policy.rangesStay === true, by);
+      const splices = widened(n, thread, by);
       const r = splices.length === 0 ? null : replaceParts(out, [{ part, text: spliceXml(n.t.source, splices) }]);
       if (r?.ok !== true) continue;
       out = r.doc;
