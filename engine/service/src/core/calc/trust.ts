@@ -5,6 +5,7 @@ import {
   CALC_DEADLINES,
   TRUST_ORDER,
   type CalcOutcome,
+  type EngineValue,
   type Calculator,
   type OpenDocument,
   type Trust,
@@ -101,14 +102,21 @@ export const askedAt =
   async (cells) => {
     const there = new Map(cells.map((at) => [keyOf(at), was(at)] as const));
     const of = await ask([...there.values()].filter((at) => at !== null));
-    return (at) => {
+    const from = <T>(say: ((at: CellAt) => T | undefined) | undefined) => (at: CellAt): T | undefined => {
       const old = there.get(keyOf(at)) ?? null;
-      return old === null ? undefined : of(old);
+      return old === null ? undefined : say?.(old);
     };
+    return Object.assign(from(of), { engine: from(of.engine) });
   };
 
-/** Says the trust of formula cells once it has worked out what it takes; undefined for a formula the base does not hold. */
-export type TrustAsk = (cells: readonly CellAt[]) => Promise<(at: CellAt) => Trust | undefined>;
+/** The trust of a formula cell; undefined for one the base does not hold. */
+export interface Trusted {
+  (at: CellAt): Trust | undefined;
+  /** What the engine makes of it in the base, where it was worked out. */
+  readonly engine?: (at: CellAt) => EngineValue | undefined;
+}
+/** Says the trust of formula cells once it has worked out what it takes. */
+export type TrustAsk = (cells: readonly CellAt[]) => Promise<Trusted>;
 
 /**
  * The trust of the formulas of `model` that are asked for, each worked out once, from the values the file stores for
@@ -116,6 +124,7 @@ export type TrustAsk = (cells: readonly CellAt[]) => Promise<(at: CellAt) => Tru
  */
 export function trustWhenAsked(doc: OpenDocument, model: WorkbookModel, calculator: Calculator, deadlineMs: () => number, whose: Whose = AMERICAN): TrustAsk {
   const known = new Map<string, Trust>();
+  const values = new Map<string, EngineValue>();
   const book = bookFacts(model, whose);
   return async (cells) => {
     const asked = cells.filter((at) => !known.has(keyOf(at)));
@@ -129,9 +138,11 @@ export function trustWhenAsked(doc: OpenDocument, model: WorkbookModel, calculat
     });
     if (fresh.length > 0) {
       const part = partOfBook(model, fresh).model;
-      for (const [key, t] of trustMap(part, await evaluateBook(calculator, doc, part, deadlineMs(), whose), whose)) if (!known.has(key)) known.set(key, t);
+      const worked = await evaluateBook(calculator, doc, part, deadlineMs(), whose);
+      for (const [key, t] of trustMap(part, worked, whose)) if (!known.has(key)) known.set(key, t);
+      if (worked.outcome.ok) for (const [key, v] of worked.outcome.values) if (!values.has(key)) values.set(key, v);
     }
-    return (at) => known.get(keyOf(at));
+    return Object.assign((at: CellAt) => known.get(keyOf(at)), { engine: (at: CellAt) => values.get(keyOf(at)) });
   };
 }
 

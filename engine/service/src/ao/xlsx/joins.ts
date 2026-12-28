@@ -68,6 +68,15 @@ function columnRuns(r: Region): [number, number][] {
   return runs;
 }
 
+/** The last row of the list in these columns of a region: one that ends above another beside it, filled to its own end. */
+function ownEnd(was: SheetModel, r: Region, [a, z]: readonly [number, number], asked: boolean): number {
+  const filled = (row: number): boolean => was.cells.row(row).some((c) => c.at.col >= a && c.at.col <= z && isFilled(c));
+  let end = r.data.last;
+  while (end > r.data.first && !filled(end)) end--;
+  for (let row = r.data.first; row < end && !asked; row++) if (!filled(row)) return r.data.last;
+  return end;
+}
+
 /** The rows a save writes cells of, each with its columns, where it leaves them: every one, and those that held nothing. */
 interface Rows {
   readonly written: ReadonlyMap<number, readonly number[]>;
@@ -98,12 +107,13 @@ function listsOf(was: SheetModel, before: WorkbookModel, { written }: Rows, move
   return regionsOf(was, before).flatMap((r): List[] => {
     const table = r.source === "excel_table";
     if (r.source === "form" || (r.confidence === "low" && !table && !asked && !isCounted(before, r))) return [];
-    const [first, last] = [edge(r.data.first, r.data.last, moves), edge(r.data.last, r.data.first, moves)];
-    if (first === null || last === null) return [];
-    let bottom = last;
-    while (inserted(bottom + 1)) bottom++;
-    const near = [...written].filter(([row]) => row > bottom && row <= bottom + NEAR).flatMap(([, cols]) => cols);
     return columnRuns(r).flatMap(([a, z]): List[] => {
+      const end = table ? r.data.last : ownEnd(was, r, [a, z], asked);
+      const [first, last] = [edge(r.data.first, end, moves), edge(end, r.data.first, moves)];
+      if (first === null || last === null) return [];
+      let bottom = last;
+      while (inserted(bottom + 1)) bottom++;
+      const near = [...written].filter(([row]) => row > bottom && row <= bottom + NEAR).flatMap(([, cols]) => cols);
       const [left, right] = [mapped(a, "cols", moves), mapped(z, "cols", moves)];
       if (left === null || right === null || !near.some((c) => c >= left && c <= right)) return [];
       const at = (row: number | null): number | null => (row === null ? null : mapped(row, "rows", moves));

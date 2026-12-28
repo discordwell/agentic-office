@@ -33,6 +33,8 @@ export interface SheetGiven {
   readonly before?: string;
   readonly after?: string;
   readonly state?: "hidden";
+  /** The height of each row as somebody set it by hand, in points. */
+  readonly height?: number;
   /** A pivot table drawn on this sheet, which counts the cells of another; `fields` are their headings. */
   readonly pivot?: { readonly name: string; readonly at: string; readonly sheet: string; readonly counts: string; readonly fields: readonly string[] };
   /** A table over these cells, whose first row is its headings. */
@@ -65,7 +67,7 @@ export function book(sheets: readonly SheetGiven[], names = ""): Uint8Array {
   const put = (part: string, text: string): void => void edits.push({ part: part as PartName, text: `${XML_DECLARATION}${text}` });
   const types: string[] = [];
   for (const [k, s] of sheets.entries()) {
-    const rows = s.rows.map((r, y) => `<row r="${y + 1}">${r.map((g, x) => cell(g, `${columnLetters(x + 1)}${y + 1}`)).join("")}</row>`).join("");
+    const rows = s.rows.map((r, y) => `<row r="${y + 1}"${s.height === undefined ? "" : ` ht="${s.height}" customHeight="1"`}>${r.map((g, x) => cell(g, `${columnLetters(x + 1)}${y + 1}`)).join("")}</row>`).join("");
     const parts = s.table === undefined ? "" : '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>';
     put(`/xl/worksheets/sheet${k + 1}.xml`, `<worksheet ${NS}>${s.before ?? ""}<sheetData>${rows}</sheetData>${s.after ?? ""}${parts}</worksheet>`);
     types.push(`<Override PartName="/xl/worksheets/sheet${k + 1}.xml" ContentType="${TYPE}.worksheet+xml"/>`);

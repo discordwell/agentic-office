@@ -12,7 +12,7 @@ import { quoteSheet, type Area, type PartName } from "@agentic-office/types";
 import type { SheetModel } from "../sml/index.ts";
 import { childElements, type XmlSplice, type XmlTokens } from "../xml/index.ts";
 import { shownFormula, type CellPos } from "../formula/index.ts";
-import { shiftRuleFormula, siteOf, type FormulaShift } from "./formulas.ts";
+import { atNewStart, shiftRuleFormula, siteOf, type FormulaShift } from "./formulas.ts";
 import { changedName, namesSheet, readsUnnamed, tableSheets, tabFormula } from "./parts/sheet-change.ts";
 import { formulaUnparsed, threeD } from "./refusals.ts";
 import {
@@ -116,12 +116,12 @@ function shiftedRule(
   p: RulePass,
   f: RuleFormula,
   anchor: CellPos,
-  areas: readonly Area[],
+  areas: readonly [Area, ...Area[]],
 ): FormulaShift {
   const site = siteOf(p.book.model, p.sheet.key);
   return "kind" in p.c
     ? tabFormula(f.text, site, p.c, tableSheets(p.book.model))
-    : shiftRuleFormula(f.text, anchor, areas, site, p.c);
+    : (atNewStart(f.text, anchor, areas[0], site, p.c) ?? shiftRuleFormula(f.text, anchor, areas, site, p.c));
 }
 
 /** One rule's formulas, each through the anchored rule, or the refusal of one it cannot move. */
@@ -131,12 +131,12 @@ function formulas(
   areas: readonly Area[],
   sqref: string,
 ): RefusalReason | null {
-  const first = areas[0];
+  const [first, ...more] = areas;
   if (first === undefined) return null;
   const anchor = { row: first.top, col: first.left };
   const at = `${quoteSheet(p.sheet.name)}!${sqref}`;
   for (const f of fs) {
-    const r = shiftedRule(p, f, anchor, areas);
+    const r = shiftedRule(p, f, anchor, [first, ...more]);
     if (!r.ok) {
       const refused = unshifted(p, r.why, f.text, at);
       if (refused !== null) return refused;

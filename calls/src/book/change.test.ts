@@ -371,3 +371,54 @@ test("formulas that a script left with no value are named, and worked out where 
   const all = await changed(file, [{ cell: "Loft!A1", value: 5 }], { onlyAsked: false });
   expect([await valuesOf(all.file), all.notes]).toMatchObject([{ "Loft!B1": 10, "Loft!B2": 4, "Loft!B3": 14 }, []]);
 });
+
+test("a formula reads a name that stands for a formula or a number, and keeps its value where nothing it reads changed", async () => {
+  const names = '<definedName name="All">SUM(Fees!$A$1:$A$3)</definedName><definedName name="Rate">1.5</definedName><definedName name="Half">All/2</definedName><definedName name="Left">Fees!A1</definedName>';
+  const file = book([{ name: "Fees", rows: [[10, { f: "All", v: 60 }, { f: "A1*Rate", v: 15 }], [20, { f: "Half+1", v: 31 }], [30, { f: "Rate*2", v: 3 }], [7, { f: "Left", v: 7 }]] }], names);
+  const r = await changed(file, [{ cell: "Fees!A2", value: 40 }]);
+  expect(r.changes.map((c) => [c.cells, c.holds[0]?.value, c.empty])).toEqual([["B1", 80, undefined], ["A2", 40, undefined], ["B2", 41, undefined]]);
+  expect(await valuesOf(r.file)).toMatchObject({ "Fees!C1": 15, "Fees!B3": 3, "Fees!B4": 7 });
+  expect(await valuesOf((await changed(file, [{ cell: "Fees!A1", value: 20 }])).file)).toMatchObject({ "Fees!B1": 70, "Fees!C1": 30, "Fees!B2": 36 });
+});
+
+test("a formula over cells whose address it makes is worked out, and keeps its value where the change is elsewhere", async () => {
+  const fees = (f: string, v: number): Uint8Array => book([{ name: "Fees", rows: [[1, 10, { f, v }], [2, 20], [3, 30], ["x", 5]] }]);
+  const sum = fees('SUM(INDIRECT("B1:B"&A3))', 60);
+  expect((await changed(sum, [{ cell: "Fees!A4", value: "y" }])).changes.map((c) => c.cells)).toEqual(["A4"]);
+  expect((await valuesOf((await changed(sum, [{ cell: "Fees!B2", value: 21 }])).file))["Fees!C1"]).toBe(61);
+  // Its value is the other program's, which ao does not come to: it stays, as nothing the formula reads changed.
+  const elsewhere = await changed(fees('INDIRECT("[quay.xlsx]Fees!A1")', 9), [{ cell: "Fees!A4", value: "y" }]);
+  expect([elsewhere.changes.length, (await valuesOf(elsewhere.file))["Fees!C1"]]).toEqual([1, 9]);
+});
+
+test("a sum over the same cell of several sheets is worked out", async () => {
+  const month = (name: string, fee: number): SheetGiven => ({ name, rows: [["Fee", fee]] });
+  const file = book([month("Jan", 1), month("It's Feb", 2), month("Mar", 3), { name: "Year", rows: [[{ f: "SUM(Jan:Mar!B1)", v: 6 }, { f: "ROUND(AVERAGE('Jan:Mar'!B1),1)", v: 2 }]] }]);
+  const r = await changed(file, [{ cell: "'It''s Feb'!B1", value: 20 }]);
+  expect(await valuesOf(r.file)).toMatchObject({ "Year!A1": 24, "Year!B1": 8 });
+});
+
+test("a new row has the height that was set by hand for the row above it", async () => {
+  const tall = book([{ ...HIRES, height: 30 }]);
+  const rows = [["Skiff", { date: "2027-04-05" }, 8]];
+  for (const edit of [{ after: "Hires!3:3", rows }, { into: "Hires", rows }] satisfies BookEdit[]) {
+    const sheet = partsOf((await changed(tall, [edit])).file).get("/xl/worksheets/sheet1.xml") ?? "";
+    expect(sheet.match(/<row [^>]*ht="30"[^>]*>/g)).toHaveLength(6);
+  }
+});
+
+test("a row right under the headings joins the colour rule over the list, which goes on colouring each row by its own cells", async () => {
+  const rule = (f: string): string => `<conditionalFormatting sqref="A2:B4"><cfRule type="expression" priority="1"><formula>${f}</formula></cfRule></conditionalFormatting>`;
+  const ruled = async (f: string): Promise<string | undefined> => {
+    const file = book([{ name: "Fees", rows: [["Boat", "Fee"], ["Gig", 120], ["Punt", 340], ["Skiff", 95], [], [null, null, null, 300]], after: rule(f) }]);
+    const sheet = partsOf((await changed(file, [{ after: "Fees!1:1", rows: [["Dory", 100]] }])).file).get("/xl/worksheets/sheet1.xml");
+    return /<conditionalFormatting sqref="A2:B5">.*?<formula>(.*?)<\/formula>/.exec(sheet ?? "")?.[1];
+  };
+  expect([await ruled("$B2&gt;$D$6"), await ruled("$B2=$B1"), await ruled("SUM($B$2:$B$4)&gt;$B2")]).toEqual(["$B2&gt;$D$7", "$B2=$B1", "SUM($B$2:$B$5)&gt;$B2"]);
+});
+
+test("a row put under the shorter of two lists that stand side by side is counted by the total under it", async () => {
+  const file = book([{ name: "Fees", rows: [["Boat", "Fee", null, "Who", "Days"], ["Gig", 40, null, "Ann", 8], ["Punt", 15, null, "Ben", 6], ["Skiff", 300, null, "Cleo", 7], [null, null, null, "Dan", 5], [null, null, null, "Eve", 4], [], ["All", { f: "SUM(B2:B4)", v: 355 }, null, "All", { f: "SUM(E2:E6)", v: 30 }]] }]);
+  const r = await changed(file, [{ into: "Fees!A1:B4", rows: [["Dory", 10]] }]);
+  expect(r.changes.map((c) => c.now)).toEqual(["A5: Dory", "B5: 10", "B8: =SUM(B2:B5) → 365"]);
+});

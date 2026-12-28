@@ -8,6 +8,7 @@ import {
   shiftAnchored,
   shiftTokens,
   tokenizeFormula,
+  translateFormula,
   type CellPos,
   type Corner,
   type FormulaSite,
@@ -16,7 +17,7 @@ import {
   type Target,
 } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
-import { grownBy, growsIn, type Change } from "./span.ts";
+import { grownBy, growsIn, shiftArea, type Change } from "./span.ts";
 
 export type FormulaShift =
   | {
@@ -151,6 +152,26 @@ export function shiftStored(stored: string, site: FormulaSite, c: Change): Formu
     c,
     s.broken.map((b) => b.text),
   );
+}
+
+/**
+ * A rule's formula where lines put in right at the start of its first range join it: the range begins at a new cell, for
+ * which the formula says what it said for the first cell before, so what it names by its distance keeps that distance.
+ * Null where the range does not grow there.
+ */
+export function atNewStart(stored: string, anchor: CellPos, first: Area, site: FormulaSite, c: Change): FormulaShift | null {
+  if (c.sheet !== site.host || c.delta <= 0) return null;
+  const rows = c.axis === "row";
+  const now = shiftArea(first, c);
+  if (now === null || c.at !== (rows ? first.top : first.left) || now.top !== first.top || now.left !== first.left) return null;
+  // Its last cell is the one whose references all lie where the new lines move them.
+  const last = { row: rows ? first.bottom : anchor.row, col: rows ? anchor.col : first.right };
+  const there = translateFormula(stored, anchor, last);
+  const moved = there === null || there.offGrid > 0 ? null : tokenizeFormula(there.text);
+  const s = moved?.ok === true ? shiftTokens(moved.tokens, site, c) : null;
+  if (s?.ok !== true || s.broken.length > 0) return null;
+  const back = translateFormula(s.text, { row: last.row + (rows ? c.delta : 0), col: last.col + (rows ? 0 : c.delta) }, anchor);
+  return back === null ? null : finished(stored, back.offGrid > 0 ? stored : back.text, site, c, []);
 }
 
 /** A rule's formula, written for `anchor`, the top-left cell of `ranges` on the site's sheet, after the change. */

@@ -19,7 +19,8 @@ export interface PartOfBook {
 const FEW = 64;
 const TOTALS: ReadonlySet<string> = new Set(["SUBTOTAL", "AGGREGATE"]);
 /** Functions that answer by whether a cell holds a formula, by its text, or by all it lays out, as C2# does. */
-const SEES_FORMULAS: ReadonlySet<string> = new Set(["ANCHORARRAY", "ISFORMULA", "FORMULATEXT", "CELL"]);
+const SEES_FORMULAS: ReadonlySet<string> = new Set(["ISFORMULA", "FORMULATEXT", "CELL"]);
+const SPILLED = /\bANCHORARRAY\s*\(/iu;
 
 const areaCells = (a: Area): number => (a.bottom - a.top + 1) * (a.right - a.left + 1);
 const meets = (a: Area, b: Area): boolean => a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
@@ -131,7 +132,7 @@ class Cut {
     }
     if (this.#opaque.has(keyOf(c.at))) this.#whole = true;
     const totals = f.functions.some((x) => TOTALS.has(x));
-    const all = f.functions.some((x) => SEES_FORMULAS.has(x));
+    const all = f.functions.some((x) => SEES_FORMULAS.has(x)) || SPILLED.test(f.stored);
     for (const r of graphOf(this.#model).precedents(c.at)) {
       const grew = this.#on(r.sheet).add(r);
       if (totals || all) this.#formulasIn(r, all ? formulaCells(this.#model) : this.#totals);

@@ -7,7 +7,7 @@ import type { PartEdit } from "../opc/index.ts";
 import type { SheetOpsContext, SheetDraft, SheetOpsOutcome } from "../sheet-ops/index.ts";
 import type { CellWrite, LineWrite, PlanContext } from "../sheet-ops/context.ts";
 import { StringTable, StyleWriter, writeCells, type CellChange } from "../sheet-write/index.ts";
-import { lineLooksEdits } from "../sheet-write/line-looks.ts";
+import { lineLooksEdits, type RowHeightGiven } from "../sheet-write/line-looks.ts";
 import { regionsOf } from "../regions/index.ts";
 import type { Region, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { aroundOf, type Between } from "./between.ts";
@@ -274,6 +274,17 @@ function lineLooks(
   });
 }
 
+/** The height set by hand of the row whose look each new row takes, as a row Excel puts in has it. */
+function rowHeightsOf(model: WorkbookModel, blocks: readonly Block[]): RowHeightGiven[] {
+  return blocks.flatMap((b): RowHeightGiven[] => {
+    const sheet = model.sheets.find((s) => s.key === b.insert.sheet);
+    const like = b.insert.axis === "rows" && b.looks !== null && sheet?.heightsByHand.has(b.looks) === true ? sheet.rows.get(b.looks) : undefined;
+    if (sheet === undefined || like?.size == null || like.hidden) return [];
+    const height = like.size;
+    return Array.from({ length: b.last - b.first + 1 }, (_, k) => ({ sheet: sheet.key, row: b.first + k, height }));
+  });
+}
+
 /**
  * Phase 5's writes: the new lines' styles and fills, their whole-line looks, then the payload planned on the draft
  * that holds them, so a value typed in a new line's empty cell takes the line's look. `again`: the cells that get
@@ -297,7 +308,7 @@ export function phase5(
   );
   if ("code" in first.book) return refused(first.book, null);
   const { doc, model } = first.book;
-  const looks = lineLooksEdits(doc, model, lines);
+  const looks = lineLooksEdits(doc, model, lines, rowHeightsOf(book.model, blocks));
   const lined = written(first.book, looks, "new_line_looks");
   if ("code" in lined) return refused(lined, null);
   const pc: PlanContext = {

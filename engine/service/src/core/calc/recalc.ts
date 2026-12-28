@@ -21,7 +21,7 @@ import { partOfBook } from "./part-of-book.ts";
 import { evaluateBook } from "./readings.ts";
 import type { Whose } from "./region.ts";
 import { calcFlagEdit, valueEdits } from "./splice.ts";
-import { membersOf, type TrustAsk } from "./trust.ts";
+import { membersOf, type TrustAsk, type Trusted } from "./trust.ts";
 
 export interface BatchInput {
   /** The draft after the batch's operations, before any value is written. */
@@ -99,7 +99,9 @@ function untrusted(t: Trust, facts: ReturnType<typeof formulaFacts>): ValueDecis
 
 interface Context {
   readonly input: BatchInput;
-  readonly trustAt: (at: CellAt) => Trust | undefined;
+  readonly trustAt: Trusted;
+  /** The cells the batch reaches by what they read: any other of the affected ones only may read a changed cell. */
+  readonly reached: ReadonlySet<string>;
   readonly book: BookFacts;
   readonly outcome: Extract<CalcOutcome, { ok: true }>;
   readonly circular: ReadonlySet<string>;
@@ -135,6 +137,9 @@ function formulaDecision(x: Context, c: CellModel): ValueDecision | "keep" {
     if (facts?.risky != null) return untrusted("risky_feature", facts) ?? "keep";
     return fromEngine(x, c, facts?.environment === true);
   }
+  // One whose cells no text of it says, and that the engine makes of what it made before, was not reached.
+  const [was, now] = [x.trustAt.engine?.(c.at), x.outcome.values.get(key)];
+  if (base === "disagrees" && !x.reached.has(key) && was !== undefined && now !== undefined && JSON.stringify(was) === JSON.stringify(now)) return "keep";
   return untrusted(base, facts) ?? fromEngine(x, c, base === "volatile_env");
 }
 
@@ -334,6 +339,7 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
   const x: Context = {
     input,
     trustAt,
+    reached: new Set(graph.closure(seeds).map(keyOf)),
     book: bookFacts(input.model, input.whose),
     outcome,
     circular: new Set(outcome.circular),

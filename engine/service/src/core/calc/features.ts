@@ -20,6 +20,7 @@ import { sheetNamesOf } from "./affected.ts";
 import { lookupWorkedOut, rangeFromIf, type Wide } from "./array-args.ts";
 import { chooses, cutsOf, placed, writtenOver, type Cut, type FormCut } from "./branches.ts";
 import { AMERICAN, writesApart, type Whose } from "./region.ts";
+import { spelled } from "./spelled-names.ts";
 import { dateCode, workedOut } from "./text-round.ts";
 
 /** What the formula says; a branch in `cuts` says nothing, as the engine is handed the formula without it. */
@@ -392,7 +393,8 @@ function formFacts(f: FormulaInfo, c: CellModel, book: BookFacts): FormFacts {
   return facts;
 }
 
-export function formulaFacts(c: CellModel, book: BookFacts): FormulaFacts | null {
+export function formulaFacts(given: CellModel, book: BookFacts): FormulaFacts | null {
+  const c = spelled(given, book.model);
   const f = c.formula;
   if (f === null) return null;
   const known = book.known.get(c);
