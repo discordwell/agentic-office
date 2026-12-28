@@ -3,16 +3,17 @@
 import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, InsertBlocks, MarkSpan, NewBlock, OpId, PartName } from "@agentic-office/types";
 import type { TableLook } from "../revisions/write/index.ts";
-import { gridWidths, type WDoc } from "../wml/index.ts";
+import { cellWidth, gridWidths, type WDoc } from "../wml/index.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
 import { anchorAtPath, placeBefore, type Place } from "./place.ts";
 import { columnProblem, columnTexts, coveredProblem } from "./table-column.ts";
-import { shownRows, tableTarget, type GridRow, type TableTarget } from "./table-grid.ts";
+import { amongColumns, shownRows, tableTarget, type GridRow, type TableTarget } from "./table-grid.ts";
 import { COLUMN_INSERT_LEAVES, pendingIn, ROW_COPY_LEAVES, shapesIn, spanOf } from "./table-guard.ts";
 import type { Definition } from "../styles/define.ts";
 import { lookOf } from "./table-look.ts";
 import { lined } from "./table-lined.ts";
 import { isMovedWhole, tableBlockProblem } from "./table-blocks.ts";
+import { resolveRowMove, rowPlace, type RowMovePlan } from "./row-move.ts";
 import { resolveTableMove, type TableMovePlan } from "./table-move.ts";
 import { tableSpot, type TableSpot } from "./table-spot.ts";
 import { fitsOnPage } from "./table-keep.ts";
@@ -52,6 +53,8 @@ export interface ColumnsPlan extends Base {
   readonly covered?: readonly (readonly boolean[] | undefined)[];
   /** Each new column's cells merged down it (NewBlock.merges), by row from the top. */
   readonly merges?: readonly NewBlock["merges"][];
+  /** The rows that take no cell where they can be without (NewBlock.leaves), by row from the top. */
+  readonly leaves?: readonly boolean[];
   /** The grid's widths after the edit, the new columns' among them (table-widths.ts). */
   readonly grid: readonly number[];
 }
@@ -76,7 +79,7 @@ export interface TablePlan extends Base, TableSpot {
   /** A built-in table style it names, added untracked. */
   readonly defines?: readonly Definition[];
 }
-export type TableInsertPlan = RowsPlan | ColumnsPlan | TablePlan | TableMovePlan;
+export type TableInsertPlan = RowsPlan | ColumnsPlan | TablePlan | TableMovePlan | RowMovePlan;
 
 const issue = (path: string, problem: string, expected: string): RefusalReason => ({
   code: "invalid_input",
@@ -187,15 +190,7 @@ function resolveRows(
       ...(b.heights?.[0] === undefined ? {} : { height: b.heights[0] }),
     });
   }
-  const shown = shownRows(tt.value.grid);
-  const at = shown.findIndex((r) => r.w === anchorRow.w);
-  const prior = shown[at - 1]?.anchor ?? null;
-  const place: Place =
-    op.where === "after"
-      ? { after: t.anchor, into: null }
-      : prior === null
-        ? { after: null, into: tt.value.grid.anchor }
-        : { after: prior, into: null };
+  const place = rowPlace(tt.value, anchorRow, op.where);
   return found({
     k: "rows",
     index,
@@ -216,8 +211,10 @@ function resolveColumns(
   id: OpId,
   t: Target,
 ): Found<ColumnsPlan> {
-  const tt = tableTarget(c, t);
-  if (!tt.ok) return tt;
+  const own = tableTarget(c, t);
+  if (!own.ok) return own;
+  const tt = { value: amongColumns(own.value) };
+  const leaves = op.blocks[0]?.leaves;
   const cell = tt.value.cell;
   if (cell === null) return refuse(issue(`ops[${index}].anchor`, "no cell", "a cell anchor"));
   const at = op.where === "after" ? cell.column + cell.span : cell.column;
@@ -227,7 +224,7 @@ function resolveColumns(
   const covered = op.blocks.map((b) => b.covered);
   for (const [k, b] of op.blocks.entries()) {
     const path = `ops[${index}].blocks[${k}]`;
-    const texts = columnTexts(tt.value, at, b.cells ?? [], `${path}.cells`);
+    const texts = columnTexts(tt.value, at, b.cells ?? [], `${path}.cells`, leaves);
     if (!texts.ok) return texts;
     const no = coveredProblem(tt.value, at, k, b, path);
     if (no !== null) return refuse(no);
@@ -255,7 +252,8 @@ function resolveColumns(
     looks,
     ...(covered.some((x) => x !== undefined) ? { covered } : {}),
     ...(op.blocks.some((b) => b.merges !== undefined) ? { merges: op.blocks.map((b) => b.merges) } : {}),
-    grid: newGrid(c, tt.value, at, columns, marks),
+    ...(leaves === undefined ? {} : { leaves }),
+    grid: newGrid(c, tt.value, at, columns, marks, leaves),
     ...copied.value,
   });
 }
@@ -267,17 +265,38 @@ function newGrid(
   at: number,
   columns: readonly (readonly string[])[],
   marks: readonly (readonly (readonly MarkSpan[])[] | undefined)[],
+  leaves?: readonly boolean[],
 ): number[] {
   const old = widthsOf(c.wdoc, t);
   const n = c.wdoc.stories.find((s) => s.part === t.target.story.story.part)?.named;
-  return n === undefined ? old : gridWithColumns(old, columnNeeds(n, t, old, at, columns, marks));
+  return n === undefined ? old : gridWithColumns(old, columnNeeds(n, t, old, at, columns, marks, leaves));
 }
 
 /** The widths of a table's grid columns, from its w:tblGrid. */
-export function widthsOf(wdoc: WDoc, t: TableTarget): number[] {
-  const n = wdoc.stories.find((s) => s.part === t.target.story.story.part)?.named;
-  return n === undefined ? [] : gridWidths(n, t.grid.w.at);
+/**
+ * The widths of a table's columns: its grid's, and of those that a program's grid leaves out what a cell asks for, else
+ * an even share.
+ */
+export function widthsOf(wdoc: WDoc, { target, grid: { w, rows } }: TableTarget): number[] {
+  const n = wdoc.stories.find((s) => s.part === target.story.story.part)?.named;
+  if (n === undefined) return [];
+  const grid = gridWidths(n, w.at);
+  const live = rows.map((r) => ({ ...r, cells: r.cells.filter((s) => s.w.mark?.kind !== "del") }));
+  const wide = Math.max(0, ...live.map((r) => r.skipped + r.cells.reduce((all, s) => all + s.span, 0) + r.after));
+  const asked = (column: number): number | undefined =>
+    live
+      .flatMap((r) => {
+        let at = r.skipped;
+        const cell = r.cells.find((s) => (at += s.span) > column);
+        const own = cell?.span !== 1 ? null : cellWidth(n, cell.w.at);
+        return own?.unit === "dxa" && own.value > 0 ? [own.value] : [];
+      })
+      .at(0);
+  const even = Math.round(grid.length === 0 ? A4_TEXT / wide : grid.reduce((a, b) => a + b, 0) / grid.length);
+  return [...grid, ...Array.from({ length: Math.max(0, wide - grid.length) }, (_, k) => asked(grid.length + k) ?? even)];
 }
+/** The width of the text on an A4 page with Word's margins, in twentieths of a point. */
+const A4_TEXT = 9026;
 
 function resolveTable(
   c: Context,
@@ -369,7 +388,7 @@ export function resolveTableInsert(
   t: Target,
 ): Found<TableInsertPlan> {
   const kind = t.block.kind;
-  if (kind === "row") return resolveRows(c, op, index, id, t);
+  if (kind === "row") return (op.blocks.some(isMovedWhole) ? resolveRowMove : resolveRows)(c, op, index, id, t);
   if (kind === "cell") return resolveColumns(c, op, index, id, t);
   const resolve = op.blocks.some(isMovedWhole) ? resolveTableMove : resolveTable;
   if (t.block.source.k === "p" || t.block.source.k === "tbl") return resolve(c, op, index, id, t);

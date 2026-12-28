@@ -2,9 +2,8 @@
 // and leaves the list of the sections as it was. Silent where a section's slides do not stand together.
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import type { DeckModel } from "@agentic-office/service/core/pml";
-import { SECTIONS } from "./deck-sections.ts";
+import { quoted, SECTIONS, slidesOf, type Spot } from "@agentic-office/service/ao/found";
 import type { DeckLook } from "./parts.ts";
-import { quoted, slidesOf, type Spot } from "./said-once.ts";
 
 interface Listed {
   readonly name: string;

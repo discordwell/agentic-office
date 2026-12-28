@@ -174,9 +174,21 @@ export function inheritAnchors(
   // A new comment's paragraph goes last in the comments story, as its w:comment goes last in comments.xml.
   for (const c of effect.comments) if (c.block !== null && c.action !== "reword") lastIn(trees, "cmt", c.block);
   const retired: RetiredAnchor[] = [...parent.retired];
+  const gone = new Set(effect.deleted.map((d) => d.anchor));
   const retire = (anchor: AnchorId, byOp: OpId): void => {
     const hit = find(anchor);
     if (hit === null) return;
+    // A paragraph whose words alone went shows the section break it holds, under no name of its own.
+    const breaks = hit.node.children.filter((n) => n.entry?.kind === "section_mark" && !gone.has(n.entry.anchor));
+    const over = hit.tree.parent.get(hit.node);
+    if (breaks.length > 0 && over !== undefined) {
+      const bare: Node = { entry: null, children: breaks };
+      over.children[over.children.indexOf(hit.node)] = bare;
+      hit.tree.parent.set(bare, over);
+      for (const n of breaks) hit.tree.parent.set(n, bare);
+      retired.push({ anchor, byOp, inDraft });
+      return;
+    }
     // A paragraph that showed only its section break has no anchor of its own: it goes with its last block.
     let node = hit.node;
     let up = hit.tree.parent.get(node);

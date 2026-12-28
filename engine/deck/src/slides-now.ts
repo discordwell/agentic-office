@@ -21,14 +21,22 @@ export interface Now {
 
 const HEAD = /^#\s*\{([a-z0-9]+)\}/u;
 
-/** Each slide's own file among those whose head names it, by its anchor: the one of its name, else the first; the others copy it. */
+/** A file named as a copy, as a file manager or `change` names one. */
+const COPY = /[- ]copy(?: ?\d+)?\.md$/u;
+
+/**
+ * Each slide's own file among those whose head names it, by its anchor: the one of its name, else the first that is not
+ * named as a copy, else the first; the others copy it.
+ */
 export function fileOfEach(base: DeckBase, files: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
   const out = new Map<string, string>();
   for (const file of [...files.keys()].filter((f) => f.startsWith("slides/")).sort()) {
     const text = files.get(file) ?? "";
     // One emptied stays its slide's.
     const slide = base.slides.find((s) => (text.trim() === "" ? s.file === file : s.anchor === HEAD.exec(text)?.[1]));
-    if (slide !== undefined && (!out.has(slide.anchor) || slide.file === file)) out.set(slide.anchor, file);
+    if (slide === undefined) continue;
+    const had = out.get(slide.anchor);
+    if (had === undefined || slide.file === file || (had !== slide.file && COPY.test(had) && !COPY.test(file))) out.set(slide.anchor, file);
   }
   return out;
 }

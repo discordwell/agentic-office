@@ -41,6 +41,8 @@ const DATE = /^\W*(?:\d{1,2}[./ -])?(?:\p{L}{3,12}\.? |\d{1,2}[./-])(?:\d{1,2},?
 
 /** The most letters of a mark the deck draws over its slides' content. */
 const MARK = 40;
+/** The most letters of a name that some of its slides have at their edge. */
+const HEAD = 20;
 
 /**
  * Whether what a slide says where its content stands is said there again, not drawn by the deck: the two ways weighed on
@@ -49,8 +51,10 @@ const MARK = 40;
  */
 function isSaid(cy: number, slides: number, s: Seen, same: readonly Seen[]): boolean {
   const middle = s.box.y + s.box.h / 2;
-  if (!/[\p{L}\p{N}]/u.test(wordsIn(s.piece)) || middle < cy * 0.16 || middle > cy * 0.86) return false;
+  if (!/[\p{L}\p{N}]/u.test(wordsIn(s.piece))) return false;
   const on = new Set(same.map((o) => o.index)).size;
+  // At the edge a deck has its name or its part's: a sentence there, on fewer slides than half, is said.
+  if (middle < cy * 0.16 || middle > cy * 0.86) return wordsIn(s.piece).length > HEAD && on < slides / 2;
   return wordsIn(s.piece).length > MARK || on < Math.max(3, slides / 2) || same.some((o) => o.draws !== s.draws || o.look?.rgb !== s.look?.rgb);
 }
 

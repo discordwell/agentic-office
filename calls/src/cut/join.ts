@@ -4,10 +4,11 @@
 import { askedAt, cutSteps, foundIn, pasteCut, readDocument, type Along, type CutOutcome, type Standing } from "@agentic-office/service/core";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { giveWay, inTurns } from "@agentic-office/contracts/turns";
+import { tracksChanges } from "@agentic-office/service/ao";
 import type { PartName } from "@agentic-office/types";
 import { compareWord } from "../compare/compare.ts";
 import { holdFile, openedFile, type WordFile } from "../file.ts";
-import { joinWord } from "../join/join.ts";
+import { joinWord, stampOf } from "../join/join.ts";
 import { signatureNotes } from "../kept.ts";
 import type { CutFile, CutVersions, JoinOptions, Note, Places, Refused, Versions, WordJoined } from "../types.ts";
 import { placesOf } from "./cut.ts";
@@ -118,7 +119,9 @@ export async function joinCut({ base, theirs, now }: CutVersions, options: JoinO
   const [was, is] = [await openedFile(here.file), await openedFile(r.file)];
   if (!was.ok || !is.ok) return refusal("not_joined", "The lines of the cut do not open as they were joined. That is a fault of ao.");
   await giveWay();
-  const made = pasteCut(long.file.doc, was.file.doc, here.stands, is.file.doc);
+  const { author, date = new Date() } = options;
+  const stamp = (options.tracked ?? tracksChanges(is.file.doc)) ? stampOf(author, date) : null;
+  const made = pasteCut(long.file.doc, was.file.doc, here.stands, is.file.doc, stamp);
   if (!made.ok) {
     if (made.why === "places") return refusal("places_unread", "`base.places` does not say where the lines of `base.file` stand in `now`: give both as `cut` or an earlier `join` gave them.");
     if (made.why === "words") return refusal("not_joined", "Words of the lines would be lost on their way into the whole file, or stand there twice, so nothing was written. That is a fault of ao.");

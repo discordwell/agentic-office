@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
 import { bookWorked } from "@agentic-office/service/ao/check";
-import { readBook } from "./check/read-book.ts";
+import { readBook } from "@agentic-office/service/ao/found";
 import { runAo } from "./cli.ts";
 import { editedPart } from "./testing/book-part.ts";
 import { bookFile } from "./testing/books.ts";

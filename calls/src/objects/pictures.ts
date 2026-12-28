@@ -1,6 +1,6 @@
 // The pictures of a file's lines: each by the block that shows it and its place among that block's, as the engine's
 // operations count them.
-import { frameOf, picturesOf, viewOf } from "@agentic-office/service/core";
+import { drawsAny, frameOf, picturesOf, viewOf, type Named } from "@agentic-office/service/core";
 import type { AnchorId } from "@agentic-office/types";
 import type { Laid, Layout } from "../layout.ts";
 import type { Picture } from "./types.ts";
@@ -26,11 +26,13 @@ export function picturesOn(layout: Layout): ReadonlyMap<Laid, readonly PictureAt
   if (had !== undefined) return had;
   const view = viewOf(layout.doc);
   const parts = new Map(view.wdoc.stories.map((s) => [s.scope, s.named] as const));
-  const out = view.stories.flatMap((s) =>
+  const drawn = view.stories.filter((s) => drawsAny(parts.get(s.scope) as Named));
+  const out = drawn.flatMap((s) =>
     s.blocks.flatMap((b): PictureAt[] => {
       const shown = picturesOf(b.source);
+      if (shown.length === 0) return [];
       const [n, line, anchor] = [parts.get(b.scope), layout.lineAt(b.scope, b.path), layout.anchorAt(b.scope, b.path)];
-      if (shown.length === 0 || n === undefined || line === undefined || anchor === undefined) return [];
+      if (n === undefined || line === undefined || anchor === undefined) return [];
       return shown.flatMap((p, k): PictureAt[] => {
         const f = frameOf(n, p.el);
         if (f === null) return [];

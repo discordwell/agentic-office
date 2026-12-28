@@ -2,7 +2,7 @@
 // place there, one that came goes in beside the one it stands next to, and one that went goes. Everything else of the long
 // file stays the same bytes.
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
-import type { PartName } from "@agentic-office/types";
+import type { PartName, TurnStamp } from "@agentic-office/types";
 import { markupAt } from "../constructs/xml.ts";
 import type { IdKind } from "../join/ids.ts";
 import { Root, withAttributes } from "../join/parts.ts";
@@ -60,8 +60,11 @@ export type PasteOutcome =
   /** "places": it does not stand where it says; "words": some would be lost, or stand there that nobody wrote. */
   | { readonly ok: false; readonly why: "places" | "words" | PackageRefusal };
 
-/** `long`: the file the cut was made of; `small`: the cut as it was made, which `stood` so there; `now`: the cut as it is now. */
-export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standing, now: OpenDocument): PasteOutcome {
+/**
+ * `long`: the file the cut was made of; `small`: the cut as it was made, which `stood` so there; `now`: the cut as it is now;
+ * `stamp`: whose tracked changes the numbers are that lines name otherwise after it, null where they are none.
+ */
+export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standing, now: OpenDocument, stamp: TurnStamp | null = null): PasteOutcome {
   const carry = new Carry(long, small, stood, now);
   const main = mainDocumentPart(long);
   const parts = packageParts(now).flatMap(({ name }) => {
@@ -85,7 +88,7 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
   if (!made.ok) return { ok: false, why: made.refusal };
   const { doc: laid } = withoutLostLinks(long, made.doc);
   // What comes or goes gives the lines after it other numbers, which references and captions name in all the file.
-  const doc = renumbers(long, now, [...stories.values()].flatMap((s) => s.rewritten())) ? recounted({ now: long, theirs: now, stamp: null }, laid) : laid;
+  const doc = renumbers(long, now, [...stories.values()].flatMap((s) => s.rewritten())) ? recounted({ now: long, theirs: now, stamp }, laid) : laid;
   const [blocks, before] = [[...stories].flatMap(([, story]) => story.places()), [...stories].flatMap(([, story]) => story.beside(stood.beside))];
   const own = new Set(blocks.flatMap((b) => range(b.at, b.at + b.count).map((at) => `${b.part} ${at}`)));
   const apart = doc === laid ? [] : packageParts(doc).flatMap(({ name }) => linesApart(namedOf(laid, name), namedOf(doc, name)).map((at) => `${name} ${at}`));

@@ -26,7 +26,7 @@ type Outcome =
   | { readonly ok: false; readonly refused: readonly Refusal[] };
 
 export async function changeDeck(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<DeckChanged | Refused> {
-  const unread = callUnread(edits, options);
+  const unread = callUnread(edits, options, true);
   if (unread !== null) return { ok: false, refused: [unread] };
   const opened = openedDeck(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
@@ -38,10 +38,11 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
     const outcome = await tried(given, left);
     if (outcome.ok) {
       const { notes, asked, made } = outcome;
-      if (made === null) return { ok: true, format: "deck", file, changes: [], notes: [...notes, ...idle(left, new Set())], refused };
+      if (made === null) return { ok: true, format: "deck", file, changes: [], notes: [...notes, ...idle(left)], refused };
       const { changes, made: by } = changesOf({ ...given, bytes: given.file.open.bytes }, { ...(await made.laid()), bytes: made.open.bytes }, asked);
       const broken = signatureNotes(given.layout.filed.doc);
-      return { ok: true, format: "deck", file: made.open.bytes, changes, notes: [...notes, ...idle(left, by), ...broken], refused };
+      const still = left.filter(([k]) => !by.has(k) && (changes.length === 0 || !asked.did.has(k)));
+      return { ok: true, format: "deck", file: made.open.bytes, changes, notes: [...notes, ...idle(still), ...broken], refused };
     }
     refused.push(...outcome.refused);
     if (options.allOrNothing !== false) return { ok: false, refused };
@@ -53,10 +54,8 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
 }
 
 /** A note for each edit that changed nothing. */
-const idle = (edits: Numbered, made: ReadonlySet<number>): Note[] =>
-  edits
-    .filter(([k]) => !made.has(k))
-    .map(([k]) => ({ code: "nothing_to_change", line: null, said: `Edit ${k} changed nothing: the file has already what it asks for.` }));
+const idle = (edits: Numbered): Note[] =>
+  edits.map(([k]) => ({ code: "nothing_to_change", line: null, said: `Edit ${k} changed nothing: the file has already what it asks for.` }));
 
 /** The edits made in passes from the file as it was given, or why not all of them can be. */
 async function tried({ file, layout, lines, masters, options }: Given, edits: Numbered): Promise<Outcome> {

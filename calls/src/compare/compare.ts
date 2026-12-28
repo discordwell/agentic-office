@@ -8,8 +8,7 @@ import { commentChanges, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
 import { placed, unsectioned, unworded, type Laid, type Layout } from "../layout.ts";
 import { lastPageRevisions, newRevisions } from "../revisions.ts";
-import { drawnOtherwise } from "../objects/drawn.ts";
-import { picturesOn } from "../objects/pictures.ts";
+import { drawingLines, drawnOtherwise } from "../objects/drawn.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, Renamed, WordChange, WordCompared } from "../types.ts";
 import { among, lastPageChange, PAGE, stylesBeside, styleTurns, type StyleTurns } from "./beside.ts";
@@ -195,7 +194,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs, known:
   const habits = program === null ? NO_HABITS : habitsOf(found, before, after, pairs, program);
   // What the pictures and charts of a line show otherwise, whichever way the file writes them.
   const drawings = new Map<Laid, string>();
-  for (const l of picturesOn(after).keys()) {
+  for (const l of drawingLines(after)) {
     const old = was.get(l);
     const what = old === undefined ? null : drawnOtherwise(before, old, after, l);
     if (what !== null) drawings.set(l, what);

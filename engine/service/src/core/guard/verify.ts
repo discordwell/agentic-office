@@ -92,7 +92,10 @@ function tableOf(bound: BoundDoc): Map<AnchorId, AnchorId> {
   return out;
 }
 
-/** The anchors under a deleted block, which go with it: a row's cells and paragraphs, a table's rows. */
+/**
+ * The anchors under a deleted block, which go with it: a row's cells and paragraphs, a table's rows; but for a section's
+ * break, which a paragraph without its words holds still.
+ */
 function under(bound: BoundDoc, anchors: ReadonlySet<AnchorId>): AnchorId[] {
   const out: AnchorId[] = [];
   for (const s of bound.stories) {
@@ -104,7 +107,7 @@ function under(bound: BoundDoc, anchors: ReadonlySet<AnchorId>): AnchorId[] {
         (g) => b.path.length > g.length && g.every((x, k) => b.path[k] === x),
       );
       const a = s.anchors[i];
-      if (inside && a !== undefined) out.push(a);
+      if (inside && a !== undefined && b.kind !== "section_mark") out.push(a);
     });
   }
   return out;

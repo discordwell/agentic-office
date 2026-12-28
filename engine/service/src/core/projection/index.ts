@@ -32,3 +32,4 @@ export {
   type TokenSlice,
 } from "./span.ts";
 export { storyView, viewOf, viewSteps } from "./view.ts";
+export { cellText } from "./table-view.ts";

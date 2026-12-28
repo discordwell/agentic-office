@@ -199,7 +199,7 @@ function withResults(base: DocState, w: Draft, first: OpId, ids: RevisionIds, r:
   for (const anchor of anchors)
     if (
       !changed.some((c) => c.anchor === anchor) &&
-      !w.effect.inserted.some((c) => c.anchor === anchor)
+      !w.effect.inserted.some((c) => c.anchor === anchor && c.moved !== true)
     )
       changed.push({
         op: first,
@@ -228,7 +228,7 @@ function withResults(base: DocState, w: Draft, first: OpId, ids: RevisionIds, r:
  * batch's first operation, and a note of the fields left as they were. Null when a part no longer reads. `other`: a
  * state besides the base whose numbers a field may show, as Word leaves one until it is updated.
  */
-const withRefs = (...given: Parameters<typeof refsSteps>): (Draft & { readonly notes: ReceiptNote[] }) | null => atOnce(refsSteps(...given));
+export const withRefs = (...given: Parameters<typeof refsSteps>): (Draft & { readonly notes: ReceiptNote[] }) | null => atOnce(refsSteps(...given));
 
 /** As withRefs, in steps. */
 export function* refsSteps(

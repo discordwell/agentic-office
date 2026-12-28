@@ -8,7 +8,7 @@ import { commented, edited, field, HEADING, ITEM, marked, para, run, table, trac
 const between = async (old: Uint8Array, now: Uint8Array): Promise<readonly WordChange[]> => (await compared(old, now)).changes;
 const brief = (changes: readonly WordChange[]): unknown[] => changes.map((c) => [c.kind, c.was, c.now]);
 /** A change without what only `change` can say: which edit asked for it. */
-const plain = (changes: readonly WordChange[]): unknown[] => changes.map(({ edit: _e, followed: _f, what: _w, ...c }) => c);
+const plain = (changes: readonly WordChange[]): unknown[] => changes.map(({ edit: _e, edits: _es, followed: _f, what: _w, ...c }) => c);
 
 /** The start tag as another program writes it, by which a file written anew is known. */
 const OTHER = (xml: string): string => xml.replace("<w:document ", '<w:document xmlns:v="urn:schemas-microsoft-com:vml" ');

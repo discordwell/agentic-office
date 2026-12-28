@@ -2,7 +2,7 @@
 // deck has, with every other part the same bytes.
 import { expect, test } from "vitest";
 import type { DeckComment, DeckEdit } from "../index.ts";
-import { commented, harbour, partsOf, withParts } from "../testing/deck.ts";
+import { commented, harbour, partsOf, withPart, withParts } from "../testing/deck.ts";
 import { changed, differing, lineWith, reading, refusal } from "../testing/edits.ts";
 
 const NOW = { author: "Bo Reed", now: new Date("2027-05-05T10:00:00Z") };
@@ -86,4 +86,23 @@ test("comments beside other edits: words change under them, a box that goes leav
   expect(await codes([{ answer: id, text: "So?" }, { uncomment: id }])).toEqual(["comment_removed"]);
   expect(await codes([{ settle: "7.7" }])).toEqual(["comment_unknown"]);
   expect(await codes([{ comment: on, text: " " }])).toEqual(["text_empty"]);
+});
+
+test("an older comment gets a number of its own where the file counts too low, and a part that two slides name goes from both", async () => {
+  const low = withPart(older(), "/ppt/commentAuthors.xml", (xml) => xml.replace('lastIdx="3"', 'lastIdx="1"'));
+  const put = await changed(low, [{ comment: (await reading(low)).lines[0]?.line ?? "", text: "So?" }], { ...NOW, author: "Ann Teal" });
+  expect((await commentsIn(put.file)).map((c) => [c.id, c.text])).toEqual([["0.3", "Too long"], ["0.4", "So?"]]);
+  const named = `<Relationship Id="rIdC9" Type="http://schemas.microsoft.com/office/2018/10/relationships/comments" Target="../comments/modernComment_100_0.xml"/></Relationships>`;
+  const shared = withPart(commented(), "/ppt/slides/_rels/slide2.xml.rels", (xml) => xml.replace("</Relationships>", named));
+  const [first] = await commentsIn(shared);
+  const out = await changed(shared, [{ uncomment: first?.id ?? "" }], NOW);
+  expect([...partsOf(out.file)].filter(([, xml]) => xml.includes("modernComment"))).toEqual([]);
+});
+
+test("a comment on a box that goes to another slide in the same call is refused in either order", async () => {
+  const file = harbour();
+  const { lines } = await reading(file);
+  const [box, slide] = [(await lineWith(file, "Counted at the gate")).line, lines[0]?.line ?? ""];
+  const edits: DeckEdit[] = [{ comment: box, text: "So?" }, { move: box, after: slide }];
+  for (const both of [edits, edits.toReversed()]) expect(await refusal(file, both)).toMatchObject([{ edit: 1, code: "line_named_twice" }]);
 });

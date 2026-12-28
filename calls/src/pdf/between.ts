@@ -1,10 +1,10 @@
 // compare, of two PDFs: what is different between two states of a file. Only the pages that differ are read.
-import type { ObjectDoc } from "@agentic-office/service/core/pdf/objects";
+import { dictOf, type ObjectDoc } from "@agentic-office/service/core/pdf/objects";
 import type { Refused } from "../types.ts";
 import { changesOf, pairsOf, type Pair } from "./compare.ts";
 import { linesOf } from "./lines.ts";
 import { objectsOf, opened, refusalOf, type PagesOf, type Read } from "./open.ts";
-import { facesOf, pairPages, unlike, withBlack, type PagesPaired } from "./same-pages.ts";
+import { facesOf, pairPages, sharedWords, unlike, withBlack, type PagesPaired } from "./same-pages.ts";
 import { withFields } from "./touched.ts";
 import type { PdfChange, PdfCompared, PdfLine } from "./types.ts";
 
@@ -42,6 +42,21 @@ export async function statesOf(files: readonly Uint8Array[]): Promise<{ readonly
     states.push({ read: r.read, lines: linesOf(r.read) });
   }
   return { ok: true, states };
+}
+
+/** As few of the words of one state of a file are in another where they are two papers. */
+const FEW = 0.25;
+
+/** Whether a file is another paper than the one it is said to be a state of: no page prints the same, hardly a word is in both, and the file has another name of its own. */
+export function isAnother(base: State, file: State, { alike }: PagesPaired): boolean {
+  const said = ({ lines }: State): string => lines.flatMap((l) => (l.part === "words" ? [l.text] : [])).join(" ");
+  const idOf = ({ read }: State): string => {
+    const id = dictOf(read.doc.trailer)?.get("ID");
+    const first = id?.t === "array" ? id.v[0] : undefined;
+    return first?.t === "str" ? first.v.join() : "";
+  };
+  const [a, b] = [said(base), said(file)];
+  return alike.size === 0 && a.split(/\s+/u).length > 4 && b.split(/\s+/u).length > 4 && sharedWords(a, b) < FEW && (idOf(base) === "" || idOf(base) !== idOf(file));
 }
 
 export function between(old: State, now: State): Difference {

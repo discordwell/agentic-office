@@ -184,8 +184,8 @@ function footersKept(t: XmlTokens, deck: DeckModel, m: MasterModel): XmlSplice[]
 
 const NO_LAYOUT: PackageRefusal = { reason: "missing_part", detail: "it has no slide master with a layout, which every slide needs" };
 
-/** A deck in this one's look, or why this one cannot give it. */
-export function pptxLike(bytes: Uint8Array): MadeLikeDeck | PackageRefusal {
+/** A deck in this one's look, or why this one cannot give it. `all`: with every layout this one has, for who asks for one by its name. */
+export function pptxLike(bytes: Uint8Array, all = false): MadeLikeDeck | PackageRefusal {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
   if (!opened.ok) return opened.refusal;
   const read = readDeck(opened.doc);
@@ -194,7 +194,7 @@ export function pptxLike(bytes: Uint8Array): MadeLikeDeck | PackageRefusal {
   if (!was.masters.some((m) => m.layouts.length > 0)) return NO_LAYOUT;
   const plan = new PartPlan(plain(opened.doc));
   if (was.notesMaster === null) addNotesMaster(plan, was);
-  const forms = makeForms(plan, was);
+  const forms = makeForms(plan, was, all);
   presentation(plan, was);
   const { slides, pages } = lookParts(opened.doc, was);
   for (const part of slides) edit(plan, part, ofTheDeck(opened.doc, part, plan.tokens(part)));

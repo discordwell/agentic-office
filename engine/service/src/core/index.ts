@@ -27,6 +27,7 @@ export {
   contentsRebuilt,
   contentsLists,
   contentsSettled,
+  contentsShow,
   contentsShown,
   contentsUnlisted,
   entriesUnpaged,
@@ -34,7 +35,8 @@ export {
   type ContentsShown,
 } from "./contents/entries.ts";
 export { contentsHeld, heldSteps } from "./contents/held.ts";
-export { pageLabels } from "./contents/pages.ts";
+export { inOrder } from "./contents/kept-pages.ts";
+export { provenNumbers } from "./contents/pages.ts";
 export { typedBeside } from "./ops/caption-typed.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { dateNames, dateOf, type DateNames } from "./constructs/date.ts";
@@ -54,7 +56,7 @@ export type { Renamed } from "./cut/carry.ts";
 export { pasteCut, type PasteOutcome, type Standing } from "./cut/paste.ts";
 export { joinDocuments, type Behind, type JoinFile, type JoinOutcome } from "./join/index.ts";
 export { xlsxStarter } from "./starters/xlsx.ts";
-export { picturesOf } from "./constructs/alt.ts";
+export { drawsAny, picturesOf } from "./constructs/alt.ts";
 export { chartPartOf } from "./constructs/chart.ts";
 export { allStay, besideOf, chartShown, figuresKept, figuresSource, formulasRead, hiddenNames, pointsByX, readChart, standsFor, type Beside, type ChartRead } from "./charts/index.ts";
 export { pictureFile, type NoPicture } from "./pictures/file.ts";

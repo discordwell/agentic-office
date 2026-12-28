@@ -119,6 +119,7 @@ interface Pending {
   content: string;
   readonly at: LineAt;
   readonly wrote: string;
+  goesOn: number;
 }
 
 /** Reads a file of anchored lines; `read` turns one logical line's content into a FolderLine's fields. */
@@ -181,7 +182,10 @@ class Reader {
     }
     if (form.k === "blank") return;
     if (form.k === "more") {
-      if (this.pending?.anchor === form.anchor) this.pending.content += ` ${form.rest}`;
+      if (this.pending?.anchor === form.anchor) {
+        this.pending.content += ` ${form.rest}`;
+        this.pending.goesOn++;
+      }
       else {
         this.settle();
         const said = `A {${form.anchor}}+ line continues its block, so it follows that block's line.`;
@@ -193,7 +197,7 @@ class Reader {
     this.settle();
     if (form.k === "attach")
       this.lines.push({ kind: "attach", at, owner: this.owner, raw: form.raw });
-    else this.pending = { anchor: form.anchor, content: form.content, at, wrote: raw };
+    else this.pending = { anchor: form.anchor, content: form.content, at, wrote: raw, goesOn: 0 };
   }
 
   /** Reads the logical line gathered so far: its block line and every + line after it. */
@@ -213,7 +217,7 @@ class Reader {
     const row = alignedRow(content, this.ruled.columns.get(p.at.line), p.anchor !== "new");
     const line = lineOf(row, p.anchor, p.at);
     const underRule = line.kind === "row" && this.ruled.under.has(p.at.line);
-    this.lines.push(underRule ? { ...line, underRule } : line);
+    this.lines.push(line.kind !== "row" ? line : { ...line, ...(underRule ? { underRule } : {}), ...(p.goesOn > 0 ? { goesOn: p.goesOn } : {}) });
   }
 }
 

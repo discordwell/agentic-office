@@ -235,6 +235,12 @@ export function wVal(n: Named, i: number): string | undefined {
   return attr(n, i, "w", "val");
 }
 
+/** The rows of a table or the cells of a row, those in a content control or other frame round them too. */
+export function partsOf(n: Named, el: number, name: "w:tr" | "w:tc"): number[] {
+  const frames = new Set(["w:sdt", "w:sdtContent", "w:customXml"]);
+  return children(n, el).flatMap((c) => (n.name[c] === name ? [c] : frames.has(n.name[c] ?? "") ? partsOf(n, c, name) : []));
+}
+
 export function children(n: Named, i: number): number[] {
   return childElements(n.t, i);
 }

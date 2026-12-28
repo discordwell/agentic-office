@@ -2,11 +2,11 @@
 // and one that fails takes none of the others with it.
 import type { Finding } from "@agentic-office/service/ao/check";
 import { expect, it, vi } from "vitest";
-import { foundBy, fresh, type Look } from "./check/parts.ts";
-import { limitOf } from "./limit.ts";
+import { fresh, type Look } from "@agentic-office/service/ao/found";
+import { foundBy } from "./check/parts.ts";
 
 const NONE = new Uint8Array();
-const look = (was: readonly string[] | null, now: readonly string[]): Look<readonly string[]> => ({ was, now, bytes: { was: null, now: NONE }, env: {}, limit: limitOf({}) });
+const look = (was: readonly string[] | null, now: readonly string[]): Look<readonly string[]> => ({ was, now, bytes: { was: null, now: NONE } });
 const said = (key: string): Finding => ({ key, at: "the text", seen: `it holds ${key}`, fix: "Take it out", rank: 2 });
 
 it("a finder's fault that the old file has under the same key is not said, and every one is where no old file is known", () => {

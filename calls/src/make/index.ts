@@ -5,12 +5,11 @@ import { pdfBundle } from "./bundle.ts";
 import { cleanCopy } from "./copy.ts";
 import { wordFilled } from "./filled.ts";
 import { wordJoined } from "./joined.ts";
+import { fromOld } from "./from-old.ts";
 import { bookNew } from "./new-book.ts";
 import { deckNew } from "./new-deck.ts";
 import { wordNew } from "./new-word.ts";
 import type { BookNew, CleanCopy, DeckNew, FromOld, Made, MadeBase, MadeCopy, MadeFilled, MadeFromOld, MadeJoined, MadePdf, MakeAsk, PdfBundle, WordFilled, WordOfParts, WordNew } from "./types.ts";
-
-const notServed = (what: string): Refused => ({ ok: false, refused: [{ edit: null, code: "not_served", said: `This version does not make ${what} yet.` }] });
 
 /**
  * A new file: `as` says of what kind, and what else is given says how it is made. Nothing given is changed. In a refusal
@@ -31,8 +30,7 @@ async function madeOf(ask: MakeAsk): Promise<Made | Refused> {
   if ("parts" in ask) return wordJoined(ask);
   if ("papers" in ask) return pdfBundle(ask);
   if (ask.as === "copy") return cleanCopy(ask);
-  if (ask.as === "word" && !("from" in ask)) return wordNew(ask);
-  if (ask.as === "workbook" && "sheets" in ask) return bookNew(ask);
-  if (ask.as === "deck" && !("from" in ask)) return deckNew(ask);
-  return notServed("a file of today's kind from an older one");
+  if ("from" in ask) return fromOld(ask);
+  if (ask.as === "word") return wordNew(ask);
+  return ask.as === "workbook" ? bookNew(ask) : deckNew(ask);
 }
