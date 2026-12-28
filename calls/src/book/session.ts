@@ -66,10 +66,18 @@ function laidOut(file: OpenFile, book: Book): InMemory {
   };
 }
 
-/** The lines of a file as they are at another moment: with the cells that count by the day worked out for it. */
-export async function linesAsOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<{ readonly book: Book; readonly lines: Lines; readonly older: AsOf["older"] }> {
+/** A file as it is at another moment: with the cells that count by the day worked out for it; `older`: as bookAsOf says. */
+export async function asOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<Pick<InMemory, "book" | "layout" | "lines"> & Pick<AsOf, "older">> {
   const { book: then, older } = await bookAsOf(book, { region: reader.region, now: nowIn(book.model, reader) }, calculator(), limitMs);
-  return { book: then, older, lines: then === book ? inMemory(file, book).lines : linesOf(layoutOf(NAME, then)) };
+  const layout = then === book ? inMemory(file, book).layout : layoutOf(NAME, then);
+  return {
+    book: then,
+    older,
+    layout,
+    get lines() {
+      return then === book ? inMemory(file, book).lines : linesOf(layout);
+    },
+  };
 }
 
 /** The file with its formulas worked out for the reader, and nothing else of it changed; `older`: as bookAsOf says. */

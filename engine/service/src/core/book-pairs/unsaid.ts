@@ -5,11 +5,10 @@ import type { PartName } from "@agentic-office/types";
 import { partBytes, relationshipsOf } from "../opc/index.ts";
 import { descendantsNamed } from "../refs/parts/xml.ts";
 import { attrAt, childNamed, childrenNamed, tokensOf } from "../refs/sheet-xml.ts";
-import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { elementAlone, rowsNotIn, type CellModel, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
 import { attributesOf, childElements, decodeAttribute, localName, tagName, textContent, type XmlTokens } from "../xml/index.ts";
 import type { BookDiff, SheetDiff } from "./diff.ts";
-import { tokenAt } from "../xml/access.ts";
 import { isSame } from "./settings.ts";
 import { signOf } from "./signs.ts";
 import { thingsOf } from "./things.ts";
@@ -90,9 +89,9 @@ function breaksOf(s: SheetModel, t: XmlTokens, d: SheetDiff | null): string {
 const ITEMS = new WeakMap<XmlTokens, readonly number[]>();
 /** The runs of a cell's text where parts of it have looks of their own. */
 function runsOf({ doc, model }: File, s: SheetModel, c: CellModel): string {
-  if (!c.rich || s.part === null) return "";
-  const t = tokensOf(doc, s.part);
-  const cell = tokenAt(t, s.cells.srcOf(c).start);
+  const alone = !c.rich || s.part === null ? undefined : elementAlone(doc, s, c.at);
+  if (alone === undefined) return "";
+  const { t, el: cell } = alone;
   const own = childNamed(t, cell, "is");
   // Kept in the cell or in the table of texts, the runs are the same.
   const runs = (of: XmlTokens, el: number | undefined): string => (el === undefined ? "" : childElements(of, el).filter((k) => localName(tagName(of, k)) === "r").map((k) => said(of, k)).join(""));
@@ -106,7 +105,7 @@ function runsOf({ doc, model }: File, s: SheetModel, c: CellModel): string {
 }
 /** Whether a cell with the words it had shows some of them otherwise, as one made bold. */
 const isWordedElsewise = (old: File, now: File, s: SheetDiff): boolean =>
-  s.now.cells.rowNumbers().some((r) => {
+  rowsNotIn(s.now.cells, s.old.cells).some((r) => {
     if (s.now.cells.same(r) === s.old.cells.same(r)) return false;
     const was = s.map.rows.from(r);
     return was !== null && s.now.cells.row(r).some((c) => {

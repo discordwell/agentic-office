@@ -22,7 +22,7 @@ export { mended, mends } from "./mend.ts";
 export { printingOnly } from "./printing.ts";
 export { placeCells, type Placement } from "./rows.ts";
 export { groupMembers } from "./shared.ts";
-export { blankOrphanStrings, StringTable, stringIndexes, type StringsState } from "./strings.ts";
+export { blankOrphanStrings, StringTable, type StringsState } from "./strings.ts";
 export { argbOf, StyleWriter } from "./styles.ts";
 export { retitledApp } from "./titles.ts";
 export { verifySheetEffect, type EngineWrites, type SheetState } from "./verify.ts";

@@ -14,9 +14,9 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 import { partStops, tablesAlike, type HeldParts, type Stop } from "./excel-stops.ts";
 import { entryBytes } from "./inflate.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
-import { openedBefore, packagePart } from "./package.ts";
+import { openedBefore, packagePart, type XmlPart } from "./package.ts";
 import { partNameOf } from "./part-name.ts";
-import { readPart } from "./xml-part.ts";
+import { LazyXml, readPart } from "./xml-part.ts";
 import { readZip, type ZipEntry } from "./zip-read.ts";
 
 const MC = "http://schemas.openxmlformats.org/markup-compatibility/2006";
@@ -81,16 +81,22 @@ function readOf(entry: ZipEntry, meter: WorkMeter, known?: XmlTokens): Read {
   return lost === null ? { t } : { fault: `${name}: ${lost}` };
 }
 
-/** An entry's tokens in the document its archive was opened as, where it was. */
-const tokensIn = (opened: OpenDocument | undefined, entry: ZipEntry): XmlTokens | undefined =>
-  opened === undefined ? undefined : packagePart(opened, partNameOf(entry.name))?.xml?.tokens;
+/**
+ * A sheet's tokens without its rows, each piece of which was found well formed as it was written: for what a program
+ * stops at, the rows say nothing, unless a new one names a prefix.
+ */
+function roundOf(xml: LazyXml, old: XmlPart | null | undefined): XmlTokens {
+  const before = new Set(old instanceof LazyXml && old.isPieced ? old.pieced?.pieces : []);
+  const names = xml.pieced?.pieces.some((p) => !before.has(p) && p.text.search(LISTS) >= 0) ?? true;
+  return names ? xml.tokens : xml.round.tokens;
+}
 
 /** The archive's parts as the rules for workbooks ask for others beside the one at hand, each of those read once. */
-function heldParts(entries: ReadonlyMap<string, ZipEntry>, meter: WorkMeter, opened?: OpenDocument): HeldParts {
+function heldParts(entries: ReadonlyMap<string, ZipEntry>, meter: WorkMeter, readAs: (entry: ZipEntry) => XmlTokens | undefined = () => undefined): HeldParts {
   const read = new Map<string, XmlTokens | null>();
   const tokens = (name: string): XmlTokens | null => {
     const entry = entries.get(name);
-    const r = entry === undefined ? null : readOf(entry, meter, tokensIn(opened, entry));
+    const r = entry === undefined ? null : readOf(entry, meter, readAs(entry));
     return r !== null && "t" in r ? r.t : null;
   };
   return {
@@ -139,16 +145,23 @@ export function unreadPart(was: Uint8Array, now: Uint8Array, saved?: OpenDocumen
   const meter = workMeter();
   const before = entriesOf(was, meter);
   const after = entriesOf(now, meter);
-  // The save of a Word file or a workbook has opened these very bytes, and read what it wrote, before it asks here.
-  const opened = saved ?? openedBefore(now, DEFAULT_LIMITS, ["wordprocessing", "spreadsheet"]);
+  // A save has opened these very bytes, and read each part of them, before it asks here.
+  const kinds = ["wordprocessing", "spreadsheet"] as const;
+  const [had, opened] = [openedBefore(was, DEFAULT_LIMITS, kinds), saved ?? openedBefore(now, DEFAULT_LIMITS, kinds)];
+  const readAs = (entry: ZipEntry): XmlTokens | undefined => {
+    const xml = opened === undefined ? undefined : packagePart(opened, partNameOf(entry.name))?.xml;
+    const old = had === undefined ? undefined : packagePart(had, partNameOf(entry.name))?.xml;
+    if (!(xml instanceof LazyXml)) return undefined;
+    return xml.isPieced ? roundOf(xml, old) : xml.tokens;
+  };
   const faultOf = (e: ZipEntry): string => {
     const read = readOf(e, meter);
     return "t" in read ? "" : read.fault;
   };
-  const book = isBook(after) ? heldParts(after, meter, opened) : null;
+  const book = isBook(after) ? heldParts(after, meter, readAs) : null;
   const stops: Stop[] = [];
   for (const entry of written(before, after)) {
-    const read = readOf(entry, meter, tokensIn(opened, entry));
+    const read = readOf(entry, meter, readAs(entry));
     if ("t" in read) {
       if (book !== null) for (const detail of partStops(entry.name, read.t, book)) stops.push({ name: entry.name, detail });
       continue;

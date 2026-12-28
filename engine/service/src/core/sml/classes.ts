@@ -79,7 +79,7 @@ class Table implements StyleTable {
 export const isOneTable = (a: StyleTable, b: StyleTable): boolean => a === b || (SOURCE.has(a) && SOURCE.get(a) === SOURCE.get(b));
 const SOURCE = new WeakMap<StyleTable, StylesRead>();
 
-/** The style table, with classes numbered by the xfs of the cells in tab order (`used`, each with how many it has). */
+/** The style table, with classes numbered by first use: `used` is each xf the cells have, in tab order, with how many. */
 export function styleTable(read: StylesRead, used: ReadonlyMap<XfIndex, number>): StyleTable {
   const table = tableOf(read, used);
   SOURCE.set(table, read);

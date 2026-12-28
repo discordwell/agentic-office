@@ -23,8 +23,9 @@ import type {
   XfIndex,
 } from "@agentic-office/types";
 import type { Brand } from "@agentic-office/ids";
-import type { Beyond, FormulaRef } from "../formula/index.ts";
+import type { Beyond, FormulaForm, FormulaRef } from "../formula/index.ts";
 import type { ChartModel } from "./chart-model.ts";
+import type { Columns } from "./columns.ts";
 import type { PaperFacts } from "./paper-model.ts";
 import type { TableModel } from "./table-model.ts";
 
@@ -134,17 +135,37 @@ export interface LineProps {
   /** Row height or column width as the file gives it. */
   readonly size: number | null;
 }
-export interface CellStore {
+/** Cells by row and column. */
+export interface CellRows {
   get(row: number, col: number): CellModel | undefined;
   /** The row's cells in column order. */
   row(row: number): readonly CellModel[];
   /** Row numbers that hold a cell, ascending. */
   rowNumbers(): readonly number[];
-  /** What a row was read as: one object in two versions of a sheet where its cells are the same; undefined where nobody knows. */
-  same(row: number): object | undefined;
   readonly count: number;
-  /** The <c> element of a cell of this store in its part's text. */
-  srcOf(cell: CellModel): Src;
+  /** The formulas by their forms, each with the places of its cells among `columns`; a data table's are left out. */
+  readonly forms?: ReadonlyMap<FormulaForm, readonly number[]>;
+  /** What the cells are made of, in plain numbers, where they are a file's own: for a pass over all of them. */
+  readonly columns?: Columns;
+  /** The cell at a place of `columns`; `asValue`: with the value the file stores for it in place of its formula. */
+  cell?(place: number, asValue?: boolean): CellModel;
+}
+/**
+ * A sheet's cells. A large sheet's are made as they are asked for, so two askings for one cell may give two objects that
+ * say the same; those of a formula cell are one for as long as the store is there.
+ */
+export interface CellStore extends CellRows {
+  /** The cells in pieces of rows, from the top. A piece no write reached is the same object in the next draft. */
+  readonly parts: readonly CellRows[];
+  /**
+   * Stands for a row and all it says: of two versions of a sheet of which one was made of the other, or read beside it, one
+   * object where they have the row alike; undefined for no row.
+   */
+  same(row: number): object | undefined;
+  /** Where a cell's <c> element stands: the piece of its part's rows, by its place, and from where to where in it. */
+  where(row: number, col: number): { readonly piece: number; readonly from: number; readonly to: number } | undefined;
+  /** The piece that holds a row, or that a new row goes into. */
+  pieceOf(row: number): number;
 }
 export interface ExtBlock {
   readonly uri: string;
@@ -183,8 +204,6 @@ export interface CellModel {
   // spill_anchor and array_master: the formula cell of a spill or legacy array whose ref holds more than one cell. Its
   // members hold only cached results, with no formula and no marker (xlookup.xlsx in POI), so all are read-only.
   readonly role: CellRole;
-  /** The <c> element from where its row begins, so that it stays as the rows above change: CellStore.srcOf places it. */
-  readonly inRow: Src;
 }
 export type FormulaStorage =
   | "plain"
@@ -215,7 +234,7 @@ export interface FormulaInfo {
   /** false: the tokenizer could not read it, or it names a sheet the workbook lacks. */
   readonly parsed: boolean;
   /** The cells it reads that none of `refs` names (core/formula). */
-  readonly beyond?: Beyond;
+  readonly beyond?: Beyond | undefined;
 }
 /** A run along one axis whose formulas share one relative form; detected by core/regions. */
 export interface FormulaGroup {
@@ -312,6 +331,8 @@ export interface SharedStrings {
   text(i: number): string | undefined;
   indexOf(s: string): number | undefined;
   isRich(i: number): boolean;
+  /** A rich item as the file has it, whose runs say more than its text; undefined for a plain one. */
+  runs(i: number): string | undefined;
 }
 
 /** The table's name, or the range: "Lines!A4:F212". */

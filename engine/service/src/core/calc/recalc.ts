@@ -14,16 +14,16 @@ import type { DependencyGraph } from "../formula/index.ts";
 import type { PartEdit } from "../opc/index.ts";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { affectedSet, graphOf } from "./affected.ts";
-import { asCellValue, formulaCells, keyOf, sameValue, sheetOf } from "./cells.ts";
+import { asCellValue, cellsCalling, cellsWithout, keyOf, sameValue, sheetOf } from "./cells.ts";
 import { addressOf, recalcFacts, type Decided, type ValueDecision } from "./facts.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
 import { nameOf } from "./named.ts";
 import { partOfBook } from "./part-of-book.ts";
-import { evaluateBook } from "./readings.ts";
+import { evaluateBook, type BookEvaluation } from "./readings.ts";
 import type { Whose } from "./region.ts";
 import { calcFlagEdit, valueEdits } from "./splice.ts";
 import { learnMadeReads, readOtherwise, type Moved } from "./made-reads.ts";
-import { membersOf, type TrustAsk, type Trusted } from "./trust.ts";
+import { membersOf, trustOfCell, type TrustAsk, type Trusted } from "./trust.ts";
 
 export interface BatchInput {
   /** The draft after the batch's operations, before any value is written. */
@@ -108,6 +108,7 @@ interface Context {
   readonly reached: ReadonlySet<string>;
   readonly book: BookFacts;
   readonly outcome: Extract<CalcOutcome, { ok: true }>;
+  readonly worked: BookEvaluation;
   readonly circular: ReadonlySet<string>;
   readonly own: ReadonlySet<string>;
   /** `named` and what reads them. */
@@ -141,7 +142,7 @@ const stoodSaid = (model: WorkbookModel, stood: ReadonlyMap<string, CellAt>): { 
 function formulaDecision(x: Context, c: CellModel): ValueDecision | "keep" {
   const facts = formulaFacts(c, x.book);
   const key = keyOf(c.at);
-  const opened = x.own.has(key) || x.anew.has(key) ? undefined : x.trustAt(c.at);
+  const opened = x.own.has(key) || x.anew.has(key) ? undefined : x.trustAt.isUnstored?.(c.at) === true ? trustOfCell({ ...c, cached: null }, x.book, x.outcome, x.worked, x.circular) : x.trustAt(c.at);
   // The values it reads now say anew whether it is left for Excel.
   const base = opened === "left_for_excel" ? undefined : opened;
   if (base === undefined) {
@@ -272,7 +273,7 @@ const ONE_BY_ONE = 200;
 function withItsDay(model: WorkbookModel, graph: DependencyGraph, seeds: readonly CellAt[], opaque: readonly CellAt[], isDayGiven: boolean): readonly CellAt[] {
   const affected = affectedSet(model, graph, seeds, opaque);
   const reached = new Set(affected.map(keyOf));
-  const days = formulaCells(model).filter((c) => !reached.has(keyOf(c.at)) && c.formula?.functions.some((f) => BY_THE_DAY.has(f))).map((c) => c.at);
+  const days = cellsCalling(model, "by the day", BY_THE_DAY).map((c) => c.at).filter((at) => !reached.has(keyOf(at)));
   const isRead = (of: readonly CellAt[]): boolean => graph.closure(of).some((at) => reached.has(keyOf(at)));
   if (days.length === 0) return affected;
   // Where the day is given, every cell that says it says that one, as Excel has it after any change.
@@ -292,11 +293,8 @@ function isWorkedOut(c: CellModel, book: BookFacts): boolean {
 
 /** Whether the draft holds a formula cell with no <v> once the decisions are written. */
 function anyUncached(model: WorkbookModel, out: ReadonlyMap<string, Decided>): boolean {
-  for (const c of formulaCells(model)) {
-    const d = out.get(keyOf(c.at))?.decision;
-    if (d?.kind === "blank" || (c.cached === null && d?.kind !== "write")) return true;
-  }
-  return false;
+  for (const { cell, decision } of out.values()) if (cell.formula !== null && decision.kind === "blank") return true;
+  return cellsWithout(model).some((c) => out.get(keyOf(c.at))?.decision.kind !== "write");
 }
 
 function flagEdits(input: BatchInput, uncached: boolean): { edits: PartEdit[]; on: boolean } {
@@ -324,13 +322,14 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
   const formula = (at: CellAt): boolean => sheetOf(input.model, at.sheet)?.cells.get(at.row, at.col)?.formula != null;
   const trustAt = await input.trusted(affected.filter((at) => formula(at) && !own.has(keyOf(at)) && !anew.has(keyOf(at))));
   const part = partOfBook(input.model, affected);
-  const { outcome, texts } = await evaluateBook(
+  const worked = await evaluateBook(
     input.calculator,
     input.doc,
     part.model,
     Math.max(0, Math.round(input.deadlineMs - (performance.now() - started))),
     input.whose,
   );
+  const { outcome, texts } = worked;
   const engine = `${input.calculator.engine.name} ${input.calculator.engine.version}`;
   if (!outcome.ok) {
     const blanked: Decided[] = [];
@@ -376,6 +375,7 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
     reached,
     book,
     outcome,
+    worked,
     circular: new Set(outcome.circular),
     own,
     anew,

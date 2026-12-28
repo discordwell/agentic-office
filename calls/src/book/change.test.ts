@@ -326,6 +326,38 @@ test("a total over groups passes over their own totals, those too that nothing c
   expect([values["Loft!B3"], values["Loft!B5"], values["Loft!B6"]]).toEqual([5, 6, 11]);
 });
 
+test("a formula with no result in the file gets one as soon as what it reads can be worked out", async () => {
+  const file = book([{ name: "Fees", rows: [["Fee", "Third"], [{ f: 'WEBSERVICE("fee")' }, { f: "ROUND(A2/3,2)" }]] }]);
+  const r = await changed(file, [{ cell: "Fees!A2", value: 6 }]);
+  expect([told(r).at(-1), r.notes]).toEqual([["text", "Fees!B2", "B2: =ROUND(A2/3,2) →", "B2: =ROUND(A2/3,2) → 2", true], []]);
+});
+
+test("a formula that uses a name for its own row of a table follows what changes in that row", async () => {
+  const rows = Array.from({ length: 8 }, (_, k): Given[] => [`Gig ${k}`, k + 1, { f: "Own*2", v: (k + 1) * 2 }]);
+  const file = book([{ name: "Fees", rows: [["Boat", "Fee", "Twice"], ...rows], table: { name: "Berths", ref: "A1:B9", columns: ["Boat", "Fee"] } }], '<definedName name="Own">Berths[[#This Row],[Fee]]</definedName>');
+  const values = await valuesOf((await changed(file, [{ cell: "Fees!B6", value: 100 }])).file);
+  expect([values["Fees!C5"], values["Fees!C6"]]).toEqual([8, 200]);
+});
+
+test("a range that ends in OFFSET follows the cells between its ends too", async () => {
+  const fees = [2, 3, 4, 5, 6];
+  const file = book([{ name: "Fees", rows: fees.map((fee, k): Given[] => [fee, null, { f: `SUM(A${k + 1}:OFFSET(A${k + 1},2,0))`, v: fees.slice(k, k + 3).reduce((a, b) => a + b, 0) }]) }]);
+  const values = await valuesOf((await changed(file, [{ cell: "Fees!A2", value: 11 }])).file);
+  expect(["C1", "C2", "C3"].map((c) => values[`Fees!${c}`])).toEqual([17, 20, 15]);
+});
+
+test("a SUMIF whose range to add up is written shorter than the one it looks at follows every cell it adds up", async () => {
+  const rows = Array.from({ length: 6 }, (_, k): Given[] => [k % 2 === 0 ? "gig" : "punt", k + 1]);
+  const file = book([{ name: "Fees", rows: [...rows, ["Gigs", { f: 'SUMIF(A1:A6,"gig",B1)', v: 9 }], ["Punts", { f: 'AVERAGEIF(A:A,"punt",B1:B2)', v: 4 }]] }]);
+  const r = await changed(file, [{ cell: "Fees!B5", value: 50 }, { cell: "Fees!D1", formula: '=SUMIF(A1:A6,"punt",B1)' }]);
+  expect(told(r)).toEqual([
+    ["added", "Fees!D1", null, 'D1: =SUMIF(A1:A6,"punt",B1) → 12', 1],
+    ["text", "Fees!B5", "B5: 5", "B5: 50", 0],
+    ["text", "Fees!B7", 'B7: =SUMIF(A1:A6,"gig",B1) → 9', 'B7: =SUMIF(A1:A6,"gig",B1) → 54', true],
+  ]);
+  expect((await valuesOf((await changed(r.file, [{ cell: "Fees!B6", value: 60 }])).file))["Fees!B8"]).toBe(22);
+});
+
 test("a list that a pivot table counts takes rows in and out: what it counts goes with the list, and Excel is asked to bring it up to date", async () => {
   const pivot = { name: "Fees", at: "A3:B6", sheet: "Hires", counts: "A1:C4", fields: ["Boat", "Day", "Fee"] };
   const sums: SheetGiven = { name: "Sums", rows: [["Fees"], [null], ["Boat", "Fee"], ["Gig 1", 27], ["Gig 4", 30], ["All", 57]], pivot };

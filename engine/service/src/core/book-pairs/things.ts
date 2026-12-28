@@ -2,7 +2,7 @@
 // rules, comments, links, tables and charts, each held against the one it was wherever its cells went. A range that got
 // longer or shorter with the lines under it only followed them.
 import { MAX_COLS, MAX_ROWS, type Area, type PartName, type XfIndex } from "@agentic-office/types";
-import type { CellModel, ChartModel, ConditionalFormat, DefinedName, Hyperlink, Note, SheetArea, SheetModel, StyleTable, TableModel, Validation, WorkbookModel } from "../sml/index.ts";
+import { rowsNotIn, type CellModel, type ChartModel, type ConditionalFormat, type DefinedName, type Hyperlink, type Note, type SheetArea, type SheetModel, type StyleTable, type TableModel, type Validation, type WorkbookModel } from "../sml/index.ts";
 import { isUnder, mergesIn, type BookDiff, type SheetDiff } from "./diff.ts";
 import { isOneTable } from "../sml/classes.ts";
 import { FormulaReader, linesNow } from "./formulas.ts";
@@ -182,8 +182,9 @@ class Things {
       found.push({ row, col, oldRow, oldCol, was, is });
     };
     const isStill = map.rows.same && map.cols.same && isOneTable(a, b) && !byLine.length;
-    const gone = old.cells.rowNumbers().flatMap((r) => { const to = map.rows.to(r); return to === null || now.cells.row(to).length > 0 ? [] : [to]; });
-    for (const row of [...now.cells.rowNumbers(), ...gone]) {
+    const [had, has] = isStill ? [rowsNotIn(old.cells, now.cells), rowsNotIn(now.cells, old.cells)] : [old.cells.rowNumbers(), now.cells.rowNumbers()];
+    const gone = had.flatMap((r) => { const to = map.rows.to(r); return to === null || now.cells.row(to).length > 0 ? [] : [to]; });
+    for (const row of [...has, ...gone]) {
       const oldRow = map.rows.from(row);
       if (isStill && oldRow !== null) { const own = now.cells.same(row); if (own !== undefined && own === old.cells.same(oldRow)) continue; }
       if (oldRow === null || newRows.has(row) || pastRows.has(oldRow)) continue;

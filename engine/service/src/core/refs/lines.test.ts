@@ -28,6 +28,14 @@ describe("row inserts and deletes", () => {
     expect(b.model.sheets[0]?.cells.get(4, 3)?.xf).toBe(1);
   });
 
+  test("rows on lines of their own, with room and a comment between them, are renumbered and read what they read", async () => {
+    const said = row(11, [["H11", "<f>COUNTA(A2:A6)</f><v>5</v>"]]);
+    const notes = `<sheetData>\n  ${row(1, [["A1", "<f>Items!A5</f><v>0</v>"]])}\n  <!-- by hand -->\n  ${row(3, [["A3", "<f>SUM(Items!D2:D6)</f><v>0</v>"]])}\n</sheetData>`;
+    const b = await applied(items({ more: ["\n  <!-- counted -->\n  ", said, "\n"], notes }), [insertRows(4)]);
+    expect(inputAt(b, ITEMS, "H12")).toBe("=COUNTA(A2:A7)");
+    expect([inputAt(b, NOTES, "A1"), inputAt(b, NOTES, "A3")]).toEqual(["=Items!A6", "=SUM(Items!D2:D7)"]);
+  });
+
   test("a shared group the insert cuts is expanded, each member keeping what it read", async () => {
     const b = await applied(items(), [insertRows(4)]);
     const text = partText(b, ITEMS);

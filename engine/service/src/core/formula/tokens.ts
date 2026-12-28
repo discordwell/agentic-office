@@ -1,6 +1,7 @@
 // The formula tokenizer. It reads a formula as the file holds it, with no leading "=", prefixes included. Every
 // character belongs to one token, and a reference keeps what it was written with, so printTokens gives the text
 // back byte for byte. A formula it cannot read gets no tokens: parsed: false.
+import { emptiedToo } from "@agentic-office/contracts/marks";
 import { scanNumber, scanPrefix, scanString, scanStructured, scanTarget } from "./lex.ts";
 import { isIdentPart, isIdentStart, scanIdent } from "./chars.ts";
 import type { Prefix, Target, Token, TokenKind, Tokenized } from "./syntax.ts";
@@ -150,6 +151,7 @@ function tokenized(text: string): Tokenized {
 
 /** The formulas read last. Whatever looks at a workbook reads each formula of it anew, a check some ten times over. */
 const known = new Map<string, Tokenized>();
+emptiedToo(() => known.clear());
 /** More of them than most workbooks hold; a formula's tokens take about a kilobyte. */
 const KNOWN = 20_000;
 

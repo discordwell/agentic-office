@@ -1,7 +1,7 @@
 // What a program gets of a workbook it has as bytes: its lines as the folder writes them, and the same cells as data.
 import { expect, test } from "vitest";
-import { read, type BookReading, type ReadOptions } from "../index.ts";
-import { book, BOLD, DAY, MONEY, OPEN } from "../testing/book.ts";
+import { change, read, type BookReading, type ReadOptions } from "../index.ts";
+import { book, BOLD, DAY, MONEY, OPEN, type Given } from "../testing/book.ts";
 
 async function reading(file: Uint8Array, options: ReadOptions = {}): Promise<BookReading> {
   const r = await read(file, options);
@@ -87,4 +87,32 @@ test("a sheet says whether it is hidden, frozen and protected, and which cells i
   ]);
   expect(facts).toMatchObject({ macros: false, signed: false, locked: false, links: [], pivots: [] });
   expect(facts.refuses.map((r) => [r.code, r.cells])).toEqual([["protected_sheet", "Berths"]]);
+});
+
+test("a sheet of more rows than a call takes arguments is read and changed", async () => {
+  const file = book([{ name: "Log", rows: Array.from({ length: 130_000 }, (_, k) => [k]) }]);
+  const r = await reading(file, { part: "Log!A129999:A130000" });
+  expect(r.lines.map((l) => l.text)).toEqual(["A129999: 129998", "A130000: 129999"]);
+  const c = await change(file, [{ cell: "Log!A70000", value: 5 }], { author: "Mara" });
+  expect(c.ok && c.changes.map((x) => [x.line, x.now])).toEqual([["Log!A70000", "A70000: 5"]]);
+});
+
+test("a part of a large sheet reads as it does among all of it, with what its rules and formulas say of other cells", async () => {
+  const kinds = '<dataValidations count="1"><dataValidation type="list" sqref="B2:B3001"><formula1>Kinds!$A$1:$A$2</formula1></dataValidation></dataValidations>';
+  const rows = Array.from({ length: 3000 }, (_, k): Given[] => [`Boat ${k}`, k % 2 === 0 ? "gig" : "yawl", k, k / 8, k + 0.5, k * 3, { v: k, s: MONEY }, { f: `C${k + 2}*2`, v: k * 2 }]);
+  const file = book([
+    { name: "Boats", rows: [["Boat", "Kind", "a", "b", "c", "d", "e", "Twice"], ...rows, [], ["Counted by Ida Moss"], [null, { f: "SUM(C2:C3001)", v: 4_498_500 }, { f: "SUM(D2:D3001)", v: 562_312.5 }]], after: kinds },
+    { name: "Kinds", rows: [["gig"], ["yawl"]] },
+  ]);
+  const all = await reading(file);
+  for (const part of ["Boats!A1500:B1502", "Boats!H2:H4", "Boats!C3004", "Boats!3003:3009", "Boats!B:B", "Kinds!A2"]) {
+    const some = await reading(file, { part });
+    const names = some.lines.map((l) => l.line);
+    expect(names.length).toBeGreaterThan(0);
+    expect(some.lines).toEqual(all.lines.filter((l) => names.includes(l.line)));
+    expect([some.sheets, some.lists, some.facts]).toEqual([all.sheets, all.lists, all.facts]);
+  }
+  const some = await reading(file, { part: "Boats!B1500:B1501" });
+  expect(some.lines.map((l) => l.line)).toEqual(["list:Boats!A1:H3001", "Boats!1500:1500", "Boats!1501:1501", "rules:Boats!B2:B3001"]);
+  expect(some.lines.at(-1)?.text).toContain("gig, yawl");
 });

@@ -7,7 +7,7 @@ import { graphOf } from "../../calc/index.ts";
 import { tokensOf } from "../../refs/sheet-xml.ts";
 import { fault } from "../../refs/step.ts";
 import { expandedCell, groupMembers, StyleWriter } from "../../sheet-write/index.ts";
-import type { SheetModel, WorkbookModel } from "../../sml/index.ts";
+import { withElements, type SheetModel, type WorkbookModel } from "../../sml/index.ts";
 import { spliceXml } from "../../xml/index.ts";
 import { Laid } from "../laid.ts";
 import type { SheetDraft } from "../types.ts";
@@ -35,17 +35,11 @@ export interface SortMade {
 
 /** Each formula the rows share with others written out in its own cell, so that it can go with its row. */
 function unshared(laid: Laid, box: Box): RefusalReason | null {
-  const part = box.sheet.part;
-  if (part === null) return fault("sort_rows: the sheet has no part");
+  if (box.sheet.part === null) return fault("sort_rows: the sheet has no part");
   const keys = new Set(cellsIn(box).map((c) => `${c.at.row},${c.at.col}`));
   const members = groupMembers(box.sheet, keys);
-  if (members.length === 0) return null;
-  const { source } = tokensOf(laid.doc, part);
-  const splices = members.map((m) => {
-    const { start, end } = box.sheet.cells.srcOf(m);
-    return { from: start, to: end, text: expandedCell(source.slice(start, end), m.formula?.stored ?? "") };
-  });
-  return laid.lay([{ part, text: spliceXml(source, splices) }], "sort_formulas");
+  const edit = withElements(laid.doc, box.sheet, members.map((m) => ({ at: m.at, text: (x: string) => expandedCell(x, m.formula?.stored ?? "") })));
+  return edit === null ? null : laid.lay([edit], "sort_formulas");
 }
 
 /** Whether a row holds something beside the box, which the row's height serves too. */

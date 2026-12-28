@@ -3,6 +3,7 @@
 // program that worked it out.
 import type { Area, RangeAt, SheetKey } from "@agentic-office/types";
 import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
+import { rangesRead } from "../calc/index.ts";
 import type { CellModel, DefinedName, FormulaRef, WorkbookModel } from "../sml/index.ts";
 import type { CellDiff, SheetDiff } from "./diff.ts";
 
@@ -119,7 +120,7 @@ export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonl
     if (c.role === "pivot_cell") return pivots(m, on, c);
     if (c.formula === null) return null;
     // One whose text names no cell it reads: OFFSET, INDIRECT, or a function that a macro makes.
-    return c.formula.volatile === "indirect" || !c.formula.parsed ? null : areasRead(m, on, c.formula.refs);
+    return c.formula.volatile === "indirect" || !c.formula.parsed ? null : c.formula.beyond === undefined ? areasRead(m, on, c.formula.refs) : rangesRead(m, c.formula, c.at);
   };
   const waiting = followed.map(({ c, s }) => ({ c, s, old: reads(old, s.old.key, c.old), now: reads(now, s.now.key, c.now) }));
   const found = (w: (typeof waiting)[number]): boolean =>

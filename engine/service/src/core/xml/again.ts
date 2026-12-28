@@ -1,8 +1,8 @@
 // A part's new text tokenized where it differs from the text it was: the tokens of what is the same are the old ones,
 // moved. A write changes a paragraph of thousands, and the reading of a part goes on from what is told here of the rest.
 import { apart } from "@agentic-office/contracts/marks";
-import { attributesOf, tokenAt } from "./access.ts";
-import { decodeAttribute } from "./escape.ts";
+import { tokenAt } from "./access.ts";
+import { boundRound } from "./pieces.ts";
 import { isRoom, TOKEN, tokenizeInside, type XmlTokens } from "./tokenize.ts";
 
 /** Two texts are the same up to `from`, and from `was` in the one and `now` in the other to their ends. */
@@ -74,17 +74,6 @@ function childAt(t: XmlTokens, el: number, at: number): number {
 }
 
 const past = (t: XmlTokens, i: number): number => (t.kind[i] === TOKEN.start ? (t.pair[i] ?? i) + 1 : i + 1);
-
-/** The namespaces bound inside an element, by prefix. */
-function boundIn(t: XmlTokens, el: number): Map<string, string> {
-  const out = new Map<string, string>();
-  for (let e = el; e >= 0; e = t.parent[e] ?? -1)
-    for (const a of attributesOf(t, e)) {
-      const prefix = a.name === "xmlns" ? "" : a.name.startsWith("xmlns:") ? a.name.slice(6) : null;
-      if (prefix !== null && !out.has(prefix)) out.set(prefix, decodeAttribute(a.raw));
-    }
-  return out;
-}
 
 /** The end of the last element before `b` of the children of `el` from `c` on whose text is over before `at`, or c. */
 function wholeTo(t: XmlTokens, el: number, c: number, b: number, at: number): number {
@@ -206,7 +195,7 @@ function againIn(t: XmlTokens, source: string, s: Stretch, el: number): Again | 
   const at = t.start[a] ?? 0;
   const end = (t.start[b] ?? 0) + moved;
   const middle: Run[] = end - at > WHOLE ? runsOf(t, source, el, a, b, at, end) : end > at ? [{ text: source.slice(at, end) }] : [];
-  const bound = boundIn(t, el);
+  const bound = boundRound(t, el);
   const parts = middle.map((r) => ("text" in r ? { ...r, tokens: tokenizeInside(r.text, bound) } : r));
   /** Where each run of old tokens stands, those after the change the last. */
   const runs: (readonly Copied[])[] = [];

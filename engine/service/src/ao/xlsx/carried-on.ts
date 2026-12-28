@@ -1,7 +1,7 @@
 // Where a list goes on past the empty rows that end its region (core/regions, two in a row): the rows under them that
 // fill its columns with the kinds of value it holds, as the months of a log set apart by blank rows, each under a band.
 // The sheet's file reads them a row a line, as it reads the rows over them.
-import { isFilled, kindOf } from "../../core/regions/index.ts";
+import { gridOf, isFilled, kindOf } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 
 /** A list's last row and its last data row: a total may end it. */
@@ -32,8 +32,9 @@ const cellsOf = (sheet: SheetModel, row: number): CellModel[] => sheet.cells.row
 function typicalOf(sheet: SheetModel, model: WorkbookModel, first: number, last: number): Typical | null {
   const widths = new Map<number, number>();
   const kinds = new Map<number, Set<string>>();
+  const grid = gridOf(sheet, model.styles);
   for (let row = first; row <= last; row++) {
-    const cells = cellsOf(sheet, row);
+    const cells = grid.filled(row);
     if (cells.length < 2) continue;
     widths.set(cells.length, (widths.get(cells.length) ?? 0) + 1);
     for (const c of cells)

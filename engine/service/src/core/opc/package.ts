@@ -11,6 +11,7 @@ import { emptiedToo } from "@agentic-office/contracts/marks";
 import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { PartName } from "@agentic-office/types";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
+import type { Pieced } from "../xml/pieces.ts";
 import {
   CONTENT_TYPES_PART,
   contentTypeOf,
@@ -28,8 +29,8 @@ import {
   type PackageKind,
 } from "./kind.ts";
 import { holdsEncryptionInfo, holdsStream, isCompoundFile, PRESENTATION_STREAMS } from "./ole2.ts";
+import { wholeData, type PartData } from "./part-data.ts";
 import { samePacked } from "./packed.ts";
-import { isInPieces } from "./pieces.ts";
 import { itemNameOf, partKey, partNameOf, relationshipsSource } from "./part-name.ts";
 import { parseRelationships, type Relationship } from "./relationships.ts";
 import {
@@ -56,6 +57,7 @@ export type { XmlPart };
 /** New content for a part. A part the package lacks is added; its content type is the caller's edit. */
 export type PartEdit =
   | { readonly part: PartName; readonly text: string }
+  | { readonly part: PartName; readonly pieced: Pieced }
   | { readonly part: PartName; readonly bytes: Uint8Array };
 export type PackageResult =
   | { readonly ok: true; readonly doc: OpenDocument }
@@ -68,9 +70,8 @@ export interface Slot {
   readonly part: Part;
   /** The archive entry it was read from, or null for a part added since. */
   readonly entry: ZipEntry | null;
-  /** The part's new bytes, uncompressed, once it was edited, and those that it had when it was packed last. */
-  readonly data: Uint8Array | null;
-  readonly before?: Uint8Array | null;
+  /** The part's new bytes once it was edited. */
+  readonly data: PartData | null;
 }
 export interface Container {
   readonly comment: Uint8Array;
@@ -257,9 +258,9 @@ function partOfLast(limits: OpenLimits): ReadBefore {
 /**
  * Opens a package under the limits, if its main part is of a kind in accept. Every entry is inflated once and
  * checked against its CRC, every XML part is decoded and its prolog scanned, and the parts that open must read
- * are tokenized: the content types, the relationships, the main part, and for Word every XML part. A Word
- * file's or a deck's same bytes asked for again, as each check of a save asks, are the document they opened as; what was refused is
- * opened anew, and so is what a caller counts the work of (`meter`). `before`: the parts a caller has read.
+ * are tokenized: the content types, the relationships, the main part, and for Word every XML part. The same bytes
+ * asked for again, as each check of a save asks, are the document they opened as; what was refused is opened anew, and
+ * so is what a caller counts the work of (`meter`). `before`: the parts a caller has read.
  */
 export const openPackage = (
   bytes: Uint8Array,
@@ -516,13 +517,12 @@ export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
   return bytes;
 }
 
+const NO_DATA = wholeData(new Uint8Array(0));
+
 /** The bytes that a part was packed from, by the part, which a file opened beside the one written has too. */
 const PACKED_FROM = new WeakMap<LazyXml, Uint8Array>();
 /** The bytes a slot's part had when it was packed last, some edits ago or in the file it was read from; null for none known. */
-export function lastPacked({ part, data, before = null }: Slot): Uint8Array | null {
-  if (data !== null && isInPieces(data)) return data;
-  return before ?? (part.xml === null ? null : (PACKED_FROM.get(part.xml) ?? null));
-}
+export const lastPacked = ({ part, data }: Slot): Uint8Array | null => data?.last ?? (part.xml === null ? null : (PACKED_FROM.get(part.xml) ?? null));
 
 function written(doc: OpenDocument, meter: WorkMeter | undefined): Uint8Array {
   const m = model(doc);
@@ -532,13 +532,12 @@ function written(doc: OpenDocument, meter: WorkMeter | undefined): Uint8Array {
       : {
           kind: "data",
           name: itemNameOf(s.part.name),
-          data: s.data ?? new Uint8Array(0),
-          before: s.before ?? null,
+          data: s.data ?? NO_DATA,
           like: s.entry,
         },
   );
   const bytes = writeZip(entries, m.comment, m.trailing, meter);
-  for (const { part, data } of m.slots) if (data !== null && part.xml !== null && isInPieces(data)) PACKED_FROM.set(part.xml, data);
+  for (const { part, data } of m.slots) if (part.xml !== null && data !== null && data.last !== null) PACKED_FROM.set(part.xml, data.last);
   return bytes;
 }
 
@@ -579,7 +578,7 @@ export function partStamp(doc: OpenDocument, name: string): string | null {
 export function partBytes(doc: OpenDocument, name: string): EntryBytes | undefined {
   const s = slotOf(doc, name);
   if (s === undefined) return undefined;
-  if (s.data !== null) return { ok: true, bytes: s.data };
+  if (s.data !== null) return { ok: true, bytes: s.data.bytes };
   return s.entry === null ? undefined : entryBytes(s.entry, model(doc).limits, workMeter());
 }
 

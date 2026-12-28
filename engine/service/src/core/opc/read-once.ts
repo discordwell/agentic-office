@@ -14,7 +14,8 @@ type Read<T> =
 /** A part as a document holds it: the same objects in another document hold the same bytes. */
 interface Held {
   readonly name: PartName;
-  readonly part: PackagePart | undefined;
+  /** Null for the part itself where something made of it stands for it. */
+  readonly part: PackagePart | undefined | null;
   readonly rels: readonly Relationship[];
 }
 
@@ -24,7 +25,7 @@ interface Kept {
   readonly value: unknown;
 }
 
-const KEPT = new WeakMap<PackagePart, Kept>();
+const KEPT = new WeakMap<object, Kept>();
 
 const heldIn = (doc: OpenDocument, name: PartName): Held => ({
   name,
@@ -50,13 +51,14 @@ function reached(doc: OpenDocument, part: PartName, past: ReadonlySet<string>): 
 
 const stays = (doc: OpenDocument, h: Held): boolean => {
   const now = heldIn(doc, h.name);
-  return now.part === h.part && now.rels === h.rels;
+  return (h.part === null || now.part === h.part) && now.rels === h.rels;
 };
 
 /**
  * What `read` makes of `part`, taken as read before where the part, all its relationships lead to and each of
  * `beside`, what else it is read from, are the same. `past`: the types of the relationships not followed, whose parts
- * `read` takes nothing from, or takes as one of `beside`.
+ * `read` takes nothing from, or takes as one of `beside`. `by`: what `read` takes of the part itself, where that is not
+ * all of it: the part may be another one while this is the same.
  */
 export function readOnce<T>(
   doc: OpenDocument,
@@ -64,8 +66,9 @@ export function readOnce<T>(
   past: ReadonlySet<string>,
   beside: readonly unknown[],
   read: () => Read<T>,
+  by?: object,
 ): Read<T> {
-  const own = packagePart(doc, part);
+  const own = by ?? packagePart(doc, part);
   const had = own === undefined ? undefined : KEPT.get(own);
   if (
     had !== undefined &&
@@ -75,7 +78,10 @@ export function readOnce<T>(
   )
     return { ok: true, value: had.value as T };
   const r = read();
-  if (r.ok && own !== undefined)
-    KEPT.set(own, { from: reached(doc, part, past), beside, value: r.value });
+  if (r.ok && own !== undefined) {
+    const [self, ...others] = reached(doc, part, past);
+    const from = self === undefined || by === undefined ? [self ?? [], others].flat() : [{ ...self, part: null }, ...others];
+    KEPT.set(own, { from, beside, value: r.value });
+  }
   return r;
 }

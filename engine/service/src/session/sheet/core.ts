@@ -33,7 +33,7 @@ import { rebaseSheet } from "./rebase.ts";
 import { sheetRefusalFacts } from "./refusal.ts";
 import { replaySheet } from "./replay.ts";
 import { resolveCall } from "./resolve-call.ts";
-import { statementOf } from "./statement.ts";
+import { savedStatement, statementOf } from "./statement.ts";
 import { landedOf } from "./targets.ts";
 import { carried, trustedIn } from "./turn.ts";
 import { whoseOf } from "./whose.ts";
@@ -140,7 +140,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       return { ok: true, state };
     },
     save: (state) => savePackage(state.doc),
-    closing: withOrphansBlanked,
+    closing: (view) => withOrphansBlanked(view, deps.limits),
     saved: async () => undefined,
     async reopen(next) {
       const r = readBook(reopenPackage(next.doc, deps.limits));
@@ -199,7 +199,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
     rebase: (view, theirs, by, ctx) => rebaseSheet(view, theirs, by, ctx, opsContext),
     check: (view) => sheetChecks(view, deps),
     changed: (view) => view.entries.some((e) => e.state === "live"),
-    statement: (view, ledger) => statementOf(view, ledger),
+    statement: (view, ledger) => (deps.policy.wholeSave === true ? savedStatement(view) : statementOf(view, ledger)),
     claims: (j) => judgeSheetClaim(j),
     claimNotes: (j) => sheetClaimNotes(j),
     netChanges: (view) => sheetNetChanges(view),

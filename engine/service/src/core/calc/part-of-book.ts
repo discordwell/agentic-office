@@ -4,10 +4,9 @@
 // with the workbook. A formula stays one where the file stores no value for it, or where its reader tells a formula
 // from a value, as SUBTOTAL passes over another.
 import { MAX_COLS, MAX_ROWS, type Area, type CellAt, type RangeAt, type SheetKey } from "@agentic-office/types";
-import type { CellValue } from "@agentic-office/contracts";
-import { cellsOfRows, withSheets, type CellModel, type CellStore, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { cellsOfRows, FORMULA, withSheets, type CellModel, type CellStore, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { graphOf } from "./affected.ts";
-import { formulaCells, keyOf } from "./cells.ts";
+import { cellsCalling, cellsWithout, formulaCells, keyOf } from "./cells.ts";
 import { toldAs } from "./made-told.ts";
 
 export interface PartOfBook {
@@ -61,16 +60,8 @@ class Read {
   }
 }
 
-const VALUES = new WeakMap<CellModel, CellModel>();
-const inputOf = (v: CellValue | null): CellModel["input"] => v ?? { kind: "empty" };
 /** A cell as the value the file stores for it. */
-function valueOf(c: CellModel): CellModel {
-  const had = VALUES.get(c);
-  if (had !== undefined) return had;
-  const made: CellModel = { ...c, input: inputOf(c.cached), formula: null, cm: null, role: "own" };
-  VALUES.set(c, made);
-  return made;
-}
+const valueOf = (c: CellModel): CellModel => ({ ...c, input: c.cached ?? { kind: "empty" }, formula: null, cm: null, role: "own" });
 
 class Cut {
   readonly #model: WorkbookModel;
@@ -90,10 +81,8 @@ class Cut {
     this.#model = model;
     this.#sheets = new Map(model.sheets.map((s) => [s.key, s]));
     this.#opaque = new Set(graphOf(model).opaque.map(keyOf));
-    const all = formulaCells(model);
-    this.#totals = all.filter((c) => c.formula?.functions.some((x) => TOTALS.has(x)));
-    for (const cell of all) {
-      if (cell.cached !== null) continue;
+    this.#totals = cellsCalling(model, "adding up", TOTALS);
+    for (const cell of cellsWithout(model)) {
       const { row, col, sheet } = cell.at;
       const on = this.#valueless.get(sheet) ?? [];
       this.#valueless.set(sheet, on);
@@ -166,24 +155,40 @@ class Cut {
   #sheet(s: SheetModel): SheetModel {
     const read = this.#read.get(s.key);
     if (!this.#whole && read === undefined) return { ...s, cells: NO_CELLS };
-    const areas = [...(read?.areas.values() ?? [])];
+    const areas = this.#whole ? [{ top: 1, left: 1, bottom: MAX_ROWS, right: MAX_COLS }] : [...(read?.areas.values() ?? [])];
     const spills = this.#spills.get(s.key) ?? [];
-    const rows = new Map<number, readonly CellModel[]>();
-    const numbers = this.#whole || areas.length > 0 ? s.cells.rowNumbers() : [...(read?.cells.keys() ?? [])].sort((a, b) => a - b);
-    for (const n of numbers) {
-      const own = s.cells.row(n);
-      const single = read?.cells.get(n);
-      const over = this.#whole ? [] : areas.filter((a) => a.top <= n && n <= a.bottom);
-      if (own.length === 0 || (!this.#whole && single === undefined && over.length === 0)) continue;
-      const cells: CellModel[] = [];
-      for (const c of own) {
-        const col = c.at.col;
-        if (!this.#whole && single?.has(col) !== true && !over.some((a) => a.left <= col && col <= a.right)) continue;
-        const stays = c.formula === null ? c.role === "own" || spills.some((a) => holds(a, n, col)) : this.#kept.has(keyOf(c.at));
-        cells.push(stays ? c : valueOf(c));
+    const rows = new Map<number, CellModel[]>();
+    const put = (row: number, c: CellModel): void => {
+      const own = rows.get(row);
+      if (own === undefined) rows.set(row, [c]);
+      else own.push(c);
+    };
+    const stays = (c: CellModel): boolean =>
+      c.formula === null ? c.role === "own" || spills.some((a) => holds(a, c.at.row, c.at.col)) : this.#kept.has(keyOf(c.at));
+    for (const p of s.cells.parts) {
+      const { columns } = p;
+      const [first, last] = [columns?.top ?? 0, columns?.bottom ?? MAX_ROWS];
+      const near = areas.filter((a) => a.top <= last && a.bottom >= first);
+      const numbers = near.length > 0 ? p.rowNumbers() : [...(read?.cells.keys() ?? [])].filter((n) => n >= first && n <= last).sort((a, b) => a - b);
+      for (const row of numbers) {
+        const single = read?.cells.get(row);
+        const over = near.filter((a) => a.top <= row && row <= a.bottom);
+        if (single === undefined && over.length === 0) continue;
+        const isRead = (col: number): boolean => single?.has(col) === true || over.some((a) => a.left <= col && col <= a.right);
+        if (columns === undefined || p.cell === undefined) {
+          for (const c of p.row(row)) if (isRead(c.at.col)) put(row, stays(c) ? c : valueOf(c));
+          continue;
+        }
+        // Only the cells that are read are made, and of a formula that is not worked out only its value.
+        const k = columns.rowAt(row);
+        for (let n = k < 0 ? Infinity : (columns.first[k] ?? 0); n < (columns.first[k + 1] ?? 0); n++) {
+          const col = columns.cols[n] ?? 0;
+          if (!isRead(col)) continue;
+          const isValue = ((columns.kinds[n] ?? 0) & FORMULA) !== 0 && !this.#kept.has(keyOf({ sheet: s.key, row, col }));
+          const c = p.cell(n, isValue);
+          put(row, isValue || stays(c) ? c : valueOf(c));
+        }
       }
-      // The row itself where nothing is cut, as what is told of a row is kept by it.
-      if (cells.length > 0) rows.set(n, cells.length === own.length && cells.every((c, k) => c === own[k]) ? own : cells);
     }
     return { ...s, cells: cellsOfRows(rows) };
   }

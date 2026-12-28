@@ -5,6 +5,7 @@
 // always the same.
 import { XML_DECLARATION } from "../opc/edits.ts";
 import { writeZip } from "../opc/zip-write.ts";
+import { wholeData } from "../opc/part-data.ts";
 import { encodeUtf8 } from "../xml/codec.ts";
 import { OFFICE_THEME, themeXml } from "./theme.ts";
 
@@ -70,7 +71,7 @@ export function xlsxStarter(): Uint8Array {
   const entries = PARTS.map(([name, xml]) => ({
     kind: "data" as const,
     name,
-    data: encodeUtf8(`${XML_DECLARATION}${xml}`),
+    data: wholeData(encodeUtf8(`${XML_DECLARATION}${xml}`)),
     like: null,
   }));
   return writeZip(entries, new Uint8Array(0), new Uint8Array(0));

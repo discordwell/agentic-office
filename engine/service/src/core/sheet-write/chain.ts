@@ -25,13 +25,13 @@ export interface ChainDrop {
   readonly edits: readonly PartEdit[];
 }
 
-/** Every formula cell, by sheet key and address. */
-function formulaCells(model: WorkbookModel): Set<string> {
+/** Every formula cell, by sheet key and address, but for those in a piece of rows that `other` has too. */
+function formulaCells(model: WorkbookModel, other: WorkbookModel): Set<string> {
   const out = new Set<string>();
+  const shared = new Set(other.sheets.flatMap((s) => s.cells.parts));
   for (const s of model.sheets)
-    for (const r of s.cells.rowNumbers())
-      for (const c of s.cells.row(r))
-        if (c.formula !== null) out.add(`${String(s.key)}!${r},${c.at.col}`);
+    for (const p of s.cells.parts)
+      if (!shared.has(p)) for (const r of p.rowNumbers()) for (const c of p.row(r)) if (c.formula !== null) out.add(`${String(s.key)}!${r},${c.at.col}`);
   return out;
 }
 
@@ -60,7 +60,7 @@ export function chainDrop(
 ): ChainDrop | null {
   const rel = relationshipsOf(doc, after.part).find((r) => r.type.endsWith("/calcChain"));
   if (rel === undefined || rel.part === null) return null;
-  if (sameSet(formulaCells(before), formulaCells(after))) return null;
+  if (sameSet(formulaCells(before, after), formulaCells(after, before))) return null;
   const part = rel.part;
   const edits: PartEdit[] = [];
   const relsName = relationshipsPartOf(after.part);

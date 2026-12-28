@@ -4,7 +4,7 @@ import type { Calculator, OpenDocument } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
 import { replaceParts } from "../opc/index.ts";
 import { readWorkbook, type CellModel, type WorkbookModel } from "../sml/index.ts";
-import { formulaCells } from "./cells.ts";
+import { cellsCalling, cellsWithout, formulaCells } from "./cells.ts";
 import { addressOf } from "./facts.ts";
 import { recalculate } from "./recalc.ts";
 import type { Whose } from "./region.ts";
@@ -27,24 +27,24 @@ export interface AsOf {
 /** What is worked out: the cells that count by the day, those the file has no value for, or every formula. */
 export type AsOfWhat = "day" | "missing" | "all";
 
-const isAsked: Record<AsOfWhat, (c: CellModel) => boolean> = {
-  day: (c) => c.formula?.functions.some((f) => BY_THE_DAY.has(f)) === true,
-  missing: (c) => c.cached === null,
-  all: () => true,
+const ASKED: Record<AsOfWhat, (model: WorkbookModel) => readonly CellModel[]> = {
+  day: (model) => cellsCalling(model, "by the day", BY_THE_DAY),
+  missing: cellsWithout,
+  all: formulaCells,
 };
 
 /** The trust of formulas in a file whose values the Excel of one country or of another made. */
 const eitherOf = (one: TrustAsk, other: TrustAsk): TrustAsk => async (cells) => {
   const here = await one(cells);
   const there = await other(cells.filter((at) => here(at) === "disagrees"));
-  return Object.assign((at: CellAt) => (here(at) === "disagrees" && there(at) === "agrees" ? "agrees" : here(at)), here.engine === undefined ? {} : { engine: here.engine });
+  return Object.assign((at: CellAt) => (here(at) === "disagrees" && there(at) === "agrees" ? "agrees" : here(at)), { ...(here.engine === undefined ? {} : { engine: here.engine }), ...(here.isUnstored === undefined ? {} : { isUnstored: here.isUnstored }) });
 };
 
 export async function bookAsOf(book: Book, whose: Whose, calculator: Calculator, deadlineMs: number, what: AsOfWhat = "day"): Promise<AsOf> {
   const { doc, model } = book;
   const started = performance.now();
   const left = (): number => Math.max(1, deadlineMs - (performance.now() - started));
-  const seeds = formulaCells(model).filter(isAsked[what]).map((c) => c.at);
+  const seeds = ASKED[what](model).map((c) => c.at);
   if (seeds.length === 0) return { book, older: new Map(), changed: [] };
   const own = trustWhenAsked(doc, model, calculator, left, whose);
   const { edits, facts, recalculated } = await recalculate({

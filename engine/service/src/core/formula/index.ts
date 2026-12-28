@@ -5,17 +5,21 @@ export { anchorAfter, shiftAnchored } from "./anchored.ts";
 export { callsOf, type Call } from "./calls.ts";
 export {
   dependencyGraph,
+  filedReaders,
+  refsResolver,
+  WIDE,
   type DependencyGraph,
   type GraphFormula,
   type GraphInput,
   type GraphName,
   type StructuredRef,
 } from "./graph.ts";
+export { Forms, formKey, movesTo, type FormulaForm } from "./forms.ts";
 export { givesCount } from "./counting.ts";
 export { misplaced } from "./grammar.ts";
 export { functionName, shownFormula, storedFormula, unprefixedIn } from "./prefixes.ts";
 export { printTokens, printWith, refText, type RefToken } from "./print.ts";
-export { readFormula, readTokens, UNPARSED } from "./read.ts";
+export { readFormula, readTokens, UNPARSED, refOf } from "./read.ts";
 export { relativeForm, relativeTokens } from "./relative.ts";
 export { renameSheet, renameTokens } from "./rename.ts";
 export {

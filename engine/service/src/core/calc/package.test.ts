@@ -35,6 +35,17 @@ describe("the calculation package", () => {
     ]).toEqual([true, true]);
   });
 
+  test("a whole column goes in down to the last filled row, but to a function that counts empty cells and beside a formula that may fill more", () => {
+    const formulas = ["MAX(A:A)/COUNTBLANK(A:A)", "SUBTOTAL(9,$A2:$A1048576)", "LARGE(S!A:B,2)", "SUMPRODUCT((A:A=1)*1)", "SUM(MAX(A:A),A:A)"];
+    const given = (more: string, attrs = ""): string[] => {
+      const b = sheet([row(1, [["A1", "<v>1</v>"]]), row(2, formulas.map((f, k) => [`${"CDEFG"[k]}2`, `<f>${f}</f>`])), row(4, [["A4", "<v>2</v>"]]).replace("</row>", `<c r="B4"${attrs}>${more}</c></row>`)]);
+      return [...partOf(pkgOf(b), "xl/worksheets/sheet1.xml").matchAll(/<f>([^<]*)/gu)].map((m) => m[1] ?? "").slice(0, formulas.length);
+    };
+    expect(given("<v>5</v>")).toEqual(["MAX($A$1:$A$4)/COUNTBLANK(A:A)", "SUBTOTAL(9,$A$2:$A$4)", "LARGE(S!$A$1:$B$4,2)", "SUMPRODUCT((A:A=1)*1)", "SUM(MAX($A$1:$A$4),A:A)"]);
+    expect(given('<f t="array" ref="B4:B5">_xlfn.SEQUENCE(2)</f><v>1</v>')[0]).toBe("MAX($A$1:$A$5)/COUNTBLANK(A:A)");
+    expect(given('<f t="array" ref="B4:B5">_xlfn.SEQUENCE(2)</f><v>1</v>', ' cm="1"')[0]).toBe("MAX(A:A)/COUNTBLANK(A:A)");
+  });
+
   test("a data table's cells go in as their values, since the engine refuses a data-table formula", () => {
     const b = sheet([
       row(1, [["A1", "<v>1</v>"]]),

@@ -19,8 +19,9 @@ import { printPagesOf } from "../../core/printing/index.ts";
 import { shownFormula } from "../../core/formula/index.ts";
 import { reopenPackage } from "../../core/opc/index.ts";
 import { mapForward, mapRangeForward } from "../../core/refs/map.ts";
+import { rowsToCompare } from "../../core/refs/unreached.ts";
 import { shownAt } from "../../core/sheet-ops/context.ts";
-import { type CellModel, readWorkbook, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { readWorkbook, rowsApart, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { movedSince } from "./forward.ts";
 import { coordinatesOf } from "./names.ts";
 import { inBase } from "./turn.ts";
@@ -70,15 +71,7 @@ function shiftedInput(c: CellModel, view: SheetView): CellModel["input"] {
   return { kind: "formula", text: `=${shownFormula(moved.text)}` };
 }
 
-/**
- * The rows of `model`'s sheet to look at against the other draft's: all but those a turn that moved no line and renamed
- * no sheet left as the same row in both.
- */
-function rowsChanged(view: SheetView, s: SheetModel, other: WorkbookModel): readonly number[] {
-  const still = coordinatesOf(view).every((c) => c.shifts.length + c.renames.length === 0);
-  const was = still ? other.sheets.find((x) => x.key === s.key)?.cells : undefined;
-  return was === undefined ? s.cells.rowNumbers() : s.cells.rowNumbers().filter((r) => was.row(r) !== s.cells.row(r));
-}
+const rowsChanged = (view: SheetView, s: SheetModel, other: WorkbookModel): readonly number[] => rowsToCompare(s, other, coordinatesOf(view));
 
 /** Every base cell, mapped forward, against the draft: a change no receipt declared is scope.unreceipted_cell. */
 function scope(view: SheetView): SheetStatement[] {
@@ -275,17 +268,20 @@ function errorStatements(
   return [{ kind: "values.new_error", at: address, error: e as never }];
 }
 
-/** The draft saved and read again shows every cell as the draft does. */
+/** The draft saved and read again shows every cell as the draft does; what is read of a part that holds the same bytes is the same. */
 function roundTrip(view: SheetView, deps: DocSessionDeps): SheetStatement[] {
   const opened = reopenPackage(view.state.doc, deps.limits);
+  if (opened.ok && opened.doc === view.state.doc) return [];
   const read = opened.ok ? readWorkbook(opened.doc) : null;
   if (read === null || !read.ok) return [];
   const draft = view.state.model;
+  const codes = (m: WorkbookModel): string => JSON.stringify([m.date1904, m.styles.xfs.map((x) => x.code)]);
+  const alike = codes(draft) === codes(read.model);
   const out: SheetStatement[] = [];
   for (const s of draft.sheets) {
     const back = read.model.sheets.find((x) => x.key === s.key);
     if (back === undefined) continue;
-    for (const r of s.cells.rowNumbers().filter((n) => s.cells.row(n) !== back.cells.row(n)))
+    for (const r of alike ? rowsApart(s.cells, back.cells).was : s.cells.rowNumbers())
       for (const c of s.cells.row(r)) {
         const a = shownAt(draft, s, c.at);
         const b = shownAt(read.model, back, c.at);
@@ -341,7 +337,7 @@ function layout(view: SheetView, deps: DocSessionDeps): CheckResult {
 export async function sheetChecks(view: SheetView, deps: DocSessionDeps): Promise<CheckResult[]> {
   const v = await values(view, deps);
   return [
-    result("package", sheetPackageStatements(view.state.doc, view.state.model, view.state === view.base ? null : view.base.model)),
+    result("package", sheetPackageStatements(view.state.doc, view.state.model)),
     result("scope", scope(view)),
     result("references", references(view)),
     result(

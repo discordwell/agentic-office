@@ -202,7 +202,7 @@ export function writeCalcPackage(
   const layout = { sheets, tables: table, metadata: metadata !== null };
   files["[Content_Types].xml"] = strToU8(contentTypes(layout));
   files["_rels/.rels"] = strToU8(ROOT_RELS);
-  files["xl/workbook.xml"] = strToU8(workbookXml(model, edits.probes));
+  files["xl/workbook.xml"] = strToU8(workbookXml(model, formulas.rows, edits.probes));
   files["xl/_rels/workbook.xml.rels"] = strToU8(workbookRels(layout));
   files["xl/styles.xml"] = strToU8(stylesXml(model));
   files["xl/sharedStrings.xml"] = strToU8(strings.xml());

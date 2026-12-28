@@ -35,15 +35,16 @@ describe("placing cells in a worksheet part", () => {
       ],
       {},
     );
-    const read = partXml(b.doc, "/xl/worksheets/sheet1.xml");
-    if (read === undefined || !read.ok) throw new Error("no sheet part");
-    const t = read.xml.tokens;
-    const text = placeCells(t, [
-      { at: at(1, 2), text: '<c r="B1"><v>2</v></c>', src: null },
-      { at: at(2, 1), text: '<c r="A2"><v>9</v></c>', src: null },
+    const s = b.model.sheets[0];
+    if (s === undefined) throw new Error("no sheet");
+    const placed = replaceParts(b.doc, [
+      placeCells(b.doc, s, [
+        { at: at(1, 2), text: '<c r="B1"><v>2</v></c>' },
+        { at: at(2, 1), text: '<c r="A2"><v>9</v></c>' },
+      ]),
     ]);
-    const out = text.reduceRight((s, x) => s.slice(0, x.from) + x.text + s.slice(x.to), t.source);
-    expect(out).toContain(
+    const read = placed.ok ? partXml(placed.doc, "/xl/worksheets/sheet1.xml") : undefined;
+    expect(read?.ok === true ? read.xml.text : null).toContain(
       '<row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1"><v>3</v></c></row><row r="2"><c r="A2"><v>9</v></c></row><row r="4">',
     );
   });
