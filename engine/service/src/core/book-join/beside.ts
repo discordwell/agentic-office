@@ -97,6 +97,8 @@ interface Put {
 export function bringBeside(plan: PartPlan, book: HolderBook, { base, theirs, now }: { readonly base: HolderBook; readonly theirs: HolderBook; readonly now: HolderBook }, o: Onto, looks: Looks, outcome: Outcome): Brought {
   const made = book.model.sheets.find((s) => s.key === o.key);
   if (made?.part == null || o.sheet.part === null) return { last: [], isFilterGone: false };
+  // The text of neither sheet is looked at for nothing: a long one takes seconds.
+  if (KINDS.every((k) => asksOf(k, o).length === 0)) return { last: [], isFilterGone: false };
   const { part } = made;
   const last: XmlSplice[] = [];
   const [t, from] = [plan.tokens(made.part), tokensOf(theirs.doc, o.sheet.part)];
