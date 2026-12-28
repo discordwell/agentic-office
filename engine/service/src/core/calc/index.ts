@@ -5,6 +5,7 @@ export { allCells, cellOfKey, keyOf, sameValue } from "./cells.ts";
 export { addressOf, shownValue, type Decided, type ValueDecision } from "./facts.ts";
 export { bookFacts, formulaFacts, type BookFacts, type FormulaFacts } from "./features.ts";
 export { engineFormula, writeCalcPackage } from "./package.ts";
+export { takeKnown, TrustAsAsked, workedOut } from "./known.ts";
 export { evaluateBook, type BookEvaluation } from "./readings.ts";
 export { recalculate, type BatchInput, type BatchRecalc } from "./recalc.ts";
 export { calcFlagEdit, rewriteCell, valueEdits, type ValueWrite } from "./splice.ts";

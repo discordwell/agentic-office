@@ -146,7 +146,8 @@ export async function applyLineOps(
     ),
     ...p5.payload,
   ];
-  const settled = await settle({ ...ctx, trustAt }, draft, p5.book, writes, re.all);
+  const lookAt = (cells: readonly CellAt[]) => ctx.lookAt?.(cells.flatMap((at) => cellBefore(at, changes) ?? [])) ?? Promise.resolve();
+  const settled = await settle({ ...ctx, trustAt, lookAt }, draft, p5.book, writes, re.all);
   if ("code" in settled) return refused(settled, null);
   if (settled.chainDropped) p4.notes.push({ note: "calc_chain_removed" });
   const next = settled.next;

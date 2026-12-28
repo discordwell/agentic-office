@@ -12,12 +12,12 @@ import type {
 import type { CellAt } from "@agentic-office/types";
 import type { DependencyGraph } from "../formula/index.ts";
 import type { PartEdit } from "../opc/index.ts";
-import type { CellModel, WorkbookModel } from "../sml/index.ts";
+import { eachPart, type CellModel, type WorkbookModel } from "../sml/index.ts";
 import { affectedSet, graphOf } from "./affected.ts";
-import { allCells, asCellValue, keyOf, sameValue, sheetOf } from "./cells.ts";
+import { asCellValue, cellsIn, formulaCells, keyOf, sameValue, sheetOf } from "./cells.ts";
 import { addressOf, recalcFacts, type Decided, type ValueDecision } from "./facts.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
-import { evaluateBook } from "./readings.ts";
+import { takeKnown, workedOut } from "./known.ts";
 import { calcFlagEdit, valueEdits } from "./splice.ts";
 import { membersOf } from "./trust.ts";
 
@@ -36,6 +36,10 @@ export interface BatchInput {
   readonly named?: readonly CellAt[];
   /** The open check's trust of a formula cell at its address in this draft; undefined for a formula it did not see. */
   readonly trustAt: (at: CellAt) => Trust | undefined;
+  /** Has the open check look at these cells of this draft before `trustAt` is asked of them; absent where it saw all. */
+  readonly lookAt?: (cells: readonly CellAt[]) => Promise<void>;
+  /** The draft before the batch, whose formulas may be worked out already. */
+  readonly before?: WorkbookModel;
   /** The person's file set fullCalcOnLoad: the writer never clears it. */
   readonly baseFlag: boolean;
   readonly calculator: Calculator;
@@ -101,6 +105,8 @@ interface Context {
   readonly own: ReadonlySet<string>;
   /** `named` and what reads them. */
   readonly anew: ReadonlySet<string>;
+  /** The formulas outside the affected cells that these read, straight or through others that hold no value, in order. */
+  readonly behind: readonly CellModel[];
 }
 
 function fromEngine(x: Context, c: CellModel, volatile: boolean): ValueDecision | "keep" {
@@ -186,6 +192,27 @@ function decideAll(x: Context, affected: readonly CellAt[]): Map<string, Decided
   return out;
 }
 
+/** The formulas that `affected` read and that are not among them, and those that such a one with no value reads in turn. */
+function behindOf(model: WorkbookModel, graph: DependencyGraph, affected: readonly CellAt[]): CellModel[] {
+  const inAffected = new Set(affected.map(keyOf));
+  const out = new Map<string, CellModel>();
+  const read = new Set<string>();
+  const queue = [...affected];
+  for (const at of queue)
+    for (const r of graph.precedents(at)) {
+      const key = `${r.sheet}!${r.top},${r.left},${r.bottom},${r.right}`;
+      const cells = read.has(key) ? undefined : sheetOf(model, r.sheet)?.cells;
+      read.add(key);
+      for (const c of cells === undefined ? [] : cellsIn(cells, r)) {
+        if (c.formula === null || inAffected.has(keyOf(c.at)) || out.has(keyOf(c.at))) continue;
+        out.set(keyOf(c.at), c);
+        if (c.cached === null) queue.push(c.at);
+      }
+    }
+  const tab = new Map(model.sheets.map((s, k) => [s.key, k]));
+  return [...out.values()].sort((a, b) => (tab.get(a.at.sheet) ?? 0) - (tab.get(b.at.sheet) ?? 0) || a.at.row - b.at.row || a.at.col - b.at.col);
+}
+
 /**
  * A cell that reads a cell not computed here, or an untrusted formula the batch left alone, is not computed either:
  * its engine value came from a value the file does not hold. So it is with one that reads such a cell through others the
@@ -201,8 +228,7 @@ function spread(
   const queue: CellAt[] = [...out.values()]
     .filter((d) => d.decision.kind === "blank")
     .map((d) => d.cell.at);
-  for (const c of allCells(x.input.model)) {
-    if (c.formula === null || inAffected.has(keyOf(c.at))) continue;
+  for (const c of x.behind) {
     const t = x.input.trustAt(c.at);
     if (t !== undefined && !KEEP_TRUSTS.has(t)) queue.push(c.at);
   }
@@ -240,12 +266,12 @@ function spread(
 
 /** Whether the draft holds a formula cell with no <v> once the decisions are written. */
 function anyUncached(model: WorkbookModel, out: ReadonlyMap<string, Decided>): boolean {
-  for (const c of allCells(model)) {
-    if (c.formula === null) continue;
-    const d = out.get(keyOf(c.at))?.decision;
-    if (d?.kind === "blank" || (c.cached === null && d?.kind !== "write")) return true;
-  }
-  return false;
+  for (const { cell, decision } of out.values()) if (cell.formula !== null && decision.kind === "blank") return true;
+  return model.sheets.some((s) =>
+    eachPart(s.cells, "with no value", [], (p) => [...formulaCells(p)].filter((c) => c.cached === null))
+      .flat()
+      .some((c) => out.get(keyOf(c.at))?.decision.kind !== "write"),
+  );
 }
 
 function flagEdits(input: BatchInput, uncached: boolean): { edits: PartEdit[]; on: boolean } {
@@ -258,12 +284,11 @@ function flagEdits(input: BatchInput, uncached: boolean): { edits: PartEdit[]; o
 export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
   const graph = graphOf(input.model);
   const affected = affectedSet(input.model, graph, [...input.set, ...input.rewritten]);
-  const { outcome, texts } = await evaluateBook(
-    input.calculator,
-    input.doc,
-    input.model,
-    input.deadlineMs,
-  );
+  const behind = behindOf(input.model, graph, affected);
+  // Looked at first: what the open check works out of the draft before stands for the formulas the batch did not reach.
+  await input.lookAt?.([...affected, ...behind.map((c) => c.at)]);
+  if (input.before !== undefined) takeKnown(input.before, input.model, affected);
+  const { outcome, texts } = await workedOut(input.calculator, input.doc, input.model, affected, input.deadlineMs);
   const engine = `${input.calculator.engine.name} ${input.calculator.engine.version}`;
   if (!outcome.ok) {
     const blanked: Decided[] = [];
@@ -302,6 +327,7 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
   }
   const x: Context = {
     input,
+    behind,
     book: bookFacts(input.model),
     outcome,
     circular: new Set(outcome.circular),

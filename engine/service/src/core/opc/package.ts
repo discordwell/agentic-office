@@ -9,6 +9,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
+import type { Pieced } from "../xml/pieces.ts";
 import {
   CONTENT_TYPES_PART,
   contentTypeOf,
@@ -26,6 +27,7 @@ import {
   type PackageKind,
 } from "./kind.ts";
 import { holdsEncryptionInfo, holdsStream, isCompoundFile, PRESENTATION_STREAMS } from "./ole2.ts";
+import { wholeData, type PartData } from "./part-data.ts";
 import { itemNameOf, partKey, partNameOf, relationshipsSource } from "./part-name.ts";
 import { parseRelationships, type Relationship } from "./relationships.ts";
 import {
@@ -52,6 +54,7 @@ export type { XmlPart };
 /** New content for a part. A part the package lacks is added; its content type is the caller's edit. */
 export type PartEdit =
   | { readonly part: PartName; readonly text: string }
+  | { readonly part: PartName; readonly pieced: Pieced }
   | { readonly part: PartName; readonly bytes: Uint8Array };
 export type PackageResult =
   | { readonly ok: true; readonly doc: OpenDocument }
@@ -64,8 +67,8 @@ export interface Slot {
   readonly part: Part;
   /** The archive entry it was read from, or null for a part added since. */
   readonly entry: ZipEntry | null;
-  /** The part's new bytes, uncompressed, once it was edited. */
-  readonly data: Uint8Array | null;
+  /** The part's new bytes once it was edited. */
+  readonly data: PartData | null;
 }
 export interface Container {
   readonly comment: Uint8Array;
@@ -368,8 +371,23 @@ export function assemble(
   return { ok: true, doc: m as unknown as OpenDocument };
 }
 
-/** Writes the package. An entry that was not edited is copied as the raw bytes it was read as. */
+const SAVED = new WeakMap<OpenDocument, Uint8Array>();
+
+/** The archive a document was read from as this very save of it: no part was edited since. */
+export const savedAs = (doc: OpenDocument, bytes: Uint8Array): void => void SAVED.set(doc, bytes);
+
+/** The package written, once. An entry that was not edited is copied as the raw bytes it was read as. */
 export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
+  const had = meter === undefined ? SAVED.get(doc) : undefined;
+  if (had !== undefined) return had;
+  const bytes = writtenNow(doc, meter);
+  SAVED.set(doc, bytes);
+  return bytes;
+}
+
+const NO_DATA = wholeData(new Uint8Array(0));
+
+function writtenNow(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
   const m = model(doc);
   const entries = m.slots.map((s): WriteEntry =>
     s.data === null && s.entry !== null
@@ -377,7 +395,7 @@ export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
       : {
           kind: "data",
           name: itemNameOf(s.part.name),
-          data: s.data ?? new Uint8Array(0),
+          data: s.data ?? NO_DATA,
           like: s.entry,
         },
   );
@@ -421,7 +439,7 @@ export function partStamp(doc: OpenDocument, name: string): string | null {
 export function partBytes(doc: OpenDocument, name: string): EntryBytes | undefined {
   const s = slotOf(doc, name);
   if (s === undefined) return undefined;
-  if (s.data !== null) return { ok: true, bytes: s.data };
+  if (s.data !== null) return { ok: true, bytes: s.data.bytes };
   return s.entry === null ? undefined : entryBytes(s.entry, model(doc).limits, workMeter());
 }
 

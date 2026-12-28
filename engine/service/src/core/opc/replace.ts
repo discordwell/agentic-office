@@ -2,6 +2,7 @@
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
 import { encodeXmlText, UTF8 } from "../xml/codec.ts";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
+import type { Pieced } from "../xml/pieces.ts";
 import {
   CONTENT_TYPES_PART,
   contentTypeOf,
@@ -20,14 +21,15 @@ import {
   type PartEdit,
   type Slot,
 } from "./package.ts";
+import { piecedData, wholeData } from "./part-data.ts";
 import { itemNameOf, itemNameProblem, partKey } from "./part-name.ts";
 import { decodePart, readPart, type LazyRead, type LazyXml } from "./xml-part.ts";
 
 interface Edited {
   readonly slots: Slot[];
   readonly index: Map<string, number>;
-  /** The slots whose bytes the edits replaced or added, each with its text where that was given. */
-  readonly edited: ReadonlyMap<number, string | null>;
+  /** The slots whose bytes the edits replaced or added, each with its text, whole or in pieces, where that was given. */
+  readonly edited: ReadonlyMap<number, string | Pieced | null>;
 }
 type Refused = { readonly ok: false; readonly refusal: PackageRefusal };
 
@@ -35,17 +37,18 @@ type Refused = { readonly ok: false; readonly refusal: PackageRefusal };
 function withEdits(m: PackageModel, edits: readonly PartEdit[]): Edited | Refused {
   const slots = [...m.slots];
   const index = new Map(m.index);
-  const edited = new Map<number, string | null>();
+  const edited = new Map<number, string | Pieced | null>();
   for (const edit of edits) {
     const key = partKey(edit.part);
     const at = index.get(key);
     const old = at === undefined ? undefined : slots[at];
-    const text = "text" in edit ? edit.text : null;
-    if (text !== null && old?.part.xml?.text === text && old.data === null) continue;
+    const text = "text" in edit ? edit.text : "pieced" in edit ? edit.pieced : null;
+    if (typeof text === "string" && old?.part.xml?.text === text && old.data === null) continue;
+    const encoding = old?.part.xml?.encoding ?? UTF8;
     const data =
-      "text" in edit
-        ? encodeXmlText(edit.text, old?.part.xml?.encoding ?? UTF8)
-        : new Uint8Array(edit.bytes);
+      "pieced" in edit
+        ? piecedData(edit.pieced, encoding)
+        : wholeData("text" in edit ? encodeXmlText(edit.text, encoding) : new Uint8Array(edit.bytes));
     if (data.length > m.limits.maxPartBytes)
       return refuse(
         "too_large",
@@ -73,7 +76,7 @@ function typesAfter(
 ): { readonly types: ContentTypes; readonly at: number | undefined } | Refused {
   const at = e.index.get(partKey(CONTENT_TYPES_PART));
   if (at === undefined || !e.edited.has(at)) return { types: m.types, at };
-  const r = readPart(CONTENT_TYPES_PART, e.slots[at]?.data ?? new Uint8Array(0), meter);
+  const r = readPart(CONTENT_TYPES_PART, e.slots[at]?.data?.bytes ?? new Uint8Array(0), meter);
   if (!r.ok) return r;
   const parsed = parseContentTypes(r.xml.tokens);
   if (!parsed.ok) return refuse("xml_malformed", `${CONTENT_TYPES_PART}: ${parsed.detail}`);
@@ -82,27 +85,28 @@ function typesAfter(
 
 /**
  * A slot's XML as its new content type reads it. An edited XML part is tokenized again, so it must be well formed.
- * `text`: that of a part edited by its text.
+ * `text`: that of a part edited by its text, whole or in pieces.
  */
 function xmlOf(
   s: Slot,
   edited: boolean,
-  text: string | null,
+  text: string | Pieced | null,
   contentType: string | null,
   m: PackageModel,
   meter: WorkMeter,
 ): { readonly ok: true; readonly xml: LazyXml | null } | Refused {
   if (!isXmlPart(s.part.name, contentType)) return { ok: true, xml: null };
   if (!edited && s.part.xml !== null) return { ok: true, xml: s.part.xml };
-  const again = text === null ? null : (s.part.xml?.withText(text, meter) ?? null);
+  const old = s.part.xml;
+  const again = text === null || old === null ? null : typeof text === "string" ? old.withText(text, meter) : old.withPieces(text, meter);
   if (again !== null) return { ok: true, xml: again };
   const r: LazyRead =
     s.data !== null
-      ? readPart(s.part.name, s.data, meter)
+      ? readPart(s.part.name, s.data.bytes, meter)
       : s.entry !== null
         ? decodeEntry(s.entry, s.part.name, m.limits, meter, decodePart)
         : refuse("missing_part", `${s.part.name} has no content`);
-  return r;
+  return r.ok && old !== null ? { ok: true, xml: old.before(r.xml) } : r;
 }
 
 /**

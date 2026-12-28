@@ -9,8 +9,8 @@ import {
   type SheetNames,
   type StructuredRef,
 } from "../formula/index.ts";
-import type { TableModel, WorkbookModel } from "../sml/index.ts";
-import { allCells } from "./cells.ts";
+import { eachPart, type TableModel, type WorkbookModel } from "../sml/index.ts";
+import { formulaCells } from "./cells.ts";
 
 export function sheetNamesOf(model: WorkbookModel): SheetNames {
   const keys = new Map(model.sheets.map((s) => [s.name.toLowerCase(), s.key] as const));
@@ -79,7 +79,8 @@ export function graphOf(model: WorkbookModel): DependencyGraph {
 function graphFor(model: WorkbookModel): DependencyGraph {
   const names = sheetNamesOf(model);
   const formulas = function* () {
-    for (const c of allCells(model)) if (c.formula !== null) yield { at: c.at, reading: c.formula };
+    for (const s of model.sheets)
+      for (const p of s.cells.parts) for (const c of formulaCells(p)) if (c.formula !== null) yield { at: c.at, reading: c.formula };
   };
   return dependencyGraph({
     sheets: model.sheets.map((s) => s.key),
@@ -102,9 +103,8 @@ interface DataTable {
 /** Each data table with its frame: the row above and the column to the left, which hold its formulas and inputs. */
 function dataTables(model: WorkbookModel): DataTable[] {
   const out: DataTable[] = [];
-  for (const c of allCells(model)) {
-    const d = c.formula?.dataTable;
-    if (d == null) continue;
+  const tables = model.sheets.flatMap((s) => eachPart(s.cells, "data tables", [], (p) => [...formulaCells(p)].flatMap((c) => c.formula?.dataTable ?? [])).flat());
+  for (const d of tables) {
     const r = d.ref;
     const sheet: SheetKey = r.sheet;
     out.push({

@@ -35,8 +35,8 @@ function oneUndo(p: Paths, before: LaidOut["version"]): void {
 export async function openDiskTurn({ p, h, first, env, limit }: OnDisk, now: After): Promise<OpenTurn<After>> {
   const ports = aoPorts(env, null, limit);
   // The record as an earlier turn of this save left it, which counts the turns, under this save's author.
-  const { s, door, render, call, close } = openSheetTurn(p, { ...(readHost(p) ?? h), author: h.author }, ports, limit);
-  const t: SheetTurn = { s, file: h.file, render, call };
+  const { s, door, call, close } = openSheetTurn(p, { ...(readHost(p) ?? h), author: h.author }, ports, limit);
+  const t: SheetTurn = { s, file: h.file, call };
   return {
     ...t,
     async close(written: readonly SheetEdit[]) {

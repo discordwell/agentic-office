@@ -8,6 +8,7 @@ import type {
   StructureFact,
 } from "@agentic-office/contracts";
 import { parseA1, type CellAt, type OpId, type StyleClassId } from "@agentic-office/types";
+import { later } from "../../core/later.ts";
 import { packageParts } from "../../core/opc/index.ts";
 import { regionsOf } from "../../core/regions/index.ts";
 import { columnAt, placeOf, sheetOf } from "../../core/sheet-ops/context.ts";
@@ -50,9 +51,23 @@ function askedOf(call: SheetCall, firstOp: OpId, model: WorkbookModel, facts: Ba
         },
       ];
     return mine.map((c) => {
-      const at = cellNamed(model, c.at);
-      const place = at === null ? { label: null, header: null } : placeOf(model, at);
-      return { op: id, kind: op.op, sent: sent.sent, landed: c.at, ...place, guard: sent.guard };
+      const place = later(() => {
+        const at = cellNamed(model, c.at);
+        return at === null ? { label: null, header: null } : placeOf(model, at);
+      });
+      return {
+        op: id,
+        kind: op.op,
+        sent: sent.sent,
+        landed: c.at,
+        get label() {
+          return place().label;
+        },
+        get header() {
+          return place().header;
+        },
+        guard: sent.guard,
+      };
     });
   });
 }
@@ -74,12 +89,19 @@ function readingOrder(model: WorkbookModel, recalc: RecalcFacts): RecalcFacts {
     const inside = sheet !== undefined && regionsOf(sheet, model).some((r) => inRegion(r, at));
     return [tab, inside ? 0 : 1, at.row, at.col];
   };
-  const top = [...recalc.top].sort((a, b) => {
-    const [x, y] = [place(a.at), place(b.at)];
-    for (let i = 0; i < 4; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
-    return 0;
-  });
-  return { ...recalc, top };
+  const top = later(() =>
+    [...recalc.top].sort((a, b) => {
+      const [x, y] = [place(a.at), place(b.at)];
+      for (let i = 0; i < 4; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+      return 0;
+    }),
+  );
+  return {
+    ...recalc,
+    get top() {
+      return top();
+    },
+  };
 }
 
 const NAMED: readonly [RegExp, "styles" | "names" | "charts"][] = [
@@ -132,6 +154,7 @@ function looksAt(model: WorkbookModel, text: string, style: StyleClassId): strin
   return classLooks(model, style).join(", ") || "General";
 }
 
+/** The receipt's facts, each worked out as it is first read: a save whose receipt nobody shows reads few of them. */
 export function receiptBody(
   call: SheetCall,
   firstOp: OpId,
@@ -141,12 +164,9 @@ export function receiptBody(
   facts: BatchFacts,
   parts: readonly string[],
 ): Body {
-  const structure: StructureFact[] = facts.structure.map((s) =>
-    structureOf(before, after, facts, s),
-  );
-  return {
-    asked: askedOf(call, firstOp, after, facts),
-    cells: facts.cells.map((c) => {
+  const asked = later(() => askedOf(call, firstOp, after, facts));
+  const cells = later(() =>
+    facts.cells.map((c) => {
       const looks = looksAt(after, c.at, c.style);
       return {
         op: c.op,
@@ -158,12 +178,31 @@ export function receiptBody(
         how: c.how,
       };
     }),
-    structure,
-    recalc: readingOrder(after, facts.recalc),
-    departures: facts.departures,
+  );
+  const structure = later((): StructureFact[] => facts.structure.map((s) => structureOf(before, after, facts, s)));
+  const recalc = later(() => readingOrder(after, facts.recalc));
+  const surfaces = later(() => surfacesOf(after, new Set(parts), doc));
+  return {
+    get asked() {
+      return asked();
+    },
+    get cells() {
+      return cells();
+    },
+    get structure() {
+      return structure();
+    },
+    get recalc() {
+      return recalc();
+    },
+    get departures() {
+      return facts.departures;
+    },
     layout: facts.layout,
     charts: facts.charts,
     ...(facts.cellNotes.length === 0 ? {} : { cellNotes: facts.cellNotes }),
-    surfaces: surfacesOf(after, new Set(parts), doc),
+    get surfaces() {
+      return surfaces();
+    },
   };
 }

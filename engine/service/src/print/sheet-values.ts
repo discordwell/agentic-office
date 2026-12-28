@@ -3,12 +3,11 @@
 // every text formula of a file that does not say Excel saved it; one that calls a function it lacks then shows as
 // #NAME? where the file stores 4. Such a cell is handed over as its value alone. The file itself is never changed.
 import { FUNCTION_CATALOG, type CellValue, type ErrorValue, type OpenDocument } from "@agentic-office/contracts";
-import type { PartName } from "@agentic-office/types";
 import { rewriteCell } from "../core/calc/index.ts";
-import { partXml, type PartEdit } from "../core/opc/index.ts";
+import type { PartEdit } from "../core/opc/index.ts";
 import { groupMembers } from "../core/sheet-write/index.ts";
-import type { CellModel, FormulaInfo, SheetModel, WorkbookModel } from "../core/sml/index.ts";
-import { escapeText, spliceXml, type XmlSplice } from "../core/xml/index.ts";
+import { withElements, type CellModel, type FormulaInfo, type SheetModel, type WorkbookModel } from "../core/sml/index.ts";
+import { escapeText } from "../core/xml/index.ts";
 
 /** Excel's functions that LibreOffice 24.2 draws as #NAME? (each asked of it in a cell of its own). */
 const LACKED: ReadonlySet<string> = new Set(
@@ -64,21 +63,15 @@ function valueAlone(element: string, value: CellValue): string {
 const withOwn = (element: string, f: FormulaInfo): string =>
   element.replace(FORMULA, (_, p: string) => `<${p}f>${escapeText(f.stored)}</${p}f>`);
 
-function sheetSplices(text: string, sheet: SheetModel, cells: readonly CellModel[]): XmlSplice[] {
+function sheetEdit(doc: OpenDocument, sheet: SheetModel, cells: readonly CellModel[]): PartEdit | null {
   const key = (c: CellModel): string => `${c.at.row},${c.at.col}`;
   const keys = new Set(cells.map(key));
-  const element = (c: CellModel): string => text.slice(c.src.start, c.src.end);
-  const at = (c: CellModel): { from: number; to: number } => ({ from: c.src.start, to: c.src.end });
   // A group's formula stands in its first cell alone: one that keeps its formula is given its own.
   const left = groupMembers(sheet, keys).filter((c) => !keys.has(key(c)));
-  return [
-    ...cells.flatMap((c) =>
-      c.cached === null ? [] : [{ ...at(c), text: valueAlone(element(c), c.cached) }],
-    ),
-    ...left.flatMap((c) =>
-      c.formula === null || c.formula.stored === "" ? [] : [{ ...at(c), text: withOwn(element(c), c.formula) }],
-    ),
-  ].sort((a, b) => a.from - b.from);
+  return withElements(doc, sheet, [
+    ...cells.flatMap(({ at, cached }) => (cached === null ? [] : [{ at, text: (x: string) => valueAlone(x, cached) }])),
+    ...left.flatMap(({ at, formula }) => (formula === null || formula.stored === "" ? [] : [{ at, text: (x: string) => withOwn(x, formula) }])),
+  ]);
 }
 
 /** The sheet parts with each of `cells` holding its stored value and no formula. */
@@ -89,9 +82,6 @@ export function storedEdits(
 ): PartEdit[] {
   return model.sheets.flatMap((sheet) => {
     const own = cells.filter((c) => c.at.sheet === sheet.key);
-    const part: PartName | null = sheet.part;
-    const read = part === null || own.length === 0 ? undefined : partXml(doc, part);
-    if (part === null || read === undefined || !read.ok) return [];
-    return [{ part, text: spliceXml(read.xml.text, sheetSplices(read.xml.text, sheet, own)) }];
+    return own.length === 0 || sheet.part === null ? [] : (sheetEdit(doc, sheet, own) ?? []);
   });
 }

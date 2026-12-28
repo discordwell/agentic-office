@@ -18,20 +18,21 @@ export function decodeXstring(s: string): string {
 /** The same with every line's end as \n: a header's Excel writes as _x000D_, openpyxl as _x000a_. */
 export const decodedLines = (s: string): string => decodeXstring(s).replace(/\r\n?/gu, "\n");
 
-/** The value of an <si> or <is>, and whether a run of it carries its own font. */
+/** The value of an <si> or <is>, and whether a run of it carries its own font. `is`: whether an element is one of these. */
 export function stringItem(
   t: XmlTokens,
   i: number,
+  is: (el: number, local: string) => boolean = (el, local) => isEl(t, el, local),
 ): { readonly text: string; readonly rich: boolean } {
   let text = "";
   let rich = false;
   for (const c of childElements(t, i)) {
-    if (isEl(t, c, "t")) text += textContent(t, c);
-    else if (isEl(t, c, "r")) {
-      const tt = kids(t, c, "t");
-      for (const x of tt) text += textContent(t, x);
-      if (kids(t, c, "rPr").length > 0) rich = true;
-    }
+    if (is(c, "t")) text += textContent(t, c);
+    else if (is(c, "r"))
+      for (const x of childElements(t, c)) {
+        if (is(x, "t")) text += textContent(t, x);
+        else if (is(x, "rPr")) rich = true;
+      }
   }
   return { text: decodeXstring(text), rich };
 }

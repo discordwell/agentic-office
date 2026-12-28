@@ -272,11 +272,12 @@ function cellsChanged(x: Compared, { was: s, now: t, moves }: Pair, pairs: reado
 function inRows<C extends Made & { readonly row: number; readonly col: number }>(cells: readonly C[], t: SheetModel, now: Cells, s: SheetModel, moves: Moves): C[] {
   const rows = Map.groupBy(cells, (c) => c.row);
   return [...rows].flatMap(([row, own]) => {
-    const line = now.rowLine(t, row);
     const from = moves.wasRow(row);
     const first = own[0];
-    if (line === null || first === undefined || own.length < 2 || own.some((c) => c.kind !== "added" || c.empty !== undefined)) return own;
+    if (first === undefined || own.length < 2 || own.some((c) => c.kind !== "added" || c.empty !== undefined)) return own;
     if (from !== null && s.cells.row(from).some((c) => isFilled(c))) return own;
+    const line = now.rowLine(t, row);
+    if (line === null) return own;
     return [{ ...first, line: line.line, now: line.text, cells: line.cells, holds: own.flatMap((c) => c.holds) }];
   });
 }

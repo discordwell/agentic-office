@@ -1,195 +1,370 @@
-// The cells of one sheet as CellModel values: each formula read, and each cell's role. A legacy array or a spill over
-// more than one cell makes its formula cell the master or anchor and the other cells of its ref members; a data
-// table's ref and a pivot table's location make data-table and pivot cells. Members hold results, not input.
-import type { Area, RangeAt, SheetKey } from "@agentic-office/types";
+// The cells of one sheet as CellModel values, made out of the columns of its pieces (columns.ts) as they are asked for:
+// each formula read, and each cell's role. A legacy array or a spill over more than one cell makes its formula cell the
+// master or anchor and the other cells of its ref members; a data table's ref and a pivot table's location make
+// data-table and pivot cells. Members hold results, not input.
+import { ERROR_VALUES } from "@agentic-office/contracts";
+import type { Area, RangeAt, SheetKey, XfIndex } from "@agentic-office/types";
 import type { SheetNames } from "../formula/index.ts";
-import type { RawCell } from "./cells.ts";
-import { formulaOf, masterOf, shownOf, type Master } from "./formulas.ts";
+import type { TextPiece } from "../xml/pieces.ts";
+import { FORMULA, HOLDS, HOLDS_BITS, META, RICH, type Columns } from "./columns.ts";
+import { formulaOf, masterOf, refOf, shownOf, type Master, type RawFormula } from "./formulas.ts";
 import type { DynamicTest } from "./metadata.ts";
-import type { CellModel, CellRole, CellStore, FormulaInfo } from "./model.ts";
+import type { CellInput, CellModel, CellRole, CellRows, CellStore, CellValue, FormulaInfo, SharedStrings } from "./model.ts";
+import { once } from "./once.ts";
 import { cells as cellCount } from "./ranges.ts";
 
-class Store implements CellStore {
-  readonly count: number;
-  readonly #rows: ReadonlyMap<number, readonly CellModel[]>;
-  readonly #numbers: readonly number[];
-
-  constructor(rows: Map<number, CellModel[]>) {
-    for (const list of rows.values()) list.sort((a, b) => a.at.col - b.at.col);
-    this.#rows = rows;
-    this.#numbers = [...rows.keys()].sort((a, b) => a - b);
-    let n = 0;
-    for (const list of rows.values()) n += list.length;
-    this.count = n;
-  }
-
-  get(row: number, col: number): CellModel | undefined {
-    const list = this.#rows.get(row);
-    if (list === undefined) return undefined;
-    let lo = 0;
-    let hi = list.length - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      const c = list[mid];
-      if (c === undefined) break;
-      if (c.at.col === col) return c;
-      if (c.at.col < col) lo = mid + 1;
-      else hi = mid - 1;
-    }
-    return undefined;
-  }
-
-  row(row: number): readonly CellModel[] {
-    return this.#rows.get(row) ?? [];
-  }
-
-  rowNumbers(): readonly number[] {
-    return this.#numbers;
-  }
+/** What a piece's cells are made with besides its columns. */
+interface Around {
+  readonly sheet: SheetKey;
+  readonly strings: SharedStrings;
+  readonly names: SheetNames;
+  /** The names and keys of the workbook's sheets, by which `names` finds one. */
+  readonly named: string;
+  readonly dynamic: DynamicTest;
+  /** The master of each shared group of the sheet, by its si. */
+  readonly masters: ReadonlyMap<number, SharedMaster>;
+  /** The areas of arrays, spills, data tables and pivots that reach into the piece, the first that holds a cell telling. */
+  readonly spans: readonly Span[];
 }
 
-interface Span {
-  readonly area: Area;
-  readonly master: { readonly row: number; readonly col: number };
+interface SharedMaster extends Master {
+  readonly text: string;
+}
+interface Span extends Area {
   readonly member: CellRole;
 }
 
-function spansOf(formulas: ReadonlyMap<RawCell, FormulaInfo>): Span[] {
-  const out: Span[] = [];
-  for (const [c, f] of formulas) {
-    const area = f.spill ?? f.dataTable?.ref ?? null;
-    if (area === null || (f.storage !== "data_table" && cellCount(area) < 2)) continue;
-    const member: CellRole =
-      f.storage === "data_table"
-        ? "data_table_member"
-        : f.storage === "array"
-          ? "array_member"
-          : "spill_member";
-    out.push({ area, master: c.at, member });
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** Of the pieces made last of large sheets so many cells are kept, and no more: a pass over millions makes and lets go. */
+const KEPT_CELLS = 300_000;
+const kept = new Set<PieceCells>();
+let keptCells = 0;
+
+function keep(piece: PieceCells): void {
+  if (kept.delete(piece)) {
+    kept.add(piece);
+    return;
   }
-  return out;
+  kept.add(piece);
+  keptCells += piece.count;
+  for (const old of kept) {
+    if (keptCells <= KEPT_CELLS || old === piece) break;
+    kept.delete(old);
+    keptCells -= old.count;
+    old.letGo();
+  }
 }
 
-function roleOf(f: FormulaInfo | null, member: CellRole | undefined): CellRole {
-  if (f?.storage === "data_table") return "data_table_member";
-  if (f !== null && f.spill !== null && cellCount(f.spill) > 1)
-    return f.storage === "array" ? "array_master" : "spill_anchor";
+/** The cells of one piece of a sheet's rows: the same object in each draft whose piece and all it is made with are the same. */
+class PieceCells implements CellRows {
+  readonly columns: Columns;
+  readonly around: Around;
+  /** A formula cell is made once: what is worked out of it is kept by it. */
+  readonly #formulas = new Map<number, CellModel>();
+  #rows: (readonly CellModel[] | undefined)[] = [];
+  #numbers: readonly number[] | null = null;
+
+  constructor(columns: Columns, around: Around) {
+    this.columns = columns;
+    this.around = around;
+  }
+
+  get count(): number {
+    return this.columns.count;
+  }
+
+  letGo(): void {
+    this.#rows = [];
+  }
+
+  rowNumbers(): readonly number[] {
+    return (this.#numbers ??= Array.from(this.columns.rows));
+  }
+
+  row(row: number): readonly CellModel[] {
+    const k = this.columns.rowAt(row);
+    return k < 0 ? NO_CELLS : this.#made(k, row);
+  }
+
+  get(row: number, col: number): CellModel | undefined {
+    const n = this.columns.cellAt(row, col);
+    if (n < 0) return undefined;
+    const k = this.columns.rowAt(row);
+    return this.#made(k, row)[n - (this.columns.first[k] ?? 0)];
+  }
+
+  #made(k: number, row: number): readonly CellModel[] {
+    const had = this.#rows[k];
+    if (had !== undefined) return had;
+    keep(this);
+    const [from, to] = [this.columns.first[k] ?? 0, this.columns.first[k + 1] ?? 0];
+    const out: CellModel[] = [];
+    for (let n = from; n < to; n++) out.push(this.#cell(n, row));
+    this.#rows[k] = out;
+    return out;
+  }
+
+  #cell(n: number, row: number): CellModel {
+    const known = this.#formulas.get(n);
+    if (known !== undefined) return known;
+    const { columns, around } = this;
+    const kind = columns.kinds[n] ?? 0;
+    const at = { sheet: around.sheet, row, col: columns.cols[n] ?? 0 };
+    const cached = this.value(n);
+    const xf = (columns.xfs[n] ?? 0) as XfIndex;
+    const meta = (kind & META) === 0 ? undefined : columns.metas.get(n);
+    const rich = (kind & RICH) !== 0 || ((kind & HOLDS_BITS) === HOLDS.shared && around.strings.isRich(columns.values[n] ?? -1));
+    const [cm, vm] = [meta?.cm ?? null, meta?.vm ?? null];
+    if ((kind & FORMULA) === 0) {
+      const role = this.#member(at.row, at.col) ?? "own";
+      const input: CellInput = (role !== "own" && role !== "pivot_cell") || cached === null ? EMPTY : cached;
+      return { at, input, cached, xf, formula: null, cm, vm, rich, role };
+    }
+    const raw = columns.formulas.get(n) as RawFormula;
+    const formula = formulaOf(raw, at, around.names, around.masters, cm !== null && around.dynamic(cm));
+    const role = roleOf(formula, this.#member(at.row, at.col));
+    const cell: CellModel = { at, input: { kind: "formula", text: shownOf(raw, formula) }, cached, xf, formula, cm, vm, rich, role };
+    this.#formulas.set(n, cell);
+    return cell;
+  }
+
+  #member(row: number, col: number): CellRole | undefined {
+    return this.around.spans.find((s) => row >= s.top && row <= s.bottom && col >= s.left && col <= s.right)?.member;
+  }
+
+  /** The value a cell stores, by its place. */
+  value(n: number): CellValue | null {
+    const { kinds, values, texts } = this.columns;
+    const v = values[n] ?? 0;
+    switch ((kinds[n] ?? 0) & HOLDS_BITS) {
+      case HOLDS.number:
+        return { kind: "number", n: v };
+      case HOLDS.shared: {
+        const s = this.around.strings.text(v);
+        return s === undefined ? null : { kind: "text", s };
+      }
+      case HOLDS.text:
+        return { kind: "text", s: texts[v] ?? "" };
+      case HOLDS.bool:
+        return { kind: "bool", b: v === 1 };
+      case HOLDS.error:
+        return { kind: "error", e: ERROR_VALUES[v] ?? "#N/A" };
+      default:
+        return null;
+    }
+  }
+
+  /** Whether the cells made with `now` are the same: what they are made with says the same of each. */
+  isMadeWith(now: Around): boolean {
+    const was = this.around;
+    if (was.sheet !== now.sheet || was.named !== now.named || was.dynamic !== now.dynamic || !same(was.spans, now.spans)) return false;
+    if (was.strings !== now.strings && !sameStrings(this.columns, was.strings, now.strings)) return false;
+    return groupsIn(this.columns).every((si) => {
+      const [a, b] = [was.masters.get(si), now.masters.get(si)];
+      return a === b || (a !== undefined && b !== undefined && a.text === b.text && same([a.at, a.ref], [b.at, b.ref]));
+    });
+  }
+}
+
+const NO_CELLS: readonly CellModel[] = [];
+const EMPTY: CellInput = { kind: "empty" };
+
+function roleOf(f: FormulaInfo, member: CellRole | undefined): CellRole {
+  if (f.storage === "data_table") return "data_table_member";
+  if (f.spill !== null && cellCount(f.spill) > 1) return f.storage === "array" ? "array_master" : "spill_anchor";
   return member ?? "own";
 }
 
-/** Marks every cell inside an area, visiting only the rows that hold cells. */
-function mark(
-  rows: ReadonlyMap<number, RawCell[]>,
-  numbers: readonly number[],
-  area: Area,
-  role: CellRole,
-  roles: Map<RawCell, CellRole>,
-): void {
-  for (const r of numbers) {
-    if (r < area.top) continue;
-    if (r > area.bottom) break;
-    for (const c of rows.get(r) ?? [])
-      if (c.at.col >= area.left && c.at.col <= area.right && !roles.has(c)) roles.set(c, role);
+/** The shared groups that cells of the piece are of. */
+const groupsIn = (c: Columns): readonly number[] =>
+  once(c, "groups", [], () => [...new Set([...c.formulas.values()].flatMap((f) => (f.t === "shared" && f.si !== null ? [f.si] : [])))]);
+
+/** The indexes at which two tables of strings differ, both ways round. */
+const apart = (a: SharedStrings, b: SharedStrings): ReadonlySet<number> =>
+  once(a, "apart", [b], () => {
+    const out = new Set<number>();
+    for (let i = 0; i < Math.max(a.unique, b.unique); i++) if (a.text(i) !== b.text(i) || a.isRich(i) !== b.isRich(i)) out.add(i);
+    return out;
+  });
+
+function sameStrings(c: Columns, a: SharedStrings, b: SharedStrings): boolean {
+  const other = apart(a, b);
+  if (other.size === 0) return true;
+  for (let n = 0; n < c.count; n++) if (((c.kinds[n] ?? 0) & HOLDS_BITS) === HOLDS.shared && other.has(c.values[n] ?? -1)) return false;
+  return true;
+}
+
+class SheetCells implements CellStore {
+  readonly parts: readonly PieceCells[];
+  readonly count: number;
+  #numbers: readonly number[] | null = null;
+
+  constructor(parts: readonly PieceCells[]) {
+    this.parts = parts;
+    this.count = parts.reduce((n, p) => n + p.count, 0);
+  }
+
+  pieceOf(row: number): number {
+    let [low, high] = [0, this.parts.length - 1];
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if ((this.parts[mid]?.columns.bottom ?? 0) < row) low = mid + 1;
+      else high = mid;
+    }
+    return low;
+  }
+
+  get(row: number, col: number): CellModel | undefined {
+    return this.parts[this.pieceOf(row)]?.get(row, col);
+  }
+
+  row(row: number): readonly CellModel[] {
+    return this.parts[this.pieceOf(row)]?.row(row) ?? NO_CELLS;
+  }
+
+  rowNumbers(): readonly number[] {
+    return (this.#numbers ??= this.parts.length === 1 ? (this.parts[0]?.rowNumbers() ?? []) : this.parts.flatMap((p) => p.rowNumbers()));
+  }
+
+  where(row: number, col: number): ReturnType<CellStore["where"]> {
+    const piece = this.pieceOf(row);
+    const columns = this.parts[piece]?.columns;
+    const n = columns?.cellAt(row, col) ?? -1;
+    return columns === undefined || n < 0 ? undefined : { piece, from: columns.starts[n] ?? 0, to: columns.ends[n] ?? 0 };
   }
 }
 
-function usedOf(sheet: SheetKey, list: readonly CellModel[]): RangeAt | null {
-  let used: RangeAt | null = null;
-  for (const c of list) {
-    if (c.input.kind === "empty" && c.cached === null) continue;
-    const { row, col } = c.at;
-    used =
-      used === null
-        ? { sheet, top: row, left: col, bottom: row, right: col }
-        : {
-            sheet,
-            top: Math.min(used.top, row),
-            left: Math.min(used.left, col),
-            bottom: Math.max(used.bottom, row),
-            right: Math.max(used.right, col),
-          };
-  }
-  return used;
+/** What `make` makes of each piece of the cells, named `what`: kept with the piece while each of `beside` is the same. */
+export const eachPart = <T>(cells: CellStore, what: string, beside: readonly unknown[], make: (part: CellRows) => T): T[] =>
+  cells.parts.map((p) => once(p, what, beside, () => make(p)));
+
+/** The rows that stand in pieces which only one of two stores has: every other cell of either is in both the same. */
+export function rowsApart(was: CellStore, now: CellStore): { readonly was: readonly number[]; readonly now: readonly number[] } {
+  if (was === now) return { was: [], now: [] };
+  const [a, b] = [new Set(was.parts), new Set(now.parts)];
+  const rows = (parts: readonly CellRows[], other: ReadonlySet<CellRows>): number[] => parts.flatMap((p) => (other.has(p) ? [] : p.rowNumbers()));
+  return { was: rows(was.parts, b), now: rows(now.parts, a) };
 }
+
+/** Whether a cell of the columns, by its place, holds an input or a value. `strings`: how many texts there are to name. */
+export function isWith(c: Columns, n: number, strings: number): boolean {
+  const kind = c.kinds[n] ?? 0;
+  if ((kind & FORMULA) !== 0) return true;
+  const holds = kind & HOLDS_BITS;
+  const v = c.values[n] ?? 0;
+  return holds !== HOLDS.nothing && (holds !== HOLDS.shared || (v >= 0 && v < strings));
+}
+
+/** A store that shows some cells of another otherwise. */
+export const cellsShown = (of: CellStore, cells: CellRows): CellStore => ({
+  get: (row, col) => cells.get(row, col),
+  row: (row) => cells.row(row),
+  rowNumbers: () => cells.rowNumbers(),
+  count: cells.count,
+  parts: [cells],
+  where: (row, col) => of.where(row, col),
+  pieceOf: (row) => of.pieceOf(row),
+});
+
+/** A sheet's rows as read: the pieces of its text, each with its columns, and what stands before them. */
+export interface SheetRows {
+  readonly head: string;
+  readonly pieces: readonly TextPiece[];
+  readonly columns: readonly Columns[];
+}
+export const NO_ROWS: SheetRows = { head: "", pieces: [], columns: [] };
+
+/** The areas whose cells take a role from a formula of the piece. */
+function spansIn(c: Columns, sheet: SheetKey, dynamic: DynamicTest): Span[] {
+  return once(c, "spans", [sheet, dynamic], () =>
+    [...c.formulas].flatMap(([n, f]): Span[] => {
+      if (f.t !== "array" && f.t !== "dataTable") return [];
+      const at = { sheet, row: rowOf(c, n), col: c.cols[n] ?? 0 };
+      const area = refOf(f, at);
+      if (f.t === "dataTable") return area === null ? [] : [{ ...plain(area), member: "data_table_member" }];
+      if (area === null || cellCount(area) < 2) return [];
+      const cm = c.metas.get(n)?.cm ?? null;
+      return [{ ...plain(area), member: cm !== null && dynamic(cm) ? "spill_member" : "array_member" }];
+    }),
+  );
+}
+const plain = ({ top, left, bottom, right }: Area): Area => ({ top, left, bottom, right });
+
+/** The row of a cell, by the cell's place. */
+export function rowOf(c: Columns, n: number): number {
+  let [low, high] = [0, c.rows.length - 1];
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if ((c.first[mid] ?? 0) <= n) low = mid;
+    else high = mid - 1;
+  }
+  return c.rows[low] ?? 0;
+}
+
+/** Each shared group's first cell that has the group's text. */
+function mastersIn(c: Columns, sheet: SheetKey): readonly (readonly [number, SharedMaster])[] {
+  return once(c, "masters", [sheet], () =>
+    [...c.formulas].flatMap(([n, f]) =>
+      f.t === "shared" && f.si !== null && f.text !== ""
+        ? [[f.si, { ...masterOf(f, { sheet, row: rowOf(c, n), col: c.cols[n] ?? 0 }), text: f.text }] as const]
+        : [],
+    ),
+  );
+}
+
+/** The piece's cells that hold an input or a value; null for none. `strings`: how many there are, an index past them being none. */
+function usedIn(c: Columns, strings: number): Area | null {
+  return once(c, "used", [strings], () => {
+    let [top, left, bottom, right] = [0, Infinity, 0, 0];
+    for (let k = 0; k < c.rows.length; k++)
+      for (let n = c.first[k] ?? 0; n < (c.first[k + 1] ?? 0); n++) {
+        if (!isWith(c, n, strings)) continue;
+        const col = c.cols[n] ?? 0;
+        if (top === 0) top = c.rows[k] ?? 0;
+        bottom = c.rows[k] ?? 0;
+        if (col < left) left = col;
+        if (col > right) right = col;
+      }
+    return top === 0 ? null : { top, left, bottom, right };
+  });
+}
+
+/** The xfs of the piece's cells in the order they are first used, each with how many cells have it. */
+export const xfsIn = (c: Columns): ReadonlyMap<XfIndex, number> =>
+  once(c, "xfs", [], () => {
+    const out = new Map<XfIndex, number>();
+    for (const xf of c.xfs) out.set(xf as XfIndex, (out.get(xf as XfIndex) ?? 0) + 1);
+    return out;
+  });
 
 export interface BuiltCells {
   readonly store: CellStore;
   readonly used: RangeAt | null;
 }
 
-function groupByRow<T extends { readonly at: { readonly row: number } }>(
-  items: readonly T[],
-): Map<number, T[]> {
-  const out = new Map<number, T[]>();
-  for (const c of items) {
-    const list = out.get(c.at.row);
-    if (list === undefined) out.set(c.at.row, [c]);
-    else list.push(c);
+/** The cells of a sheet: a piece an earlier draft had is that draft's, where all it is made with says the same. */
+export function buildCells(rows: SheetRows, around: Omit<Around, "masters" | "spans">, pivots: readonly Area[]): BuiltCells {
+  const { sheet, strings, dynamic } = around;
+  const masters = new Map<number, SharedMaster>();
+  for (const c of rows.columns) for (const [si, m] of mastersIn(c, sheet)) if (!masters.has(si)) masters.set(si, m);
+  const all: Span[] = [...rows.columns.flatMap((c) => spansIn(c, sheet, dynamic)), ...pivots.map((p): Span => ({ ...plain(p), member: "pivot_cell" }))];
+  const parts = rows.columns.map((c) => {
+    const spans = all.length === 0 ? all : all.filter((s) => s.top <= c.bottom && s.bottom >= c.top);
+    const now = { ...around, masters, spans };
+    const last = MADE.get(c)?.find((p) => p.isMadeWith(now));
+    const piece = last ?? new PieceCells(c, now);
+    if (last === undefined) MADE.set(c, [piece, ...(MADE.get(c) ?? [])].slice(0, 2));
+    return piece;
+  });
+  let used: Area | null = null;
+  for (const c of rows.columns) {
+    const own = usedIn(c, strings.unique);
+    if (own === null) continue;
+    used = used === null ? own : { top: Math.min(used.top, own.top), left: Math.min(used.left, own.left), bottom: Math.max(used.bottom, own.bottom), right: Math.max(used.right, own.right) };
   }
-  return out;
+  const area = used === null ? null : { sheet, ...used };
+  return once(rows, "store", parts, () => ({ store: new SheetCells(parts), used: area }));
 }
 
-/** Every cell's formula, a follower's read through the first master of its si. */
-function formulasOf(
-  raw: readonly RawCell[],
-  names: SheetNames,
-  dynamic: DynamicTest,
-): Map<RawCell, FormulaInfo> {
-  const masters = new Map<number, Master>();
-  for (const c of raw)
-    if (c.f?.t === "shared" && c.f.si !== null && c.f.text !== "" && !masters.has(c.f.si))
-      masters.set(c.f.si, masterOf(c.f, c.at));
-  const out = new Map<RawCell, FormulaInfo>();
-  for (const c of raw)
-    if (c.f !== null)
-      out.set(c, formulaOf(c.f, c.at, names, masters, c.cm !== null && dynamic(c.cm)));
-  return out;
-}
-
-function modelOf(c: RawCell, f: FormulaInfo | null, role: CellRole): CellModel {
-  const member = role !== "own" && role !== "pivot_cell" && f === null;
-  const input: CellModel["input"] =
-    f !== null && c.f !== null
-      ? { kind: "formula", text: shownOf(c.f, f) }
-      : member
-        ? { kind: "empty" }
-        : c.constant;
-  return {
-    at: c.at,
-    input,
-    cached: c.cached,
-    xf: c.xf,
-    formula: f,
-    cm: c.cm,
-    vm: c.vm,
-    rich: c.rich,
-    role,
-    src: c.src,
-  };
-}
-
-/** A cell written twice keeps its first <c>: the store holds one cell per address. */
-export function buildCells(
-  sheet: SheetKey,
-  raw: readonly RawCell[],
-  names: SheetNames,
-  dynamic: DynamicTest,
-  pivots: readonly Area[],
-): BuiltCells {
-  const formulas = formulasOf(raw, names, dynamic);
-  const byRow = groupByRow(raw);
-  const numbers = [...byRow.keys()].sort((a, b) => a - b);
-  const members = new Map<RawCell, CellRole>();
-  for (const s of spansOf(formulas)) mark(byRow, numbers, s.area, s.member, members);
-  for (const p of pivots) mark(byRow, numbers, p, "pivot_cell", members);
-  const seen = new Set<number>();
-  const models: CellModel[] = [];
-  for (const c of raw) {
-    const key = c.at.row * 16_385 + c.at.col;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const f = formulas.get(c) ?? null;
-    models.push(modelOf(c, f, roleOf(f, members.get(c))));
-  }
-  return { store: new Store(groupByRow(models)), used: usedOf(sheet, models) };
-}
+const MADE = new WeakMap<Columns, readonly PieceCells[]>();

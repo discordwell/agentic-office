@@ -1,9 +1,8 @@
 // Value write-back: each decided cell's <v> and t rewritten in its sheet part's text, every other character
 // kept, and fullCalcOnLoad set on calcPr exactly while a formula cell has no <v>.
 import type { CellValue, OpenDocument } from "@agentic-office/contracts";
-import type { PartName } from "@agentic-office/types";
 import { mainDocumentPart, partXml, type PartEdit } from "../opc/index.ts";
-import type { CellModel, WorkbookModel } from "../sml/index.ts";
+import { withElements, type CellModel, type WorkbookModel } from "../sml/index.ts";
 import { childElements, elementRange, localName, spliceXml, tagName } from "../xml/index.ts";
 import { spaceAttr, valueXml } from "./cells.ts";
 import { knownForm } from "./unworked.ts";
@@ -45,28 +44,11 @@ export function valueEdits(
   model: WorkbookModel,
   writes: readonly ValueWrite[],
 ): PartEdit[] {
-  const parts = new Map(model.sheets.map((s) => [s.key, s.part] as const));
-  const byPart = new Map<PartName, ValueWrite[]>();
-  for (const w of writes) {
-    const part = parts.get(w.cell.at.sheet);
-    if (part == null) continue;
-    const list = byPart.get(part);
-    if (list === undefined) byPart.set(part, [w]);
-    else list.push(w);
-  }
-  const edits: PartEdit[] = [];
-  for (const [part, list] of byPart) {
-    const read = partXml(doc, part);
-    if (read === undefined || !read.ok) continue;
-    const text = read.xml.text;
-    const splices = list.map((w) => ({
-      from: w.cell.src.start,
-      to: w.cell.src.end,
-      text: rewriteCell(text.slice(w.cell.src.start, w.cell.src.end), w.value),
-    }));
-    edits.push({ part, text: spliceXml(text, splices) });
-  }
-  return edits;
+  const bySheet = Map.groupBy(writes, (w) => w.cell.at.sheet);
+  return model.sheets.flatMap((s) => {
+    const own = (bySheet.get(s.key) ?? []).map((w) => ({ at: w.cell.at, text: (element: string) => rewriteCell(element, w.value) }));
+    return own.length === 0 || s.part === null ? [] : (withElements(doc, s, own) ?? []);
+  });
 }
 
 // CT_Workbook's children after calcPr, in order: a calcPr the file lacks goes before the first of them.

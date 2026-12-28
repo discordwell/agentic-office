@@ -10,7 +10,7 @@ import type {
   WorkbookHeader,
 } from "@agentic-office/contracts";
 import type { CellAt, DraftRev, SheetOp } from "@agentic-office/types";
-import { addressOf, cellOfKey, keyOf } from "../../core/calc/index.ts";
+import { addressOf, cellOfKey, keyOf, trustCounts, type TrustCheck } from "../../core/calc/index.ts";
 import { mapForward } from "../../core/refs/map.ts";
 import { uncrossed } from "../../core/refs/restored.ts";
 import { laysPages } from "../../core/printing/index.ts";
@@ -19,6 +19,8 @@ import { coordinatesOf } from "./names.ts";
 import type { SheetView, TurnCells } from "./types.ts";
 
 const UNTRUSTED_SHOWN = 8;
+/** For a whole save, whose reads nobody sees. */
+const NOT_LOOKED: TrustCheck = { trust: new Map(), engine: "", ran: "ran", ms: 0, counts: trustCounts(new Map()) };
 
 /** A key of draft `from` at its place in the draft the coordinates make; null when its line or sheet went. */
 function moved(key: string, c: DraftCoordinates): string | null {
@@ -90,13 +92,19 @@ export function inBase(view: SheetView, at: CellAt): CellAt | null {
 export function trustOf(view: SheetView, at: CellAt): Trust | undefined {
   if (view.state.turn.declared.has(keyOf(at))) return undefined;
   const was = inBase(view, at);
-  return was === null ? undefined : view.state.open.trust.get(keyOf(was));
+  return was === null ? undefined : view.state.open.at(was);
+}
+
+/** Has the open check look at these cells of this draft, for `trustOf` to tell of them. */
+export async function trustLooked(view: SheetView, cells: readonly CellAt[], deadlineMs: number): Promise<void> {
+  const { declared } = view.state.turn;
+  await view.state.open.look(cells.flatMap((at) => (declared.has(keyOf(at)) ? [] : (inBase(view, at) ?? []))), deadlineMs);
 }
 
 /** Each formula cell the open check could not compute here, at its address in this draft: a read's "not computed here". */
 export function untrustedAt(view: SheetView): CellAt[] {
   const out: CellAt[] = [];
-  for (const [key, t] of view.state.open.trust) {
+  for (const [key, t] of view.state.open.whole?.trust ?? []) {
     const at = t === "agrees" ? null : cellOfKey(key);
     const now = at === null ? null : mapForward(at, 0 as DraftRev, view.draft, coordinatesOf(view));
     if (now?.ok === true) out.push(now.at);
@@ -106,7 +114,7 @@ export function untrustedAt(view: SheetView): CellAt[] {
 
 /** The engine line of a read's header: how many formula cells agreed at open, and the first that did not. */
 export function engineHeader(view: SheetView): WorkbookHeader["engine"] {
-  const open = view.state.open;
+  const open = view.state.open.whole ?? NOT_LOOKED;
   const model: WorkbookModel = view.state.model;
   const untrusted: string[] = [];
   for (const [key, t] of open.trust) {

@@ -35,6 +35,8 @@ export interface SheetOpsContext {
   readonly today: string;
   /** The open check's trust of a formula cell at its address in this draft. */
   readonly trustAt: (at: CellAt) => Trust | undefined;
+  /** Has the open check look at these cells first, where it does not look at all as the file opens. */
+  readonly lookAt?: (cells: readonly CellAt[]) => Promise<void>;
   /** The person's own file set fullCalcOnLoad, which the writer never clears. */
   readonly baseFlag: boolean;
   /** false: arm wb-noclass, with no column rules: no column style, formula or type guard for data cells, no rule 6. */

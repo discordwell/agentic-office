@@ -3,6 +3,7 @@
 // add, as one more core batch (whole.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
 import { shownFormula, translateFormula } from "../../core/formula/index.ts";
+import { later } from "../../core/later.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import {
   CELLS,
@@ -170,7 +171,7 @@ function newLines(
   const refused: Sent["refused"][number][] = [];
   const said: string[] = [];
   const held: SheetEdit[] = [];
-  const filled = filledBy(sent);
+  const filled = later(() => filledBy(sent));
   const cells = new Map<string, Item[]>();
   const notes = new Map<string, Item[]>();
   for (const e of edits.filter(newLine)) {
@@ -192,7 +193,7 @@ function newLines(
       continue;
     }
     const into = e.kind === "note" ? notes : cells;
-    const holds = left ? filled.get(`${e.sheet.toLowerCase()}!${at}`) : heldAt(book, e.sheet, at);
+    const holds = left ? filled().get(`${e.sheet.toLowerCase()}!${at}`) : heldAt(book, e.sheet, at);
     // The insert grew the total over its rows, as its line has it.
     if (left && holds === e.value) continue;
     const made = newItem(model, e, [at, holds], moves);

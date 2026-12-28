@@ -8,14 +8,11 @@ import {
   CONTROL_SHEET_ARM,
   CONTROL_SHEET_VIEW,
   CONTROL_SWITCHES,
-  docRender,
   NO_ATTACHMENTS,
   NO_FONTS,
   NO_PDFIUM,
   NO_PDFJS,
   NO_RENDERER,
-  WORKBOOK_TABLE,
-  withClosing,
   type DocPolicy,
 } from "@agentic-office/contracts";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
@@ -23,7 +20,6 @@ import { SideStore } from "@agentic-office/runtime/ao";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { openSheetSession } from "@agentic-office/service/engine";
 import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
-import { callRenderer } from "@agentic-office/tools";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "../door.ts";
@@ -34,7 +30,6 @@ import { linesBeside, linesOf, type Laid } from "./lines.ts";
 import { bookIn, type Book } from "./open.ts";
 
 const NAME = "file.xlsx";
-const RENDER = callRenderer("mcp", withClosing([...WORKBOOK_TABLE, docRender], "built"));
 
 /** The file as a turn leaves it. */
 export interface InMemory {
@@ -123,7 +118,6 @@ export async function openTurn({ author, now, onlyAsked, left }: Writing, from: 
   return {
     s,
     file: id,
-    render: RENDER,
     call: () => `change-${++calls}` as CallId,
     async close() {
       const { documents } = await s.closeTurn("end_of_turn");

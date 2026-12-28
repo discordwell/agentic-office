@@ -7,9 +7,9 @@
 import type { CalcOutcome, EngineValue, TextRegion } from "@agentic-office/contracts";
 import { formatA1, type CellAt, type RangeAt, type SheetKey } from "@agentic-office/types";
 import { functionName, type FormulaNode, type FormulaRef, type Tokens } from "../formula/index.ts";
-import type { CellModel, TableModel, WorkbookModel } from "../sml/index.ts";
+import { once, type CellModel, type TableModel, type WorkbookModel } from "../sml/index.ts";
 import { isCut, writtenOver } from "./branches.ts";
-import { allCells, keyOf } from "./cells.ts";
+import { allCells, cellsIn, keyOf } from "./cells.ts";
 import { formulaFacts, type BookFacts } from "./features.ts";
 import { severalAt, type Takes } from "./lift-engine.ts";
 import { nameOf } from "./named.ts";
@@ -58,6 +58,8 @@ export interface PassDecision {
 }
 export interface BookReading {
   readonly model: WorkbookModel;
+  /** The workbook that `model` is a part of (part.ts), or `model` itself. */
+  readonly whole: WorkbookModel;
   readonly book: BookFacts;
   readonly cx: ReadContext;
   /** Each formula cell's plan, read once and kept across evaluations. */
@@ -141,7 +143,8 @@ function within(holders: Holders, sheet: SheetKey, a: Omit<RangeAt, "sheet">): b
 
 /** Whether the reference reaches a cell that holds such a text; one it cannot place reaches every cell. */
 function touches(r: FormulaRef, own: CellAt, b: BookReading, holders: Holders): boolean {
-  if (holders.size === 0) return false;
+  const isPart = b.whole !== b.model;
+  if (holders.size === 0 && !isPart) return false;
   const all = Number.MAX_SAFE_INTEGER;
   if (r.kind === "cell" || r.kind === "range")
     return within(holders, r.sheet ?? own.sheet, r.range);
@@ -166,9 +169,15 @@ function touches(r: FormulaRef, own: CellAt, b: BookReading, holders: Holders): 
   }
   if (r.kind === "structured") {
     const t = tableOf(b, r.table, own);
-    return t === undefined || within(holders, t.range.sheet, t.range);
+    return t === undefined || within(holders, t.range.sheet, t.range) || (isPart && storesSuspect(b.whole, t.range));
   }
-  return true;
+  return holders.size > 0 || b.whole.sheets.some((s) => s.used !== null && storesSuspect(b.whole, s.used));
+}
+
+/** Whether a cell of the range stores such a text, in the part worked out or not. */
+function storesSuspect(whole: WorkbookModel, r: RangeAt): boolean {
+  const cells = whole.sheets.find((s) => s.key === r.sheet)?.cells;
+  return cells !== undefined && once(cells, `suspect in ${formatA1(r, null)}`, [], () => [...cellsIn(cells, r)].some((c) => c.cached?.kind === "text" && suspect(c.cached.s)));
 }
 
 /** The table a structured reference names; a table's own formula names its own. */

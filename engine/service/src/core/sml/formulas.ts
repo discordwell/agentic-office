@@ -63,6 +63,11 @@ function rangeAt(sheet: SheetKey, ref: string | undefined, at: CellAt): RangeAt 
     : onSheet(sheet, a);
 }
 
+/** The cells an array's or a data table's formula is of; null for a table whose inputs do not read. */
+export function refOf(f: RawFormula, at: CellAt): RangeAt | null {
+  return f.t === "dataTable" ? (dataTable(f, at).dataTable?.ref ?? null) : rangeAt(at.sheet, f.ref, at);
+}
+
 export function masterOf(f: RawFormula, at: CellAt): Master {
   const t = tokenizeFormula(f.text);
   return { at, tokens: t.ok ? t.tokens : null, ref: rangeAt(at.sheet, f.ref, at) };

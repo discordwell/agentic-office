@@ -15,8 +15,8 @@ import {
   type SheetArmSwitches,
   type SheetProposalEntry,
 } from "@agentic-office/contracts";
-import type { FileId, IdempotencyKey, OpId, SheetKey, VersionId } from "@agentic-office/types";
-import { checkAtOpen, type TrustCheck } from "../../core/calc/index.ts";
+import type { CellAt, FileId, IdempotencyKey, OpId, SheetKey, VersionId } from "@agentic-office/types";
+import { checkAtOpen, keyOf, takeKnown, TrustAsAsked } from "../../core/calc/index.ts";
 import { openPackage, reopenPackage, savePackage } from "../../core/opc/index.ts";
 import { takesDefault } from "../../core/printing/index.ts";
 import { mended, verifySheetEffect } from "../../core/sheet-write/index.ts";
@@ -33,10 +33,10 @@ import { rebaseSheet } from "./rebase.ts";
 import { sheetRefusalFacts } from "./refusal.ts";
 import { replaySheet } from "./replay.ts";
 import { resolveCall } from "./resolve-call.ts";
-import { statementOf } from "./statement.ts";
+import { savedStatement, statementOf } from "./statement.ts";
 import { landedOf } from "./targets.ts";
-import { carried, trustOf } from "./turn.ts";
-import { NO_TURN, type SheetCall, type SheetState, type SheetView } from "./types.ts";
+import { carried, trustLooked, trustOf } from "./turn.ts";
+import { NO_TURN, type OpenCheck, type SheetCall, type SheetState, type SheetView } from "./types.ts";
 import { wireOf } from "./wire.ts";
 
 export type SheetCore = FormatCore<SheetState, SheetCall, string, "xlsx">;
@@ -79,7 +79,16 @@ const todayOf = (deps: DocSessionDeps): string => deps.clock.now().toISOString()
 
 export function sheetCore(deps: DocSessionDeps): SheetCore {
   const receipts = new Map<IdempotencyKey, SheetApplied>();
-  const checked = new Map<VersionId, TrustCheck>();
+  const checked = new Map<VersionId, OpenCheck>();
+  const whole = deps.policy.wholeSave === true;
+  const openCheck = async ({ doc, model }: Opened): Promise<OpenCheck> => {
+    if (whole) {
+      const asked = new TrustAsAsked(deps.calculator, doc, model);
+      return { whole: null, look: (cells, ms) => asked.look(cells, ms), at: (cell) => asked.at(cell) };
+    }
+    const all = await checkAtOpen(doc, model, deps.calculator, calcDeadlineOf(deps.policy, CALC_DEADLINES.openMs));
+    return { whole: all, look: () => Promise.resolve(), at: (cell) => all.trust.get(keyOf(cell)) };
+  };
   // The wire input of a call rewritten to the current draft by its base rule, for its refusal's corrected call.
   const resolvedInput = new WeakMap<object, Readonly<Record<string, unknown>>>();
   const armOf = (file: FileId | null): SheetArmSwitches =>
@@ -97,7 +106,8 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       calculator: deps.calculator,
       deadlineMs: calcDeadlineOf(deps.policy, CALC_DEADLINES.batchMs),
       today: todayOf(deps),
-      trustAt: (at: Parameters<typeof trustOf>[1]) => trustOf(view, at),
+      trustAt: (at: CellAt) => trustOf(view, at),
+      lookAt: (cells: readonly CellAt[]) => trustLooked(view, cells, calcDeadlineOf(deps.policy, CALC_DEADLINES.openMs)),
       baseFlag: view.base.model.calc.fullCalcOnLoad,
       classes: arm.classes,
       expectOptional: arm.expect === "optional",
@@ -105,7 +115,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       fresh,
       widenText: deps.policy.widenCutText !== false,
       keepWidths: onlyAsked,
-      wholeSave: deps.policy.wholeSave === true,
+      wholeSave: whole,
     };
   };
   return {
@@ -116,14 +126,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
     async open(bytes, version, limits) {
       const r = bookMended(openPackage(bytes, limits, ["spreadsheet"]));
       if (!r.ok) return r;
-      const open =
-        checked.get(version) ??
-        (await checkAtOpen(
-          r.book.doc,
-          r.book.model,
-          deps.calculator,
-          calcDeadlineOf(deps.policy, CALC_DEADLINES.openMs),
-        ));
+      const open = checked.get(version) ?? (await openCheck(r.book));
       checked.set(version, open);
       const state: SheetState = {
         ...r.book,
@@ -136,15 +139,18 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       return { ok: true, state };
     },
     save: (state) => savePackage(state.doc),
-    closing: withOrphansBlanked,
-    saved: async () => undefined,
+    closing: (view) => withOrphansBlanked(view, deps.limits),
+    async saved(_version, state) {
+      // The next save opens the file as this one left it.
+      const read = readWorkbook(state.doc);
+      if (read.ok) takeKnown(state.model, read.model);
+    },
     async reopen(next) {
       const r = readBook(reopenPackage(next.doc, deps.limits));
       if (!r.ok) return r;
-      return {
-        ok: true,
-        state: { ...next, doc: r.book.doc, model: numberedAs(r.book.model, next.model.styles) },
-      };
+      const model = numberedAs(r.book.model, next.model.styles);
+      takeKnown(next.model, model);
+      return { ok: true, state: { ...next, doc: r.book.doc, model } };
     },
     wire: (tool, raw, file) => wireOf(tool, raw, async () => armOf(await file())),
     parse: (tool, input, view) => parseSheetCall(tool, input, view),
@@ -195,7 +201,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
     rebase: (view, theirs, by, ctx) => rebaseSheet(view, theirs, by, ctx, opsContext),
     check: (view) => sheetChecks(view, deps),
     changed: (view) => view.entries.some((e) => e.state === "live"),
-    statement: (view, ledger) => statementOf(view, ledger),
+    statement: (view, ledger) => (whole ? savedStatement(view) : statementOf(view, ledger)),
     claims: (j) => judgeSheetClaim(j),
     claimNotes: (j) => sheetClaimNotes(j),
     netChanges: (view) => sheetNetChanges(view),

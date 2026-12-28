@@ -1,36 +1,35 @@
-// <sheetData> (ECMA-376 Part 1): rows with their properties, and each <c> with its type, cached value, style, formula
-// and metadata. A row or cell without r follows the one before it, as the schema allows. Children are matched by
-// their tag with the prefix <sheetData> carries, which every writer seen uses throughout.
-import { ERROR_VALUES, type ErrorValue } from "@agentic-office/contracts";
-import { columnNumber, type CellAt, type SheetKey, type XfIndex } from "@agentic-office/types";
+// A piece of <sheetData> (ECMA-376 Part 1) read by its tokens, where scan.ts gives up on it: rows with their properties,
+// and each <c> with its type, cached value, style, formula and metadata. A row or cell without r follows the one before
+// it, as the schema allows. Children are matched by their tag with the prefix <sheetData> carries, which every writer
+// seen uses throughout.
+import { ERROR_VALUES } from "@agentic-office/contracts";
+import { columnNumber, type XfIndex } from "@agentic-office/types";
 import { attributesOf, childElements, elementRange, tagName, textContent } from "../xml/access.ts";
 import { decodeAttribute } from "../xml/escape.ts";
+import { topElements } from "../xml/pieces.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import type { CellInput, CellValue, LineProps, SharedStrings, Src } from "./model.ts";
+import { Columns, FORMULA, HOLDS, META, RICH, type Meta } from "./columns.ts";
 import type { RawFormula } from "./formulas.ts";
+import type { LineProps } from "./model.ts";
 import { decodeXstring, stringItem } from "./strings.ts";
 import { bool, int, num } from "./xml.ts";
 
-/** A cell as read, before its formula and role are settled. */
-export interface RawCell {
-  readonly at: CellAt;
-  readonly cached: CellValue | null;
-  readonly constant: CellInput;
-  readonly xf: XfIndex;
+/** A cell as read: what `kind` says it holds (columns.ts), with its value or its text. */
+interface RawCell {
+  readonly row: number;
+  readonly col: number;
+  readonly kind: number;
+  readonly value: number;
+  readonly text: string | null;
+  readonly xf: number;
   readonly f: RawFormula | null;
   readonly cm: number | null;
   readonly vm: number | null;
-  readonly rich: boolean;
-  readonly src: Src;
-}
-export interface SheetDataRead {
-  readonly cells: readonly RawCell[];
-  readonly rows: ReadonlyMap<number, LineProps>;
-  /** The rows whose height someone set by hand (customHeight). */
-  readonly byHand: ReadonlySet<number>;
+  readonly start: number;
+  readonly end: number;
 }
 
-const ERRORS: ReadonlySet<string> = new Set(ERROR_VALUES);
+const ERRORS: ReadonlyMap<string, number> = new Map(ERROR_VALUES.map((e, k) => [e, k]));
 const REF = /^([A-Za-z]{1,3})(\d{1,7})$/u;
 const DAY_MS = 86_400_000;
 
@@ -48,56 +47,32 @@ function serialOf(iso: string, date1904: boolean): number | null {
   return days < 61 ? days - 1 : days;
 }
 
-function cachedOf(
-  type: string,
-  v: string | null,
-  strings: SharedStrings,
-  date1904: boolean,
-): CellValue | null {
-  if (v === null) return null;
+type Held = Pick<RawCell, "kind" | "value" | "text">;
+const NOTHING: Held = { kind: HOLDS.nothing, value: 0, text: null };
+const text = (s: string): Held => ({ kind: HOLDS.text, value: 0, text: s });
+
+function heldBy(type: string, v: string | null, date1904: boolean): Held {
+  if (v === null) return NOTHING;
   switch (type) {
-    case "s": {
-      const s = strings.text(int(v) ?? -1);
-      return s === undefined ? null : { kind: "text", s };
-    }
+    case "s":
+      return { kind: HOLDS.shared, value: int(v) ?? -1, text: null };
     case "str":
-      return { kind: "text", s: decodeXstring(v) };
+      return text(decodeXstring(v));
     case "b":
-      return { kind: "bool", b: bool(v.trim(), false) };
-    case "e":
-      return ERRORS.has(v.trim())
-        ? { kind: "error", e: v.trim() as ErrorValue }
-        : { kind: "text", s: v };
+      return { kind: HOLDS.bool, value: bool(v.trim(), false) ? 1 : 0, text: null };
+    case "e": {
+      const error = ERRORS.get(v.trim());
+      return error === undefined ? text(v) : { kind: HOLDS.error, value: error, text: null };
+    }
     case "d": {
       const n = serialOf(v.trim(), date1904);
-      return n === null ? { kind: "text", s: v } : { kind: "number", n };
+      return n === null ? text(v) : { kind: HOLDS.number, value: n, text: null };
     }
     default: {
       const n = num(v);
-      return n === null ? null : { kind: "number", n };
+      return n === null ? NOTHING : { kind: HOLDS.number, value: n, text: null };
     }
   }
-}
-
-function constantOf(cached: CellValue | null): CellInput {
-  if (cached === null) return { kind: "empty" };
-  switch (cached.kind) {
-    case "number":
-      return { kind: "number", n: cached.n };
-    case "text":
-      return { kind: "text", s: cached.s };
-    case "bool":
-      return { kind: "bool", b: cached.b };
-    case "error":
-      return { kind: "error", e: cached.e };
-  }
-}
-
-interface Context {
-  readonly sheet: SheetKey;
-  readonly strings: SharedStrings;
-  readonly date1904: boolean;
-  readonly tag: (local: string) => string;
 }
 
 function formulaOf(t: XmlTokens, i: number): RawFormula {
@@ -114,7 +89,9 @@ function formulaOf(t: XmlTokens, i: number): RawFormula {
   };
 }
 
-function cellOf(t: XmlTokens, i: number, row: number, col: number, ctx: Context): RawCell {
+type Tag = (local: string) => string;
+
+function cellOf(t: XmlTokens, i: number, row: number, col: number, tag: Tag, date1904: boolean): RawCell {
   const a = attrs(t, i);
   const type = a.get("t") ?? "n";
   let f: RawFormula | null = null;
@@ -122,29 +99,23 @@ function cellOf(t: XmlTokens, i: number, row: number, col: number, ctx: Context)
   let inline: { text: string; rich: boolean } | null = null;
   for (const k of childElements(t, i)) {
     const name = tagName(t, k);
-    if (name === ctx.tag("f")) f = formulaOf(t, k);
-    else if (name === ctx.tag("v")) v = textContent(t, k);
-    else if (name === ctx.tag("is")) inline = stringItem(t, k);
+    if (name === tag("f")) f = formulaOf(t, k);
+    else if (name === tag("v")) v = textContent(t, k);
+    else if (name === tag("is")) inline = stringItem(t, k, (el, local) => tagName(t, el) === tag(local));
   }
-  const at = { sheet: ctx.sheet, row, col };
-  const cached: CellValue | null =
-    type === "inlineStr"
-      ? inline === null
-        ? null
-        : { kind: "text", s: inline.text }
-      : cachedOf(type, v, ctx.strings, ctx.date1904);
-  const index = type === "s" && v !== null ? (int(v) ?? -1) : -1;
+  const held = type !== "inlineStr" ? heldBy(type, v, date1904) : inline === null ? NOTHING : text(inline.text);
   const range = elementRange(t, i);
   return {
-    at,
-    cached,
-    constant: constantOf(cached),
-    xf: (int(a.get("s")) ?? 0) as XfIndex,
+    row,
+    col,
+    ...held,
+    kind: held.kind | (inline?.rich === true ? RICH : 0),
+    xf: int(a.get("s")) ?? 0,
     f,
     cm: int(a.get("cm")),
     vm: int(a.get("vm")),
-    rich: inline?.rich === true || (index >= 0 && ctx.strings.isRich(index)),
-    src: { start: range.from, end: range.to },
+    start: range.from,
+    end: range.to,
   };
 }
 
@@ -157,35 +128,93 @@ function rowProps(a: ReadonlyMap<string, string>): LineProps {
   };
 }
 
-export function readSheetData(
-  t: XmlTokens,
-  sheetData: number,
-  sheet: SheetKey,
-  strings: SharedStrings,
-  date1904: boolean,
-): SheetDataRead {
-  const name = tagName(t, sheetData);
-  const prefix = name.slice(0, name.length - "sheetData".length);
-  const ctx: Context = { sheet, strings, date1904, tag: (local) => prefix + local };
+/** A cell written twice keeps its first <c>: the columns hold one cell per address. */
+function onceEach(cells: readonly RawCell[]): readonly RawCell[] {
+  const inOrder = cells.every((c, k) => {
+    const last = cells[k - 1];
+    return last === undefined || last.row < c.row || (last.row === c.row && last.col < c.col);
+  });
+  if (inOrder) return cells;
+  const seen = new Set<number>();
+  const first = cells.filter((c) => {
+    const key = c.row * 16_385 + c.col;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return first.toSorted((a, b) => a.row - b.row || a.col - b.col);
+}
+
+function columnsOf(all: readonly RawCell[], held: Pick<Columns, "top" | "bottom" | "props" | "byHand">): Columns {
+  const cells = onceEach(all);
+  const rows: number[] = [];
+  const first: number[] = [];
+  const texts: string[] = [];
+  const formulas = new Map<number, RawFormula>();
+  const metas = new Map<number, Meta>();
+  const values = new Float64Array(cells.length);
+  const kinds = new Uint8Array(cells.length);
+  for (const [n, c] of cells.entries()) {
+    if (rows.at(-1) !== c.row) {
+      rows.push(c.row);
+      first.push(n);
+    }
+    if (c.f !== null) formulas.set(n, c.f);
+    if (c.cm !== null || c.vm !== null) metas.set(n, { cm: c.cm, vm: c.vm });
+    kinds[n] = c.kind | (c.f === null ? 0 : FORMULA) | (c.cm === null && c.vm === null ? 0 : META);
+    values[n] = c.text === null ? c.value : texts.push(c.text) - 1;
+  }
+  first.push(cells.length);
+  return new Columns({
+    ...held,
+    rows: Uint32Array.from(rows),
+    first: Uint32Array.from(first),
+    cols: Uint16Array.from(cells, (c) => c.col),
+    xfs: Int32Array.from(cells, (c) => c.xf),
+    kinds,
+    values,
+    starts: Uint32Array.from(cells, (c) => c.start),
+    ends: Uint32Array.from(cells, (c) => c.end),
+    texts,
+    formulas,
+    metas,
+  });
+}
+
+export interface RowsRead {
+  readonly columns: Columns;
+  /** Every row and cell says where it stands, each row after the one before: the piece reads the same wherever it is. */
+  readonly isPlaced: boolean;
+}
+
+/** The rows of a piece's tokens, `prefix` being the one <sheetData> carries. */
+export function readRows(t: XmlTokens, prefix: string, date1904: boolean): RowsRead {
+  const tag: Tag = (local) => prefix + local;
   const cells: RawCell[] = [];
   const rows = new Map<number, LineProps>();
   const byHand = new Set<number>();
   let r = 0;
-  for (const rowEl of childElements(t, sheetData)) {
-    if (tagName(t, rowEl) !== ctx.tag("row")) continue;
+  let [top, bottom, isPlaced] = [0, 0, true];
+  for (const rowEl of topElements(t)) {
+    if (tagName(t, rowEl) !== tag("row")) continue;
     const a = attrs(t, rowEl);
-    r = int(a.get("r")) ?? r + 1;
+    const own = int(a.get("r"));
+    if (own === null || own <= bottom) isPlaced = false;
+    r = own ?? r + 1;
+    if (top === 0) top = r;
+    bottom = Math.max(bottom, r);
     const props = rowProps(a);
     if (props.hidden || props.outline !== 0 || props.xf !== null || props.size !== null)
       rows.set(r, props);
     if (props.size !== null && bool(a.get("customHeight"), false)) byHand.add(r);
     let col = 0;
     for (const c of childElements(t, rowEl)) {
-      if (tagName(t, c) !== ctx.tag("c")) continue;
+      if (tagName(t, c) !== tag("c")) continue;
       const ref = REF.exec(attributesOf(t, c).find((x) => x.name === "r")?.raw ?? "");
+      if (ref === null || Number(ref[2]) !== r) isPlaced = false;
       col = ref === null ? col + 1 : columnNumber(ref[1] ?? "");
-      cells.push(cellOf(t, c, ref === null ? r : Number(ref[2]), col, ctx));
+      cells.push(cellOf(t, c, ref === null ? r : Number(ref[2]), col, tag, date1904));
     }
   }
-  return { cells, rows, byHand };
+  return { columns: columnsOf(cells, { top, bottom, props: [...rows], byHand: [...byHand] }), isPlaced };
 }

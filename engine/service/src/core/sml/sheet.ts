@@ -1,6 +1,6 @@
-// One sheet part (ECMA-376 Part 1): its cells, rows, columns, merges, frozen panes, protection, hyperlinks,
-// autofilter, validation, conditional formats and extLst, and the relationship ids of what it hosts. A chart sheet
-// or dialog sheet holds no cells; a macro sheet's are read as a worksheet's.
+// What one sheet part (ECMA-376 Part 1) holds round its rows, which sheet-rows.ts reads: its columns, merges, frozen
+// panes, protection, hyperlinks, autofilter, validation, conditional formats and extLst, and the relationship ids of
+// what it hosts. A chart sheet or dialog sheet holds no cells; a macro sheet's are read as a worksheet's.
 import {
   MAX_COLS,
   type Area,
@@ -11,13 +11,11 @@ import {
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { Relationship } from "../opc/index.ts";
-import { readSheetData, type RawCell } from "./cells.ts";
 import type {
   ConditionalFormat,
   ExtBlock,
   Hyperlink,
   LineProps,
-  SharedStrings,
   Validation,
 } from "./model.ts";
 import { areaOf, onSheet } from "./ranges.ts";
@@ -27,9 +25,6 @@ import type { DxfFacts } from "./styles.ts";
 import { attr, bool, descendants, int, isEl, kid, kids, nsOf, num, relId } from "./xml.ts";
 
 export interface SheetDraft {
-  readonly raw: readonly RawCell[];
-  readonly rows: ReadonlyMap<number, LineProps>;
-  readonly heightsByHand: ReadonlySet<number>;
   readonly breaks: readonly number[];
   readonly cols: ReadonlyMap<number, LineProps>;
   readonly fitted: ReadonlySet<number>;
@@ -55,9 +50,6 @@ export const DEFAULT_WIDTH = 9.140625;
 
 /** A sheet with no part: nothing on it. */
 export const EMPTY_DRAFT: SheetDraft = {
-  raw: [],
-  rows: new Map(),
-  heightsByHand: new Set(),
   breaks: [],
   cols: new Map(),
   fitted: new Set(),
@@ -83,8 +75,6 @@ function defaultWidthOf(t: XmlTokens, el: number): number {
 
 export interface SheetContext {
   readonly key: SheetKey;
-  readonly strings: SharedStrings;
-  readonly date1904: boolean;
   readonly dxfs: readonly DxfFacts[];
   readonly rel: (id: string) => Relationship | undefined;
 }
@@ -160,9 +150,6 @@ function anchorsOf(t: XmlTokens, holder: number, into: Map<string, Area>): void 
 }
 
 interface Parts {
-  raw: RawCell[];
-  rows: ReadonlyMap<number, LineProps>;
-  heightsByHand: ReadonlySet<number>;
   breaks: number[];
   cols: Map<number, LineProps>;
   fitted: Set<number>;
@@ -182,13 +169,6 @@ interface Parts {
 
 function child(t: XmlTokens, el: number, name: string, ctx: SheetContext, p: Parts): void {
   switch (name) {
-    case "sheetData": {
-      const d = readSheetData(t, el, ctx.key, ctx.strings, ctx.date1904);
-      p.raw = [...d.cells];
-      p.rows = d.rows;
-      p.heightsByHand = d.byHand;
-      return;
-    }
     case "cols":
       for (const [k, v] of colsOf(t, el, p.fitted)) p.cols.set(k, v);
       return;
@@ -252,11 +232,9 @@ function worksheetChildren(t: XmlTokens, holder: number): number[] {
   });
 }
 
+/** `t`: the part's tokens, with its rows or without. */
 export function readSheet(t: XmlTokens, ctx: SheetContext): SheetDraft {
   const p: Parts = {
-    raw: [],
-    rows: new Map(),
-    heightsByHand: new Set(),
     breaks: [],
     cols: new Map(),
     fitted: new Set(),

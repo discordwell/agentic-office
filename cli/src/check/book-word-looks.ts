@@ -3,7 +3,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { cut, type Finding } from "@agentic-office/service/ao/check";
 import { packagePart } from "@agentic-office/service/core/opc";
-import type { CellModel, FontFacts, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { elementOf, type CellModel, type FontFacts, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { decodeAttribute } from "@agentic-office/service/core/xml";
 import { formatA1 } from "@agentic-office/types";
 import { cellsOn, listed } from "./book-places.ts";
@@ -49,7 +49,7 @@ function itemsOf(doc: OpenDocument, model: WorkbookModel): readonly string[] {
 }
 /** The runs of a cell's text; one with no look of its own has the cell's. */
 function runsOf(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel, cell: CellModel): Run[] {
-  const c = sheet.part === null ? "" : (packagePart(doc, sheet.part)?.xml?.text ?? "").slice(cell.src.start, cell.src.end);
+  const c = elementOf(doc, sheet, cell.at) ?? "";
   const index = /<(?:\w+:)?v>(\d+)</u.exec(c)?.[1];
   const own = looksOf(model.styles.classOf(cell.xf)?.font);
   return [...(index === undefined ? c : (itemsOf(doc, model)[Number(index)] ?? "")).matchAll(RUN)].map(([, run = ""]) => {

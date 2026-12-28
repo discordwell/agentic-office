@@ -3,7 +3,7 @@
 // formula that stands as it was, comes to an error now and reads nothing that changed is one it cannot do either. None
 // of these results is the formula's, nor is any of a formula that reads one: the workbook is read here as if it held none.
 import type { CellAt } from "@agentic-office/types";
-import type { CellModel, CellStore, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { cellsShown, type CellModel, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { graphOf } from "./affected.ts";
 import { allCells, keyOf } from "./cells.ts";
 
@@ -23,7 +23,7 @@ const plain = (stored: string): string =>
 function withCells(s: SheetModel, others: ReadonlyMap<string, CellModel>): SheetModel {
   const { cells } = s;
   const as = (c: CellModel): CellModel => others.get(keyOf(c.at)) ?? c;
-  const store: CellStore = {
+  const store = cellsShown(cells, {
     count: cells.count,
     rowNumbers: () => cells.rowNumbers(),
     row: (r) => cells.row(r).map(as),
@@ -31,7 +31,7 @@ function withCells(s: SheetModel, others: ReadonlyMap<string, CellModel>): Sheet
       const cell = cells.get(r, c);
       return cell === undefined ? undefined : as(cell);
     },
-  };
+  });
   return { ...s, cells: store };
 }
 

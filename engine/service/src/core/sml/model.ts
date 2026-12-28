@@ -25,6 +25,7 @@ import type {
 import type { Brand } from "@agentic-office/ids";
 import type { FormulaRef } from "../formula/index.ts";
 import type { ChartModel } from "./chart-model.ts";
+import type { Columns } from "./columns.ts";
 import type { PaperFacts } from "./paper-model.ts";
 import type { TableModel } from "./table-model.ts";
 
@@ -132,13 +133,28 @@ export interface LineProps {
   /** Row height or column width as the file gives it. */
   readonly size: number | null;
 }
-export interface CellStore {
+/** Cells by row and column. */
+export interface CellRows {
   get(row: number, col: number): CellModel | undefined;
   /** The row's cells in column order. */
   row(row: number): readonly CellModel[];
   /** Row numbers that hold a cell, ascending. */
   rowNumbers(): readonly number[];
   readonly count: number;
+  /** What the cells are made of, in plain numbers, where they are a file's own: for a pass over all of them. */
+  readonly columns?: Columns;
+}
+/**
+ * A sheet's cells. A large sheet's are made as they are asked for, so two askings for one cell may give two objects that
+ * say the same; those of a formula cell are one for as long as the store is there.
+ */
+export interface CellStore extends CellRows {
+  /** The cells in pieces of rows, from the top. A piece no write reached is the same object in the next draft. */
+  readonly parts: readonly CellRows[];
+  /** Where a cell's <c> element stands: the piece of its part's rows, by its place, and from where to where in it. */
+  where(row: number, col: number): { readonly piece: number; readonly from: number; readonly to: number } | undefined;
+  /** The piece that holds a row, or that a new row goes into. */
+  pieceOf(row: number): number;
 }
 export interface ExtBlock {
   readonly uri: string;
@@ -177,8 +193,6 @@ export interface CellModel {
   // spill_anchor and array_master: the formula cell of a spill or legacy array whose ref holds more than one cell. Its
   // members hold only cached results, with no formula and no marker (xlookup.xlsx in POI), so all are read-only.
   readonly role: CellRole;
-  /** The <c> element in the part text. */
-  readonly src: Src;
 }
 export type FormulaStorage =
   | "plain"

@@ -6,7 +6,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import { formatA1, type CellAt, type RangeAt } from "@agentic-office/types";
 import { partXml } from "../opc/index.ts";
-import type { CellModel, SheetModel, TableModel } from "../sml/index.ts";
+import { elementOf, type CellModel, type SheetModel, type TableModel } from "../sml/index.ts";
 import { childElements, localName, tagName } from "../xml/index.ts";
 import { addressAt, rangeText, type PlanContext } from "./context.ts";
 
@@ -53,8 +53,7 @@ export function readOnlyWhy(c: CellModel): ReadOnlyWhy | null {
 
 /** The number of runs of a rich-text cell's string, shared or inline. */
 function runsOf(ctx: PlanContext, sheet: SheetModel, c: CellModel): number {
-  const read = sheet.part === null ? undefined : partXml(ctx.doc, sheet.part);
-  const element = read?.ok === true ? read.xml.text.slice(c.src.start, c.src.end) : "";
+  const element = elementOf(ctx.doc, sheet, c.at) ?? "";
   const count = (xml: string): number => (xml.match(/<(?:[\w.-]+:)?r>/gu) ?? []).length;
   if (!/\st\s*=\s*["']s["']/u.test(element)) return count(element);
   const index = Number(/<(?:[\w.-]+:)?v>\s*(\d+)\s*</u.exec(element)?.[1] ?? Number.NaN);

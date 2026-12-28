@@ -1,8 +1,8 @@
 // The calculation's cell keys and value texts. A key is "sheetKey!A1", as the Calculator seam names cells.
 import type { CellValue, EngineValue } from "@agentic-office/contracts";
-import { columnLetters, columnNumber, type CellAt, type SheetKey } from "@agentic-office/types";
+import { columnLetters, columnNumber, type CellAt, type RangeAt, type SheetKey } from "@agentic-office/types";
 import { escapeText } from "../xml/index.ts";
-import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
+import type { CellModel, CellRows, CellStore, SheetModel, WorkbookModel } from "../sml/index.ts";
 
 export function keyOf(at: CellAt): string {
   return `${String(at.sheet)}!${columnLetters(at.col)}${at.row}`;
@@ -24,6 +24,30 @@ export function sheetOf(model: WorkbookModel, key: SheetKey): SheetModel | undef
 export function* allCells(model: WorkbookModel): Iterable<CellModel> {
   for (const s of model.sheets)
     for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) yield c;
+}
+
+/** The formula cells of a piece of a sheet. */
+export function* formulaCells(part: CellRows): Generator<CellModel> {
+  if (part.columns?.formulas.size === 0) return;
+  for (const r of part.rowNumbers()) for (const c of part.row(r)) if (c.formula !== null) yield c;
+}
+
+/** The sheet's cells in a range, from the top. */
+export function* cellsIn(cells: CellStore, r: Omit<RangeAt, "sheet">): Generator<CellModel> {
+  if (r.top === r.bottom && r.left === r.right) {
+    const c = cells.get(r.top, r.left);
+    if (c !== undefined) yield c;
+    return;
+  }
+  for (const p of cells.parts) {
+    const [first, last] = [p.columns?.top ?? 0, p.columns?.bottom ?? Infinity];
+    if (last < r.top || first > r.bottom) continue;
+    for (const row of p.rowNumbers()) {
+      if (row < r.top) continue;
+      if (row > r.bottom) break;
+      for (const c of p.row(row)) if (c.at.col >= r.left && c.at.col <= r.right) yield c;
+    }
+  }
 }
 
 const XSTRING_ESCAPE = /_x[0-9A-Fa-f]{4}_/gu;

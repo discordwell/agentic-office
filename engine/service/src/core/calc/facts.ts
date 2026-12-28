@@ -1,5 +1,6 @@
 // The receipt's recalculation facts, from the decisions of one batch: what changed downstream, the largest changes,
 // every new error with its cause, every cell not computed with why, and each value the reader's region decides.
+import { later } from "../later.ts";
 import type {
   CellValue,
   ErrorValue,
@@ -130,8 +131,7 @@ function causeOf(i: FactsInput, c: CellModel, error: ErrorValue): string | null 
 export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> {
   const changed: {
     at: string;
-    label: string | null;
-    header: string | null;
+    place: () => { label: string | null; header: string | null };
     before: string;
     after: string;
     sheet: string;
@@ -157,9 +157,10 @@ export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> 
     if (before !== null && after === null) fixedErrors++;
     if (i.own.has(keyOf(c.at))) continue;
     const date = d.volatile ? ` · computed with today's date, ${i.today}` : "";
+    const place = later(() => i.placeOf(c.at));
     changed.push({
       at,
-      ...i.placeOf(c.at),
+      place,
       before: shownValue(i.model, c, c.cached),
       after: `${shownValue(i.model, c, d.value)}${date}`,
       sheet: String(c.at.sheet),
@@ -180,7 +181,18 @@ export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> 
         b.rank - a.rank,
     )
     .slice(0, TOP)
-    .map(({ at, label, header, before, after }) => ({ at, label, header, before, after }));
+    .map(({ at, place, before, after }) => ({
+      at,
+      // Only a receipt that is shown names them: a label is looked for in the whole of its list.
+      get label() {
+        return place().label;
+      },
+      get header() {
+        return place().header;
+      },
+      before,
+      after,
+    }));
   const regional = regionalOf(i);
   return {
     ran: true,

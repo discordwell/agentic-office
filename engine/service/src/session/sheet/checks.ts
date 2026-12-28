@@ -10,16 +10,17 @@ import type {
 import { CALC_DEADLINES, calcDeadlineOf, printWorthSaying } from "@agentic-office/contracts";
 import { checkNames } from "@agentic-office/contracts/results";
 import type { CellAt, DraftRev } from "@agentic-office/types";
-import { addressOf, cellOfKey, evaluateBook, keyOf, sameValue } from "../../core/calc/index.ts";
+import { addressOf, cellOfKey, keyOf, sameValue, workedOut } from "../../core/calc/index.ts";
 import { asCellValue } from "../../core/calc/cells.ts";
 import { sheetPackageStatements } from "../../core/checks/sheet-package.ts";
 import { tableContrast } from "../../core/checks/sheet-look.ts";
 import { printPagesOf } from "../../core/printing/index.ts";
 import { shownFormula } from "../../core/formula/index.ts";
-import { openPackage, savePackage } from "../../core/opc/index.ts";
+import { later } from "../../core/later.ts";
+import { reopenPackage } from "../../core/opc/index.ts";
 import { mapForward, mapRangeForward } from "../../core/refs/map.ts";
 import { shownAt } from "../../core/sheet-ops/context.ts";
-import { readWorkbook, type CellModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { readWorkbook, rowsApart, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { movedSince } from "./forward.ts";
 import { coordinatesOf } from "./names.ts";
 import { inBase } from "./turn.ts";
@@ -68,6 +69,16 @@ function shiftedInput(c: CellModel, view: SheetView): CellModel["input"] {
   return { kind: "formula", text: `=${shownFormula(moved.text)}` };
 }
 
+/**
+ * The rows of a sheet of the one book that the other may hold otherwise, by the pieces they share; all of them where the
+ * turn moved lines or sheets, since a cell that then stands as it stood may be wrong.
+ */
+function rowsToCheck(view: SheetView, s: SheetModel, other: WorkbookModel): readonly number[] {
+  const moved = coordinatesOf(view).some((c) => c.shifts.length + c.renames.length + c.added.length + c.removed.length > 0);
+  const o = moved ? undefined : other.sheets.find((x) => x.key === s.key);
+  return o === undefined ? s.cells.rowNumbers() : rowsApart(s.cells, o.cells).was;
+}
+
 /** Every base cell, mapped forward, against the draft: a change no receipt declared is scope.unreceipted_cell. */
 function scope(view: SheetView): SheetStatement[] {
   const base = view.base.model;
@@ -77,7 +88,7 @@ function scope(view: SheetView): SheetStatement[] {
   const seen = new Set<string>();
   const { declared, widened } = view.state.turn;
   for (const s of base.sheets)
-    for (const r of s.cells.rowNumbers())
+    for (const r of rowsToCheck(view, s, draft))
       for (const c of s.cells.row(r)) {
         const m = mapForward(c.at, 0 as DraftRev, view.draft, history);
         if (!m.ok) continue;
@@ -96,7 +107,7 @@ function scope(view: SheetView): SheetStatement[] {
         });
       }
   for (const s of draft.sheets)
-    for (const r of s.cells.rowNumbers())
+    for (const r of rowsToCheck(view, s, base))
       for (const c of s.cells.row(r)) {
         const k = keyOf(c.at);
         if (seen.has(k) || view.state.turn.declared.has(k) || c.input.kind === "empty") continue;
@@ -118,7 +129,7 @@ function references(view: SheetView): SheetStatement[] {
   const history = coordinatesOf(view);
   const out: SheetStatement[] = [];
   for (const s of base.sheets)
-    for (const r of s.cells.rowNumbers())
+    for (const r of rowsToCheck(view, s, draft))
       for (const c of s.cells.row(r)) {
         if (c.formula === null) continue;
         const m = mapForward(c.at, 0 as DraftRev, view.draft, history);
@@ -183,37 +194,28 @@ function unknownTargets(view: SheetView): SheetStatement[] {
   const draft = view.state.model;
   const names = new Set(draft.names.map((n) => n.name.toLowerCase()));
   const out: SheetStatement[] = [];
-  for (const s of draft.sheets)
-    for (const r of s.cells.rowNumbers())
-      for (const c of s.cells.row(r)) {
-        if (!view.state.turn.declared.has(keyOf(c.at))) continue;
-        for (const ref of c.formula?.refs ?? [])
-          if (ref.kind === "name" && !names.has(ref.name.toLowerCase()))
-            out.push({
-              kind: "references.unknown_target",
-              at: addressOf(draft, c.at),
-              reference: ref.name,
-            });
-      }
+  const tab = new Map(draft.sheets.map((s, k) => [s.key, k]));
+  const written = [...view.state.turn.declared.keys()].flatMap((k) => cellOfKey(k) ?? []);
+  for (const at of written.sort((a, b) => (tab.get(a.sheet) ?? 0) - (tab.get(b.sheet) ?? 0) || a.row - b.row || a.col - b.col))
+    for (const ref of cellAt(draft, at)?.formula?.refs ?? [])
+      if (ref.kind === "name" && !names.has(ref.name.toLowerCase()))
+        out.push({ kind: "references.unknown_target", at: addressOf(draft, at), reference: ref.name });
   return out;
 }
 
 const errorIn = (c: CellModel | undefined): string | null =>
   c?.formula !== null && c?.cached?.kind === "error" ? c.cached.e : null;
 
-/** The draft evaluated once more: every affected formula cell's stored value is the engine's, and new errors. */
+/** The draft held against what it was worked out to: every affected formula cell's stored value is the engine's, and new errors. */
 async function values(view: SheetView, deps: DocSessionDeps): Promise<SheetStatement[]> {
   const draft = view.state.model;
   const base = view.base.model;
   const out: SheetStatement[] = [];
   const affected = [...view.state.turn.affected, ...view.state.turn.declared.keys()];
   if (affected.length === 0) return out;
-  const { outcome } = await evaluateBook(
-    deps.calculator,
-    view.state.doc,
-    draft,
-    calcDeadlineOf(deps.policy, CALC_DEADLINES.batchMs),
-  );
+  const cells = [...new Set(affected)].flatMap((key) => cellOfKey(key) ?? []);
+  const deadline = calcDeadlineOf(deps.policy, CALC_DEADLINES.batchMs);
+  const { outcome } = await workedOut(deps.calculator, view.state.doc, draft, cells, deadline);
   const circular = new Set(outcome.ok ? outcome.circular : []);
   for (const key of new Set(affected)) {
     const at = cellOfKey(key);
@@ -254,17 +256,20 @@ function errorStatements(
   return [{ kind: "values.new_error", at: address, error: e as never }];
 }
 
-/** The draft saved and read again shows every cell as the draft does. */
+/** The draft saved and read again shows every cell as the draft does; what is read of a part that holds the same bytes is the same. */
 function roundTrip(view: SheetView, deps: DocSessionDeps): SheetStatement[] {
-  const opened = openPackage(savePackage(view.state.doc), deps.limits, ["spreadsheet"]);
+  const opened = reopenPackage(view.state.doc, deps.limits);
+  if (opened.ok && opened.doc === view.state.doc) return [];
   const read = opened.ok ? readWorkbook(opened.doc) : null;
   if (read === null || !read.ok) return [];
   const draft = view.state.model;
+  const codes = (m: WorkbookModel): string => JSON.stringify([m.date1904, m.styles.xfs.map((x) => x.code)]);
+  const alike = codes(draft) === codes(read.model);
   const out: SheetStatement[] = [];
   for (const s of draft.sheets) {
     const back = read.model.sheets.find((x) => x.key === s.key);
     if (back === undefined) continue;
-    for (const r of s.cells.rowNumbers())
+    for (const r of alike ? rowsApart(s.cells, back.cells).was : s.cells.rowNumbers())
       for (const c of s.cells.row(r)) {
         const a = shownAt(draft, s, c.at);
         const b = shownAt(read.model, back, c.at);
@@ -301,19 +306,20 @@ function layout(view: SheetView): CheckResult {
     view.base.model.sheets.flatMap((s) => s.tables.map((t) => t.name.toLowerCase())),
   );
   const declared = view.state.turn.declared;
-  const statements = [
-    ...tableContrast(
-      view.state.model,
-      (_sheet, t, cells) =>
-        !base.has(t.name.toLowerCase()) || cells.some((c) => declared.has(keyOf(c))),
-    ),
-    ...printing(view),
-  ];
-  return result(
-    "layout",
-    statements,
-    statements.every((s) => s.kind !== "layout.table_contrast" || !s.turn),
+  const contrast = tableContrast(
+    view.state.model,
+    (_sheet, t, cells) =>
+      !base.has(t.name.toLowerCase()) || cells.some((c) => declared.has(keyOf(c))),
   );
+  // How a sheet prints fails nothing: it is worked out for whoever reads the statements.
+  const statements = later(() => [...contrast, ...printing(view)]);
+  return {
+    check: "layout",
+    state: contrast.some((s) => s.kind === "layout.table_contrast" && s.turn) ? "fail" : "pass",
+    get statements() {
+      return statements();
+    },
+  };
 }
 
 export async function sheetChecks(view: SheetView, deps: DocSessionDeps): Promise<CheckResult[]> {

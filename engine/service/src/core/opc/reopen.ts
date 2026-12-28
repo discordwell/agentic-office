@@ -4,7 +4,8 @@
 import type { OpenDocument, OpenLimits, OpenResult } from "@agentic-office/contracts";
 import { workMeter } from "../xml/meter.ts";
 import { entryBytes } from "./inflate.ts";
-import { model, openPackage, savePackage, type ReadBefore, type Slot } from "./package.ts";
+import { model, openPackage, savedAs, savePackage, type ReadBefore, type Slot } from "./package.ts";
+import type { Packed } from "./part-data.ts";
 import { partKey, partNameOf } from "./part-name.ts";
 import { sameBytes, samePacked } from "./same-part.ts";
 import type { ZipEntry } from "./zip-read.ts";
@@ -12,8 +13,19 @@ import type { ZipEntry } from "./zip-read.ts";
 /** Whether the entry of the new package holds what the slot does. */
 function holds(entry: ZipEntry, s: Slot, limits: OpenLimits): boolean {
   if (s.data === null) return s.entry !== null && samePacked(s.entry, entry);
+  if (s.data.isProven && entry.method === 8 && liesIn(entry, s.data.packed)) return true;
   const now = entryBytes(entry, limits, workMeter());
-  return now.ok && sameBytes(now.bytes, s.data);
+  return now.ok && sameBytes(now.bytes, s.data.bytes);
+}
+
+/** Whether the entry holds this very stream. */
+function liesIn(entry: ZipEntry, packed: Packed): boolean {
+  if (entry.crc !== packed.crc || entry.compressedSize !== packed.compressedSize) return false;
+  let at = entry.dataStart;
+  return packed.stretches.every((x) => {
+    at += x.length;
+    return sameBytes(entry.record.subarray(at - x.length, at), x);
+  });
 }
 
 /** `doc` saved and opened under `limits`; each part it holds as `doc` does is the same object. */
@@ -24,5 +36,8 @@ export function reopenPackage(doc: OpenDocument, limits: OpenLimits): OpenResult
     const s = at === undefined ? undefined : m.slots[at];
     return s !== undefined && s.part.contentType === contentType && holds(entry, s, limits) ? s.part : null;
   };
-  return openPackage(savePackage(doc), limits, [m.kind], undefined, before);
+  const bytes = savePackage(doc);
+  const opened = openPackage(bytes, limits, [m.kind], undefined, before);
+  if (opened.ok) savedAs(opened.doc, bytes);
+  return opened;
 }

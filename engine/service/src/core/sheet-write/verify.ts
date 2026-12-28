@@ -14,9 +14,9 @@ import type {
 import type { CellAt, SheetKey } from "@agentic-office/types";
 import { addressOf, keyOf, sameValue } from "../calc/index.ts";
 import { renameSheet, shiftFormula, shownFormula, type SheetOrder } from "../formula/index.ts";
-import { packageParts, partBytes } from "../opc/index.ts";
+import { packageParts, samePart } from "../opc/index.ts";
 import { panesAfter } from "../refs/panes.ts";
-import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { rowsApart, type CellModel, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { noteDiffs, printDiffs } from "./verify-notes.ts";
 
 export interface SheetState {
@@ -92,11 +92,14 @@ function expectedInput(c: CellModel, before: WorkbookModel, effect: SheetEffect)
   return { kind: "formula", text: `=${shownFormula(stored)}` };
 }
 
-function cellsOf(model: WorkbookModel): Iterable<CellModel> {
-  return (function* () {
-    for (const s of model.sheets)
-      for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) yield c;
-  })();
+/** The cells of `model` that `other` may hold otherwise; all of them where the batch moved lines or sheets. */
+function* cellsApart(model: WorkbookModel, other: WorkbookModel, effect: SheetEffect): Generator<CellModel> {
+  const { shifts, renames, removed } = effect.coordinates;
+  const stands = shifts.length + renames.length + removed.length === 0;
+  for (const s of model.sheets) {
+    const o = stands ? other.sheets.find((x) => x.key === s.key) : undefined;
+    for (const r of o === undefined ? s.cells.rowNumbers() : rowsApart(s.cells, o.cells).was) yield* s.cells.row(r);
+  }
 }
 
 const cellIn = (model: WorkbookModel, at: CellAt): CellModel | undefined =>
@@ -112,14 +115,7 @@ function partDiffs(
   const names = new Set([...packageParts(before), ...packageParts(after)].map((p) => p.name));
   for (const name of names) {
     if (declared.has(name.toLowerCase())) continue;
-    const a = partBytes(before, name);
-    const b = partBytes(after, name);
-    const same =
-      a?.ok === true &&
-      b?.ok === true &&
-      a.bytes.length === b.bytes.length &&
-      a.bytes.every((x, i) => x === b.bytes[i]);
-    if (!same)
+    if (!samePart(before, after, name))
       out.push({
         at: null,
         what: "part_outside_effect",
@@ -176,7 +172,7 @@ function untouchedDiffs(
   const recalculated = new Set(effect.recalculated.map(keyOf));
   const removed = new Set<SheetKey>(effect.coordinates.removed.map((r) => r.sheet));
   const seen = new Set<string>();
-  for (const c of cellsOf(before)) {
+  for (const c of cellsApart(before, after, effect)) {
     const at = removed.has(c.at.sheet) ? null : mapped(c.at, effect);
     if (at === null) continue;
     const key = keyOf(at);
@@ -185,7 +181,7 @@ function untouchedDiffs(
     const d = keptCell(c, at, before, after, effect, recalculated.has(key));
     if (d !== null) out.push(d);
   }
-  for (const c of cellsOf(after)) {
+  for (const c of cellsApart(after, before, effect)) {
     const key = keyOf(c.at);
     const blank = c.input.kind === "empty" && c.cached === null && c.xf === 0;
     if (seen.has(key) || declared.has(key) || blank) continue;

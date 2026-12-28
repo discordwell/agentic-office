@@ -166,12 +166,13 @@ function finish(
 }
 
 /** What the texts of a book need read: its facts, the year a date reads in, and the plans read so far. */
-function readingOf(model: WorkbookModel, crumbs: ReadonlySet<string>): BookReading {
+function readingOf(model: WorkbookModel, whole: WorkbookModel, crumbs: ReadonlySet<string>): BookReading {
   let probing = true;
   for (const c of allCells(model))
     if (c.formula?.functions.some((f) => COUNTS_SHEETS.has(f))) probing = false;
   return {
     model,
+    whole,
     book: bookFacts(model),
     cx: { year: new Date().getUTCFullYear(), date1904: model.date1904 },
     plans: new Map(),
@@ -240,24 +241,25 @@ async function withTexts(
 
 /**
  * The workbook worked out as Excel does, within `deadlineMs` in all; where the time does not reach to working it out
- * again without the crumbs of its sums, with them.
+ * again without the crumbs of its sums, with them. `whole`: the workbook of which `model` is a part (part.ts).
  */
 export async function evaluateBook(
   calculator: Calculator,
   doc: OpenDocument,
   model: WorkbookModel,
   deadlineMs: number,
+  whole: WorkbookModel = model,
 ): Promise<BookEvaluation> {
   const started = performance.now();
   const crumbs = new Set<string>();
-  let worked = await evaluated(calculator, doc, model, crumbs, deadlineMs);
+  let worked = await evaluated(calculator, doc, model, whole, crumbs, deadlineMs);
   const crumbed = worked.outcome.ok ? worked.outcome.values : null;
   for (let more = 0; more < MORE && worked.outcome.ok; more++) {
     const found = crumbsOf(model, worked.outcome.values).filter((k) => !crumbs.has(k));
     const time = deadlineMs - (performance.now() - started);
     if (found.length === 0 || time <= 0) return worked;
     for (const k of found) crumbs.add(k);
-    const again = await evaluated(calculator, doc, model, crumbs, time);
+    const again = await evaluated(calculator, doc, model, whole, crumbs, time);
     if (!again.outcome.ok) return worked;
     worked = { ...again, crumbed };
   }
@@ -273,11 +275,12 @@ async function evaluated(
   calculator: Calculator,
   doc: OpenDocument,
   model: WorkbookModel,
+  whole: WorkbookModel,
   crumbs: ReadonlySet<string>,
   deadlineMs: number,
 ): Promise<BookEvaluation> {
   const started = performance.now();
-  const b = readingOf(model, crumbs);
+  const b = readingOf(model, whole, crumbs);
   const pkg = writeCalcPackage(doc, model, { ...NO_EDITS, crumbs }, b.book);
   const worked = await withTexts(calculator, doc, b, pkg, deadlineMs);
   const { outcome, texts, swaps } = worked;
