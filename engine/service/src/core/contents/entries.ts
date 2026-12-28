@@ -221,7 +221,7 @@ export function contentsBehind(before: OpenDocument, now: OpenDocument): string[
 export interface Unlisted {
   /** Its paragraph, by its token. */
   readonly at: number;
-  /** What it shows that the entry goes without, each kind once: "an equation". */
+  /** What it shows that the entry goes without, each kind once: "an equation"; nothing for a heading of a number alone. */
   readonly left: readonly string[];
   /** It has no entry, as nothing else is in it. */
   readonly none: boolean;
@@ -235,9 +235,11 @@ export function contentsUnlisted(doc: OpenDocument, from: number): Unlisted[] {
   const f = story && contentsIn(story, view.wdoc.sheet, blocks).find((x) => x.begin > from);
   return f === undefined
     ? []
-    : inPart(f, blocks).flatMap(({ para, text, left }) =>
-        left.length === 0 || levelOf(f.switches, view.wdoc.sheet, para) === null ? [] : [{ at: para.at, left, none: words(text) === "" }],
-      );
+    : inPart(f, blocks).flatMap(({ para, text, left, label }) => {
+        const none = words(text) === "";
+        const whole = left.length === 0 && !(none && /[\p{L}\p{N}]/u.test(label ?? ""));
+        return whole || levelOf(f.switches, view.wdoc.sheet, para) === null ? [] : [{ at: para.at, left, none }];
+      });
 }
 
 /** A list of contents or captions that the changes to a file left behind. */
