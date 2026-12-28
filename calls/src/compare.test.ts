@@ -174,3 +174,14 @@ test("two files that differ in the indent of a list alone have the change on eac
   const { changes } = await compared(old, now);
   expect(changes.map((c) => [c.kind, c.now, c.what])).toEqual(["- ⟨1.⟩ The keeper pays.", "- ⟨2.⟩ Tar is kept outside."].map((line) => ["format", line, "indent 18 pt → 144 pt"]));
 });
+
+test("a level that the style says already, and a new page said by a break or by the look of the next line, are no changes", async () => {
+  const head = (props: string): string => para(run("What you pay"), { props: `${HEADING}${props}` });
+  const [style, twice] = [word(head("")), word(head('<w:outlineLvl w:val="0"/>'))];
+  const [by, look] = [word(para(run("Handed over.") + '<w:r><w:br w:type="page"/></w:r>') + head("")), word(para(run("Handed over.")) + head("<w:pageBreakBefore/>"))];
+  for (const [old, now] of [[style, twice], [by, look]] as const) {
+    expect((await compared(old, now)).changes).toEqual([]);
+    expect((await compared(now, old)).changes).toEqual([]);
+  }
+  expect((await compared(by, word(para(run("Handed over.")) + head("")))).changes).toHaveLength(1);
+});
