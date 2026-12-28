@@ -667,8 +667,10 @@ export interface WordCompared extends ComparedBase {
 export interface WordClash extends ClashBase {
   readonly part: Part | null;
   readonly para: string | null;
-  /** The words of the new comments for which a line stands that the other side took out; left out where there is none. */
+  /** The words that somebody wrote in comments, or in answers to them, for which a line or a comment stands that the other side took out; left out where there are none. */
   readonly comments?: readonly string[];
+  /** Of a clash over what a comment says: that comment in `file`. `base`, `theirs` and `now` are its words then. */
+  readonly comment?: string | null;
 }
 
 export interface WordJoined extends JoinedBase {
