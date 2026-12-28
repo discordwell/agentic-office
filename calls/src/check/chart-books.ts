@@ -1,9 +1,10 @@
 // The workbooks behind the charts of a Word file or a deck: whom each names, its comments, and the cells that its chart
 // does not draw, which nobody sees who does not open it.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { decodeText, packageParts, partBytes, partXml, relationshipsOf } from "@agentic-office/service/core";
+import { packageParts, partBytes, relationshipsOf } from "@agentic-office/service/core";
+import { areasDrawn, type Drawn } from "@agentic-office/service/core/chart-book";
 import { shownText } from "@agentic-office/service/core/regions";
-import { parseA1, type PartName } from "@agentic-office/types";
+import type { PartName } from "@agentic-office/types";
 import { bookIn, type Book } from "../book/open.ts";
 import { bookHolds } from "./book.ts";
 import { short, type LineAt } from "./office.ts";
@@ -27,18 +28,11 @@ export function chartBooks(doc: OpenDocument): { readonly chart: PartName; reado
 const HINT = /^To (?:update|resize) (?:the )?chart/iu;
 
 /** The words and figures in the workbook that stand beside what the chart draws, on its other sheets too. */
-function undrawn({ model }: Book, chart: string): string {
-  const areas = [...chart.matchAll(/<(?:\w+:)?f>([^<]*)</gu)].flatMap((m) =>
-    decodeText(m[1] ?? "").replace(/^\(|\)$/gu, "").split(/,(?=(?:[^']*'[^']*')*[^']*$)/u).flatMap((ref) => {
-      const [, quoted, plain, cells = ""] = /^(?:'((?:[^']|'')+)'|([^!']+))!(.+)$/u.exec(ref) ?? [];
-      const range = parseA1(cells.replaceAll("$", ""));
-      return !range.ok ? [] : [{ sheet: (quoted?.replaceAll("''", "'") ?? plain ?? "").toLowerCase(), range: range.range }];
-    }),
-  );
+function undrawn({ model }: Book, areas: readonly Drawn[]): string {
   return model.sheets
     .flatMap((s) => {
       const own = areas.filter((a) => a.sheet === s.name.toLowerCase());
-      return s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter((c) => !own.some(({ range: a }) => r >= a.top && r <= a.bottom && c.at.col >= a.left && c.at.col <= a.right)).map((c) => shownText(c, model).shown.trim()));
+      return s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter((c) => !own.some(({ area: a }) => r >= a.top && r <= a.bottom && c.at.col >= a.left && c.at.col <= a.right)).map((c) => shownText(c, model).shown.trim()));
     })
     .filter((t) => t !== "" && !HINT.test(t))
     .join(" | ");
@@ -59,11 +53,10 @@ export function chartBooksHeld(doc: OpenDocument, lineAt: LineAt): Held[] {
   return chartBooks(doc).flatMap(({ chart, part, bytes }): Held[] => {
     const opened = bookIn(bytes);
     if (!opened.ok) return [];
-    const read = partXml(doc, chart);
     const line = shownAt(doc, chart, lineAt);
     const lines = line === null ? [] : [line];
     const left = (text: string, said: string): Held => ({ kind: "left_in_file", text, in: `${IN}, ${part.slice(1)}`, count: 1, lines, said });
-    const beside = short(undrawn(opened.book, read?.ok === true ? read.xml.text : ""));
+    const beside = short(undrawn(opened.book, areasDrawn(doc, chart).areas));
     const inside = bookHolds(opened.book).flatMap((h): Held[] => {
       if (h.kind === "name") return [{ ...h, lines, said: h.said.replace(/^The file/u, "The workbook behind a chart") }];
       if (h.kind === "comment") return [left(h.text, `The workbook behind a chart holds a comment by ${h.author === "" ? "nobody named" : h.author}: "${short(h.text)}".`)];
