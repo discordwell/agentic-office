@@ -38,6 +38,7 @@ const STEPS: Readonly<Record<string, readonly string[]>> = {
   "the last line of a section joined to the one before it, and taken back": [two("", LAND), one(LAND), two("", LAND)],
   "the first line of a section joined to the last one of another, and taken back": [two(LAND, ""), one(LAND), two(LAND, "")],
   "Enter at the end of the last line of a section, and taken back": [first + line(2, run(TAR), LAND) + last, first + line(2, run(TAR)) + line(4, "", LAND) + last, first + line(2, run(TAR), LAND) + last],
+  "Backspace that takes the end of a section from an empty line to the next one": [first + line(2, "", LAND) + line(3, run(GATE)) + last, first + line(2, "") + line(3, run(GATE), LAND) + last],
   "Enter in a line with a bookmark, and the next line joined to its end": [first + line(2, START + run(TAR) + END) + line(3, run(GATE)) + last, first + line(2, START + run("The tar")) + line(4, run(" is kept outside.") + END + run(GATE)) + last],
   "Enter at the end of a bookmark, which goes along": [first + line(2, START + run(TAR) + END) + last, first + line(2, START + run(TAR)) + line(4, END + run("Tar, not pitch.")) + last],
   "a line of one short word with a bookmark joined to another": [first + line(2, run(TAR)) + line(3, marked("Tar", 7, run("Tar"))) + last, first + line(2, run(TAR) + marked("Tar", 7, run("Tar"))) + last],

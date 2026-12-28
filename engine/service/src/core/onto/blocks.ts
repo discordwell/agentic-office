@@ -15,7 +15,7 @@ import type { Carrying } from "./carry.ts";
 import { emptied, fitting, type Column } from "./columns.ts";
 import { heldIn, namesIn, openedAs, sameControls } from "./controls.ts";
 import { DECIDED, markedWith, mergedParagraph, paragraphLike, pendingEnd, recordedPara, type MergedLine } from "./paragraph.ts";
-import { decidedIn, elementsOf, insert, patched, propsIn, withProp, type Kind, type Prop } from "./props.ts";
+import { decidedIn, elementsOf, insert, patched, propsIn, withProp, wrapped, type Kind, type Prop } from "./props.ts";
 import { kindred } from "./shared.ts";
 import type { Side } from "./side.ts";
 import { elements, movedHalf, struck, written } from "./tracked.ts";
@@ -603,9 +603,15 @@ export class Blocks {
       const m = mergedParagraph(b.version(x, gB), t.version(y, gT, all.fromT), n.version(z, gN, all.fromN), this.#carry, { ...this.#ask, only: null, box: (p, q, r) => this.#box(p, q, r, true) });
       const more = Array.from({ length: Math.max(gB.length, gT.length, gN.length) - 1 }, (_, k) => ({ base: gB[k + 1] ?? null, theirs: gT[k + 1] ?? null, now: gN[k + 1] ?? null }));
       if (m.clash) this.clashes.push({ base: x, theirs: y, now: z, more, ...(m.stands === null ? {} : { stands: m.stands }) });
-      if (m.xml !== null) {
-        this.renumbers = true;
-        this.splices.push({ from: elementRange(n.n.t, z).from, to: elementRange(n.n.t, gN.at(-1) ?? z).to, text: this.#withEnds([gB, gT, gN], all, m.lines ?? []) });
+      // Where no word and no look is another one, the end of a section can still stand in another line.
+      const lines = m.lines ?? (gT.length === gN.length ? gN.map((el, k): MergedLine => ({ xml: withSection(n.source(el), null), theirs: [gT[k] as number], now: [el] })) : null);
+      if (lines !== null && (m.xml !== null || [gB, gT, gN].some((some, k) => some.some((el) => sectionOf([b, t, n][k] as Side, el) >= 0)))) {
+        const { from, to } = { from: elementRange(n.n.t, z).from, to: elementRange(n.n.t, gN.at(-1) ?? z).to };
+        const text = this.#withEnds([gB, gT, gN], all, lines);
+        if (m.xml !== null || text !== n.n.t.source.slice(from, to)) {
+          this.renumbers = true;
+          this.splices.push({ from, to, text });
+        }
       }
       for (const p of gB) {
         done.add(p);
@@ -1494,9 +1500,11 @@ interface End {
 }
 /** The end of a section in a paragraph; -1 for none. */
 const sectionOf = (s: Side, el: number): number => child(s.n, child(s.n, el, "w:pPr"), "w:sectPr");
-const withSection = (paragraph: string, sect: string): string => {
+/** A paragraph that ends this section; null: none. */
+const withSection = (paragraph: string, sect: string | null): string => {
+  if (sect === null && !paragraph.includes("<w:sectPr")) return paragraph;
   const { open, pPr, rest } = headOf(paragraph);
-  return `${open}${withProp("pPr", pPr, { name: "w:sectPr", xml: sect })}${rest}`;
+  return `${open}${sect === null ? wrapped("pPr", propsIn(pPr).filter((p) => p.name !== "w:sectPr"), pPr) : withProp("pPr", pPr, { name: "w:sectPr", xml: sect })}${rest}`;
 };
 
 /** Whether a paragraph is one control and nothing beside it. */
