@@ -1,7 +1,7 @@
 // The lines that go with places which are given nothing at all, as the company in an address that names none: a
 // paragraph, or its part between two line breaks, where nothing but such places stands on it. A cell, a head, a box and
 // the text itself keep their last paragraph, and one stays where it parts two tables or ends a section.
-import { attr, child, children, type Named } from "../wml/index.ts";
+import { attr, child, children, placesOf, type Named } from "../wml/index.ts";
 import { elementRange, type XmlSplice } from "../xml/index.ts";
 import type { Place } from "./places.ts";
 import { isTick } from "./shown.ts";
@@ -17,8 +17,15 @@ export interface LinesGone {
 }
 
 /** One end of what may have its other end in another paragraph. */
-const ENDS = new Set(["w:bookmarkStart", "w:bookmarkEnd", "w:commentRangeStart", "w:commentRangeEnd"]);
+const ENDS = ["w:bookmarkStart", "w:bookmarkEnd", "w:commentRangeStart", "w:commentRangeEnd"];
 const UNSEEN = new Set([...ENDS, "w:proofErr"]);
+
+/** The ends in a stretch of a part whose other ends stand outside it: they stay where the stretch goes. */
+export function endsLeft(n: Named, from: number, to: number): string {
+  const inside = ENDS.flatMap((name) => placesOf(n, name)).filter((el) => (n.t.start[el] ?? 0) >= from && (n.t.start[el] ?? 0) < to);
+  const pairs = Map.groupBy(inside, (el) => `${(n.name[el] ?? "").replace(/Start$|End$/u, "")} ${attr(n, el, "w", "id") ?? ""}`);
+  return [...pairs.values()].flatMap((own) => (own.length === 1 ? own : [])).toSorted((a, b) => a - b).map((el) => ((r) => n.t.source.slice(r.from, r.to))(elementRange(n.t, el))).join("");
+}
 
 interface Line {
   /** Nothing shows on it but places that are given nothing. */
@@ -66,18 +73,19 @@ export function linesGone(n: Named, places: readonly Place[], isNothing: (p: Pla
   const take = (el: number): void => {
     const { from, to } = elementRange(n.t, el);
     for (const p of places) if (p.at >= el && p.at < past(n, el)) went.add(p);
-    let kept = "";
-    for (let i = el + 1; i < past(n, el); i++) if (ENDS.has(n.name[i] ?? "")) kept += ((r) => n.t.source.slice(r.from, r.to))(elementRange(n.t, i));
-    splices.push({ from, to, text: kept });
+    splices.push({ from, to, text: endsLeft(n, from, to) });
     gone.add(el);
   };
   const may = (el: number): boolean => mayGo(n, el, (c) => gone.has(c) || isLeaving(c));
   const nothing = places.filter((p) => p.k !== "worked" && !isTick(p) && !(p.k === "control" && p.section) && isNothing(p));
-  for (const [para, own] of Map.groupBy(nothing, (p) => p.para)) {
+  // The controls round whole paragraphs first: what stands in one that goes is no line of its own.
+  for (const [para, all] of [...Map.groupBy(nothing, (p) => p.para)].toSorted(([a], [b]) => Math.min(a, 0) - Math.min(b, 0))) {
+    const own = all.filter((p) => !went.has(p));
+    if (own.length === 0) continue;
     if (para < 0) {
-      // A control round whole paragraphs, as Word makes one of a line that is a place.
+      // As Word makes one of a line that is a place.
       for (const p of own) {
-        if (p.k !== "control" || !children(n, p.props.content).every((c) => n.name[c] === "w:p" && child(n, child(n, c, "w:pPr"), "w:sectPr") < 0) || !may(p.at)) continue;
+        if (went.has(p) || p.k !== "control" || !children(n, p.props.content).every((c) => n.name[c] === "w:p" && child(n, child(n, c, "w:pPr"), "w:sectPr") < 0) || !may(p.at)) continue;
         take(p.at);
       }
       continue;

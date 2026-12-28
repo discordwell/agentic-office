@@ -4,6 +4,7 @@
 import { wAt } from "../revisions/write/xml.ts";
 import { child, children, wVal, type Named } from "../wml/index.ts";
 import { elementRange, textContent, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { endsLeft } from "./lines-gone.ts";
 import { folded } from "./marks.ts";
 import type { Place } from "./places.ts";
 import { cellsOf } from "./sums.ts";
@@ -153,11 +154,12 @@ export function emptied(n: Named, u: Unit, isListed: (el: number) => boolean): X
   const table = n.t.parent[el] ?? -1;
   if (n.name[table] !== "w:tbl") {
     const alone = !["w:body", "w:sdtContent"].includes(n.name[table] ?? "") && !children(n, table).some((c) => n.name[c] === "w:p");
-    return [{ from, to, text: alone && n.name[el] !== "w:tr" ? `<${wAt(n.t, el).el("p")}/>` : "" }];
+    return [{ from, to, text: `${alone && n.name[el] !== "w:tr" ? `<${wAt(n.t, el).el("p")}/>` : ""}${endsLeft(n, from, to)}` }];
   }
   const others = children(n, table).some((c) => ["w:tr", "w:sdt"].includes(n.name[c] ?? "") && ((n.t.start[c] ?? 0) < from || (n.t.start[c] ?? 0) >= to));
-  if (!others) return [{ ...elementRange(n.t, table), text: "" }];
-  return [{ from, to, text: "" }, ...mergedOn(n, table, from, to, isListed)];
+  const whole = elementRange(n.t, table);
+  if (!others) return [{ ...whole, text: endsLeft(n, whole.from, whole.to) }];
+  return [{ from, to, text: endsLeft(n, from, to) }, ...mergedOn(n, table, from, to, isListed)];
 }
 
 /** The cells that a row which goes holds for those under it, merged into one, put into the first row that stays. */
@@ -187,7 +189,7 @@ function withoutParagraphs(n: Named, u: Unit): XmlSplice {
   const parts = n.name[before ?? -1] === "w:tbl" && n.name[after ?? -1] !== "w:p";
   const ends = own.find((c) => child(n, child(n, c, "w:pPr"), "w:sectPr") >= 0);
   const stays = ends ?? (others && !parts ? undefined : own[0]);
-  if (stays === undefined) return { from: u.from, to: u.to, text: "" };
+  if (stays === undefined) return { from: u.from, to: u.to, text: endsLeft(n, u.from, u.to) };
   const { from, to } = elementRange(n.t, stays);
   if (n.t.kind[stays] === TOKEN.empty) return { from: u.from, to: u.to, text: n.t.source.slice(from, to) };
   const pPr = child(n, stays, "w:pPr");

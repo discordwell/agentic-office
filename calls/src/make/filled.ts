@@ -41,7 +41,8 @@ function notesOf({ merged, signs, formulas, sumsShort, unmet, emptyLists }: Fill
   ];
 }
 
-type Fields = { readonly ok: true; readonly file: Uint8Array; readonly shows: ReadonlyMap<FieldGiven, string>; readonly notes: readonly Note[] } | Refused;
+/** `unseen`: those in a head or a foot that no page of the file has, as for even pages, which stay as they are. */
+type Fields = { readonly ok: true; readonly doc: OpenDocument; readonly shows: ReadonlyMap<FieldGiven, string>; readonly unseen: readonly FieldGiven[]; readonly notes: readonly Note[] } | Refused;
 
 /** The names of a field in a sentence of `change`: a program that fills a template knows it by its name alone. */
 const ID = / \(fld:[^)]*\)/gu;
@@ -62,6 +63,13 @@ async function fieldsFilled(whole: OpenDocument, given: readonly FieldGiven[], a
   const edits = found.map(({ g, key }) => ({ field: `fld:${key}`, value: g.gives }));
   const made = await changeWord(file, edits, { author, tracked: false, now });
   if (!made.ok) {
+    // `change` has a line for each field that a page shows, and knows no other.
+    const unseen = made.refused.flatMap(({ edit, code }) => (code === "field_unknown" && edit !== null ? (given[edit] ?? []) : []));
+    if (unseen.length > 0) {
+      const seen = given.filter((g) => !unseen.includes(g));
+      const rest: Fields = seen.length === 0 ? { ok: true, doc: whole, shows: new Map(), unseen: [], notes: [] } : await fieldsFilled(whole, seen, author, now);
+      return rest.ok ? { ...rest, unseen: [...rest.unseen, ...unseen] } : rest;
+    }
     const refused = made.refused.map(({ edit, code, said }) => ({ edit: edit === null ? null : (given[edit]?.value ?? null), code, said: said.replace(ID, "") }));
     // Every place of a name refuses a value alike.
     return { ok: false, refused: refused.filter((r, k) => refused.findIndex((x) => x.edit === r.edit && x.said === r.said) === k) };
@@ -73,7 +81,7 @@ async function fieldsFilled(whole: OpenDocument, given: readonly FieldGiven[], a
     const value = after.find((f) => f.key === key)?.value ?? "";
     return [g, value === true ? "☒" : value === false ? "☐" : value] as const;
   }));
-  return { ok: true, file: savePackage(relocked(withoutPrompts(back(opened.file.doc), given), given)), shows, notes: made.notes.filter((n) => n.code !== "nothing_to_change" && n.code !== "tied_followed").map((n) => ({ ...n, said: n.said.replace(ID, "") })) };
+  return { ok: true, doc: withoutPrompts(back(opened.file.doc), given), shows, unseen: [], notes: made.notes.filter((n) => n.code !== "nothing_to_change" && n.code !== "tied_followed").map((n) => ({ ...n, said: n.said.replace(ID, "") })) };
 }
 
 /** What holds whole blocks, rows or cells, and so may hold a control round some of them. */
@@ -193,6 +201,12 @@ export async function wordFilled({ fill, values, author, now = new Date() }: Wor
   if (!fields.ok) return fields;
   // A name's first field says what all of that name show, a date in its own pattern.
   const first = new Map([...fields.shows].toReversed().map(([g, shows]) => [folded(g.name), shows] as const));
-  const filled = done.filled.map((f) => (f.place === "field" ? { ...f, shows: first.get(folded(f.name)) ?? f.shows } : f));
-  return { ok: true, format: "word", file: fields.file, filled, open, unused, notes: [...notesOf(done), ...fields.notes] };
+  const unseen = Map.groupBy(fields.unseen, (g) => folded(g.name));
+  const filled = done.filled.flatMap((f) => {
+    if (f.place !== "field") return [f];
+    const count = f.count - (unseen.get(folded(f.name))?.length ?? 0);
+    return count <= 0 ? [] : [{ ...f, count, shows: first.get(folded(f.name)) ?? f.shows }];
+  });
+  const notes = [...unseen.values()].map(([g]) => ({ code: "field_unseen", line: null, said: `"${g?.name ?? ""}" stands in a head or a foot that no page of the file has, as one for even pages, and is there as it was.` }));
+  return { ok: true, format: "word", file: savePackage(relocked(fields.doc, done.fields)), filled, open, unused, notes: [...notesOf(done), ...notes, ...fields.notes] };
 }

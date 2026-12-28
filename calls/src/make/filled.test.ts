@@ -3,7 +3,7 @@
 import { unreadPart } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { make, read, type FillValue, type MadeFilled, type Refused } from "../index.ts";
-import { field, link, noteMark, para, partOf, run, table, word } from "../testing/word.ts";
+import { field, link, noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
 
 const NOW = new Date("2027-03-02T09:00:00Z");
 const texts = async (file: Uint8Array): Promise<string[]> => {
@@ -319,6 +319,22 @@ test("what a list without rows leaves behind stays whole: tables apart, a merged
   expect(letter.open.map((o) => o.name)).toEqual(["Name"]);
   const noted = await filled(word(rowsOf([cellOf(para(run("Boat")))], [cellOf(para(run("[Boat]") + noteMark(4)))]) + para(run("End")), { footnotes: { 4: "Not for the client." } }), { Boats: none(["Boat"]) });
   expect(partOf(noted.file, "/word/footnotes.xml")).not.toContain("Not for");
+});
+
+test("a mark whose other end stands elsewhere stays with what went, and a clause and its own place may both be given nothing", async () => {
+  const [begins, ends] = ['<w:bookmarkStart w:id="5" w:name="Rows"/>', '<w:bookmarkEnd w:id="5"/>'];
+  const template = word(rowsOf([cellOf(para(begins + run("[Boat]")))], [cellOf(para(run("Total") + ends))]) + control('<w:alias w:val="Clause"/>', para(run("[Sum]")) + para(run("is due"))) + para(run("End")));
+  const { file } = await filled(template, { Boats: { columns: ["Boat"], rows: [] }, Clause: null, Sum: null });
+  expect(partOf(file)).toContain(begins);
+  expect(await texts(file)).toEqual([expect.stringContaining("⟦table"), "| Total |", "End"]);
+});
+
+test("a field in a foot that no page has does not stand in the way of the others, and is said", async () => {
+  const field = control('<w:alias w:val="Client"/>', run("who"));
+  const template = replaced(word(para(field), { header: para(field) }), "/word/document.xml", (xml) => xml.replace('w:headerReference w:type="default"', 'w:headerReference w:type="even"'));
+  const made = await filled(template, { Client: "Ann" });
+  expect(made.filled).toMatchObject([{ name: "Client", count: 1, shows: "Ann" }]);
+  expect(made.notes.map((n) => n.code)).toEqual(["field_unseen"]);
 });
 
 test("a sum that stops at an empty cell is said, a list whose rows are none is refused, and nothing less nothing is 0", async () => {

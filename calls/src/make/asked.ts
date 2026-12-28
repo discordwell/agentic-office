@@ -21,6 +21,7 @@ export function askFault(ask: unknown): Refused | null {
   if (file !== null) return unread(`\`${file}\` is the bytes of a file, a Uint8Array.`);
   if (!isLeft(ask["like"]) && !isFile(ask["like"])) return unread("`like` is the bytes of a file, a Uint8Array, or left out.");
   if (!isLeft(ask["text"]) && typeof ask["text"] !== "string") return unread("`text` is words, lines parted by \\n.");
+  if (!isLeft(ask["now"]) && !(ask["now"] instanceof Date && !Number.isNaN(ask["now"].getTime()))) return unread("`now` is a Date.");
   if ("fill" in ask && !isFields(ask["values"])) return unread("`values` is an object with a value for the name of each place, { Client: \"Ann\" }.");
   const list = as === "pdf" ? "papers" : as === "workbook" && !("from" in ask) ? "sheets" : "parts" in ask ? "parts" : null;
   if (list === null) return null;
