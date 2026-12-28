@@ -104,3 +104,9 @@ test("a line that is worded otherwise and goes down for a new one over it is one
   const r = await changed(FILE, [{ after: over, text: "It is paid for." }, { line: under, text: "Three keys are kept in the Berth office." }]);
   expect(r.changes.filter((c) => c.edit === 1)).toMatchObject([{ kind: "text", now: "Three keys are kept in the Berth office." }]);
 });
+
+test("words beside black do not go under it, where nobody would see them", async () => {
+  const file = (await changed(pdf([{ text: [{ at: [72, 100], words: "The berth was let to Karl Wren for one year from May." }] }]), [{ blackOut: "Karl Wren" }])).file;
+  const line = part(await reading(file), "words").find((l) => l.text.includes("let to"));
+  expect((await refused(file, [{ line: line?.line ?? "", text: line?.text.replace("let", "formally granted") ?? "" }]))[0]).toMatchObject({ edit: 0, code: "no_room" });
+});
