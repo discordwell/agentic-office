@@ -83,6 +83,13 @@ export class Carrying {
       .replace(/<w:numId(\s+w:val=)"(\d+)"/gu, (_, a: string, id: string) => `<w:numId${a}"${String(this.list(Number(id)))}"`);
   }
 
+  /** A new paragraph's start tag: its id is its own, where `now` has none of it. */
+  opening(open: string): string {
+    const id = /\sw14:paraId="([^"]+)"/u.exec(open)?.[1];
+    const w14 = this.#sheets.now.stories.find((s) => s.scope === "body")?.named.t.source.includes(" xmlns:w14=") === true;
+    return id === undefined || !w14 ? "<w:p>" : `<w:p w14:paraId="${this.#id("para", id, () => this.#para(id))}">`;
+  }
+
   /** One element that a run or a paragraph of `theirs` holds, given as its markup. */
   piece(xml: string, n: Named, from: PartName, into: PartName): string {
     if (!/\s(?:r:|w:id=|id=|w:val=|w14:paraId=)/u.test(xml) && !/<(?!\/?w:)/u.test(xml)) return xml;

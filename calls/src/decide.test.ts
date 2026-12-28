@@ -80,7 +80,7 @@ test("a moved line is one change, whose id takes the move back", async () => {
     { tracked: true },
   );
   expect(moved.changes.map((c) => c.kind)).toEqual(["moved"]);
-  expect(await texts((await changed(moved.file, [{ reject: moved.changes[0]?.id ?? "" }])).file)).toEqual(await texts(file));
+  expect(await texts((await changed(moved.file, [{ reject: moved.changes[0]?.pending ?? "" }])).file)).toEqual(await texts(file));
 });
 
 test("a table's own line, where the whole table is put in or taken out, has an id that takes it all back", async () => {
@@ -93,7 +93,7 @@ test("a table's own line, where the whole table is put in or taken out, has an i
     const r = await changed(file, [e], { tracked: true });
     const own = r.changes.find((c) => (c.was ?? c.now)?.includes("⟦table"));
     expect(own?.revisions.length).toBeGreaterThan(5);
-    const back = await changed(r.file, [{ reject: own?.id ?? "" }]);
+    const back = await changed(r.file, [{ reject: own?.pending ?? "" }]);
     expect((await texts(back.file)).filter((t) => t !== "")).toEqual(await texts(file));
   }
 });
@@ -111,7 +111,7 @@ test("a tracked removal of a form's paragraph is on the control's line, with an 
   const { changes, file: now } = await changed(file, [{ remove: await named(file, "signs here") }], { tracked: true });
   expect(changes).toHaveLength(1);
   expect(changes[0]?.revisions).not.toEqual([]);
-  expect(await texts((await changed(now, [{ reject: changes[0]?.id ?? "" }])).file)).toEqual(await texts(file));
+  expect(await texts((await changed(now, [{ reject: changes[0]?.pending ?? "" }])).file)).toEqual(await texts(file));
   expect(partOf(now)).toContain("<w:delText");
 });
 
@@ -120,7 +120,7 @@ test("words put into a colleague's insertion have ids of their own alone, though
   const file = word(para(run("See ") + theirs + run(" first.")) + para(run("The gate is shut.")));
   const r = await changed(file, [{ line: await named(file, "See"), text: "See the oars by the gate first." }], { tracked: true });
   const [change] = r.changes;
-  expect(await texts((await changed(r.file, [{ reject: change?.id ?? "" }])).file)).toEqual(await texts(file));
+  expect(await texts((await changed(r.file, [{ reject: change?.pending ?? "" }])).file)).toEqual(await texts(file));
   const [line] = await linesOf(r.file);
   const kept = line?.pending.filter((p) => p.author === "Tove Berg").flatMap((p) => p.id.split("+")) ?? [];
   expect(kept.length).toBeGreaterThan(1);
@@ -134,6 +134,6 @@ test("every change of a tracked call can be rejected by its id, a footnote's tha
   });
   const r = await changed(file, [{ remove: await named(file, "Oars") }], { tracked: true });
   expect(r.changes.length).toBe(2);
-  const back = await changed(r.file, r.changes.map((c) => ({ reject: c.id })));
+  const back = await changed(r.file, r.changes.map((c) => ({ reject: c.pending ?? "" })));
   expect(await texts(back.file)).toEqual(await texts(file));
 });

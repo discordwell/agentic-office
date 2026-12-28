@@ -1,7 +1,7 @@
 // A line that stands elsewhere is one change and not two. What tells it in the two files, taken out there and put in
 // here, is made one: the line where it stands now, with the revisions of both. A table goes with its rows.
 import type { Laid } from "../layout.ts";
-import type { WordChange } from "../types.ts";
+import type { SaidChange } from "../changes.ts";
 import type { Pairs } from "./compare.ts";
 
 /** The pairs without what moved, for a reader of the files that looks at each place by itself. */
@@ -21,13 +21,13 @@ function movedWith({ units, moved }: Pairs, l: Laid): Laid {
 
 const union = (a: readonly number[], b: readonly number[]): number[] => [...new Set([...a, ...b])].sort((x, y) => x - y);
 
-export function toldMoves(changes: readonly WordChange[], p: Pairs, idOf: (c: Omit<WordChange, "id">) => string): WordChange[] {
+export function toldMoves(changes: readonly SaidChange[], p: Pairs): SaidChange[] {
   if (p.moved.size === 0) return [...changes];
-  const by = (kind: "added" | "removed"): Map<string, WordChange> =>
+  const by = (kind: "added" | "removed"): Map<string, SaidChange> =>
     new Map(changes.flatMap((c) => (c.kind === kind && c.line !== null ? [[c.line, c] as const] : [])));
   const [out, into] = [by("removed"), by("added")];
-  const drop = new Set<WordChange>();
-  const instead = new Map<WordChange, WordChange>();
+  const drop = new Set<SaidChange>();
+  const instead = new Map<SaidChange, SaidChange>();
   const rows = new Map<Laid, number[]>();
   for (const [now, old] of p.was) {
     const [r, a] = [out.get(old.line), into.get(now.line)];
@@ -42,7 +42,7 @@ export function toldMoves(changes: readonly WordChange[], p: Pairs, idOf: (c: Om
       drop.add(a);
       continue;
     }
-    const { id: _id, after, ...rest } = a;
+    const { after, ...rest } = a;
     const edit = a.edit ?? r.edit;
     const one = {
       ...rest,
@@ -54,7 +54,7 @@ export function toldMoves(changes: readonly WordChange[], p: Pairs, idOf: (c: Om
       revisions,
       ...(edit === undefined ? {} : { edit }),
     };
-    instead.set(a, { id: idOf(one), ...one });
+    instead.set(a, one);
   }
   return changes.flatMap((c) => {
     if (drop.has(c)) return [];
@@ -62,7 +62,6 @@ export function toldMoves(changes: readonly WordChange[], p: Pairs, idOf: (c: Om
     if (one === undefined) return [c];
     const table = [...rows.keys()].find((t) => t.line === one.line);
     if (table === undefined || one.kind !== "moved") return [one];
-    const all = { ...one, revisions: union(one.revisions, rows.get(table) ?? []) };
-    return [{ ...all, id: idOf(all) }];
+    return [{ ...one, revisions: union(one.revisions, rows.get(table) ?? []) }];
   });
 }

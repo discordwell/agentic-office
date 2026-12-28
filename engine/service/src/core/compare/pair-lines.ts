@@ -18,6 +18,8 @@ export interface Item {
   readonly id: string | null;
   /** What it read before the tracked changes that only one of the files has, "" for nothing; null where none has any. */
   readonly before: string | null;
+  /** It is no line of the other file, whatever it reads. */
+  readonly alone?: true;
 };
 export interface Paired {
   /** The line of `b` that each paired one of `a` is, by their places. */
@@ -114,7 +116,7 @@ class Pairing {
   readonly #freeB = (y: Item): boolean => !this.#back.has(y.at);
   /** Whether one line can be the other: of one kind, and a row in the table that its own is, once that is known. */
   #fits(x: Item, y: Item): boolean {
-    return x.kind === y.kind && x.of < 0 === y.of < 0;
+    return x.alone !== true && y.alone !== true && x.kind === y.kind && x.of < 0 === y.of < 0;
   }
   #bag(x: Item): Bag {
     const had = this.#bags.get(x);

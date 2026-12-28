@@ -2,14 +2,10 @@
 import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { compare, type WordChange } from "./index.ts";
-import { changed, named, texts } from "./testing/calls.ts";
+import { changed, compared, named, texts } from "./testing/calls.ts";
 import { commented, edited, field, HEADING, ITEM, marked, para, run, table, tracked, word } from "./testing/word.ts";
 
-async function between(old: Uint8Array, now: Uint8Array): Promise<readonly WordChange[]> {
-  const r = await compare(old, now);
-  if (!r.ok) throw new Error(JSON.stringify(r.refused));
-  return r.changes;
-}
+const between = async (old: Uint8Array, now: Uint8Array): Promise<readonly WordChange[]> => (await compared(old, now)).changes;
 const brief = (changes: readonly WordChange[]): unknown[] => changes.map((c) => [c.kind, c.was, c.now]);
 /** A change without what only `change` can say: which edit asked for it. */
 const plain = (changes: readonly WordChange[]): unknown[] => changes.map(({ edit: _e, followed: _f, what: _w, ...c }) => c);
@@ -66,7 +62,7 @@ test("a line that stands elsewhere is one change, for change and compare alike",
     expect(r.notes).toEqual([]);
     expect(plain(await between(rules, r.file))).toEqual(plain(r.changes));
     if (!how) continue;
-    const back = await changed(r.file, [{ reject: r.changes[0]?.id ?? "" }]);
+    const back = await changed(r.file, [{ reject: r.changes[0]?.pending ?? "" }]);
     expect(await texts(back.file)).toEqual(await texts(rules));
   }
 });
@@ -105,13 +101,13 @@ test("a pending change that was accepted or rejected is told as that", async () 
   const text = (beam: string, loft: string): Uint8Array => word(para(run("The beam is ") + beam + run(".")) + para(run("The loft is swept") + loft + run(".")));
   const old = text(tracked("del", 11, "oiled") + tracked("ins", 12, "tarred"), tracked("ins", 13, " daily"));
   const now = text(run("tarred"), "");
-  expect((await between(old, now)).map((c) => [c.kind, c.id])).toEqual([["accepted", "11"], ["accepted", "12"], ["rejected", "13"]]);
+  expect((await between(old, now)).map((c) => [c.kind, c.pending])).toEqual([["accepted", "11"], ["accepted", "12"], ["rejected", "13"]]);
 });
 
 test("each of two like words pending in a line is told by its own decision", async () => {
   const text = (...some: readonly string[]): Uint8Array => word(para(run("The tar") + (some[0] ?? "") + run(" the oil") + (some[1] ?? "") + run(" and the rope.")));
   const old = text(tracked("ins", 1, ","), tracked("ins", 2, ","));
-  expect((await between(old, text("", run(",")))).map((c) => [c.kind, c.id])).toEqual([["rejected", "1"], ["accepted", "2"]]);
+  expect((await between(old, text("", run(",")))).map((c) => [c.kind, c.pending])).toEqual([["rejected", "1"], ["accepted", "2"]]);
 });
 
 test("a look that a person gives to one line, or to all in the same program, is a change", async () => {
@@ -141,14 +137,13 @@ test("what a program does to every line when it writes the file anew is a note, 
   const lines = (first: string, rPr = "", props = ""): Uint8Array =>
     word([first, ...LINES.slice(1)].map((l) => para(`<w:r>${rPr}<w:t>${l}</w:t></w:r>`, { props })).join(""));
   const now = lines("The loft is swept daily.", '<w:rPr><w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif"/><w:kern w:val="2"/></w:rPr>', '<w:spacing w:before="0" w:after="140"/>');
-  const r = await compare(lines(LINES[0] ?? ""), edited(now, "/word/document.xml", OTHER));
-  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  const r = await compared(lines(LINES[0] ?? ""), edited(now, "/word/document.xml", OTHER));
   expect(brief(r.changes)).toEqual([["text", LINES[0], "[Liberation Serif 11 pt · 7 pt after] The loft is swept daily."]]);
   expect(r.notes).toMatchObject([{ code: "written_anew", line: null }]);
   expect(r.notes[0]?.said).toContain("Liberation Serif");
 });
 
 test("a file that is no Word document is refused by name", async () => {
-  const r = await compare(rules, xlsxStarter());
-  expect(r).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });
+  expect(await compare(rules, xlsxStarter())).toMatchObject({ ok: false, refused: [{ edit: null, code: "formats_differ" }] });
+  expect(await compare(rules, new Uint8Array([1, 2]))).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });
 });

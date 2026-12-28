@@ -5,13 +5,13 @@
 import type { TurnStamp } from "@agentic-office/types";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { heaviest, pairLines, type Item } from "../compare/pair-lines.ts";
-import { cellLook, ownLook, pagesLook, rowLook, runLooks, tableLook, turnsOf, type Look, type LookIn, type Turn } from "../compare/look.ts";
+import { cellLook, keyOf, ownLook, pagesLook, rowLook, runLooks, tableLook, turnsOf, type Look, type LookIn, type Turn } from "../compare/look.ts";
 import { canonical } from "../compare/format.ts";
 import { partStamp, relationshipsOf } from "../opc/index.ts";
 import { attr, child, children, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Carrying } from "./carry.ts";
-import { mergedParagraph, type Version } from "./paragraph.ts";
+import { mergedParagraph, paragraphLike, type Version } from "./paragraph.ts";
 import { elementsOf, insert, patched, propsIn, withProp, type Kind, type Prop } from "./props.ts";
 import { elements, struck, written } from "./tracked.ts";
 
@@ -102,6 +102,8 @@ export interface Met {
   readonly base: number | null;
   readonly theirs: number | null;
   readonly now: number | null;
+  /** Whose stands, where that is no matter of what the caller prefers. */
+  readonly stands?: "now" | "theirs";
 }
 export interface Wishes {
   readonly prefer: "now" | "theirs";
@@ -112,9 +114,13 @@ export interface Wishes {
   readonly heads: { readonly theirs: ReadonlyMap<string, string>; readonly now: ReadonlyMap<string, string> };
 }
 
+/** So many paragraphs to each side of a new one are looked at for one with its look. */
+const NEAR = 6;
 const BLOCKS: ReadonlySet<string> = new Set(["w:p", "w:tbl", "w:tr", "w:tc", "w:sdt", "w:gridCol", "w:customXml"]);
 const NOISE = /\s(?:w:rsid\w*|w14:(?:paraId|textId))="[^"]*"|<w:(?:proofErr|lastRenderedPageBreak)\b[^>]*>/gu;
 const quiet = (xml: string): string => xml.replace(NOISE, "");
+/** The words of a paragraph that a pending change strikes whole, as they read without it. */
+const struckWords = (xml: string): string => [...xml.matchAll(/<w:delText\b[^>]*>([^<]*)</gu)].map((m) => m[1]).join("") + (xml.includes("<w:delText") ? "\u0002" : "");
 /** Halves of ranges that may begin in one block and end in another. */
 const RANGES = /<w:(bookmark|commentRange|moveFromRange|moveToRange|perm)(Start|End)\b[^>]*\sw:id="([^"]*)"[^>]*>/gu;
 
@@ -162,14 +168,23 @@ export class Blocks {
     const item = (s: Side) => (el: number, at: number): Item => ({
       at,
       kind: s.n.name[el] === "w:p" ? "text" : s.n.name[el] === "w:tr" ? "row" : s.n.name[el] === "w:tbl" ? "table" : "object",
-      words: this.#words(s, el),
+      words: this.#words(s, el) || struckWords(s.source(el)),
       markup: quiet(s.source(el)),
       of: -1,
       id: attr(s.n, el, "w14", "paraId") ?? null,
       before: null,
     });
-    const [p, q] = [xs.filter((a) => !this.#kin.lines.base.has(a)), ys.filter((b) => !linesY.has(b))];
-    if (p.length > 0 && q.length > 0) for (const [i, j] of pairLines(p.map(item(x)), q.map(item(y))).of) out.set(p[i] as number, q[j] as number);
+    // A paragraph that a pending change strikes whole is no line, and can be one in the other file.
+    const some = (p: readonly number[], q: readonly number[], alike = false): void => {
+      if (p.length === 0 || q.length === 0) return;
+      const [a, b] = [p.map(item(x)), q.map(item(y))];
+      for (const [i, j] of pairLines(a, b).of) if (!alike || a[i]?.words === b[j]?.words) out.set(p[i] as number, q[j] as number);
+    };
+    const [freeX, freeY] = [(a: number): boolean => !out.has(a), (b: number): boolean => ![...out.values()].includes(b)];
+    const [lineX, lineY] = [(a: number): boolean => this.#kin.lines.base.has(a), (b: number): boolean => linesY.has(b)];
+    some(xs.filter((a) => !lineX(a)), ys.filter((b) => !lineY(b)));
+    some(xs.filter((a) => !lineX(a) && freeX(a)), ys.filter((b) => lineY(b) && freeY(b)), true);
+    some(xs.filter((a) => lineX(a) && freeX(a)), ys.filter((b) => !lineY(b) && freeY(b)), true);
     return out;
   }
 
@@ -182,6 +197,9 @@ export class Blocks {
     const toT = pairs?.theirs ?? this.#paired(b, B, t, T, this.#kin.theirs, this.#kin.lines.theirs);
     const toN = pairs?.now ?? this.#paired(b, B, n, N, this.#kin.now, this.#kin.lines.now);
     const fromT = new Map([...toT].map(([x, y]) => [y, x] as const));
+    // A line that both put in is no line of `base` that `now` wrote anew, however well it would stand in its place.
+    const news = new Set(T.filter((y) => !fromT.has(y)).map((y) => this.#words(t, y)).filter((w) => w.trim() !== ""));
+    if (news.size > 0) for (const [x, z] of toN) if (news.has(this.#words(n, z)) && this.#words(b, x) !== this.#words(n, z)) toN.delete(x);
     const fromN = new Map([...toN].map(([x, y]) => [y, x] as const));
     const gone = new Set<number>();
     for (const x of B) {
@@ -189,10 +207,8 @@ export class Blocks {
       if (y !== undefined && z !== undefined) this.#node(x, y, z, whole);
       else if (y === undefined && z !== undefined && this.#asked(x, null, whole)) {
         if (this.#same(b, x, n, z)) gone.add(z);
-        else {
-          this.clashes.push({ base: x, theirs: null, now: z });
-          if (this.#ask.prefer === "theirs") gone.add(z);
-        }
+        // Words that somebody wrote stand, whoever took their line out.
+        else this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
       }
     }
     // What `theirs` has elsewhere among the blocks that kept their order.
@@ -220,8 +236,8 @@ export class Blocks {
       } else if (x !== undefined) {
         // `now` took out what `theirs` has still.
         if (this.#same(b, x, t, y) || !this.#asked(x, y, whole)) continue;
-        this.clashes.push({ base: x, theirs: y, now: null });
-        if (this.#ask.prefer === "theirs") xml = this.#brought(y);
+        this.clashes.push({ base: x, theirs: y, now: null, stands: "theirs" });
+        xml = this.#brought(y);
       } else if (this.#asked(null, y, whole)) {
         // Both put it in: it is there.
         const twin = N.find((k) => !fromN.has(k) && !taken.has(k) && t.n.name[y] === n.n.name[k] && this.#words(t, y) === this.#words(n, k) && (this.#words(t, y) !== "" || this.#near(N, k, anchor)));
@@ -301,9 +317,36 @@ export class Blocks {
     return spliceXml(this.#n.source(z), inside.sort((p, q) => p.from - q.from));
   }
   #brought(y: number): string {
-    const xml = this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part);
+    const xml = this.#likeNeighbour(y) ?? this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part);
     return this.#ask.stamp === null ? xml : written(xml, this.#ask.stamp, () => this.#carry.next());
   }
+
+  /**
+   * A new paragraph that looks as one beside it does in `theirs` looks as that one does in `now`: what the program that
+   * wrote `theirs` put into every paragraph stays there. Null where none beside it has its look, or it holds more than words.
+   */
+  #likeNeighbour(y: number): string | null {
+    const [t, n] = [this.#t, this.#n];
+    if (t.n.name[y] !== "w:p") return null;
+    const kids = children(t.n, t.n.t.parent[y] ?? -1).filter((k) => t.n.name[k] === "w:p");
+    const at = kids.indexOf(y);
+    const own = keyOf(t.version(y).own);
+    for (let d = 1; d <= NEAR; d++)
+      for (const k of [at - d, at + d]) {
+        const like = kids[k];
+        const to = like === undefined ? undefined : this.#now(like);
+        if (like === undefined || to === undefined || n.n.name[to] !== "w:p" || keyOf(t.version(like).own) !== own) continue;
+        return paragraphLike(t.version(y), t.version(like), n.version(to), this.#carry, this.#ask);
+      }
+    return null;
+  }
+  /** What a block of `theirs` is in `now`. */
+  #now(y: number): number | undefined {
+    this.#fromTheirs ??= new Map([...this.#kin.theirs].map(([x, z]) => [z, x] as const));
+    const x = this.#fromTheirs.get(y);
+    return x === undefined ? undefined : this.#kin.now.get(x);
+  }
+  #fromTheirs: Map<number, number> | null = null;
 
   /** One block that all three have. */
   #node(x: number, y: number, z: number, outer: boolean): void {

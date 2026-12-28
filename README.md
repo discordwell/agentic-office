@@ -189,8 +189,11 @@ import vitest, fast-check, yauzl and saxes, which the package names as optional 
 #### Files from a program
 
 `agentic-office/calls` reads and changes a file that a program holds as bytes. It writes nothing to disk and starts no
-process, and any number of calls may run at once. The format is found from the bytes, and `format` in the answer says
-it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`. `Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
+process, and any number of calls may run at once. The few files opened last stay in memory, so a call on the bytes of
+one before, or on those it gave back, takes a part of the time; no answer depends on it, and `forget()` lets go of them.
+
+The format is found from the bytes, and `format` in the answer says it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`.
+`Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
 
 ##### Word files
 
@@ -424,13 +427,15 @@ const back = await join({ base: theirs, theirs: base, now: one.file }, { author:
 ```
 
 `compare` gives the changes between two files in the shape of `change`'s: for a file that `change` gave back, the same
-list. Beside the lines it tells comments, the paper and margins, and styles whose look is another one. A change has the
-same `id` whichever of the two files is called the older. What a program that writes the whole file anew did to nearly
+list. Beside the lines it tells comments, the paper and margins, and styles whose look is another one. A change's `id`
+comes from what the change says, so it is the same from `change`, from `compare` with the two files in either order, and
+days later; `pending` is what `accept` and `reject` take of a tracked one. What a program that writes the whole file anew did to nearly
 every line is no change: a note, `written_anew`, names it.
 
 `join` puts what `theirs` did to `base` onto `now`, and leaves every other part of `now` as it is, byte for byte. Where
 both changed one line at different words, both stand; at the same words `now` stands, or `theirs` with
-`prefer: "theirs"`, and `clashes` has the texts of all three. Tracked changes in `theirs` come over under their own
+`prefer: "theirs"`; and words that one side wrote in a line that the other took out stand in any case. `clashes` has the
+texts of all three. Tracked changes in `theirs` come over under their own
 authors. What it did directly is tracked where `now` tracks changes, or as `tracked` says. `differs` says what a program
 that shows `theirs` has to change to show the file given back.
 

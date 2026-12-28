@@ -2,12 +2,12 @@
 // by Word's id of them (pair.ts); a pair differs where its words, its look or its tracked changes do. For a file that
 // `change` gave back the list is the one `change` gave, but for which edit asked for what.
 import { keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, type Turn } from "@agentic-office/service/core";
-import { changeId, lineBefore, orderOf } from "../changes.ts";
+import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
 import { openedFile } from "../file.ts";
-import { layoutOf, type Laid, type Layout } from "../layout.ts";
+import type { Laid, Layout } from "../layout.ts";
 import { idsIn, newRevisions, storiesOf } from "../revisions.ts";
-import { openSession, READING } from "../session.ts";
-import type { WordChange, Compared, Note, Pending, Refusal, Refused } from "../types.ts";
+import { linesOf } from "../session.ts";
+import type { Note, Pending, Refusal, Refused, WordChange, WordCompared } from "../types.ts";
 import { among, changesBeside, styleTurns, type StyleTurns } from "./beside.ts";
 import { byHand, habitsOf, NO_HABITS, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
@@ -26,13 +26,13 @@ export interface Pairs {
 }
 
 /** `were`: how a line read before what is tracked in only one of the files. */
-const itemOf = (were: ((u: Unit) => string) | null) => (u: Unit): Item => {
+const itemOf = (were: ((u: Unit) => string) | null, apart: ReadonlySet<string>) => (u: Unit): Item => {
   const { at, kind, words, markup, of } = u;
-  return { at, kind, words, markup, of, id: u.line.para, before: were === null ? null : were(u) };
+  return { at, kind, words, markup, of, id: u.line.para, before: were === null ? null : were(u), ...(apart.has(u.line.line) ? { alone: true } : {}) };
 };
 
-/** `known`: lines of the two that are one, by their names, as a change's id tells them. */
-export function pairsOf(before: Layout, after: Layout, known: readonly (readonly [string, string])[] = []): Pairs {
+/** `known`: lines of the two that are one, by their names; `apart`: lines that are none of the other file's. */
+export function pairsOf(before: Layout, after: Layout, known: readonly (readonly [string, string])[] = [], apart: ReadonlySet<string> = new Set()): Pairs {
   const [was, nowOf, moved] = [new Map<Laid, Laid>(), new Map<Laid, Laid>(), new Set<Laid>()];
   const units = new Map<Laid, Unit>();
   const [a, b] = [unitsOf(before), unitsOf(after)];
@@ -47,7 +47,7 @@ export function pairsOf(before: Layout, after: Layout, known: readonly (readonly
       const [i, j] = [atX?.get(x), atY?.get(y)];
       return i === undefined || j === undefined ? [] : [[i, j] as const];
     });
-    const p = pairLines(xs.map(itemOf(wereA)), ys.map(itemOf(wereB)), told);
+    const p = pairLines(xs.map(itemOf(wereA, apart)), ys.map(itemOf(wereB, apart)), told);
     for (const [i, j] of p.of) {
       const [x, y] = [xs[i]?.line, ys[j]?.line];
       if (x === undefined || y === undefined) continue;
@@ -134,14 +134,13 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const gone = before.lines.filter((l) => !nowOf.has(l));
   const kept = revisionsKept(before, after);
   const revisions = newRevisions(before, after, was, gone, true, kept.there);
-  const made = (c: Omit<WordChange, "id">): WordChange => ({ id: changeId(c), ...c });
   const looksSame = (l: Laid): boolean => {
     const [p, q] = [units.get(l), units.get(nowOf.get(l) as Laid)];
     return p !== undefined && q !== undefined && sameLook(lookOf(before, p), lookOf(after, q));
   };
   const decide = deciderOf(before, nowOf, after, kept.gone.size === 0 ? [] : after.lines.filter((l) => !was.has(l)), looksSame);
   const news = new Set(after.lines);
-  const changes = orderOf(before, after, nowOf).flatMap((l): WordChange[] => {
+  const changes = orderOf(before, after, nowOf).flatMap((l): SaidChange[] => {
     const isGone = !news.has(l);
     const old = isGone ? l : was.get(l);
     const now = isGone ? null : l;
@@ -158,23 +157,23 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
     const decisions = (old?.pending ?? []).flatMap((pending): Decision[] =>
       old !== undefined && pending.id.split("+").every((id) => kept.gone.has(id)) ? [{ pending, kind: decide(old, pending) }] : [],
     );
-    const decided = decisions.map((d) => made({ kind: d.kind, ...place, revisions: d.pending.id.split("+").map(Number) }));
+    const decided = decisions.map((d) => ({ kind: d.kind, ...place, revisions: d.pending.id.split("+").map(Number) }));
     const own = ownKind(old, now, pairs, decisions, revisions.has(l), turns.get(l) ?? [], program !== null);
     if (own === null) return decided;
-    return [made({ kind: own.kind, ...place, ...(own.what === undefined ? {} : { what: own.what }), revisions: revisions.get(l) ?? [] }), ...decided];
+    return [{ kind: own.kind, ...place, ...(own.what === undefined ? {} : { what: own.what }), revisions: revisions.get(l) ?? [] }, ...decided];
   });
   const own = new Map([...styles].map(([name, some]) => [name, program === null ? some : some.filter(byHand)] as const));
   const beside = changesBeside(before, after, all, own);
-  const told = toldMoves(changes, all, changeId);
+  const told = toldMoves(changes, all);
   const numbers = numbersBetween(before, after, all, told);
-  const restarted = [...numbers.turned].flatMap(([l, what]): WordChange[] => {
+  const restarted = [...numbers.turned].flatMap(([l, what]): SaidChange[] => {
     const old = was.get(l);
     if (old === undefined || told.some((c) => c.line === l.line)) return [];
     const { part, line, para, text } = l;
-    return [made({ kind: "format", part, line, para, oldLine: old.line, oldPara: old.para, was: old.text, now: text, what, revisions: [] })];
+    return [{ kind: "format", part, line, para, oldLine: old.line, oldPara: old.para, was: old.text, now: text, what, revisions: [] }];
   });
   const notes = [habits.note, numbers.note].filter((x) => x !== null);
-  return { changes: among(told, [...restarted, ...beside], after), notes, habit: habits.is, styles: own };
+  return { changes: toldChanges(among(told, [...restarted, ...beside], after)), notes, habit: habits.is, styles: own };
 }
 
 /** What a line's own change is, beside the pending ones decided on it; null for none. */
@@ -207,13 +206,11 @@ function ownKind(
 /** A file laid out as its lines. */
 export async function laidOut(file: Uint8Array): Promise<{ readonly ok: true; readonly layout: Layout } | { readonly ok: false; readonly refused: Refusal }> {
   const opened = openedFile(file);
-  if (!opened.ok) return opened;
-  const s = await openSession(file, READING);
-  return { ok: true, layout: layoutOf(s, opened.doc, await s.anchors()) };
+  return opened.ok ? { ok: true, layout: await linesOf(opened.file) } : opened;
 }
 
 /** What `now` has otherwise than `old`. */
-export async function compare(old: Uint8Array, now: Uint8Array): Promise<Compared | Refused> {
+export async function compareWord(old: Uint8Array, now: Uint8Array): Promise<WordCompared | Refused> {
   const [a, b] = [await laidOut(old), await laidOut(now)];
   const refused = [
     ...(a.ok ? [] : [{ ...a.refused, said: `The older file: ${a.refused.said}` }]),
