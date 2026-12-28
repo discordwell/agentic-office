@@ -486,13 +486,15 @@ test("the end of a bookmark that stands on a line outside the cut stays there wh
 
 test("a bookmark that begins on a line outside the cut does not end before it, though the line it ended in goes", async () => {
   const [start, end] = ['<w:bookmarkStart w:id="7" w:name="M"/>', '<w:bookmarkEnd w:id="7"/>'];
-  const file = word(["One.", "Two boats.", "Three men.", "Four ropes.", "Five."].map((t, k) => para(k === 2 ? start + run(t) : k === 3 ? run(t) + end : run(t))).join(""));
+  const lines = [run("One."), run("Two boats left the quay."), start + run("Three men."), marked("N", 8, run("Four oars at the wharf.") + end), run("Five.")];
+  const file = word(lines.map((x) => para(x)).join(""));
   const base = await cut(file, [{ at: 1 }, { at: 3 }]);
   if (!base.ok) throw new Error("no cut");
-  // An editor leaves the end of a bookmark in the line above the one that it takes out, in which a word is changed too.
-  const theirs = replaced(base.file, DOC, (x) => x.replace(/(Two boats\.<\/w:t><\/w:r>)(<\/w:p>.*?)<w:p>(?:(?!<w:p>).)*Four ropes\..*?<\/w:p>/u, `$1${end}$2`).replace("Two boats.", "Two ships."));
-  const xml = partOf((await joined({ base, theirs, now: file })).file);
-  expect(xml.match(/<w:bookmark(?:Start|End)/gu)).toEqual(["<w:bookmarkStart", "<w:bookmarkEnd"]);
-  expect(xml.indexOf("Two ships.")).toBeLessThan(xml.indexOf("<w:bookmarkStart"));
-  expect(xml).not.toContain("Four ropes.");
+  // An editor leaves the end of a bookmark in the line above the one that it takes out; then a word is changed there, and Enter.
+  const [above = "", below = ""] = partOf(base.file).match(/<w:p>.*?<\/w:p>/gu) ?? [];
+  const theirs = replaced(base.file, DOC, (x) => x.replace(below, "").replace(above, para(run("Two boats")) + para(run(" left the yard.") + end)));
+  const r = await joined({ base, theirs, now: file });
+  expect(linesIn(r.file)).toEqual(["One.", "Two boats", " left the yard.", "Three men.", "Five."]);
+  const at = (mark: string): number => partOf(r.file).indexOf(mark);
+  expect([at("<w:bookmarkStart w:id=\"7\"") > 0, at("<w:bookmarkEnd w:id=\"7\"") > at("<w:bookmarkStart w:id=\"7\"")]).toEqual([true, true]);
 });
