@@ -10,7 +10,7 @@ import { canonical } from "../compare/format.ts";
 import type { Wrap } from "../bring/atoms.ts";
 import { relationshipsOf } from "../opc/index.ts";
 import { attr, child, children, namedPart, otherForm, sectionProps } from "../wml/index.ts";
-import { decodeAttribute, elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { decodeAttribute, decodeText, elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Carrying } from "./carry.ts";
 import { emptied, fitting, type Column } from "./columns.ts";
 import { heldIn, namesIn, openedAs, sameControls } from "./controls.ts";
@@ -111,7 +111,7 @@ const BLOCKS: ReadonlySet<string> = new Set(["w:p", "w:tbl", "w:tr", "w:tc", "w:
 const NOISE = /\s(?:w:rsid\w*|w14:(?:paraId|textId))="[^"]*"|<w:(?:proofErr|lastRenderedPageBreak)\b[^>]*>/gu;
 const quiet = (xml: string): string => xml.replace(NOISE, "");
 /** The words of a paragraph or a row that a pending change strikes whole, as they read without it. */
-const struckWords = (xml: string): string => (xml.includes("<w:delText") ? [...xml.matchAll(/<w:delText\b[^>]*>([^<]*)<|<\/w:p>/gu)].map((m) => m[1] ?? "\u0002").join("") : "");
+const struckWords = (xml: string): string => (xml.includes("<w:delText") ? [...xml.matchAll(/<w:delText\b[^>]*>([^<]*)<|<\/w:p>/gu)].map((m) => (m[1] === undefined ? "\u0002" : decodeText(m[1]))).join("") : "");
 /** Halves of ranges that may begin in one block and end in another. */
 const RANGES = /<w:(bookmark|commentRange|moveFromRange|moveToRange|perm)(Start|End)\b[^>]*\sw:id="([^"]*)"[^>]*>/gu;
 
@@ -177,13 +177,14 @@ export class Blocks {
     return this.#text(s.source(el), struck);
   }
   #text(xml: string, struck = false): string {
-    return quiet(xml)
+    // A sign can be written as itself or by its name or its number.
+    return decodeText(quiet(xml)
       .replace(/>\s*\n\s*</gu, "><")
       .replace(struck ? /<w:(?:instrText|delInstrText)\b.*?<\/w:(?:instrText|delInstrText)>/gsu : /<w:(?:del|moveFrom)\b[^>]*[^/]>.*?<\/w:(?:del|moveFrom)>|<w:instrText\b.*?<\/w:instrText>/gsu, "")
       .replace(/<\/w:p>|<w:p(?:\s[^>]*)?\/>/gu, "\u0002")
       .replace(/<w:(?:drawing|pict|object|footnoteReference|endnoteReference)\b/gu, "\u0003$&")
       .replace(/<w:tab\/>/gu, "\t")
-      .replace(/<[^>]*>/gu, "");
+      .replace(/<[^>]*>/gu, ""));
   }
   #same(x: Side, a: number, y: Side, b: number): boolean {
     return (this.#ask.anew || x.leads(a) === y.leads(b)) && (quiet(x.source(a)) === quiet(y.source(b)) || (this.#words(x, a) === this.#words(y, b) && heldIn(x.source(a)) === heldIn(y.source(b))));
