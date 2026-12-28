@@ -2,6 +2,7 @@
 // cells it reads stand there. An area that one side made longer, as a sum over a list that got a row, is longer in the
 // formula of the other side too.
 import { quoteSheet, type SheetKey } from "@agentic-office/types";
+import { isWithin, type Span } from "../book-pairs/index.ts";
 import { printWith, refText, tokenizeFormula, type SheetNames, type Target, type Token, type Tokens } from "../formula/index.ts";
 
 /** Where the lines of one axis of a version stand in the file made: null for one that is not in it. */
@@ -9,13 +10,21 @@ export interface Lines {
   readonly at: (n: number) => number | null;
   /** Where the lines `first` to `last` stand, as an area reads them; null where none is there. */
   readonly span: (first: number, last: number) => readonly [number, number] | null;
+  /** The place that a line has among those that are there, whichever of a sorted list stands in it now. */
+  readonly place: (n: number) => number | null;
 }
+/** Lines that stand where they stood. */
+export const STILL: Lines = { at: (n) => n, span: (a, b) => [a, b], place: (n) => n };
 /** Where a sheet of one version stands in the file made. */
 export interface Route {
   readonly to: { readonly key: SheetKey; readonly name: string } | null;
   readonly rows: Lines;
   readonly cols: Lines;
+  /** Columns of the version whose rows went by themselves. */
+  readonly blocks?: readonly (Span & { readonly rows: Lines })[];
 }
+/** Where the rows of some columns of a version stand. */
+export const rowsOn = (r: Route, left: number, right: number = left): Lines => r.blocks?.find((x) => isWithin(x, Math.min(left, right), Math.max(left, right)))?.rows ?? r.rows;
 
 /** `end`: the last line of the version that `at` tells one by one; those past it go together. */
 export function linesBy(at: (n: number) => number | null, end: number): Lines {
@@ -56,6 +65,12 @@ export function linesBy(at: (n: number) => number | null, end: number): Lines {
   };
   return {
     at,
+    place: (n) => {
+      if (n > end) return at(n);
+      const { own, places } = told();
+      const k = own.findIndex((x) => x >= n);
+      return k < 0 ? null : (places[k] ?? null);
+    },
     span: (first, last) => {
       const key = `${first} ${last}`;
       const had = known.get(key);
@@ -105,7 +120,7 @@ function led(t: Target, r: Route): { readonly target: Target; readonly rect: Omi
     case "cell":
     case "area": {
       const [a, b] = t.kind === "cell" ? [t.a, t.a] : [t.a, t.b];
-      const [rows, cols] = [spanOf(r.rows, a.row.n, b.row.n, WHOLE_ROWS), spanOf(r.cols, a.col.n, b.col.n, WHOLE_COLS)];
+      const [rows, cols] = [spanOf(rowsOn(r, a.col.n, b.col.n), a.row.n, b.row.n, WHOLE_ROWS), spanOf(r.cols, a.col.n, b.col.n, WHOLE_COLS)];
       if (rows === null || cols === null) return null;
       const rect = { top: rows[0], bottom: rows[1], left: cols[0], right: cols[1] };
       return { rect, target: within(t, rect) };
@@ -192,8 +207,11 @@ export function filledFormula(stored: string, on: SheetKey, from: number, to: nu
     const [a, b] = t.target.kind === "cell" ? [t.target.a, t.target.a] : [t.target.a, t.target.b];
     const cols = spanOf(route.cols, a.col.n, b.col.n, WHOLE_COLS);
     const [lo, hi] = [Math.min(a.row.n, b.row.n), Math.max(a.row.n, b.row.n)];
-    const fixed = a.row.abs || b.row.abs ? route.rows.span(lo, hi) : null;
-    const row = (c: { readonly n: number; readonly abs: boolean }, end: 0 | 1): number | undefined => (c.abs ? (lo === hi ? (route.rows.at(c.n) ?? undefined) : fixed?.[end]) : last(to + c.n - from));
+    const rows = rowsOn(route, a.col.n, b.col.n);
+    const fixed = a.row.abs || b.row.abs ? rows.span(lo, hi) : null;
+    // A running sum begins where its list does, however that is sorted.
+    const isRunning = t.target.kind === "area" && a.row.abs !== b.row.abs;
+    const row = (c: { readonly n: number; readonly abs: boolean }, end: 0 | 1): number | undefined => (c.abs ? (isRunning ? (rows.place(c.n) ?? undefined) : lo === hi ? (rows.at(c.n) ?? undefined) : fixed?.[end]) : last(to + c.n - from));
     const [top, bottom] = [row(a.row, 0), row(b.row, 1)];
     if (cols === null || top === undefined || bottom === undefined) return "#REF!";
     return refText(t.prefix, within(t.target, { left: cols[0], right: cols[1], top, bottom }));
@@ -261,6 +279,21 @@ export function grown(f: Led, growths: readonly Growth[], heldOnly = false): str
     return more.length === 0 ? null : more.reduce<Omit<Rect, "sheet">>((r, g) => union(r, g.to), rect);
   });
 }
+
+/** Whether two formulas read the same but for rows at the ends of their areas that are blank, as `isBlank` says of some cells. */
+export function readsAlike(a: Led, b: Led, isBlank: (cells: Rect) => boolean): boolean {
+  const solid = (l: Led): number[] => l.tokens.list.flatMap((t, k) => (t.kind === "space" ? [] : [k]));
+  const [x, y] = [solid(a), solid(b)];
+  return x.length === y.length && x.every((i, k) => {
+    const j = y[k] ?? 0;
+    const [p, q] = [a.targets.get(i)?.rect, b.targets.get(j)?.rect];
+    if (p === undefined || q === undefined) return p === q && wordAt(a, i) === wordAt(b, j);
+    if (p.sheet !== q.sheet || p.left !== q.left || p.right !== q.right) return false;
+    const between = (top: number, bottom: number): boolean => top === bottom || isBlank({ ...p, top: Math.min(top, bottom), bottom: Math.max(top, bottom) - 1 });
+    return between(p.top, q.top) && between(p.bottom + 1, q.bottom + 1);
+  });
+}
+const wordAt = (l: Led, k: number): string => { const t = l.tokens.list[k]; return (l.said.get(k) ?? (t === undefined ? "" : l.tokens.text.slice(t.start, t.end))).toUpperCase(); };
 
 /** The formula with each area less the lines at its end that `isGone`, as far as its first one. */
 export const trimmed = (f: Led, isGone: (area: Rect, axis: "rows" | "cols", line: number) => boolean): string =>

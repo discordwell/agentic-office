@@ -8,7 +8,7 @@ import { formatA1, type SheetKey } from "@agentic-office/types";
 import { functionName, type FormulaNode, type Tokens } from "../formula/index.ts";
 import { refOf } from "../formula/read.ts";
 import type { CellModel } from "../sml/index.ts";
-import { sheetNamesOf } from "./affected.ts";
+import { sheetNamesOf } from "./ref-cells.ts";
 import { isCut } from "./branches.ts";
 import { cellOfKey, formulaCells, keyOf } from "./cells.ts";
 import { formulaFacts } from "./features.ts";

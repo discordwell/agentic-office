@@ -3,7 +3,10 @@ import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
 import type { SheetMap } from "@agentic-office/service/core/book-pairs";
 import type { SheetModel } from "@agentic-office/service/core/sml";
 import { placedAt } from "@agentic-office/service/folder/xlsx";
-import { parseA1, type Area } from "@agentic-office/types";
+import { landing } from "@agentic-office/service/core/refs";
+import { parseA1, type Area, type SheetKey } from "@agentic-office/types";
+import type { Compared } from "./changes.ts";
+import type { WithCuts } from "./cuts.ts";
 import type { BookChange } from "./types.ts";
 import { movesOf, type Moves } from "./moves.ts";
 
@@ -27,9 +30,12 @@ interface Ask {
   /** The cells it names in each; null for all of the sheet. */
   readonly areas: readonly Area[] | null;
   readonly stood: readonly Area[] | null;
+  /** Only what lies in those cells whole is of it: a rule that lost some of its cells to it follows. */
+  readonly whole?: true;
 }
-type Change = Pick<BookChange, "kind" | "sheet" | "cells" | "followed" | "holds">;
+type Change = Pick<BookChange, "kind" | "sheet" | "cells" | "followed" | "holds" | "held" | "line">;
 
+const isWithin = (a: Area, b: Area): boolean => a.top >= b.top && a.bottom <= b.bottom && a.left >= b.left && a.right <= b.right;
 const meets = (a: Area, b: Area): boolean => a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
 const sizeOf = (areas: readonly Area[] | null): number => (areas === null ? Infinity : areas.reduce((n, a) => n + (a.bottom - a.top + 1) * (a.right - a.left + 1), 0));
 const parsed = (cells: string): Area | null => {
@@ -121,27 +127,42 @@ function asksOf(written: readonly SheetEdit[], editOf: (e: SheetEdit) => number 
   return out;
 }
 
+/** Where edits took cells and put them, with all that lay on them. */
+const cutsOf = (cuts: WithCuts["cuts"], pairs: readonly Pair[]): Ask[] =>
+  cuts.flatMap(({ k: edit, cut }) => {
+    const on = (key: SheetKey, area: Area): Ask[] => pairs.flatMap((p) => { const now = p.was.key === key ? p.moves.area(area) : null; return now === null ? [] : [{ edit, kinds: ["cell", "added", "removed", "order", "looks", "merges", "links", "notes", "colours", "lists", "tables", "filter"] as const, now: p.now.name, was: p.was.name, areas: [now], stood: [area], whole: true as const }]; });
+    return [...on(cut.to, landing(cut)), ...on(cut.sheet, cut.area)];
+  });
+
 /** Tells the edit of each change, given in the order of the list, and all the edits that had a part in one. */
 export class Asked {
   /** Every edit that a change is of, alone or with others. */
   readonly did: Set<number> = new Set();
   readonly #asks: readonly Ask[];
   readonly #nowOf: ReadonlyMap<string, string>;
+  readonly #named: ReadonlyMap<string, number>;
 
   /** `mapOf`: where the lines of a sheet of the file given back are from. */
-  constructor(written: readonly SheetEdit[], editOf: (e: SheetEdit) => number | undefined, pairs: readonly Pair[], mapOf: (now: SheetModel) => SheetMap | undefined) {
-    this.#asks = asksOf(written, editOf, pairs, mapOf);
+  constructor(x: Pick<Compared, "written" | "editOf" | "cuts" | "named">, pairs: readonly Pair[], mapOf: (now: SheetModel) => SheetMap | undefined) {
+    this.#asks = [...asksOf(x.written, x.editOf, pairs, mapOf), ...cutsOf(x.cuts, pairs)];
+    this.#named = x.named;
+    for (const { k } of x.cuts) this.did.add(k);
     this.#nowOf = new Map(pairs.map((p) => [p.was.name, p.now.name]));
   }
 
   edit(item: string, c: Change): number | undefined {
     const kind = kindOf(item);
+    const name = kind === "name" ? this.#named.get(c.line.replace(/^names:/u, "").toLowerCase()) : undefined;
+    if (name !== undefined) this.did.add(name);
+    if (kind === "name") return name;
     const areas = c.cells === null ? null : areasIn(c.cells);
     const isGone = c.kind === "removed";
     // A table is told as a name, which is on no sheet.
     const isOn = (a: Ask): boolean => c.sheet === null || (isGone ? a.was === c.sheet || a.now === this.#nowOf.get(c.sheet) : a.now === c.sheet) || kind === "opens";
     const isThere = (a: Ask): boolean => {
       const own = isGone ? a.stood : a.areas;
+      if (a.whole === true && areas !== null && kind !== "order" && kind !== "added" && kind !== "removed") return areas.every((y) => (own ?? []).some((x) => isWithin(y, x)));
+      if (a.whole === true && kind !== "order") return [...c.holds, ...c.held].some((h) => { const at = parsed(h.cell); return at !== null && (own ?? []).some((x) => isWithin(at, x)); });
       return own === null || areas === null || own.some((x) => areas.some((y) => meets(x, y)));
     };
     // What only follows from a value is no part of a sort of its rows.

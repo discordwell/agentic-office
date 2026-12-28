@@ -4,6 +4,7 @@
 import type { CellAt, SheetKey } from "@agentic-office/types";
 import { shownFormula, translateFormula } from "../formula/index.ts";
 import type { CellModel, CellStore, FormulaGroup } from "../sml/model.ts";
+import { formulasDown } from "../sml/store.ts";
 
 /** Inferred: the longest break a run continues across. */
 export const MAX_BREAK = 3;
@@ -19,8 +20,9 @@ type Rows = { readonly first: number; readonly last: number };
 function longestRun(store: CellStore, col: number, rows: Rows, relative: string): Run | null {
   let best: Run | null = null;
   let run: Run | null = null;
-  for (let r = rows.first; r <= rows.last; r++) {
-    if (store.get(r, col)?.formula?.relative !== relative) continue;
+  for (const c of formulasDown(store, col, rows.first, rows.last)) {
+    if (c.formula?.relative !== relative) continue;
+    const r = c.at.row;
     if (run !== null && r - run.last - 1 <= MAX_BREAK) {
       run.last = r;
       run.cells++;
@@ -33,8 +35,8 @@ function longestRun(store: CellStore, col: number, rows: Rows, relative: string)
 /** The relative forms of a column's formulas over rows, most used first, ties by first use. */
 function formsByUse(store: CellStore, col: number, rows: Rows): string[] {
   const n = new Map<string, number>();
-  for (let r = rows.first; r <= rows.last; r++) {
-    const rel = store.get(r, col)?.formula?.relative;
+  for (const c of formulasDown(store, col, rows.first, rows.last)) {
+    const rel = c.formula?.relative;
     if (rel !== undefined) n.set(rel, (n.get(rel) ?? 0) + 1);
   }
   return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([rel]) => rel);
@@ -74,17 +76,18 @@ function writtenFor(cell: CellModel, row: number): string | null {
   return moved === null ? null : `=${shownFormula(moved.text)}`;
 }
 
-/** The column's group over its data rows: the longest run of its most used relative form, or null. `entries` are
- * the data rows that hold something and are no section heading; only they can break the run. */
+/** The column's group over its data rows: the longest run of its most used relative form, or null. `entries` of `data`
+ * are the data rows that hold something and are no section heading; only they can break the run. */
 export function columnGroup(
   sheet: SheetKey,
   store: CellStore,
   col: number,
   rows: Rows,
-  entries: ReadonlySet<number>,
+  data: { readonly entries: ReadonlySet<number> },
 ): FormulaGroup | null {
   const relative = formsByUse(store, col, rows)[0];
   if (relative === undefined) return null;
+  const { entries } = data;
   const run = longestRun(store, col, rows, relative);
   if (run === null) return null;
   const master = store.get(run.first, col) as CellModel;

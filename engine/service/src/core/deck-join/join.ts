@@ -33,8 +33,8 @@ export interface JoinAsk {
   readonly wanted: (act: Act) => boolean;
 }
 export type DeckJoinOutcome =
-  /** `own`: what now did to the base. */
-  | { readonly ok: true; readonly bytes: Uint8Array | null; readonly clashes: readonly Clashed[]; readonly notes: readonly JoinNote[]; readonly own: readonly Act[] }
+  /** `own`: what now did to the base. `went`: by theirs' slides that now has not, by their ids, what each is called in the file. */
+  | { readonly ok: true; readonly bytes: Uint8Array | null; readonly clashes: readonly Clashed[]; readonly notes: readonly JoinNote[]; readonly own: readonly Act[]; readonly went: ReadonlyMap<SlideKey, SlideKey> }
   | { readonly ok: false; readonly why: string };
 
 /** A paragraph's words in the comparison's first deck, by the difference of the body it is in. */
@@ -138,5 +138,5 @@ export function joinDecks(t: Walked, base: DeckSide, now: DeckSide, ask: JoinAsk
   if ("why" in last) return { ok: false, why: last.why };
   const read = readDeck(last.doc);
   if (!read.ok) return { ok: false, why: read.refusal.detail };
-  return { ok: true, bytes: last.doc === now.doc ? null : savePackage(last.doc), clashes: m.clashes, notes: m.notes, own: n.acts.all };
+  return { ok: true, bytes: last.doc === now.doc ? null : savePackage(last.doc), clashes: m.clashes, notes: m.notes, own: n.acts.all, went: slides.went };
 }

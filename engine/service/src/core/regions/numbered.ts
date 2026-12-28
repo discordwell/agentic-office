@@ -57,6 +57,7 @@ export function numberedRow(s: Scope, row: number, cells: readonly CellModel[]):
   const [first] = numbers;
   if (first === undefined || numbers.length < NUMBERS || !counts(s, numbers)) return false;
   if (numbers.some((c, k) => c.at.col !== first.at.col + k)) return false;
+  s.grid.counting.add(row);
   if (!cells.every((c) => numbers.includes(c) || isHeading(c, s.grid.styles))) return false;
   const empty = cells[0] === first;
   if (!empty && !unlikeValues(s, row, numbers)) return false;

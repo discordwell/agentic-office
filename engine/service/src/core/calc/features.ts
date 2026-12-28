@@ -16,16 +16,18 @@ import {
 } from "../formula/index.ts";
 import { formatCode, type CellModel, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
 import { listAsOne } from "../sheet-ops/list-as-one.ts";
-import { sheetNamesOf } from "./affected.ts";
 import { lookupWorkedOut, rangeFromIf, type Wide } from "./array-args.ts";
 import { chooses, cutsOf, placed, writtenOver, type Cut, type FormCut } from "./branches.ts";
 import { AMERICAN, writesApart, type Whose } from "./region.ts";
+import { forgets, withLinked } from "./linked.ts";
 import { spelled } from "./spelled-names.ts";
 import { dateCode, workedOut } from "./text-round.ts";
 
 /** What the formula says; a branch in `cuts` says nothing, as the engine is handed the formula without it. */
 export interface FormulaFacts {
   readonly external: boolean;
+  /** It reads a cell of another workbook that the file has no value for: empty to a formula Excel worked out. */
+  readonly forgets: boolean;
   /** What the engine cannot compute here: a function it lacks, a data table, the 1904 date system. */
   readonly lacks: string | null;
   readonly risky: { readonly feature: RiskyFeature; readonly what: string } | null;
@@ -381,7 +383,7 @@ function formFacts(f: FormulaInfo, c: CellModel, book: BookFacts): FormFacts {
   const form = `${c.at.sheet}|${f.relative}`;
   const known = book.forms.get(form);
   if (known !== undefined) return known;
-  const sheets = sheetNamesOf(book.model);
+  const sheets = withLinked(book.model);
   const cuts = cutsOf(f.stored, (text) => {
     const part = leftBy({ ...f, ...readFormula(text, sheets), stored: text }, c, book);
     if (part.external) return "its value comes from another workbook";
@@ -408,6 +410,7 @@ export function formulaFacts(given: CellModel, book: BookFacts): FormulaFacts | 
   const cuts = placed(f.stored, form?.cuts ?? []);
   const facts = {
     ...(cuts.length === 0 ? left : { external: false, lacks: null, risky: null }),
+    forgets: book.model.links.length > 0 && forgets(book.model, given.formula?.stored ?? ""),
     environment,
     cuts,
     functions: form?.functions ?? f.functions,

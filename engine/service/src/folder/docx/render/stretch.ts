@@ -84,7 +84,8 @@ export interface Reading {
   /** The numbers of the notes. */
   readonly notes: string;
   readonly scripts: readonly Script[];
-  readonly author: string | undefined;
+  /** Who reads; null for nobody. */
+  readonly author: string | null;
 }
 
 const stretchesOf = cutter<ProjectedBlock>();

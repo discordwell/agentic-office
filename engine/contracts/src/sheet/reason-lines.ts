@@ -116,6 +116,10 @@ export const SHEET_LINES: { readonly [K in SheetRefusal["code"]]: (r: Of<K>) => 
     keep(`function_unknown: Excel has no function ${r.name} (${r.at}).`),
     ...list("nearest", r.nearest),
   ],
+  link_unknown: (r) => [
+    keep(`link_unknown: ${r.reads} in ${r.at}: ${r.why === "no_link" ? "the workbook has no link to that file" : "the workbook holds no value of that cell"}.`),
+    ...list("links", r.links),
+  ],
   name_unknown: (r) => [
     keep(`name_unknown: the workbook has no table or name ${r.name} (${r.at}).`),
     ...list("nearest", r.nearest),

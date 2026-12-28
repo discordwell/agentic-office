@@ -580,7 +580,12 @@ for (const c of done.changes) console.log(c.kind, `${c.was} ⇒ ${c.now}`, c.fol
 | `{ cell, typed }` | What a person typed, as the Excel of their `country` takes it: `"08.04.2027"`, `"1.234,50"`, `"12,5 %"`. |
 | `{ cells, values }`, `{ cells, formula }` | A range: an array for each row, or one formula filled over it as Excel fills it. |
 | `{ rows, into }`, `{ rows, after }` | New rows by the list's headings, or in the order of its columns, at the end of a list or under one row. Formula columns fill themselves, and totals, tables and names take the rows in. |
-| `{ addSheet, after, copyOf, empty }`, `{ renameSheet, to }` | A new sheet, or a copy of one. |
+| `{ rows, into, once }`, `{ removeDoubles, by }` | Only rows the list does not have yet, told apart by the headings in `once`; or doubles taken out. A note says where the other one stands and what only the one left out held. |
+| `{ sort, by }`, `{ filter, off }`, `{ choices, of }`, `{ table, over }` | A list in another order, its filter buttons, the words that may be typed into cells, a table made or sized. |
+| `{ copy, to }`, `{ move, to }` | Cells with their looks. Formulas are copied by their distance. Cells that move are cut as in Excel: formulas, names, rules and charts that read them read them where they go, and on their own sheet comments, links, rules, joined cells and a whole table go along. |
+| `{ width, of }`, `{ height, of }`, `{ hide }`, `{ show }`, `{ freeze }` | Whole rows, columns and sheets, and the panes that stay in view. |
+| `{ name, refers }` | A name for cells or a formula: `{ name: "Rate", refers: "=0.19" }`, `{ name: "Fees", refers: "Hires!D2:D40" }`. Its cells are fixed ones, with or without `$`; `null` takes a name out that nothing reads. |
+| `{ addSheet, after, copyOf, empty }`, `{ renameSheet, to }`, `{ moveSheet, after }` | A new sheet, or a copy of one; another name or place for one. |
 
 Every formula that reads a changed cell is worked out again. The answer lists each cell whose value is another one now,
 also where only a formula changed it, each row, column and sheet put in or taken out, and each look, rule, chart and
@@ -589,9 +594,19 @@ in `empty`; Excel works it out as it opens the file. One that nothing changed fo
 work it out, and the note `value_unsure` names one of which ao cannot tell what it reads. One that a script left with no
 value gets it. A width set by hand stays as it is, and a new row is as high as the one above it.
 
+A formula may fill several cells, as `=UNIQUE(B2:B9)` does: each of them is told, and it takes more or fewer of them as what
+it reads changes. A value written where its answer lies makes it `#SPILL!`, as in Excel.
+
 A pivot table goes with its list: what it counts grows and shrinks with the rows, and the file asks Excel to bring it up to
 date as it opens. Until then it shows the old figures, which the note `pivot_older` and `facts.pivots` say. On a protected
 sheet the cells that its owner left open are written, and any other is refused.
+
+A formula into another workbook, `=[Rates.xlsx]Rates!B2*2`, is worked out from the values that the file remembers of it.
+With that workbook handed in, `books: { "Rates.xlsx": bytes }` among the options, the file remembers it as it is now, and
+every formula that reads it follows, also with no edit; a formula may then read any cell of it.
+
+A program that wants one list and no lines asks for it: `read(file, { list: "Hires", where: { Boat: "Gig 1" } })` gives
+its `rows`, each with its values by heading, and how many it `found`; `from` and `count` take some of them.
 
 A workbook does not say whose Excel it is for. `country` does, the two letters of a person's country: formulas then read
 and write words by its habits, `shown` is what that person sees, and a line may hold words as they type them. Values and
@@ -911,7 +926,21 @@ these stand in the file. An editor that writes files its own way gives `join` th
 anybody types, `{ ...base, shown }`: what is otherwise in that one is no change.
 
 A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
-the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`.
+the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`:
+
+```js
+const from = await origin(theirs, [first, second, third]);
+if (!from.ok) throw new Error(from.refused[0].said);
+
+from.index; // 1: it was made from the second, and somebody put a line in
+from.sure; // true: no other would do as well
+from.alike; // [1]
+```
+
+It goes by the words, by the order they stand in, and by the looks where the other program left the files' own. Where
+nothing in the file tells two versions apart, as when the one word that the later one changed was changed again, or when
+they differ in bold alone and the other program writes every paragraph its own way, it is not `sure`: `alike` names all
+that would do as well, and `index` is the last of them. `compare` of each with the file says what to choose by.
 
 ##### Workbooks compared and joined
 
@@ -940,7 +969,8 @@ A sorted list is one change, also where it stands beside another list that nobod
 elsewhere since rows went in above it is none. `followed` is on a cell whose formula is the one it was, with another
 value, and on a sum that got longer with its list. `moved` is for a program that keeps places in a workbook, as notes
 beside it: it says where each row, column and sheet of the older file is in the newer one, with `to: null` for one that
-is gone. Of two rows that are alike in everything, `compare` cannot tell which one went, and says the last; `change`
+is gone; of two lists side by side it gives the rows of one alone, with `axis: "cells"` and its `columns`. In `join`,
+`moved` goes from `now` to the file given back, and `movedFromTheirs` from `theirs` to it. Of two rows that are alike in everything, `compare` cannot tell which one went, and says the last; `change`
 knows, and says so.
 
 What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
@@ -961,8 +991,11 @@ both.differs.map((c) => c.now); // ["C6: 5", "E6: =C6*D6 → 105"]: what who has
 ```
 
 Rows that both sides wrote under one list both stand, and its sum has both; a row that both wrote alike stands once, and
-a total that one of them put there stays last. Formulas go with their rows. One that reads changes of both sides is
-worked out again; any other keeps the value that its side had. The same cell changed on both sides stands as `prefer`
+a total that one of them put there stays last. Two lists side by side are joined each as a list of its own: one may be
+sorted, or get a row, on the one side while the other side works on any row of the sheet. Formulas go with their rows, and
+a balance goes on over the rows of both. One that reads changes of both sides is worked out again; any other keeps the
+value that its side had. One that reads a row which the other side took out says `#REF!`, as in Excel, and the note
+`reads_gone` tells it. The same cell changed on both sides stands as `prefer`
 says, and `clashes` has its three texts. What one side typed into a row, a column or a sheet that the other took out
 stands with it, whatever `prefer` says, and is a clash. A change that the file cannot take, as one inside a PivotTable,
 is left out and told by a note, `not_brought`. Before it answers, `join` counts what people typed, in cells, comments,
@@ -1009,8 +1042,13 @@ no file: the refusal has the code `words_lost` or `words_misplaced`, and the wor
 
 `{ base: after, theirs: before, now }` takes back what was done between `before` and `after`, all of it or `only` some,
 days later too. A slide copied from another deck brings its pictures, layout, master, theme and packed fonts, and takes
-them along when it is taken back. Where both sides put in a slide or a box under one number, that of `now` keeps it, and
-`moved` says which one that of `theirs` has in the file: `[{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]`.
+them along when it is taken back.
+
+`moved` is for a program that keeps places in a deck, as notes beside it: it names each slide and box of the older file
+that has another number in the newer one, with `to: null` for one that is gone, whose number something new may have by
+now. In `join`, `moved` goes from `now` to the file given back, as in `change`, and `movedFromTheirs` from `theirs` to it.
+Where both sides put in a slide under one number, that of `now` keeps it, and `movedFromTheirs` says which one that of
+`theirs` has: `[{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]`.
 
 What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
 figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.
@@ -1056,14 +1094,23 @@ const made = await make({
 if (!made.ok) throw new Error(made.refused[0].said);
 
 made.filled; // [{ name: "Client", place: "typed", mark: "[Client]", count: 3, shows: "Ann Teal" }, …]
-made.open; // [{ name: "Berth", place: "merge", mark: "«Berth»", count: 1 }]
+made.open; // [{ name: "Berth", place: "merge", mark: "«Berth»", count: 1, sure: true }]
 ```
 
 A place is a content control or an older form field, by its title or tag, a merge field, or a mark typed as words:
 `[Client]`, `«Client»`, `<<Client>>`, `{{Client}}`, `{Client}`. Every place of a name gets the value in its own look. A
 list repeats the table row, the paragraph or the repeating section that holds the names of its columns. A day and a number
 take the place's own pattern, else the form of the document's language. A value that a place does not take, as a word
-that is no choice of its list, refuses the call and says which.
+that is no choice of its list, refuses the call and says which. What nobody gave a value for is in `open`. Words between
+« and », as «The sum», may be a place or a quotation: `sure` is false for them, here and in `check`.
+
+```js
+const values = {
+  Firm: null, // its line goes too, where nothing else stands on it, and so does a clause; "" leaves the line empty
+  Day: ["3 March", "10 March"], // the first place of the name and the second
+  Bills: { columns: ["Invoice", "Left"], rows: [] }, // the row with «Invoice» and «Left» goes
+};
+```
 
 Word files are joined in an order, and a new one is made in the look of another:
 
@@ -1080,12 +1127,17 @@ const bundle = await make({
 });
 bundle.parts[1]; // { name: "Fees", from: "b66hmv", to: "k2wd9f", title: "Fees 2027" }
 
-await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nThe slip is shut on Monday." });
+await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nThe slip is shut on Monday.[^1]\n[^1]: For the crane." });
 ```
 
 `title: false` leaves the title line of a part behind, and `newPage: false` lets it go on where the part before it ends,
-under that one's heads. What does not come along, as macros or a protection, stands in `notes`. A new file has the styles,
-paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its language.
+under that one's heads. With `pageNumbers: "through"`, and in a part that goes on so, captions count on as well, and the
+references to them follow. What does not come along, as macros or a protection, stands in `notes`.
+
+A new file has the styles, paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its
+language. Its `text` is in the notation of `read`: `[^1]` and a line `[^1]: …` make a footnote, `[^e1]` an endnote,
+`Table ⟦field SEQ: "1"⟧: Fees` a caption, `⟦field REF: "Table 1"⟧` a reference to it, and `[Client]` a place to fill in
+later. `⟦field TOC⟧` is a list of contents: a heading "Contents" over it, in any language of the usual ones, is its title.
 
 A copy to send has none of what its reader is not meant to get:
 
@@ -1101,7 +1153,8 @@ all the same. Of a workbook the hidden sheets, rows and columns go, but for thos
 are in `left`. Of a deck the hidden slides, boxes beside a slide and the speaker's notes go; of a PDF the notes on its
 pages and the earlier states of the file.
 
-PDFs are bound into one, with a list of them in front, each line of it a link, and a number on each page:
+PDFs are bound into one, with a bookmark for each and, where asked for, a list of them in front, each line of it a link,
+and a number on each page:
 
 ```js
 const bound = await make({
@@ -1159,7 +1212,7 @@ In a refusal `edit` is the place, from 0, of what stands in the way: in `parts`,
 ```js
 const seen = await check(made.file);
 for (const h of seen.holds) console.log(h.kind, h.said);
-// open_place "Berth", a merge field, is not filled in.
+// open_place "Berth", a merge field, is still open.
 // name The file names Karl Wren as its author.
 ```
 

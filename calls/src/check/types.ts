@@ -29,9 +29,10 @@ export type Held =
     })
   /**
    * A place to fill in that nobody has filled, by its name: a field that shows its hint or nothing, a merge field, or a
-   * mark that people type. `mark` is it as it stands: "[Client]", "«Client»", "……".
+   * mark that people type. `mark` is it as it stands: "[Client]", "«Client»", "……". `sure` is false for words between
+   * « and » that may as well be a quotation: "«The sum»".
    */
-  | (HeldBase & { readonly kind: "open_place"; readonly name: string; readonly place: PlaceKind; readonly mark: string })
+  | (HeldBase & { readonly kind: "open_place"; readonly name: string; readonly place: PlaceKind; readonly mark: string; readonly sure: boolean })
   /** What does not show: `text` is its words, or the name of a sheet. `notes`: a slide's, for its speaker. `cells`: "5:7", "C:C". */
   | (HeldBase & {
       readonly kind: "hidden";

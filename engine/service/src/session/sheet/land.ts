@@ -25,7 +25,12 @@ type SheetLanding = Landing<SheetState, string, "xlsx">;
 type Body = Omit<SheetApplied, keyof AppliedEnvelope<SheetReceiptNote> | "format" | "mode">;
 
 function receiptOf(body: Body): SheetLanding["receipt"] {
-  return (e) => ({
+  // The body's facts stay as they are, to be worked out as they are read.
+  return (e) => Object.defineProperties(headOf(e), Object.getOwnPropertyDescriptors(body)) as SheetApplied;
+}
+
+function headOf(e: AppliedEnvelope<SheetReceiptNote>): AppliedEnvelope<SheetReceiptNote> & Pick<SheetApplied, "format" | "mode"> {
+  return {
     outcome: e.outcome,
     call: e.call,
     key: e.key,
@@ -38,8 +43,7 @@ function receiptOf(body: Body): SheetLanding["receipt"] {
     turn: e.turn,
     format: "xlsx",
     mode: "direct",
-    ...body,
-  });
+  };
 }
 
 export function landWrite(

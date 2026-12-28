@@ -5,7 +5,7 @@ import { encodeUtf8 } from "../xml/codec.ts";
 import type { WorkMeter } from "../xml/meter.ts";
 import { crc32 } from "./crc32.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
-import { deflated } from "./pieces.ts";
+import type { PartData } from "./part-data.ts";
 import { ZIP64_EXTRA, type ZipEntry } from "./zip-read.ts";
 
 export type WriteEntry =
@@ -13,7 +13,7 @@ export type WriteEntry =
   | {
       readonly kind: "data";
       readonly name: string;
-      readonly data: Uint8Array;
+      readonly data: PartData;
       /** The entry this one replaces, or null for a new entry. */
       readonly like: ZipEntry | null;
     };
@@ -59,12 +59,13 @@ function rewrite(
 } {
   const like = w.like;
   // A picture's file is packed already: to pack it again takes long and saves nothing.
-  const packed = (like?.method ?? (PACKED.test(w.name) ? 0 : 8)) === 8 ? deflated(w.data) : null;
+  const packed = (like?.method ?? (PACKED.test(w.name) ? 0 : 8)) === 8 ? w.data.packed : null;
   // A picture of one colour packs so small that a reader takes it for a trap: a new part goes in as it is then.
-  const stored = packed === null || (like === null && w.data.length > packed.length * DEFAULT_LIMITS.maxRatio);
-  const [method, compressed] = stored ? [like?.method ?? 0, w.data] : [8, packed];
-  const crc = crc32(w.data, meter);
-  if (meter !== undefined) meter.units += w.data.length;
+  const stored = packed === null || (like === null && w.data.length > packed.compressedSize * DEFAULT_LIMITS.maxRatio);
+  const [method, stretches] = stored ? [like?.method ?? 0, [w.data.bytes]] : [8, packed.stretches];
+  const compressedSize = stored ? w.data.length : packed.compressedSize;
+  const crc = packed === null ? crc32(w.data.bytes) : packed.crc;
+  if (meter !== undefined) meter.units += 2 * w.data.length;
   const name =
     like === null ? encodeUtf8(w.name) : like.record.subarray(30, 30 + u16(like.record, 26));
   const extra =
@@ -72,7 +73,7 @@ function rewrite(
       ? new Uint8Array(0)
       : sizeless(like.record.subarray(30 + name.length, 30 + name.length + u16(like.record, 28)));
   const flags = like === null ? (name.length === w.name.length ? 0 : 0x0800) : like.flags & ~0x0008;
-  const local = new Uint8Array(30 + name.length + extra.length + compressed.length);
+  const local = new Uint8Array(30 + name.length + extra.length + compressedSize);
   put32(local, 0, 0x04034b50);
   put16(local, 4, like === null ? 20 : u16(like.record, 4));
   put16(local, 6, flags);
@@ -80,13 +81,17 @@ function rewrite(
   put16(local, 10, like === null ? 0 : u16(like.record, 10));
   put16(local, 12, like === null ? DOS_DATE : u16(like.record, 12));
   put32(local, 14, crc);
-  put32(local, 18, compressed.length);
+  put32(local, 18, compressedSize);
   put32(local, 22, w.data.length);
   put16(local, 26, name.length);
   put16(local, 28, extra.length);
   local.set(name, 30);
   local.set(extra, 30 + name.length);
-  local.set(compressed, 30 + name.length + extra.length);
+  let at = 30 + name.length + extra.length;
+  for (const x of stretches) {
+    local.set(x, at);
+    at += x.length;
+  }
 
   let central: Uint8Array;
   if (like === null) {
@@ -102,7 +107,7 @@ function rewrite(
   put16(central, 8, flags);
   put16(central, 10, method);
   put32(central, 16, crc);
-  put32(central, 20, compressed.length);
+  put32(central, 20, compressedSize);
   put32(central, 24, w.data.length);
   return { local, central };
 }

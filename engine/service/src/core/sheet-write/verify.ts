@@ -14,8 +14,9 @@ import type {
 import { parseA1, type CellAt, type SheetKey } from "@agentic-office/types";
 import { addressOf, keyOf, sameValue } from "../calc/index.ts";
 import { renameSheet, shiftFormula, shownFormula, type SheetOrder } from "../formula/index.ts";
-import { packagePart, packageParts, partBytes } from "../opc/index.ts";
+import { packageParts, samePart } from "../opc/index.ts";
 import { panesAfter } from "../refs/panes.ts";
+import { rowsToCompare } from "../refs/unreached.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { noteDiffs, printDiffs } from "./verify-notes.ts";
 
@@ -92,6 +93,12 @@ function expectedInput(c: CellModel, before: WorkbookModel, effect: SheetEffect)
   return { kind: "formula", text: `=${shownFormula(stored)}` };
 }
 
+/** The cells of `model` that `other` may hold otherwise, or that the batch may have moved or rewritten. */
+function* cellsApart(model: WorkbookModel, other: WorkbookModel, { coordinates }: SheetEffect): Generator<CellModel> {
+  for (const s of model.sheets)
+    for (const r of rowsToCompare(s, other, [coordinates])) yield* s.cells.row(r);
+}
+
 const cellIn = (model: WorkbookModel, at: CellAt): CellModel | undefined =>
   model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col);
 
@@ -105,15 +112,7 @@ function partDiffs(
   const names = new Set([...packageParts(before), ...packageParts(after)].map((p) => p.name));
   for (const name of names) {
     if (declared.has(name.toLowerCase())) continue;
-    if (packagePart(before, name) === packagePart(after, name)) continue;
-    const a = partBytes(before, name);
-    const b = partBytes(after, name);
-    const same =
-      a?.ok === true &&
-      b?.ok === true &&
-      a.bytes.length === b.bytes.length &&
-      a.bytes.every((x, i) => x === b.bytes[i]);
-    if (!same)
+    if (!samePart(before, after, name))
       out.push({
         at: null,
         what: "part_outside_effect",
@@ -170,14 +169,7 @@ function untouchedDiffs(
   const recalculated = new Set(effect.recalculated.map(keyOf));
   const removed = new Set<SheetKey>(effect.coordinates.removed.map((r) => r.sheet));
   const seen = new Set<string>();
-  // A row that no write reached is the same row in both, and the two hold the same cells there.
-  const still = effect.coordinates.shifts.length + effect.coordinates.renames.length === 0;
-  const rowsOf = (model: WorkbookModel, other: WorkbookModel): CellModel[] =>
-    model.sheets.flatMap((s) => {
-      const was = still ? other.sheets.find((x) => x.key === s.key)?.cells : undefined;
-      return s.cells.rowNumbers().flatMap((r) => (was !== undefined && was.row(r) === s.cells.row(r) ? [] : s.cells.row(r)));
-    });
-  for (const c of rowsOf(before, after)) {
+  for (const c of cellsApart(before, after, effect)) {
     const at = removed.has(c.at.sheet) ? null : mapped(c.at, effect);
     if (at === null) continue;
     const key = keyOf(at);
@@ -186,10 +178,12 @@ function untouchedDiffs(
     const d = keptCell(c, at, before, after, effect, recalculated.has(key));
     if (d !== null) out.push(d);
   }
-  for (const c of rowsOf(after, before)) {
+  for (const c of cellsApart(after, before, effect)) {
     const key = keyOf(c.at);
     const blank = c.input.kind === "empty" && c.cached === null && c.xf === 0;
-    if (seen.has(key) || declared.has(key) || blank) continue;
+    // One that a formula's answer lies over now, whose value is held to the engine's below.
+    const laid = c.role === "spill_member" && c.input.kind === "empty" && recalculated.has(key);
+    if (seen.has(key) || declared.has(key) || blank || laid) continue;
     out.push({
       at: addressOf(after, c.at),
       what: "untouched_cell_differs",

@@ -1,12 +1,12 @@
 // The changes that edits of a deck made, as compare tells them (../deck-pairs), each with the edit that made it.
-import { changesOf as changesBetween, differenceOf, notesFor } from "../deck-pairs/compare.ts";
+import { changesOf as changesBetween, differenceOf, movedOf, notesFor } from "../deck-pairs/compare.ts";
 import type { Side } from "../deck-pairs/places.ts";
 import type { Note } from "../types.ts";
 import { paired } from "./align.ts";
 import type { Written } from "./edits.ts";
 import type { Laid } from "./lines.ts";
 import type { DeckFile, LaidDeck } from "./open.ts";
-import type { DeckChange, DeckComment } from "./types.ts";
+import type { DeckChange, DeckComment, DeckMoved } from "./types.ts";
 
 /** The edits as they were written, and each comment one of them made or changed. */
 export interface Asked extends Written {
@@ -23,7 +23,7 @@ function sideWith({ file, lines }: LaidFile): Side {
 }
 
 /** What is different between a deck and what edits made of it, what followed, and which of the edits something came of. */
-export function changesOf(old: LaidFile, now: LaidFile, asked: Asked): { readonly changes: DeckChange[]; readonly notes: readonly Note[]; readonly made: ReadonlySet<number> } {
+export function changesOf(old: LaidFile, now: LaidFile, asked: Asked): { readonly changes: DeckChange[]; readonly moved: readonly DeckMoved[]; readonly notes: readonly Note[]; readonly made: ReadonlySet<number> } {
   const d = differenceOf(sideWith(old), sideWith(now));
   const all = changesBetween(d);
   const by = editsOf(all, old, now, asked);
@@ -31,7 +31,7 @@ export function changesOf(old: LaidFile, now: LaidFile, asked: Asked): { readonl
     const edit = by[i]?.at(-1);
     return { ...c, ...(edit === undefined ? { followed: true } : { edit }) };
   });
-  return { changes, notes: notesFor(d), made: new Set(by.flat()) };
+  return { changes, moved: movedOf(d), notes: notesFor(d), made: new Set(by.flat()) };
 }
 
 /** The names of a line in the parts of the file that edits ask for, by what a change is of. */

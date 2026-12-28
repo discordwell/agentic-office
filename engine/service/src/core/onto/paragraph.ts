@@ -520,8 +520,7 @@ interface Placed {
  */
 function place(out: Atom[], stand: readonly { readonly j: number; readonly from: number; readonly to: number }[], marks: readonly Placed[]): void {
   const opens = (a: Atom): boolean => a.k === "mark" && (a.kind === "start" || a.xml.startsWith("<w:bookmarkStart"));
-  // A comment's reference goes with its two ends.
-  const nameOf = (a: Atom): string | null => (a.k === "mark" ? `${a.kind === "start" || a.kind === "end" || a.kind === "ref" ? "comment" : a.kind} ${a.id ?? ""}` : null);
+  const nameOf = (a: Atom): string | null => (a.k === "mark" ? `${["start", "end", "ref"].includes(a.kind) ? "comment" : a.kind} ${a.id ?? ""}` : null);
   const began = new Map<string | null, number>();
   // What stays where it is holds its other half to its side: before the first of the ends that stand together, or behind the start.
   const stays = new Map<string | null, number>();

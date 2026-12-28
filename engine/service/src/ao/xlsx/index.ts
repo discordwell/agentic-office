@@ -122,7 +122,7 @@ export { withRowsPutIn } from "./rows-renumbered.ts";
 export { withCells } from "./side-by-side.ts";
 export { EACH } from "./rule-groups.ts";
 export { namesHandedOn, type SheetFiles } from "./sheet-names.ts";
-export { besideAt, besideLines, cellKey, emptyLayout, lineText, linkGoes, noteKey, noteText, rowKey, sheetLayout, type SheetLayout } from "./sheet.ts";
+export { besideAt, besideLines, cellKey, emptyLayout, lineText, linkGoes, noteKey, noteText, rowKey, sheetFrame, sheetLayout, type SheetLayout } from "./sheet.ts";
 export { rulesOf } from "./looks.ts";
 export { saidWithSigns, withoutSigns, withSigns } from "./spaces.ts";
 export { cellText, formulaPart, isoOf, roundedOf, typedPlain } from "./text.ts";

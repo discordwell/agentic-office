@@ -5,7 +5,8 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { partXml, type PartEdit } from "../opc/index.ts";
-import type { WorkbookModel } from "../sml/index.ts";
+import { later } from "../later.ts";
+import { HOLDS, HOLDS_BITS, once, type CellRows, type WorkbookModel } from "../sml/index.ts";
 import {
   attributesOf,
   childElements,
@@ -39,37 +40,44 @@ function plainText(t: XmlTokens, si: number): string | null {
   return textContent(t, only);
 }
 
+/** How many entries there are, and the first of each plain text. */
+const plainTexts = (t: XmlTokens): { readonly count: number; readonly first: ReadonlyMap<string, number> } =>
+  once(t, "plain texts", [], () => {
+    const first = new Map<string, number>();
+    const list = items(t);
+    for (const [i, si] of list.entries()) {
+      const text = plainText(t, si);
+      if (text !== null && !first.has(text)) first.set(text, i);
+    }
+    return { count: list.length, first };
+  });
+
 /** The writer's view of the shared-string table for one batch. */
 export class StringTable {
   private readonly part: PartName | null;
   private readonly tokens: XmlTokens | null;
-  private readonly plain = new Map<string, number>();
+  /** Each plain text by its first index. A batch that writes no text has no use for them. */
+  private readonly plain: () => Map<string, number>;
   private readonly added: string[] = [];
-  private readonly base: number;
   private refs = 0;
 
   constructor(doc: OpenDocument, model: WorkbookModel) {
     this.part = model.strings.part;
     const read = this.part === null ? undefined : partXml(doc, this.part);
     this.tokens = read?.ok === true ? read.xml.tokens : null;
-    const list = this.tokens === null ? [] : items(this.tokens);
-    this.base = list.length;
-    if (this.tokens !== null)
-      for (const [i, si] of list.entries()) {
-        const text = plainText(this.tokens, si);
-        if (text !== null && !this.plain.has(text)) this.plain.set(text, i);
-      }
+    const t = this.tokens;
+    this.plain = later(() => new Map(t === null ? [] : plainTexts(t).first));
   }
 
   /** Where a new text value goes. Each call is one more cell that reads the table. */
   slot(s: string): TextSlot {
     if (this.tokens === null) return { kind: "inline" };
     this.refs++;
-    const had = this.plain.get(s);
+    const had = this.plain().get(s);
     if (had !== undefined) return { kind: "shared", index: had };
-    const index = this.base + this.added.length;
+    const index = plainTexts(this.tokens).count + this.added.length;
     this.added.push(s);
-    this.plain.set(s, index);
+    this.plain().set(s, index);
     return { kind: "shared", index };
   }
 
@@ -131,25 +139,15 @@ function spliceText(text: string, splices: readonly XmlSplice[], base: number): 
   );
 }
 
-/** Every shared-string index a <c t="s"> of a worksheet part names. */
-export function stringIndexes(doc: OpenDocument, model: WorkbookModel): Set<number> {
-  const out = new Set<number>();
-  for (const s of model.sheets) {
-    if (s.part === null) continue;
-    const read = partXml(doc, s.part);
-    if (read === undefined || !read.ok) continue;
-    const t = read.xml.tokens;
-    for (let i = 0; i < t.count; i++) {
-      if (t.kind[i] !== TOKEN.start || localName(tagName(t, i)) !== "c") continue;
-      const type = attributesOf(t, i).find((a) => a.name === "t")?.raw;
-      if (type !== "s") continue;
-      const v = childElements(t, i).find((k) => localName(tagName(t, k)) === "v");
-      const n = v === undefined ? Number.NaN : Number(textContent(t, v).trim());
-      if (Number.isInteger(n)) out.add(n);
-    }
-  }
-  return out;
-}
+/** The shared strings that cells of a piece name. */
+const namedIn = (p: CellRows): ReadonlySet<number> =>
+  once(p, "strings named", [], () => {
+    const out = new Set<number>();
+    const c = p.columns;
+    for (let n = 0; n < p.count; n++) if (((c?.kinds[n] ?? 0) & HOLDS_BITS) === HOLDS.shared) out.add(c?.values[n] ?? -1);
+    return out;
+  });
+const piecesOf = (model: WorkbookModel): CellRows[] => model.sheets.flatMap((s) => (s.part === null ? [] : s.cells.parts));
 
 export interface StringsState {
   readonly doc: OpenDocument;
@@ -164,15 +162,23 @@ export function blankOrphanStrings(base: StringsState, draft: StringsState): Par
   const part = draft.model.strings.part;
   const read = part === null ? undefined : partXml(draft.doc, part);
   if (part === null || read === undefined || !read.ok) return null;
+  const now = piecesOf(draft.model);
+  const [still, unique] = [new Set(now), draft.model.strings.unique];
+  // An entry that a piece of rows which stands as it stood names is named.
+  const left = new Set(piecesOf(base.model).flatMap((p) => (still.has(p) ? [] : [...namedIn(p)])));
+  for (let i = base.model.strings.part === null ? 0 : base.model.strings.unique; i < unique; i++) left.add(i);
+  for (const p of now) {
+    if (left.size === 0) return null;
+    const named = namedIn(p);
+    for (const i of left) if (named.has(i)) left.delete(i);
+  }
   const t = read.xml.tokens;
-  const before = stringIndexes(base.doc, base.model);
-  const now = stringIndexes(draft.doc, draft.model);
-  const baseCount = base.model.strings.part === null ? 0 : base.model.strings.unique;
   const p = prefixOf(t, t.root);
   const splices: XmlSplice[] = [];
-  for (const [i, si] of items(t).entries()) {
-    if (now.has(i) || !(before.has(i) || i >= baseCount)) continue;
-    if (plainText(t, si) === "") continue;
+  const all = items(t);
+  for (const i of [...left].sort((a, b) => a - b)) {
+    const si = all[i];
+    if (si === undefined || plainText(t, si) === "") continue;
     const r = elementRange(t, si);
     splices.push({ from: r.from, to: r.to, text: `<${p}si><${p}t/></${p}si>` });
   }

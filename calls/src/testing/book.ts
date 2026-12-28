@@ -125,6 +125,34 @@ export function withChart(bytes: Uint8Array, title: string): Uint8Array {
   return savePackage(made.doc);
 }
 
+/** The workbook with what it remembers of another one, which its formulas name as [1]. */
+export function withLink(bytes: Uint8Array, link: { readonly file: string; readonly sheets: Readonly<Record<string, Readonly<Record<string, number | string>>>>; readonly names?: Readonly<Record<string, string>> }): Uint8Array {
+  const doc = opened(bytes);
+  const text = (part: string): string => {
+    const read = partXml(doc, part as PartName);
+    if (read?.ok !== true) throw new Error(part);
+    return read.xml.tokens.source;
+  };
+  const list = (tag: string, of: readonly string[]): string => (of.length === 0 ? "" : `<${tag}>${of.join("")}</${tag}>`);
+  const cells = (all: Readonly<Record<string, number | string>>): string => {
+    const rows = Map.groupBy(Object.entries(all), ([at]) => at.replace(/\D/gu, ""));
+    return [...rows].map(([r, own]) => `<row r="${r}">${own.map(([at, v]) => `<cell r="${at}"${typeof v === "string" ? ' t="str"' : ""}><v>${v}</v></cell>`).join("")}</row>`).join("");
+  };
+  const names = Object.entries(link.names ?? {}).map(([n, to]) => `<definedName name="${n}" refersTo="=${to}"/>`);
+  const book = `<externalBook r:id="rId1">${list("sheetNames", Object.keys(link.sheets).map((n) => `<sheetName val="${n}"/>`))}${list("definedNames", names)}${list("sheetDataSet", Object.values(link.sheets).map((all, k) => `<sheetData sheetId="${k}">${cells(all)}</sheetData>`))}</externalBook>`;
+  const rels = 'xmlns="http://schemas.openxmlformats.org/package/2006/relationships"';
+  const parts: [string, string][] = [
+    ["/xl/externalLinks/externalLink1.xml", `${XML_DECLARATION}<externalLink ${NS}>${book}</externalLink>`],
+    ["/xl/externalLinks/_rels/externalLink1.xml.rels", `${XML_DECLARATION}<Relationships ${rels}><Relationship Id="rId1" Type="${REL}/externalLinkPath" Target="${link.file}" TargetMode="External"/></Relationships>`],
+    ["/xl/workbook.xml", text("/xl/workbook.xml").replace("</sheets>", '</sheets><externalReferences><externalReference r:id="rIdL1"/></externalReferences>')],
+    ["/xl/_rels/workbook.xml.rels", text("/xl/_rels/workbook.xml.rels").replace("</Relationships>", `<Relationship Id="rIdL1" Type="${REL}/externalLink" Target="externalLinks/externalLink1.xml"/></Relationships>`)],
+    [CONTENT_TYPES_PART, text(CONTENT_TYPES_PART).replace("</Types>", `<Override PartName="/xl/externalLinks/externalLink1.xml" ContentType="${TYPE}.externalLink+xml"/></Types>`)],
+  ];
+  const made = replaceParts(doc, parts.map(([part, xml]) => ({ part: part as PartName, text: xml })));
+  if (!made.ok) throw new Error(made.refusal.detail);
+  return savePackage(made.doc);
+}
+
 /** Each part of a file and its bytes. */
 export function partsOf(bytes: Uint8Array): Map<string, string> {
   const doc = opened(bytes);

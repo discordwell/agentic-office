@@ -2,14 +2,15 @@
 // came to there, and is not worked out again: that side's program knew. Only what reads changes of both is worked out.
 import type { Calculator, RecalcFacts } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
-import { diffBooks, type BookDiff } from "../book-pairs/index.ts";
+import { diffBooks, isWithin, rowsOf, type BookDiff } from "../book-pairs/index.ts";
+import { baseOf } from "./parts.ts";
 import { affectedSet, askedAt, calcFlagEdit, graphOf, hasGraph, keyOf, recalculate, trustWhenAsked, valueEdits, type ValueWrite, type Whose } from "../calc/index.ts";
 import { written } from "../refs/step.ts";
 import type { HolderBook } from "../refs/index.ts";
 import { chainDrop } from "../sheet-write/index.ts";
 import { replaceParts, withoutParts } from "../opc/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
-import { readWorkbook } from "../sml/index.ts";
+import { readWorkbook, rowsNotIn } from "../sml/index.ts";
 
 /** Works out what the values of neither side tell; `today` is the day of TODAY, "2027-04-03". */
 export interface Reckoning {
@@ -30,8 +31,12 @@ function seedsOf(d: BookDiff): CellAt[] {
   const lost: CellAt[] = d.sheetsRemoved.flatMap((s) => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).map((c) => c.at)));
   for (const s of d.sheetsKept) {
     const sheet = s.now.key;
-    for (const c of s.cells) if (!c.followed) out.push({ sheet, ...c.is });
-    for (const x of s.strips) for (const r of s.now.cells.rowNumbers()) for (const c of s.now.cells.row(r)) if (c.at.col >= x.left && c.at.col <= x.right) out.push(c.at);
+    for (const c of s.cells) {
+      if (!c.followed || c.grew !== null) out.push({ sheet, ...c.is });
+      if (c.now === undefined) lost.push({ sheet: s.old.key, ...c.was });
+    }
+    for (const x of s.strips) for (const r of s.now.cells.rowNumbers()) for (const c of s.now.cells.row(r)) if (isWithin(x.now, c.at.col)) out.push(c.at);
+    for (const x of s.strips) for (const r of s.old.cells.rowNumbers()) for (const c of s.old.cells.row(r)) if (isWithin(x.old, c.at.col)) lost.push(c.at);
     for (const r of s.rowsAdded) for (const c of s.now.cells.row(r)) out.push(c.at);
     for (const r of s.rowsRemoved) for (const c of s.old.cells.row(r)) lost.push(c.at);
     for (const r of s.colsAdded.length === 0 ? [] : s.now.cells.rowNumbers()) for (const c of s.now.cells.row(r)) if (s.colsAdded.includes(c.at.col)) out.push(c.at);
@@ -43,7 +48,7 @@ function seedsOf(d: BookDiff): CellAt[] {
   // What read a cell that is gone, or that stands elsewhere, where it is now.
   for (const at of affectedSet(d.old, graphOf(d.old), lost)) {
     const s = d.sheets.get(at.sheet);
-    const [row, col] = [s?.map.rows.to(at.row) ?? null, s?.map.cols.to(at.col) ?? null];
+    const [row, col] = s === undefined ? [null, null] : [rowsOf(s.map, at.col).to(at.row), s.map.cols.to(at.col)];
     if (s !== undefined && row !== null && col !== null) out.push({ sheet: s.now.key, row, col });
   }
   return out;
@@ -58,9 +63,8 @@ const cellIn = (m: WorkbookModel, at: CellAt): CellModel | undefined => m.sheets
 function before(d: BookDiff, at: CellAt): CellModel | undefined {
   for (const s of d.sheetsKept) {
     if (s.now.key !== at.sheet) continue;
-    const own = s.strips.find((x) => at.col >= x.left && at.col <= x.right);
-    const [row, col] = [(own?.rows ?? s.map.rows).from(at.row), s.map.cols.from(at.col)];
-    return row === null || col === null ? undefined : s.old.cells.get(row, col);
+    const was = baseOf(s.map, at);
+    return was === null ? undefined : s.old.cells.get(was.row, was.col);
   }
   return undefined;
 }
@@ -80,7 +84,7 @@ function alikeByFormula(made: WorkbookModel, others: readonly WorkbookModel[]): 
 /** The formulas that were written otherwise, though they read what they read, and lost the value they had. */
 const unvalued = (d: BookDiff): CellAt[] =>
   d.sheetsKept.flatMap((s) =>
-    s.now.cells.rowNumbers().flatMap((r) => (s.now.cells.same(r) === s.old.cells.same(r) ? [] : s.now.cells.row(r).flatMap((c) => (c.formula !== null && c.cached === null && before(d, c.at)?.cached != null ? [c.at] : [])))),
+    rowsNotIn(s.now.cells, s.old.cells).flatMap((r) => (s.now.cells.same(r) === s.old.cells.same(r) ? [] : s.now.cells.row(r).flatMap((c) => (c.formula !== null && c.cached === null && before(d, c.at)?.cached != null ? [c.at] : [])))),
   );
 
 export interface Valued {
@@ -115,13 +119,17 @@ export async function valued(made: HolderBook, now: HolderBook, theirs: HolderBo
   let book = known.length === 0 ? made : read(written(made, valueEdits(made.doc, made.model, known), "values"));
   let recalc: RecalcFacts | null = null;
   if (rest.length > 0) ({ book, recalc } = await worked(book, now, fromNow, rest, reckoning));
-  const drop = chainDrop(book.doc, now.model, book.model);
-  if (drop === null) return { book, recalc };
+  return { book: withoutChain(now, book), recalc };
+}
+
+/** A workbook without its list of formula cells, where these are not those of `was` any more: Excel makes it anew. */
+export function withoutChain(was: { readonly model: WorkbookModel }, book: HolderBook): HolderBook {
+  const drop = chainDrop(book.doc, was.model, book.model);
+  if (drop === null) return book;
   const r = replaceParts(book.doc, drop.edits);
   const out = r.ok ? withoutParts(r.doc, [drop.part]) : r;
-  if (!out.ok) return { book, recalc };
-  const again = readWorkbook(out.doc);
-  return { book: again.ok ? { doc: out.doc, model: again.model } : book, recalc };
+  const again = out.ok ? readWorkbook(out.doc) : null;
+  return out.ok && again?.ok === true ? { doc: out.doc, model: again.model } : book;
 }
 
 const read = (b: HolderBook | { readonly code: string }): HolderBook => {

@@ -2,7 +2,7 @@
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
 import { atOnce, inTurns, type Steps } from "@agentic-office/contracts/turns";
 import { besideSteps, DEFAULT_LIMITS, openSteps, ownSteps } from "@agentic-office/service/core";
-import { workbookSteps, type WorkbookModel } from "@agentic-office/service/core/sml";
+import { rowsNotIn, workbookSteps, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { openFile, type OpenFile } from "../open.ts";
 import type { Refusal } from "../types.ts";
 
@@ -64,10 +64,14 @@ function sharedIn(m: WorkbookModel, near: WorkbookModel): number {
   let [all, same] = [0, 0];
   for (const s of m.sheets) {
     const other = near.sheets.find((x) => x.key === s.key)?.cells;
-    for (const r of s.cells.rowNumbers()) {
-      all++;
+    const rows = s.cells.rowNumbers().length;
+    all += rows;
+    if (other === undefined) continue;
+    const apart = rowsNotIn(s.cells, other);
+    same += rows - apart.length;
+    for (const r of apart) {
       const own = s.cells.same(r);
-      if (own !== undefined && own === other?.same(r)) same++;
+      if (own !== undefined && own === other.same(r)) same++;
     }
   }
   return all === 0 ? 0 : same / all;

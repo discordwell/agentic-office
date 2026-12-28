@@ -13,7 +13,7 @@ import { bookReady, written } from "../book/open.ts";
 import { calculator } from "../book/calculator.ts";
 import { isReader, nowIn, readerOf } from "../book/reader.ts";
 import { emptyNotes, LIMIT_MS, whyEmpty, withReason } from "../book/empty.ts";
-import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
+import { addressOf, blockOrder, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
 import type { BookChange, BookClash, BookJoined } from "../book/types.ts";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import { formatA1, quoteSheet } from "@agentic-office/types";
@@ -25,7 +25,9 @@ const LONGEST_MS = 2 ** 31 - 1;
 function addressAt(m: WorkbookModel, at: Spot): { readonly line: string; readonly sheet: string; readonly cells: string | null } | null {
   const s = m.sheets.find((x) => x.key === at.sheet);
   if (s === undefined) return null;
-  const cells = at.row > 0 && at.col > 0 ? cellKey(at.row, at.col) : at.row > 0 ? rowsText(at.row, at.row) : at.col > 0 ? colsText(at.col, at.col) : null;
+  const { row, col, to = col } = at;
+  const end = at.last ?? (row > 0 ? row : col);
+  const cells = row > 0 && col > 0 ? (to === col && end === row ? cellKey(row, col) : `${cellKey(row, col)}:${cellKey(end, to)}`) : row > 0 ? rowsText(row, end) : col > 0 ? colsText(col, end) : null;
   return { line: cells === null ? s.name : addressOf(s, cells), sheet: s.name, cells };
 }
 
@@ -33,8 +35,9 @@ function textAt(m: WorkbookModel, at: Spot | null, of: JoinClash["of"]): string 
   const s = m.sheets.find((x) => x.key === at?.sheet);
   if (s === undefined || at === null) return null;
   if (of === "sheet") return s.name;
-  if (of === "order") return orderLine(s, at.row, s.used?.bottom ?? at.row);
-  if (of === "row") return rowLine(m, s, at.row);
+  const { row, col, to } = at;
+  if (of === "order") return col > 0 && to !== undefined ? blockOrder(s, { top: row, bottom: at.last ?? row, left: col, right: to }) : row > 0 ? orderLine(s, row, at.last ?? row) : `columns ${colsText(col, at.last ?? col)}`;
+  if (of === "row") return to === undefined ? rowLine(m, s, row) : s.cells.row(row).filter((c) => c.at.col >= col && c.at.col <= to && (c.input.kind !== "empty" || c.cached !== null)).map((c) => cellLine(m, c)).join(" · ");
   if (of === "column") return `columns ${colsText(at.col, at.col)}`;
   const c = s.cells.get(at.row, at.col);
   return c === undefined ? null : cellLine(m, c);
@@ -72,6 +75,18 @@ function leftOut(theirs: WorkbookModel, l: LeftOut, change: BookChange | undefin
   return { code: "not_brought", line, said: `${line ?? "A change"} did not come over: ${WHY[code] ?? `the file does not take it (${code})`}. \`differs\` has it.` };
 }
 
+const BROKEN = "#REF!";
+/** The cells whose formulas read what the other side took out, as Excel leaves them. */
+function readsGone(changes: readonly BookChange[]): Note[] {
+  const all = [...new Set(changes.flatMap((c) => {
+    const had = new Set(c.held.filter((x) => x.formula?.includes(BROKEN) === true).map((x) => x.cell));
+    // A row that is new has it where its side did not have it: the other list of changes tells that.
+    return c.kind === "added" || c.sheet === null ? [] : c.holds.filter((x) => x.formula?.includes(BROKEN) === true && (had.size === 0 || !had.has(x.cell))).map((x) => `${quoteSheet(x.sheet)}!${x.cell}`);
+  }))];
+  const [first] = all;
+  return first === undefined ? [] : [{ code: "reads_gone", line: first, said: `The formula in ${first}${all.length === 1 ? "" : ` and ${all.length - 1} more`} reads cells that one side took out while the other had it read them: it says ${BROKEN} there, as Excel would.` }];
+}
+
 export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date(), limitMs = LIMIT_MS, country, timeZone }: JoinOptions): Promise<BookJoined | Refused> {
   const reader = readerOf({ country, timeZone, now: date });
   if (!isReader(reader)) return { ok: false, refused: [reader] };
@@ -102,16 +117,18 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     const d = diffBooks(n.model, model);
     const why = whyEmpty(made.recalc === null ? [] : [made.recalc], limitMs);
     const [changes, moved] = [changesOf(d, reader.habits).map((c) => withReason(c, why)), movedOf(d)];
+    /** What `now` did beside the cells, for the clashes there. */
+    const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile, reader.habits).map((x) => [x.item, x.change]) : []);
     const texts = [
-      ...made.clashes.flatMap((c) => { const its = changeOf(c.item); return [its?.was ?? null, its?.now ?? null, ...(c.of === "thing" ? [] : [textAt(b.model, c.base, c.of), textAt(t.model, c.theirs, c.of), textAt(n.model, c.now, c.of)])]; }),
+      ...made.clashes.flatMap((c) => { const its = changeOf(c.item); const own = c.of === "thing" && c.its !== null ? byNow.get(c.its) : undefined; return [its?.was ?? null, its?.now ?? null, own?.was ?? null, own?.now ?? null, ...(c.of === "thing" ? [] : [textAt(b.model, c.base, c.of), textAt(t.model, c.theirs, c.of), textAt(n.model, c.now, c.of)])]; }),
       ...made.left.flatMap((l) => { const its = changeOf(l.item); return [its?.was ?? null, its?.now ?? null]; }),
     ];
-    return { made, model, changes, moved, fault: unanswered({ made, model, did: told.filter((x) => isWanted(x.item)).map((x) => x.change), done: changes, told: texts }) };
+    return { made, model, changes, moved, byNow, fault: unanswered({ made, model, did: told.filter((x) => isWanted(x.item)).map((x) => x.change), done: changes, told: texts }) };
   };
   let tried = await attempt(false);
   // Two lists side by side that both sides moved, each its own way: what `theirs` did to them stays out, and is told.
   if (tried.fault !== null && tried.made.hasBlocks) tried = await attempt(true);
-  const { made, model, changes, moved, fault } = tried;
+  const { made, model, changes, moved, byNow, fault } = tried;
   if (fault !== null) return { ok: false, refused: [fault] };
   const file = made.book.doc === n.doc ? now : savePackage(made.book.doc);
   if (file !== now) {
@@ -119,13 +136,15 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     if (unread !== null) throw new Error(`the join would leave ${unread.part} so that no program opens it whole (${unread.detail})`);
     written(file, made.book, third.file);
   }
-  const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile, reader.habits).map((x) => [x.item, x.change]) : []);
+  const back = diffBooks(t.model, model);
+  const differs = changesOf(back, reader.habits);
   return {
     ok: true,
     format: "workbook",
     file,
     changes,
     moved,
+    movedFromTheirs: movedOf(back),
     clashes: made.clashes.flatMap((c): BookClash[] => {
       if (c.of === "thing") {
         const [its, own] = [changeOf(c.item), c.its === null ? null : byNow.get(c.its)];
@@ -137,13 +156,14 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
       if (at === null || change === undefined) return [];
       return [{ id: change.id, part: change.part, ...at, base: textAt(b.model, c.base, c.of), theirs: textAt(t.model, c.theirs, c.of), now: textAt(n.model, c.now, c.of), stands: c.stands }];
     }),
-    differs: changesOf(diffBooks(t.model, model), reader.habits),
+    differs,
     notes: [
       ...unknownIds(unknown),
       ...notesOf(made.did, thingsOf(made.did)),
       ...unsaidNotes(b, t, made.did, ", and it did not come over"),
       ...emptyNotes(made.recalc, limitMs),
       ...made.left.map((l) => leftOut(t.model, l, changeOf(l.item))),
+      ...readsGone([...changes, ...differs]),
       ...(file === now ? [] : [...macroNotes(n.doc, changes, moved), ...signatureNotes(n.doc, "`now`")]),
     ],
   };

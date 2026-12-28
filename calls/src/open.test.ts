@@ -28,7 +28,7 @@ test("a file read again, or changed from one held open, answers as one opened an
 });
 
 test("a file's lines are the same whoever changed it before", async () => {
-  // The look of an item's number is a tracked change of one author, who alone is told it as their own.
+  // The look of an item's number is a tracked change of one author.
   const look = '<w:rPr><w:sz w:val="36"/><w:rPrChange w:id="901" w:author="Ann Teal" w:date="2027-01-02T03:04:05Z"><w:rPr/></w:rPrChange></w:rPr>';
   const file = word(para(run("The gate is shut by noon.")) + para(run("The keeper pays the rent."), { props: `${ITEM}${look}` }));
   const first = await reading(file);

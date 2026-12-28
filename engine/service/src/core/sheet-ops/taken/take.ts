@@ -2,7 +2,7 @@
 // General: £21.50 for the sum of £12.50 and £9.00. Excel looks at the first cell alone; here every number the formula
 // reads must be of one form, and a ratio, a count or a difference of dates stays the plain number it is.
 import type { CellAt, RangeAt } from "@agentic-office/types";
-import { sheetNamesOf } from "../../calc/affected.ts";
+import { sheetNamesOf } from "../../calc/ref-cells.ts";
 import { keyOf } from "../../calc/cells.ts";
 import { valueOf } from "../../regions/grid.ts";
 import type { CellModel, WorkbookModel } from "../../sml/index.ts";

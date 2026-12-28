@@ -10,12 +10,13 @@ import {
   type Area,
   type PartName,
 } from "@agentic-office/types";
-import { partXml } from "../opc/index.ts";
+import { LazyXml, packagePart, partXml } from "../opc/index.ts";
 import {
   attributesOf,
   childElements,
   decodeAttribute,
   elementRange,
+  elementsIn,
   escapeAttribute,
   escapeText,
   localName,
@@ -30,6 +31,12 @@ export function tokensOf(doc: OpenDocument, part: PartName): XmlTokens {
   const read = partXml(doc, part);
   if (read === undefined || !read.ok) throw new RangeError(`${part} does not read`);
   return read.xml.tokens;
+}
+
+/** A worksheet part's tokens without its rows: for a look at what stands round them, whose places are not the part's. */
+export function roundTokens(doc: OpenDocument, part: PartName): XmlTokens {
+  const xml = packagePart(doc, part)?.xml;
+  return xml instanceof LazyXml && xml.isPieced ? xml.round.tokens : tokensOf(doc, part);
 }
 
 export const localOf = (t: XmlTokens, el: number): string => localName(tagName(t, el));
@@ -180,9 +187,15 @@ export function sqrefAreas(sqref: string): RefArea[] | null {
 
 /** <sheetData>'s rows and cells, numbered as a reader numbers them: one with no r follows the one before. */
 export function rowsOf(t: XmlTokens, sheetData: number): RowEl[] {
+  return t.kind[sheetData] === TOKEN.start ? rowsFrom(t, sheetData + 1, t.pair[sheetData] ?? sheetData) : [];
+}
+
+/** The rows that begin at the tokens from one to another, which stand in <sheetData>. */
+export function rowsFrom(t: XmlTokens, from: number, to: number): RowEl[] {
   const out: RowEl[] = [];
   let r = 0;
-  for (const el of childrenNamed(t, sheetData, "row")) {
+  for (const el of elementsIn(t, from, to)) {
+    if (localOf(t, el) !== "row") continue;
     const n = Number(attrAt(t, el, "r")?.value ?? Number.NaN);
     r = Number.isInteger(n) && n > 0 ? n : r + 1;
     let col = 0;

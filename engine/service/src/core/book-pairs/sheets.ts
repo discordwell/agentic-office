@@ -5,8 +5,8 @@ import { rowLines } from "./signs.ts";
 
 const nameOf = (s: SheetModel): string => s.name.toLowerCase();
 
-/** How much of what the fuller of two sheets holds stands in both, wherever it stands; 1 for two empty ones. */
-function likeness(a: SheetModel, b: SheetModel): number {
+/** How much of what the fuller of two sheets holds stands in both, wherever it stands, or `ofOld` of what the older one does; 1 for two empty ones. */
+function likeness(a: SheetModel, b: SheetModel, ofOld = false): number {
   if (a.cells === b.cells) return 1;
   const bag = new Map<string, number>();
   let [had, has, both] = [0, 0, 0];
@@ -23,13 +23,17 @@ function likeness(a: SheetModel, b: SheetModel): number {
       both++;
       bag.set(s, n - 1);
     }
-  return Math.max(had, has) === 0 ? 1 : both / Math.max(had, has);
+  const all = ofOld ? had : Math.max(had, has);
+  return all === 0 ? 1 : both / all;
 }
 
 /** By how much more a sheet of another name must hold what one held than the sheet of its name does. */
 const CLEARLY = 0.2;
 /** From which likeness on a sheet of another name is the same one, renamed. */
 const RENAMED = 0.5;
+
+/** From which share of what it held on a sheet of another name, which the file numbers alike, is the same one. */
+const NUMBERED = 0.25;
 
 /** Each sheet of `old` with the one it is in `now`. */
 export function pairSheets(old: WorkbookModel, now: WorkbookModel): Map<SheetModel, SheetModel> {
@@ -50,7 +54,10 @@ export function pairSheets(old: WorkbookModel, now: WorkbookModel): Map<SheetMod
   for (const a of old.sheets) pair(a, named(a));
   for (const a of old.sheets) {
     const key = out.has(a) ? undefined : numbered(a);
-    if (key !== undefined && !taken.has(key) && likeness(a, key) >= RENAMED) pair(a, key);
+    if (key === undefined || taken.has(key)) continue;
+    const kept = likeness(a, key, true);
+    // Of a small one half of the columns may be gone, where no other sheet, as a copy of it, holds clearly more of it.
+    if (kept >= RENAMED || (kept >= NUMBERED && now.sheets.every((b) => b === key || taken.has(b) || likeness(a, b, true) < kept + CLEARLY))) pair(a, key);
   }
   const free = now.sheets.filter((b) => !taken.has(b));
   for (const a of old.sheets) {

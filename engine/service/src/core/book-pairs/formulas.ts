@@ -7,7 +7,7 @@ import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import { numberSign } from "./signs.ts";
 import type { AxisMap, SheetMap } from "./sheet-map.ts";
-import { UNMOVED_SHEET } from "./sheet-map.ts";
+import { inverseMap, rowsOf, UNMOVED_SHEET } from "./sheet-map.ts";
 
 /** What of two workbooks the reading of a formula hangs on. */
 export interface BookMaps {
@@ -132,12 +132,30 @@ function sameLines(map: AxisMap, way: Way, max: number, a: readonly [Corner, Cor
   // One that was written on a blank line is new there too, and one that was emptied is gone.
   const ways = (m: AxisMap, first: number, last: number) => [linesNow(m, first, last), linesNow(m, ...filledEnds(m, first, last))];
   const is = ways(map, lo, hi);
-  if (way !== "ends") return is.some((w) => w !== null && w[0] === x && w[1] === y);
-  const was = ways(map.inverse(), x, y);
+  // A script that puts rows in may leave the text as it was: what it reads more or less at an end is blank then.
+  const isText = lo === x && hi === y;
+  const isAt = (m: AxisMap, end: 0 | 1, a: number, b: number): boolean => a === b || (isText && isBlankTo(m, end, a, b));
+  if (way !== "ends") return is.some((w) => w !== null && isAt(map, 0, w[0], x) && isAt(map, 1, w[1], y));
+  const back = map.inverse();
+  const was = ways(back, x, y);
   // The last line both have may be the same though the list lost some there and got others.
   const meets = (end: 0 | 1, now: number, old: number): boolean =>
-    is.some((w) => w?.[end] === now) || was.some((w) => w?.[end] === old) || is.some((w) => w !== null && was.some((v) => v !== null && map.place(v[end]) === w[end]));
+    is.some((w) => w !== null && isAt(map, end, w[end], now)) || was.some((w) => w !== null && isAt(back, end, w[end], old)) || is.some((w) => w !== null && was.some((v) => v !== null && map.place(v[end]) === w[end]));
   return meets(0, x, lo) && meets(1, y, hi);
+}
+
+/** So many blank lines are looked at. */
+const MOST_BLANK = 5_000;
+/** Whether the lines of the newer sheet by which areas that end at `a` and at `b` differ are blank there, and were in the older one. */
+function isBlankTo(map: AxisMap, end: 0 | 1, a: number, b: number): boolean {
+  const other = map.inverse();
+  const [first, last] = [Math.min(a, b) + end, Math.max(a, b) + end - 1];
+  if (last - first > MOST_BLANK) return false;
+  for (let n = first; n <= last; n++) {
+    const was = map.from(n);
+    if (!other.isBlank(n) || (was !== null && !map.isBlank(was))) return false;
+  }
+  return true;
 }
 
 /** The lines without those at the ends that hold something here and stand blank there. */
@@ -153,7 +171,7 @@ function filledEnds(map: AxisMap, first: number, last: number): readonly [number
 function sameTarget(map: SheetMap, way: Way, a: Target, b: Target): boolean {
   const [x, y] = [wholeOf(a), wholeOf(b)];
   if (x.kind === "area" && y.kind === "area")
-    return sameLines(map.rows, way, MAX_ROWS, [x.a.row, x.b.row], [y.a.row, y.b.row]) && sameLines(map.cols, way, MAX_COLS, [x.a.col, x.b.col], [y.a.col, y.b.col]);
+    return sameLines(rowsOf(map, Math.min(x.a.col.n, x.b.col.n), Math.max(x.a.col.n, x.b.col.n)), way, MAX_ROWS, [x.a.row, x.b.row], [y.a.row, y.b.row]) && sameLines(map.cols, way, MAX_COLS, [x.a.col, x.b.col], [y.a.col, y.b.col]);
   if (x.kind === "rows" && y.kind === "rows") return sameLines(map.rows, way, MAX_ROWS, [x.a, x.b], [y.a, y.b]);
   if (x.kind === "cols" && y.kind === "cols") return sameLines(map.cols, way, MAX_COLS, [x.a, x.b], [y.a, y.b]);
   if (x.kind === "name" && y.kind === "name") return x.name.toLowerCase() === y.name.toLowerCase();
@@ -185,7 +203,7 @@ function inverseOf({ old, now, sheets }: BookMaps): BookMaps {
   const back = new Map<SheetKey, { now: SheetModel; map: SheetMap }>();
   for (const [key, s] of sheets) {
     const was = byKey.get(key);
-    if (was !== undefined) back.set(s.now.key, { now: was, map: { rows: s.map.rows.inverse(), cols: s.map.cols.inverse() } });
+    if (was !== undefined) back.set(s.now.key, { now: was, map: inverseMap(s.map) });
   }
   return { old: now, now: old, sheets: back };
 }
@@ -248,5 +266,14 @@ const OWN_ROW = /R(?:\[|\d)|!/u;
 
 /** Whether two cells' formulas read as far from their own cells, so that one is the other filled along. */
 export const filledAlike = (a: CellModel, b: CellModel): boolean => a.formula !== null && b.formula !== null && a.formula.relative === b.formula.relative;
+const STEP = /R\[(-?\d+)\]C(?:\[(-?\d+)\])?/gu;
+/** The cells of the row next to its own that a formula reads, as steps down and across; null for one that reads cells further off, or on another sheet. */
+export function nextRowOf(c: CellModel): readonly (readonly [down: number, across: number])[] | null {
+  const own = c.formula?.relative ?? "";
+  const steps = [...own.matchAll(STEP)].map((m) => [Number(m[1]), Number(m[2] ?? 0)] as const);
+  return own.includes("!") || steps.some(([down]) => Math.abs(down) !== 1) ? null : steps;
+}
+/** Whether the cell over a formula or under it goes on with it. */
+export const isRepeatedIn = (s: SheetModel, c: CellModel): boolean => c.formula !== null && [-1, 1].some((by) => s.cells.get(c.at.row + by, c.at.col)?.formula?.relative === c.formula?.relative);
 /** Whether such a formula can only read what it read: the cells of its own row, no column having moved. */
 export const readsOwnRow = (c: CellModel): boolean => c.formula !== null && !OWN_ROW.test(c.formula.relative);

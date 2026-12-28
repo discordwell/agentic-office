@@ -19,8 +19,9 @@ const SHEET1 = "/xl/worksheets/sheet1.xml" as PartName;
 const WORD_MAIN =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
 
+/** Opened anew: the same bytes opened before would be the document they opened as, with what was read of it. */
 function openWorkbook(bytes: Uint8Array) {
-  const r = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
+  const r = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"], workMeter());
   if (!r.ok) throw new Error(`${r.refusal.reason}: ${r.refusal.detail}`);
   return r.doc;
 }

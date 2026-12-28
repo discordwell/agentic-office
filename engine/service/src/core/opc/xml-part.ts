@@ -6,7 +6,9 @@ import type { PartName } from "@agentic-office/types";
 import { madeFrom, tokenizeAgain } from "../xml/again.ts";
 import { decodeXmlBytes, type XmlEncoding } from "../xml/codec.ts";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
+import { tokenAt } from "../xml/access.ts";
 import { hasOfficeNames, underOfficeNames } from "../xml/office-names.ts";
+import { boundRound, joined, piecesOf, pieceTokens, sharing, TextPiece, type Pieced } from "../xml/pieces.ts";
 import { prologDoctype } from "../xml/prolog.ts";
 import { tokenizeSteps, tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
 import { declaresOtherwise, namedOtherwise, underWordNames } from "./word-names.ts";
@@ -34,15 +36,88 @@ const NARROW = /^[^>]*\bencoding\s*=\s*["'](?!utf)/iu;
 
 export class LazyXml implements XmlPart {
   readonly name: PartName;
-  readonly text: string;
   readonly encoding: XmlEncoding;
+  #text: string | null;
+  /** The text in pieces (pieces.ts); undefined where nobody has asked yet. */
+  #pieced: Pieced | null | undefined;
+  /** The part an edit made this one of, whose pieces it shares. */
+  #before: LazyXml | null = null;
+  #round: LazyXml | null = null;
   #read: XmlRead | null = null;
   #office: LazyXml | null = null;
 
-  constructor(name: PartName, text: string, encoding: XmlEncoding) {
+  constructor(name: PartName, text: string | Pieced, encoding: XmlEncoding) {
     this.name = name;
-    this.text = text;
+    this.#text = typeof text === "string" ? text : null;
+    this.#pieced = typeof text === "string" ? undefined : text;
     this.encoding = encoding;
+  }
+
+  get text(): string {
+    return (this.#text ??= this.#pieced == null ? "" : joined(this.#pieced));
+  }
+
+  /** Whether its pieces were asked for, and it has some. */
+  get isPieced(): boolean {
+    return this.#pieced != null;
+  }
+
+  /** The text of a worksheet in pieces, those of the part it was made of where they are the same; null for no such part. */
+  get pieced(): Pieced | null {
+    if (this.#pieced === undefined) {
+      const [own, was] = [piecesOf(this.text), this.#before?.pieced ?? null];
+      this.#pieced = own === null || was === null ? own : sharing(own, was);
+      this.#before = null;
+    }
+    return this.#pieced;
+  }
+
+  /** The text without its pieces, a part of its own: the same one while the text round the pieces is the same. */
+  get round(): LazyXml {
+    const p = this.pieced;
+    return (this.#round ??= p === null ? this : new LazyXml(this.name, p.head + p.tail, this.encoding));
+  }
+
+  /** The pieces by the part's tokens, which know better than its look. */
+  inOnePiece(pieced: Pieced): void {
+    this.#pieced = pieced;
+    this.#round = null;
+  }
+
+  /** The part with other pieces, each new one whole items; null where one is not, or the text round them is not well formed. */
+  withPieces(pieced: Pieced, meter: WorkMeter): LazyXml | null {
+    const was = this.pieced;
+    if (was === null || NARROW.test(pieced.head.slice(0, 200))) return null;
+    const made = new LazyXml(this.name, pieced, this.encoding);
+    if (pieced.head === was.head && pieced.tail === was.tail) made.#round = this.round;
+    const round = made.round.tokenize(meter);
+    if (!round.ok) return null;
+    const { tokens } = round.xml;
+    const bound = boundRound(tokens, tokenAt(tokens, pieced.head.length - 1));
+    const had = new Set(was.pieces);
+    for (const p of pieced.pieces) {
+      if (had.has(p)) continue;
+      // What was put into a piece is looked at, and not the rest of it again.
+      for (const text of p.put ?? [p.text]) {
+        meter.units += text.length;
+        if (!text.isWellFormed() || pieceTokens(new TextPiece(text), bound) === null) return null;
+      }
+    }
+    return made;
+  }
+
+  /** The tokens of one of its pieces, whose rows stand in no other element of them. */
+  pieceTokens(p: TextPiece): XmlTokens {
+    const round = this.round.tokens;
+    const read = pieceTokens(p, boundRound(round, tokenAt(round, (this.pieced?.head.length ?? 1) - 1)));
+    if (read === null) throw new Error(`${this.name}: a piece of its rows is not well formed`);
+    return read;
+  }
+
+  /** The part whose text an edit gave whole, which shares the pieces that are the same with this one. */
+  before(now: LazyXml): LazyXml {
+    if (now.#pieced === undefined && this.#pieced != null) now.#before = this;
+    return now;
   }
 
   get tokenized(): boolean {
@@ -81,15 +156,17 @@ export class LazyXml implements XmlPart {
    */
   withText(text: string, meter: WorkMeter): LazyXml | null {
     if (text === this.text) return this;
+    if (NARROW.test(this.text.slice(0, 200))) return null;
     const own = this.#read?.ok === true ? this.#read.xml.tokens : null;
-    if (own === null || NARROW.test(this.text.slice(0, 200))) return null;
+    // A sheet is read by its pieces: those that it shares with this one are read already.
+    if (own === null) return this.isPieced && text.isWellFormed() && !declaresOtherwise(text) ? this.before(new LazyXml(this.name, text, this.encoding)) : null;
     const again = tokenizeAgain(own, text);
     if (again === null || again.fresh.some((x) => !x.isWellFormed() || declaresOtherwise(x))) return null;
     madeFrom(again.tokens, own, again.copied);
     for (const x of again.fresh) meter.units += x.length;
     const made = new LazyXml(this.name, text, this.encoding);
     made.#read = { ok: true, xml: { text, encoding: this.encoding, tokens: again.tokens } };
-    return made;
+    return this.before(made);
   }
 
   /** The part under Office's prefixes (office-names.ts): itself where it has them, or is not well formed. */

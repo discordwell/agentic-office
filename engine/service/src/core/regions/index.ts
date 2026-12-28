@@ -1,12 +1,13 @@
 // core/regions: region detection, column profiles, formula groups, departures, the workbook projection with its
 // windows, and sheet.find's eight query kinds. The core subpath is @agentic-office/service/core/regions;
 // session/sheet calls regionsOf, projectWorkbook and findCells, and other cores call regionsOf.
-export { rowsBetween } from "./again.ts";
+export { foundBefore } from "./alike.ts";
 export { DETECTION } from "./detect.ts";
 export { findCells, FIND_LIMIT, type FindContext, type FindResult } from "./find.ts";
 export type { FindRefusal } from "./find-match.ts";
 export { graphOf } from "./find-refs.ts";
 export { isFilled, kindOf, valueOf } from "./grid.ts";
+export { gridOf } from "./grid-rows.ts";
 export { MAX_BREAK } from "./groups.ts";
 export { projectWorkbook, type ReadContext, type ReadRefusal, type ReadResult } from "./project.ts";
 export { isCounted, regionsOf } from "./regions.ts";
