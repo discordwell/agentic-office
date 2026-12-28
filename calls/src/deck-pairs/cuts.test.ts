@@ -106,9 +106,28 @@ test("a line cut in three with a word changed by the other, or cut after a full 
   for (const [base, theirs, now, reads] of [
     [SWEPT, SWEPT.replace("needles", "sails"), [HEAD, "and the needles are", "kept dry by the door"], [HEAD, "and the sails are", "kept dry by the door"]],
     ["Fees rise. Costs fall.", "Fees rise. Costs fall soon.", ["Fees rise.", "Costs fall."], ["Fees rise.", "Costs fall soon."]],
+    [SWEPT, `${SWEPT}, says Sam`, [HEAD, `Also ${TAIL.slice(4)}`], [HEAD, `Also ${TAIL.slice(4)}, says Sam`]],
   ] as const) {
     const once = await joined(file(base, KEPT), file(theirs, KEPT), file(...now, KEPT));
     const twice = await joined(file(base, KEPT), file(theirs, KEPT), once.file);
     expect([await words(once.file), twice.changes]).toEqual([[...reads, KEPT], []]);
+  }
+});
+
+test("a new line of one hand stands under both halves of the line that the other cut", async () => {
+  const [cut, more] = [file(HEAD, TAIL, KEPT), file(SWEPT, "Ask Sam about the keys", KEPT)];
+  for (const [theirs, now] of [[cut, more], [more, cut]] as const) {
+    const both = await joined(file(SWEPT, KEPT), theirs, now);
+    expect([await words(both.file), both.clashes]).toEqual([[HEAD, TAIL, "Ask Sam about the keys", KEPT], []]);
+  }
+});
+
+test("a line made one with the next, and an empty line put in, are known again at a second join", async () => {
+  for (const [base, theirs, now, reads] of [
+    [["Owner: Ann", KEPT, SHUT], ["Owner: Sam", KEPT, SHUT], [`Owner: Ann ${KEPT}`, SHUT], [`Owner: Sam ${KEPT}`, SHUT]],
+    [[SHUT, KEPT, SWEPT], [SHUT, "", KEPT, SWEPT], [SHUT, SWEPT], [SHUT, "", SWEPT]],
+  ] as const) {
+    const once = await joined(file(...base), file(...theirs), file(...now));
+    expect([await words(once.file), (await joined(file(...base), file(...theirs), once.file)).changes]).toEqual([reads, []]);
   }
 });

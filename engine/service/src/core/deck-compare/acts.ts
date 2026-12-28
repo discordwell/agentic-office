@@ -6,7 +6,7 @@ import type { CommentAt } from "./comments.ts";
 import type { Ctx, PropDiff } from "./ctx.ts";
 import type { DeckDiff } from "./deck.ts";
 import { deckSaid, type GroundDiff } from "./ground.ts";
-import type { SlideModel } from "../pml/index.ts";
+import type { SlideModel, TextBody } from "../pml/index.ts";
 import { plainText } from "../pieces/text.ts";
 import { piecesIn, wordsIn, type PieceAt } from "./pair-pieces.ts";
 import type { PieceDiff, SheetDiff } from "./pieces.ts";
@@ -304,14 +304,35 @@ export function actsOf(d: DeckDiff): Acts {
   return acts;
 }
 
-/** The acts that are one edit: a line cut in two, or made of two, whose words would stand twice or nowhere with one of them alone. */
+/** So many letters tell a line that was carried to another box from one that reads like it. */
+const TELLS = 12;
+/**
+ * The acts that are one edit, whose words would stand twice or nowhere with one of them alone: a line cut in two, or made
+ * of two, and one carried from a box to another.
+ */
 export function actsTogether(d: DeckDiff, acts: Acts): (readonly Act[])[] {
-  const bodies = [...d.slides.flatMap((s) => [...s.sheet.pieces, ...(s.notes === null || typeof s.notes === "string" ? [] : [{ body: s.notes }])]), ...d.standing.flatMap((g) => g.sheet?.pieces ?? [])].flatMap((p) => p.body ?? []);
-  return bodies.flatMap((body) =>
+  const pieces = [...d.slides.flatMap((s) => s.sheet.pieces), ...d.standing.flatMap((g) => g.sheet?.pieces ?? [])];
+  const bodies = [...pieces.flatMap((p) => p.body ?? []), ...d.slides.flatMap((s) => (s.notes === null || typeof s.notes === "string" ? [] : [s.notes]))];
+  const [gone, came] = [new Map<string, (readonly [BodyDiff, Act])[]>(), new Map<string, (readonly [BodyDiff, Act])[]>()];
+  const put = (to: typeof gone, text: TextBody | null, n: number, body: BodyDiff, act: Act | undefined): void => {
+    const words = text?.paragraphs[n] === undefined ? "" : plainText(text.paragraphs[n]);
+    if (act !== undefined && words.replace(/[^\p{L}\p{N}]+/gu, "").length >= TELLS) to.set(words, [...(to.get(words) ?? []), [body, act]]);
+  };
+  for (const { body, a, b } of pieces) {
+    if (body === null) continue;
+    for (const n of body.gone) put(gone, a.piece.text, n, body, acts.of(body, `gone ${n}`));
+    for (const n of body.added) put(came, b.piece.text, n, body, acts.of(body, `added ${n}`));
+  }
+  const carried = [...gone].flatMap(([words, [from, ...others]]): Act[][] => {
+    const [to, ...more] = came.get(words) ?? [];
+    return from === undefined || to === undefined || others.length + more.length > 0 || from[0] === to[0] ? [] : [[from[1], to[1]]];
+  });
+  const cut = bodies.flatMap((body) =>
     body.cuts.flatMap((c) => {
       const pair = body.pairs.find((k) => k.a === c.a[0] && k.b === c.b[0]);
       const some = [pair === undefined ? undefined : acts.of(pair, "text"), ...c.a.slice(1).map((n) => acts.of(body, `gone ${n}`)), ...c.b.slice(1).map((n) => acts.of(body, `added ${n}`))].filter((x) => x !== undefined);
       return some.length > 1 ? [some] : [];
     }),
   );
+  return [...cut, ...carried];
 }

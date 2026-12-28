@@ -106,6 +106,11 @@ export function pairParagraphs(a: TextBody, b: TextBody, news: Said | null): { r
   for (const [i, j] of [...pairs]) {
     if (cut.has(i)) continue;
     const [x, y] = [olds[i]?.text ?? "", all[j]?.text ?? ""];
+    // The empty line that the other version put in is not one that lost its words.
+    if (news?.spaced === true && x.trim() !== "" && y.trim() === "") {
+      pairs.delete(i);
+      continue;
+    }
     if (x === y || similarity(bagOf(x), bagOf(y)) > 0.3) continue;
     // One like a line that the other version took out went as that did, and what stands in its place is new.
     if (goneThere.has(x)) {

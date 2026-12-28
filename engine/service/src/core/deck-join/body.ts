@@ -105,6 +105,9 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
   const order: { readonly behind: number; readonly theirs: number }[] = [];
   /** The paragraphs of a body that has none, as a cell nobody wrote in. */
   const first: string[] = [];
+  // A piece of a line that either cut is no line put in, though it reads like one.
+  const pieces = (d: BodyDiff | null): Set<number> => new Set((d?.cuts ?? []).flatMap((c) => c.b.slice(1)));
+  const [cutT, cutN] = [pieces(t), pieces(n)];
   /** Where a paragraph of theirs goes: behind the nearest one before it there that now has too. */
   const put = (theirsAt: number, xml: string): void => {
     let behind = -1;
@@ -112,7 +115,8 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
       const a = back.get(k);
       const to = a === undefined || cut.has(a) ? null : nowOf(a);
       if (a !== undefined && to !== null) {
-        behind = behindOwn(a, to, n);
+        // The rest of a line that theirs cut stands right behind it, before what now put in there.
+        behind = cutT.has(theirsAt) ? to : behindOwn(a, to, n);
         break;
       }
     }
@@ -256,9 +260,6 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     return baseOf.get(before) ?? -1;
   };
   const said = (x: BodyAt, k: number, baseOf: ReadonlyMap<number, number>): string => (wordsAt(x, k).trim() === "" ? `\u0000${lineBefore(k, baseOf)}` : wordsAt(x, k));
-  // A piece of a line that either cut is no line put in, though it reads like one.
-  const pieces = (d: BodyDiff | null): Set<number> => new Set((d?.cuts ?? []).flatMap((c) => c.b.slice(1)));
-  const [cutT, cutN] = [pieces(t), pieces(n)];
   const added = (n?.added ?? []).filter((k) => !ofNow.has(k) && !cutN.has(k)).map((k) => said(now, k, ownBehind));
   // What theirs moved and what it put in goes to its place in the order it has there.
   const placed: { readonly b: number; readonly set: () => void }[] = [];

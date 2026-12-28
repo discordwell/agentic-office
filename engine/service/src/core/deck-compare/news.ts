@@ -17,6 +17,8 @@ export interface Said {
   readonly cuts?: readonly { readonly whole: string; readonly pieces: readonly string[] }[];
   /** Of lines that read alike in one body, which ones the version took out, by `whichOf`. */
   readonly gone?: ReadonlySet<string>;
+  /** Whether it put in an empty line. */
+  readonly spaced?: boolean;
 }
 /** A line by its words and which one it is among those of its body that read so. */
 export const whichOf = (lines: readonly string[], n: number): string => `${lines.slice(0, n).filter((x) => x === lines[n]).length} ${lines[n] ?? ""}`;
@@ -44,7 +46,7 @@ export const bareBox = (side: SideCtx, { piece }: PieceAt): string => side.token
 /** `d`: from the deck both come from to the version. */
 export function newsOf(d: DeckDiff): News {
   const deck: DeckModel = d.ctx.b.s.deck;
-  const made = (): { readonly added: Set<string>; readonly was: Map<string, string>; readonly cuts: { readonly whole: string; readonly pieces: readonly string[] }[]; readonly gone: Set<string> } => ({ added: new Set(), was: new Map(), cuts: [], gone: new Set() });
+  const made = (): { readonly added: Set<string>; readonly was: Map<string, string>; readonly cuts: { readonly whole: string; readonly pieces: readonly string[] }[]; readonly gone: Set<string>; spaced: boolean } => ({ added: new Set(), was: new Map(), cuts: [], gone: new Set(), spaced: false });
   const on = new Map<SlideKey, NewsOnSlide>();
   const body = (lines: ReturnType<typeof made>, diff: BodyDiff | null, from: TextBody | null, to: TextBody | null): void => {
     if (diff === null) return;
@@ -52,7 +54,9 @@ export function newsOf(d: DeckDiff): News {
     const all = (from?.paragraphs ?? []).map(plainText);
     for (const n of diff.gone) lines.gone.add(whichOf(all, n));
     for (const { a, b } of diff.cuts) if (a.length === 1) lines.cuts.push({ whole: said(from, a[0] ?? 0), pieces: b.map((n) => said(to, n)) });
-    for (const n of diff.added) if (said(to, n).trim() !== "") lines.added.add(said(to, n));
+    for (const n of diff.added)
+      if (said(to, n).trim() === "") lines.spaced = true;
+      else lines.added.add(said(to, n));
     for (const k of diff.pairs) if (k.regions.length > 0 && said(from, k.a).trim() !== "" && said(to, k.b).trim() !== "") lines.was.set(said(to, k.b), said(from, k.a));
   };
   for (const s of d.slides) {

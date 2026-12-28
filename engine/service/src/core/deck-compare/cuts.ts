@@ -50,7 +50,8 @@ function areHalves(whole: string, first: string, second: string): boolean {
   return all.some((_, k) => isStill(all.slice(0, k), head) && isStill(all.slice(k), tail));
 }
 
-function piecesOf(wholes: readonly string[], pieces: readonly string[], became: ReadonlyMap<string, string> = new Map()): { readonly whole: number; readonly pieces: readonly number[] }[] {
+/** `became`: what lines of the older version read in the other one, which they may do here: a whole one, or a piece. */
+function piecesOf(wholes: readonly string[], pieces: readonly string[], became: ReadonlyMap<string, string>): { readonly whole: number; readonly pieces: readonly number[] }[] {
   const [less, more] = [new Map(moreOften(wholes, pieces)), moreOften(pieces, wholes)];
   const out: { whole: number; pieces: number[] }[] = [];
   if (less.size === 0 || more.size === 0) return out;
@@ -89,12 +90,13 @@ function piecesOf(wholes: readonly string[], pieces: readonly string[], became: 
   takeAll(
     there.flatMap((_, from) => {
       const runs: { text: string; from: number; to: number }[] = [];
-      let [said, count] = ["", 0];
+      let [said, other, count] = ["", "", 0];
       for (let to = from; isPiece(from) && isFree(to) && (there[to] !== "" || isSpaced) && count < PIECES; to++) {
         if (there[to] === "") continue;
-        said += letters(there[to] ?? "");
+        said += letters(pieces[to] ?? "");
+        other += letters(became.get(pieces[to] ?? "") ?? pieces[to] ?? "");
         count++;
-        const text = byLetters.get(said);
+        const text = byLetters.get(said) ?? byLetters.get(other);
         // Lines that the other version has as well are no pieces of another.
         if (count > 1 && text !== undefined && there.slice(from, to + 1).some((t) => more.has(t))) runs.push({ text, from, to: to + 1 });
       }
@@ -105,7 +107,10 @@ function piecesOf(wholes: readonly string[], pieces: readonly string[], became: 
   takeAll(
     there.flatMap((_, j) => {
       if (!isPiece(j) || !isPiece(j + 1) || !more.has(there[j] ?? "") || !more.has(there[j + 1] ?? "")) return [];
-      return [...less.keys()].filter((text) => isLess(text) && areHalves(wholes[reads.indexOf(text)] ?? "", pieces[j] ?? "", pieces[j + 1] ?? "")).map((text) => ({ text, from: j, to: j + 2 }));
+      return [...less.keys()].filter((text) => {
+        const whole = wholes[reads.indexOf(text)] ?? "";
+        return isLess(text) && [whole, became.get(whole)].some((x) => x !== undefined && areHalves(x, pieces[j] ?? "", pieces[j + 1] ?? ""));
+      }).map((text) => ({ text, from: j, to: j + 2 }));
     }),
   );
   return out;
@@ -126,6 +131,6 @@ export function cutsBetween(xs: readonly string[], ys: readonly string[], known:
   }
   const cuts = piecesOf(xs, ys, became).map((c): Cut => ({ a: [c.whole], b: c.pieces }));
   const [as, bs] = [new Set(cuts.flatMap((c) => c.a)), new Set(cuts.flatMap((c) => c.b))];
-  const joins = piecesOf(ys, xs).map((c): Cut => ({ a: c.pieces, b: [c.whole] }));
+  const joins = piecesOf(ys, xs, became).map((c): Cut => ({ a: c.pieces, b: [c.whole] }));
   return [...cuts, ...joins.filter((c) => !c.a.some((i) => as.has(i)) && !c.b.some((j) => bs.has(j)))];
 }
