@@ -11,9 +11,10 @@ import {
   relationshipsOf,
   sectionProps,
   setupOf,
+  viewOf,
 } from "@agentic-office/service/core";
 import type { Layout } from "./layout.ts";
-import type { Facts, Refusal, Section } from "./types.ts";
+import type { Facts, Head, Refusal, Section } from "./types.ts";
 
 const SIGNED = /\/digital-signature\/origin$/u;
 const OTHER_FORMATS: ReadonlySet<PackageRefusal["reason"]> = new Set([
@@ -42,13 +43,31 @@ export const isSigned = (doc: OpenDocument): boolean => relationshipsOf(doc, nul
 
 const points = (twips: number): number => twips / 20;
 
+/** The headers and footers each section shows, by its place from 1. */
+function headsOf({ doc, lines }: Layout): Map<number, Head[]> {
+  const out = new Map<number, Head[]>();
+  for (const s of viewOf(doc).stories)
+    for (const { section, pages, linked } of s.shows ?? []) {
+      const head: Head = {
+        head: s.scope.startsWith("hdr") ? "header" : "footer",
+        pages: pages === "first" || pages === "even" ? pages : "all",
+        lines: lines.flatMap((l) => (l.scope === s.scope ? [l.line] : [])),
+        own: !linked,
+      };
+      out.set(section, [...(out.get(section) ?? []), head]);
+    }
+  return out;
+}
+
 /** Each section's pages. The line that ends one shows the break its paragraph holds. */
-function sectionsOf({ doc, lines }: Layout): Section[] {
+export function sectionsOf(layout: Layout): Section[] {
+  const { doc, lines } = layout;
   const n = namedPart(doc, mainDocumentPart(doc));
   if (n === null) return [];
   const breaks = new Map(lines.flatMap((l) => (l.kind === "section_mark" && l.scope === "body" ? [[l.el, l.line] as const] : [])));
-  return sectionProps(n).map((sect): Section => {
-    const { width, height, margins: m, columns, start } = setupOf(n, sect);
+  const heads = headsOf(layout);
+  return sectionProps(n).map((sect, k): Section => {
+    const { width, height, margins: m, columns, start, numbersFrom } = setupOf(n, sect);
     let para = n.t.parent[sect] ?? -1;
     while (para >= 0 && n.name[para] !== "w:p") para = n.t.parent[para] ?? -1;
     return {
@@ -58,6 +77,8 @@ function sectionsOf({ doc, lines }: Layout): Section[] {
       height: points(height),
       margins: { top: points(m.top), right: points(m.right), bottom: points(m.bottom), left: points(m.left) },
       columns,
+      numbersFrom,
+      heads: heads.get(k + 1) ?? [],
     };
   });
 }

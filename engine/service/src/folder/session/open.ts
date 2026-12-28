@@ -36,6 +36,8 @@ export interface OpenedFolderSession extends FolderSession {
   reports(): readonly SaveReport[];
   /** The pending changes the ↳ lines under a document's line list, in their order. */
   pendingUnder(anchor: AnchorId): readonly PendingChange[];
+  /** Those the body's end lists, under no block: of the last section's page. */
+  pendingAtEnd(): readonly PendingChange[];
 }
 
 const OTHER_FORMATS = /\.(xlsx|pptx|pdf)$/iu;
@@ -164,6 +166,7 @@ export async function openFolderSession(
         const block = base.blocks.get(anchor)?.block;
         return block === undefined ? [] : listedUnder(base)(block);
       }),
+    pendingAtEnd: () => st.docs.flatMap(({ base }) => base.end ?? []),
     text: (_result, budget) => {
       const [first = "", ...rest] = st.last
         .map((f) => renderSave(f, budget))

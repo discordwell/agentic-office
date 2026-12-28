@@ -7,6 +7,8 @@ import type { Decided, Written } from "./edits.ts";
 import { idOf, type Laid, type Layout } from "./layout.ts";
 import { drawnOtherwise } from "./objects/drawn.ts";
 import { movedLines } from "./objects/moved.ts";
+import { pageEdits, pagesChanged } from "./objects/pages.ts";
+import type { Wrote } from "./objects/write.ts";
 import { newRevisions, sameMarkup } from "./revisions.ts";
 import type { Change } from "./types.ts";
 
@@ -23,8 +25,8 @@ export interface Saved {
   readonly contents: readonly Laid[];
   readonly said: readonly ChangeLine[];
   readonly written: Written;
-  /** The blocks that typed edits made or changed, each with its edit. */
-  readonly typed: ReadonlyMap<AnchorId, number>;
+  /** What the typed edits made or changed, each with its edit. */
+  readonly typed: Pick<Wrote, "by" | "pages">;
   /** The edits are tracked. */
   readonly tracked: boolean;
   readonly author: string;
@@ -44,6 +46,8 @@ function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
 export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, typed, tracked, author }: Saved): {
   readonly changes: readonly Change[];
   readonly made: ReadonlySet<number>;
+  /** Each line of the file given back that the file given had, by its line there. */
+  readonly was: ReadonlyMap<Laid, Laid>;
 } {
   // A line of the file given stands in the new one where its block does, unless that is now part of another's line.
   const was = new Map<Laid, Laid>();
@@ -82,12 +86,21 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   // A link's new address changes neither the words nor the look that a receipt compares.
   for (const c of said) if (c.k === "op" && c.anchor !== null) touch(lineNow(c.anchor), false, c.at);
   for (const l of [...contents, ...moved]) touch(l, true, undefined);
-  const drawn = new Map([...was].flatMap(([now, old]) => {
-    const what = drawnOtherwise(before, old, after, now);
-    return what === null ? [] : [[now, what] as const];
+  // Which sections show a header, and whose a section shows, stands on their lines, and no receipt names them for it.
+  for (const [now, old] of was)
+    if (old.text !== now.text && (now.part === "header" || now.part === "footer" || now.kind === "section_mark")) touch(now, true, undefined);
+  const paged = pagesChanged(before, after, was);
+  const beside = new Map([...was].flatMap(([now, old]) => {
+    const what = [drawnOtherwise(before, old, after, now), paged.get(now) ?? null].filter((x) => x !== null);
+    return what.length === 0 ? [] : [[now, what.join(" · ")] as const];
   }));
-  for (const l of drawn.keys()) touch(l, false, undefined);
-  const byTyped = new Map([...typed].flatMap(([a, edit]) => {
+  for (const [l, what] of paged) if (!beside.has(l)) beside.set(l, what);
+  for (const l of beside.keys()) touch(l, false, undefined);
+  /** Whether the line changed in nothing but the page of the section it ends. */
+  const pageAlone = (l: Laid, old: Laid | undefined): boolean =>
+    paged.has(l) && old !== undefined && beside.get(l) === paged.get(l) && (l.kind === "section_mark" || old.text === l.text);
+  const byPage = pageEdits(after, typed.pages, lineNow);
+  const byTyped = new Map([...typed.by].flatMap(([a, edit]) => {
     const l = lineNow(a);
     return l === undefined ? [] : [[l, edit] as const];
   }));
@@ -111,25 +124,25 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       // A new note's line is written with the line its mark is on, which is all the save says of it.
       const note = old === undefined ? written.editNew(l.text) : undefined;
       const put = moved.has(l) ? written.editNew(l.text) : undefined;
-      const edit = put ?? (old === undefined ? undefined : written.named.get(old)) ?? byTyped.get(l) ?? at ?? note;
+      const edit = put ?? (old === undefined ? undefined : written.named.get(old)) ?? byTyped.get(l) ?? byPage.get(l) ?? at ?? note;
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
-      const still = !moved.has(l) && !drawn.has(l) && old !== undefined && now !== null && old.text === l.text && !revisions.has(l) && sameMarkup(before, old, after, l);
+      const still = !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && old.text === l.text && !revisions.has(l) && sameMarkup(before, old, after, l);
       const own =
         t === undefined || still || decisions.some((d) => edit === undefined || edit === d.edit)
           ? []
           : [
               made({
-                kind: isGone ? "removed" : old === undefined ? "added" : moved.has(l) ? "moved" : t.words && old.text !== l.text ? "text" : "format",
+                kind: isGone ? "removed" : old === undefined ? "added" : moved.has(l) ? "moved" : pageAlone(l, old) ? "page" : t.words && old.text !== l.text ? "text" : "format",
                 ...place,
                 revisions: revisions.get(l) ?? [],
-                ...(drawn.has(l) ? { what: drawn.get(l) ?? "" } : {}),
+                ...(beside.has(l) ? { what: beside.get(l) ?? "" } : {}),
                 ...(edit === undefined ? { followed: true as const } : { edit }),
               }),
             ];
       return [...own, ...Map.groupBy(decisions, (d) => d.edit).values().map((of) => decision(of, place, made))];
     });
   const took = [...moved].flatMap((l) => written.named.get(was.get(l) as Laid) ?? []);
-  return { changes: all, made: new Set([...all.flatMap((c) => c.edit ?? []), ...typed.values(), ...took]) };
+  return { changes: all, made: new Set([...all.flatMap((c) => c.edit ?? []), ...typed.by.values(), ...typed.pages.values(), ...took]), was };
 }
 
 /** What one edit decides on a line. */

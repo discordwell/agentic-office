@@ -2,7 +2,7 @@
 // edit changed, all plain data.
 
 import type { RevisionKind } from "@agentic-office/contracts";
-import type { ObjectEdit, Picture } from "./objects/types.ts";
+import type { Head, ObjectEdit, Picture } from "./objects/types.ts";
 
 export type * from "./objects/types.ts";
 
@@ -49,6 +49,9 @@ export interface Section {
   readonly height: number;
   readonly margins: { readonly top: number; readonly right: number; readonly bottom: number; readonly left: number };
   readonly columns: number;
+  /** The number its first page shows; null where its numbers go on from the section before's. */
+  readonly numbersFrom: number | null;
+  readonly heads: readonly Head[];
 }
 
 export interface Facts {
@@ -112,10 +115,11 @@ export interface Change {
   /** For a tracked change what `accept` and `reject` take, in a later call on the file given back. */
   readonly id: string;
   /**
-   * "format": the line shows the same words, and their look, where a link leads or a picture changed. "moved": it stands
+   * "page": the section that the line ends has another page, which `what` says; the last section ends with the body's
+   * last line. "format": the line shows the same words, and their look, where a link leads or a picture changed. "moved": it stands
    * elsewhere; a tracked move is one line "removed" and one "added", by one id, as Word shows both.
    */
-  readonly kind: "text" | "added" | "removed" | "moved" | "format" | "accepted" | "rejected";
+  readonly kind: "text" | "added" | "removed" | "moved" | "page" | "format" | "accepted" | "rejected";
   readonly part: Part;
   /** The line in the file given back; for a removed one, in the file given. */
   readonly line: string;
@@ -129,7 +133,7 @@ export interface Change {
    * lines, and those of a whole table on the table's own line as on its rows.
    */
   readonly revisions: readonly number[];
-  /** What of the line's pictures changed, which its words do not show, as "picture 200 × 100 pt → 300 × 150 pt". */
+  /** What changed that the line's words do not show, as "picture 200 × 100 pt → 300 × 150 pt". */
   readonly what?: string;
   /** The edit that asked for it, by its place in `edits`, from 0. */
   readonly edit?: number;

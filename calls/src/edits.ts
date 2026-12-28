@@ -67,7 +67,8 @@ function askedBy(edit: unknown): Asked | null {
 }
 
 /** `files`: the folder as laid out. An edit that cannot be read is refused and leaves the others as they are. */
-export function written(files: readonly FolderFile[], { lines }: Layout, edits: readonly (readonly [number, unknown])[]): Written {
+export function written(files: readonly FolderFile[], layout: Layout, edits: readonly (readonly [number, unknown])[]): Written {
+  const { lines } = layout;
   const refused: Refusal[] = [];
   const byName = new Map(lines.map((l) => [l.line as string, l] as const));
   const changes = new Map(lines.flatMap((line) => line.pending.map((p, nth) => [p.id, { line, nth }] as const)));
@@ -125,7 +126,7 @@ export function written(files: readonly FolderFile[], { lines }: Layout, edits: 
     const into = l.kind === "table" && isRow(texts[0] ?? "") ? at(l).next : at(l).last;
     into.push(...texts.map((text) => ({ edit, text })));
   });
-  return laidOut(files, lines, on, decided, goneBy, refused);
+  return laidOut(files, layout, on, decided, goneBy, refused);
 }
 
 export const betweenRows = (l: Laid): string =>
@@ -144,7 +145,7 @@ export const endsTable = (lines: readonly Laid[], row: Laid): boolean =>
 
 function laidOut(
   files: readonly FolderFile[],
-  lines: readonly Laid[],
+  { lines, end }: Layout,
   on: ReadonlyMap<Laid, OnLine>,
   decided: readonly Decided[],
   goneBy: ReadonlyMap<Laid, number>,
@@ -185,10 +186,18 @@ function laidOut(
       const end = mine.findLast((x) => within(x, l)) ?? l;
       last.set(end, [...news, ...(last.get(end) ?? [])]);
     }
+    /** A tracked change's line under `l`, its `nth`, turned where an edit decides it. */
+    const turned = (text: string, l: Laid | undefined, nth: number): { readonly text: string; readonly edit?: number } | null => {
+      const d = PENDING.test(text) ? kept.find((x) => x.line === l && x.nth === nth) : undefined;
+      return d === undefined ? null : { text: text.replace(PENDING, `$1${d.choice} `), edit: d.edit };
+    };
+    let paged = (end?.from ?? 0) - 1;
     for (let k = 0; k < base.length; k++) {
       const l = starts.get(k);
       if (l === undefined) {
-        out.push({ text: base[k] ?? "" });
+        const text = base[k] ?? "";
+        if (PENDING.test(text)) paged++;
+        out.push(turned(text, end?.line, paged) ?? { text });
         continue;
       }
       const own = on.get(l)?.own;
@@ -199,8 +208,8 @@ function laidOut(
         let nth = -1;
         for (const text of shown) {
           if (PENDING.test(text)) nth++;
-          const d = PENDING.test(text) ? kept.find((x) => x.line === l && x.nth === nth) : undefined;
-          if (d !== undefined) out.push({ text: text.replace(PENDING, `$1${d.choice} `), edit: d.edit });
+          const decision = turned(text, l, nth);
+          if (decision !== null) out.push(decision);
           else out.push({ text, ...(own === undefined || UNDER.test(text) ? {} : { edit: own.edit }) });
         }
       }

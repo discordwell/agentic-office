@@ -11,7 +11,7 @@ import { layoutOf, type Laid, type Layout } from "./layout.ts";
 import { notesOf, type Report, type Told } from "./notes.ts";
 import { isObject, objectsAsked, type Asked as AskedObject } from "./objects/asked.ts";
 import { objectNotes } from "./objects/notes.ts";
-import { placesAfter } from "./objects/place.ts";
+import { placesOf } from "./objects/place.ts";
 import { writeObjects } from "./objects/write.ts";
 import { faultSaid, problemSaid } from "./said.ts";
 import { openSession, PartNotRead, READING, type Session, type Writing } from "./session.ts";
@@ -188,7 +188,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, { texts, written: 
   const save = texts.length === 0 ? NO_TEXTS : await textsSaved({ s, before }, asked);
   if (!save.ok) return save;
   const { report } = save;
-  const typed = await writeObjects(s, before, objects, placesAfter(before, texts, asked, report.lines, save.receipts), CALL);
+  const typed = await writeObjects(s, before, objects, placesOf(before, texts, asked, report.lines, save.receipts), writing, CALL);
   if (!typed.ok) return typed;
   if (!(await closed(s))) return { ok: false, refused: [] };
   const bytes = s.bytes();
@@ -207,7 +207,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, { texts, written: 
     const e = entries.get(a);
     return e === undefined ? undefined : after.lineAt(e.scope, e.path);
   };
-  const { changes, made } = changesOf({
+  const { changes, made, was } = changesOf({
     before,
     after,
     entries,
@@ -216,14 +216,14 @@ async function saved(file: Uint8Array, { s, before }: Opened, { texts, written: 
     contents: (contents?.wrote ?? []).flatMap((e) => after.lineAt(e.scope, e.path) ?? []),
     said: report.lines,
     written: asked,
-    typed: typed.by,
+    typed,
     tracked: writing.tracked,
     author: writing.author,
   });
   const notes = [
     ...notesOf({ report, base, wrote, before, written: asked, lineNow }),
     ...untrackedNotes(report.lines, before, after, lineNow),
-    ...objectNotes(objects, typed.by, before, after, lineNow, writing.tracked),
+    ...objectNotes(objects, typed.by, before, after, lineNow, was, writing.tracked),
   ];
   return { ok: true, made: { file: last, changes, made, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])] } };
 }

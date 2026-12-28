@@ -25,6 +25,8 @@ export interface Laid extends Omit<Line, "pictures"> {
 export interface Layout {
   readonly doc: OpenDocument;
   readonly lines: readonly Laid[];
+  /** The body's last line, which the last section ends with, and where among its pending changes those of its page start. */
+  readonly end: { readonly line: Laid; readonly from: number } | null;
   /** The line of the block at a place, or of the nearest block round it that has one. */
   lineAt(scope: StoryScope, path: BlockPath): Laid | undefined;
   /** The name of the block at a place. */
@@ -149,7 +151,12 @@ export function layoutOf(s: Session, doc: OpenDocument, map: AnchorMap): Layout 
     });
   }
   const paras = parasOf(view, lines);
-  const all = lines.map((l): Laid => ({ ...l, para: paras.get(l.line) ?? null }));
+  const body = lines.filter((l) => l.scope === "body");
+  const last = body.findLast((l) => l.path.length === 1) ?? body.at(-1);
+  // The page of the last section has no line of its own, so what is pending in it is on the line it ends with.
+  const paged = s.folder.pendingAtEnd().map((p) => pendingOf(p, revisions));
+  const all = lines.map((l): Laid => ({ ...l, para: paras.get(l.line) ?? null, ...(l === last ? { pending: [...l.pending, ...paged] } : {}) }));
+  const end = all[last === undefined ? -1 : lines.indexOf(last)];
   const byPlace = new Map(all.map((l) => [placeOf(l.scope, l.path), l] as const));
   const lineAt: Layout["lineAt"] = (scope, path) => {
     for (let k = path.length; k > 0; k--) {
@@ -162,6 +169,7 @@ export function layoutOf(s: Session, doc: OpenDocument, map: AnchorMap): Layout 
   return {
     doc,
     lines: all,
+    end: end === undefined ? null : { line: end, from: end.pending.length - paged.length },
     lineAt,
     anchorAt: (scope, path) => anchors.get(placeOf(scope, path)),
     lineOf: (anchor) => {

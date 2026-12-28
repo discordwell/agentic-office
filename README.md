@@ -247,6 +247,23 @@ wider than the text column. Of a picture the file has, `width`, `height`, `file`
 side of its size follows the other, and another file takes the same frame, whole. To move a picture, take its line out
 with `remove` and put its text in after another line.
 
+`facts.sections` says of each section its paper, margins, columns and page numbers, and which headers and footers its
+pages show. An edit names a section by its place, from 1:
+
+```js
+await change(file, [
+  { head: "footer", text: "[centered] Page ⟦field PAGE⟧ of ⟦field NUMPAGES⟧" },
+  { head: "header", pages: "first", text: "Harbour office" },
+  { section: 1, page: { paper: "A4", margins: { left: 60, right: 60 } } },
+  { before: line, section: { orientation: "landscape" } },
+], { author: "Ann Teal" });
+```
+
+`head` makes a header or footer where the pages show none of their own, for the whole file, for its first or its even
+pages (`pages`), or for one section (`section`); what every other page shows stays. One that is there has its lines among
+the file's, and is changed as they are. `before` starts a new section at a line, with the page given. A table or picture
+that is wider than its page's text afterwards keeps its width, and a note, `too_wide`, names its line.
+
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
 beside its edits, such as keeping a caption on the page of its table. A file that is no Word document answers with the

@@ -40,6 +40,11 @@ export interface FolderSwitches {
    * Absent: a save sets those by its own rules.
    */
   readonly onlyAsked?: true;
+  /**
+   * The folder is read by a program that names every line: a header or footer that takes no edit, as a letterhead, has
+   * its lines with their names all the same.
+   */
+  readonly everyLine?: true;
   /** The form README.md is asked for in (guide.ts). Absent: all its lines. */
   readonly guide?: GuideForm;
 }

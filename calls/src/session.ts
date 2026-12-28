@@ -190,6 +190,7 @@ export async function openSession(bytes: Uint8Array, writing: Writing): Promise<
   const folder = await openFolderSession(doc, store, {
     ...SWITCHES,
     fileChars: Number.POSITIVE_INFINITY,
+    everyLine: true,
     ...(writing.onlyAsked ? { onlyAsked: true as const } : {}),
   });
   return {
