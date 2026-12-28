@@ -28,7 +28,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     base: B.doc,
     theirs: T.doc,
     now: N.doc,
-    parts: partsOf(B, pairs, pairsOf(B, N), chosen),
+    parts: partsOf(B, pairs, pairsOf(B, N), chosen, did.changes),
     prefer,
     stamp: tracked ? { author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") } : null,
     habit: did.habit,
@@ -52,7 +52,8 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
 }
 
 /** The lines of each part of `base` with what they are in the other two. */
-function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null): PartKin[] {
+function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, changes: readonly WordChange[]): PartKin[] {
+  const [gone, came] = [new Set(changes.map((c) => c.oldLine)), new Set(changes.map((c) => c.line))];
   const own = new Set(B.lines);
   const scopes = new Map<Laid["scope"], Laid[]>();
   for (const l of B.lines) scopes.set(l.scope, [...(scopes.get(l.scope) ?? []), l]);
@@ -83,6 +84,10 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null): P
       theirs: elements(theirs, t),
       now: elements(now, n),
       lines: { base: new Set(lines.map((l) => l.el)), theirs: all(theirs, t), now: all(now, n) },
+      touched: {
+        base: new Set(lines.flatMap((l) => (gone.has(l.line) ? [l.el] : []))),
+        theirs: new Set([...theirs.units.keys()].flatMap((l) => (l.scope === t && !own.has(l) && came.has(l.line) ? [l.el] : []))),
+      },
       only: chosen === null ? null : onlyIn(chosen, scope, t),
     };
     return [kin];

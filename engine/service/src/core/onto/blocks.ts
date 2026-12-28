@@ -91,6 +91,12 @@ export interface Kin {
   readonly theirs: ReadonlyMap<number, number>;
   readonly now: ReadonlyMap<number, number>;
   readonly lines: { readonly base: ReadonlySet<number>; readonly theirs: ReadonlySet<number>; readonly now: ReadonlySet<number> };
+  readonly touched: Touched;
+}
+/** The lines that `theirs` changed, by their elements: any other is passed over. */
+export interface Touched {
+  readonly base: ReadonlySet<number>;
+  readonly theirs: ReadonlySet<number>;
 }
 /** The changes asked for: the elements of the lines they are on, and the revisions they are; null for all. */
 export interface Only {
@@ -129,6 +135,8 @@ export class Blocks {
   /** Paragraphs in which both sides put words in at one place. */
   readonly beside: Met[] = [];
   readonly splices: XmlSplice[] = [];
+  /** Blocks came, went or moved, or words that a bookmark names changed: a reference can show another number or text. */
+  renumbers = false;
   readonly #b: Side;
   readonly #t: Side;
   readonly #n: Side;
@@ -191,7 +199,7 @@ export class Blocks {
   /** One container in all three: its blocks made one. `whole`: all that differs in it is asked for. */
   container(cb: number, ct: number, cn: number, whole: boolean, pairs?: { readonly theirs: Map<number, number>; readonly now: Map<number, number> }): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    if (quiet(b.source(cb)) === quiet(t.source(ct))) return;
+    if (b.source(cb) === t.source(ct)) return;
     const kids = (s: Side, c: number): number[] => children(s.n, c).filter((k) => BLOCKS.has(s.n.name[k] ?? ""));
     const [B, T, N] = [kids(b, cb), kids(t, ct), kids(n, cn)];
     const toT = pairs?.theirs ?? this.#paired(b, B, t, T, this.#kin.theirs, this.#kin.lines.theirs);
@@ -216,7 +224,7 @@ export class Blocks {
     const [atB, atT, atN] = [place(B), place(T), place(N)];
     const order = (to: ReadonlyMap<number, number>, at: ReadonlyMap<number, number>): Set<number> => {
       const all = [...to].map(([x, y]) => [atB.get(x) ?? 0, at.get(y) ?? 0] as const).sort((p, q) => p[0] - q[0]);
-      return new Set(heaviest(all, ([i]) => 5 + this.#words(b, B[i] as number).length).map(([i]) => B[i] as number));
+      return new Set(heaviest(all, ([i]) => (b.n.t.start[b.n.t.pair[B[i] as number] ?? 0] ?? 0) - (b.n.t.start[B[i] as number] ?? 0)).map(([i]) => B[i] as number));
     };
     const [stayT, stayN] = [order(toT, atT), order(toN, atN)];
     const after = new Map<number | null, string[]>();
@@ -253,6 +261,7 @@ export class Blocks {
       after.set(at, [...(after.get(at) ?? []), xml]);
     }
     this.#keepLast(cn, N, gone, after);
+    if (gone.size + after.size > 0) this.renumbers = true;
     for (const z of gone) this.#out(z);
     for (const [z, xml] of after) {
       const at = z === null ? this.#start(cn, N) : elementRange(n.n.t, z).to;
@@ -351,9 +360,11 @@ export class Blocks {
   /** One block that all three have. */
   #node(x: number, y: number, z: number, outer: boolean): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    if (quiet(b.source(x)) === quiet(t.source(y))) return;
-    const whole = this.#asked(x, y, outer);
     const name = n.n.name[z];
+    const { touched, lines } = this.#kin;
+    if (name !== "w:tbl" && name !== "w:sdt" && lines.base.has(x) && !touched.base.has(x) && !touched.theirs.has(y)) return;
+    if (b.source(x) === t.source(y)) return;
+    const whole = this.#asked(x, y, outer);
     if (name === "w:p") return this.#paragraph(x, y, z, whole);
     if (name === "w:sdt") {
       const content = (s: Side, el: number): number => child(s.n, el, "w:sdtContent");
@@ -380,7 +391,9 @@ export class Blocks {
     if (m.beside) this.beside.push(met);
     const old = n.source(z);
     const xml = whole ? this.#sectioned(x, y, z, m.xml ?? old) : (m.xml ?? old);
-    if (xml !== old) this.splices.push({ ...elementRange(n.n.t, z), text: xml });
+    if (xml === old) return;
+    if (old.includes("<w:bookmarkStart") || /<w:(?:numPr|pStyle)\b/u.test(xml)) this.renumbers = true;
+    this.splices.push({ ...elementRange(n.n.t, z), text: xml });
   }
 
   /** An element whose three versions differ whole or not at all. */

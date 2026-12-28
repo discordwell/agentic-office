@@ -149,6 +149,23 @@ class Pairing {
   /** Lines of one container in both files, in their order. */
   within(xs: readonly Item[], ys: readonly Item[]): void {
     const [a, b] = [xs.filter(this.#freeA), ys.filter(this.#freeB)];
+    // Most of two files is the same: what both begin and end with is paired as it stands.
+    if (this.#known.size === 0) {
+      let [head, tail] = [0, 0];
+      const same = (x: Item | undefined, y: Item | undefined): boolean =>
+        x !== undefined && y !== undefined && x.markup !== "" && x.markup === y.markup && x.words === y.words && x.id === y.id && this.#fits(x, y);
+      while (same(a[head], b[head])) head++;
+      while (tail < Math.min(a.length, b.length) - head && same(a.at(-1 - tail), b.at(-1 - tail))) tail++;
+      // One line more on each side of what is left, so that a line that reads alike is told by where it stands.
+      for (let k = 0; k < head - 1; k++) this.pair(a[k] as Item, b[k] as Item);
+      for (let k = 0; k < tail - 1; k++) this.pair(a.at(-1 - k) as Item, b.at(-1 - k) as Item);
+      a.splice(0, Math.max(0, head - 1));
+      b.splice(0, Math.max(0, head - 1));
+      if (tail > 1) {
+        a.splice(1 - tail);
+        b.splice(1 - tail);
+      }
+    }
     const there = new Set(b);
     const found = new Map<Item, Item>();
     for (const x of a) {
@@ -169,7 +186,7 @@ class Pairing {
     // An id alone tells a line whose words changed: but a program can give one to another line.
     by((x) => x.id, (x, y) => this.#alike(x, y) >= ALIKE / 2 || x.words === "" || y.words === "");
     const pairs = [...found].map(([x, y]) => [x.at, y.at] as const).sort((p, q) => p[0] - q[0]);
-    const chain = heaviest(pairs, ([i]) => (this.#known.has(i) ? KNOWN : 0) + LINE + this.#bag(this.#a[i] as Item).size);
+    const chain = heaviest(pairs, ([i]) => (this.#known.has(i) ? KNOWN : 0) + LINE + (this.#a[i] as Item).words.length);
     for (const [i, j] of chain) this.pair(this.#a[i] as Item, this.#b[j] as Item);
     const kept = new Set(chain.map(([i]) => i));
     const away = [...found].filter(([x]) => !kept.has(x.at));
@@ -208,7 +225,7 @@ class Pairing {
     // Lines like which there is no other between the same two.
     const alone = this.#alone(xs, ys, readsAlone);
     if (alone.length > 0) {
-      const chain = heaviest(alone.map(([x, y]) => [x.at, y.at] as const).sort((p, q) => p[0] - q[0]), ([k]) => LINE + this.#bag(this.#a[k] as Item).size);
+      const chain = heaviest(alone.map(([x, y]) => [x.at, y.at] as const).sort((p, q) => p[0] - q[0]), ([k]) => LINE + (this.#a[k] as Item).words.length);
       let [i, j] = [0, 0];
       for (const [p, q] of [...chain, [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY] as const]) {
         const [toA, toB] = [xs.findIndex((x) => x.at >= p), ys.findIndex((y) => y.at >= q)];

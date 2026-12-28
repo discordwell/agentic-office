@@ -14,8 +14,9 @@ interface Rev {
   readonly words: string;
 }
 
+const holdsRevisions = (n: Named): boolean => /<w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|numberingChange|\w+Change)\b/u.test(n.t.source);
 function revsIn(layout: Layout): Rev[] {
-  return [...storiesOf(layout.doc).values()].flatMap((n) =>
+  return [...storiesOf(layout.doc).values()].filter(holdsRevisions).flatMap((n) =>
     n.name.flatMap((name, i) => {
       const id = idAt(n, i);
       return id === "" ? [] : [{ id, kind: name, author: attr(n, i, "w", "author") ?? "", who: [name, attr(n, i, "w", "author"), attr(n, i, "w", "date")].join("\u0000"), words: textIn(n, i) }];
@@ -28,6 +29,9 @@ function textIn(n: Named, el: number): string {
   for (let i = el + 1; i < last; i++) if (n.name[i] === "w:t" || n.name[i] === "w:delText") out += textContent(n.t, i);
   return out;
 }
+
+/** The ids of a file's revisions that were not there before. */
+export const freshIn = (layout: Layout, there: ReadonlySet<string>): Set<string> => new Set(revsIn(layout).flatMap((r) => (there.has(r.id) ? [] : r.id)));
 
 export interface Kept {
   /** The newer file's ids of the revisions that were pending in the older one. */

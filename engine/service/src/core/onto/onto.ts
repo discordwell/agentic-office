@@ -82,8 +82,10 @@ function notesOf(ask: OntoAsk, docs: { base: WDoc; theirs: WDoc; now: WDoc }, si
 
 /** The list of `now` that each of `theirs` is: the one most of its lines are in there, or one defined alike. */
 function listsOf(ask: OntoAsk, docs: { base: WDoc; theirs: WDoc; now: WDoc }): (numId: number) => number | null {
-  const votes = new Map<number, Map<number, number>>();
-  for (const p of ask.parts) {
+  let votes: Map<number, Map<number, number>> | null = null;
+  const counted = (): Map<number, Map<number, number>> => {
+    const votes = new Map<number, Map<number, number>>();
+    for (const p of ask.parts) {
     const [T, N] = [parasOf(docs.theirs, p.scope.theirs), parasOf(docs.now, p.scope.now)];
     for (const [b, t] of p.theirs) {
       const [x, y] = [T.get(t)?.numPr?.numId, N.get(p.now.get(b) ?? -1)?.numPr?.numId];
@@ -91,7 +93,9 @@ function listsOf(ask: OntoAsk, docs: { base: WDoc; theirs: WDoc; now: WDoc }): (
       const by = votes.get(x) ?? new Map<number, number>();
       votes.set(x, by.set(y, (by.get(y) ?? 0) + 1));
     }
-  }
+    }
+    return votes;
+  };
   const definition = (doc: OpenDocument, id: number): string | null => {
     const n = namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), "numbering"));
     if (n === null) return null;
@@ -102,6 +106,7 @@ function listsOf(ask: OntoAsk, docs: { base: WDoc; theirs: WDoc; now: WDoc }): (
     return num === undefined || def === undefined ? null : `${elementText(n, num)}${elementText(n, def)}`;
   };
   return (id) => {
+    votes ??= counted();
     const best = [...(votes.get(id) ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0];
     if (best !== undefined) return best;
     const own = definition(ask.theirs, id);
@@ -134,6 +139,7 @@ export function putOnto(ask: OntoAsk): Onto {
   const splices = new Map<PartName, XmlSplice[]>();
   const clashes: PlacedMet[] = [];
   const beside: PlacedMet[] = [];
+  let renumbers = false;
   for (const part of ask.parts) {
     const [b, t, n] = [storyOf(docs.base, part.scope.base), storyOf(docs.theirs, part.scope.theirs), storyOf(docs.now, part.scope.now)];
     if (b === undefined || t === undefined || n === undefined) continue;
@@ -158,6 +164,7 @@ export function putOnto(ask: OntoAsk): Onto {
         if (now !== null) blocks.splices.push({ ...elementRange(n.named.t, z), text: now });
       }
     }
+    if (blocks.renumbers) renumbers = true;
     splices.set(n.part, blocks.splices);
     clashes.push(...blocks.clashes.map((m) => ({ ...m, part })));
     beside.push(...blocks.beside.map((m) => ({ ...m, part })));
@@ -167,7 +174,7 @@ export function putOnto(ask: OntoAsk): Onto {
   if ([...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, beside };
   const doc = carry.finish(splices);
   if (typeof doc === "string") return { ok: false, why: doc };
-  return { ok: true, doc: recounted(ask, doc), clashes, beside };
+  return { ok: true, doc: renumbers ? recounted(ask, doc) : doc, clashes, beside };
 }
 
 /** The file with each reference and caption that shows a number which is another one now brought up to it. */

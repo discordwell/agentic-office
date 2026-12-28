@@ -5,15 +5,15 @@ import { keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, type Turn }
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
 import { openedFile } from "../file.ts";
 import type { Laid, Layout } from "../layout.ts";
-import { idsIn, newRevisions, storiesOf } from "../revisions.ts";
+import { newRevisions } from "../revisions.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, WordChange, WordCompared } from "../types.ts";
 import { among, changesBeside, styleTurns, type StyleTurns } from "./beside.ts";
 import { byHand, habitsOf, NO_HABITS, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
 import { numbersBetween } from "./numbers.ts";
-import { deciderOf, revisionsKept, wordsWith } from "./pending.ts";
-import { lookOf, unitsOf, type Unit, type UnitLook } from "./units.ts";
+import { deciderOf, freshIn, revisionsKept, wordsWith } from "./pending.ts";
+import { alike, lookOf, sameMeaning, unitsOf, type Unit, type UnitLook } from "./units.ts";
 
 /** Two files' lines, each with what it is in the other. */
 export interface Pairs {
@@ -33,11 +33,21 @@ const itemOf = (were: ((u: Unit) => string) | null, apart: ReadonlySet<string>) 
 
 /** `known`: lines of the two that are one, by their names; `apart`: lines that are none of the other file's. */
 export function pairsOf(before: Layout, after: Layout, known: readonly (readonly [string, string])[] = [], apart: ReadonlySet<string> = new Set()): Pairs {
+  if (known.length + apart.size > 0) return pairsIn(before, after, known, apart);
+  const held = kept.get(before) ?? new WeakMap<Layout, Pairs>();
+  kept.set(before, held);
+  const pairs = held.get(after) ?? pairsIn(before, after, known, apart);
+  held.set(after, pairs);
+  return pairs;
+}
+/** The pairs of two files that are held open, by the older one. */
+const kept = new WeakMap<Layout, WeakMap<Layout, Pairs>>();
+function pairsIn(before: Layout, after: Layout, known: readonly (readonly [string, string])[], apart: ReadonlySet<string>): Pairs {
   const [was, nowOf, moved] = [new Map<Laid, Laid>(), new Map<Laid, Laid>(), new Set<Laid>()];
   const units = new Map<Laid, Unit>();
   const [a, b] = [unitsOf(before), unitsOf(after)];
   const { there, gone } = revisionsKept(before, after);
-  const fresh = new Set([...storiesOf(after.doc).values()].flatMap(idsIn).filter((id) => !there.has(id)));
+  const fresh = freshIn(after, there);
   const [wereA, wereB] = fresh.size + gone.size === 0 ? [null, null] : [(u: Unit) => wordsWith(u, gone), (u: Unit) => wordsWith(u, fresh)];
   for (const part of new Set([...a.keys(), ...b.keys()])) {
     const [xs, ys] = [a.get(part) ?? [], b.get(part) ?? []];
@@ -98,9 +108,10 @@ function lookTurns(x: UnitLook, y: UnitLook, sameWords: boolean, styles: StyleTu
 /** What each line of the newer file that was one of the older looks like otherwise. */
 function turnsBetween(before: Layout, after: Layout, { was, units }: Pairs, styles: StyleTurns): Map<Laid, readonly Turn[]> {
   const out = new Map<Laid, readonly Turn[]>();
+  const meaning = sameMeaning(before, after);
   for (const [now, old] of was) {
     const [x, y] = [units.get(old), units.get(now)];
-    if (x === undefined || y === undefined) continue;
+    if (x === undefined || y === undefined || (meaning && alike(x, y))) continue;
     const [p, q] = [lookOf(before, x), lookOf(after, y)];
     if (sameLook(p, q)) continue;
     const turns = lookTurns(p, q, x.words === y.words, styles);

@@ -16,6 +16,7 @@ import {
 import type { Laid, Layout } from "../layout.ts";
 import type { SaidChange } from "../changes.ts";
 import type { Pairs } from "./compare.ts";
+import { sameMeaning } from "./units.ts";
 
 interface Said {
   readonly line: Laid;
@@ -123,6 +124,7 @@ function lastPages({ doc }: Layout): Look | null {
 /** By a style's name, the values that the two files' definitions of it differ in. */
 export type StyleTurns = ReadonlyMap<string, readonly Turn[]>;
 export function styleTurns(before: Layout, after: Layout): StyleTurns {
+  if (sameMeaning(before, after)) return new Map();
   const [old, now] = [styleLooks(before.doc, viewOf(before.doc).wdoc), styleLooks(after.doc, viewOf(after.doc).wdoc)];
   return new Map(
     [...old].flatMap(([name, look]) => {

@@ -38,9 +38,9 @@ export class Carrying {
   readonly #same: Same;
   readonly #fill: Filling;
   readonly #sheets: { readonly now: WDoc; readonly theirs: WDoc };
-  #last: number;
-  readonly #paras: Set<string>;
-  readonly #marks: Set<string>;
+  #last: number | null = null;
+  #ownParas: Set<string> | null = null;
+  #ownMarks: Set<string> | null = null;
   readonly #ids = new Map<string, string>();
   readonly #rels = new Map<string, string>();
   readonly #parts = new Map<PartName, PartName>();
@@ -56,14 +56,22 @@ export class Carrying {
     this.#same = same;
     this.#fill = new Filling(now);
     this.#sheets = { now: readDocument(now), theirs: readDocument(theirs) };
-    this.#last = maxPackageId(now);
-    const sources = this.#sheets.now.stories.map((s) => s.named.t.source);
-    this.#paras = new Set(sources.flatMap((s) => [...s.matchAll(/\sw14:paraId="([^"]+)"/gu)].map((m) => (m[1] ?? "").toUpperCase())));
-    this.#marks = new Set(sources.flatMap((s) => [...s.matchAll(/<w:bookmarkStart\b[^>]*\sw:name="([^"]*)"/gu)].map((m) => m[1] ?? "")));
+  }
+
+  #named(what: RegExp): Set<string> {
+    return new Set(this.#sheets.now.stories.flatMap((s) => [...s.named.t.source.matchAll(what)].map((m) => m[1] ?? "")));
+  }
+  /** Word's paragraph ids and the bookmarks that `now` has. */
+  get #paras(): Set<string> {
+    return (this.#ownParas ??= new Set([...this.#named(/\sw14:paraId="([^"]+)"/gu)].map((id) => id.toUpperCase())));
+  }
+  get #marks(): Set<string> {
+    return (this.#ownMarks ??= this.#named(/<w:bookmarkStart\b[^>]*\sw:name="([^"]*)"/gu));
   }
 
   next(): number {
-    return ++this.#last;
+    this.#last = (this.#last ?? maxPackageId(this.#now)) + 1;
+    return this.#last;
   }
 
   /** The element `el` of a part of `theirs`, as a part of `now` holds it. `into`: that part. */

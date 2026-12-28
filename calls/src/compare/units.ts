@@ -2,9 +2,13 @@
 // (a list's, a note's), and what it holds, from which its look is read when that is asked.
 import {
   cellLook,
+  mainDocumentPart,
   pagesLook,
   paraLook,
+  related,
+  relationshipsOf,
   rowLook,
+  samePart,
   tableLook,
   viewOf,
   type Item,
@@ -51,8 +55,16 @@ function wordsOf(kind: UnitKind, blocks: readonly ViewBlock[]): string {
     .replace(/\t/gu, "⇥");
 }
 
-/** The units of one part of the document, a table's after it. */
-export function unitsOf(layout: Layout): Map<Part, Unit[]> {
+const kept = new WeakMap<Layout, ReadonlyMap<Part, readonly Unit[]>>();
+/** The units of each part of the document, a table's after it; worked out once for a file that is held open. */
+export function unitsOf(layout: Layout): ReadonlyMap<Part, readonly Unit[]> {
+  const had = kept.get(layout);
+  if (had !== undefined) return had;
+  const made = unitsIn(layout);
+  kept.set(layout, made);
+  return made;
+}
+function unitsIn(layout: Layout): Map<Part, Unit[]> {
   const blocks = new Map<Laid, ViewBlock[]>();
   const parts = storiesOf(layout.doc);
   for (const story of viewOf(layout.doc).stories)
@@ -127,3 +139,15 @@ export function lookOf({ doc }: Layout, u: Unit): UnitLook {
   read.set(u, made);
   return made;
 }
+
+const SETS_LOOKS = ["styles", "numbering", "theme", "settings"] as const;
+/** Whether the parts that give markup its look are the same in both files, so that the same markup looks the same. */
+export function sameMeaning(a: Layout, b: Layout): boolean {
+  const partOf = (l: Layout, kind: (typeof SETS_LOOKS)[number]): string | null => related(relationshipsOf(l.doc, mainDocumentPart(l.doc)), kind);
+  return SETS_LOOKS.every((kind) => {
+    const [p, q] = [partOf(a, kind), partOf(b, kind)];
+    return p === q && (p === null || samePart(a.doc, b.doc, p));
+  });
+}
+/** Whether two units need no look at theirs: one markup, which leads to nothing outside itself. */
+export const alike = (x: Unit, y: Unit): boolean => x.markup !== "" && x.markup === y.markup && !/\sr:\w+=/u.test(x.markup);
