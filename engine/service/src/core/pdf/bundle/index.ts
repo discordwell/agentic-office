@@ -1,5 +1,5 @@
-// Papers bound into one PDF: a list of them in front, each line a link to its paper and each paper with a bookmark of its
-// name over its own, and a number on every page. The pages themselves are copied as they are (core/pdf/pages); the list
+// Papers bound into one PDF: each paper with a bookmark of its name over its own, a list of them in front, each line a
+// link to its paper, and a number on every page. The pages themselves are copied as they are (core/pdf/pages); the list
 // and the numbers are the only things drawn.
 import type { ObjRef, StampAt } from "@agentic-office/types";
 import type { PagesFacts } from "@agentic-office/contracts";
@@ -108,8 +108,7 @@ export async function bundlePdf({ papers, list, numbers, about }: BundleAsk): Pr
     let times = 1;
     while ((front = listed(times, list)).length !== times) times = front.length;
   }
-  const titled = list === null ? papers : papers.map((p) => ({ ...p, bookmark: p.name }));
-  const made = await pdfFrom(titled, { page: { ...blank, ...(list === null ? {} : { bookmark: list }) }, times: front.length, about });
+  const made = await pdfFrom(papers.map((p) => (p.name === "" ? p : { ...p, bookmark: p.name })), { page: { ...blank, ...(list === null ? {} : { bookmark: list }) }, times: front.length, about });
   if (!made.ok) return made;
   const opened = await openObjects(made.bytes);
   if (!opened.ok) throw new Error(`the bound file does not open: ${opened.refusal.reason}`);

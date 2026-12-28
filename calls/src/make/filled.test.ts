@@ -3,7 +3,7 @@
 import { unreadPart } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { make, read, type FillValue, type MadeFilled, type Refused } from "../index.ts";
-import { field, para, partOf, run, table, word } from "../testing/word.ts";
+import { field, link, noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
 
 const NOW = new Date("2027-03-02T09:00:00Z");
 const texts = async (file: Uint8Array): Promise<string[]> => {
@@ -64,7 +64,7 @@ test("a condition comes to the text that its merge fields call for, and stays wh
   );
   const made = await filled(template, { Phone: "", Mail: "ann teal", Hours: 12 });
   expect(await texts(made.file)).toEqual(["no phone", "by mail", "long", expect.stringContaining("as it was")]);
-  expect(made.open).toEqual([{ name: "Berth", place: "merge", mark: "«Berth»", count: 1 }]);
+  expect(made.open).toEqual([{ name: "Berth", place: "merge", mark: "«Berth»", count: 1, sure: true }]);
 });
 
 test("a merge field in the code of a link becomes part of its address", async () => {
@@ -209,10 +209,10 @@ test("what was not filled is said once by its name, and words that only stand in
   );
   const made = await filled(template, { Client: "Ann", Colour: "blue" });
   expect(made.open).toEqual([
-    { name: "Fee", place: "typed", mark: "[Fee]", count: 2 },
-    { name: "Berth", place: "typed", mark: "«Berth»", count: 1 },
-    { name: "Day", place: "field", mark: "a day", count: 1 },
-    { name: "●", place: "typed", mark: "[●]", count: 1 },
+    { name: "Fee", place: "typed", mark: "[Fee]", count: 2, sure: true },
+    { name: "Berth", place: "typed", mark: "«Berth»", count: 1, sure: false },
+    { name: "Day", place: "field", mark: "a day", count: 1, sure: true },
+    { name: "●", place: "typed", mark: "[●]", count: 1, sure: true },
   ]);
   expect(made.unused).toEqual(["Colour"]);
   expect((await texts(made.file))[0]).toContain("Ann owes [Fee]");
@@ -226,4 +226,141 @@ test("the new file is nobody's until its author is named, and has the day it was
   };
   expect(await core("Tove Berg")).toMatch(/creator[^>]*>Tove Berg<.*created[^>]*>2027-03-02T09:00:00Z</su);
   expect(await core()).not.toContain("creator");
+});
+
+test("null takes the line of its place away where nothing else stands on it, and an empty word leaves it", async () => {
+  const br = "<w:r><w:br/></w:r>";
+  const cell = (inner: string): string => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${inner}</w:tc>`;
+  const template = word(
+    para(run("[Name]")) +
+      para(run("[Firm] ")) +
+      para(run("At [Firm]")) +
+      control('<w:alias w:val="Firm"/>', para(run("its firm"))) +
+      para(`${run("[Name]")}${br}${run("[Firm]")}${br}${run("[Town]")}${br}${run("[Firm]")}`) +
+      para(field("MERGEFIELD Firm", "«Firm»")) +
+      `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>${cell(para(run("[Firm]")))}${cell(para(run("[Town]")) + para(run("[Firm]")))}</w:tr></w:tbl>` +
+      para(run("[Firm]")) +
+      table([["Fee"]]) +
+      para(run("End")),
+    { header: para(run("[Firm]")) },
+  );
+  const of = async (Firm: string | null): Promise<string[]> => (await texts((await filled(template, { Name: "Ann", Town: "Hull", Firm })).file)).map((t) => t.replaceAll(/\[[^\]]*\] ?/gu, ""));
+  const [gone, kept] = [await of(null), await of("")];
+  expect(gone.filter((t) => !t.includes("⟦table"))).toEqual(["Ann", "At ", "Ann↵Hull", "|  | Hull |", "", "| Fee |", "End", ""]);
+  expect(kept.length).toBeGreaterThan(gone.length + 2);
+});
+
+test("a list of no rows takes its row away by the columns it says it has", async () => {
+  const template = word(table([["Invoice", "Left"], ["«Invoice»", "«Left»"], ["Total", "«Total»"]]) + para(run("Bye")));
+  const made = await filled(template, { Total: "0.00", Lines: { columns: ["Invoice", "Left"], rows: [] } });
+  expect((await texts(made.file)).filter((t) => t.startsWith("|"))).toEqual(["| Invoice | Left |", "| Total | 0.00 |"]);
+  expect([made.open, made.unused, made.notes]).toEqual([[], [], []]);
+  const some = await filled(template, { Total: 7, Lines: { columns: ["Invoice", "Left"], rows: [{ Invoice: "A1", Left: 3 }, { Invoice: "A2", Left: 4 }] } });
+  expect((await texts(some.file)).filter((t) => t.startsWith("| A"))).toEqual(["| A1 | 3 |", "| A2 | 4 |"]);
+});
+
+test("the places of one name take the values of a list in turn, those of the text before a head's, and a box and its old copy one", async () => {
+  const box = (inner: string): string => `<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="wps"><w:txbxContent>${inner}</w:txbxContent></mc:Choice><mc:Fallback><w:txbxContent>${inner}</w:txbxContent></mc:Fallback></mc:AlternateContent></w:r>`;
+  const template = word(para(run("[Day] and [Day]")) + para(box(para(run("Box [Day]")))) + para(run("Last [Day], [Sum]")), { header: para(run("Head [Day]")) });
+  const made = await filled(template, { Day: ["1 May", { date: "2027-05-02" }, "3 May", "4 May", "5 May", "6 May"], Sum: [10] });
+  const all = `${partOf(made.file)}${partOf(made.file, "/word/header1.xml")}`.replaceAll(/<\/w:p>/gu, "\n").replaceAll(/<[^>]*>/gu, "");
+  expect(all.split("\n").map((x) => x.trim()).filter((x) => x !== "")).toEqual([expect.stringMatching(/^1 May and .*2027$/u), "Box 3 May", "Box 3 May", "Last 4 May, 10", "Head 5 May"]);
+  expect(made.unused).toEqual(["Day.6"]);
+  const fewer = await filled(template, { Day: ["1 May"], Sum: 1 });
+  expect(fewer.open).toEqual([{ name: "Day", place: "typed", mark: "[Day]", count: 4, sure: true }]);
+  // Days alone are the rows of a list whose column is "date", where no place has the list's own name.
+  const days = await filled(word(para(run("Seen on [date]"))), { Visits: [{ date: "1 May" }, { date: "2 May" }] });
+  expect(await texts(days.file)).toEqual(["Seen on 1 May", "Seen on 2 May"]);
+});
+
+/** A table of rows, each of cells by their markup. */
+const rowsOf = (...rows: (readonly string[])[]): string =>
+  `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>${rows.map((r) => `<w:tr>${r.join("")}</w:tr>`).join("")}</w:tbl>`;
+const cellOf = (inner: string, props = ""): string => `<w:tc><w:tcPr>${props}</w:tcPr>${inner}</w:tc>`;
+
+test("each row's link leads where the row says, and so does each place of a name with several values", async () => {
+  const mail = (id: string): string => para(link(id, run("[Mail]")));
+  const template = word(rowsOf([cellOf(para(run("[Who]"))), cellOf(mail("rId70"))]) + mail("rId71") + mail("rId72"), { links: { rId70: "mailto:[Mail]", rId71: "mailto:[Mail]", rId72: "mailto:[Mail]" } });
+  const links = async (values: Readonly<Record<string, FillValue>>): Promise<string[]> => (await texts((await filled(template, values)).file)).flatMap((t) => t.match(/\[[^\]]*\]\([^)]*\)/gu) ?? []);
+  expect(await links({ People: [{ Who: "Ann", Mail: "ann@x.example" }, { Who: "Bob", Mail: "bob@x.example" }], Mail: ["cy@x.example", "di@x.example"] })).toEqual(
+    ["ann", "bob", "cy", "di"].map((x) => `[${x}@x.example](mailto:${x}@x.example)`),
+  );
+});
+
+test("a clause that is given nothing goes with the places and the list in it, whatever these are given", async () => {
+  const clause = control('<w:alias w:val="Surety"/>', para(run("A surety of [Sum] is due.")) + para(run("- [Task]")));
+  const template = word(clause + para(run("Bye")));
+  const made = await filled(template, { Surety: null, Sum: 40, Tasks: [{ Task: "Tar" }, { Task: "Paint" }] });
+  expect(await texts(made.file)).toEqual(["Bye"]);
+  expect([made.open, made.unused]).toEqual([[], []]);
+});
+
+test("a control that is given nothing leaves none of what it asked for", async () => {
+  const asks = control(`<w:alias w:val="Ref"/>${HINT}`, hint("Click to enter text."));
+  const block = control(`<w:alias w:val="Ref"/>${HINT}`, para(hint("Click to enter text.")));
+  for (const Ref of ["", null]) {
+    const { file } = await filled(word(para(run("Your ref ") + asks) + rowsOf([cellOf(block)])), { Ref });
+    expect(partOf(file)).not.toMatch(/Click|<w:sdt>/u);
+    expect(await texts(file)).toEqual(expect.arrayContaining([expect.stringMatching(/^Your ref ?$/u)]));
+  }
+  const br = "<w:r><w:br/></w:r>";
+  const lines = word(para(control('<w:alias w:val="Name"/>', run("name")) + br + run("[Firm]") + br + asks + br + run("[Town]")));
+  expect(partOf((await filled(lines, { Name: "Ann", Firm: null, Ref: null, Town: "Rye" })).file).match(/<w:br\/>/gu)).toHaveLength(1);
+});
+
+test("what a list without rows leaves behind stays whole: tables apart, a merged cell's words, the letter's own lines, and no note of a row that went", async () => {
+  const none = (columns: readonly string[]): FillValue => ({ columns, rows: [] });
+  const apart = await filled(word(table([["a"]]) + para(run("[Boat]")) + table([["b"]]) + para(run("End"))), { Boats: none(["Boat"]) });
+  expect(partOf(apart.file)).not.toMatch(/<\/w:tbl><w:tbl>/u);
+  const merged = rowsOf([cellOf(para(run("Fees")), '<w:vMerge w:val="restart"/>'), cellOf(para(run("[Fee]")))], [cellOf(para(""), "<w:vMerge/>"), cellOf(para(run("Sum")))]);
+  expect(await texts((await filled(word(merged + para(run("End"))), { Fees: none(["Fee"]) })).file)).toContain("| Fees | Sum |");
+  const letter = await filled(word(para(run("Dear [Name],")) + table([["Name", "Fee"], ["[Name]", "[Fee]"]]) + para(run("End"))), { Fees: none(["Name", "Fee"]) });
+  expect(await texts(letter.file)).toContain("Dear [Name],");
+  expect(letter.open.map((o) => o.name)).toEqual(["Name"]);
+  const noted = await filled(word(rowsOf([cellOf(para(run("Boat")))], [cellOf(para(run("[Boat]") + noteMark(4)))]) + para(run("End")), { footnotes: { 4: "Not for the client." } }), { Boats: none(["Boat"]) });
+  expect(partOf(noted.file, "/word/footnotes.xml")).not.toContain("Not for");
+});
+
+test("a mark whose other end stands elsewhere stays with what went, and a clause and its own place may both be given nothing", async () => {
+  const [begins, ends] = ['<w:bookmarkStart w:id="5" w:name="Rows"/>', '<w:bookmarkEnd w:id="5"/>'];
+  const template = word(rowsOf([cellOf(para(begins + run("[Boat]")))], [cellOf(para(run("Total") + ends))]) + control('<w:alias w:val="Clause"/>', para(run("[Sum]")) + para(run("is due"))) + para(run("End")));
+  const { file } = await filled(template, { Boats: { columns: ["Boat"], rows: [] }, Clause: null, Sum: null });
+  expect(partOf(file)).toContain(begins);
+  expect(await texts(file)).toEqual([expect.stringContaining("⟦table"), "| Total |", "End"]);
+});
+
+test("a field in a foot that no page has does not stand in the way of the others, and is said", async () => {
+  const field = control('<w:alias w:val="Client"/>', run("who"));
+  const template = replaced(word(para(field), { header: para(field) }), "/word/document.xml", (xml) => xml.replace('w:headerReference w:type="default"', 'w:headerReference w:type="even"'));
+  const made = await filled(template, { Client: "Ann" });
+  expect(made.filled).toMatchObject([{ name: "Client", count: 1, shows: "Ann" }]);
+  expect(made.notes.map((n) => n.code)).toEqual(["field_unseen"]);
+});
+
+test("a sum that stops at an empty cell is said, a list whose rows are none is refused, and nothing less nothing is 0", async () => {
+  const template = word(rowsOf([cellOf(para(run("[Boat]"))), cellOf(para(run("[Fee]")))], [cellOf(para(run("Total"))), cellOf(para(field("=SUM(ABOVE)", "0")))]) + para(run("Due [Due]")));
+  const rows = (Fee: number | null): FillValue => [{ Boat: "Heron", Fee: 100 }, { Boat: "Swan", Fee }, { Boat: "Gig 4", Fee: 20 }];
+  expect((await filled(template, { Boats: rows(null), Due: -0 })).notes.map((n) => n.code)).toEqual(["sum_short"]);
+  const whole = await filled(template, { Boats: rows(0), Due: -0 });
+  expect(whole.notes).toEqual([]);
+  expect(await texts(whole.file)).toEqual(expect.arrayContaining(['| Total | ⟦field =SUM(ABOVE): "120"⟧ |', "Due 0"]));
+  expect(await refused(template, { Boats: { columns: ["Boat"], rows: [["Heron"]] } as unknown as FillValue })).toMatchObject([{ edit: 0, code: "value_unread" }]);
+});
+
+test("words in guillemets that a value would fill are named as open, for sure or not, and a quotation that holds a place is none", async () => {
+  const template = word(para(run("«Amount» by «What to do», to «[Client]» or «Nr. [x] {Yard}», «12».")) + para(run("«What to do» «Our bank account» «Day_of_pay»")));
+  const made = await filled(template, { Client: "Ann Teal", X: 7, Our_bank_account: "12-34" });
+  expect(await texts(made.file)).toEqual(["«Amount» by «What to do», to «Ann Teal» or «Nr. 7 {Yard}», «12».", "«What to do» 12-34 «Day_of_pay»"]);
+  expect(made.open.map((o) => [o.mark, o.count, o.sure])).toEqual([["«Amount»", 1, false], ["«What to do»", 2, false], ["{Yard}", 1, true], ["«Day_of_pay»", 1, true]]);
+});
+
+test("of a name that stands in both ways the place that is one for sure is told, and no mark goes on over a control", async () => {
+  const day = control(`<w:alias w:val="Day"/>${HINT}<w:text/>`, hint("a day"));
+  const made = await filled(word(para(run("«The sum» [The sum]")) + para(run("«Lease of ") + day + run(" for the loft»"))), {});
+  expect(made.open.map((o) => [o.mark, o.count, o.sure])).toEqual([["[The sum]", 2, true], ["a day", 1, true]]);
+});
+
+test("a day, a fee and a choice in brackets are places, and units are none", async () => {
+  const made = await filled(word(para(run("On the [day] of [month] [his/her] [fee] in [kg], [km/h], [min] or [kWh].")) ), {});
+  expect(made.open.map((o) => o.name)).toEqual(["day", "month", "his/her", "fee"]);
 });

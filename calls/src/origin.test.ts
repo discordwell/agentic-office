@@ -107,3 +107,11 @@ test("a word that only one version has where the file has it speaks for that one
   const spaced = (n: number, last: string): Uint8Array => word([para(run("The loft is swept.")), ...Array.from({ length: n }, () => para("")), para(run("The gate is shut.")), para(run(last))].join(""));
   expect(await origin(spaced(1, "The tar is kept in the shed."), [spaced(2, "The tar is kept."), spaced(1, "The tar is kept.")])).toMatchObject({ index: 1, sure: true });
 });
+
+test("of two versions in which a line only stands elsewhere it is the one that has the lines in the order of the file", async () => {
+  const moved = lines("The gate is shut at dusk.", "The tar is kept outside.", "The loft is swept daily.");
+  for (const [version, index] of [[two, 0], [moved, 1]] as const) {
+    const back = elsewhere((await changed(version, [{ after: await named(version, "gate"), text: "The oars are oiled." }])).file);
+    expect(await origin(back, [two, moved])).toMatchObject({ index, sure: true, alike: [index] });
+  }
+});

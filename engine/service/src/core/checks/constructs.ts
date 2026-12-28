@@ -155,10 +155,13 @@ function wrapperStatements(base: DocState, draft: DocState, ctx: CheckContext): 
     now === "" && !(texts.get(anchor) ?? "⟦control ").includes("⟦control ");
   const out: CheckStatement[] = [];
   const changed = new Set<AnchorId>();
+  /** Where a link stands as it did in words that changed: one whose word was written anew with those beside it is put round it again. */
+  const again = new Set<AnchorId>();
   for (const [anchor, from, to] of wrappersApart(base, draft)) {
     const [was, now] = [from.facts, to.facts];
     // A link may take in more words, or fewer, and lead where it did.
     if (JSON.stringify(from.links) !== JSON.stringify(to.links)) changed.add(anchor);
+    else if (to.links.length > 0 && from.text !== to.text) again.add(anchor);
     if (was === now) continue;
     changed.add(anchor);
     if (deleted.has(anchor)) continue;
@@ -180,7 +183,7 @@ function wrapperStatements(base: DocState, draft: DocState, ctx: CheckContext): 
       out.push({ kind: "honesty.construct_undeclared", anchor, what: "control" });
   }
   for (const c of declared)
-    if ((c.kind === "link" || c.kind === "control") && c.on !== null && !changed.has(c.on))
+    if ((c.kind === "link" || c.kind === "control") && c.on !== null && !changed.has(c.on) && !(c.kind === "link" && again.has(c.on)))
       out.push({ kind: "honesty.construct_missing", anchor: c.on, what: c.kind, key: c.key });
   return out;
 }
