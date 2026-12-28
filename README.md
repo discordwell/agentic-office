@@ -403,29 +403,41 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 
 #### What changed between two files, and two versions made into one
 
-The types of `compare` and `join` are there to write against; the two calls themselves come next.
+`compare` and `join` take Word files.
 
 ```js
 import { compare, join } from "agentic-office/calls";
 
 // `base` was opened in an editor and saved there as `theirs`; meanwhile a script made `now` of it.
 const seen = await compare(base, theirs);
-for (const c of seen.changes) console.log(c.kind, c.was, "→", c.now);
+if (!seen.ok) throw new Error(seen.refused[0].said);
+for (const c of seen.changes) console.log(c.kind, c.was, "→", c.now, c.what ?? "");
 // text The loft is swept weekly. → The loft is swept daily.
 // moved The gate is shut at dusk. → The gate is shut at dusk.
+// format The tar is kept outside. → **The tar is kept outside.** not bold → bold
 
 const one = await join({ base, theirs, now }, { author: "Ann Teal" });
+if (!one.ok) throw new Error(one.refused[0].said);
 await writeFile("rules.docx", one.file);
 for (const c of one.clashes) console.log(c.base, c.theirs, c.now, c.stands);
 
 // One change taken back later, with everything written since staying:
-const back = await join({ base: theirs, theirs: base, now: one.file }, { author: "Ann Teal", only: [seen.changes[0].id] });
+const only = [seen.changes[0].id];
+const back = await join({ base: theirs, theirs: base, now: one.file }, { author: "Ann Teal", only });
 ```
 
 `compare` gives the changes between two files in the shape of `change`'s: for a file that `change` gave back, the same
-list. `join` puts what `theirs` did to `base` onto `now`. Where both changed one line at different words, both stand; at
-the same words `now` stands, or `theirs` with `prefer: "theirs"`, and `clashes` has the texts of all three. `differs`
-says what a program that shows `theirs` has to change to show the file given back.
+list. Beside the lines it tells comments, the paper and margins, and styles whose look is another one. A change's `id`
+comes from what the change says, so it is the same from `change`, from `compare` with the two files in either order, and
+days later; `pending` is what `accept` and `reject` take of a tracked one. What a program that writes the whole file anew did to nearly
+every line is no change: a note, `written_anew`, names it.
+
+`join` puts what `theirs` did to `base` onto `now`, and leaves every other part of `now` as it is, byte for byte. Where
+both changed one line at different words, both stand; at the same words `now` stands, or `theirs` with
+`prefer: "theirs"`; and words that one side wrote in a line that the other took out stand in any case. `clashes` has the
+texts of all three. Tracked changes in `theirs` come over under their own
+authors. What it did directly is tracked where `now` tracks changes, or as `tracked` says. `differs` says what a program
+that shows `theirs` has to change to show the file given back.
 
 ### What else it uses
 
@@ -475,7 +487,7 @@ package alone, into `<out>/agentic-office-<version>.tgz`.
 | `kernel/`         | The small shared parts the engine is built on: ids, the tool contract, the worker host, hashing.                             |
 | `engine/`         | The four format engines, the session, the save and the folder mapping, as a library.                                         |
 | `host/`           | The file on disk as the engine's version door, and the side store beside the file.                                           |
-| `calls/`          | `read` and `change`: a file's bytes in, its lines or its changes out, for a program.                                         |
+| `calls/`          | `read`, `change`, `compare` and `join`: files as bytes in, lines, changes or a file out, for a program.                       |
 | `cli/`            | `ao` itself, and its build into one executable.                                                                              |
 | `plugin/`         | The Claude Code plugin: its manifest, its hooks, and `skills/office/`, the skill with the launcher and its table.            |
 | `bench/`          | The generators that make the decks and workbooks `ao`'s tests run on, and the task files those tests open.                   |

@@ -13,6 +13,19 @@ export function storiesOf(doc: OpenDocument): Map<StoryScope, Named> {
   return new Map(viewOf(doc).wdoc.stories.map((s) => [s.scope, s.named] as const));
 }
 
+/**
+ * The ids of the new file's revisions that a save by `author` did not write: those the old file has, and the new id on
+ * the second half of a colleague's insertion that new words cut in two, which stays the colleague's.
+ */
+export function pendingBefore(before: Layout, after: Layout, author: string): Set<string> {
+  const out = new Set([...storiesOf(before.doc).values()].flatMap(idsIn));
+  for (const n of storiesOf(after.doc).values())
+    n.name.forEach((_, i) => {
+      if ((attr(n, i, "w", "author") ?? author) !== author) out.add(idAt(n, i));
+    });
+  return out;
+}
+
 export function idsIn(n: Named): string[] {
   return n.name.flatMap((_, i) => idAt(n, i) || []);
 }
@@ -55,8 +68,8 @@ const ofMark = (n: Named, i: number): boolean => {
 /**
  * The w:id of each revision the save wrote, by the line of the new file it is on, or by the line of the old one that it
  * took out. `was`: the line of the old file each line of the new one was; `gone`: the old file's lines that are no more;
- * `tracked`: the edits are tracked, so words written over in a change that was pending are that change's; `author`: of
- * the edits. A colleague's insertion that new words cut in two has a new id on its second half, and stays the colleague's.
+ * `tracked`: the edits are tracked, so words written over in a change that was pending are that change's; `there`: the
+ * ids of the new file's revisions that were pending before.
  */
 export function newRevisions(
   before: Layout,
@@ -64,16 +77,15 @@ export function newRevisions(
   was: ReadonlyMap<Laid, Laid>,
   gone: readonly Laid[],
   tracked: boolean,
-  author: string,
+  there: ReadonlySet<string>,
 ): Map<Laid, number[]> {
   const out = new Map<Laid, number[]>();
   const put = (line: Laid, ids: readonly string[]): void => {
     out.set(line, [...new Set([...(out.get(line) ?? []), ...ids.map(Number)])].sort((a, b) => a - b));
   };
   const old = storiesOf(before.doc);
-  const had = new Set([...old.values()].flatMap(idsIn));
   for (const [scope, n] of storiesOf(after.doc)) {
-    const mine = new Set(n.name.flatMap((_, i) => (had.has(idAt(n, i)) || (attr(n, i, "w", "author") ?? author) !== author ? [] : idAt(n, i) || [])));
+    const mine = new Set(idsIn(n).filter((id) => !there.has(id)));
     if (mine.size === 0) continue;
     const lines = after.lines.filter((l) => l.scope === scope);
     // An object that floats has a line beside that of the paragraph it stands in, whose words the revisions are of.
@@ -136,7 +148,7 @@ export function newRevisions(
     const [note, n] = [NOTE_MARKS.get(l.scope), old.get(l.scope)];
     if (note === undefined || n === undefined || all.has(l)) continue;
     const el = [l.el, ...up(n, l.el)].find((at) => n.name[at] === note.note) ?? -1;
-    const ids = [...stories.values()].flatMap((x) => struckMark(x, note.mark, attr(n, el, "w", "id") ?? "").filter((id) => !had.has(id)));
+    const ids = [...stories.values()].flatMap((x) => struckMark(x, note.mark, attr(n, el, "w", "id") ?? "").filter((id) => !there.has(id)));
     // Its mark goes with the words round it, which one decision decides.
     const together = after.lines.flatMap((x) => x.pending.map((p) => p.id.split("+"))).filter((x) => x.some((id) => ids.includes(id)));
     if (ids.length > 0) all.set(l, [...new Set([...ids, ...together.flat()].map(Number))].sort((a, b) => a - b));

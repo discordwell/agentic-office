@@ -4,7 +4,7 @@
 // An address is Excel's own: "Hires!B7", "Hires!A2:D9", "Hires!5:5" for a row, "Hires!C:C" for a column, with the
 // sheet's name in quotes or without, and with none at all where the workbook has one sheet.
 
-import type { ChangeBase, ChangedBase, LineBase, LineEdit, ReadingBase, Reason } from "../types.ts";
+import type { ChangeBase, ChangedBase, ClashBase, ComparedBase, JoinedBase, LineBase, LineEdit, ReadingBase, Reason } from "../types.ts";
 
 /**
  * What a line is: a sheet's place in the book and how it prints, cells, their looks and widths, a rule of colours or
@@ -168,4 +168,23 @@ export interface BookChange extends ChangeBase {
 export interface BookChanged extends ChangedBase {
   readonly format: "workbook";
   readonly changes: readonly BookChange[];
+}
+
+export interface BookCompared extends ComparedBase {
+  readonly format: "workbook";
+  readonly changes: readonly BookChange[];
+}
+
+export interface BookClash extends ClashBase {
+  readonly part: BookPart | null;
+  readonly sheet: string | null;
+  /** "E7", "6:6", "C:C", in the file given back. */
+  readonly cells: string | null;
+}
+
+export interface BookJoined extends JoinedBase {
+  readonly format: "workbook";
+  readonly changes: readonly BookChange[];
+  readonly clashes: readonly BookClash[];
+  readonly differs: readonly BookChange[];
 }

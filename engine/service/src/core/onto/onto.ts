@@ -1,0 +1,217 @@
+// What one file changed of another, put onto a third that comes from the same one: `theirs` against `base`, written
+// into `now`, every part of which stays byte for byte as it is where nothing goes in. The lines of the three are paired
+// by the caller, as a compare tells them; what stands in a line, a cell's paragraphs or a control's, is paired here.
+import type { OpenDocument } from "@agentic-office/contracts";
+import type { OpId, PartName, StoryScope } from "@agentic-office/types";
+import { wordAnchors } from "../anchors/word-names.ts";
+import type { Turn } from "../compare/look.ts";
+import { elementText } from "../join/parts.ts";
+import { withRefsDecided } from "../ops/refs.ts";
+import { idFloor } from "../revisions/write/ids.ts";
+import { attr, child, children, namedPart, readDocument, related, sectionProps, type Named, type Story, type WDoc, type WPara } from "../wml/index.ts";
+import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
+import { elementRange, type XmlSplice } from "../xml/index.ts";
+import { Blocks, Side, type Kin, type Met, type Only, type Wishes } from "./blocks.ts";
+import { Carrying } from "./carry.ts";
+import { patched, elementsOf, type Kind } from "./props.ts";
+
+/** One part of the three files: its scope in each, and which line is which. */
+export interface PartKin extends Kin {
+  readonly scope: { readonly base: StoryScope; readonly theirs: StoryScope; readonly now: StoryScope };
+  readonly only: Only | null;
+}
+export interface OntoAsk extends Omit<Wishes, "only" | "heads"> {
+  readonly base: OpenDocument;
+  readonly theirs: OpenDocument;
+  readonly now: OpenDocument;
+  readonly parts: readonly PartKin[];
+  /** The styles whose look `theirs` changed, by name, each with what it changed; none where they are not asked for. */
+  readonly styles: ReadonlyMap<string, readonly Turn[]>;
+  /** The pages of the last section are asked for. */
+  readonly pages: boolean;
+}
+export interface PlacedMet extends Met {
+  readonly part: PartKin;
+}
+export type Onto =
+  | {
+      readonly ok: true;
+      /** null: nothing goes in. */
+      readonly doc: OpenDocument | null;
+      readonly clashes: readonly PlacedMet[];
+      readonly beside: readonly PlacedMet[];
+    }
+  | { readonly ok: false; readonly why: string };
+
+const COUNTS = /\b(?:REF|PAGEREF|STYLEREF|SEQ)\b/u;
+const NOTE = { fn: "w:footnote", en: "w:endnote" } as const;
+
+const storyOf = (w: WDoc, scope: StoryScope): Story | undefined => w.stories.find((s) => s.scope === scope);
+function up(n: Named, el: number, name: string): number {
+  let at = el;
+  while (at >= 0 && n.name[at] !== name) at = n.t.parent[at] ?? -1;
+  return at;
+}
+function parasOf(w: WDoc, scope: StoryScope): Map<number, WPara> {
+  const out = new Map<number, WPara>();
+  const walk = (blocks: Story["blocks"]): void => {
+    for (const b of blocks)
+      if (b.k === "p") out.set(b.at, b);
+      else if (b.k === "sdt") walk(b.blocks);
+      else for (const r of b.rows) for (const c of r.cells) walk(c.blocks);
+  };
+  walk(storyOf(w, scope)?.blocks ?? []);
+  return out;
+}
+
+/** The notes of `base` in another version, both ways, by the lines of theirs that are paired. */
+function notesOf(ask: OntoAsk, docs: { base: WDoc; theirs: WDoc; now: WDoc }, side: "theirs" | "now"): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const p of ask.parts) {
+    const kind = p.scope.base === "fn" ? "fn" : p.scope.base === "en" ? "en" : null;
+    if (kind === null) continue;
+    const [b, x] = [storyOf(docs.base, p.scope.base)?.named, storyOf(docs[side], p.scope[side])?.named];
+    if (b === undefined || x === undefined) continue;
+    for (const [from, to] of p[side]) {
+      const [f, g] = [up(b, from, NOTE[kind]), up(x, to, NOTE[kind])];
+      if (f >= 0 && g >= 0) out.set(`${kind}:${attr(x, g, "w", "id") ?? ""}`, `${kind}:${attr(b, f, "w", "id") ?? ""}`);
+    }
+  }
+  return out;
+}
+
+/** The list of `now` that each of `theirs` is: the one most of its lines are in there, or one defined alike. */
+function listsOf(ask: OntoAsk, docs: { base: WDoc; theirs: WDoc; now: WDoc }): (numId: number) => number | null {
+  const votes = new Map<number, Map<number, number>>();
+  for (const p of ask.parts) {
+    const [T, N] = [parasOf(docs.theirs, p.scope.theirs), parasOf(docs.now, p.scope.now)];
+    for (const [b, t] of p.theirs) {
+      const [x, y] = [T.get(t)?.numPr?.numId, N.get(p.now.get(b) ?? -1)?.numPr?.numId];
+      if (x == null || y == null) continue;
+      const by = votes.get(x) ?? new Map<number, number>();
+      votes.set(x, by.set(y, (by.get(y) ?? 0) + 1));
+    }
+  }
+  const definition = (doc: OpenDocument, id: number): string | null => {
+    const n = namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), "numbering"));
+    if (n === null) return null;
+    const kids = children(n, n.t.root);
+    const num = kids.find((c) => n.name[c] === "w:num" && attr(n, c, "w", "numId") === String(id));
+    const abstract = num === undefined ? undefined : attr(n, child(n, num, "w:abstractNumId"), "w", "val");
+    const def = kids.find((c) => n.name[c] === "w:abstractNum" && attr(n, c, "w", "abstractNumId") === abstract);
+    return num === undefined || def === undefined ? null : `${elementText(n, num)}${elementText(n, def)}`;
+  };
+  return (id) => {
+    const best = [...(votes.get(id) ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (best !== undefined) return best;
+    const own = definition(ask.theirs, id);
+    return own !== null && own === definition(ask.now, id) ? id : null;
+  };
+}
+
+/** Where a part's blocks are: the body, a page head's root, or each note by its number in `base`. */
+function containers(n: Named, scope: StoryScope): Map<string, number> {
+  if (scope === "body") return new Map([["", child(n, n.t.root, "w:body")]]);
+  if (scope !== "fn" && scope !== "en") return new Map([["", n.t.root]]);
+  return new Map(children(n, n.t.root).flatMap((c) => (n.name[c] === NOTE[scope] ? [[`${scope}:${attr(n, c, "w", "id") ?? ""}`, c] as const] : [])));
+}
+
+export function putOnto(ask: OntoAsk): Onto {
+  const docs = { base: readDocument(ask.base), theirs: readDocument(ask.theirs), now: readDocument(ask.now) };
+  const [noteT, noteN] = [notesOf(ask, docs, "theirs"), notesOf(ask, docs, "now")];
+  const nowNote = new Map([...noteN].map(([x, b]) => [b, x] as const));
+  const carry = new Carrying(ask.now, ask.theirs, {
+    list: listsOf(ask, docs),
+    note: (kind, id) => nowNote.get(noteT.get(`${kind === "footnote" ? "fn" : "en"}:${id}`) ?? "")?.slice(3) ?? null,
+    comment: () => null,
+  });
+  const heads = { theirs: new Map<string, string>(), now: new Map<string, string>() };
+  for (const p of ask.parts)
+    for (const side of ["theirs", "now"] as const) {
+      const [from, to] = [storyOf(docs[side], p.scope[side])?.part, storyOf(docs.base, p.scope.base)?.part];
+      if (from !== undefined && to !== undefined) heads[side].set(from, to);
+    }
+  const splices = new Map<PartName, XmlSplice[]>();
+  const clashes: PlacedMet[] = [];
+  const beside: PlacedMet[] = [];
+  for (const part of ask.parts) {
+    const [b, t, n] = [storyOf(docs.base, part.scope.base), storyOf(docs.theirs, part.scope.theirs), storyOf(docs.now, part.scope.now)];
+    if (b === undefined || t === undefined || n === undefined) continue;
+    const blocks = new Blocks(
+      new Side(ask.base, docs.base, b, (kind, id) => `${kind}:${id}`),
+      new Side(ask.theirs, docs.theirs, t, (kind, id) => noteT.get(`${kind}:${id}`) ?? `${kind}:theirs ${id}`),
+      new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind}:now ${id}`),
+      part,
+      carry,
+      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, only: part.only, heads },
+    );
+    const [cb, ct, cn] = [containers(b.named, part.scope.base), containers(t.named, part.scope.theirs), containers(n.named, part.scope.now)];
+    for (const [name, x] of cb) {
+      const y = name === "" ? ct.get("") : [...ct].find(([id]) => noteT.get(id) === name)?.[1];
+      const z = name === "" ? cn.get("") : [...cn].find(([id]) => noteN.get(id) === name)?.[1];
+      if (y !== undefined && z !== undefined && x >= 0 && y >= 0 && z >= 0) blocks.container(x, y, z, false);
+    }
+    if (part.scope.base === "body" && ask.pages) {
+      const [x, y, z] = [b, t, n].map((s) => sectionProps(s.named).at(-1));
+      if (x !== undefined && y !== undefined && z !== undefined) {
+        const now = blocks.section(x, y, z, true);
+        if (now !== null) blocks.splices.push({ ...elementRange(n.named.t, z), text: now });
+      }
+    }
+    splices.set(n.part, blocks.splices);
+    clashes.push(...blocks.clashes.map((m) => ({ ...m, part })));
+    beside.push(...blocks.beside.map((m) => ({ ...m, part })));
+  }
+  const styled = styleSplices(ask);
+  if (styled !== null) splices.set(styled.part, styled.splices);
+  if ([...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, beside };
+  const doc = carry.finish(splices);
+  if (typeof doc === "string") return { ok: false, why: doc };
+  return { ok: true, doc: recounted(ask, doc), clashes, beside };
+}
+
+/** The file with each reference and caption that shows a number which is another one now brought up to it. */
+function recounted(ask: OntoAsk, doc: OpenDocument): OpenDocument {
+  if (!readDocument(doc).stories.some((s) => COUNTS.test(s.named.t.source))) return doc;
+  const state = (d: OpenDocument) => ({ doc: d, anchors: wordAnchors(d) });
+  const stamp = ask.stamp ?? { author: "", date: "1970-01-01T00:00:00Z" };
+  const done = withRefsDecided(state(ask.now), state(doc), [], { stamp, floor: idFloor(doc) }, 1 as OpId);
+  return done?.state.doc ?? doc;
+}
+
+function styleSplices(ask: OntoAsk): { readonly part: PartName; readonly splices: XmlSplice[] } | null {
+  if (ask.styles.size === 0) return null;
+  const sheet = (doc: OpenDocument): { part: PartName | null; n: Named | null; by: Map<string, number> } => {
+    const part = related(relationshipsOf(doc, mainDocumentPart(doc)), "styles");
+    const n = namedPart(doc, part);
+    const names = readDocument(doc).sheet.byId;
+    const by = new Map<string, number>();
+    if (n !== null)
+      for (const c of children(n, n.t.root)) {
+        const id = n.name[c] === "w:style" ? attr(n, c, "w", "styleId") : undefined;
+        if (id !== undefined) by.set((names.get(id)?.name ?? id).toLowerCase(), c);
+      }
+    return { part, n, by };
+  };
+  const [b, t, n] = [sheet(ask.base), sheet(ask.theirs), sheet(ask.now)];
+  if (b.n === null || t.n === null || n.n === null || n.part === null) return null;
+  const splices: XmlSplice[] = [];
+  for (const [name, turns] of ask.styles) {
+    const [x, y, z] = [b, t, n].map((s) => s.by.get(name.toLowerCase()));
+    if (x === undefined || y === undefined || z === undefined) continue;
+    for (const kind of ["pPr", "rPr"] as const satisfies readonly Kind[]) {
+      const of = (s: Named, el: number): string => {
+        const pr = child(s, el, `w:${kind}`);
+        return pr < 0 ? "" : elementText(s, pr);
+      };
+      const now = of(n.n, z);
+      const p = patched(kind, { base: of(b.n, x), theirs: of(t.n, y), now }, elementsOf(kind, turns), ask.prefer);
+      if (!p.changed) continue;
+      const pr = child(n.n, z, `w:${kind}`);
+      const next = kind === "pPr" ? children(n.n, z).find((c) => /^w:(?:rPr|tblPr|trPr|tcPr|tblStylePr)$/u.test(n.n?.name[c] ?? "")) : children(n.n, z).find((c) => /^w:(?:tblPr|trPr|tcPr|tblStylePr)$/u.test(n.n?.name[c] ?? ""));
+      const at = next === undefined ? (n.n.t.start[n.n.t.pair[z] ?? z] ?? 0) : elementRange(n.n.t, next).from;
+      splices.push(pr >= 0 ? { ...elementRange(n.n.t, pr), text: p.xml } : { from: at, to: at, text: p.xml });
+    }
+  }
+  return { part: n.part, splices };
+}

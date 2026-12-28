@@ -1,0 +1,4 @@
+// What one file changed of another put onto a third: agentic-office/calls' join.
+export { putOnto, type Onto, type OntoAsk, type PartKin, type PlacedMet } from "./onto.ts";
+export type { Only } from "./blocks.ts";
+export { diffOf, tokensIn, type Token } from "./words.ts";

@@ -1,0 +1,150 @@
+// Which tracked changes of one file are still pending in another. Word gives each a new id whenever it saves, so one is
+// known by its author, its date, its kind and its words, and by its id only where those agree.
+import { attr, diffOf, textContent, tokensIn, type Named, type Piece, type WPara } from "@agentic-office/service/core";
+import type { Laid, Layout } from "../layout.ts";
+import { idAt, idsIn, storiesOf, up } from "../revisions.ts";
+import type { Pending } from "../types.ts";
+import type { Unit } from "./units.ts";
+
+interface Rev {
+  readonly id: string;
+  readonly kind: string;
+  readonly author: string;
+  readonly who: string;
+  readonly words: string;
+}
+
+function revsIn(layout: Layout): Rev[] {
+  return [...storiesOf(layout.doc).values()].flatMap((n) =>
+    n.name.flatMap((name, i) => {
+      const id = idAt(n, i);
+      return id === "" ? [] : [{ id, kind: name, author: attr(n, i, "w", "author") ?? "", who: [name, attr(n, i, "w", "author"), attr(n, i, "w", "date")].join("\u0000"), words: textIn(n, i) }];
+    }),
+  );
+}
+function textIn(n: Named, el: number): string {
+  let out = "";
+  const last = n.t.pair[el] ?? el;
+  for (let i = el + 1; i < last; i++) if (n.name[i] === "w:t" || n.name[i] === "w:delText") out += textContent(n.t, i);
+  return out;
+}
+
+export interface Kept {
+  /** The newer file's ids of the revisions that were pending in the older one. */
+  readonly there: ReadonlySet<string>;
+  /** The older file's ids of those that are pending no more. */
+  readonly gone: ReadonlySet<string>;
+}
+
+export function revisionsKept(before: Layout, after: Layout): Kept {
+  const old = revsIn(before);
+  if (old.length === 0) return { there: new Set(), gone: new Set() };
+  const all = revsIn(after);
+  const there = new Set<string>();
+  const stays = new Set<string>();
+  const byId = new Map(old.map((r) => [r.id, r] as const));
+  for (const r of all)
+    if (byId.get(r.id)?.who === r.who) {
+      there.add(r.id);
+      stays.add(r.id);
+    }
+  // One with an id the older file has not: it was given a new one, or is a half of one that new words cut in two.
+  const left = new Map<string, Rev[]>();
+  for (const r of old) left.set(r.who, [...(left.get(r.who) ?? []), r]);
+  for (const r of all) {
+    if (there.has(r.id)) continue;
+    const same = left.get(r.who) ?? [];
+    const was = same.find((o) => !stays.has(o.id) && o.words === r.words) ?? same.find((o) => r.words !== "" && o.words !== r.words && o.words.includes(r.words));
+    if (was === undefined) continue;
+    there.add(r.id);
+    stays.add(was.id);
+  }
+  // Word can take the names off a file as it saves it.
+  for (const r of all) {
+    if (there.has(r.id) || !NAMELESS.test(r.author)) continue;
+    const was = old.find((o) => !stays.has(o.id) && o.kind === r.kind && o.words === r.words);
+    if (was === undefined) continue;
+    there.add(r.id);
+    stays.add(was.id);
+  }
+  return { there, gone: new Set(idsInAll(before).filter((id) => !stays.has(id))) };
+}
+const NAMELESS = /^(?:|Author|Autor|Auteur|Unknown)$/u;
+const idsInAll = (l: Layout): string[] => [...storiesOf(l.doc).values()].flatMap(idsIn);
+
+/** What a line reads with the pending changes `rejected` rejected and all others accepted. */
+export function wordsWith(u: Unit, rejected: ReadonlySet<string>): string {
+  const out: string[] = [];
+  const stands = (revs: Extract<Piece, { k: "text" }>["revs"]): boolean =>
+    revs.every((r) => {
+      const no = rejected.has(r.id) || rejected.has(r.change);
+      return r.kind === "del" || r.kind === "moveFrom" ? no : r.kind === "format" || !no;
+    });
+  const walk = (pieces: readonly Piece[]): void => {
+    for (const p of pieces) {
+      if (p.k === "mark") continue;
+      if (p.k === "link" || p.k === "control") walk(p.children);
+      else if (p.k === "field") walk(p.result);
+      else if (stands(p.revs)) out.push(p.k === "text" ? p.text : p.k === "object" ? `⟦${p.construct}⟧` : " ");
+    }
+  };
+  for (const b of u.blocks) if (b.source.k === "p") walk((b.source.para as WPara).pieces);
+  return out.join("");
+}
+
+/** How a pending change of the older file's line that the newer one has no more was decided. */
+export type Decide = (l: Laid, p: Pending) => "accepted" | "rejected";
+
+/**
+ * Whether words that were put in or struck are in the newer file is told by their place among the others of their line,
+ * since a comma or a "the" stands in it more than once. `sameLook`: whether a line looks as it did with every change
+ * accepted; `news`: the newer file's lines that were none of the older's.
+ */
+export function deciderOf(before: Layout, nowOf: ReadonlyMap<Laid, Laid>, after: Layout, news: readonly Laid[], sameLook: (l: Laid) => boolean): Decide {
+  const [old, now] = [storiesOf(before.doc), storiesOf(after.doc)];
+  const at = new Map<string, { readonly n: Named; readonly el: number }>();
+  for (const n of old.values())
+    n.name.forEach((_, i) => {
+      const id = idAt(n, i);
+      if (id !== "" && !at.has(id)) at.set(id, { n, el: i });
+    });
+  /** By line, the ids of the revisions some words of which the newer file has. */
+  const kept = new Map<Laid, ReadonlySet<string>>();
+  const keptIn = (l: Laid): ReadonlySet<string> => {
+    const had = kept.get(l);
+    if (had !== undefined) return had;
+    const out = new Set<string>();
+    const [to, n] = [nowOf.get(l), old.get(l.scope)];
+    const m = to === undefined ? undefined : now.get(to.scope);
+    if (to !== undefined && n !== undefined && m !== undefined && l.el >= 0 && to.el >= 0) {
+      const tokens = tokensIn(n, l.el);
+      const { at: place } = diffOf(tokens, tokensIn(m, to.el));
+      tokens.forEach((t, i) => {
+        if ((place[i] ?? -1) >= 0) for (const a of t.atoms) for (const w of a.chain) if (w.rev !== null) out.add(w.rev.id);
+      });
+    }
+    kept.set(l, out);
+    return out;
+  };
+  const read = new Set(news.map((l) => bare(textIn(now.get(l.scope) as Named, l.el))));
+  /** Whether the words of a revision stand in the newer file; null for one of no words. */
+  const stands = (l: Laid, id: string): boolean | null => {
+    const found = at.get(id);
+    if (found === undefined || bare(textIn(found.n, found.el)) === "") return null;
+    const line = old.get(l.scope) === found.n && found.el > l.el && found.el < (found.n.t.pair[l.el] ?? l.el);
+    if (line) return keptIn(l).has(id);
+    // A paragraph struck whole is listed on the line after it.
+    const p = up(found.n, found.el).find((el) => found.n.name[el] === "w:p");
+    return p !== undefined && read.has(bare(textIn(found.n, p)));
+  };
+  return (l, p) => {
+    const strikes = /deletion/u.test(p.kind);
+    if (!strikes && !/insertion|move/u.test(p.kind)) return sameLook(l) ? "accepted" : "rejected";
+    const own = p.id.split("+").map((id) => stands(l, id)).find((x) => x !== null);
+    const same = (q: Pending): boolean => q !== p && q.author === p.author && q.date === p.date && /deletion/u.test(q.kind) === strikes;
+    // A mark's own change is decided with the words beside it.
+    const there = own ?? l.pending.filter(same).flatMap((q) => q.id.split("+").map((id) => stands(l, id))).find((x) => x !== null) ?? (strikes ? false : nowOf.has(l));
+    return there === strikes ? "rejected" : "accepted";
+  };
+}
+const bare = (s: string): string => s.replace(/\s+/gu, "");
