@@ -5,7 +5,7 @@
 import type { TurnStamp } from "@agentic-office/types";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { heaviest, pairLines, type Item } from "../compare/pair-lines.ts";
-import { cellLook, keyOf, ownLook, pagesLook, rowLook, runLooks, tableLook, turnsOf, type Look, type LookIn, type Turn } from "../compare/look.ts";
+import { cellLook, keyOf, pagesLook, paraLook, plainLook, rowLook, runLooks, tableLook, turnsOf, type Look, type LookIn, type Turn } from "../compare/look.ts";
 import { canonical } from "../compare/format.ts";
 import { partStamp, relationshipsOf } from "../opc/index.ts";
 import { attr, child, children, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
@@ -62,7 +62,8 @@ export class Side {
       el,
       part: story.part,
       look: (run) => (looks ??= para === undefined ? new Map() : runLooks(this.at, para)).get(run) ?? NO_LOOK,
-      own: para === undefined ? NO_LOOK : ownLook(this.at, para),
+      own: para === undefined ? NO_LOOK : paraLook({ ...this.at }, para).own,
+      plain: (pStyle, rStyle) => plainLook(this.at.wdoc, pStyle, rStyle, para?.cell),
       object: (xml, key) => {
         const note = /^<w:(foot|end)noteReference\b[^>]*\sw:id="([^"]*)"/u.exec(xml);
         if (note !== null) return `⟦${this.#note(note[1] === "foot" ? "fn" : "en", note[2] ?? "")}⟧`;
@@ -343,17 +344,17 @@ export class Blocks {
     for (let d = 1; d <= NEAR; d++)
       for (const k of [at - d, at + d]) {
         const like = kids[k];
-        const to = like === undefined ? undefined : this.#now(like);
-        if (like === undefined || to === undefined || n.n.name[to] !== "w:p" || keyOf(t.version(like).own) !== own) continue;
-        return paragraphLike(t.version(y), t.version(like), n.version(to), this.#carry, this.#ask);
+        const [from, to] = like === undefined ? [] : this.#before(like);
+        if (like === undefined || from === undefined || to === undefined || this.#b.n.name[from] !== "w:p" || n.n.name[to] !== "w:p" || keyOf(t.version(like).own) !== own) continue;
+        return paragraphLike(t.version(y), this.#b.version(from), n.version(to), this.#carry, this.#ask);
       }
     return null;
   }
-  /** What a block of `theirs` is in `now`. */
-  #now(y: number): number | undefined {
+  /** What a block of `theirs` is in `base` and in `now`. */
+  #before(y: number): [number, number | undefined] | [] {
     this.#fromTheirs ??= new Map([...this.#kin.theirs].map(([x, z]) => [z, x] as const));
     const x = this.#fromTheirs.get(y);
-    return x === undefined ? undefined : this.#kin.now.get(x);
+    return x === undefined ? [] : [x, this.#kin.now.get(x)];
   }
   #fromTheirs: Map<number, number> | null = null;
 

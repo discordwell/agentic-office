@@ -67,6 +67,7 @@ export const NO_HABITS: Habits = { is: () => false, note: null };
 export function habitsOf(
   turns: ReadonlyMap<Laid, readonly Turn[]>,
   before: Layout,
+  after: Layout,
   { was, units }: Pairs,
   program: string,
 ): Habits {
@@ -99,8 +100,11 @@ export function habitsOf(
   const habits = new Map<string, { readonly turn: Turn; readonly count: number }>();
   for (const [key, x] of lines)
     if (near(x.turn) || (x.count === 1 ? ITS_OWN.has(x.turn.name) : x.turn.name.startsWith("~") || x.count >= (stood.get(key) ?? 0) * HABIT)) habits.set(key, x);
-  const is = (t: Turn): boolean => habits.has(keyOf(t)) || near(t);
-  const told = [...habits.values()].filter(({ turn }) => !near(turn)).sort((a, b) => b.count - a.count);
+  const styles = new Set([...viewOf(after.doc).wdoc.sheet.byId.values()].map((s) => (s.name ?? s.id).toLowerCase()));
+  // A style that the file still has by its name is no other name of one: somebody gave the lines another style.
+  const renamed = (t: Turn): boolean => t.name !== "style" || !styles.has((t.was ?? "").toLowerCase());
+  const is = (t: Turn): boolean => (habits.has(keyOf(t)) && renamed(t)) || near(t);
+  const told = [...habits.values()].filter(({ turn }) => !near(turn) && renamed(turn)).sort((a, b) => b.count - a.count);
   if (told.length === 0) return { is, note: null };
   const most = told.slice(0, 6).map(({ turn, count }) => `${turnsSaid([turn])} (${String(count)} ${count === 1 ? "line" : "lines"})`);
   const more = told.length > 6 ? `; and ${String(told.length - 6)} more` : "";

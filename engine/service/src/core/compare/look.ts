@@ -233,6 +233,15 @@ function stretches(at: LookIn, pieces: readonly Piece[]): Stretch[] {
   return out.map(({ words, look }) => ({ words, look }));
 }
 
+/** The look of words and of a paragraph of a style that set nothing themselves. */
+export function plainLook(wdoc: WDoc, pStyle: string | null, rStyle: string | null, cell: WPara["cell"] = undefined): Look {
+  const { sheet } = wdoc;
+  const id = pStyle ?? sheet.defaultParagraph;
+  const out = new Map(runLook(wdoc, null, -1, effectiveProps(sheet, id, rStyle, {}, cell ?? null), rStyle, "a"));
+  valuesOf(cell === undefined ? styleParaProps(sheet, id) : cellParaProps(sheet, cell.style, id), out);
+  return out;
+}
+
 /** The look of each run of a paragraph, by its element, a pending deletion's too. */
 export function runLooks({ wdoc, story }: LookIn, p: WPara): Map<number, Look> {
   const out = new Map<number, Look>();

@@ -171,6 +171,47 @@ function byValue(name: string, base: string | undefined, theirs: string | undefi
   return { xml: out.size === 0 ? undefined : `<${name}${[...out].map(([k, v]) => ` ${k}="${v}"`).join("")}/>`, clash };
 }
 
+const on = (name: string) => (v: string | null): string => (v === null ? `<w:${name} w:val="0"/>` : `<w:${name}/>`);
+const twips = (v: string | null): string => String(Math.round(Number(/-?[\d.]+/u.exec(v ?? "0")?.[0] ?? 0) * 20));
+/** The element that says a value of a look outright, for words or a paragraph whose styles there say another. */
+const OUTRIGHT: Readonly<Record<string, readonly [string, (value: string | null) => string]>> = {
+  size: ["w:sz", (v) => `<w:sz w:val="${String(Math.round(Number(/[\d.]+/u.exec(v ?? "10")?.[0] ?? 10) * 2))}"/>`],
+  bold: ["w:b", on("b")],
+  italic: ["w:i", on("i")],
+  struck: ["w:strike", on("strike")],
+  underlined: ["w:u", (v) => `<w:u w:val="${v === null ? "none" : "single"}"/>`],
+  colour: ["w:color", (v) => `<w:color w:val="${v ?? "auto"}"/>`],
+  highlight: ["w:highlight", (v) => `<w:highlight w:val="${v ?? "none"}"/>`],
+  font: ["w:rFonts", (v) => (v === null ? "" : `<w:rFonts w:ascii="${v.replace(/"/gu, "&quot;")}" w:hAnsi="${v.replace(/"/gu, "&quot;")}"/>`)],
+  alignment: ["w:jc", (v) => `<w:jc w:val="${{ centered: "center", justified: "both" }[v ?? "left"] ?? v ?? "left"}"/>`],
+  "space before": ["w:spacing", (v) => `<w:spacing w:before="${twips(v)}"/>`],
+  "space after": ["w:spacing", (v) => `<w:spacing w:after="${twips(v)}"/>`],
+  "keep with next": ["w:keepNext", on("keepNext")],
+  "keep lines together": ["w:keepLines", on("keepLines")],
+};
+
+/**
+ * Properties of `now` with each value of `turns` said outright where neither side's own properties say it and the styles
+ * of `now`, whose look with none is `plain`, give another.
+ */
+export function outright(kind: Kind, xml: string, turns: readonly Turn[], plain: ReadonlyMap<string, string>): string {
+  let out = xml;
+  for (const t of turns) {
+    const [name, make] = OUTRIGHT[t.name] ?? [];
+    if (name === undefined || make === undefined || (plain.get(t.name) ?? null) === t.now) continue;
+    const had = propsIn(out).find((p) => p.name === name)?.xml;
+    const said = make(t.now);
+    if (said === "") continue;
+    if (had === undefined) out = withProp(kind, out, { name, xml: said });
+    else if (BY_VALUE.has(name)) {
+      const [own, more] = [attrsOf(had), attrsOf(said)];
+      if ([...more.keys()].some((k) => own.has(k))) continue;
+      out = withProp(kind, out, { name, xml: `<${name}${[...own, ...more].map(([k, v]) => ` ${k}="${v}"`).join("")}/>` });
+    }
+  }
+  return out;
+}
+
 export interface Patched {
   readonly xml: string;
   /** Both sides changed one property, each its own way. */

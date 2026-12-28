@@ -3,8 +3,9 @@ import { DEFAULT_LIMITS, kindOfBytes } from "@agentic-office/service/core";
 import { changeWord } from "./change.ts";
 import { compareWord } from "./compare/compare.ts";
 import { joinWord } from "./join/join.ts";
+import { originOf } from "./origin.ts";
 import { readWord } from "./read.ts";
-import type { Changed, ChangeOptions, Compared, Edit, Format, Joined, JoinOptions, Reading, ReadOptions, Refused, Versions } from "./types.ts";
+import type { Changed, ChangeOptions, Compared, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions } from "./types.ts";
 
 interface Calls {
   read(file: Uint8Array, options: ReadOptions): Promise<Reading | Refused>;
@@ -58,4 +59,9 @@ export async function compare(old: Uint8Array, now: Uint8Array): Promise<Compare
 export async function join(files: Versions, options: JoinOptions): Promise<Joined | Refused> {
   const calls = together([files.base, files.theirs, files.now], "join");
   return "ok" in calls ? calls : (calls.join?.(files, options) ?? refused("format_not_served", ""));
+}
+
+/** Which of some earlier versions, from the first on, a file was made from that came back from another program. */
+export async function origin(theirs: Uint8Array, earlier: readonly Uint8Array[]): Promise<Origin | Refused> {
+  return originOf(theirs, earlier);
 }

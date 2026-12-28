@@ -7,7 +7,7 @@ import { Writer } from "../bring/emit.ts";
 import { keyOf as lookKey, turnsOf, type Look, type Turn } from "../compare/look.ts";
 import type { Named } from "../wml/index.ts";
 import type { Carrying } from "./carry.ts";
-import { elementsOf, patched, propsIn, withProp, wrapped, type Prop } from "./props.ts";
+import { elementsOf, outright, patched, propsIn, withProp, wrapped, type Prop } from "./props.ts";
 import { boxesOf, diffOf, planOf, revsKey, revsOf, rowOf, type Token } from "./words.ts";
 
 /** A paragraph of one version: its element, the looks of its runs, and what its objects are. */
@@ -18,6 +18,8 @@ export interface Version {
   /** The look of a run by its element. */
   readonly look: (run: number) => Look;
   readonly own: Look;
+  /** The look of words of a character style, and of the paragraph, that set nothing themselves: in a style, or its own. */
+  readonly plain: (pStyle: string | null, rStyle: string | null) => Look;
   /** What an object is, so that another picture reads otherwise. */
   readonly object: (xml: string, key: string) => string;
 }
@@ -54,6 +56,25 @@ export function mergedParagraph(base: Version, theirs: Version, now: Version, ca
 
   const dress = new Dress(theirs, now, carry, ask);
   const { boxes } = dress;
+  const [pb, pt, pn] = [paraOf(base.n, base.el), paraOf(theirs.n, theirs.el), paraOf(now.n, now.el)];
+  let { pPr } = pn;
+  if (only === null) {
+    const turns = turnsOf(base.own, theirs.own).filter((t) => !ask.habit(t));
+    const p = patched("pPr", { base: pb.pPr, theirs: pt.pPr, now: pPr }, elementsOf("pPr", turns), ask.prefer, dress.mapped);
+    if (p.clash) clash = true;
+    let xml = p.xml;
+    if (!p.clash) xml = outright("pPr", xml, turns, now.plain(styleIn(xml), null));
+    // The mark of a paragraph with no words gives it its height.
+    const size = turns.filter((t) => t.name === "size");
+    if (size.length > 0) {
+      const mark = (x: string): string => propsIn(x).find((q) => q.name === "w:rPr")?.xml ?? "";
+      const m = patched("rPr", { base: mark(pb.pPr), theirs: mark(pt.pPr), now: mark(xml) }, elementsOf("rPr", size), ask.prefer, dress.mapped);
+      const rPr = outright("rPr", m.xml, size, now.plain(styleIn(xml), null));
+      if (rPr !== mark(xml)) xml = rPr === "" ? wrapped("pPr", propsIn(xml).filter((q) => q.name !== "w:rPr"), xml) : withProp("pPr", xml, { name: "w:rPr", xml: rPr });
+    }
+    dress.style = styleIn(xml);
+    if (xml !== pPr) pPr = stamp === null ? xml : recordedPara(pPr, xml, stamp, () => carry.next());
+  }
   // By token of `theirs` that `now` has: that one.
   const kept = new Map<number, number>();
   B.tokens.forEach((_, i) => {
@@ -111,14 +132,6 @@ export function mergedParagraph(base: Version, theirs: Version, now: Version, ca
   lay(N.tokens.length);
   out.push(...N.tail);
 
-  const [pb, pt, pn] = [paraOf(base.n, base.el), paraOf(theirs.n, theirs.el), paraOf(now.n, now.el)];
-  let { pPr } = pn;
-  if (only === null) {
-    const turns = turnsOf(base.own, theirs.own).filter((t) => !ask.habit(t));
-    const p = patched("pPr", { base: pb.pPr, theirs: pt.pPr, now: pPr }, elementsOf("pPr", turns), ask.prefer, dress.mapped);
-    if (p.clash) clash = true;
-    if (p.changed) pPr = stamp === null ? p.xml : recordedPara(pPr, p.xml, stamp, () => carry.next());
-  }
   const marked = markKey(pb.mark) !== markKey(pt.mark) && markKey(pt.mark) !== markKey(pn.mark) && (only === null || only.has(pb.mark?.id ?? "") || only.has(pt.mark?.id ?? ""));
   if (marked) pPr = withMark(pPr, pt.mark, () => carry.next());
   if (dress.clash) clash = true;
@@ -138,6 +151,8 @@ const firstRun = (tokens: readonly Token[]): Run | null => {
 /** What `theirs` has on its way into `now`: its runs as `now` writes runs, its links and revisions. */
 class Dress {
   clash = false;
+  /** The style of the paragraph the words go into. */
+  style: string | null = null;
   readonly boxes = new Map<string, Wrap>();
   readonly #fresh = new Map<string, Wrap>();
   readonly #runs = new Map<string, Run>();
@@ -178,7 +193,9 @@ class Dress {
     if (had !== undefined) return had;
     const p = patched("rPr", { base: from.rPr, theirs: to.rPr, now: n.rPr }, elementsOf("rPr", turns), prefer, this.mapped);
     if (p.clash) this.clash = true;
-    const made = !p.changed ? n : { ...n, key: `${n.key}/${String(this.#runs.size)}`, rPr: stamp === null ? p.xml : recorded(n.rPr, p.xml, stamp, () => this.#carry.next()) };
+    const rStyle = /<w:rStyle\s+w:val="([^"]*)"/u.exec(p.xml)?.[1] ?? null;
+    const xml = p.clash ? p.xml : outright("rPr", p.xml, turns, this.#now.plain(this.style, rStyle));
+    const made = xml === n.rPr ? n : { ...n, key: `${n.key}/${String(this.#runs.size)}`, rPr: stamp === null ? xml : recorded(n.rPr, xml, stamp, () => this.#carry.next()) };
     this.#runs.set(key, made);
     return made;
   }
@@ -199,16 +216,25 @@ class Dress {
   }
 }
 
-/** A new paragraph of `theirs` in the look that `now` gives the one it looks like there; tracked by its caller. */
+const styleIn = (pPr: string): string | null => /<w:pStyle\s+w:val="([^"]*)"/u.exec(pPr)?.[1] ?? null;
+
+/**
+ * A new paragraph of `theirs` in the look that `now` gives one it looks like there; tracked by its caller. `like`: that
+ * one in `base`, so that what `theirs` changed on both is on the new one too.
+ */
 export function paragraphLike(made: Version, like: Version, now: Version, carry: Carrying, ask: Pick<Asking, "habit">): string | null {
   const row = (v: Version, side: string) => rowOf(atomsOf(v.n, v.el, side), (a) => v.object(a.xml, a.key));
   const [M, L, N] = [row(made, "t"), row(like, "l"), row(now, "n")];
   const [beside, run] = [firstRun(L.tokens), firstRun(N.tokens)];
   if (beside === null || run === null || [...M.tokens.flatMap((t) => t.marks), ...M.tail].some((a) => a.k === "mark" && a.kind !== "other")) return null;
   const dress = new Dress(made, now, carry, { ...ask, stamp: null });
+  dress.style = styleIn(paraOf(now.n, now.el).pPr);
   const atoms = dress.brought(M.tokens, { run: beside, look: like.look(runEl(beside)) }, run);
   const [pm, pn] = [paraOf(made.n, made.el), paraOf(now.n, now.el)];
-  const pPr = withMark(wrapped("pPr", propsIn(pn.pPr).filter((p) => p.name !== "w:sectPr" && p.name !== "w:pPrChange"), pn.pPr), pm.mark, () => carry.next());
+  const turns = turnsOf(like.own, made.own).filter((t) => !ask.habit(t));
+  const plain = wrapped("pPr", propsIn(pn.pPr).filter((p) => p.name !== "w:sectPr" && p.name !== "w:pPrChange"), pn.pPr);
+  const p = patched("pPr", { base: paraOf(like.n, like.el).pPr, theirs: pm.pPr, now: plain }, elementsOf("pPr", turns), "theirs", dress.mapped);
+  const pPr = withMark(outright("pPr", p.xml, turns, now.plain(styleIn(p.xml), null)), pm.mark, () => carry.next());
   const writer = new Writer({ next: () => carry.next() });
   return `${carry.opening(pm.open)}${pPr}${writer.content(atoms)}</w:p>`;
 }

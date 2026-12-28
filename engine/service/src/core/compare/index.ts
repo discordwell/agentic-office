@@ -10,6 +10,7 @@ export {
   ownLook,
   pagesLook,
   paraLook,
+  plainLook,
   rowLook,
   runLooks,
   sideSaid,

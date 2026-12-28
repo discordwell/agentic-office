@@ -140,7 +140,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const styles = styleTurns(before, after);
   const program = writtenAnewBy(before, after, pairs);
   const found = turnsBetween(before, after, pairs, styles);
-  const habits = program === null ? NO_HABITS : habitsOf(found, before, pairs, program);
+  const habits = program === null ? NO_HABITS : habitsOf(found, before, after, pairs, program);
   const turns = new Map([...found].map(([l, some]) => [l, some.filter((t) => !habits.is(t))] as const));
   const gone = before.lines.filter((l) => !nowOf.has(l));
   const kept = revisionsKept(before, after);

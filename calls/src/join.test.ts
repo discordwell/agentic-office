@@ -145,6 +145,22 @@ test("looks, a list, a link and a footnote come with the words", async () => {
   expect(t.slice(3)).toEqual([`${TAR}[^2]`, "[^1]: Mind the beam.", "[^2]: Another note."]);
 });
 
+test("a list and a footnote come into a file that has neither lists nor notes", async () => {
+  const plain = (file: Uint8Array): Uint8Array => edited(edited(file, "/word/_rels/document.xml.rels", (x) => x.replace(/<Relationship [^>]*numbering[^>]*>/u, "")), "/[Content_Types].xml", (x) => x.replace(/<Override [^>]*numbering[^>]*>/u, ""));
+  const from = plain(word(para(run(LOFT)) + para(run(NEEDLES))));
+  const theirs = word(para(run(LOFT)) + para(run("Dues are paid monthly."), { props: ITEM }) + para(run(NEEDLES) + noteMark(2)), { footnotes: { 2: "Mind the beam." } });
+  const r = await joined({ base: from, theirs, now: from });
+  expect(await texts(r.file)).toEqual([LOFT, "- ⟨1.⟩ Dues are paid monthly.", `${NEEDLES}[^1]`, "[^1]: Mind the beam."]);
+});
+
+test("a value that theirs took from its style is said outright where the style says another in now", async () => {
+  const sized = (sz: string): Uint8Array => word(para(`<w:r>${sz}<w:t>${LOFT}</w:t></w:r>`) + para(run(NEEDLES)));
+  const from = sized('<w:rPr><w:sz w:val="28"/></w:rPr>');
+  const now = edited(from, "/word/styles.xml", (xml) => xml.replace(/<w:rPrDefault>.*?<\/w:rPrDefault>/su, '<w:rPrDefault><w:rPr><w:sz w:val="28"/></w:rPr></w:rPrDefault>'));
+  const r = await joined({ base: from, theirs: sized(""), now });
+  expect(partOf(r.file)).toMatch(/<w:sz w:val="22"\/><\/w:rPr><w:t[^>]*>The loft/u);
+});
+
 test("rows and columns come over, and what now wrote in the table stays", async () => {
   const from = word(table([["Boat", "Berth"], ["Tern", "9"], ["Skiff", "4"]]));
   const theirs = word(table([["Boat", "Berth", "Fee"], ["Tern", "9", "27"], ["Gig", "2", "18"], ["Skiff", "4", "31"]]));
