@@ -141,12 +141,16 @@ export async function pagesRead(
   ms: number,
 ): Promise<PagesRead | string> {
   try {
-    const drawn = await withEngines((engine) => {
+    const drawing = withEngines((engine) => {
       engine(0).start();
       return linesOfPages(file, { converter, engine }, ms);
     });
+    // Counted while the converter draws, which this thread waits for; what fails of it is told after the drawing's own.
+    const counting = Promise.try(() => wordFacesOff(file.bytes));
+    counting.catch(() => undefined);
+    const drawn = await drawing;
     if (!drawn.ok) return drawn.refusal.code;
-    return { pages: drawn.value.pages, off: wordFacesOff(file.bytes, drawn.value.fonts) };
+    return { pages: drawn.value.pages, off: (await counting)(drawn.value.fonts) };
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }

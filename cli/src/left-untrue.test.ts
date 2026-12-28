@@ -2,13 +2,16 @@
 // name it changed and a picture's alt text still says, the figure of a table a sentence still quotes, the total its
 // rows no longer add up to. Each is named with its words and what to write; where the save left nothing, or where the
 // same value may speak of another thing, the receipt says nothing.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { readJson, writeJson } from "@agentic-office/host/state";
+import { versionAt } from "@agentic-office/host/door";
+import { pathsOf, readJson, writeJson } from "@agentic-office/host/state";
 import { runAo } from "./cli.ts";
+import { textsNow } from "./layout.ts";
+import { wordLeftUntrue } from "./left-untrue.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
 import { editCore, left, next, noted, open, para, picture, put, table } from "./testing/untrue.ts";
 import { wordFile, wordFileWithNotes } from "./testing/word.ts";
@@ -235,6 +238,41 @@ describe("the saves of one piece of work", () => {
     const kept = join(`${file}.ao`, ".state", "left-untrue.json");
     writeJson(kept, { ...readJson(kept, z.looseObject({})), found: '{"parts":[]}' });
     expect(await next(file, put(was, now, "brought"), put(was, now, "Lock"))).toEqual([]);
+  });
+});
+
+describe("what is read ahead, while the pages are laid out", () => {
+  const [was, now] = ["14 May 2032", "28 May 2032"];
+  /** The check of a file with one date on three lines, how often it read the file as it was, and its texts with the date changed. */
+  async function checked() {
+    const file = wordFile("Peat survey.docx", [para(`Samples close on ${was}.`), para(`None is taken after ${was}.`), para(`The gate shuts on ${was}.`)].join(""));
+    await open(file);
+    const p = pathsOf(file);
+    const files = textsNow(p);
+    const reads = { count: 0 };
+    const bytes = new Uint8Array(readFileSync(file));
+    const check = () =>
+      wordLeftUntrue(p, { version: versionAt(file), files, get bytes() { reads.count++; return bytes; } }, {}, "");
+    const having = (change: (body: string) => string): Map<string, string> =>
+      new Map([...files].map(([path, text]) => [path, path === "body.md" ? change(text) : text]));
+    return { check, reads, two: having((t) => t.replace(was, now).replace(was, now)), all: having((t) => t.replaceAll(was, now)) };
+  }
+
+  it("is read once where the folder's files stay as they were", async () => {
+    const { check, reads, two } = await checked();
+    const untrue = check();
+    untrue.ahead(two);
+    const said = untrue.of(new Map(two));
+    expect(said.lines.join("\n")).toContain(`"${was}", changed to "${now}"`);
+    expect(reads.count).toBe(1);
+  });
+
+  it("is read anew where a line was written into them since", async () => {
+    const { check, reads, two, all } = await checked();
+    const untrue = check();
+    untrue.ahead(two);
+    expect(untrue.of(all).lines).toEqual([]);
+    expect(reads.count).toBe(2);
   });
 });
 

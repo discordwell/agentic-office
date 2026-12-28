@@ -127,14 +127,18 @@ const LEAST = 0.01;
 /** A converter's font for signs alone. */
 const SIGNS = /symbol|dingbats|emoji/iu;
 
-/** Those faces, the most used first; none for a drawing that states no font's widths. */
-export function facesOff(used: readonly FaceText[], held: readonly DrawFont[]): FaceOff[] {
-  if (held.length === 0) return [];
+/** Those faces by the fonts a drawing holds, the most used first; none for a drawing that states no font's widths. */
+export function facesOff(used: readonly FaceText[]): (held: readonly DrawFont[]) => FaceOff[] {
   const letters = new Map<string, number>();
   for (const { face, text } of used)
     weigh(letters, face, [...text].filter((c) => JUDGED.test(c)).length);
   const all = [...letters.values()].reduce((a, b) => a + b, 0);
   const faces = [...letters].filter(([face, n]) => face !== "" && !face.startsWith("+") && n > 0);
+  return (held) => (held.length === 0 ? [] : offIn(faces, all, held));
+}
+
+/** `faces`: how many letters each sets, of `all`. */
+function offIn(faces: readonly (readonly [string, number])[], all: number, held: readonly DrawFont[]): FaceOff[] {
   const draws = (f: DrawFont, face: string): boolean =>
     key(plain(f.baseFont)) === key(face) || hasWidthsOf(f, face);
   const others = new Set(

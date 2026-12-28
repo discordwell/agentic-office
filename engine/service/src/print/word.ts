@@ -54,8 +54,11 @@ export function wordEquations(bytes: Uint8Array): number {
   return opened.ok ? equationsPrinted(opened.doc) : 0;
 }
 
-/** The faces of a Word file's words that its drawing, which holds `fonts`, set in other widths; none of a file that does not open. */
-export function wordFacesOff(bytes: Uint8Array, fonts: readonly DrawFont[]): FaceOff[] {
+/**
+ * The faces of a Word file's words that a drawing of it, by the fonts it holds, set in other widths; none of a file that
+ * does not open. The words are counted before there is a drawing.
+ */
+export function wordFacesOff(bytes: Uint8Array): (fonts: readonly DrawFont[]) => FaceOff[] {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["wordprocessing"]);
-  return opened.ok ? facesOff(wordFaces(opened.doc), fonts) : [];
+  return opened.ok ? facesOff(wordFaces(opened.doc)) : () => [];
 }
