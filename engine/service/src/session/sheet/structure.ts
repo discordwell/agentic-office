@@ -375,7 +375,6 @@ export function structureOf(
   const several =
     facts.changes.filter((x) => x.sheet === c.sheet && x.axis === c.axis).length > 1 &&
     was !== undefined;
-  const placed = several && c.delta > 0 ? inPlaceOf(after, c, facts.changes) : null;
   const went = several ? netMoved(was, c, facts.changes) : s.moved;
   const ins = c.delta > 0;
   const above = ins && c.at > 1 ? c.at - 1 : null;
@@ -385,6 +384,7 @@ export function structureOf(
   const edge = facts.edges.filter((e) => e.op === s.op).map(edgeText);
   const between = betweenFacts(after, facts.between.filter((b) => b.op === s.op));
   const past = pastOf(after, facts.past.filter((a) => a.op === s.op));
+  const what = later(() => (several && c.delta > 0 ? inPlaceOf(after, c, facts.changes) : null) ?? whatOf(before, after, c) ?? s.what);
   const moved = later(() => {
     const total = totalOf(after, c);
     return total === null ? went : `${went}. The total row is ${total}`;
@@ -396,8 +396,10 @@ export function structureOf(
   });
   return {
     ...s,
-    what: placed ?? whatOf(before, after, c) ?? s.what,
     // What goes through all of a long list is made as somebody reads it.
+    get what() {
+      return what();
+    },
     get moved() {
       return moved();
     },

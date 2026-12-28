@@ -5,7 +5,7 @@ import type { CalcOutcome, CellValue, RecalcFacts, RefusalReason } from "@agenti
 import type { CellAt, PartName } from "@agentic-office/types";
 import { addressOf, cellsWithout, keyOf, recalculate, type BatchInput } from "../calc/index.ts";
 import { asCellValue, sheetOf } from "../calc/cells.ts";
-import { replaceParts, withoutParts, type PartEdit } from "../opc/index.ts";
+import { packAhead, replaceParts, withoutParts, type PartEdit } from "../opc/index.ts";
 import { readWorkbook } from "../sml/index.ts";
 import { chainDrop, type EngineWrites } from "../sheet-write/index.ts";
 import { placeOf, type CellWrite } from "./context.ts";
@@ -73,6 +73,8 @@ export async function settle(
   writes: readonly CellWrite[],
   { rewritten = [], named = [], moved = null, cleared = [] }: ReachedBeside = {},
 ): Promise<Settled | RefusalReason> {
+  // The engine works beside this thread: so does the packing of what is written by now.
+  void packAhead(after.doc);
   const missing = ctx.worksOutMissing === true ? cellsWithout(after.model).map((c) => c.at) : [];
   const recalc = await recalculate({
     doc: after.doc,

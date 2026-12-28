@@ -473,6 +473,15 @@ export function formsDown(cells: CellStore, col: number, first: number, last: nu
   }
 }
 
+/** Whether a column has a formula from one row to another. */
+export const holdsFormula = (cells: CellStore, col: number, first: number, last: number): boolean =>
+  cells.parts.some((p) => {
+    const c = p.columns;
+    if (c === undefined) return p.rowNumbers().some((r) => r >= first && r <= last && p.get(r, col)?.formula != null);
+    if (c.bottom < first || c.top > last) return false;
+    return (formulaPlaces(p, c).get(col) ?? []).some((n) => rowOf(c, n) >= first && rowOf(c, n) <= last);
+  });
+
 /** Whether a text that `test` finds may stand among the cells; what it finds has the one name `what`. */
 export const mayHold = (p: CellRows, what: string, test: (s: string) => boolean): boolean =>
   once(p, what, [], () => {

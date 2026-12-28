@@ -17,6 +17,7 @@ import { withNames } from "./names.ts";
 import { addressOf, cellSaid } from "./address.ts";
 import { changesOf } from "./changes.ts";
 import { LIMIT_MS, whyEmpty } from "./empty.ts";
+import { calculator } from "./calculator.ts";
 import { bookReady, type Book } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
 import { isReader, readerOf } from "./reader.ts";
@@ -45,6 +46,8 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
   const opened = await bookReady(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const end = performance.now() + limitMs;
+  // The engine gets ready beside what this thread does until it has something for it.
+  if (opened.book.model.sheets.some((s) => s.cells.parts.some((p) => (p.columns?.formulas.size ?? 0) > 0))) calculator().start();
   const writing: Writing = { author, now, reader, onlyAsked, limitMs, left: () => Math.max(0, Math.floor(end - performance.now())) };
   const own = inMemory(opened.file, opened.book);
   const was = bringsLooks(edits) ? withStyles(own) : own;

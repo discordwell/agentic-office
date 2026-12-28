@@ -29,6 +29,7 @@ export {
   besideSteps,
   openPackage,
   openSteps,
+  packAhead,
   partsLike,
   packageConformance,
   packageKind,
