@@ -6,7 +6,7 @@ import { layoutOf } from "../ops/layout.ts";
 import { atomToken } from "../projection/coverage.ts";
 import { shownText } from "../projection/box-words.ts";
 import type { Named } from "../wml/index.ts";
-import { descendant } from "../wml/objects.ts";
+import { descendant, vmlShape } from "../wml/objects.ts";
 import {
   attributesOf,
   decodeAttribute,
@@ -37,7 +37,7 @@ const valueOf = (n: Named, el: number, name: string): string => {
 function splicesOf(n: Named, { el }: PicturePiece, alt: string): XmlSplice[] {
   const docPr = descendant(n, el, "wp:docPr");
   if (docPr < 0) {
-    const shape = descendant(n, el, "v:shape");
+    const shape = vmlShape(n, el);
     return shape < 0 ? [] : [attributeSplice(n, shape, "alt", alt)].filter((s) => s !== null);
   }
   const had = valueOf(n, docPr, "descr");

@@ -1,6 +1,7 @@
 // Their schemas are in contracts/src/ops.ts.
 import type { AnchorId, CommentKey, OpId, RevisionKey } from "./ids.ts";
 import type { PageLayout, SectionStart, SetSection } from "./section.ts";
+import type { NewPicture, SetPicture } from "./word-pictures.ts";
 
 export type DocOp =
   | ReplaceText
@@ -26,6 +27,7 @@ export type DocOp =
   | SetCustomXml
   | SetCheck
   | SetAlt
+  | SetPicture
   | SetEquation
   | SetRef
   | SetBox
@@ -193,6 +195,8 @@ export interface NewBlock {
    * `start` says. The half below follows the half above's headers and footers. No text, cells or rows.
    */
   readonly section?: { readonly start: SectionStart; readonly setup?: PageLayout };
+  /** A picture alone in its paragraph, in the place of text, cells and rows. */
+  readonly picture?: NewPicture;
 }
 /**
  * A table row's height in points (w:trHeight, ECMA-376 17.4.81): exactly so high, its words cut off where they run

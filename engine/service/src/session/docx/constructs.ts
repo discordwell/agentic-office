@@ -50,7 +50,7 @@ export function declaredConstructs(
       (op.op === "set_box" && op.words.some((w) => ledElsewhere(w.was, w.text)))
     )
       return [{ kind: "link", on: op.anchor, key: "" }];
-    if (op.op === "set_control" || op.op === "set_check" || op.op === "set_alt")
+    if (op.op === "set_control" || op.op === "set_check" || op.op === "set_alt" || op.op === "set_picture")
       return [{ kind: "control", on: op.anchor, key: "" }];
     if (op.op === "fill_place" && choosesEntry(state, op))
       return [{ kind: "control", on: op.anchor, key: "" }];

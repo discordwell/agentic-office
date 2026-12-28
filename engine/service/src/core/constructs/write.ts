@@ -2,7 +2,7 @@
 // run's merged inserts, the ranked offsets, the notes parts, the entries and the registry, so every part is edited
 // once. What each wrote is declared in the effect: changed texts by block, inserted note blocks, construct writes.
 import type { OpId, RevisionKey } from "@agentic-office/types";
-import type { PartText } from "../opc/index.ts";
+import type { PartEdit } from "../opc/index.ts";
 import { registryEdits } from "../opc/index.ts";
 import { applyRegions } from "../ops/diff.ts";
 import { rewriteRun } from "../revisions/write/runs.ts";
@@ -20,12 +20,14 @@ import { writeEquation } from "./write-equation.ts";
 import { writeFill } from "./write-fill.ts";
 import { finishLinks } from "./write-link.ts";
 import { finishNotes, writeNote } from "./write-notes.ts";
+import { writePicture } from "./write-picture.ts";
 import { finishProperties, writeProperties } from "./write-properties.ts";
 import { writeRef } from "./write-reference.ts";
 import { writeWrap } from "./write-wrap.ts";
 
 export { ConstructState, type Host } from "./host.ts";
 export { linkedParagraphs } from "./write-blocks.ts";
+export { withPictures } from "./write-picture.ts";
 
 function finishRuns(s: ConstructState): void {
   for (const part of new Set([...s.runs.keys(), ...s.cuts.keys()])) {
@@ -55,7 +57,7 @@ function finishRuns(s: ConstructState): void {
 export function writeConstructs(
   s: ConstructState,
   plans: readonly ConstructPlan[],
-): { readonly edits: PartText[]; readonly perOp: ReadonlyMap<OpId, readonly RevisionKey[]> } {
+): { readonly edits: PartEdit[]; readonly perOp: ReadonlyMap<OpId, readonly RevisionKey[]> } {
   const host = s.host;
   const entries: EntryPlan[] = [];
   const perOp = new Map<OpId, RevisionKey[]>();
@@ -67,6 +69,7 @@ export function writeConstructs(
     else if (plan.k === "fill") writeFill(s, plan);
     else if (plan.k === "check") writeCheck(s, plan);
     else if (plan.k === "alt") writeAlt(s, plan);
+    else if (plan.k === "picture") writePicture(s, plan);
     else if (plan.k === "equation") writeEquation(s, plan);
     else if (plan.k === "ref") writeRef(s, plan);
     else if (plan.k === "box") writeBox(s, plan);

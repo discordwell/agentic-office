@@ -246,7 +246,7 @@ export function newParagraphs(
         `${openRevision(w, tag, ids, stamp)}${words}${closeRevision(w, tag)}`;
       const own = typeof mine === "string";
       const moved =
-        own && typeof like === "number" ? ownRuns(n, like, changed, mine === "marked") : null;
+        own && typeof like === "number" ? withNewIds(ownRuns(n, like, changed, mine === "marked"), ids) : null;
       const runs = (own ? [] : mine).map((piece) => {
         const write = (props: string): string =>
           withCopies(
@@ -270,6 +270,10 @@ export function newParagraphs(
     })
     .join("");
 }
+
+/** Markup copied from the file, each drawing in it under an id of its own: the one it is copied from has its. */
+const withNewIds = (xml: string, ids: RevisionIds): string =>
+  xml.replace(/(<(?:[\w.-]+:)?docPr\b[^>]*?\sid=)(["'])[^"']*\2/gu, (_, open: string, q: string) => `${open}${q}${ids.unrecorded()}${q}`);
 
 /** True when paragraph p ends its container: no w:p follows it there. */
 export function endsContainer(n: Named, p: number): boolean {

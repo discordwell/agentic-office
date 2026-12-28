@@ -3,13 +3,13 @@
 // share nothing, so any number run at once in one process.
 import { randomBytes } from "node:crypto";
 import {
-  NO_ATTACHMENTS,
   NO_CALCULATOR,
   NO_FONTS,
   NO_PDFIUM,
   NO_PDFJS,
   NO_RENDERER,
   type DocSession,
+  type SessionAttachments,
 } from "@agentic-office/contracts";
 import type { FolderFile, FolderStore } from "@agentic-office/contracts/folder";
 import { digest } from "@agentic-office/crypto/keyless";
@@ -84,6 +84,30 @@ class MemoryDoor implements FileVersionDoor {
   }
 }
 
+/** The files an edit brings, as a picture's, each by the name an operation has for it. */
+class Brought implements SessionAttachments {
+  readonly #files = new Map<FileId, Uint8Array>();
+
+  add(bytes: Uint8Array): FileId {
+    const file = newId<"file">({ now: () => new Date(0) }, ENTROPY);
+    this.#files.set(file, bytes);
+    return file;
+  }
+
+  list(): ReturnType<SessionAttachments["list"]> {
+    return [...this.#files.keys()].map((file) => ({ name: file, file }));
+  }
+
+  find(name: string): ReturnType<SessionAttachments["find"]> {
+    return this.list().find((x) => x.name === name) ?? { nearest: [] };
+  }
+
+  read(file: FileId): ReturnType<SessionAttachments["read"]> {
+    const bytes = this.#files.get(file);
+    return Promise.resolve(bytes === undefined ? null : { name: file, bytes });
+  }
+}
+
 /** The folder's files as the session wrote them, each with the text `over` gives in its place. */
 export class MemoryFolder implements FolderStore {
   #files: readonly FolderFile[] = [];
@@ -123,6 +147,8 @@ export interface Session {
   readonly doc: DocSession;
   readonly folder: OpenedFolderSession;
   readonly store: MemoryFolder;
+  /** Keeps a file for the session's operations to name. */
+  bring(bytes: Uint8Array): FileId;
   /** The file as it stands: the bytes given until a save has written others. */
   bytes(): Uint8Array;
   /** The anchors of the file as it stands. */
@@ -138,6 +164,7 @@ export async function openSession(bytes: Uint8Array, writing: Writing): Promise<
   const door = new MemoryDoor(file, bytes);
   const sidecar = new SideStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() }, writing.now);
   const actor: ToolActor = { principal: "local", kind: "person", author: writing.author };
+  const brought = new Brought();
   const doc = openDocSession(
     {
       door,
@@ -150,7 +177,7 @@ export async function openSession(bytes: Uint8Array, writing: Writing): Promise<
       calculator: NO_CALCULATOR,
       fonts: NO_FONTS,
       renderer: NO_RENDERER,
-      attachments: NO_ATTACHMENTS,
+      attachments: brought,
       pdfium: NO_PDFIUM,
       pdfjs: NO_PDFJS,
     },
@@ -170,6 +197,7 @@ export async function openSession(bytes: Uint8Array, writing: Writing): Promise<
     doc,
     folder,
     store,
+    bring: (bytes) => brought.add(bytes),
     bytes: () => door.now().bytes,
     anchors: async () => {
       const map = await sidecar.anchorMap(door.now().version);

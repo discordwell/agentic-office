@@ -35,6 +35,7 @@ import { deletes, rewrittenIn } from "./rewritten.ts";
 import { ownLevel, lineKind, tabLook, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
 import { heldBreak, type HeldBreak } from "./held-break.ts";
+import { newPicture, type PlacedPicture } from "./new-picture.ts";
 import { breaksAt } from "./section.ts";
 import { blocksProblem, isTableBlock } from "./table-blocks.ts";
 import { frameAround } from "./framed.ts";
@@ -57,6 +58,8 @@ export interface NewParagraph {
   readonly section?: NonNullable<NewBlock["section"]>;
   /** The markup of a copy of each field `text` names (NewBlock.fields, field-copy.ts). */
   readonly copies?: ReadonlyMap<string, FieldCopy>;
+  /** The picture that is all it holds, whose token `text` is (NewBlock.picture). */
+  readonly picture?: PlacedPicture;
 }
 
 export interface InsertPlan {
@@ -294,6 +297,12 @@ function newBlocks(
   for (const [k, b] of op.blocks.entries()) {
     if (b.section !== undefined) {
       blocks.push({ text: "", like: null, likeAnchor: null, style: null, section: b.section });
+      continue;
+    }
+    if (b.picture !== undefined) {
+      const made = newPicture(c, t, b.picture, { where: op.where, index, k, at: element, inCell: spot.inCell });
+      if (!made.ok) return made;
+      blocks.push(made.value);
       continue;
     }
     const text = b.text ?? "";

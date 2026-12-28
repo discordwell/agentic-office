@@ -13,8 +13,8 @@ import type { OpId, PartName, RevisionKey } from "@agentic-office/types";
 import { issuedBy, mintForOp } from "../anchors/mint.ts";
 import type { CommentPlan } from "../comments/resolve.ts";
 import { writeComments } from "../comments/write.ts";
-import { ConstructState, linkedParagraphs, writeConstructs } from "../constructs/index.ts";
-import { replaceParts } from "../opc/index.ts";
+import { ConstructState, linkedParagraphs, withPictures, writeConstructs } from "../constructs/index.ts";
+import { replaceParts, type PartEdit } from "../opc/index.ts";
 import { deletedParagraph } from "../revisions/write/runs.ts";
 import {
   afterMoved,
@@ -335,10 +335,10 @@ function writeEach(
 export function writePlans(
   state: DocState,
   wdoc: WDoc,
-  plans: readonly Plan[],
+  given: readonly Plan[],
   ctx: ApplyContext,
 ): Written {
-  const comments = plans.filter(isComment);
+  const comments = given.filter(isComment);
   if (comments.length > 0) return writeCommentPlans(state, wdoc, comments, ctx);
   const floor = idFloor(state.doc, ctx.floor);
   const w: Writer = {
@@ -362,7 +362,7 @@ export function writePlans(
     },
     written: new Set(),
     marks: new Map(),
-    moves: movesOf(wdoc, plans, floor),
+    moves: movesOf(wdoc, given, floor),
     directDeleted: [],
     constructs: null,
   };
@@ -376,6 +376,7 @@ export function writePlans(
     mark: (part, p, tag, op) => markFor(w, part, p, tag, op),
     effect: w.effect,
   });
+  const plans = withPictures(w.constructs, given);
   const perOp = new Map<OpId, RevisionKey[]>();
   const fault = writeEach(w, wdoc, plans, perOp);
   if (fault !== null) return { ok: false, reason: fault };
@@ -427,7 +428,7 @@ export function writePlans(
   );
   if (!defined.ok)
     return { ok: false, reason: { code: "core_fault", guard: "post_write_check", id: defined.id } };
-  const edits: { part: PartName; text: string }[] = [...constructs.edits, ...defined.edits];
+  const edits: PartEdit[] = [...constructs.edits, ...defined.edits];
   try {
     for (const [part, { n, splices }] of w.parts) {
       const was = n.t.source;

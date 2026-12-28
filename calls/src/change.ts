@@ -1,4 +1,5 @@
 // change: edits by line made in a Word file by the save the command makes, and what each of them changed.
+import type { Applied } from "@agentic-office/contracts";
 import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { headerLinesPlaced, tracksChanges } from "@agentic-office/service/ao";
 import type { AnchorId, CallId } from "@agentic-office/types";
@@ -7,7 +8,11 @@ import { contentsBrought } from "./contents.ts";
 import { written, type Written } from "./edits.ts";
 import { isSigned, openedFile } from "./file.ts";
 import { layoutOf, type Laid, type Layout } from "./layout.ts";
-import { notesOf, type Told } from "./notes.ts";
+import { notesOf, type Report, type Told } from "./notes.ts";
+import { isObject, objectsAsked, type Asked as AskedObject } from "./objects/asked.ts";
+import { objectNotes } from "./objects/notes.ts";
+import { placesAfter } from "./objects/place.ts";
+import { writeObjects } from "./objects/write.ts";
 import { faultSaid, problemSaid } from "./said.ts";
 import { openSession, PartNotRead, READING, type Session, type Writing } from "./session.ts";
 import type { Change, Changed, ChangeOptions, Edit, Note, Refusal, Refused } from "./types.ts";
@@ -24,6 +29,8 @@ interface Opened {
 interface Made {
   readonly file: Uint8Array;
   readonly changes: readonly Change[];
+  /** The edits that changed something. */
+  readonly made: ReadonlySet<number>;
   readonly notes: readonly Told[];
 }
 type Outcome =
@@ -46,10 +53,13 @@ export async function change(file: Uint8Array, edits: readonly Edit[], options: 
       at = { s, before: layoutOf(s, given.doc, await s.anchors()) };
     }
     const { s, before }: Opened = at;
-    const asked = written(s.store.files(), before, some);
-    if (asked.refused.length > 0) return { ok: false, refused: asked.refused };
+    const texts = some.filter(([, e]) => !isObject(e));
+    const asked = written(s.store.files(), before, texts);
+    const objects = objectsAsked(before, some.filter(([, e]) => isObject(e)), asked.gone);
+    const refused = [...asked.refused, ...objects.refused];
+    if (refused.length > 0) return { ok: false, refused };
     at = null;
-    return saved(file, { s, before }, asked, writing);
+    return saved(file, { s, before }, { texts, written: asked, objects: objects.asked }, writing);
   };
   const refused: Refusal[] = [];
   const told = (): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
@@ -59,9 +69,9 @@ export async function change(file: Uint8Array, edits: readonly Edit[], options: 
   while (left.length > 0) {
     const outcome = await tried(left);
     if (outcome.ok) {
-      const { file: bytes, changes, notes } = outcome.made;
+      const { file: bytes, changes, made, notes } = outcome.made;
       const broken = isSigned(given.doc) && bytes !== file ? [SIGNATURE_BROKEN] : [];
-      return { ok: true, file: bytes, changes, notes: [...noted(left, changes, notes), ...broken], refused: told() };
+      return { ok: true, file: bytes, changes, notes: [...noted(left, made, notes), ...broken], refused: told() };
     }
     refused.push(...(await blamed(outcome, left, tried)));
     if (allOrNothing) return { ok: false, refused: told() };
@@ -136,8 +146,8 @@ async function blamed(outcome: Extract<Outcome, { ok: false }>, edits: Numbered,
 }
 
 /** The notes for the caller. An edit that left its line as it was has one, with why where the save says it. */
-function noted(edits: Numbered, changes: readonly Change[], notes: readonly Told[]): Note[] {
-  const idle = new Set(edits.map(([k]) => k).filter((k) => !changes.some((c) => c.edit === k)));
+function noted(edits: Numbered, made: ReadonlySet<number>, notes: readonly Told[]): Note[] {
+  const idle = new Set(edits.map(([k]) => k).filter((k) => !made.has(k)));
   const why = Map.groupBy(notes, (n) => (n.edit !== undefined && idle.has(n.edit) ? n.edit : null));
   return [
     ...(why.get(null) ?? []).map(({ code, line, said }) => ({ code, line, said })),
@@ -149,19 +159,42 @@ function noted(edits: Numbered, changes: readonly Change[], notes: readonly Told
   ];
 }
 
-/** The edits saved in the session, with what follows from them, and what they changed; or why nothing of them stands. */
-async function saved(file: Uint8Array, { s, before }: Opened, asked: Written, writing: Writing): Promise<Outcome> {
-  const base = new Map(s.store.files().map((f) => [f.path, f.text] as const));
-  s.store.over = new Map([...asked.files, ...headerLinesPlaced(base, asked.files)]);
+/** A call's edits read: those of text as the folder's files with them made, and the typed ones. */
+interface Asked {
+  readonly texts: Numbered;
+  readonly written: Written;
+  readonly objects: readonly AskedObject[];
+}
+interface TextsSaved {
+  readonly ok: true;
+  readonly receipts: readonly Applied[];
+  readonly report: Report;
+}
+const NO_TEXTS: TextsSaved = { ok: true, receipts: [], report: { changes: 0, lines: [], notes: [] } };
+
+/** The text edits saved on the session's draft, or why they are not. */
+async function textsSaved({ s, before }: Opened, asked: Written): Promise<TextsSaved | Extract<Outcome, { ok: false }>> {
   const result = await s.folder.save({ outcome: "edited" }, CALL);
   const [report] = s.folder.reports();
   if (report === undefined) throw new Error("the save gave no report");
-  if (result.outcome !== "applied" || report.outcome !== "applied")
-    return { ok: false, refused: refusedBy("problems" in result ? result.problems : [], asked, before), beside: asked.beside };
+  if (result.outcome === "applied" && report.outcome === "applied") return { ok: true, receipts: result.receipts, report };
+  return { ok: false, refused: refusedBy("problems" in result ? result.problems : [], asked, before), beside: asked.beside };
+}
+
+/** The edits saved in the session, with what follows from them, and what they changed; or why nothing of them stands. */
+async function saved(file: Uint8Array, { s, before }: Opened, { texts, written: asked, objects }: Asked, writing: Writing): Promise<Outcome> {
+  const base = new Map(s.store.files().map((f) => [f.path, f.text] as const));
+  s.store.over = new Map([...asked.files, ...headerLinesPlaced(base, asked.files)]);
+  const save = texts.length === 0 ? NO_TEXTS : await textsSaved({ s, before }, asked);
+  if (!save.ok) return save;
+  const { report } = save;
+  const typed = await writeObjects(s, before, objects, placesAfter(before, texts, asked, report.lines, save.receipts), CALL);
+  if (!typed.ok) return typed;
   if (!(await closed(s))) return { ok: false, refused: [] };
   const bytes = s.bytes();
   const wrote = s.store.over;
-  if (report.changes === 0) return { ok: true, made: { file, changes: [], notes: notesOf({ report, base, wrote, before, written: asked, lineNow: before.lineOf }) } };
+  if (report.changes === 0 && typed.receipts.length === 0)
+    return { ok: true, made: { file, changes: [], made: new Set(), notes: notesOf({ report, base, wrote, before, written: asked, lineNow: before.lineOf }) } };
   const map = await s.anchors();
   const contents = writing.onlyAsked ? null : await contentsBrought(file, bytes, map, writing);
   const last = contents?.bytes ?? bytes;
@@ -174,23 +207,25 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written, wr
     const e = entries.get(a);
     return e === undefined ? undefined : after.lineAt(e.scope, e.path);
   };
-  const changes = changesOf({
+  const { changes, made } = changesOf({
     before,
     after,
     entries,
     lineNow,
-    receipts: result.receipts,
+    receipts: [...save.receipts, ...typed.receipts],
     contents: (contents?.wrote ?? []).flatMap((e) => after.lineAt(e.scope, e.path) ?? []),
     said: report.lines,
     written: asked,
+    typed: typed.by,
     tracked: writing.tracked,
     author: writing.author,
   });
   const notes = [
     ...notesOf({ report, base, wrote, before, written: asked, lineNow }),
     ...untrackedNotes(report.lines, before, after, lineNow),
+    ...objectNotes(objects, typed.by, before, after, lineNow, writing.tracked),
   ];
-  return { ok: true, made: { file: last, changes, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])] } };
+  return { ok: true, made: { file: last, changes, made, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])] } };
 }
 
 /** Whether a line is a heading, or holds a caption's number. */

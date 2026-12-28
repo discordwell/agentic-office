@@ -5,6 +5,8 @@ import type { ChangeLine, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, AnchorMap } from "@agentic-office/types";
 import type { Decided, Written } from "./edits.ts";
 import { idOf, type Laid, type Layout } from "./layout.ts";
+import { drawnOtherwise } from "./objects/drawn.ts";
+import { movedLines } from "./objects/moved.ts";
 import { newRevisions, sameMarkup } from "./revisions.ts";
 import type { Change } from "./types.ts";
 
@@ -21,6 +23,8 @@ export interface Saved {
   readonly contents: readonly Laid[];
   readonly said: readonly ChangeLine[];
   readonly written: Written;
+  /** The blocks that typed edits made or changed, each with its edit. */
+  readonly typed: ReadonlyMap<AnchorId, number>;
   /** The edits are tracked. */
   readonly tracked: boolean;
   readonly author: string;
@@ -36,7 +40,11 @@ function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
   return out;
 }
 
-export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, tracked, author }: Saved): Change[] {
+/** The changes, and the edits that made one: a line moved has two, which takes it out and which puts it in. */
+export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, typed, tracked, author }: Saved): {
+  readonly changes: readonly Change[];
+  readonly made: ReadonlySet<number>;
+} {
   // A line of the file given stands in the new one where its block does, unless that is now part of another's line.
   const was = new Map<Laid, Laid>();
   const nowOf = new Map<Laid, Laid>();
@@ -46,6 +54,17 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
     was.set(now, l);
     nowOf.set(l, now);
   }
+  // Without tracking, a line taken out and put in elsewhere as it was is that line, moved.
+  const again = new Map(tracked ? [] : before.lines.flatMap((l) => (nowOf.has(l) || l.text === "" ? [] : [[l.text, l] as const])));
+  const moved = new Set<Laid>();
+  for (const l of again.size === 0 ? [] : after.lines) {
+    const old = was.has(l) ? undefined : again.get(l.text);
+    if (old === undefined || nowOf.has(old) || old.scope !== l.scope) continue;
+    was.set(l, old);
+    nowOf.set(old, l);
+    moved.add(l);
+  }
+  for (const l of movedLines(before, after, was, (old) => written.named.has(old))) moved.add(l);
   /** Each line changed, by its line in the new file or, gone, in the old, and what the receipts say of it. */
   const touched = new Map<Laid, { words: boolean; at: LineAt | undefined }>();
   const places = placesOf(said);
@@ -62,7 +81,16 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   }
   // A link's new address changes neither the words nor the look that a receipt compares.
   for (const c of said) if (c.k === "op" && c.anchor !== null) touch(lineNow(c.anchor), false, c.at);
-  for (const l of contents) touch(l, true, undefined);
+  for (const l of [...contents, ...moved]) touch(l, true, undefined);
+  const drawn = new Map([...was].flatMap(([now, old]) => {
+    const what = drawnOtherwise(before, old, after, now);
+    return what === null ? [] : [[now, what] as const];
+  }));
+  for (const l of drawn.keys()) touch(l, false, undefined);
+  const byTyped = new Map([...typed].flatMap(([a, edit]) => {
+    const l = lineNow(a);
+    return l === undefined ? [] : [[l, edit] as const];
+  }));
   const gone = before.lines.filter((l) => !nowOf.has(l));
   for (const l of gone) touch(l, true, undefined);
   for (const l of after.lines) if (!was.has(l)) touch(l, true, undefined);
@@ -71,7 +99,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   const order = orderOf(before, after, nowOf);
   let n = 0;
   const made = (c: Omit<Change, "id">): Change => ({ id: c.revisions.length > 0 ? idOf(c.revisions) : `c${++n}`, ...c });
-  return [...order]
+  const all = [...order]
     .flatMap((l): Change[] => {
       const isGone = gone.includes(l);
       const old = isGone ? l : was.get(l);
@@ -82,22 +110,26 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       const at = t?.at === undefined ? undefined : written.editAt(t.at);
       // A new note's line is written with the line its mark is on, which is all the save says of it.
       const note = old === undefined ? written.editNew(l.text) : undefined;
-      const edit = (old === undefined ? undefined : written.named.get(old)) ?? at ?? note;
+      const put = moved.has(l) ? written.editNew(l.text) : undefined;
+      const edit = put ?? (old === undefined ? undefined : written.named.get(old)) ?? byTyped.get(l) ?? at ?? note;
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
-      const still = old !== undefined && now !== null && old.text === l.text && !revisions.has(l) && sameMarkup(before, old, after, l);
+      const still = !moved.has(l) && !drawn.has(l) && old !== undefined && now !== null && old.text === l.text && !revisions.has(l) && sameMarkup(before, old, after, l);
       const own =
         t === undefined || still || decisions.some((d) => edit === undefined || edit === d.edit)
           ? []
           : [
               made({
-                kind: isGone ? "removed" : old === undefined ? "added" : t.words && old.text !== l.text ? "text" : "format",
+                kind: isGone ? "removed" : old === undefined ? "added" : moved.has(l) ? "moved" : t.words && old.text !== l.text ? "text" : "format",
                 ...place,
                 revisions: revisions.get(l) ?? [],
+                ...(drawn.has(l) ? { what: drawn.get(l) ?? "" } : {}),
                 ...(edit === undefined ? { followed: true as const } : { edit }),
               }),
             ];
       return [...own, ...Map.groupBy(decisions, (d) => d.edit).values().map((of) => decision(of, place, made))];
     });
+  const took = [...moved].flatMap((l) => written.named.get(was.get(l) as Laid) ?? []);
+  return { changes: all, made: new Set([...all.flatMap((c) => c.edit ?? []), ...typed.values(), ...took]) };
 }
 
 /** What one edit decides on a line. */

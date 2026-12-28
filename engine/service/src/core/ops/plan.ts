@@ -69,6 +69,7 @@ const CONSTRUCTS: { readonly [K in ConstructPlan["k"]]: true } = {
   entry: true,
   check: true,
   alt: true,
+  picture: true,
   equation: true,
   ref: true,
   box: true,
@@ -301,6 +302,7 @@ function resolveWrite(
     case "set_custom_xml":
     case "set_check":
     case "set_alt":
+    case "set_picture":
     case "set_equation":
     case "set_ref":
     case "set_box":

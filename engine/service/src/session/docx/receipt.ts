@@ -116,6 +116,7 @@ function laterAsked(
     case "set_custom_xml":
     case "set_check":
     case "set_alt":
+    case "set_picture":
     case "set_equation":
     case "set_ref":
     case "set_box":

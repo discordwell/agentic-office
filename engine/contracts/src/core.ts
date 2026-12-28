@@ -133,6 +133,8 @@ export interface ApplyContext {
    * earlier decision of the turn took out lends its id to none. Absent: the document's own highest alone.
    */
   readonly floor?: number;
+  /** The bytes of the session's files that the batch's operations name as pictures (NewPicture, SetPicture). */
+  readonly images?: ReadonlyMap<FileId, Uint8Array>;
 }
 /** A construct write the turn's live operations declare, which the checks take as a declared change. */
 export interface DeclaredConstruct {

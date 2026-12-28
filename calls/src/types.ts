@@ -2,6 +2,9 @@
 // edit changed, all plain data.
 
 import type { RevisionKind } from "@agentic-office/contracts";
+import type { ObjectEdit, Picture } from "./objects/types.ts";
+
+export type * from "./objects/types.ts";
 
 /** Where a line stands in the document. */
 export type Part = "body" | "header" | "footer" | "footnotes" | "endnotes";
@@ -34,6 +37,7 @@ export interface Line {
   /** Its words as ao's folder writes them: "# " before a heading, "- " before an item, "| a | b |" for a row. */
   readonly text: string;
   readonly pending: readonly Pending[];
+  readonly pictures: readonly Picture[];
 }
 
 /** A section's pages, in points. */
@@ -81,7 +85,8 @@ export type Edit =
   /** The line goes; a table's own line takes its rows with it. */
   | { readonly remove: string }
   | { readonly accept: string }
-  | { readonly reject: string };
+  | { readonly reject: string }
+  | ObjectEdit;
 
 export interface ReadOptions {
   /** Only the lines of this part. */
@@ -106,8 +111,11 @@ export interface ChangeOptions {
 export interface Change {
   /** For a tracked change what `accept` and `reject` take, in a later call on the file given back. */
   readonly id: string;
-  /** "format": the line shows the same words, and their look or where a link leads changed. */
-  readonly kind: "text" | "added" | "removed" | "format" | "accepted" | "rejected";
+  /**
+   * "format": the line shows the same words, and their look, where a link leads or a picture changed. "moved": it stands
+   * elsewhere; a tracked move is one line "removed" and one "added", by one id, as Word shows both.
+   */
+  readonly kind: "text" | "added" | "removed" | "moved" | "format" | "accepted" | "rejected";
   readonly part: Part;
   /** The line in the file given back; for a removed one, in the file given. */
   readonly line: string;
@@ -121,6 +129,8 @@ export interface Change {
    * lines, and those of a whole table on the table's own line as on its rows.
    */
   readonly revisions: readonly number[];
+  /** What of the line's pictures changed, which its words do not show, as "picture 200 × 100 pt → 300 × 150 pt". */
+  readonly what?: string;
   /** The edit that asked for it, by its place in `edits`, from 0. */
   readonly edit?: number;
   /** No edit named this line: the change follows from another one, as the number in a reference does. */

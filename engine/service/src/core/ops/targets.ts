@@ -15,6 +15,7 @@ import {
   type AnchorFate,
   type AnchorId,
   type DocOp,
+  type FileId,
   type TurnStamp,
 } from "@agentic-office/types";
 import { anchorFate } from "../anchors/fate.ts";
@@ -54,6 +55,8 @@ export interface Context {
    * whole is copied (table-move.ts).
    */
   readonly tracked?: boolean;
+  /** The files the batch's pictures are in (ApplyContext.images). */
+  readonly images?: ReadonlyMap<FileId, Uint8Array>;
   /** The batch's operations, which a heading style's first look reads together (first-look.ts). */
   readonly batch?: readonly DocOp[];
 }

@@ -22,6 +22,8 @@ export interface Written {
   readonly decided: readonly Decided[];
   /** The edit that gives a line of the file its words, or takes it out. */
   readonly named: ReadonlyMap<Laid, number>;
+  /** The lines that go, with what they show. */
+  readonly gone: ReadonlySet<Laid>;
   /** The edit a line of `files` comes from. */
   editAt(at: LineAt): number | undefined;
   /** The edit whose new line holds this text. */
@@ -112,7 +114,7 @@ export function written(files: readonly FolderFile[], { lines }: Layout, edits: 
     if (texts.some((t) => NO_WORDS.test(t)))
       return refuse("text_unread", "A text holds words alone: no {name} of a line, and no ↳ line.");
     if (e.k === "after" && l.kind === "row" && !isRow(texts[0] ?? "") && !endsTable(lines, l))
-      return refuse("between_rows", `The line ${e.name} is a row with others after it, where only a row can stand: name the table's last row, or the table's own line.`);
+      return refuse("between_rows", betweenRows(l));
     if (e.k === "words") {
       if (at(l).own !== undefined) return refuse("line_named_twice", `Another edit changes the line ${e.name} already.`);
       const words = texts.shift() ?? "";
@@ -126,8 +128,11 @@ export function written(files: readonly FolderFile[], { lines }: Layout, edits: 
   return laidOut(files, lines, on, decided, goneBy, refused);
 }
 
+export const betweenRows = (l: Laid): string =>
+  `The line ${l.line} is a row with others after it, where only a row can stand: name the table's last row, or the table's own line.`;
+
 /** Whether a row is its table's last. */
-const endsTable = (lines: readonly Laid[], row: Laid): boolean =>
+export const endsTable = (lines: readonly Laid[], row: Laid): boolean =>
   !lines.some(
     (l) =>
       l.kind === "row" &&
@@ -159,6 +164,13 @@ function laidOut(
     if (gone.has(d.line)) refused.push(goneToo(d.edit, d.line));
     return !gone.has(d.line);
   });
+  // A line taken out and put in elsewhere as it was goes there itself, by its name, with all that its words do not show.
+  const left = [...gone].filter((l) => !PLACE.test(l.text));
+  const itself = (n: New): New => {
+    const at = left.findIndex((l) => l.text === n.text);
+    const [l] = at < 0 ? [] : left.splice(at, 1);
+    return l === undefined ? n : { ...n, text: `{${l.line}} ${n.text}` };
+  };
   const texts = new Map<string, string>();
   const from = new Map<string, (number | undefined)[]>();
   for (const f of files) {
@@ -192,7 +204,7 @@ function laidOut(
           else out.push({ text, ...(own === undefined || UNDER.test(text) ? {} : { edit: own.edit }) });
         }
       }
-      out.push(...(on.get(l)?.next ?? []), ...(last.get(l) ?? []));
+      out.push(...[...(on.get(l)?.next ?? []), ...(last.get(l) ?? [])].map(itself));
       k = l.end - 1;
     }
     texts.set(f.path, out.map((l) => l.text).join("\n"));
@@ -209,6 +221,7 @@ function laidOut(
     refused,
     decided: kept,
     named,
+    gone,
     editAt: ({ file, line }) => from.get(file)?.[line - 1],
     editNew: (text) => fresh.get(text),
     beside: (edit) => {
@@ -218,7 +231,7 @@ function laidOut(
   };
 }
 
-const goneToo = (edit: number, l: Laid): Refusal => ({
+export const goneToo = (edit: number, l: Laid): Refusal => ({
   edit,
   code: "line_removed",
   said: `Another edit takes the line ${l.line} out.`,

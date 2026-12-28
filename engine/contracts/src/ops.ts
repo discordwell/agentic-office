@@ -34,6 +34,8 @@ import type {
   SetControl,
   SetCustomXml,
   SetAlt,
+  NewPicture,
+  SetPicture,
   SetCheck,
   SetBox,
   SetEquation,
@@ -54,6 +56,7 @@ import {
   AnchorIdSchema,
   CommentKeySchema,
   DraftRevSchema,
+  FileIdSchema,
   opt,
   OpIdSchema,
   RevisionKeySchema,
@@ -155,6 +158,12 @@ const RowHeightSchema: Schema<RowHeight> = z.strictObject({
   points: z.number().positive().max(1584),
   rule: z.enum(["exact", "atLeast"]),
 });
+const NewPictureSchema: Schema<NewPicture> = z.strictObject({
+  image: FileIdSchema,
+  svg: opt(FileIdSchema),
+  alt: z.string(),
+  width: opt(z.number().positive().max(1584)),
+});
 export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   text: opt(z.string()),
   fields: opt(z.array(FIELD_TOKEN)),
@@ -202,6 +211,7 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
       setup: opt(PageLayoutSchema),
     }),
   ),
+  picture: opt(NewPictureSchema),
 });
 export const InsertBlocksSchema: Schema<InsertBlocks> = z.strictObject({
   op: z.literal("insert_blocks"),
@@ -327,6 +337,15 @@ export const SetAltSchema: Schema<SetAlt> = z.strictObject({
   anchor: AnchorIdSchema,
   picture: z.number().int().min(1),
   text: z.string(),
+});
+export const SetPictureSchema: Schema<SetPicture> = z.strictObject({
+  op: z.literal("set_picture"),
+  anchor: AnchorIdSchema,
+  picture: z.number().int().min(1),
+  width: opt(z.number().positive().max(1584)),
+  height: opt(z.number().positive().max(1584)),
+  image: opt(FileIdSchema),
+  svg: opt(FileIdSchema),
 });
 export const SetEquationSchema: Schema<SetEquation> = z.strictObject({
   op: z.literal("set_equation"),
@@ -562,6 +581,7 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   SetCustomXmlSchema,
   SetCheckSchema,
   SetAltSchema,
+  SetPictureSchema,
   SetEquationSchema,
   SetRefSchema,
   SetBoxSchema,
@@ -593,6 +613,7 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "set_custom_xml",
   "set_check",
   "set_alt",
+  "set_picture",
   "set_equation",
   "set_ref",
   "set_box",

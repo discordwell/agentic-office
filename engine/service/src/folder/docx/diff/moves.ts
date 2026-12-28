@@ -234,6 +234,8 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
       return;
     }
     const b = e.base;
+    // Direct, a paragraph with a picture goes there as it stands, not as a copy.
+    if (view.tracked !== true && holdsObject(e.line) && goesAsIs(view, seq, k)) return;
     const no = unmoved(view, seq, k, e, b);
     if (no === null) {
       goes(seq, e, b, out);

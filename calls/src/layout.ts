@@ -9,7 +9,7 @@ import type { Line, Part, Pending } from "./types.ts";
 
 type RevisionsIn = ReturnType<typeof revisionsIn>;
 
-export interface Laid extends Line {
+export interface Laid extends Omit<Line, "pictures"> {
   readonly line: AnchorId;
   readonly scope: StoryScope;
   readonly path: BlockPath;
@@ -27,6 +27,8 @@ export interface Layout {
   readonly lines: readonly Laid[];
   /** The line of the block at a place, or of the nearest block round it that has one. */
   lineAt(scope: StoryScope, path: BlockPath): Laid | undefined;
+  /** The name of the block at a place. */
+  anchorAt(scope: StoryScope, path: BlockPath): AnchorId | undefined;
   /** As lineAt, of a block by its name. */
   lineOf(anchor: AnchorId): Laid | undefined;
 }
@@ -156,10 +158,12 @@ export function layoutOf(s: Session, doc: OpenDocument, map: AnchorMap): Layout 
     }
     return undefined;
   };
+  const anchors = new Map(map.entries.map((e) => [placeOf(e.scope, e.path), e.anchor] as const));
   return {
     doc,
     lines: all,
     lineAt,
+    anchorAt: (scope, path) => anchors.get(placeOf(scope, path)),
     lineOf: (anchor) => {
       const e = entries.get(anchor);
       return e === undefined ? undefined : lineAt(e.scope, e.path);

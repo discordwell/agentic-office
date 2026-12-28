@@ -36,3 +36,6 @@ export { docxLike } from "./starters/like.ts";
 export { pptxLike, type MadeLikeDeck } from "./starters/deck-like.ts";
 export { joinDocuments, type Behind, type JoinFile, type JoinOutcome } from "./join/index.ts";
 export { xlsxStarter } from "./starters/xlsx.ts";
+export { picturesOf } from "./constructs/alt.ts";
+export { pictureFile, type NoPicture } from "./pictures/file.ts";
+export { increasing } from "./compare/align.ts";

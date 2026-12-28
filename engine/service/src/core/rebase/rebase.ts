@@ -74,6 +74,7 @@ const TARGETS: Targets = {
   set_custom_xml: none,
   set_check: one,
   set_alt: one,
+  set_picture: one,
   set_equation: one,
   set_ref: one,
   set_box: one,

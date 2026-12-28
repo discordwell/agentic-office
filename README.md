@@ -222,15 +222,30 @@ its language and its sections. A line has a name for `change`, Word's own paragr
 as `ao open` writes it, and the changes pending in it. The names hold for the bytes read: after a change, read the new
 file.
 
-An edit is one of `{ line, text }`, `{ after: line, text }`, `{ remove: line }`, `{ accept: id }` and `{ reject: id }`;
-the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
+An edit of text is one of `{ line, text }`, `{ after: line, text }`, `{ remove: line }`, `{ accept: id }` and
+`{ reject: id }`; the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
 revisions in the file, and which edit asked for it. The last one above follows from the others: the clause it names has
-the number 4 now. Word tracks no change of a link's address, a tick or an alt text: a note, `not_tracked`, says where a
+the number 4 now. Word tracks no change of a link's address, a tick, an alt text or a picture's size: a note, `not_tracked`, says where a
 `reject` leaves one as it was written.
 
 The text of an edit is in the same notation as the lines of `read`. So plain words that begin as an item, a heading, a
 table's row or a look do, or that hold a mark, take a backslash there: `12\. March is a Friday.`, `\- 5 °C`, `\# 4`,
 `\| a |`, `\[draft]`, `\*`, `\<u>`.
+
+A line has its pictures too: an id, the alt text, the size in points, and whether the picture floats beside the text. An
+edit puts in a new one or changes one the file has:
+
+```js
+await change(file, [
+  { after: line, picture: { file: await readFile("quay.png"), alt: "The quay from the north", width: 300 } },
+  { picture: found.lines[4].pictures[0].id, width: 200 },
+], { author: "Ann Teal" });
+```
+
+A picture is a PNG, a JPEG, a GIF or a TIFF, or an SVG with a PNG of it as `png`. It stands in a paragraph of its own, no
+wider than the text column. Of a picture the file has, `width`, `height`, `file` and `alt` change what each names: one
+side of its size follows the other, and another file takes the same frame, whole. To move a picture, take its line out
+with `remove` and put its text in after another line.
 
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent

@@ -3,6 +3,7 @@ export * from "./anchor.ts";
 export * from "./stamp.ts";
 export * from "./ops.ts";
 export type * from "./section.ts";
+export type * from "./word-pictures.ts";
 export * from "./colour-rule.ts";
 export * from "./chart-dress.ts";
 export * from "./sheet.ts";

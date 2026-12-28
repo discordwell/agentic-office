@@ -13,7 +13,7 @@ import {
   RelationshipIds,
   type NewRelationship,
   type PartRegistry,
-  type PartText,
+  type PartEdit,
 } from "../opc/index.ts";
 import type { RevisionIds } from "../revisions/write/index.ts";
 import type { RunWork } from "../revisions/write/runs.ts";
@@ -67,7 +67,9 @@ export class ConstructState {
   /** By paragraph: the links the batch puts on its words and takes words of (write-link.ts). */
   readonly links: Map<string, LinkWork> = new Map();
   readonly registry: PartRegistry[] = [];
-  readonly fresh: PartText[] = [];
+  readonly fresh: PartEdit[] = [];
+  /** The file's media parts and those the batch adds, by what they hold (media.ts); null until one is asked for. */
+  media: Map<string, PartName> | null = null;
   /** The bookmarks the batch gave places that references lead to (write-reference.ts). */
   readonly marked: Set<string> = new Set();
   /** By part: the splices of the file's property parts (write-properties.ts), each part written once. */

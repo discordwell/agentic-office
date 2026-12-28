@@ -317,6 +317,7 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
     ...(ctx.policy.ownTable === undefined ? {} : { ownTable: ctx.policy.ownTable }),
     ...(ctx.policy.tablesAsTyped === undefined ? {} : { tablesAsTyped: true as const }),
     tracked: ctx.mode === "tracked",
+    ...(ctx.images === undefined ? {} : { images: ctx.images }),
   };
   const planned = planBatch(c, ops, ctx);
   if (!planned.ok) return refused(planned.reason, planned.index);
