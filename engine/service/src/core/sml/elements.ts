@@ -23,11 +23,13 @@ export function elementOf(doc: OpenDocument, sheet: SheetModel, at: Pick<CellAt,
   return p?.source.slice(p.from + where.from, p.from + where.to);
 }
 
-/** The pieces with these splices made in them, by the piece's place. */
+/** The pieces with these splices made in them, by the piece's place: whole elements in place of others or between them, or an attribute's value. */
 export const splicedPieces = (pieces: readonly TextPiece[], by: ReadonlyMap<number, readonly XmlSplice[]>): TextPiece[] =>
   pieces.map((p, k) => {
     const own = by.get(k);
-    return own === undefined ? p : new TextPiece(spliceXml(p.text, own));
+    if (own === undefined) return p;
+    const text = spliceXml(p.text, own);
+    return new TextPiece(text, 0, text.length, own.map((s) => s.text));
   });
 
 /** Splices filed by the piece they are in. */

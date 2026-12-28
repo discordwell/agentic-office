@@ -7,7 +7,7 @@ import { decodeXmlBytes, type XmlEncoding } from "../xml/codec.ts";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
 import { tokenAt } from "../xml/access.ts";
 import { hasOfficeNames, underOfficeNames } from "../xml/office-names.ts";
-import { boundRound, joined, piecesOf, pieceTokens, sharing, type Pieced, type TextPiece } from "../xml/pieces.ts";
+import { boundRound, joined, piecesOf, pieceTokens, sharing, TextPiece, type Pieced } from "../xml/pieces.ts";
 import { prologDoctype } from "../xml/prolog.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
 import { declaresOtherwise, namedOtherwise, underWordNames } from "./word-names.ts";
@@ -97,8 +97,11 @@ export class LazyXml implements XmlPart {
     const had = new Set(was.pieces);
     for (const p of pieced.pieces) {
       if (had.has(p)) continue;
-      meter.units += p.length;
-      if (!p.text.isWellFormed() || pieceTokens(p, bound) === null) return null;
+      // What was put into a piece is looked at, and not the rest of it again.
+      for (const text of p.put ?? [p.text]) {
+        meter.units += text.length;
+        if (!text.isWellFormed() || pieceTokens(new TextPiece(text), bound) === null) return null;
+      }
     }
     return made;
   }

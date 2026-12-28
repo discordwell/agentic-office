@@ -10,11 +10,14 @@ export class TextPiece {
   readonly source: string;
   readonly from: number;
   readonly to: number;
+  /** Of a piece made of one that is well formed: the texts put in place of whole elements of it, or between them. */
+  readonly put: readonly string[] | null;
 
-  constructor(source: string, from = 0, to: number = source.length) {
+  constructor(source: string, from = 0, to: number = source.length, put: readonly string[] | null = null) {
     this.source = source;
     this.from = from;
     this.to = to;
+    this.put = put;
   }
 
   get text(): string {
