@@ -19,6 +19,7 @@ import { mergeBody, ownActs, sourceOf } from "./body.ts";
 import type { ChartAsk } from "./chart.ts";
 import { Comments } from "./comments.ts";
 import { behindOwn, type Merge } from "./merge.ts";
+import { wroteOnSlide } from "./wrote.ts";
 import { mergeSheet, type SheetMerged } from "./pieces.ts";
 import { wantedKeys } from "./words.ts";
 
@@ -77,10 +78,13 @@ export class Slides {
   merge(d: SlideDiff): void {
     const to = this.nowOf(d.a);
     if (to === null) {
+      if (this.#has(d.b)) return;
       // Now took the slide out: what theirs did on it has nowhere to go.
       const own = ["format", "notes"].flatMap((x) => this.m.act(d, x) ?? []);
-      for (const a of [...own, ...d.sheet.pieces.flatMap((p) => this.m.actsIn(p)), ...d.sheet.added.flatMap((p) => this.m.act(p, "added") ?? [])])
-        if (this.m.clash(a, null) && !this.#back.has(d.b)) {
+      const acts = [...own, ...(d.notes === null || typeof d.notes === "string" ? [] : this.m.actsInBody(d.notes)), ...d.sheet.pieces.flatMap((p) => this.m.actsIn(p)), ...d.sheet.added.flatMap((p) => this.m.act(p, "added") ?? []), ...d.comments.flatMap((c) => this.m.act(c, "comment") ?? [])];
+      const wrote = wroteOnSlide(d) && acts.some((a) => a.kind === "text" || a.kind === "added") ? "theirs" : null;
+      for (const a of acts)
+        if (this.m.clash(a, null, wrote) && !this.#back.has(d.b)) {
           this.#back.add(d.b);
           this.#name(d.b);
         }
@@ -213,7 +217,9 @@ export class Slides {
     for (const a of diff.gone) {
       const [act, to] = [m.act(diff, `gone ${a}`), this.nowOf(a)];
       if (act === null || to === null) continue;
-      if (m.n.diff.slides.some((s) => s.a === a && !s.moved) && !m.clash(act, { slide: to, unit: "slide", path: [] })) continue;
+      const own = m.n.diff.slides.find((s) => s.a === a);
+      const isChanged = own !== undefined && (own.props.length + own.sheet.pieces.length + own.sheet.gone.length + own.sheet.added.length + own.comments.length > 0 || own.notes !== null);
+      if (isChanged && !m.clash(act, { slide: to, unit: "slide", path: [] }, wroteOnSlide(own) ? "now" : null)) continue;
       const slide = this.slideOf("now", to);
       cut.add(to);
       e.cut(entries[to]?.el ?? -1);
@@ -279,7 +285,10 @@ export class Slides {
     for (const p of placed.sort((x, y) => x.b - y.b)) p.set();
   }
 
-  /** The sections over the slides as they stand now, each slide in its own or, where it is new there or moved, in that of the one before it. */
+  /**
+   * The sections over the slides as they stand now, each slide in its own. One that is new there or moved is in the one
+   * that theirs has it in, where that is one its neighbours are in, else in that of the slide before it.
+   */
   sections(theirsCome: boolean): void {
     const [now, theirs] = [this.m.now.s.deck, this.m.theirs.s.deck];
     const list = theirsCome ? theirs.sections : now.sections;
@@ -290,12 +299,16 @@ export class Slides {
       if (theirsCome) return b === null ? -1 : list.findIndex((s) => s.slides.includes(theirs.slides[b]?.key as SlideKey));
       if (o.now !== null) return list.findIndex((s) => s.slides.includes(now.slides[o.now as number]?.key as SlideKey));
       const name = theirs.sections.find((s) => s.slides.includes(theirs.slides[b ?? -1]?.key as SlideKey))?.name;
-      return this.m.t.diff.added.includes(b ?? -1) ? list.findIndex((s) => s.name === name) : -1;
+      return list.findIndex((s) => s.name === name);
+    };
+    const ownHome = (from: number): number => {
+      const next = this.#order.slice(from).find((o) => o.now !== null);
+      return next === undefined ? list.length - 1 : homeOf(next);
     };
     const held: string[][] = list.map(() => []);
     let at = 0;
-    for (const o of this.#order) {
-      at = Math.max(at, homeOf(o));
+    for (const [k, o] of this.#order.entries()) {
+      at = Math.max(at, o.now !== null || theirsCome ? homeOf(o) : Math.min(homeOf(o), ownHome(k)));
       held[at]?.push(o.id);
     }
     const said = (ss: readonly { readonly name: string; readonly id: string }[], ids: readonly (readonly string[])[]): string =>

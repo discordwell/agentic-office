@@ -18,13 +18,22 @@ export interface ChartFigures {
   readonly categories: readonly (string | number | null)[];
   readonly series: readonly { readonly name: string; readonly values: readonly (string | number | null)[] }[];
 }
+/**
+ * One thing of a chart's figures that differs: its title, the titles of its axes, one series, or its data all together
+ * where its categories or the order of its series are others.
+ */
+export interface FigureDiff {
+  readonly of: "title" | "axes" | "series" | "data";
+  /** A series' place in each chart; null where it is not in it, and for the others. */
+  readonly a: number | null;
+  readonly b: number | null;
+}
 export interface ChartDiff {
   readonly part: PartName;
   readonly partB: PartName;
   readonly a: ChartFigures;
   readonly b: ChartFigures;
-  /** A word or a figure of it differs. */
-  readonly figures: boolean;
+  readonly figures: readonly FigureDiff[];
   /** What else it draws differs in: its kind, a series' colour, its legend. */
   readonly looks: readonly PropDiff[];
 }
@@ -53,6 +62,28 @@ export const sameFigures = (a: ChartFigures, b: ChartFigures): boolean =>
   sameList(a.categories, b.categories) &&
   a.series.length === b.series.length &&
   a.series.every((s, k) => s.name === b.series[k]?.name && sameList(s.values, b.series[k].values));
+
+function figuresBetween(a: ChartFigures, b: ChartFigures): FigureDiff[] {
+  const whole = (of: FigureDiff["of"], isSame: boolean): FigureDiff[] => (isSame ? [] : [{ of, a: null, b: null }]);
+  const said = [...whole("title", a.title === b.title), ...whole("axes", sameList(a.axes, b.axes))];
+  if (!sameList(a.categories, b.categories)) return [...said, ...whole("data", false)];
+  // A series of a name that is gone is the one of a new name at its place among the others.
+  const byName = a.series.map((s, i) => (b.series[i]?.name === s.name ? i : b.series.findIndex((x) => x.name === s.name)));
+  const news = b.series.flatMap((_, j) => (byName.includes(j) ? [] : [j]));
+  const gone = byName.flatMap((j, i) => (j < 0 ? [i] : []));
+  const pairs = byName.map((j, i) => (j >= 0 ? j : gone.length === news.length ? (news[gone.indexOf(i)] ?? -1) : -1));
+  const kept = pairs.filter((j) => j >= 0);
+  if (kept.some((j, k) => j <= (kept[k - 1] ?? -1))) return [...said, ...whole("data", false)];
+  return [
+    ...said,
+    ...a.series.flatMap((s, i): FigureDiff[] => {
+      const other = b.series[pairs[i] ?? -1];
+      if (other === undefined) return [{ of: "series", a: i, b: null }];
+      return s.name === other.name && sameList(s.values, other.values) ? [] : [{ of: "series", a: i, b: pairs[i] ?? null }];
+    }),
+    ...b.series.flatMap((_, j): FigureDiff[] => (pairs.includes(j) ? [] : [{ of: "series", a: null, b: j }])),
+  ];
+}
 
 /** What of a chart's part is its figures, or is noted there for the program alone. */
 const NO_LOOK: ReadonlySet<string> = new Set(["cat", "val", "xVal", "yVal", "bubbleSize", "tx", "externalData", "extLst", "date1904", "lang", "printSettings", "userShapes", "axId", "crossAx", "idx", "order"]);
@@ -162,8 +193,8 @@ export function compareCharts(ctx: Ctx, x: { readonly slide: SlideModel | null; 
   const [p, q] = [read(ctx.a, x.slide, part), read(ctx.b, y.slide, partB)];
   if (p.t.source === q.t.source) return null;
   const [a, b] = [figuresOf(p.r), figuresOf(q.r)];
-  const figures = !sameFigures(ctx.rewritten ? { ...a, ...unsaid(a, b, drawnTitle(p) === drawnTitle(q)) } : a, b);
+  const figures = figuresBetween(ctx.rewritten ? { ...a, ...unsaid(a, b, drawnTitle(p) === drawnTitle(q)) } : a, b);
   const names = new Set(a.series.map((s) => s.name).filter((n) => b.series.some((s) => s.name === n)));
   const looks = ctx.differing("chart", looksOf(ctx, p, names), looksOf(ctx, q, names));
-  return figures || looks.length > 0 ? { part, partB, a, b, figures, looks } : null;
+  return figures.length > 0 || looks.length > 0 ? { part, partB, a, b, figures, looks } : null;
 }

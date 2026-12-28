@@ -4,6 +4,7 @@ import type { PartName } from "@agentic-office/types";
 import type { Act, Acts, Place } from "../deck-compare/acts.ts";
 import type { Ctx, SideCtx } from "../deck-compare/ctx.ts";
 import type { PieceDiff } from "../deck-compare/pieces.ts";
+import type { BodyDiff } from "../deck-compare/text.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
 import { Carrier, type Known } from "./carry.ts";
 import { PartEdit } from "./edit.ts";
@@ -35,6 +36,9 @@ export function behindOwn(a: number, to: number, n: { readonly gone: readonly nu
   while (n.added.includes(at + 1)) at++;
   return at;
 }
+
+/** What the acts on whole lines, rows or columns are kept under. */
+const linesOf = (l: { readonly gone: readonly number[]; readonly added: readonly number[]; readonly moved?: ReadonlySet<number> }): string[] => [...l.gone.map((n) => `gone ${n}`), ...l.added.map((n) => `added ${n}`), ...[...(l.moved ?? [])].map((n) => `moved ${n}`)];
 
 export class Merge {
   /** What `theirs` made of the base, and what `now` did. */
@@ -82,16 +86,22 @@ export class Merge {
     if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now: null, stands: "now" });
   }
 
+  #named(node: object, parts: readonly string[]): Act[] {
+    return parts.flatMap((p) => this.act(node, p) ?? []);
+  }
+  actsInBody(b: BodyDiff): Act[] {
+    return [...this.#named(b, linesOf(b)), ...b.pairs.flatMap((k) => this.#named(k, ["moved", "text", "format"]))];
+  }
   /** Every act that something of a piece's difference is part of. */
   actsIn(d: PieceDiff): Act[] {
     const bodies = [...(d.body === null ? [] : [d.body]), ...(d.table?.cells.map((c) => c.body) ?? [])];
-    const named = (node: object, parts: readonly string[]): Act[] => parts.flatMap((p) => this.act(node, p) ?? []);
-    const lines = (l: { readonly gone: readonly number[]; readonly added: readonly number[]; readonly moved?: ReadonlySet<number> }): string[] => [...l.gone.map((n) => `gone ${n}`), ...l.added.map((n) => `added ${n}`), ...[...(l.moved ?? [])].map((n) => `moved ${n}`)];
+    const named = this.#named.bind(this);
     return [
       ...new Set([
-        ...named(d, ["place", "format", "alt", "chart", "diagram"]),
-        ...bodies.flatMap((b) => [...named(b, lines(b)), ...b.pairs.flatMap((k) => named(k, ["moved", "text", "format"]))]),
-        ...(d.table === null ? [] : [...named(d.table.rows, lines(d.table.rows)), ...named(d.table.cols, lines(d.table.cols)), ...d.table.cells.flatMap((c) => named(c, ["text", "format", "joined"]))]),
+        ...named(d, ["place", "format", "alt", "diagram"]),
+        ...(d.chart?.figures ?? []).flatMap((f) => named(f, ["figures"])),
+        ...bodies.flatMap((b) => this.actsInBody(b)),
+        ...(d.table === null ? [] : [...named(d.table.rows, linesOf(d.table.rows)), ...named(d.table.cols, linesOf(d.table.cols)), ...d.table.cells.flatMap((c) => named(c, ["text", "format", "joined"]))]),
       ]),
     ];
   }
@@ -104,10 +114,14 @@ export class Merge {
     return made;
   }
 
-  /** Both changed what this act changed: whether theirs is to stand. An act is told once. */
-  clash(act: Act, now: Place | null): boolean {
-    if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now, stands: this.prefer });
-    return this.prefer === "theirs";
+  /**
+   * Both changed what this act changed: whether theirs is to stand. An act is told once. `wrote`: who wrote words in what
+   * the other took out, which stand whoever is preferred.
+   */
+  clash(act: Act, now: Place | null, wrote: "now" | "theirs" | null = null): boolean {
+    const stands = wrote ?? this.prefer;
+    if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now, stands });
+    return stands === "theirs";
   }
 
   /** Both put words in at one place of a line, and both stand. */

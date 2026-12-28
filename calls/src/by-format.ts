@@ -8,7 +8,7 @@ import { changeWord } from "./change.ts";
 import { compareWord } from "./compare/compare.ts";
 import { changeDeck } from "./deck/change.ts";
 import { joinDeck } from "./deck/join.ts";
-import { compareDeck } from "./deck/pairs.ts";
+import { compareDeck } from "./deck/compare.ts";
 import { readDeck } from "./deck/read.ts";
 import { joinWord } from "./join/join.ts";
 import { originOf } from "./origin.ts";

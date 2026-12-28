@@ -84,10 +84,11 @@ test("a cell takes a value, a table of one column too", async () => {
   const file = harbour();
   const row = await lineWith(file, "Gig");
   const done = await changed(file, [{ cell: row.cells?.[1]?.cell ?? "", value: "125" }]);
-  expect(said(done)).toEqual([{ kind: "text", slide: 2, was: "| Gig | 120 | 124 |", now: "| Gig | 125 | 124 |", edit: 0 }]);
+  expect(said(done)).toEqual([{ kind: "text", slide: 2, was: "120", now: "125", edit: 0 }]);
+  expect(done.changes[0]).toMatchObject({ oldLine: row.line, cell: (await lineWith(done.file, "Gig")).cells?.[1]?.cell });
   const one = deckOf([{ layout: "Title Only", pieces: [title("Boats"), { kind: "table", name: "T", box: { x: 914400, y: 1828800, w: 3657600, h: 740000 }, rows: [["Boat"], ["Gig"]] }] }]);
   const its = await changed(one, [{ cell: (await lineWith(one, "Gig")).cells?.[0]?.cell ?? "", value: "Yawl" }]);
-  expect(said(its)).toEqual([{ kind: "text", slide: 1, was: "| Gig |", now: "| Yawl |", edit: 0 }]);
+  expect(said(its)).toEqual([{ kind: "text", slide: 1, was: "Gig", now: "Yawl", edit: 0 }]);
 });
 
 test("a chart takes figures, in the chart and in the workbook packed in it", async () => {
@@ -133,14 +134,12 @@ test("slides move and go, and a moved one's lines stay as they were, spaces at t
   expect(new Set(gone.changes.map((c) => `${c.kind} ${c.edit}`))).toEqual(new Set(["removed 0"]));
 });
 
-test("in a numbered list a line taken out is told as gone, and the numbers after it as what follows", async () => {
+test("in a numbered list a line taken out is told as gone, and the numbers after it in a note", async () => {
   const numbered = (xml: string): string => xml.replaceAll("<a:pPr", '<a:pPr marL="457200" indent="-457200"').replace(/<a:pPr([^>]*)\/>|<a:pPr([^>]*)>/gu, (_, a: string | undefined, b: string | undefined) => (a !== undefined ? `<a:pPr${a}><a:buAutoNum type="arabicPeriod"/></a:pPr>` : `<a:pPr${b}><a:buAutoNum type="arabicPeriod"/>`)).replace(/<a:p><a:r>/gu, '<a:p><a:pPr marL="457200" indent="-457200"><a:buAutoNum type="arabicPeriod"/></a:pPr><a:r>');
   const file = withPart(deckOf([{ layout: "Title and Content", pieces: [content(["Moor", "Pay", "Sail"])] }]), "/ppt/slides/slide1.xml", numbered);
   const done = await changed(file, [{ remove: (await lineWith(file, "Pay")).line }]);
-  expect(said(done)).toEqual([
-    { kind: "removed", slide: 1, was: "2. Pay", now: null, edit: 0 },
-    { kind: "text", slide: 1, was: "3. Sail", now: "2. Sail", followed: true },
-  ]);
+  expect(said(done)).toEqual([{ kind: "removed", slide: 1, was: "2. Pay", now: null, edit: 0 }]);
+  expect(done.notes).toEqual([{ code: "renumbered", line: (await lineWith(done.file, "Sail")).line, said: "Its number and those after it in its list changed: 3. is now 2." }]);
 });
 
 test("notes take words where their slide's notes have no place for any", async () => {
@@ -209,7 +208,7 @@ test("a row put in or taken out leaves the other rows' heights, the columns' ids
   const [more, less] = [await changed(file, [{ after: gig.line, text: "| Skiff | 90 | 95 |" }]), await changed(file, [{ remove: gig.line }])];
   expect(tableOf(more.file)).toEqual({ cols: ["914400", "1828800", "914400"], ids: ["1", "2", "3"], rows: ["700000", "400000", "400000", "900000"], frame: 'cx="3657600" cy="2900000"' });
   expect(tableOf(less.file)).toEqual({ cols: ["914400", "1828800", "914400"], ids: ["1", "2", "3"], rows: ["700000", "900000"], frame: 'cx="3657600" cy="2100000"' });
-  expect(more.changes.map((c) => [c.kind, c.now, c.edit ?? "follows"])).toEqual([["text", expect.stringMatching(/^table 4 × 3/u), "follows"], ["added", "| Skiff | 90 | 95 |", 0]]);
+  expect(more.changes.map((c) => [c.kind, c.now, c.edit ?? "follows"])).toEqual([["added", "| Skiff | 90 | 95 |", 0]]);
 });
 
 test("a column put in is as wide as the one beside it, and the others stay as wide as they are", async () => {

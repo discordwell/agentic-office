@@ -3,4 +3,5 @@ export { sideOf, type DeckSide, type SideRead } from "./side.ts";
 export { compareDecks, type DeckDiff } from "./deck.ts";
 export { deckSaid } from "./ground.ts";
 export { actsOf, type Act, type ActKind, type Acts, type Place, type Unit } from "./acts.ts";
+export { placeAcross } from "./across.ts";
 export { notesOf, type DeckNote } from "./notes.ts";

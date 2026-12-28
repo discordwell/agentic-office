@@ -11,6 +11,7 @@ import { A, descendants, kid, kids } from "../pml/xml.ts";
 import { mergeBody, sourceOf, type BodyActs } from "./body.ts";
 import { childNamed, elAt, withKeys, writeEl } from "./edit.ts";
 import { behindOwn, type Merge } from "./merge.ts";
+import { wroteInBody } from "./wrote.ts";
 import type { Sheet } from "../deck-compare/pieces.ts";
 import { wantedKeys } from "./words.ts";
 
@@ -52,6 +53,8 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
   const place = (row: number, col: number): Place => ({ slide, unit: "cell", path: now[1].path, cell: [row, col] });
   const ofN = new Map((n?.cells ?? []).map((c) => [`${c.row} ${c.col}`, c] as const));
 
+  /** Theirs' rows and columns that now took out and that come back with what theirs wrote in them. */
+  const [rowsBack, colsBack] = [new Set<number>(), new Set<number>()];
   for (const c of d.cells) {
     const [row, col] = [rowNow(c.row), colNow(c.col)];
     const [text, look, joined] = [m.act(c, "text"), m.act(c, "format"), m.act(c, "joined")];
@@ -59,9 +62,12 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     const [cb, ct, cn] = [gb.table.rows[c.row]?.cells[c.col], gt.table.rows[c.rowB]?.cells[c.colB], row === null || col === null ? undefined : gn.table.rows[row]?.cells[col]];
     if (cb === undefined || ct === undefined) continue;
     if (cn === undefined || row === null || col === null) {
-      // Now took its row or column out: what theirs wrote there has no place.
+      // Now took its row or column out, which comes back only for words.
       const act = text ?? look;
-      if (act !== null) m.lost(act);
+      if (text !== null && wroteInBody(c.body) && m.clash(text, null, "theirs")) {
+        if (row === null) rowsBack.add(c.rowB);
+        if (col === null) colsBack.add(c.colB);
+      } else if (act !== null) m.lost(act);
       continue;
     }
     const other: CellDiff | null = ofN.get(`${c.row} ${c.col}`) ?? null;
@@ -110,7 +116,8 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
   for (const c of d.cols.gone) {
     const [act, to] = [m.act(d.cols, `gone ${c}`), colNow(c)];
     if (act === null || to === null) continue;
-    if ((n?.cells ?? []).some((x) => x.col === c) && !m.clash(act, { slide, unit: "column", path: now[1].path, at: to })) continue;
+    const own = (n?.cells ?? []).filter((x) => x.col === c);
+    if (own.length > 0 && !m.clash(act, { slide, unit: "column", path: now[1].path, at: to }, own.some((x) => wroteInBody(x.body)) ? "now" : null)) continue;
     goneCols.add(to);
   }
   // A row or a column that now put in by itself, as when this join was made before, stands there already.
@@ -120,7 +127,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     return to === null ? [] : [[b, to]];
   });
   const ownCols = new Set((n?.cols.added ?? []).map((c) => colWords(gn, c, sharedRows, 1)));
-  const newCols = d.cols.added.filter((c) => m.act(d.cols, `added ${c}`) !== null && !ownCols.has(colWords(gt, c, sharedRows, 0)));
+  const newCols = [...d.cols.added.filter((c) => m.act(d.cols, `added ${c}`) !== null && !ownCols.has(colWords(gt, c, sharedRows, 0))), ...[...colsBack].filter((c) => !ownCols.has(colWords(gt, c, sharedRows, 0)))].sort((x, y) => x - y);
   const sharedCols = [...d.cols.pairs].flatMap(([a, b]): [number, number][] => {
     const to = colNow(a);
     return to === null ? [] : [[b, to]];
@@ -162,7 +169,8 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
   for (const r of d.rows.gone) {
     const [act, to] = [m.act(d.rows, `gone ${r}`), rowNow(r)];
     if (act === null || to === null) continue;
-    if ((n?.cells ?? []).some((c) => c.row === r) && !m.clash(act, { slide, unit: "row", path: now[1].path, at: to })) continue;
+    const own = (n?.cells ?? []).filter((x) => x.row === r);
+    if (own.length > 0 && !m.clash(act, { slide, unit: "row", path: now[1].path, at: to }, own.some((x) => wroteInBody(x.body)) ? "now" : null)) continue;
     goneRows.add(to);
   }
   if (goneRows.size < gn.rows.length) for (const r of goneRows) e.cut(gn.rows[r] ?? -1);
@@ -224,6 +232,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     if (m.act(d.rows, `added ${b}`) === null || ownRows.has(rowSaid(gt, b, 0))) continue;
     placed.push({ b, set: () => putRow(b, rowOf(b), goneRows) });
   }
+  for (const b of rowsBack) if (!ownRows.has(rowSaid(gt, b, 0))) placed.push({ b, set: () => putRow(b, rowOf(b), goneRows) });
   for (const p of placed.sort((x, y) => x.b - y.b)) p.set();
 }
 

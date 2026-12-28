@@ -15,7 +15,7 @@ import type { CellDiff, TableDiff } from "./table.ts";
 import type { BodyDiff, ParaPair } from "./text.ts";
 
 export type ActKind = "text" | "added" | "removed" | "moved" | "place" | "format" | "comment";
-export type Unit = "slide" | "box" | "alt" | "paragraph" | "row" | "column" | "cell" | "chart" | "notes" | "ground" | "deck";
+export type Unit = "slide" | "box" | "alt" | "paragraph" | "row" | "column" | "cell" | "chart title" | "chart axes" | "chart series" | "chart data" | "notes" | "ground" | "deck";
 
 /** Where something stands in one deck. */
 export interface Place {
@@ -25,7 +25,7 @@ export interface Place {
   /** The piece, from the top of its slide; [-1] for the notes. */
   readonly path: readonly number[];
   readonly cell?: readonly [row: number, col: number];
-  /** A paragraph's, row's or column's number, from 0. */
+  /** A paragraph's, row's, column's or chart series' number, from 0. */
   readonly at?: number;
 }
 
@@ -177,9 +177,10 @@ function pieceActs(w: At, d: PieceDiff, grouped: Act | null): void {
   if (d.diagram !== null) w.acts.add(d, "diagram", { kind: "text", a, b, what: null, words: d.diagram });
   const own = [d.a, d.b].map((p) => (p.piece.text?.paragraphs ?? []).map(plainText));
   if (d.body !== null) bodyActs(w, d.body, d.a, d.b, w.a === null ? [own[0] ?? [], own[1] ?? []] : undefined);
-  if (d.chart?.figures === true) {
-    const [p, q] = place("chart");
-    w.acts.add(d, "chart", { kind: "text", a: p, b: q, what: null });
+  for (const f of d.chart?.figures ?? []) {
+    const [p, q] = place(`chart ${f.of}`);
+    const at = (x: Place, n: number | null): Place | null => (f.of !== "series" ? x : n === null ? null : { ...x, at: n });
+    w.acts.add(f, "figures", { kind: f.of !== "series" ? "text" : f.a === null ? "added" : f.b === null ? "removed" : "text", a: at(p, f.a), b: at(q, f.b), what: null });
   }
 }
 

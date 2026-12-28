@@ -10,6 +10,7 @@ import { escapeText } from "../xml/escape.ts";
 import { PARA, RUN } from "../deck-compare/stated.ts";
 import { childNamed, elAt, isBare, withKeys, writeEl, type PartEdit } from "./edit.ts";
 import { behindOwn, type Merge } from "./merge.ts";
+import { wroteInLine } from "./wrote.ts";
 import { keysOf, mergedParagraph } from "./words.ts";
 
 /** Which act each difference of a body is part of: its own, or in a table's cell the cell's. */
@@ -123,9 +124,10 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     if (text === null && format === null) continue;
     const to = nowOf(k.a);
     if (to === null) {
-      // Now took out what theirs wrote in.
+      // Now took out what theirs wrote in, or has the line as theirs wrote it, as when this join was made before.
       const act = text ?? format;
-      if (act !== null && m.clash(act, null)) put(k.b, paragraphOf(m, theirs, now, k.b, null));
+      if (text !== null && wordsAt(theirs, k.b).trim() !== "" && (n?.added ?? []).some((x) => wordsAt(now, x) === wordsAt(theirs, k.b))) continue;
+      if (act !== null && m.clash(act, null, text !== null && wroteInLine(k) ? "theirs" : null)) put(k.b, paragraphOf(m, theirs, now, k.b, null));
       continue;
     }
     const xml = mergedParagraph(m, k, own.get(k.a) ?? null, base, theirs, now, { text, format }, at(to));
@@ -136,7 +138,7 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     const [act, to] = [acts.gone(a), nowOf(a)];
     if (act === null || to === null) continue;
     const k = own.get(a);
-    if (k !== undefined && k.regions.length + k.looks.length + k.props.length > 0 && !m.clash(act, at(to))) continue;
+    if (k !== undefined && k.regions.length + k.looks.length + k.props.length > 0 && !m.clash(act, at(to), wroteInLine(k) ? "now" : null)) continue;
     if (left > 1) e.cut(el(to));
     else e.replace(el(to), "<a:p/>");
     left--;

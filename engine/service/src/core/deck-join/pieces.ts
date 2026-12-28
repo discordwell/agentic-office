@@ -20,6 +20,7 @@ import { mergeChart, type ChartAsk } from "./chart.ts";
 import { childNamed, elAt, withKeys, writeEl, type PartEdit } from "./edit.ts";
 import { innerPlane, ownPlace, planeOf, type Plane } from "../deck-compare/plane.ts";
 import { behindOwn, type Merge } from "./merge.ts";
+import { hasWords, wroteInPiece } from "./wrote.ts";
 import { mergeTable } from "./table.ts";
 import { wantedKeys } from "./words.ts";
 import type { El } from "../deck-write/el.ts";
@@ -289,7 +290,10 @@ class SheetMerge {
     // Members that theirs took out of the group first are no part of what goes.
     const stays = (x: PieceAt): boolean => [...this.t.pairs.keys()].some((a) => pathOf(a) === pathOf(x));
     const changed = [p, ...piecesIn(p.piece.children, p).filter((x) => !stays(x))].some((x) => this.own(x) !== null && !(x === p && p.piece.children.length > 0 && this.own(x)?.props.length === 0));
-    if (changed && !this.m.clash(act, this.place(to))) return;
+    // What now put in a group goes with the group.
+    const news = (this.n?.added ?? []).filter((x) => x.path.length > to.path.length && to.path.every((k, at) => x.path[at] === k));
+    const did = [p, ...piecesIn(p.piece.children, p)].flatMap((x) => (stays(x) ? [] : (this.own(x) ?? [])));
+    if ((changed || news.length > 0) && !this.m.clash(act, this.place(to), news.some(hasWords) || did.some(wroteInPiece) ? "now" : null)) return;
     for (const x of [to, ...piecesIn(to.piece.children, to)]) if (!this.#cut.has(x.piece.src.token)) this.gone.add(x.piece.fileId);
     this.#cut.add(to.piece.src.token);
     this.e.cut(outer(this.e.t, to.piece.src.token));
@@ -301,12 +305,14 @@ class SheetMerge {
     if (to === null) {
       // Now took the piece out: what theirs did to it has nowhere to go.
       const acts = this.m.actsIn(d);
+      if (this.#has(d.b)) return;
       // A group whose boxes now has still, by themselves: it cannot come back round them.
       if (d.b.piece.kind === "group" && piecesIn(d.a.piece.children, d.a).some((x) => this.nowOf(x) !== null)) {
         for (const a of acts) this.m.lost(a);
         return;
       }
-      if (acts.map((a) => this.m.clash(a, null)).includes(true) && d.b.parent === null) {
+      const wrote = wroteInPiece(d) && acts.some((a) => a.kind === "text" || a.kind === "added") ? "theirs" : null;
+      if (acts.map((a) => this.m.clash(a, null, wrote)).includes(true) && d.b.parent === null) {
         this.#name(d.b);
         this.ids.set(d.b.piece.fileId, ++this.#top);
         this.put(d.b, this.m.carrier.markup(this.#renamed(this.theirs.side.tokens(this.theirs.part).source.slice(d.b.piece.src.from, d.b.piece.src.to)), this.theirs.part, this.now.part));
@@ -324,7 +330,7 @@ class SheetMerge {
     if (keys.size > 0) this.setLooks(d, to, keys);
     if (d.alt) this.mergeAlt(d, own, to, part("alt"));
     this.mergeInside(d, own, to, format, ["style", "placeholder", "listStyle"].some((k) => keys.has(k)));
-    const ask = d.chart === null ? null : mergeChart(this.m, d.chart, own?.chart ?? null, { figures: part("chart"), look: format }, to, this.key, this.place(to, "chart"));
+    const ask = d.chart === null ? null : mergeChart(this.m, d.chart, own?.chart ?? null, format, to, this.key, (unit) => this.place(to, unit));
     if (ask !== null) this.charts.push(ask);
   }
 

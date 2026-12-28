@@ -33,6 +33,13 @@ export function linesIn({ open, side }: DeckFile): SlideLines {
   });
 }
 
+/** A deck beside another: the file, and its lines. */
+export interface Side {
+  readonly file: DeckFile;
+  readonly lines: SlideLines;
+}
+export const sideIn = (file: DeckFile): Side => ({ file, lines: linesIn(file) });
+
 /** A place's line: its name and its text, and of a cell the cell's own beside its row's. */
 export interface Line {
   readonly line: string | null;
@@ -40,8 +47,8 @@ export interface Line {
   readonly cell?: string;
   readonly slideId: number | null;
   readonly shape: number | null;
-  /** The line it is, or the first of those it is. */
-  readonly laid: Laid | null;
+  /** The lines that say it; none where no line does. */
+  readonly laid: readonly Laid[];
 }
 
 /** A line that shows a reader nothing: an alt text, a chart's title or notes without words. */
@@ -69,8 +76,16 @@ const together = (lines: readonly Laid[]): string =>
     .map((l) => `${l.pad.slice(lines[0]?.pad.length ?? 0)}${l.text}`)
     .join("\n");
 
-const NOWHERE: Line = { line: null, text: null, slideId: null, shape: null, laid: null };
-const lineOf = (laid: Laid, text = laid.text): Line => ({ line: laid.line, text, slideId: laid.slideId, shape: laid.shape, laid });
+export const NOWHERE: Line = { line: null, text: null, slideId: null, shape: null, laid: [] };
+const lineOf = (l: Laid, text = l.text, laid: readonly Laid[] = [l]): Line => ({ line: l.line, text, slideId: l.slideId, shape: l.shape, laid });
+
+/** The lines of a chart that say this of its figures. */
+const OF_CHART: Partial<Record<Place["unit"], RegExp>> = {
+  "chart title": /^title:/u,
+  "chart axes": /^[a-z ]*axis title:/u,
+  "chart series": /^series "/u,
+  "chart data": /^(?:categories:|series ")/u,
+};
 
 /** `whole`: with all that stands in it, as something put in or taken out is said. */
 export function lineAt(of: SlideLines, at: Place, whole = false): Line {
@@ -88,10 +103,15 @@ export function lineAt(of: SlideLines, at: Place, whole = false): Line {
     const alt = under("alt").find((l) => l.text.startsWith("alt:"));
     return alt === undefined ? lineOf(box, "alt: ") : lineOf(alt);
   }
-  if (at.unit === "chart") return lineOf(box, under("chart").map((l) => l.text).join("\n"));
+  const ofChart = OF_CHART[at.unit];
+  if (ofChart !== undefined) {
+    const said = under("chart").filter((l) => ofChart.test(l.text));
+    const one = at.at === undefined ? undefined : said[at.at];
+    return one === undefined ? { ...lineOf(box, "", said), text: null } : lineOf(one);
+  }
   const rows = under("row");
   if (at.unit === "row") return lineOf(rows[at.at ?? 0] ?? box);
-  if (at.unit === "column") return lineOf(box, `| ${rows.map((r) => r.cells?.[at.at ?? 0]?.text ?? "").join(" | ")} |`);
+  if (at.unit === "column") return lineOf(box, `| ${rows.map((r) => r.cells?.[at.at ?? 0]?.text ?? "").join(" | ")} |`, rows);
   if (at.unit === "cell") {
     const [row, cell] = [rows[at.cell?.[0] ?? 0], rows[at.cell?.[0] ?? 0]?.cells?.[at.cell?.[1] ?? 0]];
     return row === undefined || cell === undefined ? lineOf(box, "") : { ...lineOf(row, cell.text), cell: cell.cell };
@@ -101,15 +121,11 @@ export function lineAt(of: SlideLines, at: Place, whole = false): Line {
   return lineOf(box, whole ? together(within(lines, box)) : box.text);
 }
 
-/** The line of the same kind that stands before a place, or null for the first. */
+/** The line of the same kind that stands before a place, or null for the first and for a column, which is no line. */
 export function lineBefore(of: SlideLines, at: Place): string | null {
-  const back = (n: number | undefined): number | null => (n === undefined || n === 0 ? null : n - 1);
-  if (at.slide === null) return null;
+  if (at.slide === null || at.unit === "column") return null;
   if (at.unit === "slide") return at.slide === 0 ? null : lineAt(of, { ...at, slide: at.slide - 1 }).line;
-  if (at.unit === "box") {
-    const n = back(at.path.at(-1));
-    return n === null ? null : lineAt(of, { ...at, path: [...at.path.slice(0, -1), n] }).line;
-  }
-  const n = back(at.at);
-  return n === null || at.unit === "column" ? null : lineAt(of, { ...at, at: n }).line;
+  const lines = of(at.slide);
+  const [own] = lineAt(of, at).laid;
+  return own === undefined ? null : (lines.slice(0, lines.indexOf(own)).findLast((l) => l.kind === own.kind && l.under === own.under)?.line ?? null);
 }

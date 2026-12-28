@@ -95,6 +95,32 @@ function pairLines(p: readonly string[], q: readonly string[], ids: readonly str
   return known.size > 0 && same(known) >= same(words) ? known : words;
 }
 
+/**
+ * Lines that are left over on both sides and are one that moved and was written in: most of its cells say what they
+ * said. `other`: the pairs of the lines across them.
+ */
+function withLike(x: TableAt, y: TableAt, axis: "col" | "row", own: Lines, other: Lines): Lines {
+  if (own.gone.length === 0 || own.added.length === 0) return own;
+  const words = (t: TableAt, line: number, k: number): string => (axis === "row" ? cellWords(t.table, line, k) : cellWords(t.table, k, line));
+  const alike = own.gone
+    .flatMap((i) =>
+      own.added.map((j) => {
+        const cells = [...other.pairs].map(([k, l]) => [words(x, i, k), words(y, j, l)] as const).filter(([a, b]) => a + b !== "");
+        return { i, j, same: cells.filter(([a, b]) => a === b).length, of: cells.length };
+      }),
+    )
+    .filter((s) => s.same >= 2 && s.same * 2 > s.of)
+    .sort((a, b) => b.same - a.same);
+  const pairs = new Map(own.pairs);
+  const taken = new Set(pairs.values());
+  for (const { i, j } of alike) {
+    if (pairs.has(i) || taken.has(j)) continue;
+    pairs.set(i, j);
+    taken.add(j);
+  }
+  return pairs.size === own.pairs.size ? own : { pairs, moved: outOfOrder([...pairs]), gone: own.gone.filter((i) => !pairs.has(i)), added: own.added.filter((j) => !taken.has(j)) };
+}
+
 function linesOf(x: TableAt, y: TableAt, axis: "col" | "row"): Lines {
   const words = ({ table }: TableAt): string[] =>
     axis === "row"
@@ -135,7 +161,9 @@ function tableProperties(x: TableAt): Properties {
 }
 
 export function compareTables(ctx: Ctx, x: TableAt, y: TableAt): TableDiff {
-  const [rows, cols] = [linesOf(x, y, "row"), linesOf(x, y, "col")];
+  const [byRow, byCol] = [linesOf(x, y, "row"), linesOf(x, y, "col")];
+  const cols = withLike(x, y, "col", byCol, byRow);
+  const rows = withLike(x, y, "row", byRow, cols);
   const cells = [...rows.pairs].flatMap(([row, rowB]) =>
     [...cols.pairs].flatMap(([col, colB]): CellDiff[] => {
       const [p, q] = [x.table.rows[row]?.cells[col], y.table.rows[rowB]?.cells[colB]];

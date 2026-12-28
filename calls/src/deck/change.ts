@@ -9,11 +9,12 @@ import { PartNotRead } from "../door.ts";
 import { isSigned } from "../file.ts";
 import { faultSaid } from "../said.ts";
 import type { ChangeOptions, Edit, Note, Refusal, Refused } from "../types.ts";
-import { changesOf } from "./compare.ts";
+import { changesOf, differenceOf, notesFor } from "./compare.ts";
 import { written, type Numbered, type Written } from "./edits.ts";
 import { linesOf, type Laid } from "./lines.ts";
+import { openedDeck } from "./open.ts";
 import { placeOf, type MemoryPlace } from "./place.ts";
-import { deckUnread } from "./read.ts";
+import { sideIn, type Side } from "./places.ts";
 import { problemSaid } from "./said.ts";
 import type { DeckChange, DeckChanged, DeckEdit } from "./types.ts";
 
@@ -24,16 +25,20 @@ interface Given {
   readonly options: ChangeOptions;
 }
 type Outcome =
-  | { readonly ok: true; readonly file: Uint8Array; readonly layout: FiledLayout; readonly asked: Written; readonly notes: readonly Note[] }
+  | { readonly ok: true; readonly file: Uint8Array; readonly asked: Written; readonly notes: readonly Note[] }
   | { readonly ok: false; readonly refused: readonly Refusal[] };
 
 export async function changeDeck(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<DeckChanged | Refused> {
-  const unread = callUnread(edits, options) ?? deckUnread(file);
+  const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
   // A caller may write into its bytes while the call runs.
   const own = new Uint8Array(file);
+  const opened = openedDeck(own);
+  if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const layout = await laidAsFiled(placeOf(own).open());
   const given: Given = { file: own, layout, lines: linesOf(layout), options };
+  const bySlide = Map.groupBy(given.lines, (l) => l.slide);
+  const before: Side = { file: opened.file, lines: (slide) => bySlide.get(slide + 1) ?? [] };
   const refused: Refusal[] = [];
   // The edits that can be made are made without the others, from the file as it was given.
   let left: Numbered = [...(edits as readonly DeckEdit[]).entries()];
@@ -41,9 +46,13 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
     const outcome = await tried(given, left);
     if (outcome.ok) {
       const { notes, asked } = outcome;
-      const changes = changesOf(given, { layout: outcome.layout, lines: linesOf(outcome.layout) }, asked);
-      const broken = isSigned(layout.filed.doc) && outcome.file !== own ? [SIGNATURE_BROKEN] : [];
-      return { ok: true, format: "deck", file: outcome.file === own ? file : outcome.file, changes, notes: [...notes, ...idle(left, changes), ...broken], refused };
+      if (outcome.file === own) return { ok: true, format: "deck", file, changes: [], notes: [...notes, ...idle(left, [])], refused };
+      const after = openedDeck(outcome.file);
+      if (!after.ok) return { ok: false, refused: [{ edit: null, code: "check_failed", said: faultSaid(after.refused.said) }] };
+      const did = differenceOf(before, sideIn(after.file));
+      const changes = changesOf(did, asked);
+      const broken = isSigned(opened.file.side.doc) ? [SIGNATURE_BROKEN] : [];
+      return { ok: true, format: "deck", file: outcome.file, changes, notes: [...notes, ...idle(left, changes), ...notesFor(did), ...broken], refused };
     }
     refused.push(...outcome.refused);
     if (options.allOrNothing !== false) return { ok: false, refused };
@@ -96,9 +105,7 @@ async function tried({ file, layout, lines, options }: Given, edits: Numbered): 
     prev = { again, cut: pass.cut };
   }
   const bytes = place.written();
-  if (bytes === null) return { ok: true, file, layout, asked, notes };
-  // Read anew, so that its lines have the names any later call gives them.
-  return { ok: true, file: bytes, layout: await laidAsFiled(placeOf(bytes).open()), asked, notes };
+  return { ok: true, file: bytes ?? file, asked, notes };
 }
 
 const bare = (line: string): string => line.replace(/\{[a-z0-9]+\} ?/gu, "").trim();

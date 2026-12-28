@@ -48,6 +48,8 @@ test("a cell, a row and a column of a table", async () => {
   const cell = await compared(club, fees([["Boat", "Fee"], ["Gig", "125"], ["Skiff", "80"]]));
   expect(cell.changes.map((c) => [c.kind, c.was, c.now, typeof c.cell])).toEqual([["text", "120", "125", "string"]]);
   expect(told(await compared(club, fees([["Boat", "Fee"], ["Gig", "120"], ["Punt", "60"], ["Skiff", "80"]])))).toEqual(["added ->2 - → | Punt | 60 |"]);
+  const wide = fees([["Boat", "Berth", "Fee", "Crew"], ["Gig", "A4", "120", "4"], ["Skiff", "B2", "80", "2"], ["Yawl", "C1", "180", "6"]]);
+  expect(told(await compared(wide, fees([["Berth", "Fee", "Boat", "Crew"], ["A4", "120", "Gig", "4"], ["B2", "85", "Skiff", "2"], ["C1", "180", "Yawl", "6"], ["D3", "60", "Punt", "1"]]))).sort()).toEqual(["added ->2 - → | D3 | 60 | Punt | 1 |", "moved 2>2 | Boat | Gig | Skiff | Yawl | → | Boat | Gig | Skiff | Yawl | Punt |", "text 2>2 80 → 85"]);
   expect(told(await compared(club, fees([["Boat", "Berth", "Fee"], ["Gig", "A4", "120"], ["Skiff", "B2", "80"]])))).toContain("added ->2 - → | Berth | A4 | B2 |");
 });
 
