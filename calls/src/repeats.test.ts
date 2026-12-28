@@ -1,9 +1,9 @@
 // Repeating sections of a form: a part that stands once for each thing it lists, in a table's rows or round whole
 // paragraphs, gets one more item with its fields and loses one.
 import { expect, test } from "vitest";
-import { compare, read, type Edit, type Repeat } from "./index.ts";
-import { changed, decided, linesOf, refused, texts } from "./testing/calls.ts";
-import { control, para, partOf, run, word } from "./testing/word.ts";
+import { compare, join, read, type Edit, type Repeat } from "./index.ts";
+import { BY, changed, decided, linesOf, refused, texts } from "./testing/calls.ts";
+import { commented, control, field as anyField, para, partOf, run, tracked, word } from "./testing/word.ts";
 
 const NS = 'xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"';
 let id = 100;
@@ -117,4 +117,86 @@ test("an edit of an item that cannot be says why and what to give", async () => 
     expect(shut?.open).toBe(false);
     expect((await refused(file, [{ itemAfter: shut?.items[0]?.id ?? "" }])).refused).toMatchObject([{ code: "section_shut", said: expect.stringContaining(inside) }]);
   }
+});
+
+/** Every range that marks a control new or struck begins and ends once. */
+const ranges = (file: Uint8Array): string[] => {
+  const of = (end: string): string[] => [...partOf(file).matchAll(new RegExp(`<w:customXml(?:Ins|Del)Range${end}\\b[^>]*w:id="(\\d+)"`, "gu"))].map((m) => m[1] ?? "").sort();
+  expect(of("Start")).toEqual(of("End"));
+  return of("Start");
+};
+
+test("all an item holds goes with it and comes with a new one: a field round paragraphs, a comment, a section in a cell", async () => {
+  const bio = control(++id, para(run("Ann")) + para(run("Teal")), { title: "Bio", kind: "<w:richText/>" });
+  const file = word(section("Crew", para(commented(1, run("About"))) + bio, para(field("Who", "Per Strand"))) + para(run("End")), { comments: { 1: "Shorter?" } });
+  const [ann] = await itemsOf(file);
+  const added = [{ itemAfter: ann?.id ?? "", values: { Bio: "Karl\nWren" } }];
+  const gone = [{ removeItem: ann?.id ?? "" }];
+  for (const [edits, left] of [[added, [["Ann\nTeal"], ["Karl\nWren"], ["Per Strand"]]], [gone, [["Per Strand"]]]] as const) {
+    const direct = await changed(file, edits);
+    expect(await valuesIn(direct.file)).toEqual(left);
+    const tracked = await changed(file, edits, { tracked: true });
+    ranges(tracked.file);
+    expect(await texts(await decided(tracked.file, "accept"))).toEqual(await texts(direct.file));
+    expect(partOf(await decided(tracked.file, "reject"))).toBe(partOf(file));
+  }
+  const cell = `<w:tr><w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${section("Oars", para(field("Oar", "long")), para(field("Oar", "short")))}${para("")}</w:tc></w:tr>`;
+  const inCell = word(table(cell) + para(run("End")));
+  const [long] = await itemsOf(inCell);
+  expect(await valuesIn((await changed(inCell, [{ itemAfter: long?.id ?? "", values: { Oar: "spare" } }], { tracked: true })).file)).toEqual([["long"], ["spare"], ["short"]]);
+  expect(await valuesIn((await changed(inCell, [{ removeItem: long?.id ?? "" }])).file)).toEqual([["short"]]);
+});
+
+test("a new item is new to the last mark: nothing of the old values is in it, and what is done to it later is decided alone", async () => {
+  const [tern] = await itemsOf(inRows);
+  const first = await changed(inRows, [{ itemAfter: tern?.id ?? "", values: { Boat: "Gull" } }], { tracked: true });
+  expect(partOf(first.file)).not.toContain("w:del ");
+  const second = async (file: Uint8Array): Promise<string> => (await itemsOf(file))[1]?.id ?? "";
+  // Taken out again before anybody decided, it leaves no trace.
+  expect(partOf((await changed(first.file, [{ removeItem: await second(first.file) }], { tracked: true })).file)).toBe(partOf(inRows));
+  const empty = await changed(inRows, [{ itemAfter: tern?.id ?? "" }]);
+  const after = await changed(empty.file, [{ itemAfter: await second(empty.file), values: { Boat: "Wren", "Berth No.": 9 } }], { tracked: true });
+  expect(await valuesIn(await decided(after.file, "reject"))).toEqual(await valuesIn(empty.file));
+  // A section of items without a word keeps those it had.
+  const bare = word(para(run("Top")) + section("Crew", para("") + para("")) + para(run("End")));
+  const more = await changed(bare, [{ itemAfter: (await itemsOf(bare))[0]?.id ?? "" }], { tracked: true });
+  expect(partOf(await decided(more.file, "reject"))).toBe(partOf(bare));
+  const gull = (await linesOf(first.file)).flatMap((l) => l.fields).find((f) => f.value === "Gull")?.id ?? "";
+  const heron = await changed(first.file, [{ field: gull, value: "Heron" }], { tracked: true });
+  const back = await changed(heron.file, [{ reject: heron.changes[0]?.pending ?? "" }]);
+  expect(partOf(back.file)).not.toMatch(/<\/w:tcPr><\/w:tc>/u);
+  const mixed = await changed(first.file, [{ accept: first.changes[0]?.pending ?? "" }, { itemAfter: await second(first.file), values: { Boat: "Wren" } }], { tracked: true });
+  expect(mixed.changes.map((c) => [c.kind, c.edit])).toEqual(expect.arrayContaining([["accepted", 0], ["added", 1]]));
+});
+
+test("a value goes to the field of just its name, and a picture or a figure that no value can give stays and is said", async () => {
+  const two = word(section("Crew", para(field("Who", "Ann") + field("WHO", "Per")), para(run("x"))) + para(run("End")));
+  const [ann] = await itemsOf(two);
+  expect((await valuesIn((await changed(two, [{ itemAfter: ann?.id ?? "", values: { Who: "Karl", WHO: "Lea" } }])).file))[1]).toEqual(["Karl", "Lea"]);
+  const pay = control(++id, anyField("REF rate", "40") + run(" a day"), { title: "Pay", kind: "<w:richText/>" });
+  const file = word(section("Crew", para(pay), para(run("x"))) + para(run("End")));
+  const [one] = await itemsOf(file);
+  expect((await changed(file, [{ itemAfter: one?.id ?? "" }])).notes).toMatchObject([{ code: "item_kept", said: expect.stringContaining('"Pay"') }]);
+});
+
+test("the copy of a row in the midst of a joined cell goes on with it, and one with an emptied cell has a paragraph there", async () => {
+  const cell = (inner: string, pr = ""): string => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/>${pr}</w:tcPr>${inner}</w:tc>`;
+  const joined = (words: string, pr: string): string => `<w:tr>${cell(para(run(words)), pr)}${cell(para(run("b")))}</w:tr>`;
+  const file = word(table(section("Boats", joined("Fleet", '<w:vMerge w:val="restart"/>'), joined("", "<w:vMerge/>"))) + para(run("End")));
+  const [top] = await itemsOf(file);
+  expect(partOf((await changed(file, [{ itemAfter: top?.id ?? "" }])).file).match(/vMerge w:val="restart"/gu)).toHaveLength(1);
+  const struck = `<w:p><w:pPr><w:rPr><w:del w:id="800" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"/></w:rPr></w:pPr>${tracked("del", 801, "gone")}</w:p>`;
+  const emptied = word(table(section("Boats", `<w:tr>${cell(struck)}${cell(para(field("Boat", "Tern")))}</w:tr>`)) + para(run("End")));
+  const [tern] = await itemsOf(emptied);
+  expect(await valuesIn((await changed(emptied, [{ itemAfter: tern?.id ?? "", values: { Boat: "Gull" } }])).file)).toEqual([["Tern"], ["Gull"]]);
+});
+
+test("a new item that somebody else put in comes into this version with its marks whole", async () => {
+  const [ann] = await itemsOf(inText);
+  const { file: theirs } = await changed(inText, [{ itemAfter: ann?.id ?? "", values: { Who: "Karl" } }], { tracked: true, author: "Tove Berg" });
+  const r = await join({ base: inText, theirs, now: inText }, BY);
+  if (!r.ok || r.format !== "word") throw new Error(JSON.stringify(r));
+  expect(ranges(r.file)).toHaveLength(ranges(theirs).length);
+  expect(await valuesIn(await decided(r.file, "accept"))).toEqual([["Ann Teal"], ["Karl"], ["Per Strand"]]);
+  expect(await valuesIn(await decided(r.file, "reject"))).toEqual(await valuesIn(inText));
 });

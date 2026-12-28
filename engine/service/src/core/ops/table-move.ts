@@ -6,6 +6,7 @@
 import type { AnchorId, InsertBlocks, OpId, PartName } from "@agentic-office/types";
 import type { RefusalReason } from "@agentic-office/contracts";
 import { tokensIn } from "@agentic-office/contracts/marks";
+import { shownText } from "../projection/box-words.ts";
 import { present } from "../projection/present.ts";
 import { heldByRuns, tableCopy } from "../revisions/write/index.ts";
 import type { WDoc, WTable } from "../wml/index.ts";
@@ -117,12 +118,15 @@ export function declareCopy(
     const b = story.story.blocks[i];
     if (b === undefined) continue;
     const s = b.source;
-    const at = s.k === "row" ? (s.cell?.at ?? s.row.at) : s.k === "tbl" ? s.table.at : s.k === "p" ? s.para.at : -1;
+    const at = s.k === "row" ? (s.cell?.at ?? s.row.at) : s.k === "tbl" ? s.table.at : s.k === "p" ? s.para.at : s.k === "sdt" ? s.sdt.at : -1;
     const into = made.get(b.path.slice(0, -1).join("."));
     if (!kept.has(at) || into === undefined) continue;
     const anchor = mint();
-    declare(w, plan.op, anchor, b.kind, { after: null, into }, b.body.k === "text" ? b.body.text : "");
+    declare(w, plan.op, anchor, b.kind, { after: null, into }, b.body.k === "text" || b.body.k === "opaque" ? shownText(b.body) : "");
     made.set(b.path.join("."), anchor);
+    // A cell every paragraph of which a pending change takes shows none; its copy has the one it has to end with.
+    const next = story.story.blocks[i + 1];
+    if (b.kind === "cell" && next?.path.slice(0, b.path.length).join(".") !== b.path.join(".")) declare(w, plan.op, mint(), "paragraph", { after: null, into: anchor });
   }
   w.effect.inserted.splice(first, w.effect.inserted.length, ...w.effect.inserted.slice(first).map((x) => ({ ...x, copied: true as const })));
   return own;

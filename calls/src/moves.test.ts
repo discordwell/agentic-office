@@ -2,7 +2,7 @@
 // tracked one back.
 import { expect, test } from "vitest";
 import { changed, decided, linesOf, named, refused, texts } from "./testing/calls.ts";
-import { commented, control, field, HEADING, ITEM, marked, noteMark, para, partOf, run, SECTION_END, table, word } from "./testing/word.ts";
+import { commented, control, field, HEADING, ITEM, link, marked, noteMark, para, partOf, run, SECTION_END, table, word } from "./testing/word.ts";
 import type { Edit } from "./index.ts";
 
 const rules = word(
@@ -199,4 +199,19 @@ test("words changed in or beside what moves are changes of their own", async () 
   expect(grown.changes.filter((c) => c.edit !== undefined).map((c) => [c.kind, c.edit])).toEqual([["moved", 0], ["text", 1]]);
   const beside = await changed(file, [{ move: await named(file, "| c"), after: await named(file, "⟦table") }, { line: await named(file, "| a"), text: "| a9 | b |" }], { tracked: true });
   expect(beside.changes.map((c) => [c.kind, c.edit, c.pending === null])).toEqual([["moved", 0, false], ["text", 1, false]]);
+});
+
+test("a link goes with its row, its table or its line, tracked or not, whichever way the file writes it", async () => {
+  const file = word(
+    para(run("Top")) + table([["Site"], ["Pier"]]).replace(run("Site"), link("rIdL", run("Site"))) + para(field('HYPERLINK "https://b.example"', "page")) + para(run("End")),
+    { links: { rIdL: "https://a.example/" } },
+  );
+  const [top = "", whole = "", site = "", pier = "", page = "", end = ""] = (await linesOf(file)).map((l) => l.line);
+  for (const [edit, words] of [[{ move: site, after: pier }, "[Site](https://a.example/)"], [{ move: whole, after: end }, "[Site](https://a.example/)"], [{ move: page, after: top }, "[page](https://b.example)"]] as const) {
+    const direct = await changed(file, [edit]);
+    const pending = await changed(file, [edit], { tracked: true });
+    for (const r of [direct.file, pending.file, await decided(pending.file, "accept")]) expect((await texts(r)).filter((t) => t.includes(words))).toHaveLength(1);
+    expect(await texts(await decided(pending.file, "accept"))).toEqual(await texts(direct.file));
+    expect(await texts(await decided(pending.file, "reject"))).toEqual(await texts(file));
+  }
 });

@@ -61,7 +61,7 @@ function itemAt(n: Named, el: number, blocks: readonly ViewBlock[]): Omit<Sectio
       : paragraphs.length > 0 && paragraphs.every((p) => has(n, child(n, child(n, p, "w:pPr"), "w:rPr"), OUT)) && within(n, el, "w:t").length === 0;
   const own = blocks.flatMap((b, k) => (b.kind === "row" && rows.includes(elementOf(b)) ? [k] : []));
   const round = blocks.findLastIndex((b) => b.source.k === "sdt" && b.source.sdt.at <= el && (n.t.pair[b.source.sdt.at] ?? -1) >= end);
-  return { raw: id < 0 ? "" : (wVal(n, id) ?? ""), at: el, blocks: rows.length > 0 ? own : round < 0 ? [] : [round], hasRows: rows.length > 0, isStruck };
+  return { raw: id < 0 ? "" : (wVal(n, id) ?? ""), at: el, blocks: own.length > 0 ? own : round < 0 ? [] : [round], hasRows: own.length > 0, isStruck };
 }
 
 const known = new WeakMap<OpenDocument, readonly FormSection[]>();

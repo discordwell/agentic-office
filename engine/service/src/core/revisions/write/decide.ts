@@ -8,7 +8,7 @@ import { attr, children, partsOf } from "../../wml/index.ts";
 import { elementRange, TOKEN, tokenText, type XmlSplice } from "../../xml/index.ts";
 import type { Found } from "../registry/walk.ts";
 import { carriedWith, type MoveHalf } from "./moves.ts";
-import { withControl } from "./tables.ts";
+import { tagsRound, withControl } from "./tables.ts";
 import { holder, outermost, type Range } from "./taken.ts";
 
 export type ReviewChoice = ReviewDecision["choice"];
@@ -114,11 +114,12 @@ function removeStructure(
       markers.push(i);
   const open = markers.filter((m) => markers.filter((o) => key(o) === key(m)).length === 1);
   // A control round it alone goes with it: one without a cell or a row is no part of a table.
-  const range = elementRange(n.t, withControl(n, el, "both"));
+  const round = withControl(n, el, "both");
+  const range = elementRange(n.t, round);
   const text = open.map((m) =>
     n.t.source.slice(elementRange(n.t, m).from, elementRange(n.t, m).to),
   );
-  out.splices.push({ ...range, text: text.join("") });
+  out.splices.push({ ...range, text: text.join("") }, ...(n.name[round] === "w:sdt" ? tagsRound(n, round) : []).map((c) => ({ ...elementRange(n.t, c), text: "" })));
   out.removed.push(range);
   out.taken.add(el);
 }

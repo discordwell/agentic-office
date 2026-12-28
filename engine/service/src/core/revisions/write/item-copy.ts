@@ -9,7 +9,7 @@ import { newPictureIds } from "./blocks.ts";
 import type { RevisionIds } from "./ids.ts";
 import { ownRuns } from "./own-runs.ts";
 import { cellProps, rowProps } from "./tables.ts";
-import { closeRevision, insertedRound, markRevision, openRevision, wAt } from "./xml.ts";
+import { closeRevision, insertedRound, markRevision, newRun, openRevision, wAt } from "./xml.ts";
 
 export interface ItemCopy {
   readonly xml: string;
@@ -24,8 +24,11 @@ const BEFORE_ID = new Set(["w:rPr", "w:alias", "w:tag"]);
 const OF_MARK = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo", "w:rPrChange"]);
 const OF_PARA = new Set(["w:rPr", "w:sectPr", "w:pPrChange"]);
 
-/** `item` as a tracked insertion right after itself. `idOf`: the w:id of a control's copy, by the control. */
-export function itemCopy(n: Named, item: number, idOf: (control: number) => number, ids: RevisionIds, stamp: TurnStamp): ItemCopy {
+/**
+ * `item` as a tracked insertion right after itself. `idOf`: the w:id of a control's copy, by the control. `goesOn`: the
+ * cells that begin a merge down a column which goes on past the item: their copies stand in the midst of it.
+ */
+export function itemCopy(n: Named, item: number, idOf: (control: number) => number, ids: RevisionIds, stamp: TurnStamp, goesOn: ReadonlySet<number> = new Set()): ItemCopy {
   const w = wAt(n.t, item);
   const kept = new Set<number>();
   const source = (el: number): string => {
@@ -48,7 +51,8 @@ export function itemCopy(n: Named, item: number, idOf: (control: number) => numb
   const inserted = (runs: string): string => `${openRevision(w, "ins", ids, stamp)}${runs}${closeRevision(w, "ins")}`;
 
   const paragraph = (p: number): string => {
-    const words = ownRuns(n, p, inserted, false, (el, inner) => round(opening(el), inner, closing));
+    // A field that shows nothing holds a run all the same, which is new with it.
+    const words = ownRuns(n, p, inserted, false, (el, inner) => round(opening(el), inner === "" ? inserted(newRun(w, "", "")) : inner, closing));
     if (words === "" && isGone(p, ["w:pPr", "w:rPr"], GONE)) return "";
     kept.add(p);
     const pPr = child(n, p, "w:pPr");
@@ -76,10 +80,16 @@ export function itemCopy(n: Named, item: number, idOf: (control: number) => numb
       case "w:tc":
         if (isGone(el, ["w:tcPr"], ["w:cellDel"])) return "";
         kept.add(el);
-        return `<${w.el("tc")}><${w.el("tcPr")}>${cellProps(n, el)}</${w.el("tcPr")}>${children(n, el).map(block).join("")}</${w.el("tc")}>`;
+        // A cell ends with a paragraph, whatever a pending change took out of it.
+        return `<${w.el("tc")}><${w.el("tcPr")}>${goesOn.has(el) ? cellProps(n, el).replace(/(<(?:[\w.-]+:)?vMerge)\b[^>]*\/>/u, "$1/>") : cellProps(n, el)}</${w.el("tcPr")}>${children(n, el).map(block).join("") || emptied(el)}</${w.el("tc")}>`;
       default:
         return "";
     }
+  };
+  /** The last paragraph of a cell with no words left, which stays in the copy without them. */
+  const emptied = (cell: number): string => {
+    kept.add(children(n, cell).findLast((c) => n.name[c] === "w:p") ?? -1);
+    return `<${w.el("p")}><${w.el("pPr")}><${w.el("rPr")}>${markRevision(w, "ins", ids, stamp)}</${w.el("rPr")}></${w.el("pPr")}></${w.el("p")}>`;
   };
   /** A properties element without its pending change. */
   const unchanged = (el: number, change: string): string => {
@@ -88,6 +98,7 @@ export function itemCopy(n: Named, item: number, idOf: (control: number) => numb
     return pending < 0 ? source(el) : source(el).replace(source(pending), "");
   };
   const control = (el: number): string => {
+    kept.add(el);
     const content = child(n, el, "w:sdtContent");
     const inside = content < 0 ? [] : children(n, content);
     const pr = child(n, el, "w:sdtPr");

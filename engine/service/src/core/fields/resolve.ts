@@ -67,9 +67,11 @@ function itemAt(c: Context, f: FormField, site: FieldSite, { value, day }: Given
   if (is.k === "sdt") {
     // Its paragraphs are taken out and new ones put in, which no second change of them can stand on.
     const inside = is.blocks.flatMap((b) => (b.k !== "p" ? [] : [...(b.mark === null ? [] : [b.mark]), ...b.pieces.flatMap((p) => ("revs" in p ? p.revs : []))]));
-    if (inside[0] !== undefined) return refuse({ code: "overlaps_foreign_revision", anchor: target.anchor, revision: pendingChange(inside[0], "") });
+    const own = ownBy(c.stamp);
+    const isNew = is.blocks.every((b) => b.k === "p" && b.mark !== null) && inside.every((r) => r.kind === "ins" && own(r));
+    if (inside[0] !== undefined && !isNew) return refuse({ code: "overlaps_foreign_revision", anchor: target.anchor, revision: pendingChange(inside[0], "") });
+    return found({ k: "block", target, n, slot: { ...at, where: "block", sdt: is }, blocks: value.split("\n").map((t) => ({ text: t.replaceAll("\t", "⇥") })), isNew: isNew && inside.length > 0 });
   }
-  if (is.k === "sdt") return found({ k: "block", target, n, slot: { ...at, where: "block", sdt: is }, blocks: value.split("\n").map((t) => ({ text: t.replaceAll("\t", "⇥") })) });
   const own: WPara | null = para === null ? null : { ...para, at: is.props.content, pieces: is.children };
   const layout = own === null ? null : layoutOf(own, c.wdoc, (el) => n.name[el] === "w:t");
   if (para === null || layout === null) return refuse({ code: "core_fault", guard: "post_write_check", id: `field layout ${f.key}` });

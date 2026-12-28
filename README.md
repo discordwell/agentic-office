@@ -328,7 +328,8 @@ await change(
 ```
 
 A new item has the words of the one it is like, and its fields are empty but for `values`, which go by the fields' names,
-whatever their case and spaces. Several after one item stand in the order given. A section keeps one item at least. One
+whatever their case and spaces. A picture or a figure in a field, which no value can empty, comes along as it is, and a note,
+`item_kept`, names the field. Several after one item stand in the order given. A section keeps one item at least. One
 that its maker locked, or whose items the file keeps as data beside the text, is not `open`.
 
 `facts.places` has what is still to be filled in, once for each name and mark: a field of a form that holds nothing, a

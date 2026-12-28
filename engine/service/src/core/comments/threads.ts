@@ -11,6 +11,7 @@ import type { AnchorId, DocOp } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { commentText } from "../projection/blocks.ts";
 import { commentsListed } from "../projection/model.ts";
+import { goneIn } from "../projection/flatten.ts";
 import { present } from "../projection/present.ts";
 import { viewOf } from "../projection/view.ts";
 import { attr, readDocument, type CommentInfo, type WDoc } from "../wml/index.ts";
@@ -70,14 +71,14 @@ export function listedUnder(bound: BoundDoc): Map<string, AnchorId> {
 }
 
 /**
- * The comments blocks list for paragraphs deleted whole (projection/flatten.ts), which a decision of that deletion
+ * The comments blocks list for paragraphs deleted whole (projection/flatten.ts), a control's among them, which a decision of that deletion
  * lists under the paragraph it gives back, or leaves where they are.
  */
 export function carriedComments(bound: BoundDoc): Set<string> {
   const out = new Set<string>();
   for (const s of bound.stories)
     for (const b of s.story.blocks)
-      for (const p of b.body.k === "text" ? (b.body.gone ?? []) : [])
+      for (const p of b.body.k === "text" ? (b.body.gone ?? []) : b.source.k === "sdt" ? goneIn(b.source.sdt, bound.view.wdoc) : [])
         for (const c of present(p.pieces, bound.view.wdoc).comments) out.add(c.id);
   return out;
 }

@@ -59,7 +59,8 @@ function heldBy(reason: RefusalReason): string | undefined {
 }
 
 /** What an edit asks of an item; null for an edit that asks something else. */
-export function itemAsked(e: Readonly<Record<string, unknown>>, edit: number, before: Layout): Asks | Fault | null {
+/** `beside`: the same call puts an item in. */
+export function itemAsked(e: Readonly<Record<string, unknown>>, edit: number, before: Layout, beside: boolean): Asks | Fault | null {
   const verb = (["itemAfter", "removeItem"] as const).find((k) => typeof e[k] === "string");
   if (verb === undefined || !Object.keys(e).every((k) => k === verb || (k === "values" && verb === "itemAfter"))) return null;
   const id = String(e[verb]);
@@ -72,7 +73,9 @@ export function itemAsked(e: Readonly<Record<string, unknown>>, edit: number, be
   const called = `The section ${s.title === "" && s.tag === "" ? `${SECTION}${s.key}` : `"${s.title === "" ? s.tag : s.title}" (${SECTION}${s.key})`}`;
   if (s.shut !== null) return no("section_shut", `${called} takes no new item here and loses none: ${CLOSED[s.shut]}.`);
   const nth = s.items.filter((i) => i.raw === item.raw && i.blocks[0] === item.blocks[0]).indexOf(item) + 1;
-  const op = { op: "repeat_item", anchor: line.line, item: item.raw, ...(nth === 1 ? {} : { nth }) } as const;
+  const block = viewOf(before.doc).stories.find((x) => x.scope === s.scope)?.blocks[item.blocks[0] ?? -1];
+  const anchor = (block === undefined ? undefined : before.anchorAt(block.scope, block.path)) ?? line.line;
+  const op = { op: "repeat_item", anchor, item: item.raw, ...(nth === 1 ? {} : { nth }) } as const;
   const why = (reason: RefusalReason): string | undefined => {
     const held = heldBy(reason);
     if (held === undefined) return undefined;
@@ -81,25 +84,40 @@ export function itemAsked(e: Readonly<Record<string, unknown>>, edit: number, be
       : `The item ${id} holds ${held}, which no call takes out: take it out in Word.`;
   };
   const shared = { line, of: { thing: id, within: `${SECTION}${s.key}` }, why };
-  const stands = (now: Now): boolean => lines.every((l) => now.blockOf(l.line) !== undefined && !now.takenOut(l));
+  /** The item as the call's other edits leave it: a line of it that they take out or put in is none of a copy's. */
+  const changed = (now: Now): Fault | null => {
+    if (!lines.every((l) => now.blockOf(l.line) !== undefined && !now.takenOut(l))) return no("line_removed", `Another edit takes a line of the item ${id} out.`);
+    const same = sectionIn(now)?.items.find((i) => i.raw === item.raw);
+    return verb === "removeItem" || same === undefined || same.blocks.length === item.blocks.length ? null : no("item_changed", `Another edit puts a line into the item ${id}: put the new item in in a call before or after it.`);
+  };
+  const sectionIn = (now: Now): FormSection | undefined => formSections(now.draft().doc).find((x) => x.scope === s.scope && x.key === s.key);
   if (verb === "removeItem") {
-    if (s.items.filter((i) => !i.isStruck).length < 2) return no("last_item", `The item ${id} is the only one of its section, which keeps one: empty its fields, or take its lines out.`);
-    return { ...shared, does: "drops", lines, ops: (now) => (stands(now) ? [op] : no("line_removed", `Another edit takes a line of the item ${id} out.`)) };
+    const live = (x: FormSection | undefined): number => (x?.items ?? []).filter((i) => !i.isStruck).length;
+    const last = no("last_item", `The item ${id} is the last of its section, which keeps one: put a new one in after it in the same call, \`{ itemAfter }\`, or empty its fields.`);
+    if (live(s) < 2 && !beside) return last;
+    const takes = new Set(fieldsOf(before.doc, s, item).map((f) => `${FIELD}${f.key}`));
+    return { ...shared, does: "drops", lines, takes, ops: (now) => changed(now) ?? (live(sectionIn(now)) < 2 ? last : [op]) };
   }
   const values = e["values"] ?? {};
   if (typeof values !== "object" || values === null || Array.isArray(values)) return no("edit_unread", "`values` gives the fields of the new item what they hold, by their names: `{ Boat: \"Tern\", Berth: 4 }`.");
-  const read = valuesFor(fieldsOf(before.doc, s, item), values as Readonly<Record<string, unknown>>, id);
+  const fields = fieldsOf(before.doc, s, item);
+  const read = valuesFor(fields, values as Readonly<Record<string, unknown>>, id);
   if ("code" in read) return read;
+  const along = fields.filter((f) => f.shut !== null && (f.kind === "picture" || f.value !== ""));
   const as = freshId(before.doc, edit);
   return {
     ...shared,
     does: "repeats",
     // New rows are lines of their own.
     lines: item.hasRows ? [] : lines,
-    ops: (now) => (stands(now) ? [{ ...op, as }] : no("line_removed", `Another edit takes a line of the item ${id} out.`)),
+    ...(along.length === 0 ? {} : { kept: `The new item shows what the item ${id} has in ${along.map((f) => `"${nameOf(f) === "" ? `${FIELD}${f.key}` : nameOf(f)}"`).join(", ")}, which takes no value here${along.some((f) => f.kind === "picture") ? ": give it another picture by \`{ picture, file }\`" : ": write other words there by its line"}.` }),
+    ops: (now) => changed(now) ?? [{ ...op, as }],
     then: ({ doc, anchorAt }) => {
       const made = formSections(doc).flatMap((x) => x.items.flatMap((i) => (i.raw === String(as) ? [{ x, i }] : [])))[0];
-      return made === undefined ? [] : fieldsOf(doc, made.x, made.i).flatMap((f) => (f.shut !== null ? [] : filled(doc, f, read.get(folded(nameOf(f))) ?? { value: f.kind === "tick" ? false : "" }, anchorAt)));
+      const own = made === undefined ? [] : fieldsOf(doc, made.x, made.i);
+      const lost = [...read].find(([f]) => !own.some((x) => sameNames(x, f)));
+      if (lost !== undefined) return no("field_unknown", `Another edit takes the field "${nameOf(lost[0])}" of the new item out with its cell.`);
+      return own.flatMap((f) => (f.shut !== null ? [] : filled(doc, f, [...read].find(([x]) => sameNames(x, f))?.[1] ?? { value: f.kind === "tick" ? false : "" }, anchorAt)));
     },
   };
 }
@@ -107,18 +125,25 @@ export function itemAsked(e: Readonly<Record<string, unknown>>, edit: number, be
 const nameOf = (f: FormField): string => (f.title === "" ? f.tag : f.title);
 type Given = Exclude<ReturnType<typeof valueFor>, Fault>;
 
-/** What each field of the new item takes, by its name less case, spaces and signs; or why one of the values cannot be. */
-function valuesFor(fields: readonly FormField[], values: Readonly<Record<string, unknown>>, id: string): Map<string, Given> | Fault {
-  const out = new Map<string, Given>();
+const sameNames = (a: FormField, b: FormField): boolean => a.title === b.title && a.tag === b.tag;
+
+/**
+ * What the item's fields of each value's name take: those called just so, else those whose name differs in case, spaces
+ * and signs alone; or why one of the values cannot be.
+ */
+function valuesFor(fields: readonly FormField[], values: Readonly<Record<string, unknown>>, id: string): Map<FormField, Given> | Fault {
+  const out = new Map<FormField, Given>();
+  const called = (as: (name: string) => string, name: string): FormField[] => fields.filter((f) => [f.title, f.tag].some((x) => x !== "" && as(x) === as(name)));
   for (const [name, given] of Object.entries(values)) {
-    const own = fields.filter((f) => [f.title, f.tag].some((x) => x !== "" && folded(x) === folded(name)));
+    const exact = called((x) => x, name);
+    const own = exact.length > 0 ? exact : called(folded, name);
     const names = [...new Set(fields.map(nameOf).filter((x) => x !== ""))];
     if (own.length === 0) return no("field_unknown", `The item ${id} has no field "${name}"${names.length === 0 ? ", and none of its fields has a name" : `: it has ${names.map((x) => `"${x}"`).join(", ")}`}.`);
     for (const f of own) {
       if (f.shut !== null) return no("field_shut", `${calledOf(f)} takes no value here: ${SHUT[f.shut]}.`);
       const read = valueFor(f, given);
       if ("code" in read) return { ...read, said: `${calledOf(f)} ${read.said}` };
-      out.set(folded(nameOf(f)), read);
+      out.set(f, read);
     }
   }
   return out;

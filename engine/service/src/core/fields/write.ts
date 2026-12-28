@@ -12,9 +12,9 @@ import { atomToken, quote } from "../projection/coverage.ts";
 import { present } from "../projection/present.ts";
 import { wordsAlone } from "@agentic-office/contracts/marks";
 import type { ParagraphLike } from "../revisions/write/blocks.ts";
-import { closeRevision, newRun, openRevision, wAt, type W } from "../revisions/write/xml.ts";
+import { newRun, wAt, type W } from "../revisions/write/xml.ts";
 import { holdsLine } from "../wml/held.ts";
-import { child, children, type ControlProps, type Named, type Piece, type WBlock } from "../wml/index.ts";
+import { child, children, type ControlProps, type Named, type Piece, type Revision, type WBlock } from "../wml/index.ts";
 import { elementRange, type XmlSplice } from "../xml/index.ts";
 import { hintOf, type Hint } from "./hint.ts";
 import type { FieldItem, FieldPlan } from "./resolve.ts";
@@ -77,16 +77,14 @@ function hintLook(rPr: string, hint: Hint | null, w: W): string {
   return rPr === "" ? `<${w.el("rPr")}>${style}</${w.el("rPr")}>` : rPr.replace(own, "").replace(/^<[^>]*>/u, (open) => `${open}${style}`);
 }
 
-/** Whether all that a control shows is an insertion of the call's author, as in a new item of a section, which a rejection takes whole. */
-const isNew = (s: ConstructState, { layout: { segments } }: InlineItem): boolean =>
-  s.host.ctx.mode === "tracked" && segments.length > 0 && segments.every((x) => "leaf" in x && x.leaf.revs.some((r) => r.kind === "ins" && ownBy(s.host.ctx.stamp)(r)));
+/** Whether a control and all it shows is new and the author's own, as in a new item of a section, which a rejection takes whole. */
+const isNew = (s: ConstructState, { slot, layout: { segments } }: InlineItem): boolean => {
+  const own = (r: Revision | null): boolean => r?.kind === "ins" && ownBy(s.host.ctx.stamp)(r);
+  return s.host.ctx.mode === "tracked" && own(slot.para.mark) && segments.every((x) => "leaf" in x && x.leaf.revs.some(own));
+};
 
-/**
- * A run at the end of a control that no decision takes: a control with nothing left in it goes with what was decided.
- * The hint of a new control is as new as that.
- */
-function lastingRun(s: ConstructState, item: InlineItem, hint: Hint | null): XmlSplice {
-  const { n, slot, layout } = item;
+/** A run at the end of a control that no decision takes: a control with nothing left in it goes with what was decided. */
+function lastingRun(s: ConstructState, { n, slot, layout }: InlineItem, hint: Hint | null): XmlSplice {
   const { props, at } = slot.control;
   // A control round the whole paragraph holds its runs in that.
   const holder = at < slot.para.at ? slot.para.at : props.content;
@@ -94,9 +92,7 @@ function lastingRun(s: ConstructState, item: InlineItem, hint: Hint | null): Xml
   const first = layout.segments.find((x) => x.k === "text" || x.k === "char");
   const look = valueProps(s.host.wdoc.sheet, n, first?.k === "text" || first?.k === "char" ? first.leaf.run : undefined);
   const w = wAt(n.t, props.content);
-  const run = newRun(w, hintLook(look, hint, w), hint?.words ?? "");
-  const text = isNew(s, item) ? `${openRevision(w, "ins", s.host.ids, s.host.ctx.stamp)}${run}${closeRevision(w, "ins")}` : run;
-  return { from: end, to: end, text };
+  return { from: end, to: end, text: newRun(w, hintLook(look, hint, w), hint?.words ?? "") };
 }
 
 /**
@@ -106,8 +102,12 @@ function lastingRun(s: ConstructState, item: InlineItem, hint: Hint | null): Xml
 function emptied(s: ConstructState, item: InlineItem): { readonly splices: XmlSplice[]; readonly shows: string } {
   const { n } = item;
   const { props } = item.slot.control;
-  const hint = (s.host.ctx.mode === "direct" || isNew(s, item)) && props.pr >= 0 ? hintOf(s.host.state.doc, s.host.wdoc, n, props) : null;
-  const flag = hint === null ? [] : [hintFlag(n, props, wAt(n.t, props.content))];
+  const isFresh = isNew(s, item);
+  const hint = (s.host.ctx.mode === "direct" || isFresh) && props.pr >= 0 ? hintOf(s.host.state.doc, s.host.wdoc, n, props) : null;
+  const w = wAt(n.t, props.content);
+  const flag = hint === null ? [] : [hintFlag(n, props, w)];
+  // The hint of a new control is as new as that, in the place of the words it came with.
+  if (isFresh) return { splices: [...inlineSplices(s, { ...item, text: hint?.words ?? "" }, "", (rPr) => hintLook(rPr, hint, w)), ...flag], shows: hint?.words ?? "" };
   return { splices: [...inlineSplices(s, item), ...(item.layout.segments.length === 0 ? [] : [lastingRun(s, item, hint)]), ...flag], shows: hint?.words ?? "" };
 }
 
@@ -137,7 +137,7 @@ function splicesOf(s: ConstructState, item: FieldItem, plan: FieldPlan): { reado
   const { at, props } = item.slot.control;
   if (item.text === "" && props.content >= 0) return { ...emptied(s, item), at };
   // One that held nothing has nothing left again once the change is rejected.
-  const bare = props.content >= 0 && !item.layout.segments.some((x) => x.k !== "gone");
+  const bare = props.content >= 0 && !isNew(s, item) && !item.layout.segments.some((x) => x.k !== "gone");
   return { splices: inlineSplices(s, item, bare ? newRun(wAt(item.n.t, props.content), "", "") : ""), at, shows: item.text };
 }
 

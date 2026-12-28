@@ -120,7 +120,7 @@ export function writeItem(w: Writer, wdoc: WDoc, plan: ItemPlan): void {
 function copied(w: Writer, wdoc: WDoc, plan: ItemPlan, as: number): void {
   const { n, splices } = partOf(w, wdoc, plan.part);
   const at = elementRange(n.t, plan.item.at).to;
-  const copy = itemCopy(n, plan.item.at, idsFrom(wdoc, plan.item.at, as), w.ids, w.ctx.stamp);
+  const copy = itemCopy(n, plan.item.at, idsFrom(wdoc, plan.item.at, as), w.ids, w.ctx.stamp, plan.rows === null ? new Set() : goingOn(plan.rows.t.grid.rows, plan.rows.rows));
   splices.push({ from: at, to: at, text: copy.xml });
   if (plan.rows === null) return changed(w, plan);
   const { t, rows } = plan.rows;
@@ -152,6 +152,15 @@ function dropped(w: Writer, wdoc: WDoc, plan: ItemPlan): void {
     }
   }
   changed(w, plan);
+}
+
+/** The cells of an item's rows that begin a merge down their column which the row after the item still goes on with. */
+function goingOn(all: readonly GridRow[], rows: readonly GridRow[]): Set<number> {
+  const [first, last] = [all.indexOf(rows[0] as GridRow), all.indexOf(rows.at(-1) as GridRow)];
+  const under = (row: GridRow | undefined, column: number): boolean => row?.cells.some((c) => c.column === column && c.w.vmerge === "continue") === true;
+  return new Set(
+    rows.flatMap((r) => r.cells.flatMap((c) => (c.w.vmerge === "restart" && first >= 0 && all.slice(all.indexOf(r) + 1, last + 2).every((x) => under(x, c.column)) && all[last + 1] !== undefined ? [c.w.at] : []))),
+  );
 }
 
 /** The rows of the tables between two tokens, but those of a table in a cell, which go with its row. */

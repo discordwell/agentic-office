@@ -67,7 +67,7 @@ function firstPass(
 ): readonly string[] {
   const n = named(pass.doc, part);
   const d = decidePart(n, targets);
-  emptiedBy.set(part, emptied(n, d.removed, targets.map((t) => t.found.el)));
+  emptiedBy.set(part, emptied(n, d.removed, targets.map((t) => t.found.el), targets[0]?.choice === "accept"));
   const s = new Survivors(n);
   s.remove(n, d.removed);
   pass.survivors.set(part, s);

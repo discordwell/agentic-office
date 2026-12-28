@@ -48,7 +48,9 @@ function copier(n: Named, at: number, ids: RevisionIds, stamp: TurnStamp) {
   const paragraph = (p: number, mark: string | undefined): string => {
     const words = ownRuns(n, p, (runs) => runs, false);
     // A paragraph whose mark a pending change takes out, its words with it, is none of the table as it reads.
-    if (goes(mark) && words === "") return "";
+    return goes(mark) && words === "" ? "" : written(p, words);
+  };
+  const written = (p: number, words: string): string => {
     kept.add(p);
     return newParagraphs(n, p, [p], [words], ids, stamp, null, ["own"]);
   };
@@ -58,6 +60,9 @@ function copier(n: Named, at: number, ids: RevisionIds, stamp: TurnStamp) {
     const blocks = c.blocks.map((b) =>
       b.k === "p" ? paragraph(b.at, b.mark?.kind) : b.k === "tbl" ? table(b) : "",
     );
+    // A cell ends with a paragraph, though a pending change takes every one it had.
+    const last = c.blocks.findLast((b) => b.k === "p");
+    if (blocks.join("") === "" && last !== undefined) blocks.push(written(last.at, ""));
     return `<${w.el("tc")}><${w.el("tcPr")}>${cellProps(n, c.at)}</${w.el("tcPr")}>${blocks.join("")}</${w.el("tc")}>`;
   };
   const row = (r: WRow): string => {
