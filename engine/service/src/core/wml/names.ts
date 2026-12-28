@@ -178,6 +178,7 @@ export const REL_TYPES = {
   theme: "/theme",
   settings: "/settings",
   fontTable: "/fontTable",
+  glossaryDocument: "/glossaryDocument",
 } as const;
 
 /** Transitional, Strict and Microsoft relationship types all end with the same path segment. */

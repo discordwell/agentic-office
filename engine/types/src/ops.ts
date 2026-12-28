@@ -20,6 +20,7 @@ export type DocOp =
   | SetTable
   | FillSlot
   | FillPlace
+  | SetField
   | InsertNote
   | SetLink
   | SetControl
@@ -564,6 +565,18 @@ export interface FillPlace {
   readonly anchor: AnchorId;
   readonly place: number;
   readonly text: string;
+}
+/**
+ * Gives a field of a form its value, wherever it stands: in a paragraph, a cell, a text box in each of its forms, or
+ * round several paragraphs. `field`: its key (core/fields/find.ts), `anchor`: the block whose line shows it. Words are
+ * as the field shows them, a line for each paragraph and line ("" empties it, and it shows its hint again); a box is
+ * ticked or cleared, which is no revision, as Word tracks no tick, and neither is an older list's choice.
+ */
+export interface SetField {
+  readonly op: "set_field";
+  readonly anchor: AnchorId;
+  readonly field: string;
+  readonly value: string | boolean;
 }
 /** A note reference after the words, and a new note that holds the blocks. */
 export interface InsertNote extends SpanRef {

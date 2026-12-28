@@ -26,6 +26,8 @@ interface Made {
   readonly file: Uint8Array;
   readonly changes: readonly Change[];
   readonly notes: readonly Told[];
+  /** The edits of things that changed something, though a change of the line names another. */
+  readonly did: ReadonlySet<number>;
 }
 type Outcome =
   | { readonly ok: true; readonly made: Made }
@@ -61,9 +63,9 @@ export async function change(file: Uint8Array, edits: readonly Edit[], options: 
   while (left.length > 0) {
     const outcome = await tried(left);
     if (outcome.ok) {
-      const { file: bytes, changes, notes } = outcome.made;
+      const { file: bytes, changes, notes, did } = outcome.made;
       const broken = isSigned(given.doc) && bytes !== file ? [SIGNATURE_BROKEN] : [];
-      return { ok: true, file: bytes, changes, notes: [...noted(left, changes, notes), ...broken], refused: told() };
+      return { ok: true, file: bytes, changes, notes: [...noted(left.filter(([k]) => !did.has(k)), changes, notes), ...broken], refused: told() };
     }
     refused.push(...(await blamed(outcome, left, tried)));
     if (allOrNothing) return { ok: false, refused: told() };
@@ -183,7 +185,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written | n
   const noted = (lineNow: Noted["lineNow"]): Told[] =>
     lines === null || asked === null ? [] : notesOf({ ...lines, wrote, before, written: asked, lineNow });
   const receipts = [...(lines?.receipts ?? []), ...done.receipts];
-  if ((lines?.report.changes ?? 0) === 0 && done.receipts.length === 0) return { ok: true, made: { file, changes: [], notes: noted(before.lineOf) } };
+  if ((lines?.report.changes ?? 0) === 0 && done.receipts.length === 0) return { ok: true, made: { file, changes: [], notes: noted(before.lineOf), did: done.did } };
   const map = await s.anchors();
   const contents = writing.onlyAsked ? null : await contentsBrought(file, bytes, map, writing);
   const last = contents?.bytes ?? bytes;
@@ -206,6 +208,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written | n
     said: lines?.report.lines ?? [],
     written: asked,
     asked: done.asked,
+    lines: done.lines,
     tracked: writing.tracked,
     author: writing.author,
   });
@@ -213,7 +216,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written | n
     ...noted(lineNow),
     ...untrackedNotes(lines?.report.lines ?? [], before, after, lineNow),
   ];
-  return { ok: true, made: { file: last, changes, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])] } };
+  return { ok: true, made: { file: last, changes, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])], did: done.did } };
 }
 
 /** Whether a line is a heading, or holds a caption's number. */

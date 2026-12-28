@@ -68,6 +68,7 @@ const TARGETS: Targets = {
   set_table: one,
   fill_slot: none,
   fill_place: one,
+  set_field: one,
   insert_note: withLikes,
   set_link: one,
   set_control: one,

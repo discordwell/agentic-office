@@ -88,7 +88,7 @@ export function written(files: readonly FolderFile[], { lines }: Layout, edits: 
     const refuse = (code: string, said: string): void => void refused.push({ edit, code, said });
     const e = askedBy(given);
     if (e === null)
-      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { remove }, { accept }, { reject }, { comment, text, on, nth }, { answer, text }, { settle }, { reopen } and { reword, text }.");
+      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { remove }, { accept }, { reject }, { comment, text, on, nth }, { answer, text }, { settle }, { reopen }, { reword, text } and { field, value }.");
     if (e.k === "accept" || e.k === "reject") {
       const some = changesOf(e.name);
       if (some.length === 0) return refuse("change_unknown", `The file has no pending change ${e.name}.`);

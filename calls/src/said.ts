@@ -83,6 +83,10 @@ function reasonSaid(r: RefusalReason, lines: readonly Laid[]): string | null {
     case "anchor_not_found":
     case "batch_overlap":
       return "Another edit of this call changes the same place: make this one in a later call, on the file given back.";
+    case "invalid_input": {
+      const [first] = r.issues;
+      return first === undefined ? null : `It asks for what cannot be: ${first.problem}. What can be: ${first.expected}.`;
+    }
     default:
       return null;
   }

@@ -250,6 +250,30 @@ Where the line holds the words of `on` more than once, `nth` says which are mean
 made first, so `on` names the words as they leave them. Word tracks no change of a comment. An edit of a line leaves its
 comments on the words they stood on; a comment that goes with its line is in `changes` as `uncommented`, with `followed`.
 
+The fields of a form stand on the lines too, content controls and older form fields alike, those in a cell, a head, a
+note or a text box as well. A field has the name its maker gave it, its kind (`words`, `choice`, `tick`, `date`, `number`
+or `picture`), what it holds, or the hint it shows while nobody has filled it in, the choices of a list, and whether it is
+`open` to a value.
+
+```js
+const fields = found.lines.flatMap((line) => line.fields);
+const id = (name) => fields.find((field) => field.name === name).id;
+await change(
+  file,
+  [
+    { field: id("Tenant"), value: "Tove Berg" }, // "" empties it, and it shows its hint again
+    { field: id("Berth"), value: "South" }, // one of its `choices`
+    { field: id("Start"), value: "2027-05-03" }, // written in the field's own `pattern`: "3 May 2027"
+    { field: id("Rent"), value: 1234.5 }, // "1.234,50" where its pattern is #.##0,00
+    { field: id("Power"), value: true },
+  ],
+  { author: "Ann Teal" },
+);
+```
+
+A value that the field does not take is refused with what it takes. Its line's text is changed with it, and that is the
+change the answer tells.
+
 The text of an edit is in the same notation as the lines of `read`. So plain words that begin as an item, a heading, a
 table's row or a look do, or that hold a mark, take a backslash there: `12\. March is a Friday.`, `\- 5 °C`, `\# 4`,
 `\| a |`, `\[draft]`, `\*`, `\<u>`.

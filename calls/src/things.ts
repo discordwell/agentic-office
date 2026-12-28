@@ -1,10 +1,11 @@
-// Edits of a thing the file holds, and of no line's words: a comment. Each becomes operations of ao's core on the file as
+// Edits of a thing the file holds, and of no line's words: a comment, a field of a form. Each becomes operations of ao's core on the file as
 // the call's other edits leave it, written through the door that a save writes by.
 import type { Applied, OpBatch, RefusalReason } from "@agentic-office/contracts";
 import type { FolderBaseBlock } from "@agentic-office/contracts/folder";
 import type { AnchorId, CallId, DocOp } from "@agentic-office/types";
 import type { Numbered } from "./change.ts";
 import { askedKey, commentAsked, type AskedOf } from "./comments.ts";
+import { fieldAsked } from "./fields.ts";
 import type { Laid, Layout } from "./layout.ts";
 import { reasonOf } from "./said.ts";
 import type { Session } from "./session.ts";
@@ -21,7 +22,7 @@ export interface Asks {
   readonly line: Laid;
   /** The thing it is about, and the one that holds it, as an answer's comment does; null for a new one. */
   readonly of: { readonly thing: string; readonly within: string } | null;
-  readonly does: "adds" | "rewords" | "settles" | "removes";
+  readonly does: "adds" | "rewords" | "settles" | "removes" | "fills";
   /** Its operations; none where the file has already what it asks for. */
   readonly ops: (blockOf: BlockOf) => readonly DocOp[] | Fault;
 }
@@ -33,7 +34,8 @@ export interface Thing extends Asks {
 export function thingsIn(edits: Numbered, before: Layout, author: string): { readonly things: Thing[]; readonly refused: Refusal[]; readonly left: Numbered } {
   const [things, refused, left]: [Thing[], Refusal[], [number, unknown][]] = [[], [], []];
   for (const [edit, given] of edits) {
-    const asks = typeof given === "object" && given !== null ? commentAsked(given as Readonly<Record<string, unknown>>, before, author) : null;
+    const e = typeof given === "object" && given !== null ? (given as Readonly<Record<string, unknown>>) : {};
+    const asks = commentAsked(e, before, author) ?? fieldAsked(e, before);
     if (asks === null) left.push([edit, given]);
     else if ("code" in asks) refused.push({ edit, ...asks });
     else if (things.some((x) => clash(x, asks))) refused.push({ edit, code: "thing_named_twice", said: `Another edit asks the same or the opposite of ${asks.of?.thing} already.` });
@@ -51,7 +53,14 @@ const clash = (a: Asks, b: Asks): boolean =>
     (a.does === b.does && a.does !== "adds" && a.of.thing === b.of.thing));
 
 export type ThingsWritten =
-  | { readonly ok: true; readonly receipts: readonly Applied[]; readonly asked: AskedOf }
+  | {
+      readonly ok: true;
+      readonly receipts: readonly Applied[];
+      /** The edits that changed something, those of comments by what each did, and the line whose words one changed. */
+      readonly did: ReadonlySet<number>;
+      readonly asked: AskedOf;
+      readonly lines: ReadonlyMap<Laid, number>;
+    }
   | { readonly ok: false; readonly refused: readonly Refusal[] };
 
 /** The change an operation makes of a comment. */
@@ -76,10 +85,12 @@ function kindOf(op: DocOp): CommentChange["kind"] | null {
 export async function thingsWritten(s: Session, things: readonly Thing[], before: Layout): Promise<ThingsWritten> {
   const refused: Refusal[] = [];
   const all: { readonly edit: number; readonly op: DocOp }[] = [];
-  for (const { edit, ops } of things) {
+  const lines = new Map<Laid, number>();
+  for (const { edit, ops, does, line } of things) {
     const made = ops((a) => s.folder.blockOf(a));
     if ("code" in made) refused.push({ edit, ...made });
     else all.push(...made.map((op) => ({ edit, op })));
+    if (does === "fills" && !("code" in made) && made.length > 0 && !lines.has(line)) lines.set(line, edit);
   }
   if (refused.length > 0) return { ok: false, refused };
   const receipts: Applied[] = [];
@@ -105,7 +116,8 @@ export async function thingsWritten(s: Session, things: readonly Thing[], before
   // One batch reads the file once. Where that is refused, each alone tells which edit is at fault, and those that no
   // batch takes together are written one after the other.
   const reason = all.length === 0 ? null : await apply(all);
-  if (reason === null) return { ok: true, receipts, asked };
+  const written = (): ThingsWritten => ({ ok: true, receipts, did: new Set(all.map((x) => x.edit)), asked, lines });
+  if (reason === null) return written();
   if (all.length === 1) return no(0, reason);
   const tried = await s.doc.trial(s.file, all.map((x) => batchOf([x])), CALL);
   for (const [k, r] of tried.entries()) if (r.outcome === "refused") return no(k, r.reason);
@@ -113,5 +125,5 @@ export async function thingsWritten(s: Session, things: readonly Thing[], before
     const why = await apply([x]);
     if (why !== null) return no(k, why);
   }
-  return { ok: true, receipts, asked };
+  return written();
 }

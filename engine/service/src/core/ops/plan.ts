@@ -56,7 +56,7 @@ function overlapping(a: Stretch, b: Stretch): boolean {
 /** The blocks a construct writes in: its words' block, or each slot's. Entries and properties are in no block. */
 function constructTouches(p: ConstructPlan): AnchorId[] {
   if (p.k === "wrap" || p.k === "note" || p.k === "bookmark") return [p.words.target.anchor];
-  if (p.k === "fill") return p.items.map((i) => i.target.anchor);
+  if (p.k === "fill" || p.k === "field") return p.items.map((i) => i.target.anchor);
   return p.k === "entry" || p.k === "properties" ? [] : [p.target.anchor];
 }
 
@@ -66,6 +66,7 @@ const CONSTRUCTS: { readonly [K in ConstructPlan["k"]]: true } = {
   bookmark: true,
   note: true,
   fill: true,
+  field: true,
   entry: true,
   check: true,
   alt: true,
@@ -288,6 +289,7 @@ function resolveWrite(
       return resolveTableFormat(c, op, index, id);
     case "fill_slot":
     case "fill_place":
+    case "set_field":
     case "insert_note":
     case "set_link":
     case "set_control":

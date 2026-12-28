@@ -5,6 +5,7 @@ import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
 import { attr, revisionsIn, viewOf, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import { commentsBy } from "./comments.ts";
+import { fieldsBy } from "./fields.ts";
 import type { Session } from "./session.ts";
 import type { Line, Part, Pending } from "./types.ts";
 
@@ -24,13 +25,16 @@ export interface Laid extends Line {
 }
 
 /** A line before what is known of it by looking at all of them. */
-type Bare = Omit<Laid, "para" | "comments">;
+type Bare = Omit<Laid, "para" | "comments" | "fields">;
 
 export interface Layout {
   readonly doc: OpenDocument;
+  readonly view: DocView;
   readonly lines: readonly Laid[];
   /** The line of the block at a place, or of the nearest block round it that has one. */
   lineAt(scope: StoryScope, path: BlockPath): Laid | undefined;
+  /** The name of the block at a place. */
+  anchorAt(scope: StoryScope, path: BlockPath): AnchorId | undefined;
   /** As lineAt, of a block by its name. */
   lineOf(anchor: AnchorId): Laid | undefined;
 }
@@ -163,13 +167,16 @@ export function layoutOf(s: Session, doc: OpenDocument, map: AnchorMap): Layout 
     });
   }
   const paras = parasOf(view, lines);
-  const comments = commentsBy(view, lines);
-  const all = lines.map((l): Laid => ({ ...l, para: paras.get(l.line) ?? null, comments: comments.get(l.line) ?? [] }));
+  const [comments, fields] = [commentsBy(view, lines), fieldsBy(view, lines)];
+  const all = lines.map((l): Laid => ({ ...l, para: paras.get(l.line) ?? null, comments: comments.get(l.line) ?? [], fields: fields.get(l.line) ?? [] }));
   const lineAt = atPlace(all);
+  const names = new Map(map.entries.map((e) => [placeOf(e.scope, e.path), e.anchor] as const));
   return {
     doc,
+    view,
     lines: all,
     lineAt,
+    anchorAt: (scope, path) => names.get(placeOf(scope, path)),
     lineOf: (anchor) => {
       const e = entries.get(anchor);
       return e === undefined ? undefined : lineAt(e.scope, e.path);

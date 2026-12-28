@@ -69,12 +69,14 @@ function fieldSplices(
   return [{ from: end, to: end, text: element }];
 }
 
+/** The splices that tick a check box, or clear it. */
+export const tickSplices = (n: Named, box: BoxPiece, checked: boolean): XmlSplice[] =>
+  box.k === "control" ? controlSplices(n, box, checked) : fieldSplices(n, box, checked);
+
 export function writeCheck(s: ConstructState, plan: CheckPlan): void {
   const { n, box, para, target } = plan;
   const part = target.story.story.part;
-  const splices =
-    box.k === "control" ? controlSplices(n, box, plan.checked) : fieldSplices(n, box, plan.checked);
-  s.host.part(part).splices.push(...splices);
+  s.host.part(part).splices.push(...tickSplices(n, box, plan.checked));
   const layout = layoutOf(para, s.host.wdoc, (el) => n.name[el] === "w:t");
   const seg = layout?.segments.find((x) => x.k === "atom" && x.first === box.at);
   const before = target.block.body.k === "text" ? target.block.body.text : "";

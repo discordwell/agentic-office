@@ -44,6 +44,35 @@ export interface Comment extends Answer {
   readonly answers: readonly Answer[];
 }
 
+/** A field of a form on a line: a content control, or an older form field. */
+export interface Field {
+  /** What an edit's `field` names: the same at every read of the same file, and in the file given back. */
+  readonly id: string;
+  /** What its maker called it: its title, else its tag or an older field's bookmark; "" for none. */
+  readonly name: string;
+  /** The tag a program finds it by, or an older field's bookmark; "" for none. */
+  readonly tag: string;
+  readonly kind: "words" | "choice" | "tick" | "date" | "number" | "picture";
+  /**
+   * What it holds, as the page shows it, a paragraph or a line of it on each line; whether a tick is set; null for a
+   * picture. "" where it is empty or shows its hint.
+   */
+  readonly value: string | boolean | null;
+  /** The words it shows because nobody has filled it in, as "Click here to enter text."; null where it shows none. */
+  readonly hint: string | null;
+  /** What a choice takes. With `other`, other words too. */
+  readonly choices?: readonly string[];
+  readonly other?: true;
+  /** How it writes a date or a number: "d MMMM yyyy", "#.##0,00". */
+  readonly pattern?: string;
+  /** A date's day, "2027-03-02". */
+  readonly day?: string;
+  /** The most characters it takes. */
+  readonly longest?: number;
+  /** False: it takes no value here, as one its maker locked or one Word works out. */
+  readonly open: boolean;
+}
+
 /** A paragraph, a heading, a list item, a table's own line or one of its rows, or an object that stands alone. */
 export interface Line {
   /** ao's name for it: the same at every read of the same file. */
@@ -58,6 +87,8 @@ export interface Line {
   readonly text: string;
   readonly pending: readonly Pending[];
   readonly comments: readonly Comment[];
+  /** The fields its text shows, in their order, also those in a text box or a control that is one line. */
+  readonly fields: readonly Field[];
 }
 
 /** A section's pages, in points. */
@@ -120,7 +151,12 @@ export type Edit =
   /** A settled comment is open again. */
   | { readonly reopen: string }
   /** Other words for a comment or an answer of the call's own author. */
-  | { readonly reword: string; readonly text: string };
+  | { readonly reword: string; readonly text: string }
+  /**
+   * The field of this id takes a value for its kind: words, one of its choices, true or false for a tick, a number, or
+   * a date as "2027-03-02" or in words, which the field writes in its own pattern. "" empties it.
+   */
+  | { readonly field: string; readonly value: string | number | boolean };
 
 export interface ReadOptions {
   /** Only the lines of this part. */

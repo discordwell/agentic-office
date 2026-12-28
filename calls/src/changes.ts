@@ -25,6 +25,8 @@ export interface Saved {
   readonly written: Written | null;
   /** What the edits asked of comments. */
   readonly asked: AskedOf;
+  /** The lines whose fields the edits gave values, each with the first edit that did. */
+  readonly lines: ReadonlyMap<Laid, number>;
   /** The edits are tracked. */
   readonly tracked: boolean;
   readonly author: string;
@@ -40,7 +42,7 @@ function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
   return out;
 }
 
-export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, asked, tracked, author }: Saved): Change[] {
+export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, asked, lines, tracked, author }: Saved): Change[] {
   // A line of the file given stands in the new one where its block does, unless that is now part of another's line.
   const was = new Map<Laid, Laid>();
   const nowOf = new Map<Laid, Laid>();
@@ -67,6 +69,8 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   // A link's new address changes neither the words nor the look that a receipt compares.
   for (const c of said) if (c.k === "op" && c.anchor !== null) touch(lineNow(c.anchor), false, c.at);
   for (const l of contents) touch(l, true, undefined);
+  // A field in a text box or a control that is one line: no receipt tells of what is inside one.
+  for (const l of lines.keys()) touch(nowOf.get(l) ?? l, true, undefined);
   const gone = before.lines.filter((l) => !nowOf.has(l));
   for (const l of gone) touch(l, true, undefined);
   for (const l of after.lines) if (!was.has(l)) touch(l, true, undefined);
@@ -87,7 +91,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       const at = t?.at === undefined ? undefined : written?.editAt(t.at);
       // A new note's line is written with the line its mark is on, which is all the save says of it.
       const note = old === undefined ? written?.editNew(l.text) : undefined;
-      const edit = (old === undefined ? undefined : written?.named.get(old)) ?? at ?? note;
+      const edit = (old === undefined ? undefined : written?.named.get(old)) ?? at ?? note ?? (old === undefined ? undefined : lines.get(old));
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
       const still = old !== undefined && now !== null && old.text === l.text && !revisions.has(l) && sameMarkup(before, old, after, l);
       const own =
