@@ -2,7 +2,7 @@
 // links they stand in, and to the paragraph's own look, put onto `now`'s, whose every other run stays as it is.
 import type { TurnStamp } from "@agentic-office/types";
 import type { PartName } from "@agentic-office/types";
-import { atomsOf, paraOf, type Atom, type Rev, type Run, type Wrap } from "../bring/atoms.ts";
+import { atomsOf, paraOf, rangeMark, type Atom, type Para, type Rev, type Run, type Wrap } from "../bring/atoms.ts";
 import { Writer } from "../bring/emit.ts";
 import { keyOf as lookKey, turnsOf, type Look, type Turn } from "../compare/look.ts";
 import type { Named } from "../wml/index.ts";
@@ -31,6 +31,10 @@ export interface Version {
   readonly mark: (a: Extract<Atom, { k: "mark" }>) => string | null;
   /** A content control by its element. */
   readonly control: (el: number) => Control;
+  /** The marks of moves beside it, between it and another paragraph. */
+  readonly loose: { readonly before: readonly number[]; readonly after: readonly number[] };
+  /** Whether a move of this name waits in the part. */
+  readonly hasMove: (name: string) => boolean;
 }
 export interface Asking {
   readonly prefer: "now" | "theirs";
@@ -63,7 +67,7 @@ const NO_LOOK: Look = new Map();
 
 /** `base` null: a line that both sides put in, each its own way. */
 export function mergedParagraph(base: Version | null, theirs: Version, now: Version, carry: Carrying, ask: Asking): MergedParagraph {
-  const read = (v: Version, side: string) => (v.group ?? [v.el]).map((el) => ({ atoms: atomsOf(v.n, el, side), end: { k: "split" as const, p: paraOf(v.n, el), chain: [] } }));
+  const read = (v: Version, side: string) => (v.group ?? [v.el]).map((el, k, all) => ({ atoms: side === "t" ? withLoose(v, atomsOf(v.n, el, side), k === 0, k === all.length - 1) : atomsOf(v.n, el, side), end: { k: "split" as const, p: paraOf(v.n, el), chain: [] } }));
   const [rb, rt, rn] = [base === null ? [] : read(base, "b"), read(theirs, "t"), read(now, "n")];
   const [kn, kt, kb] = knownControls(([["b", base, rb], ["t", theirs, rt], ["n", now, rn]] as const).flatMap(([side, v, some]) => (v === null ? [] : [{ side, atoms: some.flatMap((p) => p.atoms), control: v.control }]))).reverse() as [Known, Known, Known | undefined];
   const names = olderNames((base === null ? [rt, rn] : [rb, rt, rn]).map((some) => some.flatMap((p) => p.atoms)));
@@ -339,11 +343,15 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     if (id !== undefined) return [{ atom: { ...atom, id, xml: atom.xml.replace(/(\sw:id=)"[^"]*"/u, `$1"${id}"`), chain: [] }, before }];
     return dress.remarks([atom]).map((made) => ({ atom: made, before }));
   });
+  // A line on its way elsewhere is known at both its places by their marks.
+  const moves = only !== null ? [] : marksOf(T).filter(({ atom }) => atom.kind === "move" && isNewMove(theirs, base, now, atom)).map(({ atom, before }) => ({ atom: { ...atom, xml: carry.piece(atom.xml, theirs.n, theirs.part, now.part), chain: [] }, before }));
+  marks.push(...moves);
   if (marks.length > 0) changed = true;
   place(out, stand, marks);
 
   // An end can be put in and struck by two changes at once.
-  const [endB, endT, endN] = [pb, pt, pn].map((p) => pendingEnd(p.pPr)) as [Prop[], Prop[], Prop[]];
+  const lastOf = (v: Version | null, own: Para): Prop[] => pendingEnd((v?.group === undefined ? own : paraOf(v.n, v.group.at(-1) ?? v.el)).pPr);
+  const [endB, endT, endN] = [lastOf(base, pb), lastOf(theirs, pt), lastOf(now, pn)];
   const by = (some: readonly Prop[]): string => some.map((p) => [p.name, ...["author", "date"].map((k) => new RegExp(`\\sw:${k}="([^"]*)"`, "u").exec(p.xml)?.[1] ?? "")].join("\u0001")).join("\u0002");
   const asked = (some: readonly Prop[]): boolean => some.some((p) => only?.has(/\sw:id="([^"]*)"/u.exec(p.xml)?.[1] ?? "") === true);
   const marked = by(endB) !== by(endT) && by(endT) !== by(endN) && (only === null || asked(endB) || asked(endT));
@@ -402,6 +410,15 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   return { xml: apart(writer.paragraphs(out, last), () => carry.next()), clash, stands, untracked: [...untracked] };
 }
 
+/** The atoms of a paragraph with the marks of moves that stand beside it, which are as good in it. */
+const withLoose = (v: Version, atoms: readonly Atom[], first: boolean, last: boolean): Atom[] => {
+  const inside = (some: readonly number[]): Atom[] => some.map((el) => ({ ...rangeMark(v.n, el, "after"), outside: undefined }) as unknown as Atom);
+  return [...(first ? inside(v.loose.before) : []), ...atoms, ...(last ? inside(v.loose.after) : [])];
+};
+const isNewMove = (theirs: Version, base: Version | null, now: Version, a: Extract<Atom, { k: "mark" }>): boolean => {
+  const name = theirs.mark(a)?.replace(/^\S+ /u, "");
+  return name !== undefined && base?.hasMove(name) !== true && !now.hasMove(name);
+};
 /** The marks of a row, each with the token it stands before; the row's length for one at its end. */
 const marksOf = ({ tokens, tail }: Row): { readonly atom: Extract<Atom, { k: "mark" }>; readonly before: number }[] =>
   [...tokens.map((t) => t.marks), tail].flatMap((marks, before) => marks.flatMap((atom) => (atom.k === "mark" ? [{ atom, before }] : [])));
@@ -605,7 +622,10 @@ class Dress {
           const mark = this.#ask.stamp === null ? null : { kind: "ins" as const, author: this.#ask.stamp.author, date: this.#ask.stamp.date, id: "" };
           // An end that waits as a tracked change in `theirs` keeps whose it is.
           const pending = pendingEnd(x.p.pPr);
-          const pPr = pending.length > 0 ? markedWith(plain, pending.map((p) => ({ ...p, xml: this.mapped(p) }))) : mark === null ? plain : withMark(plain, mark, () => this.#carry.next());
+          // Where the end that waits is the one behind, this is the end that the line had.
+          const { group } = this.#theirs;
+          const isOld = group !== undefined && pendingEnd(paraOf(this.#theirs.n, group.at(-1) ?? 0).pPr).some((p) => p.name === "w:ins");
+          const pPr = pending.length > 0 ? markedWith(plain, pending.map((p) => ({ ...p, xml: this.mapped(p) }))) : mark === null || isOld ? plain : withMark(plain, mark, () => this.#carry.next());
           return [{ ...x, chain: [], p: { ...own, open: "<w:p>", pPr } }];
         }
         const chain = [...this.chained(x), ...(revsOf(x).length === 0 && !decided ? this.mine("ins") : [])];

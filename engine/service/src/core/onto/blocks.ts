@@ -78,13 +78,15 @@ const MARKED = /^<w:p\b[^>]*>\s*<w:pPr>(?:(?!<\/w:pPr>).)*?<w:rPr>\s*(<w:(?:ins|
 const ONE_LINE = 0.6;
 /** So many letters tell that one paragraph holds the end of another. */
 const TELLS = 8;
+/** What a pending change put in. */
+const PUT_IN = /<w:(ins|moveTo)\b[^>]*[^/]>.*?<\/w:\1>/gsu;
+/** A paragraph that waits to be moved. */
+const MOVED = /<w:move(?:From|To)\b/u;
 /** So many paragraphs to each side of a new one are looked at for one with its look. */
 const NEAR = 6;
 const BLOCKS: ReadonlySet<string> = new Set(["w:p", "w:tbl", "w:tr", "w:tc", "w:sdt", "w:gridCol", "w:customXml"]);
 const NOISE = /\s(?:w:rsid\w*|w14:(?:paraId|textId))="[^"]*"|<w:(?:proofErr|lastRenderedPageBreak)\b[^>]*>/gu;
 const quiet = (xml: string): string => xml.replace(NOISE, "");
-/** The words of a paragraph that a pending change strikes whole, as they read without it. */
-const struckWords = (xml: string): string => [...xml.matchAll(/<w:delText\b[^>]*>([^<]*)</gu)].map((m) => m[1]).join("") + (xml.includes("<w:delText") ? "\u0002" : "");
 /** Halves of ranges that may begin in one block and end in another. */
 const RANGES = /<w:(bookmark|commentRange|moveFromRange|moveToRange|perm)(Start|End)\b[^>]*\sw:id="([^"]*)"[^>]*>/gu;
 
@@ -133,11 +135,11 @@ export class Blocks {
   #told(side: "base" | "theirs", el: number): boolean {
     return !this.#kin.lines[side].has(el) || this.#kin.touched[side].has(el);
   }
-  /** What a block reads: its words, and its objects by what they are. */
-  #words(s: Side, el: number): string {
+  /** What a block reads: its words, and its objects by what they are. `struck`: with what pending changes strike. */
+  #words(s: Side, el: number, struck = false): string {
     return quiet(s.source(el))
       .replace(/>\s*\n\s*</gu, "><")
-      .replace(/<w:(?:del|moveFrom)\b[^>]*[^/]>.*?<\/w:(?:del|moveFrom)>|<w:instrText\b.*?<\/w:instrText>/gsu, "")
+      .replace(struck ? /<w:(?:instrText|delInstrText)\b.*?<\/w:(?:instrText|delInstrText)>/gsu : /<w:(?:del|moveFrom)\b[^>]*[^/]>.*?<\/w:(?:del|moveFrom)>|<w:instrText\b.*?<\/w:instrText>/gsu, "")
       .replace(/<\/w:p>|<w:p(?:\s[^>]*)?\/>/gu, "\u0002")
       .replace(/<w:(?:drawing|pict|object|footnoteReference|endnoteReference)\b/gu, "\u0003$&")
       .replace(/<w:tab\/>/gu, "\t")
@@ -163,13 +165,13 @@ export class Blocks {
     const item = (s: Side) => (el: number, at: number): Item => ({
       at,
       kind: s.n.name[el] === "w:p" ? "text" : s.n.name[el] === "w:tr" ? "row" : s.n.name[el] === "w:tbl" ? "table" : "object",
-      words: this.#words(s, el).replace(/^\u0002+$/u, "") || struckWords(s.source(el)) || "\u0002",
+      words: this.#words(s, el).replace(/^\u0002+$/u, "") || this.#words(s, el, true).replace(/^\u0002+$/u, "") || "\u0002",
       markup: quiet(s.source(el)),
       of: -1,
       id: attr(s.n, el, "w14", "paraId") ?? null,
       before: null,
     });
-    // A paragraph that a pending change strikes whole is no line, and can be one in the other file.
+    // A paragraph or a row that a pending change strikes whole is no line, and can be one in the other file.
     const some = (p: readonly number[], q: readonly number[], alike = false): void => {
       if (p.length === 0 || q.length === 0) return;
       const [a, b] = [p.map(item(x)), q.map(item(y))];
@@ -187,6 +189,41 @@ export class Blocks {
     return out;
   }
 
+  /**
+   * A line or a row that `theirs` moved with its changes tracked stands there twice, struck and put in: the struck one is
+   * the one that was there, and the other is new.
+   */
+  #stayed(B: readonly number[], T: readonly number[], toT: Map<number, number>): void {
+    const { n } = this.#t;
+    if (!this.#ask.revised) return;
+    const bare = (words: string): string => words.replace(/[\s\u0002]+/gu, "");
+    /** Whether a pending change put all of a block in. */
+    const isNew = (s: Side, el: number): boolean => s.source(el).search(PUT_IN) >= 0 && bare(s.source(el).replace(PUT_IN, "").replace(/<w:pPr\b.*?<\/w:pPr>|<w:trPr\b.*?<\/w:trPr>|<w:delText\b.*?<\/w:delText>|<[^>]*>/gsu, "")) === "" && bare(this.#words(s, el)) !== "";
+    const paired = new Set(toT.values());
+    const free = new Set(T.filter((y) => !paired.has(y) && bare(this.#words(this.#t, y)) === "" && bare(this.#words(this.#t, y, true)) !== ""));
+    if (free.size === 0) return;
+    let stayed = false;
+    for (const x of B) {
+      const y = toT.get(x);
+      if (y === undefined || !isNew(this.#t, y) || isNew(this.#b, x)) continue;
+      const words = this.#words(this.#b, x);
+      const was = [...free].find((o) => n.name[o] === n.name[y] && this.#words(this.#t, o, true) === words);
+      if (was === undefined) continue;
+      free.delete(was);
+      toT.set(x, was);
+      stayed = true;
+    }
+    if (!stayed) return;
+    // Short lines that it went past were read as the ones that had moved.
+    const taken = new Set(toT.values());
+    for (const x of B) {
+      const y = toT.has(x) ? undefined : T.find((o) => !taken.has(o) && n.name[o] === this.#b.n.name[x] && !isNew(this.#t, o) && this.#words(this.#t, o) === this.#words(this.#b, x));
+      if (y === undefined) continue;
+      taken.add(y);
+      toT.set(x, y);
+    }
+  }
+
   /** One container in all three: its blocks made one. `whole`: all that differs in it is asked for. */
   container(cb: number, ct: number, cn: number, whole: boolean, pairs?: { readonly theirs: Map<number, number>; readonly now: Map<number, number> }): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
@@ -195,6 +232,7 @@ export class Blocks {
     const [B, T, N] = [kids(b, cb), kids(t, ct), kids(n, cn)];
     const toT = pairs?.theirs ?? this.#paired(b, B, t, T, this.#kin.theirs, this.#kin.lines.theirs);
     const toN = pairs?.now ?? this.#paired(b, B, n, N, this.#kin.now, this.#kin.lines.now);
+    this.#stayed(B, T, toT);
     const fromT = new Map([...toT].map(([x, y]) => [y, x] as const));
     // A line that both put in is no line of `base` that `now` wrote anew, however well it would stand in its place.
     const news = new Set(T.filter((y) => !fromT.has(y)).map((y) => this.#words(t, y)).filter((w) => w.trim() !== ""));
@@ -485,9 +523,18 @@ export class Blocks {
     return spliceXml(this.#n.source(z), inside.sort((p, q) => p.from - q.from));
   }
   #brought(y: number, into: number): string {
+    if (this.#t.n.name[y] === "w:p" && MOVED.test(this.#t.source(y))) return this.#stamped(this.#withMarks(y, this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part)));
     const own = this.#likeNeighbour(y) ?? this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part);
     const xml = this.#t.n.name[y] === "w:tr" ? this.#fit(own, into) : own;
     return this.#stamped(xml);
+  }
+
+  /** A paragraph on its way elsewhere with the marks of the move that stand beside it. */
+  #withMarks(y: number, xml: string): string {
+    const { before, after } = this.#t.loose([y]);
+    const markup = (some: readonly number[]): string => some.map((el) => this.#carry.element(this.#t.n, this.#t.story.part, el, this.#n.story.part)).join("");
+    const { open, pPr, rest } = headOf(xml);
+    return before.length + after.length === 0 ? xml : `${open}${pPr}${markup(before)}${rest.replace(/<\/w:p>$/u, "")}${markup(after)}</w:p>`;
   }
 
   /**
@@ -730,7 +777,9 @@ export class Blocks {
     const p = patched(kind, { base: of(b, x), theirs: of(t, y), now }, new Set([...elementsOf(kind, turns), ...decided, ...(wide ? ["w:tcW"] : [])]), this.#ask.prefer, mapped);
     if (p.clash) this.clashes.push({ base: x, theirs: y, now: z });
     if (!p.changed) return;
-    this.untracked.add(decided.size > 0 ? DECIDED : "the look of a table");
+    // What waits as a tracked change in `theirs` waits here too.
+    const isDecided = [...decided].some((name) => !propsIn(of(t, y)).some((q) => q.name === name));
+    if (isDecided || decided.size === 0) this.untracked.add(isDecided ? DECIDED : "the look of a table");
     const pr = child(n.n, z, `w:${kind}`);
     if (pr >= 0) this.splices.push({ ...elementRange(n.n.t, pr), text: p.xml });
     else {
@@ -774,6 +823,14 @@ export class Blocks {
     const [theirs, now] = [this.#sameColumns(x, cb, t, y, ct, this.#kin.theirs), this.#sameColumns(x, cb, n, z, cn, this.#kin.now)];
     const grid = (s: Side, el: number): number => child(s.n, el, "w:tblGrid");
     const twins = theirs === null || now === null ? new Map<number, number>() : this.#twins(x, theirs, now);
+    // Widths that wait as a tracked change, for a column struck or put in, come as they are in `theirs`, and go as they went there.
+    const [wb, wt, wn] = [grid(b, x), grid(t, y), grid(n, z)];
+    const waits = (s: Side, g: number): boolean => s.source(g).includes("<w:tblGridChange");
+    const asThere = whole && wb >= 0 && wt >= 0 && wn >= 0 && waits(t, wt) !== waits(b, wb) && canonical(b.n, wb) === canonical(n.n, wn);
+    if (asThere) {
+      this.splices.push({ ...elementRange(n.n.t, wn), text: this.#carry.element(t.n, t.story.part, wt, n.story.part) });
+      this.#widened.add(z);
+    }
     if (theirs !== null && now !== null) {
       this.#byColumn.set(x, { theirs, now });
       const [gb, gt, gn] = [grid(b, x), grid(t, y), grid(n, z)];
@@ -787,10 +844,10 @@ export class Blocks {
       const before = this.splices.length;
       // A column that is struck stands until that is decided.
       const struckOne = this.#ask.stamp !== null && cb !== null && theirs.size < cb.length;
-      if (gb >= 0 && gt >= 0 && gn >= 0 && whole && !struckOne && ct !== null && cb !== null && (ct.length !== cb.length || turnsOf(b.look(x), t.look(y)).some((turn) => turn.name === "column widths" && !this.#ask.habit(turn))))
+      if (!asThere && gb >= 0 && gt >= 0 && gn >= 0 && whole && !struckOne && ct !== null && cb !== null && (ct.length !== cb.length || turnsOf(b.look(x), t.look(y)).some((turn) => turn.name === "column widths" && !this.#ask.habit(turn))))
         this.container(gb, gt, gn, whole, { theirs: by(cols(b, gb), cols(t, gt), theirs), now: by(cols(b, gb), cols(n, gn), now) });
       if (this.splices.length > before) this.#widened.add(z);
-      if (this.splices.length > before || struckOne) this.untracked.add("the widths of a table's columns");
+      if (this.splices.length > before || (struckOne && !asThere)) this.untracked.add("the widths of a table's columns");
     }
     if (theirs !== null && now !== null && cb !== null && ct !== null && cn !== null) this.#fitted.set(z, fitting(theirs, now, twins, ct.length, cn.length));
     this.container(x, y, z, whole);

@@ -88,7 +88,7 @@ export class Carrying {
   /** A stretch of markup of `theirs` that has no more than tags and properties, as a run's or a link's opening. */
   loose(xml: string, from: PartName, into: PartName): string {
     const n = /<(?!\/?w:)[^\/]|\s(?!w:)[\w.-]+:\w+=/u.test(xml) ? namedPart(this.#theirs, from) : null;
-    const own = xml.replace(/(<w:(?:\w+PrChange|ins|del|cellIns|cellDel|cellMerge)\b[^>]*?\sw:id=")[^"]*"/gu, (_, open: string) => `${open}${String(this.next())}"`);
+    const own = xml.replace(/(<w:(?:\w+PrChange|ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge)\b[^>]*?\sw:id=")[^"]*"/gu, (_, open: string) => `${open}${String(this.next())}"`);
     return this.#led(n === null ? own : this.#declared(n, into, own), from, into);
   }
   #led(xml: string, from: PartName, into: PartName): string {

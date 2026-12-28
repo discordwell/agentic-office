@@ -51,8 +51,10 @@ function paragraph(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Nex
     }
   }
   flush();
-  // A paragraph whose mark a colleague's change put in or struck stays that change's.
-  const pending = /<w:rPr>(?:(?!<\/w:rPr>).)*?<w:(?:ins|del|moveFrom|moveTo)\b/su.test(pPr);
+  // A paragraph whose mark a colleague's change put in or struck stays that change's; so does one with no other words
+  // than that change's, as a new last one, which ends in the mark that the line before it had.
+  const isAllTheirs = kind === "ins" && parts.some((p) => REVISED.test(p)) && !parts.some((p) => /^<(?:w:(?:r|fldSimple|sdt|smartTag|hyperlink)|m:oMath)\b/u.test(p));
+  const pending = isAllTheirs || /<w:rPr>(?:(?!<\/w:rPr>).)*?<w:(?:ins|del|moveFrom|moveTo)\b/su.test(pPr);
   const mark = pending ? pPr : withMark(pPr, { kind, author: stamp.author, date: stamp.date, id: "" }, next);
   return `${open}${mark}${out}${close}`;
 }
@@ -82,7 +84,9 @@ function row(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): st
   const open = /^<[^>]*>/u.exec(xml)?.[0] ?? "";
   const parts = elements(xml.slice(open.length, xml.length - "</w:tr>".length));
   const at = parts.findIndex((p) => p.startsWith("<w:trPr"));
-  const mark = `<w:${kind} w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"/>`;
+  // A row that a colleague's change put in or struck stays that change's; one put in can be struck.
+  const pending = parts[at] ?? "";
+  const mark = /<w:del\b/u.test(pending) || (kind === "ins" && /<w:ins\b/u.test(pending)) ? "" : `<w:${kind} w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"/>`;
   const pr = at < 0 ? `<w:trPr>${mark}</w:trPr>` : (parts[at] ?? "").replace(/\s*\/>$/u, "></w:trPr>").replace(/(?=<w:trPrChange\b|<\/w:trPr>$)/u, mark);
   const cells = parts.filter((_, k) => k !== at).map((p) => (p.startsWith("<w:tc") && !p.startsWith("<w:tcPr") ? content(p, kind, stamp, next) : p));
   const ex = cells.findIndex((p) => p.startsWith("<w:tblPrEx"));
@@ -96,6 +100,8 @@ function cell(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): s
   const mark = `<w:cell${kind === "ins" ? "Ins" : "Del"} w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"/>`;
   const open = /^<[^>]*>/u.exec(inner)?.[0] ?? "";
   const [first = ""] = elements(inner.slice(open.length, inner.length - "</w:tc>".length));
+  // A colleague's column stays theirs.
+  if (/^<w:tcPr\b.*<w:cell(?:Ins|Del)\b/su.test(first)) return inner;
   if (!first.startsWith("<w:tcPr")) return `${open}<w:tcPr>${mark}</w:tcPr>${inner.slice(open.length)}`;
   return inner.replace(first, () => first.replace(/\s*\/>$/u, "></w:tcPr>").replace(/(?=<w:tcPrChange\b|<\/w:tcPr>$)/u, mark));
 }

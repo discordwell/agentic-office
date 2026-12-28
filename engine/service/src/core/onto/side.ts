@@ -2,7 +2,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { cellLook, pagesLook, paraLook, plainLook, rowLook, runLooks, tableLook, type Look, type LookIn } from "../compare/look.ts";
 import { partStamp, relationshipsOf, type Relationship } from "../opc/index.ts";
-import { attr, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
+import { attr, children, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
 import { controlAt, heldIn, type Control } from "./controls.ts";
 import type { Version } from "./paragraph.ts";
@@ -64,10 +64,16 @@ export class Side {
       plain: (pStyle, rStyle) => plainLook(this.at.wdoc, pStyle, rStyle, para?.cell),
       shape: shapeOf,
       control: (at) => this.control(at),
+      loose: this.loose(group),
+      hasMove: (name) => this.#moves().has(name),
       mark: ({ kind, id, xml }) => {
         if (id === null) return null;
         if (kind === "bookmark") {
           const name = this.#bookmarkOf(id);
+          return name === undefined ? null : `${/^<[^\s/>]+/u.exec(xml)?.[0] ?? ""} ${name}`;
+        }
+        if (kind === "move") {
+          const name = [...this.#moves()].find(([, ids]) => ids.has(id))?.[0];
           return name === undefined ? null : `${/^<[^\s/>]+/u.exec(xml)?.[0] ?? ""} ${name}`;
         }
         const comment = kind === "start" || kind === "end" || kind === "ref" ? this.#comment(id) : null;
@@ -87,6 +93,30 @@ export class Side {
         return `${what}${words}${ids.map((id) => leadsWhere(doc, rels.find((r) => r.id === id))).join()}`;
       },
     };
+  }
+  #named: Map<string, Set<string>> | null = null;
+  /** The names of the moves that wait here, each with the numbers of its two places. */
+  #moves(): ReadonlyMap<string, ReadonlySet<string>> {
+    if (this.#named !== null) return this.#named;
+    this.#named = new Map();
+    for (const [i, tag] of this.n.name.entries()) {
+      if (tag !== "w:moveFromRangeStart" && tag !== "w:moveToRangeStart") continue;
+      const name = attr(this.n, i, "w", "name") ?? "";
+      this.#named.set(name, (this.#named.get(name) ?? new Set()).add(attr(this.n, i, "w", "id") ?? ""));
+    }
+    return this.#named;
+  }
+  /** The marks of moves that stand between paragraphs, by the paragraph each goes with: behind it, or before the first. */
+  loose(paras: readonly number[]): { readonly before: readonly number[]; readonly after: readonly number[] } {
+    const [first, last] = [paras[0] ?? -1, paras.at(-1) ?? -1];
+    if (!this.story.named.t.source.includes("<w:moveFromRange")) return { before: [], after: [] };
+    const beside = children(this.n, this.n.t.parent[first] ?? -1);
+    const isMark = (el: number | undefined): el is number => el !== undefined && /^w:move(?:From|To)Range(?:Start|End)$/u.test(this.n.name[el] ?? "");
+    const isPara = (el: number): boolean => this.n.name[el] === "w:p";
+    const [from, to] = [beside.indexOf(first), beside.indexOf(last)];
+    const before = beside.slice(0, from).some(isPara) ? [] : beside.slice(0, from).filter(isMark);
+    const next = beside.findIndex((el, k) => k > to && isPara(el));
+    return { before, after: beside.slice(to + 1, next < 0 ? undefined : next).filter(isMark) };
   }
   readonly #controls = new Map<number, Control>();
   control(el: number): Control {
