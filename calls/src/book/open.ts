@@ -1,6 +1,6 @@
 // A workbook's bytes opened, or why they are not.
-import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
-import { DEFAULT_LIMITS, openBeside, openPackage } from "@agentic-office/service/core";
+import type { OpenDocument, OpenResult, PackageRefusal } from "@agentic-office/contracts";
+import { DEFAULT_LIMITS, openBeside, openOwn, openPackage } from "@agentic-office/service/core";
 import { readWorkbook, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { openFile, type OpenFile } from "../open.ts";
 import type { Refusal } from "../types.ts";
@@ -23,15 +23,26 @@ const WHY: Partial<Record<PackageRefusal["reason"], readonly [code: string, said
   ],
 };
 
+const KINDS = ["spreadsheet"] as const;
 /** The most a file weighs of which nearly every row is another's. */
 const KIN_SHARE = 0.5;
+
+/** The workbook that a file was written from here, for as long as the file is held. */
+const WRITTEN = new WeakMap<OpenFile, Book>();
+
+/** Holds a file written here, made from `from`: who goes on with it has it read beside the workbook it was written from. */
+export function written(bytes: Uint8Array, book: Book, from: OpenFile): void {
+  WRITTEN.set(openFile(bytes, from), book);
+}
 
 /** A file's workbook, read once for as long as the file is held; `near`: one it was made from, or that, read before it. */
 export function bookIn(bytes: Uint8Array, near?: Opened & { readonly file: OpenFile }): Opened & { readonly file: OpenFile } {
   const file = openFile(bytes, near?.file);
   const opened = file.held("workbook", () => {
-    const beside = near?.ok === true ? near.book : undefined;
-    const read = openedNow(file.bytes, beside);
+    const own = WRITTEN.get(file);
+    const beside = own ?? (near?.ok === true ? near.book : undefined);
+    WRITTEN.delete(file);
+    const read = openedNow(own === undefined ? (beside === undefined ? openPackage(file.bytes, DEFAULT_LIMITS, KINDS) : openBeside(file.bytes, DEFAULT_LIMITS, KINDS, beside.doc)) : openOwn(own.doc, DEFAULT_LIMITS));
     if (read.ok && beside !== undefined && near !== undefined && near.file !== file && sharedIn(read.book.model, beside.model) <= KIN_SHARE) file.family = {};
     if (read.ok) file.weight += read.book.model.sheets.reduce((n, s) => n + s.cells.count, 0) * CELL_BYTES;
     return read;
@@ -53,9 +64,8 @@ function sharedIn(m: WorkbookModel, near: WorkbookModel): number {
   return all === 0 ? 0 : same / all;
 }
 
-function openedNow(bytes: Uint8Array, near: Book | undefined): Opened {
+function openedNow(opened: OpenResult): Opened {
   const refused = (code: string, said: string): Opened => ({ ok: false, refused: { edit: null, code, said } });
-  const opened = near === undefined ? openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]) : openBeside(bytes, DEFAULT_LIMITS, ["spreadsheet"], near.doc);
   const read = opened.ok ? readWorkbook(opened.doc) : opened;
   if (opened.ok && read.ok) return { ok: true, book: { doc: opened.doc, model: read.model } };
   const { reason, detail } = read.ok ? { reason: "unsupported_main_part", detail: "" } as const : read.refusal;

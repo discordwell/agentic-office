@@ -37,7 +37,7 @@ import { mergeNotes, readComments, readThreaded } from "./notes.ts";
 import { areaOf } from "./page-settings.ts";
 import { NO_PRINT, pageOf, paperOf, titleColsOf, titleRowsOf } from "./print.ts";
 import { EMPTY_DRAFT, readSheet, type SheetDraft } from "./sheet.ts";
-import { buildCells } from "./store.ts";
+import { buildCells, xfCounts } from "./store.ts";
 import { readTable } from "./tables.ts";
 import { readWorkbookPart, type SheetEntry, type SheetKeys } from "./workbook.ts";
 import { attr } from "./xml.ts";
@@ -190,26 +190,10 @@ function anchorsByPart(doc: OpenDocument, sheets: readonly SheetRead[]): Map<str
 export const withSheets = (m: WorkbookModel, sheets: readonly SheetModel[]): WorkbookModel =>
   Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(m), sheets: { value: sheets, enumerable: true } }) as WorkbookModel;
 
-type Runs = readonly (readonly [xf: XfIndex, cells: number])[];
-/** A row's cell formats in runs, which another draft that holds the row shares. */
-const RUNS = new WeakMap<readonly CellModel[], Runs>();
-function runsOf(row: readonly CellModel[]): Runs {
-  const had = RUNS.get(row);
-  if (had !== undefined) return had;
-  const out: [XfIndex, number][] = [];
-  for (const c of row) {
-    const last = out.at(-1);
-    if (last !== undefined && last[0] === c.xf) last[1]++;
-    else out.push([c.xf, 1]);
-  }
-  RUNS.set(row, out);
-  return out;
-}
-
 /** How many cells each cell format has, in the order the sheets' tabs come to them. */
 function xfsInTabOrder(sheets: readonly SheetModel[]): ReadonlyMap<XfIndex, number> {
   const counts = new Map<XfIndex, number>();
-  for (const s of sheets) for (const r of s.cells.rowNumbers()) for (const [xf, n] of runsOf(s.cells.row(r))) counts.set(xf, (counts.get(xf) ?? 0) + n);
+  for (const s of sheets) for (const [xf, n] of xfCounts(s.cells)) counts.set(xf, (counts.get(xf) ?? 0) + n);
   return counts;
 }
 

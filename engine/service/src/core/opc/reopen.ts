@@ -50,3 +50,13 @@ export function reopenPackage(doc: OpenDocument, limits: OpenLimits): OpenResult
   };
   return openedAsWritten(doc, limits, before);
 }
+
+/** The bytes `doc` was saved to, opened: with nobody between the two, every part is that of `doc`, and none is unpacked. */
+export function openOwn(doc: OpenDocument, limits: OpenLimits): OpenResult {
+  const m = model(doc);
+  return openedAsWritten(doc, limits, (entry, contentType) => {
+    const at = m.index.get(partKey(partNameOf(entry.name)));
+    const s = at === undefined ? undefined : m.slots[at];
+    return s?.part.contentType === contentType ? s.part : null;
+  });
+}

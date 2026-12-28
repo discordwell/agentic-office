@@ -8,7 +8,7 @@ import { macroNotes, signatureNotes } from "../kept.ts";
 import type { JoinOptions, Note, Refused, Versions } from "../types.ts";
 import { changesOf, movedOf, toldOf } from "./changes.ts";
 import { notesOf, unsaidNotes } from "./compare.ts";
-import { bookIn } from "../book/open.ts";
+import { bookIn, written } from "../book/open.ts";
 import { calculator } from "../book/calculator.ts";
 import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
 import type { BookChange, BookClash, BookJoined } from "../book/types.ts";
@@ -78,7 +78,8 @@ function untold({ lost, clashes, left }: JoinMade, changeOf: (item: string) => B
 
 export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date() }: JoinOptions): Promise<BookJoined | Refused> {
   const first = bookIn(base);
-  const files = [first, bookIn(theirs, first), bookIn(now, first)];
+  const [second, third] = [bookIn(theirs, first), bookIn(now, first)];
+  const files = [first, second, third];
   const [b, t, n] = files.flatMap((f) => (f.ok ? [f.book] : []));
   if (b === undefined || t === undefined || n === undefined) return { ok: false, refused: files.flatMap((f) => (f.ok ? [] : [f.refused])).slice(0, 1) };
   const told = toldOf(diffBooks(b.model, t.model));
@@ -101,6 +102,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
   if (file !== now) {
     const unread = unreadPart(now, file, made.book.doc);
     if (unread !== null) throw new Error(`the join would leave ${unread.part} so that no program opens it whole (${unread.detail})`);
+    written(file, made.book, third.file);
   }
   const { model } = made.book;
   const d = diffBooks(n.model, model);

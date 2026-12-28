@@ -174,6 +174,8 @@ class SheetChanges {
 
   all(): Told[] {
     const s = this.#s;
+    linePlaces(this.#d.old, s.old).expect([...s.rowsRemoved, ...s.cells.flatMap((c) => (c.old === undefined ? [] : [c.was.row]))]);
+    linePlaces(this.#d.now, s.now).expect([...s.rowsAdded, ...s.cells.flatMap((c) => (c.now === undefined ? [] : [c.is.row]))]);
     const { rows } = s.map;
     /** Where a row that is gone stood: under the last one before it that is there. */
     const gap = (n: number): number => {

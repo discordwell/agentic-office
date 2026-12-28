@@ -58,8 +58,18 @@ function screenOf(t: XmlTokens): string {
 }
 
 /** The groups of rows and columns, each line with its depth, where the lines are in the newer sheet. */
-const groupsOf = (s: SheetModel, d: SheetDiff | null): string =>
-  JSON.stringify((["rows", "cols"] as const).map((axis) => [...s[axis]].flatMap(([n, p]) => { const at = d === null ? n : d.map[axis].to(n); return p.outline === 0 || at === null ? [] : [[at, p.outline]]; }).sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0))));
+function groupsOf(s: SheetModel, d: SheetDiff | null): string {
+  const out: string[] = [];
+  for (const axis of ["rows", "cols"] as const) {
+    const lines: [number, number][] = [];
+    for (const [n, p] of s[axis]) {
+      const at = p.outline === 0 ? null : d === null ? n : d.map[axis].to(n);
+      if (at !== null) lines.push([at, p.outline]);
+    }
+    out.push(JSON.stringify(lines.sort((x, y) => x[0] - y[0])));
+  }
+  return out.join();
+}
 
 const breaksOf = (s: SheetModel, d: SheetDiff | null): string => JSON.stringify(s.breaks.flatMap((n) => (d === null ? n : (d.map.rows.to(n) ?? []))).sort((a, b) => a - b));
 

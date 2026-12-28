@@ -69,6 +69,7 @@ export class LazyXml implements XmlPart {
    * null where all of it is to be read anew.
    */
   withText(text: string, meter: WorkMeter): LazyXml | null {
+    if (text === this.text) return this;
     const own = this.#read?.ok === true ? this.#read.xml.tokens : null;
     if (own === null || NARROW.test(this.text.slice(0, 200))) return null;
     const again = tokenizeAgain(own, text);

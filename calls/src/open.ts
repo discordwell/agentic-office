@@ -67,8 +67,8 @@ export function openFile(bytes: Uint8Array, beside?: OpenFile): OpenFile {
   return file;
 }
 
-/** So many files that share their insides with the one opened last are held with it, whatever they weigh. */
-const KIN = 2;
+/** So many files that share their insides with the one opened last are held with it, whatever they weigh: a join has three, and makes one. */
+const KIN = 3;
 
 /** Lets go of the files used longest ago that are more than the limits hold. */
 function shut(): void {

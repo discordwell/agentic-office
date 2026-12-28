@@ -40,6 +40,9 @@ export class LinePlaces {
     return text === null ? null : { text, cells: formatA1({ top: row, bottom: row, left: b.left, right: b.right }, null) };
   }
 
+  /** The whole sheet is looked at as it is. */
+  readonly expect = (): void => undefined;
+
   /** The runs among the rows between two blocks that this one stands with. */
   #runsBy(row: number): ReadonlyMap<string, Area> {
     const above = this.#blocks.findLast((b) => b.bottom < row);
@@ -54,31 +57,53 @@ export class LinePlaces {
 }
 
 /** What tells which line shows a cell, and the words of a row's line. */
-export type Places = Pick<LinePlaces, "showing" | "row">;
+export interface Places extends Pick<LinePlaces, "showing" | "row"> {
+  /** Says beforehand which rows are asked for, so that one look at the sheet does for all of them. */
+  readonly expect: (rows: readonly number[]) => void;
+}
 
 /** The places of a long sheet, each found in what is round its row (long-sheet.ts). */
 export class LongPlaces implements Places {
   readonly #model: WorkbookModel;
   readonly #sheet: SheetModel;
   readonly #sizes: { readonly head: number; readonly round: number } | undefined;
-  readonly #known = new Map<number, { readonly cut: Cut; readonly places: LinePlaces }>();
+  readonly #known: { readonly cut: Cut; readonly places: LinePlaces }[] = [];
+  #whole: LinePlaces | null = null;
 
   constructor(model: WorkbookModel, sheet: SheetModel, sizes?: { readonly head: number; readonly round: number }) {
     [this.#model, this.#sheet, this.#sizes] = [model, sheet, sizes];
   }
 
-  #round(row: number): { readonly cut: Cut; readonly places: LinePlaces; readonly at: number } {
-    for (const k of this.#known.values()) { const at = k.cut.at(row); if (at !== null && k.cut.at(row - 1) === at - 1 && k.cut.at(row + 1) === at + 1) return { ...k, at }; }
-    const cut = cutRound(this.#sheet, row, this.#sizes);
+  expect(rows: readonly number[]): void {
+    if (rows.length > 1 && this.#whole === null) this.#cut(rows);
+  }
+
+  #cut(rows: readonly number[]): { readonly cut: Cut; readonly places: LinePlaces } | null {
+    const cut = cutRound(this.#sheet, rows, this.#sizes);
+    if (cut.length * 2 > this.#sheet.cells.rowNumbers().length && rows.length > 1) {
+      this.#whole = new LinePlaces(this.#model, this.#sheet);
+      return null;
+    }
     // What looks a sheet up in its book finds the short one there.
     const model = withSheets(this.#model, this.#model.sheets.map((s) => (s === this.#sheet ? cut.sheet : s)));
     const made = { cut, places: new LinePlaces(model, cut.sheet) };
-    this.#known.set(row, made);
-    return { ...made, at: cut.at(row) ?? row };
+    this.#known.push(made);
+    return made;
+  }
+
+  #round(row: number): { readonly cut: Cut; readonly places: LinePlaces; readonly at: number } | null {
+    for (const k of this.#known) {
+      const at = k.cut.at(row);
+      if (at !== null && k.cut.at(row - 1) === at - 1 && k.cut.at(row + 1) === at + 1) return { ...k, at };
+    }
+    const made = this.#cut([row]);
+    return made === null ? null : { ...made, at: made.cut.at(row) ?? row };
   }
 
   showing(row: number, col: number): string {
-    const { cut, places, at } = this.#round(row);
+    const round = this.#whole === null ? this.#round(row) : null;
+    if (round === null) return (this.#whole ?? new LinePlaces(this.#model, this.#sheet)).showing(row, col);
+    const { cut, places, at } = round;
     const said = parseA1(places.showing(at, col));
     if (!said.ok) return cellKey(row, col);
     const { range } = said;
@@ -86,7 +111,9 @@ export class LongPlaces implements Places {
   }
 
   row(row: number): ReturnType<LinePlaces["row"]> {
-    const { cut, places, at } = this.#round(row);
+    const round = this.#whole === null ? this.#round(row) : null;
+    if (round === null) return (this.#whole ?? new LinePlaces(this.#model, this.#sheet)).row(row);
+    const { cut, places, at } = round;
     const line = places.row(at);
     const cells = line === null ? null : parseA1(line.cells);
     if (line === null || cells?.ok !== true) return null;

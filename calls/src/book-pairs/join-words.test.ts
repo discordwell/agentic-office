@@ -1,7 +1,8 @@
 // The words that people typed, in a join: none goes without a word, none is made up of two, and one that somebody took out
 // is in no part of the file.
 import { expect, test } from "vitest";
-import { change, compare, join, read, type BookEdit, type BookJoined, type JoinOptions } from "../index.ts";
+import { bookIn } from "../book/open.ts";
+import { change, compare, forget, join, read, type BookEdit, type BookJoined, type JoinOptions } from "../index.ts";
 import { book, partsOf } from "../testing/book.ts";
 
 const BY = { author: "Ann Teal", now: new Date("2027-03-02T09:00:00Z") };
@@ -68,4 +69,23 @@ test("the words of what is taken out are in no part of the file, and a word used
   const r = await joined(shared, await saved([{ remove: "Old" }], shared), now);
   expect([...partsOf(r.file)].filter(([, xml]) => xml.includes("Quillfeather")).map(([name]) => name)).toEqual([]);
   expect(await lines(r.file)).toContain("2 | Gig 1 | 24 | dry");
+});
+
+test("join after join onto the last result answers as each would by itself, and reads only the rows that changed", async () => {
+  const rows = Array.from({ length: 300 }, (_, k) => [`Gig ${k}`, k, `Note ${k}`]);
+  const base = book([{ name: "Hires", rows: [["Boat", "Fee", "Note"], ...rows] }]);
+  let [now, alone] = [base, base];
+  for (const row of [40, 120, 200]) {
+    const theirs = await saved([{ cell: `Hires!C${row}`, value: "Quill" }], base);
+    now = (await joined(base, theirs, now)).file;
+    forget();
+    alone = (await joined(base, theirs, alone)).file;
+    expect(Buffer.compare(now, alone)).toBe(0);
+  }
+  forget();
+  const [first, theirs] = [bookIn(base), await saved([{ cell: "Hires!C9", value: "Reed" }], base)];
+  const next = bookIn((await joined(base, theirs, base)).file, first);
+  if (!first.ok || !next.ok) throw new Error("no workbook");
+  const [a, b] = [first.book, next.book].map((x) => x.model.sheets[0]?.cells);
+  expect(a?.rowNumbers().filter((r) => a.same(r) !== b?.same(r))).toEqual([9]);
 });
