@@ -5,7 +5,7 @@ import { join, type Edit, type JoinOptions, type Versions, type WordJoined } fro
 import { brokenMarks } from "./join/marks.ts";
 import { laidOut } from "./compare/compare.ts";
 import { changed, decided, linesOf, named, NOW, texts } from "./testing/calls.ts";
-import { commented, marked, para, partOf, run, word } from "./testing/word.ts";
+import { commented, edited, marked, para, partOf, run, table, word } from "./testing/word.ts";
 
 async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
   const r = await join(v, { author: "Ann Teal", date: NOW, tracked: false, ...more });
@@ -182,4 +182,14 @@ test("of two tabs to places of the line the one goes that theirs took out", asyn
   const line = (...tabs: readonly string[]): Uint8Array => word(para(run("Bakery") + tabs.map(tab).join("") + run("Page")));
   const r = await joined({ base: line("center", "right"), theirs: line("right"), now: line("center", "right") });
   expect([...partOf(r.file).matchAll(/w:alignment="(\w+)"/gu)].map((m) => m[1])).toEqual(["right"]);
+});
+
+test("a sign is the same however a file spells it, so what one side took out goes", async () => {
+  const from = word(para(run("The Buyer's name")) + table([["it's", "4"], ['the "Buyer"', "6"]]) + para(run("The end.")));
+  const spelt = edited(from, "/word/document.xml", (xml) => xml.replace(/>([^<]*)</gu, (_, text: string) => `>${text.replaceAll("'", "&apos;").replaceAll('"', "&#x22;")}<`).replace(/ (w:\w+)="([^"']*)"/gu, " $1='$2'"));
+  for (const [base, now] of [[from, spelt], [spelt, from]] as const) {
+    const r = await joined({ base, theirs: word(para(run("The end."))), now });
+    expect(await texts(r.file)).toEqual(["The end."]);
+    expect(r.clashes).toEqual([]);
+  }
 });
