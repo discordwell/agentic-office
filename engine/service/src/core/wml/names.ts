@@ -111,6 +111,27 @@ function nameNew(n: { readonly t: XmlTokens; readonly name: string[]; readonly s
   }
 }
 
+const PLACES = new WeakMap<Named, ReadonlyMap<string, readonly number[]>>();
+const NOWHERE: readonly number[] = [];
+
+/** Where the elements with a name stand in a part, in its order. */
+export function placesOf(n: Named, name: string): readonly number[] {
+  let places = PLACES.get(n);
+  if (places === undefined) {
+    const all = new Map<string, number[]>();
+    for (let i = 0; i < n.name.length; i++) {
+      const own = n.name[i] ?? "";
+      if (own === "") continue;
+      const at = all.get(own);
+      if (at === undefined) all.set(own, [i]);
+      else at.push(i);
+    }
+    places = all;
+    PLACES.set(n, places);
+  }
+  return places.get(name) ?? NOWHERE;
+}
+
 const BREAKS = /[\n\r]+/u;
 
 /** A text on its own, not as a part of the source it was cut from, which it would hold in memory after its draft is gone. */

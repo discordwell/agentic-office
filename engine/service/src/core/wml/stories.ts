@@ -10,7 +10,7 @@ import { asideEntries, readComments } from "./comments.ts";
 import { FieldReader } from "./fields.ts";
 import { keepStory, knownOf, type ReadBy } from "./known.ts";
 import type { CommentInfo, Story, WBlock, WDoc } from "./model.ts";
-import { attr, child, children, nameElements, relTypeIs, type Named } from "./names.ts";
+import { attr, child, children, nameElements, placesOf as placesOfName, relTypeIs, type Named } from "./names.ts";
 import { noteNumbers } from "./notes.ts";
 import { editingRestricted, evenAndOddPages, hyphenated, placesOf } from "./sections.ts";
 
@@ -77,13 +77,11 @@ function headerFooterParts(
   const byId = new Map(rels.map((r) => [r.id, r.part]));
   const hdr: PartName[] = [];
   const ftr: PartName[] = [];
-  for (let i = 0; i < n.t.count; i++) {
-    const name = n.name[i];
-    if (name !== "w:headerReference" && name !== "w:footerReference") continue;
-    const part = byId.get(attr(n, i, "r", "id") ?? "") ?? null;
-    const list = name === "w:headerReference" ? hdr : ftr;
-    if (part !== null && !list.includes(part)) list.push(part);
-  }
+  for (const [name, list] of [["w:headerReference", hdr], ["w:footerReference", ftr]] as const)
+    for (const i of placesOfName(n, name)) {
+      const part = byId.get(attr(n, i, "r", "id") ?? "") ?? null;
+      if (part !== null && !list.includes(part)) list.push(part);
+    }
   return { hdr, ftr };
 }
 

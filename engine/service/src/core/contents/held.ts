@@ -76,20 +76,23 @@ const tail = (text: string): string => text.slice(text.lastIndexOf(" ") + 1);
  */
 function matches(f: TocField, sheet: StyleSheet, all: readonly Candidate[]): (Match | null)[] {
   const texts = all.map((c) => words(c.text));
-  const tails = texts.map(tail);
+  const byTail = Map.groupBy(texts.keys(), (k) => tail(texts[k] ?? ""));
   const named = all.map((c) => levelOf(f.switches, sheet, c.para) !== null);
   const used = new Set<number>();
   let from = 0;
   return f.entries.map((e): Match | null => {
     const shown = words(e.words);
+    // Those whose last word the entry's last word ends in, and no other can be its paragraph.
+    const last = tail(shown);
+    const ends = [...last].map((_, k, chars) => chars.slice(k).join("")).flatMap((end) => byTail.get(end) ?? []).sort((a, b) => a - b);
     const order = [true, false].flatMap((n) => [
-      ...all.keys().filter((k) => named[k] === n && k >= from),
-      ...all.keys().filter((k) => named[k] === n && k < from),
+      ...ends.filter((k) => named[k] === n && k >= from),
+      ...ends.filter((k) => named[k] === n && k < from),
     ]);
     let best: Match | null = null;
     for (const at of order) {
       const [c, text] = [all[at], texts[at]];
-      if (c === undefined || text === undefined || used.has(at) || !shown.endsWith(tails[at] ?? "")) continue;
+      if (c === undefined || text === undefined || used.has(at)) continue;
       const label = c.label?.trim() ?? "";
       const lead = leadBefore(shown, label, text);
       const start = startOf(e, label, text);
@@ -216,8 +219,16 @@ export function contentsIn(story: Story, sheet: StyleSheet, blocks: readonly Vie
   return tocFields(story.named, story.blocks, name).map((f) => levelled(f, sheet, blocks));
 }
 
+const HELD = new WeakMap<OpenDocument, readonly ContentsHeld[]>();
+
 /** What each table of contents of the body holds, in reading order. */
-export function contentsHeld(doc: OpenDocument): ContentsHeld[] {
+export function contentsHeld(doc: OpenDocument): readonly ContentsHeld[] {
+  const held = HELD.get(doc) ?? heldIn(doc);
+  HELD.set(doc, held);
+  return held;
+}
+
+function heldIn(doc: OpenDocument): ContentsHeld[] {
   const view = viewOf(doc);
   const story = view.wdoc.stories.find((s) => s.scope === "body");
   const blocks = view.stories.find((s) => s.scope === "body")?.blocks ?? [];

@@ -69,6 +69,9 @@ export function knownOf(t: XmlTokens, by: ReadBy): Map<number, Known> {
 const FIRST = new WeakMap<readonly Piece[], readonly Piece[]>();
 export const firstRead = (pieces: readonly Piece[]): readonly Piece[] => FIRST.get(pieces) ?? pieces;
 
+/** Whether two paragraphs of drafts of one file have the same markup, as a write copied it from the one to the other. */
+export const isCopy = (a: WPara, b: WPara): boolean => a === b || firstRead(a.pieces) === firstRead(b.pieces);
+
 /** The block `by` tokens further on. */
 export function moved(block: WBlock, by: number): WBlock {
   return by === 0 ? block : new Mover(by).block(block);
@@ -147,7 +150,6 @@ class Mover {
   }
 
   private pieces(pieces: readonly Piece[]): readonly Piece[] {
-    if (pieces.length === 0) return pieces;
     const now = pieces.map((p) => this.piece(p));
     FIRST.set(now, firstRead(pieces));
     return now;
