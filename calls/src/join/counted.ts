@@ -41,6 +41,20 @@ function notesOf(layout: Layout): { readonly of: (l: Laid) => string | null; rea
   };
 }
 
+/** What the comments say that begin, end or have their sign on one of these lines, with their answers. */
+function remarksOn(layout: Layout, lines: ReadonlySet<Laid>): string[] {
+  const { stories } = viewOf(layout.doc).wdoc;
+  const ids = new Set(
+    layout.lines.flatMap((l) => {
+      const n = lines.has(l) && l.el >= 0 ? stories.find((s) => s.scope === l.scope)?.named : undefined;
+      if (n === undefined) return [];
+      const xml = n.t.source.slice(n.t.start[l.el], n.t.start[(n.t.pair[l.el] ?? l.el) + 1]);
+      return [...l.comments.map((c) => c.id), ...[...xml.matchAll(/<w:comment(?:RangeStart|RangeEnd|Reference)\b[^>]*\sw:id="([^"]*)"/gu)].map((m) => `cmt:${m[1] ?? ""}`)];
+    }),
+  );
+  return layout.lines.flatMap((l) => l.comments.flatMap((c) => ([c, ...c.answers].some((x) => ids.has(x.id)) ? [c, ...c.answers].map((x) => x.text) : [])));
+}
+
 /**
  * What the lines of one of the places in a file read, each as often as it does. A table's own line reads as its rows
  * do, a text box comes whole or not at all, and a table of contents is built anew.
@@ -71,11 +85,13 @@ export interface Joined {
   readonly file: Layout;
   /** Whether a change of `theirs` is told of a line of `base` or of `theirs`: what is not told does not come over. */
   readonly told: (l: Laid) => boolean;
+  /** What comes over waits to be decided: a comment stays with what is struck. */
+  readonly tracked: boolean;
   /** All of it was asked for, and not single changes. */
   readonly whole: boolean;
   /** The lines of the clashes. */
   readonly met: ReadonlySet<Laid>;
-  /** What the comments say that are in a clash or a note, or on words that wait to go. */
+  /** What the comments say that are in a clash or a note. */
   readonly talked: readonly string[];
 }
 /** The words of the lines in clashes. Of a table that stays whole for a word somebody wrote in it, that is all its words. */
@@ -89,7 +105,7 @@ export const lostWords = (joined: Joined): string[] =>
     // Two words between which a control or a picture went read as one: then every letter is there all the same.
     return words.length === 0 || unaccounted(joined, place, (line) => readIn(line).flatMap((w) => [...w])).length === 0 ? [] : words;
   });
-function unaccounted({ base, theirs, now, file, told, whole, met, talked }: Joined, place: readonly Part[], readIn: (words: string) => string[]): string[] {
+function unaccounted({ base, theirs, now, file, told, tracked, whole, met, talked }: Joined, place: readonly Part[], readIn: (words: string) => string[]): string[] {
   const add = (to: Count, some: readonly Read[], by: 1 | -1): void => {
     for (const u of some) for (const w of readIn(u.words)) to.set(w, (to.get(w) ?? 0) + by);
   };
@@ -108,7 +124,7 @@ function unaccounted({ base, theirs, now, file, told, whole, met, talked }: Join
   const count = (some: readonly Read[]): Count => more([], some);
   const [gT, cT, gN, cN] = [count(gone), count(came), count(beyond(B, N)), count(beyond(N, B))];
   const clash = clashWords([base, theirs, now], met, readIn);
-  if (place.length === 0) for (const text of [...talked, ...[...met].flatMap((line) => line.comments.flatMap((c) => [c, ...c.answers].map((x) => x.text)))]) for (const w of readIn(text)) clash.add(w);
+  if (place.length === 0) for (const text of [...talked, ...[base, theirs, now].flatMap((l) => remarksOn(l, met))]) for (const w of readIn(text)) clash.add(w);
   // A line that stands in a clash has its notes with it.
   if (met.size > 0 && place.includes("footnotes"))
     for (const l of [base, theirs, now]) {
@@ -122,7 +138,8 @@ function unaccounted({ base, theirs, now, file, told, whole, met, talked }: Join
     if (clash.has(w)) return false;
     const [d, f] = [did.get(w) ?? 0, made.get(w) ?? 0];
     const alike = (x: Count, y: Count): number => Math.min(x.get(w) ?? 0, y.get(w) ?? 0);
-    const [least, most] = [d - alike(cT, cN), d + alike(gT, gN)];
+    const [least, out] = [d - alike(cT, cN), d + alike(gT, gN)];
+    const most = tracked && place.length === 0 ? Math.max(out, 0) : out;
     return whole ? f < least || f > most : f < Math.min(0, -(gT.get(w) ?? 0)) || f > (cT.get(w) ?? 0);
   });
   if (wrong.length === 0) return [];
