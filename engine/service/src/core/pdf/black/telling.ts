@@ -5,17 +5,19 @@ import { UNSPACED } from "../../threeway/index.ts";
 
 /** Letters that are others with a mark through or beside them, or at a word's end, which Unicode takes for letters of their own. */
 const PLAIN: Readonly<Record<string, string>> = { ς: "σ", ß: "ss", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", æ: "ae", œ: "oe", ı: "i", ſ: "s" };
-/** Marks over and under letters without which a word is the same: accents, and the points of Hebrew and Arabic. Those of other scripts are vowels. */
-const ACCENTS = /[\u0300-\u036f\u0483-\u0487\u0591-\u05c7\u064b-\u065f\u0670\u1ab0-\u1aff\u1dc0-\u1dff\ufe20-\ufe2f\p{Default_Ignorable_Code_Point}]/gu;
+/** Marks over and under letters without which a word is the same: accents, the points of Hebrew and Arabic, and the line that draws an Arabic word out. Those of other scripts are vowels. */
+const ACCENTS = /[\u0300-\u036f\u0483-\u0487\u0591-\u05c7\u0640\u064b-\u065f\u0670\u1ab0-\u1aff\u1dc0-\u1dff\ufe20-\ufe2f\p{Default_Ignorable_Code_Point}]/gu;
+/** A text with its letters taken apart into what they are made of. Letters of Hangul that stand by themselves stay as they are, and are no part of a syllable beside them. */
+const apart = (text: string): string => text.replace(/[^\u3131-\u318e\uffa1-\uffdc]+/gu, (t) => t.normalize("NFKD"));
 /** A text small, without accents and without what nobody sees of it. */
-const plain = (text: string): string => text.normalize("NFKD").replace(ACCENTS, "").toLowerCase().replace(/[ςßøłđðþæœıſ]/gu, (c) => PLAIN[c] ?? c);
+const plain = (text: string): string => apart(text).replace(ACCENTS, "").toLowerCase().replace(/[ςßøłđðþæœıſ]/gu, (c) => PLAIN[c] ?? c);
 
 /** Whether a letter is of a script that sets no blank between words, or puts others to a name: such a word has no end that can be seen. */
-export const isRunOn = (letter: string | undefined): boolean => letter !== undefined && (UNSPACED.test(letter) || /\p{Script=Hangul}/u.test(letter));
+export const isRunOn = (letter: string | undefined): boolean => letter !== undefined && (UNSPACED.test(letter) || /[\p{Script=Hangul}\u3099\u309a\u30fc]/u.test(letter));
 /** What stands after the letter it belongs to: marks, the vowels of Thai and Lao that are written behind it, the end of a syllable of Hangul. */
 export const BEHIND = "\\p{M}\\u0e30\\u0e32\\u0e33\\u0e45\\u0eb0\\u0eb2\\u0eb3\\u11a8-\\u11ff";
-/** Two parts of one letter: also a vowel of Thai or Lao that is written before it, and the beginning of a syllable with its vowel. */
-const ONE = new RegExp(`^(?:.[${BEHIND}]|[\\u0e40-\\u0e44\\u0ec0-\\u0ec4].|[\\u1100-\\u115f][\\u1160-\\u11a7])`, "u");
+/** Two parts of one letter: also a vowel of Thai or Lao that is written before it, a letter of Khmer or Burmese under another, and the beginning of a syllable with its vowel. */
+const ONE = new RegExp(`^(?:.[${BEHIND}]|[\\u17d2\\u1039].|[\\u0e40-\\u0e44\\u0ec0-\\u0ec4].|[\\u1100-\\u115f][\\u1160-\\u11a7])`, "u");
 /** Whether two letters of a text that is taken apart belong together, as a letter and its vowel do: no word begins or ends between them. */
 export const isOne = (before: string | undefined, after: string | undefined): boolean => before !== undefined && after !== undefined && ONE.test(before + after);
 /** Whether letters have those of some words, which neither begin nor end within one of them. */
@@ -28,7 +30,26 @@ const runsOn = (word: string): boolean => isRunOn([...word][0]) || isRunOn([...w
 /** The letters and figures of a text alone, small and without accents, as words are compared. */
 export const flat = (text: string): string => plain(text).replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 /** The letters and figures of a text alone, small, with their accents: where two texts differ in this and in nothing else, one name is spelt in two ways. */
-export const spelt = (text: string): string => text.normalize("NFKD").replace(/\p{Default_Ignorable_Code_Point}/gu, "").toLowerCase().replaceAll("ς", "σ").replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+export const spelt = (text: string): string => apart(text).replace(/[\u0640\p{Default_Ignorable_Code_Point}]/gu, "").toLowerCase().replaceAll("ς", "σ").replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+/** Words found in a text or on a page: from which of its signs to which, and what stands there. */
+export interface Place {
+  readonly from: number;
+  readonly to: number;
+  readonly said: string;
+}
+/** In how many places words were found with other accents than any of those asked for has. Two that find a part of one place have found one. */
+export function othersIn(places: readonly Place[], asked: readonly string[]): number {
+  // In capitals some letters are written as two.
+  const [ways, capitals] = [new Set(asked.map(spelt)), new Set(asked.map((a) => spelt(a.toUpperCase())))];
+  const exact = places.filter((p) => ways.has(spelt(p.said)) || (p.said === p.said.toUpperCase() && capitals.has(spelt(p.said))));
+  const others = places.filter((p) => !exact.some((e) => e.from <= p.from && e.to >= p.to)).sort((a, b) => a.from - b.from);
+  let [n, end] = [0, -1];
+  for (const { from, to } of others) {
+    if (from >= end) n++;
+    end = Math.max(end, to);
+  }
+  return n;
+}
 /** The words of a text, small and without accents; a figure that stands at a word is one of its own. */
 export const wordsOf = (text: string): string[] => plain(text).match(/[\p{L}\p{M}]+|\p{N}+/gu) ?? [];
 const has = (long: readonly string[], short: readonly string[]): boolean => long.some((_, i) => short.every((w, k) => long[i + k] === w));
@@ -64,7 +85,7 @@ function lettersOf(text: string): { readonly ch: string; readonly from: number; 
       last = kind;
       if (kind !== "") out.push({ ch, from, to: from + c.length, word });
     }
-    const letter = last === "letter" && /^\p{M}/u.test(c) ? out.at(-1) : undefined;
+    const letter = last === "letter" && /^[\p{M}\u0640]/u.test(c) ? out.at(-1) : undefined;
     if (letter !== undefined) letter.to = from + c.length;
     from += c.length;
   }
@@ -110,7 +131,7 @@ export class Telling {
   }
 
   /** Where a text has the words that tell as a whole, and what stands there. */
-  private places(text: string): { readonly from: number; readonly to: number; readonly said: string }[] {
+  private places(text: string): Place[] {
     if (!this.all(text)) return [];
     return readings(text).flatMap((read) => {
       const letters = lettersOf(read);
@@ -132,8 +153,7 @@ export class Telling {
 
   /** In how many places a text has the words that tell as a whole with other accents than any of them has. */
   otherwise(text: string): number {
-    const asked = new Set(this.whole.map((w) => spelt(w.text)));
-    return [...Map.groupBy(this.places(text), (p) => p.from).values()].filter((at) => !at.some((p) => asked.has(spelt(p.said)))).length;
+    return othersIn(this.places(text), this.whole.map((w) => w.text));
   }
 
   /** Whether the name that somebody gave to a property says them: one word of a longer text that stood under a box is too common to tell of it. */

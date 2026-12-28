@@ -1,6 +1,6 @@
 // The edits of a call that black something out: words wherever the file has them, or what stands under boxes. They are
 // made last, on the file as the other edits leave it, and either all of what they name is gone from it or nothing is done.
-import { blackOut, saidBesides, spelt, wordsAt, wordsOf, type BlackRefusal, type Copy } from "@agentic-office/service/core/pdf/black";
+import { blackOut, othersIn, saidBesides, wordsAt, wordsOf, type BlackRefusal, type Copy, type Place } from "@agentic-office/service/core/pdf/black";
 import { forbiddenFor } from "@agentic-office/service/core/pdf/fill";
 import { displaySize, pageTree } from "@agentic-office/service/core/pdf/read";
 import { readOnce } from "@agentic-office/service/session/pdf";
@@ -86,7 +86,6 @@ const blindSaid = (page: number, why: Blind): string => `Page ${page + 1} ${BLIN
 /** So many letters in a longer word are likely the word itself with an ending; fewer stand in many. */
 const ENDED = 4;
 
-const startOf = (r: Rect | undefined): string => `${r?.x0},${r?.top}`;
 const meet = (a: Rect, b: Rect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.top < b.bottom && b.top < a.bottom;
 
 /** `now`: where a page of the file given stands in this one, both from 0; null where it is out. `alone`: no other edit was made in it. */
@@ -104,9 +103,7 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
   const black: { of: Asked; page: number; box: Box; rect: Rect }[] = [];
   const unsearched = new Set<Asked>();
   const [pictures, longer, blind] = [new Set<number>(), new Set<number>(), new Map<number, Blind>()];
-  // The places on each page where the words have other accents, each by where it begins: two edits may find the same.
-  const otherwise = new Map<number, Set<string>>();
-  const others = (page: number): Set<string> => otherwise.get(page + 1) ?? otherwise.set(page + 1, new Set()).get(page + 1) ?? new Set();
+  const found: (Place & { readonly page: number })[] = [];
   const bare = await engine.open(doc.plain, 20_000);
   if ("refused" in bare) return { ...none, refused: [refuse(null, "check_failed", "The file does not read again")] };
   try {
@@ -131,21 +128,23 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
         if (a.words.replace(/[^\p{L}]/gu, "").length >= ENDED && wordsAt(p, chars, a.words, true).length > 0) longer.add(page + 1);
         const spots = wordsAt(p, chars, a.words);
         for (const spot of spots) black.push(...spot.boxes.map((rect) => ({ of: a, page, box: boxOf(rect), rect })));
-        // Another edit may ask for that very spelling.
-        const ways = asked.flatMap((x) => ("words" in x && (x.page === null || now(x.page) === page) ? [spelt(x.words)] : []));
-        for (const spot of spots) if (!ways.includes(spelt(spot.said))) others(page).add(startOf(spot.boxes[0]));
+        found.push(...spots.map(({ from, to, said: text }) => ({ page, from, to, said: text })));
       }
     }
     for (const a of asked)
       if ("words" in a && a.page === null)
-        for (const { said, on } of await overPages(readOf(opened.state, engine), a.words, (p) => bare.chars(p))) {
+        for (const { place, on } of await overPages(readOf(opened.state, engine), a.words, (p) => bare.chars(p))) {
           black.push(...on.map(({ page, rect }) => ({ of: a, page, box: boxOf(rect), rect })));
-          const [first] = on;
-          if (first !== undefined && !asked.some((x) => "words" in x && x.page === null && spelt(x.words) === spelt(said))) others(first.page).add(startOf(first.rect));
+          found.push(place);
         }
   } finally {
     bare.close();
   }
+  // Another edit may ask for the very spelling that a page has.
+  const otherwise = new Map([...Map.groupBy(found, (f) => f.page)].flatMap(([page, places]) => {
+    const n = othersIn(places, asked.flatMap((a) => ("words" in a && (a.page === null || now(a.page) === page) ? [a.words] : [])));
+    return n === 0 ? [] : [[page + 1, n] as const];
+  }));
   // Words that are nowhere are more often written otherwise than gone already.
   for (const a of asked) {
     if ("boxes" in a || black.some((b) => b.of === a) || unsearched.has(a) || (a.page === null && saidBesides(doc, a.words))) continue;
@@ -188,7 +187,7 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
     ...[...longer].map((page): Note => ({ code: "longer_words", line: pageName(page), said: `Page ${page} has the words within longer ones too, as a name with an ending is: these stay, and are blacked out by all of their letters.` })),
     ...(pictures.size > 0 ? [{ code: "pictures_not_searched", line: null, said: `Nobody looked for the words in the pictures and drawings on page ${[...pictures].join(", ")}.` }] : []),
   ];
-  return { file: made.bytes, read: readOf(again.state, engine), refused: [], notes, black: black.map(({ of, page, box }) => ({ k: of.k, page, box })), words: asked.flatMap((a) => ("words" in a ? [{ k: a.k, words: a.words }] : [])), otherwise: new Map([...otherwise].map(([page, at]) => [page, at.size] as const)), besides: made.copies.size > 0 || made.marks };
+  return { file: made.bytes, read: readOf(again.state, engine), refused: [], notes, black: black.map(({ of, page, box }) => ({ k: of.k, page, box })), words: asked.flatMap((a) => ("words" in a ? [{ k: a.k, words: a.words }] : [])), otherwise, besides: made.copies.size > 0 || made.marks };
 }
 
 /** The first of the pages that were written that still has words asked for, searched again as whoever gets the file would; null where none has. */
@@ -210,11 +209,11 @@ async function stillOn({ doc, model, engine }: Read, all: readonly { readonly k:
 }
 
 /** Words that begin at the end of what a page says and go on at the beginning of the next. */
-async function overPages(read: Read, words: string, chars: (page: number) => Promise<Parameters<typeof wordsAt>[1]>): Promise<{ readonly said: string; readonly on: readonly { readonly page: number; readonly rect: Rect }[] }[]> {
+async function overPages(read: Read, words: string, chars: (page: number) => Promise<Parameters<typeof wordsAt>[1]>): Promise<{ readonly place: Place & { readonly page: number }; readonly on: readonly { readonly page: number; readonly rect: Rect }[] }[]> {
   const parts = wordsOf(words);
   if (parts.length < 2) return [];
   const byPage = Map.groupBy(linesOf(read).filter((l) => l.part === "words"), (l) => l.page - 1);
-  const out: { said: string; on: { page: number; rect: Rect }[] }[] = [];
+  const out: { place: Place & { page: number }; on: { page: number; rect: Rect }[] }[] = [];
   for (const [page, lines] of byPage) {
     const [last, first] = [lines.at(-1), byPage.get(page + 1)?.[0]];
     const [here, there] = [read.model.pages[page], read.model.pages[page + 1]];
@@ -225,7 +224,8 @@ async function overPages(read: Read, words: string, chars: (page: number) => Pro
       const on = (box: Box | null, spots: ReturnType<typeof wordsAt>): ReturnType<typeof wordsAt> => spots.filter((s) => s.boxes.every((b) => box !== null && b.top >= box[1] - 2 && b.bottom <= box[1] + box[3] + 2));
       const lowest = on(last.box, wordsAt(here, await chars(page), head)).at(-1);
       const highest = on(first.box, wordsAt(there, await chars(page + 1), tail))[0];
-      out.push({ said: `${lowest?.said ?? ""}${highest?.said ?? ""}`, on: [...(lowest?.boxes ?? []).map((rect) => ({ page, rect })), ...(highest?.boxes ?? []).map((rect) => ({ page: page + 1, rect }))] });
+      const rects = [...(lowest?.boxes ?? []).map((rect) => ({ page, rect })), ...(highest?.boxes ?? []).map((rect) => ({ page: page + 1, rect }))];
+      out.push({ place: { page, from: lowest?.from ?? 0, to: lowest?.to ?? 0, said: `${lowest?.said ?? ""}${highest?.said ?? ""}` }, on: rects });
     }
   }
   return out;

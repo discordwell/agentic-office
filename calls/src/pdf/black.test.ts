@@ -163,6 +163,8 @@ test.each([
   ["\u738b\u5c0f\u660e", "\u88ab\u544a\u738b\u5c0f\u660e\u4e8e\u4e94\u6708", ["\u88ab\u544a", "\u4e8e\u4e94\u6708"]],
   ["\uae40\ucca0\uc218", "\ud53c\uace0 \uae40\ucca0\uc218\ub294", ["\ud53c\uace0", "\ub294"]],
   ["\u0e2a\u0e21\u0e0a\u0e32\u0e22", "\u0e19\u0e32\u0e22\u0e2a\u0e21\u0e0a\u0e32\u0e22\u0e08\u0e48\u0e32\u0e22", ["\u0e19\u0e32\u0e22", "\u0e08\u0e48\u0e32\u0e22"]],
+  ["\u30e4\u30de\u30c0", "\u30e4\u30de\u30c0CEO", ["CEO"]],
+  ["\u30df\u30e9\u30fc", "\u30df\u30e9\u30fcCEO", ["CEO"]],
   ["\u0393\u03b9\u03ce\u03c1\u03b3\u03bf\u03c2", "\u039f \u0393\u0399\u03a9\u03a1\u0393\u039f\u03a3 \u03b5\u03b4\u03ce", ["\u039f", "\u03b5\u03b4\u03ce"]],
 ])("a name is found within a sentence of its script: %s", async (name, sentence, rest) => {
   const r = await changed(inScript([sentence]), [{ blackOut: name }]);
@@ -176,6 +178,7 @@ test.each([
   ["Thai, a vowel over the letter", "\u0e21\u0e32\u0e19", "\u0e21\u0e32\u0e19\u0e35"],
   ["Thai, a vowel after the letter", "\u0e21\u0e32\u0e19", "\u0e21\u0e32\u0e19\u0e30"],
   ["Japanese", "\u30bf\u30ab", "\u30bf\u30ac"],
+  ["Khmer, a letter under another", "\u179a\u17b8", "\u179f\u17d2\u179a\u17b8"],
   ["Latin, its accent drawn by itself", "Chloe", "Chloe\u0308lla"],
 ])("a name that begins like the one asked for stays, on the page and in a mark: %s", async (_, name, other) => {
   const file = (await changed(inScript([name, other]), [{ mark: "note", page: 1, at: [400, 100], words: other }])).file;
@@ -185,8 +188,17 @@ test.each([
   expect([r, back].flatMap((x) => x.notes.map((n) => n.code)).filter((c) => c !== "typeface_numbered" && c !== "longer_words")).toEqual([]);
 });
 
-test("a name goes with the letters by themselves that somebody typed after it", async () => {
-  expect(await texts((await changed(inScript(["\ubc15\uc9c0\uc218\u3160\u3160"]), [{ blackOut: "\ubc15\uc9c0\uc218" }])).file)).toEqual(["\u3160\u3160"]);
+test.each([
+  // Two consonants by themselves are no end of the syllable before them, nor beside a blank.
+  ["\ubc15\uc9c0\uc218", "\ubc15\uc9c0\uc218\u3133", "\u3133"],
+  ["\ubc15\uc9c0\uc218", "\ubc15\uc9c0\uc218 \u3160\u3160", "\u3160\u3160"],
+  ["\ubc15\uc9c0\uc218", "\ubc15\uc9c0\uc218 \u3133", "\u3133"],
+  // A line drawn out between the letters of an Arabic name.
+  ["\u0633\u0627\u0645\u064a", "\u0633\u0627\u0640\u0640\u0645\u064a", undefined],
+])("a name goes with what somebody typed after it or drew it out with: %s", async (name, typed, rest) => {
+  const file = (await changed(inScript([typed]), [{ mark: "note", page: 1, at: [400, 100], words: typed }])).file;
+  const r = await reading((await changed(file, [{ blackOut: name }])).file);
+  expect([part(r, "words").map((l) => l.text), part(r, "marks")]).toEqual([rest === undefined ? [] : [rest], []]);
 });
 
 test("a name with other accents than it was asked for with goes too, and a note says on which page and how many, but not the name", async () => {
@@ -199,10 +211,19 @@ test("a name with other accents than it was asked for with goes too, and a note 
   const told = (all: typeof r): unknown[] => all.notes.filter((n) => n.code === "other_spelling").map((n) => [n.line, /\d+/u.exec(n.said.replace(/page \d+/u, ""))?.[0]]);
   expect(told(r)).toEqual([["p1", "3"], [null, "1"]]);
   expect(JSON.stringify([r.notes, r.changes])).not.toMatch(/chlo|wr[e\u00e9]n/iu);
+  const capitals = pdf([{ text: [{ at: [72, 100], words: "KARL GROSS" }, { at: [72, 140], words: "Karl Gross" }] }]);
+  expect(told(await changed(capitals, [{ blackOut: "Karl Gro\u00df" }]))).toEqual([["p1", "1"]]);
   // One place that two edits find is one, also over a page's end.
   const over = pdf([{ text: [{ at: [72, 780], words: "The boat is that of Chlo\u00eb" }] }, { text: [{ at: [72, 80], words: "Wren the elder." }] }]);
   expect(told(await changed(over, [{ blackOut: "Chloe Wren" }]))).toEqual([["p1", "1"]]);
   expect(told(await changed(file, [{ blackOut: "Chloe Wren", page: 1 }, { blackOut: "Chloe", page: 1 }]))).toEqual([["p1", "2"], [null, "1"]]);
+  expect(told(await changed(over, [{ blackOut: "Chloe Wren" }, { blackOut: "Wren" }]))).toEqual([["p1", "1"]]);
+  expect(told(await changed(file, [{ blackOut: "Wren", page: 1 }, { blackOut: "Chloe Wren", page: 1 }]))).toEqual([["p1", "2"], [null, "1"]]);
+  // A typesetter draws the accent first and the letter under it after: that is one letter, and an apostrophe is none.
+  const set = pdf([{ drawn: "BT /F1 11 Tf 72 742 Td [(Chlo) -111 (\\250) 444 (e keeps the keys)] TJ 0 -40 Td (Wren\\264s) Tj ET" }]);
+  expect([told(await changed(set, [{ blackOut: "Chlo\u00eb" }])), told(await changed(set, [{ blackOut: "Chloe" }]))]).toEqual([[], [["p1", "1"]]]);
+  expect((await refused(set, [{ blackOut: "Chlo" }]))[0]?.code).toBe("words_not_found");
+  expect((await texts((await changed(set, [{ blackOut: "Wren" }])).file)).join(" ")).not.toContain("Wren");
   // As it was asked for, in any letters, by one edit or another.
   expect(told(await changed(file, [{ blackOut: "Chloe Wren" }, { blackOut: "Chlo\u00eb Wren" }, { blackOut: "chlo\u00eb wr\u00e9n" }, { blackOut: "Chloe Wr\u00e9n" }]))).toEqual([]);
 });
@@ -216,6 +237,10 @@ test("a letter whose vowel is drawn by itself, beside where the page says the le
     const r = await changed(pdf([{ drawn, keys: "/Resources << /Font << /F9 {o1} >> >>" }], { objects: [stream("", table), font] }), [{ blackOut: "\u0e14\u0e35" }]);
     expect([await texts(r.file), /<2[12]> Tj/u.test(all(r.file))]).toEqual([["\u0e01"], false]);
   }
+  // The vowel of the letter before a name is drawn back over it from where the name begins, and is none of the name.
+  const next = `/Span << /ActualText <feff0e140e35> >> BDC BT /F9 16 Tf 72 742 Td <21> Tj -100 Tz <22> Tj ET EMC 100 Tz BT /F9 16 Tf 81.6 742 Td <23> Tj ET`;
+  const r = await changed(pdf([{ drawn: next, keys: "/Resources << /Font << /F9 {o1} >> >>" }], { objects: [stream("", table), font] }), [{ blackOut: "\u0e01" }]);
+  expect([await texts(r.file), /<21> Tj -100 Tz <22> Tj/u.test(all(r.file))]).toEqual([["\u0e14\u0e35"], true]);
 });
 
 test("a name with an ending stays and is told, and a typeface's table of letters does not spell what went", async () => {
@@ -244,6 +269,10 @@ test("words are blacked out in the file as the other edits of the call leave it"
   const edits: PdfEdit[] = [{ blackOut: "Karl Wren" }, { page: 1, at: [72, 300], text: "Seen by Karl Wren" }, { pages: [2, 1] }];
   const r = await changed(FILE, edits);
   expect(all(r.file)).not.toMatch(/Karl Wren\b/u);
+  // Nor does a change that another edit made say the words.
+  const line = part(await reading(FILE), "words").find((l) => l.text.startsWith("The boat"))?.line ?? "";
+  const other = await changed(FILE, [{ blackOut: "Karl Wren" }, { line, text: "The boat of Karl Wren is moored at the south berth." }, { pages: [2, 1] }]);
+  expect([other.changes.some((c) => c.edit === 1), JSON.stringify(other.changes)]).toEqual([true, expect.not.stringMatching(/karl wren\b/iu)]);
   expect((await texts(r.file))[0]).toMatch(/^keeps the keys/u);
 });
 

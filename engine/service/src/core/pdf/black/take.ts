@@ -213,10 +213,13 @@ export interface Origin {
  * told by where they begin.
  */
 export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], also: readonly Origin[] = []): Under {
+  const from = (s: Show, k: number): Point => point(s.start, s.glyphs[k]?.x ?? 0, s.state.rise);
   const begins = (s: Show, k: number): boolean => {
-    const at = point(s.start, s.glyphs[k]?.x ?? 0, s.state.rise);
+    const at = from(s, k);
     return also.some((o) => Math.hypot(o.x - at.x, o.y - at.y) < 0.1 * o.size);
   };
+  /** Where letters with a width of their own begin that go. A vowel without one, of the letter before, may begin there too. */
+  const begun: { readonly at: Point; readonly size: number }[] = [];
   const letters = new Map<Show, Set<number>>();
   const [holding, saying] = [new Set<Mark>(), new Set<Mark>()];
   const [splices, images, kept, more]: [Splice[], ImageDrawn[], Kept[], Area[]] = [[], [], [], []];
@@ -231,8 +234,8 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
     return { x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), top: Math.min(p.y, q.y), bottom: Math.max(p.y, q.y) };
   };
   let open: Mark[] = [];
-  /** What draws one letter in pieces, by the mark round it. */
-  const pieces = new Map<Mark, { readonly s: Show; readonly within: readonly Mark[] }[]>();
+  /** What draws one letter in pieces, by the mark round it, with what of each stands under a box. */
+  const pieces = new Map<Mark, { readonly s: Show; readonly within: readonly Mark[]; readonly gone: readonly number[] }[]>();
   const goes = (s: Show, gone: readonly number[], within: readonly Mark[]): void => {
     letters.set(s, new Set(gone));
     for (const m of within) holding.add(m);
@@ -270,8 +273,10 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
       const { tiled, mode } = s.state;
       if (tiled !== undefined && ((tiled.fill && [0, 2, 4, 6].includes(mode)) || (tiled.stroke && [1, 2, 5, 6].includes(mode))) && s.glyphs.some((_, k) => areas.some((a) => meets(a, letterBox(s, k))))) return void kept.push({ why: "pattern" });
       if (s.state.font === null || runsDown(doc, s.state.font)) return void (strings && kept.push({ why: "letters" }));
-      for (const m of open) pieces.get(m)?.push({ s, within: open });
       const gone = s.glyphs.flatMap((_, k) => (under(letterBox(s, k), areas) || begins(s, k) ? [k] : []));
+      for (const k of gone) if ((s.glyphs[k]?.w ?? 0) > 0) begun.push({ at: from(s, k), size: 0.1 * s.state.size * Math.hypot(s.start[0], s.start[1]) });
+      const piece = open.findLast((m) => pieces.has(m));
+      if (piece !== undefined) return void pieces.get(piece)?.push({ s, within: open, gone });
       if (gone.length === 0) return;
       if (s.state.mode >= 4) return void kept.push({ why: "clip" });
       goes(s, gone, open);
@@ -317,12 +322,15 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
       else kept.push({ why: "picture", box: shown(box) });
     },
   });
-  for (const all of pieces.values())
-    if (all.some(({ s }) => letters.has(s)))
-      for (const { s, within } of all) {
-        if (s.state.mode >= 4) kept.push({ why: "clip" });
-        else goes(s, [...s.glyphs.keys()], within);
-      }
+  for (const all of pieces.values()) {
+    // Of a letter that only reaches over the black from beside it nothing is taken: what of it is under there refuses the call.
+    const own = (s: Show, k: number): boolean => (s.glyphs[k]?.w ?? 0) > 0 ? under(letterBox(s, k), areas) : !begun.some((b) => Math.hypot(b.at.x - from(s, k).x, b.at.y - from(s, k).y) < b.size);
+    if (!all.some(({ s, gone }) => gone.some((k) => own(s, k)))) continue;
+    for (const { s, within } of all) {
+      if (s.state.mode >= 4) kept.push({ why: "clip" });
+      else goes(s, [...s.glyphs.keys()], within);
+    }
+  }
   return { letters, holding, saying, splices, images, kept, more };
 }
 

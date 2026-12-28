@@ -51,7 +51,7 @@ export type { Copy } from "./copies.ts";
 export { userBox } from "../notes/space.ts";
 export { wordsLeft } from "./last.ts";
 export { lookSays } from "./said.ts";
-export { spelt, Telling, wordsOf } from "./telling.ts";
+export { othersIn, Telling, wordsOf, type Place } from "./telling.ts";
 
 export interface BlackAsk {
   /** The boxes of each page to black out, by its place from 0, as the page is shown. */

@@ -4,14 +4,13 @@ import type { EngineDoc } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import type { PageModel } from "../read/index.ts";
 import { lineChars } from "../words/printed.ts";
-import { flat, isOne, isRunOn } from "./telling.ts";
+import { flat, isOne, isRunOn, type Place } from "./telling.ts";
 
 type Char = Awaited<ReturnType<EngineDoc["chars"]>>[number];
 
-/** Words on a page: a box for each line that they stand on, and how the page spells them. */
-export interface Spot {
+/** Words on a page: a box for each line that they stand on, and how the page spells them, by the places of its characters. */
+export interface Spot extends Place {
   readonly boxes: readonly Rect[];
-  readonly said: string;
 }
 
 /** One letter of a text that is searched: what it says, the characters it is, an accent that is drawn by itself among them, and whether it goes on with the one before. */
@@ -21,14 +20,24 @@ interface Letter {
   readonly joins: boolean;
 }
 
+/** An accent as a sign of its own, which typesetters draw first and the letter under it after. */
+const ACCENT = /^[`^~\u00a8\u00af\u00b4\u00b8\u02c6\u02c7\u02d8-\u02dd]$/u;
+const standsOver = (accent: Char, letter: Char | undefined): boolean =>
+  letter !== undefined && /^\p{L}/u.test(letter.ch) && Math.min(accent.rect.x1, letter.rect.x1) - Math.max(accent.rect.x0, letter.rect.x0) > (accent.rect.x1 - accent.rect.x0) / 2;
+
 /** The characters in an order, as letters alone. A hyphen at a line's end parts a word that goes on; any other sign parts words. */
 function lettersOf(chars: readonly Char[], order: readonly (number | null)[]): Letter[] {
   const out: Letter[] = [];
   let joins = false;
+  let over: number[] = [];
   order.forEach((i, k) => {
     const c = i === null ? undefined : chars[i];
     const said = c === undefined ? "" : flat(c.ch);
-    const before = joins && said === "" && /^\p{M}+$/u.test(c?.ch ?? "") ? out.at(-1) : undefined;
+    if (i !== null && c !== undefined && ACCENT.test(c.ch) && standsOver(c, chars[order[k + 1] ?? -1])) {
+      over.push(i);
+      return;
+    }
+    const before = joins && said === "" && /^[\p{M}\u0640]+$/u.test(c?.ch ?? "") ? out.at(-1) : undefined;
     if (i !== null && before !== undefined) {
       before.is.push(i);
       return;
@@ -40,8 +49,8 @@ function lettersOf(chars: readonly Char[], order: readonly (number | null)[]): L
       return;
     }
     for (const ch of said) {
-      out.push({ ch, is: [i], joins });
-      joins = true;
+      out.push({ ch, is: [i, ...over], joins });
+      [joins, over] = [true, []];
     }
   });
   return out;
@@ -106,8 +115,9 @@ export function wordsAt(page: PageModel, chars: readonly Char[], words: string, 
   const seen = new Set<string>();
   return hits.flatMap((hit) => {
     const key = [...hit].sort((a, b) => a - b).join();
-    if (seen.has(key)) return [];
+    // One order may leave out an accent that the other has.
+    if (seen.has(key) || hits.some((h) => h.length > hit.length && hit.every((i) => h.includes(i)))) return [];
     seen.add(key);
-    return [{ boxes: boxesOf(chars, hit), said: [...new Set(hit)].map((i) => chars[i]?.ch ?? "").join("") }];
+    return [{ boxes: boxesOf(chars, hit), from: Math.min(...hit), to: Math.max(...hit) + 1, said: [...new Set(hit)].map((i) => chars[i]?.ch ?? "").join("") }];
   });
 }

@@ -212,7 +212,7 @@ function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made:
   const changes = changesOf(before, after, paired, made.file === file ? [] : aboutChanges(given, made.read)).map(({ change, pair }): PdfChange => {
     const edit = editOf(pair) ?? blackBy(change, pair, made.blacked, paired.was);
     const told = { ...change, ...(edit === undefined ? { followed: true as const } : { edit }) };
-    if (edit === undefined || !black.asked.some((a) => a.k === edit)) return told;
+    if (edit === undefined || !black.asked.some((a) => a.k === edit)) return dark.any ? quiet(told, dark) : told;
     // What the pages print is counted where it is found.
     const [was, now] = pair.map((l) => (l === null || l.part === "words" ? "" : saidBy(l)));
     const others = dark.otherwise(change.part === "file" ? (change.was ?? "") : (was ?? "")) - dark.otherwise(now ?? "");
@@ -245,6 +245,14 @@ function blackBy(change: PdfChange, [was]: Pair, { black, words }: Made["blacked
   const under = here.find(({ box: [x, y, w, h] }) => was.box !== null && x < was.box[0] + was.box[2] && was.box[0] < x + w && y < was.box[1] + was.box[3] && was.box[1] < y + h);
   if (under !== undefined || was.part === "pages") return (under ?? here[0])?.k;
   return change.kind !== "removed" && was.part === "words" ? undefined : (told ?? black[0] ?? words[0])?.k;
+}
+
+/** A change that another edit made, or that followed, without the words that went black in the same call. */
+function quiet(change: PdfChange, words: Telling): PdfChange {
+  const bare = (text: string | null): string | null => (text === null ? null : words.without(text));
+  const value = (v: PdfHeld["value"]): PdfHeld["value"] => (typeof v === "string" ? words.without(v) : Array.isArray(v) ? v.map((x) => words.without(x)) : v);
+  const held = (h: PdfHeld | null): PdfHeld | null => (h === null ? null : { value: value(h.value), shown: words.without(h.shown) });
+  return { ...change, was: bare(change.was), now: bare(change.now), held: held(change.held), holds: held(change.holds) };
 }
 
 /** A change without what went black in it, "\u2026" in its place, so that an answer that is passed on does not say it. */
