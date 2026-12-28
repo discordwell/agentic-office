@@ -7,9 +7,12 @@ export { bookFacts, formulaFacts, type BookFacts, type FormulaFacts } from "./fe
 export { engineFormula, writeCalcPackage } from "./package.ts";
 export { evaluateBook, type BookEvaluation } from "./readings.ts";
 export { recalculate, type BatchInput, type BatchRecalc } from "./recalc.ts";
+export { AMERICAN, inUnitedStates, regionFor, yearOf, type Region, type Whose } from "./region.ts";
 export { calcFlagEdit, rewriteCell, valueEdits, type ValueWrite } from "./splice.ts";
 export { childrenOf, inner, literalValue, Places, type CallNode } from "./sources.ts";
+export { textForm } from "./text-reading.ts";
 export { staleWorkedOut, type Book, type StaleWorked } from "./stale.ts";
 export { knownForm, unknownIn } from "./unworked.ts";
+export { bookAsOf } from "./as-of.ts";
 export { partOfBook, type PartOfBook } from "./part-of-book.ts";
 export { askedAt, checkAtOpen, membersOf, NOT_ASKED, trustCounts, trustMap, trustWhenAsked, type TrustAsk, type TrustCheck } from "./trust.ts";

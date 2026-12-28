@@ -4,7 +4,7 @@
 import { cellText, lookOf, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { renameSheet } from "@agentic-office/service/core/formula";
 import { orderOf } from "@agentic-office/service/core/refs";
-import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import type { CellModel, Habits, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { placedAt } from "@agentic-office/service/folder/xlsx";
 import { columnLetters, parseA1, type Area, type SheetKey, type ValueInput } from "@agentic-office/types";
 import { withIds } from "../change-id.ts";
@@ -22,6 +22,8 @@ export interface Compared {
   /** The edits the save wrote. */
   readonly written: readonly SheetEdit[];
   readonly editOf: (e: SheetEdit) => number | undefined;
+  /** Those of the country whose Excel shows the cells. */
+  readonly habits: Habits;
   /** Why a formula has no value in the file given back, by its cell there, "Hires!E7". */
   readonly empty: (cell: string) => Reason;
 }
@@ -44,17 +46,19 @@ const holds = (c: CellModel): boolean => c.input.kind !== "empty" || c.cached !=
 class Cells {
   readonly #model: WorkbookModel;
   readonly #side: InMemory;
+  readonly #habits: Habits;
   readonly #comments = new Map<SheetKey, ReturnType<typeof commentsOn>>();
 
-  constructor(side: InMemory) {
+  constructor(side: InMemory, habits: Habits) {
     this.#side = side;
+    this.#habits = habits;
     this.#model = side.book.model;
   }
 
   data(s: SheetModel, row: number, col: number): BookCell {
     const comments = this.#comments.get(s.key) ?? commentsOn(s);
     this.#comments.set(s.key, comments);
-    return cellOf(this.#model, s, row, col, comments);
+    return cellOf(this.#model, s, row, col, comments, this.#habits);
   }
 
   filled = (s: SheetModel, row: number): readonly CellModel[] => s.cells.row(row).filter(holds);
@@ -76,7 +80,7 @@ class Cells {
 
 export function changesOf(x: Compared): { readonly changes: BookChange[]; readonly moved: BookMoved[] } {
   const [before, after] = [x.before.book.model, x.after.book.model];
-  const [was, now] = [new Cells(x.before), new Cells(x.after)];
+  const [was, now] = [new Cells(x.before, x.habits), new Cells(x.after, x.habits)];
   const lines = x.written.filter((e) => e.kind === "insert" || e.kind === "delete");
   const pairs = after.sheets.flatMap((s): Pair[] => {
     const old = before.sheets.find((b) => b.key === s.key);

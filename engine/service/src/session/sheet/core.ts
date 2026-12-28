@@ -36,6 +36,7 @@ import { resolveCall } from "./resolve-call.ts";
 import { statementOf } from "./statement.ts";
 import { landedOf } from "./targets.ts";
 import { carried, trustedIn } from "./turn.ts";
+import { whoseOf } from "./whose.ts";
 import { NO_TURN, type SheetCall, type SheetState, type SheetView } from "./types.ts";
 import { wireOf } from "./wire.ts";
 
@@ -95,6 +96,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       actor: view.actor,
       firstOp,
       calculator: deps.calculator,
+      whose: whoseOf(deps),
       deadlineMs: calcDeadlineOf(deps.policy, CALC_DEADLINES.batchMs),
       today: todayOf(deps),
       trusted: trustedIn(view),
@@ -120,14 +122,14 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       const openMs = (): number => calcDeadlineOf(deps.policy, CALC_DEADLINES.openMs);
       // A whole save reads no formula to anybody: only those it reaches are checked, as it reaches them.
       const all = deps.policy.wholeSave !== true;
-      const open = checked.get(version) ?? (all ? await checkAtOpen(doc, model, deps.calculator, openMs()) : NOT_ASKED);
+      const open = checked.get(version) ?? (all ? await checkAtOpen(doc, model, deps.calculator, openMs(), whoseOf(deps)) : NOT_ASKED);
       checked.set(version, open);
       const state: SheetState = {
         ...r.book,
         open,
         trusted: all
           ? () => Promise.resolve((at) => open.trust.get(keyOf(at)))
-          : trustWhenAsked(doc, model, deps.calculator, openMs),
+          : trustWhenAsked(doc, model, deps.calculator, openMs, whoseOf(deps)),
         engine: new Map(),
         turn: NO_TURN,
         facts: null,

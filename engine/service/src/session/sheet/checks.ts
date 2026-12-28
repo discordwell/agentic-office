@@ -24,6 +24,7 @@ import { type CellModel, readWorkbook, type SheetModel, type WorkbookModel } fro
 import { movedSince } from "./forward.ts";
 import { coordinatesOf } from "./names.ts";
 import { inBase } from "./turn.ts";
+import { whoseOf } from "./whose.ts";
 import type { SheetView } from "./types.ts";
 
 export const SHEET_COVERS: {
@@ -219,7 +220,7 @@ async function workedOut(view: SheetView, deps: DocSessionDeps, cells: readonly 
   const recalc = view.state.facts?.recalc;
   if (deps.policy.wholeSave === true && recalc?.ran === true && new Set(view.entries.map((e) => e.call)).size === 1)
     return { outcome: null, circular: new Set(recalc.newErrors.filter((e) => e.error === "circular").map((e) => e.at)) };
-  const { outcome } = await evaluateBook(deps.calculator, view.state.doc, partOfBook(draft, cells).model, calcDeadlineOf(deps.policy, CALC_DEADLINES.batchMs));
+  const { outcome } = await evaluateBook(deps.calculator, view.state.doc, partOfBook(draft, cells).model, calcDeadlineOf(deps.policy, CALC_DEADLINES.batchMs), whoseOf(deps));
   return { outcome, circular: new Set((outcome.ok ? outcome.circular : []).flatMap((key) => addressOfKey(draft, key))) };
 }
 const addressOfKey = (model: WorkbookModel, key: string): string[] => {

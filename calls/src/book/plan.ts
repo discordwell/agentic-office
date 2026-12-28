@@ -2,7 +2,7 @@
 // the save's own edits. The edit that each line and each of the save's edits comes from is kept, since a save answers
 // by line.
 import { sheetPath } from "@agentic-office/service/folder/xlsx";
-import { linkGoes, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { asTyped, linkGoes, lineWords, typedPlain, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
 import { dateSerial, freeName, nameWhy } from "@agentic-office/service/core/sheet-ops";
 import { isFilled } from "@agentic-office/service/core/regions";
@@ -12,6 +12,7 @@ import type { Refusal } from "../types.ts";
 import { addressOf, cellSaid, cellsSaid, isPlace, placeOf, type Place } from "./address.ts";
 import { bookLines, type Laid } from "./lines.ts";
 import { listsOf, type List } from "./lists.ts";
+import type { Reader } from "./reader.ts";
 import type { InMemory } from "./session.ts";
 import type { BookEdit, BookRow } from "./types.ts";
 
@@ -108,6 +109,9 @@ class FileEdits {
 
 const FILES = { looks: "format.md", rules: "format.md", charts: "charts.md" } as const;
 
+/** What parts a row's cells in its line. */
+const BAR = /(?<!\\)\|/u;
+
 /** What a program gives as an edit, which may come from no typed language. */
 type Loose = Readonly<Record<string, unknown>>;
 const isText = (x: unknown): x is string => typeof x === "string";
@@ -115,6 +119,7 @@ const isText = (x: unknown): x is string => typeof x === "string";
 class Plan {
   readonly #model: WorkbookModel;
   readonly #now: InMemory;
+  readonly #reader: Reader;
   #byName: ReadonlyMap<string, Laid> | null = null;
   #bySheet: ReadonlyMap<string, Laid> | null = null;
   readonly #files = new Map<string, FileEdits>();
@@ -126,8 +131,9 @@ class Plan {
   readonly beside: SheetEdit[] = [];
   #edit = 0;
 
-  constructor(now: InMemory, edits: Numbered) {
+  constructor(now: InMemory, edits: Numbered, reader: Reader) {
     this.#now = now;
+    this.#reader = reader;
     this.#model = now.book.model;
     for (const [, e] of edits) {
       const { renameSheet, to, addSheet } = e as Loose;
@@ -139,20 +145,64 @@ class Plan {
   read(edit: number, given: BookEdit): void {
     this.#edit = edit;
     const e = given as Loose;
-    if (isText(e["line"]) && isText(e["text"])) this.#line(e["line"], e["text"]);
-    else if (isText(e["after"]) && isText(e["text"])) this.#after(e["after"], e["text"]);
-    else if (isText(e["into"]) && isText(e["text"])) this.#into(e["into"], e["text"], e["part"]);
+    if (isText(e["line"]) && isText(e["text"])) this.#line(e["line"], this.#there(e["text"], this.#laidLine(e["line"])?.text));
+    else if (isText(e["after"]) && isText(e["text"])) this.#after(e["after"], this.#there(e["text"]));
+    else if (isText(e["into"]) && isText(e["text"])) this.#into(e["into"], (e["part"] ?? "cells") === "cells" ? this.#there(e["text"]) : e["text"], e["part"]);
     else if (isText(e["remove"])) this.#remove(e["remove"]);
     else if (Array.isArray(e["rows"]) && isText(e["into"])) this.#rowsInto(e["rows"] as BookRow[], e["into"]);
     else if (Array.isArray(e["rows"]) && isText(e["after"])) this.#rowsAfter(e["rows"] as BookRow[], e["after"]);
     else if (isText(e["cell"]) && "value" in e) this.#cell(e["cell"], valueGiven(e["value"], e["cell"]));
+    else if (isText(e["cell"]) && isText(e["typed"])) this.#cell(e["cell"], this.#typed(e["typed"], e["cell"]));
     else if (isText(e["cell"]) && isText(e["formula"])) this.#cell(e["cell"], formulaGiven(e["formula"]));
     else if (isText(e["cell"]) && (isText(e["comment"]) || e["comment"] === null)) this.#comment(e["cell"], e["comment"]);
     else if (isText(e["cells"]) && Array.isArray(e["values"])) this.#values(e["cells"], e["values"]);
     else if (isText(e["cells"]) && isText(e["formula"])) this.#fill(e["cells"], formulaGiven(e["formula"]));
     else if (isText(e["addSheet"])) this.#addSheet(e["addSheet"], e);
     else if (isText(e["renameSheet"]) && isText(e["to"])) this.#renameSheet(e["renameSheet"], e["to"]);
-    else throw new Unread("edit_unread", "An edit is one of { line, text }, { after, text }, { into, text }, { remove }, { cell, value }, { cell, formula }, { cell, comment }, { cells, values }, { cells, formula }, { rows, into }, { rows, after }, { addSheet } and { renameSheet, to }.");
+    else throw new Unread("edit_unread", "An edit is one of { line, text }, { after, text }, { into, text }, { remove }, { cell, value }, { cell, typed }, { cell, formula }, { cell, comment }, { cells, values }, { cells, formula }, { rows, into }, { rows, after }, { addSheet } and { renameSheet, to }.");
+  }
+
+  /** What a person typed, as a value. */
+  #typed(words: string, at: string): ValueInput {
+    const { region, year } = this.#reader;
+    const t = asTyped(words, region, year);
+    if ("text" in t) return { text: t.text };
+    if ("not" in t)
+      throw t.not === "formula"
+        ? new Unread("typed_formula", `"${words}" for ${at} is a formula: give it as { cell: "${at}", formula }, with the functions' English names and commas between what they take.`)
+        : new Unread("typed_unsettled", `How Excel reads "${words}" in that country is not settled here: give ${at} its value, as { cell: "${at}", value: 12.5 } or { cell: "${at}", value: { date: "2027-04-03" } }.`);
+    const read = typedPlain(t.words);
+    if (t.words === "") return null;
+    if (read.kind === "problem") throw new Unread("typed_unsettled", `"${words}" for ${at} is no value a workbook holds.`);
+    return read.kind === "text" ? { text: words } : read.value;
+  }
+
+  /** A line's text with the words of another country in it as ao writes them; `was`: the line as `read` gave it. */
+  #there(text: string, was?: string): string {
+    const { region, year } = this.#reader;
+    if (region === null) return text;
+    const there = (words: string, had: string | undefined): string => {
+      if (words.trim() === (had ?? "").trim()) return words;
+      const own = lineWords(words, region, year);
+      if (own === null)
+        throw new Unread("value_ambiguous", `"${words.trim()}" is one value as \`read\` writes it and another as it is typed in the country given: write { cell, value } for what a program has, or { cell, typed } for what a person typed.`);
+      return own === words ? words : words.replace(words.trim(), () => own);
+    };
+    const [before, rowBefore] = [was?.split("\n") ?? [], (was ?? "").split(BAR)];
+    return text
+      .split("\n")
+      .map((line, k) => {
+        const row = /^(\s*(?:\+|\d+)\s*)\|/u.exec(line);
+        if (row !== null) {
+          const [head = "", ...cells] = line.split(BAR);
+          const same = head.trim() === rowBefore[0]?.trim();
+          return [head, ...cells.map((c, i) => there(c, same ? rowBefore[i + 1] : undefined))].join("|");
+        }
+        const cell = /^(\s*[A-Za-z]{1,3}\d{1,7}(?::[A-Za-z]{1,3}\d{1,7})?:)(.*)$/su.exec(line);
+        const old = /^\s*[A-Za-z]{1,3}\d{1,7}(?::[A-Za-z]{1,3}\d{1,7})?:(.*)$/su.exec(before[k] ?? "")?.[1];
+        return cell === null ? line : `${cell[1] ?? ""}${there(cell[2] ?? "", old)}`;
+      })
+      .join("\n");
   }
 
   /** The files with the edits made. */
@@ -598,8 +648,8 @@ function formulaGiven(text: string): string {
 }
 
 /** The edits as a save reads them. One that cannot be read is refused, and the others are planned without it. */
-export function planned(now: InMemory, edits: Numbered): Planned {
-  const plan = new Plan(now, edits);
+export function planned(now: InMemory, edits: Numbered, reader: Reader): Planned {
+  const plan = new Plan(now, edits, reader);
   const refused: Refusal[] = [];
   for (const [k, e] of edits)
     try {

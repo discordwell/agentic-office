@@ -231,6 +231,12 @@ export interface DocPolicy {
    */
   readonly onlyAskedLayout?: boolean;
   /**
+   * Whose Excel a workbook's formulas are worked out for: the country, as "DE", by whose habits it reads and writes
+   * numbers and days in words, and the day and time there as a serial, for TODAY and NOW. Left out, that of the United
+   * States, by the engine's own clock.
+   */
+  readonly excelOf?: { readonly country: string | null; readonly now: number | null };
+  /**
    * A deletion takes a block content control whole and a section break on a line of its own. Absent: false, and both
    * are refused as kept as is. The agentic office's folder gives true: its lines show them to delete.
    */

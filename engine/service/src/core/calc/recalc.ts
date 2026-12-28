@@ -19,6 +19,7 @@ import { addressOf, recalcFacts, type Decided, type ValueDecision } from "./fact
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
 import { partOfBook } from "./part-of-book.ts";
 import { evaluateBook } from "./readings.ts";
+import type { Whose } from "./region.ts";
 import { calcFlagEdit, valueEdits } from "./splice.ts";
 import { membersOf, type TrustAsk } from "./trust.ts";
 
@@ -40,9 +41,13 @@ export interface BatchInput {
   /** The person's file set fullCalcOnLoad: the writer never clears it. */
   readonly baseFlag: boolean;
   readonly calculator: Calculator;
+  /** Whose Excel the formulas are worked out for; that of the United States where it is left out. */
+  readonly whose?: Whose;
   readonly deadlineMs: number;
   /** The tool host's date, "2026-11-21": the receipt names it beside a value computed from TODAY or NOW. */
   readonly today: string;
+  /** Whether a cell that is not worked out here keeps the value it has, for a reader; a save leaves it with none. */
+  readonly keeps?: boolean;
   readonly placeOf?: (at: CellAt) => { label: string | null; header: string | null };
 }
 export interface BatchRecalc {
@@ -269,10 +274,12 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
     input.doc,
     part.model,
     Math.max(1, Math.round(input.deadlineMs - (performance.now() - started))),
+    input.whose,
   );
   const engine = `${input.calculator.engine.name} ${input.calculator.engine.version}`;
   if (!outcome.ok) {
     const blanked: Decided[] = [];
+    if (input.keeps === true) return { edits: [], facts: { ran: false, why: outcome.why, detail: outcome.detail, blanked: 0 }, recalculated: [], fullCalcOnLoad: input.baseFlag, outcome };
     for (const at of affected) {
       const c = sheetOf(input.model, at.sheet)?.cells.get(at.row, at.col);
       const member =
@@ -309,7 +316,7 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
   const x: Context = {
     input,
     trustAt,
-    book: bookFacts(input.model),
+    book: bookFacts(input.model, input.whose),
     outcome,
     circular: new Set(outcome.circular),
     own,
@@ -317,7 +324,7 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
   };
   const out = decideAll(x, affected);
   spread(x, graph, affected, part.beside, out);
-  const decided = [...out.values()];
+  const decided = [...out.values()].filter((d) => input.keeps !== true || d.decision.kind === "write");
   const writes = decided.map((d) => ({
     cell: d.cell,
     value: d.decision.kind === "write" ? d.decision.value : null,

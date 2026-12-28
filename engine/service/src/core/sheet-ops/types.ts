@@ -1,6 +1,6 @@
 // The shapes the cell and sheet operations take and return, shared by apply.ts and settle.ts.
 import type { Calculator, OpenDocument } from "@agentic-office/contracts";
-import type { TrustAsk } from "../calc/index.ts";
+import type { TrustAsk, Whose } from "../calc/index.ts";
 import type {
   CellAt,
   DraftRev,
@@ -31,6 +31,8 @@ export interface SheetOpsContext {
   readonly actor: ToolActor;
   readonly firstOp: OpId;
   readonly calculator: Calculator;
+  /** Whose Excel the formulas are worked out for; that of the United States where it is left out. */
+  readonly whose?: Whose;
   readonly deadlineMs: number;
   /** The tool host's date, "2026-11-23". */
   readonly today: string;

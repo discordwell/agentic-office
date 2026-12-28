@@ -11,12 +11,11 @@ import { addressOf } from "./address.ts";
 import { changesOf } from "./changes.ts";
 import { bookIn } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
+import { isReader, readerOf } from "./reader.ts";
 import { refusalSaid, sentence } from "./said.ts";
-import { CheckFailed, inMemory, openTurn, type InMemory, type Writing } from "./session.ts";
+import { CheckFailed, inMemory, LIMIT_MS, openTurn, type InMemory, type Writing } from "./session.ts";
 import type { BookChange, BookChanged, BookEdit, BookMoved } from "./types.ts";
 
-/** The formulas' time where the caller sets none. */
-const LIMIT_MS = 20_000;
 /** A save here is cut short by nothing: only its formulas have a limit. */
 const NO_LIMIT = { seconds: Number.POSITIVE_INFINITY, left: () => Number.POSITIVE_INFINITY };
 
@@ -33,10 +32,12 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
   const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
   const { author, allOrNothing = true, onlyAsked = true, now = new Date(), tracked, limitMs = LIMIT_MS } = options;
+  const reader = readerOf({ ...options, now });
+  if (!isReader(reader)) return { ok: false, refused: [reader] };
   const opened = bookIn(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const end = performance.now() + limitMs;
-  const writing: Writing = { author, now, onlyAsked, limitMs, left: () => Math.max(0, Math.floor(end - performance.now())) };
+  const writing: Writing = { author, now, reader, onlyAsked, limitMs, left: () => Math.max(0, Math.floor(end - performance.now())) };
   const given: Given = { at: inMemory(opened.file, opened.book), writing };
   const refused: Refusal[] = [];
   // The edits that can be made are made without the others, from the file as it was given: no edit is half done.
@@ -74,7 +75,7 @@ interface Given {
 /** The edits written in a save of their own; or why nothing of them stands, with none named where a check of the file failed. */
 async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   const { at: now, writing } = given;
-  const plan = planned(now, edits);
+  const plan = planned(now, edits, writing.reader);
   if (plan.refused.length > 0) return { ok: false, refused: plan.refused };
   const files = (at: InMemory, changed: ReadonlyMap<string, string>): Files => ({
     changed: [...changed].flatMap(([path, text]) => (at.layout.files.get(path)?.text === text ? [] : [path])),
@@ -108,6 +109,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     after: saved.end,
     written,
     editOf: (e) => plan.editOf(e.from),
+    habits: writing.reader.habits,
     empty: emptyIn(saved, writing.limitMs),
   });
   const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...looksLost(now, changes)];

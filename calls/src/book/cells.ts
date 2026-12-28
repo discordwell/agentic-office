@@ -1,6 +1,6 @@
 // A workbook's cells as data: what each holds, what a reader sees in it, its formula and its comments.
 import { shownText, valueOf } from "@agentic-office/service/core/regions";
-import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
+import { AMERICAN_HABITS, formatKind, type CellModel, type Habits, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { cellSaid } from "./address.ts";
 import type { BookCell, BookComment, CellValue } from "./types.ts";
 
@@ -51,14 +51,14 @@ export function commentsOn(sheet: SheetModel): ReadonlyMap<string, readonly Book
 }
 
 /** One cell's data. A cell the file does not hold is an empty one. */
-export function cellOf(model: WorkbookModel, sheet: SheetModel, row: number, col: number, comments: ReturnType<typeof commentsOn>): BookCell {
+export function cellOf(model: WorkbookModel, sheet: SheetModel, row: number, col: number, comments: ReturnType<typeof commentsOn>, habits: Habits = AMERICAN_HABITS): BookCell {
   const c = sheet.cells.get(row, col);
   const cell = cellSaid(row, col);
   return {
     sheet: sheet.name,
     cell,
     value: valueIn(c, model),
-    shown: c === undefined ? "" : shownText(c, model).shown,
+    shown: c === undefined ? "" : shownText(c, model, habits).shown,
     formula: c?.input.kind === "formula" ? c.input.text : null,
     comments: comments.get(cell) ?? NONE,
   };

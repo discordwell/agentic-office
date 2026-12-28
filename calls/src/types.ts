@@ -378,6 +378,15 @@ export interface ReadOptions {
   readonly page?: number;
   /** Only the lines whose text holds these words, in small or capital letters. */
   readonly find?: string;
+  /** The country, as "DE", as whose Excel shows a workbook's cells in `shown`. Left out, as in the United States. */
+  readonly country?: string;
+  /**
+   * Of a workbook: the cells that count by TODAY and NOW, and what reads them, worked out for this moment. Left out,
+   * each has the value the file stores for it.
+   */
+  readonly now?: Date;
+  /** Where `now` is read off a clock, as "Europe/Berlin". Left out, where this program runs. */
+  readonly timeZone?: string;
 }
 
 export interface ChangeOptions {
@@ -391,11 +400,13 @@ export interface ChangeOptions {
   readonly breakSignature?: boolean;
   /** False: what ao does for an agent beside its edits is done too, such as keeping a caption with its table. */
   readonly onlyAsked?: boolean;
-  /** The date they carry; now where it is left out. */
+  /** The date they carry, and the day by which a workbook's formulas count TODAY; now where it is left out. */
   readonly now?: Date;
+  /** Where `now` is read off a clock, as "Europe/Berlin". Left out, where this program runs. */
+  readonly timeZone?: string;
   /**
-   * The country, as "DE", by whose habits a workbook reads words: "03.04.2027" and "1.234,50" in a line, and in what a
-   * formula makes of them. Left out, they are read as in the United States.
+   * The country, as "DE", by whose habits a workbook reads words, "03.04.2027" and "1.234,50", in a line, in `typed`
+   * and in what a formula makes of them, and shows its cells. Left out, as in the United States.
    */
   readonly country?: string;
   /** The most milliseconds a workbook's formulas may take; those not reached by then are `empty`. */

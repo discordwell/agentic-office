@@ -12,10 +12,11 @@ import {
 } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
-import { formulaCells, keyOf } from "./cells.ts";
+import { formulaCells, keyOf, sheetOf } from "./cells.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
 import { partOfBook } from "./part-of-book.ts";
 import { evaluateBook, stores, type BookEvaluation } from "./readings.ts";
+import { AMERICAN, type Whose } from "./region.ts";
 import { LEFT } from "./rewriting.ts";
 
 export interface TrustCheck {
@@ -73,10 +74,11 @@ function trustOfCell(
 export function trustMap(
   model: WorkbookModel,
   worked: Pick<BookEvaluation, "outcome" | "left" | "crumbed">,
+  whose: Whose = AMERICAN,
 ): TrustMap {
   const out = new Map<string, Trust>();
   const { outcome } = worked;
-  const book = bookFacts(model);
+  const book = bookFacts(model, whose);
   const circular = new Set(outcome.ok ? outcome.circular : []);
   for (const c of formulaCells(model)) {
     out.set(keyOf(c.at), outcome.ok ? trustOfCell(c, book, outcome, worked, circular) : "not_checked");
@@ -112,13 +114,22 @@ export type TrustAsk = (cells: readonly CellAt[]) => Promise<(at: CellAt) => Tru
  * The trust of the formulas of `model` that are asked for, each worked out once, from the values the file stores for
  * the cells it reads.
  */
-export function trustWhenAsked(doc: OpenDocument, model: WorkbookModel, calculator: Calculator, deadlineMs: () => number): TrustAsk {
+export function trustWhenAsked(doc: OpenDocument, model: WorkbookModel, calculator: Calculator, deadlineMs: () => number, whose: Whose = AMERICAN): TrustAsk {
   const known = new Map<string, Trust>();
+  const book = bookFacts(model, whose);
   return async (cells) => {
-    const fresh = cells.filter((at) => !known.has(keyOf(at)));
+    const asked = cells.filter((at) => !known.has(keyOf(at)));
+    // One that counts by the day has another value than the file's on another one: what reads it is held to the file's.
+    const fresh = asked.filter((at) => {
+      const c = sheetOf(model, at.sheet)?.cells.get(at.row, at.col);
+      const facts = c === undefined ? null : formulaFacts(c, book);
+      if (facts === null || !facts.environment || facts.external || facts.lacks !== null || facts.risky !== null) return true;
+      known.set(keyOf(at), "volatile_env");
+      return false;
+    });
     if (fresh.length > 0) {
       const part = partOfBook(model, fresh).model;
-      for (const [key, t] of trustMap(part, await evaluateBook(calculator, doc, part, deadlineMs()))) if (!known.has(key)) known.set(key, t);
+      for (const [key, t] of trustMap(part, await evaluateBook(calculator, doc, part, deadlineMs(), whose), whose)) if (!known.has(key)) known.set(key, t);
     }
     return (at) => known.get(keyOf(at));
   };
@@ -130,10 +141,11 @@ export async function checkAtOpen(
   model: WorkbookModel,
   calculator: Calculator,
   deadlineMs: number = CALC_DEADLINES.openMs,
+  whose: Whose = AMERICAN,
 ): Promise<TrustCheck> {
-  const worked = await evaluateBook(calculator, doc, model, deadlineMs);
+  const worked = await evaluateBook(calculator, doc, model, deadlineMs, whose);
   const { outcome } = worked;
-  const trust = trustMap(model, worked);
+  const trust = trustMap(model, worked, whose);
   return {
     trust,
     engine: `${calculator.engine.name} ${calculator.engine.version}`,

@@ -75,6 +75,7 @@ export async function settle(
     trusted: ctx.trusted,
     baseFlag: ctx.baseFlag,
     calculator: ctx.calculator,
+    ...(ctx.whose === undefined ? {} : { whose: ctx.whose }),
     deadlineMs: ctx.deadlineMs,
     today: ctx.today,
     placeOf: (at) => placeOf(after.model, at),
