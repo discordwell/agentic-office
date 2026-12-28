@@ -9,6 +9,7 @@ import type { Noted } from "./change.ts";
 import { BULLET } from "./diff-paras.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
 import { copiesWhole } from "./kinds.ts";
+import { fileOfEach } from "./slides-now.ts";
 
 /** The cells a row line's cells were copied from, by `cellsKey`: one a cell, null for one typed with no anchor. */
 export type CopiedCells = ReadonlyMap<string, readonly (string | null)[]>;
@@ -74,12 +75,11 @@ interface Home {
 /** The slide files whose lines are their slide's: not a new slide's, a second file of a slide or one refused whole. */
 export function ownFiles(base: DeckBase, files: ReadonlyMap<string, string>, refused: ReadonlySet<string>): Map<string, SlideDoc> {
   const out = new Map<string, SlideDoc>();
-  const heads = new Set<string>();
+  const own = fileOfEach(base, files);
   for (const file of [...files.keys()].filter((f) => f.startsWith("slides/") && !refused.has(f)).sort()) {
     const doc = parseSlide(files.get(file) ?? "", knownOf(base), base.layouts);
     const slide = doc.head?.anchor ?? null;
-    if (slide === null || heads.has(slide) || !base.slides.some((s) => s.anchor === slide)) continue;
-    heads.add(slide);
+    if (slide === null || own.get(slide) !== file) continue;
     out.set(file, doc);
   }
   return out;

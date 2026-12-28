@@ -13,6 +13,8 @@ export type DeckTool = Parameters<DeckSession["write"]>[0];
 export interface DeckTurn {
   readonly s: DeckSession;
   readonly render: CallRenderer;
+  /** Nothing is done to suit what the lines ask (DocPolicy.onlyAsked). */
+  readonly onlyAsked?: true;
   /** A new call's id in this turn. */
   call(): CallId;
   /** The version of the file as it stands, before the turn is closed or after, and its bytes. */

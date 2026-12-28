@@ -298,7 +298,7 @@ export async function sendAll(
   draft: number,
   holds: Holds,
 ): Promise<Sent> {
-  const rows = await beforeRows(t, changes);
+  const rows = t.onlyAsked === true ? new Map() : await beforeRows(t, changes);
   const st = await sendChanges(t, changes.filter((c) => c.stack === undefined), deleted, draft, holds);
   await roomUnder(t, st, rows);
   const restacks: Change[] = [];

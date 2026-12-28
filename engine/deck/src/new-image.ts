@@ -31,6 +31,8 @@ export const fileInName = (p: PieceNode): string | null => {
 };
 
 export interface ImageCtx {
+  /** The picture keeps its frame and the words it says, whatever its new image is (DocPolicy.onlyAsked). */
+  readonly onlyAsked: boolean;
   readonly slide: string;
   readonly sources: readonly Source[];
 }
@@ -68,12 +70,12 @@ function renamed(base: PieceNode, now: PieceNode, file: string): string | null {
  */
 export function newImage(
   at: At,
-  on: { readonly anchor: string; readonly expect: string; readonly slide: string; readonly size: SlideSize | null },
+  on: { readonly anchor: string; readonly expect: string; readonly slide: string; readonly size: SlideSize | null; readonly onlyAsked: boolean },
   asked: ImageAsked,
   base: PieceNode,
   now: PieceNode,
 ): Change {
-  const { anchor, expect, slide, size } = on;
+  const { anchor, expect, slide, size, onlyAsked } = on;
   const was = base.alt?.text ?? "";
   const typed = now.alt?.text ?? "";
   const its = "of" in asked && typed === was ? (asked.of.piece.alt?.text ?? "") : "";
@@ -90,10 +92,10 @@ export function newImage(
     {
       ...{ anchor, expect, ...image },
       ...(name === null ? {} : { name }),
-      ...{ fit: small(base, size, "of" in asked ? (pictureNamed(asked.of.piece) ?? "") : asked.image) ? "fit" : "fill", ...cropOfNew(base, now), alt: is === was && was !== "" ? "keep" : plainOf(is) },
+      ...{ fit: !onlyAsked && small(base, size, "of" in asked ? (pictureNamed(asked.of.piece) ?? "") : asked.image) ? "fit" : "fill", ...cropOfNew(base, now), alt: is === was && (was !== "" || onlyAsked) ? "keep" : plainOf(is) },
     },
     [anchor],
     slide,
   );
-  return is !== was || was === "" ? made : { ...made, then: `its alt text still says ${q(was)}: write what this image shows` };
+  return is !== was || was === "" || onlyAsked ? made : { ...made, then: `its alt text still says ${q(was)}: write what this image shows` };
 }

@@ -44,6 +44,7 @@ import { openDeckTurn } from "./engine.ts";
 import { DeckUnreadable } from "@agentic-office/deck/turn";
 import { isEditable, type Layout } from "@agentic-office/deck/folder";
 import { folderNow, laidOutNow, readBase, unsavedOf, writeGuide, writeLayout } from "./on-disk.ts";
+import { laidFrom } from "@agentic-office/deck/laid-out";
 import { PASSES, savePass, type Before, type DeckPlace } from "@agentic-office/deck/pass";
 import { deckOpened } from "./lines.ts";
 import { keepOpened, oversAtOpen, ownAtOpen, standingIn } from "./faults.ts";
@@ -313,6 +314,7 @@ function diskPlace(p: Paths, host: HostRecord, ports: Ports, joins: Undo | null)
     own: ownAtOpen(p),
     overs: oversAtOpen(p),
     ...(host.guide === undefined ? {} : { guide: host.guide }),
+    layOut: laidFrom,
     open: () => openDeckTurn(p, { ...host, turns: readHost(p)?.turns ?? host.turns }, ports),
     there: (name) => fileNamed(foldersOf(p), name) !== null,
     undo: () => undo,

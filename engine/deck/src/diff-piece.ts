@@ -148,7 +148,7 @@ function ownWords(
     return put === null ? [] : [put];
   }
   const image = imageAsked(c, base, now);
-  if (image !== null) return [newImage(at, { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide, size: c.size }, image, base, now)];
+  if (image !== null) return [newImage(at, { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide, size: c.size, onlyAsked: c.onlyAsked }, image, base, now)];
   if (now.text === null || (was === now.text && lead?.bulleted !== true)) return [];
   // A piece whose words are on lines under it, or that holds none, takes no words after its line's `: `.
   if (was === null) {

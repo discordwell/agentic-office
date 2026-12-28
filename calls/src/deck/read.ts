@@ -26,7 +26,7 @@ export function openedDeck(file: Uint8Array): { readonly refused: Refusal | null
 }
 
 /** A line as a caller has it, without where the folder has it. */
-const lineOf = ({ file: _file, at: _at, lead: _lead, ...line }: Laid): DeckLine => line;
+const lineOf = ({ file: _file, at: _at, pad: _pad, brace: _brace, mark: _mark, ...line }: Laid): DeckLine => line;
 
 /** Null for a file that is no deck. */
 export async function readDeckFile(file: Uint8Array, { part, slide, find }: ReadOptions): Promise<DeckReading | Refused | null> {

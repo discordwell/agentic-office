@@ -252,6 +252,11 @@ export interface DocPolicy {
    */
   readonly everyLook?: boolean;
   /**
+   * A deck's write does what its ops ask and nothing beside: no row, column, box, caption, empty place or text scale
+   * that no op names changes to suit it. Absent: they do, as an agent that sees no slide would have to ask for each.
+   */
+  readonly onlyAsked?: true;
+  /**
    * The name a Word file's new comments and replies carry, its tracked changes carrying the actor's. Absent: the
    * actor's too. The agentic office's folder gives Word's own for nobody while no person is named.
    */

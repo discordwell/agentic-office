@@ -348,16 +348,16 @@ function rowHeld(s: Sides, table: PieceNode, row: PieceNode["rows"][number]): Fo
     row.cells.find((x) => x.anchor !== null && !(s.carried ?? []).includes(x.anchor))?.anchor ??
     null;
   const rows = tables.flatMap((t) => t.rows);
-  if (first === null) {
-    const fresh = rows.filter((r) => r.cells.every((c) => isNew(s, c.anchor) || c.anchor === null));
-    const hit = fresh.find((r) => sameRow(s, row, r).holds);
-    return hit === undefined ? not(null) : sameRow(s, row, hit);
-  }
   // A cell's words are their own change: the cells beside it may be refused.
   const cell = row.cells.find((x) => x.anchor !== null && x.anchor === s.target);
   if (cell !== undefined) {
     const now = rows.flatMap((r) => r.cells).find((x) => x.anchor === cell.anchor)?.text;
     return words(cell.text, now, s.unmarked, cell.anchor);
+  }
+  if (first === null) {
+    const fresh = rows.filter((r) => r.cells.every((c) => isNew(s, c.anchor) || c.anchor === null));
+    const hit = fresh.find((r) => sameRow(s, row, r).holds);
+    return hit === undefined ? not(null) : sameRow(s, row, hit);
   }
   const match = rows.find((r) => r.cells.some((x) => x.anchor === first));
   return match === undefined ? not(null) : sameRow(s, row, match);

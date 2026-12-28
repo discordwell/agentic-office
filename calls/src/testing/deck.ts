@@ -1,5 +1,5 @@
 // Small decks for the tests of read and change, written by the bench's generator, and a slide's XML read back.
-import { DEFAULT_LIMITS, openPackage, packageParts, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, openPackage, packageParts, partBytes, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { box, writePptx, type GDeck, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
 
@@ -36,6 +36,13 @@ export const content = (paras: readonly (string | readonly GRun[])[], look: Look
         : { runs: p },
     ),
   },
+});
+/** The content placeholder whose words are drawn at `scale` percent, as PowerPoint shrinks them to fit. */
+export const shrunk = (lines: readonly string[], scale: number): GPiece => ({
+  kind: "shape",
+  name: "Content 2",
+  ph: { type: "body", idx: 1 },
+  body: { paras: lines.map((text) => ({ runs: [{ text }] })), autofit: "shrink", fontScale: scale },
 });
 export const textBox = (name: string, y: number, text: string, look: Look = {}): GPiece => ({
   kind: "shape",
@@ -86,6 +93,14 @@ export function withPart(file: Uint8Array, name: string, edit: (xml: string) => 
   const made = replaceParts(opened.doc, [{ part: name as PartName, text: next }]);
   if (!made.ok) throw new Error(made.refusal.detail);
   return savePackage(made.doc);
+}
+
+/** The bytes of a part of a deck's file. */
+export function bytesOf(file: Uint8Array, name: string): Uint8Array {
+  const opened = openPackage(file, DEFAULT_LIMITS, ["presentation"]);
+  const read = opened.ok ? partBytes(opened.doc, name) : undefined;
+  if (read?.ok !== true) throw new Error(`no part ${name}`);
+  return read.bytes;
 }
 
 /** The parts of a deck's file by name, "/ppt/slides/slide1.xml": XML as its text, another part as its size. */

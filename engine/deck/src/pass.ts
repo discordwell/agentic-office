@@ -11,9 +11,9 @@ import { copiedOnto, nextOf, NO_COPIES, type Next } from "./copies.ts";
 import { copyLines } from "./copy-lines.ts";
 import { cutLater } from "./cut-later.ts";
 import { folderDiff, type FolderDiff } from "./diff-deck.ts";
-import type { DeckBase } from "./folder.ts";
+import type { DeckBase, Layout } from "./folder.ts";
 import { keptFiles } from "./kept-files.ts";
-import { laidFrom, type LaidOn } from "./laid-out.ts";
+import type { LaidOn } from "./laid-out.ts";
 import { laterLines } from "./later-lines.ts";
 import { beforeOf } from "./lone-words.ts";
 import { withMadeDrawings } from "./made-drawing.ts";
@@ -24,6 +24,7 @@ import { passOutcome, type Outcome } from "./outcome.ts";
 import { cutFrom } from "./repeats.ts";
 import type { Sent } from "./send.ts";
 import { slidesApart } from "./slides-apart.ts";
+import { withNames } from "./slides-now.ts";
 import { withStays } from "./stays.ts";
 import { touchedOf } from "./touched.ts";
 import type { DeckTurn } from "./turn.ts";
@@ -38,10 +39,14 @@ export const PASSES = 3;
 export interface DeckPlace extends Pick<LaidOn, "own" | "guide"> {
   /** A turn on the file as it stands. */
   open(): DeckTurn;
+  /** The folder laid out from the file as it stands, by a turn that ends with it: with an agent's advice (laidFrom), or without (laidAsFiled). */
+  layOut(t: DeckTurn, on: LaidOn): Promise<Layout>;
   /** A pass wrote the file, which is at `after` now. */
   wrote(after: VersionId): void;
   /** The file put back to its bytes at `before`, as if the pass had not been. */
   putBack(before: VersionId): Promise<void>;
+  /** Nothing is done to suit what the lines ask. */
+  readonly onlyAsked?: true;
   /** How far past its box each piece's words ran at the first layout. */
   readonly overs: OversAtOpen;
   /** Whether a line that names a file by this name finds one. */
@@ -94,8 +99,9 @@ export async function savePass(
   const only = prev?.again.files ?? null; // a pass before this wrote or refused every other line
   const apart = prev === null ? slidesApart(given, base) : { files: given, noted: [] };
   const cut = prev?.cut ?? cutFrom(base, apart.files);
-  const { mine, noted, refused, whole, copied: cells, pieces } = asRead(base, apart.files, only, cut, place.there);
-  const diff = folderDiff(base, mine, refused, cells, only !== null, pieces, prev?.again.slides);
+  const named = withNames(base, apart.files);
+  const { mine, noted, refused, whole, copied: cells, pieces } = asRead(named, apart.files, only, cut, place.there);
+  const diff = folderDiff(base, mine, refused, cells, only !== null, pieces, prev?.again.slides, place.onlyAsked);
   const holds = heldBy(diff.problems);
   const t = place.open();
   const before = t.version();
@@ -121,7 +127,7 @@ export async function savePass(
     before,
     wrote: (after) => place.wrote(after),
     putBack: () => place.putBack(before),
-    layOut: (keep) => laidFrom(place.open(), { ...on, keep }),
+    layOut: (keep) => place.layOut(place.open(), { ...on, keep }),
     // A deletion that waits for a line left out is held with it.
     again: (without, late) =>
       writes(

@@ -143,6 +143,7 @@ export function folderDiff(
   later = false,
   pieces: CopiedPieces = new Map(),
   copies?: ReadonlySet<string>,
+  onlyAsked = false,
 ): FolderDiff {
   const problems: Problem[] = [];
   const known = knownOf(base, files.get("deck.md"));
@@ -152,7 +153,7 @@ export function folderDiff(
         [s.file, { slide: s.anchor, doc: parseSlide(base.files[s.file] ?? "", known) }] as const,
     ),
   );
-  const read = slidesNow(base, files, refused, problems, copies);
+  const read = slidesNow(base, files, refused, problems, copies, onlyAsked);
   problems.push(...rowsUnread(base, files));
   // A refused file of no slide's makes none; what stands on it still stands.
   const now = read.filter((x) => x.slide !== null || !x.refused);
@@ -254,7 +255,8 @@ export function folderDiff(
       cells,
       cellsNow,
       copied,
-      coded,
+      coded: onlyAsked ? [] : coded,
+      onlyAsked,
       ...{ piecesNow, typed: new Set(typed.flatMap(([, as]) => as)) },
       onNew,
       homes,

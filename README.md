@@ -242,7 +242,7 @@ beside its edits, such as keeping a caption on the page of its table. A file of 
 
 ##### Decks
 
-`read` serves decks, but for the comments on them. `change` does not yet: it answers with the code `format_not_served`.
+Comments are not served yet: `read` gives none, and `change` refuses an edit of one.
 
 ```js
 const file = await readFile("harbour.pptx");

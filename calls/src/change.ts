@@ -3,6 +3,8 @@ import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { headerLinesPlaced, tracksChanges } from "@agentic-office/service/ao";
 import type { AnchorId, CallId } from "@agentic-office/types";
 import { changesOf } from "./changes.ts";
+import { changeDeckFile } from "./deck/change.ts";
+import type { DeckEdit } from "./deck/types.ts";
 import { contentsBrought } from "./contents.ts";
 import { PartNotRead } from "./door.ts";
 import { written, type Written } from "./edits.ts";
@@ -35,6 +37,8 @@ type Outcome =
 export async function change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused> {
   const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
+  const deck = await changeDeckFile(file, edits as readonly DeckEdit[], options);
+  if (deck !== null) return deck;
   const { author, allOrNothing = true, onlyAsked = true, now = new Date() } = options;
   const given = openedFile(file);
   if (!given.ok) return { ok: false, refused: [given.refused] };

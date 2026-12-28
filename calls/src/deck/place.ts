@@ -19,6 +19,7 @@ import {
   type DocSessionDeps,
   type SessionAttachments,
 } from "@agentic-office/contracts";
+import { laidAsFiled } from "@agentic-office/deck/laid-out";
 import type { DeckPlace } from "@agentic-office/deck/pass";
 import type { DeckTurn } from "@agentic-office/deck/turn";
 import type { FileId, VersionId } from "@agentic-office/files";
@@ -76,6 +77,8 @@ export interface PlaceOptions {
   /** Whose name what it writes carries where a deck names anybody, as on a comment. */
   readonly author?: string;
   readonly now?: Date;
+  /** Nothing is done beside the edits but what they make untrue. */
+  readonly onlyAsked?: boolean;
   /** The pictures the edits bring, by the names their lines give them. */
   readonly pictures?: ReadonlyMap<string, Uint8Array>;
 }
@@ -83,9 +86,10 @@ export interface PlaceOptions {
 /** `given`: copied, as a caller may write into its bytes while a call runs. */
 export function placeOf(
   given: Uint8Array,
-  { author = "", now = new Date(0), pictures = new Map() }: PlaceOptions = {},
+  { author = "", now = new Date(0), onlyAsked = true, pictures = new Map() }: PlaceOptions = {},
 ): MemoryPlace {
   const bytes = new Uint8Array(given);
+  const only = onlyAsked ? ({ onlyAsked: true } as const) : {};
   const clock: Clock = { now: () => now };
   const file = newId<"file">(clock, ENTROPY);
   const session = newId<"session">(clock, ENTROPY);
@@ -96,7 +100,7 @@ export function placeOf(
     sidecar: new SideStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() }, now),
     entropy: ENTROPY,
     clock,
-    policy: POLICY,
+    policy: { ...POLICY, ...only },
     limits: DEFAULT_LIMITS,
     regex: regexRunner,
     calculator: NO_CALCULATOR,
@@ -115,6 +119,7 @@ export function placeOf(
     return {
       s,
       render: RENDER,
+      ...only,
       call,
       version: () => door.now().version,
       bytes: () => door.now().bytes,
@@ -125,7 +130,9 @@ export function placeOf(
     };
   };
   return {
+    ...only,
     own: null,
+    layOut: (t, on) => laidAsFiled(t, on.keep),
     overs: new Map(),
     open,
     there: (name) => pictures.has(name),

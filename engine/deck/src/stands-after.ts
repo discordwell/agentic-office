@@ -28,8 +28,7 @@ export function placedAfter(c: Change, made: ReadonlyMap<string, string>): Chang
   if (c.stands === undefined) return c;
   const near = c.stands.above.find((file) => made.has(file));
   const after = (near === undefined ? undefined : made.get(near)) ?? c.stands.after;
-  // A copy goes right after its original where nothing stands above it.
-  return after === "start" && "duplicate" in c.op ? c : sentAs(c, { op: { ...c.op, after } });
+  return sentAs(c, { op: { ...c.op, after } });
 }
 
 /** Copies in the calls they go in: with no standing slide above it, one that goes after another waits for that one. */

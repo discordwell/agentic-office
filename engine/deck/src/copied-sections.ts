@@ -6,6 +6,7 @@ import { parseSlide } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
 import { sectionNamed } from "./sections-listed.ts";
+import { fileOfEach } from "./slides-now.ts";
 
 interface Headed {
   readonly file: string;
@@ -14,18 +15,17 @@ interface Headed {
   readonly brought: boolean;
 }
 
-/** Each slide's file in order, with the section its head line names; a second file of one slide is a copy of it. */
+/** Each slide's file in order, with the section its head line names. */
 function headsOf(base: DeckBase, files: ReadonlyMap<string, string>, refused: ReadonlySet<string>): Headed[] {
   const known = knownOf(base);
-  const seen = new Set<string>();
+  const own = fileOfEach(base, files);
   return [...files.keys()]
     .filter((f) => f.startsWith("slides/") && !refused.has(f))
     .sort()
     .map((file) => {
       const head = parseSlide((files.get(file) ?? "").split("\n")[0] ?? "", known, base.layouts).head;
       const [anchor, section] = [head?.anchor ?? null, head?.section ?? null];
-      const of = anchor !== null && seen.has(anchor) ? base.slides.find((s) => s.anchor === anchor) : undefined;
-      if (anchor !== null) seen.add(anchor);
+      const of = anchor !== null && (own.get(anchor) ?? file) !== file ? base.slides.find((s) => s.anchor === anchor) : undefined;
       return { file, section, brought: section !== null && section === of?.section };
     });
 }
