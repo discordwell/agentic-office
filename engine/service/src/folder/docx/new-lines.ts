@@ -4,6 +4,7 @@
 import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { copiesOf, madeIn, pageToken } from "./diff/copies.ts";
+import { tagOf } from "./diff/block.ts";
 import type { BlockLine } from "./diff/line.ts";
 import { newLinks } from "./diff/links.ts";
 import { newLookOps, readLooks } from "./diff/looks.ts";
@@ -40,7 +41,8 @@ export function typedLines(text: string, pages: number | null): TypedLines {
       ...(links.length === 0 ? {} : { links }),
       ...(fields.length === 0 ? {} : { fields }),
     });
-    formats.push(...newLookOps(e, j));
+    const style = tagOf(content.meta);
+    formats.push(...(style === null ? [] : [{ op: "set_style" as const, anchor: `@${j}` as AnchorId, style }]), ...newLookOps(e, j));
   }
   return { ok: true, blocks, formats };
 }

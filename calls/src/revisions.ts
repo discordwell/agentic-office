@@ -157,6 +157,10 @@ function ofTables(all: Map<Laid, number[]>, lines: readonly Laid[], stories: Rea
   }
 }
 
+/** The w:id of each revision of a section's page. */
+export const sectionRevisions = ({ doc }: Layout): ReadonlySet<number> =>
+  new Set([...storiesOf(doc).values()].flatMap((n) => n.name.flatMap((name, i) => (name === "w:sectPrChange" ? [Number(idAt(n, i))] : []))));
+
 /** Whether a line's markup is as it was. A table's own line has what stands before its rows. */
 export function sameMarkup(before: Layout, was: Laid, after: Layout, now: Laid): boolean {
   const markup = (doc: OpenDocument, l: Laid): string | null => {

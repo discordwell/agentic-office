@@ -35,7 +35,7 @@ import { refusal } from "./refused.ts";
 import { renderDraft, type Rendered } from "./render.ts";
 import { numbersMoved } from "./numbers-moved.ts";
 import { leftPointing } from "./pointing.ts";
-import { drawnAsCopies, keptLast, newNoteLines, replacedTables, sectionBlocks } from "./left-out.ts";
+import { breaksBeside, drawnAsCopies, keptLast, newNoteLines, replacedTables, sectionBlocks } from "./left-out.ts";
 import { keyOf } from "./key.ts";
 import { unasked } from "./unasked.ts";
 import {
@@ -195,6 +195,7 @@ async function readBack(
           ...drawnAsCopies(read, rendered.base, sectionBlocks(a.receipts)),
           ...newNoteLines(read, rendered.base),
           ...unshownIn(read.doc.base, a.receipts).map((u) => u.anchor),
+          ...breaksBeside(read, a.receipts),
         ]),
         decided: decided.texts,
         blame,

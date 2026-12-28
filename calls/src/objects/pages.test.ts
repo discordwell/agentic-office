@@ -56,6 +56,40 @@ test("a header for one section leaves those of the sections round it", async () 
   expect(twice.refused[0]?.said).toContain(line);
 });
 
+test("the headers and footers that one call asks for do not stand in each other's way, in any order", async () => {
+  const both = (await changed(PLAIN, [{ head: "header", text: "All" }, { head: "footer", text: "Foot" }])).file;
+  const first = [{ head: "header", pages: "first", text: "Cover" }, { head: "footer", pages: "first", text: "Cover foot" }] as const;
+  const r = await changed(both, first);
+  expect([await shown(r.file, "header", "first"), await shown(r.file, "footer", "first")]).toEqual([["Cover"], ["Cover foot"]]);
+  expect(r.changes.map((c) => [c.kind, c.edit])).toEqual([["added", 0], ["added", 1]]);
+  const each = [1, 2, 3].map((section): Edit => ({ head: "header", section, text: `Part ${section}` })).slice(1);
+  for (const edits of [each, each.toReversed()]) expect(await shown((await changed(THREE, edits)).file, "header")).toEqual(["Harbour rules", "Part 2", "Part 3"]);
+  expect((await refused(PLAIN, [first[0], first[0]])).refused.map((x) => [x.edit, x.code])).toEqual([[1, "head_named_twice"]]);
+});
+
+test("a first-page header of the file goes onto no later section that has its first page apart too", async () => {
+  const apart = ends.replace("</w:sectPr>", "<w:titlePg/></w:sectPr>");
+  const r = await changed(word(para(run("One.")) + ends + para(run("Two.")) + ends + para(run("Three.")) + apart + para(run("Four."))), [{ head: "header", pages: "first", text: "Cover" }]);
+  expect(await shown(r.file, "header", "first")).toEqual(["Cover", "", "", ""]);
+});
+
+test("read says where a first page is apart and blank, and a header for the other pages has a note of it", async () => {
+  const file = word(para(run("One.")) + ends.replace("</w:sectPr>", "<w:titlePg/></w:sectPr>") + para(run("Two.")));
+  const r = await changed(file, [{ head: "header", text: "Running" }]);
+  expect((await sections(r.file)).map((s) => s.heads.map((h) => [h.pages, h.lines.length]))).toEqual([[["all", 1], ["first", 0]], [["all", 1]]]);
+  expect(r.notes.map((n) => n.code)).toEqual(["page_blank"]);
+  const next = await changed(r.file, [{ head: "header", pages: "first", text: "Cover" }]);
+  expect(await shown(next.file, "header", "first")).toEqual(["Cover", "Running"]);
+});
+
+test("a header's line takes words alone, a look alone before them, and its place as read gives it", async () => {
+  const r = await changed(THREE, [{ head: "header", section: 2, text: "" }]);
+  const line = (await linesOf(r.file)).find((l) => l.text.startsWith("[section 2 · header]"))?.line ?? "";
+  for (const text of ["Part 2", "[section 2 · header] Part 2"]) expect(await shown((await changed(r.file, [{ line, text }])).file, "header")).toEqual(["Harbour rules", "Part 2", "Harbour rules"]);
+  expect((await changed(r.file, [{ line, text: "[centered] Part 2" }])).changes[0]?.now).toBe("[section 2 · header · centered] Part 2");
+  expect((await refused(PLAIN, [{ head: "header", text: "[Draft] of May" }])).refused.map((x) => x.code)).toEqual(["style_not_found"]);
+});
+
 test("a section's page changes alone, and the change says from what to what; tracked, it can be rejected", async () => {
   const page = { paper: "Letter", orientation: "landscape", margins: { left: 36 }, columns: 2 } as const;
   for (const section of [1, 3]) {
@@ -78,6 +112,39 @@ test("a new section starts at its line with its page, and a tracked one goes whe
   expect(r.changes.map((c) => [c.kind, c.edit])).toEqual([["added", 0], ["pages", 0]]);
   const back = await decided((await changed(PLAIN, edits, { tracked: true })).file, "reject");
   expect([(await linesOf(back)).map((l) => l.text), (await sections(back)).length]).toEqual([(await linesOf(PLAIN)).map((l) => l.text), 1]);
+});
+
+test("the page of the last section and words after its last line are two changes, each with its edit", async () => {
+  const edits = [{ section: 3, page: { columns: 2 } }, { after: await named(THREE, "Three."), text: "More." }];
+  for (const tracked of [false, true]) {
+    const r = await changed(THREE, edits, { tracked });
+    expect(r.changes.map((c) => [c.kind, c.now, c.edit, c.revisions.length > 0])).toEqual([["added", "More.", 1, tracked], ["pages", "More.", 0, tracked]]);
+    expect(r.notes).toEqual([]);
+  }
+  expect((await refused(THREE, [edits[0], edits[0]] as Edit[])).refused.map((x) => [x.edit, x.code])).toEqual([[1, "page_named_twice"]]);
+});
+
+test("how a section starts, and a new section after a cover, can be rejected one change at a time", async () => {
+  const start = await changed(THREE, [{ section: 3, page: { start: "continuous" } }], { tracked: true });
+  expect((await sections(await decided(start.file, "reject"))).map((s) => s.start)).toEqual(["nextPage", "nextPage", "nextPage"]);
+  const file = word(
+    para(run("Cover.")) + para(run("Annex.")) + para(run("Annex, on.")) + ends.replace("<w:sectPr>", '<w:sectPr><w:headerReference w:type="first" r:id="rIdHead"/>').replace("</w:sectPr>", "<w:titlePg/></w:sectPr>") + para(run("End.")),
+    { header: para(run("Harbour cover")) },
+  );
+  const r = await changed(file, [{ before: await named(file, "Annex."), section: { orientation: "landscape" } }], { tracked: true });
+  const ids = r.changes.flatMap((c) => (c.revisions.length > 0 ? [c.id] : []));
+  expect(ids).toHaveLength(2);
+  for (const order of [ids, ids.toReversed()]) {
+    let back = r.file;
+    for (const id of order) back = (await changed(back, [{ reject: id }])).file;
+    expect((await linesOf(back)).map((l) => l.text)).toEqual((await linesOf(file)).map((l) => l.text));
+  }
+});
+
+test("a page keeps the margin that no header may push down, and takes no more columns than have room", async () => {
+  const file = word(para(run("One.")) + ends.replace('w:top="1440"', 'w:top="-1440"') + para(run("Two.")));
+  expect(partOf((await changed(file, [{ section: 1, page: { columns: 3 } }])).file)).toContain('w:top="-1440"');
+  expect((await refused(file, [{ section: 1, page: { columns: 13 } }])).refused[0]?.said).toContain("13 columns");
 });
 
 test("a table and a picture that no longer fit their page are named, and keep their widths", async () => {

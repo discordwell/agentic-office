@@ -79,6 +79,10 @@ function reasonSaid(r: RefusalReason, lines: readonly Laid[]): string | null {
     }
     case "chart_not_editable":
       return chartKeptSaid(r);
+    case "protected_part":
+      return r.part === "restricted_editing"
+        ? "The file restricts editing, and a call writes no header or footer in such a file: its body and its pages can be changed, and the headers and footers once the restriction is taken off in Word."
+        : null;
     case "revision_not_found":
       return "The file gives this tracked change no id of its own, so a call cannot decide it: accept or reject it in Word.";
     case "stale_target":

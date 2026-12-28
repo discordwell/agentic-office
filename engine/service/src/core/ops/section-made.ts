@@ -155,39 +155,37 @@ export function writeMade(
   stories: readonly MadeStory[],
   at: { readonly n: Named; readonly sect: number; readonly part: PartName },
   from: number,
-): string {
-  if (stories.length === 0) return "";
+): string[] {
+  if (stories.length === 0) return [];
   const s = w.constructs;
   if (s === null) throw new RangeError("a new header needs the construct writer");
   const m = markupAt(at.n, at.sect);
   const dir = at.part.slice(0, at.part.lastIndexOf("/") + 1);
-  return stories
-    .map((story, k) => {
-      const word = WORDS[story.which];
-      const part = nextPartName(s.host.state.doc, dir, word, "xml", s.made);
-      s.made.add(part.toLowerCase());
-      const id = s.rels.next(at.part);
-      const root = story.which === "hdr" ? "w:hdr" : "w:ftr";
-      s.fresh.push({
-        part,
-        text: `${XML_DECLARATION}<${root} xmlns:w="${W}" xmlns:r="${R}"><w:p>${story.style === null ? "" : `<w:pPr><w:pStyle w:val="${story.style}"/></w:pPr>`}</w:p></${root}>`,
-      });
-      s.registry.push({
-        source: at.part,
-        fresh: [{ name: part, rel: `${R}/${word}`, type: `${ML}.${word}+xml`, id }],
-      });
-      const anchor = mintForOp(w.ctx.proposal, op, from + k, w.issued);
-      w.issued.add(anchor);
-      w.effect.made.push({ op, part, anchor });
-      const ref = story.which === "hdr" ? "headerReference" : "footerReference";
-      return m.tag(
-        ref,
-        [
-          ["w:type", story.kind],
-          ["r:id", id],
-        ],
-        true,
-      );
-    })
-    .join("");
+  return stories.map((story, k) => {
+    const word = WORDS[story.which];
+    const part = nextPartName(s.host.state.doc, dir, word, "xml", s.made);
+    s.made.add(part.toLowerCase());
+    const id = s.rels.next(at.part);
+    const root = story.which === "hdr" ? "w:hdr" : "w:ftr";
+    s.fresh.push({
+      part,
+      text: `${XML_DECLARATION}<${root} xmlns:w="${W}" xmlns:r="${R}"><w:p>${story.style === null ? "" : `<w:pPr><w:pStyle w:val="${story.style}"/></w:pPr>`}</w:p></${root}>`,
+    });
+    s.registry.push({
+      source: at.part,
+      fresh: [{ name: part, rel: `${R}/${word}`, type: `${ML}.${word}+xml`, id }],
+    });
+    const anchor = mintForOp(w.ctx.proposal, op, from + k, w.issued);
+    w.issued.add(anchor);
+    w.effect.made.push({ op, part, anchor });
+    const ref = story.which === "hdr" ? "headerReference" : "footerReference";
+    return m.tag(
+      ref,
+      [
+        ["w:type", story.kind],
+        ["r:id", id],
+      ],
+      true,
+    );
+  });
 }

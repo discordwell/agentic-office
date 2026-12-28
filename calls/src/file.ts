@@ -7,11 +7,14 @@ import { tracksChanges } from "@agentic-office/service/ao";
 import {
   DEFAULT_LIMITS,
   documentLanguages,
+  evenAndOddPages,
+  firstPageSections,
   mainDocumentPart,
   namedPart,
   openPackage,
   packageParts,
   protectionOf,
+  related,
   relationshipsOf,
   sectionProps,
   setupOf,
@@ -20,7 +23,7 @@ import {
 import type { Layout } from "./layout.ts";
 import { stylesOf } from "./objects/styles.ts";
 import { openFile, type OpenFile } from "./open.ts";
-import type { Head, Refusal, Section, WordFacts } from "./types.ts";
+import type { Head, HeadPages, Refusal, Section, WordFacts } from "./types.ts";
 
 export const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
@@ -70,7 +73,8 @@ const points = (twips: number): number => twips / 20;
 /** The headers and footers each section shows, by its place from 1. */
 function headsOf({ doc, lines }: Layout): Map<number, Head[]> {
   const out = new Map<number, Head[]>();
-  for (const s of viewOf(doc).stories)
+  const { stories } = viewOf(doc);
+  for (const s of stories)
     for (const { section, pages, linked } of s.shows ?? []) {
       const head: Head = {
         head: s.scope.startsWith("hdr") ? "header" : "footer",
@@ -80,6 +84,17 @@ function headsOf({ doc, lines }: Layout): Map<number, Head[]> {
       };
       out.set(section, [...(out.get(section) ?? []), head]);
     }
+  // A first or even page that is apart and has none is blank where the others have one.
+  const main = mainDocumentPart(doc);
+  const n = namedPart(doc, main);
+  const even = evenAndOddPages(namedPart(doc, related(relationshipsOf(doc, main), "settings")));
+  const first = new Set(n === null ? [] : firstPageSections(n));
+  for (const [section, heads] of out)
+    for (const head of ["header", "footer"] as const)
+      for (const pages of ["first", "even"] as const) {
+        const has = (of: HeadPages): boolean => heads.some((h) => h.head === head && h.pages === of);
+        if ((pages === "first" ? first.has(section) : even) && has("all") && !has(pages)) heads.push({ head, pages, lines: [], own: false });
+      }
   return out;
 }
 

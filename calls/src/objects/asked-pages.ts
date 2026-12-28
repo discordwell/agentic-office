@@ -2,6 +2,7 @@
 import type { TypedLines } from "@agentic-office/service/folder";
 import { sectionsOf } from "../file.ts";
 import type { Laid, Layout } from "../layout.ts";
+import { sentence } from "../said.ts";
 import { headLines } from "./sections.ts";
 import type { HeadPages, Page } from "./types.ts";
 import { no, only, record, UNHELD, type Given, type Read } from "./unread.ts";
@@ -64,7 +65,7 @@ function headAsked(edit: number, e: Given, layout: Layout): Read<AskedPages> {
   const at = section === undefined ? { ok: true as const, value: undefined } : sectionIn(section, layout);
   if (!at.ok) return at;
   const typed = headLines(text, layout);
-  if (!typed.ok) return no(typed.code, typed.said);
+  if (!typed.ok) return no(typed.code, sentence(typed.said));
   return { ok: true, value: { k: "head", edit, which: head, pages, section: at.value, typed } };
 }
 
@@ -83,7 +84,10 @@ function sectionAsked(edit: number, e: Given, { lines }: Layout): Read<AskedPage
   return { ok: true, value: { k: "section", edit, before, page: page.value } };
 }
 
+const NO_SECTION = "The file states no page at all, as some programs leave it, so there is none to change and no header can go on it: Word gives it one when it saves it.";
+
 export function pagesAsked(edit: number, e: Given, layout: Layout): Read<AskedPages> {
+  if (sectionsOf(layout).length === 0 && ["head", "page", "section"].some((k) => e[k] !== undefined)) return no("no_section", NO_SECTION);
   if (e["head"] !== undefined) return headAsked(edit, e, layout);
   if (e["before"] !== undefined) return sectionAsked(edit, e, layout);
   if (!only(e, ["section", "page"]) || e["page"] === undefined) return no("edit_unread", FORMS);

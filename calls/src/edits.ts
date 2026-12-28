@@ -49,7 +49,7 @@ interface OnLine {
 }
 
 /** What a header's or footer's line begins with: the section it is of, and what sets it apart from the others there. */
-const PLACE = /^\[section \d+ · (?:[^\]\\]|\\.)*\] /u;
+const PLACE = /^\[sections? \d+(?:, \d+)* · (?:[^\]\\]|\\.)*\] /u;
 const PENDING = /^(\s*↳ (?:your )?)pending /u;
 /** What the folder would read as a line of the file, or as one under a line. */
 const NO_WORDS = /^\s*(?:\{[0-9a-z]{6}\}|↳)/u;
@@ -120,14 +120,21 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     if (e.k === "words") {
       if (at(l).own !== undefined) return refuse("line_named_twice", `Another edit changes the line ${e.name} already.`);
       const words = texts.shift() ?? "";
-      // Its tag says where the line stands, which no text of it changes.
-      at(l).own = { edit, words: words.startsWith("[") ? words : `${PLACE.exec(l.text)?.[0] ?? ""}${words}` };
+      at(l).own = { edit, words: placed(l, words) };
     }
     // After a table's own line a row is the table's first, and anything else stands after the whole table.
     const into = l.kind === "table" && isRow(texts[0] ?? "") ? at(l).next : at(l).last;
     into.push(...texts.map((text) => ({ edit, text })));
   });
   return laidOut(files, layout, on, decided, goneBy, refused);
+}
+
+/** The words of a line with the place its tag says, which no text of it changes: a [ ] typed before them says its look alone. */
+function placed(l: Laid, words: string): string {
+  const [tag] = PLACE.exec(l.text) ?? [];
+  if (tag === undefined || PLACE.test(words)) return words;
+  const look = /^\[(?=[^\]^]*\](?: |$))/u;
+  return look.test(words) ? words.replace(look, `${tag.replace(/\] $/u, "").split(" · ").slice(0, 2).join(" · ")} · `) : `${tag}${words}`;
 }
 
 export const betweenRows = (l: Laid): string =>

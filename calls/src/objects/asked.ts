@@ -165,8 +165,15 @@ export function objectsAsked(
       continue;
     }
     const { value } = r;
-    const beside = value.k === "picture" || value.k === "chart" ? lineChanged(edit, value.of.line, texts, written) : null;
+    const beside =
+      value.k === "picture" || value.k === "chart"
+        ? lineChanged(edit, value.of.line, texts, written)
+        : value.k === "section" && written.gone.has(value.before)
+          ? { ...goneToo(edit, value.before), said: `Another edit takes the line ${value.before.line} out: name the line that the section starts with then.` }
+          : null;
     if (beside !== null) refused.push(beside);
+    else if (value.k === "page" && asked.some((x) => x.k === "page" && x.section === value.section))
+      refused.push({ edit, code: "page_named_twice", said: `Another edit changes the page of section ${value.section} already: ask all of one page in one edit.` });
     else if ((value.k === "picture" || value.k === "chart") && asked.some((x) => x.k === value.k && x.of.picture.id === value.of.picture.id))
       refused.push({ edit, code: `${value.k}_named_twice`, said: `Another edit changes the ${value.k} ${value.of.picture.id} already: ask all of one ${value.k} in one edit.` });
     else asked.push(value);

@@ -1,6 +1,7 @@
 // What a call says of its typed edits beside their changes: a size other than the one asked, and what Word keeps no
 // revision of.
 import type { AnchorId } from "@agentic-office/types";
+import { sectionsOf } from "../file.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { Told } from "../notes.ts";
 import type { Asked } from "./asked.ts";
@@ -54,6 +55,19 @@ function pageNotes(asked: readonly Asked[], before: Layout, after: Layout, was: 
   const wide = asked.some((a) => a.k === "page" || a.k === "section") ? outgrown(before, after, was) : [];
   const styles = tracked && asked.some((a) => a.k === "look" || a.k === "new_style");
   const heads = tracked && asked.some((a) => a.k === "head");
+  const numbers = tracked && asked.some((a) => (a.k === "page" || a.k === "section") && a.page.numbersFrom !== undefined);
+  const said = new Map(after.lines.map((l) => [l.line as string, l.text.replace(/^\[[^\]]*\] ?/u, "")]));
+  /** The first or even pages that are apart and show nothing, where an edit gives the other pages of their section some. */
+  const blank = (["header", "footer"] as const).flatMap((head) =>
+    (["first", "even"] as const).flatMap((pages) => {
+      const at = sectionsOf(after).flatMap(({ heads: shown }, k) => {
+        const asks = asked.some((a) => a.k === "head" && a.which === head && a.pages === "all" && (a.section === undefined || a.section === k + 1));
+        return asks && shown.some((h) => h.head === head && h.pages === pages && h.lines.every((l) => said.get(l) === "")) ? [k + 1] : [];
+      });
+      const name = pages === "first" ? "first page" : "even pages";
+      return at.length === 0 ? [] : [`The ${name} of section ${at.join(", ")} ${pages === "first" ? "is" : "are"} apart and ${pages === "first" ? "shows" : "show"} no ${head}: { head: "${head}", pages: "${pages}", text } gives one.`];
+    }),
+  );
   return [
     ...wide.map(({ line, what, width, text }) => ({
       code: "too_wide",
@@ -61,6 +75,8 @@ function pageNotes(asked: readonly Asked[], before: Layout, after: Layout, was: 
       said: `The ${what} is ${width} pt wide, and the text of its page ${text} pt now: it stands out into the margin or off the page.`,
     })),
     ...(styles ? [{ code: "not_tracked", line: null, said: "Word tracks no change of a style, so `reject` leaves its look as it is now." }] : []),
+    ...blank.map((why) => ({ code: "page_blank", line: null, said: why })),
+    ...(numbers ? [{ code: "not_tracked", line: null, said: "Word tracks no change of the number a section's pages start from, so `reject` leaves it as it is now." }] : []),
     ...(heads
       ? [{ code: "not_tracked", line: null, said: "Word tracks no change of which headers and footers a section has: `reject` takes the words out of a new one and leaves it, empty." }]
       : []),

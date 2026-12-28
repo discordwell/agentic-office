@@ -69,7 +69,7 @@ export type HeadPages = "all" | "first" | "even";
 export interface Head {
   readonly head: "header" | "footer";
   readonly pages: HeadPages;
-  /** Its lines, by the names they have among the file's. */
+  /** Its lines, by the names they have among the file's; none where these pages are apart and show nothing. */
   readonly lines: readonly string[];
   /** The section has it for itself; else it shows the section before's, and a change of it is one of both. */
   readonly own: boolean;

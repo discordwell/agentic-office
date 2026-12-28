@@ -205,7 +205,7 @@ function setupProblem(
       "another author's pending change of this section's page setup stands",
       "that change accepted or rejected first",
     ];
-  if (room !== null) return [`the page would leave no room for text: ${room}`, "smaller margins"];
+  if (room !== null) return [`the page would leave no room for text: ${room}`, "smaller margins or fewer columns"];
   if (unlink.length === 0) return null;
   if (sectionProps(at.n)[0] === at.sect)
     return ["the first section has no section before it to follow", "its own header and footer"];
@@ -260,7 +260,7 @@ export function resolveSection(
       ? owned.problem
       : "problem" in given
         ? given.problem
-        : setupProblem(c, at, roomProblem(page), unlink, tracked);
+        : setupProblem(c, at, roomProblem(page, was.columns), unlink, tracked);
   if (problem !== null) return refuse(sectionRefusal(index, ...problem));
   const taken = "copies" in owned ? owned.copies : [];
   const { stories: made, copies: begun, firstPage, even } =
@@ -408,18 +408,22 @@ export function writeSection(w: Writer, wdoc: WDoc, plan: SectionPlan): void {
   const minted = plan.copies.reduce((k, x) => k + x.from.length, 0);
   // A copy's reference, or the pending break's own in its place, the copy's then going to the break.
   const breaks = new Map<number, { drop: number[]; refs: string; mark: AnchorId | null }>();
-  const own: string[] = [];
+  const own: { readonly of: Pick<MadeStory, "which" | "kind">; readonly ref: string }[] = [];
   const back = [...plan.beside];
   copied.forEach((copy, k) => {
     const h = plan.handed[k] ?? null;
-    if (h === null) return void own.push(copy);
+    if (h === null) return void own.push({ of: plan.copies[k] as OwnCopy, ref: copy });
     const b = breaks.get(h.holder) ?? { drop: [], refs: "", mark: h.mark };
     breaks.set(h.holder, { ...b, drop: [...b.drop, h.ref], refs: `${b.refs}${copy}` });
     back.push(h.ref);
   });
   // The references taken back stand in the order the breaks had them, as the section named them before.
   const named = back.toSorted((a, b) => a - b).map((ref) => sourceOf(part.n, ref));
-  const refs = `${named.join("")}${own.join("")}${writeMade(w, plan.op, plan.made, at, minted)}`;
+  own.push(...writeMade(w, plan.op, plan.made, at, minted).map((ref, k) => ({ of: plan.made[k] as MadeStory, ref })));
+  // As Word writes them, a first page's last and a header before the footer: LibreOffice draws no first-page footer that
+  // stands before its header.
+  const place = ({ of }: (typeof own)[number]): number => (of.kind === "first" ? 2 : 0) + (of.which === "ftr" ? 1 : 0);
+  const refs = `${named.join("")}${own.toSorted((a, b) => place(a) - place(b)).map((x) => x.ref).join("")}`;
   const drop = [...plan.unlink, ...plan.replaced];
   part.splices.push(sectionSplice(w, part.n, plan.sect, plan.props, drop, refs, plan.numbers));
   for (const [holder, b] of breaks) {

@@ -333,7 +333,10 @@ export function readsAsFolder(
     isNew(l.anchor) &&
     !made.has(l.anchor) &&
     (table(drawn[i - 1]) || table(drawn[i + 1]) || last(drawn[i + 1]));
-  const lines = drawn.filter((l, i) => kept(l) && !emptied.has(l.anchor) && !gap(l, i));
+  // A header or footer the file held on no page, which a section draws now that a decision gave it its first page back.
+  const drawnAgain = (l: Shown): boolean =>
+    isNew(l.anchor) && !made.has(l.anchor) && /^(?:hdr|ftr)/u.test(rendered.blocks.get(l.anchor as AnchorId)?.block.scope ?? "");
+  const lines = drawn.filter((l, i) => kept(l) && !emptied.has(l.anchor) && !gap(l, i) && !drawnAgain(l));
   const order = (before ?? rendered).files.filter((f) => f.editable).map((f) => f.path);
   const lined = new Set(drawn.map((l) => l.anchor));
   const left = new Set([...unsaved, ...notesGone(now, lined)]);
