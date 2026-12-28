@@ -118,6 +118,22 @@ test("a parted line follows what the other side did to its look, and what comes 
   expect(await props(grey)).toEqual([`${rule}${CENTRE}`, `${rule}${CENTRE}`]);
 });
 
+test("where both sides part and join the same lines, no word stands twice, none is lost unsaid, and a bookmark goes with its words", async () => {
+  const [near, far] = ["The tar is kept outside ", "tomorrow. "] as const;
+  const file = (...some: readonly string[]): Uint8Array => word(first + some.join("") + last);
+  const at = async (base: Uint8Array, theirs: Uint8Array, now: Uint8Array): Promise<[string[], unknown[]]> => {
+    const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
+    if (!r.ok) throw new Error(JSON.stringify(r.refused));
+    return [seen(r.file).slice(1, -1), r.clashes.map((c) => c.theirs)];
+  };
+  const lines = file(line(2, run(near + far)), line(3, run(GATE)));
+  expect(await at(lines, file(line(5, run(near)), line(2, run(far)), line(3, run(GATE))), file(line(2, run(near + far + GATE))))).toEqual([[near, far + GATE], []]);
+  expect(await at(lines, file(line(2, run(near + far + GATE))), file(line(3, run(near + far + GATE))))).toEqual([[near + far + GATE], []]);
+  expect(await at(file(line(2, run("Paint boats before winter"))), file(line(2, run("Paint boats ")), line(3, run("before early winter"))), file(line(2, run("Paint sheds before winter"))))).toEqual([["Paint sheds before winter"], ["Paint boats \nbefore early winter"]]);
+  const held = marked("Gate", 7, run(GATE));
+  expect(await at(file(line(2, run(TAR)), line(3, held)), file(line(2, run(TAR) + held)), file(line(2, run(TAR)), line(4, run("Nobody else has a key.")), line(3, held)))).toEqual([[`${TAR}[${GATE}]`, "Nobody else has a key."], []]);
+});
+
 test("a section stands though the line that theirs ends it in does not come over, as now joined the lines round that", async () => {
   const [base, theirs, now] = [
     first + line(3, run(GATE), LAND) + last,
