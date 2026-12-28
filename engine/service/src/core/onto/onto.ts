@@ -279,7 +279,7 @@ function remarkedIn(n: Named, added: ReadonlySet<string>): Set<number> {
 }
 
 /** The file with each reference and caption that shows a number which is another one now brought up to it. */
-function recounted(ask: OntoAsk, doc: OpenDocument): OpenDocument {
+export function recounted(ask: Pick<OntoAsk, "now" | "theirs" | "stamp">, doc: OpenDocument): OpenDocument {
   if (![ask.now, ask.theirs].some((d) => readDocument(d).stories.some((s) => COUNTS.test(s.named.t.source)))) return doc;
   const state = (d: OpenDocument) => ({ doc: d, anchors: wordAnchors(d) });
   const stamp = ask.stamp ?? { author: "ao", date: "1970-01-01T00:00:00Z" };

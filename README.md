@@ -481,6 +481,10 @@ ends a section, is in no place. Where a cut leaves out items of a list between t
 in a list of their own, and `places.lists` names the list of the long file. A reference to a clause that is not in the cut
 shows the number it has; a program that works such fields out anew as it draws, as LibreOffice does, finds none there.
 
+The small file has the styles that its lines use. An editor that offers others names them, as a person sees them, or by
+their ids: `cut(file, lines, { styles: ["Heading 1", "Heading 2"] })`, or `styles: "all"`. A name that the file has no
+style of has a note, `style_unknown`.
+
 ##### Workbooks
 
 `read` gives the lines of each sheet as `ao open` writes them, for an agent, and the same cells as data, for a program:
@@ -789,10 +793,15 @@ async function paused(theirs) {
 }
 ```
 
-What stands outside the cut is not looked at, so this takes a small part of a second in a file of any length. Lines are
-found in a `now` that has moved on by the ids of their paragraphs, by their words and by what stands beside them; a
-note, `line_gone`, names one that is not there. The changes, clashes and notes of the answer speak of the lines of `cut.file`, and `cut.places` says where
-these stand in the file. An editor that writes files its own way gives `join` the small file as it writes it before
+What stands outside the cut is not looked at, so this takes a small part of a second in a file of any length. Only where
+an item, a caption or a note came or went are the numbers that other lines name brought up to date in the whole file; a
+note, `numbers_renewed`, says how many lines outside the cut show another one now.
+
+Lines are found in a `now` that has moved on by the ids of their paragraphs, by their words and by what stands beside
+them; a note, `line_gone`, names one that is not there, and words typed into it stand where it stood. Where nothing is
+left in the small file, its lines go from the whole one; they, or what is typed in their place, come back where they
+stood. The changes, clashes and notes of the answer speak of the lines of `cut.file`, and `cut.places` says where these
+stand in the file. An editor that writes files its own way gives `join` the small file as it writes it before
 anybody types, `{ ...base, shown }`: what is otherwise in that one is no change.
 
 A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with

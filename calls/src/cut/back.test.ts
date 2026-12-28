@@ -6,7 +6,7 @@ import { expect, test } from "vitest";
 import { cut, join, type CutFile } from "../index.ts";
 import { changed, linesOf, texts } from "../testing/calls.ts";
 import { BY, cutOf, joined } from "../testing/cuts.ts";
-import { link, noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
+import { field, ITEM, link, marked, noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
 
 const DOC = "/word/document.xml";
 const RELS = "/word/_rels/document.xml.rels";
@@ -215,6 +215,74 @@ test("the last line of a section goes from its paragraph, whose break and header
   expect(partOf(back.file).match(/<w:sectPr/gu)).toEqual(partOf(file).match(/<w:sectPr/gu));
   expect(partOf(back.file)).toContain(sect);
   expect(await texts(back.file)).toEqual(await texts(file));
+});
+
+test("a clause that comes in through a cut gives the clauses after it other numbers, and so does every sentence that names one", async () => {
+  // Names of bookmarks can have signs that mean something in a pattern.
+  const clauses = para(run("Rent."), { props: ITEM }) + para(run("Pets."), { props: ITEM }) + para(marked("_h=a.1(b", 5, run("Deposit.")), { props: ITEM });
+  const file = word(clauses + para(run("See clause ") + field(" REF _h=a.1(b \\r \\h ", "3") + run(".")));
+  for (const lines of [["Rent."], ["Rent.", "See clause"]]) {
+    const base = await cutOf(file, ...lines);
+    const rent = (await linesOf(base.file)).find((l) => l.text.includes("Rent.")) ?? { line: "" };
+    const r = await joined({ base, theirs: (await changed(base.file, [{ after: rent.line, text: "- Smoke." }])).file, now: file });
+    expect((await texts(r.file)).at(-1)).toContain('"4"');
+    // The sentence is in the cut as the whole file has it; where it stands beside the cut, a note tells of it.
+    if (lines.length === 2) expect((await texts(r.cut.file)).at(-1)).toContain('"4"');
+    expect(r.notes.map((n) => n.code)).toEqual(lines.length === 2 ? [] : ["numbers_renewed"]);
+    const back = await joined({ base: asKept(r.cut), theirs: base.file, now: r.file });
+    expect(await texts(back.file)).toEqual(await texts(file));
+  }
+});
+
+test("the same join sent a second time, as after a lost connection, changes nothing more", async () => {
+  for (const ids of [true, false]) {
+    const file = word(["One.", "Two is here.", "Three.", "Four."].map((t, k) => para(run(t), ids ? { id: `1111000${k + 1}` } : {})).join(""));
+    for (const lines of [["Two is"], ["One.", "Four."]]) {
+      const base = await cutOf(file, ...lines);
+      const [first] = await linesOf(base.file);
+      for (const edit of [{ after: first?.line ?? "", text: "A new line." }, { line: first?.line ?? "", text: "Nothing of it was kept at all." }]) {
+        const theirs = (await changed(base.file, [edit])).file;
+        const once = await joined({ base, theirs, now: file });
+        const twice = await joined({ base, theirs, now: once.file });
+        expect(await texts(twice.file)).toEqual(await texts(once.file));
+        expect(twice.clashes).toEqual([]);
+      }
+    }
+  }
+});
+
+test("lines taken out at several places come back each where it stood and in its own list, also where somebody else changed the file meanwhile", async () => {
+  const names = ["One.", "Two.", "Three.", "Four.", "Five."];
+  for (const ids of [true, false]) {
+    const file = word(names.map((t, k) => para(run(t), { ...(ids ? { id: `1111000${k + 1}` } : {}), ...(k % 2 === 1 ? { props: ITEM } : {}) })).join(""));
+    for (const lines of [["Two."], ["Two.", "Three."], ["One.", "Two.", "Four."], ["Two.", "Three.", "Five."]]) {
+      const base = await cutOf(file, ...lines);
+      const out = await joined({ base, theirs: (await changed(base.file, (await linesOf(base.file)).map((l) => ({ remove: l.line })))).file, now: file });
+      // Nothing is left of the cut, and no blank line in the whole file.
+      const left = names.filter((t) => !lines.includes(t));
+      expect((await texts(out.file)).map((t) => t.replace(/^.* /u, ""))).toEqual(left);
+      const moved = swap(out.file, "<w:body>", `<w:body>${para(run("New."))}`);
+      for (const [now, more] of [[out.file, []], [moved, ["New."]]] as const) {
+        const back = await joined({ base: asKept(out.cut), theirs: base.file, now });
+        expect(await texts(back.file)).toEqual([...more, ...(await texts(file))]);
+      }
+    }
+  }
+});
+
+test("a line that was cleared and typed anew stands where it stood", async () => {
+  const file = word(["One.", "Two.", "Three."].map((t) => para(run(t))).join(""));
+  const base = await cutOf(file, "Two.");
+  const cleared = await joined({ base, theirs: swap(base.file, run("Two."), ""), now: file });
+  expect(await texts(cleared.file)).toEqual(["One.", "Three."]);
+  const typed = await joined({ base: asKept(cleared.cut), theirs: swap(cleared.cut.file, /<w:p>.*?<\/w:p>|<w:p\/>/su, para(run("Two again."))), now: cleared.file });
+  expect(await texts(typed.file)).toEqual(["One.", "Two again.", "Three."]);
+  // A blank line that the cut had is the file's own, and stays when the other goes.
+  const spaced = word(["One.", "Two.", "", "Three."].map((t) => para(t === "" ? "" : run(t))).join(""));
+  const both = await cut(spaced, [{ at: 1 }, { at: 2 }]);
+  if (!both.ok) throw new Error("no cut");
+  const one = await joined({ base: both, theirs: swap(both.file, /<w:p>(?:(?!<\/w:p>).)*Two\..*?<\/w:p>/su, ""), now: spaced });
+  expect(await texts(one.file)).toEqual(["One.", "", "Three."]);
 });
 
 test("what was taken out of a cut comes back where it stood, though its neighbours there are not the cut's", async () => {
