@@ -939,7 +939,9 @@ function itemAt({ items }: Spot, words: readonly string[], last: Item | null, wa
   const is = (k: number, by: LineBy): boolean =>
     words.every((w, i) => {
       const item = items[k + i];
-      return item !== undefined && item.words !== null && item.els.length === 0 && isLine(item.words, w, by);
+      // Blank lines all read alike: where they have ids, these tell.
+      const says = by === "words" && isBlankKey(w) && item?.words != null && idIn(item.words) !== null ? "id" : by;
+      return item !== undefined && item.words !== null && item.els.length === 0 && isLine(item.words, w, says);
     });
   const after = last === null ? -1 : items.indexOf(last);
   for (const by of ways) {

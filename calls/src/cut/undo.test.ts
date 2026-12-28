@@ -259,3 +259,14 @@ test("a line that comes back in place of one that goes has its own id in the sma
   expect(await texts(next.file)).toEqual(["One more.", "Two boats.", "Three ropes.", "Four."]);
   expect(await texts(next.cut.file)).toEqual(["Two boats.", "Three ropes."]);
 });
+
+test("a blank line that Enter makes behind a line of the cut stands there, though another blank one was taken out elsewhere before", async () => {
+  const at = (k: number): { id: string } => ({ id: `1111000${k}` });
+  const file = word(para(run("One."), at(1)) + para(run("Two."), at(2)) + para(run("Three."), at(3)) + para("", at(4)) + para(run("Four."), at(5)));
+  const base = await cut(file, [{ at: 0 }, { at: 3 }, { at: 4 }]);
+  if (!base.ok) throw new Error("no cut");
+  const blank = await joined({ base, theirs: swap(base.file, /<w:p w14:paraId="11110004">.*?<\/w:p>|<w:p w14:paraId="11110004"\/>/u, ""), now: file });
+  const entered = await joined({ base: blank.cut, theirs: swap(blank.cut.file, para(run("One."), at(1)), para(run("One."), at(1)) + para("", { id: "2222000A" })), now: blank.file });
+  const typed = await joined({ base: entered.cut, theirs: swap(entered.cut.file, /(<w:p w14:paraId="2222000A">|<w:p w14:paraId="2222000A"\/>)(?:<\/w:p>)?/u, para(run("New."), { id: "2222000A" })), now: entered.file });
+  expect((await texts(typed.file)).filter((t) => t !== "")).toEqual(["One.", "New.", "Two.", "Three.", "Four."]);
+});
