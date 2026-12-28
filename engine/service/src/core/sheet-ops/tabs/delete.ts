@@ -26,7 +26,7 @@ import {
 
 type Delete = Extract<TabEditOp, { readonly op: "delete_sheet" }>;
 
-const usedText = (s: SheetModel): string => (s.used === null ? "" : formatA1(s.used, null));
+export const usedText = (s: SheetModel): string => (s.used === null ? "" : formatA1(s.used, null));
 
 /** expectUsed names the sheet's used range: "A1:F213", with "$" and case as the agent likes; "" for an empty sheet. */
 function usedMatches(s: SheetModel, sent: string): boolean {
@@ -55,7 +55,8 @@ function goneParts(book: SheetDraft, gone: ReadonlySet<string>): string[] {
   return book.model.kept.filter((k) => gone.has(k.part.toLowerCase())).map((k) => k.description);
 }
 
-export function deleteStep(book: SheetDraft, op: Delete, call: TabCall): TabStep | RefusalReason {
+/** `breaks`: a formula that reads the sheet is left with #REF!, as Excel leaves it. */
+export function deleteStep(book: SheetDraft, op: Delete, call: TabCall, breaks = false): TabStep | RefusalReason {
   const sheet = tabSheet(book, op.sheet);
   if ("code" in sheet) return sheet;
   if (!usedMatches(sheet, op.expectUsed)) return mismatch(book, sheet, op.expectUsed);
@@ -71,7 +72,7 @@ export function deleteStep(book: SheetDraft, op: Delete, call: TabCall): TabStep
   };
   const rw = rewritten(book, c);
   if ("code" in rw) return rw;
-  if (rw.broken.length > 0) return wouldBreak(c, rw.broken);
+  if (rw.broken.length > 0 && !breaks) return wouldBreak(c, rw.broken);
   const scoped = written(book, rw.edits, "delete_names");
   if ("code" in scoped) return scoped;
   const gone = sheet.part === null ? [] : goneWith(scoped.doc, sheet.part);

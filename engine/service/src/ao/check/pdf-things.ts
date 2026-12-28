@@ -5,7 +5,8 @@ import type { FieldModel, OutlineItem } from "@agentic-office/contracts";
 import type { PageKey, Rect } from "@agentic-office/types";
 import { bagOf, similarity } from "../../core/compare/align.ts";
 import { arrayOf, dictOf, numOf, type ObjectDoc, type PdfValue } from "../../core/pdf/objects/index.ts";
-import { destOf, destPage, explicitDest } from "../../core/pdf/pages/outline.ts";
+import { destOf, destPage } from "../../core/pdf/read/destinations.ts";
+import { wordsIn } from "../../core/pdf/read/links.ts";
 import { annotsOf } from "../../core/pdf/pages/page.ts";
 import { at, boxOf, pageTree, resolve, textString, toDisplay, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
 import type { LinkShown } from "./links-apart.ts";
@@ -103,7 +104,7 @@ export function linksOf({ doc, model }: PdfRead): Link[] {
       if (d === null || on === undefined) return [];
       const rect = boxOf(doc, at(doc, resolve(doc, entry), "Rect"));
       const box = rect === null ? null : toDisplay(node, rect);
-      const look = { on, box, framed: framed(doc, resolve(doc, entry)), shows: () => (box === null ? "" : wordsIn(on, box)) };
+      const look = { on, box, framed: framed(doc, resolve(doc, entry)), shows: () => (box === null ? "" : entryIn(on, box)) };
       const uri = at(doc, at(doc, resolve(doc, entry), "A"), "URI");
       if (uri?.t === "str") return [{ ...look, to: null, words: textString(uri.v) }];
       const page = destPage(destOf(doc, d));
@@ -118,31 +119,7 @@ export const pdfLinks = (read: PdfRead): LinkShown[] =>
   linksOf(read).flatMap((l) => (l.to === null ? [{ at: `page ${read.model.pages.indexOf(l.on) + 1}`, words: l.shows(), to: l.words }] : []));
 
 /** The words of a page whose letters' middles lie in a rectangle, without the dots that lead to a contents entry's page. */
-const wordsIn = (p: PageModel, rect: Rect): string => p.lines.map((l) => under(l, rect)).filter((t) => t !== "").join(" ").replace(/\s*(?:\.\s?){4,}.*$/u, "");
-
-interface Letter {
-  readonly ch: string;
-  /** Its middle, along the line. */
-  readonly x: number;
-  /** Whether something the page draws later hides it. */
-  readonly covered: boolean;
-}
-/** A line's letters. */
-export function lettersOf(l: TextLine): Letter[] {
-  const all = l.spans.flatMap((s) => [...s.text].map((ch, i) => ({ ch, x: ((s.xs[2 * i] ?? 0) + (s.xs[2 * i + 1] ?? 0)) / 2 })));
-  return all.map((c, i) => ({ ...c, covered: l.covered.some((o) => i >= o.from && i < o.to) }));
-}
-
-/** The words of a line whose letters' middles lie in a rectangle; `seen`: but those the page itself hides. */
-export function under(l: TextLine, rect: Rect, seen = false): string {
-  const middle = (l.rect.top + l.rect.bottom) / 2;
-  if (l.dir !== 0 || l.aslant === true || l.invisible || middle < rect.top || middle > rect.bottom) return "";
-  return lettersOf(l)
-    .filter((c) => c.x > rect.x0 && c.x < rect.x1 && !(seen && c.covered))
-    .map((c) => c.ch)
-    .join("")
-    .trim();
-}
+const entryIn = (p: PageModel, rect: Rect): string => wordsIn(p, rect).replace(/\s*(?:\.\s?){4,}.*$/u, "");
 
 interface Mark {
   readonly title: string;
@@ -151,13 +128,8 @@ interface Mark {
   /** That page, or the one the bookmark over it opens where it opens none itself. */
   readonly part: PageKey | null;
 }
-export function marksOf({ doc, model }: PdfRead): Mark[] {
-  const keys = new Map(model.pages.map((p) => [p.ref, p.key] as const));
-  const opens = ({ target }: OutlineItem): PageKey | null => {
-    if ("page" in target) return target.page;
-    const page = "named" in target ? destPage(explicitDest(doc, { t: "name", v: target.named })) : null;
-    return page === null ? null : (keys.get(page) ?? null);
-  };
+export function marksOf({ model }: PdfRead): Mark[] {
+  const opens = ({ target }: OutlineItem): PageKey | null => (target !== null && "page" in target ? target.page : null);
   const flat = (items: readonly OutlineItem[], over: PageKey | null): Mark[] =>
     items.flatMap((i) => {
       const page = opens(i);

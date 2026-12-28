@@ -7,6 +7,7 @@ import type { PartName } from "@agentic-office/types";
 import {
   mainDocumentPart,
   packageKind,
+  packagePart,
   packageParts,
   partBytes,
   partKey,
@@ -32,8 +33,9 @@ import {
   readThemeModel,
   type ReadContext,
 } from "./masters.ts";
-import type { DeckModel, ListStyle, MasterModel, SlideModel } from "./model.ts";
-import { readPieces } from "./pieces.ts";
+import type { DeckModel, ListStyle, MasterModel, PieceModel, SlideModel } from "./model.ts";
+import { masterMatch } from "./match.ts";
+import { readPieces, type PieceReader } from "./pieces.ts";
 import { readPresentation, type PresentationRead } from "./presentation.ts";
 import { readSlide } from "./slides.ts";
 import { readTableStyles } from "./table.ts";
@@ -319,4 +321,28 @@ function readAnew(doc: OpenDocument, meter: WorkMeter): DeckRead {
     macros: kept.some((k) => k.kind === "vba"),
   };
   return { ok: true, model: { ...deck, hidden: hiddenFacts(deck, doc, kept) } };
+}
+
+const SHEET_PIECES = new WeakMap<object, readonly PieceModel[]>();
+
+/** Every piece a layout or a master holds, its placeholders among them, from back to front. `master`: a layout's, whose places it takes. */
+export function piecesOfSheet(doc: OpenDocument, part: PartName, master?: MasterModel): readonly PieceModel[] {
+  const own = packagePart(doc, part);
+  const had = own === undefined ? undefined : SHEET_PIECES.get(own);
+  if (had !== undefined) return had;
+  const ctx = context(doc, workMeter());
+  const t = tokensOf(doc, part, ctx.meter);
+  const x = t.ok ? t.value : null;
+  const cSld = x === null ? undefined : kid(x, x.root, "cSld", P);
+  const tree = x === null || cSld === undefined ? undefined : kid(x, cSld, "spTree", P);
+  if (own === undefined || x === null || tree === undefined) return [];
+  const rels = relationshipsOf(doc, part);
+  const target = (id: string): (typeof rels)[number] | undefined => rels.find((r) => r.id === id);
+  const inherited: PieceReader["inherited"] = (ph) => {
+    const box = master === undefined ? null : (masterMatch(master, ph.type)?.box ?? null);
+    return box === null ? null : { box, from: "master" };
+  };
+  const made = readPieces({ t: x, part, target, inherited, pixels: ctx.pixels, even: ctx.even, keep: ctx.keep(part) }, tree);
+  SHEET_PIECES.set(own, made);
+  return made;
 }

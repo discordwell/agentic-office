@@ -5,6 +5,7 @@
 // whose look they take (--like), its package takes them all, and a style it names is its own for every file.
 import { savePackage } from "../opc/index.ts";
 import { readFile, type FileRead, type JoinFile } from "./file.ts";
+import { lessOwn } from "./goes-on.ts";
 import { Incoming } from "./incoming.ts";
 import { Joining } from "./joining.ts";
 import { cannotJoin, plainPackage, staysOf, type Behind } from "./stays.ts";
@@ -22,20 +23,27 @@ export type JoinOutcome =
       readonly bytes: Uint8Array;
       readonly sections: readonly number[];
       readonly styles: readonly string[];
+      /** The title line of each file that was to go in without one; null where it began with none, or keeps it. */
+      readonly titles: readonly (string | null)[];
       readonly behind: readonly { readonly file: number; readonly what: Behind }[];
     }
   /** Each file that stands in the way and why, as words after its name; no name where the joined file could not be made. */
   | { readonly ok: false; readonly why: readonly { readonly file: string | null; readonly detail: string }[] };
 
-type Read = { readonly name: string; readonly read: FileRead | string };
+type Read = { readonly name: string; readonly read: FileRead | string; readonly title: string | null };
 
 function readsOf(files: readonly JoinFile[], like: JoinFile | null): Read[] {
-  const of = ({ name, doc }: JoinFile, leads: boolean): Read => {
+  const of = (file: JoinFile, leads: boolean): Read => {
+    const { name, doc } = file;
+    const no = (read: string): Read => ({ name, read, title: null });
     const why = cannotJoin(doc, leads);
-    const plain = why === null && leads ? plainPackage(doc) : null;
-    if (why !== null || plain?.ok === false) return { name, read: why ?? (plain?.ok === false ? `cannot be joined: ${plain.refusal.detail}` : "") };
-    const read = readFile({ name, doc: plain?.ok === true ? plain.doc : doc });
-    return { name, read: typeof read === "string" ? `cannot be joined: ${read}` : read };
+    if (why !== null) return no(why);
+    const plain = leads ? plainPackage(doc) : null;
+    if (plain?.ok === false) return no(`cannot be joined: ${plain.refusal.detail}`);
+    const whole = plain === null ? doc : plain.doc;
+    const { doc: cut, title } = lessOwn({ ...file, doc: whole });
+    const read = readFile({ ...file, doc: cut });
+    return typeof read === "string" ? no(`cannot be joined: ${read}`) : { name, read, title };
   };
   return [...(like === null ? [] : [of(like, true)]), ...files.map((f, k) => of(f, like === null && k === 0))];
 }
@@ -59,5 +67,5 @@ export function joinDocuments(files: readonly JoinFile[], like: JoinFile | null 
     const f = come[file];
     return f === undefined ? [] : staysOf({ ...f, doc }, f === first).map((what) => ({ file, what }));
   });
-  return { ok: true, bytes: savePackage(made.doc), sections, styles: j.styles.brought, behind };
+  return { ok: true, bytes: savePackage(made.doc), sections, styles: j.styles.brought, titles: (like === null ? all : all.slice(1)).map((r) => r.title), behind };
 }

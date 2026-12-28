@@ -85,8 +85,15 @@ function labelNotes(f: FieldLine): string[] {
   ];
 }
 
-/** A text's line breaks as a line of fields.md holds them and takes them back. */
-const oneLine = (text: string): string => text.replace(/\r\n?|\n/gu, "\\n");
+/** A text's line breaks as a line of fields.md holds them; a backslash of its own before one, or before an n, is written twice. */
+const oneLine = (text: string): string => text.replace(/\r\n?/gu, "\n").replace(/\\+(?=[n\n])/gu, "$&$&").replaceAll("\n", "\\n");
+
+/** What such a line holds, as the text it stands for; where the field has one line, `\n` is two characters of its own. */
+export const manyLines = (line: string, multiline = true): string =>
+  line.replace(/(\\+)n/gu, (_, s: string) => {
+    const own = "\\".repeat(s.length >> 1);
+    return s.length % 2 === 0 ? `${own}n` : multiline ? `${own}\n` : `${own}\\n`;
+  });
 
 /** The shown value as the line holds it: text unquoted, nothing for empty, a box as checked or unchecked. */
 function valueOf(f: FieldLine, kind: ValueKind): string {
@@ -251,5 +258,5 @@ export function wireValue(
   if (text === "") return { ok: true, value: null };
   if (kind === "several")
     return { ok: true, value: text.split(/\s*;\s*/u).filter((x) => x !== "") };
-  return { ok: true, value: kind === "text" ? text.replaceAll("\\n", "\n") : text };
+  return { ok: true, value: kind === "text" ? manyLines(text) : text };
 }

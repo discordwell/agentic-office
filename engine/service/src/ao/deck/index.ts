@@ -53,16 +53,19 @@ export { blockHeads, headOf, ITEM_KEYS, MEANT_KEYS, parseSlide } from "./parse.t
 export {
   bulletShown,
   cellText,
+  chartLines,
   flagLine,
+  type FolderDeck,
+  type FolderPiece,
   HIDES_MASTER,
+  labelOf,
   listItem,
   oneLine,
+  ownWords,
   PUT_BACK,
   slideLines,
   slidePath,
   slideText,
-  type FolderDeck,
-  type FolderPiece,
   type PlacedLine,
 } from "./render.ts";
 export { runFacts } from "./runs.ts";

@@ -32,6 +32,11 @@ const KINDS: Readonly<Record<string, NoteKind>> = {
   Caret: "caret",
   Sound: "other",
   Projection: "other",
+  Movie: "other",
+  Screen: "other",
+  RichMedia: "other",
+  "3D": "other",
+  Watermark: "other",
 };
 /** The /NM every note these tools write starts with (notes/write.ts): a note of ours, in any session. */
 export const OURS = "ao-";
@@ -77,7 +82,7 @@ function inkOf(doc: ObjectDoc, a: PdfValue, subtype: string): NoteInk | null {
 }
 
 /** The quads of a markup annotation, each as a display rectangle. */
-function quadsOf(doc: ObjectDoc, a: PdfValue, page: PageNode): Rect[] {
+export function quadsOf(doc: ObjectDoc, a: PdfValue, page: PageNode): Rect[] {
   const q = numbers(doc, at(doc, a, "QuadPoints")) ?? [];
   const out: Rect[] = [];
   for (let i = 0; i + 7 < q.length; i += 8) {

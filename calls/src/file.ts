@@ -59,7 +59,7 @@ function openedAnew(open: OpenFile): Opened {
   if (reason === "binary_presentation")
     return refused("format_not_served", "This is a deck of the old form (.ppt), which is not read here: saved as a .pptx, it is.");
   if (OTHER_FORMATS.has(reason) || !isZip(bytes))
-    return refused("format_not_served", "This is no Word file (.docx), no workbook (.xlsx) and no deck (.pptx), the formats read and changed here.");
+    return refused("format_not_served", "This is no Word file (.docx).");
   return refused("file_unreadable", `The file does not read: ${detail}.`);
 }
 

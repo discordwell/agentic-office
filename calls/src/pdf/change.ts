@@ -1,0 +1,161 @@
+// change, of a PDF: the edits made in the file by the session that ao's save goes through, and what is different in the
+// file they give, read from it anew.
+import type { PdfApplied } from "@agentic-office/contracts";
+import { lineNamed } from "@agentic-office/service/ao/pdf";
+import { wholeOf } from "@agentic-office/service/core/pdf/notes";
+import { unsigned } from "@agentic-office/service/core/pdf/sig";
+import type { ChangeOptions, Note, Refusal, Refused } from "../types.ts";
+import { changesOf } from "./compare.ts";
+import { askedOf, type Asked } from "./edits.ts";
+import { linesOf, markName, unwritten } from "./lines.ts";
+import { opened, type Opened, type PagesOf, type Read } from "./open.ts";
+import { pagesTouched } from "./touched.ts";
+import { namesOf, refusalOf, refuse } from "./said.ts";
+import { openTurn, type By } from "./session.ts";
+import type { PdfChange, PdfChanged, PdfLine } from "./types.ts";
+
+type Numbered = readonly (readonly [number, unknown])[];
+
+const starts = (file: Uint8Array, head: Uint8Array): boolean => file.length >= head.length && head.every((b, i) => file[i] === b);
+
+export async function changePdf(file: Uint8Array, edits: readonly unknown[], options: ChangeOptions): Promise<PdfChanged | Refused> {
+  const unread = callUnread(edits, options);
+  if (unread !== null) return { ok: false, refused: [unread] };
+  const { author, allOrNothing = true, breakSignature = false, now = new Date() } = options;
+  const from = await besideOf(edits);
+  const pagesOf: PagesOf = (doc) => pagesTouched(doc, edits, from);
+  const first = await mended(file, pagesOf);
+  if (!first.ok) return { ok: false, refused: [first.refused] };
+  let { read } = first;
+  const fixed = unwritten(read);
+  if (fixed !== null && edits.length > 0) return { ok: false, refused: [refuse(null, "file_fixed", `Nothing is written into this file: ${fixed}`)] };
+  const before = linesOf(read);
+  let lines = before;
+  const refused: Refusal[] = [];
+  const told = (): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
+  let left: Numbered = [...edits.entries()];
+  while (left.length > 0) {
+    const asked = askedOf(left, read, lines, from);
+    const made = asked.refused.length > 0 ? null : await written(file, read, asked, { author, now });
+    const why = made === null ? asked.refused : made.refused;
+    if (breakSignature && read.model.signatures.length > 0 && why.some((r) => r.code === "signature_forbids")) {
+      const bare = await withoutSignatures(read, pagesOf);
+      if (bare !== null) {
+        read = bare;
+        lines = linesOf(read);
+        continue;
+      }
+    }
+    if (made !== null && why.length === 0) {
+      const done = answer(file, before, made, asked, left, told());
+      return read.model.signatures.length < first.read.model.signatures.length ? { ...done, notes: [...done.notes, SIGNATURES_OUT] } : done;
+    }
+    refused.push(...why);
+    if (allOrNothing || why.some((r) => r.edit === null)) return { ok: false, refused: told() };
+    const not = new Set(why.map((r) => r.edit));
+    left = left.filter(([k]) => !not.has(k));
+  }
+  return { ok: true, format: "pdf", file, changes: [], notes: [], refused: told(), written: "as_given" };
+}
+
+/** What a call as a whole asks that cannot be read: a program may be in no typed language. */
+function callUnread(edits: unknown, options: unknown): Refusal | null {
+  if (!Array.isArray(edits)) return refuse(null, "edits_unread", "`edits` is a list of edits");
+  const { author, now } = (options ?? {}) as Readonly<Record<string, unknown>>;
+  if (typeof author !== "string") return refuse(null, "author_missing", "`author` is the name that the marks carry, or \"\" for none");
+  if (now !== undefined && !(now instanceof Date && !Number.isNaN(now.getTime()))) return refuse(null, "date_unread", "`now` is a Date");
+  return null;
+}
+
+/** The file read to be changed. One whose cross-reference viewers must mend first is written anew, whole, and gone on from. */
+async function mended(file: Uint8Array, pagesOf: PagesOf): Promise<Opened> {
+  const first = await opened(file, pagesOf);
+  if (!first.ok || !first.read.doc.xref.repaired || first.read.model.signatures.length > 0) return first;
+  const whole = await wholeOf(first.read.doc, first.read.model.formOwn);
+  return whole === null ? first : opened(whole, pagesOf);
+}
+
+/** The other files that edits name, each opened for its objects alone, by the edit's place. One that does not open is left out. */
+async function besideOf(edits: readonly unknown[]): Promise<Map<number, Read>> {
+  const out = new Map<number, Read>();
+  for (const [k, e] of edits.entries()) {
+    const from = typeof e === "object" && e !== null && "back" in e && "from" in e ? e.from : null;
+    const r = from instanceof Uint8Array ? await opened(from, () => new Set()) : null;
+    if (r?.ok === true) out.set(k, r.read);
+  }
+  return out;
+}
+
+/** The file with its signatures taken out, for an edit that they do not allow; null where it cannot be written so. */
+async function withoutSignatures({ doc, model }: Read, pagesOf: PagesOf): Promise<Read | null> {
+  const bytes = await unsigned(doc, model);
+  const again = bytes === null ? null : await opened(bytes, pagesOf);
+  return again?.ok === true ? again.read : null;
+}
+
+const SIGNATURES_OUT: Note = {
+  code: "signature_broken",
+  line: null,
+  said: "The file was signed, and no signature holds for the file with these changes: they are taken out of it, and their fields are empty.",
+};
+
+interface Made {
+  readonly file: Uint8Array;
+  /** The file the edits make, read. */
+  readonly read: Read;
+  readonly refused: readonly Refusal[];
+  readonly applied: PdfApplied | null;
+}
+
+async function written(file: Uint8Array, read: Read, { ops, beside }: Asked, by: By): Promise<Made> {
+  const none = { file, read, applied: null };
+  if (ops.length === 0) return { ...none, refused: [] };
+  const turn = openTurn(read, by, beside);
+  const out = await turn.apply(ops.map((o) => o.op));
+  if (out.outcome === "applied") return { ...(await turn.close()), refused: [], applied: out };
+  if (out.reason.code === "no_change") return { ...none, refused: [] };
+  const at = lineNamed(out.reason, ops.map(({ op }) => ({ field: op.op === "fill" ? op.field : null, note: "note" in op ? op.note : op.op === "reply" ? op.to : null, quote: null })));
+  return { ...none, refused: [refusalOf(at === null ? (ops.length === 1 ? (ops[0]?.k ?? null) : null) : (ops[at]?.k ?? null), out.reason, namesOf(read.model.form?.fields ?? []))] };
+}
+
+/** What the call answers: what is different in the file it gives, each change with the edit that asked for it. */
+function answer(file: Uint8Array, before: readonly PdfLine[], made: Made, { ops, of, joined }: Asked, edits: Numbered, refused: readonly Refusal[]): PdfChanged {
+  const after = made.file === file ? before : linesOf(made.read);
+  // A new mark's edit, by the operation that made it: the core numbers them in the order they were sent.
+  const noted = made.read.draft.facts?.noted ?? [];
+  const first = Math.min(...(made.applied?.asked ?? []).map((a) => a.op as number));
+  const laid = new Map(noted.map((n) => [markName(n.ref), ops[(n.op as number) - first]?.k] as const));
+  const changes = changesOf(before, after).map(({ change, pair }): PdfChange => {
+    const edit = pair[0] === null ? laid.get(change.line) : of.get(pair[0].line);
+    return { ...change, ...(edit === undefined ? { followed: true as const } : { edit }) };
+  });
+  const idle = edits
+    .filter(([k]) => !changes.some((c) => c.edit === (joined.get(k) ?? k)))
+    .map(([k]): Note => ({ code: "nothing_to_change", line: null, said: `Edit ${k} changed nothing: the file has already what it asks for.` }));
+  const same = changes.length === 0;
+  return {
+    ok: true,
+    format: "pdf",
+    file: same ? file : made.file,
+    changes,
+    notes: [...idle, ...(made.applied === null ? [] : fillNotes(made.applied, after))],
+    refused,
+    written: same ? "as_given" : starts(made.file, file) ? "added" : "whole",
+  };
+}
+
+/** What a fill leaves that somebody should know of. */
+function fillNotes(a: PdfApplied, after: readonly PdfLine[]): Note[] {
+  const names = new Map([...a.fields, ...a.computed, ...a.shared, ...a.notComputed].map((f) => [f.anchor, f.fullName] as const));
+  const note = (code: string, anchor: (typeof a.fields)[number]["anchor"], said: (name: string) => string): Note => {
+    const name = names.get(anchor) ?? "";
+    return { code, line: after.find((l) => l.field === name)?.line ?? null, said: said(name) };
+  };
+  return [
+    ...a.cut.map((c) => note("value_cut", c.anchor, (n) => `"${n}" does not show the whole of its value: ${c.what}.`)),
+    ...a.notComputed.map((c) => note("not_worked_out", c.anchor, (n) => `A script of the form works out "${n}" from what changed. No script is run here, so it stays "${c.shown.replace(/^"|"$/gu, "")}" until a viewer runs it.`)),
+    ...(a.secondLayer.state === "taken_out"
+      ? [{ code: "form_layer_taken_out", line: null, said: "The form kept its values in a second layer (XFA) too, which had no place for these: that layer is taken out, and every viewer shows the fields." }]
+      : []),
+  ];
+}

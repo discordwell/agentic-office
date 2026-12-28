@@ -47,7 +47,7 @@ export type PdfWords =
 
 export interface Opening {
   readonly engine: PdfEngine;
-  readonly second: SecondReader;
+  readonly second: SecondReader | null;
   readonly sidecar: DocSidecarStore;
   readonly entropy: Entropy;
   /** The fonts new lines may be set in, where the file has none that holds their letters. */
