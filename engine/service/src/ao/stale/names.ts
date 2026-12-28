@@ -58,8 +58,15 @@ export interface Held {
  * Where the text holds the name as whole words, in its own letters or all in capitals, but never in an address or in
  * `now`, the name that took its place, where that holds the old one's words; null where it does not.
  */
-export function holdsName(text: string, was: string, now: string): Held | null {
-  const said = text.replace(ADDRESS, blank).replace(pattern([now], "gu"), blank);
-  const m = pattern([was, was.toUpperCase()], "u").exec(said);
-  return m === null ? null : { at: m.index, text: m[0] };
+export const holdsName = (text: string, was: string, now: string): Held | null => nameFinder(was, now)(text);
+
+/** `holdsName` for many texts. */
+export function nameFinder(was: string, now: string): (text: string) => Held | null {
+  const [old, anew] = [pattern([was, was.toUpperCase()], "u"), pattern([now], "gu")];
+  return (text) => {
+    // Most texts of a long file do not hold it at all, and the search for addresses takes its time.
+    if (!old.test(text)) return null;
+    const m = old.exec(text.replace(ADDRESS, blank).replace(anew, blank));
+    return m === null ? null : { at: m.index, text: m[0] };
+  };
 }

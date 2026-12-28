@@ -18,10 +18,10 @@ const PARTS = String.raw`(?:section|part|chapter|heading|headed|slide|sheet|tab|
 const LEADS = new RegExp(String.raw`(?<!\p{L})(?:see|under|above|below|siehe|unter|voir|véase|zie|${PARTS})(?!\p{L})`, "iu");
 const escaped = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
-/** Where a text names a part so, -1 where it does not. */
+/** Where a text that leads to a part names it so, -1 where it does not. */
 function namedAt(text: string, name: string): number {
   const quoted = new RegExp(String.raw`["“„«‘'](${escaped(name)})[.,]?["”“»’']`, "diu").exec(text);
-  if (quoted !== null && LEADS.test(text)) return quoted.indices?.[1]?.[0] ?? -1;
+  if (quoted !== null) return quoted.indices?.[1]?.[0] ?? -1;
   if (!/^\p{Lu}/u.test(name)) return -1;
   const said = new RegExp(String.raw`(?<!\p{L})${PARTS} (?:called |named |on |titled |entitled )?(${escaped(name)})(?![\p{L}\p{N}])|(?<!\p{L})[Tt]he (${escaped(name)}) (?:section|chapter|part|slide|sheet|tab)(?!\p{L})`, "du").exec(text);
   return said === null ? -1 : ((said.indices?.[1] ?? said.indices?.[2])?.[0] ?? -1);
@@ -39,9 +39,10 @@ export function unnamedIn(before: readonly Place[], after: readonly Place[]): Un
   const olds = new Map(before.map((p) => [p.id, p]));
   return after.flatMap((place): Unnamed[] => {
     const was = olds.get(place.id);
-    if (was === undefined || place.kind === "unseen") return [];
+    if (was === undefined || place.kind === "unseen" || !LEADS.test(place.text) || !LEADS.test(was.text)) return [];
+    const text = place.text.toLowerCase();
     return changed.flatMap(({ id, name, now: is }): Unnamed[] => {
-      const at = id === place.id || namedAt(was.text, name) < 0 ? -1 : namedAt(place.text, name);
+      const at = id === place.id || !text.includes(name.toLowerCase()) || namedAt(was.text, name) < 0 ? -1 : namedAt(place.text, name);
       return at < 0 ? [] : [{ place, at, name, now: is }];
     });
   });

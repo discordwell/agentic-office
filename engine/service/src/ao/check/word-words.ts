@@ -65,8 +65,11 @@ export function* textsIn(pieces: readonly Piece[]): Generator<{ readonly text: s
 
 const longer = ({ text, look }: Word, by: string, raised: boolean): Word => ({ text: text + by, look: raised ? { ...look, raised } : look });
 
+const read = new WeakMap<TextPara, readonly Word[]>();
 /** Its words, a word over two runs in the look of its first letter. */
-export function wordsOf(p: TextPara): Word[] {
+export function wordsOf(p: TextPara): readonly Word[] {
+  const known = read.get(p);
+  if (known !== undefined) return known;
   const out: Word[] = [];
   let open: Word | null = null;
   for (const { text, props } of textsIn(p.para.pieces)) {
@@ -81,6 +84,7 @@ export function wordsOf(p: TextPara): Word[] {
     }
   }
   if (open !== null) out.push(open);
+  read.set(p, out);
   return out;
 }
 

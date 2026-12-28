@@ -8,7 +8,7 @@ import { grownIn, sameValue, type Change, type Pair, type Value } from "./change
 import { DAY_NAMES, datesIn, dateLike, sameDate, type DateIn } from "./dates.ts";
 import { isField, oneFact } from "./fields.ts";
 import { figureLike, figuresIn, sameFigure, stem, telling, tells, type FigureIn } from "./figures.ts";
-import { holdsName, namesIn, wordsOf } from "./names.ts";
+import { holdsName, nameFinder, namesIn, wordsOf } from "./names.ts";
 import { labelOf, sentenceAt, type Place } from "./places.ts";
 import { quotedIn, versionRecords } from "./records.ts";
 import { turnedIn } from "./table-columns.ts";
@@ -181,14 +181,16 @@ function finderOf(c: Change, before: readonly Place[]): Finder {
   const parts = person
     ? [words[0] ?? "", words.at(-1) ?? ""].filter((w) => w.length >= 3 && !now.text.includes(w) && onlyOf(w, words, before))
     : [];
+  const whole = nameFinder(was.text, now.text);
+  const part = parts.map((w) => nameFinder(w, now.text));
   return (p) => {
-    const full = holdsName(p.text, was.text, now.text);
+    const full = whole(p.text);
     if (full !== null) {
       const own = nameAt(p.text, full.at).join(" ");
       if (words.length > 1 || own === was.text || wholes.has(own)) return { ...full, now: caseLike(now.text, full.text) };
     }
-    for (const w of parts) {
-      const m = holdsName(p.text, w, now.text);
+    for (const find of part) {
+      const m = find(p.text);
       if (m !== null) return { ...m, now: now.text };
     }
     return null;

@@ -175,19 +175,21 @@ export function blocksOf(places: readonly Place[], rows: readonly Place[]): Plac
 export function miscountedIn(before: readonly Place[], after: readonly Place[]): Miscounted[] {
   const [olds, news] = [runsIn(before), runsIn(after)];
   const had = new Map(before.map((p) => [p.id, p]));
+  // The counts that both texts of a place hold.
+  const kept = after.flatMap((p): { readonly p: Place; readonly c: Count }[] => {
+    const was = had.get(p.id);
+    if (was === undefined || p.kind === "row") return [];
+    const counts = countsIn(p);
+    const old = counts.length === 0 ? [] : countsIn(was).map((c) => `${c.n} ${c.of.join(" ")}`);
+    return counts.flatMap((c) => (old.includes(`${c.n} ${c.of.join(" ")}`) ? [{ p, c }] : []));
+  });
   return olds.flatMap((run): Miscounted[] => {
     const ids = new Set(run.ids);
     const now = news.find((r) => r.ids.filter((id) => ids.has(id)).length * 2 > Math.min(run.ids.length, r.ids.length));
     if (now === undefined || run.ids.length < 2 || now.ids.length < 2 || now.ids.length === run.ids.length) return [];
-    return after.flatMap((p): Miscounted[] => {
-      const was = had.get(p.id);
-      if (was === undefined || p.kind === "row" || ids.has(p.id)) return [];
-      const old = countsIn(was).map((c) => `${c.n} ${c.of.join(" ")}`);
-      return countsIn(p).flatMap((c): Miscounted[] => {
-        const same = old.includes(`${c.n} ${c.of.join(" ")}`);
-        if (!same || valueOf(c.n) !== run.ids.length || !speaksOf(c, p, run)) return [];
-        return [{ place: p, at: c.at, text: c.n, was: run.ids.length, now: now.ids.length }];
-      });
+    return kept.flatMap(({ p, c }): Miscounted[] => {
+      if (ids.has(p.id) || valueOf(c.n) !== run.ids.length || !speaksOf(c, p, run)) return [];
+      return [{ place: p, at: c.at, text: c.n, was: run.ids.length, now: now.ids.length }];
     });
   });
 }

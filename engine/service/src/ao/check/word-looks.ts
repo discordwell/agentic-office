@@ -146,15 +146,27 @@ const LOUD = 1.3;
 /** The share of a text's words that makes a typeface one of its own, in a text that has several. */
 const OWN_FACE = 0.1;
 
+/** What most words of a text show in, and the typefaces that enough of them have. */
+interface Usual {
+  readonly colour: string | undefined;
+  readonly font: string | undefined;
+  readonly size: number;
+  readonly italic: boolean | undefined;
+  readonly own: ReadonlySet<string>;
+}
+function usualOf(text: readonly Word[]): Usual {
+  const by = <K>(of: (w: Word) => K): [K, Word[]][] => [...Map.groupBy(text, of)].toSorted((a, b) => b[1].length - a[1].length);
+  const fonts = by((w) => w.look.font);
+  const own = new Set(fonts.flatMap(([face, ws]) => (ws.length >= text.length * OWN_FACE ? [face] : [])));
+  return { colour: by((w) => w.look.colour)[0]?.[0], font: fonts[0]?.[0], size: by((w) => w.look.size)[0]?.[0] ?? 0, italic: by((w) => w.look.italic)[0]?.[0], own };
+}
+
 /**
  * Whether a new paragraph is set apart on purpose, as a letterhead's line, a note or a caption is: in the typeface of
  * the text and all in a colour that most of the text has not, or bold and much larger, a line to be seen; or in one of the text's typefaces, smaller than most of it,
  * and in italics, or a note or a caption by how it begins.
  */
-function setApart(p: TextPara, text: readonly Word[]): boolean {
-  const by = <K>(of: (w: Word) => K): [K, Word[]][] => [...Map.groupBy(text, of)].toSorted((a, b) => b[1].length - a[1].length);
-  const [colour, font, size, italic] = [by((w) => w.look.colour)[0]?.[0], by((w) => w.look.font)[0]?.[0], by((w) => w.look.size)[0]?.[0] ?? 0, by((w) => w.look.italic)[0]?.[0]];
-  const own = new Set(by((w) => w.look.font).flatMap(([face, ws]) => (ws.length >= text.length * OWN_FACE ? [face] : [])));
+function setApart(p: TextPara, { colour, font, size, italic, own }: Usual): boolean {
   const all = (is: (l: Look) => boolean): boolean => wordsOf(p).every((w) => is(w.look));
   return (
     all((l) => l.font === font && has(l, "colour") && l.colour !== colour) ||
@@ -207,12 +219,14 @@ function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[]
   const seen = Map.groupBy(stood, role);
   const known = new Map([...seen].map(([r, ps]) => [r, new Set(ps.flatMap((p) => wordsOf(p).map((w) => typeOf(w.look))))] as const));
   const headings = handHeadings(stood);
+  const usual = new Map([...seen].map(([r, ps]) => [r, usualOf(ps.flatMap(wordsOf))] as const));
   const odd = pairs.fresh.filter((p) => p.index >= cover).flatMap((p) => {
-    const types = known.get(role(p));
+    const [types, text] = [known.get(role(p)), usual.get(role(p))];
     const is = typeface(wordsOf(p));
+    if (types === undefined || text === undefined || is === "" || isSign(p.words) || types.has(is)) return [];
     if (tables.has(p.body?.cell?.table ?? -1) || asItsStyle(p, is, stood, now.view.wdoc.sheet) || (p.cell && headings.has(is))) return [];
-    if (wordsOf(p).every((w) => w.look.size <= SMALL) || setApart(p, (seen.get(role(p)) ?? []).flatMap(wordsOf))) return [];
-    return types === undefined || is === "" || isSign(p.words) || types.has(is) || filledIn(p, is, was, now) ? [] : [{ words: p.words, said: p.said, is, p }];
+    if (wordsOf(p).every((w) => w.look.size <= SMALL) || setApart(p, text)) return [];
+    return filledIn(p, is, was, now) ? [] : [{ words: p.words, said: p.said, is, p }];
   });
   return [...Map.groupBy(odd, (o) => `${o.is} ${role(o.p)}`).values()].flatMap((os): Finding[] => {
     const [o] = os;
@@ -235,14 +249,15 @@ function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[]
  * where most of those that nobody touched show the one it had: as a script leaves one whose words it sets as a whole.
  */
 function strangeAnew(was: WordRead, all: readonly Side[], same: readonly Side[]): { readonly findings: readonly Finding[]; readonly told: ReadonlySet<TextPara> } {
-  const known = Map.groupBy([...was.paras, ...same.map((s) => s.to)], role);
+  const known = new Map([...Map.groupBy([...was.paras, ...same.map((s) => s.to)], role)].map(([r, ps]) => [r, new Set(ps.flatMap((p) => wordsOf(p).map((w) => typeOf(w.look))))] as const));
+  const shown = new Map([...Map.groupBy(same, (s) => role(s.to))].map(([r, ss]) => [r, ss.map((s) => typeface(s.now))] as const));
   const odd = all.flatMap((s) => {
     const [had, is, words] = [typeface(s.was), typeface(s.now), s.to.words];
     if (s.from.words === words || had === is || CODE_FACE.test(is) || (s.kept.length === 0 && !s.to.cell) || isSign(words) || s.now.some((w) => typeOf(w.look) !== is)) return [];
-    const others = same.filter((x) => role(x.to) === role(s.to));
-    const still = others.filter((x) => typeface(x.now) === had).length;
-    const isKnown = (known.get(role(s.to)) ?? []).some((p) => wordsOf(p).some((w) => typeOf(w.look) === is));
-    return isKnown || still * 2 <= others.length ? [] : [{ to: s.to, said: s.to.said, cell: s.to.cell, words, is, had }];
+    if (known.get(role(s.to))?.has(is) === true) return [];
+    const others = shown.get(role(s.to)) ?? [];
+    const still = others.filter((x) => x === had).length;
+    return still * 2 <= others.length ? [] : [{ to: s.to, said: s.to.said, cell: s.to.cell, words, is, had }];
   });
   const findings = [...Map.groupBy(odd, (o) => `${o.is}|${o.had}|${o.cell}`).values()].flatMap((os): Finding[] => {
     const [o] = os;
