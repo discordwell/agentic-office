@@ -67,9 +67,9 @@ export function unitsOf(layout: Layout): ReadonlyMap<Part, readonly Unit[]> {
 function unitsIn(layout: Layout): Map<Part, Unit[]> {
   const blocks = new Map<Laid, ViewBlock[]>();
   const parts = storiesOf(layout.doc);
-  for (const story of viewOf(layout.doc).stories)
-    for (const b of story.blocks) {
-      const line = layout.lineAt(b.scope, b.path);
+  for (const [s, story] of viewOf(layout.doc).stories.entries())
+    for (const [k, b] of story.blocks.entries()) {
+      const line = layout.lineOn(s, k);
       if (line === undefined) continue;
       const had = blocks.get(line);
       if (had === undefined) blocks.set(line, [b]);

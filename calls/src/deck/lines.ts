@@ -1,11 +1,12 @@
 // A deck's folder laid out in memory, as the calls show it: each line of a slide's file with its name, the slide and the
 // shape it is on, and the text a caller reads and writes, which has no anchor in it.
+import type { OpenDocument } from "@agentic-office/contracts";
 import { breaksOf, matchText } from "@agentic-office/contracts/marks";
-import type { Filed } from "@agentic-office/deck/as-filed";
+import type { FiledSlide } from "@agentic-office/deck/as-filed";
 import type { FiledLayout } from "@agentic-office/deck/laid-out";
-import { deckThreads } from "@agentic-office/service/core/deck-comments";
+import { deckThreads, type DeckThread } from "@agentic-office/service/core/deck-comments";
 import { diagramPoints } from "@agentic-office/service/core/deck-diagrams";
-import type { PieceModel } from "@agentic-office/service/core/pml";
+import type { DeckModel, PieceModel } from "@agentic-office/service/core/pml";
 import { cellText, chartFigures, oneLine, plainOf, slideLines, type FolderPiece } from "@agentic-office/service/ao/deck";
 import type { Box } from "../types.ts";
 import { plain } from "./reworded.ts";
@@ -31,7 +32,21 @@ const indentOf = (s: string): number => s.length - s.trimStart().length;
 /** Words as they are read, without the marks a line shows them with; a line break within them is a `\v`. */
 export const wordsRead = (text: string): string => plainOf(matchText(breaksOf(oneLine(text)))).replaceAll("\n", "\v");
 
-function chartOf({ doc, pieces }: Filed, p: FolderPiece): DeckChart | null {
+/** What the lines of a deck's slides are read from beside each slide. */
+export interface LinesFrom {
+  readonly doc: OpenDocument;
+  /** The comments on each slide, by its id in the file. */
+  readonly threads: ReadonlyMap<number, readonly DeckThread[]>;
+}
+export function linesFrom(doc: OpenDocument, deck: DeckModel): LinesFrom {
+  const ids = new Set<string>();
+  const slides = new Set(deck.slides.map((s) => s.key));
+  // A comment under an id that another has already is not told twice.
+  const all = deckThreads(doc, deck).filter((c) => slides.has(c.slide) && !ids.has(c.id) && ids.add(c.id));
+  return { doc, threads: Map.groupBy(all, (c) => c.slide) };
+}
+
+function chartOf(doc: OpenDocument, pieces: FiledSlide["pieces"], p: FolderPiece): DeckChart | null {
   const model = pieces.get(p.anchor);
   const c = p.chart;
   if (c === null || model === undefined) return null;
@@ -56,8 +71,7 @@ function shownAt(table: PieceModel["table"], r: number, c: number): readonly [nu
 }
 
 /** The words in a diagram's shapes as lines under its box. */
-function pointLines({ filed: { doc, pieces } }: FiledLayout, box: Laid): Laid[] {
-  const model = pieces.get(box.line);
+function pointLines(doc: OpenDocument, model: PieceModel | undefined, box: Laid): Laid[] {
   if (model?.kind !== "smartart") return [];
   const had = new Set<string>();
   return diagramPoints(doc, model).map(({ id, level, text }): Laid => {
@@ -70,89 +84,88 @@ function pointLines({ filed: { doc, pieces } }: FiledLayout, box: Laid): Laid[] 
   });
 }
 
-/** Each comment by the line it is on: its shape's own, else its slide's. */
-function commentsOn({ filed: { doc, deck } }: FiledLayout, lines: readonly Laid[]): ReadonlyMap<string, readonly DeckComment[]> {
+/** A slide's lines with the comments that are on each: on its shape's own line, else on the slide's. */
+function withComments(lines: Laid[], threads: readonly DeckThread[]): Laid[] {
   const out = new Map<string, DeckComment[]>();
-  const ids = new Set<string>();
   // Of two shapes with one id the first is meant, as the edits take it.
-  const boxes = new Map(lines.toReversed().flatMap((l) => (l.kind === "box" ? [[`${l.slideId} ${l.shape}`, l.line] as const] : [])));
-  const slides = new Map(lines.flatMap((l) => (l.kind === "slide" ? [[l.slideId, l.line] as const] : [])));
-  for (const c of deckThreads(doc, deck)) {
-    const line = c.shapes.toReversed().flatMap((id) => boxes.get(`${c.slide} ${id}`) ?? [])[0] ?? slides.get(c.slide);
-    if (line === undefined || ids.has(c.id)) continue;
-    ids.add(c.id);
+  const boxes = new Map(lines.toReversed().flatMap((l) => (l.kind === "box" ? [[l.shape, l.line] as const] : [])));
+  for (const c of threads) {
+    const line = c.shapes.toReversed().flatMap((id) => boxes.get(id) ?? [])[0] ?? lines[0]?.line ?? "";
     const { id, author, date, text, settled } = c;
     const answers = c.answers.map((a) => ({ id: a.id, author: a.author, date: a.date, text: a.text }));
     out.set(line, [...(out.get(line) ?? []), { id, author, date, text, settled, answers }]);
   }
-  return out;
+  return lines.map((l) => (out.has(l.line) ? { ...l, comments: out.get(l.line) ?? [] } : l));
+}
+
+/** Every line of one slide's file, in their order. `slideId`: the slide's id in the deck's file; `file`: the folder's own. */
+export function linesOfSlide({ doc, threads }: LinesFrom, { slide: s, pieces }: Pick<FiledSlide, "slide" | "pieces">, slideId: number, file: string): Laid[] {
+  const under = new Map<FolderPiece, FolderPiece>();
+  const holds = (p: FolderPiece): void => p.children.forEach((c) => (under.set(c, p), holds(c)));
+  s.pieces.forEach(holds);
+  const indents = new Map<FolderPiece | null, number>([[null, 0]]);
+  const names = new Map<string, number>();
+  const own = { slide: s.number, slideId, file };
+  const none = { shape: null, under: null, box: null, words: null, bullet: null, mark: "", pad: "", brace: "" };
+  const lines = slideLines(s).flatMap(({ text: raw, of, piece, paragraph, row }, at): Laid[] => {
+    const line = { ...own, ...none, at };
+    if (of === "flag") return [];
+    if (of === "head") return [{ ...line, line: s.anchor, part: "slide", kind: "slide", text: raw.replace(/^# \{[a-z0-9]+\} slide \d+/u, "# slide") }];
+    if (of === "notes") return [{ ...line, line: s.notes.anchor, part: "notes", kind: "notes", text: "notes:", words: s.notes.paragraphs.map((p) => wordsRead(p.text)).join("\n") }];
+    if (paragraph !== undefined) {
+      const pad = " ".repeat(piece === null ? 2 : (indents.get(piece) ?? 0) + 2);
+      const brace = paragraph.anchor === null ? "" : `{${paragraph.anchor}} `;
+      const level = " ".repeat(2 * (paragraph.level - 1));
+      const mark = paragraph.bullet === null ? level : `${level}${paragraph.bullet} `;
+      return [{ ...line, line: paragraph.anchor ?? "", part: piece === null ? "notes" : "slide", kind: "paragraph", shape: piece?.file.id ?? null, under: piece?.anchor ?? s.notes.anchor, text: `${mark}${oneLine(paragraph.text)}`, words: wordsRead(paragraph.text), bullet: paragraph.bullet, mark, pad, brace }];
+    }
+    if (piece === null) return [];
+    const on = { ...line, part: "slide" as const, shape: piece.file.id };
+    if (of === "piece") {
+      const [pad, brace] = [" ".repeat(indentOf(raw)), `{${piece.anchor}} `];
+      indents.set(piece, pad.length);
+      const chart = chartOf(doc, pieces, piece);
+      const paras = piece.units.flatMap((u) => u.paragraphs);
+      const isWorded = paras.length > 0 || (piece.placeholder !== null && piece.file.element === "sp");
+      const box: Laid = {
+        ...on,
+        line: piece.anchor,
+        kind: "box",
+        under: under.get(piece)?.anchor ?? null,
+        box: piece.box === null ? null : points(piece.box),
+        // Its words stand under it, and can be changed.
+        text: raw.slice(pad.length + brace.length).replace("kept as is, text not editable here", "kept as is"),
+        words: isWorded ? paras.map((p) => wordsRead(p.text)).join("\n") : null,
+        pad,
+        brace,
+        ...(chart === null ? {} : { chart }),
+      };
+      return [box, ...pointLines(doc, pieces.get(piece.anchor), box)];
+    }
+    const pad = " ".repeat((indents.get(piece) ?? 0) + 2);
+    if (row !== undefined) {
+      const rows = piece.table ?? [];
+      const r = rows.indexOf(row);
+      const cells = row.map((c, k) => {
+        const [r0, k0] = shownAt(pieces.get(piece.anchor)?.table ?? null, r, k);
+        const to = rows[r0]?.[k0]?.anchor;
+        return { cell: c.anchor, text: cellText(c.text), ...(to === undefined || to === c.anchor ? {} : { joinedTo: to }) };
+      });
+      return [{ ...on, line: `${cells[0]?.cell ?? ""}:row`, kind: "row", under: piece.anchor, text: `| ${cells.map((c) => c.text).join(" | ")} |`, cells, pad }];
+    }
+    const text = raw.slice(pad.length);
+    // Two series of one name are told apart by their place.
+    const key = `${piece.anchor}:${keyOf(text)}`;
+    const nth = (names.get(key) ?? 0) + 1;
+    names.set(key, nth);
+    return [{ ...on, line: nth === 1 ? key : `${key} ${nth}`, kind: of === "alt" ? "alt" : "chart", under: piece.anchor, text, pad }];
+  });
+  const on = threads.get(slideId) ?? [];
+  return on.length === 0 ? lines : withComments(lines, on);
 }
 
 /** Every line of the slides' files, in their order. */
-export function linesOf(layout: FiledLayout): Laid[] {
-  const { base, shown, filed } = layout;
-  const lines = shown.slides.flatMap((s, i): Laid[] => {
-    const under = new Map<FolderPiece, FolderPiece>();
-    const holds = (p: FolderPiece): void => p.children.forEach((c) => (under.set(c, p), holds(c)));
-    s.pieces.forEach(holds);
-    const indents = new Map<FolderPiece | null, number>([[null, 0]]);
-    const names = new Map<string, number>();
-    const own = { slide: s.number, slideId: filed.deck.slides[i]?.key ?? 0, file: base.slides[i]?.file ?? "" };
-    const none = { shape: null, under: null, box: null, words: null, bullet: null, mark: "", pad: "", brace: "" };
-    return slideLines(s).flatMap(({ text: raw, of, piece, paragraph, row }, at): Laid[] => {
-      const line = { ...own, ...none, at };
-      if (of === "flag") return [];
-      if (of === "head") return [{ ...line, line: s.anchor, part: "slide", kind: "slide", text: raw.replace(/^# \{[a-z0-9]+\} slide \d+/u, "# slide") }];
-      if (of === "notes") return [{ ...line, line: s.notes.anchor, part: "notes", kind: "notes", text: "notes:", words: s.notes.paragraphs.map((p) => wordsRead(p.text)).join("\n") }];
-      if (paragraph !== undefined) {
-        const pad = " ".repeat(piece === null ? 2 : (indents.get(piece) ?? 0) + 2);
-        const brace = paragraph.anchor === null ? "" : `{${paragraph.anchor}} `;
-        const level = " ".repeat(2 * (paragraph.level - 1));
-        const mark = paragraph.bullet === null ? level : `${level}${paragraph.bullet} `;
-        return [{ ...line, line: paragraph.anchor ?? "", part: piece === null ? "notes" : "slide", kind: "paragraph", shape: piece?.file.id ?? null, under: piece?.anchor ?? s.notes.anchor, text: `${mark}${oneLine(paragraph.text)}`, words: wordsRead(paragraph.text), bullet: paragraph.bullet, mark, pad, brace }];
-      }
-      if (piece === null) return [];
-      const on = { ...line, part: "slide" as const, shape: piece.file.id };
-      if (of === "piece") {
-        const [pad, brace] = [" ".repeat(indentOf(raw)), `{${piece.anchor}} `];
-        indents.set(piece, pad.length);
-        const chart = chartOf(filed, piece);
-        const paras = piece.units.flatMap((u) => u.paragraphs);
-        const isWorded = paras.length > 0 || (piece.placeholder !== null && piece.file.element === "sp");
-        const box: Laid = {
-          ...on,
-          line: piece.anchor,
-          kind: "box",
-          under: under.get(piece)?.anchor ?? null,
-          box: piece.box === null ? null : points(piece.box),
-          // Its words stand under it, and can be changed.
-          text: raw.slice(pad.length + brace.length).replace("kept as is, text not editable here", "kept as is"),
-          words: isWorded ? paras.map((p) => wordsRead(p.text)).join("\n") : null,
-          pad,
-          brace,
-          ...(chart === null ? {} : { chart }),
-        };
-        return [box, ...pointLines(layout, box)];
-      }
-      const pad = " ".repeat((indents.get(piece) ?? 0) + 2);
-      if (row !== undefined) {
-        const rows = piece.table ?? [];
-        const r = rows.indexOf(row);
-        const cells = row.map((c, k) => {
-          const [r0, k0] = shownAt(filed.pieces.get(piece.anchor)?.table ?? null, r, k);
-          const to = rows[r0]?.[k0]?.anchor;
-          return { cell: c.anchor, text: cellText(c.text), ...(to === undefined || to === c.anchor ? {} : { joinedTo: to }) };
-        });
-        return [{ ...on, line: `${cells[0]?.cell ?? ""}:row`, kind: "row", under: piece.anchor, text: `| ${cells.map((c) => c.text).join(" | ")} |`, cells, pad }];
-      }
-      const text = raw.slice(pad.length);
-      // Two series of one name are told apart by their place.
-      const key = `${piece.anchor}:${keyOf(text)}`;
-      const nth = (names.get(key) ?? 0) + 1;
-      names.set(key, nth);
-      return [{ ...on, line: nth === 1 ? key : `${key} ${nth}`, kind: of === "alt" ? "alt" : "chart", under: piece.anchor, text, pad }];
-    });
-  });
-  const comments = commentsOn(layout, lines);
-  return comments.size === 0 ? lines : lines.map((l) => (comments.has(l.line) ? { ...l, comments: comments.get(l.line) ?? [] } : l));
+export function linesOf({ base, shown, filed: { doc, deck, pieces } }: FiledLayout): Laid[] {
+  const from = linesFrom(doc, deck);
+  return shown.slides.flatMap((slide, i) => linesOfSlide(from, { slide, pieces }, deck.slides[i]?.key ?? 0, base.slides[i]?.file ?? ""));
 }

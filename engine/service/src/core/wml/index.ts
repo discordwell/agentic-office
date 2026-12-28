@@ -33,8 +33,8 @@ export { holderOf } from "./held.ts";
 export { firstRead, isCopy, isMoved } from "./known.ts";
 export { outermost } from "./objects.ts";
 export { linkCodes, linkCodeTarget, retargetedCode } from "./link-field.ts";
-export { attr, child, children, namedSteps, nameElements, otherForm, partsOf, placesAmong, placesOf, relTypeIs, toggleOn, wVal, type Named } from "./names.ts";
-export { tally } from "./tally.ts";
+export { attr, child, children, countBelow, namedSteps, nameElements, otherForm, partsOf, placesAmong, placesOf, placesWithin, relTypeIs, toggleOn, wVal, type Named } from "./names.ts";
+export { factsBetween, tally, type Facts } from "./tally.ts";
 export { namedPart, related } from "./stories.ts";
 export { hasFormFields, protectionOf, withProtection, type Protection } from "./protection.ts";
 export {

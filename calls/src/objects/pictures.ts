@@ -1,6 +1,6 @@
 // The pictures of a file's lines: each by the block that shows it and its place among that block's, as the engine's
 // operations count them.
-import { drawsAny, frameOf, picturesOf, viewOf, type Named } from "@agentic-office/service/core";
+import { frameOf, picturesOf, placesByRun, viewOf, type ViewBlock } from "@agentic-office/service/core";
 import type { AnchorId } from "@agentic-office/types";
 import type { Laid, Layout } from "../layout.ts";
 import type { Picture } from "./types.ts";
@@ -20,19 +20,21 @@ const FOUND = new WeakMap<Layout, ReadonlyMap<Laid, readonly PictureAt[]>>();
 /** Points to a tenth. */
 export const rounded = (points: number): number => Math.round(points * 10) / 10;
 
+/** The places of the blocks that show a picture. */
+const picturedIn = placesByRun((b: ViewBlock) => picturesOf(b.source).length > 0);
+
 /** The pictures of each line that shows one. */
 export function picturesOn(layout: Layout): ReadonlyMap<Laid, readonly PictureAt[]> {
   const had = FOUND.get(layout);
   if (had !== undefined) return had;
   const view = viewOf(layout.doc);
   const parts = new Map(view.wdoc.stories.map((s) => [s.scope, s.named] as const));
-  const drawn = view.stories.filter((s) => drawsAny(parts.get(s.scope) as Named));
-  const out = drawn.flatMap((s) =>
-    s.blocks.flatMap((b): PictureAt[] => {
+  const out = view.stories.flatMap((s, story) =>
+    picturedIn(s.blocks).flatMap((at): PictureAt[] => {
+      const b = s.blocks[at] as ViewBlock;
       const shown = picturesOf(b.source);
-      if (shown.length === 0) return [];
-      const [n, line, anchor] = [parts.get(b.scope), layout.lineAt(b.scope, b.path), layout.anchorAt(b.scope, b.path)];
-      if (n === undefined || line === undefined || anchor === undefined) return [];
+      const [n, line, anchor] = [parts.get(b.scope), layout.lineOn(story, at), layout.anchorAt(b.scope, b.path)];
+      if (shown.length === 0 || n === undefined || line === undefined || anchor === undefined) return [];
       return shown.flatMap((p, k): PictureAt[] => {
         const f = frameOf(n, p.el);
         if (f === null) return [];

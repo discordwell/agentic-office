@@ -3,22 +3,26 @@
 import type { OpenDocument, OpenLimits, PackageRefusal } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { digest } from "@agentic-office/crypto/keyless";
-import { openPackage, packagePart, partBytes, partStamp, partXml, relationshipsOf, transitionalType } from "../opc/index.ts";
+import { openPackage, packagePart, partBytes, partStamp, partsLike, partXml, relationshipsOf, transitionalType } from "../opc/index.ts";
 import { readDeck, withBuiltInStyles, type DeckModel } from "../pml/index.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 
 export interface DeckSide {
   readonly doc: OpenDocument;
+  /** With the table styles that PowerPoint has of its own and a file may only name. */
   readonly deck: DeckModel;
+  /** The model as the file has it. */
+  readonly asRead: DeckModel;
 }
 
 export type SideRead = { readonly ok: true; readonly side: DeckSide } | { readonly ok: false; readonly refusal: PackageRefusal };
 
-export function sideOf(bytes: Uint8Array, limits: OpenLimits): SideRead {
-  const opened = openPackage(bytes, limits, ["presentation"]);
+/** `like`: a deck that is open, of which this may be another version. */
+export function sideOf(bytes: Uint8Array, limits: OpenLimits, like?: OpenDocument): SideRead {
+  const opened = like === undefined ? openPackage(bytes, limits, ["presentation"]) : openPackage(bytes, limits, ["presentation"], undefined, partsLike(like, limits));
   if (!opened.ok) return opened;
   const read = readDeck(opened.doc);
-  return read.ok ? { ok: true, side: { doc: opened.doc, deck: withBuiltInStyles(read.model) } } : read;
+  return read.ok ? { ok: true, side: { doc: opened.doc, deck: withBuiltInStyles(read.model), asRead: read.model } } : read;
 }
 
 /** The tokens of a part that the deck was read from. */

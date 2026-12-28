@@ -5,7 +5,19 @@
 // keep an anchor of the other.
 import type { Side } from "./sides.ts";
 
+/** Whether half the blocks and more are the very same in both, each under its anchor, as in two drafts of one file. */
+function mostlySame(a: Side, b: Side): boolean {
+  let same = 0;
+  a.stories.forEach((s, k) => {
+    const beside = b.stories[k]?.items ?? [];
+    for (let i = 0; i < s.items.length; i++) if (s.items[i] === beside[i] && s.items[i]?.anchor !== null) same++;
+  });
+  const count = (side: Side): number => side.stories.reduce((n, s) => n + s.items.length, 0);
+  return same > 0 && same * 2 >= Math.min(count(a), count(b));
+}
+
 export function oneLineage(a: Side, b: Side): boolean {
+  if (mostlySame(a, b)) return true;
   const anchors = (side: Side): Set<string> =>
     new Set(
       side.stories.flatMap((s) => s.items.flatMap((x) => (x.anchor === null ? [] : [x.anchor]))),

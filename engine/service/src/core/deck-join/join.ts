@@ -7,6 +7,7 @@ import type { Act, Acts } from "../deck-compare/acts.ts";
 import { actsOf } from "../deck-compare/acts.ts";
 import { piecesIn } from "../deck-compare/pair-pieces.ts";
 import { compareDecks, type DeckDiff } from "../deck-compare/deck.ts";
+import { newsOf } from "../deck-compare/news.ts";
 import type { DeckSide } from "../deck-compare/side.ts";
 import type { BodyDiff } from "../deck-compare/text.ts";
 import { applyDeckWrites } from "../deck-write/apply.ts";
@@ -17,9 +18,12 @@ import { readDeck } from "../pml/index.ts";
 import { plainText } from "../pieces/text.ts";
 import { pieceLabel } from "../pieces/views.ts";
 import type { ChartAsk } from "./chart.ts";
+import { bringFonts, withoutSpareFonts } from "./fonts.ts";
 import { listGrounds, mergeDeck, mergeGround } from "./ground.ts";
-import { Merge, type Clashed } from "./merge.ts";
+import { Merge, type Clashed, type JoinNote } from "./merge.ts";
 import { Slides } from "./slides.ts";
+import { withoutSpares } from "./spare.ts";
+import { withWholeSpans } from "./spans.ts";
 import { walked, type Walked } from "./turn.ts";
 
 export interface JoinAsk {
@@ -28,7 +32,7 @@ export interface JoinAsk {
   readonly wanted: (act: Act) => boolean;
 }
 export type DeckJoinOutcome =
-  | { readonly ok: true; readonly bytes: Uint8Array | null; readonly clashes: readonly Clashed[]; readonly notes: readonly { readonly code: string; readonly said: string }[] }
+  | { readonly ok: true; readonly bytes: Uint8Array | null; readonly clashes: readonly Clashed[]; readonly notes: readonly JoinNote[] }
   | { readonly ok: false; readonly why: string };
 
 /** A paragraph's words in the comparison's first deck, by the difference of the body it is in. */
@@ -66,7 +70,7 @@ function knownParts(t: DeckDiff, n: DeckDiff): Map<PartName, PartName> {
 }
 
 /** Writes the figures of charts that both changed, or that another program wrote, by the engine's own chart writer. */
-function withFigures(doc: DeckSide["doc"], asks: readonly ChartAsk[]): { readonly doc: DeckSide["doc"] } | { readonly why: string } {
+function withFigures(m: Merge, doc: DeckSide["doc"], asks: readonly ChartAsk[]): { readonly doc: DeckSide["doc"] } | { readonly why: string } {
   let at = doc;
   for (const ask of asks) {
     const read = readDeck(at);
@@ -77,7 +81,6 @@ function withFigures(doc: DeckSide["doc"], asks: readonly ChartAsk[]): { readonl
     const piece = piecesIn(slide?.pieces ?? []).find((p) => p.piece.fileId === ask.shape);
     const anchor = piece === undefined ? null : bindDeckAnchors(deck, anchors).anchorOf(ask.slide as SlideKey, piece.path.length > 1 ? "member" : "piece", piece.path);
     if (piece === undefined || anchor === null) return { why: "the chart is not where it was" };
-    const { series, categories } = ask.figures;
     const r = applyDeckWrites(
       { doc: at, deck, anchors },
       [
@@ -85,37 +88,51 @@ function withFigures(doc: DeckSide["doc"], asks: readonly ChartAsk[]): { readonl
           op: "chart_data",
           anchor,
           expect: pieceLabel(piece.piece, null),
-          categories: categories.map((c) => String(c ?? "")),
-          series: series.map((s) => ({ name: s.name, values: s.values.map((v) => (typeof v === "number" ? v : v === null || v === "" ? null : Number(v))) })),
-          remove: ask.was.series.map((s) => s.name).filter((n) => !series.some((s) => s.name === n)),
+          ...(ask.categories === null ? {} : { categories: ask.categories }),
+          series: ask.series.map(({ from, name, values }) => ({ name, values, ...(from === null ? {} : { keptOf: from }) })),
+          after: ask.series.map((s) => s.from ?? s.name),
+          remove: [],
+          colours: "series",
         },
       ],
       { base: 0 as DraftRev, draft: 1 as DraftRev, proposal: "join" as ProposalId, firstOp: 1 as OpId, classes: false, usedParts: new Set(), fonts: packMetrics() },
     );
-    if (!r.ok) return { why: JSON.stringify(r.reason) };
-    at = r.next.doc;
+    if (r.ok) at = r.next.doc;
+    else {
+      const why = "detail" in r.reason ? String(r.reason.detail) : r.reason.code;
+      m.notes.push({ code: "not_brought", said: `The figures that \`theirs\` changed in this chart did not come over: ${why}. \`differs\` has them.`, at: ask.at });
+    }
   }
   return { doc: at };
 }
 
 /** `t`: base against theirs, as `walkedFrom` gives it; `now`: the file it goes onto. */
 export function joinDecks(t: Walked, base: DeckSide, now: DeckSide, ask: JoinAsk): DeckJoinOutcome {
-  const own = compareDecks(base, now);
+  const own = compareDecks(base, now, newsOf(t.diff));
   const n = walkedFrom(own, actsOf(own), false);
   const m = new Merge(t, n, new PartPlan(now.doc), knownParts(t.diff, own), ask.prefer, ask.wanted);
   const slides = new Slides(m);
   for (const g of t.diff.standing) mergeGround(m, g);
   for (const s of t.diff.slides) slides.merge(s);
   slides.list();
-  mergeDeck(m, t.diff.props);
+  slides.sections(mergeDeck(m, t.diff.props));
   slides.comments.finish();
   listGrounds(m);
+  bringFonts(m);
   m.finish();
   const built = m.plan.build();
   if (!built.ok) return { ok: false, why: built.refusal.detail };
-  const done = withFigures(built.doc, slides.charts);
+  const apart = new Set<PartName>();
+  const fonts = withoutSpareFonts(m, built.doc);
+  if ("why" in fonts) return { ok: false, why: fonts.why };
+  const spans = withWholeSpans(fonts.doc, m.tables, (part) => void apart.add(part));
+  for (const part of apart) m.notes.push({ code: "cells_parted", said: `Cells that one of the two joined stand apart on slide ${now.deck.slides.findIndex((s) => s.part === part) + 1}: what the other did there came between them.`, at: null });
+  if (!spans.ok) return { ok: false, why: spans.refusal.detail };
+  const done = withFigures(m, spans.doc, slides.charts);
   if ("why" in done) return { ok: false, why: done.why };
-  const read = readDeck(done.doc);
+  const last = withoutSpares(now.doc, done.doc);
+  if ("why" in last) return { ok: false, why: last.why };
+  const read = readDeck(last.doc);
   if (!read.ok) return { ok: false, why: read.refusal.detail };
-  return { ok: true, bytes: done.doc === now.doc ? null : savePackage(done.doc), clashes: m.clashes, notes: m.notes };
+  return { ok: true, bytes: last.doc === now.doc ? null : savePackage(last.doc), clashes: m.clashes, notes: m.notes };
 }
