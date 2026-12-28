@@ -517,6 +517,9 @@ texts of all three. Tracked changes in `theirs` come over under their own
 authors. What it did directly is tracked where `now` tracks changes, or as `tracked` says. `differs` says what a program
 that shows `theirs` has to change to show the file given back.
 
+A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
+the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`.
+
 Of a workbook, rows and columns are told by what stands in them. A person sorts a list, puts a row in and corrects a fee,
 while a script fills in another column: the fee and the script's figures both stand, each on its row.
 
