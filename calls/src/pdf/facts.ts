@@ -1,7 +1,7 @@
 // What is known of a PDF as a whole: who signed it and what that leaves a person to do, its links and headings, the files
 // and scripts in it.
 import type { LinkTarget, OutlineItem, SignatureKind } from "@agentic-office/contracts";
-import { readLinks } from "@agentic-office/service/core/pdf/read";
+import { catalogOf, readLinks, textAt } from "@agentic-office/service/core/pdf/read";
 import { boxOf, markName, unwritten } from "./lines.ts";
 import type { Read } from "./open.ts";
 import type { PdfFacts, PdfHeading, PdfSignature, PdfTarget } from "./types.ts";
@@ -12,6 +12,7 @@ const SIGNATURES: Readonly<Record<SignatureKind, PdfSignature["kind"]>> = {
   doc_timestamp: "timestamp",
   usage_rights: "rights",
 };
+const UNSEEN = { white_text: "white", invisible_text: "invisible", text_outside_crop: "outside" } as const;
 const INTACT = { intact: true, broken: false, not_checked: null } as const;
 
 export function factsOf(read: Read, pages?: ReadonlySet<number>): PdfFacts {
@@ -26,7 +27,7 @@ export function factsOf(read: Read, pages?: ReadonlySet<number>): PdfFacts {
   return {
     title: model.meta.title,
     author: model.meta.author,
-    language: model.tags?.lang ?? null,
+    language: textAt(doc, catalogOf(doc), "Lang") || null,
     signatures: model.signatures.map((s) => ({
       field: s.field,
       kind: SIGNATURES[s.kind],
@@ -55,6 +56,7 @@ export function factsOf(read: Read, pages?: ReadonlySet<number>): PdfFacts {
       .filter((l) => pages?.has(l.page) ?? true)
       .map((l) => ({ page: l.page + 1, box: boxOf(l.rect), words: l.words, to: target(l.to) })),
     outline: model.outline.map(heading),
-    earlier: model.revisions.length - 1,
+    unseen: model.pages.flatMap((p, i) => p.unseen.map((u) => ({ page: i + 1, words: u.text, why: UNSEEN[u.fact] }))),
+    earlier: Math.max(0, model.revisions.length - 1),
   };
 }

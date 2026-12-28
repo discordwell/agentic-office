@@ -3,10 +3,12 @@ import type { AnchorId } from "@agentic-office/types";
 import { NO_TEMPLATE_FIELD } from "../form/index.ts";
 import type { ObjectDoc } from "../objects/index.ts";
 import { viewName } from "../projection/index.ts";
+import type { MachineFonts } from "../print/shelf.ts";
 import type { PdfModel } from "../read/index.ts";
 import type { Drawing } from "./appearance.ts";
 import { expectMatches, shownNow, storedOf } from "./expect.ts";
 import { drawFont } from "./fonts.ts";
+import { canDraw, wordsOf } from "./lend.ts";
 import {
   refused,
   sameStored,
@@ -28,6 +30,7 @@ export interface ItemContext {
   readonly call: FillCall;
   /** PDFium's reading of each field at open, by full name; null when the caller has none. */
   readonly pdfium: ReadonlyMap<string, string> | null;
+  readonly faces: MachineFonts | null;
   readonly x: XfaContext;
   readonly fields: ReadonlyMap<AnchorId, FieldModel>;
   /** The field's value in the draft: the base's, or what an earlier fill of the turn left. */
@@ -124,9 +127,9 @@ export function glyphProblem(
   sent: string,
 ): RefusalReason | null {
   if (drawing === null) return null;
-  const texts =
-    drawing.kind === "text" ? [drawing.text] : drawing.chosen.map((i) => drawing.rows[i] ?? "");
+  const texts = wordsOf(drawing);
   for (const w of f.widgets) {
+    if (cx.faces !== null && canDraw(cx.doc, w.look.fontName, texts, cx.faces)) continue;
     const font = drawFont(cx.doc, w.look.fontName);
     const missing =
       font === null ? Array.from(texts.join("")) : texts.flatMap((t) => font.encode(t).missing);

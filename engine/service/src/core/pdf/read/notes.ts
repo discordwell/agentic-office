@@ -32,6 +32,11 @@ const KINDS: Readonly<Record<string, NoteKind>> = {
   Caret: "caret",
   Sound: "other",
   Projection: "other",
+  Movie: "other",
+  Screen: "other",
+  RichMedia: "other",
+  "3D": "other",
+  Watermark: "other",
 };
 /** The /NM every note these tools write starts with (notes/write.ts): a note of ours, in any session. */
 export const OURS = "ao-";

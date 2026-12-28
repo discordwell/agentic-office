@@ -26,7 +26,7 @@ const card = (): string =>
 const lettersOf = async (bytes: Uint8Array): Promise<unknown> => {
   const ports = aoPorts({}, null, limitOf({}));
   try {
-    return await ports.of("pdf").pdfjs.letters(bytes, [0], 10_000);
+    return await ports.of("pdf").pdfjs?.letters(bytes, [0], 10_000);
   } finally {
     await ports.close();
   }

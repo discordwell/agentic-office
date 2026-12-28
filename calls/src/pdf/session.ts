@@ -1,0 +1,76 @@
+// One call's PDF session, on a door in memory, with PDFium in this thread and no second reader: what it wrote is read
+// back by PDFium and by the core's own reader.
+import { randomBytes } from "node:crypto";
+import {
+  NO_ATTACHMENTS,
+  NO_CALCULATOR,
+  NO_FONTS,
+  NO_RENDERER,
+  type PdfApplied,
+  type Refused,
+} from "@agentic-office/contracts";
+import { policyOf } from "@agentic-office/host/session";
+import { newId, type Entropy, type ToolActor } from "@agentic-office/ids";
+import { SideStore } from "@agentic-office/runtime/ao";
+import { packageFaces } from "@agentic-office/runtime/pdf";
+import { DEFAULT_LIMITS } from "@agentic-office/service/core";
+import { openPdfSession } from "@agentic-office/service/engine";
+import { regexRunner } from "@agentic-office/tools/regex";
+import type { CallId, TurnId } from "@agentic-office/types";
+import { MemoryDoor } from "../door.ts";
+import { readOf, type Read } from "./open.ts";
+
+const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
+const CALL = "change" as CallId;
+
+export interface PdfTurn {
+  write(tool: "pdf.fill" | "pdf.annotate" | "pdf.pages", input: object): Promise<PdfApplied | Refused>;
+  /** Closes the turn, which writes the file, and gives it with what the session read of it. */
+  close(): Promise<{ readonly file: Uint8Array; readonly read: Read }>;
+}
+
+export interface By {
+  readonly author: string;
+  readonly now: Date;
+}
+
+/** A turn on a file that the call has read. */
+export function openTurn(read: Read, by: By): PdfTurn {
+  const clock = { now: () => by.now };
+  const door = new MemoryDoor(newId<"file">(clock, ENTROPY), "file.pdf", read.doc.bytes);
+  const actor: ToolActor = { principal: "local", kind: "person", author: by.author };
+  const s = openPdfSession(
+    {
+      door,
+      sidecar: new SideStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() }, by.now),
+      entropy: ENTROPY,
+      clock,
+      policy: policyOf("direct", [], null, false, by.author),
+      limits: DEFAULT_LIMITS,
+      regex: regexRunner,
+      calculator: NO_CALCULATOR,
+      fonts: NO_FONTS,
+      renderer: NO_RENDERER,
+      attachments: NO_ATTACHMENTS,
+      pdfium: read.engine,
+      pdfjs: null,
+    },
+    newId<"session">(clock, ENTROPY),
+    "turn-1" as TurnId,
+    actor,
+    { faces: packageFaces(), held: read.draft },
+  );
+  let draft = 0;
+  return {
+    async write(tool, input) {
+      const out = await s.write(tool, { base: draft, ...input }, CALL);
+      if (out.outcome === "applied") draft = out.draft.after;
+      return out;
+    },
+    async close() {
+      const last = s.now();
+      await s.closeTurn("end_of_turn");
+      return { file: door.now().bytes, read: last === null ? read : readOf(last, read.engine) };
+    },
+  };
+}

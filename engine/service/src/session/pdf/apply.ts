@@ -30,6 +30,7 @@ import {
 import { foldedOurs, isNoteOp, wholeOf, type NoteStep } from "../../core/pdf/notes/index.ts";
 import { signerOf } from "../../core/comments/index.ts";
 import { openObjects, type ObjectDoc } from "../../core/pdf/objects/index.ts";
+import type { MachineFonts } from "../../core/pdf/print/shelf.ts";
 import type { PdfModel } from "../../core/pdf/read/index.ts";
 import { ONLY_WRITE } from "./pages.ts";
 import { writeFacts } from "./receipt.ts";
@@ -198,6 +199,7 @@ export async function applyPdf(
   ctx: ApplyContext,
   callId: CallId,
   arm: PdfViewSwitches,
+  faces: MachineFonts | null,
 ): Promise<FormatApply<PdfDraft, "pdf">> {
   if (view.state.paged !== null) return { ok: false, reason: ONLY_WRITE, index: null };
   const base = fillBaseOf(view);
@@ -214,6 +216,7 @@ export async function applyPdf(
       view: arm,
       call: { base: call.batch.base, input: call.input },
       pdfium: view.base.pdfium,
+      faces,
     },
     view.state.live,
     steps,

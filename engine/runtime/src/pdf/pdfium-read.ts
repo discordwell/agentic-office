@@ -140,11 +140,13 @@ export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
       if (!apart) shared.set(obj, own);
       const glyph = drawnGlyph(l, text, i, code, own.setting, box);
       glyphs.push({ ch, generated: obj === 0, at, ...glyph });
+      // A letter of a typeface that the file only names has no shape here, and a box of no height: an em stands for it.
+      const flat = obj !== 0 && !apart && own.setting.level && own.look.angle === 0 && rect.bottom - rect.top < 0.05;
       // A font of drawings has no name.
       sized.push({ font: own.setting.font, size: glyph.size, height: obj === 0 || own.look.font !== "" ? 0 : rect.bottom - rect.top });
       out.push({
         ch,
-        rect,
+        rect: flat ? { ...rect, top: origin.y - 0.8 * glyph.size, bottom: origin.y + 0.2 * glyph.size } : rect,
         size: glyph.size,
         ...own.look,
         obj: info?.index ?? -1,
@@ -330,12 +332,12 @@ const FIELD_KINDS = [
  * The form layer's fields, each once with its widgets counted. A checkbox's or radio's value is the state of its
  * checked widget, as the form layer reads /AS, or "Off": what /V holds when the two agree.
  */
-export function fields(l: WrappedPdfiumModule, d: OpenDoc): FieldsAnswer {
+export function fields(l: WrappedPdfiumModule, d: OpenDoc, on?: readonly number[]): FieldsAnswer {
   const found = new Map<
     string,
     { fullName: string; kind: string; value: string; widgets: number }
   >();
-  for (let p = 0; p < d.pageCount; p++) {
+  for (const p of on ?? Array.from({ length: d.pageCount }, (_, k) => k)) {
     withPage(l, d, p, (page) => {
       l.FORM_OnAfterLoadPage(page, d.form);
       try {

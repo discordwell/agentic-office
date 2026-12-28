@@ -40,10 +40,12 @@ import {
   type ObjectDoc,
   type PdfValue,
 } from "../objects/index.ts";
+import type { MachineFonts } from "../print/shelf.ts";
 import { at, boxOf, catalogOf, terminalFields, type PdfModel } from "../read/index.ts";
 import { appearance, withNormal, wrapping, type Drawing } from "./appearance.ts";
 import { AS_IS, drawnAs, fitOf, isGrown, printedBeside, type Fit } from "./fit.ts";
-import { drawFont } from "./fonts.ts";
+import { drawFont, type DrawFont } from "./fonts.ts";
+import { Lent, wordsOf } from "./lend.ts";
 import { pdfkitOver, startsLower } from "./layout.ts";
 import { printIn, rulesIn } from "./obstacles.ts";
 import { forDrawingViewers } from "./own-looks.ts";
@@ -138,7 +140,8 @@ function valueEdits(doc: ObjectDoc, edits: Edits, w: FieldWrite): void {
       ref,
       w.why,
       "V",
-      strs.length === 0 ? null : strs.length === 1 ? (strs[0] ?? null) : pdfArray(strs),
+      // Viewers show a choice field with no /V at its default (/DV): one that is emptied says so.
+      strs.length === 0 ? (w.field.defaultValue === null ? null : pdfStr(new Uint8Array())) : strs.length === 1 ? (strs[0] ?? null) : pdfArray(strs),
     );
   }
   const choice = w.field.kind === "combo" || w.field.kind === "list";
@@ -246,6 +249,9 @@ function sizeEdit(
   return { from: s.held, to: s.to, ...(Math.abs(form - s.held) > 0.05 ? { form } : {}) };
 }
 
+/** The typeface a widget's drawing is set in; null where the form has none. */
+type FontOf = (widget: WidgetModel, drawing: Drawing) => DrawFont | null;
+
 /** How `w`'s value is made whole (fit.ts): /Ff gains the multi-line bit, a grown widget its new /Rect. */
 function fitEdits(
   doc: ObjectDoc,
@@ -254,9 +260,10 @@ function fitEdits(
   drawn: Drawn,
   w: FieldWrite,
   c: { readonly may: boolean; readonly flags: number },
+  fontOf: FontOf,
 ): Fit {
   const first = w.field.widgets[0];
-  const font = first === undefined ? null : drawFont(doc, first.look.fontName);
+  const font = first === undefined || w.drawing === null ? null : fontOf(first, w.drawing);
   if (w.drawing === null || first === undefined || font === null) return AS_IS;
   const fit = fitOf(model, font, w.field, w.drawing, c.may);
   if (fit.wraps) edits.set(w.field.ref, w.why, "Ff", pdfNum(c.flags | MULTILINE));
@@ -336,12 +343,13 @@ function drawEdits(
   drawn: Drawn,
   fit: Fit,
   model: PdfModel,
+  fontOf: FontOf,
 ): void {
   const d = w.drawing;
   if (d === null) return;
   const field = fit.wraps ? wrapping(w.field) : w.field;
   for (const widget of w.field.widgets) {
-    const font = drawFont(doc, widget.look.fontName);
+    const font = fontOf(widget, d);
     if (font === null) continue;
     const value: PdfValue = { t: "ref", v: widget.ref };
     const as = drawnAs(widget, fit);
@@ -446,6 +454,7 @@ export function buildUpdate(
   base: FillBase,
   plan: FillPlan,
   more: MoreChanges | null = null,
+  faces: MachineFonts | null = null,
 ): Built | FillRefused {
   const { doc } = base;
   const terminals = terminalFields(doc);
@@ -468,22 +477,29 @@ export function buildUpdate(
     overRules: new Set(),
     looks: new Set(),
   };
+  const lent = faces === null ? null : new Lent(doc, faces, drawn.changes);
+  const fontOf: FontOf = (widget, d) => {
+    const own = drawFont(doc, widget.look.fontName);
+    return lent === null ? own : lent.font(own, widget.look.fontName, wordsOf(d));
+  };
   const shown = new Map<AnchorId, FieldDrawn>();
   const restored: PdfApplied["restored"][number][] = [];
   for (const w of plan.writes.values()) {
     valueEdits(doc, edits, w);
     stateEdits(doc, edits, w, widgets.get(w.field.ref) ?? [], drawn.changes);
     const may = { may: mayWrap, flags: flags.get(w.field.ref) ?? 0 };
-    const fit = fitEdits(doc, base.model, edits, drawn, w, may);
+    const fit = fitEdits(doc, base.model, edits, drawn, w, may, fontOf);
     const back = restoreEdits(doc, base.model, edits, w, { ...may, fit });
     if (back !== null) restored.push({ anchor: w.field.anchor, ...back });
-    drawEdits(doc, edits, w, uses, drawn, fit, base.model);
+    drawEdits(doc, edits, w, uses, drawn, fit, base.model, fontOf);
     const first = w.field.widgets[0];
     if (w.drawing !== null && first !== undefined) {
       const field = fit.wraps ? wrapping(w.field) : w.field;
       shown.set(w.field.anchor, { field, widget: drawnAs(first, fit), drawing: w.drawing });
     }
   }
+  if (lent?.finish() === false)
+    return refused({ code: "core_fault", guard: "post_write_check", id: "a typeface at hand cannot be taken apart" });
   const datasets = splicedDatasets(doc, plan.x, plan.nodes);
   if (datasets !== null && "failed" in datasets)
     return refused({

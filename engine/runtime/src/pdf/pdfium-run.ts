@@ -130,7 +130,7 @@ function done(l: WrappedPdfiumModule, docs: Docs, job: PdfiumJob): PdfiumReply {
       return close(l, docs, job.id);
     case "fields": {
       const d = docs.get(job.id);
-      return d === undefined ? { kind: "gone" } : { kind: "fields", fields: fields(l, d) };
+      return d === undefined ? { kind: "gone" } : { kind: "fields", fields: fields(l, d, job.pages) };
     }
     case "pages": {
       const d = docs.get(job.id);
@@ -150,7 +150,8 @@ function done(l: WrappedPdfiumModule, docs: Docs, job: PdfiumJob): PdfiumReply {
 
 /** PDFium started from its WebAssembly, as `init` takes it, and what it answers each job. */
 export async function pdfiumRun(wasm: Parameters<typeof init>[0]): Promise<(job: PdfiumJob) => PdfiumReply> {
-  const l = calledDirectly(await init(wasm));
+  // What the build says of letters it cannot tell is no output of the caller's.
+  const l = calledDirectly(await init({ print: () => undefined, printErr: () => undefined, ...wasm }));
   l.FPDF_InitLibrary();
   const docs: Docs = new Map();
   return (job) => done(l, docs, job);

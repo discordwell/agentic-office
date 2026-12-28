@@ -100,8 +100,13 @@ export function placedChars(
 ): PlacedChar[] {
   const out: PlacedChar[] = [];
   let set = { font: "", weight: 0, bold: isBold("", 0) };
+  // A page may draw its words twice on the same spot, which a reader sees once.
+  const drawn = new Set<string>();
   chars.forEach((c, i) => {
     if (isGenerated(c) || isSpace(c.ch) || outsideCrop(c.rect, page.w, page.h)) return;
+    const spot = `${c.ch} ${c.origin.x} ${c.origin.y} ${c.size} ${c.mode} ${c.color}`;
+    if (drawn.has(spot)) return;
+    drawn.add(spot);
     if (set.font !== c.font || set.weight !== c.weight) set = { font: c.font, weight: c.weight, bold: isBold(c.font, c.weight) };
     // PDFium reports a hyphen that ends a line as U+0002.
     out.push(place(i, c.ch === "\u0002" ? { ...c, ch: "-" } : c, page.rotate, set.bold));

@@ -4,9 +4,10 @@
 import type { FieldModel, NoteModel } from "@agentic-office/contracts";
 import { FB_VIEW, fileLine } from "@agentic-office/contracts/pdf-view";
 import { fieldEntry, noteWhere, stampEntries } from "@agentic-office/service/ao/pdf";
+import { readText } from "@agentic-office/service/ao/word-from-pdf";
 import { dictOf } from "@agentic-office/service/core/pdf/objects";
-import { fieldLine, formatText, isBox, noteLineOf, pageView, shownValue } from "@agentic-office/service/core/pdf/projection";
-import { displaySize, pageTree, quadsOf, type PageModel, type PageNode } from "@agentic-office/service/core/pdf/read";
+import { fieldLine, formatted, formatText, isBox, noteLineOf, pageView, shownValue } from "@agentic-office/service/core/pdf/projection";
+import { displaySize, pageTree, quadsOf, sizeName, type PageModel, type PageNode } from "@agentic-office/service/core/pdf/read";
 import type { ObjRef, PageKey, Rect } from "@agentic-office/types";
 import type { Box } from "../types.ts";
 import { colourOf, isPicture } from "./look.ts";
@@ -32,6 +33,9 @@ function placeNames(page: number): (r: Rect) => string {
   };
 }
 
+/** Letters that the file gives no meaning, as a typeface without its list of letters does, are each told as one unknown. */
+const readable = (text: string): string => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ue000-\uf8ff]/gu, "\ufffd");
+
 function wordsOf({ model }: Read, index: number): PdfWords[] {
   const page = model.pages[index];
   if (page === undefined) return [];
@@ -39,9 +43,13 @@ function wordsOf({ model }: Read, index: number): PdfWords[] {
   const views = new Map(pageView(model, index, { ...FB_VIEW, view: "plain" }, true).blocks.map((b) => [b.anchor, b]));
   return page.blocks.flatMap((b): PdfWords[] => {
     const view = views.get(b.anchor);
-    const boxes = b.lines.flatMap((i) => page.lines[i]?.rect ?? []).map(boxOf);
+    const lines = b.lines.flatMap((i) => page.lines[i] ?? []);
+    const boxes = lines.map((l) => boxOf(l.rect));
     if (view === undefined || view.text.trim() === "") return [];
-    return [{ line: named(b.rect), part: "words", text: fileLine(view), page: index + 1, field: null, box: boxOf(b.rect), boxes }];
+    const read = lines.map(readText);
+    const turned = lines.some((l, i) => l.text !== read[i]);
+    const text = readable(fileLine(turned ? { ...view, text: read.join(" "), covered: [] } : view));
+    return [{ line: named(b.rect), part: "words", text, page: index + 1, field: null, box: boxOf(b.rect), boxes }];
   });
 }
 
@@ -98,6 +106,13 @@ function fixedOf(read: Read, f: FieldModel, why: string | null): string | null {
 /** A field's label, in the folder's words or by its tooltip; null where the file gives it no words but its name. */
 const labelOf = (f: FieldModel): string | null => (f.label.source === "name" ? (f.tooltip ?? null) : (f.label.text ?? f.tooltip));
 
+/** What a viewer shows in the field; "" for nothing. */
+function shownOf({ model }: Read, f: FieldModel, value: string): string {
+  if (isBox(f)) return f.value.v === "state" && f.value.on ? "checked" : "";
+  if (f.kind === "text" && f.value.v === "text") return formatted(f.value.text, f.format).replace(/\r\n?/gu, "\n");
+  return f.value.v === "signed" ? shownValue(f, model, FB_VIEW) : value;
+}
+
 function fieldOf(read: Read, f: FieldModel, byAnchor: ReadonlyMap<FieldModel["anchor"], FieldModel>, pageOf: ReadonlyMap<PageKey, number>): PdfField {
   const line = fieldLine(f, read.model, byAnchor, FB_VIEW);
   const entry = fieldEntry(line);
@@ -121,7 +136,7 @@ function fieldOf(read: Read, f: FieldModel, byAnchor: ReadonlyMap<FieldModel["an
     kind: box ? "checkbox" : FIELD_KINDS[f.kind],
     label: labelOf(f),
     value,
-    shown: value === null || value === false ? "" : entry === null ? "" : (entry.value || shownValue(f, read.model, FB_VIEW)),
+    shown: shownOf(read, f, entry?.value ?? ""),
     choices,
     places,
     required: f.flags.required,
@@ -167,6 +182,8 @@ const SAID: Readonly<Record<PdfMarkKind, string>> = {
   redaction: "box to black out",
   other: "mark",
 };
+/** What a day or a moment is written as; a file may have any words there. */
+const ISO = /^\d{4}-\d{2}-\d{2}(?:T|$)/u;
 const ON_WORDS: ReadonlySet<PdfMarkKind> = new Set(["highlight", "underline", "strikeout", "squiggly"]);
 
 function marksOf(read: Read, nodes: readonly PageNode[], pageOf: ReadonlyMap<PageKey, number>): PdfMark[] {
@@ -196,7 +213,7 @@ function marksOf(read: Read, nodes: readonly PageNode[], pageOf: ReadonlyMap<Pag
         id: n.nm,
         boxes: ON_WORDS.has(kind) ? quadsOf(doc, { t: "ref", v: n.ref }, node).map(boxOf) : [],
         author: n.author,
-        date: n.modified,
+        date: n.modified !== null && ISO.test(n.modified) ? n.modified : null,
         words,
         on: n.on?.quoted ?? null,
         colour: colourOf(doc, n.ref),
@@ -226,10 +243,10 @@ const HOLDS = {
 } as const;
 const FIRST = 7;
 
-function pageLine(p: PageModel, node: PageNode, page: number): PdfPage {
+function pageLine(p: PageModel, node: PageNode, page: number, printed: readonly PdfWords[]): PdfPage {
   const { w, h } = displaySize(node);
   const holds = p.blank ? "nothing" : ({ real: "words", mixed: "words", scanned: "scanned", ocr_layer: "recognised", none: "drawing" } as const)[p.text];
-  const words = p.blocks.flatMap((b) => b.text.split(/\s+/u)).filter((x) => x !== "");
+  const words = printed.flatMap((l) => l.text.replace(/^# /u, "").split(/\s+/u)).filter((x) => x !== "" && x !== "·" && x !== "|");
   const count = `${words.length} word${words.length === 1 ? "" : "s"}: "${words.slice(0, FIRST).join(" ")}${words.length > FIRST ? "…" : ""}"`;
   const counted = (n: number, one: string): string[] => (n === 0 ? [] : [`${n} ${one}${n === 1 ? "" : "s"}`]);
   const beside = [...counted(p.widgets.length, "field"), ...counted(p.notes.length, "mark")];
@@ -237,7 +254,7 @@ function pageLine(p: PageModel, node: PageNode, page: number): PdfPage {
   return {
     line: pageName(page),
     part: "pages",
-    text: `page ${page} · ${p.size} · ${said}`,
+    text: `page ${page} · ${sizeName({ ...node, userUnit: 1 })} · ${said}`,
     page,
     field: null,
     box: null,
@@ -256,12 +273,13 @@ export function linesOf(read: Read, pages?: ReadonlySet<number>): PdfLine[] {
   const pageOf = new Map(model.pages.map((p, i) => [p.key, i + 1] as const));
   const fields = model.form?.fields ?? [];
   const byAnchor = new Map(fields.map((f) => [f.anchor, f] as const));
+  const printed = model.pages.map((_, i) => wordsOf(read, i));
   const all: PdfLine[] = [
-    ...model.pages.flatMap((_, i) => wordsOf(read, i)),
+    ...printed.flat(),
     ...fields.map((f) => fieldOf(read, f, byAnchor, pageOf)),
     ...marksOf(read, nodes, pageOf),
     ...runningOf(read),
-    ...model.pages.flatMap((p, i) => (nodes[i] === undefined ? [] : [pageLine(p, nodes[i], i + 1)])),
+    ...model.pages.flatMap((p, i) => (nodes[i] === undefined ? [] : [pageLine(p, nodes[i], i + 1, printed[i] ?? [])])),
   ];
   if (pages === undefined) return all;
   const on = (l: PdfLine): readonly number[] => (l.part === "running" ? l.pages : l.part === "fields" && l.places.length > 0 ? l.places.map((p) => p.page) : [l.page]);

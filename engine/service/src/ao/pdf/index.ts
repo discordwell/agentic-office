@@ -1,7 +1,7 @@
 // @agentic-office/service/ao/pdf: a PDF's folder files read and compared, with no Node.
 export { notesBrought } from "./bring.ts";
 export { fieldsDiff, notesDiff, type Fill, type NoteChange, type Problem } from "./diff.ts";
-export { fieldEntry, fieldsFile, lineOf, type FieldEntry } from "./fields.ts";
+export { fieldEntry, fieldsFile, lineOf, wireValue, type FieldEntry } from "./fields.ts";
 export { pdfGuide } from "./guide.ts";
 export { newNote } from "./new-note.ts";
 export { notesFile, noteWhere, printedMarkWhy, type MarkAdvice, type NoteEntry, type PrintedMark } from "./notes.ts";

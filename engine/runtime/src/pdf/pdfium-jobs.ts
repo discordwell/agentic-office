@@ -46,7 +46,7 @@ export type PdfiumJob =
   | { readonly kind: "lined"; readonly id: number; readonly page: number; readonly shown: ShownPage }
   /** The characters and objects of `pages` in their order, as many as are read in a short while and one at least. */
   | { readonly kind: "pages"; readonly id: number; readonly pages: readonly number[] }
-  | { readonly kind: "fields"; readonly id: number }
+  | { readonly kind: "fields"; readonly id: number; readonly pages?: readonly number[] }
   | {
       readonly kind: "render";
       readonly id: number;

@@ -32,7 +32,7 @@ import { datasetsValues } from "./xfa.ts";
 
 export interface PdfReaders {
   readonly pdfium: PdfEngine;
-  readonly pdfjs: SecondReader;
+  readonly pdfjs: SecondReader | null;
 }
 export interface Verified {
   /** The first check that failed, or null. */
@@ -86,16 +86,15 @@ async function readers(
     // A reader may hand a line break back as CR, LF or both.
     const lines = (s: string | undefined): string | null => s?.replace(/\r\n?/gu, "\n") ?? null;
     const pdfium = new Map((await engine.formFields()).map((x) => [x.fullName, x.value]));
-    const pdfjs = new Map(
-      (await r.pdfjs.read(next.plain, DEADLINE_MS)).fields.map((x) => [x.fullName, x.value]),
-    );
+    const second = await r.pdfjs?.read(next.plain, DEADLINE_MS);
+    const pdfjs = new Map(second?.fields.map((x) => [x.fullName, x.value]));
     let a = 0;
     let b = 0;
     let diff: PdfEffectDiff | null = null;
     for (const { f, w } of checked) {
       const want = expected(f, w).map((x) => x.replace(/\r\n?/gu, "\n"));
       const one = lines(pdfium.get(f.fullName));
-      const two = lines(pdfjs.get(f.fullName));
+      const two = second === undefined ? one : lines(pdfjs.get(f.fullName));
       if (one !== null && want.includes(one)) a++;
       if (two !== null && want.includes(two)) b++;
       if (

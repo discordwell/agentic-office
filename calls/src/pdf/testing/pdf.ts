@@ -56,7 +56,7 @@ export function pdf(pages: readonly Page[], { catalog = "", objects = [] }: { re
       .replace(/\{o(\d+)\}/gu, (_, n: string) => `${objectAt(Number(n))} 0 R`);
   const refs = (of: (a: (typeof annots)[number]) => boolean): string => annots.flatMap((a, k) => (of(a) ? [`${annotAt(k)} 0 R`] : [])).join(" ");
   const fields = refs((a) => a.keys.includes("/T ") && a.keys.includes("/FT"));
-  const form = fields === "" || catalog.includes("/AcroForm") ? "" : `/AcroForm << /Fields [${fields}] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 3 0 R /ZaDb 4 0 R >> >> >>`;
+  const form = fields === "" || catalog.includes("/AcroForm") ? "" : `/AcroForm << /Fields [${fields}] /CO [${refs((a) => a.keys.includes("/AA << /C"))}] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 3 0 R /ZaDb 4 0 R >> >> >>`;
   const content = (p: Page): string =>
     [p.drawn ?? "", ...(p.text ?? []).map((t) => `BT /F1 ${t.size ?? 11} Tf ${t.at[0]} ${HEIGHT - t.at[1]} Td (${escaped(t.words)}) Tj ET`)].join("\n");
   return written([

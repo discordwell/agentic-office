@@ -57,6 +57,8 @@ export interface Kernel<X extends Parts> {
     save(): Uint8Array;
     saveBase(): Uint8Array;
   }[];
+  /** Each document as its last write left it. */
+  states(): readonly X["state"][];
   /** Runs a format's own tool in the call queue, on the kernel's state. */
   serial<T>(run: (s: KernelState<X>) => Promise<T>): Promise<T>;
 }
@@ -126,6 +128,7 @@ export function openKernel<X extends Parts>(
         save: () => d.core.save(d.state),
         saveBase: () => d.core.save(d.base),
       })),
+    states: () => [...s.docs.values()].map((d) => d.state),
     serial,
   };
 }

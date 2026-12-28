@@ -9,6 +9,8 @@ import { isSigned, openedFile } from "./file.ts";
 import { layoutOf, type Laid, type Layout } from "./layout.ts";
 import { notesOf, type Told } from "./notes.ts";
 import { faultSaid, problemSaid } from "./said.ts";
+import { changePdfFile } from "./pdf/change.ts";
+import { isPdf } from "./pdf/open.ts";
 import { openSession, PartNotRead, READING, type Session, type Writing } from "./session.ts";
 import type { Changed, ChangeOptions, Edit, Note, Refusal, Refused, WordChange } from "./types.ts";
 import { untrackedNotes } from "./untracked.ts";
@@ -35,6 +37,7 @@ export async function change(file: Uint8Array, edits: readonly Edit[], options: 
   const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
   const { author, allOrNothing = true, onlyAsked = true, now = new Date() } = options;
+  if (isPdf(file)) return changePdfFile(file, edits, options);
   const given = openedFile(file);
   if (!given.ok) return { ok: false, refused: [given.refused] };
   const writing: Writing = { author, tracked: options.tracked ?? tracksChanges(given.doc), now, onlyAsked };

@@ -2,10 +2,9 @@
 // the call.
 import { PDF_ENCRYPTED_WORDS, type PdfEngine, type PdfOpenRefusal } from "@agentic-office/contracts";
 import { pdfiumEngine, pdfiumHere } from "@agentic-office/runtime/pdf";
-import { namedPdfAnchors } from "@agentic-office/service/core/anchors";
-import { readForm } from "@agentic-office/service/core/pdf/form";
 import type { ObjectDoc } from "@agentic-office/service/core/pdf/objects";
-import { openPdfToRead, readPdf, type PdfModel } from "@agentic-office/service/core/pdf/read";
+import type { PdfModel } from "@agentic-office/service/core/pdf/read";
+import { readOnce, type PdfDraft } from "@agentic-office/service/session/pdf";
 import type { Refusal } from "../types.ts";
 
 /** A PDF may have up to a kilobyte of anything before its header. A package with one in it starts as a package does. */
@@ -19,6 +18,9 @@ export interface Read {
   readonly model: PdfModel;
   /** The file is locked with a cipher that ao reads and does not write: `doc` is a plain copy of it. */
   readonly unlocked: boolean;
+  /** What a session goes on from: the file as it was read, and the engine that read it. */
+  readonly draft: PdfDraft;
+  readonly engine: PdfEngine;
 }
 export type Opened = { readonly ok: true; readonly read: Read } | { readonly ok: false; readonly refused: Refusal };
 
@@ -31,31 +33,40 @@ export function refusalOf(r: PdfOpenRefusal): Refusal {
   return refused("file_unreadable", `The file does not read as a PDF: ${r.detail}.`);
 }
 
-/** The engine with nothing on any page but these, from 0: a page nobody asked for is not read. */
-function onlyPages(engine: PdfEngine, pages: ReadonlySet<number>): PdfEngine {
+/** Which pages of a file are read, from 0, told by its objects; all of them where it says none. */
+export type PagesOf = (doc: ObjectDoc) => ReadonlySet<number> | undefined;
+
+/** PDFium in this thread, for one call. A page that is not of `only` is as one with nothing on it, and is not read. */
+function engineHere(only: () => ReadonlySet<number> | undefined): PdfEngine {
+  const engine = pdfiumEngine(pdfiumHere());
+  const reads = (p: number): boolean => only()?.has(p) ?? true;
   return {
     ...engine,
     async open(bytes, deadlineMs) {
       const doc = await engine.open(bytes, deadlineMs);
       if ("refused" in doc) return doc;
+      const { chars, objects, ahead, formFields } = doc;
       return {
         ...doc,
-        chars: (p) => (pages.has(p) ? doc.chars(p) : Promise.resolve([])),
-        objects: (p) => (pages.has(p) ? doc.objects(p) : Promise.resolve([])),
-        ahead: (all) => doc.ahead?.(all.filter((p) => pages.has(p))),
+        chars: (p) => (reads(p) ? chars(p) : Promise.resolve([])),
+        objects: (p) => (reads(p) ? objects(p) : Promise.resolve([])),
+        ahead: (all) => ahead?.(all.filter(reads)),
+        formFields: () => {
+          const pages = only();
+          return formFields(pages === undefined ? undefined : [...pages].filter((p) => p < doc.pageCount));
+        },
       };
     },
   };
 }
 
-export async function opened(file: Uint8Array, pages?: ReadonlySet<number>): Promise<Opened> {
-  const here = pdfiumEngine(pdfiumHere());
-  const engine = pages === undefined ? here : onlyPages(here, pages);
-  const { opened: r, unlocked } = await openPdfToRead(file, engine);
-  if (!r.ok) return { ok: false, refused: refusalOf(r.refusal) };
-  try {
-    return { ok: true, read: { doc: r.doc, model: await readPdf(r, { anchors: namedPdfAnchors(), form: readForm }), unlocked } };
-  } finally {
-    r.engine.close();
-  }
+export const readOf = (draft: PdfDraft, engine: PdfEngine, unlocked = false): Read => ({ doc: draft.doc, model: draft.model, unlocked, draft, engine });
+
+export async function opened(file: Uint8Array, pagesOf: PagesOf = () => undefined): Promise<Opened> {
+  let pages: ReadonlySet<number> | undefined;
+  const engine = engineHere(() => pages);
+  const r = await readOnce(file, engine, (doc) => {
+    pages = pagesOf(doc);
+  });
+  return r.ok ? { ok: true, read: readOf(r.state, engine, r.unlocked) } : { ok: false, refused: refusalOf(r.refusal) };
 }

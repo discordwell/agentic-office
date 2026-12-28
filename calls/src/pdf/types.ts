@@ -203,6 +203,8 @@ export interface PdfFacts {
   }[];
   readonly links: readonly { readonly page: number; readonly box: Box; readonly words: string; readonly to: PdfTarget }[];
   readonly outline: readonly PdfHeading[];
+  /** Words that a page holds and nobody sees on it: white on white, drawn invisible, or past the page's edge. The first of them. */
+  readonly unseen: readonly { readonly page: number; readonly words: string; readonly why: "white" | "invisible" | "outside" }[];
   /** How many earlier states of the file its bytes hold, each with all that was in it then. */
   readonly earlier: number;
 }

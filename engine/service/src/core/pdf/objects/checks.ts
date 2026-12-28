@@ -217,11 +217,11 @@ function streamDiffers(
 }
 
 /** True when `value`'s /AP names `ref`, at either level. */
-function apNames(value: PdfValue | null, ref: ObjRef): boolean {
-  const ap = dictOf(keyOf(value, "AP"));
+function apNames(doc: ObjectDoc, value: PdfValue | null, ref: ObjRef): boolean {
+  const ap = dictOf(direct(doc, keyOf(value, "AP")));
   if (ap === null) return false;
   return [...ap.values()].some(
-    (v) => refOf(v) === ref || [...(dictOf(v)?.values() ?? [])].some((s) => refOf(s) === ref),
+    (v) => refOf(v) === ref || [...(dictOf(direct(doc, v))?.values() ?? [])].some((s) => refOf(s) === ref),
   );
 }
 
@@ -230,10 +230,10 @@ function apNames(value: PdfValue | null, ref: ObjRef): boolean {
  * newest revision writes, or a field's kid the update leaves as it was while its field's /V changes.
  */
 function namedByAppearance(p: Pair, ref: ObjRef): boolean {
-  if (newestObjects(p.next).some((holder) => apNames(p.next.get(holder), ref))) return true;
+  if (newestObjects(p.next).some((holder) => apNames(p.next, p.next.get(holder), ref))) return true;
   return p.base.refs().some((holder) => {
     const value = p.base.get(holder);
-    if (!apNames(value, ref)) return false;
+    if (!apNames(p.base, value, ref)) return false;
     const parent = refOf(keyOf(value, "Parent"));
     return p.named.has(holder) || (parent !== null && p.named.has(parent));
   });

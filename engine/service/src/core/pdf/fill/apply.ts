@@ -311,7 +311,7 @@ export function fillPdf(
   try {
     plan = planFill(sized, live, batch);
     if (!plan.ok) return plan;
-    built = buildUpdate(sized.base, plan, more);
+    built = buildUpdate(sized.base, plan, more, cx.faces ?? null);
   } catch (error) {
     // A file the readers took may still hold what the writer cannot: the call is refused, never thrown.
     const id = `fill: ${error instanceof Error ? error.message : String(error)}`;

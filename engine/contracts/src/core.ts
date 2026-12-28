@@ -392,7 +392,8 @@ export interface DocSessionDeps {
   /** PDFium, which reads a PDF's text and form layer and draws its pages. None: NO_PDFIUM. */
   readonly pdfium: PdfEngine;
   /** PDF.js, the second reader of every PDF write. None: NO_PDFJS. */
-  readonly pdfjs: SecondReader;
+  /** null: a host that asks no second reader, as a call in one thread, whose files PDFium alone reads back. */
+  readonly pdfjs: SecondReader | null;
   /** An office file to a PDF, which pdfium draws. Absent: no doc.render is served. */
   readonly converter?: OfficeConverter;
 }

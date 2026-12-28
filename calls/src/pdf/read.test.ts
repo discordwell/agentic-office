@@ -1,15 +1,8 @@
 // What a program gets of a PDF: what each page prints, its fields and marks as data, and what the file as a whole holds.
 import { expect, test } from "vitest";
-import { read, type PdfField, type PdfLine, type PdfReading, type ReadOptions } from "../index.ts";
+import { read, type PdfField } from "../index.ts";
+import { part, reading } from "./testing/calls.ts";
 import { BOX_LOOKS, checkbox, pdf, stream, textField } from "./testing/pdf.ts";
-
-async function reading(file: Uint8Array, options: ReadOptions = {}): Promise<PdfReading> {
-  const r = await read(file, options);
-  if (!r.ok || r.format !== "pdf") throw new Error(JSON.stringify(r));
-  return r;
-}
-const part = <P extends PdfLine["part"]>({ lines }: PdfReading, p: P): Extract<PdfLine, { part: P }>[] =>
-  lines.filter((l): l is Extract<PdfLine, { part: P }> => l.part === p);
 
 const LICENCE = pdf(
   [
@@ -123,6 +116,7 @@ test("the pages and the file say what they are and hold", async () => {
   expect(r.facts).toMatchObject({
     title: "Mooring",
     author: "Ann Teal",
+    language: "en-GB",
     signatures: [],
     may: { fill: true, mark: true, words: true, pages: true },
     links: [{ page: 2, box: [72, 70, 60, 12], to: { url: "https://example.org/slip" } }],
@@ -169,6 +163,34 @@ test("words in a font that sets its letters in units of its own, or at a size be
     { objects: [drawings, stream("", bar.replaceAll("0.6", "600").replaceAll("0.5 0.7", "500 700")), stream("", unicode)] },
   );
   expect(part(await reading(file), "words").map((l) => l.text.replace("# ", ""))).toEqual(["abba", "Shut"]);
+});
+
+test("words that a page draws twice on one spot are read once, and Hebrew in the order it is read", async () => {
+  const unicode = `begincmap 1 begincodespacerange <00> <ff> endcodespacerange 4 beginbfchar ${["05E9", "05DC", "05D5", "05DD"].map((u, i) => `<${(97 + i).toString(16)}> <${u}>`).join(" ")} endbfchar endcmap`;
+  const twice = "BT /F1 12 Tf 72 700 Td (The gate is shut.) Tj ET";
+  const file = pdf([{ keys: "/Resources << /Font << /F1 3 0 R /F2 {o0} >> >>", drawn: `${twice}\n${twice}\nBT /F2 12 Tf 72 600 Td (dcba) Tj ET` }], {
+    objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode {o1} >>", stream("", unicode)],
+  });
+  expect(part(await reading(file), "words").map((l) => l.text.replace("# ", ""))).toEqual(["The gate is shut.", "שלום"]);
+});
+
+test("a file whose cross-reference points at the wrong bytes is read as viewers mend it", async () => {
+  const shifted = new Uint8Array([...new TextEncoder().encode("\n\n \n"), ...LICENCE]);
+  expect((await reading(shifted)).lines).toEqual((await reading(LICENCE)).lines);
+});
+
+test("a text of several lines is shown with its line breaks, and a date that is none is null", async () => {
+  const file = pdf([
+    {
+      on: [
+        { box: [72, 88, 200, 60], keys: textField("notes", "", "/Ff 4096 /V (Two oars\\nOne sail)") },
+        { box: [300, 88, 20, 20], keys: "/Subtype /Text /Contents (Which?) /M (soon) /F 4" },
+      ],
+    },
+  ]);
+  const r = await reading(file);
+  expect(part(r, "fields")[0]).toMatchObject({ value: "Two oars\nOne sail", shown: "Two oars\nOne sail" });
+  expect(part(r, "marks")[0]?.date).toBeNull();
 });
 
 test("a turned page gives its places as a viewer shows it", async () => {

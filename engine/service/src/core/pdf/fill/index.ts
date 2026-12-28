@@ -8,7 +8,7 @@ export { drawingProblem, drawnRuns, type DrawnRun } from "./decode.ts";
 export { expectMatches, fieldValue, shownNow, storedOf } from "./expect.ts";
 export { drawFont, fontFrom, type DrawFont } from "./fonts.ts";
 export { digitsOnly, formatValue, type FormatRead } from "./formats.ts";
-export { planFill, type ComputedWrite, type FillContext, type FillPlan } from "./plan.ts";
+export { forbiddenFor, planFill, type ComputedWrite, type FillContext, type FillPlan } from "./plan.ts";
 export { resolveFill, type Resolved } from "./resolve.ts";
 export {
   isEmpty,

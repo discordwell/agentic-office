@@ -289,8 +289,8 @@ With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or 
 
 ##### PDFs
 
-`read` serves PDFs. The edits below are the shape of what `change` will take: until a version serves them, it answers a
-PDF with the code `format_not_served`.
+`read` serves PDFs, and `change` serves the fields of their forms. The other edits below are the shape of what it will
+take: until a version serves one, it is refused with the code `not_served`.
 
 ```js
 const file = await readFile("mooring.pdf");
@@ -316,8 +316,15 @@ empties a field:
 
 ```js
 const author = "Ann Teal";
-await change(file, [{ field: "boat.name", value: "Heron" }, { field: "insured", value: true }], { author });
+const filled = await change(file, [{ field: "boat.name", value: "Heron" }, { field: "insured", value: true }], { author });
+for (const c of filled.changes) console.log(c.field, c.now, c.followed ? "(follows)" : "");
+// boat.name Boat [required]: Heron
+// insured Insured: checked
 ```
+
+Each field is drawn as every viewer shows it, in the form's own typeface, or in one that comes with ao where that lacks a
+letter. A sum that the form works out by itself follows; one that only a script knows is named in a note,
+`not_worked_out`, as no script is run.
 
 A mark lies on the page and can be moved, changed and taken off again: a note, a highlight, a stamp, and also words, a
 tick or a picture put where a person clicked. The page's own size and typeface are taken where none is given:
