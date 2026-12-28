@@ -12,6 +12,7 @@ import { picturesOn } from "../objects/pictures.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, Renamed, WordChange, WordCompared } from "../types.ts";
 import { among, lastPageChange, PAGE, stylesBeside, styleTurns, type StyleTurns } from "./beside.ts";
+import { cutsBetween } from "./cuts.ts";
 import { byHand, habitsOf, NO_HABITS, rebuilt, ownAnew, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
 import { numbersBetween } from "./numbers.ts";
@@ -86,7 +87,10 @@ function pairsIn(before: Layout, after: Layout, known: readonly (readonly [strin
       return i === undefined || j === undefined ? [] : [[i, j] as const];
     });
     if ((part === "header" || part === "footer") && known.length === 0) told.push(...headsAlike(xs, ys));
-    const p = pairLines(xs.map(itemOf(wereA, apart)), ys.map(itemOf(wereB, apart)), told);
+    const cuts = part === "body" && known.length + apart.size === 0 ? cutsBetween(xs, ys) : null;
+    if (cuts !== null) told.push(...cuts.told);
+    const item = (were: ((u: Unit) => string) | null) => (u: Unit): Item => ({ ...itemOf(were, apart)(u), ...(cuts?.apart.has(u) === true ? { alone: true as const } : {}) });
+    const p = pairLines(xs.map(item(wereA)), ys.map(item(wereB)), told);
     for (const [i, j] of p.of) {
       const [x, y] = [xs[i]?.line, ys[j]?.line];
       if (x === undefined || y === undefined) continue;
