@@ -722,9 +722,22 @@ await make({ as: "deck", like: await readFile("club.pptx") });
 Words stay words, whatever they look like, "0042" and "=A1" too. The headings are bold and stay in view, and each column
 is as wide as what stands in it.
 
+A file of an older or a neighbouring kind, as a `.doc`, `.rtf`, `.odt`, `.xls`, `.ods`, `.ppt` or `.html`, becomes one of
+today's by a program of yours. ao counts what stands in both files and names what the new one lacks:
+
+```js
+const today = await make({
+  as: "word",
+  from: await readFile("minutes.doc"),
+  convert: async (file, to) => convertedBySomeProgram(file, to), // to is "docx", "xlsx" or "pptx"
+});
+today.same; // ["1,204 words", "3 tables"]
+today.apart; // ["1 of its 2 pictures"], and [] where nothing is missing
+today.uncounted; // null, or why ao could not count what the old file holds
+```
+
 In a refusal `edit` is the place, from 0, of what stands in the way: in `parts`, `papers`, `sheets` or among the names of
-`values`. The type for files made of older kinds, `{ as: "word", from, convert }`, stands; until a version serves it,
-`make` answers with the code `not_served`.
+`values`.
 
 `check` says what a file holds beside what its reader sees, as data and without advice:
 
