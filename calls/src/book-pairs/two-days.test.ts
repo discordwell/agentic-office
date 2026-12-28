@@ -126,6 +126,17 @@ test("a note that one side writes in a column keeps its heading, though the othe
   }
 });
 
+test("what is left over reads the two totals it read, where each side put a row in between them", async () => {
+  const budget = (income: readonly Priced[], costs: readonly Priced[]): Uint8Array => {
+    const sum = (rows: readonly Priced[]): number => rows.reduce((n, r) => n + r[1], 0);
+    const [first, last] = [income.length + 2, income.length + costs.length + 3];
+    return book({ Budget: [["What", "Sum"], ...income.map((r) => [...r]), ["All income", { f: `SUM(B2:B${first - 1})`, v: sum(income) }], ...costs.map((r) => [...r]), ["All costs", { f: `SUM(B${first + 1}:B${last - 1})`, v: sum(costs) }], ["Left over", { f: `B${first}-B${last}`, v: sum(income) - sum(costs) }]] });
+  };
+  const [income, costs]: [Priced[], Priced[]] = [[["Hires", 90], ["Berths", 60]], [["Paint", 30], ["Rope", 10], ["Tar", 20]]];
+  const r = await joined(budget(income, costs), budget(income, [...costs.slice(0, 2), ["Oil", 5], ...costs.slice(2)]), budget(income, [["Wax", 4], ...costs]));
+  expect(await compare(budget(income, [["Wax", 4], ...costs.slice(0, 2), ["Oil", 5], ...costs.slice(2)]), r.file)).toMatchObject({ ok: true, changes: [] });
+});
+
 test("a comment where `now` took the last column out stays, though the other side writes further right", async () => {
   const of = (rows: Rows): Uint8Array => book({ Boats: rows });
   const [wide, narrow] = [[["Boat", "Fee", "Note"], ["Gig 1", 24, "dry"], ["Gig 2", 27, "new"]], [["Boat", "Fee"], ["Gig 1", 24], ["Gig 2", 27]]];
