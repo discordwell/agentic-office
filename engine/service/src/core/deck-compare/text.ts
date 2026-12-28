@@ -73,7 +73,9 @@ export function pairParagraphs(a: TextBody, b: TextBody, news: Said | null): Map
     if (x !== undefined) known.set(x.index, y.index);
   }
   const [xs, ys] = [olds.filter((x) => !known.has(x.index)), all.filter((y) => ![...known.values()].includes(y.index) && (news?.added.has(y.text) !== true || isOld(y.text)))];
-  const pairs = new Map([...known, ...[...align(xs, ys, false)].map(([i, j]) => [xs[i]?.index ?? i, ys[j]?.index ?? j] as const)]);
+  // The alignment counts by the places in the lists it is given.
+  const counted = (list: readonly Item[]): Item[] => list.map((x, k) => ({ ...x, index: k }));
+  const pairs = new Map([...known, ...[...align(counted(xs), counted(ys), false)].map(([i, j]) => [xs[i]?.index ?? i, ys[j]?.index ?? j] as const)]);
   // A line is the one with its own words further on, and not the one that says something else in its place.
   for (const [i, j] of [...pairs]) {
     const [x, y] = [olds[i]?.text ?? "", all[j]?.text ?? ""];

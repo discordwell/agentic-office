@@ -130,6 +130,14 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
       if (act !== null && m.clash(act, null, text !== null && wroteInLine(k) ? "theirs" : null)) put(k.b, paragraphOf(m, theirs, now, k.b, null));
       continue;
     }
+    // Now has the line that theirs made of this one beside it: this one has given way to it.
+    const isBeside = text !== null && wordsAt(theirs, k.b).trim() !== "" && (own.get(k.a)?.regions.length ?? 0) === 0 && (n?.added ?? []).some((x) => wordsAt(now, x) === wordsAt(theirs, k.b));
+    if (isBeside) {
+      e.cut(el(to));
+      left--;
+      cut.add(k.a);
+      continue;
+    }
     const xml = mergedParagraph(m, k, own.get(k.a) ?? null, base, theirs, now, { text, format }, at(to));
     if (xml !== null) e.replace(el(to), xml);
   }

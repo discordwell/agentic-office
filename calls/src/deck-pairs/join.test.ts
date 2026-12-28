@@ -216,3 +216,15 @@ test("a font packed in the deck comes with the words that are written in it, and
   const other = withFont(said(club, 1, "gate", "pier"), "Lora");
   expect(partNames((await joined(club, other, now)).file).some((n) => n.endsWith(".fntdata"))).toBe(false);
 });
+
+test("one line of several that came over before is known again, and the others come to their places", async () => {
+  const lines = (...words: readonly string[]): Uint8Array => deck([{ id: 256, shapes: title("Boat club") + bullets(...words) }]);
+  const read_ = async (file: Uint8Array): Promise<unknown> => {
+    const r = await read(file);
+    return r.ok && r.format === "deck" ? r.lines.filter((l) => l.kind === "paragraph").map((l) => l.words) : null;
+  };
+  const [base, theirs] = [lines("Fees rise in May", "The slip stays free"), lines("Ask Ann", "Fees rise in May", "The slip stays free for boats")];
+  expect(await read_((await joined(base, theirs, theirs)).file)).toEqual(await read_(theirs));
+  expect(await read_((await joined(base, theirs, lines("Ask Ann", "Fees rise in May", "The slip stays free"))).file)).toEqual(await read_(theirs));
+  expect(await read_((await joined(base, theirs, lines("Fees rise in May", "The slip stays free for boats"))).file)).toEqual(await read_(theirs));
+});
