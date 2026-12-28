@@ -56,6 +56,28 @@ function wordsOf(was: readonly PdfWords[], now: readonly PdfWords[]): Pair[] {
 }
 
 /**
+ * The marks of two states: a mark is the one of its object and its name, else of its name, else of its object; and in a
+ * file that a program wrote anew, with other numbers and without names, the one that says the same in the same place.
+ */
+function marksOf(was: readonly PdfMark[], now: readonly PdfMark[], pages: PagesPaired): Pair[] {
+  const left = new Set(was);
+  const found = new Map<PdfMark, PdfMark>();
+  const take = (same: (w: PdfMark, n: PdfMark) => boolean): void => {
+    for (const n of now) {
+      const w = found.has(n) ? undefined : [...left].find((x) => same(x, n));
+      if (w === undefined) continue;
+      found.set(n, w);
+      left.delete(w);
+    }
+  };
+  take((w, n) => w.line === n.line && w.id === n.id && w.kind === n.kind);
+  take((w, n) => w.id !== null && w.id === n.id);
+  take((w, n) => w.line === n.line && w.kind === n.kind && (w.id === null || n.id === null));
+  take((w, n) => (w.id === null || n.id === null) && w.kind === n.kind && w.words === n.words && pages.was[n.page - 1] === w.page - 1 && samePlace(w.box, n.box, 1));
+  return [...now.map((n): Pair => [found.get(n) ?? null, n]), ...[...left].map((w): Pair => [w, null])];
+}
+
+/**
  * Each line of both files with the one that it is in the other. A page that comes or goes stands for all that it prints;
  * its fields and marks are told by themselves. The words of a page drawn from the same streams are as they were.
  */
@@ -67,9 +89,14 @@ export function pairsOf(was: readonly PdfLine[], now: readonly PdfLine[], pages:
   const running = byKey(partOf(was, "running"), partOf(now, "running"), (l) => `${l.at} ${l.words}`);
   const reworded = running.flatMap(([w, n]) => (n === null && w?.part === "running" ? [w] : []));
   return [
-    ...pages.was.flatMap((i, j) => (i === null || pages.alike.has(j) ? [] : wordsOf(oldWords.get(i) ?? [], newWords.get(j) ?? []))),
+    ...pages.was.flatMap((i, j) => {
+      const [olds, news] = [oldWords.get(i ?? -1) ?? [], newWords.get(j) ?? []];
+      if (!pages.alike.has(j)) return i === null ? [] : wordsOf(olds, news);
+      // One of the two may not have been read.
+      return olds.length === news.length ? olds.map((l, k): Pair => [l, news[k] ?? null]) : [];
+    }),
     ...byKey(partOf(was, "fields"), partOf(now, "fields"), (l) => l.field),
-    ...byKey(partOf(was, "marks"), partOf(now, "marks"), (l) => l.line),
+    ...marksOf(partOf(was, "marks"), partOf(now, "marks"), pages),
     ...running.flatMap(([w, n]): Pair[] => {
       if (w !== null) return n === null ? [] : [[w, n]];
       const at = reworded.findIndex((r) => n?.part === "running" && r.at === n.at && same(onNow(r.pages, pages), n.pages));
@@ -93,7 +120,7 @@ const samePlace = (a: Box, b: Box, more = 0): boolean => a.every((v, i) => Math.
 const looks = (l: PdfLine): unknown => {
   switch (l.part) {
     case "marks":
-      return ((m: PdfMark) => [m.kind, m.colour, m.hidden, m.author, m.answers])(l);
+      return ((m: PdfMark) => [m.kind, m.colour, m.hidden, m.author, m.answers === null])(l);
     case "pages":
       return ((p: PdfPage) => [p.turn, p.width, p.height])(l);
     case "running":
@@ -160,11 +187,11 @@ function changeOf([was, now]: Pair, places: Places): Omit<PdfChange, "id"> | nul
 }
 
 /** The changes from one state of a file to another, in the order of the pages, each with the pair it is of. */
-export function changesOf(was: readonly PdfLine[], now: readonly PdfLine[], pages: PagesPaired): { readonly change: PdfChange; readonly pair: Pair }[] {
+export function changesOf(was: readonly PdfLine[], now: readonly PdfLine[], pages: PagesPaired, pairs: readonly Pair[] = pairsOf(was, now, pages)): { readonly change: PdfChange; readonly pair: Pair }[] {
   const places = { pages, was: partOf(was, "pages"), now: partOf(now, "pages") };
   const at = (l: PdfLine | null): readonly number[] => [l?.page ?? 0, l?.box?.[1] ?? 0, l?.box?.[0] ?? 0];
   const before = (a: readonly number[], b: readonly number[]): number => a.map((v, i) => v - (b[i] ?? 0)).find((d) => d !== 0) ?? 0;
-  const found = pairsOf(was, now, pages)
+  const found = pairs
     .map((pair) => ({ pair, place: at(pair[1] ?? pair[0]) }))
     .sort((a, b) => before(a.place, b.place))
     .flatMap(({ pair }) => {

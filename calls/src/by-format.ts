@@ -10,6 +10,7 @@ import { joinWord } from "./join/join.ts";
 import { originOf } from "./origin.ts";
 import { comparePdf } from "./pdf/between.ts";
 import { changePdf } from "./pdf/change.ts";
+import { joinPdf } from "./pdf/join.ts";
 import { readPdf } from "./pdf/read.ts";
 import { readWord } from "./read.ts";
 import type { Changed, ChangeOptions, Compared, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions } from "./types.ts";
@@ -23,7 +24,7 @@ interface Calls {
 
 const WORD: Calls = { read: readWord, change: changeWord, compare: compareWord, join: joinWord };
 /** The formats served. Any other file is answered by Word's calls, which say that it is none of theirs. */
-const SERVED: Partial<Record<Format, Calls>> = { word: WORD, workbook: { read: readBook, change: changeBook }, deck: { read: readDeck, change: changeDeck }, pdf: { read: readPdf, change: changePdf, compare: comparePdf } };
+const SERVED: Partial<Record<Format, Calls>> = { word: WORD, workbook: { read: readBook, change: changeBook }, deck: { read: readDeck, change: changeDeck }, pdf: { read: readPdf, change: changePdf, compare: comparePdf, join: joinPdf } };
 
 const FORMATS = { wordprocessing: "word", spreadsheet: "workbook", presentation: "deck" } as const;
 /** A PDF's header stands in its first kilobyte, and not always first in it. */

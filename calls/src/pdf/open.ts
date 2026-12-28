@@ -4,7 +4,9 @@ import { PDF_ENCRYPTED_WORDS, type PdfEngine, type PdfOpenRefusal } from "@agent
 import { pdfiumEngine, pdfiumHere } from "@agentic-office/runtime/pdf";
 import type { ObjectDoc } from "@agentic-office/service/core/pdf/objects";
 import type { PdfModel } from "@agentic-office/service/core/pdf/read";
-import { readOnce, type PdfDraft } from "@agentic-office/service/session/pdf";
+import { keptReads } from "@agentic-office/service/core/pdf/read";
+import { readObjects, readOnce, type ObjectsRead, type PdfDraft } from "@agentic-office/service/session/pdf";
+import { openFile } from "../open.ts";
 import type { Refusal } from "../types.ts";
 
 export interface Read {
@@ -32,11 +34,11 @@ export type PagesOf = (doc: ObjectDoc) => ReadonlySet<number> | undefined;
 
 /** PDFium in this thread, for one call. */
 export interface Reader extends PdfEngine {
-  /** The pages that are read, from 0, of what it opens; all of them where it is not set. Another is as one with nothing on it. */
+  /** The pages that are read, from 0, of what it opens; all of them where it is not set. */
   only: ReadonlySet<number> | undefined;
 }
 
-function engineHere(): Reader {
+export function engineHere(): Reader {
   const engine = pdfiumEngine(pdfiumHere());
   const reader: Reader = {
     ...engine,
@@ -44,18 +46,11 @@ function engineHere(): Reader {
     async open(bytes, deadlineMs) {
       const doc = await engine.open(bytes, deadlineMs);
       if ("refused" in doc) return doc;
-      const { chars, objects, ahead, formFields } = doc;
-      const reads = (p: number): boolean => reader.only?.has(p) ?? true;
       return {
         ...doc,
         apart: true,
-        chars: (p) => (reads(p) ? chars(p) : Promise.resolve([])),
-        objects: (p) => (reads(p) ? objects(p) : Promise.resolve([])),
-        ahead: (all) => ahead?.(all.filter(reads)),
-        formFields: () => {
-          const pages = reader.only;
-          return formFields(pages === undefined ? undefined : [...pages].filter((p) => p < doc.pageCount));
-        },
+        leaves: (p) => reader.only?.has(p) === false,
+        formFields: () => doc.formFields(reader.only === undefined ? undefined : [...reader.only].filter((p) => p < doc.pageCount)),
       };
     },
   };
@@ -64,10 +59,23 @@ function engineHere(): Reader {
 
 export const readOf = (draft: PdfDraft, engine: Reader, unlocked = false): Read => ({ doc: draft.doc, model: draft.model, unlocked, draft, engine });
 
+/** A file's objects take about so many bytes each of its own, and a letter that is read so many. */
+const [UNPACKED, LETTER] = [4, 300];
+
+/** The objects of a file, held as long as the file is. */
+export async function objectsOf(file: Uint8Array): Promise<ObjectsRead> {
+  const open = openFile(file);
+  return open.held("pdf objects", () => readObjects(open.bytes, engineHere()));
+}
+
 export async function opened(file: Uint8Array, pagesOf: PagesOf = () => undefined): Promise<Opened> {
+  const objects = await objectsOf(file);
+  if (!objects.ok) return { ok: false, refused: refusalOf(objects.refusal) };
   const engine = engineHere();
-  const r = await readOnce(file, engine, (doc) => {
-    engine.only = pagesOf(doc);
-  });
-  return r.ok ? { ok: true, read: readOf(r.state, engine, r.unlocked) } : { ok: false, refused: refusalOf(r.refusal) };
+  engine.only = pagesOf(objects.doc);
+  const r = await readOnce(objects.doc, engine);
+  if (!r.ok) return { ok: false, refused: refusalOf(r.refusal) };
+  const letters = (keptReads(objects.doc) ?? []).reduce((n, p) => n + (p?.chars.length ?? 0), 0);
+  openFile(file).weight = file.length * UNPACKED + letters * LETTER;
+  return { ok: true, read: readOf(r.state, engine, objects.unlocked) };
 }

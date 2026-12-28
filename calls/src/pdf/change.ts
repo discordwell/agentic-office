@@ -10,6 +10,7 @@ import { askedOf, type Asked } from "./edits.ts";
 import { linesOf, markName, unwritten } from "./lines.ts";
 import { opened, type Opened, type PagesOf, type Read } from "./open.ts";
 import { countsOf, pageNotes, pagesOp, readAfter } from "./pages.ts";
+import { openFile } from "../open.ts";
 import { asTheyWere, facesOf, pairPages } from "./same-pages.ts";
 import { pagesTouched, type Beside } from "./touched.ts";
 import { namesOf, refusalOf, refuse } from "./said.ts";
@@ -50,6 +51,7 @@ export async function changePdf(file: Uint8Array, edits: readonly unknown[], opt
       }
     }
     if (made !== null && why.length === 0) {
+      heldAs(made);
       const done = answer(file, first.read, before, made, asked, left, told());
       return read.model.signatures.length < first.read.model.signatures.length ? { ...done, notes: [...done.notes, SIGNATURES_OUT] } : done;
     }
@@ -106,6 +108,11 @@ const SIGNATURES_OUT: Note = {
   line: null,
   said: "The file was signed, and no signature holds for the file with these changes: they are taken out of it, and their fields are empty.",
 };
+
+/** The file given back is held open as what was just read of it: a next call goes on from it. */
+function heldAs({ file, read }: Made): void {
+  if (read.doc.bytes === file) void openFile(file).held("pdf objects", () => Promise.resolve({ ok: true as const, doc: read.doc, unlocked: false }));
+}
 
 interface Made {
   readonly file: Uint8Array;

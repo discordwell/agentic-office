@@ -42,8 +42,16 @@ export function pagesTouched(doc: ObjectDoc, edits: readonly unknown[], { from, 
     const page = typeof line === "string" ? (lines.get(line) ?? /^p(\d+)/u.exec(line)?.[1]) : undefined;
     if (page !== undefined) out.add(typeof page === "number" ? page : Number(page) - 1);
   }
-  // A field that shows on several pages is read from all of them.
   for (const p of out) if (!Number.isInteger(p) || p < 0 || p >= pages.size) out.delete(p);
-  for (const f of fields) if (f.widgets.length > 1 && f.widgets.some((w) => out.has(pageOf.get(w) ?? -1))) add(f.widgets);
+  return withFields(doc, out);
+}
+
+/** The pages, and those on which a field of theirs shows too: it is read from all of them. */
+export function withFields(doc: ObjectDoc, pages: ReadonlySet<number>): Set<number> {
+  const out = new Set(pages);
+  const fields = terminalFields(doc).filter((f) => f.widgets.length > 1);
+  if (fields.length === 0) return out;
+  const pageOf = new Map(annotsOf(doc, pageTree(doc)).map((a) => [a.ref, a.page] as const));
+  for (const f of fields) if (f.widgets.some((w) => pages.has(pageOf.get(w) ?? -1))) for (const w of f.widgets) out.add(pageOf.get(w) ?? 0);
   return out;
 }

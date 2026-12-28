@@ -39,7 +39,7 @@ import {
 } from "./pages.ts";
 import { nameRepeats } from "./repeats.ts";
 import { answeredPlaces, placedAnswers } from "../answer/read.ts";
-import { earlierRead, keepReads } from "./reuse.ts";
+import { earlierRead, keepReads, keptReads } from "./reuse.ts";
 import { lentRead } from "./lent.ts";
 import { revisionsOf } from "./revisions.ts";
 import { readScripts } from "./scripts.ts";
@@ -194,11 +194,15 @@ export async function readPdf(
   const tree = readStructTree(doc);
   const reads: PageRead[] = [];
   const [own, lent] = [earlierRead(doc, parts.earlier ?? null), lentRead(doc, parts.beside ?? null)];
-  const earlier = nodes.map((node, i) => own(node, i) ?? (i < engine.pageCount ? lent(node, i) : null));
-  engine.ahead?.(earlier.flatMap((r, i) => (r === null && i < engine.pageCount ? [i] : [])));
+  // Read for itself, a page of a file that is held open is read once.
+  const before = engine.apart === true ? keptReads(doc) : undefined;
+  const left = (i: number): boolean => engine.leaves?.(i) === true;
+  const blank: ShownDoc = { ...engine, chars: () => Promise.resolve([]), objects: () => Promise.resolve([]) };
+  const earlier = nodes.map((node, i) => (left(i) ? null : (before?.[i] ?? own(node, i) ?? (i < engine.pageCount ? lent(node, i) : null))));
+  engine.ahead?.(earlier.flatMap((r, i) => (r === null && i < engine.pageCount && !left(i) ? [i] : [])));
   for (const [i, node] of nodes.entries())
-    reads.push(earlier[i] ?? (await readPage(doc, engine, node, i)));
-  keepReads(doc, reads);
+    reads.push(earlier[i] ?? (await readPage(doc, left(i) ? blank : engine, node, i)));
+  keepReads(doc, reads, left);
   const told = (engine.apart === true ? reads.map((r) => [r]) : [reads]).flatMap((together) => {
     const known = columnsIn(together.map((r) => r.seen));
     const found = together.map((r) =>

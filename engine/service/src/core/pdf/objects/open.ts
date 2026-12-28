@@ -15,6 +15,7 @@ import { standardHandler } from "./crypt/handler.ts";
 import { objectDoc } from "./doc.ts";
 import { encryptionOf, type Encryption } from "./encrypt.ts";
 import type { ObjectDoc } from "./layer.ts";
+import { ownBodies } from "./bodies.ts";
 import { parseBodies } from "./library.ts";
 import { indexOf, latin1Bytes } from "./syntax.ts";
 import { keyOf, numOf, refOf } from "./value.ts";
@@ -91,7 +92,7 @@ export async function openObjects(
   if (plain !== null && "refusal" in plain) return plain;
   let doc: ObjectDoc;
   try {
-    const bodies = await parseBodies(plain?.twin ?? bytes);
+    const bodies = (chain.repaired || plain !== null ? null : ownBodies(bytes, chain)) ?? (await parseBodies(plain?.twin ?? bytes));
     // Where the chain lists too little, the numbers in use are those of the objects found.
     const size = chain.repaired ? bodies.refs().reduce((most, r) => Math.max(most, r.num + 1), chain.size) : chain.size;
     doc = objectDoc(bytes, { ...chain, size }, bodies, plain);

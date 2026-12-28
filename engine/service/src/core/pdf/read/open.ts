@@ -1,7 +1,7 @@
 // A PDF opened for reading: the object layer's document, and PDFium's as the core's page numbers name it. Where the page
 // tree lists a page twice a viewer counts it twice, as PDFium does, and the core once: without this every page after it
 // would be read, drawn and marked as the one before. And without what stands on a layer that is switched off.
-import { PDF_OPEN_LIMITS, type EngineDoc, type PdfEngine } from "@agentic-office/contracts";
+import { PDF_OPEN_LIMITS, type EngineDoc, type PdfEngine, type PdfOpenRefusal } from "@agentic-office/contracts";
 import { openPdfFile, type ObjectDoc, type PdfOpened, type PdfOpenLimits } from "../objects/index.ts";
 import { withoutLayersOff, type ShownDoc } from "./layers-off.ts";
 import { pageListing } from "./pages.ts";
@@ -16,6 +16,8 @@ function byOwnPages(doc: ObjectDoc, engine: EngineDoc): EngineDoc {
     chars: (i) => engine.chars(place(i)),
     objects: (i) => engine.objects(place(i)),
     ahead: (pages) => engine.ahead?.(pages.map(place)),
+    ...(engine.apart === undefined ? {} : { apart: engine.apart }),
+    ...(engine.leaves === undefined ? {} : { leaves: engine.leaves }),
     formFields: () => engine.formFields(),
     annots: (i) => engine.annots(place(i)),
     render: (i, o) => engine.render(place(i), o),
@@ -42,6 +44,9 @@ export async function openPdf(
   return opened.ok ? { ...opened, engine: shownDoc(opened.doc, opened.engine) } : opened;
 }
 
+/** Whether a file refused so may open as the plain copy that PDFium makes of it. */
+export const plainable = (r: PdfOpenRefusal): boolean => r.reason === "encrypted" && (r.case === "rc4" || r.case === "revision");
+
 /**
  * A PDF opened to be read and not written: one locked against changes that asks nobody for a password opens too where its
  * cipher is one the core does not read (RC4, AES-256), as the plain copy PDFium makes of it. `unlocked` says so: its
@@ -49,7 +54,6 @@ export async function openPdf(
  */
 export async function openPdfToRead(bytes: Uint8Array, engine: PdfEngine): Promise<{ readonly opened: PdfOpened; readonly unlocked: boolean }> {
   const opened = await openPdf(bytes, engine);
-  const cipher = !opened.ok && opened.refusal.reason === "encrypted" && (opened.refusal.case === "rc4" || opened.refusal.case === "revision");
-  const plain = cipher ? ((await engine.unlocked?.(bytes, PDF_OPEN_LIMITS.openMs)) ?? null) : null;
+  const plain = !opened.ok && plainable(opened.refusal) ? ((await engine.unlocked?.(bytes, PDF_OPEN_LIMITS.openMs)) ?? null) : null;
   return plain === null ? { opened, unlocked: false } : { opened: await openPdf(plain, engine), unlocked: true };
 }

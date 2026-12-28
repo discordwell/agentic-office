@@ -21,7 +21,7 @@ import type { RunPage } from "../running/plan.ts";
 import { TypedRuns } from "../running/typed.ts";
 import { runsLeft } from "../../styles/direction.ts";
 import type { Attached } from "./attached.ts";
-import { trimmed, wordEdits, type Edit } from "./diff.ts";
+import { mergedWords, trimmed, wordEdits, type Edit } from "./diff.ts";
 import { addLine, changedShows, unsaidMarks, type Edits } from "./edits.ts";
 import { Faces } from "./faces.ts";
 import { layLine, type LayRefusal } from "./lay.ts";
@@ -302,4 +302,5 @@ export async function changeWords(
 export { lettersIn, missesNone, newlyMissed, type Missed, type TwoReads } from "./missed.ts";
 export { asPlanned, sameOutside } from "./shown.ts";
 export { unshownIn, type Unshown } from "./unshown.ts";
+export { mergedWords };
 export type { PlannedLetter, StandIn };

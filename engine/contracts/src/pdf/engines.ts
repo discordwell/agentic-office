@@ -91,6 +91,8 @@ export interface EngineDoc {
    * the same whichever other pages are read. Without it the pages of a file tell it together.
    */
   readonly apart?: true;
+  /** Whether a page, by the core's number, is left out: nobody asked for it, and it reads as one with nothing on it. */
+  leaves?(page: number): boolean;
   /**
    * The page's visible lines, as the service's render/lined works them out of `chars`, worked out where the characters
    * are read, so that they need not be handed over. Without it, as where a layer is switched off, the caller asks `chars`.

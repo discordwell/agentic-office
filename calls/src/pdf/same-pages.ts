@@ -56,6 +56,38 @@ function printOf(doc: ObjectDoc, page: PageNode): string {
   return digest("sha256", Buffer.concat(parts));
 }
 
+/** What is no part of how a field or a mark is: where it hangs, and the number a program gives another object. */
+const HANGS: ReadonlySet<string> = new Set(["P", "Kids", "Popup", "StructParent", "Dest", "A", "AA"]);
+
+/** All that a page's fields and marks say and look like, as one text: two pages with the same have the same on them. */
+function onIt(doc: ObjectDoc, page: PageNode): string {
+  const told = (v: PdfValue | null | undefined, depth: number): unknown => {
+    const at = resolve(doc, v);
+    if (at === null || depth > 5) return null;
+    if (at.t === "stream") return [at.v.raw.length, digest("sha256", at.v.raw.subarray(0, TOLD))];
+    if (at.t === "str") return new TextDecoder("latin1").decode(at.v);
+    if (at.t === "array") return at.v.map((x) => told(x, depth + 1));
+    if (at.t === "dict") return [...at.v].filter(([k]) => !HANGS.has(k)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, told(x, depth + 1)]);
+    return at.v;
+  };
+  return JSON.stringify((arrayOf(resolve(doc, page.dict.get("Annots"))) ?? []).map((a) => [refOf(a), told(a, 0)]));
+}
+
+/** The pages that have to be read to tell two states of a file apart, from 0: those that print, hold or are something else. */
+export function unlike(old: ObjectDoc, now: ObjectDoc, { was, alike, moved }: PagesPaired): readonly [old: Set<number>, now: Set<number>] {
+  const [olds, news] = [pageTree(old), pageTree(now)];
+  const kept = new Set(was);
+  const [a, b] = [new Set(olds.flatMap((_, i) => (kept.has(i) ? [] : [i]))), new Set<number>()];
+  for (const [j, i] of was.entries()) {
+    const [x, y] = [olds[i ?? -1], news[j]];
+    const same = x !== undefined && y !== undefined && alike.has(j) && !moved.has(j) && x.rotate === y.rotate && x.boxes.crop.join() === y.boxes.crop.join() && onIt(old, x) === onIt(now, y);
+    if (same) continue;
+    b.add(j);
+    if (i !== null) a.add(i);
+  }
+  return [a, b];
+}
+
 /** The pages of a file as they are known again, with the words that its lines have of them. */
 export function facesOf(doc: ObjectDoc, lines: readonly PdfLine[]): Face[] {
   const words = Map.groupBy(lines.filter((l) => l.part === "words"), (l) => l.page);
