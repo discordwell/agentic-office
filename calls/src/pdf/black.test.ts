@@ -481,7 +481,7 @@ test("a file that has the words where nothing takes them out, as in the name of 
   const packed = pdf([{ text, drawn: `q 80 0 0 80 100 ${842 - 280} cm /Im0 Do Q`, keys: "/Resources << /XObject << /Im0 {o0} >> /Font << /F1 3 0 R >> >>" }], {
     objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]", deflateSync(Buffer.from("\xff\xd8\xff\xe1 Exif\0\0W\0r\0e\0n\0\xff\xd9", "latin1")).toString("latin1"))],
   });
-  for (const file of [state, photo, packed]) expect((await refused(file, [{ blackOut: "Wren" }]))[0]).toMatchObject({ edit: 0, code: "not_provable" });
+  for (const file of [state, photo, packed]) expect((await refused(file, [{ blackOut: "Wren" }]))[0]).toMatchObject({ edit: 0, code: "not_provable", said: expect.stringContaining("on page 1") });
   // The remark may be written otherwise than the page.
   const remark = pdf([{ text: [{ at: [72, 100], words: "Paid by Karl Wren" }], drawn: `q 80 0 0 80 100 ${842 - 280} cm /Im0 Do Q`, keys: "/Resources << /XObject << /Im0 {o0} >> /Font << /F1 3 0 R >> >>" }], {
     objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode", "\xff\xd8\xff\xfe\0\x18Taken by K\xe1rl Wren \xff\xd9")],

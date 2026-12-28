@@ -67,8 +67,8 @@ export type BlackRefusal =
   | (Kept & { readonly page: number })
   /** A picture that cannot be taken apart. */
   | { readonly why: "packed"; readonly page: number }
-  /** The file still says the words, under this key of it. */
-  | { readonly why: "said"; readonly key: string }
+  /** The file still says the words, under this key of it; `page`: the first that shows it or is made with it. */
+  | { readonly why: "said"; readonly key: string; readonly page: number | null }
   /** What was written does not show what it should: something is left, a letter is, or the page is drawn otherwise beside the black. */
   | { readonly why: "shown"; readonly page: number; readonly by: "file" | "left" | "letters" | "drawing" };
 export type BlackOut =
@@ -172,6 +172,23 @@ export function picturesOf(doc: ObjectDoc, node: PageNode): Set<string> {
 export function saidBesides(doc: ObjectDoc, words: string): boolean {
   const said = new Telling([words]);
   return stillSaid(doc, said, new Set(pageTree(doc).flatMap((n) => contentStreams(doc, n)))).length + stillDrawn(doc, said).length > 0;
+}
+
+/** Whether a page is made with an object: what it draws, a mark or a field on it, or a part of these. */
+function isMadeWith(doc: ObjectDoc, node: PageNode, sought: ObjRef | null): boolean {
+  const seen = new Set<ObjRef>([node.ref]);
+  const next: PdfValue[] = [{ t: "dict", v: node.dict }, ...(node.resources === null ? [] : [node.resources])];
+  for (let v = next.pop(); v !== undefined; v = next.pop()) {
+    if (v.t === "ref") {
+      if (v.v === sought) return true;
+      const to = doc.get(v.v);
+      // Other pages are their own.
+      if (to !== null && !seen.has(v.v) && nameOf(dictOf(to)?.get("Type")) !== "Page") next.push(to);
+      seen.add(v.v);
+    } else if (v.t === "array") next.push(...v.v);
+    else for (const [k, x] of dictOf(v) ?? []) if (k !== "Parent" && k !== "P") next.push(x);
+  }
+  return sought === node.ref;
 }
 
 /** A page without the black drawn on it, and the opening of what stands under it. */
@@ -546,8 +563,11 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tel
   const pages = new Set(nodes.flatMap((n) => contentStreams(now, n)));
   const said = new Telling(ask.words);
   const found = stillSaid(now, tells, pages);
-  const words = said.any ? [...stillSaid(now, said, pages), ...stillDrawn(now, said), ...wordsLeft(now, ask.words).map((key) => ({ key }))] : [];
+  const words = said.any ? [...stillSaid(now, said, pages), ...stillDrawn(now, said), ...wordsLeft(now, ask.words)] : [];
   const still = [...found.filter((s) => s.on === "other"), ...words][0];
-  if (still !== undefined) refused.push({ why: "said", key: still.key });
+  if (still !== undefined) {
+    const page = still.ref === null ? -1 : nodes.findIndex((n) => isMadeWith(now, n, still.ref));
+    refused.push({ why: "said", key: still.key, page: page < 0 ? null : page });
+  }
   return { refused, elsewhere: found.some((s) => s.on === "field" || s.on === "mark") };
 }

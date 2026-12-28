@@ -326,7 +326,7 @@ const boxSaid = (r: Rect): string => `[${[r.x0, r.top, r.x1 - r.x0, r.bottom - r
 
 /** Why what was asked cannot be shown to be gone. */
 function said(r: BlackRefusal): readonly [string, string] {
-  const page = "page" in r ? r.page + 1 : 0;
+  const page = "page" in r && r.page !== null ? r.page + 1 : 0;
   switch (r.why) {
     case "drawing":
       return ["not_provable", `A drawing on page ${page} goes on past the box, and its lines would tell what was under it: a box round all of it, ${boxSaid(r.box)}, takes it out`];
@@ -345,7 +345,7 @@ function said(r: BlackRefusal): readonly [string, string] {
     case "unread":
       return ["not_provable", `A part of what page ${page} draws cannot be read, so that nobody can tell what is in it`];
     case "said":
-      return ["not_provable", `The file would still say some of it, ${KEYS[r.key] ?? `under "${r.key}"`}, which is not changed here`];
+      return ["not_provable", `The file would still say some of it${page === 0 ? "" : ` on page ${page}`}, ${KEYS[r.key] ?? `under "${r.key}"`}, which is not changed here`];
     case "shown":
       return r.by === "drawing"
         ? ["not_provable", `Page ${page} would be drawn otherwise beside the black, as its letters are not as wide as the file says: boxes over the whole of the lines there leave none of them beside it`]

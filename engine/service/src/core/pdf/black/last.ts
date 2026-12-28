@@ -143,17 +143,17 @@ function placesIn(doc: ObjectDoc, ref: ObjRef | null, said: Telling, bytes: InSt
   return out;
 }
 
-/** Where a file has any of the words, by the keys they stand under. `was`: a state it was made from, whose own places of them count for nothing. */
-export function wordsLeft(doc: ObjectDoc, words: readonly string[], was: ObjectDoc | null = null): string[] {
+/** Where a file has any of the words: the keys they stand under, each with its object, null for the trailer. `was`: a state it was made from, whose own places of them count for nothing. */
+export function wordsLeft(doc: ObjectDoc, words: readonly string[], was: ObjectDoc | null = null): { readonly key: string; readonly ref: ObjRef | null }[] {
   const [said, bytes] = [new Telling(words.filter((w) => wordsOf(w).length > 0)), new InStreams(words)];
   if (!said.any) return [];
   const had = was === null || doc.revisions.length <= was.revisions.length ? 0 : was.revisions.length;
   const trailer = was === null ? placesIn(doc, null, said, bytes) : [];
-  return [...trailer, ...doc.refs().flatMap((ref) => {
+  return [...trailer.map((key) => ({ key, ref: null })), ...doc.refs().flatMap((ref) => {
     if (doc.revisionOf(ref) < had) return [];
     const [now, before] = [doc.get(ref), was?.get(ref) ?? null];
     if (now !== null && before !== null && sameValue(now, before)) return [];
     const places = placesIn(doc, ref, said, bytes);
-    return places.length > 0 && was !== null && before !== null ? places.slice(placesIn(was, ref, said, bytes).length) : places;
+    return (places.length > 0 && was !== null && before !== null ? places.slice(placesIn(was, ref, said, bytes).length) : places).map((key) => ({ key, ref }));
   })];
 }
