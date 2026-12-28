@@ -292,6 +292,9 @@ export function movedLooks(base: FolderBase, text: string | undefined): Readonly
   return moved;
 }
 
+/** The space before and after, whose own value goes where its word does: as a list's item it may show none of its style's. */
+const SPACE: ReadonlySet<keyof LookFields> = new Set(["spaceBefore", "spaceAfter"]);
+
 /**
  * What a text line's look words change from its base line's: a word new or changed sets its value. A word taken off
  * gives the paragraph its style's look, since the line shows only what differs: its own goes (null) where the save
@@ -305,7 +308,7 @@ function paraChange(view: BaseView, e: Entry, style: string, restyled: boolean):
   const styled = (k: keyof LookFields): LookFields[keyof LookFields] =>
     (fieldsOf({ ...PLAIN, ...styleSpacing(view.base, style) }) ?? {})[k];
   const follows = (k: keyof LookFields): boolean =>
-    k !== "borderColor" && (restyled || view.movedLooks?.has(k) === true);
+    SPACE.has(k) || (k !== "borderColor" && (restyled || view.movedLooks?.has(k) === true));
   const out: { -readonly [K in keyof OwnFields]: OwnFields[K] } = {};
   const keys = new Set([...Object.keys(base), ...Object.keys(now)]) as Set<keyof LookFields>;
   for (const k of keys) {

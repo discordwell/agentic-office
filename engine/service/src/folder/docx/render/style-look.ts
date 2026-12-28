@@ -56,6 +56,7 @@ export function lookOf(
     before: (para.before ?? 0) / 20,
     after: (para.after ?? 0) / 20,
     line: auto ? Math.round(((para.line ?? 240) / 240) * 100) / 100 : null,
+    ...(para.close === true ? { close: true } : {}),
     keep: para.keepNext === true,
     pageBreak: para.pageBreak === true,
     lines: para.keepLines === true,
