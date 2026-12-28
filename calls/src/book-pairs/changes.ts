@@ -9,6 +9,7 @@ import { cellOf, commentsOn } from "../book/cells.ts";
 import { addressOf, blockOrder, cellLine, colLine, colsText, lineShowing, orderLine, rowLine, rowsText, sheetLine } from "./lines.ts";
 import { thingsTold } from "./things.ts";
 import type { BookChange, BookMoved } from "../book/types.ts";
+import { listsOf } from "../book/lists.ts";
 
 type Change = Omit<BookChange, "id">;
 /** A change with the row of the newer sheet it stands at, a half for what stood there and is gone, and what it is of. */
@@ -30,6 +31,8 @@ class SheetChanges {
   readonly #habits: Habits | undefined;
   readonly #comments: { readonly old: ReturnType<typeof commentsOn>; readonly now: ReturnType<typeof commentsOn> };
 
+  #found: ReturnType<typeof listsOf> | null = null;
+
   constructor(d: BookDiff, s: SheetDiff, habits: Habits | undefined) {
     this.#d = d;
     this.#s = s;
@@ -40,6 +43,13 @@ class SheetChanges {
   #cells(of: "old" | "now", cells: readonly (CellModel | undefined)[]): BookChange["held"] {
     const [m, s] = of === "old" ? [this.#d.old, this.#s.old] : [this.#d.now, this.#s.now];
     return cells.flatMap((c) => (c === undefined || (c.input.kind === "empty" && c.cached === null) ? [] : [cellOf(m, s, c.at.row, c.at.col, this.#comments[of], this.#habits)]));
+  }
+
+  /** The one list of the newer sheet that new cells are in. */
+  #list(cells: readonly CellModel[]): Pick<Change, "list"> {
+    this.#found ??= listsOf(this.#d.now, this.#s.now);
+    const [list, other] = this.#found.filter((l) => cells.some((c) => c.at.row >= l.first && c.at.row <= l.last && c.at.col >= l.left && c.at.col <= l.right));
+    return list === undefined || other !== undefined ? {} : { list: addressOf(this.#s.now, list.cells) };
   }
 
   #cell(c: CellDiff, item = itemOf.cell(this.#s, c)): Placed {
@@ -62,6 +72,7 @@ class SheetChanges {
         now: c.now === undefined ? null : cellLine(now, c.now),
         held: this.#cells("old", [c.old]),
         holds: this.#cells("now", [c.now]),
+        ...(c.old === undefined && c.now !== undefined ? this.#list([c.now]) : {}),
         ...(c.followed ? { followed: true as const } : {}),
         ...(c.emptied ? { empty: NO_VALUE } : {}),
       },
@@ -88,6 +99,7 @@ class SheetChanges {
         now: isNew ? text : null,
         held: isNew ? [] : this.#cells("old", of),
         holds: isNew ? this.#cells("now", of) : [],
+        ...(isNew ? this.#list(of) : {}),
       },
     };
   }

@@ -232,6 +232,14 @@ export interface SetNotes {
     readonly author?: string;
     /** The item is the cell's link, and `text` the address or place of the workbook it goes to. */
     readonly link?: true;
+    /**
+     * Who writes the words, and when, "2027-04-03T09:00:00.00", and nobody else's stand under that name: a comment that
+     * is theirs gets the new ones and keeps its answers, and another person's goes for it, a thread too. Without `by` a
+     * note that stands keeps its author whoever writes, and a thread stays as it is.
+     */
+    readonly by?: { readonly author: string; readonly date: string };
+    /** With `by`: the words answer the comment that the cell has, which stays as it is. */
+    readonly answer?: true;
   }[];
 }
 
@@ -276,6 +284,8 @@ export interface InsertLines {
   readonly numberFormat?: string;
   /** Rows its sender puts into the list they land in: what spans the list grows, however few rows it has. */
   readonly ofList?: true;
+  /** The columns the batch writes in the new rows beside `values`, which say too which list they go into. */
+  readonly writes?: readonly number[];
 }
 /**
  * Rows that stand right under a list's last row made rows of it, as an insert there makes its new ones: each table,
@@ -302,6 +312,8 @@ export interface DeleteLines {
     readonly last: number;
     readonly expect: readonly string[];
   }[];
+  /** What read the lines is left with #REF!, as Excel leaves it; without it such a delete is refused. */
+  readonly breaks?: true;
 }
 /** The weights of a cell's border line that a format draws (ECMA-376 Part 1, 18.18.3 ST_BorderStyle). */
 export const BORDER_WEIGHTS = ["thin", "medium", "thick", "double"] as const;
@@ -433,7 +445,8 @@ export type TabOp =
   | { readonly op: "rename_sheet"; readonly sheet: SheetKey; readonly to: string }
   /** after null: first. */
   | { readonly op: "move_sheet"; readonly sheet: SheetKey; readonly after: SheetKey | null }
-  | { readonly op: "delete_sheet"; readonly sheet: SheetKey; readonly expectUsed: string }
+  /** `breaks`: as a delete of lines. */
+  | { readonly op: "delete_sheet"; readonly sheet: SheetKey; readonly expectUsed: string; readonly breaks?: true }
   | { readonly op: "hide_sheet" | "unhide_sheet"; readonly sheet: SheetKey }
   /** The sheet the workbook opens on. */
   | { readonly op: "open_sheet"; readonly sheet: SheetKey };

@@ -2,11 +2,12 @@
 // the save's own edits. The edit that each line and each of the save's edits comes from is kept, since a save answers
 // by line.
 import { sheetPath } from "@agentic-office/service/folder/xlsx";
-import { asTyped, linkGoes, lineText, lineWords, typedPlain, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { asTyped, linkGoes, lineText, lineWords, typedPlain, unescaped, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
 import { freeName, nameWhy } from "@agentic-office/service/core/sheet-ops";
+import type { Cut } from "@agentic-office/service/core/refs";
 import { isFilled } from "@agentic-office/service/core/regions";
-import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { remarksIn, type Note as CellNote, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, MAX_COLS, MAX_ROWS, parseA1, type Area, type ValueInput } from "@agentic-office/types";
 import type { Note, Refusal } from "../types.ts";
 import { addressOf, cellSaid, cellsSaid, isPlace, placeOf, type Place } from "./address.ts";
@@ -30,8 +31,11 @@ export interface Planned {
   readonly refused: readonly Refusal[];
   /** What the edits left out, and why. */
   readonly notes: readonly Note[];
-  /** The edit that something the save says a line of a file asked comes from. */
+  /** Cells to be moved first, and the edits to be planned anew then: rows go where they stand. */
+  readonly room: readonly { readonly k: number; readonly cut: Cut }[];
+  /** The edit that something the save says a line of a file asked comes from, and every one where its lines are of several. */
   editOf(from: Origin): number | undefined;
+  editsOf(from: Origin): readonly number[];
   /** Tells it of the files a step made first leaves, in whose lines the save answers from then on. */
   follow(kept: ReadonlyMap<string, string>): void;
 }
@@ -111,6 +115,12 @@ const FILES = { looks: "format.md", rules: "format.md", charts: "charts.md" } as
 /** What parts a row's cells in its line. */
 const BAR = /(?<!\\)\|/u;
 
+/** Who makes the call, and when. */
+export interface By {
+  readonly author: string;
+  readonly now: Date;
+}
+
 /** What a program gives as an edit, which may come from no typed language. */
 type Loose = Readonly<Record<string, unknown>>;
 const isText = (x: unknown): x is string => typeof x === "string";
@@ -127,11 +137,19 @@ class Plan {
   readonly #names = new Map<string, string | null>();
   /** The cells an edit by address writes, by the edit. */
   readonly #cells = new Map<string, number>();
+  /** Those it writes a comment on. */
+  readonly #remarks = new Map<string, number>();
+  readonly #by: By;
   readonly beside: SheetEdit[] = [];
   readonly notes: Note[] = [];
+  readonly room: { readonly k: number; readonly cut: Cut }[] = [];
+  /** The edits that cells were moved for. */
+  readonly #hasRoom: ReadonlySet<number>;
   #edit = 0;
 
-  constructor(now: InMemory, edits: Numbered, reader: Reader) {
+  constructor(now: InMemory, edits: Numbered, reader: Reader, by: By, hasRoom: ReadonlySet<number>) {
+    this.#hasRoom = hasRoom;
+    this.#by = by;
     this.#now = now;
     this.#reader = reader;
     this.#model = now.book.model;
@@ -148,19 +166,20 @@ class Plan {
     if (isText(e["line"]) && isText(e["text"])) this.#line(e["line"], e["text"]);
     else if (isText(e["after"]) && isText(e["text"])) this.#after(e["after"], this.#there(e["text"]));
     else if (isText(e["into"]) && isText(e["text"])) this.#into(e["into"], (e["part"] ?? "cells") === "cells" ? this.#there(e["text"]) : e["text"], e["part"]);
-    else if (isText(e["remove"])) this.#remove(e["remove"]);
+    else if (isText(e["remove"])) this.#remove(e["remove"], e["breaks"] === true);
     else if (Array.isArray(e["rows"]) && isText(e["into"])) this.#rowsInto(e["rows"] as BookRow[], e["into"], e["once"]);
     else if (Array.isArray(e["rows"]) && isText(e["after"])) this.#rowsAfter(e["rows"] as BookRow[], e["after"], e["once"]);
-    else if (isText(e["removeDoubles"])) this.#removeDoubles(e["removeDoubles"], e["by"]);
+    else if (isText(e["removeDoubles"])) this.#removeDoubles(e["removeDoubles"], e["by"], e["breaks"] === true);
     else if (isText(e["cell"]) && "value" in e) this.#cell(e["cell"], valueGiven(e["value"], e["cell"]));
     else if (isText(e["cell"]) && isText(e["typed"])) this.#cell(e["cell"], this.#typed(e["typed"], e["cell"]));
     else if (isText(e["cell"]) && isText(e["formula"])) this.#cell(e["cell"], formulaGiven(e["formula"]));
     else if (isText(e["cell"]) && (isText(e["comment"]) || e["comment"] === null)) this.#comment(e["cell"], e["comment"]);
+    else if (isText(e["answer"]) && isText(e["text"])) this.#answer(e["answer"], e["text"]);
     else if (isText(e["cells"]) && Array.isArray(e["values"])) this.#values(e["cells"], e["values"]);
     else if (isText(e["cells"]) && isText(e["formula"])) this.#fill(e["cells"], formulaGiven(e["formula"]));
     else if (isText(e["addSheet"])) this.#addSheet(e["addSheet"], e);
     else if (isText(e["renameSheet"]) && isText(e["to"])) this.#renameSheet(e["renameSheet"], e["to"]);
-    else if (!windowEdit(e, this.#host())) throw new Unread("edit_unread", "An edit is one of { line, text }, { after, text }, { into, text }, { remove }, { cell, value }, { cell, typed }, { cell, formula }, { cell, comment }, { cells, values }, { cells, formula }, { rows, into }, { rows, after }, { removeDoubles, by }, { sort, by }, { copy, to }, { move, to }, { hide }, { show }, { freeze }, { width, of }, { height, of }, { filter }, { choices, of }, { table, over }, { name, refers }, { addSheet }, { renameSheet, to } and { moveSheet, after }.");
+    else if (!windowEdit(e, this.#host())) throw new Unread("edit_unread", "An edit is one of { line, text }, { after, text }, { into, text }, { remove }, { cell, value }, { cell, typed }, { cell, formula }, { cell, comment }, { answer, text }, { cells, values }, { cells, formula }, { rows, into }, { rows, after }, { removeDoubles, by }, { sort, by }, { copy, to }, { move, to }, { hide }, { show }, { freeze }, { width, of }, { height, of }, { filter }, { choices, of }, { table, over }, { name, refers }, { addSheet }, { renameSheet, to } and { moveSheet, after }.");
   }
 
   /** What the edits of a window take of this plan. */
@@ -262,12 +281,13 @@ class Plan {
     }
   }
 
-  editOf(from: Origin): number | undefined {
+  editsOf(from: Origin): number[] {
+    const own = this.#from.get(from);
+    if (own !== undefined) return [own];
     const file = this.#files.get(from.file);
     // A line that is gone may be named by what it held.
-    if (from.lines.length === 0 && from.before !== undefined && from.before !== "") return this.#from.get(from) ?? file?.was.get(file.lines.indexOf(from.before) + 1);
-    const by = (at: number): number | undefined => (from.gone === true ? file?.was.get(at) : file?.editAt(at));
-    return this.#from.get(from) ?? from.lines.map(by).find((edit) => edit !== undefined);
+    const lines = from.lines.length === 0 && from.before !== undefined && from.before !== "" ? [file?.was.get(file.lines.indexOf(from.before) + 1)] : from.lines.map((at) => (from.gone === true ? file?.was.get(at) : file?.editAt(at)));
+    return lines.filter((edit) => edit !== undefined);
   }
 
   #file(path: string): FileEdits {
@@ -355,8 +375,21 @@ class Plan {
       }
     }
     const own = this.#known(name);
+    const said = own.line.startsWith("note:") ? /^\s*note on [A-Z]+\d+(?: by (?:"[^"]*"|(?:(?!: ).)*))?:(.*)$/su.exec(text) : null;
+    // What a comment's line says is written by whoever writes the line.
+    if (said !== null) {
+      const { model, area } = this.#cellsOn(own.line.slice("note:".length));
+      const notes = model?.notes.filter((n) => n.at.row === area.top && n.at.col === area.left) ?? [];
+      const words = unescaped(said[1]?.trim() ?? "");
+      // Given back as `read` has it. A comment with answers has the words of several people on its line.
+      if (this.#now.lines.lines.some((l) => l.line === own.line && l.text.trim() === text.trim())) return;
+      if (notes.flatMap(remarksIn).length < 2) return this.#comment(own.line.slice("note:".length), words);
+      const at = own.line.slice("note:".length);
+      throw new Unread("comment_answered", `The comment on ${at} has answers, and its line holds the words of all: give { cell: "${at}", comment } for other words for the first, or { answer: "${at}", text } for one more answer.`);
+    }
     if (own.line.startsWith("list:"))
       throw new Unread("heading_line", "This line says where the list stands, and is not written: write its rows, or put rows into the list with { rows, into }.");
+    if (own.part === "cells") this.#ownName(text);
     // A sheet's number and a cell's address may be left out: the line's name says them.
     const start = own.part === "sheets" ? /^\d+\. /u : own.line === addressOf(own.sheet ?? "", own.key) ? /^\s*[A-Z]+\d+(?::[A-Z]+\d+)?:/iu : null;
     const whole = start === null || start.test(text) ? text : `${own.key}${own.part === "sheets" ? "." : ":"} ${text}`;
@@ -367,7 +400,20 @@ class Plan {
     this.#file(this.#path(own)).write(own.at, this.#edit, words);
   }
 
+  /** Refuses a comment's line that signs new words with another name than the caller's; somebody's own words may go with their name. */
+  #ownName(text: string): void {
+    for (const line of text.split("\n")) {
+      const [, quoted, plain, words = ""] = /^\s*note on [A-Z]+\d+ by (?:"([^"]*)"|((?:(?!: ).)*)):(.*)$/su.exec(line) ?? [];
+      const name = (quoted ?? plain)?.trim();
+      if (name === undefined || name === this.#by.author.trim()) continue;
+      const said = unescaped(words.trim());
+      if (!this.#model.sheets.some((s) => s.notes.some((n) => n.author.trim() === name && n.text.trim() === said)))
+        throw new Unread("comment_name", `A comment stands under the name of whoever writes it, and this line signs new words with the name ${name}: leave the name out, as "note on B3: …", or give { cell, comment }.`);
+    }
+  }
+
   #after(name: string, text: string): void {
+    this.#ownName(text);
     const own = this.#known(name);
     if (own.part === "sheets") this.#unlocked();
     // A row's comments and links stand under it, and what goes after the row goes after them.
@@ -395,6 +441,7 @@ class Plan {
   }
 
   #intoCells(title: string, sheet: SheetModel | null, text: string): void {
+    this.#ownName(text);
     const file = this.#file(sheetPath(title));
     const rows = text.split("\n").filter((l) => /^\s*\+ ?\|/u.test(l));
     const others = text.split("\n").filter((l) => !/^\s*\+ ?\|/u.test(l));
@@ -411,7 +458,8 @@ class Plan {
     this.#after(addressOf(title, `${only.data.last}:${only.data.last}`), rows.join("\n"));
   }
 
-  #remove(name: string): void {
+  #remove(name: string, isMeant = false): void {
+    const breaks = isMeant ? { breaks: true as const } : {};
     const line = this.#laidLine(name);
     if (line !== undefined && line.part !== "cells" && line.part !== "sheets") {
       const own = this.#known(name);
@@ -430,11 +478,11 @@ class Plan {
     if (area === null) {
       this.#unlocked();
       const used = sheet.used === null ? "" : cellsSaid(sheet.used);
-      return void this.beside.push({ kind: "tab", item: { delete: sheet.name, expect: used }, from: this.#fromHere(sheet.name, `${sheet.name} removed`) });
+      return void this.beside.push({ kind: "tab", item: { delete: sheet.name, expect: used }, ...breaks, from: this.#fromHere(sheet.name, `${sheet.name} removed`) });
     }
     const from = this.#fromHere(sheet.name, `${cellsSaid(area)} removed`);
-    if (whole === "rows" || list !== undefined) return void this.beside.push({ kind: "delete", sheet: sheet.name, axis: "rows", first: area.top, last: area.bottom, from });
-    if (whole === "cols") return void this.beside.push({ kind: "delete", sheet: sheet.name, axis: "cols", first: area.left, last: area.right, from });
+    if (whole === "rows" || list !== undefined) return void this.beside.push({ kind: "delete", sheet: sheet.name, axis: "rows", first: area.top, last: area.bottom, ...breaks, from });
+    if (whole === "cols") return void this.beside.push({ kind: "delete", sheet: sheet.name, axis: "cols", first: area.left, last: area.right, ...breaks, from });
     for (const row of sheet.cells.rowNumbers())
       if (row >= area.top && row <= area.bottom)
         for (const c of sheet.cells.row(row))
@@ -503,11 +551,58 @@ class Plan {
     }
   }
 
-  #comment(address: string, text: string | null): void {
-    const { sheet, model, area } = this.#cellsOn(address);
+  /** The one cell an address names for a comment, and what is said on it; an address may be a comment's line, "note:Hires!B7". */
+  #remarked(address: string): { readonly sheet: string; readonly at: string; readonly notes: readonly CellNote[] } {
+    const { sheet, model, area } = this.#cellsOn(address.replace(/^note:/u, ""));
     const at = cellsSaid(area);
-    const had = model?.notes.find((n) => n.at.row === area.top && n.at.col === area.left)?.text ?? null;
-    this.beside.push({ kind: "note", sheet, at, text, expect: had, from: this.#fromHere(sheet, `note on ${at}: ${text ?? ""}`) });
+    if (at.includes(":")) throw new Unread("cell_unread", `${address} is more than one cell, and a comment stands on one, as ${addressOf(sheet, cellSaid(area.top, area.left))}.`);
+    const key = `${sheet.toLowerCase()}!${at}`;
+    const had = this.#remarks.get(key);
+    if (had !== undefined) throw new Unread("cell_twice", `Edit ${had} writes the comment on ${addressOf(sheet, at)} already: give each cell one edit, and answer it in a call after this one.`);
+    this.#remarks.set(key, this.#edit);
+    return { sheet, at, notes: model?.notes.filter((n) => n.at.row === area.top && n.at.col === area.left) ?? [] };
+  }
+
+  /** A comment by whoever calls. Over their own it is other words for it, and another person's goes for it, of which a note tells. */
+  #comment(address: string, given: string | null): void {
+    const { sheet, at, notes } = this.#remarked(address);
+    const [first] = notes;
+    if (given !== null && given.trim() === "") throw new Unread("text_empty", "A comment has words: null takes the one that stands there out.");
+    const was = notes.flatMap(remarksIn);
+    const isOwn = first !== undefined && first.author.trim() === this.#by.author.trim();
+    if (!isOwn) {
+      this.#says(sheet, at, given, first);
+      if (given === null || was.length === 0) return;
+      const said = was.map((r) => `${r.author.trim() === "" ? "Somebody without a name" : r.author.trim()} wrote "${r.text}"`).join(", and ");
+      const name = this.#by.author.trim();
+      return void this.notes.push({ code: "comment_replaced", line: `note:${addressOf(sheet, at)}`, said: `The comment on ${addressOf(sheet, at)} is ${name === "" ? "nobody's by name" : `by ${name}`} now, in place of what stood there: ${said}. To leave that and answer it, give { answer: "${addressOf(sheet, at)}", text }.` });
+    }
+    const [head, next] = [first.heads?.[0]?.at === 0 ? first.heads[0].from : 0, first.heads?.find((h) => h.at > 0)?.at];
+    // The whole of a note may be given, with the writer's name over it and the answers under it, which stay.
+    let words = given?.replace(/\r\n?/gu, "\n") ?? null;
+    if (words !== null && head > 0 && words.startsWith(first.text.slice(0, head))) words = words.slice(head);
+    if (words !== null && next !== undefined && words.endsWith(`\n${first.text.slice(next)}`)) words = words.slice(0, -(first.text.length - next + 1));
+    if (words === was[0]?.text) return;
+    this.#says(sheet, at, words, first);
+    // Another program may have left an answer as plain words of the note.
+    const own = was[0]?.text ?? "";
+    const lost = words === null || first.threaded ? null : /\n(\S[^\n]{0,60}):\n(?=[^\n])/u.exec(own);
+    if (lost !== null && words?.includes(lost[0]) !== true)
+      this.notes.push({ code: "comment_replaced", line: `note:${addressOf(sheet, at)}`, said: `The comment on ${addressOf(sheet, at)} has other words, and what stood under "${lost[1]}:" went with the old ones, which may have been somebody's answer: ${own.slice(lost.index + 1)}` });
+  }
+
+  #answer(address: string, text: string): void {
+    const { sheet, at, notes } = this.#remarked(address);
+    const [first] = notes;
+    if (first === undefined) throw new Unread("comment_unknown", `${addressOf(sheet, at)} has no comment to answer: write one with { cell: "${addressOf(sheet, at)}", comment }.`);
+    if (text.trim() === "") throw new Unread("text_empty", "An answer has words.");
+    this.#says(sheet, at, text, first, true);
+  }
+
+  #says(sheet: string, at: string, given: string | null, first: CellNote | undefined, answers = false): void {
+    const text = given?.replace(/\r\n?/gu, "\n") ?? null;
+    const by = { author: this.#by.author, date: this.#by.now.toISOString().slice(0, 22) };
+    this.beside.push({ kind: "note", sheet, at, text, expect: first?.text ?? null, by, ...(answers ? { answer: true } : {}), from: this.#fromHere(sheet, `note on ${at}: ${text ?? ""}`) });
   }
 
   #list(into: string, adds = true): List {
@@ -560,7 +655,7 @@ class Plan {
   }
 
   /** Takes out each row that is one before it again, and names what only the row that goes held. */
-  #removeDoubles(name: string, by: unknown): void {
+  #removeDoubles(name: string, by: unknown, isMeant: boolean): void {
     const list = this.#list(name);
     const rows = new RowsBy(this.#model, list, this.#tellingRows(list, by, "by"));
     const { at, left, right } = list;
@@ -568,7 +663,7 @@ class Plan {
       if (at.cells.row(row).some((c) => isFilled(c) && (c.at.col < left || c.at.col > right)))
         throw new Unread("list_beside", `Row ${row} of ${at.name} is row ${first} again, and holds something beside the list too, which would go with it: empty the cells ${cellsSaid({ top: row, bottom: row, left, right })} in its place, or move what stands beside.`);
       const only = rows.only(row, first);
-      this.beside.push({ kind: "delete", sheet: at.name, axis: "rows", first: row, last: row, from: this.#fromHere(at.name, `row ${row} removed`) });
+      this.beside.push({ kind: "delete", sheet: at.name, axis: "rows", first: row, last: row, ...(isMeant ? { breaks: true as const } : {}), from: this.#fromHere(at.name, `row ${row} removed`) });
       this.notes.push({ code: "double_removed", line: addressOf(at.name, `${row}:${row}`), said: `Row ${row} was row ${first} again and is taken out${only.length === 0 ? "" : `. Only it held ${only.join("; ")}`}.` });
     }
   }
@@ -594,24 +689,33 @@ class Plan {
     const lists = listsOf(this.#model, at).filter((l) => l.left !== left && (l.header ?? l.first) <= last + 1 && (list.header ?? list.first) <= l.last);
     const besideList = (row: number): boolean => row > last || lists.some((l) => l.first <= row && row <= l.last);
     const filled = (own: boolean, row: number): boolean => at.cells.row(row).some((c) => isFilled(c) && (c.at.col >= left && c.at.col <= right) === own);
-    // A row put in is one of the whole sheet: it would part a list that goes on beside this one, and take the formulas of
-    // one that ends higher. Rows of a list with others in its rows go into the empty ones under its last.
+    // A row put in is one of the whole sheet, and moves what stands beside the list: its rows go into the empty ones under
+    // its last where there is something. Where there is no room, a row that parts no other list is put in all the same.
     const beside = at.cells.rowNumbers().some((row) => row >= list.first && row <= last + 1 && filled(false, row) && besideList(row));
-    // A protected sheet takes no new rows: what its owner left open under the list is written.
-    if (!beside && !at.protected) return this.#insert(list, last, values);
+    const parts = filled(false, last + 1) || lists.some((l) => (l.total ?? l.last) > last);
+    const count = values.length;
     const next = at.cells.rowNumbers().find((row) => row > last && filled(true, row));
-    if (next !== undefined && next - last <= values.length)
+    const hasRoom = next === undefined || next - last > count;
+    // A protected sheet takes no new rows: what its owner left open under the list is written.
+    if (!at.protected && !(beside && (hasRoom || parts))) return this.#insert(list, last, values);
+    if (!hasRoom) {
+      // Its own total, and what stands under that, goes down as a person moves it, past the other list's rows.
+      let bottom = next;
+      for (const row of at.cells.rowNumbers()) if (row > bottom && row <= bottom + count && filled(true, row)) bottom = row;
+      if (!at.protected && list.table === null && !this.#hasRoom.has(this.#edit)) return void this.room.push({ k: this.#edit, cut: { sheet: at.key, area: { top: last + 1, bottom, left, right }, to: at.key, down: count - (next - last - 1), along: 0 } });
       throw new Unread("list_beside", `${addressOf(at.name, list.cells)} has ${next - last - 1} empty rows under it, and a row put in would part the list beside it, which goes on there: write the rows where there is room, as { cells, values }.`);
-    const from = this.#fromHere(at.name, `${values.length} rows under row ${last}`);
+    }
+    const from = this.#fromHere(at.name, `${count} rows under row ${last}`);
     for (const [n, row] of values.entries()) for (const [col, value] of row) this.#set(at.name, last + 1 + n, col, value, from, "ofList");
     for (let col = left; col <= right; col++) {
-      const range = cellsSaid({ top: last + 1, bottom: last + values.length, left: col, right: col });
-      // A table fills its formula columns itself, as its rows join it.
-      const formula = list.table === null ? at.cells.get(last, col)?.formula?.stored : undefined;
-      if (list.headings[col - left]?.formula != null && formula !== undefined)
+      const range = cellsSaid({ top: last + 1, bottom: last + count, left: col, right: col });
+      // A table fills its formula columns itself, as its rows join it. A balance goes on from the row above, whatever its first row holds.
+      const [own, over] = [last, last - 1].map((row) => at.cells.get(row, col));
+      const formula = list.table === null && own?.role === "own" && (last <= list.first + 1 || over?.formula?.relative === own.formula?.relative) ? own.formula?.stored : undefined;
+      if (formula !== undefined)
         for (const [n, row] of values.entries()) {
-          const own = row.has(col) ? null : translateFormula(formula, { row: last, col }, { row: last + 1 + n, col });
-          if (own !== null) this.#set(at.name, last + 1 + n, col, `=${shownFormula(own.text)}`, from, "ofList");
+          const text = row.has(col) ? null : translateFormula(formula, { row: last, col }, { row: last + 1 + n, col });
+          if (text !== null) this.#set(at.name, last + 1 + n, col, `=${shownFormula(text.text)}`, from, "ofList");
         }
       if (!at.protected) this.beside.push({ kind: "look", sheet: at.name, target: { range, like: cellSaid(last, col) }, from });
     }
@@ -624,8 +728,11 @@ class Plan {
     const row = area.top;
     const lists = listsOf(this.#model, sheet).filter((l) => (l.header ?? l.first) <= row && row <= l.last);
     const [list, second] = lists;
-    if (list === undefined || second !== undefined)
-      throw new Unread(list === undefined ? "list_unknown" : "list_unclear", `Row ${row} of ${sheet.name} is in ${list === undefined ? "no list, so its columns have no headings" : `${lists.length} lists side by side`}: put it in with { into: "${sheet.name}", text: "insert 1 row after ${row}" } and write its cells.`);
+    if (list === undefined || second !== undefined) {
+      const ends = lists.find((l) => l.last === row);
+      const how = ends === undefined ? `put it in with { into: "${sheet.name}", text: "insert 1 row after ${row}" } and write its cells` : `rows go to the end of one of them with { rows, into: "${addressOf(sheet.name, ends.cells)}" }`;
+      throw new Unread(list === undefined ? "list_unknown" : "list_unclear", `Row ${row} of ${sheet.name} is in ${list === undefined ? "no list, so its columns have no headings" : `${lists.length} lists side by side`}: ${how}.`);
+    }
     const values = this.#onceOnly(list, this.#byColumn(list, rows), once);
     if (values.length > 0) this.#insert(list, row, values);
   }
@@ -703,9 +810,9 @@ function formulaGiven(text: string): string {
   return `=${f}`;
 }
 
-/** The edits as a save reads them. One that cannot be read is refused, and the others are planned without it. */
-export function planned(now: InMemory, edits: Numbered, reader: Reader): Planned {
-  const plan = new Plan(now, edits, reader);
+/** The edits as a save reads them. One that cannot be read is refused, and the others are planned without it. `hasRoom`: the edits that cells were moved for. */
+export function planned(now: InMemory, edits: Numbered, reader: Reader, by: By, hasRoom: ReadonlySet<number> = new Set()): Planned {
+  const plan = new Plan(now, edits, reader, by, hasRoom);
   const refused: Refusal[] = [];
   for (const [k, e] of edits)
     try {
@@ -715,5 +822,5 @@ export function planned(now: InMemory, edits: Numbered, reader: Reader): Planned
       refused.push({ edit: k, code: error.code, said: error.message });
     }
   if (refused.length === 0) refused.push(...plan.onRemoved());
-  return { files: refused.length > 0 ? new Map() : plan.files(), beside: plan.beside, refused, notes: plan.notes, editOf: (from) => plan.editOf(from), follow: (kept) => plan.follow(kept) };
+  return { files: refused.length > 0 ? new Map() : plan.files(), beside: plan.beside, refused, notes: plan.notes, room: plan.room, editOf: (from) => plan.editsOf(from)[0], editsOf: (from) => plan.editsOf(from), follow: (kept) => plan.follow(kept) };
 }

@@ -160,7 +160,7 @@ export async function applyLineOps(
     op: p4.done[k]?.change.op ?? ctx.firstOp,
   }));
   const parts = new Set<PartName>([
-    ...p4.done.flatMap((d) => d.edits.map((e) => e.part)),
+    ...p4.done.flatMap((d) => [...d.edits.map((e) => e.part), ...d.parts]),
     ...p5.edits.map((e) => e.part),
     ...settled.edits.map((e) => e.part),
     ...settled.removed,

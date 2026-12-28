@@ -101,9 +101,9 @@ const placeOf = (model: WorkbookModel, at: { readonly sheet: SheetKey; readonly 
 
 /** The words of an edit that may give a cell a look: a line's, a day, a formula that comes to one, cells that bring theirs. */
 const LOOKS = /^(?:text|typed|formula|date|copy|move|table)$/u;
-/** Whether an edit may give a cell a look; `met`: what a list that holds itself leads back to. */
+/** Whether an edit may give a cell a look, as an answer to a comment never does; `met`: what a list that holds itself leads back to. */
 function bringsLooks(e: unknown, met = new Set<unknown>()): boolean {
-  if (typeof e !== "object" || e === null || e instanceof Uint8Array || met.has(e)) return false;
+  if (typeof e !== "object" || e === null || e instanceof Uint8Array || met.has(e) || "answer" in e) return false;
   met.add(e);
   return Array.isArray(e) ? e.some((x) => bringsLooks(x, met)) : Object.entries(e).some(([key, v]) => LOOKS.test(key) || bringsLooks(v, met));
 }
@@ -125,10 +125,15 @@ interface Given {
 /** The edits written in a save of their own; or why nothing of them stands, with none named where a check of the file failed. */
 async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   const { was, writing } = given;
-  const cut = await withCuts(given.at, edits, writing.reader, writing.left());
+  let cut = await withCuts(given.at, edits, writing.reader, writing.left());
   if ("refused" in cut) return { ok: false, refused: cut.refused };
+  let plan = planned(cut.at, edits, writing.reader, writing);
+  if (plan.refused.length === 0 && plan.room.length > 0) {
+    const roomy = await withCuts(given.at, edits, writing.reader, writing.left(), plan.room);
+    if (!("refused" in roomy)) cut = roomy;
+    plan = planned(cut.at, edits, writing.reader, writing, new Set(plan.room.map(({ k }) => k)));
+  }
   const now = cut.at;
-  const plan = planned(now, edits, writing.reader);
   if (plan.refused.length > 0) return { ok: false, refused: plan.refused };
   const files = (at: InMemory, changed: ReadonlyMap<string, string>): Files => ({
     changed: [...changed].flatMap(([path, text]) => (at.layout.files.get(path)?.text === text ? [] : [path])),
@@ -141,6 +146,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
       limit: NO_LIMIT,
       layoutMs: 0,
       onlyAsked: writing.onlyAsked,
+      asGiven: true,
       files: files(now, plan.files),
       beside: plan.beside,
       open: (from) => openTurn(writing, from),
@@ -167,10 +173,10 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     habits: writing.reader.habits,
     empty: whyEmpty(saved.sent.applied.map((a) => a.result.recalc), writing.limitMs),
   });
-  const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...workedOutAnew(others), ...looksLost(now, changes), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
+  const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...workedOutAnew(others), ...looksLost(now, changes), ...(edits.some(([, e]) => "breaks" in e) ? referencesBroken(changes) : []), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
-  const told = [...did, ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
+  const told = [...did, ...written.flatMap((e) => { const all = plan.editsOf(e.from); return (e.kind !== "tab" && fresh.has(e.sheet)) || all.some((k) => did.has(k)) ? all : []; })];
   return { ok: true, made: { file: saved.end.file.bytes, changes, moved, notes: [...notes, ...idle(edits, new Set(told))] } };
 }
 
@@ -220,6 +226,21 @@ function pivotsOlder({ sent }: Saved<InMemory>): Note[] {
   const pivots = sent.applied.flatMap((a) => a.result.notes.flatMap((n) => (n.note === "pivot_older" ? n.pivots : [])));
   const last = new Map(pivots.map((p) => [`${p.sheet}!${p.name}`, p]));
   return last.size === 0 ? [] : [{ code: "pivot_older", line: null, said: sentence(pivotsText([...last.values()])) }];
+}
+
+/** So many formulas are named by the note; `changes` has all of them. */
+const BROKEN_NAMED = 100;
+/** The formulas, names, rules and charts that named what an edit took out knowingly, and what they said. */
+function referencesBroken(changes: readonly BookChange[]): Note[] {
+  const count = (text: string | null | undefined): number => (text ?? "").split("#REF!").length - 1;
+  const broken = changes.flatMap((c) => {
+    const [was, now] = [c.held[0]?.formula ?? c.was, c.holds[0]?.formula ?? c.now];
+    if (c.kind !== "text" || count(now) <= count(was)) return [];
+    return [`${c.part === "cells" ? addressOf(c.sheet ?? "", c.cells ?? "") : c.line.replace(/^names:/u, "the name ")} said ${was ?? ""}`];
+  });
+  if (broken.length === 0) return [];
+  const more = broken.length - BROKEN_NAMED;
+  return [{ code: "references_broken", line: null, said: `${broken.length === 1 ? "One formula has" : `${broken.length} formulas have`} #REF! where ${broken.length === 1 ? "it" : "they"} named what went: ${broken.slice(0, BROKEN_NAMED).join("; ")}${more > 0 ? `; and ${more} more, which \`changes\` has` : ""}.` }];
 }
 
 /** The cells whose words had several looks and have one now. */

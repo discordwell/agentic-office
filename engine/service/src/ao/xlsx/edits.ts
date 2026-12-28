@@ -97,6 +97,9 @@ export type SheetEdit =
       readonly author?: string;
       /** It is the cell's link, and its text where the link goes. */
       readonly link?: true;
+      /** As a set_notes item's: who writes the words and when, and whether they answer what stands there. */
+      readonly by?: { readonly author: string; readonly date: string };
+      readonly answer?: true;
       readonly from: From;
       readonly under?: Under;
     }
@@ -124,12 +127,16 @@ export type SheetEdit =
       readonly axis: "rows" | "cols";
       readonly first: number;
       readonly last: number;
+      /** What reads them is left with #REF!, as Excel leaves it. */
+      readonly breaks?: true;
       readonly from: From;
     }
   /** A sheet added, renamed, moved, hidden, shown or deleted: one op of sheet.tabs; `like`: one added as a copy. */
   | {
       readonly kind: "tab";
       readonly item: TabItem;
+      /** Of a sheet taken out: as a delete's. */
+      readonly breaks?: true;
       readonly like?: { readonly of: string; readonly empty: boolean };
       readonly from: From;
     }

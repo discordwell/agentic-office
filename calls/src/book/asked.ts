@@ -175,6 +175,8 @@ export class Asked {
     const own = isLast ? near.at(-1) : one;
     if (own === undefined) return undefined;
     this.did.add(own.edit);
+    // What other edits wrote in a row that is new is told with the row, its looks too.
+    if (kind === "added") for (const a of this.#asks) if (a.areas !== null && isOn(a) && isThere(a)) this.did.add(a.edit);
     // Widths and a sheet's line are one change, whichever edits made it.
     if (["widths", "heights", "sheet", "place", "looks", "tables"].includes(kind)) for (const a of all) this.did.add(a.edit);
     return own.edit;

@@ -18,7 +18,7 @@ export type BookPart = "sheets" | "cells" | "looks" | "rules" | "charts" | "name
  */
 export type CellValue = number | string | boolean | null | { readonly date: string } | { readonly error: string };
 
-/** A note on a cell, or one comment of its thread, the first one first. */
+/** What one person wrote on a cell, the comment first and then the answers to it, in a thread or in a note. */
 export interface BookComment {
   readonly author: string;
   /** "2027-04-03T09:00:00Z"; "" for a note, which has no date. */
@@ -144,12 +144,23 @@ export type BookEdit =
    * "sort by Fee, largest first". With `part`, lines of its looks, rules or charts.
    */
   | { readonly into: string; readonly text: string; readonly part?: "cells" | "looks" | "rules" | "charts" }
+  /**
+   * Rows, columns or a sheet out though a formula reads them, which is refused without `breaks`: as Excel does it, the
+   * formula has #REF! where it named what went, and the note `references_broken` says what it was. A range that keeps
+   * some of its rows is only shorter then, with or without it.
+   */
+  | { readonly remove: string; readonly breaks: boolean }
   | { readonly cell: string; readonly value: CellValue }
   /** What a person typed, as the Excel of their `country` takes it: "03.04.2027", "1.234,50", "12,5 %", "WAHR". */
   | { readonly cell: string; readonly typed: string }
   | { readonly cell: string; readonly formula: string }
-  /** A comment on the cell in place of the one it has; null takes that out. */
+  /**
+   * A comment on the cell by the call's author: other words for the one of theirs it has, whose answers stay, or in place
+   * of another person's, of which the note `comment_replaced` tells; null takes out what the cell has, answers too.
+   */
   | { readonly cell: string; readonly comment: string | null }
+  /** An answer to the comment on a cell, "Hires!B7", which stays as it is. */
+  | { readonly answer: string; readonly text: string }
   /** One array for each row of the range. */
   | { readonly cells: string; readonly values: readonly (readonly CellValue[])[] }
   /** The formula of the first cell, filled over the others as Excel fills it. */
@@ -169,7 +180,7 @@ export type BookEdit =
    * Rows of a list, named as in `into`, that are an earlier one again by the values under `by`, or under every heading
    * where it is left out: the first stays, and for each that goes the note `double_removed` names what only it held.
    */
-  | { readonly removeDoubles: string; readonly by?: readonly string[] }
+  | { readonly removeDoubles: string; readonly by?: readonly string[]; readonly breaks?: boolean }
   /** A new sheet, last where `after` names none. `copyOf`: with all that sheet has; `empty`: without its typed figures. */
   | { readonly addSheet: string; readonly after?: string; readonly copyOf?: string; readonly empty?: boolean }
   | { readonly renameSheet: string; readonly to: string }
@@ -226,6 +237,8 @@ export interface BookChange extends ChangeBase {
   /** What those cells held in the file given, and what they hold in the file given back. */
   readonly held: readonly BookCell[];
   readonly holds: readonly BookCell[];
+  /** The list that a new row or cell is in, by its cells in the newer file, "Hires!A1:E9", as `into` takes it; left out for one in none, or in several side by side. */
+  readonly list?: string;
   /** The cell's formula has no value in the file given back, and why. Excel works it out as it opens the file. */
   readonly empty?: Reason;
 }

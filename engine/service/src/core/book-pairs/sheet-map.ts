@@ -623,21 +623,23 @@ function byBlocks(old: readonly Line[], now: readonly Line[], spans: readonly Sp
     for (const [k, own] of read.entries()) {
       const last = joined.at(-1);
       const block = blocks[k];
-      /** What it leaves to tell of a block that its rows went as those of another. */
-      const byOther = (b: (typeof blocks)[number] | undefined, rows: AxisMap): number => {
+      /** What it leaves to tell of a block that its rows went as those of `others`: a line that is gone or new in these too is told with them. */
+      const byOther = (b: (typeof blocks)[number] | undefined, rows: AxisMap, others: typeof blocks): number => {
         if (b === undefined || b.written !== null) return Infinity;
         const by = goneBy(rows, b.had, b.has);
-        return costOf(b.a, b.had, b.has, rows, UNMOVED, b.counts) - tellingOf(rows, b.had, b.has) - LINE * (by.old.size + by.now.size);
+        const told = [...by.old].filter((n) => others.some((o) => o.had.has(n))).length + [...by.now].filter((n) => others.some((o) => o.has.has(n))).length;
+        return costOf(b.a, b.had, b.has, rows, UNMOVED, b.counts) - tellingOf(rows, b.had, b.has) - LINE * told;
       };
-      const isAfter = last !== undefined && last.hasMoved && byOther(block, last.x.rows) <= own.cost - (own.hasMoved ? 0 : SAVED);
-      const isBefore = last !== undefined && !isAfter && own.hasMoved && blocks.slice(0, k).filter((b) => isWithin(last.x.now, b.span.left)).every((b) => byOther(b, own.x.rows) <= last.cost - (last.hasMoved ? 0 : SAVED));
+      const before = last === undefined ? [] : blocks.slice(0, k).filter((b) => isWithin(last.x.now, b.span.left));
+      const isAfter = last !== undefined && last.hasMoved && byOther(block, last.x.rows, before) <= own.cost - (own.hasMoved ? 0 : SAVED);
+      const isBefore = last !== undefined && !isAfter && own.hasMoved && block !== undefined && before.every((b) => byOther(b, own.x.rows, [block]) <= last.cost - (last.hasMoved ? 0 : SAVED));
       if (last === undefined || block === undefined || !(isAfter || isBefore)) {
         joined.push(own);
         continue;
       }
       const all = blocks.filter((b) => isWithin(last.x.now, b.span.left) || b === block);
       const rows = blankBy((isAfter ? last : own).x.rows, (n) => !all.some((b) => b.had.has(n)), (n) => !all.some((b) => b.has.has(n)));
-      const cost = isAfter ? last.cost + byOther(block, last.x.rows) : own.cost + all.reduce((n, b) => (b === block ? n : n + byOther(b, own.x.rows)), 0);
+      const cost = isAfter ? last.cost + byOther(block, last.x.rows, before) : own.cost + all.reduce((n, b) => (b === block ? n : n + byOther(b, own.x.rows, [block])), 0);
       joined[joined.length - 1] = { x: { old: { left: last.x.old.left, right: own.x.old.right }, now: { left: last.x.now.left, right: own.x.now.right }, rows }, cost, hasMoved: true };
     }
     const cost = joined.reduce((n, r) => n + r.cost, telling + tellingOf(common, hadAll, hasAll) + LINE * (lines.old.size + lines.now.size));

@@ -8,6 +8,7 @@ import type { CellAt, RangeAt, XfIndex } from "@agentic-office/types";
 import { readFormula } from "../formula/index.ts";
 import { isFilled, kindOf } from "../regions/grid.ts";
 import { regionsOf } from "../regions/regions.ts";
+import { listsIn, narrowed } from "../regions/side-lists.ts";
 import { sheetNames } from "../regions/validations.ts";
 import { formatKind, type CellModel, type Region, type SheetModel, type StyleTable } from "../sml/index.ts";
 import { startXf } from "./classes.ts";
@@ -196,7 +197,9 @@ export function lookAdded(ctx: PlanContext, writes: CellWrite[], from: number): 
       (b) => b.content.kind !== "empty" && startXf(sheet, b.at) === 0 && sheet.cells.get(b.at.row, b.at.col) === undefined,
     );
     const given = new Map<string, string>();
-    for (const r of bare.length === 0 ? [] : regionsOf(sheet, ctx.model)) {
+    // Of two lists side by side neither has a look for what is written in the other's columns.
+    const regions = bare.length === 0 ? [] : regionsOf(sheet, ctx.model).flatMap((r) => { const lists = listsIn(sheet, ctx.model, r); return lists.length === 0 ? [r] : lists.map((l) => narrowed(r, [l])); });
+    for (const r of regions) {
       if (r.source === "form" || r.confidence !== "high") continue;
       const beside: Beside[] = [];
       for (const b of added(sheet, r, bare)) {

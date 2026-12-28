@@ -3,7 +3,7 @@
 // for each insert would work them out once per insert, which on a large sheet outlasts a command's time limit.
 import { lineLabel } from "../../core/refs/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { columnNumber, type SheetOp, type ValueInput } from "@agentic-office/types";
+import { columnNumber, parseA1, type SheetOp, type ValueInput } from "@agentic-office/types";
 import { insertBefore } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 
@@ -23,6 +23,14 @@ export function lineOp(
   e: SheetEdit,
   edits: readonly SheetEdit[],
 ): SheetOp | null {
+  // What later writes put in the new rows is of the list they go into as much as what they are put in with.
+  const writes =
+    e.kind === "insert" && e.axis === "rows"
+      ? edits.flatMap((x) => {
+          const at = x.kind === "set" && x.under?.axis === "rows" && x.under.after === e.after ? parseA1(x.at) : null;
+          return at?.ok === true ? [at.range.left] : [];
+        })
+      : [];
   if (e.kind === "insert")
     return {
       op: "insert",
@@ -35,6 +43,7 @@ export function lineOp(
       ...(e.formula === null ? {} : { formula: e.formula }),
       ...(e.numberFormat === null ? {} : { numberFormat: e.numberFormat }),
       ...(e.ofList === true ? { ofList: true } : {}),
+      ...(writes.length === 0 ? {} : { writes }),
     };
   if (e.kind !== "delete") return null;
   const line = e.axis === "rows" ? "row" : "col";
@@ -49,6 +58,7 @@ export function lineOp(
         expect: range(e.first, e.last).map((n) => lineLabel(model, s, line, n)),
       },
     ],
+    ...(e.breaks === undefined ? {} : { breaks: e.breaks }),
   };
 }
 

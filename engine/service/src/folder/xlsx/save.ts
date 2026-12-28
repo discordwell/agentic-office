@@ -22,6 +22,8 @@ export interface Saving<L extends Laid> extends Omit<Turn<L>, "wrote"> {
   readonly files: Files;
   /** Edits that no line of the files asks, their cells named as `now` has them. */
   readonly beside?: readonly SheetEdit[];
+  /** Every line names the rows and columns that `now` has, also where the save puts others in (lateLooks). */
+  readonly asGiven?: boolean;
   /** The files to go on with once a step is made: `kept` is what they hold in the numbers and names of `after`. */
   stepped(after: L, kept: ReadonlyMap<string, string>): Files;
 }
@@ -68,7 +70,7 @@ export async function saveBook<L extends Laid>(saving: Saving<L>): Promise<Saved
     files = saving.stepped(now, kept);
   }
   const { changed, text } = files;
-  const collected = collectEdits(now.layout, changed, text, saving.beside, saving.onlyAsked);
+  const collected = collectEdits(now.layout, changed, text, saving.beside, saving.onlyAsked, saving.asGiven);
   const { edits, sorts, notes, states } = collected;
   const problems = notTried(collected.problems, before);
   // With no line left to write the layout alone answers, with no turn.
