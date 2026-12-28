@@ -14,13 +14,8 @@ import type { FolderFile, FolderStore, FolderSwitches } from "@agentic-office/co
 import type { FileId } from "@agentic-office/files";
 import { policyOf, SWITCHES } from "@agentic-office/host/session";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
-<<<<<<< HEAD
-import { aoVersionOf, SideStore } from "@agentic-office/runtime/ao";
-import { attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, unreadPart, viewOf, type UnreadPart, type MadeLike } from "@agentic-office/service/core";
-=======
 import { SideStore } from "@agentic-office/runtime/ao";
-import { attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, viewOf } from "@agentic-office/service/core";
->>>>>>> next
+import { attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, viewOf, type MadeLike } from "@agentic-office/service/core";
 import { folderFile, openFolderSession, renderDraft, type OpenedFolderSession, type Rendered } from "@agentic-office/service/folder";
 import { openDocSession } from "@agentic-office/service/session";
 import { regexRunner } from "@agentic-office/tools/regex";

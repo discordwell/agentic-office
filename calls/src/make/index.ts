@@ -7,7 +7,7 @@ import { wordJoined } from "./joined.ts";
 import { bookNew } from "./new-book.ts";
 import { deckNew } from "./new-deck.ts";
 import { wordNew } from "./new-word.ts";
-import type { BookNew, CleanCopy, DeckNew, FromOld, Made, MadeBase, MadeCopy, MadeFilled, MadeFromOld, MadeJoined, MadePdf, MakeAsk, PdfBundle, WordFilled, WordJoined, WordNew } from "./types.ts";
+import type { BookNew, CleanCopy, DeckNew, FromOld, Made, MadeBase, MadeCopy, MadeFilled, MadeFromOld, MadeJoined, MadePdf, MakeAsk, PdfBundle, WordFilled, WordOfParts, WordNew } from "./types.ts";
 
 const notServed = (what: string): Refused => ({ ok: false, refused: [{ edit: null, code: "not_served", said: `This version does not make ${what} yet.` }] });
 
@@ -16,7 +16,7 @@ const notServed = (what: string): Refused => ({ ok: false, refused: [{ edit: nul
  * `edit` is the place, from 0, of what stands in the way: in `parts`, `papers`, `sheets` or among the names of `values`.
  */
 export function make(ask: WordFilled): Promise<MadeFilled | Refused>;
-export function make(ask: WordJoined): Promise<MadeJoined | Refused>;
+export function make(ask: WordOfParts): Promise<MadeJoined | Refused>;
 export function make(ask: CleanCopy): Promise<MadeCopy | Refused>;
 export function make(ask: PdfBundle): Promise<MadePdf | Refused>;
 export function make(ask: FromOld): Promise<MadeFromOld | Refused>;

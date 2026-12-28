@@ -108,7 +108,7 @@ test("a control takes words, a choice, a day in its own form and a tick, and sta
   expect(xml.match(/<w:sdt>/gu)).toHaveLength(5);
   expect(xml).toContain('w:fullDate="2027-04-03T00:00:00Z"');
   expect(xml).toContain('<w14:checked w14:val="1"/>');
-  expect(xml.match(/<w:jc w:val="right"\/>/gu)).toHaveLength(2);
+  expect(xml).toMatch(/<w:jc w:val="right"\/>.*Quay 2<.*<w:br\/>.*Wick</su);
   expect(made.filled.map((f) => [f.name, f.shows])).toEqual([["client", "Ann Teal"], ["Day", "Saturday 3 April 2027"], ["Boat", "Heron"], ["Insured", "☒"], ["Address", "Quay 2\nWick"]]);
 });
 
@@ -116,7 +116,7 @@ test("a value that a place does not take refuses the whole call, and says which 
   const list = '<w:alias w:val="Boat"/><w:dropDownList><w:listItem w:displayText="Gig 4" w:value="g4"/><w:listItem w:displayText="Heron" w:value="h"/></w:dropDownList>';
   const template = word(para(control(`${list}${HINT}`, hint("Choose"))) + para(run("[Client], [Day]")));
   const why = await refused(template, { Client: true, Boat: "Swan", Day: { date: "3 April" } });
-  expect(why.map((r) => [r.edit, r.code])).toEqual([[0, "wrong_kind"], [1, "not_a_choice"], [2, "not_a_date"]]);
+  expect(why.map((r) => [r.edit, r.code])).toEqual([[0, "value_unread"], [1, "choice_unknown"], [2, "date_unread"]]);
   expect(why[1]?.said).toBe('"Swan" is no choice of "Boat". It has: "Gig 4", "Heron".');
 });
 
@@ -177,7 +177,9 @@ test("a repeating section has an item for each row, without the ids that a file 
   const made = await filled(template, { Crew: [{ Who: "Ann" }, { Who: "Tove" }] });
   const xml = partOf(made.file);
   expect([...xml.matchAll(/<w:t [^>]*>([^<]*)</gu)].map((m) => m[1])).toEqual(["Ann", "Tove"]);
-  expect(xml.match(/0A0B0C0D|w:val="78"/gu)).toHaveLength(2);
+  expect(xml.match(/0A0B0C0D/gu)).toHaveLength(1);
+  const ids = [...xml.matchAll(/<w:id w:val="(\d+)"/gu)].map((m) => m[1]);
+  expect(new Set(ids).size).toBe(ids.length);
 });
 
 test("heads, notes and text boxes are filled as the body is, the copy of a box for old programs too", async () => {

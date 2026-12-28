@@ -5,7 +5,7 @@ import { factsOf, openedFile, type WordFile } from "../file.ts";
 import type { Laid } from "../layout.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Refusal, Refused } from "../types.ts";
-import type { MadeJoined, WordJoined } from "./types.ts";
+import type { MadeJoined, WordOfParts } from "./types.ts";
 
 const EDITING = { readOnly: "no changes", comments: "comments only", forms: "filling in forms", trackedChanges: "tracked changes only" } as const;
 const behindSaid = (name: string, what: Behind): string =>
@@ -34,7 +34,7 @@ function linesByPart(body: readonly Laid[], ends: readonly (string | null)[], se
   });
 }
 
-export async function wordJoined({ parts, like, heads = "own", pageNumbers = "own", author, now = new Date() }: WordJoined): Promise<MadeJoined | Refused> {
+export async function wordJoined({ parts, like, heads = "own", pageNumbers = "own", author, now = new Date() }: WordOfParts): Promise<MadeJoined | Refused> {
   if (parts.length === 0) return { ok: false, refused: [{ edit: null, code: "no_parts", said: "`parts` names no file: give one or more." }] };
   const refused: Refusal[] = [];
   const files = parts.flatMap(({ file, name, title = true, newPage = true }, k): JoinFile[] => {

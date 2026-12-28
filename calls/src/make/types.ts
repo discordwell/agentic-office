@@ -205,16 +205,3 @@ export interface MadeFromOld extends MadeBase {
 }
 
 export type Made = MadeFilled | MadeJoined | MadeCopy | MadePdf | MadeFromOld | MadeBase;
-<<<<<<< HEAD
-=======
-
-/** In a refusal `edit` is the place, from 0, of what stands in the way: in `parts`, `papers`, `sheets` or the names of `values`. */
-export interface Make {
-  (ask: WordFilled): Promise<MadeFilled | Refused>;
-  (ask: WordOfParts): Promise<MadeJoined | Refused>;
-  (ask: CleanCopy): Promise<MadeCopy | Refused>;
-  (ask: PdfBundle): Promise<MadePdf | Refused>;
-  (ask: FromOld): Promise<MadeFromOld | Refused>;
-  (ask: WordNew | BookNew | DeckNew): Promise<MadeBase | Refused>;
-}
->>>>>>> next

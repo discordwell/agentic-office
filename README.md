@@ -638,13 +638,28 @@ bound.papers[1]; // { name: "Minutes of May", page: 14, pages: 2 }
 
 ao draws nothing here: a file of another kind goes in as the PDF that its own program makes of it.
 
-The types of the kinds below stand. Until a version serves them, `make` answers with the code `not_served`:
+A workbook is made of sheets with rows, and a deck in the look of another one, with none of its slides:
 
-| Asked | Given |
-| ----- | ----- |
-| `{ as: "workbook", sheets: [{ name, columns, rows }] }` | A workbook of rows with values of their kinds |
-| `{ as: "deck", like, text }` | A new deck in the look of another |
-| `{ as: "word", from, convert }` | A file of today's kind from a `.doc`, `.odt`, `.xls` and so on, by a program of yours, with what differs |
+```js
+await make({
+  as: "workbook",
+  sheets: [
+    {
+      name: "Hires",
+      columns: ["Boat", { heading: "Day", format: "d mmm yyyy" }, { heading: "Fee", format: "#,##0.00" }],
+      rows: [["Heron", { date: "2027-04-03" }, 40], { Boat: "Gig 4", Fee: 27.5 }],
+    },
+  ],
+});
+await make({ as: "deck", like: await readFile("club.pptx") });
+```
+
+Words stay words, whatever they look like, "0042" and "=A1" too. The headings are bold and stay in view, and each column
+is as wide as what stands in it.
+
+In a refusal `edit` is the place, from 0, of what stands in the way: in `parts`, `papers`, `sheets` or among the names of
+`values`. The type for files made of older kinds, `{ as: "word", from, convert }`, stands; until a version serves it,
+`make` answers with the code `not_served`.
 
 `check` says what a file holds beside what its reader sees, as data and without advice:
 

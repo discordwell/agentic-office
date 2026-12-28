@@ -9,7 +9,7 @@ import {
   namedPart,
   numbered as countable,
   paragraphsOf,
-  placesOf,
+  placesToFill,
   readDocument,
   related,
   relationshipsOf,
@@ -121,7 +121,7 @@ const labelOf = (text: string): string =>
 function placesHeld(stories: readonly Story[], lineOf: LineOf): Held[] {
   const found: { name: string; place: PlaceKind; mark: string; line: string | null }[] = [];
   for (const { scope, n } of stories) {
-    for (const p of placesOf(n)) {
+    for (const p of placesToFill(n)) {
       if (p.twin || !isBare(n, p)) continue;
       for (const name of p.k === "worked" ? p.names : p.names.slice(0, 1)) found.push({ name, place: KIND[p.k], mark: p.k === "worked" ? `«${name}»` : p.mark, line: lineOf(scope, p.at) });
     }

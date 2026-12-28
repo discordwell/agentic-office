@@ -114,7 +114,7 @@ const hinted = (hint: string): string | null => {
   return mark?.mark === hint.trim() ? mark.name : null;
 };
 
-export function placesOf(n: Named): Place[] {
+export function placesToFill(n: Named): Place[] {
   const out: Place[] = [];
   const base = (at: number, para: number) => ({ at, para, row: around(n, at, ROW, BOX), twin: around(n, at, FALLBACK) >= 0 });
   /** The ends of the controls found, whose words are no places of their own. */

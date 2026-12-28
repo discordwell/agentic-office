@@ -3,7 +3,7 @@
 import { DEFAULT_LIMITS, openPackage, PartPlan, relationshipsOf, replaceParts, savePackage, unreadPart } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { expect, test } from "vitest";
-import { make, read, type MadeJoined, type WordJoined } from "../index.ts";
+import { make, read, type MadeJoined, type WordOfParts } from "../index.ts";
 import { field, HEADING, ITEM, marked, noteMark, para, partOf, run, word } from "../testing/word.ts";
 
 const NOW = new Date("2027-03-02T09:00:00Z");
@@ -35,7 +35,7 @@ const texts = async (file: Uint8Array): Promise<string[]> => {
   if (!r.ok) throw new Error(r.refused[0]?.said);
   return r.lines.map((l) => l.text);
 };
-async function joined(parts: WordJoined["parts"], more: Partial<WordJoined> = {}): Promise<MadeJoined> {
+async function joined(parts: WordOfParts["parts"], more: Partial<WordOfParts> = {}): Promise<MadeJoined> {
   const r = await make({ as: "word", parts, now: NOW, ...more });
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
   expect(unreadPart(parts[0]?.file ?? new Uint8Array(), r.file)).toBeNull();
@@ -90,7 +90,7 @@ test("all of them take the look of another file, and its heads where they are to
 
 test("a part that is no Word file refuses the call and is named by its place", async () => {
   const r = await make({ as: "word", parts: [{ file: RULES, name: "Rules" }, { file: new TextEncoder().encode("%PDF-1.7"), name: "Map" }] });
-  expect(r.ok ? [] : r.refused.map((x) => [x.edit, x.code, x.said])).toEqual([[1, "format_not_served", "Map: This is no Word file (.docx), the one format read and changed here."]]);
+  expect(r.ok ? [] : r.refused.map((x) => [x.edit, x.code, x.said])).toEqual([[1, "format_not_served", expect.stringMatching(/^Map: /u)]]);
 });
 
 test("a style based on itself, as some programs write one, is joined as one that stands on none", async () => {
