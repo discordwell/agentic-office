@@ -78,6 +78,8 @@ interface Kids {
 const MARKED = /^<w:p\b[^>]*>\s*<w:pPr>(?:(?!<\/w:pPr>).)*?<w:rPr>\s*(<w:(?:ins|del|moveFrom|moveTo)\b)/su;
 /** Two new lines at one place are one line, further on in one file, where they share more than this of the longer one's words. */
 const ONE_LINE = 0.6;
+/** So many words somebody can have written to the rest of a line that was cut, for it to be known however short it is. */
+const MORE = 3;
 /** So many letters tell that one paragraph holds the end of another. */
 const TELLS = 8;
 /** So many paragraphs to each side of a new one are looked at for one with its look. */
@@ -285,7 +287,7 @@ export class Blocks {
         xml = this.#brought(y, cn);
       }
       if (xml === null) continue;
-      const at = this.#past(N, anchor, fromN, taken);
+      const at = anchor;
       after.set(at, [...(after.get(at) ?? []), xml]);
     }
     if (t.n.name[T.at(-1) ?? -1] === "w:p" || T.length === 0) this.#keepLast(cn, N, gone, after);
@@ -324,7 +326,9 @@ export class Blocks {
       };
       const [common, share] = shares(whole.slice(head.length));
       // A line that is there whole is no half of itself.
-      return common > 1 && share > ONE_LINE && share >= shares(whole)[1];
+      if (common === 0 || share < shares(whole)[1]) return false;
+      // However short what was left is, it can be all there, with a few words more.
+      return (common > 1 && share > ONE_LINE) || (common === whole.length - head.length && tail.length <= common + MORE && head.length > 1);
     };
     const placeIn = (kids: readonly number[]): Map<number, number> => new Map(kids.map((el, k) => [el, k] as const));
     const [atB, atT, atN] = [placeIn(all.B), placeIn(all.T), placeIn(all.N)];
@@ -334,14 +338,19 @@ export class Blocks {
       const head = kids[(at.get(first) ?? 0) - 1];
       if (isP(s, head) && !from.has(head) && rest(s, head, first, x)) return [head, first];
       const out = [first];
-      // Those that read together as the whole did are its pieces, however short they are.
-      let all = bare(s, first);
-      for (let k = (at.get(first) ?? -1) + 1, some = [first]; k < kids.length && !of.includes(all); k++) {
-        const next = kids[k];
-        if (!isP(s, next) || from.has(next)) break;
-        all += bare(s, next);
-        some.push(next);
-        if (of.includes(all)) return some;
+      // Those that read together as the whole did are its pieces, however short they are, and whichever of them is taken for it.
+      for (let begin = at.get(first) ?? 0; !of.includes(bare(s, first)) && begin >= 0; begin--) {
+        const some = kids.slice(begin, (at.get(first) ?? 0) + 1);
+        if (some.some((el) => !isP(s, el) || (el !== first && from.has(el)))) break;
+        let all = some.map((el) => bare(s, el)).join("");
+        for (let k = (at.get(first) ?? 0) + 1; !of.includes(all) && of.some((text) => text.startsWith(all)); k++) {
+          const next = kids[k];
+          if (!isP(s, next) || from.has(next)) break;
+          all += bare(s, next);
+          some.push(next);
+        }
+        if (some.length > 1 && of.includes(all)) return some;
+        if (!of.some((text) => text.includes(all))) break;
       }
       for (let k = (at.get(first) ?? -1) + 1; k < kids.length; k++) {
         const next = kids[k];

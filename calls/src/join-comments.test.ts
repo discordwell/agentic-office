@@ -1,0 +1,108 @@
+// Comments and bookmarks when two people work on the lines they stand on: `join` keeps each once, whole and on words,
+// with what anybody wrote in it, whoever moved, cut or took out a line.
+import { expect, test } from "vitest";
+import { join, type Edit, type JoinOptions, type Versions, type WordJoined } from "./index.ts";
+import { brokenMarks } from "./join/marks.ts";
+import { laidOut } from "./compare/compare.ts";
+import { changed, decided, linesOf, named, NOW, texts } from "./testing/calls.ts";
+import { commented, marked, para, partOf, run, word } from "./testing/word.ts";
+
+async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
+  const r = await join(v, { author: "Ann Teal", date: NOW, tracked: false, ...more });
+  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  if (r.format !== "word") throw new Error(`joined as a ${r.format}`);
+  return r;
+}
+const did = async (file: Uint8Array, ...edits: readonly Edit[]): Promise<Uint8Array> => (await changed(file, edits, { author: "Tove Berg", tracked: false })).file;
+const said = async (file: Uint8Array): Promise<unknown> => (await linesOf(file)).flatMap((l) => l.comments.map((c) => [c.text, c.on, c.settled, ...c.answers.map((a) => a.text)]));
+const [start, end] = commented(5, "|").split("|") as [string, string];
+
+test("of two comments that say the same on one line, what happens to one leaves the other", async () => {
+  const from = word(para(run("Sow ") + commented(1, run("peas")) + run(" beside the ") + commented(2, run("beans")) + run(".")), { comments: { 1: "Which kind?", 2: "Which kind?" } });
+  const [first, second] = (await linesOf(from))[0]?.comments ?? [];
+  const off = await did(from, { uncomment: first?.id ?? "" });
+  const answered = await did(from, { answer: second?.id ?? "", text: "Runner beans." });
+  const settled = await did(from, { settle: second?.id ?? "" });
+  for (const [a, b, left] of [[off, answered, ["Which kind?", "beans", false, "Runner beans."]], [off, settled, ["Which kind?", "beans", true]]] as const)
+    for (const [theirs, now] of [[a, b], [b, a]] as const) {
+      const r = await joined({ base: from, theirs, now });
+      expect(await said(r.file)).toEqual([left]);
+      expect(r.clashes).toEqual([]);
+    }
+});
+
+test("a short line that one side moved is known by its comment, which the other side answered", async () => {
+  const from = word(para(run("The beds are dug.")) + para(commented(1, run("Sow beans."))) + para(run("Water them each evening.")), { comments: { 1: "Which kind?" } });
+  const [line] = (await linesOf(from)).filter((l) => l.comments.length > 0);
+  const moved = await did(from, { move: line?.line ?? "", after: await named(from, "Water") });
+  const answered = await did(from, { answer: line?.comments[0]?.id ?? "", text: "Runner beans." });
+  for (const [theirs, now] of [[moved, answered], [answered, moved]] as const) {
+    const r = await joined({ base: from, theirs, now });
+    expect(await texts(r.file)).toEqual(["The beds are dug.", "Water them each evening.", "Sow beans."]);
+    expect(await said(r.file)).toEqual([["Which kind?", "Sow beans.", false, "Runner beans."]]);
+  }
+});
+
+test("a comment over three lines stays whole and on words, whichever of them each side moves or takes out", async () => {
+  const [oars, sails, ropes] = ["The oars go to the loft.", "The sails are dried first.", "The ropes are coiled last."] as const;
+  const from = word(para(run("What is done in autumn.")) + para(start + run(oars)) + para(run(sails)) + para(run(ropes) + end) + para(run("The gate is shut.")), { comments: { 5: "All three?" } });
+  const ways = await Promise.all(
+    ["oars", "sails", "ropes"].flatMap((w) => [
+      (async () => ({ gone: w, file: await did(from, { remove: await named(from, w) }) }))(),
+      (async () => ({ gone: "", file: await did(from, { move: await named(from, w), after: await named(from, "What is") }) }))(),
+      (async () => ({ gone: "", file: await did(from, { move: await named(from, w), after: await named(from, "The gate") }) }))(),
+    ]),
+  );
+  for (const theirs of ways)
+    for (const now of ways)
+      for (const tracked of [false, true]) {
+        const { file } = await joined({ base: from, theirs: theirs.file, now: now.file }, { tracked });
+        const xml = partOf(file);
+        const at = ["RangeStart", "RangeEnd", "Reference"].map((m) => [...xml.matchAll(new RegExp(`<w:comment${m} `, "gu"))].map((x) => x.index));
+        expect(at.map((some) => some.length)).toEqual([1, 1, 1]);
+        const [[open = 0] = [], [to = 0] = [], [mark = 0] = []] = at;
+        expect(open < to && open < mark).toBe(true);
+        expect(xml.slice(open, to).replace(/<[^>]*>/gu, "").trim()).not.toBe("");
+      }
+});
+
+test("a tracked move of a line leaves its comment and its bookmark once, accepted or rejected", async () => {
+  const text = "The rent is due on Monday.";
+  const from = word(para(run("The letter begins here.")) + para(commented(1, run("The rent")) + marked("_Ref9", 9, run(" is due on Monday."))) + para(run("Yours sincerely,")), { comments: { 1: "Per month?" } });
+  const theirs = await did(from, { move: await named(from, "rent"), after: await named(from, "Yours") });
+  const r = await joined({ base: from, theirs, now: from }, { tracked: true });
+  for (const [how, order] of [["accept", ["The letter begins here.", "Yours sincerely,", text]], ["reject", ["The letter begins here.", text, "Yours sincerely,"]]] as const) {
+    const file = await decided(r.file, how);
+    expect(await texts(file)).toEqual(order);
+    expect(await said(file)).toEqual([["Per month?", "The rent", false]]);
+    expect(partOf(file).split('w:name="_Ref9"')).toHaveLength(2);
+  }
+});
+
+test("a new line stands behind the line before it, and of a line cut in two either half can have its name", async () => {
+  const [whole, other, last] = ["The Importer shall name somebody who answers in writing.", "The Importer shall send the goods back in writing.", "The Exporter pays."] as const;
+  const p = (text: string, id?: string): string => para(run(text), id === undefined ? {} : { id });
+  const now = word(p(other, "1B000001") + p(whole, "1B000002") + p(last, "1B000003"));
+  const halves = ["The Importer shall name somebody who answers in", "writing."] as const;
+  for (const second of [true, false]) {
+    const theirs = word(p(halves[0], second ? undefined : "1B000002") + p(halves[1], second ? "1B000002" : undefined));
+    expect(await texts((await joined({ base: word(p(whole, "1B000002")), theirs, now })).file)).toEqual([other, ...halves, last]);
+  }
+  const more = word(p(whole, "1B000002") + p("A list goes with it."));
+  expect(await texts((await joined({ base: word(p(whole, "1B000002")), theirs: more, now })).file)).toEqual([other, whole, "A list goes with it.", last]);
+});
+
+test("half a mark is found and named, but not one that a file came with", async () => {
+  const laid = async (body: string): Promise<Parameters<typeof brokenMarks>[0]> => {
+    const r = await laidOut(word(body, { comments: { 5: "All of this?" } }));
+    if (!r.ok) throw new Error(r.refused.said);
+    return r.layout;
+  };
+  const sound = await laid(para(start + run("The oars.") + end));
+  const half = await laid(para(start + run("The oars.")));
+  const twice = await laid(para(start + run("The oars.") + end) + para(marked("_Ref9", 8, run("One")) + marked("_Ref9", 9, run("Two"))));
+  expect(brokenMarks(half, sound, sound)).toEqual([expect.stringContaining('the comment "All of this?"')]);
+  expect(brokenMarks(twice, sound, sound)).toEqual(['the bookmark "_Ref9"']);
+  expect(brokenMarks(half, half, sound)).toEqual([]);
+  expect(brokenMarks(sound, sound, sound)).toEqual([]);
+});
