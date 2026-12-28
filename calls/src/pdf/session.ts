@@ -1,6 +1,5 @@
 // One call's PDF session, on a door in memory, with PDFium in this thread and no second reader: what it wrote is read
 // back by PDFium and by the core's own reader.
-import { randomBytes } from "node:crypto";
 import {
   NO_ATTACHMENTS,
   NO_CALCULATOR,
@@ -13,7 +12,7 @@ import {
 import { digest } from "@agentic-office/crypto/keyless";
 import type { ContentHash } from "@agentic-office/files";
 import { policyOf } from "@agentic-office/host/session";
-import { newId, type Entropy, type ToolActor } from "@agentic-office/ids";
+import { newId, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
 import { packageFaces } from "@agentic-office/runtime/faces";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
@@ -22,9 +21,9 @@ import type { PdfHeld } from "@agentic-office/service/session/pdf";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, DraftRev, PdfOp, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "../door.ts";
+import { ENTROPY } from "../file.ts";
+import { openFile } from "../open.ts";
 import { readOf, type Read } from "./open.ts";
-
-export const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
 export interface PdfTurn {
   /** Edits in the core's own terms, all of them or none. */

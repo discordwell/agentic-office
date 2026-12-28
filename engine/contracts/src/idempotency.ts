@@ -170,6 +170,16 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
   set_custom_xml: (op) => [op.op, op.namespace, op.key, op.value],
   set_check: (op) => [op.op, op.anchor, op.box, op.checked],
   set_alt: (op) => [op.op, op.anchor, op.picture, op.text],
+  make_style: (op) => [op.op, op.name, op.like],
+  set_picture: (op) => [op.op, op.anchor, op.picture, op.width ?? null, op.height ?? null, op.image ?? null, op.svg ?? null],
+  set_chart: (op) => [
+    op.op,
+    op.anchor,
+    op.picture,
+    op.title === undefined ? [] : [op.title],
+    op.categories ?? null,
+    op.series?.map((s) => [s.name, s.values, s.x ?? null]) ?? null,
+  ],
   set_equation: (op) => [op.op, op.anchor, op.equation, op.text],
   set_ref: (op) => [op.op, op.anchor, op.ref, op.shown, ...(op.caption ? [op.caption.nth, op.caption.of] : [])],
   set_box: (op) => [op.op, op.anchor, op.words.map((w) => [w.paragraph, w.was, w.text])],
@@ -198,7 +208,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     op.op,
     op.anchor,
     setupKey(op),
-    ...(op.make === undefined ? [] : [op.make.map((m) => [m.which, m.pages])]),
+    ...(op.make === undefined ? [] : [op.make.map((m) => [m.which, m.pages, ...(m.copy === true ? ["copy"] : [])])]),
     ...(op.keepWidths === undefined ? [] : [["keep widths", ...op.keepWidths]]),
     ...(op.after === undefined ? [] : ["after"]),
     ...(op.start === undefined ? [] : [["start", op.start]]),
@@ -273,6 +283,12 @@ function block(b: NewBlock): unknown[] {
             b.section.setup === undefined ? null : setupKey(b.section.setup),
           ],
         ];
+  const picture =
+    b.picture === undefined
+      ? []
+      : [["picture", b.picture.image, b.picture.svg ?? null, b.picture.alt, b.picture.width ?? null]];
+  const contents = b.contents === undefined ? [] : [["contents", "levels" in b.contents ? b.contents.levels : b.contents.captions]];
+  const caption = b.caption === undefined ? [] : [["caption", b.caption.label ?? null]];
   return [
     ...(links.length === 0 ? fields : [...fields, links]),
     ...marked(b.marks),
@@ -283,6 +299,9 @@ function block(b: NewBlock): unknown[] {
     ...covered,
     ...merges,
     ...section,
+    ...picture,
+    ...contents,
+    ...caption,
   ];
 }
 

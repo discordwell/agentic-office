@@ -10,6 +10,7 @@ export const OFFICE_PREFIXES: ReadonlyMap<string, string> = new Map([
   ["http://schemas.openxmlformats.org/drawingml/2006/main", "a"],
   ["http://purl.oclc.org/ooxml/drawingml/main", "a"],
   ["http://schemas.openxmlformats.org/drawingml/2006/picture", "pic"],
+  ["http://purl.oclc.org/ooxml/drawingml/picture", "pic"],
   ["http://schemas.openxmlformats.org/markup-compatibility/2006", "mc"],
   ["http://schemas.microsoft.com/office/word/2010/wordprocessingShape", "wps"],
   ["http://schemas.microsoft.com/office/word/2010/wordprocessingGroup", "wpg"],

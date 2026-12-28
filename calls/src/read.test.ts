@@ -111,7 +111,7 @@ test("the facts of a file: whether it tracks changes, how it is locked, whether 
   const plain = await reading(word(para(run("The beam is tarred."))));
   expect(plain.facts).toMatchObject({ tracks: false, locked: null, signed: false, language: "en-US" });
   const a4 = { width: 595.3, height: 841.9, margins: { top: 72, right: 72, bottom: 72, left: 72 }, columns: 1 };
-  expect(plain.facts.sections).toEqual([{ line: null, start: "nextPage", ...a4 }]);
+  expect(plain.facts.sections).toEqual([{ line: null, start: "nextPage", ...a4, numbersFrom: null, heads: [] }]);
 
   const origin = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin";
   const held = await reading(
@@ -144,6 +144,7 @@ test("what is no Word file is refused with a code, and nothing is read", async (
     return r.ok ? undefined : r.refused[0]?.code;
   };
   expect(await code(new TextEncoder().encode("The beam."))).toBe("format_not_served");
+  expect(await code(new TextEncoder().encode("{\\rtf1 The beam.}"))).toBe("format_not_served");
   expect(await code(word(para(run("The beam."))).slice(0, 900))).toBe("file_unreadable");
 });
 

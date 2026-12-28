@@ -11,13 +11,17 @@ import {
   cellParaProps,
   edgeOf,
   holds,
+  indentHolds,
   mergePara,
+  mergeProps,
   ownLeft,
   paragraphStyleName,
   SLOT_SCRIPT,
   styleParaProps,
   styleStops,
+  withFaces,
   type ParaProps,
+  type RunProps,
   type StyleSheet,
 } from "../styles/index.ts";
 import {
@@ -29,6 +33,7 @@ import {
   type WBlock,
   type WPara,
   type WTable,
+  wVal,
 } from "../wml/index.ts";
 import { slotsInUse } from "../constructs/marked.ts";
 import { viewOf } from "../projection/view.ts";
@@ -144,6 +149,8 @@ function inheritedOf(sheet: StyleSheet, id: string | null): Inherited {
     lines: p.keepLines === true,
     border: borderOf(p).sides !== "none",
     shade: (p.fill ?? "none") !== "none",
+    pageBreak: p.pageBreak === true,
+    ...(p.counted === undefined ? {} : { counted: p.counted }),
   };
 }
 
@@ -201,6 +208,37 @@ function tableHolding(
   return tableHolding(lastBy(lastBy(b.rows, at)?.cells ?? [], at)?.blocks ?? [], at, b);
 }
 
+/**
+ * Adds to `set` what makes the space it asks for show where the paragraph's style shows none between two of its
+ * paragraphs, as a list's items (w:contextualSpacing): that is turned off, and a space on the other side, which did
+ * not show until now, is none. The space taken off takes that along. `style`: its style's properties.
+ */
+function partFromKin(n: Named, p: WPara, set: Mutable<ParaSet>, style: ParaProps): void {
+  if (style.close !== true) return;
+  const has = mergePara(style, p.para);
+  const sides = ["before", "after"] as const;
+  const kin = (step: -1 | 1): boolean => {
+    const beside = children(n, n.t.parent[p.at] ?? -1);
+    const next = beside[beside.indexOf(p.at) + step] ?? -1;
+    return next >= 0 && n.name[next] === "w:p" && styleAt(n, next) === styleAt(n, p.at);
+  };
+  const shown = { before: !kin(-1), after: !kin(1) };
+  if (has.close === true) {
+    if (!sides.some((k) => (set[k] ?? 0) > 0 && !shown[k])) return;
+    set.close = false;
+    for (const k of sides) if (set[k] === undefined && !shown[k] && (has[k] ?? 0) > 0) set[k] = 0;
+  } else if (sides.some((k) => set[k] === null) && sides.every((k) => (set[k] === undefined ? (p.para[k] ?? 0) : (set[k] ?? 0)) === 0)) {
+    set.close = null;
+    for (const k of sides) if (set[k] === undefined && p.para[k] === 0) set[k] = null;
+    // The other side keeps its space, and this one would show its style's now.
+  } else for (const k of sides) if (set[k] === null && !shown[k] && (style[k] ?? 0) > 0) set[k] = 0;
+}
+
+const styleAt = (n: Named, p: number): string | undefined => {
+  const style = child(n, child(n, p, "w:pPr"), "w:pStyle");
+  return style < 0 ? undefined : wVal(n, style);
+};
+
 /** The plan of a paragraph format on block `t`, its own properties or its style's. */
 export function resolveParagraph(
   c: Context,
@@ -228,6 +266,7 @@ export function resolveParagraph(
     const table = tableHolding(blocks, p.at);
     const now = table === null ? styled : cellParaProps(sheet, table.styleId, style);
     if (typeof set.align === "string") set.align = edgeOf(set.align, p.para.bidi ?? now.bidi);
+    partFromKin(n, p, set, now);
     if (holds(mergePara(now, p.para), set) && ownHolds(n, p, set))
       return { ok: false, reason: already(index) };
     return {
@@ -255,7 +294,11 @@ export function resolveParagraph(
       ? null
       : styleLanguage(sheet, style, op.language, slots, index);
   if (language !== null && "code" in language) return { ok: false, reason: language };
-  if (holds(styled, set) && face === null && language === null)
+  // Of a style's indents, those the format does not name stay.
+  const own = sheet.byId.get(style)?.para;
+  const kept = Object.entries({ left: own?.left, right: own?.right, first: own?.first }).filter(([, v]) => v !== undefined);
+  if (set.indent != null) set.indent = { ...Object.fromEntries(kept), ...set.indent };
+  if (holds(styled, set) && indentHolds(styled, set.indent) && face === null && language === null)
     return { ok: false, reason: already(index) };
   const said = [face?.said, language?.said].filter((x) => x !== undefined);
   const run = {
@@ -298,7 +341,10 @@ export function resolveParagraph(
           k: "restyle",
           id: style,
           set,
-          inherited: inheritedOf(sheet, base),
+          inherited: {
+            ...inheritedOf(sheet, base),
+            recolour: set.border != null && set.border.sides !== "none" && borderOf(own ?? {}).sides === set.border.sides,
+          },
           ...(Object.keys(run).length === 0 ? {} : { run }),
         },
         ...follows.levels,
@@ -306,4 +352,20 @@ export function resolveParagraph(
       ...(follows.runs.length === 0 ? {} : { follows: follows.runs }),
     }),
   };
+}
+
+/** The sheet as a format of its style `id` (toStyle) leaves it, for the next format of a run of them. */
+export function restyledSheet(sheet: StyleSheet, id: string, op: SetParagraph): StyleSheet {
+  const def = sheet.byId.get(id);
+  if (def === undefined) return sheet;
+  const { indent, tabs: _, ...set } = paraSet(op);
+  const run: RunProps = {
+    ...(op.font === undefined && op.fonts === undefined ? {} : withFaces(def.rPr, op)),
+    ...(op.size === undefined ? {} : { sz: String(Math.round(op.size * 2)) }),
+    ...(op.color === undefined ? {} : { color: op.color }),
+    ...(op.bold === undefined ? {} : { b: op.bold }),
+    ...(op.italic === undefined ? {} : { i: op.italic }),
+  };
+  const para = { ...applied(def.para, set), ...indent };
+  return { ...sheet, byId: new Map([...sheet.byId, [id, { ...def, para, rPr: mergeProps(def.rPr, run) }]]) };
 }

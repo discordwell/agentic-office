@@ -5,7 +5,8 @@ import { boxLabel } from "@agentic-office/contracts/marks";
 import { layoutOf } from "../ops/layout.ts";
 import { atomToken } from "../projection/coverage.ts";
 import { removes } from "../revisions/read/shape.ts";
-import { child, type Named, type Piece } from "../wml/index.ts";
+import { wAt } from "../revisions/write/xml.ts";
+import { attr, child, type Named, type Piece } from "../wml/index.ts";
 import { descendant } from "../wml/objects.ts";
 import { elementRange, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { boxChecked, type BoxPiece, type CheckPlan } from "./check.ts";
@@ -34,12 +35,23 @@ function controlSplices(
       ? [{ ...elementRange(n.t, state.at), text: element }]
       : [{ from: n.t.start[holder + 1] ?? 0, to: n.t.start[holder + 1] ?? 0, text: element }];
   const texts = textsOf(box.children);
+  const symbol = texts.length > 0 ? undefined : box.children.find((p) => p.k === "object" && n.name[p.el] === "w:sym");
+  if (symbol?.k === "object") out.push(symbolSplice(n, box.props.pr, symbol.el, checked));
   texts.forEach((el, k) => {
     const tag = tagName(n.t, el);
     const glyph = k === 0 ? (checked ? state.on : state.off) : "";
     out.push({ ...elementRange(n.t, el), text: `<${tag}>${glyph}</${tag}>` });
   });
   return out;
+}
+
+/** The sign of a box's state where the control draws it as a symbol of a font (17.3.3.30), whose own signs stand from F000 on. */
+function symbolSplice(n: Named, pr: number, el: number, checked: boolean): XmlSplice {
+  const state = child(n, child(n, pr, "w14:checkbox"), checked ? "w14:checkedState" : "w14:uncheckedState");
+  const w = wAt(n.t, el);
+  const font = (state < 0 ? undefined : attr(n, state, "w14", "font")) ?? "MS Gothic";
+  const code = ((state < 0 ? undefined : attr(n, state, "w14", "val")) ?? (checked ? "2612" : "2610")).padStart(4, "0");
+  return { ...elementRange(n.t, el), text: `<${w.el("sym")}${w.attrs({ font, char: code.startsWith("00") ? `F0${code.slice(2)}` : code })}/>` };
 }
 
 /** The w:t elements of these pieces that a pending deletion does not take. */

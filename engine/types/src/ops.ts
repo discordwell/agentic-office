@@ -1,6 +1,10 @@
 // Their schemas are in contracts/src/ops.ts.
 import type { AnchorId, CommentKey, OpId, RevisionKey } from "./ids.ts";
 import type { PageLayout, SectionStart, SetSection } from "./section.ts";
+import type { SetChart } from "./word-charts.ts";
+import type { NewCaption, NewContents } from "./word-lists.ts";
+import type { NewPicture, SetPicture } from "./word-pictures.ts";
+import type { MakeStyle } from "./word-styles.ts";
 
 export type DocOp =
   | ReplaceText
@@ -14,6 +18,7 @@ export type DocOp =
   | DeleteComment
   | RewordComment
   | SetStyle
+  | MakeStyle
   | SetList
   | FormatRuns
   | SetParagraph
@@ -28,6 +33,8 @@ export type DocOp =
   | SetCustomXml
   | SetCheck
   | SetAlt
+  | SetPicture
+  | SetChart
   | SetEquation
   | SetRef
   | SetBox
@@ -204,6 +211,12 @@ export interface NewBlock {
    * `start` says. The half below follows the half above's headers and footers. No text, cells or rows.
    */
   readonly section?: { readonly start: SectionStart; readonly setup?: PageLayout };
+  /** A picture alone in its paragraph, in the place of text, cells and rows. */
+  readonly picture?: NewPicture;
+  /** A list of the document's headings or captions, `text` a line over it; alone in its batch, whose draft it lists. */
+  readonly contents?: NewContents;
+  /** A caption, `text` its words after the label and number. */
+  readonly caption?: NewCaption;
 }
 /**
  * A table row's height in points (w:trHeight, ECMA-376 17.4.81): exactly so high, its words cut off where they run
@@ -450,7 +463,7 @@ export interface SetParagraph {
   /** With toStyle: the style's typeface for the letters of one script alone, over `font` (FormatRuns.fonts). */
   readonly fonts?: { readonly latin?: string; readonly eastAsia?: string; readonly complex?: string };
   readonly size?: number;
-  /** With toStyle: the style's text colour, six hex digits, and whether its text is bold or italic. */
+  /** With toStyle: the style's text colour, six hex digits or "auto", and whether its text is bold or italic. */
   readonly color?: string;
   readonly bold?: boolean;
   readonly italic?: boolean;
@@ -469,7 +482,7 @@ export interface SetParagraph {
   readonly borderColor?: string;
   /** Its fill, six hex digits, or "none". */
   readonly shade?: string | null;
-  /** Its own indent, in place of the one it has; null takes its own off. Not with toStyle. */
+  /** Its own indent, in place of the one it has; null takes its own off. With toStyle those named, and the others stay. */
   readonly indent?: ParaIndent | null;
   /** Its own tab stops, in place of those it has; null or none takes them off. Not with toStyle. */
   readonly tabs?: readonly TabStop[] | null;

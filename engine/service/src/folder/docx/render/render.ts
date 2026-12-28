@@ -136,7 +136,7 @@ export function renderFolder(
   const hasNotes = counts.footnotes + counts.endnotes > 0;
   const notes = hasNotes ? renderNotes(src.blocks, ctx) : null;
   const hasParts = drawnParts(src.blocks, src.placement).length > 0;
-  const parts = hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx) : noParts(src, sw);
+  const parts = hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx, sw.everyLine === true) : noParts(src, sw);
   placeOthers(blocks, src.blocks, ctx, (a) => notes?.at.get(a) ?? parts?.at.get(a));
   const props = propertiesShown(src, sw);
   const readme = renderReadme({

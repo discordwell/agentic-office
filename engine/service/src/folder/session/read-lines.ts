@@ -82,11 +82,11 @@ export function noteHeaderGone(wrote: Shown, now: Shown, sink: FolderNote[] | un
 }
 
 /**
- * A tag without the sections a header's or footer's line serves, which the file's section properties compute (and the
- * saved lines read as fault).
+ * A tag without the sections and the pages a header's or footer's line serves, which the file's section properties
+ * compute (and the saved lines read as fault): a decision on a section's page takes it off its first pages.
  */
 export const unplaced = (meta: readonly string[]): string[] =>
-  meta.filter((m) => !/^sections? \d+(?:, \d+)*$/u.test(m));
+  meta.filter((m) => !/^(?:sections? \d+(?:, \d+)*|(?:first-page |even-page )?(?:header|footer)(?:, (?:first-page |even-page )?(?:header|footer))*)$/u.test(m));
 
 /** Where a fault is told: on the line of the change `blame` names, and an agent's new line on itself. */
 export function faultAt(

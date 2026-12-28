@@ -12,6 +12,14 @@ export type Behind =
   | { readonly k: "macros" | "prompts" | "signature" | "mailMerge" }
   | { readonly k: "protection"; readonly editing: Protection["kind"] };
 
+/** What stays behind, as words after the name of its file. */
+export const BEHIND_SAID: Readonly<Record<Exclude<Behind["k"], "protection">, string>> = {
+  macros: "its macros, as a .docx holds none",
+  signature: "its signature, which was of that file alone",
+  prompts: "the prompts of its form fields: one emptied in Word shows Word's own",
+  mailMerge: "the link to its mail merge's list",
+};
+
 const MACROS = /\/(?:vbaProject|wordVbaData|keyMapCustomizations|attachedToolbars)$/u;
 const SIGNED = /\/digital-signature\/origin$/u;
 const PREVIEW = /\/metadata\/thumbnail$/u;
@@ -53,9 +61,13 @@ export function plainPackage(doc: OpenDocument): PackageResult {
   ];
   for (const { from, id } of gone) plan.unrelate(from, id);
   const built = gone.length === 0 ? ({ ok: true, doc } as const) : plan.build();
-  if (!built.ok) return built;
-  const types = partXml(built.doc, CONTENT_TYPES_PART);
+  return built.ok ? asDocument(built.doc) : built;
+}
+
+/** A template, or a file whose macros are gone, as the document that a .docx is. */
+export function asDocument(doc: OpenDocument): PackageResult {
+  const types = partXml(doc, CONTENT_TYPES_PART);
   const text = types?.ok === true ? types.xml.text : "";
   const now = text.replace(OTHER_MAIN, MAIN);
-  return now === text ? { ok: true, doc: built.doc } : replaceParts(built.doc, [{ part: CONTENT_TYPES_PART, text: now }]);
+  return now === text ? { ok: true, doc } : replaceParts(doc, [{ part: CONTENT_TYPES_PART, text: now }]);
 }

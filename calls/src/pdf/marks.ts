@@ -14,8 +14,8 @@ import { MARK_KINDS, markName } from "./lines.ts";
 import { stampKind } from "./look.ts";
 import type { Read } from "./open.ts";
 import { namesOf, refusalOf, refuse } from "./said.ts";
+import { ENTROPY } from "../file.ts";
 import { facesOf, pairPages } from "./same-pages.ts";
-import { ENTROPY } from "./session.ts";
 import type { PdfMark } from "./types.ts";
 
 export type Raw = Readonly<Record<string, unknown>>;

@@ -62,7 +62,7 @@ export class Incoming {
     const { n } = f;
     const src = new Source(n);
     const rel: Rel = (id) => this.relIn(f.main, j.first.main, id);
-    const own = sectionSplices({ n, settings: f.settings, leads: this.leads, evens: j.evens, before: j.leaves, blank: (which, low) => j.blank(which, low), rel, items: this.sectionItems() });
+    const own = sectionSplices({ n, settings: f.settings, leads: this.leads, evens: j.evens, before: j.leaves, on: f.on, given: j.headsGiven(), blank: (which, low) => j.blank(which, low), rel, items: this.sectionItems() });
     j.leaves = own.leaves;
     src.add(own.splices);
     this.linked(src, rel, rel);
@@ -93,11 +93,13 @@ export class Incoming {
 
   private finish(): void {
     const { f, j } = this;
-    if (f.styles !== null) j.stylesRoot?.admit(f.styles);
-    if (f.numbering !== null) j.numberingRoot?.admit(f.numbering);
+    if (f.styles !== null) j.stylesPart.root.admit(f.styles);
+    if (f.numbering !== null) j.numbering.root.admit(f.numbering);
     for (const part of boundData(f.doc, f.held)) j.fill.link(j.first.main, { type: CUSTOM_XML_REL, part: this.copied(part, SAME) });
     this.styles.finish();
-    this.lists.finish(j.lists, (id) => this.styles.own(id));
+    const from = f.rels.find((r) => r.type.endsWith("/numbering"))?.part ?? null;
+    const rel: Rel = (id) => (from === null ? id : this.relIn(from, j.numbering.part, id));
+    this.lists.finish(j.lists, (id) => this.styles.own(id), (own) => own.linkPictures((n) => relationSplices(n, rel, SAME)));
   }
 
   /** The blocks into the body, the bookmarks its fields ask for among them. `apart`: section properties that need a paragraph. */
@@ -181,9 +183,10 @@ export class Incoming {
     const { properties } = this.f;
     return {
       bookmarks: this.renamed.names("bookmark"),
+      gone: this.f.gone,
       styles: this.styles.renamed(),
       whole: () => mark("_JoinedFile"),
-      pages: () => pagesCode(this.f.n, () => mark("_JoinedFileEnd")),
+      pages: () => (this.f.on.numbers || this.j.through ? null : pagesCode(this.f.n, () => mark("_JoinedFileEnd"))),
       counted: this.j.counted,
       counts: this.counts,
       keeps: (name) => this.leads || (properties.has(name) && properties.get(name) === this.j.first.properties.get(name)),

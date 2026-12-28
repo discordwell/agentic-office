@@ -15,7 +15,8 @@ import type { Note, Refusal } from "../types.ts";
 import { PLAIN, printedOn } from "./lines.ts";
 import { readOf, type Read } from "./open.ts";
 import { namesOf, newLineSaid, refusalOf, refuse, wordsSaid } from "./said.ts";
-import { ENTROPY, type By } from "./session.ts";
+import { ENTROPY } from "../file.ts";
+import type { By } from "./session.ts";
 import type { PdfLine, PdfPage, PdfWords } from "./types.ts";
 
 const plain = (text: string): string => text.replace(/^#+ /u, "").replace(/\s+/gu, " ").trim();

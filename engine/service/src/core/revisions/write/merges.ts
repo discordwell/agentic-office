@@ -37,12 +37,21 @@ export function openMarkers(n: Named, kids: readonly number[]): number[] {
   return markers.filter((m) => markers.filter((o) => key(o) === key(m)).length === 1);
 }
 
-function sibling(n: Named, p: number, step: 1 | -1): number | null {
+/** Whether an element shows nothing once the paragraphs `going` are gone: a control of such alone, or a mark round one. */
+function goesWith(n: Named, el: number, going: ReadonlySet<number>): boolean {
+  if (/^w:customXml\w+Range(?:Start|End)$/u.test(n.name[el] ?? "")) return true;
+  if (n.name[el] !== "w:sdt") return false;
+  for (let i = el; i < (n.t.pair[el] ?? el); i++)
+    if ((n.name[i] === "w:p" && n.t.kind[i] !== TOKEN.end && !going.has(i)) || n.name[i] === "w:tbl") return false;
+  return true;
+}
+
+function sibling(n: Named, p: number, step: 1 | -1, going: ReadonlySet<number>): number | null {
   const kids = children(n, n.t.parent[p] ?? -1);
   for (let k = kids.indexOf(p) + step; k >= 0 && k < kids.length; k += step) {
     const c = kids[k] ?? -1;
     if (n.name[c] === "w:p") return c;
-    if (!MARKERS.has(n.name[c] ?? "")) return null;
+    if (!MARKERS.has(n.name[c] ?? "") && !goesWith(n, c, going)) return null;
   }
   return null;
 }
@@ -58,25 +67,26 @@ export interface Merge {
 /**
  * The splices that take paragraph p out, moving its content into a neighbour; null when it has none. A section break's
  * paragraph gives its header and footer references to the next section, where that has none of their kind, as a
- * deletion of its line does (ops/carry.ts): a break written under tracking left them to it alone.
+ * deletion of its line does (ops/carry.ts): a break written under tracking left them to it alone. `going`: the
+ * paragraphs whose marks go too, past a control of which alone the neighbour is.
  */
-export function mergeParagraph(n: Named, p: number): Merge | null {
-  const m = joined(n, p);
+export function mergeParagraph(n: Named, p: number, going: ReadonlySet<number>): Merge | null {
+  const m = joined(n, p, going);
   const sect = child(n, child(n, p, "w:pPr"), "w:sectPr");
   const carry = m === null || sect < 0 ? null : carried(n, sect);
   if (m === null || carry === null || "lost" in carry) return m;
   return { ...m, splices: [...m.splices, { from: carry.at, to: carry.at, text: carry.xml }] };
 }
 
-function joined(n: Named, p: number): Merge | null {
+function joined(n: Named, p: number, going: ReadonlySet<number>): Merge | null {
   const t = n.t;
   const kids = children(n, p).filter((c) => n.name[c] !== "w:pPr");
   const moved = hasRun(n, p) ? kids : openMarkers(n, kids);
   const text = moved.map((c) => source(n, c)).join("");
   const range = elementRange(t, p);
   const removed = [range];
-  const next = sibling(n, p, 1);
-  const prev = next === null ? sibling(n, p, -1) : null;
+  const next = sibling(n, p, 1, going);
+  const prev = next === null ? sibling(n, p, -1, going) : null;
   if (text === "") return { splices: [{ ...range, text: "" }], removed, into: null };
   if (next !== null) {
     if (t.kind[next] === TOKEN.empty) return null;

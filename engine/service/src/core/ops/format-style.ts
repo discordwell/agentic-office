@@ -113,7 +113,7 @@ export function resolveStyle(
   if ((p.styleId ?? sheet.defaultParagraph) === id && !clear) return refuse(already(index));
   const shown = paragraphStyleName(sheet, id);
   const lines = styleLines(c, id, { anchor: t.anchor, p, n });
-  const hand = headLook(c, id, lines);
+  const hand = c.stylesAsDefined === true ? null : headLook(c, id, lines);
   const restyle = hand === null ? null : restyleTo(sheet, id, hand);
   const after = restyle === null ? sheet : sheetWith(sheet, id, restyle.run);
   const first = firstUse(c.wdoc, id, shown, lines, after, hand?.apart === true);
