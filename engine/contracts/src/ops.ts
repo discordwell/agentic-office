@@ -36,6 +36,7 @@ import type {
   SetAlt,
   NewPicture,
   SetPicture,
+  MakeStyle,
   SetCheck,
   SetBox,
   SetEquation,
@@ -400,6 +401,11 @@ export const SetStyleSchema: Schema<SetStyle> = z.strictObject({
   style: z.string().min(1),
   clear: opt(z.boolean()),
 });
+export const MakeStyleSchema: Schema<MakeStyle> = z.strictObject({
+  op: z.literal("make_style"),
+  name: z.string().min(1).max(253),
+  like: z.string().min(1),
+});
 export const SetListSchema: Schema<SetList> = z.strictObject({
   op: z.literal("set_list"),
   anchor: AnchorIdSchema,
@@ -568,6 +574,7 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   ResolveCommentSchema,
   DeleteCommentSchema,
   SetStyleSchema,
+  MakeStyleSchema,
   SetListSchema,
   FormatRunsSchema,
   SetParagraphSchema,
@@ -600,6 +607,7 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "resolve_comment",
   "delete_comment",
   "set_style",
+  "make_style",
   "set_list",
   "format_runs",
   "set_paragraph",

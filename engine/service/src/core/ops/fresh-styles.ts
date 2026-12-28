@@ -1,7 +1,7 @@
 // The built-in paragraph styles a file does not define, each as the save that first gives a line one adds it: a look
 // typed for one in styles.md is read against that look, so the save that writes the line writes its look too.
 import { builtinStyle, builtinXml, BUILTIN_STYLES } from "../styles/builtins.ts";
-import { displayName, type StyleSheet } from "../styles/index.ts";
+import { displayName, normalLeftOut, type StyleSheet } from "../styles/index.ts";
 import { withStyle } from "./first-use.ts";
 import { marginStyleXml } from "./section-made.ts";
 
@@ -34,4 +34,15 @@ export function freshStyles(sheet: StyleSheet, across = 0): FreshStyle[] {
     .map((s) => ({ ...s, sheet: withStyle(sheet, s.id, s.xml) }))
     .map((s) => ({ ...s, name: displayName(s.sheet, s.id, s.id) }))
     .filter((s) => !named.has(s.name.toLowerCase()));
+}
+
+/**
+ * The paragraph style of this name that the file does not define and can be given: the Normal it leaves out, else one of
+ * those above. Null for a name the file has or Word does not know.
+ */
+export function lackedStyle(sheet: StyleSheet, name: string, across = 0): FreshStyle | null {
+  const want = name.trim().toLowerCase();
+  const normal = want === "normal" ? normalLeftOut(sheet, "Normal") : null;
+  if (normal !== null) return { id: "Normal", name: "Normal", sheet: withStyle(sheet, "Normal", normal), xml: normal };
+  return freshStyles(sheet, across).find((s) => s.name.toLowerCase() === want) ?? null;
 }

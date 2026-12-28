@@ -2,7 +2,7 @@
 // all plain data. First what every format has, then Word's own; the others' are in book, deck and pdf.
 
 import type { RevisionKind } from "@agentic-office/contracts";
-import type { Head, ObjectEdit, Picture } from "./objects/types.ts";
+import type { Head, ObjectEdit, Picture, Style } from "./objects/types.ts";
 
 export type * from "./objects/types.ts";
 import type { BookChange, BookChanged, BookEdit, BookFacts, BookLine, BookReading } from "./book/types.ts";
@@ -113,6 +113,8 @@ export interface WordLine extends LineBase {
   readonly part: Part;
   /** Its words as ao's folder writes them: "# " before a heading, "- " before an item, "| a | b |" for a row. */
   readonly text: string;
+  /** The name of its paragraph's style, as Word shows it; null for a table, a row and an object. */
+  readonly style: string | null;
   readonly pending: readonly Pending[];
   readonly pictures: readonly Picture[];
 }
@@ -146,6 +148,8 @@ export interface WordFacts {
   /** The language of its words, as "en-GB"; null where the file names none. */
   readonly language: string | null;
   readonly sections: readonly Section[];
+  /** The paragraph styles that the file's paragraphs have, the most used first. */
+  readonly styles: readonly Style[];
 }
 
 export interface WordReading extends ReadingBase {
@@ -206,7 +210,8 @@ export interface WordChange extends ChangeBase {
   /**
    * "format": the line shows the same words, and their look, a picture or where a link leads changed. "moved": the line
    * stands elsewhere, with the same words or others; a tracked move is one line "removed" and one "added", by one id. "comment": a comment on the line; `was` and `now` are its
-   * words. "pages": the paper, margins, columns or page numbers of the section that the line ends. "style": a style's look.
+   * words. "pages": the paper, margins, columns or page numbers of the section that the line ends. "style": a style's look, which `what` says, or a style
+   * new to the file or gone from it; `was` and `now` are its name.
    */
   readonly kind: "text" | "added" | "removed" | "moved" | "format" | "accepted" | "rejected" | "comment" | "pages" | "style";
   /** Null for a style. */

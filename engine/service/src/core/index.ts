@@ -39,3 +39,5 @@ export { xlsxStarter } from "./starters/xlsx.ts";
 export { picturesOf } from "./constructs/alt.ts";
 export { pictureFile, type NoPicture } from "./pictures/file.ts";
 export { increasing } from "./compare/align.ts";
+export { lackedStyle } from "./ops/fresh-styles.ts";
+export { builtinNamed } from "./styles/builtins.ts";

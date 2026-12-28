@@ -2,15 +2,16 @@ import { matchText } from "@agentic-office/contracts/marks";
 import { factsOf, openedFile } from "./file.ts";
 import type { Laid, Layout } from "./layout.ts";
 import { picturesOn } from "./objects/pictures.ts";
+import { styleOn } from "./objects/styles.ts";
 import { linesOf } from "./session.ts";
 import type { ReadOptions, Refused, WordLine, WordReading } from "./types.ts";
 
 /** Lines of the caller's own: what is held of the file stays as it is, whatever is done with them. */
 function given(layout: Layout, shown: readonly Laid[]): WordLine[] {
-  const pictures = picturesOn(layout);
+  const [pictures, styles] = [picturesOn(layout), styleOn(layout)];
   return shown.map((l) => {
     const { line, para, part, text, pending } = l;
-    return { line, para, part, text, pending: pending.map((p) => ({ ...p })), pictures: (pictures.get(l) ?? []).map((p) => ({ ...p.picture })) };
+    return { line, para, part, text, style: styles.get(l) ?? null, pending: pending.map((p) => ({ ...p })), pictures: (pictures.get(l) ?? []).map((p) => ({ ...p.picture })) };
   });
 }
 

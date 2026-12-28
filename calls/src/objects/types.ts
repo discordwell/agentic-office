@@ -1,4 +1,5 @@
-// What a program reads and asks of what a Word file holds beside its words: its pictures, its pages, their heads and feet.
+// What a program reads and asks of what a Word file holds beside its words: its pictures, its pages, their heads and feet,
+// its styles.
 
 /** Something drawn that a line shows. */
 export interface Picture {
@@ -61,6 +62,43 @@ export interface Page {
   readonly start?: "nextPage" | "continuous" | "evenPage" | "oddPage";
 }
 
+/** What a paragraph style gives the paragraphs that have it, with what it takes from the style it is based on. */
+export interface Look {
+  /** Null where the file names none, or one for each script. */
+  readonly font: string | null;
+  /** In points, as every length here. */
+  readonly size: number | null;
+  readonly bold: boolean;
+  readonly italic: boolean;
+  /** Six hex digits; null for the automatic colour. */
+  readonly color: string | null;
+  readonly before: number;
+  readonly after: number;
+  /** In lines, as 1.15; null for a height in points. */
+  readonly line: number | null;
+  readonly align: "left" | "center" | "right" | "justify";
+  readonly left: number;
+  readonly right: number;
+  /** The first line's indent; negative where the others hang under it. */
+  readonly first: number;
+  readonly keepWithNext: boolean;
+  readonly keepLines: boolean;
+  readonly pageBreakBefore: boolean;
+  /** "other": sides that none of these words says, which `change` does not take. */
+  readonly border: { readonly sides: "none" | "box" | "top" | "bottom" | "left" | "other"; readonly color?: string | null };
+  /** Six hex digits; null for none. */
+  readonly fill: string | null;
+}
+
+/** A paragraph style that paragraphs of the file have. */
+export interface Style {
+  /** Its name, as Word shows it. */
+  readonly style: string;
+  readonly paragraphs: number;
+  readonly basedOn: string | null;
+  readonly look: Look;
+}
+
 export type ObjectEdit =
   /** A new picture after a line of the file. */
   | { readonly after: string; readonly picture: NewPicture }
@@ -89,4 +127,10 @@ export type ObjectEdit =
   /** Another page for a section of the file, by its place from 1. */
   | { readonly section: number; readonly page: Page }
   /** A new section from this line of the body on, to where the section it stands in ends, with this page or the same. */
-  | { readonly before: string; readonly section: Page };
+  | { readonly before: string; readonly section: Page }
+  /** What is given of a style's look changes, for every paragraph that has it. One of Word's own may be new to the file. */
+  | { readonly style: string; readonly look: Partial<Look> }
+  /** A new style based on another, which it looks like but for `look`. */
+  | { readonly newStyle: string; readonly like: string; readonly look?: Partial<Look> }
+  /** The style of these lines, each a paragraph, a heading or a list item. */
+  | { readonly lines: readonly string[]; readonly style: string };

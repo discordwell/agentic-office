@@ -10,9 +10,10 @@ import { isSigned, openedFile, type WordFile } from "./file.ts";
 import type { Laid, Layout } from "./layout.ts";
 import { notesOf, type Report, type Told } from "./notes.ts";
 import { isObject, objectsAsked, type Asked as AskedObject } from "./objects/asked.ts";
+import { Draft } from "./objects/draft.ts";
 import { objectNotes } from "./objects/notes.ts";
 import { placesOf } from "./objects/place.ts";
-import { writeObjects } from "./objects/write.ts";
+import { writeFirst, writeObjects } from "./objects/write.ts";
 import { faultSaid, problemSaid } from "./said.ts";
 import { linesOf, openSession, PartNotRead, type Session, type Writing } from "./session.ts";
 import type { ChangeOptions, Edit, Note, Refusal, Refused, WordChange, WordChanged } from "./types.ts";
@@ -186,11 +187,14 @@ async function textsSaved({ s, before }: Opened, asked: Written): Promise<TextsS
 async function saved(file: Uint8Array, { s, before }: Opened, { texts, written: asked, objects }: Asked, writing: Writing): Promise<Outcome> {
   const base = new Map(s.store.files().map((f) => [f.path, f.text] as const));
   s.store.over = new Map([...asked.files, ...headerLinesPlaced(base, asked.files)]);
+  const typed = new Draft(s, before, CALL);
+  const unmade = await writeFirst(typed, before, objects);
+  if (unmade.length > 0) return { ok: false, refused: unmade };
   const save = texts.length === 0 ? NO_TEXTS : await textsSaved({ s, before }, asked);
   if (!save.ok) return save;
   const { report } = save;
-  const typed = await writeObjects(s, before, objects, placesOf(before, texts, asked, report.lines, save.receipts), writing, CALL);
-  if (!typed.ok) return typed;
+  const unwritten = await writeObjects(s, typed, before, objects, placesOf(before, texts, asked, report.lines, save.receipts), writing);
+  if (unwritten.length > 0) return { ok: false, refused: unwritten };
   if (!(await closed(s))) return { ok: false, refused: [] };
   const bytes = s.bytes();
   const wrote = s.store.over;

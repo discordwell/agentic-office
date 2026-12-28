@@ -8,6 +8,7 @@ import { idOf, type Laid, type Layout } from "./layout.ts";
 import { drawnOtherwise } from "./objects/drawn.ts";
 import { movedLines } from "./objects/moved.ts";
 import { pageEdits, pagesChanged } from "./objects/pages.ts";
+import { restyled, stylesChanged, unstyled } from "./objects/styles.ts";
 import type { Wrote } from "./objects/write.ts";
 import { newRevisions, sameMarkup } from "./revisions.ts";
 import type { WordChange } from "./types.ts";
@@ -26,7 +27,7 @@ export interface Saved {
   readonly said: readonly ChangeLine[];
   readonly written: Written;
   /** What the typed edits made or changed, each with its edit. */
-  readonly typed: Pick<Wrote, "by" | "pages" | "wrote">;
+  readonly typed: Pick<Wrote, "by" | "pages" | "styles" | "wrote">;
   /** The edits are tracked. */
   readonly tracked: boolean;
   readonly author: string;
@@ -90,8 +91,9 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   for (const [now, old] of was)
     if (old.text !== now.text && (now.part === "header" || now.part === "footer" || now.kind === "section_mark")) touch(now, true, undefined);
   const paged = pagesChanged(before, after, was);
+  const styled = restyled(before, after, was);
   const beside = new Map([...was].flatMap(([now, old]) => {
-    const what = [drawnOtherwise(before, old, after, now), paged.get(now) ?? null].filter((x) => x !== null);
+    const what = [styled.get(now) ?? null, drawnOtherwise(before, old, after, now), paged.get(now) ?? null].filter((x) => x !== null);
     return what.length === 0 ? [] : [[now, what.join(" · ")] as const];
   }));
   for (const [l, what] of paged) if (!beside.has(l)) beside.set(l, what);
@@ -134,7 +136,9 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       const put = moved.has(l) ? written.editNew(l.text) : undefined;
       const edit = put ?? (old === undefined ? undefined : written.named.get(old)) ?? byTyped.get(l) ?? byPage.get(l) ?? at ?? note;
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
-      const still = !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && old.text === l.text && !revisions.has(l) && sameMarkup(before, old, after, l);
+      const still =
+        !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && !revisions.has(l) &&
+        (old.text === l.text || unstyled(before, old) === unstyled(after, l)) && sameMarkup(before, old, after, l);
       const own =
         t === undefined || still || decisions.some((d) => edit === undefined || edit === d.edit)
           ? []
@@ -149,8 +153,13 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
             ];
       return [...own, ...Map.groupBy(decisions, (d) => d.edit).values().map((of) => decision(of, place, made))];
     });
+  const styles = stylesChanged(before, after).map((s): WordChange => {
+    const edit = typed.styles.get((s.now ?? s.was ?? "").toLowerCase());
+    const none = { part: null, line: null, para: null, oldLine: null, oldPara: null, revisions: [] };
+    return { id: `style:${s.now ?? s.was}`, kind: "style", ...none, ...s, ...(edit === undefined ? { followed: true as const } : { edit }) };
+  });
   const took = [...moved].flatMap((l) => written.named.get(was.get(l) as Laid) ?? []);
-  return { changes: all, made: new Set([...all.flatMap((c) => c.edit ?? []), ...typed.wrote, ...took]), was };
+  return { changes: [...all, ...styles], made: new Set([...all.flatMap((c) => c.edit ?? []), ...typed.wrote, ...took]), was };
 }
 
 /** A change's id: its revisions, or the names of its line in both files, the same whichever file is the older. */

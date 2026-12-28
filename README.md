@@ -272,6 +272,21 @@ pages (`pages`), or for one section (`section`); what every other page shows sta
 the file's, and is changed as they are. `before` starts a new section at a line, with the page given. A table or picture
 that is wider than its page's text afterwards keeps its width, and a note, `too_wide`, names its line.
 
+`facts.styles` gives the paragraph styles the file's lines have, each with its look: font, size, colour, spacing, indents,
+border and fill. A line says which one it has.
+
+```js
+await change(file, [
+  { style: "Heading 1", look: { size: 20, color: "1F3864" } },
+  { newStyle: "Side note", like: "Normal", look: { italic: true, left: 36 } },
+  { lines: [line], style: "Side note" },
+], { author: "Ann Teal" });
+```
+
+A look changes in what is given, for every line that has the style, and the answer names each style that changed, those
+based on it too. The text of an edit can name a new style in the same call: `[Side note] Ring twice.` Word tracks no change of a
+style, only that a line has another.
+
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
 beside its edits, such as keeping a caption on the page of its table. A file that is no Word document answers with the

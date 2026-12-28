@@ -53,11 +53,11 @@ function overlapping(a: Stretch, b: Stretch): boolean {
   return a.from < b.to && b.from < a.to;
 }
 
-/** The blocks a construct writes in: its words' block, or each slot's. Entries and properties are in no block. */
+/** The blocks a construct writes in: its words' block, or each slot's. Entries, properties and styles are in no block. */
 function constructTouches(p: ConstructPlan): AnchorId[] {
   if (p.k === "wrap" || p.k === "note" || p.k === "bookmark") return [p.words.target.anchor];
   if (p.k === "fill") return p.items.map((i) => i.target.anchor);
-  return p.k === "entry" || p.k === "properties" ? [] : [p.target.anchor];
+  return p.k === "entry" || p.k === "properties" || p.k === "style" ? [] : [p.target.anchor];
 }
 
 /** Every construct plan's kind: one left out would be resolved, and written by nothing. */
@@ -70,6 +70,7 @@ const CONSTRUCTS: { readonly [K in ConstructPlan["k"]]: true } = {
   check: true,
   alt: true,
   picture: true,
+  style: true,
   equation: true,
   ref: true,
   box: true,
@@ -303,6 +304,7 @@ function resolveWrite(
     case "set_check":
     case "set_alt":
     case "set_picture":
+    case "make_style":
     case "set_equation":
     case "set_ref":
     case "set_box":

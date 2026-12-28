@@ -1,7 +1,5 @@
 // The typed edits written: each as operations of the engine on the draft that the save of the text edits left, so that
 // the checks of the file as it is given back see them with the rest.
-import type { Applied } from "@agentic-office/contracts";
-import type { AnchorId, CallId } from "@agentic-office/types";
 import type { Layout } from "../layout.ts";
 import type { Session, Writing } from "../session.ts";
 import type { Refusal } from "../types.ts";
@@ -9,16 +7,10 @@ import type { Asked, Bytes } from "./asked.ts";
 import { Draft, Unwritten, type Op } from "./draft.ts";
 import type { Places } from "./place.ts";
 import { writeSections } from "./sections.ts";
+import { makeStyles, writeStyles } from "./styles.ts";
 
-export interface Wrote {
-  readonly ok: true;
-  readonly receipts: readonly Applied[];
-  /** The edit that made or first changed a block, and all that wrote anything. */
-  readonly by: ReadonlyMap<AnchorId, number>;
-  readonly wrote: ReadonlySet<number>;
-  /** The edit that gave a section its page, by the block that named the section. */
-  readonly pages: ReadonlyMap<AnchorId, number>;
-}
+/** What the typed edits wrote. */
+export type Wrote = Pick<Draft, "receipts" | "by" | "wrote" | "pages" | "styles">;
 
 type Pictured = Extract<Asked, { k: "new_picture" | "picture" }>;
 const isPictured = (a: Asked): a is Pictured => a.k === "new_picture" || a.k === "picture";
@@ -39,25 +31,35 @@ function pictureOps(s: Session, a: Pictured, places: Places): Op[] {
   ];
 }
 
-/** `asked` written on the session's draft, or why the first that cannot be is not. */
-export async function writeObjects(
+/** Runs `write`, or says which edit it cannot write. */
+async function tried(write: () => Promise<void>): Promise<readonly Refusal[]> {
+  try {
+    await write();
+    return [];
+  } catch (e) {
+    if (e instanceof Unwritten) return [e.refusal];
+    throw e;
+  }
+}
+
+/** What goes on the draft before the text edits, whose lines may name it: the new styles. */
+export const writeFirst = (draft: Draft, layout: Layout, asked: readonly Asked[]): Promise<readonly Refusal[]> =>
+  tried(() => makeStyles(draft, layout, asked));
+
+/** The rest of `asked`, on the draft that the save of the text edits left, or why the first that cannot be is not. */
+export const writeObjects = (
   s: Session,
+  draft: Draft,
   layout: Layout,
   asked: readonly Asked[],
   places: Places,
   writing: Writing,
-  call: CallId,
-): Promise<Wrote | { readonly ok: false; readonly refused: readonly Refusal[] }> {
-  const draft = new Draft(s, layout, call);
-  try {
+): Promise<readonly Refusal[]> =>
+  tried(async () => {
     // A part keeps its last paragraph, empty, where an edit takes it out; with a new object there it goes after all.
     const empty = asked.flatMap((a) => (a.k === "new_picture" && places.emptied.has(a.after.line) ? [{ anchor: a.after.line, edit: a.edit }] : []));
     const gone = empty.slice(0, 1).map(({ anchor, edit }): Op => ({ edit, op: { op: "delete_blocks", targets: [{ anchor, expect: "" }] } }));
     await draft.write([...asked.filter(isPictured).flatMap((a) => pictureOps(s, a, places)), ...gone]);
+    await writeStyles(draft, layout, asked, places);
     await writeSections(draft, layout, asked, places, writing.onlyAsked);
-  } catch (e) {
-    if (e instanceof Unwritten) return { ok: false, refused: [e.refusal] };
-    throw e;
-  }
-  return { ok: true, receipts: draft.receipts, by: draft.by, wrote: draft.wrote, pages: draft.pages };
-}
+  });

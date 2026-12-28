@@ -53,6 +53,7 @@ function saidOf(n: FolderNote): string | null {
     case "look_taken":
     case "caption_kept":
     case "style_line_back":
+    case "own_line_kept":
     case "margin_style":
       return null;
     // A caption's new number is a change of its line.

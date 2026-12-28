@@ -10,7 +10,7 @@ import type { Part, Pending, WordLine } from "./types.ts";
 
 type RevisionsIn = ReturnType<typeof revisionsIn>;
 
-export interface Laid extends Omit<WordLine, "pictures"> {
+export interface Laid extends Omit<WordLine, "pictures" | "style"> {
   readonly line: AnchorId;
   readonly scope: StoryScope;
   readonly path: BlockPath;

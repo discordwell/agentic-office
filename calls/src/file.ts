@@ -18,6 +18,7 @@ import {
   viewOf,
 } from "@agentic-office/service/core";
 import type { Layout } from "./layout.ts";
+import { stylesOf } from "./objects/styles.ts";
 import { openFile, type OpenFile } from "./open.ts";
 import type { Head, Refusal, Section, WordFacts } from "./types.ts";
 
@@ -115,5 +116,6 @@ export function factsOf(layout: Layout): WordFacts {
     signed: isSigned(doc),
     language: documentLanguages(doc)?.val || null,
     sections: sectionsOf(layout),
+    styles: stylesOf(layout),
   };
 }

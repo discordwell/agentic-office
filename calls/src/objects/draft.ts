@@ -30,6 +30,8 @@ export class Draft {
   readonly wrote: Set<number> = new Set();
   /** The edit that gave a section its page, by the block that named the section. */
   readonly pages: Map<AnchorId, number> = new Map();
+  /** The edit that made or changed a style, by its name in small letters. */
+  readonly styles: Map<string, number> = new Map();
   readonly #s: Session;
   readonly #layout: Layout;
   readonly #call: CallId;
@@ -70,6 +72,9 @@ export class Draft {
     for (const [{ op, edit }, anchors] of out)
       if (op.op === "set_section") {
         if (op.make === undefined && op.own === undefined) this.pages.set(op.anchor, edit);
+      } else if (op.op === "make_style" || (op.op === "set_paragraph" && op.ofStyle !== undefined)) {
+        const name = (op.op === "make_style" ? op.name : (op.ofStyle ?? "")).toLowerCase();
+        if (!this.styles.has(name)) this.styles.set(name, edit);
       } else
         for (const a of op.op === "insert_blocks" ? anchors : "anchor" in op ? [op.anchor] : []) if (!this.by.has(a)) this.by.set(a, edit);
     return out;

@@ -7,6 +7,7 @@ import { betweenRows, endsTable, goneToo, type Written } from "../edits.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { Refusal } from "../types.ts";
 import { pagesAsked, type AskedPages } from "./asked-pages.ts";
+import { stylesAsked, type AskedStyles } from "./asked-styles.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
 import { no, only, record, UNHELD, type Given, type Read } from "./unread.ts";
 
@@ -33,9 +34,10 @@ export type Asked =
       readonly width: number | undefined;
       readonly height: number | undefined;
     }
-  | AskedPages;
+  | AskedPages
+  | AskedStyles;
 
-const KEYS = ["picture", "head", "page", "section"] as const;
+const KEYS = ["picture", "head", "page", "section", "style", "newStyle"] as const;
 /** Whether an edit is one of these: it is told by the key that names what it is of. */
 export const isObject = (edit: unknown): boolean => KEYS.some((k) => record(edit)?.[k] !== undefined);
 
@@ -145,7 +147,11 @@ export function objectsAsked(
   const [asked, refused]: [Asked[], Refusal[]] = [[], []];
   for (const [edit, given] of edits) {
     const e = record(given) ?? {};
-    const r = e["picture"] === undefined ? pagesAsked(edit, e, layout) : pictureAsked(edit, e, layout);
+    const r = e["picture"] !== undefined
+      ? pictureAsked(edit, e, layout)
+      : e["style"] !== undefined || e["newStyle"] !== undefined
+        ? stylesAsked(edit, e, layout)
+        : pagesAsked(edit, e, layout);
     const beside = r.ok && r.value.k === "picture" ? lineChanged(edit, r.value.of.line, texts, written) : null;
     if (!r.ok) refused.push({ edit, code: r.code, said: r.said });
     else if (beside !== null) refused.push(beside);

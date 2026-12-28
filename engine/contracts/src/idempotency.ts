@@ -167,6 +167,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
   set_custom_xml: (op) => [op.op, op.namespace, op.key, op.value],
   set_check: (op) => [op.op, op.anchor, op.box, op.checked],
   set_alt: (op) => [op.op, op.anchor, op.picture, op.text],
+  make_style: (op) => [op.op, op.name, op.like],
   set_picture: (op) => [op.op, op.anchor, op.picture, op.width ?? null, op.height ?? null, op.image ?? null, op.svg ?? null],
   set_equation: (op) => [op.op, op.anchor, op.equation, op.text],
   set_ref: (op) => [op.op, op.anchor, op.ref, op.shown, ...(op.caption ? [op.caption.nth, op.caption.of] : [])],

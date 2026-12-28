@@ -74,7 +74,7 @@ export function writeConstructs(
     else if (plan.k === "ref") writeRef(s, plan);
     else if (plan.k === "box") writeBox(s, plan);
     else if (plan.k === "properties") writeProperties(s, plan);
-    else entries.push(plan);
+    else if (plan.k !== "style") entries.push(plan);
     perOp.set(plan.op, host.ids.keys.slice(before));
   }
   finishLinks(s);

@@ -50,6 +50,7 @@ export function objectNotes(
 
 function pageNotes(asked: readonly Asked[], before: Layout, after: Layout, was: ReadonlyMap<Laid, Laid>, tracked: boolean): Told[] {
   const wide = asked.some((a) => a.k === "page" || a.k === "section") ? outgrown(before, after, was) : [];
+  const styles = tracked && asked.some((a) => a.k === "look" || a.k === "new_style");
   const heads = tracked && asked.some((a) => a.k === "head");
   return [
     ...wide.map(({ line, what, width, text }) => ({
@@ -57,6 +58,7 @@ function pageNotes(asked: readonly Asked[], before: Layout, after: Layout, was: 
       line: line.line,
       said: `The ${what} is ${width} pt wide, and the text of its page ${text} pt now: it stands out into the margin or off the page.`,
     })),
+    ...(styles ? [{ code: "not_tracked", line: null, said: "Word tracks no change of a style, so `reject` leaves its look as it is now." }] : []),
     ...(heads
       ? [{ code: "not_tracked", line: null, said: "Word tracks no change of which headers and footers a section has: `reject` takes the words out of a new one and leaves it, empty." }]
       : []),

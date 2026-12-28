@@ -8,6 +8,7 @@ import type {
   OpId,
   SetAlt,
   SetPicture,
+  MakeStyle,
   SetCheck,
   SetControl,
   SetBox,
@@ -29,6 +30,7 @@ import { resolveFillPlace } from "./fill-place.ts";
 import { resolveRef, type RefPlan } from "./reference.ts";
 import { resolveRefWords } from "./reference-words.ts";
 import { resolveNote, type NotePlan } from "./note.ts";
+import { resolveNewStyle, type StylePlan } from "./new-style.ts";
 import { resolvePicture, type PicturePlan } from "./picture.ts";
 import { resolveProperties, type PropertiesPlan } from "./properties.ts";
 import { resolveWrap, type WrapPlan } from "./wrap.ts";
@@ -44,6 +46,7 @@ export type ConstructOp =
   | SetCheck
   | SetAlt
   | SetPicture
+  | MakeStyle
   | SetEquation
   | SetRef
   | SetBox
@@ -57,6 +60,7 @@ export type ConstructPlan =
   | CheckPlan
   | AltPlan
   | PicturePlan
+  | StylePlan
   | EquationPlan
   | RefPlan
   | BoxPlan
@@ -88,6 +92,8 @@ export function resolveConstruct(
       return resolveCheck(c, op, index, id);
     case "set_alt":
       return resolveAlt(c, op, index, id);
+    case "make_style":
+      return resolveNewStyle(c, op, index, id);
     case "set_picture":
       return resolvePicture(c, op, index, id);
     case "set_equation":

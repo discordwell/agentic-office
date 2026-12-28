@@ -2,6 +2,7 @@
 import type { AnchorId, CommentKey, OpId, RevisionKey } from "./ids.ts";
 import type { PageLayout, SectionStart, SetSection } from "./section.ts";
 import type { NewPicture, SetPicture } from "./word-pictures.ts";
+import type { MakeStyle } from "./word-styles.ts";
 
 export type DocOp =
   | ReplaceText
@@ -14,6 +15,7 @@ export type DocOp =
   | ResolveComment
   | DeleteComment
   | SetStyle
+  | MakeStyle
   | SetList
   | FormatRuns
   | SetParagraph
