@@ -40,9 +40,11 @@ export interface DeckComment {
   /** What an edit's `answer`, `settle`, `reopen` or `uncomment` names. */
   readonly id: string;
   readonly author: string;
-  /** As the file has it, "2027-05-04T09:00:00Z"; "" where it has none. */
+  /** As the file has it, "2027-05-04T09:00:00.000"; "" where it has none. */
   readonly date: string;
+  /** Its words, a `\n` between two paragraphs. */
   readonly text: string;
+  /** Resolved. The comments that PowerPoint wrote before 2021 have no such state, and stay open. */
   readonly settled: boolean;
   readonly answers: readonly { readonly id: string; readonly author: string; readonly date: string; readonly text: string }[];
 }
@@ -83,7 +85,7 @@ export interface DeckLine extends LineBase {
   readonly cells?: readonly DeckCell[];
   /** On a chart's own line: what it draws. */
   readonly chart?: DeckChart;
-  /** The comments on this slide or box. Not given yet. */
+  /** The comments on this slide or box, in their order; not there for a line without any. */
   readonly comments?: readonly DeckComment[];
 }
 
@@ -171,7 +173,10 @@ export type DeckEdit =
   | { readonly on: string; readonly bytes: Uint8Array; readonly alt: string; readonly box?: Box }
   /** A slide like another one, after a slide, first where `after` is null; `edits` name the lines of the one it is like. */
   | { readonly like: string; readonly after: string | null; readonly edits?: readonly DeckEdit[] }
-  /** A comment on a slide or a box, an answer to one, and one settled, opened again or taken out. */
+  /**
+   * A comment on a slide or a box, by `author`, an answer to one, and one settled, opened again or taken out with its
+   * answers, or an answer alone. It is of the kind the deck's comments are, else of the kind PowerPoint writes since 2021.
+   */
   | { readonly comment: string; readonly text: string }
   | { readonly answer: string; readonly text: string }
   | { readonly settle: string }
@@ -182,7 +187,8 @@ export type DeckEdit =
 export interface DeckChange extends ChangeBase {
   /**
    * "format": the line shows the same words, and their look changed. "moved": it stands elsewhere, on this slide or
-   * another one; `was` and `now` are other texts where its words changed too. "comment": the comments on it.
+   * another one; `was` and `now` are other texts where its words changed too. "comment": a comment on the line, or an
+   * answer to one; `was` and `now` are its words.
    */
   readonly kind: "text" | "added" | "removed" | "moved" | "format" | "comment";
   readonly part: DeckPart;
@@ -193,6 +199,8 @@ export interface DeckChange extends ChangeBase {
   readonly slide: number;
   readonly slideId: number;
   readonly shape: number | null;
+  /** Of a comment, what changed where its words did not: "settled", "opened again", "on the slide now". */
+  readonly what?: string;
 }
 
 export interface DeckChanged extends ChangedBase {

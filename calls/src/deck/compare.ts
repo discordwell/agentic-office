@@ -15,6 +15,28 @@ export interface Difference {
   readonly kind: DeckChange["kind"];
   readonly was: Laid | null;
   readonly now: Laid | null;
+  /** Of a comment: its words on each side, and what else of it changed. */
+  readonly comment?: { readonly id: string; readonly thread: string; readonly was: string | null; readonly now: string | null; readonly what?: string };
+}
+
+/** What is different between the comments of two decks, which are told apart by their ids. */
+function commentsDiffer(old: LaidDeck, now: LaidDeck): Difference[] {
+  const all = ({ lines }: LaidDeck) =>
+    new Map(lines.flatMap((on) => (on.comments ?? []).flatMap((c) => [{ id: c.id, text: c.text, settled: c.settled }, ...c.answers.map((a) => ({ id: a.id, text: a.text, settled: null }))].map((x) => [x.id, { ...x, on, thread: c.id }] as const))));
+  const [olds, news] = [all(old), all(now)];
+  const out: Difference[] = [];
+  for (const [id, is] of news) {
+    const was = olds.get(id);
+    const tell = (what?: string): void => void out.push({ kind: "comment", was: was?.on ?? null, now: is.on, comment: { id, thread: is.thread, was: was?.text ?? null, now: is.text, ...(what === undefined ? {} : { what }) } });
+    if (was === undefined) tell();
+    else {
+      if (was.text !== is.text) tell();
+      if (was.settled !== is.settled) tell(is.settled ? "settled" : "opened again");
+      if (is.settled !== null && (was.on.slideId !== is.on.slideId || was.on.shape !== is.on.shape)) tell(is.on.kind === "slide" ? "on the slide now" : `on ${is.on.line} now`);
+    }
+  }
+  for (const [id, was] of olds) if (!news.has(id)) out.push({ kind: "comment", was: was.on, now: null, comment: { id, thread: was.thread, was: was.text, now: null } });
+  return out;
 }
 
 /** Lines that each say one thing of a chart, by what they say; a series of a new name for the one at its place whose name is gone. */
@@ -138,7 +160,9 @@ export function differences(old: LaidDeck, now: LaidDeck): Difference[] {
       const isParted = u.some((p) => p.kind === "paragraph") !== v.some((p) => p.kind === "paragraph");
       const bulletless = (p: Laid): Laid => (p.kind === "paragraph" ? { ...p, text: p.text.slice(p.mark.length), mark: "" } : p);
       const [x, y] = [[was, u] as const, [l, v] as const].map(([box, lines]) => (lines.some((p) => p.kind === "paragraph") ? lines.map(bulletless) : asParagraph(box, lines))) as [readonly Laid[], readonly Laid[]];
-      inside(isParted ? x : u, isParted ? y : v);
+      // Empty paragraphs of a box whose last words went stay in it, and it shows none of them.
+      const worded = (ls: readonly Laid[]): readonly Laid[] => ls.filter((p) => p.kind !== "paragraph" || p.text.trim() !== "");
+      inside(isParted ? worded(x) : u, isParted ? worded(y) : v);
       const inner = out.slice(from + (own ? 1 : 0));
       const isOnce = (d: Difference): boolean => (d.now ?? d.was)?.kind === "paragraph" && d.kind === "format";
       // What a line says of all its paragraphs is told once: by them where their words changed, else by it.
@@ -183,7 +207,7 @@ export function differences(old: LaidDeck, now: LaidDeck): Difference[] {
     else whole("added", [l, ...within(now.lines, l)]);
   }
   for (const w of gone) whole("removed", [w, ...within(old.lines, w)]);
-  return inDeck(out, old, now);
+  return inDeck([...out, ...commentsDiffer(old, now)], old, now);
 }
 
 /** Every line under a box, however far in. */
@@ -197,16 +221,21 @@ function inDeck(all: readonly Difference[], old: LaidDeck, now: LaidDeck): Diffe
   return [...all].sort((a, b) => key(a)[0] - key(b)[0] || key(a)[1] - key(b)[1]);
 }
 
+/** The edits as they were written, and each comment one of them made or changed. */
+export interface Asked extends Written {
+  readonly remarks: ReadonlyMap<string, number>;
+}
+
 /** The differences between two decks, as a caller has them, and those that edits made each with its edit. */
-export function changesOf(old: LaidDeck, now: LaidDeck, asked: Written | null): { readonly changes: DeckChange[]; readonly made: ReadonlySet<number> } {
+export function changesOf(old: LaidDeck, now: LaidDeck, asked: Asked | null): { readonly changes: DeckChange[]; readonly made: ReadonlySet<number> } {
   const all = differences(old, now);
   const by = asked === null ? all.map(() => []) : editsOf(all, now, asked);
   const nth = new Map<string, number>();
   const changes = all.map((d, i): DeckChange => {
     const l = (d.now ?? d.was) as Laid;
-    const [was, is] = [d.was?.text ?? null, d.now?.text ?? null];
+    const [was, is] = d.comment === undefined ? [d.was?.text ?? null, d.now?.text ?? null] : [d.comment.was, d.comment.now];
     // One id for a change and for taking it back: what one direction adds the other removes.
-    const said = JSON.stringify([d.kind === "removed" ? "added" : d.kind, l.part, l.slideId, l.shape, [was, is].sort()]);
+    const said = JSON.stringify([d.kind === "removed" ? "added" : d.kind, l.part, l.slideId, d.comment === undefined ? l.shape : d.comment.id, [was, is].sort()]);
     const k = nth.get(said) ?? 0;
     nth.set(said, k + 1);
     const edit = by[i]?.at(-1);
@@ -221,6 +250,7 @@ export function changesOf(old: LaidDeck, now: LaidDeck, asked: Written | null): 
       shape: l.shape,
       was,
       now: is,
+      ...(d.comment?.what === undefined ? {} : { what: d.comment.what }),
       ...(asked === null ? {} : edit === undefined ? { followed: true as const } : { edit }),
     };
   });
@@ -228,9 +258,14 @@ export function changesOf(old: LaidDeck, now: LaidDeck, asked: Written | null): 
 }
 
 /** The edits each difference comes from, in their order. */
-function editsOf(all: readonly Difference[], now: LaidDeck, asked: Written): (readonly number[])[] {
+function editsOf(all: readonly Difference[], now: LaidDeck, asked: Asked): (readonly number[])[] {
   const written = attributed(now, asked);
   const by = all.map((d): readonly number[] => {
+    // A comment goes with its answers.
+    const remark = d.comment === undefined ? undefined : (asked.remarks.get(d.comment.id) ?? (d.now === null ? asked.remarks.get(d.comment.thread) : undefined));
+    if (remark !== undefined) return [remark];
+    // It went with its slide, or stands at the slide since its box went.
+    if (d.comment !== undefined) return d.was === null ? [] : [takenBy(d.was, asked)].filter((k) => k !== undefined);
     const own = d.now === null ? undefined : written(d.now);
     if (own !== undefined) return own;
     const before = d.was === null ? undefined : asked.on.get(d.was.line);

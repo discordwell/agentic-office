@@ -3,10 +3,11 @@
 import { breaksOf, matchText } from "@agentic-office/contracts/marks";
 import type { Filed } from "@agentic-office/deck/as-filed";
 import type { FiledLayout } from "@agentic-office/deck/laid-out";
+import { deckThreads } from "@agentic-office/service/core/deck-comments";
 import type { PieceModel } from "@agentic-office/service/core/pml";
 import { cellText, chartFigures, oneLine, plainOf, slideLines, type FolderPiece } from "@agentic-office/service/ao/deck";
 import type { Box } from "../types.ts";
-import type { DeckChart, DeckLine } from "./types.ts";
+import type { DeckChart, DeckComment, DeckLine } from "./types.ts";
 
 export interface Laid extends DeckLine {
   /** The folder's file it stands in, and its place there, from 0. */
@@ -50,9 +51,27 @@ function shownAt(table: PieceModel["table"], r: number, c: number): readonly [nu
   return [r, c];
 }
 
+/** Each comment by the line it is on: its shape's own, else its slide's. */
+function commentsOn({ filed: { doc, deck } }: FiledLayout, lines: readonly Laid[]): ReadonlyMap<string, readonly DeckComment[]> {
+  const out = new Map<string, DeckComment[]>();
+  const ids = new Set<string>();
+  const boxes = new Map(lines.flatMap((l) => (l.kind === "box" ? [[`${l.slideId} ${l.shape}`, l.line] as const] : [])));
+  const slides = new Map(lines.flatMap((l) => (l.kind === "slide" ? [[l.slideId, l.line] as const] : [])));
+  for (const c of deckThreads(doc, deck)) {
+    const line = c.shapes.toReversed().flatMap((id) => boxes.get(`${c.slide} ${id}`) ?? [])[0] ?? slides.get(c.slide);
+    if (line === undefined || ids.has(c.id)) continue;
+    ids.add(c.id);
+    const { id, author, date, text, settled } = c;
+    const answers = c.answers.map((a) => ({ id: a.id, author: a.author, date: a.date, text: a.text }));
+    out.set(line, [...(out.get(line) ?? []), { id, author, date, text, settled, answers }]);
+  }
+  return out;
+}
+
 /** Every line of the slides' files, in their order. */
-export function linesOf({ base, shown, filed }: FiledLayout): Laid[] {
-  return shown.slides.flatMap((s, i): Laid[] => {
+export function linesOf(layout: FiledLayout): Laid[] {
+  const { base, shown, filed } = layout;
+  const lines = shown.slides.flatMap((s, i): Laid[] => {
     const under = new Map<FolderPiece, FolderPiece>();
     const holds = (p: FolderPiece): void => p.children.forEach((c) => (under.set(c, p), holds(c)));
     s.pieces.forEach(holds);
@@ -114,4 +133,6 @@ export function linesOf({ base, shown, filed }: FiledLayout): Laid[] {
       return [{ ...on, line: nth === 1 ? key : `${key} ${nth}`, kind: of === "alt" ? "alt" : "chart", under: piece.anchor, text, pad }];
     });
   });
+  const comments = commentsOn(layout, lines);
+  return comments.size === 0 ? lines : lines.map((l) => (comments.has(l.line) ? { ...l, comments: comments.get(l.line) ?? [] } : l));
 }

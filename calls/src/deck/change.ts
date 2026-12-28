@@ -7,7 +7,8 @@ import { PartNotRead } from "../door.ts";
 import { isSigned } from "../file.ts";
 import { faultSaid } from "../said.ts";
 import type { ChangeOptions, Note, Refusal, Refused } from "../types.ts";
-import { changesOf } from "./compare.ts";
+import { commentsMade } from "./comments.ts";
+import { changesOf, type Asked } from "./compare.ts";
 import { written, type Numbered, type Written } from "./edits.ts";
 import { openedDeck, type DeckFile, type LaidDeck } from "./open.ts";
 import { placeOf, type MemoryPlace } from "./place.ts";
@@ -20,7 +21,7 @@ interface Given extends LaidDeck {
 }
 type Outcome =
   /** `made`: null where nothing changed. */
-  | { readonly ok: true; readonly made: DeckFile | null; readonly asked: Written; readonly notes: readonly Note[] }
+  | { readonly ok: true; readonly made: DeckFile | null; readonly asked: Asked; readonly notes: readonly Note[] }
   | { readonly ok: false; readonly refused: readonly Refusal[] };
 
 export async function changeDeckFile(file: Uint8Array, edits: readonly DeckEdit[], options: ChangeOptions): Promise<DeckChanged | Refused> {
@@ -89,11 +90,13 @@ async function tried({ file, layout, lines, options }: Given, edits: Numbered): 
     base = now.base;
     prev = { again, cut: pass.cut };
   }
-  const bytes = place.written();
-  if (bytes === null) return { ok: true, made: null, asked, notes };
+  const remarked = commentsMade(place.written() ?? file.open.bytes, asked, options);
+  if (!remarked.ok) return remarked;
+  const { bytes, remarks } = remarked;
+  if (bytes === file.open.bytes) return { ok: true, made: null, asked: { ...asked, remarks }, notes };
   const made = openedDeck(bytes);
   if (!made.ok) return { ok: false, refused: [{ edit: null, code: "check_failed", said: faultSaid(made.refused.said) }] };
-  return { ok: true, made: made.file, asked, notes };
+  return { ok: true, made: made.file, asked: { ...asked, remarks }, notes };
 }
 
 const bare = (line: string): string => line.replace(/\{[a-z0-9]+\} ?/gu, "").trim();

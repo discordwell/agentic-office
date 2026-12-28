@@ -4,6 +4,7 @@
 // save answers by line.
 import { kindOf } from "@agentic-office/deck/facts";
 import type { DeckBase } from "@agentic-office/deck/folder";
+import type { DeckCommentOp } from "@agentic-office/service/core/deck-comments";
 import { cellText, holdsBox, isShapeName, newKind, oneLine, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
 import type { Box, Refusal } from "../types.ts";
 import { paired } from "./align.ts";
@@ -12,6 +13,7 @@ import { lineAs, unnamed, Unmade, wrote, type Claim, type Entry, type Step } fro
 import { figuresPut } from "./figures.ts";
 import { plain, reworded } from "./reworded.ts";
 import { asLine, type Laid } from "./lines.ts";
+import type { SlideKey } from "@agentic-office/types";
 import type { DeckEdit } from "./types.ts";
 
 export type Numbered = readonly (readonly [number, DeckEdit])[];
@@ -22,6 +24,11 @@ interface Sheet {
   readonly slide: string | null;
   readonly entries: Entry[];
   edit?: number;
+}
+
+export interface CommentAsk {
+  readonly edit: number;
+  readonly op: DeckCommentOp;
 }
 
 export interface Written {
@@ -43,6 +50,8 @@ export interface Written {
   readonly named: ReadonlyMap<number, Laid>;
   /** The edits that put a line elsewhere. */
   readonly moves: ReadonlySet<number>;
+  /** What is asked of the deck's comments, in its order. */
+  readonly comments: readonly CommentAsk[];
 }
 
 const indentOf = (text: string): number => text.length - text.trimStart().length;
@@ -125,12 +134,19 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
   const gone = new Map<Laid, number>();
   const moves = new Map<Step, Laid>();
   const columns = new Set<Step>();
+  const comments: CommentAsk[] = [];
+  /** The lines whose comments an edit asks something of; `isNew`: it puts one there. */
+  const remarked: { readonly on: Laid; readonly isNew: boolean; readonly edit: number }[] = [];
+  const threads = new Map(lines.flatMap((l) => (l.comments ?? []).flatMap((c) => [c.id, ...c.answers.map((a) => a.id)].map((id) => [id, { on: l, thread: c.id }] as const))));
   /** Takes these lines out of a slide, where no other edit writes on them. */
   const drop = (entries: Entry[], from: number, count: number, step: Step): void => {
     const block = entries.slice(from, from + count);
     // A box that went elsewhere with its lines, and a column through all rows, are no edit of one line among them.
     const isOn = (e: Entry, by: Step): boolean => by !== step && by !== step.of && !columns.has(by) && (!moves.has(by) || moves.get(by) === e.laid);
     const other = block.flatMap((e) => (e.by ?? []).filter((by) => isOn(e, by)))[0];
+    // A comment stays at the slide where its box goes, so one that stands may be answered in the same call.
+    const said = remarked.find((r) => block.some((e) => e.laid === r.on) && (r.isNew || block[0]?.laid?.kind === "slide"));
+    if (said !== undefined) throw new Unmade("line_removed", `Edit ${said.edit} asks for a comment on what this one takes out: give one of the two.`);
     if (other !== undefined) throw new Unmade("line_removed", `Edit ${other.edit} writes on what this one takes out: give one of the two.`);
     entries.splice(from, count);
     if (step.of === undefined) for (const e of block) if (e.laid !== undefined) gone.set(e.laid, step.edit);
@@ -467,6 +483,7 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
       sheets.push(copy);
       return;
     }
+    if ("comment" in given || "answer" in given || "settle" in given || "reopen" in given || "uncomment" in given) return remark(given, { lineOf, find, endOf, step, claim });
     throw new Unmade("edit_unread", FORMS);
   };
 
@@ -477,6 +494,30 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
     readonly claim: Claim;
     readonly step: Step;
   }
+  /** A comment put on a slide or a box, or something done with one that is there. */
+  const remark = (given: Extract<DeckEdit, { comment: string } | { answer: string } | { settle: string } | { reopen: string } | { uncomment: string }>, { lineOf, find, step, claim }: Tools): void => {
+    const { edit } = step;
+    if (step.of !== undefined) throw new Unmade("edit_unread", "A slide like another one has no comments yet: a later call puts one on it.");
+    if ("text" in given && (typeof given.text !== "string" || given.text.trim() === "")) throw new Unmade("text_empty", "A comment has words: give them as `text`.");
+    if ("comment" in given) {
+      const l = lineOf(given.comment);
+      if (l.part === "notes") throw new Unmade("place_unfit", "A comment goes on a slide's own line or on a box of it, and not in its notes.");
+      find(l);
+      remarked.push({ on: l, isNew: true, edit });
+      comments.push({ edit, op: { op: "comment", slide: l.slideId as SlideKey, shape: l.shape, text: given.text } });
+      return;
+    }
+    const [id, op] = "answer" in given ? [given.answer, "answer" as const] : "settle" in given ? [given.settle, "settle" as const] : "reopen" in given ? [given.reopen, "reopen" as const] : [given.uncomment, "remove" as const];
+    const at = threads.get(id);
+    if (at === undefined) throw new Unmade("comment_unknown", `The file has no comment ${id}.`);
+    if (!named.has(edit)) named.set(edit, at.on);
+    const isOf = (x: DeckCommentOp): boolean => x.op !== "comment" && (x.id === id || x.id === at.thread || threads.get(x.id)?.thread === id);
+    if (comments.some((c) => isOf(c.op) && (c.op.op === "remove" || op === "remove"))) throw new Unmade("comment_removed", "One edit takes the comment out and another asks something of it: give one of the two.");
+    if (op !== "answer") claim(`${op === "remove" ? id : at.thread}:comment`, `the comment ${id}`);
+    if (sheets.every((s) => s.slide === null || s.entries.every((e) => e.laid?.slideId !== at.on.slideId))) throw new Unmade("line_removed", "Another edit takes the slide of the comment out.");
+    remarked.push({ on: at.on, isNew: false, edit });
+    comments.push({ edit, op: op === "answer" ? { op, id, text: "text" in given ? given.text : "" } : { op, id } });
+  };
   const moved = (given: Extract<DeckEdit, { move: string }>, { lineOf, find, endOf, claim, step }: Tools): void => {
     const l = lineOf(given.move);
     if ("section" in given && l.kind !== "slide") throw new Unmade("place_unfit", "Only a slide goes into a section.");
@@ -555,7 +596,7 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
     if (s.slide !== null) for (const e of s.entries) if (e.laid !== undefined && e.by !== undefined) (on.set(e.laid.line, e.by.map((by) => by.edit)), touched(e.laid, e.by.map((by) => by.edit)));
   }
   for (const [l, k] of [...gone, ...[...named].map(([k, l]) => [l, k] as const)]) touched(l, [k]);
-  return { files, from, on, within, refused, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
+  return { files, from, on, within, refused, comments, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
 }
 
 /** A chart's line with how its series is drawn, `· colour accent1`, where the line typed in its place leaves that out. */
@@ -568,4 +609,4 @@ function withAsks(was: string, typed: string): string {
 }
 
 const FORMS =
-  "An edit is one of { line, text }, { line, words }, { line, box }, { after, text }, { remove }, { move, after }, { move, under }, { move, section }, { slide, hidden, layout }, { cell, value }, { columnAfter, values }, { removeColumn }, { chart, title, categories, series }, { picture, bytes }, { on, bytes, alt } and { like, after, edits }.";
+  "An edit is one of { line, text }, { line, words }, { line, box }, { after, text }, { remove }, { move, after }, { move, under }, { move, section }, { slide, hidden, layout }, { cell, value }, { columnAfter, values }, { removeColumn }, { chart, title, categories, series }, { picture, bytes }, { on, bytes, alt }, { like, after, edits }, { comment, text }, { answer, text }, { settle }, { reopen } and { uncomment }.";

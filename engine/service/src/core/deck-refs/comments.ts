@@ -2,7 +2,8 @@
 // a shape by its id, in a list of monikers in the comment part the slide relates to. A comment whose shape is deleted
 // stays with its answers: it now stands at the slide, in the place it had, as a comment on no shape does. Legacy
 // comments anchor to a point on the slide, not to a shape, and a piece delete leaves them true.
-import { partXml, relationshipsOf } from "../opc/index.ts";
+import { AC, PC } from "../deck-comments/names.ts";
+import { commentParts, tokensOf } from "../deck-comments/read.ts";
 import type { PartName } from "@agentic-office/types";
 import { attr, int } from "../pml/xml.ts";
 import { childElements, elementRange, isElement, localName, namespaceOf, tagName } from "../xml/access.ts";
@@ -17,16 +18,10 @@ import {
   type SlideChange,
 } from "./holders.ts";
 
-const MODERN = "http://schemas.microsoft.com/office/2018/10/relationships/comments";
-/** The namespaces of the monikers that name a deck and a slide, and a drawing's shapes. */
-const PC = "http://schemas.microsoft.com/office/powerpoint/2013/main/command";
-const AC = "http://schemas.microsoft.com/office/drawing/2013/main/command";
-
 const partsOf = (ctx: Pick<HolderContext, "doc">, slide: PartName): { part: PartName; t: XmlTokens }[] =>
-  relationshipsOf(ctx.doc, slide).flatMap((r) => {
-    if (r.type !== MODERN || r.part === null) return [];
-    const read = partXml(ctx.doc, r.part);
-    return read === undefined || !read.ok ? [] : [{ part: r.part, t: read.xml.tokens }];
+  commentParts(ctx.doc, slide, "modern").flatMap((part) => {
+    const t = tokensOf(ctx.doc, part);
+    return t === null ? [] : [{ part, t }];
   });
 
 /** The splices that stand a comment at its slide: `list`, the monikers that led to a shape at `box`, becomes the slide's. */
