@@ -4,7 +4,7 @@
 // stay two.
 import { attr, child, children, type Named } from "../../wml/index.ts";
 import { elementRange, TOKEN, tokenText, type XmlSplice } from "../../xml/index.ts";
-import { ordinals } from "./survivors.ts";
+import { nthOf } from "./survivors.ts";
 
 /** A paragraph's runs once its changes are accepted: how many, and which start where a change stood. */
 export interface Seams {
@@ -28,7 +28,6 @@ export function seamsOf(n: Named, els: readonly number[]): Map<number, Seams> {
   );
   const out = new Map<number, Seams>();
   if (changes.size === 0) return out;
-  const order = ordinals(n, "w:p");
   for (const p of new Set([...changes].map((el) => n.t.parent[el] ?? -1))) {
     const at = new Set<number>();
     let runs = 0;
@@ -43,7 +42,7 @@ export function seamsOf(n: Named, els: readonly number[]): Map<number, Seams> {
         parted = change;
       }
     }
-    out.set(order.get(p) ?? -1, { runs, at });
+    out.set(nthOf(n, "w:p", p), { runs, at });
   }
   return out;
 }

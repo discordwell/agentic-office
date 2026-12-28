@@ -24,7 +24,15 @@ function sourceToken(s: ViewSource): number {
   }
 }
 
+const INDEXES = new WeakMap<BoundDoc, BlockIndex>();
+
 export function blockIndex(bound: BoundDoc): BlockIndex {
+  const index = INDEXES.get(bound) ?? indexOf(bound);
+  INDEXES.set(bound, index);
+  return index;
+}
+
+function indexOf(bound: BoundDoc): BlockIndex {
   const byPart = new Map<
     PartName,
     { readonly at: Map<number, AnchorId>; readonly order: number[] }
