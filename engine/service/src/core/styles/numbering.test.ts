@@ -150,6 +150,14 @@ describe("numbering definitions", () => {
     ]);
   });
 
+  test("a level that an item below it showed before any of its own did counts on from there", () => {
+    const numbering =
+      `<w:abstractNum w:abstractNumId="1">${level(0, "decimal", "%1")}${level(1, "decimal", "%1.%2")}${level(2, "decimal", "%1.%2.%3")}</w:abstractNum>` +
+      `<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`;
+    const body = [2, 2, 1, 2, 0, 2, 1, 0].map((at) => item("a", at)).join("");
+    expect(labels({ body, numbering })).toEqual(["1.1.1", "1.1.2", "1.2", "1.2.1", "2", "2.1.1", "2.2", "3"]);
+  });
+
   test("an item that starts again by an instance of its own leaves the numbers above it as they count", () => {
     const starts = [0, 1, 2]
       .map((k) => `<w:lvlOverride w:ilvl="${k}"><w:startOverride w:val="1"/></w:lvlOverride>`)
