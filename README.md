@@ -795,10 +795,11 @@ A field of a form, a content control or an older one, is one thing in this: what
 day or the data behind it, however near to other changes it stands, and a value from both sides is a clash. A join that
 would give a field what neither side gave it is refused, with `value_lost`.
 
-Tracked changes in `theirs` come over under their own authors. What it did directly is tracked where `now` tracks
-changes, or as `tracked` says. Word keeps no tracked change of some things, as a link, a comment, a style or the paper,
-and a note, `not_tracked`, names those that came over, as a tick. `differs` says what a program that shows `theirs` has to change to
-show the file given back.
+Tracked changes in `theirs` come over under their own authors, each once, and one that `theirs` accepted or rejected
+is decided. What it did directly is tracked where `now` tracks changes, or as `tracked` says. Word keeps no tracked
+change of some things, as a link, a comment, a style or the paper, and a note, `not_tracked`, names those that came
+over, as a tick. `differs` says what a program that shows `theirs` has to change to show the file given back. Words
+that wait in `now` are words like others: whoever wrote them can change them or take them out in the next copy.
 
 `only` takes single changes by their ids, and `join({ base: after, theirs: before, now })` takes back what was done
 between the two. A footnote goes with its mark. A change that cannot be alone, as a row of a table that came whole, does
