@@ -138,6 +138,7 @@ export {
   bracketEnd,
   breaksOf,
   ESCAPABLE,
+  LABEL_HEAD,
   linksIn,
   NBSP,
   PARAGRAPH_BREAK,

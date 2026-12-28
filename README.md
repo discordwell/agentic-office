@@ -229,11 +229,22 @@ as `ao open` writes it, and the changes pending in it. `partName` and `at` say w
 the number of its paragraph among all `w:p` elements of that part, from 0. A change has them too, and `oldAt`, its place
 in the file given. The names hold for the bytes read: after a change, read the new file.
 
-An edit is one of `{ line, text }`, `{ after: line, text }`, `{ remove: line }`, `{ accept: id }` and `{ reject: id }`;
-the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
+An edit is one of `{ line, text }`, `{ after: line, text }`, `{ find, text }`, `{ remove: line }`, `{ accept: id }` and
+`{ reject: id }`; the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
 revisions in the file, and which edit asked for it. The last one above follows from the others: the clause it names has
 the number 4 now. Word tracks no change of a link's address, a tick or an alt text: a note, `not_tracked`, says where a
 `reject` leaves one as it was written.
+
+`{ find, text }` changes words by themselves, with no line to name and nothing of the rest to give again:
+
+```js
+await change(file, [{ find: "booked a day before", text: "booked two days before" }], { author: "Ann Teal" });
+```
+
+The words must stand in one place of the file, or of the `part` the edit names. They are found through bold and links, by
+what a field shows, and with straight quotes for curly ones. The new words look as those they replace. Where the words
+stand in several places the call is refused with the code `words_in_places`: `lines` has the lines, and the sentence
+names longer words that stand in one. Where they stand in none the code is `words_not_found`, and `lines` has the nearest.
 
 The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
 which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a

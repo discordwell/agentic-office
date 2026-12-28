@@ -170,6 +170,9 @@ function partForm(head: Head): { readonly form: CellForm | null; readonly rest: 
   return { form: Object.keys(form).length === 0 ? null : form, rest };
 }
 
+/** The words of a cell's part after its {anchor}, its [ ]s, its marker and its ⟨label⟩, as they stand at its end. */
+export const partWords = (part: string): string => partForm(partHead(part, new Set())).rest;
+
 /** A cell's part whose first words open a span that a later part closes, as [One ¶ Two]{…}, or null. */
 function cutSpan(part: string, later: readonly string[]): Head | null {
   const head = headless(part);
