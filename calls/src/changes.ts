@@ -5,7 +5,7 @@ import type { ChangeLine, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, AnchorMap } from "@agentic-office/types";
 import type { Decided, Written } from "./edits.ts";
 import { idOf, type Laid, type Layout } from "./layout.ts";
-import { newRevisions, sameMarkup } from "./revisions.ts";
+import { newRevisions, pendingBefore, sameMarkup } from "./revisions.ts";
 import type { Change } from "./types.ts";
 
 export interface Saved {
@@ -66,7 +66,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   const gone = before.lines.filter((l) => !nowOf.has(l));
   for (const l of gone) touch(l, true, undefined);
   for (const l of after.lines) if (!was.has(l)) touch(l, true, undefined);
-  const revisions = newRevisions(before, after, was, gone, tracked, author);
+  const revisions = newRevisions(before, after, was, gone, tracked, pendingBefore(before, after, author));
   for (const l of [...after.lines, ...gone]) if (revisions.has(l)) touch(l, false, undefined);
   const order = orderOf(before, after, nowOf);
   const made = (c: Omit<Change, "id">): Change => ({ id: changeId(c), ...c });
@@ -115,7 +115,7 @@ export function changeId({ revisions, line, oldLine, now }: Omit<Change, "id">):
 }
 
 /** The line that stands before one in its part. */
-function lineBefore({ lines }: Layout, l: Laid): string | null {
+export function lineBefore({ lines }: Layout, l: Laid): string | null {
   const before = lines[lines.indexOf(l) - 1];
   return before?.part === l.part ? before.line : null;
 }
@@ -128,7 +128,7 @@ function decision(of: readonly Decided[], place: Omit<Change, "id" | "kind" | "r
 }
 
 /** The new file's lines in their order, each line that is gone after the one it followed. */
-function orderOf(before: Layout, after: Layout, nowOf: ReadonlyMap<Laid, Laid>): Laid[] {
+export function orderOf(before: Layout, after: Layout, nowOf: ReadonlyMap<Laid, Laid>): Laid[] {
   const follow = new Map<Laid | null, Laid[]>();
   let last: Laid | null = null;
   for (const l of before.lines) {

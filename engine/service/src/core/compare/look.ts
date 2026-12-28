@@ -1,0 +1,369 @@
+// What a reader sees of a block beside its words, as named values: each through its styles, so that two files that show
+// it alike have one look, however either wrote it, and a value that differs has its name and its words ("space after",
+// "6 pt"). A property no value here reads stands under its element's name in its canonical markup, told by name alone.
+import type { OpenDocument } from "@agentic-office/contracts";
+import { altLabel, scriptFont, scriptsTold } from "@agentic-office/contracts/marks";
+import type { PartName } from "@agentic-office/types";
+import { packagePart, partStamp, relationshipsOf } from "../opc/index.ts";
+import { numberingOf } from "../projection/describe.ts";
+import { removes } from "../revisions/read/shape.ts";
+import {
+  borderOf,
+  cellFill,
+  cellParaProps,
+  drawnIn,
+  edgeOf,
+  effectiveProps,
+  langOf,
+  listLevel,
+  mergePara,
+  paragraphStyleName,
+  readBorders,
+  readStops,
+  stopsOver,
+  styleParaProps,
+  styleStops,
+  tableStyleName,
+  textSlot,
+  type ParaProps,
+  type RunProps,
+} from "../styles/index.ts";
+import {
+  attr,
+  child,
+  children,
+  fieldName,
+  gridWidths,
+  setupOf,
+  type Named,
+  type ObjectPiece,
+  type Piece,
+  type Story,
+  type WCell,
+  type WDoc,
+  type WPara,
+  type WRow,
+  type WTable,
+} from "../wml/index.ts";
+import { descendant } from "../wml/objects.ts";
+import { canonical } from "./format.ts";
+
+/** Values by name. One of a property nothing here reads has a name that starts with "~", and markup for its value. */
+export type Look = ReadonlyMap<string, string>;
+/** Words that share a look; an object is one, its words its token. */
+export interface Stretch {
+  readonly words: string;
+  readonly look: Look;
+}
+export interface ParaLook {
+  readonly own: Look;
+  readonly words: readonly Stretch[];
+}
+
+/** The story a block stands in, and what its look is read through. */
+export interface LookIn {
+  readonly doc: OpenDocument;
+  readonly wdoc: WDoc;
+  readonly story: Story;
+}
+
+const pt = (twips: number): string => `${String(Math.round(twips / 2) / 10)} pt`;
+const put = (out: Map<string, string>, name: string, value: string | undefined, usual = ""): void => {
+  if (value !== undefined && value !== usual) out.set(name, value);
+};
+
+const RUN_READ: ReadonlySet<string> = new Set(
+  "rStyle rFonts b bCs i iCs strike dstrike vanish color sz szCs highlight u vertAlign cs rtl lang noProof webHidden specVanish ins del moveFrom moveTo rPrChange".split(" ").map((x) => `w:${x}`),
+);
+const RUN_NAMES: Readonly<Record<string, string>> = {
+  "w:caps": "all capitals",
+  "w:smallCaps": "small capitals",
+  "w:spacing": "letter spacing",
+  "w:kern": "kerning",
+  "w:position": "raised or lowered words",
+  "w:w": "letter width",
+  "w:shd": "shading of words",
+  "w:bdr": "border of words",
+};
+const PARA_READ: ReadonlySet<string> = new Set(
+  "pStyle numPr spacing keepNext keepLines pageBreakBefore jc bidi pBdr shd ind tabs outlineLvl rPr sectPr pPrChange cnfStyle suppressAutoHyphens autoSpaceDE autoSpaceDN adjustRightInd snapToGrid overflowPunct topLinePunct kinsoku wordWrap textAlignment widowControl suppressLineNumbers".split(" ").map((x) => `w:${x}`),
+);
+const PARA_NAMES: Readonly<Record<string, string>> = {
+  "w:contextualSpacing": "space between paragraphs of one style",
+  "w:framePr": "frame",
+  "w:textDirection": "text direction",
+};
+
+/** The properties of an element that `read` does not name, each by its words or its element. */
+function others(n: Named, pr: number, read: ReadonlySet<string>, names: Readonly<Record<string, string>>, out: Map<string, string>): void {
+  if (pr < 0) return;
+  for (const c of children(n, pr)) {
+    const name = n.name[c] ?? "";
+    if (!read.has(name)) put(out, `~${names[name] ?? "other formatting"}`, `${out.get(`~${names[name] ?? "other formatting"}`) ?? ""}${canonical(n, c)}`);
+  }
+}
+
+const inkOf = (c: string | undefined): string => (c === undefined || /^(?:auto|000000)$/iu.test(c) ? "auto" : c.toUpperCase());
+const VERT = { sup: "superscript", sub: "subscript", base: "on the line" } as const;
+
+/** A run's look: `props` its effective properties, `text` its words, which say what scripts' fonts it draws. */
+function runLook(wdoc: WDoc, n: Named, run: number, props: RunProps, rStyle: string | null, text: string): Look {
+  const out = new Map<string, string>();
+  const scripts = scriptsTold(text, props);
+  for (const s of scripts) put(out, scripts.length < 2 || s === "latin" ? "font" : scriptFont(s), drawnIn(props, s));
+  put(out, "size", `${String(Number(props.sz ?? "20") / 2)} pt`);
+  put(out, "bold", props.b === true ? "bold" : undefined);
+  put(out, "italic", props.i === true ? "italic" : undefined);
+  put(out, "underlined", props.u === true ? "underlined" : undefined);
+  put(out, "struck", props.s === true ? "struck through" : undefined);
+  put(out, "double struck", props.dstrike === true ? "double struck through" : undefined);
+  put(out, "place", VERT[props.vert ?? "base"], "on the line");
+  put(out, "hidden", props.vanish === true ? "hidden" : undefined);
+  put(out, "colour", inkOf(props.color), "auto");
+  put(out, "highlight", props.highlight, "none");
+  put(out, "language", langOf(props, textSlot(text)));
+  if (rStyle !== null) put(out, "character style", wdoc.sheet.byId.get(rStyle)?.name ?? rStyle);
+  const rPr = n.name[run] === "w:r" ? child(n, run, "w:rPr") : -1;
+  if (rPr >= 0) {
+    const u = child(n, rPr, "w:u");
+    const line = u < 0 ? undefined : attr(n, u, "w", "val");
+    if (props.u === true && line !== undefined && line !== "single") out.set("underlined", `underlined (${line})`);
+    others(n, rPr, RUN_READ, RUN_NAMES, out);
+  }
+  return out;
+}
+
+const EMU = 12_700;
+/** What an object shows beside its label: the picture's own bytes, its size, where it floats, a chart's figures. */
+function objectLook({ doc, story }: LookIn, p: ObjectPiece): Look {
+  const out = new Map<string, string>();
+  const n = story.named;
+  const extent = descendant(n, p.el, "wp:extent");
+  if (extent >= 0) {
+    const [w, h] = ["cx", "cy"].map((a) => Math.round(Number(attr(n, extent, "", a) ?? 0) / EMU));
+    out.set("size", `${String(w)} × ${String(h)} pt`);
+  }
+  const rels = relationshipsOf(doc, story.part);
+  const end = n.t.pair[p.el] ?? p.el;
+  const shown: string[] = [];
+  for (let i = p.el; i < end; i++)
+    for (const [ns, a] of [["r", "embed"], ["r", "link"], ["r", "id"]] as const) {
+      const rel = attr(n, i, ns, a);
+      const to = rel === undefined ? undefined : rels.find((r) => r.id === rel);
+      if (to !== undefined) shown.push(to.part === null ? to.target : (partStamp(doc, to.part) ?? digestOf(doc, to.part)));
+    }
+  if (shown.length > 0) out.set(`~${p.construct.startsWith("chart") ? "the chart" : "the picture"}`, shown.join(" "));
+  if (p.alt !== null) put(out, "alt text", altLabel(p.alt));
+  return out;
+}
+const digestOf = (doc: OpenDocument, part: PartName): string => packagePart(doc, part)?.xml?.text ?? part;
+
+/** Fields whose result is worked out each time the file is shown or printed, whatever the file holds for it. */
+const SHOWN_ANEW: ReadonlySet<string> = new Set(["PAGE", "NUMPAGES", "SECTIONPAGES", "SECTION", "DATE", "TIME", "FILENAME", "PRINTDATE", "SAVEDATE", "NUMWORDS", "NUMCHARS"]);
+
+/** The words of a paragraph with their looks, as they read with every pending change accepted. */
+function stretches(at: LookIn, pieces: readonly Piece[]): Stretch[] {
+  const out: { words: string; look: Look; key: string }[] = [];
+  const add = (words: string, look: Look): void => {
+    const key = keyOf(look);
+    const last = out.at(-1);
+    if (last?.key === key) last.words += words;
+    else out.push({ words, look, key });
+  };
+  const n = at.story.named;
+  const memo = new Map<string, Look>();
+  const walk = (some: readonly Piece[], link: string): void => {
+    for (const p of some) {
+      if (p.k === "mark") continue;
+      if (p.k === "link") {
+        walk(p.children, p.target);
+        continue;
+      }
+      if (p.k === "control") {
+        if (!removes(p.revs)) walk(p.children, link);
+        continue;
+      }
+      if (p.k === "field") {
+        if (removes(p.revs)) continue;
+        const name = fieldName(p.instr);
+        if (SHOWN_ANEW.has(name)) add(`⟦${name}⟧`, new Map());
+        else walk(p.result, link);
+        continue;
+      }
+      if (removes(p.revs)) continue;
+      if (p.k === "object") {
+        add(`⟦${p.note === null ? p.construct : p.note.kind}⟧`, objectLook(at, p));
+        continue;
+      }
+      const text = p.k === "text" ? p.text : p.k === "tab" ? "⇥" : "↵";
+      const rPr = n.name[p.run] === "w:r" ? child(n, p.run, "w:rPr") : -1;
+      const own = rPr < 0 ? "" : n.t.source.slice(n.t.start[rPr], n.t.start[n.t.pair[rPr] ?? rPr]);
+      const key = `${own}\u0000${link}\u0000${scriptsTold(text, p.props).join()}\u0000${textSlot(text)}`;
+      let look = memo.get(key);
+      if (look === undefined) {
+        const made = new Map(runLook(at.wdoc, n, p.run, p.props, p.rStyle, text));
+        if (link !== "") made.set("link to", link);
+        memo.set(key, (look = made));
+      }
+      add(text, look);
+    }
+  };
+  walk(pieces, "");
+  return out.map(({ words, look }) => ({ words, look }));
+}
+
+const alignWords = (p: ParaProps): string => {
+  const align = edgeOf(p.align ?? "left", p.bidi);
+  return { start: "left", end: "right", center: "centered", both: "justified" }[align] ?? align;
+};
+
+/** A paragraph's own look: its style, its list, and each value it has through them. */
+function ownLook({ wdoc, story }: LookIn, p: WPara): Look {
+  const out = new Map<string, string>();
+  const { sheet } = wdoc;
+  const n = story.named;
+  const pStyle = p.styleId ?? sheet.defaultParagraph;
+  const styled = p.cell === undefined ? styleParaProps(sheet, pStyle) : cellParaProps(sheet, p.cell.style, pStyle);
+  const num = numberingOf(wdoc, p, pStyle);
+  const level = num === null ? undefined : listLevel(wdoc.numbering, sheet, num.numId, num.ilvl);
+  const props = mergePara(mergePara(styled, level?.indent ?? {}), p.para);
+  put(out, "style", paragraphStyleName(sheet, p.styleId));
+  if (num !== null) {
+    out.set("list level", String(num.ilvl + 1));
+    if (level !== undefined) out.set("numbers", level.fmt === "bullet" ? `bullet ${bulletOf(level.text)}` : `${level.fmt} ${level.text}`);
+  }
+  if (p.outlineLvl !== null && p.outlineLvl < 9) out.set("outline level", String(p.outlineLvl + 1));
+  put(out, "alignment", alignWords(props), "left");
+  put(out, "indent", pt(props.left ?? 0), "0 pt");
+  put(out, "right indent", pt(props.right ?? 0), "0 pt");
+  put(out, "first line", pt(props.first ?? 0), "0 pt");
+  put(out, "space before", pt(props.before ?? 0), "0 pt");
+  put(out, "space after", pt(props.after ?? 0), "0 pt");
+  const rule = props.lineRule ?? "auto";
+  if (props.line !== undefined)
+    put(out, "line spacing", rule === "auto" ? String(Math.round((props.line / 240) * 100) / 100) : `${rule === "exact" ? "exactly" : "at least"} ${pt(props.line)}`, "1");
+  put(out, "keep with next", props.keepNext === true ? "on" : undefined);
+  put(out, "keep lines together", props.keepLines === true ? "on" : undefined);
+  put(out, "page break before", props.pageBreak === true ? "on" : undefined);
+  put(out, "right to left", props.bidi === true ? "on" : undefined);
+  const edge = borderOf(props);
+  if (edge.sides !== "none") out.set("border", edge.color === "AUTO" ? edge.sides : `${edge.sides} in ${edge.color}`);
+  put(out, "shading", props.fill, "none");
+  const pPr = child(n, p.at, "w:pPr");
+  const stops = stopsOver(styleStops(sheet, pStyle), readStops(n, pPr));
+  if (stops.length > 0) out.set("tab stops", stops.map((s) => `${pt(s.pos)}${s.val === "left" ? "" : ` ${s.val}`}`).join(", "));
+  others(n, pPr, PARA_READ, PARA_NAMES, out);
+  return out;
+}
+/** A bullet of a symbol font is a character of no meaning elsewhere: programs write one bullet by several. */
+const bulletOf = (text: string): string => (/^[\u{F000}-\u{F0FF}•·●▪■◦o]$/u.test(text) ? "•" : text);
+
+export function paraLook(at: LookIn, p: WPara): ParaLook {
+  const words = stretches(at, p.pieces);
+  const own = new Map(ownLook(at, p));
+  if (words.length === 0) {
+    // Its mark gives a paragraph with no words its height.
+    const mark = effectiveProps(at.wdoc.sheet, p.styleId ?? at.wdoc.sheet.defaultParagraph, null, p.markProps);
+    put(own, "size", `${String(Number(mark.sz ?? "20") / 2)} pt`);
+  }
+  return { own, words };
+}
+
+const bordersOf = (n: Named, el: number): string | undefined => (el < 0 ? undefined : JSON.stringify(readBorders(n, el)));
+
+export function cellLook({ story: { named: n } }: LookIn, c: WCell): Look {
+  const out = new Map<string, string>();
+  put(out, "shading", cellFill(n, c.at), "none");
+  if (c.span > 1) out.set("columns covered", String(c.span));
+  if (c.vmerge !== null) out.set("joined downwards", c.vmerge === "restart" ? "begins" : "goes on");
+  const pr = child(n, c.at, "w:tcPr");
+  if (pr >= 0) {
+    put(out, "~border", bordersOf(n, child(n, pr, "w:tcBorders")));
+    put(out, "vertical alignment", attr(n, child(n, pr, "w:vAlign"), "w", "val"), "top");
+    put(out, "text direction", attr(n, child(n, pr, "w:textDirection"), "w", "val"), "lrTb");
+  }
+  return out;
+}
+
+export function rowLook(r: WRow): Look {
+  const out = new Map<string, string>();
+  if (r.height !== null) out.set("height", `${r.height.rule === "exact" ? "exactly" : "at least"} ${String(r.height.points)} pt`);
+  put(out, "header row", r.header ? "on" : undefined);
+  put(out, "kept on one page", r.whole ? "on" : undefined);
+  return out;
+}
+
+export function tableLook({ wdoc, story: { named: n } }: LookIn, t: WTable): Look {
+  const out = new Map<string, string>();
+  put(out, "table style", tableStyleName(wdoc.sheet, t.styleId));
+  const widths = gridWidths(n, t.at);
+  if (widths.length > 0) out.set("column widths", widths.map((w) => String(Math.round(w / 20))).join(", "));
+  const pr = child(n, t.at, "w:tblPr");
+  if (pr >= 0) {
+    put(out, "~border", bordersOf(n, child(n, pr, "w:tblBorders")));
+    put(out, "alignment", attr(n, child(n, pr, "w:jc"), "w", "val"), "left");
+    const ind = attr(n, child(n, pr, "w:tblInd"), "w", "w");
+    if (ind !== undefined) put(out, "indent", pt(Number(ind)), "0 pt");
+    put(out, "columns", attr(n, child(n, pr, "w:tblLayout"), "w", "type") === "fixed" ? "fixed" : undefined);
+    if (child(n, pr, "w:tblpPr") >= 0) out.set("floating", "on");
+  }
+  return out;
+}
+
+/** A section's pages. Its headers and footers have lines of their own. */
+export function pagesLook({ story: { named: n } }: LookIn, sect: number): Look {
+  const out = new Map<string, string>();
+  const s = setupOf(n, sect);
+  out.set("paper", `${pt(s.width)} × ${pt(s.height)}`);
+  for (const side of ["top", "right", "bottom", "left"] as const) out.set(`${side} margin`, pt(s.margins[side]));
+  put(out, "columns", String(s.columns), "1");
+  put(out, "starts", s.start, "nextPage");
+  for (const [name, el] of [["page numbers", "w:pgNumType"], ["line numbers", "w:lnNumType"], ["page border", "w:pgBorders"]] as const) {
+    const at = child(n, sect, el);
+    if (at >= 0) put(out, `~${name}`, canonical(n, at), `<${el} ></>`);
+  }
+  put(out, "first page of its own", child(n, sect, "w:titlePg") >= 0 ? "on" : undefined);
+  return out;
+}
+
+const keys = new WeakMap<Look, string>();
+/** One text for all looks with the same values. */
+export function keyOf(look: Look): string {
+  const had = keys.get(look);
+  if (had !== undefined) return had;
+  const made = [...look].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join("\u0001");
+  keys.set(look, made);
+  return made;
+}
+
+/** What a value reads where its look has none. */
+const USUAL: Readonly<Record<string, string>> = {
+  bold: "not bold", italic: "not italic", underlined: "not underlined", struck: "not struck through", "double struck": "not double struck through",
+  place: "on the line", hidden: "shown", colour: "auto", highlight: "none", alignment: "left", "line spacing": "1", shading: "none", border: "none",
+  indent: "0 pt", "right indent": "0 pt", "first line": "0 pt", "space before": "0 pt", "space after": "0 pt", columns: "1", starts: "nextPage",
+};
+/** Values that read on their own, with no name before them. */
+const PLAIN: ReadonlySet<string> = new Set(["bold", "italic", "underlined", "struck", "double struck", "place", "hidden", "size", "alignment"]);
+
+/** One value of a look that two files have differently, null where one has none. */
+export interface Turn {
+  readonly name: string;
+  readonly was: string | null;
+  readonly now: string | null;
+}
+export function turnsOf(was: Look, now: Look): Turn[] {
+  return [...new Set([...was.keys(), ...now.keys()])]
+    .filter((k) => was.get(k) !== now.get(k))
+    .map((name) => ({ name, was: was.get(name) ?? null, now: now.get(name) ?? null }));
+}
+
+/** The turns in words: "12 pt → 14 pt · changed: shading of words". */
+export function turnsSaid(turns: readonly Turn[]): string {
+  const told = turns.filter((t) => !t.name.startsWith("~"));
+  const said = told.map(({ name, was, now }) => {
+    const usual = USUAL[name] ?? (was === "on" || now === "on" ? "off" : "none");
+    return `${PLAIN.has(name) ? "" : `${name} `}${was ?? usual} → ${now ?? usual}`;
+  });
+  const names = turns.filter((t) => t.name.startsWith("~")).map((t) => t.name.slice(1));
+  return [...new Set([...said, ...(names.length === 0 ? [] : [`changed: ${[...new Set(names)].join(", ")}`])])].join(" · ");
+}

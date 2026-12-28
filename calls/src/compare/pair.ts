@@ -1,0 +1,256 @@
+// Which line of one file is which of the other: first those that read the same and have the same id, or read as no
+// other does, then between two found so what is left, by its words, and last what stands elsewhere now. Neither file is
+// the older one here, so the pairs are the same whichever is asked about first.
+import type { Unit } from "./units.ts";
+
+/** What the pairing reads of a line. */
+export type Item = Pick<Unit, "at" | "kind" | "words" | "markup" | "of"> & {
+  readonly id: string | null;
+  /** What it read before the tracked changes that only one of the files has; null where it has none, or read nothing. */
+  readonly before: string | null;
+};
+export interface Paired {
+  /** The line of `b` that each paired one of `a` is, by their places. */
+  readonly of: ReadonlyMap<number, number>;
+  /** Those of `a` that stand elsewhere in `b` among the lines that kept their order. */
+  readonly moved: ReadonlySet<number>;
+}
+
+/** Below this share of words in common, two lines between the same neighbours are two lines and not one changed. */
+const ALIKE = 0.4;
+/** Above this many pairs of lines between two found, only lines near each other's place are looked at. */
+const MOST_CELLS = 40_000;
+/** A line that moved is told by its words where it has this many letters, or by its id. */
+const TELLING = 12;
+
+const readsAlone = (x: Item): string | null => (x.words === "" ? null : `${x.kind} ${x.words}`);
+
+const WORD = /[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu;
+interface Bag {
+  readonly words: ReadonlyMap<string, number>;
+  readonly size: number;
+}
+function bagOf(text: string): Bag {
+  const words = new Map<string, number>();
+  let size = 0;
+  for (const [w] of text.matchAll(WORD)) {
+    words.set(w, (words.get(w) ?? 0) + 1);
+    size++;
+  }
+  return { words, size };
+}
+/** The share of their words that two lines have in common: 1 for the same words in any order. */
+function likeness(x: Bag, y: Bag): number {
+  if (x.size === 0 || y.size === 0) return x.size === y.size ? 1 : 0;
+  let common = 0;
+  for (const [w, n] of x.words) common += Math.min(n, y.words.get(w) ?? 0);
+  return (2 * common) / (x.size + y.size);
+}
+
+/** Of pairs in the order of their first, those in the order of their second too that weigh the most together. */
+export function heaviest(pairs: readonly (readonly [number, number])[], weight: (pair: readonly [number, number]) => number): (readonly [number, number])[] {
+  const order = [...new Set(pairs.map(([, j]) => j))].sort((x, y) => x - y);
+  const rank = new Map(order.map((j, k) => [j, k + 1] as const));
+  // The best chain that ends at or before each rank, kept in a tree of prefixes.
+  const best: { sum: number; k: number }[] = Array.from({ length: order.length + 1 }, () => ({ sum: 0, k: -1 }));
+  const from: number[] = [];
+  let top = { sum: 0, k: -1 };
+  pairs.forEach((pair, k) => {
+    const r = rank.get(pair[1]) ?? 0;
+    let before = { sum: 0, k: -1 };
+    for (let i = r - 1; i > 0; i -= i & -i) if ((best[i]?.sum ?? 0) > before.sum) before = best[i] ?? before;
+    from[k] = before.k;
+    const mine = { sum: before.sum + weight(pair), k };
+    for (let i = r; i <= order.length; i += i & -i) if ((best[i]?.sum ?? 0) < mine.sum) best[i] = mine;
+    if (mine.sum > top.sum) top = mine;
+  });
+  const out: (readonly [number, number])[] = [];
+  for (let k = top.k; k >= 0; k = from[k] ?? -1) out.push(pairs[k] as readonly [number, number]);
+  return out.reverse();
+}
+
+class Pairing {
+  readonly of = new Map<number, number>();
+  readonly #back = new Map<number, number>();
+  readonly moved = new Set<number>();
+  readonly #a: readonly Item[];
+  readonly #b: readonly Item[];
+  readonly #bags = new Map<Item, Bag>();
+
+  constructor(a: readonly Item[], b: readonly Item[]) {
+    this.#a = a;
+    this.#b = b;
+  }
+
+  pair(x: Item, y: Item): void {
+    this.of.set(x.at, y.at);
+    this.#back.set(y.at, x.at);
+  }
+  readonly #freeA = (x: Item): boolean => !this.of.has(x.at);
+  readonly #freeB = (y: Item): boolean => !this.#back.has(y.at);
+  /** Whether one line can be the other: of one kind, and a row in the table that its own is, once that is known. */
+  #fits(x: Item, y: Item): boolean {
+    return x.kind === y.kind && x.of < 0 === y.of < 0;
+  }
+  #bag(x: Item): Bag {
+    const had = this.#bags.get(x);
+    if (had !== undefined) return had;
+    const made = bagOf(x.words);
+    this.#bags.set(x, made);
+    return made;
+  }
+  /** From 0, for no word in common, to 1 for the same words, and more for the same markup. */
+  #alike = (x: Item, y: Item): number =>
+    x.words !== y.words ? likeness(this.#bag(x), this.#bag(y)) : x.markup === y.markup ? 1.25 : 1;
+
+  /** The free lines that `key` names alone on both sides. */
+  #alone(xs: readonly Item[], ys: readonly Item[], key: (x: Item) => string | null): (readonly [Item, Item])[] {
+    const by = (some: readonly Item[]): Map<string, Item | null> => {
+      const out = new Map<string, Item | null>();
+      for (const x of some) {
+        const k = key(x);
+        if (k !== null) out.set(k, out.has(k) ? null : x);
+      }
+      return out;
+    };
+    const there = by(ys);
+    return [...by(xs)].flatMap(([k, x]) => {
+      const y = there.get(k);
+      return x === null || y === null || y === undefined || !this.#fits(x, y) ? [] : [[x, y] as const];
+    });
+  }
+
+  /** Lines of one container in both files, in their order. */
+  within(xs: readonly Item[], ys: readonly Item[]): void {
+    const [a, b] = [xs.filter(this.#freeA), ys.filter(this.#freeB)];
+    const found = new Map<Item, Item>();
+    const take = (pairs: readonly (readonly [Item, Item])[]): void => {
+      const taken = new Set(found.values());
+      for (const [x, y] of pairs) if (!found.has(x) && !taken.has(y)) found.set(x, y);
+    };
+    const by = (key: (x: Item) => string | null, fits: (x: Item, y: Item) => boolean = () => true): void => {
+      const seen = new Set(found.values());
+      take(this.#alone(a.filter((x) => !found.has(x)), b.filter((y) => !seen.has(y)), key).filter(([x, y]) => fits(x, y)));
+    };
+    by((x) => x.markup || null);
+    by((x) => (x.id === null ? null : `${x.id} ${x.words}`));
+    by(readsAlone);
+    by((x) => x.before);
+    // An id alone tells a line whose words changed: but a program can give one to another line.
+    by((x) => x.id, (x, y) => this.#alike(x, y) >= ALIKE / 2 || x.words === "" || y.words === "");
+    const pairs = [...found].map(([x, y]) => [x.at, y.at] as const).sort((p, q) => p[0] - q[0]);
+    const chain = heaviest(pairs, ([i]) => 1 + this.#bag(this.#a[i] as Item).size);
+    for (const [i, j] of chain) this.pair(this.#a[i] as Item, this.#b[j] as Item);
+    const kept = new Set(chain.map(([i]) => i));
+    const away = [...found].filter(([x]) => !kept.has(x.at));
+    const [notHere, notThere] = [new Set(away.filter(([x]) => this.#tells(x)).map(([x]) => x)), new Set(away.filter(([x]) => this.#tells(x)).map(([, y]) => y))];
+    let [i, j] = [0, 0];
+    for (const [p, q] of [...chain, [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY] as const]) {
+      const gapA: Item[] = [];
+      const gapB: Item[] = [];
+      for (; i < a.length && (a[i] as Item).at < p; i++) if (!notHere.has(a[i] as Item)) gapA.push(a[i] as Item);
+      for (; j < b.length && (b[j] as Item).at < q; j++) if (!notThere.has(b[j] as Item)) gapB.push(b[j] as Item);
+      i++;
+      j++;
+      this.#gap(gapA, gapB);
+    }
+    for (const [x, y] of away)
+      if (this.#freeA(x) && this.#freeB(y) && this.#tells(x)) {
+        this.pair(x, y);
+        this.moved.add(x.at);
+      }
+  }
+  /** Whether a line that stands elsewhere is known to be the same one. */
+  #tells = (x: Item): boolean => x.kind === "table" || x.words.length >= TELLING || x.id !== null;
+
+  /** What is left between two lines found, all of one container. */
+  #gap(xs: Item[], ys: Item[]): void {
+    for (const key of ["markup", "words"] as const) {
+      const same = (x: Item | undefined, y: Item | undefined): boolean =>
+        x !== undefined && y !== undefined && x[key] === y[key] && this.#fits(x, y);
+      while (same(xs[0], ys[0])) this.pair(xs.shift() as Item, ys.shift() as Item);
+      while (same(xs.at(-1), ys.at(-1))) this.pair(xs.pop() as Item, ys.pop() as Item);
+      if (xs.length === 0 || ys.length === 0) return;
+      // Lines like which there is no other between the same two.
+      const alone = this.#alone(xs, ys, key === "words" ? readsAlone : (x) => x.markup || null);
+      if (alone.length === 0) continue;
+      const chain = heaviest(alone.map(([x, y]) => [x.at, y.at] as const).sort((p, q) => p[0] - q[0]), ([k]) => 1 + this.#bag(this.#a[k] as Item).size);
+      let [i, j] = [0, 0];
+      for (const [p, q] of [...chain, [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY] as const]) {
+        const [toA, toB] = [xs.findIndex((x) => x.at >= p), ys.findIndex((y) => y.at >= q)];
+        const [endA, endB] = [toA < 0 ? xs.length : toA, toB < 0 ? ys.length : toB];
+        if (Number.isFinite(p)) this.pair(this.#a[p] as Item, this.#b[q] as Item);
+        this.#gap(xs.slice(i, endA), ys.slice(j, endB));
+        [i, j] = [endA + 1, endB + 1];
+      }
+      return;
+    }
+    this.#byWords(xs, ys);
+    const [restA, restB] = [xs.filter(this.#freeA), ys.filter(this.#freeB)];
+    // As many of one kind left at one place as there were: the same lines, their words written anew.
+    for (const kind of ["table", "row", "object", "pages", "text"] as const) {
+      const [p, q] = [restA.filter((x) => x.kind === kind), restB.filter((y) => y.kind === kind)];
+      if (p.length !== q.length || (kind === "text" && p.length !== 1)) continue;
+      p.forEach((x, k) => {
+        const y = q[k];
+        if (y !== undefined && this.#fits(x, y) && this.#inOrder(xs, x, y)) this.pair(x, y);
+      });
+    }
+  }
+  #inOrder(xs: readonly Item[], x: Item, y: Item): boolean {
+    return xs.every((o) => {
+      const j = this.of.get(o.at);
+      return j === undefined || o.at < x.at === j < y.at;
+    });
+  }
+
+  /** The pairs in order whose words are the most alike in all; in a long stretch, of lines near the same place. */
+  #byWords(xs: readonly Item[], ys: readonly Item[]): void {
+    const [p, q] = [xs.length, ys.length];
+    const reach = p * q <= MOST_CELLS ? Number.POSITIVE_INFINITY : Math.max(8, Math.floor(MOST_CELLS / p / 2));
+    const w = q + 1;
+    const sums = new Float64Array((p + 1) * w);
+    const like = new Float64Array(p * q);
+    for (let i = p - 1; i >= 0; i--)
+      for (let j = q - 1; j >= 0; j--) {
+        const [x, y] = [xs[i] as Item, ys[j] as Item];
+        const near = Math.abs(j - (i * q) / p) <= reach;
+        const s = near && this.#fits(x, y) ? this.#alike(x, y) : 0;
+        const l = s >= ALIKE ? s : 0;
+        like[i * q + j] = l;
+        const skip = Math.max(sums[(i + 1) * w + j] ?? 0, sums[i * w + j + 1] ?? 0);
+        sums[i * w + j] = l > 0 ? Math.max(skip, (sums[(i + 1) * w + j + 1] ?? 0) + l) : skip;
+      }
+    for (let i = 0, j = 0; i < p && j < q;) {
+      const s = like[i * q + j] ?? 0;
+      if (s > 0 && sums[i * w + j] === (sums[(i + 1) * w + j + 1] ?? 0) + s) this.pair(xs[i++] as Item, ys[j++] as Item);
+      else if (sums[i * w + j] === sums[(i + 1) * w + j]) i++;
+      else j++;
+    }
+  }
+
+  /** Lines gone from one place that read as one new at another, table or no table. */
+  elsewhere(): void {
+    const [xs, ys] = [this.#a.filter(this.#freeA), this.#b.filter(this.#freeB)];
+    for (const [x, y] of this.#alone(xs, ys, (x) => (x.words.length < TELLING ? null : `${x.kind} ${x.words}`))) {
+      this.pair(x, y);
+      this.moved.add(x.at);
+    }
+  }
+}
+
+/** `known`: pairs told by a change's id, which stand whatever the lines read. */
+export function pairLines(a: readonly Item[], b: readonly Item[], known: readonly (readonly [number, number])[] = []): Paired {
+  const p = new Pairing(a, b);
+  for (const [i, j] of known) if (a[i] !== undefined && b[j] !== undefined) p.pair(a[i], b[j]);
+  p.within(a.filter((x) => x.of < 0), b.filter((y) => y.of < 0));
+  const rowsOf = (some: readonly Item[]): Map<number, Item[]> => {
+    const out = new Map<number, Item[]>();
+    for (const x of some) if (x.of >= 0) (out.get(x.of) ?? out.set(x.of, []).get(x.of))?.push(x);
+    return out;
+  };
+  const [ra, rb] = [rowsOf(a), rowsOf(b)];
+  for (const [table, rows] of ra) p.within(rows, rb.get(p.of.get(table) ?? -1) ?? []);
+  p.elsewhere();
+  return { of: p.of, moved: p.moved };
+}

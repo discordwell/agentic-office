@@ -1,0 +1,185 @@
+// compare: what two files differ in, line by line, whoever made one of the other. Lines are paired by what they read and
+// by Word's id of them (pair.ts); a pair differs where its words, its look or its tracked changes do. For a file that
+// `change` gave back the list is the one `change` gave, but for which edit asked for what.
+import { keyOf, turnsOf, turnsSaid, type Look } from "@agentic-office/service/core";
+import { changeId, lineBefore, orderOf } from "../changes.ts";
+import { openedFile } from "../file.ts";
+import { layoutOf, type Laid, type Layout } from "../layout.ts";
+import { idsIn, newRevisions, storiesOf } from "../revisions.ts";
+import { openSession, READING } from "../session.ts";
+import type { Change, Compared, Note, Pending, Refusal, Refused } from "../types.ts";
+import { pairLines, type Item } from "./pair.ts";
+import { revisionsKept, wordsWith } from "./pending.ts";
+import { lookOf, unitsOf, type Unit, type UnitLook } from "./units.ts";
+
+/** Two files' lines, each with what it is in the other. */
+export interface Pairs {
+  /** The older file's line that each of the newer one was, and the other way. */
+  readonly was: ReadonlyMap<Laid, Laid>;
+  readonly nowOf: ReadonlyMap<Laid, Laid>;
+  /** The newer file's lines that stand elsewhere than they did. */
+  readonly moved: ReadonlySet<Laid>;
+  readonly units: ReadonlyMap<Laid, Unit>;
+}
+
+/** `were`: how a line read before what is tracked in only one of the files. */
+const itemOf = (were: ((u: Unit) => string) | null) => (u: Unit): Item => {
+  const { at, kind, words, markup, of } = u;
+  return { at, kind, words, markup, of, id: u.line.para, before: were === null ? null : were(u) || null };
+};
+
+/** `known`: lines of the two that are one, by their names, as a change's id tells them. */
+export function pairsOf(before: Layout, after: Layout, known: readonly (readonly [string, string])[] = []): Pairs {
+  const [was, nowOf, moved] = [new Map<Laid, Laid>(), new Map<Laid, Laid>(), new Set<Laid>()];
+  const units = new Map<Laid, Unit>();
+  const [a, b] = [unitsOf(before), unitsOf(after)];
+  const { there, gone } = revisionsKept(before, after);
+  const fresh = new Set([...storiesOf(after.doc).values()].flatMap(idsIn).filter((id) => !there.has(id)));
+  const [wereA, wereB] = fresh.size + gone.size === 0 ? [null, null] : [(u: Unit) => wordsWith(u, gone), (u: Unit) => wordsWith(u, fresh)];
+  for (const part of new Set([...a.keys(), ...b.keys()])) {
+    const [xs, ys] = [a.get(part) ?? [], b.get(part) ?? []];
+    for (const u of [...xs, ...ys]) units.set(u.line, u);
+    const told = known.flatMap(([x, y]) => {
+      const [i, j] = [xs.findIndex((u) => u.line.line === x), ys.findIndex((u) => u.line.line === y)];
+      return i < 0 || j < 0 ? [] : [[i, j] as const];
+    });
+    const p = pairLines(xs.map(itemOf(wereA)), ys.map(itemOf(wereB)), told);
+    for (const [i, j] of p.of) {
+      const [x, y] = [xs[i]?.line, ys[j]?.line];
+      if (x === undefined || y === undefined) continue;
+      was.set(y, x);
+      nowOf.set(x, y);
+      // Notes and page heads stand where their marks and sections do.
+      if (part === "body" && p.moved.has(i)) moved.add(y);
+    }
+  }
+  return { was, nowOf, moved, units };
+}
+
+const sameLook = (x: UnitLook, y: UnitLook): boolean => {
+  const all = ({ own, paras }: UnitLook): string =>
+    [...own.map(keyOf), ...paras.map((p) => [keyOf(p.own), ...p.words.map((w) => `${keyOf(w.look)}\u0002${w.words}`)].join("\u0003"))].join("\u0004");
+  return all(x) === all(y);
+};
+
+/** What two looks of one line with the same words differ in, in words. */
+function lookSaid(x: UnitLook, y: UnitLook): string {
+  const turns = (some: readonly (readonly [Look, Look])[]): string[] => some.map(([p, q]) => turnsSaid(turnsOf(p, q))).filter((t) => t !== "");
+  const pairs: (readonly [Look, Look])[] = [];
+  x.own.forEach((p, k) => pairs.push([p, y.own[k] ?? new Map()]));
+  x.paras.forEach((p, k) => {
+    const q = y.paras[k];
+    if (q === undefined) return;
+    pairs.push([p.own, q.own]);
+    // The stretches of both, cut where either begins a new one.
+    let [i, j, usedI, usedJ] = [0, 0, 0, 0];
+    while (i < p.words.length && j < q.words.length) {
+      const [s, t] = [p.words[i], q.words[j]];
+      if (s === undefined || t === undefined) break;
+      pairs.push([s.look, t.look]);
+      const step = Math.min(s.words.length - usedI, t.words.length - usedJ);
+      [usedI, usedJ] = [usedI + step, usedJ + step];
+      if (usedI >= s.words.length) [i, usedI] = [i + 1, 0];
+      if (usedJ >= t.words.length) [j, usedJ] = [j + 1, 0];
+    }
+  });
+  return [...new Set(turns(pairs))].join(" · ");
+}
+
+/** A pending change of the older file that the newer one has no more, and which way it was decided. */
+interface Decision {
+  readonly pending: Pending;
+  readonly kind: "accepted" | "rejected";
+}
+
+export function changesBetween(before: Layout, after: Layout, pairs: Pairs): Change[] {
+  const { was, nowOf, moved, units } = pairs;
+  const gone = before.lines.filter((l) => !nowOf.has(l));
+  const kept = revisionsKept(before, after);
+  const revisions = newRevisions(before, after, was, gone, true, kept.there);
+  const made = (c: Omit<Change, "id">): Change => ({ id: changeId(c), ...c });
+  const look = (x: Laid, y: Laid | null): boolean => {
+    const [p, q] = [units.get(x), y === null ? undefined : units.get(y)];
+    return p !== undefined && q !== undefined && sameLook(lookOf(before, p), lookOf(after, q));
+  };
+  return orderOf(before, after, nowOf).flatMap((l): Change[] => {
+    const isGone = !after.lines.includes(l);
+    const old = isGone ? l : was.get(l);
+    const now = isGone ? null : l;
+    const stands = old === undefined || moved.has(l) ? { after: lineBefore(after, l) } : {};
+    const place = {
+      part: l.part,
+      line: l.line,
+      para: l.para,
+      oldLine: old?.line ?? null,
+      oldPara: old?.para ?? null,
+      ...stands,
+      was: old?.text ?? null,
+      now: now?.text ?? null,
+    };
+    const decisions = old === undefined ? [] : decisionsOf(old, now, pairs, kept.gone, () => look(old, now));
+    const decided = decisions.map((d) => made({ kind: d.kind, ...place, revisions: d.pending.id.split("+").map(Number) }));
+    const own = ownKind(before, after, old, now, moved.has(l), pairs, decisions, revisions.has(l));
+    if (own === null) return decided;
+    return [made({ kind: own.kind, ...place, ...(own.what === undefined ? {} : { what: own.what }), revisions: revisions.get(l) ?? [] }), ...decided];
+  });
+}
+
+/** What a line's own change is, beside the pending ones decided on it; null for none. */
+function ownKind(
+  before: Layout,
+  after: Layout,
+  old: Laid | undefined,
+  now: Laid | null,
+  moved: boolean,
+  { units }: Pairs,
+  decisions: readonly Decision[],
+  revised: boolean,
+): { readonly kind: Change["kind"]; readonly what?: string } | null {
+  if (old === undefined) return { kind: "added" };
+  const x = units.get(old);
+  const rejected = new Set(decisions.filter((d) => d.kind === "rejected").flatMap((d) => d.pending.id.split("+")));
+  if (now === null) return x !== undefined && rejected.size > 0 && wordsWith(x, rejected) === "" ? null : { kind: "removed" };
+  if (moved) return { kind: "moved" };
+  const y = units.get(now);
+  if (x === undefined || y === undefined) return null;
+  const same = rejected.size === 0 ? x.words === y.words : wordsWith(x, rejected) === wordsWith(y, new Set());
+  if (x.kind !== "table" && !same) return { kind: old.text === now.text ? "format" : "text" };
+  if (decisions.length > 0) return null;
+  const [p, q] = [lookOf(before, x), lookOf(after, y)];
+  if (sameLook(p, q)) return revised ? { kind: "format" } : null;
+  const what = lookSaid(p, q);
+  return { kind: x.kind === "pages" ? "pages" : "format", ...(what === "" ? {} : { what }) };
+}
+
+/** Which pending changes of the older file's line were decided, and how. */
+function decisionsOf(old: Laid, now: Laid | null, { units }: Pairs, gone: ReadonlySet<string>, sameLooks: () => boolean): Decision[] {
+  const times = (l: Laid | null, words: string): number => (l === null || words === "" ? 0 : (units.get(l)?.words ?? "").split(words).length - 1);
+  return old.pending.flatMap((pending): Decision[] => {
+    if (!pending.id.split("+").every((id) => gone.has(id))) return [];
+    const { kind, text } = pending;
+    const [had, has] = [times(old, text), times(now, text)];
+    const stands = /deletion/u.test(kind) ? has <= had : /insertion|move/u.test(kind) ? now !== null && has >= had : sameLooks();
+    return [{ pending, kind: stands ? "accepted" : "rejected" }];
+  });
+}
+
+/** A file laid out as its lines. */
+export async function laidOut(file: Uint8Array): Promise<{ readonly ok: true; readonly layout: Layout } | { readonly ok: false; readonly refused: Refusal }> {
+  const opened = openedFile(file);
+  if (!opened.ok) return opened;
+  const s = await openSession(file, READING);
+  return { ok: true, layout: layoutOf(s, opened.doc, await s.anchors()) };
+}
+
+/** What `now` has otherwise than `old`. */
+export async function compare(old: Uint8Array, now: Uint8Array): Promise<Compared | Refused> {
+  const [a, b] = [await laidOut(old), await laidOut(now)];
+  const refused = [
+    ...(a.ok ? [] : [{ ...a.refused, said: `The older file: ${a.refused.said}` }]),
+    ...(b.ok ? [] : [{ ...b.refused, said: `The newer file: ${b.refused.said}` }]),
+  ];
+  if (!a.ok || !b.ok) return { ok: false, refused };
+  const notes: Note[] = [];
+  return { ok: true, format: "word", changes: changesBetween(a.layout, b.layout, pairsOf(a.layout, b.layout)), notes };
+}
