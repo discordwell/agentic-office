@@ -1,5 +1,7 @@
 // read, of a deck.
 import { matchText } from "@agentic-office/contracts/marks";
+import { deckLineAt } from "../check/deck.ts";
+import { hintsIn, withHints } from "../hints.ts";
 import type { ReadOptions, Refused } from "../types.ts";
 import { factsOf } from "./facts.ts";
 import type { Laid } from "./lines.ts";
@@ -17,5 +19,8 @@ export async function readDeck(file: Uint8Array, { part, slide, find }: ReadOpti
   // Words sought may run over bold or a link, whose marks a line's text shows, or name what only its text shows.
   const holds = (text: string): boolean => sought === undefined || [text, matchText(text)].some((t) => t.toLowerCase().includes(sought));
   const found = lines.filter((l) => (part === undefined || l.part === part) && (slide === undefined || l.slide === slide) && holds(l.text));
-  return { ok: true, format: "deck", lines: found.map(lineOf), facts: factsOf(layout, masters) };
+  const { doc } = layout.filed;
+  // The title beside an alternative text has a line of its own.
+  const hints = hintsIn(doc).filter((h) => h.what !== "alt_title");
+  return { ok: true, format: "deck", lines: withHints(found.map(lineOf), hints, deckLineAt(doc, layout.filed.deck.slides, lines)), facts: factsOf(layout, masters) };
 }

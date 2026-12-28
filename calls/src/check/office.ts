@@ -22,7 +22,9 @@ import {
   type FileProperty,
 } from "@agentic-office/service/core";
 import { photoSays } from "./photo.ts";
+import { hintsIn, type HintAt } from "../hints.ts";
 import { holdsMacros, isSigned } from "../kept.ts";
+import type { Hint } from "../types.ts";
 import type { Held } from "./types.ts";
 
 export type Path = Extract<Held, { kind: "path" }>;
@@ -150,6 +152,15 @@ export function pathsOnce(found: readonly { readonly path: string; readonly as: 
     const [first] = all;
     if (first === undefined) return [];
     return [{ kind: "path" as const, path: first.path, as: first.as, count: all.length, lines: [...new Set(all.flatMap((f) => f.line ?? []))], said: `${first.said} ${first.path}.` }];
+  });
+}
+
+const HINTS: Readonly<Record<Hint["what"], string>> = { link: "A link says under the mouse", alt: "An alternative text says", alt_title: "The title beside an alternative text says", cell: "A cell asks for or answers" };
+/** What shows only when somebody points at it, clicks it or has it read out, each text once with the lines it is on. */
+export function hintsHeld(doc: OpenDocument, lineOf: (h: HintAt) => string | null): Held[] {
+  return [...Map.groupBy(hintsIn(doc), (h) => `${h.what} ${h.text}`).values()].flatMap((all) => {
+    const [first] = all;
+    return first === undefined ? [] : [{ kind: "hint" as const, what: first.what, text: first.text, count: all.length, lines: [...new Set(all.flatMap((h) => lineOf(h) ?? []))], said: `${HINTS[first.what]}: "${short(first.text)}".` }];
   });
 }
 

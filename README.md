@@ -213,6 +213,10 @@ Every edit of a `change` is done or refused. The words it brings stand where it 
 to stand nowhere there, or in another line, the edit is refused as `words_lost`, and `refused[0].words` has the words. An
 edit that asks for what the file has already is told in a note, `nothing_to_change`.
 
+An Office file keeps a small picture of its first page and, among its properties, the list of its titles: the headings, the
+sheets or the slides. A file that `change`, `join` or `make` gives back has no such picture, which would show the page as it
+was, and its list has the titles it has now, as Office makes both anew when it saves.
+
 The format is found from the bytes, and `format` in the answer says it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`.
 `Line`, `Edit`, `Change` and `Facts` differ by it over a common part. Files with macros, templates and slide shows
 (`.docm`, `.dotx`, `.xlsm`, `.ppsx` and the like) are read and changed as the others, keep their kind and their macros,
@@ -1241,6 +1245,10 @@ for (const h of seen.holds) console.log(h.kind, h.said);
 // open_place "Berth", a merge field, is still open.
 // name The file names Karl Wren as its author.
 ```
+
+What shows only when somebody points at something, clicks it or has it read out is of the kind `hint`: what a link says
+under the mouse, the title beside an alternative text, the alternative text of a table in a Word file and of a box in a
+workbook, what a cell asks for. `read` has the same as `hints` of the line it is on.
 
 It reads Word files, workbooks, decks and PDFs. With `against`, the file as it was, `found` says also what a change since
 then lost, broke or left as it was, the worst first, by the rules of `ao check` that need nothing but the two files: no

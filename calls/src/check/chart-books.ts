@@ -26,7 +26,7 @@ export function chartBooks(doc: OpenDocument): { readonly chart: PartName; reado
 /** What Excel writes under the figures of a new chart. */
 const HINT = /^To (?:update|resize) (?:the )?chart/iu;
 
-/** The words and figures on the sheets a chart draws from that stand beside what it draws. */
+/** The words and figures in the workbook that stand beside what the chart draws, on its other sheets too. */
 function undrawn({ model }: Book, chart: string): string {
   const areas = [...chart.matchAll(/<(?:\w+:)?f>([^<]*)</gu)].flatMap((m) =>
     decodeText(m[1] ?? "").replace(/^\(|\)$/gu, "").split(/,(?=(?:[^']*'[^']*')*[^']*$)/u).flatMap((ref) => {
@@ -38,11 +38,21 @@ function undrawn({ model }: Book, chart: string): string {
   return model.sheets
     .flatMap((s) => {
       const own = areas.filter((a) => a.sheet === s.name.toLowerCase());
-      if (own.length === 0) return [];
       return s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter((c) => !own.some(({ range: a }) => r >= a.top && r <= a.bottom && c.at.col >= a.left && c.at.col <= a.right)).map((c) => shownText(c, model).shown.trim()));
     })
     .filter((t) => t !== "" && !HINT.test(t))
     .join(" | ");
+}
+
+/** The line that shows a chart, by where another part of the file names it. */
+function shownAt(doc: OpenDocument, chart: PartName, lineAt: LineAt): string | null {
+  for (const { name, xml } of packageParts(doc)) {
+    const id = xml === null || name.endsWith(".rels") ? undefined : relationshipsOf(doc, name).find((r) => r.part === chart)?.id;
+    const at = id === undefined ? -1 : (xml?.text.indexOf(`"${id}"`) ?? -1);
+    const line = at < 0 ? null : lineAt(name, at);
+    if (line !== null) return line;
+  }
+  return null;
 }
 
 export function chartBooksHeld(doc: OpenDocument, lineAt: LineAt): Held[] {
@@ -50,7 +60,7 @@ export function chartBooksHeld(doc: OpenDocument, lineAt: LineAt): Held[] {
     const opened = bookIn(bytes);
     if (!opened.ok) return [];
     const read = partXml(doc, chart);
-    const line = lineAt(chart, 0);
+    const line = shownAt(doc, chart, lineAt);
     const lines = line === null ? [] : [line];
     const left = (text: string, said: string): Held => ({ kind: "left_in_file", text, in: `${IN}, ${part.slice(1)}`, count: 1, lines, said });
     const beside = short(undrawn(opened.book, read?.ok === true ? read.xml.text : ""));

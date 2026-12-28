@@ -28,7 +28,7 @@ import { openedFile, type WordFile } from "../file.ts";
 import type { Laid } from "../layout.ts";
 import { linesOf } from "../session.ts";
 import { chartBooksHeld } from "./chart-books.ts";
-import { counted, insideHeld, leftHeld, nameHeld, pathsHeld, pathsOnce, propertiesHeld, short, type LineAt } from "./office.ts";
+import { counted, hintsHeld, insideHeld, leftHeld, nameHeld, pathsHeld, pathsOnce, propertiesHeld, short, type LineAt } from "./office.ts";
 import { dotsIn, namedIn, openingsHeld, type Opening } from "./marks.ts";
 import type { Held } from "./types.ts";
 
@@ -53,6 +53,23 @@ function lineFinder(lines: readonly Laid[]): (scope: StoryScope, el: number) => 
   };
 }
 type LineOf = ReturnType<typeof lineFinder>;
+/** The line at a place of a part's markup, by its offset there. */
+export function wordLineAt(doc: WordFile["doc"], lines: readonly Laid[]): LineAt {
+  const lineOf = lineFinder(lines);
+  const places = new Map(readDocument(doc).stories.map((s) => [s.part, s] as const));
+  return (part, offset) => {
+    const story = places.get(part);
+    if (story === undefined) return null;
+    const { start, count } = story.named.t;
+    let [low, high] = [0, count];
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if ((start[mid] ?? 0) <= offset) low = mid + 1;
+      else high = mid;
+    }
+    return lineOf(story.scope, low - 1);
+  };
+}
 interface Story {
   readonly scope: StoryScope;
   readonly n: Named;
@@ -237,19 +254,7 @@ export async function wordHolds(given: WordFile): Promise<Held[]> {
   const all: Story[] = readDocument(file.doc).stories.map((s) => ({ scope: s.scope, n: s.named, blocks: s.blocks }));
   const stories = all.filter((s) => isWords(s.scope));
   const lineOf = lineFinder(lines);
-  const places = new Map(readDocument(file.doc).stories.map((s) => [s.part, s] as const));
-  const lineAt: LineAt = (part, offset) => {
-    const story = places.get(part);
-    if (story === undefined) return null;
-    const { start, count } = story.named.t;
-    let [low, high] = [0, count];
-    while (low < high) {
-      const mid = (low + high) >> 1;
-      if ((start[mid] ?? 0) <= offset) low = mid + 1;
-      else high = mid;
-    }
-    return lineOf(story.scope, low - 1);
-  };
+  const lineAt = wordLineAt(file.doc, lines);
   const changes = changesHeld(lines, all);
   const comments = commentsHeld(file, all, lineOf);
   const known = new Set([...changes, ...comments].flatMap((h) => ("author" in h ? [h.author, ...("answers" in h ? h.answers.map((a) => a.author) : [])] : [])));
@@ -264,6 +269,7 @@ export async function wordHolds(given: WordFile): Promise<Held[]> {
     ...comments,
     ...placesHeld(stories, lineOf),
     ...hiddenHeld(stories, notes, lineOf),
+    ...hintsHeld(file.doc, (h) => lineAt(h.part, h.at)),
     ...propertiesHeld(file.doc),
     ...variablesHeld(relatedTo(file.doc, "settings")),
     ...peopleOf(file)

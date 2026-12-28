@@ -4,10 +4,11 @@ import type { InlineToken, OpenDocument } from "@agentic-office/contracts";
 import { parseInline } from "@agentic-office/contracts/marks";
 import { decodeAttribute, packageParts, partXml } from "@agentic-office/service/core";
 import type { DeckLine, DeckReading } from "../deck/types.ts";
+import { shapeAt, type HintAt } from "../hints.ts";
 import { chartBooksHeld } from "./chart-books.ts";
 import { commentAuthors } from "./deck-comments.ts";
 import { openIn, openingsHeld, type Opening } from "./marks.ts";
-import { counted, insideHeld, leftHeld, nameHeld, pathsHeld, propertiesHeld, short, type LineAt } from "./office.ts";
+import { counted, hintsHeld, insideHeld, leftHeld, nameHeld, pathsHeld, propertiesHeld, short, type LineAt } from "./office.ts";
 import type { Held } from "./types.ts";
 
 type Hidden = Extract<Held, { kind: "hidden" }>;
@@ -81,6 +82,17 @@ function historyHeld(doc: OpenDocument): Held[] {
 /** An empty placeholder shows its prompt to who edits the deck, "Click to add title". */
 const EMPTY = /^(title|subtitle|body|content|text|picture|table|chart)\b[^:]*:\s*$/iu;
 
+/** The line of the box or, where it is in none, of the slide that a place of a slide's part or of its notes is on. */
+export function deckLineAt(doc: OpenDocument, slides: readonly { readonly key: number; readonly part: string }[], lines: readonly DeckLine[]): (h: HintAt) => string | null {
+  const ids = new Map(slides.map((s) => [s.part, s.key] as const));
+  return (h) => {
+    const id = ids.get(h.part);
+    const shape = id === undefined ? null : shapeAt(doc, h);
+    const on = id === undefined ? [] : lines.filter((l) => l.slideId === id);
+    return (on.find((l) => l.kind === "box" && l.shape === shape) ?? on.find((l) => l.kind === "slide"))?.line ?? null;
+  };
+}
+
 export function deckHolds(doc: OpenDocument, deck: DeckReading, slides: ReadonlyMap<string, number>): Held[] {
   const lineAt: LineAt = (part) => {
     const id = slides.get(part);
@@ -97,6 +109,7 @@ export function deckHolds(doc: OpenDocument, deck: DeckReading, slides: Readonly
     ...comments,
     ...openingsHeld(open),
     ...hiddenIn(deck, unseenShapes(doc, slides)),
+    ...hintsHeld(doc, deckLineAt(doc, [...slides].map(([part, key]) => ({ part, key })), deck.lines)),
     ...propertiesHeld(doc),
     ...commentAuthors(doc).filter((name) => !known.has(name)).map((name) => nameHeld(name, "person", "in its list of people who commented")),
     ...pathsHeld(doc, lineAt),

@@ -59,6 +59,19 @@ export interface LineBase {
   readonly part: string;
   /** Its words as ao's folder writes them, which `change` takes back for the line and for a new one of its kind. */
   readonly text: string;
+  /** Left out where there is none, and in a PDF. */
+  readonly hints?: readonly Hint[];
+}
+
+/**
+ * What a reader comes to see of a line only by pointing at something, clicking it or having it read out: "link", what a link
+ * says under the mouse; "alt", the alternative text of a table in a Word file or of a box in a workbook, and "alt_title",
+ * the title beside any; "cell", what a cell asks for, or says to whoever types something else. `change` leaves them as
+ * they are.
+ */
+export interface Hint {
+  readonly what: "link" | "alt" | "alt_title" | "cell";
+  readonly text: string;
 }
 
 export interface ReadingBase {
