@@ -262,8 +262,11 @@ export type PdfEdit =
   | { readonly answer: string; readonly words: string }
   /** What is given of a mark is so from now on, and the rest of it stays: moved, made larger, worded otherwise. */
   | { readonly line: string; readonly page?: number; readonly box?: Box; readonly words?: string; readonly colour?: string }
-  /** A mark as another state of the file has it, where its line is `back`: put back with its answers, moved back, worded back. */
-  | { readonly back: string; readonly from: Uint8Array }
+  /**
+   * A mark as another state of the file has it, where its line is `back`: put back with its answers, or without them where
+   * it comes `alone`, moved back, worded back.
+   */
+  | { readonly back: string; readonly from: Uint8Array; readonly alone?: boolean }
   /** All the pages the file has from now on, in their order. One that is not named goes. */
   | { readonly pages: readonly PageAsked[] }
   /** A line of text on many pages, as a part of them. */

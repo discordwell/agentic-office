@@ -161,6 +161,52 @@ test("what was kept out is told without its words, also where they stood before 
   expect(allSaid(other)).not.toMatch(/karl|wren/iu);
 });
 
+const NEVER = { never: { words: ["Karl Wren"] } } as const;
+/** All that a file says, and what a join says of it. */
+const everywhere = async (r: PdfJoined): Promise<string> => `${allSaid(r)} ${JSON.stringify(await reading(r.file))}`;
+
+test("what is to stay out does not come with what may come: an answer with its note, a mark with its page, a page with a mark on it", async () => {
+  const asked = (await changed(BASE, [{ mark: "note", page: 1, at: [400, 100], words: "Who agreed to it?" }])).file;
+  const answered = (await changed(asked, [{ answer: part(await reading(asked), "marks")[0]?.line ?? "", words: "Karl Wren agreed" }], { author: "Ida Quill" })).file;
+  const thread = await joined({ base: BASE, theirs: answered, now: BASE }, NEVER);
+  expect([part(await reading(thread.file), "marks").map((m) => m.words), thread.notes.map((n) => n.code)]).toEqual([["Who agreed to it?"], ["kept_out"]]);
+
+  const map = (await changed(pdf([{ text: [{ at: [72, 90], words: "A map of the slips" }] }]), [{ mark: "note", page: 1, at: [300, 300], words: "Ask Karl Wren" }])).file;
+  const paged = await joined({ base: BASE, theirs: (await changed(BASE, [{ pages: [1, 2, { from: map }] }])).file, now: BASE }, NEVER);
+  expect([part(await reading(paged.file), "pages").length, paged.notes.map((n) => n.said.split(" of ")[0])]).toEqual([2, ["Page 3"]]);
+
+  const owes = pdf([{ text: [{ at: [72, 90], words: "Minutes of the harbour board" }] }, { text: [{ at: [72, 90], words: "Karl Wren owes 500 pounds to the club." }] }]);
+  const back = await joined({ base: owes, theirs: (await changed(owes, [{ mark: "highlight", page: 2, on: "500 pounds" }])).file, now: (await changed(owes, [{ remove: "p2" }])).file }, NEVER);
+  expect([part(await reading(back.file), "pages").length, back.clashes, back.notes.map((n) => n.code)]).toEqual([1, [], ["kept_out"]]);
+  for (const r of [thread, paged, back]) expect(await everywhere(r)).not.toMatch(/Wren/u);
+});
+
+test("a long line that went black does not come back: worded otherwise, quoted, or by a name in it, and the answer does not say it", async () => {
+  const line = "we paid Karl Wren for the storm damage last spring";
+  const base = pdf([{ text: [{ at: [72, 90], words: "Report of the board", size: 18 }, { at: [72, 130], words: line }, { at: [72, 170], words: "Nothing else was found." }, { at: [72, 210], words: "Ida Quill" }] }]);
+  const now = (await changed(base, [{ blackOut: line }, { blackOut: "Ida Quill" }])).file;
+  const secret = /paid|Wren|storm|Quill/u;
+  const notes = ["Fine so far", "for the storm damage, is that so?", "Wren says no", "Ask Ida Quill"];
+  const theirs = (await changed(base, [{ line: await lineOf(base, "storm"), text: line.replace("spring", "summer") }, ...notes.map((words, k) => ({ mark: "note" as const, page: 1, at: [400, 100 + 40 * k] as const, words }))])).file;
+  const r = await joined({ base, theirs, now });
+  expect([part(await reading(r.file), "marks").map((m) => m.words), r.notes.map((n) => n.code)]).toEqual([["Fine so far"], ["kept_out", "kept_out", "kept_out", "kept_out"]]);
+  expect(await everywhere(r)).not.toMatch(secret);
+});
+
+test("words are kept out however they are spelt or parted, and a harmless value is not, whatever its other choices are", async () => {
+  const list = "/Subtype /Widget /FT /Ch /Ff 131072 /T (payer) /Opt [(Karl Wren) (Ida Quill)] /DA (/Helv 11 Tf 0 g) /F 4";
+  const base = pdf([{ text: [{ at: [72, 90], words: "Mooring licence" }], on: [{ box: [72, 100, 200, 16], keys: list }] }]);
+  const ways = ["Karl Wr\u200den", "KARL-WREN", "Karl W r e n", "K\u00e1rl Wren", "Karl Wr-\nen"];
+  const theirs = (await changed(base, [{ field: "payer", value: "Ida Quill" }, ...ways.map((words, k) => ({ mark: "note" as const, page: 1, at: [400, 100 + 40 * k] as const, words })), { after: await lineOf(base, "Mooring"), text: "It is paid by Karl" }, { page: 1, at: [72, 600], text: "Seen" }])).file;
+  const r = await joined({ base, theirs, now: base }, NEVER);
+  expect([await values(r.file), part(await reading(r.file), "marks").map((m) => m.words)]).toEqual([["Ida Quill"], ["Seen"]]);
+  expect(r.notes.map((n) => n.code)).toEqual(ways.map(() => "kept_out"));
+  // Two lines may say them only together.
+  const two = (await changed(base, [{ after: await lineOf(base, "Mooring"), text: "It is paid by Karl\nWren the elder, in May." }])).file;
+  const both = await joined({ base, theirs: two, now: base }, NEVER);
+  expect(await everywhere(both)).not.toMatch(/Karl\b[^|]*Wren the/u);
+});
+
 test("everything taken back gives the file as it was, and an id that names no change is told and refuses nothing", async () => {
   const after = (await changed(BASE, [{ field: "boat", value: "Heron" }, { line: await lineOf(BASE, "north"), text: "The boat is moored at the south berth." }, { mark: "note", page: 2, at: [400, 100], words: "Since when?" }, { pages: [{ page: 1, turn: 90 }, 2] }])).file;
   const back = await joined({ base: after, theirs: BASE, now: after });
@@ -218,7 +264,7 @@ test("a word that would be lost without anybody hearing of it is counted, and th
   const put = (now: string, was: string | null = null): { part: "words"; was: string | null; now: string } => ({ part: "words", was, now });
   const did = [put("The boat is moored at the south berth.", "The boat is moored at the north berth."), put("Two keys")];
   const [moored] = did;
-  const lost = (mine: typeof did, told: string[] = [], barred: string[] = []): unknown => unanswered({ did, mine, made: moored === undefined ? [] : [moored], told }, new Telling(barred));
+  const lost = (mine: typeof did, told: string[] = [], barred: string[] = []): unknown => unanswered({ did, mine, made: moored === undefined ? [] : [moored], told }, { says: (w) => new Telling(barred).all(w) });
   expect(lost([])).toMatchObject({ edit: null, code: "words_lost", said: expect.stringContaining('would not have "Two", "keys", which'), words: ["Two", "keys"] });
   expect([lost([put("Two keys")]), lost([], ["Two keys"])]).toEqual([null, null]);
   expect(lost([], [], ["Keys"])).toMatchObject({ said: expect.not.stringContaining("keys"), words: ["Two"] });

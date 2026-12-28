@@ -934,7 +934,9 @@ that was taken out of `now` while somebody wrote on it in `theirs` comes back wi
 Only the pages that differ are read.
 
 An older copy may still have words that were blacked out since. Nothing of `theirs` comes over that says what stood under
-the black of `now`, as the older copy has it. `never` keeps other words out too:
+the black of `now`, as the older copy has it: a short text as a whole, a longer one by its names and figures and by any
+four words of it together, and nothing that stood there itself. A page comes over whole, so it stays out where anything on
+it says the words. `never` keeps other words out too, however they are spelt:
 `join(files, { author, never: { words: ["Karl Wren"] } })`. A note, `kept_out`, says on which page something stayed out.
 The words themselves stand nowhere in the answer, as whoever reads it may be the one who is not to see them: its changes,
 clashes and notes have `…` in their place.
