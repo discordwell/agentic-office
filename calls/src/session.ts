@@ -170,8 +170,8 @@ async function anchorsOf({ door, sidecar }: Turn): Promise<AnchorMap> {
   return map as AnchorMap;
 }
 
-/** One file for the body, however long: nobody reads it as a file. */
-const LAID_OUT: FolderSwitches = { ...SWITCHES, fileChars: Number.POSITIVE_INFINITY };
+/** Nobody reads its files: they are cut by no size, and tell nobody how to use them. */
+const LAID_OUT: FolderSwitches = { ...SWITCHES, fileChars: Number.POSITIVE_INFINITY, readme: false };
 
 /** The file as a folder, with its blocks' names. */
 interface Start {

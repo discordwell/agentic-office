@@ -5,6 +5,8 @@ import {
   childElements,
   decodeAttribute,
   earlier,
+  others,
+  type Copied,
   OFFICE_PREFIXES,
   tagName,
   textContent,
@@ -62,24 +64,24 @@ export function nameElements(t: XmlTokens): Named {
   const had = NAMED.get(t);
   if (had !== undefined) return had;
   const from = earlier(t, (was) => NAMED.get(was));
-  const name: string[] = [];
-  const scope: (ReadonlyMap<string, string> | undefined)[] = [];
+  const [name, scope] = from === null ? [[], []] : [spread(from.was.name, from.copied, t.count, ""), spread(from.was.scope, from.copied, t.count, undefined)];
   const named = { t, name, scope };
   const seen: Seen = new Map();
-  let at = 0;
-  for (const c of from?.copied ?? []) {
-    nameNew(named, at, c.at, seen);
-    append(name, from?.was.name ?? [], c.from, c.to);
-    append(scope, from?.was.scope ?? [], c.from, c.to);
-    at = c.at + c.to - c.from;
-  }
-  nameNew(named, at, t.count, seen);
+  for (const [a, b] of others(from?.copied ?? [], t.count, (c) => c.at)) nameNew(named, a, b, seen);
   NAMED.set(t, named);
   return named;
 }
 
-function append<T>(into: T[], from: readonly T[], a: number, b: number): void {
-  for (let i = a; i < b; i++) into.push(from[i] as T);
+/** The old values where they stand now, and `none` in the places between them. */
+function spread<T>(was: readonly T[], copied: readonly Copied[], count: number, none: T): T[] {
+  const parts: T[][] = [];
+  let at = 0;
+  for (const c of copied) {
+    parts.push(new Array<T>(c.at - at).fill(none), was.slice(c.from, c.to));
+    at = c.at + c.to - c.from;
+  }
+  parts.push(new Array<T>(count - at).fill(none));
+  return ([] as T[]).concat(...parts);
 }
 
 /** By scope, each tag's qualified name's canonical name, so a part's thousand w:r tags make one string. */
@@ -91,8 +93,8 @@ function nameNew(n: { readonly t: XmlTokens; readonly name: string[]; readonly s
   for (let i = from; i < to; i++) {
     const kind = t.kind[i];
     if (kind !== TOKEN.start && kind !== TOKEN.empty) {
-      n.name.push("");
-      n.scope.push(undefined);
+      n.name[i] = "";
+      n.scope[i] = undefined;
       continue;
     }
     const scope = declaredScope(t, i, n.scope[t.parent[i] ?? -1] ?? XML_SCOPE);
@@ -106,8 +108,8 @@ function nameNew(n: { readonly t: XmlTokens; readonly name: string[]; readonly s
       shown = `${scope.get(prefix) ?? "?"}:${q.slice(colon + 1)}`;
       names.set(q, shown);
     }
-    n.name.push(shown);
-    n.scope.push(scope);
+    n.name[i] = shown;
+    n.scope[i] = scope;
   }
 }
 
@@ -116,20 +118,35 @@ const NOWHERE: readonly number[] = [];
 
 /** Where the elements with a name stand in a part, in its order. */
 export function placesOf(n: Named, name: string): readonly number[] {
-  let places = PLACES.get(n);
-  if (places === undefined) {
-    const all = new Map<string, number[]>();
-    for (let i = 0; i < n.name.length; i++) {
+  const places = PLACES.get(n) ?? placesIn(n);
+  PLACES.set(n, places);
+  return places.get(name) ?? NOWHERE;
+}
+
+function placesIn(n: Named): ReadonlyMap<string, readonly number[]> {
+  const from = earlier(n.t, (was) => PLACES.get(NAMED.get(was) ?? n));
+  const all = new Map<string, number[]>();
+  for (const [name, was] of from?.was ?? []) {
+    const now: number[] = [];
+    let k = 0;
+    for (const c of from?.copied ?? []) {
+      while (k < was.length && (was[k] ?? 0) < c.from) k++;
+      for (; k < was.length && (was[k] ?? 0) < c.to; k++) now.push((was[k] ?? 0) - c.from + c.at);
+    }
+    if (now.length > 0) all.set(name, now);
+  }
+  const fresh = new Set<number[]>();
+  for (const [a, b] of others(from?.copied ?? [], n.name.length, (c) => c.at))
+    for (let i = a; i < b; i++) {
       const own = n.name[i] ?? "";
       if (own === "") continue;
-      const at = all.get(own);
-      if (at === undefined) all.set(own, [i]);
-      else at.push(i);
+      const at = all.get(own) ?? [];
+      all.set(own, at);
+      at.push(i);
+      fresh.add(at);
     }
-    places = all;
-    PLACES.set(n, places);
-  }
-  return places.get(name) ?? NOWHERE;
+  if (from !== null) for (const at of fresh) at.sort((a, b) => a - b);
+  return all;
 }
 
 /** Where the elements with any of these names stand, in the part's order. */

@@ -328,6 +328,8 @@ export interface DocSession {
   readonly session: SessionId;
   readonly turn: TurnId;
   readonly actor: ToolActor;
+  /** The session's documents, each by its id and its file name. */
+  documents(): Promise<readonly { readonly file: FileId; readonly name: string }[]>;
   outline(input: unknown, call: CallId): Promise<OutlineOutput | Refused>;
   read(input: unknown, call: CallId): Promise<ReadOutput | Refused>;
   /** Every story of the draft whole, its tables with their grids, as a folder lays them out: reads with no window. */

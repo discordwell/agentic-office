@@ -351,7 +351,7 @@ export function folderSource(
       ...(marked === undefined ? {} : { marked }),
       ...(protection !== null || holdsFields(blocks) ? { editing: shownEditing(protection) } : {}),
     },
-    forms: formFacts(view.stories.flatMap((s) => s.blocks)),
+    forms: formFacts(view),
     ...(sections === undefined ? {} : { sections }),
     ...(pageCount === null ? {} : { pageCount }),
     ...(bookmarks.length === 0 ? {} : { bookmarks }),

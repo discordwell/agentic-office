@@ -72,9 +72,17 @@ export const firstRead = (pieces: readonly Piece[]): readonly Piece[] => FIRST.g
 /** Whether two paragraphs of drafts of one file have the same markup, as a write copied it from the one to the other. */
 export const isCopy = (a: WPara, b: WPara): boolean => a === b || firstRead(a.pieces) === firstRead(b.pieces);
 
+const FIRST_BLOCK = new WeakMap<WBlock, WBlock>();
+/** Whether two blocks of drafts of one file are one that a write left as it was, whatever its place among the tokens. */
+export const isMoved = (a: WBlock | undefined, b: WBlock | undefined): boolean =>
+  a !== undefined && b !== undefined && (FIRST_BLOCK.get(a) ?? a) === (FIRST_BLOCK.get(b) ?? b);
+
 /** The block `by` tokens further on. */
 export function moved(block: WBlock, by: number): WBlock {
-  return by === 0 ? block : new Mover(by).block(block);
+  if (by === 0) return block;
+  const now = new Mover(by).block(block);
+  FIRST_BLOCK.set(now, FIRST_BLOCK.get(block) ?? block);
+  return now;
 }
 
 class Mover {

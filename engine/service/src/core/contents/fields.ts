@@ -6,7 +6,8 @@
 // file's own has where files were joined. Any other switch builds a list a save does not make (of TC entries), so such
 // a field is left as it is. Words and breaks beside the field in its first or last paragraph, a page break after its end among them, are kept as they are.
 import { allPieces, type Named, type WBlock, type WPara } from "../wml/index.ts";
-import { attr, children, fieldName } from "../wml/index.ts";
+import { keptWith } from "../kept.ts";
+import { attr, children, fieldName, placesAmong } from "../wml/index.ts";
 import { elementRange, textContent, TOKEN } from "../xml/index.ts";
 import { isCaption, seriesIn } from "./captions.ts";
 import { deleted } from "./struck.ts";
@@ -186,7 +187,12 @@ function linesUnder(
 }
 
 /** The TOC fields of a story's top level, outside any pending deletion, each with its paragraphs and entries. */
-export function tocFields(
+export const tocFields = (n: Named, blocks: readonly WBlock[], styleName: (para: WPara) => string): readonly TocField[] =>
+  fieldsBy(blocks, [n], () => tocFieldsIn(n, blocks, styleName));
+/** By the story's blocks, which are read with the styles that `styleName` names. */
+const fieldsBy = keptWith<readonly TocField[]>();
+
+function tocFieldsIn(
   n: Named,
   blocks: readonly WBlock[],
   styleName: (para: WPara) => string,
@@ -194,8 +200,7 @@ export function tocFields(
   const paras = parasOf(blocks, new Map());
   const out: Omit<TocField, "under">[] = [];
   const stack: { begin: number; instr: string; separate: number }[] = [];
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
+  for (const i of placesAmong(n, ["w:instrText", "w:fldChar"])) {
     const top = stack.at(-1);
     if (n.name[i] === "w:instrText" && top !== undefined && top.separate < 0)
       top.instr += textContent(n.t, i);

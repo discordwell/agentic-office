@@ -14,12 +14,12 @@ import {
   placesAmong,
   placesOf,
   textContent,
-  TOKEN,
   wVal,
   type Named,
   type ViewBlock,
   type WDoc,
 } from "../../../core/index.ts";
+import { keptWith } from "../../../core/kept.ts";
 
 const REFS: ReadonlySet<string> = new Set(["REF", "PAGEREF", "NOTEREF"]);
 /** The place Word itself has at the head of every file, which no bookmark marks. */
@@ -222,14 +222,25 @@ export function spansOf(
   rebuilt: ReadonlySet<number>,
 ): FieldSpan[] {
   const body = blocks.filter((b) => b.kind !== "cell");
+  return spansBy(n, [...rebuilt], () => spansIn(n, shown, rebuilt)).map(({ from, to, ...s }) => ({
+    ...s,
+    anchors: body.slice(from, to + 1).map((b) => b.anchor),
+  }));
+}
+interface Span extends Omit<FieldSpan, "anchors"> {
+  readonly from: number;
+  readonly to: number;
+}
+const spansBy = keptWith<readonly Span[]>();
+
+function spansIn(n: Named, shown: readonly ViewBlock[], rebuilt: ReadonlySet<number>): Span[] {
   const own = owners(n, shown);
-  const out: FieldSpan[] = [];
+  const out: Span[] = [];
   let depth = 0;
   let from = -1;
   let begin = -1;
   let instr = "";
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
+  for (const i of placesAmong(n, ["w:instrText", "w:fldChar"])) {
     if (n.name[i] === "w:instrText" && depth === 1) instr += textContent(n.t, i);
     if (n.name[i] !== "w:fldChar") continue;
     const type = attr(n, i, "w", "fldCharType");
@@ -239,7 +250,8 @@ export function spansOf(
     if (from >= 0 && to > from)
       out.push({
         field: fieldName(instr),
-        anchors: body.slice(from, to + 1).map((b) => b.anchor),
+        from,
+        to,
         ...(rebuilt.has(begin) ? { rebuilt: true } : {}),
       });
   }
@@ -254,5 +266,11 @@ export function pointingOf(
   shown: readonly ViewBlock[],
 ): Pointing[] {
   const body = blocks.filter((b) => b.kind !== "cell");
-  return [...fieldFaults(wdoc, n, body, shown), ...blanks(body, lastSection(n))];
+  const found = pointingBy(n, [wdoc], () => {
+    const places = new Map(body.map((b, k) => [b.anchor, k] as const));
+    return [...fieldFaults(wdoc, n, body, shown), ...blanks(body, lastSection(n))].map((p) => ({ p, k: places.get(p.anchor) ?? -1 }));
+  });
+  return found.map(({ p, k }) => ({ ...p, anchor: body[k]?.anchor ?? p.anchor }));
 }
+/** By the document, each with the place of its block, whose name another session may have given anew. */
+const pointingBy = keptWith<readonly { readonly p: Pointing; readonly k: number }[]>();

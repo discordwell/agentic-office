@@ -13,6 +13,7 @@ import {
 } from "@agentic-office/types";
 import { bindAnchors } from "../anchors/bind.ts";
 import { replaceParts } from "../opc/index.ts";
+import { keptWith } from "../kept.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import { acceptRevisions, idFloor, rejectRevisions, RevisionIds } from "../revisions/write/index.ts";
@@ -21,6 +22,7 @@ import {
   attr,
   child,
   fieldName,
+  placesOf,
   type Named,
   type Piece,
   type WPara,
@@ -81,19 +83,18 @@ const markDeleted = (n: Named, p: number): boolean =>
  * By bookmark name, what the bookmark stands for: the body paragraph that holds its start, or the next one; none for
  * one struck with its words and its paragraph.
  */
-export function targets(
-  state: DocState,
-  numbers: ReadonlyMap<number, Counted> = numbersByPara(state),
-): ReadonlyMap<string, Target> {
+export const targets = (state: DocState, numbers?: ReadonlyMap<number, Counted>): ReadonlyMap<string, Target> =>
+  targetsBy(viewOf(state.doc), [numbers], () => targetsIn(state, numbers ?? numbersByPara(state)));
+const targetsBy = keptWith<ReadonlyMap<string, Target>>();
+
+function targetsIn(state: DocState, numbers: ReadonlyMap<number, Counted>): ReadonlyMap<string, Target> {
   const n = viewOf(state.doc).wdoc.stories.find((s) => s.scope === "body")?.named;
   const out = new Map<string, Target>();
   if (n === undefined) return out;
   const moved = movedTo(state);
   const ends = new Map<string, number>();
-  for (let i = 0; i < n.t.count; i++)
-    if (n.name[i] === "w:bookmarkEnd") ends.set(attr(n, i, "w", "id") ?? "", i);
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.name[i] !== "w:bookmarkStart") continue;
+  for (const i of placesOf(n, "w:bookmarkEnd")) ends.set(attr(n, i, "w", "id") ?? "", i);
+  for (const i of placesOf(n, "w:bookmarkStart")) {
     const name = attr(n, i, "w", "name");
     if (name === undefined || out.has(name)) continue;
     const para = paraAt(n, i);

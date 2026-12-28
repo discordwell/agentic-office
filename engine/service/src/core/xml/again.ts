@@ -255,3 +255,13 @@ export function earlier<T>(
   }
   return null;
 }
+
+/** The tokens of a part that were not copied, by where each copied stretch stands in it. */
+export function* others(copied: readonly Copied[], count: number, side: (c: Copied) => number): Generator<readonly [number, number]> {
+  let at = 0;
+  for (const c of copied) {
+    if (side(c) > at) yield [at, side(c)];
+    at = side(c) + c.to - c.from;
+  }
+  if (at < count) yield [at, count];
+}

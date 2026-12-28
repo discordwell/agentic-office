@@ -15,6 +15,7 @@ export {
   levelsOf,
   listLevel,
   ListCounter,
+  type CounterState,
   NO_NUMBERING,
   readNumbering,
   styleLevel,

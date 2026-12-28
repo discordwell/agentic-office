@@ -150,6 +150,9 @@ export function inheritAnchors(
   inDraft: DraftRev,
   parts?: StoryParts,
 ): AnchorMap {
+  // A write that puts in, takes out and moves no block leaves each where it was.
+  const still = [effect.inserted, effect.deleted, effect.copied, effect.made, effect.breaks, effect.comments].every((x) => x === undefined || x.length === 0);
+  if (still && parent.entries.every((e) => follow(e.scope, parts) === e.scope)) return parent;
   const scopes = new Map<StoryScope, AnchorEntry[]>();
   for (const e of parent.entries) {
     const scope = follow(e.scope, parts);

@@ -184,6 +184,11 @@ const BULLETS: Readonly<Record<string, string>> = {
   "": "□",
 };
 
+export interface CounterState {
+  readonly counters: ReadonlyMap<string, readonly (number | null)[]>;
+  readonly started: ReadonlySet<number>;
+}
+
 /** Counts list items in reading order. One per story: a story's numbering never continues another's. */
 export class ListCounter {
   private readonly numbering: Numbering;
@@ -194,6 +199,24 @@ export class ListCounter {
   constructor(numbering: Numbering, sheet: StyleSheet) {
     this.numbering = numbering;
     this.sheet = sheet;
+  }
+
+  /** Its counts as they stand, for a later counter to go on from. */
+  get state(): CounterState {
+    return { counters: new Map([...this.counters].map(([k, c]) => [k, [...c]])), started: new Set(this.started) };
+  }
+  goOn({ counters, started }: CounterState): void {
+    for (const [k, c] of counters) this.counters.set(k, [...c]);
+    for (const id of started) this.started.add(id);
+  }
+  /** Whether it counts on from here as from `was`. */
+  isAt({ counters, started }: CounterState): boolean {
+    return (
+      this.counters.size === counters.size &&
+      this.started.size === started.size &&
+      [...started].every((id) => this.started.has(id)) &&
+      [...counters].every(([k, c]) => this.counters.get(k)?.every((x, i) => x === c[i]) === true)
+    );
   }
 
   private abstractOf(num: NumDef): string {

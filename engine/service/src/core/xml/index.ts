@@ -15,7 +15,7 @@ export {
   tokenText,
   type XmlAttribute,
 } from "./access.ts";
-export { changedIn, earlier, type Copied } from "./again.ts";
+export { changedIn, earlier, others, type Copied } from "./again.ts";
 export {
   decodeUtf8,
   decodeXmlBytes,
