@@ -2,7 +2,7 @@
 // a tight budget never without the reason, an anchor, a displaced operation or the ledger line. Beside them the words a
 // receipt shares: how a write is recorded, and one decision of a review.
 import { TIMEOUTS, type CallRenderer, type ToolName, type Unknown } from "@agentic-office/tools";
-import type { ChangeMode } from "@agentic-office/types";
+import { COMMENT_OPS, type ChangeMode } from "@agentic-office/types";
 import type { AskedChange, Refused } from "../receipt.ts";
 import type { ReviewDecision } from "../ops.ts";
 import type { PdfViewSwitches } from "../pdf/projection.ts";
@@ -12,13 +12,6 @@ import { FB_VIEW } from "../pdf-view/words.ts";
 import { changedSinceLines, KIND_WORDS, turnLine } from "../view/lines.ts";
 import { namedReasonLines } from "./reason.ts";
 import { drop, fit, keep, type Line } from "./text.ts";
-
-const COMMENT_OPS: ReadonlySet<AskedChange["kind"]> = new Set([
-  "add_comment",
-  "reply_comment",
-  "resolve_comment",
-  "delete_comment",
-]);
 
 /**
  * How a write's changes reached the document, on both layouts: comments are written; a review, which Word does not

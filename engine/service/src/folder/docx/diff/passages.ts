@@ -126,18 +126,24 @@ export function markPassages(
   if (document === null) return files;
   const own = primary(document);
   const entries = [...view.entries.values()].filter((e) => e.group === "body").map((e) => e.line);
-  const held = new Set(entries.flatMap((l) => (l.kind === "block" ? [tokensMatchText(l.text)] : [])));
+  let words: ReadonlySet<string> | null = null;
+  const held = (text: string): boolean => {
+    words ??= new Set(entries.flatMap((l) => (l.kind === "block" ? [tokensMatchText(l.text)] : [])));
+    return words.has(text);
+  };
   const lineWas = (l: FolderLine): FolderLine | undefined =>
     l.kind === "attach" || l.anchor === "new" ? undefined : view.entries.get(l.anchor)?.line;
   const linePiece = (l: Extract<FolderLine, { readonly kind: "block" }>): Piece => {
     const was = lineWas(l);
+    if (was?.kind === "block" && was.text === l.text) return { at: l.at, k: null, text: "", fresh: false };
     const text = tokensMatchText(l.text);
-    const typed = l.anchor === "new" ? !held.has(text) : others(was?.kind === "block" ? tokensMatchText(was.text) : null, text);
+    const typed = l.anchor === "new" ? !held(text) : others(was?.kind === "block" ? tokensMatchText(was.text) : null, text);
     const says = l.meta.some(isLangWord) || languageAt(l.text).length > 0;
     return { at: l.at, k: null, text: prose(l.text), fresh: typed && !says };
   };
   const cellPieces = (l: Row): Piece[] => {
     const was = lineWas(l);
+    if (was?.kind === "row" && was.cells === l.cells) return l.cells.map((_, k) => ({ at: l.at, k, text: "", fresh: false }));
     return l.cells.map((cell, k): Piece => {
       const before = was?.kind === "row" ? joined(was.cells[k] ?? []) : null;
       const fresh = others(before, joined(cell)) && cell.every((p) => languageAt(p).length === 0);
@@ -150,7 +156,9 @@ export function markPassages(
     let blocks: Piece[] = [];
     let rows: Piece[][] = [];
     const close = (): void => {
-      found.push(...passagesIn(blocks, own), ...passagesOf(rows, own));
+      // A passage is of new words alone.
+      if (blocks.some((p) => p.fresh)) found.push(...passagesIn(blocks, own));
+      if (rows.some((r) => r.some((p) => p.fresh))) found.push(...passagesOf(rows, own));
       [blocks, rows] = [[], []];
     };
     for (const l of lines) {

@@ -182,8 +182,8 @@ test("comments that theirs put in, took out, wrote anew or moved come over, and 
   const r = await joined({ base: from, theirs, now });
   const said = [...partOf(r.file, "/word/comments.xml").matchAll(/<w:t[^>]*>([^<]*)</gu)].map((m) => m[1]);
   expect(said.sort()).toEqual(["At nine?", "In July.", "In the yard."]);
-  expect(r.changes.map((c) => [c.kind, c.was, c.now])).toEqual([["comment", "By hand.", null], ["comment", "In June.", "In July."], ["comment", null, "At nine?"]]);
-  expect(brief(r.differs)).toEqual([["comment", null, "In the yard."]]);
+  expect(r.changes.map((c) => [c.kind, c.was, c.now])).toEqual([["uncommented", "By hand.", null], ["reworded", "In June.", "In July."], ["commented", null, "At nine?"]]);
+  expect(brief(r.differs)).toEqual([["commented", null, "In the yard."]]);
   const ids = [...partOf(r.file).matchAll(/<w:commentReference w:id="(\d+)"/gu)].map((m) => m[1]);
   expect(new Set(ids).size).toBe(3);
   const only = await joined({ base: from, theirs, now }, { only: [r.changes[2]?.id ?? ""] });

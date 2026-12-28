@@ -225,14 +225,78 @@ for (const c of done.changes) console.log(c.kind, c.now, c.followed ? "(follows)
 
 `read` gives the file's lines and what is known of it: whether it tracks changes, how it is locked, whether it is signed,
 its language and its sections. A line has a name for `change`, Word's own paragraph id where the file has one, its text
-as `ao open` writes it, and the changes pending in it. The names hold for the bytes read: after a change, read the new
-file.
+as `ao open` writes it, and the changes pending in it. `partName` and `at` say where it stands in the file's XML: `at` is
+the number of its paragraph among all `w:p` elements of that part, from 0. A change has them too, and `oldAt`, its place
+in the file given. The names hold for the bytes read: after a change, read the new file.
 
-An edit is one of `{ line, text }`, `{ after: line, text }`, `{ remove: line }`, `{ accept: id }` and `{ reject: id }`;
-the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
+An edit of the text is one of `{ line, text }`, `{ after: line, text }`, `{ find, text }`, `{ remove: line }`,
+`{ accept: id }` and `{ reject: id }`; the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
 revisions in the file, and which edit asked for it. The last one above follows from the others: the clause it names has
 the number 4 now. Word tracks no change of a link's address, a tick or an alt text: a note, `not_tracked`, says where a
 `reject` leaves one as it was written.
+
+`{ find, text }` changes words by themselves, with no line to name and nothing of the rest to give again:
+
+```js
+await change(file, [{ find: "booked a day before", text: "booked two days before" }], { author: "Ann Teal" });
+```
+
+The words must stand in one place of the file, or of the `part` the edit names. They are found through bold and links, by
+what a field shows, and with straight quotes for curly ones. The new words look as those they replace. Where the words
+stand in several places the call is refused with the code `words_in_places`: `lines` has the lines, and the sentence
+names longer words that stand in one. Where they stand in none the code is `words_not_found`, and `lines` has the nearest.
+
+A line has its comments too: who wrote each and when, its words, the words of the line it stands on, whether it is
+settled, and its answers in order. They have ids of their own, which hold in the file given back as well.
+
+```js
+const [line] = found.lines;
+await change(
+  file,
+  [
+    { comment: line.line, on: "a day", text: "Is a day enough?" }, // without `on`, on the whole line, or a row's first cell
+    { answer: "cmt:3", text: "It is, in winter." },
+    { settle: "cmt:3" }, // and { reopen: "cmt:3" }
+    { reword: "cmt:7", text: "Two days, please." }, // a comment or an answer of the call's own author
+    { remove: "cmt:8" }, // with its answers, or an answer alone
+  ],
+  { author: "Ann Teal" },
+);
+```
+
+Where the line holds the words of `on` more than once, `nth` says which are meant, from 1. The other edits of a call are
+made first, so `on` names the words as they leave them. Word tracks no change of a comment. An edit of a line leaves its
+comments on the words they stood on; a comment that goes with its line is in `changes` as `uncommented`, with `followed`.
+
+The fields of a form stand on the lines too, content controls and older form fields alike, those in a cell, a head, a
+note or a text box as well. A field has the name its maker gave it, its kind (`words`, `choice`, `tick`, `date`, `number`
+or `picture`), what it holds, or the hint it shows while nobody has filled it in, the choices of a list, and whether it is
+`open` to a value.
+
+```js
+const fields = found.lines.flatMap((line) => line.fields);
+const id = (name) => fields.find((field) => field.name === name).id;
+await change(
+  file,
+  [
+    { field: id("Tenant"), value: "Tove Berg" }, // "" empties it, and it shows its hint again
+    { field: id("Berth"), value: "South" }, // one of its `choices`
+    { field: id("Start"), value: "2027-05-03" }, // written in the field's own `pattern`: "3 May 2027"
+    { field: id("Rent"), value: 1234.5 }, // "1.234,50" where its pattern is #.##0,00
+    { field: id("Power"), value: true },
+  ],
+  { author: "Ann Teal" },
+);
+```
+
+A value that the field does not take is refused with what it takes. Its line's text is changed with it, and that is the
+change the answer tells. Word tracks no tick and no choice of an older list: a note, `not_tracked`, says so.
+
+A field can be `tied` to data the file keeps beside its text: its own title or company, or an element of an XML part that
+another program wrote. Word goes by that data as it opens the file. So `read` gives what the data holds as the field's
+value, and in `shows` the words the text has still where they differ. A new value goes into the data and into every field
+tied to the same place, in the text, the heads and the notes; the lines of those others are changes with `followed`, and a
+rejection takes the data back too.
 
 The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
 which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a
@@ -241,20 +305,19 @@ line. A straight quote is written as the document has its own.
 
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
-beside its edits, such as keeping a caption on the page of its table. A file that is no Word document answers with the
-code `format_not_served`.
+beside its edits, such as keeping a caption on the page of its table. A file of another kind answers with the code
+`format_not_served`.
 
 ##### Workbooks
-
-The types below stand. Until a version serves them, a workbook is answered with the code `format_not_served`.
 
 `read` gives the lines of each sheet as `ao open` writes them, for an agent, and the same cells as data, for a program:
 
 ```js
+const file = await readFile("hires.xlsx");
 const found = await read(file, { part: "Hires" }); // or "Hires!A1:D20"; with none, the whole workbook
 if (!found.ok || found.format !== "workbook") throw new Error("no workbook");
 
-found.lines[2]; // { line: "Hires!3:3", part: "cells", text: "3 | Gig 4 | 2027-04-04 | 3 | 27 | →", sheet: "Hires", cells: "A3:E3" }
+found.lines.find((l) => l.line === "Hires!3:3").text; // "3 | Gig 4 | 2027-04-04 | 3 | 27 | → 81"
 found.cells.find((c) => c.cell === "B3"); // { sheet: "Hires", cell: "B3", value: { date: "2027-04-04" }, shown: "4 Apr", formula: null, comments: [] }
 found.lists[0].headings.map((h) => h.text); // ["Boat", "Day", "Hours", "Fee", "Total"]
 ```
@@ -266,26 +329,41 @@ with a Word file, and by address, with values:
 const done = await change(
   file,
   [
-    { line: "Hires!3:3", text: "3 | Gig 4 | 2027-04-04 | 5 | 27 | →" },
+    { line: "Hires!3:3", text: "3 | Gig 4 | 2027-04-04 | 5 | 27 | → 81" },
     { cell: "Hires!D2", value: 30 },
     { rows: [{ Boat: "Gig 7", Day: { date: "2027-04-08" }, Hours: 2, Fee: 27 }], into: "Hires" },
   ],
   { author: "Ann Teal" },
 );
-if (!done.ok || done.format !== "workbook") throw new Error("not written");
+if (!done.ok) throw new Error(done.refused[0].said);
 
-for (const c of done.changes) console.log(c.kind, c.was, "→", c.now, c.followed ? "(follows)" : "");
-// text D2: 27 → D2: 30
-// text E2: =C2*D2 → 54 → E2: =C2*D2 → 60 (follows)
-// …
+await writeFile("hires.xlsx", done.file);
+for (const c of done.changes) console.log(c.kind, `${c.was} ⇒ ${c.now}`, c.followed ? "(follows)" : "");
+// text D2: 27 ⇒ D2: 30
+// text E2: =C2*D2 → 54 ⇒ E2: =C2*D2 → 60 (follows)
+// text C3: 3 ⇒ C3: 5
+// text E3: =C3*D3 → 81 ⇒ E3: =C3*D3 → 135 (follows)
+// added null ⇒ 5 | Gig 7 | 2027-04-08 | 2 | 27 | → 54
+// text E6: =SUM(E2:E4) → 153.5 ⇒ E7: =SUM(E2:E5) → 267.5 (follows)
 ```
 
-Every formula is worked out again. The answer lists each cell whose value is another one now, also where only a formula
-changed it, and each formula left with no value, with the reason. `held` and `holds` are its data before and after.
+| Edit | What it does |
+| ---- | ------------ |
+| `{ line, text }`, `{ after, text }`, `{ remove }` | As in a Word file. `remove` takes any address too: cells are emptied, `"Hires!5:7"` and `"Hires!C:C"` go whole, `"Hires"` is the sheet. |
+| `{ into, text, part }` | Lines put into a sheet wherever their addresses say: `"B9: 12"`, `"insert 2 rows after 14"`, `"sort by Fee, largest first"`; with `part: "looks"`, `"rules"` or `"charts"`, lines of those. |
+| `{ cell, value }`, `{ cell, formula }`, `{ cell, comment }` | One cell. A string is words, whatever they look like; a day is `{ date: "2027-04-08" }`; `null` empties. |
+| `{ cells, values }`, `{ cells, formula }` | A range: an array for each row, or one formula filled over it as Excel fills it. |
+| `{ rows, into }`, `{ rows, after }` | New rows by the list's headings, or in the order of its columns, at the end of a list or under one row. Formula columns fill themselves, and totals, tables and names take the rows in. |
+| `{ addSheet, after, copyOf, empty }`, `{ renameSheet, to }` | A new sheet, or a copy of one. |
+
+Every formula that reads a changed cell is worked out again. The answer lists each cell whose value is another one now,
+also where only a formula changed it, each row, column and sheet put in or taken out, and each look, rule, chart and
+name that changed. `held` and `holds` are the cells' data before and after. A formula left with no value has the reason
+in `empty`; Excel works it out as it opens the file. A width set by hand stays as it is.
 
 ##### Decks
 
-The types below stand. Until a version serves them, a deck is answered with the code `format_not_served`.
+Comments are not served yet: `read` gives none, and `change` refuses an edit of one.
 
 ```js
 const file = await readFile("club.pptx");
@@ -322,7 +400,7 @@ await writeFile("club.pptx", done.file);
 A line of a deck stands on a slide (`slide`, from 1; `slideId`, the file's own id of it) or in its notes, and in a shape
 (`shape`, the file's id of it). `{ slide: 3 }` reads one slide's lines alone. In a line's text the places are in inches,
 as `ao open` writes them; `box` gives them in points, `[x, y, width, height]` from the slide's top left corner, and
-`{ line, box }` sets them.
+`{ line, box }` sets them. `words` are a line's words as they are read, with no marks and no bullet.
 
 Lines are edited as in a Word file. Where a program has data and no line, it gives that: `{ line, words }`,
 `{ cell, value }`, a chart's figures, a picture's bytes, a slide like another one with `edits` that name the lines of the
@@ -332,7 +410,9 @@ With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or 
 
 ##### PDFs
 
-The types below stand. Until a version serves them, a PDF is answered with the code `format_not_served`.
+`read` serves PDFs, and `change` serves the fields of their forms and what lies on their pages: marks, and words, ticks and
+pictures put at a place. The edits of whole pages, of printed words and of what is blacked out are the shape of what it
+will take: until a version serves one, it is refused with the code `not_served`.
 
 ```js
 const file = await readFile("mooring.pdf");
@@ -340,24 +420,33 @@ const pdf = await read(file);
 if (!pdf.ok || pdf.format !== "pdf") throw new Error("no PDF");
 
 const of = (part) => pdf.lines.filter((l) => l.part === part);
-of("pages")[0]; // { line: "g4xrar", page: 1, width: 595, height: 842, turn: 0, holds: "words", … }
-of("words")[0]; // { line: "b66hmv", page: 1, box: [72, 64, 210, 18], text: "# Mooring licence", … }
-of("fields")[0]; // { field: "boat.name", kind: "text", label: "Boat", value: null, required: true, fixed: null, … }
-of("marks")[0]; // { line: "k2wd9f", kind: "highlight", on: "two days", words: "Three?", author: "Karl Wren", … }
+of("words")[0]; // { line: "p1x72y65", page: 1, box: [72, 65.5, 148, 18.8], text: "# Mooring licence", … }
+of("fields")[0]; // { line: "f8", field: "boat.name", kind: "text", label: "Boat", value: null, required: true, fixed: null, … }
+of("marks")[0]; // { line: "m12", kind: "highlight", on: "two days", words: "Three?", author: "Karl Wren", … }
+of("pages")[0]; // { line: "p1", page: 1, width: 595, height: 842, turn: 0, holds: "words", … }
 pdf.facts.signatures; // [{ by: "Berth office", intact: true, addedSince: false, … }]
 pdf.facts.may; // { fill: true, mark: true, words: false, pages: false }
 ```
 
 Every line has a `page`, from 1, and a `box`, `[x, y, width, height]` in points from the top left corner of the page as a
-viewer shows it, so a click on a drawn page needs only its scale. `read(file, { page: 3 })` gives the lines of one page.
+viewer shows it, so a click on a drawn page needs only its scale. `read(file, { page: 3 })` reads one page and no other,
+which takes a small part of the time that a long file does. `facts` has the links, the headings, the attached files and
+who signed it. A file that asks for a password is refused as `encrypted`.
 
 A field is filled by its name. A choice takes its value or the word it shows, a checkbox `true` or `false`, and `null`
-empties a field:
+empties a field. A number is written with the marks that the field itself writes, and a text is read as a person types it:
 
 ```js
 const author = "Ann Teal";
-await change(file, [{ field: "boat.name", value: "Heron" }, { field: "insured", value: true }], { author });
+const filled = await change(file, [{ field: "boat.name", value: "Heron" }, { field: "insured", value: true }], { author });
+for (const c of filled.changes) console.log(c.field, c.now, c.followed ? "(follows)" : "");
+// boat.name Boat [required]: Heron
+// insured Insured: checked
 ```
+
+Each field is drawn as every viewer shows it, in the form's own typeface, or in one that comes with ao where that lacks a
+letter. A sum that the form works out by itself follows; one that only a script knows is named in a note,
+`not_worked_out`, as no script is run.
 
 A mark lies on the page and can be moved, changed and taken off again: a note, a highlight, a stamp, and also words, a
 tick or a picture put where a person clicked. The page's own size and typeface are taken where none is given:
@@ -378,7 +467,9 @@ await change(
 );
 ```
 
-`{ back: line, from: earlier }` puts a mark back as another state of the file has it.
+A mark's `box` is its place and its size: a picture is drawn as wide and as high as it, and words go on to the next line
+in a narrower one. `{ back: line, from: earlier }` puts a mark back as another state of the file has it: one that was taken off, moved
+or worded otherwise since.
 
 `pages` is the list of all pages the file has from then on. A page that is not in it goes:
 
@@ -403,7 +494,7 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 
 #### What changed between two files, and two versions made into one
 
-`compare` and `join` take Word files.
+`compare` and `join` take Word files and workbooks. For decks the types stand, to write against, and the calls come next.
 
 ```js
 import { compare, join } from "agentic-office/calls";
@@ -441,6 +532,148 @@ of some things, as a link, a comment, a style or the paper, and a note, `not_tra
 `only` takes single changes. A footnote goes with its mark; a change that cannot be alone, as a row of a table that came
 whole, does nothing, and a note, `not_alone`, says which to name with it. `differs` says what a program that shows
 `theirs` has to change to show the file given back.
+
+A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
+the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`.
+
+##### Workbooks compared and joined
+
+Rows and columns are told by what stands in them, not by their numbers. Here a person sorted a list by its fees, put a
+row in and corrected a fee:
+
+```js
+const seen = await compare(base, theirs); // both hold the list "Hires"
+if (!seen.ok) throw new Error(seen.refused[0].said);
+
+for (const c of seen.changes) console.log(c.kind, c.oldLine, c.line, c.now, c.followed ? "(follows)" : "");
+// moved Hires!2:4 Hires!2:5 sort rows 2 to 5 by D descending
+// added null Hires!3:3 3 | Gig 7 | 8 Apr | 2 | 28 | → 56
+// text Hires!D2 Hires!D5 D5: 24
+// text Hires!E2 Hires!E5 E5: =C5*D5 → 72 (follows)
+
+seen.moved[0]; // { sheet: "Hires", axis: "rows", from: 2, count: 1, to: 5 }
+```
+
+A sorted list is one change. A cell that only stands elsewhere since rows went in above it is none. `followed` is on a
+cell whose formula is the one it was, with another value, and on a sum that got longer with its list. `moved` is for a
+program that keeps places in a workbook, as notes beside it: it says where each row, column and sheet of the older file
+is in the newer one, with `to: null` for one that is gone.
+
+What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
+last digit. `notes` tells what such a program did all over the file: `values_gone` or `values_new`, where one of the two
+files holds no formula's value, and `worked_out_elsewise`, where results differ though nothing they read does.
+
+`join` puts what `theirs` did to `base` onto `now`, by rows and columns too. A script had written the hours of "Gig 4"
+meanwhile; its row went to the end of the sorted list, and the hours stand there:
+
+```js
+const both = await join({ base, theirs, now }, { author: "Ann Teal" });
+if (!both.ok) throw new Error(both.refused[0].said);
+
+both.changes; // what came over: the same four as above
+both.differs.map((c) => c.now); // ["C6: 5", "E6: =C6*D6 → 105"]: what who has `theirs` open must still take in
+```
+
+Rows that both sides wrote under one list both stand, and its sum has both. Formulas go with their rows. One that reads
+changes of both sides is worked out again; any other keeps the value that its side had. The same cell changed on both
+sides stands as `prefer` says, and `clashes` has its three texts. A change that the file cannot take, as one inside a
+PivotTable, is left out and told by a note, `not_brought`.
+
+Both calls look at values, formulas, rows, columns and sheets. Looks, widths, merged cells, rules, tables, names, charts
+and comments of `theirs` come next; until then `join` leaves those of `now` as they are, and `compare` does not name them.
+
+##### Decks compared and joined
+
+A deck is compared and joined slide by slide and box by box. Each change says where it stands in both files, and a line
+with other words in another place is two changes, so that each can be taken back by itself:
+
+```js
+// `theirs` is the deck as a person's program saved it whole; meanwhile a script changed slides 3 and 7 of `base`.
+const seen = await compare(base, theirs);
+for (const c of seen.changes) console.log(c.kind, c.slide, c.what ?? `${c.was} → ${c.now}`);
+// text 3 • Fees rise by 3% → • Fees rise by 4%
+// place 5 x 0.50 y 2.00 → x 1.50 y 2.00
+// moved 6 slide 9 → slide 6
+
+const one = await join({ base, theirs, now }, { author: "Ann Teal" });
+one.changes.length; // 3
+one.clashes; // [], where the script changed other words
+one.differs.map((c) => c.slide); // [3, 7], the slides the person's program has to show anew
+```
+
+What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
+figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.
+
+#### New files, and what a file still holds
+
+`make` gives a new file out of what others hold. `as` says what is made. A template and values give a filled Word file:
+
+```js
+import { check, make } from "agentic-office/calls";
+
+const made = await make({
+  as: "word",
+  fill: await readFile("hire.docx"),
+  values: {
+    Client: "Ann Teal",
+    Day: { date: "2027-04-03" },
+    Boats: [{ Boat: "Heron", Fee: 40 }, { Boat: "Gig 4", Fee: 27.5 }],
+  },
+});
+if (!made.ok) throw new Error(made.refused[0].said);
+
+made.filled; // [{ name: "Client", place: "typed", mark: "[Client]", count: 3, shows: "Ann Teal" }, …]
+made.open; // [{ name: "Berth", place: "merge", mark: "«Berth»", count: 1 }]
+```
+
+A place is a content control or an older form field, by its title or tag, a merge field, or a mark typed as words:
+`[Client]`, `«Client»`, `<<Client>>`, `{{Client}}`, `{Client}`. Every place of a name gets the value in its own look. A
+list repeats the table row, the paragraph or the repeating section that holds the names of its columns. A day and a number
+take the place's own pattern, else the form of the document's language. A value that a place does not take, as a word
+that is no choice of its list, refuses the call and says which.
+
+Word files are joined in an order, and a new one is made in the look of another:
+
+```js
+const bundle = await make({
+  as: "word",
+  parts: [
+    { file: await readFile("rules.docx"), name: "Rules" },
+    { file: await readFile("fees.docx"), name: "Fees", title: false, newPage: false },
+  ],
+  like: await readFile("house.docx"), // each looks as it did where this is left out
+  heads: "one", // the page heads of `like`; "own": each part's own
+  pageNumbers: "through",
+});
+bundle.parts[1]; // { name: "Fees", from: "b66hmv", to: "k2wd9f", title: "Fees 2027" }
+
+await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nThe slip is shut on Monday." });
+```
+
+`title: false` leaves the title line of a part behind, and `newPage: false` lets it go on where the part before it ends,
+under that one's heads. What does not come along, as macros or a protection, stands in `notes`. A new file has the styles,
+paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its language.
+
+The types of the kinds below stand. Until a version serves them, `make` answers with the code `not_served`:
+
+| Asked | Given |
+| ----- | ----- |
+| `{ as: "copy", of, changes: "accept" }` | A copy to send: no tracked changes, comments, hidden words, names of authors or earlier paths |
+| `{ as: "pdf", papers: [{ file, name, pages }, …], contents: { title }, numbers: { first: "1" } }` | One PDF of others' pages, with a linked list in front and page numbers |
+| `{ as: "workbook", sheets: [{ name, columns, rows }] }` | A workbook of rows with values of their kinds |
+| `{ as: "deck", like, text }` | A new deck in the look of another |
+| `{ as: "word", from, convert }` | A file of today's kind from a `.doc`, `.odt`, `.xls` and so on, by a program of yours, with what differs |
+
+`check` comes after them. It says what a file holds beside what its reader sees, as data and without advice:
+
+```js
+const seen = await check(made.file);
+for (const h of seen.holds) console.log(h.kind, h.said);
+// open_place "Berth", a merge field, is not filled in.
+// name The file names Karl Wren as its author.
+```
+
+With `against`, the file as it was, `found` also says what a change since lost or broke, as `ao check` does.
 
 ### What else it uses
 
@@ -490,7 +723,7 @@ package alone, into `<out>/agentic-office-<version>.tgz`.
 | `kernel/`         | The small shared parts the engine is built on: ids, the tool contract, the worker host, hashing.                             |
 | `engine/`         | The four format engines, the session, the save and the folder mapping, as a library.                                         |
 | `host/`           | The file on disk as the engine's version door, and the side store beside the file.                                           |
-| `calls/`          | `read`, `change`, `compare` and `join`: files as bytes in, lines, changes or a file out, for a program.                       |
+| `calls/`          | `read`, `change`, `compare`, `join`, `make`, `check`: bytes in, lines, changes or a file out, for a program.                    |
 | `cli/`            | `ao` itself, and its build into one executable.                                                                              |
 | `plugin/`         | The Claude Code plugin: its manifest, its hooks, and `skills/office/`, the skill with the launcher and its table.            |
 | `bench/`          | The generators that make the decks and workbooks `ao`'s tests run on, and the task files those tests open.                   |

@@ -78,7 +78,7 @@ function chosen(B: Layout, T: Layout, pairs: Pairs, did: Difference, back: Diffe
   const [inB, inT] = [B, T].map((l) => new Map(l.lines.map((x) => [x.line as string, x] as const))) as [Map<string, Laid>, Map<string, Laid>];
   const take = (c: WordChange, atB: string | null, atT: string | null): void => {
     changes.push(c);
-    if (c.kind === "comment") return;
+    if (c.comment !== undefined) return;
     const name = c.kind === "style" ? /^(.*?): /u.exec(c.now ?? "")?.[1] : undefined;
     if (name !== undefined) styles.add(name);
     if (c.kind === "pages" && c.line === null) pages = true;

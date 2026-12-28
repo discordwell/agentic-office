@@ -3,8 +3,9 @@
 // `change` gave back the list is the one `change` gave, but for which edit asked for what.
 import { DEFAULTS, keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, type Turn } from "@agentic-office/service/core";
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
+import { commentChanges, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
-import type { Laid, Layout } from "../layout.ts";
+import { placed, type Laid, type Layout } from "../layout.ts";
 import { newRevisions } from "../revisions.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, WordChange, WordCompared } from "../types.ts";
@@ -169,18 +170,16 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs, known:
   };
   const decide = deciderOf(before, nowOf, after, kept.gone.size === 0 ? [] : after.lines.filter((l) => !was.has(l)), looksSame);
   const news = new Set(after.lines);
+  const isSame = (x: Laid, y: Laid): boolean => units.get(x)?.words === units.get(y)?.words;
+  const comments = commentChanges(before, after, { nowOf: all.nowOf, ids: commentPairs(before, after, all.nowOf), isSame });
   const built = new Set<SaidChange>();
   const changes = orderOf(before, after, nowOf).flatMap((l): SaidChange[] => {
     const isGone = !news.has(l);
     const old = isGone ? l : was.get(l);
-    if (!isGone && old !== undefined && old.pending.length === 0 && !turns.has(l) && !revisions.has(l) && units.get(old)?.words === units.get(l)?.words) return [];
+    if (!isGone && old !== undefined && old.pending.length === 0 && !comments.has(l) && !turns.has(l) && !revisions.has(l) && units.get(old)?.words === units.get(l)?.words) return [];
     const now = isGone ? null : l;
     const place = {
-      part: l.part,
-      line: l.line,
-      para: l.para,
-      oldLine: old?.line ?? null,
-      oldPara: old?.para ?? null,
+      ...placed(l, old),
       ...(old === undefined ? { after: lineBefore(after, l) } : {}),
       was: old?.text ?? null,
       now: now?.text ?? null,
@@ -188,23 +187,23 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs, known:
     const decisions = (old?.pending ?? []).flatMap((pending): Decision[] =>
       old !== undefined && pending.id.split("+").every((id) => kept.gone.has(id)) ? [{ pending, kind: decide(old, pending) }] : [],
     );
-    const decided = decisions.map((d) => ({ kind: d.kind, ...place, revisions: d.pending.id.split("+").map(Number) }));
+    const decided = decisions.map((d): SaidChange => ({ kind: d.kind, ...place, revisions: d.pending.id.split("+").map(Number) }));
     const own = ownKind(old, now, pairs, decisions, revisions.has(l), turns.get(l) ?? [], program !== null);
+    decided.push(...(comments.get(l) ?? []));
     if (own === null) return decided;
     const change: SaidChange = { kind: own.kind, ...place, ...(own.what === undefined ? {} : { what: own.what }), revisions: revisions.get(l) ?? [] };
     if (program !== null && (rebuilt(units.get(l)) || (old !== undefined && rebuilt(units.get(old))))) built.add(change);
     return [change, ...decided];
   });
   const own = new Map([...styles].map(([name, some]) => [name, program === null ? some : some.filter(byHand)] as const));
-  const beside = changesBeside(before, after, all, own);
+  const beside = changesBeside(before, after, own);
   // What a program builds anew from the rest is nobody's change, if it wrote the whole file.
   const told = toldMoves(built.size === 0 ? changes : changes.filter((c) => !built.has(c)), all);
   const numbers = numbersBetween(before, after, all, told);
   const restarted = [...numbers.turned].flatMap(([l, what]): SaidChange[] => {
     const old = was.get(l);
     if (old === undefined || told.some((c) => c.line === l.line)) return [];
-    const { part, line, para, text } = l;
-    return [{ kind: "format", part, line, para, oldLine: old.line, oldPara: old.para, was: old.text, now: text, what, revisions: [] }];
+    return [{ kind: "format", ...placed(l, old), was: old.text, now: l.text, what, revisions: [] }];
   });
   const contents: Note | null =
     program === null || built.size === 0 ? null : { code: "contents_anew", line: null, said: `${program} wrote the table of contents or an index its own way: what its lines have otherwise is not among the changes.` };

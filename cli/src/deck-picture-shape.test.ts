@@ -11,7 +11,7 @@ import {
 } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { afterEach, describe, expect, it } from "vitest";
-import { jpegMeans } from "./deck/jpeg.ts";
+import { jpegMeans } from "@agentic-office/deck/jpeg";
 import { ao, edit, pieceAdded, reread, slidePath } from "./testing/deck-folder.ts";
 import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";

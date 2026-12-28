@@ -2,7 +2,7 @@
 // slide, its words left as they were, a slide's entry in a custom show, an animation of a piece that stays. A slide's
 // place in its section goes with the slide, and an animation with its piece, so neither is named.
 import type { DeckApplied } from "@agentic-office/contracts";
-import type { Layout } from "./folder.ts";
+import type { Layout } from "@agentic-office/deck/folder";
 
 const IN_SECTION = /^slide \d+'s place in section /u;
 

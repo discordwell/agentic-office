@@ -12,6 +12,7 @@ import {
   type LanguageSlot,
   type StyleSheet,
 } from "../../../core/index.ts";
+import { keptBy } from "../../../core/kept.ts";
 import type { Fonts } from "./line-fonts.ts";
 import { alignOf, type SpacingLook } from "./look-words.ts";
 
@@ -38,6 +39,12 @@ export function lookOf(
   id: string | null,
   scripts: readonly Script[] = ["latin"],
 ): StyleLook {
+  return looksOf(sheet, `${id ?? ""}\n${scripts.join()}`, () => lookAnew(sheet, id, scripts));
+}
+const looksOf = keptBy<StyleLook>();
+const facesBy = keptBy<RunLook>();
+
+function lookAnew(sheet: StyleSheet, id: string | null, scripts: readonly Script[]): StyleLook {
   const props = effectiveProps(sheet, id, null, {});
   const size = props.sz === undefined ? NaN : Number(props.sz) / 2;
   const para = styleParaProps(sheet, id);
@@ -75,6 +82,10 @@ export function styleFace(
   id: string | null,
   scripts: readonly Script[] = ["latin"],
 ): RunLook {
+  return facesBy(sheet, `${id ?? ""}\n${scripts.join()}`, () => faceAnew(sheet, id, scripts));
+}
+
+function faceAnew(sheet: StyleSheet, id: string | null, scripts: readonly Script[]): RunLook {
   const look = lookOf(sheet, id);
   const props = effectiveProps(sheet, id, null, {});
   const { lang } = props;

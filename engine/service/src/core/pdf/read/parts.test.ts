@@ -93,7 +93,7 @@ describe("notes, the outline, attachments, scripts and kept objects", () => {
     const m = await modelOf(bytes, [{ runs }]);
     expect(m.outline.map((o) => [o.title, o.target])).toEqual([
       ["Notice", { page: "o3", top: 92 }],
-      ["Map", { action: "uri" }],
+      ["Map", { url: "https://example.org" }],
     ]);
     expect(m.destinations).toBe(1);
     expect(m.attachments).toEqual([

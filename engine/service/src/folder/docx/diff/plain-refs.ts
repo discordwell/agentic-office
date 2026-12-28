@@ -4,7 +4,7 @@
 // and the clause that has the number once the save is written is one that had it before, or none had (SetRef.was).
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderBase } from "@agentic-office/contracts/folder";
-import { refShown } from "@agentic-office/contracts/marks";
+import { refShown, TOKENS } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import { wordDiff } from "../../../core/ops/diff.ts";
 import { anotherBefore, ELSEWHERE, ITEMS, JOINED, NO_UNIT, NUMBER, OF_ANOTHER, PARTS, typedNumber } from "./pointer-words.ts";
@@ -32,7 +32,7 @@ interface PlainRef {
 const single = (word: string): boolean => ["s", "n", "en", "e", "es"].some((end) => WORD.test(`${word}${end}`));
 
 function phrasesIn(text: string): PlainRef[] {
-  const plain = text.replace(/⟦[^⟦⟧]*⟧/gu, (t) => "\uFFFC".repeat(t.length));
+  const plain = text.replace(TOKENS, (t) => "\uFFFC".repeat(t.length));
   return [...plain.matchAll(PHRASE)].flatMap((m): PlainRef[] => {
     const [before, after] = [plain.slice(0, m.index), plain.slice(m.index + m[0].length)];
     if (ELSEWHERE.test(after) || OF_ANOTHER.test(after) || anotherBefore(before, m[0]) !== null) return [];

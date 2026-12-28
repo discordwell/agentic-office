@@ -11,6 +11,7 @@ import type {
   SetControl,
   SetBox,
   SetEquation,
+  SetField,
   SetRef,
   SetCustomXml,
   SetLink,
@@ -27,6 +28,7 @@ import { resolveFill, type FillPlan } from "./fill.ts";
 import { resolveFillPlace } from "./fill-place.ts";
 import { resolveRef, type RefPlan } from "./reference.ts";
 import { resolveRefWords } from "./reference-words.ts";
+import { resolveField, type FieldPlan } from "../fields/resolve.ts";
 import { resolveNote, type NotePlan } from "./note.ts";
 import { resolveProperties, type PropertiesPlan } from "./properties.ts";
 import { resolveWrap, type WrapPlan } from "./wrap.ts";
@@ -34,6 +36,7 @@ import { resolveWrap, type WrapPlan } from "./wrap.ts";
 export type ConstructOp =
   | FillSlot
   | FillPlace
+  | SetField
   | InsertNote
   | SetLink
   | SetControl
@@ -47,6 +50,7 @@ export type ConstructOp =
   | SetProperties;
 export type ConstructPlan =
   | FillPlan
+  | FieldPlan
   | NotePlan
   | WrapPlan
   | BookmarkPlan
@@ -71,6 +75,8 @@ export function resolveConstruct(
       return resolveFill(c, op, index, id);
     case "fill_place":
       return resolveFillPlace(c, op, index, id);
+    case "set_field":
+      return resolveField(c, op, index, id);
     case "insert_note":
       return resolveNote(c, op, index, id);
     case "set_link":

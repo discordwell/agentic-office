@@ -32,10 +32,10 @@ const digits = (negative: boolean, whole: string, fraction: string): Digits => (
 
 const NONE = (why: string): NumberRead => ({ ok: false, readings: [], why });
 
-/** Groups of three after a first group of one to three digits, the first not starting with 0 unless it is "0". */
+/** Groups of three after a first group of one to three digits, the first not starting with 0. */
 function validGroups(parts: readonly string[]): boolean {
   const [first = "", ...rest] = parts;
-  if (!/^\d{1,3}$/u.test(first) || (first.length > 1 && first.startsWith("0"))) return false;
+  if (!/^\d{1,3}$/u.test(first) || first.startsWith("0")) return false;
   return rest.length > 0 && rest.every((p) => /^\d{3}$/u.test(p));
 }
 

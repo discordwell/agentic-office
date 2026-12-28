@@ -221,6 +221,65 @@ export interface Pending {
   readonly what?: string;
 }
 
+/** What somebody answered to a comment. */
+export interface Answer {
+  /** What an edit's `reword` or `remove` names. */
+  readonly id: string;
+  readonly author: string;
+  /** As the file has it, "2026-05-04T09:00:00Z"; "" where it has none. */
+  readonly date: string;
+  /** Its plain words, a paragraph or a line of it on each line. */
+  readonly text: string;
+}
+
+/** A comment beside the text, on the line its words begin on. Word tracks no change of one. */
+export interface Comment extends Answer {
+  /** What an edit's `answer`, `settle`, `reopen`, `reword` or `remove` names: the same at every read of the same file. */
+  readonly id: string;
+  /** The words it stands on, "" where it stands on none; those of further lines each after a line's end. */
+  readonly on: string;
+  /** Word's "Resolve". Its answers are settled with it. */
+  readonly settled: boolean;
+  /** In the order they were given. */
+  readonly answers: readonly Answer[];
+}
+
+/** A field of a form on a line: a content control, or an older form field. */
+export interface Field {
+  /** What an edit's `field` names: the same at every read of the same file. */
+  readonly id: string;
+  /** What its maker called it: its title, else its tag or an older field's bookmark; "" for none. */
+  readonly name: string;
+  /** The tag a program finds it by, or an older field's bookmark; "" for none. */
+  readonly tag: string;
+  readonly kind: "words" | "choice" | "tick" | "date" | "number" | "picture";
+  /**
+   * What it holds, as the page shows it, a paragraph or a line of it on each line; whether a tick is set; null for a
+   * picture. "" where it is empty or shows its hint.
+   */
+  readonly value: string | boolean | null;
+  /** The words it shows because nobody has filled it in, as "Click here to enter text."; null where it shows none. */
+  readonly hint: string | null;
+  /** What a choice takes. With `other`, other words too. */
+  readonly choices?: readonly string[];
+  readonly other?: true;
+  /** How it writes a date or a number: "d MMMM yyyy", "#.##0,00". */
+  readonly pattern?: string;
+  /** A date's day, "2027-03-02". */
+  readonly day?: string;
+  /** The most characters it takes. */
+  readonly longest?: number;
+  /**
+   * What the file keeps its value in beside the text, as "the file's title" or "<Tenant> in customXml/item1.xml". A new
+   * value goes there, and into every field tied to the same.
+   */
+  readonly tied?: string;
+  /** The words the text shows still where that holds another value, which Word puts in their place as it opens the file. */
+  readonly shows?: string;
+  /** False: it takes no value here, as one its maker locked or one Word works out. */
+  readonly open: boolean;
+}
+
 /** A paragraph, a heading, a list item, a table's own line or one of its rows, or an object that stands alone. */
 export interface WordLine extends LineBase {
   /**
@@ -229,9 +288,20 @@ export interface WordLine extends LineBase {
    */
   readonly para: string | null;
   readonly part: Part;
+  /** The XML part of the package it stands in, as "/word/document.xml": a file can have several headers. */
+  readonly partName: string;
+  /**
+   * The number of its paragraph among the `w:p` elements of that part, from 0, in the order of the XML: those in cells,
+   * controls and text boxes count, and those in a text box's `mc:Fallback`. Of a row, a table and a control, that of the
+   * first paragraph in it. It names the place where `para` is null.
+   */
+  readonly at: number;
   /** Its words as ao's folder writes them: "# " before a heading, "- " before an item, "| a | b |" for a row. */
   readonly text: string;
   readonly pending: readonly Pending[];
+  readonly comments: readonly Comment[];
+  /** The fields its text shows, in their order, also those in a text box or a control that is one line. */
+  readonly fields: readonly Field[];
 }
 
 /** A section's pages, in points. */
@@ -268,8 +338,43 @@ export interface WordReading extends ReadingBase {
   readonly facts: WordFacts;
 }
 
-/** `accept` and `reject` take the id of a pending change. */
-export type WordEdit = LineEdit | { readonly accept: string } | { readonly reject: string };
+/**
+ * Words that stand in one place of the file, or of its `part`, become others; the rest of their line stays, and the new
+ * words look as those they replace. `find` is given as a reader sees the words, or as a line writes them. It is the words
+ * whole: "rent" is not found in "current" where it also stands alone. `text` is in the notation of a line's text, and ""
+ * takes the words out. Several such edits may be of one line.
+ */
+export interface FindEdit {
+  readonly find: string;
+  readonly text: string;
+  readonly part?: Part;
+}
+
+/** `remove` takes the id of a comment too, which goes with its answers, or of one answer alone. */
+export type WordEdit =
+  | LineEdit
+  | FindEdit
+  /** The id of a pending change. */
+  | { readonly accept: string }
+  | { readonly reject: string }
+  /**
+   * A new comment on a line, of a table's row on its first cell with words, or on the words `on` of it as the call's
+   * other edits leave it: the `nth` of them, from 1, where the line holds them more than once. A comment's text is plain
+   * words, no notation.
+   */
+  | { readonly comment: string; readonly text: string; readonly on?: string; readonly nth?: number }
+  /** An answer to the comment of this id. */
+  | { readonly answer: string; readonly text: string }
+  | { readonly settle: string }
+  /** A settled comment is open again. */
+  | { readonly reopen: string }
+  /** Other words for a comment or an answer of the call's own author. */
+  | { readonly reword: string; readonly text: string }
+  /**
+   * The field of this id takes a value for its kind: words, one of its choices, true or false for a tick, a number, or
+   * a date as "2027-03-02" or in words, which the field writes in its own pattern. "" empties it.
+   */
+  | { readonly field: string; readonly value: string | number | boolean };
 
 export interface ReadOptions {
   /**
@@ -307,6 +412,9 @@ export interface ChangeOptions {
   readonly limitMs?: number;
 }
 
+/** What became of a comment: "uncommented" is one that is gone, an answer too. One that goes with its line has `followed`. */
+export type CommentKind = "commented" | "answered" | "settled" | "reopened" | "reworded" | "uncommented";
+
 /**
  * One thing that is different between two files: of `change` between the file given and the one given back, of
  * `compare` between `old` and `now`.
@@ -319,23 +427,32 @@ export interface WordChange extends ChangeBase {
   readonly pending: string | null;
   /**
    * "format": the line shows the same words, and their look, a picture's size or where a link leads changed. "moved":
-   * the line stands elsewhere, with the same words or others. "comment": a comment on the line; `was` and `now` are its
-   * words. "pages": the paper, margins or columns of the section that the line ends. "style": a style's look.
+   * the line stands elsewhere, with the same words or others. "commented", "answered" and so on: a comment or an answer on
+   * the line, which `comment` names; `was` and `now` are its words. "pages": the paper, margins or columns of the section
+   * that the line ends. "style": a style's look. "moved" with a `comment`: that stands on other words, which `what` says.
    */
-  readonly kind: "text" | "added" | "removed" | "moved" | "format" | "accepted" | "rejected" | "comment" | "pages" | "style";
+  readonly kind: "text" | "added" | "removed" | "moved" | "format" | "accepted" | "rejected" | CommentKind | "pages" | "style";
+  /** Of a change of a comment or an answer, its id in the newer file; for one that is gone, in the older. */
+  readonly comment?: string;
   /** Null for a style. */
   readonly part: Part | null;
   readonly para: string | null;
-  /** The line in the older file, and its paragraph there; null for an added one. */
+  /** The line's place as a `WordLine` has it, in the file that `line` is of; null for a style. */
+  readonly partName: string | null;
+  readonly at: number | null;
+  /** The line in the older file, its paragraph and its place there; null for an added one. */
   readonly oldLine: string | null;
   readonly oldPara: string | null;
+  readonly oldAt: number | null;
   /** Of an added or a moved line, the line of the newer file that it stands after; null for the first of its part. */
   readonly after?: string | null;
+  /** Where several edits by words changed the line: all of them, of which `edit` is the first. */
+  readonly edits?: readonly number[];
   /** What changed where the two texts do not show it, as "12 pt before → 6 pt before". */
   readonly what?: string;
   /**
-   * The w:id of each tracked change in the file that makes it; none for a direct one. A moved line's are those of both
-   * places, and those of a whole table are on the table's own line as on its rows.
+   * The w:id of each tracked change in the file that makes it; none for a direct one and for a comment's. A moved line's
+   * are those of both places, and those of a whole table are on the table's own line as on its rows.
    */
   readonly revisions: readonly number[];
 }
@@ -350,6 +467,11 @@ export interface Note extends Reason {
 export interface Refusal extends Reason {
   /** The edit, by its place in `edits`, from 0; null where the file or the whole call is refused. */
   readonly edit: number | null;
+  /**
+   * Of an edit by words that do not stand in one place: with "words_in_places" the lines that hold them, with
+   * "words_not_found" the nearest ones, the nearest first.
+   */
+  readonly lines?: readonly LineBase[];
 }
 
 export interface Refused {

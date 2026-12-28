@@ -8,8 +8,16 @@ export type DeckPart = "slide" | "notes";
 export interface DeckCell {
   /** What an edit's `cell`, `columnAfter` or `removeColumn` names. */
   readonly cell: string;
-  /** Its words in the notation of the lines: `**Total**`, a `↵` between two of its paragraphs. */
+  /** Its words in the notation of the lines: `**Total**`, a ` ¶ ` between two of its paragraphs. */
   readonly text: string;
+}
+
+export interface DeckSeries {
+  readonly name: string;
+  readonly values: readonly (number | null)[];
+  /** Of a scatter or a bubble chart: where each point stands across, and a bubble's size. */
+  readonly x?: readonly (number | null)[];
+  readonly sizes?: readonly (number | null)[];
 }
 
 /** What a chart draws, every point of it. */
@@ -17,9 +25,10 @@ export interface DeckChart {
   /** "clustered column", "line", "pie"; several joined by " and ". */
   readonly type: string;
   readonly title: string | null;
+  /** None for a scatter or a bubble chart, whose points stand at an `x`. */
   readonly categories: readonly string[];
-  /** A value for each category; null where the chart draws none. */
-  readonly series: readonly { readonly name: string; readonly values: readonly (number | null)[] }[];
+  /** A value for each category, or for each `x`; null where the chart draws none. */
+  readonly series: readonly DeckSeries[];
   /** Why its figures cannot be changed, as those of a workbook elsewhere; null where they can. */
   readonly readOnly: string | null;
 }
@@ -43,8 +52,8 @@ export interface DeckComment {
 export interface DeckLine extends LineBase {
   readonly part: DeckPart;
   /**
-   * As ao's folder writes it, in inches, without the anchors and without what ao works out for an agent (how the words
-   * fit, the lines that start with ⚑):
+   * As ao's folder writes it, in inches, without the {name} before it and without what ao works out for an agent (how the
+   * words fit, the lines that start with ⚑). A {name} within it is another line's or a cell's, as an arrow's ends are:
    * `# slide · layout "Title and Content"`, `title · x 0.50 y 0.30 w 9.00 h 1.25: What changes`,
    * `• Fees rise by **3%**` with two spaces before it for each level below the first, `| Boat | Fee |`,
    * `series "Boats": 12 · 30 · 44`, `alt: A boat at its berth`.
@@ -59,13 +68,20 @@ export interface DeckLine extends LineBase {
   readonly shape: number | null;
   /** The line it stands under: a paragraph's, row's or alt text's is its box, a group's member's the group. */
   readonly under: string | null;
-  /** A box's place; null for any other line, and for a box that takes its place from nothing. */
+  /**
+   * The words of a box, a paragraph or the notes as they are read, without marks and bullets: a `\n` between two
+   * paragraphs, a `\v` for a line break within one. `{ line, words }` takes them back. Null for a line that has none of its own, as a table's or a chart's.
+   */
+  readonly words: string | null;
+  /** The bullet or the number a paragraph is drawn with; null for none, whatever its words begin with. */
+  readonly bullet: string | null;
+  /** A box's place, of a turned one the bounds it fills; null for any other line, and for a box that has none. */
   readonly box: Box | null;
   /** A row's cells. */
   readonly cells?: readonly DeckCell[];
   /** On a chart's own line: what it draws. */
   readonly chart?: DeckChart;
-  /** The comments on this slide or box; none for most lines. */
+  /** The comments on this slide or box. Not given yet. */
   readonly comments?: readonly DeckComment[];
 }
 
@@ -91,7 +107,7 @@ export interface DeckFacts {
     /** Whether something on it moves or comes in by itself or at a click. */
     readonly animated: boolean;
   }[];
-  /** Each layout with its places, as the lines of a new slide name them. */
+  /** Each layout of the masters in use with its places, as the lines of a new slide name them. */
   readonly layouts: readonly { readonly name: string; readonly places: readonly string[]; readonly slides: number }[];
   /** One for each master in use. */
   readonly themes: readonly {
@@ -155,19 +171,39 @@ export type DeckEdit =
   | { readonly reopen: string }
   | { readonly uncomment: string };
 
-/** A line that is another one now. */
+/**
+ * One thing that is different between two decks: of `change` between the file given and the one given back, of `compare`
+ * between `old` and `now`. A line with other words in another place and another look is three of them, so that each can
+ * be taken back by itself.
+ */
 export interface DeckChange extends ChangeBase {
+  /** What `join`'s `only` takes: the same whichever of the two files is called the older. */
+  readonly id: string;
   /**
-   * "format": the line shows the same words, and their look changed. "moved": it stands elsewhere, on this slide or
-   * another one. "comment": the comments on it.
+   * "text": other words, or other figures of a chart. "place": the box stands elsewhere on its slide, or is larger,
+   * smaller or turned. "moved": a slide, box, row, column or paragraph stands elsewhere in its order, or on another
+   * slide. "format": the same words and place in another look, or a slide's layout, background, movements or whether it
+   * is hidden. "comment": a comment on the slide or box; `was` and `now` are its words.
    */
-  readonly kind: "text" | "added" | "removed" | "moved" | "format" | "comment";
-  readonly part: DeckPart;
-  readonly line: string;
-  /** Where the line stands in the file given back; for a removed one, in the file given. */
-  readonly slide: number;
-  readonly slideId: number;
+  readonly kind: "text" | "added" | "removed" | "moved" | "place" | "format" | "comment";
+  /** Null for what stands on no slide: a master's or layout's words and looks, the theme, the slides' size. */
+  readonly part: DeckPart | null;
+  readonly line: string | null;
+  /** Of a change in a table's cell: the cell, by the name `read` gives it. `was` and `now` are then its words. */
+  readonly cell?: string;
+  /** Where the line stands in the newer file; for a removed one, in the older. */
+  readonly slide: number | null;
+  readonly slideId: number | null;
   readonly shape: number | null;
+  /** The line in the older file, and where it stands there; null for an added one. */
+  readonly oldLine: string | null;
+  readonly oldSlide: number | null;
+  readonly oldSlideId: number | null;
+  readonly oldShape: number | null;
+  /** Of an added or a moved line: the line of the newer file that it stands after; null for the first. */
+  readonly after?: string | null;
+  /** What changed where the two texts do not show it, as "18 pt → 24 pt", "hidden" or `on the layout "Title Slide"`. */
+  readonly what?: string;
 }
 
 export interface DeckChanged extends ChangedBase {
@@ -175,14 +211,18 @@ export interface DeckChanged extends ChangedBase {
   readonly changes: readonly DeckChange[];
 }
 
+/** What two decks differ in, whoever made one of the other. */
 export interface DeckCompared extends ComparedBase {
   readonly format: "deck";
   readonly changes: readonly DeckChange[];
 }
 
+/** A place that `theirs` and `now` both changed, each its own way. */
 export interface DeckClash extends ClashBase {
+  /** What of the line both changed. */
+  readonly kind: DeckChange["kind"];
   readonly part: DeckPart | null;
-  /** In the file given back; null where it is on no slide there. */
+  /** In the file given back; where the line is gone there, in `theirs`. Null where it is on no slide. */
   readonly slide: number | null;
   readonly slideId: number | null;
   readonly shape: number | null;

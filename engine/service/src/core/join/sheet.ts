@@ -56,6 +56,16 @@ export class Sheet {
     if (!ofKind.has("paragraph"))
       for (const [id, s] of this.byId)
         if (s.kind === "paragraph" && s.name.toLowerCase() === "normal") ofKind.set("paragraph", id);
+    // A style based on itself, by way of others too, stands on none.
+    for (const [id, s] of this.byId) {
+      const seen = new Set([id]);
+      let at = s.basedOn;
+      while (at !== null && !seen.has(at)) {
+        seen.add(at);
+        at = this.byId.get(at)?.basedOn ?? null;
+      }
+      if (at === id) this.byId.set(id, { ...s, basedOn: null });
+    }
     this.defaults = defaults;
     this.ofKind = ofKind;
   }
@@ -81,9 +91,14 @@ export class Sheet {
     return over(EMPTY, ...this.chain(id).map((s) => s.look).reverse());
   }
 
-  /** The list its chain numbers a paragraph by; null for none, or one taken off (numId 0). */
+  /**
+   * The list its chain numbers a paragraph by, at the level its nearest style names, which may be one under the list's;
+   * null for none, or one taken off (numId 0).
+   */
   numPr(id: string | null): NumRef | null {
-    const own = this.chain(id).find((s) => (s.numPr?.numId ?? null) !== null)?.numPr ?? null;
-    return own?.numId === 0 ? null : own;
+    const chain = this.chain(id).flatMap((s) => s.numPr ?? []);
+    const at = chain.findIndex((num) => num.numId !== null);
+    const numId = chain[at]?.numId ?? 0;
+    return numId === 0 ? null : { numId, ilvl: chain.slice(0, at + 1).find((num) => num.ilvl !== null)?.ilvl ?? null };
   }
 }

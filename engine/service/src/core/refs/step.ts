@@ -53,7 +53,7 @@ export function applyChange(
     throw error;
   }
   if ("refused" in rw) return rw;
-  if (c.delta < 0 && rw.broken.length > 0) return { refused: wouldBreak(c, rw.broken) };
+  if (c.delta < 0 && rw.broken.length > 0 && c.breaks !== true) return { refused: wouldBreak(c, rw.broken) };
   const edits = [...rw.edits];
   if (rw.strings > 0) {
     const strings = new StringTable(expanded.doc, expanded.model);

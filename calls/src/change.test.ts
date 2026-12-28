@@ -1,6 +1,5 @@
 // Edits a program makes in a Word file it has as bytes: what each changes in the file given back, what follows from
 // it, and what is refused with nothing written.
-import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { change, read, type Edit } from "./index.ts";
 import { BY, changed, linesOf, named, NOW, refused, said, texts } from "./testing/calls.ts";
@@ -52,6 +51,19 @@ test("a line's words, new lines and a line taken out are written, and each chang
     { kind: "removed", was: "The gate is shut at dusk.", now: null, edit: 2, followed: undefined },
   ]);
   expect(partOf(r.file)).not.toMatch(/<w:(?:ins|del)\b/u);
+});
+
+test("a change says where its line stands in the file given back, and where it stood in the one given", async () => {
+  const r = await changed(rules, [
+    { after: await named(rules, "Loft rules"), text: "Read them once a year." },
+    { line: await named(rules, "needles"), text: "The needles are kept in oil." },
+    { remove: await named(rules, "gate") },
+  ]);
+  expect(r.changes.map(({ kind, partName, at, oldAt }) => ({ kind, partName, at, oldAt }))).toEqual([
+    { kind: "added", partName: "/word/document.xml", at: 1, oldAt: null },
+    { kind: "text", partName: "/word/document.xml", at: 3, oldAt: 2 },
+    { kind: "removed", partName: "/word/document.xml", at: 3, oldAt: 3 },
+  ]);
 });
 
 test("a line's further lines are new ones after it", async () => {
@@ -308,5 +320,5 @@ test("calls run at once in one process, each on its own file and under its own n
 });
 
 test("another format is refused, and no edit is looked at", async () => {
-  expect(await change(xlsxStarter(), [{ remove: "a1b2c3" }], BY)).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });
+  expect(await change(new TextEncoder().encode("The beam."), [{ remove: "a1b2c3" }], BY)).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });
 });

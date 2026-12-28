@@ -351,6 +351,7 @@ function editPart(
       exact: d.text.exact,
       ...(d.marks.length === 0 ? {} : { marks: d.marks }),
       ...(d.fields.length === 0 ? {} : { fields: d.fields }),
+      ...(d.words.length === 0 ? {} : { words: d.words }),
     });
   if (d.ops.length > 0) out.change(key, { c: "format", anchor: id, at: p.at, ops: d.ops });
   out.notes.push(...d.notes);

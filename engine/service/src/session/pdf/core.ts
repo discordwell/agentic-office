@@ -15,7 +15,8 @@ import {
   type PdfViewSwitches,
 } from "@agentic-office/contracts";
 import type { FileId, IdempotencyKey, OpId } from "@agentic-office/types";
-import { verifyPdfEffect } from "../../core/pdf/fill/index.ts";
+import { verifyPdfEffect, type FillContext } from "../../core/pdf/fill/index.ts";
+import type { MachineFonts } from "../../core/pdf/print/shelf.ts";
 import { applyPdf, signedStamp } from "./apply.ts";
 import { pdfChecks, pdfStatement, PDF_COVERS, type CheckDeps } from "./checks.ts";
 import { judgePdfClaim, pdfLineText, pdfNetChanges } from "./claims.ts";
@@ -30,6 +31,15 @@ import { resolvePdf } from "./resolve.ts";
 import { baseOf, type PdfCall, type PdfDraft, type PdfView } from "./types.ts";
 import { pdfWire, type PdfSwitches } from "./wire.ts";
 
+/** What a caller gives a PDF session beside its ports. */
+export interface PdfHeld {
+  /** The typefaces at hand for letters that a field's own lacks; none where such a value is refused. */
+  readonly faces?: MachineFonts | null;
+  /** The file as the caller has read it already (open.ts, readOnce). */
+  readonly held?: PdfDraft | null;
+  /** The pictures and other files that a batch's marks name (core/pdf/laid). */
+  readonly beside?: FillContext["beside"];
+}
 export type PdfCore = FormatCore<PdfDraft, PdfCall, string, "pdf">;
 
 /** The write tools whose refusals open in the ledger and whose lost answers stay unknown until resent. */
@@ -37,7 +47,7 @@ export const PDF_WRITES: readonly string[] = ["pdf.fill", "pdf.annotate", "pdf.p
 
 type ReadBack = PdfApplied["readBack"];
 
-export function pdfCore(deps: DocSessionDeps): PdfCore {
+export function pdfCore(deps: DocSessionDeps, { faces = null, held = null, beside = {} }: PdfHeld): PdfCore {
   const receipts = new Map<IdempotencyKey, PdfApplied>();
   const shown = new WeakMap<PdfDraft, ReadBack>();
   // What each replayed draft's revert left out and what its rebuild measured, for the revert's receipt.
@@ -58,7 +68,7 @@ export function pdfCore(deps: DocSessionDeps): PdfCore {
     arm: (file) => switches(file).view,
     shown,
   };
-  const replayDeps = (v: PdfView) => ({ engine: deps.pdfium, readers, arm: viewOf(v) });
+  const replayDeps = (v: PdfView) => ({ engine: deps.pdfium, readers, arm: viewOf(v), faces });
   return {
     format: "pdf",
     writes: PDF_WRITES,
@@ -68,6 +78,7 @@ export function pdfCore(deps: DocSessionDeps): PdfCore {
       const r = await openVersion(bytes, version, {
         engine: deps.pdfium,
         sidecar: deps.sidecar,
+        held,
       });
       return r.ok ? r : { ok: false, refusal: asPackage(r.refusal) };
     },
@@ -99,9 +110,9 @@ export function pdfCore(deps: DocSessionDeps): PdfCore {
           return "field" in o.on ? [o.on.field] : [`page ${o.on.page}`, quoteTarget(o.on.quoted)];
         if (o.op === "reply") return [o.to];
         if (o.op === "stamp" || o.op === "unstamp") return o.stamp.pages.map((p) => `page ${p}`);
-        if (o.op === "answer") return [`page ${o.page}`];
+        if (o.op === "answer" || o.op === "lay" || o.op === "put_back") return [`page ${o.page}`];
         if (o.op === "pages") return ["pages"];
-        return o.op === "edit_note" || o.op === "remove_note" ? [o.note] : [];
+        return o.op === "edit_note" || o.op === "remove_note" || o.op === "relay" ? [o.note] : [];
       }),
       ...(call.revert ?? []).map((n) => `op:${n}`),
     ],
@@ -114,7 +125,7 @@ export function pdfCore(deps: DocSessionDeps): PdfCore {
             converter: deps.converter ?? null,
             engine: deps.pdfium,
           })
-        : applyPdf(view, call, ctx, callId, viewOf(view)),
+        : applyPdf(view, call, ctx, callId, viewOf(view), { faces, beside }),
     async verify(before, reopened, effect) {
       if (reopened.paged !== null) {
         shown.set(reopened, { pdfium: 0, pdfjs: 0, of: 0 });

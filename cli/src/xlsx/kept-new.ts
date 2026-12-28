@@ -22,7 +22,7 @@ import {
   type SheetEdit,
   type SheetLayout,
 } from "@agentic-office/service/ao/xlsx";
-import type { Sent } from "./send.ts";
+import type { Sent } from "@agentic-office/service/folder/xlsx";
 
 type Insert = Extract<SheetEdit, { kind: "insert" }>;
 type NewRow = Extract<Parsed, { kind: "new_row" }>;
