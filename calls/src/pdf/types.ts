@@ -231,7 +231,7 @@ export type PageAsked =
 export type PdfEdit =
   /** The line's new text, as a `PdfLine` writes it. */
   | { readonly line: string; readonly text: string }
-  /** New printed lines under a printed one, a line for each line of `text`. */
+  /** New printed lines under a printed one, a line for each line of `text`; under a page's own line, at the head of that page. `# ` before the words makes a heading. */
   | { readonly after: string; readonly text: string }
   /** The mark, the printed line, the running line or the page goes. */
   | { readonly remove: string }
@@ -262,7 +262,7 @@ export type PdfEdit =
   | { readonly answer: string; readonly words: string }
   /** What is given of a mark is so from now on, and the rest of it stays: moved, made larger, worded otherwise. */
   | { readonly line: string; readonly page?: number; readonly box?: Box; readonly words?: string; readonly colour?: string }
-  /** A mark as another state of the file has it, where its line is `back`: put back, moved back, worded back. */
+  /** A mark as another state of the file has it, where its line is `back`: put back with its answers, moved back, worded back. */
   | { readonly back: string; readonly from: Uint8Array }
   /** All the pages the file has from now on, in their order. One that is not named goes. */
   | { readonly pages: readonly PageAsked[] }

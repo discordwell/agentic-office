@@ -175,6 +175,14 @@ function readDict(c: Cursor, depth: number): PdfValue {
       c.at += 2;
       return { t: "dict", v: out };
     }
+    // A stray word where a key should stand, as after a name with a blank in it, is passed over, as viewers do.
+    const from = c.at;
+    while (out.size > 0 && isRegular(c.peek())) c.at++;
+    if (c.at > from) {
+      const word = String.fromCharCode(...c.bytes.subarray(from, Math.min(c.at, from + 12)));
+      if (["stream", "endstream", "endobj", "obj"].includes(word)) throw new PdfSyntaxError(`a dictionary at ${from} is not closed before ${word}`);
+      continue;
+    }
     if (c.peek() !== 0x2f) throw new PdfSyntaxError(`a dictionary key at ${c.at} is not a name`);
     const key = readName(c);
     out.set(key, readValue(c, depth + 1));

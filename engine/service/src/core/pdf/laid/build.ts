@@ -5,6 +5,8 @@ import type { BringFile } from "../bring/annots.ts";
 import { textBytes } from "../fill/text-bytes.ts";
 import type { DrawFont } from "../fill/fonts.ts";
 import { Lent, standardFont } from "../fill/lend.ts";
+import { drawnLetters } from "../fill/letters.ts";
+import type { Listed } from "../notes/page-annots.ts";
 import { ICON } from "../notes/place.ts";
 import { iconAp } from "../notes/icons.ts";
 import { markColour } from "../notes/inks.ts";
@@ -12,7 +14,9 @@ import { markAppearance, markSubtype } from "../notes/marked.ts";
 import { iconRect, userBox, userQuads } from "../notes/space.ts";
 import { turnedKeys } from "../notes/printed.ts";
 import {
+  dictOf,
   newRef,
+  refOf,
   pdfArray,
   pdfBool,
   pdfDict,
@@ -55,7 +59,7 @@ export interface LaidBuilt {
   readonly changes: readonly ObjectChange[];
   readonly added: readonly { readonly op: OpId; readonly ref: ObjRef; readonly page: PageKey; readonly nm: string | null }[];
   /** What each page's /Annots gets. */
-  readonly listed: ReadonlyMap<PageKey, readonly PdfValue[]>;
+  readonly listed: ReadonlyMap<PageKey, readonly Listed[]>;
   /** What leaves the page it is on. */
   readonly left: ReadonlySet<ObjRef>;
 }
@@ -64,7 +68,9 @@ export interface LaidBuilt {
 export class Building {
   readonly changes: ObjectChange[] = [];
   readonly added: LaidBuilt["added"][number][] = [];
-  readonly listed: Map<PageKey, PdfValue[]> = new Map();
+  readonly listed: Map<PageKey, Listed[]> = new Map();
+  /** Marks put back, by the file they are from and their object there, each with its object here. */
+  readonly back: Map<ObjectDoc, Map<ObjRef, ObjRef>> = new Map();
   readonly left: Set<ObjRef> = new Set();
   readonly doc: ObjectDoc;
   readonly model: PdfModel;
@@ -86,8 +92,8 @@ export class Building {
     this.changes.push({ ref: "new", value, why: "note" });
     return pdfRef(ref);
   }
-  list(page: PageKey, ...refs: readonly PdfValue[]): void {
-    this.listed.set(page, [...(this.listed.get(page) ?? []), ...refs]);
+  list(page: PageKey, refs: readonly PdfValue[], under?: ReadonlySet<ObjRef>): void {
+    this.listed.set(page, [...(this.listed.get(page) ?? []), ...refs.map((value) => ({ value, ...(under === undefined ? {} : { under }) }))]);
   }
   /** A picture's object, once however often it is laid. */
   picture(name: string, image: PageImage): PdfValue {
@@ -146,9 +152,10 @@ const MARGIN = 8;
 export function wordsDrawn(b: Building, page: PageModel, m: Extract<LaidMark, { kind: "words" }>): { readonly look: Look; readonly rect: Rect; readonly style: Style; readonly size: number } {
   const near = wordsNear(b.doc, page, m.at);
   const size = m.size ?? near.size;
-  const font = b.font(near.style, [m.text]);
+  const said = drawnLetters(m.text);
+  const font = b.font(near.style, [said]);
   const room = m.width ?? Math.max(4 * size, displaySize(page).w - m.at.x - MARGIN);
-  const look = wordsLook(font, wrapped(font, m.text, size, room), size, m.colour ?? BLACK);
+  const look = wordsLook(font, wrapped(font, said, size, room), size, m.colour ?? BLACK);
   const top = m.at.top + MIDDLE * size - BASE * size - EDGE;
   return { look, rect: at(m.at.x - EDGE, top, m.width === null ? look.w : m.width + 2 * EDGE, look.h), style: near.style, size };
 }
@@ -174,7 +181,8 @@ function drawn(b: Building, page: PageModel, m: LaidMark): Drawn | string {
     case "stamp": {
       const colour = m.colour ?? RED;
       const style: Style = { bold: true, italic: false, serif: false, fixed: false };
-      const look = stampLook(b.font(style, [m.text]), m.text, m.width, colour);
+      const said = drawnLetters(m.text);
+      const look = stampLook(b.font(style, [said]), said, m.width === null ? null : { w: m.width }, colour);
       const keys = [["Name", pdfName("AOStamp")], ["C", rgbValue(colour)]] as const;
       return { rect: at(m.at.x, m.at.top, look.w, look.h), subtype: "Stamp", keys, ap: formOf(look, turned), words: m.text, popup: false };
     }
@@ -243,16 +251,26 @@ function lay(b: Building, s: LaidStep & { readonly note: Extract<LaidOp, { op: "
       ["AP", looksAs(ap)],
     ]),
   );
-  b.list(page.key, pdfRef(self));
-  if (popup !== null) b.list(page.key, b.add(popupOf(pdfRef(self), box)));
+  b.list(page.key, [pdfRef(self), ...(popup === null ? [] : [b.add(popupOf(pdfRef(self), box))])]);
   b.added.push({ op: s.op, ref: self, page: page.key, nm });
   return null;
+}
+
+/** The steps with each mark that is put back after the one it answers, whose object it names. */
+function answersLast(steps: readonly LaidStep[], beside: Beside): LaidStep[] {
+  const deep = ({ note }: LaidStep): number => {
+    const doc = note.op === "put_back" ? beside.files.get(note.from)?.doc : undefined;
+    let n = 0;
+    for (let ref = note.op === "put_back" ? note.ref : null; ref !== null && doc !== undefined && n < 50; n++) ref = refOf(dictOf(doc.get(ref))?.get("IRT"));
+    return n;
+  };
+  return [...steps].sort((x, y) => deep(x) - deep(y));
 }
 
 /** The laid marks of a turn, the first of their new objects being the `before`th of the update; or why one cannot be. */
 export function buildLaid(doc: ObjectDoc, model: PdfModel, steps: readonly LaidStep[], before: number, beside: Beside): LaidBuilt | string {
   const b = new Building(doc, model, beside, before);
-  for (const s of steps) {
+  for (const s of answersLast(steps, beside)) {
     const { note } = s;
     const wrong =
       note.op === "lay" ? lay(b, { ...s, note }) : note.op === "relay" ? changed(b, { ...s, note }) : putBack(b, { ...s, note });

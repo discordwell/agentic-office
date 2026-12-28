@@ -2,13 +2,39 @@
 import type { DocState, OpenDocument } from "@agentic-office/contracts";
 import { packageParts, replaceParts, type PartEdit } from "../../opc/index.ts";
 import { nameElements, type Named } from "../../wml/names.ts";
-import { elementRange, spliceXml, TOKEN, tokenizeXml, type XmlSplice } from "../../xml/index.ts";
+import { attributesOf, elementRange, localName, spliceXml, TOKEN, tokenizeXml, type XmlSplice } from "../../xml/index.ts";
 import { counter } from "../../anchors/counter.ts";
 import { mintInitialAnchors } from "../../anchors/index.ts";
 import { revisionsOf } from "../registry/index.ts";
+import { REVISION_ELEMENTS } from "../registry/classify.ts";
+import { maxPackageId } from "./ids.ts";
 import { acceptRevisions, rejectRevisions } from "./review.ts";
 
-export function decideWhole(doc: OpenDocument, choice: "accept" | "reject"): OpenDocument {
+/** The file with an id of its own for each tracked change: some programs give all of them one, and one is then decided and counted for all. */
+export function numbered(doc: OpenDocument): OpenDocument {
+  const seen = new Set<string>();
+  let top = maxPackageId(doc);
+  const edits = packageParts(doc).flatMap(({ name, xml }): PartEdit[] => {
+    if (xml === null || !name.startsWith("/word/") || !LEFT.test(xml.text)) return [];
+    const n = nameElements(xml.tokens);
+    const splices: XmlSplice[] = [];
+    for (let i = 0; i < n.t.count; i++) {
+      if (!REVISION_ELEMENTS.has(n.name[i] ?? "") || n.t.kind[i] === TOKEN.end) continue;
+      const id = attributesOf(n.t, i).find((a) => localName(a.name) === "id");
+      if (id === undefined) continue;
+      if (seen.has(id.raw)) splices.push({ from: id.valueStart, to: id.valueEnd, text: String(++top) });
+      seen.add(id.raw);
+    }
+    return splices.length === 0 ? [] : [{ part: name, text: spliceXml(xml.text, splices) }];
+  });
+  if (edits.length === 0) return doc;
+  const r = replaceParts(doc, edits);
+  if (!r.ok) throw new Error(`the numbered parts do not read: ${r.refusal.detail}`);
+  return r.doc;
+}
+
+export function decideWhole(given: OpenDocument, choice: "accept" | "reject"): OpenDocument {
+  const doc = numbered(given);
   const keys = revisionsOf(doc).entries.flatMap((e) => (e.shape === null ? [e.key] : []));
   const state: DocState = { doc, anchors: mintInitialAnchors(doc, counter()) };
   const decided = keys.length === 0 ? doc : (choice === "accept" ? acceptRevisions(state, keys) : rejectRevisions(state, keys)).doc;
@@ -17,7 +43,7 @@ export function decideWhole(doc: OpenDocument, choice: "accept" | "reject"): Ope
 
 const INTO = new Set(["w:ins", "w:moveTo"]);
 const OUT_OF = new Set(["w:del", "w:moveFrom"]);
-const RANGES = /^w:move(?:From|To)Range(?:Start|End)$/u;
+const RANGES = /^w:(?:move(?:From|To)|customXml(?:Ins|Del|MoveFrom|MoveTo))Range(?:Start|End)$/u;
 /** What says how something was and nothing of what it is; a rejected one that is left would lose that. */
 const WAS = new Set(["w:tblGridChange", "w:numberingChange"]);
 
@@ -54,7 +80,7 @@ function renamed({ t }: Named, at: number, to: string): XmlSplice {
   return { from, to: end, text: to };
 }
 
-const LEFT = /<\/?(?:[\w.-]+:)?(?:ins|del|moveFrom|moveTo|delText|delInstrText|\w+Change|move(?:From|To)Range\w+)\b/u;
+const LEFT = /<\/?(?:[\w.-]+:)?(?:ins|del|moveFrom|moveTo|delText|delInstrText|\w+Change|move(?:From|To)Range\w+|customXml\w+Range\w+)\b/u;
 
 function swept(doc: OpenDocument, choice: "accept" | "reject"): OpenDocument {
   const edits = packageParts(doc).flatMap(({ name, xml }): PartEdit[] => {

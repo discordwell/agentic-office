@@ -452,6 +452,8 @@ export interface WordChange extends ChangeBase {
   /** The line in the older file, its paragraph and its place there; null for an added one. */
   readonly oldLine: string | null;
   readonly oldPara: string | null;
+  /** The part that `oldAt` counts in: a program that writes a file anew can give a header another name. */
+  readonly oldPartName: string | null;
   readonly oldAt: number | null;
   /** Of an added or a moved line, the line of the newer file that it stands after; null for the first of its part. */
   readonly after?: string | null;
@@ -495,8 +497,6 @@ export interface WordChanged extends ChangedBase {
 
 /** Where a stretch of paragraphs of a cut stands in the file it was cut from: those of one line, or of one row or table. */
 export interface Place {
-  /** The line, by its name in the long file. */
-  readonly line: string;
   /** The XML part, the same in both files. */
   readonly partName: string;
   /** The number of its first paragraph in the long file, as a `WordLine.at` counts. */
@@ -521,6 +521,8 @@ export interface Places {
    * in a list of their own, which goes on at their number. `list` is its w:numId, `of` that of the file's list.
    */
   readonly lists: readonly { readonly list: number; readonly of: number }[];
+  /** The section of the long file, from 0, that each section of the cut is; null for one of the cut's own. */
+  readonly sections: readonly (number | null)[];
 }
 
 /** A small Word file of some lines of a long one. */

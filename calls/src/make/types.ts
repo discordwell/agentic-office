@@ -91,15 +91,21 @@ export interface PdfPaper {
 export interface PdfBundle extends AskBase {
   readonly as: "pdf";
   readonly papers: readonly PdfPaper[];
-  /** A list of the papers in front, each linked to its first page, under this title. */
+  /** The new file's title in its properties; that of the list where it is left out. */
+  readonly title?: string;
+  /** A list of the papers in front, each linked to its first page, under this title; and a bookmark for each paper. */
   readonly contents?: { readonly title: string };
-  /** A line with the page's number on each page, as the first page shows it: "1", "Page 1 of 9". */
+  /**
+   * The number on each page, the list's too, as the first page shows it: "1", "Page 1", "Page 1 of 9", where the count of
+   * all pages is the file's own. At the foot in the middle where `at` is left out, a little higher or lower where the
+   * page prints words there.
+   */
   readonly numbers?: { readonly first: string; readonly at?: PageEdge };
 }
 
 export interface NewColumn {
   readonly heading: string;
-  /** Excel's own notation: "#,##0.00", "d mmm yyyy". Left out, a day has the short form and a number shows as it is. */
+  /** Excel's own notation: "#,##0.00", "d mmm yyyy". Left out, a day has the short form of its reader's country and a number shows as it is. */
   readonly format?: string;
   /** In characters, as Excel counts them. Left out, what stands in the column fits. */
   readonly width?: number;
@@ -107,6 +113,7 @@ export interface NewColumn {
 
 export interface NewSheet {
   readonly name: string;
+  /** Left out, rows given by their headings name them, in the order these come; other rows have none. */
   readonly columns?: readonly (string | NewColumn)[];
   readonly rows: readonly BookRow[];
 }
@@ -117,12 +124,10 @@ export interface BookNew extends AskBase {
   readonly sheets: readonly NewSheet[];
 }
 
-/** A new deck: with the masters, layouts and size of another one and none of its slides, or plain. */
+/** A new deck: with the masters, layouts and size of another one and none of its slides, or plain, with one empty title slide. */
 export interface DeckNew extends AskBase {
   readonly as: "deck";
   readonly like?: Uint8Array;
-  /** Its slides, in the notation of `read`'s lines. */
-  readonly text?: string;
 }
 
 export type NewKind = "docx" | "xlsx" | "pptx";

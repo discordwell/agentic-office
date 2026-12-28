@@ -189,6 +189,14 @@ class Flattener implements TableHost {
     this.setBody(at, { ...body, pending });
   }
 
+  /** Counts a paragraph in its list. */
+  private countedIn(p: WPara, pStyle: string | null): ViewText["list"] {
+    const item = listOf(this.wdoc, this.counter, p, pStyle);
+    if (item === null) return null;
+    this.counted.set(p.at, item);
+    return { listId: item.listId, level: item.level, label: item.label };
+  }
+
   /**
    * A paragraph moved to its story's end keeps the mark that stood there, and the break before it is marked inserted:
    * that break is part of the move, decided with it.
@@ -202,14 +210,6 @@ class Flattener implements TableHost {
     if (mark === undefined) return pending;
     this.setBody(at, { ...body, pending: body.pending.filter((x) => x !== mark) });
     return pending.map((x) => (x === move ? { ...x, parts: [...(x.parts ?? []), mark.key, ...(mark.parts ?? [])] } : x));
-  }
-
-  /** Counts a paragraph in its list. */
-  private countedIn(p: WPara, pStyle: string | null): ViewText["list"] {
-    const item = listOf(this.wdoc, this.counter, p, pStyle);
-    if (item === null) return null;
-    this.counted.set(p.at, item);
-    return { listId: item.listId, level: item.level, label: item.label };
   }
 
   private paragraph(p: WPara, path: BlockPath, cell: CellContext | null): number[] {

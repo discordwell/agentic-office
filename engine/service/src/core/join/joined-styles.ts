@@ -19,6 +19,8 @@ export interface Known {
   /** Its list's look, "" for none, and whose list it is. */
   readonly numbers: string;
   readonly lists: FileLists | null;
+  /** It is the first file's own, and none that another file brought. */
+  readonly leads: boolean;
 }
 
 const idOf = (name: string): string => name.replace(/[^\p{L}\p{N}]/gu, "") || "Style";
@@ -53,10 +55,11 @@ export class JoinedStyles {
         shown: over(this.sheet.defaults, stated),
         numbers: num === null ? "" : lists.look(num, id),
         lists: num === null ? null : lists,
+        leads: true,
       });
     }
     if (!this.sheet.ofKind.has("paragraph"))
-      this.known.push({ kind: "paragraph", name: "normal", id: null, stated: EMPTY, shown: this.sheet.defaults, numbers: "", lists: null });
+      this.known.push({ kind: "paragraph", name: "normal", id: null, stated: EMPTY, shown: this.sheet.defaults, numbers: "", lists: null, leads: true });
   }
 
   hasName(name: string): boolean {
