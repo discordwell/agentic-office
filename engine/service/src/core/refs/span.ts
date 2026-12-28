@@ -15,6 +15,8 @@ export interface Grow {
   readonly header?: number;
   /** The columns the rows are written in: a span that shares none of them stays. */
   readonly cols?: readonly [number, number];
+  /** The filter buttons over just these rows and their header take the new ones (DocPolicy.filterTakesRows). */
+  readonly filter?: true;
 }
 /** One line change with rule 6's span when it applies. */
 export interface Change extends LineChange {
@@ -44,9 +46,12 @@ export function grownBy(a: number, b: number, c: Change): "end" | "top" | null {
   return inPlace(c) || c.at === b + 1 ? "end" : c.at === a ? "top" : null;
 }
 
-/** The change as a filter's range takes it: rows put in under a list, or typed there, join its buttons by their own line. */
+/**
+ * The change as a filter's range takes it: rows put in under a list, or typed there, join its buttons by their own line,
+ * unless the host has the buttons grow with the list.
+ */
 export function forFilter<C extends Change>(c: C): C {
-  if (c.grow === null) return c;
+  if (c.grow === null || c.grow.filter === true) return c;
   const { header: _, ...grow } = c.grow;
   return { ...c, grow: inPlace(c) ? null : grow };
 }

@@ -213,7 +213,7 @@ export async function composeBatch(
   notes.push(...cells.beside.flatMap((b) => besideNote(book.model, b, changes)));
   const headings = headingPhase(draft, book, cells.writes, changes, ctx.firstOp, notes);
   if ("reason" in headings) return refused(headings.reason, headings.index);
-  const joins = joinPhase(headings.book, pick(ops, ctx.firstOp, isJoin));
+  const joins = joinPhase(headings.book, pick(ops, ctx.firstOp, isJoin), ctx.filterTakesRows === true);
   if ("reason" in joins) return refused(joins.reason, joins.index);
   const tabs = tabsPhase(joins.book, ops, ctx.firstOp);
   if ("reason" in tabs) return refused(tabs.reason, tabs.index);

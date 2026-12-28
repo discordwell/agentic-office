@@ -56,4 +56,6 @@ export interface SheetOpsContext {
   readonly wholeSave?: boolean;
   /** DocPolicy.worksOutMissing: formulas with no value in the file are worked out with the batch. */
   readonly worksOutMissing?: boolean;
+  /** DocPolicy.filterTakesRows: a filter over just a list grows with it. */
+  readonly filterTakesRows?: boolean;
 }

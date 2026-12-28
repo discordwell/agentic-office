@@ -81,7 +81,8 @@ function one(
     p.insert === null || "code" in on ? null : landingOf(model, on, p.insert, ctx.classes);
   const plain = p.insert === null || "code" in on || !ctx.classes;
   const block = plain || p.insert.axis === "rows" ? (landing?.region ?? null) : (columnBlocks(model, on, p.insert)[0] ?? null);
-  const c: HolderChange = { ...p.change, grow: landing?.grow ?? null };
+  const grow = landing?.grow ?? null;
+  const c: HolderChange = { ...p.change, grow: grow !== null && ctx.filterTakesRows === true ? { ...grow, filter: true } : grow };
   // A whole save's deletes name the lines of the version it began from, and its own writes may have changed their labels.
   const problem =
     p.insert !== null

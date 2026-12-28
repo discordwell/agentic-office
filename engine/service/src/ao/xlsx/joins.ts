@@ -210,11 +210,11 @@ function joinsOf(s: SheetModel, list: List, spans: Spans, rows: Rows, keep: read
 }
 
 /** The list with the rows `+ |` lines put under it, as an insert grows what ends there; without them where it grew nothing. */
-function ended(model: WorkbookModel, s: SheetModel, list: List, reads: readonly Read[]): [List, Spans] {
-  const spans = spansOf(model, s, list, reads);
+function ended(model: WorkbookModel, s: SheetModel, list: List, reads: readonly Read[], asked: boolean): [List, Spans] {
+  const spans = spansOf(model, s, list, reads, asked);
   if (spans.any || list.put === 0) return [list, spans];
   const typed = { ...list, area: { ...list.area, bottom: list.area.bottom - list.put }, put: 0 };
-  return [typed, spansOf(model, s, typed, reads)];
+  return [typed, spansOf(model, s, typed, reads, asked)];
 }
 
 /**
@@ -236,9 +236,10 @@ export function rowsJoining(
     const moves = linesMoved(mine, mine.find((e) => "sheet" in e)?.sheet ?? "");
     const rows = rowsWritten(was, mine, moves);
     if (rows.fresh.size === 0) continue;
-    const lists = listsOf(was, before, rows, moves, mine.some((e) => e.kind === "set" && e.ofList === true));
+    const asked = mine.some((e) => e.kind === "set" && e.ofList === true);
+    const lists = listsOf(was, before, rows, moves, asked);
     const reads = lists.length === 0 ? [] : readsOn(after, s);
-    for (const [list, spans] of lists.map((l) => ended(after, s, l, reads))) {
+    for (const [list, spans] of lists.map((l) => ended(after, s, l, reads, asked))) {
       const j = joinsOf(s, list, spans, rows, grownFormulas(after, spans, edits, named));
       joins.push(...j.joins);
       said.push(...j.said);

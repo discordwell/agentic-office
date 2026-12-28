@@ -374,6 +374,10 @@ class Plan {
     if (rows.length === 0) return;
     const blocks = sheet === null ? [] : (this.#now.layout.sheets.get(sheetPath(sheet.name))?.blocks ?? []);
     const [only, second] = blocks;
+    // A list this short is read cell by cell, and has no line of a whole row to write one like.
+    const [list, other] = sheet === null || only !== undefined ? [] : listsOf(this.#model, sheet);
+    if (list !== undefined && other === undefined)
+      throw new Unread("list_unclear", `${title} is read cell by cell, so a row is given to its list by its values: { into: "${title}", rows: [[…]] }.`);
     if (only === undefined || second !== undefined)
       throw new Unread("list_unclear", `${title} holds ${blocks.length === 0 ? "no list" : `${blocks.length} lists`}, so it is not said where the row goes: name the row it goes after, as { after: "${addressOf(title, "5:5")}", text }.`);
     this.#after(addressOf(title, `${only.data.last}:${only.data.last}`), rows.join("\n"));
@@ -523,7 +527,6 @@ class Plan {
     const lists = listsOf(this.#model, at).filter((l) => l.left !== left && (l.header ?? l.first) <= last + 1 && (list.header ?? list.first) <= l.last);
     const besideList = (row: number): boolean => row > last || lists.some((l) => l.first <= row && row <= l.last);
     const filled = (own: boolean, row: number): boolean => at.cells.row(row).some((c) => isFilled(c) && (c.at.col >= left && c.at.col <= right) === own);
-    this.#filterOver(list, values.length);
     // A row put in is one of the whole sheet: it would part a list that goes on beside this one, and take the formulas of
     // one that ends higher. Rows of a list with others in its rows go into the empty ones under its last.
     const beside = at.cells.rowNumbers().some((row) => row >= list.first && row <= last + 1 && filled(false, row) && besideList(row));
@@ -544,14 +547,6 @@ class Plan {
         }
       if (!at.protected) this.beside.push({ kind: "look", sheet: at.name, target: { range, like: cellSaid(last, col) }, from });
     }
-  }
-
-  /** The filter buttons over just this list take its new rows in. */
-  #filterOver({ at, header, last, left, right }: List, count: number): void {
-    const on = at.autoFilter;
-    if (on === null || on.top !== header || on.bottom !== last || on.left !== left || on.right !== right) return;
-    const area = { top: on.top, bottom: on.bottom, left: on.left, right: on.right };
-    this.beside.push({ kind: "rule", sheet: at.name, rule: { kind: "filter", from: [area], to: [{ ...area, bottom: last + count }] }, late: true, from: this.#fromHere(at.name, "filter buttons") });
   }
 
   #rowsAfter(rows: readonly BookRow[], after: string): void {

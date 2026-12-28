@@ -246,6 +246,11 @@ export interface DocPolicy {
   /** A workbook's formulas that the file stores no value for, as a script leaves them, are worked out with a write. Absent: false. */
   readonly worksOutMissing?: boolean;
   /**
+   * The filter buttons over just a list take the rows put or typed under its last one. Absent: false, as the agentic
+   * office's folder names the buttons' cells on a line of their own, which a save changes.
+   */
+  readonly filterTakesRows?: boolean;
+  /**
    * A deletion takes a block content control whole and a section break on a line of its own. Absent: false, and both
    * are refused as kept as is. The agentic office's folder gives true: its lines show them to delete.
    */

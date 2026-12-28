@@ -109,7 +109,8 @@ function shows(model: WorkbookModel, sheet: SheetModel | undefined, r: Area): st
 
 export function namesText(model: WorkbookModel): string {
   const names = model.names.filter(
-    (n) => n.builtin !== "filter_database" && n.builtin !== "print_titles",
+    // Each sheet's own file says what of it prints.
+    (n) => n.builtin === null,
   );
   const lines = names.map((n) => {
     const ref = n.refs.length === 1 ? n.refs[0] : undefined;

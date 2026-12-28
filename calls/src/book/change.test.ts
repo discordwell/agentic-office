@@ -422,3 +422,18 @@ test("a row put under the shorter of two lists that stand side by side is counte
   const r = await changed(file, [{ into: "Fees!A1:B4", rows: [["Dory", 10]] }]);
   expect(r.changes.map((c) => c.now)).toEqual(["A5: Dory", "B5: 10", "B8: =SUM(B2:B5) → 365"]);
 });
+
+test("the filter, its name and the print area grow with a list, whichever way a row is put under its last one", async () => {
+  const names = '<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Fees!$A$1:$B$4</definedName><definedName name="_xlnm.Print_Area" localSheetId="0">Fees!$A$1:$B$4</definedName>';
+  const file = book([{ name: "Fees", rows: [["Boat", "Fee"], ["Gig", 40], ["Punt", 15], ["Skiff", 7]], after: '<autoFilter ref="A1:B4"/>' }], names);
+  const beside = book([{ name: "Fees", rows: [["Boat", "Fee", null, "Who", "Days"], ["Gig", 40, null, "Ann", 8], ["Punt", 15, null, "Ben", 6], ["Skiff", 7, null, "Cleo", 7], [null, null, null, "Dan", 7]], after: '<autoFilter ref="A1:B4"/>' }], names);
+  const rows = [["Dory", 10]];
+  const asks: [Uint8Array, BookEdit][] = [[file, { into: "Fees", rows }], [file, { after: "Fees!4:4", rows }], [file, { into: "Fees", text: "+ | Dory | 10" }], [beside, { into: "Fees!A1:B4", rows }]];
+  for (const [given, edit] of asks) {
+    const r = await changed(given, [edit]);
+    const parts = partsOf(r.file);
+    expect(parts.get("/xl/worksheets/sheet1.xml")).toContain('<autoFilter ref="A1:B5"');
+    expect(parts.get("/xl/workbook.xml")?.match(/Fees!\$A\$1:\$B\$\d/g)).toEqual(["Fees!$A$1:$B$5", "Fees!$A$1:$B$5"]);
+    expect(r.changes.filter((c) => /A1:B5|Print_Area/u.test(c.now ?? ""))).toHaveLength(1);
+  }
+});

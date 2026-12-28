@@ -109,6 +109,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       keepWidths: onlyAsked,
       wholeSave: deps.policy.wholeSave === true,
       worksOutMissing: deps.policy.worksOutMissing === true,
+      filterTakesRows: deps.policy.filterTakesRows === true,
     };
   };
   return {
