@@ -5,9 +5,11 @@
 // as a new language of the document does the runs it re-marks: a block that came or went moves the lines after it,
 // which `rewritten` names, and changes no other block. A comment is said only when its block did not change, nor, in a
 // cell, its row or its table.
-import type { Applied } from "@agentic-office/contracts";
+import type { Applied, ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange, Unchanged } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
+import { keptWith } from "../../core/kept.ts";
+import { blocksIn } from "../docx/diff/base.ts";
 import { isHeaderFooter, noteCounts } from "../docx/render/notes.ts";
 
 function anchorsOf(c: FolderChange): readonly AnchorId[] {
@@ -26,6 +28,30 @@ function anchorsOf(c: FolderChange): readonly AnchorId[] {
   }
 }
 
+/** The notes among blocks, and the blocks each comment on one of them changes with. */
+interface Held {
+  readonly notes: ReturnType<typeof noteCounts>;
+  readonly threads: readonly (readonly AnchorId[])[];
+}
+const heldBy = keptWith<Held>();
+
+function heldIn(blocks: readonly ProjectedBlock[]): Held {
+  const rowOf = new Map(
+    blocks.flatMap((b) =>
+      b.kind === "row" ? b.cells.flat().map((a) => [a, b.anchor] as const) : [],
+    ),
+  );
+  // A cell's comment changes with its row or its table, as a deleted one takes it.
+  const threads = blocks.flatMap((b) =>
+    "text" in b
+      ? b.comments
+          .filter((c) => c.replyTo === null)
+          .map(() => [b.anchor, rowOf.get(b.anchor), b.inCell?.table].flatMap((a) => a ?? []))
+      : [],
+  );
+  return { notes: noteCounts(blocks), threads };
+}
+
 export function unchangedOf(
   base: FolderBase,
   changes: readonly FolderChange[],
@@ -40,22 +66,13 @@ export function unchangedOf(
     ...new Set(facts.flatMap((f) => ("story" in f.surface ? [f.surface.story] : []))),
   ];
   const parts = [...new Set(facts.flatMap((f) => ("part" in f.surface ? [f.surface.part] : [])))];
-  const blocks = [...base.blocks.values()].map((b) => b.block);
-  const notes = noteCounts(blocks);
+  const each = blocksIn(base).map((blocks) => heldBy(blocks, [], () => heldIn(blocks)));
+  const notes = {
+    footnotes: each.reduce((n, p) => n + p.notes.footnotes, 0),
+    endnotes: each.reduce((n, p) => n + p.notes.endnotes, 0),
+  };
   const changed = new Set(changes.flatMap(anchorsOf));
-  const rowOf = new Map(
-    blocks.flatMap((b) =>
-      b.kind === "row" ? b.cells.flat().map((a) => [a, b.anchor] as const) : [],
-    ),
-  );
-  // A cell's comment changes with its row or its table, as a deleted one takes it.
-  const threads = blocks.flatMap((b) =>
-    "text" in b
-      ? b.comments
-          .filter((c) => c.replyTo === null)
-          .map(() => [b.anchor, rowOf.get(b.anchor), b.inCell?.table].flatMap((a) => a ?? []))
-      : [],
-  );
+  const threads = each.flatMap((p) => p.threads);
   const headers = stories.filter(isHeaderFooter);
   return {
     everyOtherBlock:

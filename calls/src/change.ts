@@ -312,8 +312,7 @@ function renamed(stays: Made["stays"], changes: readonly WordChange[]): Renamed[
 /** Closes the turn, which writes what a save left open; whether the file passed the checks of it. */
 async function closed(s: Session): Promise<boolean> {
   try {
-    const { documents } = await s.doc.closeTurn("end_of_turn");
-    return documents.every((d) => d.applied !== "failed_checks");
+    return (await s.doc.closeTurn("end_of_turn")).outcome !== "failed_checks";
   } catch (e) {
     if (e instanceof PartNotRead) return false;
     throw e;

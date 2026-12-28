@@ -14,7 +14,7 @@ import { savePackage } from "../opc/index.ts";
 import { checkHonesty, withDecisions } from "./honesty.ts";
 import { engineKeeps } from "./kept.ts";
 import { checkPackage, checkRoundTrip } from "./package.ts";
-import { scanSteps } from "./scan.ts";
+import { apartSteps } from "./scan.ts";
 import { checkScope } from "./scope.ts";
 
 export {
@@ -27,7 +27,7 @@ export {
   relabelled,
   shownStories,
   tableBlocks,
-  tablesIn,
+  tablesRound,
   type Difference,
   type Shown,
 } from "./blocks.ts";
@@ -68,8 +68,7 @@ export function checkDraft(
 
 /** What the checks of a draft look at, worked out in steps: each then finds it as it was kept. */
 export function* checksAhead(base: DocState, draft: DocState, ctx: CheckContext): Steps<void> {
-  yield* scanSteps(base.doc);
-  yield* scanSteps(draft.doc);
+  yield* apartSteps(base.doc, draft.doc);
   yield* compareSteps(withDecisions(base, ctx), draft);
 }
 

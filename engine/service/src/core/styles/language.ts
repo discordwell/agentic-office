@@ -203,7 +203,7 @@ export const carried = (
   n: Named,
   lang: number,
   changes: readonly LanguageChange[],
-): Map<LanguageSlot, string> => taken(slotsIn(n, lang), changes);
+): Map<LanguageSlot, string> => (changes.length === 0 ? new Map() : taken(slotsIn(n, lang), changes));
 
 /** The slots the default `defaults` takes: each change's, and the Latin one's in its copies. */
 export const defaultTakes = (

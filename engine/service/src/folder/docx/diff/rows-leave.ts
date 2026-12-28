@@ -52,9 +52,17 @@ const parts = (e: Entry): boolean =>
 
 /** The rows of each table that a line parts from it, or that stand under another table with their own line gone, leave it. */
 export function rowsApart(view: BaseView, seq: Seq, out: Collect): void {
-  const heads = new Set(seq.entries.flatMap((e) => (e.base?.block.kind === "table" ? [e.base.anchor] : [])));
-  for (const t of new Set(seq.entries.flatMap((e) => (isNested(e) ? [] : (tableOf(e) ?? []))))) {
-    const at = seq.entries.flatMap((e, k) => (tableOf(e) === t && !isNested(e) ? [k] : []));
+  const heads = new Set<AnchorId>();
+  const rowsAt = new Map<AnchorId, number[]>();
+  seq.entries.forEach((e, k) => {
+    if (e.base?.block.kind === "table") heads.add(e.base.anchor);
+    const t = tableOf(e);
+    if (t === null || isNested(e)) return;
+    const at = rowsAt.get(t);
+    if (at === undefined) rowsAt.set(t, [k]);
+    else at.push(k);
+  });
+  for (const [t, at] of rowsAt) {
     const rows = at.map((k) => seq.entries[k] as Entry);
     if (rows.some((e) => e.refused)) continue;
     const above = seq.entries[(at[0] ?? 0) - 1];

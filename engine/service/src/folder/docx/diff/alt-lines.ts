@@ -16,6 +16,7 @@ const altOps = (anchor: AnchorId, was: string, now: string): DocOp[] => {
 export function altLines(seq: Seq, out: Collect): void {
   for (const e of seq.entries) {
     if (e.refused || e.base === null || e.line.kind !== "fixed" || e.base.line.kind !== "fixed") continue;
+    if (e.line.raw === e.base.line.raw) continue;
     const { anchor } = e.base;
     const ops = altOps(anchor, e.base.line.raw, e.line.raw);
     if (ops.length > 0) out.change(out.key(e.line.at), { c: "format", anchor, at: e.line.at, ops });

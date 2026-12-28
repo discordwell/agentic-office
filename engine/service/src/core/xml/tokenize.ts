@@ -115,6 +115,20 @@ function where(source: string, stop: Stop): string {
   return `line ${line}, column ${stop.at - lineStart + 1}: ${stop.what}`;
 }
 
+/** A tag that was read once: how long its name is, whether it is empty, and what reading it counts. */
+interface KnownTag {
+  readonly name: string;
+  readonly empty: boolean;
+  readonly attributes: number;
+  readonly visited: number;
+}
+/** A tag of at most so many characters is known again, and so many of them. */
+const SHORT_TAG = 64;
+const KNOWN_TAGS = 4096;
+/** A tag looked for in vain costs as much as so many found save, and after so many more none is looked for: a sheet names each cell. */
+const IN_VAIN = 3;
+const PATIENCE = 1000;
+
 /** So many characters are read at a time: about a millisecond's work. */
 const STRETCH = 65_536;
 
@@ -136,6 +150,9 @@ class Tokenizer {
   private readonly attrNames: string[] = [];
   private readonly attrStarts: number[] = [];
   private readonly attrValues: number[] = [];
+  /** The short tags read under the namespaces that are bound: a part has few of them, each a thousand times. */
+  private readonly known = new Map<string, KnownTag>();
+  private patience = PATIENCE;
   private root = -1;
   /** How many elements are open round the whole text. */
   private around = 0;
@@ -486,7 +503,33 @@ class Tokenizer {
   }
 
   private startTag(p: number): number {
+    if (this.patience < 0) return this.newTag(p);
+    const end = this.s.indexOf(">", p) + 1;
+    if (end === 0 || end - p > SHORT_TAG) return this.newTag(p);
+    const known = this.known.get(this.s.slice(p, end));
+    this.patience += known === undefined ? -IN_VAIN : 1;
+    if (known === undefined) return this.newTag(p);
+    this.attributes += known.attributes;
+    this.visited += known.visited;
+    this.opened(this.push(known.empty ? TOKEN.empty : TOKEN.start, p, p + 1 + known.name.length), known.name, known.empty, null);
+    return end;
+  }
+
+  /** Element `i` is open, or whole where it is empty. */
+  private opened(i: number, name: string, empty: boolean, declared: string[] | null): void {
+    if (empty) {
+      this.pair[i] = i;
+      this.unbind(declared);
+    } else {
+      this.open.push(i);
+      this.openNames.push(name);
+      this.declared.push(declared);
+    }
+  }
+
+  private newTag(p: number): number {
     const s = this.s;
+    const [attributes, visited] = [this.attributes, this.visited];
     const nameEnd = this.name(p + 1, "an element name after <");
     const colon = this.qname(p + 1, nameEnd);
     this.attrNames.length = 0;
@@ -540,14 +583,10 @@ class Tokenizer {
       this.roomy = s.startsWith("w:document", p + 1) && nameEnd === p + 11;
     }
     const declared = this.namespaces(p, colon);
-    if (empty) {
-      this.pair[i] = i;
-      this.unbind(declared);
-    } else {
-      this.open.push(i);
-      this.openNames.push(s.slice(p + 1, nameEnd));
-      this.declared.push(declared);
-    }
+    const name = s.slice(p + 1, nameEnd);
+    if (declared === null && q - p <= SHORT_TAG && this.patience >= 0 && this.known.size < KNOWN_TAGS)
+      this.known.set(s.slice(p, q), { name, empty, attributes: this.attributes - attributes, visited: this.visited - visited });
+    this.opened(i, name, empty, declared);
     return q;
   }
 
@@ -567,6 +606,7 @@ class Tokenizer {
       if ((prefix === "xml") !== (uri === XML_NAMESPACE))
         throw this.stop(at, "the xml prefix and its namespace go only together");
       if (uri === XMLNS_NAMESPACE) throw this.stop(at, "a prefix is bound to the xmlns namespace");
+      this.known.clear();
       const stack = this.bindings.get(prefix);
       if (stack === undefined) this.bindings.set(prefix, [uri]);
       else stack.push(uri);
@@ -599,6 +639,7 @@ class Tokenizer {
 
   private unbind(declared: string[] | null): void {
     if (declared === null) return;
+    this.known.clear();
     for (const prefix of declared) {
       const stack = this.bindings.get(prefix);
       stack?.pop();

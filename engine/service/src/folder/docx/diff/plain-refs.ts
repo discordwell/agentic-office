@@ -5,8 +5,11 @@
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderBase } from "@agentic-office/contracts/folder";
 import { refShown, remembering, TOKENS, tokensIn } from "@agentic-office/contracts/marks";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
+import { keptWith } from "../../../core/kept.ts";
 import { wordDiff } from "../../../core/ops/diff.ts";
+import { blocksIn } from "./base.ts";
 import { anotherBefore, ELSEWHERE, ITEMS, JOINED, NO_UNIT, NUMBER, OF_ANOTHER, PARTS, typedNumber } from "./pointer-words.ts";
 
 /** An item under its number, "3.1(b)", and none under that. */
@@ -68,16 +71,24 @@ const itemOf = (b: ProjectedBlock): string | null => {
   return label === null ? null : (/^\(?(\p{L}{1,4})[.)]*$/u.exec(label.trim())?.[1] ?? null);
 };
 
+/** A paragraph with a number of its own, or an item's letter. */
+interface Named {
+  readonly number: string | null;
+  readonly item: string | null;
+  readonly anchor: AnchorId;
+}
+
 /** By number, the paragraphs that have it, and those of the items under each as "3.1(b)". */
-function numbered(blocks: readonly ProjectedBlock[]): Map<string, AnchorId[]> {
+function numbered(all: readonly Named[]): Map<string, AnchorId[]> {
   const out = new Map<string, AnchorId[]>();
   let last: string | null = null;
-  for (const b of blocks) {
-    const number = numberOf(b);
-    const item = number === null ? itemOf(b) : null;
+  for (const { number, item, anchor } of all) {
     if (number !== null) last = number;
     const name = number ?? (item === null || last === null ? null : `${last}(${item})`);
-    if (name !== null) out.set(name, [...(out.get(name) ?? []), b.anchor]);
+    if (name === null) continue;
+    const had = out.get(name);
+    if (had === undefined) out.set(name, [anchor]);
+    else had.push(anchor);
   }
   return out;
 }
@@ -94,16 +105,43 @@ const liveIn = remembering((text) => ({
   numbers: tokensIn(text).filter((x) => /\d/u.test(refShown(x) ?? "")),
 }));
 
-/** What the document says of its references; null: they are plain words, in the main, and new ones stay so. */
-export function plainFacts(base: FolderBase): PlainFacts | null {
-  const blocks = [...base.blocks.values()].map((b) => b.block);
-  const body = blocks.filter((b) => "scope" in b && b.scope === "body");
+/** What blocks of the body say of references: the words live ones follow, how many live ones show a number, and how often each word a number typed after it. */
+interface Said {
+  readonly words: readonly string[];
+  readonly live: number;
+  readonly plain: ReadonlyMap<string, number>;
+  readonly named: readonly Named[];
+}
+const saidBy = keptWith<Said>();
+
+function saidIn(blocks: readonly ProjectedBlock[]): Said {
+  const body = blocks.filter((b) => b.scope === "body");
   const texts = body.flatMap((b) => ("text" in b ? [b.text] : []));
-  const words = texts.flatMap((t) => liveIn(t).words);
-  const live = texts.flatMap((t) => liveIn(t).numbers);
-  const plain = texts.flatMap(phrasesIn).filter((p) => words.some((w) => sameWord(w, p.word)));
-  if (words.length === 0 || live.length <= plain.length) return null;
-  return { words: [...new Set(words.map((w) => w.toLowerCase()))], had: numbered(body) };
+  const read = texts.map(liveIn);
+  const plain = new Map<string, number>();
+  for (const { word } of texts.flatMap(phrasesIn)) plain.set(word, (plain.get(word) ?? 0) + 1);
+  const named = body.flatMap((b): Named[] => {
+    const number = numberOf(b);
+    const item = number === null ? itemOf(b) : null;
+    return number === null && item === null ? [] : [{ number, item, anchor: b.anchor }];
+  });
+  return { words: [...new Set(read.flatMap((r) => r.words))], live: read.reduce((n, r) => n + r.numbers.length, 0), plain, named };
+}
+
+/** What the document says of its references; null: they are plain words, in the main, and new ones stay so. */
+export function* plainFacts(base: FolderBase): Steps<PlainFacts | null> {
+  const all: Said[] = [];
+  for (const blocks of blocksIn(base)) {
+    all.push(saidBy(blocks, [], () => saidIn(blocks)));
+    yield;
+  }
+  const words = [...new Set(all.flatMap((s) => s.words))];
+  const live = all.reduce((n, s) => n + s.live, 0);
+  const plain = new Map<string, number>();
+  for (const [word, n] of all.flatMap((s) => [...s.plain])) plain.set(word, (plain.get(word) ?? 0) + n);
+  const typed = [...plain].reduce((n, [word, k]) => (words.some((w) => sameWord(w, word)) ? n + k : n), 0);
+  if (words.length === 0 || live <= typed) return null;
+  return { words: [...new Set(words.map((w) => w.toLowerCase()))], had: numbered(all.flatMap((s) => s.named)) };
 }
 
 export interface Meant {

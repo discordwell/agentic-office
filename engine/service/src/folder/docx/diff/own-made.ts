@@ -6,7 +6,7 @@
 // (core/ops/section-handed.ts): the words written for the section are then that story's own lines, reworded (ownShown).
 import type { FolderChange, FolderLine } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, HeadersAndFooters, SetSection } from "@agentic-office/types";
-import type { BaseView } from "./base.ts";
+import { asItWas, type BaseView } from "./base.ts";
 import { HEADER_FOOTER_FILE } from "../parse/file.ts";
 import type { Collect } from "./collect.ts";
 import { placementOf, shownOn } from "./placements.ts";
@@ -28,9 +28,10 @@ export function ownAsked(
   view: BaseView,
   now: Lines,
 ): ReadonlySet<string> {
-  const body = (view.files.get("body") ?? []).flatMap((f) => now.get(f.path) ?? []);
+  // A section's line in a file the agent wrote nothing in asks for nothing.
+  const body = (view.files.get("body") ?? []).flatMap((f) => (asItWas(view, f.path, now.get(f.path)) ? [] : (now.get(f.path) ?? [])));
   const out = new Set<string>();
-  if (body.some((l) => isSectionLine(l) && l.anchor === "new")) return out;
+  if (body.length === 0 || body.some((l) => isSectionLine(l) && l.anchor === "new")) return out;
   const ask = (n: number, line: FolderLine | undefined, was: FolderLine | undefined): void => {
     if (line?.kind !== "fixed" || was?.kind !== "fixed") return;
     const before = readSetupWords(was.meta ?? []).words;
@@ -38,9 +39,8 @@ export function ownAsked(
     for (const which of STORIES) if (asks(own, which)) out.add(`${n} ${which}`);
   };
   const marks = (view.groups.get("body") ?? []).filter((b) => b.block.kind === "section_mark");
-  marks.forEach((m, i) =>
-    ask(i + 1, body.find((l) => l.kind !== "attach" && l.anchor === m.anchor), m.line),
-  );
+  const by = new Map(body.flatMap((l) => (l.kind === "attach" ? [] : [[l.anchor, l] as const])).reverse());
+  marks.forEach((m, i) => ask(i + 1, by.get(m.anchor), m.line));
   ask(marks.length + 1, body.find(isEndLine), endOfBase(view)?.line);
   return out;
 }
@@ -60,6 +60,7 @@ export function ownShown(
   now: Lines,
   owning: ReadonlySet<string>,
 ): { readonly now: Lines; readonly shown: ReadonlySet<string> } {
+  if (owning.size === 0) return { now, shown: new Set() };
   const base = (view.groups.get(HEADER_FOOTER_FILE) ?? []).map((b) => b.line);
   const pending = (view.groups.get("body") ?? []).flatMap(({ block }) =>
     block.kind === "section_mark"
@@ -136,8 +137,9 @@ function withoutCopies(op: SetSection, made: ReadonlySet<Story>): SetSection | n
  * One that asks a story of `shown` goes before the save's words, which are that story's and not its copy's.
  */
 export function ownMade(view: BaseView, out: Collect, shown: ReadonlySet<string>): void {
-  const section = sectionsOf(view);
   const changes = out.since(0);
+  if (!changes.some((c) => (c.c === "inserted" && c.into !== undefined) || (c.c === "format" && c.ops.some((op) => op.op === "set_section")))) return;
+  const section = sectionsOf(view);
   const made = new Map<number, Set<Story>>();
   for (const c of changes) {
     if (c.c !== "inserted" || c.into === undefined || c.into.story.pages !== "every") continue;
