@@ -296,3 +296,10 @@ export function linesOf(read: Read): PdfLine[] {
     ...model.pages.flatMap((p, i) => (nodes[i] === undefined ? [] : [pageLine(p, nodes[i], i + 1, printed[i] ?? [], engine.only?.has(i) ?? true)])),
   ];
 }
+
+/** What somebody said in a line: a field's value and not its choices, a mark's words and its author. */
+export function saidBy(l: PdfLine): string {
+  if (l.part === "fields") return [...new Set([l.value ?? "", l.shown].flat().map(String))].join("\n");
+  if (l.part === "marks") return `${l.words}\n${l.author ?? ""}`;
+  return l.part === "pages" ? "" : l.text;
+}

@@ -277,9 +277,12 @@ export type PdfEdit =
       readonly numbered?: boolean;
       readonly size?: number;
     }
-  /** Words, on one page or wherever the file has them, or what lies under the boxes, gone from the file for good and black in their place. */
-  | { readonly blackOut: string; readonly page?: number }
-  | { readonly blackOut: readonly Box[]; readonly page: number };
+  /**
+   * Words, on one page or wherever the file has them, or what lies under the boxes, gone from the file for good and black
+   * in their place. A list of texts is each of them: one that the file does not have refuses the edit, by its place in it.
+   */
+  | { readonly blackOut: string | readonly string[]; readonly page?: number }
+  | { readonly blackOut: readonly (string | Box)[]; readonly page: number };
 
 /** A field's value, and the words it shows of it: "2027-05-04" and "4 May 2027". */
 export type PdfHeld = Pick<PdfField, "value" | "shown">;

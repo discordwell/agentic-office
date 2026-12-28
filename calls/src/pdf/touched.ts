@@ -24,7 +24,7 @@ export function pagesTouched(doc: ObjectDoc, edits: readonly unknown[], { from, 
   };
   const lines = new Map([...pageOf].map(([ref, page]) => [markName(ref), page] as const));
   for (const f of fields) if (dictOf(at(doc, at(doc, { t: "ref", v: f.ref }, "AA"), "C")) !== null) add(f.widgets);
-  if (edits.some((e) => typeof e === "object" && e !== null && typeof (e as Raw)["blackOut"] === "string" && (e as Raw)["page"] === undefined)) return undefined;
+  if (edits.some((e) => typeof e === "object" && e !== null && [(e as Raw)["blackOut"]].flat().some((x) => typeof x === "string") && (e as Raw)["page"] === undefined)) return undefined;
   // A mark put back stands on the page it had, which is found by its object's number, and else by its place.
   const pages = new Map(pageTree(doc).map((p, i) => [p.key, i] as const));
   const { list } = pageList([...edits.entries()], pages.size, counts);
