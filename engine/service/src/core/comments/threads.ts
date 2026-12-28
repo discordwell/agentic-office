@@ -10,11 +10,12 @@ import type {
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { commentText } from "../projection/blocks.ts";
-import { commentsListed } from "../projection/model.ts";
+import { commentsListed, type ViewBlock } from "../projection/model.ts";
 import { goneIn } from "../projection/flatten.ts";
 import { present } from "../projection/present.ts";
 import { viewOf } from "../projection/view.ts";
-import { attr, readDocument, type CommentInfo, type WDoc } from "../wml/index.ts";
+import { attr, placesOf, readDocument, type CommentInfo, type WDoc, type WPara } from "../wml/index.ts";
+import { keptByRun, keptWith } from "../kept.ts";
 import { takenBy } from "./visible.ts";
 
 export interface CommentFact {
@@ -61,14 +62,18 @@ export function withReplies(wdoc: WDoc, id: string): CommentInfo[] {
 /** Each listed comment's block: by comment id. */
 export function listedUnder(bound: BoundDoc): Map<string, AnchorId> {
   const out = new Map<string, AnchorId>();
-  for (const s of bound.stories)
-    s.story.blocks.forEach((b, i) => {
-      const anchor = s.anchors[i];
-      if (anchor === undefined) return;
-      for (const c of commentsListed(b.body)) if (!out.has(c.id)) out.set(c.id, anchor);
-    });
+  for (const [id, anchor] of listedIn(bound, [], () => bound.stories.flatMap(({ story, anchors }) => [...listedBy(story.blocks, [anchors], [], (from, to) => listedFrom(story.blocks, anchors, from, to))].flat())))
+    if (!out.has(id)) out.set(id, anchor);
   return out;
 }
+const listedIn = keptWith<readonly (readonly [string, AnchorId])[]>();
+const listedBy = keptByRun<readonly (readonly [string, AnchorId])[]>();
+
+const listedFrom = (blocks: readonly ViewBlock[], anchors: readonly AnchorId[], from: number, to: number): (readonly [string, AnchorId])[] =>
+  blocks.slice(from, to).flatMap((b, i) => {
+    const anchor = anchors[from + i];
+    return anchor === undefined ? [] : commentsListed(b.body).map((c) => [c.id, anchor] as const);
+  });
 
 /**
  * The comments blocks list for paragraphs deleted whole (projection/flatten.ts), a control's among them, which a decision of that deletion
@@ -76,12 +81,12 @@ export function listedUnder(bound: BoundDoc): Map<string, AnchorId> {
  */
 export function carriedComments(bound: BoundDoc): Set<string> {
   const out = new Set<string>();
-  for (const s of bound.stories)
-    for (const b of s.story.blocks)
-      for (const p of b.body.k === "text" ? (b.body.gone ?? []) : b.source.k === "sdt" ? goneIn(b.source.sdt, bound.view.wdoc) : [])
-        for (const c of present(p.pieces, bound.view.wdoc).comments) out.add(c.id);
+  for (const { story } of bound.stories)
+    for (const p of [...goneBy(story.blocks, [], [], (from, to) => story.blocks.slice(from, to).flatMap((b) => (b.body.k === "text" ? (b.body.gone ?? []) : b.source.k === "sdt" ? goneIn(b.source.sdt, bound.view.wdoc) : [])))].flat())
+      for (const c of present(p.pieces, bound.view.wdoc).comments) out.add(c.id);
   return out;
 }
+const goneBy = keptByRun<readonly WPara[]>();
 
 const MOVED_AWAY: ReadonlySet<string> = new Set(["w:moveFrom"]);
 
@@ -110,9 +115,7 @@ export const PENDING: ReadonlySet<string> = new Set(["w:del", "w:moveFrom", "w:i
 export function struckMarks(wdoc: WDoc, within: ReadonlySet<string> = STRUCK): Set<string> {
   const out = new Set<string>();
   for (const { named: n } of wdoc.stories)
-    for (let i = 0; i < n.t.count; i++)
-      if (n.name[i] === "w:commentReference" && takenBy(n, i, within))
-        out.add(attr(n, i, "w", "id") ?? "");
+    for (const i of placesOf(n, "w:commentReference")) if (takenBy(n, i, within)) out.add(attr(n, i, "w", "id") ?? "");
   for (const c of wdoc.comments.values()) if (out.has(rootOf(wdoc, c.id))) out.add(c.id);
   return out;
 }
@@ -163,19 +166,17 @@ export function commentFacts(state: DocState): Map<string, CommentFact> | null {
   );
 }
 
-/** Each cell paragraph's row, whose line the folder shows it on. */
-function rowLines(bound: BoundDoc): Map<AnchorId, AnchorId> {
-  const out = new Map<AnchorId, AnchorId>();
-  for (const s of bound.stories)
-    s.story.blocks.forEach((b, i) => {
-      const row = s.anchors[i];
-      if (b.body.k !== "row" || row === undefined) return;
-      for (const k of b.body.cells.flat()) {
-        const a = s.anchors[k];
-        if (a !== undefined) out.set(a, row);
-      }
-    });
-  return out;
+/** The row whose line the folder shows a cell's paragraph on, or undefined for another block. */
+function rowLine(bound: BoundDoc, anchor: AnchorId): AnchorId | undefined {
+  const at = bound.at.get(anchor);
+  const s = at === undefined ? undefined : bound.stories[at.story];
+  if (at === undefined || s === undefined) return undefined;
+  for (let i = at.block - 1; i >= 0; i--) {
+    const b = s.story.blocks[i];
+    if (b?.body.k === "row" && b.body.cells.some((c) => c.includes(at.block))) return s.anchors[i];
+    if (b?.path.length === 1) return undefined;
+  }
+  return undefined;
 }
 
 /**
@@ -195,10 +196,9 @@ export function takenThreads(
   const now = readDocument(after.doc).comments;
   const struck = struckMarks(wdoc);
   const on = listedUnder(bound);
-  const rows = rowLines(bound);
   return [...wdoc.comments.values()].flatMap((c): ReceiptNote[] => {
     const listed = on.get(c.id);
-    const anchor = listed === undefined ? undefined : (rows.get(listed) ?? listed);
+    const anchor = listed === undefined ? undefined : (rowLine(bound, listed) ?? listed);
     if (now.has(c.id) || asked.has(c.id) || c.replyTo !== null || anchor === undefined) return [];
     const by = deleted ? "delete" : struck.has(c.id) ? "accept" : "reject";
     return [{ note: "comment_taken", anchor, words: commentText(wdoc, c.id), by }];

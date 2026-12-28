@@ -27,8 +27,8 @@ import {
   engineKept,
   formattedBlocks,
   kindOnly,
-  labelsOf,
   NOT_CHECKED,
+  relabelled,
   shownStories,
   tablesIn,
   type ClaimDoc,
@@ -126,13 +126,12 @@ function netAnew(doc: WordView): Net {
     .filter((a) => !named.has(a))
     .map((anchor) => ({ anchor, now: now.get(anchor)?.text ?? "" }));
   for (const f of formatted) named.add(f.anchor);
-  const labelWas = labelsOf(doc.base.doc);
-  const relabelled = [...labelsOf(doc.state.doc)]
-    .filter(([a, label]) => labelWas.has(a) && labelWas.get(a) !== label && !named.has(a))
-    .map(([anchor]) => ({ anchor, now: now.get(anchor)?.text ?? "" }));
+  const renumbered = [...relabelled(doc.base.doc, doc.state.doc).keys()]
+    .filter((a) => !named.has(a))
+    .map((anchor) => ({ anchor, now: now.get(anchor)?.text ?? "" }));
   return {
-    changed: [...text, ...commented, ...formatted, ...relabelled],
-    optional: new Set([...commented, ...relabelled].map((c) => c.anchor)),
+    changed: [...text, ...commented, ...formatted, ...renumbered],
+    optional: new Set([...commented, ...renumbered].map((c) => c.anchor)),
   };
 }
 
@@ -208,11 +207,9 @@ function changedTables(
   const hit = new Set(changed.map((c) => c.anchor));
   const out = new Map<AnchorId, { members: AnchorId[]; text: string | null }>();
   for (const anchor of new Set([...was.keys(), ...now.keys()])) {
-    const members = [
-      ...new Set([...(was.get(anchor)?.members ?? []), ...(now.get(anchor)?.members ?? [])]),
-    ];
-    if (hit.has(anchor) || members.some((m) => hit.has(m)))
-      out.set(anchor, { members, text: now.get(anchor)?.text ?? null });
+    const [had, has] = [was.get(anchor)?.members ?? [], now.get(anchor)?.members ?? []];
+    if (hit.has(anchor) || [had, has].some((x) => x.some((m) => hit.has(m))))
+      out.set(anchor, { members: [...new Set([...had, ...has])], text: now.get(anchor)?.text ?? null });
   }
   return out;
 }
@@ -221,13 +218,12 @@ function changedTables(
 export function judgeClaim(j: WordClaim): ClaimMismatch[] {
   const docs = j.drafts.map(({ view, ledger }): ClaimDoc => {
     const { changed, optional } = netParts(view);
+    const shown = byAnchor(shownStories(view.state.doc) ?? []);
     return {
       name: view.name,
       file: view.file,
       changed,
-      texts: new Map(
-        [...byAnchor(shownStories(view.state.doc) ?? [])].map(([a, b]) => [a, b.text]),
-      ),
+      texts: { get: (anchor) => shown.get(anchor)?.text },
       ledger,
       tables: changedTables(view, changed),
       unclaimed: new Set(optional),

@@ -3,7 +3,8 @@
 // of the files comes from is kept, since a save answers by line.
 import type { FolderFile, LineAt } from "@agentic-office/contracts/folder";
 import type { Writing } from "./session.ts";
-import { UNDER, within, type Laid, type Layout } from "./layout.ts";
+import { UNDER } from "./file-lines.ts";
+import { within, type Laid, type Layout } from "./layout.ts";
 import type { FindEdit, Part, Refusal } from "./types.ts";
 import { placeAsked, placesNamed, wordsFor, type PlaceAsked } from "./places.ts";
 import { filledAt, overlap, replacedBy, textWith, type Replaced } from "./words.ts";

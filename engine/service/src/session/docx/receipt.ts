@@ -358,7 +358,8 @@ export function batchFacts(
 ): {
   readonly asked: AskedChange[];
   readonly diffs: Difference[];
-  readonly scopes: ReadonlyMap<AnchorId, StoryScope>;
+  /** The blocks after it. */
+  readonly after: ReadonlyMap<AnchorId, Shown>;
 } {
   const b = byAnchor(shownStories(before) ?? []);
   const a = byAnchor(shownStories(after) ?? []);
@@ -372,6 +373,6 @@ export function batchFacts(
   return {
     asked: o.marks ? withLines(asked, before, after) : asked,
     diffs,
-    scopes: new Map([...a].map(([anchor, x]) => [anchor, x.scope])),
+    after: a,
   };
 }

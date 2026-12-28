@@ -34,7 +34,8 @@ export function declaredConstructs(
   state: DocState,
 ): DeclaredConstruct[] {
   // A new block that a later op deleted took its link with it, so nothing is declared on it.
-  const live = new Set(state.anchors.entries.map((a) => a.anchor));
+  let held: ReadonlySet<AnchorId> | null = null;
+  const live = { has: (anchor: AnchorId): boolean => (held ??= new Set(state.anchors.entries.map((a) => a.anchor))).has(anchor) };
   // A link taken off a paragraph moved here is on neither side: the paragraph's own links are what it holds now.
   const movedHere = new Set(
     entries.flatMap(({ op, source }) =>

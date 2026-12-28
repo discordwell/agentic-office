@@ -2,7 +2,7 @@
 // back, the edit that asked for it or none, and the tracked changes that make it.
 import type { Applied } from "@agentic-office/contracts";
 import type { ChangeLine, LineAt } from "@agentic-office/contracts/folder";
-import type { AnchorId, AnchorMap } from "@agentic-office/types";
+import type { AnchorId } from "@agentic-office/types";
 import { withIds } from "./change-id.ts";
 import { commentChanges, type AskedOf } from "./comments.ts";
 import { lastPageChange, PAGE, stylesBeside, styleTurns } from "./compare/beside.ts";
@@ -22,10 +22,10 @@ export interface Saved {
   readonly before: Layout;
   /** The file given back, read anew, so that its lines are those of any later call. */
   readonly after: Layout;
-  /** The blocks of the file given back as the save's own session names them: one of the file given keeps its name. */
-  readonly entries: ReadonlyMap<AnchorId, AnchorMap["entries"][number]>;
-  /** The line of the file given back that such a block is on. */
+  /** The line of the file given back that a block is on, as the save's own session names it: one of the file given keeps its name. */
   readonly lineNow: (anchor: AnchorId) => Laid | undefined;
+  /** Whether that is the block's own line, and not that of a block round it. */
+  readonly isOwn: (anchor: AnchorId, line: Laid) => boolean;
   readonly receipts: readonly Applied[];
   /** The lines of tables of contents brought to the headings. */
   readonly contents: readonly Laid[];
@@ -70,7 +70,7 @@ function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
 }
 
 /** The changes, and the edits that made one: a line moved has two, which takes it out and which puts it in. */
-export function changesOf({ before, after, entries, lineNow, receipts, contents, refresh, said, written, typed, asked, lines, widths, tracked, author }: Saved): {
+export function changesOf({ before, after, lineNow, isOwn, receipts, contents, refresh, said, written, typed, asked, lines, widths, tracked, author }: Saved): {
   readonly changes: readonly SaidChange[];
   readonly made: ReadonlySet<number>;
   /** Each line of the file given back that the file given had, by its line there. */
@@ -81,7 +81,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   const nowOf = new Map<Laid, Laid>();
   for (const l of before.lines) {
     const now = lineNow(l.line);
-    if (now === undefined || now.path.length !== entries.get(l.line)?.path.length) continue;
+    if (now === undefined || !isOwn(l.line, now)) continue;
     was.set(now, l);
     nowOf.set(l, now);
   }

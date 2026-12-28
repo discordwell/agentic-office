@@ -13,22 +13,24 @@ import {
   children,
   nameElements,
   NOTE_PARTS,
+  placesAmong,
+  placesOf,
   readDocument,
   related,
   type Named,
 } from "../../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../../xml/index.ts";
 import { hasRun, MARKERS, openMarkers, source } from "./merges.ts";
-import { ordinals, Survivors } from "./survivors.ts";
+import { nthOf, Survivors } from "./survivors.ts";
 import { tagsRound } from "./tables.ts";
 import { holder, outermost, type Range } from "./taken.ts";
 
 type Refs = { readonly fn: Set<string>; readonly en: Set<string> };
 
-const REFERENCE: Readonly<Record<string, "fn" | "en">> = {
-  "w:footnoteReference": "fn",
-  "w:endnoteReference": "en",
-};
+const REFERENCES_OF = [
+  ["w:footnoteReference", "fn"],
+  ["w:endnoteReference", "en"],
+] as const;
 
 /** The note ids every story part but the notes parts refers to. */
 export function referencedNotes(doc: OpenDocument): Refs {
@@ -44,10 +46,7 @@ export function referencedNotes(doc: OpenDocument): Refs {
     const xml = packagePart(doc, part)?.xml;
     if (xml === null || xml === undefined) continue;
     const n = nameElements(xml.tokens);
-    for (let i = 0; i < n.t.count; i++) {
-      const kind = REFERENCE[n.name[i] ?? ""];
-      if (kind !== undefined) out[kind].add(attr(n, i, "w", "id") ?? "");
-    }
+    for (const [name, kind] of REFERENCES_OF) for (const i of placesOf(n, name)) out[kind].add(attr(n, i, "w", "id") ?? "");
   }
   return out;
 }
@@ -117,9 +116,9 @@ export function withoutLostNotes(before: OpenDocument, doc: OpenDocument): { rea
   return { doc: pass.doc, keys };
 }
 
-const COMMENT_MARKS = new Set(["w:commentRangeStart", "w:commentRangeEnd", "w:commentReference"]);
-const RANGE_MARKS = new Set(["w:commentRangeStart", "w:commentRangeEnd"]);
-const REFERENCES = new Set(["w:commentReference"]);
+const RANGE_MARKS = ["w:commentRangeStart", "w:commentRangeEnd"];
+const REFERENCES = ["w:commentReference"];
+const COMMENT_MARKS = [...RANGE_MARKS, ...REFERENCES];
 
 /** The main part, its headers and footers, and its notes: the parts a comment's markers sit in. */
 function commentStories(doc: OpenDocument): PartName[] {
@@ -134,13 +133,12 @@ function commentStories(doc: OpenDocument): PartName[] {
 }
 
 /** The comment ids the elements named `names` carry in the story parts. */
-function commentIds(doc: OpenDocument, names: ReadonlySet<string>): Set<string> {
+function commentIds(doc: OpenDocument, names: readonly string[]): Set<string> {
   const out = new Set<string>();
   for (const part of commentStories(doc)) {
     const n = named(doc, part);
     if (n === null) continue;
-    for (let i = 0; i < n.t.count; i++)
-      if (names.has(n.name[i] ?? "")) out.add(attr(n, i, "w", "id") ?? "");
+    for (const i of placesAmong(n, names)) out.add(attr(n, i, "w", "id") ?? "");
   }
   return out;
 }
@@ -187,9 +185,8 @@ function rangePass(pass: Pass, gone: ReadonlySet<string>, w: PartWriter): void {
     const n = named(pass.doc, part);
     if (n === null) continue;
     const splices: XmlSplice[] = [];
-    for (let i = 0; i < n.t.count; i++)
-      if (RANGE_MARKS.has(n.name[i] ?? "") && gone.has(attr(n, i, "w", "id") ?? ""))
-        splices.push({ ...elementRange(n.t, i), text: "" });
+    for (const i of placesAmong(n, RANGE_MARKS))
+      if (gone.has(attr(n, i, "w", "id") ?? "")) splices.push({ ...elementRange(n.t, i), text: "" });
     removeAll(pass, part, n, splices, w);
   }
 }
@@ -253,10 +250,10 @@ function inParagraph(n: Named, i: number): boolean {
 
 function wrappers(n: Named): Wrapper[] {
   const out: Wrapper[] = [];
-  for (let i = 0; i < n.t.count; i++) {
+  for (const i of placesAmong(n, ["w:hyperlink", "w:sdt"])) {
     if (n.t.kind[i] !== TOKEN.start) continue;
     if (n.name[i] === "w:hyperlink") out.push({ el: i, content: children(n, i), isControl: false, block: false, ranges: [] });
-    else if (n.name[i] === "w:sdt") {
+    else {
       const body = children(n, i).find((c) => n.name[c] === "w:sdtContent");
       const inner = body === undefined ? [] : children(n, body);
       const marks = inner.filter((c) => TAG_RANGE.test(n.name[c] ?? ""));
@@ -298,7 +295,6 @@ export function emptied(n: Named, removed: readonly Range[], els: readonly numbe
     return holder(outer, { from: at, to: at + 1 }) !== null;
   };
   const kept = wrappers(n).filter((w) => !inside(w.el));
-  const order = ordinals(n, "w:sdt");
   const empties = (w: Wrapper): boolean => w.content.length > 0 && (w.block || w.content.every(inside));
   const taken = accepted ? "Del" : "Ins";
   return {
@@ -306,7 +302,7 @@ export function emptied(n: Named, removed: readonly Range[], els: readonly numbe
     controls: new Map(
       kept.flatMap((w) =>
         w.isControl
-          ? [[order.get(w.el) ?? -1, {
+          ? [[nthOf(n, "w:sdt", w.el), {
               empties: empties(w),
               decided: els.some((e) => e > w.el && e < (n.t.pair[w.el] ?? w.el)),
               tagged: w.ranges.length > 0,
@@ -329,12 +325,11 @@ export function wrapperPass(pass: Pass, part: PartName, before: Emptied, w: Part
   const n = named(pass.doc, part);
   if (n === null) return;
   const survivors = pass.survivors.get(part);
-  const order = ordinals(n, "w:sdt");
   const all = wrappers(n);
   const was = new Map(
     all.flatMap((x) => {
-      const now = order.get(x.el);
-      const own = !x.isControl || now === undefined ? undefined : before.controls.get(survivors === undefined ? now : (survivors.old("w:sdt", now) ?? -1));
+      const now = nthOf(n, "w:sdt", x.el);
+      const own = !x.isControl || now < 0 ? undefined : before.controls.get(survivors === undefined ? now : (survivors.old("w:sdt", now) ?? -1));
       return own === undefined ? [] : [[x.el, own] as const];
     }),
   );

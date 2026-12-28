@@ -3,7 +3,7 @@
 import type { AnchorId, AnchorMap, StoryScope } from "@agentic-office/types";
 import type { CompareRefusal, OpenDocument, SideName } from "@agentic-office/contracts";
 import { AnchorMapMismatch, bindAnchors } from "../anchors/bind.ts";
-import { keptWith } from "../kept.ts";
+import { keptByRun, keptInPlace } from "../kept.ts";
 import type { DocView, StoryView, ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import type { Story, WBlock, WPara } from "../wml/index.ts";
@@ -95,11 +95,13 @@ function heldText(blocks: readonly ViewBlock[], at: number): string {
   return out.join("\n");
 }
 
-const itemsBy = keptWith<readonly Item[]>();
+const itemsBy = keptInPlace<readonly Item[]>();
 
-function storyItems(view: StoryView, anchors: readonly AnchorId[] | null): Item[] {
+/** The items of a story's blocks from one to another, which hold their tables whole. */
+function itemsFrom(view: StoryView, anchors: readonly AnchorId[] | null, from: number, to: number): Item[] {
   const rows: { readonly path: readonly number[]; readonly index: number }[] = [];
-  return view.blocks.map((b, index): Item => {
+  return view.blocks.slice(from, to).map((b, i): Item => {
+    const index = from + i;
     const cls = classOf(b);
     const text = cls === "table" || cls === "row" ? heldText(view.blocks, index) : ownText(b);
     while (rows.length > 0 && !startsWith(b.path, rows.at(-1)?.path ?? [])) rows.pop();
@@ -131,10 +133,12 @@ function paragraphs(blocks: readonly WBlock[]): WPara[] {
   );
 }
 
+const shapedBy = keptByRun<readonly WPara[]>();
+
 /** The first revision shape the reader will not resolve, in any story, shown or deleted whole. */
 function shapeRefusal(side: Side): CompareRefusal | null {
   for (const s of side.stories)
-    for (const para of paragraphs(s.story.blocks)) {
+    for (const para of [...shapedBy(s.story.blocks, [], [], (from, to) => paragraphs(s.story.blocks.slice(from, to)).filter((p) => p.shapes.length > 0))].flat()) {
       const problem = para.shapes[0];
       if (problem === undefined) continue;
       const shown = s.items.find(
@@ -175,7 +179,7 @@ export function readSide(name: SideName, doc: OpenDocument, anchors: AnchorMap |
     const shown = view.stories[k];
     if (shown === undefined) return [];
     const own = bound?.[k] ?? null;
-    return [{ scope: story.scope, view: shown, story, items: itemsBy(shown, own ?? [], () => storyItems(shown, own)) }];
+    return [{ scope: story.scope, view: shown, story, items: [...itemsBy(shown.blocks, own === null ? [] : [own], [], (from, to) => itemsFrom(shown, own, from, to))].flat() }];
   });
   const side: Side = { name, doc, view, anchors, stories };
   const shape = shapeRefusal(side);
