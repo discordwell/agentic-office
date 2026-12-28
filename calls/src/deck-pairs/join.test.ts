@@ -228,3 +228,22 @@ test("one line of several that came over before is known again, and the others c
   expect(await read_((await joined(base, theirs, lines("Ask Ann", "Fees rise in May", "The slip stays free"))).file)).toEqual(await read_(theirs));
   expect(await read_((await joined(base, theirs, lines("Fees rise in May", "The slip stays free for boats"))).file)).toEqual(await read_(theirs));
 });
+
+test("slides and boxes that both hands put in under one number both stand, and `moved` says which number that of theirs has now", async () => {
+  const slides = (words: string): Uint8Array => deck([...SLIDES, { id: 259, shapes: title(words) + bullets(`About ${words}`) }]);
+  const both = await joined(club, slides("Hull"), slides("Leeds"));
+  expect(both.moved).toEqual([{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]);
+  const boxes_ = (words: string): Uint8Array => said(club, 3, "</p:spTree>", `${shape({ id: 9, at: [words.length, 5, 3, 1], words: [words] })}</p:spTree>`);
+  const box = await joined(club, boxes_("Call York"), boxes_("Call Leeds"));
+  expect(box.moved).toEqual([{ slideId: 258, shape: 9, to: { slideId: 258, shape: 10 } }]);
+  expect([box.clashes, partOf(box.file, SLIDE(3)).match(/Call \w+/gu)]).toEqual([[], ["Call Leeds", "Call York"]]);
+});
+
+test("a picture that is taken out leaves no image in the file, and a whole line that is made bold is bold with the words the other hand wrote in it", async () => {
+  const [first, second] = SLIDES as readonly [Slide, Slide, Slide];
+  const shown = (shapes: string): Uint8Array => deck([first, second, { id: 258, shapes: title("Berths") + shapes, media: { rId7: image(1) } }]);
+  const out = await joined(shown(picture(6, "rId7", [1, 2, 3, 2])), rewritten(shown(picture(6, "rId7", [1, 2, 3, 2])), SLIDE(3), (xml) => xml.replace(/<p:pic>.*<\/p:pic>/su, "")), shown(picture(6, "rId7", [1, 2, 3, 2])));
+  expect(partNames(out.file).filter((n) => n.includes("/media/"))).toEqual([]);
+  const bold = await joined(club, rewritten(club, SLIDE(3), (xml) => xml.replace("<a:r><a:t>North pier", '<a:r><a:rPr b="1"/><a:t>North pier')), said(club, 3, "North pier", "North pier in June"));
+  expect((await changes(club, bold.file)).at(-1)?.now).toContain("**North pier in June**");
+});

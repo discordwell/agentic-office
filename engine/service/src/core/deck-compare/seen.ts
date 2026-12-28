@@ -141,6 +141,7 @@ export function paraSeen(s: DeckSide, slide: SlideModel, at: TextAt, p: number, 
     ["before", points(e.before)],
     ["after", points(e.after)],
     ["bullet", mark],
+    ...(bullet.kind === "char" && bullet.font !== null && ground !== null ? [["bulletFont", faceOf(bullet.font, ground.theme)] as const] : []),
     ...(plain ? [["bulletFont", ""] as const, ["bulletSize", ""] as const, ["bulletColour", ""] as const] : []),
     ...(!plain && e.markColor !== undefined && ground !== null ? [["bulletColour", inkOf(e.markColor, ground)] as const] : []),
   ]);

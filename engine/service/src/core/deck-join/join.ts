@@ -22,6 +22,7 @@ import { bringFonts, withoutSpareFonts } from "./fonts.ts";
 import { listGrounds, mergeDeck, mergeGround } from "./ground.ts";
 import { Merge, type Clashed, type JoinNote } from "./merge.ts";
 import { Slides } from "./slides.ts";
+import { withoutSpares } from "./spare.ts";
 import { withWholeSpans } from "./spans.ts";
 import { walked, type Walked } from "./turn.ts";
 
@@ -129,7 +130,9 @@ export function joinDecks(t: Walked, base: DeckSide, now: DeckSide, ask: JoinAsk
   if (!spans.ok) return { ok: false, why: spans.refusal.detail };
   const done = withFigures(m, spans.doc, slides.charts);
   if ("why" in done) return { ok: false, why: done.why };
-  const read = readDeck(done.doc);
+  const last = withoutSpares(now.doc, done.doc);
+  if ("why" in last) return { ok: false, why: last.why };
+  const read = readDeck(last.doc);
   if (!read.ok) return { ok: false, why: read.refusal.detail };
-  return { ok: true, bytes: done.doc === now.doc ? null : savePackage(done.doc), clashes: m.clashes, notes: m.notes };
+  return { ok: true, bytes: last.doc === now.doc ? null : savePackage(last.doc), clashes: m.clashes, notes: m.notes };
 }

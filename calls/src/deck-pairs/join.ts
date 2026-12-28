@@ -4,7 +4,7 @@ import { deckSaid, placeAcross, type Place } from "@agentic-office/service/core/
 import { joinDecks, walkedFrom, type Clashed } from "@agentic-office/service/core/deck-join";
 import { isSigned } from "../file.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts";
-import { changesOf, differenceOf, notesFor, programNotes, type Difference } from "./compare.ts";
+import { changesOf, differenceOf, movedOf, notesFor, programNotes, type Difference } from "./compare.ts";
 import { openedDeck, type DeckFile } from "./open.ts";
 import { lineAt, sideIn, type Line } from "./places.ts";
 import type { DeckClash, DeckJoined } from "../deck/types.ts";
@@ -63,14 +63,15 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
     if (!result.ok) return fault(result.refused.said.replace(/\.$/u, ""));
     file = result.file;
   }
-  const into = differenceOf(sideIn(now), sideIn(file));
+  const [into, left] = [differenceOf(sideIn(now), sideIn(file)), differenceOf(sideIn(theirs), sideIn(file))];
   return {
     ok: true,
     format: "deck",
     file: made.bytes ?? versions.now,
     changes: changesOf(into),
     clashes: made.clashes.map((c) => clashOf(c, did, into)),
-    differs: changesOf(differenceOf(sideIn(theirs), sideIn(file))),
+    differs: changesOf(left),
+    moved: movedOf(left),
     notes: [
       ...unknown.map((id): Note => ({ code: "change_unknown", line: null, said: `The two files \`base\` and \`theirs\` have no change ${id} between them: nothing came over for it.` })),
       ...programNotes(did),

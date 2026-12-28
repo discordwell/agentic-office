@@ -171,15 +171,22 @@ interface Look {
 }
 
 /** The looks theirs gave to words, by the places of those words in now. */
-function looksOf(m: Merge, act: Act | null, k: ParaPair, n: ParaPair | null, theirs: BodyAt, at: Place): Look[] {
+function looksOf(m: Merge, act: Act | null, k: ParaPair, n: ParaPair | null, base: ParagraphModel, theirs: BodyAt, at: Place): Look[] {
   if (act === null) return [];
   const starts = runStarts(theirs.body.paragraphs[k.b] as ParagraphModel);
   const regions = n?.regions ?? [];
+  // A look that theirs gave to all words of the line is one of the line: what now wrote in it has it too.
+  const words = plainText(base).length;
+  const ofLine = new Set([...Map.groupBy(k.looks, (l) => l.key)].flatMap(([key, ls]) => {
+    const parts = [...ls].sort((x, y) => x.from - y.from);
+    return words > 0 && parts[0]?.from === 0 && parts.at(-1)?.to === words && parts.every((l, i) => i === 0 || l.from === parts[i - 1]?.to) ? [key] : [];
+  }));
   return k.looks.flatMap((l): Look[] => {
     const other = n?.looks.find((o: LookDiff) => o.key === l.key && o.from < l.to && l.from < o.to);
     if (other !== undefined && (sameEnd(l, other) || !m.clash(act, at))) return [];
     const run = starts.findLastIndex((s, i) => s <= l.fromB && i < starts.length - 1);
-    return [{ from: placeIn(regions, l.from, true), to: placeIn(regions, l.to, false), key: l.key.slice(4), run }];
+    const all = ofLine.has(l.key);
+    return [{ from: placeIn(regions, l.from, !(all && l.from === 0)), to: placeIn(regions, l.to, all), key: l.key.slice(4), run }];
   });
 }
 
@@ -193,7 +200,7 @@ export function mergedParagraph(m: Merge, k: ParaPair, n: ParaPair | null, base:
     isOne: (from, to) => from >= to || runAt(sn, from) === runAt(sn, to - 1),
     isKept: (a, b) => m.rule.differing("run", runProperties(base, k.a, runAt(sb, Math.max(0, a))), runProperties(theirs, k.b, runAt(st, Math.max(0, b)))).length === 0,
   });
-  const looks = looksOf(m, acts.format, k, n, theirs, at);
+  const looks = looksOf(m, acts.format, k, n, pb, theirs, at);
   const own = wantedKeys(m, acts.format, k.props, n?.props ?? [], at);
   if (swaps.length + looks.length + own.size === 0) return null;
   const [t, tt] = [now.side.tokens(now.part), theirs.side.tokens(theirs.part)];
