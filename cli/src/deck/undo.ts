@@ -5,7 +5,7 @@ import { DiskVersionDoor } from "@agentic-office/host/door";
 import { pathsOf, readHost, writeUndos } from "@agentic-office/host/state";
 import { undoneClosed, undosOf } from "../kept-undo.ts";
 import { NOT_ASKED, type Said } from "../verbs.ts";
-import { readBase, unsavedOf } from "./folder.ts";
+import { readBase, unsavedOf } from "./on-disk.ts";
 import { deckOpen } from "./verbs.ts";
 
 export async function deckUndo(file: string, env: NodeJS.ProcessEnv): Promise<Said> {

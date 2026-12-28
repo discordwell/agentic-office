@@ -57,8 +57,8 @@ function openedAnew(open: OpenFile): Opened {
   const refused = (code: string, said: string): Opened => ({ ok: false, refused: { edit: null, code, said } });
   if (reason === "encrypted") return refused("encrypted", "The file is encrypted: only its password opens it.");
   if (OTHER_FORMATS.has(reason) || !isZip(bytes))
-    return refused("format_not_served", "This is no Word file (.docx), the one format read and changed here.");
-  return refused("file_unreadable", `The file does not read as a Word file: ${detail}.`);
+    return refused("format_not_served", "This is no Word file (.docx), no workbook (.xlsx) and no deck (.pptx), the formats read and changed here.");
+  return refused("file_unreadable", `The file does not read: ${detail}.`);
 }
 
 export const isSigned = (doc: OpenDocument): boolean => relationshipsOf(doc, null).some((r) => SIGNED.test(r.type));

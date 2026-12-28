@@ -4,7 +4,7 @@
 import { relationshipsOf } from "@agentic-office/service/core";
 import { mends } from "@agentic-office/service/core/sheet-write";
 import { headingSaid, strayHeadings } from "@agentic-office/service/core/sheet-ops";
-import type { WorkbookLayout } from "./layout.ts";
+import type { WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 type Book = Pick<WorkbookLayout, "doc" | "model">;
 

@@ -1,16 +1,16 @@
 // What a save that wrote on the slide masters says of it, from the file read back: the slides that draw each picture
 // it put, moved or sized there, those that do not and why, and the slides that draw a piece of their own over it or
 // hold the same picture themselves.
-import type { Change } from "./change.ts";
-import { q } from "./change.ts";
-import { isMasterOp, isMasterRemove } from "./diff-master.ts";
-import type { DeckBase, Layout } from "./folder.ts";
-import { masterOwn, pictureMade } from "./held-master.ts";
-import type { MasterBlock, MasterFacts, OwnPiece } from "./master-facts.ts";
-import { metNote } from "./master-met.ts";
-import type { Met } from "./master-seen.ts";
-import { MASTER_MD, pieceSaid } from "./master-text.ts";
-import { slidesSaid } from "./say-inches.ts";
+import type { Change } from "@agentic-office/deck/change";
+import { q } from "@agentic-office/deck/change";
+import { isMasterOp, isMasterRemove } from "@agentic-office/deck/diff-master";
+import type { DeckBase, Layout } from "@agentic-office/deck/folder";
+import { masterOwn, pictureMade } from "@agentic-office/deck/held-master";
+import type { MasterBlock, MasterFacts, OwnPiece } from "@agentic-office/deck/master-facts";
+import { metNote } from "@agentic-office/deck/master-met";
+import type { Met } from "@agentic-office/deck/master-seen";
+import { MASTER_MD, pieceSaid } from "@agentic-office/deck/master-text";
+import { slidesSaid } from "@agentic-office/deck/say-inches";
 
 const upper = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 const names = (xs: readonly string[]): string => xs.map((x) => q(x)).join(", ");

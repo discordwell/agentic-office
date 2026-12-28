@@ -1,6 +1,6 @@
 // What is different between two states of a PDF, line by line: a field by its name, a mark by the name or the number the
 // file gives it, a page's words by what they say and where they stand.
-import { digest } from "@agentic-office/crypto/keyless";
+import { withIds } from "../change-id.ts";
 import type { Box } from "../types.ts";
 import type { PagesPaired } from "./same-pages.ts";
 import type { PdfChange, PdfLine, PdfMark, PdfPage, PdfRunning, PdfWords } from "./types.ts";
@@ -139,15 +139,14 @@ function kindOf(was: PdfLine, now: PdfLine, places: Places): PdfChange["kind"] |
   return same(looks(was), looks(now)) ? null : "format";
 }
 
-/** The change that a pair is; null for a line that is as it was. */
-function changeOf([was, now]: Pair, nth: number, places: Places): PdfChange | null {
+/** What a pair of lines says is different; null for a line that is as it was. */
+function changeOf([was, now]: Pair, places: Places): Omit<PdfChange, "id"> | null {
   const line = now ?? was;
   if (line === null) return null;
   const kind = was === null ? "added" : now === null ? "removed" : kindOf(was, now, places);
   if (kind === null) return null;
   const moved = was !== null && now !== null && !stands(was, now, places);
   return {
-    id: digest("sha256", new TextEncoder().encode(JSON.stringify([line.part, was?.text ?? null, now?.text ?? null, nth]))).slice("sha256:".length, "sha256:".length + 12),
     kind,
     part: line.part,
     line: line.line,
@@ -162,18 +161,16 @@ function changeOf([was, now]: Pair, nth: number, places: Places): PdfChange | nu
 
 /** The changes from one state of a file to another, in the order of the pages, each with the pair it is of. */
 export function changesOf(was: readonly PdfLine[], now: readonly PdfLine[], pages: PagesPaired): { readonly change: PdfChange; readonly pair: Pair }[] {
-  const nths = new Map<string, number>();
   const places = { pages, was: partOf(was, "pages"), now: partOf(now, "pages") };
   const at = (l: PdfLine | null): readonly number[] => [l?.page ?? 0, l?.box?.[1] ?? 0, l?.box?.[0] ?? 0];
-  return pairsOf(was, now, pages)
+  const before = (a: readonly number[], b: readonly number[]): number => a.map((v, i) => v - (b[i] ?? 0)).find((d) => d !== 0) ?? 0;
+  const found = pairsOf(was, now, pages)
     .map((pair) => ({ pair, place: at(pair[1] ?? pair[0]) }))
-    .sort((a, b) => a.place.map((v, i) => v - (b.place[i] ?? 0)).find((d) => d !== 0) ?? 0)
+    .sort((a, b) => before(a.place, b.place))
     .flatMap(({ pair }) => {
-      const key = JSON.stringify([pair[0]?.text, pair[1]?.text]);
-      const nth = nths.get(key) ?? 0;
-      const change = changeOf(pair, nth, places);
-      if (change === null) return [];
-      nths.set(key, nth + 1);
-      return [{ change, pair }];
+      const change = changeOf(pair, places);
+      return change === null ? [] : [{ change, pair }];
     });
+  const ids = withIds(found.map((f) => f.change));
+  return found.flatMap(({ pair }, i) => (ids[i] === undefined ? [] : [{ change: ids[i], pair }]));
 }

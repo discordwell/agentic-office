@@ -35,9 +35,10 @@ function scientificGeneral(d: ReturnType<typeof digitsOf>, exp: number): string 
   return `${trimZeros(`${r.int}.${r.frac}`)}${e}`;
 }
 
-/** General for x >= 0: fixed point in 11 characters, else scientific with as many digits as fit. */
+/** General: fixed point in 11 characters behind its sign, else scientific with as many digits as fit. */
 export function generalText(x: number): string {
   if (x === 0) return "0";
+  if (x < 0) return `-${generalText(-x)}`;
   const d = digitsOf(x);
   const exp = d.point - 1;
   if (exp >= 11) return scientificGeneral(d, exp);

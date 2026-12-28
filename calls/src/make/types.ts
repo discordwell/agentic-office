@@ -1,0 +1,206 @@
+// What a program gives and gets of `make`: a new file from what others hold. `as` says what is made; each kind has a form
+// of its own to ask for it and says of its own what became of what it was given.
+import type { BookRow, CellValue } from "../book/types.ts";
+import type { Held, PlaceKind } from "../check/types.ts";
+import type { PageEdge } from "../pdf/types.ts";
+import type { Format, Note, Refused } from "../types.ts";
+
+interface AskBase {
+  /** Who the new file's properties say wrote it. Left out, they name nobody. */
+  readonly author?: string;
+  /** The date they carry; now where it is left out. */
+  readonly now?: Date;
+}
+
+/**
+ * What goes into a place. A day is shown as the place's own pattern has it, else as the document's language writes one;
+ * a number likewise. `true` and `false` are for a tick. "" and null empty the place. A list fills rows: one for each.
+ */
+export type FillValue = CellValue | readonly FillRow[];
+export type FillRow = Readonly<Record<string, CellValue>>;
+
+/**
+ * A Word file from a template and values by the names of its places: content controls and older form fields by title or
+ * tag, merge fields, and marks typed as words, `[Client]`, `«Client»`, `<<Client>>`, `{{Client}}`, `{Client}`. Case,
+ * spaces and `_` in a name do not matter. Every place of a name gets the value, in heads, notes and text boxes too.
+ */
+export interface WordFilled extends AskBase {
+  readonly as: "word";
+  readonly fill: Uint8Array;
+  readonly values: Readonly<Record<string, FillValue>>;
+}
+
+/** One file among those joined. */
+export interface WordPart {
+  readonly file: Uint8Array;
+  /** What the answer, and a style of its own that needs another name, call it. */
+  readonly name: string;
+  /** False: its title line stays behind. */
+  readonly title?: boolean;
+  /** False: it goes on where the part before it ends, on the same page, under that one's heads. */
+  readonly newPage?: boolean;
+}
+
+/** A Word file of others, one after the other. */
+export interface WordOfParts extends AskBase {
+  readonly as: "word";
+  readonly parts: readonly WordPart[];
+  /** The Word file whose styles, fonts and colours all of them take. Left out, each looks as it did. */
+  readonly like?: Uint8Array;
+  /** Whose page heads and feet: each part's own, or those of `like` or else the first part all through. */
+  readonly heads?: "own" | "one";
+  /** Page numbers begin again with each part that has its own, or go on through the file. */
+  readonly pageNumbers?: "own" | "through";
+}
+
+/** A new Word file: with the styles, paper and heads of another one and none of its words, or plain. */
+export interface WordNew extends AskBase {
+  readonly as: "word";
+  readonly like?: Uint8Array;
+  /** What stands in it, in the notation of `read`'s lines, a line each. */
+  readonly text?: string;
+}
+
+/** A copy to send, without what a reader is not meant to get. */
+export interface CleanCopy extends AskBase {
+  readonly as: "copy";
+  readonly of: Uint8Array;
+  /** What becomes of the tracked changes nobody has decided. "keep" leaves them, under their authors' names. */
+  readonly changes: "accept" | "reject" | "keep";
+  /** What stays all the same. Left out, all three go: the names of authors and earlier paths, and what does not show. */
+  readonly keep?: readonly ("comments" | "names" | "hidden")[];
+}
+
+/** One paper of a bundle: a PDF. */
+export interface PdfPaper {
+  readonly file: Uint8Array;
+  /** What the list in front and the bookmarks call it. */
+  readonly name: string;
+  /** Its pages in the order wanted, from 1; all where it is left out. */
+  readonly pages?: readonly number[];
+  readonly turn?: 90 | 180 | 270;
+}
+
+/** One PDF of others' pages. */
+export interface PdfBundle extends AskBase {
+  readonly as: "pdf";
+  readonly papers: readonly PdfPaper[];
+  /** A list of the papers in front, each linked to its first page, under this title. */
+  readonly contents?: { readonly title: string };
+  /** A line with the page's number on each page, as the first page shows it: "1", "Page 1 of 9". */
+  readonly numbers?: { readonly first: string; readonly at?: PageEdge };
+}
+
+export interface NewColumn {
+  readonly heading: string;
+  /** Excel's own notation: "#,##0.00", "d mmm yyyy". Left out, a day has the short form and a number shows as it is. */
+  readonly format?: string;
+  /** In characters, as Excel counts them. Left out, what stands in the column fits. */
+  readonly width?: number;
+}
+
+export interface NewSheet {
+  readonly name: string;
+  readonly columns?: readonly (string | NewColumn)[];
+  readonly rows: readonly BookRow[];
+}
+
+/** A workbook of sheets with rows. */
+export interface BookNew extends AskBase {
+  readonly as: "workbook";
+  readonly sheets: readonly NewSheet[];
+}
+
+/** A new deck: with the masters, layouts and size of another one and none of its slides, or plain. */
+export interface DeckNew extends AskBase {
+  readonly as: "deck";
+  readonly like?: Uint8Array;
+  /** Its slides, in the notation of `read`'s lines. */
+  readonly text?: string;
+}
+
+export type NewKind = "docx" | "xlsx" | "pptx";
+/** A program of the caller's that writes an older or a neighbouring kind of file as one of today's. */
+export type Converter = (file: Uint8Array, to: NewKind) => Promise<Uint8Array>;
+
+/** A file of today's kind from a .doc, .rtf, .odt, .html, .xls, .ods, .ppt or .odp. */
+export interface FromOld {
+  readonly as: "word" | "workbook" | "deck";
+  readonly from: Uint8Array;
+  readonly convert: Converter;
+}
+
+export type MakeAsk = WordFilled | WordOfParts | WordNew | CleanCopy | PdfBundle | BookNew | DeckNew | FromOld;
+
+export interface MadeBase {
+  readonly ok: true;
+  readonly format: Format;
+  readonly file: Uint8Array;
+  readonly notes: readonly Note[];
+}
+
+/** A place of the template, by its name there, once for all of that name. */
+export interface FilledPlace {
+  readonly name: string;
+  readonly place: PlaceKind;
+  /** As it stands in the template: "[Client]"; for a field, its hint. */
+  readonly mark: string;
+  /** How many of them. */
+  readonly count: number;
+}
+
+export interface MadeFilled extends MadeBase {
+  readonly format: "word";
+  /** The places filled, each with what it shows now; for one in a row that repeats, the first row's. */
+  readonly filled: readonly (FilledPlace & { readonly shows: string })[];
+  /** The places no value was given for, which stand as they were. */
+  readonly open: readonly FilledPlace[];
+  /** The names in `values` that no place has. */
+  readonly unused: readonly string[];
+}
+
+export interface MadeJoined extends MadeBase {
+  readonly format: "word";
+  /** Where each part stands: its first and last line, null where nothing of it shows. */
+  readonly parts: readonly {
+    readonly name: string;
+    readonly from: string | null;
+    readonly to: string | null;
+    /** The title line left out, where one was. */
+    readonly title: string | null;
+  }[];
+}
+
+export interface MadeCopy extends MadeBase {
+  /** What went, and what a person would still find in the copy, which `check` gives of it. */
+  readonly took: readonly Held[];
+  readonly left: readonly Held[];
+}
+
+export interface MadePdf extends MadeBase {
+  readonly format: "pdf";
+  readonly pages: number;
+  /** The first page of each paper in the new file, from 1, and how many it has there. */
+  readonly papers: readonly { readonly name: string; readonly page: number; readonly pages: number }[];
+}
+
+export interface MadeFromOld extends MadeBase {
+  /** What stands in both files, counted by ao in each: paragraphs, tables, sheets, cells. */
+  readonly same: readonly string[];
+  /** What differs, a sentence each. */
+  readonly apart: readonly string[];
+  /** Why ao could not count what the old file holds; null where it did. */
+  readonly uncounted: string | null;
+}
+
+export type Made = MadeFilled | MadeJoined | MadeCopy | MadePdf | MadeFromOld | MadeBase;
+
+/** In a refusal `edit` is the place, from 0, of what stands in the way: in `parts`, `papers`, `sheets` or the names of `values`. */
+export interface Make {
+  (ask: WordFilled): Promise<MadeFilled | Refused>;
+  (ask: WordOfParts): Promise<MadeJoined | Refused>;
+  (ask: CleanCopy): Promise<MadeCopy | Refused>;
+  (ask: PdfBundle): Promise<MadePdf | Refused>;
+  (ask: FromOld): Promise<MadeFromOld | Refused>;
+  (ask: WordNew | BookNew | DeckNew): Promise<MadeBase | Refused>;
+}

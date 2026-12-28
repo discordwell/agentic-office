@@ -34,6 +34,7 @@ export function lineOp(
       ...(e.header === null ? {} : { header: e.header }),
       ...(e.formula === null ? {} : { formula: e.formula }),
       ...(e.numberFormat === null ? {} : { numberFormat: e.numberFormat }),
+      ...(e.ofList === true ? { ofList: true } : {}),
     };
   if (e.kind !== "delete") return null;
   const line = e.axis === "rows" ? "row" : "col";

@@ -2,10 +2,10 @@
 // whose line names another says which the table has. A line copied from the folder names the deck's own, and is quiet.
 import { matchText } from "@agentic-office/contracts/marks";
 import { allPieces, parseSlide, type PieceNode } from "@agentic-office/service/ao/deck";
-import type { Noted } from "./change.ts";
-import { knownOf, type DeckBase, type Layout } from "./folder.ts";
-import { STYLE } from "./new-table.ts";
-import { formLine } from "./placeholder-form.ts";
+import type { Noted } from "@agentic-office/deck/change";
+import { knownOf, type DeckBase, type Layout } from "@agentic-office/deck/folder";
+import { STYLE } from "@agentic-office/deck/new-table";
+import { formLine } from "@agentic-office/deck/placeholder-form";
 
 const tablesOf = (text: string, base: DeckBase): PieceNode[] =>
   allPieces(parseSlide(text, knownOf(base), base.layouts).pieces).filter((p) => p.rows.length > 0);

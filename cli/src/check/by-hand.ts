@@ -5,7 +5,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
-import { modelOf } from "../xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { readOf } from "./deck-shown.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import type { FileKind } from "./parts.ts";

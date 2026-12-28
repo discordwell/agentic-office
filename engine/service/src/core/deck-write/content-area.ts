@@ -97,7 +97,7 @@ export function placeOf(
   if (u.kind !== "slide") return "wrong";
   const ph = emptyContent(w, slide, types);
   if (sent !== null) {
-    const under = ph !== null && intersect(sent, ph.piece.box) !== null ? ph : null;
+    const under = ph !== null && w.ctx.onlyAsked !== true && intersect(sent, ph.piece.box) !== null ? ph : null;
     return { slide, placeholder: under, ph: false, box: sent, where: "in the box sent", narrowed: false };
   }
   if (ph !== null)

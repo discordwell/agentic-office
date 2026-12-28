@@ -5,7 +5,7 @@ import { packagePart } from "@agentic-office/service/core";
 import { comeByClicks, type PieceModel } from "@agentic-office/service/core/pml";
 import type { Box, Emu } from "@agentic-office/types";
 import { sizedRuns } from "@agentic-office/service/core/pieces";
-import { slideFit, type Placed, type SlideFit } from "../deck/drawn.ts";
+import { slideFit, type Placed, type SlideFit } from "@agentic-office/deck/drawn";
 import { roomFor } from "./deck-lands.ts";
 import { SMALLEST } from "./deck-size-ways.ts";
 import { TILTED } from "./deck-words-crossed.ts";

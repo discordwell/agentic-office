@@ -16,7 +16,7 @@ import { unsourcedDates, type Placed } from "./dates-said.ts";
 import { deckWords } from "./deck/find.ts";
 import { sessionFiles, sessionId } from "./sessions.ts";
 import { bookTexts } from "./xlsx/dates.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 /**
  * "↳ your pending insertion, 2027-01-20": the stamp of a change of the session's own, as pendingLine writes it, its

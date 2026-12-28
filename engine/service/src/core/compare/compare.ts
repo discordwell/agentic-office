@@ -39,13 +39,29 @@ function totalsOf(changes: readonly DocChange[]): ChangeTotals {
   };
 }
 
-/** The compare with what a redline would write, for redline.ts and the scope check. */
-export function compareSides(
-  before: CompareSide,
-  after: CompareSide,
-):
+type Outcome =
   | { readonly ok: true; readonly compared: Compared }
-  | { readonly ok: false; readonly refusal: CompareRefusal } {
+  | { readonly ok: false; readonly refusal: CompareRefusal };
+interface Kept {
+  readonly a: CompareSide["anchors"];
+  readonly b: CompareSide["anchors"];
+  readonly outcome: Outcome;
+}
+/** By both versions, the compare of them last asked for: each check of a save asks for the same one. */
+const KEPT = new WeakMap<CompareSide["doc"], WeakMap<CompareSide["doc"], Kept>>();
+
+/** The compare with what a redline would write, for redline.ts and the scope check. */
+export function compareSides(before: CompareSide, after: CompareSide): Outcome {
+  const of = KEPT.get(before.doc) ?? new WeakMap<CompareSide["doc"], Kept>();
+  KEPT.set(before.doc, of);
+  const had = of.get(after.doc);
+  if (had !== undefined && had.a === before.anchors && had.b === after.anchors) return had.outcome;
+  const outcome = comparedAnew(before, after);
+  of.set(after.doc, { a: before.anchors, b: after.anchors, outcome });
+  return outcome;
+}
+
+function comparedAnew(before: CompareSide, after: CompareSide): Outcome {
   const ra = readSide("before", before.doc, before.anchors);
   if (!ra.ok) return ra;
   const rb = readSide("after", after.doc, after.anchors);

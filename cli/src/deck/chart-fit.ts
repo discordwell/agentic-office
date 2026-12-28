@@ -12,10 +12,10 @@ import {
   type ChartNode,
   type InchBox,
 } from "@agentic-office/service/ao/deck";
-import type { Change } from "./change.ts";
-import { sizesOf } from "./diff-chart-look.ts";
-import { knownOf, type DeckBase, type Layout } from "./folder.ts";
-import { isChartLook } from "./held-look.ts";
+import type { Change } from "@agentic-office/deck/change";
+import { sizesOf } from "@agentic-office/deck/diff-chart-look";
+import { knownOf, type DeckBase, type Layout } from "@agentic-office/deck/folder";
+import { isChartLook } from "@agentic-office/deck/held-look";
 
 /** The chart area's inner margin, each side, in inches (inference: what viewers leave around a chart's parts). */
 const PAD = 0.1;

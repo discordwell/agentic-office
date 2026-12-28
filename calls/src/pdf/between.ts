@@ -11,5 +11,5 @@ export async function comparePdf(old: Uint8Array, now: Uint8Array): Promise<PdfC
   if (!was.ok) return { ok: false, refused: [was.refused] };
   if (!is.ok) return { ok: false, refused: [is.refused] };
   const [a, b] = [linesOf(was.read), linesOf(is.read)];
-  return { ok: true, format: "pdf", changes: changesOf(a, b, pairPages(facesOf(was.read.doc, a), facesOf(is.read.doc, b))).map((c) => c.change) };
+  return { ok: true, format: "pdf", notes: [], changes: changesOf(a, b, pairPages(facesOf(was.read.doc, a), facesOf(is.read.doc, b))).map((c) => c.change) };
 }

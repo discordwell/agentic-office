@@ -10,6 +10,8 @@ import {
   type Refused,
   type SessionAttachments,
 } from "@agentic-office/contracts";
+import { digest } from "@agentic-office/crypto/keyless";
+import type { ContentHash } from "@agentic-office/files";
 import { policyOf } from "@agentic-office/host/session";
 import { newId, type Entropy, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
@@ -40,7 +42,8 @@ export interface By {
 export function openTurn(read: Read, by: By, beside: PdfHeld["beside"] = {}, attachments: SessionAttachments = NO_ATTACHMENTS): PdfTurn {
   const clock = { now: () => by.now };
   const file = newId<"file">(clock, ENTROPY);
-  const door = new MemoryDoor(file, "file.pdf", read.doc.bytes);
+  const { bytes } = read.doc;
+  const door = new MemoryDoor({ id: file, open: { bytes, hash: digest("sha256", bytes).slice("sha256:".length) as ContentHash } }, "file.pdf");
   const actor: ToolActor = { principal: "local", kind: "person", author: by.author };
   const s = openPdfSession(
     {

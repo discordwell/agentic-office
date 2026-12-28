@@ -15,8 +15,7 @@ import {
 import type { Paths } from "@agentic-office/host/state";
 import { putText } from "../laid.ts";
 import { nowText } from "./folder.ts";
-import { bookRead } from "./file-sheets.ts";
-import { sheetPath, type WorkbookLayout } from "./layout.ts";
+import { bookRead, sheetPath, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 interface Moved extends Elsewhere {
   readonly from: string;

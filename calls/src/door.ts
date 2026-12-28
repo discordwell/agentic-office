@@ -3,6 +3,7 @@ import { digest } from "@agentic-office/crypto/keyless";
 import type { ContentHash, FileId, FileVersionDoor, VersionId } from "@agentic-office/files";
 import { aoVersionOf } from "@agentic-office/runtime/ao";
 import { unreadPart, type UnreadPart } from "@agentic-office/service/core";
+import type { OpenFile } from "./open.ts";
 
 interface Version {
   readonly version: VersionId;
@@ -29,10 +30,10 @@ export class MemoryDoor implements FileVersionDoor {
   readonly #versions: Version[];
 
   /** `name`: what the session calls the file, a name of its format. */
-  constructor(file: FileId, name: string, bytes: Uint8Array) {
-    this.#file = file;
+  constructor({ id, open }: { readonly id: FileId; readonly open: Pick<OpenFile, "bytes" | "hash"> }, name: string) {
+    this.#file = id;
     this.#name = name;
-    this.#versions = [versionOf(bytes)];
+    this.#versions = [{ version: aoVersionOf(open.hash), bytes: open.bytes, hash: open.hash }];
   }
 
   now(): Version {
@@ -53,11 +54,11 @@ export class MemoryDoor implements FileVersionDoor {
     return v === undefined ? Promise.reject(new Error(`no version ${version}`)) : Promise.resolve(v);
   }
 
-  /** The file as it was at `version`; what was written since is gone. */
+  /** The file is again what it was at `version`; a later one stays known, as what was kept of it names it. */
   putBack(version: VersionId): void {
-    const at = this.#versions.findIndex((v) => v.version === version);
-    if (at < 0) throw new Error(`no version ${version}`);
-    this.#versions.length = at + 1;
+    const was = this.#versions.find((v) => v.version === version);
+    if (was === undefined) throw new Error(`no version ${version}`);
+    this.#versions.push(was);
   }
 
   commitWrite(input: Parameters<FileVersionDoor["commitWrite"]>[0]): ReturnType<FileVersionDoor["commitWrite"]> {

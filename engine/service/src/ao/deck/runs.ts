@@ -61,11 +61,11 @@ function facesFor(p: PieceModel, script: Script, theme: ThemeFaces, every: boole
 }
 
 /** `font X`, the face the words are drawn in where the runs name one; for words in two scripts, each script's own. */
-function fontFacts(p: PieceModel, theme: ThemeFaces): string[] {
+function fontFacts(p: PieceModel, theme: ThemeFaces, named: (face: string) => string): string[] {
   const written = scriptsShown(runsOf(p).map(textOf).join(""));
   const scripts: readonly Script[] = written.length === 0 ? ["latin"] : written;
   const faces = scripts.map((s) => facesFor(p, s, theme, written.length === 0));
-  const said = (names: readonly string[], s: Script): string => `${plural(names, "font")} ${names.map((n) => (s === "latin" ? drawn(n) : n)).join(", ")}`;
+  const said = (names: readonly string[], s: Script): string => `${plural(names, "font")} ${names.map((n) => (s === "latin" ? named(n) : n)).join(", ")}`;
   const [first = []] = faces;
   if (faces.every((f) => f.join("|") === first.join("|"))) return first.length === 0 ? [] : [said(first, scripts[0] ?? "latin")];
   return scripts.flatMap((s, i) => {
@@ -74,7 +74,7 @@ function fontFacts(p: PieceModel, theme: ThemeFaces): string[] {
   });
 }
 
-function factsOf(p: PieceModel, theme: ThemeFaces): string[] {
+function factsOf(p: PieceModel, theme: ThemeFaces, named: (face: string) => string): string[] {
   const props = runsOf(p).flatMap((r) => (r.kind === "math" ? [] : [r.props]));
   const spaced = [
     ...new Set(
@@ -84,7 +84,7 @@ function factsOf(p: PieceModel, theme: ThemeFaces): string[] {
   const fit = p.text?.bodyPr.autofit;
   const cut = fit?.kind === "shrink" ? (fit.lnSpcReduction ?? 0) : 0;
   return [
-    ...fontFacts(p, theme),
+    ...fontFacts(p, theme, named),
     ...(spaced.length === 0 ? [] : [`letter spacing ${spaced.join(", ")} pt`]),
     ...(cut > 0 ? [`line spacing cut ${cut}% to fit`] : []),
   ];
@@ -144,17 +144,21 @@ function atBody(
     : `, its last ${n} paragraphs on another slide keep that size`;
 }
 
-/** Each piece of slide i, members included, whose runs or text body set what factsOf names, with those facts. */
-export function runFacts(deck: DeckModel, i: number): Map<PieceModel, string[]> {
+/**
+ * Each piece of slide i, members included, whose runs or text body set what factsOf names, with those facts. `isPlain`:
+ * those alone, with no word of what draws a font here or of a size under the body's.
+ */
+export function runFacts(deck: DeckModel, i: number, isPlain = false): Map<PieceModel, string[]> {
   const out = new Map<PieceModel, string[]>();
   const slide = deck.slides[i];
   if (slide === undefined) return out;
   const theme = themeFaces(masterOf(deck, slide)?.theme);
-  const under = underBody(deck, i);
+  const under = isPlain ? new Map<PieceModel, string>() : underBody(deck, i);
+  const named = isPlain ? (face: string): string => face : drawn;
   const visit = (ps: readonly PieceModel[]): void => {
     for (const p of ps) {
       const small = under.get(p);
-      const facts = [...factsOf(p, theme), ...(small === undefined ? [] : [small])];
+      const facts = [...factsOf(p, theme, named), ...(small === undefined ? [] : [small])];
       if (facts.length > 0) out.set(p, facts);
       visit(p.children);
     }

@@ -8,16 +8,18 @@ import type { ViewBlock } from "./model.ts";
 
 const DRAWN: ReadonlySet<string> = new Set(["drawing.floating", "textbox"]);
 
-/** Whether tokens hold words, and whether they hold a picture. */
+/** Whether tokens hold words or a content control, and whether they hold a picture. */
 function scan(tokens: readonly InlineToken[], seen: { words: boolean; drawn: boolean }): void {
   for (const t of tokens) {
     if (t.t === "text" && t.text.trim() !== "") seen.words = true;
     if (t.t === "atom" && t.atom === "picture") seen.drawn = true;
+    // A field to fill in is no part of a letterhead.
+    if (t.t === "atom" && t.atom === "control") seen.words = true;
     if (t.t === "link") scan(t.children, seen);
   }
 }
 
-/** A story with no words of its own and at least one picture, floating drawing or text box. */
+/** A story with no words or controls of its own and at least one picture, floating drawing or text box. */
 function onlyDrawn(blocks: readonly ViewBlock[]): boolean {
   const seen = { words: false, drawn: false };
   for (const b of blocks) {
