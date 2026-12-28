@@ -10,7 +10,7 @@ import type {
   RenumberedNote,
 } from "@agentic-office/contracts";
 import { ledElsewhere, newField } from "@agentic-office/contracts/marks";
-import type { AnchorId, FillPlace, OpId, StoryScope } from "@agentic-office/types";
+import type { AnchorId, FillPlace, OpId, SetField, StoryScope } from "@agentic-office/types";
 import { bindAnchors, matchedNotes } from "../../core/anchors/index.ts";
 import { byAnchor, shownStories } from "../../core/checks/index.ts";
 import { boxesIn } from "../../core/constructs/check.ts";
@@ -19,6 +19,8 @@ import { bookmarkNames } from "../../core/constructs/bookmarks.ts";
 import { fillablesIn } from "../../core/constructs/fill-place.ts";
 import { listsIn } from "../../core/constructs/older.ts";
 import { refMark } from "../../core/constructs/reference.ts";
+import { formFields } from "../../core/fields/find.ts";
+import { anchorsOf } from "../../core/fields/resolve.ts";
 import { isMovedWhole } from "../../core/ops/table-blocks.ts";
 import { FILE_PROPERTIES, packagePart, packageParts, samePart } from "../../core/opc/index.ts";
 import { boxLinks } from "../../core/projection/box-words.ts";
@@ -54,6 +56,7 @@ export function declaredConstructs(
       return [{ kind: "control", on: op.anchor, key: "" }];
     if (op.op === "fill_place" && choosesEntry(state, op))
       return [{ kind: "control", on: op.anchor, key: "" }];
+    if (op.op === "set_field") return fieldStates(state, op);
     if (op.op === "add_bookmark") return [{ kind: "bookmark", on: op.anchor, key: op.name }];
     if (op.op === "set_ref") return refMarks(state);
     if (op.op === "set_custom_xml")
@@ -118,6 +121,20 @@ function choosesEntry(state: DocState, op: FillPlace): boolean {
   const b = at === undefined ? undefined : bound.stories[at.story]?.story.blocks[at.block];
   const field = b?.source.k === "p" ? fillablesIn(b.source.para.pieces)[op.place - 1] : undefined;
   return field?.k === "field" && field.form?.k === "list";
+}
+
+/** A box ticked or an older list's entry chosen, at each paragraph that shows the field: no revision records either. */
+function fieldStates(state: DocState, op: SetField): DeclaredConstruct[] {
+  const bound = bindAnchors(viewOf(state.doc), state.anchors);
+  const field = formFields(bound.view).find((f) => f.key === op.field);
+  const [site] = field?.sites ?? [];
+  const isState = typeof op.value === "boolean" || (site?.is.k === "field" && site.is.form?.k === "list");
+  if (!isState) return [];
+  return anchorsOf(bound, op.field).flatMap((on): DeclaredConstruct[] => {
+    const at = bound.at.get(on);
+    const b = at === undefined ? undefined : bound.stories[at.story]?.story.blocks[at.block];
+    return b?.source.k === "p" ? [{ kind: "control", on, key: "" }] : [];
+  });
 }
 
 /** A link and a control declared on each of `made` that holds one: the blocks of a copied story. */

@@ -87,9 +87,9 @@ test("comments, the paper and a style are told beside the lines", async () => {
   const gate = para(commented(1, run("The gate is shut at dusk.")));
   const old = word(lines(gate), { comments: { 1: "At nine in June." } });
   const now = word(lines(gate), { comments: { 1: "At ten in June." } });
-  expect(await between(old, now)).toMatchObject([{ kind: "comment", was: "At nine in June.", now: "At ten in June.", line: await named(now, "gate") }]);
+  expect(await between(old, now)).toMatchObject([{ kind: "reworded", comment: "cmt:1", was: "At nine in June.", now: "At ten in June.", line: await named(now, "gate") }]);
   const gone = word(lines(para(run("The gate is shut at dusk."))));
-  expect(await between(old, gone)).toMatchObject([{ kind: "comment", was: "At nine in June.", now: null, line: await named(gone, "gate") }]);
+  expect(await between(old, gone)).toMatchObject([{ kind: "uncommented", comment: "cmt:1", was: "At nine in June.", now: null, line: await named(gone, "gate") }]);
 
   const turned = edited(gone, "/word/document.xml", (xml) => xml.replace('w:w="11906" w:h="16838"', 'w:w="16838" w:h="11906"'));
   expect(await between(gone, turned)).toMatchObject([{ kind: "pages", part: "body", line: null, what: "paper 595 × 842 pt → 842 × 595 pt" }]);
@@ -121,7 +121,7 @@ test("a look that a person gives to one line, or to all in the same program, is 
 
 test("a comment on other words and a list that starts at another number are changes", async () => {
   const on = (first: boolean): Uint8Array => word((first ? [0, 1] : [1, 0]).map((k) => (k === 0 ? para(commented(1, run(LINES[first ? 0 : 1] ?? ""))) : para(run(LINES[first ? 1 : 0] ?? "")))).sort((a) => (a.includes("loft") ? -1 : 1)).join(""), { comments: { 1: "By hand." } });
-  expect(await between(on(true), on(false))).toMatchObject([{ kind: "comment", what: `on "${LINES[0]}" → on "${LINES[1]}"` }]);
+  expect(await between(on(true), on(false))).toMatchObject([{ kind: "moved", comment: "cmt:1", what: `on "${LINES[0]}" → on "${LINES[1]}"` }]);
   const items = word(LINES.map((l) => para(run(l), { props: ITEM })).join(""));
   const later = edited(items, "/word/numbering.xml", (xml) => xml.replace(/(<w:start w:val=")1/gu, "$15"));
   expect((await between(items, later)).map((c) => [c.kind, c.what])).toEqual([["format", "number 1. → 5."]]);

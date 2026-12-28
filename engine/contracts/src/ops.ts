@@ -12,6 +12,7 @@ import type {
   DocOp,
   DraftRev,
   FillPlace,
+  SetField,
   FillSlot,
   FormatRuns,
   InsertBlocks,
@@ -27,6 +28,7 @@ import type {
   ReplyComment,
   ResolveComment,
   DeleteComment,
+  RewordComment,
   RevertOps,
   ReviewRevisions,
   ReviewSelector,
@@ -264,6 +266,7 @@ export const ResolveCommentSchema: Schema<ResolveComment> = z.strictObject({
   comment: z.string(),
   occurrence: opt(z.number().int().min(1)),
   key: opt(CommentKeySchema),
+  reopen: opt(z.literal(true)),
 });
 export const DeleteCommentSchema: Schema<DeleteComment> = z.strictObject({
   op: z.literal("delete_comment"),
@@ -271,6 +274,12 @@ export const DeleteCommentSchema: Schema<DeleteComment> = z.strictObject({
   comment: z.string(),
   occurrence: opt(z.number().int().min(1)),
   key: opt(CommentKeySchema),
+});
+export const RewordCommentSchema: Schema<RewordComment> = z.strictObject({
+  op: z.literal("reword_comment"),
+  anchor: AnchorIdSchema,
+  key: CommentKeySchema,
+  text: z.string(),
 });
 const span = {
   anchor: AnchorIdSchema,
@@ -291,6 +300,12 @@ export const FillPlaceSchema: Schema<FillPlace> = z.strictObject({
   anchor: AnchorIdSchema,
   place: z.number().int().min(1),
   text: z.string(),
+});
+export const SetFieldSchema: Schema<SetField> = z.strictObject({
+  op: z.literal("set_field"),
+  anchor: AnchorIdSchema,
+  field: z.string(),
+  value: z.union([z.string(), z.boolean()]),
 });
 export const InsertNoteSchema: Schema<InsertNote> = z.strictObject({
   op: z.literal("insert_note"),
@@ -552,6 +567,7 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   ReplyCommentSchema,
   ResolveCommentSchema,
   DeleteCommentSchema,
+  RewordCommentSchema,
   SetStyleSchema,
   SetListSchema,
   FormatRunsSchema,
@@ -559,6 +575,7 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   SetTableSchema,
   FillSlotSchema,
   FillPlaceSchema,
+  SetFieldSchema,
   InsertNoteSchema,
   SetLinkSchema,
   SetControlSchema,
@@ -583,6 +600,7 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "reply_comment",
   "resolve_comment",
   "delete_comment",
+  "reword_comment",
   "set_style",
   "set_list",
   "format_runs",
@@ -590,6 +608,7 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "set_table",
   "fill_slot",
   "fill_place",
+  "set_field",
   "insert_note",
   "set_link",
   "set_control",

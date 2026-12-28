@@ -3,6 +3,7 @@
 // `change` gave back the list is the one `change` gave, but for which edit asked for what.
 import { keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, type Turn } from "@agentic-office/service/core";
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
+import { commentChanges, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
 import type { Laid, Layout } from "../layout.ts";
 import { idsIn, newRevisions, storiesOf } from "../revisions.ts";
@@ -140,6 +141,8 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   };
   const decide = deciderOf(before, nowOf, after, kept.gone.size === 0 ? [] : after.lines.filter((l) => !was.has(l)), looksSame);
   const news = new Set(after.lines);
+  const isSame = (x: Laid, y: Laid): boolean => units.get(x)?.words === units.get(y)?.words;
+  const comments = commentChanges(before, after, { nowOf: all.nowOf, ids: commentPairs(before, after), isSame });
   const changes = orderOf(before, after, nowOf).flatMap((l): SaidChange[] => {
     const isGone = !news.has(l);
     const old = isGone ? l : was.get(l);
@@ -157,13 +160,14 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
     const decisions = (old?.pending ?? []).flatMap((pending): Decision[] =>
       old !== undefined && pending.id.split("+").every((id) => kept.gone.has(id)) ? [{ pending, kind: decide(old, pending) }] : [],
     );
-    const decided = decisions.map((d) => ({ kind: d.kind, ...place, revisions: d.pending.id.split("+").map(Number) }));
+    const decided = decisions.map((d): SaidChange => ({ kind: d.kind, ...place, revisions: d.pending.id.split("+").map(Number) }));
     const own = ownKind(old, now, pairs, decisions, revisions.has(l), turns.get(l) ?? [], program !== null);
+    decided.push(...(comments.get(l) ?? []));
     if (own === null) return decided;
     return [{ kind: own.kind, ...place, ...(own.what === undefined ? {} : { what: own.what }), revisions: revisions.get(l) ?? [] }, ...decided];
   });
   const own = new Map([...styles].map(([name, some]) => [name, program === null ? some : some.filter(byHand)] as const));
-  const beside = changesBeside(before, after, all, own);
+  const beside = changesBeside(before, after, own);
   const told = toldMoves(changes, all);
   const numbers = numbersBetween(before, after, all, told);
   const restarted = [...numbers.turned].flatMap(([l, what]): SaidChange[] => {

@@ -228,11 +228,57 @@ its language and its sections. A line has a name for `change`, Word's own paragr
 as `ao open` writes it, and the changes pending in it. The names hold for the bytes read: after a change, read the new
 file.
 
-An edit is one of `{ line, text }`, `{ after: line, text }`, `{ remove: line }`, `{ accept: id }` and `{ reject: id }`;
+An edit of the text is one of `{ line, text }`, `{ after: line, text }`, `{ remove: line }`, `{ accept: id }` and `{ reject: id }`;
 the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
 revisions in the file, and which edit asked for it. The last one above follows from the others: the clause it names has
 the number 4 now. Word tracks no change of a link's address, a tick or an alt text: a note, `not_tracked`, says where a
 `reject` leaves one as it was written.
+
+A line has its comments too: who wrote each and when, its words, the words of the line it stands on, whether it is
+settled, and its answers in order. They have ids of their own, which hold in the file given back as well.
+
+```js
+const [line] = found.lines;
+await change(
+  file,
+  [
+    { comment: line.line, on: "a day", text: "Is a day enough?" }, // without `on`, on the whole line, or a row's first cell
+    { answer: "cmt:3", text: "It is, in winter." },
+    { settle: "cmt:3" }, // and { reopen: "cmt:3" }
+    { reword: "cmt:7", text: "Two days, please." }, // a comment or an answer of the call's own author
+    { remove: "cmt:8" }, // with its answers, or an answer alone
+  ],
+  { author: "Ann Teal" },
+);
+```
+
+Where the line holds the words of `on` more than once, `nth` says which are meant, from 1. The other edits of a call are
+made first, so `on` names the words as they leave them. Word tracks no change of a comment. An edit of a line leaves its
+comments on the words they stood on; a comment that goes with its line is in `changes` as `uncommented`, with `followed`.
+
+The fields of a form stand on the lines too, content controls and older form fields alike, those in a cell, a head, a
+note or a text box as well. A field has the name its maker gave it, its kind (`words`, `choice`, `tick`, `date`, `number`
+or `picture`), what it holds, or the hint it shows while nobody has filled it in, the choices of a list, and whether it is
+`open` to a value.
+
+```js
+const fields = found.lines.flatMap((line) => line.fields);
+const id = (name) => fields.find((field) => field.name === name).id;
+await change(
+  file,
+  [
+    { field: id("Tenant"), value: "Tove Berg" }, // "" empties it, and it shows its hint again
+    { field: id("Berth"), value: "South" }, // one of its `choices`
+    { field: id("Start"), value: "2027-05-03" }, // written in the field's own `pattern`: "3 May 2027"
+    { field: id("Rent"), value: 1234.5 }, // "1.234,50" where its pattern is #.##0,00
+    { field: id("Power"), value: true },
+  ],
+  { author: "Ann Teal" },
+);
+```
+
+A value that the field does not take is refused with what it takes. Its line's text is changed with it, and that is the
+change the answer tells.
 
 The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
 which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a

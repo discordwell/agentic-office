@@ -1,6 +1,7 @@
 // The honesty check's comment half: comments are not revisions, so rejecting the turn's changes does not undo them.
-// Instead every comment the base held is unchanged, except a thread this turn's own resolve marked done or its own
-// delete took, and every new comment is one the turn's live operations declared, on the block they named.
+// Instead every comment the base held is unchanged, except a thread this turn's own resolve marked done or open, one its
+// own delete took and one it gave other words, and every new comment is one the turn's live operations declared, on the
+// block they named.
 import type { CheckContext, CheckStatement, DocState } from "@agentic-office/contracts";
 import type { AnchorId, CommentKey } from "@agentic-office/types";
 import { commentFacts, type CommentFact } from "../comments/threads.ts";
@@ -49,11 +50,12 @@ function taken(
   );
 }
 
-/** Base comments: changed fields, and threads marked done, by block. */
+/** Base comments: changed fields, and threads marked done or open again, by block. `reworded`: the rewordings declared. */
 function baseChanges(
   b: ReadonlyMap<string, CommentFact>,
   d: ReadonlyMap<string, CommentFact>,
   gone: ReadonlySet<string>,
+  reworded: CheckContext["comments"],
   out: CheckStatement[],
 ): Map<AnchorId, Map<string, string[]>> {
   const flipped = new Map<AnchorId, Map<string, string[]>>();
@@ -65,9 +67,10 @@ function baseChanges(
       continue;
     }
     const what = changedField(was, now);
-    if (what !== null) out.push({ kind: "honesty.comment_changed", comment: key(id), what });
+    const asked = what === "text" && reworded.some((c) => c.on === now.on && c.text === now.text);
+    if (what !== null && !asked) out.push({ kind: "honesty.comment_changed", comment: key(id), what });
     else if (was.resolved !== now.resolved) {
-      if (was.resolved || now.on === null)
+      if (now.on === null)
         out.push({ kind: "honesty.comment_changed", comment: key(id), what: "resolved" });
       else {
         const roots = flipped.get(now.on) ?? new Map<string, string[]>();
@@ -92,7 +95,7 @@ function newComments(
   deleted: ReadonlySet<AnchorId>,
   out: CheckStatement[],
 ): void {
-  const pool = ctx.comments.filter((c) => c.action !== "resolve" && c.action !== "delete");
+  const pool = ctx.comments.filter((c) => c.action === "add" || c.action === "reply");
   for (const [id, now] of d) {
     if (b.has(id)) continue;
     const action = now.replyTo === null ? "add" : "reply";
@@ -108,7 +111,10 @@ function newComments(
       out.push({ kind: "honesty.comment_missing", anchor: c.on, text: c.text });
 }
 
-/** The base threads gone from the draft that the turn's deletes declared, as many on each block as it declared there. */
+/**
+ * The base comments gone from the draft that the turn's deletes declared, as many on each block as it declared there:
+ * each a thread, or a reply with what was replied to it.
+ */
 function unthreaded(
   b: ReadonlyMap<string, CommentFact>,
   d: ReadonlyMap<string, CommentFact>,
@@ -117,15 +123,21 @@ function unthreaded(
   const allowed = new Map<AnchorId, number>();
   for (const c of ctx.comments)
     if (c.action === "delete") allowed.set(c.on, (allowed.get(c.on) ?? 0) + 1);
-  const roots = new Set<string>();
+  const out = new Set<string>();
+  const gone = (id: string | null): id is string => id !== null && b.has(id) && !d.has(id);
+  const under = (id: string): void => {
+    if (out.has(id)) return;
+    out.add(id);
+    for (const [x, { replyTo }] of b) if (replyTo === id && gone(x)) under(x);
+  };
   for (const [id, was] of b) {
-    if (was.replyTo !== null || d.has(id) || was.on === null) continue;
+    if (!gone(id) || gone(was.replyTo) || was.on === null) continue;
     const left = allowed.get(was.on) ?? 0;
     if (left === 0) continue;
     allowed.set(was.on, left - 1);
-    roots.add(id);
+    under(id);
   }
-  return new Set([...b.keys()].filter((id) => roots.has(rootIn(b, id)) && !d.has(id)));
+  return out;
 }
 
 /** `decided`: the base with the turn's review decisions applied (honesty.ts withDecisions). */
@@ -141,13 +153,14 @@ export function commentStatements(
   const out: CheckStatement[] = [];
   const deleted = new Set(ctx.declared.filter((x) => x.text === null).map((x) => x.anchor));
   const gone = new Set([...taken(b, draft, decided, deleted), ...unthreaded(b, d, ctx)]);
-  const flipped = baseChanges(b, d, gone, out);
+  const flipped = baseChanges(b, d, gone, ctx.comments.filter((c) => c.action === "reword"), out);
   const resolves = new Map<AnchorId, number>();
   // A thread resolved on a block the turn took away went with its paragraph when it moved.
   let moved = 0;
   for (const c of ctx.comments)
-    if (c.action === "resolve" && deleted.has(c.on)) moved += 1;
-    else if (c.action === "resolve") resolves.set(c.on, (resolves.get(c.on) ?? 0) + 1);
+    if (c.action !== "resolve" && c.action !== "reopen") continue;
+    else if (deleted.has(c.on)) moved += 1;
+    else resolves.set(c.on, (resolves.get(c.on) ?? 0) + 1);
   for (const [on, roots] of flipped) {
     const here = resolves.get(on) ?? 0;
     const allowed = here + Math.min(moved, Math.max(0, roots.size - here));

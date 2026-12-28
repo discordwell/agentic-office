@@ -6,6 +6,8 @@ import { attr, revisionsIn, viewOf, type DocView, type Named, type ViewBlock } f
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import type { FolderBase, FolderFile } from "@agentic-office/contracts/folder";
 import { listedUnder } from "@agentic-office/service/folder";
+import { commentsBy } from "./comments.ts";
+import { fieldsBy } from "./fields.ts";
 import type { Part, Pending, WordLine } from "./types.ts";
 
 type RevisionsIn = ReturnType<typeof revisionsIn>;
@@ -23,11 +25,17 @@ export interface Laid extends WordLine {
   readonly end: number;
 }
 
+/** A line before what is known of it by looking at all of them. */
+type Bare = Omit<Laid, "para" | "comments" | "fields">;
+
 export interface Layout {
   readonly doc: OpenDocument;
+  readonly view: DocView;
   readonly lines: readonly Laid[];
   /** The line of the block at a place, or of the nearest block round it that has one. */
   lineAt(scope: StoryScope, path: BlockPath): Laid | undefined;
+  /** The name of the block at a place. */
+  anchorAt(scope: StoryScope, path: BlockPath): AnchorId | undefined;
   /** As lineAt, of a block by its name. */
   lineOf(anchor: AnchorId): Laid | undefined;
 }
@@ -68,6 +76,18 @@ const pendingOf = (p: PendingChange, all: RevisionsIn): Pending => ({
 
 const placeOf = (scope: StoryScope, path: BlockPath): string => `${scope}|${path.join(".")}`;
 
+/** The line of the block at a place, or of the nearest block round it that has one. */
+export function atPlace<L extends Pick<Laid, "scope" | "path">>(lines: readonly L[]): (scope: StoryScope, path: BlockPath) => L | undefined {
+  const byPlace = new Map(lines.map((l) => [placeOf(l.scope, l.path), l] as const));
+  return (scope, path) => {
+    for (let k = path.length; k > 0; k--) {
+      const l = byPlace.get(placeOf(scope, path.slice(0, k)));
+      if (l !== undefined) return l;
+    }
+    return undefined;
+  };
+}
+
 function elementOf({ source: s, kind }: ViewBlock): number {
   switch (s.k) {
     case "p":
@@ -84,7 +104,7 @@ function elementOf({ source: s, kind }: ViewBlock): number {
 }
 
 /** Word's id of the paragraph or row of each line that shows one, by the line. */
-function parasOf(view: DocView, lines: readonly Omit<Laid, "para">[]): Map<AnchorId, string> {
+function parasOf(view: DocView, lines: readonly Bare[]): Map<AnchorId, string> {
   const parts = new Map(view.wdoc.stories.map((x) => [x.scope, x.named] as const));
   const idAt = (n: Named, el: number): string => attr(n, el, "w14", "paraId") ?? "";
   const count = new Map<string, number>();
@@ -96,7 +116,7 @@ function parasOf(view: DocView, lines: readonly Omit<Laid, "para">[]): Map<Ancho
   const out = new Map<AnchorId, string>();
   const given = new Set<string>();
   // An object or a section break is in a paragraph whose id its own line has, where it has one.
-  const apart = (l: Omit<Laid, "para">): number => (l.kind === "opaque" || l.kind === "section_mark" ? 1 : 0);
+  const apart = (l: Bare): number => (l.kind === "opaque" || l.kind === "section_mark" ? 1 : 0);
   for (const l of [...lines].sort((a, b) => apart(a) - apart(b))) {
     const n = parts.get(l.scope);
     const id = n === undefined || l.el < 0 ? "" : idAt(n, l.el);
@@ -121,7 +141,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
     view.stories.flatMap((x) => x.blocks).map((b) => [placeOf(b.scope, b.path), elementOf(b)] as const),
   );
   const entries = new Map(map.entries.map((e) => [e.anchor, e] as const));
-  const lines: Omit<Laid, "para">[] = [];
+  const lines: Bare[] = [];
   for (const f of files) {
     if (!f.editable) continue;
     const texts = f.text.split("\n");
@@ -153,19 +173,16 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
     });
   }
   const paras = parasOf(view, lines);
-  const all = lines.map((l): Laid => ({ ...l, para: paras.get(l.line) ?? null }));
-  const byPlace = new Map(all.map((l) => [placeOf(l.scope, l.path), l] as const));
-  const lineAt: Layout["lineAt"] = (scope, path) => {
-    for (let k = path.length; k > 0; k--) {
-      const l = byPlace.get(placeOf(scope, path.slice(0, k)));
-      if (l !== undefined) return l;
-    }
-    return undefined;
-  };
+  const [comments, fields] = [commentsBy(view, lines), fieldsBy(view, lines)];
+  const all = lines.map((l): Laid => ({ ...l, para: paras.get(l.line) ?? null, comments: comments.get(l.line) ?? [], fields: fields.get(l.line) ?? [] }));
+  const lineAt = atPlace(all);
+  const names = new Map(map.entries.map((e) => [placeOf(e.scope, e.path), e.anchor] as const));
   return {
     doc,
+    view,
     lines: all,
     lineAt,
+    anchorAt: (scope, path) => names.get(placeOf(scope, path)),
     lineOf: (anchor) => {
       const e = entries.get(anchor);
       return e === undefined ? undefined : lineAt(e.scope, e.path);

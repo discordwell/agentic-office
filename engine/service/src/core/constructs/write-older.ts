@@ -48,14 +48,19 @@ function chosenSplices(item: Extract<OlderItem, { k: "chosen" }>): XmlSplice[] {
   return [had >= 0 ? { ...elementRange(n.t, had), text } : { from: at, to: at, text }];
 }
 
+/** An older field's fill written, without what its line then reads. */
+export const olderWritten = (s: ConstructState, item: OlderItem): XmlSplice[] =>
+  item.k === "typed" ? typedSplices(s, item, olderWords(item)) : chosenSplices(item);
+export const olderWords = (item: OlderItem): string => (item.k === "typed" && item.text === "" ? BLANK : item.text);
+
 export function olderSplices(s: ConstructState, item: OlderItem, op: OpId): XmlSplice[] {
   const { n, field, target, para } = item;
-  const words = item.k === "typed" && item.text === "" ? BLANK : item.text;
+  const words = olderWords(item);
   const range = atomRange(s, n, para, field.at);
   if (range !== null)
     s.region(target.anchor, op, target.block.body.k === "text" ? target.block.body.text : "", {
       ...range,
       text: fieldToken(field.instr, words),
     });
-  return item.k === "typed" ? typedSplices(s, item, words) : chosenSplices(item);
+  return olderWritten(s, item);
 }

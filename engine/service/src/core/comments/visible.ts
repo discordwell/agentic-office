@@ -13,83 +13,9 @@
 import { attr, child, children, type Named, type WDoc } from "../wml/index.ts";
 import { decodeText } from "../xml/index.ts";
 
-/**
- * Where a thread's range moves to show in Word: the kept run its start markers go before, or with no kept run before
- * it, the kept run its end markers go after (`ends`).
- */
-export interface KeptStart {
-  readonly run: number;
-  /** The markers to move: the thread's starts, or with `ends`, its ends. */
-  readonly starts: readonly number[];
-  /** The kept run's words, which the result names. */
-  readonly words: string;
-  readonly ends?: true;
-}
-
-const inDeletion = (n: Named, i: number): boolean => {
-  for (let p = n.t.parent[i] ?? -1; p >= 0; p = n.t.parent[p] ?? -1) {
-    if (n.name[p] === "w:del") return true;
-    if (n.name[p] === "w:p") return false;
-  }
-  return false;
-};
-
-const paragraphOf = (n: Named, i: number): number => {
-  let p = n.t.parent[i] ?? -1;
-  while (p >= 0 && n.name[p] !== "w:p") p = n.t.parent[p] ?? -1;
-  return p;
-};
-
 /** The text of the w:t or w:delText element `i`. */
 const textOf = (n: Named, i: number): string =>
   decodeText(n.t.source.slice(n.t.start[i + 1] ?? 0, n.t.start[n.t.pair[i] ?? i] ?? 0));
-
-/** The text of the w:t elements in run `run`. */
-function runWords(n: Named, run: number): string {
-  let out = "";
-  for (let i = run + 1; i < (n.t.pair[run] ?? run); i++)
-    if (n.name[i] === "w:t") out += textOf(n, i);
-  return out;
-}
-
-/** The first kept run of paragraph `p` between elements `from` and `to`, walking `step` (1 or -1); -1 for none. */
-function keptRun(n: Named, from: number, to: number, step: 1 | -1): number {
-  for (let i = from; i !== to; i += step) {
-    if (n.name[i] !== "w:t" || inDeletion(n, i)) continue;
-    const run = n.t.parent[i] ?? -1;
-    if (n.name[run] === "w:r") return run;
-  }
-  return -1;
-}
-
-/**
- * The kept run before the range of the thread `ids` in story `n` when that range holds deleted words and no kept ones,
- * else the kept run after it; null when it holds kept words, holds no deleted ones, or its paragraph keeps none.
- */
-export function keptStart(n: Named, ids: readonly string[]): KeptStart | null {
-  const marks = (name: string): number[] => {
-    const out: number[] = [];
-    for (let i = 0; i < n.t.count; i++)
-      if (n.name[i] === name && ids.includes(attr(n, i, "w", "id") ?? "")) out.push(i);
-    return out;
-  };
-  const starts = marks("w:commentRangeStart");
-  const end = Math.max(-1, ...marks("w:commentRangeEnd"));
-  const first = Math.min(...starts);
-  if (starts.length === 0 || end < first) return null;
-  let deleted = false;
-  for (let i = first + 1; i < end; i++) {
-    if (n.name[i] === "w:t" && !inDeletion(n, i)) return null;
-    if (n.name[i] === "w:delText") deleted = true;
-  }
-  if (!deleted) return null;
-  const p = paragraphOf(n, first);
-  const before = keptRun(n, first - 1, p, -1);
-  if (before >= 0) return { run: before, starts, words: runWords(n, before) };
-  const after = keptRun(n, end + 1, n.t.pair[p] ?? end, 1);
-  if (after < 0) return null;
-  return { run: after, starts: marks("w:commentRangeEnd"), words: runWords(n, after), ends: true };
-}
 
 /**
  * A comment whose range holds deleted words and no inserted ones, read from the file alone. `quote`: its deleted
@@ -110,6 +36,8 @@ type Kind = "kept" | "gone" | "moved" | "added";
 interface Seg {
   readonly kind: Kind;
   readonly text: string;
+  /** The paragraph it stands in, by its token. */
+  readonly para: number;
 }
 
 /** Whether a text element is kept, deleted or inserted, by its nearest change around it in its paragraph. */
@@ -169,8 +97,10 @@ function rangeSegs(wdoc: WDoc): ReadonlyMap<string, readonly Seg[]> {
   const out = new Map<string, readonly Seg[]>();
   for (const { named: n } of wdoc.stories) {
     const open = new Map<string, Seg[]>();
+    let para = -1;
     for (let i = 0; i < n.t.count; i++) {
       const name = n.name[i];
+      if (name === "w:p") para = i;
       if (name === "w:commentRangeStart" || name === "w:commentRangeEnd") {
         const id = attr(n, i, "w", "id") ?? "";
         const segs = open.get(id);
@@ -185,11 +115,11 @@ function rangeSegs(wdoc: WDoc): ReadonlyMap<string, readonly Seg[]> {
       // A paragraph's start parts the words of a range that runs on into it.
       const seg: Seg | null =
         name === "w:p"
-          ? { kind: "kept", text: "\n" }
+          ? { kind: "kept", text: "\n", para }
           : name === "w:t" || name === "w:delText"
-            ? { kind: kindOf(n, i), text: textOf(n, i) }
+            ? { kind: kindOf(n, i), text: textOf(n, i), para }
             : name === "w:tab" || name === "w:br"
-              ? { kind: kindOf(n, i), text: " " }
+              ? { kind: kindOf(n, i), text: " ", para }
               : null;
       if (seg !== null) for (const segs of open.values()) segs.push(seg);
     }
@@ -197,6 +127,26 @@ function rangeSegs(wdoc: WDoc): ReadonlyMap<string, readonly Seg[]> {
   segments.set(wdoc, out);
   return out;
 }
+
+/** The living words in a comment's range, a line for each paragraph of them, and the one they begin in, by its token. */
+export interface UnderComment {
+  readonly words: string;
+  readonly para: number;
+  /** They begin in a paragraph before the first struck word, where no write of ao's lets a range reach (widen.ts). */
+  readonly ahead: boolean;
+}
+/** What each comment with living words in its range stands on, by its w:id. */
+export const underComments = (wdoc: WDoc): ReadonlyMap<string, UnderComment> =>
+  new Map(
+    [...rangeSegs(wdoc)].flatMap(([id, segs]) => {
+      const living = segs.filter((s) => !isStruck(s));
+      const first = living.find(worded);
+      if (first === undefined) return [];
+      const gone = segs.find((s) => isStruck(s) && worded(s));
+      const ahead = gone !== undefined && first.para < gone.para;
+      return [[id, { words: joined(living).replace(/^\n+|\n+$/gu, ""), para: first.para, ahead }] as const];
+    }),
+  );
 
 const ranges = new WeakMap<WDoc, ReadonlyMap<string, StruckRange>>();
 

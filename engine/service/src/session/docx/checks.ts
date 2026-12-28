@@ -14,7 +14,7 @@ import type {
 } from "@agentic-office/contracts";
 import { matchText } from "@agentic-office/contracts/marks";
 import { buildChangeCard } from "../../core/card/index.ts";
-import { boundOf, declaredComments, listedSets } from "../../core/comments/index.ts";
+import { boundOf, commentFacts, declaredComments, listedSets } from "../../core/comments/index.ts";
 import { pendingChanges } from "../../core/revisions/registry/index.ts";
 import {
   byAnchor,
@@ -103,9 +103,11 @@ function netParts(doc: WordView): {
   const was = b === null ? new Map() : listedSets(b);
   const is = d === null ? new Map() : listedSets(d);
   const named = new Set(text.map((x) => x.anchor));
+  const [said, says] = [commentFacts(doc.base.doc), commentFacts(doc.state.doc)];
+  const reworded = new Set([...(says ?? [])].flatMap(([id, c]) => (said?.has(id) === true && said.get(id)?.text !== c.text ? [c.on] : [])));
   // A block that no longer lists a comment changed too: its thread was deleted (delete_comment).
   const commented = [...new Set([...was.keys(), ...is.keys()])]
-    .filter((a) => was.get(a) !== is.get(a) && !named.has(a))
+    .filter((a) => (was.get(a) !== is.get(a) || reworded.has(a)) && !named.has(a))
     .map((anchor) => ({ anchor, now: now.get(anchor)?.text ?? "" }));
   for (const c of commented) named.add(c.anchor);
   const formatted = [
@@ -145,13 +147,13 @@ function lookAnchors(doc: WordView): AnchorId[] {
 
 /**
  * Something to save: shown text that differs from the base, a decision, which can leave the shown text alone, or a
- * declared construct write that does (a link, a control's tag, a custom XML entry), or a table of contents updated
- * inside a content control, which shows as one block, whose part differs.
+ * declared construct write that does (a link, a control's tag, a custom XML entry), or a table of contents updated or a
+ * field filled inside a content control, which shows as one block, whose part differs.
  */
 export function hasChanges(doc: WordView): boolean {
   const unshown =
     declaredConstructs(doc.entries, doc.state.created, doc.state.doc).length > 0 ||
-    doc.entries.some((e) => e.state === "live" && e.source.op === "update_toc");
+    doc.entries.some((e) => e.state === "live" && (e.source.op === "update_toc" || e.source.op === "set_field"));
   return (
     netChanges(doc).length > 0 ||
     decisionsOf(doc).length > 0 ||

@@ -15,7 +15,7 @@ import { styleMarksOf } from "../marks/index.ts";
 import { moveParts, paneChanges } from "../revisions/registry/index.ts";
 import { wordsDigest, type CommentInfo, type WDoc } from "../wml/index.ts";
 import { struckRanges } from "../comments/visible.ts";
-import type { LeftOutRow, ViewText } from "./model.ts";
+import { commentsListed, type LeftOutRow, type ViewBody, type ViewText } from "./model.ts";
 import type { RawPending } from "./present.ts";
 import { editabilityOf, shutBox } from "./policy.ts";
 import { present } from "./present.ts";
@@ -62,8 +62,8 @@ const asideOf = (wdoc: WDoc, c: CommentInfo): Pick<ProjectedComment, "aside"> =>
  * A thread on deleted words quotes those words, and says whether Word shows it (comments/visible.ts): a range that
  * takes in a kept word beside them for Word's sake quotes the deleted words alone, as the agent's comment line did.
  */
-function commentsOf(wdoc: WDoc, body: ViewText): ProjectedComment[] {
-  return body.comments.map((c) => {
+function commentsOf(wdoc: WDoc, body: ViewBody): ProjectedComment[] {
+  return commentsListed(body).map((c) => {
     const info = wdoc.comments.get(c.id);
     const parent = info?.replyTo ?? null;
     const struck = parent === null ? struckRanges(wdoc).get(c.id) : undefined;
@@ -250,6 +250,7 @@ export function projectedBlock(
         ...(body.alt === undefined ? {} : { alt: body.alt }),
         ...(body.words === undefined ? {} : { words: body.words }),
         ...(body.plain === undefined || shutBox(bs.story, parts) ? {} : { plain: body.plain }),
+        ...(body.comments === undefined ? {} : { comments: commentsOf(wdoc, body) }),
       };
     case "section_mark":
       return { ...base, kind: "section_mark", facts: body.facts };

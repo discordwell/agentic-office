@@ -155,12 +155,11 @@ function intoEmpty(n: Named, el: number, w: W, name: "p" | "sdtContent", xml: st
   return { from: at, to: at, text: xml };
 }
 
-function writeInline(
-  s: ConstructState,
-  item: Extract<FillItem, { k: "inline" }>,
-  op: OpId,
-  out: XmlSplice[],
-): void {
+type InlineItem = Extract<FillItem, { k: "inline" }>;
+
+/** An inline control's fill, without what its line then reads; `tail`: a run after the words where it held nothing. */
+export function inlineSplices(s: ConstructState, item: InlineItem, tail = ""): XmlSplice[] {
+  const out: XmlSplice[] = [];
   const { n, layout, slot } = item;
   const props = slot.control.props;
   const w = wAt(n.t, props.content < 0 ? slot.control.at : props.content);
@@ -170,7 +169,7 @@ function writeInline(
   const replaced = replaceShown(s, n, w, layout, xml);
   if (replaced.length > 0) out.push(...replaced);
   else if (xml !== "")
-    out.push(intoEmpty(n, held ? slot.para.at : props.content, w, held ? "p" : "sdtContent", xml));
+    out.push(intoEmpty(n, held ? slot.para.at : props.content, w, held ? "p" : "sdtContent", `${xml}${tail}`));
   // Rich text with no prompt of its own reads as a field only while it shows one (wml/held.ts): among the paragraph's
   // runs it stays one.
   const moves = held && props.kind === "rich_text" && !props.prompt && replaced.length > 0;
@@ -179,6 +178,12 @@ function writeInline(
     ...fullDate(n, props, item.full),
     ...lastValue(n, props, item.text),
   );
+  return out;
+}
+
+function writeInline(s: ConstructState, item: InlineItem, op: OpId, out: XmlSplice[]): void {
+  const { n, slot } = item;
+  out.push(...inlineSplices(s, item));
   const range = atomRange(s, n, slot.para, slot.control.at);
   if (range !== null)
     s.region(
@@ -243,7 +248,7 @@ function writeMerge(
     );
 }
 
-function writeBlock(
+export function writeBlock(
   s: ConstructState,
   item: Extract<FillItem, { k: "block" }>,
   op: OpId,

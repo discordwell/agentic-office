@@ -48,6 +48,29 @@ export const marked = (name: string, id: number, runs: string): string =>
 /** These runs with the comment `id` on them. */
 export const commented = (id: number, runs: string): string =>
   `<w:commentRangeStart w:id="${id}"/>${runs}<w:commentRangeEnd w:id="${id}"/><w:r><w:commentReference w:id="${id}"/></w:r>`;
+/** A content control round these runs or paragraphs: its id, its title and tag, and the element of its kind. */
+export const control = (id: number, inner: string, { title, tag, kind = "<w:text/>", hint = false, props = "" }: { title?: string; tag?: string; kind?: string; hint?: boolean; props?: string } = {}): string => {
+  const names = `${title === undefined ? "" : `<w:alias w:val="${title}"/>`}${tag === undefined ? "" : `<w:tag w:val="${tag}"/>`}`;
+  return `<w:sdt><w:sdtPr>${names}<w:id w:val="${id}"/>${props}${hint ? "<w:showingPlcHdr/>" : ""}${kind}</w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+};
+export const choices = (...items: readonly string[]): string =>
+  `<w:dropDownList>${items.map((x) => `<w:listItem w:displayText="${x}" w:value="${x.toLowerCase()}"/>`).join("")}</w:dropDownList>`;
+export const dated = (format: string, lid = "en-GB", full = ""): string =>
+  `<w:date${full === "" ? "" : ` w:fullDate="${full}"`}><w:dateFormat w:val="${format}"/><w:lid w:val="${lid}"/></w:date>`;
+export const tick = (on: boolean): string => `<w14:checkbox><w14:checked w14:val="${on ? 1 : 0}"/></w14:checkbox>`;
+/** An older form field: its name, its kind's data, and what it shows. */
+export const older = (name: string, code: string, data: string, shown: string): string =>
+  `<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="${name}"/><w:enabled/>${data}</w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r>${char("separate")}${shown === "" ? "" : run(shown)}${char("end")}`;
+/** A text box of these paragraphs in both the forms Word writes, a drawing and an older shape. */
+export const textBox = (paras: string): string => {
+  const wps = 'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"';
+  const wp = 'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
+  const a = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+  const box = `<w:txbxContent>${paras}</w:txbxContent>`;
+  const drawing = `<w:drawing><wp:inline ${wp}><wp:extent cx="1800000" cy="720000"/><wp:docPr id="7" name="Box"/><a:graphic ${a}><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp ${wps}><wps:cNvSpPr txBox="1"/><wps:spPr/><wps:txbx>${box}</wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing>`;
+  const shape = `<w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml" style="width:140pt;height:60pt"><v:textbox>${box}</v:textbox></v:shape></w:pict>`;
+  return `<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice ${wps} Requires="wps">${drawing}</mc:Choice><mc:Fallback>${shape}</mc:Fallback></mc:AlternateContent></w:r>`;
+};
 /** The mark of the footnote `id`. */
 export const noteMark = (id: number): string => `<w:r><w:footnoteReference w:id="${id}"/></w:r>`;
 /** A link of these runs to `Made.links`' address of this id. */

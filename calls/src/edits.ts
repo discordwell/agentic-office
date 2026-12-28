@@ -22,6 +22,8 @@ export interface Written {
   readonly decided: readonly Decided[];
   /** The edit that gives a line of the file its words, or takes it out. */
   readonly named: ReadonlyMap<Laid, number>;
+  /** The lines the edits take out. */
+  readonly removed: ReadonlySet<Laid>;
   /** The edit a line of `files` comes from. */
   editAt(at: LineAt): number | undefined;
   /** The edit whose new line holds this text. */
@@ -88,7 +90,7 @@ export function written(files: readonly FolderFile[], { lines }: Layout, edits: 
     const refuse = (code: string, said: string): void => void refused.push({ edit, code, said });
     const e = askedBy(given);
     if (e === null)
-      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { remove }, { accept } and { reject }, each a string.");
+      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { remove }, { accept }, { reject }, { comment, text, on, nth }, { answer, text }, { settle }, { reopen }, { reword, text } and { field, value }.");
     if (e.k === "accept" || e.k === "reject") {
       const some = changesOf(e.name);
       if (some.length === 0) return refuse("change_unknown", `The file has no pending change ${e.name}.`);
@@ -209,6 +211,7 @@ function laidOut(
     refused,
     decided: kept,
     named,
+    removed: gone,
     editAt: ({ file, line }) => from.get(file)?.[line - 1],
     editNew: (text) => fresh.get(text),
     beside: (edit) => {
