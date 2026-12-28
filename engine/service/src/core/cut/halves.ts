@@ -16,9 +16,10 @@ const OTHER_HALF: ReadonlyMap<string, string> = new Map(RANGES.flatMap((x) => [[
 
 /**
  * The starts and ends of ranges in the element `el`, whose other half is in none of those that go, and the mark of a comment
- * that is on lines that stay (comments.ts puts it on these).
+ * that is on lines that stay (comments.ts puts it on these). `isElsewhere`: whether another line has a mark now, as where
+ * two lines were made one.
  */
-export function marksLeft(n: Named, gone: readonly number[], el: number): string {
+export function marksLeft(n: Named, gone: readonly number[], el: number, isElsewhere: (name: string, id: string) => boolean): string {
   let out = "";
   for (let i = el; i <= endOf(n, el); i++) {
     if (n.name[i] === "w:commentReference" && n.name[n.t.parent[i] ?? -1] === "w:r") {
@@ -31,7 +32,7 @@ export function marksLeft(n: Named, gone: readonly number[], el: number): string
     const id = other === undefined ? undefined : attr(n, i, "w", "id");
     if (other === undefined || id === undefined) continue;
     const stays = (name: string): boolean => placesOf(n, name).some((at) => attr(n, at, "w", "id") === id && !isIn(n, gone, at));
-    if (stays(other)) out += markupOf(n, i);
+    if (stays(other) && !isElsewhere(n.name[i] ?? "", id)) out += markupOf(n, i);
   }
   return out;
 }
