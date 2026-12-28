@@ -59,7 +59,7 @@ const TABLE: Readonly<Record<string, readonly string[]>> = {
   "table style": ["tblStyle", "tblLook"],
   "column widths": ["tblW"],
   alignment: ["jc"],
-  indent: ["tblInd"],
+  "indent of the table": ["tblInd"],
   "fixed columns": ["tblLayout"],
   floating: ["tblpPr", "tblOverlap"],
   "~width of the table": ["tblW"],

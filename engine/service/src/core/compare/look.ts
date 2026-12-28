@@ -152,6 +152,12 @@ function objectLook({ doc, wdoc, story }: LookIn, p: ObjectPiece): Look {
   if (extent >= 0) {
     const [w, h] = ["cx", "cy"].map((a) => Math.round(Number(attr(n, extent, "", a) ?? 0) / EMU));
     out.set("size", `${String(w)} × ${String(h)} pt`);
+  } else {
+    // An older drawing says it in its shape's style.
+    const shape = descendant(n, p.el, "v:shape");
+    const style = shape < 0 ? "" : (attr(n, shape, "", "style") ?? "");
+    const [w, h] = ["width", "height"].map((x) => new RegExp(`(?:^|;)${x}:([\\d.]+)pt`, "u").exec(style)?.[1]);
+    if (w !== undefined && h !== undefined) out.set("size", `${String(Math.round(Number(w)))} × ${String(Math.round(Number(h)))} pt`);
   }
   const rels = relationshipsOf(doc, story.part);
   const end = n.t.pair[p.el] ?? p.el;
@@ -278,7 +284,7 @@ function valuesOf(props: ParaProps, out: Map<string, string>): void {
   put(out, "page break before", props.pageBreak === true ? "on" : undefined);
   put(out, "right to left", props.bidi === true ? "on" : undefined);
   const edge = borderOf(props);
-  if (edge.sides !== "none") out.set("border", edge.color === "AUTO" ? edge.sides : `${edge.sides} in ${edge.color}`);
+  if (edge.sides !== "none") out.set("border", inkOf(edge.color) === "auto" ? edge.sides : `${edge.sides} in ${edge.color}`);
   put(out, "shading", props.fill?.replace("#", ""), "none");
 }
 
@@ -405,7 +411,7 @@ export function tableLook({ wdoc, story: { named: n } }: LookIn, t: WTable): Loo
   if (pr >= 0) {
     put(out, "alignment", attr(n, child(n, pr, "w:jc"), "w", "val"), "left");
     const ind = attr(n, child(n, pr, "w:tblInd"), "w", "w");
-    if (ind !== undefined) put(out, "indent", pt(Number(ind)), "0 pt");
+    if (ind !== undefined) put(out, "indent of the table", pt(Number(ind)), "0 pt");
     put(out, "fixed columns", attr(n, child(n, pr, "w:tblLayout"), "w", "type") === "fixed" ? "on" : undefined);
     if (child(n, pr, "w:tblpPr") >= 0) out.set("floating", "on");
     const wide = child(n, pr, "w:tblW");

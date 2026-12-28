@@ -21,7 +21,7 @@ export interface Version {
   /** The look of words of a character style, and of the paragraph, that set nothing themselves: in a style, or its own. */
   readonly plain: (pStyle: string | null, rStyle: string | null) => Look;
   /** What an object looks like beside that: its size, what is cut off it, how it is turned, its words for the blind. */
-  readonly shape: (xml: string) => string;
+  readonly shape: (xml: string, anew: boolean) => string;
   /** What an object is, so that another picture reads otherwise. */
   readonly object: (xml: string, key: string) => string;
 }
@@ -31,6 +31,7 @@ export interface Asking {
   readonly stamp: TurnStamp | null;
   /** A program did this to every line, and no person to this one. */
   readonly habit: (t: Turn) => boolean;
+  readonly anew: boolean;
   /** The revisions asked for alone, by their w:id in `base` or in `theirs`; null: everything. */
   readonly only: ReadonlySet<string> | null;
 }
@@ -146,8 +147,8 @@ export function mergedParagraph(base: Version, theirs: Version, now: Version, ca
         if (run !== made.run) made = { ...made, run } as Atom;
       }
       if (x?.k === "item" && y?.k === "item" && made.k === "item" && only === null) {
-        const [p, q, r] = [x, y, made].map((o) => now.shape(o.xml)) as [string, string, string];
-        if (p !== q && q !== r) {
+        const [p, q, r] = [x, y, made].map((o) => now.shape(o.xml, ask.anew)) as [string, string, string];
+        if (p !== q && q !== r && !(ask.anew && [p, q].includes(""))) {
           if (p !== r) clash = true;
           if (p === r || ask.prefer === "theirs") made = { ...made, xml: carry.piece(y.xml, theirs.n, theirs.part, now.part) };
         }

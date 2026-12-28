@@ -88,10 +88,11 @@ export class Side {
 }
 const NO_LOOK: Look = new Map();
 const EMU = 12_700;
-function shapeOf(xml: string): string {
+function shapeOf(xml: string, anew: boolean): string {
   if (!/<(?:w:drawing|w:pict|w:object|mc:AlternateContent)\b/u.test(xml)) return "";
   const points = (v: string | undefined): string => String(Math.round(Number(v ?? 0) / EMU));
   const extent = /<wp:extent\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/u.exec(xml);
+  if (anew) return extent === null ? "" : [points(extent[1]), points(extent[2])].join("|");
   const found = (what: RegExp): string => [...xml.matchAll(what)].map((m) => m[1] ?? "").join();
   return [points(extent?.[1]), points(extent?.[2]), found(/<wp:docPr\b[^>]*\sdescr="([^"]*)"/gu), found(/<a:srcRect\b([^>]*?)\/?>/gu), found(/<a:xfrm\b[^>]*\srot="(-?\d+)"/gu), [...xml.matchAll(/<wp:posOffset>(-?\d+)</gu)].map((m) => points(m[1])).join(), found(/<(?:pic|wps):spPr\b[^>]*>.*?<\/a:xfrm>(.*?)<\/(?:pic|wps):spPr>/gsu)].join("|");
 }
@@ -125,6 +126,8 @@ export interface Wishes {
   readonly prefer: "now" | "theirs";
   readonly stamp: TurnStamp | null;
   readonly habit: (t: Turn) => boolean;
+  /** `theirs` was written whole by another program, which draws objects by markup of its own. */
+  readonly anew: boolean;
   readonly only: Only | null;
   /** The elements of this part of `theirs` that hold a mark of a comment that is brought. */
   readonly remarked: ReadonlySet<number>;
@@ -163,6 +166,10 @@ export class Blocks {
   #asked(b: number | null, t: number | null, whole: boolean): boolean {
     const { only } = this.#ask;
     return whole || only === null || (b !== null && only.base.has(b)) || (t !== null && only.theirs.has(t));
+  }
+  /** Whether a line that only one file has is one that a compare tells: what a program built anew is passed over. */
+  #told(side: "base" | "theirs", el: number): boolean {
+    return !this.#kin.lines[side].has(el) || this.#kin.touched[side].has(el);
   }
   /** What a block reads: its words, and its objects by what they are. */
   #words(s: Side, el: number): string {
@@ -225,7 +232,7 @@ export class Blocks {
     for (const x of B) {
       const [y, z] = [toT.get(x), toN.get(x)];
       if (y !== undefined && z !== undefined) this.#node(x, y, z, whole);
-      else if (y === undefined && z !== undefined && this.#asked(x, null, whole)) {
+      else if (y === undefined && z !== undefined && this.#told("base", x) && this.#asked(x, null, whole)) {
         if (this.#same(b, x, n, z)) gone.add(z);
         // Words that somebody wrote stand, whoever took their line out.
         else this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
@@ -262,7 +269,7 @@ export class Blocks {
         if (this.#same(b, x, t, y) || !this.#asked(x, y, whole)) continue;
         this.clashes.push({ base: x, theirs: y, now: null, stands: "theirs" });
         xml = this.#brought(y);
-      } else if (this.#asked(null, y, whole)) {
+      } else if (this.#told("theirs", y) && this.#asked(null, y, whole)) {
         // Both put it in: it is there.
         const twin = N.find((k) => !fromN.has(k) && !taken.has(k) && t.n.name[y] === n.n.name[k] && this.#words(t, y) === this.#words(n, k) && (this.#words(t, y) !== "" || this.#near(N, k, anchor)));
         if (twin !== undefined) {
