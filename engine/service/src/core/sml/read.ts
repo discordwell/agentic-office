@@ -31,6 +31,7 @@ import type {
   TableModel,
   WorkbookModel,
 } from "./model.ts";
+import { linkedBooks } from "./links.ts";
 import { definedNames, sheetNames } from "./names.ts";
 import { once } from "./once.ts";
 import { mergeNotes, readComments, readThreaded } from "./notes.ts";
@@ -328,6 +329,7 @@ function readNow(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): W
       strict: packageConformance(doc) === "strict" || book.strictRoot,
       kept,
       hidden,
+      links: linkedBooks(doc, main, wb.value),
       opens: book.opens,
       part: main,
     },

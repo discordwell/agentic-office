@@ -145,7 +145,7 @@ function formulaDecision(x: Context, c: CellModel): ValueDecision | "keep" {
   // The values it reads now say anew whether it is left for Excel.
   const base = opened === "left_for_excel" ? undefined : opened;
   if (base === undefined) {
-    if (facts?.external === true) return untrusted("external", facts) ?? "keep";
+    if (facts?.external === true || facts?.forgets === true) return untrusted("external", facts) ?? "keep";
     if (facts?.lacks != null) return untrusted("unsupported", facts) ?? "keep";
     if (facts?.risky != null) return untrusted("risky_feature", facts) ?? "keep";
     return fromEngine(x, c, facts?.environment === true);

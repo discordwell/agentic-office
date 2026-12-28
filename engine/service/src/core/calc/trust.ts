@@ -67,7 +67,7 @@ function trustOfCell(
   if (facts.environment) return "volatile_env";
   // It reads a cell left for Excel.
   if (engine?.kind === "error" && engine.e === LEFT) return "left_for_excel";
-  if (c.cached === null) return "no_cache";
+  if (c.cached === null) return facts.forgets ? "external" : "no_cache";
   if (!stores(c, worked)) return "disagrees";
   for (const m of membersOf(book.model, c)) if (m.cached !== null && !stores(m, worked)) return "disagrees";
   return "agrees";

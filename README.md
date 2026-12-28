@@ -533,6 +533,10 @@ A pivot table goes with its list: what it counts grows and shrinks with the rows
 date as it opens. Until then it shows the old figures, which the note `pivot_older` and `facts.pivots` say. On a protected
 sheet the cells that its owner left open are written, and any other is refused.
 
+A formula into another workbook, `=[Rates.xlsx]Rates!B2*2`, is worked out from the values that the file remembers of it.
+With that workbook handed in, `books: { "Rates.xlsx": bytes }` among the options, the file remembers it as it is now, and
+every formula that reads it follows, also with no edit; a formula may then read any cell of it.
+
 A workbook does not say whose Excel it is for. `country` does, the two letters of a person's country: formulas then read
 and write words by its habits, `shown` is what that person sees, and a line may hold words as they type them. Values and
 the lines of `read` are the same everywhere. `now` and `timeZone` say which day `TODAY()` is; `read` works out what counts

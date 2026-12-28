@@ -6,6 +6,7 @@ import { replaceParts } from "../opc/index.ts";
 import { readWorkbook, type CellModel, type WorkbookModel } from "../sml/index.ts";
 import { formulaCells } from "./cells.ts";
 import { addressOf } from "./facts.ts";
+import { nameOf } from "./named.ts";
 import { recalculate } from "./recalc.ts";
 import type { Whose } from "./region.ts";
 import { AMERICAN } from "./region.ts";
@@ -24,12 +25,14 @@ export interface AsOf {
   /** Those with another value than before. */
   readonly changed: readonly CellAt[];
 }
-/** What is worked out: the cells that count by the day, those the file has no value for, or every formula. */
-export type AsOfWhat = "day" | "missing" | "all";
+/** What is worked out: the cells that count by the day, those the file has no value for, those that read other workbooks, or every formula. */
+export type AsOfWhat = "day" | "missing" | "links" | "all";
 
-const isAsked: Record<AsOfWhat, (c: CellModel) => boolean> = {
+const isExternal = (r: { readonly kind: string }): boolean => r.kind === "external";
+const isAsked: Record<AsOfWhat, (c: CellModel, model: WorkbookModel) => boolean> = {
   day: (c) => c.formula?.functions.some((f) => BY_THE_DAY.has(f)) === true,
   missing: (c) => c.cached === null,
+  links: (c, model) => c.cached === null || c.formula?.refs.some((r) => isExternal(r) || (r.kind === "name" && nameOf(model, r.name, r.sheet ?? c.at.sheet)?.refs.some(isExternal) === true)) === true,
   all: () => true,
 };
 
@@ -40,19 +43,20 @@ const eitherOf = (one: TrustAsk, other: TrustAsk): TrustAsk => async (cells) => 
   return Object.assign((at: CellAt) => (here(at) === "disagrees" && there(at) === "agrees" ? "agrees" : here(at)), here.engine === undefined ? {} : { engine: here.engine });
 };
 
-export async function bookAsOf(book: Book, whose: Whose, calculator: Calculator, deadlineMs: number, what: AsOfWhat = "day"): Promise<AsOf> {
+/** `was`: the workbook whose values are held against what is worked out here, where that has changed since. */
+export async function bookAsOf(book: Book, whose: Whose, calculator: Calculator, deadlineMs: number, what: AsOfWhat = "day", was: Book = book): Promise<AsOf> {
   const { doc, model } = book;
   const started = performance.now();
   const left = (): number => Math.max(1, deadlineMs - (performance.now() - started));
-  const seeds = formulaCells(model).filter(isAsked[what]).map((c) => c.at);
+  const seeds = formulaCells(model).filter((c) => isAsked[what](c, model)).map((c) => c.at);
   if (seeds.length === 0) return { book, older: new Map(), changed: [] };
-  const own = trustWhenAsked(doc, model, calculator, left, whose);
+  const own = trustWhenAsked(was.doc, was.model, calculator, left, whose);
   const { edits, facts, recalculated } = await recalculate({
     doc,
     model,
     set: [],
     rewritten: seeds,
-    trusted: what === "all" && whose.region !== null ? eitherOf(own, trustWhenAsked(doc, model, calculator, left, AMERICAN)) : own,
+    trusted: what === "all" && whose.region !== null ? eitherOf(own, trustWhenAsked(was.doc, was.model, calculator, left, AMERICAN)) : own,
     baseFlag: model.calc.fullCalcOnLoad,
     calculator,
     whose,

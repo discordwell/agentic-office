@@ -14,7 +14,7 @@ export {
 export { givesCount } from "./counting.ts";
 export { misplaced } from "./grammar.ts";
 export { functionName, shownFormula, storedFormula, unprefixedIn } from "./prefixes.ts";
-export { printTokens, printWith, refText, type RefToken } from "./print.ts";
+export { printTokens, printWith, refText, targetText, type RefToken } from "./print.ts";
 export { readFormula, readTokens, UNPARSED } from "./read.ts";
 export { relativeForm, relativeTokens } from "./relative.ts";
 export { renameSheet, renameTokens } from "./rename.ts";

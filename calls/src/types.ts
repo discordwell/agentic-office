@@ -462,6 +462,11 @@ export interface ChangeOptions {
   readonly country?: string;
   /** The most milliseconds a workbook's formulas may take; those not reached by then are `empty`. */
   readonly limitMs?: number;
+  /**
+   * Other workbooks that formulas of this one read, each by its file's name, as "Rates.xlsx": what the file remembers of
+   * them is brought up to date, and the formulas with it. Left out, they are worked out from what it remembers.
+   */
+  readonly books?: Readonly<Record<string, Uint8Array>>;
 }
 
 /** What became of a comment: "uncommented" is one that is gone, an answer too. One that goes with its line has `followed`. */

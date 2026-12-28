@@ -10,12 +10,15 @@ import { byNearness } from "../constructs/bookmarks.ts";
 import {
   functionName,
   misplaced,
+  printWith,
+  refText,
   storedFormula,
   tokenizeFormula,
   type Token,
   type Tokenized,
   type Tokens,
 } from "../formula/index.ts";
+import { fileName, linkNumber, remembers } from "../calc/linked.ts";
 import type { DefinedName, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { miscounted } from "./argument-counts.ts";
 import { pastLimit } from "./formula-limits.ts";
@@ -118,6 +121,16 @@ function lackedBy(
 const spillingCall = (t: Tokens, single: ReadonlySet<Token>): Token | null =>
   t.list.find((k) => k.kind === "func" && !single.has(k) && FUNCTION_CATALOG.arrayCapable.has(functionName(k.name))) ?? null;
 
+/** The formula with each other workbook by its link's number, which it may name by its file: [Rates.xlsx]Rates!B2. */
+function numbered(t: Tokens, model: WorkbookModel): Tokens {
+  const text = printWith(t, (k) => {
+    const n = k.prefix?.book == null ? null : linkNumber(model, k.prefix.book);
+    return k.prefix === null || n === null || k.prefix.book === `[${n}]` ? null : refText({ ...k.prefix, book: `[${n}]` }, k.target);
+  });
+  const again = text === t.text ? null : tokenizeFormula(text);
+  return again?.ok === true ? again.tokens : t;
+}
+
 /** The first token a check refuses, in reading order. */
 function refusedToken(
   t: Tokens,
@@ -135,14 +148,12 @@ function refusedToken(
       return { code: "function_unknown", at, name, nearest: byNearness(name, NAMES).slice(0, 3) };
     }
     if (k.kind !== "ref") continue;
-    if (k.prefix?.book != null)
-      return {
-        code: "formula_invalid",
-        at,
-        formula: t.text,
-        position: k.start,
-        problem: "another workbook's reference",
-      };
+    if (k.prefix?.book != null) {
+      const known = linkNumber(model, k.prefix.book) !== null;
+      if (known && remembers(model, k.prefix, k.target)) continue;
+      const links = model.links.flatMap((l) => (l.target === null ? [] : [fileName(l.target)]));
+      return { code: "link_unknown", at, reads: t.text.slice(k.start, k.end), why: known ? "no_value" : "no_link", links };
+    }
     const first = k.prefix?.first ?? null;
     for (const name of [first, k.prefix?.last ?? null])
       if (name !== null && sheetOf(model, name) === undefined)
@@ -315,15 +326,17 @@ export function checkFormula(
         problem: first.why,
       },
     };
-  const comma = bareComma(first.tokens);
+  // Another workbook goes by its link's number in the file, whichever way it is named here.
+  const read = numbered(first.tokens, model);
+  const comma = bareComma(read);
   if (comma !== null)
     return {
       ok: false,
       reason: { code: "formula_invalid", at: address, formula: text, position: comma + 1, problem: "a comma stands outside every bracket, where Excel takes none: a number's decimals follow a point, as 2.5" },
     };
-  const upper = plainFunctions(first.tokens);
-  if (upper !== quoted)
-    notes.push({ note: "function_case", field: address, from: quoted, to: upper });
+  const upper = plainFunctions(read);
+  if (upper !== read.text)
+    notes.push({ note: "function_case", field: address, from: read.text, to: upper });
   const cased = tokenizeFormula(upper);
   const tables = new Tables(model, coming);
   const t = cased.ok ? tokenizeFormula(tables.spelled(cased.tokens, at)) : cased;

@@ -4,9 +4,10 @@
 // the name's own formula, as it reads in the cell that uses it; a name of plain cells stays a name. So it is with the same
 // cells of several sheets, =SUM(Jan:Dec!B2), which it does not know: a function of many values is handed each sheet's.
 import { quoteSheet, type CellAt } from "@agentic-office/types";
-import { functionName, readFormula, relativeTokens, tokenizeFormula, translateFormula, type SheetNames } from "../formula/index.ts";
+import { functionName, readFormula, relativeTokens, targetText, tokenizeFormula, translateFormula, type SheetNames } from "../formula/index.ts";
 import type { CellModel, DefinedName, WorkbookModel } from "../sml/index.ts";
 import { formulaCells, withCells } from "./cells.ts";
+import { handedSheets, linkedRef, withLinked } from "./linked.ts";
 import { toldAs } from "./made-told.ts";
 import { nameOf } from "./named.ts";
 
@@ -30,19 +31,14 @@ const kept = new WeakMap<WorkbookModel, ReadonlySet<string> | null>();
 function spelledIn(model: WorkbookModel): ReadonlySet<string> | null {
   const had = kept.get(model);
   if (had !== undefined) return had;
-  const names = model.names.filter((n) => n.builtin === null && !isPlace(n) && !n.refs.some((r) => r.kind === "external")).map((n) => n.name.toLowerCase());
+  const names = model.names.filter((n) => n.builtin === null && !isPlace(n)).map((n) => n.name.toLowerCase());
   const out = names.length === 0 ? null : new Set(names);
   kept.set(model, out);
   return out;
 }
 
-const sheetsOf = (model: WorkbookModel): SheetNames => {
-  const keys = new Map(model.sheets.map((s) => [s.name.toLowerCase(), s.key] as const));
-  return { key: (name) => keys.get(name.toLowerCase()) ?? null };
-};
-
 /** The formula with its names written out; null where one goes in circles or past what is followed. */
-function written(stored: string, at: CellAt, model: WorkbookModel, names: ReadonlySet<string>, sheets: SheetNames, deep: number): string | null {
+function written(stored: string, at: CellAt, model: WorkbookModel, names: ReadonlySet<string> | null, sheets: SheetNames, deep: number): string | null {
   const t = tokenizeFormula(stored);
   if (!t.ok) return stored;
   let out = "";
@@ -60,7 +56,15 @@ function written(stored: string, at: CellAt, model: WorkbookModel, names: Readon
       from = k.end;
       continue;
     }
-    if (k.kind !== "ref" || k.target.kind !== "name" || !names.has(k.target.name.toLowerCase()) || k.prefix?.book != null) continue;
+    if (k.kind === "ref" && k.prefix?.book != null) {
+      const there = linkedRef(model, k.prefix, k.target);
+      const text = there === null ? null : "on" in there ? `${quoteSheet(there.on)}!${targetText(k.target)}` : deep >= DEEPEST ? null : written(there.formula, at, model, names, sheets, deep + 1);
+      if (text === null) continue;
+      out += `${t.tokens.text.slice(from, k.start)}${text}`;
+      from = k.end;
+      continue;
+    }
+    if (k.kind !== "ref" || k.target.kind !== "name" || names?.has(k.target.name.toLowerCase()) !== true) continue;
     const sheet = k.prefix?.first == null ? at.sheet : (sheets.key(k.prefix.first) ?? at.sheet);
     const name = nameOf(model, k.target.name, sheet);
     if (name === undefined || isPlace(name)) continue;
@@ -113,12 +117,12 @@ const cells = new WeakMap<CellModel, { readonly model: WorkbookModel; readonly c
 export function spelled(c: CellModel, model: WorkbookModel): CellModel {
   const f = c.formula;
   const names = spelledIn(model);
-  if (f === null || !f.refs.some((r) => r.kind === "three_d" || (r.kind === "name" && names?.has(r.name.toLowerCase()) === true))) return c;
+  if (f === null || !f.refs.some((r) => r.kind === "three_d" || r.kind === "external" || (r.kind === "name" && names?.has(r.name.toLowerCase()) === true))) return c;
   const had = cells.get(c);
   if (had?.model === model) return had.cell;
-  const sheets = sheetsOf(model);
+  const sheets = withLinked(model);
   // A name of LET or LAMBDA may be one of the workbook's too.
-  const named = f.functions.some((x) => BINDERS.has(x)) || names === null ? f.stored : written(f.stored, c.at, model, names, sheets, 0);
+  const named = f.functions.some((x) => BINDERS.has(x)) || (names === null && model.links.length === 0) ? f.stored : written(f.stored, c.at, model, names, sheets, 0);
   const stored = named === null ? null : sheetBySheet(named, model, sheets);
   const t = stored === null || stored === f.stored ? null : tokenizeFormula(stored);
   const { beyond: _, ...own } = f;
@@ -131,14 +135,18 @@ const books = new WeakMap<WorkbookModel, WorkbookModel>();
 
 /** The workbook with every formula's names written out. */
 export function spelledBook(model: WorkbookModel): WorkbookModel {
-  if (spelledIn(model) === null && !formulaCells(model).some((c) => c.formula?.refs.some((r) => r.kind === "three_d"))) return model;
+  if (spelledIn(model) === null && !formulaCells(model).some((c) => c.formula?.refs.some((r) => r.kind === "three_d" || r.kind === "external"))) return model;
   const had = books.get(model);
   if (had !== undefined) return had;
   const changed = new Map(formulaCells(model).flatMap((c) => {
     const now = spelled(c, model);
     return now === c ? [] : [[c, now] as const];
   }));
-  const out = toldAs(withCells(model, changed), model);
+  const { sheets } = handedSheets(model);
+  const read = new Set([...changed.values()].flatMap((c) => c.formula?.refs.flatMap((r) => ("sheet" in r && r.sheet !== null ? [r.sheet] : [])) ?? []));
+  const linked = sheets.filter((s) => read.has(s.key));
+  const own = withCells(model, changed);
+  const out = toldAs(linked.length === 0 ? own : { ...own, sheets: [...own.sheets, ...linked] }, model);
   books.set(model, out);
   return out;
 }

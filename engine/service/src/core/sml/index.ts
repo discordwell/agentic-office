@@ -12,3 +12,4 @@ export { fitsPages, NO_PRINT } from "./print.ts";
 export { DEFAULT_WIDTH } from "./sheet.ts";
 export { cellsOfRows } from "./store.ts";
 export { transitionalNs } from "./strict.ts";
+export type { LinkedBook, LinkedSheet } from "./links.ts";

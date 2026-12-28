@@ -10,6 +10,7 @@ import { parseA1, type SheetKey } from "@agentic-office/types";
 import type { ChangeOptions, Edit, Note, Refusal, Refused, Reason } from "../types.ts";
 import { macroNotes, signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
+import { withBooks } from "./links.ts";
 import { addressOf, cellSaid } from "./address.ts";
 import { Cells, changesOf } from "./changes.ts";
 import { bookIn, type Book } from "./open.ts";
@@ -41,7 +42,10 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const end = performance.now() + limitMs;
   const writing: Writing = { author, now, reader, onlyAsked, limitMs, left: () => Math.max(0, Math.floor(end - performance.now())) };
-  const given: Given = { at: inMemory(opened.file, opened.book), writing };
+  const was = inMemory(opened.file, opened.book);
+  const at = options.books === undefined ? was : await withBooks(was, options.books, edits, reader, writing.left());
+  if ("code" in at) return { ok: false, refused: [at] };
+  const given: Given = { was, at, writing };
   if (edits.length === 0) return anew(file, opened.book, given, [options.now, options.country, options.timeZone].some((x) => x !== undefined) ? "all" : "missing");
   const refused: Refusal[] = [];
   // The edits that can be made are made without the others, from the file as it was given: no edit is half done.
@@ -63,8 +67,8 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
 }
 
 /** With no edit: every formula worked out for the day and the country given, or those with no value where none is. */
-async function anew(file: Uint8Array, book: Book, { at: before, writing }: Given, what: AsOfWhat): Promise<BookChanged> {
-  const { at: after, older } = await workedOut(before, writing.reader, what, writing.left());
+async function anew(file: Uint8Array, book: Book, { was: before, at, writing }: Given, what: AsOfWhat): Promise<BookChanged> {
+  const { at: after, older } = await workedOut(at, writing.reader, what, writing.left());
   const why = (cell: string): Reason => {
     const own = older.get(cell);
     return own === undefined ? { code: "not_computed", said: "It was not worked out here: Excel does as it opens the file." } : { code: own.code, said: sentence(own.why) };
@@ -85,13 +89,15 @@ const inOrder = (refused: readonly Refusal[]): Refusal[] => [...refused].sort((a
 
 const NOT_TRACKED: Note = { code: "not_tracked", line: null, said: "A workbook tracks no changes: these are written directly." };
 interface Given {
+  /** The file as it was given, and with what it remembers of the workbooks handed in. */
+  readonly was: InMemory;
   readonly at: InMemory;
   readonly writing: Writing;
 }
 
 /** The edits written in a save of their own; or why nothing of them stands, with none named where a check of the file failed. */
 async function tried(given: Given, edits: Numbered): Promise<Outcome> {
-  const { at: now, writing } = given;
+  const { was, at: now, writing } = given;
   const plan = planned(now, edits, writing.reader);
   if (plan.refused.length > 0) return { ok: false, refused: plan.refused };
   const files = (at: InMemory, changed: ReadonlyMap<string, string>): Files => ({
@@ -119,10 +125,10 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   }
   const refused = refusedBy(saved, plan);
   if (refused.length > 0) return { ok: false, refused };
-  if (saved.end.file === now.file) return { ok: true, made: { file: null, changes: [], moved: [], notes: idle(edits, new Set()) } };
+  if (saved.end.file === was.file) return { ok: true, made: { file: null, changes: [], moved: [], notes: idle(edits, new Set()) } };
   const written = saved.sent.applied.flatMap((a) => a.edits);
   const { changes, moved } = changesOf({
-    before: now,
+    before: was,
     after: saved.end,
     written,
     editOf: (e) => plan.editOf(e.from),

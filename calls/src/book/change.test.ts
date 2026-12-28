@@ -2,7 +2,7 @@
 // follows from them, and nothing else.
 import { expect, test } from "vitest";
 import { change, read, type BookChanged, type BookEdit, type ChangeOptions, type Refused } from "../index.ts";
-import { book, BOLD, DAY, MONEY, OPEN, partsOf, withChart, type Given, type SheetGiven } from "../testing/book.ts";
+import { book, BOLD, DAY, MONEY, OPEN, partsOf, withChart, withLink, type Given, type SheetGiven } from "../testing/book.ts";
 
 const BY: ChangeOptions = { author: "Ann Teal", now: new Date("2027-03-02T09:00:00Z") };
 async function changed(file: Uint8Array, edits: readonly BookEdit[], more: Partial<ChangeOptions> = {}, by = BY): Promise<BookChanged> {
@@ -563,4 +563,27 @@ test("a formula entered over its own cells is written over or taken out whole, a
   expect(await valuesOf((await changed(file, [{ cells: "Fees!B1:B3", formula: "=A1*3" }])).file)).toMatchObject({ "Fees!B1": 3, "Fees!B2": 6, "Fees!B3": 9 });
   const [no] = (await refused(file, [{ cell: "Fees!B2", value: 5 }])).refused;
   expect([no?.code, no?.said]).toEqual(["read_only_cell", "Fees!B2 is a part of the array formula over Fees!B1:B3, which is written or emptied whole: name all of its cells in one edit."]);
+});
+
+const LINKED = withLink(book([{ name: "Fees", rows: [[10, { f: "A1*[1]Rates!$B$2", v: 15 }, { f: "SUM([1]Rates!B2:B9)*A1", v: 35 }, { f: "A1*[1]!Dues", v: 20 }, { f: "A1*Rate", v: 15 }]] }], '<definedName name="Rate">[1]Rates!$B$2</definedName>'), { file: "Rates.xlsx", sheets: { Rates: { B2: 1.5, B3: 2 } }, names: { Dues: "Rates!$B$3" } });
+const RATES = book([{ name: "Rates", rows: [["Kind", "Rate"], ["Gig", 3], ["Punt", 4], ["Skiff", { f: "B2*2", v: 6 }]] }], '<definedName name="Dues">Rates!$B$3</definedName>');
+
+test("a formula into another workbook is worked out from what the file remembers of it", async () => {
+  const r = await changed(LINKED, [{ cell: "Fees!A1", value: 20 }, { cell: "Fees!A2", formula: "=[Rates.xlsx]Rates!B3*2" }]);
+  expect(await valuesOf(r.file)).toMatchObject({ "Fees!B1": 30, "Fees!C1": 70, "Fees!D1": 40, "Fees!E1": 30, "Fees!A2": 4 });
+  expect(r.changes.find((c) => c.cells === "A2")?.now).toBe("A2: =[1]Rates!B3*2 → 4");
+  const not = async (formula: string): Promise<string[]> => (await refused(LINKED, [{ cell: "Fees!A2", formula }])).refused.map((x) => x.code);
+  expect([await not("=[Rates.xlsx]Rates!D9"), await not("=[Dues.xlsx]Rates!B2")]).toEqual([["link_unknown"], ["link_unknown"]]);
+});
+
+test("another workbook handed in is remembered as it is now, and the formulas that read it follow", async () => {
+  const books = { "Rates.xlsx": RATES };
+  const r = await changed(LINKED, [], { books }, { author: "Ann Teal" });
+  expect(r.changes.map((c) => [c.cells, c.holds[0]?.value, c.followed])).toEqual([["B1", 30, true], ["C1", 130, true], ["D1", 40, true], ["E1", 30, true]]);
+  expect(partsOf(r.file).get("/xl/externalLinks/externalLink1.xml")).toContain('<row r="4"><cell r="B4"><v>6</v></cell></row>');
+  expect((await changed(r.file, [], { books }, { author: "Ann Teal" })).file).toEqual(r.file);
+  const made = await changed(book([{ name: "Fees", rows: [[10]] }]), [{ cell: "Fees!B1", formula: '=A1*VLOOKUP("Punt",[Rates.xlsx]Rates!A:B,2,FALSE)' }], { books });
+  expect(made.changes.map((c) => [c.cells, c.edit, c.holds[0]?.value])).toEqual([["B1", 0, 40]]);
+  // The next call knows them with no workbook handed in.
+  expect(await valuesOf((await changed(made.file, [{ cell: "Fees!A1", value: 20 }])).file)).toMatchObject({ "Fees!B1": 80 });
 });
