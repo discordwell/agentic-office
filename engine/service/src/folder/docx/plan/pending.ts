@@ -6,6 +6,7 @@
 // quotes name a moved paragraph's cross-references by what they show, which its own move can have changed.
 import type { Applied, OpBatch, RowBlock } from "@agentic-office/contracts";
 import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
+import { rowPlaces } from "../render/lines.ts";
 
 const LOCAL = /^@(\d+|r\d+c\d+(?:\.\d+)?)$/u;
 const PENDING = /^@\d+\.(?:\d+(?:\.\d+)?|r\d+c\d+(?:\.\d+)?)$/u;
@@ -50,9 +51,9 @@ export function withoutHeld(op: DocOp, there: ReadonlySet<number>): DocOp {
   return made.length === 0 ? rest : { ...op, keepWidths: made };
 }
 
-/** The rows an insert made, in order, as its receipt projects them; a row insert's from its anchors alone. */
+/** The rows an insert made, in order, by place, as its receipt projects them; a row insert's from its anchors alone. */
 function rowsOf(asked: Applied["asked"][number] | undefined, op: DocOp): RowBlock["cells"][] {
-  const rows = (asked?.blocks ?? []).flatMap((b) => (b.kind === "row" ? [b.cells] : []));
+  const rows = (asked?.blocks ?? []).flatMap((b) => (b.kind === "row" ? [rowPlaces(b)] : []));
   if (rows.length > 0 || op.op !== "insert_blocks" || op.blocks[0]?.cells === undefined)
     return rows;
   // A new row declares itself, then each cell and its paragraph (core/ops/table-write.ts).
