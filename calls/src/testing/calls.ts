@@ -1,14 +1,17 @@
-// The two calls as the tests make them: by one author at one time, and what they give read back.
-import { change, read, type Change, type Changed, type ChangeOptions, type Edit, type Line, type Refused } from "../index.ts";
+// The two calls as the tests of Word files make them: by one author at one time, and what they give read back.
+import { change, read, type Change, type ChangeOptions, type Edit, type ReadOptions, type Refused, type WordLine, type WordReading } from "../index.ts";
+import type { ChangedAs, WordChange } from "../types.ts";
 
 export const NOW: Date = new Date("2027-03-02T09:00:00Z");
 export const BY: ChangeOptions = { author: "Ann Teal", now: NOW };
 
-export async function linesOf(file: Uint8Array): Promise<readonly Line[]> {
-  const r = await read(file);
+export async function reading(file: Uint8Array, options: ReadOptions = {}): Promise<WordReading> {
+  const r = await read(file, options);
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
-  return r.lines;
+  if (r.format !== "word") throw new Error(`read as a ${r.format}`);
+  return r;
 }
+export const linesOf = async (file: Uint8Array): Promise<readonly WordLine[]> => (await reading(file)).lines;
 export const texts = async (file: Uint8Array): Promise<string[]> => (await linesOf(file)).map((l) => l.text);
 /** The name of the line whose text holds these words. */
 export async function named(file: Uint8Array, words: string): Promise<string> {
@@ -16,9 +19,10 @@ export async function named(file: Uint8Array, words: string): Promise<string> {
   if (line === undefined) throw new Error(`no line holds ${words}`);
   return line;
 }
-export async function changed(file: Uint8Array, edits: readonly Edit[], more: Partial<ChangeOptions> = {}): Promise<Changed> {
+export async function changed(file: Uint8Array, edits: readonly Edit[], more: Partial<ChangeOptions> = {}): Promise<ChangedAs<"word", WordChange>> {
   const r = await change(file, edits, { ...BY, ...more });
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  if (r.format !== "word") throw new Error(`changed as a ${r.format}`);
   return r;
 }
 export async function refused(file: Uint8Array, edits: readonly Edit[], more: Partial<ChangeOptions> = {}): Promise<Refused> {

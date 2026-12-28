@@ -186,10 +186,13 @@ Any other file is reached by its path in the package's folder, a module by its `
 `agentic-office/service/src/core/starters/docx.js`. The test helpers (`agentic-office/testing`) and the bench
 import vitest, fast-check, yauzl and saxes, which the package names as optional peers.
 
-#### Word files from a program
+#### Files from a program
 
-`agentic-office/calls` reads and changes a Word file that a program holds as bytes. It writes nothing to disk and starts
-no process, and any number of calls may run at once.
+`agentic-office/calls` reads and changes a file that a program holds as bytes. It writes nothing to disk and starts no
+process, and any number of calls may run at once. The format is found from the bytes, and `format` in the answer says
+it: `"word"` or `"deck"`. `Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
+
+##### Word files
 
 ```js
 import { readFile, writeFile } from "node:fs/promises";
@@ -236,6 +239,53 @@ An edit that cannot be made refuses the whole call, and the answer says which ed
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
 beside its edits, such as keeping a caption on the page of its table. A file that is no Word document answers with the
 code `format_not_served`.
+
+##### Decks
+
+The types below stand. Until a version serves them, a deck is answered with the code `format_not_served`.
+
+```js
+const file = await readFile("harbour.pptx");
+const deck = await read(file);
+if (!deck.ok || deck.format !== "deck") throw new Error("no deck");
+
+deck.facts.slides[1]; // { line: "b66hmv", slide: 2, slideId: 257, title: "What changes", layout: "Title and Content", … }
+const on = (slide) => deck.lines.filter((l) => l.slide === slide);
+const [slide, title, body, fees] = on(2);
+title.text; // "title · x 0.50 y 0.30 w 9.00 h 1.25: What changes"
+title.shape; // 2, the id of its shape in the file
+fees.text; // "• Fees rise by 3%"
+const table = on(3).filter((l) => l.kind === "row");
+table[1].cells; // [{ cell: "ktsb0p", text: "Gig" }, { cell: "fgsqbd", text: "120" }, …]
+const chart = on(4).find((l) => l.chart);
+chart.chart.series; // [{ name: "Boats", values: [12, 30, 44] }, …]
+
+const done = await change(
+  file,
+  [
+    { line: fees.line, text: "• Fees rise by **4%**" },
+    { after: fees.line, text: "• The slip stays free" },
+    { line: title.line, words: "What changes in May" },
+    { cell: table[1].cells[1].cell, value: "125" },
+    { chart: chart.line, series: [{ name: "Boats", values: [12, 30, 51] }, chart.chart.series[1]] },
+    { like: slide.line, after: slide.line, edits: [{ line: title.line, words: "What stays" }] },
+  ],
+  { author: "Ann Teal" },
+);
+if (!done.ok) throw new Error(done.refused[0].said);
+await writeFile("harbour.pptx", done.file);
+```
+
+A line of a deck stands on a slide (`slide`, from 1; `slideId`, the file's own id of it) or in its notes, and in a shape
+(`shape`, the file's id of it). `{ slide: 3 }` reads one slide's lines alone. In a line's text the places are in inches,
+as `ao open` writes them; `box` gives them in points, `[x, y, width, height]` from the slide's top left corner, and
+`{ line, box }` sets them.
+
+Lines are edited as in a Word file. Where a program has data and no line, it gives that: `{ line, words }`,
+`{ cell, value }`, a chart's figures, a picture's bytes, a slide like another one with `edits` that name the lines of the
+one it is like. `{ move: line, after: line }` moves a slide, a box, a row or a paragraph.
+
+With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or text size changes that no edit names.
 
 ### What else it uses
 
@@ -285,7 +335,7 @@ package alone, into `<out>/agentic-office-<version>.tgz`.
 | `kernel/`         | The small shared parts the engine is built on: ids, the tool contract, the worker host, hashing.                             |
 | `engine/`         | The four format engines, the session, the save and the folder mapping, as a library.                                         |
 | `host/`           | The file on disk as the engine's version door, and the side store beside the file.                                           |
-| `calls/`          | `read` and `change`: a Word file's bytes in, its lines or its changes out, for a program.                                    |
+| `calls/`          | `read` and `change`: a file's bytes in, its lines or its changes out, for a program.                                         |
 | `cli/`            | `ao` itself, and its build into one executable.                                                                              |
 | `plugin/`         | The Claude Code plugin: its manifest, its hooks, and `skills/office/`, the skill with the launcher and its table.            |
 | `bench/`          | The generators that make the decks and workbooks `ao`'s tests run on, and the task files those tests open.                   |
