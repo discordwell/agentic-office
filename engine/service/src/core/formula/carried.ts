@@ -81,6 +81,8 @@ export class Carried {
       // A range that the change goes through, or that may grow with its list, has a new size.
       const [first, was] = [rows[k - 1] ?? 0, slotRow(p.slots[k - 1] ?? s, row)];
       if (now - n !== first - was) return undefined;
+      // One written from its lower end up is written from the upper one down where it moves.
+      if (n < was) return undefined;
       const last = Math.max(now, first);
       if (delta > 0 && grow !== null && (last === grow.last || last - delta === grow.last)) return undefined;
     }

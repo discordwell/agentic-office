@@ -976,3 +976,12 @@ test("a column goes though another sheet adds up whole columns, beside it and ov
   const r = await changed(file, [{ remove: "Fees!B:B" }]);
   expect(partsOf(r.file).get("/xl/worksheets/sheet2.xml")).toMatch(/<f>SUM\(Fees!C:C\)<\/f><v>3<\/v>.*<f>SUM\(Fees!B:B\)<\/f><v>30<\/v>/u);
 });
+
+test("a range written from its lower cell up goes with its rows, and is written from the upper one down", async () => {
+  const file = book([
+    { name: "Fees", rows: [["Fee", 10], ["Tax", 2], ["Net", 8]] },
+    { name: "Sum", rows: [[{ f: "SUM(Fees!B3:B2)", v: 10 }]] },
+  ]);
+  const r = await changed(file, [{ into: "Fees", text: "insert 1 row after 1" }]);
+  expect(partsOf(r.file).get("/xl/worksheets/sheet2.xml")).toContain("<f>SUM(Fees!B3:B4)</f><v>10</v>");
+});
