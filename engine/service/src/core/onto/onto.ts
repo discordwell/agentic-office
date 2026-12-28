@@ -251,6 +251,8 @@ export function putOnto(asked: OntoAsk): Onto {
     }
   }
   const splices = new Map<PartName, XmlSplice[]>();
+  /** The paragraphs of `base` whose words were made one with others', by part: a comment that went from them was taken off them. */
+  const together: { readonly n: Named; readonly paras: ReadonlySet<number> }[] = [];
   const clashes: PlacedMet[] = [];
   let renumbers = false;
   const untracked = new Set<string>();
@@ -283,6 +285,7 @@ export function putOnto(asked: OntoAsk): Onto {
       }
     }
     if (blocks.renumbers) renumbers = true;
+    together.push({ n: b.named, paras: blocks.together });
     for (const what of blocks.untracked) untracked.add(what);
     splices.set(n.part, blocks.splices);
     clashes.push(...blocks.clashes.map((m) => ({ ...m, part })));
@@ -290,7 +293,9 @@ export function putOnto(asked: OntoAsk): Onto {
   const styled = styleSplices(ask, carry);
   if (styled !== null && styled.splices.length > 0) untracked.add("a style");
   if (styled !== null) splices.set(styled.part, styled.splices);
-  const { gone, changed, settled } = ask.remarks;
+  const isOff = (c: Remarks["gone"][number]): boolean => together.some(({ n, paras }) => [...roundMarks(n, new Set([c.base]))].some((el) => paras.has(el)));
+  const remarks: Remarks = { ...ask.remarks, gone: asked.remarks.gone.filter((c) => ask.remarks.gone.includes(c) || isOff(c)) };
+  const { gone, changed, settled } = remarks;
   if (placed.size + gone.length + changed.length + settled.length > 0) untracked.add("a comment");
   const remarked = placed.size + twice.size + gone.length + changed.length + settled.length > 0;
   const isTied = docs.now.stories.some((s) => s.named.t.source.includes("<w:dataBinding"));
@@ -301,7 +306,7 @@ export function putOnto(asked: OntoAsk): Onto {
     return { ok: true, doc: doc === ask.now ? null : doc, clashes, untracked: [] };
   }
   const joined = carry.finish(splices);
-  const marked = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed, twice, ask.stamp);
+  const marked = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, remarks, placed, twice, ask.stamp);
   if (typeof marked === "string") return { ok: false, why: marked };
   // A comment that has living words left keeps its mark out of what is struck, so that it is there however that is decided.
   let made: OpenDocument | string = ask.stamp === null ? marked : referencesKept(marked, { mode: "tracked", stamp: ask.stamp, floor: idFloor(marked) }).doc;

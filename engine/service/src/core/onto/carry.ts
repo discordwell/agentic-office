@@ -111,11 +111,19 @@ export class Carrying {
     return true;
   }
 
+  readonly #opened = new Set<string>();
+  /** The id of a paragraph or a row that is brought: `theirs` can have one on several, as an editor leaves it that copies a paragraph at Enter. */
+  #own(id: string): string {
+    const first = this.#id("para", id, () => this.#para(id));
+    const own = this.#opened.has(first) ? this.#para(first) : first;
+    this.#opened.add(own);
+    return own;
+  }
   /** A new paragraph's start tag: its id is its own, where `now` has none of it. */
   opening(open: string): string {
     const id = /\sw14:paraId="([^"]+)"/u.exec(open)?.[1];
     const w14 = this.#sheets.now.stories.find((s) => s.scope === "body")?.named.t.source.includes(" xmlns:w14=") === true;
-    return id === undefined || !w14 ? "<w:p>" : `<w:p w14:paraId="${this.#id("para", id, () => this.#para(id))}">`;
+    return id === undefined || !w14 ? "<w:p>" : `<w:p w14:paraId="${this.#own(id)}">`;
   }
 
   /** One element that a run or a paragraph of `theirs` holds, given as its markup. */
@@ -239,7 +247,7 @@ export class Carrying {
       for (const x of idsAt(n, i)) {
         const now =
           x.kind === "para"
-            ? this.#id("para", x.value, () => this.#para(x.value))
+            ? this.#own(x.value)
             : x.kind === "control"
               ? this.#id("control", x.value, () => this.#control(x.value))
             : x.kind === "move"

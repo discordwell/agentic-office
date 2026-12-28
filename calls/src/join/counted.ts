@@ -1,7 +1,7 @@
 // The proof of a join, which needs no knowledge of how it was made: each word stands in the file as often as in `now`,
 // more or less by as much as `theirs` has it more or less than `base`; or both sides changed it alike, or a clash has it.
 // What a form's field holds is seen likewise, as many show it by no word: a tick, a choice, a date's day.
-import { attr, viewOf, wordsOf } from "@agentic-office/service/core";
+import { attr, child, viewOf, wordsOf } from "@agentic-office/service/core";
 import { rebuilt } from "../compare/habits.ts";
 import { unitsOf } from "../compare/units.ts";
 import type { Laid, Layout } from "../layout.ts";
@@ -151,6 +151,24 @@ function unaccounted({ base, theirs, now, file, told, tracked, whole, met, talke
   return wrong.sort((a, b) => (first.get(a) ?? 0) - (first.get(b) ?? 0));
 }
 
+/** What the lines of a file read between whose ends one waits struck, as they do once somebody accepts that: one line. */
+function linesOnceAccepted(file: Layout): string[] {
+  const n = viewOf(file.doc).wdoc.stories.find((s) => s.scope === "body")?.named;
+  if (n === undefined || !n.t.source.includes("<w:del ")) return [];
+  const goesOn = ({ line: { el } }: Read): boolean => el >= 0 && n.name[el] === "w:p" && child(n, child(n, child(n, el, "w:pPr"), "w:rPr"), "w:del") >= 0;
+  const out: string[] = [];
+  let before = "";
+  for (const u of unitsOf(file).get("body") ?? []) {
+    if (u.kind !== "text") before = "";
+    else if (goesOn(u)) before += u.words;
+    else {
+      if (before !== "") out.push(before + u.words);
+      before = "";
+    }
+  }
+  return out;
+}
+
 /**
  * The words that `theirs` put into the text and that stand in the file with neither of the neighbours they have there:
  * they went into another line, which the count does not see. Nothing here knows which line is which, so it cannot be
@@ -160,7 +178,7 @@ export function strayWords(joined: Joined): string[] {
   const words = strayed(joined, readIn);
   return words.length === 0 || strayed(joined, readInside).length === 0 ? [] : words;
 }
-function strayed({ base, theirs, now, file, told, whole, met }: Joined, readIn: (words: string) => string[]): string[] {
+function strayed({ base, theirs, now, file, told, tracked, whole, met }: Joined, readIn: (words: string) => string[]): string[] {
   if (!whole) return [];
   const [B, T, N, F] = [base, theirs, now, file].map((l) => linesIn(l, ["body"])) as [Map<string, Read[]>, Map<string, Read[]>, Map<string, Read[]>, Map<string, Read[]>];
   const [gone, came] = [beyond(B, T).filter((u) => told(u.line)), beyond(T, B).filter((u) => told(u.line))];
@@ -173,11 +191,12 @@ function strayed({ base, theirs, now, file, told, whole, met }: Joined, readIn: 
       const row = ["", ...readIn(cell), ""];
       return row.slice(1, -1).map((w, k) => [`${row[k] ?? ""}\u0000${w}`, w, `${w}\u0000${row[k + 2] ?? ""}`] as const);
     });
-  for (const u of [...beyond(F, N), ...beyond(N, B)]) for (const [left, , right] of beside(u.words)) near.add(left).add(right);
+  const one = tracked ? linesOnceAccepted(file) : [];
+  for (const words of [...[...beyond(F, N), ...beyond(N, B)].map((u) => u.words), ...one]) for (const [left, , right] of beside(words)) near.add(left).add(right);
   const clash = clashWords([base, theirs, now], met, readIn);
   // Words that a control stood between read as one where it is gone: a line whose every letter is there is there.
   const letters = (words: string): string => words.replace(SIGN, "").replace(/\s/gu, "");
-  const there = new Set(beyond(F, N).map((u) => letters(u.words)));
+  const there = new Set([...beyond(F, N).map((u) => u.words), ...one].map(letters));
   // Of the words that came, so many are new as there are more of them than went: at least so many have to stand.
   const stands: Count = new Map();
   for (const u of came) {

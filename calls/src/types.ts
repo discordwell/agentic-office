@@ -373,6 +373,11 @@ export interface WordLine extends LineBase {
   readonly fields: readonly Field[];
   readonly pictures: readonly Picture[];
   readonly charts: readonly Chart[];
+  /**
+   * It waits to go: a tracked change strikes it to its end, or takes it elsewhere, and `pending` says whose. `text` and
+   * `line` are what they were before that. Only with `struck` in the options of `read`, and left out of every other line.
+   */
+  readonly struck?: true;
 }
 
 /** A section's pages, in points. */
@@ -543,6 +548,11 @@ export interface ReadOptions extends CallOptions {
   readonly pages?: readonly number[];
   /** Only the lines whose text holds these words, in small or capital letters. */
   readonly find?: string;
+  /**
+   * Of a Word file: also the lines that wait to go, each at its place with `struck: true`, for whoever shows the file with
+   * its tracked changes. The other lines are as they are without this; a line struck in part is one of them.
+   */
+  readonly struck?: boolean;
   /**
    * Of a workbook: the rows of this list as data, in `rows`, and no line or cell of anything. A list is an Excel table's
    * name, a sheet that holds one, or an address in it.

@@ -39,12 +39,21 @@ export function marksLeft(n: Named, gone: readonly number[], el: number, isElsew
 
 const MARK = /<w:bookmark(Start|End)\b[^>]*?\sw:id="([^"]*)"[^>]*?(?:\/>|><\/w:bookmark\1>)/gu;
 
+/** The halves of bookmarks in some markup. */
+export const marksOf = (text: string): { readonly name: string; readonly id: string }[] => [...text.matchAll(MARK)].map(([, half = "", id = ""]) => ({ name: `w:bookmark${half}`, id }));
+export const hasMark = (text: string, name: string, id: string): boolean => new RegExp(`<${name}\\b[^>]*?\\sw:id="${id}"`, "u").test(text);
+
 /**
  * What comes into a file without the marks of a bookmark whose other half is not in it: a half of the same one stands in
  * it from before. `whole`: the text of the file with all that comes in.
  */
-export const withoutLoneMarks = (text: string, whole: string): string =>
-  text.replace(MARK, (all, half: string, id: string) => (new RegExp(`<w:bookmark${half === "Start" ? "End" : "Start"}\\b[^>]*?\\sw:id="${id}"`, "u").test(whole) ? all : ""));
+export const withoutLoneMarks = (text: string, whole: string): string => withoutMarksOf(text, (name, id) => !hasMark(whole, name.endsWith("Start") ? "w:bookmarkEnd" : "w:bookmarkStart", id));
+
+/**
+ * The same without some halves: one that stands on a line of its own beside, which the cut shows between two lines, can get
+ * into one that these were made.
+ */
+export const withoutMarksOf = (text: string, goes: (name: string, id: string) => boolean): string => text.replace(MARK, (all, half: string, id: string) => (goes(`w:bookmark${half}`, id) ? "" : all));
 
 /** How many bookmarks end in an element that begin outside it. */
 export function openEnds(n: Named, el: number): number {

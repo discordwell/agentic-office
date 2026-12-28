@@ -1,0 +1,80 @@
+// Where nobody but `theirs` changed anything, the file reads, looks and is marked as `theirs`, line by line: Enter,
+// Backspace, and Undo, which hands in the file as it was before.
+import { expect, test } from "vitest";
+import { join, type WordJoined } from "./index.ts";
+import { decided, NOW } from "./testing/calls.ts";
+import { cutOf, joined as joinedCut } from "./testing/cuts.ts";
+import { commented, HEADING, ITEM, marked, para, partOf, replaced, run, word } from "./testing/word.ts";
+
+const [LOFT, TAR, GATE, KEYS] = ["The loft is swept weekly.", "The tar is kept outside.", "The gate is shut at dusk.", "Bring the keys."] as const;
+const [CENTRE, LAND] = ['<w:jc w:val="center"/>', '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr>'];
+const [START, END] = ['<w:bookmarkStart w:id="7" w:name="Tar"/>', '<w:bookmarkEnd w:id="7"/>'];
+const line = (id: number, runs: string, props = ""): string => para(runs, { id: `1B00000${id}`, props });
+const [first, last] = [line(1, run(LOFT)), line(9, run(KEYS))];
+const two = (above: string, below: string): string => first + line(2, run(TAR), above) + line(3, run(GATE), below) + last;
+const one = (props: string): string => first + line(2, run(TAR) + run(GATE), props) + last;
+
+/** Each line with its style, its number, where it stands, the section that it ends, and the marks in it. */
+const seen = (file: Uint8Array): string[] =>
+  (partOf(file).replace(/<w:sectPr>(?:(?!<w:sectPr>).)*<\/w:body>.*/su, "").match(/<w:p(?: [^>]*)?\/>|<w:p[ >].*?<\/w:p>/gsu) ?? []).map((p) => {
+    const props = /<w:pPr>(.*?)<\/w:pPr>/su.exec(p)?.[1] ?? "";
+    const looks = [["Heading1", "# "], ["<w:numPr>", "1. "], ["<w:jc ", ">< "], ["<w:sectPr>", "§ "]].map(([has = "", as]) => (props.includes(has) ? as : "")).join("");
+    const words = p.replace(/<w:pPr>.*?<\/w:pPr>/su, "").replace(/<w:bookmarkStart[^>]*>/gu, "[").replace(/<w:bookmarkEnd[^>]*>/gu, "]").replace(/<w:commentRangeStart[^>]*>/gu, "{").replace(/<w:commentRangeEnd[^>]*>/gu, "}");
+    return looks + words.replace(/<[^>]*>/gu, "");
+  });
+async function joined(base: Uint8Array, theirs: Uint8Array, tracked = false): Promise<WordJoined> {
+  const r = await join({ base, theirs, now: base }, { author: "Ann Teal", date: NOW, tracked });
+  if (!r.ok || r.format !== "word") throw new Error(JSON.stringify(r));
+  return r;
+}
+
+const ASKED = { comments: { 1: "Which gate?" } };
+/** What somebody does, as the file is before it and after each step. */
+const STEPS: Readonly<Record<string, readonly string[]>> = {
+  "a line joined to a heading, and taken back": [two(HEADING, ""), one(HEADING), two(HEADING, "")],
+  "a heading joined to a line, and taken back": [two("", HEADING), one(""), two("", HEADING)],
+  "an item joined to a line, and taken back": [two("", ITEM), one(""), two("", ITEM)],
+  "a line joined to a centred one, and taken back": [two(CENTRE, ""), one(CENTRE), two(CENTRE, "")],
+  "the last line of a section joined to the one before it, and taken back": [two("", LAND), one(LAND), two("", LAND)],
+  "the first line of a section joined to the last one of another, and taken back": [two(LAND, ""), one(LAND), two(LAND, "")],
+  "Enter at the end of the last line of a section, and taken back": [first + line(2, run(TAR), LAND) + last, first + line(2, run(TAR)) + line(4, "", LAND) + last, first + line(2, run(TAR), LAND) + last],
+  "Backspace that takes the end of a section from an empty line to the next one": [first + line(2, "", LAND) + line(3, run(GATE)) + last, first + line(2, "") + line(3, run(GATE), LAND) + last],
+  "Enter in a line with a bookmark, and the next line joined to its end": [first + line(2, START + run(TAR) + END) + line(3, run(GATE)) + last, first + line(2, START + run("The tar")) + line(4, run(" is kept outside.") + END + run(GATE)) + last],
+  "Enter at the end of a bookmark, which goes along": [first + line(2, START + run(TAR) + END) + last, first + line(2, START + run(TAR)) + line(4, END + run("Tar, not pitch.")) + last],
+  "a line of one short word with a bookmark joined to another": [first + line(2, run(TAR)) + line(3, marked("Tar", 7, run("Tar"))) + last, first + line(2, run(TAR) + marked("Tar", 7, run("Tar"))) + last],
+  "Enter, and a comment on the second half, and taken back": [first + line(2, run(TAR)) + last, first + line(2, run("The tar ")) + line(4, commented(1, run("is kept outside."))) + last, first + line(2, run(TAR)) + last],
+};
+test.each(Object.entries(STEPS))("%s", async (_, bodies) => {
+  const files = bodies.map((body) => word(body, body.includes("w:commentReference") ? ASKED : {}));
+  let now = files[0] as Uint8Array;
+  for (const theirs of files.slice(1)) {
+    const r = await joined(now, theirs);
+    expect([seen(r.file), r.differs]).toEqual([seen(theirs), []]);
+    now = r.file;
+  }
+});
+
+test("a heading that is joined to a line through a cut, and taken back, is a heading in the whole file", async () => {
+  const file = word(two("", HEADING));
+  const base = await cutOf(file, "tar", "gate");
+  const theirs = replaced(base.file, "/word/document.xml", (xml) => xml.replace(/<w:p [^>]*1B000002.*<\/w:p>/su, line(2, run(TAR) + run(GATE))));
+  const r = await joinedCut({ base, theirs, now: file });
+  const back = await joinedCut({ base: r.cut, theirs: base.file, now: r.file });
+  expect([seen(r.file), seen(back.file)]).toEqual([seen(word(one(""))), seen(file)]);
+});
+
+test("Backspace between two lines waits as the end of the first one struck, and is the one or the other file once decided", async () => {
+  for (const [above, below] of [["", ""], [HEADING, ""], ["", HEADING]] as const) {
+    const [now, theirs] = [word(two(above, below)), word(one(above))];
+    const { file } = await joined(now, theirs, true);
+    expect(partOf(file)).not.toContain("<w:delText");
+    expect([seen(await decided(file, "accept")), seen(await decided(file, "reject"))]).toEqual([seen(theirs), seen(now)]);
+  }
+});
+
+test("a line that theirs made has the look that theirs gives it, whatever now did to the line it came out of", async () => {
+  const base = word(first + line(2, run(TAR)) + last);
+  const [centred, parted] = [word(first + line(2, run(TAR), CENTRE) + last), word(first + line(2, run("The tar ")) + line(4, run("is kept outside."), HEADING) + last)];
+  const r = await join({ base, theirs: parted, now: centred }, { author: "Ann Teal", date: NOW, tracked: false });
+  expect(r.ok && seen(r.file)).toEqual([LOFT, ">< The tar ", "# is kept outside.", KEYS]);
+});

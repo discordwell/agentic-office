@@ -23,6 +23,10 @@ export interface Version {
   /** The look of a run by its element. */
   readonly look: (run: number) => Look;
   readonly own: Look;
+  /** The look of a paragraph of its group. */
+  readonly ownOf: (el: number) => Look;
+  /** By paragraph of its group, the one of `base` that it is; one that is none of them is new. */
+  readonly was: ReadonlyMap<number, number>;
   /** The look of words of a character style, and of the paragraph, that set nothing themselves: in a style, or its own. */
   readonly plain: (pStyle: string | null, rStyle: string | null) => Look;
   /** What an object looks like beside that: its size, what is cut off it, how it is turned, its words for the blind. */
@@ -64,6 +68,20 @@ export interface MergedParagraph {
   readonly stands: "theirs" | "now" | null;
   /** What of it Word keeps no tracked change of. */
   readonly untracked: readonly string[];
+  /** Of a group, the lines that `xml` holds, none of which has the end of a section. */
+  readonly lines?: readonly MergedLine[];
+}
+/** A line made of a group's: its markup, and the paragraphs of the two sides that something in it is of. */
+export interface MergedLine {
+  readonly xml: string;
+  readonly theirs: readonly number[];
+  readonly now: readonly number[];
+}
+
+/** The properties of a line; `isDecided`: a tracked change of them was, so that this is none. */
+interface LineLook {
+  readonly pPr: string;
+  readonly isDecided: boolean;
 }
 
 export const DECIDED = "what was decided of a tracked change";
@@ -154,37 +172,73 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
       if (![p, q].every((t) => t.key.startsWith("⟦") && t.atoms.length === 1 && t.atoms[0]?.k === "item" && t.atoms[0].xml.startsWith("<"))) continue;
       objects.set(k, e.a);
     }
-  const [pt, pn] = [paraOf(theirs.n, theirs.el), paraOf(now.n, now.el)];
-  const pb = base === null ? pt : paraOf(base.n, base.el);
-  let { pPr } = pn;
+  const isGroup = base !== null && [base, theirs, now].some((v) => v.group !== undefined);
+  const [parasB, parasT, parasN] = [base, theirs, now].map((v) => (v === null ? [] : (v.group ?? [v.el]).map((el) => paraOf(v.n, el)))) as [Para[], Para[], Para[]];
+  /** The paragraph that each token of a version stands in, or ends. */
+  const placesIn = (row: Row): number[] => {
+    let k = 0;
+    return row.tokens.map((t) => (t.key === ENDS ? k++ : k));
+  };
+  const [lineB, lineT, lineN] = [placesIn(B), placesIn(T), placesIn(N)];
+  /** Which line of `base` one of a side is; -1 for a new one. */
+  const wasOf = (v: Version, own: readonly Para[], k: number): number => (!isGroup ? 0 : parasB.findIndex((p) => p.at === v.was.get(own[k]?.at ?? -1)));
+  const [wasT, wasN] = [parasT.map((_, k) => wasOf(theirs, parasT, k)), parasN.map((_, k) => wasOf(now, parasN, k))];
   const markOf = (x: string): string => propsIn(x).find((q) => q.name === "w:rPr")?.xml ?? "";
-  /** Tracked changes of the paragraph's look, and of its mark's, that `theirs` made or decided. */
-  const [ownDecided, markDecided] = [decidedIn(pb.pPr, pt.pPr, only), decidedIn(markOf(pb.pPr), markOf(pt.pPr), only)];
-  for (const kind of ["ins", "del", "moveFrom", "moveTo"]) markDecided.delete(`w:${kind}`);
-  if (base !== null && (only === null || ownDecided.size > 0)) {
-    const turns = turnsOf(base.own, theirs.own).filter((t) => !ask.habit(t));
-    const p = patched("pPr", { base: pb.pPr, theirs: pt.pPr, now: pPr }, new Set([...elementsOf("pPr", turns), ...ownDecided]), ask.prefer, dress.mapped);
-    if (p.clash) clash = true;
-    let xml = p.xml;
-    if (!p.clash) xml = outright("pPr", xml, turns, now.plain(styleIn(xml), null));
-    // The mark of a paragraph with no words gives it its height; one whose words wait struck has them still.
-    const size = T.tokens.some(strikesIn) ? [] : turns.filter((t) => t.name === "size" && t.now !== null);
-    if (size.length > 0) {
-      const m = patched("rPr", { base: markOf(pb.pPr), theirs: markOf(pt.pPr), now: markOf(xml) }, elementsOf("rPr", size), ask.prefer, dress.mapped);
-      const rPr = outright("rPr", m.xml, size, now.plain(styleIn(xml), null));
-      if (rPr !== markOf(xml)) xml = rPr === "" ? wrapped("pPr", propsIn(xml).filter((q) => q.name !== "w:rPr"), xml) : withProp("pPr", xml, { name: "w:rPr", xml: rPr });
+  /** The end of a section is put into its line by the caller, who has all lines of the group. */
+  const plainOf = (pPr: string): string => (isGroup ? wrapped("pPr", propsIn(pPr).filter((q) => q.name !== "w:sectPr"), pPr) : pPr);
+  /** The properties of a line that all three have: those that `now` gives it, with what `theirs` did to them. */
+  const merged = (pb: Para, pt: Para, pn: Para, words: readonly Token[]): LineLook => {
+    let pPr = plainOf(pn.pPr);
+    if (base === null) return { pPr, isDecided: false };
+    /** Tracked changes of the paragraph's look, and of its mark's, that `theirs` made or decided. */
+    const [ownDecided, markDecided] = [decidedIn(pb.pPr, pt.pPr, only), decidedIn(markOf(pb.pPr), markOf(pt.pPr), only)];
+    for (const kind of ["ins", "del", "moveFrom", "moveTo"]) markDecided.delete(`w:${kind}`);
+    if (only === null || ownDecided.size > 0) {
+      const turns = turnsOf(base.ownOf(pb.at), theirs.ownOf(pt.at)).filter((t) => !ask.habit(t));
+      const p = patched("pPr", { base: pb.pPr, theirs: pt.pPr, now: pPr }, new Set([...elementsOf("pPr", turns), ...ownDecided]), ask.prefer, dress.mapped);
+      if (p.clash) clash = true;
+      let xml = p.xml;
+      if (!p.clash) xml = outright("pPr", xml, turns, now.plain(styleIn(xml), null));
+      // The mark of a paragraph with no words gives it its height; one whose words wait struck has them still.
+      const size = words.some(strikesIn) ? [] : turns.filter((t) => t.name === "size" && t.now !== null);
+      if (size.length > 0) {
+        const m = patched("rPr", { base: markOf(pb.pPr), theirs: markOf(pt.pPr), now: markOf(xml) }, elementsOf("rPr", size), ask.prefer, dress.mapped);
+        const rPr = outright("rPr", m.xml, size, now.plain(styleIn(xml), null));
+        if (rPr !== markOf(xml)) xml = rPr === "" ? wrapped("pPr", propsIn(xml).filter((q) => q.name !== "w:rPr"), xml) : withProp("pPr", xml, { name: "w:rPr", xml: rPr });
+      }
+      pPr = xml;
     }
-    dress.style = styleIn(xml);
-    if (xml !== pPr) pPr = stamp === null || ownDecided.size > 0 ? xml : recordedPara(pPr, xml, stamp, () => carry.next());
-  }
-  if (base !== null && markDecided.size > 0) {
-    const [x, y] = [markOf(pb.pPr), markOf(pt.pPr)];
-    const all = [...propsIn(x), ...propsIn(y)].map((q) => q.name).filter((name) => !/^w:(?:ins|del|moveFrom|moveTo)$/u.test(name));
-    const m = patched("rPr", { base: x, theirs: y, now: markOf(pPr) }, new Set(all), ask.prefer, dress.mapped);
-    if (m.clash) clash = true;
-    if (m.changed) pPr = m.xml === "" ? wrapped("pPr", propsIn(pPr).filter((q) => q.name !== "w:rPr"), pPr) : withProp("pPr", pPr, { name: "w:rPr", xml: m.xml });
-  }
-  if (ownDecided.size + markDecided.size > 0) untracked.add(DECIDED);
+    if (markDecided.size > 0) {
+      const [x, y] = [markOf(pb.pPr), markOf(pt.pPr)];
+      const all = [...propsIn(x), ...propsIn(y)].map((q) => q.name).filter((name) => !MARK.test(name));
+      const m = patched("rPr", { base: x, theirs: y, now: markOf(pPr) }, new Set(all), ask.prefer, dress.mapped);
+      if (m.clash) clash = true;
+      if (m.changed) pPr = m.xml === "" ? wrapped("pPr", propsIn(pPr).filter((q) => q.name !== "w:rPr"), pPr) : withProp("pPr", pPr, { name: "w:rPr", xml: m.xml });
+    }
+    if (ownDecided.size + markDecided.size > 0) untracked.add(DECIDED);
+    return { pPr, isDecided: ownDecided.size > 0 };
+  };
+  /** Those of a line that `theirs` made: they are its own, whatever the line it came out of has. */
+  const broughtWhole = (pt: Para, pn: Para): LineLook => {
+    const own = plainOf(pn.pPr);
+    if (!ask.anew) return { pPr: markedWith(plainOf(dress.mapped({ name: "w:pPr", xml: pt.pPr })), []), isDecided: false };
+    // What the program that wrote `theirs` puts into every line is none of its look.
+    const turns = turnsOf(now.ownOf(pn.at), theirs.ownOf(pt.at)).filter((t) => !ask.habit(t));
+    const p = patched("pPr", { base: own, theirs: pt.pPr, now: own }, elementsOf("pPr", turns), "theirs", dress.mapped);
+    return { pPr: outright("pPr", p.xml, turns, now.plain(styleIn(p.xml), null)), isDecided: false };
+  };
+  const looks = new Map<number, LineLook>();
+  /** The properties of a line of `theirs` in the file. */
+  const lookOf = (t: number): LineLook => {
+    const had = looks.get(t);
+    if (had !== undefined) return had;
+    const b = wasT[t] ?? -1;
+    const j = lineT.findIndex((line, j) => line === t && kept.has(j));
+    const [pt, pn] = [parasT[t] as Para, (parasN[b < 0 ? -1 : wasN.indexOf(b)] ?? parasN[lineN[kept.get(j) ?? -1] ?? parasN.length - 1]) as Para];
+    const made = base !== null && b < 0 ? broughtWhole(pt, pn) : merged(parasB[b] ?? pt, pt, pn, T.tokens.filter((_, k) => lineT[k] === t));
+    looks.set(t, made);
+    return made;
+  };
   // By token of `theirs` that `now` has: that one, and the one it was in `base`.
   const kept = new Map<number, number>();
   const older = new Map<number, number>();
@@ -199,8 +253,23 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     bt.forEach((w, d) => boxes.set(w.key, bn[d] as Wrap));
   });
 
-  /** The words `theirs` put in, each like the words beside it there where those are alike. */
+  /** Whether all of a line's look is what `theirs` gives it: the program that wrote `theirs` puts something of its own into every line. */
+  const isWhole = (t: number): boolean => base !== null && (wasT[t] ?? -1) < 0 && !ask.anew;
+  /** The words `theirs` put in, line by line. */
   const brought = (a: number, b: number): Atom[][] => {
+    const out: Atom[][] = [];
+    for (let from = a; from < b; ) {
+      const line = lineT[from] ?? 0;
+      let to = from + 1;
+      while (to < b && lineT[to] === line) to++;
+      dress.style = styleIn(lookOf(line).pPr);
+      out.push(...(isWhole(line) ? dress.brought(T.tokens.slice(from, to), null, null) : broughtLike(from, to)));
+      from = to;
+    }
+    return out;
+  };
+  /** Words of one line, each like the words beside it there where those are alike. */
+  const broughtLike = (a: number, b: number): Atom[][] => {
     /** The nearest word to a side that both have. */
     const next = (from: number, step: 1 | -1): number => {
       for (let j = from; j >= 0 && j < T.tokens.length; j += step) if (kept.has(j)) return j;
@@ -221,12 +290,17 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   };
 
   // Words that came under another style, their line joined onto another or given it, say themselves there what they kept.
-  const joins = base !== null && ((theirs.group?.length ?? 1) < (base.group?.length ?? 1) || styleIn(pb.pPr) !== styleIn(pt.pPr));
+  const joins = (i: number, j: number): boolean => {
+    const [b, t] = [lineB[i] ?? 0, lineT[j] ?? 0];
+    return base !== null && (parasT.length < parasB.length || isWhole(t) || styleIn(parasB[b]?.pPr ?? "") !== styleIn(parasT[t]?.pPr ?? ""));
+  };
   const out: Atom[] = [];
   /** What of it is not as `now` had it. */
   const news = new Set<Atom>();
   /** Where in `out` each token of `theirs` stands. */
   const stand: { readonly j: number; readonly from: number; readonly to: number }[] = [];
+  /** And each of `now`. */
+  const standN: { readonly k: number; readonly from: number; readonly to: number }[] = [];
   const lay = (k: number): void => {
     for (const [a, b] of plan.put.get(k) ?? [])
       for (const [d, atoms] of brought(a, b).entries()) {
@@ -344,7 +418,8 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
       if (y !== undefined && linked && only === null && !(bothLink && ask.prefer === "now")) made = { ...made, chain: [...dress.chained({ ...y, chain: boxesOf(y) } as Atom), ...revsOf(made)] };
       if (base !== null && x !== undefined && y !== undefined && made.k !== "split" && made.run !== null && x.k !== "split" && y.k !== "split" && x.run !== null && y.run !== null && (only === null || decidedIn(x.run.rPr, y.run.rPr, only).size > 0)) {
         if (decidedIn(x.run.rPr, "").size > decidedIn(y.run.rPr, "").size) untracked.add(DECIDED);
-        const run = joins && x.run.rPr !== y.run.rPr ? dress.runJoined(made.run, x.run.rPr, y.run.rPr, ask.prefer) : dress.runAs(made.run, { rPr: x.run.rPr, look: lookAt(base, x) }, { rPr: y.run.rPr, look: lookAt(theirs, y) }, ask.prefer);
+        dress.style = styleIn(lookOf(lineT[toTheirs.at[i] ?? -1] ?? 0).pPr);
+        const run = joins(i, toTheirs.at[i] ?? -1) && x.run.rPr !== y.run.rPr ? dress.runJoined(made.run, x.run.rPr, y.run.rPr, ask.prefer) : dress.runAs(made.run, { rPr: x.run.rPr, look: lookAt(base, x) }, { rPr: y.run.rPr, look: lookAt(theirs, y) }, ask.prefer);
         if (run !== made.run) made = { ...made, run } as Atom;
       }
       if (x?.k === "item" && y?.k === "item" && made.k === "item" && only === null) {
@@ -369,10 +444,20 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     lay(k);
     const from = out.length;
     settle(token, k);
+    standN.push({ k, from, to: out.length });
     const j = plan.gone.has(k) ? undefined : theirsOf.get(k);
     if (j !== undefined) stand.push({ j, from, to: out.length });
   });
   lay(N.tokens.length);
+  /** The lines of the file, by the ends that stand in `out`: which lines of the two sides something in each is of, and the paragraph of `now` whose end it has. */
+  const rows = [...out.flatMap((a, i) => (a.k === "split" ? [i] : [])), out.length].map((end, r, ends) => {
+    const [from, isLast] = [r === 0 ? 0 : (ends[r - 1] ?? 0) + 1, r === ends.length - 1];
+    const within = (x: { readonly from: number; readonly to: number }): boolean => x.to > x.from && x.from >= from && x.from <= end;
+    const its = new Set([...stand.filter(within).map((x) => lineT[x.j] ?? 0), ...(isLast ? [parasT.length - 1] : [])]);
+    const own = new Set([...standN.filter(within).map((x) => lineN[x.k] ?? 0), ...(isLast ? [parasN.length - 1] : [])]);
+    const at = isLast ? parasN.length - 1 : (lineN[standN.find((x) => x.from === end && x.to > end)?.k ?? -1] ?? -1);
+    return { its: [...its].sort((p, q) => p - q), own: [...own].sort((p, q) => p - q), end: parasN[at] ?? null };
+  });
   if (met.length > 0) clash = true;
   const stands = met.length > 0 && met.every((x) => x === met[0]) ? (met[0] ?? null) : null;
   out.push(...before(N.tail, N.tokens.length));
@@ -391,18 +476,43 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   if (marks.length > 0) changed = true;
   place(out, stand, marks);
 
+  /** Whether the line of `now` that one of `theirs` is stands in a line of the file. */
+  const isIn = (t: number, own: readonly number[]): boolean => (wasT[t] ?? -1) >= 0 && own.includes(wasN.indexOf(wasT[t] ?? -1));
   // An end can be put in and struck by two changes at once.
-  const lastOf = (v: Version | null, own: Para): Prop[] => pendingEnd((v?.group === undefined ? own : paraOf(v.n, v.group.at(-1) ?? v.el)).pPr);
-  const [endB, endT, endN] = [lastOf(base, pb), lastOf(theirs, pt), lastOf(now, pn)];
+  const [endB, endT, endN] = [base === null ? parasT : parasB, parasT, parasN].map((some) => pendingEnd(some.at(-1)?.pPr ?? "")) as [Prop[], Prop[], Prop[]];
   const by = (some: readonly Prop[]): string => some.map((p) => [p.name, ...["author", "date"].map((k) => new RegExp(`\\sw:${k}="([^"]*)"`, "u").exec(p.xml)?.[1] ?? "")].join("\u0001")).join("\u0002");
   const asked = (some: readonly Prop[]): boolean => some.some((p) => only?.has(/\sw:id="([^"]*)"/u.exec(p.xml)?.[1] ?? "") === true);
   const marked = ask.endStays !== true && by(endB) !== by(endT) && by(endT) !== by(endN) && (only === null || asked(endB) || asked(endT));
   // A line that both strike waits under the name it has; one that waits as new in `now` can be struck.
   const goes = (some: readonly Prop[]): boolean => some.some((p) => p.name === "w:del" || p.name === "w:moveFrom");
   const putIn = endB.length === 0 && goes(endT) && !goes(endN) ? endN : [];
-  if (marked && !(endB.length === 0 && goes(endT) && goes(endN))) pPr = markedWith(pPr, [...putIn, ...endT.map((p) => ({ ...p, xml: dress.mapped(p) }))]);
+  const splits = out.filter((a) => a.k === "split");
+  /** The line of `theirs` that a line of the file is, and its properties: a line that `now` alone has keeps its own. */
+  const laid = rows.map(({ its, own, end }, r) => {
+    const t = its.find((k) => isIn(k, own)) ?? its.find((k) => (wasT[k] ?? -1) >= 0) ?? its[0];
+    const isLast = r === rows.length - 1;
+    const isNew = (k: number): boolean => (wasN[k] ?? -1) < 0;
+    let look: LineLook = { pPr: plainOf(end?.pPr ?? ""), isDecided: false };
+    if (t !== undefined && (isIn(t, own) || own.length === 0 || !own.every(isNew))) look = lookOf(t);
+    else if (t !== undefined) {
+      // A line of `now`'s making in one that `theirs` made too, or changed as a whole.
+      const from = B.tokens.findIndex((_, i) => (toTheirs.at[i] ?? -1) >= 0 && lineT[toTheirs.at[i] ?? -1] === t);
+      const b = parasB[(wasT[t] ?? -1) >= 0 ? (wasT[t] ?? 0) : (lineB[from] ?? 0)];
+      const n = parasN[own.at(-1) ?? 0];
+      if (b !== undefined && n !== undefined) look = merged(b, parasT[t] as Para, n, T.tokens.filter((_, k) => lineT[k] === t));
+    }
+    let { pPr } = look;
+    const was = plainOf(end?.pPr ?? "");
+    if (isGroup) {
+      if (end === null) pPr = wrapped("pPr", propsIn(pPr).filter((q) => q.name !== "w:pPrChange" || (t !== undefined && isWhole(t))), pPr);
+      pPr = markedWith(pPr, pendingEnd(splits[r]?.p.pPr ?? end?.pPr ?? ""));
+    }
+    if (stamp !== null && end !== null && !look.isDecided && pPr !== was) pPr = recordedPara(was, pPr, stamp, () => carry.next());
+    if (isLast && marked && !(endB.length === 0 && goes(endT) && goes(endN))) pPr = markedWith(pPr, [...putIn, ...endT.map((p) => ({ ...p, xml: dress.mapped(p) }))]);
+    if (pPr !== was) changed = true;
+    return { t, pPr };
+  });
   if (dress.clash) clash = true;
-  if (pPr !== pn.pPr) changed = true;
   if (!changed) return { xml: null, clash, stands, untracked: [] };
   // What reads as nothing leaves a change with the words that stood in it.
   const holding = (some: readonly Atom[]): Set<string> => new Set(some.flatMap((a) => (a.k === "mark" || (a.k === "item" && a.key === "") ? [] : revsOf(a).map((w) => w.key))));
@@ -418,11 +528,11 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     if (a.k !== "mark" || name === null || b === undefined || t === undefined || revsKey(b) !== revsKey(a) || revsKey(t) === revsKey(b) || (only !== null && !revsOf(b).some((w) => only.has(w.rev?.id ?? "")))) return;
     out[i] = { ...a, chain: [...boxesOf(a), ...revsOf(t).map((w) => dress.revision(w.key, w.name, w.rev as Rev))] };
   });
-  // What came goes into the run beside it where they differ in the number of a tracked change of look alone.
+  // What came goes into the run beside it where they look alike, but for the number of a tracked change of look.
   const like = (r: Run): string => r.rPr.replace(/(<w:rPrChange\b[^>]*?\sw:id=)"[^"]*"/gu, "$1");
   for (let i = 1; i < out.length; i++) {
     const [a, b] = [out[i - 1] as Atom, out[i] as Atom];
-    if (a.k !== "char" || b.k !== "char" || a.run.key === b.run.key || a.run.rPr === b.run.rPr || !(news.has(a) || news.has(b)) || like(a.run) !== like(b.run)) continue;
+    if (a.k !== "char" || b.k !== "char" || a.run.key === b.run.key || !(news.has(a) || news.has(b)) || like(a.run) !== like(b.run)) continue;
     if (news.has(b)) news.add((out[i] = { ...b, run: a.run }));
     else for (let k = i - 1; k >= 0 && news.has(out[k] as Atom) && (out[k] as { run?: Run }).run?.key === a.run.key; k--) out[k] = { ...(out[k] as typeof a), run: b.run };
   }
@@ -442,21 +552,32 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   if (now.round !== undefined) out.forEach((a, i) => (out[i] = { ...a, chain: a.chain.filter((w) => w.key !== now.round?.key) }));
   const round = reopened.get(now.round?.key ?? "")?.open;
   const writer = new Writer({ next: () => carry.next() });
-  // Of a group, what holds the last words has the properties of the last paragraph, or of the first where that is left alone.
-  const cut = out.some((a) => a.k === "split");
-  const last = now.group === undefined || !cut ? { ...pn, pPr } : paraOf(now.n, now.group.at(-1) ?? now.el);
-  // Of a paragraph that `theirs` cut, each piece has the name it has there: the one that kept `now`'s keeps it.
-  const pieces = now.group === undefined && theirs.group !== undefined ? theirs.group.map((el) => idOf(paraOf(theirs.n, el).open)) : [];
-  const own = pieces.findIndex((id) => id !== "" && id === idOf(pn.open));
-  if (own >= 0 && out.filter((a) => a.k === "split").length === pieces.length - 1) {
-    let k = 0;
-    const open = (at: number): string => (at === own ? pn.open : carry.opening(paraOf(theirs.n, theirs.group?.[at] ?? theirs.el).open));
-    out.forEach((a, i) => {
-      if (a.k === "split") out[i] = { ...a, p: { ...a.p, open: open(k++) } };
-    });
-    return { xml: apart(writer.paragraphs(out, { ...last, open: open(k) }), () => carry.next()), clash, stands, untracked: [...untracked] };
-  }
-  return { xml: apart(writer.paragraphs(out, last), () => carry.next()), ...(round === undefined ? {} : { round }), clash, stands, untracked: [...untracked] };
+  const had = new Set<string>();
+  if (!isGroup) return { xml: apart(writer.paragraphs(out, { ...(parasN[0] as Para), pPr: laid[0]?.pPr ?? "" }), had, () => carry.next()), ...(round === undefined ? {} : { round }), clash, stands, untracked: [...untracked] };
+  // Each line of `theirs` has the name it has there, and one that `now` has keeps it, where that program keeps names at all.
+  const known = new Map(parasN.flatMap((p) => (idOf(p.open) === "" ? [] : [[idOf(p.open), p.open] as const])));
+  const isNamed = parasT.some((p) => known.has(idOf(p.open)));
+  const taken = new Set<string>();
+  const opens = rows.map(({ own, end }, r) => {
+    const { t } = laid[r] ?? {};
+    const its = isNamed && t !== undefined && (isIn(t, own) || (wasT[t] ?? -1) < 0) ? (parasT[t]?.open ?? "") : "";
+    // Of a group, what holds the last words has the name of the last paragraph, or of the first where that is left alone.
+    const mine = rows.length === 1 ? (parasN[0]?.open ?? "") : (end?.open ?? "<w:p>");
+    const free = (x: string): boolean => idOf(x) === "" || !taken.has(idOf(x));
+    const kept = known.get(idOf(its));
+    const open = idOf(its) !== "" ? (kept !== undefined && free(kept) ? kept : carry.opening(its)) : free(mine) ? mine : "<w:p>";
+    taken.add(idOf(open));
+    return open;
+  });
+  let from = 0;
+  const lines = rows.map(({ its, own }, r): MergedLine => {
+    const split = out.findIndex((a, i) => i >= from && a.k === "split");
+    const to = split < 0 ? out.length : split;
+    const xml = apart(writer.paragraphs(out.slice(from, to), { at: -1, mark: null, open: opens[r] ?? "<w:p>", pPr: laid[r]?.pPr ?? "" }), had, () => carry.next());
+    from = to + 1;
+    return { xml, theirs: its.map((k) => parasT[k]?.at ?? -1), now: own.map((k) => parasN[k]?.at ?? -1) };
+  });
+  return { xml: lines.map((l) => l.xml).join(""), lines, clash, stands, untracked: [...untracked] };
 }
 
 /** The atoms of a paragraph with the marks of moves that stand beside it, which are as good in it. */
@@ -615,7 +736,8 @@ class Dress {
   runJoined(n: Run, from: string, to: string, prefer: "now" | "theirs"): Run {
     const all = [...propsIn(from), ...propsIn(to)].map((p) => p.name).filter((name) => name !== "w:rPrChange");
     const p = patched("rPr", { base: from, theirs: to, now: n.rPr }, new Set(all), prefer, this.mapped);
-    return p.changed ? { ...n, key: `${n.key}/joined ${to}`, rPr: p.xml } : n;
+    const { stamp } = this.#ask;
+    return p.changed ? { ...n, key: `${n.key}/joined ${to}`, rPr: stamp === null ? p.xml : recorded(n.rPr, p.xml, stamp, () => this.#carry.next()) } : n;
   }
   /**
    * What a form's field of `now` holds once it holds what that of `theirs` does, in the look its words have in `now`.
@@ -760,9 +882,8 @@ export function markedWith(pPr: string, marks: readonly Prop[]): string {
 }
 export const escaped = (s: string): string => s.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/"/gu, "&quot;");
 
-/** A paragraph's markup with an id of its own for each run's tracked change of format. */
-function apart(xml: string, next: () => number): string {
-  const had = new Set<string>();
+/** A paragraph's markup with an id of its own for each run's tracked change of format; `had`: those that others have. */
+function apart(xml: string, had: Set<string>, next: () => number): string {
   return xml.replace(/(<w:rPrChange\s+w:id=")([^"]*)"/gu, (whole, open: string, id: string) => {
     if (!had.has(id)) return (had.add(id), whole);
     return `${open}${String(next())}"`;
@@ -776,7 +897,7 @@ function recorded(was: string, now: string, stamp: TurnStamp, next: () => number
   const xml = `<w:rPrChange w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"><w:rPr>${old.map((p) => p.xml).join("")}</w:rPr></w:rPrChange>`;
   return `${now === "" ? "<w:rPr>" : now.replace(/<\/w:rPr>$/u, "")}${xml}</w:rPr>`;
 }
-function recordedPara(was: string, now: string, stamp: TurnStamp, next: () => number): string {
+export function recordedPara(was: string, now: string, stamp: TurnStamp, next: () => number): string {
   if (now.includes("<w:pPrChange")) return now;
   const [old, own] = [was, now].map((x) => propsIn(x).filter((p) => p.name !== "w:rPr" && p.name !== "w:sectPr")) as [Prop[], Prop[]];
   // What its end alone looks like is none of its properties.
