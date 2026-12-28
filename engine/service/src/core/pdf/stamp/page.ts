@@ -73,6 +73,8 @@ export interface Draw {
   /** The font is the one the stamp it replaces was drawn in; else it is ao's Helvetica. */
   readonly kept: boolean;
   readonly text: string;
+  /** Drawn white, on a dark page; black where it is left out. */
+  readonly white?: boolean;
 }
 
 /**
@@ -111,7 +113,7 @@ function section(page: Shown, d: Draw, font: string): string {
   const codes = stringOf(d.font, d.font.encode(d.text).codes);
   return [
     paginationOpens(page, d.at, d.box),
-    `BT /${font} ${num(d.size)} Tf 0 g ${tm} Tm ${codes} Tj ET`,
+    `BT /${font} ${num(d.size)} Tf ${d.white === true ? 1 : 0} g ${tm} Tm ${codes} Tj ET`,
     "EMC",
   ].join("\n");
 }

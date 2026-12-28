@@ -1,6 +1,7 @@
 // A block's text as its page's file printed it against the text it is to print: the words that differ, each run of them
 // as a span of the old text and what stands there now. What the file puts between a table's cells, its rows or a
 // heading's lines is no word: a text with another number of them changes no words.
+import { joinedText } from "../../threeway/index.ts";
 
 /** A span of the old text, in UTF-16 units, and the text that takes its place; an empty span adds, empty text removes. */
 export interface Edit {
@@ -117,21 +118,11 @@ export function trimmed(was: string, e: Edit): Edit {
   };
 }
 
-/** A text with edits made in it, in their order. */
-const edited = (was: string, edits: readonly Edit[]): string => edits.toReversed().reduce((t, e) => t.slice(0, e.from) + e.text + t.slice(e.to), was);
-
-/**
- * What two sides each did to a text, as one text: words that both changed, each its own way, as the side `first` has
- * them. Null where what one of them did is not told in words, as other line breaks are not.
- */
-export function mergedWords(was: string, sides: readonly [string, string], first: 0 | 1): { readonly text: string; readonly clash: boolean } | null {
-  const [a, b] = sides.map((s) => wordEdits(was, s, /[|\u00b7]/u.test(was)));
-  if (a == null || b == null || edited(was, a) !== sides[0] || edited(was, b) !== sides[1]) return null;
-  const [mine, others] = first === 0 ? [a, b] : [b, a];
-  const same = (x: Edit, y: Edit): boolean => x.from === y.from && x.to === y.to && x.text === y.text;
-  // Two that meet at a point are at one place where either puts words in there.
-  const meet = (x: Edit, y: Edit): boolean => (x.from < y.to && y.from < x.to) || ((x.from === x.to || y.from === y.to) && x.from <= y.to && y.from <= x.to);
-  const rest = others.filter((o) => !mine.some((m) => same(m, o)));
-  const apart = rest.filter((o) => !mine.some((m) => meet(m, o)));
-  return { text: edited(was, [...mine, ...apart].sort((x, y) => x.from - y.from)), clash: apart.length < rest.length };
+/** What stands of a text that two sides changed, a table's row cell by cell; and whose words do where they clash. */
+export function joinedWords(was: string, theirs: string, now: string, prefer: "theirs" | "now"): { readonly text: string; readonly stands: "theirs" | "now" | null } {
+  const cells = [was, theirs, now].map((s) => s.split(" | ")) as [string[], string[], string[]];
+  const [b, t, n] = cells.some((c) => c.length !== cells[0].length) ? [[was], [theirs], [now]] : cells;
+  const joined = b.map((cell, i) => joinedText(cell, t[i] ?? "", n[i] ?? "", prefer));
+  const [first, ...rest] = joined.flatMap((j) => j.clashes.map((c) => c.stands));
+  return { text: joined.map((j) => j.text).join(" | "), stands: first === undefined ? null : rest.some((x) => x !== first) ? prefer : first };
 }

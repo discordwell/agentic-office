@@ -1,0 +1,39 @@
+// Places to fill in that people mark in words, "[Client]" or a row of dots, in the text of any format.
+import { isOpen, marksIn } from "@agentic-office/service/core";
+import type { Held, PlaceKind } from "./types.ts";
+
+export interface Opening {
+  readonly name: string;
+  readonly place: PlaceKind;
+  readonly mark: string;
+  readonly line: string | null;
+}
+
+/** A row of dots or of low lines, as on paper for a pen; not the dots that lead to a page's number. */
+export const DOTS: RegExp = /(?<![.…_])(?:[.…]{4,}|…{2,}|_{4,})(?![.…_]|\s*\d+\s*$)/gu;
+
+/** The words before a row of dots, which name it: "Date" of "Date: ……". */
+export const labelOf = (text: string): string =>
+  text
+    .replace(/^.*(?:[.…_]{4,}|\uFFFC|[,;.?!]\s)/su, "")
+    .replace(/[\s:]+$/u, "")
+    .trim()
+    .split(/\s+/u)
+    .slice(-5)
+    .join(" ");
+
+export const dotsIn = (text: string, line: string | null): Opening[] => [...text.matchAll(DOTS)].map((m) => ({ name: labelOf(text.slice(0, m.index)), place: "typed", mark: m[0].slice(0, 4), line }));
+export const openIn = (text: string, line: string | null): Opening[] => [...marksIn(text).filter(isOpen).map((m) => ({ name: m.name, place: "typed" as const, mark: m.mark, line })), ...dotsIn(text, line)];
+
+const PLACE: Readonly<Record<PlaceKind, string>> = { field: "a field to fill in", merge: "a merge field", typed: "a place to fill in" };
+
+/** Each place once by its name and mark, with the lines it stands on. */
+export function openingsHeld(found: readonly Opening[]): Held[] {
+  return [...Map.groupBy(found, (f) => `${f.place} ${f.name.toLowerCase()} ${f.mark}`).values()].flatMap((all): Held[] => {
+    const [first] = all;
+    if (first === undefined) return [];
+    const { name, place, mark } = first;
+    const what = name === "" ? (mark === "" ? "A field to fill in" : `A place marked "${mark}"`) : `"${name}", ${PLACE[place]},`;
+    return [{ kind: "open_place", name, place, mark, count: all.length, lines: [...new Set(all.flatMap((f) => f.line ?? []))], said: `${what} is still open${all.length === 1 ? "" : ` in ${all.length} places`}.` }];
+  });
+}

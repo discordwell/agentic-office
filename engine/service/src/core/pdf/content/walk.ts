@@ -43,6 +43,8 @@ export interface TextState {
   readonly leading: number;
   readonly rise: number;
   readonly mode: number;
+  /** How light the colour is that areas are filled with, 0 for black to 1; null where only its colour space says. */
+  readonly light: number | null;
   /** What is filled, or drawn, takes a tile that has a content of its own, or a shading with points of its own. */
   readonly tiled?: { readonly fill: boolean; readonly stroke: boolean };
 }
@@ -136,6 +138,7 @@ interface Walk {
 }
 
 const PATHS = new Set(["f", "F", "f*", "B", "B*", "b", "b*", "S", "s"]);
+const FILLS = new Set(["f", "F", "f*", "B", "B*", "b", "b*"]);
 const PAINT = new Set([...PATHS, "sh", "EI"]);
 /** The operators that set a colour. */
 const COLOURS = new Set(["g", "G", "rg", "RG", "k", "K", "cs", "CS", "sc", "SC", "scn", "SCN"]);
@@ -213,6 +216,13 @@ function nextLine(w: Walk, tx: number, ty: number): void {
   w.tm = w.tlm;
 }
 
+/** How light a colour of a device's own space is, by its numbers: grey, red green blue, or cyan magenta yellow black. */
+const lightOf = (n: readonly number[]): number | null => {
+  const [a = 0, b = 0, c = 0, k = 0] = n;
+  if (n.length === 1) return a;
+  return n.length === 3 ? 0.3 * a + 0.59 * b + 0.11 * c : n.length === 4 ? Math.max(0, 1 - (0.3 * a + 0.59 * b + 0.11 * c) - k) : null;
+};
+
 /** The operators that set one number of the text state. */
 const SETS: Readonly<Record<string, (n: number | undefined) => Partial<TextState>>> = {
   TL: (n) => ({ leading: n ?? 0 }),
@@ -285,7 +295,8 @@ function pointed(doc: ObjectDoc, shading: PdfValue | null): boolean {
 function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, depth: number): void {
   const path = w.path.hears(op, ops, where, w.state.ctm, PATHS.has(op));
   const tiled = (w.state.tiled?.fill === true && /^[bBfF]/u.test(op)) || (w.state.tiled?.stroke === true && /^[bBsS]/u.test(op));
-  if (path !== null) w.to.path?.(tiled ? { ...path, tiled } : path);
+  const filled = FILLS.has(op) && path !== null ? { box: meet(w.state.clip, path.box), light: w.state.light } : null;
+  if (path !== null) w.to.path?.({ ...path, filled, ...(tiled ? { tiled } : {}) });
   if (COLOURS.has(op)) {
     const name = ops.at(-1);
     const pattern = name?.t === "name" && /^scn$/iu.test(op) ? (dictOf(at(w.doc, w.resources, "Pattern"))?.get(nameRead(name.v)) ?? null) : null;
@@ -316,6 +327,10 @@ function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, dept
     if (op === "EI") w.to.image?.({ ...where, ref: null, name: null, ctm: w.state.ctm, resources: w.resources });
     w.to.paint();
   }
+  else if (op === "g" || op === "rg" || op === "k") w.state = { ...w.state, light: lightOf(nums(ops)) };
+  else if (op === "cs") w.state = { ...w.state, light: null };
+  // One number may be of an ink of its own, whose 1 is dark; three are red, green and blue, whatever profile they go by.
+  else if (op === "sc" || op === "scn") w.state = { ...w.state, light: ops.length > 2 ? lightOf(nums(ops)) : null };
   else if (op === "MP" || op === "DP") w.to.point?.({ op, ...where, operands: ops, resources: w.resources });
   else if (op === "BMC" || op === "BDC" || op === "EMC")
     w.to.mark({ op, ...where, operands: ops, resources: w.resources });
@@ -357,6 +372,7 @@ export function walkContent(
     leading: 0,
     rise: 0,
     mode: 0,
+    light: 0,
   };
   const fonts = fontsOf(doc, resources);
   const w: Walk = { doc, to, resources, fonts, state, saved: [], tm: IDENTITY, tlm: IDENTITY, path: new PathWalk() };

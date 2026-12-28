@@ -15,6 +15,7 @@ import type {
   TextBlock,
   ViewContext,
 } from "@agentic-office/contracts";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, StoryScope } from "@agentic-office/types";
 import type { FieldSpan, OwnPages, Pointing, StyleGap } from "@agentic-office/contracts/folder";
 import { heightWord, type EquationPart, type Script } from "@agentic-office/contracts/marks";
@@ -29,6 +30,7 @@ import {
   shownProperties,
   storedPages,
   headingLevel,
+  heldSteps,
   listIndent,
   paragraphStyleName,
   project,
@@ -39,6 +41,7 @@ import {
   metricPage,
   styleParaProps,
   viewOf,
+  viewSteps,
   type ContentsShown,
   type Named,
   type Protection,
@@ -273,14 +276,16 @@ function factsOf(o: Reading, from: number, to: number): Facts {
  * The folder's source from each story read whole and the draft's package. Throws when a projection is not its
  * story whole, which is the caller's mistake, not the document's. `withFaces`: each text carries its own face.
  */
-export function folderSource(
+export function* folderSource(
   stories: readonly Projection[],
   doc: OpenDocument,
   withFaces = false,
-): FolderSource {
-  const view = viewOf(doc);
+): Steps<FolderSource> {
+  const view = yield* viewSteps(doc);
   const sheet = view.wdoc.sheet;
+  yield;
   const slots = slotsInUse(view);
+  yield;
   const scripts = slots.map((s) => SLOT_SCRIPT[s]);
   const facts = noFacts();
   const looks = new Map<string, StyleLook>();
@@ -289,6 +294,7 @@ export function folderSource(
   const held = new Set<AnchorId>();
   const asItIs = new Set<AnchorId>();
   const places = heldPlaces(view.wdoc);
+  yield;
   const standsOn = new Map<AnchorId, AnchorId>();
   const shared = new Map<WPara, SharedSpace>();
   const bodyPart = view.wdoc.stories.find((s) => s.scope === "body")?.named;
@@ -300,6 +306,7 @@ export function folderSource(
   let copies: string[] = [];
   let sections: SectionLines | undefined;
   for (const p of stories) {
+    yield;
     const scope = p.blocks[0]?.scope;
     const shown =
       view.stories.find((s) => s.scope === scope)?.blocks.filter((b) => b.kind !== "cell") ?? [];
@@ -308,6 +315,7 @@ export function folderSource(
     const story = view.wdoc.stories.find((s) => s.scope === scope);
     const named = story?.named;
     const stands = scope === "body" && named !== undefined ? goAsTheyStand(named) : undefined;
+    yield;
     if (story !== undefined)
       shownStories.push({
         part: story.part,
@@ -316,8 +324,11 @@ export function folderSource(
         sources: shown.map((s) => s.source),
       });
     if (withFaces && scope === "body" && named !== undefined) {
-      pointing = pointingOf(view.wdoc, named, p.blocks, shown);
+      pointing = yield* pointingOf(view.wdoc, named, p.blocks, shown);
+      yield* heldSteps(doc);
+      yield;
       spans = spansOf(named, p.blocks, shown, contentsRebuilt(doc));
+      yield;
       copies = story === undefined ? [] : [...fieldCopies(story, view.wdoc).keys()];
       const marks = p.blocks.flatMap((b, i) => {
         const s = shown[i]?.source;
@@ -325,8 +336,10 @@ export function folderSource(
       });
       sections = sectionLines(named, marks, view.stories);
     }
+    yield;
     for (const [a, on] of standsOnOf(p.blocks, shown)) standsOn.set(a, on);
     for (const { source } of shown) if (source.k === "tbl") for (const [para, space] of spacesOf(source.table, [], () => sharedSpaces(source.table))) shared.set(para, space);
+    yield;
     const spaces = shown.map(({ source }) => (source.k === "p" ? shared.get(source.para) : undefined));
     // Two styles of one name show the look of the first, wherever its line stands: then nothing is kept.
     let oneName: object | null = null;
@@ -348,17 +361,29 @@ export function folderSource(
     });
     const read: Reading = { blocks: p.blocks, shown, spaces, named, scope, withFaces, metric, wdoc: view.wdoc, looks, scripts, author: stories[0]?.header.editAuthor };
     const by = [scope, withFaces, metric, sheet, view.wdoc.numbering, notes, slots.join(), read.author, oneName];
-    for (const run of factsByRun(shown, [p.blocks, spaces], by, (from, to) => factsOf(read, from, to))) gather(facts, run);
+    for (const run of factsByRun(shown, [p.blocks, spaces], by, (from, to) => factsOf(read, from, to))) {
+      gather(facts, run);
+      yield;
+    }
   }
   const header = stories[0]?.header;
   if (header === undefined) throw new Error("a folder needs the body's projection");
+  yield;
   const every = everyChange(shownStories, view.wdoc, header.editAuthor);
+  yield;
   const blocks = stories.flatMap((p) => p.blocks);
   const language = shownLanguages(doc);
   const marked = language === undefined ? undefined : shownMarks(doc);
   const pageCount = storedPages(doc);
   const bookmarks = bookmarkNames(view.wdoc);
   const protection = protectionOf(doc);
+  yield;
+  const contents = withFaces ? { contents: contentsShown(doc) } : {};
+  yield;
+  const forms = formFacts(view);
+  yield;
+  const changes = [...changeCount(doc).authors].map(([author, n]) => ({ author, n, yours: author === header.editAuthor }));
+  yield;
   return {
     header,
     blocks: blocks.map((b) =>
@@ -368,11 +393,7 @@ export function folderSource(
       ),
     ),
     end: every.end,
-    changes: [...changeCount(doc).authors].map(([author, n]) => ({
-      author,
-      n,
-      yours: author === header.editAuthor,
-    })),
+    changes,
     styleMarks: facts.styleMarks,
     looks,
     tableBorders: facts.tableBorders,
@@ -398,7 +419,7 @@ export function folderSource(
           copies,
           unused: unusedStyles(sheet, [...blocks, ...facts.cells.values()]),
           unseen: unseenLooks(sheet, [...blocks, ...facts.cells.values()], looks, slots),
-          contents: contentsShown(doc),
+          ...contents,
         }
       : {}),
     properties: {
@@ -407,7 +428,7 @@ export function folderSource(
       ...(marked === undefined ? {} : { marked }),
       ...(protection !== null || holdsFields(blocks) ? { editing: shownEditing(protection) } : {}),
     },
-    forms: formFacts(view),
+    forms,
     ...(sections === undefined ? {} : { sections }),
     ...(pageCount === null ? {} : { pageCount }),
     ...(bookmarks.length === 0 ? {} : { bookmarks }),

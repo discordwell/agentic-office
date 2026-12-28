@@ -2,6 +2,7 @@
 // printed atop each page, the widths the values need, one page wide in print where that can be read, and words that look
 // like numbers kept from being marked as faults. Made of a list in a text
 // file, or of a table found in another file.
+import type { ErrorValue } from "@agentic-office/contracts";
 import { columnLetters, type XfIndex } from "@agentic-office/types";
 import { packFace } from "../core/fit/fonts.ts";
 import { savePackage, type PartEdit } from "../core/opc/index.ts";
@@ -14,7 +15,7 @@ import { sheetNames } from "./names.ts";
 import { model, replaced, withSheets } from "./start.ts";
 
 export interface TableCell {
-  readonly value: string | number | boolean;
+  readonly value: string | number | boolean | { readonly error: ErrorValue };
   /** Its number format's code, or null for General; "@" keeps what is typed there later as words. */
   readonly format: string | null;
   /** What it shows, by which its column is measured. */
@@ -118,7 +119,7 @@ function laidOut(doc: Parameters<typeof layoutEdit>[0], sheet: SheetModel, table
 }
 
 const contentOf = (value: TableCell["value"]): CellContent =>
-  typeof value === "string" ? { kind: "text", s: value } : typeof value === "number" ? { kind: "number", n: value } : { kind: "bool", b: value };
+  typeof value === "string" ? { kind: "text", s: value } : typeof value === "number" ? { kind: "number", n: value } : typeof value === "boolean" ? { kind: "bool", b: value } : { kind: "error", e: value.error };
 
 /** How a cell looks beside its number format. */
 interface Look {

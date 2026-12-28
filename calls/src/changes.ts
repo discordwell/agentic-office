@@ -9,7 +9,7 @@ import { lastPageChange, PAGE, stylesBeside, styleTurns } from "./compare/beside
 import type { Decided, Written } from "./edits.ts";
 import { idOf, placed, unsectioned, unworded, within, type Laid, type Layout } from "./layout.ts";
 import { movesTold } from "./moves.ts";
-import { drawnOtherwise } from "./objects/drawn.ts";
+import { drawingLines, drawnOtherwise } from "./objects/drawn.ts";
 import { movedLines } from "./objects/moved.ts";
 import { pageEdits, pagesChanged } from "./objects/pages.ts";
 import { itemTurns } from "./repeats.ts";
@@ -125,9 +125,13 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   }
   // The last section's page stands on no line.
   const paged = pagesChanged(before, after, was);
-  const styled = restyled(before, after, was);
+  // No receipt names a line whose look alone a rejection takes back.
+  const decidedOn = (written?.decided ?? []).flatMap((d) => nowOf.get(d.line) ?? []);
+  const styled = restyled(before, after, was, new Set([...touched.keys(), ...decidedOn]));
   const items = itemTurns(before, after, was);
-  const beside = new Map([...was].flatMap(([now, old]) => {
+  const beside = new Map([...new Set([...styled.keys(), ...drawingLines(after), ...items.keys(), ...paged.keys()])].flatMap((now) => {
+    const old = was.get(now);
+    if (old === undefined) return [];
     const what = [styled.get(now) ?? null, drawnOtherwise(before, old, after, now), items.get(now) ?? null, paged.get(now) ?? null].filter((x) => x !== null);
     return what.length === 0 ? [] : [[now, what.join(" · ")] as const];
   }));
@@ -179,7 +183,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       const edits = [...put, old === undefined ? undefined : written?.named.get(old), ...(byTyped.get(l) ?? []), byPage.get(l), listed.has(l) ? refresh : undefined, at, note, ...inside].filter((x) => x !== undefined);
       // A decision on the line is a change of its own, beside what another edit did there.
       const [edit] = [...edits.filter((x) => !decisions.some((d) => d.edit === x)), ...edits];
-      const all = [...new Set(edits.flatMap((x) => [x, ...(written?.together.get(x) ?? [])]))];
+      const all = [...new Set(edits.flatMap((x) => [x, ...(written?.together.get(x) ?? [])]))].sort((a, b) => a - b);
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
       const still = (): boolean =>
         !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && !revisions.has(l) &&
@@ -194,7 +198,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
                 revisions: revisions.get(l) ?? [],
                 ...(beside.has(l) ? { what: beside.get(l) ?? "" } : {}),
                 ...(edit === undefined ? { followed: true as const } : { edit }),
-                ...(all.length < 2 ? {} : { edits: all.sort((a, b) => a - b) }),
+                ...(all.length < 2 ? {} : { edits: all }),
               },
             ];
       if (own.length > 0) for (const x of edits) had.add(x);

@@ -1,7 +1,7 @@
 // Edits of a thing the file holds, and of no line's words: a comment, a field of a form. Each becomes operations of ao's core on the file as
 // the call's other edits leave it, written through the door that a save writes by.
 import type { Applied, OpBatch, RefusalReason } from "@agentic-office/contracts";
-import { formFields, type FormField } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, formFields, openPackage, type FormField } from "@agentic-office/service/core";
 import type { AnchorId, CallId, DocOp } from "@agentic-office/types";
 import type { Numbered } from "./change.ts";
 import { columnAsked } from "./columns.ts";
@@ -10,7 +10,6 @@ import { fieldAsked } from "./fields.ts";
 import { fieldsFilled, placeAsked, placesNamed } from "./places.ts";
 import { itemAsked } from "./repeats.ts";
 import type { Written } from "./edits.ts";
-import { openedFile } from "./file.ts";
 import type { Laid, Layout } from "./layout.ts";
 import { reasonOf } from "./said.ts";
 import type { Session } from "./session.ts";
@@ -200,8 +199,8 @@ interface Done {
 /** The fields of the file as the call has left it so far. */
 function fieldsNow(s: Session): readonly FormField[] {
   const draft = s.doc.drafts().find((d) => d.file === s.file);
-  const now = draft === undefined ? null : openedFile(draft.save());
-  return now?.ok === true ? formFields(now.file.doc) : [];
+  const now = draft === undefined ? null : openPackage(draft.save(), DEFAULT_LIMITS);
+  return now?.ok === true ? formFields(now.doc) : [];
 }
 
 async function phaseWritten(s: Session, things: readonly Thing[], before: Layout, asked: Pick<Written, "removed" | "named"> | null, tracked: boolean, done: Done): Promise<readonly Refusal[]> {

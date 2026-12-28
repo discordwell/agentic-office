@@ -10,9 +10,10 @@ import type {
   FolderSwitches,
   LineAt,
 } from "@agentic-office/contracts/folder";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, Sha256 } from "@agentic-office/types";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
-import { keptWith } from "../../../core/kept.ts";
+import { keptSteps, keptWith } from "../../../core/kept.ts";
 import { numberedComments } from "./attach.ts";
 import { bodyUnits, cellDefaults, markerDefaults, nestedTables, type Unit } from "./body.ts";
 import { facesOf } from "./faces.ts";
@@ -115,18 +116,20 @@ interface Drawn {
   readonly parts: ReturnType<typeof renderHeaderFooter> | ReturnType<typeof noParts>;
 }
 /** By the source's blocks, which are made with it. */
-const drawnBy = keptWith<Drawn>();
+const drawnBy = keptSteps<Drawn>();
 
-function drawn(source: FolderSource, sw: FolderSwitches): Drawn {
+function* drawn(source: FolderSource, sw: FolderSwitches): Steps<Drawn> {
   const src = voiced(source, sw);
-  const ctx = contextOf(src);
+  const ctx = yield* contextOf(src);
+  const units = yield* bodyUnits(src.blocks, ctx);
+  yield;
   const counts = noteCounts(src.blocks);
   const hasNotes = counts.footnotes + counts.endnotes > 0;
   const hasParts = drawnParts(src.blocks, src.placement).length > 0;
   return {
     src,
     ctx,
-    units: bodyUnits(src.blocks, ctx),
+    units,
     counts,
     notes: hasNotes ? renderNotes(src.blocks, ctx) : null,
     parts: hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx, sw.everyLine === true) : noParts(src, sw),
@@ -167,17 +170,18 @@ function placed(body: readonly BodyFile[], src: FolderSource, ctx: LineContext, 
  * The folder's files in the order README.md names them, and the base: every block with the line that shows it. A
  * rendering later in a turn passes the turn's `layout`, so the body keeps its files (split.ts splitOf).
  */
-export function renderFolder(
+export function* renderFolder(
   source: FolderSource,
   view: ViewContext,
   sw: FolderSwitches,
   layout?: Layout,
-): { readonly files: readonly FolderFile[]; readonly base: FolderBase } {
-  const { src, ctx, units, counts, notes, parts } = drawnBy(source.blocks, [sw.voice, sw.expressible, sw.notes, sw.everyLine, source.partsOpen], () => drawn(source, sw));
+): Steps<{ readonly files: readonly FolderFile[]; readonly base: FolderBase }> {
+  const { src, ctx, units, counts, notes, parts } = yield* drawnBy(source.blocks, [sw.voice, sw.expressible, sw.notes, sw.everyLine, source.partsOpen], () => drawn(source, sw));
   const faced = ctx.faces !== undefined;
   const hasNotes = notes !== null;
   const body = splitOf(units, { chars: sw.fileChars, lines: FILE_LINES }, layout);
   const { blocks, at, texts } = placedBy(units, body.flatMap((f) => [f.path, f.units.length]), () => placed(body, src, ctx, notes, parts));
+  yield;
   const props = propertiesShown(src, sw);
   const readme = sw.readme === false ? null : renderReadme({
     view,
@@ -210,6 +214,7 @@ export function renderFolder(
     ),
     faces: faced ? { shown: facesShown(src.blocks, ctx) } : undefined,
   });
+  yield;
   const stylesFacts = {
     blocks: src.blocks,
     at,
@@ -225,6 +230,7 @@ export function renderFolder(
     ...props,
   };
   const { styles, unseen } = stylesBy(at, [src, sw.voice, sw.expressible], () => ({ styles: renderStyles(stylesFacts), unseen: unseenRows(stylesFacts) }));
+  yield;
   const files = [
     ...(readme === null ? [] : [file("README.md", readme, why("README.md"))]),
     ...texts.map((f) => file(f.path, f.text, null)),
@@ -282,7 +288,7 @@ export function renderFolder(
 }
 
 /** The lines' context: each style's marks, the marker defaults, the tables' looks, and the faces where shown. */
-function contextOf(src: FolderSource): LineContext {
+function* contextOf(src: FolderSource): Steps<LineContext> {
   const ctx = {
     styleMarks: src.styleMarks,
     defaults: markerDefaults(src.blocks),
@@ -294,11 +300,12 @@ function contextOf(src: FolderSource): LineContext {
     end: src.end,
     many: src.changes.filter(manyOf),
   };
+  yield;
   return src.faces === undefined
     ? ctx
     : {
         ...ctx,
-        faces: facesOf(src.blocks, src.faces, src.markFaces),
+        faces: yield* facesOf(src.blocks, src.faces, src.markFaces),
         paraLooks: src.paraLooks ?? new Map(),
         cellFills: src.cellFills ?? new Map(),
         cellDefaults: cellDefaults(src.blocks),

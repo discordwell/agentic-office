@@ -14,6 +14,7 @@ export * from "./replay/index.ts";
 export * from "./rebase/index.ts";
 export * from "./compare/index.ts";
 export * from "./onto/index.ts";
+export { joinedText, stretchesOf, wordsOf, type Span, type Stretch, type TextClash, type Word } from "./threeway/index.ts";
 export * from "./bring/index.ts";
 export * from "./checks/index.ts";
 export * from "./card/index.ts";
@@ -26,14 +27,16 @@ export {
   contentsRebuilt,
   contentsLists,
   contentsSettled,
+  contentsShow,
   contentsShown,
   contentsUnlisted,
   entriesUnpaged,
   keptContents,
   type ContentsShown,
 } from "./contents/entries.ts";
-export { contentsHeld } from "./contents/held.ts";
-export { pageLabels } from "./contents/pages.ts";
+export { contentsHeld, heldSteps } from "./contents/held.ts";
+export { inOrder } from "./contents/kept-pages.ts";
+export { provenNumbers } from "./contents/pages.ts";
 export { typedBeside } from "./ops/caption-typed.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { dateNames, dateOf, type DateNames } from "./constructs/date.ts";
@@ -45,14 +48,14 @@ export { pptxStarter } from "./starters/pptx.ts";
 export { docxLike, type MadeLike } from "./starters/like.ts";
 export { pptxLike, type MadeLikeDeck } from "./starters/deck-like.ts";
 export { askedAt, type Asked, type AskedBy } from "./cut/asked.ts";
-export { cutDocument, type CutOutcome, type CutPlace } from "./cut/cut.ts";
-export { cutThin } from "./cut/thin.ts";
+export { cutDocument, cutSteps, type CutOutcome, type CutPlace } from "./cut/cut.ts";
+export { cutThin, thinSteps } from "./cut/thin.ts";
 export { foundIn, type LineBeside } from "./cut/found.ts";
 export type { Renamed } from "./cut/carry.ts";
-export { pasteCut, type PasteOutcome, type PlaceIn, type Standing } from "./cut/paste.ts";
+export { pasteCut, type PasteOutcome, type Standing } from "./cut/paste.ts";
 export { joinDocuments, type Behind, type JoinFile, type JoinOutcome } from "./join/index.ts";
 export { xlsxStarter } from "./starters/xlsx.ts";
-export { picturesOf } from "./constructs/alt.ts";
+export { drawsAny, picturesOf } from "./constructs/alt.ts";
 export { chartPartOf } from "./constructs/chart.ts";
 export { allStay, besideOf, chartShown, figuresKept, figuresSource, formulasRead, hiddenNames, pointsByX, readChart, standsFor, type Beside, type ChartRead } from "./charts/index.ts";
 export { pictureFile, type NoPicture } from "./pictures/file.ts";

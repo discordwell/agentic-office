@@ -15,10 +15,10 @@ export {
   type ViewSource,
   type ViewText,
 } from "./model.ts";
-export { DEFAULT_DEPTH, outline, RESULT_CHARS, type OutlineOptions } from "./outline.ts";
+export { DEFAULT_DEPTH, outline, outlineSteps, RESULT_CHARS, type OutlineOptions } from "./outline.ts";
 export { present, type Presented, type RawPending } from "./present.ts";
 export type { LookBase } from "./looks.ts";
-export { DEFAULT_LIMIT, headerOf, locate, project, sectionEnd } from "./project.ts";
+export { DEFAULT_LIMIT, headerOf, locate, project, projectSteps, sectionEnd } from "./project.ts";
 export { foldText, search, sourceSpan, type Folded } from "./search.ts";
 export {
   atomSpans,
@@ -31,5 +31,5 @@ export {
   type Span,
   type TokenSlice,
 } from "./span.ts";
-export { storyView, viewOf } from "./view.ts";
+export { storyView, viewOf, viewSteps } from "./view.ts";
 export { cellText } from "./table-view.ts";

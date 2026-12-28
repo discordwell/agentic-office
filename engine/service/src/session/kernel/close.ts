@@ -14,6 +14,7 @@ import type {
   TurnTerminal,
 } from "@agentic-office/contracts";
 import { renderStatement, statementText } from "@agentic-office/contracts/results";
+import { giveWay } from "@agentic-office/contracts/turns";
 import type { CallId, DraftRev, VersionId } from "@agentic-office/types";
 import { follow } from "./docs.ts";
 import { draftFailing } from "./judging.ts";
@@ -79,7 +80,9 @@ async function save<X extends Parts>(s: KernelState<X>, doc: Draft<X>): Promise<
       return { committed: null, applied: "failed_checks", unconfirmed: [], held: [] };
     const unconfirmed = failing.flatMap((r) => r.statements);
     const applied = doc.displaced.length > 0 ? "applied_with_conflicts" : "applied";
+    await giveWay();
     const bytes = doc.core.save(doc.state);
+    await giveWay();
     if (own !== null && sameBytes(bytes, own.bytes))
       return { committed: own.version, applied, unconfirmed, held };
     const r = await s.deps.door.commitWrite({
@@ -221,9 +224,11 @@ export async function closeTurn<X extends Parts>(
     for (const st of r.held)
       unconfirmed.push({ doc: doc.name, text: `${statementText(st)}${HELD}` });
     await s.deps.sidecar.carry(s.session, doc.file, carried(doc, r.committed, changed));
+    await giveWay();
     const ledger = ledgerOf(s, doc);
     if (s.deps.policy.unstated === true) continue;
     const entry: FormatStatements[DocFormat] = doc.core.statement(doc, ledger);
+    await giveWay();
     const head = { doc: doc.name, committed: r.committed, applied: r.applied };
     if (s.made.has(doc.file))
       made.push(

@@ -202,7 +202,7 @@ export function newContents(
   const has = listedAs(c, f);
   if (has !== null) return refused(c, t, "listed", has);
   const blocks = c.bound.stories.find((s) => s.story.scope === "body")?.story.blocks ?? [];
-  const { entries } = wantedEntries(f, sheet, blocks, blocks.map(() => undefined), false);
+  const { entries } = wantedEntries(f, sheet, blocks, () => undefined, false);
   if (entries.length === 0) return refused(c, t, series === null ? "no_heading" : "no_caption");
 
   const w = wAt(n.t, spot.at);

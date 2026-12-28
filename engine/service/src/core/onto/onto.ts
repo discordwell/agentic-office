@@ -44,7 +44,6 @@ export type Onto =
       /** null: nothing goes in. */
       readonly doc: OpenDocument | null;
       readonly clashes: readonly PlacedMet[];
-      readonly beside: readonly PlacedMet[];
       /** What came over that Word keeps no tracked change of; empty where nothing is tracked. */
       readonly untracked: readonly string[];
     }
@@ -199,7 +198,6 @@ export function putOnto(asked: OntoAsk): Onto {
   }
   const splices = new Map<PartName, XmlSplice[]>();
   const clashes: PlacedMet[] = [];
-  const beside: PlacedMet[] = [];
   let renumbers = false;
   const untracked = new Set<string>();
   for (const part of ask.parts) {
@@ -231,7 +229,6 @@ export function putOnto(asked: OntoAsk): Onto {
     for (const what of blocks.untracked) untracked.add(what);
     splices.set(n.part, blocks.splices);
     clashes.push(...blocks.clashes.map((m) => ({ ...m, part })));
-    beside.push(...blocks.beside.map((m) => ({ ...m, part })));
   }
   const styled = styleSplices(ask, carry);
   if (styled !== null && styled.splices.length > 0) untracked.add("a style");
@@ -239,13 +236,13 @@ export function putOnto(asked: OntoAsk): Onto {
   const { gone, changed, settled } = ask.remarks;
   if (placed.size + gone.length + changed.length + settled.length > 0) untracked.add("a comment");
   const remarked = placed.size + gone.length + changed.length + settled.length > 0;
-  if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, beside, untracked: [] };
+  if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, untracked: [] };
   const joined = carry.finish(splices);
   const doc = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed);
   if (typeof doc === "string") return { ok: false, why: doc };
   const kept = withoutLostNotes(ask.now, doc);
   if (typeof kept === "string") return { ok: false, why: kept };
-  return { ok: true, doc: renumbers ? recounted(ask, kept) : kept, clashes, beside, untracked: ask.stamp === null ? [] : [...untracked] };
+  return { ok: true, doc: renumbers ? recounted(ask, kept) : kept, clashes, untracked: ask.stamp === null ? [] : [...untracked] };
 }
 
 /** A note that `base` has not, by its words: both sides can have put in the same. */

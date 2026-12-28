@@ -2,9 +2,10 @@
 // copied into the new package as it lay packed in the old, so it is taken as it was read, and so is one whose bytes
 // come out of the package as they went in: they were read when the edit was made.
 import type { OpenDocument, OpenLimits, OpenResult } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import { workMeter } from "../xml/meter.ts";
 import { entryBytes } from "./inflate.ts";
-import { model, openedAsWritten, openPackage, type ReadBefore, type Slot } from "./package.ts";
+import { model, openedAsWritten, openSteps, type ReadBefore, type Slot } from "./package.ts";
 import { partKey, partNameOf } from "./part-name.ts";
 import { sameBytes, samePacked } from "./packed.ts";
 import { decodePart } from "./xml-part.ts";
@@ -21,7 +22,10 @@ function holds(entry: ZipEntry, s: Slot, limits: OpenLimits): boolean {
  * A file opened as openPackage opens it, sooner where most of it stands in `doc` too, as in another version of one file:
  * a part that both hold is the same object, and one with other text is read only where the two texts differ.
  */
-export function openPackageLike(bytes: Uint8Array, limits: OpenLimits, doc: OpenDocument): OpenResult {
+export const openPackageLike = (bytes: Uint8Array, limits: OpenLimits, doc: OpenDocument): OpenResult => atOnce(likeSteps(bytes, limits, doc));
+
+/** As openPackageLike, in steps. */
+export function* likeSteps(bytes: Uint8Array, limits: OpenLimits, doc: OpenDocument): Steps<OpenResult> {
   const m = model(doc);
   const before: ReadBefore = (entry, contentType) => {
     const at = m.index.get(partKey(partNameOf(entry.name)));
@@ -37,16 +41,19 @@ export function openPackageLike(bytes: Uint8Array, limits: OpenLimits, doc: Open
     const xml = was.withText(read.xml.text, workMeter());
     return xml === null ? null : { ...s.part, xml };
   };
-  return openPackage(bytes, limits, [m.kind], undefined, before);
+  return yield* openSteps(bytes, limits, [m.kind], undefined, before);
 }
 
 /** `doc` saved and opened under `limits`; each part it holds as `doc` does is the same object. */
-export function reopenPackage(doc: OpenDocument, limits: OpenLimits): OpenResult {
+export const reopenPackage = (doc: OpenDocument, limits: OpenLimits): OpenResult => atOnce(reopenSteps(doc, limits));
+
+/** As reopenPackage, in steps. */
+export function* reopenSteps(doc: OpenDocument, limits: OpenLimits): Steps<OpenResult> {
   const m = model(doc);
   const before: ReadBefore = (entry, contentType) => {
     const at = m.index.get(partKey(partNameOf(entry.name)));
     const s = at === undefined ? undefined : m.slots[at];
     return s !== undefined && s.part.contentType === contentType && holds(entry, s, limits) ? s.part : null;
   };
-  return openedAsWritten(doc, limits, before);
+  return yield* openedAsWritten(doc, limits, before);
 }

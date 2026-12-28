@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { wordSections, type WordSection } from "@agentic-office/service/ao";
 import { sessionFiles, sessionId } from "../sessions.ts";
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { keyOf, type DeckSaid } from "./deck-said.ts";
 import { unstood } from "./source-sections.ts";
 import type { Work } from "./work.ts";

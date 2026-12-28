@@ -6,10 +6,9 @@ import type { Finding } from "@agentic-office/service/ao/check";
 import { cellNeed, columnWidth, PADDING, widthFor } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters } from "@agentic-office/types";
-import { codeOf, plain } from "./book-columns.ts";
-import { cellsOn, listed } from "./book-places.ts";
+import { cellsOn, codeOf, listed, once, plain } from "@agentic-office/service/ao/found";
 import { withoutZeros } from "./book-lost-in-reading.ts";
-import { once, type BookLook } from "./parts.ts";
+import { type BookLook } from "./parts.ts";
 
 /** Digits that Excel shows of a number in a cell without a format, and keeps of any. */
 const SHOWN = 11;

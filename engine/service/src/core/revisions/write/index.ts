@@ -12,7 +12,7 @@ export { type ReviewChoice } from "./decide.ts";
 export { idFloor, maxPackageId, RevisionIds } from "./ids.ts";
 export { heldSplices } from "./held.ts";
 export { paragraphSplices, type ParagraphEdit } from "./paragraph.ts";
-export { acceptRevisions, decideAll, decideRevisions, rejectRevisions, type Decided } from "./review.ts";
+export { acceptRevisions, acceptSteps, decideAll, decideRevisions, rejectRevisions, type Decided } from "./review.ts";
 export { moveAsCut } from "./cut-moves.ts";
 export { afterMoved, copiedMarks, movedAway, movesMarked, movesWhole, type MoveHalf } from "./moves.ts";
 export {

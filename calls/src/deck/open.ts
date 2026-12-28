@@ -1,4 +1,5 @@
 // A deck held open (../open.ts): its folder laid out and its lines, which reading it and changing it both begin with.
+import { giveWay } from "@agentic-office/contracts/turns";
 import { laidAsFiled, type FiledLayout } from "@agentic-office/deck/laid-out";
 import { DEFAULT_LIMITS, openPackage, packageParts } from "@agentic-office/service/core";
 import { readDeck } from "@agentic-office/service/core/pml";
@@ -41,7 +42,9 @@ function openedAnew(open: OpenFile): OpenedDeck {
   for (const p of packageParts(read.doc)) open.weight += p.xml?.text.length ?? 0;
   const laid = (): Promise<LaidDeck> =>
     open.held("deck laid out", async () => {
+      await giveWay();
       const layout = await laidAsFiled(placeOf(open).open());
+      await giveWay();
       return { layout, lines: linesOf(layout), masters: masterLines(layout) };
     });
   return { ok: true, file: { open, laid } };

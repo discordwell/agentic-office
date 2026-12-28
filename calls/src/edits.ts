@@ -119,8 +119,8 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
   const decided: Decided[] = [];
   const moved = new Map<Laid, readonly number[]>();
   const goneBy = new Map<Laid, number>();
-  const tops: Moved[] = [];
   const removed = new Set<Laid>();
+  const tops: Moved[] = [];
   const byWords = new Map<Laid, Replaced[]>();
   /** An earlier move of a line that this call neither goes on with nor decides. */
   const movePending = (l: Laid) => l.pending.find((p) => p.kind === "move" && !(by.tracked && p.author === by.author) && !decides(edits, p.id));
@@ -246,7 +246,6 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
   return laidOut(files, layout, on, decided, goneBy, moved, tops, together, refused);
 }
 
-const textOf = (x: New | Moved | undefined): string | undefined => (x !== undefined && "text" in x ? x.text : undefined);
 const inNotes = (l: Laid): boolean => l.part === "footnotes" || l.part === "endnotes";
 /** The first line of a note says the note with a colon, "[^2]: Its words.", and the others without, "[^2] More of them.". */
 const OPENS_NOTE = /^(?:\[[^\]^][^\]]*\] )?\[\^[^\]]+\]:/u;
@@ -259,6 +258,7 @@ function noteOf(lines: readonly Laid[], l: Laid): readonly Laid[] {
   const end = later.findIndex((x) => x.scope !== l.scope || OPENS_NOTE.test(x.text));
   return [l, ...later.slice(0, end < 0 ? later.length : end)];
 }
+const textOf = (x: New | Moved | undefined): string | undefined => (x !== undefined && "text" in x ? x.text : undefined);
 
 /** The words of a line with the place its tag says, which no text of it changes: a [ ] typed before them says its look alone. */
 function placed(l: Laid, words: string): string {

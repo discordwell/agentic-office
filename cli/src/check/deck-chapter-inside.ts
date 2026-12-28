@@ -1,9 +1,8 @@
 // A chapter brought into a deck whose sections each start with a divider slide, left in the section of the chapter
 // before it: its divider and what came with it, where nothing the section held before comes after them.
 import { slidesNow, type Finding } from "@agentic-office/service/ao/check";
-import { chapterOf, dividersOf, ownSection, sectionsOf } from "./deck-sections.ts";
+import { chapterOf, dividersOf, ownSection, quoted, sectionsOf, slidesOf } from "@agentic-office/service/ao/found";
 import type { DeckLook } from "./parts.ts";
-import { quoted, slidesOf } from "./said-once.ts";
 
 export function chapterInside({ was, now }: DeckLook): Finding[] {
   if (was === null || now.deck.sections.length === 0) return [];

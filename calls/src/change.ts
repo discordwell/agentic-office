@@ -1,6 +1,7 @@
 // changeWord: edits by line made in a Word file by the save the command makes, and what each of them changed.
 import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { headerLinesPlaced, tracksChanges } from "@agentic-office/service/ao";
+import { giveWay } from "@agentic-office/contracts/turns";
 import type { AnchorId, CallId } from "@agentic-office/types";
 import { callUnread } from "./asked.ts";
 import { changesOf, toldChanges, type SaidChange, type Saved } from "./changes.ts";
@@ -62,7 +63,7 @@ export async function changeWord(file: Uint8Array, edits: readonly Edit[], optio
   const unnamed = options.author.trim() === "" ? edits.findIndex(isRemark) : -1;
   if (unnamed >= 0) return { ok: false, refused: [{ edit: unnamed, code: "author_missing", said: "`author` is the name that the comment carries." }] };
   const author = options.author.trim() === "" ? UNNAMED : options.author;
-  const given = openedFile(file);
+  const given = await openedFile(file);
   if (!given.ok) return { ok: false, refused: [given.refused] };
   const { doc } = given.file;
   const writing: Writing = { author, tracked: options.tracked ?? tracksChanges(doc), now, onlyAsked, ...(like === undefined ? {} : { like }) };
@@ -213,14 +214,14 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
   if (refresh === undefined && (lines?.report.changes ?? 0) === 0 && typed.receipts.length + done.receipts.length === 0)
     return { ok: true, made: { file, changes: [], moves: () => [], notes: noted(before.lineOf), did: done.did, stays: [] } };
   const map = await s.anchors();
-  const now = openedFile(bytes);
+  const now = await openedFile(bytes);
   if (!now.ok) return { ok: false, refused: [now.refused] };
   const brought = refresh === undefined && writing.onlyAsked ? null : await contentsBrought(file, now.file, map, writing, refresh?.pages ?? null);
   if (brought?.updated === null && refresh !== undefined)
     return { ok: false, refused: [{ edit: refresh.edit, ...(brought.reason === null ? { code: "check_failed", said: faultSaid(null) } : notWritten(brought.reason, before)) }] };
   const contents = brought?.updated === null ? null : brought;
   const last = contents?.bytes ?? bytes;
-  const again = contents === null ? now : openedFile(last);
+  const again = contents === null ? now : await openedFile(last);
   if (!again.ok) return { ok: false, refused: [again.refused] };
   const after = await linesOf(again.file, writing.author);
   const entries = new Map((contents?.map ?? map).entries.map((e) => [e.anchor, e] as const));
@@ -228,6 +229,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
     const e = entries.get(a);
     return e === undefined ? undefined : after.lineAt(e.scope, e.path);
   };
+  await giveWay();
   const { changes, made, was } = changesOf({
     before,
     after,
@@ -245,6 +247,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
     tracked: writing.tracked,
     author: writing.author,
   });
+  await giveWay();
   const notes = [
     ...noted(lineNow),
     ...done.notes.map(({ code, anchor, said }): Told => ({ code, line: lineNow(anchor)?.line ?? null, said })),

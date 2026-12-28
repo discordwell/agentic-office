@@ -2,6 +2,7 @@
 // that people type, as [Client], «Client», <<Client>>, {{Client}} or {Client}, and a row of dots or low lines as on paper.
 // They are sought on the lines as `read` gives them, so that what is told is what an edit fills.
 import { folded, formFields, isOpen, marksIn, shownIn, usageOf, type FormField, type PlaceValue } from "@agentic-office/service/core";
+import { DOTS, labelOf } from "./check/marks.ts";
 import { fieldLine, FIELD, setField, SHUT, valueFor, calledOf } from "./fields.ts";
 import type { Laid, Layout } from "./layout.ts";
 import type { Asks, Fault } from "./things.ts";
@@ -22,23 +23,11 @@ export interface PlaceOn {
   readonly is: Hit | FormField;
 }
 
-/** A row of dots or of low lines, as on paper for a pen; not the dots that lead to a page's number. */
-export const DOTS: RegExp = /(?<![.…_])(?:[.…]{4,}|…{2,}|_{4,})(?![.…_]|\s*\d+\s*$)/gu;
 const MARKED = /[[{«<]|[.…_]{2}/u;
 const MERGE = /^⟦field MERGEFIELD\b/u;
 const GAP = "\uFFFC";
 /** An object whose words a call keeps as they are, as a control round whole paragraphs. */
 const KEPT = /· kept as is⟧$/u;
-
-/** The words before a row of dots, which name it: "Date" of "Date: ……". */
-export const labelOf = (text: string): string =>
-  text
-    .replace(/^.*(?:[.…_]{4,}|\uFFFC|[,;.?!]\s)/su, "")
-    .replace(/[\s:]+$/u, "")
-    .trim()
-    .split(/\s+/u)
-    .slice(-5)
-    .join(" ");
 
 const known = new WeakMap<Layout, readonly PlaceOn[]>();
 
