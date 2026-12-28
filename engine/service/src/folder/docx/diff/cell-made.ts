@@ -116,6 +116,11 @@ function cellOps(
     readonly ends: Ends[];
   },
 ): PartRef | null {
+  // A cell the one before it covers is none of its own (NewBlock.covered): nothing is made there to format.
+  if (cell[0]?.covered === true) {
+    out.ends.push({ first: false, last: null });
+    return above;
+  }
   const items: boolean[] = [];
   const first = `@r${r}c${k}` as AnchorId;
   const blocks: NewBlock[] = [];
