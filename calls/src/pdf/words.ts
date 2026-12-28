@@ -54,7 +54,8 @@ export class Words {
   text(k: number, line: PdfWords, given: string): Refusal | null {
     const barred = this.barred(k);
     if (barred !== null) return barred;
-    const now = drawnLetters(given.replace(/\s*[\r\n]+\s*/gu, " ")).trim();
+    // Letters that the line has already stay as it writes them.
+    const now = [...given.replace(/\s*[\r\n]+\s*/gu, " ").normalize("NFC")].map((c) => (line.text.includes(c) ? c : drawnLetters(c))).join("").trim();
     if (this.of.has(line.line)) return refuse(k, "edits_overlap", `Edit ${this.of.get(line.line)} of the call is of the same line`);
     this.of.set(line.line, k);
     if (now === line.text) return null;

@@ -234,3 +234,16 @@ function joinedAnew<K, V>(parts: readonly ReadonlyMap<K, V>[]): ReadonlyMap<K, V
   for (const p of parts) WHOLE.set(p, made);
   return all;
 }
+
+/** The places of the blocks that `is` is true of, which it tells by the block alone. */
+export function placesByRun<B extends object>(is: (block: B) => boolean): (blocks: readonly B[]) => number[] {
+  const runs = keptByRun<{ readonly size: number; readonly at: readonly number[] }>();
+  return (blocks) => {
+    let from = 0;
+    return runs(blocks, [], [], (a, b) => ({ size: b - a, at: blocks.slice(a, b).flatMap((x, k) => (is(x) ? [k] : [])) })).flatMap(({ size, at }) => {
+      const start = from;
+      from += size;
+      return at.map((k) => start + k);
+    });
+  };
+}

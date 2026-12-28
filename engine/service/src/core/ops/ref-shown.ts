@@ -10,6 +10,8 @@ export interface Target {
   readonly numbers: readonly string[];
   /** The words between its ends; null where they are not one paragraph's, or it moved. */
   readonly words: string | null;
+  /** The number of the footnote or endnote whose mark stands between its ends; null for none. */
+  readonly note: string | null;
   /** Where its paragraph stands in the body. */
   readonly at: number;
   /** The change moved its paragraph. */
@@ -99,7 +101,7 @@ export function writtenAs(numbers: readonly string[], shown: string): NumberForm
  * The word for where the bookmark stands from the field, "above" or "below", as Word writes it after the change; null
  * for another language's word, where one of the two moved.
  */
-export function sideNow(word: string, now: Target, field: Place): string | null {
+export function sideNow(word: string, now: Place, field: Place): string | null {
   if (word === "above" || word === "below") return now.at < field.at ? "above" : "below";
   return now.moved || field.moved ? null : word;
 }
@@ -110,6 +112,10 @@ export type Place = Pick<Target, "at" | "moved">;
 /** What a reference shows after a change: its new result, null where it stays, "left" where it cannot be worked out. */
 export type Shown = { readonly text: string } | "left" | null;
 
+const SHOWS: ReadonlySet<string> = new Set(["REF", "NOTEREF"]);
+/** Whether a field of this name shows what its bookmark stands for: shownNow has nothing to say of any other. */
+export const showsTarget = (kind: string): boolean => SHOWS.has(kind);
+
 export function shownNow(
   instr: string,
   shown: string,
@@ -117,7 +123,13 @@ export function shownNow(
   now: Target,
   field: Place,
 ): Shown {
-  if (fieldName(instr) !== "REF") return null;
+  const kind = fieldName(instr);
+  if (!showsTarget(kind)) return null;
+  if (kind === "NOTEREF") {
+    const { lead, words, tail } = signsApart(shown);
+    if (was.note === now.note || now.note === words) return null;
+    return was.note === words && now.note !== null ? { text: `${lead}${now.note}${tail}` } : "left";
+  }
   const code = instr.trim().split(/\s+/u);
   const has = (s: string): boolean => code.some((w) => w.toLowerCase() === s);
   const { lead, words: result, tail } = signsApart(shown);

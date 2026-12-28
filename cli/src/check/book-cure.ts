@@ -86,7 +86,7 @@ function wrapped(s: SheetModel, cells: readonly CellAt[]): SheetModel {
   const out = new Set(cells.map((c) => `${c.row},${c.col}`));
   const { get, row, rowNumbers } = s.cells;
   const there = (c: CellModel): boolean => !out.has(`${c.at.row},${c.at.col}`);
-  return { ...s, cells: { count: s.cells.count - out.size, rowNumbers: () => rowNumbers.call(s.cells), row: (r) => row.call(s.cells, r).filter(there), get: (r, c) => (out.has(`${r},${c}`) ? undefined : get.call(s.cells, r, c)) } };
+  return { ...s, cells: { count: s.cells.count - out.size, srcOf: (c) => s.cells.srcOf(c), rowNumbers: () => rowNumbers.call(s.cells), row: (r) => row.call(s.cells, r).filter(there), get: (r, c) => (out.has(`${r},${c}`) ? undefined : get.call(s.cells, r, c)) } };
 }
 
 /** The first set-up of those a person would try, as the page lies before turned, that cuts nothing and reads; else the first that reads; else one with its charts under the cells. */

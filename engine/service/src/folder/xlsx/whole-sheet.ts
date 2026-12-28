@@ -122,12 +122,11 @@ export function heldBack(
     const short = notWritten(problems, [...refused.map((r) => r.edit), ...held, ...cut], wrote);
     const waits = sheets.filter((s) => {
       const [file, mine] = [sheetPath(s.name), edits.filter((e) => ofSheet(e, s.name))];
-      const base = now.sheets.get(file);
-      const lacks = (lost: Lost, lines: ReadonlyMap<string, Parsed[]>): boolean =>
-        base !== undefined &&
-        lost.rows.size + lost.cols.size > 0 &&
-        lines.size > 0 &&
-        standsFor(base, wrote(file) ?? "", lost, lines.get(file) ?? [], [...lines.values()].flat());
+      const lacks = (lost: Lost, lines: ReadonlyMap<string, Parsed[]>): boolean => {
+        if (lost.rows.size + lost.cols.size === 0 || lines.size === 0) return false;
+        const base = now.sheets.get(file);
+        return base !== undefined && standsFor(base, wrote(file) ?? "", lost, lines.get(file) ?? [], [...lines.values()].flat());
+      };
       const lost = loses(s, mine);
       const refusal = lacks(lost, failed);
       // A line cut stands in only for what the turn took out: a delete cut with it takes out nothing.

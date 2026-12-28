@@ -7,7 +7,7 @@ import { png } from "../testing/pictures.ts";
 import { HEADING, para, run, word } from "../testing/word.ts";
 
 /** A change without what only `change` can say: which edit asked for it. */
-const plain = (changes: readonly WordChange[]): unknown[] => changes.map(({ edit: _e, followed: _f, what: _w, ...c }) => c);
+const plain = (changes: readonly WordChange[]): unknown[] => changes.map(({ edit: _e, followed: _f, ...c }) => c);
 
 const PAGE = '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>';
 const RULES = word(

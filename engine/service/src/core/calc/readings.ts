@@ -13,12 +13,12 @@ import type {
 import type { SheetKey } from "@agentic-office/types";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { writtenOver } from "./branches.ts";
-import { allCells, keyOf, sameValue } from "./cells.ts";
+import { formulaCells, keyOf, sameValue } from "./cells.ts";
 import { bookFacts, formulaFacts } from "./features.ts";
 import { crumbsOf } from "./last-sum.ts";
 import { leftForExcel } from "./left-for-excel.ts";
 import { decideLookups } from "./lookup-order.ts";
-import { NO_EDITS, writeCalcPackage, type PackageEdits } from "./package.ts";
+import { engineFormula, NO_EDITS, writeCalcPackage, type PackageEdits } from "./package.ts";
 import {
   decidePass,
   isArray,
@@ -30,6 +30,7 @@ import {
   type Swap,
   type TextRead,
 } from "./reading-pass.ts";
+import { AMERICAN, yearOf, type Whose } from "./region.ts";
 import { Places } from "./sources.ts";
 
 export interface BookEvaluation {
@@ -166,14 +167,14 @@ function finish(
 }
 
 /** What the texts of a book need read: its facts, the year a date reads in, and the plans read so far. */
-function readingOf(model: WorkbookModel, crumbs: ReadonlySet<string>): BookReading {
+function readingOf(model: WorkbookModel, crumbs: ReadonlySet<string>, whose: Whose): BookReading {
   let probing = true;
-  for (const c of allCells(model))
+  for (const c of formulaCells(model))
     if (c.formula?.functions.some((f) => COUNTS_SHEETS.has(f))) probing = false;
   return {
     model,
-    book: bookFacts(model),
-    cx: { year: new Date().getUTCFullYear(), date1904: model.date1904 },
+    book: bookFacts(model, whose),
+    cx: { year: yearOf(whose, model.date1904), date1904: model.date1904, region: whose.region },
     plans: new Map(),
     forms: new Map(),
     places: new Places(model),
@@ -182,6 +183,7 @@ function readingOf(model: WorkbookModel, crumbs: ReadonlySet<string>): BookReadi
   };
 }
 
+const NOTHING_ASKED: Ok = { ok: true, ms: 0, values: new Map(), unsupported: new Map(), circular: [] };
 const NOTHING_READ: Omit<Worked, "outcome"> = { texts: [], swaps: new Map(), left: new Set(), crumbed: null };
 const NO_DECISION: PassDecision = {
   swaps: new Map(),
@@ -247,17 +249,20 @@ export async function evaluateBook(
   doc: OpenDocument,
   model: WorkbookModel,
   deadlineMs: number,
+  whose: Whose = AMERICAN,
 ): Promise<BookEvaluation> {
   const started = performance.now();
+  // The engine reads the whole book, and a book with no formula has nothing for it.
+  if (!formulaCells(model).some(engineFormula)) return { outcome: NOTHING_ASKED, texts: [], left: new Set(), crumbed: null };
   const crumbs = new Set<string>();
-  let worked = await evaluated(calculator, doc, model, crumbs, deadlineMs);
+  let worked = await evaluated(calculator, doc, model, crumbs, deadlineMs, whose);
   const crumbed = worked.outcome.ok ? worked.outcome.values : null;
   for (let more = 0; more < MORE && worked.outcome.ok; more++) {
     const found = crumbsOf(model, worked.outcome.values).filter((k) => !crumbs.has(k));
     const time = deadlineMs - (performance.now() - started);
     if (found.length === 0 || time <= 0) return worked;
     for (const k of found) crumbs.add(k);
-    const again = await evaluated(calculator, doc, model, crumbs, time);
+    const again = await evaluated(calculator, doc, model, crumbs, time, whose);
     if (!again.outcome.ok) return worked;
     worked = { ...again, crumbed };
   }
@@ -275,9 +280,10 @@ async function evaluated(
   model: WorkbookModel,
   crumbs: ReadonlySet<string>,
   deadlineMs: number,
+  whose: Whose,
 ): Promise<BookEvaluation> {
   const started = performance.now();
-  const b = readingOf(model, crumbs);
+  const b = readingOf(model, crumbs, whose);
   const pkg = writeCalcPackage(doc, model, { ...NO_EDITS, crumbs }, b.book);
   const worked = await withTexts(calculator, doc, b, pkg, deadlineMs);
   const { outcome, texts, swaps } = worked;

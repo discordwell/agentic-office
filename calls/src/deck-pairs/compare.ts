@@ -25,7 +25,11 @@ function linesOf(act: Act, a: DeckFile, b: DeckFile): readonly [Line, Line] {
   // Of a chart's lines, those that are other ones.
   const [xs, ys] = [p, q].map((l) => (l.text ?? "").split("\n"));
   const other = (l: Line, own: readonly string[] = [], those: readonly string[] = []): Line => ({ ...l, text: own.filter((x) => !those.includes(x)).join("\n") });
-  return [other(p, xs, ys), other(q, ys, xs)];
+  const [was, now] = [other(p, xs, ys), other(q, ys, xs)];
+  if (was.text !== "" || now.text !== "") return [was, now];
+  // The same lines in another order are its series'.
+  const series = (l: Line, own: readonly string[] = []): Line => ({ ...l, text: own.filter((x) => x.startsWith("series ")).join("\n") });
+  return [series(p, xs), series(q, ys)];
 }
 
 /** An act's id says what changed, the same from either side, and which one it is among equal ones. */
@@ -69,6 +73,16 @@ function byOrder(x: readonly number[], y: readonly number[]): number {
   return 0;
 }
 
+/** The slides of both decks that stand in another section now: `slide 3 in the section "Counts"`; null for none. */
+function sectionsSaid(pairs: ReadonlyMap<number, number>, old: DeckFile, now: DeckFile): string | null {
+  const nameIn = ({ side: { deck } }: DeckFile, k: number): string | null => deck.sections.find((s) => s.slides.includes(deck.slides[k]?.key ?? (-1 as never)))?.name ?? null;
+  const said = [...pairs].flatMap(([i, j]) => {
+    const name = nameIn(now, j);
+    return name === nameIn(old, i) ? [] : [`slide ${j + 1} in ${name === null ? "no section" : `the section ${JSON.stringify(name)}`}`];
+  });
+  return said.length === 0 ? null : said.join(", ");
+}
+
 const partOf = (p: Place): DeckChange["part"] => (p.slide === null ? null : p.path[0] === -1 ? "notes" : "slide");
 
 export function changesOf({ diff, acts, ids, turned }: Difference, old: DeckFile, now: DeckFile): DeckChange[] {
@@ -78,7 +92,10 @@ export function changesOf({ diff, acts, ids, turned }: Difference, old: DeckFile
     return -0.5;
   };
   const [a, b] = turned ? [now, old] : [old, now];
-  const made = acts.all.map((act) => {
+  const moved = sectionsSaid(pairs, old, now);
+  // The slides that came, went or moved tell by themselves which are in a section now.
+  const isTold = (act: Act): boolean => act.what !== null && act.what[0] === "sections" && act.what[1] === "sections" && moved === null;
+  const made = acts.all.filter((act) => !isTold(act)).map((act) => {
     const lines = linesOf(act, a, b);
     const [was, is] = turned ? [lines[1], lines[0]] : lines;
     const [from, to] = turned ? [act.b, act.a] : [act.a, act.b];
@@ -86,7 +103,8 @@ export function changesOf({ diff, acts, ids, turned }: Difference, old: DeckFile
     const at = to ?? from;
     if (at === null) throw new Error("a change stands in neither file");
     const kind = act.kind !== "added" && act.kind !== "removed" ? act.kind : to === null ? "removed" : "added";
-    const what = act.what?.[turned ? 1 : 0];
+    const told = act.what?.[turned ? 1 : 0];
+    const what = told === "sections" && moved !== null ? moved : told;
     const here = to === null ? was : is;
     const change: DeckChange = {
       id: ids.get(act) ?? "",

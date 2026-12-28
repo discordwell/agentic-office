@@ -30,7 +30,11 @@ async function tabled(file: string, typed: Readonly<Record<string, string>> = {}
   const sheet = join(`${file}.ao`, "sheets", "Catch.md");
   for (const [at, value] of Object.entries(typed)) {
     const was = readFileSync(sheet, "utf8");
-    const now = was.replace(new RegExp(`^${at}: .*$`, "mu"), `${at}: ${value}`);
+    // Three texts head a list, a line a row; where one is no text, each cell has its own line.
+    const column = "ABCDE".indexOf(at[0] ?? "");
+    const now = was
+      .replace(new RegExp(`^${at}: .*$`, "mu"), `${at}: ${value}`)
+      .replace(/^1 \| .*$/mu, (line) => line.split(" | ").map((c, k) => (k === column + 1 ? value : c)).join(" | "));
     expect(now).not.toBe(was);
     writeFileSync(sheet, now);
   }

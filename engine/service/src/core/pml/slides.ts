@@ -17,12 +17,16 @@ type Read<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly refusal: PackageRefusal };
 
-/** Slide-level extensions that name no shape: p14:creationId, p15's guides, p14's laser traces and show events. */
+/**
+ * Slide-level extensions that name no shape: p14:creationId, p15's guides, p14's laser traces and show events, and the
+ * part of the slide's modern comments, which core/deck-refs reads.
+ */
 const KNOWN_EXT: ReadonlySet<string> = new Set([
   "{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}",
   "{DCECCB84-F9BA-43D5-87BE-67443E8EF086}",
   "{E180D4A7-C9FB-4DFB-919C-405C955672EB}",
   "{3A86A75C-4F4B-4683-9AE1-C65F6400EC91}",
+  "{6950BFC3-D8DA-4A85-94F7-54DA5524770B}",
 ]);
 
 const missing = (detail: string): { ok: false; refusal: PackageRefusal } => ({

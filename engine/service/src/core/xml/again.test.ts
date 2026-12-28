@@ -50,6 +50,13 @@ describe("a part tokenized again where its text changed", () => {
     readsAsWhole(all(401, (k) => p(k > 300 ? k - 1 : k)), all(400, (k) => (k === 3 ? p(k, "New.") : p(k))));
   });
 
+  it("takes one of three like elements side by side out of a long stretch that changed at its start too", () => {
+    const old = whole(all(400, (k) => (k === 300 ? p(k).repeat(3) : p(k))));
+    const now = all(400, (k) => (k === 3 ? p(k, "New.") : k === 300 ? p(k).repeat(2) : p(k)));
+    const again = tokenizeAgain(old, now);
+    expect(again === null ? null : read(again.tokens)).toEqual(read(whole(now)));
+  });
+
   it("leaves the blocks after an edit at the tokens they were at", () => {
     const old = whole(was);
     const struck = was.replace("Clause 7 stands", "Clause 7 </w:t></w:r><w:del><w:r><w:delText>stands</w:delText></w:r></w:del><w:r><w:t>");

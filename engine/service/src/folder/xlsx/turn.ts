@@ -2,7 +2,6 @@
 // memory. A turn that could not write a line of a sheet it takes rows out of, refused or cut by the limit, is dropped
 // with nothing written, and another sends the edits without that sheet's (whole-sheet.ts).
 import type { CallId, FileId } from "@agentic-office/types";
-import type { ReadContext } from "../../core/regions/index.ts";
 import type { Problem, SheetEdit } from "../../ao/xlsx/index.ts";
 import type { SheetSession } from "../../session/sheet/index.ts";
 import { sendAgain } from "./again.ts";
@@ -26,7 +25,6 @@ export interface Limit {
 export interface SheetTurn {
   readonly s: SheetSession;
   readonly file: FileId;
-  readonly render: ReadContext["render"];
   /** A new call's id in this turn. */
   call(): CallId;
 }
@@ -85,10 +83,8 @@ async function attempt<L extends Laid>(
   const { model } = now.layout;
   const t = await turn.open(now);
   try {
-    const first = model.sheets.find((x) => x.kind === "worksheet");
-    const read = await t.s.read({ sheet: first?.name ?? "", rows: "1" }, t.call(), t.render);
-    if (!("projection" in read)) throw new Error(`the workbook could not be read: ${read.reason.code}`);
-    const { draft } = read.projection.header;
+    const draft = await t.s.draft(t.call());
+    if (typeof draft !== "number") throw new Error(`the workbook could not be read: ${draft.reason.code}`);
     const within = await sendWithin(t, draft, callsOf(model, edits), limit, layoutMs);
     const cut = cutEdits(within.late, edits);
     const late = new Set(cut);

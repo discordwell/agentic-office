@@ -324,11 +324,24 @@ export function blockHeads(text: string, layouts: Readonly<Record<string, readon
 /** The layouts whose lines are counted, by the names ao's own starter gives them. */
 const COUNTED = /^(?:agenda|closing)$/iu;
 
-export function parseSlide(
-  text: string,
-  base: Known,
-  layouts: Readonly<Record<string, readonly string[]>> = {},
-): SlideDoc {
+type Layouts = Readonly<Record<string, readonly string[]>>;
+const NO_LAYOUTS: Layouts = {};
+/** The texts parsed last with a deck's names: a save's steps each read every slide, most of which nobody edited. */
+/** `layouts`: null for a slide that stands, whose lines name no place of its layout. */
+const PARSED = new WeakMap<Known, Map<string, { readonly layouts: Layouts | null; readonly doc: SlideDoc }>>();
+const TEXTS = 2000;
+
+export function parseSlide(text: string, base: Known, layouts: Layouts = NO_LAYOUTS): SlideDoc {
+  let texts = PARSED.get(base);
+  if (texts === undefined || texts.size > TEXTS) PARSED.set(base, (texts = new Map()));
+  const had = texts.get(text);
+  if (had !== undefined && (had.layouts === null || had.layouts === layouts)) return had.doc;
+  const doc = parsedAnew(text, base, layouts);
+  texts.set(text, { layouts: doc.head?.anchor == null ? layouts : null, doc });
+  return doc;
+}
+
+function parsedAnew(text: string, base: Known, layouts: Layouts): SlideDoc {
   const lines = linesOf(text);
   const head = lines[0]?.s.startsWith("#") === true ? headOf(lines[0].s) : null;
   const known: Known = COUNTED.test(head?.layout ?? "") ? { ...base, counted: true } : base;

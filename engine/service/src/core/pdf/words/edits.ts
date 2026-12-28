@@ -81,7 +81,7 @@ export const changedShows = (edits: Edits): ShowEdit[] => [...edits].map(([show,
 /** The marks round the changed letters of show operators written without the text they say, and all those they hold. */
 export function unsaidMarks(
   doc: ObjectDoc,
-  p: Page,
+  p: Pick<Page, "node" | "marks">,
   shows: readonly ShowEdit[],
 ): { readonly splices: readonly Splice[]; readonly under: ReadonlySet<Show> } {
   const streams = contentStreams(doc, p.node);

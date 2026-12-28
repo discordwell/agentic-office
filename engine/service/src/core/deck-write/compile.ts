@@ -11,6 +11,7 @@ import {
   type BodyChange,
   type DeckChangeKind,
   type DeletedPiece,
+  type PartSplice,
   type SlideChange,
   type TokenEdit,
 } from "../deck-refs/holders.ts";
@@ -97,12 +98,12 @@ function holderEdits(
   w: DeckWork,
   change: SlideChange,
 ):
-  | { ok: true; edits: TokenEdit[]; removed: string[]; said: string[] }
+  | { ok: true; edits: TokenEdit[]; beside: PartSplice[]; removed: string[]; said: string[] }
   | { ok: false; reason: RefusalReason } {
   const kinds: DeckChangeKind[] = [];
   if (change.deleted.length > 0) kinds.push("piece_deleted");
   if (change.bodies.length > 0) kinds.push("paragraphs");
-  if (kinds.length === 0) return { ok: true, edits: [], removed: [], said: [] };
+  if (kinds.length === 0) return { ok: true, edits: [], beside: [], removed: [], said: [] };
   const found = holdersFor(kinds, DECK_HOLDERS);
   if (!found.ok) return { ok: false, reason: fault(`no holder of ${found.missing.join(", ")}`) };
   const ids = new Map<number, ReturnType<typeof w.bound.anchorOf>>();
@@ -121,12 +122,14 @@ function holderEdits(
     anchorOfId: (id: number) => ids.get(id) ?? null,
   };
   const edits: TokenEdit[] = [];
+  const beside: PartSplice[] = [];
   const removed: string[] = [];
   const said: string[] = [];
   for (const h of found.holders) {
     const r = h.rewrite(ctx, change);
     if (!r.ok) return r;
     edits.push(...r.edits);
+    beside.push(...(r.beside ?? []));
     removed.push(...r.removed);
     said.push(...r.said);
   }
@@ -135,6 +138,7 @@ function holderEdits(
   return {
     ok: true,
     edits: [...edits, ...[...removedEls].map((e) => ({ remove: e }))],
+    beside,
     removed,
     said,
   };
@@ -181,6 +185,7 @@ function compiled(w: DeckWork): Compiled {
     removedWith.push(...h.removed);
     said.push(...h.said);
     add(slide.part, combineEdits(t, h.edits));
+    for (const b of h.beside) add(b.part, b.splice);
     for (const d of deleted) add(slide.part, { ...cutOf(t, d.piece), text: "" });
   }
   for (const b of w.bodies.values()) {

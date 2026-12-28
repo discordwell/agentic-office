@@ -169,6 +169,7 @@ export function textBlockOf(
     kind: b.kind === "heading" || b.kind === "list_item" ? b.kind : "paragraph",
     text: body.text,
     inline: body.inline,
+    ...(body.opens === undefined ? {} : { opens: body.opens }),
     ...(styleMarks === null ? {} : { styleMarks }),
     style: body.style,
     headingLevel: body.headingLevel,

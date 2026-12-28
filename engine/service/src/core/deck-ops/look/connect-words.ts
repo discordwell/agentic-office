@@ -26,7 +26,7 @@ import { newParagraph } from "../../deck-write/newpara.ts";
 import { writePara, type Para } from "../../deck-write/para.ts";
 import { backgroundOf, drawnRgb, rgbOf } from "../../deck-write/shapes/paint.ts";
 import { SINGLE_LINE_EM } from "../../fit/index.ts";
-import { markupIn } from "../../ops/text.ts";
+import { markupOf } from "../../deck-write/markup.ts";
 import { effectiveRun, type EffectiveRun, type PieceModel, type SlideModel, type Xfrm } from "../../pml/index.ts";
 import { A, P } from "../../pml/xml.ts";
 import { forward, placedAt, type Placed } from "./frame.ts";
@@ -226,7 +226,7 @@ function made(x: Words, words: NewText): RefusalReason | null {
 
 /** Writes the words beside a new connector; the refusal their markup earns. */
 export function writeWords(x: Words): RefusalReason | null {
-  const markup = markupIn(x.text, x.index, x.field, true, "");
+  const markup = markupOf(x.w.d.ctx, x.text, x.index, x.field, true);
   if (markup !== null) return markup;
   const nw = written(x.w.d, x.text, x.field, null);
   if (!nw.ok) return nw.reason;

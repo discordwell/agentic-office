@@ -14,6 +14,7 @@ import {
 import { bindAnchors } from "../anchors/bind.ts";
 import { replaceParts } from "../opc/index.ts";
 import { keptByRun, keptInTurn, keptWith } from "../kept.ts";
+import { deletedNotes } from "../projection/flatten.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import { acceptRevisions, idFloor, rejectRevisions, RevisionIds } from "../revisions/write/index.ts";
@@ -21,7 +22,9 @@ import { revisionsOf } from "../revisions/registry/index.ts";
 import {
   attr,
   child,
+  countBelow,
   fieldName,
+  placesAmong,
   placesOf,
   placesWithin,
   type Named,
@@ -36,7 +39,7 @@ import { paraAt } from "../contents/links.ts";
 import { markCopies, NO_COPIES } from "./moved-marks.ts";
 import { parasIn, recounted, type Recounted } from "./captions.ts";
 import { pointersIn } from "./pointers.ts";
-import { shownNow, type Target } from "./ref-shown.ts";
+import { showsTarget, shownNow, type Target } from "./ref-shown.ts";
 import { fieldSplices, resultSplices, shown, type Field } from "./ref-written.ts";
 
 /** Where a paragraph that a pending move took away stands now, by its element: its half in its new place. */
@@ -94,19 +97,36 @@ function numbersIn(blocks: readonly ViewBlock[], numbering: WDoc["numbering"], l
 const markDeleted = (n: Named, p: number): boolean =>
   child(n, child(n, child(n, p, "w:pPr"), "w:rPr"), "w:del") >= 0;
 
+const NOTES: Readonly<Record<string, "fn" | "en">> = { "w:footnoteReference": "fn", "w:endnoteReference": "en" };
+/** The note whose mark in the text is `at`, "fn:<w:id>". */
+const noteAt = (n: Named, at: number | undefined): string => (at === undefined ? "" : `${NOTES[n.name[at] ?? ""]}:${attr(n, at, "w", "id")}`);
+/** The numbers of the notes without those that are `going`. */
+function countsOf(wdoc: WDoc, going: ReadonlySet<string>): ReadonlyMap<string, string> {
+  const past = { fn: 0, en: 0 };
+  return new Map([...wdoc.noteNumbers].sort(([, a], [, b]) => a - b).map(([key, number]) => {
+    const kind = key.startsWith("fn:") ? "fn" : "en";
+    if (going.has(key)) past[kind] += 1;
+    return [key, `${number - past[kind]}`] as const;
+  }));
+}
+
 /**
  * By bookmark name, what the bookmark stands for: the body paragraph that holds its start, or the next one; none for
- * one struck with its words and its paragraph.
+ * one struck with its words and its paragraph. `going`: the notes that a direct write takes out, "fn:<w:id>", which
+ * its tracked draft still counts.
  */
-export const targets = (state: DocState, numbers?: ReadonlyMap<number, Counted>): ReadonlyMap<string, Target> =>
-  targetsBy(viewOf(state.doc), [numbers], () => targetsIn(state, numbers ?? numbersByPara(state)));
+export const targets = (state: DocState, numbers?: ReadonlyMap<number, Counted>, going?: ReadonlySet<string>): ReadonlyMap<string, Target> =>
+  targetsBy(viewOf(state.doc), [numbers, going], () => targetsIn(state, numbers ?? numbersByPara(state), going ?? new Set()));
 const targetsBy = keptWith<ReadonlyMap<string, Target>>();
 
-function targetsIn(state: DocState, numbers: ReadonlyMap<number, Counted>): ReadonlyMap<string, Target> {
-  const story = viewOf(state.doc).wdoc.stories.find((s) => s.scope === "body");
+function targetsIn(state: DocState, numbers: ReadonlyMap<number, Counted>, going: ReadonlySet<string>): ReadonlyMap<string, Target> {
+  const { wdoc } = viewOf(state.doc);
+  const story = wdoc.stories.find((s) => s.scope === "body");
   const out = new Map<string, Target>();
   if (story === undefined) return out;
   const n = story.named;
+  const notes = placesAmong(n, Object.keys(NOTES));
+  const counts = notes.length === 0 ? new Map<string, string>() : countsOf(wdoc, going);
   const moved = movedTo(state);
   const { marks, ends } = marksOf(n, story.blocks);
   for (const m of marks) {
@@ -115,7 +135,14 @@ function targetsIn(state: DocState, numbers: ReadonlyMap<number, Counted>): Read
     const { para, struck, words } = end === m.end ? m : markAt(n, m.start, end);
     const at = moved.get(para) ?? para;
     if (struck) continue;
-    out.set(m.name, { numbers: numbers.get(at)?.numbers ?? [], words: at === para ? words : null, at, moved: at !== para });
+    const mark = notes[countBelow(notes, m.start + 1)] ?? n.t.count;
+    out.set(m.name, {
+      numbers: numbers.get(at)?.numbers ?? [],
+      words: at === para ? words : null,
+      note: counts.get(noteAt(n, mark < end ? mark : undefined)) ?? null,
+      at,
+      moved: at !== para,
+    });
   }
   return out;
 }
@@ -328,7 +355,7 @@ export const NO_EFFECT: OpEffect = {
   parts: [],
 };
 
-const COUNTS = /\b(?:REF|PAGEREF|STYLEREF|SEQ|TOC)\b/u;
+const COUNTS = /\b(?:REF|NOTEREF|PAGEREF|STYLEREF|SEQ|TOC)\b/u;
 
 /**
  * The draft that decisions on pending changes left, with the numbers of its captions and references as its clauses have
@@ -402,7 +429,10 @@ function refreshRefs(
   const { stamp } = ctx;
   const view = viewOf(draft.doc);
   const was = before.map((state) => targets(state));
-  const now = targets(draft);
+  const struck = ctx.mode === "direct" ? deletedNotes(view.wdoc) : new Set<string>();
+  const had = struck.size === 0 || before[0] === undefined ? struck : deletedNotes(viewOf(before[0].doc).wdoc);
+  const going = new Set([...struck].filter((k) => !had.has(k)));
+  const now = targets(draft, undefined, going.size === 0 ? undefined : going);
   const made = ctx.mode === "tracked" ? markCopies(draft, view.wdoc, ids, stamp) : NO_COPIES;
   const movedHere = new Set(movedTo(draft).values());
   const changes = { was, now, copies: made.names, movedHere, ids, stamp, direct: ctx.mode === "direct" };
@@ -423,7 +453,7 @@ function refreshRefs(
       if (renumbered && body && (kind === "TOC" || kind === "PAGEREF"))
         left.add(kind === "TOC" ? "the table of contents" : "page numbers");
       // No other field shows what a bookmark stands for, and none leads to a copy where there is none.
-      if (kind !== "REF" && references.size === 0) continue;
+      if (!showsTarget(kind) && references.size === 0) continue;
       const done = refreshed(changes, n, f, p, references);
       if (done.left) left.add(`the reference "${shown(f.result).trim()}"`);
       if (done.splices.length === 0) continue;
