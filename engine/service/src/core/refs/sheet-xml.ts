@@ -16,6 +16,7 @@ import {
   childElements,
   decodeAttribute,
   elementRange,
+  elementsIn,
   escapeAttribute,
   escapeText,
   localName,
@@ -193,8 +194,8 @@ export function rowsOf(t: XmlTokens, sheetData: number): RowEl[] {
 export function rowsFrom(t: XmlTokens, from: number, to: number): RowEl[] {
   const out: RowEl[] = [];
   let r = 0;
-  for (let el = from; el < to; el = (t.pair[el] ?? el) + 1) {
-    if ((t.kind[el] !== TOKEN.start && t.kind[el] !== TOKEN.empty) || localOf(t, el) !== "row") continue;
+  for (const el of elementsIn(t, from, to)) {
+    if (localOf(t, el) !== "row") continue;
     const n = Number(attrAt(t, el, "r")?.value ?? Number.NaN);
     r = Number.isInteger(n) && n > 0 ? n : r + 1;
     let col = 0;

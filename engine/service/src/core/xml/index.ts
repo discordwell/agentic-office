@@ -3,6 +3,7 @@ export {
   attributeValues,
   attributesOf,
   childElements,
+  elementsIn,
   elementRange,
   isElement,
   localName,

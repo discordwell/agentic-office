@@ -87,11 +87,12 @@ export function namespaceOf(t: XmlTokens, i: number): string {
 }
 
 /** The child elements of element i: their start or empty tags, in order. */
-export function childElements(t: XmlTokens, i: number): number[] {
+export const childElements = (t: XmlTokens, i: number): number[] => (t.kind[i] === TOKEN.start ? elementsIn(t, i + 1, t.pair[i] ?? i) : []);
+
+/** The elements among the tokens from one up to another that stand in none of the others. */
+export function elementsIn(t: XmlTokens, from: number, to: number): number[] {
   const out: number[] = [];
-  if (t.kind[i] !== TOKEN.start) return out;
-  const end = t.pair[i] ?? i;
-  for (let j = i + 1; j < end;) {
+  for (let j = from; j < to;) {
     if (t.kind[j] === TOKEN.start) {
       out.push(j);
       j = (t.pair[j] ?? j) + 1;
