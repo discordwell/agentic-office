@@ -14,7 +14,7 @@ import { childElements, elementRange, localName, tagName, textContent } from "..
 import { escapeText } from "../xml/escape.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { cellPoint, refCells } from "./data.ts";
+import { cellPoint, cellsRead } from "./data.ts";
 import { axisFormatSplice, labelFormatSplice, valueLabels } from "./format.ts";
 import type { ChartPoints, ChartRead } from "./model.ts";
 
@@ -51,7 +51,7 @@ function freshPoints(
   kind: "text" | "number",
   old: { readonly count: number; readonly points: readonly Point[] },
 ): Point[] | null {
-  const r = ref === null ? null : refCells(book, ref);
+  const r = ref === null ? null : cellsRead(book, ref);
   if (r === null) return null;
   const now = r.cells.map((c, i) =>
     pointOf(book, r.sheet.cells.get(c.row, c.col), kind, old.points[i] ?? null),
@@ -98,7 +98,7 @@ function cacheSplice(
 /** The number format of the first number among the cells `ref` names, null for General; with `formed`, only where that
  * cell took its format in this batch, General too. */
 function numberCode(book: WorkbookModel, ref: string | null, formed: Formed | null): string | null {
-  const r = ref === null ? null : refCells(book, ref);
+  const r = ref === null ? null : cellsRead(book, ref);
   for (const c of r?.cells ?? []) {
     const cell = r?.sheet.cells.get(c.row, c.col);
     if (typeof cellPoint(cell) !== "number" || cell === undefined) continue;

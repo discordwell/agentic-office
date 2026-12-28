@@ -3,7 +3,7 @@
 // hold now, in the number format they have now. A chart that reads no such cell is not touched, whatever its caches hold.
 import type { CellAt, PartName } from "@agentic-office/types";
 import { cacheSplices, type Formed } from "../charts/caches.ts";
-import { refCells } from "../charts/data.ts";
+import { cellsRead } from "../charts/data.ts";
 import { joinedGaps } from "../charts/joined-gaps.ts";
 import { readChart } from "../charts/read.ts";
 import { partXml, replaceParts, type PartEdit } from "../opc/index.ts";
@@ -23,7 +23,7 @@ const keyOf = (at: CellAt): string => `${String(at.sheet)}!${at.row},${at.col}`;
 function reads(model: WorkbookModel, chart: ChartModel, changed: Formed): boolean {
   const refs = chart.series.flatMap((s) => [s.name, s.categories, s.values]);
   return refs.some((ref) => {
-    const r = ref === null ? null : refCells(model, ref);
+    const r = ref === null ? null : cellsRead(model, ref);
     return r !== null && r.cells.some((c) => changed(r.sheet.key, c.row, c.col));
   });
 }
