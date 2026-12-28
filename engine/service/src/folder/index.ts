@@ -17,4 +17,5 @@ export { onlyOwnLines } from "./docx/diff/own-lines.ts";
 export { STYLES_FILE } from "./docx/diff/styles.ts";
 export { placesOf } from "./docx/diff/rejected-words.ts";
 export { saidNow } from "./results/line-said.ts";
+export { untrackedIn } from "./results/form-words.ts";
 export { PAPERS } from "./docx/render/sections.ts";

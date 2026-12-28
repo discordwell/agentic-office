@@ -5,7 +5,7 @@ import type { ChangeLine, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, AnchorMap } from "@agentic-office/types";
 import type { Decided, Written } from "./edits.ts";
 import { idOf, type Laid, type Layout } from "./layout.ts";
-import { newRevisions } from "./revisions.ts";
+import { newRevisions, sameMarkup } from "./revisions.ts";
 import type { Change } from "./types.ts";
 
 export interface Saved {
@@ -21,6 +21,8 @@ export interface Saved {
   readonly contents: readonly Laid[];
   readonly said: readonly ChangeLine[];
   readonly written: Written;
+  /** The edits are tracked. */
+  readonly tracked: boolean;
 }
 
 /** Where the folder as written has each block a save wrote. */
@@ -33,7 +35,7 @@ function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
   return out;
 }
 
-export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written }: Saved): Change[] {
+export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, tracked }: Saved): Change[] {
   // A line of the file given stands in the new one where its block does, unless that is now part of another's line.
   const was = new Map<Laid, Laid>();
   const nowOf = new Map<Laid, Laid>();
@@ -57,11 +59,13 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
     const now = lineNow(u.anchor) ?? (old === undefined ? undefined : nowOf.get(old));
     touch(now ?? old, u.change !== "format", places.get(u.anchor));
   }
+  // A link's new address changes neither the words nor the look that a receipt compares.
+  for (const c of said) if (c.k === "op" && c.anchor !== null) touch(lineNow(c.anchor), false, c.at);
   for (const l of contents) touch(l, true, undefined);
   const gone = before.lines.filter((l) => !nowOf.has(l));
   for (const l of gone) touch(l, true, undefined);
   for (const l of after.lines) if (!was.has(l)) touch(l, true, undefined);
-  const revisions = newRevisions(before, after, was, gone);
+  const revisions = newRevisions(before, after, was, gone, tracked);
   for (const l of [...after.lines, ...gone]) if (revisions.has(l)) touch(l, false, undefined);
   const order = orderOf(before, after, nowOf);
   let n = 0;
@@ -75,9 +79,13 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       const decisions = old === undefined ? [] : written.decided.filter((d) => d.line === old);
       const t = touched.get(l);
       const at = t?.at === undefined ? undefined : written.editAt(t.at);
-      const edit = (old === undefined ? undefined : written.named.get(old)) ?? at;
+      // A new note's line is written with the line its mark is on, which is all the save says of it.
+      const note = old === undefined ? written.editNew(l.text) : undefined;
+      const edit = (old === undefined ? undefined : written.named.get(old)) ?? at ?? note;
+      // A decision beside a line, or in its table, names it too where it leaves it as it was.
+      const still = old !== undefined && now !== null && old.text === l.text && !revisions.has(l) && sameMarkup(before, old, after, l);
       const own =
-        t === undefined || decisions.some((d) => edit === undefined || edit === d.edit)
+        t === undefined || still || decisions.some((d) => edit === undefined || edit === d.edit)
           ? []
           : [
               made({

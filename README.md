@@ -225,7 +225,12 @@ file.
 An edit is one of `{ line, text }`, `{ after: line, text }`, `{ remove: line }`, `{ accept: id }` and `{ reject: id }`;
 the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
 revisions in the file, and which edit asked for it. The last one above follows from the others: the clause it names has
-the number 4 now.
+the number 4 now. Word tracks no change of a link's address, a tick or an alt text: a note, `not_tracked`, says where a
+`reject` leaves one as it was written.
+
+The text of an edit is in the same notation as the lines of `read`. So plain words that begin as an item, a heading, a
+table's row or a look do, or that hold a mark, take a backslash there: `12\. March is a Friday.`, `\- 5 °C`, `\# 4`,
+`\| a |`, `\[draft]`, `\*`, `\<u>`.
 
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent

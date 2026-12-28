@@ -17,6 +17,12 @@ const choosesEntry = (base: FolderBase, op: FillPlace): boolean => {
 export const notTracked = (what: string): string =>
   ` (not tracked: Word records no change of ${what})`;
 
+/** What a receipt line says of itself that no revision records, and its words without that. */
+export function untrackedIn(words: string): { readonly what: string; readonly words: string } | null {
+  const said = / \(not tracked: Word records no change of ([^)]*)\)/u.exec(words);
+  return said === null ? null : { what: said[1] ?? "", words: words.replace(said[0], "") };
+}
+
 export function formWords(base: FolderBase, op: FormOp, tracked: boolean): string {
   if (op.op === "set_check")
     return `check box ${op.box} ${op.checked ? "ticked" : "cleared"}${tracked ? notTracked("a tick") : ""}`;

@@ -71,7 +71,10 @@ export interface Reading {
 }
 
 export type Edit =
-  /** The line's new text, as a `Line` writes it; each further line of `text` is a new one after it. */
+  /**
+   * The line's new text, as a `Line` writes it; each further line of `text` is a new one after it. Plain words that
+   * would read as notation take a backslash: `12\. March is a Friday.`, `\- 5 °C`, `\# 4`, `\*`.
+   */
   | { readonly line: string; readonly text: string }
   /** New lines after a line of the file, one for each line of `text`. */
   | { readonly after: string; readonly text: string }
@@ -103,6 +106,7 @@ export interface ChangeOptions {
 export interface Change {
   /** For a tracked change what `accept` and `reject` take, in a later call on the file given back. */
   readonly id: string;
+  /** "format": the line shows the same words, and their look or where a link leads changed. */
   readonly kind: "text" | "added" | "removed" | "format" | "accepted" | "rejected";
   readonly part: Part;
   /** The line in the file given back; for a removed one, in the file given. */
@@ -112,7 +116,10 @@ export interface Change {
   readonly was: string | null;
   /** Its text in the file given back; null for a removed one. */
   readonly now: string | null;
-  /** The w:id of each tracked change in the file that makes it; none for a direct one. */
+  /**
+   * The w:id of each tracked change in the file that makes it; none for a direct one. A moved line's are on both its
+   * lines, and those of a whole table on the table's own line as on its rows.
+   */
   readonly revisions: readonly number[];
   /** The edit that asked for it, by its place in `edits`, from 0. */
   readonly edit?: number;
@@ -121,6 +128,7 @@ export interface Change {
 }
 
 export interface Note {
+  /** "nothing_to_change": an edit that made no change. "not_tracked": a part of a tracked one that `reject` leaves. */
   readonly code: string;
   /** The line it is about, in the file given back, or null. */
   readonly line: string | null;

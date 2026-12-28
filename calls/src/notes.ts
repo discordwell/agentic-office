@@ -13,16 +13,23 @@ import {
 } from "@agentic-office/contracts/folder";
 import { pointless } from "@agentic-office/service/ao";
 import type { AnchorId } from "@agentic-office/types";
-import type { Laid } from "./layout.ts";
+import type { Written } from "./edits.ts";
+import type { Laid, Layout } from "./layout.ts";
 import { sentence } from "./said.ts";
 import type { Note } from "./types.ts";
 
 type Applied = Extract<SaveReport, { outcome: "applied" }>;
-export interface Told {
+/** A note, and the edit whose line it speaks of. */
+export interface Told extends Note {
+  readonly edit?: number;
+}
+export interface Noted {
   readonly report: Applied;
   /** The folder's files as they were laid out, and with the edits written in them. */
   readonly base: ReadonlyMap<string, string>;
   readonly wrote: ReadonlyMap<string, string>;
+  readonly before: Layout;
+  readonly written: Written;
   /** The line of the file given back that a block is on, by the name the save's session has for it. */
   readonly lineNow: (anchor: AnchorId) => Laid | undefined;
 }
@@ -75,7 +82,7 @@ const STAYED: ReadonlySet<FolderNote["note"]> = new Set(["apart_kept", "table_li
 const anchorIn = (files: ReadonlyMap<string, string>, at: LineAt): AnchorId | undefined =>
   /^\{([0-9a-z]{6})\}/u.exec(files.get(at.file)?.split("\n")[at.line - 1] ?? "")?.[1] as AnchorId | undefined;
 
-export function notesOf({ report, base, wrote, lineNow }: Told): Note[] {
+export function notesOf({ report, base, wrote, before, written: asked, lineNow }: Noted): Told[] {
   /** The block a line of the files as written became: its own, or the one a new line made. */
   const written = (at: LineAt): AnchorId | undefined => {
     const made = report.lines.find((c) => c.k !== "deleted" && c.at.file === at.file && c.at.line === at.line);
@@ -92,13 +99,21 @@ export function notesOf({ report, base, wrote, lineNow }: Told): Note[] {
             : written(n.at);
     return anchor === undefined ? null : (lineNow(anchor)?.line ?? null);
   };
+  /** The edit that gives a note's line its words, or takes it out. */
+  const editOf = (n: FolderNote): number | undefined => {
+    if (n.note === "left_pointing" || n.note === "renumbered") return undefined;
+    const anchor = STAYED.has(n.note) ? anchorIn(base, n.at) : undefined;
+    const old = anchor === undefined ? undefined : before.lineOf(anchor);
+    return old === undefined ? asked.editAt(n.at) : asked.named.get(old);
+  };
+  const by = (edit: number | undefined): { readonly edit?: number } => (edit === undefined ? {} : { edit });
   /** Its words with the names the lines have in the file given back. */
   const named = (words: string): string =>
     sentence(words.replace(ANCHOR, (whole, a: string) => `{${lineNow(a as AnchorId)?.line ?? whole.slice(1, -1)}}`));
   return [
-    ...report.notes.flatMap((n): Note[] => {
+    ...report.notes.flatMap((n): Told[] => {
       const said = saidOf(n);
-      return said === null ? [] : [{ code: n.note, line: lineOf(n), said: named(said) }];
+      return said === null ? [] : [{ code: n.note, line: lineOf(n), said: named(said), ...by(editOf(n)) }];
     }),
     ...(report.looks ?? []).flatMap((n): Note[] => {
       if (LOOKS_UNSAID.has(n.note)) return [];

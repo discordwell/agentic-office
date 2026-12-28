@@ -1,18 +1,19 @@
 // The tracked changes a save wrote, each on the line that shows the paragraph or row it stands in. One that struck a
-// whole paragraph or row is on no line of the new file, which shows them no more: it goes to the line that is gone.
+// whole paragraph or row is on no line of the new file, which shows them no more: it goes to the line that is gone. Words
+// written over in a change that the same author has pending are that change's still, and a struck note's mark is its line's.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { attr, REVISION_ELEMENTS, textContent, viewOf, type Named } from "@agentic-office/service/core";
 import type { StoryScope } from "@agentic-office/types";
 import type { Laid, Layout } from "./layout.ts";
 
-const idAt = (n: Named, i: number): string =>
+export const idAt = (n: Named, i: number): string =>
   REVISION_ELEMENTS.has(n.name[i] ?? "") ? (attr(n, i, "w", "id") ?? "") : "";
 
-function storiesOf(doc: OpenDocument): Map<StoryScope, Named> {
+export function storiesOf(doc: OpenDocument): Map<StoryScope, Named> {
   return new Map(viewOf(doc).wdoc.stories.map((s) => [s.scope, s.named] as const));
 }
 
-function idsIn(n: Named): string[] {
+export function idsIn(n: Named): string[] {
   return n.name.flatMap((_, i) => idAt(n, i) || []);
 }
 
@@ -31,7 +32,7 @@ function wordsIn(n: Named, el: number, by: ReadonlySet<string> | null): string {
 const STRIKES = new Set(["w:del", "w:moveFrom"]);
 
 /** The elements round one, the nearest first. */
-function up(n: Named, i: number): number[] {
+export function up(n: Named, i: number): number[] {
   const out: number[] = [];
   for (let at = n.t.parent[i] ?? -1; at >= 0; at = n.t.parent[at] ?? -1) out.push(at);
   return out;
@@ -53,13 +54,15 @@ const ofMark = (n: Named, i: number): boolean => {
 
 /**
  * The w:id of each revision the save wrote, by the line of the new file it is on, or by the line of the old one that it
- * took out. `was`: the line of the old file each line of the new one was; `gone`: the old file's lines that are no more.
+ * took out. `was`: the line of the old file each line of the new one was; `gone`: the old file's lines that are no more;
+ * `tracked`: the edits are tracked, so words written over in a change that was pending are that change's.
  */
 export function newRevisions(
   before: Layout,
   after: Layout,
   was: ReadonlyMap<Laid, Laid>,
   gone: readonly Laid[],
+  tracked: boolean,
 ): Map<Laid, number[]> {
   const out = new Map<Laid, number[]>();
   const put = (line: Laid, ids: readonly string[]): void => {
@@ -71,7 +74,9 @@ export function newRevisions(
     const mine = new Set(idsIn(n).filter((id) => !had.has(id)));
     if (mine.size === 0) continue;
     const lines = after.lines.filter((l) => l.scope === scope);
-    const shown = new Map(lines.map((l) => [l.el, l] as const));
+    // An object that floats has a line beside that of the paragraph it stands in, whose words the revisions are of.
+    const floats = lines.filter((l) => l.kind === "opaque");
+    const shown = new Map([...floats, ...lines.filter((l) => l.kind !== "opaque")].map((l) => [l.el, l] as const));
     const struck = new Map<number, Struck>();
     const marks: { readonly line: Laid; readonly id: string; readonly name: string }[] = [];
     n.name.forEach((name, i) => {
@@ -104,17 +109,100 @@ export function newRevisions(
     }
     const from = old.get(scope);
     const left = gone.filter((l) => l.scope === scope && l.el >= 0);
+    /** Whether a line of the old file shows an object, as a control with paragraphs of its own, that holds this one. */
+    const holds = (l: Laid, s: Struck): boolean =>
+      from !== undefined &&
+      from.name.some((name, i) => i > l.el && i < (from.t.pair[l.el] ?? l.el) && name === s.name && wordsIn(from, i, null) === s.words);
     for (const s of struck.values()) {
       const at = left.findIndex((l) => from?.name[l.el] === s.name && wordsIn(from, l.el, null) === s.words);
-      const [line] = at < 0 ? [s.round] : left.splice(at, 1);
+      const [line] = at < 0 ? [s.round ?? left.find((l) => holds(l, s))] : left.splice(at, 1);
       if (line !== null && line !== undefined) put(line, s.ids);
     }
   }
-  return whole(out, after);
+  if (!tracked) return whole(out, after);
+  const stories = storiesOf(after.doc);
+  for (const [now, then] of was) {
+    const [n, b] = [stories.get(now.scope), old.get(then.scope)];
+    if (out.has(now) || now.text === then.text || n === undefined || b === undefined || now.el < 0 || then.el < 0) continue;
+    const ids = writtenOver(b, then.el, n, now.el);
+    if (ids.length > 0) put(now, ids);
+  }
+  const all = whole(out, after);
+  ofTables(all, after.lines.filter((l) => !was.has(l)), stories);
+  ofTables(all, gone, old);
+  for (const l of gone) {
+    const [note, n] = [NOTE_MARKS.get(l.scope), old.get(l.scope)];
+    if (note === undefined || n === undefined || all.has(l)) continue;
+    const el = [l.el, ...up(n, l.el)].find((at) => n.name[at] === note.note) ?? -1;
+    const ids = [...stories.values()].flatMap((x) => struckMark(x, note.mark, attr(n, el, "w", "id") ?? "").filter((id) => !had.has(id)));
+    if (ids.length > 0) all.set(l, [...new Set(ids.map(Number))]);
+  }
+  return all;
 }
 
-/** `by` with the revisions that one decision decides on one line: the first of them's. */
-function whole(by: ReadonlyMap<Laid, readonly number[]>, { lines }: Layout): Map<Laid, number[]> {
+/** A table's own line, where the whole table is new or gone, has the revisions of its rows. */
+function ofTables(all: Map<Laid, number[]>, lines: readonly Laid[], stories: ReadonlyMap<StoryScope, Named>): void {
+  for (const t of lines) {
+    const last = stories.get(t.scope)?.t.pair[t.el] ?? t.el;
+    if (t.kind !== "table" || all.has(t)) continue;
+    const ids = lines.flatMap((l) => (l.scope === t.scope && l.el > t.el && l.el < last ? (all.get(l) ?? []) : []));
+    if (ids.length > 0) all.set(t, [...new Set(ids)].sort((a, b) => a - b));
+  }
+}
+
+/** Whether a line's markup is as it was. A table's own line has what stands before its rows. */
+export function sameMarkup(before: Layout, was: Laid, after: Layout, now: Laid): boolean {
+  const markup = (doc: OpenDocument, l: Laid): string | null => {
+    const n = storiesOf(doc).get(l.scope);
+    if (n === undefined || l.el < 0) return null;
+    const last = n.t.pair[l.el] ?? l.el;
+    const row = l.kind === "table" ? n.name.findIndex((name, i) => i > l.el && i < last && name === "w:tr") : -1;
+    return n.t.source.slice(n.t.start[l.el], n.t.start[row < 0 ? last : row]);
+  };
+  const old = markup(before.doc, was);
+  return old !== null && old === markup(after.doc, now);
+}
+
+const NOTE_MARKS: ReadonlyMap<StoryScope, { readonly note: string; readonly mark: string }> = new Map([
+  ["fn", { note: "w:footnote", mark: "w:footnoteReference" }],
+  ["en", { note: "w:endnote", mark: "w:endnoteReference" }],
+]);
+
+/** The w:ids of the revisions that strike the mark of the note `id`. */
+const struckMark = (n: Named, mark: string, id: string): string[] =>
+  n.name.flatMap((name, i) =>
+    name !== mark || attr(n, i, "w", "id") !== id ? [] : up(n, i).flatMap((at) => (STRIKES.has(n.name[at] ?? "") ? idAt(n, at) || [] : [])),
+  );
+
+/** The revisions in element `now` that the old file had there with other words, each with those beside it of its author. */
+function writtenOver(b: Named, then: number, n: Named, now: number): string[] {
+  const inside = (x: Named, el: number): Map<string, number> =>
+    new Map(x.name.flatMap((_, i) => (i > el && i < (x.t.pair[el] ?? el) && idAt(x, i) !== "" ? [[idAt(x, i), i] as const] : [])));
+  const [older, newer] = [inside(b, then), inside(n, now)];
+  const words = (x: Named, el: number): string => wordsIn(x, el, null);
+  const out = new Set<string>();
+  for (const [id, i] of newer) {
+    const o = older.get(id);
+    if (o === undefined || words(b, o) === words(n, i)) continue;
+    const by = attr(n, i, "w", "author");
+    const p = up(n, i).find((at) => n.name[at] === "w:p") ?? -1;
+    const kin = [...newer].filter(([, x]) => up(n, x).includes(p) && attr(n, x, "w", "author") === by);
+    for (const [x, at] of kin) if (ofMark(n, at) || beside(n, i, at)) out.add(x);
+  }
+  return [...out];
+}
+
+/** Whether two elements of one parent have no words or objects of the text itself between them. */
+function beside(n: Named, a: number, b: number): boolean {
+  if (n.t.parent[a] !== n.t.parent[b]) return false;
+  const [from, to] = a < b ? [a, b] : [b, a];
+  for (let i = (n.t.pair[from] ?? from) + 1; i < to; i++) if (n.t.parent[i] === n.t.parent[a] && n.name[i] === "w:r") return false;
+  return true;
+}
+
+/** `by` with the revisions that one decision decides on one line: the first of them's, and a move's on both its lines. */
+function whole(by: ReadonlyMap<Laid, readonly number[]>, { lines, doc }: Layout): Map<Laid, number[]> {
+  const moved = new Set([...storiesOf(doc).values()].flatMap((n) => n.name.flatMap((name, i) => (MOVES.has(name) ? idAt(n, i) || [] : []))));
   const line = new Map([...by].flatMap(([l, ids]) => ids.map((id) => [id, l] as const)));
   for (const p of lines.flatMap((l) => l.pending)) {
     const ids = p.id.split("+").map(Number).filter((id) => line.has(id));
@@ -123,5 +211,7 @@ function whole(by: ReadonlyMap<Laid, readonly number[]>, { lines }: Layout): Map
   }
   const out = new Map<Laid, number[]>();
   for (const [id, l] of [...line].sort(([a], [b]) => a - b)) out.set(l, [...(out.get(l) ?? []), id]);
+  for (const [l, ids] of by) if (!out.has(l) && ids.some((id) => moved.has(`${id}`))) out.set(l, out.get(line.get(ids[0] ?? -1) ?? l) ?? [...ids]);
   return out;
 }
+const MOVES = new Set(["w:moveFrom", "w:moveTo"]);
