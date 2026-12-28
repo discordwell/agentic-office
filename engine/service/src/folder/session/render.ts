@@ -1,21 +1,16 @@
-// A document's folder, rendered from its draft through the session's public doors: every story through doc.read,
+// A document's folder, rendered from its draft through the session's public doors: every story through doc.stories,
 // whole and with grids, the draft's package from drafts() for what a projection does not say (each style's own marks
 // and look, where each header serves), and its pages through doc.render for pages.md. The folder opens no second
 // door into the session.
 import type {
   DocPolicy,
   DocSession,
-  ProjectedBlock,
-  Projection,
   ProjectionHeader,
-  ReadInput,
-  ReadOutput,
-  Refused,
   ViewContext,
 } from "@agentic-office/contracts";
 import type { FolderBase, FolderFile, FolderSwitches } from "@agentic-office/contracts/folder";
-import type { AnchorId, CallId, FileId, StoryScope } from "@agentic-office/types";
-import { DEFAULT_LIMITS, openPackage, viewOf } from "../../core/index.ts";
+import type { AnchorId, CallId, FileId } from "@agentic-office/types";
+import { DEFAULT_LIMITS, openPackage } from "../../core/index.ts";
 import { isBody } from "../docx/diff/index.ts";
 import { folderSource, renderFolder, type Layout } from "../docx/render/index.ts";
 import { folderFile } from "./file.ts";
@@ -29,9 +24,7 @@ export interface Rendered {
   readonly fresh: readonly string[];
 }
 
-/** doc.read's most blocks a window holds (session/reads.ts). */
-const PAGE = 200;
-/** A person who commits between two pages moves the draft: read the folder again, this many times at most. */
+/** A person who commits between two reads moves the draft: read the folder again, this many times at most. */
 const READS = 3;
 
 const notRead = (): never => {
@@ -54,37 +47,6 @@ const POLICY_NOT_READ: DocPolicy = {
     return notRead();
   },
 };
-
-const refused = (x: ReadOutput | Refused): x is Refused => "outcome" in x;
-
-/** One story read whole: each window from the footer's next call, joined as one projection. */
-async function story(
-  doc: DocSession,
-  file: FileId,
-  scope: StoryScope,
-  call: () => CallId,
-): Promise<Projection> {
-  const pages: Projection[] = [];
-  let next: ReadInput = { scope, limit: PAGE, grid: true };
-  for (;;) {
-    const out = await doc.read({ ...next, doc: file, limit: PAGE, grid: true }, call());
-    if (refused(out)) throw new Error(`the folder could not read ${file}: ${out.reason.code}`);
-    pages.push(out.projection);
-    if (out.projection.footer.complete) break;
-    next = out.projection.footer.next;
-  }
-  const first = pages[0];
-  const last = pages.at(-1);
-  if (first === undefined || last === undefined) throw new Error("a read returned no window");
-  const blocks: ProjectedBlock[] = pages.flatMap((p) => p.blocks);
-  const footer = {
-    complete: true as const,
-    first: first.footer.first,
-    last: last.footer.last,
-    total: last.footer.total,
-  };
-  return { header: last.header, blocks, footer, grid: true };
-}
 
 /** The turn's body files, and the file each block of the folder's base is in. */
 function layoutOf(base: FolderBase): Layout {
@@ -116,19 +78,17 @@ async function readOnce(
   turn: FolderBase | null,
   laidOut: Layout | null,
 ): Promise<Rendered | null> {
-  const body = await story(doc, file, "body", call);
+  const stories = await doc.stories(file);
   const draft = doc.drafts().find((d) => d.file === file);
   if (draft === undefined) throw new Error(`a read of ${file} opened no draft`);
   const opened = openPackage(draft.save(), DEFAULT_LIMITS);
   if (!opened.ok) throw new Error(`the draft of ${file} does not open: ${opened.refusal.detail}`);
-  const stories: Projection[] = [];
-  for (const s of viewOf(opened.doc).stories)
-    stories.push(s.scope === "body" ? body : await story(doc, file, s.scope, call));
   if (stories.some((p) => p.header.draft !== draft.draft)) return null;
   const had = turn?.files.some((f) => f.path === "pages.md") ?? false;
   const pages = sw.pages === true ? await drawnPages(doc, file, call(), had) : null;
   if (pages !== null && pages.draft !== null && pages.draft !== draft.draft) return null;
-  const header = stories[0]?.header ?? body.header;
+  const header = stories[0]?.header;
+  if (header === undefined) throw new Error(`the draft of ${file} has no story`);
   const view: ViewContext = {
     file: header.file,
     name: header.doc,

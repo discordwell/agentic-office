@@ -17,7 +17,7 @@ import { readDeck } from "@agentic-office/service/core/pml";
 import { pathsOf } from "@agentic-office/host/state";
 import { ANCHOR, around, formsOf, hits } from "../find-words.ts";
 import type { Said } from "../verbs.ts";
-import { folderNow, readBase } from "./folder.ts";
+import { folderNow, readBase } from "./on-disk.ts";
 
 const ENTITY: Readonly<Record<string, string>> = {
   amp: "&",

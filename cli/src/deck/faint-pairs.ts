@@ -2,11 +2,11 @@
 // look they are that look, and no fault a save made. And the slides where some pieces are dimmed beside one like them.
 import { contrast } from "@agentic-office/service/core/checks";
 import type { ColorContext, DeckModel } from "@agentic-office/service/core/pml";
-import { groundsOf, type BehindCtx } from "./behind.ts";
-import { slideFit } from "./drawn.ts";
-import { cellsIn } from "./faint-cells.ts";
-import { chartFaints } from "./faint-charts.ts";
-import { inksOf, LEAST, litBeside, type Worded } from "./faint.ts";
+import { groundsOf, type BehindCtx } from "@agentic-office/deck/behind";
+import { slideFit } from "@agentic-office/deck/drawn";
+import { cellsIn } from "@agentic-office/deck/faint-cells";
+import { chartFaints } from "@agentic-office/deck/faint-charts";
+import { inksOf, LEAST, litBeside, type Worded } from "@agentic-office/deck/faint";
 
 export interface FaintShown {
   /** Each as `C9A24B on F4EEE6`, of the slides of the deck and their tables. */

@@ -8,7 +8,7 @@ import { hasText, plainText } from "@agentic-office/service/core/pieces";
 import { coreProps, readDeck, type PieceModel, type TextBody } from "@agentic-office/service/core/pml";
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { Schema } from "@agentic-office/tools";
-import { wordsOf } from "./master-words.ts";
+import { wordsOf } from "@agentic-office/deck/master-words";
 
 /** A picture or a chart on a slide. */
 export interface Image {

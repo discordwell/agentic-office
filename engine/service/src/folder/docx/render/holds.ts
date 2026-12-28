@@ -3,9 +3,15 @@
 import type { PendingChange, ProjectedBlock, TextBlock } from "@agentic-office/contracts";
 import { boxState, equationForm, isEquation, isForm } from "@agentic-office/contracts/marks";
 import { plural, type AuthorChanges } from "@agentic-office/contracts/view";
+import { keptWith } from "../../../core/kept.ts";
 import { ownChanges } from "./changes.ts";
 
-const tokensOf = (b: ProjectedBlock): TextBlock["inline"] => ("text" in b ? b.inline : []);
+type Tokens = TextBlock["inline"];
+const atomsIn = keptWith<Tokens>();
+const NONE: Tokens = [];
+/** A block's atoms, among its words and not in a link's. */
+const tokensOf = (b: ProjectedBlock): Tokens =>
+  "text" in b ? atomsIn(b.inline, [], () => (b.inline.some((t) => t.t === "atom") ? b.inline.filter((t) => t.t === "atom") : NONE)) : NONE;
 export const atoms = (blocks: readonly ProjectedBlock[], kind: string): number =>
   blocks.reduce(
     (n, b) => n + tokensOf(b).filter((t) => t.t === "atom" && t.atom === kind).length,

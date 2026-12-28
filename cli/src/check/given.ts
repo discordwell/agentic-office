@@ -7,7 +7,7 @@ import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-off
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
-import { modelOf } from "../xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { givenHere, givenLike, notesHere } from "./copy-of.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 

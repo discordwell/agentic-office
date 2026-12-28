@@ -2,6 +2,7 @@
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderBase, FolderFile, FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
+import { keptWith } from "../../../core/kept.ts";
 import { readFolderFile } from "./read.ts";
 import { cellDefaults, markerDefaults } from "../render/body.ts";
 
@@ -63,7 +64,10 @@ function refersToBookmarks(blocks: readonly ProjectedBlock[]): boolean {
   );
 }
 
-export function baseView(base: FolderBase): BaseView {
+export const baseView = (base: FolderBase): BaseView => viewBy(base, [], () => viewOfBase(base));
+const viewBy = keptWith<BaseView>();
+
+function viewOfBase(base: FolderBase): BaseView {
   const entries = new Map<AnchorId, BaseEntry>();
   const groups = new Map<string, BaseEntry[]>();
   const attach = new Map<string, AttachEntry[]>();

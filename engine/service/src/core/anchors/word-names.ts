@@ -4,10 +4,12 @@
 // named alike as a heading or a list item, and a story by its kind, since programs number its part anew.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { AnchorEntry, AnchorMap, BlockPath } from "@agentic-office/types";
-import { pathKey, type DocView, type StoryView, type ViewBlock, type ViewSource } from "../projection/model.ts";
+import { keptWith } from "../kept.ts";
+import type { DocView, StoryView, ViewBlock, ViewSource } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import { attr, child, wVal, type Named, type WBlock, type WCell, type WRow } from "../wml/index.ts";
-import { namedByWords, NamedMap, storedNames, type UnitName } from "./named.ts";
+import { entriesAt } from "./bind.ts";
+import { namedByWords, NamedMap, placedBy, storedNames, type UnitName } from "./named.ts";
 
 /** Ids below this are counted up from 1, as Google Docs writes them: places that move, and no paragraph's own. */
 const COUNTED = 0x10000;
@@ -96,6 +98,8 @@ const KIND: Readonly<Record<ViewSource["k"], string>> = {
   sect: "section",
 };
 
+const unitOf = keptWith<UnitName>();
+
 function storyNames(story: StoryView, n: Named): UnitName[] {
   const part = story.scope.replace(/\d+$/u, "");
   const within = wordsWithin(story);
@@ -110,7 +114,8 @@ function storyNames(story: StoryView, n: Named): UnitName[] {
     const own = ownId(n, b.source);
     const id = own === "" ? "" : `${own}${about}`;
     if (b.body.k !== "cell") {
-      const name = namedByWords(kind, words, before.of(b.path), id);
+      const place = placedBy(words, () => before.of(b.path));
+      const name = unitOf(b.body, [kind, words, place, id], () => namedByWords(kind, words, place, id));
       before.read(b.path, b.body.k === "table" ? (within.get(keyOf([...b.path, 0])) ?? "") : words);
       return name;
     }
@@ -154,12 +159,10 @@ export function wordAnchors(doc: OpenDocument, last?: AnchorMap): AnchorMap {
 export function withWordNames(doc: OpenDocument, map: AnchorMap): AnchorMap {
   const view = viewOf(doc);
   const names = wordNames(view);
-  const byPath = new Map(
-    view.stories.flatMap((s) => s.blocks).map((b, i) => [pathKey(b.scope, b.path), names[i]] as const),
-  );
+  const named = new Map(entriesAt(map.entries, view.stories.flatMap((s) => s.blocks)).flatMap((e, i) => (e === undefined ? [] : [[e, names[i]] as const])));
   const entries = map.entries.map((e): AnchorEntry => {
-    const name = byPath.get(pathKey(e.scope, e.path));
-    return name === undefined ? e : { ...e, name };
+    const name = named.get(e);
+    return name === undefined || name === e.name ? e : { ...e, name };
   });
   return { entries, retired: map.retired };
 }

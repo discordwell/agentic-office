@@ -1,7 +1,7 @@
 // @agentic-office/calls, agentic-office/calls in the library: a file read and changed by a program, bytes in and
 // data out. Nothing is written to disk, printed or started. Calls share the files opened last, which no answer shows.
 export { plain } from "@agentic-office/contracts/marks";
-export { change, read } from "./by-format.ts";
+export { change, compare, join, origin, read } from "./by-format.ts";
 export { forget } from "./open.ts";
 export { check } from "./check/index.ts";
 export { make } from "./make/index.ts";

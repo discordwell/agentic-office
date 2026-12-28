@@ -5,10 +5,10 @@
 import type { DeckRead, Finding } from "@agentic-office/service/ao/check";
 import type { PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import type { Box } from "@agentic-office/types";
-import { shareOf } from "../deck/behind.ts";
-import { slideFit, type SlideFit } from "../deck/drawn.ts";
-import { inksOf, pixelsIn } from "../deck/image-parts.ts";
-import { drawingsBehind } from "../deck/over.ts";
+import { shareOf } from "@agentic-office/deck/behind";
+import { slideFit, type SlideFit } from "@agentic-office/deck/drawn";
+import { inksOf, pixelsIn } from "@agentic-office/deck/image-parts";
+import { drawingsBehind } from "@agentic-office/deck/over";
 import type { DeckLook } from "./parts.ts";
 import { slidesOf, type Spot } from "./said-once.ts";
 

@@ -8,9 +8,8 @@ import { join } from "node:path";
 import { ESCAPABLE } from "@agentic-office/contracts/marks";
 import { folderText } from "@agentic-office/host/page-marks";
 import { writeAtomic, type Paths } from "@agentic-office/host/state";
-import { marksIn, signsRead, signsSaid, type SignForm } from "./html-signs.ts";
+import { linesSaid, marksIn, type SignForm, signsRead, signsSaid } from "@agentic-office/service/ao";
 import { isBody } from "./layout.ts";
-import { linesSaid } from "./typed-rows.ts";
 
 const NOTES = "notes.md";
 const FORM: SignForm = { lineBreak: "↵", noBreak: "⍽", words: (c) => (ESCAPABLE.has(c) ? `\\${c}` : c), marked: marksIn };

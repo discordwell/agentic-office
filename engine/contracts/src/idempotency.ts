@@ -65,9 +65,10 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
   revert_ops: (op) => [op.op, [...op.ops]],
   review_revisions: reviewed,
   add_comment: (op) => [...span(op), op.text],
-  reply_comment: (op) => [op.op, op.anchor, op.comment, op.occurrence ?? null, op.text],
-  resolve_comment: (op) => [op.op, op.anchor, op.comment, op.occurrence ?? null],
-  delete_comment: (op) => [op.op, op.anchor, op.comment, op.occurrence ?? null],
+  reply_comment: (op) => [op.op, op.anchor, op.comment, op.occurrence ?? null, op.text, op.key ?? null],
+  resolve_comment: (op) => [op.op, op.anchor, op.comment, op.occurrence ?? null, op.key ?? null, op.reopen ?? false],
+  delete_comment: (op) => [op.op, op.anchor, op.comment, op.occurrence ?? null, op.key ?? null],
+  reword_comment: (op) => [op.op, op.anchor, op.key, op.text],
   set_style: (op) => [op.op, op.anchor, op.style, op.clear ?? false],
   set_list: (op) => [
     op.op,
@@ -154,6 +155,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     op.blocks?.map(block) ?? null,
   ],
   fill_place: (op) => [op.op, op.anchor, op.place, op.text],
+  set_field: (op) => [op.op, op.anchor, op.field, op.nth ?? 1, op.value, op.day ?? null],
   insert_note: (op) => [...span(op), op.kind, op.blocks.map(block)],
   set_link: (op) => [
     ...span(op),

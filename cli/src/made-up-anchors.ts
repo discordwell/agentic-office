@@ -3,7 +3,7 @@
 // document has is none: its line is read as written with none, a new one, or, where it says just what a line that is on
 // no line now said, that one. Words that a template has in braces, "{tenant} pays", are no anchor, and stay for the
 // parser to refuse. The receipt says how the lines were read.
-import { isNear } from "./deck/near-anchors.ts";
+import { isNear } from "@agentic-office/deck/near-anchors";
 import { isBody } from "./layout.ts";
 
 type Files = ReadonlyMap<string, string>;

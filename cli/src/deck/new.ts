@@ -12,7 +12,7 @@ import { makeLine, oldFile } from "../old-forms.ts";
 import { above } from "../open-print.ts";
 import { shutBy, shutFile } from "../shut-file.ts";
 import type { Asked, Said } from "../verbs.ts";
-import { colorsOf } from "./departs.ts";
+import { colorsOf } from "@agentic-office/deck/departs";
 import { likePath } from "./engine.ts";
 import { faintPairs, type FaintShown } from "./faint-pairs.ts";
 import { alsoFaint } from "./faults.ts";

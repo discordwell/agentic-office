@@ -2,8 +2,8 @@
 // one colour for both, or two that are nearly one, leaves the picture with holes: the receipt says so at theme.md's
 // line, with the colour to write.
 import { LOOK_KEY, onePair } from "@agentic-office/service/ao/deck";
-import type { SlideSaid } from "./bands.ts";
-import type { DeckBase, Layout } from "./folder.ts";
+import type { SlideSaid } from "@agentic-office/deck/bands";
+import type { DeckBase, Layout } from "@agentic-office/deck/folder";
 
 const slotOf = (line: string, slot: string): string => new RegExp(` ${slot} ([0-9A-F]{6})`, "u").exec(line)?.[1] ?? "";
 

@@ -11,6 +11,8 @@ import {
   fieldName,
   keptContents,
   linkCodeTarget,
+  placesAmong,
+  placesOf,
   textContent,
   TOKEN,
   wVal,
@@ -42,9 +44,8 @@ function liveBookmarks(wdoc: WDoc): Set<string> {
   const out = new Set<string>();
   for (const s of wdoc.stories) {
     const n = s.named;
-    for (let i = 0; i < n.t.count; i++)
-      if (n.name[i] === "w:bookmarkStart" && !markDeleted(n, paraOf(n, i)))
-        out.add(attr(n, i, "w", "name") ?? "");
+    for (const i of placesOf(n, "w:bookmarkStart"))
+      if (!markDeleted(n, paraOf(n, i))) out.add(attr(n, i, "w", "name") ?? "");
   }
   return out;
 }
@@ -100,8 +101,7 @@ function fieldsOf(n: Named): Open[] {
     else if (type === "separate" && top !== undefined) top.result = true;
     else if (type === "end" && top !== undefined) closed(stack.pop() ?? top);
   };
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
+  for (const i of placesAmong(n, ["w:fldChar", "w:instrText", "w:fldSimple", "w:hyperlink"])) {
     const name = n.name[i];
     const top = stack.at(-1);
     if (name === "w:fldChar") marker(i);

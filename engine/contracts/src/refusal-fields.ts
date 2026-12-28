@@ -83,6 +83,7 @@ export type NoChangeWhy =
   | "nothing_to_revert"
   | "nothing_to_review"
   | "already_resolved"
+  | "already_open"
   | "already_formatted"
   | "already_filled"
   | "already_empty";
@@ -203,6 +204,7 @@ export const NoChangeWhySchema: Schema<NoChangeWhy> = z.enum([
   "nothing_to_revert",
   "nothing_to_review",
   "already_resolved",
+  "already_open",
   "already_formatted",
   "already_filled",
   "already_empty",

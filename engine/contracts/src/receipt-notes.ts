@@ -154,6 +154,8 @@ export type ReceiptNote =
   | { readonly note: "pages_unchecked"; readonly held: number; readonly unnumbered: number }
   /** The next item of an inserted list item's list, at its level, whose number the insert changed. */
   | { readonly note: "item_renumbered"; readonly anchor: AnchorId; readonly label: string }
+  /** A field's value went into the data it is tied to, `name`, and into the fields of these blocks, tied to the same. */
+  | { readonly note: "tied_followed"; readonly name: string; readonly anchors: readonly AnchorId[] }
   /** A delete emptied the last paragraph of its container, which keeps one paragraph. */
   | { readonly note: "paragraph_emptied"; readonly anchor: AnchorId }
   /**
@@ -427,6 +429,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     held: z.number().int().min(0),
     unnumbered: z.number().int().min(0),
   }),
+  z.strictObject({ note: z.literal("tied_followed"), name: z.string(), anchors: z.array(AnchorIdSchema) }),
   z.strictObject({ note: z.literal("paragraph_emptied"), anchor: AnchorIdSchema }),
   z.strictObject({
     note: z.literal("thread_moved"),

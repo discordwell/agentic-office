@@ -4,8 +4,8 @@
 import { bodyWays, sizedRuns } from "@agentic-office/service/core/pieces";
 import { packMetrics } from "@agentic-office/service/core/fit";
 import type { Emu } from "@agentic-office/types";
-import type { DrawnDeck } from "../deck/drawn.ts";
-import { drawingsBehind, inOwnPlace } from "../deck/over.ts";
+import type { DrawnDeck } from "@agentic-office/deck/drawn";
+import { drawingsBehind, inOwnPlace } from "@agentic-office/deck/over";
 import type { StillFault } from "../still-faults.ts";
 import type { Slide } from "./drawn-slide.ts";
 

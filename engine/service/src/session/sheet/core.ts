@@ -86,8 +86,9 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
     file === null ? CONTROL_SHEET_ARM : deps.policy.sheetArm(file);
   const opsContext = (view: SheetView, call: SheetCall, firstOp: OpId, draft: number) => {
     const arm = armOf(view.file);
+    const onlyAsked = deps.policy.onlyAskedLayout === true;
     const fresh = (key: SheetKey): boolean =>
-      takesDefault(view.base.model.sheets.find((s) => s.key === key));
+      !onlyAsked && takesDefault(view.base.model.sheets.find((s) => s.key === key));
     return {
       base: call.batch.base,
       draft: draft as never,
@@ -103,6 +104,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       printDefault: (key: SheetKey) => !view.state.turn.printAsked.has(key) && fresh(key),
       fresh,
       widenText: deps.policy.widenCutText !== false,
+      keepWidths: onlyAsked,
       wholeSave: deps.policy.wholeSave === true,
     };
   };

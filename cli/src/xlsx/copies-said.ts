@@ -6,7 +6,7 @@ import { figuresOf, rangesOf } from "@agentic-office/service/core/sheet-ops";
 import type { CellModel, SheetModel } from "@agentic-office/service/core/sml";
 import { isCopy, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { formatA1 } from "@agentic-office/types";
-import type { WorkbookLayout } from "./layout.ts";
+import type { WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 const MONTHS = "January February March April May June July August September October November December".split(" ");
 const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");

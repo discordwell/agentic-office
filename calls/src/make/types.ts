@@ -46,7 +46,7 @@ export interface WordPart {
 }
 
 /** A Word file of others, one after the other. */
-export interface WordJoined extends AskBase {
+export interface WordOfParts extends AskBase {
   readonly as: "word";
   readonly parts: readonly WordPart[];
   /** The Word file whose styles, fonts and colours all of them take. Left out, each looks as it did. */
@@ -141,7 +141,7 @@ export interface FromOld {
   readonly convert: Converter;
 }
 
-export type MakeAsk = WordFilled | WordJoined | WordNew | CleanCopy | PdfBundle | BookNew | DeckNew | FromOld;
+export type MakeAsk = WordFilled | WordOfParts | WordNew | CleanCopy | PdfBundle | BookNew | DeckNew | FromOld;
 
 export interface MadeBase {
   readonly ok: true;
@@ -205,3 +205,16 @@ export interface MadeFromOld extends MadeBase {
 }
 
 export type Made = MadeFilled | MadeJoined | MadeCopy | MadePdf | MadeFromOld | MadeBase;
+<<<<<<< HEAD
+=======
+
+/** In a refusal `edit` is the place, from 0, of what stands in the way: in `parts`, `papers`, `sheets` or the names of `values`. */
+export interface Make {
+  (ask: WordFilled): Promise<MadeFilled | Refused>;
+  (ask: WordOfParts): Promise<MadeJoined | Refused>;
+  (ask: CleanCopy): Promise<MadeCopy | Refused>;
+  (ask: PdfBundle): Promise<MadePdf | Refused>;
+  (ask: FromOld): Promise<MadeFromOld | Refused>;
+  (ask: WordNew | BookNew | DeckNew): Promise<MadeBase | Refused>;
+}
+>>>>>>> next

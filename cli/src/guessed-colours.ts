@@ -6,7 +6,7 @@ import type { Paths } from "@agentic-office/host/state";
 import { DEFAULT_LIMITS, openPackage, packageParts, relationshipsOf } from "@agentic-office/service/core";
 import { readDeck } from "@agentic-office/service/core/pml";
 import { printedPart, printWords } from "@agentic-office/service/render";
-import { and } from "./and.ts";
+import { and } from "@agentic-office/service/ao";
 import { firstNamed } from "./said-once.ts";
 
 const GUESS = "the colours drawn here are LibreOffice's guess, and another program can show others";

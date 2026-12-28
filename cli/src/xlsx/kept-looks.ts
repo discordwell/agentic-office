@@ -3,13 +3,8 @@
 // its cells that the agent's file holds no more, else at the end of its sheet's lines, as does one of two lines for the
 // same cells whose other line the save wrote. The `widths` line does not, as the save may have widened a column it
 // names, and nor does a line of a sheet whose rows or columns the save moved, which may name other cells now.
+import { aboutOf } from "@agentic-office/service/folder/xlsx";
 import { sheetAbove } from "./kept-charts.ts";
-
-/** The cells a line is about, with its rule's kind: `A5:B5`, `validation C2:C9`. */
-export const aboutOf = (line: string): string => {
-  const rule = /^(?:conditional|validation) .*?(?=: )/iu.exec(line)?.[0];
-  return (rule ?? /^(\S+?):?(?=\s)/u.exec(line)?.[1] ?? "").toUpperCase();
-};
 
 /**
  * format.md laid out anew (`fresh`) with the lines `keep` names (1-based) of the agent's file `now` put back. `named`

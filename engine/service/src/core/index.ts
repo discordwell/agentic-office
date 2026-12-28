@@ -13,9 +13,11 @@ export * from "./guard/index.ts";
 export * from "./replay/index.ts";
 export * from "./rebase/index.ts";
 export * from "./compare/index.ts";
+export * from "./onto/index.ts";
 export * from "./bring/index.ts";
 export * from "./checks/index.ts";
 export * from "./card/index.ts";
+export { struckRanges, underComments } from "./comments/index.ts";
 export { titleOfSlide, titleText } from "./deck-refs/app-props.ts";
 export {
   contentsBehind,
@@ -28,7 +30,9 @@ export {
 } from "./contents/entries.ts";
 export { contentsHeld } from "./contents/held.ts";
 export { docxStarter } from "./starters/docx.ts";
-export { dateNames, type DateNames } from "./constructs/date.ts";
+export { dateNames, dateOf, type DateNames } from "./constructs/date.ts";
+export { tieOf } from "./fields/data.ts";
+export { formFields, heldFor, nthOf, numberOf, numberShown, type FieldKind, type FormField, type Shut } from "./fields/index.ts";
 export { LANGUAGES, languageOfProse, languageOfWords, leansTo, SMALL_WORDS, smallWordHits } from "./starters/language.ts";
 export { otherScript, paperOfLanguage } from "./starters/paper.ts";
 export { pptxStarter } from "./starters/pptx.ts";

@@ -6,7 +6,8 @@
 // and block controls and the text boxes in them, in every story but the comments and those the document locks.
 import type { OpenDocument, Remarked } from "@agentic-office/contracts";
 import { ownStamp, type TurnStamp } from "@agentic-office/types";
-import type { DocView, StoryView } from "../projection/model.ts";
+import { keptWith } from "../kept.ts";
+import type { DocView, StoryView, ViewBody } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import {
   carried,
@@ -23,7 +24,7 @@ import {
   type LanguageSlot,
   type Unmark,
 } from "../styles/language.ts";
-import { attr, child, otherForm, type Named } from "../wml/names.ts";
+import { attr, child, children, otherForm, placesOf, type Named } from "../wml/names.ts";
 import { namedPart } from "../wml/stories.ts";
 import { TOKEN } from "../xml/index.ts";
 
@@ -36,19 +37,21 @@ export interface MarkedLanguage {
   readonly runs: number;
 }
 
+const textsOf = (body: ViewBody): readonly string[] =>
+  body.k === "text" ? [body.text] : body.k === "opaque" ? [...(body.held ?? []).map((h) => h.text), ...(body.words ?? [])] : [];
+const slotsOf = keptWith<readonly LanguageSlot[]>();
+const slotsIn = keptWith<readonly LanguageSlot[]>();
+
 /** The slots the document's text uses: Latin always, the East Asian and the complex-script one where it holds such. */
-export function slotsInUse(view: DocView): LanguageSlot[] {
-  const texts = view.stories.flatMap((s) =>
-    s.blocks.flatMap((b) =>
-      b.body.k === "text"
-        ? [b.body.text]
-        : b.body.k === "opaque"
-          ? [...(b.body.held ?? []).map((h) => h.text), ...(b.body.words ?? [])]
-          : [],
-    ),
-  );
-  return LANGUAGE_SLOTS.filter((s) => s === "val" || texts.some((t) => SLOT_TEXT[s].test(t)));
-}
+export const slotsInUse = (view: DocView): readonly LanguageSlot[] =>
+  slotsIn(view, [], () => {
+    const used = new Set<LanguageSlot>(["val"]);
+    for (const s of view.stories)
+      for (const { body } of s.blocks)
+        if (body.k === "text" || body.k === "opaque")
+          for (const slot of slotsOf(body, [], () => LANGUAGE_SLOTS.filter((x) => x !== "val" && textsOf(body).some((t) => SLOT_TEXT[x].test(t))))) used.add(slot);
+    return LANGUAGE_SLOTS.filter((s) => used.has(s));
+  });
 
 /**
  * A run, or a paragraph's mark, whose own w:lang a change of language rewrites: its story and block by index in the
@@ -109,23 +112,27 @@ export const markProps = (n: Named, el: number): number => {
 
 /**
  * Each element named `name` of the stories a change of the whole document rewrites, all but the comments and those the
- * document locks, in which `held` finds what the change reads; -1 for none.
+ * document locks, in which `held` finds what the change reads; -1 for none. `among`: those it can find it in, in their
+ * order.
  */
 export function rewrittenIn(
   view: DocView,
   name: "w:r" | "w:p",
   held: (n: Named, el: number) => number,
+  among: (n: Named) => readonly number[] = (n) => placesOf(n, name),
 ): Rewritten[] {
   const out: Rewritten[] = [];
   view.stories.forEach((story, k) => {
     if (story.scope === "cmt" || story.lock !== null) return;
     const n = view.wdoc.stories.find((x) => x.part === story.part)?.named;
     if (n === undefined) return;
+    const els = among(n);
+    if (els.length === 0) return;
     const blocks = blocksOf(story);
-    let twins = -1;
-    for (let el = 0; el < n.t.count; el++) {
-      if (otherForm(n, el)) twins = Math.max(twins, n.t.pair[el] ?? el);
-      if (n.name[el] !== name || n.t.kind[el] !== TOKEN.start) continue;
+    const others = placesOf(n, "mc:AlternateContent").flatMap((a) => children(n, a).filter((c) => otherForm(n, c)));
+    for (const el of els) {
+      if (n.t.kind[el] !== TOKEN.start) continue;
+      const twins = others.reduce((most, c) => (c <= el ? Math.max(most, n.t.pair[c] ?? c) : most), -1);
       const found = held(n, el);
       const block = found < 0 ? undefined : blockAt(n, el, blocks);
       if (block !== undefined) out.push({ story: k, block, n, el, held: found, twin: el < twins });
@@ -134,12 +141,27 @@ export function rewrittenIn(
   return out;
 }
 
+/** The elements `up` over a w:lang that have this name, each once. */
+const roundLangs = (n: Named, name: string, up: number): number[] => {
+  const round = placesOf(n, "w:lang").map((el) => {
+    let at = el;
+    for (let k = 0; k < up; k++) at = n.t.parent[at] ?? -1;
+    return at;
+  });
+  return [...new Set(round)].filter((el) => n.name[el] === name).sort((a, b) => a - b);
+};
+
 /** Each run, or paragraph for its mark, whose properties `rPrOf` hold w:lang. */
 const langsOf = (view: DocView, name: "w:r" | "w:p", rPrOf: typeof runProps): LangRun[] =>
-  rewrittenIn(view, name, (n, el) => {
-    const rPr = rPrOf(n, el);
-    return rPr < 0 ? -1 : child(n, rPr, "w:lang");
-  }).map(({ el, held, ...at }) => ({ ...at, run: el, lang: held }));
+  rewrittenIn(
+    view,
+    name,
+    (n, el) => {
+      const rPr = rPrOf(n, el);
+      return rPr < 0 ? -1 : child(n, rPr, "w:lang");
+    },
+    (n) => roundLangs(n, name, name === "w:r" ? 2 : 3),
+  ).map(({ el, held, ...at }) => ({ ...at, run: el, lang: held }));
 
 /** Each run of the view's stories that a change of language rewrites and that has a w:lang of its own. */
 export const langRuns = (view: DocView): LangRun[] =>

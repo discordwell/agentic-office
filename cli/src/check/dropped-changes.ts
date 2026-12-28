@@ -3,7 +3,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { beforeChanges, cut, deckLines, lostInBooks, lostInMerge, sharedStart, wordLines, wordRead, type BookDraft, type Draft, type Finding, type LostChange } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
-import { modelOf } from "../xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { readOf } from "./deck-shown.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 

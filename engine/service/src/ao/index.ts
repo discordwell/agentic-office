@@ -2,6 +2,7 @@
 // because they read the core's subpaths, which the runtime does not import. This entry holds the receipt and its
 // words, the save's progress, tracked changes, line merges and citation markers. Each format's own files are the
 // ./ao/deck, ./ao/pdf and ./ao/xlsx subpaths.
+export { and } from "./and.ts";
 export { asideTyped } from "./aside-typed.ts";
 export { bringReceipt, takeReceipt, type Brought } from "./bring.ts";
 export { citedIn, withCites, type Cite, type CiteOutcome } from "./cited.ts";
@@ -16,10 +17,13 @@ export {
   type Unchecked,
 } from "./contents.ts";
 export { citesIn, type CiteMarker, type CitesRead, type KeptMarkers } from "./cites.ts";
+export { LOOKS_SAID } from "./chart-looks-said.ts";
 export { drawnLines } from "./drawn.ts";
+export { emptyMarksOut, emptySaid } from "./empty-marks.ts";
 export { wordGiven, wordSections, type WordSection } from "./given.ts";
 export { contentsByHand } from "./contents-by-hand.ts";
 export { handHeadings } from "./hand-heading.ts";
+export { marksIn, signsRead, signsSaid, type SignForm, type SignRead } from "./html-signs.ts";
 export { headerLinesPlaced } from "./header-lines.ts";
 export { staleEquations } from "./stale-equations.ts";
 export {
@@ -73,4 +77,5 @@ export { signedSaid } from "./signed.ts";
 export { fileTracks, holdsRevisions, insertionsOf, protectedSaid, reviewCount, trackingSaid, tracksChanges, type ReviewCount } from "./track.ts";
 export { shownEditing } from "../folder/docx/render/protection.ts";
 export { wordsOutside, wordsShown, type Held } from "./unseen.ts";
+export { linesSaid, rowsSaid, rowsTyped, type Form, type TypedRows } from "./typed-rows.ts";
 export { LEFT_OVER } from "./words.ts";

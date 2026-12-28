@@ -91,8 +91,14 @@ export type ViewBody =
       readonly plain?: readonly number[];
       /** A block content control's paragraphs, in reading order, which a table of contents collects. */
       readonly held?: readonly HeldText[];
+      /** The comments of a paragraph that shows no words, on its first object, and those inside a block content control. */
+      readonly comments?: ViewText["comments"];
     }
   | { readonly k: "section_mark"; readonly facts: string };
+
+/** The comments a block lists. */
+export const commentsListed = (body: ViewBody): ViewText["comments"] =>
+  body.k === "text" || body.k === "opaque" ? (body.comments ?? []) : [];
 
 /** The model element a view block shows, so a writer can find it. */
 export type ViewSource =

@@ -14,6 +14,7 @@ import { present } from "../projection/present.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import { occurrences } from "../projection/span.ts";
 import type { WPara } from "../wml/index.ts";
+import { keptOutOfComments } from "./comment-edges.ts";
 import { across, breakProblem, paragraphsAfter, type Joined } from "./breaks.ts";
 import {
   applyRegions,
@@ -350,7 +351,7 @@ export function resolveReplace(
   const regionsBy = (rewrite: Rewritable | null): Found<Region[]> => {
     const diffed = markedDiff(c, t, para.value, op, index, span, layout, rewrite);
     if (!diffed.ok) return diffed;
-    const regions = diffed.value;
+    const regions = keptOutOfComments(diffed.value, c.wdoc.stories.find((x) => x.scope === t.block.scope)?.named, para.value, layout);
     const fault = diffFault(t, layout.text, span, op, regions);
     if (fault !== null) return refuse(fault);
     if (regions.length === 0) return refuse({ code: "no_change", index, why: "same_text" });

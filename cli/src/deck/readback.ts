@@ -18,9 +18,9 @@ import {
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
 import { CHART_POINTS } from "@agentic-office/contracts";
-import type { Change } from "./change.ts";
-import { hundredths, isPercent, valueIn } from "./chart-points.ts";
-import { knownOf, type DeckBase, type Layout } from "./folder.ts";
+import type { Change } from "@agentic-office/deck/change";
+import { hundredths, isPercent, valueIn } from "@agentic-office/deck/chart-points";
+import { knownOf, type DeckBase, type Layout } from "@agentic-office/deck/folder";
 
 const near = (a: number | null | undefined, b: number | null | undefined): boolean =>
   a === b ||
