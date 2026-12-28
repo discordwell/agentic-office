@@ -64,6 +64,7 @@ export class Side {
       look: (run) => (looks ??= para === undefined ? new Map() : runLooks(this.at, para)).get(run) ?? NO_LOOK,
       own: para === undefined ? NO_LOOK : paraLook({ ...this.at }, para).own,
       plain: (pStyle, rStyle) => plainLook(this.at.wdoc, pStyle, rStyle, para?.cell),
+      shape: shapeOf,
       object: (xml, key) => {
         const note = /^<w:(foot|end)noteReference\b[^>]*\sw:id="([^"]*)"/u.exec(xml);
         if (note !== null) return `⟦${this.#note(note[1] === "foot" ? "fn" : "en", note[2] ?? "")}⟧`;
@@ -86,6 +87,14 @@ export class Side {
   }
 }
 const NO_LOOK: Look = new Map();
+const EMU = 12_700;
+function shapeOf(xml: string): string {
+  if (!/<(?:w:drawing|w:pict|w:object|mc:AlternateContent)\b/u.test(xml)) return "";
+  const points = (v: string | undefined): string => String(Math.round(Number(v ?? 0) / EMU));
+  const extent = /<wp:extent\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/u.exec(xml);
+  const found = (what: RegExp): string => [...xml.matchAll(what)].map((m) => m[1] ?? "").join();
+  return [points(extent?.[1]), points(extent?.[2]), found(/<wp:docPr\b[^>]*\sdescr="([^"]*)"/gu), found(/<a:srcRect\b([^>]*?)\/?>/gu), found(/<a:xfrm\b[^>]*\srot="(-?\d+)"/gu), [...xml.matchAll(/<wp:posOffset>(-?\d+)</gu)].map((m) => points(m[1])).join(), found(/<(?:pic|wps):spPr\b[^>]*>.*?<\/a:xfrm>(.*?)<\/(?:pic|wps):spPr>/gsu)].join("|");
+}
 
 /** Which element of `base` is which of the others, for the lines a compare paired; `lines`: all that are lines. */
 export interface Kin {
@@ -225,7 +234,11 @@ export class Blocks {
     const [atB, atT, atN] = [place(B), place(T), place(N)];
     const order = (to: ReadonlyMap<number, number>, at: ReadonlyMap<number, number>): Set<number> => {
       const all = [...to].map(([x, y]) => [atB.get(x) ?? 0, at.get(y) ?? 0] as const).sort((p, q) => p[0] - q[0]);
-      return new Set(heaviest(all, ([i]) => (b.n.t.start[b.n.t.pair[B[i] as number] ?? 0] ?? 0) - (b.n.t.start[B[i] as number] ?? 0)).map(([i]) => B[i] as number));
+      const length = (el: number): number => {
+        const { from, to } = elementRange(b.n.t, el);
+        return to - from;
+      };
+      return new Set(heaviest(all, ([i]) => length(B[i] as number)).map(([i]) => B[i] as number));
     };
     const [stayT, stayN] = [order(toT, atT), order(toN, atN)];
     const after = new Map<number | null, string[]>();

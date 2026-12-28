@@ -1,7 +1,7 @@
 // compare: what two files differ in, line by line, whoever made one of the other. Lines are paired by what they read and
 // by Word's id of them (pair.ts); a pair differs where its words, its look or its tracked changes do. For a file that
 // `change` gave back the list is the one `change` gave, but for which edit asked for what.
-import { keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, type Turn } from "@agentic-office/service/core";
+import { DEFAULTS, keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, type Turn } from "@agentic-office/service/core";
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
 import { openedFile } from "../file.ts";
 import type { Laid, Layout } from "../layout.ts";
@@ -79,7 +79,7 @@ const sameLook = (x: UnitLook, y: UnitLook): boolean => {
 /** What two looks of one line differ in, less what the files' styles do; of the words' looks, where they are the same. */
 function lookTurns(x: UnitLook, y: UnitLook, sameWords: boolean, styles: StyleTurns): Turn[] {
   const byStyle = (name: string | undefined, t: Turn): boolean =>
-    (styles.get(name ?? "") ?? []).some((s) => s.name === t.name && s.was === t.was && s.now === t.now);
+    [...(styles.get(name ?? "") ?? []), ...(styles.get(DEFAULTS) ?? [])].some((s) => s.name === t.name && s.was === t.was && s.now === t.now);
   const out: Turn[] = [];
   const add = (p: Look, q: Look, style?: string): void => void out.push(...turnsOf(p, q).filter((t) => !byStyle(style, t)));
   if (x.own.length === y.own.length) x.own.forEach((p, k) => add(p, y.own[k] ?? new Map()));

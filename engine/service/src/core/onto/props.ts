@@ -198,7 +198,7 @@ export function outright(kind: Kind, xml: string, turns: readonly Turn[], plain:
   let out = xml;
   for (const t of turns) {
     const [name, make] = OUTRIGHT[t.name] ?? [];
-    if (name === undefined || make === undefined || (plain.get(t.name) ?? null) === t.now) continue;
+    if (name === undefined || make === undefined || !elementsOf(kind, [t]).has(name) || (plain.get(t.name) ?? null) === t.now) continue;
     const had = propsIn(out).find((p) => p.name === name)?.xml;
     const said = make(t.now);
     if (said === "") continue;

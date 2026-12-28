@@ -20,6 +20,8 @@ export interface Version {
   readonly own: Look;
   /** The look of words of a character style, and of the paragraph, that set nothing themselves: in a style, or its own. */
   readonly plain: (pStyle: string | null, rStyle: string | null) => Look;
+  /** What an object looks like beside that: its size, what is cut off it, how it is turned, its words for the blind. */
+  readonly shape: (xml: string) => string;
   /** What an object is, so that another picture reads otherwise. */
   readonly object: (xml: string, key: string) => string;
 }
@@ -65,7 +67,7 @@ export function mergedParagraph(base: Version, theirs: Version, now: Version, ca
     let xml = p.xml;
     if (!p.clash) xml = outright("pPr", xml, turns, now.plain(styleIn(xml), null));
     // The mark of a paragraph with no words gives it its height.
-    const size = turns.filter((t) => t.name === "size");
+    const size = turns.filter((t) => t.name === "size" && t.now !== null);
     if (size.length > 0) {
       const mark = (x: string): string => propsIn(x).find((q) => q.name === "w:rPr")?.xml ?? "";
       const m = patched("rPr", { base: mark(pb.pPr), theirs: mark(pt.pPr), now: mark(xml) }, elementsOf("rPr", size), ask.prefer, dress.mapped);
@@ -75,12 +77,14 @@ export function mergedParagraph(base: Version, theirs: Version, now: Version, ca
     dress.style = styleIn(xml);
     if (xml !== pPr) pPr = stamp === null ? xml : recordedPara(pPr, xml, stamp, () => carry.next());
   }
-  // By token of `theirs` that `now` has: that one.
+  // By token of `theirs` that `now` has: that one, and the one it was in `base`.
   const kept = new Map<number, number>();
+  const older = new Map<number, number>();
   B.tokens.forEach((_, i) => {
     const [j, k] = [toTheirs.at[i] ?? -1, toNow.at[i] ?? -1];
     if (j < 0 || k < 0) return;
     kept.set(j, k);
+    older.set(j, i);
     const [t, n] = [T.tokens[j]?.atoms[0], N.tokens[k]?.atoms[0]];
     if (t === undefined || n === undefined || boxKey(t) !== boxKey(n)) return;
     const [bt, bn] = [boxesOf(t), boxesOf(n)];
@@ -91,8 +95,9 @@ export function mergedParagraph(base: Version, theirs: Version, now: Version, ca
   const brought = (a: number, b: number): Atom[] => {
     let near = -1;
     for (let d = 1; near < 0 && (a - d >= 0 || b - 1 + d < T.tokens.length); d++) near = kept.has(a - d) ? a - d : kept.has(b - 1 + d) ? b - 1 + d : -1;
-    const [beside, like] = near < 0 ? [firstRun(B.tokens), firstRun(N.tokens)] : [firstRun(T.tokens.slice(near, near + 1)), firstRun(N.tokens.slice(kept.get(near)))];
-    return dress.brought(T.tokens.slice(a, b), beside === null ? null : { run: beside, look: (near < 0 ? base : theirs).look(runEl(beside)) }, like);
+    // Told from the look the words beside them had, so that what `theirs` changed on both is on the new ones too.
+    const [beside, like] = near < 0 ? [firstRun(B.tokens), firstRun(N.tokens)] : [firstRun(B.tokens.slice(older.get(near))), firstRun(N.tokens.slice(kept.get(near)))];
+    return dress.brought(T.tokens.slice(a, b), beside === null ? null : { run: beside, look: base.look(runEl(beside)) }, like);
   };
 
   const baseOf = new Map<number, number>();
@@ -124,6 +129,13 @@ export function mergedParagraph(base: Version, theirs: Version, now: Version, ca
       if (x !== undefined && y !== undefined && only === null && made.k !== "split" && made.run !== null && x.k !== "split" && y.k !== "split" && x.run !== null && y.run !== null) {
         const run = dress.runAs(made.run, { rPr: x.run.rPr, look: lookAt(base, x) }, { rPr: y.run.rPr, look: lookAt(theirs, y) }, ask.prefer);
         if (run !== made.run) made = { ...made, run } as Atom;
+      }
+      if (x?.k === "item" && y?.k === "item" && made.k === "item" && only === null) {
+        const [p, q, r] = [x, y, made].map((o) => now.shape(o.xml)) as [string, string, string];
+        if (p !== q && q !== r) {
+          if (p !== r) clash = true;
+          if (p === r || ask.prefer === "theirs") made = { ...made, xml: carry.piece(y.xml, theirs.n, theirs.part, now.part) };
+        }
       }
       if (made !== a) changed = true;
       out.push(made);

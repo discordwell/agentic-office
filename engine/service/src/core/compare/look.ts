@@ -309,10 +309,16 @@ export function ownLook({ wdoc, story }: LookIn, p: WPara): Look {
   return out;
 }
 
+/** What the file gives all text that no style says otherwise of, named as a style beside them. */
+export const DEFAULTS = "Document defaults";
+
 /** The look of each paragraph style, by its name: what its paragraphs have that set nothing themselves. */
 export function styleLooks(doc: OpenDocument, wdoc: WDoc): Map<string, Look> {
   const { sheet } = wdoc;
   const out = new Map<string, Look>();
+  const all = new Map(runLook(wdoc, null, -1, effectiveProps(sheet, null, null, {}), null, "a"));
+  valuesOf(sheet.paraDefaults, all);
+  out.set(DEFAULTS, all);
   const n = namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), "styles"));
   const defined = new Map((n === null ? [] : children(n, n.t.root)).flatMap((c) => (n?.name[c] === "w:style" ? [[attr(n, c, "w", "styleId") ?? "", c] as const] : [])));
   for (const s of sheet.byId.values()) {

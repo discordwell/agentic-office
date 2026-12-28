@@ -170,6 +170,15 @@ test("rows and columns come over, and what now wrote in the table stays", async 
   expect(r.clashes).toEqual([]);
 });
 
+test("a line put in after an empty one that theirs wrote in stands after it", async () => {
+  const empty = '<w:p w14:paraId="1A2B3C4D"/>';
+  const theirs = word(para(run(LOFT)) + para(run(GATE), { id: "1A2B3C4D" }) + para(run(TAR), { id: "2A2B3C4D" }));
+  const from = word(para(run(LOFT)) + empty);
+  const r = await joined({ base: from, theirs, now: from });
+  expect(await texts(r.file)).toEqual([LOFT, GATE, TAR]);
+  expect(partOf(r.file)).not.toMatch(/<w:pPr>(?:(?!<\/w:pPr>).)*<w:sz\b(?:(?!<w:rPr>).)*<\/w:pPr>/u);
+});
+
 test("a line that theirs moved is moved with what now wrote in it", async () => {
   const theirs = lines(NEEDLES, GATE, TAR, LOFT);
   const now = lines("The loft is swept daily.", NEEDLES, GATE, TAR);

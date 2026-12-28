@@ -4,7 +4,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { OpId, PartName, StoryScope } from "@agentic-office/types";
 import { wordAnchors } from "../anchors/word-names.ts";
-import type { Turn } from "../compare/look.ts";
+import { DEFAULTS, type Turn } from "../compare/look.ts";
 import { elementText } from "../join/parts.ts";
 import { withRefsDecided } from "../ops/refs.ts";
 import { idFloor } from "../revisions/write/ids.ts";
@@ -203,6 +203,17 @@ function styleSplices(ask: OntoAsk): { readonly part: PartName; readonly splices
   const [b, t, n] = [sheet(ask.base), sheet(ask.theirs), sheet(ask.now)];
   if (b.n === null || t.n === null || n.n === null || n.part === null) return null;
   const splices: XmlSplice[] = [];
+  const defaults = ask.styles.get(DEFAULTS);
+  if (defaults !== undefined)
+    for (const kind of ["pPr", "rPr"] as const) {
+      const [x, y, z] = [b.n, t.n, n.n].map((s) => {
+        const pr = child(s, child(s, child(s, s.t.root, "w:docDefaults"), `w:${kind}Default`), `w:${kind}`);
+        return pr < 0 ? "" : elementText(s, pr);
+      }) as [string, string, string];
+      const p = patched(kind, { base: x, theirs: y, now: z }, elementsOf(kind, defaults), ask.prefer);
+      const at = child(n.n, child(n.n, child(n.n, n.n.t.root, "w:docDefaults"), `w:${kind}Default`), `w:${kind}`);
+      if (p.changed && at >= 0) splices.push({ ...elementRange(n.n.t, at), text: p.xml === "" ? `<w:${kind}/>` : p.xml });
+    }
   for (const [name, turns] of ask.styles) {
     const [x, y, z] = [b, t, n].map((s) => s.by.get(name.toLowerCase()));
     if (x === undefined || y === undefined || z === undefined) continue;
