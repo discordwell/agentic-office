@@ -60,7 +60,8 @@ import { closeBreaks } from "./typed-breaks.ts";
 import { walkSeq } from "./walk.ts";
 
 export { likeness, RESTORE_AT, AMBIGUOUS_WITHIN } from "./repair.ts";
-export { blockContent, blockText, lineText, rowText } from "./line.ts";
+export { blockContent, blockText, lineText, rowText, sameLine } from "./line.ts";
+export { sameText } from "./units.ts";
 export { headerAsked, tableTag } from "./table-tag.ts";
 export { FACTS, keyOf, tagOf } from "./block.ts";
 export { withoutWords } from "./kinds.ts";

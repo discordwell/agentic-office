@@ -111,6 +111,10 @@ function indented(line: FolderLine, text: string): string {
   return `${anchor}${INDENT}${text.slice(anchor.length)}`;
 }
 
+/** Whether two lines say the same, wherever each stands. */
+export const sameLine = (a: FolderLine, b: FolderLine): boolean =>
+  a === b || JSON.stringify({ ...a, at: null }) === JSON.stringify({ ...b, at: null });
+
 /** Any parsed line as the folder would write it. */
 export function lineText(line: FolderLine): string {
   return indented(line, unindented(line));

@@ -4,6 +4,7 @@
 import type { InlineToken, Mark } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
+import { sameText } from "../docx/diff/index.ts";
 
 interface Word {
   readonly text: string;
@@ -133,7 +134,7 @@ export function keptMarks(
   now: readonly InlineToken[],
   style: StyleMarks,
 ): string | null {
-  if (was === null) return null;
+  if (was === null || sameText(wrote, now)) return null;
   const [w, a, r] = [wordsOf(was), wordsOf(wrote), wordsOf(now)];
   const kept = new Set(lcs(w, a).flatMap(([i, j]) => (w[i]?.marks === a[j]?.marks ? [j] : [])));
   const given = [...style.now, ...(style.before ?? [])];

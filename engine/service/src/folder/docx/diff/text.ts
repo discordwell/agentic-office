@@ -21,6 +21,7 @@ import { sidesOf, typedSpans } from "./typed-spans.ts";
 import { atomRefusal, linkRefusal, oneLinkRefusal, type Refusal } from "./problems.ts";
 import {
   align,
+  sameText,
   textOf,
   tokensOfUnits,
   unitsOf,
@@ -273,7 +274,21 @@ class TextWalk {
   }
 }
 
+/** The diff of a text that is its base's, as nearly every line's of a save is: nothing to write, refuse or say. */
+const unchanged = (base: readonly InlineToken[]): TextDiff => ({
+  text: null,
+  ops: [],
+  marks: [],
+  refused: [],
+  notes: [],
+  get instead() {
+    return tokensOfUnits(unitsOf(base));
+  },
+  fields: [],
+});
+
 export function diffText(input: TextInput): TextDiff {
+  if (sameText(input.base, input.now)) return unchanged(input.base);
   const base = unitsOf(input.base);
   const typed = normalized(base, input.now);
   const refs = input.expressible.has("set_ref") ? typedRefs(input.anchor, base, typed) : null;

@@ -21,6 +21,7 @@ import {
   lineText,
   readFolderFile,
   readLook,
+  sameLine,
   tagOf,
   withoutFaces,
 } from "../docx/diff/index.ts";
@@ -133,7 +134,7 @@ const compared = (text: string, notes: Notes): string =>
 /** Such a field's result differs on a line whose block no receipt changed: only the core's refresh may change one. */
 function refDiffers(wrote: Shown, now: Shown, refreshed?: ReadonlySet<string>): string | null {
   const refs = (l: Shown): string => [...lineText(l).matchAll(REF)].map((m) => m[0]).join("");
-  return refreshed?.has(now.anchor) === true || refs(wrote) === refs(now)
+  return refreshed?.has(now.anchor) === true || sameLine(wrote, now) || refs(wrote) === refs(now)
     ? null
     : "a cross-reference or a caption's number";
 }
