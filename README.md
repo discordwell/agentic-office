@@ -911,8 +911,8 @@ goes on with the names in it. What a program that writes the whole file anew did
 `join` puts what `theirs` did to `base` onto `now`, and leaves every other part of `now` as it is, byte for byte. Where
 both changed one line, both changes stand if they are clearly apart: at least three words that nobody changed are between
 them, whatever figures are among those. Two words do, or a comma or the end of a sentence, where neither changed a figure.
-Where both changed a value, in figures or in words as "May" or "two weeks", there are eight words between them, or the end
-of a sentence. Nearer to each other they are one clash, from the first changed word to the last: `now` stands there, or
+Where both changed a value in figures, or both one in words as "May" or "two weeks", there are eight words between them, or
+the end of a sentence. Nearer to each other they are one clash, from the first changed word to the last: `now` stands there, or
 `theirs` with `prefer: "theirs"`. Two changes inside one value are one clash too, however long it is written, as "Monday the
 ninth day of the month of May". So no sum, day or number comes out that neither of them wrote. Words that one side
 wrote in what the other took out stand in any case, and so does a line, or a row, on which one side put a comment meanwhile.

@@ -30,7 +30,7 @@ export interface Stretch {
 /**
  * So many words that nobody changed stand between two changes that are clearly apart, whatever figures are among them
  * (decided 2026-12-28). Fewer do where neither side changed a figure: two, or a comma or the end of a sentence. Where both
- * changed a value, in figures or in words, it takes eight, or the end of a sentence.
+ * changed a value in figures, or both one in words, it takes eight, or the end of a sentence.
  */
 const APART = 3;
 const APART_IN_WORDS = 2;
@@ -186,6 +186,9 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
   };
   const figures = (s: Side, e: Edit): boolean => has(s, e, (units, k) => writes(units.slice(k, k + 1)) && FIGURE.test(units[k]?.text ?? ""));
   const changesValue = (s: Side, e: Edit): boolean => has(s, e, (units, k) => isValue(valueAt(units, k)));
+  /** Whether both change a value in figures, or both one in words: a sum and "the first" are plainly two. */
+  const changeAlike = (L: Side, first: Edit, R: Side, second: Edit): boolean =>
+    (["figure", "value"] as const).some((what) => has(L, first, (units, k) => valueAt(units, k) === what) && has(R, second, (units, k) => valueAt(units, k) === what));
   /**
    * Whether both edits are inside one value of `base`, however long it is written: together they would make a third. Each
    * takes out a part of it, or is put in between two, and it goes on from one to the other, as in "the 9th day of the month
@@ -227,7 +230,7 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
     if (start <= end && !pause && words < APART_IN_WORDS) return true;
     if (words < APART && !((plainWords(end, start) + (end - p) + (q - start) >= APART_IN_WORDS || pause) && !figures(L, first) && !figures(R, second))) return true;
     if (!changesValue(L, first) || !changesValue(R, second) || ended(L, first, R, second)) return false;
-    return words < APART_IN_VALUES || oneValue(first, second, p, q);
+    return (words < APART_IN_VALUES && changeAlike(L, first, R, second)) || oneValue(first, second, p, q);
   };
   const sides = [T, N] as const;
   let clashes: Span[] = [];
