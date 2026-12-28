@@ -96,7 +96,11 @@ export class Side {
     const xml = this.source(el);
     if (!/\sr:\w+="/u.test(xml)) return "";
     const rels = relationshipsOf(this.at.doc, this.story.part);
-    return [...xml.matchAll(/\sr:\w+="([^"]+)"/gu)].map((m) => leadsWhere(this.at.doc, rels.find((r) => r.id === m[1]))).join();
+    return [...xml.matchAll(/\sr:\w+="([^"]+)"/gu)].flatMap((m) => {
+      const to = rels.find((r) => r.id === m[1]);
+      // What a page head says is told by its own lines, and not by the section that shows it.
+      return to !== undefined && /\/(?:header|footer)$/u.test(to.type) ? [] : [leadsWhere(this.at.doc, to)];
+    }).join();
   }
   look(el: number): Look {
     const name = this.n.name[el];
