@@ -12,6 +12,7 @@ import {
   mainDocumentPart,
   namedPart,
   openPackage,
+  openPackageLike,
   packageParts,
   protectionOf,
   related,
@@ -49,9 +50,10 @@ export type Opened =
   | { readonly ok: true; readonly file: WordFile }
   | { readonly ok: false; readonly refused: Refusal };
 
-export function openedFile(bytes: Uint8Array): Opened {
+/** `like`: another version of the file that is open, from which it takes what both hold; what it gives is the same. */
+export function openedFile(bytes: Uint8Array, like?: OpenDocument): Opened {
   const open = openFile(bytes);
-  return open.held("word file", () => openedAnew(open));
+  return open.held("word file", () => openedAnew(open, like));
 }
 
 const wordFile = (open: OpenFile, doc: OpenDocument): WordFile => {
@@ -66,9 +68,9 @@ export function holdFile(bytes: Uint8Array, doc: OpenDocument): OpenFile {
   return open;
 }
 
-function openedAnew(open: OpenFile): Opened {
+function openedAnew(open: OpenFile, like?: OpenDocument): Opened {
   const { bytes } = open;
-  const read = openPackage(bytes, DEFAULT_LIMITS);
+  const read = like === undefined ? openPackage(bytes, DEFAULT_LIMITS) : openPackageLike(bytes, DEFAULT_LIMITS, like);
   if (read.ok) return { ok: true, file: wordFile(open, read.doc) };
   const { reason, detail } = read.refusal;
   const refused = (code: string, said: string): Opened => ({ ok: false, refused: { edit: null, code, said } });

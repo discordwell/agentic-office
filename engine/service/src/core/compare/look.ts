@@ -477,9 +477,12 @@ export interface Turn {
   readonly was: string | null;
   readonly now: string | null;
 }
+/** Where a page head stands is a matter of the head: it is told of files that both have one. */
+const OF_HEADS: ReadonlySet<string> = new Set(["header from the edge", "footer from the edge"]);
+
 export function turnsOf(was: Look, now: Look): Turn[] {
   return [...new Set([...was.keys(), ...now.keys()])]
-    .filter((k) => was.get(k) !== now.get(k))
+    .filter((k) => was.get(k) !== now.get(k) && (!OF_HEADS.has(k) || was.size === 0 || now.size === 0 || (was.has(k) && now.has(k))))
     .map((name) => ({ name, was: was.get(name) ?? null, now: now.get(name) ?? null }));
 }
 

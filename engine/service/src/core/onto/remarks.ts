@@ -8,7 +8,7 @@ import { HexIds, PARA_LIMIT, usedIds } from "../comments/ids.ts";
 import { commentPartEdits, type MarkedComment } from "../comments/parts.ts";
 import { RelationshipIds, replaceParts, type PartEdit } from "../opc/index.ts";
 import { commentText } from "../projection/blocks.ts";
-import { attr, children, readDocument } from "../wml/index.ts";
+import { attr, children, readDocument, type Story, type WDoc } from "../wml/index.ts";
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 
 /** What `theirs` did to comments: each by its w:id in `theirs`, and one that `now` has by its w:id there. */
@@ -17,8 +17,34 @@ export interface Remarks {
   readonly gone: readonly string[];
   readonly changed: readonly { readonly theirs: string; readonly now: string }[];
   readonly settled: readonly { readonly now: string; readonly done: boolean }[];
+  /** The comments of all three, by their ids in each; `shifted`: `theirs` set it on other words of its line. */
+  readonly same: readonly { readonly base: string; readonly theirs: string; readonly now: string; readonly shifted: boolean }[];
 }
-export const NO_REMARKS: Remarks = { added: [], gone: [], changed: [], settled: [] };
+export const NO_REMARKS: Remarks = { added: [], gone: [], changed: [], settled: [], same: [] };
+
+/**
+ * What a compare calls new, or gone to another line, that the other two files hold all the same in a paragraph which a
+ * pending change strikes whole there: that has no line, and the comment comes back with its words. `isLine`: whether an
+ * element of a part of `base` is on a line.
+ */
+export function withStruck(ask: Remarks, { base, theirs, now }: { readonly base: WDoc; readonly theirs: WDoc; readonly now: WDoc }, isLine: (s: Story, el: number) => boolean): Remarks {
+  if (ask.added.length === 0) return ask;
+  const said = (w: WDoc, id: string): string => [w.comments.get(id)?.author, w.comments.get(id)?.date, commentText(w, id)].join("\u0000");
+  const known = new Set(ask.same.flatMap((c) => [`b ${c.base}`, `n ${c.now}`]));
+  const like = (w: WDoc, side: string, id: string): string | undefined => {
+    const alike = [...w.comments.keys()].filter((x) => !known.has(`${side} ${x}`) && said(w, x) === said(theirs, id));
+    return alike.includes(id) ? id : alike[0];
+  };
+  const struck = (id: string): boolean =>
+    base.stories.some((s) => s.named.name.some((name, i) => name === "w:commentReference" && attr(s.named, i, "w", "id") === id && !isLine(s, i)));
+  const back = ask.added.flatMap((id) => {
+    const [b, n] = [like(base, "b", id), like(now, "n", id)];
+    return b === undefined || n === undefined || !struck(b) ? [] : [{ base: b, theirs: id, now: n, shifted: true }];
+  });
+  if (back.length === 0) return ask;
+  const isBack = (key: "theirs" | "now", id: string): boolean => back.some((c) => c[key] === id);
+  return { ...ask, added: ask.added.filter((id) => !isBack("theirs", id)), gone: ask.gone.filter((id) => !isBack("now", id)), same: [...ask.same, ...back] };
+}
 
 /** `doc` is `now` with the text joined; `placed`: the ids there of the comments of `theirs` whose marks went in. */
 export function withRemarks(doc: OpenDocument, theirs: OpenDocument, ask: Remarks, placed: ReadonlyMap<string, string>): OpenDocument | string {
@@ -81,6 +107,8 @@ function unmarked(n: Parameters<typeof children>[0], ids: ReadonlySet<string>): 
     if (!/^w:comment(?:RangeStart|RangeEnd|Reference)$/u.test(name) || !ids.has(attr(n, i, "w", "id") ?? "")) return [];
     const run = n.t.parent[i] ?? -1;
     const alone = name === "w:commentReference" && n.name[run] === "w:r" && children(n, run).every((c) => c === i || n.name[c] === "w:rPr");
-    return [{ ...elementRange(n.t, alone ? run : i), text: "" }];
+    const change = n.t.parent[run] ?? -1;
+    const whole = alone && /^w:(?:ins|del|moveFrom|moveTo)$/u.test(n.name[change] ?? "") && children(n, change).length === 1;
+    return [{ ...elementRange(n.t, whole ? change : alone ? run : i), text: "" }];
   });
 }

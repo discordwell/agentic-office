@@ -739,15 +739,20 @@ const back = await join({ base: theirs, theirs: base, now: one.file }, { author:
 `compare` gives the changes between two files in the shape of `change`'s: for a file that `change` gave back, the same
 list. Beside the lines it tells comments, the paper and margins, and styles whose look is another one. A change's `id`
 comes from what the change says, so it is the same from `change`, from `compare` with the two files in either order, and
-days later; `pending` is what `accept` and `reject` take of a tracked one. What a program that writes the whole file anew did to nearly
-every line is no change: a note, `written_anew`, names it.
+days later; `pending` is what `accept` and `reject` take of a tracked one. A line can have another name in the newer file:
+`renamed`, `[{ from, to }]`, in the answers of all three for Word files, says which, so that whoever has read the older one
+goes on with the names in it. What a program that writes the whole file anew did to nearly every line is no change: a note,
+`written_anew`, names it.
 
 `join` puts what `theirs` did to `base` onto `now`, and leaves every other part of `now` as it is, byte for byte. Where
 both changed one line at different words, both stand; at the same words `now` stands, or `theirs` with
 `prefer: "theirs"`; and words that one side wrote in a line that the other took out stand in any case. `clashes` has the
 texts of all three. Tracked changes in `theirs` come over under their own
-authors. What it did directly is tracked where `now` tracks changes, or as `tracked` says. `differs` says what a program
-that shows `theirs` has to change to show the file given back.
+authors. What it did directly is tracked where `now` tracks changes, or as `tracked` says; Word keeps no tracked change
+of some things, as a link, a comment, a style or the paper, and a note, `not_tracked`, names those that came over.
+`only` takes single changes, and `join({ base: after, theirs: before, now })` takes back what was done between the two. A footnote goes with its mark; a change that cannot be alone, as a row of a table that came
+whole, does nothing, and a note, `not_alone`, says which to name with it. `differs` says what a program that shows
+`theirs` has to change to show the file given back.
 
 A cut can be `base`: `theirs` is then what somebody made of the small file, and `now` the whole one, as it was cut or
 changed since. Here an editor shows two paragraphs of a contract and writes the small file at each pause in typing:

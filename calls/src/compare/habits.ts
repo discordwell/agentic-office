@@ -21,6 +21,11 @@ const BY_NAME: ReadonlySet<string> = new Set(["~all capitals", "~small capitals"
 const itsOwn = ({ name, was, now }: Turn): boolean =>
   ITS_OWN.has(name) || (name.startsWith("~") && !BY_NAME.has(name)) || (name === "size" && (was ?? now ?? "").includes("×") && (was === null || now === null));
 
+/** A program writes the files it wrote before with the same measures and colours: one that is another there is a person's doing. */
+const OF_NAMES: ReadonlySet<string> = new Set(["font", "style", "table style", "language", "numbers"]);
+const set = ({ name, was, now }: Turn): boolean =>
+  was !== null && now !== null && !OF_NAMES.has(name) && !/ font$|^font /u.test(name) && !(name === "line spacing" && Math.abs(Number(was) - Number(now)) <= 0.02);
+
 const NOISE = /\s(?:w:rsid\w*|w14:(?:paraId|textId))="[^"]*"|<w:(?:proofErr|lastRenderedPageBreak|bookmarkStart|bookmarkEnd)\b[^>]*>/gu;
 
 /**
@@ -49,6 +54,9 @@ function programOf({ doc }: Layout): string | undefined {
   const app = partXml(doc, "/docProps/app.xml");
   return app?.ok === true ? /<(?:\w+:)?Application>([^<\/]+)/u.exec(app.xml.text)?.[1]?.trim() : undefined;
 }
+
+/** Whether the same program, by its name, wrote both files. */
+export const ownAnew = (before: Layout, after: Layout): boolean => programOf(after) !== undefined && programOf(before) === programOf(after);
 
 const keyOf = (t: Turn): string => (t.name.startsWith("~") ? t.name : `${t.name}\u0000${t.was ?? ""}\u0000${t.now ?? ""}`);
 /** Two lengths that round otherwise; a size of letters is no length. */
@@ -102,7 +110,7 @@ export function habitsOf(
   }
   const habits = new Map<string, { readonly turn: Turn; readonly count: number }>();
   for (const [key, x] of lines)
-    if (near(x.turn) || (x.count === 1 || itsOwn(x.turn) ? itsOwn(x.turn) : x.turn.name.startsWith("~") || x.count >= (stood.get(key) ?? 0) * HABIT)) habits.set(key, x);
+    if (near(x.turn) || (x.count === 1 || itsOwn(x.turn) ? itsOwn(x.turn) : x.turn.name.startsWith("~") || (!(set(x.turn) && ownAnew(before, after)) && x.count >= (stood.get(key) ?? 0) * HABIT))) habits.set(key, x);
   const styles = new Set([...viewOf(after.doc).wdoc.sheet.byId.values()].map((s) => (s.name ?? s.id).toLowerCase()));
   // A style that the file still has by its name is no other name of one: somebody gave the lines another style.
   const renamed = (t: Turn): boolean => t.name !== "style" || !styles.has((t.was ?? "").toLowerCase());
