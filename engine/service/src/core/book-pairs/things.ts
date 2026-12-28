@@ -1,0 +1,448 @@
+// What two versions of a sheet differ in beside what its cells hold: looks, widths, hidden lines, merged cells, filters,
+// rules, comments, links, tables and charts, each held against the one it was wherever its cells went. A range that got
+// longer or shorter with the lines under it only followed them.
+import { MAX_COLS, MAX_ROWS, type Area, type XfIndex } from "@agentic-office/types";
+import type { ChartModel, ConditionalFormat, DefinedName, Hyperlink, Note, PrintFacts, SheetModel, StyleTable, TableModel, Validation, WorkbookModel } from "../sml/index.ts";
+import { isUnder, mergesIn, type BookDiff, type SheetDiff } from "./diff.ts";
+import { FormulaReader, linesNow } from "./formulas.ts";
+import { rising } from "./line-map.ts";
+import { lookPairs } from "./look-pairs.ts";
+import { lookOf } from "./looks.ts";
+import type { SheetMap } from "./sheet-map.ts";
+import { textSign } from "./signs.ts";
+
+/** One thing in both files, null where it is not in one of them; `grew`: only its cells are more or fewer, with their lines. */
+interface Both<T> {
+  readonly old: T | null;
+  readonly now: T | null;
+  readonly grew?: true;
+}
+export interface LookDiff {
+  /** The cells in the newer sheet, all of one look before and of one now, and the first and last of them in the older. */
+  readonly now: Area;
+  readonly old: Area;
+  readonly was: XfIndex;
+  readonly is: XfIndex;
+}
+/** The size of a line in both sheets, or whether it is hidden. */
+export interface LineDiff<T> {
+  readonly old: number;
+  readonly now: number;
+  readonly was: T;
+  readonly is: T;
+}
+export interface ThingsDiff {
+  readonly looks: readonly LookDiff[];
+  readonly widths: readonly LineDiff<number>[];
+  /** Heights that somebody set; null for a row as tall as its text. */
+  readonly heights: readonly LineDiff<number | null>[];
+  readonly hidden: { readonly rows: readonly LineDiff<boolean>[]; readonly cols: readonly LineDiff<boolean>[] };
+  readonly merges: readonly Both<Area>[];
+  readonly filter: Both<Area> | null;
+  readonly colours: readonly Both<ConditionalFormat>[];
+  readonly lists: readonly Both<Validation>[];
+  /** The comments of one cell, the first one first. */
+  readonly notes: readonly { readonly old: readonly Note[]; readonly now: readonly Note[] }[];
+  readonly links: readonly Both<Hyperlink>[];
+  readonly tables: readonly Both<TableModel>[];
+  readonly charts: readonly Both<ChartModel>[];
+  /** How it shows and prints: whether it is hidden, its panes, its pages. */
+  readonly shown: Both<SheetModel> | null;
+}
+
+/** An area where it stands in the newer sheet; null where none of it is there. */
+function areaNow(map: SheetMap, a: Area): Area | null {
+  const [rows, cols] = [a.top === 1 && a.bottom === MAX_ROWS ? ([1, MAX_ROWS] as const) : linesNow(map.rows, a.top, a.bottom), a.left === 1 && a.right === MAX_COLS ? ([1, MAX_COLS] as const) : linesNow(map.cols, a.left, a.right)];
+  return rows === null || cols === null ? null : { top: rows[0], bottom: rows[1], left: cols[0], right: cols[1] };
+}
+const isArea = (a: Area | null, b: Area): boolean => a !== null && a.top === b.top && a.bottom === b.bottom && a.left === b.left && a.right === b.right;
+
+/** The areas of a rule, in one order, over one another left out. */
+const areasText = (areas: readonly (Area | null)[]): string =>
+  areas.flatMap((a) => (a === null ? [] : [`${a.top},${a.left},${a.bottom},${a.right}`])).sort().join(" ");
+
+class Things {
+  readonly #d: BookDiff;
+  readonly #s: SheetDiff;
+  readonly #back: SheetMap;
+  readonly #reader: FormulaReader;
+  /** Another program wrote the newer file. */
+  readonly #isAnew: boolean;
+
+  constructor(d: BookDiff, s: SheetDiff, reader: FormulaReader, isAnew: boolean) {
+    this.#isAnew = isAnew;
+    this.#d = d;
+    this.#s = s;
+    this.#back = { rows: s.map.rows.inverse(), cols: s.map.cols.inverse() };
+    this.#reader = reader;
+  }
+
+  /** "same", or "grew" where the areas are the same but for lines new or gone at their ends; else "other". */
+  #areas(old: readonly Area[], now: readonly Area[]): "same" | "grew" | "other" {
+    const there = areasText(old.map((a) => areaNow(this.#s.map, a))) === areasText(now);
+    const back = areasText(now.map((a) => areaNow(this.#back, a))) === areasText(old);
+    return there && back ? "same" : there || back ? "grew" : "other";
+  }
+
+  /** Each of `old` with the one of `now` that is the same thing: at its own cells, or else by what it says. */
+  #paired<T>(old: readonly T[], now: readonly T[], areas: (x: T) => readonly Area[], says: (x: T) => string): Both<T>[] {
+    const out: Both<T>[] = [];
+    // Most are the same at the same cells: a sheet may have fifty thousand merged ones.
+    const at = Map.groupBy(now, (b) => `${says(b)}|${areasText(areas(b))}`);
+    const free = new Set(now);
+    const left: T[] = [];
+    for (const a of old) {
+      const same = at.get(`${says(a)}|${areasText(areas(a).map((x) => areaNow(this.#s.map, x)))}`)?.find((b) => free.has(b));
+      if (same === undefined) left.push(a);
+      else {
+        free.delete(same);
+        if (this.#areas(areas(a), areas(same)) === "grew") out.push({ old: a, now: same, grew: true });
+      }
+    }
+    const words = Map.groupBy(free, says);
+    const corner = (x: Area): string => `${x.top},${x.left}`;
+    const starting = Map.groupBy(free, (b) => (areas(b)[0] === undefined ? "" : corner(areas(b)[0] as Area)));
+    const rest: T[] = [];
+    for (const a of left) {
+      const [first] = areas(a);
+      const is = first === undefined ? null : areaNow(this.#s.map, first);
+      const here = (is === null ? [] : (starting.get(corner(is)) ?? [])).filter((b) => free.has(b) && this.#areas(areas(a), areas(b)) !== "other");
+      const grew = here.find((b) => says(a) === says(b));
+      const b = grew ?? here[0] ?? words.get(says(a))?.find((x) => free.has(x));
+      if (b === undefined) rest.push(a);
+      else {
+        free.delete(b);
+        out.push(grew === undefined ? { old: a, now: b } : { old: a, now: b, grew: true });
+      }
+    }
+    // One whose every cell is gone went with them.
+    for (const a of rest) if (areas(a).length === 0 || areas(a).some((x) => areaNow(this.#s.map, x) !== null)) out.push({ old: a, now: null });
+    for (const b of free) if (areas(b).length === 0 || areas(b).some((x) => areaNow(this.#back, x) !== null)) out.push({ old: null, now: b });
+    return out;
+  }
+
+  #looks(): LookDiff[] {
+    const { old, now, map } = this.#s;
+    const [a, b] = [this.#d.old.styles, this.#d.now.styles];
+    const looks = lookPairs(this.#d);
+    const lineXf = (s: SheetModel, r: number, c: number): XfIndex => s.rows.get(r)?.xf ?? s.cols.get(c)?.xf ?? (0 as XfIndex);
+    const changed = new Map(this.#s.cells.filter((c) => !c.followed && c.old !== undefined && c.now !== undefined).map((c) => [`${c.is.row},${c.is.col}`, c]));
+    const [newRows, newCols] = [new Set(this.#s.rowsAdded), new Set(this.#s.colsAdded)];
+    const found: { row: number; col: number; oldRow: number; oldCol: number; was: XfIndex; is: XfIndex }[] = [];
+    const look = (row: number, col: number, oldRow: number, oldCol: number): void => {
+      const [p, q] = [old.cells.get(oldRow, oldCol), now.cells.get(row, col)];
+      // A pivot table dresses its own cells, and what stands under a merge nobody sees.
+      if (p?.role === "pivot_cell" || q?.role === "pivot_cell" || isUnder(old, { row: oldRow, col: oldCol }) || isUnder(now, { row, col })) return;
+      const [was, is] = [p?.xf ?? lineXf(old, oldRow, oldCol), q?.xf ?? lineXf(now, row, col)];
+      const parts = looks.changed(was, is);
+      if (parts.length === 0) return;
+      // The lines round a merge stand on its last cells or on its first, as each program has it.
+      const [m, n] = [mergeAt(old, oldRow, oldCol), mergeAt(now, row, col)];
+      if (m !== undefined && n !== undefined && isAlikeRound(a, old, m, was, b, now, n, is)) return;
+      // Another number format that came with another value is told with the value.
+      if (changed.has(`${row},${col}`) && parts.every((p) => p === "number")) return;
+      found.push({ row, col, oldRow, oldCol, was, is });
+    };
+    for (const row of new Set([...now.cells.rowNumbers(), ...old.cells.rowNumbers().flatMap((r) => map.rows.to(r) ?? [])])) {
+      const oldRow = map.rows.from(row);
+      if (oldRow === null || newRows.has(row)) continue;
+      const cols = new Set([...now.cells.row(row).map((c) => c.at.col), ...old.cells.row(oldRow).flatMap((c) => map.cols.to(c.at.col) ?? [])]);
+      for (const col of [...cols].sort((x, y) => x - y)) {
+        const oldCol = map.cols.from(col);
+        if (oldCol !== null && !newCols.has(col)) look(row, col, oldRow, oldCol);
+      }
+    }
+    return blocksOf(found, (x, y) => lookOf(a, x.was) === lookOf(a, y.was) && lookOf(b, x.is) === lookOf(b, y.is));
+  }
+
+  #sizes(): Pick<ThingsDiff, "widths" | "heights" | "hidden"> {
+    const { old, now, map } = this.#s;
+    const widths: LineDiff<number>[] = [];
+    const cols: LineDiff<boolean>[] = [];
+    const [byOld, byNow] = [old.defaultWidth, now.defaultWidth];
+    for (let n = 1; n <= Math.min(MAX_COLS, now.used?.right ?? 0); n++) {
+      const was = map.cols.from(n);
+      if (was === null) continue;
+      const [a, b] = [old.cols.get(was), now.cols.get(n)];
+      if ((a?.hidden ?? false) !== (b?.hidden ?? false)) cols.push({ old: was, now: n, was: a?.hidden ?? false, is: b?.hidden ?? false });
+      const [x, y] = [a?.size ?? byOld, b?.size ?? byNow];
+      if (!(a?.hidden === true || b?.hidden === true) && Math.abs(x - y) > Math.max(NEAR, x * NEAR_SHARE) && !(a?.size == null && b?.size == null)) widths.push({ old: was, now: n, was: x, is: y });
+    }
+    const heights: LineDiff<number | null>[] = [];
+    const rows: LineDiff<boolean>[] = [];
+    for (const n of new Set([...now.rows.keys(), ...[...old.rows.keys()].flatMap((r) => map.rows.to(r) ?? [])])) {
+      const was = map.rows.from(n);
+      if (was === null) continue;
+      const [a, b] = [old.rows.get(was), now.rows.get(n)];
+      if ((a?.hidden ?? false) !== (b?.hidden ?? false)) rows.push({ old: was, now: n, was: a?.hidden ?? false, is: b?.hidden ?? false });
+      const [x, y] = [old.heightsByHand.has(was) ? (a?.size ?? null) : null, now.heightsByHand.has(n) ? (b?.size ?? null) : null];
+      // One program marks as set by hand what another only notes: the two are held against each other as they stand.
+      const [p, q] = [a?.size ?? old.defaultHeight ?? USUAL_HEIGHT, b?.size ?? now.defaultHeight ?? USUAL_HEIGHT];
+      if ((x === null && y === null) || Math.abs(p - q) <= Math.max(NEAR_POINTS, p * NEAR_SHARE)) continue;
+      heights.push({ old: was, now: n, was: x, is: y });
+    }
+    return { widths, heights: heights.sort((a, b) => a.now - b.now), hidden: { rows: rows.sort((a, b) => a.now - b.now), cols } };
+  }
+
+  #formula(old: string, now: string): boolean {
+    return old === now || this.#reader.sameness(old, this.#s.old.key, now, this.#s.now.key) !== "other";
+  }
+
+  #notes(): ThingsDiff["notes"] {
+    const { old, now, map } = this.#s;
+    const by = (notes: readonly Note[]): Map<string, Note[]> => Map.groupBy(notes, (n) => `${n.at.row},${n.at.col}`);
+    const [had, has] = [by(old.notes), by(now.notes)];
+    const out: { old: readonly Note[]; now: readonly Note[] }[] = [];
+    const met = new Set<string>();
+    for (const [, a] of had) {
+      const at = a[0]?.at;
+      const [row, col] = at === undefined ? [null, null] : [map.rows.to(at.row), map.cols.to(at.col)];
+      if (row === null || col === null) continue;
+      const b = has.get(`${row},${col}`) ?? [];
+      met.add(`${row},${col}`);
+      if (!isSameThread(a, b)) out.push({ old: a, now: b });
+    }
+    for (const [key, b] of has) {
+      const at = b[0]?.at;
+      if (met.has(key) || at === undefined || map.rows.from(at.row) === null || map.cols.from(at.col) === null) continue;
+      out.push({ old: [], now: b });
+    }
+    return out;
+  }
+
+  diff(): ThingsDiff {
+    const { old, now } = this.#s;
+    if (old.kind !== "worksheet" || now.kind !== "worksheet") return NOTHING;
+    const one = <T>(a: T | null, b: T | null, areas: (x: T) => readonly Area[]): Both<T> | null =>
+      this.#paired(a === null ? [] : [a], b === null ? [] : [b], areas, () => "")[0] ?? null;
+    const isFilterOfTable = (s: SheetModel, a: Area | null): Area | null => (a !== null && s.tables.some((t) => isArea(t.range, a)) ? null : a);
+    return {
+      looks: this.#looks(),
+      ...this.#sizes(),
+      merges: this.#paired(old.merges, now.merges, (m) => [m], () => ""),
+      filter: one<Area>(isFilterOfTable(old, old.autoFilter), isFilterOfTable(now, now.autoFilter), (a) => [a]),
+      colours: this.#paired(old.conditional, now.conditional, (c) => c.at, coloursSay).filter((c) => c.grew === true || !this.#isSameColours(c)),
+      lists: this.#paired(old.validations, now.validations, (v) => v.at, (v) => `${v.type} ${v.listValues?.join() ?? ""}`).filter((v) => v.grew === true || !this.#isSameList(v)),
+      notes: this.#notes(),
+      links: this.#paired(old.hyperlinks, now.hyperlinks, (h) => [h.at], linkSays).filter((l) => l.grew === true || l.old === null || l.now === null || linkSays(l.old) !== linkSays(l.now)),
+      tables: this.#paired(old.tables, now.tables, (t) => [t.range], (t) => t.name.toLowerCase()).filter((t) => t.grew === true || t.old === null || t.now === null || t.old.name !== t.now.name || this.#areas([t.old.range], [t.now.range]) === "other"),
+      charts: this.#charts(),
+      shown: showsAs(old) === showsAs(now) ? null : { old, now },
+    };
+  }
+
+  #isSameColours({ old, now }: Both<ConditionalFormat>): boolean {
+    if (old === null || now === null) return false;
+    // Excel has a kind of its own for "not blank", which another program writes as the formula that Excel keeps beside it.
+    const isSameRule = (r: ConditionalFormat["rules"][number], s: ConditionalFormat["rules"][number]): boolean =>
+      r.fills === s.fills && r.formulas.length === s.formulas.length && r.formulas.every((f, j) => this.#formula(f, s.formulas[j] ?? "")) &&
+      (r.formulas.length > 0 && (r.type === "expression" || s.type === "expression") ? lookWords(r.words) === lookWords(s.words) : r.type === s.type && r.operator === s.operator && lookWords(r.words) === lookWords(s.words));
+    return this.#areas(old.at, now.at) !== "other" && old.rules.length === now.rules.length && old.rules.every((r, k) => { const is = now.rules[k]; return is !== undefined && isSameRule(r, is); });
+  }
+
+  #isSameList({ old, now }: Both<Validation>): boolean {
+    if (old === null || now === null || old.type !== now.type || this.#areas(old.at, now.at) === "other") return false;
+    if (old.listValues !== null) return old.listValues.join() === now.listValues?.join();
+    // Only a rule for figures, days or lengths compares, and only one between two of them has a second.
+    const compares = !/^(?:any|list|custom)$/u.test(old.type);
+    const by = (v: Validation): string => v.operator ?? "between";
+    return this.#formula(old.formula1, now.formula1) && (!compares || (by(old) === by(now) && (!/etween$/u.test(by(old)) || this.#formula(old.formula2 ?? "", now.formula2 ?? ""))));
+  }
+
+  #charts(): Both<ChartModel>[] {
+    const { old, now } = this.#s;
+    const free = new Set(now.charts);
+    const out: Both<ChartModel>[] = [];
+    type Series = ChartModel["series"][number];
+    const isSeries = (x: Series, y: Series): boolean => this.#formula(x.values ?? "", y.values ?? "") && this.#formula(x.categories ?? "", y.categories ?? "") && this.#formula(x.name ?? "", y.name ?? "");
+    // One program draws the bars first and another the areas: the same series in another order are the same chart.
+    const reads = (a: ChartModel, b: ChartModel): boolean => a.series.length === b.series.length && a.series.every((x) => b.series.some((y) => isSeries(x, y)));
+    // A title that the chart takes from a cell or from its series is written out by some programs.
+    const isTitle = (a: string | null, b: string | null): boolean => a === b || ((a === null || b === null || a.includes("!") || b.includes("!")) && this.#isAnew);
+    const isSame = (a: ChartModel, b: ChartModel): boolean => a.kind === b.kind && isTitle(a.title, b.title) && reads(a, b);
+    for (const a of old.charts) {
+      const b = [...free].find((x) => isSame(a, x)) ?? [...free].find((x) => reads(a, x)) ?? [...free].find((x) => x.n === a.n);
+      if (b === undefined) out.push({ old: a, now: null });
+      else {
+        free.delete(b);
+        if (!isSame(a, b)) out.push({ old: a, now: b });
+      }
+    }
+    return [...out, ...[...free].map((x) => ({ old: null, now: x }))];
+  }
+}
+
+const NOTHING: ThingsDiff = { looks: [], widths: [], heights: [], hidden: { rows: [], cols: [] }, merges: [], filter: null, colours: [], lists: [], notes: [], links: [], tables: [], charts: [], shown: null };
+
+/** How near two widths are that two programs give the same column, in characters and as a share. */
+const NEAR = 0.35;
+const NEAR_SHARE = 0.04;
+/** The same of heights, in points, and that of a row nobody gave one. */
+const NEAR_POINTS = 1;
+const USUAL_HEIGHT = 15;
+
+/** Where a link leads, whichever way a program writes an address, or a place of the workbook. */
+function linkSays(h: Hyperlink): string {
+  if (!h.external) return `#${h.target.replace(/^#/u, "").replace(/!\$?A\$?1$/iu, "").replaceAll("'", "").toLowerCase()}`;
+  const plain = h.target.replaceAll("\\", "/").replace(/\/$/u, "");
+  try {
+    return decodeURIComponent(plain);
+  } catch {
+    return plain;
+  }
+}
+/** The look a rule gives, without its test, which its formulas tell. */
+const lookWords = (words: string): string => words.replace(/ ?when .*$/su, "").toLowerCase();
+const coloursSay = (c: ConditionalFormat): string => c.rules.map((r) => `${lookWords(r.words)} ${r.fills}`).join(";");
+
+/** A thread that another program keeps as one note, under words of Excel's of its own. */
+const AS_NOTE = /^\[(?:Threaded comment|Kommentarthread|[^\]]{3,40})\]/u;
+function isSameThread(a: readonly Note[], b: readonly Note[]): boolean {
+  const words = (n: Note): string => textSign(n.text).trim();
+  if (a.length === b.length && a.every((x, k) => { const y = b[k]; return y !== undefined && words(x) === words(y); })) return true;
+  const [thread, note] = a.some((n) => n.threaded) ? [a, b[0]] : [b, a[0]];
+  return thread.some((n) => n.threaded) && note !== undefined && !note.threaded && AS_NOTE.test(note.text) && thread.every((n) => note.text.includes(words(n)));
+}
+
+/** What a sheet's own line says that a person sets: hidden, its panes, the rows and columns on each page, the way it lies. */
+function showsAs(s: SheetModel): string {
+  const p: PrintFacts = s.print;
+  const frozen = s.frozen === null || (s.frozen.rows === 0 && s.frozen.cols === 0) ? null : [s.frozen.rows, s.frozen.cols];
+  return JSON.stringify([s.state === "visible", frozen, p.landscape]);
+}
+
+const mergeAt = (s: SheetModel, row: number, col: number): Area | undefined => mergesIn(s).get(row)?.find((m) => m.top === row && m.left === col);
+
+/** Whether two merges look alike, the lines at their right and their foot taken from the cells that stand there. */
+function isAlikeRound(a: StyleTable, old: SheetModel, m: Area, was: XfIndex, b: StyleTable, now: SheetModel, n: Area, is: XfIndex): boolean {
+  const SIDES = 3;
+  const [x, y] = [JSON.parse(lookOf(a, was) || "[]"), JSON.parse(lookOf(b, is) || "[]")] as [unknown[], unknown[]];
+  const round = (styles: StyleTable, s: SheetModel, r: Area, own: XfIndex): string => {
+    const side = (xf: XfIndex | undefined, k: number): unknown => (xf === undefined ? null : ((JSON.parse(lookOf(styles, xf) || "[]") as unknown[][])[SIDES]?.[k] ?? null));
+    const [right, foot] = [s.cells.get(r.top, r.right)?.xf, s.cells.get(r.bottom, r.left)?.xf];
+    return JSON.stringify([side(own, 0), side(right, 1) ?? side(own, 1), side(own, 2), side(foot, 3) ?? side(own, 3)]);
+  };
+  const rest = (z: unknown[]): string => JSON.stringify(z.filter((_, k) => k !== SIDES));
+  return rest(x) === rest(y) && round(a, old, m, was) === round(b, now, n, is);
+}
+
+interface Found {
+  readonly row: number;
+  readonly col: number;
+  readonly oldRow: number;
+  readonly oldCol: number;
+  readonly was: XfIndex;
+  readonly is: XfIndex;
+}
+/** The cells as rectangles of one change each, row by row; cells that stood apart before are apart. */
+function blocksOf(found: readonly Found[], alike: (a: Found, b: Found) => boolean): LookDiff[] {
+  const out: { now: { top: number; left: number; bottom: number; right: number }; old: { top: number; left: number; bottom: number; right: number }; was: XfIndex; is: XfIndex; first: Found }[] = [];
+  let open: typeof out = [];
+  for (const row of Map.groupBy([...found].sort((a, b) => a.row - b.row || a.col - b.col), (f) => f.row).values()) {
+    const runs: typeof out = [];
+    for (const f of row) {
+      const last = runs.at(-1);
+      if (last !== undefined && last.now.right === f.col - 1 && last.old.right === f.oldCol - 1 && alike(last.first, f)) {
+        last.now.right = f.col;
+        last.old.right = f.oldCol;
+      } else runs.push({ now: { top: f.row, left: f.col, bottom: f.row, right: f.col }, old: { top: f.oldRow, left: f.oldCol, bottom: f.oldRow, right: f.oldCol }, was: f.was, is: f.is, first: f });
+    }
+    const next: typeof out = [];
+    for (const r of runs) {
+      const above = open.find((o) => o.now.bottom === r.now.top - 1 && o.old.bottom === r.old.top - 1 && o.now.left === r.now.left && o.now.right === r.now.right && alike(o.first, r.first));
+      if (above === undefined) {
+        out.push(r);
+        next.push(r);
+      } else {
+        above.now.bottom = r.now.bottom;
+        above.old.bottom = r.old.bottom;
+        next.push(above);
+      }
+    }
+    open = next;
+  }
+  return out.map(({ now, old, was, is }) => ({ now, old, was, is }));
+}
+
+/** A kind of thing that the older file has and the newer, by another program, has none of: that program lost it. */
+export type LostKind = "charts" | "tables" | "colours" | "lists" | "notes" | "links" | "names" | "pivots" | "pictures" | "macros";
+export interface BookThings {
+  readonly lost: readonly { readonly kind: LostKind; readonly count: number }[];
+  readonly sheets: ReadonlyMap<SheetDiff, ThingsDiff>;
+  readonly names: readonly Both<DefinedName>[];
+  /** Sheets that stand at another place among the others, by their places from 0. */
+  readonly places: readonly { readonly sheet: SheetDiff; readonly old: number; readonly now: number }[];
+}
+
+const hasExtended = (m: WorkbookModel): boolean => m.sheets.some((s) => s.conditional.some((c) => c.from === "x14") || s.validations.some((v) => v.from === "x14"));
+
+function lostIn(d: BookDiff): BookThings["lost"] {
+  const count = (m: WorkbookModel): Record<LostKind, number> => {
+    const all = (of: (s: SheetModel) => number): number => m.sheets.reduce((n, s) => n + of(s), 0);
+    const parts = (kinds: readonly string[]): number => m.kept.filter((k) => kinds.includes(k.kind)).length;
+    return {
+      charts: all((s) => s.charts.length),
+      tables: all((s) => s.tables.length),
+      colours: all((s) => s.conditional.length),
+      lists: all((s) => s.validations.length),
+      notes: all((s) => s.notes.length),
+      links: all((s) => s.hyperlinks.length),
+      names: m.names.filter((n) => !NAMES_OF_ITS_OWN.has(n.builtin) && !n.hidden).length,
+      pivots: parts(["pivot_table"]),
+      pictures: parts(["image", "drawing"]),
+      macros: m.hidden.filter((h) => h.kind === "macros").length,
+    };
+  };
+  const [had, has] = [count(d.old), count(d.now)];
+  const out = (Object.keys(had) as LostKind[]).flatMap((kind) => (had[kind] > 0 && has[kind] === 0 ? [{ kind, count: had[kind] }] : []));
+  // Rules that Excel keeps apart, as those that read another sheet, go where the others stay.
+  const extended = (m: WorkbookModel, of: "conditional" | "validations"): number => m.sheets.reduce((n, s) => n + (s[of] as readonly { readonly from: string }[]).filter((x) => x.from === "x14").length, 0);
+  if (!hasExtended(d.now))
+    for (const [kind, of] of [["colours", "conditional"], ["lists", "validations"]] as const) {
+      const n = extended(d.old, of);
+      const mains = (m: WorkbookModel): number => m.sheets.reduce((k, s) => k + s[of].length, 0);
+      if (n > 0 && !out.some((l) => l.kind === kind) && mains(d.now) <= mains(d.old) - n) out.push({ kind, count: n });
+    }
+  return out;
+}
+
+const NAMES_OF_ITS_OWN: ReadonlySet<string | null> = new Set(["filter_database", "print_titles", "print_area"]);
+
+export function thingsOf(d: BookDiff): BookThings {
+  const reader = new FormulaReader(d);
+  const names = (m: WorkbookModel): DefinedName[] => m.names.filter((n) => !NAMES_OF_ITS_OWN.has(n.builtin) && !n.hidden && !n.name.startsWith("_xl"));
+  const free = new Set(names(d.now));
+  const changed: Both<DefinedName>[] = [];
+  const [first] = d.old.sheets;
+  const [firstNow] = d.now.sheets;
+  for (const a of names(d.old)) {
+    const scope = a.scope === null ? null : (d.sheets.get(a.scope)?.now.key ?? null);
+    const b = [...free].find((x) => x.name.toLowerCase() === a.name.toLowerCase() && x.scope === scope);
+    if (b === undefined) {
+      if (a.scope === null || scope !== null) changed.push({ old: a, now: null });
+      continue;
+    }
+    free.delete(b);
+    const same = a.formula === b.formula && d.sheetsKept.every((s) => s.map.rows.same && s.map.cols.same) ? "same" : first === undefined || firstNow === undefined ? "other" : reader.sameness(a.formula, a.scope ?? first.key, b.formula, b.scope ?? firstNow.key);
+    if (same === "other") changed.push({ old: a, now: b });
+    else if (same !== "same") changed.push({ old: a, now: b, grew: true });
+  }
+  for (const b of free) if (b.scope === null || !d.sheetsAdded.some((s) => s.key === b.scope)) changed.push({ old: null, now: b });
+  const isAnew = JSON.stringify(d.old.savedBy) !== JSON.stringify(d.now.savedBy);
+  const lost = isAnew ? lostIn(d) : [];
+  const isLost = (kind: LostKind): boolean => lost.some((l) => l.kind === kind);
+  const kept = [...d.sheetsKept].map((s) => ({ sheet: s, old: d.old.sheets.indexOf(s.old), now: d.now.sheets.indexOf(s.now) })).sort((a, b) => a.old - b.old);
+  const inOrder = rising(kept.map((k) => k.now));
+  return {
+    sheets: new Map(
+      d.sheetsKept.map((s) => {
+        const t = new Things(d, s, reader, isAnew).diff();
+        const left = <T extends { readonly from: "main" | "x14" }>(all: readonly Both<T>[], kind: LostKind): Both<T>[] => all.filter((x) => x.now !== null || !(isLost(kind) || (isAnew && x.old?.from === "x14" && !hasExtended(d.now))));
+        return [s, { ...t, colours: left(t.colours, "colours"), lists: left(t.lists, "lists"), charts: isLost("charts") ? [] : t.charts, tables: isLost("tables") ? [] : t.tables, notes: isLost("notes") ? [] : t.notes, links: isLost("links") ? [] : t.links }] as const;
+      }),
+    ),
+    lost,
+    names: isLost("names") ? [] : changed,
+    places: kept.filter((_, k) => !inOrder.has(k)),
+  };
+}

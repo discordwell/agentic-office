@@ -3,7 +3,7 @@
 import type { SetParagraph } from "@agentic-office/types";
 import { findStyle, normalLeftOut, paragraphStyleId, type StyleSheet } from "../styles/index.ts";
 import { sectionProps, setupOf, type WPara } from "../wml/index.ts";
-import { freshStyles } from "./fresh-styles.ts";
+import { lackedStyle } from "./fresh-styles.ts";
 import type { Context } from "./targets.ts";
 
 export interface StyleAsked {
@@ -30,9 +30,8 @@ export function styleAsked(c: Context, op: SetParagraph, p: WPara): StyleAsked {
     return { id: own, sheet, made: normalLeftOut(sheet, own) };
   const found = findStyle(sheet, op.ofStyle, "paragraph");
   if (found.ok) return { id: found.style.id, sheet, made: null };
-  const want = op.ofStyle.toLowerCase();
-  const fresh = freshStyles(sheet, textWidth(c)).find((s) => s.name.toLowerCase() === want);
-  return fresh === undefined
+  const fresh = lackedStyle(sheet, op.ofStyle, textWidth(c));
+  return fresh === null
     ? { id: op.ofStyle, sheet, made: null }
     : { id: fresh.id, sheet: fresh.sheet, made: fresh.xml };
 }

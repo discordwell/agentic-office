@@ -81,6 +81,11 @@ export class FileLists {
     }
   }
 
+  /** `splices` made in the markup of its lists: the pictures of its bullets under the ids they have in the joined file. */
+  linkPictures(splices: (n: Named) => readonly XmlSplice[]): void {
+    if (this.n !== null && this.pictures.size > 0) this.source?.add(splices(this.n));
+  }
+
   /** The definition whose levels list `numId` has. */
   private abstractOf(numId: number): string | null {
     const num = this.numbering.nums.get(numId);
@@ -119,7 +124,7 @@ export class FileLists {
   }
 
   /** The markup of the lists used. `style`: the id a style that came as its own has, null for any other. */
-  finish(into: ListXml, style: (id: string) => string | null): void {
+  finish(into: ListXml, style: (id: string) => string | null, pictures: (own: FileLists) => void): void {
     const { n, source, ids } = this;
     if (n === null || source === null || ids === null) return;
     for (const [numId, to] of this.nums) {
@@ -132,6 +137,7 @@ export class FileLists {
       if (known === undefined) into.abstracts.push(this.definition(n, source, ids, abstract, def, style));
       into.nums.push(source.element(el, [...value(n, el, "numId", to), ...value(n, child(n, el, "w:abstractNumId"), "val", def), ...gone(n, el, "durableId"), ...this.linked(n, el, style)]));
     }
+    pictures(this);
     for (const [id, to] of this.pictures) {
       const el = this.at.get(`w:numPicBullet ${id}`) ?? -1;
       if (el >= 0) into.pictures.push(source.element(el, value(n, el, "numPicBulletId", to)));

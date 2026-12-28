@@ -23,8 +23,9 @@ export interface Written {
   readonly decided: readonly Decided[];
   /** The edit that gives a line of the file its words, or takes it out. */
   readonly named: ReadonlyMap<Laid, number>;
-  /** The lines the edits take out. */
+  /** The lines the edits take out, with what they show; `moved`: those of them that one puts in elsewhere as they were. */
   readonly removed: ReadonlySet<Laid>;
+  readonly moved: ReadonlySet<Laid>;
   /** Where several edits by words change one line: all of them, by the first. */
   readonly together: ReadonlyMap<number, readonly number[]>;
   /** The edit a line of `files` comes from. */
@@ -52,7 +53,7 @@ interface OnLine {
 }
 
 /** What a header's or footer's line begins with: the section it is of, and what sets it apart from the others there. */
-const PLACE = /^\[section \d+ · (?:[^\]\\]|\\.)*\] /u;
+const PLACE = /^\[sections? \d+(?:, \d+)* · (?:[^\]\\]|\\.)*\] /u;
 const PENDING = /^(\s*↳ (?:your )?)pending /u;
 /** What the folder would read as a line of the file, or as one under a line. */
 const NO_WORDS = /^\s*(?:\{[0-9a-z]{6}\}|↳)/u;
@@ -130,12 +131,11 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     if (texts.some((t) => NO_WORDS.test(t)))
       return refuse("text_unread", "A text holds words alone: no {name} of a line, and no ↳ line.");
     if (e.k === "after" && l.kind === "row" && !isRow(texts[0] ?? "") && !endsTable(lines, l))
-      return refuse("between_rows", `The line ${e.name} is a row with others after it, where only a row can stand: name the table's last row, or the table's own line.`);
+      return refuse("between_rows", betweenRows(l));
     if (e.k === "words") {
       if (at(l).own !== undefined) return void refused.push(namedTwice(edit, l));
       const words = texts.shift() ?? "";
-      // Its tag says where the line stands, which no text of it changes.
-      at(l).own = { edit, words: words.startsWith("[") ? words : `${PLACE.exec(l.text)?.[0] ?? ""}${words}` };
+      at(l).own = { edit, words: placed(l, words) };
     }
     // After a table's own line a row is the table's first, and anything else stands after the whole table.
     const into = l.kind === "table" && isRow(texts[0] ?? "") ? at(l).next : at(l).last;
@@ -151,11 +151,22 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     else at(l).own = { edit: first.edit, words: textWith(l, some) };
     if (some.length > 1) together.set(first.edit, some.map((r) => r.edit));
   }
-  return laidOut(files, lines, on, decided, goneBy, together, refused);
+  return laidOut(files, layout, on, decided, goneBy, together, refused);
 }
 
+/** The words of a line with the place its tag says, which no text of it changes: a [ ] typed before them says its look alone. */
+function placed(l: Laid, words: string): string {
+  const [tag] = PLACE.exec(l.text) ?? [];
+  if (tag === undefined || PLACE.test(words)) return words;
+  const look = /^\[(?=[^\]^]*\](?: |$))/u;
+  return look.test(words) ? words.replace(look, `${tag.replace(/\] $/u, "").split(" · ").slice(0, 2).join(" · ")} · `) : `${tag}${words}`;
+}
+
+export const betweenRows = (l: Laid): string =>
+  `The line ${l.line} is a row with others after it, where only a row can stand: name the table's last row, or the table's own line.`;
+
 /** Whether a row is its table's last. */
-const endsTable = (lines: readonly Laid[], row: Laid): boolean =>
+export const endsTable = (lines: readonly Laid[], row: Laid): boolean =>
   !lines.some(
     (l) =>
       l.kind === "row" &&
@@ -167,7 +178,7 @@ const endsTable = (lines: readonly Laid[], row: Laid): boolean =>
 
 function laidOut(
   files: readonly FolderFile[],
-  lines: readonly Laid[],
+  { lines, end }: Layout,
   on: ReadonlyMap<Laid, OnLine>,
   decided: readonly Decided[],
   goneBy: ReadonlyMap<Laid, number>,
@@ -180,6 +191,8 @@ function laidOut(
     for (const x of lines) {
       if (!within(x, l)) continue;
       const own = named.get(x);
+      // One that another edit takes out by its own name goes all the same.
+      if (own !== undefined && own !== edit && goneBy.has(x)) continue;
       if (own !== undefined && own !== edit) refused.push(goneToo(own, x));
       named.set(x, edit);
     }
@@ -188,6 +201,21 @@ function laidOut(
     if (gone.has(d.line)) refused.push(goneToo(d.edit, d.line));
     return !gone.has(d.line);
   });
+  // A line taken out and put in elsewhere as it was goes there itself, by its name, with all that its words do not show.
+  const left = [...gone].filter((l) => !PLACE.test(l.text));
+  const moved = new Set<Laid>();
+  const under = new Map(files.map((f) => [f.path, f.text.split("\n")] as const));
+  const itself = (n: New): New[] => {
+    const at = left.findIndex((l) => l.text === n.text);
+    const [l] = at < 0 ? [] : left.splice(at, 1);
+    if (l === undefined) return [n];
+    moved.add(l);
+    const on = l.kind === "opaque" ? lines.find((x) => x.scope === l.scope && x.path.join() === l.path.slice(0, -1).join()) : undefined;
+    if (on !== undefined && !gone.has(on)) refused.push({ edit: n.edit, code: "moves_with", said: movesWith(l, on) });
+    // Its comments and tracked changes stand under it, and go with it.
+    const along = (under.get(l.file) ?? []).slice(l.at + 1, l.end).filter((t) => UNDER.test(t));
+    return [{ ...n, text: `{${l.line}} ${n.text}` }, ...along.map((text) => ({ ...n, text }))];
+  };
   const texts = new Map<string, string>();
   const from = new Map<string, (number | undefined)[]>();
   for (const f of files) {
@@ -202,10 +230,18 @@ function laidOut(
       const end = mine.findLast((x) => within(x, l)) ?? l;
       last.set(end, [...news, ...(last.get(end) ?? [])]);
     }
+    /** A tracked change's line under `l`, its `nth`, turned where an edit decides it. */
+    const turned = (text: string, l: Laid | undefined, nth: number): { readonly text: string; readonly edit?: number } | null => {
+      const d = PENDING.test(text) ? kept.find((x) => x.line === l && x.nth === nth) : undefined;
+      return d === undefined ? null : { text: text.replace(PENDING, `$1${d.choice} `), edit: d.edit };
+    };
+    let paged = (end?.from ?? 0) - 1;
     for (let k = 0; k < base.length; k++) {
       const l = starts.get(k);
       if (l === undefined) {
-        out.push({ text: base[k] ?? "" });
+        const text = base[k] ?? "";
+        if (PENDING.test(text)) paged++;
+        out.push(turned(text, end?.line, paged) ?? { text });
         continue;
       }
       const own = on.get(l)?.own;
@@ -216,12 +252,12 @@ function laidOut(
         let nth = -1;
         for (const text of shown) {
           if (PENDING.test(text)) nth++;
-          const d = PENDING.test(text) ? kept.find((x) => x.line === l && x.nth === nth) : undefined;
-          if (d !== undefined) out.push({ text: text.replace(PENDING, `$1${d.choice} `), edit: d.edit });
+          const decision = turned(text, l, nth);
+          if (decision !== null) out.push(decision);
           else out.push({ text, ...(own === undefined || UNDER.test(text) ? {} : { edit: own.edit }) });
         }
       }
-      out.push(...(on.get(l)?.next ?? []), ...(last.get(l) ?? []));
+      out.push(...[...(on.get(l)?.next ?? []), ...(last.get(l) ?? [])].flatMap(itself));
       k = l.end - 1;
     }
     texts.set(f.path, out.map((l) => l.text).join("\n"));
@@ -239,6 +275,7 @@ function laidOut(
     decided: kept,
     named,
     removed: gone,
+    moved,
     together,
     editAt: ({ file, line }) => from.get(file)?.[line - 1],
     editNew: (text) => fresh.get(text),
@@ -249,12 +286,15 @@ function laidOut(
   };
 }
 
+const movesWith = (l: Laid, on: Laid): string =>
+  `The object of the line ${l.line} floats beside the words of the line ${on.line} and goes where they go: take out both lines and put both in, those words first.`;
+
 const namedTwice = (edit: number, l: Laid): Refusal => ({
   edit,
   code: "line_named_twice",
   said: `Another edit changes the line ${l.line} already.`,
 });
-const goneToo = (edit: number, l: Laid): Refusal => ({
+export const goneToo = (edit: number, l: Laid): Refusal => ({
   edit,
   code: "line_removed",
   said: `Another edit takes the line ${l.line} out.`,

@@ -278,6 +278,18 @@ const LINES: { readonly [K in RefusalCode]: (r: Of<K>) => Line[] } = {
       ),
     ),
   ],
+  contents_refused: (r) => [
+    keep(
+      `contents_refused: nothing was put at {${r.anchor}}: ${
+        {
+          place: "no list of contents or caption can stand there. Name a paragraph, a heading or a table of the body.",
+          no_heading: "the document has no heading of these levels to list.",
+          no_caption: "no caption has that label.",
+          listed: "the document has such a list.",
+        }[r.why]
+      }${r.list === null ? "" : ` It is at {${r.list}}.`}${r.labels.length === 0 ? "" : ` The labels of its captions: ${r.labels.map((l) => `"${l}"`).join(", ")}.`}`,
+    ),
+  ],
   name_taken: (r) => [
     keep(
       `name_taken: this session already has a file named "${r.name}". ${r.made ? "Your doc.create made it this turn, so that call landed: write to it." : "To change that file, write to it; for a new file, send another name."}`,

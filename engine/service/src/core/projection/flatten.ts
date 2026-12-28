@@ -282,9 +282,25 @@ class Flattener implements TableHost {
     return { listId: item.listId, level: item.level, label: item.label };
   }
 
+  /**
+   * A paragraph moved to its story's end keeps the mark that stood there, and the break before it is marked inserted:
+   * that break is part of the move, decided with it.
+   */
+  private endMove(p: WPara, pending: readonly RawPending[]): readonly RawPending[] {
+    const move = p.mark === null && p === this.story.blocks.at(-1) ? pending.find((x) => x.kind === "move") : undefined;
+    const at = this.blocks.findLastIndex((b) => b.body.k === "text");
+    const body = this.blocks[at]?.body;
+    if (move === undefined || body?.k !== "text") return pending;
+    const mark = body.pending.find((x) => x.kind === "para_mark_insertion" && x.author === move.author && x.date === move.date);
+    if (mark === undefined) return pending;
+    this.setBody(at, { ...body, pending: body.pending.filter((x) => x !== mark) });
+    return pending.map((x) => (x === move ? { ...x, parts: [...(x.parts ?? []), mark.key, ...(mark.parts ?? [])] } : x));
+  }
+
   private paragraph(p: WPara, path: BlockPath, cell: CellContext | null): number[] {
     this.endLook(p);
-    const pres = present(p.pieces, this.wdoc);
+    const shown = present(p.pieces, this.wdoc);
+    const pres = { ...shown, pending: this.endMove(p, shown.pending) };
     const markPending =
       p.mark === null ? [] : [{ ...pendingOf(p.mark, ""), kind: markKind(p.mark.kind) }];
     if (deletedWhole(p, pres)) {

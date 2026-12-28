@@ -22,6 +22,9 @@ export {
   type FillStep,
   type Stored,
 } from "./types.ts";
+export { lacking } from "./lend.ts";
+export { drawnLetters } from "./letters.ts";
+export { hundredfold, marksOf, printedDigits } from "./numbers.ts";
 export { unfillable } from "./values.ts";
 export { verifyPdfEffect, type PdfReaders, type Verified } from "./verify.ts";
 export { datasetsValues, xfaContext, type XfaContext } from "./xfa.ts";

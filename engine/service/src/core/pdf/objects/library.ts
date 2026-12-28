@@ -22,8 +22,10 @@ import {
 import { unpredict } from "./inflate.ts";
 import { objRef, refParts, type PdfDict, type PdfValue } from "./value.ts";
 
-/** Every object body pdf-lib parsed, by number and generation. Where a number is defined twice, the last one wins. */
+/** Every object of a file by number and generation: as pdf-lib parsed them, where a number that is defined twice is the last one. */
 export interface Bodies {
+  /** Read by the core's own reader, each where its entry says (bodies.ts). */
+  readonly own?: true;
   get(num: number, gen: number): PdfValue | null;
   /** Every object pdf-lib parsed, for a file whose chain needed repair. */
   refs(): readonly { readonly num: number; readonly gen: number }[];

@@ -5,11 +5,12 @@ import { DEFAULTS, keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, t
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
 import { commentChanges, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
-import { placed, type Laid, type Layout } from "../layout.ts";
-import { newRevisions } from "../revisions.ts";
+import { placed, unsectioned, type Laid, type Layout } from "../layout.ts";
+import { lastPageRevisions, newRevisions } from "../revisions.ts";
+import { drawnOtherwise } from "../objects/drawn.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, WordChange, WordCompared } from "../types.ts";
-import { among, changesBeside, styleTurns, type StyleTurns } from "./beside.ts";
+import { among, lastPageChange, PAGE, stylesBeside, styleTurns, type StyleTurns } from "./beside.ts";
 import { byHand, habitsOf, NO_HABITS, rebuilt, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
 import { numbersBetween } from "./numbers.ts";
@@ -58,6 +59,15 @@ function pairsIn(before: Layout, after: Layout, known: readonly (readonly [strin
       const [i, j] = [atX?.get(x), atY?.get(y)];
       return i === undefined || j === undefined ? [] : [[i, j] as const];
     });
+    // A header for some pages that says what the one for all pages does is no other place of that.
+    const free = new Set(part === "header" || part === "footer" ? ys : []);
+    for (const x of free.size === 0 || known.length > 0 ? [] : xs) {
+      const same = [...free].filter((u) => unsectioned(u.line.text) === unsectioned(x.line.text));
+      const y = same.find((u) => u.line.partName === x.line.partName) ?? same[0];
+      if (y === undefined) continue;
+      free.delete(y);
+      told.push([x.at, y.at]);
+    }
     const p = pairLines(xs.map(itemOf(wereA, apart)), ys.map(itemOf(wereB, apart)), told);
     for (const [i, j] of p.of) {
       const [x, y] = [xs[i]?.line, ys[j]?.line];
@@ -163,6 +173,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const gone = before.lines.filter((l) => !nowOf.has(l));
   const kept = revisionsKept(before, after);
   const revisions = tracks(after) ? newRevisions(before, after, was, gone, true, kept.there) : new Map<Laid, number[]>();
+  const ofPage = lastPageRevisions(after, revisions);
   const looksSame = (l: Laid): boolean => {
     const [p, q] = [units.get(l), units.get(nowOf.get(l) as Laid)];
     return p !== undefined && q !== undefined && sameLook(lookOf(before, p), lookOf(after, q));
@@ -187,7 +198,9 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
       old !== undefined && pending.id.split("+").every((id) => kept.gone.has(id)) ? [{ pending, kind: decide(old, pending) }] : [],
     );
     const decided = decisions.map((d): SaidChange => ({ kind: d.kind, ...place, revisions: d.pending.id.split("+").map(Number) }));
-    const own = ownKind(old, now, pairs, decisions, revisions.has(l), turns.get(l) ?? [], program !== null);
+    const some = turns.get(l) ?? [];
+    const drawn = some.length === 0 || old === undefined || now === null ? null : drawnOtherwise(before, old, after, now);
+    const own = ownKind(old, now, pairs, decisions, revisions.has(l), some, drawn, program !== null);
     decided.push(...(comments.get(l) ?? []));
     if (own === null) return decided;
     const change: SaidChange = { kind: own.kind, ...place, ...(own.what === undefined ? {} : { what: own.what }), revisions: revisions.get(l) ?? [] };
@@ -195,7 +208,8 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
     return [change, ...decided];
   });
   const own = new Map([...styles].map(([name, some]) => [name, program === null ? some : some.filter(byHand)] as const));
-  const beside = changesBeside(before, after, own);
+  const page = lastPageChange(before, after);
+  const beside = [...(page === null && ofPage.length === 0 ? [] : [{ ...(page ?? PAGE), revisions: ofPage }]), ...stylesBeside(before, after, own, program === null).map((s) => s.change)];
   // What a program builds anew from the rest is nobody's change, if it wrote the whole file.
   const told = toldMoves(built.size === 0 ? changes : changes.filter((c) => !built.has(c)), all);
   const numbers = numbersBetween(before, after, all, told);
@@ -210,6 +224,9 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   return { changes: toldChanges(among(told, [...restarted, ...beside], after)), notes, habit: habits.is, anew: program !== null, styles: own };
 }
 
+/** Whether a turn is of a picture or a chart, which `drawnOtherwise` says better. */
+const ofDrawing = ({ name, was, now }: Turn): boolean => /^~(?:the (?:picture|chart)|cut of the picture)$/u.test(name) || (name === "size" && / × /u.test(`${was}${now}`));
+
 /** What a line's own change is, beside the pending ones decided on it; null for none. */
 function ownKind(
   old: Laid | undefined,
@@ -218,6 +235,7 @@ function ownKind(
   decisions: readonly Decision[],
   revised: boolean,
   turns: readonly Turn[],
+  drawn: string | null,
   anew: boolean,
 ): { readonly kind: WordChange["kind"]; readonly what?: string } | null {
   if (old === undefined) return { kind: "added" };
@@ -230,7 +248,7 @@ function ownKind(
   // A program that writes the file anew may drop the spaces at the end of a line or a cell.
   const even = (s: string): string => s.replace(/\s+/gu, " ").replace(/ ?([\u0001\u0002]|$) ?/gu, "$1");
   const same = p === q || (anew && even(p) === even(q));
-  const said = turnsSaid(turns);
+  const said = [drawn, turnsSaid(drawn === null ? turns : turns.filter((t) => !ofDrawing(t)))].filter((x) => x !== null && x !== "").join(" · ");
   const what = said === "" ? {} : { what: said };
   if (x.kind !== "table" && x.kind !== "pages" && !same) return { kind: old.text === now.text ? "format" : "text", ...what };
   if (decisions.length > 0) return null;

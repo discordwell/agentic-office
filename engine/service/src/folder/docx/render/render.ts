@@ -129,7 +129,7 @@ function drawn(source: FolderSource, sw: FolderSwitches): Drawn {
     units: bodyUnits(src.blocks, ctx),
     counts,
     notes: hasNotes ? renderNotes(src.blocks, ctx) : null,
-    parts: hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx) : noParts(src, sw),
+    parts: hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx, sw.everyLine === true) : noParts(src, sw),
   };
 }
 
@@ -173,7 +173,7 @@ export function renderFolder(
   sw: FolderSwitches,
   layout?: Layout,
 ): { readonly files: readonly FolderFile[]; readonly base: FolderBase } {
-  const { src, ctx, units, counts, notes, parts } = drawnBy(source.blocks, [sw.voice, sw.expressible, sw.notes, source.partsOpen], () => drawn(source, sw));
+  const { src, ctx, units, counts, notes, parts } = drawnBy(source.blocks, [sw.voice, sw.expressible, sw.notes, sw.everyLine, source.partsOpen], () => drawn(source, sw));
   const faced = ctx.faces !== undefined;
   const hasNotes = notes !== null;
   const body = splitOf(units, { chars: sw.fileChars, lines: FILE_LINES }, layout);

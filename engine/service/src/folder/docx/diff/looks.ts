@@ -128,7 +128,7 @@ export function readLook(
  * Each line's look words read onto its entry. A table's line is left with none, before any step reads its [ ] as a
  * style; a text line keeps them, which no style tag reads (block.ts tagOf), so a line to write instead keeps its look.
  */
-export function readLooks(seq: Seq): void {
+export function readLooks(seq: Pick<Seq, "entries">): void {
   for (const e of seq.entries) {
     if (e.refused || (e.line.kind !== "block" && e.line.kind !== "fixed")) continue;
     // A section break's [ ] is its page setup, which diff/sections.ts reads; a new table's, table-line.ts.

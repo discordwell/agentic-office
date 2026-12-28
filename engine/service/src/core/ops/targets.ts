@@ -15,6 +15,7 @@ import {
   type AnchorFate,
   type AnchorId,
   type DocOp,
+  type FileId,
   type TurnStamp,
 } from "@agentic-office/types";
 import { anchorFate } from "../anchors/fate.ts";
@@ -49,11 +50,15 @@ export interface Context {
   readonly ownTable?: string;
   /** DocPolicy.tablesAsTyped: a new table takes no bold header or total row of ao's (table-look.ts). */
   readonly tablesAsTyped?: true;
+  /** DocPolicy.stylesAsDefined: a heading style's first lines give it no look (first-look.ts). */
+  readonly stylesAsDefined?: true;
   /**
    * Changes are tracked, so one inside the author's own pending move is recorded there (closedMove), and a table moved
    * whole is copied (table-move.ts).
    */
   readonly tracked?: boolean;
+  /** The files the batch's pictures are in (ApplyContext.images). */
+  readonly images?: ReadonlyMap<FileId, Uint8Array>;
   /** The batch's operations, which a heading style's first look reads together (first-look.ts). */
   readonly batch?: readonly DocOp[];
 }

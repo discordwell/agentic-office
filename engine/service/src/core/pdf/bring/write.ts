@@ -148,7 +148,7 @@ export function changesOf(file: BringFile, u: Update): ObjectChange[] {
     ...made.map((o) => ({ ref: "new" as const, value: o.value, why: "note" as const })),
     ...[...u.listed].flatMap(([i, added]) => {
       const page = pages[i];
-      const change = page === undefined ? null : annotsChange(file.doc, page, new Set(), added);
+      const change = page === undefined ? null : annotsChange(file.doc, page, new Set(), added.map((value) => ({ value })));
       return change === null ? [] : [change];
     }),
   ];

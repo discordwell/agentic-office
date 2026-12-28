@@ -2,6 +2,7 @@
 // the tables where the document has a "Figure 3" too, and one more than any the document shows can be typed. The
 // chapter's number in "Figure 2-1" is a copy of such a caption's STYLEREF field in the same way.
 import { captionNumber } from "@agentic-office/contracts/marks";
+import { countsIn, seriesNamed } from "../contents/captions.ts";
 import type { Piece, Story, WBlock, WPara } from "../wml/index.ts";
 import { fieldName } from "../wml/index.ts";
 import { copyOf, type Field } from "./field-copy.ts";
@@ -9,9 +10,9 @@ import { shown } from "./ref-written.ts";
 
 /** The chapter's number and the sign behind it before a caption's own, "2-", as a field's token or as it shows. */
 const CHAPTER = /(?:⟦field STYLEREF[^⟦⟧]*⟧|(?<=[ \u00a0])(?:\d+|\p{Lu})(?:[.-]\d+)*)[-–—.:]$/u;
-/** The word before a number, in small letters; "" for none. */
-const labelOf = (before: string): string =>
-  (/(\p{L}[\p{L}\p{M}.]*)[ \u00a0]$/u.exec(before.replace(CHAPTER, ""))?.[1] ?? "").toLowerCase();
+/** The word before a number; "" for none. */
+const wordOf = (before: string): string => /(\p{L}[\p{L}\p{M}.]*)[ \u00a0]$/u.exec(before.replace(CHAPTER, ""))?.[1] ?? "";
+const labelOf = (before: string): string => wordOf(before).toLowerCase();
 /** The fields that number a caption. */
 const NUMBERS: ReadonlySet<string> = new Set(["SEQ", "STYLEREF"]);
 
@@ -28,6 +29,38 @@ const captionsOf = (pieces: readonly Piece[]): { readonly f: Field; readonly lab
   pieces.flatMap((f, k) =>
     f.k === "field" && NUMBERS.has(fieldName(f.instr)) ? [{ f, label: labelOf(shown(pieces.slice(0, k))) }] : [],
   );
+
+/** A caption: its paragraph, the SEQ field that numbers it, its place among the paragraph's own pieces, -1 in a link or another field, and what it counts. */
+export interface Caption {
+  readonly p: WPara;
+  readonly f: Field;
+  readonly at: number;
+  /** The word before its number, "" for none, and the series its field counts, each as the file writes it. */
+  readonly label: string;
+  readonly series: string;
+}
+
+/** The captions of a story, in reading order. */
+export const captionsIn = (story: Story | undefined): Caption[] =>
+  [...parasIn(story?.blocks ?? [])].flatMap((p) =>
+    countsIn(p).map((f) => {
+      const at = p.pieces.indexOf(f);
+      return { p, f, at, label: at < 0 ? "" : wordOf(shown(p.pieces.slice(0, at))), series: seriesNamed(f.instr) };
+    }),
+  );
+
+/** The labels of the story's captions, each once. */
+export const captionLabels = (story: Story | undefined): string[] => [
+  ...new Set(captionsIn(story).map((c) => (c.label === "" ? c.series : c.label))),
+];
+
+/** The series that captions with this label count, as the file writes it: by its name, else by the word they show; null for none. */
+export function labelledAs(story: Story | undefined, label: string): string | null {
+  const want = label.toLowerCase();
+  const all = captionsIn(story);
+  const named = all.find((c) => c.series.toLowerCase() === want.replaceAll(" ", "_")) ?? all.find((c) => c.label.toLowerCase() === want);
+  return named?.series ?? null;
+}
 
 /** A copied field's markup with `text` for its result. */
 function showing(xml: string, text: string): string {

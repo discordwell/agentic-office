@@ -156,6 +156,7 @@ function engineDoc(
           clip: o.clip,
           withForms: o.withForms,
           bare: o.bare ?? false,
+          loose: o.loose ?? false,
         }),
         "png",
       ).png,

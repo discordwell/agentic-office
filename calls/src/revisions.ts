@@ -91,7 +91,9 @@ export function newRevisions(
     const lines = after.lines.filter((l) => l.scope === scope);
     // An object that floats has a line beside that of the paragraph it stands in, whose words the revisions are of.
     const floats = lines.filter((l) => l.kind === "opaque");
-    const shown = new Map([...floats, ...lines.filter((l) => l.kind !== "opaque")].map((l) => [l.el, l] as const));
+    // A section's break stands in the paragraph it ends, and the revisions there but its own are of that one's line.
+    const ends = new Map(lines.filter((l) => l.kind === "section_mark").map((l) => [l.el, l] as const));
+    const shown = new Map([...ends, ...[...floats, ...lines.filter((l) => l.kind !== "opaque" && l.kind !== "section_mark")].map((l) => [l.el, l] as const)]);
     const struck = new Map<number, Struck>();
     const marks: { readonly line: Laid; readonly id: string; readonly name: string }[] = [];
     revisionsIn(n).forEach((i) => {
@@ -100,9 +102,11 @@ export function newRevisions(
       if (id === "" || !mine.has(id)) return;
       const round = up(n, i);
       const k = round.findIndex((at) => shown.has(at));
+      const ofSection = round.some((at) => n.name[at] === "w:sectPr");
       // What stands in a text box is on the box's own line.
       const boxed = round.slice(0, k).some((at) => n.name[at] === "w:txbxContent");
-      const line = (boxed ? floats.find((l) => l.el === round[k]) : undefined) ?? shown.get(round[k] ?? -1) ?? null;
+      const apart = boxed ? floats.find((l) => l.el === round[k]) : ofSection ? ends.get(round[k] ?? -1) : undefined;
+      const line = apart ?? shown.get(round[k] ?? -1) ?? (ofSection ? (after.end?.line ?? null) : null);
       const el = round.slice(0, k < 0 ? round.length : k).findLast((at) => n.name[at] === "w:p" || n.name[at] === "w:tr");
       // A paragraph struck in a cell that stays is on its row's line.
       if (el === undefined || (n.name[el] === "w:p" && line?.kind === "row")) {
@@ -168,6 +172,19 @@ function ofTables(all: Map<Laid, number[]>, lines: readonly Laid[], stories: Rea
     const ids = lines.flatMap((l) => (l.scope === t.scope && l.el > t.el && l.el < last ? (all.get(l) ?? []) : []));
     if (ids.length > 0) all.set(t, [...new Set(ids)].sort((a, b) => a - b));
   }
+}
+
+/** Takes the revisions of the last section's page off the line that `revisions` has them on, which only ends it. */
+export function lastPageRevisions(after: Layout, revisions: Map<Laid, number[]>): number[] {
+  const line = after.end?.line;
+  const all = line === undefined ? undefined : revisions.get(line);
+  const n = storiesOf(after.doc).get("body");
+  if (line === undefined || all === undefined || n === undefined) return [];
+  const ofPages = new Set(revisionsIn(n).flatMap((i) => (n.name[i] === "w:sectPrChange" ? [Number(idAt(n, i))] : [])));
+  const [page, left] = [all.filter((id) => ofPages.has(id)), all.filter((id) => !ofPages.has(id))];
+  if (left.length > 0) revisions.set(line, left);
+  else revisions.delete(line);
+  return page;
 }
 
 /** Whether a line's markup is as it was. A table's own line has what stands before its rows. */

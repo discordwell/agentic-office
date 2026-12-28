@@ -2,7 +2,8 @@
 // an inserted reference removes its note, and so does accepting a deleted one (Word's reading). A comment whose
 // reference went goes too, as Word deletes a comment with its mark, and so does one whose every marker went: with its
 // range markers, its thread entries and its replies. A link or a content control the decision left empty goes:
-// nothing shows it.
+// nothing shows it. A control of paragraphs that was itself put in or struck, as the ranges round its tags say, goes with
+// those ranges, or stays without them once nothing in it is pending (17.13.5.4 to 17.13.5.7).
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { mainDocumentPart, packagePart, relationshipsOf } from "../../opc/index.ts";
@@ -217,6 +218,20 @@ interface Wrapper {
   readonly content: number[];
   /** A control outside every paragraph, of paragraphs, rows or cells. */
   readonly block: boolean;
+  /** The marks that its tags are inserted or deleted, round it and in it. */
+  readonly ranges: readonly number[];
+}
+const TAG_RANGE = /^w:customXml(?:Ins|Del)Range(?:Start|End)$/u;
+const REVISED = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo"]);
+
+/** The marks at the sides of the control `sdt` whose other ends are in it, and those. */
+function tagRanges(n: Named, sdt: number, body: readonly number[]): number[] {
+  const id = (i: number): string => attr(n, i, "w", "id") ?? "";
+  const inside = body.filter((c) => TAG_RANGE.test(n.name[c] ?? ""));
+  if (inside.length === 0) return [];
+  const beside = children(n, n.t.parent[sdt] ?? -1).filter((c) => TAG_RANGE.test(n.name[c] ?? ""));
+  const pairs = inside.flatMap((c) => beside.filter((b) => id(b) === id(c)).map((b) => [b, c]));
+  return pairs.flat();
 }
 
 function inParagraph(n: Named, i: number): boolean {
@@ -230,11 +245,13 @@ function wrappers(n: Named): Wrapper[] {
   const out: Wrapper[] = [];
   for (let i = 0; i < n.t.count; i++) {
     if (n.t.kind[i] !== TOKEN.start) continue;
-    if (n.name[i] === "w:hyperlink") out.push({ el: i, content: children(n, i), block: false });
+    if (n.name[i] === "w:hyperlink") out.push({ el: i, content: children(n, i), block: false, ranges: [] });
     else if (n.name[i] === "w:sdt") {
       const body = children(n, i).find((c) => n.name[c] === "w:sdtContent");
-      const content = body === undefined ? [] : children(n, body);
-      out.push({ el: i, content, block: !inParagraph(n, i) });
+      const inner = body === undefined ? [] : children(n, body);
+      const block = !inParagraph(n, i);
+      const ranges = block ? tagRanges(n, i, inner) : [];
+      out.push({ el: i, content: inner.filter((c) => !ranges.includes(c)), block, ranges });
     }
   }
   return out;
@@ -244,25 +261,29 @@ function wrappers(n: Named): Wrapper[] {
 export interface Emptied {
   readonly inline: readonly boolean[];
   readonly block: readonly boolean[];
+  /** Whether a control of blocks held a change that the decision decides. */
+  readonly decided: readonly boolean[];
 }
 
 /**
  * Before a part's first pass: a link or an inline control the removals empty. A control of blocks is emptied by the
  * merges that take its paragraphs, after the first pass, so each that holds any is judged after every pass. The kinds
- * are matched apart, since a paragraph that goes whole takes its links along.
+ * are matched apart, since a paragraph that goes whole takes its links along. `els`: the changes decided.
  */
-export function emptied(n: Named, removed: readonly Range[]): Emptied {
+export function emptied(n: Named, removed: readonly Range[], els: readonly number[]): Emptied {
   const outer = outermost(removed);
   const inside = (i: number): boolean => {
     const at = n.t.start[i] ?? 0;
     return holder(outer, { from: at, to: at + 1 }) !== null;
   };
   const kept = wrappers(n).filter((w) => !inside(w.el));
+  const blocks = kept.filter((w) => w.block);
   return {
+    decided: blocks.map((w) => els.some((e) => e > w.el && e < (n.t.pair[w.el] ?? w.el))),
     inline: kept
       .filter((w) => !w.block)
       .map((w) => w.content.length > 0 && w.content.every(inside)),
-    block: kept.filter((w) => w.block).map((w) => w.content.length > 0),
+    block: blocks.map((w) => w.content.length > 0),
   };
 }
 
@@ -276,17 +297,25 @@ export function wrapperPass(pass: Pass, part: PartName, before: Emptied, w: Part
     xs.length !== flags.length
       ? []
       : xs.filter((x, k) => flags[k] === true && x.content.length === 0);
+  const blocks = now.filter((x) => x.block);
+  const empty = gone(blocks, before.block);
+  const settled = (x: Wrapper): boolean => {
+    for (let i = x.el; i < (n.t.pair[x.el] ?? x.el); i++) if (REVISED.has(n.name[i] ?? "")) return false;
+    return true;
+  };
+  const stays =
+    blocks.length === before.decided.length
+      ? blocks.filter((x, k) => before.decided[k] === true && x.ranges.length > 0 && !empty.includes(x) && settled(x))
+      : [];
   const splices = [
     ...gone(
       now.filter((x) => !x.block),
       before.inline,
-    ),
-    ...gone(
-      now.filter((x) => x.block),
-      before.block,
-    ),
+    ).map((x) => x.el),
+    ...empty.flatMap((x) => [x.el, ...x.ranges.filter((r) => r < x.el || r > (n.t.pair[x.el] ?? x.el))]),
+    ...stays.flatMap((x) => x.ranges),
   ]
-    .map((x) => ({ ...elementRange(n.t, x.el), text: "" }))
+    .map((el) => ({ ...elementRange(n.t, el), text: "" }))
     .sort((a, b) => a.from - b.from);
   removeAll(pass, part, n, splices, w);
 }
