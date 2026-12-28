@@ -54,12 +54,14 @@ export function ironCalc(host: WorkerHost<EngineJob, EngineReply> = ironCalcHost
     pkg: CalcPackage,
     deadlineMs: number,
   ): Promise<EngineRun> => {
+    const none = { loadMs: null, evaluateMs: null, readMs: null };
+    // A small workbook is worked out before a clock set to nothing goes off.
+    if (deadlineMs <= 0) return { outcome: { ok: false, why: "deadline", detail: "no time was left for the engine", ms: 0 }, ...none };
     const keys = pkg.sheets.map((s) => Number(s.key));
     // A warm-up that fails only leaves the call to start the worker itself.
     await warmed();
     const r = await host.call({ op, bytes: pkg.bytes, keys }, deadlineMs);
     if (!r.ok) warm = null;
-    const none = { loadMs: null, evaluateMs: null, readMs: null };
     if (!r.ok) {
       const detail =
         r.why === "deadline"
