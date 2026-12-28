@@ -778,6 +778,8 @@ test("cells that move take along what reads them and what lies on them", async (
   expect(away.changes.map((c) => c.now).filter((x) => x?.includes("="))).toEqual(["C6: =SUM(C2:C4) → 39", "D6: =SUM(D2:D4)*Rate → 7.8", "A3: =Quay!C5 → 27", "D5: =C5*2 → 54"]);
   expect(await valuesOf(away.file)).toMatchObject({ "Quay!C5": 27, "Quay!D5": 54 });
   expect((await refused(file, [{ move: "Dues!B2:B4", to: "Quay!C1" }])).refused[0]?.code).toBe("move_parts");
+  // One that would read itself there stays where it is.
+  expect((await refused(shop, [{ move: "Quay!A3", to: "Dues!C2" }])).refused[0]?.code).toBe("circular_reference");
 });
 
 test("a table, a comment, a chart's cells and a formula that fills several cells move whole", async () => {

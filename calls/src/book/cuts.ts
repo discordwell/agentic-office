@@ -2,15 +2,17 @@
 // on them, and what counts other cells for it worked out anew.
 import { replaceParts } from "@agentic-office/service/core";
 import { withoutChain } from "@agentic-office/service/core/book-join";
-import { nameOf } from "@agentic-office/service/core/calc";
+import { formulaCells, nameOf } from "@agentic-office/service/core/calc";
 import type { FormulaRef } from "@agentic-office/service/core/formula";
 import { cutCells, landing, type Cut, type CutRefusal } from "@agentic-office/service/core/refs";
-import { readWorkbook, type WorkbookModel } from "@agentic-office/service/core/sml";
+import { circularRefusal } from "@agentic-office/service/core/sheet-ops";
+import { readWorkbook, type CellModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import type { SheetKey } from "@agentic-office/types";
 import type { Refusal } from "../types.ts";
 import { addressOf, cellsSaid, isPlace, meets, placeOf } from "./address.ts";
 import type { Numbered } from "./plan.ts";
 import type { Reader } from "./reader.ts";
+import { refusalSaid } from "./said.ts";
 import { workedOut, type InMemory } from "./session.ts";
 import { goes } from "./window.ts";
 
@@ -69,6 +71,10 @@ export async function withCuts(from: InMemory, edits: Numbered, reader: Reader, 
       const named = r.kind === "name" && deep < 12 ? nameOf(read.model, r.name, r.sheet ?? on) : undefined;
       return r.kind === "name" ? named !== undefined && reads(named.refs, on, deep + 1) : r.kind !== "external";
     });
-  const { at } = await workedOut(from, reader, (c) => c.formula !== null && (c.formula.volatile === "indirect" || reads(c.formula.refs, c.at.sheet)), limitMs, withoutChain(from.book, { doc: parts.doc, model: read.model }));
+  const isReached = (c: CellModel): boolean => c.formula !== null && (c.formula.volatile === "indirect" || reads(c.formula.refs, c.at.sheet));
+  const reached = formulaCells(read.model).filter(isReached).map((c) => c.at);
+  const circle = circularRefusal(read.model, reached);
+  if (circle !== null && circularRefusal(model, formulaCells(model).map((c) => c.at)) === null) return { refused: [{ edit: cuts[0]?.k ?? null, code: circle.code, said: refusalSaid(circle) }] };
+  const { at } = await workedOut(from, reader, isReached, limitMs, withoutChain(from.book, { doc: parts.doc, model: read.model }));
   return { at, cuts };
 }

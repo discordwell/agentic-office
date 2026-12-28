@@ -3,7 +3,7 @@
 import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import { diffBooks } from "@agentic-office/service/core/book-pairs";
-import { movedOf, toldOf } from "../book-pairs/changes.ts";
+import { isSeen, movedOf, toldOf } from "../book-pairs/changes.ts";
 import { addressOf } from "../book-pairs/lines.ts";
 import type { Habits } from "@agentic-office/service/core/sml";
 import type { Reason } from "../types.ts";
@@ -37,7 +37,7 @@ export function changesOf(x: Compared): { readonly changes: BookChange[]; readon
   const sorted = new Set([...x.written.flatMap((e) => (e.kind === "sort" ? [e.sheet] : [])), ...x.cuts.flatMap(({ cut }) => before.sheets.flatMap((s) => (s.key === cut.sheet || s.key === cut.to ? [s.name] : [])))]);
   const d = diffBooks(before, after, (old, now) => pairs.find((p) => p.was === old && p.now === now && !sorted.has(old.name) && !sorted.has(now.name))?.moves.known ?? null);
   const asked = new Asked(x, pairs, (now) => d.sheetsKept.find((s) => s.now === now)?.map);
-  const changes = toldOf(d, x.habits).map(({ item, change }): BookChange => {
+  const changes = toldOf(d, x.habits).filter((t) => isSeen(t.change)).map(({ item, change }): BookChange => {
     const { followed: _, empty: __, ...c } = change;
     const edit = asked.edit(item, change);
     return { ...withReason(c, x.empty), ...(edit === undefined ? { followed: true as const } : { edit }) };

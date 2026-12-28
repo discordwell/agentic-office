@@ -8,6 +8,7 @@ export { circlesIn, readingOthers, wayRound } from "./circular.ts";
 export { listAsOne, type ListAsOne } from "./list-as-one.ts";
 export { columnXf, startXf } from "./classes.ts";
 export { departuresAt } from "./departures.ts";
+export { circularRefusal } from "./circular.ts";
 export { checkFormula, unreadBy, type CheckedFormula } from "./formula.ts";
 export { dateSerial, numberFromText } from "./values.ts";
 export { allFree, freeCells, isFree } from "./free-cells.ts";
