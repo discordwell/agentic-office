@@ -149,6 +149,15 @@ for (const [name, rows, edit, now] of [
     expect(mainXml(file).match(/<w:vMerge[^>]*>/gu)?.length).toBe(now.length);
   });
 
+it("a merge is accepted in a tracked folder where a colleague's deletion of the lower row stays pending", async () => {
+  const lower = [cell(para("Lower loft"), merge(62, "cont")), cell(para("Oars"))].map((c, k) => (k === 0 ? `<w:trPr><w:del ${by(81)}/></w:trPr>${c}` : c));
+  const file = lofts(upper, lower);
+  const text = await saved(file, (lines) => lines.map(accept), ["--track"]);
+  expect(text).not.toContain("Not written");
+  expect(cellsOf(file).slice(1).map((r) => r[0])).toEqual([["Upper loft", "Lower loft"], [""]]);
+  expect(mainXml(file)).toContain(`<w:del ${by(81)}/>`);
+});
+
 it("an empty box to fill in the upper cell stays above the words that go up", async () => {
   const box = '<w:sdt><w:sdtPr><w:alias w:val="Keeper"/><w:text/></w:sdtPr><w:sdtContent><w:p/></w:sdtContent></w:sdt>';
   const file = lofts([cell(box, merge(61, "rest")), cell(para("Sails"))], [cell(para("Lower loft"), merge(62, "cont")), cell(para("Oars"))]);

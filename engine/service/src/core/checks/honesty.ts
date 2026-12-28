@@ -13,7 +13,7 @@ import type {
   DocState,
   ReviewDecision,
 } from "@agentic-office/contracts";
-import { ownStamp, type AnchorId, type OpId, type RevisionKey } from "@agentic-office/types";
+import { ownStamp, type AnchorId, type RevisionKey } from "@agentic-office/types";
 import { blockIndex } from "../revisions/registry/blocks.ts";
 import { newRevisions, revisionsOf, stillAs } from "../revisions/registry/index.ts";
 import { decideAll, decideRevisions } from "../revisions/write/index.ts";
@@ -119,22 +119,15 @@ function structureDifferences(
 }
 
 /**
- * The base with the turn's decisions applied, op by op, as the review ops made them. A merge's words go up where they
- * did when it was accepted: the same save may have struck them, or taken their row out.
+ * The base with the turn's decisions applied as the review ops made them, all accepted ones before the rejected ones. A
+ * merge's words go up where they did when it was accepted: the same save may have struck them, or taken their row out.
  */
 export function withDecisions(base: DocState, decisions: readonly ReviewDecision[]): DocState {
-  const byOp = new Map<OpId, ReviewDecision[]>();
-  for (const d of decisions) byOp.set(d.op, [...(byOp.get(d.op) ?? []), d]);
-  let state = base;
-  for (const group of byOp.values()) {
-    const r = decideAll(
-      state,
-      [[group[0]?.choice ?? "accept", group.map((d) => d.key)]],
-      (merge) => group.some((d) => d.key === merge && d.raised !== undefined),
-    );
-    if (r.ok) state = r.state;
-  }
-  return state;
+  const keysOf = (choice: ReviewDecision["choice"]): RevisionKey[] =>
+    decisions.flatMap((d) => (d.choice === choice ? [d.key] : []));
+  const raised = new Set(decisions.flatMap((d) => (d.raised === undefined ? [] : [d.key])));
+  const r = decideAll(base, [["accept", keysOf("accept")], ["reject", keysOf("reject")]], (merge) => raised.has(merge));
+  return r.ok ? r.state : base;
 }
 
 /** The changes of the session's earlier own turns that a state holds (ownStamp less the turn's own date). */
