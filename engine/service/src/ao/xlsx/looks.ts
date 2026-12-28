@@ -197,11 +197,30 @@ export function widthsOf(sheet: SheetModel): string[] {
   );
 }
 
-export const looksLayout = (model: WorkbookModel): LooksLayout => laidOut(model, true);
-/** The rules alone, whose lines count from the first of them. */
-export const rulesLayout = (model: WorkbookModel): LooksLayout => laidOut(model, false);
+/** A line of a sheet's rules, with the lines under it that say what it does, and the rules it stands for. */
+interface RuleLines {
+  readonly texts: readonly string[];
+  readonly rules: readonly Omit<RuleLine, "line">[];
+}
 
-function laidOut(model: WorkbookModel, looks: boolean): LooksLayout {
+/** A sheet's rules as format.md has them: its conditional formats, then its validations. */
+function rulesIn(model: WorkbookModel, sheet: SheetModel): RuleLines[] {
+  const held = sheetRules(model, sheet);
+  return [
+    ...ruleGroups(held.filter((r) => r.kind === "conditional")).map((g) => ({ texts: g.length === 1 ? g.map(ruleText) : manyLines(g), rules: g })),
+    ...held.filter((x) => x.kind === "validation").map((r) => ({ texts: [ruleText(r)], rules: [r] })),
+  ];
+}
+
+/** Each line of rules of the book: its sheet, its words and the cells it is about. */
+export const rulesOf = (model: WorkbookModel): { readonly sheet: string; readonly text: string; readonly areas: readonly Area[] }[] =>
+  model.sheets.flatMap((sheet) =>
+    sheet.kind === "worksheet"
+      ? rulesIn(model, sheet).map(({ texts, rules }) => ({ sheet: sheet.name, text: texts[0] ?? "", areas: rules.flatMap((r) => r.areas) }))
+      : [],
+  );
+
+export function looksLayout(model: WorkbookModel): LooksLayout {
   const lines: string[] = [...HEAD];
   const entries: LookLine[] = [];
   const rules: RuleLine[] = [];
@@ -210,19 +229,11 @@ function laidOut(model: WorkbookModel, looks: boolean): LooksLayout {
   for (const sheet of model.sheets) {
     if (sheet.kind !== "worksheet") continue;
     lines.push(`## ${sheet.name}`);
-    const held = sheetRules(model, sheet);
-    for (const g of ruleGroups(held.filter((r) => r.kind === "conditional"))) {
-      const own = g.length === 1 ? g.map(ruleText) : manyLines(g);
-      lines.push(...own);
-      const line = lines.length - own.length + 1;
-      rules.push(...g.map((r) => ({ ...r, line })));
-      if (g.length > 1) many.push({ sheet: sheet.name, line, text: own[0] ?? "", rules: rules.slice(-g.length) });
+    for (const { texts, rules: own } of rulesIn(model, sheet)) {
+      const line = lines.push(...texts) - texts.length + 1;
+      rules.push(...own.map((r) => ({ ...r, line })));
+      if (own.length > 1) many.push({ sheet: sheet.name, line, text: texts[0] ?? "", rules: rules.slice(-own.length) });
     }
-    for (const r of held.filter((x) => x.kind === "validation")) {
-      lines.push(ruleText(r));
-      rules.push({ ...r, line: lines.length });
-    }
-    if (!looks) continue;
     const widths = widthsOf(sheet);
     if (widths.length > 0) {
       lines.push(`widths: ${widths.join(" · ")}`);

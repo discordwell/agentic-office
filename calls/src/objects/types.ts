@@ -20,7 +20,7 @@ export interface ChartSeries {
   readonly name: string;
   /** One for each category; null where the chart draws none. */
   readonly values: readonly (number | null)[];
-  /** Of a scatter or a bubble chart, which has no categories: where each value stands across. */
+  /** Of a scatter or a bubble chart, which has no categories: where each value stands across. A chart of categories takes none. */
   readonly x?: readonly (number | null)[];
   /** Of a bubble chart: how large each bubble is. */
   readonly sizes?: readonly (number | null)[];
@@ -157,7 +157,8 @@ export type ObjectEdit =
    * What is given of a chart takes the place of what it has, on the page and in the workbook that "Edit Data" opens.
    * `series` is every series it then draws, in their order, each with a value for each category. One keeps its look by
    * its name, or under a new name by its place; a further one takes the look of the one before it, in the next colour.
-   * `categories` alone are other names for the same values. `title: null` takes the title off.
+   * `categories` alone are other names for the same values. What is drawn at one category alone, as a column in a colour
+   * of its own or a label, goes with the name of the category. `title: null` takes the title off.
    */
   | {
       readonly chart: string;
@@ -190,12 +191,29 @@ export type ObjectEdit =
   /**
    * A new list of contents, in the look of the file's own contents styles or Word's, its entries written with their words,
    * numbers and links. Page numbers are known only to a program that draws the pages: an entry shows none until Word
-   * brings the list up to date, which a note, `pages_unknown`, says.
+   * brings the list up to date, which a note, `pages_unknown`, says. A note, `entry_short`, names each heading that holds
+   * what no entry here does, as an equation.
    */
   | (Place & { readonly contents: NewContents })
   /**
+   * The file's lists of contents and captions brought up to date with the call's other edits. `pages`, from a program that
+   * has drawn the file: the page of each line, by its `line` or its `para`, or by the w14:paraId of a paragraph in a cell
+   * or a control, as the place of the page in the file, counted from 1; ao writes the number that the page has there.
+   * Name every heading and the first line of each section, or simply every line: a number that the pages do not prove is
+   * not written, which a note, `pages_unknown`, says. A list whose numbers are all given asks no more on opening.
+   */
+  | { readonly refresh: "contents"; readonly pages?: Readonly<Record<string, number>> }
+  /**
    * A new caption, its words in the notation of a line's text. Its number is counted by Word's own field, and the
    * captions after it count on. It looks as the file's own captions do, else as Word's. `label` left out is that of the
-   * file's captions of such things, else "Table" beside a table and "Figure" elsewhere.
+   * file's captions of such things, else "Table" beside a table and "Figure" elsewhere. Captions whose number is typed
+   * are not counted, which a note, `captions_typed`, says.
    */
-  | (Place & { readonly caption: string; readonly label?: string });
+  | (Place & { readonly caption: string; readonly label?: string })
+  /**
+   * A new footnote whose mark stands after the words `on` of a line of the body as the call's other edits leave it, the
+   * `nth` of them from 1, or after all of its words. Each line of `text` is a paragraph of it, in the notation of a line.
+   */
+  | { readonly footnote: string; readonly text: string; readonly on?: string; readonly nth?: number }
+  /** The same at the end of the document. */
+  | { readonly endnote: string; readonly text: string; readonly on?: string; readonly nth?: number };

@@ -83,7 +83,8 @@ async function attempt<L extends Laid>(
   const { model } = now.layout;
   const t = await turn.open(now);
   try {
-    const draft = await t.s.draft(t.file);
+    const draft = await t.s.draft(t.call());
+    if (typeof draft !== "number") throw new Error(`the workbook could not be read: ${draft.reason.code}`);
     const within = await sendWithin(t, draft, callsOf(model, edits), limit, layoutMs);
     const cut = cutEdits(within.late, edits);
     const late = new Set(cut);

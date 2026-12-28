@@ -3,6 +3,7 @@
 // bookmark, a comment or a field that ends in another paragraph, a section break it holds, a pending change, and the
 // tables it parts or ends the body after.
 import { remembering } from "@agentic-office/contracts/marks";
+import { keptWith } from "../kept.ts";
 import { attr, children, type Named } from "../wml/index.ts";
 
 /** Elements that open or close something by an id, by their name less its Start or End. */
@@ -33,7 +34,10 @@ function closed(n: Named, p: number): boolean {
 }
 
 /** The paragraphs of the body `n`, by their tokens, that can go elsewhere in it as they stand. */
-export function goAsTheyStand(n: Named): Set<number> {
+export const goAsTheyStand = (n: Named): ReadonlySet<number> => goingBy(n, [], () => goingIn(n));
+const goingBy = keptWith<ReadonlySet<number>>();
+
+function goingIn(n: Named): Set<number> {
   const body = children(n, n.t.root).find((c) => n.name[c] === "w:body");
   const beside = body === undefined ? [] : children(n, body).filter((c) => BLOCKS.has(n.name[c] ?? ""));
   const table = (el: number | undefined): boolean => el !== undefined && n.name[el] === "w:tbl";

@@ -55,17 +55,21 @@ function rowsOf(t: XmlTokens, prefix: string): RowEl[] {
     if (tagName(t, el) !== `${prefix}row`) continue;
     const n = Number(attr(t, el, "r")?.raw ?? Number.NaN);
     r = Number.isInteger(n) && n > 0 ? n : r + 1;
-    let col = 0;
-    const cells: { col: number; from: number }[] = [];
-    for (const c of childElements(t, el)) {
-      if (tagName(t, c) !== `${prefix}c`) continue;
-      const m = REF.exec(attr(t, c, "r")?.raw ?? "");
-      col = m === null ? col + 1 : columnNumber(m[1] ?? "");
-      cells.push({ col, from: t.start[c] ?? 0 });
-    }
-    out.push({ el, row: r, cells });
+    let cells: RowEl["cells"] | null = null;
+    out.push({ el, row: r, get cells() { return (cells ??= cellsOf(t, el, prefix)); } });
   }
   return out;
+}
+
+/** Where each cell of a row begins, by its column. */
+function cellsOf(t: XmlTokens, row: number, prefix: string): RowEl["cells"] {
+  let col = 0;
+  return childElements(t, row).flatMap((c) => {
+    if (tagName(t, c) !== `${prefix}c`) return [];
+    const m = REF.exec(attr(t, c, "r")?.raw ?? "");
+    col = m === null ? col + 1 : columnNumber(m[1] ?? "");
+    return [{ col, from: t.start[c] ?? 0 }];
+  });
 }
 
 const endTagStart = (t: XmlTokens, el: number): number => t.start[t.pair[el] ?? el] ?? 0;

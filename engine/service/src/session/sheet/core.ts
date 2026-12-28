@@ -15,8 +15,8 @@ import {
   type SheetArmSwitches,
   type SheetProposalEntry,
 } from "@agentic-office/contracts";
-import type { CellAt, FileId, IdempotencyKey, OpId, SheetKey, VersionId } from "@agentic-office/types";
-import { checkAtOpen, keyOf, takeKnown, TrustAsAsked } from "../../core/calc/index.ts";
+import type { FileId, IdempotencyKey, OpId, SheetKey, VersionId } from "@agentic-office/types";
+import { checkAtOpen, keyOf, NOT_ASKED, trustWhenAsked, type TrustCheck } from "../../core/calc/index.ts";
 import { openPackage, reopenPackage, savePackage } from "../../core/opc/index.ts";
 import { takesDefault } from "../../core/printing/index.ts";
 import { mended, verifySheetEffect } from "../../core/sheet-write/index.ts";
@@ -35,8 +35,9 @@ import { replaySheet } from "./replay.ts";
 import { resolveCall } from "./resolve-call.ts";
 import { savedStatement, statementOf } from "./statement.ts";
 import { landedOf } from "./targets.ts";
-import { carried, trustLooked, trustOf } from "./turn.ts";
-import { NO_TURN, type OpenCheck, type SheetCall, type SheetState, type SheetView } from "./types.ts";
+import { carried, trustedIn } from "./turn.ts";
+import { whoseOf } from "./whose.ts";
+import { NO_TURN, type SheetCall, type SheetState, type SheetView } from "./types.ts";
 import { wireOf } from "./wire.ts";
 
 export type SheetCore = FormatCore<SheetState, SheetCall, string, "xlsx">;
@@ -79,16 +80,7 @@ const todayOf = (deps: DocSessionDeps): string => deps.clock.now().toISOString()
 
 export function sheetCore(deps: DocSessionDeps): SheetCore {
   const receipts = new Map<IdempotencyKey, SheetApplied>();
-  const checked = new Map<VersionId, OpenCheck>();
-  const whole = deps.policy.wholeSave === true;
-  const openCheck = async ({ doc, model }: Opened): Promise<OpenCheck> => {
-    if (whole) {
-      const asked = new TrustAsAsked(deps.calculator, doc, model);
-      return { whole: null, look: (cells, ms) => asked.look(cells, ms), at: (cell) => asked.at(cell) };
-    }
-    const all = await checkAtOpen(doc, model, deps.calculator, calcDeadlineOf(deps.policy, CALC_DEADLINES.openMs));
-    return { whole: all, look: () => Promise.resolve(), at: (cell) => all.trust.get(keyOf(cell)) };
-  };
+  const checked = new Map<VersionId, TrustCheck>();
   // The wire input of a call rewritten to the current draft by its base rule, for its refusal's corrected call.
   const resolvedInput = new WeakMap<object, Readonly<Record<string, unknown>>>();
   const armOf = (file: FileId | null): SheetArmSwitches =>
@@ -104,10 +96,10 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       actor: view.actor,
       firstOp,
       calculator: deps.calculator,
+      whose: whoseOf(deps),
       deadlineMs: calcDeadlineOf(deps.policy, CALC_DEADLINES.batchMs),
       today: todayOf(deps),
-      trustAt: (at: CellAt) => trustOf(view, at),
-      lookAt: (cells: readonly CellAt[]) => trustLooked(view, cells, calcDeadlineOf(deps.policy, CALC_DEADLINES.openMs)),
+      trusted: trustedIn(view),
       baseFlag: view.base.model.calc.fullCalcOnLoad,
       classes: arm.classes,
       expectOptional: arm.expect === "optional",
@@ -115,7 +107,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       fresh,
       widenText: deps.policy.widenCutText !== false,
       keepWidths: onlyAsked,
-      wholeSave: whole,
+      wholeSave: deps.policy.wholeSave === true,
     };
   };
   return {
@@ -126,11 +118,18 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
     async open(bytes, version, limits) {
       const r = bookMended(openPackage(bytes, limits, ["spreadsheet"]));
       if (!r.ok) return r;
-      const open = checked.get(version) ?? (await openCheck(r.book));
+      const { doc, model } = r.book;
+      const openMs = (): number => calcDeadlineOf(deps.policy, CALC_DEADLINES.openMs);
+      // A whole save reads no formula to anybody: only those it reaches are checked, as it reaches them.
+      const all = deps.policy.wholeSave !== true;
+      const open = checked.get(version) ?? (all ? await checkAtOpen(doc, model, deps.calculator, openMs(), whoseOf(deps)) : NOT_ASKED);
       checked.set(version, open);
       const state: SheetState = {
         ...r.book,
         open,
+        trusted: all
+          ? () => Promise.resolve((at) => open.trust.get(keyOf(at)))
+          : trustWhenAsked(doc, model, deps.calculator, openMs, whoseOf(deps)),
         engine: new Map(),
         turn: NO_TURN,
         facts: null,
@@ -140,17 +139,14 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
     },
     save: (state) => savePackage(state.doc),
     closing: (view) => withOrphansBlanked(view, deps.limits),
-    async saved(_version, state) {
-      // The next save opens the file as this one left it.
-      const read = readWorkbook(state.doc);
-      if (read.ok) takeKnown(state.model, read.model);
-    },
+    saved: async () => undefined,
     async reopen(next) {
       const r = readBook(reopenPackage(next.doc, deps.limits));
       if (!r.ok) return r;
-      const model = numberedAs(r.book.model, next.model.styles);
-      takeKnown(next.model, model);
-      return { ok: true, state: { ...next, doc: r.book.doc, model } };
+      return {
+        ok: true,
+        state: { ...next, doc: r.book.doc, model: numberedAs(r.book.model, next.model.styles) },
+      };
     },
     wire: (tool, raw, file) => wireOf(tool, raw, async () => armOf(await file())),
     parse: (tool, input, view) => parseSheetCall(tool, input, view),
@@ -201,7 +197,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
     rebase: (view, theirs, by, ctx) => rebaseSheet(view, theirs, by, ctx, opsContext),
     check: (view) => sheetChecks(view, deps),
     changed: (view) => view.entries.some((e) => e.state === "live"),
-    statement: (view, ledger) => (whole ? savedStatement(view) : statementOf(view, ledger)),
+    statement: (view, ledger) => (deps.policy.wholeSave === true ? savedStatement(view) : statementOf(view, ledger)),
     claims: (j) => judgeSheetClaim(j),
     claimNotes: (j) => sheetClaimNotes(j),
     netChanges: (view) => sheetNetChanges(view),

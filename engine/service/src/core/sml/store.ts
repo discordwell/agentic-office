@@ -109,6 +109,24 @@ class PieceCells implements CellRows {
     return out;
   }
 
+  cell(n: number, asValue = false): CellModel {
+    const row = rowOf(this.columns, n);
+    return asValue ? this.#valueCell(n, row) : this.#cell(n, row);
+  }
+
+  #rich(n: number): boolean {
+    const { columns, around } = this;
+    const kind = columns.kinds[n] ?? 0;
+    return (kind & RICH) !== 0 || ((kind & HOLDS_BITS) === HOLDS.shared && around.strings.isRich(columns.values[n] ?? -1));
+  }
+
+  #valueCell(n: number, row: number): CellModel {
+    const { columns, around } = this;
+    const cached = this.value(n);
+    const at = { sheet: around.sheet, row, col: columns.cols[n] ?? 0 };
+    return { at, input: cached ?? EMPTY, cached, xf: (columns.xfs[n] ?? 0) as XfIndex, formula: null, cm: null, vm: columns.metas.get(n)?.vm ?? null, rich: this.#rich(n), role: "own" };
+  }
+
   #cell(n: number, row: number): CellModel {
     const known = this.#formulas.get(n);
     if (known !== undefined) return known;
@@ -118,7 +136,7 @@ class PieceCells implements CellRows {
     const cached = this.value(n);
     const xf = (columns.xfs[n] ?? 0) as XfIndex;
     const meta = (kind & META) === 0 ? undefined : columns.metas.get(n);
-    const rich = (kind & RICH) !== 0 || ((kind & HOLDS_BITS) === HOLDS.shared && around.strings.isRich(columns.values[n] ?? -1));
+    const rich = this.#rich(n);
     const [cm, vm] = [meta?.cm ?? null, meta?.vm ?? null];
     if ((kind & FORMULA) === 0) {
       const role = this.#member(at.row, at.col) ?? "own";
@@ -299,6 +317,18 @@ export const cellsShown = (of: CellStore, cells: CellRows): CellStore => ({
   where: (row, col) => of.where(row, col),
   pieceOf: (row) => of.pieceOf(row),
 });
+
+/** A store of cells picked from another's, by row, each row's in the order of its columns. */
+export function cellsOfRows(rows: ReadonlyMap<number, readonly CellModel[]>): CellStore {
+  const numbers = later(() => [...rows.keys()].sort((a, b) => a - b));
+  const cells: CellRows = {
+    get: (row, col) => rows.get(row)?.find((c) => c.at.col === col),
+    row: (row) => rows.get(row) ?? NO_CELLS,
+    rowNumbers: () => numbers(),
+    count: [...rows.values()].reduce((n, r) => n + r.length, 0),
+  };
+  return { ...cells, parts: [cells], where: () => undefined, pieceOf: () => 0 };
+}
 
 /** A sheet's rows as read: the pieces of its text, each with its columns, and what stands before them. */
 export interface SheetRows {

@@ -32,6 +32,13 @@ export function partOf(bytes: Uint8Array, part = `${DIR}/document.xml`): string 
   return read?.ok === true ? read.xml.text : "";
 }
 
+/** A file with one part's text made another. */
+export function replaced(file: Uint8Array, part: string, to: (xml: string) => string): Uint8Array {
+  const made = replaceParts(opened(file), [{ part: part as PartName, text: to(partOf(file, part)) }]);
+  if (!made.ok) throw new Error(made.refusal.detail);
+  return savePackage(made.doc);
+}
+
 export const run = (text: string): string => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 /** A paragraph of these runs; `id` its w14:paraId. */
 export const para = (runs: string, { id, props = "" }: { id?: string; props?: string } = {}): string =>
@@ -85,7 +92,12 @@ export const table = (rows: readonly (readonly string[])[]): string => {
 export const tracked = (kind: "ins" | "del", id: number, text: string): string =>
   `<w:${kind} w:id="${id}" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z">${kind === "ins" ? run(text) : `<w:r><w:delText xml:space="preserve">${text}</w:delText></w:r>`}</w:${kind}>`;
 
+/** A run that shows the file's image. */
+export const picture =
+  '<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="635000" cy="635000"/><wp:docPr id="1" name="Picture 1"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="Picture 1"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImage"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
 export interface Made {
+  /** The words of an SVG, the one image that `picture` shows. */
+  readonly image?: string;
   readonly header?: string;
   /** Elements of settings.xml, before its last closing tag. */
   readonly settings?: string;
@@ -106,7 +118,7 @@ export interface Made {
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 /** A Word file of these blocks and one A4 section. */
-export function word(blocks: string, { header, settings, styles, rels, comments, footnotes, data, links = {} }: Made = {}): Uint8Array {
+export function word(blocks: string, { header, settings, styles, rels, comments, footnotes, data, image, links = {} }: Made = {}): Uint8Array {
   const doc = opened(docxStarter("a4"));
   const textOf = (part: string): string => {
     const read = partXml(doc, part);
@@ -145,6 +157,11 @@ export function word(blocks: string, { header, settings, styles, rels, comments,
     ...parts.map(({ name, kind, id }) => `<Relationship Id="${id}" Type="${REL}/${kind}" Target="${name}.xml"/>`),
     ...Object.entries(links).map(([id, to]) => `<Relationship Id="${id}" Type="${REL}/hyperlink" Target="${to}" TargetMode="External"/>`),
   ];
+  if (image !== undefined) {
+    edits.push({ part: `${DIR}/media/image1.svg` as PartName, text: image });
+    types.push(`<Override PartName="${DIR}/media/image1.svg" ContentType="image/svg+xml"/>`);
+    relations.push(`<Relationship Id="rIdImage" Type="${REL}/image" Target="media/image1.svg"/>`);
+  }
   if (data !== undefined) {
     const props = `<ds:datastoreItem ds:itemID="${data.id}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"><ds:schemaRefs/></ds:datastoreItem>`;
     const rel = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/customXmlProps" Target="itemProps1.xml"/></Relationships>`;

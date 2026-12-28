@@ -16,7 +16,7 @@ import {
 } from "../formula/index.ts";
 import { later } from "../later.ts";
 import { rowOf, type SheetModel, type WorkbookModel } from "../sml/index.ts";
-import { formulaCells } from "./cells.ts";
+import { formulaCells, formulasOf } from "./cells.ts";
 import { sheetNamesOf, tableAt, tableCells } from "./ref-cells.ts";
 
 /** A bound of a range: a row or column of the sheet, or so many from the formula's own. */
@@ -243,7 +243,7 @@ export function modelGraph(model: WorkbookModel): DependencyGraph {
   const opaque: CellAt[] = [];
   model.sheets.forEach((s, tab) => {
     const byForm = cellsByForm(s);
-    if (byForm === null) for (const p of s.cells.parts) for (const c of formulaCells(p)) alone.push({ at: c.at, reading: c.formula ?? UNREAD });
+    if (byForm === null) for (const c of formulasOf(s)) alone.push({ at: c.at, reading: c.formula ?? UNREAD });
     for (const [form, at] of byForm ?? []) {
       const uses = new Uses(s.key, tab, at);
       const reading = readFormula(form.stored, names);
@@ -272,7 +272,7 @@ export function modelGraph(model: WorkbookModel): DependencyGraph {
   const all = later(() =>
     dependencyGraph({
       ...input,
-      formulas: model.sheets.flatMap((s) => s.cells.parts.flatMap((p) => [...formulaCells(p)].map((c) => ({ at: c.at, reading: c.formula ?? UNREAD })))),
+      formulas: formulaCells(model).map((c) => ({ at: c.at, reading: c.formula ?? UNREAD })),
     }),
   );
   return {

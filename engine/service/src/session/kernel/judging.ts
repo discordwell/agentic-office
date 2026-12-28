@@ -38,18 +38,23 @@ export const left = <X extends Parts>(s: KernelState<X>): 0 | 1 =>
 export const failing = (results: readonly CheckResult[]): CheckResult[] =>
   results.filter((r) => r.state === "fail");
 
+/** Whether a `package` statement may be the file's own fault: a deck's, or a workbook's of any part that parses. */
+const mayBeHeld = <X extends Parts>(doc: Draft<X>, st: CheckStatement): boolean =>
+  st.kind.startsWith("deck.") ||
+  (doc.core.format === "xlsx" && st.kind.startsWith("package.") && st.kind !== "package.part_not_well_formed");
+
 /**
- * A draft's failing checks, less the deck `package` statements its base produces too: a link or id fault the deck
- * held before the turn is the file's and fails nothing; it comes back as `held` for the record. Faults are counted
- * by kind, so one that moved with its slide stays the file's, and only a kind the turn made more of fails. Another
- * format's package statements (a part that does not parse, a part past the limits) fail as before.
+ * A draft's failing checks, less the `package` statements of a deck or a workbook its base produces too: a link, an id
+ * or an index at fault before the turn is the file's and fails nothing; it comes back as `held` for the record. Faults
+ * are counted by kind, so one that moved with its slide or its row stays the file's, and only a kind the turn made
+ * more of fails. Every other package statement (a part that does not parse, a part past the limits) fails as before.
  */
 export async function draftFailing<X extends Parts>(
   doc: Draft<X>,
 ): Promise<{ readonly failing: CheckResult[]; readonly held: CheckStatement[] }> {
   const all = failing(await doc.core.check(doc));
   const pkg = all.find((r) => r.check === "package");
-  if (pkg === undefined || !pkg.statements.some((st) => st.kind.startsWith("deck.")))
+  if (pkg === undefined || !pkg.statements.some((st) => mayBeHeld(doc, st)))
     return { failing: all, held: [] };
   const asBase = { ...doc, state: doc.base, entries: [], history: [] };
   const left = new Map<string, number>();
@@ -59,7 +64,7 @@ export async function draftFailing<X extends Parts>(
   const held: CheckStatement[] = [];
   const own: CheckStatement[] = [];
   for (const st of pkg.statements) {
-    const n = st.kind.startsWith("deck.") ? (left.get(st.kind) ?? 0) : 0;
+    const n = mayBeHeld(doc, st) ? (left.get(st.kind) ?? 0) : 0;
     left.set(st.kind, n - 1);
     (n > 0 ? held : own).push(st);
   }

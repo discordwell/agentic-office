@@ -19,6 +19,7 @@ import { listAsOne } from "../sheet-ops/list-as-one.ts";
 import { sheetNamesOf } from "./ref-cells.ts";
 import { lookupWorkedOut, rangeFromIf, type Wide } from "./array-args.ts";
 import { chooses, cutsOf, placed, writtenOver, type Cut, type FormCut } from "./branches.ts";
+import { AMERICAN, writesApart, type Whose } from "./region.ts";
 import { dateCode, workedOut } from "./text-round.ts";
 
 /** What the formula says; a branch in `cuts` says nothing, as the engine is handed the formula without it. */
@@ -42,6 +43,7 @@ interface FormFacts {
 /** What every formula of one workbook is judged against. */
 export interface BookFacts {
   readonly model: WorkbookModel;
+  readonly whose: Whose;
   /** Names that reach another workbook, as "scope|name" in lower case; scope is "" for a workbook name. */
   readonly externalNames: ReadonlySet<string>;
   /** The facts of each formula cell asked for before. */
@@ -124,7 +126,7 @@ function nameKey(scope: SheetKey | null, name: string): string {
   return `${scope === null ? "" : String(scope)}|${name.toLowerCase()}`;
 }
 
-export function bookFacts(model: WorkbookModel): BookFacts {
+export function bookFacts(model: WorkbookModel, whose: Whose = AMERICAN): BookFacts {
   const external = new Set<string>();
   let grew = true;
   while (grew) {
@@ -144,7 +146,7 @@ export function bookFacts(model: WorkbookModel): BookFacts {
       }
     }
   }
-  return { model, externalNames: external, known: new Map(), forms: new Map() };
+  return { model, whose, externalNames: external, known: new Map(), forms: new Map() };
 }
 
 function isExternal(f: FormulaInfo, c: CellModel, book: BookFacts): boolean {
@@ -248,7 +250,7 @@ export const wideOf =
   };
 
 /** What a call makes risky; an array formula's IF that gives a range is looked at with its text (engine-formula.ts). */
-function callFeature(t: Tokens, model: WorkbookModel, array: boolean): FormulaFacts["risky"] {
+function callFeature(t: Tokens, { model, whose }: BookFacts, array: boolean): FormulaFacts["risky"] {
   const calls = callsOf(t.list);
   const wide = wideOf(model);
   const one = (array ? null : rangeFromIf(t, calls, wide)) ?? lookupWorkedOut(t, calls, array);
@@ -256,7 +258,8 @@ function callFeature(t: Tokens, model: WorkbookModel, array: boolean): FormulaFa
   for (const call of calls) {
     const tok = t.list[call.func];
     const name = tok?.kind === "func" ? functionName(tok.name) : "";
-    const code = name === "TEXT" ? textFormat(t, call.args[1]) : null;
+    // Another country's code is written out by its own letters and signs (said-sites.ts).
+    const code = name === "TEXT" && !writesApart(whose.region) ? textFormat(t, call.args[1]) : null;
     if (code !== null) return { feature: "text_custom_format", what: code };
     if (name === "DATE") {
       const year = soleToken(t.list, call.args[0] ?? [0, 0]);
@@ -307,8 +310,8 @@ function operators(t: Tokens): boolean {
 // Only a formula whose text could hold one of these is tokenized: most formulas are plain arithmetic.
 const MAY_HOLD = /TEXT|DATE|DAY|MONTH|YEAR|WEEK|DAYS360|YEARFRAC|WORKDAY|SUMPRODUCT|\[|[ ,]/iu;
 
-function riskyOf(f: FormulaInfo, model: WorkbookModel): FormulaFacts["risky"] {
-  if (!model.calc.fullPrecision)
+function riskyOf(f: FormulaInfo, book: BookFacts): FormulaFacts["risky"] {
+  if (!book.model.calc.fullPrecision)
     return {
       feature: "precision_as_displayed",
       what: "a workbook that calculates with values as displayed",
@@ -321,7 +324,7 @@ function riskyOf(f: FormulaInfo, model: WorkbookModel): FormulaFacts["risky"] {
   const tokenized = tokenizeFormula(f.stored);
   if (!tokenized.ok) return null;
   const t = tokenized.tokens;
-  const call = callFeature(t, model, f.spill !== null);
+  const call = callFeature(t, book, f.spill !== null);
   if (call !== null) return call;
   if (operators(t))
     return { feature: "union_or_intersection", what: "the union or intersection operator" };
@@ -337,7 +340,7 @@ const takesOne = (c: CellModel, f: FormulaInfo): boolean => !f.functions.include
 function leftBy(f: FormulaInfo, c: CellModel, book: BookFacts): Pick<FormulaFacts, "external" | "lacks" | "risky"> {
   const external = isExternal(f, c, book);
   const lacks = external ? null : (lacksOf(f, book.model) ?? (takesOne(c, f) ? AS_ONE : null));
-  const risky = external || lacks !== null ? null : riskyOf(f, book.model);
+  const risky = external || lacks !== null ? null : riskyOf(f, book);
   return { external, lacks: external || risky !== null ? lacks : (lacks ?? noTable(f, book.model)), risky };
 }
 

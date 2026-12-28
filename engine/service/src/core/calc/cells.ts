@@ -1,8 +1,8 @@
 // The calculation's cell keys and value texts. A key is "sheetKey!A1", as the Calculator seam names cells.
 import type { CellValue, EngineValue } from "@agentic-office/contracts";
-import { columnLetters, columnNumber, type CellAt, type RangeAt, type SheetKey } from "@agentic-office/types";
+import { columnLetters, columnNumber, type CellAt, type SheetKey } from "@agentic-office/types";
 import { escapeText } from "../xml/index.ts";
-import type { CellModel, CellRows, CellStore, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { eachPart, HOLDS, HOLDS_BITS, once, type CellModel, type CellRows, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 
 export function keyOf(at: CellAt): string {
   return `${String(at.sheet)}!${columnLetters(at.col)}${at.row}`;
@@ -26,29 +26,42 @@ export function* allCells(model: WorkbookModel): Iterable<CellModel> {
     for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) yield c;
 }
 
-/** The formula cells of a piece of a sheet. */
-export function* formulaCells(part: CellRows): Generator<CellModel> {
-  if (part.columns?.formulas.size === 0) return;
-  for (const r of part.rowNumbers()) for (const c of part.row(r)) if (c.formula !== null) yield c;
-}
+/** The formula cells of a piece of a sheet, in order. */
+const formulasIn = (p: CellRows): readonly CellModel[] =>
+  once(p, "formulas", [], () => {
+    const { columns } = p;
+    if (columns !== undefined && p.cell !== undefined) return [...columns.formulas.keys()].sort((x, y) => x - y).map((n) => p.cell?.(n) as CellModel);
+    return p.rowNumbers().flatMap((r) => p.row(r).filter((c) => c.formula !== null));
+  });
 
-/** The sheet's cells in a range, from the top. */
-export function* cellsIn(cells: CellStore, r: Omit<RangeAt, "sheet">): Generator<CellModel> {
-  if (r.top === r.bottom && r.left === r.right) {
-    const c = cells.get(r.top, r.left);
-    if (c !== undefined) yield c;
-    return;
-  }
-  for (const p of cells.parts) {
-    const [first, last] = [p.columns?.top ?? 0, p.columns?.bottom ?? Infinity];
-    if (last < r.top || first > r.bottom) continue;
-    for (const row of p.rowNumbers()) {
-      if (row < r.top) continue;
-      if (row > r.bottom) break;
-      for (const c of p.row(row)) if (c.at.col >= r.left && c.at.col <= r.right) yield c;
-    }
-  }
-}
+export const formulasOf = ({ cells }: SheetModel): readonly CellModel[] => cells.parts.flatMap(formulasIn);
+
+/** Every formula cell of the model, in the order of allCells: as many objects, so a pass that a form answers goes by forms. */
+export const formulaCells = (model: WorkbookModel): readonly CellModel[] =>
+  model.sheets.flatMap(formulasOf);
+
+/** The formula cells that call one of the functions `of`, which has the one name `what` wherever it is asked with. */
+export const cellsCalling = (model: WorkbookModel, what: string, of: ReadonlySet<string>): readonly CellModel[] =>
+  model.sheets.flatMap((s) =>
+    eachPart(s.cells, what, [], (p) => {
+      const calls = (functions: readonly string[]): boolean => functions.some((f) => of.has(f));
+      if (p.forms === undefined || p.cell === undefined) return formulasIn(p).filter((c) => calls(c.formula?.functions ?? []));
+      const places = [...p.forms].flatMap(([form, own]) => (calls(form.functions) ? own : []));
+      return places.sort((x, y) => x - y).map((n) => p.cell?.(n) as CellModel);
+    }).flat(),
+  );
+
+/** The formula cells the file stores no value for. */
+export const cellsWithout = (model: WorkbookModel): readonly CellModel[] =>
+  model.sheets.flatMap((s) =>
+    eachPart(s.cells, "with no value", [], (p) => {
+      const { columns } = p;
+      if (columns === undefined || p.cell === undefined) return formulasIn(p).filter((c) => c.cached === null);
+      const holds = (n: number): number => (columns.kinds[n] ?? 0) & HOLDS_BITS;
+      const own = [...columns.formulas.keys()].filter((n) => holds(n) === HOLDS.nothing || holds(n) === HOLDS.shared);
+      return own.sort((x, y) => x - y).flatMap((n) => p.cell?.(n) ?? []).filter((c) => c.cached === null);
+    }).flat(),
+  );
 
 const XSTRING_ESCAPE = /_x[0-9A-Fa-f]{4}_/gu;
 // ST_Xstring (ECMA-376 Part 1): a control character that XML 1.0 cannot carry is written _xHHHH_, and a literal

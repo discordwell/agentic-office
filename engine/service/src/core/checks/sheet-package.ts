@@ -5,7 +5,7 @@
 import type { OpenDocument, SheetStatement } from "@agentic-office/contracts";
 import { columnNumber, formatA1, type PartName } from "@agentic-office/types";
 import { LazyXml, packagePart, partXml } from "../opc/index.ts";
-import { HOLDS, HOLDS_BITS, once, type Columns, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { elementOf, HOLDS, HOLDS_BITS, once, rowsApart, type Columns, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 
 const ROW = /<row\b[^>]*?\br="(\d+)"/gu;
 const CELL = /<c\b([^>]*?)(\/>|>([\s\S]*?)<\/c>)/gu;
@@ -109,22 +109,41 @@ function isSound(sheet: SheetModel, model: WorkbookModel, cms: number): boolean 
   return named.every((x) => x.xf < model.styles.xfs.length && x.string < model.strings.unique && x.cms.every((cm) => cm >= 1 && cm <= cms) && [...x.all].every((si) => masters.has(si)));
 }
 
+/**
+ * The text of the rows that `base`, the workbook as it was, does not hold as they are; null for the whole part, as where
+ * the lists the cells index are shorter than they were, or a formula that others share went or came.
+ */
+function rowsAnew(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel, base: WorkbookModel): string | null {
+  const was = base.sheets.find((s) => s.key === sheet.key)?.cells;
+  const shorter = model.styles.xfs.length < base.styles.xfs.length || model.strings.unique < base.strings.unique;
+  if (was === undefined || shorter) return null;
+  const same = (r: number): boolean => JSON.stringify(was.row(r)) === JSON.stringify(sheet.cells.row(r));
+  const apart = rowsApart(was, sheet.cells);
+  const anew = apart.now.filter((r) => !same(r));
+  const gone = apart.was.filter((r) => sheet.cells.row(r).length === 0);
+  const shares = (r: number): boolean => [...was.row(r), ...sheet.cells.row(r)].some((c) => c.formula?.shared != null || c.cm !== null);
+  if (anew.length * 4 > sheet.cells.rowNumbers().length || [...anew, ...gone].some(shares)) return null;
+  return anew.map((r) => sheet.cells.row(r).map((c) => elementOf(doc, sheet, c.at) ?? "").join("")).join("");
+}
+
 /** cell_order, index_out_of_range, array_metadata and shared_formula_orphan on one worksheet part. */
 function cellStatements(
   doc: OpenDocument,
   model: WorkbookModel,
   sheet: SheetModel,
   cms: number,
+  base: WorkbookModel | null,
 ): SheetStatement[] {
   if (sheet.part !== null && isSound(sheet, model, cms)) return dxfStatements(roundText(doc, sheet.part), { part: sheet.part, model, cms });
   const text = sheet.part === null ? null : textOf(doc, sheet.part);
   if (sheet.part === null || text === null) return [];
   const s: Scan = { part: sheet.part, model, cms };
   const out = rowOrder(text, s.part);
+  const looked = (base === null ? null : rowsAnew(doc, model, sheet, base)) ?? text;
   const masters = new Set<string>();
   const followers: { at: string; si: string }[] = [];
   let last: Place = { row: 0, col: 0 };
-  for (const m of text.matchAll(CELL)) {
+  for (const m of looked.matchAll(CELL)) {
     const attrs = m[1] ?? "";
     const r = attr(attrs, "r") ?? "";
     const now = placeOf(r);
@@ -209,7 +228,9 @@ function chainStatements(doc: OpenDocument, model: WorkbookModel): SheetStatemen
     const at = r === null ? null : /^([A-Z]+)(\d+)$/u.exec(r);
     if (sheet === undefined || at === null) continue;
     const c = sheet.cells.get(Number(at[2]), columnNumber(at[1] ?? ""));
-    if (c?.formula === null || c === undefined)
+    // The cells an array formula lays its answer over are in the chain beside the one that holds it.
+    const laid = c?.role === "array_member" || c?.role === "spill_member" || c?.role === "data_table_member";
+    if (c === undefined || (c.formula === null && !laid))
       out.push({ kind: "package.calc_chain_stale", at: `${sheet.name}!${r ?? ""}` });
   }
   return out;
@@ -222,11 +243,12 @@ function metadataCount(doc: OpenDocument): number {
   return [...block.matchAll(/<bk\b/gu)].length;
 }
 
-export function sheetPackageStatements(doc: OpenDocument, model: WorkbookModel): SheetStatement[] {
+/** `base`: the workbook a turn began with, whose rows that stand as they stood say nothing new. */
+export function sheetPackageStatements(doc: OpenDocument, model: WorkbookModel, base: WorkbookModel | null = null): SheetStatement[] {
   const cms = metadataCount(doc);
   return [
     ...model.sheets.flatMap((s) => [
-      ...cellStatements(doc, model, s, cms),
+      ...cellStatements(doc, model, s, cms, base),
       ...mergeStatements(s),
       ...tableStatements(s),
     ]),

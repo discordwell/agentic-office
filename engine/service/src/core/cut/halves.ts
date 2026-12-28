@@ -1,0 +1,91 @@
+// What goes out of a long file with a line may be one half of something whose other half stays there, since the cut had a
+// part of it: a bookmark, a comment's range, a field that runs over many lines. The half stays where its line was.
+import type { OpenDocument } from "@agentic-office/contracts";
+import { attr, namedPart, placesOf, related, type Named } from "../wml/index.ts";
+import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
+import { markupOf } from "./align.ts";
+
+const endOf = (n: Named, el: number): number => n.t.pair[el] ?? el;
+const isIn = (n: Named, some: readonly number[], at: number): boolean => some.some((el) => el <= at && at <= endOf(n, el));
+
+const RANGES = ["bookmark", "commentRange", "moveFromRange", "moveToRange", "perm"];
+const OTHER_HALF: ReadonlyMap<string, string> = new Map(RANGES.flatMap((x) => [[`w:${x}Start`, `w:${x}End`], [`w:${x}End`, `w:${x}Start`]] as const));
+
+/** The starts and ends of ranges in the element `el`, whose other half is in none of those that go. */
+export function marksLeft(n: Named, gone: readonly number[], el: number): string {
+  let out = "";
+  for (let i = el; i <= endOf(n, el); i++) {
+    const other = OTHER_HALF.get(n.name[i] ?? "");
+    const id = other === undefined ? undefined : attr(n, i, "w", "id");
+    if (other === undefined || id === undefined) continue;
+    const stays = (name: string): boolean => placesOf(n, name).some((at) => attr(n, at, "w", "id") === id && !isIn(n, gone, at));
+    // A comment goes with its mark, and its range with it.
+    if (stays(other) && (!other.startsWith("w:comment") || stays("w:commentReference"))) out += markupOf(n, i);
+  }
+  return out;
+}
+
+/** The runs that begin, part or end a field whose other marks stay, by the element that goes with them. */
+export function fieldLeft(n: Named, gone: readonly number[]): Map<number, string> {
+  const open: { readonly el: number; readonly runs: number[]; parted: boolean }[] = [];
+  const left = new Map<number, number[]>();
+  const keep = (el: number, runs: readonly number[]): void => void left.set(el, [...(left.get(el) ?? []), ...runs]);
+  for (const el of [...gone].sort((a, b) => a - b)) {
+    for (let i = el; i <= endOf(n, el); i++) {
+      const name = n.name[i];
+      if (name !== "w:fldChar" && name !== "w:instrText") continue;
+      const run = n.t.parent[i] ?? -1;
+      const top = open.at(-1);
+      const type = name === "w:instrText" ? "says" : attr(n, i, "w", "fldCharType");
+      if (type === "begin") open.push({ el, runs: [run], parted: false });
+      else if (top === undefined) keep(el, [run]);
+      else if (type === "end") open.pop();
+      else if (!top.parted) {
+        if (top.el === el) top.runs.push(run);
+        else keep(el, [run]);
+        top.parted = type === "separate";
+      }
+    }
+  }
+  for (const f of open) keep(f.el, f.runs);
+  return new Map([...left].map(([el, runs]) => [el, [...new Set(runs)].sort((a, b) => a - b).map((r) => markupOf(n, r)).join("")] as const));
+}
+
+/** The comments and notes whose mark the long file still has. */
+export class Remarks {
+  private readonly texts: readonly string[];
+  private readonly comments: Named | null;
+  private readonly ids: Named | null;
+
+  /** `texts`: the parts of the file as they are to be. */
+  constructor(texts: readonly string[], long: OpenDocument) {
+    this.texts = texts;
+    const rels = relationshipsOf(long, mainDocumentPart(long));
+    this.comments = namedPart(long, related(rels, "comments"));
+    this.ids = namedPart(long, related(rels, "commentsIds"));
+  }
+
+  private marked(what: "comment" | "footnote" | "endnote", id: string): boolean {
+    const mark = new RegExp(`<(?:[\\w.-]+:)?${what}Reference\\s(?:[^>]*\\s)?(?:[\\w.-]+:)?id=["']${id}["']`, "u");
+    return this.texts.some((t) => mark.test(t));
+  }
+
+  private commentOf(para: string): boolean {
+    const n = this.comments;
+    if (n === null) return false;
+    const of = placesOf(n, "w:comment").find((c) => placesOf(n, "w:p").some((p) => c < p && p < endOf(n, c) && attr(n, p, "w14", "paraId") === para));
+    return of !== undefined && this.marked("comment", attr(n, of, "w", "id") ?? "");
+  }
+
+  /** Whether an element of a part of comments or notes, or of what is said of comments, belongs to a mark that stays. */
+  stays(n: Named, el: number): boolean {
+    const name = n.name[el] ?? "";
+    if (name === "w:comment" || name === "w:footnote" || name === "w:endnote") return this.marked(name.slice("w:".length) as "comment", attr(n, el, "w", "id") ?? "");
+    const para = attr(n, el, "w15", "paraId") ?? attr(n, el, "w16cid", "paraId");
+    if (para !== undefined) return this.commentOf(para);
+    const durable = attr(n, el, "w16cex", "durableId");
+    const { ids } = this;
+    const of = durable === undefined || ids === null ? undefined : placesOf(ids, "w16cid:commentId").find((c) => attr(ids, c, "w16cid", "durableId") === durable);
+    return ids !== null && of !== undefined && this.commentOf(attr(ids, of, "w16cid", "paraId") ?? "");
+  }
+}

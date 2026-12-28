@@ -86,3 +86,21 @@ test("several new lines under one stand in the order of the edits, and none of t
   const r = await changed(FILE, [{ after, text: "It is renewed in April." }, { after, text: "The fee is paid in June." }]);
   expect([(await texts(r.file)).join(" "), r.notes]).toEqual([expect.stringMatching(/ends in May\. It is renewed in April\. The fee is paid in June\.$/u), []]);
 });
+
+test("a heading's bookmark says what the heading says now, and goes with it", async () => {
+  const file = pdf([{ text: [{ at: [72, 90], words: "Mooring licence", size: 20 }, { at: [72, 130], words: "The boat is moored at the north berth." }] }], {
+    catalog: "/Outlines {o0}",
+    objects: ["<< /Type /Outlines /First {o1} /Last {o2} /Count 2 >>", "<< /Title (Mooring licence) /Parent {o0} /Next {o2} /Dest [{p0} /Fit] >>", "<< /Title (Berths) /Parent {o0} /Prev {o1} /Dest [{p0} /Fit] >>"],
+  });
+  const line = await lineOf(file, "licence");
+  const titles = async (f: Uint8Array): Promise<string[]> => (await reading(f)).facts.outline.map((h) => h.title);
+  const worded = await changed(file, [{ line, text: "# Mooring permit" }]);
+  expect([await titles(worded.file), latin1(worded.file).includes("licence")]).toEqual([["Mooring permit", "Berths"], false]);
+  expect(await titles((await changed(file, [{ remove: line }])).file)).toEqual(["Berths"]);
+});
+
+test("a line that is worded otherwise and goes down for a new one over it is one change", async () => {
+  const [over, under] = [await lineOf(FILE, "north"), await lineOf(FILE, "Two keys")];
+  const r = await changed(FILE, [{ after: over, text: "It is paid for." }, { line: under, text: "Three keys are kept in the Berth office." }]);
+  expect(r.changes.filter((c) => c.edit === 1)).toMatchObject([{ kind: "text", now: "Three keys are kept in the Berth office." }]);
+});

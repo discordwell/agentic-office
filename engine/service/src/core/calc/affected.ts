@@ -3,8 +3,7 @@
 // table whose frame or input cell is affected.
 import type { CellAt, RangeAt, SheetKey } from "@agentic-office/types";
 import type { DependencyGraph } from "../formula/index.ts";
-import { eachPart, type WorkbookModel } from "../sml/index.ts";
-import { formulaCells } from "./cells.ts";
+import { eachPart, type CellRows, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
 import { modelGraph } from "./model-graph.ts";
 import { inside } from "./ref-cells.ts";
 
@@ -23,10 +22,17 @@ interface DataTable {
   readonly inputs: readonly CellAt[];
 }
 
+/** A file's own data tables are known without a formula made. */
+function tablesIn(p: CellRows): readonly NonNullable<FormulaInfo["dataTable"]>[] {
+  const { columns } = p;
+  if (columns === undefined) return p.rowNumbers().flatMap((r) => p.row(r).flatMap((c) => c.formula?.dataTable ?? []));
+  return [...columns.formulas].flatMap(([n, f]) => (f.t === "dataTable" ? (p.cell?.(n).formula?.dataTable ?? []) : []));
+}
+
 /** Each data table with its frame: the row above and the column to the left, which hold its formulas and inputs. */
 function dataTables(model: WorkbookModel): DataTable[] {
   const out: DataTable[] = [];
-  const tables = model.sheets.flatMap((s) => eachPart(s.cells, "data tables", [], (p) => [...formulaCells(p)].flatMap((c) => c.formula?.dataTable ?? [])).flat());
+  const tables = model.sheets.flatMap((s) => eachPart(s.cells, "data tables", [], tablesIn).flat());
   for (const d of tables) {
     const r = d.ref;
     const sheet: SheetKey = r.sheet;

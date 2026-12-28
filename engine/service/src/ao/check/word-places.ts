@@ -1,7 +1,7 @@
 // A Word file's places for the search of what a change left untrue (../stale), read from its bytes: a file changed
 // outside ao has no folder whose lines could name them, so each is named by what stands there.
 import type { ViewBlock } from "../../core/index.ts";
-import { words as plainWords } from "../../core/contents/parted.ts";
+import { plainWords } from "../../core/contents/parted.ts";
 import type { Place } from "../stale/index.ts";
 import { numberedByHand } from "./word-hand-heads.ts";
 import type { WordRead } from "./word-read.ts";

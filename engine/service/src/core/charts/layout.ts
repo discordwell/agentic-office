@@ -34,7 +34,7 @@ function spot(ref: string | null): Spot | null {
 }
 
 /** A one-line range's orientation, its line and where it starts; null for a block of several lines. */
-function lineOf(
+export function lineOf(
   a: Area,
 ): { orient: "columns" | "rows"; line: number; start: number; end: number } | null {
   if (a.left === a.right) return { orient: "columns", line: a.left, start: a.top, end: a.bottom };
@@ -209,7 +209,7 @@ function xfAt(
 interface Laid {
   /** null: what the cell at its head holds stays, and goes along with it. */
   readonly name: string | null;
-  readonly values: readonly (number | null)[];
+  readonly values: readonly (string | number | null)[];
   /** What its cells hold stays, and goes along with it, whatever the chart draws of it. */
   readonly stays?: true;
   /** The old series it is, from 0, whose cells' styles it keeps; null for a new one, which takes the first's. */
@@ -279,7 +279,7 @@ export function blockCells(
     if (b.head !== null && still(line)?.name !== null) blank(line, b.head);
   }
   if (b.cats !== null)
-    categories?.forEach((c, j) => put(b.cats ?? 0, b.start + j, c === "" ? null : c, cell(b, b.cats ?? 0, b.start)));
+    categories?.forEach((c, j) => put(b.cats ?? 0, b.start + j, c, cell(b, b.cats ?? 0, b.start)));
   series.forEach((s, i) => {
     const line = lines[i] ?? 0;
     const old = b.lines[s.from ?? 0] ?? line;

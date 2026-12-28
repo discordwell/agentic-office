@@ -7,7 +7,7 @@
 // words have no inset has none at its sides either, so that the words line up.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, Emu, InsertParagraphs, OpId, PartName } from "@agentic-office/types";
-import { markupIn } from "../ops/text.ts";
+import { markupOf } from "./markup.ts";
 import { bulletOnNew } from "./bullet-off.ts";
 import { classFor, habits, stateColor } from "./class-look.ts";
 import { newEl } from "./el.ts";
@@ -169,7 +169,7 @@ function paragraphsOf(
     const level = np.level ?? 1;
     if (!Number.isInteger(level) || level < 1 || level > 9)
       return { code: "level_out_of_range", anchor: op.anchor, level, max: 9 };
-    const markup = markupIn(np.text, index, path, true, "");
+    const markup = markupOf(w.ctx, np.text, index, path, true);
     if (markup !== null) return markup;
     const nw = written(w, np.text, path, null);
     if (!nw.ok) return nw.reason;

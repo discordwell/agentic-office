@@ -17,8 +17,8 @@ import type {
   SetNotes,
   SheetOp,
 } from "@agentic-office/types";
+import { askedAt } from "../../core/calc/index.ts";
 import { signerOf } from "../../core/comments/look.ts";
-import { takeKnown } from "../../core/calc/index.ts";
 import { rewrittenCells } from "../../core/refs/apply.ts";
 import { oneFormula } from "../../core/refs/one-formula.ts";
 import { tableReaders } from "../../core/refs/parts/headings.ts";
@@ -276,13 +276,9 @@ async function settled(
   ph.notes.push(...tabled.totals.map((t) => totalsNote(tabled.book, t)));
   const anew = new Set([...tabled.declared.map((t) => t.name), ...tabled.totals.map((t) => t.table)]);
   const named = [...headings.seeds, ...[...anew].flatMap((name) => tableReaders(tabled.book.model, name))];
-  const trustAt = (at: CellAt) => {
-    const was = cellBefore(at, changes);
-    return was === null ? undefined : ctx.trustAt(was);
-  };
-  const lookAt = (cells: readonly CellAt[]) => ctx.lookAt?.(cells.flatMap((at) => cellBefore(at, changes) ?? [])) ?? Promise.resolve();
+  const trusted = askedAt(ctx.trusted, (at) => cellBefore(at, changes));
   const reached = [...re.all, ...joins.seeds, ...tabs.seeds];
-  const s = await settle({ ...ctx, trustAt, lookAt }, draft, tabled.book, writes, reached, named);
+  const s = await settle({ ...ctx, trusted }, draft, tabled.book, writes, reached, named);
   if ("code" in s) return refused(s, null);
   // Each new formula's number format, once the cells it reads hold their values and before widths are fitted to it.
   const formed = ctx.wholeSave === true ? formsPhase(draft, s.next, formulas, ph.formats, changes) : null;
@@ -298,7 +294,6 @@ async function settled(
   if (typeof cached === "string")
     return refused({ code: "core_fault", guard: "post_write_check", id: cached }, null);
   const next: SheetDraft = { ...cached.book, model: numberedAs(cached.book.model, ph.classes) };
-  takeKnown(s.next.model, next.model);
   if (s.chainDropped) ph.notes.push({ note: "calc_chain_removed" });
   ph.notes.push(...cutTexts(next.model, shown));
   const parts = new Set<PartName>([

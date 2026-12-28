@@ -2,7 +2,6 @@
 // that no cell reads in the draft is blanked in place, so text the user removed leaves the file and no index moves.
 // Only at the save, never at a write, so doc.revert stays exact; a string another cell reads stays.
 import type { OpenLimits } from "@agentic-office/contracts";
-import { takeKnown } from "../../core/calc/index.ts";
 import { reopenPackage, replaceParts } from "../../core/opc/index.ts";
 import { blankOrphanStrings } from "../../core/sheet-write/index.ts";
 import { readWorkbook } from "../../core/sml/index.ts";
@@ -18,7 +17,5 @@ export function withOrphansBlanked(view: SheetView, limits: OpenLimits): SheetSt
   if (!r.ok) return null;
   const m = readWorkbook(r.doc);
   if (!m.ok) return null;
-  const model = numberedAs(m.model, view.state.model.styles);
-  takeKnown(view.state.model, model);
-  return { ...view.state, doc: r.doc, model };
+  return { ...view.state, doc: r.doc, model: numberedAs(m.model, view.state.model.styles) };
 }

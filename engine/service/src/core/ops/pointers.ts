@@ -2,6 +2,7 @@
 // with the names in it. A tracked move leaves its paragraph's bookmarks in the old place, which goes as the move is
 // accepted, so a REF or PAGEREF field that leads there is written anew, to a copy in the new place (moved-marks.ts). A
 // table of contents is built again whole. Nothing else can be led elsewhere as a tracked change: such a paragraph stays.
+import { keptWith } from "../kept.ts";
 import { attr, fieldName, placesAmong, type Named, type WDoc } from "../wml/index.ts";
 import { textContent, TOKEN } from "../xml/index.ts";
 import { paraOf } from "../contents/fields.ts";
@@ -103,7 +104,10 @@ export function namesLedTo(wdoc: WDoc): { readonly all: Set<string>; readonly fi
  * The body's paragraphs a tracked move would take a place from that the document leads to: something that no save leads
  * elsewhere leads there, or the bookmark reaches past the paragraph.
  */
-export function heldPlaces(wdoc: WDoc): ReadonlySet<number> {
+export const heldPlaces = (wdoc: WDoc): ReadonlySet<number> => heldBy(wdoc, [], () => heldIn(wdoc));
+const heldBy = keptWith<ReadonlySet<number>>();
+
+function heldIn(wdoc: WDoc): ReadonlySet<number> {
   const out = new Set<number>();
   const n = wdoc.stories.find((s) => s.scope === "body")?.named;
   if (n === undefined) return out;

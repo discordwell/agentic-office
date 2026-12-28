@@ -91,11 +91,11 @@ function roundOf(xml: LazyXml, old: XmlPart | null | undefined): XmlTokens {
 }
 
 /** The archive's parts as the rules for workbooks ask for others beside the one at hand, each of those read once. */
-function heldParts(entries: ReadonlyMap<string, ZipEntry>, meter: WorkMeter): HeldParts {
+function heldParts(entries: ReadonlyMap<string, ZipEntry>, meter: WorkMeter, readAs: (entry: ZipEntry) => XmlTokens | undefined = () => undefined): HeldParts {
   const read = new Map<string, XmlTokens | null>();
   const tokens = (name: string): XmlTokens | null => {
     const entry = entries.get(name);
-    const r = entry === undefined ? null : readOf(entry, meter);
+    const r = entry === undefined ? null : readOf(entry, meter, readAs(entry));
     return r !== null && "t" in r ? r.t : null;
   };
   return {
@@ -154,7 +154,7 @@ export function unreadPart(was: Uint8Array, now: Uint8Array): UnreadPart | null 
     const read = readOf(e, meter);
     return "t" in read ? "" : read.fault;
   };
-  const book = isBook(after) ? heldParts(after, meter) : null;
+  const book = isBook(after) ? heldParts(after, meter, readAs) : null;
   const stops: Stop[] = [];
   for (const entry of written(before, after)) {
     const read = readOf(entry, meter, readAs(entry));

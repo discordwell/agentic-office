@@ -3,6 +3,7 @@
 export type * from "./model.ts";
 export type * from "./chart-model.ts";
 export { pictureFrames } from "./charts.ts";
+export { AMERICAN_HABITS, type Habits } from "./habits.ts";
 export { formatCode } from "./numfmt-builtin.ts";
 export { formatKind, generalText, renderNumber, showsHours, type Rendered } from "./numfmt.ts";
 export { elementOf, PieceSplices, sheetXml, splicedPieces, withElements } from "./elements.ts";
@@ -10,7 +11,7 @@ export { readWorkbook, type WorkbookRead } from "./read.ts";
 export { FORMULA, HOLDS, HOLDS_BITS, type Columns } from "./columns.ts";
 export { cellRowsApart, earlierSheets, rowPropsApart } from "./earlier.ts";
 export { madeOnce, once } from "./once.ts";
-export { cellsShown, eachPart, isWith, rowOf, rowsApart, xfsIn } from "./store.ts";
+export { cellsOfRows, cellsShown, eachPart, isWith, rowOf, rowsApart, xfsIn } from "./store.ts";
 export { NORMAL_EDGE, NORMAL_MARGINS } from "./page-settings.ts";
 export { fitsPages, NO_PRINT } from "./print.ts";
 export { DEFAULT_WIDTH } from "./sheet.ts";

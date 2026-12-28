@@ -16,7 +16,7 @@ export {
   tokenText,
   type XmlAttribute,
 } from "./access.ts";
-export { changedIn, earlier, type Copied } from "./again.ts";
+export { changedIn, earlier, others, stirred, type Copied } from "./again.ts";
 export {
   decodeUtf8,
   decodeXmlBytes,
@@ -32,6 +32,7 @@ export { workMeter, type WorkMeter } from "./meter.ts";
 export { OFFICE_PREFIXES } from "./office-prefixes.ts";
 export { lastChild, replaceTokens, spliceXml, type XmlSplice } from "./patch.ts";
 export {
+  isRoom,
   TOKEN,
   tokenizeXml,
   XML_NAMESPACE,

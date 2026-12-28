@@ -21,7 +21,7 @@ import { viewOf } from "../../projection/view.ts";
 import type { Named, WDoc } from "../../wml/index.ts";
 import { blockIndex, type BlockIndex } from "./blocks.ts";
 import { splitFormats } from "./split-formats.ts";
-import { splitInsertions } from "./split-insertions.ts";
+import { piecesOf, splitInsertions } from "./split-insertions.ts";
 import { typedText, walkPart, type Found, type PartProblem } from "./walk.ts";
 
 /** An entry before anchors, with the elements it covers. */
@@ -225,11 +225,13 @@ const sameChange = (r: RawEntry, base: RawRegistry, later: RawEntry | undefined,
   (later.text === r.text || (r.text !== "" && typedIn(later, next) === typedIn(r, base)));
 
 /**
- * Whether `next` holds the pending change `r` of `base` as it was. A piece of a format change on words the turn's own
+ * Whether `next` holds the pending change `r` of `base` as it was, or in the pieces an edit split it into. A piece of a format change on words the turn's own
  * author typed goes with those words, while another piece of the change stays.
  */
 export function stillAs(r: RawEntry, base: RawRegistry, next: RawRegistry, stamp: TurnStamp): boolean {
   if (sameChange(r, base, next.byKey.get(r.key), next)) return true;
+  const pieces = r.kind === "insertion" ? piecesOf(r, base, next) : [];
+  if (pieces.length > 1 && pieces.map((e) => typedIn(e, next)).join("") === typedIn(r, base)) return pieces.every((e) => e.author === r.author && e.date === r.date);
   const typed = r.kind === "format" && r.within !== null ? base.byKey.get(r.within) : undefined;
   return (
     typed !== undefined &&

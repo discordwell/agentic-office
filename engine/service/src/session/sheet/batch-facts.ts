@@ -32,8 +32,8 @@ export interface BatchFacts {
   readonly structure: readonly StructureFact[];
   /** Each column of an insert's new rows between two formulas, filled or left empty, where the batch leaves it. */
   readonly between: readonly Between[];
-  /** Rows the file had, right under new ones, given their column's formula again, where the batch leaves them. */
-  readonly again: readonly Again[];
+  /** Cells the file had, right under new rows, that read past these, each with the formula that would not. */
+  readonly past: readonly Again[];
   /** Each rows insert whose new rows take their looks from the data below them, by its op: that row. */
   readonly looksBelow: ReadonlyMap<OpId, number>;
   /** Each line at a list's edge that went from the row that was its last, or first, to the new one that is. */
@@ -125,7 +125,7 @@ export function factsOfBatch(
       ...ph.tabs.structure,
     ],
     between: lines?.p5.between ?? [],
-    again: lines?.p5.again ?? [],
+    past: lines?.p5.past ?? [],
     looksBelow: lines?.p5.looksBelow ?? new Map(),
     edges: lines?.p5.edges ?? [],
     changes: ph.changes,

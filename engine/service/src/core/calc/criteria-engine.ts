@@ -6,6 +6,7 @@ import type { FormulaNode } from "../formula/index.ts";
 import { criterionOf, type Criterion, type Ways } from "./criteria.ts";
 import { reference } from "./place-engine.ts";
 import type { Rewriting, Rule } from "./rewriting.ts";
+import type { ReadContext } from "./text-reading.ts";
 
 type Kind = "COUNT" | "SUM" | "AVERAGE" | "MAX" | "MIN";
 /** A range and what is asked of its cells; `plain` where the engine takes the criterion as it stands. */
@@ -110,8 +111,7 @@ function handed(kind: Kind, of: string, asked: readonly Asked[], r: Rewriting): 
 }
 
 /** The rules of the family, for the year a text of a day with none is read in. */
-export function criteriaRules(year: number, date1904: boolean): ReadonlyMap<string, Rule> {
-  const cx = { year, date1904 };
+export function criteriaRules(cx: ReadContext): ReadonlyMap<string, Rule> {
   const ask = (range: string, n: FormulaNode, r: Rewriting): Asked => {
     const several = r.many(n);
     if (several && r.array) r.refuse(LISTED);

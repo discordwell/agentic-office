@@ -2,6 +2,7 @@
 // through the coordinate history; round trip from the draft saved and read again. Each statement is of the closed
 // catalogue. A new error that is listed does not fail by itself: hiding it is what the claims fail.
 import type {
+  CalcOutcome,
   CheckResult,
   DocSessionDeps,
   DraftCoordinates,
@@ -10,13 +11,12 @@ import type {
 import { CALC_DEADLINES, calcDeadlineOf, printWorthSaying } from "@agentic-office/contracts";
 import { checkNames } from "@agentic-office/contracts/results";
 import type { CellAt, DraftRev } from "@agentic-office/types";
-import { addressOf, cellOfKey, keyOf, sameValue, workedOut } from "../../core/calc/index.ts";
+import { addressOf, cellOfKey, evaluateBook, keyOf, partOfBook, sameValue } from "../../core/calc/index.ts";
 import { asCellValue } from "../../core/calc/cells.ts";
 import { sheetPackageStatements } from "../../core/checks/sheet-package.ts";
 import { tableContrast } from "../../core/checks/sheet-look.ts";
 import { printPagesOf } from "../../core/printing/index.ts";
 import { shownFormula } from "../../core/formula/index.ts";
-import { later } from "../../core/later.ts";
 import { reopenPackage } from "../../core/opc/index.ts";
 import { mapForward, mapRangeForward } from "../../core/refs/map.ts";
 import { shownAt } from "../../core/sheet-ops/context.ts";
@@ -24,6 +24,7 @@ import { readWorkbook, rowsApart, type CellModel, type SheetModel, type Workbook
 import { movedSince } from "./forward.ts";
 import { coordinatesOf } from "./names.ts";
 import { inBase } from "./turn.ts";
+import { whoseOf } from "./whose.ts";
 import type { SheetView } from "./types.ts";
 
 export const SHEET_COVERS: {
@@ -70,13 +71,13 @@ function shiftedInput(c: CellModel, view: SheetView): CellModel["input"] {
 }
 
 /**
- * The rows of a sheet of the one book that the other may hold otherwise, by the pieces they share; all of them where the
- * turn moved lines or sheets, since a cell that then stands as it stood may be wrong.
+ * The rows of a sheet to look at against the other draft's: all but those a turn that moved no line and renamed no sheet
+ * left as they were, by the pieces both share.
  */
-function rowsToCheck(view: SheetView, s: SheetModel, other: WorkbookModel): readonly number[] {
-  const moved = coordinatesOf(view).some((c) => c.shifts.length + c.renames.length + c.added.length + c.removed.length > 0);
-  const o = moved ? undefined : other.sheets.find((x) => x.key === s.key);
-  return o === undefined ? s.cells.rowNumbers() : rowsApart(s.cells, o.cells).was;
+function rowsChanged(view: SheetView, s: SheetModel, other: WorkbookModel): readonly number[] {
+  const still = coordinatesOf(view).every((c) => c.shifts.length + c.renames.length === 0);
+  const was = still ? other.sheets.find((x) => x.key === s.key)?.cells : undefined;
+  return was === undefined ? s.cells.rowNumbers() : rowsApart(s.cells, was).was;
 }
 
 /** Every base cell, mapped forward, against the draft: a change no receipt declared is scope.unreceipted_cell. */
@@ -88,7 +89,7 @@ function scope(view: SheetView): SheetStatement[] {
   const seen = new Set<string>();
   const { declared, widened } = view.state.turn;
   for (const s of base.sheets)
-    for (const r of rowsToCheck(view, s, draft))
+    for (const r of rowsChanged(view, s, draft))
       for (const c of s.cells.row(r)) {
         const m = mapForward(c.at, 0 as DraftRev, view.draft, history);
         if (!m.ok) continue;
@@ -107,7 +108,7 @@ function scope(view: SheetView): SheetStatement[] {
         });
       }
   for (const s of draft.sheets)
-    for (const r of rowsToCheck(view, s, base))
+    for (const r of rowsChanged(view, s, base))
       for (const c of s.cells.row(r)) {
         const k = keyOf(c.at);
         if (seen.has(k) || view.state.turn.declared.has(k) || c.input.kind === "empty") continue;
@@ -129,7 +130,7 @@ function references(view: SheetView): SheetStatement[] {
   const history = coordinatesOf(view);
   const out: SheetStatement[] = [];
   for (const s of base.sheets)
-    for (const r of rowsToCheck(view, s, draft))
+    for (const r of rowsChanged(view, s, draft))
       for (const c of s.cells.row(r)) {
         if (c.formula === null) continue;
         const m = mapForward(c.at, 0 as DraftRev, view.draft, history);
@@ -193,30 +194,48 @@ function movedWrong(
 function unknownTargets(view: SheetView): SheetStatement[] {
   const draft = view.state.model;
   const names = new Set(draft.names.map((n) => n.name.toLowerCase()));
-  const out: SheetStatement[] = [];
-  const tab = new Map(draft.sheets.map((s, k) => [s.key, k]));
-  const written = [...view.state.turn.declared.keys()].flatMap((k) => cellOfKey(k) ?? []);
-  for (const at of written.sort((a, b) => (tab.get(a.sheet) ?? 0) - (tab.get(b.sheet) ?? 0) || a.row - b.row || a.col - b.col))
-    for (const ref of cellAt(draft, at)?.formula?.refs ?? [])
-      if (ref.kind === "name" && !names.has(ref.name.toLowerCase()))
-        out.push({ kind: "references.unknown_target", at: addressOf(draft, at), reference: ref.name });
-  return out;
+  const order = new Map(draft.sheets.map((s, k) => [s.key, k] as const));
+  const written = [...view.state.turn.declared.keys()].flatMap((key) => {
+    const at = cellOfKey(key);
+    return (at === null ? undefined : cellAt(draft, at)) ?? [];
+  });
+  const place = (c: CellModel): number => order.get(c.at.sheet) ?? 0;
+  written.sort((a, b) => place(a) - place(b) || a.at.row - b.at.row || a.at.col - b.at.col);
+  return written.flatMap((c) =>
+    (c.formula?.refs ?? []).flatMap((ref): SheetStatement[] =>
+      ref.kind === "name" && !names.has(ref.name.toLowerCase()) ? [{ kind: "references.unknown_target", at: addressOf(draft, c.at), reference: ref.name }] : [],
+    ),
+  );
 }
 
 const errorIn = (c: CellModel | undefined): string | null =>
   c?.formula !== null && c?.cached?.kind === "error" ? c.cached.e : null;
 
-/** The draft held against what it was worked out to: every affected formula cell's stored value is the engine's, and new errors. */
+/**
+ * What works out the draft's `cells` once more, but for a turn of one write in a whole save: its formulas were worked
+ * out in the draft they stand in, and the effect guard held each stored value to the engine's.
+ */
+async function workedOut(view: SheetView, deps: DocSessionDeps, cells: readonly CellAt[]): Promise<{ outcome: CalcOutcome | null; circular: ReadonlySet<string> }> {
+  const draft = view.state.model;
+  const recalc = view.state.facts?.recalc;
+  if (deps.policy.wholeSave === true && recalc?.ran === true && new Set(view.entries.map((e) => e.call)).size === 1)
+    return { outcome: null, circular: new Set(recalc.newErrors.filter((e) => e.error === "circular").map((e) => e.at)) };
+  const { outcome } = await evaluateBook(deps.calculator, view.state.doc, partOfBook(draft, cells).model, calcDeadlineOf(deps.policy, CALC_DEADLINES.batchMs), whoseOf(deps));
+  return { outcome, circular: new Set((outcome.ok ? outcome.circular : []).flatMap((key) => addressOfKey(draft, key))) };
+}
+const addressOfKey = (model: WorkbookModel, key: string): string[] => {
+  const at = cellOfKey(key);
+  return at === null ? [] : [addressOf(model, at)];
+};
+
+/** Every affected formula cell's stored value is the engine's, and new errors. */
 async function values(view: SheetView, deps: DocSessionDeps): Promise<SheetStatement[]> {
   const draft = view.state.model;
   const base = view.base.model;
   const out: SheetStatement[] = [];
   const affected = [...view.state.turn.affected, ...view.state.turn.declared.keys()];
   if (affected.length === 0) return out;
-  const cells = [...new Set(affected)].flatMap((key) => cellOfKey(key) ?? []);
-  const deadline = calcDeadlineOf(deps.policy, CALC_DEADLINES.batchMs);
-  const { outcome } = await workedOut(deps.calculator, view.state.doc, draft, cells, deadline);
-  const circular = new Set(outcome.ok ? outcome.circular : []);
+  const { outcome, circular } = await workedOut(view, deps, affected.flatMap((key) => cellOfKey(key) ?? []));
   for (const key of new Set(affected)) {
     const at = cellOfKey(key);
     const c = at === null ? undefined : cellAt(draft, at);
@@ -224,10 +243,10 @@ async function values(view: SheetView, deps: DocSessionDeps): Promise<SheetState
     const address = addressOf(draft, at);
     if (c.cached === null && !draft.calc.fullCalcOnLoad)
       out.push({ kind: "values.not_computed_without_flag", at: address });
-    if (circular.has(key))
+    if (circular.has(address))
       out.push({ kind: "values.circular_introduced", at: address, cycle: [address] });
     const engine =
-      outcome.ok && !outcome.unsupported.has(key) ? outcome.values.get(key) : undefined;
+      outcome?.ok === true && !outcome.unsupported.has(key) ? outcome.values.get(key) : undefined;
     const v = engine === undefined ? undefined : asCellValue(engine);
     if (c.cached !== null && v !== undefined && !sameValue(c.cached, v))
       out.push({
@@ -301,31 +320,31 @@ function printing(view: SheetView): SheetStatement[] {
  * How Excel draws the draft's tables and prints its sheets. Only a table the turn made or a cell it wrote that Excel
  * draws unreadable fails; print facts are listed.
  */
-function layout(view: SheetView): CheckResult {
+function layout(view: SheetView, deps: DocSessionDeps): CheckResult {
   const base = new Set(
     view.base.model.sheets.flatMap((s) => s.tables.map((t) => t.name.toLowerCase())),
   );
   const declared = view.state.turn.declared;
-  const contrast = tableContrast(
-    view.state.model,
-    (_sheet, t, cells) =>
-      !base.has(t.name.toLowerCase()) || cells.some((c) => declared.has(keyOf(c))),
+  const statements = [
+    ...tableContrast(
+      view.state.model,
+      (_sheet, t, cells) =>
+        !base.has(t.name.toLowerCase()) || cells.some((c) => declared.has(keyOf(c))),
+    ),
+    // A whole save's check is read for its faults alone.
+    ...(deps.policy.wholeSave === true ? [] : printing(view)),
+  ];
+  return result(
+    "layout",
+    statements,
+    statements.every((s) => s.kind !== "layout.table_contrast" || !s.turn),
   );
-  // How a sheet prints fails nothing: it is worked out for whoever reads the statements.
-  const statements = later(() => [...contrast, ...printing(view)]);
-  return {
-    check: "layout",
-    state: contrast.some((s) => s.kind === "layout.table_contrast" && s.turn) ? "fail" : "pass",
-    get statements() {
-      return statements();
-    },
-  };
 }
 
 export async function sheetChecks(view: SheetView, deps: DocSessionDeps): Promise<CheckResult[]> {
   const v = await values(view, deps);
   return [
-    result("package", sheetPackageStatements(view.state.doc, view.state.model)),
+    result("package", sheetPackageStatements(view.state.doc, view.state.model, view.state === view.base ? null : view.base.model)),
     result("scope", scope(view)),
     result("references", references(view)),
     result(
@@ -333,7 +352,7 @@ export async function sheetChecks(view: SheetView, deps: DocSessionDeps): Promis
       v,
       v.every((s) => s.kind === "values.new_error"),
     ),
-    layout(view),
+    layout(view, deps),
     result("round_trip", roundTrip(view, deps)),
   ];
 }

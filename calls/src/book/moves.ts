@@ -75,6 +75,20 @@ export function movesOf(sheet: SheetModel, lines: readonly Line[]): Moves {
   };
 }
 
+/** A sheet's own line through its moves: the cells and rows its words name, and not its paper, A4. */
+export const carriedSheet = (text: string, moves: Moves): string =>
+  text
+    .replace(/(?<=\bprints only )[A-Z0-9:$, ]+/gu, (cells) => carried(cells, moves))
+    .replace(/(?<=\bprints (?:rows?|columns?) )(\w+)(?: to (\w+))?/gu, (all, a: string, z: string | undefined) => {
+      const rows = /^\d+$/u.test(a);
+      const at = (s: string): string => {
+        const p = parseA1(`${s}:${s}`);
+        const now = p.ok ? (rows ? moves.row(p.range.top) : moves.col(p.range.left)) : null;
+        return now === null ? s : rows ? String(now) : columnLetters(now);
+      };
+      return z === undefined ? at(a) : `${at(a)} to ${at(z)}`;
+    });
+
 /** The runs of a sheet's rows and columns that stand elsewhere, or are gone: the last of them to the sheet's end. */
 export function movedIn(sheet: SheetModel, moves: Moves): BookMoved[] {
   if (!moves.any) return [];

@@ -7,10 +7,9 @@ import type {
   OpenDocument,
   SheetBatch,
   SheetWriteTool,
-  Trust,
 } from "@agentic-office/contracts";
-import type { CellAt, OpId, SheetKey } from "@agentic-office/types";
-import type { TrustCheck } from "../../core/calc/index.ts";
+import type { OpId, SheetKey } from "@agentic-office/types";
+import type { TrustAsk, TrustCheck } from "../../core/calc/index.ts";
 import type { EngineWrites } from "../../core/sheet-write/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import type { BatchFacts } from "./phases.ts";
@@ -26,21 +25,13 @@ export interface TurnCells {
   readonly printAsked: ReadonlySet<SheetKey>;
 }
 
-/** How far the engine works the formulas of an opened version out to what they store. */
-export interface OpenCheck {
-  /** Every formula's, by "sheetKey!A1"; null for a whole save, which looks at those its writes reach. */
-  readonly whole: TrustCheck | null;
-  /** Looks at the formulas among these cells, so that `at` tells of them. */
-  look(cells: readonly CellAt[], deadlineMs: number): Promise<void>;
-  /** The trust of a formula cell at its address in that version; undefined for any other cell. */
-  at(cell: CellAt): Trust | undefined;
-}
-
 export interface SheetState {
   readonly doc: OpenDocument;
   readonly model: WorkbookModel;
-  /** The open check of the version the proposal is applied to. */
-  readonly open: OpenCheck;
+  /** The open check of the version the proposal is applied to, by "sheetKey!A1" in that version. */
+  readonly open: TrustCheck;
+  /** What a write asks of the base's formulas before it gives one a new value, at their addresses in the base. */
+  readonly trusted: TrustAsk;
   /** What the write that made this draft had the engine write, for the effect guard. */
   readonly engine: EngineWrites;
   readonly turn: TurnCells;

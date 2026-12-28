@@ -2,10 +2,11 @@
 // new lines filled by phase5, then core/sheet-ops' settle recalculates, with every formula a shift rewrote among its
 // seeds, and drops the calculation chain. All or none: a refusal anywhere returns the refusal and no draft. A whole
 // save runs these phases through session/sheet/phases.ts; the save, the reopen and verifySheetEffect are the kernel's.
-// ctx.trustAt reads addresses of the draft the batch applies to.
+// ctx.trusted takes addresses of the draft the batch applies to.
 import type { CellInput, LineShift, SheetEffect } from "@agentic-office/contracts";
 import type { CellAt, PartName } from "@agentic-office/types";
 import type { CellFact, SheetDraft, SheetOpsContext } from "../sheet-ops/index.ts";
+import { askedAt } from "../calc/index.ts";
 import { addressAt, shownAt, type CellWrite } from "../sheet-ops/context.ts";
 import { circularRefusal } from "../sheet-ops/circular.ts";
 import { departureChanges } from "../sheet-ops/departures.ts";
@@ -124,10 +125,7 @@ export async function applyLineOps(
   const circular = circularRefusal(p5.book.model, formulas);
   if (circular !== null) return refused(circular, null);
   const changes: Change[] = p4.done.map((d) => d.change);
-  const trustAt = (at: CellAt) => {
-    const was = cellBefore(at, changes);
-    return was === null ? undefined : ctx.trustAt(was);
-  };
+  const trusted = askedAt(ctx.trusted, (at) => cellBefore(at, changes));
   const re = rewrittenCells(p4.done);
   const writes: CellWrite[] = [
     ...p5.made.flatMap((m): CellWrite[] =>
@@ -146,8 +144,7 @@ export async function applyLineOps(
     ),
     ...p5.payload,
   ];
-  const lookAt = (cells: readonly CellAt[]) => ctx.lookAt?.(cells.flatMap((at) => cellBefore(at, changes) ?? [])) ?? Promise.resolve();
-  const settled = await settle({ ...ctx, trustAt, lookAt }, draft, p5.book, writes, re.all);
+  const settled = await settle({ ...ctx, trusted }, draft, p5.book, writes, re.all);
   if ("code" in settled) return refused(settled, null);
   if (settled.chainDropped) p4.notes.push({ note: "calc_chain_removed" });
   const next = settled.next;

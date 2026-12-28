@@ -3,7 +3,7 @@
 // guard can hold each written value to the engine's.
 import type { CalcOutcome, CellValue, RecalcFacts, RefusalReason } from "@agentic-office/contracts";
 import type { CellAt, PartName } from "@agentic-office/types";
-import { addressOf, keyOf, recalculate, takeKnown } from "../calc/index.ts";
+import { addressOf, keyOf, recalculate } from "../calc/index.ts";
 import { asCellValue } from "../calc/cells.ts";
 import { replaceParts, withoutParts, type PartEdit } from "../opc/index.ts";
 import { readWorkbook } from "../sml/index.ts";
@@ -72,11 +72,10 @@ export async function settle(
     set: writes.filter((w) => w.content !== undefined).map((w) => w.at),
     rewritten: [...rewritten, ...named],
     named,
-    trustAt: ctx.trustAt,
-    ...(ctx.lookAt === undefined ? {} : { lookAt: ctx.lookAt }),
-    before: before.model,
+    trusted: ctx.trusted,
     baseFlag: ctx.baseFlag,
     calculator: ctx.calculator,
+    ...(ctx.whose === undefined ? {} : { whose: ctx.whose }),
     deadlineMs: ctx.deadlineMs,
     today: ctx.today,
     placeOf: (at) => placeOf(after.model, at),
@@ -97,7 +96,6 @@ export async function settle(
   }
   const read = readWorkbook(doc);
   if (!read.ok) return fault(`reread: ${read.refusal.reason}: ${read.refusal.detail}`);
-  takeKnown(after.model, read.model);
   return {
     next: { doc, model: read.model },
     edits,

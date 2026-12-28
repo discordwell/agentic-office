@@ -1,8 +1,9 @@
 // A part's new text tokenized where it differs from the text it was: the tokens of what is the same are the old ones,
 // moved. A write changes a paragraph of thousands, and the reading of a part goes on from what is told here of the rest.
+import { apart } from "@agentic-office/contracts/marks";
 import { tokenAt } from "./access.ts";
 import { boundRound } from "./pieces.ts";
-import { TOKEN, tokenizeInside, type XmlTokens } from "./tokenize.ts";
+import { isRoom, TOKEN, tokenizeInside, type XmlTokens } from "./tokenize.ts";
 
 /** Two texts are the same up to `from`, and from `was` in the one and `now` in the other to their ends. */
 export interface Stretch {
@@ -90,7 +91,7 @@ function runsOf(t: XmlTokens, source: string, a: number, b: number, at: number, 
     if (e >= b) break;
     const to = past(t, e);
     const text = t.source.slice(t.start[c], t.start[to]);
-    if (source.startsWith(text, gap)) same(c, to, gap);
+    if (gap + text.length <= end && source.startsWith(text, gap)) same(c, to, gap);
     else if (text.length >= TELLING) {
       const where = source.indexOf(text, gap);
       if (where < 0 || where + text.length > end) lost++;
@@ -118,6 +119,22 @@ export function tokenizeAgain(t: XmlTokens, source: string): Again | null {
   return null;
 }
 
+/** The kind of the first token from i on, `step` by `step`, that is no room. */
+function kindFrom(t: XmlTokens, i: number, step: 1 | -1): number {
+  while (i >= 0 && i < t.count && isRoom(t, i)) i += step;
+  return t.kind[i] ?? TOKEN.end;
+}
+
+/**
+ * The room that `need` tokens more before token `from` use up, none where it is not enough: what stands beside the
+ * elements after it, so that each of them stays whole.
+ */
+function roomFor(t: XmlTokens, from: number, need: number): number[] {
+  const out: number[] = [];
+  for (let i = from; i < t.count && out.length < need; i = past(t, i)) if (isRoom(t, i)) out.push(i);
+  return out.length < need ? [] : out;
+}
+
 /** tokenizeAgain by the children of `el`, whose content holds the change; null where the new ones are not whole. */
 function againIn(t: XmlTokens, source: string, s: Stretch, el: number): Again | null {
   const close = t.pair[el] ?? el;
@@ -139,29 +156,35 @@ function againIn(t: XmlTokens, source: string, s: Stretch, el: number): Again | 
       count += r.tokens.count;
       before = r.tokens.kind[r.tokens.count - 1] ?? TOKEN.end;
     } else {
-      if (before === TOKEN.text && t.kind[r.from] === TOKEN.text) return null;
+      if (before === TOKEN.text && kindFrom(t, r.from, 1) === TOKEN.text) return null;
       count += r.to - r.from;
-      before = t.kind[r.to - 1] ?? TOKEN.end;
+      before = kindFrom(t, r.to - 1, -1);
     }
   }
-  if (before === TOKEN.text && t.kind[b] === TOKEN.text) return null;
-  const tail = count - b;
-  count += t.count - b;
+  if (before === TOKEN.text && kindFrom(t, b, 1) === TOKEN.text) return null;
+  const used = t.roomy ? roomFor(t, b, count - b) : [];
+  /** Where token b stands now, and by how much what is past the room used is moved. */
+  const rest = t.roomy ? Math.max(count, b) : count;
+  const by = rest - b - used.length;
+  const lastUsed = used.at(-1) ?? -1;
+  /** Where the old token i stands, which is before a, or b or past it. */
+  const place = (i: number): number => (i < b ? i : i > lastUsed ? i + by : i + rest - b - used.filter((u) => u < i).length);
+  count = t.count + by;
   const kind = new Uint8Array(count);
   const start = new Uint32Array(count + 1);
   const nameEnd = new Uint32Array(count);
   const pair = new Int32Array(count);
   const parent = new Int32Array(count);
   const copied: Copied[] = [];
-  /** Old tokens [from, to) from `to_` on, `by` characters further; what they name outside themselves is in `el` or round it. */
-  const copy = (from: number, to: number, into: number, by: number): void => {
+  /** Old tokens [from, to) from `into` on, `chars` further; what they name outside themselves is in `el` or round it. */
+  const copy = (from: number, to: number, into: number, chars: number): void => {
     if (to <= from) return;
     copied.push({ from, to, at: into });
     const shift = into - from;
     kind.set(t.kind.subarray(from, to), into);
     for (let i = from; i < to; i++) {
-      start[i + shift] = (t.start[i] ?? 0) + by;
-      nameEnd[i + shift] = (t.nameEnd[i] ?? 0) + by;
+      start[i + shift] = (t.start[i] ?? 0) + chars;
+      nameEnd[i + shift] = (t.nameEnd[i] ?? 0) + chars;
       const p = t.pair[i] ?? -1;
       pair[i + shift] = p < from ? p : p + shift;
       const up = t.parent[i] ?? -1;
@@ -174,7 +197,7 @@ function againIn(t: XmlTokens, source: string, s: Stretch, el: number): Again | 
   pair.set(t.pair.subarray(0, a));
   parent.set(t.parent.subarray(0, a));
   copied.push({ from: 0, to: a, at: 0 });
-  for (let e = el; e >= 0; e = t.parent[e] ?? -1) pair[e] = (t.pair[e] ?? e) + tail;
+  for (let e = el; e >= 0; e = t.parent[e] ?? -1) pair[e] = place(t.pair[e] ?? e);
   let next = a;
   let offset = at;
   const fresh: string[] = [];
@@ -187,7 +210,7 @@ function againIn(t: XmlTokens, source: string, s: Stretch, el: number): Again | 
     }
     const x = r.tokens;
     if (x === null) return null;
-    fresh.push(r.text);
+    fresh.push(apart(r.text));
     kind.set(x.kind, next);
     for (let i = 0; i < x.count; i++) {
       start[next + i] = (x.start[i] ?? 0) + offset;
@@ -200,13 +223,30 @@ function againIn(t: XmlTokens, source: string, s: Stretch, el: number): Again | 
     next += x.count;
     offset += r.text.length;
   }
-  copy(b, t.count, next, moved);
+  // Room of its own: no element holds it but `el`.
+  for (; next < rest; next++) [kind[next], start[next], nameEnd[next], pair[next], parent[next]] = [TOKEN.text, offset, offset, -1, el];
+  let from = b;
+  for (const to of [...used, t.count]) {
+    if (to > from) {
+      const at = place(from);
+      copied.push({ from, to, at });
+      kind.set(t.kind.subarray(from, to), at);
+      const shift = at - from;
+      for (let i = from; i < to; i++) {
+        start[i + shift] = (t.start[i] ?? 0) + moved;
+        nameEnd[i + shift] = (t.nameEnd[i] ?? 0) + moved;
+        pair[i + shift] = place(t.pair[i] ?? -1);
+        parent[i + shift] = place(t.parent[i] ?? -1);
+      }
+    }
+    from = to + 1;
+  }
   start[count] = source.length;
   const gone = copied.flatMap((c, k) => {
     const [from, to] = [c.to, copied[k + 1]?.from ?? t.count];
-    return from < to ? [t.source.slice(t.start[from], t.start[to])] : [];
+    return (t.start[from] ?? 0) < (t.start[to] ?? 0) ? [apart(t.source.slice(t.start[from], t.start[to]))] : [];
   });
-  return { tokens: { source, count, kind, start, nameEnd, pair, parent, root: t.root }, copied, fresh, gone };
+  return { tokens: { source, count, kind, start, nameEnd, pair, parent, root: t.root, roomy: t.roomy }, copied, fresh, gone };
 }
 
 interface From {
@@ -243,4 +283,21 @@ export function earlier<T>(
     if (was !== undefined) return { was, copied: f.copied };
   }
   return null;
+}
+
+/** The old tokens [from, to) that hold all an edit changed or moved: every other stands where it stood. */
+export function stirred(copied: readonly Copied[], count: number): { readonly from: number; readonly to: number } {
+  const from = copied[0]?.at === 0 && copied[0].from === 0 ? copied[0].to : 0;
+  const last = copied.at(-1);
+  return { from, to: last !== undefined && last.at === last.from && last.to === count ? Math.max(from, last.from) : count };
+}
+
+/** The tokens of a part that were not copied, by where each copied stretch stands in it. */
+export function* others(copied: readonly Copied[], count: number, side: (c: Copied) => number): Generator<readonly [number, number]> {
+  let at = 0;
+  for (const c of copied) {
+    if (side(c) > at) yield [at, side(c)];
+    at = side(c) + c.to - c.from;
+  }
+  if (at < count) yield [at, count];
 }

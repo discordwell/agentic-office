@@ -6,7 +6,7 @@ import { foldMap } from "@agentic-office/contracts/fold";
 import type { AnchorId, OpId, ReplaceWords } from "@agentic-office/types";
 import { applyRegions, isAtom, tokenize, wordDiff, type Region } from "../ops/diff.ts";
 import { keptMarksProblem, runsOf } from "../ops/marked.ts";
-import { markupIn } from "../ops/text.ts";
+import { markupOf } from "./markup.ts";
 import { findByText } from "./by-text.ts";
 import { chartUnit, planChartWords } from "./chart-words.ts";
 import { claimBody } from "./claims.ts";
@@ -90,7 +90,7 @@ export function planReplace(
 ): RefusalReason | null {
   const q = quote(op.expect, `ops[${index}].expect`);
   if (!q.ok) return q.reason;
-  const markup = markupIn(op.replace, index, `ops[${index}].replace`, true, op.expect);
+  const markup = markupOf(w.ctx, op.replace, index, `ops[${index}].replace`, true, op.expect);
   if (markup !== null) return markup;
   const nw = written(w, op.replace, `ops[${index}].replace`, op.expect);
   if (!nw.ok) return nw.reason;

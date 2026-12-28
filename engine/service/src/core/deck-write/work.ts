@@ -48,6 +48,8 @@ export interface DeckWriteContext {
   readonly like?: () => LikeDeck | null;
   /** Nothing changes to suit what the ops ask (DocPolicy.onlyAsked). */
   readonly onlyAsked?: true;
+  /** «», anchors and tags in new text are words (DocPolicy.literalText). */
+  readonly literal?: true;
 }
 
 /** A member of a new group, with its paragraphs' anchors when it holds several, and a group's own members. */

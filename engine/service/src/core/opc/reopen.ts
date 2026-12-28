@@ -4,10 +4,11 @@
 import type { OpenDocument, OpenLimits, OpenResult } from "@agentic-office/contracts";
 import { workMeter } from "../xml/meter.ts";
 import { entryBytes } from "./inflate.ts";
-import { model, openPackage, savedAs, savePackage, type ReadBefore, type Slot } from "./package.ts";
 import type { Packed } from "./part-data.ts";
+import { model, openedAsWritten, openPackage, type ReadBefore, type Slot } from "./package.ts";
 import { partKey, partNameOf } from "./part-name.ts";
-import { sameBytes, samePacked } from "./same-part.ts";
+import { sameBytes, samePacked } from "./packed.ts";
+import { decodePart } from "./xml-part.ts";
 import type { ZipEntry } from "./zip-read.ts";
 
 /** Whether the entry of the new package holds what the slot does. */
@@ -28,6 +29,29 @@ function liesIn(entry: ZipEntry, packed: Packed): boolean {
   });
 }
 
+/**
+ * A file opened as openPackage opens it, sooner where most of it stands in `doc` too, as in another version of one file:
+ * a part that both hold is the same object, and one with other text is read only where the two texts differ.
+ */
+export function openPackageLike(bytes: Uint8Array, limits: OpenLimits, doc: OpenDocument): OpenResult {
+  const m = model(doc);
+  const before: ReadBefore = (entry, contentType) => {
+    const at = m.index.get(partKey(partNameOf(entry.name)));
+    const s = at === undefined ? undefined : m.slots[at];
+    if (s === undefined || s.part.contentType !== contentType) return null;
+    if (s.data === null && s.entry !== null && samePacked(s.entry, entry)) return s.part;
+    const was = s.part.xml;
+    const now = was === null ? null : entryBytes(entry, limits, workMeter());
+    if (was === null || now === null || !now.ok) return null;
+    const read = decodePart(s.part.name, now.bytes, workMeter());
+    if (!read.ok || read.xml.encoding !== was.encoding) return null;
+    if (read.xml.text === was.text) return s.part;
+    const xml = was.withText(read.xml.text, workMeter());
+    return xml === null ? null : { ...s.part, xml };
+  };
+  return openPackage(bytes, limits, [m.kind], undefined, before);
+}
+
 /** `doc` saved and opened under `limits`; each part it holds as `doc` does is the same object. */
 export function reopenPackage(doc: OpenDocument, limits: OpenLimits): OpenResult {
   const m = model(doc);
@@ -36,8 +60,5 @@ export function reopenPackage(doc: OpenDocument, limits: OpenLimits): OpenResult
     const s = at === undefined ? undefined : m.slots[at];
     return s !== undefined && s.part.contentType === contentType && holds(entry, s, limits) ? s.part : null;
   };
-  const bytes = savePackage(doc);
-  const opened = openPackage(bytes, limits, [m.kind], undefined, before);
-  if (opened.ok) savedAs(opened.doc, bytes);
-  return opened;
+  return openedAsWritten(doc, limits, before);
 }

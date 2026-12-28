@@ -22,7 +22,7 @@ function run(
     model: b.model,
     set,
     rewritten: [],
-    trustAt: trust,
+    trusted: () => Promise.resolve(trust),
     baseFlag: false,
     calculator,
     deadlineMs: 3_000,

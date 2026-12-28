@@ -99,9 +99,9 @@ async function ours(doc: ObjectDoc, i: number, before: ObjectDoc): Promise<boole
   return d !== null && onlyOurNotes(d, before);
 }
 
-/** Every object the trailer's /Root and /Info reach: what the file still uses. */
-export function reachable(doc: ObjectDoc): Set<ObjRef> {
-  const seen = new Set<ObjRef>();
+/** Every object the trailer's /Root and /Info reach: what the file still uses; `past`: but by way of this one. */
+export function reachable(doc: ObjectDoc, past?: ObjRef): Set<ObjRef> {
+  const seen = new Set<ObjRef>(past === undefined ? [] : [past]);
   const stack: PdfValue[] = [doc.trailer];
   for (let v = stack.pop(); v !== undefined; v = stack.pop()) {
     if (v.t === "ref") {

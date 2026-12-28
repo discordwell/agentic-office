@@ -10,7 +10,7 @@ import { refOf } from "../formula/read.ts";
 import type { CellModel } from "../sml/index.ts";
 import { sheetNamesOf } from "./ref-cells.ts";
 import { isCut } from "./branches.ts";
-import { allCells, cellOfKey, keyOf } from "./cells.ts";
+import { cellOfKey, formulaCells, keyOf } from "./cells.ts";
 import { formulaFacts } from "./features.ts";
 import { LookupReader, type Lookup, type LookupPlan } from "./lookups.ts";
 import { NUMERIC } from "./reading-functions.ts";
@@ -272,7 +272,7 @@ function factsOf(values: readonly (EngineValue | null)[]): Facts {
 function grownSheets(b: BookReading, outcome: Ok): ReadonlySet<SheetKey> {
   const out = new Set<SheetKey>();
   let spills = false;
-  for (const c of allCells(b.model)) if (c.formula?.storage === "dynamic_array") spills = true;
+  for (const c of formulaCells(b.model)) if (c.formula?.storage === "dynamic_array") spills = true;
   if (!spills) return out;
   const used = new Map(b.model.sheets.map((s) => [s.key, s.used] as const));
   for (const key of outcome.values.keys()) {
@@ -291,7 +291,7 @@ export function decideLookups(
 ): LookupDecision {
   const reader = new LookupReader(b.model);
   const d = new Decider(b, outcome, probe);
-  for (const c of allCells(b.model)) {
+  for (const c of formulaCells(b.model)) {
     if (c.formula === null || outcome.unsupported.has(keyOf(c.at))) continue;
     const plan = reader.read(c.formula.stored, c.at);
     if (plan !== null) d.cell(c, plan);

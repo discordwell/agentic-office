@@ -145,6 +145,8 @@ export interface CellRows {
   readonly forms?: ReadonlyMap<FormulaForm, readonly number[]>;
   /** What the cells are made of, in plain numbers, where they are a file's own: for a pass over all of them. */
   readonly columns?: Columns;
+  /** The cell at a place of `columns`; `asValue`: with the value the file stores for it in place of its formula. */
+  cell?(place: number, asValue?: boolean): CellModel;
 }
 /**
  * A sheet's cells. A large sheet's are made as they are asked for, so two askings for one cell may give two objects that

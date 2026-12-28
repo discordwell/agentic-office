@@ -1,0 +1,108 @@
+// Where a file's pages have some words, in whatever way they are drawn: whole words, in large or small letters, over a
+// line's end, set letter by letter, and also where no viewer shows them.
+import type { EngineDoc } from "@agentic-office/contracts";
+import type { Rect } from "@agentic-office/types";
+import type { PageModel } from "../read/index.ts";
+import { lineChars } from "../words/printed.ts";
+import { flat } from "./telling.ts";
+
+type Char = Awaited<ReturnType<EngineDoc["chars"]>>[number];
+
+/** Words on a page: a box for each line that they stand on. */
+export interface Spot {
+  readonly boxes: readonly Rect[];
+}
+
+
+/** One letter of a text that is searched: what it says, the character it is, and whether it goes on with the one before. */
+interface Letter {
+  readonly ch: string;
+  readonly i: number;
+  readonly joins: boolean;
+}
+
+/** The characters in an order, as letters alone. A hyphen at a line's end parts a word that goes on; any other sign parts words. */
+function lettersOf(chars: readonly Char[], order: readonly (number | null)[]): Letter[] {
+  const out: Letter[] = [];
+  let joins = false;
+  order.forEach((i, k) => {
+    const c = i === null ? undefined : chars[i];
+    const said = c === undefined ? "" : flat(c.ch);
+    if (i === null || said === "") {
+      const hyphen = c !== undefined && /[-\u00ad\u0002\u2010]/u.test(c.ch) && (order[k + 1] === null || (chars[order[k + 1] ?? -1]?.ch.trim() ?? "") === "");
+      const after = k > 0 ? chars[order[k - 1] ?? -1]?.ch : undefined;
+      joins = joins && (hyphen || (after !== undefined && /[-\u00ad\u0002\u2010]/u.test(after) && (c === undefined || c.ch.trim() === "")));
+      return;
+    }
+    for (const ch of said) {
+      out.push({ ch, i, joins });
+      joins = true;
+    }
+  });
+  return out;
+}
+
+function hitsIn(letters: readonly Letter[], want: string): number[][] {
+  const text = letters.map((l) => l.ch).join("");
+  const out: number[][] = [];
+  for (let at = text.indexOf(want); at >= 0; at = text.indexOf(want, at + 1)) {
+    const end = at + want.length;
+    // A figure after a name, as a footnote's, is no part of it, nor is a letter after a number.
+    const goesOn = (k: number): boolean => letters[k]?.joins === true && /\p{N}/u.test(letters[k - 1]?.ch ?? "") === /\p{N}/u.test(letters[k]?.ch ?? "");
+    if (goesOn(at) || goesOn(end)) continue;
+    out.push(letters.slice(at, end).map((l) => l.i));
+  }
+  return out;
+}
+
+const area = (r: Rect): number => Math.max(0, r.x1 - r.x0) * Math.max(0, r.bottom - r.top);
+const around = (a: Rect, b: Rect): Rect => ({ x0: Math.min(a.x0, b.x0), top: Math.min(a.top, b.top), x1: Math.max(a.x1, b.x1), bottom: Math.max(a.bottom, b.bottom) });
+
+/** The boxes round letters, one for those of a line. */
+function boxesOf(chars: readonly Char[], hit: readonly number[]): Rect[] {
+  const out: { box: Rect; ink: number }[] = [];
+  for (const i of new Set(hit)) {
+    const c = chars[i];
+    if (c === undefined) continue;
+    const last = out.at(-1);
+    const size = Math.max(4, c.size);
+    const box = last === undefined ? c.rect : around(last.box, c.rect);
+    const near = last !== undefined && area(box) <= 2.5 * (last.ink + area(c.rect)) && Math.min(Math.max(c.rect.x0 - last.box.x1, last.box.x0 - c.rect.x1), Math.max(c.rect.top - last.box.bottom, last.box.top - c.rect.bottom)) < size;
+    if (last !== undefined && near) out[out.length - 1] = { box, ink: last.ink + area(c.rect) };
+    else out.push({ box: c.rect, ink: area(c.rect) });
+  }
+  return out.map((o) => o.box);
+}
+
+/** Each place of the words on a page: in the order that PDFium reads its characters in, and in the order of its lines. */
+export function wordsAt(page: PageModel, chars: readonly Char[], words: string): Spot[] {
+  const want = [...words].map(flat).join("");
+  if (want === "") return [];
+  const read = [...page.blocks.flatMap((b) => b.lines), ...page.lines.keys()].filter((l, k, all) => all.indexOf(l) === k);
+  const byLine = read.flatMap((l): (number | null)[] => {
+    const line = page.lines[l];
+    if (line === undefined) return [];
+    const own = lineChars(line, chars);
+    if (own === null) return [];
+    // A blank of the line's text parts its words.
+    const out: (number | null)[] = [];
+    let k = 0;
+    for (const word of line.text.split(/\s+/u)) {
+      for (let n = 0; n < word.length && k < own.length;) {
+        const i = own[k++] ?? 0;
+        out.push(i);
+        n += chars[i]?.ch.length ?? 1;
+      }
+      out.push(null);
+    }
+    return out;
+  });
+  const hits = [chars.map((_, i) => i), byLine].flatMap((order) => hitsIn(lettersOf(chars, order), want));
+  const seen = new Set<string>();
+  return hits.flatMap((hit) => {
+    const key = [...hit].sort((a, b) => a - b).join();
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ boxes: boxesOf(chars, hit) }];
+  });
+}

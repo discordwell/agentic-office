@@ -44,6 +44,7 @@ test("a table's rows have their cells, a chart every figure, and a box its place
     title: "Boats a quarter",
     categories: ["Q1", "Q2", "Q3"],
     series: [{ name: "Boats", values: [12, 30, 44] }, { name: "Guests", values: [40, 85, 120] }],
+    source: null,
     readOnly: null,
   });
   expect(chart?.box).toEqual([72, 144, 360, 288]);

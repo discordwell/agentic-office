@@ -66,6 +66,13 @@ export class Root {
     return apart.length === 0 ? own : `${own} xmlns:mc="${MC}" mc:Ignorable="${apart.join(" ")}"`;
   }
 
+  /** Whether markup of another file's part names a namespace that this one has not, or has under another prefix. */
+  lacks(from: Named, xml: string): boolean {
+    const { bound } = declarations(from);
+    const names = [...xml.matchAll(/<([\w.-]+):|\s([\w.-]+):[\w.-]+=|\s(?:Requires|Ignorable)="([^"]*)"/gu)].flatMap((m) => m[1] ?? m[2] ?? (m[3] ?? "").split(/\s+/u));
+    return [...new Set(names)].some((p) => bound.has(p) && this.bound.get(p) !== bound.get(p));
+  }
+
   /** The splices that give the root tag its new namespaces. */
   splices(): XmlSplice[] {
     const { t } = this.n;
