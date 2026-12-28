@@ -6,7 +6,7 @@
 // each refers to and shows, read only: no operation writes a name.
 import { columnLetters, formatA1, type Area, type PageSettings } from "@agentic-office/types";
 import { pageSaid } from "../../core/printing/index.ts";
-import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import type { DefinedName, SheetModel, TableModel, WorkbookModel } from "../../core/sml/index.ts";
 import { cellKey } from "./sheet.ts";
 import { cellText } from "./text.ts";
 
@@ -107,28 +107,22 @@ function shows(model: WorkbookModel, sheet: SheetModel | undefined, r: Area): st
   return value === "" ? "" : ` → ${value}`;
 }
 
+/** A defined name's line: its sheet where it is of one alone, what it refers to and, for one cell, what that shows. */
+export function nameLine(model: WorkbookModel, n: DefinedName): string {
+  const ref = n.refs.length === 1 ? n.refs[0] : undefined;
+  const cells = ref !== undefined && (ref.kind === "cell" || ref.kind === "range") ? ref : null;
+  const sheet = model.sheets.find((s) => s.key === cells?.sheet);
+  const value = cells === null ? "" : shows(model, sheet, cells.range);
+  const scope = n.scope === null ? "" : ` (on ${model.sheets.find((s) => s.key === n.scope)?.name ?? "one sheet"})`;
+  return `${n.name}${scope}${n.hidden ? " (hidden)" : ""}: ${n.formula}${value}`;
+}
+export const tableLine = (s: SheetModel, t: TableModel): string =>
+  `table ${t.name}: ${s.name}!${a1(t.range)}${t.query === null ? "" : `, filled by a query whose name is ${t.query}`}`;
+
 export function namesText(model: WorkbookModel): string {
-  const names = model.names.filter(
-    // Each sheet's own file says what of it prints.
-    (n) => n.builtin === null,
-  );
-  const lines = names.map((n) => {
-    const ref = n.refs.length === 1 ? n.refs[0] : undefined;
-    const cells = ref !== undefined && (ref.kind === "cell" || ref.kind === "range") ? ref : null;
-    const sheet = model.sheets.find((s) => s.key === cells?.sheet);
-    const value = cells === null ? "" : shows(model, sheet, cells.range);
-    const scope =
-      n.scope === null
-        ? ""
-        : ` (on ${model.sheets.find((s) => s.key === n.scope)?.name ?? "one sheet"})`;
-    return `${n.name}${scope}${n.hidden ? " (hidden)" : ""}: ${n.formula}${value}`;
-  });
-  const tables = model.sheets.flatMap((s) =>
-    s.tables.map(
-      (t) =>
-        `table ${t.name}: ${s.name}!${a1(t.range)}${t.query === null ? "" : `, filled by a query whose name is ${t.query}`}`,
-    ),
-  );
+  // Each sheet's own file says what of it prints.
+  const lines = model.names.filter((n) => n.builtin === null).map((n) => nameLine(model, n));
+  const tables = model.sheets.flatMap((s) => s.tables.map((t) => tableLine(s, t)));
   return [
     "# The workbook's defined names and tables, read only: a save writes no name. A formula can use each by its name.",
     ...(lines.length === 0 ? ["(no names)"] : lines),

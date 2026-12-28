@@ -838,20 +838,28 @@ if (!seen.ok) throw new Error(seen.refused[0].said);
 for (const c of seen.changes) console.log(c.kind, c.oldLine, c.line, c.now, c.followed ? "(follows)" : "");
 // moved Hires!2:4 Hires!2:5 sort rows 2 to 5 by D descending
 // added null Hires!3:3 3 | Gig 7 | 8 Apr | 2 | 28 | → 56
-// text Hires!D2 Hires!D5 D5: 24
-// text Hires!E2 Hires!E5 E5: =C5*D5 → 72 (follows)
+// text Hires!2:2 Hires!5:5 D5: 24
+// text Hires!2:2 Hires!5:5 E5: =C5*D5 → 72 (follows)
 
 seen.moved[0]; // { sheet: "Hires", axis: "rows", from: 2, count: 1, to: 5 }
 ```
 
+`line` and `oldLine` are the lines that `read` shows the place on, or its address where `read` has no line for it, and
+`cells` and `oldCells` the cells. Looks, sizes, hidden rows and columns, merged cells, filters, rules, comments, links,
+tables, names, charts, what a pivot table counts, and how each sheet shows and prints are told the same way, each in the
+words that `change` takes.
+
 A sorted list is one change. A cell that only stands elsewhere since rows went in above it is none. `followed` is on a
 cell whose formula is the one it was, with another value, and on a sum that got longer with its list. `moved` is for a
 program that keeps places in a workbook, as notes beside it: it says where each row, column and sheet of the older file
-is in the newer one, with `to: null` for one that is gone.
+is in the newer one, with `to: null` for one that is gone. Of two rows that are alike in everything, `compare` cannot
+tell which one went, and says the last; `change` knows, and says so.
 
 What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
 last digit. `notes` tells what such a program did all over the file: `values_gone` or `values_new`, where one of the two
-files holds no formula's value, and `worked_out_elsewise`, where results differ though nothing they read does.
+files holds no formula's value, `worked_out_elsewise`, where results differ though nothing they read does, and `lost`,
+what it could not write and left out, as charts or comments. What no line of a workbook has words for, as another
+picture, a sheet's protection, groups of rows or a page break, is told by a note too, `no_word`, with its sheet.
 
 `join` puts what `theirs` did to `base` onto `now`, by rows and columns too. A script had written the hours of "Gig 4"
 meanwhile; its row went to the end of the sorted list, and the hours stand there:
@@ -864,13 +872,20 @@ both.changes; // what came over: the same four as above
 both.differs.map((c) => c.now); // ["C6: 5", "E6: =C6*D6 → 105"]: what who has `theirs` open must still take in
 ```
 
-Rows that both sides wrote under one list both stand, and its sum has both. Formulas go with their rows. One that reads
-changes of both sides is worked out again; any other keeps the value that its side had. The same cell changed on both
-sides stands as `prefer` says, and `clashes` has its three texts. A change that the file cannot take, as one inside a
-PivotTable, is left out and told by a note, `not_brought`.
+Rows that both sides wrote under one list both stand, and its sum has both; a row that both wrote alike stands once, and
+a total that one of them put there stays last. Formulas go with their rows. One that reads changes of both sides is
+worked out again; any other keeps the value that its side had. The same cell changed on both sides stands as `prefer`
+says, and `clashes` has its three texts. What one side typed into a row, a column or a sheet that the other took out
+stands with it, whatever `prefer` says, and is a clash. A change that the file cannot take, as one inside a PivotTable,
+is left out and told by a note, `not_brought`. Before it answers, `join` counts what people typed, in cells, comments,
+links, titles and footers: were a word missing that nobody took out and that no clash tells, it would refuse with
+`words_lost`, and with `words_misplaced` were a value in another row than beside its own.
 
-Both calls look at values, formulas, rows, columns and sheets. Looks, widths, merged cells, rules, tables, names, charts
-and comments of `theirs` come next; until then `join` leaves those of `now` as they are, and `compare` does not name them.
+Looks, widths, merged cells, filters, rules, comments, links, tables, names, charts and the sheets' own settings come over
+as cells do, each to where its cells are now. A look is brought by its properties, so a cell that one side made bold and
+the other yellow is both. A sheet that is new comes whole, with its pictures and its protection; on a sheet that was
+there, what no line has words for stays as `now` has it, and `no_word` says so. Whatever `join` brought is taken back by
+joining the other way round, all of it or by `only`.
 
 ##### Decks compared and joined
 

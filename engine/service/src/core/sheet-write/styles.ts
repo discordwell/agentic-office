@@ -49,6 +49,18 @@ const FONT_PARTS: { readonly [P in LookPart]?: readonly string[] } = {
   font: ["name", "family", "charset", "scheme"],
 };
 
+/** A font's children by the property of a look that each is, and an alignment's attributes. */
+const FONT_KIDS: Readonly<Record<string, readonly string[]>> = {
+  bold: ["b"],
+  italic: ["i"],
+  underline: ["u"],
+  strike: ["strike"],
+  color: ["color"],
+  size: ["sz"],
+  name: ["name", "family", "charset", "scheme"],
+};
+const ALIGN_ATTRS: Readonly<Record<string, string>> = { horizontal: "horizontal", vertical: "vertical", indent: "indent", rotation: "textRotation", wrap: "wrapText" };
+
 /** "#1F4E79" or "1f4e79" as ARGB, or null when it is not six hex digits. */
 export function argbOf(color: string): string | null {
   const m = /^#?([0-9A-Fa-f]{6})$/u.exec(color.trim());
@@ -255,6 +267,42 @@ export class StyleWriter {
     );
     const kid = (e: El, name: string, apply: string): El => (e.kids.some((k) => k.name === name) ? withAttr(e, apply, "1") : e);
     return this.index(this.xfs, kid(kid(made, "alignment", "applyAlignment"), "protection", "applyProtection")) as XfIndex;
+  }
+
+  /** The index of a colour rule's look of another workbook among this one's dxfs: one it has, or a new one. */
+  importedDxf(from: StyleWriter, at: number, inked: (color: El) => El): number | null {
+    const own = (e: El): El => (/[cC]olor$/u.test(e.name) ? inked(e) : { ...e, kids: e.kids.map(own) });
+    const e = from.dxfs.items[at];
+    return e === undefined ? null : this.index(this.dxfs, own(e));
+  }
+
+  /** The xf equal to `cell` with these properties of `xf` of another workbook, by their names in book-pairs' LookParts. */
+  importedParts(cell: XfIndex, from: StyleWriter, xf: XfIndex, parts: readonly string[], inked: (color: El) => El): XfIndex {
+    const theirs = from.xfs.items[xf] ?? from.xfs.items[0];
+    let x = this.xfs.items[cell] ?? this.xfs.items[0];
+    if (theirs === undefined || x === undefined) return cell;
+    const own = (e: El): El => (/[cC]olor$/u.test(e.name) ? inked(e) : { ...e, kids: e.kids.map(own) });
+    const entry = (list: List, of: El, attr: string, none: string): El => list.items[Number(of.attrs.get(attr) ?? "0")] ?? el(none);
+    const set = (attr: string, apply: string, value: number): void => {
+      x = withAttr(withAttr(x as El, attr, String(value)), apply, "1");
+    };
+    /** `mine` with the children of `its` that `names` tells, each in its place among `order`. */
+    const taken = (mine: El, its: El, names: readonly string[], order: readonly string[]): El =>
+      names.reduce((e, name) => { const kid = its.kids.find((k) => k.name === name); return withKid(e, name, kid === undefined ? null : own(kid), order.slice(order.indexOf(name) + 1)); }, mine);
+    if (parts.includes("number")) set("numFmtId", "applyNumberFormat", this.numFmtId(formatCode(Number(theirs.attrs.get("numFmtId") ?? "0"), from.numFmts)));
+    const font = parts.flatMap((p) => FONT_KIDS[p] ?? []);
+    if (font.length > 0) set("fontId", "applyFont", this.index(this.fonts, taken(entry(this.fonts, x, "fontId", "font"), entry(from.fonts, theirs, "fontId", "font"), font, FONT_ORDER)));
+    if (parts.includes("fill")) set("fillId", "applyFill", this.index(this.fills, own(entry(from.fills, theirs, "fillId", "fill"))));
+    const sides = BORDER_SIDES.filter((s) => parts.includes(s));
+    if (sides.length > 0) set("borderId", "applyBorder", this.index(this.borders, taken(entry(this.borders, x, "borderId", "border"), entry(from.borders, theirs, "borderId", "border"), sides, [...BORDER_SIDES, "diagonal", "vertical", "horizontal"])));
+    const placed = parts.flatMap((p) => (Object.hasOwn(ALIGN_ATTRS, p) ? [ALIGN_ATTRS[p] ?? p] : []));
+    if (placed.length > 0) {
+      const its = theirs.kids.find((k) => k.name === "alignment");
+      const a = placed.reduce((e, name) => withAttr(e, name, its?.attrs.get(name) ?? null), x.kids.find((k) => k.name === "alignment") ?? el("alignment"));
+      x = withAttr(withKid(x, "alignment", a.attrs.size === 0 ? null : a, ["protection", "extLst"]), "applyAlignment", "1");
+    }
+    if (parts.includes("locked")) x = withAttr(withKid(x, "protection", theirs.kids.find((k) => k.name === "protection") ?? null, ["extLst"]), "applyProtection", "1");
+    return this.index(this.xfs, x) as XfIndex;
   }
 
   /** The xf equal to `look` with the number format of `cell`. */

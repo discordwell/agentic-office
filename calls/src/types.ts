@@ -188,6 +188,8 @@ export interface JoinOptions extends CallOptions {
   readonly only?: readonly string[];
   /** The date the tracked changes carry; now where it is left out. */
   readonly date?: Date;
+  /** The most a workbook's formulas may take that read changes of both sides, as in `change`: 20,000 where it is left out. */
+  readonly limitMs?: number;
   /** Of a PDF: words that nothing of `theirs` may bring over, as those that were blacked out of `now`. */
   readonly never?: { readonly words: readonly string[] };
 }
@@ -566,7 +568,7 @@ export interface Refusal extends Reason {
    * "words_not_found" the nearest ones, the nearest first.
    */
   readonly lines?: readonly LineBase[];
-  /** With "words_lost": the words that the file made would not have, in their order. */
+  /** With "words_lost" and "words_misplaced", of a join: the words, in their order. */
   readonly words?: readonly string[];
 }
 

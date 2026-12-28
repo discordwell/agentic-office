@@ -7,8 +7,9 @@ import type { Laid } from "./lines.ts";
 import { listSaid, listsOf } from "./lists.ts";
 import { bookReady } from "./open.ts";
 import { isReader, readerOf } from "./reader.ts";
+import { LIMIT_MS } from "./empty.ts";
 import { sentence } from "./said.ts";
-import { inMemory, linesAsOf, LIMIT_MS } from "./session.ts";
+import { inMemory, linesAsOf } from "./session.ts";
 import type { BookCell, BookLine, BookReading } from "./types.ts";
 
 const lineOf = ({ line, part, text, sheet, cells }: Laid): BookLine => ({ line, part, text, sheet, cells });

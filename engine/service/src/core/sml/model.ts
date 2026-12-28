@@ -140,6 +140,8 @@ export interface CellStore {
   row(row: number): readonly CellModel[];
   /** Row numbers that hold a cell, ascending. */
   rowNumbers(): readonly number[];
+  /** What a row was read as: one object in two versions of a sheet where its cells are the same; undefined where nobody knows. */
+  same(row: number): object | undefined;
   readonly count: number;
   /** The <c> element of a cell of this store in its part's text. */
   srcOf(cell: CellModel): Src;

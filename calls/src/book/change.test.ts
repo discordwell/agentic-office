@@ -1,7 +1,7 @@
 // What change does to a workbook a program holds as bytes: the cells, rows and sheets asked for, everything that
 // follows from them, and nothing else.
 import { expect, test } from "vitest";
-import { change, read, type BookChanged, type BookEdit, type ChangeOptions, type Refused } from "../index.ts";
+import { change, compare, read, type BookChanged, type BookEdit, type ChangeOptions, type Refused } from "../index.ts";
 import { book, BOLD, DAY, MONEY, OPEN, partsOf, withChart, type Given, type SheetGiven } from "../testing/book.ts";
 
 const BY: ChangeOptions = { author: "Ann Teal", now: new Date("2027-03-02T09:00:00Z") };
@@ -101,6 +101,18 @@ test("rows go into the empty cells under a list that has another beside it, whic
   ]);
 });
 
+test("moved says where the call itself put each line, also of blank ones and of rows that are alike", async () => {
+  const file = book([{ name: "Stock", rows: [["Part", "Count"], ["Bolt", 5], ["Bolt", 5], ["Bolt", 5], ["Nut", 2]] }]);
+  expect((await changed(file, [{ remove: "Stock!2:2" }])).moved.slice(0, 2)).toEqual([
+    { sheet: "Stock", axis: "rows", from: 2, count: 1, to: null },
+    { sheet: "Stock", axis: "rows", from: 3, count: 1_048_574, to: 2 },
+  ]);
+  const wider = await changed(file, [{ into: "Stock", text: "insert 1 column after A" }]);
+  expect(wider.moved).toEqual([{ sheet: "Stock", axis: "columns", from: 2, count: 16_382, to: 3 }]);
+  expect(told(wider)).toEqual([["added", "Stock!B:B", null, "B:B:", 0]]);
+  expect(wider.notes).toEqual([]);
+});
+
 test("a row put between rows that add a figure of another block leaves each the cells it named", async () => {
   const both = (k: number, v: number) => [{ f: `B${k - 5}+B${k}`, v }, { f: `C${k - 5}+C${k}`, v: v * 10 }];
   const rows = [
@@ -190,7 +202,7 @@ test("a width set by hand stays, and one of the program's own grows with its fig
   const edits: BookEdit[] = [{ cells: "Fees!B1:C1", values: [[123456789012, 123456789012]] }];
   const widths = (r: BookChanged): unknown[] => r.changes.filter((c) => c.part === "looks").map((c) => c.now);
   expect(widths(await changed(file, edits))).toEqual([expect.stringMatching(/^widths: C \d+$/u)]);
-  expect(widths(await changed(file, edits, { onlyAsked: false }))).toEqual([expect.stringMatching(/^widths: B \d+ · C \d+$/u)]);
+  expect(widths(await changed(file, edits, { onlyAsked: false }))).toEqual([expect.stringMatching(/^widths: B(?:\d| · C|:C|[ ])+$/u)]);
 });
 
 test("a value written over a merge lands in its first cell alone, and one for a covered cell is refused", async () => {
@@ -239,11 +251,11 @@ test("each change is put to the edit that asked for it, also where rows move and
   const r = await changed(hires, [{ renameSheet: "Hires", to: "Loans" }, { remove: "Hires!3:3" }, { remove: "Dues" }, { into: "Hires", part: "looks", text: "A4:B4: bold" }]);
   expect(told(r)).toEqual([
     ["removed", "Dues!", "Dues", null, 2],
-    ["text", "Loans!", "Hires · opens here", "Loans", 0],
+    ["text", "Loans!", "Hires", "Loans", 0],
     ["removed", "Hires!3:3", "3 | Gig 4 | 2027-04-04 | 30.00 | → 60", null, 1],
     ["text", "Loans!C4", "C5: =SUM(C2:C4) → 69.00", "C4: =SUM(C2:C3) → 39.00", true],
-    ["format", "Loans!A3", "A3: plain", "A3: bold", 3],
-    ["format", "Loans!B3", "B3: number yyyy\\-mm\\-dd", "B3: number yyyy\\-mm\\-dd · bold", 3],
+    ["format", "Loans!A3", "A4: plain", "A3: bold", 3],
+    ["format", "Loans!B3", "B4: number yyyy\\-mm\\-dd", "B3: number yyyy\\-mm\\-dd · bold", 3],
   ]);
   const both = await refused(hires, [{ remove: "Hires!3:3" }, { cell: "Hires!A3", value: "z" }]);
   expect(both.refused.map((x) => [x.edit, x.code])).toEqual([[1, "cell_removed"]]);
@@ -253,7 +265,7 @@ test("a rule and the filter of a list take its new rows in, each told once", asy
   const after = '<autoFilter ref="A1:B4"/><conditionalFormatting sqref="B2:B4"><cfRule type="cellIs" priority="1" operator="greaterThan"><formula>20</formula></cfRule></conditionalFormatting>';
   const file = book([{ name: "Hires", rows: [["Boat", "Fee"], ["Gig 1", 27], ["Gig 4", 30], ["Punt", 3]], after }]);
   const r = await changed(file, [{ rows: [["Tarn", 1]], into: "Hires" }]);
-  expect(r.changes.map((c) => [c.kind, c.part, c.cells])).toEqual([["added", "cells", "5:5"], ["text", "rules", "B2:B5"]]);
+  expect(r.changes.map((c) => [c.kind, c.part, c.cells])).toEqual([["added", "cells", "5:5"], ["text", "looks", "A1:B5"], ["text", "rules", "B2:B5"]]);
   expect(partsOf(r.file).get("/xl/worksheets/sheet1.xml")).toContain('<autoFilter ref="A1:B5"');
 });
 
@@ -300,9 +312,11 @@ test("a formula that nothing changed for keeps its value, one ao cannot work out
   expect(told(r)).toEqual([
     ["text", "Loft!A1", "A1: 2", "A1: 4", 0],
     ["text", "Loft!C1", "C1: =A1*B1 → 10", "C1: =A1*B1 → 20", true],
-    ["text", "Loft!B2", "B2: =A2*2 →", "B2: =A2*2 → 6", true],
     ["text", "Loft!C2", "C2: =B2+A1 → 8", "C2: =B2+A1 → 10", true],
   ]);
+  // The value that the file had not is no change of anybody's.
+  expect(await valuesOf(r.file)).toMatchObject({ "Loft!B2": 6 });
+  expect(r.notes.flatMap((n) => (n.code === "worked_out_elsewise" ? [n.said.includes("Loft!B2")] : []))).toEqual([true]);
 });
 
 test("a total over groups passes over their own totals, those too that nothing changed for", async () => {
@@ -340,7 +354,7 @@ test("a list beside the pivot table that counts it takes rows under its last one
   if (!found.ok || found.format !== "workbook") throw new Error();
   expect(found.lists.map((l) => l.cells)).toEqual(["A1:C3"]);
   const r = await changed(file, [{ rows: [{ Boat: "Gig 7", Day: 3, Fee: 9 }], into: "Hires" }]);
-  expect(r.changes.map((c) => c.now)).toEqual(["A4: Gig 7", "B4: 3", "C4: 9"]);
+  expect(r.changes.map((c) => c.now)).toEqual(["A4: Gig 7", "B4: 3", "C4: 9", "pivot table on Hires!E1:F6 counts Hires!A1:C4"]);
   expect(partsOf(r.file).get("/xl/pivotCache/pivotCacheDefinition1.xml")).toContain('ref="A1:C4"');
   const no = await refused(file, [{ after: "Hires!3:3", text: "+ | Gig 7 | 3 | 9" }]);
   expect(no.refused[0]).toMatchObject({ edit: 0, code: "kept_part_refers" });
@@ -382,7 +396,12 @@ test("a formula follows every cell it reads: between the ends of a range that na
 test("every formula that says the day says the one of the call after a change, as Excel has it", async () => {
   const file = book([{ name: "Loft", rows: [[1, { f: "TODAY()", v: 46000 }, { f: "B1-A1", v: 45999 }, { f: "TODAY()+1", v: 46001 }]] }]);
   const r = await changed(file, [{ cell: "Loft!A1", value: 2 }], { timeZone: "UTC" });
-  expect(r.changes.map((c) => [c.cells, c.holds[0]?.value, c.followed ?? false])).toEqual([["A1", 2, false], ["B1", 46448, true], ["C1", 46446, true], ["D1", 46449, true]]);
+  expect(r.changes.map((c) => [c.cells, c.holds[0]?.value, c.followed ?? false])).toEqual([["A1", 2, false], ["C1", 46446, true]]);
+  expect(await valuesOf(r.file)).toMatchObject({ "Loft!B1": 46448, "Loft!C1": 46446, "Loft!D1": 46449 });
+  // What only the day changed is told by a note, as compare tells it.
+  expect(r.notes.map((n) => [n.code, /^2 formulas .* the first in Loft!B1/u.test(n.said)])).toEqual([["worked_out_elsewise", true]]);
+  const told = await compare(file, r.file);
+  expect(told.ok && [told.changes.map((c) => c.id), told.notes.map((n) => n.code)]).toEqual([r.changes.map((c) => c.id), ["worked_out_elsewise"]]);
 });
 
 test("a formula with a comma outside every bracket is refused, as Excel refuses it", async () => {
@@ -396,11 +415,12 @@ test("every formula has its value in the file given back, also where a script ha
   const all = { "Loft!B1": 2, "Loft!B2": 4, "Loft!B3": 6, "Loft!B4": null };
   const r = await changed(file, [{ cell: "Loft!C1", value: "x" }]);
   expect(await valuesOf(r.file)).toMatchObject(all);
-  expect(r.changes.map((c) => [c.cells, c.edit, c.followed ?? false])).toEqual([["B1", undefined, true], ["C1", 0, false], ["B2", undefined, true], ["B3", undefined, true]]);
-  expect(r.notes.map((n) => n.code)).toEqual(["values_missing"]);
-  expect(r.notes[0]?.said).toContain("Loft!B4");
+  expect(r.changes.map((c) => [c.cells, c.edit, c.followed ?? false])).toEqual([["C1", 0, false]]);
+  expect(r.notes.map((n) => n.code)).toEqual(["worked_out_elsewise", "values_missing"]);
+  expect(r.notes[0]?.said).toContain("3 formulas have another value, the first in Loft!B1");
+  expect(r.notes[1]?.said).toContain("Loft!B4");
   const none = await changed(file, [], {}, { author: "Ann Teal" });
-  expect([await valuesOf(none.file), none.changes.map((c) => c.cells)]).toMatchObject([all, ["B1", "B2", "B3"]]);
+  expect([await valuesOf(none.file), none.changes, none.notes.map((n) => n.code)]).toMatchObject([all, [], ["worked_out_elsewise", "values_missing"]]);
   expect((await changed(none.file, [], {}, { author: "Ann Teal" })).file).toEqual(none.file);
 });
 
@@ -408,8 +428,9 @@ test("with no edit a workbook is worked out for the day and the country given, a
   const file = book([{ name: "Loft", rows: [[1.5, { f: "TODAY()", v: 46000 }, { f: 'TEXT(A1,"0.0")', v: "1.5" }, { f: "B1+1", v: 46001 }, { f: '"it is "&A1', v: "it is 1.5" }, { f: "Lost*2", v: 8 }]] }]);
   const r = await changed(file, [], { country: "DE", timeZone: "UTC" });
   expect(await valuesOf(r.file)).toMatchObject({ "Loft!B1": 46448, "Loft!C1": "02", "Loft!D1": 46449, "Loft!E1": "it is 1,5", "Loft!F1": 8 });
-  expect(r.changes.every((c) => c.followed === true)).toBe(true);
-  expect(r.notes.map((n) => [n.code, n.said.includes("Loft!F1")])).toEqual([["values_kept", true]]);
+  expect(r.changes).toEqual([]);
+  expect(r.notes.map((n) => [n.code, n.said.includes("Loft!F1")])).toEqual([["values_kept", true], ["worked_out_elsewise", false]]);
+  expect(r.notes[1]?.said).toContain("4 formulas have another value, the first in Loft!B1");
   expect((await changed(r.file, [], { country: "DE", timeZone: "UTC" })).file).toEqual(r.file);
 });
 
@@ -421,7 +442,7 @@ test("a formula reads a name that stands for a formula or a number, and keeps it
   expect(await valuesOf(r.file)).toMatchObject({ "Fees!C1": 15, "Fees!B3": 3, "Fees!B4": 7 });
   expect(await valuesOf((await changed(file, [{ cell: "Fees!A1", value: 20 }])).file)).toMatchObject({ "Fees!B1": 70, "Fees!C1": 30, "Fees!B2": 36 });
   // One value to a formula that is typed, though it reads several cells.
-  expect((await changed(file, [{ cell: "Fees!D1", formula: "=All" }, { cell: "Fees!D2", formula: "=Half*2+All" }])).changes.map((c) => c.now)).toEqual(["D1: =All → 60", "D2: =Half*2+All → 120"]);
+  expect((await changed(file, [{ cell: "Fees!D1", formula: "=All" }, { cell: "Fees!D2", formula: "=Half*2+All" }])).changes.map((c) => c.now)).toEqual(["D:D: 60 | 120"]);
 });
 
 test("a formula over cells whose address it makes is worked out, and keeps its value where the change is elsewhere", async () => {
@@ -477,7 +498,8 @@ test("the filter, its name and the print area grow with a list, whichever way a 
     const parts = partsOf(r.file);
     expect(parts.get("/xl/worksheets/sheet1.xml")).toContain('<autoFilter ref="A1:B5"');
     expect(parts.get("/xl/workbook.xml")?.match(/Fees!\$A\$1:\$B\$\d/g)).toEqual(["Fees!$A$1:$B$5", "Fees!$A$1:$B$5"]);
-    expect(r.changes.filter((c) => /A1:B5|Print_Area/u.test(c.now ?? ""))).toHaveLength(1);
+    expect(r.changes.filter((c) => /A1:B5: filter/u.test(c.now ?? ""))).toHaveLength(1);
+    expect(r.changes.filter((c) => /prints only A1:B5|Print_Area/u.test(c.now ?? ""))).toHaveLength(1);
   }
 });
 
@@ -528,4 +550,16 @@ test("a row among rows that have no formula yet takes none from the rows after t
   const r = await changed(file, [{ after: "Fees!2:2", rows: [["Skiff", 2026, 200]] }]);
   expect(await valuesOf(r.file)).toMatchObject({ "Fees!A3": "Skiff", "Fees!C3": 200, "Fees!D5": 30, "Fees!D6": 70 });
   expect((await valuesOf(r.file))["Fees!D3"]).toBeUndefined();
+});
+test.each<[string, BookEdit, string]>([
+  ["a value", { cell: "Stock!A3", value: "Quill" }, "Stock!2:2"],
+  ["a comment", { cell: "Stock!A3", comment: "Quill" }, "note:Stock!A2"],
+  ["a look", { into: "Stock", part: "looks", text: "A3: bold" }, "looks:Stock!A2"],
+])("%s in a list that the same call sorts is told where its row went, with the edit that asked for it", async (_, edit, line) => {
+  const file = book([{ name: "Stock", rows: [["Part", "Count"], ["Bolt", 30], ["Nut", 24], ["Pin", 27]] }]);
+  for (const edits of [[edit, { into: "Stock", text: "sort by Count" }], [{ into: "Stock", text: "sort by Count" }, edit]] as const) {
+    const r = await changed(file, edits);
+    expect(r.changes.find((c) => c.line === line)?.edit).toBe(edits.indexOf(edit as never));
+    expect(r.notes).toEqual([]);
+  }
 });
