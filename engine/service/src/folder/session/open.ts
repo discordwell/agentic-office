@@ -10,6 +10,7 @@ import type {
 } from "@agentic-office/contracts";
 import type {
   EditSeen,
+  FolderBaseBlock,
   FolderSession,
   FolderStore,
   FolderSwitches,
@@ -36,6 +37,8 @@ export interface OpenedFolderSession extends FolderSession {
   reports(): readonly SaveReport[];
   /** The pending changes the ↳ lines under a document's line list, in their order. */
   pendingUnder(anchor: AnchorId): readonly PendingChange[];
+  /** A block of a document as its last save left it, and a row's cells' paragraphs; undefined where it is no more. */
+  blockOf(anchor: AnchorId): FolderBaseBlock | undefined;
 }
 
 const OTHER_FORMATS = /\.(xlsx|pptx|pdf)$/iu;
@@ -164,6 +167,7 @@ export async function openFolderSession(
         const block = base.blocks.get(anchor)?.block;
         return block === undefined ? [] : listedUnder(base)(block);
       }),
+    blockOf: (anchor) => st.docs.map(({ base }) => base.blocks.get(anchor)).find((b) => b !== undefined),
     text: (_result, budget) => {
       const [first = "", ...rest] = st.last
         .map((f) => renderSave(f, budget))

@@ -147,6 +147,7 @@ const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
   reply_comment: "comment",
   resolve_comment: "comment",
   delete_comment: "uncomment",
+  reword_comment: "comment",
   review_revisions: "review",
 };
 

@@ -2,8 +2,10 @@
 // open, who has files of lines and ↳ lines to write, a next save to make and a person to tell. A call has none of these.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { FolderProblem } from "@agentic-office/contracts/folder";
+import { reasonLines } from "@agentic-office/contracts/results";
 import { problemText } from "@agentic-office/service/ao";
 import type { Laid } from "./layout.ts";
+import type { Refusal } from "./types.ts";
 
 const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
   [/ To keep its point, add it again on kept words, or say it in your reply\.?/gu, ""],
@@ -85,6 +87,12 @@ function reasonSaid(r: RefusalReason, lines: readonly Laid[]): string | null {
       return null;
   }
 }
+
+/** A refusal of the core by itself, of an edit that is of no line's words. */
+export const reasonOf = (r: RefusalReason, lines: readonly Laid[]): Pick<Refusal, "code" | "said"> => ({
+  code: r.code,
+  said: reasonSaid(r, lines) ?? sentence(reasonLines(r)[0]?.text ?? r.code),
+});
 
 /** Why the save refused an edit. `named`: the lines of the file that the edit names, or that go with them; `lines`: all. */
 export function problemSaid(p: FolderProblem, named: readonly Laid[], lines: readonly Laid[]): string {

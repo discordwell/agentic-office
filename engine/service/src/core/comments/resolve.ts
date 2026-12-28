@@ -18,11 +18,13 @@ import {
 } from "../ops/targets.ts";
 import { markupIn } from "../ops/text.ts";
 import { commentText } from "../projection/blocks.ts";
+import { commentsListed } from "../projection/model.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
-import type { CommentInfo } from "../wml/index.ts";
+import type { CommentInfo, Named } from "../wml/index.ts";
+import { elementRange } from "../xml/index.ts";
 import { endMarker, startMarker, type Marker } from "./place.ts";
 import { struckSpan } from "./struck.ts";
-import { listedUnder, rootOf, threadOf } from "./threads.ts";
+import { listedUnder, rootOf, threadOf, withReplies } from "./threads.ts";
 import { keptStart } from "./visible.ts";
 
 interface PlanBase {
@@ -50,8 +52,13 @@ export interface ResolvePlan extends PlanBase {
   readonly k: "resolve";
   readonly root: CommentInfo;
   readonly thread: readonly CommentInfo[];
+  /** False: the thread is open again. */
+  readonly done: boolean;
 }
-/** A thread deleted, every reply with it ("unthread": a plan kind of its own, since "delete" is delete_blocks'). */
+/**
+ * A comment deleted with every reply to it: a thread whole, or one of its replies ("unthread": a plan kind of its own,
+ * since "delete" is delete_blocks').
+ */
 export interface UnthreadPlan extends PlanBase {
   readonly k: "unthread";
   readonly root: CommentInfo;
@@ -59,7 +66,15 @@ export interface UnthreadPlan extends PlanBase {
   /** The anchors of the thread's paragraphs in the comments story. */
   readonly blocks: readonly AnchorId[];
 }
-export type CommentPlan = AddPlan | ReplyPlan | ResolvePlan | UnthreadPlan;
+/** A comment's words written anew in its last paragraph, the one its thread knows it by; the others go. */
+export interface RewordPlan extends PlanBase {
+  readonly k: "reword";
+  readonly comment: CommentInfo;
+  readonly text: string;
+  /** The anchors of its paragraphs in the comments story, the last of which stays. */
+  readonly blocks: readonly AnchorId[];
+}
+export type CommentPlan = AddPlan | ReplyPlan | ResolvePlan | UnthreadPlan | RewordPlan;
 
 const SHOWN = 120;
 const issue = (path: string, problem: string, expected: string, didYouMean: string | null) =>
@@ -111,19 +126,38 @@ function atomCut(layout: Layout, span: { from: number; to: number }, index: numb
       );
 }
 
+/** A comment on a picture or another object: its marks stand round what holds the object in its paragraph. */
+function aroundObject(
+  op: Extract<CommentOp, { op: "add_comment" }>,
+  t: Target,
+  base: Omit<PlanBase, "notes">,
+  { t: x }: Named,
+  { piece, para }: Extract<Target["block"]["source"], { k: "object" }>,
+): AddPlan {
+  let at = piece.run;
+  while ((x.parent[at] ?? -1) >= 0 && x.parent[at] !== para.at) at = x.parent[at] ?? -1;
+  const { from, to } = elementRange(x, at);
+  // The paragraph's words list its comments, and where it has none, its first object.
+  const k = t.story.story.blocks.findIndex(({ source: s }) => (s.k === "p" || s.k === "object") && s.para === para);
+  const [block, anchor] = [t.story.story.blocks[k] ?? t.block, t.story.anchors[k] ?? t.anchor];
+  const markers: Marker[] = [{ k: "offset", offset: from, xml: "start" }, { k: "offset", offset: to, xml: "end" }];
+  return { ...base, target: { ...t, block, anchor }, k: "add", notes: [], layout: { text: "", segments: [] }, text: op.text, quote: "", markers };
+}
+
 function resolveAdd(
   c: Context,
   op: Extract<CommentOp, { op: "add_comment" }>,
   t: Target,
   base: Omit<PlanBase, "notes">,
 ): Found<AddPlan> {
+  const bad = textProblem(op.text, base.index, c.literal);
+  if (bad !== null) return bad;
+  const n = c.wdoc.stories.find((x) => x.scope === t.block.scope)?.named;
+  if (t.block.source.k === "object" && n !== undefined) return found(aroundObject(op, t, base, n, t.block.source));
   const para = textParagraph(c, t);
   if (!para.ok) return para;
   const shape = unsafeShape(c.state, t.anchor);
   if (shape !== null) return refuse(shape);
-  const bad = textProblem(op.text, base.index, c.literal);
-  if (bad !== null) return bad;
-  const n = c.wdoc.stories.find((x) => x.scope === t.block.scope)?.named;
   const layout =
     n === undefined ? null : layoutOf(para.value, c.wdoc, (el) => n.name[el] === "w:t");
   if (layout === null || n === undefined)
@@ -160,9 +194,10 @@ function resolveAdd(
   });
 }
 
+const idOf = (key: CommentKey): string => key.replace(/^cmt:/u, "");
+
 function listed(c: Context, t: Target): CommentInfo[] {
-  if (t.block.body.k !== "text") return [];
-  return t.block.body.comments.flatMap((x) => {
+  return commentsListed(t.block.body).flatMap((x) => {
     const info = c.wdoc.comments.get(x.id);
     return info === undefined ? [] : [info];
   });
@@ -175,8 +210,10 @@ function pickThread(
   t: Target,
 ): Found<CommentInfo> {
   const shown = listed(c, t);
-  const want = foldMap(op.comment.trim()).folded;
   const roots = [...new Set(shown.map((x) => rootOf(c.wdoc, x.id)))];
+  const own = op.key === undefined ? undefined : c.wdoc.comments.get(rootOf(c.wdoc, idOf(op.key)));
+  if (own !== undefined && roots.includes(own.id)) return found(own);
+  const want = foldMap(op.comment.trim()).folded;
   const hits = roots.flatMap((root) => {
     const hit = threadOf(c.wdoc, root).find((x) =>
       foldMap(commentText(c.wdoc, x.id)).folded.includes(want),
@@ -197,9 +234,7 @@ function pickThread(
       listed: list,
     });
   }
-  const own = op.key === undefined ? undefined : rootOf(c.wdoc, op.key.replace(/^cmt:/u, ""));
-  const chosen =
-    hits.length === 1 ? hits[0] : (hits.find((h) => h.info.id === own) ?? hits[(op.occurrence ?? 0) - 1]);
+  const chosen = hits.length === 1 ? hits[0] : hits[(op.occurrence ?? 0) - 1];
   if (chosen !== undefined) return found(chosen.info);
   return refuse({
     code: "ambiguous_occurrence",
@@ -229,6 +264,24 @@ function paragraphsOf(c: Context, thread: readonly CommentInfo[]): AnchorId[] {
   );
 }
 
+function resolveReword(
+  c: Context,
+  op: Extract<CommentOp, { op: "reword_comment" }>,
+  t: Target,
+  base: Omit<PlanBase, "notes">,
+): Found<RewordPlan> {
+  const comment = c.wdoc.comments.get(idOf(op.key));
+  const shown = listed(c, t).some((x) => x.id === comment?.id);
+  const blocks = comment === undefined ? [] : paragraphsOf(c, [comment]);
+  if (comment === undefined || !shown || blocks.length === 0)
+    return refuse({ code: "comment_not_found", anchor: t.anchor, comment: op.key, listed: [] });
+  const bad = textProblem(op.text, base.index, c.literal);
+  if (bad !== null) return bad;
+  if (commentText(c.wdoc, comment.id) === op.text)
+    return refuse({ code: "no_change", index: base.index, why: "same_text" });
+  return found({ ...base, k: "reword", notes: [], comment, text: op.text, blocks });
+}
+
 export function resolveComment(
   c: Context,
   op: CommentOp,
@@ -238,28 +291,33 @@ export function resolveComment(
   const located = locateTarget(c, op.anchor);
   if (!located.ok) return located;
   const t = located.value;
-  const scoped = scopeProblem(c, t, index);
+  const scoped = op.op === "add_comment" || op.op === "reply_comment" || t.block.scope === "cmt" ? scopeProblem(c, t, index) : null;
   if (scoped !== null) return scoped;
   const base = { index, op: id, target: t, part: t.story.story.part };
   if (op.op === "add_comment") return resolveAdd(c, op, t, base);
+  if (op.op === "reword_comment") return resolveReword(c, op, t, base);
   const thread = pickThread(c, op, t);
   if (!thread.ok) return thread;
   const root = thread.value;
   if (op.op === "delete_comment") {
-    const thread = threadOf(c.wdoc, root.id);
+    const reply = op.key === undefined ? undefined : c.wdoc.comments.get(idOf(op.key));
+    const first = reply ?? root;
+    const thread = withReplies(c.wdoc, first.id);
     return found({
       ...base,
       k: "unthread",
       notes: [],
-      root,
+      root: first,
       thread,
       blocks: paragraphsOf(c, thread),
     });
   }
-  if (op.op === "resolve_comment")
-    return root.resolved
-      ? refuse({ code: "no_change", index, why: "already_resolved" })
-      : found({ ...base, k: "resolve", notes: [], root, thread: threadOf(c.wdoc, root.id) });
+  if (op.op === "resolve_comment") {
+    const done = op.reopen !== true;
+    return root.resolved === done
+      ? refuse({ code: "no_change", index, why: done ? "already_resolved" : "already_open" })
+      : found({ ...base, k: "resolve", notes: [], root, thread: threadOf(c.wdoc, root.id), done });
+  }
   const bad = textProblem(op.text, index, c.literal);
   const n = c.wdoc.stories.find((s) => s.part === base.part)?.named;
   const ids = threadOf(c.wdoc, root.id).map((x) => x.id);

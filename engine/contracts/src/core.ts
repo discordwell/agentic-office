@@ -169,9 +169,9 @@ export interface CheckContext {
   /** The turn's construct writes: links, controls and entries are declared, not tracked. Absent: none. */
   readonly constructs?: readonly DeclaredConstruct[];
 }
-/** A comment write the turn's live operations declare. text: the new comment's, "" for a resolve or a delete. */
+/** A comment write the turn's live operations declare. text: the comment's new words, "" where it gives it none. */
 export interface DeclaredComment {
-  readonly action: "add" | "reply" | "resolve" | "delete";
+  readonly action: "add" | "reply" | "resolve" | "reopen" | "reword" | "delete";
   readonly on: AnchorId;
   readonly text: string;
 }

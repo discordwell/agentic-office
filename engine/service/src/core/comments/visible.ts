@@ -198,6 +198,15 @@ function rangeSegs(wdoc: WDoc): ReadonlyMap<string, readonly Seg[]> {
   return out;
 }
 
+/** The living words each comment is on where its range runs on over paragraphs, by its w:id, a line for each of them. */
+export const wordsOverLines = (wdoc: WDoc): ReadonlyMap<string, string> =>
+  new Map(
+    [...rangeSegs(wdoc)].flatMap(([id, segs]) => {
+      const words = joined(segs.filter((s) => !isStruck(s))).replace(/^\n+|\n+$/gu, "");
+      return words.includes("\n") ? [[id, words] as const] : [];
+    }),
+  );
+
 const ranges = new WeakMap<WDoc, ReadonlyMap<string, StruckRange>>();
 
 /** Each comment of the file whose range holds deleted words and no inserted ones, by its w:id (StruckRange). */

@@ -208,7 +208,8 @@ class Flattener implements TableHost {
       const kind = level !== null ? "heading" : list !== null ? "list_item" : "paragraph";
       out.push(this.add(path, kind, ordinal, at.place, body, { k: "p", para: p }, this.editable));
     }
-    pres.units.forEach((unit, m) => out.push(this.unit(unit, p, [...path, m], ordinal, at.place)));
+    const alone = pres.comments.filter((c) => this.attach(c.id));
+    pres.units.forEach((unit, m) => out.push(this.unit(unit, p, [...path, m], ordinal, at.place, m === 0 ? alone : [])));
     if (p.sect >= 0) out.push(this.sectionMark(p, [...path, pres.units.length], ordinal, at.place));
     return out;
   }
@@ -261,7 +262,8 @@ class Flattener implements TableHost {
     return true;
   }
 
-  private unit(u: ObjectPiece, p: WPara, path: BlockPath, ordinal: number, place: Place): number {
+  /** `comments`: those of its paragraph that no block of words lists. */
+  private unit(u: ObjectPiece, p: WPara, path: BlockPath, ordinal: number, place: Place, comments: ViewText["comments"]): number {
     const words = boxWords(u.inner);
     const plain =
       u.construct === "textbox" && words.length > 0
@@ -275,6 +277,7 @@ class Flattener implements TableHost {
       ...(u.alt === null || u.alt === "" ? {} : { alt: u.alt }),
       ...(words.length === 0 ? {} : { words }),
       ...(plain.length === 0 ? {} : { plain }),
+      ...(comments.length === 0 ? {} : { comments }),
     };
     const source: ViewSource = { k: "object", piece: u, para: p };
     return this.add(path, "opaque", ordinal, place, body, source, this.structural("opaque"));
@@ -282,16 +285,17 @@ class Flattener implements TableHost {
 
   /**
    * Advances the list counter through blocks shown as one opaque unit, so the items after them keep their numbers;
-   * their paragraphs, each with its text and its list label, into `held`.
+   * their paragraphs, each with its text and its list label, into `held`, and their comments into `comments`.
    */
-  private countLists(blocks: readonly WBlock[], held: HeldText[]): HeldText[] {
+  private countLists(blocks: readonly WBlock[], held: HeldText[], comments: ViewText["comments"][number][]): HeldText[] {
     for (const b of blocks) {
-      if (b.k === "sdt") this.countLists(b.blocks, held);
+      if (b.k === "sdt") this.countLists(b.blocks, held, comments);
       else if (b.k === "tbl") {
         for (const row of b.rows)
-          if (!rowDeleted(row)) for (const c of row.cells) this.countLists(c.blocks, held);
+          if (!rowDeleted(row)) for (const c of row.cells) this.countLists(c.blocks, held, comments);
       } else {
         const pres = present(b.pieces, this.wdoc);
+        comments.push(...pres.comments.filter((c) => this.attach(c.id)));
         if (deletedWhole(b, pres)) continue;
         const list = joinsNext(b)
           ? null
@@ -307,7 +311,8 @@ class Flattener implements TableHost {
       for (const b of s.blocks) if (b.k === "p") this.paragraph(b, path, cell);
       return [];
     }
-    const held = this.countLists(s.blocks, []);
+    const comments: ViewText["comments"][number][] = [];
+    const held = this.countLists(s.blocks, [], comments);
     const ordinal = this.nextOrdinal(cell);
     const place = cell?.place ?? this.placeOf(ordinal);
     const contents = holdsContents(s);
@@ -322,6 +327,7 @@ class Flattener implements TableHost {
       description,
       altText: "n/a",
       ...(held.length === 0 ? {} : { held }),
+      ...(comments.length === 0 ? {} : { comments }),
       ...(words.length === 0 ? {} : { words }),
     };
     return [

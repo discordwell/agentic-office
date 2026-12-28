@@ -12,5 +12,6 @@ export {
   threadOf,
   type CommentFact,
 } from "./threads.ts";
+export { struckRanges, wordsOverLines } from "./visible.ts";
 export { DURABLE_LIMIT, PARA_LIMIT } from "./ids.ts";
 export { signerOf } from "./look.ts";

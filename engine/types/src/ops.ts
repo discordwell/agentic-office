@@ -12,6 +12,7 @@ export type DocOp =
   | ReplyComment
   | ResolveComment
   | DeleteComment
+  | RewordComment
   | SetStyle
   | SetList
   | FormatRuns
@@ -35,7 +36,14 @@ export type DocOp =
 /** The format writes (doc.format), each recorded as a formatting revision in tracked mode. */
 export type FormatOp = SetStyle | SetList | FormatRuns | SetParagraph;
 /** The comment writes. Comments are not revisions: no tracked change records them. */
-export type CommentOp = AddComment | ReplyComment | ResolveComment | DeleteComment;
+export type CommentOp = AddComment | ReplyComment | ResolveComment | DeleteComment | RewordComment;
+export const COMMENT_OPS: ReadonlySet<DocOp["op"]> = new Set<CommentOp["op"]>([
+  "add_comment",
+  "reply_comment",
+  "resolve_comment",
+  "delete_comment",
+  "reword_comment",
+]);
 
 /** Words in one block, named as replace_text names them: the block, then the text it holds there. */
 export interface SpanRef {
@@ -257,7 +265,7 @@ export interface AddComment extends SpanRef {
 }
 /**
  * `comment`: words of one comment of the thread, matched after folding. `anchor`: the block the thread is listed under.
- * `key`: a comment of the thread by its key, which names it where several threads there hold those words.
+ * `key`: a comment of the thread by its key, which names it whatever its words.
  */
 export interface ReplyComment {
   readonly op: "reply_comment";
@@ -273,14 +281,26 @@ export interface ResolveComment {
   readonly comment: string;
   readonly occurrence?: number;
   readonly key?: CommentKey;
+  /** The thread, which is resolved, is open again. */
+  readonly reopen?: true;
 }
-/** Deletes the thread `comment` names as a resolve does, its replies with it. */
+/**
+ * Deletes the thread `comment` names as a resolve does, its replies with it. With the `key` of a reply, that reply
+ * alone goes, and what was replied to it.
+ */
 export interface DeleteComment {
   readonly op: "delete_comment";
   readonly anchor: AnchorId;
   readonly comment: string;
   readonly occurrence?: number;
   readonly key?: CommentKey;
+}
+/** Other words for the comment or reply `key` names, which keeps its author, its date, its place and its thread. */
+export interface RewordComment {
+  readonly op: "reword_comment";
+  readonly anchor: AnchorId;
+  readonly key: CommentKey;
+  readonly text: string;
 }
 /** A paragraph style the document defines, named by its id or by the name the projection shows. */
 export interface SetStyle {

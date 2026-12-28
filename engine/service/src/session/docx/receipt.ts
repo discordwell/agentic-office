@@ -10,6 +10,7 @@ import type {
 import { foldMap } from "@agentic-office/contracts/fold";
 import type {
   AnchorId,
+  CommentOp,
   DocOp,
   FormatOp,
   OpId,
@@ -106,6 +107,7 @@ function laterAsked(
     case "reply_comment":
     case "resolve_comment":
     case "delete_comment":
+    case "reword_comment":
       return commentAsked(op, id, before, effect);
     case "fill_slot":
     case "fill_place":
@@ -184,22 +186,17 @@ function opDifferences(
 
 /** A comment write leaves the block's text as it was: its evidence is the block's text and the match. */
 function commentAsked(
-  op: Extract<
-    DocOp,
-    { op: "add_comment" | "reply_comment" | "resolve_comment" | "delete_comment" }
-  >,
+  op: CommentOp,
   id: OpId,
   before: ReadonlyMap<AnchorId, Shown>,
   effect: OpEffect,
 ): AskedChange {
   const was = before.get(op.anchor)?.text ?? "";
   const written = effect.comments.find((c) => c.op === id);
-  const of =
+  const [of, occurrence] =
     op.op === "add_comment"
-      ? op.exact === true
-        ? count(was, op.expect)
-        : count(foldMap(was).folded, foldMap(op.expect).folded)
-      : 0;
+      ? [op.exact === true ? count(was, op.expect) : count(foldMap(was).folded, foldMap(op.expect).folded), op.occurrence ?? 1]
+      : [0, 1];
   return {
     op: id,
     kind: op.op,
@@ -207,7 +204,7 @@ function commentAsked(
     evidence: {
       before: was,
       after: was,
-      matched: of === 0 ? null : { occurrence: op.occurrence ?? 1, of },
+      matched: of === 0 ? null : { occurrence, of },
       landedAs: { insertedWords: 0, deletedWords: 0 },
       kept: written === undefined ? [] : [`cmt:${written.id}`],
     },

@@ -14,7 +14,7 @@ import type {
 } from "@agentic-office/contracts";
 import { matchText } from "@agentic-office/contracts/marks";
 import { buildChangeCard } from "../../core/card/index.ts";
-import { boundOf, declaredComments, listedSets } from "../../core/comments/index.ts";
+import { boundOf, commentFacts, declaredComments, listedSets } from "../../core/comments/index.ts";
 import { pendingChanges } from "../../core/revisions/registry/index.ts";
 import {
   byAnchor,
@@ -103,9 +103,11 @@ function netParts(doc: WordView): {
   const was = b === null ? new Map() : listedSets(b);
   const is = d === null ? new Map() : listedSets(d);
   const named = new Set(text.map((x) => x.anchor));
+  const [said, says] = [commentFacts(doc.base.doc), commentFacts(doc.state.doc)];
+  const reworded = new Set([...(says ?? [])].flatMap(([id, c]) => (said?.has(id) === true && said.get(id)?.text !== c.text ? [c.on] : [])));
   // A block that no longer lists a comment changed too: its thread was deleted (delete_comment).
   const commented = [...new Set([...was.keys(), ...is.keys()])]
-    .filter((a) => was.get(a) !== is.get(a) && !named.has(a))
+    .filter((a) => (was.get(a) !== is.get(a) || reworded.has(a)) && !named.has(a))
     .map((anchor) => ({ anchor, now: now.get(anchor)?.text ?? "" }));
   for (const c of commented) named.add(c.anchor);
   const formatted = [

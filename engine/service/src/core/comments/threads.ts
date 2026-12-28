@@ -10,6 +10,7 @@ import type {
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { commentText } from "../projection/blocks.ts";
+import { commentsListed } from "../projection/model.ts";
 import { present } from "../projection/present.ts";
 import { viewOf } from "../projection/view.ts";
 import { attr, readDocument, type CommentInfo, type WDoc } from "../wml/index.ts";
@@ -43,14 +44,27 @@ export function threadOf(wdoc: WDoc, root: string): CommentInfo[] {
   return [...wdoc.comments.values()].filter((c) => rootOf(wdoc, c.id) === root);
 }
 
+/** The comment `id` and every reply to it, and to those: its whole thread where it is the first of it. */
+export function withReplies(wdoc: WDoc, id: string): CommentInfo[] {
+  const under = (c: CommentInfo): boolean => {
+    const seen = new Set<string>();
+    for (let at: string | null = c.id; at !== null && !seen.has(at); at = wdoc.comments.get(at)?.replyTo ?? null) {
+      if (at === id) return true;
+      seen.add(at);
+    }
+    return false;
+  };
+  return [...wdoc.comments.values()].filter(under);
+}
+
 /** Each listed comment's block: by comment id. */
 export function listedUnder(bound: BoundDoc): Map<string, AnchorId> {
   const out = new Map<string, AnchorId>();
   for (const s of bound.stories)
     s.story.blocks.forEach((b, i) => {
       const anchor = s.anchors[i];
-      if (b.body.k !== "text" || anchor === undefined) return;
-      for (const c of b.body.comments) if (!out.has(c.id)) out.set(c.id, anchor);
+      if (anchor === undefined) return;
+      for (const c of commentsListed(b.body)) if (!out.has(c.id)) out.set(c.id, anchor);
     });
   return out;
 }
@@ -196,6 +210,7 @@ const DECLARES: { readonly [K in DocOp["op"]]: DeclaredComment["action"] | null 
   reply_comment: "reply",
   resolve_comment: "resolve",
   delete_comment: "delete",
+  reword_comment: "reword",
   replace_text: null,
   insert_blocks: null,
   delete_blocks: null,
@@ -227,9 +242,9 @@ const DECLARES: { readonly [K in DocOp["op"]]: DeclaredComment["action"] | null 
 export function declaredComments(entries: readonly ProposalEntry[]): DeclaredComment[] {
   return entries.flatMap((e): DeclaredComment[] => {
     const op = e.source;
-    const action = DECLARES[op.op];
+    const action = op.op === "resolve_comment" && op.reopen === true ? "reopen" : DECLARES[op.op];
     if (e.state !== "live" || action === null || !("anchor" in op)) return [];
-    const text = op.op === "add_comment" || op.op === "reply_comment" ? op.text : "";
+    const text = op.op === "add_comment" || op.op === "reply_comment" || op.op === "reword_comment" ? op.text : "";
     return [{ action, on: op.anchor, text }];
   });
 }

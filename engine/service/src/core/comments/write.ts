@@ -26,8 +26,8 @@ import { DURABLE_LIMIT, HexIds, PARA_LIMIT, usedIds } from "./ids.ts";
 import { commentLook, initialsOf } from "./look.ts";
 import { keptStart, type KeptStart } from "./visible.ts";
 import { NS } from "./names.ts";
-import { commentPartEdits, type MarkedComment, type NewComment, type PartText } from "./parts.ts";
-import type { AddPlan, CommentPlan, ReplyPlan, ResolvePlan, UnthreadPlan } from "./resolve.ts";
+import { commentPartEdits, type MarkedComment, type NewComment, type PartText, type RewordedComment } from "./parts.ts";
+import type { AddPlan, CommentPlan, ReplyPlan, ResolvePlan, RewordPlan, UnthreadPlan } from "./resolve.ts";
 import { threadOf } from "./threads.ts";
 
 type Role = "start" | "end" | "endOnly" | "ref";
@@ -53,12 +53,13 @@ interface Writer {
   readonly added: NewComment[];
   /** The thread each new reply joins, by the reply's id. */
   readonly replyRoot: Map<string, string>;
-  /** Threads this batch resolves: a reply to one is resolved too, before or after the resolve. */
-  readonly resolving: Set<string>;
+  /** Threads this batch resolves or opens again: a reply to one is as it is then, written before or after. */
+  readonly resolving: Map<string, boolean>;
   readonly marked: Map<string, MarkedComment>;
   readonly effect: CommentEffect[];
   /** The base comments deleted threads take (writeUnthread). */
   readonly gone: CommentInfo[];
+  readonly reworded: RewordedComment[];
   /** The comments this batch adds, and the threads it replies to: their ends move out of a deletion (end-after.ts). */
   readonly touched: Set<string>;
 }
@@ -127,7 +128,8 @@ function newComment(w: Writer, plan: AddPlan | ReplyPlan, parent: string | null,
 function writeAdd(w: Writer, plan: AddPlan): void {
   const id = newComment(w, plan, null, false);
   const s = storyOf(w, plan.part);
-  const at = plan.target.block.source.k === "p" ? plan.target.block.source.para.at : 0;
+  const { source } = plan.target.block;
+  const at = source.k === "p" || source.k === "object" ? source.para.at : 0;
   for (const seg of plan.layout.segments)
     if (seg.k === "text" || seg.k === "char") s.segs.set(seg.leaf.el, seg);
   for (const seg of plan.segs ?? []) s.segs.set(seg.leaf.el, seg);
@@ -179,7 +181,7 @@ function writeReply(w: Writer, plan: ReplyPlan): boolean {
   const parent = paraIdOf(w, root, `${w.ctx.proposal}:${plan.op}:parent`);
   const ids = threadOf(w.wdoc, root.id).map((c) => c.id);
   for (const x of ids) w.touched.add(x);
-  const id = newComment(w, plan, parent, root.resolved || w.resolving.has(root.id));
+  const id = newComment(w, plan, parent, w.resolving.get(root.id) ?? root.resolved);
   w.replyRoot.set(id, root.id);
   const s = storyOf(w, plan.part);
   const n = s.n;
@@ -206,9 +208,10 @@ function writeReply(w: Writer, plan: ReplyPlan): boolean {
 }
 
 function writeResolve(w: Writer, plan: ResolvePlan): void {
-  w.resolving.add(plan.root.id);
+  const { done } = plan;
+  w.resolving.set(plan.root.id, done);
   w.added.forEach((c, k) => {
-    if (w.replyRoot.get(c.id) === plan.root.id) w.added[k] = { ...c, done: true };
+    if (w.replyRoot.get(c.id) === plan.root.id) w.added[k] = { ...c, done };
   });
   for (const c of plan.thread) {
     const paraId = paraIdOf(w, c, `${w.ctx.proposal}:${plan.op}:${c.id}`);
@@ -217,11 +220,11 @@ function writeResolve(w: Writer, plan: ResolvePlan): void {
     const parent =
       had?.parent ??
       (parentInfo === undefined || parentInfo.paraId === "" ? null : parentInfo.paraId);
-    w.marked.set(c.id, { paraId, addParaIdAt: had?.addParaIdAt ?? null, parent, done: true });
+    w.marked.set(c.id, { paraId, addParaIdAt: had?.addParaIdAt ?? null, parent, done });
   }
   w.effect.push({
     op: plan.op,
-    action: "resolve",
+    action: done ? "resolve" : "reopen",
     on: plan.target.anchor,
     id: plan.root.id,
     block: null,
@@ -265,6 +268,12 @@ function writeUnthread(w: Writer, plan: UnthreadPlan): void {
     text: commentText(w.wdoc, plan.root.id),
     gone: plan.blocks,
   });
+}
+
+function writeReword(w: Writer, { op, target, comment, text, blocks }: RewordPlan): void {
+  w.reworded.push({ paras: comment.blocks.map((p) => p.at), text });
+  const block = blocks.at(-1) ?? null;
+  w.effect.push({ op, action: "reword", on: target.anchor, id: comment.id, block, text, gone: blocks.slice(0, -1) });
 }
 
 export type CommentsWritten =
@@ -327,16 +336,18 @@ export function writeComments(
     stories: new Map(),
     added: [],
     replyRoot: new Map(),
-    resolving: new Set(),
+    resolving: new Map(),
     marked: new Map(),
     effect: [],
     gone: [],
+    reworded: [],
     touched: new Set(),
   };
   for (const plan of plans) {
     if (plan.k === "add") writeAdd(w, plan);
     else if (plan.k === "resolve") writeResolve(w, plan);
     else if (plan.k === "unthread") writeUnthread(w, plan);
+    else if (plan.k === "reword") writeReword(w, plan);
     else if (!writeReply(w, plan)) return { ok: false, id: `no marker of cmt:${plan.root.id}` };
   }
   try {
@@ -344,7 +355,7 @@ export function writeComments(
     const styles =
       w.added.length === 0 || defs.length === 0 ? null : definitionEdits(state.doc, defs);
     if (styles !== null && !styles.ok) return { ok: false, id: styles.id };
-    const work = { added: w.added, marked: [...w.marked.values()], look, gone: w.gone };
+    const work = { added: w.added, marked: [...w.marked.values()], look, gone: w.gone, reworded: w.reworded };
     // A part that only lost a deleted thread's markers needs no relationship to the comments part.
     const marking = new Set(
       plans.flatMap((p) => (p.k === "add" || p.k === "reply" ? [p.part] : [])),

@@ -222,11 +222,33 @@ its language and its sections. A line has a name for `change`, Word's own paragr
 as `ao open` writes it, and the changes pending in it. The names hold for the bytes read: after a change, read the new
 file.
 
-An edit is one of `{ line, text }`, `{ after: line, text }`, `{ remove: line }`, `{ accept: id }` and `{ reject: id }`;
+An edit of the text is one of `{ line, text }`, `{ after: line, text }`, `{ remove: line }`, `{ accept: id }` and `{ reject: id }`;
 the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
 revisions in the file, and which edit asked for it. The last one above follows from the others: the clause it names has
 the number 4 now. Word tracks no change of a link's address, a tick or an alt text: a note, `not_tracked`, says where a
 `reject` leaves one as it was written.
+
+A line has its comments too: who wrote each and when, its words, the words of the line it stands on, whether it is
+settled, and its answers in order. They have ids of their own, which hold in the file given back as well.
+
+```js
+const [line] = found.lines;
+await change(
+  file,
+  [
+    { comment: line.line, on: "a day", text: "Is a day enough?" }, // without `on`, on the whole line
+    { answer: "cmt:3", text: "It is, in winter." },
+    { settle: "cmt:3" }, // and { reopen: "cmt:3" }
+    { reword: "cmt:7", text: "Two days, please." }, // a comment or an answer of the call's own author
+    { remove: "cmt:8" }, // with its answers, or an answer alone
+  ],
+  { author: "Ann Teal" },
+);
+```
+
+Where the line holds the words of `on` more than once, `nth` says which are meant, from 1. The other edits of a call are
+made first, so `on` names the words as they leave them. Word tracks no change of a comment. An edit of a line leaves its
+comments on the words they stood on; a comment that goes with its line is in `changes` as `uncommented`, with `followed`.
 
 The text of an edit is in the same notation as the lines of `read`. So plain words that begin as an item, a heading, a
 table's row or a look do, or that hold a mark, take a backslash there: `12\. March is a Friday.`, `\- 5 °C`, `\# 4`,

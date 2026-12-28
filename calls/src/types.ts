@@ -21,6 +21,29 @@ export interface Pending {
   readonly what?: string;
 }
 
+/** What somebody answered to a comment. */
+export interface Answer {
+  /** What an edit's `reword` or `remove` names. */
+  readonly id: string;
+  readonly author: string;
+  /** As the file has it, "2026-05-04T09:00:00Z"; "" where it has none. */
+  readonly date: string;
+  /** Its plain words, a paragraph or a line of it on each line. */
+  readonly text: string;
+}
+
+/** A comment beside the text, on the line its words begin on. Word tracks no change of one. */
+export interface Comment extends Answer {
+  /** What an edit's `answer`, `settle`, `reopen`, `reword` or `remove` names: the same at every read of the same file. */
+  readonly id: string;
+  /** The words it stands on, "" where it stands on none; those of further lines each after a line's end. */
+  readonly on: string;
+  /** Word's "Resolve". Its answers are settled with it. */
+  readonly settled: boolean;
+  /** In the order they were given. */
+  readonly answers: readonly Answer[];
+}
+
 /** A paragraph, a heading, a list item, a table's own line or one of its rows, or an object that stands alone. */
 export interface Line {
   /** ao's name for it: the same at every read of the same file. */
@@ -34,6 +57,7 @@ export interface Line {
   /** Its words as ao's folder writes them: "# " before a heading, "- " before an item, "| a | b |" for a row. */
   readonly text: string;
   readonly pending: readonly Pending[];
+  readonly comments: readonly Comment[];
 }
 
 /** A section's pages, in points. */
@@ -78,10 +102,25 @@ export type Edit =
   | { readonly line: string; readonly text: string }
   /** New lines after a line of the file, one for each line of `text`. */
   | { readonly after: string; readonly text: string }
-  /** The line goes; a table's own line takes its rows with it. */
+  /**
+   * The line goes; a table's own line takes its rows with it. Or the comment of this id goes with its answers, or one
+   * answer alone.
+   */
   | { readonly remove: string }
   | { readonly accept: string }
-  | { readonly reject: string };
+  | { readonly reject: string }
+  /**
+   * A new comment on a line, or on the words `on` of it as the call's other edits leave it: the `nth` of them, from 1,
+   * where the line holds them more than once. A comment's text is plain words, no notation.
+   */
+  | { readonly comment: string; readonly text: string; readonly on?: string; readonly nth?: number }
+  /** An answer to the comment of this id. */
+  | { readonly answer: string; readonly text: string }
+  | { readonly settle: string }
+  /** A settled comment is open again. */
+  | { readonly reopen: string }
+  /** Other words for a comment or an answer of the call's own author. */
+  | { readonly reword: string; readonly text: string };
 
 export interface ReadOptions {
   /** Only the lines of this part. */
@@ -103,28 +142,41 @@ export interface ChangeOptions {
   readonly now?: Date;
 }
 
-export interface Change {
+export type Change = LineChange | CommentChange;
+
+interface AnyChange {
   /** For a tracked change what `accept` and `reject` take, in a later call on the file given back. */
   readonly id: string;
-  /** "format": the line shows the same words, and their look or where a link leads changed. */
-  readonly kind: "text" | "added" | "removed" | "format" | "accepted" | "rejected";
   readonly part: Part;
   /** The line in the file given back; for a removed one, in the file given. */
   readonly line: string;
   readonly para: string | null;
-  /** The line's text in the file given; null for an added one. */
+  /** The text in the file given; null for what is new. */
   readonly was: string | null;
-  /** Its text in the file given back; null for a removed one. */
+  /** The text in the file given back; null for what is gone. */
   readonly now: string | null;
   /**
-   * The w:id of each tracked change in the file that makes it; none for a direct one. A moved line's are on both its
-   * lines, and those of a whole table on the table's own line as on its rows.
+   * The w:id of each tracked change in the file that makes it; none for a direct one and for a comment's. A moved
+   * line's are on both its lines, and those of a whole table on the table's own line as on its rows.
    */
   readonly revisions: readonly number[];
   /** The edit that asked for it, by its place in `edits`, from 0. */
   readonly edit?: number;
-  /** No edit named this line: the change follows from another one, as the number in a reference does. */
+  /** No edit named it: the change follows from another one, as the number in a reference does. */
   readonly followed?: true;
+}
+
+/** A line that reads or looks otherwise: `was` and `now` are its text. */
+export interface LineChange extends AnyChange {
+  /** "format": the line shows the same words, and their look or where a link leads changed. */
+  readonly kind: "text" | "added" | "removed" | "format" | "accepted" | "rejected";
+}
+
+/** A comment or an answer on a line: `was` and `now` are its words. One that goes with its line has `followed`. */
+export interface CommentChange extends AnyChange {
+  readonly kind: "commented" | "answered" | "settled" | "reopened" | "reworded" | "uncommented";
+  /** Its id in the file given back; for one that is gone, in the file given. */
+  readonly comment: string;
 }
 
 export interface Note {

@@ -9,7 +9,7 @@ import type {
   FinishInput,
 } from "@agentic-office/contracts";
 import type { FolderChange, FolderStatement, LineAt } from "@agentic-office/contracts/folder";
-import type { AnchorId, DocOp } from "@agentic-office/types";
+import { COMMENT_OPS, type AnchorId, type DocOp } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { lineOf } from "../docx/plan/index.ts";
 import { excerpts, renderSave } from "../results/index.ts";
@@ -47,13 +47,7 @@ const typed = (d: ReadDoc, at: LineAt): string =>
   (d.agent.get(at.file)?.split("\n")[at.line - 1] ?? "").replace(/^\{[0-9a-z]{6}\} /u, "");
 
 /** The ↳ forms: a review or a comment leaves its block's text, or takes out a rejected insertion. */
-const ATTACHED: ReadonlySet<DocOp["op"]> = new Set([
-  "review_revisions",
-  "add_comment",
-  "reply_comment",
-  "resolve_comment",
-  "delete_comment",
-]);
+const ATTACHED: ReadonlySet<DocOp["op"]> = new Set<DocOp["op"]>(["review_revisions", ...COMMENT_OPS]);
 
 /**
  * What a claim of a ↳ change quotes: its block's text after the change, never the ↳ line. The longest run of the
