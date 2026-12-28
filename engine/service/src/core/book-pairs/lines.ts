@@ -1,7 +1,7 @@
 // Which line of a newer sheet each filled line of an older one is, by what stands in it and not by its number. Lines that
 // hold the same are the same, two alike in their order; of those left, one that kept most of what it held is that line
 // changed. Lines may come out in another order, as a sort leaves them.
-import { FORMULA, type Line } from "./signs.ts";
+import { FORMULA, isReworded, type Line } from "./signs.ts";
 import { rising } from "./line-map.ts";
 
 /** Places in the two lists, older to newer. */
@@ -164,11 +164,16 @@ export function likeness(a: Line, b: Line, worth: (at: number, sign: string) => 
 
 /** From which share of what it held a line is the same one, changed. */
 const CHANGED = 0.5;
-/** Whether both lines begin with the same words, which no other line has there: a name, by which a reader knows the row. */
+/**
+ * Whether both lines begin with the same words, which no other line has there: a name, by which a reader knows the row. Or
+ * with a name that got words, or lost some, where something else of the row stands as it stood.
+ */
 function isNamesake(a: Line, b: Line, worth: (at: number, sign: string) => number): boolean {
   const k = a.signs.findIndex((s) => s.startsWith("t"));
   const [at, sign] = [a.at[k] ?? 0, a.signs[k] ?? ""];
-  return k >= 0 && b.signs[b.at.indexOf(at)] === sign && b.signs.find((s) => s.startsWith("t")) === sign && worth(at, sign) === 1;
+  const its = k < 0 ? undefined : b.signs[b.at.indexOf(at)];
+  if (its === undefined || b.signs.find((s) => s.startsWith("t")) !== its || worth(at, sign) !== 1) return false;
+  return its === sign || (worth(at, its) === 1 && isReworded(sign, its) && a.at.some((c, i) => c !== at && a.signs[i] !== FORMULA && b.signs[b.at.indexOf(c)] === a.signs[i] && worth(c, a.signs[i] ?? "") === 1));
 }
 /** The most cells looked at to hold every line between two known ones against every other. */
 const CELLS_LOOKED_AT = 1_000_000;

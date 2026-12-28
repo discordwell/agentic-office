@@ -5,7 +5,7 @@ import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import type { SheetModel } from "../sml/index.ts";
 import { lineMap, rising, SAME, type LineMap, type Reordered } from "./line-map.ts";
 import { pairLines } from "./lines.ts";
-import { FORMULA, rowLines, type Line } from "./signs.ts";
+import { FORMULA, isReworded, rowLines, type Line } from "./signs.ts";
 
 export interface AxisMap extends LineMap {
   readonly reordered: readonly Reordered[];
@@ -166,6 +166,26 @@ function namesakes(old: readonly Line[], now: readonly Line[]): Pair[] {
   return [...by(old)].flatMap(([key, a]) => { const b = has.get(key); return a === null || b == null ? [] : [[a, b] as const]; });
 }
 
+/** The columns that begin with the same words in both sheets, which no other column of either begins with. */
+function sameHeadings(old: readonly Line[], now: readonly Line[]): Pair[] {
+  const by = (lines: readonly Line[]): Map<string, number | null> => {
+    const [met, all] = [new Set<number>(), filledCols(lines).size];
+    const out = new Map<string, number | null>();
+    for (const l of lines) {
+      if (met.size === all) break;
+      for (const [k, at] of l.at.entries()) {
+        const sign = l.signs[k] ?? "";
+        if (met.has(at)) continue;
+        met.add(at);
+        if (sign.startsWith("t")) out.set(sign, out.has(sign) ? null : at);
+      }
+    }
+    return out;
+  };
+  const has = by(now);
+  return [...by(old)].flatMap(([sign, a]) => { const b = has.get(sign); return a === null || b == null ? [] : [[a, b] as const]; });
+}
+
 /** What a whole line that is new or gone costs to tell, against 1 for a cell that differs. */
 const LINE = 1.5;
 /** What it takes to tell the newer sheet from the older one by these maps: cells that differ, and lines that moved. */
@@ -259,9 +279,11 @@ function tellingOf(map: AxisMap, old: Filled | null, now: Filled | null): number
   const last = (f: Filled | null): number => (f === null ? 400 : lastOf(f));
   return 0.9 * (places(map.to, last(old)) + places(map.from, last(now))) + 3 * map.reordered.length;
 }
-/** The same of the columns, of which `had` and `has` hold something in each sheet: each that is new or gone costs what a row does. */
-const tellingOfCols = (cols: AxisMap, had: ReadonlySet<number>, has: ReadonlySet<number>): number =>
-  cols.same ? 0 : tellingOf(cols, null, null) + LINE * ([...had].filter((c) => cols.to(c) === null).length + [...has].filter((c) => cols.from(c) === null).length);
+/** The same of the columns, of which `had` and `has` hold something in each sheet: each that is new or gone costs what a row does, and more where one of its heading is there. */
+const tellingOfCols = (cols: AxisMap, had: ReadonlySet<number>, has: ReadonlySet<number>, named: readonly Pair[]): number =>
+  cols.same
+    ? 0
+    : tellingOf(cols, null, null) + LINE * ([...had].filter((c) => cols.to(c) === null).length + [...has].filter((c) => cols.from(c) === null).length) + SPLIT * named.filter(([a, b]) => cols.to(a) === null && cols.from(b) === null).length;
 const lastOf = (f: ReadonlyMap<number, unknown>): number => {
   let last = 0;
   for (const n of f.keys()) last = Math.max(last, n);
@@ -604,13 +626,13 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
   const [cols, colsNow] = [filledCols(old), filledCols(now)];
   const still: SheetMap = { rows: unmoved((n) => !had.has(n), (n) => !has.has(n)), cols: unmoved((n) => !cols.has(n), (n) => !colsNow.has(n)) };
   const cells = old.reduce((n, l) => n + l.at.length, 0);
-  const [counts, named] = [countingIn(old, now), namesakes(old, now)];
+  const [counts, named, headed] = [countingIn(old, now), namesakes(old, now), sameHeadings(old, now)];
   let best: { cost: number; map: SheetMap } = { cost: Infinity, map: still };
   /** The best way of the rows by each way of the columns. */
   const byCols = new Map<AxisMap, { readonly cost: number; readonly rows: AxisMap }>();
   const offer = (read: SheetMap): void => {
     const map = apart(read, had, has);
-    const cost = costOf(old, had, has, map.rows, map.cols, counts, named) + tellingOfCols(map.cols, cols, colsNow);
+    const cost = costOf(old, had, has, map.rows, map.cols, counts, named) + tellingOfCols(map.cols, cols, colsNow, headed);
     if (cost < best.cost) best = { cost, map };
     if (!map.rows.same && cost < (byCols.get(read.cols)?.cost ?? Infinity)) byCols.set(read.cols, { cost, rows: map.rows });
   };
@@ -659,7 +681,7 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
     // A column that is new in one of them is of the block that it was put into.
     for (const blocks of blocksOf(filledBoth(old, colsNow, by), colsNow)) {
       const common = byCols.get(by);
-      const is = byBlocks(a, b, blocks, [still.rows, ...(common === undefined ? [] : [common.rows])], by, tellingOfCols(by, cols, colsNow), cells < SMALL);
+      const is = byBlocks(a, b, blocks, [still.rows, ...(common === undefined ? [] : [common.rows])], by, tellingOfCols(by, cols, colsNow, headed), cells < SMALL);
       // Where every block went the same way the rows did, that is less to tell.
       if (is !== null && is.cost + SAVED <= best.cost) best = is;
     }
@@ -667,13 +689,6 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
   return parted(best.map);
 }
 
-const WORDS = /[\p{L}\p{N}]+/gu;
-/** Whether one of two texts has every word of the other, and more: "Tar" and "Tar, black". */
-function isReworded(a: string, b: string): boolean {
-  const [x, y] = [a, b].map((t) => new Set(t.slice(1).toLowerCase().match(WORDS))) as [Set<string>, Set<string>];
-  const [few, many] = x.size <= y.size ? [x, y] : [y, x];
-  return few.size > 0 && [...few].every((w) => many.has(w));
-}
 /**
  * Whether a row in the place of another is another row and not that one changed: its first word is another one, and less
  * than half of what it held stands there.
