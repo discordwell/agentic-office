@@ -1,10 +1,10 @@
 // Deciding revisions by key: direct mode accepts its own batch's revisions, the honesty check rejects a turn's own,
 // and doc.review decides other authors'. Every kind is decided, in every story: a first pass of splices per part
-// (decide.ts), then the paragraphs whose mark went, then each property rewrite in its own pass, then the words of cells
-// an accepted merge joined to the one above (cell-words.ts), then the links and controls the decision emptied, the
-// notes whose reference went and the comments whose reference or markers went (notes.ts), and last the halves of a
-// split revision that it left side by side (rejoin.ts) and, where changes were accepted, the runs of one look they
-// parted (joined-runs.ts).
+// (decide.ts), then the paragraphs whose mark went, then each property rewrite in its own pass, then the links and
+// controls the decision emptied, the notes whose reference went and the comments whose reference or markers went
+// (notes.ts), then the halves of a split revision that it left side by side (rejoin.ts) and, where changes were
+// accepted, the runs of one look they parted (joined-runs.ts). Last, and after every other decision made with it, the
+// words of the cells an accepted merge joined go to the one above (cell-words.ts).
 import type { DocState, OpenDocument, RevisionShape } from "@agentic-office/contracts";
 import type { PartName, RevisionKey } from "@agentic-office/types";
 import { packagePart, replaceParts } from "../../opc/index.ts";
@@ -156,11 +156,11 @@ function rewritesPass(pass: Pass, part: PartName, rewrites: readonly string[]): 
   for (const r of rewrites) rewritePass(pass, part, r);
 }
 
-/** A cell whose accepted merge joins it anew, by its order among the part's cells before the decision. */
+/** A cell whose accepted merge joins it anew, by its order among its part's cells. */
 interface JoinedCell {
   readonly key: RevisionKey;
   readonly part: PartName;
-  readonly old: number;
+  readonly nth: number;
 }
 
 /**
@@ -174,28 +174,40 @@ function joinedAnew(raw: ReturnType<typeof revisionsOf>, decided: readonly RawEn
     if (n === undefined || n.name[el] !== "w:cellMerge") continue;
     const [now, was] = [attr(n, el, "w", "vMerge"), attr(n, el, "w", "vMergeOrig")];
     if (now === undefined || was !== undefined) continue;
-    const old = ordinals(n, "w:tc").get(n.t.parent[n.t.parent[el] ?? -1] ?? -1);
-    if (old !== undefined) out.push({ key: e.key, part: e.part, old, starts: now === "rest" });
+    const nth = ordinals(n, "w:tc").get(n.t.parent[n.t.parent[el] ?? -1] ?? -1);
+    if (nth !== undefined) out.push({ key: e.key, part: e.part, nth, starts: now === "rest" });
   }
   return out.sort((a, b) => Number(a.starts) - Number(b.starts));
 }
 
-/** Takes the words of the cells an accepted merge joins up into the cell they are joined to (cell-words.ts). */
-function raisePass(pass: Pass, cells: readonly JoinedCell[]): Map<RevisionKey, string> {
-  const out = new Map<RevisionKey, string>();
-  for (const c of cells)
+/** Where a pass left the cells that still stand after it. */
+const standing = (cells: readonly JoinedCell[], { survivors }: Pass): JoinedCell[] =>
+  cells.flatMap((c) => {
+    const nth = survivors.get(c.part)?.now("w:tc", c.nth) ?? c.nth;
+    return nth < 0 ? [] : [{ ...c, nth }];
+  });
+
+/** Takes the words of the cells that accepted merges join up into the cell they are joined to (cell-words.ts). */
+function raised(state: DocState, cells: readonly JoinedCell[]): { readonly state: DocState; readonly words: Map<RevisionKey, string> } {
+  const pass: Pass = { doc: state.doc, survivors: new Map() };
+  const words = new Map<RevisionKey, string>();
+  for (const c of cells) {
+    const s = pass.survivors.get(c.part) ?? new Survivors(named(pass.doc, c.part));
+    pass.survivors.set(c.part, s);
     for (;;) {
-      const s = pass.survivors.get(c.part);
       const n = named(pass.doc, c.part);
-      const at = s?.now("w:tc", c.old) ?? -1;
+      const at = s.now("w:tc", c.nth);
       const tc = [...ordinals(n, "w:tc").entries()].find(([, o]) => o === at)?.[0];
       const up = tc === undefined ? null : wordsJoined(n, tc);
-      if (s === undefined || up === null) break;
+      if (up === null) break;
       s.moveUp(n, up.from, up.at, up.gone?.from ?? up.at);
       pass.doc = write(pass.doc, c.part, spliceXml(n.t.source, up.splices));
-      out.set(c.key, [out.get(c.key), up.words].filter((x) => x !== undefined && x !== "").join(" | "));
+      words.set(c.key, [words.get(c.key), up.words].filter((x) => x !== undefined && x !== "").join(" | "));
     }
-  return out;
+  }
+  if (words.size === 0) return { state, words };
+  const anchors = remap(state, pass.doc, pass.survivors, `raise:${[...words.keys()].join(",")}`);
+  return { state: { doc: pass.doc, anchors }, words };
 }
 
 /** Revisions gone after the decision that it did not name, each under the decided entry it sat in. */
@@ -258,23 +270,27 @@ function joinPass(pass: Pass, seams: ReadonlyMap<PartName, ReadonlyMap<number, S
   }
 }
 
-/**
- * Decides the revisions these keys name, in every story. A key the document does not hold is left out. A revision
- * whose shape no decision may touch is refused, typed, and nothing is written. Runs of one look that accepted changes
- * parted are one run again, so a direct save and a tracked one accepted are the same bytes.
- */
-export function decideRevisions(
+type Passed =
+  | (Omit<Extract<Decided, { ok: true }>, "raised"> & {
+      /** The cells the pass's merges joined, and where it left those that merges before it joined. */
+      readonly joined: readonly JoinedCell[];
+    })
+  | Extract<Decided, { ok: false }>;
+
+/** Decides the revisions these keys name, but for the words of the cells their merges join. */
+function decidePass(
   state: DocState,
   keys: readonly RevisionKey[],
   choice: ReviewChoice,
-): Decided {
+  joined: readonly JoinedCell[],
+): Passed {
   const raw = revisionsOf(state.doc);
   const asked = new Set(keys.flatMap((k) => raw.byKey.get(k) ?? []));
   const decided = raw.entries.filter((e) => asked.has(e));
   const shaped = decided.find((e) => e.shape !== null);
   if (shaped !== undefined && shaped.shape !== null)
     return { ok: false, key: shaped.key, shape: shaped.shape };
-  if (decided.length === 0) return { ok: true, state, decided, taken: new Map(), raised: new Map() };
+  if (decided.length === 0) return { ok: true, state, decided, taken: new Map(), joined };
   const pass: Pass = { doc: state.doc, survivors: new Map() };
   const byPart = Map.groupBy(
     decided.flatMap((e) => e.elements.map((found): Target => ({ found, choice }))),
@@ -293,7 +309,6 @@ export function decideRevisions(
   for (const [part, targets] of byPart)
     rewrites.set(part, firstPass(pass, part, targets, emptiedBy));
   for (const [part, list] of rewrites) rewritesPass(pass, part, list);
-  const raised = raisePass(pass, choice === "accept" ? joinedAnew(raw, decided) : []);
   for (const [part, flags] of emptiedBy) wrapperPass(pass, part, flags, write);
   notePass(pass, refs, write);
   commentPass(pass, comments, write);
@@ -304,8 +319,40 @@ export function decideRevisions(
   joinPass(pass, seams);
   const label = `review:${choice}:${decided.map((e) => e.key).join(",")}`;
   const next = { doc: pass.doc, anchors: remap(state, pass.doc, pass.survivors, label) };
-  return { ok: true, state: next, decided, taken: takenBy(state.doc, pass.doc, decided), raised };
+  const cells = choice === "accept" ? [...joined, ...joinedAnew(raw, decided)] : joined;
+  return { ok: true, state: next, decided, taken: takenBy(state.doc, pass.doc, decided), joined: standing(cells, pass) };
 }
+
+/**
+ * Decides the revisions these keys name, in every story: each choice of `passes` after the one before it, as one
+ * decision. A key the document does not hold is left out. A revision whose shape no decision may touch is refused,
+ * typed, and nothing is written. Runs of one look that accepted changes parted are one run again, so a direct save and a
+ * tracked one accepted are the same bytes. `raises`: the merges whose cells' words go up; all where it is left out.
+ */
+export function decideAll(
+  state: DocState,
+  passes: readonly (readonly [ReviewChoice, readonly RevisionKey[]])[],
+  raises: (merge: RevisionKey) => boolean = () => true,
+): Decided {
+  let now = state;
+  let joined: readonly JoinedCell[] = [];
+  const decided: RawEntry[] = [];
+  const taken = new Map<RevisionKey, readonly RevisionKey[]>();
+  for (const [choice, keys] of passes) {
+    const d = decidePass(now, keys, choice, joined);
+    if (!d.ok) return d;
+    now = d.state;
+    joined = d.joined;
+    decided.push(...d.decided);
+    for (const [key, along] of d.taken) taken.set(key, along);
+  }
+  const up = raised(now, joined.filter((c) => raises(c.key)));
+  return { ok: true, state: up.state, decided, taken, raised: up.words };
+}
+
+/** Decides the revisions these keys name, all one way (decideAll). */
+export const decideRevisions = (state: DocState, keys: readonly RevisionKey[], choice: ReviewChoice): Decided =>
+  decideAll(state, [[choice, keys]]);
 
 /**
  * Accepts the revisions with these keys, in every story. Keys the document does not hold are ignored, and so is the

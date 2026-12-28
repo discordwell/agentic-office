@@ -78,6 +78,13 @@ function holds(n: Named, tc: number): boolean {
   return false;
 }
 
+/** Whether all a cell holds is one paragraph with nothing in it: no control or mark, though a reader would see none. */
+function isEmptyLine(n: Named, tc: number): boolean {
+  const [p, ...more] = children(n, tc).filter((c) => n.name[c] !== "w:tcPr");
+  if (p === undefined || more.length > 0 || n.name[p] !== "w:p") return false;
+  return !holds(n, tc) && children(n, p).every((c) => n.name[c] === "w:pPr" || n.name[c] === "w:r");
+}
+
 function wordsIn(n: Named, tc: number): string {
   const lines: string[] = [];
   for (const i of within(n, tc, contentOf(n, tc))) {
@@ -103,9 +110,7 @@ function takenUp(n: Named, tc: number, top: number): TakenUp {
   const p = wAt(n.t, tc).el("p");
   const stays = left.length === 0 ? `<${p}/>` : `<${p}>${left.map((m) => m.xml).join("")}</${p}>`;
   const over = contentOf(n, top);
-  const only = children(n, top).filter((c) => n.name[c] !== "w:tcPr").length === 1 && !holds(n, top);
-  const marked = [...within(n, top, over)].some((i) => MARKERS.has(n.name[i] ?? ""));
-  const gone = only && !marked ? over : null;
+  const gone = isEmptyLine(n, top) ? over : null;
   return {
     splices: [
       { from: gone?.from ?? over.to, to: over.to, text },

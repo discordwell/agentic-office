@@ -32,6 +32,9 @@ function listing(base: FolderBase): Map<RevisionKey, { block: ProjectedBlock; lo
   return out;
 }
 
+const shownIn = (block: ProjectedBlock | undefined): readonly AnchorId[] =>
+  block?.kind === "row" ? block.cells.flat() : [];
+
 /** `lineOf`: the anchor of the line a block shows on, a cell's paragraph by its row's. */
 export function decidedOf(
   receipts: readonly Applied[],
@@ -47,6 +50,8 @@ export function decidedOf(
   for (const r of receipts) {
     const review = r.asked.some((a) => a.kind === "review_revisions");
     for (const d of r.decisions) {
+      // The words an accepted merge took into the cell above now show on that cell's row, which it changed too.
+      if (d.raised !== undefined) for (const a of shownIn(under.get(d.key)?.block)) lines.add(lineOf(a));
       const change = d.choice === "reject" ? under.get(d.key) : undefined;
       if (change === undefined) continue;
       const { block, look } = change;
