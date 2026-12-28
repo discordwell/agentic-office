@@ -5,7 +5,8 @@ import { book, hires, type Rows } from "../testing/books.ts";
 const BY: JoinOptions = { author: "Ann Teal", date: new Date("2027-03-02T09:00:00Z") };
 async function joined(base: Uint8Array, theirs: Uint8Array, now: Uint8Array, more: Partial<JoinOptions> = {}): Promise<BookJoined> {
   const r = await join({ base, theirs, now }, { ...BY, ...more });
-  if (!r.ok || r.format !== "workbook") throw new Error(JSON.stringify(r));
+  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  if (r.format !== "workbook") throw new Error(r.format);
   return r;
 }
 type Boats = Parameters<typeof hires>[0];
