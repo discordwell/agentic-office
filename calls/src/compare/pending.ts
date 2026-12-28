@@ -37,6 +37,15 @@ function textIn(n: Named, el: number): string {
   return out;
 }
 
+/** Whether a tracked change stands round runs that show nothing, as in an empty cell that was struck: nobody sees it. */
+function isBlank(n: Named, el: number): boolean {
+  const last = n.t.pair[el] ?? el;
+  if (last === el || !/^w:(?:ins|del|moveFrom|moveTo)$/u.test(n.name[el] ?? "") || textIn(n, el) !== "") return false;
+  for (let i = el + 1; i < last; i++) if (n.name[i] !== "" && !/^w:(?:r|rPr|t|delText)$/u.test(n.name[i] ?? "") && n.name[n.t.parent[i] ?? -1] !== "w:rPr") return false;
+  return true;
+}
+const blankIn = (layout: Layout): Set<string> => new Set([...storiesOf(layout.doc).values()].filter(holdsRevisions).flatMap((n) => n.name.flatMap((_, i) => (isBlank(n, i) ? [idAt(n, i)] : []))));
+
 /** Whether a file holds any tracked change. */
 export const tracks = (layout: Layout): boolean => [...storiesOf(layout.doc).values()].some(holdsRevisions);
 
@@ -57,22 +66,20 @@ export function revisionsKept(before: Layout, after: Layout): Kept {
   const there = new Set<string>();
   const stays = new Set<string>();
   const byId = new Map(old.map((r) => [r.id, r] as const));
-  for (const r of all)
-    if (byId.get(r.id)?.who === r.who) {
-      there.add(r.id);
-      stays.add(r.id);
-    }
-  // One with an id the older file has not: it was given a new one, or is a half of one that new words cut in two.
-  const left = new Map<string, Rev[]>();
-  for (const r of old) left.set(r.who, [...(left.get(r.who) ?? []), r]);
-  for (const r of all) {
-    if (there.has(r.id)) continue;
-    const same = left.get(r.who) ?? [];
-    const was = same.find((o) => !stays.has(o.id) && o.words === r.words) ?? same.find((o) => r.words !== "" && o.words !== r.words && o.words.includes(r.words));
-    if (was === undefined) continue;
+  const keep = (r: Rev, was: Rev | undefined): void => {
+    if (was === undefined) return;
     there.add(r.id);
     stays.add(was.id);
-  }
+  };
+  const isOwn = (r: Rev): boolean => byId.get(r.id)?.who === r.who;
+  for (const r of all) if (isOwn(r) && byId.get(r.id)?.words === r.words) keep(r, byId.get(r.id));
+  // One with another id than it had there was given a new one; then come those that hold other words now, or are a half
+  // of one that new words cut in two.
+  const byWho = Map.groupBy(old, (r) => r.who);
+  const free = (r: Rev, fits: (o: Rev) => boolean): Rev | undefined => (there.has(r.id) ? undefined : byWho.get(r.who)?.find((o) => fits(o)));
+  for (const r of all) keep(r, free(r, (o) => !stays.has(o.id) && o.words === r.words));
+  for (const r of all) if (!there.has(r.id) && isOwn(r) && !stays.has(r.id)) keep(r, byId.get(r.id));
+  for (const r of all) keep(r, free(r, (o) => r.words !== "" && o.words !== r.words && o.words.includes(r.words)));
   // Word can take the names off a file as it saves it.
   for (const r of all) {
     if (there.has(r.id) || !NAMELESS.test(r.author)) continue;
@@ -81,7 +88,9 @@ export function revisionsKept(before: Layout, after: Layout): Kept {
     there.add(r.id);
     stays.add(was.id);
   }
-  return { there, gone: new Set(idsInAll(before).filter((id) => !stays.has(id))) };
+  const left = idsInAll(before).filter((id) => !stays.has(id));
+  const blank = left.length === 0 ? null : blankIn(before);
+  return { there, gone: new Set(left.filter((id) => blank?.has(id) !== true)) };
 }
 const NAMELESS = /^(?:|Author|Autor|Auteur|Unknown)$/u;
 const idsInAll = (l: Layout): string[] => [...storiesOf(l.doc).values()].flatMap(idsIn);

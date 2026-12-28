@@ -73,6 +73,8 @@ export interface OpEffect {
     readonly story?: StoryScope;
     /** The block is the file's own, moved here with every block under it, each keeping its anchor. */
     readonly moved?: true;
+    /** It is a copy of one of the file's, as wide as that is. */
+    readonly copied?: true;
   }[];
   readonly deleted: readonly {
     readonly op: OpId;

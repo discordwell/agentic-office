@@ -157,7 +157,7 @@ export function replaceShown(
   const works = new Map<number, RunWork>();
   // In the author's own pending insertion the words change with no mark of their own, as in a line's words.
   const end = shown.at(-1)?.leaf.run ?? -1;
-  const own = words !== "" && end >= 0 && ownInserted(n, end, s.host.ctx.stamp) ? n.t.parent[end] : undefined;
+  const own = end >= 0 && ownInserted(n, end, s.host.ctx.stamp) ? n.t.parent[end] : undefined;
   const strikes = held !== undefined && own === undefined;
   const xml = `${strikes ? struck(s, w, rPr, held) : ""}${own === undefined ? inserted(s, w, rPr, words) : newRun(w, rPr, words)}`;
   for (const x of shown) {
@@ -196,8 +196,8 @@ export function ownLook(n: Named, props: ControlProps): string | null {
 
 type InlineItem = Extract<FillItem, { k: "inline" }>;
 
-/** An inline control's fill, without what its line then reads; `tail`: a run after the words where it held nothing. */
-export function inlineSplices(s: ConstructState, item: InlineItem, tail = ""): XmlSplice[] {
+/** An inline control's fill, without what its line then reads; `tail`: a run after the words where it held nothing. `dress`: the words' look from that of those they replace. */
+export function inlineSplices(s: ConstructState, item: InlineItem, tail = "", dress: (rPr: string) => string = (x) => x): XmlSplice[] {
   const out: XmlSplice[] = [];
   const { n, layout, slot } = item;
   const props = slot.control.props;
@@ -205,7 +205,7 @@ export function inlineSplices(s: ConstructState, item: InlineItem, tail = ""): X
   // An emptied control has a run without words, in the look of those it held (fields/write.ts).
   const bare = props.content < 0 ? -1 : n.name.findIndex((x, i) => i > props.content && i < (n.t.pair[props.content] ?? 0) && x === "w:r");
   const run = shownIn(layout)[0]?.leaf.run ?? (bare >= 0 ? bare : props.pr < 0 ? undefined : props.pr);
-  const look = ownLook(n, props) ?? valueProps(s.host.wdoc.sheet, n, run);
+  const look = dress(ownLook(n, props) ?? valueProps(s.host.wdoc.sheet, n, run));
   const xml = inserted(s, w, look, item.text);
   const held = holderOf(slot.para) === slot.control;
   const replaced = replaceShown(s, n, w, layout, look, item.text, item.held);
@@ -302,12 +302,23 @@ export function writeBlock(
   const { n, slot } = item;
   const { ids, ctx } = s.host;
   const paras = slot.sdt.blocks.flatMap((b) => (b.k === "p" ? [b.at] : []));
+  const texts = item.blocks.map((b) => b.text);
+  const [first, end] = [paras[0], paras.at(-1)];
+  if (item.isNew === true && first !== undefined && end !== undefined) {
+    out.push({
+      from: elementRange(n.t, first).from,
+      to: elementRange(n.t, end).to,
+      text: newParagraphs(n, end, texts.map((_, k) => looks?.(k) ?? end), texts, ids, ctx.stamp),
+    });
+    out.push(...placeholderGone(n, slot.sdt.props));
+    s.region(item.target.anchor, op, "", null);
+    return;
+  }
   for (const p of paras) {
     out.push(...deletedRuns(n, p, ids, ctx.stamp));
     s.host.mark(part, p, "del", op);
   }
   const last = paras.at(-1);
-  const texts = item.blocks.map((b) => b.text);
   if (last !== undefined) {
     s.host.mark(part, last, "ins", op);
     const at = elementRange(n.t, last).to;
