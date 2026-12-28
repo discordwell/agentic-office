@@ -10,7 +10,7 @@ import { between, comparePdf, isAnother, statesOf, type State } from "./between.
 import { changePdf } from "./change.ts";
 import { markName } from "./lines.ts";
 import type { Pair } from "./compare.ts";
-import { wordsLost } from "./counted.ts";
+import { unanswered } from "./counted.ts";
 import { refuse } from "./said.ts";
 import type { PagesPaired } from "./same-pages.ts";
 import type { PageAsked, PdfChange, PdfClash, PdfEdit, PdfField, PdfJoined, PdfLine, PdfMark, PdfPage, PdfRunning, PdfWords } from "./types.ts";
@@ -68,8 +68,8 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
   if (!differs.ok) return differs;
   const not = [...made.refused.map((x) => ({ did: onto.doing[x.edit ?? -1]?.did ?? null, said: x.said })), ...onto.left];
   const told = [...onto.clashes.map((c) => c.theirs), ...not.map((n) => n.did?.now ?? null), ...kept.map((d) => d.change.now)];
-  const lost = other !== null ? [] : wordsLost(chosen.map((d) => d.change).filter((c) => !onto.follow.has(c)), mine.found.map((f) => f.change), made.changes, told);
-  if (lost.length > 0) return refused("words_lost", `The file made would not have ${lost.slice(0, 5).map((w) => `"${w}"`).join(", ")}, which \`theirs\` wrote, and nothing would say so: a fault of ao and not of the files`);
+  const lost = other !== null ? null : unanswered({ did: chosen.map((d) => d.change).filter((c) => !onto.follow.has(c)), mine: mine.found.map((f) => f.change), made: made.changes, told }, barred);
+  if (lost !== null) return { ok: false, refused: [lost] };
   // Whoever reads the answer is often the one who is not to see the words that were kept out: no text of it has them.
   const bare = (text: string | null): string | null => (text === null ? null : barred.without(text));
   const quiet = (c: PdfChange): PdfChange => ({ ...c, was: bare(c.was), now: bare(c.now), field: c.now === null ? bare(c.field) : c.field });

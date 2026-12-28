@@ -1,7 +1,8 @@
 // Two people's changes of one PDF made into one file, and one change taken back later.
 import { expect, test } from "vitest";
+import { Telling } from "@agentic-office/service/core/pdf/black";
 import { compare, join, origin, type JoinOptions, type PdfJoined } from "../index.ts";
-import { wordsLost } from "./counted.ts";
+import { unanswered } from "./counted.ts";
 import { changed, NOW, part, reading } from "./testing/calls.ts";
 import { pdf, textField } from "./testing/pdf.ts";
 
@@ -213,10 +214,12 @@ test("the version that a file was made from is told by its bytes, or by what is 
   expect(await origin(anew, [BASE, two, three])).toEqual({ ok: true, format: "pdf", index: 1, sure: true });
 });
 
-test("a word that would be lost without anybody hearing of it is counted", () => {
+test("a word that would be lost without anybody hearing of it is counted, and the join refused with a list of such", () => {
   const put = (now: string, was: string | null = null): { part: "words"; was: string | null; now: string } => ({ part: "words", was, now });
   const did = [put("The boat is moored at the south berth.", "The boat is moored at the north berth."), put("Two keys")];
-  expect(wordsLost(did, [], [put("The boat is moored at the south berth.", "The boat is moored at the north berth.")], [])).toEqual(["Two", "keys"]);
-  expect(wordsLost(did, [put("Two keys")], did.slice(0, 1), [])).toEqual([]);
-  expect(wordsLost(did, [], did.slice(0, 1), ["Two keys"])).toEqual([]);
+  const [moored] = did;
+  const lost = (mine: typeof did, told: string[] = [], barred: string[] = []): unknown => unanswered({ did, mine, made: moored === undefined ? [] : [moored], told }, new Telling(barred));
+  expect(lost([])).toMatchObject({ edit: null, code: "words_lost", said: expect.stringContaining('would not have "Two", "keys", which'), words: ["Two", "keys"] });
+  expect([lost([put("Two keys")]), lost([], ["Two keys"])]).toEqual([null, null]);
+  expect(lost([], [], ["Keys"])).toMatchObject({ said: expect.not.stringContaining("keys"), words: ["Two"] });
 });
