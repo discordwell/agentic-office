@@ -2,7 +2,7 @@
 // file gives it, a page's words by what they say and where they stand.
 import { withIds } from "../change-id.ts";
 import type { Box } from "../types.ts";
-import type { PagesPaired } from "./same-pages.ts";
+import { sharedWords, type PagesPaired } from "./same-pages.ts";
 import type { PdfChange, PdfLine, PdfMark, PdfPage, PdfRunning, PdfWords } from "./types.ts";
 
 /** A line of the old file and the one of the new file that it is now; null for one put in or taken out. */
@@ -55,6 +55,13 @@ function wordsOf(was: readonly PdfWords[], now: readonly PdfWords[]): Pair[] {
     if (at >= 0) instead.set(n, ...(gone.splice(at, 1) as [PdfWords]));
   }
   // Lines that say together what others said together in their place are the same words, read as other lines.
+  // One that is worded otherwise and stands elsewhere, as the lines over it are more or fewer now.
+  for (const [w, n] of pairs) {
+    if (w !== null || n?.part !== "words" || instead.has(n)) continue;
+    const beside = gone.filter((g) => Math.abs(g.box[0] - n.box[0]) < 2 && Math.abs(g.box[1] - n.box[1]) < 5 * Math.max(8, Math.min(g.box[3], n.box[3])));
+    const near = beside.map((g) => ({ g, share: sharedWords(words(g), words(n)) })).sort((a, b) => b.share - a.share)[0];
+    if (near !== undefined && near.share >= 0.5) instead.set(n, ...(gone.splice(gone.indexOf(near.g), 1) as [PdfWords]));
+  }
   const fresh = pairs.flatMap(([w, n]) => (w === null && n?.part === "words" && !instead.has(n) ? [n] : []));
   const told = new Set<PdfLine>();
   const regrouped = (ones: readonly PdfWords[], others: readonly PdfWords[]): void => {
@@ -112,7 +119,12 @@ export function pairsOf(was: readonly PdfLine[], now: readonly PdfLine[], pages:
   const [oldWords, newWords] = [onPages(was), onPages(now)];
   const [oldPages, newPages] = [partOf(was, "pages"), partOf(now, "pages")];
   const kept = new Set(pages.was);
-  const running = byKey(partOf(was, "running"), partOf(now, "running"), (l) => `${l.at} ${l.words}`);
+  // On a page that is turned its running lines are read as words of the page, and are the ones they were.
+  const turned = new Set(pages.was.flatMap((i, j) => (i !== null && pages.alike.has(j) && oldPages[i]?.turn !== newPages[j]?.turn ? [j] : [])));
+  const still = (l: PdfRunning, on: (page: number) => number): boolean => turned.size === 0 || !l.pages.every((p) => pages.alike.has(on(p)));
+  const olds = partOf(was, "running").filter((l) => still(l, (p) => pages.was.indexOf(p - 1)));
+  const news = partOf(now, "running").filter((l) => still(l, (p) => p - 1));
+  const running = byKey(olds, news, (l) => `${l.at} ${l.words}`);
   const reworded = running.flatMap(([w, n]) => (n === null && w?.part === "running" ? [w] : []));
   return [
     ...pages.was.flatMap((i, j) => {
