@@ -118,7 +118,7 @@ test("rows, columns and cells go, and sheets are renamed, added and copied, with
   ]);
   // Each says where it stood: the row taken out stands nowhere now, and the total stood a row lower.
   expect(r.changes.slice(0, 5).map((c) => [c.oldLine, c.oldCells])).toEqual([
-    ["Dues!", null],
+    ["Dues", null],
     [null, null],
     ["Hires!3:3", "3:3"],
     ["Hires!5:5", "C5"],

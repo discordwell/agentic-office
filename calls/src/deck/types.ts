@@ -155,19 +155,39 @@ export type DeckEdit =
   | { readonly reopen: string }
   | { readonly uncomment: string };
 
-/** A line that is another one now. */
+/**
+ * One thing that is different between two decks: of `change` between the file given and the one given back, of `compare`
+ * between `old` and `now`. A line with other words in another place and another look is three of them, so that each can
+ * be taken back by itself.
+ */
 export interface DeckChange extends ChangeBase {
+  /** What `join`'s `only` takes: the same whichever of the two files is called the older. */
+  readonly id: string;
   /**
-   * "format": the line shows the same words, and their look changed. "moved": it stands elsewhere, on this slide or
-   * another one. "comment": the comments on it.
+   * "text": other words, or other figures of a chart. "place": the box stands elsewhere on its slide, or is larger,
+   * smaller or turned. "moved": a slide, box, row, column or paragraph stands elsewhere in its order, or on another
+   * slide. "format": the same words and place in another look, or a slide's layout, background, movements or whether it
+   * is hidden. "comment": a comment on the slide or box; `was` and `now` are its words.
    */
-  readonly kind: "text" | "added" | "removed" | "moved" | "format" | "comment";
-  readonly part: DeckPart;
-  readonly line: string;
-  /** Where the line stands in the file given back; for a removed one, in the file given. */
-  readonly slide: number;
-  readonly slideId: number;
+  readonly kind: "text" | "added" | "removed" | "moved" | "place" | "format" | "comment";
+  /** Null for what stands on no slide: a master's or layout's words and looks, the theme, the slides' size. */
+  readonly part: DeckPart | null;
+  readonly line: string | null;
+  /** Of a change in a table's cell: the cell, by the name `read` gives it. `was` and `now` are then its words. */
+  readonly cell?: string;
+  /** Where the line stands in the newer file; for a removed one, in the older. */
+  readonly slide: number | null;
+  readonly slideId: number | null;
   readonly shape: number | null;
+  /** The line in the older file, and where it stands there; null for an added one. */
+  readonly oldLine: string | null;
+  readonly oldSlide: number | null;
+  readonly oldSlideId: number | null;
+  readonly oldShape: number | null;
+  /** Of an added or a moved line: the line of the newer file that it stands after; null for the first. */
+  readonly after?: string | null;
+  /** What changed where the two texts do not show it, as "18 pt → 24 pt", "hidden" or `on the layout "Title Slide"`. */
+  readonly what?: string;
 }
 
 export interface DeckChanged extends ChangedBase {
@@ -175,14 +195,18 @@ export interface DeckChanged extends ChangedBase {
   readonly changes: readonly DeckChange[];
 }
 
+/** What two decks differ in, whoever made one of the other. */
 export interface DeckCompared extends ComparedBase {
   readonly format: "deck";
   readonly changes: readonly DeckChange[];
 }
 
+/** A place that `theirs` and `now` both changed, each its own way. */
 export interface DeckClash extends ClashBase {
+  /** What of the line both changed. */
+  readonly kind: DeckChange["kind"];
   readonly part: DeckPart | null;
-  /** In the file given back; null where it is on no slide there. */
+  /** In the file given back; where the line is gone there, in `theirs`. Null where it is on no slide. */
   readonly slide: number | null;
   readonly slideId: number | null;
   readonly shape: number | null;

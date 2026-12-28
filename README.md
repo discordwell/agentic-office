@@ -569,6 +569,26 @@ the same cell changed on both sides is a clash, and stands as `prefer` says; a f
 out again. `differs` has what somebody who has `theirs` open must still take in, cell by cell. The two calls for
 workbooks come next; until then their types stand.
 
+A deck is compared and joined slide by slide and box by box. Each change says where it stands in both files, and a line
+with other words in another place is two changes, so that each can be taken back by itself:
+
+```js
+// `theirs` is the deck as a person's program saved it whole; meanwhile a script changed slides 3 and 7 of `base`.
+const seen = await compare(base, theirs);
+for (const c of seen.changes) console.log(c.kind, c.slide, c.what ?? `${c.was} → ${c.now}`);
+// text 3 • Fees rise by 3% → • Fees rise by 4%
+// place 5 x 0.50 y 2.00 → x 1.50 y 2.00
+// moved 6 slide 9 → slide 6
+
+const one = await join({ base, theirs, now }, { author: "Ann Teal" });
+one.changes.length; // 3
+one.clashes; // [], where the script changed other words
+one.differs.map((c) => c.slide); // [3, 7], the slides the person's program has to show anew
+```
+
+What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
+figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.
+
 ### What else it uses
 
 `ao look`, and the drawing of a deck's changed slides, need LibreOffice for Word files, workbooks and decks. Set
