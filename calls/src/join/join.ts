@@ -10,7 +10,7 @@ import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
 import { askedIn, type Chosen } from "./asked.ts";
-import { remarksOf } from "./remarks.ts";
+import { remarksOf, type RemarkMet } from "./remarks.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
@@ -33,6 +33,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   await giveWay();
   const parts = partsOf([B, T, N], pairs, pairsOf(B, N), chosen, did.changes);
   await giveWay();
+  const { remarks, met } = remarksOf(B, T, N, pairs, pairsOf(B, N), () => pairsOf(T, N), chosen === null ? null : chosen.changes, prefer);
   const made = putOnto({
     base: B.doc,
     theirs: T.doc,
@@ -45,7 +46,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     styles: new Map([...did.styles].filter(([name, turns]) => turns.length > 0 && (chosen === null || chosen.styles.has(name)))),
     pages: chosen === null || chosen.pages,
     heads: chosen === null ? null : chosen.heads,
-    remarks: remarksOf(B, T, N, pairs, pairsOf(B, N), () => pairsOf(T, N), chosen === null ? null : chosen.changes),
+    remarks,
   });
   await giveWay();
   if (!made.ok) return refusal("not_joined", `The files could not be made one: ${made.why}. That is a fault of ao.`);
@@ -60,16 +61,29 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   await giveWay();
   // What the program that wrote `theirs` did all through it is not there for a person to take back.
   const differs = changesBetween(T, F, pairsOf(T, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
-  const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);
+  const clashes = clashesOf(made.clashes, met, did.changes, { B, T, N, F }, prefer);
   const notes: Note[] = [
     ...did.notes,
     ...unknownIds(unknown),
     ...(chosen?.apart ?? []).map(([id, with_]): Note => ({ code: "not_alone", line: null, said: `The change ${id} comes and goes with ${listed(with_, "and")}: name ${with_.length > 1 ? "those" : "that"} too.` })),
     ...(made.untracked.length === 0 ? [] : [{ code: "not_tracked", line: null, said: `Word tracks no change of ${listed(made.untracked, "or")}, so \`reject\` leaves what came over of that as it is now.` }]),
     ...(made.doc !== null ? signatureNotes(N.doc, "`now`") : []),
+    ...takenNotes(into.changes, N, pairsOf(N, F)),
   ];
   return { ok: true, format: "word", file, changes: into.changes, renamed: renamedIn(same), clashes, differs: differs.changes, notes };
 }
+
+/** The comments that went with a line of `now` that `theirs` took out. */
+const takenNotes = (changes: readonly WordChange[], N: Layout, { nowOf }: Pairs): Note[] => {
+  const on = new Map(N.lines.flatMap((l) => l.comments.map((c) => [c.id, { c, l }] as const)));
+  return changes.flatMap((x): Note[] => {
+    const at = x.kind === "uncommented" ? on.get(x.comment ?? "") : undefined;
+    if (at === undefined || nowOf.has(at.l)) return [];
+    const { author, text, answers } = at.c;
+    const more = answers.length === 0 ? "" : ` and the ${answers.length === 1 ? "answer" : `${String(answers.length)} answers`} to it`;
+    return [{ code: "comment_taken", line: null, said: `The comment "${text}"${author === "" ? "" : ` by ${author}`}${more} went with the line it stood on, "${at.l.text}", which \`theirs\` took out.` }];
+  });
+};
 
 const listed = (some: readonly string[], last: "and" | "or"): string => (some.length < 2 ? (some[0] ?? "") : `${some.slice(0, -1).join(", ")} ${last} ${some.at(-1) ?? ""}`);
 
@@ -147,11 +161,12 @@ const lineIn = (F: Layout, N: Layout, l: Laid | undefined): string | null => {
 
 function clashesOf(
   met: readonly PlacedMet[],
+  remarked: readonly RemarkMet[],
   changes: readonly WordChange[],
   { B, T, N, F }: { readonly B: Layout; readonly T: Layout; readonly N: Layout; readonly F: Layout },
   prefer: "now" | "theirs",
 ): WordClash[] {
-  if (met.length === 0) return [];
+  if (met.length + remarked.length === 0) return [];
   const [fromN, fromT] = [pairsOf(N, F), pairsOf(T, F)];
   const out = new Map<string, WordClash>();
   for (const m of met) {
@@ -169,6 +184,21 @@ function clashesOf(
       now: n?.text ?? null,
       stands: m.stands ?? prefer,
     });
+  }
+  const comments = F.lines.flatMap((line) => line.comments.map((c) => ({ line, c, all: [c, ...c.answers] })));
+  for (const m of remarked) {
+    const said = m.side === "theirs" ? (m.theirs ?? "").split("\n") : [];
+    const at = comments.find(({ all }) => (m.side === "theirs" ? said.every((text) => all.some((a) => a.text.split("\n").includes(text))) : all.some((a) => a.id === `cmt:${m.comment}`)));
+    // One on a line that the other took out is why that line stands.
+    const [key, own] = at === undefined ? [] : ([...out].find(([, c]) => c.line === at.line.line && (!c.theirs || !c.now)) ?? []);
+    if (at !== undefined && key !== undefined && own !== undefined) out.set(key, { ...own, comment: at.c.id });
+    else if (at === undefined || m.base !== null) {
+      const { base, theirs, now } = m;
+      const id = changes.find((c) => c.comment !== undefined && (c.now === null ? c.was === base?.split("\n")[0] : said.includes(c.now)))?.id ?? "";
+      // Where even so none of it is in the file, as with a note whose mark went, that is said.
+      const on = at === undefined ? { part: m.line.part, line: null, para: null, stands: m.side === "theirs" ? ("now" as const) : ("theirs" as const) } : { part: at.line.part, line: at.line.line, para: at.line.para, comment: at.c.id, stands: m.stands ?? prefer };
+      out.set(`${id} ${m.side} ${m.comment}`, { id, base, theirs, now, ...on });
+    }
   }
   return [...out.values()];
 }

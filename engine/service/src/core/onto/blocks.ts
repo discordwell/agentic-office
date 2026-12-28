@@ -2,6 +2,7 @@
 // put in goes after what it stands after there, what it took out goes, what it moved is moved with all that `now` did to
 // it, and a block that both have is made one from the inside. Where one side took out what the other changed, that is
 // a clash. `now`'s markup is written in only where something changes.
+import { paraOf } from "../bring/atoms.ts";
 import type { TurnStamp } from "@agentic-office/types";
 import { heaviest, pairLines, type Item } from "../compare/pair-lines.ts";
 import { keyOf, turnsOf, type Turn } from "../compare/look.ts";
@@ -51,6 +52,10 @@ export interface Wishes {
   readonly shifted: ReadonlySet<string>;
   /** The elements of this part of `theirs` that hold a mark of a comment that is brought. */
   readonly remarked: ReadonlySet<number>;
+  /** The elements of this part of `theirs` and of `now` that hold a mark of what was said there since `base`. */
+  readonly newer: { readonly theirs: ReadonlySet<number>; readonly now: ReadonlySet<number> };
+  /** An element of `theirs` comes back whole, which `now` took out. */
+  readonly back: (el: number) => void;
   /** By the part of a page head in each version, the part it is in `base`; `only`: those asked for, null for all. */
   readonly heads: { readonly theirs: ReadonlyMap<string, string>; readonly now: ReadonlyMap<string, string>; readonly only: ReadonlySet<string> | null };
 }
@@ -72,8 +77,8 @@ const NEAR = 6;
 const BLOCKS: ReadonlySet<string> = new Set(["w:p", "w:tbl", "w:tr", "w:tc", "w:sdt", "w:gridCol", "w:customXml"]);
 const NOISE = /\s(?:w:rsid\w*|w14:(?:paraId|textId))="[^"]*"|<w:(?:proofErr|lastRenderedPageBreak)\b[^>]*>/gu;
 const quiet = (xml: string): string => xml.replace(NOISE, "");
-/** The words of a paragraph that a pending change strikes whole, as they read without it. */
-const struckWords = (xml: string): string => [...xml.matchAll(/<w:delText\b[^>]*>([^<]*)</gu)].map((m) => m[1]).join("") + (xml.includes("<w:delText") ? "\u0002" : "");
+/** The words of a paragraph or a row that a pending change strikes whole, as they read without it. */
+const struckWords = (xml: string): string => (xml.includes("<w:delText") ? [...xml.matchAll(/<w:delText\b[^>]*>([^<]*)<|<\/w:p>/gu)].map((m) => m[1] ?? "\u0002").join("") : "");
 /** Halves of ranges that may begin in one block and end in another. */
 const RANGES = /<w:(bookmark|commentRange|moveFromRange|moveToRange|perm)(Start|End)\b[^>]*\sw:id="([^"]*)"[^>]*>/gu;
 
@@ -116,10 +121,34 @@ export class Blocks {
 
   #asked(b: number | null, t: number | null, whole: boolean): boolean {
     const { only } = this.#ask;
-    return whole || only === null || (b !== null && only.base.has(b)) || (t !== null && only.theirs.has(t));
+    return whole || only === null || (b !== null && only.base.has(b)) || (t !== null && only.theirs.has(this.#newAs.get(t) ?? t));
+  }
+  /** By a new empty line of `theirs`, the one after it that a compare calls new in its place. */
+  readonly #newAs = new Map<number, number>();
+  /**
+   * Enter in an empty line, tracked, marks that line new, and the one after it is the old one, though a compare takes
+   * the first of two alike for that: each old one is paired with the first after it whose mark is not new.
+   */
+  #entered(B: readonly number[], T: readonly number[], toT: Map<number, number>): void {
+    const [b, t] = [this.#b, this.#t];
+    const isEmpty = (s: Side, el: number | undefined): el is number => el !== undefined && s.n.name[el] === "w:p" && this.#words(s, el) === "\u0002";
+    const isNew = (s: Side, el: number): boolean => paraOf(s.n, el).mark?.kind === "ins";
+    const paired = new Set(toT.values());
+    for (const x of B) {
+      const y = toT.get(x);
+      if (y === undefined || !isEmpty(b, x) || !isEmpty(t, y) || isNew(b, x) || !isNew(t, y)) continue;
+      const k = T.indexOf(y);
+      let end = k;
+      while (isNew(t, T[end] as number) && isEmpty(t, T[end + 1]) && !paired.has(T[end + 1] as number)) end++;
+      const old = T[end] as number;
+      if (isNew(t, old)) continue;
+      toT.set(x, old);
+      this.#newAs.set(y, old);
+    }
   }
   /** Whether a line that only one file has is one that a compare tells: what a program built anew is passed over. */
-  #told(side: "base" | "theirs", el: number): boolean {
+  #told(side: "base" | "theirs", line: number): boolean {
+    const el = side === "theirs" ? (this.#newAs.get(line) ?? line) : line;
     return !this.#kin.lines[side].has(el) || this.#kin.touched[side].has(el);
   }
   /** What a block reads: its words, and its objects by what they are. */
@@ -174,11 +203,12 @@ export class Blocks {
   /** One container in all three: its blocks made one. `whole`: all that differs in it is asked for. */
   container(cb: number, ct: number, cn: number, whole: boolean, pairs?: { readonly theirs: Map<number, number>; readonly now: Map<number, number> }): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    if (b.source(cb) === t.source(ct) && b.leads(cb) === t.leads(ct)) return;
+    if (b.source(cb) === t.source(ct) && b.leads(cb) === t.leads(ct) && !this.#ask.remarked.has(ct)) return;
     const kids = (s: Side, c: number): number[] => children(s.n, c).filter((k) => BLOCKS.has(s.n.name[k] ?? ""));
     const [B, T, N] = [kids(b, cb), kids(t, ct), kids(n, cn)];
     const toT = pairs?.theirs ?? this.#paired(b, B, t, T, this.#kin.theirs, this.#kin.lines.theirs);
     const toN = pairs?.now ?? this.#paired(b, B, n, N, this.#kin.now, this.#kin.lines.now);
+    this.#entered(B, T, toT);
     const fromT = new Map([...toT].map(([x, y]) => [y, x] as const));
     // A line that both put in is no line of `base` that `now` wrote anew, however well it would stand in its place.
     const news = new Set(T.filter((y) => !fromT.has(y)).map((y) => this.#words(t, y)).filter((w) => w.trim() !== ""));
@@ -191,9 +221,8 @@ export class Blocks {
       if (grouped.has(x)) continue;
       if (y !== undefined && z !== undefined) this.#node(x, y, z, whole);
       else if (y === undefined && z !== undefined && this.#told("base", x) && this.#asked(x, null, whole)) {
-        const remarks = (s: Side, el: number): number => s.source(el).split("<w:commentReference").length;
-        if (this.#same(b, x, n, z) && remarks(n, z) <= remarks(b, x)) gone.add(z);
-        // Words that somebody wrote stand, whoever took their line out.
+        if (this.#same(b, x, n, z) && !this.#ask.newer.now.has(z)) gone.add(z);
+        // Words that somebody wrote stand, whoever took their line out, and so does a comment.
         else this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
       }
     }
@@ -240,8 +269,9 @@ export class Blocks {
         gone.add(z);
       } else if (x !== undefined) {
         // `now` took out what `theirs` has still.
-        if (this.#same(b, x, t, y) || !this.#asked(x, y, whole) || twin()) continue;
+        if ((this.#same(b, x, t, y) && !this.#ask.newer.theirs.has(y)) || !this.#asked(x, y, whole) || twin()) continue;
         this.clashes.push({ base: x, theirs: y, now: null, stands: "theirs" });
+        this.#ask.back(y);
         xml = this.#brought(y, cn);
       } else if (this.#told("theirs", y) && this.#asked(null, y, whole)) {
         if (twin()) continue;
@@ -284,11 +314,14 @@ export class Blocks {
     /** `first` with the paragraphs right after it that hold the end of what `of` reads, and are nothing in `base`. */
     const cut = (s: Side, kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, first: number, of: readonly string[]): number[] => {
       const out = [first];
+      const plain = (words: string): string => words.replaceAll("\u0002", "");
+      const whole = of.map(plain);
       for (let k = (at.get(first) ?? -1) + 1; k < kids.length; k++) {
         const next = kids[k];
         if (!isP(s, next) || from.has(next)) break;
         const words = bare(s, next);
-        if (words.length < TELLS || !of.some((x) => x.includes(words)) || bare(s, first).includes(words)) break;
+        const isRest = plain(words) !== "" && plain(bare(s, first)) !== "" && whole.includes([...out, next].map((p) => plain(bare(s, p))).join(""));
+        if (!isRest && (words.length < TELLS || !of.some((x) => x.includes(words)) || bare(s, first).includes(words))) break;
         out.push(next);
       }
       return out;
@@ -492,7 +525,7 @@ export class Blocks {
     const name = n.n.name[z];
     const { lines } = this.#kin;
     if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && lines.base.has(x) && !this.#holds.base.has(x) && !this.#holds.theirs.has(y)) return;
-    if (b.source(x) === t.source(y) && b.leads(x) === t.leads(y)) return;
+    if (b.source(x) === t.source(y) && b.leads(x) === t.leads(y) && !this.#ask.remarked.has(y)) return;
     const whole = this.#asked(x, y, outer);
     if (name === "w:p") return this.#paragraph(x, y, z, whole);
     if (name === "w:sdt") {
@@ -510,10 +543,26 @@ export class Blocks {
     this.container(x, y, z, whole);
   }
 
+  /** The last line of its container that one side took out is there without words: what the other said to it stands with them. */
+  #emptied(x: number, y: number, z: number): boolean {
+    const [b, t, n] = [this.#b, this.#t, this.#n];
+    const { newer } = this.#ask;
+    const isEmpty = (s: Side, el: number): boolean => this.#words(s, el) === "\u0002";
+    if (isEmpty(b, x) || isEmpty(t, y) === isEmpty(n, z)) return false;
+    const stands = isEmpty(t, y) ? "now" : "theirs";
+    if (!(stands === "now" ? newer.now.has(z) : newer.theirs.has(y))) return false;
+    this.clashes.push({ base: x, theirs: y, now: z, stands });
+    if (stands === "now") return true;
+    this.#ask.back(y);
+    this.splices.push({ ...elementRange(n.n.t, z), text: this.#brought(y, n.n.t.parent[z] ?? -1) });
+    return true;
+  }
+
   #paragraph(x: number, y: number, z: number, whole: boolean): void {
     const { only, ...ask } = this.#ask;
     if (!whole && (only === null || only.revisions.size === 0) && !this.#ask.remarked.has(y) && !this.#ending.has(y)) return;
     const [b, t, n] = [this.#b, this.#t, this.#n];
+    if (whole && this.#emptied(x, y, z)) return;
     const m = mergedParagraph(b.version(x), t.version(y), n.version(z), this.#carry, { ...ask, only: whole ? null : (only?.revisions ?? null) });
     const met = { base: x, theirs: y, now: z };
     if (m.clash) this.clashes.push({ ...met, ...(m.stands === null ? {} : { stands: m.stands }) });

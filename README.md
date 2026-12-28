@@ -815,6 +815,10 @@ them, and no digit. Nearer to each other they are one clash, from the first chan
 or `theirs` with `prefer: "theirs"`. So no sum, day or number comes out that neither of them wrote. Words that one side
 wrote in what the other took out stand in any case. `clashes` has the texts of all three.
 
+A comment goes with the line that somebody took out, with the answers to it, and a note, `comment_taken`, names it. What
+one side said to a comment, or put on the line, that the other had not seen when it took that out keeps both, the line
+and the comment, and is a clash, whose `comment` has the id. A comment over several lines stands on those that are left.
+
 Tracked changes in `theirs` come over under their own authors. What it did directly is tracked where `now` tracks
 changes, or as `tracked` says. Word keeps no tracked change of some things, as a link, a comment, a style or the paper,
 and a note, `not_tracked`, names those that came over. `differs` says what a program that shows `theirs` has to change to

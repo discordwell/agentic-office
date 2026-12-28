@@ -702,6 +702,12 @@ export interface WordCompared extends ComparedBase {
 export interface WordClash extends ClashBase {
   readonly part: Part | null;
   readonly para: string | null;
+  /**
+   * The comment in the file given back that this is about. On a line that one side took out, the other had commented on
+   * it since, and the line stands with that; else `base`, `theirs` and `now` are the comment with its answers, a
+   * line for each.
+   */
+  readonly comment?: string;
 }
 
 export interface WordJoined extends JoinedBase {

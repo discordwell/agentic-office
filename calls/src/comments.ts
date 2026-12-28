@@ -250,6 +250,8 @@ export function commentChanges(before: Layout, after: Layout, { nowOf, ids, aske
     if (was.of.settled !== is.of.settled) tell(is.of.settled ? "settled" : "reopened", is.line, is, then, words);
     // It goes with the words it is on, and with a line that is gone to what is left.
     const to = nowOf.get(was.line);
+    // On the same words it is where it was, though Enter cut their line in two.
+    if (was.of.on !== is.of.on && was.of.on.replace(/\s/gu, "") === is.of.on.replace(/\s/gu, "")) continue;
     if (to !== undefined && (to !== is.line || (isSame(was.line, to) && isElsewhere(was.of.on, is.of.on)))) tell("moved", is.line, is, then, words, `on "${was.of.on}" → on "${is.of.on}"`);
   }
   return out;

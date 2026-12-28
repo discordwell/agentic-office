@@ -15,14 +15,15 @@ import { Blocks, type Kin, type Met, type Only, type Wishes } from "./blocks.ts"
 import { Carrying } from "./carry.ts";
 import { Side } from "./side.ts";
 import { patched, elementsOf, type Kind, type Prop } from "./props.ts";
-import { withRemarks, withStruck, type Remarks } from "./remarks.ts";
+import { wholeBookmarks } from "./bookmarks.ts";
+import { roundMarks, wholeRemarks, withMoved, withRemarks, withStruck, type Remarks } from "./remarks.ts";
 
 /** One part of the three files: its scope in each, null in one that has no such part, and which line is which. */
 export interface PartKin extends Kin {
   readonly scope: { readonly base: StoryScope; readonly theirs: StoryScope | null; readonly now: StoryScope | null };
   readonly only: Only | null;
 }
-export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked" | "shifted"> {
+export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked" | "shifted" | "newer" | "back"> {
   readonly base: OpenDocument;
   readonly theirs: OpenDocument;
   readonly now: OpenDocument;
@@ -153,22 +154,41 @@ export function putOnto(asked: OntoAsk): Onto {
     for (let at = el; at >= 0; at = s.named.t.parent[at] ?? -1) if (lines?.has(at) === true) return true;
     return false;
   };
-  const ask: OntoAsk = { ...asked, remarks: withStruck(asked.remarks, docs, isLine) };
+  const ask: OntoAsk = { ...asked, remarks: withStruck(withMoved(asked.remarks, docs, asked.parts), docs, isLine) };
   const [noteT, noteN] = [notesOf(ask, docs, "theirs"), notesOf(ask, docs, "now")];
   const nowNote = new Map([...noteN].map(([x, b]) => [b, x] as const));
-  const added = new Set(ask.remarks.added);
+  const added = new Set([...ask.remarks.added, ...ask.remarks.moved.map((c) => c.theirs)]);
   const shifted = ask.remarks.same.filter((c) => c.shifted);
   const comment = (side: "base" | "theirs" | "now"): ((id: string) => string | null) => {
     const names = new Map(ask.remarks.same.map((c) => [c[side], c.base] as const));
     return (id) => names.get(id) ?? null;
   };
   const placed = new Map<string, string>();
+  /** A number that no comment of `theirs` comes over with. */
+  const freeId = (): string => {
+    let id = String(carry.next());
+    while (docs.theirs.comments.has(id)) id = String(carry.next());
+    return id;
+  };
+  const newer = { theirs: new Set(ask.remarks.newer.theirs), now: new Set(ask.remarks.newer.now) };
+  const inNow = new Map(ask.remarks.same.map((c) => [c.theirs, c.now] as const));
+  /** Comments that `now` has, on a line that is written anew as `theirs` has it. */
+  const again = new Map<string, string>();
+  /** A line of `theirs` that `now` took out comes back with every comment on it. */
+  const comesBack = (n: Named, el: number): void => {
+    for (let i = el; i < (n.t.pair[el] ?? el); i++) {
+      const id = (n.name[i] ?? "").startsWith("w:comment") ? attr(n, i, "w", "id") : undefined;
+      const own = id === undefined ? undefined : inNow.get(id);
+      if (own !== undefined) again.set(id as string, own);
+      else if (id !== undefined) added.add(id);
+    }
+  };
   const carry: Carrying = new Carrying(ask.now, ask.theirs, {
     list: listsOf(ask, docs),
     note: (kind, id) => nowNote.get(noteT.get(`${kind === "footnote" ? "fn" : "en"}:${id}`) ?? "")?.slice(3) ?? null,
     comment: (id) => {
-      if (!added.has(id)) return null;
-      const now = placed.get(id) ?? (docs.now.comments.has(id) ? String(carry.next()) : id);
+      if (!added.has(id)) return again.get(id) ?? null;
+      const now = placed.get(id) ?? (docs.now.comments.has(id) ? freeId() : id);
       placed.set(id, now);
       return now;
     },
@@ -209,7 +229,7 @@ export function putOnto(asked: OntoAsk): Onto {
       new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.now, kind, id)}`, comment("now")),
       part,
       carry,
-      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, shifted: new Set(shifted.map((c) => c.base)), remarked: remarkedIn(t.named, new Set([...added, ...shifted.map((c) => c.theirs)])) },
+      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, shifted: new Set(shifted.map((c) => c.base)), remarked: roundMarks(t.named, new Set([...added, ...shifted.map((c) => c.theirs)])), newer: { theirs: roundMarks(t.named, newer.theirs), now: roundMarks(n.named, newer.now) }, back: (el) => comesBack(t.named, el) },
     );
     const [cb, ct, cn] = [containers(b.named, part.scope.base), containers(t.named, part.scope.theirs), containers(n.named, part.scope.now)];
     for (const [name, x] of cb) {
@@ -238,11 +258,12 @@ export function putOnto(asked: OntoAsk): Onto {
   const remarked = placed.size + gone.length + changed.length + settled.length > 0;
   if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, untracked: [] };
   const joined = carry.finish(splices);
-  const doc = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed);
-  if (typeof doc === "string") return { ok: false, why: doc };
-  const kept = withoutLostNotes(ask.now, doc);
-  if (typeof kept === "string") return { ok: false, why: kept };
-  return { ok: true, doc: renumbers ? recounted(ask, kept) : kept, clashes, untracked: ask.stamp === null ? [] : [...untracked] };
+  const marked = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed);
+  if (typeof marked === "string") return { ok: false, why: marked };
+  let whole: OpenDocument | string = marked;
+  for (const step of [withoutLostNotes, wholeRemarks, wholeBookmarks]) if (typeof whole !== "string") whole = step(ask.now, whole);
+  if (typeof whole === "string") return { ok: false, why: whole };
+  return { ok: true, doc: renumbers ? recounted(ask, whole) : whole, clashes, untracked: ask.stamp === null ? [] : [...untracked] };
 }
 
 /** A note that `base` has not, by its words: both sides can have put in the same. */
@@ -267,17 +288,6 @@ function withoutLostNotes(now: OpenDocument, doc: OpenDocument): OpenDocument | 
   });
   const r = replaceParts(doc, edits);
   return r.ok ? r.doc : r.refusal.detail;
-}
-
-/** The elements round the marks of comments that are brought. */
-function remarkedIn(n: Named, added: ReadonlySet<string>): Set<number> {
-  const out = new Set<number>();
-  if (added.size === 0 || !n.t.source.includes("<w:comment")) return out;
-  n.name.forEach((name, i) => {
-    if (!/^w:comment(?:RangeStart|RangeEnd|Reference)$/u.test(name) || !added.has(attr(n, i, "w", "id") ?? "")) return;
-    for (let at = n.t.parent[i] ?? -1; at >= 0; at = n.t.parent[at] ?? -1) out.add(at);
-  });
-  return out;
 }
 
 /** The file with each reference and caption that shows a number which is another one now brought up to it, tracked where the join is. */
