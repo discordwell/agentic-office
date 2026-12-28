@@ -255,11 +255,10 @@ test("lines taken out at several places come back each where it stood and in its
   const names = ["One.", "Two.", "Three.", "Four.", "Five."];
   for (const ids of [true, false]) {
     const file = word(names.map((t, k) => para(run(t), { ...(ids ? { id: `1111000${k + 1}` } : {}), ...(k % 2 === 1 ? { props: ITEM } : {}) })).join(""));
-    for (const lines of [["Two."], ["Two.", "Three."], ["One.", "Two.", "Four."], ["Two.", "Three.", "Five."]]) {
-      const base = await cutOf(file, ...lines);
-      const out = await joined({ base, theirs: (await changed(base.file, (await linesOf(base.file)).map((l) => ({ remove: l.line })))).file, now: file });
-      // Nothing is left of the cut, and no blank line in the whole file.
-      const left = names.filter((t) => !lines.includes(t));
+    for (const [stays, ...lines] of [["One.", "Two."], ["Five.", "Two.", "Three."], ["Three.", "One.", "Two.", "Four."], ["Four.", "Two.", "Three.", "Five."]] as const) {
+      const base = await cutOf(file, stays, ...lines);
+      const out = await joined({ base, theirs: (await changed(base.file, (await linesOf(base.file)).flatMap((l) => (l.text.includes(stays) ? [] : [{ remove: l.line }])))).file, now: file });
+      const left = names.filter((t) => !(lines as readonly string[]).includes(t));
       expect((await texts(out.file)).map((t) => t.replace(/^.* /u, ""))).toEqual(left);
       const moved = swap(out.file, "<w:body>", `<w:body>${para(run("New."))}`);
       for (const [now, more] of [[out.file, []], [moved, ["New."]]] as const) {
@@ -270,19 +269,30 @@ test("lines taken out at several places come back each where it stood and in its
   }
 });
 
-test("a line that was cleared and typed anew stands where it stood", async () => {
-  const file = word(["One.", "Two.", "Three."].map((t) => para(run(t))).join(""));
-  const base = await cutOf(file, "Two.");
-  const cleared = await joined({ base, theirs: swap(base.file, run("Two."), ""), now: file });
-  expect(await texts(cleared.file)).toEqual(["One.", "Three."]);
-  const typed = await joined({ base: asKept(cleared.cut), theirs: swap(cleared.cut.file, /<w:p>.*?<\/w:p>|<w:p\/>/su, para(run("Two again."))), now: cleared.file });
-  expect(await texts(typed.file)).toEqual(["One.", "Two again.", "Three."]);
-  // A blank line that the cut had is the file's own, and stays when the other goes.
-  const spaced = word(["One.", "Two.", "", "Three."].map((t) => para(t === "" ? "" : run(t))).join(""));
-  const both = await cut(spaced, [{ at: 1 }, { at: 2 }]);
-  if (!both.ok) throw new Error("no cut");
-  const one = await joined({ base: both, theirs: swap(both.file, /<w:p>(?:(?!<\/w:p>).)*Two\..*?<\/w:p>/su, ""), now: spaced });
-  expect(await texts(one.file)).toEqual(["One.", "", "Three."]);
+test("a line of which every word was deleted stays as an empty line, and what is typed next is in it", async () => {
+  for (const ids of [true, false]) {
+    const file = word(["One.", "Two.", "Three.", "Four."].map((t, k) => para(run(t), ids ? { id: `1111000${k + 1}` } : {})).join(""));
+    for (const lines of [["Two."], ["Two.", "Three."]]) {
+      const base = await cutOf(file, ...lines);
+      let [cutNow, now]: [CutFile, Uint8Array] = [base, file];
+      const states = [base.file];
+      for (const t of lines) {
+        const theirs = swap(cutNow.file, run(t), "");
+        const r = await joined({ base: cutNow, theirs, now });
+        [cutNow, now] = [asKept(r.cut), r.file];
+        states.push(r.cut.file);
+      }
+      expect(await texts(now)).toEqual(["One.", "Two.", "Three.", "Four."].map((t) => (lines.includes(t) ? "" : t)));
+      // Its words come back at each step taken back, or others are typed.
+      const other = await joined({ base: cutNow, theirs: swap(cutNow.file, /(?<=<w:p[^>]*)(?:\/>|><\/w:p>)/u, `>${run("Typed.")}</w:p>`), now });
+      expect((await texts(other.file))[1]).toBe("Typed.");
+      for (const theirs of states.slice(0, -1).reverse()) {
+        const r = await joined({ base: cutNow, theirs, now });
+        [cutNow, now] = [asKept(r.cut), r.file];
+      }
+      expect(await texts(now)).toEqual(["One.", "Two.", "Three.", "Four."]);
+    }
+  }
 });
 
 test("a line that somebody changed is told by its place from another that reads as it did", async () => {

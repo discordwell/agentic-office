@@ -875,8 +875,10 @@ an item, a caption or a note came or went are the numbers that other lines name 
 note, `numbers_renewed`, says how many lines outside the cut show another one now.
 
 Lines are found in a `now` that has moved on by the ids of their paragraphs, by their words and by what stands beside
-them; a note, `line_gone`, names one that is not there, and words typed into it stand where it stood. Where nothing is
-left in the small file, its lines go from the whole one; they, or what is typed in their place, come back where they
+them; a note, `line_gone`, names one that is not there, and words typed into it stand where it stood. What stands in
+the small file stands in the whole one: a paragraph of which every word was deleted is an empty line there too, also
+when it is the only one of the cut. A line that is to go is cut together with one beside it, since a Word file has one
+paragraph at least, or taken out of the whole file with `change` and `remove`. Lines that went come back where they
 stood. A comment that reaches beyond the cut is one comment: answered or taken off in the cut, it is so in the whole
 file, and it stays on its other lines where one of them goes. The changes, clashes and notes of the answer speak of the
 lines of `cut.file`, and `cut.places` says where these stand in the file. An editor that writes files its own way gives
