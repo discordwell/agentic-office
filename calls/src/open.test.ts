@@ -1,6 +1,7 @@
 // The files held open between calls, which no answer shows.
 import { expect, test } from "vitest";
 import { forget } from "./index.ts";
+import { openFile } from "./open.ts";
 import { changed, reading } from "./testing/calls.ts";
 import { para, run, tracked, word } from "./testing/word.ts";
 
@@ -29,4 +30,16 @@ test("what a caller does with its bytes, or with an answer, changes no later ans
   (first.lines[1]?.pending as unknown as object[]).pop();
   file.fill(0);
   expect(await reading(FILE())).toEqual(again);
+});
+
+test("a large file stays held beside what it became, and a third one takes the place of the first", () => {
+  const large = (first: number): Uint8Array => new Uint8Array(30_000_000).fill(first, 0, 1);
+  const [given, made, other] = [large(1), large(2), large(3)];
+  const held = openFile(given);
+  openFile(made);
+  expect(openFile(given)).toBe(held);
+  openFile(made);
+  openFile(other);
+  expect(openFile(given)).not.toBe(held);
+  forget();
 });

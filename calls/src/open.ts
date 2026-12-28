@@ -4,9 +4,13 @@
 import { digest } from "@agentic-office/crypto/keyless";
 import type { ContentHash } from "@agentic-office/files";
 
-/** So many files at most, and so much in all, by what each weighs. The one opened last is held whatever it weighs. */
+/**
+ * So many files at most, and so much in all, by what each weighs. The one opened last is held whatever it weighs, and
+ * the one before it up to PAIR for both: a change is a file and what it became, which share most of what is held.
+ */
 const FILES = 6;
 const WEIGHT = 48_000_000;
+const PAIR = 4 * WEIGHT;
 
 export class OpenFile {
   /** A copy: a caller may write into the bytes it gave. */
@@ -37,17 +41,21 @@ export class OpenFile {
 
 /** The one used last at the end. */
 const open = new Map<ContentHash, OpenFile>();
+/** Each by the copy it holds, which nobody writes into: bytes asked for by it need no hash of their own. */
+const OWN = new WeakMap<Uint8Array, OpenFile>();
 
 /** The file with these bytes, as it is held or opened now. */
 export function openFile(bytes: Uint8Array): OpenFile {
-  const hash = digest("sha256", bytes).slice("sha256:".length) as ContentHash;
-  const file = open.get(hash) ?? new OpenFile(bytes, hash);
+  const own = OWN.get(bytes);
+  const hash = own?.hash ?? (digest("sha256", bytes).slice("sha256:".length) as ContentHash);
+  const file = open.get(hash) ?? own ?? new OpenFile(bytes, hash);
+  OWN.set(file.bytes, file);
   open.delete(hash);
   open.set(hash, file);
   let weight = 0;
   for (const [k, f] of [...open].reverse().entries()) {
     weight += f[1].weight;
-    if (k > 0 && (k >= FILES || weight > WEIGHT)) open.delete(f[0]);
+    if (k > 0 && (k >= FILES || weight > (k === 1 ? PAIR : WEIGHT))) open.delete(f[0]);
   }
   return file;
 }

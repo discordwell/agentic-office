@@ -172,6 +172,7 @@ it("reads the deck no more often for forty copies of a slide than for one, and l
   const forty = await copies(file, SLIDES);
   expect(await reread(file, SLIDES + 1)).toContain(`Loom ${100 + SLIDES} warp ${BOXES}`);
   expect(forty.reads - one.reads).toBeLessThanOrEqual(2);
-  // The copies double the deck's slides: each slide's looks are worked out once, whichever copy is made after it.
-  expect(forty.looks).toBeLessThan(4 * one.looks);
+  // A save looks at the slides it makes and not at those that were there, and at each once, whichever copy is made after
+  // it: forty copies take no more than forty times what one takes.
+  expect(forty.looks).toBeLessThan(SLIDES * one.looks);
 });

@@ -331,7 +331,7 @@ function namesOn(bound: BoundDeck, slide: SlideModel): string {
   let all = NAMES.get(bound);
   if (all === undefined) {
     const by = Map.groupBy(bound.map.entries, (e) => e.slide as number);
-    NAMES.set(bound, (all = new Map([...by].map(([k, es]) => [k, es.map((e) => `${e.kind} ${e.path.join(".")} ${e.anchor}`).join("\n")] as const))));
+    NAMES.set(bound, (all = new Map([...by].map(([k, es]) => [k, es.map((e) => `${e.kind} ${e.path.join(".")} ${e.anchor}`).sort().join("\n")] as const))));
   }
   return all.get(slide.key) ?? "";
 }
