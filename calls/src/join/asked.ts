@@ -39,7 +39,7 @@ export interface Asked {
 
 /** What `accept` and `reject` take names a change here too. */
 const PENDING = /^\d+(?:\+\d+)*$/u;
-const bare = (id: string): string => id.replace(/-\d+$/u, "");
+export const bare = (id: string): string => id.replace(/-\d+$/u, "");
 
 /** `only`: the ids; null for everything. */
 export function askedIn(B: Layout, T: Layout, only: readonly string[] | null): Asked {
