@@ -28,6 +28,8 @@ export function pagesTouched(doc: ObjectDoc, edits: readonly unknown[], { from, 
   const pages = new Map(pageTree(doc).map((p, i) => [p.key, i] as const));
   const { list } = pageList([...edits.entries()], pages.size, counts);
   for (const p of list === null ? [] : changedBy(list)) out.add(p);
+  // Copies of the file's own pages are told from them by all that both print.
+  if (list?.items.some((i) => "from" in i && i.from.length === doc.bytes.length)) for (const p of pages.values()) out.add(p);
   for (const [k, { model }] of from) {
     const mark = model.notes.find((n) => markName(n.ref) === (edits[k] as Raw)["back"]);
     if (mark !== undefined) out.add(pages.get(mark.page) ?? model.pages.findIndex((p) => p.key === mark.page));

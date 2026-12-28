@@ -392,8 +392,11 @@ export interface ReadOptions {
   readonly part?: string;
   /** Of a deck: only the lines of this slide, by its number from 1. */
   readonly slide?: number;
-  /** Of a PDF: only the lines of this page, by its number from 1. */
-  readonly page?: number;
+  /**
+   * Of a PDF: the pages whose words are read, by their numbers from 1; none for an empty list. Fields, marks and pages are
+   * given of the whole file all the same, a field without the `label` that stands beside it where its page is not read.
+   */
+  readonly pages?: readonly number[];
   /** Only the lines whose text holds these words, in small or capital letters. */
   readonly find?: string;
 }
