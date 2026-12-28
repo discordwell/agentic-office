@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { compare, join, origin, type JoinOptions, type PdfJoined } from "../index.ts";
 import { lostSaid, lostWords, strayWords } from "./counted.ts";
-import { changed, NOW, part, reading } from "./testing/calls.ts";
+import { changed, latin1, NOW, part, reading } from "./testing/calls.ts";
 import { pdf, stream, textField } from "./testing/pdf.ts";
 
 const BASE = pdf([
@@ -311,6 +311,26 @@ test("nothing goes onto another paper under the same name, or comes from one", a
   expect([onto.file, onto.notes.map((n) => n.code)]).toEqual([other, ["another_paper", "not_joined"]]);
   const from = await joined({ base: BASE, theirs: other, now: theirs });
   expect([from.file, from.notes.map((n) => n.code)]).toEqual([theirs, ["another_paper"]]);
+});
+
+test("another title, bookmark or attached file is told as a change of the file as a whole, and a join leaves it and says so", async () => {
+  const about = (title: string, bookmark: string, name: string): Uint8Array => {
+    const file = pdf([{ text: [{ at: [72, 90], words: "Mooring licence" }] }], {
+      catalog: "/Outlines {o0} /Names << /EmbeddedFiles << /Names [(a) {o2}] >> >>",
+      objects: ["<< /Type /Outlines /First {o1} /Last {o1} /Count 1 >>", `<< /Title (${bookmark}) /Parent {o0} /Dest [{p0} /Fit] >>`, `<< /Type /Filespec /F (${name}) /EF << /F {o3} >> >>`, stream("/Type /EmbeddedFile", "Berth")],
+    });
+    return Uint8Array.from(latin1(file).replace("(Mooring)", `(${title})`), (c) => c.charCodeAt(0));
+  };
+  const [base, theirs] = [about("Mooring", "Berths", "map.pdf"), about("Harbour", "Quays", "fee.pdf")];
+  const r = await compare(base, theirs);
+  expect(r.ok && r.changes.map((c) => [c.part, c.line, c.was, c.now])).toEqual([
+    ["file", null, "title: Mooring", "title: Harbour"],
+    ["file", null, "bookmark: Berths", "bookmark: Quays"],
+    ["file", null, "attached: map.pdf", "attached: fee.pdf"],
+  ]);
+  const j = await joined({ base, theirs, now: base });
+  expect([j.file, j.notes.map((n) => n.code)]).toEqual([base, ["not_joined", "not_joined", "not_joined"]]);
+  expect((await joined({ base, theirs, now: theirs })).notes).toEqual([]);
 });
 
 test("the version that a file was made from is told by its bytes, or by what is different", async () => {
