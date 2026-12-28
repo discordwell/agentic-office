@@ -8,6 +8,7 @@ import { fieldAtom, plainText } from "../pieces/text.ts";
 import { pieceAt, type ParagraphModel, type RunModel, type SlideModel, type TextAt, type TextBody } from "../pml/index.ts";
 import { A, kid } from "../pml/xml.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
+import type { Said } from "./news.ts";
 import { paraSeen, runSeen, type Seen } from "./seen.ts";
 import { PARA, RUN } from "./stated.ts";
 import { canon } from "./canon.ts";
@@ -61,15 +62,38 @@ const item = (p: ParagraphModel, index: number): Item => {
 };
 
 /** The paragraphs of two bodies that are one, those that stay in order first, then those that went elsewhere. */
-export function pairParagraphs(a: TextBody, b: TextBody): Map<number, number> {
-  const [xs, ys] = [a.paragraphs.map(item), b.paragraphs.map(item)];
-  const pairs = align(xs, ys, false);
+export function pairParagraphs(a: TextBody, b: TextBody, news: Said | null): Map<number, number> {
+  const [olds, all] = [a.paragraphs.map(item), b.paragraphs.map(item)];
+  const known = new Map<number, number>();
+  const isOld = (text: string): boolean => olds.some((x) => x.text === text);
+  // What the other version made of a line, which it may be here too, and what it put in, which is no line of before.
+  for (const y of news === null ? [] : all) {
+    const was = isOld(y.text) ? undefined : news?.was.get(y.text);
+    const x = was === undefined ? undefined : olds.find((o) => o.text === was && !known.has(o.index) && !all.some((q) => q.text === was));
+    if (x !== undefined) known.set(x.index, y.index);
+  }
+  const [xs, ys] = [olds.filter((x) => !known.has(x.index)), all.filter((y) => ![...known.values()].includes(y.index) && (news?.added.has(y.text) !== true || isOld(y.text)))];
+  // The alignment counts by the places in the lists it is given.
+  const counted = (list: readonly Item[]): Item[] => list.map((x, k) => ({ ...x, index: k }));
+  const pairs = new Map([...known, ...[...align(counted(xs), counted(ys), false)].map(([i, j]) => [xs[i]?.index ?? i, ys[j]?.index ?? j] as const)]);
+  // A line is the one with its own words further on, and not the one that says something else in its place.
+  for (const [i, j] of [...pairs]) {
+    const [x, y] = [olds[i]?.text ?? "", all[j]?.text ?? ""];
+    if (x === y || similarity(bagOf(x), bagOf(y)) > 0.3) continue;
+    const [there, back] = [all.find((q) => x.trim() !== "" && q.text === x && ![...pairs.values()].includes(q.index)), olds.find((o) => y.trim() !== "" && o.text === y && !pairs.has(o.index))];
+    if (there === undefined && back === undefined) continue;
+    pairs.delete(i);
+    if (there !== undefined) pairs.set(i, there.index);
+    if (back !== undefined) pairs.set(back.index, j);
+  }
   const taken = new Set(pairs.values());
-  // One that went elsewhere has its words still, or most of them.
+  // One that went elsewhere has its words still, or most of them, or most of those the other version gave it.
+  const becameOf = new Map([...(news?.was ?? [])].map(([is, was]) => [was, is] as const));
   for (const enough of [1, 0.6])
     for (const x of xs) {
       if (pairs.has(x.index) || x.text.trim() === "") continue;
-      const alike = (q: Item): number => (q.text === x.text ? 1 : similarity(bagOf(x.text), bagOf(q.text)) * 0.99);
+      const said = [x.text, becameOf.get(x.text) ?? x.text];
+      const alike = (q: Item): number => (q.text === x.text ? 1 : Math.max(...said.map((text) => similarity(bagOf(text), bagOf(q.text)))) * 0.99);
       const y = ys.filter((q) => !taken.has(q.index) && alike(q) >= enough).sort((p, q) => alike(q) - alike(p))[0];
       if (y === undefined) continue;
       pairs.set(x.index, y.index);
@@ -123,8 +147,8 @@ const runOf = (starts: readonly number[], at: number): number => {
   return i;
 };
 
-/** The looks of the words between the regions, run by run of both. */
-function looksOf(ctx: Ctx, x: BodyAt, y: BodyAt, a: number, b: number, regions: readonly Region[]): LookDiff[] {
+/** The looks of the words between the regions, run by run of both. `asStated`: also where they look alike, as what they take from round them is about to change. */
+export function looksOf(ctx: Ctx, x: BodyAt, y: BodyAt, a: number, b: number, regions: readonly Region[], asStated = false): LookDiff[] {
   const [p, q] = [x.body.paragraphs[a], y.body.paragraphs[b]];
   if (p === undefined || q === undefined) return [];
   const [sa, sb] = [runStarts(p), runStarts(q)];
@@ -132,7 +156,8 @@ function looksOf(ctx: Ctx, x: BodyAt, y: BodyAt, a: number, b: number, regions: 
   const between = (i: number, j: number): PropDiff[] => {
     const had = all.get(`${i} ${j}`);
     if (had !== undefined) return had;
-    const made = ctx.differing("run", runProperties(x, a, i), runProperties(y, b, j));
+    const plain = (r: Properties): Properties => (asStated ? { stated: r.stated, seen: new Map() } : r);
+    const made = ctx.differing("run", plain(runProperties(x, a, i)), plain(runProperties(y, b, j)));
     all.set(`${i} ${j}`, made);
     return made;
   };
@@ -188,7 +213,7 @@ const wordsAlone = (k: ParaPair): ParaPair => ({ ...k, looks: [], props: [] });
 
 /** `own`: the program that wrote one of the decks anew gives these words looks of its own, as those of all notes. */
 export function compareBodies(ctx: Ctx, x: BodyAt, y: BodyAt, own = false): BodyDiff {
-  const pairs = pairParagraphs(x.body, y.body);
+  const pairs = pairParagraphs(x.body, y.body, x.slide === null ? null : (ctx.news?.on.get(x.slide.key)?.lines ?? null));
   const moved = outOfOrder([...pairs]);
   const taken = new Set(pairs.values());
   const at = (n: number): number[] => Array.from({ length: n }, (_, k) => k);

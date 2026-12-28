@@ -10,7 +10,7 @@ import { canon } from "./canon.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
 import { piecesIn } from "./pair-pieces.ts";
 import { compareSheets, type SheetDiff } from "./pieces.ts";
-import { sameBytes } from "./side.ts";
+import { sameBytes, type DeckSide } from "./side.ts";
 import type { Seen } from "./seen.ts";
 
 export type Ground = "master" | "layout" | "theme";
@@ -158,12 +158,24 @@ export function compareGrounds(ctx: Ctx, pairs: GroundPairs): GroundDiff[] {
   return [...masters, ...layouts].filter(isDiff);
 }
 
-/** The size of the slides, the sections by the slides both decks know, and what the file says of itself. */
-export function deckProperties(side: SideCtx): Properties {
+/** What a deck says of itself under one of the keys of its properties, in words. */
+export const deckSaid = (s: DeckSide, key: string): string | null =>
+  key === "deck sections" ? s.deck.sections.map((x) => x.name).join(", ") || null : key === "deck size" ? `${(s.deck.size.cx / 914_400).toFixed(2)} × ${(s.deck.size.cy / 914_400).toFixed(2)} in` : (Object.entries(coreProps(s.doc) ?? {}).find(([k]) => `deck ${k}` === key)?.[1] ?? null);
+
+/**
+ * The size of the slides, the sections with the slides in them, and what the file says of itself. `apart`: the slides
+ * that came, went or moved, by their places: which section they stand in is part of that.
+ */
+export function deckProperties(side: SideCtx, apart: ReadonlySet<number>): Properties {
   const { deck, doc } = side.s;
-  const name = (key: SlideModel["key"]): string => side.slideName.get(deck.slides.find((s) => s.key === key)?.part ?? ("" as PartName)) ?? "";
+  const name = (key: SlideModel["key"]): string[] => {
+    const at = deck.slides.findIndex((s) => s.key === key);
+    return at < 0 || apart.has(at) ? [] : [side.slideName.get(deck.slides[at]?.part ?? ("" as PartName)) ?? ""];
+  };
   const stated = new Map<string, string>([["size", `${deck.size.cx} ${deck.size.cy}`]]);
-  if (deck.sections.length > 0) stated.set("sections", deck.sections.map((s) => `${s.name}: ${s.slides.map(name).join(" ")}`).join("\n"));
+  // A section comes and goes with the slides in it, when none that both decks have is in it.
+  const sections = deck.sections.map((s) => ({ name: s.name, slides: s.slides.flatMap(name) })).filter((s) => s.slides.length > 0);
+  if (sections.length > 0) stated.set("sections", sections.map((s) => `${s.name}: ${s.slides.join(" ")}`).join("\n"));
   const props = coreProps(doc);
   for (const [k, v] of Object.entries(props ?? {})) if (v !== null) stated.set(k, v);
   return { stated, seen: new Map() };
