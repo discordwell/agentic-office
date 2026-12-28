@@ -156,12 +156,14 @@ class Flattener implements TableHost {
       if (k % STEP === 0) {
         const there = k >= same ? old.get(k) : undefined;
         if (was !== null && there !== undefined && this.isAt(there, j)) {
+          // An item of a list that became plain before the mark, or a plain paragraph an item, is one less or more before each later one.
+          const more = this.counted.size - there.counted;
           const now = movedOf(was, this.story, there);
           this.blocks.push(...movedBlocks(was, there, now));
           const at = new Map([...now].flatMap(([a, b]) => (isPara(a) && isPara(b) ? [[a.at, b.at]] : [])));
           for (const [p, item] of [...was.counted].slice(there.counted)) this.counted.set(at.get(p) ?? p, item);
           this.ordinal = was.total;
-          return this.flat([...marks, ...was.marks.slice(was.marks.indexOf(there))]);
+          return this.flat([...marks, ...was.marks.slice(was.marks.indexOf(there)).map((m) => ({ ...m, counted: m.counted + more }))]);
         }
         marks.push(this.mark(k, j));
       }
