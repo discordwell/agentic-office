@@ -9,7 +9,7 @@ import { canon } from "../deck-compare/canon.ts";
 import { chartPart } from "../deck-compare/chart.ts";
 import { heldSaid, shiftOf, type PieceDiff, type Sheet, type SheetDiff } from "../deck-compare/pieces.ts";
 import { BODY, PICTURE, SHAPE, type Bag } from "../deck-compare/stated.ts";
-import { looksOf, type BodyAt } from "../deck-compare/text.ts";
+import { looksOf, rowOf, type BodyAt } from "../deck-compare/text.ts";
 import type { PieceModel } from "../pml/index.ts";
 import type { Xfrm } from "../pml/model.ts";
 import { attr, descendants, isEl, MC, P } from "../pml/xml.ts";
@@ -519,7 +519,7 @@ class SheetMerge {
       const [b, t, n] = [at(this.base, d.a), at(this.theirs, d.b), at(this.now, to)];
       if (b !== null && t !== null && n !== null) {
         const acts = ownActs(this.m, d.body);
-        const whole = { ...d.body, pairs: d.body.pairs.map((k) => ({ ...k, looks: looksOf(this.m.rule, b, t, k.a, k.b, k.regions, true) })) };
+        const whole = { ...d.body, pairs: d.body.pairs.map((k) => ({ ...k, looks: looksOf(this.m.rule, rowOf(b, [k.a]), rowOf(t, [k.b]), k.regions, true) })) };
         const all: BodyActs = { ...acts, pair: (k, part) => (part === "format" ? format : this.m.act(d.body?.pairs.find((x) => x.a === k.a) ?? k, part)) };
         const order = mergeBody(this.m, restyled ? whole : d.body, own?.body ?? null, b, t, n, restyled ? all : acts, (k) => ({ slide: this.slide, unit: "paragraph", path: to.path, at: k }));
         if ([...order].some(([x, y]) => x !== y)) this.paragraphs.set(to.piece.fileId, order);
