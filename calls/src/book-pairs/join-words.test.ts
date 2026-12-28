@@ -1,0 +1,71 @@
+// The words that people typed, in a join: none goes without a word, none is made up of two, and one that somebody took out
+// is in no part of the file.
+import { expect, test } from "vitest";
+import { change, compare, join, read, type BookEdit, type BookJoined, type JoinOptions } from "../index.ts";
+import { book, partsOf } from "../testing/book.ts";
+
+const BY = { author: "Ann Teal", now: new Date("2027-03-02T09:00:00Z") };
+const saved = async (edits: readonly BookEdit[], file: Uint8Array): Promise<Uint8Array> => {
+  const r = await change(file, edits, BY);
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  return r.file;
+};
+const joined = async (base: Uint8Array, theirs: Uint8Array, now: Uint8Array, more: Partial<JoinOptions> = {}): Promise<BookJoined> => {
+  const r = await join({ base, theirs, now }, { author: "Ann Teal", ...more });
+  if (!r.ok || r.format !== "workbook") throw new Error(JSON.stringify(r));
+  return r;
+};
+const lines = async (file: Uint8Array): Promise<string[]> => {
+  const r = await read(file);
+  if (!r.ok || r.format !== "workbook") throw new Error(JSON.stringify(r));
+  return r.lines.map((l) => l.text);
+};
+
+const BASE = book([
+  { name: "Hires", rows: [["Boat", "Fee", "Note"], ["Gig 1", 24, "dry"], ["Gig 2", 27, "leaks"], ["Gig 3", 30, "new"]] },
+  { name: "Berths", rows: [["Berth", "Metres"], ["B1", 8]] },
+]);
+const ROW: BookEdit = { rows: [["Gig 9", 1, "Quill"]], after: "Hires!3:3" };
+
+test.each<[string, BookEdit, BookEdit, string]>([
+  ["a row", { remove: "Hires!3:3" }, { cell: "Hires!C3", value: "Quill" }, "3 | Gig 2 | 27 | Quill"],
+  ["the last row", { remove: "Hires!4:4" }, { cell: "Hires!C4", value: "Quill" }, "4 | Gig 3 | 30 | Quill"],
+  ["a row with a comment", { remove: "Hires!3:3" }, { cell: "Hires!C3", comment: "Quill" }, "  note on C3 by Ann Teal: Quill"],
+  ["the last column", { remove: "Hires!C:C" }, { cell: "Hires!C3", value: "Quill" }, "1 | Boat | Fee | Note"],
+  ["a column that a new row fills", { remove: "Hires!C:C" }, ROW, "4 | Gig 9 | 1 | Quill"],
+  ["a sheet", { remove: "Berths" }, { cell: "Berths!A2", value: "Quill" }, "A2: Quill"],
+  ["a sheet with a new row", { remove: "Berths" }, { rows: [["Quill", 4]], into: "Berths" }, "A3: Quill"],
+])("words typed into %s that the other side took out stand, whatever is preferred, and are a clash", async (_, out, own, line) => {
+  const [gone, typed] = [await saved([out], BASE), await saved([own], BASE)];
+  for (const prefer of ["now", "theirs"] as const)
+    for (const [theirs, now, stands] of [[gone, typed, "now"], [typed, gone, "theirs"]] as const) {
+      const r = await joined(BASE, theirs, now, { prefer });
+      expect(await lines(r.file)).toContain(line);
+      expect(r.clashes.map((c) => c.stands)).toEqual([stands]);
+    }
+});
+
+test("a line whose cells the other side only emptied goes with no clash", async () => {
+  const r = await joined(BASE, await saved([{ remove: "Hires!3:3" }], BASE), await saved([{ cell: "Hires!C3", value: null }], BASE));
+  expect([r.clashes, (await lines(r.file)).some((l) => l.includes("Gig 2"))]).toEqual([[], false]);
+});
+
+test("of two values for one thing one stands whole, and all three are told", async () => {
+  const all = (n: number): Promise<Uint8Array> =>
+    saved([{ cell: "Fees!C2", comment: `Fee of £${n}0` }], book([{ name: "Fees", rows: [["Mooring", "Side", "Fee", "In words"], ["Pier 4", "West", n, `£${n}0 a year`]], after: `<headerFooter><oddFooter>£${n}0 a year</oddFooter></headerFooter>` }], `<definedName name="Rate">${n}</definedName>`));
+  const [base, theirs, now] = [await all(600.4), await all(612.9), await all(634.4)];
+  for (const prefer of ["now", "theirs"] as const) {
+    const r = await joined(base, theirs, now, { prefer });
+    expect(r.clashes.map((c) => c.line)).toEqual(["Fees!C2", "Fees!D2", "note:Fees!C2", "names:Rate", "Fees"]);
+    const seen = await compare(prefer === "now" ? now : theirs, r.file);
+    expect(seen.ok ? seen.changes : seen).toEqual([]);
+  }
+});
+
+test("the words of what is taken out are in no part of the file, and a word used elsewhere stays", async () => {
+  const shared = await saved([{ addSheet: "Old" }, { cells: "Old!A1:B2", values: [["Quillfeather", "Gig 1"], ["Quillfeather", 3]] }], BASE);
+  const now = await saved([{ cell: "Hires!B3", value: 28 }], shared);
+  const r = await joined(shared, await saved([{ remove: "Old" }], shared), now);
+  expect([...partsOf(r.file)].filter(([, xml]) => xml.includes("Quillfeather")).map(([name]) => name)).toEqual([]);
+  expect(await lines(r.file)).toContain("2 | Gig 1 | 24 | dry");
+});

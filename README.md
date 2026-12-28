@@ -818,7 +818,8 @@ tell which one went, and says the last; `change` knows, and says so.
 What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
 last digit. `notes` tells what such a program did all over the file: `values_gone` or `values_new`, where one of the two
 files holds no formula's value, `worked_out_elsewise`, where results differ though nothing they read does, and `lost`,
-what it could not write and left out, as charts or comments.
+what it could not write and left out, as charts or comments. What no line of a workbook has words for, as another
+picture, a sheet's protection, groups of rows or a page break, is told by a note too, `no_word`, with its sheet.
 
 `join` puts what `theirs` did to `base` onto `now`, by rows and columns too. A script had written the hours of "Gig 4"
 meanwhile; its row went to the end of the sorted list, and the hours stand there:
@@ -833,12 +834,16 @@ both.differs.map((c) => c.now); // ["C6: 5", "E6: =C6*D6 → 105"]: what who has
 
 Rows that both sides wrote under one list both stand, and its sum has both. Formulas go with their rows. One that reads
 changes of both sides is worked out again; any other keeps the value that its side had. The same cell changed on both
-sides stands as `prefer` says, and `clashes` has its three texts. A change that the file cannot take, as one inside a
-PivotTable, is left out and told by a note, `not_brought`.
+sides stands as `prefer` says, and `clashes` has its three texts. What one side typed into a row, a column or a sheet
+that the other took out stands with it, whatever `prefer` says, and is a clash. A change that the file cannot take, as
+one inside a PivotTable, is left out and told by a note, `not_brought`. Before it answers, `join` counts the values in
+the cells: were one missing that nobody took out and that no clash tells, it would refuse with `words_lost`.
 
 Looks, widths, merged cells, filters, rules, comments, links, tables, names, charts and the sheets' own settings come over
 as cells do, each to where its cells are now. A look is brought by its properties, so a cell that one side made bold and
-the other yellow is both. Whatever `join` brought is taken back by joining the other way round, all of it or by `only`.
+the other yellow is both. A sheet that is new comes whole, with its pictures and its protection; on a sheet that was
+there, what no line has words for stays as `now` has it, and `no_word` says so. Whatever `join` brought is taken back by
+joining the other way round, all of it or by `only`.
 
 ##### Decks compared and joined
 

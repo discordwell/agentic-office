@@ -19,9 +19,11 @@ export interface LineAsk {
   readonly goneLast: readonly number[];
   /** The last base lines that `now` took out from under the others. */
   readonly goneLastNow: readonly number[];
-  /** Whether a side changed what stands on a base line. */
-  readonly touchedNow: (base: number) => boolean;
-  readonly touchedTheirs: (base: number) => boolean;
+  /** The last base lines that `now` took out and `theirs` typed on. */
+  readonly backNow: readonly number[];
+  /** Whether a side typed something on a base line. */
+  readonly typedNow: (base: number) => boolean;
+  readonly typedTheirs: (base: number) => boolean;
   /** Whether a line new in `theirs` holds what one new in `now` does. */
   readonly alike: (theirs: number, now: number) => boolean;
   /** What a line of each side holds, to know it by wherever it stands; "" for one that holds too little. */
@@ -31,7 +33,7 @@ export interface LineAsk {
 }
 
 export type LineClash =
-  /** One side took the line out and the other changed it. */
+  /** One side took the line out and the other typed on it: it stands. */
   | { readonly kind: "gone"; readonly base: number; readonly by: "theirs" | "now" }
   /** Both put the same lines in another order. */
   | { readonly kind: "order"; readonly run: Reordered };
@@ -77,7 +79,7 @@ const isStill = (a: LineAsk): boolean => a.theirs.same && (a.now.same || a.their
 export function mergeLines(a: LineAsk): MergedLines {
   // One of them goes as a line where `now` has others under it, and else as cells that are emptied.
   const goneLast = a.goneLast.filter((base) => (a.now.to(base) ?? a.nowEnd) < a.nowEnd && a.wantsGone(base));
-  if (isStill(a) && a.now.same && a.theirsEnd <= a.nowEnd && goneLast.length === 0 && (a.goneLastNow.length === 0 || a.theirsEnd <= Math.min(...a.goneLastNow))) {
+  if (isStill(a) && a.now.same && a.theirsEnd <= a.nowEnd && goneLast.length + a.backNow.length === 0 && (a.goneLastNow.length === 0 || a.theirsEnd <= Math.min(...a.goneLastNow))) {
     // The most met case by far: no line went anywhere on either side; one typed under both lists is told apart below.
     const news: number[] = [];
     for (let n = 1; n <= a.theirsEnd; n++) if (a.wantsNew(n)) news.push(n);
@@ -100,9 +102,9 @@ export function mergeLines(a: LineAsk): MergedLines {
   for (const base of [...gone, ...goneLast]) {
     const node = byBase.get(base);
     if (node === undefined || !a.wantsGone(base)) continue;
-    if (a.touchedNow(base)) {
+    if (a.typedNow(base)) {
       clashes.push({ kind: "gone", base, by: "theirs" });
-      if (a.prefer === "now") continue;
+      continue;
     }
     drop(node);
     byBase.delete(base);
@@ -110,7 +112,14 @@ export function mergeLines(a: LineAsk): MergedLines {
   // The blank places of rows that `now` took out close up where `theirs` wrote more under them.
   for (const base of a.goneLastNow) {
     const node = byBase.get(base);
-    if (node === undefined || a.touchedTheirs(base) || (a.theirs.to(base) ?? a.theirsEnd) >= a.theirsEnd) continue;
+    if (node === undefined || a.typedTheirs(base) || (a.theirs.to(base) ?? a.theirsEnd) >= a.theirsEnd) continue;
+    drop(node);
+    byBase.delete(base);
+  }
+  // One that `theirs` typed on comes back whole.
+  for (const base of a.backNow) {
+    const node = byBase.get(base);
+    if (node === undefined) continue;
     drop(node);
     byBase.delete(base);
   }
@@ -193,9 +202,8 @@ function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh:
     // Two rows written on the same blank one: that of `now` stands there, and the other goes under it.
     if (node !== undefined) at = node;
     if (base !== null && node === undefined) {
-      if (!a.touchedTheirs(base)) continue;
+      if (!a.typedTheirs(base)) continue;
       clashes.push({ kind: "gone", base, by: "now" });
-      if (a.prefer === "now") continue;
     } else if (!isNew) continue;
     // A blank line is the room for the one that `now` put in at the same place, or the same one.
     const beside = node === undefined ? at.after : null;

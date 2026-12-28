@@ -115,6 +115,6 @@ describe("blocks and sheets in a join of workbooks", () => {
   it("tells of a sheet that one side took out and the other changed", async () => {
     const due: Rows = [["Due", 1]];
     const r = await joined(book({ S: due, Rates: [["Rate", 5]] }), book({ S: due, Rates: [["Rate", 6]] }), book({ S: due }));
-    expect(r.clashes.map((c) => [c.sheet, c.now, c.stands])).toEqual([["Rates", null, "now"]]);
+    expect(r.clashes.map((c) => [c.sheet, c.now, c.stands])).toEqual([["Rates", null, "theirs"]]);
   });
 });
