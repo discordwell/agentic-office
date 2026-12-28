@@ -2,6 +2,7 @@
 // link holds no link, as wrap.ts refuses one around a link already there. A new or unwrapped control's token is
 // declared from its words as the batch found them, so no note, fill or other such control may change those words.
 import type { RefusalReason } from "@agentic-office/contracts";
+import type { PartName } from "@agentic-office/types";
 import { filledAt } from "./fill.ts";
 import type { ConstructPlan } from "./resolve.ts";
 import type { WrapPlan } from "./wrap.ts";
@@ -41,8 +42,24 @@ function clashes(a: WrapPlan, b: ConstructPlan): boolean {
   });
 }
 
+/** Two writes of one chart, or of two that read one workbook: each is made whole from what the file has. */
+function sameChart(plans: readonly ConstructPlan[]): RefusalReason | null {
+  const parts = new Map<PartName, number>();
+  for (const p of plans) {
+    if (p.k !== "chart") continue;
+    for (const part of [p.part, ...(p.book === null ? [] : [p.book])]) {
+      const first = parts.get(part);
+      if (first !== undefined) return { code: "batch_overlap", first, second: p.index, anchor: p.target.anchor };
+      parts.set(part, p.index);
+    }
+  }
+  return null;
+}
+
 /** The first two construct writes that clash in one block, as batch_overlap: each goes in its own call. */
 export function constructClash(plans: readonly ConstructPlan[]): RefusalReason | null {
+  const charts = sameChart(plans);
+  if (charts !== null) return charts;
   for (const a of plans) {
     if (a.k !== "wrap") continue;
     const b = plans.find((x) => x !== a && clashes(a, x));

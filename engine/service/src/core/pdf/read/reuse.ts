@@ -9,13 +9,15 @@ import { sameValue, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import type { PageRead } from "./page-read.ts";
 import type { PageNode } from "./pages.ts";
 
-/** Each file's page reads, held while the file is. */
-const kept = new WeakMap<ObjectDoc, readonly PageRead[]>();
+/** Each file's page reads, held while the file is; none for a page that no read of it asked for. */
+const kept = new WeakMap<ObjectDoc, readonly (PageRead | undefined)[]>();
 
-export function keepReads(doc: ObjectDoc, reads: readonly PageRead[]): void {
-  kept.set(doc, reads);
+/** Keeps the reads of a file, those of pages that were left out beside what is kept of them. */
+export function keepReads(doc: ObjectDoc, reads: readonly PageRead[], left: (page: number) => boolean = () => false): void {
+  const had = kept.get(doc);
+  kept.set(doc, reads.map((r, i) => (left(i) ? had?.[i] : r)));
 }
-export const keptReads = (doc: ObjectDoc): readonly PageRead[] | undefined => kept.get(doc);
+export const keptReads = (doc: ObjectDoc): readonly (PageRead | undefined)[] | undefined => kept.get(doc);
 
 /** How many revisions two files share from their start: the same bytes through the end of each. */
 function sharedRevisions(a: ObjectDoc, b: ObjectDoc): number {

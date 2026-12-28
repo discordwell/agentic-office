@@ -18,6 +18,7 @@ import { namesAxisSplices } from "./time-axis.ts";
 import {
   colourPlan,
   newLook,
+  perPoint,
   recoloured,
   type NewLook,
   type Prefixes,
@@ -35,6 +36,8 @@ export interface SeriesOut {
   /** A kept series' points stay as the part has them, with what no number says of one; `values` counts them. */
   readonly stays?: true;
   readonly valuesRef: string | null;
+  /** A scatter's x values, where the series has its own and they are others now. */
+  readonly x?: { readonly ref: string | null; readonly points: readonly (number | null)[] } | undefined;
   /** The format its own values are drawn in; absent: the one it has, a new one the chart's. */
   readonly format?: string | undefined;
 }
@@ -49,6 +52,14 @@ export interface DataOut {
   /** The number format its value labels take; undefined: the one they have. */
   readonly labelFormat: string | undefined;
 }
+
+/** What a series' categories and values stand in. */
+interface Tags {
+  readonly cat: "cat" | "xVal";
+  readonly val: "val" | "yVal";
+}
+const OVER: Tags = { cat: "cat", val: "val" };
+const AT_X: Tags = { cat: "xVal", val: "yVal" };
 
 const prefixOfEl = (t: XmlTokens, el: number): string => {
   const name = tagName(t, el);
@@ -84,20 +95,23 @@ function numData(
 
 const numbered = (cs: NonNullable<DataOut["categories"]>): cs is readonly number[] => typeof cs[0] === "number";
 
-function catData(p: string, read: ChartRead, { categories, categoriesRef }: DataOut): string | null {
-  if (categories === null) return null;
-  const inner = numbered(categories)
-    ? numData(p, categoriesRef, read.series[0]?.categories.formatCode ?? "General", categories)
-    : strData(p, categoriesRef, categories);
-  return `<${p}cat>${inner}</${p}cat>`;
+function catData(p: string, read: ChartRead, { categories, categoriesRef }: DataOut, s: SeriesOut, { cat }: Tags): string | null {
+  const own = s.x === undefined ? null : numData(p, s.x.ref, read.series[s.from ?? 0]?.categories.formatCode ?? "General", s.x.points);
+  if (own === null && categories === null) return null;
+  const inner =
+    own ??
+    (categories === null || !numbered(categories)
+      ? strData(p, categoriesRef, categories ?? [])
+      : numData(p, categoriesRef, read.series[0]?.categories.formatCode ?? "General", categories));
+  return `<${p}${cat}>${inner}</${p}${cat}>`;
 }
 
-function parts(p: string, read: ChartRead, out: DataOut, s: SeriesOut, fc: string) {
+function parts(p: string, read: ChartRead, out: DataOut, s: SeriesOut, fc: string, tags: Tags) {
   const name = s.name === null ? null : s.nameRef === null ? `<${p}v>${x(s.name)}</${p}v>` : strData(p, s.nameRef, [s.name]);
   return {
     tx: name === null ? null : `<${p}tx>${name}</${p}tx>`,
-    cat: catData(p, read, out),
-    val: s.stays === true ? null : `<${p}val>${numData(p, s.valuesRef, fc, s.values)}</${p}val>`,
+    cat: catData(p, read, out, s, tags),
+    val: s.stays === true ? null : `<${p}${tags.val}>${numData(p, s.valuesRef, fc, s.values)}</${p}${tags.val}>`,
   };
 }
 
@@ -114,12 +128,14 @@ const BEFORE: Readonly<Record<string, readonly string[]>> = {
     "trendline",
     "errBars",
     "cat",
+    "xVal",
     "val",
+    "yVal",
     "smooth",
     "shape",
     "extLst",
   ],
-  cat: ["val", "smooth", "shape", "extLst"],
+  cat: ["val", "yVal", "smooth", "shape", "extLst"],
 };
 
 /** The text of an element set, where it is another. */
@@ -135,20 +151,20 @@ const valued = (t: XmlTokens, el: number | undefined, name: string, text: string
     .map((a) => ({ from: a.valueStart, to: a.valueEnd, text: escapeAttribute(text, '"') }));
 
 /** The cells a series' name or its values are read from, where they are others now. */
-function cellsAt(t: XmlTokens, el: number, local: "tx" | "val", ref: string | null): XmlSplice[] {
+function cellsAt(t: XmlTokens, el: number, local: "tx" | Tags["val"], ref: string | null): XmlSplice[] {
   const of = kid(t, el, local, CHART);
   const from = of === undefined ? undefined : childElements(t, of)[0];
   return from === undefined ? [] : worded(t, kid(t, from, "f", CHART), ref);
 }
 
 /** What is written of a series whose points stay: the cells they are read from, their format, and how many there are. */
-function stayed(t: XmlTokens, el: number, s: SeriesOut, fc: string, formatted: boolean): XmlSplice[] {
-  const val = kid(t, el, "val", CHART);
+function stayed(t: XmlTokens, el: number, s: SeriesOut, fc: string, formatted: boolean, tag: Tags["val"]): XmlSplice[] {
+  const val = kid(t, el, tag, CHART);
   const holder = val === undefined ? undefined : childElements(t, val)[0];
   const cache = holder === undefined ? undefined : (kid(t, holder, "numCache", CHART) ?? holder);
   const points = cache === undefined ? [] : kids(t, cache, "pt", CHART);
   return [
-    ...cellsAt(t, el, "val", s.valuesRef),
+    ...cellsAt(t, el, tag, s.valuesRef),
     ...(cache === undefined || !formatted ? [] : worded(t, kid(t, cache, "formatCode", CHART), fc)),
     ...(formatted ? points.flatMap((k) => valued(t, k, "formatCode", fc)) : []),
     ...(cache === undefined || s.values.length === 0 ? [] : valued(t, kid(t, cache, "ptCount", CHART), "val", String(s.values.length))),
@@ -161,12 +177,13 @@ function rewriteKept(
   p: string,
   part: ReturnType<typeof parts>,
   order: number,
-  { s, fc, formatted }: { readonly s: SeriesOut; readonly fc: string; readonly formatted: boolean },
+  { s, fc, formatted, tags }: { readonly s: SeriesOut; readonly fc: string; readonly formatted: boolean; readonly tags: Tags },
 ): XmlSplice[] {
   const kids = childElements(t, el);
   const out: XmlSplice[] = [];
   const put = (local: "tx" | "cat" | "val", text: string): void => {
-    const had = kids.find((k) => localName(tagName(t, k)) === local);
+    const tag = local === "tx" ? local : tags[local];
+    const had = kids.find((k) => localName(tagName(t, k)) === tag);
     if (had !== undefined) {
       out.push({ ...elementRange(t, had), text });
       return;
@@ -178,7 +195,7 @@ function rewriteKept(
   if (part.tx === null) out.push(...cellsAt(t, el, "tx", s.nameRef));
   else put("tx", part.tx);
   if (part.cat !== null) put("cat", part.cat);
-  if (part.val === null) out.push(...stayed(t, el, s, fc, formatted));
+  if (part.val === null) out.push(...stayed(t, el, s, fc, formatted, tags.val));
   else put("val", part.val);
   const o = kid(t, el, "order", CHART);
   if (o !== undefined) out.push({ ...elementRange(t, o), text: `<${p}order val="${order}"/>` });
@@ -215,13 +232,14 @@ function raw(t: XmlTokens, el: number | undefined): string {
 }
 
 const DROPPED = new Set(["dPt", "trendline", "errBars", "extLst"]);
-const OWN = new Set(["idx", "order", "tx", "spPr", "cat", "val"]);
+const OWN = new Set(["idx", "order", "tx", "spPr", "cat", "val", "xVal", "yVal"]);
 
 /**
  * A new series cut from the template's text in the schema's order: index, order, name, look, the template's other
  * settings that come before its data (a bar's invertIfNegative, a line's marker), the data, then those after (smooth).
  * Categories that stay as they are it takes from the template, on as many levels as they have.
- * Where every series of the chart writes its values, it does too, with no point's own label among them.
+ * Where every series of the chart writes its values, it does too, with no point's own label among them. A ring of a
+ * doughnut draws each point as the others do.
  */
 function newSeries(
   t: XmlTokens,
@@ -231,16 +249,19 @@ function newSeries(
   x: Prefixes & {
     readonly labelled: boolean;
     readonly labelFormat: string | undefined;
+    /** A colour for each point, and not for the series. */
+    readonly points: boolean;
+    readonly tags: Tags;
   },
 ): string {
   const { p } = x;
   const tpl = n.tpl;
   const recolour = recoloured(t, n);
   const kids = childElements(t, tpl);
-  const val = kids.findIndex((k) => localName(tagName(t, k)) === "val");
+  const val = kids.findIndex((k) => localName(tagName(t, k)) === x.tags.val);
   const keep = (k: number): boolean => {
     const local = localName(tagName(t, k));
-    return !DROPPED.has(local) && !OWN.has(local) && (local !== "dLbls" || x.labelled);
+    return (!DROPPED.has(local) || (local === "dPt" && x.points)) && !OWN.has(local) && (local !== "dLbls" || x.labelled);
   };
   const text = (k: number): string => {
     if (localName(tagName(t, k)) === "dLbls") return recolour(labelsAlike(t, tpl, k, x.labelFormat));
@@ -253,7 +274,7 @@ function newSeries(
     part.tx ?? "",
     newLook(t, n, x),
     ...before,
-    part.cat ?? raw(t, kid(t, tpl, "cat", CHART)),
+    part.cat ?? raw(t, kid(t, tpl, x.tags.cat, CHART)),
     part.val ?? "",
     ...after,
     `</${p}ser>`,
@@ -276,7 +297,10 @@ export function dataSplices(
   const plot = read.plots[0];
   if (plot === undefined || (read.plots.length > 1 && placesOf(t, read) === null)) return "it combines chart types";
   const a = boundPrefix(t, A);
+  const tags = plot.local === "scatterChart" ? AT_X : OVER;
   const x = {
+    tags,
+    points: perPoint(t, plot.el, out.series.length),
     p: prefixOfEl(t, t.root),
     a: a ?? "a:",
     bound: a !== null,
@@ -295,10 +319,10 @@ export function dataSplices(
   const fresh: { readonly text: string; readonly tpl: number }[] = [];
   out.series.forEach((s, order) => {
     const code = s.format ?? read.series[s.from ?? -1]?.values.formatCode ?? fc;
-    const part = parts(x.p, read, out, s, code);
+    const part = parts(x.p, read, out, s, code, tags);
     const el = s.from === null ? undefined : read.series[s.from]?.el;
     const n = el === undefined ? looks.shift() : undefined;
-    if (el !== undefined) splices.push(...rewriteKept(t, el, x.p, part, order, { s, fc: code, formatted: out.labelFormat !== undefined }));
+    if (el !== undefined) splices.push(...rewriteKept(t, el, x.p, part, order, { s, fc: code, formatted: out.labelFormat !== undefined, tags }));
     if (el !== undefined) now.push(el);
     if (n === undefined) return;
     // The labels it copies may be fixed in a format its neighbour has of its own.

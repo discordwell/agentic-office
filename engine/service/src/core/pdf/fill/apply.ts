@@ -11,6 +11,7 @@ import { LEAST_SIZE, MOST_LINES } from "../notes/printed.ts";
 import { ROOM_LINES } from "../notes/printed-room.ts";
 import type { Unplaced } from "../notes/printed-plan.ts";
 import { NOTHING_BESIDE } from "../laid/build.ts";
+import { colours } from "../laid/change.ts";
 import { buildNotes, type NotesBuilt, type NoteStep } from "../notes/write.ts";
 import { buildUpdate, type Built, type MoreChanges } from "./build.ts";
 import { fieldValue, storedOf } from "./expect.ts";
@@ -219,6 +220,15 @@ function foreignEdit(cx: FillContext, sent: readonly NoteStep[]): FillRefused | 
   return null;
 }
 
+/** A mark given another colour whose look is a drawing that does not have its colour, as a picture is: refused. */
+function uncoloured(cx: FillContext, sent: readonly NoteStep[]): FillRefused | null {
+  for (const [i, { note }] of sent.entries()) {
+    const n = note.op === "relay" && note.colour !== undefined ? cx.base.model.notes.find((x) => x.anchor === note.note) : undefined;
+    if (n !== undefined && !colours(cx.base.doc, n)) return refused({ code: "unsupported_in_v1", capability: "mark_colour", anchor: n.anchor }, i);
+  }
+  return null;
+}
+
 /** A printed note whose text does not fit inside the place it is written in: refused with how much fits. */
 function overflowing(cx: FillContext, sent: readonly NoteStep[]): FillRefused | null {
   for (const [i, s] of sent.entries()) {
@@ -301,7 +311,7 @@ export function fillPdf(
           answered = r.answered;
           return { changes: r.changes, notes: r.effect };
         };
-  const forbidden = foreignEdit(cx, notes.sent) ?? overflowing(cx, notes.sent);
+  const forbidden = foreignEdit(cx, notes.sent) ?? overflowing(cx, notes.sent) ?? uncoloured(cx, notes.sent);
   // Each value starts from what the form sets its box, not what an earlier save stored to fit another (form-own.ts).
   const written = new Set([...live, ...batch].map((s) => s.fill.field));
   const sized: FillContext = {

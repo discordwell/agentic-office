@@ -270,6 +270,13 @@ export function reasonOf(code: RefusalCode, rnd: Rnd): RefusalReason {
         anchor: a,
       })),
     }),
+    contents_refused: () => ({
+      code: "contents_refused",
+      anchor: a,
+      why: pick(rnd, ["place", "no_heading", "no_caption", "listed"] as const),
+      list: pick(rnd, [null, a]),
+      labels: Array.from({ length: int(rnd, 3) }, () => text(rnd, 8)),
+    }),
     name_taken: () => ({ code: "name_taken", name: `${text(rnd, 12)}.docx`, made: rnd() < 0.5 }),
     format_not_served: () => ({
       code: "format_not_served",

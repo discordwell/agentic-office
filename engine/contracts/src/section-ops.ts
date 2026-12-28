@@ -36,11 +36,12 @@ export const SetSectionSchema: Schema<SetSection> = z.strictObject({
       .array(
         z.strictObject({
           which: z.enum(["header", "footer"]),
-          pages: z.enum(["every", "first"]),
+          pages: z.enum(["every", "first", "even"]),
+          copy: opt(z.literal(true)),
         }),
       )
       .min(1)
-      .max(4),
+      .max(6),
   ),
   keepWidths: opt(z.array(AnchorIdSchema).min(1)),
 });

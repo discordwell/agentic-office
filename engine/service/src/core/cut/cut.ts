@@ -8,15 +8,16 @@ import { PartPlan } from "../deck-write/parts.ts";
 import { boundData } from "../join/links.ts";
 import { namedXml } from "../join/parts.ts";
 import { first, placed, Source, type Item } from "../join/source.ts";
+import { asDocument } from "../join/stays.ts";
 import { packagePart, partKey, relationshipsOf, savePackage, type Relationship } from "../opc/index.ts";
 import { viewOf, type StoryView } from "../projection/index.ts";
 import { PPR_ORDER } from "../revisions/write/para.ts";
 import { styleParaProps, type StyleSheet } from "../styles/index.ts";
 import { attr, child, children, namedPart, relTypeIs, wVal, type Named, type Story } from "../wml/index.ts";
-import { elementRange, type XmlSplice } from "../xml/index.ts";
-import { CutLists, type CutItem } from "./lists.ts";
+import { attributesOf, elementRange, localName, spliceXml, type XmlSplice } from "../xml/index.ts";
+import { CutLists, type CutItem, type MoreList } from "./lists.ts";
 import { numberingText } from "./numbering.ts";
-import { fontsNamed, Reached, without } from "./reached.ts";
+import { fontsNamed, goneSplices, Reached, without } from "./reached.ts";
 import { CutSections } from "./sections.ts";
 import { CutStory, type PlacedUnit } from "./story.ts";
 import { bodyOf, elementsOf, noteRound, paragraphsBefore, Units, type Unit } from "./units.ts";
@@ -36,8 +37,10 @@ export type CutOutcome =
       readonly ok: true;
       readonly bytes: Uint8Array;
       readonly places: readonly CutPlace[];
-      /** The lists the cut has beside those of the file, each by the file's list that its items are of. */
-      readonly lists: readonly { readonly numId: number; readonly from: number }[];
+      /** The lists the cut has beside those of the file. */
+      readonly lists: readonly MoreList[];
+      /** The section of the file, from 0, that each of the cut's is; null for one of the cut's own. */
+      readonly sections: readonly (number | null)[];
       /** Notes stand between two that the cut has in one section, so the second has another number there. */
       readonly notesApart: boolean;
     }
@@ -68,11 +71,14 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
   const texts = new Map<PartName, string>();
   const places: CutPlace[] = [];
   const lists = new CutLists(wdoc.numbering, wdoc.sheet);
-  const sourceOf = (story: Story, elements: readonly number[]): Source => {
-    const source = new Source(story.named);
+  const listed = (story: Story, elements: readonly number[]): XmlSplice[] => {
     const items = itemsIn(blocksOf(story.scope), story.named, elements);
     const moved = lists.story(items);
-    for (const x of items) source.add(moved.has(x.el) ? inList(story.named, x, moved.get(x.el) ?? 0, wdoc.sheet) : []);
+    return items.flatMap((x) => (moved.has(x.el) ? inList(story.named, x, moved.get(x.el) ?? 0, wdoc.sheet) : []));
+  };
+  const sourceOf = (story: Story, elements: readonly number[]): Source => {
+    const source = new Source(story.named);
+    source.add(listed(story, elements));
     return source;
   };
   const written = (story: Story, root: number, text: string, some: readonly PlacedUnit[]): void => {
@@ -84,54 +90,57 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
 
   const source = sourceOf(body, elementsOf(inBody));
   const settings = namedPart(doc, rels.find((r) => relTypeIs(r.type, "settings"))?.part ?? null);
-  const inside = { n: body.named, body: bodyOf(body.named), elements: elementsOf(inBody), rels, settings, numbers: wdoc.noteNumbers };
-  const sections = new CutSections({ ...inside, heads: new Set(heads.map((h) => partKey(h.story.part))) }, source);
+  const asBody = { n: body.named, body: bodyOf(body.named), elements: elementsOf(inBody), rels, settings };
+  const sections = new CutSections({ ...asBody, heads: new Set(heads.map((h) => partKey(h.story.part))) }, source);
   const own = new CutStory(body.named, bodyOf(body.named), source, inBody);
   const last = sections.write(own);
   written(body, bodyOf(body.named), `${own.text()}${last}`, own.placed);
-  for (const { story, units } of heads) {
+  // What a later section shows in the place of a header asked for comes whole.
+  const beside = wdoc.stories.flatMap((story) => {
+    if (!sections.shown.has(partKey(story.part)) || heads.some((h) => h.story === story)) return [];
+    const [units, blocks] = [new Units(story.named, blocksOf(story.scope) as StoryView), story.blocks];
+    for (const b of blocks) units.take(b.at);
+    return [{ story, units: units.all() }];
+  });
+  for (const { story, units } of [...heads, ...beside]) {
     const head = new CutStory(story.named, story.named.t.root, sourceOf(story, elementsOf(units)), units);
     head.blocks(story.named.t.root);
     written(story, story.named.t.root, head.text(), head.placed);
   }
 
   // The notes and the comments the lines have, each part as it is without the others.
-  const made: Named[] = [...texts.values()].map(namedXml);
-  const comment = new Set<string>();
-  for (const n of made)
-    n.name.forEach((name, i) => {
-      const kind = name === NOTES.fn ? named.fn : name === NOTES.en ? named.en : name.startsWith("w:comment") ? comment : null;
-      kind?.add(attr(n, i, "w", "id") ?? "");
-    });
-  // A thread comes whole.
-  for (let had = -1; had !== comment.size;) {
-    had = comment.size;
-    for (const { id, replyTo } of wdoc.comments.values()) if (replyTo !== null && (comment.has(replyTo) || comment.has(id))) comment.add(replyTo).add(id);
-  }
-  const partly = (part: PartName, n: Named, keep: (c: number) => boolean): void => {
-    const text = without(n, keep);
-    texts.set(part, text);
-    made.push(namedXml(text));
+  const made = new Map([...texts].map(([name, text]) => [name, namedXml(text)] as const));
+  const partly = (name: PartName, n: Named, keep: (c: number) => boolean, more: readonly XmlSplice[] = []): void => {
+    const text = spliceXml(n.t.source, [...goneSplices(n, (c) => !keep(c)), ...more]);
+    texts.set(name, text);
+    made.set(name, namedXml(text));
   };
   for (const scope of ["fn", "en"] as const) {
+    for (const n of made.values()) n.name.forEach((name, i) => (name === NOTES[scope] ? named[scope].add(attr(n, i, "w", "id") ?? "") : undefined));
     const notes = stories.get(scope);
     if (notes === undefined) continue;
     const { named: n } = notes;
     const has = (c: number): boolean => named[scope].has(attr(n, c, "w", "id") ?? "");
     const kept = children(n, n.t.root).filter((c) => has(c) || (attr(n, c, "w", "type") ?? "normal") !== "normal");
-    partly(notes.part, n, (c) => kept.includes(c));
+    partly(notes.part, n, (c) => kept.includes(c), listed(notes, kept));
     places.push(...keptPlaces(n, kept, has).map((p) => ({ ...p, scope, part: notes.part })));
+  }
+  const comment = new Set<string>();
+  for (const n of made.values()) n.name.forEach((name, i) => (name.startsWith("w:comment") ? comment.add(attr(n, i, "w", "id") ?? "") : undefined));
+  // A thread comes whole.
+  for (let had = -1; had !== comment.size;) {
+    had = comment.size;
+    for (const { id, replyTo } of wdoc.comments.values()) if (replyTo !== null && (comment.has(replyTo) || comment.has(id))) comment.add(replyTo).add(id);
   }
   const comments = stories.get("cmt");
   if (comments !== undefined && comment.size > 0) {
-    const { named: n } = comments;
-    partly(comments.part, n, (c) => comment.has(attr(n, c, "w", "id") ?? ""));
-    const paras = new Set([...wdoc.comments.values()].flatMap((c) => (comment.has(c.id) ? [c.paraId] : [])));
-    const durable = new Set([...wdoc.comments.values()].flatMap((c) => (comment.has(c.id) && c.durableId !== null ? [c.durableId.toUpperCase()] : [])));
+    partly(comments.part, comments.named, (c) => comment.has(attr(comments.named, c, "w", "id") ?? ""));
+    const some = [...wdoc.comments.values()].filter((c) => comment.has(c.id));
+    const [paras, durable] = [new Set(some.map((c) => c.paraId)), new Set(some.flatMap((c) => c.durableId?.toUpperCase() ?? []))];
     for (const r of rels) {
       const x = COMMENTS.slice(1).some((kind) => relTypeIs(r.type, kind)) ? namedPart(doc, r.part) : null;
       if (x === null || r.part === null) continue;
-      const about = (c: number, local: string, some: ReadonlySet<string>): boolean => some.has((attr(x, c, x.name[c]?.split(":")[0] ?? "", local) ?? "").toUpperCase());
+      const about = (c: number, local: string, ids: ReadonlySet<string>): boolean => ids.has((attr(x, c, x.name[c]?.split(":")[0] ?? "", local) ?? "").toUpperCase());
       texts.set(r.part, without(x, (c) => (relTypeIs(r.type, "commentsExtensible") ? about(c, "durableId", durable) : about(c, "paraId", paras))));
     }
   }
@@ -144,7 +153,9 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
   };
   const [sheet, numbering, fonts, theme] = [part("styles"), part("numbering"), part("fontTable"), part("theme")];
   const reached = new Reached(sheet?.n ?? null, numbering?.n ?? null, wdoc.numbering);
-  for (const n of made) reached.from({ n, elements: [n.t.root] });
+  for (const n of made.values()) reached.from({ n, elements: [n.t.root] });
+  // The styles that the settings give what names none.
+  for (const name of ["w:defaultTableStyle", "w:clickAndTypeStyle"]) if (settings !== null) reached.style(wVal(settings, child(settings, settings.t.root, name)) ?? "");
   if (sheet !== null) texts.set(sheet.name, reached.sheetText() ?? "");
   if (numbering !== null) texts.set(numbering.name, numberingText(numbering.n, lists, reached));
   if (fonts !== null) {
@@ -153,13 +164,15 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
   }
 
   // Only what the small file names, or is served by, stays related; what nothing leads to any more goes.
-  const bound = boundData(doc, made);
+  const bound = boundData(doc, [...made.values()]);
   const serves = (r: Relationship): boolean =>
     SERVE.some((kind) => relTypeIs(r.type, kind)) ||
     (comment.size > 0 && COMMENTS.some((kind) => relTypeIs(r.type, kind))) ||
     (r.part !== null && bound.includes(r.part));
   for (const [name, text] of texts) {
-    const names = (id: string): boolean => text.includes(`"${id}"`) || text.includes(`'${id}'`);
+    const n = made.get(name);
+    const own = n === undefined ? null : relationsIn(n);
+    const names = (id: string): boolean => own?.has(id) ?? (text.includes(`"${id}"`) || text.includes(`'${id}'`));
     for (const r of relationshipsOf(doc, name)) if (!names(r.id) && !(name === main && serves(r))) plan.unrelate(name, r.id);
   }
   for (const r of relationshipsOf(doc, null)) {
@@ -168,9 +181,10 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
     if (n !== null && r.part !== null && n.name.some((x) => TITLES.test(x))) texts.set(r.part, without(n, (c) => !TITLES.test(n.name[c] ?? "")));
   }
   for (const [name, text] of texts) if (packagePart(doc, name) !== undefined) plan.reshape(name, () => text);
-  const built = plan.build(true);
+  const reduced = plan.build(true);
+  const built = reduced.ok ? asDocument(reduced.doc) : reduced;
   if (!built.ok) return built;
-  return { ok: true, bytes: savePackage(built.doc), places, lists: lists.more.map(({ numId, from }) => ({ numId, from })), notesApart: sections.gap };
+  return { ok: true, bytes: savePackage(built.doc), places, lists: lists.more, sections: sections.written, notesApart: sections.gap };
 }
 
 /** The units of the lines asked for: those of the body, those of each header and footer, and the ids of the notes asked for. */
@@ -214,6 +228,21 @@ function unitsOf(
   return { inBody: all.get("body")?.all() ?? [], heads, notes };
 }
 
+/** The ids of the relationships that a part's markup names. */
+function relationsIn(n: Named): ReadonlySet<string> {
+  const out = new Set<string>();
+  n.name.forEach((name, i) => {
+    if (name === "") return;
+    for (const a of attributesOf(n.t, i)) {
+      const colon = a.name.indexOf(":");
+      if (colon >= 0 && n.scope[i]?.get(a.name.slice(0, colon)) === "r") out.add(a.raw);
+      // A diagram's data names its drawing by the id that the part which shows the diagram has for it.
+      if (localName(a.name) === "relId") out.add(a.raw);
+    }
+  });
+  return out;
+}
+
 /** The paragraphs of a story that lists number, among those of `elements`. */
 function itemsIn(view: StoryView | undefined, n: Named, elements: readonly number[]): CutItem[] {
   let k = 0;
@@ -251,7 +280,7 @@ function keptPlaces(n: Named, kept: readonly number[], has: (c: number) => boole
   let cutAt = 0;
   return kept.flatMap((el) => {
     const [at, end] = [before[el] ?? 0, before[(n.t.pair[el] ?? el) + 1] ?? 0];
-    const one = { el, at, count: end - at, cutAt };
+    const one = { elements: [el], at, count: end - at, cutAt };
     cutAt += end - at;
     return has(el) ? [one] : [];
   });

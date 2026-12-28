@@ -148,6 +148,7 @@ export async function readPage(
   engine: EngineDoc,
   node: PageNode,
   index: number,
+  plain = false,
 ): Promise<Page | null> {
   const page = model.pages[index];
   if (page === undefined) return null;
@@ -159,7 +160,7 @@ export async function readPage(
     page,
     chars,
     glyphs,
-    blocks: printedBlocks(model, index, chars),
+    blocks: printedBlocks(model, index, chars, plain),
     lines: lineBoxes(page, chars, glyphs),
     objects: await engine.objects(index),
     links: annotsOf(doc, node, (kind) => kind === "Link"),

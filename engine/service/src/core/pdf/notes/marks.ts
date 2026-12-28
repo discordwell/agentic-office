@@ -11,6 +11,7 @@ import type {
   TurnStamp,
 } from "@agentic-office/types";
 import type { FieldModel, PdfEffect } from "@agentic-office/contracts";
+import { popupsOf } from "./page-annots.ts";
 import { union } from "../answer/read.ts";
 import type { FieldsDrawn } from "../fill/build.ts";
 import { dictOf, refOf, type ObjectDoc } from "../objects/index.ts";
@@ -555,8 +556,7 @@ export function changedOrRemoved(
     if (s.note.op === "edit_note") edits.set(n.ref, s);
     else {
       removed.add(n.ref);
-      const popup = refOf(dictOf(doc.get(n.ref))?.get("Popup"));
-      if (popup !== null) removed.add(popup);
+      for (const popup of popupsOf(doc, model.pages.find((p) => p.key === n.page), n.ref)) removed.add(popup);
     }
   }
   return { removed, edits, effect };

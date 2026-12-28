@@ -62,12 +62,21 @@ function drawing(n: Named, i: number): ObjectFacts {
     : { construct: "drawing.inline", label: `picture${shown}`, alt, contents };
 }
 
+/** The elements VML draws a shape by, one that most pictures are first. */
+export const VML_SHAPES: readonly string[] = ["v:shape", "v:group", "v:rect", "v:roundrect", "v:oval", "v:line"];
+/** The shape whose alt text an older picture shows, or -1. */
+export const vmlShape = (n: Named, el: number): number =>
+  VML_SHAPES.map((name) => descendant(n, el, name)).find((s) => s >= 0) ?? -1;
+/** The shape that sizes an older picture, or -1: a group's own, as those in it are measured in its units. */
+export const vmlFrame = (n: Named, el: number): number =>
+  VML_SHAPES.map((name) => descendant(n, el, name)).reduce((least, s) => (s >= 0 && (least < 0 || s < least) ? s : least), -1);
+
 /** A VML w:pict: a text box when it holds one, otherwise a picture. */
 function pict(n: Named, i: number): ObjectFacts {
   const contents = outermost(n, i, "w:txbxContent");
   if (contents.length > 0)
     return { construct: "textbox", label: "text box", alt: null, contents };
-  const shape = descendant(n, i, "v:shape");
+  const shape = vmlShape(n, i);
   const alt = shape < 0 ? "" : (attr(n, shape, "", "alt") ?? "").trim();
   return {
     construct: "drawing.inline",

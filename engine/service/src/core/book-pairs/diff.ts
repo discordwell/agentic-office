@@ -59,6 +59,37 @@ export interface BookDiff extends BookMaps {
 /** Cells with something in them, whoever put it there. */
 const holds = (c: CellModel | undefined): c is CellModel => c !== undefined && (signOf(c) !== "" || (c.cached !== null && !(c.cached.kind === "text" && c.cached.s === "")));
 
+/** Whether another cell's formula, or a pivot table, puts in the cell what it shows. */
+const isShownFrom = (c: CellModel): boolean => c.role === "pivot_cell" || (c.role !== "own" && c.formula === null);
+
+/** Whether a merge hides a cell under its first one: what a program leaves of it nobody sees. */
+export const isUnder = (s: SheetModel, at: { readonly row: number; readonly col: number }): boolean =>
+  mergesIn(s).get(at.row)?.some((m) => at.col >= m.left && at.col <= m.right && (at.row > m.top || at.col > m.left)) === true;
+
+const MERGES = new WeakMap<SheetModel, ReadonlyMap<number, SheetModel["merges"]>>();
+/** The merges over each row that holds a cell. */
+export function mergesIn(s: SheetModel): ReadonlyMap<number, SheetModel["merges"]> {
+  const had = MERGES.get(s);
+  if (had !== undefined) return had;
+  const out = new Map<number, SheetModel["merges"][number][]>();
+  const rows = s.cells.rowNumbers();
+  for (const m of s.merges) {
+    let [lo, hi] = [0, rows.length];
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((rows[mid] ?? 0) < m.top) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let k = lo; k < rows.length && (rows[k] ?? 0) <= m.bottom; k++) {
+      const list = out.get(rows[k] ?? 0);
+      if (list === undefined) out.set(rows[k] ?? 0, [m]);
+      else list.push(m);
+    }
+  }
+  MERGES.set(s, out);
+  return out;
+}
+
 /** How far apart two programs' results of one formula are and still the same figure. */
 const RESULT = 1e-9;
 /** How far apart a typed figure is that a program wrote with one digit less. */
@@ -137,7 +168,7 @@ class SheetReader {
     const isShown = (c: CellModel | undefined): boolean => c === undefined || signOf(c) === "" || isDataTable(c);
     // What another cell's array, a data table or a pivot shows in it, as a program that has none of these leaves it too.
     if (isShown(a) && isShown(b)) return this.#noValues || sameResult(a?.cached ?? null, b?.cached ?? null) ? null : { ...d, followed: true, emptied: b?.cached == null };
-    if (a === undefined || b === undefined) return d;
+    if (a === undefined || b === undefined) return isUnder(this.#a, was) && isUnder(this.#b, is) ? null : d;
     const [x_, y_] = [signOf(a), signOf(b)];
     if (x_ === "" || y_ === "") return sameResult(a.cached, b.cached) ? null : d;
     if (x_ !== FORMULA || y_ !== FORMULA) return sameTyped(a, b, this.#isDay(a)) ? null : d;
@@ -150,9 +181,9 @@ class SheetReader {
   diff(): SheetDiff {
     const { rows, cols } = this.#map;
     const [a, b] = [this.#a.cells, this.#b.cells];
-    // What a pivot table shows is told cell by cell: it comes and goes with what the table counts.
-    const fills = (c: CellModel): boolean => c.role !== "pivot_cell" && holds(c);
-    const shows = (s: SheetModel["cells"], r: number): boolean => s.row(r).some((c) => c.role === "pivot_cell" && holds(c));
+    // What a pivot table or an array shows is told cell by cell: it comes and goes with what these read.
+    const fills = (c: CellModel): boolean => !isShownFrom(c) && holds(c);
+    const shows = (s: SheetModel["cells"], r: number): boolean => s.row(r).some((c) => isShownFrom(c) && holds(c));
     const holdsOwn = (s: SheetModel["cells"], r: number | null): boolean => r !== null && s.row(r).some(holds);
     const colsAdded = this.#newCols(this.#a, this.#b, (c) => cols.from(c), (r) => holdsOwn(a, rows.from(r)));
     const colsRemoved = this.#newCols(this.#b, this.#a, (c) => cols.to(c), (r) => holdsOwn(b, rows.to(r)));
@@ -219,7 +250,7 @@ class SheetReader {
     const wide = (now.used?.right ?? 0) > right;
     if (!wide && this.#map.cols.same) return [];
     for (const r of now.cells.rowNumbers())
-      if (isOld(r)) for (const c of now.cells.row(r)) if (holds(c) && c.role !== "pivot_cell") count.set(c.at.col, (count.get(c.at.col) ?? 0) + 1);
+      if (isOld(r)) for (const c of now.cells.row(r)) if (holds(c) && !isShownFrom(c)) count.set(c.at.col, (count.get(c.at.col) ?? 0) + 1);
     return [...count]
       .filter(([c, n]) => { const was = from(c); return was === null || (was > right && right > 0 && n > 1); })
       .map(([c]) => c)
@@ -238,8 +269,9 @@ export function diffBooks(old: WorkbookModel, now: WorkbookModel): BookDiff {
   const [had, has] = [hasResults(old), hasResults(now)];
   const without = had === true && has === false ? "now" : had === false && has === true ? "old" : null;
   const isDay = (c: CellModel): boolean => /^(?:date|time)$/u.test(formatKind(old.styles.xf(c.xf)?.code ?? "General"));
-  const sheetsAdded = now.sheets.filter((s) => !kept.has(s));
-  const sheetsRemoved = old.sheets.filter((s) => !paired.has(s));
+  // A sheet that is no worksheet, as one of an old macro, no person puts in or takes out by itself: a program lost it.
+  const sheetsAdded = now.sheets.filter((s) => !kept.has(s) && s.part !== null);
+  const sheetsRemoved = old.sheets.filter((s) => !paired.has(s) && s.part !== null);
   const sheetsKept = now.sheets.flatMap((b) => {
     const k = kept.get(b);
     return k === undefined ? [] : [new SheetReader(reader, k.a, b, k.map, still, without !== null, isDay).diff()];

@@ -41,7 +41,8 @@ export const MIDDLE = 0.35;
 /** Clear on each side of words, so that a letter that leans over its place is not cut. */
 export const EDGE = 2;
 
-const widthOf = (font: DrawFont, text: string, size: number): number => textWidth(font, font.encode(text).codes, size);
+/** How wide a line is drawn. */
+export const widthOf = (font: DrawFont, text: string, size: number): number => textWidth(font, font.encode(text).codes, size);
 
 /** The text in lines no wider than `room`: broken between words, and inside one that is wider by itself. */
 export function wrapped(font: DrawFont, text: string, size: number, room: number): string[] {
@@ -66,11 +67,13 @@ export function wrapped(font: DrawFont, text: string, size: number, room: number
   return out;
 }
 
-export function wordsLook(font: DrawFont, lines: readonly string[], size: number, colour: Rgb): Look {
-  const w = Math.max(size / 2, ...lines.map((l) => widthOf(font, l, size))) + 2 * EDGE;
+/** Lines of words as wide as they need, or `width` wide; `set`: at its left, 0, in its middle, 1, or at its right, 2. */
+export function wordsLook(font: DrawFont, lines: readonly string[], size: number, colour: Rgb, width: number | null = null, set = 0): Look {
+  const w = width ?? Math.max(size / 2, ...lines.map((l) => widthOf(font, l, size))) + 2 * EDGE;
   const h = lines.length * LEADING * size + 2 * EDGE;
-  const shows = lines.map((l, k) => `${k === 0 ? "" : `0 ${num(-LEADING * size)} Td `}${stringOf(font, font.encode(l).codes)} Tj`);
-  const drawing = `q ${fill(colour)} BT /${font.name} ${num(size)} Tf ${num(EDGE)} ${num(h - EDGE - BASE * size)} Td ${shows.join(" ")} ET Q`;
+  const xs = lines.map((l) => EDGE + ((w - 2 * EDGE - widthOf(font, l, size)) * set) / 2);
+  const shows = lines.map((l, k) => `${k === 0 ? "" : `${num((xs[k] ?? 0) - (xs[k - 1] ?? 0))} ${num(-LEADING * size)} Td `}${stringOf(font, font.encode(l).codes)} Tj`);
+  const drawing = `q ${fill(colour)} BT /${font.name} ${num(size)} Tf ${num(xs[0] ?? EDGE)} ${num(h - EDGE - BASE * size)} Td ${shows.join(" ")} ET Q`;
   return { w, h, drawing, resources: fontOf(font) };
 }
 
@@ -85,11 +88,14 @@ export function tickLook(sign: keyof typeof SIGNS, size: number, colour: Rgb): L
 
 /** How round a stamp's frame is, of the circle's quarter a curve draws. */
 const ARC = 0.5523;
-export function stampLook(font: DrawFont, text: string, width: number | null, colour: Rgb): Look {
-  const SIZE = 18;
-  const own = widthOf(font, text, SIZE) + 24;
-  const s = width === null ? 1 : width / own;
-  const [size, w, h, pen, r] = [SIZE * s, own * s, 32 * s, 2 * s, 5 * s];
+/** A stamp's words are this large in a frame so high, with so much beside them. */
+const [WORDS, HIGH, BESIDE] = [18, 32, 24];
+/** Words in a frame: as wide as `box` says and as high as that makes it, or in a frame of both. */
+export function stampLook(font: DrawFont, said: string, box: { readonly w: number; readonly h?: number } | null, colour: Rgb): Look {
+  const text = said.replace(/\s*[\r\n]+\s*/gu, " ").trim();
+  const own = widthOf(font, text, WORDS) + BESIDE;
+  const s = Math.min((box?.w ?? own) / own, box?.h === undefined ? Infinity : box.h / HIGH);
+  const [size, w, h, pen, r] = [WORDS * s, box?.w ?? own, box?.h ?? HIGH * s, 2 * s, 5 * s];
   const [a, b, c, d] = [pen / 2, pen / 2, w - pen / 2, h - pen / 2];
   const k = r * (1 - ARC);
   const frame = [

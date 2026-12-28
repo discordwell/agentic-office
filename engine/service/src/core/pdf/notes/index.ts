@@ -5,7 +5,9 @@ export { fitsKept, foldedOurs, reachable, wholeOf } from "./history.ts";
 export { PLAIN_INK } from "./inks.ts";
 export { isNoteOp } from "./marks.ts";
 export { BESIDE } from "./place.ts";
+export { unprintable } from "./printed.ts";
 export { quoted, type Hit } from "./quotes.ts";
+export { stampRefused } from "../stamp/resolve.ts";
 export { resolveNotes, type NotesResolved } from "./resolve.ts";
 export {
   buildNotes,

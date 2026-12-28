@@ -1,25 +1,11 @@
 // The table a chart draws after a chart_data op: its categories, and each series' name and points in the order the op
 // leaves them in. What the op does not name stays: a series keeps its points by their place, a chart its categories.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { DeckChartOp, DeckChartSeriesAgain, DeckChartSeriesIn } from "@agentic-office/types";
-import { categoryPoints, type ChartRead } from "../charts/index.ts";
+import type { DeckChartOp, DeckChartSeriesAgain } from "@agentic-office/types";
+import { categoryPoints, type ChartRead, type FigureRow as Row, type Figures as Table } from "../charts/index.ts";
 import { generalText } from "../sml/index.ts";
 
 export type DataOp = Extract<DeckChartOp, { op: "chart_data" }>;
-export type Table = {
-  /** null: those the chart has, which the op does not give. */
-  readonly categories: readonly number[] | readonly string[] | null;
-  readonly series: readonly Row[];
-};
-interface Row extends Omit<DeckChartSeriesIn, "name"> {
-  /** null: the series keeps what it says of its name, or says none, as it did. */
-  readonly name: string | null;
-  /** The op gives it no values: its points, and its cells, stay as they are, and `values` counts them. */
-  readonly stays?: true;
-  /** The chart's series it is, from 0; null for a new one. */
-  readonly from: number | null;
-}
-
 export const invalid = (path: string, problem: string, expected: string): RefusalReason => ({
   code: "invalid_input",
   issues: [{ path, problem, expected, didYouMean: null }],
