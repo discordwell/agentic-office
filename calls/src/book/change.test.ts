@@ -665,3 +665,25 @@ test("a name for a formula of the day says the day of the call", async () => {
   const file = book([{ name: "Loft", rows: [[1, { f: "Due", v: 5 }]] }], '<definedName name="Due">TODAY()+2</definedName>');
   expect(await valuesOf((await changed(file, [{ cell: "Loft!A1", value: 2 }], { timeZone: "UTC" })).file)).toMatchObject({ "Loft!B1": 46450 });
 });
+
+const invoices = book([{ name: "Dues", rows: [["Invoice no.", "Boat", "Due", "Fee"], ["A-1", "Gig", { v: 46480, s: DAY }, 27], ["A-2", "Punt", { v: 46481, s: DAY }, 30], ["a-1", "Gig", null, 25], ["A-3", "Dory", null, 9], ["All", null, null, { f: "SUM(D2:D5)", v: 91 }]] }]);
+
+test("a row that a list has already is not added again, and the answer says where it is and what differs", async () => {
+  const rows = [["A-2", "Punt", { date: "2027-04-04" }, 31], ["A-4", "Yawl", null, 7], ["A-4", "Yawl", null, 7]];
+  const r = await changed(invoices, [{ rows, into: "Dues", once: ["Invoice no."] }]);
+  expect(await valuesOf(r.file)).toMatchObject({ "Dues!A6": "A-4", "Dues!D6": 7, "Dues!D7": 98 });
+  expect(r.notes.map((n) => [n.code, n.line, n.said])).toEqual([
+    ["row_there", "Dues!3:3", "Row 0 of `rows` is in the list already, as row 3, and was not added. The two differ: Fee: 31 given, 30 there."],
+    ["row_there", null, "Row 2 of `rows` is row 1 of the same `rows` again, and was not added."],
+  ]);
+  const none = await changed(invoices, [{ rows: [["A-3"]], into: "Dues", once: ["Invoice no."] }]);
+  expect([none.file, none.notes.map((n) => n.code)]).toEqual([invoices, ["row_there", "nothing_to_change"]]);
+  expect((await refused(invoices, [{ rows, into: "Dues", once: ["Number"] }])).refused[0]?.code).toBe("heading_unknown");
+});
+
+test("rows that are one before them again are taken out, and what only they held is named", async () => {
+  const r = await changed(invoices, [{ removeDoubles: "Dues", by: ["Invoice no."] }]);
+  expect(await valuesOf(r.file)).toMatchObject({ "Dues!A4": "A-3", "Dues!D5": 66 });
+  expect(r.notes.map((n) => [n.code, n.line, n.said])).toEqual([["double_removed", "Dues!4:4", "Row 4 was row 2 again and is taken out. Only it held Fee: 25 (27 in row 2)."]]);
+  expect((await changed(invoices, [{ removeDoubles: "Dues" }])).changes).toEqual([]);
+});

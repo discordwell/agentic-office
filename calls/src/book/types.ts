@@ -146,9 +146,18 @@ export type BookEdit =
    * Rows at the end of a list, above its total. `into`: an Excel table's name, a sheet that holds one list, or an
    * address in the list.
    */
-  | { readonly rows: readonly BookRow[]; readonly into: string }
+  /**
+   * `once`: headings whose values tell a row from the others, as ["Invoice no."]: a row that the list has already is not
+   * added again, and the note `row_there` says where it is and in what the two differ.
+   */
+  | { readonly rows: readonly BookRow[]; readonly into: string; readonly once?: readonly string[] }
   /** New rows under one row of the sheet, "Hires!5:5". */
-  | { readonly rows: readonly BookRow[]; readonly after: string }
+  | { readonly rows: readonly BookRow[]; readonly after: string; readonly once?: readonly string[] }
+  /**
+   * Rows of a list, named as in `into`, that are an earlier one again by the values under `by`, or under every heading
+   * where it is left out: the first stays, and for each that goes the note `double_removed` names what only it held.
+   */
+  | { readonly removeDoubles: string; readonly by?: readonly string[] }
   /** A new sheet, last where `after` names none. `copyOf`: with all that sheet has; `empty`: without its typed figures. */
   | { readonly addSheet: string; readonly after?: string; readonly copyOf?: string; readonly empty?: boolean }
   | { readonly renameSheet: string; readonly to: string };
