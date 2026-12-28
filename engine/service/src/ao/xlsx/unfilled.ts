@@ -98,7 +98,7 @@ export function unfilledLines(after: WorkbookModel, edits: readonly SheetEdit[])
     const rows = rowsWritten(edits.filter((e) => "sheet" in e && e.sheet === s.name));
     if (rows.size === 0) return [];
     return regionsOf(s, after).flatMap((r) =>
-      r.source === "form" ? [] : tablesIn(s, { ...r.range, data: r.data }).flatMap((cols) => tableLines(s, r, cols, rows)),
+      r.source === "form" ? [] : tablesIn(s, after, { ...r.range, data: r.data }).flatMap((cols) => tableLines(s, r, cols, rows)),
     );
   });
 }

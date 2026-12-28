@@ -3,7 +3,7 @@
 // ends with the list takes them (core/refs/join.ts), and a formula column goes on into the cells they leave empty. A row
 // that plainly is none of the list's (joins-why.ts) stays outside, and the receipt says what leaves it out, where a table
 // or a name ends right above it: nothing on the sheet shows that.
-import { isCounted, isFilled, regionsOf } from "../../core/regions/index.ts";
+import { isCounted, isFilled, listsIn, regionsOf } from "../../core/regions/index.ts";
 import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { translateFormula } from "../../core/formula/index.ts";
 import type { Area, CellAt } from "@agentic-office/types";
@@ -108,9 +108,10 @@ function listsOf(was: SheetModel, before: WorkbookModel, { written }: Rows, move
   const inserted = (row: number): boolean => moves.length > 0 && origin(row, "rows", moves) === null;
   return regionsOf(was, before).flatMap((r): List[] => {
     const table = r.source === "excel_table";
+    const beside = listsIn(was, before, r);
     if (r.source === "form" || (r.confidence === "low" && !table && !asked && !isCounted(before, r))) return [];
-    return columnRuns(r).flatMap(([a, z]): List[] => {
-      const end = table ? r.data.last : ownEnd(was, r, [a, z], asked);
+    const lists = beside.length > 0 ? beside.map((l) => ({ a: l.left, z: l.right, end: l.end, sum: l.totalled ? l.last : null })) : columnRuns(r).map(([a, z]) => ({ a, z, end: table ? r.data.last : ownEnd(was, r, [a, z], asked), sum: r.totalRow }));
+    return lists.flatMap(({ a, z, end, sum }): List[] => {
       const [first, last] = [edge(r.data.first, end, moves), edge(end, r.data.first, moves)];
       if (first === null || last === null) return [];
       let bottom = last;
@@ -123,7 +124,7 @@ function listsOf(was: SheetModel, before: WorkbookModel, { written }: Rows, move
         {
           area: { top: first, bottom, left, right },
           header: at(r.headerRow),
-          total: at(r.totalRow) === bottom + 1 ? bottom + 1 : null,
+          total: at(sum) === bottom + 1 ? bottom + 1 : null,
           table: table ? String(r.id) : null,
           put: bottom - last,
         },

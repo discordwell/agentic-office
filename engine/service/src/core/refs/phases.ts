@@ -221,6 +221,7 @@ export function blocksOf(book: HolderBook, done: readonly Done[]): Block[] {
       before,
       region: d.block,
       beside: d.landing?.beside ?? [],
+      rows: d.landing?.rows ?? [],
       place: (n) => lineThrough(n, ins.sheet, cross, from),
       cell: (at) => cellThrough(at, from),
       formula: columnFormula(book.model, d, first, changes),

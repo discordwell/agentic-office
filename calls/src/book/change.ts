@@ -125,10 +125,15 @@ interface Given {
 /** The edits written in a save of their own; or why nothing of them stands, with none named where a check of the file failed. */
 async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   const { was, writing } = given;
-  const cut = await withCuts(given.at, edits, writing.reader, writing.left());
+  let cut = await withCuts(given.at, edits, writing.reader, writing.left());
   if ("refused" in cut) return { ok: false, refused: cut.refused };
+  let plan = planned(cut.at, edits, writing.reader, writing);
+  if (plan.refused.length === 0 && plan.room.length > 0) {
+    const roomy = await withCuts(given.at, edits, writing.reader, writing.left(), plan.room);
+    if (!("refused" in roomy)) cut = roomy;
+    plan = planned(cut.at, edits, writing.reader, writing, new Set(plan.room.map(({ k }) => k)));
+  }
   const now = cut.at;
-  const plan = planned(now, edits, writing.reader, writing);
   if (plan.refused.length > 0) return { ok: false, refused: plan.refused };
   const files = (at: InMemory, changed: ReadonlyMap<string, string>): Files => ({
     changed: [...changed].flatMap(([path, text]) => (at.layout.files.get(path)?.text === text ? [] : [path])),

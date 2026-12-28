@@ -9,7 +9,7 @@
 // under. The others get no formula and no look of theirs, and nothing that spans them grows.
 import type { SheetReceiptNote } from "@agentic-office/contracts";
 import type { DraftRev, InsertLines } from "@agentic-office/types";
-import { isCounted, regionsOf, sideLists } from "../regions/index.ts";
+import { isCounted, listsIn, narrowed, regionsOf } from "../regions/index.ts";
 import type { Region, SheetModel, WorkbookModel } from "../sml/index.ts";
 import type { Grow } from "./span.ts";
 import type { Widened } from "./types.ts";
@@ -23,73 +23,56 @@ export interface Landing {
   readonly notWidened: Grow | null;
   /** The lists beside that the new rows go past, and do not go into. */
   readonly beside: readonly Beside[];
+  /** Of each new row that is of some of the lists alone, the others, which it goes past. */
+  readonly rows: readonly (readonly Beside[])[];
 }
 
-/** A list beside the one the new rows go into; `under`: they stand under its last row, and not between two of its own. */
+/** A list beside the one the new rows go into; `under`: they stand under its headings or its last row, and not between two of its own. */
 export interface Beside {
   readonly left: number;
   readonly right: number;
   readonly under: boolean;
 }
 
-/** A list of the sheet: a region, or one of several side by side in it, with its last row of data and its last of all. */
+/** A list of the sheet: a region, or one of several side by side in its rows, with its last row of data and its last of all. */
 interface Listed {
   readonly region: Region;
   readonly left: number;
   readonly right: number;
   readonly last: number;
   readonly bottom: number;
+  /** Whether rows put in before `row` are of its own. */
+  readonly takes: boolean;
 }
 
-function listsOf(model: WorkbookModel, sheet: SheetModel, region: Region): Listed[] {
-  const { range, data, source } = region;
-  const lists = source === "detected" ? sideLists(sheet, model, { ...range, data }) : [];
-  if (lists.length === 0) return [{ region, left: range.left, right: range.right, last: data.last, bottom: range.bottom }];
-  return lists.map((l) => ({ region, left: l.left, right: l.right, last: Math.min(data.last, l.totalled ? l.last - 1 : l.last), bottom: l.last }));
+function listsOf(model: WorkbookModel, sheet: SheetModel, region: Region, ins: InsertLines): Listed[] {
+  const { range, data, headerRow } = region;
+  const lists = listsIn(sheet, model, region);
+  if (lists.length === 0) return [{ region, left: range.left, right: range.right, last: data.last, bottom: range.bottom, takes: joined(region, ins) }];
+  const top = headerRow === null ? data.first : data.first - 1;
+  return lists.map((l) => ({ region, left: l.left, right: l.right, last: l.end, bottom: l.last, takes: ins.before > top && ins.before <= l.end + 1 }));
 }
 
-/** The region with those of its lists alone that new rows go into. */
-function narrowed(r: Region, lists: readonly Listed[]): Region {
-  const [left, right] = [Math.min(...lists.map((l) => l.left)), Math.max(...lists.map((l) => l.right))];
-  return {
-    id: r.id,
-    sheet: r.sheet,
-    range: { ...r.range, left, right, bottom: Math.max(...lists.map((l) => l.bottom)) },
-    source: r.source,
-    get confidence() {
-      return r.confidence;
-    },
-    title: r.title,
-    headerRow: r.headerRow,
-    data: { first: r.data.first, last: Math.max(...lists.map((l) => l.last)) },
-    totalRow: r.totalRow,
-    get keyColumn() {
-      return r.keyColumn;
-    },
-    get labelColumns() {
-      return r.labelColumns;
-    },
-    get columns() {
-      return r.columns.filter((p) => lists.some((l) => l.left <= p.col && p.col <= l.right));
-    },
-  };
-}
+/** What new rows go into, and what they go past; `rows`: of each that writes in one of several of these lists, the others. */
+type Lands = Pick<Landing, "region" | "beside" | "rows">;
 
-/** What new rows go into, and what they go past. */
-function rowsLand(model: WorkbookModel, sheet: SheetModel, ins: InsertLines): { readonly region: Region; readonly beside: readonly Beside[] } | null {
+function rowsLand(model: WorkbookModel, sheet: SheetModel, ins: InsertLines): Lands | null {
   const row = ins.before;
-  const near = regionsOf(sheet, model).filter((r) => r.source !== "form" && r.range.top < row && row <= r.range.bottom + 1);
-  const all = near.length === 0 ? [] : near.flatMap((r) => listsOf(model, sheet, r));
-  const joins = all.filter((l) => joined(l.region, ins) && row <= l.last + 1);
-  const cols = new Set([...(ins.values ?? []).flatMap((v) => Object.keys(v).map(Number)), ...(ins.writes ?? [])]);
-  const written = joins.filter((l) => [...cols].some((c) => l.left <= c && c <= l.right));
+  const all = regionsOf(sheet, model)
+    .filter((r) => r.source !== "form" && r.range.top < row)
+    .flatMap((r) => { const lists = listsOf(model, sheet, r, ins); return row <= Math.max(r.range.bottom, ...lists.map((l) => l.bottom)) + 1 ? lists : []; });
+  const joins = all.filter((l) => l.takes);
+  const written = (cols: readonly number[]): Listed[] => joins.filter((l) => cols.some((c) => l.left <= c && c <= l.right));
+  const byRow = (ins.values ?? []).map((v) => written(Object.keys(v).map(Number)));
+  const own = joins.filter((l) => byRow.some((ls) => ls.includes(l)) || written(ins.writes ?? []).includes(l));
   const parted = joins.filter((l) => row <= l.last);
-  const into = written.length > 0 ? written : parted.length > 0 ? parted : joins;
+  const into = own.length > 0 ? own : parted.length > 0 ? parted : joins;
   const region = into[0]?.region;
   if (region === undefined) return null;
-  const own = into.filter((l) => l.region === region);
-  const beside = all.filter((l) => !into.includes(l)).map(({ left, right, last }) => ({ left, right, under: row > last }));
-  return { region: own.length === all.filter((l) => l.region === region).length ? region : narrowed(region, own), beside };
+  const besides = (lists: readonly Listed[]): Beside[] => all.filter((l) => !lists.includes(l)).map((l) => ({ left: l.left, right: l.right, under: row > l.last || row === l.region.data.first }));
+  const its = into.filter((l) => l.region === region);
+  const isWhole = its.length === all.filter((l) => l.region === region).length;
+  return { region: isWhole ? region : narrowed(region, its.map((l) => ({ left: l.left, right: l.right, end: l.last, last: l.bottom }))), beside: besides(into), rows: byRow.map((ls) => (ls.length === 0 || ls.length === into.length ? [] : besides(ls))) };
 }
 
 /** Whether a column is one of a list's beside. */
@@ -139,9 +122,9 @@ export function landingOf(
 ): Landing | null {
   if (!classes) return null;
   const cols = ins.axis === "cols" ? regionsOf(sheet, model).find((r) => joined(r, ins)) : undefined;
-  const lands = ins.axis === "rows" ? rowsLand(model, sheet, ins) : cols === undefined ? null : { region: cols, beside: [] };
+  const lands: Lands | null = ins.axis === "rows" ? rowsLand(model, sheet, ins) : cols === undefined ? null : { region: cols, beside: [], rows: [] };
   if (lands === null) return null;
-  const { region, beside } = lands;
+  const { region, beside, rows } = lands;
   const end = ins.axis === "rows" && ins.before === region.data.last + 1;
   const { headerRow } = region;
   const { first, last } = region.data;
@@ -155,7 +138,7 @@ export function landingOf(
   const span = total === null || (total.first === data?.first && total.last === data.last) ? data : total;
   // A table says itself which rows are its own, and a pivot table which it counts.
   const sure = region.confidence === "high" || region.source === "excel_table" || ins.ofList === true || isCounted(model, region);
-  return { region, grow: sure ? span : null, notWidened: sure ? null : span, beside };
+  return { region, grow: sure ? span : null, notWidened: sure ? null : span, beside, rows };
 }
 
 /** One range_not_widened note per formula cell rule 6 would have grown, with the set that widens it. */

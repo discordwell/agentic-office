@@ -5,6 +5,7 @@ import { sheetPath } from "@agentic-office/service/folder/xlsx";
 import { asTyped, linkGoes, lineText, lineWords, typedPlain, unescaped, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
 import { freeName, nameWhy } from "@agentic-office/service/core/sheet-ops";
+import type { Cut } from "@agentic-office/service/core/refs";
 import { isFilled } from "@agentic-office/service/core/regions";
 import { remarksIn, type Note as CellNote, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, MAX_COLS, MAX_ROWS, parseA1, type Area, type ValueInput } from "@agentic-office/types";
@@ -30,6 +31,8 @@ export interface Planned {
   readonly refused: readonly Refusal[];
   /** What the edits left out, and why. */
   readonly notes: readonly Note[];
+  /** Cells to be moved first, and the edits to be planned anew then: rows go where they stand. */
+  readonly room: readonly { readonly k: number; readonly cut: Cut }[];
   /** The edit that something the save says a line of a file asked comes from. */
   editOf(from: Origin): number | undefined;
   /** Tells it of the files a step made first leaves, in whose lines the save answers from then on. */
@@ -138,9 +141,13 @@ class Plan {
   readonly #by: By;
   readonly beside: SheetEdit[] = [];
   readonly notes: Note[] = [];
+  readonly room: { readonly k: number; readonly cut: Cut }[] = [];
+  /** The edits that cells were moved for. */
+  readonly #hasRoom: ReadonlySet<number>;
   #edit = 0;
 
-  constructor(now: InMemory, edits: Numbered, reader: Reader, by: By) {
+  constructor(now: InMemory, edits: Numbered, reader: Reader, by: By, hasRoom: ReadonlySet<number>) {
+    this.#hasRoom = hasRoom;
     this.#by = by;
     this.#now = now;
     this.#reader = reader;
@@ -642,24 +649,33 @@ class Plan {
     const lists = listsOf(this.#model, at).filter((l) => l.left !== left && (l.header ?? l.first) <= last + 1 && (list.header ?? list.first) <= l.last);
     const besideList = (row: number): boolean => row > last || lists.some((l) => l.first <= row && row <= l.last);
     const filled = (own: boolean, row: number): boolean => at.cells.row(row).some((c) => isFilled(c) && (c.at.col >= left && c.at.col <= right) === own);
-    // A row put in is one of the whole sheet: it would part a list that goes on beside this one, and take the formulas of
-    // one that ends higher. Rows of a list with others in its rows go into the empty ones under its last.
+    // A row put in is one of the whole sheet, and moves what stands beside the list: its rows go into the empty ones under
+    // its last where there is something. Where there is no room, a row that parts no other list is put in all the same.
     const beside = at.cells.rowNumbers().some((row) => row >= list.first && row <= last + 1 && filled(false, row) && besideList(row));
-    // A protected sheet takes no new rows: what its owner left open under the list is written.
-    if (!beside && !at.protected) return this.#insert(list, last, values);
+    const parts = filled(false, last + 1) || lists.some((l) => (l.total ?? l.last) > last);
+    const count = values.length;
     const next = at.cells.rowNumbers().find((row) => row > last && filled(true, row));
-    if (next !== undefined && next - last <= values.length)
+    const hasRoom = next === undefined || next - last > count;
+    // A protected sheet takes no new rows: what its owner left open under the list is written.
+    if (!at.protected && !(beside && (hasRoom || parts))) return this.#insert(list, last, values);
+    if (!hasRoom) {
+      // Its own total, and what stands under that, goes down as a person moves it, past the other list's rows.
+      let bottom = next;
+      for (const row of at.cells.rowNumbers()) if (row > bottom && row <= bottom + count && filled(true, row)) bottom = row;
+      if (!at.protected && list.table === null && !this.#hasRoom.has(this.#edit)) return void this.room.push({ k: this.#edit, cut: { sheet: at.key, area: { top: last + 1, bottom, left, right }, to: at.key, down: count - (next - last - 1), along: 0 } });
       throw new Unread("list_beside", `${addressOf(at.name, list.cells)} has ${next - last - 1} empty rows under it, and a row put in would part the list beside it, which goes on there: write the rows where there is room, as { cells, values }.`);
-    const from = this.#fromHere(at.name, `${values.length} rows under row ${last}`);
+    }
+    const from = this.#fromHere(at.name, `${count} rows under row ${last}`);
     for (const [n, row] of values.entries()) for (const [col, value] of row) this.#set(at.name, last + 1 + n, col, value, from, "ofList");
     for (let col = left; col <= right; col++) {
-      const range = cellsSaid({ top: last + 1, bottom: last + values.length, left: col, right: col });
-      // A table fills its formula columns itself, as its rows join it.
-      const formula = list.table === null ? at.cells.get(last, col)?.formula?.stored : undefined;
-      if (list.headings[col - left]?.formula != null && formula !== undefined)
+      const range = cellsSaid({ top: last + 1, bottom: last + count, left: col, right: col });
+      // A table fills its formula columns itself, as its rows join it. A balance goes on from the row above, whatever its first row holds.
+      const [own, over] = [last, last - 1].map((row) => at.cells.get(row, col));
+      const formula = list.table === null && own?.role === "own" && (last <= list.first + 1 || over?.formula?.relative === own.formula?.relative) ? own.formula?.stored : undefined;
+      if (formula !== undefined)
         for (const [n, row] of values.entries()) {
-          const own = row.has(col) ? null : translateFormula(formula, { row: last, col }, { row: last + 1 + n, col });
-          if (own !== null) this.#set(at.name, last + 1 + n, col, `=${shownFormula(own.text)}`, from, "ofList");
+          const text = row.has(col) ? null : translateFormula(formula, { row: last, col }, { row: last + 1 + n, col });
+          if (text !== null) this.#set(at.name, last + 1 + n, col, `=${shownFormula(text.text)}`, from, "ofList");
         }
       if (!at.protected) this.beside.push({ kind: "look", sheet: at.name, target: { range, like: cellSaid(last, col) }, from });
     }
@@ -751,9 +767,9 @@ function formulaGiven(text: string): string {
   return `=${f}`;
 }
 
-/** The edits as a save reads them. One that cannot be read is refused, and the others are planned without it. */
-export function planned(now: InMemory, edits: Numbered, reader: Reader, by: By): Planned {
-  const plan = new Plan(now, edits, reader, by);
+/** The edits as a save reads them. One that cannot be read is refused, and the others are planned without it. `hasRoom`: the edits that cells were moved for. */
+export function planned(now: InMemory, edits: Numbered, reader: Reader, by: By, hasRoom: ReadonlySet<number> = new Set()): Planned {
+  const plan = new Plan(now, edits, reader, by, hasRoom);
   const refused: Refusal[] = [];
   for (const [k, e] of edits)
     try {
@@ -763,5 +779,5 @@ export function planned(now: InMemory, edits: Numbered, reader: Reader, by: By):
       refused.push({ edit: k, code: error.code, said: error.message });
     }
   if (refused.length === 0) refused.push(...plan.onRemoved());
-  return { files: refused.length > 0 ? new Map() : plan.files(), beside: plan.beside, refused, notes: plan.notes, editOf: (from) => plan.editOf(from), follow: (kept) => plan.follow(kept) };
+  return { files: refused.length > 0 ? new Map() : plan.files(), beside: plan.beside, refused, notes: plan.notes, room: plan.room, editOf: (from) => plan.editOf(from), follow: (kept) => plan.follow(kept) };
 }

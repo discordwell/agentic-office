@@ -1,7 +1,7 @@
 // Rows for one of two lists that stand side by side: only the list a row goes into gets its formulas, looks and rules.
 import { expect, test } from "vitest";
-import { change, compare, type BookChanged, type BookEdit } from "../index.ts";
-import { book, MONEY, partsOf, type Given } from "../testing/book.ts";
+import { change, compare, read, type BookChanged, type BookEdit } from "../index.ts";
+import { book, DAY, MONEY, partsOf, type Given } from "../testing/book.ts";
 
 const boats = (n: number, row: number): Given[] => (row > n + 1 ? [null, null, null] : [`Gig ${row - 1}`, 10 * row, { f: `B${row}*2`, v: 20 * row }]);
 const berths = (n: number, row: number): Given[] => (row > n + 1 ? [] : [{ v: `Pier ${row - 1}`, s: MONEY }, { v: row, s: MONEY }, { f: `F${row}*3`, v: 3 * row, s: MONEY }]);
@@ -54,7 +54,53 @@ test("a row put in with no cells is of the list it parts, and not of the one it 
 });
 
 test("columns past an empty one whose formulas read the rows before it are of the same list", async () => {
-  const rows = [["Boat", "Fee", null, "Pays", "Tax"], ...[2, 3, 4, 5].map((row): Given[] => [`Gig ${row}`, 10 * row, null, "monthly", { f: `B${row}*0.2`, v: 2 * row }])];
-  const r = await changed(book([{ name: "Quay", rows }]), [{ into: "Quay", rows: [{ Boat: "Gig 9", Fee: 50, Pays: "yearly" }] }]);
-  expect(r.changes.map((c) => c.now)).toEqual(["6 | Gig 9 | 50 |  | yearly | → 10"]);
+  const rows = [["Boat", "Fee", null, "Pays", "Balance"], ...[2, 3, 4, 5].map((row): Given[] => [`Gig ${row}`, 10 * row, null, "monthly", { f: row === 2 ? "B2" : `E${row - 1}+B${row}`, v: [20, 50, 90, 140][row - 2] ?? 0 }])];
+  const r = await changed(book([{ name: "Quay", rows }]), [{ after: "Quay!5:5", text: "+ | Gig 9 | 50" }]);
+  expect(r.changes.map((c) => c.now)).toEqual(["6 | Gig 9 | 50 |  |  | → 190"]);
+});
+
+const row = (r: BookChanged, line: string): string | null | undefined => r.changes.find((c) => c.line === `Quay!${line}` && c.kind === "added")?.now;
+/** Two lists with their totals: so many boats, and so many payments by their days. */
+const paid = (left: number, right: number): Uint8Array => {
+  const total = (n: number, [a, b]: readonly [string, string]): Given[] => ["Total", null, { f: `SUM(${a}2:${a}${n + 1})`, v: 0 }].slice(0, b === "" ? 0 : 3) as Given[];
+  const at = (n: number, r: number, own: Given[], sum: Given[]): Given[] => (r <= n + 1 ? own : r === n + 2 ? sum : [null, null, null]);
+  const most = Math.max(left, right) + 2;
+  return book([{ name: "Quay", rows: [["Boat", "Fee", "Twice", null, "Day", "Paid", "Net"], ...Array.from({ length: most - 1 }, (_, k) => {
+    const r = k + 2;
+    return [...at(left, r, boats(left, r), total(left, ["C", "C"])), null, ...at(right, r, [{ v: 46480 + r, s: DAY }, r, { f: `F${r}*3`, v: 3 * r }], total(right, ["G", "G"]))];
+  })] }]);
+};
+
+test("a list that begins with days, or is far shorter than the one beside it, is a list of its own", async () => {
+  const file = paid(7, 3);
+  const r = await read(file);
+  expect(r.ok && r.format === "workbook" && r.lists.map((l) => [l.cells, l.total])).toEqual([["A1:C8", 9], ["E1:G4", 5]]);
+  const left = await changed(file, [{ after: "Quay!8:8", rows: [["Gig 9", 50]] }]);
+  expect([row(left, "9:9"), cellsIn(left.file, 9)]).toEqual(["9 | Gig 9 | 50 | → 100", ["A9", "B9", "C9"]]);
+});
+
+test("rows go in over a list's own total where the list beside it goes on, and that total alone moves down", async () => {
+  for (const [left, right] of [[6, 3], [4, 4]] as const) {
+    const r = await changed(paid(left, right), [{ into: "Quay!E1", rows: [{ Day: { date: "2027-05-01" }, Paid: 9 }, { Day: { date: "2027-05-02" }, Paid: 8 }] }]);
+    const cells = await read(r.file, { part: "Quay" });
+    if (!cells.ok || cells.format !== "workbook") throw new Error("unread");
+    const formula = (cell: string): string | null | undefined => cells.cells.find((c) => c.cell === cell)?.formula;
+    expect([formula(`G${right + 2}`), formula(`G${right + 3}`), formula(`G${right + 4}`), formula(`C${left + 2}`)]).toEqual([`=F${right + 2}*3`, `=F${right + 3}*3`, `=SUM(G2:G${right + 3})`, `=SUM(C2:C${left + 1})`]);
+  }
+});
+
+test("a total counts the new row where the other list's total stands beside the row it goes under", async () => {
+  const r = await changed(paid(5, 4), [{ after: "Quay!6:6", rows: [["Gig 9", 50]] }]);
+  expect(r.changes.find((c) => c.cells === "C8")?.now).toMatch(/^C8: =SUM\(C2:C7\)/u);
+});
+
+test("a row for one list leaves the other whole for the calls after it", async () => {
+  const one = await changed(harbour(5, 5), [{ after: "Quay!3:3", text: "+ |  |  |  |  | Pier 9 | 5" }]);
+  const r = await changed(one.file, [{ into: "Quay!A1", rows: [["Gig 4", 50]], once: ["Boat"] }]);
+  expect(r.notes.map((n) => n.code)).toEqual(["row_there", "nothing_to_change"]);
+});
+
+test("of two rows put in at one place each takes the formulas of its own list", async () => {
+  const r = await changed(harbour(5, 5), [{ after: "Quay!3:3", text: "+ | Gig 9 | 50" }, { after: "Quay!3:3", text: "+ |  |  |  |  | Pier 9 | 5" }]);
+  expect([row(r, "4:4"), row(r, "5:5")]).toEqual(["4 | Gig 9 | 50 | → 100", "5 |  |  |  |  | Pier 9 | 5.00 | → 15.00"]);
 });

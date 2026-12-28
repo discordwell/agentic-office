@@ -46,6 +46,8 @@ export interface Block {
   readonly region: Region | null;
   /** The lists beside it that the new rows go past, their columns as the batch found them (widen.ts). */
   readonly beside: readonly Beside[];
+  /** The same of each new row, where the rows are of several lists and it is of some alone. */
+  readonly rows: readonly (readonly Beside[])[];
   /** The base column or row as the batch leaves it, for a line the region names. */
   readonly place: (line: number) => number | null;
   /** A base cell as the batch leaves it. */
@@ -110,9 +112,9 @@ function lineBefore(sheet: SheetModel, b: Block, out: ReadonlyMap<string, NewCel
   return [...held, ...made];
 }
 
-/** Whether a column, as the batch leaves it, is one of the lists beside that `which` names. */
-export function columnsBeside(b: Block, which: (l: Beside) => boolean = () => true): (col: number) => boolean {
-  const spans = b.beside.filter(which).map((l) => [b.place(l.left), b.place(l.right)] as const);
+/** Whether a column, as the batch leaves it, is one of these lists beside. */
+export function columnsBeside(b: Block, lists: readonly Beside[] = b.beside): (col: number) => boolean {
+  const spans = lists.map((l) => [b.place(l.left), b.place(l.right)] as const);
   return (col) => spans.some(([left, right]) => left !== null && right !== null && left <= col && col <= right);
 }
 
@@ -127,7 +129,7 @@ function styled(book: HolderBook, b: Block, styles: StyleWriter, out: Map<string
     const at = { sheet: sheet.key, row, col };
     out.set(newAt(at), { op: b.op, at, xf, input: EMPTY, change: { at, xf }, how: "styled" });
   };
-  const past = columnsBeside(b, (l) => l.under);
+  const past = columnsBeside(b, b.beside.filter((l) => l.under));
   const before = lineBefore(sheet, b, out).filter((c) => !rows || !past(c.n));
   if (rows) {
     for (const c of before) {
@@ -324,6 +326,11 @@ export function newLineCells(
     if (edge !== null) edges.push(edge);
   }
   giveAgain(again, out);
+  for (const b of blocks)
+    for (const [k, lists] of b.rows.entries()) {
+      const past = columnsBeside(b, lists);
+      for (const [key, c] of out) if (c.op === b.op && c.how === "filled" && c.at.row === b.first + k && past(c.at.col)) out.set(key, { ...c, input: EMPTY, change: { at: c.at, xf: c.xf }, how: "styled" });
+    }
   return { cells: [...out.values()], between: cols, edges };
 }
 
