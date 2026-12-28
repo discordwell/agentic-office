@@ -31,8 +31,8 @@ export interface Remarked {
   readonly taken: readonly string[];
   /** The answers that it brought, and the comment of the whole file that each is to. */
   readonly answers: readonly { readonly id: string; readonly to: string }[];
-  /** Those that came back with a line, of which the whole file has the comment still, on other lines. */
-  readonly again: readonly { readonly id: string; readonly of: string }[];
+  /** Those that came back with a line, of which the whole file has the comment still, on other lines; `cut`: its id in the small file. */
+  readonly again: readonly { readonly id: string; readonly of: string; readonly cut: string }[];
   /** Those that the small file has now. */
   readonly there: ReadonlySet<string>;
 }
@@ -143,7 +143,7 @@ export function remarkedIn(was: OpenDocument, now: OpenDocument, long: OpenDocum
     again: fresh.flatMap((c) => {
       const alike = there.filter((x) => x.author === c.author && x.date === c.date && wordsIn(long, x.id) === wordsIn(now, c.id));
       const of = alike.find((x) => x.paraId !== "" && x.paraId === c.paraId) ?? alike.find((x) => x.id === c.id) ?? (alike.length === 1 ? alike[0] : undefined);
-      return of === undefined ? [] : [{ id: own(c.id), of: of.id }];
+      return of === undefined ? [] : [{ id: own(c.id), of: of.id, cut: c.id }];
     }),
   };
 }
