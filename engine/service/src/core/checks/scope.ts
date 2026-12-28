@@ -12,7 +12,7 @@ import type { AnchorId, PartName } from "@agentic-office/types";
 import { boundOf, listedSets, movable } from "../comments/threads.ts";
 import { compareDocs } from "../compare/compare.ts";
 import { packageParts, partBytes, type PackagePart } from "../opc/index.ts";
-import { sameBytes } from "../opc/same-part.ts";
+import { sameBytes } from "../opc/packed.ts";
 import {
   byAnchor,
   differences,

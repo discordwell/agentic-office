@@ -1,95 +1,108 @@
-// The differences between two decks as a caller has them, and, where edits made them, which edit made each.
-import { withIds } from "../change-id.ts";
+// The changes that edits of a deck made, as compare tells them (../deck-pairs), each with the edit that made it.
+import { changesOf as changesBetween, differenceOf } from "../deck-pairs/compare.ts";
+import { openedDeck } from "../deck-pairs/open.ts";
 import { paired } from "./align.ts";
-import { differences, type Difference } from "./differ.ts";
 import type { Written } from "./edits.ts";
 import type { Laid } from "./lines.ts";
 import type { LaidDeck } from "./open.ts";
-import type { DeckChange } from "./types.ts";
+import type { DeckChange, DeckComment } from "./types.ts";
 
 /** The edits as they were written, and each comment one of them made or changed. */
 export interface Asked extends Written {
   readonly remarks: ReadonlyMap<string, number>;
 }
 
-/** The differences between two decks, as a caller has them, and those that edits made each with its edit. */
-export function changesOf(old: LaidDeck, now: LaidDeck, asked: Asked | null): { readonly changes: DeckChange[]; readonly made: ReadonlySet<number> } {
-  const all = differences(old, now);
-  const by = asked === null ? all.map(() => []) : editsOf(all, now, asked);
-  const at = new Map(now.lines.map((l, k) => [l, k] as const));
-  const changes = withIds(
-    all.map((d, i): Omit<DeckChange, "id"> => {
-      const l = (d.now ?? d.was) as Laid;
-      const [was, is] = d.texts ?? [d.was?.text ?? null, d.now?.text ?? null];
-      const edit = by[i]?.at(-1);
-      return {
-        kind: d.kind,
-        part: l.part,
-        line: l.line,
-        ...(d.cellNow === undefined ? {} : { cell: d.cellNow }),
-        slide: l.slide,
-        slideId: l.slideId,
-        shape: l.shape,
-        oldLine: d.was?.line ?? null,
-        oldSlide: d.was?.slide ?? null,
-        oldSlideId: d.was?.slideId ?? null,
-        oldShape: d.was?.shape ?? null,
-        ...(d.now === null || (d.kind !== "added" && d.kind !== "moved") ? {} : { after: now.lines[(at.get(d.now) ?? 0) - 1]?.line ?? null }),
-        was,
-        now: is,
-        ...(d.what === undefined ? {} : { what: d.what }),
-        ...(asked === null ? {} : edit === undefined ? { followed: true as const } : { edit }),
-      };
-    }),
-  );
+/** A deck's bytes, and its lines. */
+export interface Side extends LaidDeck {
+  readonly bytes: Uint8Array;
+}
+
+/** What is different between a deck and what edits made of it, and which of the edits something came of. */
+export function changesOf(old: Side, now: Side, asked: Asked): { readonly changes: DeckChange[]; readonly made: ReadonlySet<number> } {
+  const [a, b] = [openedDeck(old.bytes), openedDeck(now.bytes)];
+  if (!a.ok || !b.ok) throw new Error([a, b].flatMap((x) => (x.ok ? [] : [x.refused.said])).join(" "));
+  const all = changesBetween(differenceOf(a.file, b.file), a.file, b.file);
+  const by = editsOf(all, old, now, asked);
+  const changes = all.map((c, i): DeckChange => {
+    const edit = by[i]?.at(-1);
+    return { ...c, ...(edit === undefined ? { followed: true } : { edit }) };
+  });
   return { changes, made: new Set(by.flat()) };
 }
 
-/** The edit that has the part of the file a difference is of: a cell, a box's words or its place, where a line stands. */
-function claimed(d: Difference, { claims, columns }: Asked): number | undefined {
-  const line = d.was?.line ?? "";
-  if (d.column !== undefined) return columns.find((c) => d.texts?.[1] === `| ${c.values.join(" | ")} |`)?.edit;
-  if (d.cell !== undefined) return claims.get(`${d.cell}:cell`);
-  const of: Partial<Record<Difference["kind"], readonly string[]>> = { text: ["words"], place: ["place"], moved: ["where"], format: ["picture", "slide", "text"] };
-  return (of[d.kind] ?? []).flatMap((what) => claims.get(`${line}:${what}`) ?? [])[0];
+/** The names of a line in the parts of the file that edits ask for, by what a change is of. */
+const CLAIMS: Partial<Record<DeckChange["kind"], readonly string[]>> = {
+  text: ["words", "text"],
+  place: ["place"],
+  moved: ["where"],
+  format: ["picture", "slide", "text", "chart"],
+};
+
+/** The edit that has the part of the file a change is of: a cell, a column, a box's words or its place, where a line stands. */
+function claimed(c: DeckChange, old: LaidDeck, { claims, columns }: Asked): number | undefined {
+  const rows = old.lines.filter((l) => l.kind === "row" && l.under === c.oldLine);
+  if (c.kind === "added" && c.now?.startsWith("| ") === true) return columns.find((x) => c.now === `| ${x.values.join(" | ")} |`)?.edit;
+  if (c.kind === "removed" && rows.length > 0) {
+    const k = (rows[0]?.cells ?? []).findIndex((_, i) => c.was === `| ${rows.map((r) => r.cells?.[i]?.text ?? "").join(" | ")} |`);
+    return k < 0 ? undefined : claims.get(`${rows[0]?.cells?.[k]?.cell ?? ""}:cell`);
+  }
+  if (c.cell !== undefined) {
+    const own = old.lines.find((l) => l.line === c.oldLine)?.cells?.filter((x) => x.text === c.was) ?? [];
+    return own.flatMap((x) => claims.get(`${x.cell}:cell`) ?? [])[0];
+  }
+  return (CLAIMS[c.kind] ?? []).flatMap((what) => claims.get(`${c.oldLine}:${what}`) ?? [])[0];
 }
 
-/** The edits each difference comes from, in their order. */
-function editsOf(all: readonly Difference[], now: LaidDeck, asked: Asked): (readonly number[])[] {
+/** The edit that asked for a comment, or whose box or slide it went with. */
+function remarked(c: DeckChange, old: LaidDeck, now: LaidDeck, { remarks }: Asked): number | undefined {
+  const said = (x: DeckComment | DeckComment["answers"][number]): string => `${x.author}: ${x.text.replaceAll("\n", "↵")}${"settled" in x && x.settled ? " (settled)" : ""}`;
+  const [side, text] = c.now === null ? [old, c.was] : [now, c.now];
+  const all = side.lines.flatMap((l) => (l.comments ?? []).flatMap((x) => [x, ...x.answers].map((r) => ({ text: said(r), edit: remarks.get(r.id) ?? (c.now === null ? remarks.get(x.id) : undefined) }))));
+  return all.find((x) => x.text === text && x.edit !== undefined)?.edit;
+}
+
+/** The edits each change comes from, in their order. */
+function editsOf(all: readonly DeckChange[], old: LaidDeck, now: LaidDeck, asked: Asked): (readonly number[])[] {
   const written = attributed(now, asked);
-  const by = all.map((d): readonly number[] => {
-    if (d.remark !== undefined) {
-      // A comment goes with its answers, or with its slide, and stands at the slide since its box went.
-      const edit = asked.remarks.get(d.remark.id) ?? (d.now === null ? asked.remarks.get(d.remark.thread) : undefined) ?? (d.was === null ? undefined : takenBy(d.was, asked));
-      return edit === undefined ? [] : [edit];
-    }
-    const claim = claimed(d, asked);
+  const [olds, news] = [old, now].map((s) => new Map(s.lines.map((l) => [l.line, l] as const))) as [Map<string, Laid>, Map<string, Laid>];
+  const by = all.map((c): readonly number[] => {
+    if (c.part === null) return [];
+    const [was, is] = [olds.get(c.oldLine ?? ""), c.kind === "removed" ? undefined : news.get(c.line ?? "")];
+    const claim = c.kind === "comment" ? remarked(c, old, now, asked) : claimed(c, old, asked);
     if (claim !== undefined) return [claim];
-    // What a box's place or a table's size became by itself is no edit's.
-    if (d.kind === "place") return [];
-    const own = d.now === null ? undefined : written(d.now);
+    if (c.kind === "comment") return [was === undefined ? undefined : takenBy(was, asked)].filter((k) => k !== undefined);
+    // What a box's place became by itself is no edit's.
+    if (c.kind === "place") return [];
+    const own = is === undefined ? undefined : written(is);
     if (own !== undefined) return own;
-    const before = d.was === null ? undefined : asked.on.get(d.was.line);
-    const taken = d.was === null || d.now !== null ? undefined : takenBy(d.was, asked);
+    const before = was === undefined ? undefined : asked.on.get(was.line);
+    const taken = was === undefined || c.kind !== "removed" ? undefined : takenBy(was, asked);
     if (before !== undefined || taken !== undefined) return before ?? [taken ?? 0];
-    // Words that came to stand on the box's own line, or on lines of theirs, are those of the edit of that box.
-    const l = d.now ?? d.was;
-    return l === null || d.kind !== "added" || l.kind === "box" || l.kind === "slide" ? [] : (asked.within.get(l.under ?? "")?.slice(-1) ?? []);
+    // Words that came to stand on the box's own line, or on lines of theirs, are those of the edit of that box, and a
+    // diagram's words are told together.
+    const box = c.kind === "added" ? is?.under : c.kind === "text" ? was?.line : undefined;
+    return box == null ? [] : [...new Set(asked.within.get(box) ?? [])].slice(c.kind === "added" ? -1 : 0);
   });
   // Of two lines that changed places either is the one that moved: the edit that moved the other made the difference. What
   // is left on the line an edit names, or under it, is that edit's too, where no difference is.
   const idle = [...asked.named].filter(([k]) => !by.some((ks) => ks.includes(k)));
-  // A column put in where another went out is the one that was there with other words.
   for (const { edit, values } of asked.columns)
-    if (idle.some(([k]) => k === edit)) all.forEach((d, i) => d.cell !== undefined && d.was?.under === asked.named.get(edit)?.under && values.includes(d.texts?.[1] ?? "") && (by[i] = [...(by[i] ?? []), edit]));
+    // A column put in where another went out is the one that was there with other words.
+    if (idle.some(([k]) => k === edit)) all.forEach((c, i) => c.cell !== undefined && c.now !== null && olds.get(c.oldLine ?? "")?.under === asked.named.get(edit)?.under && values.includes(c.now) && (by[i] = [...(by[i] ?? []), edit]));
   for (const [edit, l] of idle)
-    all.forEach((d, i) => {
+    all.forEach((c, i) => {
       if (by[i]?.length !== 0) return;
-      const its = d.was ?? d.now;
-      const isBeside = asked.moves.has(edit) && d.kind === "moved" && its?.kind === l.kind && (l.kind === "slide" || (its.slideId === l.slideId && its.under === l.under));
-      const isOn = [d.was, d.now].some((x) => x !== null && x.slideId === l.slideId && (x.line === l.line || x.under === l.line || (d.what?.startsWith("column ") === true && x.line === l.under)));
+      const [was, is] = [olds.get(c.oldLine ?? ""), news.get(c.line ?? "")];
+      const its = was ?? is;
+      const isBeside = asked.moves.has(edit) && c.kind === "moved" && its?.kind === l.kind && (l.kind === "slide" || (its.slideId === l.slideId && its.under === l.under));
+      const isOn = [was, is].some((x) => x !== undefined && x.slideId === l.slideId && (x.line === l.line || x.under === l.line || (c.kind !== "place" && x.line === l.under)));
       if (isBeside || isOn) by[i] = [edit];
     });
+  // What stands on many slides has no line: each is told where it stands, in the order of the edits that asked for it.
+  for (const { edit, kind, said } of asked.onMasters) {
+    const i = all.findIndex((c, k) => c.part === null && c.kind === kind && by[k]?.length === 0 && (c.was ?? c.what ?? "").includes(said));
+    if (i >= 0) by[i] = [edit];
+  }
   return by;
 }
 

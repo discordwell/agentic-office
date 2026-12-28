@@ -13,9 +13,11 @@ import { between, cellWords, isRow, setCell, setColumn, setRow } from "./cells.t
 import { lineAs, unnamed, Unmade, wrote, type Claim, type Entry, type Step } from "./entries.ts";
 import { figuresPut } from "./figures.ts";
 import { plain, reworded } from "./reworded.ts";
-import { asLine, type Laid } from "./lines.ts";
+import { type Laid } from "./lines.ts";
 import type { SlideKey } from "@agentic-office/types";
-import type { DeckEdit } from "./types.ts";
+import { MASTER_MD, withMasterWords } from "./masters.ts";
+import type { LaidDeck } from "./open.ts";
+import type { DeckEdit, DeckMasterLine } from "./types.ts";
 
 export type Numbered = readonly (readonly [number, DeckEdit])[];
 
@@ -51,10 +53,14 @@ export interface Written {
   readonly named: ReadonlyMap<number, Laid>;
   /** The edits that put a line elsewhere. */
   readonly moves: ReadonlySet<number>;
+  /** What is asked of what stands on many slides, with what a change of it says that it was. */
+  readonly onMasters: readonly { readonly edit: number; readonly kind: "text" | "place" | "removed"; readonly said: string }[];
   /** The edit that has each part of the file that one asks for: "e47mb8:words", "e47mb8:place", "ktsb0p:cell". */
   readonly claims: ReadonlyMap<string, number>;
   /** The columns that edits put in, by the texts of their cells. */
   readonly columns: readonly { readonly edit: number; readonly values: readonly string[] }[];
+  /** Charts that take their figures from a workbook handed in. */
+  readonly workbooks: readonly { readonly edit: number; readonly line: Laid; readonly bytes: Uint8Array }[];
   /** Other words for the shapes of diagrams. */
   readonly diagrams: readonly { readonly edit: number; readonly line: Laid; readonly text: string }[];
   /** What is asked of the deck's comments, in its order. */
@@ -130,7 +136,7 @@ function extensionOf(bytes: Uint8Array): string {
   throw new Unmade("picture_unread", "The bytes are no picture that a deck shows: give a PNG, a JPEG, a GIF, a TIFF or an SVG.");
 }
 
-export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered): Written {
+export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "lines" | "masters">, edits: Numbered): Written {
   const refused: Refusal[] = [];
   const pictures = new Map<string, Uint8Array>();
   const byName = new Map(lines.map((l) => [l.line, l] as const));
@@ -143,6 +149,7 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
   const columns = new Set<Step>();
   const added: { readonly edit: number; readonly values: readonly string[] }[] = [];
   const comments: CommentAsk[] = [];
+  const workbooks: { readonly edit: number; readonly line: Laid; readonly bytes: Uint8Array }[] = [];
   const diagrams: { readonly edit: number; readonly line: Laid; readonly text: string }[] = [];
   /** The lines whose comments an edit asks something of; `isNew`: it puts one there. */
   const remarked: { readonly on: Laid; readonly isNew: boolean; readonly edit: number }[] = [];
@@ -168,6 +175,47 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
       return laid === undefined ? { text } : { text, laid };
     }),
   }));
+
+  /** What stands on many slides, on lines of a file of its own; a line that goes is null. */
+  const onMasters = (base.files[MASTER_MD] ?? "").split("\n").map((text): { text: string | null; by?: number } => ({ text }));
+  const asksOfMasters: { readonly edit: number; readonly kind: "text" | "place" | "removed"; readonly said: string }[] = [];
+  const inMaster = (l: DeckMasterLine, given: DeckEdit, step: Step, claim: Claim): void => {
+    if (step.of !== undefined) throw new Unmade("place_unfit", "What stands on many slides is no part of a slide like another one: change it by an edit of its own.");
+    const k = onMasters.findIndex((x) => x.text?.startsWith(`{${l.line}} `) === true);
+    const at = onMasters[k];
+    if (at?.text == null) throw new Unmade("line_removed", `Another edit takes the line ${l.line} out.`);
+    const put = (text: string): void => void Object.assign(at, { text, by: step.edit });
+    if ("remove" in given) {
+      if (at.by !== undefined) throw new Unmade("line_removed", `Edit ${at.by} writes on what this one takes out: give one of the two.`);
+      // Its alt text stands under it.
+      let end = k + 1;
+      while (/^ +\S/u.test(onMasters[end]?.text ?? "")) end++;
+      for (const x of onMasters.slice(k, end)) Object.assign(x, { text: null, by: step.edit });
+      asksOfMasters.push({ edit: step.edit, kind: "removed", said: l.words ?? "" });
+      return;
+    }
+    const isOnLayout = /^(?:picture|group) "(?:[^"\\]|\\.)*" on the /u.test(l.text);
+    if (isOnLayout) throw new Unmade("place_unfit", `The picture ${l.line} belongs to a layout: \`remove\` takes it out, and nothing else of it changes here.`);
+    if ("line" in given && "box" in given) {
+      if (l.box === null) throw new Unmade("no_box", `The line ${l.line} has no place of its own.`);
+      claim(`${l.line}:place`, `the place of ${l.line}`);
+      asksOfMasters.push({ edit: step.edit, kind: "place", said: "" });
+      return put(at.text.replace(PLACE, () => placeLine(boxIn(given.box))));
+    }
+    if (!("line" in given)) throw new Unmade("place_unfit", `The line ${l.line} stands on many slides, by their master or layout: its words and its place change, and it goes, with \`{ line, words }\`, \`{ line, box }\` and \`{ remove }\`.`);
+    const said = "words" in given ? given.words : "text" in given ? given.text : null;
+    if (typeof said !== "string") throw new Unmade("edit_unread", "`words` is a string.");
+    if (l.words === null) throw new Unmade("no_words", `The line ${l.line} has no words of its own to change.`);
+    claim(`${l.line}:words`, `the words of ${l.line}`);
+    asksOfMasters.push({ edit: step.edit, kind: "text", said: l.words });
+    if ("words" in given) {
+      if (said.trim() === "") throw new Unmade("words_empty", `No words would be left on ${l.line}: \`remove\` takes it out.`);
+      return put(withMasterWords(at.text, said));
+    }
+    const typed = /^words on /u.test(l.text) ? said : filledIn(l.text, said);
+    if (placeOf(typed) !== placeOf(l.text)) claim(`${l.line}:place`, `the place of ${l.line}`);
+    put(`{${l.line}} ${typed}`);
+  };
 
   /** The files of new and moved slides, named so that they sort after the slide they go after. */
   let made = 0;
@@ -332,6 +380,8 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
 
     const [name] = ["line", "after", "remove", "move"].flatMap((k) => (k in given ? [(given as Readonly<Record<string, unknown>>)[k]] : []));
     const shape = typeof name === "string" ? byName.get(name) : undefined;
+    const drawn = shape === undefined ? masters.find((m) => m.line === name) : undefined;
+    if (drawn !== undefined) return inMaster(drawn, given, step, claim);
     if (shape?.point !== undefined) return inDiagram(shape, given, { lineOf, find, endOf, step, claim });
     if ("line" in given && "text" in given) {
       const l = lineOf(given.line);
@@ -446,6 +496,16 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
     if ("chart" in given) {
       const l = lineOf(given.chart);
       if (l.chart === undefined) throw new Unmade("no_chart", `The line ${l.line} is no chart's own line.`);
+      if ("workbook" in given) {
+        if (!(given.workbook instanceof Uint8Array)) throw new Unmade("edit_unread", "`workbook` is the workbook's bytes, as a Uint8Array.");
+        if (step.of !== undefined) throw new Unmade("edit_unread", "A chart on a slide like another one takes its figures from a workbook in a later call.");
+        if (l.chart.source === null) throw new Unmade("not_linked", "The chart's figures are packed in the deck and come from no workbook elsewhere: give them as `series`.");
+        find(l);
+        for (const x of sheets.flatMap((s) => s.entries)) if (x.laid?.kind === "chart" && x.laid.under === l.line && /^(?:series|categories)/u.test(x.laid.text)) claim(`${x.laid.line}:text`, `the line ${x.laid.line}`);
+        remarked.push({ on: l, isNew: true, edit });
+        workbooks.push({ edit, line: l, bytes: given.workbook });
+        return claim(`${l.line}:chart`, `the figures of ${l.line}`);
+      }
       if (l.chart.readOnly !== null) throw new Unmade("chart_fixed", `The chart's figures cannot be changed here: ${l.chart.readOnly}.`);
       claim(`${l.line}:chart`, `the figures of ${l.line}`);
       const { sheet, k } = find(l);
@@ -622,9 +682,14 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
     from.set(s.file, s.entries.map((e) => [...new Set((e.by ?? []).map((by) => by.edit))]));
     if (s.slide !== null) for (const e of s.entries) if (e.laid !== undefined && e.by !== undefined) (on.set(e.laid.line, e.by.map((by) => by.edit)), touched(e.laid, e.by.map((by) => by.edit)));
   }
-  for (const [l, k] of [...gone, ...[...named].map(([k, l]) => [l, k] as const)]) touched(l, [k]);
+  if (onMasters.some((x) => x.by !== undefined)) {
+    const left = onMasters.filter((x) => x.text !== null);
+    files.set(MASTER_MD, left.map((x) => x.text).join("\n"));
+    from.set(MASTER_MD, left.map((x) => (x.by === undefined ? [] : [x.by])));
+  }
+  for (const [l, k] of [...gone, ...[...named].map(([k, l]) => [l, k] as const)]) if (!comments.some((c) => c.edit === k)) touched(l, [k]);
   const claims = new Map([...taken].flatMap(([what, by]) => (by.of === undefined ? [[what, by.edit] as const] : [])));
-  return { files, from, on, within, refused, comments, diagrams, claims, columns: added, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
+  return { files, from, on, within, refused, comments, diagrams, workbooks, onMasters: asksOfMasters, claims, columns: added, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
 }
 
 /** A chart's line with how its series is drawn, `· colour accent1`, where the line typed in its place leaves that out. */
@@ -637,4 +702,4 @@ function withAsks(was: string, typed: string): string {
 }
 
 const FORMS =
-  "An edit is one of { line, text }, { line, words }, { line, box }, { after, text }, { remove }, { move, after }, { move, under }, { move, section }, { slide, hidden, layout }, { cell, value }, { columnAfter, values }, { removeColumn }, { chart, title, categories, series }, { picture, bytes }, { on, bytes, alt }, { like, after, edits }, { comment, text }, { answer, text }, { settle }, { reopen } and { uncomment }.";
+  "An edit is one of { line, text }, { line, words }, { line, box }, { after, text }, { remove }, { move, after }, { move, under }, { move, section }, { slide, hidden, layout }, { cell, value }, { columnAfter, values }, { removeColumn }, { chart, title, categories, series }, { chart, workbook }, { picture, bytes }, { on, bytes, alt }, { like, after, edits }, { comment, text }, { answer, text }, { settle }, { reopen } and { uncomment }.";

@@ -12,10 +12,10 @@ const lineOf = ({ file: _file, at: _at, pad: _pad, brace: _brace, mark: _mark, p
 export async function readDeck(file: Uint8Array, { part, slide, find }: ReadOptions): Promise<DeckReading | Refused> {
   const opened = openedDeck(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
-  const { layout, lines } = await opened.file.laid();
+  const { layout, lines, masters } = await opened.file.laid();
   const sought = find?.toLowerCase();
   // Words sought may run over bold or a link, whose marks a line's text shows, or name what only its text shows.
   const holds = (text: string): boolean => sought === undefined || [text, matchText(text)].some((t) => t.toLowerCase().includes(sought));
   const found = lines.filter((l) => (part === undefined || l.part === part) && (slide === undefined || l.slide === slide) && holds(l.text));
-  return { ok: true, format: "deck", lines: found.map(lineOf), facts: factsOf(layout) };
+  return { ok: true, format: "deck", lines: found.map(lineOf), facts: factsOf(layout, masters) };
 }

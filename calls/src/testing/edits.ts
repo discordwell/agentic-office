@@ -1,5 +1,6 @@
 // What the tests of a deck's edits ask of read and change, and how they say what came of them.
-import { change, read, type ChangeOptions, type DeckChanged, type DeckEdit, type DeckLine, type DeckReading } from "../index.ts";
+import { expect } from "vitest";
+import { change, compare, read, type ChangeOptions, type DeckChanged, type DeckEdit, type DeckLine, type DeckReading } from "../index.ts";
 import { partsOf } from "./deck.ts";
 
 export const BY: ChangeOptions = { author: "Ann Teal" };
@@ -18,6 +19,8 @@ export async function lineWith(file: Uint8Array, words: string): Promise<DeckLin
 export async function changed(file: Uint8Array, edits: readonly DeckEdit[], more: Partial<ChangeOptions> = {}): Promise<DeckChanged> {
   const r = await change(file, edits, { ...BY, ...more });
   if (!r.ok || r.format !== "deck") throw new Error(JSON.stringify(r));
+  // Whatever the edits, compare gives the same list of the two files, but for which edit made a change.
+  expect(r.changes.map(({ edit: _, followed: __, ...c }) => c)).toEqual(await told(file, r.file));
   return r;
 }
 export const refusal: (file: Uint8Array, edits: readonly DeckEdit[]) => Promise<unknown> = async (file, edits) => {
@@ -32,3 +35,10 @@ export function differing(a: Uint8Array, b: Uint8Array): string[] {
 }
 /** The texts of a slide's lines. */
 export const textsOn: (file: Uint8Array, slide: number) => Promise<string[]> = async (file, slide) => (await reading(file)).lines.filter((l) => l.slide === slide).map((l) => l.text);
+
+/** What compare tells of two files, which is what change told of the edits that made the one of the other. */
+export async function told(old: Uint8Array, now: Uint8Array): Promise<unknown[]> {
+  const r = await compare(old, now);
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  return [...r.changes];
+}

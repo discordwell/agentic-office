@@ -577,9 +577,13 @@ one it is like. `{ move: line, after: line }` moves a slide, a box, a row or a p
 a slide, `{ slide, layout }` gives it another layout, and `{ move: slide, section }` puts it last in a section.
 
 `words` are plain. The words that stay keep their bold, their links and their fields, and new ones take the look of those
-they stand for. A chart whose figures cannot be written says why in `chart.readOnly`, and a cell joined to another one
-names that one in `joinedTo`. The words in a SmartArt diagram stand under its box, a line for each of its shapes, and
+they stand for. A chart whose figures cannot be written says why in `chart.readOnly`. One whose figures come from a workbook
+elsewhere names it in `chart.source`, and `{ chart, workbook }` takes them anew from that workbook's bytes. A cell joined
+to another one names that one in `joinedTo`. The words in a SmartArt diagram stand under its box, a line for each of its shapes, and
 `{ line, words }` changes them in the diagram and in the picture of it that viewers show.
+
+What stands on many slides by their master or a layout, as a club's name or a stamp, is in `facts.masters`, with the
+slides that show it. An edit names it as a line: `{ line, words }`, `{ line, box }` and `{ remove }`.
 
 A comment stands in `comments` on the line of its box or its slide, with its answers:
 

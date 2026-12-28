@@ -270,6 +270,8 @@ export interface DocPolicy {
    * office's folder gives true: it says the deck's own together, by how many there are.
    */
   readonly everyLook?: boolean;
+  /** Nobody reads what the turn's close says of its files: it is not worked out. Absent: it is. */
+  readonly unstated?: true;
   /**
    * A deck's write does what its ops ask and nothing beside: no row, column, box, caption, empty place or text scale
    * that no op names changes to suit it. Absent: they do, as an agent that sees no slide would have to ask for each.

@@ -21,10 +21,9 @@ test("a diagram's words are lines under its box, as deep as its tree has them", 
 test("other words go into the data and the drawing, in the look the drawing gives them, and nothing else changes", async () => {
   const file = diagrammed();
   const done = await changed(file, [{ line: (await lineWith(file, "Tar the hull")).line, words: "Tar the hull & deck\nMend sails" }, { line: (await lineWith(file, "Autumn")).line, text: "Winter" }]);
-  expect(said(done)).toEqual([
-    { kind: "text", slide: 1, was: "  Tar the hull", now: "  Tar the hull & deck ¶ Mend sails", edit: 0 },
-    { kind: "text", slide: 1, was: "Autumn", now: "Winter", edit: 1 },
-  ]);
+  // The words of a diagram are told together, on its box.
+  expect(said(done)).toEqual([{ kind: "text", slide: 1, was: "Spring · Tar the hull · Autumn", now: "Spring · Tar the hull & deck · Mend sails · Winter", edit: 1 }]);
+  expect(done.notes).toEqual([]);
   expect(differing(file, done.file)).toEqual([DATA, DRAWING]);
   for (const part of [DATA, DRAWING]) expect(wordsIn(done.file, part)).toEqual(["Spring", "Tar the hull &amp; deck", "Mend sails", "Winter"]);
   expect(partsOf(done.file).get(DRAWING)).toMatch(/sz="1600"\/><a:t>Mend sails.*sz="2400" b="1"\/><a:t>Winter/su);
@@ -34,7 +33,7 @@ test("a diagram's words change beside other edits, and what cannot be done with 
   const file = diagrammed();
   const [head, spring, box] = [await lineWith(file, "What changes"), await lineWith(file, "Spring"), await lineWith(file, "SmartArt diagram")];
   const both = await changed(file, [{ line: head.line, words: "What stays" }, { line: spring.line, words: "March" }, { comment: spring.line, text: "Or April?" }]);
-  expect(both.changes.map((c) => [c.kind, c.now, c.edit])).toEqual([["text", expect.stringContaining("What stays"), 0], ["comment", "Or April?", 2], ["text", "March", 1]]);
+  expect(both.changes.map((c) => [c.kind, c.now, c.edit])).toEqual([["text", expect.stringContaining("What stays"), 0], ["text", "March · Tar the hull · Autumn", 1], ["comment", "Ann Teal: Or April?", 2]]);
   const codes = async (edits: readonly DeckEdit[]): Promise<unknown> => ((await refusal(file, edits)) as { code: string }[]).map((r) => r.code);
   for (const edit of [{ after: spring.line, text: "Summer" }, { remove: spring.line }]) expect(await codes([edit])).toEqual(["diagram_fixed"]);
   expect(await codes([{ line: spring.line, words: "March" }, { remove: box.line }])).toEqual(["line_removed"]);

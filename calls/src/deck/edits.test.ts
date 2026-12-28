@@ -2,8 +2,9 @@
 // beside it, two that contradict one another are refused, and the answer credits each difference to the edit that made it.
 import { expect, test } from "vitest";
 import { change, type DeckEdit } from "../index.ts";
+import { book } from "../testing/book.ts";
 import { commented, content, deckOf, harbour, partsOf, textBox, title, withPart } from "../testing/deck.ts";
-import { BY, changed, lineWith, reading, refusal, said, textsOn } from "../testing/edits.ts";
+import { BY, changed, differing, lineWith, reading, refusal, said, textsOn } from "../testing/edits.ts";
 
 const cellOf = async (file: Uint8Array, row: string, column: number): Promise<string> => (await lineWith(file, `| ${row} |`)).cells?.[column]?.cell ?? "";
 const rowsOf = async (file: Uint8Array): Promise<string[]> => (await reading(file)).lines.filter((l) => l.kind === "row").map((l) => l.text);
@@ -25,20 +26,20 @@ test("a box takes a place and words in one call, in either order, on a slide lik
   const file = harbour();
   const l = await lineWith(file, "Counted at the gate");
   const place: DeckEdit = { line: l.line, box: [72, 300, 200, 40] };
-  const [was, now] = ["x 1.00 y 6.00 w 7.00 h 0.60", "x 1.00 y 4.17 w 2.78 h 0.56"];
+  const now = "text box · x 1.00 y 4.17 w 2.78 h 0.56: Counted twice";
   for (const words of [{ line: l.line, words: "Counted twice" }, { line: l.line, text: l.text.replace("at the gate", "twice") }])
     for (const edits of [[place, words], [words, place]]) {
       const done = await changed(file, edits);
       // Each by itself, so that each can be taken back: the words, and the place.
       expect(said(done)).toEqual([
-        { kind: "text", slide: 3, was: "text box: Counted at the gate", now: "text box: Counted twice", edit: edits.indexOf(words) },
-        { kind: "place", slide: 3, was, now, edit: edits.indexOf(place) },
+        { kind: "place", slide: 3, was: l.text, now, edit: edits.indexOf(place) },
+        { kind: "text", slide: 3, was: l.text, now, edit: edits.indexOf(words) },
       ]);
       expect(done.notes).toEqual([]);
     }
   const own = await lineWith(file, "Visitors");
   const slide = (await reading(file)).lines.find((x) => x.kind === "slide" && x.slide === own.slide)?.line ?? "";
-  expect(await textsOn((await changed(file, [{ like: slide, after: slide, edits: [place, { line: l.line, words: "Counted twice" }] }])).file, 4)).toContain(`text box · ${now}: Counted twice`);
+  expect(await textsOn((await changed(file, [{ like: slide, after: slide, edits: [place, { line: l.line, words: "Counted twice" }] }])).file, 4)).toContain(now);
 });
 
 test("a table's columns come, go and change by name, its cells each by itself, and looks say what of them changed", async () => {
@@ -46,15 +47,13 @@ test("a table's columns come, go and change by name, its cells each by itself, a
   const [head, gig] = [await lineWith(file, "| Boat |"), await lineWith(file, "| Gig |")];
   const [boat = "", first = "", second = ""] = (gig.cells ?? []).map((c) => c.cell);
   const done = await changed(file, [{ columnAfter: first, values: ["Crew", "2", "3"] }, { removeColumn: boat }, { cell: second, value: "**125**" }, { cell: first, value: "121" }]);
-  expect(done.changes.map((c) => [c.kind, c.was, c.now, c.what, c.cell !== undefined, c.oldLine, c.edit])).toEqual([
-    ["removed", "| Boat | Gig | Yawl |", null, "column 1", false, head.under, 1],
-    ["added", null, "| Crew | 2 | 3 |", "column 2", false, null, 0],
-    ["text", "120", "121", undefined, true, gig.line, 3],
-    ["text", "124", "\\*\\*125\\*\\*", undefined, true, gig.line, 2],
-  ]);
+  expect(await rowsOf(done.file)).toEqual(["| 2026 | Crew | 2027 |", "| 121 | 2 | \\*\\*125\\*\\* |", "| 180 | 3 | 185 |"]);
+  expect([done.changes.every((c) => c.edit !== undefined), done.notes]).toEqual([true, []]);
+  const one = await changed(file, [{ removeColumn: boat }, { cell: second, value: "125" }]);
+  expect(one.changes.map((c) => [c.kind, c.was, c.now, c.cell !== undefined, c.oldLine, c.edit])).toEqual([["text", "124", "125", true, gig.line, 1], ["removed", "| Boat | Gig | Yawl |", null, false, head.under, 0]]);
   const box = await lineWith(file, "Counted at the gate");
   const looks = await changed(file, [{ line: box.line, text: box.text.replace(": Counted", " · text 24 pt · centered: Counted") }]);
-  expect(looks.changes.map((c) => [c.kind, c.what, c.edit])).toEqual([["format", expect.stringMatching(/24 pt, centered$/u), 0]]);
+  expect(looks.changes.map((c) => [c.kind, c.what, c.edit])).toEqual([["format", "left → centered, 18 pt → 24 pt", 0]]);
 });
 
 test("two edits that contradict one another are refused, whichever stands first", async () => {
@@ -84,7 +83,7 @@ test("a line that moves by one, or moves and changes, is told once and by its ed
   const up = await changed(file, [{ move: last.line, after: fees.line }]);
   expect(said(up)).toEqual([{ kind: "moved", slide: 1, was: expect.any(String), now: expect.any(String), edit: 0 }]);
   const both = await changed(file, [{ move: yawl.line, after: head.line }, { cell: yawl.cells?.[1]?.cell ?? "", value: "5" }]);
-  expect(both.changes.map((c) => [c.kind, c.was, c.now, c.edit])).toEqual([["text", "180", "5", 1], ["moved", "| Gig | 120 | 124 |", "| Gig | 120 | 124 |", 0]]);
+  expect(both.changes.map((c) => [c.kind, c.was, c.now, c.edit])).toEqual([["moved", "| Yawl | 180 | 185 |", "| Yawl | 5 | 185 |", 0], ["text", "180", "5", 1]]);
   expect([...up.notes, ...both.notes]).toEqual([]);
 });
 
@@ -118,7 +117,8 @@ test("looks are set as facts on a box's line, on a line of spaces too, and one i
     { line: box.line, text: box.text.replace(": Counted", " · text 24 pt · centered · fill FFE699: Counted") },
     { line: gap.line, text: gap.text.replace("20 pt", "24 pt") },
   ]);
-  expect(done.changes.map((c) => c.now)).toEqual([expect.stringContaining("text 24 pt · centered"), gap.text.replace("20 pt", "24 pt")]);
+  expect(done.changes.map((c) => [c.kind, c.edit])).toEqual([["format", 0], ["format", 0], ["format", 1]]);
+  expect((await reading(done.file)).lines.map((l) => l.text)).toEqual(expect.arrayContaining([expect.stringContaining("text 24 pt · centered"), gap.text.replace("20 pt", "24 pt")]));
   expect(partsOf(done.file).get("/ppt/slides/slide1.xml")).toMatch(/FFE699.*algn="ctr".*sz="2400".*sz="2400"/su);
   const head = await lineWith(file, "Berths");
   expect(await codes(file, [{ line: head.line, text: head.text.replace(": Berths", " · left-aligned: Berths") }])).toBe("written");
@@ -203,4 +203,29 @@ test("what cannot be done is refused by its edit with what works in its place, a
   expect(await refusal(file, [{ line: fees.line, words: "" }])).toEqual([{ edit: 0, code: "words_empty", said: `No words would be left on ${fees.line}: \`remove\` takes the paragraph out.` }]);
   const odd = [null, 7, {}, { line: box.line, box: null }, { line: box.line, words: null }, { like: lines[0]?.line, after: null, edits: [null] }, { chart: lines.find((l) => l.chart)?.line, series: [null] }];
   for (const edit of odd) expect(await codes(file, [edit as unknown as DeckEdit])).toEqual(["0 edit_unread"]);
+});
+
+/** The harbour's plan with its chart drawn from a workbook elsewhere: `reloads`, by PowerPoint itself as it opens the deck. */
+const linked = (reloads: boolean): Uint8Array => {
+  const target = "file:///C:/fees/Boats%202027.xlsx";
+  const file = withPart(harbour(), "/ppt/charts/_rels/chart1.xml.rels", (xml) => xml.replace(/Type="[^"]*\/package" Target="[^"]*"/u, `Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject" Target="${target}" TargetMode="External"`));
+  return withPart(file, "/ppt/charts/chart1.xml", (xml) => xml.replace(/<c:externalData ([^>]*)>.*?<\/c:externalData>/u, `<c:externalData $1><c:autoUpdate val="${reloads ? 1 : 0}"/></c:externalData>`).replaceAll("<c:f>Sheet1!", "<c:f>[1]Sheet1!"));
+};
+
+test("a chart of a workbook elsewhere names it, and takes its figures as that workbook has them now", async () => {
+  const rows = [["", "Boats", "Guests"], ["Q1", 14, 41], ["Q2", 33, 90], ["Q3", 47, 122]];
+  const workbook = book([{ name: "Sheet1", rows }]);
+  for (const reloads of [true, false]) {
+    const file = linked(reloads);
+    const { line = "", chart } = (await reading(file)).lines.find((l) => l.chart !== undefined) ?? {};
+    expect(chart?.source).toEqual({ workbook: "file:///C:/fees/Boats 2027.xlsx", cells: ["Sheet1!$B$2:$B$4", "Sheet1!$C$2:$C$4"] });
+    expect(chart?.readOnly === null).toBe(!reloads);
+    const done = await changed(file, [{ chart: line, workbook }]);
+    expect(done.changes.map((c) => [c.kind, c.edit, c.now])).toEqual([["text", 0, 'series "Boats": 14 · 33 · 47\nseries "Guests": 41 · 90 · 122']]);
+    expect(differing(file, done.file)).toEqual(["/ppt/charts/chart1.xml"]);
+    expect(await refusal(file, [{ chart: line, workbook: book([{ name: "Fees", rows }]) }])).toMatchObject([{ edit: 0, code: "sheet_missing" }]);
+    expect(await refusal(file, [{ chart: line, workbook: harbour() }])).toMatchObject([{ edit: 0, code: "workbook_unread" }]);
+  }
+  const own = (await reading(harbour())).lines.find((l) => l.chart !== undefined);
+  expect([own?.chart?.source, await codes(harbour(), [{ chart: own?.line ?? "", workbook }])]).toEqual([null, ["0 not_linked"]]);
 });

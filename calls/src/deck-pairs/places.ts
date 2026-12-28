@@ -81,6 +81,9 @@ function wholeBox(p: PieceView, depth = 0): string[] {
 const slideHead = (s: SlideView): string =>
   ["# slide", `layout "${s.layout}"`, ...(s.section === null ? [] : [`section "${oneLine(s.section)}"`]), ...(s.hidden ? ["hidden"] : []), ...(s.transition === null ? [] : [`transition ${s.transition}`])].join(" · ");
 
+/** A row's name, as `read` gives it. */
+const rowName = (row: readonly { readonly anchor: string }[] | undefined): string | null => (row?.[0] === undefined ? null : `${row[0].anchor}:row`);
+
 /** `whole`: with all that stands in it, as something put in or taken out is said. */
 export function lineAt(file: DeckFile, at: Place, whole = false): Line {
   if (at.slide === null) return { line: null, text: null, slideId: null, shape: null };
@@ -97,17 +100,17 @@ export function lineAt(file: DeckFile, at: Place, whole = false): Line {
   }
   const p = pieceAt(s.pieces, at.path);
   const here = { slideId, shape: p.file.id };
-  if (at.unit === "alt") return { line: p.anchor, text: `alt: ${oneLine(p.alt ?? "")}`, ...here };
+  if (at.unit === "alt") return { line: `${p.anchor}:alt`, text: `alt: ${oneLine(p.alt ?? "")}`, ...here };
   if (at.unit === "chart") return { line: p.anchor, text: p.chart === null ? "" : linesOfChart(p.chart, 0).join("\n"), ...here };
   if (at.unit === "row") {
     const row = p.table?.[at.at ?? 0] ?? [];
-    return { line: row[0]?.anchor ?? p.anchor, text: rowText(row), ...here };
+    return { line: rowName(row) ?? p.anchor, text: rowText(row), ...here };
   }
   if (at.unit === "column") return { line: p.anchor, text: rowText((p.table ?? []).flatMap((r) => r[at.at ?? 0] ?? [])), ...here };
   if (at.unit === "cell") {
     const [r, c] = at.cell ?? [0, 0];
     const cell = p.table?.[r]?.[c];
-    return { line: p.table?.[r]?.[0]?.anchor ?? p.anchor, text: cell?.text ?? "", ...(cell === undefined ? {} : { cell: cell.anchor }), ...here };
+    return { line: rowName(p.table?.[r]) ?? p.anchor, text: cell?.text ?? "", ...(cell === undefined ? {} : { cell: cell.anchor }), ...here };
   }
   if (at.unit === "paragraph") {
     const x = paragraphsOf(p)[at.at ?? 0];

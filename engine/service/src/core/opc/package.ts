@@ -26,6 +26,7 @@ import {
   type PackageKind,
 } from "./kind.ts";
 import { holdsEncryptionInfo, holdsStream, isCompoundFile, PRESENTATION_STREAMS } from "./ole2.ts";
+import { samePacked } from "./packed.ts";
 import { itemNameOf, partKey, partNameOf, relationshipsSource } from "./part-name.ts";
 import { parseRelationships, type Relationship } from "./relationships.ts";
 import {
@@ -188,10 +189,26 @@ export function openedBefore(bytes: Uint8Array, limits: OpenLimits, accept: read
 }
 
 /**
+ * A deck's part as one of the decks opened last holds it, packed in the same bytes: a file made of another shares every
+ * part its edits did not touch, and what was read from them (read-once.ts).
+ */
+function partOfLast(limits: OpenLimits): ReadBefore {
+  const decks = last.flatMap((r) => r.deref() ?? []).map(model).filter((m) => m.kind === "presentation" && sameLimits(m.limits, limits)).slice(0, 3);
+  return (entry, contentType) => {
+    for (const m of decks) {
+      const at = m.index.get(partKey(partNameOf(entry.name)));
+      const s = at === undefined ? undefined : m.slots[at];
+      if (s?.entry != null && s.data === null && s.part.contentType === contentType && samePacked(s.entry, entry)) return s.part;
+    }
+    return null;
+  };
+}
+
+/**
  * Opens a package under the limits, if its main part is of a kind in accept. Every entry is inflated once and
  * checked against its CRC, every XML part is decoded and its prolog scanned, and the parts that open must read
  * are tokenized: the content types, the relationships, the main part, and for Word every XML part. A Word
- * file's same bytes asked for again, as each check of a save asks, are the document they opened as; what was refused is
+ * file's or a deck's same bytes asked for again, as each check of a save asks, are the document they opened as; what was refused is
  * opened anew, and so is what a caller counts the work of (`meter`). `before`: the parts a caller has read.
  */
 export function openPackage(
@@ -205,8 +222,8 @@ export function openPackage(
   if (had !== undefined) return { ok: true, doc: had };
   // The document keeps views into these bytes, so it owns a copy and stays a value whatever the caller does next.
   const own = STILL.has(bytes) ? bytes : new Uint8Array(bytes);
-  const opened = openedAnew(own, limits, accept, meter ?? workMeter(), before ?? (() => null));
-  if (meter === undefined && opened.ok && model(opened.doc).kind !== "presentation") {
+  const opened = openedAnew(own, limits, accept, meter ?? workMeter(), before ?? (meter === undefined && accept.includes("presentation") ? partOfLast(limits) : () => null));
+  if (meter === undefined && opened.ok) {
     OWNED.set(opened.doc, own);
     last = [new WeakRef(opened.doc), ...last].slice(0, LAST);
   }
