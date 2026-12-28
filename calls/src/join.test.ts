@@ -475,7 +475,7 @@ test("of two comments that read alike, one is taken back", async () => {
 });
 
 test("what a colleague proposes of a look, a page's too, comes over as theirs, and goes when it is taken back", async () => {
-  const BY_ANNA = 'w:author="Anna Holm" w:date="2026-12-18T10:00:00Z"';
+  const BY_ANNA = 'w:author="Anna Strand" w:date="2026-12-18T10:00:00Z"';
   const page = (right: number, more = ""): string => `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="${right}" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>${more}</w:sectPr>`;
   const file = (look: string, own: string, sect: string): Uint8Array => word(para(run(LOFT)) + `<w:p>${own}<w:r>${look}<w:t>${GATE}</w:t></w:r></w:p>` + para(run(NEEDLES), { props: sect }) + para(run("End")));
   const base = file("", "", page(1440));
