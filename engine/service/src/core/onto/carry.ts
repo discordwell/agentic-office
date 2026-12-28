@@ -12,12 +12,13 @@ import {
   partStamp,
   relationshipsOf,
   replaceParts,
+  XML_DECLARATION,
   type PartEdit,
   type Relationship,
 } from "../opc/index.ts";
 import { definitionEdits, type Definition } from "../styles/define.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
-import { attr, child, children, namedPart, readDocument, related, wVal, type Named, type WDoc } from "../wml/index.ts";
+import { attr, child, children, namedPart, NOTE_PARTS, readDocument, related, settingsWithNotes, wVal, type Named, type WDoc } from "../wml/index.ts";
 import { attributesOf, decodeAttribute, elementRange, escapeAttribute, localName, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 
 /** What of `theirs` is something of `now`'s under another id; null for what `now` does not have. */
@@ -38,9 +39,9 @@ export class Carrying {
   readonly #same: Same;
   readonly #fill: Filling;
   readonly #sheets: { readonly now: WDoc; readonly theirs: WDoc };
-  #last: number;
-  readonly #paras: Set<string>;
-  readonly #marks: Set<string>;
+  #last: number | null = null;
+  #ownParas: Set<string> | null = null;
+  #ownMarks: Set<string> | null = null;
   readonly #ids = new Map<string, string>();
   readonly #rels = new Map<string, string>();
   readonly #parts = new Map<PartName, PartName>();
@@ -56,14 +57,22 @@ export class Carrying {
     this.#same = same;
     this.#fill = new Filling(now);
     this.#sheets = { now: readDocument(now), theirs: readDocument(theirs) };
-    this.#last = maxPackageId(now);
-    const sources = this.#sheets.now.stories.map((s) => s.named.t.source);
-    this.#paras = new Set(sources.flatMap((s) => [...s.matchAll(/\sw14:paraId="([^"]+)"/gu)].map((m) => (m[1] ?? "").toUpperCase())));
-    this.#marks = new Set(sources.flatMap((s) => [...s.matchAll(/<w:bookmarkStart\b[^>]*\sw:name="([^"]*)"/gu)].map((m) => m[1] ?? "")));
+  }
+
+  #named(what: RegExp): Set<string> {
+    return new Set(this.#sheets.now.stories.flatMap((s) => [...s.named.t.source.matchAll(what)].map((m) => m[1] ?? "")));
+  }
+  /** Word's paragraph ids and the bookmarks that `now` has. */
+  get #paras(): Set<string> {
+    return (this.#ownParas ??= new Set([...this.#named(/\sw14:paraId="([^"]+)"/gu)].map((id) => id.toUpperCase())));
+  }
+  get #marks(): Set<string> {
+    return (this.#ownMarks ??= this.#named(/<w:bookmarkStart\b[^>]*\sw:name="([^"]*)"/gu));
   }
 
   next(): number {
-    return ++this.#last;
+    this.#last = (this.#last ?? maxPackageId(this.#now)) + 1;
+    return this.#last;
   }
 
   /** The element `el` of a part of `theirs`, as a part of `now` holds it. `into`: that part. */
@@ -228,6 +237,13 @@ export class Carrying {
     return to;
   }
 
+  /** A comment's mark of `theirs` as `now` holds it; null for one of a comment that is not brought. */
+  mark(xml: string): string | null {
+    const id = /\sw:id="([^"]*)"/u.exec(xml)?.[1];
+    const now = id === undefined ? null : this.#same.comment(id);
+    return now === null ? null : xml.replace(/(\sw:id=)"[^"]*"/u, `$1"${now}"`);
+  }
+
   /** The namespaces that markup of a part of `theirs` needs, on the part of `now` it goes into, or on itself. */
   #declared(n: Named, into: PartName, xml: string): string {
     const root = this.#root(into);
@@ -296,9 +312,9 @@ export class Carrying {
       const mine = this.#sheets.now.stories.find((s) => s.scope === story?.scope);
       const n = story?.named;
       const el = n === undefined ? undefined : children(n, n.t.root).find((c) => n.name[c] === `w:${kind}` && attr(n, c, "w", "id") === id);
-      if (story === undefined || mine === undefined || n === undefined || el === undefined) return id;
+      if (story === undefined || n === undefined || el === undefined) return id;
       const to = String(this.next());
-      this.#notes.push({ kind, xml: this.element(n, story.part, el, mine.part).replace(/(\sw:id=)"[^"]*"/u, `$1"${to}"`) });
+      this.#notes.push({ kind, xml: this.element(n, story.part, el, mine?.part ?? this.#newPart(`${kind}s`)).replace(/(\sw:id=)"[^"]*"/u, `$1"${to}"`) });
       return to;
     });
   }
@@ -311,6 +327,7 @@ export class Carrying {
       splices.set(part, had);
       return had;
     };
+    for (const kind of ["footnote", "endnote"] as const) this.#noteParts(kind, at);
     for (const { kind, xml } of this.#notes) {
       const mine = this.#sheets.now.stories.find((s) => s.scope === (kind === "footnote" ? "fn" : "en"));
       if (mine === undefined) continue;
@@ -323,6 +340,7 @@ export class Carrying {
       const n = some.length === 0 ? null : namedPart(this.#now, part);
       if (n !== null) this.#fill.put({ part, text: spliceXml(n.t.source, joined(some)) }, null);
     }
+    this.#newLists();
     const filled = this.#fill.finish();
     if (!filled.ok) return filled.refusal.detail;
     const styled = definitionEdits(filled.doc, this.#made);
@@ -335,6 +353,57 @@ export class Carrying {
     return last.ok ? last.doc : last.refusal.detail;
   }
 
+  /** A part that `now` lacks, by its kind, which is the end of its name and of its types. */
+  #newPart(kind: string): PartName {
+    const had = this.#newParts.get(kind);
+    if (had !== undefined) return had;
+    const main = mainDocumentPart(this.#now);
+    const part = this.#fill.name(`${main.slice(0, main.lastIndexOf("/") + 1)}${kind}.xml` as PartName);
+    this.#newParts.set(kind, part);
+    return part;
+  }
+  readonly #newParts = new Map<string, PartName>();
+  #putNew(kind: string, text: string): void {
+    const part = this.#newPart(kind);
+    this.#fill.put({ part, text: `${XML_DECLARATION}${text}` }, `application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml`);
+    this.#fill.link(mainDocumentPart(this.#now), { type: `http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}`, part });
+  }
+  /** The notes brought into a file that has none: with the lines that `theirs` draws above its notes. */
+  #noteParts(kind: "footnote" | "endnote", at: (part: PartName) => XmlSplice[]): void {
+    const notes = this.#notes.filter((x) => x.kind === kind);
+    const scope = kind === "footnote" ? "fn" : "en";
+    const n = this.#sheets.theirs.stories.find((s) => s.scope === scope)?.named;
+    if (notes.length === 0 || n === undefined || this.#sheets.now.stories.some((s) => s.scope === scope)) return;
+    const lines = children(n, n.t.root).filter((c) => n.name[c] === `w:${kind}` && (attr(n, c, "w", "type") ?? "normal") !== "normal");
+    const open = n.t.source.slice(n.t.start[n.t.root], n.t.start[n.t.root + 1]);
+    this.#putNew(`${kind}s`, `${open}${lines.map((c) => elementText(n, c)).join("")}${notes.map((x) => x.xml).join("")}</w:${kind}s>`);
+    const settings = related(relationshipsOf(this.#now, mainDocumentPart(this.#now)), "settings");
+    const s = namedPart(this.#now, settings);
+    const text = s === null ? null : settingsWithNotes(s, [NOTE_PARTS[scope]]);
+    if (s !== null && settings !== null && text !== null) at(settings).push({ from: 0, to: s.t.source.length, text });
+  }
+  /** The lists brought into a file that has none. */
+  #newLists(): void {
+    const part = related(relationshipsOf(this.#now, mainDocumentPart(this.#now)), "numbering");
+    if (this.#abstracts.length === 0 || part !== null) return;
+    const theirs = related(relationshipsOf(this.#theirs, mainDocumentPart(this.#theirs)), "numbering");
+    const n = namedPart(this.#theirs, theirs);
+    if (n === null) return;
+    const { defs, nums } = this.#listXml(-1);
+    this.#putNew("numbering", `${n.t.source.slice(n.t.start[n.t.root], n.t.start[n.t.root + 1])}${defs}${nums}</w:numbering>`);
+    this.#abstracts.length = 0;
+  }
+  #listXml(top: number): { readonly defs: string; readonly nums: string } {
+    let id = top;
+    const [defs, nums]: [string[], string[]] = [[], []];
+    for (const a of this.#abstracts) {
+      const def = String(++id);
+      defs.push(a.def.replace(/(\sw:abstractNumId=)"[^"]*"/u, `$1"${def}"`));
+      nums.push(a.num.replace(/(\sw:numId=)"[^"]*"/u, `$1"${String(a.to)}"`).replace(/(<w:abstractNumId\s+w:val=)"[^"]*"/u, `$1"${def}"`));
+    }
+    return { defs: defs.join(""), nums: nums.join("") };
+  }
+
   #listEdit(doc: OpenDocument): PartEdit | null {
     const part = related(relationshipsOf(doc, mainDocumentPart(doc)), "numbering");
     const n = namedPart(doc, part);
@@ -342,19 +411,13 @@ export class Carrying {
     const { t } = n;
     const kids = children(n, t.root);
     const tops = kids.flatMap((c) => (n.name[c] === "w:abstractNum" ? [Number(attr(n, c, "w", "abstractNumId") ?? 0)] : []));
-    let id = Math.max(-1, ...tops);
-    const [defs, nums]: [string[], string[]] = [[], []];
-    for (const a of this.#abstracts) {
-      const def = String(++id);
-      defs.push(a.def.replace(/(\sw:abstractNumId=)"[^"]*"/u, `$1"${def}"`));
-      nums.push(a.num.replace(/(\sw:numId=)"[^"]*"/u, `$1"${String(a.to)}"`).replace(/(<w:abstractNumId\s+w:val=)"[^"]*"/u, `$1"${def}"`));
-    }
+    const { defs, nums } = this.#listXml(Math.max(-1, ...tops));
     const end = t.start[t.pair[t.root] ?? t.root] ?? 0;
     const first = kids.find((c) => n.name[c] === "w:num");
     const last = kids.find((c) => n.name[c] === "w:numIdMacAtCleanup");
     const before = first === undefined ? (last === undefined ? end : (t.start[last] ?? end)) : (t.start[first] ?? end);
     const after = last === undefined ? end : (t.start[last] ?? end);
-    return { part, text: spliceXml(t.source, joined([{ from: before, to: before, text: defs.join("") }, { from: after, to: after, text: nums.join("") }])) };
+    return { part, text: spliceXml(t.source, joined([{ from: before, to: before, text: defs }, { from: after, to: after, text: nums }])) };
   }
 }
 

@@ -1,20 +1,20 @@
 // compare: what two files differ in, line by line, whoever made one of the other. Lines are paired by what they read and
 // by Word's id of them (pair.ts); a pair differs where its words, its look or its tracked changes do. For a file that
 // `change` gave back the list is the one `change` gave, but for which edit asked for what.
-import { keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, type Turn } from "@agentic-office/service/core";
+import { DEFAULTS, keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, type Turn } from "@agentic-office/service/core";
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
 import { commentChanges, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
 import { placed, type Laid, type Layout } from "../layout.ts";
-import { idsIn, newRevisions, storiesOf } from "../revisions.ts";
+import { newRevisions } from "../revisions.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, WordChange, WordCompared } from "../types.ts";
 import { among, changesBeside, styleTurns, type StyleTurns } from "./beside.ts";
-import { byHand, habitsOf, NO_HABITS, writtenAnewBy } from "./habits.ts";
+import { byHand, habitsOf, NO_HABITS, rebuilt, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
 import { numbersBetween } from "./numbers.ts";
-import { deciderOf, revisionsKept, wordsWith } from "./pending.ts";
-import { lookOf, unitsOf, type Unit, type UnitLook } from "./units.ts";
+import { deciderOf, freshIn, revisionsKept, tracks, wordsWith } from "./pending.ts";
+import { alike, lookOf, sameMeaning, unitsOf, type Unit, type UnitLook } from "./units.ts";
 
 /** Two files' lines, each with what it is in the other. */
 export interface Pairs {
@@ -34,11 +34,21 @@ const itemOf = (were: ((u: Unit) => string) | null, apart: ReadonlySet<string>) 
 
 /** `known`: lines of the two that are one, by their names; `apart`: lines that are none of the other file's. */
 export function pairsOf(before: Layout, after: Layout, known: readonly (readonly [string, string])[] = [], apart: ReadonlySet<string> = new Set()): Pairs {
+  if (known.length + apart.size > 0) return pairsIn(before, after, known, apart);
+  const held = kept.get(before) ?? new WeakMap<Layout, Pairs>();
+  kept.set(before, held);
+  const pairs = held.get(after) ?? pairsIn(before, after, known, apart);
+  held.set(after, pairs);
+  return pairs;
+}
+/** The pairs of two files that are held open, by the older one. */
+const kept = new WeakMap<Layout, WeakMap<Layout, Pairs>>();
+function pairsIn(before: Layout, after: Layout, known: readonly (readonly [string, string])[], apart: ReadonlySet<string>): Pairs {
   const [was, nowOf, moved] = [new Map<Laid, Laid>(), new Map<Laid, Laid>(), new Set<Laid>()];
   const units = new Map<Laid, Unit>();
   const [a, b] = [unitsOf(before), unitsOf(after)];
   const { there, gone } = revisionsKept(before, after);
-  const fresh = new Set([...storiesOf(after.doc).values()].flatMap(idsIn).filter((id) => !there.has(id)));
+  const fresh = freshIn(after, there);
   const [wereA, wereB] = fresh.size + gone.size === 0 ? [null, null] : [(u: Unit) => wordsWith(u, gone), (u: Unit) => wordsWith(u, fresh)];
   for (const part of new Set([...a.keys(), ...b.keys()])) {
     const [xs, ys] = [a.get(part) ?? [], b.get(part) ?? []];
@@ -70,7 +80,7 @@ const sameLook = (x: UnitLook, y: UnitLook): boolean => {
 /** What two looks of one line differ in, less what the files' styles do; of the words' looks, where they are the same. */
 function lookTurns(x: UnitLook, y: UnitLook, sameWords: boolean, styles: StyleTurns): Turn[] {
   const byStyle = (name: string | undefined, t: Turn): boolean =>
-    (styles.get(name ?? "") ?? []).some((s) => s.name === t.name && s.was === t.was && s.now === t.now);
+    [...(styles.get(name ?? "") ?? []), ...(styles.get(DEFAULTS) ?? [])].some((s) => s.name === t.name && s.was === t.was && s.now === t.now);
   const out: Turn[] = [];
   const add = (p: Look, q: Look, style?: string): void => void out.push(...turnsOf(p, q).filter((t) => !byStyle(style, t)));
   if (x.own.length === y.own.length) x.own.forEach((p, k) => add(p, y.own[k] ?? new Map()));
@@ -96,12 +106,27 @@ function lookTurns(x: UnitLook, y: UnitLook, sameWords: boolean, styles: StyleTu
   return out;
 }
 
+/** Of what a rewritten file's styles say otherwise, what every line of the style shows: programs move values about. */
+function shown(styles: StyleTurns, lines: ReadonlyMap<Laid, readonly Turn[]>, { was, units }: Pairs): StyleTurns {
+  const of = new Map<string, (readonly Turn[])[]>();
+  for (const now of was.keys()) {
+    const body = units.get(now)?.blocks[0]?.body;
+    if (body?.k === "text") of.set(body.style, [...(of.get(body.style) ?? []), lines.get(now) ?? []]);
+  }
+  const all = (name: string, t: Turn): boolean => {
+    const some = of.get(name) ?? [];
+    return some.length > 0 && some.every((turns) => turns.some((x) => x.name === t.name && x.was === t.was && x.now === t.now));
+  };
+  return new Map([...styles].map(([name, turns]) => [name, name === DEFAULTS ? [] : turns.filter((t) => all(name, t))] as const));
+}
+
 /** What each line of the newer file that was one of the older looks like otherwise. */
 function turnsBetween(before: Layout, after: Layout, { was, units }: Pairs, styles: StyleTurns): Map<Laid, readonly Turn[]> {
   const out = new Map<Laid, readonly Turn[]>();
+  const meaning = sameMeaning(before, after);
   for (const [now, old] of was) {
     const [x, y] = [units.get(old), units.get(now)];
-    if (x === undefined || y === undefined) continue;
+    if (x === undefined || y === undefined || (meaning && alike(x, y))) continue;
     const [p, q] = [lookOf(before, x), lookOf(after, y)];
     if (sameLook(p, q)) continue;
     const turns = lookTurns(p, q, x.words === y.words, styles);
@@ -121,20 +146,23 @@ export interface Difference {
   readonly notes: Note[];
   /** What the program that wrote the newer file did all through (habits.ts). */
   readonly habit: (t: Turn) => boolean;
+  /** The newer file was written whole by another program. */
+  readonly anew: boolean;
   /** What each style's look is otherwise, by its name. */
   readonly styles: StyleTurns;
 }
 export function changesBetween(before: Layout, after: Layout, all: Pairs): Difference {
   const pairs = standing(all);
   const { was, nowOf, units } = pairs;
-  const styles = styleTurns(before, after);
   const program = writtenAnewBy(before, after, pairs);
+  const defined = styleTurns(before, after);
+  const styles = program === null ? defined : shown(defined, turnsBetween(before, after, pairs, new Map()), pairs);
   const found = turnsBetween(before, after, pairs, styles);
-  const habits = program === null ? NO_HABITS : habitsOf(found, before, pairs, program);
+  const habits = program === null ? NO_HABITS : habitsOf(found, before, after, pairs, program);
   const turns = new Map([...found].map(([l, some]) => [l, some.filter((t) => !habits.is(t))] as const));
   const gone = before.lines.filter((l) => !nowOf.has(l));
   const kept = revisionsKept(before, after);
-  const revisions = newRevisions(before, after, was, gone, true, kept.there);
+  const revisions = tracks(after) ? newRevisions(before, after, was, gone, true, kept.there) : new Map<Laid, number[]>();
   const looksSame = (l: Laid): boolean => {
     const [p, q] = [units.get(l), units.get(nowOf.get(l) as Laid)];
     return p !== undefined && q !== undefined && sameLook(lookOf(before, p), lookOf(after, q));
@@ -142,10 +170,12 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const decide = deciderOf(before, nowOf, after, kept.gone.size === 0 ? [] : after.lines.filter((l) => !was.has(l)), looksSame);
   const news = new Set(after.lines);
   const isSame = (x: Laid, y: Laid): boolean => units.get(x)?.words === units.get(y)?.words;
-  const comments = commentChanges(before, after, { nowOf: all.nowOf, ids: commentPairs(before, after), isSame });
+  const comments = commentChanges(before, after, { nowOf: all.nowOf, ids: commentPairs(before, after, all.nowOf), isSame });
+  const built = new Set<SaidChange>();
   const changes = orderOf(before, after, nowOf).flatMap((l): SaidChange[] => {
     const isGone = !news.has(l);
     const old = isGone ? l : was.get(l);
+    if (!isGone && old !== undefined && old.pending.length === 0 && !comments.has(l) && !turns.has(l) && !revisions.has(l) && units.get(old)?.words === units.get(l)?.words) return [];
     const now = isGone ? null : l;
     const place = {
       ...placed(l, old),
@@ -160,19 +190,24 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
     const own = ownKind(old, now, pairs, decisions, revisions.has(l), turns.get(l) ?? [], program !== null);
     decided.push(...(comments.get(l) ?? []));
     if (own === null) return decided;
-    return [{ kind: own.kind, ...place, ...(own.what === undefined ? {} : { what: own.what }), revisions: revisions.get(l) ?? [] }, ...decided];
+    const change: SaidChange = { kind: own.kind, ...place, ...(own.what === undefined ? {} : { what: own.what }), revisions: revisions.get(l) ?? [] };
+    if (program !== null && (rebuilt(units.get(l)) || (old !== undefined && rebuilt(units.get(old))))) built.add(change);
+    return [change, ...decided];
   });
   const own = new Map([...styles].map(([name, some]) => [name, program === null ? some : some.filter(byHand)] as const));
   const beside = changesBeside(before, after, own);
-  const told = toldMoves(changes, all);
+  // What a program builds anew from the rest is nobody's change, if it wrote the whole file.
+  const told = toldMoves(built.size === 0 ? changes : changes.filter((c) => !built.has(c)), all);
   const numbers = numbersBetween(before, after, all, told);
   const restarted = [...numbers.turned].flatMap(([l, what]): SaidChange[] => {
     const old = was.get(l);
     if (old === undefined || told.some((c) => c.line === l.line)) return [];
     return [{ kind: "format", ...placed(l, old), was: old.text, now: l.text, what, revisions: [] }];
   });
-  const notes = [habits.note, numbers.note].filter((x) => x !== null);
-  return { changes: toldChanges(among(told, [...restarted, ...beside], after)), notes, habit: habits.is, styles: own };
+  const contents: Note | null =
+    program === null || built.size === 0 ? null : { code: "contents_anew", line: null, said: `${program} wrote the table of contents or an index its own way: what its lines have otherwise is not among the changes.` };
+  const notes = [habits.note, numbers.note, contents].filter((x) => x !== null);
+  return { changes: toldChanges(among(told, [...restarted, ...beside], after)), notes, habit: habits.is, anew: program !== null, styles: own };
 }
 
 /** What a line's own change is, beside the pending ones decided on it; null for none. */
@@ -192,8 +227,9 @@ function ownKind(
   const y = units.get(now);
   if (x === undefined || y === undefined) return null;
   const [p, q] = rejected.size === 0 ? [x.words, y.words] : [wordsWith(x, rejected), wordsWith(y, new Set())];
-  // A program that writes the file anew may drop the spaces at a line's end.
-  const same = p === q || (anew && p.replace(/\s+/gu, " ").trim() === q.replace(/\s+/gu, " ").trim());
+  // A program that writes the file anew may drop the spaces at the end of a line or a cell.
+  const even = (s: string): string => s.replace(/\s+/gu, " ").replace(/ ?([\u0001\u0002]|$) ?/gu, "$1");
+  const same = p === q || (anew && even(p) === even(q));
   const said = turnsSaid(turns);
   const what = said === "" ? {} : { what: said };
   if (x.kind !== "table" && x.kind !== "pages" && !same) return { kind: old.text === now.text ? "format" : "text", ...what };

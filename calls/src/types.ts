@@ -174,7 +174,10 @@ export interface JoinedBase {
   readonly notes: readonly Note[];
 }
 
-/** Which of some earlier versions a file was made from that came back from another program. */
+/**
+ * Which of some earlier versions a file was made from that came back from another program: `join`'s `base` for it. Told by
+ * what stands in the files; for a PDF only where it still begins with that version's bytes.
+ */
 export interface Origin {
   readonly ok: true;
   readonly format: Format;

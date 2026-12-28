@@ -5,7 +5,7 @@
 import type { TurnStamp } from "@agentic-office/types";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { heaviest, pairLines, type Item } from "../compare/pair-lines.ts";
-import { cellLook, keyOf, ownLook, pagesLook, rowLook, runLooks, tableLook, turnsOf, type Look, type LookIn, type Turn } from "../compare/look.ts";
+import { cellLook, keyOf, pagesLook, paraLook, plainLook, rowLook, runLooks, tableLook, turnsOf, type Look, type LookIn, type Turn } from "../compare/look.ts";
 import { canonical } from "../compare/format.ts";
 import { partStamp, relationshipsOf } from "../opc/index.ts";
 import { attr, child, children, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
@@ -62,7 +62,9 @@ export class Side {
       el,
       part: story.part,
       look: (run) => (looks ??= para === undefined ? new Map() : runLooks(this.at, para)).get(run) ?? NO_LOOK,
-      own: para === undefined ? NO_LOOK : ownLook(this.at, para),
+      own: para === undefined ? NO_LOOK : paraLook({ ...this.at }, para).own,
+      plain: (pStyle, rStyle) => plainLook(this.at.wdoc, pStyle, rStyle, para?.cell),
+      shape: shapeOf,
       object: (xml, key) => {
         const note = /^<w:(foot|end)noteReference\b[^>]*\sw:id="([^"]*)"/u.exec(xml);
         if (note !== null) return `⟦${this.#note(note[1] === "foot" ? "fn" : "en", note[2] ?? "")}⟧`;
@@ -85,12 +87,27 @@ export class Side {
   }
 }
 const NO_LOOK: Look = new Map();
+const EMU = 12_700;
+function shapeOf(xml: string, anew: boolean): string {
+  if (!/<(?:w:drawing|w:pict|w:object|mc:AlternateContent)\b/u.test(xml)) return "";
+  const points = (v: string | undefined): string => String(Math.round(Number(v ?? 0) / EMU));
+  const extent = /<wp:extent\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/u.exec(xml);
+  if (anew) return extent === null ? "" : [points(extent[1]), points(extent[2])].join("|");
+  const found = (what: RegExp): string => [...xml.matchAll(what)].map((m) => m[1] ?? "").join();
+  return [points(extent?.[1]), points(extent?.[2]), found(/<wp:docPr\b[^>]*\sdescr="([^"]*)"/gu), found(/<a:srcRect\b([^>]*?)\/?>/gu), found(/<a:xfrm\b[^>]*\srot="(-?\d+)"/gu), [...xml.matchAll(/<wp:posOffset>(-?\d+)</gu)].map((m) => points(m[1])).join(), found(/<(?:pic|wps):spPr\b[^>]*>.*?<\/a:xfrm>(.*?)<\/(?:pic|wps):spPr>/gsu)].join("|");
+}
 
 /** Which element of `base` is which of the others, for the lines a compare paired; `lines`: all that are lines. */
 export interface Kin {
   readonly theirs: ReadonlyMap<number, number>;
   readonly now: ReadonlyMap<number, number>;
   readonly lines: { readonly base: ReadonlySet<number>; readonly theirs: ReadonlySet<number>; readonly now: ReadonlySet<number> };
+  readonly touched: Touched;
+}
+/** The lines that `theirs` changed, by their elements: any other is passed over. */
+export interface Touched {
+  readonly base: ReadonlySet<number>;
+  readonly theirs: ReadonlySet<number>;
 }
 /** The changes asked for: the elements of the lines they are on, and the revisions they are; null for all. */
 export interface Only {
@@ -109,7 +126,11 @@ export interface Wishes {
   readonly prefer: "now" | "theirs";
   readonly stamp: TurnStamp | null;
   readonly habit: (t: Turn) => boolean;
+  /** `theirs` was written whole by another program, which draws objects by markup of its own. */
+  readonly anew: boolean;
   readonly only: Only | null;
+  /** The elements of this part of `theirs` that hold a mark of a comment that is brought. */
+  readonly remarked: ReadonlySet<number>;
   /** By the part of a page head in each version, the part it is in `base`. */
   readonly heads: { readonly theirs: ReadonlyMap<string, string>; readonly now: ReadonlyMap<string, string> };
 }
@@ -129,6 +150,8 @@ export class Blocks {
   /** Paragraphs in which both sides put words in at one place. */
   readonly beside: Met[] = [];
   readonly splices: XmlSplice[] = [];
+  /** Blocks came, went or moved, or words that a bookmark names changed: a reference can show another number or text. */
+  renumbers = false;
   readonly #b: Side;
   readonly #t: Side;
   readonly #n: Side;
@@ -143,6 +166,10 @@ export class Blocks {
   #asked(b: number | null, t: number | null, whole: boolean): boolean {
     const { only } = this.#ask;
     return whole || only === null || (b !== null && only.base.has(b)) || (t !== null && only.theirs.has(t));
+  }
+  /** Whether a line that only one file has is one that a compare tells: what a program built anew is passed over. */
+  #told(side: "base" | "theirs", el: number): boolean {
+    return !this.#kin.lines[side].has(el) || this.#kin.touched[side].has(el);
   }
   /** What a block reads: its words, and its objects by what they are. */
   #words(s: Side, el: number): string {
@@ -180,18 +207,22 @@ export class Blocks {
       const [a, b] = [p.map(item(x)), q.map(item(y))];
       for (const [i, j] of pairLines(a, b).of) if (!alike || a[i]?.words === b[j]?.words) out.set(p[i] as number, q[j] as number);
     };
-    const [freeX, freeY] = [(a: number): boolean => !out.has(a), (b: number): boolean => ![...out.values()].includes(b)];
-    const [lineX, lineY] = [(a: number): boolean => this.#kin.lines.base.has(a), (b: number): boolean => linesY.has(b)];
-    some(xs.filter((a) => !lineX(a)), ys.filter((b) => !lineY(b)));
-    some(xs.filter((a) => !lineX(a) && freeX(a)), ys.filter((b) => lineY(b) && freeY(b)), true);
-    some(xs.filter((a) => lineX(a) && freeX(a)), ys.filter((b) => !lineY(b) && freeY(b)), true);
+    const [linesB, taken] = [this.#kin.lines.base, new Set(out.values())];
+    const rest = xs.filter((a) => !out.has(a));
+    const [plainX, lineX] = [rest.filter((a) => !linesB.has(a)), rest.filter((a) => linesB.has(a))];
+    const free = ys.filter((b) => !taken.has(b));
+    const [plainY, lineY] = [free.filter((b) => !linesY.has(b)), free.filter((b) => linesY.has(b))];
+    some(plainX, plainY);
+    const now = new Set(out.values());
+    some(plainX.filter((a) => !out.has(a)), lineY, true);
+    some(lineX, plainY.filter((b) => !now.has(b)), true);
     return out;
   }
 
   /** One container in all three: its blocks made one. `whole`: all that differs in it is asked for. */
   container(cb: number, ct: number, cn: number, whole: boolean, pairs?: { readonly theirs: Map<number, number>; readonly now: Map<number, number> }): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    if (quiet(b.source(cb)) === quiet(t.source(ct))) return;
+    if (b.source(cb) === t.source(ct)) return;
     const kids = (s: Side, c: number): number[] => children(s.n, c).filter((k) => BLOCKS.has(s.n.name[k] ?? ""));
     const [B, T, N] = [kids(b, cb), kids(t, ct), kids(n, cn)];
     const toT = pairs?.theirs ?? this.#paired(b, B, t, T, this.#kin.theirs, this.#kin.lines.theirs);
@@ -205,7 +236,7 @@ export class Blocks {
     for (const x of B) {
       const [y, z] = [toT.get(x), toN.get(x)];
       if (y !== undefined && z !== undefined) this.#node(x, y, z, whole);
-      else if (y === undefined && z !== undefined && this.#asked(x, null, whole)) {
+      else if (y === undefined && z !== undefined && this.#told("base", x) && this.#asked(x, null, whole)) {
         if (this.#same(b, x, n, z)) gone.add(z);
         // Words that somebody wrote stand, whoever took their line out.
         else this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
@@ -216,7 +247,11 @@ export class Blocks {
     const [atB, atT, atN] = [place(B), place(T), place(N)];
     const order = (to: ReadonlyMap<number, number>, at: ReadonlyMap<number, number>): Set<number> => {
       const all = [...to].map(([x, y]) => [atB.get(x) ?? 0, at.get(y) ?? 0] as const).sort((p, q) => p[0] - q[0]);
-      return new Set(heaviest(all, ([i]) => 5 + this.#words(b, B[i] as number).length).map(([i]) => B[i] as number));
+      const length = (el: number): number => {
+        const { from, to } = elementRange(b.n.t, el);
+        return to - from;
+      };
+      return new Set(heaviest(all, ([i]) => length(B[i] as number)).map(([i]) => B[i] as number));
     };
     const [stayT, stayN] = [order(toT, atT), order(toN, atN)];
     const after = new Map<number | null, string[]>();
@@ -238,7 +273,7 @@ export class Blocks {
         if (this.#same(b, x, t, y) || !this.#asked(x, y, whole)) continue;
         this.clashes.push({ base: x, theirs: y, now: null, stands: "theirs" });
         xml = this.#brought(y);
-      } else if (this.#asked(null, y, whole)) {
+      } else if (this.#told("theirs", y) && this.#asked(null, y, whole)) {
         // Both put it in: it is there.
         const twin = N.find((k) => !fromN.has(k) && !taken.has(k) && t.n.name[y] === n.n.name[k] && this.#words(t, y) === this.#words(n, k) && (this.#words(t, y) !== "" || this.#near(N, k, anchor)));
         if (twin !== undefined) {
@@ -253,6 +288,7 @@ export class Blocks {
       after.set(at, [...(after.get(at) ?? []), xml]);
     }
     this.#keepLast(cn, N, gone, after);
+    if (gone.size + after.size > 0) this.renumbers = true;
     for (const z of gone) this.#out(z);
     for (const [z, xml] of after) {
       const at = z === null ? this.#start(cn, N) : elementRange(n.n.t, z).to;
@@ -287,7 +323,7 @@ export class Blocks {
     if (!/^w:(?:tc|hdr|ftr|footnote|endnote|body|sdtContent)$/u.test(this.#n.n.name[c] ?? "")) return;
     const last = N.findLast((k) => !gone.has(k));
     const lastIn = [...after].filter(([k]) => k === null || last === undefined || N.indexOf(k) >= N.indexOf(last)).at(-1)?.[1].at(-1);
-    const ends = lastIn === undefined ? last !== undefined && this.#n.n.name[last] === "w:p" : /<\/w:p>$/u.test(lastIn);
+    const ends = lastIn === undefined ? last !== undefined && this.#n.n.name[last] === "w:p" : /(?:<\/w:p>|<w:p\b[^>]*\/>)$/u.test(lastIn);
     if (ends || N.length === 0) return;
     const p = N.findLast((k) => this.#n.n.name[k] === "w:p");
     if (p === undefined || !gone.delete(p)) return;
@@ -334,26 +370,28 @@ export class Blocks {
     for (let d = 1; d <= NEAR; d++)
       for (const k of [at - d, at + d]) {
         const like = kids[k];
-        const to = like === undefined ? undefined : this.#now(like);
-        if (like === undefined || to === undefined || n.n.name[to] !== "w:p" || keyOf(t.version(like).own) !== own) continue;
-        return paragraphLike(t.version(y), t.version(like), n.version(to), this.#carry, this.#ask);
+        const [from, to] = like === undefined ? [] : this.#before(like);
+        if (like === undefined || from === undefined || to === undefined || this.#b.n.name[from] !== "w:p" || n.n.name[to] !== "w:p" || keyOf(t.version(like).own) !== own) continue;
+        return paragraphLike(t.version(y), this.#b.version(from), n.version(to), this.#carry, this.#ask);
       }
     return null;
   }
-  /** What a block of `theirs` is in `now`. */
-  #now(y: number): number | undefined {
+  /** What a block of `theirs` is in `base` and in `now`. */
+  #before(y: number): [number, number | undefined] | [] {
     this.#fromTheirs ??= new Map([...this.#kin.theirs].map(([x, z]) => [z, x] as const));
     const x = this.#fromTheirs.get(y);
-    return x === undefined ? undefined : this.#kin.now.get(x);
+    return x === undefined ? [] : [x, this.#kin.now.get(x)];
   }
   #fromTheirs: Map<number, number> | null = null;
 
   /** One block that all three have. */
   #node(x: number, y: number, z: number, outer: boolean): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    if (quiet(b.source(x)) === quiet(t.source(y))) return;
-    const whole = this.#asked(x, y, outer);
     const name = n.n.name[z];
+    const { touched, lines } = this.#kin;
+    if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && lines.base.has(x) && !touched.base.has(x) && !touched.theirs.has(y)) return;
+    if (b.source(x) === t.source(y)) return;
+    const whole = this.#asked(x, y, outer);
     if (name === "w:p") return this.#paragraph(x, y, z, whole);
     if (name === "w:sdt") {
       const content = (s: Side, el: number): number => child(s.n, el, "w:sdtContent");
@@ -372,7 +410,7 @@ export class Blocks {
 
   #paragraph(x: number, y: number, z: number, whole: boolean): void {
     const { only, ...ask } = this.#ask;
-    if (!whole && (only === null || only.revisions.size === 0)) return;
+    if (!whole && (only === null || only.revisions.size === 0) && !this.#ask.remarked.has(y)) return;
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const m = mergedParagraph(b.version(x), t.version(y), n.version(z), this.#carry, { ...ask, only: whole ? null : (only?.revisions ?? null) });
     const met = { base: x, theirs: y, now: z };
@@ -380,7 +418,10 @@ export class Blocks {
     if (m.beside) this.beside.push(met);
     const old = n.source(z);
     const xml = whole ? this.#sectioned(x, y, z, m.xml ?? old) : (m.xml ?? old);
-    if (xml !== old) this.splices.push({ ...elementRange(n.n.t, z), text: xml });
+    if (xml === old) return;
+    const numbered = (x: string): string => (/<w:(?:numPr>.*?<\/w:numPr>|pStyle\b[^>]*>)/gsu.exec(x) ?? []).join("");
+    if (old.includes("<w:bookmarkStart") || numbered(old) !== numbered(xml)) this.renumbers = true;
+    this.splices.push({ ...elementRange(n.n.t, z), text: xml });
   }
 
   /** An element whose three versions differ whole or not at all. */

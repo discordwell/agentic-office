@@ -13,6 +13,8 @@ export interface Chosen {
   readonly revisions: ReadonlySet<string>;
   readonly styles: ReadonlySet<string>;
   readonly pages: boolean;
+  /** The changes themselves, as `compare(base, theirs)` tells them. */
+  readonly changes: readonly WordChange[];
 }
 export interface Asked {
   readonly did: Difference;
@@ -68,8 +70,10 @@ function told(B: Layout, T: Layout, changes: readonly WordChange[], ids: readonl
 function chosen(B: Layout, T: Layout, did: Difference, back: Difference, only: readonly string[]): Chosen {
   const [base, theirs, revisions, styles] = [new Set<Laid>(), new Set<Laid>(), new Set<string>(), new Set<string>()];
   let pages = false;
+  const changes: WordChange[] = [];
   const [inB, inT] = [B, T].map((l) => new Map(l.lines.map((x) => [x.line as string, x] as const))) as [Map<string, Laid>, Map<string, Laid>];
   const take = (c: WordChange, atB: string | null, atT: string | null): void => {
+    changes.push(c);
     if (c.comment !== undefined) return;
     const name = c.kind === "style" ? /^(.*?): /u.exec(c.now ?? "")?.[1] : undefined;
     if (name !== undefined) styles.add(name);
@@ -93,5 +97,5 @@ function chosen(B: Layout, T: Layout, did: Difference, back: Difference, only: r
     if (whole !== undefined) take(whole, whole.now === null ? null : whole.line, whole.oldLine);
     else for (const c of did.changes) if (c.id === id || (bare(c.id) === bare(id) && !did.changes.some((x) => x.id === id))) take(c, c.oldLine, c.now === null ? null : c.line);
   }
-  return { base, theirs, revisions, styles, pages };
+  return { base, theirs, revisions, styles, pages, changes };
 }

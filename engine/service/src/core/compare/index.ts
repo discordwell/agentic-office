@@ -6,10 +6,12 @@ export { trackedSince, type Since, type SinceOutcome, type Untracked } from "./s
 export { REWRITE_KEEPS } from "./words.ts";
 export {
   cellLook,
+  DEFAULTS,
   keyOf,
   ownLook,
   pagesLook,
   paraLook,
+  plainLook,
   rowLook,
   runLooks,
   sideSaid,

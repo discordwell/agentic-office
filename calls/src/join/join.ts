@@ -8,6 +8,7 @@ import { isSigned } from "../file.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
 import { askedIn, type Chosen } from "./asked.ts";
+import { remarksOf } from "./remarks.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
@@ -28,12 +29,14 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     base: B.doc,
     theirs: T.doc,
     now: N.doc,
-    parts: partsOf(B, pairs, pairsOf(B, N), chosen),
+    parts: partsOf(B, pairs, pairsOf(B, N), chosen, did.changes),
     prefer,
     stamp: tracked ? { author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") } : null,
     habit: did.habit,
+    anew: did.anew,
     styles: new Map([...did.styles].filter(([name, turns]) => turns.length > 0 && (chosen === null || chosen.styles.has(name)))),
     pages: chosen === null || chosen.pages,
+    remarks: remarksOf(B, T, N, pairs, pairsOf(B, N), () => pairsOf(T, N), chosen === null ? null : chosen.changes),
   });
   if (!made.ok) return refusal("not_joined", `The files could not be made one: ${made.why}. That is a fault of ao.`);
   const file = made.doc === null ? now : savePackage(made.doc);
@@ -52,7 +55,8 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
 }
 
 /** The lines of each part of `base` with what they are in the other two. */
-function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null): PartKin[] {
+function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, changes: readonly WordChange[]): PartKin[] {
+  const [gone, came] = [new Set(changes.map((c) => c.oldLine)), new Set(changes.map((c) => c.line))];
   const own = new Set(B.lines);
   const scopes = new Map<Laid["scope"], Laid[]>();
   for (const l of B.lines) scopes.set(l.scope, [...(scopes.get(l.scope) ?? []), l]);
@@ -83,6 +87,10 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null): P
       theirs: elements(theirs, t),
       now: elements(now, n),
       lines: { base: new Set(lines.map((l) => l.el)), theirs: all(theirs, t), now: all(now, n) },
+      touched: {
+        base: new Set(lines.flatMap((l) => (gone.has(l.line) ? [l.el] : []))),
+        theirs: new Set([...theirs.units.keys()].flatMap((l) => (l.scope === t && !own.has(l) && came.has(l.line) ? [l.el] : []))),
+      },
       only: chosen === null ? null : onlyIn(chosen, scope, t),
     };
     return [kin];

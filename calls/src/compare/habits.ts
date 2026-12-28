@@ -5,7 +5,7 @@ import { partXml, turnsSaid, viewOf, type Look, type Turn } from "@agentic-offic
 import type { Laid, Layout } from "../layout.ts";
 import type { Note } from "../types.ts";
 import type { Pairs } from "./compare.ts";
-import { lookOf } from "./units.ts";
+import { lookOf, type Unit } from "./units.ts";
 
 /** Most lines keep their markup when a file is only changed, and nearly all where another program did it. */
 const KEPT = 0.5;
@@ -14,9 +14,12 @@ const KEPT_BY_ANOTHER = 0.95;
 const HABIT = 0.8;
 /** What programs write their own way on a line here and there, and hardly anybody sets by hand. */
 const ITS_OWN: ReadonlySet<string> = new Set([
-  ..."fixed columns|language|character style|column widths|lines|tab stops|alt text|turned|header from the edge|footer from the edge|between columns|page numbers from".split("|"),
-  ..."~kerning|~other formatting|~border|~leaders of the tab stops|~place on the page|~cut of the picture|~fill or line of the object|~look of the words in it|~width of the table|~margins of the cells|~margins of the cell|~look of its tables|~the picture".split("|"),
+  ..."fixed columns|indent of the table|language|character style|column widths|lines|tab stops|alt text|turned|header from the edge|footer from the edge|between columns|page numbers from".split("|"),
 ]);
+/** The marks told by name alone that a person sets; every other of that kind is markup that programs write their own way. */
+const BY_NAME: ReadonlySet<string> = new Set(["~all capitals", "~small capitals", "~shading of words", "~the picture"]);
+const itsOwn = ({ name, was, now }: Turn): boolean =>
+  ITS_OWN.has(name) || (name.startsWith("~") && !BY_NAME.has(name)) || (name === "size" && (was ?? now ?? "").includes("×") && (was === null || now === null));
 
 const NOISE = /\s(?:w:rsid\w*|w14:(?:paraId|textId))="[^"]*"|<w:(?:proofErr|lastRenderedPageBreak|bookmarkStart|bookmarkEnd)\b[^>]*>/gu;
 
@@ -67,6 +70,7 @@ export const NO_HABITS: Habits = { is: () => false, note: null };
 export function habitsOf(
   turns: ReadonlyMap<Laid, readonly Turn[]>,
   before: Layout,
+  after: Layout,
   { was, units }: Pairs,
   program: string,
 ): Habits {
@@ -98,9 +102,12 @@ export function habitsOf(
   }
   const habits = new Map<string, { readonly turn: Turn; readonly count: number }>();
   for (const [key, x] of lines)
-    if (near(x.turn) || (x.count === 1 ? ITS_OWN.has(x.turn.name) : x.turn.name.startsWith("~") || x.count >= (stood.get(key) ?? 0) * HABIT)) habits.set(key, x);
-  const is = (t: Turn): boolean => habits.has(keyOf(t)) || near(t);
-  const told = [...habits.values()].filter(({ turn }) => !near(turn)).sort((a, b) => b.count - a.count);
+    if (near(x.turn) || (x.count === 1 || itsOwn(x.turn) ? itsOwn(x.turn) : x.turn.name.startsWith("~") || x.count >= (stood.get(key) ?? 0) * HABIT)) habits.set(key, x);
+  const styles = new Set([...viewOf(after.doc).wdoc.sheet.byId.values()].map((s) => (s.name ?? s.id).toLowerCase()));
+  // A style that the file still has by its name is no other name of one: somebody gave the lines another style.
+  const renamed = (t: Turn): boolean => t.name !== "style" || !styles.has((t.was ?? "").toLowerCase());
+  const is = (t: Turn): boolean => (habits.has(keyOf(t)) && renamed(t)) || itsOwn(t) || near(t);
+  const told = [...habits.values()].filter(({ turn }) => !near(turn) && renamed(turn)).sort((a, b) => b.count - a.count);
   if (told.length === 0) return { is, note: null };
   const most = told.slice(0, 6).map(({ turn, count }) => `${turnsSaid([turn])} (${String(count)} ${count === 1 ? "line" : "lines"})`);
   const more = told.length > 6 ? `; and ${String(told.length - 6)} more` : "";
@@ -112,9 +119,9 @@ export const anewSaid = (program: string, what: string): Note => ({
   line: null,
   said: `The newer file was written whole by ${program}. What is otherwise on nearly every line alike is taken for its doing and is not among the changes: ${what}.`,
 });
-export const byHand = (t: Turn): boolean => !ITS_OWN.has(t.name) && !t.name.startsWith("~") && !near(t);
+export const byHand = (t: Turn): boolean => !itsOwn(t) && !near(t);
 
-const OF_TABLES = new Set("table style|column widths|fixed columns|floating|~width of the table|~margins of the cells|~shading of the table".split("|"));
+const OF_TABLES = new Set("table style|column widths|fixed columns|indent of the table|floating|~width of the table|~margins of the cells|~shading of the table".split("|"));
 const OF_ROWS = new Set("height|header row|kept on one page|columns covered|joined downwards|lines|vertical alignment|text direction|~margins of the cell".split("|"));
 const OF_WORDS = new Set(
   "font|size|bold|italic|underlined|struck|double struck|place|hidden|colour|highlight|language|character style|link to|alt text|turned|~all capitals|~small capitals|~letter spacing|~kerning|~raised or lowered words|~letter width|~shading of words|~border of words|~place on the page|~cut of the picture|~fill or line of the object|~look of the words in it|~the picture|~the chart".split("|"),
@@ -124,4 +131,12 @@ function kindOf({ name }: Turn): string {
   if (OF_TABLES.has(name)) return "table";
   if (OF_ROWS.has(name)) return "row";
   return OF_WORDS.has(name) ? "words" : "paragraph";
+}
+
+/** What a program builds anew from the rest of the file: a table of contents, a list of figures, an index. */
+const REBUILT = /⟦(?:TOC|INDEX)\b|^table of contents\b/u;
+export function rebuilt(u: Unit | undefined): boolean {
+  if (u === undefined) return false;
+  const body = u.blocks[0]?.body;
+  return REBUILT.test(u.words) || (body?.k === "text" && /^(?:toc|index|contents) ?\d*$|^table of (?:figures|authorities)$/iu.test(body.style)) || (body?.k === "opaque" && body.description === "table of contents");
 }

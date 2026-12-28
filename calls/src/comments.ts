@@ -61,12 +61,12 @@ export function commentsBy(view: DocView, lines: readonly Pick<Laid, "line" | "s
 }
 
 /** A comment or an answer, with the comment it is of and the line that one is on. */
-interface Said {
+export interface Said {
   readonly line: Laid;
   readonly of: Comment;
   readonly said: Answer;
 }
-const saidIn = ({ lines }: Layout): Map<string, Said> =>
+export const saidIn = ({ lines }: Layout): Map<string, Said> =>
   new Map(lines.flatMap((line) => line.comments.flatMap((of) => [of, ...of.answers].map((said) => [said.id, { line, of, said }] as const))));
 
 const inMargin = ({ part }: Laid): boolean => part === "header" || part === "footer";
@@ -238,21 +238,26 @@ export function commentChanges(before: Layout, after: Layout, { nowOf, ids, aske
 }
 
 /** Each comment of the older file with the one it is in the newer, by their ids: another program gives them other ones. */
-export function commentPairs(before: Layout, after: Layout): Map<string, string> {
-  const [old, now] = [saidIn(before), saidIn(after)].map((all) => [...all.values()].map((x) => x.said)) as [Answer[], Answer[]];
+export function commentPairs(before: Layout, after: Layout, nowOf: Between["nowOf"]): Map<string, string> {
+  const [old, now] = [saidIn(before), saidIn(after)].map((all) => [...all.values()]) as [Said[], Said[]];
   const out = new Map<string, string>();
-  const taken = new Set<Answer>();
-  const keys: ((c: Answer) => string)[] = [
-    (c) => [c.author, c.date, c.text].join("\u0000"),
-    (c) => [c.author, c.text].join("\u0000"),
-    (c) => [c.author, c.date].join("\u0000"),
-    (c) => [c.author, c.id].join("\u0000"),
+  const taken = new Set<Said>();
+  const by = ({ said: x }: Said, { said: y }: Said): boolean => x.author === y.author && x.date === y.date;
+  const alone = (some: readonly Said[], c: Said): boolean => some.filter((x) => by(x, c)).length === 1;
+  const stays = (c: Said, n: Said): boolean => nowOf.get(c.line) === n.line;
+  const same: ((c: Said, n: Said) => boolean)[] = [
+    (c, n) => by(c, n) && c.said.text === n.said.text && stays(c, n),
+    (c, n) => by(c, n) && c.said.text === n.said.text,
+    (c, n) => c.said.author === n.said.author && c.said.text === n.said.text,
+    (c, n) => by(c, n) && stays(c, n),
+    (c, n) => by(c, n) && alone(old, c) && alone(now, n),
+    (c, n) => c.said.author === n.said.author && c.said.id === n.said.id && stays(c, n),
   ];
-  for (const key of keys)
+  for (const is of same)
     for (const c of old) {
-      const to = out.has(c.id) ? undefined : now.find((x) => !taken.has(x) && key(x) === key(c));
+      const to = out.has(c.said.id) ? undefined : now.find((x) => !taken.has(x) && is(c, x));
       if (to === undefined) continue;
-      out.set(c.id, to.id);
+      out.set(c.said.id, to.said.id);
       taken.add(to);
     }
   return out;
