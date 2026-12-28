@@ -1,7 +1,7 @@
 // The look a new paragraph of a style takes: the direct spacing, indent and alignment, and the first text run's
 // font, colour and size, of the paragraphs beside it where two of them look alike, else that most of the story's
 // paragraphs of that style with words carry where it goes (in a table cell or not); on a tie the look of the nearest
-// such paragraph above. One whose words the batch replaces (rewritten.ts) counts among the most, not as the nearest or
+// such paragraph above. In a cell that has words it is the look of the paragraph over it there. One whose words the batch replaces (rewritten.ts) counts among the most, not as the nearest or
 // as one beside, and a new one beside it takes no guidance's colour. A paragraph with no words gives none. A plain
 // paragraph takes no look of a numbered one, whose hanging indent holds its number, nor a paragraph with a number typed
 // in it that of a plain one, where the style has its own kind; nor one of words alone that of a label's line, as a
@@ -29,7 +29,7 @@ import { unlike } from "./unlike.ts";
 export interface UsualLook {
   /** w:pPr children after w:pStyle: spacing, ind, jc; and w:tabs before them for a line that holds a tab. */
   readonly pPr: string;
-  /** w:rPr children of the runs and the mark: rFonts, color, sz, szCs. */
+  /** w:rPr children of the runs and the mark: rFonts, color, sz, szCs, lang. */
   readonly run: readonly { readonly name: string; readonly xml: string }[];
   readonly words: readonly string[];
   /** A tab's own run look, as the nearest tabbed line of the style shows its tabs (tabLook). */
@@ -87,8 +87,9 @@ interface Sample {
   readonly at: number;
   readonly kind: LineKind;
   readonly para: readonly number[];
-  /** The first text run's look. */
+  /** The first text run's look, and its language, which is another matter: words of one look may be in two. */
   readonly run: readonly number[];
+  readonly lang: readonly number[];
 }
 
 /** Whether a paragraph shows no words but spaces: one that only holds room between two others. */
@@ -113,6 +114,7 @@ function samplesOf(
           kind: kindOf(b),
           para: picked(n, child(n, b.at, "w:pPr"), PARA),
           run: picked(n, child(n, run, "w:rPr"), RUN),
+          lang: picked(n, child(n, run, "w:rPr"), ["w:lang"]),
         });
       }
     }
@@ -140,6 +142,18 @@ function beside(
   const [above, below, over] = [at(top), at(top + 1), at(top - 1)];
   if (above === undefined) return null;
   return [below, over].some((s) => s !== undefined && key(s) === key(above)) ? above : null;
+}
+
+/** The paragraph over a new one in its cell, else the one under it: Enter at its end gives its look in Word. */
+function inOwnCell(n: Named, samples: readonly Sample[], spot: Pick<NewSpot, "at" | "after" | "rewritten">): Sample | null {
+  const cellOf = (el: number): number => {
+    let tc = n.t.parent[el] ?? -1;
+    while (tc >= 0 && n.name[tc] !== "w:tc") tc = n.t.parent[tc] ?? -1;
+    return tc;
+  };
+  const cell = cellOf(spot.at);
+  const own = samples.filter((s) => cellOf(s.at) === cell && spot.rewritten?.has(s.at) !== true);
+  return own.findLast((s) => s.at < spot.at || (spot.after && s.at === spot.at)) ?? own[0] ?? null;
 }
 
 /**
@@ -340,7 +354,7 @@ export function usualLook(
     const others = from.filter((s) => s.kind !== "labelled");
     return spot.kind === "numbered" ? from : (others.length > 0 ? others : from).map(bare);
   };
-  const near = inCell ? null : beside(n, story.blocks, ofKind(all), spot);
+  const near = inCell ? inOwnCell(n, ofKind(all), spot) : beside(n, story.blocks, ofKind(all), spot);
   const found = ofKind(all.filter((s) => !outstanding.has(s.at)));
   // After the block at `at`, that block is the nearest above.
   const at = spot.after ? spot.at + 1 : spot.at;
@@ -369,11 +383,12 @@ export function usualLook(
       ? most(text, (s) => s.run)
       : most(found, (s) => s.run.filter((el) => n.name[el] === "w:rFonts"))
   ).filter((el) => !guidance(el));
+  const lang = most(text.length > 0 ? text : found, (s) => s.lang);
   const words = (els: readonly number[]): string[] =>
     els.flatMap((el) => WORDS[n.name[el] ?? ""]?.((local) => attr(n, el, "w", local)) ?? []);
   return {
     pPr: para.map((el) => source(n, el)).join(""),
-    run: run.map((el) => ({ name: n.name[el] ?? "", xml: source(n, el) })),
+    run: [...run, ...lang].map((el) => ({ name: n.name[el] ?? "", xml: source(n, el) })),
     words: [...words(run), ...words(para)],
   };
 }
