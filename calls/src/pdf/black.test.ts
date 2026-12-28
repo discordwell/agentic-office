@@ -245,9 +245,33 @@ test("a number in a Japanese line goes with all of its figures, or not at all", 
     const r = await changed(eastAsian(encoding, wide), [{ blackOut: "20449173" }]);
     expect((await texts(r.file)).join(" ").replaceAll(" ", "")).toBe("\u756a\u53f7\u306f\u3067\u3059\u3002");
   }
+  const [first] = [await changed(eastAsian("H", "3B334544"), [{ blackOut: "\u5c71" }])];
+  expect(await texts(first.file)).toEqual(["\u7530"]);
   // One byte for a figure and two for the others: that is not read here.
   const [no] = await refused(eastAsian("90ms-RKSJ-H", "94d48d8682cd3230343439313782c582b78142"), [{ blackOut: "2044917" }]);
   expect(no).toMatchObject({ code: "not_provable", said: expect.stringContaining("typeface that is not read") });
+  // A table of the file's own may have it so too. What stands on the other side of the page is none of it.
+  const own = "begincmap 2 begincodespacerange <00> <80> <8140> <ffff> endcodespacerange endcmap";
+  const drawn = (x: number): string => `BT /F9 14 Tf ${x} 742 Td <8e523230343439313793638142> Tj ET BT /F1 11 Tf 72 742 Td (Paid by Karl Wren) Tj ET`;
+  const table = (x: number, encoding: string): Uint8Array => pdf([{ drawn: drawn(x), keys: "/Resources << /Font << /F1 3 0 R /F9 {o0} >> >>" }], {
+    objects: [`<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiMin-W3 /Encoding ${encoding} /DescendantFonts [{o1}] >>`, "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiMin-W3 /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /DW 1000 /FontDescriptor {o2} >>", "<< /Type /FontDescriptor /FontName /HeiseiMin-W3 /Flags 6 /FontBBox [-123 -257 1001 910] /ItalicAngle 0 /Ascent 709 /Descent -241 /CapHeight 709 /StemV 69 >>", stream("/Type /CMap /CMapName /Own", own)],
+  });
+  for (const encoding of ["{o3}", "/90ms-RKSJ-H"]) {
+    expect((await texts((await changed(table(300, encoding), [{ blackOut: "Karl Wren" }])).file)).join(" ")).toContain("Paid by");
+    expect((await refused(table(100, encoding), [{ blackOut: "Karl Wren" }]))[0]?.code).toBe("not_provable");
+  }
+});
+
+test("words go where a line's end has a hyphen, and a name with a letter that is written as two", async () => {
+  const file = pdf([{ text: [{ at: [72, 100], words: "Mary-Ann sails here with the co-" }, { at: [72, 114], words: "Mary-Ann owns it" }] }]);
+  expect((await texts((await changed(file, [{ blackOut: "Mary-Ann" }])).file)).join(" ")).toMatch(/sails here with the co.*owns it/u);
+  // \u{20bb7} is two units of UTF-16, which a reader gives one after the other.
+  const name = "\u{20bb7}\u7530";
+  const table = "begincmap 1 begincodespacerange <00> <ff> endcodespacerange\n3 beginbfchar\n<21> <62c5>\n<22> <d842dfb7>\n<23> <7530>\nendbfchar endcmap";
+  const rare = pdf([{ drawn: "BT /F9 11 Tf 72 742 Td <21222321> Tj ET", keys: "/Resources << /Font << /F9 {o1} >> >>" }], {
+    objects: [stream("", table), "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 33 /LastChar 35 /Widths [600 600 600] /ToUnicode {o0} >>"],
+  });
+  expect((await texts((await changed(rare, [{ blackOut: name }])).file)).join("").replaceAll(" ", "")).toBe("\u62c5\u62c5");
 });
 
 test("a letter whose vowel is drawn by itself, beside where the page says the letter is, goes with it", async () => {
@@ -338,6 +362,15 @@ test("a property that is named by the words goes as a whole, in the file's list 
   const file = pdf([{ text: [{ at: [72, 100], words: "The boat of Karl Wren" }] }], { catalog: "/Metadata {o0}", objects, info: "/Karl#20Wren (open) /Company (Harbour)" });
   const r = await changed(file, [{ blackOut: "Karl Wren" }]);
   expect([/Karl|Wren/u.test(all(r.file)), all(r.file).includes("(Harbour)"), r.notes.map((n) => n.code)]).toEqual([false, true, ["properties_out"]]);
+  for (const named of ["pdfx:Karl_x0020_Wren", "KarlWren", "Karl-Wren", "xmp:KarlWren", "pdf:Karl_Wren", "KarlWren:open"]) {
+    const other = pdf([{ text: [{ at: [72, 100], words: "The boat of Karl Wren" }] }], { catalog: "/Metadata {o0}", objects: [xml(`<${named}>open</${named}>`)] });
+    expect([named, /Karl|Wren/u.test(all((await changed(other, [{ blackOut: "Karl Wren" }])).file))]).toEqual([named, false]);
+  }
+  // Another name that ends as the one asked for does is another's, here too.
+  const [name, longer] = ["\u179a\u17b8", "\u179f\u17d2\u179a\u17b8"];
+  const utf8 = (text: string): string => Buffer.from(text, "utf8").toString("latin1");
+  const khmer = await changed(pdf([{ text: [{ at: [72, 100], words: "Berths" }], on: [{ box: [300, 300, 20, 20], keys: `/Subtype /Text /Contents <feff179a17b8> /F 4` }] }], { catalog: "/Metadata {o0}", objects: [xml(`<dc:subject>${utf8(longer)}</dc:subject>`)] }), [{ blackOut: name }]);
+  expect([part(await reading(khmer.file), "marks").length, all(khmer.file).includes(latin1(Buffer.from(longer, "utf8")))]).toEqual([0, true]);
   // A name of the format's own is none that somebody gave.
   const title = await changed(pdf([{ text: [{ at: [72, 100], words: "Title and Company" }] }], { catalog: "/Metadata {o0}", objects: [xml("")] }), [{ blackOut: "title" }]);
   expect([(await texts(title.file)).join(), title.notes, all(title.file).includes("<dc:title>Berths")]).toEqual(["and Company", [], true]);
@@ -347,7 +380,7 @@ test("the file lists nothing about what went from which somebody could try out t
   const drawn = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
   const digest = (name: string): string => createHash("sha256").update(name).digest("hex").slice(-12);
   const note = (name: string, k: number) => ({ box: [400, 90 + 40 * k, 20, 20] as const, keys: `/Subtype /Text /Contents (Ask Karl Wren) /NM (${name}) /F 4` });
-  const names = [drawn, "Karl Wren", "20449173", `${drawn}-Karl Wren`];
+  const names = [drawn, "Karl Wren", "20449173", `${drawn}-Karl Wren`, createHash("md5").update("Karl Wren").digest("hex"), "3f2504e0-4f89-31d3-9a0c-0305e82c3301"];
   const file = pdf([{ text: [{ at: [72, 100], words: "Karl Wren, 20449173" }], on: names.map(note) }], { info: "/Subject (Karl Wren) /Client (Karl Wren)" });
   const list = /\/AOBlacked \[([^\]]*)\]/u.exec(all((await changed(file, [{ blackOut: "Karl Wren" }])).file))?.[1] ?? "";
   expect([...list.matchAll(/\(([^)]*)\)/gu)].map((m) => m[1])).toEqual([digest(drawn), "Subject"]);
