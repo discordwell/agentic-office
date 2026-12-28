@@ -76,6 +76,20 @@ export function tokenizeXml(source: string, meter?: WorkMeter): TokenizeResult {
   }
 }
 
+/**
+ * The tokens of a text that stands inside an element with these prefixes bound: elements whole, with what is between
+ * them. Offsets are the text's own, and the parent of what stands in no element of it is -1. Null: not well formed.
+ */
+export function tokenizeInside(source: string, bound: ReadonlyMap<string, string>): XmlTokens | null {
+  const t = new Tokenizer(source, bound);
+  try {
+    return t.run();
+  } catch (error) {
+    if (error instanceof Stop) return null;
+    throw error;
+  }
+}
+
 function where(source: string, stop: Stop): string {
   let line = 1;
   let lineStart = 0;
@@ -107,10 +121,13 @@ class Tokenizer {
   private readonly attrStarts: number[] = [];
   private readonly attrValues: number[] = [];
   private root = -1;
+  /** How many elements are open round the whole text. */
+  private around = 0;
   attributes = 0;
   visited = 0;
 
-  constructor(s: string) {
+  /** `inside`: the text stands in an element, which binds these prefixes, and is no part of its own. */
+  constructor(s: string, inside: ReadonlyMap<string, string> | null = null) {
     this.s = s;
     this.n = s.length;
     this.cap = Math.max(64, this.n >>> 4);
@@ -119,6 +136,13 @@ class Tokenizer {
     this.nameEnd = new Uint32Array(this.cap);
     this.pair = new Int32Array(this.cap);
     this.parent = new Int32Array(this.cap);
+    if (inside !== null) {
+      for (const [prefix, uri] of inside) this.bindings.set(prefix, [uri]);
+      this.root = 0;
+      this.open.push(-1);
+      this.openNames.push("");
+      this.around = 1;
+    }
     this.bindings.set("xml", [XML_NAMESPACE]);
   }
 
@@ -141,7 +165,7 @@ class Tokenizer {
       }
     }
     if (this.root === -1) throw this.stop(this.n, "no root element");
-    if (this.open.length > 0)
+    if (this.open.length > this.around)
       throw this.stop(this.n, `element <${this.openNames.at(-1) ?? ""}> is not closed`);
     this.start[this.count] = this.n;
     const k = this.count;
@@ -363,7 +387,7 @@ class Tokenizer {
     const targetEnd = this.name(p + 2, "a processing instruction target");
     const target = s.slice(p + 2, targetEnd);
     if (target.toLowerCase() === "xml") {
-      if (p !== 0) throw this.stop(p, "an XML declaration that is not at the start of the part");
+      if (p !== 0 || this.around > 0) throw this.stop(p, "an XML declaration that is not at the start of the part");
       return this.decl(targetEnd);
     }
     if (target.includes(":"))
