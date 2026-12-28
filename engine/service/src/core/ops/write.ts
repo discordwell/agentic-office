@@ -33,6 +33,8 @@ import type { WDoc } from "../wml/index.ts";
 import { elementRange, spliceXml } from "../xml/index.ts";
 import { writeJoined } from "./breaks.ts";
 import { writeContents } from "./contents.ts";
+import { markSplices } from "./contents-written.ts";
+import { controlXml } from "./new-contents.ts";
 import { applyRegions } from "./diff.ts";
 import type { DeletePlan } from "./delete.ts";
 import { definesOf } from "./field-copy.ts";
@@ -146,6 +148,7 @@ function writeInsert(
       ...firstIn,
       ...(plan.afterAnchor === null && plan.into == null && plan.target.block.scope !== "body" ? { story: plan.target.block.scope } : {}),
       ...(b.section === undefined ? {} : { kind: "section_mark" as const }),
+      ...(b.control === undefined ? {} : { kind: "opaque" as const }),
     });
     return anchor;
   });
@@ -189,7 +192,10 @@ function writeInsert(
     return;
   }
   const { links, element } = plan;
+  for (const m of plan.marks ?? []) part.splices.push(...markSplices(part.n, m, w.ids));
   const put = (from: number, to: number): string => {
+    const control = plan.blocks[from]?.control;
+    if (control !== undefined) return controlXml(wAt(t, element), control, { ids: w.ids, stamp: w.ctx.stamp, tracked: w.ctx.mode === "tracked" });
     const [ends, some] = [to === texts.length ? endOf : null, links?.slice(from, to) ?? []];
     const [as, words] = [likes.slice(from, to), texts.slice(from, to)];
     return some.some((l) => l.length > 0) && w.constructs !== null
@@ -205,10 +211,11 @@ function writeInsert(
           plan.blocks.slice(from, to).map((b) => b.runs),
           plan.blocks.slice(from, to).map((b) => b.copies),
           moves.slice(from, to),
+          plan.blocks.slice(from, to).map((b) => b.markup),
         );
   };
   // A paragraph moved here is written on its own, since the writer of new links writes every paragraph's words anew.
-  const own = plan.blocks.flatMap((b, k) => (typeof b.runs === "string" ? [k, k + 1] : []));
+  const own = plan.blocks.flatMap((b, k) => (typeof b.runs === "string" || b.control !== undefined ? [k, k + 1] : []));
   const lone = holds === undefined ? [] : [texts.length - 1];
   const cuts = [...new Set([0, ...own, ...lone, texts.length])].sort((a, b) => a - b);
   const xml = cuts.slice(1).map((to, k) => put(cuts[k] ?? 0, to));

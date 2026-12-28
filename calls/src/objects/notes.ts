@@ -48,7 +48,26 @@ export function objectNotes(
         : []),
     ];
   });
-  return [...pictures, ...pageNotes(asked, before, after, was, tracked)];
+  return [...pictures, ...pageNotes(asked, before, after, was, tracked), ...listNotes(asked, by, lineNow, tracked)];
+}
+
+/** What a new list of contents does not know, and what a rejection of it leaves. */
+function listNotes(asked: readonly Asked[], by: ReadonlyMap<AnchorId, number>, lineNow: (anchor: AnchorId) => Laid | undefined, tracked: boolean): Told[] {
+  return asked.flatMap((a): Told[] => {
+    if (a.k !== "contents") return [];
+    const line = [...by].flatMap(([anchor, edit]) => (edit === a.edit ? (lineNow(anchor)?.line ?? []) : []))[0] ?? null;
+    const what = "captions" in a.of ? "captions" : "headings";
+    return [
+      {
+        code: "pages_unknown",
+        line,
+        said: "The list shows no page numbers yet, since only a program that draws the pages knows them. Word asks on opening whether to update the fields and then fills them in; F9 in the list does so at any time.",
+      },
+      ...(tracked
+        ? [{ code: "not_tracked", line, said: `Word tracks no bookmark: \`reject\` takes the list out and leaves those on the ${what} it links to, which nobody sees.` }]
+        : []),
+    ];
+  });
 }
 
 function pageNotes(asked: readonly Asked[], before: Layout, after: Layout, was: ReadonlyMap<Laid, Laid>, tracked: boolean): Told[] {

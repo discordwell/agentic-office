@@ -311,6 +311,23 @@ A look changes in what is given, for every line that has the style, and the answ
 based on it too. The text of an edit can name a new style in the same call: `[Side note] Ring twice.` Word tracks no change of a
 style, only that a line has another.
 
+A caption, and a list of the headings or of the captions with one label, go after a line or before one:
+
+```js
+await change(file, [
+  { after: picture, caption: "The quay from the north" }, // Figure 1: The quay from the north
+  { before: first, contents: { levels: 2, title: "Contents" } },
+  { before: first, contents: { of: "Figure", title: "Figures" } },
+], { author: "Ann Teal" });
+```
+
+Both look as the file's own do, else as Word's. The captions after a new one get their next numbers, and so do the
+references to them. A list is written after the other edits of its call and takes in what they made. An entry has its
+heading's number, its words and a link, and no page number, which only a program that draws the pages knows: Word asks
+on opening whether to update the fields and then fills them in, as F9 in the list does. The note `pages_unknown` says
+so. A list that the file has is not made twice. One that no longer shows what it lists is named by a note,
+`contents_left`; `onlyAsked: false` brings it up to date with the edits of a call.
+
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
 beside its edits, such as keeping a caption on the page of its table. A file that is no Word document answers with the

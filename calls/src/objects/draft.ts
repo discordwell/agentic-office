@@ -7,6 +7,7 @@ import type { Layout } from "../layout.ts";
 import { problemSaid } from "../said.ts";
 import type { Session } from "../session.ts";
 import type { Refusal } from "../types.ts";
+import { listRefused } from "./asked-lists.ts";
 
 /** An operation, and the edit it comes from. */
 export interface Op {
@@ -84,12 +85,14 @@ export class Draft {
   async #unwritten(r: NotApplied, ops: readonly Op[]): Promise<Unwritten> {
     for (const one of ops.length > 1 ? ops : []) {
       const alone = await this.#apply([one]);
-      if (alone.outcome === "refused" && alone.reason.code !== "no_change") return this.#refusal(alone, one.edit);
+      if (alone.outcome === "refused" && alone.reason.code !== "no_change") return this.#refusal(alone, one);
     }
-    return this.#refusal(r, ops.length === 1 ? (ops[0]?.edit ?? null) : null);
+    return this.#refusal(r, ops.length === 1 ? (ops[0] ?? null) : null);
   }
 
-  #refusal({ reason }: NotApplied, edit: number | null): Unwritten {
+  #refusal({ reason }: NotApplied, of: Op | null): Unwritten {
+    const edit = of?.edit ?? null;
+    if (reason.code === "contents_refused" && of !== null) return new Unwritten({ edit, ...listRefused(reason, of.op, this.#layout) });
     const said = reasonLines(reason)[0]?.text ?? reason.code;
     const problem = { code: "core" as const, at: null, reason, capability: null, said, wrote: null, instead: null };
     return new Unwritten({ edit, code: reason.code, said: problemSaid(problem, [], this.#layout.lines) });

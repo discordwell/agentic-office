@@ -284,6 +284,8 @@ function block(b: NewBlock): unknown[] {
     b.picture === undefined
       ? []
       : [["picture", b.picture.image, b.picture.svg ?? null, b.picture.alt, b.picture.width ?? null]];
+  const contents = b.contents === undefined ? [] : [["contents", "levels" in b.contents ? b.contents.levels : b.contents.captions]];
+  const caption = b.caption === undefined ? [] : [["caption", b.caption.label ?? null]];
   return [
     ...(links.length === 0 ? fields : [...fields, links]),
     ...marked(b.marks),
@@ -295,6 +297,8 @@ function block(b: NewBlock): unknown[] {
     ...merges,
     ...section,
     ...picture,
+    ...contents,
+    ...caption,
   ];
 }
 

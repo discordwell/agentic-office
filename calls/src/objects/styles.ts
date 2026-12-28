@@ -50,7 +50,7 @@ function* usesOf(layout: Layout): Generator<{ readonly id: string | null; readon
 
 /** Whether Word has a style of this name, whatever the file defines. */
 const wordsOwn = (sheet: StyleSheet, name: string): boolean =>
-  sheet.latent.exceptions.has(name.toLowerCase()) || builtinNamed(name, "paragraph") !== null || /^(?:normal|header|footer)$/iu.test(name);
+  sheet.latent.exceptions.has(name.toLowerCase()) || builtinNamed(name, "paragraph") !== null || /^(?:normal|header|footer|toc (?:[1-9]|heading)|table of figures)$/iu.test(name);
 
 interface Known {
   readonly name: string;
@@ -142,9 +142,10 @@ export interface StyleChange {
 
 /**
  * The styles that look otherwise, those that lines have or that take their look of another; and the document's own ones
- * made or gone. One of Word's that comes along with the first line that has it is told by that line.
+ * made or gone. One of Word's that comes along with the first line that has it is told by that line, unless an edit
+ * asked for its look. `asked`: the names of those, in small letters.
  */
-export function stylesChanged(before: Layout, after: Layout): readonly StyleChange[] {
+export function stylesChanged(before: Layout, after: Layout, asked: ReadonlyMap<string, number>): readonly StyleChange[] {
   const [old, now] = [definedIn(before), definedIn(after)];
   const used = new Set([...usesOf(before), ...usesOf(after)].map((u) => u.id));
   const inUse = (id: string): boolean => used.has(id) || (used.has(null) && id === (sheetOf(after).defaultParagraph ?? "Normal"));
@@ -153,7 +154,7 @@ export function stylesChanged(before: Layout, after: Layout): readonly StyleChan
     const [a, b] = [old.get(id), now.get(id)];
     if (a === undefined || b === undefined) {
       const one = a ?? b;
-      if (one?.own !== true) return [];
+      if (one === undefined || (!one.own && !asked.has(one.name.toLowerCase()))) return [];
       const base = [...(b === undefined ? old : now).values()].find((s) => s.name === one.basedOn);
       const own = lookWords(base?.look ?? lookOf(sheetOf(b === undefined ? before : after), null), one.look);
       const what = [...(base === undefined ? [] : [`based on ${base.name}`]), ...(own === "" ? [] : [own])].join(" · ");

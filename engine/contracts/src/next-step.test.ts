@@ -3,6 +3,7 @@ import { NEXT_STEP, REFUSAL_CODES } from "./codes.ts";
 
 const SPEC_TABLE: Readonly<Record<string, readonly string[]>> = {
   fix_input_and_resend: [
+    "contents_refused",
     "expected_text_mismatch",
     "text_not_found",
     "stale_target",

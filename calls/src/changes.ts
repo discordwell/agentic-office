@@ -195,7 +195,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       ...(byLast === undefined ? { followed: true as const } : { edit: byLast }),
     }),
   ];
-  const styles = stylesChanged(before, after).map((s): WordChange => {
+  const styles = stylesChanged(before, after, typed.styles).map((s): WordChange => {
     const edit = typed.styles.get((s.now ?? s.was ?? "").toLowerCase());
     const none = { part: null, line: null, para: null, oldLine: null, oldPara: null, revisions: [] };
     return { id: `style:${s.now ?? s.was}`, kind: "style", ...none, ...s, ...(edit === undefined ? { followed: true as const } : { edit }) };

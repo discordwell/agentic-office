@@ -6,7 +6,8 @@ import type { Refusal } from "../types.ts";
 import type { Asked, Bytes } from "./asked.ts";
 import type { AskedChart } from "./chart-asked.ts";
 import { Draft, Unwritten, type Op } from "./draft.ts";
-import type { Places } from "./place.ts";
+import { listOp } from "./asked-lists.ts";
+import type { Beside, Places } from "./place.ts";
 import { writeSections } from "./sections.ts";
 import { makeStyles, writeStyles } from "./styles.ts";
 
@@ -14,7 +15,44 @@ import { makeStyles, writeStyles } from "./styles.ts";
 export type Wrote = Pick<Draft, "receipts" | "by" | "wrote" | "pages" | "styles">;
 
 type Pictured = Extract<Asked, { k: "new_picture" | "picture" }>;
-const isPictured = (a: Asked): a is Pictured => a.k === "new_picture" || a.k === "picture";
+type Listed = Extract<Asked, { k: "contents" | "caption" }>;
+
+const placed = (a: Listed, places: Places): Beside => (a.where === "after" ? places.after(a.line, a.edit) : places.before(a.line));
+
+/** Pictures, charts and captions, in one batch, so that those after one line stand in the order of their edits. */
+async function writeLines(s: Session, draft: Draft, asked: readonly Asked[], places: Places): Promise<void> {
+  const ops = asked.flatMap((a): Op[] =>
+    a.k === "new_picture" || a.k === "picture"
+      ? pictureOps(s, a, places)
+      : a.k === "chart"
+        ? chartOps(a)
+        : a.k === "caption"
+          ? [{ edit: a.edit, op: listOp(a, placed(a, places)) }]
+          : [],
+  );
+  // A part keeps its last paragraph, empty, where an edit takes it out; with a new object there it goes after all.
+  const empty = asked.find((a) => (a.k === "new_picture" && places.emptied.has(a.after.line)) || (a.k === "caption" && places.emptied.has(a.line.line)));
+  const anchor = empty?.k === "new_picture" ? empty.after.line : empty?.k === "caption" ? empty.line.line : undefined;
+  const gone: Op[] = empty === undefined || anchor === undefined ? [] : [{ edit: empty.edit, op: { op: "delete_blocks", targets: [{ anchor, expect: "" }] } }];
+  const wrote = await draft.write([...ops, ...gone]);
+  for (const [{ op, edit }, anchors] of wrote) {
+    const last = anchors.at(-1);
+    if (op.op !== "insert_blocks" || last === undefined) continue;
+    places.put(edit, last);
+    const a = asked.find((x) => x.edit === edit);
+    for (const x of a?.k === "caption" ? a.words.after : []) await draft.write([{ edit, op: { ...x, anchor: last } }]);
+  }
+}
+
+/** Lists of contents last of all, each from the draft with every other edit in it. */
+async function writeLists(draft: Draft, asked: readonly Asked[], places: Places): Promise<void> {
+  for (const a of asked) {
+    if (a.k !== "contents") continue;
+    const op = { edit: a.edit, op: listOp(a, placed(a, places)) };
+    const last = (await draft.write([op])).get(op)?.at(-1);
+    if (last !== undefined) places.put(a.edit, last);
+  }
+}
 
 function pictureOps(s: Session, a: Pictured, places: Places): Op[] {
   const files = (b: Bytes) => ({ image: s.bring(b.image), ...(b.svg === null ? {} : { svg: s.bring(b.svg) }) });
@@ -62,10 +100,8 @@ export const writeObjects = (
   writing: Writing,
 ): Promise<readonly Refusal[]> =>
   tried(async () => {
-    // A part keeps its last paragraph, empty, where an edit takes it out; with a new object there it goes after all.
-    const empty = asked.flatMap((a) => (a.k === "new_picture" && places.emptied.has(a.after.line) ? [{ anchor: a.after.line, edit: a.edit }] : []));
-    const gone = empty.slice(0, 1).map(({ anchor, edit }): Op => ({ edit, op: { op: "delete_blocks", targets: [{ anchor, expect: "" }] } }));
-    await draft.write([...asked.flatMap((a) => (isPictured(a) ? pictureOps(s, a, places) : a.k === "chart" ? chartOps(a) : [])), ...gone]);
+    await writeLines(s, draft, asked, places);
     await writeStyles(draft, layout, asked, places);
     await writeSections(draft, layout, asked, places, writing.onlyAsked);
+    await writeLists(draft, asked, places);
   });

@@ -139,3 +139,17 @@ test("every change of a tracked call can be rejected by its id, a footnote's tha
   const back = await changed(r.file, r.changes.map((c) => ({ reject: c.id })));
   expect(await texts(back.file)).toEqual(await texts(file));
 });
+
+test("a content control that was itself put in or struck, as a list of contents is, goes with its words or stays without a mark", async () => {
+  const range = (kind: string, end: string, id: number): string => `<w:customXml${kind}Range${end} w:id="${id}"${end === "Start" ? ` ${BY_TOVE}` : ""}/>`;
+  const list = (kind: "Ins" | "Del"): string => {
+    const tag = kind === "Ins" ? ("ins" as const) : ("del" as const);
+    const line = para(tracked(tag, 12, "Moorings"), { props: `<w:rPr><w:${tag} w:id="13" ${BY_TOVE}/></w:rPr>` });
+    const inside = `${range(kind, "End", 11)}${line}${range(kind, "Start", 14)}`;
+    return `${range(kind, "Start", 11)}<w:sdt><w:sdtPr><w:id w:val="78"/></w:sdtPr><w:sdtContent>${inside}</w:sdtContent></w:sdt>${range(kind, "End", 14)}`;
+  };
+  for (const [kind, how, stays] of [["Ins", "reject", false], ["Ins", "accept", true], ["Del", "accept", false], ["Del", "reject", true]] as const) {
+    const now = partOf(await decided(word(para(run("One.")) + list(kind) + para(run("Two."))), how));
+    expect([now.includes("<w:sdt>"), now.includes("Moorings"), now.includes("customXml")]).toEqual([stays, stays, false]);
+  }
+});
