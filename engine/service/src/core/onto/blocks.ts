@@ -68,10 +68,15 @@ export class Side {
       object: (xml, key) => {
         const note = /^<w:(foot|end)noteReference\b[^>]*\sw:id="([^"]*)"/u.exec(xml);
         if (note !== null) return `⟦${this.#note(note[1] === "foot" ? "fn" : "en", note[2] ?? "")}⟧`;
-        const ids = [...xml.matchAll(/\sr:\w+="([^"]+)"/gu)].map((m) => m[1]);
-        if (ids.length === 0) return key.startsWith("⟦w:") ? `${key}${xml.replace(/<[^>]*>/gu, "")}` : key;
+        if (!key.startsWith("⟦") || !xml.startsWith("<")) return key;
+        // An object is told by what is in it, in the first of the forms the file holds it in: programs name its element otherwise.
+        const first = /<mc:Choice\b[^>]*>(.*?)<\/mc:Choice>/su.exec(xml)?.[1] ?? xml;
+        const words = [...first.matchAll(/<(?:w|m|a):t(?:\s[^>]*)?>([^<]*)</gu)].map((m) => m[1]).join(" ");
+        const ids = [...first.matchAll(/\sr:\w+="([^"]+)"/gu)].map((m) => m[1]);
+        const what = words !== "" && !key.includes("oMath") ? "⟦text⟧" : key;
+        if (ids.length === 0) return `${what}${words}`;
         const rels = relationshipsOf(doc, story.part);
-        return `${key}${ids.map((id) => rels.find((r) => r.id === id)).map((r) => (r === undefined ? "" : r.part === null ? r.target : (partStamp(doc, r.part) ?? r.part))).join()}`;
+        return `${what}${words}${ids.map((id) => rels.find((r) => r.id === id)).map((r) => (r === undefined ? "" : r.part === null ? r.target : (partStamp(doc, r.part) ?? r.part))).join()}`;
       },
     };
   }
@@ -245,7 +250,8 @@ export class Blocks {
       const [y, z] = [toT.get(x), toN.get(x)];
       if (y !== undefined && z !== undefined) this.#node(x, y, z, whole);
       else if (y === undefined && z !== undefined && this.#told("base", x) && this.#asked(x, null, whole)) {
-        if (this.#same(b, x, n, z)) gone.add(z);
+        const remarks = (s: Side, el: number): number => s.source(el).split("<w:commentReference").length;
+        if (this.#same(b, x, n, z) && remarks(n, z) <= remarks(b, x)) gone.add(z);
         // Words that somebody wrote stand, whoever took their line out.
         else this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
       }
@@ -262,6 +268,7 @@ export class Blocks {
       return new Set(heaviest(all, ([i]) => length(B[i] as number)).map(([i]) => B[i] as number));
     };
     const [stayT, stayN] = [order(toT, atT), order(toN, atN)];
+    const both = this.#bothPutIn(T, fromT, N, fromN);
     const after = new Map<number | null, string[]>();
     const taken = new Set<number>();
     let anchor: number | null = null;
@@ -292,6 +299,15 @@ export class Blocks {
         xml = this.#brought(y);
       } else if (this.#told("theirs", y) && this.#asked(null, y, whole)) {
         if (twin()) continue;
+        const mine = both.get(y);
+        if (mine !== undefined && !taken.has(mine) && this.#asked(null, y, whole)) {
+          const m = mergedParagraph(null, t.version(y), n.version(mine), this.#carry, { ...this.#ask, only: null });
+          if (m.clash) this.clashes.push({ base: null, theirs: y, now: mine });
+          if (m.xml !== null) this.splices.push({ ...elementRange(n.n.t, mine), text: m.xml });
+          taken.add(mine);
+          anchor = mine;
+          continue;
+        }
         xml = this.#brought(y);
       }
       if (xml === null) continue;
@@ -305,6 +321,30 @@ export class Blocks {
       const at = z === null ? this.#start(cn, N) : elementRange(n.n.t, z).to;
       this.splices.push(typeof at === "number" ? { from: at, to: at, text: xml.join("") } : at(xml.join("")));
     }
+  }
+
+  /** New paragraphs of both, after the same line of `base`, that read so much alike that one is the other further on. */
+  #bothPutIn(T: readonly number[], fromT: ReadonlyMap<number, number>, N: readonly number[], fromN: ReadonlyMap<number, number>): Map<number, number> {
+    const [t, n] = [this.#t, this.#n];
+    const after = (all: readonly number[], from: ReadonlyMap<number, number>, s: Side): { readonly el: number; readonly past: number; readonly words: Set<string> }[] => {
+      let past = -1;
+      return all.flatMap((el) => {
+        const x = from.get(el);
+        if (x !== undefined) past = x;
+        if (x !== undefined || s.n.name[el] !== "w:p") return [];
+        return [{ el, past, words: new Set(this.#words(s, el).match(/[\p{L}\p{N}]+/gu) ?? []) }];
+      });
+    };
+    const [news, mine] = [after(T, fromT, t), after(N, fromN, n)];
+    const out = new Map<number, number>();
+    const used = new Set<number>();
+    for (const a of news) {
+      const b = mine.find((x) => x.past === a.past && !used.has(x.el) && x.words.size > 1 && a.words.size > 1 && [...a.words].filter((w) => x.words.has(w)).length * 2 > Math.min(a.words.size, x.words.size));
+      if (b === undefined) continue;
+      used.add(b.el);
+      out.set(a.el, b.el);
+    }
+    return out;
   }
 
   /** What `now` itself put in after a block stands before what `theirs` puts in there. */
@@ -348,7 +388,7 @@ export class Blocks {
     const { stamp } = this.#ask;
     this.#drop(from, to);
     const xml = this.#n.source(z);
-    if (stamp !== null && /^<w:(?:p|tbl|tr)\b/u.test(xml)) this.splices.push({ from, to, text: struck(xml, stamp, () => this.#carry.next()) });
+    if (stamp !== null && /^<w:(?:p|tbl|tr|tc)\b/u.test(xml)) this.splices.push({ from, to, text: struck(xml, stamp, () => this.#carry.next()) });
     else this.splices.push({ from, to, text: halves(xml) });
   }
   /** What was to change inside a stretch goes with it. */
@@ -535,7 +575,9 @@ export class Blocks {
       const by = (from: number[], to: number[], columns: ReadonlyMap<number, number>): Map<number, number> =>
         new Map([...columns].flatMap(([i, j]) => (from[i] === undefined || to[j] === undefined ? [] : [[from[i], to[j]] as const])));
       const cols = (s: Side, g: number): number[] => (g < 0 ? [] : children(s.n, g).filter((k) => s.n.name[k] === "w:gridCol"));
-      if (gb >= 0 && gt >= 0 && gn >= 0 && whole && ct !== null && cb !== null && (ct.length !== cb.length || turnsOf(b.look(x), t.look(y)).some((turn) => turn.name === "column widths" && !this.#ask.habit(turn))))
+      // A column that is struck stands until that is decided.
+      const struckOne = this.#ask.stamp !== null && cb !== null && theirs.size < cb.length;
+      if (gb >= 0 && gt >= 0 && gn >= 0 && whole && !struckOne && ct !== null && cb !== null && (ct.length !== cb.length || turnsOf(b.look(x), t.look(y)).some((turn) => turn.name === "column widths" && !this.#ask.habit(turn))))
         this.container(gb, gt, gn, whole, { theirs: by(cols(b, gb), cols(t, gt), theirs), now: by(cols(b, gb), cols(n, gn), now) });
     }
     this.container(x, y, z, whole);
@@ -608,7 +650,11 @@ export class Blocks {
     let changed = false;
     for (const kind of new Set([...B.keys(), ...T.keys()])) {
       const [p, q, r] = [B.get(kind), T.get(kind), N.get(kind)];
-      if (p?.part === q?.part || q?.part === r?.part || p?.part !== r?.part) continue;
+      if (p?.part === q?.part || q?.part === r?.part) continue;
+      if (p?.part !== r?.part) {
+        this.clashes.push({ base: x, theirs: y, now: z });
+        continue;
+      }
       changed = true;
       if (r !== undefined) now.splice(now.findIndex((o) => o.xml === n.source(r.el)), 1);
       if (q === undefined) continue;

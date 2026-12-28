@@ -129,7 +129,10 @@ export class Carrying {
     if (n === null) return;
     const el = children(n, n.t.root).find((c) => n.name[c] === "w:style" && attr(n, c, "w", "styleId") === id);
     if (el === undefined) return;
-    const xml = this.element(n, part as PartName, el, mainDocumentPart(this.#now));
+    const mine = related(relationshipsOf(this.#now, mainDocumentPart(this.#now)), "styles");
+    const own = this.element(n, part as PartName, el, mine ?? mainDocumentPart(this.#now));
+    // A file with no styles gets a part that binds no more than Word's first namespace.
+    const xml = mine === null ? own.replace(/\s(?!w:|xmlns:w=)[\w-]+:[\w-]+="[^"]*"/gu, "").replace(/<(?!\/?w:)([\w-]+:[\w-]+)\b[^>]*(?:\/>|>.*?<\/\1>)/gsu, "") : own;
     this.#made.push({ k: "style", id: to, xml: xml.replace(/(\sw:styleId=)"[^"]*"/u, `$1"${escapeAttribute(to)}"`).replace(/\sw:default="[^"]*"/u, "") });
   }
 
@@ -417,7 +420,11 @@ export class Carrying {
     const last = kids.find((c) => n.name[c] === "w:numIdMacAtCleanup");
     const before = first === undefined ? (last === undefined ? end : (t.start[last] ?? end)) : (t.start[first] ?? end);
     const after = last === undefined ? end : (t.start[last] ?? end);
-    return { part, text: spliceXml(t.source, joined([{ from: before, to: before, text: defs }, { from: after, to: after, text: nums }])) };
+    const theirs = namedPart(this.#theirs, related(relationshipsOf(this.#theirs, mainDocumentPart(this.#theirs)), "numbering"));
+    const root = new Root(n);
+    const more = theirs === null ? "" : root.admit(theirs);
+    const bound = (xml: string): string => (more === "" ? xml : xml.replace(/<w:(?:abstractNum|num)(?=[\s>])/gu, (tag) => tag + more));
+    return { part, text: spliceXml(t.source, joined([...root.splices().filter((s) => s.text !== "" || s.from !== s.to), { from: before, to: before, text: bound(defs) }, { from: after, to: after, text: bound(nums) }])) };
   }
 }
 

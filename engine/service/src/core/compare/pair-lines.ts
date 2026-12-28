@@ -40,7 +40,8 @@ const TELLING = 12;
 
 const readsAlone = (x: Item): string | null => (x.words === "" ? null : `${x.kind} ${x.words}`);
 
-const WORD = /[\p{L}\p{N}]+|⟦[^⟧]*⟧/gu;
+/** A word; each sign of a script that sets no space between them; an object's token. */
+const WORD = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]|(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}])[\p{L}\p{N}])+|⟦[^⟧]*⟧/gu;
 interface Bag {
   readonly words: ReadonlyMap<string, number>;
   readonly size: number;

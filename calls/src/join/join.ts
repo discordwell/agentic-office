@@ -59,6 +59,7 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, ch
   const [gone, came] = [new Set(changes.map((c) => c.oldLine)), new Set(changes.map((c) => c.line))];
   const own = new Set(B.lines);
   const scopes = new Map<Laid["scope"], Laid[]>();
+  scopes.set("body", []);
   for (const l of B.lines) scopes.set(l.scope, [...(scopes.get(l.scope) ?? []), l]);
   return [...scopes].flatMap(([scope, lines]): PartKin[] => {
     /** The part of another file that most of this one's lines are in. */
@@ -70,7 +71,7 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, ch
       }
       return [...count].sort((x, y) => y[1] - x[1])[0]?.[0] ?? ([...p.units.keys()].some((l) => l.scope === scope && !own.has(l)) ? scope : null);
     };
-    const [t, n] = [there(theirs), there(now)];
+    const [t, n] = scope === "body" ? (["body", "body"] as const) : [there(theirs), there(now)];
     if (t === null || n === null) return [];
     const elements = (p: Pairs, to: Laid["scope"]): Map<number, number> => {
       const out = new Map<number, number>();

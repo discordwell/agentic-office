@@ -154,8 +154,8 @@ export function putOnto(ask: OntoAsk): Onto {
     if (b === undefined || t === undefined || n === undefined) continue;
     const blocks = new Blocks(
       new Side(ask.base, docs.base, b, (kind, id) => `${kind}:${id}`),
-      new Side(ask.theirs, docs.theirs, t, (kind, id) => noteT.get(`${kind}:${id}`) ?? `${kind}:theirs ${id}`),
-      new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind}:now ${id}`),
+      new Side(ask.theirs, docs.theirs, t, (kind, id) => noteT.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.theirs, kind, id)}`),
+      new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.now, kind, id)}`),
       part,
       carry,
       { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, remarked: remarkedIn(t.named, added) },
@@ -189,6 +189,13 @@ export function putOnto(ask: OntoAsk): Onto {
   const kept = withoutLostNotes(ask.now, doc);
   if (typeof kept === "string") return { ok: false, why: kept };
   return { ok: true, doc: renumbers ? recounted(ask, kept) : kept, clashes, beside };
+}
+
+/** A note that `base` has not, by its words: both sides can have put in the same. */
+function noteWords(w: WDoc, kind: "fn" | "en", id: string): string {
+  const n = storyOf(w, kind)?.named;
+  const el = n === undefined ? undefined : containers(n, kind).get(`${kind}:${id}`);
+  return n === undefined || el === undefined ? id : elementText(n, el).replace(/<[^>]*>/gu, "").trim();
 }
 
 /** `doc` without the notes whose mark in the text went: Word shows none, and other programs show it with no number. */

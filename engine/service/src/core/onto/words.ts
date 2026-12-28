@@ -20,6 +20,8 @@ export interface Row {
 }
 
 const WORD = /[\p{L}\p{N}\p{M}_]/u;
+/** Signs of scripts that set no space between words, each a word of its own. */
+export const UNSPACED: RegExp = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const chainKey = (a: Atom): string => a.chain.map((w) => w.key).join("|");
 const isMark = (a: Atom): a is Mark => a.k === "mark" || (a.k === "item" && a.key === "");
 
@@ -51,10 +53,10 @@ export function rowOf(atoms: readonly Atom[], keyOf: (a: Extract<Atom, { k: "ite
       continue;
     }
     let to = i + 1;
-    if (WORD.test(a.ch))
+    if (WORD.test(a.ch) && !UNSPACED.test(a.ch))
       while (to < atoms.length) {
         const b = atoms[to] as Atom;
-        if (b.k !== "char" || b.code || !WORD.test(b.ch) || chainKey(b) !== chainKey(a)) break;
+        if (b.k !== "char" || b.code || !WORD.test(b.ch) || UNSPACED.test(b.ch) || chainKey(b) !== chainKey(a)) break;
         to++;
       }
     const some = atoms.slice(i, to);
@@ -84,7 +86,7 @@ function fieldEnd(atoms: readonly Atom[], i: number): number {
   return i;
 }
 /** A field by its code and what it shows, but where that is worked out anew wherever it is shown. */
-const SHOWN_ANEW = /^\s*(?:PAGE|NUMPAGES|SECTIONPAGES|SECTION|DATE|TIME|FILENAME|PRINTDATE|SAVEDATE)\b/iu;
+const SHOWN_ANEW = /^\s*(?:PAGE|NUMPAGES|SECTIONPAGES|SECTION|DATE|TIME|FILENAME|PRINTDATE|SAVEDATE|REF|PAGEREF|NOTEREF|STYLEREF|SEQ|TOC|INDEX)\b/iu;
 function fieldKey(atoms: readonly Atom[]): string {
   const simple = atoms[0]?.chain.find((w) => w.name === "w:fldSimple");
   const code =
@@ -161,7 +163,7 @@ const words = (some: readonly Token[], from: number, to: number): string => some
 
 /**
  * `theirs`' edits on `now`'s tokens. `takes`: whether an edit is asked for; `prefer`: whose words stand where both
- * sides' edits meet.
+ * sides' edits meet; `turned`: whether `now` struck a token, or decided a change it is in, which meets an edit of it.
  */
 export function planOf(
   rows: { readonly base: readonly Token[]; readonly theirs: readonly Token[]; readonly now: readonly Token[] },
@@ -169,6 +171,7 @@ export function planOf(
   toNow: Diff,
   prefer: "now" | "theirs",
   takes: (e: Edit) => boolean,
+  turned: (token: number) => boolean = () => false,
 ): Plan {
   const gone = new Set<number>();
   const put = new Map<number, [number, number][]>();
@@ -193,12 +196,38 @@ export function planOf(
   let clashes = 0;
   let beside = false;
   const done = new Set<Edit>();
+  /** Both wrote at one place, much of it alike: what both have stands once, and what one has more stands with it. */
+  const alike = (t: Edit, n: Edit): boolean => {
+    const [mine, others] = [rows.now.slice(n.a, n.b), rows.theirs.slice(t.a, t.b)];
+    if (mine.length === 0 || others.length === 0) return false;
+    // Put in here before, right after what `now` wrote itself, with no space between.
+    const read = (some: readonly Token[]): string => some.map((x) => x.key).join("");
+    if (read(mine).endsWith(read(others))) return true;
+    const d = diffOf(mine, others);
+    const weight = (some: readonly Token[]): number => some.reduce((sum, x) => sum + weightOf(x.key), 0);
+    const common = weight(mine.filter((_, k) => (d.at[k] ?? -1) >= 0));
+    if (common * 2 < Math.min(weight(mine), weight(others))) return false;
+    for (const e of d.edits) {
+      if (e.from < e.to && e.a === e.b) continue;
+      if (e.from < e.to) {
+        clashes++;
+        if (prefer === "now") continue;
+        for (let k = e.from; k < e.to; k++) gone.add(n.a + k);
+      }
+      lay(n.a + e.from, t.a + e.a, t.a + e.b);
+    }
+    return true;
+  };
   for (const t of toTheirs.edits) {
     if (done.has(t) || !takes(t)) continue;
     const same = toNow.edits.find((n) => n.from === t.from && n.to === t.to);
     const said = words(rows.theirs, t.a, t.b);
-    if (same !== undefined && words(rows.now, same.a, same.b) === said) continue;
+    if (same !== undefined && (words(rows.now, same.a, same.b) === said || alike(t, same))) continue;
     const met = toNow.edits.filter((n) => meets(t, n));
+    if (met.length === 0 && Array.from({ length: t.to - t.from }, (_, k) => toNow.at[t.from + k] ?? -1).some((k) => k >= 0 && turned(k))) {
+      clashes++;
+      if (prefer === "now") continue;
+    }
     // Both took words out and put none in: what either took is gone.
     if (met.length > 0 && !(t.a === t.b && met.every((n) => n.a === n.b))) {
       clashes++;
