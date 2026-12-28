@@ -52,15 +52,21 @@ export function rowLines(s: SheetModel): Line[] {
   for (const n of s.cells.rowNumbers()) {
     // A row past a sheet's last one, which some files name, is none that Excel shows.
     if (n > MAX_ROWS) break;
-    const at: number[] = [];
-    const signs: string[] = [];
-    for (const c of s.cells.row(n)) {
-      const sign = signOf(c);
-      if (sign === "") continue;
-      at.push(c.at.col);
-      signs.push(sign);
-    }
-    if (at.length > 0) out.push({ n, at, signs });
+    const line = rowLine(s, n);
+    if (line.at.length > 0) out.push(line);
   }
   return out;
+}
+
+/** One row's line, with no cell where it holds nothing. */
+export function rowLine(s: SheetModel, n: number): Line {
+  const at: number[] = [];
+  const signs: string[] = [];
+  for (const c of s.cells.row(n)) {
+    const sign = signOf(c);
+    if (sign === "") continue;
+    at.push(c.at.col);
+    signs.push(sign);
+  }
+  return { n, at, signs };
 }

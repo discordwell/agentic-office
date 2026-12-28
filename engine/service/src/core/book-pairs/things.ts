@@ -146,7 +146,7 @@ class Things {
     };
     for (const row of new Set([...now.cells.rowNumbers(), ...old.cells.rowNumbers().flatMap((r) => map.rows.to(r) ?? [])])) {
       const oldRow = map.rows.from(row);
-      if (oldRow === null || newRows.has(row)) continue;
+      if (oldRow === null || newRows.has(row) || (map.rows.same && map.cols.same && now.cells.row(row) === old.cells.row(row))) continue;
       const cols = new Set([...now.cells.row(row).map((c) => c.at.col), ...old.cells.row(oldRow).flatMap((c) => map.cols.to(c.at.col) ?? [])]);
       for (const col of [...cols].sort((x, y) => x - y)) {
         const oldCol = map.cols.from(col);

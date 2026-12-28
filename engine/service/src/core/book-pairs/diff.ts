@@ -190,7 +190,10 @@ class SheetReader {
     const [skipNow, skipOld] = [new Set(colsAdded), new Set(colsRemoved)];
     const [rowsAdded, rowsRemoved]: [number[], number[]] = [[], []];
     const cells: CellDiff[] = [];
+    // A row that the two workbooks share says nothing new, where nothing moved in either.
+    const isShared = (r: number): boolean => this.#still && b.row(r) === a.row(r);
     for (const r of b.rowNumbers()) {
+      if (isShared(r)) continue;
       const was = rows.from(r);
       const list = b.row(r);
       const old = was === null ? [] : a.row(was);
@@ -228,6 +231,7 @@ class SheetReader {
       cells.push(...found.sort((x, y) => x.is.col - y.is.col));
     }
     for (const r of a.rowNumbers()) {
+      if (isShared(r)) continue;
       const is = rows.to(r);
       if (!shows(a, r) && a.row(r).some(fills) && (is === null || (!shows(b, is) && !b.row(is).some(fills)))) rowsRemoved.push(r);
     }

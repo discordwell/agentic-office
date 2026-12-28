@@ -5,7 +5,7 @@ import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import type { SheetModel } from "../sml/index.ts";
 import { lineMap, rising, SAME, type LineMap, type Reordered } from "./line-map.ts";
 import { pairLines } from "./lines.ts";
-import { FORMULA, rowLines, type Line } from "./signs.ts";
+import { FORMULA, rowLine, rowLines, type Line } from "./signs.ts";
 
 export interface AxisMap extends LineMap {
   readonly reordered: readonly Reordered[];
@@ -300,7 +300,38 @@ function pairCols(old: readonly Line[], now: readonly Line[], rows: LineMap | nu
 /** The share of an older sheet's cells found where they stood, from which on its columns are taken to be where they were. */
 const FOUND = 0.95;
 
+/** So many cells that differ where they stand are fewer than any lines that moved would take to tell. */
+const IN_PLACE = 2;
+
+/**
+ * Whether all but a few cells stand where they stood, seen by the rows that a workbook shares with the one it was made
+ * from: every way to read lines as moved takes more to tell then, so that none is looked for.
+ */
+function isInPlace(old: SheetModel, now: SheetModel): boolean {
+  const [had, has] = [old.cells.rowNumbers(), now.cells.rowNumbers()];
+  if (has.length < had.length) return false;
+  let apart = 0;
+  for (const [k, n] of had.entries()) {
+    if (has[k] !== n) return false;
+    if (old.cells.row(n) === now.cells.row(n)) continue;
+    const [a, b] = [rowLine(old, n), rowLine(now, n)];
+    if (a.at.length !== b.at.length || a.at.some((c, j) => c !== b.at[j]) || isOther(a, b, UNMOVED)) return false;
+    apart += a.signs.filter((s, j) => s !== b.signs[j]).length;
+    if (apart > IN_PLACE) return false;
+  }
+  // Rows under all the others are new ones, where none of those is another than it was.
+  return had.length === has.length || (had.length > 0 && apart === 0);
+}
+
 export function mapSheets(old: SheetModel, now: SheetModel): SheetMap {
+  if (old.cells !== now.cells && isInPlace(old, now)) {
+    const blank = (s: SheetModel): AxisMap["isBlank"] => (n) => rowLine(s, n).at.length === 0;
+    const blankCol = (s: SheetModel): AxisMap["isBlank"] => {
+      let filled: Set<number> | null = null;
+      return (c) => !(filled ??= new Set(rowLines(s).flatMap((l) => l.at))).has(c);
+    };
+    return { rows: unmoved(blank(old), blank(now)), cols: unmoved(blankCol(old), blankCol(now)) };
+  }
   const [a, b] = [old, now].map((s) => (n: number): string => {
     const line = s.rows.get(n);
     return `${line?.size ?? ""} ${line?.hidden === true} ${line?.xf ?? ""} ${s.cells.row(n).map((c) => `${c.at.col}:${c.xf}`).join()}`;
