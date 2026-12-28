@@ -10,6 +10,7 @@ import {
   plainOf,
   type ChartNode,
   type SeriesNode,
+  wordsIn,
 } from "@agentic-office/service/ao/deck";
 import { hundredths, isPercent, keptIn, numbersOf } from "./chart-points.ts";
 import { ledOn, looksSaid, namesAlike, seriesMoved, seriesPairs } from "./chart-series.ts";
@@ -66,9 +67,9 @@ function wordEdit(
     "doc.edit",
     {
       anchor: c.chart,
-      // A chart's words read ↵ and ⇥ as a paragraph's do, but take ⍽ as written.
-      expect: nbsp(before),
-      replace: nbsp(after),
+      // A chart's words read ↵ and ⇥ as a paragraph's do, but take ⍽ as written; a * that opens no mark is one.
+      expect: nbsp(wordsIn(before)),
+      replace: nbsp(wordsIn(after)),
       place,
     },
     [c.chart],

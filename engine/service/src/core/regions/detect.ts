@@ -3,7 +3,9 @@
 // that head numbers join it, as two-row headers do. Its columns are the header's, merges widened, and the data's
 // beside them. The thresholds are inferred.
 import type { CellModel, TableModel } from "../sml/model.ts";
-import { allHeadings, typingKind, type Grid } from "./grid-rows.ts";
+import { allHeadings, placeFrom, type Grid, type Line } from "./grid-rows.ts";
+import { kindBit, typingSeen } from "./seen.ts";
+import { typingKind } from "./typing.ts";
 import { numberedRow } from "./numbered.ts";
 
 /** Inferred thresholds. */
@@ -46,6 +48,8 @@ export interface Scope {
   /** Filled rows, ascending. */
   readonly rows: readonly number[];
   cells(row: number): readonly CellModel[];
+  /** The same of the columns given as plain numbers, for a pass over many rows: good until the next line is asked for. */
+  line(row: number, cols: Cols): Line;
 }
 
 export function tableShape(t: TableModel): RegionShape {
@@ -66,13 +70,8 @@ const NUMERIC = new Set(["number", "date", "bool"]);
 
 /** The filled rows after `row`, at most n. */
 export function rowsAfter(s: Scope, row: number, n: number): number[] {
-  const out: number[] = [];
-  for (const r of s.rows) {
-    if (r <= row) continue;
-    out.push(r);
-    if (out.length >= n) break;
-  }
-  return out;
+  const from = placeFrom(s.rows, row + 1);
+  return s.rows.slice(from, from + n);
 }
 
 /** Whether one of the next rows holds a number, a date or a truth value in one of the columns. */
@@ -136,9 +135,7 @@ export function headerRuns(s: Scope, header: Span): Cols[] {
 /** The share of the rows with a cell in columns left..right. */
 function share(s: Scope, rows: readonly number[], left: number, right: number): number {
   if (rows.length === 0) return 0;
-  const hit = rows.filter((r) =>
-    s.cells(r).some((c) => c.at.col >= left && c.at.col <= right),
-  ).length;
+  const hit = rows.filter((r) => s.line(r, { left, right }).count > 0).length;
   return hit / rows.length;
 }
 
@@ -189,23 +186,28 @@ export interface Typing {
 
 /** A column holds one kind when DETECTION.typedShare of its cells over the rows do, marks and errors left out. */
 export function typingOf(s: Scope, rows: readonly number[], left: number, right: number): Typing {
-  const kinds = new Map<number, Map<string, number>>();
-  for (const r of rows)
-    for (const c of s.cells(r)) {
-      if (c.at.col < left || c.at.col > right) continue;
-      const k = typingKind(c, s.grid.styles);
-      if (k === "missing" || k === "error") continue;
-      const m = kinds.get(c.at.col) ?? new Map<string, number>();
-      m.set(k, (m.get(k) ?? 0) + 1);
-      kinds.set(c.at.col, m);
+  /** By column, how many of its cells hold each kind. */
+  const kinds = new Map<number, number[]>();
+  for (const r of rows) {
+    const { count, cols, codes } = s.line(r, { left, right });
+    for (let k = 0; k < count; k++) {
+      const kind = typingSeen(codes[k] ?? 0);
+      if (kind === "missing" || kind === "error") continue;
+      const col = cols[k] ?? 0;
+      let of = kinds.get(col);
+      if (of === undefined) kinds.set(col, (of = []));
+      const bit = kindBit(codes[k] ?? 0);
+      of[bit] = (of[bit] ?? 0) + 1;
     }
+  }
   let mixed = 0;
   let columns = 0;
-  for (const m of kinds.values()) {
-    const all = [...m.values()].reduce((a, b) => a + b, 0);
+  for (const of of kinds.values()) {
+    const held = of.filter((n) => n > 0);
+    const all = held.reduce((a, b) => a + b, 0);
     if (all < 2) continue;
     columns++;
-    if (Math.max(...m.values()) < DETECTION.typedShare * all) mixed++;
+    if (Math.max(...held) < DETECTION.typedShare * all) mixed++;
   }
   return { alike: columns - mixed, mixed };
 }

@@ -1,6 +1,6 @@
 // Attributes of a worksheet part's <row> tags (ECMA-376 Part 1, 18.3.1.73 row) set on the rows it holds, and a <row>
 // with no cells for each row it lacks, placed in row order. Every other character of the part is kept.
-import { attrAt, attrRemoval, attrSplice, rowsOf, sheetDataOf } from "../refs/sheet-xml.ts";
+import { attrAt, attrRemoval, attrSplice, rowsFrom, rowsOf, sheetDataOf } from "../refs/sheet-xml.ts";
 import { elementRange, escapeAttribute, tagName, TOKEN, type XmlSplice, type XmlTokens } from "../xml/index.ts";
 
 type Row = ReturnType<typeof rowsOf>[number];
@@ -28,21 +28,16 @@ const attrsText = (attrs: RowAttrs): string =>
     .flatMap(([name, v]) => (v === null ? [] : [` ${name}="${escapeAttribute(v, '"')}"`]))
     .join("");
 
-/** A <row> with no cells for each row the part lacks, before the first row below it. */
+const rowText = (n: number, attrs: RowAttrs, p: string): string => `<${p}row r="${n}"${attrsText(attrs)}/>`;
+
+/** A <row> with no cells for each row that is not `held`, before the first of these below it, or at `end`. */
 function freshSplices(
   t: XmlTokens,
-  data: number,
   held: readonly Row[],
+  end: number,
   fresh: readonly (readonly [number, RowAttrs])[],
   p: string,
 ): XmlSplice[] {
-  const text = (n: number, attrs: RowAttrs): string => `<${p}row r="${n}"${attrsText(attrs)}/>`;
-  if (t.kind[data] === TOKEN.empty) {
-    const name = tagName(t, data);
-    const body = fresh.map(([n, attrs]) => text(n, attrs)).join("");
-    return [{ ...elementRange(t, data), text: `<${name}>${body}</${name}>` }];
-  }
-  const end = t.start[t.pair[data] ?? data] ?? 0;
   const byOffset = new Map<number, string[]>();
   let k = 0;
   for (const [n, attrs] of fresh) {
@@ -50,8 +45,8 @@ function freshSplices(
     const next = held[k];
     const at = next === undefined ? end : (t.start[next.el] ?? end);
     const texts = byOffset.get(at);
-    if (texts === undefined) byOffset.set(at, [text(n, attrs)]);
-    else texts.push(text(n, attrs));
+    if (texts === undefined) byOffset.set(at, [rowText(n, attrs, p)]);
+    else texts.push(rowText(n, attrs, p));
   }
   return [...byOffset].map(([at, texts]) => ({ from: at, to: at, text: texts.join("") }));
 }
@@ -60,16 +55,29 @@ function freshSplices(
 export function rowTagSplices(t: XmlTokens, rows: ReadonlyMap<number, RowAttrs>, p: string): XmlSplice[] {
   if (rows.size === 0) return [];
   const data = sheetDataOf(t);
-  const held = rowsOf(t, data);
+  const [held, end] = [rowsOf(t, data), t.start[t.pair[data] ?? data] ?? 0];
+  if (t.kind[data] !== TOKEN.empty) return tagsAmong(t, held, end, rows, p);
+  const name = tagName(t, data);
+  const fresh = freshOf([], rows);
+  return fresh.length === 0 ? [] : [{ ...elementRange(t, data), text: `<${name}>${fresh.map(([n, attrs]) => rowText(n, attrs, p)).join("")}</${name}>` }];
+}
+
+/** The same for rows of one piece of a sheet, by its own tokens. */
+export const pieceTagSplices = (t: XmlTokens, rows: ReadonlyMap<number, RowAttrs>, p: string): XmlSplice[] => tagsAmong(t, rowsFrom(t, 0, t.count), t.source.length, rows, p);
+
+/** The rows that take attributes and are not there yet. */
+function freshOf(held: readonly Row[], rows: ReadonlyMap<number, RowAttrs>): (readonly [number, RowAttrs])[] {
   const there = new Set(held.map((r) => r.row));
-  const fresh = [...rows]
-    .filter(([n, attrs]) => !there.has(n) && Object.values(attrs).some((v) => v !== null))
-    .toSorted(([a], [b]) => a - b);
+  return [...rows].filter(([n, attrs]) => !there.has(n) && Object.values(attrs).some((v) => v !== null)).toSorted(([a], [b]) => a - b);
+}
+
+function tagsAmong(t: XmlTokens, held: readonly Row[], end: number, rows: ReadonlyMap<number, RowAttrs>, p: string): XmlSplice[] {
+  const fresh = freshOf(held, rows);
   return [
     ...held.flatMap((r) => {
       const attrs = rows.get(r.row);
       return attrs === undefined ? [] : heldSplices(t, r.el, attrs);
     }),
-    ...(fresh.length === 0 ? [] : freshSplices(t, data, held, fresh, p)),
+    ...(fresh.length === 0 ? [] : freshSplices(t, held, end, fresh, p)),
   ];
 }

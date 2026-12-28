@@ -1,7 +1,11 @@
 // The charts of a file's lines: each a picture of its line (pictures.ts), with what its part draws.
 import { besideOf, chartPartOf, chartShown, figuresKept, frameOf, hiddenNames, partXml, readChart, viewOf, type Beside, type ChartRead } from "@agentic-office/service/core";
+import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
+import type { NamedChart } from "../chart-trim.ts";
+import { openedFile } from "../file.ts";
 import type { Laid, Layout } from "../layout.ts";
+import { linesOf } from "../session.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
 import type { Chart } from "./types.ts";
 
@@ -37,4 +41,12 @@ export function chartsOn(layout: Layout): ReadonlyMap<Laid, readonly ChartAt[]> 
   const on = new Map([...picturesOn(layout)].map(([l, of]) => [l, of.flatMap(chartOf)] as const).filter(([, of]) => of.length > 0));
   FOUND.set(layout, on);
   return on;
+}
+
+/** The charts of a Word file by the names that edits give them; null for one that does not open. */
+export async function chartsInWord(file: Uint8Array): Promise<{ readonly doc: OpenDocument; readonly charts: readonly NamedChart[] } | null> {
+  const opened = await openedFile(file);
+  if (!opened.ok) return null;
+  const layout = await linesOf(opened.file);
+  return { doc: layout.doc, charts: [...chartsOn(layout)].flatMap(([l, of]) => of.map((c) => ({ id: c.chart.id, line: l.line, part: c.part }))) };
 }

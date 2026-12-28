@@ -1,4 +1,7 @@
+import type { Area } from "@agentic-office/types";
 import type { Habits } from "@agentic-office/service/core/sml";
+import { bookPlaceAt } from "../check/book.ts";
+import { hintsIn, withHints, type HintAt } from "../hints.ts";
 import type { ReadOptions, Refused } from "../types.ts";
 import { addressOf, isPlace, meets, placeOf } from "./address.ts";
 import { cellOf, commentsOn } from "./cells.ts";
@@ -54,16 +57,29 @@ export async function readBook(file: Uint8Array, { only, part, find, list, where
   return {
     ok: true,
     format: "workbook",
-    lines: given.map(lineOf),
+    lines: withHints(given.map(lineOf), hintsIn(book.doc), hintLine(book, lines)),
     sheets: model.sheets.map((s) => sheetSaid(book, s, said.get(s.name) ?? [])),
     lists: model.sheets.flatMap((s) => listsOf(model, s).map(listSaid)),
-    cells: cellsOf(book.model, given, reader.habits).map(dated),
+    cells: cellsOf(book.model, given, place?.area ?? null, reader.habits).map(dated),
     facts: factsOf(book),
   };
 }
 
-/** The cells of the lines that hold something or have a comment, each once, row by row. */
-function cellsOf(model: Parameters<typeof cellOf>[0], lines: readonly Laid[], habits: Habits): BookCell[] {
+/** The line that a hint is on: a link's, a rule's by its cells, or the sheet's own for a box on it. */
+function hintLine(book: Book, lines: readonly Laid[]): (h: HintAt) => string | null {
+  const placeAt = bookPlaceAt(book);
+  return (h) => {
+    const at = placeAt(h);
+    if (at === null) return null;
+    const cells = at.cells?.split(" ")[0] ?? null;
+    const own = lines.filter((l) => l.sheet === at.sheet);
+    const of = h.what === "cell" ? own.find((l) => l.part === "rules" && l.text.trimStart().startsWith("validation ") && l.cells?.split(" ")[0] === cells) : own.find((l) => l.line === `link:${addressOf(at.sheet, cells ?? "")}`);
+    return of?.line ?? own.find((l) => l.line === at.sheet)?.line ?? own[0]?.line ?? null;
+  };
+}
+
+/** The cells of the lines that hold something or have a comment, each once, row by row, of the rows of `asked` alone. */
+function cellsOf(model: Parameters<typeof cellOf>[0], lines: readonly Laid[], asked: Area | null, habits: Habits): BookCell[] {
   const on = Map.groupBy(
     lines.filter((l) => l.part === "cells"),
     (l) => l.sheet,
@@ -73,7 +89,7 @@ function cellsOf(model: Parameters<typeof cellOf>[0], lines: readonly Laid[], ha
     const rows = new Map<number, Set<number>>();
     for (const { areas } of on.get(sheet.name) ?? [])
       for (const a of areas)
-        for (let row = a.top; row <= a.bottom; row++) {
+        for (let row = Math.max(a.top, asked?.top ?? 1); row <= Math.min(a.bottom, asked?.bottom ?? Infinity); row++) {
           const cols = rows.get(row) ?? new Set<number>();
           rows.set(row, cols);
           for (let col = a.left; col <= a.right; col++) cols.add(col);

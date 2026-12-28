@@ -3,10 +3,10 @@
 import { type Area } from "@agentic-office/types";
 import type { CellModel, Region, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { isFilled } from "./grid.ts";
-import { typingKind } from "./grid-rows.ts";
 import { regionsOf } from "./regions.ts";
 import { TOTAL_LABEL } from "./scan.ts";
 import { shownText } from "./shown.ts";
+import { typingKind } from "./typing.ts";
 
 /** The rows and columns of a region or a block, and its data rows. */
 export interface Rows extends Area {

@@ -4,7 +4,7 @@
 import type { CellAt, SheetKey } from "@agentic-office/types";
 import { shownFormula, translateFormula } from "../formula/index.ts";
 import type { CellModel, CellStore, FormulaGroup } from "../sml/model.ts";
-import { formulasDown } from "../sml/store.ts";
+import { formsDown, type FormDown } from "../sml/store.ts";
 
 /** Inferred: the longest break a run continues across. */
 export const MAX_BREAK = 3;
@@ -16,29 +16,32 @@ interface Run {
 }
 type Rows = { readonly first: number; readonly last: number };
 
+/** The relative form of a column's formula, an array's or a member's too. */
+const relativeOf = (f: FormDown): string | undefined => f.form?.relative ?? f.cell().formula?.relative;
+
 /** The longest run of `relative` in rows first..last, gaps of at most MAX_BREAK rows inside it. */
 function longestRun(store: CellStore, col: number, rows: Rows, relative: string): Run | null {
-  let best: Run | null = null;
-  let run: Run | null = null;
-  for (const c of formulasDown(store, col, rows.first, rows.last)) {
-    if (c.formula?.relative !== relative) continue;
-    const r = c.at.row;
+  let best = null as Run | null;
+  let run = null as Run | null;
+  formsDown(store, col, rows.first, rows.last, (f) => {
+    if (relativeOf(f) !== relative) return;
+    const r = f.row;
     if (run !== null && r - run.last - 1 <= MAX_BREAK) {
       run.last = r;
       run.cells++;
     } else run = { first: r, last: r, cells: 1 };
     if (best === null || run.cells > best.cells) best = { ...run };
-  }
+  });
   return best;
 }
 
 /** The relative forms of a column's formulas over rows, most used first, ties by first use. */
 function formsByUse(store: CellStore, col: number, rows: Rows): string[] {
   const n = new Map<string, number>();
-  for (const c of formulasDown(store, col, rows.first, rows.last)) {
-    const rel = c.formula?.relative;
+  formsDown(store, col, rows.first, rows.last, (f) => {
+    const rel = relativeOf(f);
     if (rel !== undefined) n.set(rel, (n.get(rel) ?? 0) + 1);
-  }
+  });
   return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([rel]) => rel);
 }
 
@@ -95,9 +98,16 @@ export function columnGroup(
   const moved = writtenFor(master, reach.first);
   const first = moved === null ? run.first : reach.first;
   const breaks: CellAt[] = [];
-  for (let r = first; r <= reach.last; r++)
-    if (entries.has(r) && store.get(r, col)?.formula?.relative !== relative)
-      breaks.push({ sheet, row: r, col });
+  let r = first;
+  const broken = (to: number): void => {
+    for (; r < to; r++) if (entries.has(r)) breaks.push({ sheet, row: r, col });
+  };
+  formsDown(store, col, first, reach.last, (f) => {
+    if (relativeOf(f) !== relative) return;
+    broken(f.row);
+    r = f.row + 1;
+  });
+  broken(reach.last + 1);
   return {
     first: { sheet, row: first, col },
     last: { sheet, row: reach.last, col },

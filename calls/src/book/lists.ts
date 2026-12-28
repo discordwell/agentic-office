@@ -1,6 +1,6 @@
 // The lists of a sheet: its Excel tables, and rows under headings that are no table.
 import { isCounted, listsIn, regionsOf, shownText, sumsUp, tablesIn } from "@agentic-office/service/core/regions";
-import type { Region, SheetModel, TableModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { formsDown, type Region, type SheetModel, type TableModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, type Area } from "@agentic-office/types";
 import { addressOf, cellsSaid, meets, type Place } from "./address.ts";
 import type { BookList } from "./types.ts";
@@ -29,9 +29,13 @@ function listOf(model: WorkbookModel, at: SheetModel, rows: { header: number | n
 function formulaDown(sheet: SheetModel, col: number, first: number, last: number): string | null {
   const c = sheet.cells.get(first, col);
   if (c?.input.kind !== "formula" || c.formula === null) return null;
-  for (let row = first + 1; row <= last; row++)
-    if (sheet.cells.get(row, col)?.formula?.relative !== c.formula.relative) return null;
-  return c.input.text;
+  const { relative } = c.formula;
+  let alike = 0;
+  formsDown(sheet.cells, col, first, last, (f) => {
+    if ((f.form?.relative ?? f.cell().formula?.relative) === relative) alike++;
+  });
+  // A table with headings alone has no row yet, and its formula stands where the first will.
+  return alike === Math.max(0, last - first + 1) ? c.input.text : null;
 }
 
 function ofTable(model: WorkbookModel, sheet: SheetModel, t: TableModel): List {

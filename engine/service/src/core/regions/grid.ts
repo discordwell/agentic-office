@@ -31,7 +31,7 @@ export function isFilled(c: CellModel | undefined): c is CellModel {
 
 const kinds = new WeakMap<StyleTable, Map<number, boolean>>();
 /** A number under a date or time format reads as a date. */
-function dateFormat(styles: StyleTable, xf: XfIndex): boolean {
+export function dateFormat(styles: StyleTable, xf: XfIndex): boolean {
   let m = kinds.get(styles);
   if (m === undefined) {
     m = new Map();

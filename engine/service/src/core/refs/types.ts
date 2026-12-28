@@ -1,6 +1,7 @@
 // The reference holders' shapes. holders.ts registers one holder per kind; each holder reads the draft and returns
 // the splices of its part text, never writing, so a structural op asks every holder before anything is written and
 // any refusal writes nothing.
+import { later } from "../later.ts";
 import type { OpenDocument, RefusalReason } from "@agentic-office/contracts";
 import type { CellAt, OpId, PartName, SheetKey } from "@agentic-office/types";
 import type { StructuredReading } from "../formula/structured.ts";
@@ -99,9 +100,16 @@ export interface HolderChange extends Change {
   readonly breaks?: true;
 }
 
+/** Of a worksheet: splices of what stands round its rows, by the places of its text without them (roundTokens). */
 export interface PartSplices {
   readonly part: PartName;
   readonly splices: readonly XmlSplice[];
+}
+/** Splices of one piece of a worksheet's rows, by the places of its own text. */
+export interface PieceEdit {
+  readonly part: PartName;
+  readonly piece: number;
+  readonly splices: () => readonly XmlSplice[];
 }
 /** A reference rewritten, as the receipt lists it: { at "Lines!E213", holder "cells", now "=SUM(E5:E212)" }. */
 export interface Rewrite {
@@ -117,10 +125,47 @@ export interface Widened {
   /** The formula cell that grew; a rule's range or a name has none. */
   readonly cell?: CellAt;
 }
-/** A formula cell whose text the change rewrote, at its place after the change. */
+/**
+ * References rewritten, in order. A row put into a long list rewrites a formula in every row under it: what those say is
+ * made as somebody reads them.
+ */
+export class Rewrites {
+  readonly #parts: { readonly count: number; readonly all: () => readonly Rewrite[] }[] = [];
+
+  push(r: Rewrite): void {
+    this.#parts.push({ count: 1, all: () => [r] });
+  }
+
+  /** `count` of them, which `make` makes. */
+  later(count: number, make: () => readonly Rewrite[]): void {
+    if (count > 0) this.#parts.push({ count, all: later(make) });
+  }
+
+  add(others: Rewrites): void {
+    for (const p of others.#parts) this.#parts.push(p);
+  }
+
+  get count(): number {
+    return this.#parts.reduce((n, p) => n + p.count, 0);
+  }
+
+  first(most: number): Rewrite[] {
+    const out: Rewrite[] = [];
+    for (const p of this.#parts) {
+      if (out.length >= most) break;
+      for (const r of p.all().slice(0, most - out.length)) out.push(r);
+    }
+    return out;
+  }
+
+  all(): Rewrite[] {
+    return this.first(Infinity);
+  }
+}
+
+/** A formula cell whose value a change may move, at its place after the change: every other only follows what it reads. */
 export interface RewrittenCell {
   readonly at: CellAt;
-  readonly stored: string;
   /** Rule 6 grew it, so its text is not the plain shift and the effect declares it. */
   readonly grown: boolean;
   /** Its value may change: a reference took or lost lines. A reference that only moved reads the same cells, so the
@@ -132,11 +177,12 @@ export interface RewrittenCell {
 
 export interface HolderEdits {
   readonly splices: readonly PartSplices[];
+  readonly pieces: readonly PieceEdit[];
   /** What went with deleted lines: "conditional format F5:F211". */
   readonly removed: readonly string[];
   readonly broken: readonly BrokenRef[];
   readonly cells: readonly RewrittenCell[];
-  readonly rewrites: readonly Rewrite[];
+  readonly rewrites: Rewrites;
   readonly widened: readonly Widened[];
   /** Cells with a shared string that a delete took. */
   readonly strings: number;
@@ -159,10 +205,11 @@ export class EditsBuilder {
   readonly removed: string[] = [];
   readonly broken: BrokenRef[] = [];
   readonly cells: RewrittenCell[] = [];
-  readonly rewrites: Rewrite[] = [];
+  readonly rewrites: Rewrites = new Rewrites();
   readonly widened: Widened[] = [];
   strings = 0;
   readonly declared: CellAt[] = [];
+  readonly pieces: PieceEdit[] = [];
   private readonly byPart = new Map<PartName, XmlSplice[]>();
 
   splice(part: PartName, ...splices: readonly (XmlSplice | null)[]): void {
@@ -180,6 +227,7 @@ export class EditsBuilder {
   done(): HolderEdits {
     return {
       splices: [...this.byPart].map(([part, splices]) => ({ part, splices })),
+      pieces: this.pieces,
       removed: this.removed,
       broken: this.broken,
       cells: this.cells,

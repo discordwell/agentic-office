@@ -7,7 +7,8 @@
 import type { CellModel } from "../sml/model.ts";
 import { DETECTION, numbersBelow, rowsAfter, typingOf, type Cols, type Scope, type Span } from "./detect.ts";
 import { isHeading, isTextHeading, textOf } from "./grid.ts";
-import { allHeadings, apart, typingKind } from "./grid-rows.ts";
+import { allHeadings, apart } from "./grid-rows.ts";
+import { typingKind } from "./typing.ts";
 import { numberedRow } from "./numbered.ts";
 
 const colon = (c: CellModel | undefined): boolean => textOf(c)?.endsWith(":") === true;

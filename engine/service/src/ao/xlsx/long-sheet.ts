@@ -2,7 +2,7 @@
 // round it, and the list's end, set under one another as if those between were not there. Laying out fifty thousand
 // rows to name the line of one takes seconds.
 import type { Area, RangeAt } from "@agentic-office/types";
-import { cellsOfRows, type CellModel, type LineProps, type SheetModel } from "../../core/sml/index.ts";
+import { cellWith, cellsOfRows, type CellModel, type LineProps, type SheetModel } from "../../core/sml/index.ts";
 
 /** From this many rows on a sheet is long. */
 export const LONG = 2_000;
@@ -84,7 +84,7 @@ export function cutRound(sheet: SheetModel, asked: readonly number[], { head, ro
     for (let n = a; n <= b; n++) {
       const [cells, own] = [sheet.cells.row(n), sheet.rows.get(n)];
       const to = (starts[k] ?? 1) + n - a;
-      if (cells.length > 0) rows.set(to, cells.map((c) => ({ ...c, at: { ...c.at, row: to } })));
+      if (cells.length > 0) rows.set(to, cells.map((c) => cellWith(c, { at: { ...c.at, row: to } })));
       if (own !== undefined) props.set(to, own);
       if (sheet.heightsByHand.has(n)) byHand.add(to);
     }

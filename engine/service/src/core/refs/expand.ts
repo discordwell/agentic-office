@@ -5,7 +5,7 @@
 // declares each follower rule 6 grew.
 import { translateFormula, type FormulaSite } from "../formula/index.ts";
 import type { PartEdit } from "../opc/index.ts";
-import { withElements, type CellModel, type SheetModel } from "../sml/index.ts";
+import { formulasOfKind, withElements, type CellModel, type SheetModel } from "../sml/index.ts";
 import { expandedCell } from "../sheet-write/index.ts";
 import { shiftStored, siteOf } from "./formulas.ts";
 import { crosses, isDeleted, shiftCell, type Change } from "./span.ts";
@@ -19,8 +19,8 @@ interface Group {
 function groupsOf(sheet: SheetModel): Group[] {
   const by = new Map<number, CellModel[]>();
   const masters: CellModel[] = [];
-  for (const r of sheet.cells.rowNumbers())
-    for (const c of sheet.cells.row(r)) {
+  for (const p of sheet.cells.parts)
+    for (const c of formulasOfKind(p, "shared")) {
       const si = c.formula?.shared?.si;
       if (si === undefined) continue;
       const list = by.get(si);

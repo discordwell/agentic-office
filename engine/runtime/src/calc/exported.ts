@@ -76,10 +76,25 @@ function inside(areas: readonly Area[], row: number, col: number): boolean {
   return areas.some((a) => row >= a.top && row <= a.bottom && col >= a.left && col <= a.right);
 }
 
+const ONE_CELL = new RegExp(CELL.source, "uy");
+/** The cells that hold a formula, among however many that hold none. */
+function* formulasIn(xml: string): Generator<RegExpExecArray> {
+  let end = 0;
+  for (let i = xml.indexOf("<f"); i >= 0; i = xml.indexOf("<f", Math.max(end, i + 1))) {
+    const from = xml.lastIndexOf("<c ", i);
+    if (from < end) continue;
+    ONE_CELL.lastIndex = from;
+    const m = ONE_CELL.exec(xml);
+    if (m === null) continue;
+    end = ONE_CELL.lastIndex;
+    yield m;
+  }
+}
+
 function readSheet(xml: string, key: number, into: Read): void {
   const arrays = areas(xml);
   for (const a of arrays) into.spills.set(`${key}!${columnLetters(a.left)}${a.top}`, a);
-  for (const m of xml.matchAll(CELL)) {
+  for (const m of arrays.length === 0 ? formulasIn(xml) : xml.matchAll(CELL)) {
     const body = m[4] ?? "";
     const row = Number(m[2]);
     if (!body.includes("<f") && !inside(arrays, row, column(m[1] ?? ""))) continue;

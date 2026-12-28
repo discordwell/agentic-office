@@ -9,11 +9,12 @@ const KEPT = new WeakMap<object, Map<string, Kept>>();
 
 /** `make`'s answer, named `what`, for `of` and `beside`: the one it gave before where each of them is the same. */
 export function once<T>(of: object, what: string, beside: readonly unknown[], make: () => T): T {
-  const all = KEPT.get(of) ?? new Map<string, Kept>();
-  const had = all.get(what);
+  const had = KEPT.get(of)?.get(what);
   if (had !== undefined && had.beside.length === beside.length && had.beside.every((x, k) => x === beside[k]))
     return had.value as T;
   const value = make();
+  // Looked up again: `make` may have kept something else of the same object.
+  const all = KEPT.get(of) ?? new Map<string, Kept>();
   all.set(what, { beside, value });
   KEPT.set(of, all);
   return value;

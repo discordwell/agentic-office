@@ -17,7 +17,8 @@ import {
 } from "@agentic-office/contracts";
 import type { FileId, IdempotencyKey, OpId, SheetKey, VersionId } from "@agentic-office/types";
 import { checkAtOpen, keyOf, NOT_ASKED, trustWhenAsked, type TrustCheck } from "../../core/calc/index.ts";
-import { openPackage, reopenPackage, savePackage } from "../../core/opc/index.ts";
+import { openPackage, packAhead, reopenPackage, savePackage } from "../../core/opc/index.ts";
+import { bookRecorded } from "../../core/own-record.ts";
 import { takesDefault } from "../../core/printing/index.ts";
 import { mended, verifySheetEffect } from "../../core/sheet-write/index.ts";
 import { readWorkbook } from "../../core/sml/index.ts";
@@ -141,9 +142,16 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       return { ok: true, state };
     },
     save: (state) => savePackage(state.doc),
-    closing: (view) => withOrphansBlanked(view, deps.limits),
+    closing: (view) => {
+      const blanked = withOrphansBlanked(view, deps.limits);
+      const state = blanked ?? view.state;
+      const doc = bookRecorded(state.doc, state.model);
+      // The state as it is was checked already.
+      return doc === state.doc ? blanked : { ...state, doc };
+    },
     saved: async () => undefined,
     async reopen(next) {
+      await packAhead(next.doc);
       const r = readBook(reopenPackage(next.doc, deps.limits));
       if (!r.ok) return r;
       return {

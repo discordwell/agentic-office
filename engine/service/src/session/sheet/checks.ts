@@ -19,9 +19,9 @@ import { printPagesOf } from "../../core/printing/index.ts";
 import { shownFormula } from "../../core/formula/index.ts";
 import { reopenPackage } from "../../core/opc/index.ts";
 import { mapForward, mapRangeForward } from "../../core/refs/map.ts";
-import { rowsToCompare } from "../../core/refs/unreached.ts";
+import { rowsToCompare } from "../../core/refs/moved-rows.ts";
 import { shownAt } from "../../core/sheet-ops/context.ts";
-import { readWorkbook, rowsApart, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { cellWith, readWorkbook, rowsApart, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { movedSince } from "./forward.ts";
 import { coordinatesOf } from "./names.ts";
 import { inBase } from "./turn.ts";
@@ -71,7 +71,8 @@ function shiftedInput(c: CellModel, view: SheetView): CellModel["input"] {
   return { kind: "formula", text: `=${shownFormula(moved.text)}` };
 }
 
-const rowsChanged = (view: SheetView, s: SheetModel, other: WorkbookModel): readonly number[] => rowsToCompare(s, other, coordinatesOf(view));
+/** The rows of a sheet that the base and the draft do not hold alike, but for where they stand. */
+const rowsChanged = (view: SheetView, s: SheetModel): ReturnType<typeof rowsToCompare> => rowsToCompare(view.base.model, view.state.model, s.key, coordinatesOf(view));
 
 /** Every base cell, mapped forward, against the draft: a change no receipt declared is scope.unreceipted_cell. */
 function scope(view: SheetView): SheetStatement[] {
@@ -82,14 +83,14 @@ function scope(view: SheetView): SheetStatement[] {
   const seen = new Set<string>();
   const { declared, widened } = view.state.turn;
   for (const s of base.sheets)
-    for (const r of rowsChanged(view, s, draft))
+    for (const r of rowsChanged(view, s).was)
       for (const c of s.cells.row(r)) {
         const m = mapForward(c.at, 0 as DraftRev, view.draft, history);
         if (!m.ok) continue;
         const key = keyOf(m.at);
         seen.add(key);
         const now = cellAt(draft, m.at);
-        const want = { ...c, input: shiftedInput(c, view) };
+        const want = cellWith(c, { input: shiftedInput(c, view) });
         if (sameCell(want, now) || declared.has(key) || widened.has(key)) continue;
         const sheet = draft.sheets.find((x) => x.key === m.at.sheet);
         if (sheet === undefined) continue;
@@ -101,7 +102,7 @@ function scope(view: SheetView): SheetStatement[] {
         });
       }
   for (const s of draft.sheets)
-    for (const r of rowsChanged(view, s, base))
+    for (const r of rowsChanged(view, s).now)
       for (const c of s.cells.row(r)) {
         const k = keyOf(c.at);
         if (seen.has(k) || view.state.turn.declared.has(k) || c.input.kind === "empty") continue;
@@ -123,7 +124,7 @@ function references(view: SheetView): SheetStatement[] {
   const history = coordinatesOf(view);
   const out: SheetStatement[] = [];
   for (const s of base.sheets)
-    for (const r of rowsChanged(view, s, draft))
+    for (const r of rowsChanged(view, s).was)
       for (const c of s.cells.row(r)) {
         if (c.formula === null) continue;
         const m = mapForward(c.at, 0 as DraftRev, view.draft, history);

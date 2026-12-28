@@ -5,8 +5,9 @@
 // alone counts where the rows either side of it hold one formula, or where nearly all the column's do, and the first
 // row of a column that carries the row above on is its start. It is a fact, not a fault: a column may well change its
 // formula where its rows change their kind.
-import { columnLetters } from "@agentic-office/types";
-import type { CellModel, SheetModel } from "../../core/sml/index.ts";
+import { columnLetters, type Area } from "@agentic-office/types";
+import type { FormulaForm } from "../../core/formula/index.ts";
+import { formsDown, type CellModel, type FormDown, type SheetModel } from "../../core/sml/index.ts";
 import { filled, runsIn, type Block } from "./blocks.ts";
 import { escaped } from "./text.ts";
 
@@ -48,43 +49,63 @@ const rowsFrom = (a: number, z: number): number[] => Array.from({ length: Math.m
 const colsOf = (sheet: SheetModel, row: number): number[] => sheet.cells.row(row).filter(filled).map((c) => c.at.col);
 
 /** Whether the formula reads its own column in a row other than the one right above, as a total of its rows does. */
-const overOwn = (c: CellModel): boolean =>
+const overOwn = (c: CellModel, isTold: (r: Area) => boolean = (r) => r.top !== c.at.row - 1 || r.bottom !== c.at.row - 1): boolean =>
   c.formula?.refs.some(
     (r) =>
       (r.kind === "cell" || r.kind === "range") &&
       (r.sheet === null || r.sheet === c.at.sheet) &&
       r.range.left <= c.at.col &&
       r.range.right >= c.at.col &&
-      (r.range.top !== c.at.row - 1 || r.range.bottom !== c.at.row - 1),
+      isTold(r.range),
   ) === true;
 
 /** The cells a relative form reads, each once: `RC[-4]`, `R1C2`. */
 const reads = (relative: string): Set<string> => new Set(relative.match(/R(?:\[-?\d+\]|\d+)?C(?:\[-?\d+\]|\d+)?/gu) ?? []);
 
+/** The rows of a block's data, and those under it that its header heads. */
+interface Rows {
+  readonly data: { readonly first: number; readonly last: number };
+  readonly under: readonly number[];
+}
+
 /** The column's formulas over `rows`, in the order of their first rows. */
-function formsOf(sheet: SheetModel, col: number, rows: readonly number[]): Form[] {
-  const cells = new Map<string, CellModel[]>();
-  for (const row of rows) {
-    const c = sheet.cells.get(row, col);
-    if (c?.role !== "own" || c.formula === null || !c.formula.parsed || overOwn(c)) continue;
-    const held = cells.get(c.formula.relative);
-    if (held === undefined) cells.set(c.formula.relative, [c]);
-    else held.push(c);
-  }
-  return [...cells].map(([relative, of]) => {
-    const input = of[0]?.input;
-    const text = escaped(input?.kind === "formula" ? input.text : "");
+function formsOf(sheet: SheetModel, col: number, { data, under }: Rows): Form[] {
+  const found = new Map<string, { readonly first: CellModel; readonly rows: number[] }>();
+  /** The forms of the column that name no cell of it, wherever they stand in it. */
+  const beside = new Map<FormulaForm, boolean>();
+  const isBeside = (f: FormDown): boolean => {
+    const known = f.form === null ? undefined : beside.get(f.form);
+    if (known !== undefined) return known;
+    const c = f.cell();
+    const is = c.formula !== null && !overOwn(c, () => true);
+    if (f.form !== null) beside.set(f.form, is);
+    return is;
+  };
+  const put = (f: FormDown): void => {
+    if (f.form === null ? isLeftOut(f.cell()) : !f.form.parsed || (!isBeside(f) && overOwn(f.cell()))) return;
+    const relative = f.form?.relative ?? f.cell().formula?.relative ?? "";
+    const held = found.get(relative);
+    if (held === undefined) found.set(relative, { first: f.cell(), rows: [f.row] });
+    else held.rows.push(f.row);
+  };
+  formsDown(sheet.cells, col, data.first, data.last, put);
+  for (const row of under) formsDown(sheet.cells, col, row, row, put);
+  return [...found].map(([relative, { first, rows }]) => {
+    const text = escaped(first.input.kind === "formula" ? first.input.text : "");
     return {
       relative,
       text: text.length > LENGTH ? `${text.slice(0, LENGTH - 1)}…` : text,
-      rows: of.length,
-      runs: runsIn(of.map((c) => c.at.row)),
+      rows: rows.length,
+      runs: runsIn(rows),
     };
   });
 }
 
+/** A formula of several cells is one of the column's by its own cell alone. */
+const isLeftOut = (c: CellModel): boolean => c.role !== "own" || c.formula === null || !c.formula.parsed || overOwn(c);
+
 /** The column's formulas where they change down its rows; none for a column of one. */
-function apart(sheet: SheetModel, col: number, rows: readonly number[]): Form[] {
+function apart(sheet: SheetModel, col: number, rows: Rows): Form[] {
   const all = formsOf(sheet, col, rows);
   const [main] = all.toSorted((a, b) => b.rows - a.rows);
   if (main === undefined || all.length < 2 || main.rows < 2) return [];
@@ -133,7 +154,7 @@ function lineOf(cols: readonly number[], forms: readonly Form[]): string {
  */
 export function formLines(sheet: SheetModel, b: Block, after: readonly number[]): string[] {
   if (b.header === null) return [];
-  const rows = [...rowsFrom(b.data.first, b.data.last), ...rowsUnder(sheet, b, after)];
+  const rows = { data: b.data, under: rowsUnder(sheet, b, after) };
   const alike = new Map<string, { readonly cols: number[]; readonly forms: readonly Form[] }>();
   for (const col of rowsFrom(b.left, b.right)) {
     const forms = apart(sheet, col, rows);

@@ -6,13 +6,15 @@ import { compareBooks } from "./book-pairs/compare.ts";
 import { joinWorkbooks } from "./book-pairs/join.ts";
 import { called, notBytes } from "./called.ts";
 import { changeWord } from "./change.ts";
+import { trimming } from "./chart-trim.ts";
 import { compareWord } from "./compare/compare.ts";
 import { isOfCut, joinCut } from "./cut/join.ts";
-import { changeDeck } from "./deck/change.ts";
+import { changeDeck, chartsInDeck } from "./deck/change.ts";
 import { readDeck } from "./deck/read.ts";
 import { compareDeck } from "./deck-pairs/compare.ts";
 import { joinDeck } from "./deck-pairs/join.ts";
 import { joinWord } from "./join/join.ts";
+import { chartsInWord } from "./objects/charts.ts";
 import { originOf } from "./origin.ts";
 import { comparePdf } from "./pdf/between.ts";
 import { changePdf } from "./pdf/change.ts";
@@ -30,9 +32,9 @@ interface Calls {
 }
 
 const SERVED: Readonly<Record<Format, Calls>> = {
-  word: { read: readWord, change: changeWord, compare: compareWord, join: joinWord },
+  word: { read: readWord, change: trimming(changeWord, chartsInWord), compare: compareWord, join: joinWord },
   workbook: { read: readBook, change: changeBook, compare: compareBooks, join: joinWorkbooks },
-  deck: { read: readDeck, change: changeDeck, compare: compareDeck, join: joinDeck },
+  deck: { read: readDeck, change: trimming(changeDeck, chartsInDeck), compare: compareDeck, join: joinDeck },
   pdf: { read: readPdf, change: changePdf, compare: comparePdf, join: joinPdf },
 };
 

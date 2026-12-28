@@ -5,6 +5,7 @@
 import type { Calculator, EngineValue, OpenDocument } from "@agentic-office/contracts";
 import { MAX_COLS, MAX_ROWS, type CellAt, type RangeAt } from "@agentic-office/types";
 import { expressionOf, functionName, readFormula, relativeTokens, tokenizeFormula, type FormulaNode, type FormulaRef, type SheetNames, type Tokens } from "../formula/index.ts";
+import { cellWith } from "../sml/index.ts";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { graphOf, learnReads } from "./affected.ts";
 import { formulaCells, keyOf, sheetOf, withCells } from "./cells.ts";
@@ -189,7 +190,7 @@ export async function learnMadeReads(calculator: Calculator, doc: OpenDocument, 
     const { beyond: _, ...f } = own.formula;
     const formula = { ...f, ...readFormula(t.tokens.text, names), storage: "plain" as const, shared: null, spill: null, stored: t.tokens.text, relative: relativeTokens(t.tokens, at) };
     sites.set(c, found);
-    asking.set(c, { ...c, cm: null, formula, cached: null });
+    asking.set(c, cellWith(c, { cm: null, formula, cached: null }));
   }
   if (sites.size === 0) return nothing;
   const book = withCells(model, asking);

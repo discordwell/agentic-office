@@ -1,10 +1,12 @@
 // The reference-holder registry: every place that holds coordinates is one holder, so a structural op or a sheet
 // rename or delete asks one registry, and a holder that cannot rewrite refuses the op before anything is written. The
 // worksheet holders are here, the part holders in parts/. parts/kept.ts refuses an op next to what no holder rewrites.
-import type { RefusalReason } from "@agentic-office/contracts";
+import type { OpenDocument, RefusalReason } from "@agentic-office/contracts";
 import type { CellAt, PartName } from "@agentic-office/types";
+import { later } from "../later.ts";
 import type { PartEdit } from "../opc/index.ts";
 import { spliceXml, type XmlSplice } from "../xml/index.ts";
+import { TextPiece } from "../xml/pieces.ts";
 import { cellsHolder } from "./cells.ts";
 import { formulaAttrsHolder } from "./formula-attrs.ts";
 import {
@@ -30,9 +32,12 @@ import {
   dimensionHolder,
   viewsHolder,
 } from "./sheet-ranges.ts";
+import { laidRound, roundOf } from "./sheet-xml.ts";
 import { inPlace } from "./span.ts";
 import {
   opOf,
+  Rewrites,
+  type PieceEdit,
   type AnyChange,
   type BrokenRef,
   type HolderBook,
@@ -44,6 +49,7 @@ import {
   type Widened,
 } from "./types.ts";
 
+export { Rewrites } from "./types.ts";
 export type {
   AnyChange,
   BrokenRef,
@@ -93,7 +99,7 @@ export interface Rewritten {
   readonly removed: readonly string[];
   readonly broken: readonly BrokenRef[];
   readonly cells: readonly RewrittenCell[];
-  readonly rewrites: readonly Rewrite[];
+  readonly rewrites: Rewrites;
   readonly widened: readonly Widened[];
   readonly strings: number;
   readonly declared: readonly CellAt[];
@@ -111,6 +117,30 @@ const BESIDE: ReadonlySet<HolderKind> = new Set(["names", "merges", "conditional
 
 const wholly = ({ moves: _, ...c }: HolderChange): HolderChange => c;
 
+/** The parts with their splices, those of a worksheet's rows piece by piece. */
+export function laidOn(doc: OpenDocument, byPart: ReadonlyMap<PartName, readonly XmlSplice[]>, pieces: readonly PieceEdit[]): PartEdit[] {
+  const inPieces = Map.groupBy(pieces, (p) => p.part);
+  return [...new Set([...byPart.keys(), ...inPieces.keys()])].map((part): PartEdit => {
+    const splices = byPart.get(part) ?? [];
+    const pieced = roundOf(doc, part);
+    if (pieced === null) return { part, text: spliceXml(partSource(doc, part), splices) };
+    // Rows that come into a sheet without one stand in what was round none.
+    if (pieced.pieces.length === 0) {
+      const { head, tail } = laidRound(pieced, splices);
+      return { part, text: head + tail };
+    }
+    const own = Map.groupBy(inPieces.get(part) ?? [], (p) => p.piece);
+    const rows = pieced.pieces.flatMap((p, k): TextPiece[] => {
+      const edits = own.get(k)?.flatMap((e) => e.splices()) ?? [];
+      if (edits.length === 0) return [p];
+      const text = spliceXml(p.text, edits);
+      // Numbers, addresses and escaped formulas in the place of others: nothing that could end or begin an element.
+      return text === "" ? [] : [new TextPiece(text, 0, text.length, p, [])];
+    });
+    return { part, pieced: { ...laidRound(pieced, splices), pieces: rows } };
+  });
+}
+
 /** Asks every holder that takes this kind of change; the first refusal stops it. Splices on one part are applied
  * together, so none may overlap. `isBeside`: the cells stand where they go already, and all else follows them. */
 export function rewriteAll(
@@ -121,11 +151,16 @@ export function rewriteAll(
   // Neither rows joined in place nor headings reworded move a cell or a sheet's name that a kept part reads.
   const still = "kind" in c ? c.kind === "rename_columns" : inPlace(c);
   const kept = still ? null : keptGuard(book, c);
-  if (kept !== null) return { refused: kept };
+  return kept === null ? askHolders(book, c, isBeside) : { refused: kept };
+}
+
+/** rewriteAll whatever part nobody rewrites may refer to: for a copy, whose first sheet stays as it is. */
+export function askHolders(book: HolderBook, c: AnyChange, isBeside = false): Rewritten | { readonly refused: RefusalReason } {
   const op = opOf(c);
   const byPart = new Map<PartName, XmlSplice[]>();
+  const pieces: PieceEdit[] = [];
   const all = { removed: [] as string[], broken: [] as BrokenRef[], cells: [] as RewrittenCell[] };
-  const rewrites: Rewrite[] = [];
+  const rewrites = new Rewrites();
   const widened: Widened[] = [];
   const counts: Record<string, number> = {};
   let strings = 0;
@@ -136,18 +171,26 @@ export function rewriteAll(
     const r = h.rewrite(book, h.kind === "formula_attrs" && !("kind" in c) ? wholly(c) : c);
     if ("refused" in r) return r;
     for (const p of r.splices) byPart.set(p.part, (byPart.get(p.part) ?? []).concat(p.splices));
+    add(pieces, r.pieces);
     add(all.removed, r.removed);
     add(all.broken, r.broken);
     add(all.cells, r.cells);
-    add(rewrites, r.rewrites);
+    rewrites.add(r.rewrites);
     add(widened, r.widened);
     strings += r.strings;
     add(declared, r.declared);
-    if (r.rewrites.length > 0) counts[h.kind] = (counts[h.kind] ?? 0) + r.rewrites.length;
+    if (r.rewrites.count > 0) counts[h.kind] = (counts[h.kind] ?? 0) + r.rewrites.count;
   }
-  const edits = [...byPart].map(([part, splices]) => ({
-    part,
-    text: spliceXml(partSource(book.doc, part), splices),
-  }));
-  return { edits, ...all, rewrites, widened, strings, declared, counts };
+  const edits = later(() => laidOn(book.doc, byPart, pieces));
+  return {
+    get edits() {
+      return edits();
+    },
+    ...all,
+    rewrites,
+    widened,
+    strings,
+    declared,
+    counts,
+  };
 }

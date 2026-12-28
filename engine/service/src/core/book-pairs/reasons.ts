@@ -7,18 +7,53 @@ import { rangesRead } from "../calc/index.ts";
 import type { CellModel, DefinedName, FormulaRef, SheetModel, WorkbookModel } from "../sml/index.ts";
 import type { CellDiff, SheetDiff } from "./diff.ts";
 
+/** So many rows a block holds, as a power of two; and a word of one. */
+const [BLOCK, WORD] = [10, 5];
+/** Rows of a column, asked for by a stretch of them: a bit for each, so that they may come in any order. */
+class RowSet {
+  /** A block is there where it holds a row. */
+  readonly #blocks = new Map<number, Uint32Array>();
+
+  add(row: number): void {
+    let words = this.#blocks.get(row >> BLOCK);
+    if (words === undefined) this.#blocks.set(row >> BLOCK, (words = new Uint32Array(1 << (BLOCK - WORD))));
+    const at = (row & ((1 << BLOCK) - 1)) >> WORD;
+    words[at] = (words[at] ?? 0) | (1 << (row & 31));
+  }
+
+  /** Whether one of them is between two rows, these among them. */
+  meets(top: number, bottom: number): boolean {
+    const [first, last] = [top >> BLOCK, bottom >> BLOCK];
+    if (last - first > this.#blocks.size) return [...this.#blocks.keys()].some((b) => b >= first && b <= last && this.#holds(b, top, bottom));
+    for (let b = first; b <= last; b++) if (this.#holds(b, top, bottom)) return true;
+    return false;
+  }
+
+  #holds(block: number, top: number, bottom: number): boolean {
+    const words = this.#blocks.get(block);
+    if (words === undefined) return false;
+    const start = block << BLOCK;
+    const [from, to] = [Math.max(0, top - start), Math.min((1 << BLOCK) - 1, bottom - start)];
+    for (let w = from >> WORD; w <= to >> WORD; w++) {
+      const above = w === from >> WORD ? -1 << (from & 31) : -1;
+      const under = w === to >> WORD ? -1 >>> (31 - (to & 31)) : -1;
+      if (((words[w] ?? 0) & above & under) !== 0) return true;
+    }
+    return false;
+  }
+}
+
 /** The changed places of one file, asked for by area. */
 class Places {
-  readonly #rows = new Map<SheetKey, Map<number, number[]>>();
+  readonly #rows = new Map<SheetKey, Map<number, RowSet>>();
   readonly #areas = new Map<SheetKey, Area[]>();
-  readonly #sorted = new Map<number[], number>();
 
   add(sheet: SheetKey, row: number, col: number): void {
     let cols = this.#rows.get(sheet);
     if (cols === undefined) this.#rows.set(sheet, (cols = new Map()));
-    const rows = cols.get(col);
-    if (rows === undefined) cols.set(col, [row]);
-    else rows.push(row);
+    let rows = cols.get(col);
+    if (rows === undefined) cols.set(col, (rows = new RowSet()));
+    rows.add(row);
   }
   addArea(sheet: SheetKey, a: Area): void {
     this.#areas.set(sheet, [...(this.#areas.get(sheet) ?? []), a]);
@@ -26,22 +61,7 @@ class Places {
   /** Whether one of them stands in the area. */
   meets(sheet: SheetKey, a: Area): boolean {
     if (this.#areas.get(sheet)?.some((b) => a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right) === true) return true;
-    const cols = this.#rows.get(sheet);
-    if (cols === undefined) return false;
-    for (const [col, rows] of cols) {
-      if (col < a.left || col > a.right) continue;
-      if (this.#sorted.get(rows) !== rows.length) {
-        rows.sort((x, y) => x - y);
-        this.#sorted.set(rows, rows.length);
-      }
-      let [lo, hi] = [0, rows.length];
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if ((rows[mid] ?? 0) < a.top) lo = mid + 1;
-        else hi = mid;
-      }
-      if (lo < rows.length && (rows[lo] ?? 0) <= a.bottom) return true;
-    }
+    for (const [col, rows] of this.#rows.get(sheet) ?? []) if (col >= a.left && col <= a.right && rows.meets(a.top, a.bottom)) return true;
     return false;
   }
 }

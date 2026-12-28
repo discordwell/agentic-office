@@ -81,6 +81,24 @@ export function refCells(book: WorkbookModel, ref: string): RefCells | null {
   return { sheet, area: a, cells };
 }
 
+/** The same for a reference that may be a name of the workbook, "[0]!boats", which stands for a block of cells or a table's column; null for one that is worked out. */
+export function cellsRead(book: WorkbookModel, ref: string): RefCells | null {
+  const own = refCells(book, ref);
+  const name = own !== null ? undefined : /^(?:\[0\]|'[^'[\]]*'|[^'!()[\]]+)!([^!()]+)$/u.exec(ref)?.[1]?.toLowerCase();
+  const said = name === undefined ? undefined : book.names.find((n) => n.name.toLowerCase() === name)?.formula.replace(/^=/u, "");
+  if (said === undefined) return own;
+  const [, table, column] = /^([^'!()[\]]+)\[([^'()[\]#@]+)\]$/u.exec(said) ?? [];
+  for (const sheet of table === undefined ? [] : book.sheets)
+    for (const t of sheet.tables) {
+      const { top, bottom, left, right } = t.range;
+      if (t.name.toLowerCase() !== table?.toLowerCase() || !t.header) continue;
+      for (let col = left; col <= right; col++)
+        if (String(cellPoint(sheet.cells.get(top, col)) ?? "").toLowerCase() === column?.toLowerCase())
+          return refCells(book, formatA1({ top: top + 1, bottom: bottom - (t.totals ? 1 : 0), left: col, right: col }, sheet.name));
+    }
+  return refCells(book, said);
+}
+
 /** A cell as a chart caches it: a number, a text, or null for an empty cell. */
 export function cellPoint(cell: CellModel | undefined): string | number | null {
   const v = cell?.cached ?? null;

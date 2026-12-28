@@ -54,6 +54,7 @@ export {
 } from "./edits.ts";
 export { factsAfter, type Facts } from "./facts-after.ts";
 export { validationWords } from "./facts.ts";
+export { apart, messagesSaid } from "./takes-words.ts";
 export { fillWires } from "./fills.ts";
 export { formatCalls } from "./format-calls.ts";
 export { offListLines } from "./lists.ts";

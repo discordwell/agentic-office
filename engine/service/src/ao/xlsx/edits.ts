@@ -7,7 +7,7 @@ import type {
   PrintInput,
   TabItem,
 } from "@agentic-office/contracts";
-import type { Area, ChartLookIn, Expect, NewRule, SortRows, ValueInput } from "@agentic-office/types";
+import type { Area, CellsTake, ChartLookIn, Expect, NewRule, SortRows, TakesSaid, ValueInput } from "@agentic-office/types";
 import type { Axis, Span } from "./line-spans.ts";
 import type { SortAsked } from "./parse.ts";
 import { typed } from "./text.ts";
@@ -202,6 +202,9 @@ export type SheetEdit =
         readonly to: readonly Area[];
         /** The list's new formula1 (lists.ts). */
         readonly list?: string;
+        /** What its cells take from now on, and the words beside them (takes-words.ts). */
+        readonly takes?: CellsTake;
+        readonly says?: TakesSaid;
         /** A colour rule made, or a standing one's rules in other words, and the priority a new one takes. */
         readonly make?: readonly (NewRule | null)[];
         readonly first?: number;

@@ -3,6 +3,7 @@
 // XfFacts.own). So a cell with a fill of its own and the Normal font colour shows the style's font on that fill: white
 // on pale blue in a TableStyleMedium2 header. LibreOffice draws no table style font, so only Excel shows it. Totals
 // rows and styles the workbook defines are not stated.
+import { least, most } from "../extent.ts";
 import type { SheetStatement } from "@agentic-office/contracts";
 import { formatA1, type CellAt, type XfIndex } from "@agentic-office/types";
 import { xfsIn, type SheetModel, type TableModel, type WorkbookModel } from "../sml/index.ts";
@@ -158,10 +159,10 @@ export function tableContrast(
         const rows = g.cells.map((c) => c.row);
         const cols = g.cells.map((c) => c.col);
         const box = {
-          top: Math.min(...rows),
-          left: Math.min(...cols),
-          bottom: Math.max(...rows),
-          right: Math.max(...cols),
+          top: least(rows),
+          left: least(cols),
+          bottom: most(rows),
+          right: most(cols),
         };
         return {
           kind: "layout.table_contrast",

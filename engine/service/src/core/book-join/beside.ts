@@ -43,12 +43,14 @@ function inExt(t: XmlTokens, list: string, one: string): number[] {
 const hasArea = (t: XmlTokens, el: number): boolean => areaOfText(attrAt(t, el, "ref")?.value ?? "") !== null;
 const kind = <T>(k: KindIn<T>): Kind => k as unknown as Kind;
 
+/** What a validation takes, without the words that Excel shows beside its cells. */
+const takesAlike = (v: SheetModel["validations"][number]): string => JSON.stringify([v.type, v.operator ?? "between", v.formula1, v.formula2, v.at.map(areaText)]);
 const isTables = (s: SheetModel, a: Area): boolean => s.tables.some((t) => isOne(t.range, a));
 const KINDS: readonly Kind[] = [
   kind<Area>({ name: "filter", alone: true, changes: (t) => (t.filter === null ? [] : [t.filter]), all: (s) => (s.autoFilter === null || isTables(s, s.autoFilter) ? [] : [s.autoFilter]), areas: (a) => [a], elements: (t) => childrenNamed(t, t.root, "autoFilter").filter((el) => hasArea(t, el)) }),
   kind<Area>({ name: "merges", alone: true, changes: (t) => t.merges, all: (s) => s.merges, areas: (a) => [a], elements: (t) => inList(t, "mergeCells", "mergeCell").filter((el) => hasArea(t, el)) }),
   kind<SheetModel["conditional"][number]>({ name: "colours", alone: false, changes: (t) => t.colours, all: (s) => s.conditional, areas: (c) => c.at, elements: (t) => [...childrenNamed(t, t.root, "conditionalFormatting"), ...inExt(t, "conditionalFormattings", "conditionalFormatting")] }),
-  kind<SheetModel["validations"][number]>({ name: "lists", alone: true, changes: (t) => t.lists, all: (s) => s.validations, areas: (v) => v.at, elements: (t) => [...inList(t, "dataValidations", "dataValidation"), ...inExt(t, "dataValidations", "dataValidation")] }),
+  kind<SheetModel["validations"][number]>({ name: "lists", alone: true, changes: (t) => t.lists, all: (s) => s.validations, areas: (v) => v.at, isBeside: (a, b) => takesAlike(a) === takesAlike(b), elements: (t) => [...inList(t, "dataValidations", "dataValidation"), ...inExt(t, "dataValidations", "dataValidation")] }),
   kind<SheetModel["hyperlinks"][number]>({ name: "links", alone: true, changes: (t) => t.links, all: (s) => s.hyperlinks, areas: (h) => [h.at], elements: (t) => inList(t, "hyperlinks", "hyperlink").filter((el) => hasArea(t, el) && (relId(t, el) !== undefined || attrAt(t, el, "location") !== null)) }),
 ];
 
@@ -97,6 +99,8 @@ interface Put {
 export function bringBeside(plan: PartPlan, book: HolderBook, { base, theirs, now }: { readonly base: HolderBook; readonly theirs: HolderBook; readonly now: HolderBook }, o: Onto, looks: Looks, outcome: Outcome): Brought {
   const made = book.model.sheets.find((s) => s.key === o.key);
   if (made?.part == null || o.sheet.part === null) return { last: [], isFilterGone: false };
+  // The text of neither sheet is looked at for nothing: a long one takes seconds.
+  if (KINDS.every((k) => asksOf(k, o).length === 0)) return { last: [], isFilterGone: false };
   const { part } = made;
   const last: XmlSplice[] = [];
   const [t, from] = [plan.tokens(made.part), tokensOf(theirs.doc, o.sheet.part)];

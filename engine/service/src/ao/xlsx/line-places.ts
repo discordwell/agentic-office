@@ -4,13 +4,12 @@ import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import { withSheets, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { blocksOf, type Block } from "./blocks.ts";
 import { cutRound, LONG, type Cut } from "./long-sheet.ts";
-import { blockRow, cellKey, linedIn, runsOf } from "./sheet.ts";
+import { blockRow, cellKey, runsOf } from "./sheet.ts";
 
 export class LinePlaces {
   readonly #model: WorkbookModel;
   readonly #sheet: SheetModel;
   readonly #blocks: readonly Block[];
-  readonly #lined = new Map<Block, ReadonlySet<string>>();
   readonly #runs = new Map<Block | null, ReadonlyMap<string, Area>>();
 
   constructor(model: WorkbookModel, sheet: SheetModel) {
@@ -34,9 +33,7 @@ export class LinePlaces {
   row(row: number): { readonly text: string; readonly cells: string } | null {
     const b = this.#blockOf(row);
     if (b === undefined) return null;
-    const lined = this.#lined.get(b) ?? linedIn(b);
-    this.#lined.set(b, lined);
-    const text = blockRow(this.#model, this.#sheet, b, lined, row);
+    const text = blockRow(this.#model, this.#sheet, b, row);
     return text === null ? null : { text, cells: formatA1({ top: row, bottom: row, left: b.left, right: b.right }, null) };
   }
 

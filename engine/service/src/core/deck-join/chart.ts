@@ -6,8 +6,8 @@ import { chartPart, pairedLines, sameFigure, type ChartDiff, type ChartFigures, 
 import type { PieceAt } from "../deck-compare/pair-pieces.ts";
 import { readChart } from "../charts/index.ts";
 import { relationshipsOf } from "../opc/index.ts";
-import { CHART, kid } from "../pml/xml.ts";
-import { childElements, elementRange } from "../xml/access.ts";
+import { attr, CHART, kid } from "../pml/xml.ts";
+import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import { escapeText } from "../xml/escape.ts";
 import { spliceXml } from "../xml/patch.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
@@ -111,6 +111,43 @@ export function withTitles(xml: string, { from, figures, wordsOnly, carried }: T
   return spliceXml(xml, e.splices);
 }
 
+/** What stands after the labels of a series. */
+const AFTER_LABELS = ["trendline", "errBars", "cat", "xVal", "val", "yVal"];
+
+/** A chart's series, by its place in it and in `from`, with the labels that somebody typed at its points as `from` has them. */
+function withLabels(xml: string, from: XmlTokens, pairs: readonly (readonly [own: number, theirs: number])[], carried: (xml: string) => string): string {
+  const read = tokenizeXml(xml);
+  if (!read.ok) throw new Error("the chart does not read");
+  const t = read.tokens;
+  const e = new PartEdit("" as PartName, t);
+  const [own, other] = [readChart(t), readChart(from)];
+  const textOf = (el: number): string => carried(from.source.slice(elementRange(from, el).from, elementRange(from, el).to));
+  const labelsIn = (x: XmlTokens, all: number | undefined): Map<string, number> => new Map((all === undefined ? [] : childElements(x, all)).flatMap((c) => (localName(tagName(x, c)) === "dLbl" ? [[attr(x, kid(x, c, "idx", CHART) ?? c, "val") ?? "", c] as const] : [])));
+  for (const [k, j] of pairs) {
+    const [mine, theirs] = [own.series[k], other.series[j]];
+    if (mine === undefined || theirs === undefined) continue;
+    const [all, source] = [kid(t, mine.el, "dLbls", CHART), kid(from, theirs.el, "dLbls", CHART)];
+    if (all === undefined) {
+      const next = childElements(t, mine.el).find((c) => AFTER_LABELS.includes(localName(tagName(t, c))));
+      if (source !== undefined && next !== undefined) e.before(next, textOf(source));
+      continue;
+    }
+    const [had, has] = [labelsIn(t, all), labelsIn(from, source)];
+    const typed = (labels: readonly { readonly point: number }[]): Set<string> => new Set(labels.map((l) => String(l.point)));
+    const [was, is] = [typed(mine.labels), typed(theirs.labels)];
+    const first = childElements(t, all)[0];
+    for (const point of new Set([...was, ...is])) {
+      const [a, b] = [had.get(point), has.get(point)];
+      if (!is.has(point) || b === undefined) {
+        if (a !== undefined) e.cut(a);
+      } else if (a !== undefined) e.replace(a, textOf(b));
+      else if (first === undefined) e.append(all, textOf(b));
+      else e.before(first, textOf(b));
+    }
+  }
+  return spliceXml(xml, e.splices);
+}
+
 export function mergeChart(m: Merge, d: ChartDiff, n: ChartDiff | null, look: Act | null, now: PieceAt, slide: SlideKey | null, at: (unit: Unit) => Place): ChartAsk | null {
   const own = chartPart(now.piece);
   const act = (f: FigureDiff): Act | null => m.act(f, "figures");
@@ -138,6 +175,19 @@ export function mergeChart(m: Merge, d: ChartDiff, n: ChartDiff | null, look: Ac
   /** Writes what the chart in this part of the file does not say yet. `placeIn`: a series' place in it. */
   const asked = (part: PartName, was: ChartFigures, placeIn: (s: MergedSeries) => number | null, from: XmlTokens, carried: (xml: string) => string): ChartAsk | null => {
     if (merged.title !== was.title || merged.axes.some((t, k) => t !== was.axes[k])) m.plan.reshape(part, (xml) => withTitles(xml, { from, figures: merged, wordsOnly: m.rule.rewritten, carried }));
+    // Words at a point are of the side that changed them; of both, one side's, whole. `part` is now's chart, or theirs' whole.
+    const isOnNow = from === m.theirs.tokens(d.partB);
+    const labelled = merged.series.flatMap((s): (readonly [number, number])[] => {
+      const [b, to, t, own_] = [s.b === null ? undefined : d.a.series[s.b], placeIn(s), s.t === null ? undefined : theirs.series[s.t], s.n === null ? undefined : nowIs.series[s.n]];
+      if (b === undefined || to === null) return [];
+      if (!isOnNow) return own_ === undefined || s.n === null || own_.labels === b.labels ? [] : [[to, s.n]];
+      const j = t === undefined ? -1 : d.b.series.indexOf(t);
+      if (t === undefined || j < 0 || t.labels === b.labels || own_?.labels === t.labels) return [];
+      const f = d.figures.find((x) => x.of === "series" && x.b === j) ?? d.figures.find((x) => x.of === "data");
+      const wanted = f === undefined ? null : act(f);
+      return wanted === null || (own_?.labels !== b.labels && !m.clash(wanted, at("box"))) ? [] : [[to, j]];
+    });
+    if (labelled.length > 0) m.plan.reshape(part, (xml) => withLabels(xml, from, labelled, carried));
     const isSame = (x: readonly (string | number | null)[], y: readonly (string | number | null)[]): boolean => x.length === y.length && x.every((v, k) => sameFigure(v, y[k]));
     const [labels, series] = [merged.categories.map((c) => c.label), merged.series.map((s) => ({ from: placeIn(s), name: s.name, values: s.values }))];
     const isAsIs = isSame(labels, was.categories) && series.length === was.series.length && series.every((s, k) => s.from === k && s.name === was.series[k]?.name && isSame(s.values, was.series[k].values));

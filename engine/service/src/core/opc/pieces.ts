@@ -5,7 +5,8 @@
 // always packed to the same bytes, whatever was written before.
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { constants, deflateRawSync, inflateRawSync } from "node:zlib";
+import { promisify } from "node:util";
+import { constants, deflateRaw, deflateRawSync, inflateRaw, inflateRawSync } from "node:zlib";
 import { emptiedToo } from "@agentic-office/contracts/marks";
 
 /** From this many bytes on a part is packed in pieces, and from fewer a sheet, which a caller changes a value at a time. */
@@ -88,12 +89,24 @@ function packed(bytes: Buffer, from: number, to: number, window: number): Uint8A
   return piece;
 }
 
+const FLUSH = { finishFlush: constants.Z_SYNC_FLUSH };
+function proven(piece: Uint8Array, out: Uint8Array, own: Uint8Array): Uint8Array {
+  if (Buffer.compare(out, own) !== 0) throw new Error("a packed piece of a part does not unpack to its bytes");
+  return piece;
+}
+
 /** The bytes packed as they go on from those `before` them, and unpacked again once to see that they come out. */
 export function packedPiece(own: Uint8Array, before: Uint8Array | null = null): Uint8Array {
-  const flush = { finishFlush: constants.Z_SYNC_FLUSH, ...(before === null || before.length === 0 ? {} : { dictionary: before }) };
+  const flush = { ...FLUSH, ...(before === null || before.length === 0 ? {} : { dictionary: before }) };
   const piece = deflateRawSync(own, { level: 6, ...flush });
-  if (Buffer.compare(inflateRawSync(piece, flush), own) !== 0) throw new Error("a packed piece of a part does not unpack to its bytes");
-  return piece;
+  return proven(piece, inflateRawSync(piece, flush), own);
+}
+
+const [deflating, inflating] = [promisify(deflateRaw), promisify(inflateRaw)];
+/** packedPiece of bytes with none before them, on the platform's own threads. */
+export async function packedBeside(own: Uint8Array): Promise<Uint8Array> {
+  const piece = await deflating(own, { level: 6, ...FLUSH });
+  return proven(piece, await inflating(piece, FLUSH), own);
 }
 
 /** Whether these bytes are packed in pieces. */

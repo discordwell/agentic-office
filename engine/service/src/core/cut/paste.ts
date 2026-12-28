@@ -8,6 +8,7 @@ import type { IdKind } from "../join/ids.ts";
 import { Root, withAttributes } from "../join/parts.ts";
 import { recounted } from "../onto/index.ts";
 import { mainDocumentPart, packagePart, packageParts, partBytes, relationshipsOf, replaceParts, savePackage } from "../opc/index.ts";
+import { wordRecorded } from "../own-record.ts";
 import { withoutLostLinks } from "../opc/link-rels.ts";
 import { attr, child, children, nameElements, placesOf, readDocument, relTypeIs, sectionProps, type Named } from "../wml/index.ts";
 import { attributesOf, decodeAttribute, elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
@@ -159,7 +160,8 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
   const sections = stories.get(main)?.sectionsIn(namedOf(doc, main), blocks) ?? stood.sections;
   const named = [...stories.values()].flatMap((s) => s.named());
   const again = named.length === 0 ? null : replaceParts(now, named);
-  return { ok: true, doc, bytes: savePackage(doc), stands: { blocks, lists: carry.others(), sections, renamed: carry.renamed(), beside }, renewed: { inside, outside: apart.length - inside }, marked, left: [...stories.values()].some((s) => s.leaves(remarked.taken)), small: again?.ok === true ? savePackage(again.doc) : null };
+  const finished = wordRecorded(doc);
+  return { ok: true, doc: finished, bytes: savePackage(finished), stands: { blocks, lists: carry.others(), sections, renamed: carry.renamed(), beside }, renewed: { inside, outside: apart.length - inside }, marked, left: [...stories.values()].some((s) => s.leaves(remarked.taken)), small: again?.ok === true ? savePackage(again.doc) : null };
 }
 
 const namedOf = (doc: OpenDocument, name: string): Named | undefined => {

@@ -16,6 +16,7 @@ export {
   type RefCells,
 } from "./data.ts";
 export { writtenBook, type BookCell, type BookWritten } from "./book-write.ts";
+export { chartWords, goneWords, stretchesLeft } from "./gone-words.ts";
 export {
   chartTextItems,
   innerText,

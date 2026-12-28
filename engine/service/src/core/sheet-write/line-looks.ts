@@ -5,12 +5,13 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { SheetKey, XfIndex } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
-import { tokensOf } from "../refs/sheet-xml.ts";
+import { laidRound, roundOf, roundTokens, tokensOf } from "../refs/sheet-xml.ts";
 import type { LineWrite } from "../sheet-ops/context.ts";
-import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { sheetXml, splicedPieces, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { spliceXml } from "../xml/index.ts";
+import type { TextPiece } from "../xml/pieces.ts";
 import { colsSplice } from "./layout.ts";
-import { rowTagSplices, type RowAttrs } from "./row-tags.ts";
+import { pieceTagSplices, rowTagSplices, type RowAttrs } from "./row-tags.ts";
 import { cellPrefix } from "./rows.ts";
 
 /** A column's style set on its <col>, which takes the sheet's default width when it gives none. */
@@ -53,15 +54,21 @@ export function lineLooksEdits(
     const of = (axis: LineWrite["line"]["axis"]): Map<number, XfIndex> =>
       new Map(mine.filter((l) => l.line.axis === axis).map((l) => [l.line.n, l.xf]));
     const [rows, cols] = [of("rows"), of("cols")];
-    const t = tokensOf(doc, sheet.part);
-    const p = cellPrefix(t);
     const tags = new Map<number, RowAttrs>(tall.map((h) => [h.row, { ht: String(h.height), customHeight: "1" }]));
     for (const [n, xf] of rows) tags.set(n, { ...tags.get(n), s: String(xf), customFormat: "1" });
-    const splices = [
-      ...(cols.size === 0 ? [] : [colsSplice(t, colSets(sheet, cols), p)]),
-      ...rowTagSplices(t, tags, p),
-    ];
-    edits.push({ part: sheet.part, text: spliceXml(t.source, splices) });
+    const pieced = roundOf(doc, sheet.part);
+    if (pieced === null || pieced.pieces.length === 0) {
+      const t = tokensOf(doc, sheet.part);
+      const p = cellPrefix(t);
+      const splices = [...(cols.size === 0 ? [] : [colsSplice(t, colSets(sheet, cols), p)]), ...rowTagSplices(t, tags, p)];
+      edits.push({ part: sheet.part, text: spliceXml(t.source, splices) });
+      continue;
+    }
+    const round = roundTokens(doc, sheet.part);
+    const p = cellPrefix(round);
+    const { xml } = sheetXml(doc, sheet);
+    const by = new Map([...Map.groupBy(tags, ([n]) => sheet.cells.pieceOf(n))].map(([k, own]) => [k, pieceTagSplices(xml.pieceTokens(pieced.pieces[k] as TextPiece), new Map(own), p)] as const));
+    edits.push({ part: sheet.part, pieced: { ...laidRound(pieced, cols.size === 0 ? [] : [colsSplice(round, colSets(sheet, cols), p)]), pieces: splicedPieces(pieced.pieces, by) } });
   }
   return edits;
 }

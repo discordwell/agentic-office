@@ -272,9 +272,10 @@ export function planFormat(ctx: PlanContext, op: FormatCells, id: OpId): Planned
 
 /** Why a rule with no `from` cannot be a new drop-down list, or null when it can. */
 function newListProblem(model: WorkbookModel, r: RuleMove): string | null {
-  if (r.kind !== "validation" || r.list === undefined)
-    return "a new rule is a drop-down list or a colour rule";
+  if (r.kind !== "validation" || (r.list === undefined && r.takes === undefined))
+    return "a new rule is a drop-down list, a limit on what cells take or a colour rule";
   if (r.to.length === 0) return "a new list names the cells it goes on";
+  if (r.list === undefined) return null;
   return listProblem(model, r.list);
 }
 
@@ -300,7 +301,8 @@ function rulesMoved(ctx: PlanContext, op: FormatCells): RuleGrowth[] | RefusalRe
       out.push({ sheet: r.sheet, kind: "filter", from, to: r.to, ...(r.to.length === 0 ? { shows: filteredOut(ctx.doc, sheet) } : {}) });
       continue;
     }
-    const gone = r.list === undefined ? null : listSheetGone(ctx.model, r.list);
+    const choices = r.takes?.type === "list" ? r.takes.formula1 : r.list;
+    const gone = choices === undefined ? null : listSheetGone(ctx.model, choices);
     if (gone !== null) return gone;
     const planned = plannedRule(ctx, sheet, r);
     if ("code" in planned) return planned;

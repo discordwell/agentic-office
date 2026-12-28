@@ -4,8 +4,8 @@
 // its name is in the saving application's language, so it is found by its place and its count, never by its name
 // (inferred from saved decks' app.xml, not from a schema). A slide that stays keeps its title entry as written; a new
 // slide's is its title, or "PowerPoint Presentation" for one with none (PowerPoint's own word, from memory of saved
-// decks; inferred). At the turn's save a slide the turn retitled takes its new title there too, so a title the user
-// replaced leaves the file (as the workbook's orphaned strings do).
+// decks; inferred). At the turn's save the
+// whole list is made anew (core/own-record.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName, SlideKey } from "@agentic-office/types";
 import { relationshipsOf, type PartEdit } from "../opc/index.ts";
@@ -134,26 +134,4 @@ export function appPropsSplices(
   if (part === null || t === null) return null;
   const splices = [...countSplices(t, after), ...titleSplices(t, before, after)];
   return splices.length === 0 ? null : { part, splices };
-}
-
-/**
- * docProps/app.xml for the turn's save: each slide whose title differs from the base's takes its title now in
- * TitlesOfParts. Null when the part lists no slide titles in the draft's order, or no slide was retitled.
- */
-export function retitledParts(
-  doc: OpenDocument,
-  base: DeckModel,
-  draft: DeckModel,
-): PartEdit | null {
-  const part = appPropsPart(doc);
-  const t = part === null ? null : partTokens(doc, part);
-  const found = t === null ? null : titlesOf(t, draft.slides.length);
-  if (part === null || t === null || found === null) return null;
-  const was = new Map(base.slides.map((s) => [s.key, titleText(s)] as const));
-  const splices = draft.slides.flatMap((s, i) => {
-    if (!was.has(s.key) || was.get(s.key) === titleText(s)) return [];
-    const edit = setText(t, found.old[i], titleOfSlide(s));
-    return edit === null ? [] : [edit];
-  });
-  return splices.length === 0 ? null : { part, text: spliceXml(t.source, splices) };
 }

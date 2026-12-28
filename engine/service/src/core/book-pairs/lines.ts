@@ -31,16 +31,17 @@ const left = (of: Int32Array): number[] => {
 
 /** Each line's signs as one word, those at `past` left out; "" for one with no more than formulas. */
 function wordOf(l: Line, past: ReadonlySet<number> | null): string {
-  let out = "";
+  // Joined at the end: grown sign by sign, each of a long sheet's lines would hold every step of it.
+  const out: string[] = [];
   let tells = false;
   for (let k = 0; k < l.at.length; k++) {
     const at = l.at[k] ?? 0;
     if (past?.has(at) === true) continue;
     const sign = l.signs[k] ?? "";
     if (sign !== FORMULA) tells = true;
-    out += `${at}\u0001${sign}\u0002`;
+    out.push(String(at), "\u0001", sign, "\u0002");
   }
-  return tells || past === null ? out : "";
+  return tells || past === null ? out.join("") : "";
 }
 
 /** The first and the last lines as far as they hold the same, then each word both have, two alike in their order. */
@@ -270,7 +271,9 @@ function inGaps(p: Pairs, each: (a: readonly number[], b: readonly number[]) => 
 /** Each filled line of the older sheet with the filled one of the newer it is, by their numbers. */
 export function pairLines(old: readonly Line[], now: readonly Line[]): Map<number, number> {
   const p = new Pairs(old.length, now.length);
-  const [a, b] = [old.map((l) => wordOf(l, null)), now.map((l) => wordOf(l, null))];
+  // A line that is the same object in both has its word made once.
+  const words = new Map(old.map((l) => [l, wordOf(l, null)] as const));
+  const [a, b] = [old.map((l) => words.get(l) ?? ""), now.map((l) => words.get(l) ?? wordOf(l, null))];
   let top = 0;
   while (top < a.length && top < b.length && a[top] === b[top]) p.add(top, top++);
   for (let [i, j] = [a.length - 1, b.length - 1]; i >= top && j >= top && a[i] === b[j]; ) p.add(i--, j--);

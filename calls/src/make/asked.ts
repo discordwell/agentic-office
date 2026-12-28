@@ -28,7 +28,7 @@ const SHEET: KindsOf<NewSheet> = {
 const FILLED: KindsOf<WordFilled> = { as, fill: needed(file), values: needed({ is: isFields, said: 'is an object with a value for the name of each place, as { Client: "Ann" }' }), ...BASE };
 const OF_PARTS: KindsOf<WordOfParts> = { as, parts: objects("objects, each with a `file` and its `name`", PART), like: file, heads: among("own", "one"), pageNumbers: among("own", "through"), ...BASE };
 const NEW_WORD: KindsOf<WordNew> = { as, like: file, text: { ...words, said: "is words, lines parted by \\n" }, language: words, ...BASE };
-const COPY: KindsOf<CleanCopy> = { as, of: needed(file), changes: needed(among("accept", "reject", "keep")), keep: { is: (x) => isList(x, (one) => one === "comments" || one === "names" || one === "hidden"), said: 'is a list of what stays: "comments", "names", "hidden"' }, ...BASE };
+const COPY: KindsOf<CleanCopy> = { as, of: needed(file), changes: needed(among("accept", "reject", "keep")), keep: { is: (x) => isList(x, (one) => ["comments", "names", "hidden", "charts"].includes(String(one))), said: 'is a list of what stays: "comments", "names", "hidden", "charts"' }, ...BASE };
 const BUNDLE: KindsOf<PdfBundle> = {
   as,
   papers: objects("objects, each with a `file` and its `name`", PAPER),

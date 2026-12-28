@@ -930,3 +930,83 @@ test("a sheet with a button takes rows where they do not move it, and another na
   const not = (await refused(file, [{ into: "Dues", text: "insert 1 row before 2" }])).refused[0];
   expect([not?.code, not?.said]).toEqual(["kept_part_refers", expect.stringMatching(/from 3 on/u)]);
 });
+
+test("a chart that finds its names through a name for cells or a table's column shows what these cells say now", async () => {
+  const cached = (ref: string): string => `<c:f>${ref}</c:f><c:strCache><c:ptCount val="3"/>${["Gig", "Punt", "Skiff"].map((t, k) => `<c:pt idx="${k}"><c:v>${t}</c:v></c:pt>`).join("")}</c:strCache>`;
+  const rows: SheetGiven["rows"] = [["Boat", "Fee"], ["Gig", 40], ["Punt", 15], ["Skiff", 7]];
+  const sheets: SheetGiven[] = [{ name: "Fees", rows }, { name: "Yard", rows, table: { name: "Boats", ref: "A1:B4", columns: ["Boat", "Fee"] } }];
+  for (const [formula, cell] of [["Fees!$A$2:$A$4", "Fees!A2"], ["Boats[Boat]", "Yard!A2"]] as const) {
+    const plain = withChart(book(sheets, `<definedName name="boats_shown">${formula}</definedName>`), "Fees!$A$1");
+    const file = over(plain, { "/xl/charts/chart1.xml": (xml) => xml.replace("<c:f>Fees!$A$2:$A$4</c:f>", cached("[0]!boats_shown")) });
+    const r = await changed(file, [{ cell, value: "Yawl" }]);
+    expect([...(partsOf(r.file).get("/xl/charts/chart1.xml") ?? "").matchAll(/<c:v>([A-Z][a-z]+)</gu)].map((m) => m[1]).filter((t) => t !== "Boat")).toEqual(["Yawl", "Punt", "Skiff"]);
+  }
+});
+
+test.each<[string, BookEdit[], [string, string | null][]]>([
+  ["two cells of a new column", [{ cell: "Hires!D3", value: "Reed" }, { cell: "Hires!D4", value: "Sedge" }], [["added", "D:D"]]],
+  ["the cells of a row that the call puts in", [{ rows: [["Tern", 1, "x"]], after: "Hires!4:4" }, { cell: "Hires!A6", value: "Reed" }, { cell: "Hires!C6", value: "Sedge" }], [["added", "5:5"], ["added", "7:7"]]],
+  ["two blocks of new rows", [{ cells: "Hires!A5:A6", values: [["Tern"], ["Osier"]] }, { cells: "Hires!C5:C6", values: [["Punt"], ["Dory"]] }], [["added", "5:5"], ["added", "6:6"]]],
+])("what several edits wrote in one row or column that is new is one change, and none of them has lost its words: %s", async (_, edits, told) => {
+  const file = book([{ name: "Hires", rows: [["Boat", "Days", "Note"], ["Gig 1", 12, "paid"], ["Gig 2", 27, "leaks"], ["Gig 3", 30, "new"]] }]);
+  const r = await changed(file, edits);
+  expect(r.changes.map((c) => [c.kind, c.cells])).toEqual(told);
+});
+
+test("a row in the middle of a long list moves every formula, name, rule and filter under it, and nothing else is told", async () => {
+  const [count, after] = [3000, 1500];
+  const rows = Array.from({ length: count }, (_, k): Given[] => {
+    const r = k + 2;
+    return [`Boat ${k % 7}`, k, { f: `B${r}*$H$1`, v: k * 2 }, { f: `SUM(B$2:B${r})`, v: (k * (k + 1)) / 2 }, { f: `Rates!A${r}+Rates!$A$2000`, v: 0 }];
+  });
+  const file = book(
+    [
+      { name: "Log", rows: [["Boat", "Hours", "Fee", "So far", "Rate", null, null, 2], ...rows], after: `<autoFilter ref="A1:E${count + 1}"/><conditionalFormatting sqref="B1400:B1600"><cfRule type="cellIs" priority="1" operator="greaterThan"><formula>$B$1590</formula></cfRule></conditionalFormatting>` },
+      { name: "Rates", rows: [[0], [{ f: `SUMIFS(Log!B2:B${count + 1},Log!A2:A${count + 1},"Boat 3")`, v: 643_929 }], [{ f: "Log!B1400+Log!$B$1700", v: 3096 }], [{ f: "SUM(Log!B:B)", v: 4_498_500 }]] },
+    ],
+    `<definedName name="Late">Log!$B$2900</definedName>`,
+  );
+  const done = await changed(file, [{ rows: [["Boat 3", 10, null, null, null]], after: `Log!${after}:${after}` }]);
+  const now = await read(done.file);
+  if (!now.ok || now.format !== "workbook") throw new Error("unread");
+  const at = new Map(now.cells.map((c) => [`${c.sheet}!${c.cell}`, c]));
+  for (const r of [1400, after, after + 1, after + 2, 1700, count + 2]) {
+    const above = r <= after;
+    expect(at.get(`Log!C${r}`)?.formula).toBe(`=B${r}*$H$1`);
+    if (r === after + 1) continue;
+    expect(at.get(`Log!B${r}`)?.value).toBe(above ? r - 2 : r - 3);
+    expect(at.get(`Log!E${r}`)?.formula).toBe(`=Rates!A${above ? r : r - 1}+Rates!$A$2000`);
+    expect(at.get(`Log!D${r}`)).toMatchObject({ formula: `=SUM(B$2:B${r})`, value: above ? ((r - 2) * (r - 1)) / 2 : ((r - 3) * (r - 2)) / 2 + 10 });
+  }
+  expect(["A2", "A3", "A4"].map((c) => [at.get(`Rates!${c}`)?.formula, at.get(`Rates!${c}`)?.value])).toEqual([
+    [`=SUMIFS(Log!B2:B${count + 2},Log!A2:A${count + 2},"Boat 3")`, 643_939],
+    ["=Log!B1400+Log!$B$1701", 3096],
+    ["=SUM(Log!B:B)", 4_498_510],
+  ]);
+  const said = now.lines.map((l) => l.text).join("\n");
+  expect(said).toContain("Late: Log!$B$2901");
+  expect(said).toContain("conditional B1400:B1601: ");
+  expect(said).toContain("$B$1591");
+  // What follows is told once each: the new row, the totals so far under it, and what reads the list.
+  expect(done.changes.filter((c) => c.kind === "added").map((c) => c.line)).toEqual([`Log!${after + 1}:${after + 1}`]);
+  const compared = await compare(file, done.file);
+  expect(compared.ok && compared.changes.length).toBe(done.changes.length);
+});
+
+test("a column goes though another sheet adds up whole columns, beside it and over it", async () => {
+  const file = book([
+    { name: "Fees", rows: [["Boat", "Hours", "Fee", "Tax"], ["Ada", 2, 10, 1], ["Bea", 3, 20, 2]] },
+    { name: "Sum", rows: [[{ f: "SUM(Fees!D:D)", v: 3 }, { f: "SUM(Fees!B:C)", v: 35 }]] },
+  ]);
+  const r = await changed(file, [{ remove: "Fees!B:B" }]);
+  expect(partsOf(r.file).get("/xl/worksheets/sheet2.xml")).toMatch(/<f>SUM\(Fees!C:C\)<\/f><v>3<\/v>.*<f>SUM\(Fees!B:B\)<\/f><v>30<\/v>/u);
+});
+
+test("a range written from its lower cell up goes with its rows, and is written from the upper one down", async () => {
+  const file = book([
+    { name: "Fees", rows: [["Fee", 10], ["Tax", 2], ["Net", 8]] },
+    { name: "Sum", rows: [[{ f: "SUM(Fees!B3:B2)", v: 10 }]] },
+  ]);
+  const r = await changed(file, [{ into: "Fees", text: "insert 1 row after 1" }]);
+  expect(partsOf(r.file).get("/xl/worksheets/sheet2.xml")).toContain("<f>SUM(Fees!B3:B4)</f><v>10</v>");
+});

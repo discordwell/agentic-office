@@ -25,11 +25,13 @@ import {
   withCellAnchors,
   withWordNames,
 } from "../../core/anchors/index.ts";
+import { chartBooksFollowed } from "../../core/chart-book/index.ts";
 import { byAnchor, differences, NOT_CHECKED, shownStories } from "../../core/checks/index.ts";
 import { verifySteps } from "../../core/guard/index.ts";
 import { showsMarks } from "../../core/marks/index.ts";
-import { openSteps, reopenPackage, reopenSteps, savePackage } from "../../core/opc/index.ts";
+import { openSteps, packageParts, reopenPackage, reopenSteps, savePackage } from "../../core/opc/index.ts";
 import { applySteps } from "../../core/ops/index.ts";
+import { wordRecorded } from "../../core/own-record.ts";
 import { uprightPicture } from "../../core/pictures/upright.ts";
 import { viewOf, viewSteps } from "../../core/projection/index.ts";
 import { rebase, targetsOf } from "../../core/rebase/index.ts";
@@ -216,6 +218,14 @@ export function wordCore(deps: DocSessionDeps): WordCore {
       return { ok: true, state: fresh({ doc: opened.doc, anchors }) };
     },
     save: (state) => savePackage(state.doc.doc),
+    closing: ({ base, state }) => {
+      const doc = wordRecorded(chartBooksFollowed(base.doc.doc, state.doc.doc));
+      if (doc === state.doc.doc) return null;
+      // What the save itself writes is declared, as what an edit writes is. A part it left alone is the same object.
+      const [was, now] = [state.doc.doc, doc].map((d) => new Map(packageParts(d).map((p) => [p.name, p])));
+      const own = [...new Set([...(was?.keys() ?? []), ...(now?.keys() ?? [])])].filter((name) => was?.get(name) !== now?.get(name));
+      return { ...state, doc: { ...state.doc, doc }, parts: new Set([...state.parts, ...own]) };
+    },
     heldDates: (state, author) =>
       revisionsOf(state.doc.doc).entries.flatMap((e) => (e.author === author ? [e.date] : [])),
     saved: async (version, state) =>

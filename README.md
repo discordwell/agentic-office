@@ -209,6 +209,14 @@ those there are, as `options_unread`, and so is one of another kind, as `"no"` f
 stand there, so one set of options can go with all of them. `make` refuses a slip in what it is to make as `ask_unread`,
 and an edit that is none is `edit_unread`.
 
+Every edit of a `change` is done or refused. The words it brings stand where it put them in the file given back; were they
+to stand nowhere there, or in another line, the edit is refused as `words_lost`, and `refused[0].words` has the words. An
+edit that asks for what the file has already is told in a note, `nothing_to_change`.
+
+An Office file keeps a small picture of its first page and, among its properties, the list of its titles: the headings, the
+sheets or the slides. A file that `change`, `join` or `make` gives back has no such picture, which would show the page as it
+was, and its list has the titles it has now, as Office makes both anew when it saves.
+
 The format is found from the bytes, and `format` in the answer says it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`.
 `Line`, `Edit`, `Change` and `Facts` differ by it over a common part. Files with macros, templates and slide shows
 (`.docm`, `.dotx`, `.xlsm`, `.ppsx` and the like) are read and changed as the others, keep their kind and their macros,
@@ -437,7 +445,15 @@ name, or under a new name by its place, and one more takes the look of the one b
 What is drawn at one category alone, as a column in a colour of its own or a label, goes with the category by its name; a
 note says what stays: words that somebody typed (`chart_labels_left`), or error bars and trend lines, which go by place
 (`chart_by_place`). The points of a scatter have an `x` each and no categories. Where a chart's workbook is not in the
-file, the page alone changes and a note, `chart_no_workbook`, says so. `readOnly` says why a chart takes no other figures,
+file, the page alone changes and a note, `chart_no_workbook`, says so. Words that are out of the chart and stand in its
+alternative text still are in a note, `words_left`.
+
+The workbook behind a chart, which "Edit Data" opens, can be a whole one that somebody pasted the chart from. A cell in it
+that says only a name which went out of the chart gets the new one too, on every sheet, unless it heads a table or a formula
+has the name in it, as figures would change. Where the name stands still, a note, `in_chart_book`, has the `words` and the
+`cells`, and `check` finds it with `against`. `{ chart: chart.id, trim: true }`, alone or with the fields above, takes out all
+that the chart is not drawn from: other sheets, cells, names, comments, properties and links; what went is in the note
+`chart_trimmed`. All of this holds for the charts of a deck as well. `readOnly` says why a chart takes no other figures,
 as a waterfall.
 
 `facts.sections` says of each section its paper, margins, columns and page numbers, and which headers and footers its
@@ -572,6 +588,9 @@ found.cells.find((c) => c.cell === "B3"); // { sheet: "Hires", cell: "B3", value
 found.lists[0].headings.map((h) => h.text); // ["Boat", "Day", "Hours", "Fee", "Total"]
 ```
 
+With a `part`, `lines` are those that touch it, the one that heads its list among them, and `cells` those of its rows. A few
+rows of a list of 200,000 are read in some seconds the first time, and at once while the file is held.
+
 A line's name is its address in Excel's notation, so a program can name a cell it has not read. Edits come by line, as
 with a Word file, and by address, with values:
 
@@ -609,6 +628,7 @@ for (const c of done.changes) console.log(c.kind, `${c.was} ⇒ ${c.now}`, c.fol
 | `{ rows, into }`, `{ rows, after }` | New rows by the list's headings, or in the order of its columns, at the end of a list or under one row. Formula columns fill themselves, and totals, tables and names take the rows in. Of two lists side by side only the one the row goes into gives it formulas, looks and rules, and the change says which: `list: "Hires!A1:E9"`. |
 | `{ rows, into, once }`, `{ removeDoubles, by }` | Only rows the list does not have yet, told apart by the headings in `once`; or doubles taken out. A note says where the other one stands and what only the one left out held. |
 | `{ sort, by }`, `{ filter, off }`, `{ choices, of }`, `{ table, over }` | A list in another order, its filter buttons, the words that may be typed into cells, a table made or sized. |
+| `{ takes, of }` | What else may be typed into cells: `{ takes: { whole: { from: 1, to: 9 } }, of: "Hires!C2:C40" }`, and so `number`, `date` (`"2027-01-01"`), `time` (`"08:30"`) and `length` of a text, with both bounds or one, or `{ formula: "=COUNTIF(B:B,B2)=1" }`. A bound may be a cell, `"=$F$1"`. It takes the words that `read` has for a rule as well, `"a whole number between 1 and 9"`; `null` takes the rule off. `hint` and `error`, here and with `choices`, are what Excel says beside the cell, and stay where they are left out. What stands in the cells stays: `check` with `against` names those that a new rule does not take. |
 | `{ copy, to }`, `{ move, to }` | Cells with their looks. Formulas are copied by their distance. Cells that move are cut as in Excel: formulas, names, rules and charts that read them read them where they go, and on their own sheet comments, links, rules, joined cells and a whole table go along. |
 | `{ width, of }`, `{ height, of }`, `{ hide }`, `{ show }`, `{ freeze }` | Whole rows, columns and sheets, and the panes that stay in view. |
 | `{ name, refers }` | A name for cells or a formula: `{ name: "Rate", refers: "=0.19" }`, `{ name: "Fees", refers: "Hires!D2:D40" }`. Its cells are fixed ones, with or without `$`; `null` takes a name out that nothing reads. |
@@ -703,7 +723,10 @@ nearest.
 
 `words` are plain. The words that stay keep their bold, their links and their fields, and new ones take the look of those
 they stand for. A chart whose figures cannot be written says why in `chart.readOnly`. One whose figures come from a workbook
-elsewhere names it in `chart.source`, and `{ chart, workbook }` takes them anew from that workbook's bytes. A cell joined
+elsewhere names it in `chart.source`, and `{ chart, workbook }` takes them anew from that workbook's bytes. The alternative
+text that ao gives a chart, "Column chart of Boats a month", follows its title and its kind; one that a person worded stays,
+and where it has words that the chart says no more, a note, `words_left`, names the line and the `words`. `{ chart, trim: true }`
+takes out of the workbook behind a chart what the chart does not draw, as in a Word file. A cell joined
 to another one names that one in `joinedTo`. The words in a SmartArt diagram stand under its box, a line for each of its shapes, and
 `{ line, words }` changes them in the diagram and in the picture of it that viewers show.
 
@@ -1206,8 +1229,8 @@ copy.took.map((h) => h.said); // ["3 tracked changes by Karl Wren are not decide
 copy.left; // what a person would still find in it, as `check` gives it: a link to a file on your disk, its title
 ```
 
-`changes: "reject"` takes them back and `"keep"` leaves them. `keep: ["comments", "names", "hidden"]` names what stays
-all the same. Of a workbook the hidden sheets, rows and columns go, but for those that a formula which shows reads: these
+`changes: "reject"` takes them back and `"keep"` leaves them. `keep: ["comments", "names", "hidden", "charts"]` names what
+stays all the same: with `"charts"` the workbooks behind charts whole, of which else only the cells drawn are left. Of a workbook the hidden sheets, rows and columns go, but for those that a formula which shows reads: these
 are in `left`. Of a deck the hidden slides, boxes beside a slide and the speaker's notes go; of a PDF the notes on its
 pages and the earlier states of the file.
 
@@ -1278,6 +1301,10 @@ for (const h of seen.holds) console.log(h.kind, h.said);
 // open_place "Berth", a merge field, is still open.
 // name The file names Karl Wren as its author.
 ```
+
+What shows only when somebody points at something, clicks it or has it read out is of the kind `hint`: what a link says
+under the mouse, the title beside an alternative text, the alternative text of a table in a Word file and of a box in a
+workbook, what a cell asks for. `read` has the same as `hints` of the line it is on.
 
 It reads Word files, workbooks, decks and PDFs. With `against`, the file as it was, `found` says also what a change since
 then lost, broke or left as it was, the worst first, by the rules of `ao check` that need nothing but the two files: no

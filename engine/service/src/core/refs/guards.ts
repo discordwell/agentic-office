@@ -2,13 +2,14 @@
 // shape, the sheet's limits after an insert, a delete's expect against each line's label or header, and no legacy
 // array, spill or data table cut by the line. The holders and keptGuard give the rest: kept_part_refers,
 // formula_unparsed, three_d_reference and would_break_references.
+import { most } from "../extent.ts";
 import type { RefusalReason, ShownCell } from "@agentic-office/contracts";
 import { foldLookalikes } from "@agentic-office/contracts/fold";
 import { formatA1, MAX_COLS, MAX_ROWS, type CellAt } from "@agentic-office/types";
 import { regionAt, rowLabel } from "../regions/find-hits.ts";
 import { isFilled } from "../regions/grid.ts";
 import { shownText } from "../regions/shown.ts";
-import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { formulasOfKind, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { shownAt, writableSheet } from "../sheet-ops/context.ts";
 import { splitArray } from "./refusals.ts";
 import { crosses } from "./span.ts";
@@ -40,8 +41,8 @@ export function insertProblem(sheet: SheetModel, c: HolderChange, whole: boolean
   const rows = sheet.cells.rowNumbers();
   const last =
     c.axis === "row"
-      ? Math.max(0, rows.at(-1) ?? 0, ...sheet.rows.keys())
-      : Math.max(0, ...rows.map((r) => sheet.cells.row(r).at(-1)?.at.col ?? 0));
+      ? most(sheet.rows.keys(), rows.at(-1) ?? 0)
+      : most(rows.map((r) => sheet.cells.row(r).at(-1)?.at.col ?? 0), 0);
   if (last >= c.at && last + c.delta > max)
     return { code: "limit_exceeded", limit: "sheet_size", max, got: last + c.delta };
   return null;
@@ -142,8 +143,8 @@ function columnsOf(sheet: SheetModel): number[] {
 
 /** A legacy array, a spill or a data table the line cuts. */
 export function splitProblem(sheet: SheetModel, c: HolderChange): RefusalReason | null {
-  for (const r of sheet.cells.rowNumbers())
-    for (const cell of sheet.cells.row(r)) {
+  for (const p of sheet.cells.parts)
+    for (const cell of [...formulasOfKind(p, "array"), ...formulasOfKind(p, "dataTable")].sort((a, b) => a.at.row - b.at.row || a.at.col - b.at.col)) {
       const f = cell.formula;
       const area = f?.spill ?? f?.dataTable?.ref ?? null;
       if (area === null || (area.top === area.bottom && area.left === area.right)) continue;

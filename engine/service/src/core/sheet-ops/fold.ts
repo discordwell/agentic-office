@@ -5,7 +5,7 @@
 // cells is one thing: it is written over or taken out whole, and refused in part, as Excel refuses it.
 import type { Area, CellAt, SheetKey, SheetOp } from "@agentic-office/types";
 import { membersOf, valueEdits } from "../calc/index.ts";
-import { formulaCells } from "../calc/cells.ts";
+import { spillingCells } from "../calc/cells.ts";
 import { replaceParts } from "../opc/index.ts";
 import { readWorkbook, type CellModel } from "../sml/index.ts";
 import type { SheetDraft } from "./types.ts";
@@ -55,7 +55,7 @@ export function folded(draft: SheetDraft, ops: readonly SheetOp[]): Folded | str
   if (work.size === 0) return null;
   const { model } = draft;
   const [anchors, gone]: [CellModel[], CellModel[]] = [[], []];
-  for (const c of formulaCells(model)) {
+  for (const c of spillingCells(model)) {
     const [spill, w] = [c.formula?.spill ?? null, work.get(c.at.sheet)];
     if (spill === null || w === undefined || (spill.top === spill.bottom && spill.left === spill.right)) continue;
     const members = [c, ...membersOf(model, c)];

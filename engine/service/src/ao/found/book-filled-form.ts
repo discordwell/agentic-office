@@ -2,7 +2,7 @@
 // 385.2 among 385.20, 2423 among 2,423; and formulas that it filled down from the last row that had them, bare.
 import { colsNow, rowsNow, sheetsNow, type Finding } from "../check/index.ts";
 import { isFilled, shownText } from "../../core/regions/index.ts";
-import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { cellWith, formatKind, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters } from "@agentic-office/types";
 import { blocksOf, codeOf, numeric, plain } from "./book-columns.ts";
 import { cellsOn, listed } from "./book-places.ts";
@@ -51,7 +51,7 @@ function bareIn(model: WorkbookModel, sheet: SheetModel, filled: readonly CellMo
     const [above, below] = [numbers(first, row - 1), numbers(row + 1, last)];
     const code = codeOf(model, above.at(-1) ?? cell);
     if (above.length < ABOVE || below.length < BELOW || !["number", "currency"].includes(formatKind(code))) return [];
-    const as = (c: CellModel): string => shownText({ ...cell, xf: c.xf }, model).shown;
+    const as = (c: CellModel): string => shownText(cellWith(cell, { xf: c.xf }), model).shown;
     const [shows, would] = [as(cell), as(above.at(-1) ?? cell)];
     return shows === would || [...above, ...below].some((c) => as(c) !== would) ? [] : [{ cell, shows, would, code }];
   });
@@ -83,7 +83,7 @@ interface Run {
 /** Whether a cell looks otherwise in the format `xf`; where the file holds no value of it, whether that writes more than whole digits. */
 function otherIn(model: WorkbookModel, cell: CellModel, { xf }: CellModel, code: string): boolean {
   if (cell.cached === null) return formatKind(code) !== "number" || /[.,]/u.test(code);
-  return figure(cell) && shownText(cell, model).shown !== shownText({ ...cell, xf }, model).shown;
+  return figure(cell) && shownText(cell, model).shown !== shownText(cellWith(cell, { xf }), model).shown;
 }
 
 function runsDown(model: WorkbookModel, sheet: SheetModel, filled: readonly CellModel[]): Run[] {
@@ -107,7 +107,7 @@ function downFinding(model: WorkbookModel, sheet: SheetModel, runs: readonly Run
   const cell = run?.cells.find((c) => otherIn(model, c, run.above, run.code));
   if (run === undefined || cell === undefined) return [];
   const [name, from] = [(c: CellModel): string => `${columnLetters(c.at.col)}${c.at.row}`, run.above.at.row];
-  const shows = cell.cached === null ? `${name(run.above)} has \`${run.code}\` and ${name(cell)} none` : `${name(cell)} shows "${shownText(cell, model).shown}" and would show "${shownText({ ...cell, xf: run.above.xf }, model).shown}" with it`;
+  const shows = cell.cached === null ? `${name(run.above)} has \`${run.code}\` and ${name(cell)} none` : `${name(cell)} shows "${shownText(cell, model).shown}" and would show "${shownText(cellWith(cell, { xf: run.above.xf }), model).shown}" with it`;
   const isOne = runs.every((r) => r.above.at.row === from);
   return [{
     key: `filleddown ${sheet.name}`,

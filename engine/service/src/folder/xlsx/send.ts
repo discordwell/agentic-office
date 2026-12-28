@@ -106,6 +106,8 @@ function ruleCall(sheet: string, edits: readonly SheetEdit[]): Call[] {
         ...(e.rule.nth === undefined ? {} : { nth: e.rule.nth }),
         to: e.rule.to.map(at),
         ...(e.rule.list === undefined ? {} : { list: e.rule.list }),
+        ...(e.rule.takes === undefined ? {} : { takes: e.rule.takes }),
+        ...(e.rule.says === undefined ? {} : { says: e.rule.says }),
         ...(e.rule.make === undefined ? {} : { make: e.rule.make }),
         ...(e.rule.first === undefined ? {} : { first: e.rule.first }),
       };

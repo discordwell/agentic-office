@@ -17,7 +17,7 @@ import {
   childrenNamed,
   removal,
   sqrefAreas,
-  tokensOf,
+  roundTokens,
 } from "./sheet-xml.ts";
 import { inPlace, shiftArea } from "./span.ts";
 import {
@@ -67,7 +67,7 @@ function listHolder(spec: ListSpec): ReferenceHolder {
     rewrite(book: HolderBook, c: HolderChange): HolderResult {
       const sheet = book.model.sheets.find((s) => s.key === c.sheet);
       if (sheet?.part == null) return NO_EDITS;
-      const t = tokensOf(book.doc, sheet.part);
+      const t = roundTokens(book.doc, sheet.part);
       const list = childNamed(t, t.root, spec.list);
       if (list === undefined) return NO_EDITS;
       const out = new EditsBuilder();
@@ -116,7 +116,7 @@ function renamedLocations(book: HolderBook, c: SheetRename): HolderResult {
   const out = new EditsBuilder();
   for (const sheet of book.model.sheets) {
     if (sheet.part === null || sheet.kind !== "worksheet") continue;
-    const t = tokensOf(book.doc, sheet.part);
+    const t = roundTokens(book.doc, sheet.part);
     const list = childNamed(t, t.root, "hyperlinks");
     if (list === undefined) continue;
     for (const el of childrenNamed(t, list, "hyperlink")) {

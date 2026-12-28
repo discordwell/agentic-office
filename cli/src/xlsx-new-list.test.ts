@@ -109,13 +109,15 @@ describe("a new list line in format.md", () => {
     expect(sheetXml(saved.file)).not.toContain("<dataValidation");
   });
 
-  it("refuses a validation of another kind, naming the list as the one kind a new line makes", async () => {
+  it("makes a limit on what cells take from its words, and refuses words that are none with what to write", async () => {
     const saved = await newBookWith(["validation C2:C40: takes a whole number between 1 and 9"]);
-    expect(saved.text).toMatch(/not written/iu);
-    expect(saved.text).toContain(
-      "no line makes a new rule but a drop-down list, `validation C2:C40: takes one of: Yes, No`",
-    );
-    expect(sheetXml(saved.file)).not.toContain("<dataValidation");
+    expect(saved.text).not.toMatch(/not written/iu);
+    expect(sheetXml(saved.file)).toContain('<dataValidation type="whole" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="C2:C40"><formula1>1</formula1><formula2>9</formula2></dataValidation>');
+    const none = await newBookWith(["validation C2:C40: takes only small boats"]);
+    expect(none.text).toMatch(/not written/iu);
+    expect(none.text).toContain("a new one is a drop-down list, `validation C2:C40: takes one of: Yes, No`");
+    expect(none.text).toContain("`takes a whole number between 1 and 9`");
+    expect(sheetXml(none.file)).not.toContain("<dataValidation");
   });
 
   it("refuses a list on cells another validation covers", async () => {

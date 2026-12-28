@@ -11,6 +11,7 @@ import {
   type PartName,
 } from "@agentic-office/types";
 import { LazyXml, packagePart, partXml } from "../opc/index.ts";
+import type { Pieced } from "../xml/pieces.ts";
 import {
   attributesOf,
   childElements,
@@ -20,6 +21,7 @@ import {
   escapeAttribute,
   escapeText,
   localName,
+  spliceXml,
   tagName,
   textContent,
   TOKEN,
@@ -33,10 +35,24 @@ export function tokensOf(doc: OpenDocument, part: PartName): XmlTokens {
   return read.xml.tokens;
 }
 
-/** A worksheet part's tokens without its rows: for a look at what stands round them, whose places are not the part's. */
+/** A worksheet part's tokens without its rows: what stands round them. Splices made by them are laid on it by laidRound. */
 export function roundTokens(doc: OpenDocument, part: PartName): XmlTokens {
   const xml = packagePart(doc, part)?.xml;
   return xml instanceof LazyXml && xml.isPieced ? xml.round.tokens : tokensOf(doc, part);
+}
+
+/** A part's rows in pieces with the text round them, where roundTokens goes by that; null for a part that is taken whole. */
+export function roundOf(doc: OpenDocument, part: PartName): Pieced | null {
+  const xml = packagePart(doc, part)?.xml;
+  return xml instanceof LazyXml && xml.isPieced ? xml.pieced : null;
+}
+
+/** The text round a sheet's rows with splices made by roundTokens. */
+export function laidRound({ head, tail }: Pieced, splices: readonly XmlSplice[]): Pick<Pieced, "head" | "tail"> {
+  if (splices.length === 0) return { head, tail };
+  const isBefore = (s: XmlSplice): boolean => s.to <= head.length;
+  const behind = splices.filter((s) => !isBefore(s)).map((s) => ({ ...s, from: s.from - head.length, to: s.to - head.length }));
+  return { head: spliceXml(head, splices.filter(isBefore)), tail: spliceXml(tail, behind) };
 }
 
 export const localOf = (t: XmlTokens, el: number): string => localName(tagName(t, el));

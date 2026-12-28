@@ -150,6 +150,12 @@ export interface CellRows {
   readonly forms?: ReadonlyMap<FormulaForm, readonly number[]>;
   /** What the cells are made of, in plain numbers, where they are a file's own: for a pass over all of them. */
   readonly columns?: Columns;
+  /** The texts that `columns` name by their index. */
+  readonly strings?: SharedStrings;
+  /** No formula of several cells and no pivot table reaches into them: what a cell shows is its own. */
+  readonly isPlain?: boolean;
+  /** The form of the formula at a place of `columns`; undefined for a data table's, and where no formula stands. */
+  formAt?(place: number): FormulaForm | undefined;
   /** The cell at a place of `columns`; `asValue`: with the value the file stores for it in place of its formula. */
   cell?(place: number, asValue?: boolean): CellModel;
 }
@@ -175,6 +181,7 @@ export interface ExtBlock {
   readonly known: "x14_cf" | "x14_dv" | "sparklines" | null;
   /** It holds a cell reference: an xm:sqref, an xm:f, or a ref or sqref attribute. */
   readonly refs: boolean;
+  /** Where it stands in the text of its part without the rows. */
   readonly src: Src;
 }
 export interface Hyperlink {
@@ -405,6 +412,9 @@ export interface Validation {
   readonly allowBlank: boolean;
   /** Whether Excel refuses an entry that the rule does not take; without it any entry stays. */
   readonly stops: boolean;
+  /** What Excel shows beside the cell as somebody picks it, and as it refuses an entry; null for its own words. */
+  readonly hint: string | null;
+  readonly error: string | null;
   readonly from: "main" | "x14";
   /** A list given as literal text, "a,b,c"; null when the list is a range. */
   readonly listValues: readonly string[] | null;

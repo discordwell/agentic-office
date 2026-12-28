@@ -5,7 +5,7 @@
 import { colsNow, rowsNow, sheetsNow, type Finding } from "../check/index.ts";
 import { DAY_NAMES } from "../index.ts";
 import { isFilled, shownText } from "../../core/regions/index.ts";
-import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { cellWith, formatKind, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters } from "@agentic-office/types";
 import { codeOf, plain } from "./book-columns.ts";
 import type { BookLook } from "./look.ts";
@@ -58,7 +58,7 @@ function plainAt(model: WorkbookModel, cell: CellModel, before: readonly CellMod
   const [code, ...others] = new Set(before.map((c) => codeOf(model, c)));
   if (beside === undefined || code === undefined || others.length > 0 || plain(code) || codeOf(model, cell) === code) return [];
   if (valueOf(cell) === null) return cell.formula !== null && cell.cached === null && plain(codeOf(model, cell)) ? [{ cell, beside, shows: null }] : [];
-  const [is = "", would = ""] = [cell, { ...cell, xf: beside.xf }].map((c) => shownText(c, model).shown);
+  const [is = "", would = ""] = [cell, cellWith(cell, { xf: beside.xf })].map((c) => shownText(c, model).shown);
   return is === would ? [] : [{ cell, beside, shows: [is, would] }];
 }
 

@@ -179,7 +179,7 @@ class Plan {
     else if (isText(e["cells"]) && isText(e["formula"])) this.#fill(e["cells"], formulaGiven(e["formula"]));
     else if (isText(e["addSheet"])) this.#addSheet(e["addSheet"], e);
     else if (isText(e["renameSheet"]) && isText(e["to"])) this.#renameSheet(e["renameSheet"], e["to"]);
-    else if (!windowEdit(e, this.#host())) throw new Unread("edit_unread", "An edit is one of { line, text }, { after, text }, { into, text }, { remove }, { cell, value }, { cell, typed }, { cell, formula }, { cell, comment }, { answer, text }, { cells, values }, { cells, formula }, { rows, into }, { rows, after }, { removeDoubles, by }, { sort, by }, { copy, to }, { move, to }, { hide }, { show }, { freeze }, { width, of }, { height, of }, { filter }, { choices, of }, { table, over }, { name, refers }, { addSheet }, { renameSheet, to } and { moveSheet, after }.");
+    else if (!windowEdit(e, this.#host())) throw new Unread("edit_unread", "An edit is one of { line, text }, { after, text }, { into, text }, { remove }, { cell, value }, { cell, typed }, { cell, formula }, { cell, comment }, { answer, text }, { cells, values }, { cells, formula }, { rows, into }, { rows, after }, { removeDoubles, by }, { sort, by }, { copy, to }, { move, to }, { hide }, { show }, { freeze }, { width, of }, { height, of }, { filter }, { choices, of }, { takes, of }, { table, over }, { name, refers }, { addSheet }, { renameSheet, to } and { moveSheet, after }.");
   }
 
   /** What the edits of a window take of this plan. */
@@ -460,7 +460,8 @@ class Plan {
 
   #remove(name: string, isMeant = false): void {
     const breaks = isMeant ? { breaks: true as const } : {};
-    const line = this.#laidLine(name);
+    // An address alone says what goes: no line is looked for, as all of them would be laid out for that.
+    const line = /^(?:note|link|looks|rules|charts|names):/u.test(name) ? this.#laidLine(name) : undefined;
     if (line !== undefined && line.part !== "cells" && line.part !== "sheets") {
       const own = this.#known(name);
       return this.#file(this.#path(own)).write(own.at, this.#edit, null);

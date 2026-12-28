@@ -16,9 +16,11 @@ import type { AnchorId, FileId, IdempotencyKey, OpId } from "@agentic-office/typ
 import { AnchorMapMismatch } from "../../core/anchors/bind.ts";
 import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
 import { deckAnchors, withDeckNames } from "../../core/anchors/deck-names.ts";
+import { chartBooksFollowed } from "../../core/chart-book/index.ts";
 import { verifyDeckEffect } from "../../core/deck-write/index.ts";
 import { readLike, type LikeDeck } from "../../core/forms/index.ts";
 import { openPackage, reopenPackage, savePackage } from "../../core/opc/index.ts";
+import { deckRecorded } from "../../core/own-record.ts";
 import { readDeck } from "../../core/pml/index.ts";
 import { composeBatch, phaseSorted } from "./apply.ts";
 import { deckChecks, deckStatement, DECK_COVERS } from "./checks.ts";
@@ -31,7 +33,6 @@ import { anchorsIn, classTargets, deckRefusalFacts } from "./refusal.ts";
 import { rebaseDeck, replayDeck } from "./replay.ts";
 import { resolveDeck } from "./resolve.ts";
 import { lastDeckMap, storedDeckMap, storeDeckMap } from "./store.ts";
-import { withRetitledParts } from "./titles.ts";
 import { NO_DECK_TURN, turnWith, type DeckCall, type DeckDraft, type DeckView } from "./types.ts";
 import { unitWords } from "./anchors.ts";
 import { Shown } from "./views.ts";
@@ -125,7 +126,10 @@ export function deckCore(deps: DocSessionDeps): DeckCore {
       return { ok: true, state };
     },
     save: (state) => savePackage(state.doc),
-    closing: withRetitledParts,
+    closing: ({ base, state }) => {
+      const doc = deckRecorded(chartBooksFollowed(base.doc, state.doc), state.deck);
+      return doc === state.doc ? null : { ...state, doc };
+    },
     saved(version, { deck, anchors }) {
       const fits = fitting(deck, anchors) !== null;
       return storeDeckMap(deps.sidecar, version, fits ? withDeckNames(deck, anchors) : anchors);

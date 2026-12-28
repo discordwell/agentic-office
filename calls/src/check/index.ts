@@ -7,10 +7,11 @@ import { called, notBytes } from "../called.ts";
 import { readDeck } from "../deck/read.ts";
 import { openedFile } from "../file.ts";
 import type { Format, Refused } from "../types.ts";
-import { foundSince } from "./against.ts";
+import { foundSince, LIMIT_MS } from "./against.ts";
 import { bookHolds } from "./book.ts";
 import { deckHolds } from "./deck.ts";
 import { misfitsFound } from "./deck-fits.ts";
+import { offOwnRules } from "./own-rules.ts";
 import { pdfHolds } from "./pdf.ts";
 import type { Checked, CheckOptions, Held } from "./types.ts";
 import { wordHolds } from "./word.ts";
@@ -60,5 +61,8 @@ async function checked(file: Uint8Array, against: Uint8Array | undefined, limitM
   if (!held.ok) return held;
   if (against === undefined) return { ...held, found: held.format === "deck" ? misfitsFound(file) : [], notes: [] };
   const since = await foundSince(file, held.format, against, limitMs);
-  return "ok" in since ? since : { ...held, ...since };
+  if ("ok" in since) return since;
+  if (held.format !== "workbook") return { ...held, ...since };
+  const own = await offOwnRules(file, against, limitMs ?? LIMIT_MS);
+  return { ...held, found: [...since.found, ...own.found], notes: [...since.notes, ...own.notes] };
 }
