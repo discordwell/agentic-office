@@ -10,7 +10,7 @@ import { HexIds, PARA_LIMIT, usedIds } from "../comments/ids.ts";
 import { commentPartEdits, type MarkedComment } from "../comments/parts.ts";
 import { RelationshipIds, replaceParts, type PartEdit } from "../opc/index.ts";
 import { commentText } from "../projection/blocks.ts";
-import { attr, children, readDocument, type Named, type Story, type WDoc } from "../wml/index.ts";
+import { attr, children, readDocument, type CommentInfo, type Named, type Story, type WDoc } from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { PartKin } from "./onto.ts";
 
@@ -239,13 +239,29 @@ export function wholeRemarks(now: OpenDocument, doc: OpenDocument): OpenDocument
     const all = [...own, ...answers, ...unmarked(n, ids).filter((x) => !own.some((y) => y.from === x.from && y.to === x.to))];
     return all.length === 0 ? [] : [{ part: s.part, text: spliceXml(n.t.source, all.sort((x, y) => x.from - y.from || x.to - y.to)) }];
   });
+  return withoutThose(doc, edits, gone);
+}
+
+/** The file with these edits of its text, which take the marks of some comments out, and without the words of these. */
+function withoutThose(doc: OpenDocument, edits: readonly PartEdit[], gone: readonly CommentInfo[]): OpenDocument | string {
   if (edits.length + gone.length === 0) return doc;
   const r = replaceParts(doc, edits);
   if (!r.ok) return r.refusal.detail;
   if (gone.length === 0) return r.doc;
-  const parts = is.stories.filter((s) => /<w:commentReference\b/u.test(s.named.t.source)).map((s) => s.part);
+  const parts = readDocument(doc).stories.filter((s) => /<w:commentReference\b/u.test(s.named.t.source)).map((s) => s.part);
   const without = replaceParts(r.doc, commentPartEdits(r.doc, { added: [], marked: [], gone }, parts));
   return without.ok ? without.doc : without.refusal.detail;
+}
+
+/** The file without these comments, their marks and the answers to them. */
+export function withoutRemarks(doc: OpenDocument, ids: ReadonlySet<string>): OpenDocument | string {
+  const { stories, comments } = readDocument(doc);
+  const gone = [...comments.values()].filter((c) => ids.has(c.id) || (c.replyTo !== null && ids.has(c.replyTo)));
+  const all = new Set(gone.map((c) => c.id));
+  return withoutThose(doc, stories.flatMap((s) => {
+    const splices = unmarked(s.named, all);
+    return splices.length === 0 ? [] : [{ part: s.part, text: spliceXml(s.named.t.source, splices) }];
+  }), gone);
 }
 
 const reference = (id: string): string => `<w:r><w:commentReference w:id="${id}"/></w:r>`;
