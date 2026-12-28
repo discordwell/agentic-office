@@ -158,7 +158,7 @@ export function putOnto(ask: OntoAsk): Onto {
       new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind}:now ${id}`),
       part,
       carry,
-      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, only: part.only, heads, remarked: remarkedIn(t.named, added) },
+      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, remarked: remarkedIn(t.named, added) },
     );
     const [cb, ct, cn] = [containers(b.named, part.scope.base), containers(t.named, part.scope.theirs), containers(n.named, part.scope.now)];
     for (const [name, x] of cb) {
