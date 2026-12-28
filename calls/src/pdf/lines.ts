@@ -1,7 +1,7 @@
 // A PDF as its lines: what its pages print, its fields, its marks, its running lines and the pages themselves, each with
 // its data. A line's name is made of what it stands for: a field's and a mark's object in the file, a printed line's
 // place on its page. So one page read by itself has the names the whole file has.
-import type { FieldModel, NoteModel } from "@agentic-office/contracts";
+import type { FieldModel, NoteModel, PdfViewSwitches } from "@agentic-office/contracts";
 import { FB_VIEW, fileLine } from "@agentic-office/contracts/pdf-view";
 import { fieldEntry, noteWhere, stampEntries } from "@agentic-office/service/ao/pdf";
 import { readText } from "@agentic-office/service/ao/word-from-pdf";
@@ -15,6 +15,9 @@ import { colourOf, stampKind } from "./look.ts";
 import type { Read } from "./open.ts";
 import { FIXED } from "./said.ts";
 import type { PdfField, PdfLine, PdfMark, PdfMarkKind, PdfPage, PdfRunning, PdfWords } from "./types.ts";
+
+/** A page as it prints its lines, those beside the fields of its form among them. */
+export const PLAIN: PdfViewSwitches = { ...FB_VIEW, view: "plain" };
 
 const hundredth = (n: number): number => Math.round(n * 100) / 100;
 export const boxOf = (r: Rect): Box => [r.x0, r.top, r.x1 - r.x0, r.bottom - r.top].map(hundredth) as unknown as Box;
@@ -43,7 +46,7 @@ export function printedOn({ model }: Read, index: number): { readonly line: PdfW
   const page = model.pages[index];
   if (page === undefined) return [];
   const named = placeNames(index + 1);
-  const views = new Map(pageView(model, index, { ...FB_VIEW, view: "plain" }, true).blocks.map((b) => [b.anchor, b]));
+  const views = new Map(pageView(model, index, PLAIN, true).blocks.map((b) => [b.anchor, b]));
   return page.blocks.flatMap((b) => {
     const view = views.get(b.anchor);
     const lines = b.lines.flatMap((i) => page.lines[i] ?? []);

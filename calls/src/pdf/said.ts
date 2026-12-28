@@ -97,7 +97,7 @@ const several = (list: readonly string[]): string => list.slice(0, 8).map((c) =>
 const PLACED = "`{ page, at, text }` puts words anywhere on a page";
 
 /** Why a printed line is not worded otherwise. */
-export function wordsSaid(r: WordsRefusal): readonly [string, string] {
+export function wordsSaid(r: WordsRefusal, gone = false): readonly [string, string] {
   switch (r.why) {
     case "room":
       return ["no_room", `"${r.text}" has ${r.has} characters, and the line has room for about ${r.fits} there: give fewer, as no word of a PDF moves to another line. What is left over can stand on a line of its own, with \`after\``];
@@ -114,6 +114,7 @@ export function wordsSaid(r: WordsRefusal): readonly [string, string] {
     case "scan":
       return ["page_scanned", `The page is a picture of its words, which stays as it is: ${PLACED}, over the picture`];
     case "attached":
+      if (gone) return ["words_attached", `${r.kind === "colour" ? "A colour drawn behind" : "A line drawn under or through"} the words would stay on the page without them: word the line otherwise`];
       return ["words_attached", `${{ line: "A line drawn under or through", colour: "A colour drawn behind", link: "A link over" }[r.kind]} the words would not fit the new ones: give words about as long as the old`];
     case "unread":
       return ["line_fixed", `The page draws these words as shapes, or in a typeface that is not read, so they stay: ${PLACED}`];

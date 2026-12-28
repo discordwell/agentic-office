@@ -21,9 +21,10 @@ export class Running {
     this.read = read;
   }
 
-  /** The edit that put a running line there. */
+  /** The edit that put a running line there; one that is numbered may begin with another number once the pages are other ones. */
   by(line: PdfRunning): number | undefined {
-    return this.ops.find(({ op }) => op.op === "stamp" && op.stamp.at === line.at && op.stamp.text === line.words)?.k;
+    const stem = (words: string, numbered: boolean): string => (numbered ? words.replace(/\d+$/u, "") : words);
+    return this.ops.find(({ op }) => op.op === "stamp" && op.stamp.at === line.at && stem(op.stamp.text, op.stamp.numbered) === stem(line.words, op.stamp.numbered))?.k;
   }
 
   /** Why the line is not put on the pages; null once it is asked. */
@@ -31,8 +32,9 @@ export class Running {
     const { pages, at, numbered = false, size = STAMP_SIZE } = e;
     const count = this.read.model.pages.length;
     if (!Array.isArray(pages) || pages.length === 0) return refuse(k, "edit_unread", "`pages` is the list of the pages that the line stands on, as `[1, 2, 3]`");
-    const none: unknown = pages.find((n) => !Number.isInteger(n) || n < 1 || n > count);
-    if (none !== undefined) return refuse(k, "page_not_found", `The file has ${count} page${count === 1 ? "" : "s"}, and no page ${shown(none)}: a page is named by its number, from 1`);
+    const wrong = Array.from(pages as unknown[]).findIndex((n) => !(Number.isInteger(n) && (n as number) >= 1 && (n as number) <= count));
+    const none: unknown = pages[wrong];
+    if (wrong >= 0) return refuse(k, "page_not_found", `The file has ${count} page${count === 1 ? "" : "s"}, and no page ${shown(none)}: a page is named by its number, from 1`);
     if (!isPlace(at)) return refuse(k, "place_unread", `\`at\` is one of ${STAMP_PLACES.map((p) => `"${p}"`).join(", ")}`);
     if (typeof numbered !== "boolean") return refuse(k, "edit_unread", "`numbered` is true or false");
     if (typeof size !== "number" || !(size >= 4 && size <= 72)) return refuse(k, "size_unread", "`size` is a length from 4 to 72 points");
@@ -97,7 +99,10 @@ export class Running {
       const bad = pages.find((n) => stampRefused(doc, model, [{ op: "stamp", stamp: this.spec([n], o, text) }]) !== null);
       return refuse(k, "page_fixed", `Page ${bad ?? ""} is drawn in a way that a line printed on it would change: leave it out of \`pages\``);
     }
-    this.ops.push({ k, op });
+    // The page has it already, or another edit of the call puts it there.
+    const texts = stampTexts(text.trim(), o.numbered, pages.length);
+    const there = pages.every((n, i) => model.pages[n - 1]?.stamps.some((s) => s.at === o.at && s.text === texts[i]));
+    if (!(there && !this.ops.some((x) => x.k === k)) && !this.ops.some((x) => JSON.stringify(x.op) === JSON.stringify(op))) this.ops.push({ k, op });
     return null;
   }
 }

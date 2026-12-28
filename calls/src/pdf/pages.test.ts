@@ -2,6 +2,7 @@
 // run over many of them.
 import { expect, test } from "vitest";
 import { changed, latin1, part, reading, refused, said } from "./testing/calls.ts";
+import { comparePdf } from "./between.ts";
 import { pdf, textField } from "./testing/pdf.ts";
 
 const page = (words: string, ...more: Parameters<typeof pdf>[0]): Parameters<typeof pdf>[0] => [{ text: [{ at: [72, 100], words }] }, ...more];
@@ -94,4 +95,26 @@ test("a page that goes takes its number with it", async () => {
   const on = await changed(FILE, [{ running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true }]);
   const r = await changed(on.file, [{ remove: "p1" }]);
   expect(said(r.changes).slice(1)).toMatchObject([{ kind: "text", was: expect.stringContaining("Page 1"), now: expect.stringContaining("Page 2"), followed: true }]);
+});
+
+test("an edit that is half of one, or two in one, is refused, and never read as a shorter one", async () => {
+  const code = async (edit: unknown): Promise<string | undefined> => (await refused(FILE, [edit as never]))[0]?.code;
+  expect(await code({ running: undefined, pages: [1], at: "centre" })).toBe("text_empty");
+  expect(await code({ pages: [1], at: "centre" })).toBe("edit_unread");
+  expect(await code({ pages: [1], remove: "p2" })).toBe("edit_unread");
+  expect(await code({ pages: [{ page: 2, blank: true }] })).toBe("edit_unread");
+});
+
+test("a running line that the pages have already is not printed twice", async () => {
+  const run = { running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true } as const;
+  const on = await changed(FILE, [run, run]);
+  expect(on.changes).toHaveLength(1);
+  expect((await changed(on.file, [run])).written).toBe("as_given");
+});
+
+test("two files that say the same under other object numbers have no change between them", async () => {
+  const notes = [{ box: [300, 90, 20, 20], keys: "/Subtype /Text /Contents (Until May) /F 4" }, { box: [300, 390, 20, 20], keys: "/Subtype /Text /Contents (Which berth?) /F 4" }] as const;
+  const [one, other] = [notes, notes.toReversed()].map((on) => pdf([{ text: [{ at: [72, 100], words: "The first berth is let." }], on }]));
+  const r = await comparePdf(one ?? FILE, other ?? FILE);
+  expect(r.ok && r.changes).toEqual([]);
 });

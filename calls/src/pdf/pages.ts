@@ -27,7 +27,7 @@ const isRaw = (v: unknown): v is Raw => typeof v === "object" && v !== null && !
 const goes = (e: Raw): number | null => (typeof e["remove"] === "string" && /^p\d+$/u.test(e["remove"]) ? Number(e["remove"].slice(1)) - 1 : null);
 
 /** Whether an edit is one of whole pages. */
-export const ofPages = (e: unknown): e is Raw => isRaw(e) && ((has(e, "pages") && !has(e, "running")) || goes(e) !== null);
+export const ofPages = (e: unknown): e is Raw => isRaw(e) && (("pages" in e && !("running" in e)) || goes(e) !== null);
 
 export async function countsOf(edits: readonly unknown[]): Promise<Counts> {
   const out = new Map<Uint8Array, number | "encrypted" | "unreadable">();
@@ -51,6 +51,8 @@ function itemsOf(k: number, p: unknown, count: number, counts: Counts): Item[] |
       ? [{ k, own: (n as number) - 1, turn }]
       : ["page_not_found", `The file has ${count} page${count === 1 ? "" : "s"}, and no page ${shown(n)}: a page is named by its number, from 1`];
   if (!isRaw(p)) return own(p, 0);
+  const more = Object.keys(p).find((key) => !(has(p, "blank") ? ["blank", "width", "height"] : ["from", "page", "turn"]).includes(key));
+  if (more !== undefined) return ["edit_unread", `A page of the list has no \`${more}\`: it is a number, \`{ page, turn }\`, \`{ from, page, turn }\` or \`{ blank: true, width, height }\``];
   if (!TURNS.includes(p["turn"])) return ["edit_unread", "`turn` is 90, 180 or 270, clockwise"];
   const turn = (p["turn"] ?? 0) as PageTurn;
   const { from, page, width, height } = p;
@@ -93,7 +95,7 @@ export function pageList(edits: readonly (readonly [number, unknown])[], count: 
       refused.push(refuse(k, "edit_unread", "`pages` is the list of the pages that the file has from then on, as `[2, 1, { page: 3, turn: 90 }]`"));
       continue;
     }
-    const read = e["pages"].map((p) => itemsOf(k, p, count, counts));
+    const read = Array.from(e["pages"] as unknown[], (p) => itemsOf(k, p, count, counts));
     const no = read.find((r): r is readonly [string, string] => typeof r[0] === "string");
     const items = no === undefined ? read.flatMap((r) => r as Item[]) : [];
     const owns = items.flatMap((i) => ("own" in i ? [i.own] : []));
@@ -107,7 +109,7 @@ export function pageList(edits: readonly (readonly [number, unknown])[], count: 
     for (const [page, k] of gone)
       if (whole.items.some((i) => "own" in i && i.own === page)) refused.push(refuse(k, "edits_overlap", `Another edit of the call lists the pages, and page ${page + 1} among them: leave it out there`));
   if (gone.size === count && whole === null) refused.push(refuse([...gone.values()].at(-1) ?? null, "pages_empty", "A PDF has one page at least: another page can come in its place with `{ pages: [{ blank: true }] }`"));
-  if (refused.length > 0 || (whole === null && gone.size === 0)) return { list: null, refused };
+  if (whole === null && gone.size === 0) return { list: null, refused };
   const items = whole?.items ?? all.filter((n) => !gone.has(n)).map((own): Item => ({ k: 0, own, turn: 0 }));
   const left = new Set(items.flatMap((i) => ("own" in i ? [i.own] : [])));
   if (whole !== null) for (const n of all) if (!left.has(n) && !gone.has(n)) gone.set(n, whole.k);
@@ -158,6 +160,7 @@ export function pageNotes({ files, tags }: PagesFacts): Note[] {
         : [note("script_unsure", `A script ${f.unread.fields.length > 0 ? `of ${listed(f.unread.fields)}` : `on page ${f.unread.pages.join(", ")} of ${whose}`} may still name fields by the names they had before.`)]),
       ...(f.signatures.length === 0 ? [] : [note("signature_left_out", `The signature${f.signatures.length === 1 ? "" : "s"} in ${listed(f.signatures.map((s) => s.field))} did not come with the pages: a signature holds for its own file alone.`)]),
       ...(f.droppedBookmarks.length === 0 ? [] : [note("headings_out", `The outline has no ${listed(f.droppedBookmarks)} now, whose page is out.`)]),
+      ...(f.listedAgain.length === 0 ? [] : [note("listed_once", `Page ${f.listedAgain.join(", ")} of ${whose} stood in it more than once, and does so no more.`)]),
       ...(f.droppedLinks === 0 ? [] : [note("links_out", `${f.droppedLinks} link${f.droppedLinks === 1 ? "" : "s"} of ${whose} led to a page that is not here, and ${f.droppedLinks === 1 ? "is" : "are"} out.`)]),
       ...(f.labels === null ? [] : [note("page_labels_out", `Viewers called the pages of ${whose} "${f.labels.first}" to "${f.labels.last}", and number them from 1 now.`)]),
       ...(f.scripts || f.attachments > 0 ? [note("left_in_other_file", `The other PDF's own ${[...(f.scripts ? ["scripts"] : []), ...(f.attachments > 0 ? ["attached files"] : [])].join(" and ")} did not come with its pages.`)] : []),

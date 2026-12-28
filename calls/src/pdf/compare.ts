@@ -41,6 +41,9 @@ function over(a: Box, b: Box): number {
 /** What a printed line says. Whether it is a heading is told from how large the rest of its page is, and is no difference that anybody sees. */
 const words = (l: PdfWords): string => l.text.replace(/^# /u, "");
 
+/** Words without what parts them as lines, rows or cells. */
+const bare = (text: string): string => text.replace(/ [|\u00b7] |\s+/gu, "");
+
 /** The words of one page in two states: a line is the one that says the same, or else the one that stood in its place. */
 function wordsOf(was: readonly PdfWords[], now: readonly PdfWords[]): Pair[] {
   const pairs = byKey(was, now, words);
@@ -51,13 +54,34 @@ function wordsOf(was: readonly PdfWords[], now: readonly PdfWords[]): Pair[] {
     const at = gone.findIndex((g) => over(g.box, n.box) >= 0.5);
     if (at >= 0) instead.set(n, ...(gone.splice(at, 1) as [PdfWords]));
   }
-  const left = new Set<PdfLine>(gone);
-  return pairs.flatMap(([w, n]): Pair[] => (n === null ? (w !== null && left.has(w) ? [[w, null]] : []) : [[w ?? instead.get(n) ?? null, n]]));
+  // Lines that say together what others said together in their place are the same words, read as other lines.
+  const fresh = pairs.flatMap(([w, n]) => (w === null && n?.part === "words" && !instead.has(n) ? [n] : []));
+  const told = new Set<PdfLine>();
+  const regrouped = (ones: readonly PdfWords[], others: readonly PdfWords[]): void => {
+    for (const one of ones) {
+      const parts = others.filter((o) => !told.has(o) && over(one.box, o.box) >= 0.5);
+      if (parts.length > 0 && bare(parts.map(words).join("")) === bare(words(one))) for (const l of [one, ...parts]) told.add(l);
+    }
+  };
+  regrouped(gone, fresh);
+  regrouped(fresh, gone);
+  const split = [...instead].flatMap(([n, w]): PdfWords[] => {
+    // A line that took the place of another may be a part of it, the rest standing beside it.
+    const parts = [n as PdfWords, ...fresh.filter((f) => !told.has(f) && over(f.box, w.box) >= 0.5)].sort((x, y) => x.box[1] - y.box[1] || x.box[0] - y.box[0]);
+    if (parts.length > 1 && bare(parts.map(words).join("")) === bare(words(w))) for (const l of parts) told.add(l);
+    return told.has(n) ? [w] : [];
+  });
+  const left = new Set<PdfLine>(gone.filter((g) => !told.has(g)));
+  const silent = new Set<PdfLine>(split);
+  return pairs.flatMap(([w, n]): Pair[] => {
+    if (n === null) return w !== null && left.has(w) && !silent.has(w) ? [[w, null]] : [];
+    return told.has(n) ? [] : [[w ?? instead.get(n) ?? null, n]];
+  });
 }
 
 /**
- * The marks of two states: a mark is the one of its object and its name, else of its name, else of its object; and in a
- * file that a program wrote anew, with other numbers and without names, the one that says the same in the same place.
+ * The marks of two states. A mark is the one of its name; one without a name is the one that says the same in the same
+ * place, as a program that writes a file anew gives it another number, and else the one of its number.
  */
 function marksOf(was: readonly PdfMark[], now: readonly PdfMark[], pages: PagesPaired): Pair[] {
   const left = new Set(was);
@@ -70,10 +94,12 @@ function marksOf(was: readonly PdfMark[], now: readonly PdfMark[], pages: PagesP
       left.delete(w);
     }
   };
-  take((w, n) => w.line === n.line && w.id === n.id && w.kind === n.kind);
+  const alike = (w: PdfMark, n: PdfMark): boolean => w.kind === n.kind && w.words === n.words && pages.was[n.page - 1] === w.page - 1 && samePlace(w.box, n.box, 1);
+  const nameless = (w: PdfMark, n: PdfMark): boolean => w.id === null || n.id === null;
+  take((w, n) => w.line === n.line && w.id === n.id && (w.id !== null || alike(w, n)));
   take((w, n) => w.id !== null && w.id === n.id);
-  take((w, n) => w.line === n.line && w.kind === n.kind && (w.id === null || n.id === null));
-  take((w, n) => (w.id === null || n.id === null) && w.kind === n.kind && w.words === n.words && pages.was[n.page - 1] === w.page - 1 && samePlace(w.box, n.box, 1));
+  take((w, n) => nameless(w, n) && alike(w, n));
+  take((w, n) => nameless(w, n) && w.line === n.line && w.kind === n.kind);
   return [...now.map((n): Pair => [found.get(n) ?? null, n]), ...[...left].map((w): Pair => [w, null])];
 }
 
@@ -126,7 +152,7 @@ const looks = (l: PdfLine): unknown => {
     case "running":
       return ((r: PdfRunning) => [r.size, r.numbered])(l);
     case "fields":
-      return [l.kind, l.choices, l.required, l.most, l.multiline];
+      return [l.kind, l.choices.map((c) => c.value), l.required, l.most, l.multiline];
     case "words":
       return null;
   }

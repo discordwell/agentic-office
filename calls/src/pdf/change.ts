@@ -172,24 +172,33 @@ async function onPages(none: Made, { ops, beside }: Asked, by: By): Promise<Made
 function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made: Made, { of, joined, running, words, pages }: Asked, edits: Numbered, refused: readonly Refusal[]): PdfChanged {
   const after = made.file === file ? before : linesOf(made.read);
   const paired = pages === null && !words.any ? asTheyWere(given.model.pages.length) : pairPages(facesOf(given.doc, before), facesOf(made.read.doc, after));
+  /** The page of the file given that a page of the new one is, both from 1. */
+  const givenPage = (page: number): number => {
+    const item = pages?.items[page - 1];
+    return item === undefined ? page : "own" in item ? item.own + 1 : 0;
+  };
   const editOf = ([was, now]: Pair): number | undefined => {
+    const out = was !== null && now === null ? pages?.gone.get(was.page - 1) : undefined;
+    if (out !== undefined) return out;
     if (now !== null && (was === null || now.part === "pages")) {
       const item = pages?.items[now.page - 1];
       if (item !== undefined && (now.part === "pages" || !("own" in item))) return item.k;
-      if (now.part === "words") return words.by(now);
+      if (now.part === "words") return words.by(now, givenPage(now.page));
       return now.part === "running" ? running.by(now) : made.laid.get(now.line);
     }
     // A new line may be read as one with the line it stands under.
-    if (was !== null && now?.part === "words" && !of.has(was.line)) return words.by(now);
-    return was === null ? undefined : (of.get(was.line) ?? (now === null ? pages?.gone.get(was.page - 1) : undefined));
+    if (was !== null && now?.part === "words" && !of.has(was.line)) return words.by(now, was.page);
+    return was === null ? undefined : of.get(was.line);
   };
   const changes = changesOf(before, after, paired).map(({ change, pair }): PdfChange => {
     const edit = editOf(pair);
     return { ...change, ...(edit === undefined ? { followed: true as const } : { edit }) };
   });
+  // New lines that stand together may be read as one, and are then one change.
+  const printed = new Set(words.fresh.map((f) => f.k));
   const idle = edits
-    .filter(([k]) => !changes.some((c) => c.edit === (joined.get(k) ?? k)))
-    .map(([k]): Note => ({ code: "nothing_to_change", line: null, said: `Edit ${k} changed nothing: the file has already what it asks for.` }));
+    .filter(([k]) => !printed.has(k) && !changes.some((c) => c.edit === (joined.get(k) ?? k)))
+    .map(([k]): Note => ({ code: "nothing_to_change", line: null, said: `Edit ${k} changed nothing: ${pages === null || pages.gone.size === 0 ? "the file has already what it asks for" : "the file has already what it asks for, or what it is of is out with its page"}.` }));
   const same = changes.length === 0;
   return {
     ok: true,
@@ -207,10 +216,10 @@ function pastEdge(changes: readonly PdfChange[], after: readonly PdfLine[]): Not
   const pages = after.filter((l) => l.part === "pages");
   return changes.flatMap(({ part, kind, edit, line, page, box }): Note[] => {
     const on = pages[page - 1];
-    if (part !== "marks" || kind === "removed" || edit === undefined || box === null || on === undefined) return [];
+    if ((part !== "marks" && part !== "running") || kind === "removed" || edit === undefined || box === null || on === undefined) return [];
     const [x, y, w, h] = box;
     if (x > -2 && y > -2 && x + w < on.width + 2 && y + h < on.height + 2) return [];
-    return [{ code: "past_edge", line, said: `The mark goes past the edge of page ${page}, which is ${Math.round(on.width)} points wide and ${Math.round(on.height)} high, and is cut off there.` }];
+    return [{ code: "past_edge", line, said: `The ${part === "marks" ? "mark" : "line"} goes past the edge of page ${page}, which is ${Math.round(on.width)} points wide and ${Math.round(on.height)} high, and is cut off there.` }];
   });
 }
 

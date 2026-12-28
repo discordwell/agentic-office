@@ -27,7 +27,7 @@ import { Faces } from "./faces.ts";
 import { layLine, type LayRefusal } from "./lay.ts";
 import { editsByLine, printedLines } from "./onlines.ts";
 import { partedFrom, readPage, slanted, spaceOf, unseen, type LineChange, type Move, type Page } from "./page.ts";
-import { entryMade, rowsPutIn } from "./rows.ts";
+import { entryMade, rowsPutIn, rowsTakenOut } from "./rows.ts";
 import { byLook } from "./looks.ts";
 import { Lacking, standIns, standsIn, type StandIn } from "./stand-in.ts";
 import { boxesOf, nowOf, plannedLetters, type PlannedLetter } from "./planned.ts";
@@ -105,7 +105,7 @@ interface Setting {
 }
 
 /** The lines of a block with its edits laid out, or why they are not; a word with a letter in `lacking` in another font. */
-function laidLines(p: Page, b: PrintedBlock, edits: readonly Edit[], s: Setting, lacking: Lacking): LineChange[] | WordsRefusal {
+function laidLines(p: Page, b: PrintedBlock, edits: readonly Edit[], s: Setting, lacking: Lacking, gone: boolean): LineChange[] | WordsRefusal {
   const lines = printedLines(b, p.chars, p.glyphs);
   const byLine = editsByLine(b.text, edits, lines);
   if (byLine === null) return { why: "unread" };
@@ -128,18 +128,19 @@ function laidLines(p: Page, b: PrintedBlock, edits: readonly Edit[], s: Setting,
     });
     if (laid === null) return { why: "unread" };
     if ("why" in laid) return laid;
-    const apart = partedFrom(p, line, laid, space);
+    // A link goes with a line that is taken out.
+    const apart = partedFrom(gone ? { ...p, links: [] } : p, line, laid, space);
     if (apart !== null) return { why: "attached", kind: apart };
     out.push({ line, laid, space, dir: l.dir });
   }
   return out;
 }
 
-/** The words of a block laid out: each less the letters that stay, or whole where a letter of it takes another font. */
-function laidWords(p: Page, b: PrintedBlock, words: readonly Edit[], s: Setting): { readonly lines: LineChange[]; readonly standIns: readonly StandIn[] } | WordsRefusal {
+/** The words of a block laid out, all of which go where `gone`: each less the letters that stay, or whole where a letter of it takes another font. */
+function laidWords(p: Page, b: PrintedBlock, words: readonly Edit[], s: Setting, gone: boolean): { readonly lines: LineChange[]; readonly standIns: readonly StandIn[] } | WordsRefusal {
   const lacking = new Lacking();
   for (;;) {
-    const lines = laidLines(p, b, words.map((e) => lacking.whole(e, (x) => trimmed(b.text, x))), s, lacking);
+    const lines = laidLines(p, b, words.map((e) => lacking.whole(e, (x) => trimmed(b.text, x))), s, lacking, gone);
     if (!("why" in lines)) return { lines, standIns: lines.flatMap((l) => standIns(l, (text) => [...new Set([...text])].filter((ch) => lacking.in(ch)))) };
     if (lines.why !== "letters" || !lacking.learn(lines.missing)) return lines;
   }
@@ -165,11 +166,12 @@ function answerLine(p: Page, asked: AskedLine, s: Setting, edits: Edits, all: Li
   const typed = wordsOfLine(b.view, asked.now);
   const entry = entryMade(p, b, asked, typed);
   if (entry !== null) return { asked, done: [], was: b.text, now: b.text, standIns: [], rows: [entry] };
-  const more = rowsPutIn(b, asked, typed);
+  const gone = typed.trim() === "";
+  const more = gone ? null : rowsPutIn(b, asked, typed);
   const now = more?.own ?? typed;
-  const words = wordEdits(b.text, now, b.parted);
+  const words = gone ? [{ from: 0, to: b.text.length, text: "" }] : (rowsTakenOut(b, typed) ?? wordEdits(b.text, now, b.parted));
   if (words === null) return { asked, refused: { why: "cells" } };
-  const laid = laidWords(p, b, words, s);
+  const laid = laidWords(p, b, words, s, gone);
   if ("why" in laid) return { asked, refused: laid };
   const { lines } = laid;
   for (const l of lines) addLine(p, l, edits);
@@ -226,6 +228,8 @@ export interface Asked {
   readonly running?: readonly RunPage[];
   /** Nothing the pages print is to be moved for a new line. */
   readonly still?: boolean;
+  /** The lines are those of the page as it prints them, with the words beside the fields of its form among them. */
+  readonly plain?: boolean;
 }
 
 /** The asked lines of a file's pages changed or put in; `engine` reads the file as it is. */
@@ -245,7 +249,7 @@ export async function changeWords(
   const going = new Going(doc, model, nodes, news);
   const pageOf = onceRead(async (at) => {
     const node = nodes[at];
-    const p = node === undefined ? null : await readPage(doc, model, engine, node, at);
+    const p = node === undefined ? null : await readPage(doc, model, engine, node, at, asks.plain === true);
     if (p !== null) faces.learn(p.chars, p.glyphs);
     return p;
   });
@@ -275,7 +279,8 @@ export async function changeWords(
     const put = fresh.map((l) => printer.print(l));
     const shows = changedShows(edits);
     const now = printer.page;
-    const annots = going.annotsOf(now, printer.printed, numbersIn(own.flatMap((a) => ("done" in a ? [a.now] : []))));
+    const out = own.flatMap((a) => ("done" in a && a.now.trim() === "" ? (p.blocks[a.asked.block]?.cells.flat() ?? []) : [])).flatMap((l) => p.page.lines[l]?.rect ?? []);
+    const annots = going.annotsOf(now, printer.printed, numbersIn(own.flatMap((a) => ("done" in a ? [a.now] : []))), out);
     printed.push(...put.map((a) => ("refused" in a ? a : { ...(printer.printed.find((d) => d.line === a.line) ?? a), goes: going.with.get(a.line) ?? null })));
     const drawn = [...printer.drawn(tags?.marksOf(now, index, printer.printed, going.links) ?? new Map()), ...runs.drawn];
     const [marked, mended] = [annots !== null, printer.printed.some((d) => going.with.get(d.line)?.bookmark === true)];

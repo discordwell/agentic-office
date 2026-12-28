@@ -1,10 +1,10 @@
 // The edits of a call that are of printed words: a line worded otherwise or taken out, and new lines under one; and what
 // the core answers to them, each with the edit it is of.
-import { CONTROL_PDF_VIEW } from "@agentic-office/contracts";
 import { fileLine } from "@agentic-office/contracts/pdf-view";
 import { packageFaces } from "@agentic-office/runtime/faces";
 import { SideStore } from "@agentic-office/runtime/ao";
 import { newLineOf } from "@agentic-office/service/ao/pdf";
+import { drawnLetters } from "@agentic-office/service/core/pdf/fill";
 import { forbiddenFor } from "@agentic-office/service/core/pdf/fill";
 import type { NewAnswer, NewLine } from "@agentic-office/service/core/pdf/print";
 import { pageView } from "@agentic-office/service/core/pdf/projection";
@@ -12,7 +12,7 @@ import type { AskedAnswer, AskedLine } from "@agentic-office/service/core/pdf/wo
 import { changePdfWords } from "@agentic-office/service/session/pdf";
 import type { VersionId } from "@agentic-office/types";
 import type { Note, Refusal } from "../types.ts";
-import { printedOn } from "./lines.ts";
+import { PLAIN, printedOn } from "./lines.ts";
 import { readOf, type Read } from "./open.ts";
 import { namesOf, newLineSaid, refusalOf, refuse, wordsSaid } from "./said.ts";
 import { ENTROPY, type By } from "./session.ts";
@@ -30,15 +30,15 @@ export class Words {
     this.read = read;
   }
 
-  /** The edit whose new line a printed line of the changed file holds. */
-  by(line: PdfWords): number | undefined {
-    return this.fresh.find(({ asked }) => asked.page === line.page && plain(line.text).includes(plain(asked.text)))?.k;
+  /** The edit whose new line a printed line of the changed file holds; `page`: the one it stands on as the file was given. */
+  by(line: PdfWords, page: number): number | undefined {
+    return this.fresh.find(({ asked }) => asked.page === page && plain(line.text).includes(plain(asked.text)))?.k;
   }
 
   /** The place of a printed line among those of its page, and the line as the core writes it; null for one it does not take as it is read. */
   private at(line: PdfWords): { readonly block: number; readonly was: string } | null {
     const block = printedOn(this.read, line.page - 1).find((p) => p.line.line === line.line)?.block;
-    const view = pageView(this.read.model, line.page - 1, CONTROL_PDF_VIEW, true).blocks;
+    const view = pageView(this.read.model, line.page - 1, PLAIN, true).blocks;
     const at = view.findIndex((b) => b.anchor === block);
     const was = view[at] === undefined ? "" : fileLine(view[at]);
     return was === "" ? null : { block: at, was };
@@ -53,10 +53,11 @@ export class Words {
   text(k: number, line: PdfWords, given: string): Refusal | null {
     const barred = this.barred(k);
     if (barred !== null) return barred;
-    const now = given.replace(/\s*[\r\n]+\s*/gu, " ").trim();
+    const now = drawnLetters(given.replace(/\s*[\r\n]+\s*/gu, " ")).trim();
     if (this.of.has(line.line)) return refuse(k, "edits_overlap", `Edit ${this.of.get(line.line)} of the call is of the same line`);
     this.of.set(line.line, k);
     if (now === line.text) return null;
+    if (now.replace(/\s+/gu, "") === line.text.replace(/\s+/gu, "")) return refuse(k, "line_unread", "Only the blanks between the words are other ones, and those are as wide as the page sets its lines");
     const at = this.at(line);
     if (at === null || at.was !== line.text) return refuse(k, "line_fixed", "The line has letters that the file gives no meaning, or that run to the left, and is not written: `{ page, at, text }` puts words on the page");
     if (now.startsWith("# ") !== line.text.startsWith("# ") && now !== "") return refuse(k, "line_unread", "A printed line stays a heading, with `# ` before it, or stays none: remove it, and put the new one `after` another");
@@ -75,7 +76,7 @@ export class Words {
     const under = at?.block ?? null;
     let after = this.fresh.findLast((f) => f.asked.page === line.page && f.asked.under === under)?.asked ?? null;
     for (const said of text.split(/\r\n?|\n/u).filter((l) => l.trim() !== "")) {
-      const read = newLineOf(said);
+      const read = newLineOf(drawnLetters(said));
       if ("unread" in read) return refuse(k, "text_unread", `"${said.slice(0, 60)}" cannot be read as a line: what stands in braces before its words is its place and look, as \`{40% down, 14 pt, bold}\``);
       const asked: NewLine = { page: line.page, under, after, row: null, ...read };
       this.fresh.push({ k, asked });
@@ -101,7 +102,7 @@ export async function wordsWritten(read: Read, { changed, fresh }: Words, by: By
   const none = { file: read.doc.bytes, read, notes: [] };
   const r = await changePdfWords(
     { bytes: read.doc.bytes, version: "call" as VersionId },
-    { changed: changed.map((c) => c.asked), fresh: fresh.map((f) => f.asked) },
+    { changed: changed.map((c) => c.asked), fresh: fresh.map((f) => f.asked), plain: true },
     {
       engine: read.engine,
       second: null,
@@ -124,7 +125,7 @@ export async function wordsWritten(read: Read, { changed, fresh }: Words, by: By
     return own?.k ?? changed.find((c) => c.asked.page === a.line.page && c.asked.block === a.line.under)?.k ?? 0;
   };
   const refused = [
-    ...r.answers.flatMap((a) => ("refused" in a ? [refuse(kOf(a), ...wordsSaid(a.refused))] : [])),
+    ...r.answers.flatMap((a) => ("refused" in a ? [refuse(kOf(a), ...wordsSaid(a.refused, a.asked.now === ""))] : [])),
     ...r.printed.flatMap((a) => ("refused" in a ? [refuse(kOfNew(a), ...newLineSaid(a.refused))] : [])),
   ];
   if (refused.length > 0) return { ...none, refused };

@@ -166,6 +166,32 @@ class Fields {
 
 const NOT_SERVED = "This edit of a PDF is not served yet";
 
+/** What an edit is told by, and what else it may say. The first that an edit has is what it is. */
+const FORMS: readonly (readonly [name: string, beside: readonly string[]])[] = [
+  ["field", ["value"]],
+  ["running", ["pages", "at", "numbered", "size"]],
+  ["pages", []],
+  ["blackOut", ["page"]],
+  ["back", ["from"]],
+  ["answer", ["words"]],
+  ["mark", ["page", "at", "on", "nth", "words", "width", "colour"]],
+  ["tick", ["page", "at", "size", "colour"]],
+  ["picture", ["page", "at", "width"]],
+  ["after", ["text"]],
+  ["remove", []],
+  ["line", ["text", "page", "box", "words", "colour"]],
+  ["text", ["page", "at", "size", "width", "colour"]],
+];
+
+/** Why an edit is none that a PDF takes: half of one, or two in one. */
+function unformed(k: number, e: Raw): Refusal | null {
+  const form = FORMS.find(([name]) => name in e);
+  if (form === undefined) return refuse(k, "edit_unread", "The edit is none that a PDF takes: `{ field, value }`, `{ line, text }`, `{ after, text }`, `{ remove }`, `{ page, at, text }`, `{ pages }` and others");
+  const [name, beside] = form;
+  const more = Object.keys(e).find((key) => key !== name && e[key] !== undefined && !beside.includes(key));
+  return more === undefined ? null : refuse(k, "edit_unread", `An edit with \`${name}\` has no \`${more.slice(0, 40)}\`${beside.length === 0 ? "" : `: beside it stand ${beside.map((b) => `\`${b}\``).join(", ")}`}`);
+}
+
 /** Each edit read, on a file whose lines are `lines`. */
 export function askedOf(edits: readonly (readonly [number, unknown])[], read: Read, lines: readonly PdfLine[], { from, counts }: Beside): Asked {
   const [fields, marks, running, words] = [new Fields(read, lines), new Marks(read, from), new Running(read), new Words(read)];
@@ -175,14 +201,17 @@ export function askedOf(edits: readonly (readonly [number, unknown])[], read: Re
   const refused: Refusal[] = [...unlisted];
   const one = (k: number, e: unknown): Refusal | null => {
     if (!isRaw(e)) return refuse(k, "edit_unread", "An edit is an object, as `{ field, value }`");
+    const no = unformed(k, e);
+    if (no !== null) return no;
     if (ofPages(e)) return barred === null ? null : refusalOf(k, barred, namesOf([]));
-    if (has(e, "running")) return running.put(k, e);
+    if ("running" in e) return running.put(k, e);
     if (has(e, "field")) {
       const line = fields.named(k, e);
       return "part" in line ? fields.set(k, line, e["value"]) : line;
     }
     if (has(e, "back") || has(e, "answer") || has(e, "mark") || (has(e, "page") && has(e, "at"))) return marks.take(k, e);
-    if (!has(e, "line") && !has(e, "remove") && !has(e, "after")) return refuse(k, has(e, "blackOut") ? "not_served" : "edit_unread", has(e, "blackOut") ? NOT_SERVED : "The edit is none that a PDF takes: `{ field, value }`, `{ line, text }`, `{ after, text }`, `{ remove }`, `{ page, at, text }`, `{ pages }` and others");
+    if (has(e, "blackOut")) return refuse(k, "not_served", NOT_SERVED);
+    if (!has(e, "line") && !has(e, "remove") && !has(e, "after")) return refuse(k, "edit_unread", "Words, a tick and a picture are put at a `page` and a place on it, `at`");
     const name = lineIn(e["line"] ?? e["remove"] ?? e["after"]);
     const line = byLine.get(name);
     if (line === undefined) return refuse(k, "line_not_found", `The file has no line "${name}". The names are those that \`read\` gives of these same bytes`);
