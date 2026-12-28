@@ -1,6 +1,7 @@
 // A change's id, the same for every format and whoever tells the change: worked out from what the change says, its part
 // and the two texts, in whichever order the files were given, and from which one it is among those that say the same.
 import { digest } from "@agentic-office/crypto/keyless";
+import type { Note } from "./types.ts";
 
 interface Says {
   readonly part: string | null;
@@ -26,3 +27,7 @@ export function withIds<C extends Says>(changes: readonly C[]): (C & { readonly 
     return { ...c, id: n === 1 ? id : `${id}-${String(n)}` };
   });
 }
+
+/** Of the ids that a join is asked for alone, those that name no change: they do nothing, and the others are done. */
+export const unknownIds = (ids: readonly string[]): Note[] =>
+  ids.map((id) => ({ code: "change_unknown", line: null, said: `The two files \`base\` and \`theirs\` have no change ${id} between them.` }));

@@ -2,7 +2,7 @@
 // changes, tables and paper, and `places` says where each stands there.
 import { DEFAULT_LIMITS, openPackage, packageParts } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
-import { cut, type Cut, type WordLine } from "../index.ts";
+import { cut, forget, type Cut, type WordLine } from "../index.ts";
 import { linesOf, named, reading, texts } from "../testing/calls.ts";
 import { commented, control, field, HEADING, ITEM, link, noteMark, para, partOf, replaced, run, table, tracked, word } from "../testing/word.ts";
 
@@ -208,4 +208,38 @@ test("a name that is no line's is refused by its place in the list, and so is an
   const line = await named(rules, "swept");
   expect(await cut(rules, [line, "zzzzzz"])).toMatchObject({ ok: false, refused: [{ edit: 1, code: "line_unknown" }] });
   expect(await cut(rules, [])).toMatchObject({ ok: false, refused: [{ edit: null, code: "lines_missing" }] });
+});
+
+test("a cut of a file that nobody has opened is the cut of the file opened, whatever numbers, notes, marks and fields stand before its lines", async () => {
+  const mark = (type: string): string => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const ends = '<w:sectPr><w:pgSz w:w="8000" w:h="9000"/></w:sectPr>';
+  const file = word(
+    para(run("Loft rules") + noteMark(1), { props: HEADING }) +
+      para(`${mark("begin")}<w:r><w:instrText> TOC </w:instrText></w:r>${mark("separate")}${run("Dues 1")}`) +
+      para(run("Keys 2")) +
+      para(run("Gates 3") + mark("end")) +
+      ["Dues are paid.", "The club keeps a list."].map((t) => para(run(t), { props: ITEM })).join("") +
+      para(tracked("del", 41, "Oars are lent."), { props: `${ITEM}<w:rPr><w:del w:id="42" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"/></w:rPr>` }) +
+      para(`<w:commentRangeStart w:id="1"/>${run("Guests sign.")}`, { props: ITEM }) +
+      Array.from({ length: 30 }, (_, k) => para(run(`Berth ${k}.`), k % 3 === 0 ? { props: ITEM } : {})).join("") +
+      para(run("Keys go back.") + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>', { props: ITEM }) +
+      para(run("The end of a part."), { props: ends }) +
+      table([["Berth", "Length"], ["Tern", "9 m"]]) +
+      para(run("The gate is shut.") + noteMark(2), { props: ITEM, id: "1A2B3C4D" }) +
+      para(run("The beam is tarred.")),
+    { comments: { 1: "On all of it." }, footnotes: { 1: "Since May.", 2: "At dusk." }, header: para(run("Heron Rowers")) },
+  );
+  const count = partOf(file).match(/<w:p[ >]/gu)?.length ?? 0;
+  const asked = [...Array.from({ length: count }, (_, at) => [{ at }]), [{ at: 4 }, { at: 20 }, { at: count - 2 }], [{ para: "1A2B3C4D" }]];
+  const cuts = async (open: boolean): Promise<unknown[]> => {
+    const out: unknown[] = [];
+    for (const lines of asked) {
+      forget();
+      if (open) await linesOf(file);
+      const r = await cut(file, lines);
+      out.push(r.ok ? { places: r.places, notes: r.notes, file: Buffer.from(r.file).toString("base64") } : r);
+    }
+    return out;
+  };
+  expect(await cuts(false)).toEqual(await cuts(true));
 });

@@ -100,8 +100,9 @@ test("one change is taken back later, with everything done since staying", async
   const words = await joined({ base: after, theirs: BASE, now }, { only: [id("words")] });
   expect(await texts(words.file)).toContain("Two keys are kept in the Berth office.");
   expect([await values(words.file), part(await reading(words.file), "marks").length]).toEqual([["Heron", "Karl Wren", "Keys at the office"], 1]);
-  const mark = await joined({ base: after, theirs: BASE, now }, { only: [id("marks")] });
+  const mark = await joined({ base: after, theirs: BASE, now }, { only: [id("marks"), "none"] });
   expect([await values(mark.file), part(await reading(mark.file), "marks").length]).toEqual([["Heron", "Karl Wren", "Keys at the office"], 0]);
+  expect(mark.notes).toMatchObject([{ code: "change_unknown", said: expect.stringContaining("none") }]);
 });
 
 test("where one side did nothing, the file of the other is given back as it is", async () => {

@@ -106,12 +106,24 @@ export interface ChangeBase {
 /** Left, top, width and height in points, from the top left corner of the slide or page. */
 export type Box = readonly [x: number, y: number, width: number, height: number];
 
+/** A line that both files have, and its names in the older and in the newer one. */
+export interface Renamed {
+  readonly from: string;
+  readonly to: string;
+}
+
 export interface ChangedBase {
   readonly ok: true;
   readonly format: Format;
   /** The file with the changes; the bytes given where nothing changed. */
   readonly file: Uint8Array;
   readonly changes: readonly ChangeBase[];
+  /**
+   * The lines that `file` calls otherwise than the file given, changed or not: whoever has read a line goes on with it by
+   * its name in `to`. All at once: a name can have gone from one line to another. A format whose lines have kept
+   * their names can leave it out.
+   */
+  readonly renamed?: readonly Renamed[];
   readonly notes: readonly Note[];
   readonly refused: readonly Refusal[];
 }
@@ -121,6 +133,8 @@ export interface ComparedBase {
   readonly ok: true;
   readonly format: Format;
   readonly changes: readonly ChangeBase[];
+  /** The lines that the newer file calls otherwise than the older one, as `change` tells them. */
+  readonly renamed?: readonly Renamed[];
   /** "written_anew": what the program that wrote the whole newer file did to nearly every line, which no person did. */
   readonly notes: readonly Note[];
 }
@@ -138,14 +152,21 @@ export interface Versions {
 export interface JoinOptions {
   /** Whose name the tracked changes carry. What `theirs` holds tracked comes over under its own authors. */
   readonly author: string;
-  /** Whether what `theirs` changed directly is tracked. Left out, it is where `now` tracks changes. */
+  /**
+   * Whether what `theirs` changed directly is tracked. Left out, it is where `now` tracks changes. What Word keeps no
+   * tracked change of, as a style or a comment, comes over all the same, and a note, `not_tracked`, names it.
+   */
   readonly tracked?: boolean;
   /**
    * Whose words stand where `theirs` and `now` both changed the same ones; `now`'s where it is left out. Words that one
    * side wrote in a line that the other took out stand in any case.
    */
   readonly prefer?: "now" | "theirs";
-  /** Only these changes, by the ids that `change` or `compare` gave them, whichever of the two was called the older. */
+  /**
+   * Only these changes, by the ids that `change` or `compare` gave them, whichever of the two was called the older. A
+   * footnote comes or goes with its mark. One that cannot be alone, as a row of a table that came whole, does nothing,
+   * and a note, `not_alone`, says which others to name with it.
+   */
   readonly only?: readonly string[];
   /** The date the tracked changes carry; now where it is left out. */
   readonly date?: Date;
@@ -173,8 +194,13 @@ export interface JoinedBase {
   readonly file: Uint8Array;
   /** What came over: `compare(now, file)`. */
   readonly changes: readonly ChangeBase[];
+  /** The lines that `file` calls otherwise than `now`, as `change` tells them. */
+  readonly renamed?: readonly Renamed[];
   readonly clashes: readonly ClashBase[];
-  /** What a program that shows `theirs` has to change to show `file`: `compare(theirs, file)`. Empty: they read alike. */
+  /**
+   * What a program that shows `theirs` has to change to show `file`: `compare(theirs, file)`, less what the program that
+   * wrote `theirs` did all through it, which the note `written_anew` names. Empty: they read alike.
+   */
   readonly differs: readonly ChangeBase[];
   readonly notes: readonly Note[];
 }
@@ -511,6 +537,7 @@ export interface Refused {
 export interface WordChanged extends ChangedBase {
   readonly format: "word";
   readonly changes: readonly WordChange[];
+  readonly renamed: readonly Renamed[];
 }
 
 /** Where a stretch of paragraphs of a cut stands in the file it was cut from: those of one line, or of one row or table. */
@@ -521,7 +548,10 @@ export interface Place {
   readonly at: number;
   /** The number of its first paragraph in the cut. */
   readonly cutAt: number;
-  /** How many paragraphs it has, in both. */
+  /**
+   * How many paragraphs it has, in both. 0 in the answer of a `join`: lines that were taken out stood there, and lines
+   * that come back between the same two of the cut go there.
+   */
   readonly count: number;
 }
 
@@ -586,6 +616,7 @@ export interface Cut extends CutFile {
 export interface WordCompared extends ComparedBase {
   readonly format: "word";
   readonly changes: readonly WordChange[];
+  readonly renamed: readonly Renamed[];
 }
 
 export interface WordClash extends ClashBase {
@@ -596,6 +627,7 @@ export interface WordClash extends ClashBase {
 export interface WordJoined extends JoinedBase {
   readonly format: "word";
   readonly changes: readonly WordChange[];
+  readonly renamed: readonly Renamed[];
   readonly clashes: readonly WordClash[];
   readonly differs: readonly WordChange[];
   /**

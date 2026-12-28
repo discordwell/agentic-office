@@ -10,7 +10,7 @@ import { namedXml } from "../join/parts.ts";
 import { first, placed, Source, type Item } from "../join/source.ts";
 import { asDocument } from "../join/stays.ts";
 import { packagePart, partKey, relationshipsOf, savePackage, type Relationship } from "../opc/index.ts";
-import { viewOf, type StoryView } from "../projection/index.ts";
+import { viewOf, type CountedItem, type StoryView } from "../projection/index.ts";
 import { PPR_ORDER } from "../revisions/write/para.ts";
 import { styleParaProps, type StyleSheet } from "../styles/index.ts";
 import { attr, child, children, namedPart, relTypeIs, wVal, type Named, type Story } from "../wml/index.ts";
@@ -55,7 +55,8 @@ const TITLES = /[:}](?:HeadingPairs|TitlesOfParts)$/u;
 const NOTES = { fn: "w:footnoteReference", en: "w:endnoteReference" } as const;
 const isNotes = (scope: StoryScope): scope is "fn" | "en" => scope === "fn" || scope === "en";
 
-export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutcome {
+/** `counts`: what the paragraphs of the body count in their lists, by their element, where `doc` has not all of them. */
+export function cutDocument(doc: OpenDocument, asked: readonly Asked[], counts?: ReadonlyMap<number, CountedItem>): CutOutcome {
   const view = viewOf(doc);
   const { wdoc } = view;
   const stories = new Map(wdoc.stories.map((s) => [s.scope, s] as const));
@@ -71,7 +72,7 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
   const places: CutPlace[] = [];
   const lists = new CutLists(wdoc.numbering, wdoc.sheet);
   const listed = (story: Story, elements: readonly number[]): XmlSplice[] => {
-    const items = itemsIn(blocksOf(story.scope), story.named, elements);
+    const items = itemsIn((story === body ? counts : undefined) ?? blocksOf(story.scope)?.counted, story.named, elements);
     const moved = lists.story(items);
     return items.flatMap((x) => (moved.has(x.el) ? inList(story.named, x, moved.get(x.el) ?? 0, wdoc.sheet) : []));
   };
@@ -253,9 +254,9 @@ function relationsIn(n: Named): ReadonlySet<string> {
 }
 
 /** The paragraphs of a story that lists number, among those of `elements`. */
-function itemsIn(view: StoryView | undefined, n: Named, elements: readonly number[]): CutItem[] {
+function itemsIn(counted: ReadonlyMap<number, CountedItem> | undefined, n: Named, elements: readonly number[]): CutItem[] {
   let k = 0;
-  return [...(view?.counted ?? [])].flatMap(([el, item]) => {
+  return [...(counted ?? [])].flatMap(([el, item]) => {
     while (k < elements.length && (n.t.pair[elements[k] ?? 0] ?? 0) < el) k++;
     return (elements[k] ?? Number.POSITIVE_INFINITY) > el ? [] : [{ el, ...item }];
   });

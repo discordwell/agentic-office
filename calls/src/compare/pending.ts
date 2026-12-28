@@ -19,7 +19,7 @@ function revsIn(layout: Layout): Rev[] {
   return [...storiesOf(layout.doc).values()].filter(holdsRevisions).flatMap((n) =>
     n.name.flatMap((name, i) => {
       const id = idAt(n, i);
-      return id === "" ? [] : [{ id, kind: name, author: attr(n, i, "w", "author") ?? "", who: [name, attr(n, i, "w", "author"), attr(n, i, "w", "date")].join("\u0000"), words: textIn(n, i) }];
+      return id === "" ? [] : [{ id, kind: name, author: attr(n, i, "w", "author") ?? "", who: [name, attr(n, i, "w", "author"), attr(n, i, "w", "date")].join("\u0000"), words: textIn(n, name === "w:rPrChange" ? (n.t.parent[n.t.parent[i] ?? i] ?? i) : i) }];
     }),
   );
 }

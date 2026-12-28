@@ -21,7 +21,7 @@ import { writeFirst, writeObjects } from "./objects/write.ts";
 import { faultSaid, problemSaid } from "./said.ts";
 import { linesOf, openSession, type Session, type Writing } from "./session.ts";
 import { thingsIn, thingsWritten, type Thing } from "./things.ts";
-import type { ChangeOptions, Edit, Note, Refusal, Refused, WordChanged } from "./types.ts";
+import type { ChangeOptions, Edit, Note, Refusal, Refused, Renamed, WordChange, WordChanged } from "./types.ts";
 import { untrackedNotes } from "./untracked.ts";
 
 const CALL = "change" as CallId;
@@ -40,6 +40,8 @@ interface Made {
   readonly moves: (changes: readonly SaidChange[]) => readonly SaidChange[];
   /** The edits of things that changed something, though a change of the line names another. */
   readonly did: ReadonlySet<number>;
+  /** The lines that are one in both files, by their names. */
+  readonly stays: readonly (readonly [string, string])[];
 }
 type Outcome =
   | { readonly ok: true; readonly made: Made }
@@ -81,17 +83,18 @@ export async function changeWord(file: Uint8Array, edits: readonly Edit[], optio
   while (left.length > 0) {
     const outcome = await tried(left);
     if (outcome.ok) {
-      const { file: bytes, changes, notes, moves, did } = outcome.made;
+      const { file: bytes, changes, notes, moves, did, stays } = outcome.made;
       const broken = bytes !== file ? signatureNotes(doc) : [];
       const said = noted(left.filter(([k]) => !did.has(k)), changes, notes);
-      return { ok: true, format: "word", file: bytes, changes: toldChanges(moves(changes)), notes: [...said, ...broken], refused: told() };
+      const all = toldChanges(moves(changes));
+      return { ok: true, format: "word", file: bytes, changes: all, renamed: renamed(stays, all), notes: [...said, ...broken], refused: told() };
     }
     refused.push(...(await blamed(outcome, left, tried)));
     if (allOrNothing) return { ok: false, refused: told() };
     const not = new Set(refused.map((r) => r.edit));
     left = left.filter(([k]) => !not.has(k));
   }
-  return { ok: true, format: "word", file, changes: [], notes: [], refused: told() };
+  return { ok: true, format: "word", file, changes: [], renamed: [], notes: [], refused: told() };
 }
 
 /**
@@ -197,7 +200,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
   const receipts = [...(lines?.receipts ?? []), ...typed.receipts, ...done.receipts];
   const refresh = objects.find((a) => a.k === "refresh");
   if (refresh === undefined && (lines?.report.changes ?? 0) === 0 && typed.receipts.length + done.receipts.length === 0)
-    return { ok: true, made: { file, changes: [], moves: () => [], notes: noted(before.lineOf), did: done.did } };
+    return { ok: true, made: { file, changes: [], moves: () => [], notes: noted(before.lineOf), did: done.did, stays: [] } };
   const map = await s.anchors();
   const now = openedFile(bytes);
   if (!now.ok) return { ok: false, refused: [now.refused] };
@@ -237,11 +240,12 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
     ...objectNotes(objects, typed.by, before, after, lineNow, was, writing.tracked),
     ...(refresh === undefined || contents === null ? contentsLeft(before, after) : refreshNotes(contents, refresh.pages, after)),
   ];
+  const stays = stayed(before, after, lineNow);
   const moves = (some: readonly SaidChange[]): readonly SaidChange[] =>
     ["added", "removed"].every((kind) => some.some((c) => c.kind === kind))
-      ? toldMoves(some, pairsOf(before, after, stayed(before, after, lineNow)))
+      ? toldMoves(some, pairsOf(before, after, stays))
       : some;
-  return { ok: true, made: { file: last, changes, moves, notes, did: new Set([...done.did, ...made]) } };
+  return { ok: true, made: { file: last, changes, moves, notes, did: new Set([...done.did, ...made]), stays } };
 }
 
 /** The lines that the save's own session knows to be one in both files, by their names. */
@@ -252,6 +256,12 @@ const stayed = (before: Layout, after: Layout, lineNow: (a: AnchorId) => Laid | 
     return now === undefined || !there.has(now) || now.kind !== l.kind ? [] : [[l.line, now.line] as const];
   });
 };
+
+/** Those of the lines that stay, and of the ones a change names in both files, that are called otherwise now. */
+function renamed(stays: Made["stays"], changes: readonly WordChange[]): Renamed[] {
+  const to = new Map([...stays, ...changes.flatMap((c) => (c.line === null || c.oldLine === null || c.now === null ? [] : [[c.oldLine, c.line] as const]))]);
+  return [...to].flatMap(([from, now]) => (from === now ? [] : [{ from, to: now }]));
+}
 
 /** Closes the turn, which writes what a save left open; whether the file passed the checks of it. */
 async function closed(s: Session): Promise<boolean> {

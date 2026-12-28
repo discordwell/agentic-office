@@ -1,0 +1,122 @@
+// One version of a part, as a merge asks for it: the markup of its elements, their looks, and what its objects are.
+import type { OpenDocument } from "@agentic-office/contracts";
+import { cellLook, pagesLook, paraLook, plainLook, rowLook, runLooks, tableLook, type Look, type LookIn } from "../compare/look.ts";
+import { partStamp, relationshipsOf, type Relationship } from "../opc/index.ts";
+import { attr, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
+import { elementRange } from "../xml/index.ts";
+import type { Version } from "./paragraph.ts";
+
+/** One version of a part. */
+export class Side {
+  readonly at: LookIn;
+  readonly n: Named;
+  readonly story: Story;
+  readonly #paras = new Map<number, WPara>();
+  readonly #rows = new Map<number, { readonly row: WRow; readonly table: WTable }>();
+  readonly #cells = new Map<number, { readonly cell: WCell; readonly row: WRow; readonly table: WTable }>();
+  readonly #tables = new Map<number, WTable>();
+  /** A note of the file by its kind and w:id, as all three versions call it. */
+  readonly #note: (kind: "fn" | "en", id: string) => string;
+
+  /** A comment of the file by its w:id, as all three versions call it; null for one that the others lack. */
+  readonly #comment: (id: string) => string | null;
+  #bookmarks: Map<string, string> | null = null;
+
+  constructor(doc: OpenDocument, wdoc: WDoc, story: Story, note: (kind: "fn" | "en", id: string) => string, comment: (id: string) => string | null) {
+    this.at = { doc, wdoc, story };
+    this.n = story.named;
+    this.story = story;
+    this.#note = note;
+    this.#comment = comment;
+    const walk = (blocks: readonly WBlock[]): void => {
+      for (const b of blocks)
+        if (b.k === "p") this.#paras.set(b.at, b);
+        else if (b.k === "sdt") walk(b.blocks);
+        else {
+          this.#tables.set(b.at, b);
+          for (const row of b.rows) {
+            this.#rows.set(row.at, { row, table: b });
+            for (const cell of row.cells) {
+              this.#cells.set(cell.at, { cell, row, table: b });
+              walk(cell.blocks);
+            }
+          }
+        }
+    };
+    walk(story.blocks);
+  }
+  source(el: number): string {
+    const { from, to } = elementRange(this.n.t, el);
+    return this.n.t.source.slice(from, to);
+  }
+  version(el: number, group: readonly number[] = [el]): Version {
+    const para = this.#paras.get(el);
+    let looks: Map<number, Look> | null = null;
+    const { doc, story } = this.at;
+    return {
+      n: this.n,
+      el,
+      ...(group.length < 2 ? {} : { group }),
+      part: story.part,
+      look: (run) => (looks ??= new Map(group.flatMap((p) => [...(this.#paras.has(p) ? runLooks(this.at, this.#paras.get(p) as WPara) : [])]))).get(run) ?? NO_LOOK,
+      own: para === undefined ? NO_LOOK : paraLook({ ...this.at }, para).own,
+      plain: (pStyle, rStyle) => plainLook(this.at.wdoc, pStyle, rStyle, para?.cell),
+      shape: shapeOf,
+      mark: ({ kind, id, xml }) => {
+        if (id === null) return null;
+        if (kind === "bookmark") {
+          const name = this.#bookmarkOf(id);
+          return name === undefined ? null : `${/^<[^\s/>]+/u.exec(xml)?.[0] ?? ""} ${name}`;
+        }
+        const comment = kind === "start" || kind === "end" || kind === "ref" ? this.#comment(id) : null;
+        return comment === null ? null : `${kind} ${comment}`;
+      },
+      object: (xml, key) => {
+        const note = /^<w:(foot|end)noteReference\b[^>]*\sw:id="([^"]*)"/u.exec(xml);
+        if (note !== null) return `⟦${this.#note(note[1] === "foot" ? "fn" : "en", note[2] ?? "")}⟧`;
+        if (!key.startsWith("⟦") || !xml.startsWith("<")) return key;
+        // An object is told by what is in it, in the first of the forms the file holds it in: programs name its element otherwise.
+        const first = /<mc:Choice\b[^>]*>(.*?)<\/mc:Choice>/su.exec(xml)?.[1] ?? xml;
+        const words = [...first.matchAll(/<(?:w|m|a):t(?:\s[^>]*)?>([^<]*)</gu)].map((m) => m[1]).join(" ");
+        const ids = [...first.matchAll(/\sr:\w+="([^"]+)"/gu)].map((m) => m[1]);
+        const what = words !== "" && !key.includes("oMath") ? "⟦text⟧" : key;
+        if (ids.length === 0) return `${what}${words}`;
+        const rels = relationshipsOf(doc, story.part);
+        return `${what}${words}${ids.map((id) => leadsWhere(doc, rels.find((r) => r.id === id))).join()}`;
+      },
+    };
+  }
+  /** A bookmark's name by its w:id, which its end has alone. */
+  #bookmarkOf(id: string): string | undefined {
+    this.#bookmarks ??= new Map(this.n.name.flatMap((name, i) => (name === "w:bookmarkStart" ? [[attr(this.n, i, "w", "id") ?? "", attr(this.n, i, "w", "name") ?? ""] as const] : [])));
+    return this.#bookmarks.get(id);
+  }
+  /** What the pictures, links and the like in an element are: a picture that another took the place of keeps its markup. */
+  leads(el: number): string {
+    const xml = this.source(el);
+    if (!/\sr:\w+="/u.test(xml)) return "";
+    const rels = relationshipsOf(this.at.doc, this.story.part);
+    return [...xml.matchAll(/\sr:\w+="([^"]+)"/gu)].map((m) => leadsWhere(this.at.doc, rels.find((r) => r.id === m[1]))).join();
+  }
+  look(el: number): Look {
+    const name = this.n.name[el];
+    const [row, cell, table] = [this.#rows.get(el), this.#cells.get(el), this.#tables.get(el)];
+    if (name === "w:tr" && row !== undefined) return rowLook(row.row);
+    if (name === "w:tc" && cell !== undefined) return cellLook(this.at, cell.cell, cell.row, cell.table);
+    return name === "w:tbl" && table !== undefined ? tableLook(this.at, table) : NO_LOOK;
+  }
+  pages(sect: number): Look {
+    return pagesLook(this.at, sect);
+  }
+}
+const NO_LOOK: Look = new Map();
+const leadsWhere = (doc: OpenDocument, r: Relationship | undefined): string => (r === undefined ? "" : r.part === null ? r.target : (partStamp(doc, r.part) ?? r.part));
+const EMU = 12_700;
+function shapeOf(xml: string, anew: boolean): string {
+  if (!/<(?:w:drawing|w:pict|w:object|mc:AlternateContent)\b/u.test(xml)) return "";
+  const points = (v: string | undefined): string => String(Math.round(Number(v ?? 0) / EMU));
+  const extent = /<wp:extent\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/u.exec(xml);
+  if (anew) return extent === null ? "" : [points(extent[1]), points(extent[2])].join("|");
+  const found = (what: RegExp): string => [...xml.matchAll(what)].map((m) => m[1] ?? "").join();
+  return [points(extent?.[1]), points(extent?.[2]), found(/<wp:docPr\b[^>]*\sdescr="([^"]*)"/gu), found(/<a:srcRect\b([^>]*?)\/?>/gu), found(/<a:xfrm\b[^>]*\srot="(-?\d+)"/gu), [...xml.matchAll(/<wp:posOffset>(-?\d+)</gu)].map((m) => points(m[1])).join(), found(/<(?:pic|wps):spPr\b[^>]*>.*?<\/a:xfrm>(.*?)<\/(?:pic|wps):spPr>/gsu)].join("|");
+}
