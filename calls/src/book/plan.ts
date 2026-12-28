@@ -2,7 +2,7 @@
 // the save's own edits. The edit that each line and each of the save's edits comes from is kept, since a save answers
 // by line.
 import { sheetPath } from "@agentic-office/service/folder/xlsx";
-import { asTyped, linkGoes, lineWords, typedPlain, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { asTyped, linkGoes, lineText, lineWords, typedPlain, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
 import { dateSerial, freeName, nameWhy } from "@agentic-office/service/core/sheet-ops";
 import { isFilled } from "@agentic-office/service/core/regions";
@@ -148,7 +148,7 @@ class Plan {
   read(edit: number, given: BookEdit): void {
     this.#edit = edit;
     const e = given as Loose;
-    if (isText(e["line"]) && isText(e["text"])) this.#line(e["line"], this.#there(e["text"], this.#laidLine(e["line"])?.text));
+    if (isText(e["line"]) && isText(e["text"])) this.#line(e["line"], e["text"]);
     else if (isText(e["after"]) && isText(e["text"])) this.#after(e["after"], this.#there(e["text"]));
     else if (isText(e["into"]) && isText(e["text"])) this.#into(e["into"], (e["part"] ?? "cells") === "cells" ? this.#there(e["text"]) : e["text"], e["part"]);
     else if (isText(e["remove"])) this.#remove(e["remove"]);
@@ -182,8 +182,8 @@ class Plan {
 
   /** A line's text with the words of another country in it as ao writes them; `was`: the line as `read` gave it. */
   #there(text: string, was?: string): string {
-    const { region, year } = this.#reader;
-    if (region === null) return text;
+    const { country, region, year } = this.#reader;
+    if (country === null) return text;
     const there = (words: string, had: string | undefined): string => {
       if (words.trim() === (had ?? "").trim()) return words;
       const own = lineWords(words, region, year);
@@ -322,17 +322,22 @@ class Plan {
     const line = this.#laidLine(name);
     // A cell that stands in its row's line has none of its own: its text is written on one.
     if (line === undefined && name.includes("!")) {
-      const { sheet, area } = this.#cellsOn(name);
+      const { sheet, model, area } = this.#cellsOn(name);
       const cell = cellsSaid(area);
       const words = text.startsWith(`${cell}:`) ? text.slice(cell.length + 1).trim() : text.trim();
-      if (!cell.includes(":") || words.startsWith("=")) return this.#into(sheet, `${cell}: ${words}`, "cells");
+      if (!cell.includes(":") || words.startsWith("=")) {
+        const held = model?.cells.get(area.top, area.left);
+        const was = held === undefined ? undefined : `${cell}: ${lineText(held, this.#model)}`;
+        return this.#into(sheet, this.#there(`${cell}: ${words}`, was), "cells");
+      }
     }
     const own = this.#known(name);
     if (own.line.startsWith("list:"))
       throw new Unread("heading_line", "This line says where the list stands, and is not written: write its rows, or put rows into the list with { rows, into }.");
     // A sheet's number and a cell's address may be left out: the line's name says them.
     const start = own.part === "sheets" ? /^\d+\. /u : own.line === addressOf(own.sheet ?? "", own.key) ? /^\s*[A-Z]+\d+(?::[A-Z]+\d+)?:/iu : null;
-    const words = start === null || start.test(text) ? text : `${own.key}${own.part === "sheets" ? "." : ":"} ${text}`;
+    const whole = start === null || start.test(text) ? text : `${own.key}${own.part === "sheets" ? "." : ":"} ${text}`;
+    const words = own.part === "cells" ? this.#there(whole, own.text) : whole;
     // Protect Workbook leaves a sheet's printing and panes to change, and nothing of what the tabs show.
     const tab = (t: string): string => `${t.replace(/^\d+\. /u, "").split(" · ")[0]}${/ · hidden\b/u.test(t)}`;
     if (own.part === "sheets" && tab(words) !== tab(own.text)) this.#unlocked();
@@ -374,6 +379,10 @@ class Plan {
     if (rows.length === 0) return;
     const blocks = sheet === null ? [] : (this.#now.layout.sheets.get(sheetPath(sheet.name))?.blocks ?? []);
     const [only, second] = blocks;
+    // A list this short is read cell by cell, and has no line of a whole row to write one like.
+    const [list, other] = sheet === null || only !== undefined ? [] : listsOf(this.#model, sheet);
+    if (list !== undefined && other === undefined)
+      throw new Unread("list_unclear", `${title} is read cell by cell, so a row is given to its list by its values: { into: "${title}", rows: [[…]] }.`);
     if (only === undefined || second !== undefined)
       throw new Unread("list_unclear", `${title} holds ${blocks.length === 0 ? "no list" : `${blocks.length} lists`}, so it is not said where the row goes: name the row it goes after, as { after: "${addressOf(title, "5:5")}", text }.`);
     this.#after(addressOf(title, `${only.data.last}:${only.data.last}`), rows.join("\n"));
@@ -409,7 +418,9 @@ class Plan {
           if (c.at.col >= area.left && c.at.col <= area.right && isFilled(c)) this.#set(sheet.name, row, c.at.col, null, from);
   }
 
-  #set(sheet: string, row: number, col: number, value: ValueInput, from: From, under?: number): void {
+  /** `goes`: the row it is put in under, or that its row is one of the list right above. */
+  #set(sheet: string, row: number, col: number, value: ValueInput, from: From, goes?: number | "ofList"): void {
+    const under = goes === "ofList" ? undefined : goes;
     const at = cellSaid(row, col);
     const merge = under === undefined ? this.#mergeOver(sheet, row, col) : undefined;
     // An empty value for a cell that shows nothing of its own asks for nothing.
@@ -421,7 +432,7 @@ class Plan {
     if (had !== undefined && under === undefined) throw new Unread("cell_twice", `Edit ${had} writes ${addressOf(sheet, at)} already: give each cell one edit.`);
     this.#cells.set(key, this.#edit);
     const departure = !(typeof value === "string" && value.startsWith("="));
-    this.beside.push({ kind: "set", sheet, at, value, expect: null, departure, from, ...(under === undefined ? {} : { under: { axis: "rows", after: under } }) });
+    this.beside.push({ kind: "set", sheet, at, value, expect: null, departure, from, ...(goes === undefined ? {} : goes === "ofList" ? { ofList: true } : { under: { axis: "rows", after: goes } }) });
   }
 
   /** The merge that covers a cell but for its first one. */
@@ -521,34 +532,26 @@ class Plan {
     const lists = listsOf(this.#model, at).filter((l) => l.left !== left && (l.header ?? l.first) <= last + 1 && (list.header ?? list.first) <= l.last);
     const besideList = (row: number): boolean => row > last || lists.some((l) => l.first <= row && row <= l.last);
     const filled = (own: boolean, row: number): boolean => at.cells.row(row).some((c) => isFilled(c) && (c.at.col >= left && c.at.col <= right) === own);
-    this.#filterOver(list, values.length);
     // A row put in is one of the whole sheet: it would part a list that goes on beside this one, and take the formulas of
     // one that ends higher. Rows of a list with others in its rows go into the empty ones under its last.
     const beside = at.cells.rowNumbers().some((row) => row >= list.first && row <= last + 1 && filled(false, row) && besideList(row));
-    if (!beside) return this.#insert(list, last, values);
+    // A protected sheet takes no new rows: what its owner left open under the list is written.
+    if (!beside && !at.protected) return this.#insert(list, last, values);
     const next = at.cells.rowNumbers().find((row) => row > last && filled(true, row));
     if (next !== undefined && next - last <= values.length)
       throw new Unread("list_beside", `${addressOf(at.name, list.cells)} has ${next - last - 1} empty rows under it, and a row put in would part the list beside it, which goes on there: write the rows where there is room, as { cells, values }.`);
     const from = this.#fromHere(at.name, `${values.length} rows under row ${last}`);
-    for (const [n, row] of values.entries()) for (const [col, value] of row) this.#set(at.name, last + 1 + n, col, value, from);
+    for (const [n, row] of values.entries()) for (const [col, value] of row) this.#set(at.name, last + 1 + n, col, value, from, "ofList");
     for (let col = left; col <= right; col++) {
       const range = cellsSaid({ top: last + 1, bottom: last + values.length, left: col, right: col });
       const formula = at.cells.get(last, col)?.formula?.stored;
       if (list.headings[col - left]?.formula != null && formula !== undefined)
         for (const [n, row] of values.entries()) {
           const own = row.has(col) ? null : translateFormula(formula, { row: last, col }, { row: last + 1 + n, col });
-          if (own !== null) this.#set(at.name, last + 1 + n, col, `=${shownFormula(own.text)}`, from);
+          if (own !== null) this.#set(at.name, last + 1 + n, col, `=${shownFormula(own.text)}`, from, "ofList");
         }
-      this.beside.push({ kind: "look", sheet: at.name, target: { range, like: cellSaid(last, col) }, from });
+      if (!at.protected) this.beside.push({ kind: "look", sheet: at.name, target: { range, like: cellSaid(last, col) }, from });
     }
-  }
-
-  /** The filter buttons over just this list take its new rows in. */
-  #filterOver({ at, header, last, left, right }: List, count: number): void {
-    const on = at.autoFilter;
-    if (on === null || on.top !== header || on.bottom !== last || on.left !== left || on.right !== right) return;
-    const area = { top: on.top, bottom: on.bottom, left: on.left, right: on.right };
-    this.beside.push({ kind: "rule", sheet: at.name, rule: { kind: "filter", from: [area], to: [{ ...area, bottom: last + count }] }, late: true, from: this.#fromHere(at.name, "filter buttons") });
   }
 
   #rowsAfter(rows: readonly BookRow[], after: string): void {

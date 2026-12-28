@@ -31,7 +31,7 @@ describe("ao new --from an old document", () => {
       "Counted in both files and the same: 82 words, 2 tables, 1 picture, 1 footnote, 1 endnote, 1 comment, 2 words inserted and 4 words deleted as tracked changes.",
     );
     expect(said.exit).toBe(0);
-    expect(said.text).toContain("Not compared: fonts, spacing, page breaks, and page numbers and dates a field works out.");
+    expect(said.text).toContain("Not compared: fonts, spacing, page breaks, which words and rows are hidden, where links lead,");
     expect(existsSync(join(`${made}.ao`, "body.md"))).toBe(true);
     expect(new Uint8Array(readFileSync(source))).toEqual(old(name));
     expect(soffice.sent()).toEqual([old(name)]);

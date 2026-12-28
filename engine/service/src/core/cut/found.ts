@@ -45,6 +45,16 @@ const paragraphsOf = oncePerPart((n): readonly Paragraph[] => {
   });
 });
 
+/** The words of a paragraph of a part, as a LineBeside keeps them. */
+export const wordsAt = (n: Named | undefined, at: number): string | undefined => (n === undefined ? undefined : paragraphsOf(n)[at]?.words);
+
+/** The numbers of the paragraphs that read otherwise in a part with as many of them. */
+export function linesApart(was: Named | undefined, now: Named | undefined): number[] {
+  if (was === undefined || now === undefined || was.t.source === now.t.source) return [];
+  const before = paragraphsOf(was);
+  return paragraphsOf(now).flatMap((p, at) => (p.words === before[at]?.words ? [] : [at]));
+}
+
 /** So many lines with words are kept note of on each side of a stretch of the cut, where it has few stretches, and among so many paragraphs. */
 const LINES = 3;
 const WITHIN = 10;
@@ -170,21 +180,47 @@ function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Kn
   return at;
 }
 
+/** Where a line that is not there any more stood, whose number was `own`: before which paragraph, by the lines found nearest to it; null where none is. */
+function spotOf(own: number, known: readonly Known[], at: ReadonlyMap<Known, number>): number | null {
+  const [prev, next] = [known.findLast((y) => y.at < own && at.has(y)), known.find((y) => y.at > own && at.has(y))];
+  const [after, before] = [prev === undefined ? null : (at.get(prev) ?? 0) + 1, next === undefined ? null : (at.get(next) ?? 0)];
+  if (prev === undefined || next === undefined) return after ?? before;
+  return own - prev.at <= next.at - own ? after : before;
+}
+
 /** A block of the cut with what of it the long file has now, and its words. */
 export interface FoundBlock {
   readonly asked: readonly Asked[];
   readonly words: string;
+  /** Where it stood, of one that is not there any more and that somebody wrote in since, or that a change took out before. */
+  readonly spot: Pick<Block, "part" | "at" | "gone"> | null;
+  /** Somebody wrote in it since, and nothing tells where it stood. */
+  readonly lost: boolean;
+}
+
+/** The words of the paragraphs that `theirs` has more than the cut, and of those it has fewer. */
+function changedIn(theirs: OpenDocument, small: OpenDocument): { readonly came: ReadonlySet<string>; readonly went: ReadonlySet<string> } {
+  const all = (doc: OpenDocument): Paragraph[] => packageParts(doc).flatMap(({ name }) => {
+    const n = namedPart(doc, name);
+    return n === null ? [] : paragraphsOf(n);
+  });
+  const more = new Map<string, number>();
+  for (const [doc, by] of [[theirs, 1], [small, -1]] as const) for (const { words } of all(doc)) if (words !== BLANK) more.set(words, (more.get(words) ?? 0) + by);
+  const some = (sign: 1 | -1): ReadonlySet<string> => new Set([...more].flatMap(([words, n]) => (Math.sign(n) === sign ? [words] : [])));
+  return { came: some(1), went: some(-1) };
 }
 
 const xmlRoot = (n: Named): string => n.name[n.t.root] ?? "";
 
-/** What the blocks of a cut are in `long` now. `small`: the cut, which `stood` so in the file as it was. */
-export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument): FoundBlock[] {
+/** What the blocks of a cut are in `long` now. `small`: the cut, which `stood` so in the file as it was; `theirs`: what somebody made of it. */
+export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument, theirs: OpenDocument): FoundBlock[] {
   const { blocks, beside, renamed } = stood;
   const ownPart = (part: PartName): PartName => (renamed.find((r) => r.what === "part" && r.of === part)?.cut ?? part) as PartName;
   const paraNow = new Map(renamed.flatMap((r) => (r.what === "para" ? [[r.cut, r.of] as const] : [])));
   const stories = readDocument(long).stories;
   const out = new Map<Block, FoundBlock>();
+  let edits: ReturnType<typeof changedIn> | null = null;
+  const edited = (): ReturnType<typeof changedIn> => (edits ??= changedIn(theirs, small));
   for (const [part, own] of Map.groupBy(blocks, (b) => b.part)) {
     const c = namedPart(small, ownPart(part));
     if (c === null) continue;
@@ -210,17 +246,40 @@ export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument
     const scope = stories.find((s) => s.part === best?.name)?.scope;
     if (best === undefined || scope === undefined) continue;
     const there = paragraphsOf(best.n);
+    const taken = new Set(best.at.values());
+    /** Lines that `theirs` has new and the long file has already, before or after a place in it: they come once. */
+    const came = (at: number): Asked[] =>
+      [-1, 1].flatMap((by) => {
+        const some: Asked[] = [];
+        for (let j = by < 0 ? at - 1 : at, k = 0; j >= 0 && j < there.length && !taken.has(j) && k < AROUND; j += by, k++) {
+          const p = there[j];
+          if (p !== undefined && edited().came.has(p.words)) some.push({ scope, el: p.el });
+        }
+        return some;
+      });
     for (const b of own) {
+      if (b.count === 0) {
+        // What was taken out before stood between the same two lines.
+        const at = spotOf(b.at - 0.5, known, best.at);
+        out.set(b, { asked: at === null ? [] : came(at), words: "", spot: at === null ? null : { part: best.name, at, gone: b.gone ?? [] }, lost: false });
+        continue;
+      }
       const first = mine[b.cutAt]?.el ?? -1;
       const up = heldBy(c, first, b.count);
       const asked = [...of].flatMap(([x, block]): Asked[] => {
-        const el = block === b ? there[best.at.get(x) ?? -1]?.el : undefined;
-        return el === undefined ? [] : [{ scope, el: climbed(best.n, el, up) }];
+        const at = block === b ? best.at.get(x) : undefined;
+        const el = there[at ?? -1]?.el;
+        return at === undefined || el === undefined ? [] : [{ scope, el: climbed(best.n, el, up) }, ...came(at), ...came(at + 1)];
       });
-      out.set(b, { asked, words: Array.from({ length: b.count }, (_, k) => mine[b.cutAt + k]?.text ?? "").join(" ").trim() });
+      const [begins] = [...of].flatMap(([x, block]) => (block === b ? [x] : []));
+      const typed = (): boolean => edited().came.size > 0 && mine.slice(b.cutAt, b.cutAt + b.count).some((x) => edited().went.has(x.words));
+      const wrote = asked.length === 0 && typed();
+      const stood = !wrote || begins === undefined ? null : spotOf(begins.at, known, best.at);
+      if (stood !== null) asked.push(...came(stood));
+      out.set(b, { asked, words: Array.from({ length: b.count }, (_, k) => mine[b.cutAt + k]?.text ?? "").join(" ").trim(), spot: stood === null || asked.length > 0 ? null : { part: best.name, at: stood }, lost: wrote && stood === null });
     }
   }
-  return blocks.map((b) => out.get(b) ?? { asked: [], words: "" });
+  return blocks.map((b) => out.get(b) ?? { asked: [], words: "", spot: null, lost: true });
 }
 
 /**

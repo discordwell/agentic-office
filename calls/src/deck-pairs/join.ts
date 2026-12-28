@@ -1,60 +1,85 @@
 // joinDeck: what `theirs` did to `base` put onto `now`, with what clashed, what came over, and what somebody who has
 // `theirs` open has still to take in.
-import { joinDecks, walkedFrom } from "@agentic-office/service/core/deck-join";
+import { deckSaid, placeAcross, type Place } from "@agentic-office/service/core/deck-compare";
+import { joinDecks, walkedFrom, type Clashed } from "@agentic-office/service/core/deck-join";
 import { unknownIds } from "../change-id.ts";
+import { openedDeck, type DeckFile } from "../deck/open.ts";
 import type { DeckClash, DeckJoined } from "../deck/types.ts";
 import { signatureNotes } from "../kept.ts";
-import type { JoinOptions, Refusal, Refused, Versions } from "../types.ts";
-import { changesOf, differenceOf, notesFor, type Difference } from "./compare.ts";
-import { openedDeck, type DeckFile } from "./open.ts";
-import { lineAt } from "./places.ts";
+import type { JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts";
+import { changesOf, differenceOf, movedOf, notesFor, programNotes, type Difference } from "./compare.ts";
+import { lineAt, sideIn, type Line } from "./places.ts";
 
-type Clashed = Extract<ReturnType<typeof joinDecks>, { ok: true }>["clashes"][number];
+const isWhole = (kind: Clashed["act"]["kind"]): boolean => kind === "added" || kind === "removed";
+const partOf = (p: Place | null): DeckClash["part"] => (p === null || p.slide === null ? null : p.path[0] === -1 ? "notes" : "slide");
+
+/** A place of now as it stands in the file given back; null where it is gone there. */
+function inFile(into: Difference, at: Place | null): { readonly at: Place; readonly line: Line } | null {
+  const to = at === null ? null : placeAcross(into.diff, into.turned, at);
+  return to === null ? null : { at: to, line: lineAt(into.now.lines, to) };
+}
 
 /** A clash with the line's text in the three files, and where it stands in the file given back. */
-function clashOf(c: Clashed, d: Difference, base: DeckFile, theirs: DeckFile, now: DeckFile): DeckClash {
-  const [inBase, inTheirs] = d.turned ? [c.act.b, c.act.a] : [c.act.a, c.act.b];
-  const [b, t] = [inBase === null ? null : lineAt(base, inBase), inTheirs === null ? null : lineAt(theirs, inTheirs)];
-  const n = c.now === null ? null : lineAt(now, c.now);
-  const [place, here] = [c.now ?? inTheirs ?? inBase, n ?? t ?? b];
+function clashOf(c: Clashed, did: Difference, into: Difference): DeckClash {
+  const { act } = c;
+  const [inBase, inTheirs] = did.turned ? [act.b, act.a] : [act.a, act.b];
+  const told = did.told.get(act);
+  const what = act.what?.[did.turned ? 1 : 0];
+  const own = c.now === null || c.now.slide === null ? null : lineAt(into.old.lines, c.now);
+  const file = inFile(into, c.now);
+  const [place, here] = file === null ? [inTheirs ?? inBase, inTheirs === null ? told?.was : told?.now] : [file.at, file.line];
   return {
-    id: d.ids.get(c.act) ?? "",
-    kind: c.act.kind,
-    part: place === null || place.slide === null ? null : place.path[0] === -1 ? "notes" : "slide",
+    id: told?.id ?? "",
+    kind: !isWhole(act.kind) ? act.kind : inBase === null ? "added" : "removed",
+    part: partOf(place),
     line: here?.line ?? null,
     slide: place === null || place.slide === null ? null : place.slide + 1,
     slideId: here?.slideId ?? null,
     shape: here?.shape ?? null,
-    base: b?.text ?? null,
-    theirs: t?.text ?? null,
-    now: n?.text ?? null,
+    base: told?.was.text ?? null,
+    theirs: told?.now.text ?? null,
+    now: own?.text ?? (own !== null && own.laid.length > 0 ? own.laid.map((l) => l.text).join("\n") : null) ?? (act.key === undefined ? null : deckSaid(into.old.file.side, act.key)),
     stands: c.stands,
+    ...(what === undefined ? {} : { what }),
   };
 }
 
 const refuse = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
-export async function joinDeck(versions: Versions, options: JoinOptions): Promise<DeckJoined | Refused> {
-  const files = (["base", "theirs", "now"] as const).map((name) => openedDeck(versions[name], name));
-  const refused = files.flatMap((f): Refusal[] => (f.ok ? [] : [f.refused]));
+export async function joinDeck(versions: Versions, { only, prefer = "now" }: JoinOptions): Promise<DeckJoined | Refused> {
+  const first = openedDeck(versions.base, { name: "base" });
+  const like = first.ok ? first.file : undefined;
+  const files = [first, openedDeck(versions.theirs, { name: "theirs", like }), openedDeck(versions.now, { name: "now", like })];
   const [base, theirs, now] = files.flatMap((f) => (f.ok ? [f.file] : []));
-  if (base === undefined || theirs === undefined || now === undefined) return { ok: false, refused };
-  const d = differenceOf(base, theirs);
-  const { only, prefer = "now" } = options;
-  const known = new Set(d.ids.values());
+  if (base === undefined || theirs === undefined || now === undefined) return { ok: false, refused: files.flatMap((f): Refusal[] => (f.ok ? [] : [f.refused])) };
+  const did = differenceOf(sideIn(base), sideIn(theirs));
+  const known = new Set([...did.told.values()].map((t) => t.id));
+  const unknown = only?.filter((id) => !known.has(id)) ?? [];
   const wanted = only === undefined ? null : new Set(only);
-  const made = joinDecks(walkedFrom(d.diff, d.acts, d.turned), base.side, now.side, { prefer, wanted: (act) => wanted === null || wanted.has(d.ids.get(act) ?? "") });
-  if (!made.ok) return refuse("core_fault", `The two versions could not be written as one deck: ${made.why}. Nothing was changed.`);
-  const result = made.bytes === null ? now : openedDeck(made.bytes);
-  const file = "ok" in result ? (result.ok ? result.file : null) : result;
-  if (file === null) return refuse("core_fault", "The two versions could not be written as one deck that opens. Nothing was changed.");
+  const made = joinDecks(walkedFrom(did.diff, did.acts, did.turned), base.side, now.side, { prefer, wanted: (act) => wanted === null || wanted.has(did.told.get(act)?.id ?? "") });
+  const fault = (why: string): Refused => refuse("not_joined", `The files could not be made one: ${why}. That is a fault of ao.`);
+  if (!made.ok) return fault(made.why);
+  let file: DeckFile = now;
+  if (made.bytes !== null) {
+    const result = openedDeck(made.bytes, { like: now });
+    if (!result.ok) return fault(result.refused.said.replace(/\.$/u, ""));
+    file = result.file;
+  }
+  const [into, left] = [differenceOf(sideIn(now), sideIn(file)), differenceOf(sideIn(theirs), sideIn(file))];
   return {
     ok: true,
     format: "deck",
     file: made.bytes ?? versions.now,
-    changes: made.bytes === null ? [] : changesOf(differenceOf(now, file), now, file),
-    clashes: made.clashes.map((c) => clashOf(c, d, base, theirs, now)),
-    differs: changesOf(differenceOf(theirs, file), theirs, file),
-    notes: [...notesFor(d), ...unknownIds((only ?? []).filter((id) => !known.has(id))), ...made.notes.map((n) => ({ ...n, line: null })), ...(made.bytes === null ? [] : signatureNotes(now.side.doc, "`now`"))],
+    changes: changesOf(into),
+    clashes: made.clashes.map((c) => clashOf(c, did, into)),
+    differs: changesOf(left),
+    moved: movedOf(left),
+    notes: [
+      ...unknownIds(unknown),
+      ...programNotes(did),
+      ...notesFor(into),
+      ...made.notes.map(({ code, said, at }): Note => ({ code, line: inFile(into, at)?.line.line ?? null, said })),
+      ...(made.bytes === null ? [] : signatureNotes(now.side.doc, "`now`")),
+    ],
   };
 }

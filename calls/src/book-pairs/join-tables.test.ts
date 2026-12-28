@@ -185,12 +185,12 @@ test("a sheet that is new comes with its shapes, each with a number of its own",
 });
 
 test("a chart that reads what a join changed shows it, and keeps no word that was taken out", async () => {
-  const base = await saved([CHART, { cell: "Hires!A2", value: "Quillfeather" }], PLAIN);
+  const base = await saved([CHART, { cell: "Hires!A2", value: "Osprey" }], PLAIN);
   const theirs = await saved([{ cell: "Hires!A2", value: "Gig 1" }, { cell: "Hires!B3", value: 99 }], base);
   const r = await joined(base, theirs, await saved([{ cell: "Hires!B4", value: 31 }], base));
   const drawn = partsOf(r.file).get("/xl/charts/chart1.xml") ?? "";
   expect([...drawn.matchAll(/<c:v>([^<]*)/gu)].map((m) => m[1])).toEqual(["Fee", "Gig 1", "Gig 2", "Gig 3", "24", "99", "31"]);
-  expect([...partsOf(r.file).values()].some((xml) => xml.includes("Quillfeather"))).toBe(false);
+  expect([...partsOf(r.file).values()].some((xml) => xml.includes("Osprey"))).toBe(false);
 });
 
 test("words within a cell that somebody only made bold are said by a note", async () => {

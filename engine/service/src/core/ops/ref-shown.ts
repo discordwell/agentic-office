@@ -112,6 +112,10 @@ export type Place = Pick<Target, "at" | "moved">;
 /** What a reference shows after a change: its new result, null where it stays, "left" where it cannot be worked out. */
 export type Shown = { readonly text: string } | "left" | null;
 
+const SHOWS: ReadonlySet<string> = new Set(["REF", "NOTEREF"]);
+/** Whether a field of this name shows what its bookmark stands for: shownNow has nothing to say of any other. */
+export const showsTarget = (kind: string): boolean => SHOWS.has(kind);
+
 export function shownNow(
   instr: string,
   shown: string,
@@ -119,12 +123,13 @@ export function shownNow(
   now: Target,
   field: Place,
 ): Shown {
-  if (fieldName(instr) === "NOTEREF") {
+  const kind = fieldName(instr);
+  if (!showsTarget(kind)) return null;
+  if (kind === "NOTEREF") {
     const { lead, words, tail } = signsApart(shown);
     if (was.note === now.note || now.note === words) return null;
     return was.note === words && now.note !== null ? { text: `${lead}${now.note}${tail}` } : "left";
   }
-  if (fieldName(instr) !== "REF") return null;
   const code = instr.trim().split(/\s+/u);
   const has = (s: string): boolean => code.some((w) => w.toLowerCase() === s);
   const { lead, words: result, tail } = signsApart(shown);

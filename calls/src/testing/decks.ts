@@ -145,3 +145,36 @@ export function anew(bytes: Uint8Array, slides: number): Uint8Array {
     );
   return out;
 }
+
+/** The deck with a slide from another one at its end, which brought its own layout, master and theme, in another typeface. */
+export function pasted(bytes: Uint8Array, slide: Slide): Uint8Array {
+  const [MASTER, LAYOUT] = ["/ppt/slideMasters/slideMaster1.xml", partNames(bytes).find((p) => p.includes("/slideLayouts/") && partOf(bytes, p).includes('name="Title and Content"')) ?? ""];
+  const rels = (...of: readonly (readonly [string, string, string])[]): string =>
+    `${XML_DECLARATION}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${of.map(([id, type, target]) => `<Relationship Id="${id}" Type="${REL}/${type}" Target="${target}"/>`).join("")}</Relationships>`;
+  const theme = partNames(bytes).find((p) => p.includes("/theme/")) ?? "";
+  const pptType = (of: string): string => `application/vnd.openxmlformats-officedocument.presentationml.${of}+xml`;
+  const add = (part: string, before: string, xml: string): PartEdit => ({ part: name(part), text: partOf(bytes, part).replace(before, `${xml}${before}`) });
+  return written(bytes, [
+    { part: name("/ppt/slides/slide99.xml"), text: `${XML_DECLARATION}<p:sld ${NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${slide.shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>` },
+    { part: name("/ppt/slides/_rels/slide99.xml.rels"), text: rels(["rId1", "slideLayout", "../slideLayouts/slideLayout99.xml"]) },
+    { part: name("/ppt/slideLayouts/slideLayout99.xml"), text: partOf(bytes, LAYOUT) },
+    { part: name("/ppt/slideLayouts/_rels/slideLayout99.xml.rels"), text: rels(["rId1", "slideMaster", "../slideMasters/slideMaster99.xml"]) },
+    { part: name("/ppt/slideMasters/slideMaster99.xml"), text: partOf(bytes, MASTER).replace(/<p:sldLayoutIdLst>.*<\/p:sldLayoutIdLst>/su, '<p:sldLayoutIdLst><p:sldLayoutId id="2147489001" r:id="rId1"/></p:sldLayoutIdLst>') },
+    { part: name("/ppt/slideMasters/_rels/slideMaster99.xml.rels"), text: rels(["rId1", "slideLayout", "../slideLayouts/slideLayout99.xml"], ["rId2", "theme", "../theme/theme99.xml"]) },
+    { part: name("/ppt/theme/theme99.xml"), text: partOf(bytes, theme).replace(/<a:latin typeface="[^"]*"/gu, '<a:latin typeface="Georgia"') },
+    add(CONTENT_TYPES_PART, "</Types>", [["slides/slide99", pptType("slide")], ["slideLayouts/slideLayout99", pptType("slideLayout")], ["slideMasters/slideMaster99", pptType("slideMaster")], ["theme/theme99", "application/vnd.openxmlformats-officedocument.theme+xml"]].map(([part, type]) => `<Override PartName="/ppt/${part}.xml" ContentType="${type}"/>`).join("")),
+    { part: name("/ppt/presentation.xml"), text: partOf(bytes, "/ppt/presentation.xml").replace("</p:sldMasterIdLst>", '<p:sldMasterId id="2147489000" r:id="rIdM99"/></p:sldMasterIdLst>').replace("</p:sldIdLst>", `<p:sldId id="${slide.id}" r:id="rIdS99"/></p:sldIdLst>`) },
+    add("/ppt/_rels/presentation.xml.rels", "</Relationships>", `<Relationship Id="rIdM99" Type="${REL}/slideMaster" Target="slideMasters/slideMaster99.xml"/><Relationship Id="rIdS99" Type="${REL}/slide" Target="slides/slide99.xml"/>`),
+  ]);
+}
+
+/** The deck with a font packed in it, or what stands for one: no test draws it. */
+export function withFont(bytes: Uint8Array, typeface: string): Uint8Array {
+  const swap = (part: string, from: string, to: string): PartEdit => ({ part: name(part), text: partOf(bytes, part).replace(from, to) });
+  return written(bytes, [
+    { part: name("/ppt/fonts/font1.fntdata"), bytes: image(7) },
+    swap(CONTENT_TYPES_PART, "<Default ", '<Default Extension="fntdata" ContentType="application/x-fontdata"/><Default '),
+    { part: name("/ppt/presentation.xml"), text: partOf(bytes, "/ppt/presentation.xml").replace(/<p:notesSz [^>]*>/u, (size) => `${size}<p:embeddedFontLst><p:embeddedFont><p:font typeface="${typeface}"/><p:regular r:id="rIdF1"/></p:embeddedFont></p:embeddedFontLst>`) },
+    swap("/ppt/_rels/presentation.xml.rels", "</Relationships>", `<Relationship Id="rIdF1" Type="${REL}/font" Target="fonts/font1.fntdata"/></Relationships>`),
+  ]);
+}

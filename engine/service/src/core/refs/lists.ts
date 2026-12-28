@@ -86,7 +86,7 @@ function listHolder(spec: ListSpec): ReferenceHolder {
       if (gone.length === items.length && gone.length > 0) {
         return { ...out.done(), splices: [{ part: sheet.part, splices: [removal(t, list)] }] };
       }
-      out.splice(sheet.part, ...gone.map((el) => removal(t, el)));
+      out.spliceAll(sheet.part, gone.map((el) => removal(t, el)));
       if (gone.length > 0 && attrAt(t, list, "count") !== null)
         out.splice(sheet.part, attrSplice(t, list, "count", String(items.length - gone.length)));
       return out.done();

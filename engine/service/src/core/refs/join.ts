@@ -22,7 +22,7 @@ export interface JoinDone {
   readonly fact: StructureFact;
 }
 
-const changeOf = (op: JoinRows, id: OpId, index: number): HolderChange => ({
+const changeOf = (op: JoinRows, id: OpId, index: number, filter: boolean): HolderChange => ({
   sheet: op.sheet,
   axis: "row",
   at: NOWHERE,
@@ -32,6 +32,7 @@ const changeOf = (op: JoinRows, id: OpId, index: number): HolderChange => ({
     last: op.list.bottom,
     cols: [op.list.left, op.list.right],
     ...(op.headed ? { header: op.list.top - 1 } : {}),
+    ...(filter ? { filter } : {}),
   },
   op: id,
   index,
@@ -44,17 +45,18 @@ function what(sheet: SheetModel, op: JoinRows): string {
   return `${sheet.name} ${rows} the list right above, ${formatA1(op.list, null)}`;
 }
 
-/** One join on the book: its next state, or why it cannot be made. */
+/** One join on the book: its next state, or why it cannot be made; `filter`: DocPolicy.filterTakesRows. */
 export function joinRows(
   book: HolderBook,
   op: JoinRows,
   id: OpId,
   index: number,
+  filter: boolean,
 ): JoinDone | { readonly refused: RefusalReason } {
   const most = MAX_ROWS - op.list.bottom;
   if (!Number.isInteger(op.count) || op.count < 1 || op.count > most)
     return { refused: invalid(`ops[${index}].count`, `${op.count} rows`, `1 to ${most}`) };
-  const c = changeOf(op, id, index);
+  const c = changeOf(op, id, index, filter);
   const sheet = lineSheet(book.model, c);
   if ("code" in sheet) return { refused: sheet };
   const seeds = readersOf(book, c);

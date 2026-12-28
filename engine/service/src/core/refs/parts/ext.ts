@@ -79,7 +79,7 @@ function rules(p: RulePass, ext: number, known: ExtBlock["known"]): RefusalReaso
     p.out.splice(p.part, removal(p.t, ext));
     return null;
   }
-  p.out.splice(p.part, ...gone.map((el) => removal(p.t, el)));
+  p.out.spliceAll(p.part, gone.map((el) => removal(p.t, el)));
   if (attrAt(p.t, list, "count") !== null)
     p.out.splice(p.part, attrSplice(p.t, list, "count", String(items.length - gone.length)));
   return null;

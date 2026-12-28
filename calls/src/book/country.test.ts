@@ -2,7 +2,7 @@
 // writes into them, what they type, what they see, and which day it is there.
 import { expect, test } from "vitest";
 import { change, compare, join, read, type BookChanged, type BookEdit, type BookReading, type ChangeOptions, type ReadOptions } from "../index.ts";
-import { book, DAY, MONEY, type Given } from "../testing/book.ts";
+import { book, DAY, GERMAN, LONG, MOMENT, MONEY, type Given } from "../testing/book.ts";
 
 const NOW = new Date("2027-04-09T23:30:00Z");
 async function changed(file: Uint8Array, edits: readonly BookEdit[], more: Partial<ChangeOptions>): Promise<BookChanged> {
@@ -98,4 +98,55 @@ test("compare and join show cells, and join works formulas out, as the Excel of 
   if (!r.ok || r.format !== "workbook") throw new Error(JSON.stringify(r));
   expect(r.changes.map((c) => c.holds[0]?.value)).toEqual([2.5, "7,5 m"]);
   expect(await compare(base, theirs, { country: "Atlantis" })).toMatchObject({ ok: false, refused: [{ code: "country_unknown" }] });
+});
+
+test("a criterion is read once, wherever it comes from, and a number sought among texts that countries read apart is left for Excel", async () => {
+  const ask = async (rows: readonly (readonly Given[])[], formula: string, country?: string): Promise<unknown> => {
+    const r = await changed(book([{ name: "Loft", rows }]), [{ cell: "Loft!H1", formula }], country === undefined ? {} : { country });
+    const c = r.changes.find((x) => x.cells === "H1");
+    return c?.empty?.code ?? c?.holds[0]?.value;
+  };
+  const two: Given[][] = [[1.5, null, ">=1,5"], [2.5]];
+  expect(await Promise.all(["C1", '">=1,5"', '">1,2"&""'].map((c) => ask(two, `=COUNTIF(A1:A2,${c})`, "DE")))).toEqual([2, 2, 2]);
+  expect(await ask([[1.234, 1, "1,234"], [1234, 2]], "=SUMIF(A1:A2,C1,B1:B2)", "DE")).toBe(1);
+  expect(await Promise.all(["DE", "GB", undefined].map((c) => ask([[0.5], ["50%"]], '=COUNTIF(A1:A2,"50%")', c)))).toEqual([2, 2, 2]);
+  expect(await ask([[true], ["WAHR"]], '=COUNTIF(A1:A2,"WAHR")', "DE")).toBe(1);
+  expect(await ask([[1.5], ["1.5"], ["1,5"]], '=COUNTIF(A1:A3,"1,5")', "DE")).toBe("engine_lacks");
+  expect(await ask([[46478], [46490]], '=COUNTIF(A1:A2,">03.04.2027")')).toBe("engine_lacks");
+});
+
+test("a truth value stands in a text as the country writes it, and TEXTJOIN keeps its own", async () => {
+  const file = asked(1, 'CONCAT("a",A1>1)', 'TEXTJOIN("-",TRUE,A1>1,"b")', 'TEXTJOIN(A1>1,TRUE,"b","c")');
+  expect(await worked(file, 2)).toEqual(["aTRUE", "TRUE-b", "bTRUEc"]);
+  expect(await worked(file, 2, "DE")).toEqual(["aWAHR", "WAHR-b", "bWAHRc"]);
+});
+
+test("zeros before a number, the country's own spaces and its short months are typed as well, and a line may leave its address out", async () => {
+  const file = book([{ name: "Loft", rows: [["x"]] }]);
+  const typed = async (edit: BookEdit, country: string): Promise<unknown> => (await changed(file, [edit], { country })).changes[0]?.holds[0]?.value;
+  const words: (readonly [string, string, unknown])[] = [["0042", "GB", 42], ["1 234,50", "SE", 1234.5], ["1\u00a0234,50", "FR", 1234.5], ["3. Mrz 2027", "DE", { date: "2027-03-03" }], ["3. Mär 2027", "DE", { date: "2027-03-03" }]];
+  for (const [w, country, value] of words) expect(await typed({ cell: "Loft!A1", typed: w }, country)).toEqual(value);
+  expect(await typed({ line: "Loft!A1", text: "3.4.2027" }, "DE")).toEqual({ date: "2027-04-03" });
+  expect(await codes(file, [{ line: "Loft!A1", text: "1.234" }], { country: "DE" })).toEqual(["value_ambiguous"]);
+});
+
+test("a day with its time, one in a language of its own and a long one are shown as that country's Excel does", async () => {
+  const at = 46460.5;
+  const file = book([{ name: "Loft", rows: [[{ v: at, s: MOMENT }, { v: at, s: GERMAN }, { v: at, s: LONG }]] }]);
+  const shown = async (country?: string): Promise<string[]> => (await reading(file, country === undefined ? {} : { country })).cells.map((c) => c.shown);
+  expect(await shown()).toEqual(["3/14/2027 12:00", "14. März 2027", "Sunday, March 14, 2027"]);
+  expect(await shown("DE")).toEqual(["14.03.2027 12:00", "14. März 2027", "Sonntag, 14. März 2027"]);
+  expect(await shown("FR")).toEqual(["14/03/2027 12:00", "14. März 2027", "dimanche 14 mars 2027"]);
+});
+
+test("what read cannot work out for the day keeps its value and says why", async () => {
+  const { cells } = await reading(book([{ name: "Loft", rows: [[{ f: "TODAY()", v: 46000 }, { f: 'WEBSERVICE("https://example.com/")&A1', v: "x" }]] }]), { now: NOW, timeZone: "UTC" });
+  expect(cells.map((c) => [c.value, c.older?.code])).toEqual([[46486, undefined], ["x", "engine_lacks"]]);
+});
+
+test("in a line for the United States a day is typed month first, and with no country it is words", async () => {
+  const file = book([{ name: "Loft", rows: [["x", 1]] }]);
+  const line = [{ line: "Loft!A1", text: "A1: 03/04/2027" }];
+  expect((await changed(file, line, { country: "US" })).changes[0]?.holds[0]).toMatchObject({ value: { date: "2027-03-04" } });
+  expect((await changed(file, line, {})).changes[0]?.holds[0]).toMatchObject({ value: "03/04/2027" });
 });

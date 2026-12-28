@@ -175,7 +175,7 @@ describe("arrays, spills and data tables make read-only roles", () => {
   });
 });
 
-describe("a formula the tokenizer cannot read, or one that names a sheet the workbook lacks, is parsed: false", () => {
+describe("a formula the tokenizer cannot read, and one that names a sheet the workbook lacks", () => {
   const m = model({
     sheets: [
       {
@@ -189,9 +189,9 @@ describe("a formula the tokenizer cannot read, or one that names a sheet the wor
       },
     ],
   });
-  test("both are unparsed and read as indirect, so no static graph claims to know their inputs", () => {
-    expect([cell(m, 1, 1).formula?.parsed, cell(m, 1, 2).formula?.parsed]).toEqual([false, false]);
-    expect(cell(m, 1, 1).formula?.volatile).toBe("indirect");
+  test("the first is unparsed and read as indirect, so no static graph claims to know its inputs; the second reads nothing there", () => {
+    expect([cell(m, 1, 2).formula?.parsed, cell(m, 1, 2).formula?.volatile]).toEqual([false, "indirect"]);
+    expect(cell(m, 1, 1).formula).toMatchObject({ parsed: true, refs: [], volatile: "none" });
   });
 });
 

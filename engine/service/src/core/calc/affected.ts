@@ -10,7 +10,7 @@ import {
   type StructuredRef,
 } from "../formula/index.ts";
 import type { CellModel, FormulaInfo, TableModel, WorkbookModel } from "../sml/index.ts";
-import { formulaCells } from "./cells.ts";
+import { formulaCells, keyOf } from "./cells.ts";
 
 export function sheetNamesOf(model: WorkbookModel): SheetNames {
   const keys = new Map(model.sheets.map((s) => [s.name.toLowerCase(), s.key] as const));
@@ -110,7 +110,12 @@ export function graphOf(model: WorkbookModel): DependencyGraph {
   return graph;
 }
 
-function graphFor(model: WorkbookModel): DependencyGraph {
+/** Has the graph of the workbook know what these formulas read, by their cells: all of it, so none of them is opaque. */
+export function learnReads(model: WorkbookModel, reads: ReadonlyMap<string, readonly RangeAt[]>): void {
+  if (reads.size > 0) graphs.set(model, graphFor(model, reads));
+}
+
+function graphFor(model: WorkbookModel, learned?: ReadonlyMap<string, readonly RangeAt[]>): DependencyGraph {
   const names = sheetNamesOf(model);
   const formulas = function* () {
     for (const c of formulaCells(model)) if (c.formula !== null) yield { at: c.at, reading: c.formula };
@@ -124,6 +129,7 @@ function graphFor(model: WorkbookModel): DependencyGraph {
       reading: readFormula(n.formula, names),
     })),
     table: (ref, at) => tableCells(model, ref, at),
+    ...(learned === undefined ? {} : { learned: (at) => learned.get(keyOf(at)) }),
   });
 }
 
@@ -174,11 +180,15 @@ function cellsIn(model: WorkbookModel, r: RangeAt): CellAt[] {
 const same = (a: CellAt, b: CellAt): boolean =>
   a.sheet === b.sheet && a.row === b.row && a.col === b.col;
 
-/** The affected cells: formula cells, spill and array members, and data-table cells, the seeds among them. */
+/**
+ * The affected cells: formula cells, spill and array members, and data-table cells, the seeds among them; `opaque`: the
+ * formulas that may read any cell, all of them where it is left out.
+ */
 export function affectedSet(
   model: WorkbookModel,
   graph: DependencyGraph,
   seeds: Iterable<CellAt>,
+  opaque: readonly CellAt[] = graph.opaque,
 ): readonly CellAt[] {
   const tables = dataTables(model);
   const sheets = new Map(model.sheets.map((s) => [s.key, s] as const));
@@ -189,5 +199,5 @@ export function affectedSet(
       if (t.frame.some((f) => inside(f, at)) || t.inputs.some((i) => same(i, at)))
         yield* cellsIn(model, t.ref);
   };
-  return graph.closure([...seeds, ...graph.opaque], also);
+  return graph.closure([...seeds, ...opaque], also);
 }

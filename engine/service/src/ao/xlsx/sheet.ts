@@ -10,7 +10,7 @@ import { blocksOf, filled, looseLooks, type Block } from "./blocks.ts";
 import { formLines } from "./column-forms.ts";
 import { factLines } from "./facts.ts";
 import { listsSaid } from "./side-lists.ts";
-import { ARROW, cellText, escaped } from "./text.ts";
+import { ARROW, cellText, escaped, valueText } from "./text.ts";
 
 export type SheetEntry =
   | { readonly kind: "cell"; readonly row: number; readonly col: number; readonly text: string }
@@ -90,10 +90,11 @@ const put = (o: Out, text: string, entry: SheetEntry | null, key = ""): void => 
 };
 
 /** The text a cell shows in its line: a member of another cell's array reads `→ value`. */
-function textOf(c: CellModel, model: WorkbookModel): string {
-  const t = cellText(c, model);
-  if (c.role === "own" || c.role === "spill_anchor" || c.role === "array_master") return t;
-  return `→ ${t.replace(/^'/u, "")}`;
+export function lineText(c: CellModel, model: WorkbookModel): string {
+  if (c.role === "own" || c.role === "spill_anchor" || c.role === "array_master" || c.input.kind === "formula") return cellText(c, model);
+  // A member holds what the formula laid there, and a pivot table's cell what Excel drew.
+  const shown = c.input.kind === "empty" ? (c.cached === null ? "" : escaped(valueText(c.cached, model.styles.xf(c.xf)?.code ?? "General", model.date1904))) : cellText(c, model).replace(/^'/u, "");
+  return `→ ${shown}`.trimEnd();
 }
 
 /** " by Ann Lee", or in quotes for a name the line could not end otherwise (parse.ts); "" where it has none. */
@@ -171,7 +172,7 @@ function rowTexts(model: WorkbookModel, sheet: SheetModel, b: Block, lined: Read
     const c = sheet.cells.get(row, col);
     if (c === undefined || !filled(c)) cells.push("");
     else if (lined.has(cellKey(row, col))) cells.push(`→ ${barred(cellText(c, model).split(ARROW).slice(1).join(ARROW))}`.trimEnd());
-    else cells.push(barred(textOf(c, model)));
+    else cells.push(barred(lineText(c, model)));
   }
   while (cells.at(-1) === "") cells.pop();
   return cells;
@@ -315,7 +316,7 @@ function looseLines(
           a1(run),
         );
       } else if (!inRun.has(key) && filled(c)) {
-        const text = barsShown(textOf(c, model));
+        const text = barsShown(lineText(c, model));
         const line = text.startsWith("'") ? `${key}: ${text}` : `${key}: ${text}`.trimEnd();
         put(o, line, { kind: "cell", row, col: c.at.col, text }, key);
       }
@@ -348,10 +349,10 @@ export function sheetLayout(
   const beside = [...sheet.notes.map((n) => n.at.row), ...linksOf(sheet).slice(0, LINKS).map((h) => h.at.top)];
   const all = [...new Set([...rows, ...beside])].toSorted((a, b) => a - b);
   let loose: number[] = [];
-  const outside: number[] = [];
+  const outside: number[][] = [];
   const flush = (above: Block | undefined): void => {
     looseLines(o, model, sheet, loose, above);
-    outside.push(...loose);
+    outside.push(loose);
     loose = [];
   };
   let k = 0;
@@ -362,14 +363,14 @@ export function sheetLayout(
     blockLines(o, model, sheet, b, all.filter((row) => row > b.bottom && row < next));
     while (k < all.length && (all[k] ?? 0) <= b.bottom) k++;
   }
-  loose.push(...all.slice(k));
+  loose = all.slice(k);
   flush(blocks.at(-1));
   return {
     name: sheet.name,
     text: `${o.lines.join("\n")}\n`,
     entries: new Map(o.entries.map((e) => [e.key, e] as const)),
     blocks,
-    loose: looseLooks(sheet, outside),
+    loose: looseLooks(sheet, outside.flat()),
     facts,
     merges: sheet.merges,
   };

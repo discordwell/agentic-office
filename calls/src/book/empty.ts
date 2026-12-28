@@ -13,8 +13,10 @@ export function whyEmpty(all: readonly RecalcFacts[], limitMs: number): (cell: s
   const own = new Map<string, Reason>();
   let rest: Reason = { code: "not_computed", said: "It was not worked out here: Excel does as it opens the file." };
   for (const recalc of all) {
-    if (recalc.ran) for (const c of recalc.notComputed) own.set(c.at, { code: c.why, said: sentence(c.detail) });
-    else if (recalc.why === "deadline") rest = { code: "deadline", said: `The formulas had ${limitMs} ms, which ended before this one was worked out: a larger \`limitMs\` gives them more.` };
+    if (recalc.ran) {
+      for (const c of recalc.notComputed) own.set(c.at, { code: c.why, said: sentence(c.detail) });
+      for (const c of recalc.newErrors) if (c.error === "circular") own.set(c.at, { code: "circular", said: "It reads itself, by way of the cells it reads: Excel gives it no value." });
+    } else if (recalc.why === "deadline") rest = { code: "deadline", said: `The formulas had ${limitMs} ms, which ended before this one was worked out: a larger \`limitMs\` gives them more.` };
     else rest = { code: recalc.why, said: "The workbook's formulas could not be worked out here: Excel does as it opens the file." };
   }
   return (cell) => own.get(cell) ?? rest;

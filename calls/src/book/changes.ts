@@ -1,8 +1,10 @@
 // What a save changed: the changes that `compare` finds between the file given and the one given back, each with the edit
 // that asked for it, and why a formula of it has no value.
 import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { cellKey } from "@agentic-office/service/ao/xlsx";
 import { diffBooks } from "@agentic-office/service/core/book-pairs";
 import { movedOf, toldOf } from "../book-pairs/changes.ts";
+import { addressOf } from "../book-pairs/lines.ts";
 import type { Habits } from "@agentic-office/service/core/sml";
 import type { Reason } from "../types.ts";
 import { withReason } from "./empty.ts";
@@ -22,8 +24,8 @@ export interface Compared {
   readonly empty: (cell: string) => Reason;
 }
 
-/** `did`: the edits that a change is of, alone or with others. */
-export function changesOf(x: Compared): { readonly changes: BookChange[]; readonly moved: BookMoved[]; readonly did: ReadonlySet<number> } {
+/** `did`: the edits that a change is of, alone or with others; `anew`: the formulas with another value that no change is behind, "Hires!E7". */
+export function changesOf(x: Compared): { readonly changes: BookChange[]; readonly moved: BookMoved[]; readonly did: ReadonlySet<number>; readonly anew: readonly string[] } {
   const [before, after] = [x.before.book.model, x.after.book.model];
   const pairs = pairsOf(before.sheets, after.sheets, x.written);
   // Of two rows alike only the save knows which one it took out. A list it sorted is told by what stands in it.
@@ -35,5 +37,6 @@ export function changesOf(x: Compared): { readonly changes: BookChange[]; readon
     const edit = asked.edit(item, change);
     return { ...withReason(c, x.empty), ...(edit === undefined ? { followed: true as const } : { edit }) };
   });
-  return { changes, moved: movedOf(d), did: asked.did };
+  const anew = d.unreasoned.flatMap(({ now, is }) => { const s = after.sheets.find((one) => one.key === now?.at.sheet); return s === undefined ? [] : [addressOf(s, cellKey(is.row, is.col))]; });
+  return { changes, moved: movedOf(d), did: asked.did, anew };
 }

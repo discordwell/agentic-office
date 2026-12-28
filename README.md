@@ -490,6 +490,10 @@ ends a section, is in no place. Where a cut leaves out items of a list between t
 in a list of their own, and `places.lists` names the list of the long file. A reference to a clause that is not in the cut
 shows the number it has; a program that works such fields out anew as it draws, as LibreOffice does, finds none there.
 
+The small file has the styles that its lines use. An editor that offers others names them, as a person sees them, or by
+their ids: `cut(file, lines, { styles: ["Heading 1", "Heading 2"] })`, or `styles: "all"`. A name that the file has no
+style of has a note, `style_unknown`.
+
 ##### Workbooks
 
 `read` gives the lines of each sheet as `ao open` writes them, for an agent, and the same cells as data, for a program:
@@ -543,13 +547,19 @@ Every formula that reads a changed cell is worked out again. The answer lists ea
 also where only a formula changed it, each row, column and sheet put in or taken out, and each look, rule, chart and
 name that changed. `held` and `holds` are the cells' data before and after. A formula left with no value has the reason
 in `empty`; Excel works it out as it opens the file. One that nothing changed for keeps its value, also where ao cannot
-work it out. A width set by hand stays as it is.
+work it out, and the note `value_unsure` names one of which ao cannot tell what it reads. One that a script left with no
+value gets it. A width set by hand stays as it is, and a new row is as high as the one above it.
+
+A pivot table goes with its list: what it counts grows and shrinks with the rows, and the file asks Excel to bring it up to
+date as it opens. Until then it shows the old figures, which the note `pivot_older` and `facts.pivots` say. On a protected
+sheet the cells that its owner left open are written, and any other is refused.
 
 A workbook does not say whose Excel it is for. `country` does, the two letters of a person's country: formulas then read
 and write words by its habits, `shown` is what that person sees, and a line may hold words as they type them. Values and
-the lines of `read` are the same everywhere. `now` and `timeZone` say which day `TODAY()` is; `read` works out what
-counts by the day where it is given a `now`. `compare` and `join` take a `country` too, and `join` counts the days from
-its `date`.
+the lines of `read` are the same everywhere. `now` and `timeZone` say which day `TODAY()` is; `read` works out what counts
+by the day where it is given a `now`, and `change(file, [], { author, now, country })` gives the file back with every
+formula worked out for that day and that country, and nothing else of it changed. `compare` and `join` take a `country`
+too, and `join` counts the days from its `date`.
 
 ```js
 const there = { author: "Jana Kurz", country: "DE", now: new Date(), timeZone: "Europe/Berlin" };
@@ -776,7 +786,8 @@ goes on with the names in it. What a program that writes the whole file anew did
 both changed one line, both changes stand if they are clearly apart: at least three words that nobody changed are between
 them, and no digit. Nearer to each other they are one clash, from the first changed word to the last: `now` stands there,
 or `theirs` with `prefer: "theirs"`. So no sum, day or number comes out that neither of them wrote. Words that one side
-wrote in what the other took out stand in any case. `clashes` has the texts of all three.
+wrote in what the other took out stand in any case, and so does a line, or a row, on which one side put a comment meanwhile.
+`clashes` has the texts of all three, and the words of such a comment in `comments`.
 
 Tracked changes in `theirs` come over under their own authors. What it did directly is tracked where `now` tracks
 changes, or as `tracked` says. Word keeps no tracked change of some things, as a link, a comment, a style or the paper,
@@ -803,10 +814,15 @@ async function paused(theirs) {
 }
 ```
 
-What stands outside the cut is not looked at, so this takes a small part of a second in a file of any length. Lines are
-found in a `now` that has moved on by the ids of their paragraphs, by their words and by what stands beside them; a
-note, `line_gone`, names one that is not there. The changes, clashes and notes of the answer speak of the lines of `cut.file`, and `cut.places` says where
-these stand in the file. An editor that writes files its own way gives `join` the small file as it writes it before
+What stands outside the cut is not looked at, so this takes a small part of a second in a file of any length. Only where
+an item, a caption or a note came or went are the numbers that other lines name brought up to date in the whole file; a
+note, `numbers_renewed`, says how many lines outside the cut show another one now.
+
+Lines are found in a `now` that has moved on by the ids of their paragraphs, by their words and by what stands beside
+them; a note, `line_gone`, names one that is not there, and words typed into it stand where it stood. Where nothing is
+left in the small file, its lines go from the whole one; they, or what is typed in their place, come back where they
+stood. The changes, clashes and notes of the answer speak of the lines of `cut.file`, and `cut.places` says where these
+stand in the file. An editor that writes files its own way gives `join` the small file as it writes it before
 anybody types, `{ ...base, shown }`: what is otherwise in that one is no change.
 
 A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
@@ -892,6 +908,16 @@ one.changes.length; // 3
 one.clashes; // [], where the script changed other words
 one.differs.map((c) => c.slide); // [3, 7], the slides the person's program has to show anew
 ```
+
+`change` gives the same list for the file it gives back. A cell's change names the `cell` and has its words; a chart's
+title, its axes' titles and each series are a change each; a box or a slide put in or taken out is one change with all its
+lines. Numbers of a list that follow from a line put in or taken out are no change: a note, `renumbered`, names them.
+Comments, movements, sections, the words and looks of masters and layouts, and the theme are compared and joined too.
+
+`{ base: after, theirs: before, now }` takes back what was done between `before` and `after`, all of it or `only` some,
+days later too. A slide copied from another deck brings its pictures, layout, master, theme and packed fonts, and takes
+them along when it is taken back. Where both sides put in a slide or a box under one number, that of `now` keeps it, and
+`moved` says which one that of `theirs` has in the file: `[{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]`.
 
 What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
 figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.
@@ -1046,7 +1072,8 @@ const { found } = await check(now, { against: before });
 found[0]; // { code: "untrue_sum", line: "Fees!B9", said: "Fees!B9 (…): \"67\" was the sum of the rows … and no longer is …" }
 ```
 
-`code` tells one kind of finding from another, and `line` is the one it stands on, or null for the whole file.
+`code` tells one kind of finding from another, and `line` is the one it stands on, or null for the whole file. What was not
+looked at, as formulas that took longer than `limitMs`, is in `notes`.
 
 ### What else it uses
 

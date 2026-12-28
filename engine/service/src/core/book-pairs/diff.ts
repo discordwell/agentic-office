@@ -364,7 +364,7 @@ function diffOf(old: WorkbookModel, now: WorkbookModel, known: (old: SheetModel,
     const k = kept.get(b);
     return k === undefined ? [] : [new SheetReader(reader, k.a, b, k.map, still, without !== null, isDay).diff()];
   });
-  const isReasoned = reasoned(old, now, sheetsKept, sheetsAdded.length + sheetsRemoved.length > 0);
+  const isReasoned = reasoned(old, now, sheetsKept, sheetsAdded.length + sheetsRemoved.length > 0 || sheetsKept.some((s) => s.old.name !== s.now.name));
   return {
     ...maps,
     sheetsAdded,

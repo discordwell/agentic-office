@@ -120,7 +120,8 @@ export const tableLine = (s: SheetModel, t: TableModel): string =>
   `table ${t.name}: ${s.name}!${a1(t.range)}${t.query === null ? "" : `, filled by a query whose name is ${t.query}`}`;
 
 export function namesText(model: WorkbookModel): string {
-  const lines = model.names.filter((n) => n.builtin !== "filter_database" && n.builtin !== "print_titles").map((n) => nameLine(model, n));
+  // Each sheet's own file says what of it prints.
+  const lines = model.names.filter((n) => n.builtin === null).map((n) => nameLine(model, n));
   const tables = model.sheets.flatMap((s) => s.tables.map((t) => tableLine(s, t)));
   return [
     "# The workbook's defined names and tables, read only: a save writes no name. A formula can use each by its name.",

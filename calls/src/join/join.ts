@@ -4,13 +4,14 @@
 import { putOnto, savePackage, viewOf, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
 import { giveWay } from "@agentic-office/contracts/turns";
+import type { TurnStamp } from "@agentic-office/types";
 import { unknownIds } from "../change-id.ts";
 import { changesBetween, laidOut, paired, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
 import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
-import { askedIn, bare, type Chosen } from "./asked.ts";
-import { lostWord } from "./counted.ts";
+import { askedIn, type Chosen } from "./asked.ts";
+import { lostWords } from "./counted.ts";
 import { remarksOf } from "./remarks.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
@@ -21,7 +22,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return refusal("date_unread", "`date` is a Date.");
   if (only !== undefined && !(Array.isArray(only) && only.every((id) => typeof id === "string"))) return refusal("only_unread", "`only` is a list of the ids of changes.");
   const b = await laidOut(base);
-  const [t, n] = [await laidOut(theirs, b), await laidOut(now, b)];
+  const [t, n] = [await laidOut(theirs), await laidOut(now)];
   const refused: Refusal[] = [["base", b] as const, ["theirs", t] as const, ["now", n] as const].flatMap(([name, x]) => (x.ok ? [] : [{ ...x.refused, said: `\`${name}\`: ${x.refused.said}` }]));
   if (!b.ok || !t.ok || !n.ok) return { ok: false, refused };
   const [B, T, N] = [b.layout, t.layout, n.layout];
@@ -40,7 +41,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     now: N.doc,
     parts,
     prefer,
-    stamp: tracked ? { author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") } : null,
+    stamp: tracked ? stampOf(author, date) : null,
     habit: did.habit,
     anew: did.anew,
     styles: new Map([...did.styles].filter(([name, turns]) => turns.length > 0 && (chosen === null || chosen.styles.has(name)))),
@@ -52,7 +53,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   if (!made.ok) return refusal("not_joined", `The files could not be made one: ${made.why}. That is a fault of ao.`);
   const file = made.doc === null ? now : savePackage(made.doc);
   await giveWay();
-  const last = made.doc === null ? n : await laidOut(file, n);
+  const last = made.doc === null ? n : await laidOut(file);
   if (!last.ok) return refusal("not_joined", `The file made of the three does not open: ${last.refused.said} That is a fault of ao.`);
   const F = last.layout;
   const same = await paired(N, F);
@@ -62,16 +63,14 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   // What the program that wrote `theirs` did all through it is not there for a person to take back.
   const differs = changesBetween(T, F, pairsOf(T, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
   const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);
-  const mine = pairsOf(B, N);
-  const lost = lostWord({
-    did: { before: B, after: T, changes: chosen === null ? did.changes : did.changes.filter((c) => chosen.changes.some((t) => bare(t.c.id) === bare(c.id))), units: pairs.units },
-    into: { before: N, after: F, changes: into.changes, units: same.units },
-    whole: chosen === null,
-    tracked,
-    met: made.clashes.flatMap((m) => [m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => [lineAt(B, x, "base"), lineAt(T, x, "theirs"), lineAt(N, x, "now")].flatMap((l) => l ?? []))),
-    own: () => ({ before: B, after: N, changes: changesBetween(B, N, mine).changes, units: mine.units }),
-  });
-  if (lost !== null) return refusal("words_lost", `The files could not be made one: "${lost}" would stand in the file another number of times than the two sides have it, and no clash says so. That is a fault of ao.`);
+  const met = new Set(made.clashes.flatMap((m) => [m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => [lineAt(B, x, "base"), lineAt(T, x, "theirs"), lineAt(N, x, "now")].flatMap((l) => l ?? []))));
+  const named = new Set(did.changes.flatMap((c) => [`b ${c.oldLine ?? ""}`, `t ${c.line ?? ""}`]));
+  const own = new Set(B.lines);
+  const lost = lostWords({ base: B, theirs: T, now: N, file: F, told: (l) => !did.anew || named.has(`${own.has(l) ? "b" : "t"} ${l.line}`), whole: chosen === null, met });
+  if (lost.length > 0) {
+    const some = lost.slice(0, 5).map((w) => `"${w}"`).join(", ");
+    return { ok: false, refused: [{ edit: null, code: "words_lost", said: `The files could not be made one: ${some} would stand in the file another number of times than the two sides have it, and no clash says so. That is a fault of ao.`, words: lost }] };
+  }
   const notes: Note[] = [
     ...did.notes,
     ...unknownIds(unknown),
@@ -81,6 +80,9 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   ];
   return { ok: true, format: "word", file, changes: into.changes, renamed: renamedIn(same), clashes, differs: differs.changes, notes };
 }
+
+/** Whose tracked changes are written, and when. */
+export const stampOf = (author: string, date: Date): TurnStamp => ({ author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") });
 
 const listed = (some: readonly string[], last: "and" | "or"): string => (some.length < 2 ? (some[0] ?? "") : `${some.slice(0, -1).join(", ")} ${last} ${some.at(-1) ?? ""}`);
 
@@ -112,23 +114,26 @@ function partsOf([B, T, N]: readonly [Layout, Layout, Layout], theirs: Pairs, no
     };
     const [t, n] = scope === "body" ? (["body", "body"] as const) : [there(theirs, T), there(now, N)];
     const elements = (p: Pairs, to: Laid["scope"] | null): Map<number, number> => {
-      const out = new Map<number, number>();
+      const [out, taken] = [new Map<number, number>(), new Set<number>()];
       // A paragraph's own line goes before one of an object or a section's end that stands in it.
       for (const l of [...lines].sort((x, y) => Number(apart(x)) - Number(apart(y)))) {
         const x = p.nowOf.get(l);
-        if (x !== undefined && x.scope === to && l.el >= 0 && x.el >= 0 && !out.has(l.el)) out.set(l.el, x.el);
+        // A section's end can have gone from one paragraph to another that is there still: that one is itself.
+        if (x === undefined || x.scope !== to || l.el < 0 || x.el < 0 || out.has(l.el) || taken.has(x.el)) continue;
+        out.set(l.el, x.el);
+        taken.add(x.el);
       }
       return out;
     };
-    const all = (p: Pairs, to: Laid["scope"] | null): Set<number> => new Set([...p.units.keys()].flatMap((l) => (l.scope === to && l.el >= 0 && !own.has(l) ? [l.el] : [])));
+    const all = (p: Pairs, of: Layout, to: Laid["scope"] | null): Set<number> => new Set(of.lines.flatMap((l) => (l.scope === to && l.el >= 0 && p.units.has(l) ? [l.el] : [])));
     const kin: PartKin = {
       scope: { base: scope, theirs: t, now: n },
       theirs: elements(theirs, t),
       now: elements(now, n),
-      lines: { base: new Set(lines.map((l) => l.el)), theirs: all(theirs, t), now: all(now, n) },
+      lines: { base: new Set(lines.map((l) => l.el)), theirs: all(theirs, T, t), now: all(now, N, n) },
       touched: {
         base: new Set(lines.flatMap((l) => (gone.has(l.line) ? [l.el] : []))),
-        theirs: new Set([...theirs.units.keys()].flatMap((l) => (l.scope === t && !own.has(l) && came.has(l.line) ? [l.el] : []))),
+        theirs: new Set(T.lines.flatMap((l) => (l.scope === t && l.el >= 0 && came.has(l.line) ? [l.el] : []))),
       },
       only: chosen === null ? null : onlyIn(chosen, scope, t),
     };
@@ -164,6 +169,8 @@ function clashesOf(
     const line = (n === undefined ? undefined : fromN.nowOf.get(n)) ?? (t === undefined ? undefined : fromT.nowOf.get(t));
     const c = changes.find((x) => (t !== undefined && x.line === t.line && x.now !== null) || (b !== undefined && x.oldLine === b.line));
     const id = c?.id ?? "";
+    const had = new Set(b?.comments.map((x) => `${x.author} ${x.text}`));
+    const comments = t !== undefined && n !== undefined ? [] : ((t ?? n)?.comments ?? []).filter((x) => !had.has(`${x.author} ${x.text}`)).map((x) => x.text);
     out.set(`${id} ${b?.line ?? ""}`, {
       id,
       part: (line ?? t ?? n ?? b)?.part ?? null,
@@ -173,6 +180,7 @@ function clashesOf(
       theirs: t?.text ?? null,
       now: n?.text ?? null,
       stands: m.stands ?? prefer,
+      ...(comments.length === 0 ? {} : { comments }),
     });
   }
   return [...out.values()];

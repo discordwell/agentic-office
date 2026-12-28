@@ -1,4 +1,4 @@
-export { AnchorMapMismatch, bindAnchors, type BoundDoc, type BoundStory } from "./bind.ts";
+export { AnchorMapMismatch, bindAnchors, blocksOf, type BoundDoc, type BoundStory } from "./bind.ts";
 export { anchorFate, NEAREST } from "./fate.ts";
 export {
   inheritAnchors,

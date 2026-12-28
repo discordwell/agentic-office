@@ -43,6 +43,6 @@ export function deckCompared(was: DeckStands, now: DeckStands): Compared {
     ],
     apart: [...slides, ...words, ...notes, ...footers, ...THINGS.flatMap(([k, what]) => countLine(what, was.things[k], now.things[k])), ...comments],
     left: leftSaid(was, now.linked),
-    unseen: "where things stand on a slide, fonts, colours, animations, transitions, the master slides, and slide numbers and dates",
+    unseen: "where things stand on a slide, fonts, colours, animations, transitions, the master slides, where links lead, what a chart draws, and slide numbers and dates",
   };
 }

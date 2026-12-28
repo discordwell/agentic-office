@@ -3,7 +3,7 @@
 export type * from "./model.ts";
 export type * from "./chart-model.ts";
 export { pictureFrames } from "./charts.ts";
-export { AMERICAN_HABITS, type Habits } from "./habits.ts";
+export { AMERICAN_HABITS, namesIn, type Habits } from "./habits.ts";
 export { formatCode } from "./numfmt-builtin.ts";
 export { formatKind, generalText, renderNumber, showsHours, type Rendered } from "./numfmt.ts";
 export { readWorkbook, withSheets, workbookSteps, type WorkbookRead } from "./read.ts";

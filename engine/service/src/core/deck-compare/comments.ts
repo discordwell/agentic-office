@@ -115,6 +115,9 @@ export function commentsOf(side: SideCtx, slide: SlideModel, names: ReadonlyMap<
   });
 }
 
+/** Whether two comments are one: by its id, or of the old kind by its author's count and, as both hands count on, its date or words. */
+export const isSame = (x: CommentAt, y: CommentAt): boolean => x.key === y.key && x.author === y.author && (x.kind === "new" || x.date === y.date || x.text === y.text);
+
 /** The comments that differ, by their keys, then, where a program gave them others, by their author and words. */
 export function compareComments(xs: readonly CommentAt[], ys: readonly CommentAt[]): CommentDiff[] {
   const pairs = new Map<CommentAt, CommentAt>();
@@ -127,7 +130,7 @@ export function compareComments(xs: readonly CommentAt[], ys: readonly CommentAt
       rest.delete(y);
     }
   };
-  pair((x, y) => x.key === y.key && x.author === y.author);
+  pair(isSame);
   pair((x, y) => x.author === y.author && x.text === y.text);
   return [
     ...xs.flatMap((x): CommentDiff[] => {

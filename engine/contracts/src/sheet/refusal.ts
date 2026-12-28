@@ -133,7 +133,8 @@ export type SheetRefusal =
       readonly topLeft: string;
     }
   | { readonly code: "circular_reference"; readonly at: string; readonly cycle: readonly string[] }
-  | { readonly code: "protected_sheet"; readonly sheet: string }
+  /** `free`: the first cells its owner left open, which alone are written, and how many more areas of them there are. */
+  | { readonly code: "protected_sheet"; readonly sheet: string; readonly free?: readonly string[] | undefined; readonly more?: number | undefined }
   | {
       readonly code: "read_only_sheet";
       readonly sheet: string;
@@ -304,7 +305,7 @@ const OPTIONS = [
     topLeft: z.string(),
   }),
   z.strictObject({ code: z.literal("circular_reference"), at, cycle: names }),
-  z.strictObject({ code: z.literal("protected_sheet"), sheet: z.string() }),
+  z.strictObject({ code: z.literal("protected_sheet"), sheet: z.string(), free: z.array(z.string()).optional(), more: z.number().int().optional() }),
   z.strictObject({
     code: z.literal("read_only_sheet"),
     sheet: z.string(),

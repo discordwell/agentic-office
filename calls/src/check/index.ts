@@ -50,12 +50,12 @@ export async function holdsOf(file: Uint8Array): Promise<{ readonly ok: true; re
 
 /** What the file holds beside what its reader sees, as data and without advice. Nothing is changed. */
 export async function check(file: Uint8Array, options: CheckOptions = {}): Promise<Checked | Refused> {
-  return called(options, [file, options.against], checked);
+  return called(options, [file, options.against], (its, against) => checked(its, against, options.limitMs));
 }
 
-async function checked(file: Uint8Array, against: Uint8Array | undefined): Promise<Checked | Refused> {
+async function checked(file: Uint8Array, against: Uint8Array | undefined, limitMs: number | undefined): Promise<Checked | Refused> {
   const held = await holdsOf(file);
-  if (!held.ok || against === undefined) return held.ok ? { ...held, found: [] } : held;
-  const found = await foundSince(file, held.format, against);
-  return "ok" in found ? found : { ...held, found };
+  if (!held.ok || against === undefined) return held.ok ? { ...held, found: [], notes: [] } : held;
+  const since = await foundSince(file, held.format, against, limitMs);
+  return "ok" in since ? since : { ...held, ...since };
 }

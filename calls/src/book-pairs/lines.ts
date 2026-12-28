@@ -1,5 +1,5 @@
 // The text of a workbook's changes, as ao's folder writes a line: a cell, a row, a column, a list that was sorted.
-import { cellKey, cellText, linePlaces, sheetLinesOf, wordsOf } from "@agentic-office/service/ao/xlsx";
+import { cellKey, linePlaces, lineText, sheetLinesOf, wordsOf } from "@agentic-office/service/ao/xlsx";
 import { sortedBy } from "@agentic-office/service/core/book-pairs";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, quoteSheet, type Area } from "@agentic-office/types";
@@ -8,7 +8,7 @@ export const addressOf = (s: SheetModel, cells: string): string => `${quoteSheet
 export const rowsText = (first: number, last: number): string => `${first}:${last}`;
 export const colsText = (first: number, last: number): string => `${columnLetters(first)}:${columnLetters(last)}`;
 
-export const cellLine = (m: WorkbookModel, c: CellModel): string => `${cellKey(c.at.row, c.at.col)}: ${cellText(c, m)}`.trimEnd();
+export const cellLine = (m: WorkbookModel, c: CellModel): string => `${cellKey(c.at.row, c.at.col)}: ${lineText(c, m)}`.trimEnd();
 
 /** The line that `read` shows a cell on. */
 export const lineShowing = (m: WorkbookModel, s: SheetModel, row: number, col: number): string => addressOf(s, linePlaces(m, s).showing(row, col));

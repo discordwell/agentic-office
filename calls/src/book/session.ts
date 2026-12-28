@@ -17,9 +17,10 @@ import {
 } from "@agentic-office/contracts";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
-import { DEFAULT_LIMITS } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, savePackage } from "@agentic-office/service/core";
 import { openSheetSession } from "@agentic-office/service/engine";
-import { bookAsOf } from "@agentic-office/service/core/calc";
+import { bookAsOf, type AsOf, type AsOfWhat } from "@agentic-office/service/core/calc";
+import { refreshCaches } from "@agentic-office/service/core/sheet-ops";
 import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
@@ -66,9 +67,19 @@ function laidOut(file: OpenFile, book: Book): InMemory {
 }
 
 /** The lines of a file as they are at another moment: with the cells that count by the day worked out for it. */
-export async function linesAsOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<{ readonly book: Book; readonly lines: Lines }> {
-  const then = await bookAsOf(book, { region: reader.region, now: nowIn(book.model, reader) }, calculator(), limitMs);
-  return then === book ? { book, lines: inMemory(file, book).lines } : { book: then, lines: linesOf(layoutOf(NAME, then)) };
+export async function linesAsOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<{ readonly book: Book; readonly lines: Lines; readonly older: AsOf["older"] }> {
+  const { book: then, older } = await bookAsOf(book, { region: reader.region, now: nowIn(book.model, reader) }, calculator(), limitMs);
+  return { book: then, older, lines: then === book ? inMemory(file, book).lines : linesOf(layoutOf(NAME, then)) };
+}
+
+/** The file with its formulas worked out for the reader, and nothing else of it changed; `older`: as bookAsOf says. */
+export async function workedOut(from: InMemory, reader: Reader, what: AsOfWhat, limitMs: number): Promise<{ readonly at: InMemory; readonly older: AsOf["older"] }> {
+  const { book, older, changed } = await bookAsOf(from.book, { region: reader.region, now: nowIn(from.book.model, reader) }, calculator(), limitMs, what);
+  if (changed.length === 0) return { at: from, older };
+  const drawn = refreshCaches(book, changed);
+  const opened = bookIn(savePackage(typeof drawn === "string" ? book.doc : drawn.book.doc));
+  if (!opened.ok) throw new CheckFailed(opened.refused.said);
+  return { at: inMemory(opened.file, opened.book), older };
 }
 
 /** The longest a timer runs: a call with no limit to its formulas has this one. */
@@ -109,6 +120,8 @@ export async function openTurn({ author, now, reader, onlyAsked, left }: Writing
     calcDeadlineMs: () => Math.min(left(), LONGEST_MS),
     widenCutText: false,
     onlyAskedLayout: onlyAsked,
+    worksOutMissing: true,
+    filterTakesRows: true,
     excelOf: { country: reader.country, now: nowIn(from.book.model, reader) },
     wholeSave: true,
   };

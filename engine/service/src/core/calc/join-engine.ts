@@ -60,8 +60,9 @@ function plain(n: FormulaNode, r: Rewriting): boolean {
 
 /** A value to join, a number of it as Excel writes one. */
 export function joined(n: FormulaNode, r: Rewriting): string {
-  const text = r.text(n);
   const x = inner(n);
+  // The engine keeps no brackets round a comparison beside a &.
+  const text = x.kind === "binary" && COMPARES.has(x.op) ? `IF(${r.text(x)},TRUE,FALSE)` : r.text(n);
   if (x.kind === "call" && ROUNDS.has(functionName(x.name)) && !r.many(n)) return `${text}+0`;
   if (r.many(n) || plain(n, r)) return text;
   if (x.kind === "leaf") return inText(text);
