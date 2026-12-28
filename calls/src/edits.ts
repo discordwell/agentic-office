@@ -55,7 +55,7 @@ interface OnLine {
 /** What a header's or footer's line begins with: the section it is of, and what sets it apart from the others there. */
 const PLACE = /^\[sections? \d+(?:, \d+)* · (?:[^\]\\]|\\.)*\] /u;
 /** What a note's line begins with: its look, and the mark that says which it is. */
-const NOTE = /^(?:\[[^\]^][^\]]*\] )?\[\^e?\d+\]:? ?/u;
+const NOTE = /^(?:\[[^\]^][^\]]*\] )?\[\^e?\d+\]:?[ ⇥]?/u;
 const PENDING = /^(\s*↳ (?:your )?)pending /u;
 /** What the folder would read as a line of the file, or as one under a line. */
 const NO_WORDS = /^\s*(?:\{[0-9a-z]{6}\}|↳)/u;
