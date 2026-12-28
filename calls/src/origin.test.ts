@@ -92,3 +92,18 @@ test("how a program writes an empty paragraph, a sum's last digits or a value th
 test("what is no file is refused", async () => {
   expect(await origin(one, [null as unknown as Uint8Array])).toMatchObject({ ok: false, refused: [{ code: "file_unread" }] });
 });
+
+test("a word that only one version has where the file has it speaks for that one, and where nothing speaks both are named", async () => {
+  const policy = (words: string, more = "The tar is kept outside."): Uint8Array => lines(words, "The gate is shut at dusk.", more);
+  const [first, second] = [policy("The policy begins in"), policy("The policy begins in lamp quarter")];
+  // A part of what the later version added was struck: nobody types that word by chance.
+  expect(await origin(policy("The policy begins in lamp"), [first, second])).toMatchObject({ index: 1, sure: true });
+  // The word that was typed stands in the later version too, but elsewhere in the line.
+  const offers = ["We asked three firms.", "We asked three firms. We told the bridge office."] as const;
+  expect(await origin(policy("We asked bridge firms."), offers.map((x) => policy(x)))).toMatchObject({ index: 0, sure: true });
+  // The very word that was changed between the two was written over.
+  expect(await origin(policy("The policy begins in June"), [policy("The policy begins in May"), first])).toMatchObject({ sure: false, alike: [0, 1] });
+  // One blank line between two others, and not two.
+  const spaced = (n: number, last: string): Uint8Array => word([para(run("The loft is swept.")), ...Array.from({ length: n }, () => para("")), para(run("The gate is shut.")), para(run(last))].join(""));
+  expect(await origin(spaced(1, "The tar is kept in the shed."), [spaced(2, "The tar is kept."), spaced(1, "The tar is kept.")])).toMatchObject({ index: 1, sure: true });
+});
