@@ -16,8 +16,10 @@ const plain = (text: string): string => apart(text).replace(ACCENTS, "").toLower
 export const isRunOn = (letter: string | undefined): boolean => letter !== undefined && (UNSPACED.test(letter) || /[\p{Script=Hangul}\u3099\u309a\u30fc]/u.test(letter));
 /** What stands after the letter it belongs to: marks, the vowels of Thai and Lao that are written behind it, the end of a syllable of Hangul. */
 export const BEHIND = "\\p{M}\\u0e30\\u0e32\\u0e33\\u0e45\\u0eb0\\u0eb2\\u0eb3\\u11a8-\\u11ff";
+/** What stands before the letter it belongs to: vowels of Thai and Lao, and the sign that puts a letter of Khmer or Burmese under another. */
+export const AHEAD = "\\u0e40-\\u0e44\\u0ec0-\\u0ec4\\u17d2\\u1039";
 /** Two parts of one letter: also a vowel of Thai or Lao that is written before it, a letter of Khmer or Burmese under another, and the beginning of a syllable with its vowel. */
-const ONE = new RegExp(`^(?:.[${BEHIND}]|[\\u17d2\\u1039].|[\\u0e40-\\u0e44\\u0ec0-\\u0ec4].|[\\u1100-\\u115f][\\u1160-\\u11a7])`, "u");
+const ONE = new RegExp(`^(?:.[${BEHIND}]|[${AHEAD}].|[\\u1100-\\u115f][\\u1160-\\u11a7])`, "u");
 /** Whether two letters of a text that is taken apart belong together, as a letter and its vowel do: no word begins or ends between them. */
 export const isOne = (before: string | undefined, after: string | undefined): boolean => before !== undefined && after !== undefined && ONE.test(before + after);
 /** Whether letters have those of some words, which neither begin nor end within one of them. */
