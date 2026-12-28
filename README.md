@@ -784,10 +784,21 @@ given back only if nothing of it is left. Otherwise the call is refused as `not_
 drawing that goes on past the box, the box that takes it. The black is as wide as the words were, and a typeface in the
 file keeps the shapes of the letters that it had, so somebody may still guess at a short word from a list.
 
+Words are found whole, in large and small letters, with and without accents, and within a sentence where the script sets no
+blanks. A longer word that holds them stays, as a name with an ending does, and a note, `longer_words`, names the page.
+Before the file is given back every string, name and stream in it is searched once more. Many programs number the letters of
+a typeface in the order in which they first use them, so that somebody who takes it apart may read the first words of a
+document there: a note, `typeface_numbered`, says so where these went black. What went is not said in the answer either:
+its changes have `…` in its place.
+
 A scan has no words to look for: black out a box on it, and give the words beside it, `{ blackOut: "Karl Wren" }`, to have
 them out of the title, the bookmarks and wherever else the file says them. A note, `page_unsearched`, names each page on
 which nobody could look, in `line`. Words that are found nowhere refuse the call, as `words_not_found`, or as
 `page_unsearched` where such a page may have them.
+
+What a file says of itself beside its pages is a change of the part `"file"`, on no line and no page: `title: Berths`,
+`author: Ann Teal`, `bookmark: Berths`, `attached: map.pdf`. `compare` tells of them too, and `join` leaves them as `now`
+has them.
 
 A signed file takes what its signatures allow, written after the signed bytes, which stay as they were. An edit that would
 break a signature is refused, unless the call has `breakSignature: true`. `written` in the answer says how the file was
@@ -1003,10 +1014,12 @@ Only the pages that differ are read.
 An older copy may still have words that were blacked out since. Nothing of `theirs` comes over that says what stood under
 the black of `now`, as the older copy has it: a short text as a whole, a longer one by its names and figures and by any
 four words of it together, and nothing that stood there itself. A page comes over whole, so it stays out where anything on
-it says the words. `never` keeps other words out too, however they are spelt:
+it says the words. A name that only a mark, a field or a property held is known too: the black file lists which of them it
+was, and not what they said. `never` keeps other words out, however they are spelt:
 `join(files, { author, never: { words: ["Karl Wren"] } })`. A note, `kept_out`, says on which page something stayed out.
 The words themselves stand nowhere in the answer, as whoever reads it may be the one who is not to see them: its changes,
-clashes and notes have `…` in their place.
+clashes and notes have `…` in their place. The file made is searched as after a blacking out, and one that has more of the
+words than `now` is refused as `not_provable`.
 
 Where `theirs` or `now` is another paper under the same name, nothing comes over, and a note, `another_paper`, says so.
 
