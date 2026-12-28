@@ -1,6 +1,6 @@
 // What one side did to a file both sides come from, put onto the other side's.
 import { expect, test } from "vitest";
-import { forget, join, type JoinOptions, type Versions, type WordChange, type WordJoined } from "./index.ts";
+import { forget, join, type Edit, type JoinOptions, type Versions, type WordChange, type WordJoined } from "./index.ts";
 import { changed, compared, decided, linesOf, named, NOW, texts } from "./testing/calls.ts";
 import { commented, edited, field, HEADING, ITEM, link, marked, noteMark, para, partOf, picture, run, table, tracked, word } from "./testing/word.ts";
 
@@ -75,7 +75,9 @@ test("a change is taken back days later, and all that was written since stays", 
   expect(await texts((await back(words?.id)).file)).toEqual(["The large loft is swept weekly, and the stair too.", NEEDLES, "The beam is tarred in May.", GATE]);
   expect(await texts((await back(added?.id)).file)).toEqual(["The large loft is swept daily, and the stair too.", NEEDLES, GATE]);
   expect((await texts((await back(gone?.id)).file)).slice(-2)).toEqual([GATE, TAR]);
-  expect(await join({ base: done.file, theirs: base, now: later }, { author: "Ann Teal", only: ["zzzzzz"] })).toMatchObject({ ok: false, refused: [{ code: "change_unknown" }] });
+  const none = await joined({ base: done.file, theirs: base, now: later }, { only: ["zzzzzz", gone?.id ?? ""] });
+  expect(none.notes).toMatchObject([{ code: "change_unknown", said: expect.stringContaining("zzzzzz") }]);
+  expect(brief(none.changes)).toEqual([["added", null, TAR]]);
 });
 
 test("an id that change gave finds its change where the lines read nothing alike, and one join twice is one", async () => {
@@ -357,7 +359,7 @@ test("a style's look comes over with the names it is written with", async () => 
 test("a picture that theirs put another in the place of comes over, though its markup is the same", async () => {
   const shown = (image: string, more = ""): Uint8Array => word(para(run(LOFT)) + para(picture) + more, { image: `<svg xmlns="http://www.w3.org/2000/svg"><title>${image}</title></svg>` });
   const r = await joined({ base: shown("old berth"), theirs: shown("new berth"), now: shown("old berth", para(run(GATE))) });
-  expect(r.changes).toMatchObject([{ kind: "format", what: "changed: the picture" }]);
+  expect(r.changes).toMatchObject([{ kind: "format", what: "picture → another picture" }]);
   expect(brief(r.differs)).toEqual([["added", null, GATE]]);
 });
 
@@ -403,4 +405,43 @@ test("a version opened as an edit of another gives what it gives opened anew", a
   const again = await joined({ base, theirs, now });
   expect([again.changes, again.differs]).toEqual([first.changes, first.differs]);
   expect(again.file).toEqual(first.file);
+});
+
+test("an edit taken back gives the file as it was: its words and looks, tracked changes, and what comments and bookmarks stand on", async () => {
+  const words = "We asked three firms, and Heron offered the best cover.";
+  const file = word(
+    para(run("Cover for the boats"), { props: HEADING, id: "1A2B3C4D" }) +
+      para(run("We asked three firms, and ") + marked("_Ref7", 7, commented(3, run("Heron offered the best"))) + run(" cover."), { id: "2A2B3C4D" }) +
+      para(run("The ") + tracked("ins", 9, "new ") + run("needles are kept dry."), { id: "3A2B3C4D" }) +
+      table([["Boat", "Berth"], ["Tern", "9"]]),
+    { comments: { 3: "At which price?" } },
+  );
+  const [head, line, needles, row] = [await named(file, "Cover for"), await named(file, "three firms"), await named(file, "needles"), await named(file, "Tern")];
+  const edits: readonly Edit[][] = [
+    [{ line: head, text: "# **Cover for the boats**" }],
+    [{ line, text: "Heron offered the best." }],
+    [{ line, text: "" }],
+    [{ line, text: words.replace("three firms, and Heron", "Heron") }, { line: needles, text: "The new needles are kept in a tin." }],
+    [{ remove: line }, { after: row, text: "The oars are oiled." }],
+    [{ remove: row }],
+  ];
+  for (const some of edits)
+    for (const how of [true, false]) {
+      const { file: after } = await changed(file, some, { tracked: how });
+      const back = await joined({ base: after, theirs: file, now: after }, { tracked: false });
+      expect(brief((await compared(file, back.file)).changes)).toEqual([]);
+      expect(plainly(partOf(back.file))).toBe(plainly(partOf(file)));
+    }
+});
+/** Markup as it is but for how runs of one look are cut, the spaces said to be kept, and the ids of new paragraphs and bookmarks. */
+const plainly = (xml: string): string => xml.replace(/ xml:space="preserve"| w14:paraId="[^"]*"|(?<=<w:bookmark\w+) w:id="\d+"/gu, "").replace(/<\/w:t><\/w:r><w:r><w:t>/gu, "");
+
+test("of two comments that read alike, one is taken back", async () => {
+  const from = lines("The quay is lit.", "The slip is wet.");
+  const done = await changed(from, [
+    { comment: await named(from, "quay"), text: "Who says so?" },
+    { comment: await named(from, "slip"), text: "Who says so?" },
+  ]);
+  const r = await joined({ base: done.file, theirs: from, now: done.file }, { only: [done.changes[1]?.id ?? ""] });
+  expect((await linesOf(r.file)).map((l) => l.comments.length)).toEqual([1, 0]);
 });

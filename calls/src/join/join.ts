@@ -23,8 +23,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   if (!b.ok || !t.ok || !n.ok) return { ok: false, refused };
   const [B, T, N] = [b.layout, t.layout, n.layout];
   const asked = askedIn(B, T, only ?? null);
-  if (typeof asked === "string") return refusal("change_unknown", `The two files \`base\` and \`theirs\` have no change ${asked} between them.`);
-  const { did, pairs, only: chosen } = asked;
+  const { did, pairs, only: chosen, unknown } = asked;
   const tracked = options.tracked ?? tracksChanges(N.doc);
   const made = putOnto({
     base: B.doc,
@@ -51,6 +50,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);
   const notes: Note[] = [
     ...did.notes,
+    ...unknown.map((id): Note => ({ code: "change_unknown", line: null, said: `The two files \`base\` and \`theirs\` have no change ${id} between them.` })),
     ...(chosen?.apart ?? []).map(([id, with_]): Note => ({ code: "not_alone", line: null, said: `The change ${id} comes and goes with ${listed(with_, "and")}: name ${with_.length > 1 ? "those" : "that"} too.` })),
     ...made.beside.map((m): Note => ({ code: "both_put_in", line: lineIn(F, N, lineAt(N, m, "now")), said: "Both sides put words in at one place of this line, and both stand: those of `now` first." })),
     ...(made.untracked.length === 0 ? [] : [{ code: "not_tracked", line: null, said: `Word tracks no change of ${listed(made.untracked, "or")}, so \`reject\` leaves what came over of that as it is now.` }]),
@@ -70,6 +70,8 @@ function partsOf([B, T, N]: readonly [Layout, Layout, Layout], theirs: Pairs, no
   const own = new Set(B.lines);
   const scopes = new Map<Laid["scope"], Laid[]>();
   scopes.set("body", []);
+  // A part all lines of which are gone from `base` is there still for what `theirs` has in it.
+  for (const scope of new Set(T.lines.map((l) => l.scope))) if (partNamed(B, scope) !== undefined && partNamed(B, scope) === partNamed(T, scope)) scopes.set(scope, []);
   for (const l of B.lines) scopes.set(l.scope, [...(scopes.get(l.scope) ?? []), l]);
   return [...scopes].flatMap(([scope, lines]): PartKin[] => {
     /** The part of another file that most of this one's lines are in. */

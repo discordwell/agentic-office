@@ -11,8 +11,8 @@ import { attr, child, children, sectionProps } from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Carrying } from "./carry.ts";
 import { emptied, fitting, type Column } from "./columns.ts";
-import { mergedParagraph, paragraphLike } from "./paragraph.ts";
-import { elementsOf, insert, patched, propsIn, withProp, type Kind, type Prop } from "./props.ts";
+import { DECIDED, mergedParagraph, paragraphLike } from "./paragraph.ts";
+import { decidedIn, elementsOf, insert, patched, propsIn, withProp, type Kind, type Prop } from "./props.ts";
 import type { Side } from "./side.ts";
 import { elements, struck, written } from "./tracked.ts";
 
@@ -48,6 +48,7 @@ export interface Wishes {
   /** `theirs` was written whole by another program, which draws objects by markup of its own. */
   readonly anew: boolean;
   readonly only: Only | null;
+  readonly shifted: ReadonlySet<string>;
   /** The elements of this part of `theirs` that hold a mark of a comment that is brought. */
   readonly remarked: ReadonlySet<number>;
   /** By the part of a page head in each version, the part it is in `base`; `only`: those asked for, null for all. */
@@ -147,7 +148,7 @@ export class Blocks {
     const item = (s: Side) => (el: number, at: number): Item => ({
       at,
       kind: s.n.name[el] === "w:p" ? "text" : s.n.name[el] === "w:tr" ? "row" : s.n.name[el] === "w:tbl" ? "table" : "object",
-      words: this.#words(s, el) || struckWords(s.source(el)),
+      words: this.#words(s, el).replace(/^\u0002+$/u, "") || struckWords(s.source(el)) || "\u0002",
       markup: quiet(s.source(el)),
       of: -1,
       id: attr(s.n, el, "w14", "paraId") ?? null,
@@ -260,7 +261,7 @@ export class Blocks {
       const at = this.#past(N, anchor, fromN, taken);
       after.set(at, [...(after.get(at) ?? []), xml]);
     }
-    this.#keepLast(cn, N, gone, after);
+    if (t.n.name[T.at(-1) ?? -1] === "w:p" || T.length === 0) this.#keepLast(cn, N, gone, after);
     if (gone.size + after.size > 0) this.renumbers = true;
     for (const z of gone) this.#out(z);
     for (const [z, xml] of after) {
@@ -504,7 +505,7 @@ export class Blocks {
     }
     if (name === "w:gridCol" || name === "w:customXml") return void (whole && this.#replaced(x, y, z, { base: x, theirs: y, now: z }));
     const kind: Kind = name === "w:tbl" ? "tblPr" : name === "w:tr" ? "trPr" : "tcPr";
-    if (whole) this.#properties(kind, x, y, z);
+    this.#properties(kind, x, y, z, whole);
     if (name === "w:tbl") return this.#table(x, y, z, whole);
     if (name === "w:tr") return this.#row(x, y, z, whole);
     this.container(x, y, z, whole);
@@ -540,20 +541,21 @@ export class Blocks {
     this.splices.push({ ...elementRange(n.n.t, z), text: this.#carry.element(t.n, t.story.part, y, n.story.part) });
   }
 
-  #properties(kind: Kind, x: number, y: number, z: number): void {
+  #properties(kind: Kind, x: number, y: number, z: number, whole: boolean): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const turns = turnsOf(b.look(x), t.look(y)).filter((turn) => !this.#ask.habit(turn));
-    if (turns.length === 0) return;
     const of = (s: Side, el: number): string => {
       const pr = child(s.n, el, `w:${kind}`);
       return pr < 0 ? "" : s.source(pr);
     };
     const now = of(n, z);
+    const decided = decidedIn(of(b, x), of(t, y), whole ? null : (this.#ask.only?.revisions ?? null));
+    if (decided.size === 0 && (!whole || turns.length === 0)) return;
     const mapped = (p: Prop): string => this.#carry.loose(p.xml, t.story.part, n.story.part);
-    const p = patched(kind, { base: of(b, x), theirs: of(t, y), now }, elementsOf(kind, turns), this.#ask.prefer, mapped);
+    const p = patched(kind, { base: of(b, x), theirs: of(t, y), now }, new Set([...elementsOf(kind, turns), ...decided]), this.#ask.prefer, mapped);
     if (p.clash) this.clashes.push({ base: x, theirs: y, now: z });
     if (!p.changed) return;
-    this.untracked.add("the look of a table");
+    this.untracked.add(decided.size > 0 ? DECIDED : "the look of a table");
     const pr = child(n.n, z, `w:${kind}`);
     if (pr >= 0) this.splices.push({ ...elementRange(n.n.t, pr), text: p.xml });
     else {

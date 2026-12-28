@@ -86,7 +86,8 @@ export class Carrying {
   /** A stretch of markup of `theirs` that has no more than tags and properties, as a run's or a link's opening. */
   loose(xml: string, from: PartName, into: PartName): string {
     const n = /<(?!\/?w:)[^\/]|\s(?!w:)[\w.-]+:\w+=/u.test(xml) ? namedPart(this.#theirs, from) : null;
-    return this.#led(n === null ? xml : this.#declared(n, into, xml), from, into);
+    const own = xml.replace(/(<w:(?:\w+PrChange|ins|del|cellIns|cellDel|cellMerge)\b[^>]*?\sw:id=")[^"]*"/gu, (_, open: string) => `${open}${String(this.next())}"`);
+    return this.#led(n === null ? own : this.#declared(n, into, own), from, into);
   }
   #led(xml: string, from: PartName, into: PartName): string {
     if (!/\s(?:r:|w:(?:val|id|anchor)=)/u.test(xml)) return xml;
@@ -94,6 +95,13 @@ export class Carrying {
       .replace(/(\sr:\w+=)"([^"]*)"/gu, (_, a: string, id: string) => `${a}"${escapeAttribute(this.#rel(from, id, into))}"`)
       .replace(/<w:(pStyle|rStyle|tblStyle)(\s+w:val=)"([^"]*)"/gu, (_, el: string, a: string, id: string) => `<w:${el}${a}"${escapeAttribute(this.style(id))}"`)
       .replace(/<w:numId(\s+w:val=)"(\d+)"/gu, (_, a: string, id: string) => `<w:numId${a}"${String(this.list(Number(id)))}"`);
+  }
+
+  /** Whether `now` lacks a bookmark of this name, which it has from here on. */
+  takesBookmark(name: string): boolean {
+    if (this.#marks.has(name)) return false;
+    this.#marks.add(name);
+    return true;
   }
 
   /** A new paragraph's start tag: its id is its own, where `now` has none of it. */

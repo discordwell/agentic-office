@@ -2,7 +2,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { cellLook, pagesLook, paraLook, plainLook, rowLook, runLooks, tableLook, type Look, type LookIn } from "../compare/look.ts";
 import { partStamp, relationshipsOf, type Relationship } from "../opc/index.ts";
-import type { Named, Story, WBlock, WCell, WDoc, WPara, WRow, WTable } from "../wml/index.ts";
+import { attr, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
 import type { Version } from "./paragraph.ts";
 
@@ -18,11 +18,16 @@ export class Side {
   /** A note of the file by its kind and w:id, as all three versions call it. */
   readonly #note: (kind: "fn" | "en", id: string) => string;
 
-  constructor(doc: OpenDocument, wdoc: WDoc, story: Story, note: (kind: "fn" | "en", id: string) => string) {
+  /** A comment of the file by its w:id, as all three versions call it; null for one that the others lack. */
+  readonly #comment: (id: string) => string | null;
+  #bookmarks: Map<string, string> | null = null;
+
+  constructor(doc: OpenDocument, wdoc: WDoc, story: Story, note: (kind: "fn" | "en", id: string) => string, comment: (id: string) => string | null) {
     this.at = { doc, wdoc, story };
     this.n = story.named;
     this.story = story;
     this.#note = note;
+    this.#comment = comment;
     const walk = (blocks: readonly WBlock[]): void => {
       for (const b of blocks)
         if (b.k === "p") this.#paras.set(b.at, b);
@@ -57,6 +62,15 @@ export class Side {
       own: para === undefined ? NO_LOOK : paraLook({ ...this.at }, para).own,
       plain: (pStyle, rStyle) => plainLook(this.at.wdoc, pStyle, rStyle, para?.cell),
       shape: shapeOf,
+      mark: ({ kind, id, xml }) => {
+        if (id === null) return null;
+        if (kind === "bookmark") {
+          const name = this.#bookmarkOf(id);
+          return name === undefined ? null : `${/^<[^\s/>]+/u.exec(xml)?.[0] ?? ""} ${name}`;
+        }
+        const comment = kind === "start" || kind === "end" || kind === "ref" ? this.#comment(id) : null;
+        return comment === null ? null : `${kind} ${comment}`;
+      },
       object: (xml, key) => {
         const note = /^<w:(foot|end)noteReference\b[^>]*\sw:id="([^"]*)"/u.exec(xml);
         if (note !== null) return `⟦${this.#note(note[1] === "foot" ? "fn" : "en", note[2] ?? "")}⟧`;
@@ -71,6 +85,11 @@ export class Side {
         return `${what}${words}${ids.map((id) => leadsWhere(doc, rels.find((r) => r.id === id))).join()}`;
       },
     };
+  }
+  /** A bookmark's name by its w:id, which its end has alone. */
+  #bookmarkOf(id: string): string | undefined {
+    this.#bookmarks ??= new Map(this.n.name.flatMap((name, i) => (name === "w:bookmarkStart" ? [[attr(this.n, i, "w", "id") ?? "", attr(this.n, i, "w", "name") ?? ""] as const] : [])));
+    return this.#bookmarks.get(id);
   }
   /** What the pictures, links and the like in an element are: a picture that another took the place of keeps its markup. */
   leads(el: number): string {

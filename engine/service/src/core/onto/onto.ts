@@ -15,14 +15,14 @@ import { Blocks, type Kin, type Met, type Only, type Wishes } from "./blocks.ts"
 import { Carrying } from "./carry.ts";
 import { Side } from "./side.ts";
 import { patched, elementsOf, type Kind, type Prop } from "./props.ts";
-import { withRemarks, type Remarks } from "./remarks.ts";
+import { withRemarks, withStruck, type Remarks } from "./remarks.ts";
 
 /** One part of the three files: its scope in each, null in one that has no such part, and which line is which. */
 export interface PartKin extends Kin {
   readonly scope: { readonly base: StoryScope; readonly theirs: StoryScope | null; readonly now: StoryScope | null };
   readonly only: Only | null;
 }
-export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked"> {
+export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked" | "shifted"> {
   readonly base: OpenDocument;
   readonly theirs: OpenDocument;
   readonly now: OpenDocument;
@@ -84,6 +84,23 @@ function notesOf(ask: OntoAsk, docs: { base: WDoc; theirs: WDoc; now: WDoc }, si
       if (f >= 0 && g >= 0) out.set(`${kind}:${attr(x, g, "w", "id") ?? ""}`, `${kind}:${attr(b, f, "w", "id") ?? ""}`);
     }
   }
+  // One whose mark a pending change strikes has no line: it is the one with its words, and with its number where several read alike.
+  const taken = new Set(out.values());
+  for (const kind of ["fn", "en"] as const) {
+    const notes = (w: WDoc): (readonly [string, string])[] => {
+      const n = storyOf(w, kind)?.named;
+      return n === undefined ? [] : [...containers(n, kind).keys()].map((name) => [name, noteWords(w, kind, name.slice(3))] as const);
+    };
+    const left = notes(docs.base).filter(([name]) => !taken.has(name));
+    for (const [name, words] of left.length === 0 ? [] : notes(docs[side])) {
+      if (out.has(name)) continue;
+      const alike = left.filter(([own, said]) => said === words && !taken.has(own));
+      const [to] = alike.find(([own]) => own === name) ?? alike[0] ?? [];
+      if (to === undefined) continue;
+      out.set(name, to);
+      taken.add(to);
+    }
+  }
   return out;
 }
 
@@ -128,18 +145,29 @@ function containers(n: Named, scope: StoryScope | null): Map<string, number> {
   return new Map(children(n, n.t.root).flatMap((c) => (n.name[c] === NOTE[scope] ? [[`${scope}:${attr(n, c, "w", "id") ?? ""}`, c] as const] : [])));
 }
 
-export function putOnto(ask: OntoAsk): Onto {
-  const docs = { base: readDocument(ask.base), theirs: readDocument(ask.theirs), now: readDocument(ask.now) };
+export function putOnto(asked: OntoAsk): Onto {
+  const docs = { base: readDocument(asked.base), theirs: readDocument(asked.theirs), now: readDocument(asked.now) };
+  const isLine = (s: Story, el: number): boolean => {
+    const lines = asked.parts.find((p) => p.scope.base === s.scope)?.lines.base;
+    for (let at = el; at >= 0; at = s.named.t.parent[at] ?? -1) if (lines?.has(at) === true) return true;
+    return false;
+  };
+  const ask: OntoAsk = { ...asked, remarks: withStruck(asked.remarks, docs, isLine) };
   const [noteT, noteN] = [notesOf(ask, docs, "theirs"), notesOf(ask, docs, "now")];
   const nowNote = new Map([...noteN].map(([x, b]) => [b, x] as const));
   const added = new Set(ask.remarks.added);
+  const shifted = ask.remarks.same.filter((c) => c.shifted);
+  const comment = (side: "base" | "theirs" | "now"): ((id: string) => string | null) => {
+    const names = new Map(ask.remarks.same.map((c) => [c[side], c.base] as const));
+    return (id) => names.get(id) ?? null;
+  };
   const placed = new Map<string, string>();
   const carry: Carrying = new Carrying(ask.now, ask.theirs, {
     list: listsOf(ask, docs),
     note: (kind, id) => nowNote.get(noteT.get(`${kind === "footnote" ? "fn" : "en"}:${id}`) ?? "")?.slice(3) ?? null,
     comment: (id) => {
       if (!added.has(id)) return null;
-      const now = placed.get(id) ?? String(carry.next());
+      const now = placed.get(id) ?? (docs.now.comments.has(id) ? String(carry.next()) : id);
       placed.set(id, now);
       return now;
     },
@@ -176,12 +204,12 @@ export function putOnto(ask: OntoAsk): Onto {
     const [b, t, n] = [storyOf(docs.base, part.scope.base), storyOf(docs.theirs, part.scope.theirs), storyOf(docs.now, part.scope.now)];
     if (b === undefined || t === undefined || n === undefined) continue;
     const blocks = new Blocks(
-      new Side(ask.base, docs.base, b, (kind, id) => `${kind}:${id}`),
-      new Side(ask.theirs, docs.theirs, t, (kind, id) => noteT.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.theirs, kind, id)}`),
-      new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.now, kind, id)}`),
+      new Side(ask.base, docs.base, b, (kind, id) => `${kind}:${id}`, comment("base")),
+      new Side(ask.theirs, docs.theirs, t, (kind, id) => noteT.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.theirs, kind, id)}`, comment("theirs")),
+      new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.now, kind, id)}`, comment("now")),
       part,
       carry,
-      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, remarked: remarkedIn(t.named, added) },
+      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, shifted: new Set(shifted.map((c) => c.base)), remarked: remarkedIn(t.named, new Set([...added, ...shifted.map((c) => c.theirs)])) },
     );
     const [cb, ct, cn] = [containers(b.named, part.scope.base), containers(t.named, part.scope.theirs), containers(n.named, part.scope.now)];
     for (const [name, x] of cb) {
