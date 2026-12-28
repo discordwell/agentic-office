@@ -242,12 +242,9 @@ export function* openSteps(
 }
 
 /**
- * openPackage for a file made from another that is open, or that one was made from: each part that holds the same bytes
+ * openSteps for a file made from another that is open, or that one was made from: each part that holds the same bytes
  * is the other's own, and one that says something else is read only where the two differ. What it answers is the same.
  */
-export const openBeside = (bytes: Uint8Array, limits: OpenLimits, accept: readonly PackageKind[], near: OpenDocument): OpenResult => atOnce(besideSteps(bytes, limits, accept, near));
-
-/** As openBeside, in steps. */
 export function* besideSteps(bytes: Uint8Array, limits: OpenLimits, accept: readonly PackageKind[], near: OpenDocument): Steps<OpenResult> {
   const m = model(near);
   const meter = workMeter();

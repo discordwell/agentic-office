@@ -59,9 +59,6 @@ export function* reopenSteps(doc: OpenDocument, limits: OpenLimits): Steps<OpenR
 }
 
 /** The bytes `doc` was saved to, opened: with nobody between the two, every part is that of `doc`, and none is unpacked. */
-export const openOwn = (doc: OpenDocument, limits: OpenLimits): OpenResult => atOnce(ownSteps(doc, limits));
-
-/** As openOwn, in steps. */
 export function* ownSteps(doc: OpenDocument, limits: OpenLimits): Steps<OpenResult> {
   const m = model(doc);
   return yield* openedAsWritten(doc, limits, (entry, contentType) => {

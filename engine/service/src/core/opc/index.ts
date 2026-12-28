@@ -27,7 +27,6 @@ export {
   kindOfBytes,
   mainDocumentPart,
   besideSteps,
-  openBeside,
   openPackage,
   openSteps,
   packageConformance,
@@ -68,7 +67,7 @@ export {
 export { withoutLostLinks } from "./link-rels.ts";
 export type { Relationship } from "./relationships.ts";
 export { readOnce } from "./read-once.ts";
-export { likeSteps, openOwn, openPackageLike, ownSteps, reopenPackage, reopenSteps } from "./reopen.ts";
+export { likeSteps, openPackageLike, ownSteps, reopenPackage, reopenSteps } from "./reopen.ts";
 export { sameFile, samePart } from "./same-part.ts";
 export { replaceParts, withoutParts } from "./replace.ts";
 export { unreadPart, type UnreadPart } from "./written-parts.ts";
