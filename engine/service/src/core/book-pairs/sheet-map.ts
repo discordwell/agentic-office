@@ -442,15 +442,9 @@ function byBlocks(old: readonly Line[], now: readonly Line[], spans: readonly Sp
   const all = isSmall ? [...commons, ...blocks.flatMap((x) => (x.written === null && !x.own().same ? [x.own()] : []))] : commons;
   for (const common of all) {
     const lines = goneBy(common, hadAll, hasAll);
-    let cost = tellingOf(cols, null, null) + tellingOf(common, hadAll, hasAll) + LINE * (lines.old.size + lines.now.size);
-    const [strips, stands]: [Strip[], Strip[]] = [[], []];
-    for (const { a, had, has, counts, span, was, written, own } of blocks) {
+    const read = blocks.map(({ a, had, has, counts, span, was, written, own }): { x: Strip; cost: number; hasMoved: boolean } => {
       const still: Strip = { old: was, now: span, rows: blankBy(common, (n) => !had.has(n), (n) => !has.has(n)) };
-      if (written !== null) {
-        cost += written;
-        stands.push(still);
-        continue;
-      }
+      if (written !== null) return { x: still, cost: written, hasMoved: false };
       // What the common way of the rows tells is told once.
       const by = goneBy(common, had, has);
       const here = apart({ rows: common, cols: UNMOVED }, had, has).rows;
@@ -460,17 +454,35 @@ function byBlocks(old: readonly Line[], now: readonly Line[], spans: readonly Sp
         const mine = goneBy(rows, had, has);
         const [both, bothNow] = [new Set([...mine.old].filter((n) => by.old.has(n))), new Set([...mine.now].filter((n) => by.now.has(n)))];
         const went = costOf(a, had, has, rows, UNMOVED, counts) - LINE * (both.size + bothNow.size) - 0.9 * (placesIn(both) + placesIn(bothNow));
-        if (!(rows.same && common.same) && went + SAVED <= stood) {
-          strips.push({ ...still, rows });
-          cost += went;
-          continue;
-        }
+        if (!(rows.same && common.same) && went + SAVED <= stood) return { x: { ...still, rows }, cost: went, hasMoved: true };
       }
-      cost += stood;
-      if (here === common) stands.push(still);
-      else strips.push({ ...still, rows: here });
+      return { x: here === common ? still : { ...still, rows: here }, cost: stood, hasMoved: here !== common };
+    });
+    // Blocks beside each other whose rows went the same way are one list with a blank column in it.
+    const joined: typeof read = [];
+    for (const [k, own] of read.entries()) {
+      const last = joined.at(-1);
+      const block = blocks[k];
+      /** What it leaves to tell of a block that its rows went as those of another. */
+      const byOther = (b: (typeof blocks)[number] | undefined, rows: AxisMap): number => {
+        if (b === undefined || b.written !== null) return Infinity;
+        const by = goneBy(rows, b.had, b.has);
+        return costOf(b.a, b.had, b.has, rows, UNMOVED, b.counts) - tellingOf(rows, b.had, b.has) - LINE * (by.old.size + by.now.size);
+      };
+      const isAfter = last !== undefined && last.hasMoved && byOther(block, last.x.rows) <= own.cost - (own.hasMoved ? 0 : SAVED);
+      const isBefore = last !== undefined && !isAfter && own.hasMoved && blocks.slice(0, k).filter((b) => isWithin(last.x.now, b.span.left)).every((b) => byOther(b, own.x.rows) <= last.cost - (last.hasMoved ? 0 : SAVED));
+      if (last === undefined || block === undefined || !(isAfter || isBefore)) {
+        joined.push(own);
+        continue;
+      }
+      const all = blocks.filter((b) => isWithin(last.x.now, b.span.left) || b === block);
+      const rows = blankBy((isAfter ? last : own).x.rows, (n) => !all.some((b) => b.had.has(n)), (n) => !all.some((b) => b.has.has(n)));
+      const cost = isAfter ? last.cost + byOther(block, last.x.rows) : own.cost + all.reduce((n, b) => (b === block ? n : n + byOther(b, own.x.rows)), 0);
+      joined[joined.length - 1] = { x: { old: { left: last.x.old.left, right: own.x.old.right }, now: { left: last.x.now.left, right: own.x.now.right }, rows }, cost, hasMoved: true };
     }
-    if (strips.length > 0 && (best === null || cost < best.cost)) best = { cost, map: { rows: common, cols, strips, blocks: () => [...strips, ...stands] } };
+    const cost = joined.reduce((n, r) => n + r.cost, tellingOf(cols, null, null) + tellingOf(common, hadAll, hasAll) + LINE * (lines.old.size + lines.now.size));
+    const strips = joined.flatMap((r) => (r.hasMoved ? [r.x] : []));
+    if (strips.length > 0 && (best === null || cost < best.cost)) best = { cost, map: { rows: common, cols, strips, blocks: () => joined.map((r) => r.x) } };
   }
   return best;
 }

@@ -18,6 +18,8 @@ export interface LineChange {
   readonly axis: "row" | "col";
   readonly at: number;
   readonly delta: number;
+  /** Of a change of rows: whether what stands over these columns moves with it, as one of two lists side by side may alone. Left out, all does. */
+  readonly moves?: (left: number, right: number) => boolean;
 }
 /** Tab order, for a 3D reference's span of sheets. */
 export interface SheetOrder extends SheetNames {
@@ -113,7 +115,10 @@ export function shiftTokens(tokens: Tokens, site: FormulaSite, change: LineChang
           : { ok: false, why: where.why, span: [t.start, t.end] };
       return null;
     }
-    const moved = moveTarget(t.target, move);
+    const { target } = t;
+    const [left, right] = target.kind === "cell" ? [target.a.col.n, target.a.col.n] : target.kind === "area" ? [target.a.col.n, target.b.col.n] : [1, MAX_COLS];
+    if (change.moves?.(Math.min(left, right), Math.max(left, right)) === false) return null;
+    const moved = moveTarget(target, move);
     if (moved === "same") return null;
     changed = true;
     if (moved === null)

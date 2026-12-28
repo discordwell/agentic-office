@@ -21,7 +21,7 @@ import { asksOf, calledNow, calledTheirs, isOne, ledAreas, meets, union, type On
 import { bringBeside } from "./beside.ts";
 import { Carrier } from "./carry.ts";
 import { commentsOf, hasWork, putOn, takeOff, type CommentWork } from "./comments.ts";
-import { ledFormula, rowsOn, united, type Routes } from "./formulas.ts";
+import { ledFormula, rowsOn, STILL, united, type Routes } from "./formulas.ts";
 import { nowOf } from "./parts.ts";
 import { Frames, TABLES, type FrameWhy } from "./frames.ts";
 import { grafted } from "./graft.ts";
@@ -628,6 +628,5 @@ const baseScope = (did: BookDiff, n: DefinedName): SheetKey | null => (n.scope =
 
 /** The routes of a file to itself. */
 function stillIn(book: HolderBook): Routes {
-  const still = { at: (n: number) => n, span: (a: number, b: number) => [a, b] as const };
-  return { names: namesOf(book.model), sheets: new Map(book.model.sheets.map((s) => [s.key, { to: { key: s.key, name: s.name }, rows: still, cols: still }])) };
+  return { names: namesOf(book.model), sheets: new Map(book.model.sheets.map((s) => [s.key, { to: { key: s.key, name: s.name }, rows: STILL, cols: STILL }])) };
 }

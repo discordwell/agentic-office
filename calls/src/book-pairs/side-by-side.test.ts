@@ -163,3 +163,43 @@ test.each([true, false])("sums over two lists count every row, whatever each sid
       if (hasTotal) expect(value(`Harbour!E${stands.length + 2}`)).toBe(total);
     }
 });
+
+test("what stands over a list goes with the rows that either side puts into it or takes out of it", async () => {
+  const over = (berths: readonly Row[], fee = 30): Uint8Array => {
+    const last = berths.length + 1;
+    const rows = Array.from({ length: Math.max(5, berths.length) }, (_, k): Given[] => [GIGS[k]?.[0] ?? null, k === 0 ? fee : (GIGS[k]?.[1] ?? null), null, berths[k]?.[0] ?? null, berths[k]?.[1] ?? null]);
+    const rules = `<conditionalFormatting sqref="E2:E${last}"><cfRule type="cellIs" priority="1" operator="greaterThan"><formula>100</formula></cfRule></conditionalFormatting><dataValidations count="1"><dataValidation type="whole" sqref="E2:E${last}"><formula1>0</formula1><formula2>99</formula2></dataValidation></dataValidations>`;
+    const sum = berths.reduce((n, r) => n + r[1], 0);
+    return book([{ name: "Harbour", rows: [["Boat", "Fee", null, "Berth", "Rate"], ...rows], after: rules, table: { name: "Berths", ref: `D1:E${last}`, columns: ["Berth", "Rate"] } }, { name: "Sums", rows: [[{ f: "SUM(Rates)", v: sum }]] }], `<definedName name="Rates">Harbour!$E$2:$E$${last}</definedName>`);
+  };
+  const [more, fewer] = [[...PIERS.slice(0, 2), ["Barge", 14, 1] as Row, ...PIERS.slice(2)], PIERS.filter((r) => r[0] !== "Pier 2")];
+  for (const its of [more, fewer])
+    for (const [theirs, now] of [[over(its), over(PIERS, 77)], [over(PIERS, 77), over(its)]] as const)
+      expect(await compare(over(its, 77), (await joined(over(PIERS), theirs, now)).file)).toMatchObject({ ok: true, changes: [] });
+});
+
+test("a list with a blank column in it stays whole beside another list", async () => {
+  const words = ["oak", "tar", "tin", "elm", "ash"];
+  const marked = (boats: readonly (readonly [string, number, string])[]): Uint8Array => book([{ name: "Harbour", rows: [["Boat", "Fee", null, "Wood", null, "Berth", "Rate"], ...PIERS.map(([name, rate], k) => [boats[k]?.[0] ?? null, boats[k]?.[1] ?? null, null, boats[k]?.[2] ?? null, null, name, rate])] }]);
+  const boats = GIGS.map((r, k) => [r[0], r[1], words[k] ?? ""] as const);
+  const typed = boats.map((r) => (r[0] === "Gig 2" ? (["Gig 2", 99, r[2]] as const) : r));
+  const fewer = boats.filter((r) => r[0] !== "Gig 2");
+  for (const [theirs, now] of [[fewer, typed], [typed, fewer]] as const) {
+    const r = await joined(marked(boats), marked(theirs), marked(now));
+    // The row that was typed on stands whole.
+    expect(await compare(marked(typed), r.file)).toMatchObject({ ok: true, changes: [] });
+    expect(r.clashes).toHaveLength(1);
+  }
+});
+
+test("running sums and balances go on row by row whatever each side did, and a formula nobody touched keeps its text", async () => {
+  const running = (rates: readonly number[]): Uint8Array => {
+    let sum = 0;
+    const rows = rates.map((rate, k): Given[] => { sum += rate; return [`Pier ${rate}`, rate, { f: `SUM(E$2:E${k + 2})`, v: sum }, { f: `N(G${k + 1})+E${k + 2}`, v: sum }]; });
+    return book([{ name: "Harbour", rows: [["Boat", "Fee", null, "Berth", "Rate", "So far", "Balance"], ...Array.from({ length: Math.max(5, rates.length) }, (_, k): Given[] => [GIGS[k]?.[0] ?? null, GIGS[k]?.[1] ?? null, null, ...(rows[k] ?? [])])] }, { name: "Sums", rows: [[{ f: "Harbour!E3", v: rates[1] ?? 0 }]] }]);
+  };
+  const [base, sorted, more] = [[8, 12, 7, 6], [6, 7, 8, 12], [8, 12, 50, 7, 6]];
+  // The berth put in stays where it stands while the others are sorted, and goes after the one it stood under where they were.
+  for (const [theirs, now, both] of [[sorted, more, [6, 7, 50, 8, 12]], [more, sorted, [6, 7, 8, 12, 50]]] as const)
+    expect(await compare(running(both), (await joined(running(base), running(theirs), running(now))).file)).toMatchObject({ ok: true, changes: [] });
+});

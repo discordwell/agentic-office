@@ -10,7 +10,11 @@ export interface Lines {
   readonly at: (n: number) => number | null;
   /** Where the lines `first` to `last` stand, as an area reads them; null where none is there. */
   readonly span: (first: number, last: number) => readonly [number, number] | null;
+  /** The place that a line has among those that are there, whichever of a sorted list stands in it now. */
+  readonly place: (n: number) => number | null;
 }
+/** Lines that stand where they stood. */
+export const STILL: Lines = { at: (n) => n, span: (a, b) => [a, b], place: (n) => n };
 /** Where a sheet of one version stands in the file made. */
 export interface Route {
   readonly to: { readonly key: SheetKey; readonly name: string } | null;
@@ -61,6 +65,12 @@ export function linesBy(at: (n: number) => number | null, end: number): Lines {
   };
   return {
     at,
+    place: (n) => {
+      if (n > end) return at(n);
+      const { own, places } = told();
+      const k = own.findIndex((x) => x >= n);
+      return k < 0 ? null : (places[k] ?? null);
+    },
     span: (first, last) => {
       const key = `${first} ${last}`;
       const had = known.get(key);
@@ -199,7 +209,9 @@ export function filledFormula(stored: string, on: SheetKey, from: number, to: nu
     const [lo, hi] = [Math.min(a.row.n, b.row.n), Math.max(a.row.n, b.row.n)];
     const rows = rowsOn(route, a.col.n, b.col.n);
     const fixed = a.row.abs || b.row.abs ? rows.span(lo, hi) : null;
-    const row = (c: { readonly n: number; readonly abs: boolean }, end: 0 | 1): number | undefined => (c.abs ? (lo === hi ? (rows.at(c.n) ?? undefined) : fixed?.[end]) : last(to + c.n - from));
+    // A running sum begins where its list does, however that is sorted.
+    const isRunning = t.target.kind === "area" && a.row.abs !== b.row.abs;
+    const row = (c: { readonly n: number; readonly abs: boolean }, end: 0 | 1): number | undefined => (c.abs ? (isRunning ? (rows.place(c.n) ?? undefined) : lo === hi ? (rows.at(c.n) ?? undefined) : fixed?.[end]) : last(to + c.n - from));
     const [top, bottom] = [row(a.row, 0), row(b.row, 1)];
     if (cols === null || top === undefined || bottom === undefined) return "#REF!";
     return refText(t.prefix, within(t.target, { left: cols[0], right: cols[1], top, bottom }));

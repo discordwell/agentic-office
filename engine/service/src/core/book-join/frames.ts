@@ -16,7 +16,7 @@ import { relId } from "../sml/xml.ts";
 import { attribute, childElements, elementRange, resolvePrefix, spliceXml, textContent, type XmlSplice, type XmlTokens } from "../xml/index.ts";
 import { asksOf, calledNow, calledTheirs, isOne, ledAreas, meets, type KindOf, type Onto } from "./asks.ts";
 import type { Carrier } from "./carry.ts";
-import { filledFormula, ledFormula, united, type Routes } from "./formulas.ts";
+import { filledFormula, ledFormula, united, type Led, type Routes } from "./formulas.ts";
 import { grafted, settingsSaid } from "./graft.ts";
 import type { Looks } from "./ink.ts";
 import { isTableRead } from "./tables.ts";
@@ -93,7 +93,7 @@ export class Frames {
     for (const a of asksOf(CHARTS, o)) {
       const at = a.cut.flatMap((c) => standing(c) ?? [])[0];
       if (a.grew !== null) {
-        if (at !== undefined && a.put !== null && a.its === null) this.#spread(at, a.put, o, a.grew === "both");
+        if (at !== undefined && a.put !== null) this.#spread(at, a.put, o, a.grew === "both" || a.its !== null);
         continue;
       }
       const over = ledAreas(o.routes.theirs, o.sheet.key, a.put?.at == null ? [] : [a.put.at]);
@@ -130,7 +130,7 @@ export class Frames {
     return JSON.stringify([c.kind, c.plots, led(c.title), c.series.map((s) => [led(s.name), led(s.categories), led(s.values)])]);
   }
 
-  /** A chart that stands over what its series read in `theirs`, and where `both` gave it lines, on both sides. */
+  /** A chart that stands over what its series read in `theirs`, and where `both` changed it, on both sides, unless one of them has it read other cells. */
   #spread(at: ChartModel, its: ChartModel, o: Onto, both: boolean): void {
     const [t, from] = [this.#plan.tokens(at.part), tokensOf(this.#theirs.doc, its.part)];
     const [mine, others] = [descendantsNamed(t, "f"), descendantsNamed(from, "f")];
@@ -138,7 +138,8 @@ export class Frames {
     for (const [k, f] of mine.entries()) {
       const had = textOf(t, f);
       const [led, still] = [ledFormula(textContent(from, others[k] ?? 0), o.sheet.key, o.routes.theirs), had === null ? null : ledFormula(had.text, o.key, o.routes.made)];
-      const text = led === null || still === null ? null : both ? united(still, led) : led.text;
+      const isOne = (a: Led, b: Led): boolean => { const [x, y] = [a, b].map((l) => [...l.targets.values()][0]?.rect); return x !== undefined && y !== undefined && x.sheet === y.sheet && x.left === y.left && x.right === y.right && x.top <= y.bottom && y.top <= x.bottom; };
+      const text = led === null || still === null ? null : !both ? led.text : isOne(still, led) ? united(still, led) : null;
       if (had !== null && text !== null && text !== had.text) this.#plan.splice(at.part, textSplice(had, text));
     }
   }
