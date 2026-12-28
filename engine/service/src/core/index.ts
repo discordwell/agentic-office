@@ -14,6 +14,7 @@ export * from "./replay/index.ts";
 export * from "./rebase/index.ts";
 export * from "./compare/index.ts";
 export * from "./onto/index.ts";
+export { joinedText, stretchesOf, wordsOf, type Span, type Stretch, type TextClash, type Word } from "./threeway/index.ts";
 export * from "./bring/index.ts";
 export * from "./checks/index.ts";
 export * from "./card/index.ts";

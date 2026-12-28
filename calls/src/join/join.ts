@@ -74,7 +74,11 @@ function partsOf([B, T, N]: readonly [Layout, Layout, Layout], theirs: Pairs, no
   scopes.set("body", []);
   // A part all lines of which are gone from `base` is there still for what `theirs` has in it.
   for (const scope of new Set(T.lines.map((l) => l.scope))) if (partNamed(B, scope) !== undefined && partNamed(B, scope) === partNamed(T, scope)) scopes.set(scope, []);
-  for (const l of B.lines) scopes.set(l.scope, [...(scopes.get(l.scope) ?? []), l]);
+  for (const l of B.lines) {
+    const some = scopes.get(l.scope) ?? [];
+    scopes.set(l.scope, some);
+    some.push(l);
+  }
   return [...scopes].flatMap(([scope, lines]): PartKin[] => {
     /** The part of another file that most of this one's lines are in. */
     const there = (p: Pairs, other: Layout): Laid["scope"] | null => {
