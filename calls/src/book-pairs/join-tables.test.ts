@@ -169,3 +169,17 @@ test("words of a cell that somebody made bold stay so where they go", async () =
     expect(partsOf(r.file).get("/xl/worksheets/sheet1.xml")).toMatch(/<r><t[^>]*>Dry since <\/t><\/r><r><rPr><b\/><\/rPr><t>May<\/t><\/r>/u);
   }
 });
+
+test("a sheet that is new comes with its shapes, each with a number of its own", async () => {
+  const chart: BookEdit = { into: "Map", part: "charts", text: 'chart: column "Metres" · at D2:J16 · categories A1:A2 · series B1:B2' };
+  const sheet = await saved([{ addSheet: "Map" }, { cells: "Map!A1:B2", values: [["Pier 4", 8], ["Pier 5", 9]] }, chart], PLAIN);
+  const shape = (id: number, words: string): string => `<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="${id}" name="Shape ${id}"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/><xdr:txBody><a:bodyPr/><a:p><a:r><a:t>${words}</a:t></a:r></a:p></xdr:txBody></xdr:sp>`;
+  const at = (inner: string): string => `<xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>8</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>${inner}<xdr:clientData/></xdr:twoCellAnchor>`;
+  const group = `<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="7" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr/>${shape(8, "North gate")}${shape(9, "South gate")}</xdr:grpSp>`;
+  const theirs = withPart(sheet, "/xl/drawings/drawing1.xml", (xml) => xml.replace(/<\/xdr:wsDr>/u, `${at(group)}${at(shape(10, "Slipway"))}</xdr:wsDr>`));
+  const made = partsOf((await joined(PLAIN, theirs, PLAIN)).file).get("/xl/drawings/drawing1.xml") ?? "";
+  for (const words of ["North gate", "South gate", "Slipway"]) expect(made).toContain(words);
+  const ids = [...made.matchAll(/cNvPr id="(\d+)"/gu)].map((m) => m[1]);
+  expect(ids).toHaveLength(5);
+  expect(new Set(ids).size).toBe(5);
+});

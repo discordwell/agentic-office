@@ -31,6 +31,9 @@ const CHARTS: KindOf<ChartModel> = { name: "charts", alone: false, changes: (t) 
 export const TABLES: KindOf<TableModel> = { name: "tables", alone: true, changes: (t) => t.tables, all: (s) => s.tables, areas: (t) => [t.range] };
 const RELS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
+/** The number that the next shape put into a drawing has: every one in it has its own, those in a group too. */
+const nextId = (d: { readonly top: number; readonly frames: readonly string[] }): number => d.top + 1 + d.frames.reduce((n, f) => n + (f.match(/<(?:[\w.-]+:)?cNvPr\b/gu) ?? []).length, 0);
+
 export class Frames {
   readonly #plan: PartPlan;
   readonly #book: HolderBook;
@@ -103,7 +106,7 @@ export class Frames {
       if (at !== undefined) this.#takeOut(at, a.put, o, a.old !== null && a.put !== null && a.put.series.length === a.old.series.length && a.put.series.every((s, k) => s.values === a.old?.series[k]?.values));
       else if (a.put !== null) {
         const d = drawingOf(this.#plan, part, { used: this.#used, drawings: this.#drawings });
-        d.frames.push(this.#frame(a.put, o, d.name, d.top + d.frames.length + 1));
+        d.frames.push(this.#frame(a.put, o, d.name, nextId(d)));
       }
     }
   }
@@ -113,11 +116,12 @@ export class Frames {
     const from = o.sheet.part === null ? null : (relOfType(relationshipsOf(this.#theirs.doc, o.sheet.part), "drawing")?.part ?? null);
     if (from === null) return;
     const t = tokensOf(this.#theirs.doc, from);
-    for (const anchor of childElements(t, t.root)) {
-      if (!/Anchor$/u.test(localOf(t, anchor)) || descendantsNamed(t, "chart", anchor).length > 0) continue;
-      const d = drawingOf(this.#plan, part, { used: this.#used, drawings: this.#drawings });
-      d.frames.push(this.#anchored(from, anchor, o, d.name, d.top + d.frames.length + 1, null));
-    }
+    const anchors = childElements(t, t.root).filter((el) => /Anchor$/u.test(localOf(t, el)) && descendantsNamed(t, "chart", el).length === 0);
+    if (anchors.length === 0) return;
+    const d = drawingOf(this.#plan, part, { used: this.#used, drawings: this.#drawings });
+    // A line between two shapes names them by their numbers.
+    const shapes = new Map(anchors.flatMap((el) => descendantsNamed(t, "cNvPr", el)).map((el, k) => [attrAt(t, el, "id")?.value ?? "", String(nextId(d) + k)]));
+    for (const anchor of anchors) d.frames.push(this.#anchored(from, anchor, o, d.name, nextId(d), null, shapes));
   }
 
   /** What a chart shows, with the cells it reads where they stand in the file made. */
@@ -174,7 +178,7 @@ export class Frames {
   }
 
   /** An anchor of a drawing of `theirs` as it stands in one of the file made, with the parts it shows. */
-  #anchored(from_: PartName, anchor: number, o: Onto, drawing: PartName, id: number, over: ChartModel | null): string {
+  #anchored(from_: PartName, anchor: number, o: Onto, drawing: PartName, id: number, over: ChartModel | null, shapes?: ReadonlyMap<string, string>): string {
     const t = tokensOf(this.#theirs.doc, from_);
     const { theirs } = o.routes;
     const rels = relationshipsOf(this.#theirs.doc, from_);
@@ -207,6 +211,7 @@ export class Frames {
       attr: (el, name, value) => {
         const colon = name.indexOf(":");
         if (localOf(t, el) === "cNvPr" && name === "id") return String(ids++);
+        if (name === "id" && /^(?:st|end)Cxn$/u.test(localOf(t, el))) return shapes?.get(value) ?? value;
         if (colon < 0 || resolvePrefix(t, el, name.slice(0, colon)) !== RELS) return value;
         const r = rels.find((x) => x.id === value);
         if (r === undefined) return value;
