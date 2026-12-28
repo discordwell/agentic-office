@@ -29,6 +29,8 @@ import { bodyOf, elementsOf, noteRound, paragraphsBefore, Units, type Unit } fro
 export interface CutPlace extends PlacedUnit {
   readonly scope: StoryScope;
   readonly part: PartName;
+  /** It was not asked for: it stands beside the first line or the last. */
+  readonly shown?: true;
 }
 export type CutOutcome =
   | {
@@ -72,7 +74,9 @@ export function* cutSteps(doc: OpenDocument, asked: readonly Asked[], along: Alo
   const main = body.part;
   const rels = relationshipsOf(doc, main);
 
-  const { inBody, heads, notes: named } = unitsOf(asked, stories, blocksOf, body);
+  const alone = unitsOf(asked, stories, blocksOf, body);
+  const beside = along.beside === true ? linesBeside(body.named, alone.inBody) : [];
+  const { inBody, heads, notes: named } = beside.length === 0 ? alone : unitsOf([...asked, ...beside.map((el) => ({ scope: "body" as const, el }))], stories, blocksOf, body);
   const plan = new PartPlan(doc);
   const texts = new Map<PartName, string>();
   const places: CutPlace[] = [];
@@ -91,7 +95,7 @@ export function* cutSteps(doc: OpenDocument, asked: readonly Asked[], along: Alo
     const { t } = story.named;
     const [from, to] = [t.start[root + 1] ?? 0, t.start[t.pair[root] ?? root] ?? 0];
     texts.set(story.part, `${t.source.slice(0, from)}${text}${t.source.slice(to)}`);
-    places.push(...some.map((p) => ({ ...p, scope: story.scope, part: story.part })));
+    places.push(...some.map((p) => ({ ...p, scope: story.scope, part: story.part, ...(story === body && p.elements.some((el) => beside.includes(el)) ? { shown: true as const } : {}) })));
   };
 
   const source = sourceOf(body, elementsOf(inBody));
@@ -204,11 +208,21 @@ export function* cutSteps(doc: OpenDocument, asked: readonly Asked[], along: Alo
   yield;
   const built = reduced.ok ? asDocument(reduced.doc) : reduced;
   if (!built.ok) return built;
-  const beside = [...Map.groupBy(places, (p) => p.part)].flatMap(([name, own]) => {
+  const known = [...Map.groupBy(places, (p) => p.part)].flatMap(([name, own]) => {
     const n = namedPart(doc, name);
     return n === null ? [] : besideOf(n, name, own);
   });
-  return { ok: true, bytes: savePackage(built.doc), places, lists: lists.more, sections: sections.written, beside, notesApart: sections.gap, unknown };
+  return { ok: true, bytes: savePackage(built.doc), places, lists: lists.more, sections: sections.written, beside: known, notesApart: sections.gap, unknown };
+}
+
+/** The paragraph of the body right before the first of these units, and the one right after the last; a table there is none. */
+function linesBeside(n: Named, units: readonly Unit[]): number[] {
+  const all = children(n, bodyOf(n)).filter((el) => ["w:p", "w:tbl", "w:sdt"].includes(n.name[el] ?? ""));
+  const [first, last] = [units[0]?.el, units.at(-1)?.el];
+  if (first === undefined || last === undefined) return [];
+  const holds = (el: number, unit: number): boolean => el <= unit && unit <= (n.t.pair[el] ?? el);
+  const [from, to] = [all.findIndex((el) => holds(el, first)), all.findIndex((el) => holds(el, last))];
+  return [all[from - 1], to < 0 ? undefined : all[to + 1]].flatMap((el) => (el !== undefined && n.name[el] === "w:p" ? [el] : []));
 }
 
 /** The units of the lines asked for: those of the body, those of each header and footer, and the ids of the notes asked for. */
