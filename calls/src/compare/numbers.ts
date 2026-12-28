@@ -59,5 +59,5 @@ export function numbersBetween(before: Layout, after: Layout, { was, nowOf, move
   if (first === undefined) return { turned, note: null };
   const said = followed.slice(0, NAMED).map((x) => `${x.was} is now ${x.now}`).join(", ");
   const more = followed.length > NAMED ? `, and ${String(followed.length - NAMED)} more` : "";
-  return { turned, note: { code: "renumbered", line: first.line.line, said: `Its number and those after it in its list changed: ${said}${more}.` } };
+  return { turned, note: { code: "renumbered", line: first.line.line, said: `Its number and those after it in its list changed: ${said}${more}`.replace(/\.?$/u, ".") } };
 }
