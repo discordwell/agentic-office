@@ -2,13 +2,13 @@
 // put in goes after what it stands after there, what it took out goes, what it moved is moved with all that `now` did to
 // it, and a block that both have is made one from the inside. Where one side took out what the other changed, that is
 // a clash. `now`'s markup is written in only where something changes.
-import type { TurnStamp } from "@agentic-office/types";
+import type { PartName, TurnStamp } from "@agentic-office/types";
 import { heaviest, pairLines, type Item } from "../compare/pair-lines.ts";
 import { keyOf, turnsOf, type Turn } from "../compare/look.ts";
 import { canonical } from "../compare/format.ts";
 import type { Wrap } from "../bring/atoms.ts";
 import { relationshipsOf } from "../opc/index.ts";
-import { attr, child, children, otherForm, sectionProps } from "../wml/index.ts";
+import { attr, child, children, namedPart, otherForm, sectionProps } from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Carrying } from "./carry.ts";
 import { emptied, fitting, type Column } from "./columns.ts";
@@ -44,6 +44,8 @@ export interface Met {
   readonly now: number | null;
   /** Whose stands, where that is no matter of what the caller prefers. */
   readonly stands?: "now" | "theirs";
+  /** Of a clash over what stands on each page: the part of it in each version, null in one that has none. */
+  readonly head?: { readonly base: string | null; readonly theirs: string | null; readonly now: string | null };
   /** The other paragraphs of a clash over several. */
   readonly more?: readonly { readonly base: number | null; readonly theirs: number | null; readonly now: number | null }[];
 }
@@ -59,6 +61,8 @@ export interface Wishes {
   readonly revised: boolean;
   /** The elements of this part of `theirs` that hold a mark of a comment that is brought. */
   readonly remarked: ReadonlySet<number>;
+  /** The elements that hold a mark of a comment that somebody wrote or answered, in `theirs` and in `now`. */
+  readonly wrote: { readonly theirs: ReadonlySet<number>; readonly now: ReadonlySet<number> };
   /** By the part of a page head in each version, the part it is in `base`; `only`: those asked for, null for all. */
   readonly heads: { readonly theirs: ReadonlyMap<string, string>; readonly now: ReadonlyMap<string, string>; readonly only: ReadonlySet<string> | null };
 }
@@ -148,7 +152,10 @@ export class Blocks {
   }
   /** What a block reads: its words, and its objects by what they are. `struck`: with what pending changes strike. */
   #words(s: Side, el: number, struck = false): string {
-    return quiet(s.source(el))
+    return this.#text(s.source(el), struck);
+  }
+  #text(xml: string, struck = false): string {
+    return quiet(xml)
       .replace(/>\s*\n\s*</gu, "><")
       .replace(struck ? /<w:(?:instrText|delInstrText)\b.*?<\/w:(?:instrText|delInstrText)>/gsu : /<w:(?:del|moveFrom)\b[^>]*[^/]>.*?<\/w:(?:del|moveFrom)>|<w:instrText\b.*?<\/w:instrText>/gsu, "")
       .replace(/<\/w:p>|<w:p(?:\s[^>]*)?\/>/gu, "\u0002")
@@ -261,7 +268,7 @@ export class Blocks {
   /** One container in all three: its blocks made one. `whole`: all that differs in it is asked for. */
   container(cb: number, ct: number, cn: number, whole: boolean, pairs?: { readonly theirs: Map<number, number>; readonly now: Map<number, number> }): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    if (b.source(cb) === t.source(ct) && b.leads(cb) === t.leads(ct)) return;
+    if (b.source(cb) === t.source(ct) && b.leads(cb) === t.leads(ct) && !this.#ask.wrote.theirs.has(ct)) return;
     const kids = (s: Side, c: number): number[] => children(s.n, c).filter((k) => BLOCKS.has(s.n.name[k] ?? ""));
     const [B, T, N] = [kids(b, cb), kids(t, ct), kids(n, cn)];
     const toT = pairs?.theirs ?? this.#paired(b, B, t, T, this.#kin.theirs, this.#kin.lines.theirs);
@@ -274,13 +281,12 @@ export class Blocks {
     const fromN = new Map([...toN].map(([x, y]) => [y, x] as const));
     const gone = new Set<number>();
     const grouped = this.#groups({ B, T, N, toT, toN, fromT, fromN }, whole);
-    const remarks = (s: Side, el: number): number => s.source(el).split("<w:commentReference").length;
     for (const x of B) {
       const [y, z] = [toT.get(x), toN.get(x)];
       if (grouped.has(x)) continue;
       if (y !== undefined && z !== undefined) this.#node(x, y, z, whole);
       else if (y === undefined && z !== undefined && this.#told("base", x) && this.#asked(x, null, whole)) {
-        if (this.#same(b, x, n, z) && remarks(n, z) <= remarks(b, x)) gone.add(z);
+        if (this.#same(b, x, n, z) && !this.#ask.wrote.now.has(z)) gone.add(z);
         // Words that somebody wrote stand, whoever took their line out.
         else this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
       }
@@ -328,7 +334,7 @@ export class Blocks {
         gone.add(z);
       } else if (x !== undefined) {
         // `now` took out what `theirs` has still. A comment that somebody wrote there keeps the line, as words do.
-        const commented = this.#ask.remarked.has(y) && remarks(t, y) > remarks(b, x);
+        const commented = this.#ask.wrote.theirs.has(y);
         if ((!commented && (this.#same(b, x, t, y) || !this.#asked(x, y, whole))) || twin()) continue;
         this.clashes.push({ base: x, theirs: y, now: null, stands: "theirs" });
         xml = this.#brought(y, cn);
@@ -385,7 +391,7 @@ export class Blocks {
       };
       const [common, share] = shares(whole.slice(head.length));
       // A line that is there whole is no half of itself.
-      return common > 1 && share > ONE_LINE && share > shares(whole)[1];
+      return common > 1 && share > ONE_LINE && share >= shares(whole)[1];
     };
     /** Whether a paragraph has all the fields that another had: they tell it however few its words are. */
     const hasFields = (s: Side, el: number, of: Side, from: number): boolean => {
@@ -672,7 +678,7 @@ export class Blocks {
     const name = n.n.name[z];
     const { lines } = this.#kin;
     if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && !this.#marked(x, y) && !this.#widened.has(n.n.t.parent[z] ?? -1) && lines.base.has(x) && !this.#holds.base.has(x) && !this.#holds.theirs.has(y)) return;
-    if (b.source(x) === t.source(y) && b.leads(x) === t.leads(y)) return;
+    if (b.source(x) === t.source(y) && b.leads(x) === t.leads(y) && !this.#ask.wrote.theirs.has(y)) return;
     const whole = this.#asked(x, y, outer);
     if (new Set([b.n.name[x], t.n.name[y], name]).size > 1) return this.#reframed(x, y, z, whole);
     if (name === "w:p") return this.#paragraph(x, y, z, whole);
@@ -1027,7 +1033,7 @@ export class Blocks {
   }
 
   /** The page heads and feet that a section shows, by their kind, each with its element and the part it is as `base` calls it. */
-  #headsOf(s: Side, sect: number): Map<string, { readonly el: number; readonly part: string }> {
+  #headsOf(s: Side, sect: number): Map<string, { readonly el: number; readonly part: string; readonly own: string }> {
     const { theirs, now } = this.#ask.heads;
     const as = (part: string): string => (s === this.#b ? part : s === this.#t ? (theirs.get(part) ?? `theirs ${part}`) : (now.get(part) ?? `now ${part}`));
     const rels = relationshipsOf(s.at.doc, s.story.part);
@@ -1035,7 +1041,8 @@ export class Blocks {
       children(s.n, sect).flatMap((el) => {
         const name = s.n.name[el] ?? "";
         if (name !== "w:headerReference" && name !== "w:footerReference") return [];
-        return [[`${name} ${attr(s.n, el, "w", "type") ?? "default"}`, { el, part: as(rels.find((r) => r.id === attr(s.n, el, "r", "id"))?.part ?? "") }] as const];
+        const own = rels.find((r) => r.id === attr(s.n, el, "r", "id"))?.part ?? "";
+        return [[`${name} ${attr(s.n, el, "w", "type") ?? "default"}`, { el, part: as(own), own }] as const];
       }),
     );
   }
@@ -1056,8 +1063,14 @@ export class Blocks {
       const [p, q, r] = [B.get(kind), T.get(kind), N.get(kind)];
       if (q?.part === r?.part) continue;
       if (p?.part !== r?.part) {
-        this.clashes.push({ base: x, theirs: y, now: z });
-        continue;
+        const reads = (s: Side, part: string | undefined): string | null => {
+          const n = part === undefined ? null : namedPart(s.at.doc, part as PartName);
+          return n === null ? null : this.#text(n.t.source);
+        };
+        // Both put in one that says the same: it is there.
+        if (q !== undefined && r !== undefined && reads(t, q.own) === reads(n, r.own)) continue;
+        this.clashes.push({ base: x, theirs: y, now: z, head: { base: p?.own ?? null, theirs: q?.own ?? null, now: r?.own ?? null } });
+        if (this.#ask.prefer === "now") continue;
       }
       changed = true;
       if (r !== undefined) now.splice(now.findIndex((o) => o.xml === n.source(r.el)), 1);

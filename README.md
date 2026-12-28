@@ -786,7 +786,10 @@ both changed one line, both changes stand if they are clearly apart: at least th
 them, and no digit. Nearer to each other they are one clash, from the first changed word to the last: `now` stands there,
 or `theirs` with `prefer: "theirs"`. So no sum, day or number comes out that neither of them wrote. Words that one side
 wrote in what the other took out stand in any case, and so does a line, or a row, on which one side put a comment meanwhile.
-`clashes` has the texts of all three, and the words of such a comment in `comments`.
+`clashes` has the texts of all three, and the words of such a comment in `comments`. What comments say is held to the same:
+an answer keeps the comment that the other side took off, and a clash with `comment` has the wordings of that comment. Every
+join is counted before it is given back. If a word would be missing, stand there twice or be in another line, and no clash
+says so, the call is refused as `words_lost` or `words_misplaced`, and `refused[0].words` has the words.
 
 A field of a form, a content control or an older one, is one thing in this: what it holds comes whole, with the tick, the
 day or the data behind it, however near to other changes it stands, and a value from both sides is a clash. A join that

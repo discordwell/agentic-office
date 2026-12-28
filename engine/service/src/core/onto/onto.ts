@@ -23,7 +23,7 @@ export interface PartKin extends Kin {
   readonly scope: { readonly base: StoryScope; readonly theirs: StoryScope | null; readonly now: StoryScope | null };
   readonly only: Only | null;
 }
-export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked" | "shifted" | "revised"> {
+export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked" | "wrote" | "shifted" | "revised"> {
   readonly base: OpenDocument;
   readonly theirs: OpenDocument;
   readonly now: OpenDocument;
@@ -227,6 +227,7 @@ export function putOnto(asked: OntoAsk): Onto {
   const untracked = new Set<string>();
   for (const part of ask.parts) {
     const [b, t, n] = [storyOf(docs.base, part.scope.base), storyOf(docs.theirs, part.scope.theirs), storyOf(docs.now, part.scope.now)];
+    if (b !== undefined && (t === undefined) !== (n === undefined) && (part.scope.base === "fn" || part.scope.base === "en")) clashes.push(...lostNotes(b, t, n, part));
     if (b === undefined || t === undefined || n === undefined) continue;
     const blocks = new Blocks(
       new Side(ask.base, docs.base, b, (kind, id) => `${kind}:${id}`, comment("base")),
@@ -234,7 +235,7 @@ export function putOnto(asked: OntoAsk): Onto {
       new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.now, kind, id)}`, comment("now")),
       part,
       carry,
-      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, shifted: new Set(shifted.map((c) => c.base)), revised: [b, t].some((s) => /<w:(?:ins|del|moveFrom|moveTo)\b/u.test(s.named.t.source)), remarked: remarkedIn(t.named, new Set([...added, ...shifted.map((c) => c.theirs)])) },
+      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, shifted: new Set(shifted.map((c) => c.base)), revised: [b, t].some((s) => /<w:(?:ins|del|moveFrom|moveTo)\b/u.test(s.named.t.source)), remarked: remarkedIn(t.named, new Set([...added, ...shifted.map((c) => c.theirs)])), wrote: { theirs: remarkedIn(t.named, new Set(ask.remarks.added)), now: remarkedIn(n.named, new Set(ask.remarks.wrote)) } },
     );
     const [cb, ct, cn] = [containers(b.named, part.scope.base), containers(t.named, part.scope.theirs), containers(n.named, part.scope.now)];
     for (const [name, x] of cb) {
@@ -277,6 +278,18 @@ export function putOnto(asked: OntoAsk): Onto {
   if (typeof kept === "string") return { ok: false, why: kept };
   const counted = renumbers ? recounted(ask, kept) : kept;
   return { ok: true, doc: tied(counted), clashes, untracked: ask.stamp === null ? [] : [...untracked] };
+}
+
+/** The notes that one side wrote in where the other has none at all any more: they go with their marks, and are told. */
+function lostNotes(b: Story, t: Story | undefined, n: Story | undefined, part: PartKin): PlacedMet[] {
+  const [side, s] = t === undefined ? (["now", n] as const) : (["theirs", t] as const);
+  if (s === undefined || (part.only !== null && side === "theirs")) return [];
+  const reads = (of: Story, el: number): string => elementText(of.named, el).replace(/<[^>]*>/gu, "");
+  return [...part.lines.base].flatMap((x): PlacedMet[] => {
+    const y = part[side].get(x);
+    if (y === undefined || reads(b, x) === reads(s, y)) return [];
+    return [{ base: x, theirs: side === "theirs" ? y : null, now: side === "now" ? y : null, stands: side === "theirs" ? "now" : "theirs", part }];
+  });
 }
 
 /** A note that `base` has not, by its words: both sides can have put in the same. */
