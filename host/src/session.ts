@@ -18,13 +18,12 @@ import {
   NO_RENDERER,
   CONTROL_PDF_ARM,
   CONTROL_PDF_VIEW,
-  surfaceFor,
   type DocPolicy,
   type DocSession,
   type OwnList,
   type TurnStatement,
 } from "@agentic-office/contracts";
-import { expressibleOver, type FolderSwitches } from "@agentic-office/contracts/folder";
+import { LINE_OPS, type FolderSwitches } from "@agentic-office/contracts/folder";
 import { fileTracks } from "@agentic-office/service/ao";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import {
@@ -68,8 +67,7 @@ const CLOCK: Clock = { now: () => new Date() };
 const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
 /**
- * What a save may write is what the typed write tools can send, and a save closes the turn with the built closing:
- * the record is read from the drafts, and no claim is asked for (built.ts). The folder's README.md speaks ao's words.
+ * What a save may write is every operation a line can say, and a save closes the turn with the built closing: the record is read from the drafts, and no claim is asked for (built.ts). The folder's README.md speaks ao's words.
  */
 export const SWITCHES: FolderSwitches = {
   shape: "person",
@@ -77,11 +75,11 @@ export const SWITCHES: FolderSwitches = {
   // A form field's token with other words in its quotes fills it, by its place in the line (fill_place); a comment
   // line taken out deletes its thread (delete_comment), a box's ☐ written ☒ ticks it (set_check), a picture's alt
   // text changed in its token is written (set_alt), an equation's figures changed in its token rewrite it
-  // (set_equation), a cross-reference's number changed in its token leads it there (set_ref), the words in a text box's quotes are its paragraphs' (set_box), styles.md's last line sets the
-  // file's properties (set_properties), a section's line its page setup (set_section), and a new [^N] with its
-  // notes.md line adds a note (insert_note): no typed tool sends these.
+  // (set_equation), a cross-reference's number changed in its token leads it there (set_ref), the words in a text
+  // box's quotes are its paragraphs' (set_box), styles.md's last line sets the file's properties (set_properties), a
+  // section's line its page setup (set_section), and a new [^N] with its notes.md line adds a note (insert_note).
   expressible: new Set([
-    ...expressibleOver(surfaceFor(CONTROL_SWITCHES).manifests.map((m) => m.name)),
+    ...LINE_OPS,
     "fill_place",
     "delete_comment",
     "set_check",

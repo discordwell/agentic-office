@@ -1,6 +1,5 @@
-// The deck tools as the engine's table holds them, loaded up front in a session that holds a deck, and the deck
-// forms of the shared tools: the five text tools, doc.revert, doc.check and doc.finish, for each set of formats a
-// session may hold.
+// The deck tools as the engine's table holds them, and the deck's forms of the shared tools: the five text tools,
+// doc.revert, doc.check and doc.finish.
 import { z } from "zod";
 import type { Schema, ToolManifest } from "@agentic-office/tools";
 import type { DraftRev } from "@agentic-office/types";
@@ -9,16 +8,11 @@ import { DeckProjectionSchema } from "../deck/projection.ts";
 import { DeckSearchOutputSchema } from "../deck/search.ts";
 import { DeckWriteResultSchema } from "../deck/receipt.ts";
 import { DeckCheckReportSchema } from "../deck/report.ts";
-import { RefusedSchema, WriteResultSchema } from "../receipt.ts";
+import { RefusedSchema } from "../receipt.ts";
 import { DraftRevSchema } from "../schemas.ts";
 import { docCheck } from "./check.ts";
-import { docDelete } from "./delete.ts";
-import { docEdit } from "./edit.ts";
 import { docFinish } from "./finish.ts";
-import { docFormat } from "./format.ts";
-import { docInsert } from "./insert.ts";
 import { docRevert } from "./revert.ts";
-import { docSearch } from "./search.ts";
 import {
   DeckBulletsInputSchema,
   DeckPlaceInputSchema,
@@ -37,8 +31,6 @@ import {
   DeckFormatInputSchema,
   DeckInsertInputSchema,
   DeckSearchInputSchema,
-  MixedFormatInputSchema,
-  MixedInsertInputSchema,
 } from "./deck-shared-inputs.ts";
 import { engineTool } from "./common.ts";
 
@@ -140,28 +132,24 @@ export const DECK_TOOLS: readonly ToolManifest[] = [
   deckRender,
 ];
 
-/** The five shared text tools as a deck-only session serves them: the deck's fields only. */
+const writer = <I>(name: `doc.${string}`, input: Schema<I>): ToolManifest =>
+  engineTool({ name, input, output: write, risk: "write", returnsFacts: false });
+
+/** The five text tools, with a deck's fields and results. */
 export const DECK_SHARED: readonly ToolManifest[] = [
-  {
-    ...docSearch,
+  engineTool({
+    name: "doc.search",
     input: DeckSearchInputSchema,
     output: z.union([DeckSearchOutputSchema, RefusedSchema]),
-  },
-  { ...docEdit, input: DeckEditInputSchema, output: write },
-  { ...docInsert, input: DeckInsertInputSchema, output: write },
-  { ...docDelete, input: DeckDeleteInputSchema, output: write },
-  { ...docFormat, input: DeckFormatInputSchema, output: write },
+    risk: "read",
+    returnsFacts: true,
+  }),
+  writer("doc.edit", DeckEditInputSchema),
+  writer("doc.insert", DeckInsertInputSchema),
+  writer("doc.delete", DeckDeleteInputSchema),
+  writer("doc.format", DeckFormatInputSchema),
 ];
-const either = z.union([WriteResultSchema, write]);
-/** The same five in a session that also holds a Word file: both sets of fields. */
-export const MIXED_SHARED: readonly ToolManifest[] = [
-  { ...docSearch, output: z.union([docSearch.output, DeckSearchOutputSchema]) },
-  { ...docEdit, input: DeckEditInputSchema, output: either },
-  { ...docInsert, input: MixedInsertInputSchema, output: either },
-  { ...docDelete, input: DeckDeleteInputSchema, output: either },
-  { ...docFormat, input: MixedFormatInputSchema, output: either },
-];
-/** doc.revert and doc.check in a session that holds a deck and no Word file, with the outputs a deck returns. */
+/** doc.revert and doc.check, with the outputs a deck returns. */
 export const DECK_REVERT: ToolManifest = { ...docRevert, output: write };
 export const DECK_CHECK: ToolManifest = {
   ...docCheck,

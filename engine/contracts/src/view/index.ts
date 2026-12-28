@@ -21,7 +21,5 @@ export {
   underLines,
   type AuthorChanges,
 } from "./lines.ts";
-export { countsLine, headingLine, renderOutline } from "./outline.ts";
-export { partChangedLine, placeWords, storyAt } from "./places.ts";
-export { readEndLine, readFirstLine, renderProjection } from "./projection.ts";
-export { notSearchedLine, renderSearch } from "./search.ts";
+export { headingLine } from "./outline.ts";
+export { partChangedLine, placeWords } from "./places.ts";

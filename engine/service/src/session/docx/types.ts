@@ -12,22 +12,11 @@ export interface WordState {
   readonly created: ReadonlyMap<OpId, readonly AnchorId[]>;
   /** The parts the turn's writes changed. */
   readonly parts: ReadonlySet<PartName>;
-  /** On a file doc.create made this turn: its empty starter paragraph, the tool's and not the agent's. */
-  readonly starter?: AnchorId;
-}
-
-/** A core path, "ops[i].field", as the field the caller sent. */
-export type CallerPath = (core: string) => string;
-
-/** A batch with the path of each core issue's field as the caller sent it. Absent: the core's "ops[i]". */
-export interface DocBatch {
-  readonly batch: OpBatch;
-  readonly path?: CallerPath;
 }
 
 export interface WordParts {
   readonly state: WordState;
-  readonly batch: DocBatch;
+  readonly batch: OpBatch;
   readonly target: AnchorId;
   readonly format: "docx";
 }

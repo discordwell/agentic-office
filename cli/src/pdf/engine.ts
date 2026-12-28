@@ -2,15 +2,16 @@
 // reached by its doors and not by the tools' texts. One command is one turn: the folder reads the projection whole,
 // and a save sends the fills and notes the typed tools take, then closes the turn, which writes.
 import type { PdfProjection, RefusalReason } from "@agentic-office/contracts";
+import { openPdfSession, type PdfSession } from "@agentic-office/service/engine";
 import type { Ports } from "../ports.ts";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
-import { openTypedTurn, typedTools, type TypedTurn } from "../typed.ts";
+import { openTypedTurn, type TypedTurn } from "../typed.ts";
 
-export type PdfSession = ReturnType<ReturnType<typeof typedTools>["pdfSession"]>;
+export type { PdfSession };
 export type PdfTurn = TypedTurn<PdfSession>;
 
 export const openPdfTurn = (p: Paths, host: HostRecord, ports: Ports): PdfTurn =>
-  openTypedTurn(p, host, ports, "pdf", (tools, ...at) => tools.pdfSession(...at), { wholeRead: true });
+  openTypedTurn(p, host, ports, "pdf", openPdfSession, { wholeRead: true });
 
 /** A file the PDF session refuses to read, with why in a reader's words. */
 export class PdfUnreadable extends Error {}

@@ -102,7 +102,6 @@ export const KNOWN: FieldTable = {
   },
   "doc.delete": { "": ["doc", "base", "targets", "note"], "targets[]": ["anchor", "expect"] },
   "doc.revert": { "": ["doc", "base", "ops"] },
-  "doc.review": { "": ["doc", "base", "action", "keys", "author", "date", "all", "note"] },
   "doc.format": {
     "": ["doc", "base", "formats", "note"],
     "formats[]": [

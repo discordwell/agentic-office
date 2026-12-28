@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { callRenderer } from "@agentic-office/tools";
 import type { AnchorId, CallId, DraftRev, FileId } from "@agentic-office/types";
-import { pdfSurfaceFor } from "../pdf/arms.ts";
+import { PDF_TABLE } from "../pdf/arms.ts";
 import type {
   PageView,
   PdfFacts,
@@ -26,11 +26,7 @@ import { renderPdfRender } from "./render.ts";
 
 const FB: PdfViewSwitches = { view: "fb", images: "on_request" };
 const PLAIN: PdfViewSwitches = { view: "plain", images: "on_request" };
-const MCP = callRenderer(
-  "mcp",
-  pdfSurfaceFor("pdf", FB, { targets: "anchor", finishWithWrites: false, batchSentence: false })
-    .manifests,
-);
+const MCP = callRenderer("mcp", PDF_TABLE);
 const golden = (path: string): string =>
   readFileSync(join(import.meta.dirname, "../../../testing/src/fixtures", path), "utf8");
 const NAMED = [...ASK_1_APPLIED.fields, ...ASK_1_APPLIED.computed, ...ASK_1_APPLIED.notComputed];

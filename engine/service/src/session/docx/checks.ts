@@ -13,7 +13,7 @@ import type {
   ViewContext,
 } from "@agentic-office/contracts";
 import { matchText } from "@agentic-office/contracts/marks";
-import { buildChangeCard, fileCounts } from "../../core/card/index.ts";
+import { buildChangeCard } from "../../core/card/index.ts";
 import { boundOf, declaredComments, listedSets } from "../../core/comments/index.ts";
 import { pendingChanges } from "../../core/revisions/registry/index.ts";
 import {
@@ -211,7 +211,6 @@ function changedTables(
 export function judgeClaim(j: WordClaim): ClaimMismatch[] {
   const docs = j.drafts.map(({ view, ledger }): ClaimDoc => {
     const { changed, optional } = netParts(view);
-    const starter = view.state.starter;
     return {
       name: view.name,
       file: view.file,
@@ -221,7 +220,7 @@ export function judgeClaim(j: WordClaim): ClaimMismatch[] {
       ),
       ledger,
       tables: changedTables(view, changed),
-      unclaimed: new Set([...optional, ...(starter === undefined ? [] : [starter])]),
+      unclaimed: new Set(optional),
     };
   });
   return checkClaim({
@@ -255,9 +254,6 @@ function card(doc: WordView, ledger: TurnLedger, marks: boolean): CheckReport["c
           ...built,
           review: decisions.map((d) => ({ choice: d.choice, author: d.author, kind: d.kind })),
         };
-  // A file made this turn: what it holds, and no figures, which would list every number in it.
-  if (doc.state.starter !== undefined)
-    return { ...c, figures: [], made: fileCounts(doc.state.doc) };
   const pending = pendingChanges(doc.state.doc.doc, doc.actor.author);
   if (pending > c.tracked) return figuresMarked({ ...c, pending }, doc, marks);
   return figuresMarked(c, doc, marks);

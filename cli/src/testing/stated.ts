@@ -18,13 +18,12 @@ import {
   NO_PDFIUM,
   NO_PDFJS,
   NO_RENDERER,
-  surfaceFor,
   type DocPolicy,
   type DocSession,
   type DocSessionDeps,
   type FinishInput,
 } from "@agentic-office/contracts";
-import { expressibleOver, type SaveResult } from "@agentic-office/contracts/folder";
+import { LINE_OPS, type SaveResult } from "@agentic-office/contracts/folder";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { openFolderSession, type OpenedFolderSession } from "@agentic-office/service/folder";
 import { openDocSession } from "@agentic-office/service/session";
@@ -104,7 +103,7 @@ export async function statedTurn(
   const switches = {
     shape: "person" as const,
     fileChars: 12_000,
-    expressible: expressibleOver(surfaceFor(CONTROL_SWITCHES).manifests.map((m) => m.name)),
+    expressible: LINE_OPS,
     closing: "stated" as const,
     ...(mode === "tracked" ? { trackedBy: "asked" as const } : {}),
   };

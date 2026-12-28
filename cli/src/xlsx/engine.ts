@@ -4,12 +4,13 @@
 // the workbook may take what is left of the call's limit but what the save keeps for its calls, its close and the
 // layout after: every ao command starts its engine cold, and a large workbook takes longer than the typed tools' 3 s a
 // batch. What the limit does not leave time for is written with no value (calc-limit.ts).
+import { openSheetSession, type SheetSession } from "@agentic-office/service/engine";
 import type { Limit } from "../limit.ts";
 import type { Ports } from "../ports.ts";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
-import { openTypedTurn, typedTools, type TypedTurn } from "../typed.ts";
+import { openTypedTurn, type TypedTurn } from "../typed.ts";
 
-export type SheetSession = ReturnType<ReturnType<typeof typedTools>["sheetSession"]>;
+export type { SheetSession };
 export type SheetTurn = TypedTurn<SheetSession>;
 
 /** The share of the limit a save keeps after its last evaluation, at least. */
@@ -36,5 +37,5 @@ export function openSheetTurn(p: Paths, host: HostRecord, ports: Ports, limit: L
   // The folder's save widens no text column: its receipt names the cells cut off and the width that shows them. Its
   // calls go as one batch (whole.ts), so the core takes any number of cells and lays a look onto a cell's new value.
   const folder = { calcDeadlineMs: left, widenCutText: false, wholeSave: true };
-  return openTypedTurn(p, host, ports, "xlsx", (tools, ...at) => tools.sheetSession(...at), folder);
+  return openTypedTurn(p, host, ports, "xlsx", openSheetSession, folder);
 }

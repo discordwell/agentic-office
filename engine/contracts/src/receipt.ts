@@ -85,7 +85,7 @@ export interface Applied extends AppliedEnvelope {
   /** Every block that differs from the draft before. */
   readonly changed: readonly ChangedUnit[];
   readonly revisions: readonly RevisionKey[];
-  /** Other authors' revisions a doc.review accepted or rejected; empty for an edit. */
+  /** Other authors' revisions a batch accepted or rejected; empty for an edit. */
   readonly decisions: readonly ReviewDecision[];
   readonly surfaces: readonly SurfaceFact[];
 }

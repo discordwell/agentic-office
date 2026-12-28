@@ -1,18 +1,20 @@
-// The deck forms of the shared text tools' wire schemas: doc.edit, doc.insert, doc.delete, doc.format and doc.search in
-// a deck-only session, and with the Word form's fields in a session that also holds a Word file. Each stays one flat
-// object at the root.
+// The wire schemas of a deck's text tools: doc.edit, doc.insert, doc.delete, doc.format and doc.search. Each stays one
+// flat object at the root.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import { BOX_FRAMES, type BoxFrame } from "@agentic-office/types";
-import { HexColorSchema, ParagraphBorderSchema, ScriptSchema, ShadeSchema } from "../ops.ts";
+import { ScriptSchema } from "../ops.ts";
 import { NewBulletSchema, opt } from "../schemas.ts";
 import type { Length } from "./deck-inputs.ts";
-import type { FormatItem } from "./format.ts";
-import type { EditItem, InsertItem, SearchQuery } from "./inputs.ts";
+import type { SearchQuery } from "./inputs.ts";
 
 /** doc.edit on a deck: `slide`, and `anchor` optional in arm pa-text. */
-export interface DeckEditItem extends Omit<EditItem, "anchor"> {
+export interface DeckEditItem {
   readonly anchor?: string;
+  readonly expect: string;
+  readonly replace: string;
+  readonly occurrence?: number;
+  readonly exact?: boolean;
   readonly slide?: number;
 }
 export interface DeckEditInput {
@@ -21,7 +23,9 @@ export interface DeckEditInput {
   readonly edits: readonly DeckEditItem[];
   readonly note?: string;
 }
-export interface DeckInsertItem extends InsertItem {
+export interface DeckInsertItem {
+  readonly text?: string;
+  readonly like?: string;
   readonly level?: number;
   /** "none": no bullet where its level draws one; "1.", "1)", "a." or "a)": numbered from there. */
   readonly bullet?: string;
@@ -61,7 +65,17 @@ export interface DeckDeleteInput {
   readonly targets: readonly { readonly anchor: string; readonly expect: string; readonly alone?: boolean }[];
   readonly note?: string;
 }
-export interface DeckFormatItem extends FormatItem {
+export interface DeckFormatItem {
+  readonly action: "style" | "list" | "run";
+  readonly anchor: string;
+  readonly expect?: string;
+  readonly occurrence?: number;
+  readonly exact?: boolean;
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly strike?: boolean;
+  readonly script?: "superscript" | "subscript" | "baseline";
   readonly color?: string;
   readonly departure?: boolean;
 }
@@ -83,7 +97,6 @@ const base = z.number().int().min(0);
 const note = opt(z.string());
 const length = z.union([z.number(), z.string()]);
 const level = z.number().int();
-/** In a deck-only session: no Word-only field. In a session with a Word file too, these join the Word form's. */
 const deckEditFields = {
   expect: z.string(),
   replace: z.string(),
@@ -141,27 +154,6 @@ export const DeckInsertInputSchema: Schema<DeckInsertInput> = z.strictObject({
   also: opt(z.array(z.strictObject(inserted))),
   note,
 });
-/** A session with a Word file and a deck: the Word insert with the deck's fields. */
-export const MixedInsertInputSchema: Schema<DeckInsertInput> = z.strictObject({
-  doc,
-  base,
-  where: z.enum(["before", "after", "start", "end"]),
-  anchor: z.string(),
-  blocks: z.array(
-    z.strictObject({
-      text: opt(z.string()),
-      cells: opt(z.array(z.string())),
-      rows: opt(z.array(z.array(z.string()))),
-      like: opt(z.string()),
-      widths: opt(z.array(z.number().positive())),
-      tableStyle: opt(z.string()),
-      level: opt(level),
-      bullet: opt(NewBulletSchema),
-    }),
-  ),
-  box: opt(boxSchema),
-  note,
-});
 export const DeckFormatInputSchema: Schema<DeckFormatInput> = z.strictObject({
   doc,
   base,
@@ -183,47 +175,7 @@ export const DeckFormatInputSchema: Schema<DeckFormatInput> = z.strictObject({
   ),
   note,
 });
-/** A session with a Word file and a deck: the Word format with `color` and `departure`. */
-export const MixedFormatInputSchema: Schema<DeckFormatInput> = z.strictObject({
-  doc,
-  base,
-  formats: z.array(
-    z.strictObject({
-      action: z.enum(["style", "list", "run", "paragraph", "table"]),
-      anchor: z.string(),
-      style: opt(z.string()),
-      clear: opt(z.boolean()),
-      like: opt(z.string()),
-      level: opt(z.number().int().min(0).max(8)),
-      remove: opt(z.boolean()),
-      kind: opt(z.enum(["bullet", "number"])),
-      expect: opt(z.string()),
-      occurrence: opt(z.number().int().min(1)),
-      exact: opt(z.boolean()),
-      bold: opt(z.boolean()),
-      italic: opt(z.boolean()),
-      underline: opt(z.boolean()),
-      strike: opt(z.boolean()),
-      script: opt(ScriptSchema),
-      characterStyle: opt(z.string().nullable()),
-      spaceBefore: opt(z.number().min(0).max(1584)),
-      spaceAfter: opt(z.number().min(0).max(1584)),
-      lineSpacing: opt(z.number().min(0.5).max(5)),
-      keepWithNext: opt(z.boolean()),
-      align: opt(z.enum(["left", "center", "right", "justify"])),
-      toStyle: opt(z.boolean()),
-      border: opt(ParagraphBorderSchema),
-      borderColor: opt(HexColorSchema),
-      shade: opt(ShadeSchema),
-      tableStyle: opt(z.string()),
-      borders: opt(z.enum(["none", "light", "single"])),
-      color: opt(z.string()),
-      departure: opt(z.boolean()),
-    }),
-  ),
-  note,
-});
-/** In a deck-only session a query is text or a regex; a paragraph style is Word's. */
+/** A query is text or a regex; a paragraph style is Word's. */
 export const DeckSearchInputSchema: Schema<DeckSearchInput> = z.strictObject({
   doc,
   query: z.strictObject({

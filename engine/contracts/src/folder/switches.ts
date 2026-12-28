@@ -9,7 +9,7 @@ export interface FolderSwitches {
   readonly shape: FolderShape;
   /** A body file's cap in characters: ao's host sets 12,000. */
   readonly fileChars: number;
-  /** What a save may write: expressibleOver the paired arm's tools (ops-by-tool.ts), so both arms write one set. */
+  /** What a save may write: LINE_OPS (line-ops.ts), and what the host adds to them. */
   readonly expressible: ReadonlySet<DocOp["op"]>;
   /** The host draws pages (its sessions have a converter), so the folder holds pages.md. */
   readonly pages?: boolean;

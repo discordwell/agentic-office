@@ -45,9 +45,8 @@ import type { PersonChangeNote } from "./projection.ts";
 import type { Applied, Refused, WriteResult } from "./receipt.ts";
 import type { ProtectedPart, RefusalReason } from "./refusal.ts";
 import type { DocSidecarStore } from "./sidecar.ts";
-import type { CompareOutput } from "./tools/compare.ts";
-import type { CreateOutput, NewPage } from "./tools/create.ts";
-import type { OutlineOutput, ReadOutput, RevisionList, SearchOutput } from "./tools/outputs.ts";
+import type { NewPage } from "./tools/create.ts";
+import type { OutlineOutput, ReadOutput } from "./tools/outputs.ts";
 
 declare const opaque: unique symbol;
 /** The core's model. No field is public; only @agentic-office/service makes one. */
@@ -129,8 +128,6 @@ export interface ApplyContext {
   readonly displaced: readonly DisplacedOp[];
   /** The draft the batch makes. A block it deletes retires its anchor in this draft (AnchorFate). */
   readonly draft: DraftRev;
-  /** A typed tool's call: a refusal names the ways that work in tools and fields. Absent, in the core's ops. */
-  readonly words?: "tools";
   /**
    * The highest id the turn's base holds, which every new id is above (core/revisions/write/ids.ts): a revision an
    * earlier decision of the turn took out lends its id to none. Absent: the document's own highest alone.
@@ -295,16 +292,7 @@ export interface DocTurnCheck {
   readonly notChecked: readonly string[];
   readonly end: readonly string[];
 }
-export type WriteTool =
-  | "doc.edit"
-  | "doc.insert"
-  | "doc.delete"
-  | "doc.revert"
-  | "doc.review"
-  | "doc.comment"
-  | "doc.format"
-  | "doc.fill";
-/** The workbook's. WriteTool stays Word's (as built). */
+/** A workbook's write tools. */
 export type SheetWriteTool =
   | "sheet.set"
   | "sheet.fill"
@@ -342,10 +330,6 @@ export interface DocSession {
   readonly actor: ToolActor;
   outline(input: unknown, call: CallId): Promise<OutlineOutput | Refused>;
   read(input: unknown, call: CallId): Promise<ReadOutput | Refused>;
-  search(input: unknown, call: CallId): Promise<SearchOutput | Refused>;
-  write(tool: WriteTool, input: unknown, call: CallId): Promise<Applied | Refused>;
-  /** doc.review: "list" reads the registry; "accept" and "reject" are a review_revisions batch through write. */
-  review(input: unknown, call: CallId): Promise<RevisionList | Applied | Refused>;
   apply(doc: FileId, batch: OpBatch, call: CallId): Promise<DraftAdvance>;
   check(input: unknown, call: CallId): Promise<CheckReport | Refused>;
   /**
@@ -360,10 +344,6 @@ export interface DocSession {
     batches: readonly OpBatch[],
     call: CallId,
   ): Promise<readonly (Applied | Refused)[]>;
-  /** doc.compare: the change list between two versions of a document, or the draft. */
-  compare(input: unknown, call: CallId): Promise<CompareOutput | Refused>;
-  /** doc.create: a new file from the core's starter, its draft opened, direct for the rest of the turn. */
-  create(input: unknown, call: CallId): Promise<CreateOutput | Refused>;
   /** doc.render: the draft's pages drawn, with images only when the surface carries them. */
   render(input: unknown, call: CallId, o: RenderAsk): Promise<RenderDrawn | Refused>;
   /** Parses the claim with parseClaim first. */

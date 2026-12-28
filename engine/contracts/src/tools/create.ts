@@ -1,15 +1,14 @@
 // doc.create: a new file in the session, written by the core from its format's starter, with its first read.
-// Everything after it goes through the format's own write tools. The Word session makes .docx, the workbook session
-// .xlsx, the deck session .pptx.
+// Everything after it goes through the format's own write tools. The workbook session makes .xlsx, the deck session
+// .pptx.
 import { z } from "zod";
 import type { Schema, ToolManifest } from "@agentic-office/tools";
-import type { AnchorId, DraftRev, FileId } from "@agentic-office/types";
+import type { DraftRev, FileId } from "@agentic-office/types";
 import { CREATE_FORMATS, type CreateFormat } from "../codes.ts";
 import { DeckProjectionSchema, type DeckProjection } from "../deck/projection.ts";
-import { RefusedSchema, type Refused } from "../receipt.ts";
-import { AnchorIdSchema, DraftRevSchema, FileIdSchema, opt } from "../schemas.ts";
+import { RefusedSchema } from "../receipt.ts";
+import { DraftRevSchema, FileIdSchema, opt } from "../schemas.ts";
 import { engineTool } from "./common.ts";
-import { DocOutlineSchema, type DocOutline } from "./outputs.ts";
 
 /**
  * Flat at the root, so every model API accepts it. `name`: the file's name without a folder, with or without the
@@ -26,44 +25,6 @@ export const CreateInputSchema: Schema<CreateInput> = z.strictObject({
 
 /** A new Word file's page size: DocPolicy.newPage, Letter when it names none. */
 export type NewPage = "letter" | "a4";
-/** The formats the Word session makes; format_not_served names them. */
-export const WORD_CREATES: readonly CreateFormat[] = ["docx"];
-
-/**
- * The new file and its first read. `doc` is the name later calls take. `empty`: the starter's one paragraph, empty,
- * in Normal. `styles`: the paragraph and table styles the file defines, by the names a read shows. Its writes this
- * turn are direct, since a new file has nothing to track against.
- */
-export interface CreateOutput {
-  readonly doc: string;
-  readonly file: FileId;
-  readonly format: "docx";
-  readonly page: NewPage;
-  readonly empty: AnchorId;
-  readonly styles: readonly string[];
-  readonly outline: DocOutline;
-}
-export const CreateOutputSchema: Schema<CreateOutput> = z.strictObject({
-  doc: z.string(),
-  file: FileIdSchema,
-  format: z.literal("docx"),
-  page: z.enum(["letter", "a4"]),
-  empty: AnchorIdSchema,
-  styles: z.array(z.string()),
-  outline: DocOutlineSchema,
-});
-
-export const docCreate: ToolManifest<CreateInput, CreateOutput | Refused> = engineTool<
-  CreateInput,
-  CreateOutput | Refused
->({
-  name: "doc.create",
-  input: CreateInputSchema,
-  output: z.union([CreateOutputSchema, RefusedSchema]),
-  risk: "write",
-  returnsFacts: true,
-});
-
 /** The formats the workbook session makes. */
 export const WORKBOOK_CREATES: readonly CreateFormat[] = ["xlsx"];
 
@@ -86,11 +47,14 @@ export const SheetCreateOutputSchema: Schema<SheetCreateOutput> = z.strictObject
   sheets: z.array(z.strictObject({ name: z.string(), used: z.string() })),
 });
 
-/** doc.create as a workbook session holds it: the same tool and input, with the workbook's output. */
-export const WORKBOOK_CREATE: ToolManifest = {
-  ...docCreate,
+/** doc.create as a workbook session holds it. */
+export const WORKBOOK_CREATE: ToolManifest = engineTool({
+  name: "doc.create",
+  input: CreateInputSchema,
   output: z.union([SheetCreateOutputSchema, RefusedSchema]),
-};
+  risk: "write",
+  returnsFacts: true,
+});
 
 /** The formats the deck session makes. */
 export const DECK_CREATES: readonly CreateFormat[] = ["pptx"];
@@ -131,9 +95,11 @@ export const DeckCreateOutputSchema: Schema<DeckCreateOutput> = z.strictObject({
   read: DeckProjectionSchema,
 });
 
-/** doc.create as a deck session serves it: the same tool with the deck's input. */
-export const DECK_CREATE: ToolManifest = {
-  ...docCreate,
+/** doc.create as a deck session holds it, with the deck's input. */
+export const DECK_CREATE: ToolManifest = engineTool({
+  name: "doc.create",
   input: DeckCreateInputSchema,
   output: z.union([DeckCreateOutputSchema, RefusedSchema]),
-};
+  risk: "write",
+  returnsFacts: true,
+});

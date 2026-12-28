@@ -3,13 +3,10 @@
 export {
   openDeckSession,
   openDocSession,
-  openMixedSession,
   openPdfSession,
   openSheetSession,
   type DeckSession,
   type DeckTool,
-  type HeldFormat,
-  type MixedSession,
   type PdfSession,
   type PdfTool,
   type SheetSession,

@@ -1,20 +1,15 @@
 // The deck arms: an arm file's [domain.deck] table and the switches it gives DocPolicy.deckView and
-// DocPolicy.deckArm. deckSurfaceFor gives the engine's table for each set of formats a session holds, which
-// createDocTools binds by name.
+// DocPolicy.deckArm. DECK_TABLE is the engine's table.
 import { z } from "zod";
 import type { Schema, ToolManifest } from "@agentic-office/tools";
 import { DECK_CREATE } from "../tools/create.ts";
-import { DOC_TOOLS } from "../tools/index.ts";
 import {
   DECK_CHECK,
   DECK_FINISH,
   DECK_REVERT,
   DECK_SHARED,
   DECK_TOOLS,
-  MIXED_SHARED,
 } from "../tools/deck-tools.ts";
-import { heldOutputs } from "../tools/held-outputs.ts";
-import { SHEET_TOOLS } from "../tools/sheet-tools.ts";
 import type { DeckViewSwitches } from "./projection.ts";
 
 /** What DocPolicy.deckArm returns, from the arm file. View, classes and geometry are DeckViewSwitches. */
@@ -101,53 +96,12 @@ export function deckSwitchesOf(t: DeckArmTable): {
   };
 }
 
-/** The four sets of formats a session that holds a deck may hold. */
-export type DeckFormatSet = "pptx" | "docx+pptx" | "xlsx+pptx" | "docx+xlsx+pptx";
-export const DECK_FORMAT_SETS: readonly DeckFormatSet[] = [
-  "pptx",
-  "docx+pptx",
-  "xlsx+pptx",
-  "docx+xlsx+pptx",
+/** The engine's table of a deck session: the deck tools, the five text tools, doc.revert, doc.check, doc.finish and doc.create. */
+export const DECK_TABLE: readonly ToolManifest[] = [
+  ...DECK_TOOLS,
+  ...DECK_SHARED,
+  DECK_REVERT,
+  DECK_CHECK,
+  DECK_FINISH,
+  DECK_CREATE,
 ];
-/** The table of a session that holds a deck. */
-export interface DeckSurface {
-  readonly manifests: readonly ToolManifest[];
-  /** Always empty: the engine's table carries no text. */
-  readonly instructions: string;
-}
-
-type DeckSetFormat = "docx" | "xlsx" | "pptx";
-const formatsOf = (set: DeckFormatSet): readonly DeckSetFormat[] =>
-  set.split("+") as DeckSetFormat[];
-
-/**
- * A deck-only session serves the deck tools, the five shared text tools with the deck's fields, doc.revert, doc.check
- * and doc.finish, then doc.create, which makes a deck. A Word file adds the Word tools, whose shared five take both
- * sets of fields and whose doc.create makes a Word file; a workbook adds its nine.
- */
-export function deckSurfaceFor(
-  set: DeckFormatSet,
-  _view: DeckViewSwitches,
-  _arm: DeckArmSwitches,
-): DeckSurface {
-  const formats = formatsOf(set);
-  const withWord = formats.includes("docx");
-  const word = withWord
-    ? DOC_TOOLS.map((m) => MIXED_SHARED.find((x) => x.name === m.name) ?? m).filter(
-        (m) => m.name !== "doc.finish",
-      )
-    : [];
-  const shared = withWord ? [] : [...DECK_SHARED, DECK_REVERT, DECK_CHECK];
-  const sheet = formats.includes("xlsx") ? SHEET_TOOLS : [];
-  return {
-    manifests: [
-      ...word,
-      ...sheet,
-      ...DECK_TOOLS,
-      ...shared,
-      DECK_FINISH,
-      ...(set === "pptx" ? [DECK_CREATE] : []),
-    ].map((m) => heldOutputs(m, formats)),
-    instructions: "",
-  };
-}

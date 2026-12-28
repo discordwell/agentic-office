@@ -49,8 +49,6 @@ export interface Context {
   readonly ownTable?: string;
   /** DocPolicy.tablesAsTyped: a new table takes no bold header or total row of ao's (table-look.ts). */
   readonly tablesAsTyped?: true;
-  /** ApplyContext.words: a typed tool's call, whose refusals name tools and fields. */
-  readonly words?: "tools";
   /**
    * Changes are tracked, so one inside the author's own pending move is recorded there (closedMove), and a table moved
    * whole is copied (table-move.ts).
@@ -149,24 +147,15 @@ export function notEditable(c: Context, t: Target): RefusalReason | null {
     case "opaque":
       return t.block.body.k === "opaque"
         ? { code: "opaque_target", anchor: t.anchor, construct: t.block.body.construct }
-        : noText(t, c.words);
+        : noText(t);
     case "structural":
-      return noText(t, c.words);
+      return noText(t);
   }
 }
 
-/**
- * The ways that change a table, a row or a cell as a whole, each at its own anchor, in the caller's words: a typed
- * tool's call has no way to a table's widths or a cell's fill. Null: none.
- */
-function wholeWays(t: Target, table: string, words: Context["words"]): string | null {
+/** The ways that change a table, a row or a cell as a whole, each at its own anchor. */
+function wholeWays(t: Target, table: string): string {
   const at = `{${t.anchor}}`;
-  if (words === "tools")
-    return t.block.kind === "table"
-      ? `doc.format's "table" action at ${at} for its style and borders, doc.delete at ${at} to delete it`
-      : t.block.kind === "row"
-        ? `doc.delete at ${at} to delete the row, doc.insert after it with cells to add one`
-        : null;
   if (t.block.kind === "table")
     return `set_table at ${at} for the table's style, borders, widths and cells' fill, delete_blocks at ${at} to delete it`;
   if (t.block.kind === "row")
@@ -178,7 +167,7 @@ function wholeWays(t: Target, table: string, words: Context["words"]): string | 
  * A table, a row or a cell holds no text of its own: an edit of its words names a paragraph in it, and the refusal
  * names the ops that change it as a whole, each at its anchor.
  */
-function noText(t: Target, words: Context["words"]): RefusalReason {
+function noText(t: Target): RefusalReason {
   const blocks = t.story.story.blocks;
   const holds = (b: ViewBlock): boolean => b.path.every((x, k) => t.block.path[k] === x);
   const inside = blocks.findIndex(
@@ -201,10 +190,8 @@ function noText(t: Target, words: Context["words"]): RefusalReason {
         expected: tabled
           ? [
               `the anchor of a paragraph in ${t.block.kind === "cell" ? "it" : "one of its cells"} for its words`,
-              wholeWays(t, t.story.anchors[table] ?? t.anchor, words),
-            ]
-              .filter((x) => x !== null)
-              .join("; ")
+              wholeWays(t, t.story.anchors[table] ?? t.anchor),
+            ].join("; ")
           : "the anchor of a paragraph",
         didYouMean: first,
       },
@@ -217,7 +204,7 @@ export function textParagraph(c: Context, t: Target): Found<WPara> {
   const stop = notEditable(c, t);
   if (stop !== null) return refuse(stop);
   if (t.block.source.k === "p" && t.block.body.k === "text") return found(t.block.source.para);
-  return refuse(noText(t, c.words));
+  return refuse(noText(t));
 }
 
 /** The note mark a note's first paragraph starts with (w:footnoteRef or w:endnoteRef), or undefined. */

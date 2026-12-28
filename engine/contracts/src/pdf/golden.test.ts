@@ -9,7 +9,7 @@ import type { Refused } from "../receipt.ts";
 import type { RefusalReason } from "../refusal.ts";
 import { renderRefusal } from "../results/write.ts";
 import { retryFor } from "../results/retry.ts";
-import { pdfSurfaceFor } from "./arms.ts";
+import { PDF_TABLE } from "./arms.ts";
 
 const FIXTURES = join(import.meta.dirname, "../../../testing/src/fixtures");
 const golden = (path: string): string => readFileSync(join(FIXTURES, path), "utf8");
@@ -22,14 +22,7 @@ const fieldAnchor = (label: string): AnchorId => {
   if (a === undefined) throw new Error(`no field "${label}" in read-fb.txt`);
   return a as AnchorId;
 };
-const MCP = callRenderer(
-  "mcp",
-  pdfSurfaceFor(
-    "pdf",
-    { view: "fb", images: "on_request" },
-    { targets: "anchor", finishWithWrites: false, batchSentence: false },
-  ).manifests,
-);
+const MCP = callRenderer("mcp", PDF_TABLE);
 const ledger = (
   landed: number,
   call: string,

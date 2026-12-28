@@ -3,11 +3,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DeckApplied, DeckProjection, Refused } from "@agentic-office/contracts";
+import { openDeckSession, type DeckSession } from "@agentic-office/service/engine";
 import type { Ports } from "../ports.ts";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
-import { openTypedTurn, type typedTools, type TypedTurn } from "../typed.ts";
+import { openTypedTurn, type TypedTurn } from "../typed.ts";
 
-export type DeckSession = ReturnType<ReturnType<typeof typedTools>["deckSession"]>;
+export type { DeckSession };
 export type DeckTool = Parameters<DeckSession["write"]>[0];
 
 export interface DeckTurn extends TypedTurn<DeckSession> {
@@ -20,7 +21,7 @@ export const likePath = (p: Paths): string => join(p.state, "like.pptx");
 
 export function openDeckTurn(p: Paths, host: HostRecord, ports: Ports): DeckTurn {
   const deckLike = (): Uint8Array | null => (existsSync(likePath(p)) ? new Uint8Array(readFileSync(likePath(p))) : null);
-  const t = openTypedTurn(p, host, ports, "pptx", (tools, ...at) => tools.deckSession(...at), { wholeRead: true, everyLook: true, deckLike });
+  const t = openTypedTurn(p, host, ports, "pptx", openDeckSession, { wholeRead: true, everyLook: true, deckLike });
   return { ...t, write: (tool, input) => t.s.write(tool, input, t.call()) };
 }
 

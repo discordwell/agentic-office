@@ -1,6 +1,6 @@
 // The session a workbook's, a deck's or a PDF's folder reaches: the door over the file and the side store
-// in `<file>.ao/.state/`, as Word's are, and the format's session of the engine's tools (createDocTools) in this
-// process, reached by its doors and not by any tool's text. One command is one turn.
+// in `<file>.ao/.state/`, as Word's are, and the format's session in this process, reached by its doors and not by any
+// tool's text. One command is one turn.
 import { randomBytes } from "node:crypto";
 import {
   CONTROL_DECK_ARM,
@@ -10,13 +10,19 @@ import {
   CONTROL_SHEET_ARM,
   CONTROL_SHEET_VIEW,
   CONTROL_SWITCHES,
+  DECK_TABLE,
+  docRender,
+  PDF_TABLE,
+  withClosing,
+  WORKBOOK_TABLE,
   type DocPolicy,
+  type DocSessionDeps,
 } from "@agentic-office/contracts";
-import { createDocTools, type DocTools } from "@agentic-office/runtime";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
+import { cachedConverter } from "@agentic-office/service/engine";
 import type { VersionId } from "@agentic-office/files";
-import type { CallId, Clock, Entropy, ToolActor, TurnId } from "@agentic-office/ids";
-import { callRenderer, type CallRenderer } from "@agentic-office/tools";
+import type { CallId, Clock, Entropy, SessionId, ToolActor, TurnId } from "@agentic-office/ids";
+import { callRenderer, type CallRenderer, type ToolManifest } from "@agentic-office/tools";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { AoSideStore } from "@agentic-office/runtime/ao";
 import { DiskVersionDoor } from "@agentic-office/host/door";
@@ -46,45 +52,19 @@ const POLICY: DocPolicy = {
   closing: "built",
 };
 
-/** The format's host for createDocTools, for one file of the format. */
-function toolsOf(format: TypedFormat, deps: Parameters<typeof createDocTools>[0]): DocTools {
-  if (format === "xlsx")
-    return createDocTools(deps, CONTROL_SWITCHES, {
-      view: CONTROL_SHEET_VIEW,
-      arm: CONTROL_SHEET_ARM,
-      set: "xlsx",
-    });
-  if (format === "pptx")
-    return createDocTools(deps, CONTROL_SWITCHES, null, {
-      view: CONTROL_DECK_VIEW,
-      arm: CONTROL_DECK_ARM,
-      set: "pptx",
-    });
-  return createDocTools(deps, CONTROL_SWITCHES, null, null, {
-    view: CONTROL_PDF_VIEW,
-    arm: CONTROL_PDF_ARM,
-    set: "pdf",
-  });
-}
+/** The format's table, whose names a refusal's own calls are written with. */
+const TABLES: Readonly<Record<TypedFormat, readonly ToolManifest[]>> = {
+  xlsx: [...WORKBOOK_TABLE, docRender],
+  pptx: [...DECK_TABLE, docRender],
+  pdf: PDF_TABLE,
+};
 
-/** The format's engine tools over the file's door and side store. */
-export const typedTools = (
-  format: TypedFormat,
-  door: DiskVersionDoor,
-  sidecar: AoSideStore,
-  ports: Ports,
-  policy: DocPolicy = POLICY,
-): DocTools =>
-  toolsOf(format, {
-    door,
-    sidecar,
-    entropy: ENTROPY,
-    clock: CLOCK,
-    policy,
-    limits: DEFAULT_LIMITS,
-    regex: regexRunner,
-    ...ports.of(format),
-  });
+/** What a format's session is opened on: the file's door and side store, and the engines of `ports`. */
+function depsOf(format: TypedFormat, door: DiskVersionDoor, sidecar: AoSideStore, ports: Ports, policy: DocPolicy): DocSessionDeps {
+  const deps = { door, sidecar, entropy: ENTROPY, clock: CLOCK, policy, limits: DEFAULT_LIMITS, regex: regexRunner, ...ports.of(format) };
+  // One cache a turn, so a second look at an unchanged draft converts nothing.
+  return deps.converter === undefined ? deps : { ...deps, converter: cachedConverter(deps.converter) };
+}
 
 /**
  * The name a workbook's or a PDF's new notes carry: the one `--author` named as it was typed, or the person an agent's
@@ -95,7 +75,7 @@ export function noteAuthor(host: HostRecord): string {
   return actor.author === AO_AUTHOR ? "" : signerOf(actor).trim();
 }
 
-/** One command's turn on a format's session of the engine's tools, reached by its doors and not by any tool's text. */
+/** One command's turn on a format's session, reached by its doors and not by any tool's text. */
 export interface TypedTurn<S> {
   readonly s: S;
   readonly door: DiskVersionDoor;
@@ -117,7 +97,7 @@ export function openTypedTurn<S extends { closeTurn(why: "end_of_turn"): Promise
   host: HostRecord,
   ports: Ports,
   format: TypedFormat,
-  sessionOf: (tools: DocTools, session: HostRecord["session"], turn: TurnId, actor: ToolActor) => S,
+  open: (deps: DocSessionDeps, session: SessionId, turn: TurnId, actor: ToolActor) => S,
   folder: Pick<DocPolicy, "calcDeadlineMs" | "widenCutText" | "wholeSave" | "wholeRead" | "everyLook" | "deckLike"> = {},
 ): TypedTurn<S> {
   const turns = host.turns + 1;
@@ -125,17 +105,13 @@ export function openTypedTurn<S extends { closeTurn(why: "end_of_turn"): Promise
   const door = new DiskVersionDoor(p, host.file, null);
   const sidecar = aoHost().sidecar(p.file);
   const policy = { ...POLICY, ...folder };
-  const tools = typedTools(format, door, sidecar, ports, policy);
   const actor: ToolActor = { ...aoHost().actor(host.author), author: noteAuthor(host) };
-  const s = sessionOf(tools, host.session, `turn-${turns}` as TurnId, actor);
+  const s = open(depsOf(format, door, sidecar, ports, policy), host.session, `turn-${turns}` as TurnId, actor);
   let calls = 0;
   return {
     s,
     door,
-    render: callRenderer(
-      "mcp",
-      tools.tools.map((x) => x.manifest),
-    ),
+    render: callRenderer("mcp", withClosing(TABLES[format], "built")),
     call: () => `ao-${turns}-${++calls}` as CallId,
     async close(also = []) {
       await s.closeTurn("end_of_turn");

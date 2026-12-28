@@ -7,7 +7,7 @@ export * from "./pointing.ts";
 export * from "./session.ts";
 export type * from "./store.ts";
 export type * from "./switches.ts";
-export * from "./ops-by-tool.ts";
+export * from "./line-ops.ts";
 export * from "./tool.ts";
 export type * from "./report.ts";
 export * from "./results.ts";

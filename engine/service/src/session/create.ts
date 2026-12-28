@@ -1,28 +1,19 @@
 // doc.create through the session, one path for every format: the input repaired and parsed, the format and the name
 // checked, the core's starter put through the create door, and the new file's draft opened, direct for the rest of
-// the turn. Each format adds its first read: Word's here, a workbook's in sheet/create.ts, a deck's in
-// deck/create.ts. A refusal writes nothing and opens nothing in the ledger: no document holds it.
+// the turn. Each format adds its first read: a workbook's in sheet/create.ts, a deck's in deck/create.ts. A refusal
+// writes nothing and opens nothing in the ledger: no document holds it.
 import {
-  CreateInputSchema,
   type CreateInput,
-  WORD_CREATES,
   type CreateFormat,
-  type CreateOutput,
   type RefusalReason,
   type Refused,
 } from "@agentic-office/contracts";
 import type { CallId } from "@agentic-office/types";
-import { outline, project, RESULT_CHARS } from "../core/projection/index.ts";
-import { docxStarter } from "../core/starters/docx.ts";
-import { displayName } from "../core/styles/index.ts";
-import { readDocument } from "../core/wml/index.ts";
-import { viewContext } from "./docx/checks.ts";
-import type { WordKernel } from "./docx/types.ts";
 import { reopenOn, shut } from "./kernel/close.ts";
 import { documents, draftOf } from "./kernel/docs.ts";
 import { parseInput, type WireSchema } from "./kernel/input.ts";
 import { refuse } from "./kernel/refuse.ts";
-import { ledgerOf, type Draft, type KernelState, type Parts } from "./kernel/state.ts";
+import type { Draft, KernelState, Parts } from "./kernel/state.ts";
 
 /** Every extension a name may end in. One that is not the asked format's is refused, never given another after it. */
 const EXTENSIONS = [
@@ -137,39 +128,4 @@ export async function makeFile<X extends Parts, I extends CreateInput>(
   s.list = null;
   s.calls.set(call, { seq, tool: "doc.create", file: made.file, key: null });
   return draftOf(s, made.file, named.name);
-}
-
-export async function createOf(
-  s: WordKernel,
-  raw: unknown,
-  call: CallId,
-): Promise<CreateOutput | Refused> {
-  const page = s.deps.policy.newPage ?? "letter";
-  const doc = await makeFile(s, raw, call, WORD_CREATES, {
-    schema: CreateInputSchema,
-    bytes: () => docxStarter(page),
-  });
-  if ("outcome" in doc) return doc;
-  const state = doc.state.doc;
-  const view = viewContext(doc, s.deps.policy);
-  const window = { scope: "body" as const, limit: 1, budgetChars: RESULT_CHARS };
-  const empty = project(state, window, view).blocks[0]?.anchor;
-  if (empty === undefined) throw new Error(`${doc.name}: the starter shows no paragraph`);
-  doc.state = { ...doc.state, starter: empty };
-  const { sheet } = readDocument(state.doc);
-  const source = {
-    type: "document" as const,
-    file: doc.file,
-    version: doc.baseVersion,
-    anchor: empty,
-  };
-  return {
-    doc: doc.name,
-    file: doc.file,
-    format: "docx",
-    page,
-    empty,
-    styles: [...sheet.byId.values()].map((x) => displayName(sheet, x.id, x.id)),
-    outline: { ...outline(state, view, ledgerOf(s, doc)), sources: [source] },
-  };
 }

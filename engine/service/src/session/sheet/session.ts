@@ -1,7 +1,6 @@
 // A workbook session: the turn kernel over the workbook's FormatCore, with sheet.read, sheet.find, doc.check and
 // doc.create in the kernel's queue. The nine workbook tools, v1's doc.revert, doc.check and doc.finish, and
-// doc.create are served; doc.revert is a write of this core, doc.finish the kernel's claim over its drafts. A session
-// that also holds a Word file or a deck holds every core in one kernel (session/mixed.ts), with these doors on it.
+// doc.create are served; doc.revert is a write of this core, doc.finish the kernel's claim over its drafts.
 import {
   CheckInputSchema,
   SheetFindInputSchema,
@@ -215,8 +214,8 @@ export function openSheetSession(
   );
 }
 
-/** The workbook's doors on a kernel that holds its core, alone or beside other formats' cores. */
-export function sheetDoors(
+/** The workbook's doors on a kernel that holds its core. */
+function sheetDoors(
   k: Kernel<SheetParts>,
   session: SessionId,
   turn: TurnId,

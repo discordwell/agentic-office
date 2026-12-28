@@ -2,26 +2,16 @@
 // identities are its anchor map, kept in the sidecar by version; its base rule is v1's staleSince; its receipts,
 // checks, card and claim facts are v1's, read from the reopened draft.
 import {
-  CommentInputSchema,
   CONTROL_SWITCHES,
   deriveIdempotencyKey,
-  DeleteInputSchema,
-  EditInputByTextSchema,
-  EditInputSchema,
-  FillInputSchema,
-  FormatInputSchema,
-  InsertInputSchema,
-  RevertInputSchema,
-  ReviewInputSchema,
   type DocArmSwitches,
   type DocSessionDeps,
-  type EditInputByText,
   type FormatCore,
+  type OpBatch,
   type OpenDocument,
   type Parsed,
   type ProposalEntry,
   type RefusalReason,
-  type WriteTool,
   wordAnchorMap,
 } from "@agentic-office/contracts";
 import { atomText, PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
@@ -44,8 +34,6 @@ import { rebase, targetsOf } from "../../core/rebase/index.ts";
 import { applyGroups, liveGroups } from "../../core/replay/index.ts";
 import { revisionsOf } from "../../core/revisions/registry/index.ts";
 import { idFloor } from "../../core/revisions/write/index.ts";
-import { parseInput, type WireSchema } from "../kernel/input.ts";
-import { findByText } from "./by-text.ts";
 import {
   claimInMatchText,
   hardChecks,
@@ -54,49 +42,15 @@ import {
   markedChanges,
   netChanges,
   statementOf,
-  viewContext,
 } from "./checks.ts";
 import { historyOf, landRevert, landWrite } from "./land.ts";
 import { lineOf, markedBlocks, quoteIn } from "./lines.ts";
-import { AS_SENT, NOTATION } from "./notation.ts";
-import { toBatch, type WriteInput } from "./ops.ts";
 import { ownSince } from "./own-since.ts";
 import { renumbered, wordNetChanges } from "./record.ts";
 import { refusalFacts } from "./refusal.ts";
-import { searchedBlocks } from "./regex.ts";
-import { withoutStarter } from "./starter.ts";
-import { refusalInCallerTerms } from "./terms.ts";
-import { fresh, type DocBatch, type WordState, type WordView } from "./types.ts";
+import { fresh, type WordState, type WordView } from "./types.ts";
 
-export type WordCore = FormatCore<WordState, DocBatch, AnchorId, "docx">;
-
-const SCHEMAS: { readonly [K in WriteTool]: WireSchema<WriteInput> } = {
-  "doc.edit": EditInputSchema,
-  "doc.insert": InsertInputSchema,
-  "doc.delete": DeleteInputSchema,
-  "doc.revert": RevertInputSchema,
-  "doc.review": ReviewInputSchema,
-  "doc.comment": CommentInputSchema,
-  "doc.format": FormatInputSchema,
-  "doc.fill": FillInputSchema,
-};
-
-/** The write tools whose refusals open in the ledger. doc.format is not one (v1 as built). */
-export const WRITE_TOOLS: readonly WriteTool[] = [
-  "doc.edit",
-  "doc.insert",
-  "doc.delete",
-  "doc.revert",
-  "doc.review",
-  "doc.comment",
-  "doc.fill",
-];
-
-const isWordTool = (tool: string): tool is WriteTool => tool in SCHEMAS;
-
-/** doc.edit's wire schema for these switches: T1's lets an edit leave out its anchor. */
-export const editSchema = (a: DocArmSwitches): WireSchema<EditInputByText> =>
-  a.editTargets === "anchor_or_text" ? EditInputByTextSchema : EditInputSchema;
+export type WordCore = FormatCore<WordState, OpBatch, AnchorId, "docx">;
 
 /**
  * The earliest change since `base` to a block the batch targets, as a stale_target refusal. With `marks` its text now
@@ -169,8 +123,8 @@ function withLine(view: WordView, reason: RefusalReason, marks: boolean): Refusa
 }
 
 /** The base rule: a later base is invalid; an older one is accepted when its targets have not moved since. */
-function baseRule(view: WordView, b: DocBatch, marks: boolean): Parsed<DocBatch, "docx"> {
-  const { base } = b.batch;
+function baseRule(view: WordView, b: OpBatch, marks: boolean): Parsed<OpBatch, "docx"> {
+  const { base } = b;
   if (base > view.draft)
     return {
       ok: false,
@@ -187,9 +141,9 @@ function baseRule(view: WordView, b: DocBatch, marks: boolean): Parsed<DocBatch,
       },
     };
   if (base === view.draft) return { ok: true, batch: b, notes: [] };
-  const stale = staleSince(view, base, b.batch.ops, marks);
+  const stale = staleSince(view, base, b.ops, marks);
   if (stale !== null) return { ok: false, reason: stale };
-  const moved = b.batch.ops
+  const moved = b.ops
     .flatMap(targetsOf)
     .some((a) => view.history.some((h) => h.draft > base && h.changed.some((c) => c.target === a)));
   const note = { note: "older_base_accepted", given: base, current: view.draft } as const;
@@ -225,7 +179,7 @@ export function wordCore(deps: DocSessionDeps): WordCore {
   return {
     format: "docx",
     finishWithWrites: (file) => armOf(file).finishWithWrites,
-    writes: WRITE_TOOLS,
+    writes: ["doc.edit", "doc.revert"],
     covers: {
       checked: checkNames(["package", "honesty", "scope", "round_trip", "claims"]),
       notChecked: NOT_CHECKED.map(notCheckedText),
@@ -252,54 +206,23 @@ export function wordCore(deps: DocSessionDeps): WordCore {
         state: { ...next, doc: { doc: reopened.doc, anchors: next.doc.anchors } },
       };
     },
-    async wire(tool, raw, file) {
-      if (!isWordTool(tool)) throw new TypeError(`${tool} is not a Word write tool`);
-      const schema = tool === "doc.edit" ? editSchema(armOf(await file())) : SCHEMAS[tool];
-      const parsed = parseInput<WriteInput>(tool, schema, raw);
-      // The kernel hands the parsed input back to parse as it is; only its `doc` is read on the way.
-      return parsed.ok
-        ? { ...parsed, value: parsed.value as unknown as Readonly<Record<string, unknown>> }
-        : parsed;
-    },
-    parse(tool, input, view) {
-      if (!isWordTool(tool)) throw new TypeError(`${tool} is not a Word write tool`);
-      const vc = viewContext(view, deps.policy);
-      const state = view.state.doc;
-      const converted = toBatch(
-        state,
-        tool,
-        input as unknown as WriteInput,
-        (e, k) => findByText(state, vc, () => searchedBlocks(state, vc), e, k),
-        marks(view) ? NOTATION : AS_SENT,
-      );
-      if (!converted.ok)
-        return { ok: false, reason: withLine(view, converted.reason, marks(view)) };
-      const batch: DocBatch = {
-        batch: withoutStarter(view, tool, converted.batch),
-        ...(converted.path === undefined ? {} : { path: converted.path }),
-      };
-      return { ok: true, batch, notes: converted.notes };
-    },
-    key: (proposal, b) => deriveIdempotencyKey(proposal, b.batch),
-    toolOf: (b) => (b.batch.ops[0]?.op === "revert_ops" ? "doc.revert" : "doc.edit"),
-    size: (b) => b.batch.ops.length,
-    targets: (b) => b.batch.ops.flatMap(targetsOf),
+    key: (proposal, b) => deriveIdempotencyKey(proposal, b),
+    toolOf: (b) => (b.ops[0]?.op === "revert_ops" ? "doc.revert" : "doc.edit"),
+    size: (b) => b.ops.length,
+    targets: (b) => b.ops.flatMap(targetsOf),
     reverts(b) {
-      const op = b.batch.ops[0];
+      const op = b.ops[0];
       return op?.op === "revert_ops" ? [...op.ops] : null;
     },
     resolve: (view, b) => baseRule(view, b, marks(view)),
     async apply(view, b, ctx, call) {
-      const numbered = b.batch.ops.map((op, k) => ({ op, id: (ctx.firstOp + k) as OpId }));
-      // A batch with a caller's path is a typed tool's call; one with none is the folder's (terms.ts). Its new ids
-      // are above the turn's base's, which a decision earlier in the turn may have taken out of the draft.
+      const numbered = b.ops.map((op, k) => ({ op, id: (ctx.firstOp + k) as OpId }));
+      // Its new ids are above the turn's base's, which a decision earlier in the turn may have taken out of the draft.
       const floor = idFloor(view.base.doc.doc, ctx.floor);
-      const called = b.path === undefined ? { ...ctx, floor } : { ...ctx, floor, words: "tools" as const };
-      const r = applyNumbered(view.state.doc, numbered, called);
+      const r = applyNumbered(view.state.doc, numbered, { ...ctx, floor });
       if (!r.outcome.ok) {
         const reason = withOps(view, r.outcome.reason);
-        const mapped = refusalInCallerTerms(view.state.doc, ctx, b.batch, b.path, reason);
-        return { ok: false, reason: withLine(view, mapped, marks(view)), index: r.outcome.index };
+        return { ok: false, reason: withLine(view, reason, marks(view)), index: r.outcome.index };
       }
       const entries: ProposalEntry[] = numbered.map((n) => ({
         op: n.id,
@@ -393,7 +316,7 @@ export function wordCore(deps: DocSessionDeps): WordCore {
     journal: (proposal, a) =>
       deps.sidecar.appendJournal(proposal, {
         kind: "applied",
-        batch: a.batch.batch,
+        batch: a.batch,
         receipt: a.receipt,
         entries: a.entries,
       }),

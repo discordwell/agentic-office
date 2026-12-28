@@ -1,5 +1,5 @@
-// The wire schemas, and doc.comment's. Each is one flat object at the root with no root combinator, so every model API
-// accepts it. Unknown fields are refused here; the handler repairs near misses before it parses (ReceiptNote).
+// The wire schemas of Word's reads and of the tools every format shares. Each is one flat object at the root with no
+// root combinator. Unknown fields are refused here; the session repairs near misses before it parses (ReceiptNote).
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import type { StoryScope } from "@agentic-office/types";
@@ -35,93 +35,10 @@ export interface SearchQuery {
   readonly exact?: boolean;
   readonly ignoreCase?: boolean;
 }
-/** limit: default 20, at most 100. */
-export interface SearchInput {
-  readonly doc?: string;
-  readonly query: SearchQuery;
-  readonly within?: string;
-  readonly limit?: number;
-}
-export interface EditItem {
-  readonly anchor: string;
-  readonly expect: string;
-  readonly replace: string;
-  readonly occurrence?: number;
-  readonly exact?: boolean;
-}
-export interface EditInput {
-  readonly doc?: string;
-  readonly base: number;
-  readonly edits: readonly EditItem[];
-  readonly note?: string;
-}
-/**
- * One new block: a paragraph's `text`; or `cells`, a row's texts at a row anchor or a column's, one per row from the
- * top, at a cell anchor; or `rows`, a new table's texts row by row, at a paragraph anchor. Exactly one of the three.
- */
-export interface InsertItem {
-  readonly text?: string;
-  readonly cells?: readonly string[];
-  readonly rows?: readonly (readonly string[])[];
-  readonly like?: string;
-  /** With `rows`: each column's share of the text width, such as [3, 1, 1]. */
-  readonly widths?: readonly number[];
-  /** With `rows`: a table style the document defines. */
-  readonly tableStyle?: string;
-}
-export interface InsertInput {
-  readonly doc?: string;
-  readonly base: number;
-  readonly where: "before" | "after";
-  readonly anchor: string;
-  readonly blocks: readonly InsertItem[];
-  readonly note?: string;
-}
-export interface DeleteInput {
-  readonly doc?: string;
-  readonly base: number;
-  readonly targets: readonly { readonly anchor: string; readonly expect: string }[];
-  readonly note?: string;
-}
 export interface RevertInput {
   readonly doc?: string;
   readonly base: number;
   readonly ops: readonly number[];
-}
-/**
- * doc.review's wire shape, flat for every model API. action "list" lists pending changes, the filters narrowing
- * them; "accept" and "reject" decide exactly one selection: keys, or author (with date for one turn), or all.
- */
-export interface ReviewInput {
-  readonly doc?: string;
-  /** Required to accept or reject: the draft number from your latest result. */
-  readonly base?: number;
-  readonly action: "list" | "accept" | "reject";
-  readonly keys?: readonly string[];
-  readonly author?: string;
-  /** With author: the w:date of one turn's changes, as a pending change lists it. */
-  readonly date?: string;
-  readonly all?: boolean;
-  readonly note?: string;
-}
-/**
- * One comment write. add: `expect` and `text`. reply: `comment` (words of one comment of the thread) and `text`.
- * resolve: `comment`. `anchor` is the block the thread is listed under; `occurrence` picks one of several matches.
- */
-export interface CommentItem {
-  readonly action: "add" | "reply" | "resolve";
-  readonly anchor: string;
-  readonly expect?: string;
-  readonly occurrence?: number;
-  readonly comment?: string;
-  readonly text?: string;
-}
-/** Flat at the root, so every model API accepts it. All or none. */
-export interface CommentInput {
-  readonly doc?: string;
-  readonly base: number;
-  readonly comments: readonly CommentItem[];
-  readonly note?: string;
 }
 export interface CheckInput {
   readonly doc?: string;
@@ -164,7 +81,6 @@ export interface FinishInput {
 
 const doc = opt(z.string());
 const base = z.number().int().min(0);
-const note = opt(z.string());
 
 export const OutlineInputSchema: Schema<OutlineInput> = z.strictObject({
   doc,
@@ -186,77 +102,12 @@ export const SearchQuerySchema: Schema<SearchQuery> = z.strictObject({
   exact: opt(z.boolean()),
   ignoreCase: opt(z.boolean()),
 });
-export const SearchInputSchema: Schema<SearchInput> = z.strictObject({
-  doc,
-  query: SearchQuerySchema,
-  within: opt(z.string()),
-  limit: opt(z.number().int().min(1)),
-});
-export const EditItemSchema: Schema<EditItem> = z.strictObject({
-  anchor: z.string(),
-  expect: z.string(),
-  replace: z.string(),
-  occurrence: opt(z.number().int().min(1)),
-  exact: opt(z.boolean()),
-});
-export const EditInputSchema: Schema<EditInput> = z.strictObject({
-  doc,
-  base,
-  edits: z.array(EditItemSchema),
-  note,
-});
-export const InsertItemSchema: Schema<InsertItem> = z.strictObject({
-  text: opt(z.string()),
-  cells: opt(z.array(z.string())),
-  rows: opt(z.array(z.array(z.string()))),
-  like: opt(z.string()),
-  widths: opt(z.array(z.number().positive())),
-  tableStyle: opt(z.string()),
-});
-export const InsertInputSchema: Schema<InsertInput> = z.strictObject({
-  doc,
-  base,
-  where: z.enum(["before", "after"]),
-  anchor: z.string(),
-  blocks: z.array(InsertItemSchema),
-  note,
-});
-export const DeleteInputSchema: Schema<DeleteInput> = z.strictObject({
-  doc,
-  base,
-  targets: z.array(z.strictObject({ anchor: z.string(), expect: z.string() })),
-  note,
-});
 export const RevertInputSchema: Schema<RevertInput> = z.strictObject({
   doc,
   base,
   ops: z.array(z.number().int().min(1)),
 });
-export const CommentItemSchema: Schema<CommentItem> = z.strictObject({
-  action: z.enum(["add", "reply", "resolve"]),
-  anchor: z.string(),
-  expect: opt(z.string()),
-  occurrence: opt(z.number().int().min(1)),
-  comment: opt(z.string()),
-  text: opt(z.string()),
-});
-export const CommentInputSchema: Schema<CommentInput> = z.strictObject({
-  doc,
-  base,
-  comments: z.array(CommentItemSchema),
-  note,
-});
 export const CheckInputSchema: Schema<CheckInput> = z.strictObject({ doc });
-export const ReviewInputSchema: Schema<ReviewInput> = z.strictObject({
-  doc,
-  base: opt(base),
-  action: z.enum(["list", "accept", "reject"]),
-  keys: opt(z.array(z.string())),
-  author: opt(z.string()),
-  date: opt(z.string()),
-  all: opt(z.boolean()),
-  note,
-});
 
 export const ClaimedChangeSchema: Schema<ClaimedChange> = z.strictObject({
   doc,

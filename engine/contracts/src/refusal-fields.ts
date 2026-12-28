@@ -133,7 +133,7 @@ export type SlotKind =
   | "block"
   | "merge_field"
   | "tag";
-/** A name doc.fill takes, as the outline lists it. `anchor`: the first block that holds it. */
+/** A slot a template offers, as the outline lists it. `anchor`: the first block that holds it. */
 export interface SlotCandidate {
   readonly name: string;
   readonly kind: SlotKind;

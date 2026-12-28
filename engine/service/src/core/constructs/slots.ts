@@ -1,4 +1,4 @@
-// The slots a template offers doc.fill: content controls by w:tag, MERGEFIELDs by name, and {{name}} tags in the
+// The slots a template offers: content controls by w:tag, MERGEFIELDs by name, and {{name}} tags in the
 // text. Each is found in a block the view shows, so it has an anchor. A control inside a block control has none,
 // and is not offered.
 import type { SlotCandidate, SlotKind } from "@agentic-office/contracts";

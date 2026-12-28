@@ -1,12 +1,9 @@
 // The workbook arms: an arm file's [domain.sheet] table and the switches it gives DocPolicy.sheetView and
-// DocPolicy.sheetArm, which the workbook session reads. workbookTable is the engine's table, which createDocTools binds
-// by name.
+// DocPolicy.sheetArm, which the workbook session reads. WORKBOOK_TABLE is the engine's table.
 import { z } from "zod";
 import type { Schema, ToolManifest } from "@agentic-office/tools";
 import { WORKBOOK_CREATE } from "../tools/create.ts";
 import { docFinish } from "../tools/finish.ts";
-import { heldOutputs } from "../tools/held-outputs.ts";
-import { DOC_TOOLS } from "../tools/index.ts";
 import { SHEET_TOOLS, WORKBOOK_CHECK, WORKBOOK_REVERT } from "../tools/sheet-tools.ts";
 import type { SheetViewSwitches } from "./projection.ts";
 
@@ -81,21 +78,11 @@ export function sheetSwitchesOf(t: SheetArmTable): {
   };
 }
 
-/** The formats a session that holds a workbook and no deck may hold; a deck's sets are DeckFormatSet. */
-export type SheetFormatSet = "xlsx" | "docx+xlsx";
-
-/**
- * The engine's table of a session that holds a workbook. Alone: the nine workbook tools, doc.revert, doc.check,
- * doc.finish and doc.create. Beside a Word file: the engine's Word table, the nine and one doc.finish.
- */
-export function workbookTable(set: SheetFormatSet): readonly ToolManifest[] {
-  if (set === "xlsx")
-    return [...SHEET_TOOLS, WORKBOOK_REVERT, WORKBOOK_CHECK, docFinish, WORKBOOK_CREATE];
-  return [
-    ...DOC_TOOLS.filter((m) => m.name !== "doc.finish").map((m) =>
-      heldOutputs(m, ["docx", "xlsx"]),
-    ),
-    ...SHEET_TOOLS,
-    docFinish,
-  ];
-}
+/** The engine's table of a workbook session: the nine workbook tools, doc.revert, doc.check, doc.finish and doc.create. */
+export const WORKBOOK_TABLE: readonly ToolManifest[] = [
+  ...SHEET_TOOLS,
+  WORKBOOK_REVERT,
+  WORKBOOK_CHECK,
+  docFinish,
+  WORKBOOK_CREATE,
+];

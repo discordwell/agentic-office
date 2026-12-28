@@ -1,7 +1,6 @@
-// The kernel's three doors to the one write path: a write tool's call as the client sent it, a batch already in the
-// format's terms (a test, a replay, the folder's save), and the folder's trial, which runs the same checks on a copy
-// of the draft and stores nothing. A workbook folder's save parses its calls as write does and sends their ops as
-// one batch.
+// The kernel's three doors to the one write path: a write tool's call as the caller sent it, a batch already in the
+// format's terms (Word's folder, a test), and the folder's trial, which runs the same checks on a copy of the draft
+// and stores nothing. A workbook folder's save parses its calls as write does and sends their ops as one batch.
 import type { RefusalReason, Refused } from "@agentic-office/contracts";
 import type { CallId, DraftRev, FileId } from "@agentic-office/types";
 import { armFile } from "./arm.ts";
@@ -31,6 +30,8 @@ async function coreOfCall<X extends Parts>(
   return named.ok ? coreForName(s, named.name) : coreForTool(s, tool);
 }
 
+const batchesAlone = (format: string): TypeError => new TypeError(`a ${format} file takes batches, and no tool's call`);
+
 /** The input repaired and parsed by the wire schema of the core of the document it names, after the repair. */
 async function wired<X extends Parts>(
   s: KernelState<X>,
@@ -38,11 +39,15 @@ async function wired<X extends Parts>(
   raw: unknown,
   original: Input,
 ) {
+  const wire = (c: CoreOf<X>) => {
+    if (c.wire === undefined) throw batchesAlone(c.format);
+    return c.wire(tool, raw, () => armFile(s, raw));
+  };
   const core = await coreOfCall(s, tool, docField(original));
-  const parsed = await core.wire(tool, raw, () => armFile(s, raw));
+  const parsed = await wire(core);
   if (!parsed.ok || s.cores.length === 1) return parsed;
   const again = await coreOfCall(s, tool, parsed.value.doc);
-  return again === core ? parsed : again.wire(tool, raw, () => armFile(s, raw));
+  return again === core ? parsed : wire(again);
 }
 
 /** A write tool's call in the format's terms, on its document's draft; nothing applied yet. */
@@ -97,6 +102,7 @@ export async function parseWrite<X extends Parts>(
       original,
       opens,
     );
+  if (doc.core.parse === undefined) throw batchesAlone(doc.core.format);
   const converted = doc.core.parse(tool, parsed.value, doc);
   if (!converted.ok) {
     unkeyed();

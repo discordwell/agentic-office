@@ -58,13 +58,3 @@ export function rowAndColumnCounts(
     columns: { added: columns(d, b), deleted: columns(b, d) },
   };
 }
-
-/** What a new file holds, as a person counts it: its body's paragraphs with text outside tables, each table's rows. */
-export function fileCounts(draft: DocState): NonNullable<ChangeCard["made"]> {
-  const body = viewOf(draft.doc).stories.find((s) => s.scope === "body")?.blocks ?? [];
-  const top = body.filter((b) => b.path.length === 1);
-  return {
-    paragraphs: top.filter((b) => b.body.k === "text" && b.body.text !== "").length,
-    tables: top.flatMap((b) => (b.body.k === "table" ? [b.body.rows] : [])),
-  };
-}

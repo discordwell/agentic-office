@@ -1,5 +1,5 @@
 // One line's own look: styles.md's words written in a line's [ ], read off the line as typed numbers are, and saved
-// as set_paragraph on that paragraph alone, the one write path the typed doc.format takes. A table's line takes a
+// as set_paragraph on that paragraph alone. A table's line takes a
 // table style, "kept on one page", every row but the last kept with the next, "last rows kept", the row before the last
 // kept with the last alone, "rows not split", "header row", its first row repeated on each page, "no lines", no border
 // whatever its style draws, "rows 143.5 mm", every row's height, and "cells …" words, every cell's paragraph spaced, so

@@ -2,9 +2,9 @@
 import { defineTool, type Schema, type ToolManifest } from "@agentic-office/tools";
 
 /**
- * A tool as the engine's table holds it: createDocTools binds it by name to the session's handler,
- * and the host checks each output against it. No model reads it, so it carries no text, and no command, skill or
- * registration serves it: ao's folder is what the agent reads for every format.
+ * A tool as the engine's table holds it: the name, the input and the output of one of a session's doors. No model reads
+ * it, so it carries no text, and no command, skill or registration serves it: ao's folder is what the agent reads for
+ * every format.
  */
 export function engineTool<I, O>(t: {
   readonly name: `${"doc" | "deck" | "pdf" | "sheet"}.${string}`;

@@ -1,13 +1,11 @@
 // retryFor and the calls a result names: a refusal carries a corrected call exactly for the four repairs that have
-// one, and every call a result renders after "Send instead:", "next:" or "fix:" parses as a call on its surface and
-// validates against the tool's input schema.
+// one, and every call a result renders after "Send instead:" parses as a call on its surface and validates against the
+// tool's input schema.
 import { callRenderer, type CorrectedCall, type ToolManifest } from "@agentic-office/tools";
-import type { AnchorId, DraftRev, FileId, OpId } from "@agentic-office/types";
+import type { AnchorId, DraftRev, OpId } from "@agentic-office/types";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import type { Projection } from "../projection.ts";
-import { DOC_TOOLS, docFill, docFormat } from "../tools/index.ts";
-import { renderProjection } from "../view/index.ts";
+import { DECK_TABLE } from "../deck/arms.ts";
 import { finishFix, renderRefusal, retryFor } from "./index.ts";
 import { random, reasonOf, refusedOf } from "./samples.fixture.ts";
 
@@ -156,8 +154,8 @@ describe("retryFor", () => {
   });
 });
 
-/** The Word table's tools, doc.format and doc.fill among them, whose results name calls. */
-const NAMED = [...DOC_TOOLS, docFormat, docFill];
+/** The deck's table, whose text tools take the calls below. */
+const NAMED = DECK_TABLE;
 
 /** The call a rendered line names, parsed back as its surface's client would. */
 function parse(
@@ -215,20 +213,7 @@ describe("every call a result names parses on its surface and validates against 
       );
       lines.push(r.call(sendInstead.tool, sendInstead.input));
     });
-    const window: Projection = {
-      header: {
-        doc: "notice.docx",
-        file: "file-1" as FileId,
-        draft: 0 as DraftRev,
-        mode: "tracked",
-        editAuthor: "ao agent",
-        changedSinceBase: [],
-      },
-      blocks: [],
-      footer: { complete: false, first: 1, last: 14, total: 38, next: { from: A } },
-    };
-    lines.push(...calledAfter(renderProjection(window, r), "next: "));
-    expect(lines.length).toBe(corrected.length * 2 + 1);
+    expect(lines.length).toBe(corrected.length * 2);
     const invalid = lines.filter((line) => {
       const { manifest, input } = parse(surface, line);
       return manifest === undefined || !z.safeParse(manifest.input, input).success;

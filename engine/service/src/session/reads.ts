@@ -1,10 +1,9 @@
-// doc.outline, doc.read, doc.search and doc.check through the session: the input repaired and parsed, every anchor
-// checked against the draft, and every fact sent with a source naming the file, the version and the anchor.
+// The outline, the read and the check through the session: the input repaired and parsed, every anchor checked against
+// the draft, and every fact sent with a source naming the file, the version and the anchor.
 import {
   CheckInputSchema,
   OutlineInputSchema,
   ReadInputSchema,
-  SearchInputSchema,
   type CheckReport,
   type DocSummary,
   type OpenDocument,
@@ -12,36 +11,23 @@ import {
   type ReadOutput,
   type RefusalReason,
   type Refused,
-  type SearchOutput,
 } from "@agentic-office/contracts";
 import type { AnchorId, CallId, FileId } from "@agentic-office/types";
 import { claimsResult } from "../core/checks/index.ts";
 import { showsMarks } from "../core/marks/index.ts";
 import { openPackage, Unopened } from "../core/opc/index.ts";
-import {
-  DEFAULT_LIMIT,
-  outline,
-  project,
-  RESULT_CHARS,
-  search,
-  viewOf,
-} from "../core/projection/index.ts";
+import { DEFAULT_LIMIT, outline, project, RESULT_CHARS, viewOf } from "../core/projection/index.ts";
 import { liveAnchor } from "./docx/anchors.ts";
 import { checkReport, viewContext } from "./docx/checks.ts";
-import { queryIn } from "./docx/notation.ts";
-import { searchedTexts } from "./docx/regex.ts";
 import type { WordDoc, WordKernel } from "./docx/types.ts";
 import { documents, draftOf, resolveDoc } from "./kernel/docs.ts";
 import { parseInput, type WireSchema } from "./kernel/input.ts";
 import { refuse } from "./kernel/refuse.ts";
 import { ledgerOf } from "./kernel/state.ts";
-import { patternRefusal } from "./pattern.ts";
 
 type Tool = Refused["turn"]["openRefusals"][number]["tool"];
 type SourceAnchor = ReadOutput["sources"][number];
 const READ_MAX = 200;
-const SEARCH_LIMIT = 20;
-const SEARCH_MAX = 100;
 
 function version(doc: WordDoc): string {
   return doc.draft === doc.opened ? doc.baseVersion : `${doc.baseVersion}#draft${doc.draft}`;
@@ -72,7 +58,7 @@ interface Opened<T> {
 }
 
 /** Parse, then open the named document's draft; or the refusal. */
-export async function openFor<T extends { readonly doc?: string }>(
+async function openFor<T extends { readonly doc?: string }>(
   s: WordKernel,
   tool: Tool,
   schema: WireSchema<T>,
@@ -91,7 +77,7 @@ export async function openFor<T extends { readonly doc?: string }>(
   return { value: parsed.value, doc: await draftOf(s, r.file, r.name), input };
 }
 
-export const isRefused = <T>(x: Opened<T> | Refused): x is Refused => "outcome" in x;
+const isRefused = <T>(x: Opened<T> | Refused): x is Refused => "outcome" in x;
 
 /** The head the door holds, opened with no draft, stamp, proposal or anchors. */
 async function headPackage(s: WordKernel, file: FileId): Promise<OpenDocument> {
@@ -173,81 +159,6 @@ export async function readOf(
     sources: sources(
       o.doc,
       projection.blocks.map((b) => b.anchor),
-    ),
-  };
-}
-
-export async function searchOf(
-  s: WordKernel,
-  raw: unknown,
-  call: CallId,
-): Promise<SearchOutput | Refused> {
-  const o = await openFor(s, "doc.search", SearchInputSchema, raw, call);
-  if (isRefused(o)) return o;
-  const q = o.value.query;
-  const kinds = [q.text, q.regex, q.style].filter((x) => x !== undefined).length;
-  if (kinds !== 1)
-    return refuse(
-      s,
-      o.doc,
-      call,
-      "doc.search",
-      {
-        code: "invalid_input",
-        issues: [
-          {
-            path: "query",
-            problem: `${kinds} of text, regex and style given`,
-            expected: "exactly one of text, regex and style",
-            didYouMean: null,
-          },
-        ],
-      },
-      {},
-    );
-  const within = anchorAt(o.doc, o.value.within);
-  if (!within.ok) return refuse(s, o.doc, call, "doc.search", within.reason, o.input);
-  const read = queryIn(q, showsMarks(viewContext(o.doc, s.deps.policy)));
-  if (!read.ok) return refuse(s, o.doc, call, "doc.search", read.reason, o.input);
-  const runner = s.deps.regex;
-  const overrun =
-    q.regex === undefined || runner === undefined
-      ? null
-      : await runner.overrun(
-          q.regex,
-          searchedTexts(o.doc.state.doc, viewContext(o.doc, s.deps.policy)),
-        );
-  if (overrun !== null && runner !== undefined)
-    return refuse(
-      s,
-      o.doc,
-      call,
-      "doc.search",
-      { code: "limit_exceeded", limit: "regex_time", max: runner.limitMs, got: overrun },
-      o.input,
-    );
-  let out: SearchOutput;
-  try {
-    const opts = {
-      limit: Math.min(o.value.limit ?? SEARCH_LIMIT, SEARCH_MAX),
-      ...(within.anchor === undefined ? {} : { within: within.anchor }),
-    };
-    out = {
-      ...search(o.doc.state.doc, read.query, opts, viewContext(o.doc, s.deps.policy)),
-      query: q,
-    };
-  } catch (error) {
-    const bad = patternRefusal(q.regex, error);
-    if (bad === null) throw error;
-    return refuse(s, o.doc, call, "doc.search", bad, {});
-  }
-  if (out.within === null && out.total === 0 && out.notSearched.length === 0)
-    s.searchedAbsent = true;
-  return {
-    ...out,
-    sources: sources(
-      o.doc,
-      out.blocks.map((b) => b.anchor),
     ),
   };
 }

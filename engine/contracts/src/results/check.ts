@@ -1,7 +1,6 @@
 // The check report and the change card as they are read. Every statement comes from the closed catalogue, with its
 // anchor and evidence. Tool names in a statement are canonical ("doc.finish"); a renderer for the caller's surface
 // rewrites them.
-import type { CallRenderer } from "@agentic-office/tools";
 import type { ChangeCard, NotChecked, NotDone } from "../change-card.ts";
 import type { CheckReport, CheckStatement, ClaimMismatch } from "../checks.ts";
 import type { HeldText } from "../claim.ts";
@@ -21,7 +20,6 @@ import { isSheetStatement, sheetStatementText, type SheetStatement } from "../sh
 import { plural } from "../view/lines.ts";
 import { partChangedLine } from "../view/places.ts";
 import { COPY_EXACTLY, notInBlockText } from "./not-held.ts";
-import { drop, fit, keep } from "./text.ts";
 
 /** `held`: what the target a claimed_text_not_in_block names holds now, as its line prints it. */
 export function mismatchText(m: ClaimMismatch, held?: HeldText): string {
@@ -228,7 +226,7 @@ function figureLines(c: ChangeCard): string[] {
 /** The paragraph styles whose look the turn changed, which a block count misses, as one line, or none. */
 function stylesLine(c: ChangeCard): string[] {
   const styles = c.styles ?? [];
-  if (styles.length === 0 || c.made !== undefined) return [];
+  if (styles.length === 0) return [];
   return [
     `Styles: ${styles.map((s) => `${s.style}: ${s.now.join(", ")} on every paragraph`).join("; ")}.`,
   ];
@@ -242,27 +240,8 @@ export function notDoneLine(c: ChangeCard): string[] {
   ];
 }
 
-/** "1 table of 5 rows", "2 tables of 5 and 3 rows". */
-function tablesHeld(rows: readonly number[]): string {
-  const counts = rows.map(String);
-  const of =
-    counts.length < 2 ? counts.join("") : `${counts.slice(0, -1).join(", ")} and ${counts.at(-1)}`;
-  return `${plural(rows.length, "table")} of ${of} ${rows.length === 1 && rows[0] === 1 ? "row" : "rows"}`;
-}
-
-/** A new file's first line: what it holds, in paragraphs, tables and words. */
-function madeLine(c: ChangeCard, made: NonNullable<ChangeCard["made"]>): string {
-  const held = [
-    plural(made.paragraphs, "paragraph"),
-    ...(made.tables.length === 0 ? [] : [tablesHeld(made.tables)]),
-    plural(c.words.inserted, "word"),
-  ];
-  return `${c.doc} · a new file: ${held.join(", ")}`;
-}
-
-/** The card's first line: what changed and where, or what a new file holds. */
+/** The card's first line: what changed and where. */
 function headLine(c: ChangeCard): string {
-  if (c.made !== undefined) return madeLine(c, c.made);
   const where =
     c.sections.length === 0
       ? ""
@@ -295,14 +274,12 @@ export function renderCard(c: ChangeCard | PdfCard, arm: PdfViewSwitches = FB_VI
 const isPdfCard = (c: ChangeCard | PdfCard): c is PdfCard => "format" in c && c.format === "pdf";
 
 function renderDocCard(c: ChangeCard): string {
-  // A new file says what it holds: its formatting and its tables' rows count against the empty file it started as.
-  const made = c.made !== undefined;
   const lines = [
     headLine(c),
     ...(c.headersFooters ?? []).map((p) => partChangedLine(p.scope, p.shows)),
   ];
   if (c.decided > 0) lines.push(reviewedLine(c));
-  if (c.formatted > 0 && !made)
+  if (c.formatted > 0)
     lines.push(
       `Formatting: ${plural(c.formatted, "block")} with a new style, list or text formatting, the text as it was.`,
     );
@@ -316,7 +293,7 @@ function renderDocCard(c: ChangeCard): string {
         ...(resolved > 0 ? [`${plural(resolved, "thread")} resolved`] : []),
       ].join(", ")}.`,
     );
-  lines.push(...(made ? [] : tablesLine(c)));
+  lines.push(...tablesLine(c));
   const k = c.constructs;
   const constructs = [
     ...(k.fills > 0 ? [plural(k.fills, "slot") + " filled"] : []),
@@ -354,40 +331,4 @@ const CHECK_WORDS: { readonly [K in CheckReport["ran"][number]]: string } = {
 
 export function checkNames(ids: readonly CheckReport["ran"][number][]): string[] {
   return ids.map((id) => CHECK_WORDS[id]);
-}
-
-export function renderCheckReport(
-  report: CheckReport,
-  budgetChars: number,
-  r: CallRenderer,
-): string {
-  const failing = report.results.flatMap((res) => (res.state === "fail" ? res.statements : []));
-  const verdict = report.verdict === "pass" ? "PASS" : "FAIL";
-  // A check that said nothing is not among the checked; claims lack their fact until doc.finish.
-  const silent = report.results.filter((res) => res.state === "silent").map((res) => res.check);
-  const checked = report.ran.filter((id) => !silent.includes(id));
-  const why = silent.map((id) =>
-    id === "claims" ? `${CHECK_WORDS[id]} (judged at doc.finish)` : CHECK_WORDS[id],
-  );
-  return fit(
-    [
-      keep(
-        `CHECK "${report.doc}" · draft ${report.draft} · ${verdict} · ${plural(failing.length, "problem")}`,
-      ),
-      keep(`Checked: ${checkNames(checked).join(", ")}.`),
-      ...(silent.length === 0
-        ? []
-        : [keep(r.names(`Said nothing, for lack of facts: ${why.join(", ")}.`))]),
-      ...failing.map((s, i) => keep(`${i + 1}. ${s.kind} · ${r.names(statementText(s))}`)),
-      keep(`Not checked: ${report.notChecked.map(notCheckedText).join("; ")}.`),
-      keep("The card the user will see:"),
-      ...renderCard(report.card)
-        .split("\n")
-        .map((l) => drop(`  ${l}`, 4)),
-      keep(
-        `END check · ${report.verdict} · ${plural(failing.length, "problem")} · draft ${report.draft}`,
-      ),
-    ],
-    budgetChars,
-  );
 }

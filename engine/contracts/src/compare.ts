@@ -1,11 +1,8 @@
 // The compare engine's result: the change list between two versions of a document, read in each version's accepted
 // view as Word's Compare reads it, and what a redline of them cannot write as tracked revisions. core/compare in
-// @agentic-office/service makes these; doc.compare and the scope check read them.
-import { z } from "zod";
-import type { Schema } from "@agentic-office/tools";
+// @agentic-office/service makes these; the join and the scope check read them.
 import type { AnchorId, BlockKind, PartName, StoryScope } from "@agentic-office/types";
-import { PlaceSchema, type Place } from "./projection.ts";
-import { AnchorIdSchema, BlockKindSchema, PartNameSchema, StoryScopeSchema } from "./schemas.ts";
+import type { Place } from "./projection.ts";
 
 /**
  * changed: the block's words changed in place. rewritten: its word diff keeps less than an eighth of the longer
@@ -102,50 +99,3 @@ export interface ChangeList {
   readonly unwritable: readonly Unwritable[];
   readonly measure: CompareMeasure;
 }
-
-const count = z.number().int().min(0);
-export const ChangeKindSchema: Schema<ChangeKind> = z.enum([
-  "changed",
-  "rewritten",
-  "inserted",
-  "deleted",
-  "formatted",
-]);
-export const ChangeSideSchema: Schema<ChangeSide> = z.strictObject({
-  anchor: z.nullable(AnchorIdSchema),
-  kind: BlockKindSchema,
-  place: PlaceSchema,
-  text: z.string(),
-});
-export const DocChangeSchema: Schema<DocChange> = z.strictObject({
-  kind: ChangeKindSchema,
-  scope: StoryScopeSchema,
-  before: z.nullable(ChangeSideSchema),
-  after: z.nullable(ChangeSideSchema),
-  deleted: z.array(z.string()),
-  inserted: z.array(z.string()),
-  wordsDeleted: count,
-  wordsInserted: count,
-});
-export const UnwritableSchema: Schema<Unwritable> = z.strictObject({
-  kind: z.enum(UNWRITABLE_KINDS),
-  scope: z.nullable(StoryScopeSchema),
-  before: z.nullable(AnchorIdSchema),
-  after: z.nullable(AnchorIdSchema),
-  part: z.nullable(PartNameSchema),
-  detail: z.string(),
-});
-export const ChangeListSchema: Schema<ChangeList> = z.strictObject({
-  changes: z.array(DocChangeSchema),
-  totals: z.strictObject({
-    changed: count,
-    rewritten: count,
-    inserted: count,
-    deleted: count,
-    formatted: count,
-    wordsInserted: count,
-    wordsDeleted: count,
-  }),
-  unwritable: z.array(UnwritableSchema),
-  measure: z.strictObject({ blocksBefore: count, blocksAfter: count, tokenPairs: count }),
-});

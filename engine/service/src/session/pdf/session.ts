@@ -1,7 +1,5 @@
 // A PDF session: the turn kernel over the PDF's FormatCore, with pdf.read, pdf.find, pdf.render and doc.check in the
-// kernel's queue; pdf.fill and doc.revert are writes of this core, doc.finish the kernel's claim over its drafts. A
-// session that also holds a Word file, a workbook or a deck holds every core in one kernel (session/mixed.ts), so its
-// turn, ledger and claim are one.
+// kernel's queue; pdf.fill and doc.revert are writes of this core, doc.finish the kernel's claim over its drafts.
 import type {
   CloseReason,
   DocSession,
@@ -77,8 +75,8 @@ const asInput = (raw: unknown): Readonly<Record<string, unknown>> =>
     ? (raw as Readonly<Record<string, unknown>>)
     : {};
 
-/** The PDF's doors on a kernel that holds its core, alone or beside other formats'. */
-export function pdfDoors(
+/** The PDF's doors on a kernel that holds its core. */
+function pdfDoors(
   k: Kernel<PdfParts>,
   deps: DocSessionDeps,
   ids: { readonly session: SessionId; readonly turn: TurnId; readonly actor: ToolActor },

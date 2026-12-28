@@ -1,7 +1,6 @@
 // A deck session: the turn kernel over the deck's FormatCore, with deck.read, doc.search, deck.render, doc.check and
 // doc.create in the kernel's queue. The deck tools, the shared text tools and doc.create are served; doc.revert is a
-// write of this core, doc.finish the kernel's claim over its drafts. A session that also holds a Word file or a
-// workbook holds every core in one kernel (session/mixed.ts), so its turn, ledger and claim are one.
+// write of this core, doc.finish the kernel's claim over its drafts.
 import type {
   CloseReason,
   DeckApplied,
@@ -114,8 +113,8 @@ function toolOfOps(batch: DeckBatch): DeckTool {
   return TOOL_OF[op] ?? "doc.edit";
 }
 
-/** The deck's doors on a kernel that holds its core, alone or beside Word's. */
-export function deckDoors(
+/** The deck's doors on a kernel that holds its core. */
+function deckDoors(
   k: Kernel<DeckParts>,
   session: SessionId,
   turn: TurnId,

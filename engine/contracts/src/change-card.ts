@@ -74,11 +74,6 @@ export interface ChangeCard {
   readonly notDone: readonly NotDone[];
   readonly notChecked: readonly NotChecked["what"][];
   /**
-   * A file doc.create made this turn: what it holds, its paragraphs and each table's rows, said in place of the
-   * changes, which count against an empty file. Figures are left out.
-   */
-  readonly made?: { readonly paragraphs: number; readonly tables: readonly number[] };
-  /**
    * Each paragraph style whose look the turn changed, which every paragraph of it takes, with what differs now, as
    * "8 pt after". A style change changes no block's text. Absent: none changed.
    */
@@ -151,7 +146,6 @@ export const ChangeCardSchema: Schema<ChangeCard> = z.strictObject({
   ),
   notDone: z.array(NotDoneSchema),
   notChecked: z.array(z.enum(["page_layout", "word_opens_without_repair", "render", "spelling"])),
-  made: opt(z.strictObject({ paragraphs: words, tables: z.array(words) })),
   styles: opt(z.array(z.strictObject({ style: z.string(), now: z.array(z.string()) }))),
   headersFooters: opt(
     z.array(z.strictObject({ scope: StoryScopeSchema, shows: z.array(StoryPlaceSchema) })),

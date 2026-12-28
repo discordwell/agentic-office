@@ -2,7 +2,6 @@
 // and 3 same as previous", or "not shown" when no section draws it.
 import type { StoryScope } from "@agentic-office/types";
 import type { PageKind, StoryPlace } from "../placement.ts";
-import { storyName } from "./lines.ts";
 
 const PAGES: Readonly<Record<PageKind, string>> = {
   every: "every page",
@@ -42,11 +41,6 @@ export function placeWords(places: readonly StoryPlace[]): string {
   return [...kinds, ...(linked.length === 0 ? [] : [`${sections(linked)} same as previous`])].join(
     "; ",
   );
-}
-
-/** A story's name, with where it shows when it is a header or footer: "header 1 (section 1, every page)". */
-export function storyAt(scope: StoryScope, shows: readonly StoryPlace[] | undefined): string {
-  return shows === undefined ? storyName(scope) : `${storyName(scope)} (${placeWords(shows)})`;
 }
 
 /** The card's line for a header or footer the turn changed: one header shown in several sections changes once. */

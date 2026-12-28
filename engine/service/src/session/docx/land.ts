@@ -6,6 +6,7 @@ import type {
   ChangedBy,
   FormatApply,
   Landing,
+  OpBatch,
   OpEffect,
   ReceiptNote,
 } from "@agentic-office/contracts";
@@ -27,8 +28,7 @@ import { decidedKeys, viewContext } from "./checks.ts";
 import { formatUnits } from "./format.ts";
 import { renumberedItems, withNewBlocks } from "./new-blocks.ts";
 import { batchFacts, changedUnits, revertAsked, surfacesOf } from "./receipt.ts";
-import { notesInCallerTerms } from "./terms.ts";
-import type { DocBatch, WordState, WordView } from "./types.ts";
+import type { WordState, WordView } from "./types.ts";
 
 type WordLanding = Landing<WordState, AnchorId, "docx">;
 type Body = Pick<Applied, "asked" | "changed" | "revisions" | "decisions" | "surfaces">;
@@ -126,7 +126,7 @@ function declareWrite(
 export function landWrite(
   view: WordView,
   after: WordState,
-  batch: DocBatch,
+  batch: OpBatch,
   applied: FormatApply<WordState, "docx"> & { readonly ok: true },
   ctx: ApplyContext,
   marks = false,
@@ -135,11 +135,11 @@ export function landWrite(
   const was = view.state.doc;
   const now = after.doc;
   const decisions = applied.entries.flatMap((e) => e.decisions ?? []);
-  const facts = batchFacts(batch.batch.ops, ctx.firstOp, was, now, effect, view.actor, {
+  const facts = batchFacts(batch.ops, ctx.firstOp, was, now, effect, view.actor, {
     decided: decidedKeys(decisions),
     marks,
   });
-  const opOf = opOfAnchor(batch.batch.ops, ctx.firstOp, effect.inserted);
+  const opOf = opOfAnchor(batch.ops, ctx.firstOp, effect.inserted);
   const constructs = constructBlocks(effect, now);
   const formats = formatUnits(effect.formatted, was, now, view.actor);
   const touched = new Map<AnchorId, ChangedBy>([
@@ -166,7 +166,7 @@ export function landWrite(
     state: declareWrite(view, after, effect, facts.diffs, constructs),
     history: historyOf(touched, byAnchor(shownStories(was) ?? [])),
     notes: [
-      ...notesInCallerTerms(applied.notes, batch.path),
+      ...applied.notes,
       ...renumberedNotes(was, now),
       ...renumberedItems(facts.asked, was, now),
     ],

@@ -357,12 +357,15 @@ export interface FormatCore<State, Batch, Target extends string, F extends DocFo
   saved(version: VersionId, state: State): Promise<void>;
   /** The written draft saved and opened again, keeping its identities: what the effect guard reads. */
   reopen(next: State): Promise<Opened<State>>;
-  /** A write tool's raw input repaired and parsed by the wire schema of `file`'s arm; null: no document yet. */
-  wire(tool: string, raw: unknown, file: () => Promise<FileId | null>): Promise<WireParsed<F>>;
+  /**
+   * A write tool's raw input repaired and parsed by the wire schema of `file`'s arm; null: no document yet. Absent,
+   * with `parse`, on a format that takes batches alone (Word).
+   */
+  wire?(tool: string, raw: unknown, file: () => Promise<FileId | null>): Promise<WireParsed<F>>;
   /** T2: doc.finish may go in the message of the writes it claims, by the arm switches of `file`'s format. */
   finishWithWrites(file: FileId | null): boolean;
   /** A parsed input as a batch against this draft. */
-  parse(
+  parse?(
     tool: string,
     input: Readonly<Record<string, unknown>>,
     view: DraftView<State, Target, F>,
