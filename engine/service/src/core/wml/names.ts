@@ -1,5 +1,6 @@
 // Element names by namespace, not by prefix: a part may bind WordprocessingML to any prefix, or use the Strict
 // namespace, and the reader must see "w:p" either way. One pass per part names every element.
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import {
   attributesOf,
   childElements,
@@ -58,7 +59,10 @@ function declaredScope(
 // A part is named once per tokens: every reader and every review pass of an unchanged part shares the result.
 const NAMED = new WeakMap<XmlTokens, Named>();
 
-export function nameElements(t: XmlTokens): Named {
+export const nameElements = (t: XmlTokens): Named => NAMED.get(t) ?? atOnce(namedSteps(t));
+
+/** As nameElements, in steps. */
+export function* namedSteps(t: XmlTokens): Steps<Named> {
   const had = NAMED.get(t);
   if (had !== undefined) return had;
   const from = earlier(t, (was) => NAMED.get(was));
@@ -68,12 +72,14 @@ export function nameElements(t: XmlTokens): Named {
   const seen: Seen = new Map();
   let at = 0;
   for (const c of from?.copied ?? []) {
-    nameNew(named, at, c.at, seen);
+    yield* nameNew(named, at, c.at, seen);
     append(name, from?.was.name ?? [], c.from, c.to);
     append(scope, from?.was.scope ?? [], c.from, c.to);
     at = c.at + c.to - c.from;
   }
-  nameNew(named, at, t.count, seen);
+  yield* nameNew(named, at, t.count, seen);
+  const made = NAMED.get(t);
+  if (made !== undefined) return made;
   NAMED.set(t, named);
   return named;
 }
@@ -86,9 +92,10 @@ function append<T>(into: T[], from: readonly T[], a: number, b: number): void {
 type Seen = Map<ReadonlyMap<string, string>, Map<string, string>>;
 
 /** Names the tokens [from, to), which every token before them has been. */
-function nameNew(n: { readonly t: XmlTokens; readonly name: string[]; readonly scope: (ReadonlyMap<string, string> | undefined)[] }, from: number, to: number, seen: Seen): void {
+function* nameNew(n: { readonly t: XmlTokens; readonly name: string[]; readonly scope: (ReadonlyMap<string, string> | undefined)[] }, from: number, to: number, seen: Seen): Steps<void> {
   const { t } = n;
   for (let i = from; i < to; i++) {
+    if (i % 4096 === 0) yield;
     const kind = t.kind[i];
     if (kind !== TOKEN.start && kind !== TOKEN.empty) {
       n.name.push("");

@@ -4,6 +4,7 @@
 // file of them is opened in its place and cut as any, and lists are counted by what the paragraphs before say of theirs.
 // Where the text holds what this does not read so, there is no thin file, and the whole one is to be opened.
 import type { OpenDocument, OpenLimits } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { PartName } from "@agentic-office/types";
 import { contentTypeOf, parseContentTypes } from "../opc/content-types.ts";
 import { CONTENT_TYPES_PART, openPackage } from "../opc/index.ts";
@@ -14,12 +15,12 @@ import { partKey, partNameOf } from "../opc/part-name.ts";
 import { decodePart, readPart } from "../opc/xml-part.ts";
 import { readZip, type ZipEntry } from "../opc/zip-read.ts";
 import { listOf, numberingOf } from "../projection/describe.ts";
-import { viewOf, type CountedItem } from "../projection/index.ts";
+import { viewOf, viewSteps, type CountedItem } from "../projection/index.ts";
 import { ListCounter } from "../styles/index.ts";
 import { workMeter } from "../xml/meter.ts";
 import type { WBlock, WPara } from "../wml/index.ts";
 import { askedAt, type Asked, type AskedBy } from "./asked.ts";
-import { cutDocument, type CutOutcome } from "./cut.ts";
+import { cutSteps, type CutOutcome } from "./cut.ts";
 import { paragraphsBefore } from "./units.ts";
 
 const MAIN = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
@@ -432,7 +433,10 @@ function openedThin(bytes: Uint8Array, limits: OpenLimits, parts: ReadonlyMap<st
 }
 
 /** A cut of these lines of a file's bytes, the same as of the file opened; null where the file is to be opened for it. */
-export function cutThin(bytes: Uint8Array, limits: OpenLimits, asked: readonly AskedBy[]): CutOutcome | null {
+export const cutThin = (bytes: Uint8Array, limits: OpenLimits, asked: readonly AskedBy[]): CutOutcome | null => atOnce(thinSteps(bytes, limits, asked));
+
+/** As cutThin, in steps. */
+export function* thinSteps(bytes: Uint8Array, limits: OpenLimits, asked: readonly AskedBy[]): Steps<CutOutcome | null> {
   const meter = workMeter();
   const zip = readZip(bytes, limits, meter);
   if (!zip.ok) return null;
@@ -459,7 +463,9 @@ export function cutThin(bytes: Uint8Array, limits: OpenLimits, asked: readonly A
   // The notes come with the lines their marks are on, which only their own part tells.
   if (inBody.length === 0 || asked.some((a) => a.part !== undefined && /(?:foot|end)notes\.xml$/iu.test(a.part))) return null;
 
+  yield;
   const body = new Body(s);
+  yield;
   if (!body.sound || body.to < 0) return null;
   const numbers = numbersAsked(body, inBody);
   if (numbers === null) return null;
@@ -477,13 +483,16 @@ export function cutThin(bytes: Uint8Array, limits: OpenLimits, asked: readonly A
     }
   if (lines.some((b) => /<w:(?:foot|end)noteReference /u.test(s.slice(b.from, b.to))))
     for (const tag of ["footnoteReference", "endnoteReference"]) for (const at of body.places(tag)) thin.mark(at, `<w:r>${tagAt(s, at)}</w:r>`);
+  yield;
   ranges(body, thin, lines);
   if (!fields(body, thin, lines)) return null;
   const { xml, numbers: at } = thin.text();
   if (xml.includes("<mc:AlternateContent") && body.blocks.some((b, k) => s.slice(k === 0 ? body.from : (body.blocks[k - 1]?.to ?? 0), b.from).includes("<mc:AlternateContent"))) return null;
 
   const texts = entries.filter((e) => /wordprocessingml\.(?:header|footer|footnotes|endnotes|comments|settings)\+xml$/u.test(typeOf(e))).map((e) => read(e) ?? "");
+  yield;
   const says = body.starts.slice(0, last + 1).map((start) => saysOf(s, start));
+  yield;
   // A part that is thin nowhere stays as it lies packed, as it does in a cut of the file opened.
   const thinned = new Map<string, Uint8Array>();
   const thinner = (e: ZipEntry, was: string, now: string): void => void (was === now ? null : thinned.set(e.name, Buffer.from(now, "latin1")));
@@ -492,7 +501,9 @@ export function cutThin(bytes: Uint8Array, limits: OpenLimits, asked: readonly A
   const sheetNow = styles === null ? "" : thinStyles(styles, [xml, ...texts, lists ?? ""], new Set(says.map((p) => p.styleId ?? "")));
   if (sheet !== undefined && styles !== null) thinner(sheet, styles, sheetNow);
   if (numbering !== undefined && lists !== null) thinner(numbering, lists, thinLists(lists, [xml, ...texts, sheetNow], new Set(says.flatMap((p) => p.numPr?.numId ?? []))));
+  yield;
   const doc = openedThin(bytes, limits, thinned);
+  yield;
   if (doc === null) return null;
   const back = new Map(at.map((n, k) => [n, k] as const));
   const some: Asked[] = [];
@@ -502,8 +513,11 @@ export function cutThin(bytes: Uint8Array, limits: OpenLimits, asked: readonly A
     if (there?.length !== 1) return null;
     some.push(...there);
   }
+  yield* viewSteps(doc);
   const counts = counted(doc, body, thin, says);
-  const made = counts === null ? null : cutDocument(doc, some, counts);
+  yield;
+  const made = counts === null ? null : yield* cutSteps(doc, some, counts);
+  yield;
   if (made?.ok !== true) return null;
   const own = (part: PartName): boolean => partKey(part) === partKey(name);
   // An id that stands a second time elsewhere in the body names no paragraph for good.

@@ -1,7 +1,8 @@
 // join with a cut: what somebody made of a small file goes onto the whole file it was cut from. The three small files, the
 // cut, what was made of it, and the same lines of the whole file as it is now, are joined as any three; what that changed
 // is written into the whole file (core/cut/paste.ts), of which nothing else is looked at.
-import { cutDocument, foundIn, pasteCut, type PlaceIn, type Standing } from "@agentic-office/service/core";
+import { cutSteps, foundIn, pasteCut, type PlaceIn, type Standing } from "@agentic-office/service/core";
+import { giveWay, inTurns } from "@agentic-office/contracts/turns";
 import type { PartName } from "@agentic-office/types";
 import { holdFile, isSigned, openedFile, type WordFile } from "../file.ts";
 import { joinWord } from "../join/join.ts";
@@ -55,12 +56,12 @@ interface Here {
 async function linesNow(long: WordFile, base: CutFile): Promise<Here | Refused> {
   // Where the file is still the one it was cut from, the cut is its lines as they are.
   if (base.places.of === long.open.hash) return { file: base.file, stands: standingOf(base.places), notes: [] };
-  const small = openedFile(base.file);
+  const small = await openedFile(base.file);
   if (!small.ok) return { ok: false, refused: [small.refused] };
   const all = foundIn(small.file.doc, standingOf(base.places), long.doc);
   const asked = all.flatMap((x) => x.asked);
   if (asked.length === 0) return refusal("lines_gone", "None of the cut's lines is found in `now` any more, so what was made of them has no place there: cut the lines anew, or put the words in with `change`.");
-  const made = cutDocument(long.doc, asked);
+  const made = await inTurns(cutSteps(long.doc, asked));
   if (!made.ok) return refusal("not_joined", `The lines of \`now\` do not make a file that opens: ${made.refusal.detail}. That is a fault of ao.`);
   const notes = all.flatMap(({ asked: has, words }): Note[] =>
     has.length > 0 || words === "" ? [] : [{ code: "line_gone", line: null, said: `A line of the cut is not found in \`now\` any more: "${words.slice(0, 80)}". It was taken out there, or made one that is not like it.` }],
@@ -70,7 +71,7 @@ async function linesNow(long: WordFile, base: CutFile): Promise<Here | Refused> 
 
 export async function joinCut({ base, theirs, now }: CutVersions, options: JoinOptions): Promise<WordJoined | Refused> {
   if (!(base.file instanceof Uint8Array) || !(base.shown === undefined || base.shown instanceof Uint8Array) || !arePlaces(base.places)) return refusal("places_unread", "`base` is a cut: { file, places }, as `cut` or an earlier `join` gave them.");
-  const long = openedFile(now);
+  const long = await openedFile(now);
   if (!long.ok) return { ok: false, refused: [{ ...long.refused, said: `\`now\`: ${long.refused.said}` }] };
   const here = await linesNow(long.file, base);
   if ("ok" in here) return here;
@@ -79,8 +80,9 @@ export async function joinCut({ base, theirs, now }: CutVersions, options: JoinO
   const notes = [...r.notes, ...here.notes];
   const as = (file: Uint8Array, hash: string, small: Uint8Array, stands: Standing, more: readonly Note[]): WordJoined => ({ ...r, file, cut: { file: small, places: placesOf(hash, stands) }, notes: [...notes, ...more] });
   if (r.file === here.file) return as(now, long.file.open.hash, here.file, here.stands, []);
-  const [was, is] = [openedFile(here.file), openedFile(r.file)];
+  const [was, is] = [await openedFile(here.file), await openedFile(r.file)];
   if (!was.ok || !is.ok) return refusal("not_joined", "The lines of the cut do not open as they were joined. That is a fault of ao.");
+  await giveWay();
   const made = pasteCut(long.file.doc, was.file.doc, here.stands, is.file.doc);
   if (!made.ok) {
     if (made.why === "places") return refusal("places_unread", "`base.places` does not say where the lines of `base.file` stand in `now`: give both as `cut` or an earlier `join` gave them.");

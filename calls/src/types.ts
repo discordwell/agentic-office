@@ -125,6 +125,15 @@ export interface ComparedBase {
   readonly notes: readonly Note[];
 }
 
+/** What every call takes beside its own. */
+export interface CallOptions {
+  /**
+   * Stops the call: aborted before the answer is there, it is refused with the code "stopped", at once, and nothing of it
+   * is kept. A call lets the program's event loop turn while it works, so that a signal can come.
+   */
+  readonly signal?: AbortSignal;
+}
+
 /** Three versions of one document, all of one format. */
 export interface Versions {
   /** The file that both others come from. */
@@ -135,7 +144,7 @@ export interface Versions {
   readonly now: Uint8Array;
 }
 
-export interface JoinOptions {
+export interface JoinOptions extends CallOptions {
   /** Whose name the tracked changes carry. What `theirs` holds tracked comes over under its own authors. */
   readonly author: string;
   /** Whether what `theirs` changed directly is tracked. Left out, it is where `now` tracks changes. */
@@ -384,7 +393,7 @@ export type WordEdit =
   | { readonly field: string; readonly value: string | number | boolean }
   | ObjectEdit;
 
-export interface ReadOptions {
+export interface ReadOptions extends CallOptions {
   /**
    * Only the lines of this part: of a Word file "body", "header" and so on, of a deck "notes", of a PDF "fields"; of a
    * workbook the lines about a sheet, "Hires", or about some of its cells, "Hires!A1:D20".
@@ -398,7 +407,7 @@ export interface ReadOptions {
   readonly find?: string;
 }
 
-export interface ChangeOptions {
+export interface ChangeOptions extends CallOptions {
   /** Whose name the tracked changes, the comments and the marks on a PDF carry. */
   readonly author: string;
   /** Whether the edits are tracked. Left out, they are where the file tracks changes. */

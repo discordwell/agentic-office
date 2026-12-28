@@ -9,9 +9,12 @@ import type { Laid, Layout } from "./layout.ts";
 export const idAt = (n: Named, i: number): string =>
   REVISION_ELEMENTS.has(n.name[i] ?? "") ? (attr(n, i, "w", "id") ?? "") : "";
 
-export function storiesOf(doc: OpenDocument): Map<StoryScope, Named> {
-  return new Map(viewOf(doc).wdoc.stories.map((s) => [s.scope, s.named] as const));
+export function storiesOf(doc: OpenDocument): ReadonlyMap<StoryScope, Named> {
+  const stories = byDoc.get(doc) ?? new Map(viewOf(doc).wdoc.stories.map((s) => [s.scope, s.named] as const));
+  byDoc.set(doc, stories);
+  return stories;
 }
+const byDoc = new WeakMap<OpenDocument, ReadonlyMap<StoryScope, Named>>();
 
 /** Where a part's revisions stand, in its order. */
 const revisionsIn = (n: Named): number[] => placesAmong(n, [...REVISION_ELEMENTS]);
@@ -193,7 +196,9 @@ export function sameMarkup(before: Layout, was: Laid, after: Layout, now: Laid):
     const n = storiesOf(doc).get(l.scope);
     if (n === undefined || l.el < 0) return null;
     const last = n.t.pair[l.el] ?? l.el;
-    const row = l.kind === "table" ? n.name.findIndex((name, i) => i > l.el && i < last && name === "w:tr") : -1;
+    let row = l.kind === "table" ? l.el + 1 : -1;
+    while (row >= 0 && row < last && n.name[row] !== "w:tr") row++;
+    if (row === last) row = -1;
     return n.t.source.slice(n.t.start[l.el], n.t.start[row < 0 ? last : row]);
   };
   const old = markup(before.doc, was);

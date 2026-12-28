@@ -193,6 +193,17 @@ writes nothing to disk and starts no process, and any number of calls may run at
 memory, so a call on the bytes of one before, or on those it gave back, takes a part of the time; no answer depends on
 it, and `forget()` lets go of them.
 
+Every call takes a `signal` in its options, the last argument, and is refused with the code `stopped` as soon as that is
+aborted; nothing of it is kept, and the same call made again gives the answer. So that a signal can come, a call lets
+the program's event loop turn while it works. In a Word file that is about every tenth of a second, however long the
+file; in a very large workbook, deck or PDF one step can take seconds.
+
+```js
+const stop = new AbortController();
+button.onclick = () => stop.abort();
+const found = await read(file, { signal: stop.signal });
+```
+
 The format is found from the bytes, and `format` in the answer says it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`.
 `Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
 

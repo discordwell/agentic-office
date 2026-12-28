@@ -243,15 +243,15 @@ function peopleOf({ doc }: WordFile): string[] {
 const relatedTo = (doc: WordFile["doc"], kind: "people" | "settings"): Named | null => namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), kind));
 
 /** The file with a number of its own for each tracked change: its lines and their names are the same, and each change is counted. */
-function counting(file: WordFile): WordFile {
+async function counting(file: WordFile): Promise<WordFile> {
   const doc = countable(file.doc);
   if (doc === file.doc) return file;
-  const opened = openedFile(savePackage(doc));
+  const opened = await openedFile(savePackage(doc));
   return opened.ok ? opened.file : file;
 }
 
 export async function wordHolds(given: WordFile): Promise<Held[]> {
-  const file = counting(given);
+  const file = await counting(given);
   const { lines } = await linesOf(file);
   const all: Story[] = readDocument(file.doc).stories.map((s) => ({ scope: s.scope, n: s.named, blocks: s.blocks }));
   const stories = all.filter((s) => isWords(s.scope));

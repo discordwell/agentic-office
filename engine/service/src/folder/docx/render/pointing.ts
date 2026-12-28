@@ -4,6 +4,7 @@
 // not defined.", and such a break as a blank page.
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FieldSpan, Pointing, PointingKind } from "@agentic-office/contracts/folder";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import {
   attr,
@@ -247,12 +248,14 @@ export function spansOf(
 }
 
 /** The body's lines that point at nothing. `shown`: the body's view blocks, one for one with `blocks`. */
-export function pointingOf(
+export function* pointingOf(
   wdoc: WDoc,
   n: Named,
   blocks: readonly ProjectedBlock[],
   shown: readonly ViewBlock[],
-): Pointing[] {
+): Steps<Pointing[]> {
   const body = blocks.filter((b) => b.kind !== "cell");
-  return [...fieldFaults(wdoc, n, body, shown), ...blanks(body, lastSection(n))];
+  const faults = fieldFaults(wdoc, n, body, shown);
+  yield;
+  return [...faults, ...blanks(body, lastSection(n))];
 }

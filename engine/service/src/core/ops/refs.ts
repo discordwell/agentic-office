@@ -4,6 +4,7 @@
 // step first (captions.ts), as a reference to one shows it. The fields whose result needs a layout or a rebuild, a
 // table of contents and page numbers, are counted, not refreshed.
 import type { ApplyContext, DocState, OpEffect, ReceiptNote } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import {
   type AnchorId,
   type OpId,
@@ -14,7 +15,7 @@ import {
 import { bindAnchors } from "../anchors/bind.ts";
 import { replaceParts } from "../opc/index.ts";
 import type { ViewBlock } from "../projection/model.ts";
-import { viewOf } from "../projection/view.ts";
+import { viewOf, viewSteps } from "../projection/view.ts";
 import { acceptRevisions, idFloor, rejectRevisions, RevisionIds } from "../revisions/write/index.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import {
@@ -205,21 +206,27 @@ function withResults(base: DocState, w: Draft, first: OpId, ids: RevisionIds, r:
  * batch's first operation, and a note of the fields left as they were. Null when a part no longer reads. `other`: a
  * state besides the base whose numbers a field may show, as Word leaves one until it is updated.
  */
-export function withRefs(
+const withRefs = (...given: Parameters<typeof refsSteps>): (Draft & { readonly notes: ReceiptNote[] }) | null => atOnce(refsSteps(...given));
+
+/** As withRefs, in steps. */
+export function* refsSteps(
   base: DocState,
   draft: DocState,
   w: Written,
   first: OpId,
   ctx: Pick<ApplyContext, "mode" | "stamp" | "floor">,
   other: DocState | null = null,
-): (Draft & { readonly notes: ReceiptNote[] }) | null {
+): Steps<(Draft & { readonly notes: ReceiptNote[] }) | null> {
   const idsOf = (state: DocState): RevisionIds => new RevisionIds(idFloor(state.doc, ctx.floor));
   const some = idsOf(draft);
   const before = other === null ? [base] : [base, other];
   const numbered = withResults(base, { ...w, state: draft }, first, some, recounted(before, draft, some, ctx));
   if (numbered === null) return null;
+  yield* viewSteps(numbered.state.doc);
+  yield;
   const more = idsOf(numbered.state);
-  const r = refreshRefs(before, numbered.state, more, ctx);
+  const r = yield* refreshRefs(before, numbered.state, more, ctx);
+  yield;
   const out = withResults(base, numbered, first, more, r);
   const notes: ReceiptNote[] = r.left.length === 0 ? [] : [{ note: "fields_left", fields: r.left }];
   return out === null ? null : { ...out, notes };
@@ -302,16 +309,18 @@ function refreshed(
 }
 
 /** The REF fields of every story that show what the write changed, each written as Word would show it now. */
-function refreshRefs(
+function* refreshRefs(
   before: readonly DocState[],
   draft: DocState,
   ids: RevisionIds,
   ctx: Pick<ApplyContext, "mode" | "stamp">,
-): RefsDone {
+): Steps<RefsDone> {
   const { stamp } = ctx;
   const view = viewOf(draft.doc);
   const was = before.map((state) => targets(state));
+  yield;
   const now = targets(draft);
+  yield;
   const made = ctx.mode === "tracked" ? markCopies(draft, view.wdoc, ids, stamp) : NO_COPIES;
   const movedHere = new Set(movedTo(draft).values());
   const changes = { was, now, copies: made.names, movedHere, ids, stamp, direct: ctx.mode === "direct" };
@@ -319,15 +328,17 @@ function refreshRefs(
   const renumbered = [...(was[0] ?? [])].some(
     ([name, t]) => own(t) !== undefined && own(now.get(name)) !== own(t),
   );
+  yield;
   const sources = new Set<ViewBlock["source"]>();
   const splices = new Map<PartName, XmlSplice[]>(made.part === null ? [] : [[made.part, [...made.splices]]]);
   const left = new Set<string>();
-  view.stories.forEach((story, k) => {
+  for (const [k, story] of view.stories.entries()) {
     const n = view.wdoc.stories[k]?.named;
-    if (n === undefined) return;
+    if (n === undefined) continue;
     const led = made.names.size === 0 ? [] : pointersIn(n);
     const references = new Set(led.flatMap((p) => (p.k === "reference" ? [p.at] : [])));
-    for (const { source } of story.blocks)
+    for (const { source } of story.blocks) {
+      yield;
       for (const p of parasIn(source))
         for (const f of fieldsIn(p.pieces)) {
           const kind = fieldName(f.instr);
@@ -340,6 +351,7 @@ function refreshRefs(
           splices.set(story.part, [...(splices.get(story.part) ?? []), ...done.splices]);
           sources.add(source);
         }
-  });
+    }
+  }
   return { sources, splices, left: [...left] };
 }

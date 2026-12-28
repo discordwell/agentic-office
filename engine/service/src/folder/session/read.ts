@@ -22,6 +22,8 @@ import {
   type TableKeep,
   type Untouched,
 } from "../docx/diff/index.ts";
+import { giveWay, inTurns } from "@agentic-office/contracts/turns";
+import { readSteps } from "../docx/diff/read.ts";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../docx/parse/file.ts";
 import { pastContents } from "../docx/diff/contents-lines.ts";
 import { pastObjects } from "../docx/diff/object-lines.ts";
@@ -95,7 +97,9 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
     // A writable file, styles.md when a save can space a style, is read on its own (docx/diff/styles.ts).
     const fenced = !f.editable && f.writable !== true;
     if (fenced && now !== undefined && now.sha256 !== f.sha256) restore.push(f);
-    const r = readFolderFile(f, text);
+    await giveWay();
+    const r = await inTurns(readSteps(f, text));
+    await inTurns(readSteps(f, f.text));
     // A typed page field reads as the field the save writes, its stored result in it (diff/copies.ts).
     const paged =
       f.path === HEADER_FOOTER_FILE && f.editable
@@ -130,16 +134,11 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
   }
   const tracked = d.header.mode === "tracked";
   const styles = agent.get(STYLES_FILE);
-  const diff = diffFolder(
-    d.base,
-    lines,
-    st.switches,
-    parsed,
-    styles === undefined ? undefined : itemsOnLine(styles),
-    tracked,
-    d.kept,
-    d.keptNow,
+  await giveWay();
+  const diff = await inTurns(
+    diffFolder(d.base, lines, st.switches, parsed, styles === undefined ? undefined : itemsOnLine(styles), tracked, d.kept, d.keptNow),
   );
+  await giveWay();
   const still = untouched(d.base, agent);
   const asked = askedOnly(d.base, still, diff.newNotes.dropped.size > 0);
   return {

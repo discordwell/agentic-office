@@ -12,6 +12,7 @@ import type {
   RefusalReason,
   ReviewDecision,
 } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, OpId, PartName, RevisionKey } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { inheritAnchors, type StoryParts } from "../anchors/inherit.ts";
@@ -24,15 +25,15 @@ import { packagePart, packageParts, replaceParts, withoutLostLinks } from "../op
 import { deletedNotes, noteAt } from "../projection/flatten.ts";
 import type { DocView, ViewBlock } from "../projection/model.ts";
 import { applyParts } from "../projection/policy.ts";
-import { viewOf } from "../projection/view.ts";
-import { acceptRevisions } from "../revisions/write/index.ts";
-import { allPieces, idsInOrder, readDocument, type WDoc } from "../wml/index.ts";
+import { viewOf, viewSteps } from "../projection/view.ts";
+import { acceptSteps } from "../revisions/write/index.ts";
+import { allPieces, documentSteps, idsInOrder, readDocument, type WDoc } from "../wml/index.ts";
 import { withEmptiedLooks } from "./emptied-look.ts";
 import { foreignTaken } from "./foreign-kept.ts";
 import { withMoveCut } from "./own-moves.ts";
 import { planBatch, type Numbered, type Plan } from "./plan.ts";
 import { withDirections } from "./directions.ts";
-import { NO_EFFECT, withRefs, withRefsDecided } from "./refs.ts";
+import { NO_EFFECT, refsSteps, withRefsDecided } from "./refs.ts";
 import { applyReviews } from "./review.ts";
 import { writePlans } from "./write.ts";
 
@@ -292,28 +293,32 @@ function withPart(out: NumberedOutcome, r: { readonly doc: OpenDocument; readonl
  * applyOps with each operation's id given, as a replay of a proposal gives them. One refused for a pending move of the
  * author's own goes on from that move's two changes (own-moves.ts).
  */
-export function applyNumbered(
-  base: DocState,
-  ops: readonly Numbered[],
-  ctx: ApplyContext,
-): NumberedOutcome {
-  const out = applied(base, ops, ctx);
+export const applyNumbered = (base: DocState, ops: readonly Numbered[], ctx: ApplyContext): NumberedOutcome => atOnce(applySteps(base, ops, ctx));
+
+/** As applyNumbered, in steps. */
+export function* applySteps(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): Steps<NumberedOutcome> {
+  const out = yield* applied(base, ops, ctx);
   const cut = out.outcome.ok ? null : withMoveCut(base, out.outcome.reason, ctx.stamp);
-  return cut === null ? out : applyNumbered(cut, ops, ctx);
+  return cut === null ? out : yield* applySteps(cut, ops, ctx);
 }
 
 /** The batch applied to `base` as it stands; foreign-kept.ts's refusal last. */
-function applied(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): NumberedOutcome {
-  const done = tidied(base, reviewed(base, ops, ctx) ?? written(base, ops, ctx));
+function* applied(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): Steps<NumberedOutcome> {
+  yield* viewSteps(base.doc);
+  yield;
+  const done = tidied(base, reviewed(base, ops, ctx) ?? (yield* written(base, ops, ctx)));
+  yield;
   if (!done.outcome.ok || ops.some((o) => o.op.op === "review_revisions")) return done;
   const shown = rangesShown(base.doc, done.outcome.next.doc, ctx);
+  yield;
   const out = withReached(withPart(done, shown), shown.reached);
+  yield;
   if (!out.outcome.ok) return out;
   const theirs = foreignTaken(base, out.outcome.next, ctx.stamp, out.outcome.effect, ops);
   return theirs === null ? out : refused(theirs.reason, theirs.index);
 }
 
-function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): NumberedOutcome {
+function* written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): Steps<NumberedOutcome> {
   let bound;
   try {
     bound = bindAnchors(viewOf(base.doc), base.anchors);
@@ -339,11 +344,18 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
   };
   const planned = planBatch(c, ops, ctx);
   if (!planned.ok) return refused(planned.reason, planned.index);
+  yield;
   const plain = writePlans(base, c.wdoc, planned.plans, ctx);
+  yield;
   if (!plain.ok) return refused(plain.reason, null);
+  yield* documentSteps(plain.doc);
+  yield;
   const stood = referencesKept(plain.doc, ctx);
   const done = { ...plain, doc: stood.doc, effect: { ...plain.effect, parts: [...new Set([...plain.effect.parts, ...stood.parts])] } };
+  yield* viewSteps(done.doc);
+  yield;
   const notesGo = takenNotes(bound, done.doc, done.effect);
+  yield;
   const ordered = notesInOrder(bound.view.wdoc, done.doc);
   if (ordered === null) return refused(fault("the notes' ids no longer read"), null);
   const first = {
@@ -364,6 +376,8 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
     throw error;
   }
   const drafted: DocState = { doc: first.doc, anchors };
+  yield* viewSteps(first.doc);
+  yield;
   if (!binds(drafted)) return refused(fault("the written draft and its anchors differ"), null);
   // The lines of a PDF are set in their directions once all are written (DocPolicy.tablesAsTyped).
   const turned =
@@ -371,7 +385,10 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
       ? { ...first, state: drafted, notes: [] }
       : withDirections(base, drafted, first, ctx);
   if (turned === null) return refused(fault("a part no longer reads with its words' directions"), null);
-  const refs = withRefs(base, turned.state, turned, ops[0]?.id ?? ctx.firstOp, ctx);
+  yield* viewSteps(turned.state.doc);
+  yield;
+  const refs = yield* refsSteps(base, turned.state, turned, ops[0]?.id ?? ctx.firstOp, ctx);
+  yield;
   if (refs === null) return refused(fault("the cross-references' part no longer reads"), null);
   const tracked = refs.state;
   const written = { ...first, effect: refs.effect, perOp: refs.perOp };
@@ -397,7 +414,7 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
       decisions: new Map(),
     };
   if (ctx.mode === "tracked") {
-    const direct = acceptRevisions(tracked, [...ruled]);
+    const direct = yield* acceptSteps(tracked, [...ruled]);
     const next: DocState = { doc: direct.doc, anchors: tracked.anchors };
     if (!binds(next)) return refused(fault("the kept draft and its anchors differ"), null);
     const effect: OpEffect = {
@@ -416,7 +433,9 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
   // The tracked draft already shows the accepted one's blocks but a deleted column's cells, the comments the acceptance
   // takes and the headers and footers that go with a section break, so its anchors carry over exactly, each retired by
   // the op that deleted its block.
-  const accepted = withEmptiedLooks(base, acceptRevisions(tracked, written.effect.revisions), written.effect);
+  const accepted = withEmptiedLooks(base, yield* acceptSteps(tracked, written.effect.revisions), written.effect);
+  yield* viewSteps(accepted.doc);
+  yield;
   const by = written.effect.deleted[0]?.op ?? ops[0]?.id ?? ctx.firstOp;
   const gone = [...(written.directDeleted ?? []), ...takenComments(tracked, accepted, by)];
   const kept =
@@ -428,7 +447,9 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
           ctx.draft,
           storyParts(viewOf(tracked.doc), accepted.doc),
         );
+  yield;
   const settled = notesInOrder(readDocument(tracked.doc), accepted.doc);
+  yield;
   if (settled === null) return refused(fault("the notes' ids no longer read"), null);
   const next: DocState = { doc: settled.doc, anchors: kept };
   if (!binds(next)) return refused(fault("the accepted draft and its anchors differ"), null);

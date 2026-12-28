@@ -11,6 +11,7 @@ import {
   type SessionAttachments,
 } from "@agentic-office/contracts";
 import type { FolderFile, FolderStore, FolderSwitches } from "@agentic-office/contracts/folder";
+import { inTurns } from "@agentic-office/contracts/turns";
 import type { FileId } from "@agentic-office/files";
 import { policyOf, SWITCHES } from "@agentic-office/host/session";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
@@ -178,7 +179,7 @@ function startOf(file: WordFile, author: string): Promise<Start> {
 export function linesOf(file: WordFile, author = ""): Promise<Layout> {
   return file.open.held("word lines", async () => {
     const { rendered, anchors } = await startOf(file, author);
-    return layoutOf(rendered.files, rendered.base, file.doc, anchors);
+    return inTurns(layoutOf(rendered.files, rendered.base, file.doc, anchors));
   });
 }
 

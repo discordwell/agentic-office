@@ -1,5 +1,6 @@
 // read, of a deck.
 import { matchText } from "@agentic-office/contracts/marks";
+import { giveWay } from "@agentic-office/contracts/turns";
 import { laidAsFiled } from "@agentic-office/deck/laid-out";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { readDeck as deckIn } from "@agentic-office/service/core/pml";
@@ -29,7 +30,9 @@ const lineOf = ({ file: _file, at: _at, pad: _pad, brace: _brace, mark: _mark, .
 export async function readDeck(file: Uint8Array, { part, slide, find }: ReadOptions): Promise<DeckReading | Refused> {
   const unread = deckUnread(file);
   if (unread !== null) return { ok: false, refused: [unread] };
+  await giveWay();
   const layout = await laidAsFiled(placeOf(file).open());
+  await giveWay();
   const sought = find?.toLowerCase();
   // Words sought may run over bold or a link, whose marks a line's text shows, or name what only its text shows.
   const holds = (text: string): boolean => sought === undefined || [text, matchText(text)].some((t) => t.toLowerCase().includes(sought));

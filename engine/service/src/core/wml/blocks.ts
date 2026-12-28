@@ -1,5 +1,6 @@
 // Block-level content (ECMA-376 17.2 to 17.4): paragraphs with their properties, tables with rows and cells,
 // block-level content controls, and the custom XML that wraps blocks without being one.
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { RowHeight } from "@agentic-office/types";
 import { controlProps } from "./controls.ts";
 import { heldLine, holdsLine } from "./held.ts";
@@ -62,9 +63,13 @@ const countedSince = (now: Counted, was: Counted): Counted => {
 };
 
 /** The block at `c`, as `read` reads it or as it is known. */
-function blockAt(r: BlockReader, c: number, read: () => WBlock): WBlock {
+function* blockAt(r: BlockReader, c: number, read: () => WBlock | Steps<WBlock>): Steps<WBlock> {
+  const anew = function* (): Steps<WBlock> {
+    const block = read();
+    return "next" in block ? yield* block : block;
+  };
   const { fields } = r.ctx;
-  if (fields.active || r.inherited.length > 0) return read();
+  if (fields.active || r.inherited.length > 0) return yield* anew();
   const had = r.known.get(c);
   if (had !== undefined && had.note === r.note && sameCell(had.cell, r.cell)) {
     const block = moved(had.block, had.by);
@@ -73,7 +78,7 @@ function blockAt(r: BlockReader, c: number, read: () => WBlock): WBlock {
     return block;
   }
   const [loose, led, counted] = [fields.loose, r.ctx.led, { ...r.counted }];
-  const block = read();
+  const block = yield* anew();
   if (!fields.active && fields.loose === loose)
     r.known.set(c, { block, by: 0, cell: r.cell, note: r.note, counted: countedSince(r.counted, counted), led: r.ctx.led > led });
   return block;
@@ -243,7 +248,7 @@ function readRow(r: BlockReader, tr: number, table: TableLook, row: number, rows
   return { at: tr, header, whole, height: rowHeight(n, pr), mark, cells };
 }
 
-function readTable(r: BlockReader, tbl: number): WTable {
+function* readTable(r: BlockReader, tbl: number): Steps<WTable> {
   const n = r.n;
   const pr = child(n, tbl, "w:tblPr");
   const style = pr < 0 ? -1 : child(n, pr, "w:tblStyle");
@@ -253,7 +258,11 @@ function readTable(r: BlockReader, tbl: number): WTable {
     look: tableLook(n, pr),
   };
   const trs = collect(n, tbl, "w:tr");
-  const rows = trs.map((tr, k) => readRow(r, tr, table, k, trs.length));
+  const rows: WRow[] = [];
+  for (const [k, tr] of trs.entries()) {
+    rows.push(readRow(r, tr, table, k, trs.length));
+    yield;
+  }
   return { k: "tbl", at: tbl, styleId, rows };
 }
 
@@ -272,7 +281,7 @@ function heldCell(n: Named, tc: number, blocks: readonly WBlock[]): Pick<WCell, 
 }
 
 /** A block-level content control; one round one paragraph may read as that paragraph holding it (held.ts). */
-function readSdtBlock(r: BlockReader, sdt: number): WBlock {
+function* readSdtBlock(r: BlockReader, sdt: number): Steps<WBlock> {
   const props = controlProps(r.n, sdt);
   const inner = props.content < 0 ? [] : children(r.n, props.content);
   const only = inner.length === 1 && r.n.name[inner[0] ?? -1] === "w:p" ? (inner[0] ?? -1) : -1;
@@ -287,24 +296,28 @@ function readSdtBlock(r: BlockReader, sdt: number): WBlock {
     const p = readParagraph(r, only);
     return { ...heldLine(p, sdt, props), held: block([p]) };
   }
-  return block(props.content < 0 ? [] : readBlocks(r, props.content));
+  return block(props.content < 0 ? [] : yield* blocksSteps(r, props.content));
 }
 
 /** The blocks inside a container: a body, a cell, a note, a comment, a header or a text box. */
-export function readBlocks(r: BlockReader, container: number): WBlock[] {
+export const readBlocks = (r: BlockReader, container: number): WBlock[] => atOnce(blocksSteps(r, container));
+
+/** As readBlocks, in steps. */
+export function* blocksSteps(r: BlockReader, container: number): Steps<WBlock[]> {
   const n = r.n;
   const out: WBlock[] = [];
   for (const c of children(n, container)) {
+    yield;
     const name = n.name[c];
-    if (name === "w:p") out.push(blockAt(r, c, () => readParagraph(r, c)));
-    else if (name === "w:tbl") out.push(blockAt(r, c, () => readTable(r, c)));
-    else if (name === "w:sdt") out.push(blockAt(r, c, () => readSdtBlock(r, c)));
+    if (name === "w:p") out.push(yield* blockAt(r, c, () => readParagraph(r, c)));
+    else if (name === "w:tbl") out.push(yield* blockAt(r, c, () => readTable(r, c)));
+    else if (name === "w:sdt") out.push(yield* blockAt(r, c, () => readSdtBlock(r, c)));
     else if (name === "w:customXml") {
       bump(r.counted, "custom_xml");
-      out.push(...readBlocks(r, c));
+      out.push(...(yield* blocksSteps(r, c)));
     } else if (name === "mc:AlternateContent") {
       const choice = child(n, c, "mc:Choice");
-      if (choice >= 0) out.push(...readBlocks(r, choice));
+      if (choice >= 0) out.push(...(yield* blocksSteps(r, choice)));
     } else if (name === "w:bookmarkStart" && !(attr(n, c, "w", "name") ?? "").startsWith("_"))
       bump(r.counted, "bookmark");
   }

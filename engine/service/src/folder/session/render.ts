@@ -9,8 +9,9 @@ import type {
   ViewContext,
 } from "@agentic-office/contracts";
 import type { FolderBase, FolderFile, FolderSwitches } from "@agentic-office/contracts/folder";
+import { giveWay, inTurns } from "@agentic-office/contracts/turns";
 import type { AnchorId, CallId, FileId } from "@agentic-office/types";
-import { DEFAULT_LIMITS, openPackage } from "../../core/index.ts";
+import { DEFAULT_LIMITS, openSteps } from "../../core/index.ts";
 import { isBody } from "../docx/diff/index.ts";
 import { folderSource, renderFolder, type Layout } from "../docx/render/index.ts";
 import { folderFile } from "./file.ts";
@@ -81,7 +82,8 @@ async function readOnce(
   const stories = await doc.stories(file);
   const draft = doc.drafts().find((d) => d.file === file);
   if (draft === undefined) throw new Error(`a read of ${file} opened no draft`);
-  const opened = openPackage(draft.save(), DEFAULT_LIMITS);
+  await giveWay();
+  const opened = await inTurns(openSteps(draft.save(), DEFAULT_LIMITS));
   if (!opened.ok) throw new Error(`the draft of ${file} does not open: ${opened.refusal.detail}`);
   if (stories.some((p) => p.header.draft !== draft.draft)) return null;
   const had = turn?.files.some((f) => f.path === "pages.md") ?? false;
@@ -101,13 +103,13 @@ async function readOnce(
   const bare = stories.every((p) => !/^(hdr|ftr)\d+$/u.test(p.blocks[0]?.scope ?? "body"));
   const open = bare && sw.expressible.has("set_section") && (await partsOpen(doc, file, call()));
   const src = {
-    ...folderSource(stories, opened.doc, sw.voice === "ao"),
+    ...(await inTurns(folderSource(stories, opened.doc, sw.voice === "ao"))),
     ...(pages === null ? {} : { pages: pages.text }),
     ...(open ? { partsOpen: true } : {}),
   };
   const fresh = pages?.fresh ?? [];
-  if (turn === null) return { ...renderFolder(src, view, sw, laidOut ?? undefined), header, fresh };
-  return { ...inTurnFiles(renderFolder(src, view, sw, layoutOf(turn)), turn), header, fresh };
+  const made = await inTurns(renderFolder(src, view, sw, turn === null ? (laidOut ?? undefined) : layoutOf(turn)));
+  return { ...(turn === null ? made : inTurnFiles(made, turn)), header, fresh };
 }
 
 /** The parts a policy may protect that a new header or footer would be: none of them is, by doc.outline. */

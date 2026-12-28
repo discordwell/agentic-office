@@ -10,6 +10,7 @@ import type {
   FolderSwitches,
   LineAt,
 } from "@agentic-office/contracts/folder";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, Sha256 } from "@agentic-office/types";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
 import { numberedComments } from "./attach.ts";
@@ -108,16 +109,17 @@ function propertiesShown(src: FolderSource, sw: FolderSwitches): { properties?: 
  * The folder's files in the order README.md names them, and the base: every block with the line that shows it. A
  * rendering later in a turn passes the turn's `layout`, so the body keeps its files (split.ts splitOf).
  */
-export function renderFolder(
+export function* renderFolder(
   source: FolderSource,
   view: ViewContext,
   sw: FolderSwitches,
   layout?: Layout,
-): { readonly files: readonly FolderFile[]; readonly base: FolderBase } {
+): Steps<{ readonly files: readonly FolderFile[]; readonly base: FolderBase }> {
   const src = voiced(source, sw);
-  const ctx = contextOf(src);
+  const ctx = yield* contextOf(src);
   const faced = ctx.faces !== undefined;
-  const units = bodyUnits(src.blocks, ctx);
+  const units = yield* bodyUnits(src.blocks, ctx);
+  yield;
   const body = splitOf(units, { chars: sw.fileChars, lines: FILE_LINES }, layout);
   const blocks = new Map<AnchorId, FolderBaseBlock>();
   const at = new Map<AnchorId, LineAt>();
@@ -132,13 +134,16 @@ export function renderFolder(
       line += u.lines.length;
     }
   }
+  yield;
   const counts = noteCounts(src.blocks);
   const hasNotes = counts.footnotes + counts.endnotes > 0;
   const notes = hasNotes ? renderNotes(src.blocks, ctx) : null;
   const hasParts = drawnParts(src.blocks, src.placement).length > 0;
   const parts = hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx, sw.everyLine === true) : noParts(src, sw);
+  yield;
   placeOthers(blocks, src.blocks, ctx, (a) => notes?.at.get(a) ?? parts?.at.get(a));
   const props = propertiesShown(src, sw);
+  yield;
   const readme = renderReadme({
     view,
     body,
@@ -170,6 +175,7 @@ export function renderFolder(
     ),
     faces: faced ? { shown: facesShown(src.blocks, ctx) } : undefined,
   });
+  yield;
   const stylesFacts = {
     blocks: src.blocks,
     at,
@@ -185,7 +191,9 @@ export function renderFolder(
     ...props,
   };
   const styles = renderStyles(stylesFacts);
+  yield;
   const unseen = unseenRows(stylesFacts);
+  yield;
   const files = [
     file("README.md", readme, why("README.md")),
     ...body.map((f) =>
@@ -245,7 +253,7 @@ export function renderFolder(
 }
 
 /** The lines' context: each style's marks, the marker defaults, the tables' looks, and the faces where shown. */
-function contextOf(src: FolderSource): LineContext {
+function* contextOf(src: FolderSource): Steps<LineContext> {
   const ctx = {
     styleMarks: src.styleMarks,
     defaults: markerDefaults(src.blocks),
@@ -257,11 +265,12 @@ function contextOf(src: FolderSource): LineContext {
     end: src.end,
     many: src.changes.filter(manyOf),
   };
+  yield;
   return src.faces === undefined
     ? ctx
     : {
         ...ctx,
-        faces: facesOf(src.blocks, src.faces, src.markFaces),
+        faces: yield* facesOf(src.blocks, src.faces, src.markFaces),
         paraLooks: src.paraLooks ?? new Map(),
         cellFills: src.cellFills ?? new Map(),
         cellDefaults: cellDefaults(src.blocks),

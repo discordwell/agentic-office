@@ -1,6 +1,7 @@
 // The files opened last, held by the hash of their bytes. A caller reads a file, changes it, reads what it got and changes
 // that: each of these begins with what the one before made of the same bytes. What is held of a file depends on its bytes
 // alone, so no answer depends on whether it is held.
+import { whenStopped } from "@agentic-office/contracts/turns";
 import { digest } from "@agentic-office/crypto/keyless";
 import type { ContentHash } from "@agentic-office/files";
 
@@ -20,6 +21,10 @@ export class OpenFile {
     this.bytes = new Uint8Array(bytes);
     this.hash = hash;
     this.weight = bytes.length;
+  }
+
+  has(what: string): boolean {
+    return this.#held.has(what);
   }
 
   /**
@@ -45,7 +50,9 @@ export const isOpen = (bytes: Uint8Array): boolean => open.has(hashOf(bytes));
 /** The file with these bytes, as it is held or opened now. */
 export function openFile(bytes: Uint8Array): OpenFile {
   const hash = hashOf(bytes);
-  const file = open.get(hash) ?? new OpenFile(bytes, hash);
+  const had = open.get(hash);
+  const file = had ?? new OpenFile(bytes, hash);
+  if (had === undefined) whenStopped(() => open.get(hash) === file && open.delete(hash));
   open.delete(hash);
   open.set(hash, file);
   let weight = 0;

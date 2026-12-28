@@ -1,23 +1,26 @@
+import { giveWay } from "@agentic-office/contracts/turns";
 import type { ReadOptions, Refused } from "../types.ts";
 import { isPlace, meets, placeOf } from "./address.ts";
 import { cellOf, commentsOn } from "./cells.ts";
 import { factsOf, sheetSaid } from "./facts.ts";
-import { linesIn, type Laid } from "./lines.ts";
+import { linesAhead, linesIn, type Laid } from "./lines.ts";
 import { listSaid, listsOf } from "./lists.ts";
-import { bookIn } from "./open.ts";
+import { bookReady } from "./open.ts";
 import type { BookCell, BookLine, BookReading } from "./types.ts";
 
 const lineOf = ({ line, part, text, sheet, cells }: Laid): BookLine => ({ line, part, text, sheet, cells });
 
 /** A workbook's lines, sheet by sheet as its folder has them, and the same cells as data. */
 export async function readBook(file: Uint8Array, { part, find }: ReadOptions = {}): Promise<BookReading | Refused> {
-  const opened = bookIn(file);
+  const opened = await bookReady(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const { book } = opened;
   const { model } = book;
   const place = part === undefined ? null : placeOf(model, part);
   if (place !== null && !isPlace(place)) return { ok: false, refused: [{ edit: null, ...place }] };
+  await linesAhead(opened.file, book);
   const { lines, said } = linesIn(opened.file, book);
+  await giveWay();
   const sought = find?.toLowerCase();
   const given = lines.filter((l) => {
     if (place !== null && l.sheet !== place.sheet.name) return false;

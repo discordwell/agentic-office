@@ -13,11 +13,12 @@ import {
   type RefusalReason,
   type Refused,
 } from "@agentic-office/contracts";
+import { giveWay, inTurns } from "@agentic-office/contracts/turns";
 import type { AnchorId, CallId, FileId } from "@agentic-office/types";
 import { claimsResult } from "../core/checks/index.ts";
 import { showsMarks } from "../core/marks/index.ts";
 import { openPackage, Unopened } from "../core/opc/index.ts";
-import { DEFAULT_LIMIT, outline, project, RESULT_CHARS, viewOf } from "../core/projection/index.ts";
+import { DEFAULT_LIMIT, outlineSteps, project, projectSteps, RESULT_CHARS, viewOf, viewSteps } from "../core/projection/index.ts";
 import { liveAnchor } from "./docx/anchors.ts";
 import { checkReport, viewContext } from "./docx/checks.ts";
 import type { WordDoc, WordKernel } from "./docx/types.ts";
@@ -122,7 +123,7 @@ export async function outlineOf(
     ...(o.value.depth === undefined ? {} : { depth: o.value.depth }),
     ...(from.anchor === undefined ? {} : { from: from.anchor }),
   };
-  const out = outline(o.doc.state.doc, viewContext(o.doc, s.deps.policy), ledgerOf(s, o.doc), opts);
+  const out = await inTurns(outlineSteps(o.doc.state.doc, viewContext(o.doc, s.deps.policy), ledgerOf(s, o.doc), opts));
   return {
     ...out,
     sources: sources(
@@ -170,7 +171,12 @@ export async function storiesOf(s: WordKernel, file: FileId): Promise<readonly P
   const doc = await draftOf(s, file, listed.name);
   const view = viewContext(doc, s.deps.policy);
   const whole = { limit: Number.MAX_SAFE_INTEGER, budgetChars: Number.MAX_SAFE_INTEGER, grid: true } as const;
-  return viewOf(doc.state.doc.doc).stories.map((x) => project(doc.state.doc, { scope: x.scope, ...whole }, view));
+  const out: Projection[] = [];
+  for (const { scope } of (await inTurns(viewSteps(doc.state.doc.doc))).stories) {
+    out.push(await inTurns(projectSteps(doc.state.doc, { scope, ...whole }, view)));
+  }
+  await giveWay();
+  return out;
 }
 
 export async function checkOf(

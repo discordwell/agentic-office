@@ -3,13 +3,14 @@
 // words, with those before it where they are few, a cell's with its row's first words and its column. A paragraph is
 // named alike as a heading or a list item, and a story by its kind, since programs number its part anew.
 import type { OpenDocument } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorEntry, AnchorMap, BlockPath } from "@agentic-office/types";
 import { keptWith } from "../kept.ts";
 import type { DocView, StoryView, ViewBlock, ViewSource } from "../projection/model.ts";
-import { viewOf } from "../projection/view.ts";
+import { viewSteps } from "../projection/view.ts";
 import { attr, child, wVal, type Named, type WBlock, type WCell, type WRow } from "../wml/index.ts";
 import { entriesAt } from "./bind.ts";
-import { namedByWords, NamedMap, placedBy, storedNames, type UnitName } from "./named.ts";
+import { namedByWords, NamedMap, placedBy, storedSteps, type UnitName } from "./named.ts";
 
 /** Ids below this are counted up from 1, as Google Docs writes them: places that move, and no paragraph's own. */
 const COUNTED = 0x10000;
@@ -100,12 +101,12 @@ const KIND: Readonly<Record<ViewSource["k"], string>> = {
 
 const unitOf = keptWith<UnitName>();
 
-function storyNames(story: StoryView, n: Named): UnitName[] {
+function* storyNames(story: StoryView, n: Named): Steps<UnitName[]> {
   const part = story.scope.replace(/\d+$/u, "");
   const within = wordsWithin(story);
   const before = new Before();
   const labels = new Map<string, string>();
-  return story.blocks.map((b): UnitName => {
+  const name = (b: ViewBlock): UnitName => {
     const cell = b.body.k === "cell";
     const kind = `${part} ${cell ? "cell" : KIND[b.source.k]}`;
     const words = ownWords(b) || (within.get(keyOf(b.path)) ?? "");
@@ -125,27 +126,38 @@ function storyNames(story: StoryView, n: Named): UnitName[] {
     const place = `${label}\u0001${b.body.column}`;
     before.read(b.path, place);
     return { ...namedByWords(kind, words, place, id), place };
-  });
+  };
+  const out: UnitName[] = [];
+  for (const b of story.blocks) {
+    yield;
+    out.push(name(b));
+  }
+  return out;
 }
 
 /** Each block's name, story by story in the view's order. */
-function wordNames(view: DocView): string[] {
+function* wordNames(view: DocView): Steps<string[]> {
   const parts = new Map(view.wdoc.stories.map((s) => [s.scope, s.named] as const));
-  return storedNames(
-    view.stories.flatMap((s) => {
-      const n = parts.get(s.scope);
-      return n === undefined ? s.blocks.map(() => namedByWords(s.scope, "", "")) : storyNames(s, n);
-    }),
-  );
+  const names: UnitName[] = [];
+  for (const s of view.stories) {
+    const n = parts.get(s.scope);
+    for (const name of n === undefined ? s.blocks.map(() => namedByWords(s.scope, "", "")) : yield* storyNames(s, n)) names.push(name);
+  }
+  return yield* storedSteps(names);
 }
 
 /** The anchors of a document no map is kept of, the units of `last`, its file's last known version, keeping theirs. */
-export function wordAnchors(doc: OpenDocument, last?: AnchorMap): AnchorMap {
-  const view = viewOf(doc);
+export const wordAnchors = (doc: OpenDocument, last?: AnchorMap): AnchorMap => atOnce(anchorSteps(doc, last));
+
+/** As wordAnchors, in steps. */
+export function* anchorSteps(doc: OpenDocument, last?: AnchorMap): Steps<AnchorMap> {
+  const view = yield* viewSteps(doc);
   const blocks = view.stories.flatMap((s) => s.blocks);
   const map = new NamedMap(last);
-  const names = wordNames(view);
+  const names = yield* wordNames(view);
+  yield;
   const anchors = map.anchors(names);
+  yield;
   return map.of(
     names.flatMap((name, i): AnchorEntry[] => {
       const [b, anchor] = [blocks[i], anchors[i]];
@@ -156,9 +168,10 @@ export function wordAnchors(doc: OpenDocument, last?: AnchorMap): AnchorMap {
 }
 
 /** The map with each entry's name in the document as it is, to be stored with its version. */
-export function withWordNames(doc: OpenDocument, map: AnchorMap): AnchorMap {
-  const view = viewOf(doc);
-  const names = wordNames(view);
+export function* withWordNames(doc: OpenDocument, map: AnchorMap): Steps<AnchorMap> {
+  const view = yield* viewSteps(doc);
+  const names = yield* wordNames(view);
+  yield;
   const named = new Map(entriesAt(map.entries, view.stories.flatMap((s) => s.blocks)).flatMap((e, i) => (e === undefined ? [] : [[e, names[i]] as const])));
   const entries = map.entries.map((e): AnchorEntry => {
     const name = named.get(e);

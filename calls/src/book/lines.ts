@@ -1,6 +1,7 @@
 // A workbook's lines as its folder writes them, each with its name: the address of its cells, or what it is and the
 // address, "looks:Hires!A1:E1". A sheet's name holds no ":", so no name is two lines'.
 import { chartsLayout, drawingsOf, looksLayout, namesText, sheetLayout, sheetLinesOf, bookText, type LooksLayout, type SheetLayout } from "@agentic-office/service/ao/xlsx";
+import { atOnce, inTurns, type Steps } from "@agentic-office/contracts/turns";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { parseA1, type Area } from "@agentic-office/types";
 import { addressOf, cellSaid, cellsSaid } from "./address.ts";
@@ -126,6 +127,13 @@ function nameLines(model: WorkbookModel): Laid[] {
 /** A held workbook's lines, made once for as long as it is held. */
 export const linesIn = (file: OpenFile, book: Book): Lines => file.held("workbook lines", () => linesOf(book));
 
+/** The lines of a workbook made ahead, in steps, for linesIn to find. */
+export async function linesAhead(file: OpenFile, book: Book): Promise<void> {
+  if (file.has("workbook lines")) return;
+  const lines = await inTurns(lineSteps(book));
+  file.held("workbook lines", () => lines);
+}
+
 export interface Lines {
   readonly lines: readonly Laid[];
   /** What ao says of each sheet, by its name. */
@@ -133,9 +141,17 @@ export interface Lines {
 }
 
 /** The lines of the sheets asked, their cells first, in the order of the book. */
-export function linesOf({ doc, model }: Book, sheets: readonly SheetModel[] = model.sheets, whole = true): Lines {
+export const linesOf = (book: Book, sheets?: readonly SheetModel[], whole?: boolean): Lines => atOnce(lineSteps(book, sheets, whole));
+
+function* lineSteps({ doc, model }: Book, sheets: readonly SheetModel[] = model.sheets, whole = true): Steps<Lines> {
   const drawings = drawingsOf(doc, model);
-  const cells = sheets.map((s) => [s.name, sheetLines(sheetLayout(model, s, drawings))] as const);
+  const cells: (readonly [string, ReturnType<typeof sheetLines>])[] = [];
+  for (const s of sheets) {
+    const layout = sheetLayout(model, s, drawings);
+    yield;
+    cells.push([s.name, sheetLines(layout)]);
+    yield;
+  }
   const on = new Set(sheets.map((s) => s.name));
   const others = [...lookLines(looksLayout(model)), ...chartLines(model)].filter((l) => l.sheet !== null && on.has(l.sheet));
   return {

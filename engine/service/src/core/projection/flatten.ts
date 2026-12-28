@@ -11,6 +11,7 @@
 // The block that lists a paragraph deleted whole lists its comments too, and names the paragraph (ViewText.gone), so a
 // comment can be put on its struck words from that block's line (comments/struck.ts).
 import type { Editability, Place } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import { removes } from "../revisions/read/shape.ts";
 import { ListCounter, paragraphStyleName, tableStyleName } from "../styles/index.ts";
@@ -108,9 +109,14 @@ class Flattener implements TableHost {
 
   /** The blocks of a container. Returns the view indexes of its direct blocks: a table's own, not its rows'. */
   container(blocks: readonly WBlock[], prefix: BlockPath, cell: CellContext | null): number[] {
+    return atOnce(this.steps(blocks, prefix, cell));
+  }
+
+  *steps(blocks: readonly WBlock[], prefix: BlockPath, cell: CellContext | null): Steps<number[]> {
     const direct: number[] = [];
     let j = 0;
     for (const b of blocks) {
+      yield;
       const path = [...prefix, j];
       if (
         this.hidden.size > 0 &&
@@ -543,10 +549,12 @@ function markKind(kind: Revision["kind"]): RawPending["kind"] {
   return "move";
 }
 
-export function flattenStory(story: Story, wdoc: WDoc): StoryView {
+export function* flatSteps(story: Story, wdoc: WDoc): Steps<StoryView> {
+  yield;
   const f = new Flattener(story, wdoc);
-  f.container(story.blocks, [], null);
+  yield* f.steps(story.blocks, [], null);
   f.settleCarry();
+  yield;
   const lock = storyLock(story.scope, wdoc, f.blocks);
   const closed: Editability = { edit: false, why: "protected_part" };
   return {

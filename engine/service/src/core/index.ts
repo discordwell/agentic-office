@@ -29,7 +29,7 @@ export {
   keptContents,
   type ContentsShown,
 } from "./contents/entries.ts";
-export { contentsHeld } from "./contents/held.ts";
+export { contentsHeld, heldSteps } from "./contents/held.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { dateNames, dateOf, type DateNames } from "./constructs/date.ts";
 export { tieOf } from "./fields/data.ts";
@@ -40,8 +40,8 @@ export { pptxStarter } from "./starters/pptx.ts";
 export { docxLike, type MadeLike } from "./starters/like.ts";
 export { pptxLike, type MadeLikeDeck } from "./starters/deck-like.ts";
 export { askedAt, type Asked, type AskedBy } from "./cut/asked.ts";
-export { cutDocument, type CutOutcome, type CutPlace } from "./cut/cut.ts";
-export { cutThin } from "./cut/thin.ts";
+export { cutDocument, cutSteps, type CutOutcome, type CutPlace } from "./cut/cut.ts";
+export { cutThin, thinSteps } from "./cut/thin.ts";
 export { foundIn, type Beside } from "./cut/found.ts";
 export type { Renamed } from "./cut/carry.ts";
 export { pasteCut, type PasteOutcome, type PlaceIn, type Standing } from "./cut/paste.ts";

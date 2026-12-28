@@ -1,13 +1,14 @@
 // An XML part read at open: decoded and its prolog scanned then, tokenized on first use, so that opening a
 // workbook of 40 sheets does not tokenize the sheets no read or write touches.
 import type { PackageRefusal } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { PartName } from "@agentic-office/types";
 import { madeFrom, tokenizeAgain } from "../xml/again.ts";
 import { decodeXmlBytes, type XmlEncoding } from "../xml/codec.ts";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
 import { hasOfficeNames, underOfficeNames } from "../xml/office-names.ts";
 import { prologDoctype } from "../xml/prolog.ts";
-import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
+import { tokenizeSteps, tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
 import { declaresOtherwise, namedOtherwise, underWordNames } from "./word-names.ts";
 
 export interface XmlPart {
@@ -49,10 +50,21 @@ export class LazyXml implements XmlPart {
     return this.#read !== null;
   }
 
+  /** What tokenizing it gave, where it was done; another call may have done it between two steps of this one. */
+  private get made(): XmlRead | null {
+    return this.#read;
+  }
+
   /** Tokenizes the part once, charging meter; later calls return the same result at no cost. */
   tokenize(meter: WorkMeter): XmlRead {
+    return this.#read ?? atOnce(this.tokenizeSteps(meter));
+  }
+
+  *tokenizeSteps(meter: WorkMeter): Steps<XmlRead> {
     if (this.#read !== null) return this.#read;
-    const t = tokenizeXml(this.text, meter);
+    const t = yield* tokenizeSteps(this.text, meter);
+    const made = this.made;
+    if (made !== null) return made;
     if (t.ok) {
       const tokens = t.tokens;
       this.#read = { ok: true, xml: { text: this.text, encoding: this.encoding, tokens } };

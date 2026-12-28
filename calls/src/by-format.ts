@@ -4,6 +4,7 @@ import { changeBook } from "./book/change.ts";
 import { readBook } from "./book/read.ts";
 import { compareBooks } from "./book-pairs/compare.ts";
 import { joinWorkbooks } from "./book-pairs/join.ts";
+import { called } from "./called.ts";
 import { changeWord } from "./change.ts";
 import { compareWord } from "./compare/compare.ts";
 import { isOfCut, joinCut } from "./cut/join.ts";
@@ -18,7 +19,7 @@ import { changePdf } from "./pdf/change.ts";
 import { joinPdf } from "./pdf/join.ts";
 import { readPdf } from "./pdf/read.ts";
 import { readWord } from "./read.ts";
-import type { Changed, ChangeOptions, Compared, CutVersions, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions, WordJoined } from "./types.ts";
+import type { CallOptions, Changed, ChangeOptions, Compared, CutVersions, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions, WordJoined } from "./types.ts";
 
 interface Calls {
   read(file: Uint8Array, options: ReadOptions): Promise<Reading | Refused>;
@@ -58,11 +59,11 @@ const callsOf = (file: Uint8Array): Pick<Calls, "read" | "change"> => {
 
 /** A file's lines, in the order its folder has them, and its facts. */
 export async function read(file: Uint8Array, options: ReadOptions = {}): Promise<Reading | Refused> {
-  return callsOf(file).read(file, options);
+  return called(options, [file], async (own) => callsOf(own).read(own, options));
 }
 
 export async function change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused> {
-  return callsOf(file).change(file, edits, options);
+  return called(options, [file, edits], async (own, asked) => callsOf(own).change(own, asked, options));
 }
 
 const NAMES: Readonly<Record<Format, string>> = { word: "Word documents", workbook: "workbooks", deck: "decks", pdf: "PDFs" };
@@ -75,21 +76,25 @@ function together(files: readonly Uint8Array[], what: string): Calls | Refused {
 }
 
 /** What `now` has otherwise than `old`. */
-export async function compare(old: Uint8Array, now: Uint8Array): Promise<Compared | Refused> {
-  const calls = together([old, now], "compare");
-  return "ok" in calls ? calls : calls.compare(old, now);
+export async function compare(old: Uint8Array, now: Uint8Array, options: CallOptions = {}): Promise<Compared | Refused> {
+  return called(options, [old, now], async (a, b) => {
+    const calls = together([a, b], "compare");
+    return "ok" in calls ? calls : calls.compare(a, b);
+  });
 }
 
 /** What `theirs` did to `base`, put onto `now`. */
 export async function join(files: CutVersions, options: JoinOptions): Promise<WordJoined | Refused>;
 export async function join(files: Versions, options: JoinOptions): Promise<Joined | Refused>;
 export async function join(files: Versions | CutVersions, options: JoinOptions): Promise<Joined | Refused> {
-  if (isOfCut(files)) return joinCut(files, options);
-  const calls = together([files.base, files.theirs, files.now], "join");
-  return "ok" in calls ? calls : calls.join(files, options);
+  return called(options, [files], async (own) => {
+    if (isOfCut(own)) return joinCut(own, options);
+    const calls = together([own.base, own.theirs, own.now], "join");
+    return "ok" in calls ? calls : calls.join(own, options);
+  });
 }
 
 /** Which of some earlier versions, from the first on, a file was made from that came back from another program. */
-export async function origin(theirs: Uint8Array, earlier: readonly Uint8Array[]): Promise<Origin | Refused> {
-  return originOf(theirs, earlier);
+export async function origin(theirs: Uint8Array, earlier: readonly Uint8Array[], options: CallOptions = {}): Promise<Origin | Refused> {
+  return called(options, [theirs, earlier], async (...own) => originOf(...own));
 }

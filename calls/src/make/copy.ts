@@ -12,11 +12,11 @@ import type { CleanCopy, MadeCopy } from "./types.ts";
 const keyOf = ({ count: _, lines: __, said: ___, ...own }: Held): string => JSON.stringify(own);
 
 export async function cleanCopy({ of, changes, keep = [], author, now = new Date() }: CleanCopy): Promise<MadeCopy | Refused> {
-  const given = openedFile(of);
+  const given = await openedFile(of);
   if (!given.ok) return { ok: false, refused: [given.refused] };
   const before = await wordHolds(given.file);
   const { bytes, signed } = cleanWord(given.file.doc, { changes, keep: new Set(keep), author: author ?? null, now });
-  const made = openedFile(bytes);
+  const made = await openedFile(bytes);
   if (!made.ok) throw new Error(`the copy does not read: ${made.refused.said}`);
   const left = await wordHolds(made.file);
   const still = new Set(left.map(keyOf));

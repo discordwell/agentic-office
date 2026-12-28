@@ -2,10 +2,11 @@
 // references, unclosed markers and unbound prefixes. The revisions are the registry's (core/revisions/registry). A check states only what the
 // draft has and the base lacks, so a defect the file arrived with is never charged to the turn.
 import type { CheckStatement, OpenDocument } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { PartName } from "@agentic-office/types";
 import { REVISION_ELEMENTS } from "../revisions/registry/index.ts";
 import { packageParts, relationshipsOf, type PackagePart } from "../opc/index.ts";
-import { attr, nameElements, tally, type Named } from "../wml/index.ts";
+import { attr, namedSteps, tally, type Named } from "../wml/index.ts";
 import { attributesOf, tagName } from "../xml/index.ts";
 
 export interface Scan {
@@ -93,9 +94,9 @@ const facts = tally((n, i, say) => {
   if (field !== undefined) say(field);
 });
 
-function scanPart(doc: OpenDocument, { name: part, contentType }: PackagePart, n: Named, into: MutableScan): void {
+function* scanPart(doc: OpenDocument, { name: part, contentType }: PackagePart, n: Named, into: MutableScan): Steps<void> {
   const rels = new Set(relationshipsOf(doc, part).map((r) => r.id));
-  const all = facts(n);
+  const all = yield* facts(n);
   if (all.has(ANY_XML.test(contentType ?? "") ? "unbound|any" : "unbound")) into.unbound.add(part);
   for (const [fact, times] of all) {
     const at = fact.indexOf("|");
@@ -115,7 +116,10 @@ interface MutableScan {
   readonly outOfRange: Set<string>;
 }
 
-export function scan(doc: OpenDocument): Scan {
+export const scan = (doc: OpenDocument): Scan => cache.get(doc) ?? atOnce(scanSteps(doc));
+
+/** As scan, in steps. */
+export function* scanSteps(doc: OpenDocument): Steps<Scan> {
   const hit = cache.get(doc);
   if (hit !== undefined) return hit;
   const out: MutableScan = {
@@ -127,7 +131,7 @@ export function scan(doc: OpenDocument): Scan {
   };
   for (const part of packageParts(doc)) {
     if (part.xml === null || part.name.endsWith(".rels")) continue;
-    scanPart(doc, part, nameElements(part.xml.tokens), out);
+    yield* scanPart(doc, part, yield* namedSteps(part.xml.tokens), out);
   }
   cache.set(doc, out);
   return out;

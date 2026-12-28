@@ -2,7 +2,8 @@
 // of its paragraph or row and the tracked changes in it. A paragraph of a row's cell is on the row's line, and so is
 // whatever else has no line of its own on the line round it.
 import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
-import { attr, placesAmong, revisionsIn, viewOf, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
+import { attr, placesAmong, revisionsIn, viewSteps, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import type { FolderBase, FolderFile } from "@agentic-office/contracts/folder";
 import { listedUnder } from "@agentic-office/service/folder";
@@ -142,12 +143,13 @@ function writtenIn(f: FolderFile): readonly Written[] {
 }
 
 /** Word's id of the paragraph or row of each line that shows one, by the line. */
-function parasOf(view: DocView, lines: readonly Bare[]): Map<AnchorId, string> {
+function* parasOf(view: DocView, lines: readonly Bare[]): Steps<Map<AnchorId, string>> {
   const parts = new Map(view.wdoc.stories.map((x) => [x.scope, x.named] as const));
   const idAt = (n: Named, el: number): string => attr(n, el, "w14", "paraId") ?? "";
   const count = new Map<string, number>();
   for (const n of parts.values())
     for (const i of placesAmong(n, ["w:p", "w:tr"])) {
+      yield;
       const id = idAt(n, i).toUpperCase();
       if (id !== "") count.set(id, (count.get(id) ?? 0) + 1);
     }
@@ -156,6 +158,7 @@ function parasOf(view: DocView, lines: readonly Bare[]): Map<AnchorId, string> {
   // An object or a section break is in a paragraph whose id its own line has, where it has one.
   const apart = (l: Bare): number => (l.kind === "opaque" || l.kind === "section_mark" ? 1 : 0);
   for (const l of [...lines].sort((a, b) => apart(a) - apart(b))) {
+    yield;
     const n = parts.get(l.scope);
     const id = n === undefined || l.el < 0 ? "" : idAt(n, l.el);
     const own = Number.parseInt(id, 16) >= COUNTED && count.get(id.toUpperCase()) === 1;
@@ -167,14 +170,15 @@ function parasOf(view: DocView, lines: readonly Bare[]): Map<AnchorId, string> {
 }
 
 /** The lines of `doc` as its folder has them, its blocks named as `map` names them. */
-export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: OpenDocument, map: AnchorMap): Layout {
+export function* layoutOf(files: readonly FolderFile[], base: FolderBase, doc: OpenDocument, map: AnchorMap): Steps<Layout> {
   const under = listedUnder(base);
   const pendingUnder = (line: AnchorId): readonly PendingChange[] => {
     const block = base.blocks.get(line)?.block;
     return block === undefined ? [] : under(block);
   };
-  const view = viewOf(doc);
+  const view = yield* viewSteps(doc);
   const revisions = revisionsIn(view.wdoc);
+  yield;
   const elements = new Map(
     view.stories.flatMap((x) => x.blocks).map((b) => [placeOf(b.scope, b.path), elementOf(b)] as const),
   );
@@ -187,6 +191,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
   for (const f of files) {
     if (!f.editable) continue;
     for (const { anchor, text, at: fileLine, end } of writtenIn(f)) {
+      yield;
       const entry = entries.get(anchor);
       if (entry === undefined) continue;
       const { anchor: line, scope, path, kind } = entry;
@@ -212,8 +217,11 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
       });
     }
   }
-  const paras = parasOf(view, lines);
-  const [comments, fields] = [commentsBy(view, lines), fieldsBy(doc, lines)];
+  const paras = yield* parasOf(view, lines);
+  const comments = commentsBy(view, lines);
+  yield;
+  const fields = fieldsBy(doc, lines);
+  yield;
   const body = lines.filter((l) => l.scope === "body");
   const last = body.findLast((l) => l.path.length === 1) ?? body.at(-1);
   // The page of the last section has no line of its own, so what is pending in it is on the line it ends with.
@@ -226,7 +234,9 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
     ...(l === last ? { pending: [...l.pending, ...paged] } : {}),
   }));
   const end = all[last === undefined ? -1 : lines.indexOf(last)];
+  yield;
   const lineAt = atPlace(all);
+  yield;
   const names = new Map(map.entries.map((e) => [placeOf(e.scope, e.path), e.anchor] as const));
   return {
     doc,
