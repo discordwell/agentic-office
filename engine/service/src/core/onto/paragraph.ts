@@ -144,8 +144,20 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
 
   /** The words `theirs` put in, each like the words beside it there where those are alike. */
   const brought = (a: number, b: number): Atom[][] => {
-    let near = -1;
-    for (let d = 1; near < 0 && (a - d >= 0 || b - 1 + d < T.tokens.length); d++) near = kept.has(a - d) ? a - d : kept.has(b - 1 + d) ? b - 1 + d : -1;
+    /** The nearest word to a side that both have. */
+    const next = (from: number, step: 1 | -1): number => {
+      for (let j = from; j >= 0 && j < T.tokens.length; j += step) if (kept.has(j)) return j;
+      return -1;
+    };
+    /** Whether `now` left the look of a word as it was. */
+    const same = (j: number): boolean => {
+      const [x, z] = [B.tokens[older.get(j) ?? -1], N.tokens[kept.get(j) ?? -1]].map((t) => t?.atoms.find((q) => q.k === "char"));
+      return x?.k !== "char" || z?.k !== "char" || x.run.rPr === z.run.rPr;
+    };
+    const [left, right] = [next(a - 1, -1), next(b, 1)];
+    const [closer, other] = left >= 0 && (right < 0 || a - left <= right - b + 1) ? [left, right] : [right, left];
+    // Words put in at the edge of a stretch that `now` made bold are outside it.
+    const near = other >= 0 && !same(closer) && same(other) ? other : closer;
     // Told from the look the words beside them had, so that what `theirs` changed on both is on the new ones too.
     const [beside, like] = near < 0 ? [firstRun(base ?? theirs, base === null ? T.tokens : B.tokens), firstRun(now, N.tokens)] : [firstRun(base ?? theirs, B.tokens.slice(older.get(near))), firstRun(now, N.tokens.slice(kept.get(near)))];
     return dress.brought(T.tokens.slice(a, b), beside === null ? null : { run: beside, look: (base ?? theirs).look(runEl(beside)) }, like);
@@ -454,7 +466,12 @@ const styleIn = (pPr: string): string | null => /<w:pStyle\s+w:val="([^"]*)"/u.e
 export function paragraphLike(made: Version, like: Version, likeThere: Version, now: Version, carry: Carrying, asked: Pick<Asking, "habit">): string | null {
   const row = (v: Version, side: string) => rowOf(atomsOf(v.n, v.el, side), (a) => v.object(a.xml, a.key));
   const [M, L, N] = [row(made, "t"), row(like, "l"), row(now, "n")];
-  const [beside, run] = [firstRun(like, L.tokens), firstRun(now, N.tokens)];
+  // The run beside it that `now` left as it was says how the line looks there; one word made bold does not.
+  const kept = [...diffOf(L.tokens, N.tokens).at].flatMap((k, i) => {
+    const [l, n] = [firstRun(like, L.tokens.slice(i, i + 1)), k < 0 ? null : firstRun(now, N.tokens.slice(k, k + 1))];
+    return l !== null && n !== null && l.rPr === n.rPr ? [[l, n] as const] : [];
+  })[0];
+  const [beside, run] = kept ?? [firstRun(like, L.tokens), firstRun(now, N.tokens)];
   // What the program did to the line beside it is its doing here too; what the new line has beyond that is the line's own.
   const there = firstRun(likeThere, rowOf(atomsOf(likeThere.n, likeThere.el, "h"), (a) => likeThere.object(a.xml, a.key)).tokens);
   const did = new Set([...turnsOf(like.own, likeThere.own), ...(beside === null || there === null ? [] : turnsOf(like.look(runEl(beside)), likeThere.look(runEl(there))))].map(turnKey));
@@ -464,7 +481,10 @@ export function paragraphLike(made: Version, like: Version, likeThere: Version, 
   if ((M.tokens.length > 0 && (beside === null || run === null)) || [...M.tokens.flatMap((t) => t.marks), ...M.tail].some((a) => a.k === "mark" && a.kind === "bookmark")) return null;
   const dress = new Dress(made, now, carry, { ...ask, stamp: null });
   dress.style = styleIn(paraOf(now.n, now.el).pPr);
-  const atoms = dress.brought(M.tokens, beside === null ? null : { run: beside, look: like.look(runEl(beside)) }, run).flatMap((some, k) => [...dress.remarks(M.tokens[k]?.marks ?? []), ...some]);
+  // Where both made the line beside it look otherwise, and this one looks as that did, it does so in `now` too.
+  const [was, is, own] = [beside === null ? NO_LOOK : like.look(runEl(beside)), there === null ? NO_LOOK : likeThere.look(runEl(there)), firstRun(made, M.tokens)];
+  const stayed = own !== null && turnsOf(was, is).some((t) => !asked.habit(t) && (made.look(runEl(own)).get(t.name) ?? null) === t.was);
+  const atoms = dress.brought(M.tokens, beside === null ? null : { run: beside, look: was }, stayed ? beside : run).flatMap((some, k) => [...dress.remarks(M.tokens[k]?.marks ?? []), ...some]);
   const [pm, pn] = [paraOf(made.n, made.el), paraOf(now.n, now.el)];
   const turns = turnsOf(like.own, made.own).filter((t) => !ask.habit(t));
   const plain = wrapped("pPr", propsIn(pn.pPr).filter((p) => p.name !== "w:sectPr" && p.name !== "w:pPrChange"), pn.pPr);

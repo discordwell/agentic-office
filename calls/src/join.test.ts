@@ -407,6 +407,12 @@ test("a version opened as an edit of another gives what it gives opened anew", a
   expect(again.file).toEqual(first.file);
 });
 
+test("what theirs puts in beside words that now made bold is not bold", async () => {
+  const now = word(para(`<w:r><w:rPr><w:b/></w:rPr><w:t>The loft</w:t></w:r>${run(" is swept weekly.")}`) + para(run(NEEDLES)));
+  const r = await joined({ base: lines(LOFT, NEEDLES), theirs: lines("The loft too is swept weekly.", "The beam is tarred in May.", NEEDLES), now });
+  expect(await texts(r.file)).toEqual(["**The loft** too is swept weekly.", "The beam is tarred in May.", NEEDLES]);
+});
+
 test("an edit taken back gives the file as it was: its words and looks, tracked changes, and what comments and bookmarks stand on", async () => {
   const words = "We asked three firms, and Heron offered the best cover.";
   const file = word(
