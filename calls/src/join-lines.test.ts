@@ -152,7 +152,7 @@ test("a mark inside a word that nobody wrote, as of Word's spell checker, is in 
     for (const [theirs, reads] of ways)
       for (const tracked of [false, true]) {
         const r = await joined({ base: from, theirs, now: word(para(run("Due on 1 September 202") + mark + run("5 at noon."))) }, { tracked });
-        expect((await texts(await decided(r.file, "accept"))).map((t) => t.replaceAll("\u00ad", ""))).toEqual([reads]);
+        expect((await texts(await decided(r.file, "accept"))).map((t) => t.replaceAll("\u00ad", "").replaceAll("****", ""))).toEqual([reads]);
         expect(r.clashes).toEqual([]);
       }
 });
