@@ -68,8 +68,8 @@ function brought(pictures: ReadonlyMap<string, Uint8Array>): SessionAttachments 
 }
 
 export interface MemoryPlace extends DeckPlace {
-  /** The file as it stands: the bytes given until a pass has written others. */
-  bytes(): Uint8Array;
+  /** The file as it stands, null while it is as it was given. */
+  written(): Uint8Array | null;
 }
 
 export interface PlaceOptions {
@@ -80,10 +80,12 @@ export interface PlaceOptions {
   readonly pictures?: ReadonlyMap<string, Uint8Array>;
 }
 
+/** `given`: copied, as a caller may write into its bytes while a call runs. */
 export function placeOf(
-  bytes: Uint8Array,
+  given: Uint8Array,
   { author = "", now = new Date(0), pictures = new Map() }: PlaceOptions = {},
 ): MemoryPlace {
+  const bytes = new Uint8Array(given);
   const clock: Clock = { now: () => now };
   const file = newId<"file">(clock, ENTROPY);
   const session = newId<"session">(clock, ENTROPY);
@@ -129,6 +131,6 @@ export function placeOf(
     there: (name) => pictures.has(name),
     wrote: () => undefined,
     putBack: (version: VersionId) => Promise.resolve(door.putBack(version)),
-    bytes: () => door.now().bytes,
+    written: () => (door.now().bytes === bytes ? null : door.now().bytes),
   };
 }

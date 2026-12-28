@@ -1,5 +1,6 @@
 // Small decks for the tests of read and change, written by the bench's generator, and a slide's XML read back.
-import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, openPackage, packageParts, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
+import type { PartName } from "@agentic-office/types";
 import { box, writePptx, type GDeck, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
 
 const THEME: GDeck["theme"] = {
@@ -74,6 +75,18 @@ export const harbour = (): Uint8Array =>
       sections: [{ name: "Plan", slides: [0, 1] }, { name: "Counts", slides: [2] }],
     },
   );
+
+/** The deck with the XML of one of its parts as `edit` makes it. */
+export function withPart(file: Uint8Array, name: string, edit: (xml: string) => string): Uint8Array {
+  const opened = openPackage(file, DEFAULT_LIMITS, ["presentation"]);
+  if (!opened.ok) throw new Error(opened.refusal.detail);
+  const xml = partsOf(file).get(name) ?? "";
+  const next = edit(xml);
+  if (next === xml) throw new Error(`${name} stays as it was`);
+  const made = replaceParts(opened.doc, [{ part: name as PartName, text: next }]);
+  if (!made.ok) throw new Error(made.refusal.detail);
+  return savePackage(made.doc);
+}
 
 /** The parts of a deck's file by name, "/ppt/slides/slide1.xml": XML as its text, another part as its size. */
 export function partsOf(file: Uint8Array): Map<string, string> {

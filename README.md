@@ -242,7 +242,7 @@ beside its edits, such as keeping a caption on the page of its table. A file of 
 
 ##### Decks
 
-`read` serves decks. `change` does not yet: it answers with the code `format_not_served`.
+`read` serves decks, but for the comments on them. `change` does not yet: it answers with the code `format_not_served`.
 
 ```js
 const file = await readFile("harbour.pptx");
@@ -279,7 +279,7 @@ await writeFile("harbour.pptx", done.file);
 A line of a deck stands on a slide (`slide`, from 1; `slideId`, the file's own id of it) or in its notes, and in a shape
 (`shape`, the file's id of it). `{ slide: 3 }` reads one slide's lines alone. In a line's text the places are in inches,
 as `ao open` writes them; `box` gives them in points, `[x, y, width, height]` from the slide's top left corner, and
-`{ line, box }` sets them.
+`{ line, box }` sets them. `words` are a line's words as they are read, with no marks and no bullet.
 
 Lines are edited as in a Word file. Where a program has data and no line, it gives that: `{ line, words }`,
 `{ cell, value }`, a chart's figures, a picture's bytes, a slide like another one with `edits` that name the lines of the

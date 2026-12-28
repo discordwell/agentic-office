@@ -1,10 +1,11 @@
 // A deck's folder laid out in memory, as the calls show it: each line of a slide's file with its name, the slide and the
 // shape it is on, and the text a caller reads and writes, which has no anchor in it.
+import { breaksOf, matchText } from "@agentic-office/contracts/marks";
 import type { Filed } from "@agentic-office/deck/as-filed";
 import type { FiledLayout } from "@agentic-office/deck/laid-out";
-import { chartFigures, type FolderPiece } from "@agentic-office/service/ao/deck";
+import { cellText, chartFigures, oneLine, plainOf, slideLines, type FolderPiece } from "@agentic-office/service/ao/deck";
 import type { Box } from "../types.ts";
-import type { DeckCell, DeckChart, DeckLine } from "./types.ts";
+import type { DeckChart, DeckLine } from "./types.ts";
 
 export interface Laid extends DeckLine {
   /** The folder's file it stands in, and its place there, from 0. */
@@ -12,17 +13,16 @@ export interface Laid extends DeckLine {
   readonly at: number;
   /** What stands before its text there: the spaces that place it under its box, and its anchor. */
   readonly lead: string;
+  /** The bullet or number a paragraph's text starts with, with the spaces round it; "" for none. */
+  readonly mark: string;
 }
 
 const EMU_IN_POINT = 12_700;
-const SPACES = 2;
-const HEAD = /^# \{([a-z0-9]+)\} slide \d+/u;
-const NOTES = /^notes \{([a-z0-9]+)\}:/u;
-const OWN = /^( *)(\{([a-z0-9]+)\} )?(.*)$/u;
-const FLAG = /^ *⚑/u;
-const CELL = /\| \{([a-z0-9]+)\} ((?:[^|\\]|\\.)*) (?=\|)/gu;
-
 const points = (b: NonNullable<FolderPiece["box"]>): Box => [b.x / EMU_IN_POINT, b.y / EMU_IN_POINT, b.w / EMU_IN_POINT, b.h / EMU_IN_POINT];
+const indentOf = (s: string): number => s.length - s.trimStart().length;
+
+/** Words as they are read, without the marks a line shows them with; a line break within them is a `\v`. */
+const wordsOf = (text: string): string => plainOf(matchText(breaksOf(oneLine(text)))).replaceAll("\n", "\v");
 
 function chartOf({ doc, pieces }: Filed, p: FolderPiece): DeckChart | null {
   const model = pieces.get(p.anchor);
@@ -34,61 +34,63 @@ function chartOf({ doc, pieces }: Filed, p: FolderPiece): DeckChart | null {
 }
 
 /** The word a chart's or an alt text's line begins with, which names it under its box: `title`, `series "Boats"`. */
-const keyOf = (text: string): string => /^((?:series|label) "(?:[^"\\]|\\.|"(?!:))*"(?: \d+)?|[^:"]+?)(?::|$)/u.exec(text)?.[1] ?? text;
+const keyOf = (text: string): string => /^((?:series|label) "(?:[^"\\]|\\.|"(?!:))*"(?: \d+)?|[^:"]+?)(?::|$)/su.exec(text)?.[1] ?? text;
 
 /** Every line of the slides' files, in their order. */
-export function linesOf(layout: FiledLayout): Laid[] {
-  const { base, shown, filed } = layout;
+export function linesOf({ base, shown, filed }: FiledLayout): Laid[] {
   return shown.slides.flatMap((s, i): Laid[] => {
-    const slideId = filed.deck.slides[i]?.key ?? 0;
-    const file = base.slides[i]?.file ?? "";
-    const boxes = new Map<string, FolderPiece>();
-    const walk = (ps: readonly FolderPiece[]): void => ps.forEach((p) => (boxes.set(p.anchor, p), walk(p.children)));
-    walk(s.pieces);
-    const place = { slide: s.number, slideId, file };
-    const none = { shape: null, under: null, box: null };
-    /** The boxes that the line at hand stands in, outermost first, each with how far in its line stands. */
-    const open: { readonly piece: FolderPiece; readonly depth: number }[] = [];
+    const under = new Map<FolderPiece, FolderPiece>();
+    const holds = (p: FolderPiece): void => p.children.forEach((c) => (under.set(c, p), holds(c)));
+    s.pieces.forEach(holds);
+    const indents = new Map<FolderPiece | null, number>([[null, 0]]);
     const names = new Map<string, number>();
-    let isNotes = false;
-    return (base.files[file] ?? "").split("\n").flatMap((raw, at): Laid[] => {
-      if (raw === "" || FLAG.test(raw)) return [];
-      const head = HEAD.exec(raw);
-      if (head !== null)
-        return [{ ...place, ...none, line: head[1] ?? "", part: "slide", kind: "slide", text: `# slide${raw.slice(head[0].length)}`, lead: "", at }];
-      const notes = NOTES.exec(raw);
-      if (notes !== null) {
-        isNotes = true;
-        return [{ ...place, ...none, line: notes[1] ?? "", part: "notes", kind: "notes", text: `notes:${raw.slice(notes[0].length)}`, lead: "", at }];
+    const own = { slide: s.number, slideId: filed.deck.slides[i]?.key ?? 0, file: base.slides[i]?.file ?? "" };
+    const none = { shape: null, under: null, box: null, words: null, bullet: null, mark: "", lead: "" };
+    return slideLines(s).flatMap(({ text: raw, of, piece, paragraph, row }, at): Laid[] => {
+      const line = { ...own, ...none, at };
+      if (of === "flag") return [];
+      if (of === "head") return [{ ...line, line: s.anchor, part: "slide", kind: "slide", text: raw.replace(/^# \{[a-z0-9]+\} slide \d+/u, "# slide") }];
+      if (of === "notes") return [{ ...line, line: s.notes.anchor, part: "notes", kind: "notes", text: "notes:", words: s.notes.paragraphs.map((p) => wordsOf(p.text)).join("\n") }];
+      if (paragraph !== undefined) {
+        const inner = (indents.get(piece) ?? 0) + 2;
+        const lead = `${" ".repeat(inner)}${paragraph.anchor === null ? "" : `{${paragraph.anchor}} `}`;
+        const level = " ".repeat(2 * (paragraph.level - 1));
+        const mark = paragraph.bullet === null ? level : `${level}${paragraph.bullet} `;
+        return [{ ...line, line: paragraph.anchor ?? "", part: piece === null ? "notes" : "slide", kind: "paragraph", shape: piece?.file.id ?? null, under: piece?.anchor ?? s.notes.anchor, text: `${mark}${oneLine(paragraph.text)}`, words: wordsOf(paragraph.text), bullet: paragraph.bullet, mark, lead }];
       }
-      const [, pad = "", braced = "", anchor, rest = ""] = OWN.exec(raw) ?? [];
-      const depth = pad.length / SPACES;
-      if (isNotes)
-        return [{ ...place, ...none, line: anchor ?? "", part: "notes", kind: "paragraph", under: s.notes.anchor, text: `${pad.slice(SPACES)}${rest}`, lead: `${" ".repeat(SPACES)}${braced}`, at }];
-      const own = anchor === undefined ? undefined : boxes.get(anchor);
-      // A box stands under the one it is a member of; whatever else stands further in is the last box's.
-      while (open.length > 0 && (own === undefined ? depth <= (open.at(-1)?.depth ?? 0) : depth <= (open.at(-1)?.depth ?? 0))) open.pop();
-      const holder = open.at(-1);
-      const under = holder?.piece.anchor ?? null;
-      if (own !== undefined) {
-        open.push({ piece: own, depth });
-        const chart = chartOf(filed, own);
-        const box = own.box === null ? null : points(own.box);
-        return [{ ...place, line: own.anchor, part: "slide", kind: "box", shape: own.file.id, under, box, text: rest, lead: `${pad}${braced}`, at, ...(chart === null ? {} : { chart }) }];
+      if (piece === null) return [];
+      const on = { ...line, part: "slide" as const, shape: piece.file.id };
+      if (of === "piece") {
+        const lead = `${" ".repeat(indentOf(raw))}{${piece.anchor}} `;
+        indents.set(piece, indentOf(raw));
+        const chart = chartOf(filed, piece);
+        const paras = piece.units.flatMap((u) => u.paragraphs);
+        const isWorded = paras.length > 0 || (piece.placeholder !== null && piece.file.element === "sp");
+        return [
+          {
+            ...on,
+            line: piece.anchor,
+            kind: "box",
+            under: under.get(piece)?.anchor ?? null,
+            box: piece.box === null ? null : points(piece.box),
+            text: raw.slice(lead.length),
+            words: isWorded ? paras.map((p) => wordsOf(p.text)).join("\n") : null,
+            lead,
+            ...(chart === null ? {} : { chart }),
+          },
+        ];
       }
-      const inner = " ".repeat(((holder?.depth ?? -1) + 1) * SPACES);
-      const on = { ...place, part: "slide", shape: holder?.piece.file.id ?? null, under, box: null, at } as const;
-      if (rest.startsWith("| {")) {
-        const cells = [...raw.matchAll(CELL)].map(([, cell = "", text = ""]): DeckCell => ({ cell, text }));
-        return [{ ...on, line: `${cells[0]?.cell ?? ""}:row`, kind: "row", text: `| ${cells.map((c) => c.text).join(" | ")} |`, cells, lead: inner }];
+      const lead = " ".repeat((indents.get(piece) ?? 0) + 2);
+      if (row !== undefined) {
+        const cells = row.map((c) => ({ cell: c.anchor, text: cellText(c.text) }));
+        return [{ ...on, line: `${cells[0]?.cell ?? ""}:row`, kind: "row", under: piece.anchor, text: `| ${cells.map((c) => c.text).join(" | ")} |`, cells, lead }];
       }
-      if (anchor !== undefined)
-        return [{ ...on, line: anchor, kind: "paragraph", text: `${pad.slice(inner.length)}${rest}`, lead: `${inner}${braced}` }];
+      const text = raw.slice(lead.length);
       // Two series of one name are told apart by their place.
-      const key = `${under ?? ""}:${keyOf(rest)}`;
+      const key = `${piece.anchor}:${keyOf(text)}`;
       const nth = (names.get(key) ?? 0) + 1;
       names.set(key, nth);
-      return [{ ...on, line: nth === 1 ? key : `${key} ${nth}`, kind: /^alt(?: title)?:/u.test(rest) ? "alt" : "chart", text: rest, lead: inner }];
+      return [{ ...on, line: nth === 1 ? key : `${key} ${nth}`, kind: of === "alt" ? "alt" : "chart", under: piece.anchor, text, lead }];
     });
   });
 }

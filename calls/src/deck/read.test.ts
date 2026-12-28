@@ -3,7 +3,7 @@
 import { box } from "@agentic-office/bench/generator/pptx";
 import { expect, test } from "vitest";
 import { read, type DeckLine, type DeckReading, type ReadOptions } from "../index.ts";
-import { content, deckOf, harbour, textBox, title } from "../testing/deck.ts";
+import { content, deckOf, harbour, textBox, title, withPart } from "../testing/deck.ts";
 
 async function reading(file: Uint8Array, options: ReadOptions = {}): Promise<DeckReading> {
   const r = await read(file, options);
@@ -96,4 +96,63 @@ test("a group's boxes stand under it", async () => {
   const { lines } = await reading(file);
   const group = lines.find((l) => l.text.startsWith("group"));
   expect(lines.filter((l) => l.under === group?.line && l.kind === "box").map((l) => l.text.split(": ")[1])).toEqual(["North", "South"]);
+});
+
+test("a chart's values keep their sign and size, and every point of a long one is there", async () => {
+  const values = [-3, -1.4, -250, 7, ...Array.from({ length: 30 }, (_, k) => k)];
+  const chart = { title: "Net", categories: values.map((_, k) => `Week ${k + 1}`), series: [{ name: "Net", values }] };
+  const file = deckOf([{ layout: "Title Only", pieces: [title("Net"), { kind: "chart", name: "Net", box: box(1, 2, 8, 4), chart: 0 }] }], { charts: [chart] });
+  const { lines } = await reading(file);
+  expect(lines.find((l) => l.chart !== undefined)?.chart?.series).toEqual(chart.series);
+  expect(lines.find((l) => l.text.startsWith('series "Net"'))?.text).toBe(`series "Net": ${values.join(" · ")} · colour accent1`);
+  expect(lines.find((l) => l.text.startsWith("categories"))?.text).toBe(`categories: ${chart.categories.join(" · ")}`);
+});
+
+test("a scatter chart's points have an x, and it has no categories", async () => {
+  const plot = (xml: string): string =>
+    xml
+      .replace(/<c:barChart>[\s\S]*<\/c:barChart>/u, () => {
+        const list = (tag: string, ns: readonly number[]): string => `<c:${tag}><c:numLit><c:ptCount val="${ns.length}"/>${ns.map((n, k) => `<c:pt idx="${k}"><c:v>${n}</c:v></c:pt>`).join("")}</c:numLit></c:${tag}>`;
+        const ser = (k: number, x: readonly number[], y: readonly number[]): string => `<c:ser><c:idx val="${k}"/><c:order val="${k}"/>${list("xVal", x)}${list("yVal", y)}</c:ser>`;
+        return `<c:scatterChart><c:scatterStyle val="lineMarker"/>${ser(0, [1, 3], [2, 4])}${ser(1, [10, 30, 50], [20, 40, 60])}<c:axId val="1"/><c:axId val="2"/></c:scatterChart>`;
+      });
+  const { lines } = await reading(withPart(harbour(), "/ppt/charts/chart1.xml", plot));
+  expect(lines.find((l) => l.chart !== undefined)?.chart).toMatchObject({ type: "scatter", categories: [], series: [{ values: [2, 4], x: [1, 3] }, { values: [20, 40, 60], x: [10, 30, 50] }] });
+});
+
+test("words that look like notation are words: a cell that ends in a backslash, a row between bars, a bullet typed", async () => {
+  const pieces = [
+    title("Paths"),
+    { kind: "table", name: "Paths", box: box(1, 2, 6, 1), rows: [["C:\\", "mid | dle", "end"]] } as const,
+    content(["| {total} due |", "• typed", "one\u2028two"]),
+  ];
+  const { lines } = await reading(deckOf([{ layout: "Title and Content", pieces }]));
+  expect(lines.find((l) => l.kind === "row")?.cells?.map((c) => c.text)).toEqual(["C:\\", "mid \\| dle", "end"]);
+  expect(lines.filter((l) => l.kind === "paragraph" && l.part === "slide").map(({ words, bullet }) => [words, bullet])).toEqual([
+    ["| {total} due |", "•"],
+    ["• typed", "•"],
+    ["one\u2028two", "•"],
+  ]);
+});
+
+test("a box's words are its paragraphs' as they are read", async () => {
+  const { lines } = await reading(harbour(), { slide: 1 });
+  expect(lines.map((l) => l.words)).toEqual([
+    null,
+    "What changes",
+    "Fees rise by 3%\nFor boats over 8 m\nWinter storage stays free",
+    "Fees rise by 3%",
+    "For boats over 8 m",
+    "Winter storage stays free",
+    "Say why the fees rise.\nThank the crew.",
+    "Say why the fees rise.",
+    "Thank the crew.",
+  ]);
+});
+
+test("the caller may write into the bytes while the call runs", async () => {
+  const bytes = harbour();
+  const [given, going] = [await reading(bytes), reading(bytes)];
+  bytes.fill(0);
+  expect(await going).toEqual(given);
 });

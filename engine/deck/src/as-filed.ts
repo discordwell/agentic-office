@@ -7,8 +7,7 @@ import {
   anchoredFacts,
   cellFacts,
   chartLookOf,
-  chartTable,
-  isLong,
+  chartView,
   linesFact,
   outlineFact,
   runFacts,
@@ -19,6 +18,7 @@ import { readDeck, type ColorContext, type DeckModel, type PieceModel } from "@a
 import { arrowsShown } from "./arrows.ts";
 import { ownColours } from "./behind.ts";
 import { bare, colorsOf, fillFact, insetFact, paired, styleFact, withStyle, type Departed, type Pair } from "./departs.ts";
+import { isMeasured } from "./facts.ts";
 import { groundSaid } from "./ground.ts";
 import { langsOf } from "./languages.ts";
 import { paraLooks } from "./para-looks.ts";
@@ -85,7 +85,7 @@ export function asFiled(x: DeckProjection, bytes: Uint8Array): { readonly laid: 
       const m = models.get(v);
       if (m === undefined) return { ...v, fit: null, flags: [], children: v.children.map(filed) };
       const arrow = arrows.get(m)?.label ?? null;
-      const [look, table] = v.chart === null ? [null, null] : [chartLookOf(doc, m), chartTable(doc, m)];
+      const look = v.chart === null ? null : chartLookOf(doc, m, Number.POSITIVE_INFINITY);
       const facts = withStyle(v.facts, styleFact(deck, m) ?? undefined);
       return {
         ...v,
@@ -94,11 +94,11 @@ export function asFiled(x: DeckProjection, bytes: Uint8Array): { readonly laid: 
         flags: [],
         units: v.units.map((u) => ({ ...u, paragraphs: u.paragraphs.map((p) => ({ ...p, flags: [] })) })),
         // A connector's turn is part of how it goes from end to end.
-        facts: [...facts.filter((f) => arrow === null || !/^turned /u.test(f)), ...factsOf(v, m, ctxOf.get(v) ?? null)],
+        facts: [...facts.filter((f) => arrow === null || !/^turned /u.test(f)), ...factsOf(v, m, ctxOf.get(v) ?? null)].filter((f) => !isMeasured(f)),
         children: v.children.map(filed),
         ...((m.altTitle ?? "") === "" ? {} : { altTitle: m.altTitle ?? "" }),
         ...(look === null ? {} : { chartLook: look }),
-        ...(table === null || !isLong(table) ? {} : { chartTable: table }),
+        ...(v.chart === null ? {} : { chart: chartView(doc, m, true) }),
       };
     };
     return {
