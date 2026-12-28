@@ -64,7 +64,7 @@ function before(d: BookDiff, at: CellAt): CellModel | undefined {
 /** Whether every formula of `d`'s newer file stands where it stood in the older and says what it said there. */
 const isSameByFormula = (d: BookDiff): boolean =>
   d.sheetsAdded.length + d.sheetsRemoved.length === 0 &&
-  d.sheetsKept.every((s) => s.old.name === s.now.name && s.map.rows.same && s.map.cols.same && s.cells.every((c) => c.grew === null && (c.followed || (c.old?.formula == null && c.now?.formula == null))) && JSON.stringify(s.old.tables.map((t) => t.range)) === JSON.stringify(s.now.tables.map((t) => t.range))) &&
+  d.sheetsKept.every((s) => s.old.name === s.now.name && s.map.rows.same && s.map.cols.same && s.rowsAdded.length + s.colsAdded.length + s.rowsRemoved.length + s.colsRemoved.length === 0 && s.cells.every((c) => c.grew === null && (c.followed || (c.old?.formula == null && c.now?.formula == null))) && JSON.stringify(s.old.tables.map((t) => t.range)) === JSON.stringify(s.now.tables.map((t) => t.range))) &&
   JSON.stringify(d.old.names.map((n) => [n.name, n.formula])) === JSON.stringify(d.now.names.map((n) => [n.name, n.formula]));
 
 /** A version of the workbook in which the same cells read the same: the one whose graph is made already, if any. */
@@ -73,11 +73,18 @@ function alikeByFormula(made: WorkbookModel, others: readonly WorkbookModel[]): 
   return alike.find(hasGraph) ?? alike[0] ?? made;
 }
 
+/** The formulas that were written otherwise, though they read what they read, and lost the value they had. */
+const unvalued = (d: BookDiff): CellAt[] =>
+  d.sheetsKept.flatMap((s) =>
+    s.now.cells.rowNumbers().flatMap((r) => (s.now.cells.same(r) === s.old.cells.same(r) ? [] : s.now.cells.row(r).flatMap((c) => (c.formula !== null && c.cached === null && before(d, c.at)?.cached != null ? [c.at] : [])))),
+  );
+
 /** `made` with the value of every formula that its changes reach; `now` is the file it was made from, and that from `base`. */
 export async function valued(made: HolderBook, now: HolderBook, theirs: HolderBook, base: HolderBook, reckoning: Reckoning | null): Promise<HolderBook> {
   const [fromNow, fromTheirs] = [diffBooks(now.model, made.model), diffBooks(theirs.model, made.model)];
   const seeds = seedsOf(fromNow);
-  if (seeds.length === 0) return made;
+  const bare = unvalued(fromNow);
+  if (seeds.length + bare.length === 0) return made;
   const model = alikeByFormula(made.model, [now.model, base.model]);
   const graph = graphOf(model);
   const reached = affectedSet(model, graph, seeds);
@@ -85,7 +92,8 @@ export async function valued(made: HolderBook, now: HolderBook, theirs: HolderBo
   const apart = new Set((others.length === 0 ? [] : affectedSet(model, graph, others)).map(keyOf));
   const known: ValueWrite[] = [];
   const rest: CellAt[] = [];
-  for (const at of reached) {
+  const met = new Set(reached.map(keyOf));
+  for (const at of [...reached, ...bare.filter((x) => !met.has(keyOf(x)))]) {
     const c = cellIn(made.model, at);
     if (c === undefined || (c.formula === null && c.role === "own")) continue;
     const its = apart.has(keyOf(at)) ? undefined : before(fromTheirs, at);

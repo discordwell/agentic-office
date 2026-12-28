@@ -117,4 +117,32 @@ describe("blocks and sheets in a join of workbooks", () => {
     const r = await joined(book({ S: due, Rates: [["Rate", 5]] }), book({ S: due, Rates: [["Rate", 6]] }), book({ S: due }));
     expect(r.clashes.map((c) => [c.sheet, c.now, c.stands])).toEqual([["Rates", null, "theirs"]]);
   });
+
+  const FEES: readonly Fee[] = [["Ann", 20], ["Bo", 30], ["Cy", 40]];
+  const LIST = book({ S: [["Boat", "Fee"], ...FEES] });
+  const total = (f: string, v: number, fees = FEES): Uint8Array => book({ S: [["Boat", "Fee"], ...fees, ["All", { f, v }]] });
+
+  it("a total that one side puts under a list is last, and counts the rows that the other puts there", async () => {
+    const [all, row] = [total("SUM(B2:B4)", 90), book({ S: [["Boat", "Fee"], ...FEES, ["Di", 50]] })];
+    for (const [theirs, now] of [[all, row], [row, all]] as const) {
+      const r = await joined(LIST, theirs, now);
+      expect(await formulasOf(r.file)).toEqual(["B6 =SUM(B2:B5) 140"]);
+      expect(await apart(LIST, (await joined(r.file, LIST, r.file)).file)).toEqual([]);
+      expect((await joined(LIST, theirs, r.file)).changes).toEqual([]);
+    }
+  });
+
+  it("two totals of one list both stand, and neither counts the other", async () => {
+    const r = await joined(LIST, total("SUM(B2:B4)", 90), total("SUM(B2:B4)*2", 180));
+    expect(await formulasOf(r.file)).toEqual(["B5 =SUM(B2:B4)*2 180", "B6 =SUM(B2:B4) 90"]);
+  });
+
+  it("a sum counts a row that stands since somebody typed in it, and gets shorter as a row is taken back", async () => {
+    const more: readonly Fee[] = [...FEES, ["Di", 50]];
+    const summed = (fees: readonly Fee[]): Uint8Array => book({ S: [["Boat", "Fee"], ...fees], Sum: [[{ f: `SUM(S!B2:B${fees.length + 1})`, v: sum(fees) }]] });
+    const kept = await joined(summed(more), summed(more.slice(1)), summed([["Ann", 25], ...more.slice(1)]));
+    expect(await formulasOf(kept.file, "Sum")).toEqual(["A1 =SUM(S!B2:B5) 145"]);
+    const back = await joined(summed(more), summed(FEES), summed(more));
+    expect(await formulasOf(back.file, "Sum")).toEqual(["A1 =SUM(S!B2:B4) 90"]);
+  });
 });

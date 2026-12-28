@@ -8,8 +8,8 @@ export const holds = (c: CellModel | undefined): c is CellModel => c !== undefin
 export interface Typed {
   /** Its change, by itemOf. */
   readonly item: string;
-  /** A cell that was there, a comment, or a cell of a row or a column that is new. */
-  readonly of: "cell" | "note" | "row" | "column";
+  /** A cell that was there, a comment or a link, or what stands in a row or a column that is new. */
+  readonly of: "cell" | "thing" | "row" | "column";
   /** The base's row and column it stands in; null for one that is new. */
   readonly row: number | null;
   readonly col: number | null;
@@ -24,7 +24,18 @@ export function typedIn(d: SheetDiff, things: ThingsDiff | undefined, wants: (it
   for (const c of d.cells) if (!c.followed && holds(c.now) && wants(itemOf.cell(d, c))) out.push({ item: itemOf.cell(d, c), of: "cell", row: c.was.row, col: c.was.col, at: c.is });
   for (const [k, { now }] of (things?.notes ?? []).entries()) {
     const [at, item] = [now[0]?.at, itemOf.thing(d, "notes", k)];
-    if (at !== undefined && wants(item)) out.push({ item, of: "note", row: rows.from(at.row), col: cols.from(at.col), at });
+    if (at !== undefined && wants(item)) out.push({ item, of: "thing", row: rows.from(at.row), col: cols.from(at.col), at });
+  }
+  for (const [k, { now, grew }] of (things?.links ?? []).entries()) {
+    const [at, item] = [now === null ? null : { row: now.at.top, col: now.at.left }, itemOf.thing(d, "links", k)];
+    if (at !== null && grew !== true && wants(item)) out.push({ item, of: "thing", row: rows.from(at.row), col: cols.from(at.col), at });
+  }
+  // One in a new line is told with the line.
+  for (const { at } of d.now.notes) {
+    const [row, col] = [rows.from(at.row), cols.from(at.col)];
+    if (row !== null && col !== null) continue;
+    const item = row === null ? itemOf.added(d, "rows", at.row) : itemOf.added(d, "cols", at.col);
+    if (wants(item)) out.push({ item, of: row === null ? "row" : "column", row, col, at });
   }
   const put = (c: CellModel | undefined, of: "row" | "column", item: string, across: number): void => {
     if (c !== undefined && c.formula === null && holds(c) && (wants(item) || wants(itemOf.within(item, across)))) out.push({ item, of, row: rows.from(c.at.row), col: cols.from(c.at.col), at: c.at });

@@ -29,6 +29,9 @@ export interface LineAsk {
   /** What a line of each side holds, to know it by wherever it stands; "" for one that holds too little. */
   readonly wordTheirs: (n: number) => string;
   readonly wordNow: (n: number) => string;
+  /** Whether a line new on a side adds up those right before it, as a total under a list does. */
+  readonly isTotalTheirs: (n: number) => boolean;
+  readonly isTotalNow: (n: number) => boolean;
   readonly prefer: "now" | "theirs";
 }
 
@@ -178,6 +181,8 @@ const MOST_BLOCKS = 4;
 function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh: Set<number>, clashes: LineClash[]): void {
   let at = head;
   let news: Map<string, Node[]> | null = null;
+  /** The last line of `theirs` that went before a total which `now` put in: those that follow it do too. */
+  let over = 0;
   /** A line that `now` put in too, wherever it did. */
   const putInToo = (t: number): Node | null => {
     const word = a.wordTheirs(t);
@@ -193,9 +198,22 @@ function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh:
     const base = a.theirs.from(t);
     const node = base === null ? undefined : byBase.get(base);
     const isNew = a.wantsNew(t);
+    if (isNew && over === t - 1 && over > 0 && !a.isTotalTheirs(t)) {
+      put(at, { now: null, theirs: t, before: null, after: null });
+      at = at.after ?? at;
+      fresh.add(t);
+      over = t;
+      continue;
+    }
     if (node !== undefined && !(isNew && node.now !== null && a.fillsNow(node.now) && !a.alike(t, node.now))) {
+      const isFirst = isNew && !(node.now !== null && a.fillsNow(node.now));
+      const elsewhere = isFirst ? putInToo(t) : null;
+      if (elsewhere !== null) {
+        elsewhere.theirs = t;
+        continue;
+      }
       node.theirs = t;
-      if (isNew && !(node.now !== null && a.fillsNow(node.now))) fresh.add(t);
+      if (isFirst) fresh.add(t);
       at = node;
       continue;
     }
@@ -215,10 +233,15 @@ function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh:
     const isOwn = (n: Node | null): n is Node => n !== null && n.now !== null && n.theirs === null && a.fillsNow(n.now) && isNewIn(a.now, n.now);
     let same: Node | null = null;
     let under = at;
+    let isOver = false;
     for (let n = node === undefined ? at.after : node; isOwn(n) || n === node; n = n.after) {
       if (n === null) break;
       if (n.now !== null && a.alike(t, n.now) && n.theirs === null) same ??= n;
-      under = n;
+      if (!isOver && n.now !== null && a.isTotalNow(n.now) && !a.isTotalTheirs(t)) {
+        isOver = true;
+        if (n === node) under = n.before ?? under;
+      }
+      if (!isOver) under = n;
     }
     if (same !== null) {
       same.theirs = t;
@@ -230,8 +253,9 @@ function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh:
       elsewhere.theirs = t;
       continue;
     }
+    if (isOver) over = t;
     const next = under.after;
-    const isBlank = node !== undefined && next !== null && next.now !== null && next.theirs === null && !a.fillsNow(next.now) && blankIn(a, next.now);
+    const isBlank = !isOver && node !== undefined && next !== null && next.now !== null && next.theirs === null && !a.fillsNow(next.now) && blankIn(a, next.now);
     if (isBlank) next.theirs = t;
     else put(under, { now: null, theirs: t, before: null, after: null });
     at = (isBlank ? next : under.after) ?? under;

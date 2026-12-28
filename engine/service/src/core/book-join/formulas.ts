@@ -262,6 +262,44 @@ export function grown(f: Led, growths: readonly Growth[], heldOnly = false): str
   });
 }
 
+/** A cell of the file made, and where its formula stood in the version it is from. */
+export interface Placed {
+  readonly sheet: SheetKey;
+  readonly row: number;
+  readonly col: number;
+  readonly was: { readonly row: number; readonly col: number };
+}
+
+/** The areas of a formula on its own sheet that end right before its cell, or a line short of it, over more lines than one. */
+export function areasBefore(stored: string, { row, col }: { readonly row: number; readonly col: number }): { readonly rows: boolean; readonly cols: boolean } {
+  const read = tokenizeFormula(stored);
+  const areas = read.ok ? read.tokens.list.flatMap((t) => (t.kind === "ref" && t.prefix === null && t.target.kind === "area" ? [t.target] : [])) : [];
+  const ends = (a: number, b: number, own: number): boolean => a !== b && Math.max(a, b) < own && Math.max(a, b) >= own - 2;
+  return { rows: areas.some((t) => ends(t.a.row.n, t.b.row.n, row)), cols: areas.some((t) => ends(t.a.col.n, t.b.col.n, col)) };
+}
+
+/**
+ * The formula of a line that a side put in, over the areas that `growths` made longer: one that ended right before its own
+ * line still does, whatever the other side put in between, and none reads the line itself. `isTotal`: whether a line of
+ * the file made adds up others as this one does, and is not counted with them.
+ */
+export function grownBefore(f: Led, growths: readonly Growth[], own: Placed, isTotal: (axis: "rows" | "cols", line: number, over: Omit<Rect, "sheet">) => boolean): string {
+  return printed(f, (rect, _, k) => {
+    const token = f.tokens.list[k];
+    const t = token?.kind === "ref" && token.target.kind === "area" ? token.target : null;
+    if (t === null) return null;
+    const more = growths.filter((g) => holds(rect, g.from)).reduce<Omit<Rect, "sheet">>((r, g) => union(r, g.to), rect);
+    if (rect.sheet !== own.sheet) return more;
+    let { bottom, right } = more;
+    const inCols = rect.left <= own.col && own.col <= rect.right;
+    if (Math.max(t.a.row.n, t.b.row.n) === own.was.row - 1 || (inCols && rect.bottom < own.row && bottom >= own.row)) bottom = own.row - 1;
+    else if (Math.max(t.a.col.n, t.b.col.n) === own.was.col - 1 || (!inCols && rect.right < own.col && right >= own.col)) right = own.col - 1;
+    while (bottom > rect.bottom && isTotal("rows", bottom, rect)) bottom--;
+    while (right > rect.right && isTotal("cols", right, rect)) right--;
+    return { ...more, bottom, right };
+  });
+}
+
 /** One formula that neither side wrote anew, over what each side's reads; null where the two are not the same formula. */
 export function united(a: Led, b: Led): string | null {
   const solid = (l: Led): number[] => l.tokens.list.flatMap((t, k) => (t.kind === "space" ? [] : [k]));

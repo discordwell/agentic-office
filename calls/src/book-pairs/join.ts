@@ -45,6 +45,7 @@ const WHY: Readonly<Record<string, string>> = {
   holds_values: "some of these cells hold something in the file, which merged they would hide",
   name_taken: "the file has another thing of its name",
   pivot_made: "a PivotTable is made in Excel, over the list it counts",
+  chart_sheet: "a chart that is a sheet of its own stays in its file: moved onto a sheet with cells, in Excel, it comes over",
   read_by_formulas: "formulas of the file name the table",
   filled_by_query: "a query fills the table",
   kept_part_refers: "something in the file that ao does not rewrite, as a PivotTable, stands on these cells",

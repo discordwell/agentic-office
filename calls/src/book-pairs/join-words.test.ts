@@ -89,3 +89,34 @@ test("join after join onto the last result answers as each would by itself, and 
   const [a, b] = [first.book, next.book].map((x) => x.model.sheets[0]?.cells);
   expect(a?.rowNumbers().filter((r) => a.same(r) !== b?.same(r))).toEqual([9]);
 });
+
+test("cells that one side typed beside a list and a column that the other did there are held cell by cell", async () => {
+  const one = await saved([{ cell: "Hires!D3", value: "Quill" }], BASE);
+  const column = await saved([{ cell: "Hires!D3", value: "Reed" }, { cell: "Hires!D4", value: "Sedge" }], BASE);
+  for (const [theirs, now, stands] of [[one, column, "Reed"], [column, one, "Quill"]] as const) {
+    const r = await joined(BASE, theirs, now);
+    expect(r.clashes.map((c) => [c.line, c.stands])).toEqual([["Hires!D3", "now"]]);
+    expect(await lines(r.file)).toContain(`3 | Gig 2 | 27 | leaks | ${stands}`);
+    expect(await lines(r.file)).toContain("4 | Gig 3 | 30 | new | Sedge");
+  }
+});
+
+test("a sheet that both sides made stands once where it is the same, and twice where one of them wrote more", async () => {
+  const may: BookEdit = { addSheet: "May", copyOf: "Berths" };
+  const [plain, noted] = [await saved([may], BASE), await saved([may, { cell: "May!A2", comment: "Quill" }], BASE)];
+  expect((await joined(BASE, plain, plain)).changes).toEqual([]);
+  const r = await joined(BASE, noted, plain);
+  expect(r.changes.map((c) => [c.kind, c.sheet])).toEqual([["added", "May (2)"]]);
+  expect(await lines(r.file)).toContain("  note on A2 by Ann Teal: Quill");
+  expect((await joined(BASE, noted, r.file)).changes).toEqual([]);
+});
+
+test("a sheet is not taken out from under a name, a footer or a shape that somebody gave it meanwhile", async () => {
+  const gone = await saved([{ remove: "Berths" }], BASE);
+  const named = await saved([{ renameSheet: "Berths", to: "Berths 2028" }], BASE);
+  for (const [theirs, now, stands] of [[gone, named, "now"], [named, gone, "theirs"]] as const) {
+    const r = await joined(BASE, theirs, now, { prefer: stands === "now" ? "theirs" : "now" });
+    expect(r.clashes).toMatchObject([{ stands }]);
+    expect((await lines(r.file)).some((l) => l.includes("Berths 2028"))).toBe(true);
+  }
+});

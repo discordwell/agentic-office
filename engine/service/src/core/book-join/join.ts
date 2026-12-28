@@ -3,7 +3,7 @@
 // done without it.
 import type { RefusalReason } from "@agentic-office/contracts";
 import { MAX_COLS, MAX_ROWS, type Area, type CellAt, type OpId, type SheetKey, type XfIndex } from "@agentic-office/types";
-import { diffBooks, itemOf, lookPairs, namesOf, sameResult, signOf, thingsOf, type AxisMap, type BookDiff, type CellDiff, type SheetDiff, type ThingsDiff } from "../book-pairs/index.ts";
+import { diffBooks, itemOf, lookPairs, namesOf, sameResult, signOf, thingsOf, unsaidIn, type AxisMap, type BookDiff, type CellDiff, type SheetDiff, type ThingsDiff, type Unsaid } from "../book-pairs/index.ts";
 import { replaceParts } from "../opc/index.ts";
 import type { HolderBook } from "../refs/index.ts";
 import { applyChange, written } from "../refs/step.ts";
@@ -14,7 +14,8 @@ import { reorderedRows } from "../sheet-ops/sort/index.ts";
 import { deleteStep, renameStep } from "../sheet-ops/tabs/index.ts";
 import { addSheetEdits, blankOrphanStrings, StringTable, writeCells, type CellChange, type CellContent } from "../sheet-write/index.ts";
 import type { CellModel, SheetModel, TableModel } from "../sml/index.ts";
-import { filledFormula, ledFormula, grown, growthsOf, linesBy, united, type Growth, type Lines, type Route, type Routes } from "./formulas.ts";
+import { isOneSheet, lineWord, tellingWord } from "./alike.ts";
+import { areasBefore, filledFormula, grown, grownBefore, growthsOf, ledFormula, linesBy, united, type Growth, type Led, type Lines, type Route, type Routes } from "./formulas.ts";
 import { Looks } from "./ink.ts";
 import { mergeLines, type LineAsk, type MergedLines } from "./lines.ts";
 import type { FrameWhy } from "./frames.ts";
@@ -60,7 +61,7 @@ export interface LeftOut {
   readonly item: string;
   readonly sheet: SheetKey | null;
   readonly at: Spot | null;
-  readonly why: RefusalReason | "formula_unread" | "kept_cell" | "under_merge" | "pivot_made" | FrameWhy;
+  readonly why: RefusalReason | "formula_unread" | "kept_cell" | "under_merge" | "pivot_made" | "chart_sheet" | FrameWhy;
 }
 
 export interface JoinAsk {
@@ -136,7 +137,7 @@ function withoutOldTexts(book: HolderBook, now: HolderBook): HolderBook {
 
 const STILL: Lines = { at: (n) => n, span: (a, b) => [a, b] };
 /** What a side did to a cell, or to a formula that follows lines which that side put in or took out. */
-const isDone = (c: CellDiff): boolean => !c.followed || c.grew === "longer";
+const isDone = (c: CellDiff): boolean => !c.followed || c.grew !== null;
 const cellsOf = (s: SheetModel, r: number): readonly CellModel[] => s.cells.row(r);
 
 class Joiner {
@@ -151,6 +152,7 @@ class Joiner {
   /** The sheets that `theirs` put in, by their keys there. */
   readonly #added = new Map<SheetKey, { readonly key: SheetKey; readonly name: string }>();
   readonly #trios: Trio[] = [];
+  #unsaid: readonly Unsaid[] | null = null;
   readonly #notes: { readonly sheet: SheetDiff; readonly item: string; readonly at: Typed["at"] }[] = [];
   /** What the tables of each version, by their names in lower case, are called in the file made. */
   readonly #tables = { theirs: new Map<string, string>(), now: new Map<string, string>(), base: new Map<string, string>() };
@@ -206,7 +208,7 @@ class Joiner {
       if (its === undefined || !this.#ask.wants(item)) continue;
       const n = this.#meanwhile.sheetsKept.find((x) => x.old.key === s.key);
       const things = n === undefined ? undefined : thingsOf(this.#meanwhile).sheets.get(n);
-      const isTyped = n !== undefined && typedIn(n, things, () => true).length > 0;
+      const isTyped = n !== undefined && (typedIn(n, things, () => true).length > 0 || sheetTyped(n, things) || this.#isDrawnOn(n));
       if (n !== undefined && (isTyped || isTouched(n) || thingIn(n, things, () => true) !== undefined)) {
         const stands = isTyped ? "now" : this.#ask.prefer;
         this.clashes.push({ item, of: "sheet", base: spot(s.key), theirs: null, now: spot(its.key), made: stands === "now" ? spot(its.key) : null, stands });
@@ -234,7 +236,7 @@ class Joiner {
     for (const t of this.#did.sheetsKept) {
       if (this.#meanwhile.sheets.has(t.old.key)) continue;
       const things = thingsOf(this.#did).sheets.get(t);
-      const typed = typedIn(t, things, this.#ask.wants)[0]?.item;
+      const typed = typedIn(t, things, this.#ask.wants)[0]?.item ?? (sheetTyped(t, things) && this.#ask.wants(itemOf.sheet(t)) ? itemOf.sheet(t) : undefined);
       const changed = typed ?? thingIn(t, things, this.#ask.wants);
       if (changed === undefined) continue;
       const stands = typed === undefined ? this.#ask.prefer : "theirs";
@@ -242,8 +244,11 @@ class Joiner {
       if (stands === "theirs") back.push(t.now);
     }
     for (const s of [...this.#did.sheetsAdded.filter((x) => this.#ask.wants(itemOf.sheetAdded(x))), ...back]) {
-      if (s.kind !== "worksheet") continue;
-      const has = this.#meanwhile.sheetsAdded.find((x) => (x.name.toLowerCase() === s.name.toLowerCase() || x.name.toLowerCase().startsWith(`${s.name.toLowerCase()} (`)) && isSameSheet(s, x));
+      if (s.kind !== "worksheet") {
+        this.left.push({ item: itemOf.sheetAdded(s), sheet: null, at: null, why: "chart_sheet" });
+        continue;
+      }
+      const has = this.#meanwhile.sheetsAdded.find((x) => (x.name.toLowerCase() === s.name.toLowerCase() || x.name.toLowerCase().startsWith(`${s.name.toLowerCase()} (`)) && isOneSheet(s, x));
       if (has !== undefined) {
         this.#added.set(s.key, has);
         continue;
@@ -255,6 +260,12 @@ class Joiner {
       this.#book = book;
       this.#added.set(s.key, { key: made.key, name });
     }
+  }
+
+  /** Whether `now` put a picture or a shape on a sheet, or wrote into one. */
+  #isDrawnOn(n: SheetDiff): boolean {
+    this.#unsaid ??= unsaidIn(this.#ask.base, this.#ask.now, this.#meanwhile);
+    return this.#unsaid.some((u) => u.kind === "pictures" && u.sheet === n.now.name);
   }
 
   /** The sheet of the file made that the one before `s` in `theirs` is. */
@@ -274,7 +285,9 @@ class Joiner {
   #lines(t: SheetDiff, n: SheetDiff, axis: "rows" | "cols", kept: Set<number>): MergedLines {
     const { prefer, wants } = this.#ask;
     const isRow = axis === "rows";
-    const [added, removed] = isRow ? [t.rowsAdded, t.rowsRemoved] : [t.colsAdded, t.colsRemoved];
+    // Where `now` typed a cell or two into a blank column, one of `theirs` there comes cell by cell.
+    const cellwise = new Set(isRow ? [] : this.#cellwise(t, n));
+    const [added, removed] = isRow ? [t.rowsAdded, t.rowsRemoved] : [t.colsAdded.filter((c) => !cellwise.has(c)), t.colsRemoved];
     const [isAdded, isRemoved] = [new Set(added), new Set(removed)];
     const most = isRow ? MAX_ROWS : MAX_COLS;
     const end = (s: SheetModel): number => Math.min(most, (isRow ? s.used?.bottom : s.used?.right) ?? 0);
@@ -307,9 +320,11 @@ class Joiner {
       backNow: (isRow ? n.rowsRemoved : n.colsRemoved).filter((k) => n.map[axis].to(k) !== null && byTheirs.has(k)),
       typedNow: (k) => byNow.has(k),
       typedTheirs: (k) => byTheirs.has(k),
-      alike: (a, b) => signsOf(t, a, isRow, n).join("\n") === signsOf(n, b, isRow, t).join("\n"),
-      wordTheirs: (k) => wordOf(t, k, isRow, n),
-      wordNow: (k) => wordOf(n, k, isRow, t),
+      alike: (a, b) => lineWord(t, a, isRow, n) === lineWord(n, b, isRow, t),
+      wordTheirs: (k) => tellingWord(t, k, isRow, n),
+      wordNow: (k) => tellingWord(n, k, isRow, t),
+      isTotalTheirs: (k) => isTotal(t.now, k, isRow),
+      isTotalNow: (k) => isTotal(n.now, k, isRow),
       prefer,
     };
     const m = mergeLines(ask);
@@ -318,7 +333,9 @@ class Joiner {
     // The last ones hold nothing any more in `theirs`, and are no lines that went.
     for (const k of removed) if (t.map[axis].to(k) !== null && byNow.has(k) && ask.wantsGone(k)) kept.add(k);
     const met = new Set(m.clashes.flatMap((c) => (c.kind === "gone" ? [c.base] : [])));
-    for (const c of [...m.clashes, ...[...kept].filter((k) => !met.has(k)).map((base) => ({ kind: "gone", by: "theirs", base }) as const)]) {
+    const last = [...kept].filter((k) => !met.has(k));
+    for (const c of m.clashes) if (c.kind === "gone" && c.by === "theirs") kept.add(c.base);
+    for (const c of [...m.clashes, ...last.map((base) => ({ kind: "gone", by: "theirs", base }) as const)]) {
       if (c.kind === "order") {
         const run = t.sorts[axis].find((s) => s.first <= c.run.first && s.last >= c.run.last) ?? c.run;
         this.clashes.push({ item: itemOf.order(t, axis, run), of: "order", base: line(t.old.key, run.first), theirs: line(t.now.key, run.to), now: line(n.now.key, n.map[axis].place(run.first) ?? run.first), made: line(n.now.key, m.ofNow(n.map[axis].place(run.first) ?? run.first) ?? 0), stands: prefer });
@@ -329,9 +346,9 @@ class Joiner {
         this.clashes.push({ item: itemOf.removed(t, axis, c.base), of, base: line(t.old.key, c.base), theirs: null, now: was === null ? null : line(n.now.key, was), made: was === null ? null : line(n.now.key, m.ofNow(was) ?? 0), stands: "now" });
       else
         for (const [item, w] of new Map((byTheirs.get(c.base) ?? []).map((w) => [w.item, w]))) {
-          // A comment is told once it is known where it comes to stand; a line that is new on a blank one took nothing's place.
-          if (w.of === "note") this.#notes.push({ sheet: t, item, at: w.at });
-          if (w.of === "note" || w.of === of) continue;
+          // A comment or a link is told once it is known where it comes to stand; a line that is new on a blank one took nothing's place.
+          if (w.of === "thing") this.#notes.push({ sheet: t, item, at: w.at });
+          if (w.of === "thing" || w.of === of) continue;
           const [base, theirs] = w.of === "cell" ? [spot(t.old.key, w.row ?? 0, w.col ?? 0), spot(t.now.key, w.at.row, w.at.col)] : [null, w.of === "row" ? spot(t.now.key, w.at.row) : spot(t.now.key, 0, w.at.col)];
           this.clashes.push({ item, of: w.of, base, theirs, now: null, made: is === null ? null : line(n.now.key, m.ofTheirs(is) ?? 0), stands: "theirs" });
         }
@@ -339,7 +356,13 @@ class Joiner {
     return m;
   }
 
-  /** The comments that `theirs` wrote on a line that `now` took out, each once however many of its lines come back. */
+  /** The columns of `theirs` in blank places of the base where `now` typed cells and no column. */
+  #cellwise(t: SheetDiff, n: SheetDiff): number[] {
+    const typed = new Set(n.cells.flatMap((c) => (c.old === undefined && holds(c.now) ? [c.was.col] : [])));
+    return t.colsAdded.filter((c) => typed.has(t.map.cols.from(c) ?? 0));
+  }
+
+  /** The comments and links that `theirs` put on a line that `now` took out, each once however many of its lines come back. */
   #noted({ t, n, rows, cols }: Trio): void {
     for (const { item, at } of new Map(this.#notes.filter((x) => x.sheet === t).map((x) => [x.item, x])).values()) {
       const [row, col] = [rows.ofTheirs(at.row), cols.ofTheirs(at.col)];
@@ -487,7 +510,7 @@ class Joiner {
       }
       const news = cols.fresh.size === 0 ? [] : t.now.cells.rowNumbers().filter((r) => !rows.fresh.has(r));
       for (const r of news) for (const c of cellsOf(t.now, r)) if (cols.fresh.has(c.at.col)) whole(c, place(r, c.at.col), itemOf.added(t, "cols", c.at.col));
-      const changes = [...t.cells.filter(isDone), ...emptiedIn(t).filter((c) => !trio.kept.rows.has(c.was.row) && !trio.kept.cols.has(c.was.col))];
+      const changes = [...t.cells.filter(isDone), ...firstIn(t, this.#cellwise(t, n)), ...emptiedIn(t).filter((c) => !trio.kept.rows.has(c.was.row) && !trio.kept.cols.has(c.was.col))];
       if (changes.length > 0) this.#changed(trio, changes, place, { theirs, now, base }, looks, add);
     }
     for (const [key, to] of this.#added) {
@@ -507,9 +530,12 @@ class Joiner {
     looks: Looks,
     add: (change: CellChange, item: string, from: Spot) => void,
   ): void {
-    const meanwhile = new Map([...n.cells.filter(isDone), ...emptiedIn(n)].map((c) => [`${c.was.row},${c.was.col}`, c]));
+    const meanwhile = new Map([...n.cells.filter(isDone), ...firstIn(n, n.colsAdded), ...emptiedIn(n)].map((c) => [`${c.was.row},${c.was.col}`, c]));
     const dressed = lookPairs(this.#did);
+    // An area that lost lines in `theirs` has those that stand after all.
+    const areKept = this.#trios.some((x) => x.kept.rows.size + x.kept.cols.size > 0);
     for (const c of changes) {
+      if (c.grew === "shorter" && areKept) continue;
       const item = c.item ?? itemOf.cell(t, c);
       if (!(this.#ask.wants(item) || this.#ask.wants(itemOf.within(item, c.was.col)) || (c.grew !== null && this.#bringsLines())) || rows.fresh.has(c.is.row) || cols.fresh.has(c.is.col)) continue;
       const at = place(c.is.row, c.is.col);
@@ -585,6 +611,13 @@ class Joiner {
     for (const { t, n, rows, cols } of this.#trios) {
       const sheet = this.#book.model.sheets.find((s) => s.key === n.now.key);
       if (sheet === undefined) continue;
+      /** A formula of a line that one side put in, at its place here. */
+      const inNew = (mine: Led, growths: readonly Growth[], c: CellModel, row: number, col: number): string =>
+        grownBefore(mine, growths, { sheet: sheet.key, row, col, was: c.at }, (axis, line, over) => {
+          const across = axis === "rows" ? range(over.left, over.right).map((k) => sheet.cells.get(line, k)) : range(over.top, over.bottom).map((k) => sheet.cells.get(k, line));
+          return across.some((x) => x?.formula != null && areasBefore(x.formula.stored, x.at)[axis]);
+        });
+      const isNewIn = (d: SheetDiff, c: CellModel): boolean => d.rowsAdded.includes(c.at.row) || d.colsAdded.includes(c.at.col);
       const settle = (row: number | null, col: number | null, stored: string | null): void => {
         const is = row === null || col === null ? undefined : sheet.cells.get(row, col);
         if (is?.formula == null || is.role !== "own" || stored === null || isSpelledAlike(is.formula.stored, stored)) return;
@@ -621,7 +654,7 @@ class Joiner {
           else {
             const had = led(was, base);
             const more = had === null || other === null ? null : growthsOf(had, other);
-            settle(row, col, mine === null ? null : grown(mine, [...(more ?? []), ...(was === undefined ? byNow : [])]));
+            settle(row, col, mine === null ? null : isNewIn(t, c) ? inNew(mine, byNow, c, row, col) : grown(mine, [...(more ?? []), ...(was === undefined ? byNow : [])]));
           }
         }
       for (const r of n.now.cells.rowNumbers())
@@ -631,7 +664,7 @@ class Joiner {
           if (row === null || col === null) continue;
           const mine = led(c, now);
           const goesOn = repeats(n.now, c) ? filledFormula(c.formula.stored, n.now.key, r, row, now) : null;
-          settle(row, col, goesOn !== null ? overBoth(goesOn, sheet.key, byTheirs) : mine === null ? null : grown(mine, byTheirs));
+          settle(row, col, goesOn !== null ? overBoth(goesOn, sheet.key, byTheirs) : mine === null ? null : isNewIn(n, c) ? inNew(mine, byTheirs, c, row, col) : grown(mine, byTheirs));
         }
     }
     this.#write(writes, null, "");
@@ -763,6 +796,15 @@ function isSameCell(a: CellModel | undefined, fa: string | null, b: CellModel | 
 const isTouched = (s: SheetDiff): boolean =>
   s.rowsAdded.length + s.rowsRemoved.length + s.colsAdded.length + s.colsRemoved.length + s.sorts.rows.length + s.sorts.cols.length > 0 || s.cells.some((c) => !c.followed);
 
+const range = (a: number, b: number): number[] => Array.from({ length: Math.min(b - a + 1, 64) }, (_, k) => a + k);
+/** Whether a line adds up those right before it. */
+const isTotal = (s: SheetModel, n: number, isRow: boolean): boolean =>
+  (isRow ? cellsOf(s, n) : s.cells.rowNumbers().flatMap((r) => s.cells.get(r, n) ?? [])).some((c) => c.formula !== null && areasBefore(c.formula.stored, c.at)[isRow ? "rows" : "cols"]);
+
+/** Whether a side gave a sheet another name, or words to print on its pages. */
+const sheetTyped = (s: SheetDiff, things: ThingsDiff | undefined): boolean =>
+  s.old.name !== s.now.name || things?.shown.some((x) => x.key !== "area" && typeof x.is === "string" && x.is !== "") === true;
+
 /** The first thing that a side put on a sheet beside its cells, or changed there, by itemOf: a comment, a chart, a rule, a look. */
 function thingIn(s: SheetDiff, t: ThingsDiff | undefined, wants: (item: string) => boolean): string | undefined {
   if (t === undefined) return undefined;
@@ -770,33 +812,22 @@ function thingIn(s: SheetDiff, t: ThingsDiff | undefined, wants: (item: string) 
   return all.flatMap(([kind, list]) => list.flatMap((x, k) => { const item = itemOf.thing(s, kind, k); return x.grew !== true && wants(item) ? [item] : []; }))[0];
 }
 
-const isSameSheet = (a: SheetModel, b: SheetModel): boolean => {
-  const rows = a.cells.rowNumbers();
-  const signs = (s: SheetModel, r: number): string => cellsOf(s, r).flatMap((c) => (signOf(c) === "" ? [] : [`${c.at.col} ${signOf(c)}`])).join("\n");
-  return rows.length === b.cells.rowNumbers().length && rows.every((r) => signs(a, r) === signs(b, r));
-};
-
 /**
- * What a line that a side put in holds, by the base's rows or columns across it; those that are new, or that the other
- * side took out, say nothing of it.
+ * The first cells that a side wrote into blank columns of the base, `cols` of its own, each as a cell that was not there:
+ * the other side may have written one there too.
  */
-function signsOf(d: SheetDiff, n: number, isRow: boolean, other: SheetDiff): string[] {
-  const s = d.now;
-  const there = isRow ? other.map.cols : other.map.rows;
-  const [cells, across] = [isRow ? cellsOf(s, n) : s.cells.rowNumbers().flatMap((r) => s.cells.get(r, n) ?? []), isRow ? d.map.cols : d.map.rows];
-  return cells
-    .flatMap((c): (readonly [number, string])[] => {
-      const at = across.from(isRow ? c.at.col : c.at.row);
-      return signOf(c) === "" || at === null || there.to(at) === null ? [] : [[at, signOf(c)]];
-    })
-    // One side may have dragged its columns.
-    .sort((a, b) => a[0] - b[0])
-    .map(([at, sign]) => `${at} ${sign}`);
-}
-/** What a line holds, where that is enough to know it by wherever it stands; else "". */
-function wordOf(d: SheetDiff, n: number, isRow: boolean, other: SheetDiff): string {
-  const signs = signsOf(d, n, isRow, other);
-  return signs.filter((x) => !x.endsWith(" =")).length > 1 ? signs.join("\n") : "";
+function firstIn(s: SheetDiff, cols: readonly number[]): (CellDiff & { readonly item: string })[] {
+  const news = new Set(s.rowsAdded);
+  const own = cols.flatMap((n) => { const base = s.map.cols.from(n); return base === null ? [] : [[n, base] as const]; });
+  if (own.length === 0) return [];
+  return s.now.cells.rowNumbers().flatMap((r) => {
+    const row = news.has(r) ? null : s.map.rows.from(r);
+    if (row === null) return [];
+    return own.flatMap(([n, col]) => {
+      const c = s.now.cells.get(r, n);
+      return holds(c) ? [{ old: undefined, now: c, was: { row, col }, is: { row: r, col: n }, followed: false, grew: null, emptied: false, item: itemOf.added(s, "cols", n) }] : [];
+    });
+  });
 }
 
 function filledCols(s: SheetModel): ReadonlySet<number> {
