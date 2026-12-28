@@ -115,7 +115,10 @@ function ofObject(l: WrappedPdfiumModule, t: number, i: number, obj: number, box
   return { look, setting };
 }
 
-/** A page's characters, those PDFium generates inside a word left out. */
+/**
+ * A page's characters, those PDFium generates inside a word left out. A text that a mark says for several objects is
+ * given once, with the first of them: PDFium gives it again where another object stands between two of them on the line.
+ */
 export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
   const text = l.FPDFText_LoadPage(page);
   const map = displayMap(l, page);
@@ -126,14 +129,18 @@ export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
     const glyphs: Glyph[] = [];
     const sized: Parameters<typeof sizesOf>[0][number][] = [];
     const shared = new Map<number, OfObject>();
+    const spokenBy = new Map<number, number>();
     const count = l.FPDFText_CountChars(text);
     for (let i = 0; i < count; i++) {
+      const obj = l.FPDFText_GetTextObject(text, i);
+      const info = obj === 0 ? undefined : objects.get(obj);
+      const spoken = info?.spoken ?? 0;
+      if (spoken !== 0 && spokenBy.get(spoken) !== undefined && spokenBy.get(spoken) !== obj) continue;
+      if (spoken !== 0) spokenBy.set(spoken, obj);
       const { rect, origin, at } = placed(l, text, i, box, map);
       const code = l.FPDFText_GetUnicode(text, i);
       // A typeface whose tables name a letter by its code in the file alone gives numbers that are no letter, told as one that has none.
       const ch = code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\0";
-      const obj = l.FPDFText_GetTextObject(text, i);
-      const info = obj === 0 ? undefined : objects.get(obj);
       // A blank PDFium generates names the object beside it and has a setting of its own.
       const apart = obj === 0 || ch.trim() === "";
       const own = (apart ? undefined : shared.get(obj)) ?? ofObject(l, text, i, obj, box);
