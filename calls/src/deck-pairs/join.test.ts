@@ -43,6 +43,12 @@ test("words of one line that each hand changed elsewhere, a cell, a place and a 
   expect(told(both.differs).sort()).toEqual(told(await changes(club, now)).map((x) => x.replaceAll("3%", "4%")).sort());
 });
 
+test("a line of a slide has a changed sum, and what the other hand typed on at the end, though a figure stands between", async () => {
+  const base = deck([{ id: 256, shapes: title("Fees") + bullets("Pay £500 within 30 days of a notice") }]);
+  const r = await joined(base, said(base, 1, "a notice", "a notice at the office"), said(base, 1, "£500", "£560"), { prefer: "theirs" });
+  expect([partOf(r.file, SLIDE(1)).replace(/<[^>]*>/gu, ""), r.clashes]).toEqual([expect.stringContaining("Pay £560 within 30 days of a notice at the office"), []]);
+});
+
 test("the same words changed by both are the caller's to decide, and are told with all three texts", async () => {
   const [theirs, now] = [said(club, 1, "3%", "4%"), said(club, 1, "3%", "5%")];
   const [own, other] = [await joined(club, theirs, now), await joined(club, theirs, now, { prefer: "theirs" })];

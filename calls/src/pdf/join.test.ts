@@ -40,10 +40,10 @@ const allSaid = (r: Awaited<ReturnType<typeof join>>): string => JSON.stringify(
 const lineOf = async (file: Uint8Array, words: string): Promise<string> => part(await reading(file), "words").find((l) => l.text.includes(words))?.line ?? "";
 
 test("a form that one filled in half and another in the other half has both, and one field that both filled is named", async () => {
-  const theirs = (await changed(BASE, [{ field: "boat", value: "Heron" }, { field: "remarks", value: "Two keys at the office" }])).file;
+  const theirs = (await changed(BASE, [{ field: "boat", value: "Heron" }, { field: "remarks", value: "Spare keys at the office" }])).file;
   const now = (await changed(BASE, [{ field: "owner", value: "Karl Wren" }, { field: "remarks", value: "Keys at the office from May" }])).file;
   const r = await joined({ base: BASE, theirs, now });
-  expect(await values(r.file)).toEqual(["Heron", "Karl Wren", "Two keys at the office from May"]);
+  expect(await values(r.file)).toEqual(["Heron", "Karl Wren", "Spare keys at the office from May"]);
   expect(r.clashes).toEqual([]);
   const other = (await changed(BASE, [{ field: "boat", value: "Curlew" }])).file;
   const both = await joined({ base: BASE, theirs, now: other });
@@ -83,6 +83,15 @@ test("a printed line that both changed at words far apart has both, and near eac
   const r = await joined({ base: BASE, theirs, now: east });
   expect([(await texts(r.file))[1], r.clashes.length]).toEqual(["The boat is moored at the east quay until May.", 1]);
   expect((await texts((await joined({ base: BASE, theirs, now: east }, { prefer: "theirs" })).file))[1]).toBe("The boat is moored at the south berth until May.");
+});
+
+test("a printed line and a field have a changed sum, and what the other side typed on at the end, though a figure stands between", async () => {
+  const [was, more, typed] = ["Pay £500 within 30 days of a notice.", "Pay £560 within 30 days of a notice.", "Pay £500 within 30 days of a notice at the office."];
+  const base = pdf([{ text: [{ at: [72, 90], words: was }], on: [{ box: [72, 300, 300, 80], keys: textField("remarks", was, "/Ff 4096") }] }]);
+  const wrote = async (words: string): Promise<Uint8Array> => (await changed(base, [{ line: await lineOf(base, "Pay"), text: words }, { field: "remarks", value: words }])).file;
+  const r = await joined({ base, theirs: await wrote(typed), now: await wrote(more) }, { prefer: "theirs" });
+  const both = "Pay £560 within 30 days of a notice at the office.";
+  expect([await texts(r.file), await values(r.file), r.clashes]).toEqual([[both], [both], []]);
 });
 
 test("a sum, a day or a number that both changed is that of one of them, printed or in a field, and never made of both", async () => {
