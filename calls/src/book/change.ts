@@ -1,16 +1,18 @@
 // change on a workbook: the edits written by the save the command makes, in memory, every formula worked out again, and
 // everything that is different then.
-import { whyNot, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import type { Problem, SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { saveBook, type Files, type Saved } from "@agentic-office/service/folder/xlsx";
 import { callUnread } from "../asked.ts";
+import { parseA1 } from "@agentic-office/types";
 import type { ChangeOptions, Edit, Note, Refusal, Refused, Reason } from "../types.ts";
 import { isSigned } from "../file.ts";
 import { faultSaid } from "../said.ts";
+import { addressOf } from "./address.ts";
 import { changesOf } from "./changes.ts";
 import { linesOf, type Laid } from "./lines.ts";
 import { openedBook } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
-import { sentence } from "./said.ts";
+import { refusalSaid, sentence } from "./said.ts";
 import { CheckFailed, inMemory, openTurn, type InMemory, type Writing } from "./session.ts";
 import type { BookChange, BookChanged, BookEdit } from "./types.ts";
 
@@ -105,11 +107,22 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     editOf: (e) => plan.editOf(e.from),
     empty: emptyIn(saved),
   });
-  const notes = [...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) }));
+  const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...looksLost(now, changes)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
   const told = [...changes.map((c) => c.edit), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
   return { ok: true, made: { file: saved.end.bytes, changes, notes: [...notes, ...idle(edits, new Set(told))] } };
+}
+
+/** The cells whose words had several looks and have one now. */
+function looksLost({ book }: InMemory, changes: readonly BookChange[]): Note[] {
+  const rich = changes.filter((c) => {
+    const [held] = c.held;
+    const p = held === undefined || c.kind !== "text" ? null : parseA1(held.cell);
+    const sheet = book.model.sheets.find((s) => s.name === held?.sheet);
+    return p?.ok === true && sheet?.cells.get(p.range.top, p.range.left)?.rich === true;
+  });
+  return rich.map((c) => ({ code: "looks_lost", line: c.line, said: `The words that stood in ${addressOf(c.sheet ?? "", c.cells ?? "")} had parts of different looks. The new ones have the look of the cell.` }));
 }
 
 /** The last of the fewest first edits that fail without the others, where a check of the file names none. */
@@ -132,12 +145,12 @@ async function failing(given: Given, edits: Numbered): Promise<Refusal> {
 function refusedBy(saved: Saved<InMemory>, plan: Planned): Refusal[] {
   const out = new Map<string, Refusal>();
   const put = (edit: number | undefined, code: string, words: string): void => {
-    const r = { edit: edit ?? null, code, said: sentence(words) };
+    const r = { edit: edit ?? null, code, said: words };
     out.set(`${r.edit} ${r.said}`, r);
   };
   for (const { edit, reason } of saved.sent.refused)
-    put(plan.editOf(edit.from), reason.code, reason.code === "core_fault" ? faultSaid(reason.id) : whyNot(reason, typedIn(edit)));
-  for (const p of saved.problems) put(problemOf(p, plan), "line_unread", p.why);
+    put(plan.editOf(edit.from), reason.code, refusalSaid(reason, typedIn(edit)));
+  for (const p of saved.problems) put(problemOf(p, plan), "line_unread", sentence(p.why));
   return [...out.values()];
 }
 

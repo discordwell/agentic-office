@@ -399,9 +399,9 @@ function linesChanged({ before, after }: Compared, pairs: readonly Pair[]): Made
   return out;
 }
 
-/** A name's words, whose cells are on the sheet each names, through that sheet's moves. */
+/** A name's words through the moves of the sheets it names, and under the names they have now. */
 const inNames = (text: string, pairs: readonly Pair[]): string =>
-  text.replace(/('(?:[^']|'')+'|[^\s!':,(]+)!(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)/gu, (all, sheet: string, cells: string) => {
+  pairs.reduce((t, p) => (p.was.name === p.now.name ? t : t.replace(` (on ${p.was.name})`, () => ` (on ${p.now.name})`)), text).replace(/('(?:[^']|'')+'|[^\s!':,(]+)!(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)/gu, (all, sheet: string, cells: string) => {
     const name = sheet.replace(/^'(.*)'$/su, "$1").replaceAll("''", "'");
     const p = pairs.find((q) => q.was.name === name);
     return p === undefined ? all : `${p.was.name === p.now.name ? sheet : addressOf(p.now.name, "").slice(0, -1)}!${carried(cells, p.moves)}`;
