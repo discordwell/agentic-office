@@ -2,7 +2,7 @@
 // another.
 
 /** Pairs of places in `a` and `b`, in order, the most for which `same` holds. */
-function common<A, B>(a: readonly A[], b: readonly B[], same: (x: A, y: B) => boolean): (readonly [number, number])[] {
+export function common<A, B>(a: readonly A[], b: readonly B[], same: (x: A, y: B) => boolean): (readonly [number, number])[] {
   let [from, a1, b1] = [0, a.length, b.length];
   const out: (readonly [number, number])[] = [];
   while (from < a1 && from < b1 && same(a[from] as A, b[from] as B)) out.push([from, from++]);

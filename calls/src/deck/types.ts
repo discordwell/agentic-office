@@ -10,6 +10,8 @@ export interface DeckCell {
   readonly cell: string;
   /** Its words in the notation of the lines: `**Total**`, a ` ¶ ` between two of its paragraphs. */
   readonly text: string;
+  /** The cell it is joined to, whose words show in its place; not there for a cell that shows its own. */
+  readonly joinedTo?: string;
 }
 
 export interface DeckSeries {
@@ -38,9 +40,11 @@ export interface DeckComment {
   /** What an edit's `answer`, `settle`, `reopen` or `uncomment` names. */
   readonly id: string;
   readonly author: string;
-  /** As the file has it, "2027-05-04T09:00:00Z"; "" where it has none. */
+  /** As the file has it, "2027-05-04T09:00:00.000"; "" where it has none. */
   readonly date: string;
+  /** Its words, a `\n` between two paragraphs. */
   readonly text: string;
+  /** Resolved. The comments that PowerPoint wrote before 2021 have no such state, and stay open. */
   readonly settled: boolean;
   readonly answers: readonly { readonly id: string; readonly author: string; readonly date: string; readonly text: string }[];
 }
@@ -70,7 +74,8 @@ export interface DeckLine extends LineBase {
   readonly under: string | null;
   /**
    * The words of a box, a paragraph or the notes as they are read, without marks and bullets: a `\n` between two
-   * paragraphs, a `\v` for a line break within one. `{ line, words }` takes them back. Null for a line that has none of its own, as a table's or a chart's.
+   * paragraphs, a `\v` for a line break within one. `{ line, words }` takes them back. The words in a SmartArt diagram
+   * stand under its box, a line for each of its shapes. Null for a line that has none of its own, as a table's or a chart's.
    */
   readonly words: string | null;
   /** The bullet or the number a paragraph is drawn with; null for none, whatever its words begin with. */
@@ -81,7 +86,7 @@ export interface DeckLine extends LineBase {
   readonly cells?: readonly DeckCell[];
   /** On a chart's own line: what it draws. */
   readonly chart?: DeckChart;
-  /** The comments on this slide or box. Not given yet. */
+  /** The comments on this slide or box, in their order; not there for a line without any. */
   readonly comments?: readonly DeckComment[];
 }
 
@@ -142,6 +147,10 @@ export type DeckEdit =
   /** A line goes elsewhere with what stands under it: after another of its kind, or as the first of `under`'s. */
   | { readonly move: string; readonly after: string }
   | { readonly move: string; readonly under: string | null }
+  /** A slide goes last in a section of the deck, by its name. */
+  | { readonly move: string; readonly section: string }
+  /** A slide is passed over in a show, or shown again; it takes another of the deck's layouts, by its name. */
+  | { readonly slide: string; readonly hidden?: boolean; readonly layout?: string }
   /** The words of a box, a paragraph or a slide's notes, and nothing else of the line. */
   | { readonly line: string; readonly words: string }
   | { readonly line: string; readonly box: Box }
@@ -155,7 +164,8 @@ export type DeckEdit =
    */
   | {
       readonly chart: string;
-      readonly title?: string;
+      /** Null, as `read` gives it for a chart without a title, leaves it so. */
+      readonly title?: string | null;
       readonly categories?: readonly string[];
       readonly series?: DeckChart["series"];
     }
@@ -164,7 +174,10 @@ export type DeckEdit =
   | { readonly on: string; readonly bytes: Uint8Array; readonly alt: string; readonly box?: Box }
   /** A slide like another one, after a slide, first where `after` is null; `edits` name the lines of the one it is like. */
   | { readonly like: string; readonly after: string | null; readonly edits?: readonly DeckEdit[] }
-  /** A comment on a slide or a box, an answer to one, and one settled, opened again or taken out. */
+  /**
+   * A comment on a slide or a box, by `author`, an answer to one, and one settled, opened again or taken out with its
+   * answers, or an answer alone. It is of the kind the deck's comments are, else of the kind PowerPoint writes since 2021.
+   */
   | { readonly comment: string; readonly text: string }
   | { readonly answer: string; readonly text: string }
   | { readonly settle: string }
@@ -183,7 +196,7 @@ export interface DeckChange extends ChangeBase {
    * "text": other words, or other figures of a chart. "place": the box stands elsewhere on its slide, or is larger,
    * smaller or turned. "moved": a slide, box, row, column or paragraph stands elsewhere in its order, or on another
    * slide. "format": the same words and place in another look, or a slide's layout, background, movements or whether it
-   * is hidden. "comment": a comment on the slide or box; `was` and `now` are its words.
+   * is hidden. "comment": a comment on the slide or box, or an answer to one; `was` and `now` are its words.
    */
   readonly kind: "text" | "added" | "removed" | "moved" | "place" | "format" | "comment";
   /** Null for what stands on no slide: a master's or layout's words and looks, the theme, the slides' size. */
@@ -202,7 +215,11 @@ export interface DeckChange extends ChangeBase {
   readonly oldShape: number | null;
   /** Of an added or a moved line: the line of the newer file that it stands after; null for the first. */
   readonly after?: string | null;
-  /** What changed where the two texts do not show it, as "18 pt → 24 pt", "hidden" or `on the layout "Title Slide"`. */
+  /**
+   * What changed where the two texts do not show it, as "text 18 pt → 24 pt", "hidden", "slide 9 → slide 6", or of a
+   * comment "settled", "opened again" or "on the slide now". "column 2": the change is of that column of a table, on the
+   * table's own line, `was` or `now` its cells from the top.
+   */
   readonly what?: string;
 }
 
