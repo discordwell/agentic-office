@@ -57,4 +57,4 @@ export * from "./places/index.ts";
 export { authored } from "./opc/authored.ts";
 export { BEHIND_SAID, plainPackage } from "./join/stays.ts";
 export { PartPlan } from "./deck-write/parts.ts";
-export { decideWhole } from "./revisions/write/whole.ts";
+export { decideWhole, numbered } from "./revisions/write/whole.ts";

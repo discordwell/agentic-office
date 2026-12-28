@@ -65,7 +65,7 @@ export function sumsIn(n: Named, tables: readonly number[], lid: string): { read
         const sum = found.reduce((s, t) => s + (amountOf(t) ?? 0), 0);
         const picture = switchOf(code, "#");
         const places = placesIn(found);
-        words.set(first, picture !== null ? pictured(sum, picture, lid) : places > 0 ? pictured(sum, `0.${"0".repeat(places)}`, "en").replace(".", plainNumber(0.5, lid).charAt(1)) : plainNumber(sum, lid));
+        words.set(first, picture !== null ? pictured(sum, picture) : places > 0 ? pictured(sum, `0.${"0".repeat(places)}`).replace(".", plainNumber(0.5, lid).charAt(1)) : plainNumber(sum, lid));
         for (const a of rest) words.set(a, "");
       }),
     );

@@ -6,14 +6,18 @@ import type { ObjRef } from "@agentic-office/types";
 import {
   dictOf,
   nameOf,
+  PDF_NULL,
+  pdfArray,
   pdfDict,
   pdfName,
   pdfNum,
   pdfRef,
+  pdfStr,
   refOf,
   type ObjectDoc,
   type PdfValue,
 } from "../objects/index.ts";
+import { textBytes } from "../fill/text-bytes.ts";
 import { destOf, destPage } from "../read/destinations.ts";
 import { at, catalogOf, resolve, textString } from "../read/index.ts";
 import { nameAt } from "../read/values.ts";
@@ -27,6 +31,16 @@ interface Item {
   readonly open: boolean;
   readonly kids: readonly Item[];
 }
+
+/** A new bookmark to the top of a page, over the bookmarks of the file that it is of. */
+export const titledItem = (title: string, page: ObjRef, kids: readonly Item[]): Item => ({
+  title: pdfStr(textBytes(title)),
+  dest: pdfArray([pdfRef(page), pdfName("XYZ"), PDF_NULL, PDF_NULL, PDF_NULL]),
+  action: null,
+  style: [],
+  open: false,
+  kids,
+});
 
 export interface Bookmarks {
   readonly items: readonly Item[];
