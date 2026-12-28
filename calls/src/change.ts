@@ -7,10 +7,11 @@ import { contentsBrought } from "./contents.ts";
 import { written, type Written } from "./edits.ts";
 import { isSigned, openedFile } from "./file.ts";
 import { layoutOf, type Laid, type Layout } from "./layout.ts";
-import { notesOf } from "./notes.ts";
+import { notesOf, type Told } from "./notes.ts";
 import { faultSaid, problemSaid } from "./said.ts";
 import { openSession, PartNotRead, READING, type Session, type Writing } from "./session.ts";
 import type { Change, Changed, ChangeOptions, Edit, Note, Refusal, Refused } from "./types.ts";
+import { untrackedNotes } from "./untracked.ts";
 
 const CALL = "change" as CallId;
 
@@ -20,9 +21,19 @@ interface Opened {
   readonly s: Session;
   readonly before: Layout;
 }
-type Outcome = { readonly ok: true; readonly made: Omit<Changed, "ok" | "refused"> } | Refused;
+interface Made {
+  readonly file: Uint8Array;
+  readonly changes: readonly Change[];
+  readonly notes: readonly Told[];
+}
+type Outcome =
+  | { readonly ok: true; readonly made: Made }
+  /** `beside`: the edits of the lines that one is of (edits.ts). */
+  | (Refused & { readonly beside?: Written["beside"] });
 
 export async function change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused> {
+  const unread = callUnread(edits, options);
+  if (unread !== null) return { ok: false, refused: [unread] };
   const { author, allOrNothing = true, onlyAsked = true, now = new Date() } = options;
   const given = openedFile(file);
   if (!given.ok) return { ok: false, refused: [given.refused] };
@@ -50,9 +61,9 @@ export async function change(file: Uint8Array, edits: readonly Edit[], options: 
     if (outcome.ok) {
       const { file: bytes, changes, notes } = outcome.made;
       const broken = isSigned(given.doc) && bytes !== file ? [SIGNATURE_BROKEN] : [];
-      return { ok: true, file: bytes, changes, notes: [...notes, ...unmade(left, changes), ...broken], refused: told() };
+      return { ok: true, file: bytes, changes, notes: [...noted(left, changes, notes), ...broken], refused: told() };
     }
-    refused.push(...(await blamed(outcome.refused, left, tried)));
+    refused.push(...(await blamed(outcome, left, tried)));
     if (allOrNothing) return { ok: false, refused: told() };
     const not = new Set(refused.map((r) => r.edit));
     left = left.filter(([k]) => !not.has(k));
@@ -66,30 +77,77 @@ const SIGNATURE_BROKEN: Note = {
   said: "The file was signed, and its signature does not hold for the file with these changes.",
 };
 
-/** What a save refused, by edit. A check of the whole file names none: it is the last of the fewest first ones that fail. */
-async function blamed(
-  refused: readonly Refusal[],
-  edits: Numbered,
-  tried: (some: Numbered) => Promise<Outcome>,
-): Promise<readonly Refusal[]> {
-  const named = refused.filter((r) => r.edit !== null);
-  if (named.length > 0) return named;
-  let [passes, fails] = [0, edits.length];
-  while (fails - passes > 1) {
-    const half = (passes + fails) >> 1;
-    if ((await tried(edits.slice(0, half))).ok) passes = half;
-    else fails = half;
+/** A character that no XML, and so no Word file, can hold. */
+const UNHELD = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/u;
+const unheldSaid = (what: string, text: string): string =>
+  `${what} holds a character that no Word file can (U+${(UNHELD.exec(text)?.[0].codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}).`;
+
+/** What a call as a whole asks that cannot be read: a program may be in no typed language. */
+function callUnread(edits: unknown, options: unknown): Refusal | null {
+  const refuse = (code: string, said: string): Refusal => ({ edit: null, code, said });
+  if (!Array.isArray(edits)) return refuse("edits_unread", "`edits` is a list of edits.");
+  const { author, now, tracked } = (options ?? {}) as Readonly<Record<string, unknown>>;
+  if (typeof author !== "string" || (author.trim() === "" && tracked !== false))
+    return refuse("author_missing", "`author` is the name that the tracked changes carry.");
+  if (UNHELD.test(author)) return refuse("author_unread", unheldSaid("`author`", author));
+  if (now !== undefined && !(now instanceof Date && !Number.isNaN(now.getTime())))
+    return refuse("date_unread", "`now` is a Date.");
+  const at = edits.findIndex((e: unknown) => UNHELD.test(textOf(e)));
+  return at < 0 ? null : { edit: at, code: "text_unread", said: unheldSaid("The text", textOf(edits[at])) };
+}
+const textOf = (edit: unknown): string => {
+  const text = typeof edit === "object" && edit !== null && "text" in edit ? edit.text : "";
+  return typeof text === "string" ? text : "";
+};
+
+/**
+ * What a save refused, by edit. Where several edits are of one line, it is the last of the fewest first ones of them
+ * that fail without the others, and so of all the edits where a check of the whole file fails, which names none.
+ */
+async function blamed(outcome: Extract<Outcome, { ok: false }>, edits: Numbered, tried: (some: Numbered) => Promise<Outcome>): Promise<readonly Refusal[]> {
+  const lastOf = async (some: Numbered, refused: readonly Refusal[]): Promise<readonly [number | null, readonly Refusal[]]> => {
+    let [passes, fails, said] = [0, some.length, refused];
+    while (fails - passes > 1) {
+      const half = (passes + fails) >> 1;
+      const r = await tried(some.slice(0, half));
+      if (r.ok) passes = half;
+      else [fails, said] = [half, r.refused];
+    }
+    return [some[fails - 1]?.[0] ?? null, said];
+  };
+  const named = outcome.refused.filter((r) => r.edit !== null);
+  if (named.length === 0) {
+    const [edit] = await lastOf(edits, []);
+    return [{ edit, code: "check_failed", said: faultSaid(null) }];
   }
-  return [{ edit: edits[fails - 1]?.[0] ?? null, code: "check_failed", said: faultSaid(null) }];
+  const out = new Map<number | null, Refusal>();
+  // A check of what the save would write can fail for one edit and name the lines of others.
+  const failed = new Set(named.filter((r) => r.code === "core_fault").map((r) => r.edit));
+  for (const r of named) {
+    const line = failed.has(r.edit) && failed.size > 1 ? failed : new Set(outcome.beside?.(r.edit ?? -1));
+    if (line === failed && r !== named.find((x) => failed.has(x.edit))) continue;
+    const some = edits.filter(([k]) => line.has(k));
+    const alone = some.length < 2 ? null : await tried(some);
+    const [edit, said] = alone === null || alone.ok ? [r.edit, [r]] : await lastOf(some, alone.refused);
+    const why = said.find((x) => x.edit === edit) ?? said[0] ?? r;
+    if (!out.has(edit)) out.set(edit, { ...why, edit });
+  }
+  return [...out.values()];
 }
 
-/** The edits that left their line as it was. */
-const unmade = (edits: Numbered, changes: readonly Change[]): Note[] =>
-  edits.flatMap(([k]) =>
-    changes.some((c) => c.edit === k)
-      ? []
-      : [{ code: "nothing_to_change", line: null, said: `Edit ${k} asks for what the file has already, so it changed nothing.` }],
-  );
+/** The notes for the caller. An edit that left its line as it was has one, with why where the save says it. */
+function noted(edits: Numbered, changes: readonly Change[], notes: readonly Told[]): Note[] {
+  const idle = new Set(edits.map(([k]) => k).filter((k) => !changes.some((c) => c.edit === k)));
+  const why = Map.groupBy(notes, (n) => (n.edit !== undefined && idle.has(n.edit) ? n.edit : null));
+  return [
+    ...(why.get(null) ?? []).map(({ code, line, said }) => ({ code, line, said })),
+    ...[...idle].map((k): Note => {
+      const said = why.get(k) ?? [];
+      const reason = said.length === 0 ? "The file has already what it asks for, or ao does not write it." : said.map((n) => n.said).join(" ");
+      return { code: "nothing_to_change", line: said[0]?.line ?? null, said: `Edit ${k} changed nothing. ${reason}` };
+    }),
+  ];
+}
 
 /** The edits saved in the session, with what follows from them, and what they changed; or why nothing of them stands. */
 async function saved(file: Uint8Array, { s, before }: Opened, asked: Written, writing: Writing): Promise<Outcome> {
@@ -99,10 +157,11 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written, wr
   const [report] = s.folder.reports();
   if (report === undefined) throw new Error("the save gave no report");
   if (result.outcome !== "applied" || report.outcome !== "applied")
-    return { ok: false, refused: refusedBy("problems" in result ? result.problems : [], asked, before) };
+    return { ok: false, refused: refusedBy("problems" in result ? result.problems : [], asked, before), beside: asked.beside };
   if (!(await closed(s))) return { ok: false, refused: [] };
   const bytes = s.bytes();
-  if (report.changes === 0) return { ok: true, made: { file, changes: [], notes: [] } };
+  const wrote = s.store.over;
+  if (report.changes === 0) return { ok: true, made: { file, changes: [], notes: notesOf({ report, base, wrote, before, written: asked, lineNow: before.lineOf }) } };
   const map = await s.anchors();
   const contents = writing.onlyAsked ? null : await contentsBrought(file, bytes, map, writing);
   const last = contents?.bytes ?? bytes;
@@ -124,8 +183,12 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written, wr
     contents: (contents?.wrote ?? []).flatMap((e) => after.lineAt(e.scope, e.path) ?? []),
     said: report.lines,
     written: asked,
+    tracked: writing.tracked,
   });
-  const notes = notesOf({ report, base, wrote: s.store.over, lineNow });
+  const notes = [
+    ...notesOf({ report, base, wrote, before, written: asked, lineNow }),
+    ...untrackedNotes(report.lines, before, after, lineNow),
+  ];
   return { ok: true, made: { file: last, changes, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])] } };
 }
 
@@ -162,7 +225,7 @@ function refusedBy(problems: readonly FolderProblem[], asked: Written, before: L
     const byOld = old === undefined ? undefined : asked.named.get(old);
     const byNew = p.at === null ? undefined : asked.editAt(p.at);
     const edit = (p.wrote === null ? (byOld ?? byNew) : (byNew ?? byOld)) ?? null;
-    const said = problemSaid(p, [...asked.named].flatMap(([l, by]) => (by === edit ? [l] : [])));
+    const said = problemSaid(p, [...asked.named].flatMap(([l, by]) => (by === edit ? [l] : [])), before.lines);
     out.set(`${edit} ${said}`, { edit, code: p.code === "core" ? (p.reason?.code ?? p.code) : p.code, said });
   }
   return [...out.values()];

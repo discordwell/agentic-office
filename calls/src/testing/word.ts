@@ -45,6 +45,13 @@ export const HEADING = '<w:pStyle w:val="Heading1"/>';
 export const ITEM = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr>';
 export const marked = (name: string, id: number, runs: string): string =>
   `<w:bookmarkStart w:id="${id}" w:name="${name}"/>${runs}<w:bookmarkEnd w:id="${id}"/>`;
+/** These runs with the comment `id` on them. */
+export const commented = (id: number, runs: string): string =>
+  `<w:commentRangeStart w:id="${id}"/>${runs}<w:commentRangeEnd w:id="${id}"/><w:r><w:commentReference w:id="${id}"/></w:r>`;
+/** The mark of the footnote `id`. */
+export const noteMark = (id: number): string => `<w:r><w:footnoteReference w:id="${id}"/></w:r>`;
+/** A link of these runs to `Made.links`' address of this id. */
+export const link = (id: string, runs: string): string => `<w:hyperlink r:id="${id}">${runs}</w:hyperlink>`;
 /** A table of one paragraph a cell. */
 export const table = (rows: readonly (readonly string[])[]): string => {
   const cell = (text: string): string => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${para(run(text))}</w:tc>`;
@@ -61,10 +68,18 @@ export interface Made {
   readonly settings?: string;
   /** More relationships of the whole file, as a signature's. */
   readonly rels?: string;
+  /** Each comment's words by Tove Berg, by its id. */
+  readonly comments?: Readonly<Record<number, string>>;
+  /** Each footnote's words, by its id. */
+  readonly footnotes?: Readonly<Record<number, string>>;
+  /** Each link's address, by the id of its relationship. */
+  readonly links?: Readonly<Record<string, string>>;
 }
 
+const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
 /** A Word file of these blocks and one A4 section. */
-export function word(blocks: string, { header, settings, rels }: Made = {}): Uint8Array {
+export function word(blocks: string, { header, settings, rels, comments, footnotes, links = {} }: Made = {}): Uint8Array {
   const doc = opened(docxStarter("a4"));
   const textOf = (part: string): string => {
     const read = partXml(doc, part);
@@ -75,23 +90,36 @@ export function word(blocks: string, { header, settings, rels }: Made = {}): Uin
     const at = text.lastIndexOf("</");
     return { part: part as PartName, text: `${text.slice(0, at)}${more}${text.slice(at)}` };
   };
+  const parts: { readonly name: string; readonly kind: string; readonly id: string; readonly text: string }[] = [];
+  if (header !== undefined) parts.push({ name: "header1", kind: "header", id: "rIdHead", text: `<w:hdr ${NS}>${header}</w:hdr>` });
+  if (comments !== undefined) {
+    const by = 'w:author="Tove Berg" w:date="2027-03-01T09:00:00Z" w:initials="TB"';
+    const all = Object.entries(comments).map(([id, text]) => `<w:comment w:id="${id}" ${by}>${para(run(text))}</w:comment>`);
+    parts.push({ name: "comments", kind: "comments", id: "rIdSaid", text: `<w:comments ${NS}>${all.join("")}</w:comments>` });
+  }
+  if (footnotes !== undefined) {
+    const line = (type: string, id: number, mark: string): string =>
+      `<w:footnote w:type="${type}" w:id="${id}"><w:p><w:r><w:${mark}/></w:r></w:p></w:footnote>`;
+    const all = Object.entries(footnotes).map(([id, text]) => `<w:footnote w:id="${id}">${para(`<w:r><w:footnoteRef/></w:r>${run(` ${text}`)}`)}</w:footnote>`);
+    const lines = line("separator", -1, "separator") + line("continuationSeparator", 0, "continuationSeparator");
+    parts.push({ name: "footnotes", kind: "footnotes", id: "rIdNotes", text: `<w:footnotes ${NS}>${lines}${all.join("")}</w:footnotes>` });
+  }
   const refers = header === undefined ? "" : '<w:headerReference w:type="default" r:id="rIdHead"/>';
   const body = `${blocks}<w:sectPr>${refers}${PAGE}</w:sectPr>`;
   const edits: PartEdit[] = [
     { part: `${DIR}/document.xml` as PartName, text: `${XML_DECLARATION}<w:document ${NS}><w:body>${body}</w:body></w:document>` },
+    ...parts.map(({ name, text }): PartEdit => ({ part: `${DIR}/${name}.xml` as PartName, text: `${XML_DECLARATION}${text}` })),
   ];
-  if (header !== undefined)
-    edits.push(
-      { part: `${DIR}/header1.xml` as PartName, text: `${XML_DECLARATION}<w:hdr ${NS}>${header}</w:hdr>` },
-      adding(
-        CONTENT_TYPES_PART,
-        `<Override PartName="${DIR}/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>`,
-      ),
-      adding(
-        `${DIR}/_rels/document.xml.rels`,
-        '<Relationship Id="rIdHead" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>',
-      ),
-    );
+  const types = parts.map(
+    ({ name, kind }) =>
+      `<Override PartName="${DIR}/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml"/>`,
+  );
+  const relations = [
+    ...parts.map(({ name, kind, id }) => `<Relationship Id="${id}" Type="${REL}/${kind}" Target="${name}.xml"/>`),
+    ...Object.entries(links).map(([id, to]) => `<Relationship Id="${id}" Type="${REL}/hyperlink" Target="${to}" TargetMode="External"/>`),
+  ];
+  if (types.length > 0) edits.push(adding(CONTENT_TYPES_PART, types.join("")));
+  if (relations.length > 0) edits.push(adding(`${DIR}/_rels/document.xml.rels`, relations.join("")));
   if (settings !== undefined) {
     const text = textOf(`${DIR}/settings.xml`);
     edits.push({ part: `${DIR}/settings.xml` as PartName, text: text.replace(/(<w:settings\b[^>]*>)/u, `$1${settings}`) });

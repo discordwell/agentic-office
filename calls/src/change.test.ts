@@ -2,35 +2,9 @@
 // it, and what is refused with nothing written.
 import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
-import { change, read, type Change, type Changed, type ChangeOptions, type Edit, type Refused } from "./index.ts";
+import { change, read, type Edit } from "./index.ts";
+import { BY, changed, linesOf, named, NOW, refused, said, texts } from "./testing/calls.ts";
 import { field, HEADING, ITEM, marked, para, partOf, run, table, tracked, word } from "./testing/word.ts";
-
-const NOW = new Date("2027-03-02T09:00:00Z");
-const BY: ChangeOptions = { author: "Ann Teal", now: NOW };
-
-async function linesOf(file: Uint8Array): Promise<readonly { line: string; text: string }[]> {
-  const r = await read(file);
-  if (!r.ok) throw new Error(JSON.stringify(r.refused));
-  return r.lines;
-}
-const texts = async (file: Uint8Array): Promise<string[]> => (await linesOf(file)).map((l) => l.text);
-/** The name of the line whose text holds these words. */
-async function named(file: Uint8Array, words: string): Promise<string> {
-  const line = (await linesOf(file)).find((l) => l.text.includes(words))?.line;
-  if (line === undefined) throw new Error(`no line holds ${words}`);
-  return line;
-}
-async function changed(file: Uint8Array, edits: readonly Edit[], more: Partial<ChangeOptions> = {}): Promise<Changed> {
-  const r = await change(file, edits, { ...BY, ...more });
-  if (!r.ok) throw new Error(JSON.stringify(r.refused));
-  return r;
-}
-async function refused(file: Uint8Array, edits: readonly Edit[], more: Partial<ChangeOptions> = {}): Promise<Refused> {
-  const r = await change(file, edits, { ...BY, ...more });
-  if (r.ok) throw new Error(JSON.stringify(r.changes));
-  return r;
-}
-const said = (changes: readonly Change[]): unknown[] => changes.map(({ kind, was, now, edit, followed }) => ({ kind, was, now, edit, followed }));
 
 const rules = word(
   para(run("Loft rules"), { props: HEADING }) +

@@ -24,6 +24,10 @@ export interface Written {
   readonly named: ReadonlyMap<Laid, number>;
   /** The edit a line of `files` comes from. */
   editAt(at: LineAt): number | undefined;
+  /** The edit whose new line holds this text. */
+  editNew(text: string): number | undefined;
+  /** The edits of the lines that this one is of, its own among them, as they were given. */
+  beside(edit: number): readonly number[];
 }
 
 type Asked =
@@ -41,6 +45,8 @@ interface OnLine {
   readonly last: New[];
 }
 
+/** What a header's or footer's line begins with: the section it is of, and what sets it apart from the others there. */
+const PLACE = /^\[section \d+ · (?:[^\]\\]|\\.)*\] /u;
 const PENDING = /^(\s*↳ (?:your )?)pending /u;
 /** What the folder would read as a line of the file, or as one under a line. */
 const NO_WORDS = /^\s*(?:\{[0-9a-z]{6}\}|↳)/u;
@@ -86,9 +92,11 @@ export function written(files: readonly FolderFile[], { lines }: Layout, edits: 
     if (e.k === "accept" || e.k === "reject") {
       const some = changesOf(e.name);
       if (some.length === 0) return refuse("change_unknown", `The file has no pending change ${e.name}.`);
-      const taken = some.find(({ line, nth }) => decided.some((d) => d.line === line && d.nth === nth));
-      if (taken !== undefined) return refuse("change_named_twice", `Another edit decides the change ${e.name} already.`);
-      return void decided.push(...some.map((c) => ({ edit, choice: e.k, ...c })));
+      const had = (c: Under): Decided | undefined => decided.find((d) => d.line === c.line && d.nth === c.nth);
+      // A moved line is told of twice, where it was and where it is, by one id: both may be decided, one way.
+      if (some.some((c) => had(c) !== undefined && had(c)?.choice !== e.k))
+        return refuse("change_named_twice", `Another edit decides the change ${e.name} already.`);
+      return void decided.push(...some.filter((c) => had(c) === undefined).map((c) => ({ edit, choice: e.k, ...c })));
     }
     const l = byName.get(e.name);
     if (l === undefined) return refuse("line_unknown", `The file has no line ${e.name}.`);
@@ -107,7 +115,9 @@ export function written(files: readonly FolderFile[], { lines }: Layout, edits: 
       return refuse("between_rows", `The line ${e.name} is a row with others after it, where only a row can stand: name the table's last row, or the table's own line.`);
     if (e.k === "words") {
       if (at(l).own !== undefined) return refuse("line_named_twice", `Another edit changes the line ${e.name} already.`);
-      at(l).own = { edit, words: texts.shift() ?? "" };
+      const words = texts.shift() ?? "";
+      // Its tag says where the line stands, which no text of it changes.
+      at(l).own = { edit, words: words.startsWith("[") ? words : `${PLACE.exec(l.text)?.[0] ?? ""}${words}` };
     }
     // After a table's own line a row is the table's first, and anything else stands after the whole table.
     const into = l.kind === "table" && isRow(texts[0] ?? "") ? at(l).next : at(l).last;
@@ -188,7 +198,24 @@ function laidOut(
     texts.set(f.path, out.map((l) => l.text).join("\n"));
     from.set(f.path, out.map((l) => l.edit));
   }
-  return { files: texts, refused, decided: kept, named, editAt: ({ file, line }) => from.get(file)?.[line - 1] };
+  const groups = new Map<Laid, Set<number>>();
+  const share = (l: Laid, edit: number): void => void groups.set(l, (groups.get(l) ?? new Set()).add(edit));
+  for (const [l, edit] of named) share(l, edit);
+  for (const [l, { next, last }] of on) for (const { edit } of [...next, ...last]) share(l, edit);
+  for (const { line, edit } of decided) share(line, edit);
+  const fresh = new Map([...on.values()].flatMap(({ next, last }) => [...next, ...last].map((n) => [n.text, n.edit] as const)));
+  return {
+    files: texts,
+    refused,
+    decided: kept,
+    named,
+    editAt: ({ file, line }) => from.get(file)?.[line - 1],
+    editNew: (text) => fresh.get(text),
+    beside: (edit) => {
+      const all = new Set([edit, ...[...groups.values()].filter((g) => g.has(edit)).flatMap((g) => [...g])]);
+      return [...all].sort((a, b) => a - b);
+    },
+  };
 }
 
 const goneToo = (edit: number, l: Laid): Refusal => ({

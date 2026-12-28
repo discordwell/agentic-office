@@ -2,10 +2,13 @@
 // living word of a range, or that adds a comment or a reply to a range that has none, lets the range reach one living
 // word more: the last before it in its paragraph, else the first after it there, else the first of the paragraphs that
 // follow. The first comment and its replies keep one range. A range somebody else left so, and that nobody answers now,
-// stays as it is, and so does one on words a pending move took: it goes with them when the move is accepted.
-import type { OpenDocument } from "@agentic-office/contracts";
-import type { PartName } from "@agentic-office/types";
+// stays as it is, and so does one on words a pending move took: it goes with them when the move is accepted. The marks
+// never go inside an insertion, whose rejection would take the comment along: this write's own is split round them.
+import type { ApplyContext, OpenDocument } from "@agentic-office/contracts";
+import { ownStamp, type PartName, type TurnStamp } from "@agentic-office/types";
 import { replaceParts } from "../opc/index.ts";
+import { idFloor, RevisionIds } from "../revisions/write/ids.ts";
+import { reopenTags } from "../revisions/write/xml.ts";
 import { attr, readDocument, type Named, type WDoc } from "../wml/index.ts";
 import { elementRange, spliceXml, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { rootOf } from "./threads.ts";
@@ -13,7 +16,8 @@ import { struckRanges, takenBy } from "./visible.ts";
 
 const GONE = new Set(["w:del", "w:moveFrom"]);
 /** What holds a paragraph's runs without being one thing of its own, as a link or a control is. */
-const OPEN = new Set(["w:p", "w:ins", "w:moveTo"]);
+const ADDING = new Set(["w:ins", "w:moveTo"]);
+const OPEN = new Set(["w:p", ...ADDING]);
 const WORD = /[\p{L}\p{N}]/u;
 
 /** Living words of a paragraph: the elements `from` to `to`, side by side, and the one `text` they can be cut in. */
@@ -67,8 +71,35 @@ function livingWords(n: Named): Living[] {
   return out;
 }
 
+/** What a write puts its new markup in with: its stamp, and the ids of the second halves of what it splits. */
+interface Writing {
+  readonly stamp: TurnStamp;
+  readonly fresh: () => number;
+}
+
+/** The outermost insertion around living words, or -1. */
+function insertionOf(n: Named, at: Living): number {
+  let out = -1;
+  for (let p = n.t.parent[at.from] ?? -1; p >= 0 && n.name[p] !== "w:p"; p = n.t.parent[p] ?? -1) if (ADDING.has(n.name[p] ?? "")) out = p;
+  return out;
+}
+
+/** The splice that puts `marks` before the last living word of `at`, or after its first (`after`), and in no insertion. */
+function placed(n: Named, at: Living, marks: string, after: boolean, by: Writing): XmlSplice {
+  const ins = insertionOf(n, at);
+  if (ins < 0) return cutAt(n, at, marks, after);
+  const beside = after ? elementRange(n.t, ins).to : elementRange(n.t, ins).from;
+  const outside = { from: beside, to: beside, text: marks };
+  const own = n.name[ins] === "w:ins" && n.t.parent[at.from] === ins && ownStamp(by.stamp, attr(n, ins, "w", "author"), attr(n, ins, "w", "date"));
+  if (!own) return outside;
+  const split = cutAt(n, at, `</${tagName(n.t, ins)}>${marks}${reopenTags(n.t, [ins], by.fresh)}`, after);
+  // With nothing of the insertion on the other side of the marks, they stand beside it.
+  const edge = n.t.start[after ? (n.t.pair[ins] ?? ins) : ins + 1];
+  return split.from === split.to && split.from === edge ? outside : split;
+}
+
 /** The splice that puts `marks` before the last living word of `at`, or after its first (`after`), cut there where it can be. */
-function placed(n: Named, at: Living, marks: string, after: boolean): XmlSplice {
+function cutAt(n: Named, at: Living, marks: string, after: boolean): XmlSplice {
   const beside = after ? elementRange(n.t, at.to).to : elementRange(n.t, at.from).from;
   const whole = { from: beside, to: beside, text: marks };
   if (at.text === null) return whole;
@@ -99,8 +130,8 @@ function marksOf(n: Named, ids: ReadonlySet<string>): { readonly starts: number[
   return out;
 }
 
-/** The splices that widen the range of the thread `ids` in story `n`; none where no living word can be reached. */
-function widened(n: Named, ids: ReadonlySet<string>): XmlSplice[] {
+/** The splices that widen the range of the thread `ids` in story `n`, in its paragraph where it `stays`; none where no living word can be reached. */
+function widened(n: Named, ids: ReadonlySet<string>, stays: boolean, by: Writing): XmlSplice[] {
   const { starts, ends, refs } = marksOf(n, ids);
   const [first, last] = [Math.min(...starts), Math.max(...ends)];
   if (starts.length === 0 || ends.length === 0 || last < first) return [];
@@ -108,10 +139,10 @@ function widened(n: Named, ids: ReadonlySet<string>): XmlSplice[] {
   const living = livingWords(n).filter((l) => above(n, l.from, "w:txbxContent") === box);
   const before = living.findLast((l) => l.to < first && above(n, l.from, "w:p") === home);
   const at = before ?? living.find((l) => l.from > last);
-  if (at === undefined) return [];
+  if (at === undefined || (stays && above(n, at.from, "w:p") !== home)) return [];
   // A reference stands after its range's end, as Word writes it.
   const cuts = (before === undefined ? [...ends, ...refs] : starts).map((i): XmlSplice => ({ ...elementRange(n.t, i), text: "" }));
-  return [...cuts, placed(n, at, cuts.map((c) => n.t.source.slice(c.from, c.to)).join(""), before === undefined)];
+  return [...cuts, placed(n, at, cuts.map((c) => n.t.source.slice(c.from, c.to)).join(""), before === undefined, by)];
 }
 
 /** The w:ids of the comments that have a range in the document. */
@@ -132,15 +163,18 @@ function hidden(was: WDoc, now: WDoc): Set<string>[] {
 }
 
 /** `doc`, written from `base`, with the range of each thread that the write hid from Word's reader widened, and the parts that changes. */
-export function rangesShown(base: OpenDocument, doc: OpenDocument): { readonly doc: OpenDocument; readonly parts: PartName[] } {
+export function rangesShown(base: OpenDocument, doc: OpenDocument, ctx: ApplyContext): { readonly doc: OpenDocument; readonly parts: PartName[] } {
   const now = readDocument(doc);
   const threads = now.comments.size === 0 ? [] : hidden(readDocument(base), now);
+  if (threads.length === 0) return { doc, parts: [] };
+  const ids = new RevisionIds(idFloor(doc, ctx.floor));
+  const by: Writing = { stamp: ctx.stamp, fresh: () => ids.unrecorded() };
   let out = doc;
   const parts = new Set<PartName>();
   // One thread after the other: two may reach for one word, whose run the first one cuts.
-  for (const ids of threads)
+  for (const thread of threads)
     for (const { part, named: n } of readDocument(out).stories) {
-      const splices = widened(n, ids);
+      const splices = widened(n, thread, ctx.policy.rangesStay === true, by);
       const r = splices.length === 0 ? null : replaceParts(out, [{ part, text: spliceXml(n.t.source, splices) }]);
       if (r?.ok !== true) continue;
       out = r.doc;
