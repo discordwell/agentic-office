@@ -9,7 +9,7 @@ import { Root, withAttributes } from "../join/parts.ts";
 import { recounted } from "../onto/index.ts";
 import { mainDocumentPart, packagePart, packageParts, partBytes, relationshipsOf, replaceParts, savePackage } from "../opc/index.ts";
 import { withoutLostLinks } from "../opc/link-rels.ts";
-import { attr, child, children, nameElements, placesOf, readDocument, sectionProps, type Named } from "../wml/index.ts";
+import { attr, child, children, nameElements, placesOf, readDocument, relTypeIs, sectionProps, type Named } from "../wml/index.ts";
 import { attributesOf, decodeAttribute, elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 import { aligned, alike, markupOf, wordsOf, type Pair } from "./align.ts";
 import { Carry, openRoot, type Renamed } from "./carry.ts";
@@ -111,13 +111,21 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
     if (words.length > 0) return { ok: false, why: { words } };
     stories.set(part, story);
   }
+  // A note is there while its mark is, and a comment while its own is, which can be in a note.
+  const marks = new Remarks([...texts.values()], long);
+  for (const x of parts) if (NOTES.test(x.root)) texts.set(x.part, listed(x, carry, marks, new Set()));
   const remarks = new Remarks([...texts.values()], long);
   // A comment without a mark in the text is none.
   const unmarked = new Set(
     [...readDocument(now).comments.values()].flatMap((c) => (remarks.has("comment", carry.id("comment", c.id)) ? [] : [`comment ${c.id}`, `para ${c.paraId}`, `durable ${c.durableId?.toUpperCase() ?? ""}`])),
   );
-  for (const x of parts) if (LISTS.test(x.root)) listed(x, carry, remarks, unmarked);
+  for (const x of parts) if (LISTS.test(x.root) && !NOTES.test(x.root)) listed(x, carry, remarks, unmarked);
   for (const { name } of packageParts(now)) others(long, small, now, name, carry);
+  // A part with a comment in it leads to the comments: LibreOffice opens no file in which a note's does not.
+  const comments = relationshipsOf(now, mainDocumentPart(now)).find((x) => relTypeIs(x.type, "comments"));
+  for (const { part, j } of parts)
+    if (part !== main && comments?.part != null && placesOf(j, "w:commentReference").length > 0 && !relationshipsOf(long, part).some((x) => relTypeIs(x.type, "comments")))
+      carry.fill.link(part, { type: comments.type, part: carry.partOf(comments.part) });
   const made = carry.finish();
   if (!made.ok) return { ok: false, why: made.refusal };
   const { doc: laid } = withoutLostLinks(long, made.doc);
@@ -1073,8 +1081,8 @@ function keyIn(n: Named, el: number, carry: Carry | null = null): string {
 }
 const byKey = (n: Named | undefined, carry: Carry | null = null): Map<string, number> => new Map((n === undefined ? [] : children(n, n.t.root)).map((el) => [keyIn(n as Named, el, carry), el] as const));
 
-/** A part whose root holds notes, comments or what is said of them, each under its id: those that changed, came or went. */
-function listed({ part, name, c, n: held, j }: Omit<Parts, "c"> & { readonly c: Named | undefined }, carry: Carry, remarks: Remarks, unmarked: ReadonlySet<string>): void {
+/** A part whose root holds notes, comments or what is said of them, each under its id: those that changed, came or went. Gives its text. */
+function listed({ part, name, c, n: held, j }: Omit<Parts, "c"> & { readonly c: Named | undefined }, carry: Carry, remarks: Remarks, unmarked: ReadonlySet<string>): string {
   const n = openRoot(held);
   const isMarked = (el: number): boolean => {
     const [ns, local, kind] = KEYS[j.name[el] ?? ""] ?? ["", "", null];
@@ -1098,7 +1106,10 @@ function listed({ part, name, c, n: held, j }: Omit<Parts, "c"> & { readonly c: 
     const own = has.has(key) || c === undefined ? undefined : there.get(keyIn(c, el, carry));
     if (own !== undefined && !remarks.stays(n, own)) splices.push({ ...elementRange(n.t, own), text: "" });
   }
-  if (splices.length > 0) carry.fill.put({ part, text: spliceXml(n.t.source, [...root.splices(), ...splices]) }, null);
+  if (splices.length === 0) return held.t.source;
+  const text = spliceXml(n.t.source, [...root.splices(), ...splices]);
+  carry.fill.put({ part, text }, null);
+  return text;
 }
 
 /** Where the notes of the small file as it is now stand in the long one's part of them. */
