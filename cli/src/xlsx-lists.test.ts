@@ -150,7 +150,7 @@ describe("a rule line no save can write", () => {
     edit(file, "format.md", (t) =>
       t
         .replace(/^conditional G2:G4: .*$/mu, "conditional G2:G4: icon set")
-        .replace(/^## Plan$/mu, "## Plan\nvalidation B2:B4: takes a whole number between 1 and 9"),
+        .replace(/^## Plan$/mu, "## Plan\nvalidation B2:B4: takes only small boats"),
     );
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(1);
@@ -159,7 +159,7 @@ describe("a rule line no save can write", () => {
       .filter((l) => /^- format\.md line \d+: (conditional|validation) /u.test(l));
     expect(refused).toHaveLength(2);
     for (const line of refused) {
-      expect(line).toMatch(/no line /u);
+      expect(line).toMatch(/no line |no validation rule /u);
       expect(line).not.toMatch(/in your reply|in Excel/u);
     }
   });
