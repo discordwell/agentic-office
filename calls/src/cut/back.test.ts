@@ -489,10 +489,10 @@ test("a bookmark that begins on a line outside the cut does not end before it, t
   const file = word(["One.", "Two boats.", "Three men.", "Four ropes.", "Five."].map((t, k) => para(k === 2 ? start + run(t) : k === 3 ? run(t) + end : run(t))).join(""));
   const base = await cut(file, [{ at: 1 }, { at: 3 }]);
   if (!base.ok) throw new Error("no cut");
-  // An editor leaves the end of a bookmark in the line above the one that it takes out.
-  const theirs = replaced(base.file, DOC, (x) => x.replace(/(Two boats\.<\/w:t><\/w:r>)(<\/w:p>.*?)<w:p>(?:(?!<w:p>).)*Four ropes\..*?<\/w:p>/u, `$1${end}$2`));
+  // An editor leaves the end of a bookmark in the line above the one that it takes out, in which a word is changed too.
+  const theirs = replaced(base.file, DOC, (x) => x.replace(/(Two boats\.<\/w:t><\/w:r>)(<\/w:p>.*?)<w:p>(?:(?!<w:p>).)*Four ropes\..*?<\/w:p>/u, `$1${end}$2`).replace("Two boats.", "Two ships."));
   const xml = partOf((await joined({ base, theirs, now: file })).file);
   expect(xml.match(/<w:bookmark(?:Start|End)/gu)).toEqual(["<w:bookmarkStart", "<w:bookmarkEnd"]);
-  expect(xml.indexOf("Two boats.")).toBeLessThan(xml.indexOf("<w:bookmarkStart"));
+  expect(xml.indexOf("Two ships.")).toBeLessThan(xml.indexOf("<w:bookmarkStart"));
   expect(xml).not.toContain("Four ropes.");
 });
