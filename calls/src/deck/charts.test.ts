@@ -1,10 +1,10 @@
 // The words of a chart on a slide, which stand in several places of it at once: its title, its axes' titles, the names of
 // its series and categories, the labels at its points and its alt text.
 import { expect, test } from "vitest";
-import type { DeckEdit } from "../index.ts";
+import { join, type DeckEdit } from "../index.ts";
 import { box } from "@agentic-office/bench/generator/pptx";
 import { deckOf, title, withPart } from "../testing/deck.ts";
-import { changed, reading } from "../testing/edits.ts";
+import { BY, changed, reading } from "../testing/edits.ts";
 
 const CHART = "/ppt/charts/chart1.xml";
 const rich = (words: string): string => `<c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${words}</a:t></a:r></a:p></c:rich></c:tx>`;
@@ -81,4 +81,20 @@ test("a chart's title changes alone where its series have no names, or its secon
     const done = await changed(file, [{ line: lines.find((l) => l.text.trim().startsWith("title:"))?.line ?? "", text: "title: Boats of Lowe" }]);
     expect((await chartLines(done.file)).map((l) => l.text)).toEqual(lines.map((l) => l.text.replace(/^( *title: ).*/u, "$1Boats of Lowe")));
   }
+});
+
+test("other words at a point of a chart come over in a join, beside another title of the other side", async () => {
+  const base = boats();
+  const lines = await chartLines(base);
+  const at = (begins: string): string => lines.find((l) => l.text.trim().startsWith(begins))?.line ?? "";
+  const edited = async (line: string, text: string): Promise<Uint8Array> => (await changed(base, [{ line, text }])).file;
+  const [label, title] = [await edited(at("label"), 'label "Marlow" 1: Open in May'), await edited(at("title:"), "title: The fleet")];
+  const said = async (theirs: Uint8Array, now: Uint8Array): Promise<unknown> => {
+    const r = await join({ base, theirs, now }, BY);
+    return r.ok ? [(await chartLines(r.file)).map((l) => l.text.trim()).filter((t) => /^(?:title|label)/u.test(t)), r.clashes.length, r.differs.length] : r.refused;
+  };
+  const both = [["title: The fleet", 'label "Marlow" 1: Open in May'], 0, 1];
+  expect([await said(label, title), await said(title, label)]).toEqual([both, both]);
+  const shut = await edited(at("label"), 'label "Marlow" 1: Shut in May');
+  expect(await said(label, shut)).toEqual([["title: Boats of Marlow", 'label "Marlow" 1: Shut in May'], 1, 1]);
 });
