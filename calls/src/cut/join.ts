@@ -4,6 +4,7 @@
 import {
   askedAt,
   blankOf,
+  brokenMarks,
   commentsIn,
   cutSteps,
   foundIn,
@@ -204,7 +205,9 @@ export async function joinCut({ base, theirs, now }: CutVersions, options: JoinO
   await giveWay();
   const { author, date = new Date() } = options;
   const stamp = (options.tracked ?? tracksChanges(is.file.doc)) ? stampOf(author, date) : null;
-  const made = pasteCut(long.file.doc, was.file.doc, here.stands, is.file.doc, stamp);
+  const brought = await openedFile(theirs);
+  if (!brought.ok) return { ok: false, refused: [{ ...brought.refused, said: `\`theirs\`: ${brought.refused.said}` }] };
+  const made = pasteCut(long.file.doc, was.file.doc, here.stands, is.file.doc, stamp, brought.file.doc);
   if (!made.ok) {
     if (made.why === "places") return refusal("places_unread", "`base.places` does not say where the lines of `base.file` stand in `now`: give both as `cut` or an earlier `join` gave them.");
     if ("words" in made.why) {
@@ -214,13 +217,18 @@ export async function joinCut({ base, theirs, now }: CutVersions, options: JoinO
     }
     return refusal("not_joined", `The lines could not be written into the whole file: ${made.why.detail}. That is a fault of ao.`);
   }
+  // Never a file with half a mark that neither side had so.
+  const known = new Set([long.file.doc, brought.file.doc].flatMap(brokenMarks).map((b) => b.key));
+  const broken = brokenMarks(made.doc).filter((b) => !known.has(b.key));
+  if (broken[0] !== undefined) return refusal("marks_broken", `The whole file would have a mark without its other half, of ${broken[0].said}, so nothing was written. That is a fault of ao and not of the files.`);
   const { hash } = holdFile(made.bytes, made.doc);
   const { inside, outside } = made.renewed;
   const more: Note[] = signatureNotes(long.file.doc, "`now`");
   if (outside > 0) more.push({ code: "numbers_renewed", line: null, said: `${outside === 1 ? "A line" : `${outside} lines`} of the whole file beside the cut named a number that is another one now, as of a clause or a caption, and ${outside === 1 ? "shows" : "show"} the new one.` });
   // A comment on more lines than the cut has goes from the small file with the one it had, and stays in the whole one.
   if (r.changes.some((c) => c.kind === "uncommented") && commentsIn(made.doc) === commentsIn(long.file.doc)) r = { ...r, changes: r.changes.filter((c) => c.kind !== "uncommented") };
-  const again = inside > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
+  // The small file shows a number or a comment as the whole one has it now.
+  const again = inside > 0 || brokenMarks(is.file.doc).length > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
   if (again === null) return as(made.bytes, hash, r.file, made.stands, more);
   const into = await compareWord(here.file, again.file);
   return { ...as(made.bytes, hash, again.file, again.stands, more), ...(into.ok ? { changes: into.changes } : {}) };

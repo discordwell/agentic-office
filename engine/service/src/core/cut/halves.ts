@@ -8,60 +8,52 @@ import { markupOf } from "./align.ts";
 const endOf = (n: Named, el: number): number => n.t.pair[el] ?? el;
 const isIn = (n: Named, some: readonly number[], at: number): boolean => some.some((el) => el <= at && at <= endOf(n, el));
 
+/** The paragraphs that a range from one mark to another is on. */
+const linesFrom = (n: Named, from: number, to: number): number[] => placesOf(n, "w:p").filter((p) => p < to && from < endOf(n, p));
+
 const RANGES = ["bookmark", "commentRange", "moveFromRange", "moveToRange", "perm"];
 const OTHER_HALF: ReadonlyMap<string, string> = new Map(RANGES.flatMap((x) => [[`w:${x}Start`, `w:${x}End`], [`w:${x}End`, `w:${x}Start`]] as const));
 
-/** The starts and ends of ranges in the element `el`, whose other half is in none of those that go. */
+/**
+ * The starts and ends of ranges in the element `el`, whose other half is in none of those that go, and the mark of a comment
+ * that is on lines that stay (comments.ts puts it on these).
+ */
 export function marksLeft(n: Named, gone: readonly number[], el: number): string {
   let out = "";
   for (let i = el; i <= endOf(n, el); i++) {
+    if (n.name[i] === "w:commentReference" && n.name[n.t.parent[i] ?? -1] === "w:r") {
+      const own = attr(n, i, "w", "id");
+      const starts = placesOf(n, "w:commentRangeStart").filter((at) => attr(n, at, "w", "id") === own);
+      if (starts.some((at) => !isIn(n, gone, at) && linesFrom(n, at, i).some((p) => !isIn(n, gone, p)))) out += markupOf(n, n.t.parent[i] ?? -1);
+      continue;
+    }
     const other = OTHER_HALF.get(n.name[i] ?? "");
     const id = other === undefined ? undefined : attr(n, i, "w", "id");
     if (other === undefined || id === undefined) continue;
     const stays = (name: string): boolean => placesOf(n, name).some((at) => attr(n, at, "w", "id") === id && !isIn(n, gone, at));
-    // A comment goes with its mark, and its range with it.
-    if (stays(other) && (!other.startsWith("w:comment") || stays("w:commentReference"))) out += markupOf(n, i);
+    if (stays(other)) out += markupOf(n, i);
   }
   return out;
 }
 
-const MARK = /<w:(bookmark|commentRange)(Start|End)\b[^>]*?\sw:id="([^"]*)"[^>]*?(?:\/>|><\/w:\1\2>)/gu;
+const MARK = /<w:bookmark(Start|End)\b[^>]*?\sw:id="([^"]*)"[^>]*?(?:\/>|><\/w:bookmark\1>)/gu;
 
 /**
- * What comes into a file without the marks whose other half is not in it: of a bookmark, or of a comment's range, whose
- * half stands in it from before, or whose comment has no mark there. `whole`: the text of the file with all that comes in.
+ * What comes into a file without the marks of a bookmark whose other half is not in it: a half of the same one stands in
+ * it from before. `whole`: the text of the file with all that comes in.
  */
-export function withoutLoneMarks(text: string, whole: string): string {
-  return text.replace(MARK, (all, kind: string, half: string, id: string) => {
-    const has = (tag: string): boolean => new RegExp(`<w:${tag}\\b[^>]*?\\sw:id="${id}"`, "u").test(whole);
-    return has(`${kind}${half === "Start" ? "End" : "Start"}`) && (kind === "bookmark" || has("commentReference")) ? all : "";
-  });
-}
+export const withoutLoneMarks = (text: string, whole: string): string =>
+  text.replace(MARK, (all, half: string, id: string) => (new RegExp(`<w:bookmark${half === "Start" ? "End" : "Start"}\\b[^>]*?\\sw:id="${id}"`, "u").test(whole) ? all : ""));
 
-/** The marks that begin or end a comment's range in a file, whose own mark went with these elements. */
-export function rangesLeft(n: Named, gone: readonly number[]): number[] {
-  const idsOf = (stay: boolean): Set<string> => new Set(placesOf(n, "w:commentReference").filter((at) => isIn(n, gone, at) !== stay).map((at) => attr(n, at, "w", "id") ?? ""));
-  const [went, stays] = [idsOf(false), idsOf(true)];
-  if (went.size === 0) return [];
-  return ["w:commentRangeStart", "w:commentRangeEnd"].flatMap((name) => placesOf(n, name)).filter((at) => {
-    const id = attr(n, at, "w", "id") ?? "";
-    return went.has(id) && !stays.has(id) && !isIn(n, gone, at);
-  });
-}
-
-/** The marks that end a range in an element which begins outside it, and those of comments that begin right in the holder. */
-export function openEnds(n: Named, el: number): { readonly ends: number; readonly starts: readonly number[] } {
+/** How many bookmarks end in an element that begin outside it. */
+export function openEnds(n: Named, el: number): number {
   let ends = 0;
-  const starts: number[] = [];
   for (let i = el; i <= endOf(n, el); i++) {
-    const name = n.name[i] ?? "";
-    if (name !== "w:bookmarkEnd" && name !== "w:commentRangeEnd") continue;
-    const start = placesOf(n, name.replace("End", "Start")).find((at) => attr(n, at, "w", "id") === attr(n, i, "w", "id"));
-    if (start !== undefined && isIn(n, [el], start)) continue;
-    ends++;
-    if (start !== undefined && name === "w:commentRangeEnd" && n.t.parent[start] === n.t.parent[el]) starts.push(start);
+    if (n.name[i] !== "w:bookmarkEnd") continue;
+    const start = placesOf(n, "w:bookmarkStart").find((at) => attr(n, at, "w", "id") === attr(n, i, "w", "id"));
+    if (start === undefined || !isIn(n, [el], start)) ends++;
   }
-  return { ends, starts };
+  return ends;
 }
 
 /** The runs that begin, part or end a field whose other marks stay, by the element that goes with them. */
