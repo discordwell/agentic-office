@@ -268,7 +268,7 @@ function wrappers(n: Named): Wrapper[] {
       const body = children(n, i).find((c) => n.name[c] === "w:sdtContent");
       const inner = body === undefined ? [] : children(n, body);
       const block = !inParagraph(n, i);
-      const ranges = block ? tagRanges(n, i, inner) : [];
+      const ranges = tagRanges(n, i, inner);
       out.push({ el: i, content: inner.filter((c) => !ranges.includes(c)), block, ranges });
     }
   }
@@ -279,7 +279,8 @@ function wrappers(n: Named): Wrapper[] {
 export interface Emptied {
   readonly inline: readonly boolean[];
   readonly block: readonly boolean[];
-  /** Whether a control of blocks held a change that the decision decides, and whether it held words. */
+  /** Whether a control, of words and of blocks, held a change that the decision decides, and whether one of blocks held words. */
+  readonly within: readonly boolean[];
   readonly decided: readonly boolean[];
   readonly worded: readonly boolean[];
 }
@@ -297,8 +298,10 @@ export function emptied(n: Named, removed: readonly Range[], els: readonly numbe
   };
   const kept = wrappers(n).filter((w) => !inside(w.el));
   const blocks = kept.filter((w) => w.block);
+  const holds = (w: Wrapper): boolean => els.some((e) => e > w.el && e < (n.t.pair[w.el] ?? w.el));
   return {
-    decided: blocks.map((w) => els.some((e) => e > w.el && e < (n.t.pair[w.el] ?? w.el))),
+    within: kept.filter((w) => !w.block).map((w) => w.ranges.length > 0 && holds(w)),
+    decided: blocks.map(holds),
     worded: blocks.map((w) => hasRun(n, w.el)),
     inline: kept
       .filter((w) => !w.block)
@@ -309,7 +312,7 @@ export function emptied(n: Named, removed: readonly Range[], els: readonly numbe
 
 /** After every pass: removes the wrappers `before` marked emptied that are empty now, each kind matched by order. */
 export function wrapperPass(pass: Pass, part: PartName, before: Emptied, w: PartWriter): void {
-  if (!before.inline.includes(true) && !before.block.includes(true)) return;
+  if (![before.inline, before.block, before.within].some((x) => x.includes(true))) return;
   const n = named(pass.doc, part);
   if (n === null) return;
   const now = wrappers(n);
@@ -330,15 +333,20 @@ export function wrapperPass(pass: Pass, part: PartName, before: Emptied, w: Part
   const stays = done.filter((x) => !empty.includes(x));
   // A range's mark in an emptied control whose other end is elsewhere stays, where the control stood.
   const left = new Map(empty.map((x) => [x.el, openMarkers(n, x.content).map((c) => source(n, c)).join("")]));
+  const inline = now.filter((x) => !x.block);
+  const bare = gone(inline, before.inline);
+  const kept = inline.length !== before.within.length ? [] : inline.filter((x, k) => before.within[k] === true && !bare.includes(x) && settled(x));
+  const round = (x: Wrapper): number[] => x.ranges.filter((r) => r < x.el || r > (n.t.pair[x.el] ?? x.el));
   const splices = [
-    ...gone(
-      now.filter((x) => !x.block),
-      before.inline,
-    ).map((x) => x.el),
-    ...empty.flatMap((x) => [x.el, ...x.ranges.filter((r) => r < x.el || r > (n.t.pair[x.el] ?? x.el))]),
+    ...bare.flatMap((x) => [x.el, ...round(x)]),
+    ...kept.flatMap((x) => x.ranges),
+    ...empty.flatMap((x) => [x.el, ...round(x)]),
     ...stays.flatMap((x) => x.ranges),
   ]
     .map((el) => ({ ...elementRange(n.t, el), text: left.get(el) ?? "" }))
-    .sort((a, b) => a.from - b.from);
-  removeAll(pass, part, n, splices, w);
+    .sort((a, b) => a.from - b.from || b.to - a.to);
+  // What stands in one that goes, goes with it.
+  let end = -1;
+  const apart = splices.filter((s) => (s.from < end ? false : ((end = s.to), true)));
+  removeAll(pass, part, n, apart, w);
 }

@@ -4,14 +4,16 @@ import { headerLinesPlaced, tracksChanges } from "@agentic-office/service/ao";
 import type { AnchorId, CallId } from "@agentic-office/types";
 import { callUnread } from "./asked.ts";
 import { changesOf, toldChanges, type SaidChange, type Saved } from "./changes.ts";
+import { among } from "./compare/beside.ts";
 import { pairsOf } from "./compare/compare.ts";
 import { toldMoves } from "./compare/moves.ts";
+import { numbersBetween, type Numbers } from "./compare/numbers.ts";
 import { contentsBrought, contentsLeft, linesBrought, refreshNotes } from "./contents.ts";
 import { PartNotRead } from "./door.ts";
 import { written, type Written } from "./edits.ts";
 import { openedFile, type WordFile } from "./file.ts";
 import { signatureNotes } from "./kept.ts";
-import type { Laid, Layout } from "./layout.ts";
+import { placed, type Laid, type Layout } from "./layout.ts";
 import { notesOf, type Noted, type Told } from "./notes.ts";
 import { isObject, objectsAsked, type Asked as AskedObject } from "./objects/asked.ts";
 import { Draft, notWritten } from "./objects/draft.ts";
@@ -236,9 +238,10 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
     refresh: refresh?.edit,
     said: lines?.report.lines ?? [],
     written: asked,
-    typed,
+    typed: { ...typed, by: new Map([...typed.by, ...done.by]) },
     asked: done.asked,
     lines: done.lines,
+    widths: done.widths,
     tracked: writing.tracked,
     author: writing.author,
   });
@@ -250,12 +253,20 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
     ...(refresh === undefined || contents === null ? contentsLeft(before, after) : refreshNotes(contents, refresh.pages, after)),
   ];
   const stays = stayed(before, after, lineNow);
+  // The save of the lines tells the numbers that follow what it did, and no save what a column or an item did to them.
+  const { turned, note } = done.recounts ? numbersBetween(before, after, pairsOf(before, after, stays), changes) : NO_NUMBERS;
+  const renumbered = [...turned].flatMap(([l, what]): SaidChange[] => {
+    const old = was.get(l);
+    return old === undefined || changes.some((c) => c.line === l.line) ? [] : [{ kind: "format", ...placed(l, old), was: old.text, now: l.text, what, revisions: [], followed: true }];
+  });
   const moves = (some: readonly SaidChange[]): readonly SaidChange[] =>
     ["added", "removed"].every((kind) => some.some((c) => c.kind === kind))
       ? toldMoves(some, pairsOf(before, after, stays))
       : some;
-  return { ok: true, made: { file: last, changes, moves, notes, did: new Set([...done.did, ...made]), stays } };
+  return { ok: true, made: { file: last, changes: among(changes, renumbered, after), moves, notes: note === null || notes.some((n) => n.code === note.code) ? notes : [...notes, note], did: new Set([...done.did, ...made]), stays } };
 }
+
+const NO_NUMBERS: Numbers = { turned: new Map(), note: null };
 
 /** The lines that the save's own session knows to be one in both files, by their names. */
 const stayed = (before: Layout, after: Layout, lineNow: (a: AnchorId) => Laid | undefined): (readonly [string, string])[] => {

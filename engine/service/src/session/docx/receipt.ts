@@ -112,6 +112,7 @@ function laterAsked(
     case "fill_slot":
     case "fill_place":
     case "set_field":
+    case "repeat_item":
     case "insert_note":
     case "set_link":
     case "set_control":

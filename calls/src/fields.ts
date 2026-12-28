@@ -2,12 +2,12 @@
 // value, read for the field's kind before anything is written.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { dateOf, formFields, heldFor, nthOf, numberOf, numberShown, viewOf, type FormField, type Shut } from "@agentic-office/service/core";
-import type { AnchorId } from "@agentic-office/types";
+import type { AnchorId, SetField } from "@agentic-office/types";
 import { atPlace, type Laid, type Layout } from "./layout.ts";
 import type { Asks, Fault } from "./things.ts";
 import type { Field } from "./types.ts";
 
-const FIELD = "fld:";
+export const FIELD = "fld:";
 
 const fieldOf = (f: FormField): Field => ({
   id: `${FIELD}${f.key}`,
@@ -44,7 +44,7 @@ function lineOf<L extends Pick<Laid, "scope" | "path">>(doc: OpenDocument, f: Fo
   return b === undefined ? undefined : lineAt(b.scope, b.path);
 }
 
-const SHUT: { readonly [K in Shut]: string } = {
+export const SHUT: { readonly [K in Shut]: string } = {
   locked: "its maker locked what it holds",
   worked_out: "Word works out what it shows",
   holds_more: "it holds more than words, as a picture, a table or another field",
@@ -69,7 +69,7 @@ export function fieldAsked(e: Readonly<Record<string, unknown>>, before: Layout)
   if (f.shut !== null) return { code: "field_shut", said: `${called} takes no value here: ${SHUT[f.shut]}.` };
   const read = valueFor(f, given);
   if ("code" in read) return { ...read, said: `${called} ${read.said}` };
-  const [value, nth, kept] = [read.value, nthOf(all, f), untracked(f)];
+  const [value, kept] = [read.value, untracked(f)];
   const b = blockAt(before.doc, f);
   const line = b === undefined ? undefined : before.lineAt(b.scope, b.path);
   const anchor = b === undefined ? undefined : before.anchorAt(b.scope, b.path);
@@ -90,13 +90,20 @@ export function fieldAsked(e: Readonly<Record<string, unknown>>, before: Layout)
         return { code: "thing_named_twice", said: `Another edit gives the line ${line.line} words in which ${called.replace(/^T/u, "t")} holds "${given}": give it one value, here or there.` };
       }
       if (value === f.value && all.every((x) => x.stale === null || x.tie?.key !== f.tie?.key)) return [];
-      return [{ op: "set_field", anchor, field: f.raw, ...(nth === 1 ? {} : { nth }), value, ...(read.day === undefined ? {} : { day: read.day }) }];
+      return setField(before.doc, f, read, before.anchorAt);
     },
   };
 }
 
+/** The operation that gives a field of a draft a value; none where no line shows the field. */
+export function setField(doc: OpenDocument, f: FormField, { value, day }: Read, anchorAt: Layout["anchorAt"]): SetField[] {
+  const [b, nth] = [blockAt(doc, f), nthOf(formFields(doc), f)];
+  const anchor = b === undefined ? undefined : anchorAt(b.scope, b.path);
+  return anchor === undefined ? [] : [{ op: "set_field", anchor, field: f.raw, ...(nth === 1 ? {} : { nth }), value, ...(day === undefined ? {} : { day }) }];
+}
+
 /** A value as the field shows it, and the day a date is. */
-interface Read {
+export interface Read {
   readonly value: string | boolean;
   readonly day?: string;
 }
@@ -104,7 +111,7 @@ const no = (code: string, said: string): Fault => ({ code, said });
 const choicesOf = (f: FormField): string => f.choices.map((c) => `"${c}"`).join(", ");
 
 /** What a sentence calls a field: its name, and the id that an edit takes. */
-const calledOf = (f: FormField): string => (f.title !== "" || f.tag !== "" ? `The field "${f.title === "" ? f.tag : f.title}" (${FIELD}${f.key})` : `The field ${FIELD}${f.key}`);
+export const calledOf = (f: FormField): string => (f.title !== "" || f.tag !== "" ? `The field "${f.title === "" ? f.tag : f.title}" (${FIELD}${f.key})` : `The field ${FIELD}${f.key}`);
 
 /** What a note says of a field tied to data that the text did not agree with before. */
 function tieNote(f: FormField, all: readonly FormField[], before: Layout): Pick<Asks, "found"> {
@@ -115,7 +122,7 @@ function tieNote(f: FormField, all: readonly FormField[], before: Layout): Pick<
 }
 
 /** The value read for the field's kind, or why it takes none such. */
-function valueFor(f: FormField, given: unknown): Read | Fault {
+export function valueFor(f: FormField, given: unknown): Read | Fault {
   if (f.kind === "tick") return typeof given === "boolean" ? { value: given } : no("value_unread", "is a tick: its value is true or false.");
   if (typeof given !== "string" && !(typeof given === "number" && Number.isFinite(given)))
     return no("value_unread", `takes ${f.kind === "number" ? "a number" : f.kind === "date" ? 'a date, as "2027-03-02"' : "words"}.`);

@@ -6,13 +6,13 @@ import type { ConstructPlan } from "../constructs/resolve.ts";
 import { tickSplices } from "../constructs/write-check.ts";
 import { inlineSplices, ownLook, valueProps, writeBlock } from "../constructs/write-fill.ts";
 import { olderWords, olderWritten } from "../constructs/write-older.ts";
-import type { Target } from "../ops/targets.ts";
+import { ownBy, type Target } from "../ops/targets.ts";
 import { boxWords, isTextBox, shownText } from "../projection/box-words.ts";
 import { atomToken, quote } from "../projection/coverage.ts";
 import { present } from "../projection/present.ts";
 import { wordsAlone } from "@agentic-office/contracts/marks";
 import type { ParagraphLike } from "../revisions/write/blocks.ts";
-import { newRun, wAt, type W } from "../revisions/write/xml.ts";
+import { closeRevision, newRun, openRevision, wAt, type W } from "../revisions/write/xml.ts";
 import { holdsLine } from "../wml/held.ts";
 import { child, children, type ControlProps, type Named, type Piece, type WBlock } from "../wml/index.ts";
 import { elementRange, type XmlSplice } from "../xml/index.ts";
@@ -77,8 +77,16 @@ function hintLook(rPr: string, hint: Hint | null, w: W): string {
   return rPr === "" ? `<${w.el("rPr")}>${style}</${w.el("rPr")}>` : rPr.replace(own, "").replace(/^<[^>]*>/u, (open) => `${open}${style}`);
 }
 
-/** A run at the end of a control that no decision takes: a control with nothing left in it goes with what was decided. */
-function lastingRun(s: ConstructState, { n, slot, layout }: InlineItem, hint: Hint | null): XmlSplice {
+/** Whether all that a control shows is an insertion of the call's author, as in a new item of a section, which a rejection takes whole. */
+const isNew = (s: ConstructState, { layout: { segments } }: InlineItem): boolean =>
+  s.host.ctx.mode === "tracked" && segments.length > 0 && segments.every((x) => "leaf" in x && x.leaf.revs.some((r) => r.kind === "ins" && ownBy(s.host.ctx.stamp)(r)));
+
+/**
+ * A run at the end of a control that no decision takes: a control with nothing left in it goes with what was decided.
+ * The hint of a new control is as new as that.
+ */
+function lastingRun(s: ConstructState, item: InlineItem, hint: Hint | null): XmlSplice {
+  const { n, slot, layout } = item;
   const { props, at } = slot.control;
   // A control round the whole paragraph holds its runs in that.
   const holder = at < slot.para.at ? slot.para.at : props.content;
@@ -86,17 +94,19 @@ function lastingRun(s: ConstructState, { n, slot, layout }: InlineItem, hint: Hi
   const first = layout.segments.find((x) => x.k === "text" || x.k === "char");
   const look = valueProps(s.host.wdoc.sheet, n, first?.k === "text" || first?.k === "char" ? first.leaf.run : undefined);
   const w = wAt(n.t, props.content);
-  return { from: end, to: end, text: newRun(w, hintLook(look, hint, w), hint?.words ?? "") };
+  const run = newRun(w, hintLook(look, hint, w), hint?.words ?? "");
+  const text = isNew(s, item) ? `${openRevision(w, "ins", s.host.ids, s.host.ctx.stamp)}${run}${closeRevision(w, "ins")}` : run;
+  return { from: end, to: end, text };
 }
 
 /**
- * An emptied control. Written direct, it shows its hint again, as Word has it; tracked, nothing, as Word keeps no
- * revision of the hint's flag.
+ * An emptied control. Written direct, or new, it shows its hint again, as Word has it; tracked, nothing, as Word keeps
+ * no revision of the hint's flag.
  */
 function emptied(s: ConstructState, item: InlineItem): { readonly splices: XmlSplice[]; readonly shows: string } {
   const { n } = item;
   const { props } = item.slot.control;
-  const hint = s.host.ctx.mode === "direct" && props.pr >= 0 ? hintOf(s.host.state.doc, s.host.wdoc, n, props) : null;
+  const hint = (s.host.ctx.mode === "direct" || isNew(s, item)) && props.pr >= 0 ? hintOf(s.host.state.doc, s.host.wdoc, n, props) : null;
   const flag = hint === null ? [] : [hintFlag(n, props, wAt(n.t, props.content))];
   return { splices: [...inlineSplices(s, item), ...(item.layout.segments.length === 0 ? [] : [lastingRun(s, item, hint)]), ...flag], shows: hint?.words ?? "" };
 }

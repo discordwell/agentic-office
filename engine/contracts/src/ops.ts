@@ -13,6 +13,7 @@ import type {
   DraftRev,
   FillPlace,
   SetField,
+  RepeatItem,
   FillSlot,
   FormatRuns,
   InsertBlocks,
@@ -333,6 +334,13 @@ export const SetFieldSchema: Schema<SetField> = z.strictObject({
   value: z.union([z.string(), z.boolean()]),
   day: opt(z.string()),
 });
+export const RepeatItemSchema: Schema<RepeatItem> = z.strictObject({
+  op: z.literal("repeat_item"),
+  anchor: AnchorIdSchema,
+  item: z.string(),
+  nth: opt(z.number().int().min(1)),
+  as: opt(z.number().int()),
+});
 export const InsertNoteSchema: Schema<InsertNote> = z.strictObject({
   op: z.literal("insert_note"),
   ...span,
@@ -631,6 +639,7 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   FillSlotSchema,
   FillPlaceSchema,
   SetFieldSchema,
+  RepeatItemSchema,
   InsertNoteSchema,
   SetLinkSchema,
   SetControlSchema,
@@ -667,6 +676,7 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "fill_slot",
   "fill_place",
   "set_field",
+  "repeat_item",
   "insert_note",
   "set_link",
   "set_control",

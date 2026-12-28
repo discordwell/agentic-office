@@ -13,7 +13,7 @@ import { replaceParts } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { endsContainer } from "../revisions/write/blocks.ts";
 import { RevisionIds } from "../revisions/write/ids.ts";
-import { insertedControl, wAt, type W } from "../revisions/write/xml.ts";
+import { insertedRound, wAt, type W } from "../revisions/write/xml.ts";
 import type { Definition } from "../styles/define.ts";
 import { effectiveProps, styleHeadingLevel, styleNumbering, styleParaProps, styleStops, type StyleSheet } from "../styles/index.ts";
 import { attr, type Named } from "../wml/index.ts";
@@ -158,16 +158,13 @@ function controlId(c: Context): number {
 
 /** Word's content control of its gallery of such lists around these paragraphs, tracked with them where they are. */
 export function controlXml(w: W, { id, paras }: NonNullable<NewParagraph["control"]>, hand: Hand): string {
-  const range = (xml: (open: string, close: string) => string): string => {
-    if (!hand.tracked) return xml("", "");
-    const [head, tail] = [insertedControl(w, hand.ids, hand.stamp)("|"), insertedControl(w, hand.ids, hand.stamp)("|")].map((x) => x.split("|"));
-    return `${head?.[0]}${xml(head?.[1] ?? "", tail?.[0] ?? "")}${tail?.[1]}`;
-  };
   const el = (local: string, inner: string): string => `<${w.el(local)}>${inner}</${w.el(local)}>`;
   const val = (local: string, v: string): string => `<${w.el(local)}${w.attrs({ val: v })}/>`;
   const gallery = el("docPartObj", `${val("docPartGallery", "Table of Contents")}<${w.el("docPartUnique")}/>`);
   const inside = paras.map((p) => paragraphXml(w, p, hand)).join("");
-  return range((open, close) => el("sdt", `${el("sdtPr", `${val("id", `${id}`)}${gallery}`)}${el("sdtContent", `${open}${inside}${close}`)}`));
+  const open = `<${w.el("sdt")}>${el("sdtPr", `${val("id", `${id}`)}${gallery}`)}<${w.el("sdtContent")}>`;
+  const close = `</${w.el("sdtContent")}></${w.el("sdt")}>`;
+  return hand.tracked ? insertedRound(w, hand.ids, hand.stamp)(open, inside, close) : `${open}${inside}${close}`;
 }
 
 /** What the paragraphs show, one text each, as the file reads once they are in it. */

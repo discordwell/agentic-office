@@ -34,5 +34,6 @@ export function openDocSession(
     turnCheck: () => k.turnCheck(),
     closeTurn: (why) => k.closeTurn(why),
     drafts: () => k.drafts(),
+    states: () => k.states().map((s) => s.doc),
   };
 }

@@ -108,6 +108,7 @@ export function declareCopy(
   place: Place,
 ): AnchorId {
   const { story, index, block } = plan.from;
+  const first = w.effect.inserted.length;
   const made = new Map<string, AnchorId>();
   const own = mint();
   declare(w, plan.op, own, block.kind, place);
@@ -123,6 +124,7 @@ export function declareCopy(
     declare(w, plan.op, anchor, b.kind, { after: null, into }, b.body.k === "text" ? b.body.text : "");
     made.set(b.path.join("."), anchor);
   }
+  w.effect.inserted.splice(first, w.effect.inserted.length, ...w.effect.inserted.slice(first).map((x) => ({ ...x, copied: true as const })));
   return own;
 }
 

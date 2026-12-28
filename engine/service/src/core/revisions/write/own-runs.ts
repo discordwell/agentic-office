@@ -20,6 +20,7 @@ const WORDS = new Set([
   "w:softHyphen",
   "w:fldChar",
   "w:instrText",
+  "w:sym",
   "w:drawing",
   "w:pict",
   "mc:AlternateContent",
@@ -98,32 +99,36 @@ const wrapped = (parts: readonly Part[], wrap: (runs: string) => string): string
   return out.join("");
 };
 
+/** A content control round runs as it goes along, from its element and the markup of what it holds, its runs in changes of their own. */
+export type ControlCopy = (el: number, inner: string) => string;
+
 /** A w:fldSimple as the runs of a field: its code between its begin and separate marks, its result, its end. */
-function asRuns(n: Named, el: number, wrap: (runs: string) => string, marks: boolean): string {
+function asRuns(n: Named, el: number, wrap: (runs: string) => string, marks: boolean, control?: ControlCopy): string {
   const w = wAt(n.t, el);
   const mark = (type: string): string =>
     `<${w.el("r")}><${w.el("fldChar")} ${w.el("fldCharType")}="${type}"/></${w.el("r")}>`;
   const code = escapeText(attr(n, el, "w", "instr") ?? "");
   const text = `<${w.el("instrText")} xml:space="preserve">${code}</${w.el("instrText")}>`;
   const instr = `<${w.el("r")}>${text}</${w.el("r")}>`;
-  const result = wrapped(partsIn(n, el, wrap, marks), (runs) => runs);
+  const result = wrapped(partsIn(n, el, wrap, marks, control), (runs) => runs);
   return `${mark("begin")}${instr}${mark("separate")}${result}${mark("end")}`;
 }
 
-function partsIn(n: Named, el: number, wrap: (runs: string) => string, marks: boolean): Part[] {
+function partsIn(n: Named, el: number, wrap: (runs: string) => string, marks: boolean, control?: ControlCopy): Part[] {
   return children(n, el).flatMap((c): Part[] => {
     const name = n.name[c] ?? "";
     if (marks && MARKS.has(name)) return [{ link: source(n, c) }];
     if (marks && child(n, c, "w:commentReference") >= 0) return [{ runs: source(n, c) }];
     if (name === "w:r") return [{ runs: ownRun(n, c) }];
-    if (INSERTED.has(name)) return partsIn(n, c, wrap, marks);
+    if (INSERTED.has(name)) return partsIn(n, c, wrap, marks, control);
+    if (name === "w:sdt" && control !== undefined) return [{ link: control(c, wrapped(partsIn(n, child(n, c, "w:sdtContent"), wrap, marks, control), wrap)) }];
     if (name === "w:hyperlink") {
-      const inner = wrapped(partsIn(n, c, wrap, marks), wrap);
+      const inner = wrapped(partsIn(n, c, wrap, marks, control), wrap);
       return inner === "" ? [] : [{ link: `${tokenText(n.t, c)}${inner}${closing(n, c)}` }];
     }
-    if (name === "w:fldSimple") return [{ runs: asRuns(n, c, wrap, marks) }];
+    if (name === "w:fldSimple") return [{ runs: asRuns(n, c, wrap, marks, control) }];
     if (!AROUND.has(name)) return [];
-    const inner = wrapped(partsIn(n, c, wrap, marks), (runs) => runs);
+    const inner = wrapped(partsIn(n, c, wrap, marks, control), (runs) => runs);
     const props = children(n, c).filter((x) => AROUND_PROPS.has(n.name[x] ?? ""));
     return inner === ""
       ? []
@@ -138,11 +143,13 @@ function partsIn(n: Named, el: number, wrap: (runs: string) => string, marks: bo
 /**
  * The runs of paragraph `p` that hold the words it shows, as markup, each stretch of them in the change `wrap` writes:
  * a link's in one of its own inside it, since a change holds no link (ECMA-376 CT_RunTrackChange). With `marks`, the
- * bookmarks and comments on them too, for a paragraph that leaves the file at once.
+ * bookmarks and comments on them too, for a paragraph that leaves the file at once; with `control`, the content
+ * controls among them, which are left out else.
  */
 export const ownRuns = (
   n: Named,
   p: number,
   wrap: (runs: string) => string,
   marks: boolean,
-): string => wrapped(partsIn(n, p, wrap, marks), wrap);
+  control?: ControlCopy,
+): string => wrapped(partsIn(n, p, wrap, marks, control), wrap);

@@ -396,6 +396,8 @@ export interface DocSession {
     save(): Uint8Array;
     saveBase(): Uint8Array;
   }[];
+  /** Each opened document's draft as it stands, with the names of its blocks, in the order of `drafts`. */
+  states(): readonly DocState[];
 }
 export interface DocSessionDeps {
   readonly door: FileVersionDoor;

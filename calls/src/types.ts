@@ -367,6 +367,20 @@ export interface WordFacts {
   readonly sections: readonly Section[];
   /** The paragraph styles that the file's paragraphs have, the most used first. */
   readonly styles: readonly Style[];
+  /** The parts of a form that stand once for each thing they list. */
+  readonly repeats: readonly Repeat[];
+}
+
+/** A part of a form that stands once for each thing it lists, as a table's row for each boat: Word's repeating section. */
+export interface Repeat {
+  readonly id: string;
+  /** What its maker called it: its title, else its tag; "" for none. */
+  readonly name: string;
+  readonly tag: string;
+  /** From the top: what `itemAfter` and `removeItem` name, the lines that show each, and the ids of its fields. */
+  readonly items: readonly { readonly id: string; readonly lines: readonly string[]; readonly fields: readonly string[] }[];
+  /** False: it takes no new item here and loses none, as one its maker locked or one whose items the file keeps elsewhere. */
+  readonly open: boolean;
 }
 
 export interface WordReading extends ReadingBase {
@@ -421,6 +435,13 @@ export type WordEdit =
   | { readonly columnAfter: string; readonly column: number; readonly values: readonly (string | null)[] }
   /** The `column`th column goes, from 1; a joined cell that reaches over it gets narrower. */
   | { readonly removeColumn: string; readonly column: number }
+  /**
+   * A new item of a repeating section right after the one of this id (`facts.repeats`), which it is like, its fields
+   * empty but for `values`, by their names, each a value as `{ field, value }` takes it.
+   */
+  | { readonly itemAfter: string; readonly values?: Readonly<Record<string, string | number | boolean>> }
+  /** The item of this id goes; a section keeps one at least. */
+  | { readonly removeItem: string }
   /** The comment goes with its answers, or the answer alone. */
   | { readonly uncomment: string }
   /**

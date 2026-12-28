@@ -7,6 +7,7 @@ import type { Numbered } from "./change.ts";
 import { columnAsked } from "./columns.ts";
 import { askedKey, commentAsked, type AskedOf } from "./comments.ts";
 import { fieldAsked } from "./fields.ts";
+import { itemAsked } from "./repeats.ts";
 import type { Written } from "./edits.ts";
 import { openedFile } from "./file.ts";
 import type { Laid, Layout } from "./layout.ts";
@@ -24,13 +25,15 @@ export interface Now extends Pick<Session["folder"], "blockOf" | "rowsOf" | "lis
   reworded(line: Laid, key: string): FormField | undefined;
 }
 export type Fault = Pick<Refusal, "code" | "said">;
+/** The file as the call has written it so far, with the names its session gives its blocks. */
+export type DraftNow = Pick<Layout, "doc" | "anchorAt">;
 
 /** What one edit asks of a thing on a line. */
 export interface Asks {
   readonly line: Laid;
   /** The thing it is about, and the one that holds it, as an answer's comment does; null for a new one. */
   readonly of: { readonly thing: string; readonly within: string } | null;
-  readonly does: "adds" | "rewords" | "settles" | "removes" | "fills" | "widens" | "narrows";
+  readonly does: "adds" | "rewords" | "settles" | "removes" | "fills" | "widens" | "narrows" | "repeats" | "drops";
   /** The lines whose words it changes, where those are more than its own. */
   readonly lines?: readonly Laid[];
   /** The data a field is tied to, and what that takes with its value. */
@@ -45,6 +48,10 @@ export interface Asks {
   readonly together?: string;
   /** Its operations; none where the file has already what it asks for, "done" where another edit of the call gave it that. */
   readonly ops: (now: Now) => readonly DocOp[] | "done" | Fault;
+  /** Why a refusal of its operation holds this edit up; undefined for what the refusal says itself. */
+  readonly why?: (reason: RefusalReason) => string | undefined;
+  /** What it does besides, with the fields, once its own operations are written. */
+  readonly then?: (draft: DraftNow) => readonly DocOp[];
 }
 export interface Thing extends Asks {
   readonly edit: number;
@@ -57,7 +64,7 @@ export function thingsIn(edits: Numbered, before: Layout, author: string): { rea
   const [things, refused, left]: [Thing[], Refusal[], [number, unknown][]] = [[], [], []];
   for (const [edit, given] of edits) {
     const e = typeof given === "object" && given !== null ? (given as Readonly<Record<string, unknown>>) : {};
-    const asks = commentAsked(e, before, author) ?? fieldAsked(e, before) ?? columnAsked(e, before, author);
+    const asks = commentAsked(e, before, author) ?? fieldAsked(e, before) ?? columnAsked(e, before, author) ?? itemAsked(e, edit, before);
     if (asks === null) left.push([edit, given]);
     else if ("code" in asks) refused.push({ edit, ...asks });
     else if (things.some((x) => clash(x, asks))) refused.push({ edit, code: "thing_named_twice", said: `Another edit asks the same or the opposite of ${asks.of?.thing} already.` });
@@ -78,7 +85,7 @@ const clash = (a: Asks, b: Asks): boolean =>
   b.of !== null &&
   ((a.does === "removes" && (a.of.thing === b.of.thing || a.of.thing === b.of.within)) ||
     (b.does === "removes" && (b.of.thing === a.of.thing || b.of.thing === a.of.within)) ||
-    (a.does === b.does && a.does !== "adds" && a.does !== "widens" && a.of.thing === b.of.thing));
+    (a.does === b.does && a.does !== "adds" && a.does !== "widens" && a.does !== "repeats" && a.of.thing === b.of.thing));
 
 export type ThingsWritten =
   | {
@@ -89,6 +96,9 @@ export type ThingsWritten =
       readonly notes: readonly LineNote[];
       readonly asked: AskedOf;
       readonly lines: ReadonlyMap<Laid, readonly number[]>;
+      readonly by: ReadonlyMap<AnchorId, readonly number[]>;
+      readonly widths: ReadonlySet<Laid>;
+      readonly recounts: boolean;
     }
   | { readonly ok: false; readonly refused: readonly Refusal[] };
 
@@ -125,18 +135,29 @@ function kindOf(op: DocOp): CommentKind | null {
 
 /** The things' edits written in the session, whose lines are saved. */
 export async function thingsWritten(s: Session, things: readonly Thing[], before: Layout, asked: Pick<Written, "removed" | "named"> | null, tracked: boolean): Promise<ThingsWritten> {
-  const done = { receipts: [] as Applied[], did: new Set<number>(), asked: new Map<string, number>(), lines: new Map<Laid, readonly number[]>(), notes: [] as LineNote[] };
+  const done = { receipts: [] as Applied[], did: new Set<number>(), asked: new Map<string, number>(), lines: new Map<Laid, readonly number[]>(), notes: [] as LineNote[], by: new Map<AnchorId, readonly number[]>(), widths: new Set<Laid>(), recounts: false };
   // A comment names words as the other edits leave them, those a field shows among them. A column that goes may hold the
   // cell that a new one is put beside. Each column is counted in the table as the one before left it, and of two at one
   // place the last goes in first, so that they stand as they were given.
   const of = (...does: readonly Asks["does"][]): Thing[] => things.filter((x) => does.includes(x.does));
-  const phases = [...of("widens").reverse().map((x) => [x]), ...of("narrows").map((x) => [x]), of("fills"), of("adds", "rewords", "settles", "removes")];
-  for (const some of phases) {
-    if (some.length > 0 && done.receipts.length > 0) await s.folder.relaid();
+  const alone = (some: readonly Thing[]): Thing[][] => some.map((x) => [x]);
+  const phases = [...alone(of("widens").reverse()), ...alone(of("narrows")), ...alone(of("repeats").reverse()), ...alone(of("drops")), "fills" as const, of("adds", "rewords", "settles", "removes")];
+  for (const phase of phases) {
+    if (phase.length > 0 && done.receipts.length > 0) await s.folder.relaid();
+    const some = phase === "fills" ? [...of("fills"), ...fillsAfter(s, of("repeats"))] : phase;
     const refused = await phaseWritten(s, some, before, asked, tracked, done);
     if (refused.length > 0) return { ok: false, refused };
   }
   return { ok: true, ...done };
+}
+
+/** What new items take, as fields of the draft that has them. */
+function fillsAfter(s: Session, things: readonly Thing[]): Thing[] {
+  const [state] = things.length === 0 ? [] : s.doc.states();
+  if (state === undefined) return [];
+  const names = new Map(state.anchors.entries.map((e) => [`${e.scope} ${e.path.join()}`, e.anchor] as const));
+  const now: DraftNow = { doc: state.doc, anchorAt: (scope, path) => names.get(`${scope} ${path.join()}`) };
+  return things.flatMap(({ line, of, edit, echoes, then }) => (then === undefined ? [] : [{ line, of, edit, echoes, does: "fills" as const, lines: [], ops: () => then(now) }]));
 }
 
 interface Done {
@@ -145,6 +166,11 @@ interface Done {
   readonly asked: Map<string, number>;
   readonly lines: Map<Laid, readonly number[]>;
   readonly notes: LineNote[];
+  /** The blocks that an edit put in, and the tables' own lines whose columns came or went. */
+  readonly by: Map<AnchorId, readonly number[]>;
+  readonly widths: Set<Laid>;
+  /** Cells or items came or went, whose paragraphs a list may have numbered. */
+  recounts: boolean;
 }
 
 /** The fields of the file as the call has left it so far. */
@@ -182,10 +208,12 @@ async function phaseWritten(s: Session, things: readonly Thing[], before: Layout
     }
     if (echoes) done.did.add(edit);
     if (tracked && together !== undefined) done.notes.push({ code: "decided_together", anchor: line.line, said: together });
+    if (made.length > 0 && (does === "widens" || does === "narrows")) done.widths.add(line);
+    if (made.length > 0 && (does === "widens" || does === "narrows" || does === "repeats" || does === "drops")) done.recounts = true;
     for (const l of made.length === 0 ? [] : (lines ?? [])) done.lines.set(l, [...(done.lines.get(l) ?? []), edit]);
     if (does !== "fills" || (made.length === 0 && !echoes)) continue;
     if (found !== undefined && !echoes) done.notes.push({ code: "data_differed", anchor: found.line.line, said: found.said });
-    if (!done.lines.has(line)) done.lines.set(line, [edit]);
+    if (lines === undefined && !done.lines.has(line)) done.lines.set(line, [edit]);
     if (unread !== undefined) done.notes.push({ code: "data_unread", anchor: line.line, said: unread });
     if (tracked && untracked !== undefined) done.notes.push({ code: "not_tracked", anchor: line.line, said: untracked });
   }
@@ -201,6 +229,8 @@ async function phaseWritten(s: Session, things: readonly Thing[], before: Layout
     if (result.outcome === "refused") return result.reason;
     done.receipts.push(result);
     done.notes.push(...widened(result));
+    const [only] = ops;
+    if (ops.length === 1 && only?.op.op === "repeat_item") for (const u of result.changed) if (u.change === "inserted") done.by.set(u.anchor, [only.edit]);
     result.asked.forEach((a, k) => {
       const x = ops[k];
       const kind = x === undefined ? null : kindOf(x.op);
@@ -208,7 +238,11 @@ async function phaseWritten(s: Session, things: readonly Thing[], before: Layout
     });
     return null;
   };
-  const no = (at: number, reason: RefusalReason): Refusal[] => [{ edit: all[at]?.edit ?? null, ...reasonOf(reason, before.lines) }];
+  const no = (at: number, reason: RefusalReason): Refusal[] => {
+    const edit = all[at]?.edit ?? null;
+    const said = things.find((x) => x.edit === edit)?.why?.(reason);
+    return [{ edit, ...reasonOf(reason, before.lines), ...(said === undefined ? {} : { said }) }];
+  };
   // One batch reads the file once. Where that is refused, each alone tells which edit is at fault, and those that no
   // batch takes together are written one after the other.
   const reason = all.length === 0 ? null : await apply(all);

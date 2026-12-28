@@ -312,6 +312,25 @@ tied to the same place, in the text, the heads and the notes; the lines of those
 rejection takes the data back too. Where the path to the data is one that ao does not read, the words change alone, and a
 note, `data_unread`, says so.
 
+A form can have a part that stands once for each thing it lists, as a table's row for each boat: Word's repeating section.
+`facts.repeats` has each with its items from the top, the lines that show them and the ids of their fields.
+
+```js
+const [boats] = found.facts.repeats; // { id, name: "Boats", items: [{ id, lines, fields }, …], open }
+await change(
+  file,
+  [
+    { itemAfter: boats.items.at(-1).id, values: { Boat: "Gull", Berth: 9 } }, // one more, like that one
+    { removeItem: boats.items[0].id },
+  ],
+  { author: "Ann Teal" },
+);
+```
+
+A new item has the words of the one it is like, and its fields are empty but for `values`, which go by the fields' names,
+whatever their case and spaces. Several after one item stand in the order given. A section keeps one item at least. One
+that its maker locked, or whose items the file keeps as data beside the text, is not `open`.
+
 The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
 which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a
 paragraph and no item 12, and `` `- ${plain("5 * 3")}` `` an item with two figures and a star. It takes the words of one
