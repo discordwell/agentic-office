@@ -23,7 +23,9 @@ function written(t: XmlTokens, author: string | null, now: Date): string {
     prefix === "dcterms"
       ? `<dcterms:${local} xmlns:dcterms="${NAMESPACES.dcterms}" xmlns:xsi="${NAMESPACES.xsi}" xsi:type="dcterms:W3CDTF">${text}</dcterms:${local}>`
       : `<${prefix}:${local} xmlns:${prefix}="${NAMESPACES[prefix]}">${escapeText(text)}</${prefix}:${local}>`;
-  const who = author === null ? [] : [el("dc", "creator", author), el("cp", "lastModifiedBy", author)];
+  // XML has no signs for control characters.
+  const name = author?.replace(/\p{Cc}/gu, " ").trim() ?? "";
+  const who = name === "" ? [] : [el("dc", "creator", name), el("cp", "lastModifiedBy", name)];
   const gone = childElements(t, t.root).filter((c) => OF_THE_OLD.has(localName(tagName(t, c))));
   return spliceXml(t.source, [
     ...gone.map((c) => ({ ...elementRange(t, c), text: "" })),

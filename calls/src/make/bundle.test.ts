@@ -1,7 +1,8 @@
 // make, a PDF of others' pages: their order, the list in front with its links and bookmarks, the number on each page.
 import { expect, test } from "vitest";
 import { make, type MadePdf, type PdfBundle } from "../index.ts";
-import { bookmarksSeen, pagesSeen, pdf } from "../testing/pdf.ts";
+import { pdf as drawn } from "../pdf/testing/pdf.ts";
+import { bookmarksSeen, pagesSeen, pdf, shades } from "../testing/pdf.ts";
 import { para, run, word } from "../testing/word.ts";
 
 const NOW = new Date("2027-03-02T09:00:00Z");
@@ -49,6 +50,35 @@ test("a long list goes on over as many pages as it needs, and counts them", asyn
   expect(pages[0]?.words.map((w) => w.text)).toEqual(expect.arrayContaining(["Papers", "Fees of year 1", "1"]));
   expect(made.papers[0]?.page).toBe(pages.length - 59);
   expect(pages.flatMap((p) => p.links)).toEqual(made.papers.map((p) => p.page));
+  // The list says the numbers that the papers' pages show.
+  const said = pages.slice(0, pages.length - 60).flatMap((p) => p.words.map((w) => w.text).filter((w) => /^\d+$/u.test(w)));
+  expect(said.map(Number).toSorted((a, b) => a - b)).toEqual([1, 2, ...made.papers.map((x) => x.page)]);
+});
+
+test.each([
+  ["- 1 -", "- 3 -", "2"],
+  ["Page 1 out of 9", "Page 3 out of 3", "2"],
+  ["2027-001", "2027-003", "2027-002"],
+  ["Part 2, page 1", "Part 2, page 3", "2"],
+])("numbers from %s go on to %s, and the list says %s", async (first, last, listed) => {
+  const made = await bound({ papers: [{ file: RULES, name: "Rules" }], contents: { title: "Papers" }, numbers: { first } });
+  const pages = await words(made.file);
+  expect(pages.at(-1)?.at(-1)).toBe(last);
+  expect(pages[0]).toContain(listed);
+});
+
+test("a number is white on a dark page, and one that a page has no room for is told", async () => {
+  const dark = drawn([{ drawn: "0.1 0.1 0.2 rg 0 0 595 842 re f" }]);
+  const under = drawn([{ on: [{ box: [0, 700, 595, 142], keys: "/Subtype /Widget /FT /Tx /T (Remarks)" }] }]);
+  const small = pdf([[]], { keys: "/CropBox [0 0 20 20]" });
+  const made = await bound({ papers: [{ file: dark, name: "Night" }, { file: under, name: "Form" }, { file: small, name: "Stamp" }], numbers: { first: "Page 1" } });
+  expect(made.notes.map((n) => [n.code, /\d+/u.exec(n.said)?.[0]])).toEqual([["number_over_words", "2"], ["number_cut", "3"]]);
+  expect((await shades(made.file)).slice(0, 2)).toEqual([1, 0]);
+});
+
+test("a name with letters written as two signs or with odd blanks is shown as one would write it", async () => {
+  const made = await bound({ papers: [{ file: FEES, name: "Mu\u0308ller,\u00a0Nr.\t5" }], contents: { title: "Papers" } });
+  expect((await words(made.file))[0]).toContain("Müller, Nr. 5");
 });
 
 test("what is no PDF, a page that is not there and letters that no reader has are refused, each by its place", async () => {
@@ -58,5 +88,6 @@ test("what is no PDF, a page that is not there and letters that no reader has ar
   };
   expect(await codes({ papers: [{ file: RULES, name: "Rules" }, { file: word(para(run("Fees"))), name: "Fees" }] })).toEqual([[1, "no_pdf"]]);
   expect(await codes({ papers: [{ file: RULES, name: "Rules" }, { file: FEES, name: "Fees", pages: [2] }] })).toEqual([[1, "no_such_page"]]);
+  expect(await codes({ papers: [{ file: RULES, name: "Rules", pages: [1.5] }] })).toEqual([[0, "no_such_page"]]);
   expect(await codes({ papers: [{ file: RULES, name: "Правила" }], contents: { title: "Papers" } })).toEqual([[null, "letters_missing"]]);
 });

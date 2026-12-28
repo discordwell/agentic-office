@@ -1,19 +1,25 @@
 // make, a workbook of sheets with rows: each value as what it is, its headings bold and held in view, and its columns as
 // wide as what stands in them.
+import { ERROR_VALUES } from "@agentic-office/contracts";
 import { columnLetters } from "@agentic-office/types";
 import { authored, DEFAULT_LIMITS, openPackage, savePackage } from "@agentic-office/service/core";
-import { formatProblem } from "@agentic-office/service/core/sheet-ops";
 import { renderNumber } from "@agentic-office/service/core/sml";
 import { MAX_COLS, MAX_ROWS, serialOfDate, serialOfInstant, sheetNames, tableBook, type TableCell, type TableSheet } from "@agentic-office/service/workbook";
 import type { CellValue } from "../book/types.ts";
 import type { Note, Refusal, Refused } from "../types.ts";
+import { formatUnread } from "./number-format.ts";
 import type { BookNew, MadeBase, NewColumn, NewSheet } from "./types.ts";
 
 /** Excel's own short day and day with its time, which it shows as the country of its reader has them. */
 const [DAY, MOMENT] = ["m/d/yyyy", "m/d/yyyy h:mm"];
 /** The longest text a cell holds in Excel. */
 const LONGEST = 32_767;
+const tooLong = (text: string): string | null => (text.length > LONGEST ? `has ${text.length.toLocaleString("en-US")} characters, and a cell holds ${LONGEST.toLocaleString("en-US")}` : null);
+/** The widest a column can be, in characters. */
+const WIDEST = 255;
 
+const short = (text: string): string => (text.length > 60 ? `${text.slice(0, 59)}…` : text);
+const valueOf = (row: Readonly<Record<string, CellValue>>, heading: string): unknown => (Object.hasOwn(row, heading) ? row[heading] : null);
 const isRecord = (row: NewSheet["rows"][number]): row is Readonly<Record<string, CellValue>> => !Array.isArray(row);
 
 /** The columns as asked, or the names the rows have for theirs, in the order they first come. */
@@ -30,11 +36,13 @@ const shownAs = (value: number, format: string): string => {
 /** The value as a cell holds it, or why it is none. */
 function cellOf(value: unknown, format: string | null): TableCell | null | string {
   if (value === null || value === undefined || value === "") return null;
-  if (typeof value === "string") return value.length > LONGEST ? `has ${value.length.toLocaleString("en-US")} characters, and a cell holds ${LONGEST.toLocaleString("en-US")}` : { value, format, shown: value };
+  if (typeof value === "string") return tooLong(value) ?? { value, format, shown: value };
   if (typeof value === "boolean") return { value, format, shown: value ? "TRUE" : "FALSE" };
   if (typeof value === "number") return Number.isFinite(value) ? { value, format, shown: shownAs(value, format ?? "General") } : `is ${value}, which no cell holds`;
+  const error = typeof value === "object" && "error" in value ? ERROR_VALUES.find((e) => e === value.error) : undefined;
+  if (error !== undefined) return { value: { error }, format, shown: error };
   const date = typeof value === "object" && "date" in value && typeof value.date === "string" ? value.date : null;
-  if (date === null) return 'is no value of a cell: words, a number, true or false, null, or a day as { date: "2027-04-03" }';
+  if (date === null) return 'is no value of a cell: words, a number, true or false, null, a day as { date: "2027-04-03" }, or a fault as { error: "#N/A" }';
   const serial = serialOfDate(date) ?? serialOfInstant(date);
   if (serial === null) return `"${date}" is no day that a cell holds: write it as { date: "2027-04-03" }`;
   const own = format ?? (date.includes("T") ? MOMENT : DAY);
@@ -44,18 +52,20 @@ function cellOf(value: unknown, format: string | null): TableCell | null | strin
 function sheetOf(sheet: NewSheet, at: number, refused: Refusal[]): TableSheet {
   const no = (code: string, said: string): void => void refused.push({ edit: at, code, said: `The sheet "${sheet.name}": ${said}.` });
   const columns = columnsOf(sheet);
-  for (const { heading, format } of columns) {
-    // One that Excel does not read has it mend the whole file.
-    const problem = format === undefined ? null : formatProblem(format);
-    if (problem !== null) no("format_unread", `"${format}", the format of "${heading}", is none that Excel reads (${problem.problem}): write it as "#,##0.00" or "d mmm yyyy"`);
+  for (const { heading, format, width } of columns) {
+    const problem = format === undefined ? null : formatUnread(format);
+    if (problem !== null) no("format_unread", `"${short(format ?? "")}", the format of "${short(heading)}", is none that Excel reads (${problem}): write it as "#,##0.00", "d mmm yyyy" or 0 "kg"`);
+    if (width !== undefined && !(width > 0 && width <= WIDEST)) no("wrong_width", `the column "${short(heading)}" cannot be ${width} characters wide, but more than 0 and up to ${WIDEST}`);
+    const long = tooLong(heading);
+    if (long !== null) no("wrong_kind", `the heading "${short(heading)}" ${long}`);
   }
   const places = new Map(columns.map((c, k) => [c.heading, k] as const));
-  const width = Math.max(columns.length, ...sheet.rows.map((r) => (isRecord(r) ? 0 : r.length)));
+  const width = sheet.rows.reduce((most, r) => (isRecord(r) ? most : Math.max(most, r.length)), columns.length);
   if (sheet.rows.length + 1 > MAX_ROWS) no("too_big", `it has ${sheet.rows.length} rows, and a sheet holds ${MAX_ROWS}`);
   if (width > MAX_COLS) no("too_big", `it has ${width} columns, and a sheet holds ${MAX_COLS}`);
   const first = columns.length === 0 ? 1 : 2;
   const rows = sheet.rows.map((row, r) => {
-    const values: unknown[] = Array.from({ length: isRecord(row) ? columns.length : row.length }, (_, k) => (isRecord(row) ? row[columns[k]?.heading ?? ""] : row[k]));
+    const values: unknown[] = Array.from({ length: isRecord(row) ? columns.length : row.length }, (_, k) => (isRecord(row) ? valueOf(row, columns[k]?.heading ?? "") : row[k]));
     const lost = isRecord(row) ? Object.keys(row).filter((k) => !places.has(k)) : [];
     if (lost.length > 0) no("no_such_column", `row ${r + 1} has a value for "${lost[0]}", and no column is called that`);
     return values.map((v, k) => {

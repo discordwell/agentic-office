@@ -6,13 +6,17 @@ import type { Note, Refusal, Refused } from "../types.ts";
 import type { MadePdf, PdfBundle } from "./types.ts";
 
 const refused = (code: string, said: string, edit: number | null = null): Refused => ({ ok: false, refused: [{ edit, code, said }] });
-const isPdf = (file: Uint8Array): boolean => new TextDecoder("latin1").decode(file.subarray(0, 1024)).includes("%PDF-");
+const headerAt = (file: Uint8Array): number => new TextDecoder("latin1").decode(file.subarray(0, 1024)).indexOf("%PDF-");
+/** Words as one line of a page shows them: letters and their marks as one sign, each blank a plain one, and nothing that does not show. */
+const shownWords = (text: string): string => text.normalize("NFC").replace(/\s+/gu, " ").replace(/\u2011/gu, "-").replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
 
 function askedWrong({ papers, numbers }: PdfBundle): Refusal[] {
   if (papers.length === 0) return [{ edit: null, code: "no_papers", said: "`papers` names no file: give one or more PDFs." }];
   const wrong = papers.flatMap(({ file, name, pages }, edit): Refusal[] => {
-    if (!isPdf(file)) return [{ edit, code: "no_pdf", said: `${name} is no PDF. ao draws nothing here: save it as a PDF in the program it is of, and give that.` }];
+    if (headerAt(file) < 0) return [{ edit, code: "no_pdf", said: `${name} is no PDF. ao draws nothing here: save it as a PDF in the program it is of, and give that.` }];
     if (pages?.length === 0) return [{ edit, code: "no_pages", said: `\`pages\` of ${name} names none: leave it out for all of them.` }];
+    const odd = pages?.find((p) => !Number.isSafeInteger(p) || p < 1);
+    if (odd !== undefined) return [{ edit, code: "no_such_page", said: `${name} has no page ${odd}: the first is 1.` }];
     return [];
   });
   if (numbers !== undefined && !/\d/u.test(numbers.first)) wrong.push({ edit: null, code: "no_number", said: `"${numbers.first}" has no number in it: write the first page's, as "1" or "Page 1".` });
@@ -34,10 +38,12 @@ function behind(f: PagesFileFacts): Note[] {
   ];
 }
 
-const notesOf = (facts: PagesFacts, over: readonly number[]): Note[] => [
+const pagesSaid = (pages: readonly number[]): string => `${pages.length === 1 ? "page" : "pages"} ${pages.slice(0, 10).join(", ")}${pages.length > 10 ? " and more" : ""}`;
+const notesOf = (facts: PagesFacts, over: readonly number[], cut: readonly number[]): Note[] => [
   ...facts.files.flatMap(behind),
   ...(facts.tags === "dropped" ? [{ code: "without_tags", line: null, said: "The papers' marks for screen readers are not in the new file." }] : []),
-  ...(over.length === 0 ? [] : [{ code: "number_over_words", line: null, said: `The number lies over words of ${over.length === 1 ? "page" : "pages"} ${over.slice(0, 10).join(", ")}${over.length > 10 ? " and more" : ""}, which print to the paper's edge.` }]),
+  ...(over.length === 0 ? [] : [{ code: "number_over_words", line: null, said: `The number lies over words of ${pagesSaid(over)}, or under a field there, as nothing is free to the paper's edge.` }]),
+  ...(cut.length === 0 ? [] : [{ code: "number_cut", line: null, said: `The number does not fit on ${pagesSaid(cut)}, which ${cut.length === 1 ? "is" : "are"} too small for it.` }]),
 ];
 
 export async function pdfBundle(ask: PdfBundle): Promise<MadePdf | Refused> {
@@ -45,9 +51,9 @@ export async function pdfBundle(ask: PdfBundle): Promise<MadePdf | Refused> {
   if (wrong.length > 0) return { ok: false, refused: wrong };
   const { papers, contents, numbers, title, author, now = new Date() } = ask;
   const made = await bundlePdf({
-    papers: papers.map(({ file, name, pages, turn }) => ({ name, bytes: file, turn: turn ?? 0, pages: pages === undefined ? null : pages.map((p) => ({ from: p, to: p })) })),
-    list: contents?.title ?? null,
-    numbers: numbers === undefined ? null : { first: numbers.first, at: numbers.at ?? "bottom centre" },
+    papers: papers.map(({ file, name, pages, turn }) => ({ name: shownWords(name), bytes: file.subarray(headerAt(file)), turn: turn ?? 0, pages: pages === undefined ? null : pages.map((p) => ({ from: p, to: p })) })),
+    list: contents === undefined ? null : shownWords(contents.title),
+    numbers: numbers === undefined ? null : { first: shownWords(numbers.first), at: numbers.at ?? "bottom centre" },
     about: { title: title ?? contents?.title ?? null, author: author ?? null, made: now },
   });
   if (!made.ok) {
@@ -62,5 +68,5 @@ export async function pdfBundle(ask: PdfBundle): Promise<MadePdf | Refused> {
     at += pages;
     return { name, page, pages };
   });
-  return { ok: true, format: "pdf", file: made.bytes, pages: at - 1, papers: places, notes: notesOf(made.facts, made.over) };
+  return { ok: true, format: "pdf", file: made.bytes, pages: at - 1, papers: places, notes: notesOf(made.facts, made.over, made.cut) };
 }

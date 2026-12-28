@@ -175,8 +175,16 @@ function feet(plan: PartPlan, m: MasterModel, forms: readonly Form[]): void {
   for (const s of switched(plan.tokens(m.part), null, { ftr: most("ftr"), sldNum: most("sldNum") })) plan.splice(m.part, s);
 }
 
-/** Makes the deck's forms layouts of the package `plan` is of, and says which. */
-export function makeForms(plan: PartPlan, deck: DeckModel): FormsMade {
+/** A name that none of these layouts has, with a number where one does. */
+function apartFrom(name: string, own: readonly (string | null)[]): string {
+  const has = new Set(own.map((n) => (n ?? "").toLowerCase()));
+  let [now, n] = [name, 2];
+  while (has.has(now.toLowerCase())) now = `${name} ${n++}`;
+  return now;
+}
+
+/** Makes the deck's forms layouts of the package `plan` is of, and says which. `all`: its own layouts stay, whether a slide shows them or not. */
+export function makeForms(plan: PartPlan, deck: DeckModel, all = false): FormsMade {
   const source = (s: SlideModel): string => plan.tokens(s.part).source;
   const reads = readSlides(deck, source);
   const forms = formsOf(deck, reads, (r) => source(r.slide));
@@ -204,7 +212,8 @@ export function makeForms(plan: PartPlan, deck: DeckModel): FormsMade {
     };
     said.set(m.part, inMap(map));
     const layouts: Listed[] = [];
-    for (const f of drawn) {
+    for (const form of drawn) {
+      const f = all ? { ...form, name: apartFrom(form.name, m.layouts.map((l) => l.name)) } : form;
       const part = nextPartName(plan.doc, "/ppt/slideLayouts/", "slideLayout", "xml", taken);
       const inTheme = inMap(f.read.slide.clrMapOvr ?? layoutOf(deck, f.read.slide)?.clrMapOvr ?? map);
       if (!writeLayout({ plan, deck, usual, inTheme }, f, part)) continue;
@@ -214,7 +223,7 @@ export function makeForms(plan: PartPlan, deck: DeckModel): FormsMade {
     }
     if (layouts.length === 0) continue;
     const kept = new Set(mine.flatMap((f) => f.own?.part ?? []));
-    if (byHand) for (const l of m.layouts) if (!kept.has(l.part)) gone.add(l.part);
+    if (byHand && !all) for (const l of m.layouts) if (!kept.has(l.part)) gone.add(l.part);
     list(plan, m, layouts, (part) => !gone.has(part), () => (top += 1));
     themed(plan, m, colours, faces);
     if (dark) darkened(plan, m);

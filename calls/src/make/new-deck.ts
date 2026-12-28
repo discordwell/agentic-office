@@ -5,7 +5,7 @@ import type { Refused } from "../types.ts";
 import type { DeckNew, MadeBase } from "./types.ts";
 
 export function deckNew({ like, author, now = new Date() }: DeckNew): MadeBase | Refused {
-  const made = like === undefined ? { bytes: pptxStarter() } : pptxLike(like);
+  const made = like === undefined ? { bytes: pptxStarter() } : pptxLike(like, true);
   if ("reason" in made) {
     const said = made.reason === "encrypted" ? "The deck in `like` is encrypted: only its password opens it." : `The file in \`like\` gives no look: ${made.detail}.`;
     return { ok: false, refused: [{ edit: null, code: made.reason === "encrypted" ? "encrypted" : "look_unreadable", said }] };
