@@ -5,7 +5,7 @@ import { plainText } from "../pieces/text.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 import { A, attr, descendants, kid, kids } from "../pml/xml.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
-import { BETWEEN } from "./news.ts";
+import { BETWEEN, type Said } from "./news.ts";
 import { cellSeen } from "./seen.ts";
 import { CELL, TABLE } from "./stated.ts";
 import { compareBodies, outOfOrder, type BodyDiff } from "./text.ts";
@@ -67,16 +67,22 @@ function idsOf(x: TableAt, axis: "col" | "row"): string[] | null {
 const lineItem = (words: string, index: number): Item => ({ index, anchor: null, cls: "text", nested: false, text: words, key: words, row: -1, column: -1 });
 
 /** Lines whose words stand once in both first, wherever they stand; then equal ones, each at its own place or in order; then those alike in what is between. */
-function byWords(p: readonly string[], q: readonly string[], news: ReadonlySet<string> | null): Map<number, number> {
+function byWords(p: readonly string[], q: readonly string[], news: Said | null): Map<number, number> {
   const pairs = new Map<number, number>();
   // A line that the other version put in is none of those before.
-  const taken = new Set<number>(q.flatMap((w, j) => (news?.has(w) === true && !p.includes(w) ? [j] : [])));
+  const taken = new Set<number>(q.flatMap((w, j) => (news?.added.has(w) === true && !p.includes(w) ? [j] : [])));
   const take = (i: number, j: number): void => {
     pairs.set(i, j);
     taken.add(j);
   };
   const once = (list: readonly string[], w: string): boolean => list.indexOf(w) === list.lastIndexOf(w);
   p.forEach((w, i) => q.includes(w) && once(p, w) && once(q, w) && take(i, q.indexOf(w)));
+  // What the other version made of a line, which it may be here too.
+  q.forEach((w, j) => {
+    const was = taken.has(j) || p.includes(w) ? undefined : news?.was.get(w);
+    const i = was === undefined || q.includes(was) ? -1 : p.indexOf(was);
+    if (i >= 0 && !pairs.has(i)) take(i, j);
+  });
   if (p.length === q.length) p.forEach((w, k) => !pairs.has(k) && !taken.has(k) && q[k] === w && take(k, k));
   p.forEach((w, i) => {
     const j = pairs.has(i) ? -1 : q.findIndex((v, k) => v === w && !taken.has(k));
@@ -95,7 +101,7 @@ function byWords(p: readonly string[], q: readonly string[], news: ReadonlySet<s
 }
 
 /** By the ids both files give their lines, unless the words say more plainly which is which, as after a sort. */
-function pairLines(p: readonly string[], q: readonly string[], ids: readonly string[] | null, idsB: readonly string[] | null, news: ReadonlySet<string> | null): Map<number, number> {
+function pairLines(p: readonly string[], q: readonly string[], ids: readonly string[] | null, idsB: readonly string[] | null, news: Said | null): Map<number, number> {
   const words = byWords(p, q, news);
   if (ids === null || idsB === null) return words;
   const known = new Map(ids.flatMap((id, k): [number, number][] => (idsB.includes(id) ? [[k, idsB.indexOf(id)]] : [])));
@@ -129,7 +135,7 @@ function withLike(x: TableAt, y: TableAt, axis: "col" | "row", own: Lines, other
   return pairs.size === own.pairs.size ? own : { pairs, moved: outOfOrder([...pairs]), gone: own.gone.filter((i) => !pairs.has(i)), added: own.added.filter((j) => !taken.has(j)) };
 }
 
-function linesOf(x: TableAt, y: TableAt, axis: "col" | "row", news: ReadonlySet<string> | null): Lines {
+function linesOf(x: TableAt, y: TableAt, axis: "col" | "row", news: Said | null): Lines {
   const words = ({ table }: TableAt): string[] =>
     axis === "row"
       ? table.rows.map((r, i) => r.cells.map((_, c) => cellWords(table, i, c)).join(BETWEEN))

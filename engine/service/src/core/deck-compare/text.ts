@@ -8,6 +8,7 @@ import { fieldAtom, plainText } from "../pieces/text.ts";
 import { pieceAt, type ParagraphModel, type RunModel, type SlideModel, type TextAt, type TextBody } from "../pml/index.ts";
 import { A, kid } from "../pml/xml.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
+import type { Said } from "./news.ts";
 import { paraSeen, runSeen, type Seen } from "./seen.ts";
 import { PARA, RUN } from "./stated.ts";
 import { canon } from "./canon.ts";
@@ -61,10 +62,28 @@ const item = (p: ParagraphModel, index: number): Item => {
 };
 
 /** The paragraphs of two bodies that are one, those that stay in order first, then those that went elsewhere. */
-export function pairParagraphs(a: TextBody, b: TextBody, news: ReadonlySet<string> | null): Map<number, number> {
-  const [xs, all] = [a.paragraphs.map(item), b.paragraphs.map(item)];
-  const ys = news === null ? all : all.filter((y) => !news.has(y.text) || xs.some((x) => x.text === y.text));
-  const pairs = new Map([...align(xs, ys, false)].map(([i, j]) => [i, ys[j]?.index ?? j] as const));
+export function pairParagraphs(a: TextBody, b: TextBody, news: Said | null): Map<number, number> {
+  const [olds, all] = [a.paragraphs.map(item), b.paragraphs.map(item)];
+  const known = new Map<number, number>();
+  const isOld = (text: string): boolean => olds.some((x) => x.text === text);
+  // What the other version made of a line, which it may be here too, and what it put in, which is no line of before.
+  for (const y of news === null ? [] : all) {
+    const was = isOld(y.text) ? undefined : news?.was.get(y.text);
+    const x = was === undefined ? undefined : olds.find((o) => o.text === was && !known.has(o.index) && !all.some((q) => q.text === was));
+    if (x !== undefined) known.set(x.index, y.index);
+  }
+  const [xs, ys] = [olds.filter((x) => !known.has(x.index)), all.filter((y) => ![...known.values()].includes(y.index) && (news?.added.has(y.text) !== true || isOld(y.text)))];
+  const pairs = new Map([...known, ...[...align(xs, ys, false)].map(([i, j]) => [xs[i]?.index ?? i, ys[j]?.index ?? j] as const)]);
+  // A line is the one with its own words further on, and not the one that says something else in its place.
+  for (const [i, j] of [...pairs]) {
+    const [x, y] = [olds[i]?.text ?? "", all[j]?.text ?? ""];
+    if (x === y || similarity(bagOf(x), bagOf(y)) > 0.3) continue;
+    const [there, back] = [all.find((q) => x.trim() !== "" && q.text === x && ![...pairs.values()].includes(q.index)), olds.find((o) => y.trim() !== "" && o.text === y && !pairs.has(o.index))];
+    if (there === undefined && back === undefined) continue;
+    pairs.delete(i);
+    if (there !== undefined) pairs.set(i, there.index);
+    if (back !== undefined) pairs.set(back.index, j);
+  }
   const taken = new Set(pairs.values());
   // One that went elsewhere has its words still, or most of them.
   for (const enough of [1, 0.6])

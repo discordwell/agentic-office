@@ -2,6 +2,7 @@
 // name, and one that takes a piece out can give its id to the next, so neither says by itself that two are one: the
 // place, the words, the picture and the placeholder speak too, and the pair with the most in common goes first.
 import { bagOf, similarity, type Bag } from "../compare/align.ts";
+import { bareBox, type Said } from "./news.ts";
 import { plainText } from "../pieces/text.ts";
 import { masterType } from "../pml/match.ts";
 import type { PieceModel } from "../pml/index.ts";
@@ -87,7 +88,7 @@ function alike(x: Traits, y: Traits, sameIds: boolean): number {
 const ENOUGH = 3.5;
 
 /** Pieces of `a` by those of `b` they are. `sameIds`: the two decks count their shapes alike. */
-export function pairPieces(a: SideCtx, b: SideCtx, xs: readonly PieceAt[], ys: readonly PieceAt[], sameIds: boolean, news: ReadonlySet<string> | null): Map<PieceAt, PieceAt> {
+export function pairPieces(a: SideCtx, b: SideCtx, xs: readonly PieceAt[], ys: readonly PieceAt[], sameIds: boolean, news: Said | null): Map<PieceAt, PieceAt> {
   const pairs = new Map<PieceAt, PieceAt>();
   const [restA, restB] = [new Set(xs), new Set(ys)];
   const take = (x: PieceAt, y: PieceAt): void => {
@@ -106,7 +107,12 @@ export function pairPieces(a: SideCtx, b: SideCtx, xs: readonly PieceAt[], ys: r
   }
   // Two that are alike to the letter but for their ids, and no third, are one, whatever other piece has such an id.
   const bare = (side: SideCtx, p: PieceAt): string => side.tokens(p.piece.src.part).source.slice(p.piece.src.from, p.piece.src.to).replace(/<p:cNvPr id="\d+"/gu, "");
-  if (news !== null) for (const y of [...restB]) if (news.has(bare(b, y))) restB.delete(y);
+  for (const y of news === null ? [] : [...restB]) {
+    const was = news?.was.get(bareBox(b, y));
+    const x = was === undefined ? undefined : [...restA].find((p) => bareBox(a, p) === was);
+    if (x !== undefined) take(x, y);
+    else if (news?.added.has(bareBox(b, y)) === true) restB.delete(y);
+  }
   const [as, bs] = [Map.groupBy(restA, (p) => bare(a, p)), Map.groupBy(restB, (p) => bare(b, p))];
   for (const [said, [x, ...more]] of as) {
     const [y, ...others] = bs.get(said) ?? [];

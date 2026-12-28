@@ -37,6 +37,18 @@ export function behindOwn(a: number, to: number, n: { readonly gone: readonly nu
   return at;
 }
 
+/**
+ * Whether `a` stands among the others as theirs has it, as when it was moved here too: the same ones before it. Both lists
+ * are of things of the base, by their places in it, in the order that each deck has them.
+ */
+export function isInPlace(a: number, theirs: readonly number[], now: readonly number[]): boolean {
+  const before = (own: readonly number[], other: readonly number[]): number[] => own.slice(0, own.indexOf(a)).filter((x) => other.includes(x));
+  const [x, y] = [before(theirs, now), before(now, theirs)];
+  return now.includes(a) && x.length === y.length && x.every((k) => y.includes(k));
+}
+/** The things of the base that pairs lead to, in the order of the other deck. */
+export const orderIn = (pairs: Iterable<readonly [number, number]>): number[] => [...pairs].sort((x, y) => x[1] - y[1]).map(([a]) => a);
+
 /** What the acts on whole lines, rows or columns are kept under. */
 const linesOf = (l: { readonly gone: readonly number[]; readonly added: readonly number[]; readonly moved?: ReadonlySet<number> }): string[] => [...l.gone.map((n) => `gone ${n}`), ...l.added.map((n) => `added ${n}`), ...[...(l.moved ?? [])].map((n) => `moved ${n}`)];
 

@@ -94,3 +94,9 @@ test("a box that its style fills and a hand fills in a colour near to it is anot
   expect(told(await compared(styled(""), styled(filled('<a:schemeClr val="accent6"/>'))))).toEqual([]);
   expect(told(await compared(styled(""), styled(filled('<a:schemeClr val="accent6"><a:lumMod val="75000"/></a:schemeClr>'))))).toEqual([expect.stringMatching(/^format 1>1 fill #\w{6} → #\w{6}$/u)]);
 });
+
+test("a line that moved is told as moved, also where a new one stands in its old place", async () => {
+  const [first, ...rest] = CLUB as readonly [Slide, ...Slide[]];
+  const now = deck([{ ...first, shapes: title("Boat club") + bullets("Ask Ann", "The slip stays free", "Fees rise by 3%") + NOTE }, ...rest]);
+  expect(told(await compared(club, now)).sort()).toEqual(["added ->1 - → • Ask Ann", "moved 1>1 • Fees rise by 3% → • Fees rise by 3%"]);
+});

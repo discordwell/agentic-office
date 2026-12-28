@@ -19,7 +19,7 @@ import { mergeBody, ownActs, sourceOf } from "./body.ts";
 import type { ChartAsk } from "./chart.ts";
 import { without } from "./carry.ts";
 import { Comments } from "./comments.ts";
-import { behindOwn, type Merge } from "./merge.ts";
+import { behindOwn, isInPlace, orderIn, type Merge } from "./merge.ts";
 import { wroteOnSlide } from "./wrote.ts";
 import { dropGrounds } from "./ground.ts";
 import { mergeSheet, type SheetMerged } from "./pieces.ts";
@@ -268,7 +268,7 @@ export class Slides {
       const a = back.get(b) ?? 0;
       const d = diff.slides.find((s) => s.a === a);
       const [act, to] = [d === undefined ? null : m.act(d, "moved"), this.nowOf(a)];
-      if (act === null || to === null || cut.has(to)) continue;
+      if (act === null || to === null || cut.has(to) || isInPlace(a, orderIn(diff.slidePairs), orderIn(m.n.diff.slidePairs))) continue;
       if (m.n.diff.slides.some((s) => s.a === a && s.moved) && !m.clash(act, { slide: to, unit: "slide", path: [] })) continue;
       const [entry, slide] = [e.cut(entries[to]?.el ?? -1), String(this.slideOf("now", to).key)];
       this.#order.splice(this.#order.findIndex((o) => o.now === to), 1);

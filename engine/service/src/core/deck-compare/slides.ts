@@ -86,6 +86,13 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean, news: New
   const right = ys.flatMap((y, j) => (taken.has(j) || isNew[j] === true ? [] : [{ j, at: traitsOf(b, y) }]));
   const scored = left.flatMap(({ i, at }) => right.map(({ j, at: other }) => ({ i, j, n: alike(at, other, !rewritten), off: Math.abs(i - j) }))).filter((s) => s.n >= ENOUGH);
   scored.sort((p, q) => q.n - p.n || p.off - q.off);
+  // A slide keeps its id: one with a new id that says more of the same is a copy of it, made before it was written in.
+  const isCopy = (j: number): boolean => !xs.some((x) => x.key === ys[j]?.key);
+  if (!rewritten)
+    for (const { i, j, n } of scored) {
+      if (xs[i]?.key !== ys[j]?.key || pairs.has(i) || taken.has(j)) continue;
+      if (scored.every((s) => s.i !== i || s.n <= n || taken.has(s.j) || isCopy(s.j))) take(i, j);
+    }
   for (const { i, j } of scored) if (!pairs.has(i) && !taken.has(j)) take(i, j);
   // One slide left on each side between the same neighbours has all its words other; of a deck written anew, as many.
   for (const { i } of left) {

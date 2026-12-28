@@ -9,7 +9,7 @@ import { childElements, elementRange, tagName } from "../xml/access.ts";
 import { escapeText } from "../xml/escape.ts";
 import { PARA, RUN } from "../deck-compare/stated.ts";
 import { childNamed, elAt, isBare, withKeys, writeEl, type PartEdit } from "./edit.ts";
-import { behindOwn, type Merge } from "./merge.ts";
+import { behindOwn, isInPlace, orderIn, type Merge } from "./merge.ts";
 import { wroteInLine } from "./wrote.ts";
 import { keysOf, mergedParagraph } from "./words.ts";
 
@@ -158,8 +158,9 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
   const added = (n?.added ?? []).map((k) => said(now, k, ownBehind));
   // What theirs moved and what it put in goes to its place in the order it has there.
   const placed: { readonly b: number; readonly set: () => void }[] = [];
+  const [orderT, orderN] = [t.pairs, n?.pairs ?? t.pairs.map((k) => ({ a: k.a, b: k.a }))].map((ks) => orderIn(ks.map((k) => [k.a, k.b] as const))) as [number[], number[]];
   for (const k of t.pairs) {
-    if (!k.moved) continue;
+    if (!k.moved || isInPlace(k.a, orderT, orderN)) continue;
     const [act, to] = [acts.pair(k, "moved"), nowOf(k.a)];
     if (act === null || to === null || (own.get(k.a)?.moved === true && !m.clash(act, at(to)))) continue;
     cut.add(k.a);

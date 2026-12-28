@@ -10,7 +10,7 @@ import type { PieceModel, TableCell } from "../pml/index.ts";
 import { A, descendants, kid, kids } from "../pml/xml.ts";
 import { mergeBody, sourceOf, type BodyActs } from "./body.ts";
 import { childNamed, elAt, withKeys, writeEl } from "./edit.ts";
-import { behindOwn, type Merge } from "./merge.ts";
+import { behindOwn, isInPlace, orderIn, type Merge } from "./merge.ts";
 import { wroteInBody } from "./wrote.ts";
 import type { Sheet } from "../deck-compare/pieces.ts";
 import { wantedKeys } from "./words.ts";
@@ -211,7 +211,9 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     }
   }
   // A column that went elsewhere goes there in every row now has, with its width.
+  const isThere = (a: number, lines: Lines, own: Lines | undefined): boolean => own !== undefined && isInPlace(a, orderIn(lines.pairs), orderIn(own.pairs));
   for (const a of d.cols.moved) {
+    if (isThere(a, d.cols, n?.cols)) continue;
     const [act, to] = [m.act(d.cols, `moved ${a}`), colNow(a)];
     if (act === null || to === null || goneCols.has(to) || (n?.cols.moved.has(a) === true && !m.clash(act, { slide, unit: "column", path: now[1].path, at: to }))) continue;
     goneCols.add(to);
@@ -234,6 +236,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
   };
   const placed: { readonly b: number; readonly set: () => void }[] = [];
   for (const a of d.rows.moved) {
+    if (isThere(a, d.rows, n?.rows)) continue;
     const [act, to] = [m.act(d.rows, `moved ${a}`), rowNow(a)];
     if (act === null || to === null || (n?.rows.moved.has(a) === true && !m.clash(act, { slide, unit: "row", path: now[1].path, at: to }))) continue;
     goneRows.add(to);
