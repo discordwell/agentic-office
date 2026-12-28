@@ -213,6 +213,13 @@ test("a turned page gives its places as a viewer shows it", async () => {
   expect(part(r, "marks")[0]?.box).toEqual([780, 100, 20, 50]);
 });
 
+test("a file whose list of pages runs in a circle is refused, and the next one is read", async () => {
+  const round = pdf([{ text: [{ at: [72, 100], words: "The boat" }] }], { objects: ["<< /Type /Pages /Kids [{o1}] /Count 1 /MediaBox [0 0 595 842] >>", "<< /Type /Pages /Kids [{o2}] /Count 1 >>", "<< /Type /Pages /Kids [{o0}] /Count 1 >>"] });
+  const text = new TextDecoder("latin1").decode(round).replace("/Count 1 /Kids [6 0 R]", "/Count 2 /Kids [6 0 R 8 0 R]");
+  expect(await read(Uint8Array.from(text, (c) => c.charCodeAt(0)))).toMatchObject({ ok: false, refused: [{ code: "file_unreadable" }] });
+  expect((await reading(round)).lines).toHaveLength(2);
+});
+
 test("a file that asks for a password, and one that is no whole PDF, are refused with why", async () => {
   const cut = LICENCE.slice(0, 60);
   expect(await read(cut)).toMatchObject({ ok: false, refused: [{ edit: null, code: "file_unreadable" }] });

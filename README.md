@@ -610,7 +610,8 @@ No word of a PDF moves to another line, so a text that has no room where the old
 how many characters fit. What stands under a new line goes down for it where the page has room. A page that is a scan
 stays as it is: `{ page, at, text }` puts words over it.
 
-Words are blacked out for good, wherever the pages have them or on one page alone, and so is what stands under a box:
+Words are blacked out for good, wherever the pages have them or on one page alone, and so is what stands under a box.
+They are found in small and capital letters, with and without accents, and over the end of a line or of a page:
 
 ```js
 await change(file, [{ blackOut: "Karl Wren" }, { blackOut: [[72, 300, 180, 14]], page: 2 }], { author });
@@ -620,7 +621,9 @@ The letters, the drawings and the pixels of pictures under the black are taken o
 marks and fields there and what those held. Copies of the words go from the properties, the bookmarks and what is read
 aloud; attached files go as a whole, as any of them may hold one, and `notes` says so. Then the file is read again, and is
 given back only if nothing of it is left. Otherwise the call is refused as `not_provable`, with where it is and, for a
-drawing that goes on past the box, the box that takes it. A scan has no words to look for: black out a box on it.
+drawing that goes on past the box, the box that takes it. A scan has no words to look for: black out a box on it. The
+black is as wide as the words were, and a typeface in the file keeps the shapes of the letters that it had, so somebody
+may still guess at a short word from a list.
 
 A signed file takes what its signatures allow, written after the signed bytes, which stay as they were. An edit that would
 break a signature is refused, unless the call has `breakSignature: true`. `written` in the answer says how the file was
