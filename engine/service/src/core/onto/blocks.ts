@@ -192,13 +192,13 @@ export class Blocks {
       const [isT, isN] = [y === null || theirs.get(x.el) !== y.el, z === null || now.get(x.el) !== z.el];
       const isOne = y !== null && z !== null && this.#words(t, y.el) === this.#words(n, z.el) && this.#words(t, y.el) !== "\u0002";
       if (isT && isN && !isOne && !(y === null && z === null)) this.clashes.push({ base: x.el, theirs: y?.el ?? null, now: z?.el ?? null, stands: "now" });
-      return { base: x, theirs: y, now: z, goes: isT && !isN ? "theirs" : "now" };
+      return { base: x, theirs: y, now: z, goes: isT && !isN ? "theirs" : "now", stays: !isT && !isN };
     });
     const isNew = (s: Side, y: End): boolean => !N.some((z) => !toN.includes(z) && canonical(n.n, z.sect) === canonical(s.n, y.sect));
     return [
       ...known,
-      ...T.flatMap((y): Closing[] => (toT.includes(y) || !isNew(t, y) ? [] : [{ base: null, theirs: y, now: null, goes: "theirs" }])),
-      ...N.flatMap((z): Closing[] => (toN.includes(z) ? [] : [{ base: null, theirs: null, now: z, goes: "now" }])),
+      ...T.flatMap((y): Closing[] => (toT.includes(y) || !isNew(t, y) ? [] : [{ base: null, theirs: y, now: null, goes: "theirs", stays: false }])),
+      ...N.flatMap((z): Closing[] => (toN.includes(z) ? [] : [{ base: null, theirs: null, now: z, goes: "now", stays: false }])),
     ];
   }
   readonly #pages = new Map<Closing, string>();
@@ -857,6 +857,13 @@ export class Blocks {
         if (xml === null) continue;
         // Two ends in one line: the one before it ends the lines before it.
         let k = lines.findLastIndex((l) => l[side].includes(el));
+        // A line that `theirs` made longer, tracked, is there as two until that is decided: its end is the second one's.
+        const its = side === "now" ? this.#closings.find((c) => c.stays && c.now?.el === el)?.theirs?.el : undefined;
+        const there = its === undefined ? -1 : lines.findLastIndex((l) => l.theirs.includes(its));
+        if (there > k) {
+          k = there;
+          this.untracked.add("the pages of a section");
+        }
         if (k < 0) k = lines.length - 1;
         while (at.has(k) && k > 0) k--;
         at.set(k, xml);
@@ -1605,6 +1612,8 @@ interface Closing {
   readonly theirs: End | null;
   readonly now: End | null;
   readonly goes: "theirs" | "now";
+  /** Neither side has it in another line than it was. */
+  readonly stays: boolean;
 }
 /** The end of a section in a paragraph; -1 for none. */
 const sectionOf = (s: Side, el: number): number => child(s.n, child(s.n, el, "w:pPr"), "w:sectPr");

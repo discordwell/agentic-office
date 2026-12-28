@@ -141,6 +141,8 @@ test("a heading that is joined to a line through a cut, and taken back, is a hea
 });
 
 test("Backspace between two lines waits as the end of the first one struck, and is the one or the other file once decided", async () => {
+  const { file: ended } = await joined(word(two(LAND, "")), word(one(LAND)), true);
+  expect(seen(await decided(ended, "accept"))).toEqual(seen(word(one(LAND))));
   for (const [above, below] of [["", ""], [HEADING, ""], ["", HEADING]] as const) {
     const [now, theirs] = [word(two(above, below)), word(one(above))];
     const { file } = await joined(now, theirs, true);
