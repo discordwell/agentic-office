@@ -1,15 +1,16 @@
 // change on a workbook: the edits written by the save the command makes, in memory, every formula worked out again, and
 // everything that is different then.
-import { whyNot, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { lineText, whyNot, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { saveBook, type Files, type Saved } from "@agentic-office/service/folder/xlsx";
 import { pivotsText } from "@agentic-office/contracts";
 import { formulaCells, type AsOfWhat } from "@agentic-office/service/core/calc";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { callUnread } from "../asked.ts";
-import { parseA1, type SheetKey } from "@agentic-office/types";
+import { formatA1, parseA1, type SheetKey } from "@agentic-office/types";
 import type { ChangeOptions, Edit, Note, Refusal, Refused, Reason } from "../types.ts";
 import { macroNotes, signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
+import { broughtBy, Lines, linesBy, unsaid, type Said } from "../stands.ts";
 import { withCuts } from "./cuts.ts";
 import { lineShowing } from "../book-pairs/lines.ts";
 import { withBooks } from "./links.ts";
@@ -167,12 +168,43 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     habits: writing.reader.habits,
     empty: whyEmpty(saved.sent.applied.map((a) => a.result.recalc), writing.limitMs),
   });
-  const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...workedOutAnew(others), ...looksLost(now, changes), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
-  const told = [...did, ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
-  return { ok: true, made: { file: saved.end.file.bytes, changes, moved, notes: [...notes, ...idle(edits, new Set(told))] } };
+  const told = new Set([...did, ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))]);
+  const lost = lostWords(was, saved.end, edits.filter(([k]) => told.has(k)), changes);
+  if (lost.length > 0) return { ok: false, refused: lost };
+  const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...workedOutAnew(others), ...looksLost(now, changes), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
+  return { ok: true, made: { file: saved.end.file.bytes, changes, moved, notes: [...notes, ...idle(edits, told)] } };
 }
+
+/**
+ * The words of the edits that do not stand in the file made where each put them: in the cells that its changes are of.
+ * Where rows go into another order in the same call, any change's; and on a new sheet, which is one change with all in it.
+ */
+function lostWords(was: InMemory, now: InMemory, edits: Numbered, changes: readonly BookChange[]): Refusal[] {
+  const isPlaced = !edits.some(([, e]) => ["sort", "move", "copy", "removeDoubles"].some((what) => what in e));
+  const cellsIn = ({ book: { model } }: InMemory, sheet: string | null, cells: string | null): string[] => {
+    const own = model.sheets.find((s) => s.name === sheet);
+    const p = cells === null ? null : parseA1(cells);
+    const area = p?.ok === true ? p.range : own?.used;
+    if (own === undefined || area == null) return [];
+    const bottom = Math.min(area.bottom, own.used?.bottom ?? 0);
+    return Array.from({ length: Math.max(0, bottom - area.top + 1) }, (_, k) => own.cells.row(area.top + k)).flatMap((row) => row.flatMap((c) => (c.at.col < area.left || c.at.col > area.right ? [] : [lineText(c, model)])));
+  };
+  const told = linesBy(changes, (c) => (c.edit === undefined || !isPlaced || (c.part === "sheets" && c.kind === "added") ? [] : [c.edit]), (c) => [c.now ?? "", ...(c.kind === "removed" ? [] : cellsIn(now, c.sheet, c.cells))]);
+  return unsaid(
+    edits.map(([edit, e]) => {
+      const p = "cell" in e ? parseA1(e.cell) : "cells" in e ? parseA1(e.cells) : null;
+      const had = p?.ok === true ? new Lines(cellsIn(was, p.sheet, formatA1(p.range, null))) : null;
+      // A new sheet is told with its cells, and not with what is remarked on them.
+      const isRemark = "comment" in e && p?.ok === true && changes.some((c) => c.part === "sheets" && c.kind === "added" && c.sheet === p.sheet);
+      return { edit, said: isRemark ? [] : broughtBy(e, wordsShown), there: [...told(edit), ...(had === null ? [] : [had])] };
+    }),
+  );
+}
+
+/** The words of a row's line that an edit gives, but for what a workbook may read as a number, a day or a formula; "" for a line of another part. */
+const wordsShown = (text: string): Said => ({ of: "", words: text.split(/(?<!\\)\|/u).slice(1).filter((t) => !/[\d=→]|^\s*(?:true|false)\s*$/iu.test(t)).join(" ") });
 
 /** The cells of a running total right under new rows: each keeps its formula, which does not count them. */
 function readsPast({ end, sent }: Saved<InMemory>): Note[] {

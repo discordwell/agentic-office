@@ -1,10 +1,13 @@
 // The changes that edits of a deck made, as compare tells them (../deck-pairs), each with the edit that made it.
 import { changesOf as changesBetween, differenceOf, movedOf, notesFor } from "../deck-pairs/compare.ts";
 import type { Side } from "../deck-pairs/places.ts";
-import type { Note } from "../types.ts";
+import { holdsBox, newKind, wordsAt } from "@agentic-office/service/ao/deck";
+import { broughtBy, chartLines, Lines, linesBy, losesCells, unsaid, type Said } from "../stands.ts";
+import type { Note, Refusal } from "../types.ts";
 import { paired } from "./align.ts";
-import type { Written } from "./edits.ts";
-import type { Laid } from "./lines.ts";
+import { between } from "./cells.ts";
+import type { Numbered, Written } from "./edits.ts";
+import { wordsRead, type Laid } from "./lines.ts";
 import type { DeckFile, LaidDeck } from "./open.ts";
 import type { DeckChange, DeckComment, DeckMoved } from "./types.ts";
 
@@ -23,7 +26,7 @@ function sideWith({ file, lines }: LaidFile): Side {
 }
 
 /** What is different between a deck and what edits made of it, what followed, and which of the edits something came of. */
-export function changesOf(old: LaidFile, now: LaidFile, asked: Asked): { readonly changes: DeckChange[]; readonly moved: readonly DeckMoved[]; readonly notes: readonly Note[]; readonly made: ReadonlySet<number> } {
+export function changesOf(old: LaidFile, now: LaidFile, asked: Asked): { readonly changes: DeckChange[]; readonly moved: readonly DeckMoved[]; readonly notes: readonly Note[]; readonly made: ReadonlySet<number>; /** The words of these edits that do not stand where each put them. */ readonly lost: (edits: Numbered) => Refusal[] } {
   const d = differenceOf(sideWith(old), sideWith(now));
   const all = changesBetween(d);
   const by = editsOf(all, old, now, asked);
@@ -31,7 +34,34 @@ export function changesOf(old: LaidFile, now: LaidFile, asked: Asked): { readonl
     const edit = by[i]?.at(-1);
     return { ...c, ...(edit === undefined ? { followed: true } : { edit }) };
   });
-  return { changes, moved: movedOf(d), notes: notesFor(d), made: new Set(by.flat()) };
+  const lost = (edits: Numbered): Refusal[] => {
+    const told = linesBy(changes, (_, k) => by[k] ?? [], (c) => (c.now === null ? [] : c.now.split("\n").map(wordsRead)));
+    const own = (name: string): Lines => new Lines(now.lines.filter((l) => l.line === name || l.under === name).map((l) => wordsRead(l.text)));
+    return unsaid(
+      edits.map(([edit, e]) => ({
+        edit,
+        said: losesCells(e, edits) ? [] : broughtBy(e, wordsShown),
+        there: "chart" in e ? [chartLines(now.lines.flatMap((l) => l.chart ?? []))] : [...told(edit), ...("line" in e ? [own(e.line)] : [])],
+      })),
+    );
+  };
+  return { changes, moved: movedOf(d), notes: notesFor(d), made: new Set(by.flat()), lost };
+}
+
+/** What a reader sees of a line that an edit gives: its words, those of a chart by what they are, and nothing of its places and looks. */
+function wordsShown(text: string): Said {
+  const own = text.trim();
+  const any = (words: string): Said => ({ of: "", words: wordsRead(words) });
+  if (/^(?:#|⚑)/u.test(own)) return any("");
+  if (own.startsWith("|")) return any(own);
+  const chart = /^(?:(series|label) "(.*?)"(?: \d+)?: ?(.*)|(title|(?:[a-z]+ )*axis title|alt|categories): (.*))$/u.exec(own);
+  if (chart !== null) {
+    const [, of, name = "", rest = "", key, words = ""] = chart;
+    if (of !== undefined) return { of, words: of === "series" ? name : rest };
+    return { of: key ?? "", words: key === "categories" ? words.replace(/ · and \d+ more .*$/u, "") : words };
+  }
+  const head = holdsBox(own) || newKind(own.split(/ · |:/u)[0] ?? "") !== null ? wordsAt(own) : -1;
+  return any(head < 0 ? own.replace(/^(?:[•▪–-]|\w{1,3}[.)]) /u, "") : own.slice(head + 2));
 }
 
 /** The names of a line in the parts of the file that edits ask for, by what a change is of. */
@@ -45,7 +75,12 @@ const CLAIMS: Partial<Record<DeckChange["kind"], readonly string[]>> = {
 /** The edit that has the part of the file a change is of: a cell, a column, a box's words or its place, where a line stands. */
 function claimed(c: DeckChange, old: LaidDeck, { claims, columns }: Asked): number | undefined {
   const rows = old.lines.filter((l) => l.kind === "row" && l.under === c.oldLine);
-  if (c.kind === "added" && c.now?.startsWith("| ") === true) return columns.find((x) => c.now === `| ${x.values.join(" | ")} |`)?.edit;
+  if (c.kind === "added" && c.now?.startsWith("| ") === true) {
+    // In a row that comes in the same call the column has nothing, and what it was to have in one that goes went with it.
+    const cells = between(c.now).filter((t) => t !== "");
+    const isIts = (values: readonly string[]): boolean => cells.length > 0 && cells.reduce((at, t) => (at < 0 ? -1 : values.indexOf(t, at) + 1 || -1), 0) >= 0;
+    return (columns.find((x) => c.now === `| ${x.values.join(" | ")} |`) ?? columns.find((x) => isIts(x.values)))?.edit;
+  }
   if (c.kind === "removed" && rows.length > 0) {
     const k = (rows[0]?.cells ?? []).findIndex((_, i) => c.was === `| ${rows.map((r) => r.cells?.[i]?.text ?? "").join(" | ")} |`);
     return k < 0 ? undefined : claims.get(`${rows[0]?.cells?.[k]?.cell ?? ""}:cell`);

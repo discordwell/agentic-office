@@ -6,6 +6,7 @@ import { Telling } from "@agentic-office/service/core/pdf/black";
 import { wholeOf } from "@agentic-office/service/core/pdf/notes";
 import { unsigned } from "@agentic-office/service/core/pdf/sig";
 import { wordEdits } from "@agentic-office/service/core/pdf/words";
+import { broughtBy, Lines, linesBy, unsaid } from "../stands.ts";
 import type { ChangeOptions, Note, Refusal, Refused } from "../types.ts";
 import { aboutChanges } from "./about.ts";
 import { blackedOut, type BlackMade } from "./black.ts";
@@ -55,8 +56,15 @@ export async function changePdf(file: Uint8Array, edits: readonly unknown[], opt
       }
     }
     if (made !== null && why.length === 0) {
-      heldAs(made);
       const done = answer(file, first.read, before, made, asked, left, told());
+      const lost = asked.black.asked.length > 0 ? [] : lostWords(left, asked, done.changes, before);
+      if (lost.length > 0) {
+        refused.push(...lost);
+        if (allOrNothing) return { ok: false, refused: told() };
+        left = left.filter(([k]) => !lost.some((r) => r.edit === k));
+        continue;
+      }
+      heldAs(made);
       return read.model.signatures.length < first.read.model.signatures.length ? { ...done, notes: [...done.notes, SIGNATURES_OUT] } : done;
     }
     refused.push(...why);
@@ -233,6 +241,23 @@ function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made:
     refused,
     written: same ? "as_given" : starts(made.file, file) ? "added" : "whole",
   };
+}
+
+/** The words of the edits that do not stand on the pages made where each put them: in one line, or in those its words went on to. */
+function lostWords(edits: Numbered, { of, joined }: Pick<Asked, "of" | "joined">, changes: readonly PdfChange[], before: readonly PdfLine[]): Refusal[] {
+  const did = new Set(changes.flatMap((c) => c.edit ?? []));
+  const told = linesBy(changes, (c) => (c.edit === undefined ? [] : [c.edit]), (c) => [c.now ?? "", ...(c.holds === null ? [] : [String(c.holds.value), c.holds.shown])]);
+  return unsaid(
+    // A line's look stands in braces before its words.
+    edits.flatMap(([edit, e]) => {
+      const by = joined.get(edit) ?? edit;
+      // A field writes a day or a number in its own way.
+      if (!did.has(by) || (typeof e === "object" && e !== null && "field" in e && "value" in e && /\d/u.test(String(e.value)))) return [];
+      const together = new Lines([changes.flatMap((c) => (c.edit === by ? [c.now ?? ""] : [])).join(" ")]);
+      const own = new Lines(before.flatMap((l) => (of.get(l.line) === edit ? [l.text] : [])));
+      return [{ edit, said: broughtBy(e, (text) => ({ of: "", words: text.replace(/^\s*\{[^}]*\}/u, "") })), there: [...told(by), together, own] }];
+    }),
+  );
 }
 
 /** The edit that blacked out what a change is of: the one whose box it stands under, or whose words it says, or else the first. */

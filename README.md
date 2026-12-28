@@ -209,6 +209,10 @@ those there are, as `options_unread`, and so is one of another kind, as `"no"` f
 stand there, so one set of options can go with all of them. `make` refuses a slip in what it is to make as `ask_unread`,
 and an edit that is none is `edit_unread`.
 
+Every edit of a `change` is done or refused. The words it brings stand where it put them in the file given back; were they
+to stand nowhere there, or in another line, the edit is refused as `words_lost`, and `refused[0].words` has the words. An
+edit that asks for what the file has already is told in a note, `nothing_to_change`.
+
 The format is found from the bytes, and `format` in the answer says it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`.
 `Line`, `Edit`, `Change` and `Facts` differ by it over a common part. Files with macros, templates and slide shows
 (`.docm`, `.dotx`, `.xlsm`, `.ppsx` and the like) are read and changed as the others, keep their kind and their macros,

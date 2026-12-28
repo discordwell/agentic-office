@@ -666,7 +666,7 @@ export interface Refusal extends Reason {
    * "words_not_found" the nearest ones, the nearest first.
    */
   readonly lines?: readonly LineBase[];
-  /** With "words_lost" and "words_misplaced", of a join: the words, in their order. */
+  /** With "words_lost", and with "words_misplaced" of a join: the words, in their order. */
   readonly words?: readonly string[];
 }
 

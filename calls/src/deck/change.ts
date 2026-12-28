@@ -39,9 +39,16 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
     if (outcome.ok) {
       const { notes, asked, made } = outcome;
       if (made === null) return { ok: true, format: "deck", file, changes: [], moved: [], notes: [...notes, ...idle(left)], refused };
-      const { changes, moved, notes: followed, made: by } = changesOf(given, { ...(await made.laid()), file: made }, asked);
-      const broken = signatureNotes(given.layout.filed.doc);
+      const { changes, moved, notes: followed, made: by, lost } = changesOf(given, { ...(await made.laid()), file: made }, asked);
       const still = left.filter(([k]) => !by.has(k) && (changes.length === 0 || !asked.did.has(k)));
+      const words = lost(left.filter((e) => !still.includes(e)));
+      if (words.length > 0) {
+        refused.push(...words);
+        if (options.allOrNothing !== false) return { ok: false, refused };
+        left = left.filter(([k]) => !words.some((r) => r.edit === k));
+        continue;
+      }
+      const broken = signatureNotes(given.layout.filed.doc);
       return { ok: true, format: "deck", file: made.open.bytes, changes, moved, notes: [...notes, ...idle(still), ...followed, ...broken], refused };
     }
     refused.push(...outcome.refused);

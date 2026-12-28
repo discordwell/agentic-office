@@ -19,14 +19,17 @@ import { placed, type Laid, type Layout } from "./layout.ts";
 import { notesOf, type Noted, type Told } from "./notes.ts";
 import { isObject, objectsAsked, type Asked as AskedObject } from "./objects/asked.ts";
 import { Draft, notWritten } from "./objects/draft.ts";
+import { chartsOn } from "./objects/charts.ts";
 import { objectNotes } from "./objects/notes.ts";
 import { placesOf } from "./objects/place.ts";
 import { writeFirst, writeObjects } from "./objects/write.ts";
 import { faultSaid, problemSaid } from "./said.ts";
+import { broughtBy, chartLines, Lines, linesBy, losesCells, unsaid, type Said } from "./stands.ts";
 import { linesOf, openSession, type Session, type Writing } from "./session.ts";
 import { thingsIn, thingsWritten, type Thing } from "./things.ts";
 import type { ChangeOptions, Edit, Note, Refusal, Refused, Renamed, WordChange, WordChanged } from "./types.ts";
 import { untrackedNotes } from "./untracked.ts";
+import { words } from "./words.ts";
 
 const CALL = "change" as CallId;
 
@@ -270,6 +273,8 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
     tracked: writing.tracked,
     author: writing.author,
   });
+  const lost = lostWords(edits, changes, after, (name) => lineNow(name as AnchorId));
+  if (lost.length > 0) return { ok: false, refused: lost };
   await giveWay();
   const notes = [
     ...noted(lineNow),
@@ -291,6 +296,29 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
       : some;
   return { ok: true, made: { file: last, changes: among(changes, renumbered, after), moves, notes: note === null || notes.some((n) => n.code === note.code) ? notes : [...notes, note], did: new Set([...done.did, ...made]), stays } };
 }
+
+/** The words of the edits that do not stand in the file made where each put them. */
+function lostWords(edits: Numbered, changes: readonly SaidChange[], after: Layout, lineNow: (name: string) => Laid | undefined): Refusal[] {
+  const editsOf = (c: SaidChange): readonly number[] => c.edits ?? (c.edit === undefined ? [] : [c.edit]);
+  const did = new Set(changes.flatMap(editsOf));
+  // A line whose first words stand in brackets can be read as having them for its look.
+  const reads = (text: string): readonly string[] => [words(text), text].map((t) => t.replaceAll("\n", " "));
+  const told = linesBy(changes, editsOf, (c) => (c.now === null ? [] : reads(c.now)));
+  // A new column is told with the rows it goes through, whichever edit is theirs.
+  const all = new Lines(changes.flatMap((c) => (c.now === null ? [] : reads(c.now))));
+  return unsaid(
+    edits.flatMap(([edit, x]) => {
+      const e = x as Readonly<Record<string, unknown>>;
+      // A field and a place show what they are given in their own way: a day in its pattern, a choice by its word.
+      if (!did.has(edit) || "field" in e || "place" in e || losesCells(e, edits)) return [];
+      const own = "columnAfter" in e ? all : typeof e.line === "string" ? new Lines(reads(lineNow(e.line)?.text ?? "")) : null;
+      return [{ edit, said: broughtBy(e, wordsShown), there: "chart" in e ? [chartLines([...chartsOn(after).values()].flat().map((c) => c.chart))] : [...told(edit), ...(own === null ? [] : [own])] }];
+    }),
+  );
+}
+
+/** The words of a line that an edit gives, without the signs and numbers that the file works out anew. */
+const wordsShown = (text: string): Said => ({ of: "", words: words(text.replace(/⟦(?!control)[^⟧]*⟧/gu, " ").replace(/^(\s*)\w{1,4}[.)] /u, "$1")) });
 
 const NO_NUMBERS: Numbers = { turned: new Map(), note: null };
 
