@@ -34,6 +34,7 @@ import { planAddChart } from "./chart-add.ts";
 import { planChartData } from "./chart-data.ts";
 import { planChartLook } from "./chart-look-op.ts";
 import { writeCharts } from "./chart-words.ts";
+import { altsFollowed } from "./own-alt.ts";
 import { planDelete } from "./delete.ts";
 import { withDirections } from "./directions.ts";
 import { fitFacts } from "./fit.ts";
@@ -280,7 +281,9 @@ export function applyDeckWrites(
   if (typeof sized === "string") return fault(sized);
   const turned = withDirections(draft, sized.state, c.built.parts);
   if (typeof turned === "string") return fault(turned);
-  const next = turned.state;
+  const followed = altsFollowed(draft, turned.state, c.built.parts);
+  if (typeof followed === "string") return fault(followed);
+  const next = followed.state;
   const fit = fitFacts(draft, next, changedPieces(w), ctx.fonts);
   const live = new Set(anchors.entries.map((e) => e.anchor));
   const removed = anchors.retired
@@ -302,7 +305,7 @@ export function applyDeckWrites(
       anchors.entries.filter((e) => e.slide === s.key && e.kind === "slide").map((e) => e.anchor),
     ),
     fit,
-    parts: c.built.parts,
+    parts: followed.parts,
   };
   const newParts = c.built.parts.filter(
     (p) => packagePart(draft.doc, p) === undefined && packagePart(next.doc, p) !== undefined,

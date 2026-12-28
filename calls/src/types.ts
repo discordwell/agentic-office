@@ -656,6 +656,8 @@ export interface Note extends Reason {
   readonly code: string;
   /** The line it is about, in the file given back, or null. */
   readonly line: string | null;
+  /** With "words_left": the words that a chart says no more and that still stand beside it, on this line. */
+  readonly words?: readonly string[];
 }
 
 export interface Refusal extends Reason {

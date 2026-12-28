@@ -4,6 +4,7 @@ import type { At } from "@agentic-office/deck/change";
 import type { DeckBase } from "@agentic-office/deck/folder";
 import { PASSES, savePass, type Before, type PassDone } from "@agentic-office/deck/pass";
 import { callUnread } from "../asked.ts";
+import { chartWordsLeft, type ShownChart } from "../chart-words.ts";
 import { PartNotRead } from "../door.ts";
 import { signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
@@ -39,17 +40,19 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
     if (outcome.ok) {
       const { notes, asked, made } = outcome;
       if (made === null) return { ok: true, format: "deck", file, changes: [], moved: [], notes: [...notes, ...idle(left)], refused };
-      const { changes, moved, notes: followed, made: by, lost } = changesOf(given, { ...(await made.laid()), file: made }, asked);
+      const now = { ...(await made.laid()), file: made };
+      const { changes, moved, notes: followed, made: by, lost } = changesOf(given, now, asked);
       const still = left.filter(([k]) => !by.has(k) && (changes.length === 0 || !asked.did.has(k)));
-      const words = lost(left.filter((e) => !still.includes(e)));
-      if (words.length > 0) {
-        refused.push(...words);
+      const none = lost(left.filter((e) => !still.includes(e)));
+      if (none.length > 0) {
+        refused.push(...none);
         if (options.allOrNothing !== false) return { ok: false, refused };
-        left = left.filter(([k]) => !words.some((r) => r.edit === k));
+        left = left.filter(([k]) => !none.some((r) => r.edit === k));
         continue;
       }
       const broken = signatureNotes(given.layout.filed.doc);
-      return { ok: true, format: "deck", file: made.open.bytes, changes, moved, notes: [...notes, ...idle(still), ...followed, ...broken], refused };
+      const words = chartWordsLeft(given.layout.filed.doc, now.layout.filed.doc, shownCharts(now));
+      return { ok: true, format: "deck", file: made.open.bytes, changes, moved, notes: [...notes, ...idle(still), ...followed, ...words, ...broken], refused };
     }
     refused.push(...outcome.refused);
     if (options.allOrNothing !== false) return { ok: false, refused };
@@ -59,6 +62,13 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
   }
   return { ok: true, format: "deck", file, changes: [], moved: [], notes: [], refused };
 }
+
+/** The charts of a deck, each with its alternative text and the title of that. */
+const shownCharts = ({ lines, layout }: LaidDeck): ShownChart[] =>
+  lines.flatMap((l) => {
+    const part = l.chart === undefined ? undefined : layout.filed.pieces.get(l.line)?.kept?.parts[0];
+    return part === undefined ? [] : [{ line: l.line, part, beside: lines.flatMap((x) => (x.kind === "alt" && x.under === l.line ? [{ line: x.line, text: x.text.replace(/^[^:]*: ?/u, "") }] : [])) }];
+  });
 
 /** A note for each edit that changed nothing. */
 const idle = (edits: Numbered): Note[] =>

@@ -43,6 +43,7 @@ import { chartLook, drawable, type ChartLook } from "./chart-look.ts";
 import { CLEAR, crowdedBy, freeParts, underTitle } from "./content-area.ts";
 import { deletePiece } from "./delete.ts";
 import { facesOn } from "./east-asian-face.ts";
+import { ownAlt } from "./own-alt.ts";
 import { relType } from "./parts.ts";
 import { wrongUnit } from "./target.ts";
 import { nameOf, unitAt, type Unit } from "./units.ts";
@@ -275,12 +276,6 @@ function placesIn(op: AddOp): readonly ChartSeriesPlace[] | null {
   return op.series.map((s) => op.places?.findLast((x) => x.series === s.name) ?? { as: kind, second: false });
 }
 
-/** What a chart is called in its alt text: "Column", "Column and line". */
-function kindWords(op: AddOp): string {
-  const kinds = [WORDS[op.kind], ...new Set((placesIn(op) ?? []).map((x) => x.as).filter((k) => k !== op.kind))].join(" and ");
-  return `${kinds[0]?.toUpperCase() ?? ""}${kinds.slice(1)}`;
-}
-
 function checkData(op: AddOp, index: number): RefusalReason | null {
   if (op.categories.length === 0)
     return invalid(
@@ -371,9 +366,7 @@ export function planAddChart(
   const bookRid = w.plan.relate(chartPart, relType("package"), { part: bookPart });
   const words = WORDS[op.kind];
   const look = chartLook(op);
-  const alt =
-    op.alt ??
-    `${kindWords(op)} chart${look.title === null ? "" : ` of ${look.title}`}`;
+  const alt = op.alt ?? ownAlt([WORDS[op.kind], ...(placesIn(op) ?? []).map((x) => x.as)], look.title);
   const xml = frameXml(w, part, place, { id: shapeId, rid, alt });
   if (xml === null)
     return { code: "core_fault", guard: "post_write_check", id: `prefixes of ${part}` };

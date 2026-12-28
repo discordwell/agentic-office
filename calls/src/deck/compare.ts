@@ -57,6 +57,8 @@ function wordsShown(text: string): Said {
   const chart = /^(?:(series|label) "(.*?)"(?: \d+)?: ?(.*)|(title|(?:[a-z]+ )*axis title|alt|categories): (.*))$/u.exec(own);
   if (chart !== null) {
     const [, of, name = "", rest = "", key, words = ""] = chart;
+    // `none` takes a title off.
+    if (/title$/u.test(key ?? "") && /^\s*none\s*$/iu.test(words)) return any("");
     if (of !== undefined) return { of, words: of === "series" ? name : rest };
     return { of: key ?? "", words: key === "categories" ? words.replace(/ · and \d+ more .*$/u, "") : words };
   }

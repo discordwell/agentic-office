@@ -46,6 +46,32 @@ test("every text of a chart takes its own new words in one call, whichever other
   }
 });
 
+test("the alternative text that ao gives a chart follows its title and kind, and one that a person worded stays", async () => {
+  const own = (alt: string): Uint8Array => withPart(boats(), "/ppt/slides/slide1.xml", (xml) => xml.replace('descr="Boats of Marlow"', `descr="${alt}"`));
+  const file = own("Column chart of Boats of Marlow");
+  const lines = await chartLines(file);
+  const at = (begins: string): string => lines.find((l) => l.text.trim().startsWith(begins))?.line ?? "";
+  const alts = async (from: Uint8Array, edits: readonly DeckEdit[]): Promise<unknown[]> => {
+    const done = await changed(from, edits);
+    return [(await chartLines(done.file)).find((l) => l.kind === "alt")?.text, done.changes.filter((c) => c.line?.endsWith(":alt")).map((c) => c.edit ?? c.followed)];
+  };
+  const title: DeckEdit = { line: at("title:"), text: "title: Boats of Lowe" };
+  expect(await alts(file, [title])).toEqual(["alt: Column chart of Boats of Lowe", [true]]);
+  expect(await alts(file, [{ line: at("title:"), text: "title: none" }])).toEqual(["alt: Column chart", [true]]);
+  expect(await alts(file, [title, { line: at("alt:"), text: "alt: Boats at the quay" }])).toEqual(["alt: Boats at the quay", [1]]);
+  expect(await alts(own("The boats of Marlow"), [title])).toEqual(["alt: The boats of Marlow", []]);
+});
+
+test("a name that is out of a chart and still in its alternative text is told", async () => {
+  const file = boats();
+  const lines = await chartLines(file);
+  const alt = lines.find((l) => l.kind === "alt")?.line;
+  const edits = lines.flatMap((l): DeckEdit[] => (l.kind === "alt" || !l.text.includes("Marlow") ? [] : [{ line: l.line, text: l.text.startsWith("label") ? l.text.replace(": Marlow", ": Lowe") : l.text.replaceAll("Marlow", "Lowe") }]));
+  expect((await changed(file, edits)).notes).toMatchObject([{ code: "words_left", line: alt, words: ["Marlow"] }]);
+  // One of the texts that still say it is not changed: it is not out of the chart.
+  expect((await changed(file, edits.slice(1))).notes).toEqual([]);
+});
+
 test("a chart's title changes alone where its series have no names, or its second axes have titles too", async () => {
   const unnamed = boats((xml) => xml.replaceAll(/<c:tx><c:strRef>.*?<\/c:strRef><\/c:tx>/gu, "").replace(/(.*<c:invertIfNegative val="0"\/>)/u, `$1${label("Full")}`));
   const second = `<c:valAx><c:axId val="504"/><c:delete val="0"/><c:axPos val="r"/><c:title>${rich("Crews")}</c:title><c:crossAx val="503"/></c:valAx><c:catAx><c:axId val="503"/><c:delete val="0"/><c:axPos val="t"/><c:title>${rich("Months")}</c:title><c:crossAx val="504"/></c:catAx>`;

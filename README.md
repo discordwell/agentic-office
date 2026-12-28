@@ -434,7 +434,8 @@ name, or under a new name by its place, and one more takes the look of the one b
 What is drawn at one category alone, as a column in a colour of its own or a label, goes with the category by its name; a
 note says what stays: words that somebody typed (`chart_labels_left`), or error bars and trend lines, which go by place
 (`chart_by_place`). The points of a scatter have an `x` each and no categories. Where a chart's workbook is not in the
-file, the page alone changes and a note, `chart_no_workbook`, says so. `readOnly` says why a chart takes no other figures,
+file, the page alone changes and a note, `chart_no_workbook`, says so. Words that are out of the chart and stand in its
+alternative text still are in a note, `words_left`. `readOnly` says why a chart takes no other figures,
 as a waterfall.
 
 `facts.sections` says of each section its paper, margins, columns and page numbers, and which headers and footers its
@@ -692,7 +693,9 @@ a slide, `{ slide, layout }` gives it another layout, and `{ move: slide, sectio
 
 `words` are plain. The words that stay keep their bold, their links and their fields, and new ones take the look of those
 they stand for. A chart whose figures cannot be written says why in `chart.readOnly`. One whose figures come from a workbook
-elsewhere names it in `chart.source`, and `{ chart, workbook }` takes them anew from that workbook's bytes. A cell joined
+elsewhere names it in `chart.source`, and `{ chart, workbook }` takes them anew from that workbook's bytes. The alternative
+text that ao gives a chart, "Column chart of Boats a month", follows its title and its kind; one that a person worded stays,
+and where it has words that the chart says no more, a note, `words_left`, names the line and the `words`. A cell joined
 to another one names that one in `joinedTo`. The words in a SmartArt diagram stand under its box, a line for each of its shapes, and
 `{ line, words }` changes them in the diagram and in the picture of it that viewers show.
 

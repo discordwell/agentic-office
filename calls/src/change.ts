@@ -10,6 +10,7 @@ import { among } from "./compare/beside.ts";
 import { pairsOf } from "./compare/compare.ts";
 import { toldMoves } from "./compare/moves.ts";
 import { numbersBetween, type Numbers } from "./compare/numbers.ts";
+import { chartWordsLeft } from "./chart-words.ts";
 import { contentsBrought, contentsLeft, linesBrought, refreshNotes } from "./contents.ts";
 import { PartNotRead } from "./door.ts";
 import { written, type Written } from "./edits.ts";
@@ -153,7 +154,7 @@ function noted(edits: Numbered, changes: readonly SaidChange[], notes: readonly 
   const idle = new Set(edits.map(([k]) => k).filter((k) => !changes.some((c) => c.edit === k || c.edits?.includes(k) === true)));
   const why = Map.groupBy(notes, (n) => (n.edit !== undefined && idle.has(n.edit) ? n.edit : null));
   return [
-    ...(why.get(null) ?? []).map(({ code, line, said }) => ({ code, line, said })),
+    ...(why.get(null) ?? []).map(({ edit: _, ...note }) => note),
     ...[...idle].map((k): Note => {
       const said = why.get(k) ?? [];
       const reason = said.length === 0 ? "The file has already what it asks for, or ao does not write it." : said.map((n) => n.said).join(" ");
@@ -280,6 +281,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
     ...noted(lineNow),
     ...done.notes.map(({ code, anchor, said }): Told => ({ code, line: lineNow(anchor)?.line ?? null, said })),
     ...untrackedNotes(lines?.report.lines ?? [], before, after, lineNow),
+    ...chartWordsLeft(before.doc, after.doc, [...chartsOn(after)].flatMap(([l, of]) => of.map((c) => ({ line: l.line, part: c.part, beside: [{ line: l.line, text: c.picture.alt }] })))),
     ...objectNotes(objects, typed.by, before, after, lineNow, was, writing.tracked),
     ...(refresh === undefined || contents === null ? contentsLeft(before, after) : refreshNotes(contents, refresh.pages, after)),
   ];
