@@ -740,9 +740,13 @@ The letters, the drawings and the pixels of pictures under the black are taken o
 marks and fields there and what those held. Copies of the words go from the properties, the bookmarks and what is read
 aloud; attached files go as a whole, as any of them may hold one, and `notes` says so. Then the file is read again, and is
 given back only if nothing of it is left. Otherwise the call is refused as `not_provable`, with where it is and, for a
-drawing that goes on past the box, the box that takes it. A scan has no words to look for: black out a box on it. The
-black is as wide as the words were, and a typeface in the file keeps the shapes of the letters that it had, so somebody
-may still guess at a short word from a list.
+drawing that goes on past the box, the box that takes it. The black is as wide as the words were, and a typeface in the
+file keeps the shapes of the letters that it had, so somebody may still guess at a short word from a list.
+
+A scan has no words to look for: black out a box on it, and give the words beside it, `{ blackOut: "Karl Wren" }`, to have
+them out of the title, the bookmarks and wherever else the file says them. A note, `page_unsearched`, names each page on
+which nobody could look, in `line`. Words that are found nowhere refuse the call, as `words_not_found`, or as
+`page_unsearched` where such a page may have them.
 
 A signed file takes what its signatures allow, written after the signed bytes, which stay as they were. An edit that would
 break a signature is refused, unless the call has `breakSignature: true`. `written` in the answer says how the file was
