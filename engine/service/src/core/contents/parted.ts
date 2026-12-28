@@ -5,13 +5,14 @@
 // entries write a number in a form of their own, "1" for the heading "1. Rent" or "Schedule 1" for "Schedule 1: Rent",
 // goes on in it.
 import type { ContentsHeld } from "@agentic-office/types";
+import { TOKENS } from "@agentic-office/contracts/marks";
 import type { OldEntry } from "./fields.ts";
 
 /** An entry's words as they compare: a field's shown text, no other object, a tab or a break a space. */
 export const words = (text: string): string =>
   text
     .replace(/⟦field [^⟦⟧]*?: "([^⟦⟧]*)"⟧/gu, "$1")
-    .replace(/⟦[^⟧]*⟧/gu, "")
+    .replace(TOKENS, "")
     .replace(/[⇥↵\t\n]/gu, " ")
     .replace(/\s+/gu, " ")
     .trim();

@@ -99,6 +99,7 @@ export function movedPart(
             exact: d.text.exact,
             ...(d.marks.length === 0 ? {} : { marks: d.marks }),
             ...(d.fields.length === 0 ? {} : { fields: d.fields }),
+            ...(d.words.length === 0 ? {} : { words: d.words }),
           },
         ];
   return {

@@ -6,7 +6,7 @@
 // (revisions/write/paragraph.ts), noted.
 import type { FoldKind, InlineToken, Mark } from "@agentic-office/contracts";
 import { foldChar, foldMap } from "@agentic-office/contracts/fold";
-import type { EquationPart } from "@agentic-office/contracts/marks";
+import { type EquationPart, tokensIn } from "@agentic-office/contracts/marks";
 import type { FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, TypedSpan } from "@agentic-office/types";
 import { atomWrites } from "./atom-writes.ts";
@@ -44,6 +44,8 @@ export interface TextDiff {
   readonly instead: readonly InlineToken[];
   /** The field tokens the text holds more often than its base: each more is a copy (TextInput.copies). */
   readonly fields: readonly string[];
+  /** What the text has in ⟦ ⟧ as words, which look like an object's token (ReplaceText.words). */
+  readonly words: readonly string[];
 }
 export interface TextInput {
   readonly anchor: AnchorId;
@@ -285,6 +287,7 @@ const unchanged = (base: readonly InlineToken[]): TextDiff => ({
     return tokensOfUnits(unitsOf(base));
   },
   fields: [],
+  words: [],
 });
 
 export function diffText(input: TextInput): TextDiff {
@@ -342,5 +345,6 @@ export function diffText(input: TextInput): TextDiff {
     notes,
     instead: tokensOfUnits(refs?.typed(instead) ?? instead),
     fields,
+    words: [...new Set(tokensIn(w.after.map((u) => (u.kind === "atom" ? " " : u.ch)).join("")))],
   };
 }

@@ -26,6 +26,7 @@ const starts = [
   "2.2. Scope", "2A. Skiffs", "2A skiffs", "C1 skiffs", "A.1 skiffs", "Clause 2 says so", "Appendix B Hygiene", "On 4 May", "Table 1: Fees",
   "• skiffs", "· skiffs", "– none –", "— none", "↳ skiffs", "- none -", "[x] done", "[centered] done", "[^1]", "| a | b |",
   "{abc123} skiffs", "[skiffs]{colour red}", "[skiffs](https://tern.example)", "<u>skiffs</u>", "**skiffs**", "C:\\new\\table", "\\2. skiffs", "5\u00a0kg", "\"skiffs\"", "the skiff's oars",
+  "⟦x⟧", "see ⟦pic 1⟧ and ⟦⟦a⟧ b⟧", " skiffs", "  3) skiffs", " (a) skiffs", " • skiffs", "  | a |", " ⟦x⟧",
 ];
 
 test.each([

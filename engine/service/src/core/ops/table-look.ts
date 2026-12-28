@@ -89,10 +89,10 @@ function askedStyle(
   return found({ id, sheet, added: defines.length === 0 ? {} : { defines, added: notes } });
 }
 
-const AROUND = new Set(["w:rFonts", "w:sz", "w:szCs"]);
+const AROUND = new Set(["w:rFonts", "w:sz", "w:szCs", "w:lang"]);
 
 /**
- * With no table to follow, a new table's cells take the face and size of the nearest line of words of the default
+ * With no table to follow, a new table's cells take the face, size and language of the nearest line of words of the default
  * style around it.
  */
 function aroundFace(c: Context, t: Target, look: FitLook, model: WTable | null): FitLook {

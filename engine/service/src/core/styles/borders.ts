@@ -1,6 +1,7 @@
 // A table's borders (ECMA-376 17.4.39 tblBorders): each side's line, size and color, as a table style or a
 // table's own properties state them, and the words a receipt says them in.
 import { attr, child, intAttr, type Named } from "../wml/names.ts";
+import { hexOf } from "./hex.ts";
 
 export const SIDES = ["top", "left", "bottom", "right", "insideH", "insideV"] as const;
 export type Side = (typeof SIDES)[number];
@@ -28,7 +29,7 @@ export function readBorders(n: Named, tblBorders: number): Borders {
     out[side] = {
       val: attr(n, el, "w", "val") ?? "nil",
       sz: intAttr(n, el, "w", "sz"),
-      color: attr(n, el, "w", "color") ?? null,
+      color: hexOf(attr(n, el, "w", "color")) ?? null,
     };
   }
   return out;

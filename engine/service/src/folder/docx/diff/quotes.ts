@@ -9,7 +9,7 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { FolderBase } from "@agentic-office/contracts/folder";
-import { faceIn, tokensMatchText } from "@agentic-office/contracts/marks";
+import { faceIn, TOKENS, tokensMatchText } from "@agentic-office/contracts/marks";
 import { readAttach } from "../parse/attach.ts";
 import type { BaseView } from "./base.ts";
 import { tagOf } from "./block.ts";
@@ -70,7 +70,7 @@ export function quoteKinds(base: FolderBase, onlyAsked = false): QuoteKinds {
   const text = [...base.blocks.values()]
     .flatMap(({ block }) => ("text" in block && !CODE_STYLE.test(block.style) ? [block.text] : []))
     .join("\n")
-    .replace(/⟦[^⟧]*⟧/gu, "");
+    .replace(TOKENS, "");
   const unseen = new Set(['"', "'"].filter((q) => count(text, q === '"' ? '"“”' : "'‘’") === 0));
   const curly = (q: string, pair: string): boolean => (onlyAsked && unseen.has(q) ? false : count(text, q) <= count(text, pair));
   return { double: curly('"', "“”"), single: curly("'", "‘’"), unseen };

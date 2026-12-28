@@ -10,7 +10,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { FolderChange, FolderStatement, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp } from "@agentic-office/types";
-import { tokensMatchText } from "@agentic-office/contracts/marks";
+import { TOKENS, tokensMatchText } from "@agentic-office/contracts/marks";
 import { lineOf } from "../docx/plan/index.ts";
 import { excerpts, renderSave } from "../results/index.ts";
 import { failedEditText, type LedgerEntry } from "./ledger.ts";
@@ -62,7 +62,7 @@ const ATTACHED: ReadonlySet<DocOp["op"]> = new Set([
 function kept(d: ReadDoc, anchor: AnchorId): string {
   const b = d.doc.base.blocks.get(anchor)?.block;
   if (b === undefined || !("text" in b)) return "";
-  let runs = b.text.split(/⟦[^⟦⟧]*⟧/u);
+  let runs = b.text.split(TOKENS);
   for (const p of b.pending)
     if (p.kind === "insertion" && p.text !== "") runs = runs.flatMap((x) => x.split(p.text));
   return runs.map((x) => x.trim()).reduce((a, x) => (x.length > a.length ? x : a), "");
