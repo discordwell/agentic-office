@@ -13,12 +13,12 @@ import { faultSaid } from "../said.ts";
 import { withBooks } from "./links.ts";
 import { withNames } from "./names.ts";
 import { addressOf, cellSaid } from "./address.ts";
-import { Cells, changesOf } from "./changes.ts";
+import { changesOf } from "./changes.ts";
 import { bookReady, type Book } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
 import { isReader, readerOf } from "./reader.ts";
 import { refusalSaid, sentence } from "./said.ts";
-import { CheckFailed, inMemory, LIMIT_MS, openTurn, workedOut, type InMemory, type Writing } from "./session.ts";
+import { CheckFailed, inMemory, LIMIT_MS, openTurn, withStyles, workedOut, type InMemory, type Writing } from "./session.ts";
 import type { BookChange, BookChanged, BookEdit, BookMoved } from "./types.ts";
 
 /** A save here is cut short by nothing: only its formulas have a limit. */
@@ -43,7 +43,8 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const end = performance.now() + limitMs;
   const writing: Writing = { author, now, reader, onlyAsked, limitMs, left: () => Math.max(0, Math.floor(end - performance.now())) };
-  const was = inMemory(opened.file, opened.book);
+  const own = inMemory(opened.file, opened.book);
+  const was = bringsLooks(edits) ? withStyles(own) : own;
   const linked = options.books === undefined ? was : await withBooks(was, options.books, edits, reader, writing.left());
   if ("code" in linked) return { ok: false, refused: [linked] };
   const refused: Refusal[] = [];
@@ -93,6 +94,15 @@ async function anew(file: Uint8Array, book: Book, { was: before, at, writing }: 
 
 const placeOf = (model: WorkbookModel, at: { readonly sheet: SheetKey; readonly row: number; readonly col: number }): string =>
   addressOf(model.sheets.find((s) => s.key === at.sheet)?.name ?? "", cellSaid(at.row, at.col));
+
+/** The words of an edit that may give a cell a look: a line's, a day, a formula that comes to one, cells that bring theirs. */
+const LOOKS = /^(?:text|typed|formula|date|copy|move|table)$/u;
+/** Whether an edit may give a cell a look; `met`: what a list that holds itself leads back to. */
+function bringsLooks(e: unknown, met = new Set<unknown>()): boolean {
+  if (typeof e !== "object" || e === null || e instanceof Uint8Array || met.has(e)) return false;
+  met.add(e);
+  return Array.isArray(e) ? e.some((x) => bringsLooks(x, met)) : Object.entries(e).some(([key, v]) => LOOKS.test(key) || bringsLooks(v, met));
+}
 
 const inOrder = (refused: readonly Refusal[]): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
 
@@ -152,7 +162,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     const { followed: _, ...own } = c;
     return edit === undefined || c.edit !== undefined ? c : { ...own, edit };
   });
-  const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...looksLost(now, changes), ...readsPast(saved, writing), ...valuesMissing(saved.end.book.model, changes)];
+  const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...looksLost(now, changes), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
   const told = [...changes.map((c) => c.edit), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
@@ -160,15 +170,14 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
 }
 
 /** The cells of a running total right under new rows: each keeps its formula, which does not count them. */
-function readsPast({ end, sent }: Saved<InMemory>, { reader }: Writing): Note[] {
+function readsPast({ end, sent }: Saved<InMemory>): Note[] {
   const past = sent.applied.flatMap((a) => a.result.structure.flatMap((s) => s.past ?? []));
   if (past.length === 0) return [];
-  const cells = new Cells(end, reader.habits);
   return past.flatMap(({ at, keeps, on }) => {
     const p = parseA1(at);
     const sheet = p.ok ? end.book.model.sheets.find((s) => s.name === p.sheet) : undefined;
     if (!p.ok || sheet === undefined) return [];
-    return [{ code: "reads_past", line: cells.lineAt(sheet, p.range.top, p.range.left), said: `${at} keeps its formula, ${keeps}, which reads past what was put in above it: ${on} goes on from there.` }];
+    return [{ code: "reads_past", line: addressOf(sheet.name, cellSaid(p.range.top, p.range.left)), said: `${at} keeps its formula, ${keeps}, which reads past what was put in above it: ${on} goes on from there.` }];
   });
 }
 

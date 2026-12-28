@@ -258,7 +258,11 @@ class SheetReader {
   }
 }
 
-export function diffBooks(old: WorkbookModel, now: WorkbookModel): BookDiff {
+/**
+ * `every`: each result that differs is told in its sheet, whatever made it another one: whoever wrote the newer file from
+ * the older knows that no other program did, and which formulas it worked out for the first time or for another day.
+ */
+export function diffBooks(old: WorkbookModel, now: WorkbookModel, every = false): BookDiff {
   const paired = pairSheets(old, now);
   const kept = new Map([...paired].map(([a, b]) => [b, { a, map: mapSheets(a, b) }]));
   const sheets = new Map<SheetKey, { now: SheetModel; map: SheetMap }>([...kept].map(([b, { a, map }]) => [a.key, { now: b, map }]));
@@ -274,9 +278,9 @@ export function diffBooks(old: WorkbookModel, now: WorkbookModel): BookDiff {
   const sheetsRemoved = old.sheets.filter((s) => !paired.has(s) && s.part !== null);
   const sheetsKept = now.sheets.flatMap((b) => {
     const k = kept.get(b);
-    return k === undefined ? [] : [new SheetReader(reader, k.a, b, k.map, still, without !== null, isDay).diff()];
+    return k === undefined ? [] : [new SheetReader(reader, k.a, b, k.map, still, without !== null && !every, isDay).diff()];
   });
-  const isReasoned = reasoned(old, now, sheetsKept, sheetsAdded.length + sheetsRemoved.length > 0);
+  const isReasoned = every ? () => true : reasoned(old, now, sheetsKept, sheetsAdded.length + sheetsRemoved.length > 0);
   return {
     ...maps,
     sheetsAdded,

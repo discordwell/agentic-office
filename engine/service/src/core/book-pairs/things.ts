@@ -1,7 +1,8 @@
 // What two versions of a sheet differ in beside what its cells hold: looks, widths, hidden lines, merged cells, filters,
 // rules, comments, links, tables and charts, each held against the one it was wherever its cells went. A range that got
 // longer or shorter with the lines under it only followed them.
-import { MAX_COLS, MAX_ROWS, type Area, type XfIndex } from "@agentic-office/types";
+import { MAX_COLS, MAX_ROWS, parseA1, type Area, type XfIndex } from "@agentic-office/types";
+import { tokenizeFormula } from "../formula/index.ts";
 import type { ChartModel, ConditionalFormat, DefinedName, Hyperlink, Note, PrintFacts, SheetModel, StyleTable, TableModel, Validation, WorkbookModel } from "../sml/index.ts";
 import { isUnder, mergesIn, type BookDiff, type SheetDiff } from "./diff.ts";
 import { FormulaReader, linesNow } from "./formulas.ts";
@@ -160,9 +161,11 @@ class Things {
     const widths: LineDiff<number>[] = [];
     const cols: LineDiff<boolean>[] = [];
     const [byOld, byNow] = [old.defaultWidth, now.defaultWidth];
+    // A line that is gone or new past the others has none to be held against, though what stands there now has its number.
+    const [gone, fresh] = [{ rows: new Set(this.#s.rowsRemoved), cols: new Set(this.#s.colsRemoved) }, { rows: new Set(this.#s.rowsAdded), cols: new Set(this.#s.colsAdded) }];
     for (let n = 1; n <= Math.min(MAX_COLS, now.used?.right ?? 0); n++) {
       const was = map.cols.from(n);
-      if (was === null) continue;
+      if (was === null || gone.cols.has(was) || fresh.cols.has(n)) continue;
       const [a, b] = [old.cols.get(was), now.cols.get(n)];
       if ((a?.hidden ?? false) !== (b?.hidden ?? false)) cols.push({ old: was, now: n, was: a?.hidden ?? false, is: b?.hidden ?? false });
       const [x, y] = [a?.size ?? byOld, b?.size ?? byNow];
@@ -172,7 +175,7 @@ class Things {
     const rows: LineDiff<boolean>[] = [];
     for (const n of new Set([...now.rows.keys(), ...[...old.rows.keys()].flatMap((r) => map.rows.to(r) ?? [])])) {
       const was = map.rows.from(n);
-      if (was === null) continue;
+      if (was === null || gone.rows.has(was) || fresh.rows.has(n)) continue;
       const [a, b] = [old.rows.get(was), now.rows.get(n)];
       if ((a?.hidden ?? false) !== (b?.hidden ?? false)) rows.push({ old: was, now: n, was: a?.hidden ?? false, is: b?.hidden ?? false });
       const [x, y] = [old.heightsByHand.has(was) ? (a?.size ?? null) : null, now.heightsByHand.has(n) ? (b?.size ?? null) : null];
@@ -227,8 +230,19 @@ class Things {
       links: this.#paired(old.hyperlinks, now.hyperlinks, (h) => [h.at], linkSays).filter((l) => l.grew === true || l.old === null || l.now === null || linkSays(l.old) !== linkSays(l.now)),
       tables: this.#paired(old.tables, now.tables, (t) => [t.range], (t) => t.name.toLowerCase()).filter((t) => t.grew === true || t.old === null || t.now === null || t.old.name !== t.now.name || this.#areas([t.old.range], [t.now.range]) === "other"),
       charts: this.#charts(),
-      shown: showsAs(old) === showsAs(now) ? null : { old, now },
+      shown: showsAs(old) === showsAs(now) && (this.#isAnew || this.#pages(old, this.#s.map) === this.#pages(now)) ? null : { old, now },
     };
+  }
+
+  /** How a sheet's pages are set up, its print area and the lines atop each page as `map` leaves them: each program writes these its own way. */
+  #pages(s: SheetModel, map?: SheetMap): string {
+    const { titleRows: rows, titleCols: cols, fitWidth, page } = s.print;
+    const lines = (axis: "rows" | "cols", t: PrintFacts["titleRows"]): unknown => (t === null || map === undefined ? (t === null ? null : [t.first, t.last]) : linesNow(map[axis], t.first, t.last));
+    const areas = (page.area ?? "").split(",").flatMap((text) => {
+      const p = parseA1(text.trim());
+      return p.ok ? [map === undefined ? p.range : areaNow(map, p.range)] : [];
+    });
+    return JSON.stringify([lines("rows", rows), lines("cols", cols), fitWidth, areasText(areas), { ...page, area: page.area === null }]);
   }
 
   #isSameColours({ old, now }: Both<ConditionalFormat>): boolean {
@@ -406,6 +420,12 @@ function lostIn(d: BookDiff): BookThings["lost"] {
   return out;
 }
 
+/** Whether a name reads a cell by its distance from the one that uses it, so that lines put in or taken out leave its text. */
+function isByPlace(formula: string): boolean {
+  const t = tokenizeFormula(formula);
+  return t.ok && t.tokens.list.some((k) => k.kind === "ref" && ((k.target.kind === "cell" && !(k.target.a.row.abs && k.target.a.col.abs)) || (k.target.kind === "area" && ![k.target.a, k.target.b].every((c) => c.row.abs && c.col.abs))));
+}
+
 const NAMES_OF_ITS_OWN: ReadonlySet<string | null> = new Set(["filter_database", "print_titles", "print_area"]);
 
 export function thingsOf(d: BookDiff): BookThings {
@@ -423,7 +443,7 @@ export function thingsOf(d: BookDiff): BookThings {
       continue;
     }
     free.delete(b);
-    const same = a.formula === b.formula && d.sheetsKept.every((s) => s.map.rows.same && s.map.cols.same) ? "same" : first === undefined || firstNow === undefined ? "other" : reader.sameness(a.formula, a.scope ?? first.key, b.formula, b.scope ?? firstNow.key);
+    const same = a.formula === b.formula && (d.sheetsKept.every((s) => s.map.rows.same && s.map.cols.same) || isByPlace(a.formula)) ? "same" : first === undefined || firstNow === undefined ? "other" : reader.sameness(a.formula, a.scope ?? first.key, b.formula, b.scope ?? firstNow.key);
     if (same === "other") changed.push({ old: a, now: b });
     else if (same !== "same") changed.push({ old: a, now: b, grew: true });
   }

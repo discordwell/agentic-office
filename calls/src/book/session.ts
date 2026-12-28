@@ -1,5 +1,6 @@
 // A workbook's save in memory: each of its turns opens the workbook session over the bytes as the last one left them,
 // on a door and a side store that end with the call.
+import { firstStyles } from "@agentic-office/service/core/sheet-write";
 import {
   CONTROL_DECK_ARM,
   CONTROL_DECK_VIEW,
@@ -17,7 +18,7 @@ import {
 } from "@agentic-office/contracts";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
-import { DEFAULT_LIMITS, savePackage } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, savePackage, replaceParts } from "@agentic-office/service/core";
 import { openSheetSession } from "@agentic-office/service/engine";
 import { bookAsOf, type AsOf, type AsOfWhat, type AsOfWhich } from "@agentic-office/service/core/calc";
 import { refreshCaches } from "@agentic-office/service/core/sheet-ops";
@@ -96,6 +97,15 @@ export async function workedOut(from: InMemory, reader: Reader, what: AsOfWhat |
   const opened = bookIn(savePackage(typeof drawn === "string" ? book.doc : drawn.book.doc));
   if (!opened.ok) throw new CheckFailed(opened.refused.said);
   return { at: inMemory(opened.file, opened.book), older };
+}
+
+/** A workbook that lacks the lists of its styles, as some programs write one, with those of a new workbook: looks need them. */
+export function withStyles(from: InMemory): InMemory {
+  const { doc, model } = from.book;
+  const edits = firstStyles(doc, model.part);
+  const made = edits.length === 0 ? null : replaceParts(doc, edits);
+  const opened = made?.ok === true ? bookIn(savePackage(made.doc)) : null;
+  return opened?.ok === true ? inMemory(opened.file, opened.book) : from;
 }
 
 /** The longest a timer runs: a call with no limit to its formulas has this one. */

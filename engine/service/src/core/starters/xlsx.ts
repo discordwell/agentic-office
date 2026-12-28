@@ -21,8 +21,11 @@ const rel = (id: string, type: string, target: string): string =>
 const override = (part: string, type: string): string =>
   `<Override PartName="/${part}" ContentType="${SML}.${type}+xml"/>`;
 
-// Excel requires the first two fills to be none and gray125, whatever a cell uses.
-const STYLES = [
+/**
+ * The lists of a new workbook's styles, in the order the format has them. Excel requires the first two fills to be none
+ * and gray125, whatever a cell uses.
+ */
+export const STYLE_LISTS: readonly string[] = [
   '<fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>',
   '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>',
   '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>',
@@ -31,7 +34,7 @@ const STYLES = [
   '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>',
   '<dxfs count="0"/>',
   '<tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>',
-].join("");
+];
 
 const SHEET = [
   '<dimension ref="A1"/>',
@@ -60,7 +63,7 @@ const PARTS: readonly (readonly [string, string])[] = [
     `<Relationships xmlns="${PKG}">${rel("rId1", "worksheet", "worksheets/sheet1.xml")}${rel("rId2", "styles", "styles.xml")}${rel("rId3", "sharedStrings", "sharedStrings.xml")}${rel("rId4", "theme", "theme/theme1.xml")}</Relationships>`,
   ],
   ["xl/worksheets/sheet1.xml", `<worksheet xmlns="${MAIN}" xmlns:r="${R}">${SHEET}</worksheet>`],
-  ["xl/styles.xml", `<styleSheet xmlns="${MAIN}">${STYLES}</styleSheet>`],
+  ["xl/styles.xml", `<styleSheet xmlns="${MAIN}">${STYLE_LISTS.join("")}</styleSheet>`],
   ["xl/sharedStrings.xml", `<sst xmlns="${MAIN}" count="0" uniqueCount="0"/>`],
   ["xl/theme/theme1.xml", themeXml(OFFICE_THEME, OFFICE_THEME.name)],
 ];
