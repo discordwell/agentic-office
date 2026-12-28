@@ -906,13 +906,14 @@ note, `numbers_renewed`, says how many lines outside the cut show another one no
 Lines are found in a `now` that has moved on by the ids of their paragraphs, by their words and by what stands beside
 them; a note, `line_gone`, names one that is not there, and words typed into it stand where it stood. What stands in
 the small file stands in the whole one: a paragraph of which every word was deleted is an empty line there too, also
-when it is the only one of the cut. A line that is to go is cut together with one beside it, since a Word file has one
-paragraph at least, or taken out of the whole file with `change` and `remove`. Lines that went come back where they
-stood. A comment that reaches beyond the cut is one comment: answered or taken off in the cut, it is so in the whole
-file, and it stays on its other lines where one of them goes. The changes, clashes and notes of the answer speak of the
-lines of `cut.file`, and `cut.places` says where these stand in the file. An editor that writes files its own way gives
-`join` the small file as it writes it before anybody types, `{ ...base, shown }`: what is otherwise in that one is no
-change.
+when it is the only one of the cut. A Word file has one paragraph at least, so an editor cannot take the only line of
+a cut out: a cut made with `{ beside: true }` has the paragraphs before and after its lines too, marked `shown` in
+`places`, and in it a line that is taken out goes. Without it, cut the line together with one beside it, or use
+`change` with `remove`. Lines that went come back where they stood. A comment that reaches beyond the cut is one
+comment: answered or taken off in the cut, it is so in the whole file, and it stays on its other lines where one of
+them goes. The changes, clashes and notes of the answer speak of the lines of `cut.file`, and `cut.places` says where
+these stand in the file. An editor that writes files its own way gives `join` the small file as it writes it before
+anybody types, `{ ...base, shown }`: what is otherwise in that one is no change.
 
 A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
 the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`.

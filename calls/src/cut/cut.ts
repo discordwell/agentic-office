@@ -10,7 +10,7 @@ import type { CutOptions, Cut, LineAt, Note, Places, Refusal, Refused } from "..
 /** Where a small file stands in the one with this hash, as plain data. */
 export const placesOf = (of: string, { blocks, lists, sections, renamed, beside }: Standing): Places => ({
   of,
-  blocks: blocks.map(({ part, at, cutAt, count, gone }) => ({ partName: part, at, cutAt, count, ...(gone === undefined ? {} : { gone }) })),
+  blocks: blocks.map(({ part, at, cutAt, count, gone, shown }) => ({ partName: part, at, cutAt, count, ...(gone === undefined ? {} : { gone }), ...(shown === true ? { shown } : {}) })),
   lists: lists.map((l) => ({ list: l.numId, of: l.from })),
   sections,
   ...(renamed.length === 0 ? {} : { renamed }),
@@ -56,22 +56,24 @@ function isLineAt(x: unknown): x is LineAt {
  * and a note with the lines its mark is on.
  */
 export async function cut(file: Uint8Array, lines: readonly (string | LineAt)[], options: CutOptions = {}): Promise<Cut | Refused> {
-  return called(options, [file, lines, (options as CutOptions | null)?.styles ?? []], cutLines);
+  const { styles = [], beside = false } = (options as CutOptions | null) ?? {};
+  return called(options, [file, lines, { styles, beside }], cutLines);
 }
 
-async function cutLines(file: Uint8Array, lines: readonly (string | LineAt)[], styles: "all" | readonly string[]): Promise<Cut | Refused> {
+async function cutLines(file: Uint8Array, lines: readonly (string | LineAt)[], along: Required<Pick<CutOptions, "styles" | "beside">>): Promise<Cut | Refused> {
+  const { styles } = along;
   const refuse = (refused: Refusal): Refused => ({ ok: false, refused: [refused] });
   if (!Array.isArray(lines) || lines.length === 0) return refuse({ edit: null, code: "lines_missing", said: "`lines` is a list of lines, one or more: their names, as `read` gives them, or { partName, para } or { partName, at }." });
   if (styles !== "all" && !(Array.isArray(styles) && styles.every((s) => typeof s === "string"))) return refuse({ edit: null, code: "styles_unread", said: "`styles` is \"all\" or a list of the names of styles, as [\"Heading 1\"]." });
   // A few lines of a file that nobody has opened are cut without opening it.
-  const thin = isOpen(file) || !lines.every(isLineAt) ? null : await inTurns(thinSteps(file, DEFAULT_LIMITS, lines.map((l) => ({ ...l, part: l.partName })), { styles }));
+  const thin = isOpen(file) || !lines.every(isLineAt) ? null : await inTurns(thinSteps(file, DEFAULT_LIMITS, lines.map((l) => ({ ...l, part: l.partName })), along));
   if (thin?.ok === true) return cutOf(hashOf(file), thin);
   const opened = await openedFile(file);
   if (!opened.ok) return refuse(opened.refused);
   const { open, doc } = opened.file;
   const named = await askedOf(opened.file, lines);
   if ("refused" in named) return { ok: false, refused: named.refused };
-  const made = await inTurns(cutSteps(doc, named.asked, { styles }));
+  const made = await inTurns(cutSteps(doc, named.asked, along));
   if (!made.ok) return refuse({ edit: null, code: "check_failed", said: `The lines do not make a file that opens: ${made.refusal.detail}. That is a fault of ao and not of the lines.` });
   return cutOf(open.hash, made);
 }

@@ -471,7 +471,10 @@ export function* thinSteps(bytes: Uint8Array, limits: OpenLimits, asked: readonl
   const numbers = numbersAsked(body, inBody);
   if (numbers === null) return null;
   const thin = new Thin(body);
-  const lines = [...new Set(numbers.map((n) => body.blockOf(n)))].sort((a, b) => a - b).flatMap((k) => body.blocks[k] ?? []);
+  const mine = [...new Set(numbers.map((n) => body.blockOf(n)))].sort((a, b) => a - b);
+  const isLine = (k: number): boolean => /^<w:p[ >/]/u.test(s.slice(body.blocks[k]?.from ?? 0, (body.blocks[k]?.from ?? 0) + 5));
+  const beside = along.beside === true ? [(mine[0] ?? 0) - 1, (mine.at(-1) ?? 0) + 1].filter((k) => k >= 0 && k < body.blocks.length && isLine(k)) : [];
+  const lines = [...new Set([...mine, ...beside])].sort((a, b) => a - b).flatMap((k) => body.blocks[k] ?? []);
   for (const b of lines) for (let n = b.first - ROUND; n < b.first + b.count + ROUND; n++) if (n >= 0 && n < body.starts.length) thin.keep(body.blockOf(n));
   const last = Math.max(...lines.map((b) => b.first + b.count - 1));
   struck(body, thin, last);
