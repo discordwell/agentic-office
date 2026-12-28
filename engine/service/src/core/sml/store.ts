@@ -460,8 +460,8 @@ export const eachPart = <T>(cells: CellStore, what: string, beside: readonly unk
 const sameRaw = (a: RawFormula | undefined, b: RawFormula | undefined): boolean =>
   a?.text === b?.text && a?.t === b?.t && a?.si === b?.si && a?.ref === b?.ref && a?.r1 === b?.r1 && a?.r2 === b?.r2 && a?.dt2D === b?.dt2D && a?.dtr === b?.dtr;
 
-/** Whether the row at place `k` of the one piece and that at place `m` of the other hold the same cells. */
-function sameRow(p: PieceCells, k: number, q: PieceCells, m: number): boolean {
+/** Whether the row at place `k` of the one piece and that at place `m` of the other hold the same cells; `sameFormula`, by the places of two. */
+function sameRow(p: PieceCells, k: number, q: PieceCells, m: number, sameFormula = (n: number, o: number): boolean => sameRaw(p.columns.formulas.get(n), q.columns.formulas.get(o))): boolean {
   const [a, b, texts, others] = [p.columns, q.columns, p.around.strings, q.around.strings];
   const [from, by] = [a.first[k] ?? 0, (b.first[m] ?? 0) - (a.first[k] ?? 0)];
   const to = a.first[k + 1] ?? 0;
@@ -475,7 +475,7 @@ function sameRow(p: PieceCells, k: number, q: PieceCells, m: number): boolean {
     } else if (holds === HOLDS.shared && texts !== others) {
       if (texts.text(x) !== others.text(y) || texts.isRich(x) !== others.isRich(y)) return false;
     } else if (!Object.is(x, y)) return false;
-    if ((kind & FORMULA) !== 0 && !sameRaw(a.formulas.get(n), b.formulas.get(o))) return false;
+    if ((kind & FORMULA) !== 0 && !sameFormula(n, o)) return false;
     if ((kind & META) !== 0 && !same(a.metas.get(n), b.metas.get(o))) return false;
   }
   return true;
@@ -499,7 +499,7 @@ function isSameRow(p: PieceCells, k: number, q: PieceCells, m: number): boolean 
   return true;
 }
 
-interface Apart {
+export interface Apart {
   readonly was: readonly number[];
   readonly now: readonly number[];
 }
@@ -537,6 +537,57 @@ export function rowsApart(was: CellStore, now: CellStore): Apart {
     return { was: apart.flatMap((x) => x.was), now: apart.flatMap((x) => x.now) };
   }
   return { was: gone.flatMap((p) => p.rowNumbers()), now: come.flatMap((p) => p.rowNumbers()) };
+}
+
+/** Whether two rows hold the same cells, each formula being of one form in both, one that `follows` says goes with its row. */
+function isMovedRow(p: PieceCells, k: number, q: PieceCells, m: number, follows: (form: FormulaForm) => boolean): boolean {
+  return sameRow(p, k, q, m, (n, o) => {
+    const [f, g] = [p.columns.formulas.get(n), q.columns.formulas.get(o)];
+    if (f === undefined || g === undefined || f.t === "array" || g.t === "array") return false;
+    const form = p.formAt(n);
+    return form !== undefined && form === q.formAt(o) && follows(form);
+  });
+}
+
+/**
+ * The rows of two states of a sheet but for those that a change of rows only moved: `to` says where a row of the older one
+ * is in the newer, never one over another that it stood under; `follows`, whether a formula of a form that goes from a row
+ * to another as it is reads there what it read.
+ */
+export function rowsApartMoved(was: CellStore, now: CellStore, to: (row: number) => number | null, follows: (form: FormulaForm, row: number, at: number) => boolean): Apart {
+  const out = { was: [] as number[], now: [] as number[] };
+  let [piece, m] = [0, 0];
+  /** The next row of the newer state, where one is left. */
+  const next = (): { readonly of: CellRows; readonly row: number } | null => {
+    for (let of = now.parts[piece]; of !== undefined; of = now.parts[++piece], m = 0) {
+      const row = of.rowNumbers()[m];
+      if (row !== undefined) return { of, row };
+    }
+    return null;
+  };
+  for (const a of was.parts)
+    for (const [k, row] of a.rowNumbers().entries()) {
+      const at = to(row);
+      let b = next();
+      for (; b !== null && at !== null && b.row < at; b = next()) {
+        out.now.push(b.row);
+        m++;
+      }
+      if (at === null || b?.row !== at) {
+        out.was.push(row);
+        continue;
+      }
+      if (!(a instanceof PieceCells && b.of instanceof PieceCells && a.isPlain && b.of.isPlain && isMovedRow(a, k, b.of, m, (form) => follows(form, row, at)))) {
+        out.was.push(row);
+        out.now.push(at);
+      }
+      m++;
+    }
+  for (let b = next(); b !== null; b = next()) {
+    out.now.push(b.row);
+    m++;
+  }
+  return out;
 }
 
 /** Whether a cell of the columns, by its place, holds an input or a value. `strings`: how many texts there are to name. */

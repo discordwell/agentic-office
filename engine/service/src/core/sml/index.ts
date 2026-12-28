@@ -11,8 +11,9 @@ export { readWorkbook, withSheets, workbookSteps, type WorkbookRead } from "./re
 export { cellWith } from "./cell.ts";
 export { FORMULA, HOLDS, HOLDS_BITS, type Columns } from "./columns.ts";
 export { cellRowsApart, earlierSheets, rowPropsApart } from "./earlier.ts";
+export { rowsMoved, type Through } from "./moved.ts";
 export { madeOnce, once } from "./once.ts";
-export { cellsOfRows, cellsShown, colsHeld, eachPart, formsDown, formulasDown, isWith, mayHold, rowOf, type FormDown, rowsApart, rowsNotIn, xfsIn } from "./store.ts";
+export { cellsOfRows, cellsShown, colsHeld, eachPart, formsDown, formulasDown, isWith, mayHold, rowOf, type FormDown, rowsApart, type Apart, rowsNotIn, xfsIn } from "./store.ts";
 export { NORMAL_EDGE, NORMAL_MARGINS } from "./page-settings.ts";
 export { fitsPages, NO_PRINT } from "./print.ts";
 export { DEFAULT_WIDTH } from "./sheet.ts";

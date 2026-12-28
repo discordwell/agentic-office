@@ -2,7 +2,7 @@
 // value to the 15 digits Excel keeps, a text whatever its line ends, a formula only that it is one, since what it reads
 // moves with the rows.
 import { MAX_ROWS } from "@agentic-office/types";
-import { eachPart, type CellInput, type CellModel, type CellRows, type CellStore, type SheetModel } from "../sml/index.ts";
+import { eachPart, FORMULA as FORMULA_KIND, HOLDS, HOLDS_BITS, isWith, once, type CellInput, type CellModel, type CellRows, type CellStore, type SheetModel } from "../sml/index.ts";
 
 /** A formula's sign, which tells no row from another. */
 export const FORMULA = "=";
@@ -37,6 +37,52 @@ function formulaSign(stored: string): string {
 
 /** "" for a cell that holds nothing of its own: an empty one, or one that another's array or a pivot fills. */
 export const signOf = (c: CellModel): string => (c.role === "pivot_cell" ? "" : c.formula !== null ? formulaSign(c.formula.stored) : inputSign(c.input));
+
+/** What of a sheet's lines holds something: its columns, and the last of its rows. */
+interface Held {
+  readonly cols: ReadonlySet<number>;
+  readonly last: number;
+}
+const heldIn = (p: CellRows): Held =>
+  once(p, "lines held", [], () => {
+    const cols = new Set<number>();
+    let last = 0;
+    const put = (row: number, col: number): void => {
+      last = row;
+      cols.add(col);
+    };
+    const { columns: c, strings } = p;
+    if (c === undefined || strings === undefined || p.isPlain !== true) {
+      for (const n of p.rowNumbers()) for (const x of p.row(n)) if (n <= MAX_ROWS && signOf(x) !== "") put(n, x.at.col);
+      return { cols, last };
+    }
+    for (let k = 0; k < c.rows.length && (c.rows[k] ?? 0) <= MAX_ROWS; k++)
+      for (let n = c.first[k] ?? 0; n < (c.first[k + 1] ?? 0); n++) {
+        if (!isWith(c, n, strings.unique)) continue;
+        const [holds, v] = [(c.kinds[n] ?? 0) & HOLDS_BITS, c.values[n] ?? 0];
+        const isBlank = ((c.kinds[n] ?? 0) & FORMULA_KIND) === 0 && ((holds === HOLDS.text && c.texts[v] === "") || (holds === HOLDS.shared && strings.text(v) === ""));
+        if (!isBlank) put(c.rows[k] ?? 0, c.cols[n] ?? 0);
+      }
+    return { cols, last };
+  });
+export function heldLines(s: SheetModel): Held {
+  const all = s.cells.parts.map(heldIn);
+  return { cols: new Set(all.flatMap((h) => [...h.cols])), last: all.reduce((n, h) => Math.max(n, h.last), 0) };
+}
+
+/** The line of one row of a sheet; undefined for a blank one. */
+export function lineAt(s: SheetModel, n: number): Line | undefined {
+  const own = s.cells.row(n).flatMap((c) => { const sign = signOf(c); return sign === "" ? [] : [[c.at.col, sign] as const]; });
+  return own.length === 0 ? undefined : { n, at: own.map(([at]) => at), signs: own.map(([, sign]) => sign) };
+}
+/** Whether two rows begin with one word: the sign of the first typed text of each. */
+export function beginAlike(a: SheetModel, n: number, b: SheetModel, m: number): boolean {
+  const word = (s: SheetModel, row: number): string | undefined => {
+    const c = s.cells.row(row).find((x) => x.formula === null && x.input.kind === "text" && x.input.s !== "");
+    return c === undefined ? undefined : signOf(c);
+  };
+  return word(a, n) === word(b, m);
+}
 
 /** One line of a sheet, a row or a column, by the signs of its cells along it. */
 export interface Line {

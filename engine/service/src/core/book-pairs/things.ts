@@ -3,7 +3,7 @@
 // longer or shorter with the lines under it only followed them.
 import { tokenizeFormula } from "../formula/index.ts";
 import { MAX_COLS, MAX_ROWS, type Area, type PartName, type XfIndex } from "@agentic-office/types";
-import { rowsNotIn, type CellModel, type ChartModel, type ConditionalFormat, type DefinedName, type Hyperlink, type Note, type SheetArea, type SheetModel, type StyleTable, type TableModel, type Validation, type WorkbookModel } from "../sml/index.ts";
+import { rowsNotIn, xfsIn, type CellModel, type ChartModel, type ConditionalFormat, type DefinedName, type Hyperlink, type Note, type SheetArea, type SheetModel, type StyleTable, type TableModel, type Validation, type WorkbookModel } from "../sml/index.ts";
 import { isUnder, mergesIn, type BookDiff, type SheetDiff } from "./diff.ts";
 import { isOneTable } from "../sml/classes.ts";
 import { FormulaReader, linesNow } from "./formulas.ts";
@@ -152,6 +152,11 @@ class Things {
     return out;
   }
 
+  /** Each look that a cell of a sheet has. */
+  static #looksIn(s: SheetModel): XfIndex[] {
+    return [...new Set(s.cells.parts.flatMap((p) => (p.columns === undefined ? p.rowNumbers().flatMap((r) => p.row(r).map((c) => c.xf)) : [...xfsIn(p.columns).keys()])))];
+  }
+
   #looks(): LookDiff[] {
     const { old, now, map } = this.#s;
     const [a, b] = [this.#d.old.styles, this.#d.now.styles];
@@ -184,7 +189,9 @@ class Things {
     };
     const { strips } = this.#s;
     const isStill = map.rows.same && map.cols.same && strips.length === 0 && isOneTable(a, b) && !byLine.length;
-    const [had, has] = isStill ? [rowsNotIn(old.cells, now.cells), rowsNotIn(now.cells, old.cells)] : [old.cells.rowNumbers(), now.cells.rowNumbers()];
+    // A row that only moved has its looks, where each look it uses is what it was.
+    const { apart } = this.#s;
+    const [had, has] = isStill ? [rowsNotIn(old.cells, now.cells), rowsNotIn(now.cells, old.cells)] : byLine.length === 0 && Things.#looksIn(now).every((xf) => looks.changed(xf, xf).length === 0) ? [apart.was, apart.now] : [old.cells.rowNumbers(), now.cells.rowNumbers()];
     const gone = had.flatMap((r) => { const to = map.rows.to(r); return to === null || now.cells.row(to).length > 0 ? [] : [to]; });
     for (const row of [...has, ...gone]) {
       const oldRow = map.rows.from(row);

@@ -5,7 +5,7 @@ import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import type { SheetModel } from "../sml/index.ts";
 import { lineMap, rising, SAME, type LineMap, type Reordered } from "./line-map.ts";
 import { pairLines } from "./lines.ts";
-import { FORMULA, rowLines, type Line } from "./signs.ts";
+import { beginAlike, FORMULA, heldLines, lineAt, rowLines, signOf, type Line } from "./signs.ts";
 
 export interface AxisMap extends LineMap {
   readonly reordered: readonly Reordered[];
@@ -120,7 +120,7 @@ function axisMap(pairs: ReadonlyMap<number, number>, old: Side, now: Side, kept?
   return {
     ...lineMap(pairs, isInOrder ? null : stays, old.end, now.end, old.isBlank),
     reordered: isInOrder ? [] : reorderedIn(all),
-    inverse: () => axisMap(new Map(all.map(([a, b]) => [b, a])), now, old, new Set(all.filter(([a]) => stays === undefined || stays.has(a)).map(([, b]) => b))),
+    inverse: once(() => axisMap(new Map(all.map(([a, b]) => [b, a])), now, old, new Set(all.filter(([a]) => stays === undefined || stays.has(a)).map(([, b]) => b)))),
   };
 }
 
@@ -397,18 +397,24 @@ export interface KnownMoves {
 }
 /** The map of two sheets by what a program did to the one, not by what stands in them. */
 export function mapKnown(old: SheetModel, now: SheetModel, by: KnownMoves): SheetMap {
-  const [had, has] = [byNumber(rowLines(old)), byNumber(rowLines(now))];
-  const columns = (lines: Filled): Set<number> => { const out = new Set<number>(); for (const l of lines.values()) for (const at of l.at) out.add(at); return out; };
-  const axis = (at: (n: number) => number | null, past: number, filled: ReadonlySet<number>, isFilled: ReadonlySet<number>, max: number): AxisMap => {
+  const [had, has] = [heldLines(old), heldLines(now)];
+  const axis = (at: (n: number) => number | null, past: number, last: number, is: number, isBlank: (n: number) => boolean, isBlankNow: (n: number) => boolean, max: number): AxisMap => {
     const far = (at(past) ?? past) - past;
-    const [last, is] = [Math.max(0, ...filled), Math.max(0, ...isFilled)];
     const end = Math.min(max, Math.max(last, is - far, past));
     const pairs = new Map<number, number>();
     for (let n = 1; n <= end; n++) { const to = at(n); if (to !== null) pairs.set(n, to); }
-    return axisMap(pairs, { end, isBlank: (n) => !filled.has(n) }, { end: end + far, isBlank: (n) => !isFilled.has(n) });
+    return axisMap(pairs, { end, isBlank }, { end: end + far, isBlank: isBlankNow });
   };
-  const map = { rows: axis(by.row, by.past.row, new Set(had.keys()), new Set(has.keys()), MAX_ROWS), cols: axis(by.col, by.past.col, columns(had), columns(has), MAX_COLS) };
-  return apart(map, had, has);
+  const isBlankIn = (s: SheetModel) => (n: number): boolean => n > MAX_ROWS || !s.cells.row(n).some((c) => signOf(c) !== "");
+  const lastOf = (cols: ReadonlySet<number>): number => [...cols].reduce((a, b) => Math.max(a, b), 0);
+  const cols = axis(by.col, by.past.col, lastOf(had.cols), lastOf(has.cols), (n) => !had.cols.has(n), (n) => !has.cols.has(n), MAX_COLS);
+  const map = { rows: axis(by.row, by.past.row, had.last, has.last, isBlankIn(old), isBlankIn(now), MAX_ROWS), cols };
+  const isGone = (n: number, to: number): boolean => {
+    if (old.cells === now.cells || beginAlike(old, n, now, to)) return false;
+    const [a, b] = [lineAt(old, n), lineAt(now, to)];
+    return a !== undefined && b !== undefined && isOther(a, b, cols);
+  };
+  return withoutGone(map, Math.max(had.last, has.last), isGone, isBlankIn(now));
 }
 
 /** `now` null: the sheets hold the same cells. The map is the same read from either of the two. */
@@ -678,19 +684,23 @@ function isOther(a: Line, b: Line, cols: LineMap): boolean {
 }
 
 /** The map without the rows that are no longer there though another stands in their place. */
-function apart(map: SheetMap, old: Filled, now: Filled): SheetMap {
+const apart = (map: SheetMap, old: Filled, now: Filled): SheetMap =>
+  withoutGone(map, Math.max(lastOf(old), lastOf(now)), (n, to) => {
+    const [a, b] = [old.get(n), now.get(to)];
+    return a !== undefined && b !== undefined && a !== b && isOther(a, b, map.cols);
+  }, (n) => !now.has(n));
+
+/** The map without the rows that `isGone` tells of. `last`: the last row that holds something in either sheet. */
+function withoutGone(map: SheetMap, last: number, isGone: (n: number, to: number) => boolean, isBlankNow: (n: number) => boolean): SheetMap {
   const pairs = new Map<number, number>();
   let isApart = false;
-  const last = Math.max(lastOf(old), lastOf(now));
   for (let n = 1; n <= last; n++) {
     const to = map.rows.to(n);
     if (to === null) continue;
-    const [a, b] = [old.get(n), now.get(to)];
-    const isGone = a !== undefined && b !== undefined && a !== b && isOther(a, b, map.cols);
-    if (isGone) isApart = true;
+    if (isGone(n, to)) isApart = true;
     else pairs.set(n, to);
   }
   if (!isApart) return map;
   const by = (map.rows.to(last + 1) ?? last + 1) - last - 1;
-  return { ...map, rows: axisMap(pairs, { end: last, isBlank: map.rows.isBlank }, { end: last + by, isBlank: (n) => !now.has(n) }) };
+  return { ...map, rows: axisMap(pairs, { end: last, isBlank: map.rows.isBlank }, { end: last + by, isBlank: isBlankNow }) };
 }

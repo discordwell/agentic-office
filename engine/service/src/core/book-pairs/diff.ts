@@ -2,7 +2,7 @@
 // A value that only the program which wrote the file spells its own way is the same: the 15th digit of a figure, a line
 // end, a result of no letters stored as none.
 import type { SheetKey } from "@agentic-office/types";
-import { formatKind, rowsNotIn, type CellModel, type CellRows, type CellStore, type CellValue, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { formatKind, rowsMoved, rowsNotIn, type Apart, type CellModel, type CellRows, type CellStore, type CellValue, type SheetModel, type Through, type WorkbookModel } from "../sml/index.ts";
 import { filledAlike, FormulaReader, isDataTable, isRepeatedIn, nextRowOf, readsOwnRow, type BookMaps, type Sameness } from "./formulas.ts";
 import type { Reordered } from "./line-map.ts";
 import { sortsOf } from "./order.ts";
@@ -43,6 +43,8 @@ export interface SheetDiff {
   readonly sorts: { readonly rows: readonly Reordered[]; readonly cols: readonly Reordered[] };
   /** Row by row of the newer sheet. */
   readonly cells: readonly CellDiff[];
+  /** The rows of each sheet that the other does not hold as they went: nothing else is to be told of any other. */
+  readonly apart: Apart;
   /** Of what diffWithin finds: the part of the sheet it is, and which columns of the newer sheet are of it. */
   readonly part?: { readonly name: string; readonly isIn: (col: number) => boolean };
 }
@@ -144,7 +146,10 @@ class SheetReader {
   /** Whether a formula of another row can be told by its text alone: nothing moved in the whole book. */
   readonly #still: boolean;
 
-  constructor(reader: FormulaReader, a: SheetModel, b: SheetModel, map: SheetMap, still: boolean, noValues: boolean, isDay: (c: CellModel) => boolean) {
+  readonly #apart: Apart;
+
+  constructor(reader: FormulaReader, a: SheetModel, b: SheetModel, map: SheetMap, still: boolean, noValues: boolean, isDay: (c: CellModel) => boolean, apart: Apart) {
+    this.#apart = apart;
     this.#isDay = isDay;
     this.#reader = reader;
     this.#a = a;
@@ -232,8 +237,9 @@ class SheetReader {
     const fills = (c: CellModel): boolean => !isShownFrom(c) && holds(c);
     const shows = (s: SheetModel["cells"], r: number): boolean => s.row(r).some((c) => isShownFrom(c) && holds(c));
     const holdsOwn = (s: SheetModel["cells"], r: number | null): boolean => r !== null && s.row(r).some(holds);
-    const colsAdded = known === undefined ? this.#newCols(this.#a, this.#b, (c) => cols.from(c), (r) => holdsOwn(a, rows.from(r))) : [...known.colsAdded];
-    const colsRemoved = known === undefined ? this.#newCols(this.#b, this.#a, (c) => cols.to(c), (r) => holdsOwn(b, rows.to(r))) : [...known.colsRemoved];
+    const [rowsOld, rowsNow] = [this.#apart.was, this.#apart.now];
+    const colsAdded = known === undefined ? this.#newCols(this.#a, this.#b, rowsNow, (c) => cols.from(c), (r) => holdsOwn(a, rows.from(r))) : [...known.colsAdded];
+    const colsRemoved = known === undefined ? this.#newCols(this.#b, this.#a, rowsOld, (c) => cols.to(c), (r) => holdsOwn(b, rows.to(r))) : [...known.colsRemoved];
     const [skipNow, skipOld] = [new Set(colsAdded), new Set(colsRemoved)];
     const [rowsAdded, rowsRemoved]: [number[], number[]] = [[], []];
     const cells: CellDiff[] = [];
@@ -245,7 +251,7 @@ class SheetReader {
     };
     // Where nothing moved in the whole book, only the rows that are not the same are looked at.
     const isWhole = isStill && this.#still && strips.length === 0;
-    for (const r of isWhole ? rowsNotIn(b, a) : b.rowNumbers()) {
+    for (const r of isWhole ? rowsNotIn(b, a) : rowsNow) {
       if (isSame(r)) continue;
       const was = rows.from(r);
       const list = b.row(r);
@@ -286,7 +292,7 @@ class SheetReader {
       }
       cells.push(...found.sort((x, y) => x.is.col - y.is.col));
     }
-    for (const r of isWhole ? rowsNotIn(a, b) : a.rowNumbers()) {
+    for (const r of isWhole ? rowsNotIn(a, b) : rowsOld) {
       if (isSame(r)) continue;
       const is = rows.to(r);
       if (!shows(a, r) && a.row(r).some(fills) && !this.#across("now", is, (x) => x.to(r)).some(fills) && (is === null || (!shows(b, is) && !b.row(is).some(fills)))) rowsRemoved.push(r);
@@ -308,14 +314,15 @@ class SheetReader {
       colsAdded.push(...more(this.#b, colsAdded, (c) => cols.from(c)));
       colsRemoved.push(...more(this.#a, colsRemoved, (c) => cols.to(c)));
     }
-    return { old: this.#a, now: this.#b, map: this.#map, strips, rowsAdded, colsAdded, rowsRemoved, colsRemoved, sorts: { rows: sortsOf(this.#a, this.#b, rows), cols: cols.reordered }, cells };
+    return { old: this.#a, now: this.#b, map: this.#map, strips, rowsAdded, colsAdded, rowsRemoved, colsRemoved, sorts: { rows: sortsOf(this.#a, this.#b, rows), cols: cols.reordered }, cells, apart: this.#apart };
   }
 
   /**
    * The filled columns of `now` that `old` has not: those put in between others, and those written where a blank one was, but
    * for a lone cell there, which is a cell. A cell in a row that is new is the row's: `isOld` tells of the others.
+   * `rowsOfNow`: those to look at.
    */
-  #newCols(old: SheetModel, now: SheetModel, from: (c: number) => number | null, isOld: (row: number) => boolean): number[] {
+  #newCols(old: SheetModel, now: SheetModel, rowsOfNow: readonly number[], from: (c: number) => number | null, isOld: (row: number) => boolean): number[] {
     const { rows, cols } = this.#map;
     const blank = new Map<number, boolean>();
     /** Whether the older sheet holds nothing in a column of its own; the first cell of it that is filled tells. */
@@ -327,7 +334,7 @@ class SheetReader {
       return is;
     };
     const count = new Map<number, number>();
-    for (const r of now.cells.rowNumbers()) {
+    for (const r of rowsOfNow) {
       // A row that is the same in both has nothing in a column that is blank in one.
       const own = rows.same && cols.same ? now.cells.same(r) : undefined;
       if ((own !== undefined && own === old.cells.same(r)) || !isOld(r)) continue;
@@ -361,11 +368,13 @@ function columnsOf(s: SheetModel, isIn: (col: number) => boolean): SheetModel {
   return { ...s, cells, used: all.length === 0 ? null : { sheet: s.key, top: all[0] ?? 1, left, bottom: all.at(-1) ?? 1, right } };
 }
 
+const allOf = (old: SheetModel, now: SheetModel): Apart => ({ was: old.cells.rowNumbers(), now: now.cells.rowNumbers() });
+
 /** What a sheet of `d` differs in within the columns that `part` and `isInOld` say, their rows being led by `rows`. */
 export function diffWithin(d: BookDiff, s: SheetDiff, part: NonNullable<SheetDiff["part"]>, isInOld: (col: number) => boolean, rows: AxisMap): SheetDiff {
   const [old, now] = [columnsOf(s.old, isInOld), columnsOf(s.now, part.isIn)];
   const isBlank = (of: SheetModel) => (n: number): boolean => !of.cells.row(n).some((c) => signOf(c) !== "");
-  const reader = new SheetReader(new FormulaReader(d), old, now, { rows: blankBy(rows, isBlank(old), isBlank(now)), cols: s.map.cols }, false, d.without !== null, isDayIn(d.old));
+  const reader = new SheetReader(new FormulaReader(d), old, now, { rows: blankBy(rows, isBlank(old), isBlank(now)), cols: s.map.cols }, false, d.without !== null, isDayIn(d.old), allOf(old, now));
   return { ...reader.diff({ colsAdded: s.colsAdded.filter(part.isIn), colsRemoved: s.colsRemoved.filter(isInOld) }), part };
 }
 const isDayIn = (m: WorkbookModel) => (c: CellModel): boolean => /^(?:date|time)$/u.test(formatKind(m.styles.xf(c.xf)?.code ?? "General"));
@@ -393,12 +402,17 @@ function diffOf(old: WorkbookModel, now: WorkbookModel, known: (old: SheetModel,
   const isStill = (m: AxisMap): boolean => m.same;
   const still = [...kept].every(([b, { a, map }]) => a.name === b.name && isStill(map.rows) && isStill(map.cols) && map.strips === undefined);
   const isDay = isDayIn(old);
+  /** Where the rows of a sheet went that kept their order, with all their columns. */
+  const rowsTo = (key: SheetKey): Through | null => {
+    const map = sheets.get(key)?.map;
+    return map === undefined || !map.cols.same || map.rows.reordered.length > 0 || map.strips !== undefined ? null : (n) => map.rows.to(n);
+  };
   // A sheet that is no worksheet, as one of an old macro, no person puts in or takes out by itself: a program lost it.
   const sheetsAdded = now.sheets.filter((s) => !kept.has(s) && s.part !== null);
   const sheetsRemoved = old.sheets.filter((s) => !paired.has(s) && s.part !== null);
   const sheetsKept = now.sheets.flatMap((b) => {
     const k = kept.get(b);
-    return k === undefined ? [] : [new SheetReader(reader, k.a, b, k.map, still, without !== null, isDay).diff()];
+    return k === undefined ? [] : [new SheetReader(reader, k.a, b, k.map, still, without !== null, isDay, still ? allOf(k.a, b) : rowsMoved(k.a, b, old, rowsTo)).diff()];
   });
   const isReasoned = reasoned(old, now, sheetsKept, sheetsRemoved, sheetsAdded, sheetsKept.some((s) => s.old.name !== s.now.name));
   return {
