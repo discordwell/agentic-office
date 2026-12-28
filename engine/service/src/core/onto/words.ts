@@ -144,8 +144,8 @@ function wordsIn(tokens: readonly Token[]): { readonly words: Word[]; readonly s
 export interface Three {
   readonly toTheirs: Diff;
   readonly toNow: Diff;
-  /** By their tokens. */
-  readonly stretches: readonly Stretch[];
+  /** By their tokens. `quiet`: a clash of spaces alone, of which nobody is told. */
+  readonly stretches: readonly (Stretch & { readonly quiet?: true })[];
 }
 export function threeOf(base: readonly Token[], theirs: readonly Token[], now: readonly Token[]): Three {
   const [B, T, N] = [wordsIn(base), wordsIn(theirs), wordsIn(now)];
@@ -172,9 +172,16 @@ export function threeOf(base: readonly Token[], theirs: readonly Token[], now: r
     ends[side] = end;
     return [start, end];
   };
+  /** Where both sides set another space at one place, a line that one of them ended there is ended. */
+  const ended = (s: Stretch): Stretch & { readonly quiet?: true } => {
+    const [t, n] = [theirs.slice(...s.theirs), now.slice(...s.now)];
+    const ends = (some: readonly Token[]): boolean => some.some((x) => x.key === ENDS);
+    if (s.by !== "both" || [...t, ...n].some((x) => kindOf(x) !== "space") || !ends(t) || ends(n)) return s;
+    return { ...s, by: "clash", wrote: "theirs", quiet: true };
+  };
   const stretches = stretchesOf(B.words, T.words, N.words).map((s) => {
     const { base: b, theirs: t, now: n, ...how } = settled({ ...s, base: by(B, s.base), theirs: by(T, s.theirs), now: by(N, s.now) });
-    return { ...how, base: from(base, "base", b), theirs: from(theirs, "theirs", t), now: from(now, "now", n) };
+    return ended({ ...how, base: from(base, "base", b), theirs: from(theirs, "theirs", t), now: from(now, "now", n) });
   });
   const all = withStruck(stretches, base, theirs, now);
   const against = (row: readonly Token[], side: "theirs" | "now"): Diff => {
@@ -194,8 +201,8 @@ export function threeOf(base: readonly Token[], theirs: readonly Token[], now: r
 }
 
 /** `stretches` with those between them where the rows read alike, and differ in what is struck: one decided that. */
-function withStruck(stretches: readonly Stretch[], base: readonly Token[], theirs: readonly Token[], now: readonly Token[]): Stretch[] {
-  const out: Stretch[] = [];
+function withStruck(stretches: Three["stretches"], base: readonly Token[], theirs: readonly Token[], now: readonly Token[]): Three["stretches"] {
+  const out: (Stretch & { readonly quiet?: true })[] = [];
   const keys = (some: readonly Token[]): string => some.map((t) => t.key).join("\u0001");
   let [b, t, n] = [0, 0, 0];
   const end: Stretch = { base: [base.length, base.length], theirs: [theirs.length, theirs.length], now: [now.length, now.length], by: "both", wrote: null };
@@ -256,7 +263,7 @@ export function planOf(
     if (own.length === 0 || s.by === "now" || s.by === "both") continue;
     if (s.by === "clash") {
       const stands = s.wrote ?? prefer;
-      clashes.push(stands);
+      if (s.quiet !== true) clashes.push(stands);
       if (stands === "now") {
         for (let k = s.now[0]; k < s.now[1]; k++) held.add(k);
         continue;
