@@ -319,9 +319,9 @@ function ownKind(
   return { kind: x.kind === "pages" ? "pages" : "format", ...what };
 }
 
-/** A file laid out as its lines; `like`: another version of it that is laid out, whose blocks are read once for both. */
-export async function laidOut(file: Uint8Array, like?: LaidOut): Promise<LaidOut> {
-  const opened = await openedFile(file, like?.ok === true ? like.layout.doc : undefined);
+/** A file laid out as its lines. */
+export async function laidOut(file: Uint8Array): Promise<LaidOut> {
+  const opened = await openedFile(file);
   return opened.ok ? { ok: true, layout: await linesOf(opened.file) } : opened;
 }
 export type LaidOut = { readonly ok: true; readonly layout: Layout } | { readonly ok: false; readonly refused: Refusal };
@@ -332,7 +332,7 @@ export const renamedIn = ({ was }: Pairs): Renamed[] => [...was].flatMap(([now, 
 /** What `now` has otherwise than `old`. */
 export async function compareWord(old: Uint8Array, now: Uint8Array): Promise<WordCompared | Refused> {
   const a = await laidOut(old);
-  const b = await laidOut(now, a);
+  const b = await laidOut(now);
   const refused = [
     ...(a.ok ? [] : [{ ...a.refused, said: `The older file: ${a.refused.said}` }]),
     ...(b.ok ? [] : [{ ...b.refused, said: `The newer file: ${b.refused.said}` }]),

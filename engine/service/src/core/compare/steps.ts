@@ -3,7 +3,7 @@
 // rows make no change of their own: their cells' paragraphs do, and their structure is listed as unwritable.
 import type { ChangeSide, DocChange } from "@agentic-office/contracts";
 import type { StoryScope } from "@agentic-office/types";
-import { align } from "./align.ts";
+import { align, inStep } from "./align.ts";
 import { isCopy } from "../wml/index.ts";
 import { oneLineage } from "./lineage.ts";
 import { canonical, formatOf } from "./format.ts";
@@ -109,10 +109,19 @@ function pairStep(scope: StoryScope, sa: SideStory, sb: SideStory, x: Item, y: I
   return { k: "pair", a: x, b: y, diff, formatted: formatted && !rewritten, change };
 }
 
+const STILL = new WeakMap<Item, Step>();
+/** The step of a block that both versions hold as it was. */
+function still(x: Item): Step {
+  const step = STILL.get(x) ?? { k: "pair", a: x, b: x, diff: null, formatted: false, change: null };
+  STILL.set(x, step);
+  return step;
+}
+
 /** The steps in reading order of b, each deletion at the place after the last pair before it. */
 function ordered(scope: StoryScope, sa: SideStory, sb: SideStory, lineage: boolean): Step[] {
-  const a = sa.items;
-  const b = sb.items;
+  const [a, b] = [sa.items, sb.items];
+  // Where two drafts have as many blocks, each under its anchor, all that is the same in both pairs with itself.
+  if (lineage && inStep(a, b)) return b.map((y, i) => (a[i] === y ? still(y) : pairStep(scope, sa, sb, a[i] as Item, y)));
   const pairs = align(a, b, lineage);
   const keyed: {
     readonly slot: number;

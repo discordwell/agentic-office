@@ -4,34 +4,32 @@
 import type { DocState, TextBlock } from "@agentic-office/contracts";
 import { lineSlice, lineText } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
-import { bindAnchors } from "../../core/anchors/index.ts";
+import { bindAnchors, blocksOf } from "../../core/anchors/index.ts";
 import { styleMarksOf } from "../../core/marks/index.ts";
 import { viewOf } from "../../core/projection/index.ts";
 
 export type MarkedBlock = Pick<TextBlock, "text" | "inline" | "styleMarks">;
 
+/** The text blocks of a draft by anchor. */
+type MarkedBlocks = Pick<ReadonlyMap<AnchorId, MarkedBlock>, "get">;
+
 /** Every text block of the draft by anchor, with the marks its style gives. */
-export function markedBlocks(state: DocState): ReadonlyMap<AnchorId, MarkedBlock> {
+export function markedBlocks(state: DocState): MarkedBlocks {
   const bound = bindAnchors(viewOf(state.doc), state.anchors);
-  const sheet = bound.view.wdoc.sheet;
-  const out = new Map<AnchorId, MarkedBlock>();
-  for (const s of bound.stories)
-    s.story.blocks.forEach((b, i) => {
-      const anchor = s.anchors[i];
-      if (b.body.k !== "text" || anchor === undefined) return;
+  const blocks = blocksOf(bound);
+  return {
+    get: (anchor) => {
+      const b = blocks.get(anchor);
+      if (b?.body.k !== "text") return undefined;
       const para = b.source.k === "p" ? b.source.para : null;
-      out.set(anchor, {
-        text: b.body.text,
-        inline: b.body.inline,
-        styleMarks: styleMarksOf(sheet, para),
-      });
-    });
-  return out;
+      return { text: b.body.text, inline: b.body.inline, styleMarks: styleMarksOf(bound.view.wdoc.sheet, para) };
+    },
+  };
 }
 
 /** A block's line text, or `plain` when the block is not text. */
 export function lineOf(
-  blocks: ReadonlyMap<AnchorId, MarkedBlock>,
+  blocks: MarkedBlocks,
   anchor: AnchorId,
   plain: string,
 ): string {
@@ -45,7 +43,7 @@ export function lineOf(
  * whole and cuts no mark. `plain` when the block is not text or no longer reads as `plain`.
  */
 export function linePhrase(
-  blocks: ReadonlyMap<AnchorId, MarkedBlock>,
+  blocks: MarkedBlocks,
   anchor: AnchorId,
   plain: string,
   max = 60,
@@ -72,7 +70,7 @@ export function linePhrase(
 
 /** The first occurrence of `text` in a block, as its line prints it, or `text` when the block lacks it. */
 export function quoteIn(
-  blocks: ReadonlyMap<AnchorId, MarkedBlock>,
+  blocks: MarkedBlocks,
   anchor: AnchorId,
   text: string,
 ): string {
