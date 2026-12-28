@@ -8,6 +8,7 @@ export type { FindRefusal } from "./find-match.ts";
 export { graphOf } from "./find-refs.ts";
 export { isFilled, kindOf, valueOf } from "./grid.ts";
 export { gridOf } from "./grid-rows.ts";
+export { kindSeen } from "./seen.ts";
 export { MAX_BREAK } from "./groups.ts";
 export { projectWorkbook, type ReadContext, type ReadRefusal, type ReadResult } from "./project.ts";
 export { isCounted, regionsOf } from "./regions.ts";

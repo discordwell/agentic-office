@@ -3,6 +3,7 @@
 import { formatA1, type CellAt } from "@agentic-office/types";
 import type { CellValue } from "@agentic-office/contracts";
 import { isFilled, shownText } from "../../core/regions/index.ts";
+import { cellWith } from "../../core/sml/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { areasOf } from "../xlsx/areas.ts";
 import { isGap } from "../xlsx/gaps.ts";
@@ -179,7 +180,7 @@ export function valueless(was: WorkbookModel | null, now: WorkbookModel, worked:
 
 const shows = (v: CellValue, c: CellModel | undefined, m: WorkbookModel): string => {
   if (v.kind === "error") return v.e;
-  return c === undefined ? "" : shownText({ ...c, cached: v }, m).shown;
+  return c === undefined ? "" : shownText(cellWith(c, { cached: v }), m).shown;
 };
 
 /** What each sheet of the workbook was. */

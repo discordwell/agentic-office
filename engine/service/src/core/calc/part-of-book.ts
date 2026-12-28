@@ -4,7 +4,7 @@
 // with the workbook. A formula stays one where the file stores no value for it, or where its reader tells a formula
 // from a value, as SUBTOTAL passes over another.
 import { MAX_COLS, MAX_ROWS, type Area, type CellAt, type RangeAt, type SheetKey } from "@agentic-office/types";
-import { cellsOfRows, FORMULA, withSheets, type CellModel, type CellStore, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { cellWith, cellsOfRows, FORMULA, withSheets, type CellModel, type CellStore, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { graphOf } from "./affected.ts";
 import { cellsCalling, cellsWithout, formulaCells, keyOf } from "./cells.ts";
 import { toldAs } from "./made-told.ts";
@@ -61,7 +61,7 @@ class Read {
 }
 
 /** A cell as the value the file stores for it. */
-const valueOf = (c: CellModel): CellModel => ({ ...c, input: c.cached ?? { kind: "empty" }, formula: null, cm: null, role: "own" });
+const valueOf = (c: CellModel): CellModel => cellWith(c, { input: c.cached ?? { kind: "empty" }, formula: null, cm: null, role: "own" });
 
 class Cut {
   readonly #model: WorkbookModel;

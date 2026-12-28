@@ -560,6 +560,9 @@ found.cells.find((c) => c.cell === "B3"); // { sheet: "Hires", cell: "B3", value
 found.lists[0].headings.map((h) => h.text); // ["Boat", "Day", "Hours", "Fee", "Total"]
 ```
 
+With a `part`, `lines` are those that touch it, the one that heads its list among them, and `cells` those of its rows. A few
+rows of a list of 200,000 are read in some seconds the first time, and at once while the file is held.
+
 A line's name is its address in Excel's notation, so a program can name a cell it has not read. Edits come by line, as
 with a Word file, and by address, with values:
 

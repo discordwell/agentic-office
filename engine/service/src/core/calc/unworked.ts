@@ -3,7 +3,7 @@
 // formula that stands as it was, comes to an error now and reads nothing that changed is one it cannot do either. None
 // of these results is the formula's, nor is any of a formula that reads one: the workbook is read here as if it held none.
 import type { CellAt } from "@agentic-office/types";
-import { cellsShown, type CellModel, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { cellWith, cellsShown, type CellModel, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { graphOf } from "./affected.ts";
 import { allCells, keyOf, withOthers } from "./cells.ts";
 
@@ -43,7 +43,7 @@ export function withoutUnworked(now: WorkbookModel, was: WorkbookModel): Workboo
   for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
     const c = now.sheets.find((s) => s.key === at?.sheet)?.cells.get(at.row, at.col);
     if (c?.formula == null || without.has(keyOf(at))) continue;
-    without.set(keyOf(at), { ...c, cached: null, formula: { ...c.formula, stored: formerly(c)?.formula?.stored ?? knownForm(c.formula.stored) } });
+    without.set(keyOf(at), cellWith(c, { cached: null, formula: { ...c.formula, stored: formerly(c)?.formula?.stored ?? knownForm(c.formula.stored) } }));
     queue.push(...graph.dependents({ sheet: at.sheet, top: at.row, left: at.col, bottom: at.row, right: at.col }));
   }
   return { ...now, sheets: now.sheets.map((s) => withOthers(s, without)) };

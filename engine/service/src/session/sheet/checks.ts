@@ -21,7 +21,7 @@ import { reopenPackage } from "../../core/opc/index.ts";
 import { mapForward, mapRangeForward } from "../../core/refs/map.ts";
 import { rowsToCompare } from "../../core/refs/unreached.ts";
 import { shownAt } from "../../core/sheet-ops/context.ts";
-import { readWorkbook, rowsApart, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { cellWith, readWorkbook, rowsApart, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { movedSince } from "./forward.ts";
 import { coordinatesOf } from "./names.ts";
 import { inBase } from "./turn.ts";
@@ -89,7 +89,7 @@ function scope(view: SheetView): SheetStatement[] {
         const key = keyOf(m.at);
         seen.add(key);
         const now = cellAt(draft, m.at);
-        const want = { ...c, input: shiftedInput(c, view) };
+        const want = cellWith(c, { input: shiftedInput(c, view) });
         if (sameCell(want, now) || declared.has(key) || widened.has(key)) continue;
         const sheet = draft.sheets.find((x) => x.key === m.at.sheet);
         if (sheet === undefined) continue;

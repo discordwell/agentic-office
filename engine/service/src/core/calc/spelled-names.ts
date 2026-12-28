@@ -5,6 +5,7 @@
 // cells of several sheets, =SUM(Jan:Dec!B2), which it does not know: a function of many values is handed each sheet's.
 import { quoteSheet, type CellAt, type SheetKey } from "@agentic-office/types";
 import { functionName, readFormula, relativeTokens, targetText, tokenizeFormula, translateFormula, type SheetNames } from "../formula/index.ts";
+import { cellWith } from "../sml/index.ts";
 import type { CellModel, DefinedName, FormulaRef, WorkbookModel } from "../sml/index.ts";
 import { cellsCalling, formulaCells, withCells } from "./cells.ts";
 import { handedSheets, linkedRef, withLinked } from "./linked.ts";
@@ -158,7 +159,7 @@ export function spelled(c: CellModel, model: WorkbookModel): CellModel {
   const t = stored === null || stored === f.stored ? null : tokenizeFormula(stored);
   const { beyond: _, ...own } = f;
   const array = f.storage === "plain" && f.spill === null && usesArray(f.refs, c.at.sheet, model) ? { storage: "array" as const, spill: { sheet: c.at.sheet, top: c.at.row, bottom: c.at.row, left: c.at.col, right: c.at.col } } : {};
-  const cell = stored === null || t?.ok !== true ? c : { ...c, formula: { ...own, ...readFormula(stored, sheets), ...array, stored, relative: relativeTokens(t.tokens, c.at) } };
+  const cell = stored === null || t?.ok !== true ? c : cellWith(c, { formula: { ...own, ...readFormula(stored, sheets), ...array, stored, relative: relativeTokens(t.tokens, c.at) } });
   cells.set(c, { model, cell });
   return cell;
 }

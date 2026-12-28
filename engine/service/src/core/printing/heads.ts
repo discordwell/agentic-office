@@ -4,7 +4,8 @@
 // apart from the rows above it.
 import { formatA1 } from "@agentic-office/types";
 import { isHeading } from "../regions/grid.ts";
-import { apart, gridOf, typingKind } from "../regions/grid-rows.ts";
+import { apart, gridOf } from "../regions/grid-rows.ts";
+import { typingKind } from "../regions/typing.ts";
 import { regionsOf } from "../regions/index.ts";
 import { shownText } from "../regions/shown.ts";
 import type { PrintFacts, Region, SheetModel, WorkbookModel } from "../sml/index.ts";

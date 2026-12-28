@@ -3,9 +3,12 @@
 // are left out; and its total rows are its last block of rows when that block starts with a row a label names a total,
 // whose formulas aggregate the column above, or that alone among the rows with values is bold. A header whose rows
 // below are not typed alike, but for a column in three, is no header, and the scan moves on.
+import { MAX_COLS } from "@agentic-office/types";
 import type { CellModel, TableModel } from "../sml/model.ts";
 import { textOf } from "./grid.ts";
-import { labelOnly, typingKind, type Grid } from "./grid-rows.ts";
+import { labelOnly, placeFrom, type Grid, type Line } from "./grid-rows.ts";
+import { bitOf, hasWords, isAggregate, kindBit, sums, typingSeen } from "./seen.ts";
+import { typingKind } from "./typing.ts";
 import {
   DETECTION,
   firstColumns,
@@ -13,6 +16,7 @@ import {
   headsNewTable,
   headsTable,
   joined,
+  rowsAfter,
   tableShape,
   widened,
   type Cols,
@@ -25,23 +29,15 @@ import { headerRows, labelRow, listRow, setApart, typedAlike } from "./label-row
 // A label that names a total or a summary row. "All TSPs" sums the carriers above it; "All other immigrants" is one
 // more category, so it is no total.
 export const TOTAL_LABEL: RegExp = /^(?:grand\s+)?totals?\b|^sum\b|^average\b|^all\b(?!\s+other)/iu;
-const AGGREGATES = new Set([
-  "SUM",
-  "SUBTOTAL",
-  "AVERAGE",
-  "COUNT",
-  "COUNTA",
-  "MIN",
-  "MAX",
-  "AGGREGATE",
-]);
 
 const within = (cells: readonly CellModel[], c: Cols): readonly CellModel[] =>
   (cells[0]?.at.col ?? 0) >= c.left && (cells.at(-1)?.at.col ?? 0) <= c.right ? cells : cells.filter((x) => x.at.col >= c.left && x.at.col <= c.right);
 
-function isTotalLabel(cells: readonly CellModel[]): boolean {
-  const label = cells.map(textOf).find((t) => t !== null);
-  return label !== undefined && label !== null && TOTAL_LABEL.test(label);
+/** Its first text names a total. */
+function isTotalLabel(s: Scope, row: number, { count, cols, codes }: Line): boolean {
+  for (let k = 0; k < count; k++)
+    if (hasWords(codes[k] ?? 0)) return TOTAL_LABEL.test(textOf(s.grid.sheet.cells.get(row, cols[k] ?? 0)) ?? "");
+  return false;
 }
 
 /** Its formulas aggregate the column above: SUM(D5:D211) in D212. */
@@ -49,7 +45,7 @@ function aggregates(cells: readonly CellModel[]): boolean {
   return cells.some(
     (c) =>
       c.formula !== null &&
-      c.formula.functions.some((f) => AGGREGATES.has(f)) &&
+      isAggregate(c.formula.functions) &&
       c.formula.refs.some(
         (ref) =>
           ref.kind === "range" &&
@@ -61,12 +57,16 @@ function aggregates(cells: readonly CellModel[]): boolean {
   );
 }
 
-function bold(s: Scope, cells: readonly CellModel[]): boolean {
-  return cells.some((c) => s.grid.styles.classOf(c.xf)?.font.bold === true);
+function bold(s: Scope, row: number, cols: Cols): boolean {
+  const { count, xfs } = s.line(row, cols);
+  for (let k = 0; k < count; k++) if (s.grid.isBold(xfs[k] ?? 0)) return true;
+  return false;
 }
 
-const isTotalRow = (cells: readonly CellModel[]): boolean =>
-  isTotalLabel(cells) || aggregates(cells);
+/** `line`: the row's own between the columns. */
+const isTotal = (s: Scope, row: number, line: Line, cols: Cols): boolean =>
+  isTotalLabel(s, row, line) || (line.codes.some((c, k) => k < line.count && sums(c)) && aggregates(within(s.cells(row), cols)));
+const isTotalRow = (s: Scope, row: number, cols: Cols): boolean => isTotal(s, row, s.line(row, cols), cols);
 
 /**
  * After an empty row: the next table's header, or up to two title rows over it. A header set apart by its look heads
@@ -76,7 +76,7 @@ function nextTable(s: Scope, r: number, here: readonly CellModel[], cols: Cols, 
   let row = r;
   let cells = here;
   for (let titles = 0; labelOnly(cells) && titles < DETECTION.titleRows; titles++) {
-    const next = s.rows.find((x) => x > row);
+    const [next] = rowsAfter(s, row, 1);
     if (next === undefined || next - row > 2) return false;
     row = next;
     cells = within(s.cells(next), cols);
@@ -86,19 +86,20 @@ function nextTable(s: Scope, r: number, here: readonly CellModel[], cols: Cols, 
 
 /**
  * Past an empty row, rows as narrow as an outputs block under a table, at most half its widest row, are not its own,
- * nor are rows whose typed values are mostly of a kind no row of it has in their columns, `kinds` being those it has.
+ * nor are rows whose typed values are mostly of a kind no row of it has in their columns, `kinds` being those it has, a bit
+ * for each.
  */
-function notItsOwn(s: Scope, r: number, cols: Cols, widest: number, kinds: ReadonlyMap<number, ReadonlySet<string>>): boolean {
+function notItsOwn(s: Scope, r: number, cols: Cols, widest: number, kinds: ReadonlyMap<number, number>): boolean {
   let row = r;
   for (let k = 0; k <= DETECTION.titleRows && labelOnly(within(s.cells(row), cols)); k++) {
-    const next = s.rows.find((x) => x > row);
+    const [next] = rowsAfter(s, row, 1);
     if (next === undefined) return false;
     row = next;
   }
   const [, ...values] = within(s.cells(row), cols);
   const strange = values.filter((c) => {
     const k = typingKind(c, s.grid.styles);
-    return c.formula === null && k !== "missing" && k !== "error" && kinds.get(c.at.col)?.has(k) !== true;
+    return c.formula === null && k !== "missing" && k !== "error" && ((kinds.get(c.at.col) ?? 0) & bitOf(k)) === 0;
   });
   return (values.length + 1) * 2 <= widest || strange.length * 2 > values.length;
 }
@@ -111,22 +112,28 @@ function dataRun(s: Scope, header: Span, cols: Cols): number[] {
   const rows: number[] = [];
   let prev = header.last;
   let widest = 0;
-  const kinds = new Map<number, Set<string>>();
-  for (const r of s.rows) {
-    if (r <= header.last) continue;
-    const here = within(s.cells(r), cols);
-    if (here.length === 0) continue;
+  const kinds = new Map<number, number>();
+  let afterTotal = false;
+  for (let at = placeFrom(s.rows, header.last + 1); at < s.rows.length; at++) {
+    const r = s.rows[at] ?? 0;
+    const { count, codes } = s.line(r, cols);
+    if (count === 0) continue;
     const gap = r - prev - 1;
     if (gap >= DETECTION.emptyRows) break;
-    const afterTotal = rows.length > 0 && isTotalRow(within(s.cells(prev), cols));
+    const isLabel = count === 1 && hasWords(codes[0] ?? 0);
     // Past a total and an empty row, only a section heading carries the table on ("Retained surplus").
-    if (afterTotal && gap > 0 && !labelOnly(here)) break;
-    if ((gap > 0 || afterTotal || labelOnly(here)) && nextTable(s, r, here, cols, widest)) break;
+    if (afterTotal && gap > 0 && !isLabel) break;
+    if ((gap > 0 || afterTotal || isLabel) && nextTable(s, r, within(s.cells(r), cols), cols, widest)) break;
     if (gap > 0 && rows.length > 0 && notItsOwn(s, r, cols, widest, kinds)) break;
     rows.push(r);
-    for (const c of here)
-      kinds.set(c.at.col, (kinds.get(c.at.col) ?? new Set()).add(typingKind(c, s.grid.styles)));
-    widest = Math.max(widest, here.length);
+    const line = s.line(r, cols);
+    for (let k = 0; k < line.count; k++) {
+      const [col, bit] = [line.cols[k] ?? 0, kindBit(line.codes[k] ?? 0)];
+      const had = kinds.get(col) ?? 0;
+      if ((had & bit) === 0) kinds.set(col, had | bit);
+    }
+    widest = Math.max(widest, count);
+    afterTotal = isTotal(s, r, line, cols);
     prev = r;
   }
   return rows;
@@ -147,13 +154,15 @@ function isNote(
 function numericColumns(s: Scope, rows: readonly number[], cols: Cols): Set<number> {
   const n = new Map<number, number>();
   const all = new Map<number, number>();
-  for (const r of rows)
-    for (const c of within(s.cells(r), cols)) {
-      const k = typingKind(c, s.grid.styles);
+  for (const r of rows) {
+    const line = s.line(r, cols);
+    for (let i = 0; i < line.count; i++) {
+      const [col, k] = [line.cols[i] ?? 0, typingSeen(line.codes[i] ?? 0)];
       if (k === "missing") continue;
-      all.set(c.at.col, (all.get(c.at.col) ?? 0) + 1);
-      if (k === "number" || k === "date") n.set(c.at.col, (n.get(c.at.col) ?? 0) + 1);
+      all.set(col, (all.get(col) ?? 0) + 1);
+      if (k === "number" || k === "date") n.set(col, (n.get(col) ?? 0) + 1);
     }
+  }
   return new Set([...n].filter(([col, k]) => k * 2 > (all.get(col) ?? 0)).map(([col]) => col));
 }
 
@@ -167,10 +176,10 @@ function trimNotes(s: Scope, rows: readonly number[], cols: Cols): number[] {
 
 /** The last row, when it alone among the rows with values is bold. */
 function boldLast(s: Scope, rows: readonly number[], cols: Cols): number {
-  const valued = rows.flatMap((r, k) => (within(s.cells(r), cols).length > 1 ? [k] : []));
+  const valued = rows.flatMap((r, k) => (s.line(r, cols).count > 1 ? [k] : []));
   const last = valued.at(-1);
   if (last === undefined || last !== rows.length - 1 || valued.length < 2) return -1;
-  const boldRows = valued.filter((k) => bold(s, within(s.cells(rows[k] ?? 0), cols)));
+  const boldRows = valued.filter((k) => bold(s, rows[k] ?? 0, cols));
   return boldRows.length === 1 && boldRows[0] === last ? last : -1;
 }
 
@@ -180,10 +189,10 @@ function boldLast(s: Scope, rows: readonly number[], cols: Cols): number {
 function totalStart(s: Scope, rows: readonly number[], cols: Cols): number {
   let block = rows.length - 1;
   while (block > 0 && (rows[block] ?? 0) - (rows[block - 1] ?? 0) === 1) block--;
-  const section = (k: number): boolean => within(s.cells(rows[k] ?? 0), cols).length === 1;
-  const plain = (k: number): boolean => !bold(s, within(s.cells(rows[k] ?? 0), cols));
+  const section = (k: number): boolean => s.line(rows[k] ?? 0, cols).count === 1;
+  const plain = (k: number): boolean => !bold(s, rows[k] ?? 0, cols);
   for (let k = Math.max(block, 1, rows.length - DETECTION.totalRows); k < rows.length; k++) {
-    if (!isTotalRow(within(s.cells(rows[k] ?? 0), cols))) continue;
+    if (!isTotalRow(s, rows[k] ?? 0, cols)) continue;
     let clean = true;
     for (let j = k; j < rows.length; j++) if (section(j)) clean = false;
     if (!clean) continue;
@@ -197,13 +206,14 @@ function totalStart(s: Scope, rows: readonly number[], cols: Cols): number {
 function filledSpan(s: Scope, header: Span, rows: readonly number[], cols: Cols): Cols {
   let left = cols.right;
   let right = cols.left;
-  const all = [...rows];
-  for (let r = header.first; r <= header.last; r++) all.push(r);
-  for (const r of all)
-    for (const c of within(s.cells(r), cols)) {
-      left = Math.min(left, c.at.col);
-      right = Math.max(right, c.at.col);
-    }
+  const widen = (r: number): void => {
+    const line = s.line(r, cols);
+    if (line.count === 0) return;
+    left = Math.min(left, line.cols[0] ?? left);
+    right = Math.max(right, line.cols[line.count - 1] ?? right);
+  };
+  for (const r of rows) widen(r);
+  for (let r = header.first; r <= header.last; r++) widen(r);
   return right >= left ? { left, right } : cols;
 }
 
@@ -232,26 +242,58 @@ function regionAt(s: Scope, row: number): RegionShape | null {
   };
 }
 
-/** A scope of the sheet's filled cells outside the given shapes. */
-export function scopeOf(g: Grid, taken: readonly RegionShape[]): Scope {
-  if (taken.length === 0) return { grid: g, rows: g.rows, cells: (row) => g.filled(row) };
-  const cache = new Map<number, readonly CellModel[]>();
-  const cells = (row: number): readonly CellModel[] => {
-    let v = cache.get(row);
-    if (v === undefined) {
-      const over = taken.filter((t) => row >= (t.header?.first ?? t.data.first) && row <= (t.totals?.last ?? t.data.last));
+const ALL: Cols = { left: 1, right: MAX_COLS };
+const ends = (t: RegionShape): Span => ({ first: t.header?.first ?? t.data.first, last: t.totals?.last ?? t.data.last });
+const isOver = (t: RegionShape, row: number): boolean => row >= ends(t).first && row <= ends(t).last;
+
+/** A scope of the sheet's filled cells outside the given shapes, in the columns of `band` where one is given. */
+export function scopeOf(g: Grid, taken: readonly RegionShape[], band: Cols | null = null): Scope {
+  const s = seenOutside(g, taken, band);
+  return { ...s, rows: taken.length === 0 && band === null ? g.rows : g.rows.filter((r) => s.line(r, ALL).count > 0) };
+}
+
+/** The scope `s` of what is outside the shapes, once `more` is found: only the rows of that hold less. */
+function scopeLess(s: Scope, taken: readonly RegionShape[], more: RegionShape, band: Cols | null): Scope {
+  const less = seenOutside(s.grid, [...taken, more], band);
+  const [from, to] = [placeFrom(s.rows, ends(more).first), placeFrom(s.rows, ends(more).last + 1)];
+  return { ...less, rows: [...s.rows.slice(0, from), ...s.rows.slice(from, to).filter((r) => less.line(r, ALL).count > 0), ...s.rows.slice(to)] };
+}
+
+function seenOutside(g: Grid, taken: readonly RegionShape[], band: Cols | null): Pick<Scope, "grid" | "cells" | "line"> {
+  const { left, right } = band ?? ALL;
+  return {
+    grid: g,
+    cells(row) {
+      const over = taken.filter((t) => isOver(t, row));
       const all = g.filled(row);
-      v = over.length === 0 ? all : all.filter((c) => !over.some((t) => c.at.col >= t.left && c.at.col <= t.right));
-      cache.set(row, v);
-    }
-    return v;
+      return over.length === 0 && band === null ? all : all.filter((c) => c.at.col >= left && c.at.col <= right && !over.some((t) => c.at.col >= t.left && c.at.col <= t.right));
+    },
+    line(row, cols) {
+      const line = g.line(row, Math.max(left, cols.left), Math.min(right, cols.right));
+      for (const t of taken) {
+        if (line.count === 0 || !isOver(t, row)) continue;
+        let kept = 0;
+        for (let k = 0; k < line.count; k++) {
+          const col = line.cols[k] ?? 0;
+          if (col >= t.left && col <= t.right) continue;
+          line.cols[kept] = col;
+          line.codes[kept] = line.codes[k] ?? 0;
+          line.xfs[kept++] = line.xfs[k] ?? 0;
+        }
+        line.count = kept;
+      }
+      return line;
+    },
   };
-  return { grid: g, rows: g.rows.filter((r) => cells(r).length > 0), cells };
 }
 
 /** The columns of a scope in runs, parted by a column with nothing in any of its rows. */
 function bandsOf(s: Scope): Cols[] {
-  const held = new Set(s.rows.flatMap((r) => s.cells(r).map((c) => c.at.col)));
+  const held = new Set<number>();
+  for (const r of s.rows) {
+    const { count, cols } = s.line(r, ALL);
+    for (let k = 0; k < count; k++) held.add(cols[k] ?? 0);
+  }
   const out: { left: number; right: number }[] = [];
   for (const col of [...held].sort((a, b) => a - b)) {
     const last = out.at(-1);
@@ -268,7 +310,7 @@ function bandsOf(s: Scope): Cols[] {
 export function regionShapes(g: Grid, tables: readonly TableModel[]): RegionShape[] {
   const own = tables.map(tableShape);
   // What a pivot table shows beside a list is none of the list's columns: the list is found without it.
-  const drawn = g.rows.some((r) => g.filled(r).some(isDrawn));
+  const drawn = g.sheet.cells.parts.some((p) => p.isPlain !== true && p.rowNumbers().some((r) => g.filled(r).some(isDrawn)));
   const shapes = scanned(g, drawn ? scanned(withoutDrawn(g), own) : own);
   const bands = bandsOf(scopeOf(g, shapes));
   return bands.length < 2 ? shapes : bands.reduce((found, b) => (b.right > b.left ? scanned(g, found, b) : found), shapes);
@@ -278,20 +320,36 @@ export function regionShapes(g: Grid, tables: readonly TableModel[]): RegionShap
 const isDrawn = (c: CellModel): boolean => c.role === "pivot_cell";
 /** The grid without the cells of pivot tables. */
 function withoutDrawn(g: Grid): Grid {
-  const cells = new Map(g.rows.map((r) => [r, g.filled(r).filter((c) => !isDrawn(c))] as const));
-  return { sheet: g.sheet, styles: g.styles, rows: g.rows.filter((r) => (cells.get(r)?.length ?? 0) > 0), filled: (row) => cells.get(row) ?? [], merged: (row, col) => g.merged(row, col), counting: g.counting };
+  const own = (row: number): CellModel[] => g.filled(row).filter((c) => !isDrawn(c));
+  return {
+    sheet: g.sheet,
+    styles: g.styles,
+    rows: g.rows.filter((r) => own(r).length > 0),
+    filled: own,
+    line(row, left, right) {
+      const drawn = new Set(g.filled(row).filter(isDrawn).map((c) => c.at.col));
+      const line = g.line(row, left, right);
+      let kept = 0;
+      for (let k = 0; k < line.count; k++) {
+        const col = line.cols[k] ?? 0;
+        if (drawn.has(col)) continue;
+        line.cols[kept] = col;
+        line.codes[kept] = line.codes[k] ?? 0;
+        line.xfs[kept++] = line.xfs[k] ?? 0;
+      }
+      line.count = kept;
+      return line;
+    },
+    isBold: (xf) => g.isBold(xf),
+    merged: (row, col) => g.merged(row, col),
+    counting: g.counting,
+  };
 }
 
 /** The shapes and those the scan finds beside them, in the columns of `band` where one is given. */
 function scanned(g: Grid, found: readonly RegionShape[], band: Cols | null = null): RegionShape[] {
   const shapes = [...found];
-  const left = (): Scope => {
-    const s = scopeOf(g, shapes);
-    if (band === null) return s;
-    const cells = (row: number): readonly CellModel[] => within(s.cells(row), band);
-    return { grid: g, rows: s.rows.filter((r) => cells(r).length > 0), cells };
-  };
-  let scope = left();
+  let scope = scopeOf(g, shapes, band);
   let k = 0;
   while (k < scope.rows.length) {
     const row = scope.rows[k] ?? 0;
@@ -301,10 +359,9 @@ function scanned(g: Grid, found: readonly RegionShape[], band: Cols | null = nul
       k++;
       continue;
     }
+    scope = scopeLess(scope, shapes, region, band);
     shapes.push(region);
-    scope = left();
-    k = scope.rows.findIndex((r) => r > row);
-    if (k < 0) break;
+    k = placeFrom(scope.rows, row + 1);
   }
   return shapes;
 }

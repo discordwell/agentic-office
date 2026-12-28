@@ -2,7 +2,7 @@
 // number format of their column: 187750 among prices, 46510 among dates.
 import { colsNow, rowsNow, sheetsNow, type Finding } from "../check/index.ts";
 import { shownText } from "../../core/regions/index.ts";
-import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { cellWith, formatKind, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters } from "@agentic-office/types";
 import { blocksOf, codeOf, numeric, plain } from "./book-columns.ts";
 import { cellsOn, listed } from "./book-places.ts";
@@ -90,7 +90,7 @@ function bareIn(model: WorkbookModel, sheet: SheetModel, mine: readonly Turned[]
   const [other] = others;
   if (other === undefined) return [];
   const [code, kind] = [codeOf(model, other), formatKind(codeOf(model, other))];
-  const as = (t: Turned, c: CellModel): string => shownText({ ...t.cell, xf: c.xf }, model).shown;
+  const as = (t: Turned, c: CellModel): string => shownText(cellWith(t.cell, { xf: c.xf }), model).shown;
   const bare = mine.flatMap((t) => {
     const says = kind === "date" ? (sameDay(t.text, t.n, model.date1904) ? "marked" : null) : amount(t.text, t.n);
     const is = codeOf(model, t.cell);

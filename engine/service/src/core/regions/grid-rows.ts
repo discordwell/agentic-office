@@ -1,21 +1,17 @@
-// A sheet's filled cells by row, as detection scans them, with the kind each cell has for typing a column.
-// Statistical tables mark a suppressed or missing value with a symbol, and often store numbers as text, so for
-// typing a mark counts as no value and a number's text as a number (inferred from published government tables).
-import { remembering } from "@agentic-office/contracts/marks";
-import type { CellModel, SheetModel, StyleTable } from "../sml/model.ts";
-import { isFilled, isHeading, kindOf, numericText, textOf, type CellKind } from "./grid.ts";
+// A sheet's filled cells by row, as detection scans them.
+import { once, type CellModel, type SheetModel, type StyleTable } from "../sml/index.ts";
+import type { XfIndex } from "@agentic-office/types";
+import { isFilled, isHeading, textOf } from "./grid.ts";
+import { isSeen, seenIn, type Seen } from "./seen.ts";
 
-export type TypingKind = CellKind | "missing";
-
-// Marks published government tables use, among them x and – (Canada), - and NIL (Queensland), n/a (CRTC).
-const MISSING = /^(?:x|X|–|—|-|\.\.|\.\.\.|…|n\/a|N\/A|n\.a\.|NA|na|NIL|nil|np|nd|\*)$/u;
-export function typingKind(c: CellModel, styles: StyleTable): TypingKind {
-  const text = textOf(c);
-  if (text === null) return kindOf(c, styles);
-  return textKind(text);
+/** The filled cells of a row between two columns, from the left: good until the next line is asked for. */
+export interface Line {
+  count: number;
+  readonly cols: number[];
+  /** What seen.ts tells of each. */
+  readonly codes: number[];
+  readonly xfs: number[];
 }
-/** A column says a few texts over and over, and is asked for them several times. */
-const textKind = remembering((text): TypingKind => (MISSING.test(text) ? "missing" : numericText(text) ? "number" : "text"), 1 << 18);
 
 export interface Grid {
   readonly sheet: SheetModel;
@@ -24,10 +20,23 @@ export interface Grid {
   readonly rows: readonly number[];
   /** The row's filled cells in column order. */
   filled(row: number): readonly CellModel[];
+  line(row: number, left: number, right: number): Line;
+  isBold(xf: number): boolean;
   /** The rows whose numbers were found to count up as they were looked at for a heading (numbered.ts). */
   readonly counting: Set<number>;
   /** Whether a cell lies under a merge whose top-left cell is filled. */
   merged(row: number, col: number): boolean;
+}
+
+/** The place of the first of some rows, ascending, that is `row` or under it. */
+export function placeFrom(rows: ArrayLike<number>, row: number): number {
+  let [low, high] = [0, rows.length];
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if ((rows[mid] ?? 0) < row) low = mid + 1;
+    else high = mid;
+  }
+  return low;
 }
 
 class SheetGrid implements Grid {
@@ -35,23 +44,62 @@ class SheetGrid implements Grid {
   readonly styles: StyleTable;
   readonly rows: readonly number[];
   readonly counting: Set<number> = new Set();
-  readonly #filled = new Map<number, readonly CellModel[]>();
+  readonly #parts: readonly Seen[];
+  /** The last row of each part. */
+  readonly #ends: readonly number[];
+  readonly #bold = new Map<number, boolean>();
+  readonly #line: Line = { count: 0, cols: [], codes: [], xfs: [] };
+  // Where the row asked for last stands: the next one is most often the next asked for.
+  #part = 0;
+  #at = 0;
 
   constructor(sheet: SheetModel, styles: StyleTable) {
     this.sheet = sheet;
     this.styles = styles;
-    const rows: number[] = [];
-    for (const r of sheet.cells.rowNumbers()) {
-      const cells = sheet.cells.row(r).filter(isFilled);
-      if (cells.length === 0) continue;
-      rows.push(r);
-      this.#filled.set(r, cells);
-    }
-    this.rows = rows;
+    this.#parts = sheet.cells.parts.map((p) => seenIn(p, styles)).filter((s) => s.rows.length > 0);
+    this.#ends = this.#parts.map((s) => s.rows[s.rows.length - 1] ?? 0);
+    this.rows = this.#parts.length === 1 ? (this.#parts[0]?.filled ?? []) : this.#parts.flatMap((s) => s.filled);
   }
 
   filled(row: number): readonly CellModel[] {
-    return this.#filled.get(row) ?? [];
+    return this.sheet.cells.row(row).filter(isFilled);
+  }
+
+  line(row: number, left: number, right: number): Line {
+    const line = this.#line;
+    line.count = 0;
+    const seen = this.#seek(row);
+    if (seen === undefined) return line;
+    for (let n = seen.first[this.#at] ?? 0; n < (seen.first[this.#at + 1] ?? 0); n++) {
+      const [code, col] = [seen.codes[n] ?? 0, seen.cols[n] ?? 0];
+      if (!isSeen(code) || col < left || col > right) continue;
+      const k = line.count++;
+      line.cols[k] = col;
+      line.codes[k] = code;
+      line.xfs[k] = seen.xfs[n] ?? 0;
+    }
+    return line;
+  }
+
+  /** The part that holds the row, whose place in it `#at` is then. */
+  #seek(row: number): Seen | undefined {
+    let seen = this.#parts[this.#part];
+    if (seen === undefined || row > (this.#ends[this.#part] ?? 0) || row < (seen.rows[0] ?? 0)) {
+      this.#part = placeFrom(this.#ends, row);
+      this.#at = 0;
+      seen = this.#parts[this.#part];
+    }
+    if (seen === undefined || seen.rows[this.#at] === row) return seen;
+    this.#at = seen.rows[this.#at + 1] === row ? this.#at + 1 : placeFrom(seen.rows, row);
+    return seen.rows[this.#at] === row ? seen : undefined;
+  }
+
+  isBold(xf: number): boolean {
+    const known = this.#bold.get(xf);
+    if (known !== undefined) return known;
+    const is = this.styles.classOf(xf as XfIndex)?.font.bold === true;
+    this.#bold.set(xf, is);
+    return is;
   }
 
   merged(row: number, col: number): boolean {
@@ -66,15 +114,7 @@ class SheetGrid implements Grid {
   }
 }
 
-/** The grids made last, held no longer than somebody uses one: each has all cells of its sheet. */
-const grids = new WeakMap<SheetModel, WeakRef<Grid>>();
-export function gridOf(sheet: SheetModel, styles: StyleTable): Grid {
-  const had = grids.get(sheet)?.deref();
-  if (had !== undefined && had.styles === styles) return had;
-  const g = new SheetGrid(sheet, styles);
-  grids.set(sheet, new WeakRef(g));
-  return g;
-}
+export const gridOf = (sheet: SheetModel, styles: StyleTable): Grid => once(sheet, "grid", [styles], () => new SheetGrid(sheet, styles));
 
 /** Every filled cell can head a column, and there are at least `min` of them. */
 export function allHeadings(g: Grid, cells: readonly CellModel[], min: number): boolean {

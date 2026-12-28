@@ -5,7 +5,7 @@
 // Each line a save can change carries a key: the address, the range, `row 12`, `note C12`.
 import { barsShown } from "./bars.ts";
 import { columnLetters, formatA1, type Area } from "@agentic-office/types";
-import { eachPart, type CellModel, type Hyperlink, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { eachPart, isWith, once, type CellModel, type CellRows, type Hyperlink, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { blocksOf, filled, looseLooks, type Block } from "./blocks.ts";
 import { formLines } from "./column-forms.ts";
 import { later } from "../../core/later.ts";
@@ -163,16 +163,26 @@ export function besideLines(sheet: SheetModel): readonly Placed[] {
 export const noteText = (e: Extract<SheetEntry, { kind: "note" }>): string =>
   e.link === true ? `  ${besideAt(e, cellKey(e.row, e.col))}: ${e.text}` : `  note on ${cellKey(e.row, e.col)}${byLine(e.author)}: ${e.text}`;
 
-/** The cells of a block whose formula its column's range line holds, by their keys: a row's line shows what they come to. */
-export const linedIn = (b: Block): ReadonlySet<string> => new Set(b.formulas.flatMap((f) => Array.from({ length: f.last - f.first + 1 }, (_, k) => cellKey(f.first + k, f.col))));
+/** Whether the formula of a block's cell is held by its column's range line: a row's line shows what it comes to. */
+function isLined(b: Block, row: number, col: number): boolean {
+  const runs = once(b, "runs", [], () => Map.groupBy(b.formulas, (f) => f.col)).get(col) ?? [];
+  let [low, high] = [0, runs.length - 1];
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if ((runs[mid]?.first ?? 0) <= row) low = mid;
+    else high = mid - 1;
+  }
+  const run = runs[low];
+  return run !== undefined && row >= run.first && row <= run.last;
+}
 
 /** The texts of a row's cells in its block's line; none at its end that is empty. */
-function rowTexts(model: WorkbookModel, sheet: SheetModel, b: Block, lined: ReadonlySet<string>, row: number): string[] {
+function rowTexts(model: WorkbookModel, sheet: SheetModel, b: Block, row: number): string[] {
   const cells: string[] = [];
   for (let col = b.left; col <= b.right; col++) {
     const c = sheet.cells.get(row, col);
     if (c === undefined || !filled(c)) cells.push("");
-    else if (lined.has(cellKey(row, col))) cells.push(`→ ${barred(cellText(c, model).split(ARROW).slice(1).join(ARROW))}`.trimEnd());
+    else if (isLined(b, row, col)) cells.push(`→ ${barred(cellText(c, model).split(ARROW).slice(1).join(ARROW))}`.trimEnd());
     else cells.push(barred(lineText(c, model)));
   }
   while (cells.at(-1) === "") cells.pop();
@@ -181,8 +191,8 @@ function rowTexts(model: WorkbookModel, sheet: SheetModel, b: Block, lined: Read
 const rowText = (row: number, cells: readonly string[]): string => `${row} |${cells.map((t) => ` ${t}`).join(" |")}`;
 
 /** The line of a row of a block, as the sheet's file has it; null for a row that has none. */
-export function blockRow(model: WorkbookModel, sheet: SheetModel, b: Block, lined: ReadonlySet<string>, row: number): string | null {
-  const cells = rowTexts(model, sheet, b, lined, row);
+export function blockRow(model: WorkbookModel, sheet: SheetModel, b: Block, row: number): string | null {
+  const cells = rowTexts(model, sheet, b, row);
   return cells.length === 0 ? null : rowText(row, cells);
 }
 
@@ -213,7 +223,6 @@ function blockLines(
     null,
   );
   for (const line of listsSaid(b.lists, b.bottom)) put(o, line, null);
-  const lined = later(() => linedIn(b));
   const formulaLines = (): void => {
     for (const { col, first, last } of b.formulas) {
       const area = { top: first, left: col, bottom: last, right: col };
@@ -229,7 +238,7 @@ function blockLines(
       if (row === b.header) formulaLines();
       continue;
     }
-    const cells = rowTexts(model, sheet, b, lined(), row);
+    const cells = rowTexts(model, sheet, b, row);
     const notes = sheet.notes.some(
       (n) => n.at.row === row && n.at.col >= b.left && n.at.col <= b.right,
     );
@@ -342,11 +351,20 @@ function looseLines(
   }
 }
 
+/** The cells of a piece that hold an input or a value. */
+function withContent(p: CellRows): number {
+  const { columns, strings } = p;
+  if (columns === undefined || strings === undefined) return p.rowNumbers().reduce((n, r) => n + p.row(r).filter(filled).length, 0);
+  let count = 0;
+  for (let n = 0; n < columns.count; n++) if (isWith(columns, n, strings.unique)) count++;
+  return count;
+}
+
 /** The sheet's head line: what it holds. */
 function headLine(sheet: SheetModel): string {
   if (sheet.kind !== "worksheet")
     return `# ${sheet.name}: a ${sheet.kind.replace("sheet", " sheet")}, which ao shows and writes nothing on`;
-  const count = eachPart(sheet.cells, "with content", [], (p) => p.rowNumbers().reduce((n, r) => n + p.row(r).filter(filled).length, 0)).reduce((a, n) => a + n, 0);
+  const count = eachPart(sheet.cells, "with content", [], withContent).reduce((a, n) => a + n, 0);
   const used = sheet.used === null ? "empty" : `${a1(sheet.used)}, ${count} cells with content`;
   return `# ${sheet.name}: ${used}`;
 }

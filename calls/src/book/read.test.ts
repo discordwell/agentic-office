@@ -117,6 +117,16 @@ test("a part of a large sheet reads as it does among all of it, with what its ru
   expect(some.lines.at(-1)?.text).toContain("gig, yawl");
 });
 
+test("the cells of a part are those of its rows, though the line that heads their list is given with them", async () => {
+  const rows = Array.from({ length: 30 }, (_, k): Given[] => [`Boat ${k}`, k, { f: `B${k + 2}*2`, v: k * 2 }]);
+  const file = book([{ name: "Boats", rows: [["Boat", "Hours", "Twice"], ...rows] }]);
+  const r = await reading(file, { part: "Boats!A9:B10" });
+  expect(r.lines.map((l) => l.line)).toEqual(["list:Boats!A1:C31", "Boats!9:9", "Boats!10:10"]);
+  expect(r.cells.map((c) => c.cell)).toEqual(["A9", "B9", "C9", "A10", "B10", "C10"]);
+  const down = await reading(file, { part: "Boats!C:C" });
+  expect(down.cells.length).toBe((await reading(file)).cells.length);
+});
+
 test("one list is read as data by its headings, some of its rows, with no line or cell beside", async () => {
   const file = book([{ name: "Dues", rows: [["No.", "Boat", "Due", "Fee", "Fee"], ["A-1", "Gig", { v: 46480, s: DAY }, 27, { f: "D2*2", v: 54 }], ["A-2", "Punt", null, 30, { f: "D3*2", v: 60 }], ["A-3", "gig ", null, 9, { f: "D4*2", v: 18 }], ["All", null, null, { f: "SUM(D2:D4)", v: 66 }]] }]);
   const rows = async (options: ReadOptions): Promise<unknown> => {

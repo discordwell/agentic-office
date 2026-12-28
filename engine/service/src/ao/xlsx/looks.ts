@@ -11,7 +11,7 @@ import {
   type Area,
   type XfIndex,
 } from "@agentic-office/types";
-import type { SheetModel, StyleClass, StyleTable, WorkbookModel } from "../../core/sml/index.ts";
+import type { Columns, SheetModel, StyleClass, StyleTable, WorkbookModel } from "../../core/sml/index.ts";
 import { borderWords } from "./borders.ts";
 import { heightsOf } from "./height-line.ts";
 import { manyLines, type ManyRules } from "./many-rules.ts";
@@ -135,6 +135,31 @@ function wholeLines(sheet: SheetModel, model: WorkbookModel): Block[] {
   return out;
 }
 
+/** The rows of a sheet's cells, each with whether it has the cells, the looks and the line's own look of the one before it. */
+function* rowsByLook(sheet: SheetModel): Generator<readonly [row: number, isAsAbove: boolean]> {
+  let above: { readonly c: Columns; readonly k: number } | null = null;
+  const xfOf = (row: number): number | null => sheet.rows.get(row)?.xf ?? null;
+  for (const p of sheet.cells.parts) {
+    const { columns: c } = p;
+    if (c === undefined) {
+      above = null;
+      for (const row of p.rowNumbers()) yield [row, false];
+      continue;
+    }
+    for (let k = 0; k < c.rows.length; k++) {
+      const row = c.rows[k] ?? 0;
+      yield [row, above !== null && looksAlike(above.c, above.k, c, k) && xfOf(above.c.rows[above.k] ?? 0) === xfOf(row)];
+      above = { c, k };
+    }
+  }
+}
+function looksAlike(a: Columns, k: number, b: Columns, m: number): boolean {
+  const [from, to, by] = [a.first[k] ?? 0, a.first[k + 1] ?? 0, (b.first[m] ?? 0) - (a.first[k] ?? 0)];
+  if ((b.first[m + 1] ?? 0) - by !== to) return false;
+  for (let n = from; n < to; n++) if (a.cols[n] !== b.cols[n + by] || a.xfs[n] !== b.xfs[n + by]) return false;
+  return true;
+}
+
 /**
  * The cells of each class but their line's, as rectangles: runs along each row, joined down where they match. A cell's
  * line is its row when the row has a look of its own, else its column, as Excel draws them; a cell of the default
@@ -148,7 +173,14 @@ function rectangles(sheet: SheetModel, model: WorkbookModel): Block[] {
   };
   const done: Block[] = [];
   let open = new Map<string, Block>();
-  for (const row of sheet.cells.rowNumbers()) {
+  /** The row looked at last, down to which every open one reaches. */
+  let through = 0;
+  const reaching = (): Block[] => [...open.values()].map((b) => ({ ...b, area: { ...b.area, bottom: through } }));
+  for (const [row, isAsAbove] of rowsByLook(sheet)) {
+    if (isAsAbove && through === row - 1) {
+      through = row;
+      continue;
+    }
     const runs: Block[] = [];
     for (const c of sheet.cells.row(row)) {
       const [look, line] = [lookOf(model.styles, c.xf), lineOf(row, c.at.col)];
@@ -166,15 +198,15 @@ function rectangles(sheet: SheetModel, model: WorkbookModel): Block[] {
     for (const r of runs) {
       const key = `${r.id}|${r.area.left}|${r.area.right}`;
       const above = open.get(key);
-      if (above?.area.bottom === row - 1) {
+      if (above !== undefined && through === row - 1) {
         open.delete(key);
         next.set(key, { ...r, area: { ...above.area, bottom: row } });
       } else next.set(key, r);
     }
-    done.push(...open.values());
-    open = next;
+    for (const b of reaching()) done.push(b);
+    [open, through] = [next, row];
   }
-  return [...done, ...open.values()];
+  return [...done, ...reaching()];
 }
 
 /**

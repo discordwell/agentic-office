@@ -4,11 +4,12 @@
 // data-table and pivot cells. Members hold results, not input.
 import { ERROR_VALUES } from "@agentic-office/contracts";
 import { emptiedToo } from "@agentic-office/contracts/marks";
-import type { Area, RangeAt, SheetKey, XfIndex } from "@agentic-office/types";
+import type { Area, CellAt, RangeAt, SheetKey, XfIndex } from "@agentic-office/types";
 import type { Forms, FormulaForm, SheetNames } from "../formula/index.ts";
 import { later } from "../later.ts";
 import type { TextPiece } from "../xml/pieces.ts";
-import { FORMULA, HOLDS, HOLDS_BITS, META, RICH, type Columns } from "./columns.ts";
+import { FileCell, type CellSource } from "./cell.ts";
+import { FORMULA, HOLDS, HOLDS_BITS, META, RICH, type Columns, type Meta } from "./columns.ts";
 import { formOf, formulaOf, masterOf, refOf, shownOf, type Master, type RawFormula } from "./formulas.ts";
 import type { DynamicTest } from "./metadata.ts";
 import type { CellInput, CellModel, CellRole, CellRows, CellStore, CellValue, FormulaInfo, SharedStrings } from "./model.ts";
@@ -36,6 +37,13 @@ interface SharedMaster extends Master {
 }
 interface Span extends Area {
   readonly member: CellRole;
+}
+
+/** The formulas of a piece by their forms, and the form of each by its place, in order. */
+interface ByForm {
+  readonly places: ReadonlyMap<FormulaForm, readonly number[]>;
+  readonly at: Uint32Array;
+  readonly forms: readonly FormulaForm[];
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -71,14 +79,14 @@ function keep(piece: PieceCells): void {
 const OF_TEXT = new WeakMap<TextPiece, PieceCells>();
 
 /** The cells of one piece of a sheet's rows: the same object in each draft whose piece and all it is made with are the same. */
-class PieceCells implements CellRows {
+class PieceCells implements CellRows, CellSource {
   readonly columns: Columns;
   readonly around: Around;
-  /** A formula cell is made once: what is worked out of it is kept by it. */
-  readonly #formulas = new Map<number, CellModel>();
+  /** A formula cell is one object for as long as the piece is there, whatever it lets go of. */
+  readonly #formulas = new Map<number, FileCell>();
   #rows: (readonly CellModel[] | undefined)[] = [];
   #numbers: readonly number[] | null = null;
-  #byForm: ReadonlyMap<FormulaForm, readonly number[]> | null = null;
+  #byForm: ByForm | null = null;
 
   /** The cells made of the same piece's text before, and that text's earlier ones. */
   readonly #before: WeakRef<PieceCells> | undefined;
@@ -116,8 +124,17 @@ class PieceCells implements CellRows {
     return this.columns.count;
   }
 
+  get strings(): SharedStrings {
+    return this.around.strings;
+  }
+
+  get isPlain(): boolean {
+    return this.around.spans.length === 0;
+  }
+
   letGo(): void {
     this.#rows = [];
+    for (const c of this.#formulas.values()) c.letGo();
   }
 
   rowNumbers(): readonly number[] {
@@ -152,63 +169,98 @@ class PieceCells implements CellRows {
     return asValue ? this.#valueCell(n, row) : this.#cell(n, row);
   }
 
-  #rich(n: number): boolean {
+  isRich(n: number): boolean {
     const { columns, around } = this;
     const kind = columns.kinds[n] ?? 0;
     return (kind & RICH) !== 0 || ((kind & HOLDS_BITS) === HOLDS.shared && around.strings.isRich(columns.values[n] ?? -1));
+  }
+
+  xfOf(n: number): XfIndex {
+    return (this.columns.xfs[n] ?? 0) as XfIndex;
+  }
+
+  metaOf(n: number): Meta | undefined {
+    return ((this.columns.kinds[n] ?? 0) & META) === 0 ? undefined : this.columns.metas.get(n);
   }
 
   #valueCell(n: number, row: number): CellModel {
     const { columns, around } = this;
     const cached = this.value(n);
     const at = { sheet: around.sheet, row, col: columns.cols[n] ?? 0 };
-    return { at, input: cached ?? EMPTY, cached, xf: (columns.xfs[n] ?? 0) as XfIndex, formula: null, cm: null, vm: columns.metas.get(n)?.vm ?? null, rich: this.#rich(n), role: "own" };
+    return { at, input: cached ?? EMPTY, cached, xf: this.xfOf(n), formula: null, cm: null, vm: columns.metas.get(n)?.vm ?? null, rich: this.isRich(n), role: "own" };
   }
 
   #cell(n: number, row: number): CellModel {
+    const { columns, around } = this;
+    const isFormula = ((columns.kinds[n] ?? 0) & FORMULA) !== 0;
+    if (!isFormula) return new FileCell(this, n, { sheet: around.sheet, row, col: columns.cols[n] ?? 0 }, false);
+    keep(this);
     const known = this.#formulas.get(n);
     if (known !== undefined) return known;
-    const { columns, around } = this;
-    const kind = columns.kinds[n] ?? 0;
-    const at = { sheet: around.sheet, row, col: columns.cols[n] ?? 0 };
-    const cached = this.value(n);
-    const xf = (columns.xfs[n] ?? 0) as XfIndex;
-    const meta = (kind & META) === 0 ? undefined : columns.metas.get(n);
-    const rich = this.#rich(n);
-    const [cm, vm] = [meta?.cm ?? null, meta?.vm ?? null];
-    if ((kind & FORMULA) === 0) {
-      const role = this.#member(at.row, at.col) ?? "own";
-      const input: CellInput = (role !== "own" && role !== "pivot_cell") || cached === null ? EMPTY : cached;
-      return { at, input, cached, xf, formula: null, cm, vm, rich, role };
-    }
-    const raw = columns.formulas.get(n) as RawFormula;
-    const formula = formulaOf(raw, at, around.names, around.forms, around.masters, cm !== null && around.dynamic(cm));
-    const role = roleOf(formula, this.#member(at.row, at.col));
-    const cell: CellModel = { at, input: shownInput(raw, formula), cached, xf, formula, cm, vm, rich, role };
+    const cell = new FileCell(this, n, { sheet: around.sheet, row, col: columns.cols[n] ?? 0 }, true);
     this.#formulas.set(n, cell);
     return cell;
   }
 
-  /** The piece's formulas by their forms, each with the places of its cells in order; data tables, which have none, left out. */
-  get forms(): ReadonlyMap<FormulaForm, readonly number[]> {
-    return (this.#byForm ??= this.#sorted());
+  formula(n: number, at: CellAt): FormulaInfo {
+    const { columns, around } = this;
+    const cm = this.metaOf(n)?.cm ?? null;
+    return formulaOf(columns.formulas.get(n) as RawFormula, at, around.names, around.forms, around.masters, cm !== null && around.dynamic(cm));
   }
 
-  #sorted(): ReadonlyMap<FormulaForm, readonly number[]> {
+  shown(n: number, f: FormulaInfo): string {
+    return shownOf(this.columns.formulas.get(n) as RawFormula, f);
+  }
+
+  role(n: number, at: CellAt): CellRole {
     const { columns, around } = this;
-    const out = new Map<FormulaForm, number[]>();
+    const raw = ((columns.kinds[n] ?? 0) & FORMULA) === 0 ? undefined : columns.formulas.get(n);
+    if (raw?.t === "dataTable") return "data_table_member";
+    const over = raw?.t === "array" ? refOf(raw, at) : null;
+    if (over !== null && cellCount(over) > 1) {
+      const cm = this.metaOf(n)?.cm ?? null;
+      return cm !== null && around.dynamic(cm) ? "spill_anchor" : "array_master";
+    }
+    return this.#member(at.row, at.col) ?? "own";
+  }
+
+  /** The piece's formulas by their forms, each with the places of its cells in order; data tables, which have none, left out. */
+  get forms(): ReadonlyMap<FormulaForm, readonly number[]> {
+    return (this.#byForm ??= this.#sorted()).places;
+  }
+
+  formAt(n: number): FormulaForm | undefined {
+    const { at, forms } = (this.#byForm ??= this.#sorted());
+    let [low, high] = [0, at.length - 1];
+    while (low <= high) {
+      const mid = (low + high) >> 1;
+      const place = at[mid] ?? 0;
+      if (place === n) return forms[mid];
+      if (place < n) low = mid + 1;
+      else high = mid - 1;
+    }
+    return undefined;
+  }
+
+  #sorted(): ByForm {
+    const { columns, around } = this;
+    const places = new Map<FormulaForm, number[]>();
+    const all: (readonly [number, FormulaForm])[] = [];
     for (const [n, f] of columns.formulas) {
       if (f.t === "dataTable") continue;
       const { form } = formOf(f, { sheet: around.sheet, row: rowOf(columns, n), col: columns.cols[n] ?? 0 }, around.forms, around.masters);
-      const had = out.get(form);
-      if (had === undefined) out.set(form, [n]);
+      all.push([n, form]);
+      const had = places.get(form);
+      if (had === undefined) places.set(form, [n]);
       else had.push(n);
     }
-    return out;
+    all.sort((a, b) => a[0] - b[0]);
+    return { places, at: Uint32Array.from(all, ([n]) => n), forms: all.map(([, form]) => form) };
   }
 
   #member(row: number, col: number): CellRole | undefined {
-    return this.around.spans.find((s) => row >= s.top && row <= s.bottom && col >= s.left && col <= s.right)?.member;
+    const { spans } = this.around;
+    return spans.length === 0 ? undefined : spans.find((s) => row >= s.top && row <= s.bottom && col >= s.left && col <= s.right)?.member;
   }
 
   /** The value a cell stores, by its place. */
@@ -251,25 +303,8 @@ function sameMaster(was: Around, now: Around, si: number): boolean {
   return a === b || (a !== undefined && b !== undefined && a.text === b.text && same([a.at, a.ref], [b.at, b.ref]));
 }
 
-/** A formula as the formula bar shows it, by which it is read once more. */
-function shownInput(raw: RawFormula, f: FormulaInfo): CellInput {
-  const text = later(() => shownOf(raw, f));
-  return {
-    kind: "formula",
-    get text() {
-      return text();
-    },
-  };
-}
-
 const NO_CELLS: readonly CellModel[] = [];
 const EMPTY: CellInput = { kind: "empty" };
-
-function roleOf(f: FormulaInfo, member: CellRole | undefined): CellRole {
-  if (f.storage === "data_table") return "data_table_member";
-  if (f.spill !== null && cellCount(f.spill) > 1) return f.storage === "array" ? "array_master" : "spill_anchor";
-  return member ?? "own";
-}
 
 /** The shared groups that cells of the piece are of. */
 const groupsIn = (c: Columns): readonly number[] =>
@@ -349,6 +384,50 @@ export function formulasDown(cells: CellStore, col: number, first: number, last:
     return c.top >= first && c.bottom <= last ? own : own.filter((x) => x.at.row >= first && x.at.row <= last);
   });
 }
+
+/** A formula cell of a column, told by its form alone. */
+export interface FormDown {
+  readonly row: number;
+  /** What the formula says from its own cell; null for one of several cells, a member's or a data table's. */
+  readonly relative: string | null;
+  readonly form: FormulaForm | null;
+  readonly cell: () => CellModel;
+}
+
+/** The formulas of a column from one row to another, from the top, with no cell made for one. */
+export function formsDown(cells: CellStore, col: number, first: number, last: number, put: (f: FormDown) => void): void {
+  for (const p of cells.parts) {
+    const c = p.columns;
+    if (c === undefined || p.cell === undefined || p.formAt === undefined || p.isPlain !== true) {
+      for (const row of p.rowNumbers()) {
+        if (row < first || row > last) continue;
+        const cell = p.get(row, col);
+        const f = cell?.formula;
+        if (cell === undefined || f == null) continue;
+        const isOwn = cell.role === "own" && f.storage !== "array" && f.storage !== "dynamic_array" && f.storage !== "data_table";
+        put({ row, relative: isOwn ? f.relative : null, form: null, cell: () => cell });
+      }
+      continue;
+    }
+    if (c.bottom < first || c.top > last) continue;
+    for (const n of formulaPlaces(p, c).get(col) ?? []) {
+      const row = rowOf(c, n);
+      if (row < first || row > last) continue;
+      const form = c.formulas.get(n)?.t === "array" ? undefined : p.formAt(n);
+      put({ row, relative: form?.relative ?? null, form: form ?? null, cell: () => p.cell?.(n) as CellModel });
+    }
+  }
+}
+
+/** Whether a text that `test` finds may stand among the cells; what it finds has the one name `what`. */
+export const mayHold = (p: CellRows, what: string, test: (s: string) => boolean): boolean =>
+  once(p, what, [], () => {
+    const { columns: c, strings } = p;
+    if (c === undefined || strings === undefined) return true;
+    if (c.texts.some(test)) return true;
+    const found = once(strings, what, [], () => new Set(Array.from({ length: strings.unique }, (_, k) => k).filter((k) => test(strings.text(k) ?? ""))));
+    return found.size > 0 && c.values.some((v, n) => ((c.kinds[n] ?? 0) & HOLDS_BITS) === HOLDS.shared && found.has(v));
+  });
 
 /** The first and the last column that hold an input or a value from one row to another; null for none. */
 export function colsHeld(cells: CellStore, first: number, last: number): readonly [number, number] | null {
