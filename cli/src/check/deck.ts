@@ -19,7 +19,8 @@ import { deckSaid as faultSaid, type Named } from "./deck-said.ts";
 import { LAID_RULES } from "@agentic-office/deck/found/rules";
 import { slidesOf } from "@agentic-office/deck/found/drawn-slide";
 import { bytesOf } from "./kinds.ts";
-import { foundBy, type DeckLook, type Part } from "./parts.ts";
+import { foundBy } from "./found-by.ts";
+import type { DeckLook, Part } from "./parts.ts";
 
 /** Each piece by its anchor as a person would point to it: its kind, and its words where it has any. */
 function namedIn({ files }: DeckLaid["now"]): Named {

@@ -5,7 +5,8 @@ import type { FileNames } from "@agentic-office/service/ao";
 import { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-office/service/ao/check";
 import { today } from "../left-untrue.ts";
 import { calledClean, type Finder, notSummed, offTotalsInWord, once, unopenedWord, WORD_RULES } from "@agentic-office/service/ao/found";
-import { foundBy, isWhole, type Part, type WordLook } from "./parts.ts";
+import { foundBy } from "./found-by.ts";
+import { isWhole, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
 import { wordPages } from "./word-laid.ts";
 

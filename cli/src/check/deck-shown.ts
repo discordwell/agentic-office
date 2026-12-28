@@ -3,7 +3,7 @@
 import type { Limit } from "../limit.ts";
 import { findingLines, readDeckOf } from "@agentic-office/service/ao/found";
 import { SHOWN } from "@agentic-office/deck/found/rules";
-import { foundBy } from "./parts.ts";
+import { foundBy } from "./found-by.ts";
 
 
 /** What they say of a deck, a line each as the check has it. `old`: the deck as it was, null where none is known. */

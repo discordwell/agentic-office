@@ -12,7 +12,8 @@ import { otherKind } from "./book-name-kind.ts";
 import { givenHere, ownCopies } from "./copy-of.ts";
 import { givenBooks } from "./given.ts";
 import { givenLists } from "./given-lists.ts";
-import { foundBy, type BookLook, type Names, type Part } from "./parts.ts";
+import { foundBy } from "./found-by.ts";
+import type { BookLook, Names, Part } from "./parts.ts";
 
 /** The share of the call's time left that each evaluation of a workbook may take. */
 const SHARE = 3;
