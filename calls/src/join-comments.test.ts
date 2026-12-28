@@ -66,6 +66,14 @@ test("a comment over three lines stays whole and on words, whichever of them eac
       }
 });
 
+test("a line that goes with a comment of its own and the end of another comes back with both", async () => {
+  const from = word(para(start + run("The rent is due.")) + para(run("Water is free.") + end + commented(1, run("Pets are not allowed."))) + para(run("Yours sincerely,")), { comments: { 1: "Dogs too?", 5: "Is all of this right?" } });
+  const out = await joined({ base: from, theirs: await did(from, { remove: await named(from, "Water") }), now: from });
+  expect(await said(out.file)).toEqual([["Is all of this right?", "The rent is due.", false]]);
+  const back = await joined({ base: out.file, theirs: from, now: out.file });
+  expect(await said(back.file)).toEqual(await said(from));
+});
+
 test("a line that comes back stands between the two lines it stood between, whatever became of their words", async () => {
   const [stone, friday, plans, yours] = ["Dear Mr Stone,", "Please pay it by Friday.", "Bring the plans along.", "Yours, Dana"] as const;
   for (const names of [true, false]) {

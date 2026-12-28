@@ -186,6 +186,12 @@ export function putOnto(asked: OntoAsk): Onto {
     return (id) => names.get(id) ?? null;
   };
   const placed = new Map<string, string>();
+  /** A number for a comment that no other has, nor one of `theirs` brings with it. */
+  const fresh = (): string => {
+    let id = String(carry.next());
+    while (docs.theirs.comments.has(id)) id = String(carry.next());
+    return id;
+  };
   const carry: Carrying = new Carrying(ask.now, ask.theirs, {
     list: listsOf(ask, docs),
     note: (kind, id) => nowNote.get(noteT.get(`${kind === "footnote" ? "fn" : "en"}:${id}`) ?? "")?.slice(3) ?? null,
@@ -195,7 +201,7 @@ export function putOnto(asked: OntoAsk): Onto {
     },
     comment: (id) => {
       if (!added.has(id)) return null;
-      const now = placed.get(id) ?? (moved.has(id) || docs.now.comments.has(id) ? String(carry.next()) : id);
+      const now = placed.get(id) ?? (moved.has(id) || docs.now.comments.has(id) ? fresh() : id);
       placed.set(id, now);
       return now;
     },
@@ -264,7 +270,7 @@ export function putOnto(asked: OntoAsk): Onto {
   if (styled !== null && styled.splices.length > 0) untracked.add("a style");
   if (styled !== null) splices.set(styled.part, styled.splices);
   const { gone, changed, settled } = ask.remarks;
-  for (const { theirs } of ask.remarks.answers) placed.set(theirs, String(carry.next()));
+  for (const { theirs } of ask.remarks.answers) placed.set(theirs, fresh());
   if (placed.size + gone.length + changed.length + settled.length > 0) untracked.add("a comment");
   const remarked = placed.size + gone.length + changed.length + settled.length > 0;
   if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, untracked: [] };

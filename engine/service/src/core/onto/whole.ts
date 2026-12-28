@@ -141,10 +141,13 @@ export function withWholeMarks(now: OpenDocument, doc: OpenDocument): OpenDocume
 export function withWholeBookmarks(now: OpenDocument, doc: OpenDocument): OpenDocument | string {
   const [mine, had] = [readDocument(doc), readDocument(now)];
   const was = new Set(had.stories.flatMap((s) => [...halvesIn(s.named)].flatMap(([id, h]) => (h.whole ? [] : [`${s.part} ${id}`]))));
+  const twice = new Set<string>();
+  const once = new Set<string>();
+  for (const s of had.stories) for (const { name } of halvesIn(s.named).values()) if (once.size === once.add(name).size) twice.add(name);
   const names = new Set<string>();
   const edits = mine.stories.flatMap(({ named: n, part }): PartEdit[] => {
     const splices = [...halvesIn(n)].flatMap(([id, { name, starts, ends, whole }]): XmlSplice[] => {
-      const again = name !== "" && names.size === names.add(name).size;
+      const again = name !== "" && !twice.has(name) && names.size === names.add(name).size;
       if ((whole && !again) || was.has(`${part} ${id}`)) return [];
       const all = [...starts, ...ends].map((el) => ({ ...elementRange(n.t, el), text: "" }));
       const el = [...starts, ...ends].find((x) => paragraphOf(n, x) >= 0);
