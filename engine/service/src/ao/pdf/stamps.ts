@@ -40,8 +40,14 @@ const pagesWords = (pages: readonly number[], of: number): string =>
 const stampLine = (s: Omit<StampEntry, "line">, of: number): string =>
   `stamp on ${pagesWords(s.pages, of)}, ${s.at}, ${s.size} pt${s.numbered ? ", numbered" : ""}: ${s.text}`;
 
+/** What of a file its stamps' lines are made from. */
+export interface Stamped {
+  readonly pages: readonly Pick<PdfProjection["pages"][number], "page" | "stamps">[];
+  readonly facts: Pick<PdfProjection["facts"], "pageCount">;
+}
+
 /** The file's stamps as lines, in the order of their first page. */
-export function stampEntries(x: PdfProjection): StampEntry[] {
+export function stampEntries(x: Stamped): StampEntry[] {
   const groups: { at: StampAt; size: number; pages: number[]; texts: string[] }[] = [];
   for (const page of x.pages)
     for (const s of page.stamps ?? []) {

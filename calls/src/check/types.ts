@@ -30,10 +30,10 @@ export type Held =
    * mark that people type. `mark` is it as it stands: "[Client]", "«Client»", "……".
    */
   | (HeldBase & { readonly kind: "open_place"; readonly name: string; readonly place: PlaceKind; readonly mark: string })
-  /** What does not show: `text` is its words, or the name of a sheet. `cells`: "5:7", "C:C". */
+  /** What does not show: `text` is its words, or the name of a sheet. `notes`: a slide's, for its speaker. `cells`: "5:7", "C:C". */
   | (HeldBase & {
       readonly kind: "hidden";
-      readonly what: "words" | "sheet" | "rows" | "columns" | "slide" | "shape" | "layer";
+      readonly what: "words" | "sheet" | "rows" | "columns" | "slide" | "notes" | "shape" | "layer";
       readonly text: string;
       readonly cells?: string;
     })
@@ -41,17 +41,21 @@ export type Held =
   | (HeldBase & {
       readonly kind: "name";
       readonly name: string;
-      readonly as: "author" | "last_saved_by" | "manager" | "company" | "change_author" | "comment_author" | "person";
+      /** "person": in a list of the people who once commented or changed something. */
+      readonly as: "author" | "last_saved_by" | "manager" | "company" | "person";
     })
-  /** Words about the file that a reader finds in its properties: its title, its subject, one of the house's own. */
+  /** Words about the file that a reader finds in its properties, or a macro in its variables: its title, a matter's number. */
   | (HeldBase & { readonly kind: "property"; readonly name: string; readonly value: string })
-  /** A place on somebody's disk or in their network that the file names: its template, a picture, an earlier name. */
+  /** A place on somebody's disk or in their network that the file names; its template, wherever that is. */
   | (HeldBase & {
       readonly kind: "path";
       readonly path: string;
-      readonly as: "link" | "picture" | "template" | "data" | "workbook" | "earlier_name" | "other";
+      readonly as: "link" | "picture" | "template" | "data" | "workbook" | "folder" | "other";
     })
-  /** Words, or a picture, that somebody took out and that the file's bytes still hold. */
+  /**
+   * What the file's bytes hold and no page shows: words or a picture that somebody took out, the part of a picture that
+   * was cut off, a picture of the first page as it was, the other sheets of the workbook behind a chart. `in` says where.
+   */
   | (HeldBase & { readonly kind: "left_in_file"; readonly text: string; readonly in: string });
 
 export type HeldKind = Held["kind"];

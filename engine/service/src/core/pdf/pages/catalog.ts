@@ -22,7 +22,7 @@ import { at, catalogOf, resolve, textString } from "../read/index.ts";
 import { nameTree } from "../read/values.ts";
 import type { Copier } from "./copy.ts";
 import { formDefaults, type KeptFields } from "./fields.ts";
-import { destPage, explicitDest } from "./outline.ts";
+import { destPage, explicitDest } from "../read/destinations.ts";
 
 export interface FormPart {
   readonly doc: ObjectDoc;
