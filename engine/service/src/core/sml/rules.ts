@@ -6,6 +6,7 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 import { colorName } from "./colors.ts";
 import type { ConditionalFormat, ExtBlock, Validation } from "./model.ts";
 import { onSheet, sqrefOf } from "./ranges.ts";
+import { decodedLines } from "./strings.ts";
 import type { DxfFacts } from "./styles.ts";
 import { attr, bool, int, kid, kids } from "./xml.ts";
 
@@ -69,6 +70,10 @@ function validation(
 ): Validation {
   const raw = attr(t, v, "type") ?? "none";
   const type = VALIDATION_TYPES.has(raw) ? (raw as Validation["type"]) : "any";
+  const said = (name: "prompt" | "error"): string | null => {
+    const words = decodedLines(attr(t, v, name) ?? "") || decodedLines(attr(t, v, `${name}Title`) ?? "");
+    return words === "" ? null : words;
+  };
   return {
     at: sqrefOf(sqref).map((a) => onSheet(sheet, a)),
     type,
@@ -77,6 +82,8 @@ function validation(
     formula2: f2,
     allowBlank: bool(attr(t, v, "allowBlank"), false),
     stops: bool(attr(t, v, "showErrorMessage"), false) && (attr(t, v, "errorStyle") ?? "stop") === "stop",
+    hint: said("prompt"),
+    error: said("error"),
     from,
     listValues: listValues(type, f1),
   };

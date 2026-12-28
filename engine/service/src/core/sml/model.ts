@@ -405,6 +405,9 @@ export interface Validation {
   readonly allowBlank: boolean;
   /** Whether Excel refuses an entry that the rule does not take; without it any entry stays. */
   readonly stops: boolean;
+  /** What Excel shows beside the cell as somebody picks it, and as it refuses an entry; null for its own words. */
+  readonly hint: string | null;
+  readonly error: string | null;
   readonly from: "main" | "x14";
   /** A list given as literal text, "a,b,c"; null when the list is a range. */
   readonly listValues: readonly string[] | null;

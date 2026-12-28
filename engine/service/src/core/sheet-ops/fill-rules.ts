@@ -4,7 +4,7 @@
 // (x14) are left as they are.
 import type { OpenDocument, SheetReceiptNote } from "@agentic-office/contracts";
 import { shownFormula } from "../formula/index.ts";
-import { formatA1, type CellAt, type RangeAt, type SheetKey } from "@agentic-office/types";
+import { formatA1, type CellAt, type CellsTake, type RangeAt, type SheetKey, type TakesSaid } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
 import { elementFormula, ruleFormulas } from "../refs/rules.ts";
 import {
@@ -28,7 +28,9 @@ import { anchoredFirst, ruleFormulaAt } from "./rule-anchor.ts";
 import { madeSplices, type MadeAt, type RuleMade } from "./rule-made.ts";
 import { nthOn, sameAreas, withNth } from "./rule-nth.ts";
 import {
+  attributesOf,
   elementRange,
+  escapeAttribute,
   escapeText,
   localName,
   spliceXml,
@@ -51,6 +53,9 @@ export interface RuleGrowth {
   readonly to: readonly RangeAt[];
   /** A drop-down list's new formula1 (rule-list.ts); undefined keeps its choices. With no `from`, a new list. */
   readonly list?: string;
+  /** What the cells take from now on, and the words beside them, its formulas as the file holds them. With no `from`, a new validation. */
+  readonly takes?: CellsTake;
+  readonly says?: TakesSaid;
   /** Filter buttons taken off: the rows their criteria hid, which show again. */
   readonly shows?: readonly number[];
   /** A conditional format's rules made or written anew (rule-made.ts). With no `from`, a new one. */
@@ -169,8 +174,41 @@ function movedFormulas(t: XmlTokens, el: number, r: RuleGrowth): XmlSplice[] {
   });
 }
 
+/** Words as an attribute holds them, a line's break as Excel writes it. */
+const attribute = (text: string): string => escapeAttribute(text.replace(/_x(?=[0-9A-Fa-f]{4}_)/gu, "_x005F_x").replace(/\r\n?|\n/gu, "_x000a_"), '"');
+
+/** A validation's element written anew: what it takes, where that is asked, and the words beside its cells; all else of it as it was. */
+function validationXml(t: XmlTokens, el: number, r: RuleGrowth): string {
+  const { takes, says } = r;
+  const tag = tagName(t, el);
+  const p = tag.slice(0, tag.length - localName(tag).length);
+  const had = new Map(attributesOf(t, el).map((a) => [a.name, a.raw]));
+  const put = (name: string, raw: string | null): void => void (raw === null ? had.delete(name) : had.set(name, raw));
+  put("sqref", sqrefText(anchoredFirst(r.to)));
+  if (takes !== undefined) {
+    put("type", takes.type);
+    put("operator", takes.operator === null || takes.operator === "between" ? null : takes.operator);
+    if (takes.type !== "list") put("showDropDown", null);
+  }
+  for (const [name, title, shows, text] of [["prompt", "promptTitle", "showInputMessage", says?.hint], ["error", "errorTitle", "showErrorMessage", says?.error]] as const) {
+    if (text === undefined) continue;
+    put(name, text === null ? null : attribute(text));
+    if (text === null) put(title, null);
+    else put(shows, "1");
+  }
+  const stood = (name: string): string | null => {
+    const f = childNamed(t, el, name);
+    const held = f === undefined ? [] : elementFormula(t, f);
+    return held[0] === undefined ? null : ruleFormulaAt(held[0].text, r.from, r.to);
+  };
+  const formulas = takes === undefined ? [r.list ?? stood("formula1"), stood("formula2")] : [takes.formula1, takes.formula2];
+  const attributes = [...had].map(([name, raw]) => ` ${name}="${raw.replaceAll('"', "&quot;")}"`).join("");
+  return `<${tag}${attributes}>${formulas.map((f, k) => (f === null ? "" : `<${p}formula${k + 1}>${escapeText(f)}</${p}formula${k + 1}>`)).join("")}</${tag}>`;
+}
+
 /** The rule's element with its new areas, its formulas at them and its list's new formula1, each where it changed. */
 function ruleSplices(t: XmlTokens, el: number, r: RuleGrowth): XmlSplice[] {
+  if (r.takes !== undefined || r.says !== undefined) return [{ ...elementRange(t, el), text: validationXml(t, el, r) }];
   const out = movedFormulas(t, el, r);
   const to = anchoredFirst(r.to);
   if (!sameAreas(areasAt(t, el) ?? [], to))
@@ -210,10 +248,15 @@ const AFTER_VALIDATIONS = [
   "extLst",
 ];
 
-/** A new drop-down list as Excel writes one: blanks allowed, its input and error messages on. */
-const newList = (p: string, r: RuleGrowth): string =>
-  `<${p}dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="${sqrefText(r.to)}">` +
-  `<${p}formula1>${escapeText(r.list ?? "")}</${p}formula1></${p}dataValidation>`;
+/** A new validation as Excel writes one: blanks allowed, its input and error messages on. */
+function newList(p: string, { takes, says, list = "", to }: RuleGrowth): string {
+  const { type, operator, formula1, formula2 } = takes ?? { type: "list", operator: null, formula1: list, formula2: null };
+  const words = [["error", says?.error], ["prompt", says?.hint]].map(([name, text]) => (text == null ? "" : ` ${name}="${attribute(text)}"`)).join("");
+  return (
+    `<${p}dataValidation type="${type}"${operator === null || operator === "between" ? "" : ` operator="${operator}"`} allowBlank="1" showInputMessage="1" showErrorMessage="1"${words} sqref="${sqrefText(to)}">` +
+    `<${p}formula1>${escapeText(formula1)}</${p}formula1>${formula2 === null ? "" : `<${p}formula2>${escapeText(formula2)}</${p}formula2>`}</${p}dataValidation>`
+  );
+}
 
 /** The new lists written last in the sheet's <dataValidations>, its count `count`. */
 function newListSplices(t: XmlTokens, made: readonly RuleGrowth[], count: number): XmlSplice[] {

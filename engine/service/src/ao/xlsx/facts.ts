@@ -11,6 +11,7 @@ import { mergeCuts } from "./cut-merge.ts";
 import { manyText, ruleGroups } from "./rule-groups.ts";
 import { plainSpacesLine } from "./spaces.ts";
 import { countedLines } from "./table-totals.ts";
+import { messagesSaid, takesSaid } from "./takes-words.ts";
 import { shownText, typed } from "./text.ts";
 
 /** A list's choices shown; past this many the rest are counted. */
@@ -51,17 +52,6 @@ function listCells(model: WorkbookModel, sheet: SheetModel, formula: string): st
   return out;
 }
 
-const OPERATORS: Readonly<Record<string, string>> = {
-  between: "between",
-  notBetween: "not between",
-  equal: "equal to",
-  notEqual: "not equal to",
-  greaterThan: "greater than",
-  lessThan: "less than",
-  greaterThanOrEqual: "at least",
-  lessThanOrEqual: "at most",
-};
-
 /** A list's choices: those typed into its rule, or what the cells it reads hold; null when those do not read. */
 export const listChoices = (
   model: WorkbookModel,
@@ -70,14 +60,16 @@ export const listChoices = (
 ): readonly string[] | null => v.listValues ?? listCells(model, sheet, v.formula1);
 
 /**
- * What a validation lets its cells take, "takes one of: Yes, No"; null for one that takes anything. A list typed into
- * its rule shows every choice, so its line can be written back whole: Excel holds it to 255 characters.
+ * What a validation lets its cells take, "takes one of: Yes, No", with the words that Excel shows beside them; null for
+ * one that takes anything. A list typed into its rule shows every choice, so its line can be written back whole: Excel
+ * holds it to 255 characters.
  */
-export function validationWords(
-  model: WorkbookModel,
-  sheet: SheetModel,
-  v: Validation,
-): string | null {
+export function validationWords(model: WorkbookModel, sheet: SheetModel, v: Validation): string | null {
+  const words = takenWords(model, sheet, v);
+  return words === null ? null : `${words}${messagesSaid(v)}`;
+}
+
+function takenWords(model: WorkbookModel, sheet: SheetModel, v: Validation): string | null {
   if (v.type === "any") return null;
   if (v.type === "list") {
     const choices = listChoices(model, sheet, v);
@@ -87,12 +79,7 @@ export function validationWords(
       ? `takes a choice from the list ${v.formula1}`
       : `takes one of: ${counted(choices, most)}${from}`;
   }
-  const op = OPERATORS[v.operator ?? "between"] ?? v.operator ?? "";
-  const bounds = v.formula2 === null ? v.formula1 : `${v.formula1} and ${v.formula2}`;
-  return `takes a ${v.type === "textLength" ? "text whose length is" : v.type} ${op} ${bounds}`.replaceAll(
-    "  ",
-    " ",
-  );
+  return takesSaid(v, model.date1904);
 }
 
 function validationLine(model: WorkbookModel, sheet: SheetModel, v: Validation): string | null {

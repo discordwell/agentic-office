@@ -206,11 +206,37 @@ export type BookEdit =
   /** Filter buttons on the headings of a list; `off`: none on the sheet. */
   | { readonly filter: string; readonly off?: boolean }
   /** The words that may be typed into cells, or the cells that hold those words, "Lists!A2:A9"; null for anything. */
-  | { readonly choices: readonly string[] | string | null; readonly of: string }
+  | ({ readonly choices: readonly string[] | string | null; readonly of: string } & CellMessages)
+  /** What else may be typed into cells, or, as a text, the words of `read` for it; null for anything. */
+  | ({ readonly takes: CellTakes | string | null; readonly of: string } & CellMessages)
   /** An Excel table over cells whose first row is its headings: a new one, or one of that name made longer or shorter. */
   | { readonly table: string; readonly over: string }
   /** A name for cells or a formula, "Hires!B2:B40" or "=0.19"; null takes the name out. */
   | { readonly name: string; readonly refers: string | null };
+
+/** What Excel says beside cells with a rule: a hint as somebody picks one, and the error as it refuses an entry, 255 characters at most; null for none. One left out stays as it is. */
+export interface CellMessages {
+  readonly hint?: string | null;
+  readonly error?: string | null;
+}
+
+/** From one bound to another, both among them, or on one side of one; `not`: any but those. A text with "=" is a formula, as "=D1" for what D1 holds. */
+export interface Bounds<T> {
+  readonly from?: T | string;
+  readonly to?: T | string;
+  readonly not?: boolean;
+}
+/**
+ * What cells take: whole numbers, any numbers, days ("2027-04-03"), times ("08:30"), a text of so many characters, or
+ * what a formula of one's own allows, written for the first of the cells: "=COUNTIF(B:B,B2)=1".
+ */
+export type CellTakes =
+  | { readonly whole: Bounds<number> }
+  | { readonly number: Bounds<number> }
+  | { readonly date: Bounds<string> }
+  | { readonly time: Bounds<string> }
+  | { readonly length: Bounds<number> }
+  | { readonly formula: string };
 
 /** A heading of a list, whose values are put from the least to the most. */
 export type SortBy = string | { readonly heading: string; readonly descending?: boolean };

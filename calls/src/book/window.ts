@@ -1,7 +1,7 @@
 // What a person does in a window beside typing, as edits a program gives: a list sorted, a sheet hidden or moved, rows
 // and columns sized, panes frozen, filter buttons and choices set, a table made or sized, cells copied or moved. Each
 // becomes what a save of ao's folder does for the line that asks the same.
-import type { From, SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { apart, messagesSaid, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
 import { isFilled } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
@@ -50,7 +50,8 @@ export function windowEdit(e: Loose, h: Host): boolean {
   else if ("width" in e && isText(e["of"])) sized(e["of"], "width", e["width"], h);
   else if ("height" in e && isText(e["of"])) sized(e["of"], "height", e["height"], h);
   else if (isText(e["filter"])) filter(e["filter"], e["off"] === true, h);
-  else if ("choices" in e && isText(e["of"])) choices(e["of"], e["choices"], h);
+  else if ("choices" in e && isText(e["of"])) ruled(e["of"], e["choices"] === null ? null : `takes one of: ${choicesSaid(e["choices"], h)}`, e, h);
+  else if ("takes" in e && isText(e["of"])) ruled(e["of"], takesSaid(e["takes"], h), e, h);
   else if (isText(e["table"]) && isText(e["over"])) table(e["table"], e["over"], h);
   else if (isText(e["copy"]) && isText(e["to"])) copied(e["copy"], e["to"], h);
   else if (isText(e["move"]) && isText(e["to"])) moved(e["move"], e["to"], h);
@@ -129,21 +130,51 @@ function filter(name: string, off: boolean, h: Host): void {
 
 const areaOf = ({ top, bottom, left, right }: Area): Area => ({ top, bottom, left, right });
 
-function choices(name: string, given: unknown, h: Host): void {
+/** Puts a rule for what may be typed on cells, by the words of its line, or takes it off with null. */
+function ruled(name: string, given: string | null, { hint, error }: Loose, h: Host): void {
   const { sheet, area } = h.place(name);
   if (area === null) h.refuse("place_unread", `\`of\` names the cells, as ${addressOf(sheet.name, "B2:B40")}.`);
+  for (const text of [hint, error]) if (text !== undefined && text !== null && !(isText(text) && text.trim() !== "")) h.refuse("edit_unread", "`hint` and `error` are words, or null for none.");
   const said = cellsSaid(area);
   const within = (a: Area): boolean => a.top >= area.top && a.bottom <= area.bottom && a.left >= area.left && a.right <= area.right;
   // A cell has one rule: those that stand on these cells alone go, and one that reaches past them is named.
   const standing = h.typing(sheet).filter((r) => r.at.some((a) => meets(a, area)));
   const past = standing.find((r) => !r.at.every(within));
   if (past !== undefined) h.refuse("rule_overlaps", `A rule for what may be typed stands on ${past.at.map(cellsSaid).join(" ")} already, which reaches past ${said}: name those cells in \`of\`.`);
-  const words = given === null ? null : `validation ${said}: takes one of: ${choicesSaid(given, h)}`;
   const [own, ...others] = [...standing.filter((r) => r.at.map(cellsSaid).join(" ") === said), ...standing.filter((r) => r.at.map(cellsSaid).join(" ") !== said)];
-  for (const r of words === null && own !== undefined ? [own, ...others] : others) h.remove(r.line);
-  if (words === null) return;
-  if (own === undefined) h.rule(sheet, words);
-  else if (own.text !== words) h.line(own.line, words);
+  // The words beside the cells stay where the edit gives no other ones.
+  const had = own === undefined ? null : apart(own.text.slice(own.text.indexOf(": ") + 2));
+  const words = (now: unknown, was: string | null | undefined): string | null => (now === undefined ? (was ?? null) : isText(now) ? now.replace(/\r\n?/gu, "\n") : null);
+  const asked = given === null ? null : apart(given);
+  const text = asked === null ? null : `validation ${said}: ${asked.takes}${messagesSaid({ hint: words(hint, asked.hint ?? had?.hint), error: words(error, asked.error ?? had?.error) })}`;
+  for (const r of text === null && own !== undefined ? [own, ...others] : others) h.remove(r.line);
+  if (text === null) return;
+  if (own === undefined) h.rule(sheet, text);
+  else if (own.text !== text) h.line(own.line, text);
+}
+
+const KINDS = { whole: "a whole number", number: "a number", date: "a date", time: "a time", length: "a text whose length is" } as const;
+
+/** What cells take, as the line of a rule has it. */
+function takesSaid(given: unknown, h: Host): string | null {
+  if (given === null) return null;
+  if (isText(given) && given.trim() !== "") return /^takes\b/iu.test(given.trim()) ? given.trim() : `takes ${given.trim()}`;
+  const refuse = (): never => h.refuse("edit_unread", '`takes` is one of { whole: { from: 1, to: 9 } }, { number }, { date: { from: "2027-01-01" } }, { time: { to: "17:30" } }, { length: { to: 20 } } and { formula: "=COUNTIF(B:B,B2)=1" }, the words that `read` has for a rule, or null for none.');
+  const [[kind, of] = ["", undefined], more] = typeof given === "object" && given !== null ? Object.entries(given) : [];
+  if (more !== undefined) refuse();
+  if (kind === "formula") return isText(of) && of.trim() !== "" ? `takes what =${of.trim().replace(/^=/u, "")} allows` : refuse();
+  if (!(kind in KINDS) || typeof of !== "object" || of === null) return refuse();
+  const { from, to, not = false } = of as Loose;
+  const bound = (x: unknown): string | null => {
+    if (x === undefined) return null;
+    if (isText(x) && (x.startsWith("=") || kind === "date" || kind === "time")) return x.trim();
+    return typeof x === "number" && Number.isFinite(x) && kind !== "date" && kind !== "time" ? String(x) : refuse();
+  };
+  const [a, b] = [bound(from), bound(to)];
+  const what = KINDS[kind as keyof typeof KINDS];
+  if (a !== null && b !== null) return `takes ${what} ${a === b ? (not === true ? "not equal to" : "equal to") : `${not === true ? "not between" : "between"}`} ${a === b ? a : `${a} and ${b}`}`;
+  if (a === null && b === null) return refuse();
+  return a !== null ? `takes ${what} ${not === true ? "less than" : "at least"} ${a}` : `takes ${what} ${not === true ? "greater than" : "at most"} ${b ?? ""}`;
 }
 
 /** The choices as the line of a rule has them. */

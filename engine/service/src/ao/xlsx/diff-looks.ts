@@ -223,11 +223,13 @@ export function looksEdits(
   const reads = linesOf(text, { edits, problems, notes }, rules, many);
   const names = new Set(model.names.map((n) => n.name.toLowerCase()));
   const now = [...rules, ...rulesOf(base.many, many, problems)].toSorted((a, b) => a.line - b.line);
-  ruleEdits(base.rules, now, names, edits, problems);
-  for (const r of reads) {
-    const key = `${r.sheet}!${r.range}`;
+  ruleEdits(base.rules, now, names, edits, problems, model.date1904);
+  for (const typed of reads) {
+    const key = `${typed.sheet}!${typed.range}`;
     seen.add(key);
     const was = base.lines.get(key)?.words ?? [];
+    // A number format may end in a space, which a line that is read does not keep: `number 0.00_ ` is as it was.
+    const r = { ...typed, words: typed.words.map((w) => was.find((x) => x.trim() === w) ?? w) };
     if (r.range === "widths") {
       widthEdits(r, was, model, edits, problems);
       continue;

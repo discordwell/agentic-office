@@ -11,6 +11,7 @@ import type { Problem, SheetEdit } from "./edits.ts";
 import { listChoices, validationWords } from "./facts.ts";
 import { listChange, newListOf, type ListOf } from "./lists.ts";
 import { asksApart, newColour, rewordedColour } from "./colour-rules.ts";
+import { apart, messagesAsked, messagesProblem, takesOf } from "./takes-words.ts";
 
 export type RuleKind = "conditional" | "validation";
 
@@ -108,11 +109,14 @@ const keyOf = (r: Pick<RuleLine, "sheet" | "kind" | "words">): string =>
 export const sameAreas = (a: readonly Area[], b: readonly Area[]): boolean =>
   a.map(a1).join(" ") === b.map(a1).join(" ");
 
+/** What a line asks of a validation beside its cells: a list's choices, another thing to take, or words beside the cells. */
+type Asks = Pick<Extract<SheetEdit, { kind: "rule" }>["rule"], "list" | "takes" | "says">;
+
 function moveEdit(
   base: RuleLine,
   to: readonly Area[],
   lines: readonly number[],
-  list?: { readonly formula: string; readonly line: RuleLine },
+  asks?: Asks & { readonly line: RuleLine },
 ): SheetEdit {
   return {
     kind: "rule",
@@ -122,15 +126,17 @@ function moveEdit(
       from: base.areas,
       ...(base.nth === undefined ? {} : { nth: base.nth }),
       to,
-      ...(list === undefined ? {} : { list: list.formula }),
+      ...(asks?.list === undefined ? {} : { list: asks.list }),
+      ...(asks?.takes === undefined ? {} : { takes: asks.takes }),
+      ...(asks?.says === undefined ? {} : { says: asks.says }),
     },
     from: {
       file: PATH,
       lines: lines.length === 0 ? [base.line] : lines,
       before: ruleText(base),
       after:
-        list !== undefined
-          ? ruleText(list.line)
+        asks !== undefined
+          ? ruleText(asks.line)
           : to.length === 0
             ? ""
             : ruleText({ ...base, areas: to }),
@@ -141,22 +147,34 @@ function moveEdit(
 const heldWhy = (areas: readonly Area[], text: string): string =>
   `${areas.map(a1).join(" ")} has a validation already, \`${text}\`, and a cell takes one: change that rule's line, or name cells no rule covers`;
 
+const NONE = { hint: null, error: null };
+/** What no list says that its cells take, and how a line says it. */
+const LIMITS = "`takes a whole number between 1 and 9`, `takes a number at least 0.5`, `takes a date between 2027-01-01 and 2027-12-31`, `takes a time at most 17:30`, `takes a text whose length is at most 20` or `takes what =COUNTIF(B:B,B2)=1 allows`";
+
 /**
- * A line on cells no rule of its kind has: a new drop-down list where it gives a list's choices, else a problem that
+ * A line on cells no rule of its kind has: a new validation where its words say what the cells take, else a problem that
  * says what to write.
  */
-function newRule(r: RuleLine, base: readonly RuleLine[], edits: SheetEdit[]): string | null {
+function newRule(r: RuleLine, base: readonly RuleLine[], edits: SheetEdit[], date1904: boolean): string | null {
   const list = `\`validation ${r.areas.map(a1).join(" ")}: takes one of: Yes, No\``;
-  const one = `among validations, no line makes a new rule but a drop-down list, ${list}, or \`takes one of: (from D2:D9)\` for choices in cells`;
   const held = base.find((b) => b.sheet === r.sheet && b.kind === r.kind && areasMeet(b.areas, r.areas));
-  const change = newListOf(r.words);
-  if (change?.kind !== "write" && held !== undefined) return heldWhy(held.areas, ruleText(held));
-  if (change === null) return `no validation rule of ${r.sheet} reads "${r.words}": ${one}`;
-  if (change.kind !== "write") return change.kind === "refused" ? change.why : null;
+  const own = apart(r.words);
+  const says = messagesAsked(NONE, own);
+  const change = newListOf(own.takes);
+  const takes = change === null ? takesOf(own.takes, date1904) : null;
+  const isNew = change?.kind === "write" || (takes !== null && !("why" in takes));
+  if (!isNew && held !== undefined) return heldWhy(held.areas, ruleText(held));
+  if (change === null && takes === null) return `no validation rule of ${r.sheet} reads "${r.words}": a new one is a drop-down list, ${list}, or \`takes one of: (from D2:D9)\` for choices in cells, or a limit, ${LIMITS}`;
+  if (change?.kind === "refused") return change.why;
+  if (takes !== null && "why" in takes) return takes.why;
+  const long = messagesProblem(says);
+  if (long !== null) return long;
+  const asks: Asks = { ...(change?.kind === "write" ? { list: change.formula } : {}), ...(takes === null ? {} : { takes }), ...(says === undefined ? {} : { says }) };
+  if (asks.list === undefined && asks.takes === undefined) return null;
   edits.push({
     kind: "rule",
     sheet: r.sheet,
-    rule: { kind: "validation", from: [], to: r.areas, list: change.formula },
+    rule: { kind: "validation", from: [], to: r.areas, ...asks },
     from: { file: PATH, lines: [r.line], before: "", after: ruleText(r) },
   });
   return null;
@@ -217,20 +235,27 @@ function oneEach(base: readonly RuleLine[], all: readonly RuleLine[], edits: She
   }
 }
 
-/** A stray line read as rule `b` with its words changed: a list's new choices, else a problem that says what to do. */
-function rewordedEdit(r: RuleLine, b: RuleLine, edits: SheetEdit[]): string | null {
-  const change = b.list === undefined ? null : listChange(b.list, r.words);
-  if (change?.kind === "write")
-    edits.push(moveEdit(b, r.areas, [r.line], { formula: change.formula, line: r }));
-  else if (change?.kind === "same" && !sameAreas(r.areas, b.areas))
-    edits.push(moveEdit(b, r.areas, [r.line]));
-  if (change !== null && change.kind !== "refused") return null;
-  const back = `write the line back as \`${ruleText(b)}\`, with other ranges if you want`;
-  return change?.kind === "refused"
-    ? change.why
-    : b.list === undefined
-      ? `a save moves, grows and removes a rule, and no line changes what it does: ${back}`
-      : `a save moves, grows and removes a rule and changes a list's choices after \`takes one of:\` or in its \`(from …)\`, and no line changes what else it does: ${back}`;
+/** A stray line read as rule `b` with its words changed: what its cells take, or the words beside them, else a problem that says what to do. */
+function rewordedEdit(r: RuleLine, b: RuleLine, edits: SheetEdit[], date1904: boolean): string | null {
+  const [was, own] = [apart(b.words), apart(r.words)];
+  const says = messagesAsked(was, own);
+  const long = messagesProblem(says);
+  if (long !== null) return long;
+  const put = (asks: Asks): null => {
+    const all = { ...asks, ...(says === undefined ? {} : { says }) };
+    if (Object.keys(all).length > 0) edits.push(moveEdit(b, r.areas, [r.line], { ...all, line: r }));
+    else if (!sameAreas(r.areas, b.areas)) edits.push(moveEdit(b, r.areas, [r.line]));
+    return null;
+  };
+  if (own.takes === was.takes) return put({});
+  const change = b.list === undefined ? null : listChange(b.list, own.takes);
+  if (change !== null) return change.kind === "refused" ? change.why : put(change.kind === "write" ? { list: change.formula } : {});
+  const list = b.list === undefined ? newListOf(own.takes) : null;
+  if (list?.kind === "refused") return list.why;
+  if (list?.kind === "write") return put({ takes: { type: "list", operator: null, formula1: list.formula, formula2: null } });
+  const takes = takesOf(own.takes, date1904);
+  if (takes !== null) return "why" in takes ? takes.why : put({ takes });
+  return `its words are none a validation has: write a drop-down list, \`takes one of: Yes, No\`, or a limit, ${LIMITS}, or the line back as \`${ruleText(b)}\``;
 }
 
 /**
@@ -333,12 +358,13 @@ export function ruleEdits(
   names: ReadonlySet<string>,
   edits: SheetEdit[],
   problems: Problem[],
+  date1904: boolean,
 ): void {
   const groups = byKey(base);
-  const apart = new Set(all.filter((l) => apartOf(l, groups.get(keyOf(l)) ?? [], all)));
-  const now = all.filter((l) => !apart.has(l));
+  const others = new Set(all.filter((l) => apartOf(l, groups.get(keyOf(l)) ?? [], all)));
+  const now = all.filter((l) => !others.has(l));
   const byWords = byKey(now);
-  const strays = all.filter((r) => apart.has(r) || !groups.has(keyOf(r)));
+  const strays = all.filter((r) => others.has(r) || !groups.has(keyOf(r)));
   const reworded = new Map<RuleLine, RuleLine>();
   for (const [key, rules] of groups) {
     const lines = byWords.get(key) ?? [];
@@ -349,7 +375,7 @@ export function ruleEdits(
     else twinEdits(rest, lines, edits);
   }
   const ruleOf = (l: RuleLine): RuleLine | undefined =>
-    apart.has(l)
+    others.has(l)
       ? undefined
       : (reworded.get(l) ??
         groups.get(keyOf(l))?.find((b) => sameAreas(b.areas, l.areas)) ??
@@ -361,8 +387,8 @@ export function ruleEdits(
       r.kind === "conditional"
         ? colourEdit(b === undefined ? newColour(r, colour) : rewordedColour(r, b, colour), edits)
         : b === undefined
-          ? newRule(r, base, edits)
-          : rewordedEdit(r, b, edits);
+          ? newRule(r, base, edits, date1904)
+          : rewordedEdit(r, b, edits, date1904);
     if (why !== null) problems.push({ file: PATH, line: r.line, text: ruleText(r), why });
   }
   oneEach(base, all, edits, problems);

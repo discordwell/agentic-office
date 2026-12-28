@@ -18,7 +18,7 @@ import { misfitsFound } from "./deck-fits.ts";
 import type { Checked, Found } from "./types.ts";
 
 /** What the formulas of a workbook may take, where the caller does not say. */
-const LIMIT_MS = 20_000;
+export const LIMIT_MS = 20_000;
 
 /** The rules over the two files, and what they did not come to. */
 type Since = (pair: Pair, limitMs: number, notes: Note[]) => Promise<readonly FoundAmong[] | null>;
