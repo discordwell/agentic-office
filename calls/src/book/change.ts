@@ -11,6 +11,7 @@ import type { ChangeOptions, Edit, Note, Refusal, Refused, Reason } from "../typ
 import { macroNotes, signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
 import { withBooks } from "./links.ts";
+import { withNames } from "./names.ts";
 import { addressOf, cellSaid } from "./address.ts";
 import { Cells, changesOf } from "./changes.ts";
 import { bookReady, type Book } from "./open.ts";
@@ -43,14 +44,22 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
   const end = performance.now() + limitMs;
   const writing: Writing = { author, now, reader, onlyAsked, limitMs, left: () => Math.max(0, Math.floor(end - performance.now())) };
   const was = inMemory(opened.file, opened.book);
-  const at = options.books === undefined ? was : await withBooks(was, options.books, edits, reader, writing.left());
-  if ("code" in at) return { ok: false, refused: [at] };
-  const given: Given = { was, at, writing };
-  if (edits.length === 0) return anew(file, opened.book, given, [options.now, options.country, options.timeZone].some((x) => x !== undefined) ? "all" : "missing");
+  const linked = options.books === undefined ? was : await withBooks(was, options.books, edits, reader, writing.left());
+  if ("code" in linked) return { ok: false, refused: [linked] };
   const refused: Refusal[] = [];
+  let named = await withNames(linked, [...(edits as readonly BookEdit[]).entries()], reader, writing.left());
+  if ("refused" in named) {
+    const not = named.refused;
+    if (allOrNothing) return { ok: false, refused: not };
+    refused.push(...not);
+    named = await withNames(linked, [...(edits as readonly BookEdit[]).entries()].filter(([k]) => !not.some((r) => r.edit === k)), reader, writing.left());
+    if ("refused" in named) return { ok: false, refused: [...refused, ...named.refused] };
+  }
+  const given: Given = { was, at: named.at, writing, named: named.of };
+  if (edits.length === 0) return anew(file, opened.book, given, [options.now, options.country, options.timeZone].some((x) => x !== undefined) ? "all" : "missing");
   // The edits that can be made are made without the others, from the file as it was given: no edit is half done.
-  let left: Numbered = [...(edits as readonly BookEdit[]).entries()];
-  while (left.length > 0) {
+  let { left } = named;
+  while (left.length + named.of.size > 0) {
     const outcome = await tried(given, left);
     if (outcome.ok) {
       const { file: bytes, changes, moved, notes } = outcome.made;
@@ -93,6 +102,8 @@ interface Given {
   readonly was: InMemory;
   readonly at: InMemory;
   readonly writing: Writing;
+  /** The edits that gave names, by the names in small letters. */
+  readonly named: ReadonlyMap<string, number>;
 }
 
 /** The edits written in a save of their own; or why nothing of them stands, with none named where a check of the file failed. */
@@ -127,13 +138,19 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   if (refused.length > 0) return { ok: false, refused };
   if (saved.end.file === was.file) return { ok: true, made: { file: null, changes: [], moved: [], notes: [...plan.notes, ...idle(edits, new Set())] } };
   const written = saved.sent.applied.flatMap((a) => a.edits);
-  const { changes, moved } = changesOf({
+  const all = changesOf({
     before: was,
     after: saved.end,
     written,
     editOf: (e) => plan.editOf(e.from),
     habits: writing.reader.habits,
     empty: emptyIn(saved, writing.limitMs),
+  });
+  const { moved } = all;
+  const changes = all.changes.map((c) => {
+    const edit = c.part === "names" ? given.named.get(/^names:([^\s(]+)/u.exec(c.line)?.[1]?.toLowerCase() ?? "") : undefined;
+    const { followed: _, ...own } = c;
+    return edit === undefined || c.edit !== undefined ? c : { ...own, edit };
   });
   const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...looksLost(now, changes), ...readsPast(saved, writing), ...valuesMissing(saved.end.book.model, changes)];
   // What was written on a sheet the call adds is told with the sheet.

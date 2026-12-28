@@ -90,6 +90,7 @@ export function changesOf(x: Compared): { readonly changes: BookChange[]; readon
     ...sheetsChanged(x, pairs, was, now),
     ...pairs.flatMap((p) => cellsChanged(x, p, pairs, was, now)),
     ...pairs.flatMap((p) => looksChanged(x, p)),
+    ...pairs.flatMap(filterChanged),
     ...linesChanged(x, pairs),
   ];
   const asked = askedIn(x, pairs);
@@ -284,6 +285,16 @@ function inRows<C extends Made & { readonly row: number; readonly col: number }>
 }
 
 /** Cells that look another way, in rectangles that changed alike, and the sizes of rows and columns. */
+/** The filter buttons of a sheet over other cells than before, but for those that only stand elsewhere. */
+function filterChanged({ was: s, now: t, moves }: Pair): Made[] {
+  const said = (a: Area | null): string | null => (a === null ? null : cellsSaid(a));
+  const [had, has] = [said(s.autoFilter), said(t.autoFilter)];
+  if ((s.autoFilter === null ? null : said(moves.area(s.autoFilter))) === has) return [];
+  const [oldLine, line] = [had, has].map((cells, k) => (cells === null ? null : `looks:${addressOf(k === 0 ? s.name : t.name, cells)}`));
+  const words = (cells: string | null): string | null => (cells === null ? null : `${cells}: filter`);
+  return [{ ...none, kind: had === null ? "added" : has === null ? "removed" : "text", part: "looks", sheet: t.name, line: line ?? oldLine ?? "", oldLine: oldLine ?? null, was: words(had), now: words(has), cells: has ?? had, oldCells: had }];
+}
+
 function looksChanged({ before, after }: Compared, { was: s, now: t, moves }: Pair): Made[] {
   const [a, b] = [before.book.model.styles, after.book.model.styles];
   const base = { kind: "format" as const, part: "looks" as const, sheet: t.name, ...none };
@@ -496,6 +507,7 @@ function askedIn(x: Compared, pairs: readonly Pair[]): (c: Made) => number | und
         break;
       }
       case "look":
+        if (e.target.table !== undefined) places.push({ part: "names", sheet: null, area: null, gone: false, edit });
         places.push({ part: "looks", sheet, area: e.late === true ? parsed(e.target.range) : area(e.target.range), gone: false, edit });
         break;
       case "lines":
@@ -504,6 +516,7 @@ function askedIn(x: Compared, pairs: readonly Pair[]): (c: Made) => number | und
       case "rule":
         for (const a of [...e.rule.to, ...(e.rule.to.length === 0 ? e.rule.from : [])]) {
           const on = e.late === true ? a : (moves?.area(a) ?? a);
+          if (e.rule.kind === "filter") places.push({ part: "looks", sheet, area: null, gone: false, edit });
           const cells = e.rule.to.map((x) => cellsSaid(e.late === true ? x : (moves?.area(x) ?? x))).join(" ");
           places.push({ part: e.rule.kind === "merge" ? "looks" : "rules", sheet, area: on, cells, gone: false, edit });
         }

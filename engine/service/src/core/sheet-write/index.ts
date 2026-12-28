@@ -17,6 +17,7 @@ export {
   type TextSlot,
 } from "./cell-xml.ts";
 export { chainDrop, type ChainDrop } from "./chain.ts";
+export { namesSet, type NameSet } from "./named.ts";
 export { linkEdits, type OtherBook } from "./linked-books.ts";
 export { bookMarks, marksOf, marksText } from "./marks.ts";
 export { mended, mends } from "./mend.ts";

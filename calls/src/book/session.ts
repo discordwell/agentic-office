@@ -19,7 +19,7 @@ import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
 import { DEFAULT_LIMITS, savePackage } from "@agentic-office/service/core";
 import { openSheetSession } from "@agentic-office/service/engine";
-import { bookAsOf, type AsOf, type AsOfWhat } from "@agentic-office/service/core/calc";
+import { bookAsOf, type AsOf, type AsOfWhat, type AsOfWhich } from "@agentic-office/service/core/calc";
 import { refreshCaches } from "@agentic-office/service/core/sheet-ops";
 import { linePlaces, type LinePlaces } from "@agentic-office/service/ao/xlsx";
 import type { SheetModel } from "@agentic-office/service/core/sml";
@@ -85,7 +85,7 @@ export async function linesAsOf({ book, file }: { readonly book: Book; readonly 
 }
 
 /** The file with its formulas worked out for the reader, and nothing else of it changed; `older`: as bookAsOf says; `then`: the file with what it remembers of others anew. */
-export async function workedOut(from: InMemory, reader: Reader, what: AsOfWhat, limitMs: number, then: Pick<Book, "doc" | "model"> = from.book): Promise<{ readonly at: InMemory; readonly older: AsOf["older"] }> {
+export async function workedOut(from: InMemory, reader: Reader, what: AsOfWhat | AsOfWhich, limitMs: number, then: Pick<Book, "doc" | "model"> = from.book): Promise<{ readonly at: InMemory; readonly older: AsOf["older"] }> {
   const { book, older, changed } = await bookAsOf(then, { region: reader.region, now: nowIn(from.book.model, reader) }, calculator(), limitMs, what, from.book);
   if (changed.length === 0 && book.doc === from.book.doc) return { at: from, older };
   const drawn = refreshCaches(book, changed);

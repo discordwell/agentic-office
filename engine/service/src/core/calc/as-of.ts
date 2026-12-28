@@ -30,7 +30,10 @@ export interface AsOf {
 export type AsOfWhat = "day" | "missing" | "links" | "all";
 
 const isExternal = (r: { readonly kind: string }): boolean => r.kind === "external";
-const isAsked: Record<AsOfWhat, (c: CellModel, model: WorkbookModel) => boolean> = {
+/** Which formulas are worked out, one by one. */
+export type AsOfWhich = (c: CellModel, model: WorkbookModel) => boolean;
+
+const isAsked: Record<AsOfWhat, AsOfWhich> = {
   day: (c, model) => spelled(c, model).formula?.functions.some((f) => BY_THE_DAY.has(f)) === true,
   missing: (c) => c.cached === null,
   links: (c, model) => c.cached === null || c.formula?.refs.some((r) => isExternal(r) || (r.kind === "name" && nameOf(model, r.name, r.sheet ?? c.at.sheet)?.refs.some(isExternal) === true)) === true,
@@ -45,11 +48,11 @@ const eitherOf = (one: TrustAsk, other: TrustAsk): TrustAsk => async (cells) => 
 };
 
 /** `was`: the workbook whose values are held against what is worked out here, where that has changed since. */
-export async function bookAsOf(book: Book, whose: Whose, calculator: Calculator, deadlineMs: number, what: AsOfWhat = "day", was: Book = book): Promise<AsOf> {
+export async function bookAsOf(book: Book, whose: Whose, calculator: Calculator, deadlineMs: number, what: AsOfWhat | AsOfWhich = "day", was: Book = book): Promise<AsOf> {
   const { doc, model } = book;
   const started = performance.now();
   const left = (): number => Math.max(1, deadlineMs - (performance.now() - started));
-  const seeds = formulaCells(model).filter((c) => isAsked[what](c, model)).map((c) => c.at);
+  const seeds = formulaCells(model).filter((c) => (typeof what === "function" ? what : isAsked[what])(c, model)).map((c) => c.at);
   if (seeds.length === 0) return { book, older: new Map(), changed: [] };
   const own = trustWhenAsked(was.doc, was.model, calculator, left, whose);
   const { edits, facts, recalculated } = await recalculate({

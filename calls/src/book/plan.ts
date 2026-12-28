@@ -16,6 +16,7 @@ import { listsOf, type List } from "./lists.ts";
 import type { Reader } from "./reader.ts";
 import type { InMemory } from "./session.ts";
 import type { BookEdit, BookRow } from "./types.ts";
+import { windowEdit, type Host } from "./window.ts";
 
 /** A call's edits, each with its place among those given. */
 export type Numbered = readonly (readonly [number, BookEdit])[];
@@ -164,7 +165,25 @@ class Plan {
     else if (isText(e["cells"]) && isText(e["formula"])) this.#fill(e["cells"], formulaGiven(e["formula"]));
     else if (isText(e["addSheet"])) this.#addSheet(e["addSheet"], e);
     else if (isText(e["renameSheet"]) && isText(e["to"])) this.#renameSheet(e["renameSheet"], e["to"]);
-    else throw new Unread("edit_unread", "An edit is one of { line, text }, { after, text }, { into, text }, { remove }, { cell, value }, { cell, typed }, { cell, formula }, { cell, comment }, { cells, values }, { cells, formula }, { rows, into }, { rows, after }, { removeDoubles, by }, { addSheet } and { renameSheet, to }.");
+    else if (!windowEdit(e, this.#host())) throw new Unread("edit_unread", "An edit is one of { line, text }, { after, text }, { into, text }, { remove }, { cell, value }, { cell, typed }, { cell, formula }, { cell, comment }, { cells, values }, { cells, formula }, { rows, into }, { rows, after }, { removeDoubles, by }, { sort, by }, { copy, to }, { move, to }, { hide }, { show }, { freeze }, { width, of }, { height, of }, { filter }, { choices, of }, { table, over }, { name, refers }, { addSheet }, { renameSheet, to } and { moveSheet, after }.");
+  }
+
+  /** What the edits of a window take of this plan. */
+  #host(): Host {
+    return {
+      model: this.#model,
+      place: (address) => this.#place(address),
+      list: (name) => this.#list(name),
+      headed: (list, heading) => this.#headed(list, heading),
+      rule: (sheet, text) => this.#into(sheet.name, text, "rules"),
+      set: (sheet, row, col, value, from) => this.#set(sheet, row, col, value, from),
+      push: (e) => void this.beside.push(e),
+      from: (sheet, after) => this.#fromHere(sheet, after),
+      unlocked: () => this.#unlocked(),
+      refuse(code, said) {
+        throw new Unread(code, said);
+      },
+    };
   }
 
   /** What a person typed, as a value. */
