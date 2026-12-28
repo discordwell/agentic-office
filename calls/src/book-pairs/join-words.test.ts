@@ -64,10 +64,10 @@ test("of two values for one thing one stands whole, and all three are told", asy
 });
 
 test("the words of what is taken out are in no part of the file, and a word used elsewhere stays", async () => {
-  const shared = await saved([{ addSheet: "Old" }, { cells: "Old!A1:B2", values: [["Quillfeather", "Gig 1"], ["Quillfeather", 3]] }], BASE);
+  const shared = await saved([{ addSheet: "Old" }, { cells: "Old!A1:B2", values: [["Osprey", "Gig 1"], ["Osprey", 3]] }], BASE);
   const now = await saved([{ cell: "Hires!B3", value: 28 }], shared);
   const r = await joined(shared, await saved([{ remove: "Old" }], shared), now);
-  expect([...partsOf(r.file)].filter(([, xml]) => xml.includes("Quillfeather")).map(([name]) => name)).toEqual([]);
+  expect([...partsOf(r.file)].filter(([, xml]) => xml.includes("Osprey")).map(([name]) => name)).toEqual([]);
   expect(await lines(r.file)).toContain("2 | Gig 1 | 24 | dry");
 });
 
