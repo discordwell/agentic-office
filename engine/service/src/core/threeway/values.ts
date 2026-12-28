@@ -112,12 +112,16 @@ function setsOf(tongue: string): Sets {
   return sets;
 }
 
-const days = new Map<string, ReadonlySet<string>>();
-/** The names of days and months in a language, long and short, as it writes them. */
-function daysOf(tongue: string): ReadonlySet<string> {
+interface Names {
+  readonly long: Set<string>;
+  readonly short: Set<string>;
+}
+const days = new Map<string, Names>();
+/** The names of days and months in a language, as it writes them. */
+function daysOf(tongue: string): Names {
   const had = days.get(tongue);
   if (had !== undefined) return had;
-  const out = new Set<string>();
+  const out: Names = { long: new Set(), short: new Set() };
   if (Intl.DateTimeFormat.supportedLocalesOf([tongue]).length > 0)
     for (const length of ["long", "short"] as const) {
       const forms = [{ month: length }, { day: "numeric", month: length }, { weekday: length }] as const;
@@ -125,8 +129,8 @@ function daysOf(tongue: string): ReadonlySet<string> {
         const format = new Intl.DateTimeFormat(tongue, { ...form, timeZone: "UTC" });
         for (let i = 0; i < (k === 2 ? 7 : 12); i++) {
           const said = format.formatToParts(new Date(Date.UTC(2024, k === 2 ? 0 : i, k === 2 ? i + 1 : 5))).find((p) => p.type === (k === 2 ? "weekday" : "month"))?.value ?? "";
-          // The short names of some languages are small words in others.
-          if (/^[\p{L}\p{M}]{3,}\.?$/u.test(said) && !/\p{N}/u.test(said)) out.add(said.replace(/\.$/u, ""));
+          // The shortest names of some languages are small words in others.
+          if (/^[\p{L}\p{M}][\p{L}\p{M}-]{2,}\.?$/u.test(said)) out[length].add(said.replace(/\.$/u, ""));
         }
       });
     }
@@ -139,12 +143,19 @@ export const coreOf = (word: string): string => word.replace(/^[^\p{L}\p{N}]+|[^
 /** What makes a sum or a number of figures: a digit, a sign of a currency, a percent. */
 export const FIGURE: RegExp = /[\p{N}\p{Sc}%‰]/u;
 
-/** The languages that a line can be in: the one of most of its small words, or all where that tells nothing. */
+/** Whether a word is one of these names, as they are written or with a capital. */
+const isOne = (names: ReadonlySet<string>, word: string): boolean => names.has(word) || (word !== word.toLowerCase() && names.has(word.toLowerCase()));
+
+/**
+ * The languages that a line can be in: the one of most of its small words, and any whose names of days or months stand in
+ * it, as a date can be written in another; none where that tells nothing.
+ */
 function tonguesOf(words: readonly string[]): readonly string[] {
   const lower = new Set(words.map((w) => coreOf(w).toLowerCase()));
   const hits = Object.keys(TONGUES).map((t) => [t, [...lower].filter((w) => setsOf(t).known.has(w)).length] as const);
   const most = Math.max(...hits.map(([, n]) => n));
-  return most < 2 ? [] : hits.flatMap(([t, n]) => (n === most ? [t] : []));
+  const cores = words.map(coreOf);
+  return most < 2 ? [] : hits.flatMap(([t, n]) => (n === most || cores.some((w) => isOne(daysOf(t).long, w)) ? [t] : []));
 }
 
 /** Tells which words of a line are values in words, or parts of one, and which name a span of time alone, by their places in it. */
@@ -152,10 +163,10 @@ export function valuesIn(words: readonly string[]): (at: number) => "value" | "s
   let tongues: readonly string[] | null = null;
   const named = (word: string, all: readonly string[]): boolean =>
     all.some((t) => {
-      const names = daysOf(t);
-      if (names.has(word) || names.has(word.toLowerCase())) return !(word === word.toLowerCase() && !names.has(word));
+      const { long, short } = daysOf(t);
+      if (isOne(long, word) || isOne(short, word)) return true;
       // "Mondays", and the cases of other languages.
-      return word.length > 5 && [...names].some((n) => n.length > 5 && word.length <= n.length + 4 && word.startsWith(n.slice(0, -1)));
+      return word.length > 5 && [...long].some((n) => n.length > 5 && word.length <= n.length + 4 && word.startsWith(n.slice(0, -1)));
     });
   const isNumber = (part: string, t: string): boolean => setsOf(t).numbers.has(part) || setsOf(t).together.test(part);
   return (at) => {

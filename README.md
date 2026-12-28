@@ -847,7 +847,8 @@ wrote in what the other took out stand in any case, and so does a line, or a row
 `clashes` has the texts of all three, and the words of such a comment in `comments`. What comments say is held to the same:
 an answer keeps the comment that the other side took off, and a clash with `comment` has the wordings of that comment. Every
 join is counted before it is given back. If a word would be missing, stand there twice or be in another line, and no clash
-says so, the call is refused as `words_lost` or `words_misplaced`, and `refused[0].words` has the words.
+says so, the call is refused as `words_lost` or `words_misplaced`, and `refused[0].words` has the words. A file in which a
+comment or a bookmark would have lost its place is refused as `marks_broken`.
 
 A field of a form, a content control or an older one, is one thing in this: what it holds comes whole, with the tick, the
 day or the data behind it, however near to other changes it stands, and a value from both sides is a clash. A join that

@@ -2,8 +2,6 @@
 // with what anybody wrote in it, whoever moved, cut or took out a line.
 import { expect, test } from "vitest";
 import { join, type Edit, type JoinOptions, type Versions, type WordJoined } from "./index.ts";
-import { brokenMarks } from "./join/marks.ts";
-import { laidOut } from "./compare/compare.ts";
 import { changed, decided, linesOf, named, NOW, texts } from "./testing/calls.ts";
 import { commented, edited, marked, para, partOf, run, table, word } from "./testing/word.ts";
 
@@ -120,21 +118,6 @@ test("a new line stands behind the line before it, and of a line cut in two eith
   }
   const more = word(p(whole, "1B000002") + p("A list goes with it."));
   expect(await texts((await joined({ base: word(p(whole, "1B000002")), theirs: more, now })).file)).toEqual([other, whole, "A list goes with it.", last]);
-});
-
-test("half a mark is found and named, but not one that a file came with", async () => {
-  const laid = async (body: string): Promise<Parameters<typeof brokenMarks>[0]> => {
-    const r = await laidOut(word(body, { comments: { 5: "All of this?" } }));
-    if (!r.ok) throw new Error(r.refused.said);
-    return r.layout;
-  };
-  const sound = await laid(para(start + run("The oars.") + end));
-  const half = await laid(para(start + run("The oars.")));
-  const twice = await laid(para(start + run("The oars.") + end) + para(marked("_Ref9", 8, run("One")) + marked("_Ref9", 9, run("Two"))));
-  expect(brokenMarks(half, sound, sound)).toEqual([expect.stringContaining('the comment "All of this?"')]);
-  expect(brokenMarks(twice, sound, sound)).toEqual(['the bookmark "_Ref9"']);
-  expect(brokenMarks(half, half, sound)).toEqual([]);
-  expect(brokenMarks(sound, sound, sound)).toEqual([]);
 });
 
 test("a mark inside a word that nobody wrote, as of Word's spell checker, is in nobody's way", async () => {

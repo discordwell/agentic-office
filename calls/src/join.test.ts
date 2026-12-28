@@ -587,3 +587,11 @@ test("the number of a clause that was put in or struck as a tracked change is pl
     expect([...theirs.matchAll(/<w:(?:ins|del)\b[^>]*w:author="([^"]*)"/gu)].map((m) => m[1])).toEqual(["Ann Teal", "Ann Teal", "Ann Teal", "Ann Teal"]);
   }
 });
+
+test("a day written with a hyphen is one value in a file too, where a word comes in pieces", async () => {
+  const from = "O aluguel vence na segunda-feira, oito de junho, no escritório.";
+  const v = { base: lines(from), theirs: lines(from.replace("segunda", "terça")), now: lines(from.replace("oito", "nove")) };
+  const r = await joined(v);
+  expect(await texts(r.file)).toEqual([from.replace("oito", "nove")]);
+  expect(r.clashes).toMatchObject([{ stands: "now" }]);
+});

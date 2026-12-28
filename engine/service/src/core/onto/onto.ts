@@ -305,7 +305,7 @@ export function putOnto(asked: OntoAsk): Onto {
   if (typeof marked === "string") return { ok: false, why: marked };
   // A comment that has living words left keeps its mark out of what is struck, so that it is there however that is decided.
   let made: OpenDocument | string = ask.stamp === null ? marked : referencesKept(marked, { mode: "tracked", stamp: ask.stamp, floor: idFloor(marked) }).doc;
-  for (const step of [withoutLostNotes, wholeRemarks, withAnswers, withWholeMarks, wholeBookmarks]) if (typeof made !== "string") made = step(ask.now, made);
+  for (const step of [withoutLostNotes, wholeRemarks, withAnswers, withWholeMarks(new Set(ask.remarks.changed.map((c) => c.now))), wholeBookmarks]) if (typeof made !== "string") made = step(ask.now, made);
   if (typeof made === "string") return { ok: false, why: made };
   return { ok: true, doc: tied(renumbers ? recounted(ask, made) : made), clashes, untracked: ask.stamp === null ? [] : [...untracked] };
 }

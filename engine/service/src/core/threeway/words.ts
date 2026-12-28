@@ -137,39 +137,39 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
   /** 1 where the word at that end of an edit is the one that stood there, but for the signs on it. */
   const kept = (s: Side, e: Edit, at: "first" | "last"): number => {
     const [was, is] = at === "first" ? [B[e.from], s.units[e.a]] : [B[e.to - 1], s.units[e.b - 1]];
-    return e.from < e.to && e.a < e.b && was?.kind === "word" && is?.kind === "word" && coreOf(was.key) !== "" && coreOf(was.key) === coreOf(is.key) ? 1 : 0;
+    return e.from < e.to && e.a < e.b && was?.kind === "word" && is?.kind === "word" && coreOf(was.text) !== "" && coreOf(was.text) === coreOf(is.text) ? 1 : 0;
   };
   /** Whether a comma or a full stop that nobody changed is between an edit and what begins at `to`. */
   const paused = (s: Side, e: Edit, to: number): boolean => {
-    const own = PAUSE.exec(B[e.to - 1]?.key ?? "")?.[0];
-    if (e.from < e.to && e.a < e.b && own !== undefined && PAUSE.exec(s.units[e.b - 1]?.key ?? "")?.[0] === own) return true;
-    return B.slice(e.to, to).some((u) => u.kind === "word" && PAUSE.test(u.key));
+    const own = PAUSE.exec(B[e.to - 1]?.text ?? "")?.[0];
+    if (e.from < e.to && e.a < e.b && own !== undefined && PAUSE.exec(s.units[e.b - 1]?.text ?? "")?.[0] === own) return true;
+    return B.slice(e.to, to).some((u) => u.kind === "word" && PAUSE.test(u.text));
   };
   const plainWords = (from: number, to: number): number => B.slice(from, to).filter((u, k) => u.kind === "word" && !changed.has(from + k)).length;
-  const figures = (s: Side, e: Edit): boolean => [...B.slice(e.from + kept(s, e, "first"), e.to), ...s.units.slice(e.a + kept(s, e, "first"), e.b)].some((u) => writes([u]) && FIGURE.test(u.key));
+  const figures = (s: Side, e: Edit): boolean => [...B.slice(e.from + kept(s, e, "first"), e.to), ...s.units.slice(e.a + kept(s, e, "first"), e.b)].some((u) => writes([u]) && FIGURE.test(u.text));
   let valueAt: ReturnType<typeof valuesIn> | null = null;
   /**
    * Whether both edits took out a part of a value in one sentence, one of them in words: together they would make a third.
    * A figure and a word are parts of one only where it goes on from one to the other, as in "the 14th day of May".
    */
   const oneValue = (first: Edit, second: Edit, p: number, q: number): boolean => {
-    const value = (valueAt ??= valuesIn(B.map((u) => (u.kind === "word" || u.kind === "sign" ? u.key : ""))));
+    const value = (valueAt ??= valuesIn(B.map((u) => (u.kind === "word" || u.kind === "sign" ? u.text : ""))));
     const took = (from: number, to: number): readonly [figure: boolean, words: boolean] => {
       const at = Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k).filter((i) => writes([B[i] as Unit]));
-      return [at.some((i) => FIGURE.test(B[i]?.key ?? "")), at.some((i) => value(i) === "value")];
+      return [at.some((i) => FIGURE.test(B[i]?.text ?? "")), at.some((i) => value(i) === "value")];
     };
     const [a, b] = [took(first.from, Math.min(first.to, p)), took(Math.max(second.from, q), second.to)];
     if (!((a[1] && (b[0] || b[1])) || (b[1] && a[0]))) return false;
     if (!(a[1] && b[1])) {
       let apart = 0;
       for (let i = p; i < q; i++) {
-        apart = FIGURE.test(B[i]?.key ?? "") || value(i) !== null ? 0 : apart + (writes([B[i] as Unit]) ? 1 : 0);
+        apart = FIGURE.test(B[i]?.text ?? "") || value(i) !== null ? 0 : apart + (writes([B[i] as Unit]) ? 1 : 0);
         if (apart > GOES_ON) return false;
       }
     }
     return !B.slice(first.from, second.from).some((u, k, some) => {
-      const next = (some[k + 1] ?? B[second.from])?.key ?? "";
-      return FULL_STOP.test(u.key) && !SHORTENED.test(u.key) && !/^\P{L}*\p{Ll}/u.test(next);
+      const next = (some[k + 1] ?? B[second.from])?.text ?? "";
+      return FULL_STOP.test(u.text) && !SHORTENED.test(u.text) && !/^\P{L}*\p{Ll}/u.test(next);
     });
   };
   /** The one place that a change stands in; null for one that goes over several. */
