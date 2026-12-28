@@ -3,6 +3,7 @@
 // say what changed in it and what `theirs` has otherwise.
 import { putOnto, savePackage, viewOf, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
+import type { OpenDocument } from "@agentic-office/contracts";
 import { giveWay } from "@agentic-office/contracts/turns";
 import { unknownIds } from "../change-id.ts";
 import { changesBetween, laidOut, paired, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
@@ -10,7 +11,7 @@ import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
 import { askedIn, bare, type Chosen } from "./asked.ts";
-import { lostWord } from "./counted.ts";
+import { lostValue, lostWord } from "./counted.ts";
 import { remarksOf } from "./remarks.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
@@ -63,15 +64,18 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const differs = changesBetween(T, F, pairsOf(T, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
   const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);
   const mine = pairsOf(B, N);
+  const met = made.clashes.flatMap((m) => [m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => [lineAt(B, x, "base"), lineAt(T, x, "theirs"), lineAt(N, x, "now")].flatMap((l) => l ?? [])));
   const lost = lostWord({
     did: { before: B, after: T, changes: chosen === null ? did.changes : did.changes.filter((c) => chosen.changes.some((t) => bare(t.c.id) === bare(c.id))), units: pairs.units },
     into: { before: N, after: F, changes: into.changes, units: same.units },
     whole: chosen === null,
     tracked,
-    met: made.clashes.flatMap((m) => [m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => [lineAt(B, x, "base"), lineAt(T, x, "theirs"), lineAt(N, x, "now")].flatMap((l) => l ?? []))),
+    met,
     own: () => ({ before: B, after: N, changes: changesBetween(B, N, mine).changes, units: mine.units }),
   });
   if (lost !== null) return refusal("words_lost", `The files could not be made one: "${lost}" would stand in the file another number of times than the two sides have it, and no clash says so. That is a fault of ao.`);
+  const changed = lostValue(B, T, N, F, { whole: chosen === null, met });
+  if (changed !== null) return refusal("value_lost", `The files could not be made one: the field ${changed.name === "" ? changed.id : `"${changed.name}" (${changed.id})`} would hold ${typeof changed.value === "string" ? `"${changed.value}"` : String(changed.value)}, which neither side gave it, and no clash says so. That is a fault of ao.`);
   const notes: Note[] = [
     ...did.notes,
     ...unknownIds(unknown),
@@ -130,25 +134,45 @@ function partsOf([B, T, N]: readonly [Layout, Layout, Layout], theirs: Pairs, no
         base: new Set(lines.flatMap((l) => (gone.has(l.line) ? [l.el] : []))),
         theirs: new Set([...theirs.units.keys()].flatMap((l) => (l.scope === t && !own.has(l) && came.has(l.line) ? [l.el] : []))),
       },
-      only: chosen === null ? null : onlyIn(chosen, scope, t),
+      only: chosen === null ? null : onlyIn(chosen, B, T, scope, t),
     };
     return [kin];
   });
 }
 const apart = (l: Laid): boolean => l.kind === "opaque" || l.kind === "section_mark";
 
-const onlyIn = (chosen: Chosen, scope: Laid["scope"], there: Laid["scope"] | null): Only => {
-  const elements = (some: ReadonlySet<Laid>, of: Laid["scope"] | null): Set<number> => new Set([...some].flatMap((l) => (l.scope === of ? [l.el] : [])));
-  return { base: elements(chosen.base, scope), theirs: elements(chosen.theirs, there), revisions: chosen.revisions };
+const onlyIn = (chosen: Chosen, { doc: base }: Layout, { doc: theirs }: Layout, scope: Laid["scope"], there: Laid["scope"] | null): Only => {
+  const of = (some: ReadonlySet<Laid>, doc: OpenDocument, as: Laid["scope"] | null): { readonly lines: Set<number>; readonly boxes: Set<number> } => {
+    const [lines, boxes] = [new Set<number>(), new Set<number>()];
+    for (const l of some) {
+      if (l.scope !== as) continue;
+      const box = boxAt(doc, l);
+      if (box === null) lines.add(l.el);
+      else boxes.add(box);
+    }
+    return { lines, boxes };
+  };
+  const [b, t] = [of(chosen.base, base, scope), of(chosen.theirs, theirs, there)];
+  return { base: b.lines, theirs: t.lines, revisions: chosen.revisions, boxes: { base: b.boxes, theirs: t.boxes } };
 };
+/** The element of the text box that a line shows; null for any other line. */
+function boxAt(doc: OpenDocument, l: Laid): number | null {
+  if (l.kind !== "opaque") return null;
+  const source = viewOf(doc).stories.find((s) => s.scope === l.scope)?.blocks.find((b) => b.path.join() === l.path.join())?.source;
+  return source?.k === "object" && source.piece.inner.length > 0 ? source.piece.el : null;
+}
 
 const lineAt = (l: Layout, m: PlacedMet, side: "base" | "theirs" | "now"): Laid | undefined => {
   const el = m[side];
   if (el === null) return undefined;
   const scope = m.part.scope[side];
   const own = l.lines.filter((x) => x.scope === scope && x.el >= 0 && x.el <= el);
-  // The line of a cell's paragraph is its row's: the last one that begins at or before it.
-  return own.find((x) => x.el === el && !apart(x)) ?? own.find((x) => x.el === el) ?? own.at(-1);
+  const exact = own.find((x) => x.el === el && !apart(x)) ?? own.find((x) => x.el === el);
+  if (exact !== undefined) return exact;
+  // The line of a cell's paragraph is its row's: the last one that begins at or before it; that of a text box's is the box's.
+  const last = own.at(-1);
+  const pair = viewOf(l.doc).wdoc.stories.find((s) => s.scope === scope)?.named.t.pair;
+  return own.find((x) => x.el === last?.el && ((box) => box !== null && box < el && el < (pair?.[box] ?? 0))(boxAt(l.doc, x))) ?? last;
 };
 function clashesOf(
   met: readonly PlacedMet[],

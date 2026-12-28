@@ -13,6 +13,7 @@ import { mainDocumentPart, relationshipsOf, replaceParts } from "../opc/index.ts
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 import { Blocks, type Kin, type Met, type Only, type Wishes } from "./blocks.ts";
 import { Carrying } from "./carry.ts";
+import { withData } from "./data.ts";
 import { Side } from "./side.ts";
 import { patched, elementsOf, type Kind, type Prop } from "./props.ts";
 import { withRemarks, withStruck, type Remarks } from "./remarks.ts";
@@ -257,7 +258,9 @@ export function putOnto(asked: OntoAsk): Onto {
   if (typeof doc === "string") return { ok: false, why: doc };
   const kept = withoutLostNotes(ask.now, doc);
   if (typeof kept === "string") return { ok: false, why: kept };
-  return { ok: true, doc: renumbers ? recounted(ask, kept) : kept, clashes, untracked: ask.stamp === null ? [] : [...untracked] };
+  const counted = renumbers ? recounted(ask, kept) : kept;
+  const isTied = docs.now.stories.some((s) => s.named.t.source.includes("<w:dataBinding"));
+  return { ok: true, doc: isTied ? withData(ask, counted, ask.heads === null) : counted, clashes, untracked: ask.stamp === null ? [] : [...untracked] };
 }
 
 /** A note that `base` has not, by its words: both sides can have put in the same. */

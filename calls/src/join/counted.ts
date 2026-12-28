@@ -1,5 +1,6 @@
 // The proof of a join, which needs no knowledge of how it was made: each word stands in the file as often as in `now`,
 // more or less by as much as `theirs` has it more or less than `base`; or both sides changed it alike, or a clash has it.
+// What a form's field holds is seen likewise, as many show it by no word: a tick, a choice, a date's day.
 import { wordsOf } from "@agentic-office/service/core";
 import type { Pairs } from "../compare/compare.ts";
 import type { Laid, Layout } from "../layout.ts";
@@ -14,13 +15,19 @@ export interface Between {
 }
 type Count = Map<string, number>;
 
-/** A field shows its number or its day anew, and a picture has no words. */
-const SIGN = /⟦[^⟧]*⟧/gu;
+const SIGN = /⟦([^⟦⟧]*)⟧/gu;
+/** A line without its signs, the innermost first: a field shows its number or its day anew, a picture has no words, and a control has those in it. */
+function bare(text: string): string {
+  const out = text.replace(SIGN, (_, sign: string) => ` ${/^control "(.*)"$/su.exec(sign)?.[1] ?? ""} `);
+  return out === text ? out : bare(out);
+}
 const readIn = (l: Laid, units: Pairs["units"]): string[] => {
   const u = units.get(l);
   // A table's own line reads as its rows do.
   if (u === undefined || u.kind === "table") return [];
-  return wordsOf(u.words.replace(SIGN, " ").replace(/[\u0001\u0002⇥]/gu, " ")).flatMap((w) => (w.kind === "space" ? [] : [w.key]));
+  // An object's line begins with what ao calls it, which nobody wrote.
+  const words = u.kind === "object" ? u.words.slice(u.words.indexOf("\u0002") + 1) : u.words;
+  return wordsOf(bare(words).replace(/[\u0001\u0002⇥]/gu, " ")).flatMap((w) => (w.kind === "space" ? [] : [w.key]));
 };
 
 /** By word, how many times more the newer file has it, by the lines that differ. */
@@ -52,4 +59,35 @@ export function lostWord({ did, into, whole, tracked, met, own }: { readonly did
       return !(t * m > 0 && between(f, t, t > 0 ? Math.max(0, t - m) : Math.min(0, t - m)));
     }) ?? null
   );
+}
+
+/** The fields of a file by their ids, each with its line; those of one name that the file gives to several are told apart by their number. */
+function fieldsIn({ lines }: Layout): Map<string, { readonly field: Laid["fields"][number]; readonly line: Laid }> {
+  return new Map(lines.flatMap((line) => line.fields.map((field) => [field.id, { field, line }] as const)));
+}
+/** `id` without the number of a field among those of one name. */
+const nameOf = (id: string): string => id.replace(/~\d+$/u, "");
+/**
+ * A field that does not hold what it must: what `theirs` gave it, or what it holds in `now` where `theirs` left it. One
+ * that not all four files have, or that shares its name with more in one of them than in another, is passed over.
+ */
+export function lostValue(base: Layout, theirs: Layout, now: Layout, file: Layout, { whole, met }: { readonly whole: boolean; readonly met: readonly Laid[] }): Laid["fields"][number] | null {
+  const all = [base, theirs, now, file].map(fieldsIn);
+  const [b, t, n, f] = all as [(typeof all)[number], (typeof all)[number], (typeof all)[number], (typeof all)[number]];
+  if (f.size === 0) return null;
+  const counts = all.map((some) => {
+    const out: Count = new Map();
+    for (const id of some.keys()) out.set(nameOf(id), (out.get(nameOf(id)) ?? 0) + 1);
+    return out;
+  });
+  const clash = new Set(met);
+  for (const [id, { field }] of f) {
+    const [x, y, z] = [b.get(id), t.get(id), n.get(id)];
+    if (x === undefined || y === undefined || z === undefined || new Set(counts.map((c) => c.get(nameOf(id)))).size > 1) continue;
+    const [was, theirsIs, own, is] = [x, y, z, { field }].map((o) => o.field.value);
+    if (is === own && (!whole || theirsIs === was)) continue;
+    if (is === theirsIs && theirsIs !== was) continue;
+    if (![x, y, z].some((o) => clash.has(o.line))) return field;
+  }
+  return null;
 }

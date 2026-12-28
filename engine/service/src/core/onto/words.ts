@@ -5,6 +5,7 @@
 import { atomsOf, isResult, type Atom, type Wrap } from "../bring/atoms.ts";
 import { diffOf as diffBy, editsOf, stretchesOf, UNSPACED, type Diff, type Edit, type Span, type Stretch, type Word } from "../threeway/index.ts";
 import type { Named } from "../wml/index.ts";
+import { olderAt, type Filled, type wholeAt } from "./controls.ts";
 
 type Mark = Extract<Atom, { k: "mark" }>;
 export interface Token {
@@ -13,6 +14,8 @@ export interface Token {
   readonly atoms: readonly Atom[];
   /** The marks before it, a bookmark's or a comment's, which read as nothing. */
   readonly marks: readonly Atom[];
+  /** A field of a form, which is one word whatever it holds. */
+  readonly field?: Filled;
 }
 export type { Diff } from "../threeway/index.ts";
 export interface Row {
@@ -28,18 +31,24 @@ const isMark = (a: Atom): a is Mark => a.k === "mark" || (a.k === "item" && a.ke
 /** The end of a paragraph among the tokens of several. */
 export const ENDS = "\u2029";
 /** The paragraphs of a group as one row, each end but the last a token of its own. */
-export function rowsOf(some: readonly { readonly atoms: readonly Atom[]; readonly end: Extract<Atom, { k: "split" }> }[], keyOf: (a: Extract<Atom, { k: "item" }>) => string): Row {
-  const rows = some.map(({ atoms }) => rowOf(atoms, keyOf));
+export function rowsOf(some: readonly { readonly atoms: readonly Atom[]; readonly end: Extract<Atom, { k: "split" }> }[], keyOf: Key, whole: Whole = () => null, older: ReadonlySet<string> = NONE): Row {
+  const rows = some.map(({ atoms }) => rowOf(atoms, keyOf, whole, older));
   const tokens = rows.flatMap((r, k) => (k === rows.length - 1 ? r.tokens : [...r.tokens, { key: ENDS, atoms: [some[k]?.end as Atom], marks: r.tail }]));
   return { tokens, tail: rows.at(-1)?.tail ?? [] };
 }
 
-/** A paragraph's atoms as tokens. `keyOf`: what an object or a note's mark is, so that another one reads otherwise. */
-export function rowOf(atoms: readonly Atom[], keyOf: (a: Extract<Atom, { k: "item" }>) => string): Row {
+const NONE: ReadonlySet<string> = new Set();
+type Whole = (a: Atom) => ReturnType<typeof wholeAt>;
+type Key = (a: Extract<Atom, { k: "item" }>) => string | { readonly key: string; readonly field: Filled };
+/**
+ * A paragraph's atoms as tokens. `keyOf`: what an object or a note's mark is, so that another one reads otherwise;
+ * `whole`: the control that begins at an atom, where it is one word; `older`: the names by which an older field is known.
+ */
+export function rowOf(atoms: readonly Atom[], keyOf: Key, whole: Whole = () => null, older: ReadonlySet<string> = NONE): Row {
   const tokens: Token[] = [];
   let marks: Atom[] = [];
-  const add = (key: string, some: readonly Atom[]): void => {
-    tokens.push({ key, atoms: some, marks });
+  const add = (key: string, some: readonly Atom[], field: Filled | null = null): void => {
+    tokens.push({ key, atoms: some, marks, ...(field === null ? {} : { field }) });
     marks = [];
   };
   for (let i = 0; i < atoms.length; ) {
@@ -49,15 +58,27 @@ export function rowOf(atoms: readonly Atom[], keyOf: (a: Extract<Atom, { k: "ite
       i++;
       continue;
     }
+    const control = whole(a);
+    if (control !== null) {
+      let to = i + 1;
+      while (to < atoms.length && control.holds(atoms[to] as Atom)) to++;
+      while (isMark(atoms[to - 1] as Atom)) to--;
+      add(`⟦control ${control.name}⟧`, atoms.slice(i, to), control.field);
+      i = to;
+      continue;
+    }
     const end = fieldEnd(atoms, i);
     if (end > i) {
       const some = atoms.slice(i, end);
-      add(fieldKey(some), some);
+      const form = olderAt(some, older);
+      add(form?.key ?? fieldKey(some), some, form?.field ?? null);
       i = end;
       continue;
     }
     if (a.k !== "char") {
-      add(a.k === "item" ? keyOf(a) : "¶", [a]);
+      const key = a.k === "item" ? keyOf(a) : "¶";
+      if (typeof key === "string") add(key, [a]);
+      else add(key.key, [a], key.field);
       i++;
       continue;
     }
@@ -113,7 +134,7 @@ export const diffOf = (x: readonly Token[], y: readonly Token[]): Diff => diffBy
 const SHOWS = /^⟦field [^:]*: *[^\s⟧]/u;
 const kindOf = ({ key }: Token): Word["kind"] => (key === ENDS || /^[^\S\u00a0\u202f\u2007]+$/u.test(key) ? "space" : key.startsWith("⟦") && !SHOWS.test(key) ? "object" : UNSPACED.test(key) && key.length === 1 ? "sign" : "word");
 
-const isStruck = (t: Token): boolean => t.atoms.length > 0 && t.atoms.every((a) => revsOf(a).some((w) => w.rev?.kind === "del" || w.rev?.kind === "moveFrom"));
+const isStruck = (t: Token): boolean => t.atoms.length > 0 && t.atoms.every((a) => revsRound(t, a).some((w) => w.rev?.kind === "del" || w.rev?.kind === "moveFrom"));
 
 /**
  * A row's words, each of the tokens that stand between two spaces, and by word the token it begins with, and the row's
@@ -150,7 +171,7 @@ export interface Three {
 export function threeOf(base: readonly Token[], theirs: readonly Token[], now: readonly Token[]): Three {
   const [B, T, N] = [wordsIn(base), wordsIn(theirs), wordsIn(now)];
   const by = ({ starts }: typeof B, [from, to]: Span): Span => [starts[from] ?? 0, starts[to] ?? 0];
-  const state = (t: Token | undefined): string => (t?.atoms[0] === undefined ? "" : revsKey(t.atoms[0]));
+  const state = (t: Token | undefined): string => (t === undefined ? "" : stateOf(t));
   /** Words that came or went with a space lie to either side of it: it is the one that tracked changes hold as they do the words. */
   const settled = (s: Stretch): Stretch => {
     const [[b, d], [t, u], [n, m]] = [s.base, s.theirs, s.now];
@@ -301,7 +322,15 @@ export function planOf(
 /** The elements an atom stands in, but revisions; and the revisions. */
 export const boxesOf = (a: Atom): readonly Wrap[] => a.chain.filter((w) => w.rev === null);
 export const revsOf = (a: Atom): readonly Wrap[] => a.chain.filter((w) => w.rev !== null);
-export const revsKey = (a: Atom): string => revsOf(a).map((w) => [w.rev?.kind, w.rev?.author, w.rev?.date].join("\u0001")).join("\u0002");
+const keyOfRevs = (some: readonly Wrap[]): string => some.map((w) => [w.rev?.kind, w.rev?.author, w.rev?.date].join("\u0001")).join("\u0002");
+export const revsKey = (a: Atom): string => keyOfRevs(revsOf(a));
+/** The revisions that an atom of a token stands in with all of it: those inside a control are of what that holds. */
+export const revsRound = ({ field }: Token, a: Atom): readonly Wrap[] => {
+  const at = field?.wrap == null ? -1 : a.chain.findIndex((w) => w.key === field.wrap?.key);
+  return (at < 0 ? a.chain : a.chain.slice(0, at)).filter((w) => w.rev !== null);
+};
+/** The revisions that a token stands in, as one text. */
+export const stateOf = (t: Token): string => (t.atoms[0] === undefined ? "" : keyOfRevs(revsRound(t, t.atoms[0])));
 
 /** The tokens of every paragraph in an element, one after the other, deleted words too. */
 export function tokensIn(n: Named, el: number): Token[] {

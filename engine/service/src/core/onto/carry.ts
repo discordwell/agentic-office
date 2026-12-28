@@ -357,10 +357,13 @@ export class Carrying {
       at(mine.part).push({ from: end, to: end, text: xml });
     }
     for (const part of this.#roots.keys()) at(part).push(...this.rootSplices(part));
+    const texts = new Map<PartName, string>();
     for (const [part, some] of splices) {
       const n = some.length === 0 ? null : namedPart(this.#now, part);
-      if (n !== null) this.#fill.put({ part, text: spliceXml(n.t.source, joined(some)) }, null);
+      if (n !== null) texts.set(part, spliceXml(n.t.source, joined(some)));
     }
+    this.#namedControls(texts);
+    for (const [part, text] of texts) this.#fill.put({ part, text }, null);
     this.#newLists();
     const filled = this.#fill.finish();
     if (!filled.ok) return filled.refusal.detail;
@@ -372,6 +375,16 @@ export class Carrying {
     if (lists === null) return done.doc;
     const last = replaceParts(done.doc, [lists]);
     return last.ok ? last.doc : last.refusal.detail;
+  }
+
+  /** A control that came has the id it had, by which a program finds its field, where none of the file has it any more. */
+  #namedControls(texts: Map<PartName, string>): void {
+    const came = [...this.#ids].flatMap(([key, now]) => (key.startsWith("control|") ? [[key.slice("control|".length), now] as const] : []));
+    if (came.length === 0) return;
+    const all = this.#sheets.now.stories.map((s) => texts.get(s.part) ?? s.named.t.source);
+    const has = new Set(all.flatMap((text) => [...text.matchAll(CONTROL_ID)].map((m) => m[2])));
+    const back = new Map(came.flatMap(([id, now]) => (has.has(id) ? [] : [[now, id] as const])));
+    if (back.size > 0) for (const [part, text] of texts) texts.set(part, text.replace(CONTROL_ID, (whole, open: string, id: string) => (back.has(id) ? `${open}"${back.get(id) ?? id}"` : whole)));
   }
 
   /** A part that `now` lacks, by its kind, which is the end of its name and of its types. */
@@ -445,6 +458,8 @@ export class Carrying {
     return { part, text: spliceXml(t.source, joined([...root.splices().filter((s) => s.text !== "" || s.from !== s.to), { from: before, to: before, text: bound(defs) }, { from: after, to: after, text: bound(nums) }])) };
   }
 }
+
+const CONTROL_ID = /(<w:id\s+w:val=)"([^"]*)"/gu;
 
 /** Splices in order, those at one place in the order they were asked for made one. */
 function joined(splices: readonly XmlSplice[]): XmlSplice[] {

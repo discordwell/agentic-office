@@ -342,7 +342,7 @@ test("the words of a text box come over beside what now wrote round it", async (
   const box = (words: string, before: string): Uint8Array =>
     word(para(`${run(before)}<w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>${para(run(words))}</w:txbxContent></v:textbox></v:shape></w:pict></w:r>`));
   const r = await joined({ base: box("Mind the beam.", "Sign: "), theirs: box("Mind the low beam.", "Sign: "), now: box("Mind the beam.", "New sign: ") });
-  expect(partOf(r.file)).toMatch(/New sign: .*Mind the low beam\./su);
+  expect(await texts(r.file)).toEqual(["New sign: ", '⟦text box: "Mind the low beam."⟧']);
   expect(r.clashes).toEqual([]);
 });
 

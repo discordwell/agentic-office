@@ -7,10 +7,11 @@ import { heaviest, pairLines, type Item } from "../compare/pair-lines.ts";
 import { keyOf, turnsOf, type Turn } from "../compare/look.ts";
 import { canonical } from "../compare/format.ts";
 import { relationshipsOf } from "../opc/index.ts";
-import { attr, child, children, sectionProps } from "../wml/index.ts";
+import { attr, child, children, otherForm, sectionProps } from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Carrying } from "./carry.ts";
 import { emptied, fitting, type Column } from "./columns.ts";
+import { heldIn, openedAs, sameControls } from "./controls.ts";
 import { DECIDED, mergedParagraph, paragraphLike } from "./paragraph.ts";
 import { decidedIn, elementsOf, insert, patched, propsIn, withProp, type Kind, type Prop } from "./props.ts";
 import type { Side } from "./side.ts";
@@ -33,6 +34,8 @@ export interface Only {
   readonly base: ReadonlySet<number>;
   readonly theirs: ReadonlySet<number>;
   readonly revisions: ReadonlySet<string>;
+  /** The text boxes, each of which has a line of its own beside its paragraph's, by an element in it. */
+  readonly boxes: { readonly base: ReadonlySet<number>; readonly theirs: ReadonlySet<number> };
 }
 export interface Met {
   readonly base: number | null;
@@ -141,7 +144,7 @@ export class Blocks {
       .replace(/<[^>]*>/gu, "");
   }
   #same(x: Side, a: number, y: Side, b: number): boolean {
-    return (this.#ask.anew || x.leads(a) === y.leads(b)) && (quiet(x.source(a)) === quiet(y.source(b)) || this.#words(x, a) === this.#words(y, b));
+    return (this.#ask.anew || x.leads(a) === y.leads(b)) && (quiet(x.source(a)) === quiet(y.source(b)) || (this.#words(x, a) === this.#words(y, b) && heldIn(x.source(a)) === heldIn(y.source(b))));
   }
 
   /** Which of two containers' blocks is which: the lines as a compare paired them, the others by what they read. */
@@ -152,6 +155,11 @@ export class Blocks {
       const b = known.get(a);
       if (b !== undefined && there.has(b)) out.set(a, b);
     }
+    // As many cells of a row are the same ones; a control is known by its id, whatever stands in it.
+    const only = (s: Side, some: readonly number[], name: string): number[] => some.filter((el) => s.n.name[el] === name);
+    if (out.size === 0 && xs.length === ys.length && only(x, xs, "w:tc").length === xs.length && only(y, ys, "w:tc").length === ys.length) return new Map(xs.map((a, k) => [a, ys[k] as number] as const));
+    const [cx, cy] = [only(x, xs, "w:sdt").filter((a) => !out.has(a)), only(y, ys, "w:sdt").filter((b) => ![...out.values()].includes(b))];
+    for (const [k, to] of cx.length === 0 || cy.length === 0 ? [] : sameControls(cx.map((el) => x.control(el)), cy.map((el) => y.control(el)))) out.set(cx[to] as number, cy[k] as number);
     const item = (s: Side) => (el: number, at: number): Item => ({
       at,
       kind: s.n.name[el] === "w:p" ? "text" : s.n.name[el] === "w:tr" ? "row" : s.n.name[el] === "w:tbl" ? "table" : "object",
@@ -255,7 +263,7 @@ export class Blocks {
         if (twin()) continue;
         const mine = both.get(y);
         if (mine !== undefined && !taken.has(mine) && this.#asked(null, y, whole)) {
-          const m = mergedParagraph(null, t.version(y), n.version(mine), this.#carry, { ...this.#ask, only: null });
+          const m = mergedParagraph(null, t.version(y), n.version(mine), this.#carry, { ...this.#ask, only: null, box: (p, q, r) => this.#box(p, q, r, true) });
           if (m.clash) this.clashes.push({ base: null, theirs: y, now: mine, ...(m.stands === null ? {} : { stands: m.stands }) });
           if (m.xml !== null) this.splices.push({ ...elementRange(n.n.t, mine), text: m.xml });
           taken.add(mine);
@@ -336,7 +344,7 @@ export class Blocks {
     /** Paragraphs of all three that are one stretch of text. */
     const group = (gB: readonly number[], gT: readonly number[], gN: readonly number[]): void => {
       const [x, y, z] = [gB[0], gT[0], gN[0]] as [number, number, number];
-      const m = mergedParagraph(b.version(x, gB), t.version(y, gT), n.version(z, gN), this.#carry, { ...this.#ask, only: null });
+      const m = mergedParagraph(b.version(x, gB), t.version(y, gT), n.version(z, gN), this.#carry, { ...this.#ask, only: null, box: (p, q, r) => this.#box(p, q, r, true) });
       const more = Array.from({ length: Math.max(gB.length, gT.length, gN.length) - 1 }, (_, k) => ({ base: gB[k + 1] ?? null, theirs: gT[k + 1] ?? null, now: gN[k + 1] ?? null }));
       if (m.clash) this.clashes.push({ base: x, theirs: y, now: z, more, ...(m.stands === null ? {} : { stands: m.stands }) });
       if (m.xml !== null) {
@@ -381,20 +389,20 @@ export class Blocks {
   /** New paragraphs of both, after the same line of `base`, that read so much alike that one is the other further on. */
   #bothPutIn(T: readonly number[], fromT: ReadonlyMap<number, number>, N: readonly number[], fromN: ReadonlyMap<number, number>): Map<number, number> {
     const [t, n] = [this.#t, this.#n];
-    const after = (all: readonly number[], from: ReadonlyMap<number, number>, s: Side): { readonly el: number; readonly past: number; readonly words: Set<string> }[] => {
+    const after = (all: readonly number[], from: ReadonlyMap<number, number>, s: Side): { readonly el: number; readonly past: number; readonly words: Set<string>; readonly controls: readonly string[] }[] => {
       let past = -1;
       return all.flatMap((el) => {
         const x = from.get(el);
         if (x !== undefined) past = x;
         if (x !== undefined || s.n.name[el] !== "w:p") return [];
-        return [{ el, past, words: new Set(this.#words(s, el).match(/[\p{L}\p{N}]+/gu) ?? []) }];
+        return [{ el, past, words: new Set(this.#words(s, el).match(/[\p{L}\p{N}]+/gu) ?? []), controls: [...s.source(el).matchAll(/<w:sdtPr\b.*?<\/w:sdtPr>/gsu)].flatMap(([pr]) => /<w:id\s+w:val="([^"]*)"/u.exec(pr)?.[1] ?? []) }];
       });
     };
     const [news, mine] = [after(T, fromT, t), after(N, fromN, n)];
     const out = new Map<number, number>();
     const used = new Set<number>();
     for (const a of news) {
-      const b = mine.find((x) => x.past === a.past && !used.has(x.el) && x.words.size > 1 && a.words.size > 1 && [...a.words].filter((w) => x.words.has(w)).length > Math.max(a.words.size, x.words.size) * ONE_LINE);
+      const b = mine.find((x) => x.past === a.past && !used.has(x.el) && x.controls.some((id) => a.controls.includes(id))) ?? mine.find((x) => x.past === a.past && !used.has(x.el) && x.words.size > 1 && a.words.size > 1 && [...a.words].filter((w) => x.words.has(w)).length > Math.max(a.words.size, x.words.size) * ONE_LINE);
       if (b === undefined) continue;
       used.add(b.el);
       out.set(a.el, b.el);
@@ -563,11 +571,7 @@ export class Blocks {
     const whole = this.#asked(x, y, outer);
     if (name === "w:p") return this.#paragraph(x, y, z, whole);
     if (name === "w:sdt") {
-      const content = (s: Side, el: number): number => child(s.n, el, "w:sdtContent");
-      const [cb, ct, cn] = [content(b, x), content(t, y), content(n, z)];
-      if (whole) this.#replaced(child(b.n, x, "w:sdtPr"), child(t.n, y, "w:sdtPr"), child(n.n, z, "w:sdtPr"), { base: x, theirs: y, now: z });
-      if (cb >= 0 && ct >= 0 && cn >= 0) this.container(cb, ct, cn, whole);
-      return;
+      return this.#control(x, y, z, whole);
     }
     if (name === "w:gridCol" || name === "w:customXml") return void (whole && this.#replaced(x, y, z, { base: x, theirs: y, now: z }));
     const kind: Kind = name === "w:tbl" ? "tblPr" : name === "w:tr" ? "trPr" : "tcPr";
@@ -577,11 +581,104 @@ export class Blocks {
     this.container(x, y, z, whole);
   }
 
+  /** A control round blocks: its words as those of any lines, or the value it holds whole. */
+  #control(x: number, y: number, z: number, whole: boolean): void {
+    const [b, t, n] = [this.#b, this.#t, this.#n];
+    const content = (s: Side, el: number): number => child(s.n, el, "w:sdtContent");
+    const pr = (s: Side, el: number): number => child(s.n, el, "w:sdtPr");
+    const [cb, ct, cn] = [content(b, x), content(t, y), content(n, z)];
+    const [p, q, r] = [b.control(x), t.control(y), n.control(z)];
+    // A control round one paragraph has that one's line.
+    const line = (s: Side, el: number): number => {
+      for (let i = el; i <= (s.n.t.pair[el] ?? el); i++) if (s.n.name[i] === "w:p") return i;
+      return el;
+    };
+    const met = { base: line(b, x), theirs: line(t, y), now: line(n, z) };
+    const kids = (s: Side, c: number): number[] => children(s.n, c).filter((k) => BLOCKS.has(s.n.name[k] ?? ""));
+    /** Both sides wrote all of its paragraphs anew, so that nothing of `base` is left to put one's words beside the other's. */
+    const isAnew = (): boolean =>
+      new Set([p.value, q.value, r.value]).size === 3 && this.#paired(b, kids(b, cb), t, kids(t, ct), this.#kin.theirs, this.#kin.lines.theirs).size === 0 && this.#paired(b, kids(b, cb), n, kids(n, cn), this.#kin.now, this.#kin.lines.now).size === 0;
+    if (cb < 0 || ct < 0 || cn < 0 || (![p, q, r].some((c) => c.whole) && !isAnew())) {
+      if (whole) this.#replaced(pr(b, x), pr(t, y), pr(n, z), met);
+      if (cb >= 0 && ct >= 0 && cn >= 0) this.container(cb, ct, cn, whole);
+      return;
+    }
+    if (p.value === q.value || q.value === r.value) return p.value === q.value ? this.container(cb, ct, cn, whole) : undefined;
+    if (!whole && this.#ask.only?.revisions.size === 0) return;
+    if (p.value !== r.value) {
+      this.clashes.push(met);
+      if (this.#ask.prefer === "now") return;
+    }
+    const at = elementRange(n.n.t, pr(n, z));
+    const opened = openedAs(n.source(pr(n, z)), t.source(pr(t, y)));
+    const splices = this.splices.length;
+    if (p.value === r.value) this.container(cb, ct, cn, whole);
+    else {
+      const paras = (s: Side, c: number): number[] => {
+        const some = kids(s, c);
+        return some.length === 1 && s.n.name[some[0] ?? -1] === "w:tc" ? paras(s, some[0] as number) : some;
+      };
+      const [[py, ...moreT], [pz, ...moreN]] = [paras(t, ct), paras(n, cn)];
+      // All of what `now` gave it goes for what `theirs` did.
+      const m = py === undefined || pz === undefined || moreT.length + moreN.length > 0 || t.n.name[py] !== "w:p" || n.n.name[pz] !== "w:p" ? null : mergedParagraph(n.version(pz), t.version(py), n.version(pz), this.#carry, { ...this.#ask, only: null, prefer: "theirs", box: (_, box) => this.#carry.element(t.n, t.story.part, box, n.story.part) });
+      if (m === null) this.splices.push({ ...elementRange(n.n.t, cn), text: this.#carry.element(t.n, t.story.part, ct, n.story.part) });
+      else if (m.xml !== null) this.splices.push({ ...elementRange(n.n.t, pz as number), text: m.xml });
+      if (m === null) this.untracked.add("a link or a control");
+    }
+    if (!whole && this.splices.length === splices) return;
+    if (q.tick) this.untracked.add("a tick");
+    if (opened !== n.source(pr(n, z))) this.splices.push({ ...at, text: opened });
+  }
+
+  /** A text box that all three have, as markup: its paragraphs made one, in each form in which the file holds it. */
+  #box(x: number, y: number, z: number, outer: boolean): string {
+    const [b, t, n] = [this.#b, this.#t, this.#n];
+    const { only } = this.#ask;
+    const whole = only === null || (outer && !this.#kin.lines.base.has(this.#paraOf(x))) || within(only.boxes.base, b, x) || within(only.boxes.theirs, t, y);
+    /** The texts of its shapes in the form that is read, and those in the forms beside it. */
+    const texts = (s: Side, el: number): { readonly read: number[]; readonly beside: number[] } => {
+      const out = { read: [] as number[], beside: [] as number[] };
+      const walk = (at: number, isBeside: boolean): void => {
+        if (s.n.name[at] === "w:txbxContent") return void out[isBeside ? "beside" : "read"].push(at);
+        for (const k of children(s.n, at)) walk(k, isBeside || otherForm(s.n, k));
+      };
+      walk(el, false);
+      return out;
+    };
+    const [B, T, N] = [texts(b, x), texts(t, y), texts(n, z)];
+    const others = this.splices.splice(0);
+    const each = (some: readonly number[], of: "read" | "beside"): void =>
+      some.forEach((into, k) => {
+        const [was, is] = [B, T].map((all) => (all[of].length === some.length ? all[of][k] : all.read[k % Math.max(1, all.read.length)]));
+        if (was !== undefined && is !== undefined) this.container(was, is, into, whole);
+      });
+    each(N.read, "read");
+    // Each form says the same, and is told once.
+    const told = this.clashes.length;
+    each(N.beside, "beside");
+    this.clashes.length = told;
+    const { from } = elementRange(n.n.t, z);
+    const inside = this.splices.splice(0).map((s) => ({ ...s, from: s.from - from, to: s.to - from }));
+    this.splices.push(...others);
+    return spliceXml(n.source(z), inside.sort((p, q) => p.from - q.from));
+  }
+  /** The paragraph of `base` that a text box stands in. */
+  #paraOf(el: number): number {
+    let at = el;
+    while (at >= 0 && this.#b.n.name[at] !== "w:p") at = this.#b.n.t.parent[at] ?? -1;
+    return at;
+  }
+  /** Whether a text box in a paragraph is asked for. */
+  #within(x: number, y: number): boolean {
+    const { only } = this.#ask;
+    return only !== null && (within(only.boxes.base, this.#b, x) || within(only.boxes.theirs, this.#t, y));
+  }
+
   #paragraph(x: number, y: number, z: number, whole: boolean): void {
     const { only, ...ask } = this.#ask;
-    if (!whole && (only === null || only.revisions.size === 0) && !this.#ask.remarked.has(y) && !this.#ending.has(y)) return;
+    if (!whole && (only === null || only.revisions.size === 0) && !this.#ask.remarked.has(y) && !this.#ending.has(y) && !this.#within(x, y)) return;
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    const m = mergedParagraph(b.version(x), t.version(y), n.version(z), this.#carry, { ...ask, only: whole ? null : (only?.revisions ?? null) });
+    const m = mergedParagraph(b.version(x), t.version(y), n.version(z), this.#carry, { ...ask, only: whole ? null : (only?.revisions ?? null), box: (p, q, r) => this.#box(p, q, r, whole) });
     const met = { base: x, theirs: y, now: z };
     if (m.clash) this.clashes.push({ ...met, ...(m.stands === null ? {} : { stands: m.stands }) });
     for (const what of m.untracked) this.untracked.add(what);
@@ -742,11 +839,13 @@ export class Blocks {
 
   #row(x: number, y: number, z: number, whole: boolean): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    const cells = (s: Side, el: number): number[] => children(s.n, el).filter((k) => s.n.name[k] === "w:tc");
+    const cells = (s: Side, el: number): number[] => children(s.n, el).filter((k) => s.n.name[k] === "w:tc" || s.n.name[k] === "w:sdt");
+    /** A cell, or the one that a control stands round. */
+    const cell = (s: Side, el: number): number => (s.n.name[el] === "w:sdt" ? child(s.n, child(s.n, el, "w:sdtContent"), "w:tc") : el);
     const [B, T, N] = [cells(b, x), cells(t, y), cells(n, z)];
     // Cells joined or parted by `theirs`: the row comes as it is there, but where `now` changed it.
-    const spans = (s: Side, some: readonly number[]): string => some.map((c) => s.look(c).get("columns covered") ?? "1").join();
-    const wide = (s: Side, some: readonly number[]): number => some.reduce((sum, c) => sum + Number(s.look(c).get("columns covered") ?? 1), 0);
+    const spans = (s: Side, some: readonly number[]): string => some.map((c) => s.look(cell(s, c)).get("columns covered") ?? "1").join();
+    const wide = (s: Side, some: readonly number[]): number => some.reduce((sum, c) => sum + Number(s.look(cell(s, c)).get("columns covered") ?? 1), 0);
     if (B.length !== T.length && wide(b, B) === wide(t, T) && spans(b, B) !== spans(t, T)) {
       if (!whole) return;
       if (!this.#same(b, x, n, z) || spans(b, B) !== spans(n, N)) {
@@ -861,6 +960,9 @@ export class Blocks {
     return `${open}${withProp("pPr", pPr, { name: "w:sectPr", xml: brought })}${rest}`;
   }
 }
+
+/** Whether one of some elements of a version is `el` or stands in it. */
+const within = (some: ReadonlySet<number>, s: Side, el: number): boolean => [...some].some((k) => k >= el && k <= (s.n.t.pair[el] ?? el));
 
 /** A paragraph's start tag, its properties and what follows them. */
 function headOf(xml: string): { readonly open: string; readonly pPr: string; readonly rest: string } {

@@ -50,10 +50,12 @@ interface Bag {
   readonly words: ReadonlyMap<string, number>;
   readonly size: number;
 }
+/** A box that somebody ticked is the box it was, and says less of its line than the words beside it. */
+const TICK = /⟦check box [^⟧"]*⟧/gu;
 function bagOf(text: string): Bag {
   const words = new Map<string, number>();
   let size = 0;
-  for (const [w] of text.matchAll(WORD)) {
+  for (const [w] of text.replace(TICK, "⟦☐⟧").matchAll(WORD)) {
     words.set(w, (words.get(w) ?? 0) + 1);
     size += w.length;
   }
