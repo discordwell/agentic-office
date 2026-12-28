@@ -4,12 +4,12 @@
 import type { SlideKey } from "@agentic-office/types";
 import type { Act, Place } from "../deck-compare/acts.ts";
 import type { PropDiff } from "../deck-compare/ctx.ts";
-import { piecesIn, type PieceAt } from "../deck-compare/pair-pieces.ts";
+import { piecesIn, wordsIn, type PieceAt } from "../deck-compare/pair-pieces.ts";
 import { canon } from "../deck-compare/canon.ts";
 import { chartPart } from "../deck-compare/chart.ts";
-import { heldSaid, shiftOf, type PieceDiff, type Sheet, type SheetDiff } from "../deck-compare/pieces.ts";
+import { bodyDiffers, heldSaid, shiftOf, type PieceDiff, type Sheet, type SheetDiff } from "../deck-compare/pieces.ts";
 import { BODY, PICTURE, SHAPE, type Bag } from "../deck-compare/stated.ts";
-import { looksOf, rowOf, type BodyAt } from "../deck-compare/text.ts";
+import { looksOf, rowOf, type BodyAt, type BodyDiff } from "../deck-compare/text.ts";
 import type { PieceModel } from "../pml/index.ts";
 import type { Xfrm } from "../pml/model.ts";
 import { attr, descendants, isEl, MC, P } from "../pml/xml.ts";
@@ -17,6 +17,7 @@ import { childElements, elementRange, localName, tagName } from "../xml/access.t
 import { escapeAttribute } from "../xml/escape.ts";
 import { mergeBody, ownActs, type BodyActs, sourceOf } from "./body.ts";
 import { mergeChart, type ChartAsk } from "./chart.ts";
+import { wordsAsked, type DiagramAsk } from "./diagrams.ts";
 import { childNamed, elAt, withKeys, writeEl, type PartEdit } from "./edit.ts";
 import { innerPlane, ownPlace, planeOf, type Plane } from "../deck-compare/plane.ts";
 import { behindOwn, isInPlace, orderIn, type Merge } from "./merge.ts";
@@ -36,6 +37,7 @@ export interface SheetMerged extends ShapeIds {
   /** Theirs' ids of the pieces that came over with it. */
   readonly came: ReadonlySet<number>;
   readonly charts: readonly ChartAsk[];
+  readonly diagrams: readonly DiagramAsk[];
 }
 
 const PICTURE_KEYS: ReadonlySet<string> = new Set(["image", "crop", "tile", "stretch"]);
@@ -97,11 +99,16 @@ class SheetMerge {
   readonly key: SlideKey | null;
   readonly e: PartEdit;
   readonly charts: ChartAsk[] = [];
+  readonly diagrams: DiagramAsk[] = [];
   readonly gone = new Set<number>();
   readonly came = new Set<number>();
   readonly paragraphs = new Map<number, ReadonlyMap<number, number>>();
   /** Theirs' ids of the pieces that now has, and of those that came over. */
   readonly ids = new Map<number, number>();
+  /** Now's own new pieces that theirs has too, by their places there. */
+  readonly #twins = new Map<string, PieceAt>();
+  /** Theirs' pieces that came back, by their places there. */
+  readonly #returned = new Set<string>();
   /** Elements of now that left their place, by their tokens. */
   readonly #cut = new Set<number>();
   readonly #nowAt: ReadonlyMap<string, PieceAt>;
@@ -161,8 +168,15 @@ class SheetMerge {
     this.countOwn();
   }
 
-  /** Whether now put in the same piece by itself, as when this join was made before. */
+  /** Whether now put in the same piece by itself, as when this join was made before: each of now's is one of theirs. */
   #has(q: PieceAt): boolean {
+    if (this.#twins.has(pathOf(q))) return true;
+    const taken = new Set(this.#twins.values());
+    const twin = this.#twinOf(q, (this.n?.added ?? []).filter((p) => !taken.has(p)));
+    if (twin !== undefined) this.#twins.set(pathOf(q), twin);
+    return twin !== undefined;
+  }
+  #twinOf(q: PieceAt, news: readonly PieceAt[]): PieceAt | undefined {
     // A group is the same one where the same boxes of the base are in it.
     const members = (at: PieceAt, baseOf: (p: PieceAt) => PieceAt | undefined): string => piecesIn(at.piece.children, at).flatMap((p) => baseOf(p)?.path.join(".") ?? []).sort().join(" ");
     const inQ = members(q, (p) => {
@@ -171,10 +185,10 @@ class SheetMerge {
     });
     if (q.piece.kind === "group" && inQ !== "") {
       const own = new Map([...(this.n?.pairs ?? [])].map(([a, b]) => [pathOf(b), a] as const));
-      return (this.n?.added ?? []).some((g) => g.piece.kind === "group" && members(g, (p) => own.get(pathOf(p))) === inQ);
+      return news.find((g) => g.piece.kind === "group" && members(g, (p) => own.get(pathOf(p))) === inQ);
     }
     const bare = (s: Sheet, p: PieceAt): string => canon(s.side.spelling(s.part), p.piece.src.token).replace(/<(p:cNvPr|a:stCxn|a:endCxn) ([^>]*?)\bid=\d+/gu, "<$1 $2") + insideSaid(s, p.piece);
-    return (this.n?.added ?? []).some((p) => bare(this.now, p) === bare(this.theirs, q));
+    return news.find((p) => bare(this.now, p) === bare(this.theirs, q));
   }
 
   /** Theirs' id for a new shape where now has none of it, else one above all. */
@@ -314,6 +328,24 @@ class SheetMerge {
     this.e.cut(outer(this.e.t, to.piece.src.token));
   }
 
+  /** What now took out with a piece: the piece, or the outermost group round it that is gone too. */
+  #goneWith({ a, b }: PieceDiff): { readonly a: PieceAt; readonly b: PieceAt } {
+    let [found, at] = [{ a, b }, b.parent];
+    for (; at !== null; at = at.parent) {
+      const was = this.#back.get(pathOf(at));
+      if (was !== undefined && this.nowOf(was) === null) found = { a: was, b: at };
+    }
+    return found;
+  }
+
+  /** A piece that now took out set in again as theirs has it, with all that is in it, once. */
+  #bringBack(q: PieceAt): void {
+    if (this.#returned.has(pathOf(q))) return;
+    this.#returned.add(pathOf(q));
+    for (const p of [q, ...piecesIn(q.piece.children, q)]) this.ids.set(p.piece.fileId, ++this.#top);
+    this.put(q, this.m.carrier.markup(this.#renamed(sourceOf(this.theirs, outer(this.theirs.side.tokens(this.theirs.part), q.piece.src.token))), this.theirs.part, this.now.part));
+  }
+
   merge(d: PieceDiff): void {
     const to = this.nowOf(d.a);
     const part = (name: string): Act | null => this.m.act(d, name);
@@ -321,17 +353,14 @@ class SheetMerge {
       // Now took the piece out: what theirs did to it has nowhere to go.
       const acts = this.m.actsIn(d);
       if (this.#has(d.b)) return;
+      const back = this.#goneWith(d);
       // A group whose boxes now has still, by themselves: it cannot come back round them.
-      if (d.b.piece.kind === "group" && piecesIn(d.a.piece.children, d.a).some((x) => this.nowOf(x) !== null)) {
+      if (piecesIn(back.a.piece.children, back.a).some((x) => this.nowOf(x) !== null)) {
         for (const a of acts) this.m.lost(a);
         return;
       }
       const wrote = wroteInPiece(d) && acts.some((a) => a.kind === "text" || a.kind === "added") ? "theirs" : null;
-      if (acts.map((a) => this.m.clash(a, null, wrote)).includes(true) && d.b.parent === null) {
-        this.#name(d.b);
-        this.ids.set(d.b.piece.fileId, ++this.#top);
-        this.put(d.b, this.m.carrier.markup(this.#renamed(sourceOf(this.theirs, outer(this.theirs.side.tokens(this.theirs.part), d.b.piece.src.token))), this.theirs.part, this.now.part));
-      }
+      if (acts.map((a) => this.m.clash(a, null, wrote)).includes(true)) this.#bringBack(back.b);
       return;
     }
     const own = this.own(d.a);
@@ -339,7 +368,10 @@ class SheetMerge {
     const format = part("format");
     const isDiagram = (p: PropDiff): boolean => p.key === "box diagram";
     const keys = wantedKeys(this.m, format, d.props.filter((p) => !p.key.startsWith("table ") && !(isDiagram(p) && d.diagram !== null)), own?.props ?? [], this.place(to));
-    if (d.diagram !== null) for (const key of wantedKeys(this.m, part("diagram"), d.props.filter(isDiagram), own?.props ?? [], this.place(to))) keys.add(key);
+    const words = part("diagram");
+    const reworded = words === null || this.key === null || own?.diagram == null ? null : wordsAsked(this.m, words, this.key, [d.a.piece, d.b.piece, to.piece], this.place(to));
+    if (reworded !== null) this.diagrams.push(reworded);
+    else if (d.diagram !== null) for (const key of wantedKeys(this.m, words, d.props.filter(isDiagram), own?.props ?? [], this.place(to))) keys.add(key);
     // What a box takes from its style and what it states itself make one look: with the style come both.
     if (keys.has("style")) for (const key of ["fill", "line", "effects"]) if (!(own?.props ?? []).some((p) => p.key === `box ${key}`)) keys.add(key);
     if (keys.size > 0) this.setLooks(d, to, keys);
@@ -512,10 +544,28 @@ class SheetMerge {
     }
   }
 
+  /** Words typed in a box that had no text body, or all of it taken out: the body comes or goes whole. */
+  #mergeAlone(d: PieceDiff, body: BodyDiff, own: PieceDiff | null, to: PieceAt): void {
+    const acts = this.m.actsInBody(body);
+    if (acts.length === 0 || wordsIn(to.piece) === wordsIn(d.b.piece)) return;
+    // Words that now wrote there stand against none, and beside others it is the caller's to say.
+    const isWritten = own !== null && own.body !== null && bodyDiffers(own.body);
+    const wrote = !isWritten || wordsIn(to.piece).trim() === "" ? null : wordsIn(d.b.piece).trim() === "" ? "now" : null;
+    if (isWritten && !acts.map((act) => this.m.clash(act, this.place(to), wrote)).includes(true)) return;
+    const { t } = this.e;
+    const tt = this.theirs.side.tokens(this.theirs.part);
+    const [el, el2] = [to.piece.src.token, d.b.piece.src.token];
+    const carried = (xml: string): string => this.m.carrier.markup(this.#renamed(xml), this.theirs.part, this.now.part);
+    const had = childNamed(t, el, "txBody");
+    const body2 = childNamed(tt, el2, "txBody");
+    this.swap(had, body2, carried, (xml) => this.e.after(childNamed(t, el, "style") ?? lookOf(this.e, el) ?? el, xml));
+  }
+
   /** `restyled`: what its words take from round them comes from theirs now, so what they state themselves does too. */
   mergeInside(d: PieceDiff, own: PieceDiff | null, to: PieceAt, format: Act | null, restyled: boolean): void {
     const at = (sheet: Sheet, p: PieceAt): BodyAt | null => (p.piece.text === null ? null : { side: sheet.side, part: sheet.part, slide: sheet.slide, at: { piece: p.path }, body: p.piece.text });
-    if (d.body !== null) {
+    if (d.body !== null && (d.a.piece.text === null || d.b.piece.text === null)) this.#mergeAlone(d, d.body, own, to);
+    else if (d.body !== null) {
       const [b, t, n] = [at(this.base, d.a), at(this.theirs, d.b), at(this.now, to)];
       if (b !== null && t !== null && n !== null) {
         const acts = ownActs(this.m, d.body);
@@ -542,6 +592,6 @@ function outer(t: PartEdit["t"], el: number): number {
 export function mergeSheet(m: Merge, t: SheetDiff, n: SheetDiff | null, base: Sheet, theirs: Sheet, now: Sheet, slide: number | null, key: SlideKey | null): SheetMerged {
   const s = new SheetMerge(m, t, n, base, theirs, now, slide, key);
   s.run();
-  return { charts: s.charts, toNow: s.ids, gone: s.gone, came: s.came, paragraphs: s.paragraphs };
+  return { charts: s.charts, diagrams: s.diagrams, toNow: s.ids, gone: s.gone, came: s.came, paragraphs: s.paragraphs };
 }
 

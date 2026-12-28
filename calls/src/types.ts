@@ -557,7 +557,10 @@ export interface Refusal extends Reason {
    * "words_not_found" the nearest ones, the nearest first.
    */
   readonly lines?: readonly LineBase[];
-  /** Of a join, with "words_lost": the words that the file made of the three would have lost or doubled, in their order. */
+  /**
+   * Of a join, with "words_lost": the words that the file made of the three would have lost or doubled, in their order;
+   * with "words_misplaced", of decks: those that would stand beside other words than in `theirs`.
+   */
   readonly words?: readonly string[];
 }
 

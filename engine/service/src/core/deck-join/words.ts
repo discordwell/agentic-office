@@ -11,7 +11,7 @@ import { looksOn, paraProperties, runAt, type LookDiff, type Row } from "../deck
 import type { Region } from "../ops/diff.ts";
 import type { RunModel } from "../pml/index.ts";
 import { A, kid } from "../pml/xml.ts";
-import { diffOf, stretchesOf, wordsOf, type Stretch, type Word } from "../threeway/index.ts";
+import { diffOf, stretchesOf, wordsOf, type Span, type Stretch, type Word } from "../threeway/index.ts";
 import { elementRange } from "../xml/access.ts";
 import { escapeText } from "../xml/escape.ts";
 import { childNamed, elAt, isBare, withKeys, writeEl, type El } from "./edit.ts";
@@ -125,18 +125,19 @@ export interface Rows {
 const parasOf = (row: Row, from: number, to: number): Set<number> => new Set(row.runs.length === 0 ? row.paras : row.runs.slice(runAt(row, from), runAt(row, Math.max(from, to - 1)) + 1).map((r) => r.para));
 
 /** Where words of theirs come into now's: what theirs alone changed, and what is to stand of theirs where both did. */
-function swapsOf(m: Merge, { base, theirs, now, texts, at }: Rows): Swap[] {
+function swapsOf(m: Merge, { base, theirs, now, did, texts, at }: Rows): Swap[] {
   if (texts.length === 0) return [];
   const [B, T, N] = [wordsAt(base), wordsAt(theirs), wordsAt(now)];
   const place = (of: readonly number[], i: number): number => of[i] ?? 0;
   /** Whether theirs left the look of the base's letter at a place as it was. */
-  const isKept = (a: number, b: number): boolean => m.rule.differing("run", looksOn(base, runAt(base, a)), looksOn(theirs, runAt(theirs, b))).length === 0;
+  const isKept = (a: number, b: number): boolean => !m.rule.differing("run", looksOn(base, runAt(base, a)), looksOn(theirs, runAt(theirs, b))).some((d) => m.rule.isChange(d));
   const clash = (s: Stretch): boolean => {
     const [inBase, inTheirs, inNow] = [parasOf(base, place(B.at, s.base[0]), place(B.at, s.base[1])), parasOf(theirs, place(T.at, s.theirs[0]), place(T.at, s.theirs[1])), parasOf(now, place(N.at, s.now[0]), place(N.at, s.now[1]))];
     const met = texts.filter((x) => (x.base !== null && inBase.has(x.base)) || (x.theirs !== null && inTheirs.has(x.theirs)));
     return (met.length === 0 ? texts.slice(0, 1) : met).map((x) => m.clash(x.act, at([...inNow][0] ?? 0), s.wrote)).includes(true);
   };
-  return stretchesOf(B.words, T.words, N.words).flatMap((s): Swap[] => {
+  const stretches = stretchesOf(B.words, T.words, N.words);
+  const swaps = stretches.flatMap((s): Swap[] => {
     if (s.by === "now" || s.by === "both" || (s.by === "clash" && !clash(s))) return [];
     const [mine, others] = [N.words.slice(...s.now), T.words.slice(...s.theirs)];
     // A word that both still have keeps the look it has in now.
@@ -156,6 +157,40 @@ function swapsOf(m: Merge, { base, theirs, now, texts, at }: Rows): Swap[] {
       return { from: from + head, to: to - tail, fromB: fromB + head, toB: toB - tail };
     });
   });
+  return [...swaps, ...relooked()].sort((x, y) => x.from - y.from);
+
+  /** Words that stay, and that the comparison has as new ones all the same: the look theirs gave them is no look of its own there. */
+  function relooked(): Swap[] {
+    const news: Span[] = [];
+    let shift = 0;
+    for (const r of did.regions) {
+      if (r.text !== "") news.push([r.from + shift, r.from + shift + r.text.length]);
+      shift += r.text.length - (r.to - r.from);
+    }
+    const out: Swap[] = [];
+    if (news.length === 0) return out;
+    /** From these words on, as many stand in all three rows. */
+    const stay = (b: number, t: number, n: number, count: number): void => {
+      for (let k = 0; k < count; k++) {
+        const [from, to, fromB, toB] = [place(N.at, n + k), place(N.at, n + k + 1), place(T.at, t + k), place(T.at, t + k + 1)];
+        if (!news.some(([x, y]) => x <= fromB && toB <= y) || isKept(place(B.at, b + k), fromB)) continue;
+        const last = out.at(-1);
+        if (last?.to === from && last.toB === fromB) out[out.length - 1] = { ...last, to, toB };
+        else out.push({ from, to, fromB, toB });
+      }
+    };
+    let [b, t, n] = [0, 0, 0];
+    for (const s of stretches) {
+      stay(b, t, n, s.base[0] - b);
+      if (s.by === "theirs") {
+        const { at: pairs } = diffOf(B.words.slice(...s.base), T.words.slice(...s.theirs), weightOf);
+        for (const [i, j] of pairs.entries()) if (j >= 0) stay(s.base[0] + i, s.theirs[0] + j, s.now[0] + i, 1);
+      }
+      [b, t, n] = [s.base[1], s.theirs[1], s.now[1]];
+    }
+    stay(b, t, n, B.words.length - b);
+    return out;
+  }
 }
 
 interface Look {

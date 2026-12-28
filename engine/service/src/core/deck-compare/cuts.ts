@@ -71,7 +71,8 @@ function piecesOf(wholes: readonly string[], pieces: readonly string[]): { reado
       const runs: { text: string; from: number; to: number }[] = [];
       for (let [to, text] = [from, ""]; isPiece(to) && to - from < PIECES; to++) {
         text += there[to];
-        if (to > from && isLess(text)) runs.push({ text, from, to: to + 1 });
+        // Lines that the other version has as well are no pieces of another.
+        if (to > from && isLess(text) && there.slice(from, to + 1).some((t) => more.has(t))) runs.push({ text, from, to: to + 1 });
       }
       return runs;
     }),

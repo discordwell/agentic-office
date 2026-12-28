@@ -14,7 +14,7 @@ import { bodySeen, shapeSeen } from "./seen.ts";
 import { bytesKey } from "./side.ts";
 import { BODY, PICTURE, SHAPE } from "./stated.ts";
 import { compareTables, type TableDiff } from "./table.ts";
-import { compareBodies, listSaid, outOfOrder, type BodyDiff } from "./text.ts";
+import { bodyAlone, compareBodies, listSaid, outOfOrder, type BodyDiff } from "./text.ts";
 
 /** A tree of pieces: a slide's, or a layout's or master's, with no slide. */
 export interface Sheet {
@@ -247,11 +247,11 @@ function comparePieces(ctx: Ctx, x: Sheet, y: Sheet, p: PieceAt, q: PieceAt, pai
     props: [
       // A name that came with another id is the program's: a hand that gives a box a name leaves its id.
       ...ctx.differing("box", pieceProperties(ctx, x, p, names[0]), pieceProperties(ctx, y, q, names[1])).filter((d) => d.key !== "box name" || a.fileId === b.fileId),
-      ...ctx.differing("body", bodyProperties(ctx, x, p), bodyProperties(ctx, y, q)),
+      ...(text === null ? [] : ctx.differing("body", bodyProperties(ctx, x, p), bodyProperties(ctx, y, q))),
     ],
     body:
       text === null
-        ? null
+        ? bodyAlone(a.text, b.text)
         : compareBodies(
             ctx,
             { side: x.side, part: x.part, slide: x.slide, at: { piece: p.path }, body: text[0] },
@@ -311,14 +311,16 @@ export function compareSheets(ctx: Ctx, x: Sheet, y: Sheet): SheetDiff {
   const isSeen = (p: PieceAt): boolean => !(ctx.rewritten && isBlank(p.piece));
   const [gone, added] = [xs.filter((p) => !pairs.has(p) && isSeen(p)), ys.filter((q) => !taken.has(q) && isSeen(q))];
   const same = ctx.rewritten ? redrawn(gone, added) : new Set<PieceAt>();
+  /** Of a group that a diagram was redrawn as, the shapes in it are no pieces of their own. */
+  const isOfSame = (p: PieceAt | null): boolean => p !== null && (same.has(p) || isOfSame(p.parent));
   return {
     pairs,
     pieces: [...pairs]
       .sort(([p], [q]) => xs.indexOf(p) - xs.indexOf(q))
       .map(([p, q]) => comparePieces(ctx, x, y, p, q, pairs, movedOf(p, q), names))
       .filter(differs),
-    gone: gone.filter((p) => !same.has(p)),
-    added: added.filter((q) => !same.has(q)),
+    gone: gone.filter((p) => !isOfSame(p)),
+    added: added.filter((q) => !isOfSame(q)),
     redrawn: [...same],
     names,
   };

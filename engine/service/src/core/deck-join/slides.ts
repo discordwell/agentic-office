@@ -17,6 +17,7 @@ import { spliceXml } from "../xml/patch.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
 import { mergeBody, ownActs, sourceOf } from "./body.ts";
 import type { ChartAsk } from "./chart.ts";
+import type { DiagramAsk } from "./diagrams.ts";
 import { without } from "./carry.ts";
 import { Comments } from "./comments.ts";
 import { behindOwn, isInPlace, orderIn, type Merge } from "./merge.ts";
@@ -47,6 +48,7 @@ interface ListedSlide {
 export class Slides {
   readonly m: Merge;
   readonly charts: ChartAsk[] = [];
+  readonly diagrams: DiagramAsk[] = [];
   readonly comments: Comments;
   /** Slides of theirs that now took out and that come back, as theirs is preferred. */
   readonly #back = new Set<number>();
@@ -97,6 +99,7 @@ export class Slides {
     const isSame = n === null || (n.sheet.pairs.size === 0 && n.sheet.added.length === 0);
     const merged = mergeSheet(this.m, d.sheet, isSame ? null : n.sheet, sheetOf(this.m.rule.a, base), sheetOf(this.m.theirs, theirs), sheetOf(this.m.now, now), to, now.key);
     this.charts.push(...merged.charts);
+    this.diagrams.push(...merged.diagrams);
     this.mergeOwn(d, n, theirs, now, to, merged);
     this.mergeNotes(d, n, base, theirs, now, to);
     const all = { base: commentsOf(this.m.rule.a, base, authorsOf(this.m.rule.a)), theirs: commentsOf(this.m.theirs, theirs, this.#authors[0]), now: commentsOf(this.m.now, now, this.#authors[1]) };
@@ -342,10 +345,16 @@ export class Slides {
     this.m.carrier.set(part, this.m.carrier.nameFor(part));
   }
 
+  /** By theirs' new slides, those of now that are the same, each for one. */
+  readonly #twins = new Map<number, number>();
   /** Whether now put in the same slide by itself. */
   #has(b: number): boolean {
+    if (this.#twins.has(b)) return true;
     const own = this.m.theirs.tokens(this.slideOf("theirs", b).part).source;
-    return this.m.n.diff.added.some((k) => this.m.now.tokens(this.slideOf("now", k).part).source === own);
+    const taken = new Set(this.#twins.values());
+    const twin = this.m.n.diff.added.find((k) => !taken.has(k) && this.m.now.tokens(this.slideOf("now", k).part).source === own);
+    if (twin !== undefined) this.#twins.set(b, twin);
+    return twin !== undefined;
   }
 
   /** The links of now's slides that lead to one that goes. */

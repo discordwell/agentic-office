@@ -59,3 +59,8 @@ test("a line that still stands is not cut, though both its halves are written on
   const r = await compare(file(...BASE), file(HEAD, TAIL, SWEPT, KEPT, SHUT));
   expect(r.ok && r.changes.map((c) => [c.kind, c.now])).toEqual([["added", `• ${HEAD}`], ["added", `• ${TAIL}`]]);
 });
+
+test("a line that reads as two short ones that stood there before is not taken for them", async () => {
+  const r = await compare(file(".", ".", "..", "."), file(".", ".", "Tides ..", "."));
+  expect(r.ok && r.changes.map((c) => [c.kind, c.was, c.now])).toEqual([["text", "• ..", "• Tides .."]]);
+});

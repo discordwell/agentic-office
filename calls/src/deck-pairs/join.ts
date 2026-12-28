@@ -1,7 +1,7 @@
 // joinDeck: what `theirs` did to `base` put onto `now`, with what clashed, what came over, and what somebody who has
 // `theirs` open has still to take in.
 import { deckSaid, placeAcross, type Place } from "@agentic-office/service/core/deck-compare";
-import { joinDecks, walkedFrom, type Clashed } from "@agentic-office/service/core/deck-join";
+import { joinDecks, unaccounted, walkedFrom, type Clashed } from "@agentic-office/service/core/deck-join";
 import { unknownIds } from "../change-id.ts";
 import { openedDeck, type DeckFile } from "../deck/open.ts";
 import type { DeckClash, DeckJoined } from "../deck/types.ts";
@@ -25,7 +25,10 @@ function clashOf(c: Clashed, did: Difference, into: Difference): DeckClash {
   const [inBase, inTheirs] = did.turned ? [act.b, act.a] : [act.a, act.b];
   const told = did.told.get(act);
   const what = act.what?.[did.turned ? 1 : 0];
-  const own = c.now === null || c.now.slide === null ? null : lineAt(into.old.lines, c.now);
+  const line = c.now === null || c.now.slide === null ? null : lineAt(into.old.lines, c.now);
+  // The words of a diagram are told together, as they stand on the lines under its own.
+  const points = act.kind !== "text" || act.words === undefined || c.now?.slide == null ? [] : into.old.lines(c.now.slide).filter((l) => l.under === line?.line && l.point !== undefined);
+  const own = line === null || points.length === 0 ? line : { ...line, text: points.flatMap((l) => l.words?.split("\n") ?? []).join(" · ") };
   const file = inFile(into, c.now);
   const [place, here] = file === null ? [inTheirs ?? inBase, inTheirs === null ? told?.was : told?.now] : [file.at, file.line];
   return {
@@ -44,6 +47,8 @@ function clashOf(c: Clashed, did: Difference, into: Difference): DeckClash {
   };
 }
 
+/** So many words are named in a refusal, which has all of them beside. */
+const NAMED = 5;
 const refuse = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
 export async function joinDeck(versions: Versions, { only, prefer = "now" }: JoinOptions): Promise<DeckJoined | Refused> {
@@ -64,6 +69,14 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
     const result = openedDeck(made.bytes, { like: now });
     if (!result.ok) return fault(result.refused.said.replace(/\.$/u, ""));
     file = result.file;
+  }
+  if (made.bytes !== null) {
+    const acts = did.acts.all.map((act) => ({ act, base: did.turned ? act.b : act.a, theirs: did.turned ? act.a : act.b }));
+    const { lost, misplaced } = unaccounted({ base: base.side, theirs: theirs.side, now: now.side, file: file.side, acts, isAnew: did.diff.ctx.rewritten, whole: wanted === null, clashes: made.clashes });
+    const first = (words: readonly string[]): string => words.slice(0, NAMED).map((w) => `"${w}"`).join(", ");
+    const wrong = (code: string, said: string, words: readonly string[]): Refused => ({ ok: false, refused: [{ edit: null, code, said: `The files could not be made one: ${said}, and no clash says so. That is a fault of ao.`, words }] });
+    if (lost.length > 0) return wrong("words_lost", `${first(lost)} would stand in the file another number of times than the two sides have it`, lost);
+    if (misplaced.length > 0) return wrong("words_misplaced", `${first(misplaced)} would stand in the file beside other words than in \`theirs\``, misplaced);
   }
   const [into, left] = [differenceOf(sideIn(now), sideIn(file)), differenceOf(sideIn(theirs), sideIn(file))];
   return {

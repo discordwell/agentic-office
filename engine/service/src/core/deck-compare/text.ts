@@ -256,6 +256,16 @@ export function compareBodies(ctx: Ctx, x: BodyAt, y: BodyAt, own = false): Body
   };
 }
 
+/** The words of a box that has no text body in the other deck, as words typed in it or taken out of it; null for none. */
+export function bodyAlone(a: TextBody | null, b: TextBody | null): BodyDiff | null {
+  const paragraphs = (a ?? b)?.paragraphs ?? [];
+  if (paragraphs.every((p) => plainText(p).trim() === "")) return null;
+  const first = paragraphs[0] === undefined ? "" : plainText(paragraphs[0]);
+  const region: Region = a === null ? { from: 0, to: 0, text: first } : { from: 0, to: first.length, text: "" };
+  const others = paragraphs.map((_, k) => k).slice(1);
+  return { pairs: [{ a: 0, b: 0, moved: false, regions: first === "" ? [] : [region], looks: [], props: [] }], gone: a === null ? [] : others, added: a === null ? others : [], cuts: [] };
+}
+
 /** A body's list style in one spelling: what its paragraphs take where they state nothing. */
 export function listSaid(x: BodyAt): string | null {
   const s = x.side.spelling(x.part);
