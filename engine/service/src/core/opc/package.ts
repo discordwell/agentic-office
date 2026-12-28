@@ -296,9 +296,14 @@ export const openBeside = (bytes: Uint8Array, limits: OpenLimits, accept: readon
 
 /** As openBeside, in steps. */
 export function* besideSteps(bytes: Uint8Array, limits: OpenLimits, accept: readonly PackageKind[], near: OpenDocument): Steps<OpenResult> {
-  const m = model(near);
   const meter = workMeter();
-  return yield* openedAnew(new Uint8Array(bytes), limits, accept, meter, (entry, contentType) => {
+  return yield* openedAnew(new Uint8Array(bytes), limits, accept, meter, partsLike(near, limits, meter));
+}
+
+/** The parts of another file as those of `near`, where they hold the same bytes or say much the same. */
+export function partsLike(near: OpenDocument, limits: OpenLimits, meter: WorkMeter = workMeter()): ReadBefore {
+  const m = model(near);
+  return (entry, contentType) => {
     const at = m.index.get(partKey(partNameOf(entry.name)));
     const s = at === undefined ? undefined : m.slots[at];
     if (s === undefined || s.entry === null || s.part.contentType !== contentType || s.part.name !== partNameOf(entry.name) || !sameLimits(m.limits, limits)) return null;
@@ -307,7 +312,7 @@ export function* besideSteps(bytes: Uint8Array, limits: OpenLimits, accept: read
     const read = decodeEntry(entry, s.part.name, limits, meter, decodePart);
     const again = read.ok && read.xml.encoding === s.part.xml.encoding ? s.part.xml.withText(read.xml.text, meter) : null;
     return again === null ? null : { name: s.part.name, contentType, xml: again };
-  });
+  };
 }
 
 function* openedAnew(

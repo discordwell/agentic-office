@@ -1,0 +1,20 @@
+// Whether one hand wrote words in something, new ones and not only fewer. Such words stand where the other hand took out
+// what they are in, whoever is preferred.
+import { wordsIn, type PieceAt } from "../deck-compare/pair-pieces.ts";
+import type { PieceDiff } from "../deck-compare/pieces.ts";
+import type { SlideDiff } from "../deck-compare/slides.ts";
+import type { BodyDiff, ParaPair } from "../deck-compare/text.ts";
+
+export const wroteInLine = (k: ParaPair): boolean => k.regions.some((r) => r.text.trim() !== "");
+export const wroteInBody = (d: BodyDiff): boolean => d.added.length > 0 || d.pairs.some(wroteInLine);
+export const hasWords = (p: PieceAt): boolean => wordsIn(p.piece).trim() !== "";
+
+export const wroteInPiece = ({ body, table, alt, chart, diagram, b }: PieceDiff): boolean =>
+  (body !== null && wroteInBody(body)) ||
+  (table !== null && (table.rows.added.length + table.cols.added.length > 0 || table.cells.some((c) => wroteInBody(c.body)))) ||
+  (alt && (b.piece.alt ?? "") !== "") ||
+  (chart?.figures.length ?? 0) > 0 ||
+  diagram !== null;
+
+export const wroteOnSlide = ({ sheet, notes }: SlideDiff): boolean =>
+  sheet.pieces.some(wroteInPiece) || sheet.added.some(hasWords) || notes === "added" || (notes !== null && typeof notes !== "string" && wroteInBody(notes));

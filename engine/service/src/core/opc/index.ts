@@ -30,6 +30,7 @@ export {
   openBeside,
   openPackage,
   openSteps,
+  partsLike,
   packageConformance,
   packageKind,
   packagePart,

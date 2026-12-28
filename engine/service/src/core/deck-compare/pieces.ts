@@ -5,10 +5,11 @@ import { packagePart, relationshipsOf } from "../opc/index.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 import { A, attr, descendants, kid, nsAttr, P, R } from "../pml/xml.ts";
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
-import { canon } from "./canon.ts";
+import { canon, seenKids } from "./canon.ts";
 import { compareCharts, type ChartDiff } from "./chart.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
 import { pairPieces, piecesIn, type PieceAt } from "./pair-pieces.ts";
+import { ownPlace, samePlane } from "./plane.ts";
 import { bodySeen, shapeSeen } from "./seen.ts";
 import { bytesKey } from "./side.ts";
 import { BODY, PICTURE, SHAPE } from "./stated.ts";
@@ -75,12 +76,6 @@ function headingOf(at: PieceAt): number {
   return (Math.atan2(v ? -y : y, h ? -w : w) * 180) / Math.PI + turn;
 }
 
-/** Where `child` lies once the group round it went from `from` to `to`. */
-function carried(child: PieceModel["box"], from: PieceModel["box"], to: PieceModel["box"]): readonly number[] {
-  const [kx, ky] = [from.w === 0 ? 1 : to.w / from.w, from.h === 0 ? 1 : to.h / from.h];
-  return [to.x + (child.x - from.x) * kx, to.y + (child.y - from.y) * ky, child.w * kx, child.h * ky];
-}
-
 /** Whether a program that wrote the deck anew fitted this box to its words by itself, with an edge or its middle kept. */
 function fitted(a: PieceModel, b: PieceModel, by: number): boolean {
   if (a.text === null || b.text === null || ![a, b].some((p) => p.text?.bodyPr.autofit?.kind === "grow")) return false;
@@ -92,7 +87,7 @@ function fitted(a: PieceModel, b: PieceModel, by: number): boolean {
 }
 
 /** How far all members of a group of a deck written anew went together, if they did: its own place says nothing there. */
-function shiftOf(x: PieceAt, y: PieceAt): readonly [number, number] {
+export function shiftOf(x: PieceAt, y: PieceAt): readonly [number, number] {
   const [a, b] = [x.piece.box, y.piece.box];
   const [dx, dy] = [b.x + b.w / 2 - a.x - a.w / 2, b.y + b.h / 2 - a.y - a.h / 2];
   return near(a.w, b.w, PLACE_NEAR_GROUP) && near(a.h, b.h, PLACE_NEAR_GROUP) && !(near(dx, 0, PLACE_NEAR_GROUP) && near(dy, 0, PLACE_NEAR_GROUP)) ? [dx, dy] : [0, 0];
@@ -116,11 +111,14 @@ function samePlace(ctx: Ctx, x: PieceAt, y: PieceAt, pairs: ReadonlyMap<PieceAt,
   if (a.boxFrom !== "slide" && b.boxFrom !== "slide" && a.rotation === b.rotation) return true;
   if (ctx.rewritten) return samePlaceAnew(x, y, pairs);
   if (!sameTurn(a.rotation, b.rotation, 0.05) || a.flipH !== b.flipH || a.flipV !== b.flipV) return false;
-  const together = x.parent !== null && y.parent !== null && pairs.get(x.parent) === y.parent;
-  const [px, py, pw, ph] = together ? carried(a.box, x.parent.piece.box, y.parent.piece.box) : [a.box.x, a.box.y, a.box.w, a.box.h];
   const by = PLACE_NEAR;
+  if (a.kind === "group") return samePlane(a, b, by);
   // A table is as large as its rows and columns are, which are compared by themselves.
-  return near(px ?? 0, b.box.x, by) && near(py ?? 0, b.box.y, by) && (a.kind === "table" || (near(pw ?? 0, b.box.w, by) && near(ph ?? 0, b.box.h, by)));
+  const isAt = (p: readonly number[], q: readonly number[]): boolean => p.every((v, k) => near(v, q[k] ?? 0, by) || (k > 1 && a.kind === "table"));
+  const [p, q] = [ownPlace(a), ownPlace(b)];
+  // A member stays where its group counts it, wherever the group went.
+  const together = x.parent !== null && y.parent !== null && pairs.get(x.parent) === y.parent;
+  return (together && isAt([p.x, p.y, p.cx, p.cy], [q.x, q.y, q.cx, q.cy])) || isAt([a.box.x, a.box.y, a.box.w, a.box.h], [b.box.x, b.box.y, b.box.w, b.box.h]);
 }
 
 const hasWords = (p: PieceModel): boolean => p.text?.paragraphs.some((x) => x.runs.some((r) => r.kind !== "text" || r.text.trim() !== "")) ?? false;
@@ -154,7 +152,7 @@ const PROPERTIES: ReadonlySet<string> = new Set(["spPr", "grpSpPr"]);
 const UNSAID: ReadonlySet<string> = new Set(["ph", "spLocks", "picLocks", "grpSpLocks", "cxnSpLocks", "graphicFrameLocks", "custDataLst"]);
 
 /** The parts a diagram, an object or ink draws from, each said by what it holds. */
-function heldSaid(x: Sheet, p: PieceModel): string {
+export function heldSaid(x: Sheet, p: PieceModel): string {
   const doc = x.side.s.doc;
   return (p.kept?.parts ?? [])
     .map((part) => {
@@ -192,7 +190,7 @@ function pieceProperties(ctx: Ctx, x: Sheet, at: PieceAt, nameOf: (id: number) =
           if (kind === "stCxn" || kind === "endCxn") say(kind === "stCxn" ? "from" : "to", `${nameOf(Number(attr(t, c, "id")))} ${attr(t, c, "idx") ?? ""}`);
           else if (kind === "hlinkClick" || kind === "hlinkHover") say(kind === "hlinkClick" ? "link" : "hoverLink", linkSaid(x, c));
           else if (kind !== "extLst") say(kind, canon(s, c));
-          else say("marks", childElements(t, c).length === 0 ? null : canon(s, c).replace("<a:extLst></>", ""));
+          else say("marks", seenKids(t, c).length === 0 ? null : canon(s, c));
         }
     }
   }
@@ -301,7 +299,7 @@ function idNames(pairs: ReadonlyMap<PieceAt, PieceAt>, xs: readonly PieceAt[], y
 
 export function compareSheets(ctx: Ctx, x: Sheet, y: Sheet): SheetDiff {
   const [xs, ys] = [piecesIn(x.pieces), piecesIn(y.pieces)];
-  const pairs = pairPieces(ctx.a, ctx.b, xs, ys, !ctx.rewritten);
+  const pairs = pairPieces(ctx.a, ctx.b, xs, ys, !ctx.rewritten, x.slide === null ? null : (ctx.news?.on.get(x.slide.key)?.boxes ?? null));
   const off = reordered(pairs);
   const names = idNames(pairs, xs, ys);
   const movedOf = (p: PieceAt, q: PieceAt): PieceDiff["moved"] => {

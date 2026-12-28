@@ -116,6 +116,7 @@ function runsOf(t: XmlTokens, source: string, el: number, a: number, b: number, 
     const to = past(t, e);
     return { e, to, text: t.source.slice(t.start[c], t.start[to]) };
   };
+  const stands = (text: string, where: number): boolean => where + text.length <= end && source.startsWith(text, where);
   for (let c = a; c < b && lost < LOST;) {
     const start = t.start[c] ?? 0;
     const whole = wholeTo(t, el, c, b, start + Math.min(alikeFrom(t.source, start, source, gap), end - gap));
@@ -131,10 +132,9 @@ function runsOf(t: XmlTokens, source: string, el: number, a: number, b: number, 
     const next = childFrom(to);
     const close = next === null || t.kind[e] !== TOKEN.start ? "" : `</${t.source.slice((t.start[e] ?? 0) + 1, t.nameEnd[e])}>`;
     const behind = close === "" ? -1 : source.indexOf(close, gap);
-    const then =
-      next === null ? undefined : [behind < 0 ? end : behind + close.length, gap].find((w) => w + next.text.length <= end && source.startsWith(next.text, w));
-    if (next !== null && then !== undefined) {
-      same(to, next.to, then);
+    const where = next === null ? undefined : [behind < 0 ? end : behind + close.length, gap].find((w) => stands(next.text, w));
+    if (next !== null && where !== undefined) {
+      same(to, next.to, where);
       c = next.to;
       continue;
     }
