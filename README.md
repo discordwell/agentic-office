@@ -681,6 +681,12 @@ one it is like. `{ move: line, after: line }` moves a slide, a box, a row or a p
 a slide, `{ slide, layout }` gives it another layout, and `{ move: slide, section }` puts it last in a section.
 `{ after: null, text }` puts a new slide first of all, also in a deck that has none yet.
 
+`{ find, text }` changes words that stand once in the deck, with no line named, as in a Word file: in a point, a title, a
+cell, the notes, a chart's title and the names in it, or in what a master draws on many slides. `{ find: "£90", text: "£95" }`
+changes that cell and nothing else. `part`, "slide" or "notes", seeks in one of the two alone. Words that stand in several
+places are refused as `words_in_places` with their `lines`, and words that stand in none as `words_not_found` with the
+nearest.
+
 `words` are plain. The words that stay keep their bold, their links and their fields, and new ones take the look of those
 they stand for. A chart whose figures cannot be written says why in `chart.readOnly`. One whose figures come from a workbook
 elsewhere names it in `chart.source`, and `{ chart, workbook }` takes them anew from that workbook's bytes. A cell joined

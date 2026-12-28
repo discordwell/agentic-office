@@ -175,6 +175,12 @@ export interface DeckReading extends ReadingBase {
   readonly facts: DeckFacts;
 }
 
+export interface DeckFindEdit {
+  readonly find: string;
+  readonly text: string;
+  readonly part?: DeckPart;
+}
+
 export type DeckEdit =
   /**
    * The line's new text, as a `Line` writes it; each further line of `text` is a new one after it. In a box's text its
@@ -197,6 +203,12 @@ export type DeckEdit =
   | { readonly slide: string; readonly hidden?: boolean; readonly layout?: string }
   /** The words of a box, a paragraph or a slide's notes, and nothing else of the line. */
   | { readonly line: string; readonly words: string }
+  /**
+   * Words that stand in one place of the deck, or of its `part`, become others, as in a Word file: in a point, a title, a
+   * cell, the notes, a chart's names, or in what a master draws on many slides. The rest of the line stays, and the new
+   * words look as those they replace. Several such edits may be of one line.
+   */
+  | DeckFindEdit
   | { readonly line: string; readonly box: Box }
   | { readonly cell: string; readonly value: string }
   /** A new column with a cell for each row, or one taken out, by any of its cells. */
@@ -261,6 +273,8 @@ export interface DeckChange extends ChangeBase {
   readonly oldShape: number | null;
   /** Of an added or a moved line: the line of the newer file that it stands after; null for the first. */
   readonly after?: string | null;
+  /** Where several edits by words changed the line: all of them. */
+  readonly edits?: readonly number[];
   /** What changed where the two texts do not show it, as "18 pt → 24 pt", "hidden" or `on the layout "Title Slide"`. */
   readonly what?: string;
 }

@@ -1,5 +1,6 @@
 // The lines of a slide's file while edits are made on them: each with the edits that wrote it, so that a save's answer and
 // a difference find the edit they come from, and two edits that contradict one another are told and neither is lost.
+import type { LineBase } from "../types.ts";
 import { asLine, type Laid } from "./lines.ts";
 
 /** A line of a slide's file as it will be. */
@@ -22,9 +23,12 @@ export interface Step {
 /** What an edit asks that cannot be done as it is given. */
 export class Unmade extends Error {
   readonly code: string;
-  constructor(code: string, said: string) {
+  /** Of an edit by words: the lines that hold them, or the nearest. */
+  readonly lines: readonly LineBase[] | undefined;
+  constructor(code: string, said: string, lines?: readonly LineBase[]) {
     super(said);
     this.code = code;
+    this.lines = lines;
   }
 }
 

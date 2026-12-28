@@ -9,6 +9,7 @@ import type { DeckCommentOp } from "@agentic-office/service/core/deck-comments";
 import { cellText, holdsBox, isShapeName, newKind, oneLine, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
 import type { Box, Refusal } from "../types.ts";
 import { paired } from "./align.ts";
+import { byWords, isByWords } from "./by-words.ts";
 import { between, cellWords, fitRow, isRow, setCell, setColumn, setRow } from "./cells.ts";
 import { lineAs, unnamed, Unmade, wrote, type Claim, type Entry, type Step } from "./entries.ts";
 import { figuresPut } from "./figures.ts";
@@ -55,6 +56,8 @@ export interface Written {
   readonly moves: ReadonlySet<number>;
   /** What is asked of what stands on many slides, with what a change of it says that it was. */
   readonly onMasters: readonly { readonly edit: number; readonly kind: "text" | "place" | "removed"; readonly said: string }[];
+  /** Several edits by words of one line, by the first of them, which wrote it. */
+  readonly together: ReadonlyMap<number, readonly number[]>;
   /** The edits that changed a line, or something no line holds: of any other there is nothing to tell. */
   readonly did: ReadonlySet<number>;
   /** The edit that has each part of the file that one asks for: "e47mb8:words", "e47mb8:place", "ktsb0p:cell". */
@@ -577,7 +580,12 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       };
       intoSection(copy.entries[0], before);
       if (given.edits !== undefined && !Array.isArray(given.edits)) throw new Unmade("edit_unread", "`edits` is a list of edits.");
-      for (const e of given.edits ?? []) make({ edit, of: step }, e, () => [copy]);
+      const found = byWords(lines.filter((x) => x.slideId === l.slideId), [], [...(given.edits ?? []).entries()]);
+      for (const r of found.refused) throw new Unmade(r.code, r.said, r.lines);
+      for (const [k, e] of (given.edits ?? []).entries()) {
+        const its = isByWords(e) ? found.edits.get(k) : e;
+        if (its !== undefined) make({ edit, of: step }, its, () => [copy]);
+      }
       sheets.push(copy);
       return;
     }
@@ -684,12 +692,18 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
     goal.sheet.entries.splice(place, 0, ...shifted);
   };
 
+  const sought = byWords(lines, masters, edits);
+  refused.push(...sought.refused);
+  const all = (edit: number): readonly number[] => sought.together.get(edit) ?? [edit];
   for (const [edit, given] of edits)
     try {
-      make({ edit }, given, () => sheets);
+      const its = isByWords(given) ? sought.edits.get(edit) : given;
+      // Its words were not found, or an edit before it writes its line for both.
+      if (its !== undefined) make({ edit }, its, () => sheets);
     } catch (e) {
       if (!(e instanceof Unmade)) throw e;
-      refused.push({ edit, code: e.code, said: e.message });
+      const { code, message, lines } = e;
+      refused.push(...all(edit).map((k) => ({ edit: k, code, said: message, ...(lines === undefined ? {} : { lines }) })));
     }
   for (const table of new Set([...columns].flatMap((by) => named.get(by.edit)?.under ?? []))) {
     const all = sheets.flatMap((s) => s.entries);
@@ -728,8 +742,8 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
   const claims = new Map([...taken].flatMap(([what, by]) => (by.of === undefined ? [[what, by.edit] as const] : [])));
   const did = new Set([...gone.values(), ...[...moves.keys()].map((by) => by.edit), ...[...comments, ...diagrams, ...workbooks, ...asksOfMasters].map((x) => x.edit)]);
   for (const s of sheets)
-    for (const e of s.entries) if (e.laid === undefined || s.slide === null || e.text !== (base.files[e.laid.file] ?? "").split("\n")[e.laid.at]) for (const by of e.by ?? []) did.add(by.edit);
-  return { files, from, on, within, did, refused, comments, diagrams, workbooks, onMasters: asksOfMasters, claims, columns: added, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
+    for (const e of s.entries) if (e.laid === undefined || s.slide === null || e.text !== (base.files[e.laid.file] ?? "").split("\n")[e.laid.at]) for (const by of e.by ?? []) for (const k of all(by.edit)) did.add(k);
+  return { files, from, on, within, did, together: sought.together, refused, comments, diagrams, workbooks, onMasters: asksOfMasters, claims, columns: added, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
 }
 
 /** A chart's line with how its series is drawn, `· colour accent1`, where the line typed in its place leaves that out. */
@@ -747,4 +761,4 @@ const ELSEWHERE = "One edit puts a comment on the box and another puts the box o
 const DIAGRAM = "The line is a shape of a SmartArt diagram: its words change, with `{ line, words }`, and no shape comes, goes or moves here, nor does another line go under it.";
 
 const FORMS =
-  "An edit is one of { line, text }, { line, words }, { line, box }, { after, text }, { remove }, { move, after }, { move, under }, { move, section }, { slide, hidden, layout }, { cell, value }, { columnAfter, values }, { removeColumn }, { chart, title, categories, series }, { chart, workbook }, { picture, bytes }, { on, bytes, alt }, { like, after, edits }, { comment, text }, { answer, text }, { settle }, { reopen } and { uncomment }.";
+  "An edit is one of { line, text }, { line, words }, { line, box }, { find, text }, { after, text }, { remove }, { move, after }, { move, under }, { move, section }, { slide, hidden, layout }, { cell, value }, { columnAfter, values }, { removeColumn }, { chart, title, categories, series }, { chart, workbook }, { picture, bytes }, { on, bytes, alt }, { like, after, edits }, { comment, text }, { answer, text }, { settle }, { reopen } and { uncomment }.";
