@@ -12,7 +12,7 @@ import { partsOf, type Pair } from "./compare.ts";
 import { saidInMark } from "./counted.ts";
 import { markName, saidBy } from "./lines.ts";
 import type { PagesPaired } from "./same-pages.ts";
-import type { PdfChange, PdfHeld, PdfLine, PdfWords } from "./types.ts";
+import type { PdfChange, PdfHeld, PdfLine, PdfMark, PdfWords } from "./types.ts";
 
 type Area = ReturnType<typeof userBox>;
 /** So many words of a longer text one after another are taken from it, and three where they are long ones. */
@@ -40,10 +40,12 @@ export class Barred {
   /** Pictures of `base` and of `theirs` that are black in part in `now`, by their bytes. */
   private readonly pictures: ReadonlySet<string>;
   private readonly theirs: State;
+  /** Printed lines that `theirs` words otherwise than `base`. */
+  private readonly reworded: ReadonlySet<PdfWords>;
   private readonly pages = new Map<number, Promise<boolean>>();
-  private constructor(never: readonly string[], signs: readonly string[], black: Barred["black"], went: ReadonlySet<number | string>, pictures: ReadonlySet<string>, theirs: State) {
+  private constructor(never: readonly string[], signs: readonly string[], black: Barred["black"], went: ReadonlySet<number | string>, pictures: ReadonlySet<string>, theirs: State, reworded: ReadonlySet<PdfWords>) {
     this.never = new Telling(never);
-    [this.words, this.sure, this.black, this.went, this.pictures, this.theirs] = [new Telling([...never, ...signs]), [...never, ...signs.filter((s) => wordsOf(s).length > 1)], black, went, pictures, theirs];
+    [this.words, this.sure, this.black, this.went, this.pictures, this.theirs, this.reworded] = [new Telling([...never, ...signs]), [...never, ...signs.filter((s) => wordsOf(s).length > 1)], black, went, pictures, theirs, reworded];
   }
 
   /** `never`: words that a caller names. `did` and `mine`: the pages of `theirs` and of `now` as `base` has them, and `pairs`, the lines of `theirs`; null where nothing is known of them. */
@@ -62,13 +64,14 @@ export class Barred {
       if (was?.part === "words") under.push(...blacked.between(was, is.text));
       else if (black.before.under(is) > 0) under.push(is.text);
     }
+    const reworded = new Set((pages?.pairs ?? []).flatMap(([was, is]) => (is?.part === "words" && was?.text !== is.text ? [is] : [])));
     const went = pages === null ? new Set<number | string>() : wentBlack(now.read.doc);
     under.push(...listedIn(went, [base, theirs], now));
     // What a line of `now` still says is no secret of it.
     const signs = [...new Set(under.flatMap(signsOf))];
     const all = new Telling(signs);
     const open = new Set(signs.length === 0 ? [] : now.lines.flatMap((l) => all.those(saidBy(l), true)));
-    return new Barred(never, signs.filter((s) => !open.has(s)), black, went, ofIts.pictures().union(black.theirs.pictures()), theirs);
+    return new Barred(never, signs.filter((s) => !open.has(s)), black, went, ofIts.pictures().union(black.theirs.pictures()), theirs, reworded);
   }
 
   /**
@@ -129,7 +132,14 @@ export class Barred {
 
   /** Whether what a line of `base` is in `theirs` may not come over: it has the words, stood where `now` is black, or marks what is black there. */
   line(was: PdfLine | null, is: PdfLine): boolean {
-    return (is.part === "marks" && isListed(this.went, is)) || (was !== null && this.black.base.covers(was)) || this.black.before.covers(is) || (is.part === "marks" && is.boxes.length > 0 && this.black.theirs.covers(is)) || this.says(saidBy(is)) || this.carries(is);
+    return (is.part === "marks" && isListed(this.went, is)) || (was !== null && this.black.base.covers(was)) || this.black.before.covers(is) || (is.part === "marks" && this.marks(is)) || this.says(saidBy(is)) || this.carries(is);
+  }
+
+  /** Whether a highlight of `theirs` lies on what is black in `now`: by its words, or by its place where the line under it is worded as it was. */
+  private marks(l: PdfMark): boolean {
+    const [on, left] = [l.on ?? "", this.bare(l.on ?? "")].map((t) => (t.match(/[\p{L}\p{N}]/gu) ?? []).length) as [number, number];
+    if (l.boxes.length === 0 || (this.says(l.on ?? "") && left <= on / 2)) return l.boxes.length > 0;
+    return this.black.theirs.covers(l) && ![...this.reworded].some((w) => w.page === l.page && w.boxes.some((b) => l.boxes.some((m) => meets(b, m))));
   }
 
   /** Whether anything on a page of `theirs`, from 1, says the words, seen or not: it comes over whole or not at all. */
@@ -172,6 +182,8 @@ function blackOf(now: State, mine: PagesPaired): Map<number, readonly Area[]> {
     return i === null || black.length === 0 ? [] : [[i, black] as const];
   }));
 }
+
+const meets = (a: Box, b: Box): boolean => Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]) > 0.5 && Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]) > 0.5;
 
 /** What went black where no page shows it, as other states of the file still have it: `now` lists which marks, fields and properties it was. */
 function listedIn(went: ReadonlySet<number | string>, states: readonly State[], now: State): string[] {

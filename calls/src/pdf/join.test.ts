@@ -153,6 +153,13 @@ test("a highlight on words that were blacked out since stays out and is told, on
       expect(await everywhere(r)).not.toMatch(/Wren/u);
     }
   }
+  // Where `theirs` words the line otherwise too, its words stand elsewhere: what it marks counts, and not where.
+  for (const [on, stays] of [["Karl Wren", true], ["is moored", false]] as const) {
+    const longer = (await changed(page, [{ line: await lineOf(page, "boat"), text: "The old wooden boat of Karl Wren is moored at the north berth." }])).file;
+    const r = await joined({ base: page, theirs: (await changed(longer, [{ mark: "highlight", page: 1, on }])).file, now });
+    expect([on, part(await reading(r.file), "marks").length, r.notes.map((n) => n.code).includes("kept_out")]).toEqual([on, stays ? 0 : 1, stays]);
+    expect(await everywhere(r)).not.toMatch(/Wren/u);
+  }
 });
 
 test("what was kept out is told without its words, also where they stood before or a longer text has them", async () => {
