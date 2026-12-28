@@ -217,7 +217,8 @@ const lineAt = (l: Layout, m: PlacedMet, side: "base" | "theirs" | "now"): Laid 
   // The line of a cell's paragraph is its row's: the last one that begins at or before it; that of a text box's is the box's.
   const last = own.at(-1);
   const pair = viewOf(l.doc).wdoc.stories.find((s) => s.scope === scope)?.named.t.pair;
-  return own.find((x) => x.el === last?.el && ((box) => box !== null && box < el && el < (pair?.[box] ?? 0))(boxAt(l.doc, x))) ?? last;
+  // What waits struck whole has no line.
+  return own.find((x) => x.el === last?.el && ((box) => box !== null && box < el && el < (pair?.[box] ?? 0))(boxAt(l.doc, x))) ?? (last !== undefined && el <= (pair?.[last.el] ?? last.el) ? last : undefined);
 };
 function clashesOf(
   met: readonly PlacedMet[],

@@ -237,6 +237,8 @@ export class Carrying {
             ? this.#id("para", x.value, () => this.#para(x.value))
             : x.kind === "control"
               ? this.#id("control", x.value, () => this.#control(x.value))
+            : x.kind === "move"
+              ? this.#id("move", x.value, () => this.#move(x.value))
             : ["mark", "drawing", "textbox"].includes(x.kind)
               ? this.#id(x.kind, x.value, () => String(this.next()))
               : x.kind === "bookmark" && name === "w:bookmarkStart"
@@ -248,6 +250,15 @@ export class Carrying {
     return out;
   }
 
+  #ownMoves: Set<string> | null = null;
+  /** The name that ties the two places of a move together: another one where `now` has a move of it. */
+  #move(name: string): string {
+    this.#ownMoves ??= this.#named(/<w:move(?:From|To)RangeStart\b[^>]*\sw:name="([^"]*)"/gu);
+    let to = name;
+    for (let k = 1; this.#ownMoves.has(to); k++) to = `move${String(k)}`;
+    this.#ownMoves.add(to);
+    return to;
+  }
   #ownControls: Set<string> | null = null;
   /** A control's number, which is its field's name: its own where `now` has none of it. */
   #control(id: string): string {
@@ -375,6 +386,7 @@ export class Carrying {
       if (n !== null) texts.set(part, spliceXml(n.t.source, joined(some)));
     }
     this.#namedControls(texts);
+    for (const [part, text] of texts) texts.set(part, withoutDecided(namedPart(this.#now, part)?.t.source ?? "", text));
     for (const [part, text] of texts) this.#fill.put({ part, text }, null);
     this.#newLists();
     const filled = this.#fill.finish();
@@ -469,6 +481,26 @@ export class Carrying {
     const bound = (xml: string): string => (more === "" ? xml : xml.replace(/<w:(?:abstractNum|num)(?=[\s>])/gu, (tag) => tag + more));
     return { part, text: spliceXml(t.source, joined([...root.splices().filter((s) => s.text !== "" || s.from !== s.to), { from: before, to: before, text: bound(defs) }, { from: after, to: after, text: bound(nums) }])) };
   }
+}
+
+/** The marks of moves in a part that hold nothing any more that waits, by the number of each. */
+function emptyMoves(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/<w:(moveFrom|moveTo)RangeStart\b[^>]*\sw:id="([^"]*)"[^>]*>/gu)) {
+    const [, kind = "", id = ""] = m;
+    const end = text.slice(m.index).search(new RegExp(`<w:${kind}RangeEnd\\b[^>]*\\sw:id="${id}"`, "u"));
+    const open = Math.max(text.lastIndexOf("<w:p>", m.index), text.lastIndexOf("<w:p ", m.index));
+    const from = open < 0 || text.slice(open, m.index).includes("</w:p>") ? m.index : open;
+    if (end >= 0 && !new RegExp(`<w:${kind}[\\s>]`, "u").test(text.slice(from, m.index + end))) out.add(`${kind} ${id}`);
+  }
+  return out;
+}
+/** A part without the marks of the moves that were decided on the way from `was`. */
+function withoutDecided(was: string, text: string): string {
+  if (!was.includes("RangeStart")) return text;
+  const before = emptyMoves(was);
+  const gone = [...emptyMoves(text)].filter((x) => !before.has(x));
+  return gone.length === 0 ? text : text.replace(/<w:(moveFrom|moveTo)Range(?:Start|End)\b[^>]*\sw:id="([^"]*)"[^>]*>/gu, (whole, kind: string, id: string) => (gone.includes(`${kind} ${id}`) ? "" : whole));
 }
 
 const CONTROL_ID = /(<w:id\s+w:val=)"([^"]*)"/gu;

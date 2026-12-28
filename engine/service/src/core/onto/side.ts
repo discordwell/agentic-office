@@ -95,18 +95,18 @@ export class Side {
     };
   }
   #named: Map<string, Set<string>> | null = null;
-  /** The names of the moves that wait here, each with the numbers of its two places. */
+  /** The moves that wait here, by their names and whose they are, each with the numbers of its two places. */
   #moves(): ReadonlyMap<string, ReadonlySet<string>> {
     if (this.#named !== null) return this.#named;
     this.#named = new Map();
     for (const [i, tag] of this.n.name.entries()) {
       if (tag !== "w:moveFromRangeStart" && tag !== "w:moveToRangeStart") continue;
-      const name = attr(this.n, i, "w", "name") ?? "";
+      const name = ["name", "author", "date"].map((k) => attr(this.n, i, "w", k) ?? "").join("\u0001");
       this.#named.set(name, (this.#named.get(name) ?? new Set()).add(attr(this.n, i, "w", "id") ?? ""));
     }
     return this.#named;
   }
-  /** The marks of moves that stand between paragraphs, by the paragraph each goes with: behind it, or before the first. */
+  /** The marks of moves that stand between paragraphs: a range begins with the paragraph behind its mark, and ends with the one before it. */
   loose(paras: readonly number[]): { readonly before: readonly number[]; readonly after: readonly number[] } {
     const [first, last] = [paras[0] ?? -1, paras.at(-1) ?? -1];
     if (!this.story.named.t.source.includes("<w:moveFromRange")) return { before: [], after: [] };
@@ -114,9 +114,10 @@ export class Side {
     const isMark = (el: number | undefined): el is number => el !== undefined && /^w:move(?:From|To)Range(?:Start|End)$/u.test(this.n.name[el] ?? "");
     const isPara = (el: number): boolean => this.n.name[el] === "w:p";
     const [from, to] = [beside.indexOf(first), beside.indexOf(last)];
-    const before = beside.slice(0, from).some(isPara) ? [] : beside.slice(0, from).filter(isMark);
-    const next = beside.findIndex((el, k) => k > to && isPara(el));
-    return { before, after: beside.slice(to + 1, next < 0 ? undefined : next).filter(isMark) };
+    const begins = (el: number): boolean => /Start$/u.test(this.n.name[el] ?? "");
+    const [previous, next] = [beside.findLastIndex((el, k) => k < from && isPara(el)), beside.findIndex((el, k) => k > to && isPara(el))];
+    const [above, below] = [beside.slice(previous + 1, from), beside.slice(to + 1, next < 0 ? undefined : next)].map((some) => some.filter(isMark)) as [number[], number[]];
+    return { before: previous < 0 ? above : above.filter(begins), after: next < 0 ? below : below.filter((el) => !begins(el)) };
   }
   readonly #controls = new Map<number, Control>();
   control(el: number): Control {

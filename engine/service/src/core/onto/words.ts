@@ -174,6 +174,34 @@ function wordsIn(tokens: readonly Token[]): { readonly words: Word[]; readonly s
   return { words, starts: [...starts, tokens.length] };
 }
 
+/** Rows in which a word is cut in all where one of them has some letters of it struck or put in. */
+export function cutAlike(rows: readonly Row[]): Row[] {
+  const pieces = new Map<string, readonly number[]>();
+  const isWord = (t: Token): boolean => t.field === undefined && WORD.test(readsAs(t)) && t.atoms.every((a) => a.k === "char");
+  for (const { tokens } of rows)
+    for (let i = 0; i < tokens.length; i++) {
+      let to = i;
+      while (to < tokens.length && isWord(tokens[to] as Token) && tokens[to]?.place === tokens[i]?.place) to++;
+      const some = tokens.slice(i, to);
+      if (some.length > 1 && some.some((t) => stateOf(t) !== "")) pieces.set(some.map(readsAs).join(""), some.map((t) => t.atoms.length));
+      i = Math.max(i, to - 1);
+    }
+  if (pieces.size === 0) return [...rows];
+  return rows.map(({ tokens, tail }) => ({
+    tail,
+    tokens: tokens.flatMap((t) => {
+      const cuts = isWord(t) ? pieces.get(readsAs(t)) : undefined;
+      if (cuts === undefined || cuts.reduce((sum, n) => sum + n, 0) !== t.atoms.length) return [t];
+      let from = 0;
+      return cuts.map((n, k): Token => {
+        const atoms = t.atoms.slice(from, (from += n));
+        const reads = atoms.map((a) => (a.k === "char" ? a.ch : "")).join("");
+        return { ...t, atoms, marks: k === 0 ? t.marks : [], key: `${t.key.slice(0, t.key.length - readsAs(t).length)}${reads}`, ...(t.reads === undefined ? {} : { reads }) };
+      });
+    }),
+  }));
+}
+
 /** Three rows of tokens against each other: what both others are of `base`, and the stretches that anybody changed. */
 export interface Three {
   readonly toTheirs: Diff;
@@ -182,13 +210,14 @@ export interface Three {
   readonly stretches: readonly (Stretch & { readonly quiet?: true })[];
 }
 export function threeOf(base: readonly Token[], theirs: readonly Token[], now: readonly Token[]): Three {
-  const [t, n] = [placedIn(base, theirs), placedIn(base, now)];
-  return t === theirs && n === now ? threeByWords(base, theirs, now) : threeByMarks(base, t, n);
+  const waits = [base, theirs, now].some((row) => row.some((t) => t.atoms.some((a) => revsRound(t, a).length > 0)));
+  return waits ? threeByMarks(base, theirs, now) : threeByWords(base, theirs, now);
 }
 
-/** Where changes wait in a line that `base` has not, they say which word is which: the words tell only what is a clash. */
-function threeByMarks(base: readonly Token[], theirs: readonly Token[], now: readonly Token[]): Three {
-  const [toTheirs, toNow] = [diffOf(base, theirs), diffOf(base, now)];
+/** Where changes wait in a line, they say which word is which: the words tell only what is a clash. */
+function threeByMarks(base: readonly Token[], theirsIs: readonly Token[], nowIs: readonly Token[]): Three {
+  const [theirs, now] = [placedIn(base, theirsIs), placedIn(base, nowIs)];
+  const [toTheirs, toNow] = [diffOf(placedIn(theirsIs, base), theirs), diffOf(placedIn(nowIs, base), now)];
   const sides = [[theirs, toTheirs.at], [now, toNow.at]] as const;
   const [B, T, N] = [wordsIn(base), wordsIn(theirs), wordsIn(now)];
   /** Whether a side has a word of `base` still, in the state it had or waiting. */
@@ -248,10 +277,20 @@ function threeByMarks(base: readonly Token[], theirs: readonly Token[], now: rea
     const same = (row: readonly Token[], [p, q]: Span): boolean => q - p === s.base[1] - s.base[0] && row.slice(p, q).every((t, k) => t.key === base[s.base[0] + k]?.key && stateOf(t) === stateOf(base[s.base[0] + k] as Token));
     if (same(theirs, s.theirs)) return { ...s, by: "now", wrote: null };
     if (same(now, s.now)) return { ...s, by: "theirs", wrote: null };
+    // One change that waits in `base`, which the two sides decided each their own way.
+    const decided = (i: number, [row, at]: (typeof sides)[number]): string => {
+      const to = row[at[i] ?? -1];
+      return to === undefined ? "gone" : stateOf(to) === stateOf(base[i] as Token) ? "waits" : isStruck(to) ? "struck" : "stands";
+    };
+    for (let i = s.base[0]; i < s.base[1]; i++) {
+      const [t, n] = sides.map((side) => decided(i, side)) as [string, string];
+      if (stateOf(base[i] as Token) !== "" && t !== n && t !== "waits" && n !== "waits") return { ...s, by: "clash", wrote: null };
+    }
     // Read alike, one of them waits: that of `now` stays. Where one side reads as `base` does, the other has changed it.
     if (y === z) return { ...s, by: x === y ? "theirs" : "both", wrote: null };
     if (x === z) return { ...s, by: "theirs", wrote: null };
-    if (x === y) return { ...s, by: "now", wrote: null };
+    // Words typed anew as they were are a change all the same: what `now` did stays where it is beside it.
+    if (x === y) return { ...s, by: "theirs", wrote: null };
     return { ...s, by: "clash", wrote: s.by === "clash" ? s.wrote : null };
   });
   return { toTheirs, toNow, stretches };
@@ -338,8 +377,8 @@ function placedIn(base: readonly Token[], row: readonly Token[]): readonly Token
     const which = (x: "in" | "out"): Set<number> => new Set(Array.from({ length: to - from }, (_, k) => from + k).filter((k) => how[k] === x));
     const [put, struck] = [which("in"), which("out")];
     const [asItWas, asItIs] = [kept(put, struck), kept(struck, put)];
-    // Where either would do, what is put in is new, but for a phrase that `base` has word for word.
-    const isNew = asItWas.weight > asItIs.weight || (asItWas.weight === asItIs.weight && !(struck.size > 0 && asItIs.all));
+    // Where either would do, what is put in is new, but for a phrase that `base` has word for word and the struck one not.
+    const isNew = asItWas.weight > asItIs.weight || (asItWas.weight === asItIs.weight && !(struck.size > 0 && asItIs.all && !asItWas.all));
     for (const k of isNew ? put : struck) out[k] = { ...(out[k] as Token), reads: readsAs(out[k] as Token), key: `${isNew ? "\u0004" : "\u0005"}${(out[k] as Token).key}` };
     from = to;
   }
@@ -411,12 +450,19 @@ export function planOf(
   for (const s of stretches) {
     const own = toTheirs.edits.filter((e) => s.base[0] <= e.from && e.to <= s.base[1] && s.theirs[0] <= e.a && e.b <= s.theirs[1] && takes(e));
     if (s.by === "now" || s.by === "both") continue;
-    // Words that `theirs` only struck are its change too.
+    // Words that `theirs` only struck are its change too, and so is what it decided.
     const strikes = Array.from({ length: s.base[1] - s.base[0] }, (_, k) => toTheirs.at[s.base[0] + k] ?? -1).some((j) => j >= 0 && struckNew(j));
-    if (own.length === 0 && !(s.by === "clash" && strikes && takes({ from: s.base[0], to: s.base[1], a: s.theirs[0], b: s.theirs[1] }))) continue;
+    const decides = Array.from({ length: s.base[1] - s.base[0] }, (_, k) => s.base[0] + k).some(decided);
+    if (own.length === 0 && !(s.by === "clash" && (strikes || decides) && takes({ from: s.base[0], to: s.base[1], a: s.theirs[0], b: s.theirs[1] }))) continue;
     if (s.by === "clash") {
       const stands = s.wrote ?? prefer;
       if (s.quiet !== true) clashes.push(stands);
+      // Words put into a phrase that only waits to go stand in it, and whoever decides that sees them.
+      const waits = Array.from({ length: s.base[1] - s.base[0] }, (_, k) => rows.now[toNow.at[s.base[0] + k] ?? -1]);
+      if (s.wrote === "theirs" && waits.length > 0 && waits.every((t) => t !== undefined) && waits.some((t) => isStruck(t as Token)) && own.every((e) => e.from === e.to)) {
+        for (const e of own) lay(e.from < s.base[1] ? (toNow.at[e.from] ?? s.now[1]) : s.now[1], e.a, e.b);
+        continue;
+      }
       if (stands === "now") {
         for (let k = s.now[0]; k < s.now[1]; k++) held.add(k);
         continue;
@@ -446,7 +492,7 @@ export function planOf(
   for (const n of toNow.edits) {
     const kept = Array.from({ length: n.to - n.from }, (_, k) => n.from + k).filter((i) => (toTheirs.at[i] ?? -1) >= 0);
     const [first, last] = [kept[0], kept.at(-1)];
-    if (first === undefined || last === undefined || !kept.some(decided)) continue;
+    if (first === undefined || last === undefined || !kept.some(decided) || stretches.some((s) => s.by === "clash" && s.base[0] <= first && last < s.base[1])) continue;
     clashes.push(prefer);
     if (prefer === "now") continue;
     lay(n.a, toTheirs.at[first] ?? 0, (toTheirs.at[last] ?? 0) + 1);

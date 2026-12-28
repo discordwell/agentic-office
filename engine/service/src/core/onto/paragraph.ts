@@ -9,7 +9,7 @@ import type { Named } from "../wml/index.ts";
 import type { Carrying } from "./carry.ts";
 import { knownControls, nameIn, olderAs, olderNames, openedAs, placeIn, wholeAt, type Control, type Known } from "./controls.ts";
 import { decidedIn, elementsOf, outright, patched, propsIn, withProp, wrapped, type Prop } from "./props.ts";
-import { boxesOf, diffOf, ENDS, planOf, threeOf, revsKey, revsOf, revsRound, rowOf, rowsOf, stateOf, type Diff, type Row, type Token } from "./words.ts";
+import { boxesOf, cutAlike, diffOf, ENDS, planOf, threeOf, revsKey, revsOf, revsRound, rowOf, rowsOf, stateOf, type Diff, type Row, type Token } from "./words.ts";
 
 /** A paragraph of one version: its element, the looks of its runs, and what its objects are. */
 export interface Version {
@@ -35,7 +35,7 @@ export interface Version {
   readonly control: (el: number) => Control;
   /** The marks of moves beside it, between it and another paragraph. */
   readonly loose: { readonly before: readonly number[]; readonly after: readonly number[] };
-  /** Whether a move of this name waits in the part. */
+  /** Whether a move of this name, author and day waits in the part. */
   readonly hasMove: (name: string) => boolean;
 }
 export interface Asking {
@@ -51,6 +51,8 @@ export interface Asking {
   readonly shifted: ReadonlySet<string>;
   /** A text box of `now` as markup, with what that of `theirs` has otherwise than that of `base` in its paragraphs. */
   readonly box: (base: number, theirs: number, now: number) => string;
+  /** The change that waits at the paragraph's end in `theirs` is of another one's end in `now`. */
+  readonly endStays?: boolean;
 }
 export interface MergedParagraph {
   /** The paragraph as `now` holds it then; null where nothing of it changes. */
@@ -90,7 +92,7 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
       names,
       (a) => placeIn(a, known),
     );
-  const [B, T, N] = [base === null || kb === undefined ? { tokens: [], tail: [] } : row(base, rb, kb), row(theirs, rt, kt), row(now, rn, kn)];
+  const [B, T, N] = cutAlike([base === null || kb === undefined ? { tokens: [], tail: [] } : row(base, rb, kb), row(theirs, rt, kt), row(now, rn, kn)]) as [Row, Row, Row];
   const three = threeOf(B.tokens, T.tokens, N.tokens);
   const { toTheirs, toNow } = three;
   const { only, prefer, stamp } = ask;
@@ -302,13 +304,15 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     }
     const states = [stateOf(b), stateOf(t), stateOf(token)];
     const linked = base !== null && b.atoms[0] !== undefined && t.atoms[0] !== undefined && (boxKey(b.atoms[0]) !== boxKey(t.atoms[0]) || linkOf(lookAt(base, b.atoms[0]), base, b.atoms[0]) !== linkOf(lookAt(theirs, t.atoms[0]), theirs, t.atoms[0]));
-    const both = states[0] !== states[1] && states[1] !== states[2] && states[0] !== states[2];
+    // Two that strike one word mean the same: it waits under the name it has.
+    const alike = states[0] === "" && strikesIn(t) && strikesIn(token);
+    const both = !alike && states[0] !== states[1] && states[1] !== states[2] && states[0] !== states[2];
     const link = (v: Version, a: Atom | undefined): string => (a === undefined ? "" : linkOf(lookAt(v, a), v, a));
     const bothLink = linked && base !== null && link(now, token.atoms[0]) !== link(base, b.atoms[0]) && link(now, token.atoms[0]) !== link(theirs, t.atoms[0]);
     if (both || bothLink) clash = true;
     const partly = revsOf(t.atoms[0] as Atom).some((w) => broken.has(w.key));
     if (partly && states[0] !== states[1]) clash = true;
-    const decided = !partly && !plan.held.has(k) && !(both && ask.prefer === "now") && states[0] !== states[1] && states[1] !== states[2] && (only === null || [...revsOf(b.atoms[0] as Atom), ...revsOf(t.atoms[0] as Atom)].some((w) => only.has(w.rev?.id ?? "")));
+    const decided = !alike && !partly && !plan.held.has(k) && !(both && ask.prefer === "now") && states[0] !== states[1] && states[1] !== states[2] && (only === null || [...revsOf(b.atoms[0] as Atom), ...revsOf(t.atoms[0] as Atom)].some((w) => only.has(w.rev?.id ?? "")));
     // A field that was struck is written in other marks than one that stands: it comes as it is there.
     if (decided && b.atoms.length !== t.atoms.length) {
       changed = true;
@@ -370,8 +374,11 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   const [endB, endT, endN] = [lastOf(base, pb), lastOf(theirs, pt), lastOf(now, pn)];
   const by = (some: readonly Prop[]): string => some.map((p) => [p.name, ...["author", "date"].map((k) => new RegExp(`\\sw:${k}="([^"]*)"`, "u").exec(p.xml)?.[1] ?? "")].join("\u0001")).join("\u0002");
   const asked = (some: readonly Prop[]): boolean => some.some((p) => only?.has(/\sw:id="([^"]*)"/u.exec(p.xml)?.[1] ?? "") === true);
-  const marked = by(endB) !== by(endT) && by(endT) !== by(endN) && (only === null || asked(endB) || asked(endT));
-  if (marked) pPr = markedWith(pPr, endT.map((p) => ({ ...p, xml: dress.mapped(p) })));
+  const marked = ask.endStays !== true && by(endB) !== by(endT) && by(endT) !== by(endN) && (only === null || asked(endB) || asked(endT));
+  // A line that both strike waits under the name it has; one that waits as new in `now` can be struck.
+  const goes = (some: readonly Prop[]): boolean => some.some((p) => p.name === "w:del" || p.name === "w:moveFrom");
+  const putIn = endB.length === 0 && goes(endT) && !goes(endN) ? endN : [];
+  if (marked && !(endB.length === 0 && goes(endT) && goes(endN))) pPr = markedWith(pPr, [...putIn, ...endT.map((p) => ({ ...p, xml: dress.mapped(p) }))]);
   if (dress.clash) clash = true;
   if (pPr !== pn.pPr) changed = true;
   if (!changed) return { xml: null, clash, stands, untracked: [] };
@@ -703,8 +710,8 @@ export function withMark(pPr: string, rev: Rev | null, next: () => number): stri
 }
 const MARK = /^w:(?:ins|del|moveFrom|moveTo)$/u;
 /** The pending changes of a paragraph's end, by its properties. */
-const pendingEnd = (pPr: string): Prop[] => propsIn(propsIn(pPr).find((p) => p.name === "w:rPr")?.xml ?? "").filter((p) => MARK.test(p.name));
-function markedWith(pPr: string, marks: readonly Prop[]): string {
+export const pendingEnd = (pPr: string): Prop[] => propsIn(propsIn(pPr).find((p) => p.name === "w:rPr")?.xml ?? "").filter((p) => MARK.test(p.name));
+export function markedWith(pPr: string, marks: readonly Prop[]): string {
   const rPr = propsIn(pPr).find((p) => p.name === "w:rPr");
   const props = [...marks, ...propsIn(rPr?.xml ?? "").filter((p) => !MARK.test(p.name))];
   if (props.length === 0) return wrapped("pPr", propsIn(pPr).filter((p) => p.name !== "w:rPr"), pPr);
