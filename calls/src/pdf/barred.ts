@@ -45,14 +45,7 @@ export class Barred {
 
   /** `never`: words that a caller names. `did` and `mine`: the pages of `theirs` and of `now` as `base` has them, and `pairs`, the lines of `theirs`; null where nothing is known of them. */
   static async of(never: readonly string[], { base, theirs, now }: Readonly<Record<"base" | "theirs" | "now", State>>, pages: { readonly did: PagesPaired; readonly mine: PagesPaired; readonly pairs: readonly Pair[] } | null): Promise<Barred> {
-    const nodes = pages === null ? [] : pageTree(now.read.doc);
-    const ofBase = new Map(nodes.flatMap((node, j) => {
-      const [i, page] = [pages?.mine.was[j] ?? null, now.read.model.pages[j]];
-      // Black that another program drew is known by what it took the place of.
-      const drawn = page === undefined ? [] : (pages?.mine.black?.get(j) ?? []).map((b) => userBox(page, rectOf(b)));
-      const black = [...blackAreas(now.read.doc, node), ...drawn];
-      return i === null || black.length === 0 ? [] : [[i, black] as const];
-    }));
+    const ofBase = pages === null ? new Map<number, readonly Area[]>() : blackOf(now, pages.mine);
     const ofTheirs = (areas: ReadonlyMap<number, readonly Area[]>): Map<number, readonly Area[]> => new Map((pages?.did.was ?? []).flatMap((i, t) => (i !== null && areas.has(i) ? [[t, areas.get(i) ?? []] as const] : [])));
     const [ofIts, had] = [new Covered(base, ofBase), await wordsUnder(base.read.doc, base.read.engine, ofBase)];
     const before = ofTheirs(had.bare);
@@ -66,12 +59,8 @@ export class Barred {
       if (was?.part === "words") under.push(...blacked.between(was, is.text));
       else if (black.theirs.under(is) > 0) under.push(is.text);
     }
-    // What went black where no page shows it is listed in the file, by its number or its name there.
     const went = pages === null ? new Set<number | string>() : wentBlack(now.read.doc);
-    const gone = went.size === 0 ? [] : [base, theirs].flatMap((s) => s.lines.filter((l) => isListed(went, l)));
-    for (const l of gone) if (l.part === "marks" || !now.lines.some((n) => n.part === "fields" && n.field === l.field && n.value !== null && n.value !== false)) under.push(...heldIn(l));
-    const about = went.size === 0 ? [] : [base, theirs].flatMap((s) => aboutOf(s.read)).filter((t) => !aboutOf(now.read).includes(t) && (went.has(`${t[0]?.toUpperCase()}${t.slice(1).split(":")[0]}`) || t.startsWith("bookmark: ")));
-    under.push(...about.map((t) => t.slice(t.indexOf(": ") + 2)));
+    under.push(...listedIn(went, [base, theirs], now));
     // What a line of `now` still says is no secret of it.
     const signs = [...new Set(under.flatMap(signsOf))];
     const all = new Telling(signs);
@@ -163,6 +152,31 @@ export class Barred {
     const { doc, model } = this.theirs.read;
     return this.words.any && l.part === "marks" && model.notes.some((n) => markName(n.ref) === l.line && tellsMark(doc, n.ref, this.words));
   }
+}
+
+/** Where pages of `base`, by their place from 0, are black in `now`, in the page's own measure. */
+function blackOf(now: State, mine: PagesPaired): Map<number, readonly Area[]> {
+  return new Map(pageTree(now.read.doc).flatMap((node, j) => {
+    const [i, page] = [mine.was[j] ?? null, now.read.model.pages[j]];
+    // Black that another program drew is known by what it took the place of.
+    const drawn = page === undefined ? [] : (mine.black?.get(j) ?? []).map((b) => userBox(page, rectOf(b)));
+    const black = [...blackAreas(now.read.doc, node), ...drawn];
+    return i === null || black.length === 0 ? [] : [[i, black] as const];
+  }));
+}
+
+/** What went black where no page shows it, as other states of the file still have it: `now` lists which marks, fields and properties it was. */
+function listedIn(went: ReadonlySet<number | string>, states: readonly State[], now: State): string[] {
+  if (went.size === 0) return [];
+  const filled = new Set(now.lines.flatMap((l) => (l.part === "fields" && l.value !== null && l.value !== false ? [l.field] : [])));
+  const still = new Set(aboutOf(now.read));
+  return states.flatMap((s) => [
+    ...s.lines.flatMap((l) => (isListed(went, l) && !(l.part === "fields" && filled.has(l.field)) ? heldIn(l) : [])),
+    ...aboutOf(s.read).flatMap((text) => {
+      const [name = "", said = ""] = [text.slice(0, text.indexOf(": ")), text.slice(text.indexOf(": ") + 2)];
+      return !still.has(text) && (name === "bookmark" || went.has(name.replace(/^./u, (c) => c.toUpperCase()))) ? [said] : [];
+    }),
+  ]);
 }
 
 /** Whether a mark or a field is among those that went black. */
