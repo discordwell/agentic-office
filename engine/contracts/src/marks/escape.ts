@@ -6,17 +6,26 @@ import { ESCAPABLE } from "./scan.ts";
 export function minimalEscapes(text: string, read: (text: string) => string): string {
   if (!text.includes("\\")) return text;
   const want = read(text);
+  return leastEscaped(text, (candidate) => read(candidate) === want);
+}
+
+/** As minimalEscapes, by whether a text without one more backslash reads as `text` does. */
+export function leastEscaped(text: string, same: (candidate: string) => boolean): string {
   let out = text;
   let changed = true;
   while (changed) {
     changed = false;
-    for (let i = 0; i < out.length; i++) {
-      if (out[i] !== "\\" || !ESCAPABLE.has(out[i + 1] ?? "")) continue;
+    for (let i = out.indexOf("\\"); i >= 0; i = out.indexOf("\\", i)) {
+      if (!ESCAPABLE.has(out[i + 1] ?? "")) {
+        i++;
+        continue;
+      }
       const candidate = out.slice(0, i) + out.slice(i + 1);
-      if (read(candidate) === want && unmarked(candidate) === candidate) {
+      if (same(candidate) && unmarked(candidate) === candidate) {
         out = candidate;
         changed = true;
-      } else i++;
+        i++;
+      } else i += 2;
     }
   }
   return out;

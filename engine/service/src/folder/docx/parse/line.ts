@@ -17,6 +17,7 @@ import {
   PARA_LOOK_FORMS,
   PARAGRAPH_BREAK,
   parseInline,
+  remembering,
   tokensMatchText,
   unreadLangWord,
   unreadHeightWord,
@@ -162,16 +163,47 @@ function unknownAnchor(line: string, m: RegExpExecArray, issued: ReadonlySet<Anc
 
 const HEADING = /^(#{1,9})(?: |$)/u;
 const ITEM = /^((?: {2})*)-(?: |$)/u;
-function rowContent(content: string, styled: Styled): Read {
+/** The texts of a row's cells, from its first "| " on; null for a line that ends as no row does. */
+function cellTexts(content: string): string[] | null {
   // "| |" is an empty cell, as the folder's refusals write it: its one space serves both separators, so "| |" is a
   // row of one empty cell and "| | |" of two.
   const spaced = content.replace(/(?<!\\)\|(?= \|)/gu, "| ");
-  if (!(spaced.length >= 4 && spaced.endsWith(" |"))) {
+  return spaced.length >= 4 && spaced.endsWith(" |") ? splitOutside(spaced.slice(2, -2), " | ") : null;
+}
+
+const UNSTYLED: Styled = new Set();
+/** A cell as read where no style has marks, and what its row's content takes of it and what its slips do, to compare. */
+const cellRead = remembering((text) => {
+  const cell = cellOf(text, UNSTYLED);
+  const { paras, ids, looks, forms, fill, above, ...rest } = cell;
+  return { cell, shows: JSON.stringify([paras, ids, looks, forms, fill, above]), rest: JSON.stringify(rest) };
+});
+
+/** Whether two rows, each from its first "| " on, read the same: cell by cell, since one long row has a hundred. */
+export function sameRow(a: string, b: string): boolean {
+  const [x, y] = [cellTexts(a), cellTexts(b)];
+  if (x !== null && y !== null) {
+    if (x.length !== y.length) return false;
+    let alike = true;
+    for (let k = 0; k < x.length; k++) {
+      if (x[k] === y[k]) continue;
+      const [p, q] = [cellRead(x[k] ?? ""), cellRead(y[k] ?? "")];
+      if (p.shows !== q.shows) return false;
+      alike &&= p.rest === q.rest;
+    }
+    if (alike) return true;
+  }
+  return JSON.stringify(rowContent(a, UNSTYLED)) === JSON.stringify(rowContent(b, UNSTYLED));
+}
+
+function rowContent(content: string, styled: Styled): Read {
+  const texts = cellTexts(content);
+  if (texts === null) {
     const fixed = content.endsWith("|") ? `${content.slice(0, -1).trimEnd()} |` : `${content} |`;
     const said = "A row line ends with ' |'.";
     return { content: null, slip: { code: "line_unparsed", said, instead: fixed } };
   }
-  const cells = splitOutside(spaced.slice(2, -2), " | ").map((c) => cellOf(c, styled));
+  const cells = texts.map((c) => (styled.size === 0 ? cellRead(c).cell : cellOf(c, styled)));
   const open = cells.find((c) => c.unclosed !== null)?.unclosed ?? null;
   const bad = cells.find((c) => c.badLook !== null)?.badLook ?? null;
   const loose = cells.find((c) => c.looseLook !== null)?.looseLook ?? null;
@@ -347,7 +379,7 @@ function lookAfterMarker(
 export function readContent(
   content: string,
   anchored: boolean,
-  styled: Styled = new Set(),
+  styled: Styled = UNSTYLED,
 ): Read {
   const indent = NESTED.exec(content)?.[0].length ?? 0;
   const unindented = content.slice(indent);

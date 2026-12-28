@@ -157,11 +157,6 @@ const LAST = 4;
 let last: readonly WeakRef<OpenDocument>[] = [];
 const OWNED = new WeakMap<OpenDocument, Uint8Array>();
 
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return false;
-  return true;
-}
 const sameLimits = (a: OpenLimits, b: OpenLimits): boolean =>
   a.maxEntries === b.maxEntries && a.maxPartBytes === b.maxPartBytes && a.maxTotalBytes === b.maxTotalBytes && a.maxRatio === b.maxRatio;
 
@@ -171,7 +166,7 @@ function openedBefore(bytes: Uint8Array, limits: OpenLimits, accept: readonly Pa
     .flatMap((r) => r.deref() ?? [])
     .find((doc) => {
       const [own, m] = [OWNED.get(doc), model(doc)];
-      return own !== undefined && accept.includes(m.kind) && sameLimits(m.limits, limits) && sameBytes(own, bytes);
+      return own !== undefined && accept.includes(m.kind) && sameLimits(m.limits, limits) && own.length === bytes.length && Buffer.compare(own, bytes) === 0;
     });
 }
 
@@ -180,7 +175,7 @@ function openedBefore(bytes: Uint8Array, limits: OpenLimits, accept: readonly Pa
  * checked against its CRC, every XML part is decoded and its prolog scanned, and the parts that open must read
  * are tokenized: the content types, the relationships, the main part, and for Word every XML part. A Word
  * file's same bytes asked for again, as each check of a save asks, are the document they opened as; what was refused is
- * opened anew, and so is what a caller counts the work of (`meter`) or has read parts of (`before`).
+ * opened anew, and so is what a caller counts the work of (`meter`). `before`: the parts a caller has read.
  */
 export function openPackage(
   bytes: Uint8Array,
@@ -189,13 +184,12 @@ export function openPackage(
   meter?: WorkMeter,
   before?: ReadBefore,
 ): OpenResult {
-  const isPlain = meter === undefined && before === undefined;
-  const had = isPlain ? openedBefore(bytes, limits, accept) : undefined;
+  const had = meter === undefined ? openedBefore(bytes, limits, accept) : undefined;
   if (had !== undefined) return { ok: true, doc: had };
   // The document keeps views into these bytes, so it owns a copy and stays a value whatever the caller does next.
   const own = new Uint8Array(bytes);
   const opened = openedAnew(own, limits, accept, meter ?? workMeter(), before ?? (() => null));
-  if (isPlain && opened.ok && TOKENIZED_AT_OPEN.has(model(opened.doc).kind)) {
+  if (meter === undefined && opened.ok && TOKENIZED_AT_OPEN.has(model(opened.doc).kind)) {
     OWNED.set(opened.doc, own);
     last = [new WeakRef(opened.doc), ...last].slice(0, LAST);
   }

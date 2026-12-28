@@ -17,8 +17,8 @@ import { plural, type AuthorChanges } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
 import type { CellForm, LineFaces } from "@agentic-office/contracts/folder";
 import { MERGED_ABOVE } from "../parse/cell.ts";
-import { readContent, readPlaced } from "../parse/line.ts";
-import { altLabel, minimalEscapes, renderMarked, type FaceOf } from "@agentic-office/contracts/marks";
+import { readContent, readPlaced, sameRow } from "../parse/line.ts";
+import { altLabel, leastEscaped, minimalEscapes, remembering, renderMarked, type FaceOf } from "@agentic-office/contracts/marks";
 import { cutMore } from "./escape.ts";
 import { ownWords, spanOf } from "./faces.ts";
 import type { SectionLines } from "./sections.ts";
@@ -158,10 +158,16 @@ export function metaOf(
   ];
 }
 
-const readBlock = (anchored: boolean) => (content: string) =>
-  JSON.stringify(readContent(content, anchored));
+const readBlock = (content: string): string => JSON.stringify(readContent(content, true));
 /** A header's or footer's line, which reads a [ ] after its placement's as its own (parse/line.ts readPlaced). */
 const readPlacedBlock = (content: string): string => JSON.stringify(readPlaced(content, true));
+/** An anchored block's line with no more escapes than it needs to read the same. */
+export const escapedBlock: (content: string) => string = remembering((content) => minimalEscapes(content, readBlock));
+const escapedPlaced = remembering((content) => minimalEscapes(content, readPlacedBlock));
+/** The same of a row, from its first "| " on: what a [ ] before that says is no matter of its cells. */
+export const escapedRow: (content: string) => string = remembering((content) =>
+  leastEscaped(content, (candidate) => sameRow(content, candidate)),
+);
 
 /**
  * A text block's content: [META], marker, ⟨label⟩ and text, escaped as little as the parser allows; `lead`: a header's
@@ -180,10 +186,7 @@ export function blockContent(
     label === null || label === "" ? null : `⟨${label}⟩`,
   ].filter((p): p is string => p !== null);
   const text = renderMarked(b.inline, ctx.styleMarks.get(b.anchor) ?? [], spanFor(ctx, b.anchor));
-  return minimalEscapes(
-    [...pieces, text].join(" "),
-    lead === null ? readBlock(true) : readPlacedBlock,
-  );
+  return (lead === null ? escapedBlock : escapedPlaced)([...pieces, text].join(" "));
 }
 
 /** The lines of one logical line: the anchored line, its content after `indent`, and its `more` lines. */
@@ -310,6 +313,6 @@ export function rowContent(
     }
   });
   const height = ctx.rowHeights?.get(row.anchor);
-  const content = `${height === undefined ? "" : `[${height}] `}| ${texts.join(" | ")} |`;
-  return { content: minimalEscapes(content, readBlock(true)), cells };
+  const content = escapedRow(`| ${texts.join(" | ")} |`);
+  return { content: height === undefined ? content : `[${height}] ${content}`, cells };
 }
