@@ -11,9 +11,9 @@ import { mainDocumentPart, packagePart, packageParts, partBytes, relationshipsOf
 import { withoutLostLinks } from "../opc/link-rels.ts";
 import { attr, child, children, nameElements, placesOf, readDocument, sectionProps, type Named } from "../wml/index.ts";
 import { decodeAttribute, elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
-import { aligned, markupOf, wordsOf, type Pair } from "./align.ts";
+import { aligned, alike, markupOf, wordsOf, type Pair } from "./align.ts";
 import { Carry, openRoot, type Renamed } from "./carry.ts";
-import { besideOf, isBlankKey, isLine, keyAt, linesApart, wordsAt, type LineBeside } from "./found.ts";
+import { besideOf, isBlankKey, isLine, keyAt, linesApart, wordsAt, type LineBeside, type LineBy } from "./found.ts";
 import { remarkedIn, withMarks, type Remarked } from "./comments.ts";
 import { fieldLeft, longFields, marksLeft, openEnds, Remarks, withoutLoneMarks } from "./halves.ts";
 import { renumbers } from "./renumbers.ts";
@@ -74,8 +74,11 @@ export type PasteOutcome =
       /** A comment stays on other lines that the small file has no more. */
       readonly left: boolean;
     }
-  /** "places": it does not stand where it says; `words`: those that would be lost, or stand there though nobody wrote them, in their order. */
-  | { readonly ok: false; readonly why: "places" | { readonly words: readonly string[] } | PackageRefusal };
+  /**
+   * "places": it does not stand where it says; `words`: those that would be lost, or stand there though nobody wrote them,
+   * in their order; `misplaced`: those of a line that would stand before one that it stands after in the small file.
+   */
+  | { readonly ok: false; readonly why: "places" | { readonly words: readonly string[] } | { readonly misplaced: readonly string[] } | PackageRefusal };
 
 /**
  * `long`: the file the cut was made of; `small`: the cut as it was made, which `stood` so there; `now`: the cut as it is now;
@@ -116,6 +119,8 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
   const marked = [...stories.values()].some((s) => s.touchesMarks(remarked));
   const doc = renumbers(long, now, rewritten) ? recounted({ now: long, theirs: now, stamp }, laid) : laid;
   const [blocks, before] = [[...stories].flatMap(([, story]) => story.places()), [...stories].flatMap(([, story]) => story.beside(stood.beside))];
+  const misplaced = blocks.find((b, k) => b.count > 0 && blocks.slice(0, k).some((x) => x.part === b.part && x.count > 0 && x.cutAt < b.cutAt && x.at + x.count > b.at));
+  if (misplaced !== undefined) return { ok: false, why: { misplaced: wordsAmong(namedOf(laid, misplaced.part), misplaced.at) } };
   const own = new Set(blocks.flatMap((b) => range(b.at, b.at + b.count).map((at) => `${b.part} ${at}`)));
   const apart = doc === laid ? [] : packageParts(doc).flatMap(({ name }) => linesApart(namedOf(laid, name), namedOf(doc, name)).map((at) => `${name} ${at}`));
   const inside = apart.filter((x) => own.has(x)).length;
@@ -260,23 +265,24 @@ class Story {
 
   /** The children of an element that holds blocks. `whole`: the cut has all of it, so each child has its own place. */
   private holder(c: number, j: number, n: number, whole: boolean): void {
-    const [cs, js, ns] = [children(this.c, c), children(this.j, j), whole ? children(this.n, n) : []];
+    // A mark between two lines of the cut says nothing of which line is which.
+    const lines = (x: Named, el: number): number[] => (whole ? children(x, el) : children(x, el).filter((k) => !BETWEEN.test(x.name[k] ?? "")));
+    const [cs, js, ns] = [lines(this.c, c), lines(this.j, j), whole ? children(this.n, n) : []];
     // The body's last section properties are those of some section of the file.
     const at = new Map(cs.map((el, k) => [el, whole ? (ns[k] ?? -1) : (this.there.get(el) ?? (this.c.name[el] === "w:sectPr" ? -1 : this.propertyAt(el, n)))] as const));
     const ownOf = ({ was }: Pair): number => (was === null ? -1 : (at.get(was) ?? -1));
     const pairs = whole ? aligned(this.c, cs, this.j, js) : this.inEmptied(aligned(this.c, cs, this.j, js), ownOf).flatMap((one) => this.apart(one, ownOf(one)));
     if (!whole) for (const p of pairs) if (p.was !== null && this.units.has(p.was) && (p.now === null || (wordsOf(this.j, p.now) === "" && wordsOf(this.c, p.was) !== ""))) this.went.add(p.was);
-    /** The offset at which the next line begins that both have. */
+    /** The offset at which the next line begins that both have; one that goes is no border. */
     const nextFrom = (k: number): number => {
-      const next = pairs.slice(k + 1).find((p) => p.was !== null && ownOf(p) >= 0 && isBlock(this.c, p.was));
+      const next = pairs.slice(k + 1).find((p) => p.was !== null && p.now !== null && ownOf(p) >= 0 && isBlock(this.c, p.was));
       return next === undefined ? endIn(this.n, n) : (this.n.t.start[ownOf(next)] ?? 0);
     };
-    /** The blocks that come in from the k-th to the next line that both have. */
-    const comingFrom = (k: number): number[] => {
-      const next = pairs.findIndex((p, i) => i > k && p.was !== null && ownOf(p) >= 0 && isBlock(this.c, p.was));
-      return pairs.slice(k, next < 0 ? undefined : next).flatMap((p) => (p.now !== null && !p.same && isBlock(this.j, p.now) && wordsOf(this.j, p.now) !== "" ? [p.now] : []));
-    };
+    // Whether the cut has a line of the whole file here still.
+    const alone = !pairs.some((p) => p.now !== null && ownOf(p) >= 0 && p.was !== null && isBlock(this.c, p.was));
     let before: number | null = null;
+    // Where the last line ends that both have.
+    let from = 0;
     // What came in last, where it stands among what was taken out before.
     let last: Placed | null = null;
     const pending: number[] = [];
@@ -289,6 +295,7 @@ class Story {
         if (!whole && pair.was !== null && !isBlock(this.c, pair.was)) continue;
         for (const el of pending.splice(0)) this.insert(el, whole ? (this.n.t.start[own] ?? 0) : this.outside(el, this.n.t.start[own] ?? 0, n, -1), whole);
         [before, last] = [this.n.t.start[endOf(this.n, own) + 1] ?? this.n.t.source.length, null];
+        if (pair.now !== null) from = before;
         continue;
       }
       if (pair.was !== null && !pair.same && isBlock(this.c, pair.was) && wordsOf(this.c, pair.was) !== "") this.stood = false;
@@ -302,7 +309,7 @@ class Story {
       // A block of the cut's own stands nowhere: what was typed into it is new.
       if (pair.was !== null && (wordsOf(this.j, now) === "" || wordsOf(this.c, pair.was) !== "")) continue;
       if (!whole && this.isOwnMark(now)) continue;
-      const place: Placed | null = whole ? null : this.placeOf(now, before ?? 0, nextFrom(k), n, last, () => comingFrom(k));
+      const place: Placed | null = whole ? null : this.placeOf(now, from, nextFrom(k), n, last, alone);
       if (place !== null) {
         place.item.els.push(now);
         last = place;
@@ -334,7 +341,7 @@ class Story {
     const out = [...pairs];
     const hasPlace = (el: number | null): boolean => {
       const words = el === null ? [] : this.wordsIn(el);
-      return words.length > 0 && !words.every(isBlankKey) && this.spots.some((s) => itemAt(s, words, null) >= 0);
+      return words.length > 0 && !words.every(isBlankKey) && this.spots.some((s) => itemAt(s, words, null, SURE) >= 0);
     };
     for (const [k, p] of out.entries()) {
       if (p.was === null || p.same || ownOf(p) < 0 || !isBlank(this.c, p.was, true) || !hasPlace(p.now)) continue;
@@ -355,9 +362,12 @@ class Story {
     const { was, now } = pair;
     if (was === null || now === null || own < 0 || pair.same || !isBlock(this.j, now)) return [pair];
     const id = attr(this.c, was, "w14", "paraId");
-    if ((id !== undefined && id === attr(this.j, now, "w14", "paraId")) || wordsOf(this.c, was) === wordsOf(this.j, now)) return [pair];
+    const [old, text] = [wordsOf(this.c, was), wordsOf(this.j, now)];
+    if ((id !== undefined && id === attr(this.j, now, "w14", "paraId")) || old === text) return [pair];
     const words = this.wordsIn(now);
-    const spot = words.every(isBlankKey) ? undefined : this.spots.find((s) => itemAt(s, words, null) >= 0);
+    // One that is like the line in whose row it stands is that one, changed; what stands in an empty line is typed there.
+    const ways: readonly LineBy[] = old.trim() === "" || alike(old, text) >= 0.5 ? SURE : [...SURE, "likeness"];
+    const spot = words.every(isBlankKey) ? undefined : this.spots.find((s) => itemAt(s, words, null, ways) >= 0);
     if (spot === undefined) return [pair];
     const [goes, comes] = [{ was, now: null, same: false }, { was: null, now, same: false }];
     return spot.from <= (this.n.t.start[own] ?? 0) ? [comes, goes] : [goes, comes];
@@ -370,18 +380,18 @@ class Story {
   }
 
   /**
-   * Where a block that comes in stands among what was taken out between two offsets: where its own words stood, or, with
-   * other words, in the order of what is out where as many come in; else right after what came in before it, else at the
-   * first place at which nothing is yet. Null where nothing was taken out there. `coming`: it and what comes in after it.
+   * Where a block that comes in stands among what was taken out between two offsets: where it stood itself; else right after
+   * what came in before it. Only where the cut has no line beside it (`alone`) is it at the first place at which nothing is
+   * yet. Null for one that stands beside a line of the cut.
    */
-  private placeOf(el: number, from: number, to: number, holder: number, last: Placed | null, coming: () => readonly number[]): Placed | null {
+  private placeOf(el: number, from: number, to: number, holder: number, last: Placed | null, alone: boolean): Placed | null {
     const words = this.wordsIn(el);
     const some = this.spots.flatMap((spot) => {
       const offset = this.offsetOf(spot.at, holder);
       return offset === null || offset < from || offset > to ? [] : [{ spot, offset }];
     });
-    for (const { spot, offset } of some) {
-      const k = itemAt(spot, words, last?.spot === spot ? last.item : null);
+    for (const { spot, offset, ways } of [SURE, ["likeness"] as const].flatMap((ways) => some.map((x) => ({ ...x, ways })))) {
+      const k = itemAt(spot, words, last?.spot === spot ? last.item : null, ways);
       const item = spot.items[k];
       if (item === undefined) continue;
       spot.from = offset;
@@ -389,14 +399,7 @@ class Story {
       spot.items.splice(k + 1, words.length - 1);
       return { spot, item };
     }
-    const out = some.flatMap(({ spot, offset }) => spot.items.flatMap((item) => (item.words !== null && !isBlankKey(item.words) && item.els.length === 0 ? [{ spot, offset, item }] : [])));
-    const others = coming().filter((x) => !some.some(({ spot }) => itemAt(spot, this.wordsIn(x), null) >= 0));
-    const [first] = out;
-    if (first !== undefined && others.length === out.length && others[0] === el) {
-      first.spot.from = first.offset;
-      return first;
-    }
-    if (last !== null) return last;
+    if (last !== null || !alone) return last;
     const free = some.find(({ spot }) => spot.items.length === 0 || spot.items.some((x) => x.words !== null && x.els.length === 0));
     if (free === undefined) return null;
     const item: Item = { words: null, els: [] };
@@ -534,13 +537,14 @@ class Story {
       if (had === there || y < 0) continue;
       if (has === had) out.push({ ...elementRange(j.t, y), text: there });
     }
+    const first = j.t.start[b < 0 ? now + 1 : endOf(j, b) + 1] ?? 0;
+    const last = j.t.start[endOf(j, now)] ?? 0;
+    const inWas = (at: number): boolean => was < at && at < endOf(c, was);
     // A comment that begins here and whose mark goes with another line begins here still.
-    for (const start of placesOf(c, "w:commentRangeStart")) {
-      const id = attr(c, start, "w", "id");
-      if (!(was < start && start < endOf(c, was)) || !this.isLeft(id)) continue;
-      const at = j.t.start[b < 0 ? now + 1 : endOf(j, b) + 1] ?? 0;
-      out.push({ from: at, to: at, text: markupOf(c, start) });
-    }
+    for (const start of placesOf(c, "w:commentRangeStart")) if (inWas(start) && this.isLeft(attr(c, start, "w", "id"))) out.push({ from: first, to: first, text: markupOf(c, start) });
+    // So does a bookmark that no line has any more, as when nothing is left of this one's words.
+    for (const [name, at] of [["w:bookmarkStart", first], ["w:bookmarkEnd", last]] as const)
+      for (const mark of placesOf(c, name)) if (inWas(mark) && !placesOf(j, name).some((x) => attr(j, x, "w", "id") === attr(c, mark, "w", "id") && isInLine(j, x))) out.push({ from: at, to: at, text: markupOf(c, mark) });
     return [...out, ...this.sectionIn(now)];
   }
 
@@ -739,6 +743,18 @@ class Story {
   }
 }
 
+/** The words of a paragraph of a part. */
+const wordsAmong = (n: Named | undefined, at: number): string[] => (n === undefined ? [] : wordsOf(n, paragraphAt(n, at)).split(/\s+/u).filter((w) => w !== ""));
+
+/** Whether something of a story is in a paragraph. */
+function isInLine(n: Named, at: number): boolean {
+  let el = at;
+  while (el >= 0 && n.name[el] !== "w:p") el = n.t.parent[el] ?? -1;
+  return el >= 0;
+}
+
+/** Marks that stand between blocks. */
+const BETWEEN = /^w:(?:bookmark(?:Start|End)|comment(?:Range|Reference)|(?:move(?:From|To)Range|perm|customXml(?:Ins|Del|Move)\w*Range)(?:Start|End)|proofErr)/u;
 const MARKS = /<(?:[\w.-]+:)?(?:bookmark(?:Start|End)|comment(?:Range|Reference)|move(?:From|To)Range)/u;
 
 /** The element of a part that holds its blocks. */
@@ -749,18 +765,22 @@ function endIn(n: Named, holder: number): number {
   return n.t.start[n.name[last] === "w:sectPr" ? last : endOf(n, holder)] ?? n.t.source.length;
 }
 const PROPERTIES: ReadonlySet<string> = new Set(["w:trPr", "w:tcPr"]);
+const SURE: readonly LineBy[] = ["id", "words"];
 /** An edit that writes nothing: it says where something is out. */
 const isPlace = (e: Edit): boolean => e.out !== undefined && e.gone === undefined;
 
-/** The first of what is still out at a place that these paragraphs are, after `last` where it can be; -1 for none. */
-function itemAt({ items }: Spot, words: readonly string[], last: Item | null): number {
-  const is = (k: number, by: "id" | "words"): boolean =>
+/**
+ * The first of what is still out at a place that these paragraphs are, after `last` where it can be; -1 for none. `ways`: how
+ * it is known, the surest first.
+ */
+function itemAt({ items }: Spot, words: readonly string[], last: Item | null, ways: readonly LineBy[]): number {
+  const is = (k: number, by: LineBy): boolean =>
     words.every((w, i) => {
       const item = items[k + i];
       return item !== undefined && item.words !== null && item.els.length === 0 && isLine(item.words, w, by);
     });
   const after = last === null ? -1 : items.indexOf(last);
-  for (const by of ["id", "words"] as const) {
+  for (const by of ways) {
     const all = range(0, items.length).filter((k) => is(k, by));
     const found = all.find((k) => k > after) ?? all[0];
     if (found !== undefined) return found;

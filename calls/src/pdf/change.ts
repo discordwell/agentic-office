@@ -220,7 +220,7 @@ function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made:
     format: "pdf",
     file: same ? file : made.file,
     changes,
-    notes: [...idle, ...pastEdge(changes, after), ...(made.applied === null ? [] : fillNotes(made.applied, after)), ...made.notes, ...(made.pages === null ? [] : pageNotes(made.pages))],
+    notes: [...idle, ...pastEdge(changes, after), ...(made.applied === null ? [] : fillNotes(made.applied, after, given.model)), ...made.notes, ...(made.pages === null ? [] : pageNotes(made.pages))],
     refused,
     written: same ? "as_given" : starts(made.file, file) ? "added" : "whole",
   };
@@ -249,13 +249,16 @@ function pastEdge(changes: readonly PdfChange[], after: readonly PdfLine[]): Not
 }
 
 /** What a fill leaves that somebody should know of. */
-function fillNotes(a: PdfApplied, after: readonly PdfLine[]): Note[] {
+function fillNotes(a: PdfApplied, after: readonly PdfLine[], { form }: Read["model"]): Note[] {
   const names = new Map([...a.fields, ...a.computed, ...a.shared, ...a.notComputed].map((f) => [f.anchor, f.fullName] as const));
   const note = (code: string, anchor: (typeof a.fields)[number]["anchor"], said: (name: string) => string): Note => {
     const name = names.get(anchor) ?? "";
     return { code, line: after.find((l) => l.field === name)?.line ?? null, said: said(name) };
   };
+  // The layer stays where it has scripts of its own, also when it has no place for a value.
+  const placeless = a.secondLayer.state === "in_step" ? a.fields.filter((x) => !x.skipped && form?.fields.find((f) => f.anchor === x.anchor)?.xfaNode.kind !== "bound") : [];
   return [
+    ...placeless.map((x) => note("form_layer_lacks", x.anchor, (n) => `The form keeps its values in a second layer (XFA) too, which has no place for that of "${n}": Acrobat and Reader draw that layer and do not show it, and every other viewer does.`)),
     ...a.cut.map((c) => note("value_cut", c.anchor, (n) => `"${n}" does not show the whole of its value: ${c.what}.`)),
     ...a.notComputed.map((c) => note("not_worked_out", c.anchor, (n) => `A script of the form works out "${n}" from what changed. No script is run here, so it stays "${c.shown.replace(/^"|"$/gu, "")}" until a viewer runs it.`)),
     ...(a.secondLayer.state === "taken_out"

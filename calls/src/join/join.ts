@@ -75,7 +75,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const taken = takenIn(into.changes, N, pairsOf(N, F));
   const named = new Set(did.changes.flatMap((c) => [`b ${c.oldLine ?? ""}`, `t ${c.line ?? ""}`]));
   const own = new Set(B.lines);
-  const joined: Joined = { base: B, theirs: T, now: N, file: F, told: (l) => !did.anew || named.has(`${own.has(l) ? "b" : "t"} ${l.line}`), whole: chosen === null, met: lines, talked: [...talkedIn(clashes), ...[...taken, ...struckIn(F)].flatMap(({ c }) => [c, ...c.answers].map((x) => x.text))] };
+  const joined: Joined = { base: B, theirs: T, now: N, file: F, told: (l) => !did.anew || named.has(`${own.has(l) ? "b" : "t"} ${l.line}`), tracked, whole: chosen === null, met: lines, talked: [...talkedIn(clashes, met), ...taken.flatMap(({ c }) => [c, ...c.answers].map((x) => x.text))] };
   const wrong = (code: string, words: readonly string[], how: string): Refused => {
     const some = words.slice(0, 5).map((w) => `"${w}"`).join(", ");
     return { ok: false, refused: [{ edit: null, code, said: `The files could not be made one: ${some} would stand in the file ${how}, and no clash says so. That is a fault of ao.`, words }] };
@@ -109,9 +109,6 @@ const takenIn = (changes: readonly WordChange[], N: Layout, { nowOf }: Pairs): O
     return at === undefined || nowOf.has(at.l) ? [] : [at];
   });
 };
-/** The comments on words that wait to go: they go with those. */
-const struckIn = ({ lines }: Layout): OnLine[] =>
-  lines.flatMap((l) => l.comments.filter((c) => c.on !== "" && l.pending.some((p) => p.kind === "deletion" && p.text.includes(c.on))).map((c) => ({ c, l })));
 const takenNote = ({ c: { author, text, answers }, l }: OnLine): Note => {
   const more = answers.length === 0 ? "" : ` and the ${answers.length === 1 ? "answer" : `${String(answers.length)} answers`} to it`;
   return { code: "comment_taken", line: null, said: `The comment "${text}"${author === "" ? "" : ` by ${author}`}${more} went with the line it stood on, "${l.text}", which \`theirs\` took out.` };
@@ -199,9 +196,12 @@ function boxAt(doc: OpenDocument, l: Laid): number | null {
   return source?.k === "object" && source.piece.inner.length > 0 ? source.piece.el : null;
 }
 
-/** What the comments say that are in a clash. */
-const talkedIn = (clashes: readonly WordClash[]): string[] =>
-  clashes.flatMap((c) => [...(c.comments ?? []), ...(c.comment === undefined ? [] : [c.base, c.theirs, c.now].flatMap((x) => x ?? []))]);
+/** What the comments say that are in a clash; one that new words keep is there with all that was said before. */
+function talkedIn(clashes: readonly WordClash[], remarked: readonly RemarkMet[]): string[] {
+  const words = (x: { readonly base: string | null; readonly theirs: string | null; readonly now: string | null }): string[] => [x.base, x.theirs, x.now].flatMap((text) => text ?? []);
+  const said = new Set(clashes.flatMap((c) => c.comments ?? []));
+  return [...said, ...clashes.flatMap((c) => (c.comment === undefined ? [] : words(c))), ...remarked.flatMap((m) => (m.said.some((text) => said.has(text)) ? words(m) : []))];
+}
 
 /** The lines of a page head or foot, by the name of its part. */
 const headLines = (l: Layout, part: string | null): Laid[] => (part === null ? [] : l.lines.filter((x) => x.partName === part));

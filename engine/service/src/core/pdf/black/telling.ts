@@ -1,11 +1,32 @@
 // Whether a text gives away words that are blacked out: all of those asked for, however they are written together; and of
 // words that stood under a box two of them together, one that stands alone, or a text that is nothing but some of them.
 
+/** Letters that are others with a mark through or beside them, which Unicode takes for letters of their own. */
+const PLAIN: Readonly<Record<string, string>> = { ß: "ss", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", æ: "ae", œ: "oe", ı: "i", ſ: "s" };
+/** A text small, without accents and without what nobody sees of it. */
+const plain = (text: string): string =>
+  text.normalize("NFKD").replace(/[\p{M}\p{Default_Ignorable_Code_Point}]/gu, "").toLowerCase().replace(/[ßøłđðþæœıſ]/gu, (c) => PLAIN[c] ?? c);
+
 /** The letters and figures of a text alone, small and without accents, as words are compared. */
-export const flat = (text: string): string => text.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+export const flat = (text: string): string => plain(text).replace(/[^\p{L}\p{N}]/gu, "");
 /** The words of a text, small and without accents; a figure that stands at a word is one of its own. */
-export const wordsOf = (text: string): string[] => text.normalize("NFKD").replace(/[\p{M}\u00ad\u200b]/gu, "").toLowerCase().match(/\p{L}+|\p{N}+/gu) ?? [];
+export const wordsOf = (text: string): string[] => plain(text).match(/\p{L}+|\p{N}+/gu) ?? [];
 const has = (long: readonly string[], short: readonly string[]): boolean => long.some((_, i) => short.every((w, k) => long[i + k] === w));
+
+const unseen = (s: string): string => "\u200b".repeat(s.length);
+/**
+ * The ways to read a text, each with every sign at its place: as it is; with `\\n` for a line's end, as a line of a file is
+ * written; with a word that a hyphen parts at a line's end in one, a figure without the signs between its thousands and a
+ * word that is set letter by letter together; and with nothing for an apostrophe in a word.
+ */
+function readings(text: string): string[] {
+  const lines = text.replaceAll("\\n", " \n");
+  const whole = lines
+    .replace(/(?<=\p{L})(?:[-\u2010]\s+|\u0002\s*)(?=\p{L})/gu, unseen)
+    .replace(/(?<=\p{N})[.,'\u2019\u00a0\u202f ](?=\p{N}{3}(?!\p{N}))/gu, unseen)
+    .replace(/(?<=(?<!\p{L})\p{L}) (?=\p{L}(?!\p{L}))/gu, unseen);
+  return [...new Set([text, lines, whole, whole.replace(/(?<=\p{L})['\u2019](?=\p{L})/gu, unseen)])];
+}
 /** Words of so many letters written together are found as they are; fewer are too often a part of others. */
 const GLUED = 6;
 
@@ -14,7 +35,7 @@ function lettersOf(text: string): { readonly ch: string; readonly from: number; 
   const out: ReturnType<typeof lettersOf> = [];
   let [from, word, last] = [0, 0, ""];
   for (const c of text) {
-    for (const ch of c.normalize("NFKD").replace(/[\p{M}\u00ad\u200b]/gu, "").toLowerCase()) {
+    for (const ch of plain(c)) {
       const kind = /\p{L}/u.test(ch) ? "letter" : /\p{N}/u.test(ch) ? "figure" : "";
       if (kind !== last) word++;
       last = kind;
@@ -26,12 +47,15 @@ function lettersOf(text: string): { readonly ch: string; readonly from: number; 
 }
 
 export class Telling {
-  /** Words that tell as a whole. */
-  private readonly whole: readonly (readonly string[])[];
+  /** Words that tell as a whole, each in the ways it is read. */
+  private readonly whole: readonly { readonly text: string; readonly words: readonly (readonly string[])[] }[];
   /** Words that stood under a box, a run of them for each line, which tell by a part of them too. */
   private readonly runs: readonly (readonly string[])[];
   constructor(whole: readonly string[], under: readonly string[] = []) {
-    this.whole = whole.map(wordsOf).filter((r) => r.length > 0);
+    this.whole = whole.flatMap((text) => {
+      const words = readings(text).map(wordsOf).filter((r) => r.length > 0);
+      return words.length === 0 ? [] : [{ text, words: [...new Map(words.map((w) => [w.join(" "), w])).values()] }];
+    });
     // Two letters that stood under a box are in too many texts to tell of them.
     this.runs = under.map(wordsOf).filter((r) => r.join("").length > 2);
   }
@@ -41,24 +65,31 @@ export class Telling {
     return this.whole.length + this.runs.length > 0;
   }
 
-  /** Whether the text has any of the words that tell as a whole. */
+  /** Those of the words that tell as a whole that the text has; `apart`: only where they stand as words of their own. */
+  those(text: string, apart = false): string[] {
+    if (this.whole.length === 0) return [];
+    const read = readings(text).map((t) => [wordsOf(t), flat(t)] as const);
+    return this.whole.filter(({ words }) => words.some((w) => read.some(([said, together]) => has(said, w) || (!apart && w.length > 1 && w.join("").length >= GLUED && together.includes(w.join("")))))).map((w) => w.text);
+  }
+  /** Whether the text has any of them. */
   all(text: string): boolean {
-    const [said, together] = [wordsOf(text), flat(text)];
-    return this.whole.some((w) => has(said, w) || (w.length > 1 && w.join("").length >= GLUED && together.includes(w.join(""))));
+    return this.those(text).length > 0;
   }
 
   /** The text with "\u2026" for each of the words that tell as a whole, so that none of them stands in it. */
   without(text: string): string {
     if (!this.all(text)) return text;
-    const letters = lettersOf(text);
-    const spans = this.whole.flatMap((words) => {
-      const want = [...words.join("")];
-      return letters.flatMap((l, i): [number, number][] => {
-        const last = i + want.length - 1;
-        const end = letters[last];
-        if (end === undefined || !want.every((ch, k) => letters[i + k]?.ch === ch)) return [];
-        const apart = letters[i - 1]?.word !== l.word && letters[last + 1]?.word !== end.word;
-        return apart || (words.length > 1 && want.length >= GLUED) ? [[l.from, end.to]] : [];
+    const spans = readings(text).flatMap((read) => {
+      const letters = lettersOf(read);
+      return this.whole.flatMap((w) => w.words).flatMap((words) => {
+        const want = [...words.join("")];
+        return letters.flatMap((l, i): [number, number][] => {
+          const last = i + want.length - 1;
+          const end = letters[last];
+          if (end === undefined || !want.every((ch, k) => letters[i + k]?.ch === ch)) return [];
+          const apart = letters[i - 1]?.word !== l.word && letters[last + 1]?.word !== end.word;
+          return apart || (words.length > 1 && want.length >= GLUED) ? [[l.from, end.to]] : [];
+        });
       });
     });
     let [out, at] = ["", 0];
@@ -73,7 +104,7 @@ export class Telling {
   /** Whether the letters of a drawing have any of them, whose blanks are not sure: a long word may stand apart, letter by letter. */
   drawn(text: string): boolean {
     const together = flat(text);
-    return this.all(text) || this.whole.some((w) => w.join("").length >= GLUED && together.includes(w.join("")));
+    return this.all(text) || this.whole.some(({ words }) => words.some((w) => w.join("").length >= GLUED && together.includes(w.join(""))));
   }
 
   /**
