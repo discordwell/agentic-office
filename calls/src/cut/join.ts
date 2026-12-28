@@ -255,8 +255,7 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   const told = (changes: readonly WordChange[], now: Standing): readonly WordChange[] => ofLines(changes, here.stands, now).filter((c) => !(stays && c.kind === "uncommented"));
   // The small file shows a number or a comment as the whole one has it now.
   const again = inside > 0 || made.left || onNothing(is.file.doc) > onNothing(was.file.doc) || newly(is.file.doc, was.file.doc).length > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
-  if (again === null) return { ...as(made.bytes, hash, r.file, made.stands, more), changes: told(r.changes, made.stands) };
-  const into = await compareWord(here.file, again.file);
-  const known = into.ok ? into.changes : r.changes;
-  return { ...as(made.bytes, hash, again.file, again.stands, more), changes: told(known, again.stands) };
+  const kept = again ?? { file: made.small ?? r.file, stands: made.stands };
+  const into = kept.file === r.file ? r : await compareWord(here.file, kept.file);
+  return { ...as(made.bytes, hash, kept.file, kept.stands, more), changes: told(into.ok ? into.changes : r.changes, kept.stands) };
 }
