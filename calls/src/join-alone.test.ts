@@ -99,6 +99,12 @@ test("the end of a section that both sides moved, each to another line, stays on
   expect(await at(after, reworded)).toEqual([[TAR, "The gate is shut at nine.", "§ "], []]);
 });
 
+test("a line typed behind one that the other side parted stands behind both parts", async () => {
+  const lines = (...some: readonly string[]): Uint8Array => word(some.map((l, k) => line(k + 1, run(l))).join(""));
+  const r = await join({ base: lines(LOFT, GATE), theirs: lines(LOFT, KEYS, GATE), now: lines("The loft is ", "swept weekly.", GATE) }, { author: "Ann Teal", date: NOW, tracked: false });
+  expect(r.ok && seen(r.file)).toEqual(["The loft is ", "swept weekly.", KEYS, GATE]);
+});
+
 test("a heading that is joined to a line through a cut, and taken back, is a heading in the whole file", async () => {
   const file = word(two("", HEADING));
   const base = await cutOf(file, "tar", "gate");
