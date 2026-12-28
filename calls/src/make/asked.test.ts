@@ -20,7 +20,7 @@ test("a name that the ask does not have is refused with those it has, in what it
   const part = { file: FILE, name: "Rules" };
   const asks: (readonly [unknown, number | null, string])[] = [
     [{ as: "word", txt: "# Berths" }, null, '`make` with `as: "word"` has no `txt`. It has `as`, `like`, `text`, `language`, `author` and `now`.'],
-    [{ as: "deck", slides: ["Berths"] }, null, '`make` with `as: "deck"` has no `slides`. It has `as`, `like`, `author` and `now`.'],
+    [{ as: "deck", slides: ["Berths"] }, null, '`make` with `as: "deck"` has no `slides`. It has `as`, `like`, `language`, `author` and `now`.'],
     [{ as: "word", fill: FILE, values: {}, like: FILE }, null, "`make` with `fill` has no `like`."],
     [{ as: "workbook", sheets: [fees, { ...fees, cols: ["Boat"] }] }, 1, "`sheets[1]` has no `cols`. It has `name`, `columns` and `rows`."],
     [{ as: "workbook", sheets: [{ ...fees, columns: ["Boat", { heading: "Fee", fmt: "0.00" }] }] }, 0, "`sheets[0]`, `columns[1]` has no `fmt`."],

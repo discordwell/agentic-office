@@ -5,6 +5,7 @@ import { authored, DEFAULT_LIMITS, docxLike, docxStarter, languageOfWords, openP
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import type { Refused } from "../types.ts";
+import { languageFault } from "./language.ts";
 import { textWritten } from "./text.ts";
 import type { MadeBase, WordNew } from "./types.ts";
 
@@ -32,16 +33,9 @@ function plain(language: string | undefined, text: string): Uint8Array {
   return made.ok ? savePackage(made.doc) : bytes;
 }
 
-const isLanguage = (tag: string): boolean => {
-  try {
-    return Intl.getCanonicalLocales(tag).length === 1;
-  } catch {
-    return false;
-  }
-};
-
 export async function wordNew({ like, text = "", language, author, now = new Date() }: WordNew): Promise<MadeBase | Refused> {
-  if (language !== undefined && !isLanguage(language)) return refused("no_language", `"${language}" is no language: write it as "en-GB" or "de".`);
+  const unspoken = languageFault(language);
+  if (unspoken !== null) return unspoken;
   const from: MadeLike | string = like === undefined ? { bytes: plain(language, text), lists: [], table: null } : docxLike(like);
   if (typeof from === "string") return refused("look_unreadable", `The file in \`like\` does not read as a Word file: ${from}.`);
   const start = savePackage(authored(opened(from.bytes), author ?? null, now));

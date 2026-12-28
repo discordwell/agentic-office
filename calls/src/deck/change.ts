@@ -9,7 +9,7 @@ import { PartNotRead } from "../door.ts";
 import { signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
 import type { ChangeOptions, Edit, Note, Refusal, Refused } from "../types.ts";
-import { madeAfterwards } from "./afterwards.ts";
+import { inItsLanguage, madeAfterwards } from "./afterwards.ts";
 import { changesOf, type Asked } from "./compare.ts";
 import { written, type Numbered, type Written } from "./edits.ts";
 import { openedDeck, type DeckFile, type LaidDeck } from "./open.ts";
@@ -101,8 +101,9 @@ async function tried({ file, layout, lines, masters, options }: Given, edits: Nu
   }
   const remarked = madeAfterwards(place.written() ?? file.open.bytes, asked, options);
   if (!remarked.ok) return remarked;
-  const { bytes, remarks } = remarked;
-  if (bytes === file.open.bytes) return { ok: true, made: null, asked: { ...asked, remarks }, notes };
+  const { remarks } = remarked;
+  if (remarked.bytes === file.open.bytes) return { ok: true, made: null, asked: { ...asked, remarks }, notes };
+  const bytes = inItsLanguage(file, remarked.bytes);
   const made = openedDeck(bytes, { like: file });
   if (!made.ok) return { ok: false, refused: [{ edit: null, code: "check_failed", said: faultSaid(made.refused.said) }] };
   return { ok: true, made: made.file, asked: { ...asked, remarks }, notes };

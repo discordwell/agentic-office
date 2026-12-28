@@ -21,7 +21,7 @@ import type { LookWork } from "./work.ts";
 type SetFile = Extract<StyleOp, { op: "set_file" }>;
 
 /** The splice that gives dc:`local` the text `value`, written before the root's end tag when it has none. */
-function coreSplice(t: XmlTokens, local: string, value: string): XmlSplice {
+export function coreSplice(t: XmlTokens, local: string, value: string): XmlSplice {
   const el = kid(t, t.root, local, DC);
   const text = escapeText(value);
   if (el !== undefined) {

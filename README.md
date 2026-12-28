@@ -1231,7 +1231,12 @@ await make({
   ],
 });
 await make({ as: "deck", like: await readFile("club.pptx") });
+await make({ as: "deck", language: "de-AT" });
 ```
+
+`language` is what a new deck's words are marked in, so that PowerPoint spells and reads them in it. Left out, the first
+words that `change` puts into the deck tell it. In a deck that is there, new slides and boxes take the language that most
+of the words round them have.
 
 Words stay words, whatever they look like, "0042" and "=A1" too. The headings are bold and stay in view, and each column
 is as wide as what stands in it.
