@@ -713,6 +713,8 @@ export class Blocks {
     const theirs = propsIn(t.source(y));
     const now = propsIn(n.source(z));
     let changed = false;
+    // A page that somebody proposes, or that `theirs` decided, comes with whose it is or without that.
+    if (pages) for (const name of decidedIn(b.source(x), t.source(y))) names.add(name);
     for (const name of names) {
       if (el(b, x, name) === el(t, y, name) || el(t, y, name) === el(n, z, name)) continue;
       if (el(b, x, name) !== el(n, z, name)) {

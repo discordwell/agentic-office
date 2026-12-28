@@ -48,11 +48,18 @@ type Outcome =
   /** `beside`: the edits of the lines that one is of (edits.ts). */
   | (Refused & { readonly beside?: Written["beside"] });
 
+/** Whose changes those of a call without a name are until they are accepted, which is before the file is given back. */
+const UNNAMED = "(no name)";
+const isRemark = (e: unknown): boolean => typeof e === "object" && e !== null && ("comment" in e || "answer" in e);
+
 /** `like`: what a new file has of the one it was made like. */
 export async function changeWord(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions, like?: Writing["like"]): Promise<WordChanged | Refused> {
   const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
-  const { author, allOrNothing = true, onlyAsked = true, now = new Date() } = options;
+  const { allOrNothing = true, onlyAsked = true, now = new Date() } = options;
+  const unnamed = options.author.trim() === "" ? edits.findIndex(isRemark) : -1;
+  if (unnamed >= 0) return { ok: false, refused: [{ edit: unnamed, code: "author_missing", said: "`author` is the name that the comment carries." }] };
+  const author = options.author.trim() === "" ? UNNAMED : options.author;
   const given = openedFile(file);
   if (!given.ok) return { ok: false, refused: [given.refused] };
   const { doc } = given.file;
