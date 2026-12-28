@@ -43,7 +43,7 @@ export {
   type MathNode,
   type MathSeq,
 } from "./equation-form.ts";
-export { leastEscaped, minimalEscapes } from "./escape.ts";
+export { asShown, leastEscaped, minimalEscapes } from "./escape.ts";
 export { headRule, type RuleAlign } from "./head-rule.ts";
 export { unmarked } from "./page-end.ts";
 export { remembering } from "./remember.ts";

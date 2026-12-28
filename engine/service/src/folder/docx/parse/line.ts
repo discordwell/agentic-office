@@ -6,6 +6,7 @@ import {
   type RowHeight,
 } from "@agentic-office/types";
 import {
+  asShown,
   atomEnd,
   breaksOf,
   heightForm,
@@ -176,7 +177,7 @@ const UNSTYLED: Styled = new Set();
 const cellRead = remembering((text) => {
   const cell = cellOf(text, UNSTYLED);
   const { paras, ids, looks, forms, fill, above, ...rest } = cell;
-  return { cell, shows: JSON.stringify([paras, ids, looks, forms, fill, above]), rest: JSON.stringify(rest) };
+  return { cell, shows: asShown(JSON.stringify([paras, ids, looks, forms, fill, above])), rest: JSON.stringify(rest) };
 });
 
 /** Whether two rows, each from its first "| " on, read the same: cell by cell, since one long row has a hundred. */
@@ -193,7 +194,8 @@ export function sameRow(a: string, b: string): boolean {
     }
     if (alike) return true;
   }
-  return JSON.stringify(rowContent(a, UNSTYLED)) === JSON.stringify(rowContent(b, UNSTYLED));
+  const [p, q] = [a, b].map((row) => asShown(JSON.stringify(rowContent(row, UNSTYLED))));
+  return p === q;
 }
 
 function rowContent(content: string, styled: Styled): Read {
