@@ -5,7 +5,7 @@ import type { PartName } from "@agentic-office/types";
 import { align, increasing, type Item } from "../compare/align.ts";
 import { wordRegions, type Region } from "../ops/diff.ts";
 import { fieldAtom, plainText } from "../pieces/text.ts";
-import type { ParagraphModel, RunModel, SlideModel, TextAt, TextBody } from "../pml/index.ts";
+import { pieceAt, type ParagraphModel, type RunModel, type SlideModel, type TextAt, type TextBody } from "../pml/index.ts";
 import { A, kid } from "../pml/xml.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
 import { paraSeen, runSeen, type Seen } from "./seen.ts";
@@ -81,15 +81,25 @@ export function outOfOrder(pairs: readonly (readonly [number, number])[]): Set<n
   return new Set(pairs.map(([i]) => i).filter((i) => !kept.has(i)));
 }
 
+/** What a body is, whatever its words: the notes, a cell, a kind of placeholder, or a box of the slide's own. */
+function sortOf(x: BodyAt): string {
+  if ("notes" in x.at) return "notes";
+  if (x.at.cell !== undefined) return "cell";
+  const ph = x.slide === null ? null : (pieceAt(x.slide.pieces, x.at.piece)?.placeholder ?? null);
+  return ph === null ? "box" : ph.type;
+}
+
 function runProperties(x: BodyAt, p: number, i: number): Properties {
   const r = x.body.paragraphs[p]?.runs[i];
   const t = x.side.tokens(x.part);
   const el = r === undefined ? undefined : kid(t, r.src.token, "rPr", A);
-  const seen = x.slide === null ? new Map<string, Seen>() : new Map(runSeen(x.side.s, x.slide, x.at, p, i, r));
+  const stated = x.side.stated(x.part, el, RUN);
+  const plainFill = stated.get("fill")?.startsWith("<a:solidFill") ?? true;
+  const seen = x.slide === null ? new Map<string, Seen>() : new Map(runSeen(x.side.s, x.slide, x.at, p, i, r, plainFill));
   const link = r === undefined || r.kind === "math" ? undefined : r.props.link;
   // Where a link leads is said by what both decks call it; the resolver knows a part's name alone.
   seen.set("link", link === undefined ? "" : link.rel === null ? (link.action ?? "") : x.side.target(x.part, link.rel));
-  return { stated: x.side.stated(x.part, el, RUN), seen };
+  return { stated, seen, of: `${sortOf(x)} ${x.body.paragraphs[p]?.level ?? 1}`, unit: `${x.part} ${x.body.paragraphs[p]?.src.from ?? 0}` };
 }
 
 function paraProperties(x: BodyAt, p: number): Properties {
@@ -99,7 +109,7 @@ function paraProperties(x: BodyAt, p: number): Properties {
   const stated = x.side.stated(x.part, kid(t, para.src.token, "pPr", A), PARA);
   // What a paragraph states for its runs is compared on the runs.
   const own = new Map([...stated].filter(([key]) => key !== "defRPr"));
-  return { stated: own, seen: x.slide === null ? new Map() : paraSeen(x.side.s, x.slide, x.at, p, para) };
+  return { stated: own, seen: x.slide === null ? new Map() : paraSeen(x.side.s, x.slide, x.at, p, para), of: `${sortOf(x)} ${para.level}` };
 }
 
 const runOf = (starts: readonly number[], at: number): number => {
@@ -143,7 +153,7 @@ function looksOf(ctx: Ctx, x: BodyAt, y: BodyAt, a: number, b: number, regions: 
   }
   kept(at, sa.at(-1) ?? 0, shift);
   // Blanks show no look but what is drawn under or behind them.
-  const words = plainText(p);
+  const words = plainText(p).replaceAll("↵", " ");
   const drawnOnBlanks = new Set(["run underline", "run strike", "run highlight", "run link", "run size"]);
   return out.filter((d) => words.slice(d.from, d.to).trim() !== "" || (drawnOnBlanks.has(d.key) && !ctx.rewritten));
 }
@@ -160,19 +170,30 @@ function pairOf(ctx: Ctx, x: BodyAt, y: BodyAt, a: number, b: number, moved: boo
   if (!ctx.rewritten && writtenAlike(x, y, a, b)) return { a, b, moved, regions: [], looks: [], props: [] };
   const [p, q] = [x.body.paragraphs[a], y.body.paragraphs[b]] as [ParagraphModel, ParagraphModel];
   const [was, now] = [plainText(p), plainText(q)];
-  const regions = was === now ? [] : wordRegions(was, 0, now, true);
-  const isEmpty = was.trim() === "" && now.trim() === "";
+  // A program that writes a deck anew may leave a blank at a line's end, which nobody sees, or lose an equation.
+  const isSame = was === now || (ctx.rewritten && (was.trimEnd() === now.trimEnd() || was.includes("⟦math⟧") !== now.includes("⟦math⟧")));
+  const regions = isSame ? [] : wordRegions(was, 0, now, true);
+  const isBlank = was.trim() === "" && now.trim() === "";
   const props = ctx.differing("paragraph", paraProperties(x, a), paraProperties(y, b));
-  return { a, b, moved, regions, looks: looksOf(ctx, x, y, a, b, regions), props: isEmpty && ctx.rewritten ? [] : props };
+  return { a, b, moved, regions, looks: looksOf(ctx, x, y, a, b, regions), props: isBlank && ctx.rewritten ? [] : props };
 }
 
-export function compareBodies(ctx: Ctx, x: BodyAt, y: BodyAt): BodyDiff {
+/** A pair of a deck written anew without the looks of its words, where that program gives them all its own. */
+const wordsAlone = (k: ParaPair): ParaPair => ({ ...k, looks: [], props: [] });
+
+/** `own`: the program that wrote one of the decks anew gives these words looks of its own, as those of all notes. */
+export function compareBodies(ctx: Ctx, x: BodyAt, y: BodyAt, own = false): BodyDiff {
   const pairs = pairParagraphs(x.body, y.body);
   const moved = outOfOrder([...pairs]);
   const taken = new Set(pairs.values());
   const at = (n: number): number[] => Array.from({ length: n }, (_, k) => k);
+  const isEmpty = [x, y].every(({ body }) => body.paragraphs.every((p) => plainText(p).trim() === ""));
+  if (isEmpty && ctx.rewritten) return { pairs: [], gone: [], added: [] };
   return {
-    pairs: [...pairs].sort((p, q) => p[0] - q[0]).map(([a, b]) => pairOf(ctx, x, y, a, b, moved.has(a))),
+    pairs: [...pairs].sort((p, q) => p[0] - q[0]).map(([a, b]) => {
+      const k = pairOf(ctx, x, y, a, b, moved.has(a));
+      return own && ctx.rewritten ? wordsAlone(k) : k;
+    }),
     gone: at(x.body.paragraphs.length).filter((k) => !pairs.has(k)),
     added: at(y.body.paragraphs.length).filter((k) => !taken.has(k)),
   };

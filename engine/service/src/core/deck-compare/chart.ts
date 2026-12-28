@@ -67,6 +67,21 @@ const drawnBeside = (side: SideCtx, part: PartName): string =>
     .flatMap((r) => (r.part !== null && /\/(?:chartUserShapes|themeOverride)$/u.test(r.type) ? [canon(side.spelling(r.part), side.tokens(r.part).root)] : []))
     .join("");
 
+/**
+ * What a program that writes a chart anew says of it where the other left it to be drawn: the title of a lone series,
+ * an axis's, and the plain numbers of points whose names no axis shows.
+ */
+function unsaid(a: ChartFigures, b: ChartFigures): Partial<ChartFigures> {
+  const one = (w: string | null): string => (w ?? "").replace(/\s+/gu, " ").trim();
+  const used = (c: ChartFigures): string => JSON.stringify(c.categories.slice(0, c.categories.findLastIndex((v) => v !== null && v !== "") + 1));
+  const counted = (c: ChartFigures): boolean => c.categories.every((v, k) => Number(v) === k + 1);
+  return {
+    ...(a.title === null || b.title === null || one(a.title) === one(b.title) ? { title: b.title } : {}),
+    ...(a.axes.length !== b.axes.length || a.axes.some((v, k) => v === null || b.axes[k] == null) ? { axes: b.axes } : {}),
+    ...(used(a) === used(b) || counted(a) !== counted(b) ? { categories: b.categories } : {}),
+  };
+}
+
 export function compareCharts(ctx: Ctx, x: PieceModel, y: PieceModel): ChartDiff | null {
   const [part, partB] = [chartPart(x), chartPart(y)];
   if (part === null || partB === null) return null;
@@ -77,7 +92,7 @@ export function compareCharts(ctx: Ctx, x: PieceModel, y: PieceModel): ChartDiff
   const [p, q] = [read(ctx.a, part), read(ctx.b, partB)];
   if (p.t.source === q.t.source) return null;
   const [a, b] = [figuresOf(p.r), figuresOf(q.r)];
-  const figures = !sameFigures(a, b);
+  const figures = !sameFigures(ctx.rewritten ? { ...a, ...unsaid(a, b) } : a, b);
   // A program that writes the chart anew writes its look out in its own way, all of it; its kind alone is telling then.
   const kinds = (r: ChartRead): string => r.plots.map((k) => k.words).join(" and ");
   const look = ctx.rewritten

@@ -403,7 +403,7 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 
 #### What changed between two files, and two versions made into one
 
-The types of `compare` and `join` are there to write against; the two calls themselves come next.
+`compare` serves decks. `join`, and `compare` for the other formats, are there as types to write against and come next.
 
 ```js
 import { compare, join } from "agentic-office/calls";

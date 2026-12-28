@@ -34,16 +34,17 @@ const layoutsOf = (side: SideCtx): { readonly layout: LayoutModel; readonly mast
 const saidOf = (side: SideCtx, part: PartName): string => canon(side.spelling(part), side.tokens(part).root);
 
 /**
- * Whether one deck was written anew by another program: no master and no layout of both reads the same. A person who
- * changes a master leaves its layouts as they were, and a program that keeps what it does not know keeps them all.
+ * Whether one deck was written anew by another program: under half of its masters and layouts read as in the other. A
+ * person who changes a master leaves its layouts as they were, and a program that keeps what it does not know keeps all.
  */
 export function isRewritten(a: SideCtx, b: SideCtx): boolean {
   const parts = (side: SideCtx): PartName[] => [...side.s.deck.masters.map((m) => m.part), ...layoutsOf(side).map((l) => l.layout.part)];
   const [xs, ys] = [parts(a), parts(b)];
   if (xs.length === 0 || ys.length === 0) return false;
-  if (xs.some((x) => ys.some((y) => sameBytes(a.s, x, b.s, y)))) return false;
+  const enough = Math.min(xs.length, ys.length) / 2;
+  if (xs.filter((x) => ys.some((y) => sameBytes(a.s, x, b.s, y))).length >= enough) return false;
   const said = new Set(ys.map((y) => saidOf(b, y)));
-  return !xs.some((x) => said.has(saidOf(a, x)));
+  return xs.filter((x) => said.has(saidOf(a, x))).length < enough;
 }
 
 /** Which master and layout of one deck is which of the other: the same part by its bytes, by its name, or as many. */

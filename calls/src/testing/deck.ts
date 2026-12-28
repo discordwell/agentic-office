@@ -1,0 +1,133 @@
+// Small decks for the tests of compare and join: ao's own new deck with slides of a test's own boxes, written by hand as
+// PresentationML, and a part of a deck read back or rewritten.
+import {
+  CONTENT_TYPES_PART,
+  DEFAULT_LIMITS,
+  openPackage,
+  packageParts,
+  partXml,
+  pptxStarter,
+  replaceParts,
+  savePackage,
+  XML_DECLARATION,
+  type PartEdit,
+} from "@agentic-office/service/core";
+import type { OpenDocument } from "@agentic-office/contracts";
+import type { PartName } from "@agentic-office/types";
+
+const NS =
+  'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const INCH = 914_400;
+
+export const run = (text: string, props = ""): string => `<a:r>${props === "" ? "" : `<a:rPr ${props}`}<a:t>${text}</a:t></a:r>`;
+/** A paragraph of plain words, or of runs. */
+export const para = (text: string, props = ""): string => `<a:p>${props}${text.startsWith("<") ? text : run(text)}</a:p>`;
+const body = (paras: readonly string[]): string => `<a:bodyPr/><a:lstStyle/>${paras.map((p) => (p.startsWith("<a:p>") ? p : para(p))).join("")}`;
+const xfrm = ([x, y, w, h]: readonly number[], tag = "a"): string =>
+  `<${tag}:xfrm><a:off x="${(x ?? 0) * INCH}" y="${(y ?? 0) * INCH}"/><a:ext cx="${(w ?? 0) * INCH}" cy="${(h ?? 0) * INCH}"/></${tag}:xfrm>`;
+
+export interface Shape {
+  readonly id: number;
+  readonly name?: string;
+  readonly at?: readonly [x: number, y: number, w: number, h: number];
+  readonly words?: readonly string[];
+  /** A placeholder's attributes: `type="title"`. */
+  readonly ph?: string;
+  /** What stands in its a:spPr after its shape. */
+  readonly look?: string;
+}
+export const shape = ({ id, name = `Box ${id}`, at, words = [""], ph, look = "" }: Shape): string =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr/><p:nvPr>${ph === undefined ? "" : `<p:ph ${ph}/>`}</p:nvPr></p:nvSpPr>` +
+  `<p:spPr>${at === undefined ? "" : `${xfrm(at)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`}${look}</p:spPr><p:txBody>${body(words)}</p:txBody></p:sp>`;
+export const title = (words: string): string => shape({ id: 2, name: "Title 1", ph: 'type="title"', words: [words] });
+/** The slide's list, in the layout's place for it. */
+export const bullets = (...words: readonly string[]): string => shape({ id: 3, name: "Content 2", ph: 'idx="1"', words });
+export const picture = (id: number, rel: string, at: Shape["at"], alt = "A boat at its berth"): string =>
+  `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Picture ${id}" descr="${alt}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rel}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(at ?? [1, 1, 2, 1])}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+export const table = (id: number, rows: readonly (readonly string[])[], wide = 2): string => {
+  const cols = rows[0] ?? [];
+  const cell = (text: string): string => `<a:tc><a:txBody>${body([text])}</a:txBody><a:tcPr/></a:tc>`;
+  return (
+    `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Table ${id}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>${xfrm([1, 2, cols.length * wide, rows.length * 0.4], "p")}` +
+    `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr/><a:tblGrid>${cols.map(() => `<a:gridCol w="${wide * INCH}"/>`).join("")}</a:tblGrid>` +
+    `${rows.map((r) => `<a:tr h="${0.4 * INCH}">${r.map(cell).join("")}</a:tr>`).join("")}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`
+  );
+};
+
+export interface Slide {
+  readonly id: number;
+  readonly shapes: string;
+  /** Attributes of p:sld: `show="0"`. */
+  readonly attrs?: string;
+  /** What follows the slide's pieces: a transition, its movements. */
+  readonly after?: string;
+  /** Pictures by the relationship that names them. */
+  readonly media?: Readonly<Record<string, Uint8Array>>;
+}
+
+function opened(bytes: Uint8Array): OpenDocument {
+  const r = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  return r.doc;
+}
+function written(bytes: Uint8Array, edits: readonly PartEdit[]): Uint8Array {
+  const r = replaceParts(opened(bytes), edits);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  return savePackage(r.doc);
+}
+const name = (s: string): PartName => s as PartName;
+
+/** The text of a deck's part: "/ppt/slides/slide1.xml". */
+export function partOf(bytes: Uint8Array, part: string): string {
+  const read = partXml(opened(bytes), part);
+  return read?.ok === true ? read.xml.text : "";
+}
+export const partNames = (bytes: Uint8Array): string[] => packageParts(opened(bytes)).map((p) => p.name);
+/** The deck with a part's text rewritten, which must change. */
+export function rewritten(bytes: Uint8Array, part: string, edit: (xml: string) => string): Uint8Array {
+  const [was, now] = [partOf(bytes, part), edit(partOf(bytes, part))];
+  if (was === now) throw new Error(`${part} was left as it was`);
+  return written(bytes, [{ part: name(part), text: now }]);
+}
+
+/** A PNG's bytes, or what stands for them: no test draws one. */
+export const image = (seed: number): Uint8Array => Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array.from({ length: 40 }, (_, k) => (seed * 31 + k) % 256)]);
+
+/** A deck of these slides, each on the layout "Title and Content" and in the part of its place. */
+export function deck(slides: readonly Slide[]): Uint8Array {
+  const start = pptxStarter();
+  const doc = opened(start);
+  const layout = packageParts(doc).find((p) => p.name.includes("/slideLayouts/") && p.xml?.text.includes('name="Title and Content"') === true)?.name ?? "";
+  const edits: PartEdit[] = slides.flatMap((s, k): PartEdit[] => {
+    const media = Object.entries(s.media ?? {});
+    const rels = [
+      `<Relationship Id="rId1" Type="${REL}/slideLayout" Target="../slideLayouts/${layout.split("/").at(-1)}"/>`,
+      ...media.map(([id], m) => `<Relationship Id="${id}" Type="${REL}/image" Target="../media/s${k + 1}i${m + 1}.png"/>`),
+    ];
+    return [
+      {
+        part: name(`/ppt/slides/slide${k + 1}.xml`),
+        text: `${XML_DECLARATION}<p:sld ${NS}${s.attrs === undefined ? "" : ` ${s.attrs}`}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${s.shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${s.after ?? ""}</p:sld>`,
+      },
+      { part: name(`/ppt/slides/_rels/slide${k + 1}.xml.rels`), text: `${XML_DECLARATION}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join("")}</Relationships>` },
+      ...media.map(([, bytes], m): PartEdit => ({ part: name(`/ppt/media/s${k + 1}i${m + 1}.png`), bytes })),
+    ];
+  });
+  const types = partOf(start, CONTENT_TYPES_PART);
+  const own = slides.slice(1).map((_, k) => `<Override PartName="/ppt/slides/slide${k + 2}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`);
+  const png = types.includes('Extension="png"') ? "" : '<Default Extension="png" ContentType="image/png"/>';
+  const list = slides.map((s, k) => `<p:sldId id="${s.id}" r:id="${k === 0 ? "rId2" : `rIdS${k + 1}`}"/>`).join("");
+  return written(start, [
+    ...edits,
+    { part: CONTENT_TYPES_PART, text: types.replace(/(<Types[^>]*>)/u, `$1${png}`).replace("</Types>", `${own.join("")}</Types>`) },
+    { part: name("/ppt/presentation.xml"), text: partOf(start, "/ppt/presentation.xml").replace(/<p:sldIdLst>.*<\/p:sldIdLst>/u, `<p:sldIdLst>${list}</p:sldIdLst>`) },
+    {
+      part: name("/ppt/_rels/presentation.xml.rels"),
+      text: partOf(start, "/ppt/_rels/presentation.xml.rels").replace(
+        "</Relationships>",
+        `${slides.slice(1).map((_, k) => `<Relationship Id="rIdS${k + 2}" Type="${REL}/slide" Target="slides/slide${k + 2}.xml"/>`).join("")}</Relationships>`,
+      ),
+    },
+  ]);
+}

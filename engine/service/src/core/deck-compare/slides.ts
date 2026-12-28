@@ -12,7 +12,7 @@ import { childElements, localName, tagName } from "../xml/access.ts";
 import { canon, type Spelling } from "./canon.ts";
 import { commentsOf, compareComments, type CommentDiff } from "./comments.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
-import { idNames, compareSheets, type Sheet, type SheetDiff } from "./pieces.ts";
+import { compareSheets, type Sheet, type SheetDiff } from "./pieces.ts";
 import { piecesIn, wordsIn } from "./pair-pieces.ts";
 import { bytesKey, relKind, sameBytes } from "./side.ts";
 import { compareBodies, type BodyDiff } from "./text.ts";
@@ -82,10 +82,14 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean): Map<numb
   const scored = left.flatMap(({ i, at }) => right.map(({ j, at: other }) => ({ i, j, n: alike(at, other, !rewritten), off: Math.abs(i - j) }))).filter((s) => s.n >= ENOUGH);
   scored.sort((p, q) => q.n - p.n || p.off - q.off);
   for (const { i, j } of scored) if (!pairs.has(i) && !taken.has(j)) take(i, j);
-  // One slide left on each side between the same neighbours was written anew.
+  // One slide left on each side between the same neighbours has all its words other; of a deck written anew, as many.
   for (const { i } of left) {
-    const [before, after] = [pairs.get(i - 1) ?? (i === 0 ? -1 : undefined), pairs.get(i + 1) ?? (i === xs.length - 1 ? ys.length : undefined)];
-    if (!pairs.has(i) && before !== undefined && after === before + 2 && !taken.has(before + 1)) take(i, before + 1);
+    if (pairs.has(i)) continue;
+    let end = i;
+    while (end < xs.length && !pairs.has(end)) end++;
+    const [before, after] = [i === 0 ? -1 : pairs.get(i - 1), end === xs.length ? ys.length : pairs.get(end)];
+    if (before === undefined || after !== before + 1 + (end - i) || (!rewritten && end - i > 1)) continue;
+    for (let k = i; k < end; k++) if (!taken.has(before + 1 + k - i)) take(k, before + 1 + k - i);
   }
   return pairs;
 }
@@ -134,6 +138,7 @@ function slideProperties(ctx: Ctx, side: SideCtx, slide: SlideModel, shape: (id:
   if (map !== undefined && slide.clrMapOvr !== null) stated.set("colourMap", canon(s, map));
   for (const c of childElements(t, t.root)) {
     const [name, inner] = [localName(tagName(t, c)), localName(tagName(t, childElements(t, childElements(t, c)[0] ?? c)[0] ?? c))];
+    if (ctx.rewritten && slide.transition?.kind === "cut" && name !== "timing") continue;
     if (name === "transition" || (tagName(t, c) === "mc:AlternateContent" && inner === "transition" && kid(t, c, "Choice", MC) !== undefined))
       stated.set("transition", ctx.rewritten ? (slide.transition?.kind ?? "") : canon(s, c));
     if (name !== "timing") continue;
@@ -141,7 +146,7 @@ function slideProperties(ctx: Ctx, side: SideCtx, slide: SlideModel, shape: (id:
     const said = ctx.rewritten ? effects : canon(s, c).replace(/ id=\d+/gu, "");
     if (said !== "" && (effects !== "" || (slide.timing?.media.length ?? 0) > 0)) stated.set("movements", said);
   }
-  return { stated, seen: new Map() };
+  return { stated, seen: new Map([["hidden", String(slide.hidden)]]) };
 }
 
 export const sheetOf = (side: SideCtx, slide: SlideModel): Sheet => ({ side, part: slide.part, slide, pieces: slide.pieces });
@@ -152,7 +157,7 @@ function compareNotes(ctx: Ctx, x: SlideModel, y: SlideModel): SlideDiff["notes"
   if (!words(a) && !words(b)) return null;
   if (x.notes === null || a === null) return "added";
   if (y.notes === null || b === null) return "gone";
-  return compareBodies(ctx, { side: ctx.a, part: x.notes.part, slide: x, at: { notes: true }, body: a }, { side: ctx.b, part: y.notes.part, slide: y, at: { notes: true }, body: b });
+  return compareBodies(ctx, { side: ctx.a, part: x.notes.part, slide: x, at: { notes: true }, body: a }, { side: ctx.b, part: y.notes.part, slide: y, at: { notes: true }, body: b }, true);
 }
 
 export interface Beside {
@@ -167,7 +172,7 @@ export function compareSlides(ctx: Ctx, a: number, b: number, moved: boolean, be
   const [la, lb] = [beside.layouts[0](x), beside.layouts[1](y)];
   if (!ctx.rewritten && sameSlide(ctx, x, y, la === lb)) return moved ? { a, b, moved, props: [], sheet: NO_DIFF, notes: null, comments: [] } : null;
   const sheet = compareSheets(ctx, sheetOf(ctx.a, x), sheetOf(ctx.b, y));
-  const names = idNames(sheet.pairs, piecesIn(x.pieces), piecesIn(y.pieces));
+  const { names } = sheet;
   return {
     a,
     b,
@@ -180,4 +185,4 @@ export function compareSlides(ctx: Ctx, a: number, b: number, moved: boolean, be
 }
 
 /** Two slides that are the same bytes: every piece is the one at its own place. */
-export const NO_DIFF: SheetDiff = { pairs: new Map(), pieces: [], gone: [], added: [] };
+export const NO_DIFF: SheetDiff = { pairs: new Map(), pieces: [], gone: [], added: [], redrawn: [], names: [String, String] };

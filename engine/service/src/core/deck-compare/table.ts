@@ -16,6 +16,8 @@ export interface TableAt {
   readonly path: readonly number[];
   readonly piece: PieceModel;
   readonly table: Table;
+  /** One of the two decks was written anew by another program. */
+  readonly isAnew: boolean;
 }
 
 /** Rows or columns of both: which are one, which of them went elsewhere, and which only one table has. */
@@ -107,9 +109,11 @@ function cellProperties(x: TableAt, r: number, c: number): Properties {
   if (cell === undefined) return { stated: new Map(), seen: new Map() };
   const t = x.side.tokens(cell.src.part);
   const stated = new Map(x.side.stated(cell.src.part, kid(t, cell.src.token, "tcPr", A), CELL));
+  // A program that writes a deck anew says what lies between a cell's edge and its words by its own measure.
+  if (x.isAnew) for (const side of ["Left", "Right", "Top", "Bottom"]) stated.delete(`inset${side}`);
   const { gridSpan, rowSpan, hMerge, vMerge } = cell;
   if (gridSpan > 1 || rowSpan > 1 || hMerge || vMerge) stated.set("joined", `${gridSpan} ${rowSpan} ${hMerge} ${vMerge}`);
-  return { stated, seen: x.slide === null ? new Map() : cellSeen(x.side.s, x.slide, x.piece, r, c) };
+  return { stated, seen: x.slide === null ? new Map() : cellSeen(x.side.s, x.slide, x.piece, r, c), of: r === 0 ? "head" : "cell" };
 }
 
 function tableProperties(x: TableAt): Properties {

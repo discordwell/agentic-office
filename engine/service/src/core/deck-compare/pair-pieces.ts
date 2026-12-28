@@ -3,6 +3,7 @@
 // place, the words, the picture and the placeholder speak too, and the pair with the most in common goes first.
 import { bagOf, similarity, type Bag } from "../compare/align.ts";
 import { plainText } from "../pieces/text.ts";
+import { masterType } from "../pml/match.ts";
 import type { PieceModel } from "../pml/index.ts";
 import { attr, descendants } from "../pml/xml.ts";
 import { bytesKey } from "./side.ts";
@@ -69,8 +70,10 @@ function alike(x: Traits, y: Traits, sameIds: boolean): number {
   if (x.made !== null && y.made !== null) n += x.made === y.made ? 6 : -4;
   if (sameIds && a.fileId === b.fileId) n += 3;
   if (a.name === b.name && a.name !== "") n += 1;
-  if (a.placeholder !== null && b.placeholder !== null) n += a.placeholder.type === b.placeholder.type ? (a.placeholder.idx === b.placeholder.idx ? 3 : 2) : -1;
-  else if (a.placeholder !== null || b.placeholder !== null) n -= 1.5;
+  if (a.placeholder !== null && b.placeholder !== null)
+    n += a.placeholder.type === b.placeholder.type && a.placeholder.idx === b.placeholder.idx ? 3 : masterType(a.placeholder.type) === masterType(b.placeholder.type) ? 2 : -1;
+  else if (a.placeholder !== null || b.placeholder !== null) n -= sameIds ? 1.5 : 0.5;
+  if (x.element !== "shape") n += 1;
   if (x.words.size > 0 && y.words.size > 0) n += 4 * similarity(x.words, y.words);
   else if (x.words.size === 0 && y.words.size === 0) n += 0.5;
   if (x.image !== null && y.image !== null) n += x.image === y.image ? 3 : 0;

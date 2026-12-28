@@ -7,7 +7,9 @@ import type { ColorMap, ParagraphModel, RunModel, ThemeModel } from "../pml/mode
 import { layoutOf, masterOf } from "../pml/match.ts";
 import { IDENTITY_MAP } from "../pml/masters.ts";
 import { linkTarget } from "../pieces/text.ts";
-import type { DeckSide } from "./side.ts";
+import { firstColor } from "../pml/color.ts";
+import { A, attr, int, kid, P } from "../pml/xml.ts";
+import { tokensOf, type DeckSide } from "./side.ts";
 
 /** A colour as drawn, and how much of what is behind it it covers. */
 export interface Ink {
@@ -15,21 +17,52 @@ export interface Ink {
   readonly cover: number;
 }
 /** A figure with how far another may lie from it and look the same, a colour, or words. */
-export type Seen = string | Ink | { readonly n: number; readonly near: number };
+export type Seen = string | Ink | { readonly n: number; readonly near: number } | { readonly parts: readonly Seen[] } | { readonly sign: string } | { readonly like: Ink };
 export type SeenBy = ReadonlyMap<string, Seen>;
 
 const channel = (hex: string, k: number): number => Number.parseInt(hex.slice(k, k + 2), 16);
 /** Colours nearer than this in each channel are one. */
 const INK_NEAR = 3;
 
+/** Where a colour stands on the wheel, in degrees; null for a grey. */
+function hueOf(hex: string): number | null {
+  const [r = 0, g = 0, b = 0] = [0, 2, 4].map((k) => channel(hex, k));
+  const [top, low] = [Math.max(r, g, b), Math.min(r, g, b)];
+  if (top - low < 16) return null;
+  const at = top === r ? (g - b) / (top - low) : top === g ? 2 + (b - r) / (top - low) : 4 + (r - g) / (top - low);
+  return (at * 60 + 360) % 360;
+}
+/** Whether one colour can be a shade of the other, as the theme's styles draw theirs. */
+function sameHue(a: string, b: string): boolean {
+  const [x, y] = [hueOf(a), hueOf(b)];
+  if (x === null || y === null) return x === y;
+  return Math.abs(((x - y + 540) % 360) - 180) < 14;
+}
+
 export function looksSame(a: Seen, b: Seen): boolean {
   if (typeof a === "string" || typeof b === "string") return a === b;
+  if ("like" in a || "like" in b) {
+    const [x, y] = [a, b].map((s) => ("like" in s ? s.like : "rgb" in s ? s : null));
+    return x != null && y != null && sameHue(x.rgb, y.rgb);
+  }
+  if ("sign" in a || "sign" in b) return "sign" in a && "sign" in b && (a.sign === b.sign || OWN_SIGN.test(a.sign) || OWN_SIGN.test(b.sign));
+  if ("parts" in a || "parts" in b) return "parts" in a && "parts" in b && a.parts.every((p, k) => looksSame(p, b.parts[k] ?? ""));
   if ("n" in a) return "n" in b && Math.abs(a.n - b.n) <= Math.max(a.near, b.near);
   if ("n" in b) return false;
   return Math.abs(a.cover - b.cover) < 0.02 && [0, 2, 4].every((k) => Math.abs(channel(a.rgb, k) - channel(b.rgb, k)) <= INK_NEAR);
 }
 
+/** A sign of a symbol font, which each program has at a place of its own among its letters. */
+const OWN_SIGN = /^[\uE000-\uF8FF]?$/u;
 const figure = (n: number, near: number): Seen => ({ n, near });
+/** A look as one word, alike for looks that are the same to the letter. */
+export function seenSaid(s: Seen): string {
+  if (typeof s === "string") return s;
+  if ("sign" in s) return s.sign;
+  if ("like" in s) return `like ${s.like.rgb}`;
+  if ("parts" in s) return s.parts.map(seenSaid).join(" ");
+  return "n" in s ? String(Math.round(s.n * 10) / 10) : `${s.rgb} ${Math.round(s.cover * 50)}`;
+}
 /** A length in the file's unit: the programs that work in hundredths of a millimetre round to 360 of it. */
 const length = (n: number): Seen => figure(n, 800);
 /** What stands between a box's edge and its words: a tenth of an inch is written as two and a half millimetres. */
@@ -51,8 +84,8 @@ const COMPLEX = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0E7F]/u;
 
 const wordsOf = (r: RunModel | undefined): string => (r?.kind === "text" || r?.kind === "field" ? r.text : "");
 
-/** What run `i` of the paragraph draws. Past the last run, what words typed into it would. */
-export function runSeen(s: DeckSide, slide: SlideModel, at: TextAt, p: number, i: number, r: RunModel | undefined): SeenBy {
+/** What run `i` of the paragraph draws. Past the last run, what words typed into it would. `plainFill`: in one colour. */
+export function runSeen(s: DeckSide, slide: SlideModel, at: TextAt, p: number, i: number, r: RunModel | undefined, plainFill: boolean): SeenBy {
   const drawn = drawnRun(s.deck, slide, at, p, i);
   if (drawn === null) return new Map();
   const { props, theme, map } = drawn;
@@ -64,7 +97,8 @@ export function runSeen(s: DeckSide, slide: SlideModel, at: TextAt, p: number, i
     ["size", figure(props.size ?? 1800, 15)],
     ["bold", String(props.bold ?? false)],
     ["italic", String(props.italic ?? false)],
-    ["underline", props.underline ?? "none"],
+    // A link is drawn underlined, whether or not its words say so.
+    ["underline", link === null ? (props.underline ?? "none") : "sng"],
     ["strike", props.strike ?? "noStrike"],
     ["caps", props.caps ?? "none"],
     ["spacing", figure(props.spacing ?? 0, 5)],
@@ -78,7 +112,7 @@ export function runSeen(s: DeckSide, slide: SlideModel, at: TextAt, p: number, i
   ]);
   // The colour of a link is the theme's, whatever its words state.
   if (link !== null) out.set("fill", "link");
-  else if (props.color !== undefined) out.set("fill", inkOf(props.color, { theme, map }));
+  else if (props.color !== undefined && plainFill) out.set("fill", inkOf(props.color, { theme, map }));
   return out;
 }
 
@@ -94,7 +128,7 @@ export function paraSeen(s: DeckSide, slide: SlideModel, at: TextAt, p: number, 
   const size = sizeOf(s, slide, at, p, para);
   const points = (x: typeof e.before): Seen => figure("pts" in x ? x.pts : (x.pct / 100) * size, 0.25);
   const { bullet } = e;
-  const mark = bullet.kind === "char" ? bullet.char : bullet.kind === "auto" ? `${bullet.scheme} ${bullet.start}` : bullet.kind;
+  const mark: Seen = bullet.kind === "char" ? { sign: bullet.char } : bullet.kind === "auto" ? `${bullet.scheme} ${bullet.start}` : bullet.kind;
   const plain = bullet.kind === "none";
   return new Map<string, Seen>([
     ["level", String(para.level)],
@@ -154,17 +188,41 @@ export function cellSeen(s: DeckSide, slide: SlideModel, piece: PieceModel, r: n
   ]);
 }
 
+/** A line as drawn, by its width, its colour, its dashes and its ends; null where a style of the theme draws it. */
+function lineSeen(s: DeckSide, piece: PieceModel, g: Ground): Seen | null {
+  if (!piece.outline) return "none";
+  const t = tokensOf(s, piece.src.part);
+  const pr = kid(t, piece.src.token, "spPr", P);
+  const ln = pr === undefined ? undefined : kid(t, pr, "ln", A);
+  const solid = ln === undefined ? undefined : kid(t, ln, "solidFill", A);
+  const colour = solid === undefined ? null : firstColor(t, solid);
+  // A line that leaves its width out takes it from its style, where it has one.
+  if (ln === undefined || colour === null || (attr(t, ln, "w") === undefined && piece.style !== null)) return null;
+  const type = (name: string): string => {
+    const el = kid(t, ln, name, A);
+    return el === undefined ? "none" : (attr(t, el, "type") ?? "none");
+  };
+  const dash = kid(t, ln, "prstDash", A);
+  const width = figure(int(attr(t, ln, "w")) ?? 9525, 700);
+  return { parts: [width, inkOf(colour, g), dash === undefined ? "solid" : (attr(t, dash, "val") ?? "solid"), type("headEnd"), type("tailEnd")] };
+}
+
+/** A shape by its preset; null for one drawn by hand, and for a preset whose corners one of the two may state. */
+const geometrySeen = (p: PieceModel): Seen | null => (p.geometry === null ? "rect" : p.kind === "connector" && /^(?:line|straightConnector1)$/u.test(p.geometry) ? "line" : p.geometry === "custom" || p.adjusts !== undefined ? null : p.geometry);
+
 /** What a box draws of its fill: its own, its placeholder's, or its style's plain one. */
 export function shapeSeen(s: DeckSide, slide: SlideModel, piece: PieceModel): SeenBy {
   const g = groundOf(s, slide);
   if (g === null) return new Map();
+  const [line, geometry] = [lineSeen(s, piece, g), geometrySeen(piece)];
   const given = piece.placeholder === null ? null : placeholderFill(s, slide, piece);
   const own = piece.fill !== "inherited" ? piece.fill : (given ?? null);
-  // A style names one of the theme's fills, of which the first alone is always the plain colour.
-  const fill = own !== null ? fillSeen(own, g) : piece.style?.fill == null ? "none" : null;
+  // A style names one of the theme's fills, each in shades of the colour that the style gives.
+  const fill: Seen | null = own !== null ? fillSeen(own, g) : piece.style?.fill == null ? "none" : { like: inkOf(piece.style.fill, g) };
   return new Map<string, Seen>([
     ...(fill === null ? [] : [["fill", fill] as const]),
-    ...(piece.outline ? [] : [["line", "none"] as const]),
+    ...(line === null ? [] : [["line", line] as const]),
+    ...(geometry === null ? [] : [["geometry", geometry] as const]),
   ]);
 }
 function placeholderFill(s: DeckSide, slide: SlideModel, piece: PieceModel): Fill | null {

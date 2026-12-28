@@ -7,6 +7,7 @@ import type { PartName } from "@agentic-office/types";
 import {
   mainDocumentPart,
   packageKind,
+  packagePart,
   packageParts,
   partBytes,
   partKey,
@@ -310,17 +311,22 @@ export function readDeck(doc: OpenDocument, meter: WorkMeter = workMeter()): Dec
   return { ok: true, model: { ...deck, hidden: hiddenFacts(deck, doc, kept) } };
 }
 
+const SHEET_PIECES = new WeakMap<object, readonly PieceModel[]>();
+
 /** Every piece a layout or a master holds, its placeholders among them, from back to front. */
 export function piecesOfSheet(doc: OpenDocument, part: PartName): readonly PieceModel[] {
-  return apart(doc, part, () => {
-    const ctx = context(doc, workMeter());
-    const t = tokensOf(doc, part, ctx.meter);
-    const x = t.ok ? t.value : null;
-    const cSld = x === null ? undefined : kid(x, x.root, "cSld", P);
-    const tree = x === null || cSld === undefined ? undefined : kid(x, cSld, "spTree", P);
-    if (x === null || tree === undefined) return [];
-    const rels = relationshipsOf(doc, part);
-    const target = (id: string): (typeof rels)[number] | undefined => rels.find((r) => r.id === id);
-    return readPieces({ t: x, part, target, inherited: () => null, pixels: ctx.pixels, even: ctx.even, keep: ctx.keep(part) }, tree);
-  });
+  const own = packagePart(doc, part);
+  const had = own === undefined ? undefined : SHEET_PIECES.get(own);
+  if (had !== undefined) return had;
+  const ctx = context(doc, workMeter());
+  const t = tokensOf(doc, part, ctx.meter);
+  const x = t.ok ? t.value : null;
+  const cSld = x === null ? undefined : kid(x, x.root, "cSld", P);
+  const tree = x === null || cSld === undefined ? undefined : kid(x, cSld, "spTree", P);
+  if (own === undefined || x === null || tree === undefined) return [];
+  const rels = relationshipsOf(doc, part);
+  const target = (id: string): (typeof rels)[number] | undefined => rels.find((r) => r.id === id);
+  const made = readPieces({ t: x, part, target, inherited: () => null, pixels: ctx.pixels, even: ctx.even, keep: ctx.keep(part) }, tree);
+  SHEET_PIECES.set(own, made);
+  return made;
 }
