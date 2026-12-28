@@ -27,7 +27,7 @@ import {
 } from "../objects/index.ts";
 import { latin1Bytes } from "../objects/syntax.ts";
 import { at, resolve, type PageAnswer, type PageModel, type PageStamp } from "../read/index.ts";
-import { userBox, userPoint } from "../notes/space.ts";
+import { userBox, userPoint, type Shown } from "../notes/space.ts";
 import { partsOf } from "./read.ts";
 import { balanceOf } from "./walk.ts";
 
@@ -86,7 +86,7 @@ export interface Mark {
 }
 
 /** The text matrix that sets a run's baseline from the display point (x, y), in the page's user space. */
-export function textMatrix(page: PageModel, x: number, y: number): string {
+export function textMatrix(page: Shown, x: number, y: number): string {
   const [ox, oy] = userPoint(page, x, y);
   const [rx, ry] = userPoint(page, x + 1, y);
   const [ux, uy] = userPoint(page, x, y - 1);
@@ -94,7 +94,7 @@ export function textMatrix(page: PageModel, x: number, y: number): string {
 }
 
 /** The operator that opens what runs in a page's margins, or a stamp, at a place of the page and in a box of it. */
-export function paginationOpens(page: PageModel, at: StampAt, box: Rect): string {
+export function paginationOpens(page: Shown, at: StampAt, box: Rect): string {
   const { row, col } = partsOf(at);
   const attached = [
     row === "top" ? "/Top" : row === "bottom" ? "/Bottom" : "",
@@ -106,7 +106,7 @@ export function paginationOpens(page: PageModel, at: StampAt, box: Rect): string
 }
 
 /** One drawn stamp's section, in the page's user space whatever the page's turn. */
-function section(page: PageModel, d: Draw, font: string): string {
+function section(page: Shown, d: Draw, font: string): string {
   const tm = textMatrix(page, d.box.x0, d.box.top + d.base);
   const codes = stringOf(d.font, d.font.encode(d.text).codes);
   return [
@@ -117,7 +117,7 @@ function section(page: PageModel, d: Draw, font: string): string {
 }
 
 /** A stamp to draw as the mark of its section. */
-export const stampMark = (page: PageModel, d: Draw): Mark => ({
+export const stampMark = (page: Shown, d: Draw): Mark => ({
   font: d.font,
   kept: d.kept,
   section: (font) => section(page, d, font),
@@ -246,7 +246,7 @@ type Held = PageStamp | PageAnswer;
  */
 export function pageAfter(
   doc: ObjectDoc,
-  page: PageModel,
+  page: Pick<PageModel, "stamps" | "answers">,
   value: PdfValue,
   resources: PdfValue | null,
   change: { readonly cuts: readonly Held[]; readonly marks: readonly Mark[] },

@@ -2,12 +2,17 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { fileProperties, mainDocumentPart, relationshipsOf, type Relationship } from "../opc/index.ts";
+import type { GoesOn } from "./goes-on.ts";
 import { child, customXmlParts, namedPart, readDocument, related, type Named, type WDoc } from "../wml/index.ts";
 
 /** A file to join: the name its new styles take, and its package. */
 export interface JoinFile {
   readonly name: string;
   readonly doc: OpenDocument;
+  /** What it goes on with of the file before it; left out, it is a file of its own on a new page. */
+  readonly on?: GoesOn;
+  /** Its title line stays behind. */
+  readonly untitled?: boolean;
 }
 
 /** The kinds of part whose elements one part of the joined file holds for every file; people and fonts once each. */
@@ -16,6 +21,8 @@ export type Listed = (typeof LISTED)[number];
 
 export interface FileRead {
   readonly doc: OpenDocument;
+  readonly on: GoesOn;
+  readonly gone: ReadonlySet<string>;
   readonly label: string;
   readonly main: PartName;
   readonly n: Named;
@@ -42,8 +49,10 @@ export function labelOf(name: string): string {
   return (space > 11 ? cut.slice(0, space) : cut.slice(0, 24)).trim();
 }
 
-/** The file read, or why it cannot be. */
-export function readFile({ name, doc }: JoinFile): FileRead | string {
+const ALONE: GoesOn = { page: false, heads: false, numbers: false };
+
+/** The file read, or why it cannot be. `gone`: the bookmarks, upper case, that went with its title line. */
+export function readFile({ name, doc, on = ALONE }: JoinFile, gone: ReadonlySet<string> = new Set()): FileRead | string {
   const main = mainDocumentPart(doc);
   const n = namedPart(doc, main);
   const body = n === null ? -1 : child(n, n.t.root, "w:body");
@@ -64,6 +73,8 @@ export function readFile({ name, doc }: JoinFile): FileRead | string {
   const properties = new Map([["TITLE", p.title], ["SUBJECT", p.subject], ["AUTHOR", p.author], ["LASTSAVEDBY", p.lastModifiedBy]].map(([k, v]) => [k ?? "", v ?? ""] as const));
   return {
     doc,
+    on,
+    gone,
     label: labelOf(name),
     main,
     n,
