@@ -64,8 +64,8 @@ const others = (model: WorkbookModel, s: SheetModel, l: List): boolean =>
   s.validations.some((v) => v.at.some((a) => exactly(a, l))) ||
   model.kept.some((k) => k.reads.some((a) => a.sheet === s.key && exactly(a.range, l)));
 
-/** `reads`: every range of the list's sheet that is read (readsOn). */
-export function spansOf(model: WorkbookModel, s: SheetModel, list: List, reads: readonly Read[]): Spans {
+/** `reads`: every range of the list's sheet that is read (readsOn); `asked`: the rows are put into the list by name. */
+export function spansOf(model: WorkbookModel, s: SheetModel, list: List, reads: readonly Read[], asked: boolean): Spans {
   const names = model.names.flatMap((n) => areasOf(n.refs, n.scope === s.key, s).map((area) => ({ n, area })));
   const formulas = reads.flatMap((r) => (r.at !== null && exactly(r.area, list) ? [r.at] : []));
   return {
@@ -73,6 +73,7 @@ export function spansOf(model: WorkbookModel, s: SheetModel, list: List, reads: 
       list.table !== null ||
       formulas.length > 0 ||
       names.some((x) => exactly(x.area, list)) ||
+      (asked && s.autoFilter !== null && exactly(s.autoFilter, list)) ||
       others(model, s, list),
     names: names.flatMap(({ n, area }) =>
       n.builtin !== null || n.hidden || area.bottom !== list.area.bottom || !shares(area, list.area)

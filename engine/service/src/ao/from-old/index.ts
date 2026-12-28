@@ -77,7 +77,8 @@ const READERS: Partial<Record<OldForm, (bytes: Uint8Array) => OldHeld>> = {
 /** Reads an old file by its form; a file whose own bytes make a reader stop is unread, not a fault of the call. */
 export function oldHeld(form: OldForm, bytes: Uint8Array): OldHeld {
   try {
-    const why = form === "written" ? "it is a web page or plain text under that name" : "its form is not the one its name says";
+    const isFlat = form === "written" && /<office:document\b/u.test(new TextDecoder("latin1").decode(bytes.subarray(0, 4096)));
+    const why = isFlat ? "it is an OpenDocument file written as one text" : form === "written" ? "it is a web page or plain text under that name" : "its form is not the one its name says";
     return READERS[form]?.(bytes) ?? { kind: "unread", why };
   } catch (error) {
     return { kind: "unread", why: `its bytes do not read as its form asks (${error instanceof Error ? error.message : String(error)})` };

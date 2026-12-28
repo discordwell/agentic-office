@@ -103,7 +103,7 @@ describe("a rename the workbook does not allow", () => {
       (t) => t.replace(/^1\. Wigeon\b/mu, "1. Wigeon 2031").replace(/^2\. /mu, "2. Smew\n3. "),
       { Smew: NEW.Smew },
     );
-    expect(sheetsOf(file)).toEqual([WIGEON, "Smew: Smew seen", PINTAIL]);
+    expect(sheetsOf(file)).toEqual([WIGEON, "Smew: Smew seen", `${PINTAIL}, 3`]);
     expect(text).toMatch(/book\.md line 2 .*: 1\. Wigeon 2031 · opens here: not written, since ao cannot read the formula in Pintail!B3/u);
   });
 });

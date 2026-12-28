@@ -9,7 +9,7 @@ export { graphOf } from "./find-refs.ts";
 export { isFilled, kindOf, valueOf } from "./grid.ts";
 export { MAX_BREAK } from "./groups.ts";
 export { projectWorkbook, type ReadContext, type ReadRefusal, type ReadResult } from "./project.ts";
-export { regionsOf } from "./regions.ts";
+export { isCounted, regionsOf } from "./regions.ts";
 export { TOTAL_LABEL } from "./scan.ts";
 export { shownText } from "./shown.ts";
 export { edgeOf, touchingColumns } from "./touching.ts";

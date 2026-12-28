@@ -30,7 +30,17 @@ const FIELD_MARKS: Readonly<Record<string, string>> = {
 };
 const HEADERS = /^style:(?:header|footer)(?:-left|-first)?$/u;
 
-function storiesInto(tally: DocTally, xml: string, headers: boolean): boolean {
+/** The kinds of page that the text has: those that its paragraphs and tables begin, each with those that follow it, and the usual one. */
+function pagesUsed(content: string, styles: string): ReadonlySet<string> {
+  const next = new Map([...styles.matchAll(/<style:master-page\b[^>]*>/gu)].map(([tag]) => [/\bstyle:name="([^"]*)"/u.exec(tag)?.[1] ?? "", /\bstyle:next-style-name="([^"]*)"/u.exec(tag)?.[1]] as const));
+  const begun = [...`${content}${styles}`.matchAll(/\bstyle:master-page-name="([^"]+)"/gu)].map((m) => m[1] ?? "");
+  const used = new Set<string>();
+  for (const first of ["Standard", ...begun]) for (let on: string | undefined = first; on !== undefined && !used.has(on); on = next.get(on)) used.add(on);
+  return used;
+}
+
+function storiesInto(tally: DocTally, xml: string, pages: ReadonlySet<string> | null): boolean {
+  const headers = pages !== null;
   const stories: Story[] = headers ? [] : ["text"];
   const inserts = new Set<string>();
   /** What each deletion took out, by its region, and the one being read. */
@@ -42,7 +52,7 @@ function storiesInto(tally: DocTally, xml: string, headers: boolean): boolean {
   const fields = new Fields();
   return walkXml(xml, {
     open(name, attr) {
-      if (PASSED.has(name)) return false;
+      if (PASSED.has(name) || (name === "style:master-page" && pages?.has(attr("style:name") ?? "") === false)) return false;
       if (taken !== null) {
         // A deletion's second paragraph begins where the first one's end was taken out.
         if (name === "text:p" || name === "text:h" ? paragraphs++ > 0 : GAPS.has(name)) taken += " ";
@@ -114,8 +124,8 @@ export function odtStands(bytes: Uint8Array): OldRead<DocStands> {
   const odf = odfParts(bytes);
   if (!odf.ok) return odf.read;
   const tally = new DocTally();
-  const read = storiesInto(tally, odf.parts.content, false);
-  storiesInto(tally, odf.parts.styles, true);
+  const read = storiesInto(tally, odf.parts.content, null);
+  storiesInto(tally, odf.parts.styles, pagesUsed(odf.parts.content, odf.parts.styles));
   return read
     ? { kind: "read", stands: tally.stands(odf.parts.macros) }
     : { kind: "unread", why: "its content.xml is damaged" };

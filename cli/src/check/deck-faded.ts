@@ -9,7 +9,7 @@ import { colorsOf } from "@agentic-office/deck/departs";
 import type { DrawnDeck } from "@agentic-office/deck/drawn";
 import { atFoot } from "@agentic-office/deck/gradient-at";
 import { pixelsIn } from "@agentic-office/deck/image-parts";
-import type { Slide } from "./drawn-slide.ts";
+import type { Slide } from "@agentic-office/deck/found/drawn-slide";
 
 /** Below this contrast an edge does not show; a light grey card on white, F0F0F0, has 1.14. */
 const UNSEEN = 1.1;

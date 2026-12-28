@@ -6,9 +6,9 @@ import { union, type PieceExtent } from "@agentic-office/service/core/fit";
 import type { PieceModel, TextBody } from "@agentic-office/service/core/pml";
 import type { DrawnDeck } from "@agentic-office/deck/drawn";
 import type { StillFault } from "@agentic-office/service/ao/found";
-import { landsClear } from "./deck-lands.ts";
-import { sizeWays } from "./deck-size-ways.ts";
-import type { Slide } from "./drawn-slide.ts";
+import { landsClear } from "@agentic-office/deck/found/deck-lands";
+import { sizeWays } from "@agentic-office/deck/found/deck-size-ways";
+import type { Slide } from "@agentic-office/deck/found/drawn-slide";
 
 const PAST = /^its words run [\d.]+ in past the foot of the band they are drawn on, \{(\w+)\}$/u;
 /** The two forms of what keeps them on it, as drawn.ts says it: a band has the room to be taller, or what is in its way. */

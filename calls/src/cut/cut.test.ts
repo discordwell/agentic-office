@@ -3,6 +3,7 @@
 import { DEFAULT_LIMITS, openPackage, packageParts } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { cut, forget, type Cut, type WordLine } from "../index.ts";
+import { joined } from "../testing/cuts.ts";
 import { linesOf, named, reading, texts } from "../testing/calls.ts";
 import { commented, control, field, HEADING, ITEM, link, noteMark, para, partOf, replaced, run, table, tracked, word } from "../testing/word.ts";
 
@@ -236,4 +237,26 @@ test("a cut of a file that nobody has opened is the cut of the file opened, what
     return out;
   };
   expect(await cuts(false)).toEqual(await cuts(true));
+});
+
+test("a cut has the styles that are asked for, by name or by id, opened before or not, and a line given one of them has it in the whole file", async () => {
+  const style = (id: string, name: string): string => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:rPr><w:b/></w:rPr></w:style>`;
+  const file = word(para(run("One.")) + para(run("Two.")), { styles: style("Berth1", "Berth name") + style("Keys", "Keys and doors") });
+  const has = (small: Uint8Array): string[] => ["Berth1", "Keys"].filter((id) => partOf(small, "/word/styles.xml").includes(`w:styleId="${id}"`));
+  for (const [styles, there, notes] of [[[], [], []], [["berth NAME"], ["Berth1"], []], [["Keys", "Sails"], ["Keys"], ["style_unknown"]], ["all", ["Berth1", "Keys"], []]] as const)
+    for (const open of [false, true]) {
+      forget();
+      if (open) await linesOf(file);
+      const r = await cut(file, [{ at: 1 }], { styles });
+      if (!r.ok) throw new Error("no cut");
+      expect(has(r.file)).toEqual(there);
+      expect(r.notes.map((n) => n.code)).toEqual(notes);
+    }
+  const base = await cut(file, [{ at: 1 }], { styles: ["Berth name"] });
+  if (!base.ok) throw new Error("no cut");
+  const theirs = replaced(base.file, "/word/document.xml", (x) => x.replace(/<w:p[^>]*>(?=<w:r>)/u, (p) => `${p}<w:pPr><w:pStyle w:val="Berth1"/></w:pPr>`));
+  const r = await joined({ base, theirs, now: file });
+  expect(partOf(r.file)).toMatch(/<w:pStyle w:val="Berth1"\/><\/w:pPr><w:r><w:t[^>]*>Two\./u);
+  expect(partOf(r.file, "/word/styles.xml")).toBe(partOf(file, "/word/styles.xml"));
+  expect(await cut(file, [{ at: 1 }], { styles: "some" as "all" })).toMatchObject({ ok: false, refused: [{ code: "styles_unread" }] });
 });

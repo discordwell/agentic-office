@@ -115,12 +115,12 @@ function record(
     PLACED.has(f),
   );
   if (!r.changed) {
-    if (moved && positional) p.out.cells.push({ at: now, stored, grown: false, seed: true });
+    if (moved && positional) p.out.cells.push({ at: now, stored, grown: false, seed: false, placed: true });
     return;
   }
   const landed = addressAt(p.book.model, now);
-  const seed = r.grown || positional || resized(stored, r.text);
-  p.out.cells.push({ at: now, stored: r.text, grown: r.grown, seed });
+  const seed = r.grown || resized(stored, r.text);
+  p.out.cells.push({ at: now, stored: r.text, grown: r.grown, seed, placed: positional });
   if (body !== null) {
     p.splices.push(textSplice(body, r.text));
     p.out.rewrites.push({

@@ -2,7 +2,7 @@
 // less: the piece as it then stands, for a check that names only what is a fault either way.
 import type { Box, Emu } from "@agentic-office/types";
 import { union, type BodyFit } from "@agentic-office/service/core/fit";
-import type { Piece, Slide } from "./drawn-slide.ts";
+import type { Piece, Slide } from "@agentic-office/deck/found/drawn-slide";
 
 /** What a face's words take of the width measured with a stand-in, at the narrow end. */
 const NARROWER = 0.9;

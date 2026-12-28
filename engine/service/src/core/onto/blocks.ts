@@ -240,12 +240,12 @@ export class Blocks {
     const fromN = new Map([...toN].map(([x, y]) => [y, x] as const));
     const gone = new Set<number>();
     const grouped = this.#groups({ B, T, N, toT, toN, fromT, fromN }, whole);
+    const remarks = (s: Side, el: number): number => s.source(el).split("<w:commentReference").length;
     for (const x of B) {
       const [y, z] = [toT.get(x), toN.get(x)];
       if (grouped.has(x)) continue;
       if (y !== undefined && z !== undefined) this.#node(x, y, z, whole);
       else if (y === undefined && z !== undefined && this.#told("base", x) && this.#asked(x, null, whole)) {
-        const remarks = (s: Side, el: number): number => s.source(el).split("<w:commentReference").length;
         if (this.#same(b, x, n, z) && remarks(n, z) <= remarks(b, x)) gone.add(z);
         // Words that somebody wrote stand, whoever took their line out.
         else this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
@@ -293,8 +293,9 @@ export class Blocks {
         xml = this.#stamped(this.#moved(z));
         gone.add(z);
       } else if (x !== undefined) {
-        // `now` took out what `theirs` has still.
-        if (this.#same(b, x, t, y) || !this.#asked(x, y, whole) || twin()) continue;
+        // `now` took out what `theirs` has still. A comment that somebody wrote there keeps the line, as words do.
+        const commented = this.#ask.remarked.has(y) && remarks(t, y) > remarks(b, x);
+        if ((!commented && (this.#same(b, x, t, y) || !this.#asked(x, y, whole))) || twin()) continue;
         this.clashes.push({ base: x, theirs: y, now: null, stands: "theirs" });
         xml = this.#brought(y, cn);
       } else if (this.#told("theirs", y) && this.#asked(null, y, whole)) {

@@ -169,6 +169,11 @@ import { typedCountFindings } from "./word-typed-counts.ts";
 import { typedPageFindings } from "./word-typed-page.ts";
 import { unseenFindings } from "./word-unseen.ts";
 import { wrongDaysInBook, wrongDaysInDeck, wrongDaysInPdf, wrongDaysInWord } from "./wrong-days.ts";
+import { lostInReading } from "./book-lost-in-reading.ts";
+import { longNumbers } from "./book-long-numbers.ts";
+import { typedTotals } from "./book-typed-totals.ts";
+import { oldPreview } from "./deck-old-preview.ts";
+import { cutRowFindings } from "./word-cut-rows.ts";
 import type { BookLook, DeckLook, Finder, PdfLook, WordLook } from "./look.ts";
 
 export const WORD_RULES: readonly Finder<WordLook>[] = [
@@ -228,6 +233,7 @@ export const WORD_RULES: readonly Finder<WordLook>[] = [
   ({ was, now }) => (was !== null && typedBullets(was).length > 0 ? [] : typedBullets(now)),
   ({ was, now }) => (was === null ? [] : oddItems(was, now)),
   ({ was, now }) => labelGone("docx", was, now),
+  cutRowFindings,
 ];
 
 const lookups: Finder<BookLook> = ({ was, now }) => [...(was === null ? [] : [...lookupsBehind(was.model, now.model, cellsOn), ...sheetWordsBehind(was.model, now.model, cellsOn)]), ...linksNowhere(was?.model ?? null, now.model, cellsOn)];
@@ -313,6 +319,9 @@ export const BOOK_RULES: readonly Finder<BookLook>[] = [
   wordLooks,
   wrongDaysInBook,
   ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc),
+  lostInReading,
+  typedTotals,
+  longNumbers,
 ];
 
 export const DECK_RULES: readonly Finder<DeckLook>[] = [
@@ -352,6 +361,7 @@ export const DECK_RULES: readonly Finder<DeckLook>[] = [
   offAnchor,
   apartInShow,
   ({ was, now }) => labelGone("pptx", was?.doc ?? null, now.doc),
+  oldPreview,
 ];
 
 export const PDF_RULES: readonly Finder<PdfLook>[] = [

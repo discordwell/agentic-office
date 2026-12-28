@@ -1,18 +1,12 @@
 // What the saves of a piece of work left untrue in a deck: the old date in another slide's notes, a chart beside the
 // table whose figures it drew, a line of the agenda with a slide's old title, "see slide 4" where it is slide 5 now.
-import { deckPlaces, untrueIn, wrongWritten, type Place } from "@agentic-office/service/ao";
-import { parseSlide } from "@agentic-office/service/ao/deck";
+import { untrueIn, wrongWritten } from "@agentic-office/service/ao";
 import type { Paths } from "@agentic-office/host/state";
 import { leftUntrue, savedUntrue, sumsSaid, today, type LeftUntrue } from "../left-untrue.ts";
 import { NO_FAULT, NO_OVERFLOW } from "./last-lines.ts";
-import { knownOf, type DeckBase } from "@agentic-office/deck/folder";
+import type { DeckBase } from "@agentic-office/deck/folder";
+import { deckPlacesOf } from "@agentic-office/deck/found/untrue";
 import { baseFrom } from "./on-disk.ts";
-
-export const deckPlacesOf = (b: DeckBase): Place[] =>
-  deckPlaces(
-    b.slides.map((s) => ({ file: s.file, doc: parseSlide(b.files[s.file] ?? "", knownOf(b), b.layouts) })),
-    b.files["deck.md"] ?? "",
-  );
 
 /** An open's line on the sums the slides print that do not work out. */
 export const deckSums = (base: DeckBase): string[] => sumsSaid(deckPlacesOf(base));
