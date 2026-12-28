@@ -877,7 +877,8 @@ note, `numbers_renewed`, says how many lines outside the cut show another one no
 Lines are found in a `now` that has moved on by the ids of their paragraphs, by their words and by what stands beside
 them; a note, `line_gone`, names one that is not there, and words typed into it stand where it stood. Where nothing is
 left in the small file, its lines go from the whole one; they, or what is typed in their place, come back where they
-stood. The changes, clashes and notes of the answer speak of the lines of `cut.file`, and `cut.places` says where these
+stood. A comment that reaches beyond the cut is one comment: answered or taken off in the cut, it is so in the whole
+file, and it stays on its other lines where one of them goes. The changes, clashes and notes of the answer speak of the lines of `cut.file`, and `cut.places` says where these
 stand in the file. An editor that writes files its own way gives `join` the small file as it writes it before
 anybody types, `{ ...base, shown }`: what is otherwise in that one is no change.
 
@@ -972,11 +973,11 @@ Comments, movements, sections, the words and looks of masters and layouts, and t
 
 Where one side presses Enter in a line, or makes one line of two, each part has the words that the other wrote in it. The
 shapes of a SmartArt diagram are joined one by one, by their words. Words that somebody typed in a box stand, with the
-group or the slide it is in, where the other side took that out.
+group or the slide it is in, where the other side took that out, and so does a box or a slide with a new comment on it.
 
-`join` counts the words of the deck it made against the three it was given, on slides and in their tables, diagrams,
-notes, comments and alt texts. If one were lost, doubled or in another line, and no clash said so, it would give no file:
-the refusal has the code `words_lost` or `words_misplaced`, and the words in `words`.
+`join` counts the words of the deck it made against the three it was given, on slides and in their tables, charts,
+diagrams, notes, comments and alt texts. If one were lost, doubled or in another line, and no clash said so, it would give
+no file: the refusal has the code `words_lost` or `words_misplaced`, and the words in `words`.
 
 `{ base: after, theirs: before, now }` takes back what was done between `before` and `after`, all of it or `only` some,
 days later too. A slide copied from another deck brings its pictures, layout, master, theme and packed fonts, and takes

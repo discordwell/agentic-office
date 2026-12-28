@@ -12,6 +12,9 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 const DSP = "http://schemas.microsoft.com/office/drawing/2008/diagram";
 const DRAWING = "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing";
 
+/** Where a diagram's data name the drawing of it, by its id among the relationships of the slide. */
+export const DRAWN: RegExp = /(<(?:\w+:)?dataModelExt\b[^>]*\brelId=")([^"]*)"/u;
+
 export interface DiagramPoint {
   /** Its modelId in the diagram's data. */
   readonly id: string;
@@ -56,6 +59,12 @@ export function diagramOf(doc: OpenDocument, p: PieceModel): Diagram | null {
 export const parasIn = (t: XmlTokens, body: number | undefined): number[] => (body === undefined ? [] : kids(t, body, "p", A));
 export const bodyOf = (t: XmlTokens, point: number): number | undefined => kid(t, point, "t", DIAGRAM);
 export const saidIn = (t: XmlTokens, p: number): string => paraText(readPara(t, p));
+
+/** What the drawing of a diagram shows, a line for each paragraph. */
+export function drawnLines(doc: OpenDocument, p: PieceModel): string[] {
+  const t = diagramOf(doc, p)?.drawing?.t;
+  return t === undefined ? [] : descendants(t, t.root, "p", A).map((x) => saidIn(t, x));
+}
 
 /** Every point somebody writes in, by its id. */
 export const pointsOf = (t: XmlTokens): ReadonlyMap<string, number> =>

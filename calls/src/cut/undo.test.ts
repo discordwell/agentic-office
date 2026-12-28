@@ -1,8 +1,9 @@
 // What was taken out of the whole file through a cut and comes back: in one step or several, in any order, also where
 // somebody else changed the file meanwhile. At the end the markup is what it was.
+import { brokenMarks, DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { cut, type CutFile } from "../index.ts";
-import { linesOf, texts } from "../testing/calls.ts";
+import { changed, linesOf, texts } from "../testing/calls.ts";
 import { cutOf, joined } from "../testing/cuts.ts";
 import { commented, field, HEADING, ITEM, para, partOf, replaced, run, table, word } from "../testing/word.ts";
 
@@ -142,4 +143,47 @@ test("a comment over several lines stays with those that stay, and covers the li
     expect(partOf(back.file, "/word/comments.xml").match(/<w:comment /gu)).toHaveLength(1);
     expect(await linesOf(back.file)).toHaveLength((await linesOf(file)).length);
   }
+});
+
+/** What the comments of a file say, on which words, and their answers. */
+const remarksOf = async (file: Uint8Array): Promise<string[]> => [
+  ...new Map((await linesOf(file)).flatMap((l) => (l.comments ?? []).map((c) => [c.id, `${c.text} | ${(c.on ?? "").replace(/\s+/gu, " ")} | ${c.answers.map((a) => a.text).join(" ")}`] as const))).values(),
+];
+const halvesIn = (file: Uint8Array): string[] => {
+  const r = openPackage(file, DEFAULT_LIMITS);
+  return r.ok ? brokenMarks(r.doc).map((b) => b.said) : ["does not open"];
+};
+
+test("a comment that reaches beyond the cut is answered, settled, taken off or left on the other lines whole, whichever of its lines the cut has", async () => {
+  const [first = "", last = ""] = commented(1, "|").split("|");
+  const file = word(para(first + run("One.")) + para(run("Two.")) + para(run("Three.") + last) + para(run("End.")), { comments: { 1: "Is this right?" } });
+  for (const line of ["One.", "Two.", "Three."]) {
+    const base = await cutOf(file, line);
+    const own = (await linesOf(base.file)).find((l) => l.text.includes(line));
+    const id = own?.comments?.[0]?.id ?? "";
+    const others = ["One.", "Two.", "Three."].filter((t) => t !== line).join(" ");
+    for (const [edit, want] of [
+      [{ answer: id, text: "It is." }, ["Is this right? | One. Two. Three. | It is."]],
+      [{ uncomment: id }, []],
+      [{ remove: own?.line ?? "" }, [`Is this right? | ${others} | `]],
+    ] as const) {
+      const theirs = await changed(base.file, [edit]);
+      for (const now of [file, swap(file, "End.", "End!")]) {
+        const r = await joined({ base, theirs: theirs.file, now });
+        expect(await remarksOf(r.file)).toEqual(want);
+        expect(halvesIn(r.file)).toEqual([]);
+        expect(halvesIn(r.cut.file)).toEqual([]);
+      }
+    }
+  }
+});
+
+test("a file that came with half a mark is still joined with, and a whole one is told from it", async () => {
+  const [first = ""] = commented(1, "|").split("|");
+  const file = word(para(first + run("One.")) + para('<w:bookmarkEnd w:id="7"/>' + run("Two.")) + para(run("Three.")), { comments: { 1: "Is this right?" } });
+  expect(halvesIn(file)).toHaveLength(2);
+  const base = await cutOf(file, "Three.");
+  const r = await joined({ base, theirs: swap(base.file, "Three.", "Three and more."), now: file });
+  expect((await texts(r.file)).at(-1)).toBe("Three and more.");
+  expect(halvesIn(word(para(commented(1, run("One."))), { comments: { 1: "Yes?" } }))).toEqual([]);
 });
