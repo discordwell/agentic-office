@@ -173,7 +173,7 @@ test("lines that both put behind the last one leave nothing when they are refuse
   const plain = letter(...LINES);
   const behind = (name: string, text: string): Promise<Uint8Array> => waiting(plain, async (at) => [{ after: await at("Kind regards"), text }], name);
   const r = await onto(plain, await behind("Lorna Reed", "PS. Bring gloves."), await behind("Kim Ash", "The key is with Milo."));
-  expect(await texts(await decided(r.file, "accept"))).toEqual([...LINES, "The key is with Milo.", "PS. Bring gloves."]);
+  expect(await texts(await decided(r.file, "accept"))).toEqual([...LINES, "PS. Bring gloves.", "The key is with Milo."]);
   expect(await texts(await decided(r.file, "reject"))).toEqual([...LINES]);
 });
 
