@@ -64,6 +64,13 @@ function alike(x: Traits, y: Traits, sameIds: boolean): number {
   return n + 5 * similarity(x.words, y.words);
 }
 
+/** How much of the words of one are in the other, whatever else that says, from 0 to 1. */
+function keptOf(x: Bag, y: Bag): number {
+  let kept = 0;
+  for (const [word, n] of x.words) kept += Math.min(n, y.words.get(word) ?? 0);
+  return x.size === 0 ? 1 : kept / x.size;
+}
+
 /** Slides of `a` by those of `b` they are, by their places. */
 export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean, news: News | null): Map<number, number> {
   const [xs, ys] = [a.s.deck.slides, b.s.deck.slides];
@@ -95,7 +102,8 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean, news: New
     for (const { i, j, n } of scored) {
       if (xs[i]?.key !== ys[j]?.key || pairs.has(i) || taken.has(j)) continue;
       const [x, y] = [left.find((l) => l.i === i)?.at, right.find((r) => r.j === j)?.at];
-      if (x === undefined || y === undefined || x.title !== y.title || (x.words.size > 0 && similarity(x.words, y.words) < 0.5)) continue;
+      // In a deck that is to be joined the other version's new slides are known, and both hands may have written in it.
+      if (x === undefined || y === undefined || (news === null && (x.title !== y.title || keptOf(x.words, y.words) < 0.5))) continue;
       // Where a program counted its slides anew, another one of before is this one.
       if (scored.every((s) => s.n <= n || (s.i === i ? taken.has(s.j) || isCopy(s.j) : s.j !== j || pairs.has(s.i)))) take(i, j);
     }
