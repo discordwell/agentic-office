@@ -1,7 +1,7 @@
 // join with a cut: what somebody made of a small file goes onto the whole file it was cut from. The three small files, the
 // cut, what was made of it, and the same lines of the whole file as it is now, are joined as any three; what that changed
 // is written into the whole file (core/cut/paste.ts), of which nothing else is looked at.
-import { cutDocument, foundIn, pasteCut, type Standing } from "@agentic-office/service/core";
+import { cutDocument, foundIn, pasteCut, type PlaceIn, type Standing } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { holdFile, openedFile, type WordFile } from "../file.ts";
 import { joinWord } from "../join/join.ts";
@@ -90,5 +90,8 @@ export async function joinCut({ base, theirs, now }: CutVersions, options: JoinO
   }
   const { hash } = holdFile(made.bytes, made.doc);
   const signed = signatureNotes(long.file.doc, "`now`");
-  return as(made.bytes, hash, r.file, made.stands, signed);
+  // A table of which the cut had some rows does not go or come with them.
+  const parted = (some: readonly PlaceIn[], text: string | null, partName: string | null, at: number | null): boolean => text?.includes("⟦table") === true && some.some((t) => t.part === partName && t.at === at);
+  const changes = r.changes.filter((c) => (c.kind === "removed" ? !parted(made.parted.went, c.was, c.oldPartName, c.oldAt) : c.kind !== "added" || !parted(made.parted.came, c.now, c.partName, c.at)));
+  return { ...as(made.bytes, hash, r.file, made.stands, signed), changes };
 }

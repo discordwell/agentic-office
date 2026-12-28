@@ -214,6 +214,8 @@ export function putOnto(asked: OntoAsk): Onto {
       const y = name === "" ? ct.get("") : [...ct].find(([id]) => noteT.get(id) === name)?.[1];
       const z = name === "" ? cn.get("") : [...cn].find(([id]) => noteN.get(id) === name)?.[1];
       if (y !== undefined && z !== undefined && x >= 0 && y >= 0 && z >= 0) blocks.container(x, y, z, false);
+      // A note goes with its mark, and what the other side wrote in it is told.
+      else if (name !== "" && (y === undefined) !== (z === undefined)) blocks.lostNote(x, y, z);
     }
     if (part.scope.base === "body") {
       const [x, y, z] = [b, t, n].map((s) => sectionProps(s.named).at(-1));

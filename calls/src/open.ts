@@ -49,9 +49,13 @@ export class OpenFile {
 /** The one used last at the end. */
 const open = new Map<ContentHash, OpenFile>();
 
+/** The SHA-256 of a file's bytes, in hex, by which it is held. */
+export const hashOf = (bytes: Uint8Array): ContentHash => digest("sha256", bytes).slice("sha256:".length) as ContentHash;
+export const isOpen = (bytes: Uint8Array): boolean => open.has(hashOf(bytes));
+
 /** The file with these bytes, as it is held or opened now. */
 export function openFile(bytes: Uint8Array): OpenFile {
-  const hash = digest("sha256", bytes).slice("sha256:".length) as ContentHash;
+  const hash = hashOf(bytes);
   const file = open.get(hash) ?? new OpenFile(bytes, hash);
   open.delete(hash);
   open.set(hash, file);

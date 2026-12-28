@@ -40,6 +40,8 @@ export interface Met {
   readonly now: number | null;
   /** Whose stands, where that is no matter of what the caller prefers. */
   readonly stands?: "now" | "theirs";
+  /** The other paragraphs of a clash over several. */
+  readonly more?: readonly { readonly base: number | null; readonly theirs: number | null; readonly now: number | null }[];
 }
 export interface Wishes {
   readonly prefer: "now" | "theirs";
@@ -65,6 +67,8 @@ interface Kids {
   readonly fromT: ReadonlyMap<number, number>;
   readonly fromN: ReadonlyMap<number, number>;
 }
+/** Two new lines at one place are one line, further on in one file, where they share more than this of the longer one's words. */
+const ONE_LINE = 0.6;
 /** So many letters tell that one paragraph holds the end of another. */
 const TELLS = 8;
 /** So many paragraphs to each side of a new one are looked at for one with its look. */
@@ -320,7 +324,8 @@ export class Blocks {
       if (gB.length + gT.length + gN.length === 3 || (gT.length === gB.length && gT.every((p, k) => bare(t, p) === bare(b, gB[k] as number)))) continue;
       if (gN.some((p, k) => k > 0 && atN.get(p) !== (atN.get(gN[k - 1] as number) ?? -1) + 1)) continue;
       const m = mergedParagraph(b.version(x, gB), t.version(y, gT), n.version(z, gN), this.#carry, { ...this.#ask, only: null });
-      if (m.clash) this.clashes.push({ base: x, theirs: y, now: z, ...(m.stands === null ? {} : { stands: m.stands }) });
+      const more = Array.from({ length: Math.max(gB.length, gT.length, gN.length) - 1 }, (_, k) => ({ base: gB[k + 1] ?? null, theirs: gT[k + 1] ?? null, now: gN[k + 1] ?? null }));
+      if (m.clash) this.clashes.push({ base: x, theirs: y, now: z, more, ...(m.stands === null ? {} : { stands: m.stands }) });
       if (m.xml !== null) {
         this.renumbers = true;
         this.splices.push({ from: elementRange(n.n.t, z).from, to: elementRange(n.n.t, gN.at(-1) ?? z).to, text: m.xml });
@@ -347,7 +352,7 @@ export class Blocks {
     const out = new Map<number, number>();
     const used = new Set<number>();
     for (const a of news) {
-      const b = mine.find((x) => x.past === a.past && !used.has(x.el) && x.words.size > 1 && a.words.size > 1 && [...a.words].filter((w) => x.words.has(w)).length * 2 > Math.min(a.words.size, x.words.size));
+      const b = mine.find((x) => x.past === a.past && !used.has(x.el) && x.words.size > 1 && a.words.size > 1 && [...a.words].filter((w) => x.words.has(w)).length > Math.max(a.words.size, x.words.size) * ONE_LINE);
       if (b === undefined) continue;
       used.add(b.el);
       out.set(a.el, b.el);
@@ -485,6 +490,17 @@ export class Blocks {
     return x === undefined ? [] : [x, this.#kin.now.get(x)];
   }
   #fromTheirs: Map<number, number> | null = null;
+
+  /** A note that one side took out with its mark, the other side having written in it. */
+  lostNote(x: number, y: number | undefined, z: number | undefined): void {
+    const [s, el, side] = y !== undefined ? ([this.#t, y, "theirs"] as const) : ([this.#n, z ?? -1, "now"] as const);
+    if (el < 0 || (this.#ask.only !== null && side === "theirs") || this.#same(this.#b, x, s, el)) return;
+    const paras = (of: Side, note: number): number[] => children(of.n, note).filter((k) => of.n.name[k] === "w:p");
+    const [was, is] = [paras(this.#b, x), paras(s, el)];
+    const met = (k: number): Met => ({ base: was[k] ?? null, theirs: side === "theirs" ? (is[k] ?? null) : null, now: side === "now" ? (is[k] ?? null) : null });
+    const more = Array.from({ length: Math.max(was.length, is.length) - 1 }, (_, k) => met(k + 1));
+    this.clashes.push({ ...met(0), more, stands: side === "theirs" ? "now" : "theirs" });
+  }
 
   /** One block that all three have. */
   #node(x: number, y: number, z: number, outer: boolean): void {

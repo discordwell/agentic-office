@@ -3,11 +3,13 @@
 // say what changed in it and what `theirs` has otherwise.
 import { putOnto, savePackage, viewOf, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
+import { unknownIds } from "../change-id.ts";
 import { changesBetween, laidOut, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
 import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
-import { askedIn, type Chosen } from "./asked.ts";
+import { askedIn, bare, type Chosen } from "./asked.ts";
+import { lostWord } from "./counted.ts";
 import { remarksOf } from "./remarks.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
@@ -49,9 +51,19 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   // What the program that wrote `theirs` did all through it is not there for a person to take back.
   const differs = changesBetween(T, F, pairsOf(T, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
   const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);
+  const mine = pairsOf(B, N);
+  const lost = lostWord({
+    did: { before: B, after: T, changes: chosen === null ? did.changes : did.changes.filter((c) => chosen.changes.some((t) => bare(t.c.id) === bare(c.id))), units: pairs.units },
+    into: { before: N, after: F, changes: into.changes, units: same.units },
+    whole: chosen === null,
+    tracked,
+    met: made.clashes.flatMap((m) => [m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => [lineAt(B, x, "base"), lineAt(T, x, "theirs"), lineAt(N, x, "now")].flatMap((l) => l ?? []))),
+    own: () => ({ before: B, after: N, changes: changesBetween(B, N, mine).changes, units: mine.units }),
+  });
+  if (lost !== null) return refusal("words_lost", `The files could not be made one: "${lost}" would stand in the file another number of times than the two sides have it, and no clash says so. That is a fault of ao.`);
   const notes: Note[] = [
     ...did.notes,
-    ...unknown.map((id): Note => ({ code: "change_unknown", line: null, said: `The two files \`base\` and \`theirs\` have no change ${id} between them.` })),
+    ...unknownIds(unknown),
     ...(chosen?.apart ?? []).map(([id, with_]): Note => ({ code: "not_alone", line: null, said: `The change ${id} comes and goes with ${listed(with_, "and")}: name ${with_.length > 1 ? "those" : "that"} too.` })),
     ...(made.untracked.length === 0 ? [] : [{ code: "not_tracked", line: null, said: `Word tracks no change of ${listed(made.untracked, "or")}, so \`reject\` leaves what came over of that as it is now.` }]),
     ...(made.doc !== null ? signatureNotes(N.doc, "`now`") : []),
@@ -127,12 +139,6 @@ const lineAt = (l: Layout, m: PlacedMet, side: "base" | "theirs" | "now"): Laid 
   // The line of a cell's paragraph is its row's: the last one that begins at or before it.
   return own.find((x) => x.el === el && !apart(x)) ?? own.find((x) => x.el === el) ?? own.at(-1);
 };
-/** The name in the file given back of a line of `now`. */
-const lineIn = (F: Layout, N: Layout, l: Laid | undefined): string | null => {
-  if (l === undefined) return null;
-  return pairsOf(N, F).nowOf.get(l)?.line ?? null;
-};
-
 function clashesOf(
   met: readonly PlacedMet[],
   changes: readonly WordChange[],

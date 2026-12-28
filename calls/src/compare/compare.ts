@@ -43,6 +43,31 @@ export function pairsOf(before: Layout, after: Layout, known: readonly (readonly
   held.set(after, pairs);
   return pairs;
 }
+/**
+ * The lines of page heads that are one before all others are looked at: in the part of one name, those that read the same,
+ * and then those that say the same; and in a part that only one file has, as where Word numbered them anew. A header for
+ * some pages that says what the one for all pages does is no other place of that.
+ */
+function headsAlike(xs: readonly Unit[], ys: readonly Unit[]): (readonly [number, number])[] {
+  const [freeX, freeY] = [new Set(xs), new Set(ys)];
+  const [partsX, partsY] = [xs, ys].map((some) => new Set(some.map((u) => u.line.partName))) as [Set<string>, Set<string>];
+  const out: (readonly [number, number])[] = [];
+  const text = (u: Unit): string => unsectioned(u.line.text);
+  for (const is of [
+    (x: Unit, y: Unit) => x.line.partName === y.line.partName && text(x) === text(y),
+    (x: Unit, y: Unit) => x.line.partName === y.line.partName && x.kind === y.kind && x.words !== "" && x.words === y.words,
+    (x: Unit, y: Unit) => (!partsY.has(x.line.partName) || !partsX.has(y.line.partName)) && text(x) === text(y),
+  ])
+    for (const x of freeX) {
+      const y = [...freeY].find((u) => is(x, u));
+      if (y === undefined) continue;
+      freeX.delete(x);
+      freeY.delete(y);
+      out.push([x.at, y.at]);
+    }
+  return out;
+}
+
 /** The pairs of two files that are held open, by the older one. */
 const kept = new WeakMap<Layout, WeakMap<Layout, Pairs>>();
 function pairsIn(before: Layout, after: Layout, known: readonly (readonly [string, string])[], apart: ReadonlySet<string>): Pairs {
@@ -60,15 +85,7 @@ function pairsIn(before: Layout, after: Layout, known: readonly (readonly [strin
       const [i, j] = [atX?.get(x), atY?.get(y)];
       return i === undefined || j === undefined ? [] : [[i, j] as const];
     });
-    // A header for some pages that says what the one for all pages does is no other place of that.
-    const free = new Set(part === "header" || part === "footer" ? ys : []);
-    for (const x of free.size === 0 || known.length > 0 ? [] : xs) {
-      const same = [...free].filter((u) => unsectioned(u.line.text) === unsectioned(x.line.text));
-      const y = same.find((u) => u.line.partName === x.line.partName) ?? same[0];
-      if (y === undefined) continue;
-      free.delete(y);
-      told.push([x.at, y.at]);
-    }
+    if ((part === "header" || part === "footer") && known.length === 0) told.push(...headsAlike(xs, ys));
     const p = pairLines(xs.map(itemOf(wereA, apart)), ys.map(itemOf(wereB, apart)), told);
     for (const [i, j] of p.of) {
       const [x, y] = [xs[i]?.line, ys[j]?.line];

@@ -458,6 +458,9 @@ the body:
 await cut(file, [{ partName: "/word/document.xml", para: "1A2B3C4D" }, { at: 412 }, { partName: "/word/header1.xml", at: 0 }]);
 ```
 
+The file need not be open for that: of a contract of 700 pages that was not read before, a cut by place takes a fifth of
+a second, and one of a file held open a twentieth.
+
 The lines look and read there as in the long file: with their styles, fonts, pictures, notes, comments and tracked changes,
 a list going on at its number, each on the paper of its section. A row comes in its table, a table whole, a note with the
 line its mark is on, and a line of a header or footer in that header or footer. The markup of each paragraph stays as it
@@ -747,12 +750,16 @@ goes on with the names in it. What a program that writes the whole file anew did
 `join` puts what `theirs` did to `base` onto `now`, and leaves every other part of `now` as it is, byte for byte. Where
 both changed one line at different words, both stand; at the same words `now` stands, or `theirs` with
 `prefer: "theirs"`; and words that one side wrote in a line that the other took out stand in any case. `clashes` has the
-texts of all three. Tracked changes in `theirs` come over under their own
-authors. What it did directly is tracked where `now` tracks changes, or as `tracked` says; Word keeps no tracked change
-of some things, as a link, a comment, a style or the paper, and a note, `not_tracked`, names those that came over.
-`only` takes single changes, and `join({ base: after, theirs: before, now })` takes back what was done between the two. A footnote goes with its mark; a change that cannot be alone, as a row of a table that came
-whole, does nothing, and a note, `not_alone`, says which to name with it. `differs` says what a program that shows
-`theirs` has to change to show the file given back.
+texts of all three.
+
+Tracked changes in `theirs` come over under their own authors. What it did directly is tracked where `now` tracks
+changes, or as `tracked` says. Word keeps no tracked change of some things, as a link, a comment, a style or the paper,
+and a note, `not_tracked`, names those that came over. `differs` says what a program that shows `theirs` has to change to
+show the file given back.
+
+`only` takes single changes by their ids, and `join({ base: after, theirs: before, now })` takes back what was done
+between the two. A footnote goes with its mark. A change that cannot be alone, as a row of a table that came whole, does
+nothing, and a note, `not_alone`, says which to name with it; an id that names no change has a note, `change_unknown`.
 
 A cut can be `base`: `theirs` is then what somebody made of the small file, and `now` the whole one, as it was cut or
 changed since. Here an editor shows two paragraphs of a contract and writes the small file at each pause in typing:
