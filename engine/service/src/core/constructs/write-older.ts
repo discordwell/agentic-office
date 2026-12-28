@@ -11,7 +11,7 @@ import type { FieldPiece, OlderItem } from "./older.ts";
 import { atomRange, inserted, replaceShown, valueProps } from "./write-fill.ts";
 
 /** What Word shows in a text field that holds nothing: five en spaces. */
-export const BLANK: string = "\u2002".repeat(5);
+const BLANK = "\u2002".repeat(5);
 
 /** Where words go in a field that shows none: after its separate marker's run, else before its end's, with one. */
 function intoField(n: Named, f: FieldPiece, w: W, xml: string): XmlSplice {

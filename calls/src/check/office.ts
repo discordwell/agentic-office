@@ -77,7 +77,9 @@ export function propertiesHeld(doc: OpenDocument): Held[] {
 }
 
 /** A place on a disk or in a house's network, and no address on the web. */
-export const LOCAL: RegExp = /^(?:file:|smb:|[a-z]:[\\/]|\\\\|\/(?:users|home|volumes|tmp|private)\/)/iu;
+export const LOCAL: RegExp = /^(?:file:|smb:|[a-z]:[\\/]|\\\\|\/(?:users|home|volumes|tmp|private)\/|[\w ]+:users:)/iu;
+/** An attribute that is such a place, as a picture's name that is the path it was put in from. */
+export const PATH_VALUE: RegExp = /(?<![\w:])((?:\w+:)?[\w.-]+)="((?:[A-Za-z]:\\|\\\\\w|file:\/\/|\/(?:Users|home|Volumes)\/|[\w ]{3,40}:Users:)[^"]*)"/gu;
 const SCHEME = /^[a-z][a-z\d+.-]*:/iu;
 const KINDS: readonly (readonly [RegExp, Path["as"], string])[] = [
   [/\/attachedTemplate$/u, "template", "It was made from the template"],
@@ -86,6 +88,9 @@ const KINDS: readonly (readonly [RegExp, Path["as"], string])[] = [
   [/\/(?:mailMergeSource|mailMergeHeaderSource)$/u, "data", "Its mail merge reads"],
   [/\/(?:externalLinkPath|xlExternalLinkPath\/\w+)$/u, "workbook", "A formula reads the workbook"],
 ];
+
+/** Whether anything of a part goes by a relationship it has; what its settings and the file itself have goes by being there. */
+const isNamed = (text: string, id: string, source: PartName | null): boolean => source === null || !/^\/(?:word|ppt|xl)\/(?!settings)/u.test(source) || text.includes(`"${id}"`) || text.includes(`'${id}'`) || /\/externalLinks\//u.test(source);
 
 const readable = (target: string): string => {
   try {
@@ -101,7 +106,7 @@ export function pathsHeld(doc: OpenDocument, lineAt: LineAt): Path[] {
   for (const source of [null, ...packageParts(doc).map((p) => p.name)]) {
     const text = source === null ? "" : xmlText(doc, source);
     for (const r of relationshipsOf(doc, source)) {
-      if (!r.external) continue;
+      if (!r.external || !isNamed(text, r.id, source)) continue;
       const [, as, said] = KINDS.find(([type]) => type.test(r.type)) ?? [null, "other" as const, "It reads"];
       const beside = as === "workbook" || (as === "link" && !SCHEME.test(r.target) && !/^(?:#|\/\/|www\.)/iu.test(r.target) && r.target !== "");
       if (!LOCAL.test(r.target) && as !== "template" && !beside) continue;
@@ -111,10 +116,14 @@ export function pathsHeld(doc: OpenDocument, lineAt: LineAt): Path[] {
   }
   for (const { name, xml } of packageParts(doc)) {
     if (xml === null || name.endsWith(".rels")) continue;
-    for (const m of xml.text.matchAll(/(?<![\w:])((?:\w+:)?[\w.-]+)="((?:[A-Za-z]:\\|\\\\\w|file:\/\/)[^"]*)"/gu)) {
+    for (const m of xml.text.matchAll(PATH_VALUE)) {
       const path = decodeAttribute(m[2] ?? "");
       const folder = /absPath$|^url$/u.test(m[1] ?? "") && name.includes("workbook");
       found.push({ path, as: folder ? "folder" : "other", said: folder ? "It was last saved in" : "A name in it is", line: lineAt(name, m.index) });
+    }
+    for (const m of name.endsWith("/app.xml") ? xml.text.matchAll(/<vt:lpwstr>([^<]+)</gu) : []) {
+      const path = decodeText(m[1] ?? "");
+      if (LOCAL.test(path)) found.push({ path, as: "link", said: "Its properties name a link to", line: null });
     }
     for (const m of xml.text.matchAll(/<(?:\w+:)?(Template|HyperlinkBase)>([^<]+)</gu)) {
       const path = decodeText(m[2] ?? "");
@@ -147,6 +156,39 @@ function otherSheets(doc: OpenDocument, chart: PartName): string[] {
   return names.length < 2 ? [] : names.filter((name) => !formulas.some((f) => f.includes(`${name}!`) || f.includes(`${name}'!`)));
 }
 
+const FILES = /\/(?:package|oleObject)$/u;
+/** Whole files inside the file but those behind its charts, its macros and its signature. */
+export function insideHeld(doc: OpenDocument, lineAt: LineAt): Held[] {
+  const used = usedParts(doc);
+  const files = packageParts(doc).flatMap(({ name }) =>
+    /\/charts?\//u.test(name) || !used.has(partKey(name)) ? [] : relationshipsOf(doc, name).flatMap((r) => (r.part !== null && FILES.test(r.type) ? [{ file: r.part, by: name, at: xmlText(doc, name).indexOf(`"${r.id}"`) }] : [])),
+  );
+  const macros = packageParts(doc).some((p) => /\/vbaProject\.bin$/iu.test(p.name));
+  const signed = relationshipsOf(doc, null).some((r) => r.type.endsWith("/digital-signature/origin"));
+  return [
+    ...files.map(({ file, by, at }): Held => ({ kind: "embedded", file: file.slice(1), count: 1, lines: [at < 0 ? "" : (lineAt(by, at) ?? "")].filter((l) => l !== ""), said: `A whole file is inside it: ${file.slice(1)}.` })),
+    ...(macros ? [{ kind: "macros" as const, count: 1, lines: [], said: "It holds macros." }] : []),
+    ...(signed ? [{ kind: "signature" as const, count: 1, lines: [], said: "It is signed." }] : []),
+  ];
+}
+
+/** Data parts that no control shows: what a server or an add-in keeps in the file, often with people's names. */
+export function strayData(doc: OpenDocument): { readonly part: PartName; readonly id: string; readonly text: string; readonly ofServer: boolean }[] {
+  const main = mainDocumentPart(doc);
+  const all = packageParts(doc).filter((p) => p.xml !== null && !/^\/customXml\//u.test(p.name)).map((p) => p.xml?.text ?? "");
+  return relationshipsOf(doc, main).flatMap((r) => {
+    if (r.part === null || !r.type.endsWith("/customXml")) return [];
+    const xml = xmlText(doc, r.part);
+    const props = relationshipsOf(doc, r.part).map((x) => (x.part === null ? "" : xmlText(doc, x.part)));
+    const item = /itemID="([^"]+)"/u.exec(props.join(""))?.[1];
+    if (item !== undefined && all.some((text) => text.toUpperCase().includes(item.toUpperCase()))) return [];
+    const read = partXml(doc, r.part);
+    const text = read?.ok === true ? short(textContent(read.xml.tokens, read.xml.tokens.root)) : "";
+    return text === "" || /officeDocument\/2006\/bibliography"/u.test(xml) ? [] : [{ part: r.part, id: r.id, text, ofServer: OF_SERVER.test(xml) }];
+  });
+}
+const OF_SERVER = /schemas\.microsoft\.com\/(?:sharepoint|office\/(?:2006\/metadata|infopath|2006\/documentManagement))/u;
+
 export function leftHeld(doc: OpenDocument, lineAt: LineAt): Held[] {
   const used = usedParts(doc);
   const preview = relationshipsOf(doc, null).some((r) => r.type.endsWith("/metadata/thumbnail"));
@@ -157,7 +199,11 @@ export function leftHeld(doc: OpenDocument, lineAt: LineAt): Held[] {
   });
   const cuts = parts.flatMap((p) => (p.xml === null ? [] : [...p.xml.text.matchAll(/<a:srcRect\b([^>]*)>/gu)].filter((m) => [...(m[1] ?? "").matchAll(/\b[ltrb]="(-?\d+)"/gu)].some((x) => Number(x[1]) >= 1000)).map((m) => lineAt(p.name, m.index))));
   const sheets = parts.flatMap((p) => (/\/charts?\/[^/]*\.xml$/iu.test(p.name) || p.contentType?.includes("chart+xml") === true ? otherSheets(doc, p.name) : []));
+  const addresses = parts.flatMap((p) => (p.xml === null ? [] : relationshipsOf(doc, p.name).filter((r) => r.external && !isNamed(p.xml?.text ?? "", r.id, p.name)).map((r) => readable(r.target))));
+  const data = strayData(doc);
   return [
+    ...[...new Set(addresses)].map((x) => left(x, "the address of a link that is gone", `It still holds the address of a link that is gone: ${x}.`)),
+    ...data.map((d) => left(d.text, d.part.slice(1), `Its data part ${d.part.slice(1)}, which nothing in the text shows, says "${d.text}".`)),
     ...(preview ? [left("", "the preview picture", "It holds a picture of its first page as that was when somebody saved it.")] : []),
     ...strays,
     ...(cuts.length === 0 ? [] : [left("", "a picture that was cut to size", `${counted(cuts.length, "picture holds", "pictures hold")} the parts that were cut off.`, cuts.length, [...new Set(cuts.flatMap((l) => l ?? []))])]),

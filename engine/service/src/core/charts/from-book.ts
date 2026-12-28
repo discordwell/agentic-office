@@ -7,7 +7,7 @@ import { readWorkbook, type WorkbookModel } from "../sml/index.ts";
 import { spliceXml } from "../xml/patch.ts";
 import { paletteOf } from "./colours.ts";
 import { cellPoint, chartSource, refCells } from "./data.ts";
-import { kindFixed } from "./fixed.ts";
+import { kindKept } from "./figures.ts";
 import type { ChartRead } from "./model.ts";
 import { readChart } from "./read.ts";
 import { dataSplices, type SeriesOut } from "./write.ts";
@@ -49,7 +49,7 @@ export function chartFromBook(doc: OpenDocument, part: PartName, bytes: Uint8Arr
   const { tokens } = x.xml;
   const read = readChart(tokens);
   if (linkedBook(doc, part, read) === null) return { ok: false, why: "not_linked", detail: "" };
-  const fixed = kindFixed(tokens, read);
+  const fixed = kindKept(tokens, read);
   if (fixed !== null) return { ok: false, why: "kind", detail: fixed.detail };
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
   const book = opened.ok ? readWorkbook(opened.doc) : null;

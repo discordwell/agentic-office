@@ -105,17 +105,18 @@ export const drawnParts = (
 
 /**
  * header-footer.md, read only when no header or footer text may be edited, nor a text box's words: the document
- * restricts editing, or a policy protects them. A letterhead's line in an editable file is refused by the save, as in the body.
+ * restricts editing, or a policy protects them; not where `everyLine` is named (FolderSwitches). A letterhead's line in an editable file is refused by the save, as in the body.
  */
 export function renderHeaderFooter(
   blocks: readonly ProjectedBlock[],
   placement: ReadonlyMap<StoryScope, string>,
   ctx: LineContext,
+  everyLine: boolean,
 ): Rendered & { readonly editable: boolean } {
   const parts = drawnParts(blocks, placement);
   const open = (b: ProjectedBlock): boolean =>
     "text" in b ? b.editable.edit : b.kind === "opaque" && b.plain !== undefined;
-  const editable = parts.some(open);
+  const editable = everyLine || parts.some(open);
   const lines = editable ? [] : ["Headers and footers · read only: protected in this document"];
   const at = new Map<AnchorId, LineAt>();
   const listed = rowKeys(parts);

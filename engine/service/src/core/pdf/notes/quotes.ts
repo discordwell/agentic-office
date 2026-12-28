@@ -61,17 +61,17 @@ function glyphsOf(s: TextSpan): (readonly [number, number])[] | null {
 }
 
 /**
- * The glyph box of a line's folded character `at`, a line in the page's reading direction alone; null where its span
+ * The glyph box of a line's folded character `at`, a line that runs across the page as it is shown; null where its span
  * gives none: a line joins its spans by one space, which spans the gap between them.
  */
 function glyphOn(line: TextLine, at: number): readonly [number, number] | null {
-  if (line.dir !== 0) return null;
+  if (line.dir === 90 || line.dir === 270) return null;
   let seen = 0;
   for (const [k, s] of line.spans.entries()) {
     const n = flatOf(s).length;
     if (at < seen + n) return glyphsOf(s)?.[at - seen] ?? null;
     const next = line.spans[k + 1];
-    if (at === seen + n && next !== undefined) return [s.rect.x1, next.rect.x0];
+    if (at === seen + n && next !== undefined) return line.dir === 180 ? [next.rect.x1, s.rect.x0] : [s.rect.x1, next.rect.x0];
     seen += n + 1;
   }
   return null;
@@ -91,6 +91,16 @@ function xOn(line: TextLine, at: number): number {
     seen += n + 1;
   }
   return line.rect.x0;
+}
+
+/** The box of a line's folded characters from `start` up to `end`, a line that does not run as the page is read. */
+function turnedOn(line: TextLine, start: number, end: number, first: readonly [number, number] | null, last: readonly [number, number] | null): Box {
+  const r = line.rect;
+  if (first !== null && last !== null) return { ...r, x0: Math.min(first[0], last[0]), x1: Math.max(first[1], last[1]) };
+  const chars = Math.max(1, flatOf(line).length);
+  const [from, to] = line.dir === 90 ? [start / chars, end / chars] : [1 - end / chars, 1 - start / chars];
+  if (line.dir === 180) return { ...r, x0: r.x0 + (r.x1 - r.x0) * from, x1: r.x0 + (r.x1 - r.x0) * to };
+  return { ...r, top: r.top + (r.bottom - r.top) * from, bottom: r.top + (r.bottom - r.top) * to };
 }
 
 /** A run of lines a quote may cross, each with the text that joins it to the line before it, "" for the first. */
@@ -113,9 +123,10 @@ function wordsOn(page: PageModel, run: Run, i: number, from: number, length: num
     const half = (line.rect.x1 - line.rect.x0) / Math.max(1, chars) / 2;
     const first = glyphOn(line, start);
     const last = glyphOn(line, end - 1);
+    if (line.dir !== 0 && end > start) out.push(turnedOn(line, start, end, first, last));
     const x0 = first?.[0] ?? Math.max(line.rect.x0, xOn(line, start) - half);
     const x1 = last?.[1] ?? Math.min(line.rect.x1, xOn(line, end) + half);
-    if (end > start) out.push({ x0, top: line.rect.top, x1, bottom: line.rect.bottom });
+    if (line.dir === 0 && end > start) out.push({ x0, top: line.rect.top, x1, bottom: line.rect.bottom });
     left -= end - start + (run[k + 1]?.join.length ?? 0);
     [k, start] = [k + 1, 0];
   }

@@ -66,7 +66,7 @@ export function resolveAlt(c: Context, op: SetAlt, index: number, id: OpId): Fou
     );
   const t: Target = { anchor: op.anchor, story, index: at.block, block };
   // A header or footer that holds a drawing alone, as a letterhead, is closed to edits of its words, not to this.
-  const own = block.source.k === "object" && !shutBox(story.story, c.parts);
+  const own = (block.source.k === "object" || story.story.lock === "letterhead") && !shutBox(story.story, c.parts);
   const closed = own ? unsafeShape(c.state, op.anchor) : notEditable(c, t);
   if (closed !== null) return refuse(closed);
   const n = namedOf(c, t);

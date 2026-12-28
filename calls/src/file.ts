@@ -7,18 +7,23 @@ import { tracksChanges } from "@agentic-office/service/ao";
 import {
   DEFAULT_LIMITS,
   documentLanguages,
+  evenAndOddPages,
+  firstPageSections,
   mainDocumentPart,
   namedPart,
   openPackage,
   packageParts,
   protectionOf,
+  related,
   relationshipsOf,
   sectionProps,
   setupOf,
+  viewOf,
 } from "@agentic-office/service/core";
 import type { Layout } from "./layout.ts";
+import { stylesOf } from "./objects/styles.ts";
 import { openFile, type OpenFile } from "./open.ts";
-import type { Refusal, Section, WordFacts } from "./types.ts";
+import type { Head, HeadPages, Refusal, Section, WordFacts } from "./types.ts";
 
 export const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
@@ -67,13 +72,43 @@ export const isSigned = (doc: OpenDocument): boolean => relationshipsOf(doc, nul
 
 const points = (twips: number): number => twips / 20;
 
+/** The headers and footers each section shows, by its place from 1. */
+function headsOf({ doc, lines }: Layout): Map<number, Head[]> {
+  const out = new Map<number, Head[]>();
+  const { stories } = viewOf(doc);
+  for (const s of stories)
+    for (const { section, pages, linked } of s.shows ?? []) {
+      const head: Head = {
+        head: s.scope.startsWith("hdr") ? "header" : "footer",
+        pages: pages === "first" || pages === "even" ? pages : "all",
+        lines: lines.flatMap((l) => (l.scope === s.scope ? [l.line] : [])),
+        own: !linked,
+      };
+      out.set(section, [...(out.get(section) ?? []), head]);
+    }
+  // A first or even page that is apart and has none is blank where the others have one.
+  const main = mainDocumentPart(doc);
+  const n = namedPart(doc, main);
+  const even = evenAndOddPages(namedPart(doc, related(relationshipsOf(doc, main), "settings")));
+  const first = new Set(n === null ? [] : firstPageSections(n));
+  for (const [section, heads] of out)
+    for (const head of ["header", "footer"] as const)
+      for (const pages of ["first", "even"] as const) {
+        const has = (of: HeadPages): boolean => heads.some((h) => h.head === head && h.pages === of);
+        if ((pages === "first" ? first.has(section) : even) && has("all") && !has(pages)) heads.push({ head, pages, lines: [], own: false });
+      }
+  return out;
+}
+
 /** Each section's pages. The line that ends one shows the break its paragraph holds. */
-function sectionsOf({ doc, lines }: Layout): Section[] {
+export function sectionsOf(layout: Layout): Section[] {
+  const { doc, lines } = layout;
   const n = namedPart(doc, mainDocumentPart(doc));
   if (n === null) return [];
   const breaks = new Map(lines.flatMap((l) => (l.kind === "section_mark" && l.scope === "body" ? [[l.el, l.line] as const] : [])));
-  return sectionProps(n).map((sect): Section => {
-    const { width, height, margins: m, columns, start } = setupOf(n, sect);
+  const heads = headsOf(layout);
+  return sectionProps(n).map((sect, k): Section => {
+    const { width, height, margins: m, columns, start, numbersFrom } = setupOf(n, sect);
     let para = n.t.parent[sect] ?? -1;
     while (para >= 0 && n.name[para] !== "w:p") para = n.t.parent[para] ?? -1;
     return {
@@ -83,6 +118,8 @@ function sectionsOf({ doc, lines }: Layout): Section[] {
       height: points(height),
       margins: { top: points(m.top), right: points(m.right), bottom: points(m.bottom), left: points(m.left) },
       columns,
+      numbersFrom,
+      heads: heads.get(k + 1) ?? [],
     };
   });
 }
@@ -96,5 +133,6 @@ export function factsOf(layout: Layout): WordFacts {
     signed: isSigned(doc),
     language: documentLanguages(doc)?.val || null,
     sections: sectionsOf(layout),
+    styles: stylesOf(layout),
   };
 }

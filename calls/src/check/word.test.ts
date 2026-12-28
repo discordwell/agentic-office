@@ -32,7 +32,7 @@ test("tracked changes are counted by their author, and comments given with their
   );
   expect(await of(file, "tracked")).toMatchObject([{ author: "Tove Berg", count: 3, lines: [await lineOf(file, "Boats"), await lineOf(file, "A new line")] }]);
   expect(await of(file, "comment")).toEqual([
-    { kind: "comment", author: "Tove Berg", date: "2027-03-01T09:00:00Z", text: "By whom?", settled: false, answers: 0, count: 1, lines: [await lineOf(file, "swept")], said: 'A comment by Tove Berg is open: "By whom?".' },
+    { kind: "comment", author: "Tove Berg", date: "2027-03-01T09:00:00Z", text: "By whom?", settled: false, answers: [], count: 1, lines: [await lineOf(file, "swept")], said: 'A comment by Tove Berg is open: "By whom?".' },
   ]);
 });
 

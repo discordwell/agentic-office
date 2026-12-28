@@ -282,6 +282,12 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       if (texts.some((t) => t.trimStart().startsWith("⚑") || byName.has(NAMED.exec(t)?.[1] ?? ""))) throw new Unmade("text_unread", "A text holds a line as `read` gives it: no {name} of a line before it, and no line that starts with ⚑.");
       return texts;
     };
+    /** A new line that begins with the sign its list draws, a `Ø` or a `§`, has that bullet, which the folder writes •. */
+    const bulleted = (text: string, l: Laid): string => {
+      const [, pad = "", sign = "", rest = ""] = /^( *)(\S{1,2}) (.*)$/su.exec(text) ?? [];
+      const box = l.kind === "paragraph" ? l.under : l.line;
+      return lines.some((x) => x.kind === "paragraph" && x.under === box && x.bullet === sign && !/^\w+[.)]$/u.test(sign)) ? `${pad}• ${rest}` : text;
+    };
     const slidesAfter = (sheet: Sheet | null, texts: readonly string[]): void => {
       const heads = texts.flatMap((t, k) => (SLIDE.test(t) ? [k] : []));
       heads.forEach((k, i) => {
@@ -291,7 +297,7 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
     };
     /** `texts` after line `l`: slides, boxes, rows or paragraphs, as what they begin with says. */
     const after = (l: Laid, texts: readonly string[]): void => {
-      const news = texts.filter((t) => t.trim() !== "");
+      const news = texts.filter((t) => t.trim() !== "").map((t) => bulleted(t, l));
       if (news.length === 0) throw new Unmade("text_empty", "There are no words to write.");
       const { sheet, k } = find(l);
       const first = news[0] ?? "";

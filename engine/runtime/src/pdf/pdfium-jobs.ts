@@ -55,6 +55,7 @@ export type PdfiumJob =
       readonly clip: Rect | null;
       readonly withForms: boolean;
       readonly bare: boolean;
+      readonly loose: boolean;
     }
   | { readonly kind: "still_shown"; readonly id: number; readonly page: number; readonly letters: readonly LetterUnder[] }
   | { readonly kind: "close"; readonly id: number }

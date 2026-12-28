@@ -1,79 +1,31 @@
-// chart_data: a chart's series set, added or taken out and its categories given again, written to its embedded
-// workbook through the workbook core and to the chart part's references and caches, so PowerPoint and LibreOffice
-// draw the same points as the workbook holds. A chart whose data is a workbook outside the file that the application
-// reloads is refused; one with no workbook, or a linked one it does not reload, is edited in its caches, which is
-// all a viewer reads. Series given in place each keep their look under another name, as a chart led on by a month does. A first value below zero moves the categories' names to the low end, as a new chart's are. A numberFormat sets the caches', the value axis's and the format of the labels that draw values.
-import type { ChartKeptWhy, RefusalReason } from "@agentic-office/contracts";
+// chart_data: a chart's series set, added or taken out and its categories given again, as core/charts/figures.ts writes
+// a chart's figures. Series given in place each keep their look under another name, as a chart led on by a month does. A
+// numberFormat sets the caches', the value axis's and the format of the labels that draw values.
+import type { RefusalReason } from "@agentic-office/contracts";
 import type { OpId, PartName } from "@agentic-office/types";
-import {
-  axisFormatSplice,
-  blockCells,
-  blockOf,
-  categoryAxis,
-  chartSource,
-  dataSplices,
-  kindFixed,
-  reloaded,
-  unopened,
-  onFirst,
-  openEmbedded,
-  paletteOf,
-  linesAfter,
-  pointsAfter,
-  refsAfter,
-  tickLabelsAt,
-  tickLabelSplice,
-  type Block,
-  type ChartRead,
-  type DataOut,
-  type Refs,
-} from "../charts/index.ts";
+import { axisFormatSplice, figuresWritten, kindKept, onFirst, type ChartRead, type NotWritten } from "../charts/index.ts";
 import { groundOf } from "./chart-ink.ts";
 import { drawable } from "./chart-look.ts";
-import { invalid, tableAfter, type DataOp, type Table } from "./chart-table.ts";
+import { invalid, tableAfter, type DataOp } from "./chart-table.ts";
 import { chartClash, chartOf, chartUnit } from "./chart-words.ts";
 import { mismatch, pieceExpectOk, pieceLabels } from "./expect.ts";
 import { wrongUnit } from "./target.ts";
 import { unitAt } from "./units.ts";
 import type { DeckWork } from "./work.ts";
-import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 
-const PIES = new Set(["pieChart", "pie3DChart", "doughnutChart"]);
-
-const kept = (anchor: DataOp["anchor"], why: ChartKeptWhy, detail: string): RefusalReason => ({
+const kept = (anchor: DataOp["anchor"], { why, detail }: NotWritten): RefusalReason => ({
   code: "chart_not_editable",
   anchor,
   why,
   detail,
 });
-type Booked =
-  | { block: Block | null; book: Parameters<typeof blockCells>[1]; to: PartName | null }
-  | RefusalReason;
-/** Where the data goes: the block its workbook holds, or none for a chart edited in its caches alone. */
-function blockFor(
-  w: DeckWork,
-  op: DataOp,
-  part: Parameters<typeof chartSource>[1],
-  read: ChartRead,
-): Booked {
-  const src = chartSource(w.state.doc, part, read);
-  if (src.kind === "linked" && read.autoUpdate) return kept(op.anchor, "linked", reloaded(src.target));
-  const block = blockOf(read);
-  if (src.kind !== "embedded")
-    return { block: typeof block === "string" ? null : block, book: null, to: null };
-  if (typeof block === "string") return kept(op.anchor, "layout", block);
-  const book = openEmbedded(w.state.doc, src.part);
-  if (typeof book === "string") return kept(op.anchor, "workbook", unopened(book));
-  return { block, book: book.model, to: src.part };
-}
 
 type PieceUnit = NonNullable<ReturnType<typeof chartUnit>>;
 interface Target {
   readonly u: PieceUnit;
   readonly part: PartName;
   readonly read: ChartRead;
-  readonly pie: string | null;
 }
 
 /** The chart the op names, read, of a kind whose data deck.chart writes; else the refusal. */
@@ -86,11 +38,9 @@ function targetOf(w: DeckWork, op: DataOp): Target | RefusalReason {
     return mismatch(w.bound, u.anchor, op.expect, pieceLabels(w.bound, u)[0] ?? "");
   const chart = chartOf(w, u);
   if (chart === null)
-    return kept(op.anchor, "kind", "it is a chart type this version does not read");
-  const plot = chart.read.plots[0];
-  const fixed = kindFixed(w.plan.tokens(chart.part), chart.read);
-  if (fixed !== null) return kept(op.anchor, fixed.why, fixed.detail);
-  return { u, ...chart, pie: plot !== undefined && PIES.has(plot.local) ? plot.words : null };
+    return kept(op.anchor, { why: "kind", detail: "it is a chart type this version does not read" });
+  const not = kindKept(w.plan.tokens(chart.part), chart.read);
+  return not === null ? { u, ...chart } : kept(op.anchor, not);
 }
 
 /** The read with the values of every series on the first axis in `code`, so the caches written again carry it. */
@@ -99,55 +49,6 @@ function inFormat(t: XmlTokens, read: ChartRead, code: string | undefined): Char
   const first = onFirst(t, read);
   const set = (s: ChartRead["series"][number]) => (first.has(s.el) ? { ...s, values: { ...s.values, formatCode: code } } : s);
   return { ...read, series: read.series.map(set) };
-}
-
-/** What the chart part is written to hold: the table, with the references the block gives or the ones it had. */
-function dataOut(op: DataOp, read: ChartRead, table: Table, refs: Refs | null): DataOut {
-  return {
-    colours: op.colours ?? "position",
-    labelFormat: op.numberFormat,
-    categories: table.categories,
-    categoriesRef: refs?.categories ?? read.series[0]?.categories.ref ?? null,
-    series: table.series.map((s, i) => {
-      const was = s.from === null ? undefined : read.series[s.from];
-      return {
-        from: s.from,
-        name: s.name,
-        nameRef: refs?.series[i]?.name ?? was?.name?.ref ?? null,
-        values: s.values,
-        ...(s.stays === undefined ? {} : { stays: s.stays }),
-        format: s.format,
-        valuesRef: refs?.series[i]?.values ?? was?.values.ref ?? null,
-      };
-    }),
-  };
-}
-
-/** The table into the chart's workbook, when the op changes its data and the chart has one. */
-function writeBook(
-  w: DeckWork,
-  op: DataOp,
-  at: Exclude<Booked, RefusalReason>,
-  table: Table,
-): void {
-  const same = op.series.length === 0 && op.remove.length === 0 && op.categories === undefined;
-  if (same && op.order === undefined && op.after === undefined) return;
-  if (at.block === null || at.to === null) return;
-  const cells = blockCells(at.block, at.book, table.categories, table.series);
-  w.chartBook(at.to, op.anchor, cells.cells, cells.moves);
-}
-
-type Points = readonly (string | number | null)[];
-const goesBelow = (values: readonly Points[]): boolean =>
-  values.some((v) => v.some((x) => typeof x === "number" && x < 0));
-
-/** The categories' names put at the low end where a value first goes below zero: at the axis a bar runs over them. */
-function namesClear(tokens: XmlTokens, read: ChartRead, table: Table): XmlSplice[] {
-  const axis = categoryAxis(read);
-  const first = goesBelow(table.series.map((s) => s.values)) && !goesBelow(read.series.map((s) => s.values.points));
-  return axis !== undefined && first && tickLabelsAt(tokens, axis.el) === "nextTo"
-    ? [tickLabelSplice(tokens, axis.el, "low")]
-    : [];
 }
 
 export function planChartData(
@@ -166,28 +67,30 @@ export function planChartData(
       `"${fmt}"`,
       'an Excel code: "#,##0", "$#,##0" or "0.0%"',
     );
-  const table = tableAfter(op, read, index);
-  if ("code" in table) return table;
-  if (t.pie !== null && table.series.length > 1)
-    return kept(
-      op.anchor,
-      "pie",
-      `a ${t.pie} chart draws one series, and this would give it ${table.series.length}`,
-    );
-  const at = blockFor(w, op, part, read);
-  if ("code" in at) return at;
-  const refs =
-    at.block === null ? null : refsAfter(at.block, pointsAfter(at.block, table.categories, table.series), linesAfter(at.block, table.series.length, at.book));
-  const tokens = w.plan.tokens(part);
+  const figures = tableAfter(op, read, index);
+  if ("code" in figures) return figures;
   const odd = op.series.find((s) => s.format !== undefined && !drawable(s.format));
   if (odd !== undefined) return invalid(`ops[${index}].series`, `"${odd.format ?? ""}"`, 'an Excel code: "0%" or "0.0%"');
-  const palette = paletteOf(w.state.doc, part, tokens);
-  const splices = dataSplices(tokens, inFormat(tokens, read, fmt), dataOut(op, read, table, refs), palette, groundOf(w, u.slide));
-  if (typeof splices === "string") return kept(op.anchor, "plots", splices);
+  const tokens = w.plan.tokens(part);
+  const out = figuresWritten({
+    doc: w.state.doc,
+    part,
+    tokens,
+    read: inFormat(tokens, read, fmt),
+    figures,
+    colours: op.colours ?? "position",
+    labelFormat: fmt,
+    ground: groundOf(w, u.slide),
+    program: "PowerPoint",
+    // A call gives the figures as they are to stand, over a formula too.
+    ...(w.ctx.onlyAsked === true ? { over: true as const } : { clear: true as const }),
+  });
+  if ("why" in out) return kept(op.anchor, out);
   const clash = chartClash(w, part, "data", index, op.anchor);
   if (clash !== null) return clash;
-  writeBook(w, op, at, table);
-  for (const s of [...splices, ...(w.ctx.onlyAsked === true ? [] : namesClear(tokens, read, table))]) w.plan.splice(part, s);
+  if (out.book !== null) w.chartBook(out.book.part, op.anchor, out.book.cells, out.book.moves);
+  for (const s of out.splices) w.plan.splice(part, s);
+  if (out.then !== null) w.plan.reshape(part, out.then);
   const axis = read.axes.find((a) => a.kind === "value");
   if (fmt !== undefined && axis !== undefined)
     w.plan.splice(part, axisFormatSplice(tokens, axis.el, fmt));

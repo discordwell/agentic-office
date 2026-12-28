@@ -65,7 +65,7 @@ export function inserted(s: ConstructState, w: W, rPr: string, text: string): st
   return `${openRevision(w, "ins", ids, ctx.stamp)}${newRun(w, rPr, text)}${closeRevision(w, "ins")}`;
 }
 
-export function placeholderGone(n: Named, props: ControlProps): XmlSplice[] {
+function placeholderGone(n: Named, props: ControlProps): XmlSplice[] {
   return props.showing < 0 ? [] : [{ ...elementRange(n.t, props.showing), text: "" }];
 }
 
@@ -93,7 +93,7 @@ function movedIn(n: Named, p: number, sdt: number, props: ControlProps): XmlSpli
  * A date picker stores the date it shows in w:fullDate, as Word writes one picked: its value replaced, or added; taken
  * off where the control is emptied ("").
  */
-export function fullDate(n: Named, props: ControlProps, full: string | null): XmlSplice[] {
+function fullDate(n: Named, props: ControlProps, full: string | null): XmlSplice[] {
   const at = props.date?.at ?? -1;
   if (full === null || at < 0) return [];
   const old = attributesOf(n.t, at).find((a) => localName(a.name) === "fullDate");
@@ -109,7 +109,7 @@ export function fullDate(n: Named, props: ControlProps, full: string | null): Xm
 }
 
 /** The value a list last had chosen, where the control keeps it (w:lastValue): the one of the item now shown. */
-export function lastValue(n: Named, props: ControlProps, text: string): XmlSplice[] {
+function lastValue(n: Named, props: ControlProps, text: string): XmlSplice[] {
   const item = props.items.find((i) => i.display === text);
   const lists = props.pr < 0 ? [] : ["w:dropDownList", "w:comboBox"].map((x) => child(n, props.pr, x));
   const old = lists

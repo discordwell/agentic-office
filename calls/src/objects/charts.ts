@@ -1,0 +1,39 @@
+// The charts of a file's lines: each a picture of its line (pictures.ts), with what its part draws.
+import { chartPartOf, chartShown, figuresKept, frameOf, partXml, readChart, typedLabels, viewOf, type ChartRead } from "@agentic-office/service/core";
+import type { PartName } from "@agentic-office/types";
+import type { Laid, Layout } from "../layout.ts";
+import { picturesOn, type PictureAt } from "./pictures.ts";
+import type { Chart } from "./types.ts";
+
+export interface ChartAt extends PictureAt {
+  readonly part: PartName;
+  readonly read: ChartRead;
+  /** The labels that somebody typed, by series. */
+  readonly labels: readonly (readonly string[])[];
+  readonly chart: Chart;
+}
+
+const FOUND = new WeakMap<Layout, ReadonlyMap<Laid, readonly ChartAt[]>>();
+
+/** The charts of each line that shows one. */
+export function chartsOn(layout: Layout): ReadonlyMap<Laid, readonly ChartAt[]> {
+  const had = FOUND.get(layout);
+  if (had !== undefined) return had;
+  const { doc } = layout;
+  const stories = new Map(viewOf(doc).wdoc.stories.map((s) => [s.scope, s] as const));
+  const chartOf = (p: PictureAt): ChartAt[] => {
+    const story = p.picture.kind === "chart" ? stories.get(p.line.scope) : undefined;
+    const frame = story === undefined ? null : frameOf(story.named, p.el);
+    const part = story === undefined || frame === null ? null : chartPartOf(doc, story.part, story.named, frame);
+    const xml = part === null ? undefined : partXml(doc, part);
+    if (part === null || xml?.ok !== true) return [];
+    const { tokens } = xml.xml;
+    const read = readChart(tokens);
+    const { title, kind, categories, series } = chartShown(tokens, read);
+    const labels = read.series.map((s) => typedLabels(tokens, s));
+    return [{ ...p, part, read, labels, chart: { id: p.picture.id, title, kind, categories, series, readOnly: figuresKept(doc, part, tokens, read) } }];
+  };
+  const on = new Map([...picturesOn(layout)].map(([l, of]) => [l, of.flatMap(chartOf)] as const).filter(([, of]) => of.length > 0));
+  FOUND.set(layout, on);
+  return on;
+}

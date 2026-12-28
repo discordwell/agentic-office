@@ -83,6 +83,8 @@ export interface Led {
   readonly text: string;
   readonly tokens: Tokens;
   readonly targets: ReadonlyMap<number, { readonly rect: Rect; readonly target: Target; readonly prefix: Extract<Token, { kind: "ref" }>["prefix"] }>;
+  /** What each reference that is written otherwise there is written as, by the token's place. */
+  readonly said: ReadonlyMap<number, string>;
   /** A reference of it leads to a line or a sheet that is not in the file made. */
   readonly lost: boolean;
 }
@@ -133,7 +135,8 @@ export function ledFormula(stored: string, on: SheetKey, routes: Routes): Led | 
   if (!read.ok) return null;
   const targets = new Map<number, { rect: Rect; target: Target; prefix: Extract<Token, { kind: "ref" }>["prefix"] }>();
   let lost = false;
-  const text = printWith(read.tokens, (t, k) => {
+  const words = new Map<number, string>();
+  const print = (t: Extract<Token, { kind: "ref" }>, k: number): string | null => {
     const p = t.prefix;
     if ((p !== null && p.book !== null) || t.target.kind === "error" || t.target.kind === "structured") return null;
     const key = p?.first == null ? on : routes.names.key(p.first);
@@ -153,8 +156,36 @@ export function ledFormula(stored: string, on: SheetKey, routes: Routes): Led | 
     targets.set(k, { rect: { sheet: route.to.key, ...at.rect }, target: at.target, prefix });
     const said = refText(prefix, at.target);
     return said === read.tokens.text.slice(t.start, t.end) ? null : said;
+  };
+  const text = printWith(read.tokens, (t, k) => {
+    const said = print(t, k);
+    if (said !== null) words.set(k, said);
+    return said;
   });
-  return { text, tokens: read.tokens, targets, lost };
+  return { text, tokens: read.tokens, targets, said: words, lost };
+}
+
+/**
+ * A formula that a column repeats down its rows, as a running balance does, written for the row `to`: it reads as far from
+ * that row as it did from its own, `from`, and what it reads by "$" where that stands.
+ */
+export function filledFormula(stored: string, on: SheetKey, from: number, to: number, routes: Routes): string | null {
+  const read = tokenizeFormula(stored);
+  const route = routes.sheets.get(on);
+  if (!read.ok || route === undefined) return null;
+  const last = (n: number): number => Math.min(WHOLE_ROWS, Math.max(1, n));
+  return printWith(read.tokens, (t) => {
+    const isOwn = t.prefix === null || (t.prefix.book === null && t.prefix.last === null && t.prefix.first !== null && routes.names.key(t.prefix.first) === on);
+    if (!isOwn || (t.target.kind !== "cell" && t.target.kind !== "area")) return ledFormula(refText(t.prefix, t.target), on, routes)?.text ?? null;
+    const [a, b] = t.target.kind === "cell" ? [t.target.a, t.target.a] : [t.target.a, t.target.b];
+    const cols = spanOf(route.cols, a.col.n, b.col.n, WHOLE_COLS);
+    const [lo, hi] = [Math.min(a.row.n, b.row.n), Math.max(a.row.n, b.row.n)];
+    const fixed = a.row.abs || b.row.abs ? route.rows.span(lo, hi) : null;
+    const row = (c: { readonly n: number; readonly abs: boolean }, end: 0 | 1): number | undefined => (c.abs ? (lo === hi ? (route.rows.at(c.n) ?? undefined) : fixed?.[end]) : last(to + c.n - from));
+    const [top, bottom] = [row(a.row, 0), row(b.row, 1)];
+    if (cols === null || top === undefined || bottom === undefined) return "#REF!";
+    return refText(t.prefix, within(t.target, { left: cols[0], right: cols[1], top, bottom }));
+  });
 }
 
 const same = (a: Rect, b: Rect): boolean => a.sheet === b.sheet && a.top === b.top && a.bottom === b.bottom && a.left === b.left && a.right === b.right;
@@ -185,23 +216,58 @@ export function growthsOf(base: Led, side: Led): readonly Growth[] | null {
   return out;
 }
 
-/** The formula with each area that `growths` made longer over the longer one too. */
-export function grown(f: Led, growths: readonly Growth[]): string {
-  if (growths.length === 0) return f.text;
+/** The formula with the cells that `over` gives a reference in place of its own; null keeps those. */
+function printed(f: Led, over: (rect: Rect, target: Target, k: number) => Omit<Rect, "sheet"> | null): string {
   let out = "";
   let from = 0;
   for (const [k, t] of f.tokens.list.entries()) {
     const at = f.targets.get(k);
-    if (at === undefined || t.kind !== "ref") continue;
-    const more = growths.filter((g) => holds(at.rect, g.from));
-    out += f.tokens.text.slice(from, t.start);
+    const rect = at === undefined ? null : over(at.rect, at.target, k);
+    const said = at === undefined || rect === null ? f.said.get(k) : refText(at.prefix, within(at.target, rect));
+    if (said === undefined) continue;
+    out += f.tokens.text.slice(from, t.start) + said;
     from = t.end;
-    const rect = more.reduce<Omit<Rect, "sheet">>(
-      (r, g) => ({ top: Math.min(r.top, g.to.top), bottom: Math.max(r.bottom, g.to.bottom), left: Math.min(r.left, g.to.left), right: Math.max(r.right, g.to.right) }),
-      at.rect,
-    );
-    out += refText(at.prefix, within(at.target, rect));
   }
-  // A name or a sheet that `text` leads elsewhere stands in the parts between, which hold it as it was written.
   return out + f.tokens.text.slice(from);
+}
+
+const union = (a: Omit<Rect, "sheet">, b: Omit<Rect, "sheet">): Omit<Rect, "sheet"> => ({
+  top: Math.min(a.top, b.top),
+  bottom: Math.max(a.bottom, b.bottom),
+  left: Math.min(a.left, b.left),
+  right: Math.max(a.right, b.right),
+});
+/** Whether both rows of an area are held by "$", as those of a whole are that each row takes its share of. */
+const isHeld = (t: Target): boolean => t.kind === "area" && t.a.row.abs && t.b.row.abs;
+
+/** The formula with each area that `growths` made longer over the longer one too; `heldOnly`: only those held by "$". */
+export function grown(f: Led, growths: readonly Growth[], heldOnly = false): string {
+  if (growths.length === 0) return f.text;
+  return printed(f, (rect, target) => {
+    if (heldOnly && !isHeld(target)) return null;
+    const more = growths.filter((g) => holds(rect, g.from));
+    return more.length === 0 ? null : more.reduce<Omit<Rect, "sheet">>((r, g) => union(r, g.to), rect);
+  });
+}
+
+/** One formula that neither side wrote anew, over what each side's reads; null where the two are not the same formula. */
+export function united(a: Led, b: Led): string | null {
+  const solid = (l: Led): number[] => l.tokens.list.flatMap((t, k) => (t.kind === "space" ? [] : [k]));
+  const [x, y] = [solid(a), solid(b)];
+  if (x.length !== y.length) return null;
+  const rects = new Map<number, Omit<Rect, "sheet">>();
+  for (const [k, i] of x.entries()) {
+    const j = y[k] ?? 0;
+    const [s, t] = [a.tokens.list[i], b.tokens.list[j]];
+    if (s === undefined || t === undefined || s.kind !== t.kind) return null;
+    const [p, q] = [a.targets.get(i), b.targets.get(j)];
+    if (p === undefined || q === undefined) {
+      const text = (l: Led, n: number, token: Token): string => (l.said.get(n) ?? l.tokens.text.slice(token.start, token.end)).toUpperCase();
+      if (text(a, i, s) !== text(b, j, t)) return null;
+    } else if (!same(p.rect, q.rect)) {
+      if (p.rect.sheet !== q.rect.sheet || p.target.kind === "cell" || q.target.kind === "cell") return null;
+      rects.set(i, union(p.rect, q.rect));
+    }
+  }
+  return printed(a, (_, __, k) => rects.get(k) ?? null);
 }

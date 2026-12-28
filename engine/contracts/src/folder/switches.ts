@@ -1,6 +1,6 @@
 // What an arm sets for the folder. The host builds it, never from the model, and the renderer, the save, the guide
 // and doc_save's text all read this one value.
-import type { DocOp } from "@agentic-office/types";
+import type { AnchorId, DocOp } from "@agentic-office/types";
 import type { ClosingMode } from "../built.ts";
 import type { GuideForm } from "./guide.ts";
 import type { FolderShape } from "./types.ts";
@@ -40,6 +40,16 @@ export interface FolderSwitches {
    * Absent: a save sets those by its own rules.
    */
   readonly onlyAsked?: true;
+  /**
+   * The folder is read by a program that names every line: a header or footer that takes no edit, as a letterhead, has
+   * its lines with their names all the same.
+   */
+  readonly everyLine?: true;
+  /**
+   * The lines that whoever wrote the folder moved, where that is known: of a line and those it went past, it is the one
+   * that moves. Absent, or none: the fewest lines that explain the new order.
+   */
+  readonly went?: ReadonlySet<AnchorId>;
   /** The form README.md is asked for in (guide.ts). Absent: all its lines. */
   readonly guide?: GuideForm;
 }

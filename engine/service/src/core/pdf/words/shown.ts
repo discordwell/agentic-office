@@ -15,7 +15,7 @@ const PAD = 2;
 const DIFFERS = 24;
 
 const drawn = async (engine: EngineDoc, page: number, longSidePx: number): Promise<Pixels> =>
-  decodePng(await engine.render(page, { longSidePx, clip: null, withForms: true }));
+  decodePng(await engine.render(page, { longSidePx, clip: null, withForms: true, loose: true }));
 
 /** For each row of pixels of a page with parts moved down, the row it was in; -1 for one that shows new paper. */
 function rowsBefore(height: number, perPoint: number, moves: readonly Move[]): Int32Array {

@@ -153,7 +153,7 @@ export class FileStyles {
     const same = this.joined.known.find((k) => k.name === name && k.numbers === to.numbers && k.lists === to.lists && alike(k.stated, stated));
     if (same !== undefined) return same;
     const named = this.joined.fresh(`${shownName(this.nameOf("paragraph", own))} in tables (${this.label})`);
-    const known: Known = { ...to, name, id: named.id, stated, shown: over(this.joined.sheet.defaults, stated) };
+    const known: Known = { ...to, name, id: named.id, stated, shown: over(this.joined.sheet.defaults, stated), leads: false };
     this.joined.known.push(known);
     this.joined.added.push(lookStyle("paragraph", known.id ?? "", named.name, look, to.id));
     return known;
@@ -173,7 +173,8 @@ export class FileStyles {
     const name = this.nameOf(kind, id).toLowerCase();
     if (byDefault) return this.joined.known.find((k) => k.kind === kind && k.id === this.defaultId(kind));
     const same = this.joined.known.filter((k) => k.kind === kind && k.name === name);
-    if (this.joined.byName && same.length > 0) return same[0];
+    const own = this.joined.byName ? same.find((k) => k.leads) : undefined;
+    if (own !== undefined) return own;
     const num = this.sheet.numPr(id);
     const numbers = num === null ? "" : this.lists.look(num, id);
     const stated = this.sheet.stated(id);
@@ -236,6 +237,7 @@ export class FileStyles {
       shown: over(this.joined.sheet.defaults, stated),
       numbers: num === null ? "" : this.lists.look(num, id),
       lists: (own?.numPr?.numId ?? null) !== null ? this.lists : (base?.lists ?? null),
+      leads: false,
     };
     this.joined.known.push(known);
     this.brought.add(known);

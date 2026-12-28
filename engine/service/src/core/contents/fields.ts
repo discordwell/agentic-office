@@ -32,6 +32,8 @@ export interface OldEntry {
   readonly level: number | null;
   readonly words: string;
   readonly page: string;
+  /** Its page number is not known yet: a tab, and a field with no result. */
+  readonly blank?: true;
 }
 
 export interface TocField {
@@ -66,8 +68,8 @@ const range = (text: string): readonly [number, number] | null => {
   return m === null ? null : [Number(m[1]), Number(m[2] ?? m[1])];
 };
 
-/** The switches of a TOC instruction, or the one it does not build. */
-export function tocSwitches(instr: string): TocSwitches | string {
+/** The switches of a TOC instruction; `unbuilt`: the one that asks for more than is built here, and so why none is. */
+export function tocSwitches(instr: string): { readonly switches: TocSwitches; readonly unbuilt: string | null } {
   const words = instr.match(/"[^"]*"|\S+/gu) ?? [];
   let levels: readonly [number, number] | null = null;
   let noPages: readonly [number, number] | null = null;
@@ -75,12 +77,15 @@ export function tocSwitches(instr: string): TocSwitches | string {
   let outline = false;
   let captions: string | null = null;
   let bookmark: string | null = null;
+  let [unbuilt, others] = [null as string | null, false];
   for (const [k, w] of words.entries()) {
     const s = /^\\(\w)$/u.exec(w)?.[1]?.toLowerCase();
     if (s === undefined) continue;
-    if (!BUILT.has(s)) return `its \\${s} switch builds a list a save does not make`;
+    if (!BUILT.has(s)) unbuilt ??= `its \\${s} switch builds a list a save does not make`;
+    // \a lists captions without their label and number, \f fields of its own.
+    if (s === "f") others = true;
     if (s === "u") outline = true;
-    if (s === "c") captions = argOf(words, k).toLowerCase();
+    if (s === "c" || s === "a") captions = argOf(words, k).toLowerCase();
     if (s === "b") bookmark = argOf(words, k).toLowerCase();
     if (s === "o") levels = range(argOf(words, k)) ?? [1, 9];
     if (s === "n") noPages = range(argOf(words, k)) ?? [1, 9];
@@ -90,12 +95,10 @@ export function tocSwitches(instr: string): TocSwitches | string {
         styles.set((parts[i] ?? "").trim().toLowerCase(), Number(parts[i + 1]));
     }
   }
-  if (captions !== null)
-    return captions === "" || outline || levels !== null || styles.size > 0
-      ? "its \\c switch stands beside another way to pick its lines"
-      : { levels, styles, noPages, outline, captions, bookmark };
-  if (levels === null && styles.size === 0) levels = [1, 9];
-  return { levels, styles, noPages, outline, captions, bookmark };
+  if (captions !== null && (captions === "" || outline || levels !== null || styles.size > 0))
+    unbuilt ??= "its \\c switch stands beside another way to pick its lines";
+  if (captions === null && !others && levels === null && styles.size === 0) levels = [1, 9];
+  return { switches: { levels, styles, noPages, outline, captions, bookmark }, unbuilt };
 }
 
 /** The tokens between which a bookmark of this name, its case aside, stands; null for none. */
@@ -147,12 +150,14 @@ function oldEntry(n: Named, para: WPara, from: number, to: number, name: string)
   const shown = textBetween(n, from, to);
   const cut = shown.lastIndexOf("⇥");
   const page = cut < 0 ? "" : shown.slice(cut + 1);
-  const words = PAGE_LABEL.test(page) ? shown.slice(0, cut) : shown;
+  const blank = cut > 0 && page === "";
+  const words = blank || PAGE_LABEL.test(page) ? shown.slice(0, cut) : shown;
   return {
     para,
     level: level === undefined ? null : Number(level),
     words,
     page: words === shown ? "" : page,
+    ...(blank ? { blank } : {}),
   };
 }
 
@@ -246,13 +251,12 @@ function field(
   if (before === null || after === null)
     shape = "something other than words and breaks stands beside it in its first or last paragraph";
   if (shape === null && list.some((p) => p.sect >= 0)) shape = "a section break stands in it";
-  const switches = tocSwitches(f.instr);
-  const bookmark = typeof switches === "string" ? null : switches.bookmark;
+  const { switches, unbuilt } = tocSwitches(f.instr);
+  const { bookmark, captions } = switches;
   const part = bookmark === null ? { from: 0, to: n.t.count } : marked(n, bookmark);
   if (part === null) shape ??= "the bookmark its \\b switch names is not in the file";
   const start = (p: WPara): number => (p.at === first ? Math.max(f.separate, f.begin) : p.at);
   const stop = (p: WPara): number => (p.at === last ? end : (n.t.pair[p.at] ?? p.at));
-  const captions = typeof switches === "string" ? null : switches.captions;
   const entries = list
     .map((p) => oldEntry(n, p, start(p), stop(p), styleName(p)))
     // The entries of a list of captions stand side by side, in "Table of Figures" or any other style.
@@ -264,15 +268,12 @@ function field(
     end,
     instr: f.instr,
     paras: list,
-    switches:
-      typeof switches === "string"
-        ? { levels: null, styles: new Map(), noPages: null, outline: false, captions: null, bookmark: null }
-        : switches,
+    switches,
     part: part ?? { from: 0, to: 0 },
     entries,
     before: before ?? "",
     after: after ?? "",
-    unsupported: typeof switches === "string" ? switches : shape,
+    unsupported: unbuilt ?? shape,
   };
 }
 

@@ -11,6 +11,7 @@ import { relationshipsOf } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { attributesOf, decodeAttribute, TOKEN } from "../xml/index.ts";
 import { linkCodes, type Named } from "../wml/index.ts";
+import { VML_SHAPES } from "../wml/objects.ts";
 import { attr, children, text } from "../wml/names.ts";
 import { FIELD_STATE, heldByBox, isBoxControl } from "./form-state.ts";
 import { followingReferences } from "../wml/sections.ts";
@@ -83,18 +84,22 @@ function unsaid(el: string, list: readonly { name: string; value: string }[]): s
   return of("w:w") > of("w:h") ? "landscape" : "portrait";
 }
 
-/** The attributes that hold a picture's alt text, which honesty compares apart (alt-texts.ts). */
-const ALT: { readonly [element: string]: readonly string[] | undefined } = {
+/** The attributes that hold a picture's alt text and size, which honesty compares apart (pictures.ts). */
+const UNTRACKED: { readonly [element: string]: readonly string[] | undefined } = {
   "wp:docPr": ["descr", "title"],
   "pic:cNvPr": ["descr"],
-  "v:shape": ["alt"],
+  "wp:extent": ["cx", "cy"],
+  "a:ext": ["cx", "cy"],
+  ...Object.fromEntries(VML_SHAPES.map((name) => [name, ["alt", "style"]])),
 };
+/** What names a picture's file and cuts it to its frame, compared there too. */
+const IMAGES = new Set(["a:blip", "a:srcRect", "v:imagedata"]);
 
 function attributes(n: Named, el: number, id = true): string {
-  const alt = ALT[n.name[el] ?? ""] ?? [];
+  const apart = UNTRACKED[n.name[el] ?? ""] ?? [];
   const list = attributesOf(n.t, el)
     .filter((a) => !a.name.startsWith("xmlns") && (id || !a.name.endsWith(":id")))
-    .filter((a) => !alt.includes(a.name))
+    .filter((a) => !apart.includes(a.name))
     .map((a) => ({ name: a.name, value: decodeAttribute(a.raw) }));
   const orient = unsaid(n.name[el] ?? "", list);
   return list
@@ -124,6 +129,11 @@ function boxed(n: Named, content: number): string {
   return prints.map((p) => `<${p.what}>${p.text}</${p.what}>`).join("");
 }
 
+/** A picture's own file, crop or share of the page; not a shape's fill, which no operation changes. */
+const isImage = (n: Named, el: number): boolean =>
+  (IMAGES.has(n.name[el] ?? "") && ["pic:blipFill", ...VML_SHAPES].includes(n.name[n.t.parent[el] ?? -1] ?? "")) ||
+  /\}:sizeRel[HV]$/u.test(n.name[el] ?? "");
+
 /** An element with its attributes sorted and its children, canonical; text content kept as it is. Empty properties
  * elements are left out. */
 export function canonical(n: Named, el: number, skip: ReadonlySet<string> = new Set()): string {
@@ -132,7 +142,7 @@ export function canonical(n: Named, el: number, skip: ReadonlySet<string> = new 
   if (n.t.kind[el] === TOKEN.empty) return `<${name} ${attrs}/>`;
   if (name === "w:txbxContent") return `<${name}>${boxed(n, el)}</${name}>`;
   const kids = children(n, el).filter(
-    (c) => !skip.has(n.name[c] ?? "") && !(CONTAINERS.has(n.name[c] ?? "") && bare(n, c)),
+    (c) => !skip.has(n.name[c] ?? "") && !isImage(n, c) && !(CONTAINERS.has(n.name[c] ?? "") && bare(n, c)),
   );
   const body = kids.length === 0 ? text(n, el) : kids.map((c) => canonical(n, c)).join("");
   return `<${name} ${attrs}>${body}</${name}>`;

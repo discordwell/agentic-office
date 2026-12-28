@@ -164,14 +164,15 @@ function withoutParagraphs(n: Named, u: Unit): XmlSplice {
   return { from: u.from, to: u.to, text: `${head}${n.t.source.slice(n.t.start[n.t.pair[stays] ?? stays], to)}` };
 }
 
-const ONCE = /<(?:[\w.-]+:)?(?:bookmarkStart|bookmarkEnd|commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference)\b[^>]*\/>|<(?:[\w.-]+:)?id [\w.-]+:val="-?\d+"\s*\/>| w14:(?:paraId|textId)="[^"]*"/gu;
+const ONCE = /<(?:[\w.-]+:)?(?:bookmarkStart|bookmarkEnd|commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference)\b[^>]*\/>| w14:(?:paraId|textId)="[^"]*"/gu;
+const ID = /<(?:[\w.-]+:)?id [\w.-]+:val="(-?\d+)"\s*\/>/gu;
 /** What ties a control to data: the copies of a row would all show the first one's. */
 const BOUND = /<([\w.-]+:)?dataBinding\b[^>]*?(?:\/>|>[^<]*<\/\1dataBinding>)/gu;
 const SECTION = /<([\w.-]+:)?sectPr\b[\s\S]*?<\/\1sectPr>/gu;
 
-/** The markup of a unit as one of its copies: without the ids, bookmarks and marks of notes that a file has once, but in the first, and without the end of a section, but in the last. */
-export const asCopy = (xml: string, first: boolean, last: boolean): string => {
+/** The markup of a unit as one of its copies; `isOwn`: whether an id was given to this very copy. Without the ids, bookmarks and marks of notes that a file has once, but in the first, and without the end of a section, but in the last. */
+export const asCopy = (xml: string, first: boolean, last: boolean, isOwn: (id: number) => boolean): string => {
   const unbound = xml.replace(BOUND, "");
-  const once = first ? unbound : unbound.replace(ONCE, "");
+  const once = first ? unbound : unbound.replace(ONCE, "").replace(ID, (whole, id: string) => (isOwn(Number(id)) ? whole : ""));
   return last ? once : once.replace(SECTION, "");
 };

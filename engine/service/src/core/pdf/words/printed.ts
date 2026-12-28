@@ -108,11 +108,12 @@ export function printedBlocks(
   model: PdfModel,
   index: number,
   chars: readonly EngineChar[],
+  plain = false,
 ): (PrintedBlock | null)[] {
   const page = model.pages[index];
   if (page === undefined) return [];
-  const fold = page.formArea === null ? null : foldOf(model, index);
-  return pageView(model, index, CONTROL_PDF_VIEW, true).blocks.map((view) => {
+  const fold = page.formArea === null || plain ? null : foldOf(model, index);
+  return pageView(model, index, plain ? { ...CONTROL_PDF_VIEW, view: "plain" } : CONTROL_PDF_VIEW, true).blocks.map((view) => {
     const b = page.blocks.find((x) => x.anchor === view.anchor);
     if (b === undefined || view.kind === "form_area") return null;
     const kept = fold === null ? b.lines : keptLines(b, fold);

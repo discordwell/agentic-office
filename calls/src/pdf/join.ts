@@ -1,0 +1,300 @@
+// join, of three states of a PDF: what somebody did to it put onto another state, field by field, mark by mark, line by
+// line and page by page, as edits of the file it goes onto. Where both changed one thing, each its own way, one stands.
+import { hundredfold, marksOf, printedDigits } from "@agentic-office/service/core/pdf/fill";
+import { mergedWords } from "@agentic-office/service/core/pdf/words";
+import type { JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts";
+import { between, comparePdf, statesOf, type State } from "./between.ts";
+import { changePdf } from "./change.ts";
+import type { Pair } from "./compare.ts";
+import { refuse } from "./said.ts";
+import type { PagesPaired } from "./same-pages.ts";
+import type { PageAsked, PdfChange, PdfClash, PdfEdit, PdfField, PdfJoined, PdfLine, PdfMark, PdfPage, PdfRunning, PdfWords } from "./types.ts";
+
+type Side = "now" | "theirs";
+interface Did {
+  readonly change: PdfChange;
+  readonly was: PdfLine | null;
+  readonly is: PdfLine | null;
+}
+/** An edit, with what `theirs` did that it does here. */
+interface Doing {
+  readonly edit: PdfEdit;
+  /** Another way to do it, where the file does not take that one. */
+  readonly else?: PdfEdit;
+  readonly did: PdfChange;
+}
+type Clashed = Omit<PdfClash, "line" | "page" | "field"> & { readonly at: PdfLine | null };
+
+const refused = (code: string, said: string): Refused => ({ ok: false, refused: [refuse(null, code, said)] });
+
+export async function joinPdf(files: Versions, options: JoinOptions): Promise<PdfJoined | Refused> {
+  const { author, prefer = "now", only, date = new Date() } = (options ?? {}) as JoinOptions;
+  if (typeof author !== "string") return refused("author_missing", "`author` is the name that new marks carry, or \"\" for none");
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return refused("date_unread", "`date` is a Date");
+  if (only !== undefined && !(Array.isArray(only) && only.every((id) => typeof id === "string"))) return refused("only_unread", "`only` is a list of the ids of changes");
+  const r = await statesOf([files.base, files.theirs, files.now]);
+  if (!r.ok) return { ok: false, refused: r.refused.map((x): Refusal => ({ ...x, said: `\`${["base", "theirs", "now"][r.file] ?? ""}\`: ${x.said}` })) };
+  const [base, theirs, now] = r.states as [State, State, State];
+  const [did, mine] = [between(base, theirs), between(base, now)];
+  const unknown = only?.find((id) => !did.found.some((f) => f.change.id === id));
+  if (unknown !== undefined) return refused("change_unknown", `\`base\` and \`theirs\` have no change ${unknown} between them`);
+  const chosen = did.found.filter((f) => only?.includes(f.change.id) ?? true).map(({ change, pair: [was, is] }): Did => ({ change, was, is }));
+  const onto = new Onto({ theirs, now }, files.theirs, did.pages, mine.pages, mine.pairs, prefer);
+  onto.put(chosen);
+  const make = (edits: readonly PdfEdit[]): ReturnType<typeof changePdf> => changePdf(files.now, edits, { author, now: date, allOrNothing: false });
+  const first = await make(onto.doing.map((d) => d.edit));
+  if (!first.ok) return first;
+  const unmade = new Set(first.refused.map((x) => x.edit));
+  const again = onto.doing.some((d, k) => unmade.has(k) && d.else !== undefined);
+  const made = again ? await make(onto.doing.map((d, k) => (unmade.has(k) ? (d.else ?? d.edit) : d.edit))) : first;
+  if (!made.ok) return made;
+  const differs = await comparePdf(files.theirs, made.file);
+  if (!differs.ok) return differs;
+  const not = [...made.refused.map((x) => ({ did: onto.doing[x.edit ?? -1]?.did ?? null, said: x.said })), ...onto.left];
+  return {
+    ok: true,
+    format: "pdf",
+    file: made.file,
+    changes: made.changes.map(({ edit: _, followed: __, ...c }) => c),
+    clashes: onto.clashes.map(({ at, ...c }) => ({ ...c, line: at?.line ?? null, page: at?.page ?? null, field: at?.field ?? null })),
+    differs: differs.changes,
+    notes: [...not.map((n): Note => ({ code: "not_joined", line: null, said: `${n.did === null ? "A change" : `"${(n.did.now ?? n.did.was ?? "").slice(0, 80)}" (${n.did.kind})`} of \`theirs\` did not come over. ${n.said}` })), ...made.notes.filter((n) => n.code !== "nothing_to_change")],
+  };
+}
+
+/** What `theirs` did, as edits of `now`. */
+class Onto {
+  readonly doing: Doing[] = [];
+  readonly clashes: Clashed[] = [];
+  /** What does not come over, and why. */
+  readonly left: { readonly did: PdfChange; readonly said: string }[] = [];
+  private readonly theirs: State;
+  private readonly now: State;
+  private readonly bytes: Uint8Array;
+  private readonly did: PagesPaired;
+  private readonly mine: PagesPaired;
+  /** Each line of `base` with what it is in `now`; null for one that is gone there. */
+  private readonly here: ReadonlyMap<PdfLine, PdfLine | null>;
+  private readonly all: readonly Pair[];
+  private readonly prefer: Side;
+  constructor(states: { readonly theirs: State; readonly now: State }, bytes: Uint8Array, did: PagesPaired, mine: PagesPaired, all: readonly Pair[], prefer: Side) {
+    [this.theirs, this.now, this.bytes, this.did, this.mine, this.all, this.prefer] = [states.theirs, states.now, bytes, did, mine, all, prefer];
+    this.here = new Map(all.flatMap(([w, n]) => (w === null ? [] : [[w, n] as const])));
+  }
+
+  put(all: readonly Did[]): void {
+    const pages = all.filter((d) => d.change.part === "pages");
+    // What stands on a page that comes or goes does so with it.
+    const come = new Set(pages.flatMap((d) => (d.was === null && d.is !== null ? [d.is.page] : [])));
+    const gone = new Set(pages.flatMap((d) => (d.is === null && d.was !== null ? [d.was.page] : [])));
+    for (const d of all) {
+      if (d.change.part === "pages" || (d.was === null && come.has(d.is?.page ?? 0)) || (d.is === null && gone.has(d.was?.page ?? 0))) continue;
+      const line = d.is ?? d.was;
+      if (line?.part === "fields") this.field(d);
+      else if (line?.part === "marks") this.mark(d);
+      else if (line?.part === "running") this.running(d);
+      else if (line?.part === "words") this.words(d);
+    }
+    if (pages.length > 0) this.pages(pages);
+  }
+
+  /** Whose words stand where both have other ones, `theirs` being the first. */
+  private get first(): 0 | 1 {
+    return this.prefer === "theirs" ? 0 : 1;
+  }
+
+  private do(did: Did, edit: PdfEdit, other?: PdfEdit): void {
+    this.doing.push({ edit, did: did.change, ...(other === undefined ? {} : { else: other }) });
+  }
+  private clash(d: Did, here: PdfLine | null, stands: Side): Side {
+    this.clashes.push({ id: d.change.id, part: d.change.part, base: d.was?.text ?? null, theirs: d.is?.text ?? null, now: here?.text ?? null, stands, at: here ?? d.is });
+    return stands;
+  }
+
+  private field(d: Did): void {
+    const [was, is] = [d.was as PdfField | null, d.is as PdfField | null];
+    if (was === null || is === null) return void this.left.push({ did: d.change, said: is === null ? "The field is gone there, and stays here" : "The field is new there: a form's fields are not carried from one file to another" });
+    const here = this.here.get(was) as PdfField | null | undefined;
+    if (here == null) return void this.clash(d, null, "now");
+    const same = (a: PdfField, b: PdfField): boolean => JSON.stringify(a.value) === JSON.stringify(b.value);
+    if (same(was, is) || same(here, is)) return;
+    if (!same(here, was)) {
+      const [a, b, c] = [was.value, is.value, here.value];
+      const both = typeof a === "string" && typeof b === "string" && typeof c === "string" && was.multiline ? mergedWords(a, [b, c], this.first) : null;
+      const stands = both?.clash === false ? null : this.clash(d, here, this.prefer);
+      if (both !== null) return both.text === c ? undefined : this.do(d, { field: is.field, value: both.text });
+      if (stands === "now") return;
+    }
+    this.do(d, { field: is.field, value: this.valueOf(is) });
+  }
+
+  /** A field's value as `change` reads it one way. */
+  private valueOf(f: PdfField): PdfField["value"] | number {
+    const model = this.theirs.read.model.form?.fields.find((x) => x.fullName === f.field);
+    if (typeof f.value !== "string" || model?.format == null) return f.value;
+    if (model.format.f === "number") {
+      const plain = f.value.replace(marksOf(model.format.separators).point, ".");
+      return Number.isFinite(Number(plain)) ? Number(plain) : f.value;
+    }
+    const share = model.format.f === "percent" ? printedDigits(f.value) : null;
+    if (share === null) return f.value;
+    const { negative, whole, fraction } = hundredfold(share);
+    return `${negative ? "-" : ""}${whole}${fraction === "" ? "" : `.${fraction}`}%`;
+  }
+
+  private mark(d: Did): void {
+    const [was, is] = [d.was as PdfMark | null, d.is as PdfMark | null];
+    if (is !== null && was === null) return this.do(d, { back: is.line, from: this.bytes });
+    if (was === null) return;
+    const here = this.here.get(was) as PdfMark | null | undefined;
+    const says = (m: PdfMark): string => JSON.stringify([m.words, m.colour]);
+    const stands = (m: PdfMark, pages: PagesPaired): string => JSON.stringify([pages.was[m.page - 1] ?? null, m.box.map(Math.round)]);
+    const first = JSON.stringify([was.page - 1, was.box.map(Math.round)]);
+    if (is === null) {
+      if (here == null) return;
+      // What one side took off and the other wrote in stands.
+      if (says(here) !== says(was) || stands(here, this.mine) !== first) return void this.clash(d, here, "now");
+      return this.do(d, { remove: here.line });
+    }
+    if (here == null) {
+      this.clash(d, null, "theirs");
+      return this.do(d, { back: is.line, from: this.bytes });
+    }
+    const [reworded, moved] = [says(is) !== says(was), stands(is, this.did) !== first];
+    const [mineReworded, mineMoved] = [says(here) !== says(was), stands(here, this.mine) !== first];
+    if (!mineReworded && !mineMoved) return this.do(d, { back: is.line, from: this.bytes });
+    // One side moved it and the other worded it otherwise: both stand. Where both did the same, one does.
+    const both = (reworded && mineReworded && says(is) !== says(here)) || (moved && mineMoved && stands(is, this.did) !== stands(here, this.mine));
+    const mayAll = both ? this.clash(d, here, this.prefer) === "theirs" : true;
+    const page = this.pageHere(is.page);
+    const edit = {
+      ...(reworded && (mayAll || !mineReworded) && is.words !== here.words ? { words: is.words } : {}),
+      ...(reworded && (mayAll || !mineReworded) && is.colour !== null && is.colour !== here.colour ? { colour: is.colour } : {}),
+      ...(moved && (mayAll || !mineMoved) ? { box: is.box, ...(page === null || page === here.page ? {} : { page }) } : {}),
+    };
+    if (Object.keys(edit).length > 0) this.do(d, { line: here.line, ...edit });
+  }
+
+  /** The page of `now` that a page of `theirs` is, both from 1. */
+  private pageHere(page: number): number | null {
+    const from = this.did.was[page - 1] ?? null;
+    const at = from === null ? -1 : this.mine.was.indexOf(from);
+    return at < 0 ? null : at + 1;
+  }
+
+  private running(d: Did): void {
+    const [was, is] = [d.was as PdfRunning | null, d.is as PdfRunning | null];
+    const pages = (is?.pages ?? []).flatMap((p) => this.pageHere(p) ?? []);
+    const lines = this.now.lines.filter((l) => l.part === "running");
+    if (is !== null && lines.some((l) => l.words === is.words && l.at === is.at && l.pages.join() === pages.join())) return;
+    const put = (): void => (is === null || pages.length === 0 ? undefined : this.do(d, { running: is.words, pages, at: is.at, numbered: is.numbered, size: is.size }));
+    if (was === null) return put();
+    const here = this.here.get(was) as PdfRunning | null | undefined;
+    if (here == null) {
+      if (is === null) return;
+      this.clash(d, null, "theirs");
+      return put();
+    }
+    if (here.words !== was.words && this.clash(d, here, is === null ? "now" : this.prefer) === "now") return;
+    this.do(d, { remove: here.line });
+    put();
+  }
+
+  private words(d: Did): void {
+    const [was, is] = [d.was as PdfWords | null, d.is as PdfWords | null];
+    const here = was === null ? undefined : (this.here.get(was) as PdfWords | null | undefined);
+    if (is === null) {
+      if (here == null) return;
+      if (here.text !== was?.text) return void this.clash(d, here, "now");
+      return this.do(d, { remove: here.line });
+    }
+    if (was !== null && here != null) {
+      if (is.text === was.text || is.text === here.text) return;
+      if (here.text === was.text) return this.do(d, { line: here.line, text: is.text });
+      const both = mergedWords(was.text, [is.text, here.text], this.first);
+      const stands = both?.clash === false ? null : this.clash(d, here, this.prefer);
+      const text = both?.text ?? (stands === "theirs" ? is.text : here.text);
+      return text === here.text ? undefined : this.do(d, { line: here.line, text });
+    }
+    if (was !== null && is.text === was.text) return;
+    if (was !== null) this.clash(d, null, "theirs");
+    const page = this.pageHere(is.page);
+    if (page === null) return void this.left.push({ did: d.change, said: "The page it stands on is not in `now`" });
+    if (this.now.lines.some((l) => l.part === "words" && l.page === page && l.text === is.text && !this.all.some(([w, n]) => n === l && w !== null))) return;
+    // Where it stood, as large as it was; or else under the line it stood under.
+    const after = this.over(is, page);
+    this.do(d, { after, text: `${this.placeOf(is)}${is.text}` }, { after, text: is.text });
+  }
+
+  /** Where a printed line of `theirs` stands and how large it is, as a new line says it. */
+  private placeOf(line: PdfWords): string {
+    const page = this.theirs.lines.find((l) => l.part === "pages" && l.page === line.page);
+    const [x, y] = line.box;
+    const span = this.theirs.read.model.pages[line.page - 1]?.lines.find((l) => Math.abs(l.rect.x0 - x) < 0.1 && Math.abs(l.rect.top - y) < 0.1)?.spans[0];
+    if (page?.part !== "pages" || span === undefined) return "";
+    const share = (n: number, of: number): string => String(Math.round((10_000 * n) / of) / 100);
+    return `{${share(y, page.height)}% down, ${share(x, page.width)}% across, ${Math.round(span.size * 10) / 10} pt, ${span.bold ? "bold" : "regular"}, ${span.color}} `;
+  }
+
+  /** The line of `now` that a new one of `theirs` goes under: what the nearest one over it there is here, or the page. */
+  private over(line: PdfWords, page: number): string {
+    const there = this.theirs.lines.filter((l) => l.part === "words" && l.page === line.page);
+    const here = this.now.lines.filter((l) => l.part === "words" && l.page === page);
+    for (const l of there.slice(0, there.indexOf(line)).reverse()) {
+      const at = here.find((h) => h.text === l.text) ?? here.find((h) => l.part === "words" && h.part === "words" && Math.abs(h.box[1] - l.box[1]) < 1 && Math.abs(h.box[0] - l.box[0]) < 1);
+      if (at !== undefined) return at.line;
+    }
+    return `p${page}`;
+  }
+
+  private pages(all: readonly Did[]): void {
+    const count = this.now.lines.filter((l) => l.part === "pages").length;
+    const list: { own: number | null; asked: PageAsked }[] = Array.from({ length: count }, (_, i) => ({ own: i + 1, asked: i + 1 }));
+    const find = (page: number | null): number => (page === null ? -1 : list.findIndex((x) => x.own === page));
+    /** Puts an entry after the page that stands before it in `theirs`. */
+    const putAt = (page: number, entry: (typeof list)[number]): void => {
+      for (let p = page - 1; p >= 1; p--) {
+        const at = placed.get(p) ?? find(this.pageHere(p));
+        const k = typeof at === "number" ? at : list.indexOf(at);
+        if (k >= 0) return void list.splice(k + 1, 0, entry);
+      }
+      list.unshift(entry);
+    };
+    const placed = new Map<number, (typeof list)[number]>();
+    const changed = new Set(this.all.flatMap(([w, n]) => (w !== null && w.part !== "pages" && (n === null || n.text !== w.text) ? [w.page] : [])));
+    for (const d of all) {
+      const [was, is] = [d.was as PdfPage | null, d.is as PdfPage | null];
+      const here = was === null ? null : ((this.here.get(was) as PdfPage | null | undefined) ?? null);
+      if (is === null) {
+        if (here === null || was === null) continue;
+        if (changed.has(was.page)) this.clash(d, here, "now");
+        else list.splice(find(here.page), 1);
+        continue;
+      }
+      if (was === null) {
+        const entry = { own: null, asked: { from: this.bytes, page: is.page } };
+        putAt(is.page, entry);
+        placed.set(is.page, entry);
+        continue;
+      }
+      if (here === null) {
+        this.left.push({ did: d.change, said: "The page is not in `now` any more" });
+        continue;
+      }
+      const turned = (is.turn - was.turn + 360) % 360;
+      const mine = (here.turn - was.turn + 360) % 360;
+      if (turned !== 0 && turned !== mine && (mine === 0 || this.clash(d, here, this.prefer) === "theirs")) {
+        const turn = ((turned - mine + 360) % 360) as 90 | 180 | 270;
+        const at = find(here.page);
+        list[at] = { own: here.page, asked: { page: here.page, turn } };
+      }
+      if (this.did.moved.has(is.page - 1)) {
+        if (this.mine.moved.has(here.page - 1) && this.clash(d, here, this.prefer) === "now") continue;
+        const [entry] = list.splice(find(here.page), 1);
+        if (entry !== undefined) putAt(is.page, entry);
+      }
+    }
+    const [first] = all;
+    if (first !== undefined && list.length > 0) this.do(first, { pages: list.map((x) => x.asked) });
+  }
+}
