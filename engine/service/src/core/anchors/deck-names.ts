@@ -9,11 +9,25 @@ import { pieceAt, type DeckModel, type PieceModel, type SlideModel, type TextBod
 import { bindDeckAnchors } from "./deck-bind.ts";
 import { namedByWords, NamedMap, storedNames, type UnitName } from "./named.ts";
 
-const linesOf = (body: TextBody | null | undefined): string[] => (body?.paragraphs ?? []).map(plainText);
+/** The words of a body and of a piece, put together once: a deck made of another holds each it did not touch as it was. */
+const LINES = new WeakMap<TextBody, readonly string[]>();
+const WORDS = new WeakMap<PieceModel, string>();
+const NONE: readonly string[] = [];
+
+function linesOf(body: TextBody | null | undefined): readonly string[] {
+  if (body == null) return NONE;
+  const lines = LINES.get(body) ?? body.paragraphs.map(plainText);
+  LINES.set(body, lines);
+  return lines;
+}
 
 function wordsOf(p: PieceModel): string {
+  const had = WORDS.get(p);
+  if (had !== undefined) return had;
   const cells = p.table?.rows.flatMap((r) => r.cells.flatMap((c) => linesOf(c.text))) ?? [];
-  return [...linesOf(p.text), ...cells, p.alt ?? "", ...p.children.map(wordsOf)].join(" ").trim();
+  const words = [...linesOf(p.text), ...cells, p.alt ?? "", ...p.children.map(wordsOf)].join(" ").trim();
+  WORDS.set(p, words);
+  return words;
 }
 
 /** What a piece is on its slide, whatever its words. */

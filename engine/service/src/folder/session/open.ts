@@ -5,6 +5,7 @@ import type {
   DocSession,
   PendingChange,
   ProjectionHeader,
+  RowBlock,
 } from "@agentic-office/contracts";
 import type {
   EditSeen,
@@ -35,8 +36,10 @@ export interface OpenedFolderSession extends FolderSession {
   reports(): readonly SaveReport[];
   /** The pending changes the ↳ lines under a document's line list, in their order. */
   pendingUnder(anchor: AnchorId): readonly PendingChange[];
-  /** A block of a document as its last save left it, and a row's cells' paragraphs; undefined where it is no more. */
+  /** A block of a document as its last save left it, where that put it too, and a row's cells' paragraphs; undefined where it is no more. */
   blockOf(anchor: AnchorId): FolderBaseBlock | undefined;
+  /** The rows of a table as the document now has them, by the table's anchor when it was read. */
+  rowsOf(table: AnchorId): readonly RowBlock[];
   /** The block that lists a comment, by its own key; undefined where the comment is no more. */
   listing(comment: CommentKey): AnchorId | undefined;
   /** The documents read anew, after a write through the document's session and not the folder's. */
@@ -161,7 +164,9 @@ export async function openFolderSession(
         const block = base.blocks.get(anchor)?.block;
         return block === undefined ? [] : listedUnder(base)(block);
       }),
-    blockOf: (anchor) => st.docs.map(({ base }) => base.blocks.get(anchor)).find((b) => b !== undefined),
+    blockOf: (anchor) => st.docs.map(({ base, moved }) => base.blocks.get(moved.get(anchor) ?? anchor)).find((b) => b !== undefined),
+    rowsOf: (table) =>
+      st.docs.flatMap(({ base, moved }) => [...base.blocks.values()].flatMap(({ block: b }) => (b.kind === "row" && b.table === (moved.get(table) ?? table) ? [b] : []))),
     relaid: () =>
       serial(async () => {
         for (const d of st.docs) renderedAs(d, await renderDraft(doc, d.file, switches, () => st.call(), d.base));

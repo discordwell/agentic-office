@@ -10,7 +10,7 @@ import { notBeside } from "../dates-given.ts";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import type { Said } from "../verbs.ts";
 import { unitSpaceLine } from "../unit-space.ts";
-import { wrongDayLine } from "../wrong-weekday.ts";
+import { wrongDayLine } from "@agentic-office/service/ao/found";
 import { alikeLines } from "./alike.ts";
 import { firstLookLines } from "@agentic-office/deck/starter-look";
 import { figuresTold } from "@agentic-office/deck/box-move";

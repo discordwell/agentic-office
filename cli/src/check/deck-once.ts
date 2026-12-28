@@ -2,7 +2,7 @@
 // how many it meets; and a move that would only set a piece on another one, or off the slide, is not offered.
 import type { DrawnDeck } from "@agentic-office/deck/drawn";
 import { pairOf } from "@agentic-office/deck/overlaps";
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { aboveInk } from "./deck-above-ink.ts";
 import { apart, ELSEWHERE } from "./deck-apart.ts";
 import { flatBox } from "./deck-flat-box.ts";

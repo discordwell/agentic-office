@@ -6,7 +6,7 @@ import type { OpId, PartName, StoryScope } from "@agentic-office/types";
 import { wordAnchors } from "../anchors/word-names.ts";
 import { DEFAULTS, type Turn } from "../compare/look.ts";
 import { elementText } from "../join/parts.ts";
-import { withRefsDecided } from "../ops/refs.ts";
+import { NO_EFFECT, withRefs, withRefsDecided } from "../ops/refs.ts";
 import { idFloor } from "../revisions/write/ids.ts";
 import { attr, child, children, namedPart, readDocument, related, sectionProps, type Named, type Story, type WDoc, type WPara } from "../wml/index.ts";
 import { mainDocumentPart, relationshipsOf, replaceParts } from "../opc/index.ts";
@@ -44,12 +44,13 @@ export type Onto =
       /** null: nothing goes in. */
       readonly doc: OpenDocument | null;
       readonly clashes: readonly PlacedMet[];
-      readonly beside: readonly PlacedMet[];
       /** What came over that Word keeps no tracked change of; empty where nothing is tracked. */
       readonly untracked: readonly string[];
     }
   | { readonly ok: false; readonly why: string };
 
+/** The name of changes that are accepted as soon as they are written. */
+const WRITTEN = { author: "ao", date: "2000-01-01T00:00:00Z" };
 const COUNTS = /\b(?:REF|NOTEREF|PAGEREF|STYLEREF|SEQ)\b/u;
 const NOTE = { fn: "w:footnote", en: "w:endnote" } as const;
 
@@ -197,7 +198,6 @@ export function putOnto(asked: OntoAsk): Onto {
   }
   const splices = new Map<PartName, XmlSplice[]>();
   const clashes: PlacedMet[] = [];
-  const beside: PlacedMet[] = [];
   let renumbers = false;
   const untracked = new Set<string>();
   for (const part of ask.parts) {
@@ -229,7 +229,6 @@ export function putOnto(asked: OntoAsk): Onto {
     for (const what of blocks.untracked) untracked.add(what);
     splices.set(n.part, blocks.splices);
     clashes.push(...blocks.clashes.map((m) => ({ ...m, part })));
-    beside.push(...blocks.beside.map((m) => ({ ...m, part })));
   }
   const styled = styleSplices(ask, carry);
   if (styled !== null && styled.splices.length > 0) untracked.add("a style");
@@ -237,13 +236,13 @@ export function putOnto(asked: OntoAsk): Onto {
   const { gone, changed, settled } = ask.remarks;
   if (placed.size + gone.length + changed.length + settled.length > 0) untracked.add("a comment");
   const remarked = placed.size + gone.length + changed.length + settled.length > 0;
-  if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, beside, untracked: [] };
+  if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, untracked: [] };
   const joined = carry.finish(splices);
   const doc = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed);
   if (typeof doc === "string") return { ok: false, why: doc };
   const kept = withoutLostNotes(ask.now, doc);
   if (typeof kept === "string") return { ok: false, why: kept };
-  return { ok: true, doc: renumbers ? recounted(ask, kept) : kept, clashes, beside, untracked: ask.stamp === null ? [] : [...untracked] };
+  return { ok: true, doc: renumbers ? recounted(ask, kept) : kept, clashes, untracked: ask.stamp === null ? [] : [...untracked] };
 }
 
 /** A note that `base` has not, by its words: both sides can have put in the same. */
@@ -281,12 +280,15 @@ function remarkedIn(n: Named, added: ReadonlySet<string>): Set<number> {
   return out;
 }
 
-/** The file with each reference and caption that shows a number which is another one now brought up to it. */
+/** The file with each reference and caption that shows a number which is another one now brought up to it, tracked where the join is. */
 function recounted(ask: OntoAsk, doc: OpenDocument): OpenDocument {
   if (![ask.now, ask.theirs].some((d) => readDocument(d).stories.some((s) => COUNTS.test(s.named.t.source)))) return doc;
   const state = (d: OpenDocument) => ({ doc: d, anchors: wordAnchors(d) });
-  const stamp = ask.stamp ?? { author: "", date: "1970-01-01T00:00:00Z" };
-  const done = withRefsDecided(state(ask.now), state(doc), [], { stamp, floor: idFloor(doc) }, 1 as OpId);
+  const [was, now, floor, first] = [state(ask.now), state(doc), idFloor(doc), 1 as OpId];
+  const done =
+    ask.stamp === null
+      ? withRefsDecided(was, now, [], { stamp: WRITTEN, floor }, first)
+      : withRefs(was, now, { effect: NO_EFFECT, perOp: new Map() }, first, { mode: "tracked", stamp: ask.stamp, floor });
   return done?.state.doc ?? doc;
 }
 

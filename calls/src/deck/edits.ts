@@ -9,11 +9,11 @@ import type { DeckCommentOp } from "@agentic-office/service/core/deck-comments";
 import { cellText, holdsBox, isShapeName, newKind, oneLine, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
 import type { Box, Refusal } from "../types.ts";
 import { paired } from "./align.ts";
-import { between, cellWords, isRow, setCell, setColumn, setRow } from "./cells.ts";
+import { between, cellWords, fitRow, isRow, setCell, setColumn, setRow } from "./cells.ts";
 import { lineAs, unnamed, Unmade, wrote, type Claim, type Entry, type Step } from "./entries.ts";
 import { figuresPut } from "./figures.ts";
 import { plain, reworded } from "./reworded.ts";
-import { type Laid } from "./lines.ts";
+import { wordsRead, type Laid } from "./lines.ts";
 import type { SlideKey } from "@agentic-office/types";
 import { MASTER_MD, withMasterWords } from "./masters.ts";
 import type { LaidDeck } from "./open.ts";
@@ -55,6 +55,8 @@ export interface Written {
   readonly moves: ReadonlySet<number>;
   /** What is asked of what stands on many slides, with what a change of it says that it was. */
   readonly onMasters: readonly { readonly edit: number; readonly kind: "text" | "place" | "removed"; readonly said: string }[];
+  /** The edits that changed a line, or something no line holds: of any other there is nothing to tell. */
+  readonly did: ReadonlySet<number>;
   /** The edit that has each part of the file that one asks for: "e47mb8:words", "e47mb8:place", "ktsb0p:cell". */
   readonly claims: ReadonlyMap<string, number>;
   /** The columns that edits put in, by the texts of their cells. */
@@ -217,12 +219,14 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
     put(`{${l.line}} ${typed}`);
   };
 
+  /** The edit that took out the last slide there was. */
+  let wentLast: number | null = null;
   /** The files of new and moved slides, named so that they sort after the slide they go after. */
   let made = 0;
-  const nameAfter = (sheet: Sheet | null): string => {
+  const nameAfter = (sheet: Sheet | null, isCopy = false): string => {
     const first = base.slides[0]?.file ?? "slides/01-a.md";
     const stem = sheet === null ? first.replace(/\d+.*$/u, (n) => `${"0".repeat(/^\d+/u.exec(n)?.[0].length ?? 2)}`) : sheet.file.replace(/\.md$/u, "");
-    return `${stem}z${String(++made).padStart(4, "0")}.md`;
+    return `${stem}z${String(++made).padStart(4, "0")}${isCopy ? "-copy" : ""}.md`;
   };
 
   /** A slide that goes elsewhere is of the section it goes into: that of the slide it goes after, or of the first. */
@@ -280,16 +284,25 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       if (texts.some((t) => t.trimStart().startsWith("⚑") || byName.has(NAMED.exec(t)?.[1] ?? ""))) throw new Unmade("text_unread", "A text holds a line as `read` gives it: no {name} of a line before it, and no line that starts with ⚑.");
       return texts;
     };
+    /** A new line that begins with the sign its list draws, a `Ø` or a `§`, has that bullet, which the folder writes •. */
+    const bulleted = (text: string, l: Laid): string => {
+      const [, pad = "", sign = "", rest = ""] = /^( *)(\S{1,2}) (.*)$/su.exec(text) ?? [];
+      const box = l.kind === "paragraph" ? l.under : l.line;
+      return lines.some((x) => x.kind === "paragraph" && x.under === box && x.bullet === sign && !/^\w+[.)]$/u.test(sign)) ? `${pad}• ${rest}` : text;
+    };
     const slidesAfter = (sheet: Sheet | null, texts: readonly string[]): void => {
       const heads = texts.flatMap((t, k) => (SLIDE.test(t) ? [k] : []));
       heads.forEach((k, i) => {
         const own = texts.slice(k, heads[i + 1]).filter((t) => t.trim() !== "");
-        sheets.push({ file: nameAfter(sheet), slide: null, entries: own.map((text) => ({ text: unnamed(text), by: [step] })), edit });
+        const made: Sheet = { file: nameAfter(sheet), slide: null, entries: own.map((text) => ({ text: unnamed(text), by: [step] })), edit };
+        // Before the first slide there is none whose section it would go on with.
+        if (sheet === null && made.entries[0] !== undefined && !SECTION.test(made.entries[0].text)) intoSection(made.entries[0], null);
+        sheets.push(made);
       });
     };
     /** `texts` after line `l`: slides, boxes, rows or paragraphs, as what they begin with says. */
     const after = (l: Laid, texts: readonly string[]): void => {
-      const news = texts.filter((t) => t.trim() !== "");
+      const news = texts.filter((t) => t.trim() !== "").map((t) => bulleted(t, l));
       if (news.length === 0) throw new Unmade("text_empty", "There are no words to write.");
       const { sheet, k } = find(l);
       const first = news[0] ?? "";
@@ -406,7 +419,9 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
         else asked = asked.replace(PLACE, () => placeOf(entry.text));
         if (wordsOf(asked) !== wordsOf(l.text)) claim(`${l.line}:words`, `the words of ${l.line}`);
         else asked = withWords(asked, wordsOf(entry.text));
-        wrote(entry, lineAs(entry, l, asked), step);
+        // The folder says of a diagram that its words cannot be typed there.
+        const kept = /kept as is, text not editable here/u.exec(entry.text)?.[0];
+        wrote(entry, lineAs(entry, l, kept === undefined ? asked : asked.replace("kept as is", kept)), step);
       } else if (l.kind === "row") {
         if (!isRow(first)) throw new Unmade("text_unread", "A row's line is `| a | b |`, as `read` gives it.");
         setRow(entry, l, between(first), step, claim);
@@ -432,7 +447,12 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       if (entry !== undefined) wrote(entry, entry.text.replace(PLACE, () => placeLine(box)), step);
       return;
     }
-    if ("after" in given && "text" in given) return after(lineOf(given.after), linesIn(given.text));
+    if ("after" in given && "text" in given) {
+      if (given.after !== null) return after(lineOf(given.after), linesIn(given.text));
+      const news = linesIn(given.text).filter((t) => t.trim() !== "");
+      if (!SLIDE.test(news[0] ?? "")) throw new Unmade("place_unfit", "First of all goes a new slide, `# slide · layout \"…\"` with its lines under it: anything else goes after a line of the file.");
+      return slidesAfter(null, news);
+    }
     if ("remove" in given) {
       const l = lineOf(given.remove);
       const { sheet, k } = find(l);
@@ -444,6 +464,7 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       if (l.kind === "slide") {
         drop(sheet.entries, 0, sheet.entries.length, step);
         sheets = sheets.filter((s) => s !== sheet);
+        if (sheets.length === 0) wentLast = edit;
         return;
       }
       const from = l.kind === "notes" ? k + 1 : k;
@@ -487,9 +508,10 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       columns.add(step);
       const stand = rows.flatMap((r, i) => {
         // A row that another edit takes out has no cell to give.
-        const entry = r === l ? find(r).sheet.entries[find(r).k] : among().flatMap((s) => s.entries).find((e) => e.laid === r);
+        const entry = among().flatMap((s) => s.entries).find((e) => e.laid === r);
         return entry === undefined ? [] : [{ entry, l: r, text: values === null ? null : cellWords("", values[i] ?? "") }];
       });
+      if (stand.length === 0) find(l);
       if (values !== null && step.of === undefined) added.push({ edit, values: stand.map((r) => r.text ?? "") });
       return setColumn(stand, l.cells?.findIndex((c) => c.cell === name) ?? -1, step, claim);
     }
@@ -542,7 +564,7 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       const own = (base.files[source?.file ?? ""] ?? "").replace(/\n$/u, "").split("\n");
       const before = to === null ? null : find(to).sheet;
       const copy: Sheet = {
-        file: nameAfter(before),
+        file: nameAfter(before, true),
         slide: null,
         entries: own.map((text, k) => {
           const laid = at.get(`${source?.file ?? ""}:${k}`);
@@ -571,14 +593,14 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
   const inDiagram = (l: Laid, given: DeckEdit, { lineOf, find, step, claim }: Tools): void => {
     if (step.of !== undefined) throw new Unmade("diagram_fixed", "The words of a diagram on a slide like another one change in a later call.");
     const said = "line" in given ? ("words" in given ? given.words : "text" in given ? given.text.trim() : undefined) : undefined;
-    if (said === undefined) throw new Unmade("diagram_fixed", `The line ${l.line} is a shape of a SmartArt diagram: its words change, with \`{ line, words }\`, and no shape comes, goes or moves here.`);
+    if (said === undefined) throw new Unmade("diagram_fixed", DIAGRAM);
     if (typeof said !== "string") throw new Unmade("edit_unread", "`words` is a string.");
     if ("text" in given && matchText(said) !== said.replace(/\\(?=[^\p{L}\p{N}\s])/gu, "")) throw new Unmade("text_unread", "The words of a diagram's shape take no marks and no links here: give them as `words`.");
     claim(`${lineOf(l.line).line}:words`, `the words of ${l.line}`);
     const box = byName.get(l.under ?? "");
     if (box !== undefined) find(box), remarked.push({ on: box, isNew: true, edit: step.edit });
-    const words = "words" in given ? said : matchText(said);
-    if (words !== l.words) diagrams.push({ edit: step.edit, line: l, text: words.replace(/\r\n?/gu, "\n").replaceAll("\v", "↵") });
+    const words = linesOf("words" in given ? said : said.split(" ¶ ").map(wordsRead).join("\n"));
+    if (words !== l.words) diagrams.push({ edit: step.edit, line: l, text: words.replaceAll("\v", "↵") });
   };
   /** A comment put on a slide or a box, or something done with one that is there. */
   const remark = (given: Extract<DeckEdit, { comment: string } | { answer: string } | { settle: string } | { reopen: string } | { uncomment: string }>, { lineOf, find, step, claim }: Tools): void => {
@@ -589,21 +611,23 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       const on = lineOf(given.comment);
       const l = on.point === undefined ? on : (byName.get(on.under ?? "") ?? on);
       if (l.part === "notes") throw new Unmade("place_unfit", "A comment goes on a slide's own line or on a box of it, and not in its notes.");
-      find(l);
+      const { sheet } = find(l);
+      if (sheet.slide !== null && byName.get(sheet.slide)?.slideId !== l.slideId) throw new Unmade("line_named_twice", ELSEWHERE);
       remarked.push({ on: l, isNew: true, edit });
-      comments.push({ edit, op: { op: "comment", slide: l.slideId as SlideKey, shape: l.shape, text: given.text } });
+      comments.push({ edit, op: { op: "comment", slide: l.slideId as SlideKey, shape: l.shape, text: linesOf(given.text) } });
       return;
     }
     const [id, op] = "answer" in given ? [given.answer, "answer" as const] : "settle" in given ? [given.settle, "settle" as const] : "reopen" in given ? [given.reopen, "reopen" as const] : [given.uncomment, "remove" as const];
     const at = threads.get(id);
     if (at === undefined) throw new Unmade("comment_unknown", `The file has no comment ${id}.`);
     if (!named.has(edit)) named.set(edit, at.on);
-    const isOf = (x: DeckCommentOp): boolean => x.op !== "comment" && (x.id === id || x.id === at.thread || threads.get(x.id)?.thread === id);
-    if (comments.some((c) => isOf(c.op) && (c.op.op === "remove" || op === "remove"))) throw new Unmade("comment_removed", "One edit takes the comment out and another asks something of it: give one of the two.");
+    // A comment goes with its answers, and an answer by itself.
+    const takes = (gone: string, x: string): boolean => x === gone || threads.get(x)?.thread === gone;
+    if (comments.some((c) => c.op.op !== "comment" && ((c.op.op === "remove" && takes(c.op.id, id)) || (op === "remove" && takes(id, c.op.id))))) throw new Unmade("comment_removed", "One edit takes the comment out and another asks something of it: give one of the two.");
     if (op !== "answer") claim(`${op === "remove" ? id : at.thread}:comment`, `the comment ${id}`);
     if (sheets.every((s) => s.slide === null || s.entries.every((e) => e.laid?.slideId !== at.on.slideId))) throw new Unmade("line_removed", "Another edit takes the slide of the comment out.");
     remarked.push({ on: at.on, isNew: false, edit });
-    comments.push({ edit, op: op === "answer" ? { op, id, text: "text" in given ? given.text : "" } : { op, id } });
+    comments.push({ edit, op: op === "answer" ? { op, id, text: "text" in given ? linesOf(given.text) : "" } : { op, id } });
   };
   const moved = (given: Extract<DeckEdit, { move: string }>, { lineOf, find, endOf, claim, step }: Tools): void => {
     const l = lineOf(given.move);
@@ -615,6 +639,7 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
     const isUnder = "under" in given;
     claim(`${l.line}:where`, `where ${l.line} stands`);
     if (to === l) throw new Unmade("place_unfit", "A line does not go after itself.");
+    if (to?.point !== undefined) throw new Unmade("diagram_fixed", DIAGRAM);
     if (l.kind === "slide") {
       if (to !== null && to.kind !== "slide") throw new Unmade("place_unfit", "A slide goes after a slide's own line, the one that begins with `# slide`, or first with `under: null`.");
       const { sheet } = find(l);
@@ -637,6 +662,7 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
     const end = endOf(from.sheet, from.k);
     const block = from.sheet.entries.slice(from.k, end);
     const goal = find(to);
+    if (goal.sheet !== from.sheet && remarked.some((r) => r.isNew && block.some((e) => e.laid === r.on))) throw new Unmade("line_named_twice", ELSEWHERE);
     if (block.some((e) => e.laid === to)) throw new Unmade("place_unfit", "A line does not go under itself.");
     from.sheet.entries.splice(from.k, end - from.k);
     const k = goal.sheet.entries.findIndex((e) => e.laid === to);
@@ -662,6 +688,14 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       if (!(e instanceof Unmade)) throw e;
       refused.push({ edit, code: e.code, said: e.message });
     }
+  for (const table of new Set([...columns].flatMap((by) => named.get(by.edit)?.under ?? []))) {
+    const all = sheets.flatMap((s) => s.entries);
+    const beside = all.find((e) => e.laid?.kind === "row" && e.laid.under === table && (e.by ?? []).some((by) => columns.has(by)));
+    const from = all.findIndex((e) => e.laid?.line === table);
+    const to = all.findIndex((e, k) => k > from && indentOf(e.text) <= indentOf(all[from]?.text ?? ""));
+    for (const e of from < 0 ? [] : all.slice(from + 1, to < 0 ? undefined : to)) if (e.laid === undefined && isRow(e.text) && beside?.laid !== undefined) fitRow(e, beside, beside.laid);
+  }
+  if (sheets.length === 0 && wentLast !== null) refused.push({ edit: wentLast, code: "last_slide", said: "The deck would have no slide left: put another one in with the same call, or change this one." });
   // A table without a row is none.
   const emptied = Map.groupBy([...gone].filter(([r]) => r.kind === "row"), ([r]) => r.under);
   for (const [name, rows] of emptied) {
@@ -689,7 +723,10 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
   }
   for (const [l, k] of [...gone, ...[...named].map(([k, l]) => [l, k] as const)]) if (!comments.some((c) => c.edit === k)) touched(l, [k]);
   const claims = new Map([...taken].flatMap(([what, by]) => (by.of === undefined ? [[what, by.edit] as const] : [])));
-  return { files, from, on, within, refused, comments, diagrams, workbooks, onMasters: asksOfMasters, claims, columns: added, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
+  const did = new Set([...gone.values(), ...[...moves.keys()].map((by) => by.edit), ...[...comments, ...diagrams, ...workbooks, ...asksOfMasters].map((x) => x.edit)]);
+  for (const s of sheets)
+    for (const e of s.entries) if (e.laid === undefined || s.slide === null || e.text !== (base.files[e.laid.file] ?? "").split("\n")[e.laid.at]) for (const by of e.by ?? []) did.add(by.edit);
+  return { files, from, on, within, did, refused, comments, diagrams, workbooks, onMasters: asksOfMasters, claims, columns: added, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
 }
 
 /** A chart's line with how its series is drawn, `· colour accent1`, where the line typed in its place leaves that out. */
@@ -700,6 +737,11 @@ function withAsks(was: string, typed: string): string {
   const own = asks(typed).map(word);
   return [typed, ...asks(was).filter((x) => !own.includes(word(x)))].join(" · ");
 }
+
+/** A text's lines, however a program ends them. */
+const linesOf = (text: string): string => text.replace(/\r\n?/gu, "\n");
+const ELSEWHERE = "One edit puts a comment on the box and another puts the box on another slide: ask for the comment in a later call.";
+const DIAGRAM = "The line is a shape of a SmartArt diagram: its words change, with `{ line, words }`, and no shape comes, goes or moves here, nor does another line go under it.";
 
 const FORMS =
   "An edit is one of { line, text }, { line, words }, { line, box }, { after, text }, { remove }, { move, after }, { move, under }, { move, section }, { slide, hidden, layout }, { cell, value }, { columnAfter, values }, { removeColumn }, { chart, title, categories, series }, { chart, workbook }, { picture, bytes }, { on, bytes, alt }, { like, after, edits }, { comment, text }, { answer, text }, { settle }, { reopen } and { uncomment }.";

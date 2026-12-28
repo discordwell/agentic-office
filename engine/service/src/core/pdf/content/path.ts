@@ -14,6 +14,8 @@ export interface PathDrawn {
   readonly clips: boolean;
   /** Painted, not only a clip. */
   readonly painted: boolean;
+  /** The part of its box that is filled and shows, and how light with, 0 for black to 1 (null: not known); null where it is not filled. */
+  readonly filled: { readonly box: readonly [number, number, number, number]; readonly light: number | null } | null;
   /** Painted with a tile that has a content of its own. */
   readonly tiled?: true;
 }
@@ -29,7 +31,7 @@ export class PathWalk {
   private ys: number[] = [];
 
   /** Hears an operator; the path it ends, one built outside a text object and in one stream. */
-  hears(op: string, ops: readonly Token[], where: { readonly in: Drawer; readonly at: number; readonly end: number }, ctm: Matrix, paints: boolean): PathDrawn | null {
+  hears(op: string, ops: readonly Token[], where: { readonly in: Drawer; readonly at: number; readonly end: number }, ctm: Matrix, paints: boolean): Omit<PathDrawn, "filled"> | null {
     if (op === "BT" || op === "ET") this.inText = op === "BT";
     if (op === "W" || op === "W*") this.clips = true;
     if (BUILDS.has(op)) this.builds(op, ops.flatMap((t) => (t.t === "num" ? [t.v] : [])), where, ctm);

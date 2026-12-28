@@ -158,7 +158,7 @@ export function freshRows(
     }
     const merges = lineOf(e).cells.map((_, p) => mergeAt(lines, k, p, goesOn(p)));
     const over = run.rows.slice(0, k).reverse();
-    const kept = over.find((x) => x.base !== null);
+    const kept = over.find((x) => x.base !== null && x.rowTo === undefined);
     const index = base.findIndex((b) => b.anchor === kept?.base?.anchor) + 1;
     const rows = places === undefined ? over : over.map((x) => inPlaces(x, places));
     freshRow(view, table, e, index, rows, ctx, out, seq, places, merges);

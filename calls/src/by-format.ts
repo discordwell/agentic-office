@@ -17,6 +17,7 @@ import { originOf } from "./origin.ts";
 import { comparePdf } from "./pdf/between.ts";
 import { changePdf } from "./pdf/change.ts";
 import { joinPdf } from "./pdf/join.ts";
+import { originPdf } from "./pdf/origin.ts";
 import { readPdf } from "./pdf/read.ts";
 import { readWord } from "./read.ts";
 import type { Changed, ChangeOptions, Compared, CutVersions, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions, WordJoined } from "./types.ts";
@@ -39,7 +40,7 @@ const FORMATS = { wordprocessing: "word", spreadsheet: "workbook", presentation:
 /** A PDF's header stands in its first kilobyte, and not always first in it. */
 const isPdf = (file: Uint8Array): boolean => new TextDecoder("latin1").decode(file.subarray(0, 1024)).includes("%PDF-");
 
-function formatOf(file: Uint8Array): Format | null {
+export function formatOf(file: Uint8Array): Format | null {
   const kind = kindOfBytes(file, DEFAULT_LIMITS);
   if (kind !== null) return FORMATS[kind];
   return isPdf(file) ? "pdf" : null;
@@ -72,7 +73,8 @@ export async function read(file: Uint8Array, options: ReadOptions = {}): Promise
   const { part, find } = (options ?? {}) as Readonly<Record<string, unknown>>;
   if ([part, find].some((x) => x !== undefined && typeof x !== "string"))
     return { ok: false, refused: [{ edit: null, code: "options_unread", said: "`part` and `find` are words." }] };
-  return callsOf(bytes).read(bytes, options ?? {});
+  const r = await callsOf(bytes).read(bytes, options ?? {});
+  return r.ok && options?.only === "facts" ? { ...r, lines: [] } : r;
 }
 
 export async function change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused> {
@@ -106,5 +108,5 @@ export async function join(files: Versions | CutVersions, options: JoinOptions):
 
 /** Which of some earlier versions, from the first on, a file was made from that came back from another program. */
 export async function origin(theirs: Uint8Array, earlier: readonly Uint8Array[]): Promise<Origin | Refused> {
-  return originOf(theirs, earlier);
+  return formatOf(theirs) === "pdf" ? originPdf(theirs, earlier) : originOf(theirs, earlier);
 }

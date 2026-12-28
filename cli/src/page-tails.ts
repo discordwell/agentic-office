@@ -6,7 +6,7 @@ import { linesDown } from "./lines-down.ts";
 import type { PageEnd } from "./page-ends.ts";
 import type { BodyLine } from "./page-lines.ts";
 import { asked, empties, isShort, nameOf, quoted, type Laid, type PageNote } from "./page-note.ts";
-import { isClosing, namesSigning } from "./signing-words.ts";
+import { isClosing, namesSigning } from "@agentic-office/service/ao/found";
 import { typedFeet } from "./typed-foot.ts";
 
 /** At most this many lines are alone on the last page, and on one the next heading leaves the rest of empty. */

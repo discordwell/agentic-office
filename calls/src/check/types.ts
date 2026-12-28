@@ -7,6 +7,8 @@ interface HeldBase {
   readonly count: number;
   /** The lines it stands on, as `read` names them, in the file's order; none for what stands on no line. */
   readonly lines: readonly string[];
+  /** Of a PDF: the pages it stands on, from 1. */
+  readonly pages?: readonly number[];
   /** The same in a sentence, for a person or a model. */
   readonly said: string;
 }

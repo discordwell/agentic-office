@@ -58,7 +58,9 @@ export function wholeFile(
   let at = parts[0]?.length ?? 0;
   const size = sorted.reduce((m, p) => Math.max(m, p.num + 1), 1);
   const entries = new Map<number, { at: number; gen: number } | "free">();
-  for (let n = 0; n < size; n++) entries.set(n, "free");
+  // Every number up to the last is listed, but not the millions between that a damaged file may leave.
+  const listed = size > 10 * sorted.length + 100_000 ? 1 : size;
+  for (let n = 0; n < listed; n++) entries.set(n, "free");
   for (const p of sorted) {
     const bytes = indirect(p);
     entries.set(p.num, { at, gen: p.gen });

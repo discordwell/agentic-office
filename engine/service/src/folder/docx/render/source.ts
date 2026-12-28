@@ -332,6 +332,7 @@ export function folderSource(
     let oneName: object | null = null;
     p.blocks.forEach((b, i) => {
       const source = shown[i]?.source;
+      if (source?.k === "row" && b.kind === "row" && stands?.has(source.row.at) === true && source.row.cells.every((x) => x.vmerge === null)) asItIs.add(b.anchor);
       if (!("text" in b) || source?.k !== "p") return;
       const id = source.para.styleId ?? sheet.defaultParagraph;
       const name = b.inCell === null ? b.style : withFaces ? paragraphStyleName(sheet, source.para.styleId) : null;

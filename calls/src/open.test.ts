@@ -1,6 +1,7 @@
 // The files held open between calls, which no answer shows.
 import { expect, test } from "vitest";
 import { change, compare, forget, join, read } from "./index.ts";
+import { openFile } from "./open.ts";
 import { pdf } from "./pdf/testing/pdf.ts";
 import { book } from "./testing/books.ts";
 import { changed, NOW, reading } from "./testing/calls.ts";
@@ -87,4 +88,20 @@ test.each(KINDS)("a caller may write into the bytes it got of %s", async (_, fil
   };
   const held = await twice(() => undefined);
   expect(await twice(forget)).toEqual(held);
+});
+
+test("a large file stays held beside what it became, and a third one takes the place of the first", () => {
+  const large = (first: number): Uint8Array => {
+    const bytes = new Uint8Array([first]);
+    openFile(bytes).weight = 120_000_000;
+    return bytes;
+  };
+  const [given, made] = [large(1), large(2)];
+  const held = openFile(given);
+  openFile(made);
+  expect(openFile(given)).toBe(held);
+  openFile(made);
+  large(3);
+  expect(openFile(given)).not.toBe(held);
+  forget();
 });

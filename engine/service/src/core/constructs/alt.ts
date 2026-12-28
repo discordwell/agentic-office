@@ -16,7 +16,7 @@ import type { ViewSource } from "../projection/model.ts";
 import { shutBox } from "../projection/policy.ts";
 import { removes } from "../revisions/read/shape.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
-import type { Named, ObjectPiece, Piece, WPara } from "../wml/index.ts";
+import { placesOf, type Named, type ObjectPiece, type Piece, type WPara } from "../wml/index.ts";
 import { issue, namedOf } from "./words.ts";
 
 /** A picture that shows alt text, "" for none. */
@@ -34,6 +34,10 @@ export function picturesIn(pieces: readonly Piece[]): PicturePiece[] {
         : [],
   );
 }
+
+const DRAWN = ["w:drawing", "w:pict", "w:object"];
+/** Whether a part draws anything: where it does not, no block of it needs a look for pictures. */
+export const drawsAny = (n: Named): boolean => DRAWN.some((name) => placesOf(n, name).length > 0);
 
 /** A block's pictures: those its text shows, or itself. */
 export function picturesOf(source: ViewSource): PicturePiece[] {

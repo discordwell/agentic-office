@@ -272,6 +272,7 @@ function block(b: NewBlock): unknown[] {
   const fills = b.fills === undefined ? [] : [["fills", ...b.fills]];
   const like = b.cellsLike === undefined ? [] : [["cellsLike", ...b.cellsLike]];
   const covered = b.covered === undefined ? [] : [["covered", ...b.covered]];
+  const leaves = b.leaves === undefined ? [] : [["leaves", ...b.leaves]];
   const merges = b.merges === undefined ? [] : [["merges", ...b.merges]];
   const section =
     b.section === undefined
@@ -297,6 +298,7 @@ function block(b: NewBlock): unknown[] {
     ...fills,
     ...like,
     ...covered,
+    ...leaves,
     ...merges,
     ...section,
     ...picture,

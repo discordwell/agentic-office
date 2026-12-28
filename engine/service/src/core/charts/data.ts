@@ -3,7 +3,7 @@
 // the cells a chart's references name read as the workbook tools read them.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { formatA1, parseA1, type Area, type PartName } from "@agentic-office/types";
-import { DEFAULT_LIMITS, openPackage, partBytes, relationshipsOf } from "../opc/index.ts";
+import { DEFAULT_LIMITS, openPackage, packagePart, partBytes, relationshipsOf, type PackagePart } from "../opc/index.ts";
 import {
   generalText,
   readWorkbook,
@@ -37,13 +37,13 @@ export interface EmbeddedBook {
   readonly model: WorkbookModel;
 }
 
-const opened = new WeakMap<OpenDocument, Map<string, EmbeddedBook | string>>();
+/** By the part that holds it, which a deck shares with the one it was made of for as long as no edit touches it. */
+const opened = new WeakMap<PackagePart, EmbeddedBook | string>();
 
-/** The embedded workbook, opened once per package; a string says why it does not open. */
+/** The embedded workbook, opened once; a string says why it does not open. */
 export function openEmbedded(doc: OpenDocument, part: PartName): EmbeddedBook | string {
-  const seen = opened.get(doc) ?? new Map<string, EmbeddedBook | string>();
-  opened.set(doc, seen);
-  const hit = seen.get(part);
+  const own = packagePart(doc, part);
+  const hit = own === undefined ? undefined : opened.get(own);
   if (hit !== undefined) return hit;
   const bytes = partBytes(doc, part);
   let out: EmbeddedBook | string;
@@ -57,7 +57,7 @@ export function openEmbedded(doc: OpenDocument, part: PartName): EmbeddedBook | 
         ? { doc: pkg.doc, model: read.model }
         : `its workbook does not read (${read?.ok === false ? read.refusal.reason : "unknown"})`;
   }
-  seen.set(part, out);
+  if (own !== undefined) opened.set(own, out);
   return out;
 }
 

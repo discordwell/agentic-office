@@ -6,7 +6,7 @@ import type { Box } from "@agentic-office/types";
 import { bodyWords } from "@agentic-office/service/ao/check";
 import { pairOf } from "@agentic-office/deck/overlaps";
 import type { DrawnDeck, Placed } from "@agentic-office/deck/drawn";
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { middle, pointsOf, within } from "./deck-words-crossed.ts";
 import type { Slide } from "./drawn-slide.ts";
 

@@ -9,16 +9,12 @@ import { atPlace, placed, type Laid, type Layout } from "./layout.ts";
 import type { Asks, Fault, Now } from "./things.ts";
 import type { Answer, Comment, WordChange } from "./types.ts";
 
-/** An id of a comment: no name of a line reads so, and `remove` takes both. */
-const COMMENT = /^cmt:/u;
-export const namesComment = (id: string): boolean => COMMENT.test(id);
-
 /** A comment's words are plain here, and in the core a line's end and a tab are signs. */
 const plain = (words: string): string => words.replaceAll("↵", "\n").replaceAll("⇥", "\t");
 const signed = (words: string): string => words.replace(/\r\n?/gu, "\n").replaceAll("\n", "↵").replaceAll("\t", "⇥");
 
 /** The comments on each of these lines, by its name. */
-export function commentsBy(view: DocView, lines: readonly Pick<Laid, "line" | "scope" | "path">[]): Map<AnchorId, Comment[]> {
+export function commentsBy(view: DocView, lines: readonly Pick<Laid, "line" | "scope" | "path" | "pending">[]): Map<AnchorId, Comment[]> {
   const { wdoc } = view;
   const out = new Map<AnchorId, Comment[]>();
   if (wdoc.comments.size === 0) return out;
@@ -49,7 +45,10 @@ export function commentsBy(view: DocView, lines: readonly Pick<Laid, "line" | "s
       const later = living !== undefined && b.source.k === "p" && living.para !== b.source.para.at ? holds(living.para, b.scope) : undefined;
       const over = !isStruck && living !== undefined && (living.words.includes("\n") || later !== undefined || gone !== undefined);
       const at = (over ? later : undefined) ?? b;
-      const line = lineAt(at.scope, at.path)?.line;
+      // Until a pending move is decided its comment's marks stay where the words were, and the words are on another line.
+      const moved = isStruck && gone.moved !== null ? gone.moved : undefined;
+      const went = moved === undefined ? undefined : lines.find((l) => l.pending.some((p) => p.kind === "move" && p.id.split("+").includes(moved)));
+      const line = (went ?? lineAt(at.scope, at.path))?.line;
       if (line === undefined || told.has(id) || first(id) !== id) continue;
       told.add(id);
       const on = plain(isStruck ? gone.quote : over ? living.words : quote);
@@ -91,11 +90,10 @@ export function commentAsked(e: Readonly<Record<string, unknown>>, before: Layou
     const words = typeof on === "string" && on.trim() !== line.text.trim() ? on : undefined;
     return { line, of: null, does: "adds", ops: (now) => added(now, line, signed(text), words, nth) };
   }
-  const verb = (["answer", "reword", "settle", "reopen", "remove"] as const).find(has);
+  const verb = (["answer", "reword", "settle", "reopen", "uncomment"] as const).find(has);
   const worded = verb === "answer" || verb === "reword";
   if (verb === undefined || !only(verb, ...(worded ? ["text"] : [])) || (worded && !has("text"))) return null;
   const id = String(e[verb]);
-  if (verb === "remove" && !namesComment(id)) return null;
   const at = saidIn(before).get(id);
   if (at === undefined) return { code: "comment_unknown", said: `The file has no comment ${id}.` };
   const { line, of, said } = at;
@@ -125,7 +123,7 @@ export function commentAsked(e: Readonly<Record<string, unknown>>, before: Layou
       return asks("settles", (anchor) => (of.settled ? null : { op: "resolve_comment", anchor, ...one }));
     case "reopen":
       return asks("settles", (anchor) => (of.settled ? { op: "resolve_comment", anchor, ...one, reopen: true } : null));
-    case "remove":
+    case "uncomment":
       return asks("removes", (anchor) => ({ op: "delete_comment", anchor, ...one }));
   }
 }

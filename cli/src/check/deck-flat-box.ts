@@ -1,7 +1,7 @@
 // A piece that its layout places and that a script gave one measure of its own, as python-pptx's `title.width = …`
 // does: the file then states its whole place, with 0 for the rest of it. Its words run out of a box with no height in
 // the slide's corner, and no text size mends that.
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import type { Slide } from "./drawn-slide.ts";
 
 const RUNS = /^its words run [\d.]+ in past (?:their box|the slide's \w+ edge)$/u;

@@ -3,6 +3,7 @@
 import {
   borderOf,
   builtinNamed,
+  child,
   displayName,
   edgeOf,
   findStyle,
@@ -17,10 +18,12 @@ import {
   type Numbering,
   type StyleSheet,
   type WPara,
+  wVal,
 } from "@agentic-office/service/core";
 import { styleLookOf } from "@agentic-office/service/folder";
 import type { AnchorId, DocOp, SetParagraph } from "@agentic-office/types";
 import type { Laid, Layout } from "../layout.ts";
+import { storiesOf } from "../revisions.ts";
 import type { Asked } from "./asked.ts";
 import { Unwritten, type Draft } from "./draft.ts";
 import type { Places } from "./place.ts";
@@ -138,10 +141,24 @@ export function styleOn(layout: Layout): ReadonlyMap<Laid, string> {
   return out;
 }
 
-/** What a line's text need not say of it: that its paragraph has another style than in the older file. */
-export function restyled(before: Layout, after: Layout, was: ReadonlyMap<Laid, Laid>): ReadonlyMap<Laid, string> {
-  const [old, now] = [styleOn(before), styleOn(after)];
-  return new Map([...was].flatMap(([l, then]) => (now.get(l) === old.get(then) ? [] : [[l, `style ${old.get(then) ?? "none"} → ${now.get(l) ?? "none"}`] as const])));
+const WORDED: ReadonlySet<string> = new Set(["paragraph", "heading", "list_item"]);
+/** The name of the style of the paragraph that is a line; undefined for a table, a row or an object. */
+function styleIn(layout: Layout, line: Laid): string | undefined {
+  const n = storiesOf(layout.doc).get(line.scope);
+  if (n === undefined || n.name[line.el] !== "w:p" || !WORDED.has(line.kind)) return undefined;
+  const sheet = sheetOf(layout);
+  return displayName(sheet, drawnIn(sheet, wVal(n, child(n, child(n, line.el, "w:pPr"), "w:pStyle")) ?? null), "Normal");
+}
+
+/** What the text of these lines need not say of them: that a paragraph has another style than in the older file. */
+export function restyled(before: Layout, after: Layout, was: ReadonlyMap<Laid, Laid>, lines: Iterable<Laid>): ReadonlyMap<Laid, string> {
+  return new Map(
+    [...lines].flatMap((l) => {
+      const then = was.get(l);
+      const [old, now] = [then === undefined ? undefined : styleIn(before, then), styleIn(after, l)];
+      return then === undefined || old === now ? [] : [[l, `style ${old ?? "none"} → ${now ?? "none"}`] as const];
+    }),
+  );
 }
 
 /** What a header's or footer's line says of its place, which is no look of it. */

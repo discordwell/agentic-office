@@ -73,7 +73,9 @@ export async function opened(file: Uint8Array, pagesOf: PagesOf = () => undefine
   if (!objects.ok) return { ok: false, refused: refusalOf(objects.refusal) };
   const engine = engineHere();
   engine.only = pagesOf(objects.doc);
-  const r = await readOnce(objects.doc, engine);
+  // A file may be broken in a way that ends PDFium.
+  const r = await readOnce(objects.doc, engine).catch(() => null);
+  if (r === null) return { ok: false, refused: refusalOf({ reason: "malformed", detail: "its pages cannot be read to the end" }) };
   if (!r.ok) return { ok: false, refused: refusalOf(r.refusal) };
   const letters = (keptReads(objects.doc) ?? []).reduce((n, p) => n + (p?.chars.length ?? 0), 0);
   openFile(file).weight = file.length * UNPACKED + letters * LETTER;

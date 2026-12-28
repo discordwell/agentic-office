@@ -4,7 +4,7 @@
 // and words that fit by a hair are said by the save that made them so.
 import type { ChangeCard } from "@agentic-office/contracts";
 import type { LineAt } from "@agentic-office/contracts/folder";
-import type { StillFault } from "./still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 
 /** What is seen and what puts it right, which a fault's text holds one after the other. */
 function halves(text: string): { readonly seen: string; readonly fix: string } {

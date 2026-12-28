@@ -1,15 +1,56 @@
 // check: what a person would want to know of a file before it leaves the house, found by its format.
+import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
+import { readDeck as deckIn } from "@agentic-office/service/core/pml";
+import { bookIn } from "../book/open.ts";
+import { formatOf } from "../by-format.ts";
+import { readDeck } from "../deck/read.ts";
 import { openedFile } from "../file.ts";
-import type { Refused } from "../types.ts";
-import type { Checked, CheckOptions } from "./types.ts";
+import type { Format, Refused } from "../types.ts";
+import { foundSince } from "./against.ts";
+import { bookHolds } from "./book.ts";
+import { deckHolds } from "./deck.ts";
+import { pdfHolds } from "./pdf.ts";
+import type { Checked, CheckOptions, Held } from "./types.ts";
 import { wordHolds } from "./word.ts";
 
-const refused = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
+async function deckIs(file: Uint8Array): Promise<readonly Held[] | Refused> {
+  const read = await readDeck(file, {});
+  if (!read.ok) return read;
+  const opened = openPackage(file, DEFAULT_LIMITS, ["presentation"]);
+  const model = opened.ok ? deckIn(opened.doc) : null;
+  if (!opened.ok || model?.ok !== true) throw new Error("a deck that was read does not open");
+  // The slides stand in one order in both.
+  const slides = new Map(model.model.slides.map((s, k) => [String(s.part), read.facts.slides[k]?.slideId ?? -1] as const));
+  return deckHolds(opened.doc, read, slides);
+}
+
+const HOLDS: Readonly<Record<Format, (file: Uint8Array) => Promise<readonly Held[] | Refused>>> = {
+  word: async (file) => {
+    const opened = openedFile(file);
+    return opened.ok ? wordHolds(opened.file) : { ok: false, refused: [opened.refused] };
+  },
+  workbook: async (file) => {
+    const opened = bookIn(file);
+    return opened.ok ? bookHolds(opened.book) : { ok: false, refused: [opened.refused] };
+  },
+  deck: deckIs,
+  pdf: async (file) => {
+    const held = await pdfHolds(file);
+    return "code" in held ? { ok: false, refused: [held] } : held;
+  },
+};
+
+/** What a file of any format holds, or why it does not read. */
+export async function holdsOf(file: Uint8Array): Promise<{ readonly ok: true; readonly format: Format; readonly holds: readonly Held[] } | Refused> {
+  const format = formatOf(file) ?? "word";
+  const holds = await HOLDS[format](file);
+  return "ok" in holds ? holds : { ok: true, format, holds };
+}
 
 /** What the file holds beside what its reader sees, as data and without advice. Nothing is changed. */
 export async function check(file: Uint8Array, { against }: CheckOptions = {}): Promise<Checked | Refused> {
-  if (against !== undefined) return refused("not_served", "This version does not hold a file against an earlier one yet: leave `against` out.");
-  const opened = openedFile(file);
-  if (!opened.ok) return { ok: false, refused: [opened.refused] };
-  return { ok: true, format: "word", holds: await wordHolds(opened.file), found: [] };
+  const held = await holdsOf(file);
+  if (!held.ok || against === undefined) return held.ok ? { ...held, found: [] } : held;
+  const found = await foundSince(file, held.format, against);
+  return "ok" in found ? found : { ...held, found };
 }

@@ -105,9 +105,12 @@ function refusalFor(
     if (e.shape !== null)
       return { code: "unsafe_revision_shape", anchor: e.anchor, shape: e.shape, rev: e.key };
     // A section break's own line is structural, which is no reason to keep it or its page setup from a decision; and a
-    // letterhead's lock leaves the words of its text boxes open, as to an edit (constructs/box.ts).
+    // letterhead's lock leaves the words of its text boxes open, as to an edit (constructs/box.ts), and what is pending
+    // in it, as a column taken out beside its picture, to be decided.
     if (b === null || (ofBreak(e, b.block) && !parts.includes("section_properties"))) continue;
-    if (isTextBox(b.block.body) && !shutBox(b.story, parts)) continue;
+    if ((isTextBox(b.block.body) || b.story.lock === "letterhead") && !shutBox(b.story, parts)) continue;
+    // A paragraph struck whole after a section break is told of on the break's line, which it does not change.
+    if (b.block.kind === "section_mark" && !parts.includes("section_properties")) continue;
     const editable = editabilityOf(b.block.editable, b.block.scope, parts);
     const why = editable.edit ? null : editable.why;
     if (why === "read_only_scope")
