@@ -3,6 +3,7 @@
 import { hundredfold, marksOf, printedDigits } from "@agentic-office/service/core/pdf/fill";
 import { lookSays, Telling } from "@agentic-office/service/core/pdf/black";
 import { mergedWords } from "@agentic-office/service/core/pdf/words";
+import { unknownIds } from "../change-id.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts";
 import { between, comparePdf, statesOf, type State } from "./between.ts";
 import { changePdf } from "./change.ts";
@@ -41,8 +42,7 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
   if (!r.ok) return { ok: false, refused: r.refused.map((x): Refusal => ({ ...x, said: `\`${["base", "theirs", "now"][r.file] ?? ""}\`: ${x.said}` })) };
   const [base, theirs, now] = r.states as [State, State, State];
   const [did, mine] = [between(base, theirs), between(base, now)];
-  const unknown = only?.find((id) => !did.found.some((f) => f.change.id === id));
-  if (unknown !== undefined) return refused("change_unknown", `\`base\` and \`theirs\` have no change ${unknown} between them`);
+  const unknown = only?.filter((id) => !did.found.some((f) => f.change.id === id)) ?? [];
   const chosen = did.found.filter((f) => only?.includes(f.change.id) ?? true).map(({ change, pair: [was, is] }): Did => ({ change, was, is }));
   const onto = new Onto({ theirs, now }, files.theirs, did.pages, mine.pages, mine.pairs, prefer);
   const says = await sayer(theirs, chosen, barred);
@@ -65,7 +65,7 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
     changes: made.changes.map(({ edit: _, followed: __, ...c }) => c),
     clashes: onto.clashes.map(({ at, ...c }) => ({ ...c, line: at?.line ?? null, page: at?.page ?? null, field: at?.field ?? null })),
     differs: differs.changes,
-    notes: [...not.map((n): Note => ({ code: "not_joined", line: null, said: `${n.did === null ? "A change" : `"${(n.did.now ?? n.did.was ?? "").slice(0, 80)}" (${n.did.kind})`} of \`theirs\` did not come over. ${n.said}` })), ...made.notes.filter((n) => n.code !== "nothing_to_change")],
+    notes: [...unknownIds(unknown), ...not.map((n): Note => ({ code: "not_joined", line: null, said: `${n.did === null ? "A change" : `"${(n.did.now ?? n.did.was ?? "").slice(0, 80)}" (${n.did.kind})`} of \`theirs\` did not come over. ${n.said}` })), ...made.notes.filter((n) => n.code !== "nothing_to_change")],
   };
 }
 
