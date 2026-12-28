@@ -5,3 +5,4 @@ export { change } from "./change.ts";
 export { read } from "./read.ts";
 export type * from "./types.ts";
 export type * from "./deck/types.ts";
+export type * from "./pdf/types.ts";
