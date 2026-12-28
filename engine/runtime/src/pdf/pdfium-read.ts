@@ -4,6 +4,7 @@
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import type { Rect } from "@agentic-office/types";
 import { blanksInWords, type Glyph } from "./pdfium-blanks.ts";
+import { float64, int32 } from "./pdfium-direct.ts";
 import type { AnnotsAnswer, CharsAnswer, FieldsAnswer, ObjectsAnswer } from "./pdfium-jobs.ts";
 import { drawnGlyph, settingOf, type Setting } from "./pdfium-glyph.ts";
 import { layersOf, objectIndex, utf16, utf8 } from "./pdfium-marks.ts";
@@ -34,7 +35,7 @@ export function displayMap(l: WrappedPdfiumModule, page: number): DisplayMap {
   const out = l.pdfium.wasmExports.malloc(8);
   const point = (x: number, y: number): [number, number] => {
     l.FPDF_PageToDevice(page, 0, 0, w, h, 0, x, y, out, out + 4);
-    return [l.pdfium.getValue(out, "i32") / UNITS, l.pdfium.getValue(out + 4, "i32") / UNITS];
+    return [int32(l, out) / UNITS, int32(l, out + 4) / UNITS];
   };
   return {
     rect(left: number, bottom: number, right: number, top: number): Rect {
@@ -87,10 +88,10 @@ type Placed = Pick<CharsAnswer[number], "rect" | "origin"> & Pick<Glyph, "at">;
 function placed(l: WrappedPdfiumModule, t: number, i: number, at: number, m: DisplayMap): Placed {
   l.FPDFText_GetCharBox(t, i, at, at + 8, at + 16, at + 24);
   const has = l.FPDFText_GetCharOrigin(t, i, at + 32, at + 40);
-  const d = (k: number): number => l.pdfium.getValue(at + k, "double") as number;
-  const [left, right, bottom, top, x, y] = [d(0), d(8), d(16), d(24), d(32), d(40)];
-  const [ox, oy] = has ? m.point(x, y) : m.point(left, bottom);
-  return { rect: m.rect(left, bottom, right, top), origin: { x: ox, y: oy }, at: has ? [x, y] : [left, bottom] };
+  const [left, right, bottom, top] = [float64(l, at), float64(l, at + 8), float64(l, at + 16), float64(l, at + 24)];
+  const from: [number, number] = has ? [float64(l, at + 32), float64(l, at + 40)] : [left, bottom];
+  const [x, y] = m.point(from[0], from[1]);
+  return { rect: m.rect(left, bottom, right, top), origin: { x, y }, at: from };
 }
 
 interface OfObject {
@@ -122,7 +123,8 @@ export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
     const out = [];
     const glyphs: Glyph[] = [];
     const shared = new Map<number, OfObject>();
-    for (let i = 0; i < l.FPDFText_CountChars(text); i++) {
+    const count = l.FPDFText_CountChars(text);
+    for (let i = 0; i < count; i++) {
       const { rect, origin, at } = placed(l, text, i, box, map);
       const code = l.FPDFText_GetUnicode(text, i);
       // A typeface whose tables name a letter by its code in the file alone gives numbers that are no letter, told as one that has none.

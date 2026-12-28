@@ -1,11 +1,7 @@
 // How a text page's character is drawn: its size, the way its line runs, and how far its font moves on after it.
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import type { Glyph } from "./pdfium-blanks.ts";
-
-const floats = (l: WrappedPdfiumModule, at: number): [number, number, number, number] => {
-  const f = (k: number): number => l.pdfium.getValue(at + k, "float") as number;
-  return [f(0), f(4), f(8), f(12)];
-};
+import { float32 } from "./pdfium-direct.ts";
 
 /** How a text object sets its characters: their size, the way their line runs, and its font (0 for none). */
 export interface Setting {
@@ -26,7 +22,9 @@ export interface Setting {
  */
 export function settingOf(l: WrappedPdfiumModule, t: number, i: number, m: number): Setting {
   const set = l.FPDFText_GetFontSize(t, i);
-  const [a, b, c, d] = l.FPDFText_GetMatrix(t, i, m) ? floats(l, m) : [1, 0, 0, 1];
+  const [a, b, c, d] = l.FPDFText_GetMatrix(t, i, m)
+    ? [float32(l, m), float32(l, m + 4), float32(l, m + 8), float32(l, m + 12)]
+    : [1, 0, 0, 1];
   const scale = Math.sqrt(Math.abs(a * d - b * c));
   const long = Math.hypot(a, b);
   return {
@@ -54,10 +52,9 @@ export function drawnGlyph(
   let width = s.widths.get(code);
   if (width === undefined) {
     const known = s.font !== 0 && l.FPDFFont_GetGlyphWidth(s.font, code, 1, m);
-    width = known ? floats(l, m)[0] * s.stretch : 0;
+    width = known ? float32(l, m) * s.stretch : 0;
     s.widths.set(code, width);
   }
   const boxed = s.level && l.FPDFText_GetLooseCharBox(t, i, m);
-  const [left, , right] = boxed ? floats(l, m) : [0, 0, 0];
-  return { size: s.size, along: s.along, width, box: right - left };
+  return { size: s.size, along: s.along, width, box: boxed ? float32(l, m + 8) - float32(l, m) : 0 };
 }

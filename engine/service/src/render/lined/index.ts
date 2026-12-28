@@ -4,7 +4,7 @@
 import type { EngineDoc, PageLines, ShownPage } from "@agentic-office/contracts";
 import { inOrder, type Drawn } from "../../core/pdf/read/bidi.ts";
 import { asDrawn, linesDrawnApart } from "../../core/pdf/read/drawn-apart.ts";
-import { placedChars, type LineInfo } from "../../core/pdf/read/lines.ts";
+import { placedChars, type LineInfo, type PlacedChar } from "../../core/pdf/read/lines.ts";
 import { letterCounts, runsLeft } from "../../core/styles/direction.ts";
 
 type Chars = Awaited<ReturnType<EngineDoc["chars"]>>;
@@ -27,12 +27,16 @@ export function readIn(l: LineInfo): readonly Drawn[] {
 export const textOf = (l: LineInfo): string =>
   (runsLeft(l.text) ? readIn(l).map((g) => g.ch).join("") : l.text).trim();
 
+/** The character of a line that is drawn first. */
+const firstDrawn = (l: LineInfo): PlacedChar | undefined =>
+  l.chars.reduce<PlacedChar | undefined>((first, p) => (first === undefined || asDrawn(p, first) < 0 ? p : first), undefined);
+
 /** The visible lines of a page's characters, in the order the converter wrote them. */
 export function visibleLines(chars: Chars, shown: ShownPage): LineInfo[] {
   const placed = placedChars(chars, shown);
   return linesDrawnApart(chars, placed, null)
     .filter((l) => !l.invisible && l.text.trim() !== "")
-    .map((l) => ({ l, first: l.chars.toSorted(asDrawn)[0] }))
+    .map((l) => ({ l, first: firstDrawn(l) }))
     .sort((a, b) => (a.first === undefined || b.first === undefined ? 0 : asDrawn(a.first, b.first)))
     .map(({ l }) => l);
 }

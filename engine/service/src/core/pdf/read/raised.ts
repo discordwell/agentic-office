@@ -34,16 +34,16 @@ function runsOf(group: readonly PlacedChar[]): PlacedChar[][] {
 }
 
 /** The nearest character the file draws before or after place `i`, past the line ends PDFium puts between. */
-function beside(at: ReadonlyMap<number, PlacedChar>, i: number, step: 1 | -1): PlacedChar | undefined {
+function beside(at: readonly (PlacedChar | undefined)[], i: number, step: 1 | -1): PlacedChar | undefined {
   for (let k = 1; k <= 3; k++) {
-    const p = at.get(i + k * step);
+    const p = at[i + k * step];
     if (p !== undefined) return p;
   }
   return undefined;
 }
 
 /** The larger character a run follows, or stands before, in the file's order: the one it is a script of. */
-function drawnBeside(at: ReadonlyMap<number, PlacedChar>, first: PlacedChar, last: PlacedChar): PlacedChar | undefined {
+function drawnBeside(at: readonly (PlacedChar | undefined)[], first: PlacedChar, last: PlacedChar): PlacedChar | undefined {
   const [before, after] = [beside(at, first.i, -1), beside(at, last.i, 1)];
   if (before !== undefined && before.from <= first.from && scriptOf(first, before)) return before;
   return after !== undefined && after.from >= last.from && scriptOf(last, after) ? after : undefined;
@@ -96,12 +96,17 @@ const clear = (line: readonly PlacedChar[], first: PlacedChar, last: PlacedChar)
  * its last stands before one, and no other character of that line stands over it.
  */
 export function withScripts(groups: readonly PlacedChar[][]): PlacedChar[][] {
-  const at = new Map(groups.flat().map((p) => [p.i, p] as const));
-  const home = new Map(groups.flatMap((g) => g.map((p) => [p, g] as const)));
-  const most = groups.flat().reduce((size, p) => Math.max(size, p.c.size), 0);
-  const moved = new Map<PlacedChar, PlacedChar[]>();
+  const at: (PlacedChar | undefined)[] = [];
+  let most = 0;
+  for (const g of groups)
+    for (const p of g) {
+      at[p.i] = p;
+      most = Math.max(most, p.c.size);
+    }
+  const home = (by: PlacedChar): readonly PlacedChar[] | undefined => groups.findLast((g) => g.includes(by));
+  const moved = new Map<PlacedChar, readonly PlacedChar[]>();
   const move = (run: readonly PlacedChar[], g: readonly PlacedChar[], by: PlacedChar | null | undefined): void => {
-    const [first, last, line] = [run[0], run.at(-1), by == null ? undefined : home.get(by)];
+    const [first, last, line] = [run[0], run.at(-1), by == null ? undefined : home(by)];
     if (first === undefined || last === undefined || line === undefined || line === g) return;
     if (clear(line, first, last)) for (const p of run) moved.set(p, line);
   };
