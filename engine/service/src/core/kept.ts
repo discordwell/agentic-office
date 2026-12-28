@@ -55,22 +55,23 @@ const LISTS = 3;
 
 /**
  * Cuts blocks into runs, each the very run it was in an earlier draft where it holds the same blocks. `begins`: whether a
- * run may begin with a block.
+ * run may begin with the block at a place.
  */
-export function cutter<B extends object>(begins: (b: B) => boolean): (blocks: readonly B[]) => readonly (readonly B[])[] {
+export function cutter<B extends object>(): (blocks: readonly B[], begins?: (at: number) => boolean) => readonly (readonly B[])[] {
   const starting = new WeakMap<B, readonly (readonly B[])[]>();
   const cut = new WeakMap<readonly B[], readonly (readonly B[])[]>();
-  return (blocks) => {
+  return (blocks, begins = () => true) => {
     const had = cut.get(blocks);
     if (had !== undefined) return had;
+    const ends = (at: number): boolean => at >= blocks.length || begins(at);
     const out: (readonly B[])[] = [];
     for (let i = 0; i < blocks.length; ) {
       const first = blocks[i] as B;
       const were = starting.get(first) ?? [];
-      let run = were.find((was) => was.every((b, k) => b === blocks[i + k]) && (i + was.length === blocks.length || begins(blocks[i + was.length] as B)));
+      let run = were.find((was) => was.every((b, k) => b === blocks[i + k]) && ends(i + was.length));
       if (run === undefined) {
         let j = i + 1;
-        while (j < blocks.length && !(begins(blocks[j] as B) && (j - i >= RUN || starting.has(blocks[j] as B)))) j++;
+        while (!ends(j) || (j < blocks.length && j - i < RUN && !starting.has(blocks[j] as B))) j++;
         run = blocks.slice(i, j);
         starting.set(first, [run, ...were.slice(0, LISTS - 1)]);
       }
@@ -81,7 +82,7 @@ export function cutter<B extends object>(begins: (b: B) => boolean): (blocks: re
     return out;
   };
 }
-const runsOf = cutter<object>(() => true);
+const runsOf = cutter<object>();
 
 type ByRun<T> = (blocks: readonly object[], beside: readonly (readonly unknown[])[], by: readonly unknown[], make: (from: number, to: number) => T) => readonly T[];
 
@@ -114,7 +115,7 @@ interface Whole {
 }
 const WHOLE = new WeakMap<object, Whole>();
 /** So many parts may be others before a map is put together whole again. */
-const OTHERS = 8;
+const OTHERS = 32;
 const GONE = Symbol();
 
 /** A map as an earlier one of the same parts but a few: `over` holds what those few change of it. */

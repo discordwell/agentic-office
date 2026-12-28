@@ -9,7 +9,8 @@ import type {
   FolderNote,
 } from "@agentic-office/contracts/folder";
 import { COMMENT_OPS, type AnchorId, type OpId } from "@agentic-office/types";
-import { STYLES_FILE } from "../docx/diff/index.ts";
+import { keptWith, partsOf } from "../../core/kept.ts";
+import { isBody, STYLES_FILE } from "../docx/diff/index.ts";
 import { anchorAt } from "./groups.ts";
 import type { Rendered } from "./render.ts";
 import type { DocFolder } from "./types.ts";
@@ -18,15 +19,26 @@ import type { DocFolder } from "./types.ts";
 export function renderedAs(d: DocFolder, r: Rendered): void {
   d.base = r.base;
   d.header = r.header;
-  for (const [a, b] of r.base.blocks) {
-    const owner = anchorAt(r.files, b.at);
-    if (owner === null) continue;
-    // A table this turn inserted is claimed by its first row's line, which the agent wrote.
-    d.heldBy.set(a, d.tables.get(a) ?? owner);
-    // A cell's own anchor is in no window, only in its row's grid; the claim check names it all the same.
-    if (b.block.kind === "row") for (const g of b.block.grid) d.heldBy.set(g.anchor, owner);
+  const beside = r.files.filter((f) => !isBody(f.path));
+  for (const part of partsOf(r.base.blocks)) {
+    const [first] = part.values();
+    const files = r.files.filter((f) => f.path === first?.at.file && isBody(f.path));
+    for (const [a, owner] of ownersBy(part, files.length > 0 ? files : beside, () => ownersIn(part, r.files))) d.heldBy.set(a, owner);
   }
+  // A table this turn inserted is claimed by its first row's line, which the agent wrote.
+  for (const [a, line] of d.tables) if (r.base.blocks.has(a)) d.heldBy.set(a, line);
 }
+
+const ownersBy = keptWith<readonly (readonly [AnchorId, AnchorId])[]>();
+/** Each block with the anchor its line starts with, and each cell with its row's. */
+const ownersIn = (blocks: FolderBase["blocks"], files: Rendered["files"]): (readonly [AnchorId, AnchorId])[] =>
+  [...blocks].flatMap(([a, b]) => {
+    const owner = anchorAt(files, b.at);
+    if (owner === null) return [];
+    // A cell's own anchor is in no window, only in its row's grid; the claim check names it all the same.
+    const cells = b.block.kind === "row" ? b.block.grid.map((g) => [g.anchor, owner] as const) : [];
+    return [[a, owner] as const, ...cells];
+  });
 
 /** Each block a receipt changed, with its text when the turn first changed it and now. */
 export function receipted(d: DocFolder, receipts: readonly Applied[]): void {

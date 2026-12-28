@@ -6,7 +6,7 @@
 // minted. A line a decision changed is compared in text alone, the agent's with the decision's text before it and the
 // rendering's with its text after (decided.ts). A new note's notes.md line is left out on both sides (restored.ts,
 // saved.ts), and its reference compared by its kind. Any other difference is the core's fault.
-import type { InlineToken } from "@agentic-office/contracts";
+import type { InlineToken, ProjectedBlock } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type {
   FolderBase,
@@ -26,13 +26,12 @@ import {
   withoutFaces,
 } from "../docx/diff/index.ts";
 import { readsAs, shownFields, TOKEN_SOURCE, tokensMatchText } from "@agentic-office/contracts/marks";
-import { keptWith } from "../../core/kept.ts";
+import { joined, keptWith } from "../../core/kept.ts";
 import { showsEmpty } from "../docx/diff/empty-line.ts";
 import { leaves } from "../docx/diff/leaves.ts";
-import { untyped as isLine } from "../docx/diff/line.ts";
 import { wordless } from "../docx/diff/mark-look.ts";
 import { END_LINE } from "../docx/parse/line.ts";
-import { blocksIn } from "../docx/diff/base.ts";
+import { baseView, blocksIn, isBody } from "../docx/diff/base.ts";
 import { censusOf, markerDefaults } from "../docx/render/census.ts";
 import { textOf, type DecidedText } from "./decided.ts";
 import { asTurned, keptMarks, linkDiffers, type StyleMarks } from "./kept-marks.ts";
@@ -91,6 +90,7 @@ const tokensIn = (l: FolderLine): readonly InlineToken[] =>
  * lacks: the save deleted it with the line that held its reference (core/ops/content.ts), so they are left out.
  */
 function notesGone(now: Lines, drawn: ReadonlySet<string>): string[] {
+  if ((now.get("notes.md") ?? []).length === 0) return [];
   const refs = new Set(
     [...now]
       .filter(([path]) => path !== "notes.md")
@@ -233,8 +233,8 @@ function differs(
 ): string | null {
   if (wrote.kind !== now.kind)
     return `a ${now.kind} line where the folder has a ${wrote.kind} line`;
-  // A line that reads as the very objects the agent's does, in a style that is as it was, is the agent's line.
-  if (wrote.kind !== "fixed" && style.now === style.was && isLine(wrote, now) && namesNoNote(wrote, notes)) return null;
+  // A line that reads as the agent's does, in a style that is as it was, is the agent's line.
+  if (wrote.kind !== "fixed" && style.now === style.was && sameLine(wrote, now) && namesNoNote(wrote, notes)) return null;
   if (wrote.kind === "fixed" && now.kind === "fixed") return fixedDiffers(wrote, now, was);
   if (wrote.kind === "row" && now.kind === "row")
     return readsAs(cellsOf(wrote, notes.wrote), cellsOf(now, notes.now))
@@ -276,10 +276,42 @@ function decidedDiffers(
     : "the text the decision left";
 }
 
-/** The rendering's editable lines in file order, parsed as the save parses the agent's. */
-function linesOf(base: FolderBase): Shown[] {
-  return base.files.flatMap((f) => (f.editable ? shown(readFolderFile(f, f.text).lines) : []));
+const linesBy = keptWith<ReadonlyMap<string, Shown>>();
+/** The lines of a folder's editable files by their anchors. */
+const linesOf = (base: FolderBase): ReadonlyMap<string, Shown> =>
+  joined([...baseView(base).own.values()].map(({ lines }) =>
+    linesBy(lines, [], () => new Map(shown(lines).flatMap((l) => (l.anchor === "new" ? [] : [[l.anchor, l] as const])))),
+  ));
+
+/**
+ * The files whose lines and blocks the save left the very ones they were, in the rendering as in the agent's folder, and
+ * that the compare is told nothing of: none of their lines can differ, nor stand out of place.
+ */
+function filesAlike(rendered: FolderBase, now: Lines, before: FolderBase | null, o: ReadBack): ReadonlySet<string> {
+  const alike = new Set<string>();
+  if (before === null) return alike;
+  const [had, has] = [baseView(before), baseView(rendered)];
+  if ([...had.own.keys()].join("\n") !== [...has.own.keys()].join("\n")) return alike;
+  for (const [path, { lines, blocks }] of has.own) {
+    const was = had.own.get(path);
+    const last = lines.at(-1);
+    const ends = last === undefined || last.kind === "attach" || (last.kind === "fixed" && last.raw === END_LINE);
+    if (isBody(path) && !ends && was?.lines === lines && was.blocks === blocks && now.get(path) === lines) alike.add(path);
+  }
+  const told = [...(o.unsaved ?? []), ...(o.numbers?.keys() ?? []), ...(o.lettered?.keys() ?? []), ...(o.typed?.labels.keys() ?? [])];
+  for (const at of told) alike.delete(at.slice(0, at.lastIndexOf(":")));
+  const others = [...now].flatMap(([path, lines]) => (alike.has(path) ? [] : shown(lines).map((l) => l.anchor)));
+  for (const a of [...(o.excused ?? []), ...(o.emptied ?? []), ...(o.decided?.keys() ?? []), ...(o.named?.keys() ?? []), ...others])
+    for (const v of [had, has]) alike.delete(v.entries.get(a as AnchorId)?.line.at.file ?? "");
+  // A note's mark reads otherwise where its note has another number.
+  const [wrote, drawn] = [notesOf(before), notesOf(rendered)];
+  if (wrote.size !== drawn.size || [...wrote].some(([mark, a]) => drawn.get(mark) !== a))
+    for (const path of alike) if (marksBy(has.own.get(path)?.lines ?? [], [], () => shown(now.get(path)).some((l) => leaves(tokensIn(l)).some((t) => t.t === "atom" && t.atom === "note_ref")))) alike.delete(path);
+  return alike;
 }
+const marksBy = keptWith<boolean>();
+
+const headsBy = keptWith<readonly ProjectedBlock[]>();
 
 export interface ReadBack {
   /** The lines of the blocks a person changed since the save applied, or that a decision added or took out: left out
@@ -322,6 +354,29 @@ export function readsAsFolder(
   before: FolderBase | null = null,
   o: ReadBack = {},
 ): readonly FolderProblem[] {
+  const alike = filesAlike(rendered, now, before, o);
+  if (alike.size > 0) {
+    const [taken, labels]: [FolderNote[], TypedLabels["now"]] = [[], new Map()];
+    const told = { ...o, taken, ...(o.typed === undefined ? {} : { typed: { ...o.typed, now: labels } }) };
+    if (readsAlike(rendered, now, minted, before, told, alike).length === 0) {
+      o.taken?.push(...taken);
+      for (const [at, label] of labels) o.typed?.now.set(at, label);
+      return [];
+    }
+  }
+  // A fault is told as every line stands.
+  return readsAlike(rendered, now, minted, before, o, new Set());
+}
+
+/** The same, passing over the files `alike`. */
+function readsAlike(
+  rendered: FolderBase,
+  now: Lines,
+  minted: readonly AnchorId[],
+  before: FolderBase | null,
+  o: ReadBack,
+  alike: ReadonlySet<string>,
+): readonly FolderProblem[] {
   const excused = o.excused ?? new Set<string>();
   const unsaved = o.unsaved ?? new Set<string>();
   // A new table's head line is computed: its counts and look are the core's, and the agent writes only its rows.
@@ -332,7 +387,8 @@ export function readsAsFolder(
     !(l.kind === "fixed" && l.raw.startsWith("⟦table") && isNew(l.anchor)) &&
     !(l.kind === "fixed" && l.raw === END_LINE);
   const emptied = o.emptied ?? new Set<string>();
-  const drawn = linesOf(rendered);
+  const each = rendered.files.flatMap((f) => (f.editable ? [{ path: f.path, lines: shown(readFolderFile(f, f.text).lines) }] : []));
+  const drawn = each.flatMap((f) => f.lines);
   // The empty paragraph the core puts beside a new table that touched a table (a tracked one deleted is not drawn),
   // which Word needs and no line writes: its anchor is no line's.
   const made = new Set<string>(minted);
@@ -350,14 +406,29 @@ export function readsAsFolder(
   // A header or footer the file held on no page, which a section draws now that a decision gave it its first page back.
   const drawnAgain = (l: Shown): boolean =>
     isNew(l.anchor) && !made.has(l.anchor) && /^(?:hdr|ftr)/u.test(rendered.blocks.get(l.anchor as AnchorId)?.block.scope ?? "");
-  const lines = drawn.filter((l, i) => kept(l) && !emptied.has(l.anchor) && !gap(l, i) && !drawnAgain(l));
+  /** The rendering's lines that are compared, and the place of each among all it keeps. */
+  const lines: Shown[] = [];
+  const places: number[] = [];
+  const all: Shown[] = [];
+  let first = 0;
+  for (const f of each) {
+    if (alike.has(f.path)) all.push(...f.lines);
+    else
+      f.lines.forEach((l, k) => {
+        if (!kept(l) || emptied.has(l.anchor) || gap(l, first + k) || drawnAgain(l)) return;
+        places.push(all.length);
+        lines.push(l);
+        all.push(l);
+      });
+    first += f.lines.length;
+  }
   const order = (before ?? rendered).files.filter((f) => f.editable).map((f) => f.path);
-  const lined = new Set(drawn.map((l) => l.anchor));
+  const lined = new Set(each.flatMap((f) => (alike.has(f.path) ? [] : f.lines.map((l) => l.anchor))));
   const left = new Set([...unsaved, ...notesGone(now, lined)]);
   // A header or footer of a first or even page that a decision leaves no section to draw keeps its words, on no line.
-  const heads = [...(before?.blocks.values() ?? [])].filter(({ block: b }) => /^(?:hdr|ftr)/u.test(b.scope));
-  const drawnHeads = new Set(heads.flatMap(({ block: b }) => (lined.has(b.anchor) ? [b.scope] : [])));
-  const undrawnHeads = new Set(heads.flatMap(({ block: b }) => (drawnHeads.has(b.scope) ? [] : [b.anchor as string])));
+  const heads = (before === null ? [] : blocksIn(before)).flatMap((part) => headsBy(part, [], () => part.filter((b) => /^(?:hdr|ftr)/u.test(b.scope))));
+  const drawnHeads = new Set(heads.flatMap((b) => (lined.has(b.anchor) ? [b.scope] : [])));
+  const undrawnHeads = new Set(heads.flatMap((b) => (drawnHeads.has(b.scope) ? [] : [b.anchor as string])));
   const undrawn = (l: Shown): boolean => undrawnHeads.has(l.anchor);
   // An empty line of the agent's between two tables' lines with no look of its own writes no block: it parts them.
   const parting = (l: Shown, prev: Shown | undefined, next: Shown | undefined): boolean =>
@@ -369,7 +440,7 @@ export function readsAsFolder(
     table(next) &&
     !showsEmpty(l, true);
   const typed = [...order, ...[...now.keys()].filter((p) => !order.includes(p))].flatMap((p) =>
-    rendered.files.some((f) => f.path === p && !f.editable)
+    alike.has(p) || rendered.files.some((f) => f.path === p && !f.editable)
       ? []
       : shown(now.get(p)).filter(
           (l, i, all) =>
@@ -379,9 +450,7 @@ export function readsAsFolder(
             !parting(l, all[i - 1], all[i + 1]),
         ),
   );
-  const wasBy = new Map(
-    (before === null ? [] : linesOf(before)).map((l) => [l.anchor, l] as const),
-  );
+  const wasBy = before === null ? new Map<string, Shown>() : linesOf(before);
   const { wrote, expected } = withObjects(
     inStoryOrder(typed, anchorsFor(typed, new Set(lines.map((l) => l.anchor)), [...minted]), lines),
     rendered.standsOn,
@@ -437,9 +506,9 @@ export function readsAsFolder(
     if (number !== null) problems.push(number);
     if (d !== null)
       problems.push(
-        readFault(at, d, a, r, { lines, at: i, was: wasBy, indents: rendered.listIndents }),
+        readFault(at, d, a, r, { lines: all, at: places[i] ?? 0, was: wasBy, indents: rendered.listIndents }),
       );
-    noteTaken(a, r, o.taken, { lines, at: i, was: wasBy });
+    noteTaken(a, r, o.taken, { lines: all, at: places[i] ?? 0, was: wasBy });
     noteHeaderGone(a, r, o.taken);
     labelShown(a, r, o.typed);
   }

@@ -228,7 +228,7 @@ export function outlined(line: BlockLine, level: number): BlockLine {
  * `read`, with their level and number, which the read-back reads as outlined() does and checks the number of.
  */
 export function readOutlines(seq: Seq, read: Outlined, out: Sink): void {
-  if (seq.group !== "body") return;
+  if (seq.group !== "body" || !seq.entries.some(isNew)) return;
   const taken = new Map<number, Numbered>();
   const own = new Set(seq.entries.flatMap((e) => clauseOf(e)?.clause.prefix ?? []));
   let k = 0;

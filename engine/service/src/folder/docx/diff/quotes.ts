@@ -6,16 +6,17 @@
 // value whose own characters must stay keeps its straight quotes. Never in an object such as a field (an atom), a
 // link's address, a run or a line in a monospace font, a paragraph whose style is named for code, or words of code in
 // a line of prose (codeSpans).
-import type { InlineToken } from "@agentic-office/contracts";
+import type { InlineToken, ProjectedBlock } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { FolderBase } from "@agentic-office/contracts/folder";
 import { faceIn, TOKENS, tokensMatchText } from "@agentic-office/contracts/marks";
 import { readAttach } from "../parse/attach.ts";
-import type { BaseView } from "./base.ts";
+import { keptWith } from "../../../core/kept.ts";
+import { blocksIn, type BaseView } from "./base.ts";
 import { tagOf } from "./block.ts";
 import { likeOf } from "./like.ts";
 import type { BlockLine, RowLine } from "./line.ts";
-import type { Entry, Seq, Sink } from "./seq.ts";
+import { isOwn, type Entry, type Seq, type Sink } from "./seq.ts";
 import { align, sameText, unitsOf } from "./units.ts";
 
 /** The kinds a save types curly: double quotes, and single quotes with apostrophes. */
@@ -67,13 +68,27 @@ function count(text: string, chars: string): number {
  * curly ones: a text with none of a kind takes Word's default, curly. `onlyAsked`: it stays as typed there.
  */
 export function quoteKinds(base: FolderBase, onlyAsked = false): QuoteKinds {
-  const text = [...base.blocks.values()]
-    .flatMap(({ block }) => ("text" in block && !CODE_STYLE.test(block.style) ? [block.text] : []))
+  const parts = blocksIn(base).map((blocks) => quotesBy(blocks, [], () => quotesIn([blocks])));
+  // A text with half a token in it takes what stands up to the other half, wherever that is.
+  const n = parts.some((p) => p.halved) ? quotesIn(blocksIn(base)) : parts.reduce((a, b) => ({ ...a, ...Object.fromEntries(QUOTES.map((q) => [q, a[q] + b[q]])) }), quotesIn([]));
+  const unseen = new Set([...(n['"'] + n["“"] + n["”"] === 0 ? ['"'] : []), ...(n["'"] + n["‘"] + n["’"] === 0 ? ["'"] : [])]);
+  const curly = (q: '"' | "'", pair: number): boolean => (onlyAsked && unseen.has(q) ? false : n[q] <= pair);
+  return { double: curly('"', n["“"] + n["”"]), single: curly("'", n["‘"] + n["’"]), unseen };
+}
+
+const QUOTES = ['"', "“", "”", "'", "‘", "’"] as const;
+type Quotes = Readonly<Record<(typeof QUOTES)[number], number>> & { readonly halved: boolean };
+const quotesBy = keptWith<Quotes>();
+
+/** How many of each quote the texts of the blocks hold, fields and code aside. */
+function quotesIn(parts: readonly (readonly ProjectedBlock[])[]): Quotes {
+  const text = parts
+    .flat()
+    .flatMap((b) => ("text" in b && !CODE_STYLE.test(b.style) ? [b.text] : []))
     .join("\n")
     .replace(TOKENS, "");
-  const unseen = new Set(['"', "'"].filter((q) => count(text, q === '"' ? '"“”' : "'‘’") === 0));
-  const curly = (q: string, pair: string): boolean => (onlyAsked && unseen.has(q) ? false : count(text, q) <= count(text, pair));
-  return { double: curly('"', "“”"), single: curly("'", "‘’"), unseen };
+  const of = (q: (typeof QUOTES)[number]): number => count(text, q);
+  return { '"': of('"'), "“": of("“"), "”": of("”"), "'": of("'"), "‘": of("‘"), "’": of("’"), halved: /[⟦⟧]/u.test(text) };
 }
 
 /** Typed quotes in tokens, unit by unit as units.ts counts them; `fresh` says which units are new words. */
@@ -213,7 +228,7 @@ const noteOf = (said: Said) => (said.unseen ? "quotes_word" : "quotes_typed");
  */
 export function typeQuotes(view: BaseView, seq: Seq, kinds: QuoteKinds, out: Sink): void {
   seq.entries.forEach((e, k) => {
-    if (e.refused) return;
+    if (e.refused || isOwn(e)) return;
     const line = e.line;
     const said = { unseen: false };
     let typed: Entry["line"] | null = null;

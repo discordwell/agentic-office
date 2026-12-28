@@ -18,6 +18,7 @@ import {
   type Named,
   type StyleSheet,
   type ViewBlock,
+  type ViewSource,
   type WDoc,
   type WPara,
   type WTable,
@@ -85,14 +86,39 @@ export interface Reading {
   readonly author: string | undefined;
 }
 
-const stretchesOf = cutter<ViewBlock>((b) => b.path.length === 1 || (b.kind === "row" && b.path.length === 2));
+const stretchesOf = cutter<ProjectedBlock>();
+const topmost = (b: ViewBlock | undefined): boolean => b?.path.length === 1 || (b?.kind === "row" && b.path.length === 2);
+
+/** The blocks of a stretch, what each shows, and the elements that is of: the same elements read the same. */
+interface Run {
+  readonly blocks: readonly ProjectedBlock[];
+  readonly sources: readonly ViewSource[];
+  readonly elements: readonly object[];
+}
+
+function elementOf(s: ViewSource): object {
+  switch (s.k) {
+    case "p":
+    case "sect":
+      return s.para;
+    case "tbl":
+      return s.table;
+    case "row":
+      return s.row;
+    case "sdt":
+      return s.sdt;
+    case "object":
+      return s.piece;
+  }
+}
 
 /** Each stretch of a story with its place in it. */
-function* overStretches(o: Reading): Generator<{ readonly run: readonly ViewBlock[]; readonly blocks: readonly ProjectedBlock[] }> {
+function* overStretches(o: Reading): Generator<Run> {
   let from = 0;
-  for (const run of stretchesOf(o.shown)) {
-    yield { run, blocks: o.blocks.slice(from, from + run.length) };
-    from += run.length;
+  for (const blocks of stretchesOf(o.blocks, (at) => topmost(o.shown[at]))) {
+    const sources = o.shown.slice(from, from + blocks.length).map((v) => v.source);
+    yield { blocks, sources, elements: sources.map(elementOf) };
+    from += blocks.length;
   }
 }
 
@@ -102,12 +128,12 @@ const namesBy = keptWith<readonly NamedStyle[]>();
 
 /** The styles whose names a story shows, stretch by stretch, each once in a stretch in the order it has them. */
 export const stylesShown = (o: Reading): NamedStyle[] =>
-  [...overStretches(o)].flatMap(({ run, blocks }) =>
-    namesBy(run, [o.wdoc.sheet, o.withFaces, ...blocks], () => {
+  [...overStretches(o)].flatMap(({ blocks, sources, elements }) =>
+    namesBy(blocks, [o.wdoc.sheet, o.withFaces, ...elements], () => {
       const { sheet } = o.wdoc;
       const out = new Map<string, NamedStyle>();
       blocks.forEach((b, i) => {
-        const source = run[i]?.source;
+        const source = sources[i];
         if (!("text" in b) || source?.k !== "p") return;
         const id = source.para.styleId ?? sheet.defaultParagraph;
         const name = b.inCell === null ? b.style : o.withFaces ? paragraphStyleName(sheet, source.para.styleId) : null;
@@ -117,23 +143,21 @@ export const stylesShown = (o: Reading): NamedStyle[] =>
     }),
   );
 
-const tablesBy = keptWith<readonly WTable[]>();
 /** The tables whose rows stand in the stretch. */
-const tablesIn = (run: readonly ViewBlock[]): readonly WTable[] =>
-  tablesBy(run, [], () => [...new Set(run.flatMap(({ source }) => (source.k === "row" ? [source.table] : [])))]);
+const tablesIn = (sources: readonly ViewSource[]): ReadonlySet<WTable> => new Set(sources.flatMap((s) => (s.k === "row" ? [s.table] : [])));
 const spaceBy = keptWith<SharedSpace>();
 const spaceOf = (t: WTable): SharedSpace => spaceBy(t, [], () => sharedSpace(t));
 
 const stretchBy = keptWith<Stretch>();
 /** The story's stretches. `looks`: the look of each paragraph style, by its name; `kept`: null where two styles have one name. */
 export const readStretches = (o: Reading, looks: ReadonlyMap<string, StyleLook>, kept: object | null): Stretch[] =>
-  [...overStretches(o)].map(({ run, blocks }) => {
-    const spaces = tablesIn(run).map((t) => JSON.stringify(spaceOf(t)));
-    const by = [o.scope, o.withFaces, o.metric, o.wdoc.sheet, o.wdoc.numbering, o.notes, o.scripts.join(), o.author, kept, ...spaces, ...blocks];
-    return stretchBy(run, by, () => readStretch(o, looks, run, blocks));
+  [...overStretches(o)].map((run) => {
+    const spaces = [...tablesIn(run.sources)].map((t) => JSON.stringify(spaceOf(t)));
+    const by = [o.scope, o.withFaces, o.metric, o.wdoc.sheet, o.wdoc.numbering, o.notes, o.scripts.join(), markAuthors(run, o.named).map((a) => a === o.author).join(), kept, ...spaces, ...run.elements];
+    return stretchBy(run.blocks, by, () => readStretch(o, looks, run));
   });
 
-function readStretch(o: Reading, looks: ReadonlyMap<string, StyleLook>, run: readonly ViewBlock[], blocks: readonly ProjectedBlock[]): Stretch {
+function readStretch(o: Reading, looks: ReadonlyMap<string, StyleLook>, { blocks, sources }: Run): Stretch {
   const { named, withFaces, wdoc } = o;
   const { sheet } = wdoc;
   const out = {
@@ -156,10 +180,10 @@ function readStretch(o: Reading, looks: ReadonlyMap<string, StyleLook>, run: rea
     captions: [] as (readonly [AnchorId, boolean | null])[],
   };
   const shared = new Map<WPara, SharedSpace>();
-  for (const { source } of run) if (source.k === "row") for (const p of cellParas(source.row)) shared.set(p, spaceOf(source.table));
+  for (const source of sources) if (source.k === "row") for (const p of cellParas(source.row)) shared.set(p, spaceOf(source.table));
   const used = new Set<string>();
   const shown = blocks.map((b, i): ProjectedBlock => {
-    const source = run[i]?.source;
+    const source = sources[i];
     if ("style" in b) used.add(b.style.toLowerCase());
     if (b.kind === "table" && source?.k === "tbl" && named !== undefined) {
       const own = readBorders(named, child(named, child(named, source.table.at, "w:tblPr"), "w:tblBorders"));
@@ -180,7 +204,7 @@ function readStretch(o: Reading, looks: ReadonlyMap<string, StyleLook>, run: rea
         });
     }
     if (source?.k === "object") {
-      const on = blocks[run.findLastIndex((v, k) => k < i && v.source.k === "p" && v.source.para === source.para)];
+      const on = blocks[sources.findLastIndex((s, k) => k < i && s.k === "p" && s.para === source.para)];
       if (on !== undefined) out.standsOn.set(b.anchor, on.anchor);
     }
     if (!("text" in b) || source?.k !== "p") return b;
@@ -201,7 +225,7 @@ function readStretch(o: Reading, looks: ReadonlyMap<string, StyleLook>, run: rea
       if ((para.numPr?.numId ?? null) === null) out.styleListed.set(b.anchor, true);
     }
     out.styleMarks.set(b.anchor, styleMarksOf(sheet, para));
-    const face = withFaces ? faced(b, para, wdoc, markPending(named, para, o.author), o.scripts) : null;
+    const face = withFaces ? faced(b, para, wdoc, markPending(o, para), o.scripts) : null;
     if (face === null) return own;
     out.faces.set(b.anchor, face.style);
     out.markFaces.set(b.anchor, face.mark);
@@ -212,12 +236,20 @@ function readStretch(o: Reading, looks: ReadonlyMap<string, StyleLook>, run: rea
   return { ...out, scope: o.scope, blocks: shown, used: [...used], forms: holdsFields(blocks) };
 }
 
-/** Whether a change of the face of paragraph `p`'s mark by another than `author` is pending. */
-function markPending(n: Named | undefined, p: WPara, author: string | undefined): boolean {
-  if (n === undefined) return false;
+/** Who a pending change of the face of paragraph `p`'s mark is by; null for none. */
+function markChangedBy(n: Named, p: WPara): { readonly author: string | undefined } | null {
   const change = child(n, child(n, child(n, p.at, "w:pPr"), "w:rPr"), "w:rPrChange");
-  return change >= 0 && attr(n, change, "w", "author") !== author;
+  return change < 0 ? null : { author: attr(n, change, "w", "author") };
 }
+/** Whether such a change by another than the one who reads is pending. */
+const markPending = ({ named, author }: Reading, p: WPara): boolean => {
+  const by = named === undefined ? null : markChangedBy(named, p);
+  return by !== null && by.author !== author;
+};
+const marksBy = keptWith<readonly (string | undefined)[]>();
+/** The authors of the stretch's changes of its marks' faces: whoever reads it, it is the same but for whose those are. */
+const markAuthors = ({ blocks, sources, elements }: Run, n: Named | undefined): readonly (string | undefined)[] =>
+  marksBy(blocks, elements, () => sources.flatMap((s) => (n === undefined || s.k !== "p" ? [] : (markChangedBy(n, s.para)?.author ?? []))));
 
 /** Whether paragraph `p` holds an end of a bookmark but the place of the last edit, which Word marks itself. */
 function holdsBookmark(n: Named, p: number): boolean {

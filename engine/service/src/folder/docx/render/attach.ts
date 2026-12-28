@@ -13,8 +13,8 @@ import type {
 } from "@agentic-office/contracts";
 import type { FolderBase } from "@agentic-office/contracts/folder";
 import { everyPendingLine, NOT_SHOWN, pendingLine, struckSaid, type AuthorChanges } from "@agentic-office/contracts/view";
-import type { CommentKey, RevisionKey } from "@agentic-office/types";
-import { keptWith } from "../../../core/kept.ts";
+import type { AnchorId, CommentKey, RevisionKey } from "@agentic-office/types";
+import { keptWith, partsOf } from "../../../core/kept.ts";
 import type { Stretch } from "./stretch.ts";
 
 const ATTACH = "  ";
@@ -206,7 +206,7 @@ const fixedUnder = (b: TableBlock | SectionMark | OpaqueBlock): readonly Under[]
 /** A row's: rows left out before it, its own and its cells' changes, its paragraphs', rows left out after it. */
 function rowUnder(
   row: RowBlock,
-  byAnchor: ReadonlyMap<string, ProjectedBlock>,
+  byAnchor: Pick<ReadonlyMap<AnchorId, ProjectedBlock>, "get">,
   listed: ReadonlySet<RevisionKey>,
 ): Under[] {
   const own = new Set(gridChanges(row).map((p) => p.key));
@@ -232,7 +232,7 @@ export function textAttach(b: TextBlock, listed: ReadonlySet<RevisionKey>): stri
 /** The ↳ lines of a row: rows left out before it, its own and its cells' changes, its paragraphs' lines, rows left out after it. */
 export function rowAttach(
   row: RowBlock,
-  byAnchor: ReadonlyMap<string, ProjectedBlock>,
+  byAnchor: Pick<ReadonlyMap<AnchorId, ProjectedBlock>, "get">,
   listed: ReadonlySet<RevisionKey>,
 ): string[] {
   return rowUnder(row, byAnchor, listed).map(attachLine);
@@ -248,6 +248,7 @@ export const endAttach = (end: readonly PendingChange[], many: readonly AuthorCh
   ...many.map((a) => ATTACH + everyPendingLine(a)),
 ];
 
+const listedBy = keptWith<readonly RevisionKey[]>();
 const listings = new WeakMap<FolderBase, (b: ProjectedBlock) => PendingChange[]>();
 
 /**
@@ -258,9 +259,8 @@ const listings = new WeakMap<FolderBase, (b: ProjectedBlock) => PendingChange[]>
 export function listedUnder(base: FolderBase): (b: ProjectedBlock) => PendingChange[] {
   const hit = listings.get(base);
   if (hit !== undefined) return hit;
-  const blocks = [...base.blocks.values()].map((b) => b.block);
-  const byAnchor = new Map(blocks.map((b) => [b.anchor as string, b] as const));
-  const listed = rowKeys(blocks);
+  const byAnchor = { get: (a: AnchorId) => base.blocks.get(a)?.block };
+  const listed = new Set(partsOf(base.blocks).flatMap((part) => listedBy(part, [], () => [...rowKeys([...part.values()].map((b) => b.block))])));
   const of = (b: ProjectedBlock): PendingChange[] =>
     ("text" in b
       ? textUnder(b, listed)

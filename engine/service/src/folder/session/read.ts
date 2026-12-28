@@ -23,6 +23,7 @@ import {
   type Untouched,
 } from "../docx/diff/index.ts";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../docx/parse/file.ts";
+import { baseView, readOfFile } from "../docx/diff/base.ts";
 import { pastContents } from "../docx/diff/contents-lines.ts";
 import { pastObjects } from "../docx/diff/object-lines.ts";
 import { captionLabels, typedCaptions } from "../docx/diff/typed-captions.ts";
@@ -74,10 +75,14 @@ export async function readFolders(st: SessionState): Promise<ReadDoc[]> {
 
 /** A file's text with its lost line breaks put back, or as it is where none was; each put back noted. */
 function broken(f: FolderFile, text: string, noted: FolderNote[]): string {
+  if (text === f.text) return text;
   const r = linesApart(normalizedText(f.text), normalizedText(text));
   for (const line of r.at) noted.push({ note: "line_apart", at: { file: f.path, line } });
   return r.at.length === 0 ? text : r.text;
 }
+
+/** A file's lines with those of a table of contents and those beside an object where a save reads them. */
+const placedBy = readOfFile<{ readonly list: ReturnType<typeof pastContents>; readonly read: ReturnType<typeof pastObjects> }>();
 
 async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promise<ReadDoc> {
   const stored = new Map((await st.store.read(d.file)).map((f) => [f.path, f] as const));
@@ -87,6 +92,8 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
   const noted: FolderNote[] = [];
   const restore: FolderFile[] = [];
   const labels = captionLabels(d.base.files);
+  const view = baseView(d.base);
+  const lists = JSON.stringify((d.base.spans ?? []).flatMap((s) => (s.rebuilt === true ? [s.anchors] : [])));
   for (const f of d.base.files) {
     const now = stored.get(f.path);
     const wrote = now?.text ?? f.text;
@@ -111,8 +118,10 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
       lines.set(f.path, paged);
       continue;
     }
-    const list = pastContents(d.base.spans, () => readFolderFile(f, f.text).lines, paged, r.problems);
-    const read = pastObjects(d.base, list.lines);
+    const { list, read } = placedBy(view, f.path, paged, [lists, r.problems], () => {
+      const list = pastContents(d.base.spans, () => readFolderFile(f, f.text).lines, paged, r.problems);
+      return { list, read: pastObjects(d.base, list.lines) };
+    });
     lines.set(f.path, read.lines);
     for (const at of list.typed) noted.push({ note: "contents_typed", at });
     for (const at of read.past) noted.push({ note: "past_object", at });
@@ -141,7 +150,7 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
     d.keptNow,
   );
   const still = untouched(d.base, agent);
-  const asked = askedOnly(d.base, still, diff.newNotes.dropped.size > 0);
+  const asked = askedOnly(d.base, agent, still, diff.newNotes.dropped.size > 0);
   return {
     doc: d,
     agent,

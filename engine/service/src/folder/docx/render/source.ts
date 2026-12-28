@@ -29,6 +29,7 @@ import {
   viewOf,
   type ContentsShown,
   type Protection,
+  type ViewBlock,
 } from "../../../core/index.ts";
 import { bookmarkNames, formFacts, slotsInUse, type FormFacts } from "../../../core/constructs/index.ts";
 import type { AuthorChanges } from "@agentic-office/contracts/view";
@@ -150,6 +151,8 @@ export function storiesOf(state: DocState, view: ViewContext): Projection[] {
   );
 }
 
+/** A story's blocks as the core views them but its tables' cells, which the projection lists in their rows. */
+const shownBy = keptWith<readonly ViewBlock[]>();
 /** Every stretch's map as one; undefined where it holds nothing. */
 function someOf<V>(maps: readonly ReadonlyMap<AnchorId, V>[]): ReadonlyMap<AnchorId, V> | undefined {
   const all = joined(maps);
@@ -191,8 +194,8 @@ export function folderSource(
   let asItIs: FolderSource["asItIs"];
   for (const p of stories) {
     const scope = p.blocks[0]?.scope;
-    const shown =
-      view.stories.find((s) => s.scope === scope)?.blocks.filter((b) => b.kind !== "cell") ?? [];
+    const seen = view.stories.find((s) => s.scope === scope)?.blocks ?? [];
+    const shown = shownBy(seen, [], () => seen.filter((b) => b.kind !== "cell"));
     if (shown.length !== p.blocks.length || !p.footer.complete)
       throw new Error(`the ${scope ?? "empty"} projection is not its story whole`);
     const story = wdoc.stories.find((s) => s.scope === scope);

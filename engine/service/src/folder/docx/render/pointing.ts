@@ -178,16 +178,28 @@ const startsPage = (facts: string): boolean => !/^(?:continuous|next column)/u.t
 /** Words or an object other than a break: what a page or a section shows. */
 const filled = (text: string): boolean => text.replaceAll("⟦column break⟧", "").trim() !== "";
 
-interface Unbroken {
-  readonly size: number;
-  readonly shows: boolean | null;
+/** What of a run of blocks shows on a page: words or an object, a break before a page, or the end of a section. */
+type Shows =
+  | { readonly k: "words" }
+  | { readonly k: "page"; readonly by: AnchorId }
+  | { readonly k: "section"; readonly by: AnchorId; readonly facts: string };
+const showsBy = keptByRun<readonly Shows[]>();
+/** What each block of a run shows in turn, words after words once. */
+function showsIn(run: readonly ProjectedBlock[]): Shows[] {
+  const out: Shows[] = [];
+  const words = (): void => {
+    if (out.at(-1)?.k !== "words") out.push({ k: "words" });
+  };
+  for (const b of run)
+    if (b.kind === "section_mark") out.push({ k: "section", by: b.anchor, facts: b.facts });
+    else if (!("text" in b)) words();
+    else
+      b.text.split(PAGE_BREAK).forEach((part, j) => {
+        if (j > 0) out.push({ k: "page", by: b.anchor });
+        if (filled(part)) words();
+      });
+  return out;
 }
-const unbroken = keptByRun<Unbroken>();
-/** Whether a run of blocks shows words or an object; null where a page or a section breaks in it. */
-const unbrokenIn = (run: readonly ProjectedBlock[]): Unbroken => ({
-  size: run.length,
-  shows: run.some((b) => b.kind === "section_mark" || ("text" in b && b.text.includes(PAGE_BREAK))) ? null : run.some((b) => !("text" in b) || filled(b.text)),
-});
 
 /** The type of the body's last section, which its own section properties give, in a section mark's words. */
 function lastSection(n: Named): string {
@@ -204,14 +216,8 @@ function lastSection(n: Named): string {
  * before the next page starts is one too.
  */
 function blanks(blocks: readonly ProjectedBlock[], last: string): Pointing[] {
-  let next = 0;
-  // Each run where no page or section breaks, and the blocks of each other.
-  const runs = unbroken(blocks, [], [], (at, to) => unbrokenIn(blocks.slice(at, to))).map(({ size, shows }) => {
-    const from = next;
-    next += size;
-    return { shows, broken: shows === null ? blocks.slice(from, next) : [] };
-  });
-  const marks = runs.flatMap(({ broken }) => broken.flatMap((b) => (b.kind === "section_mark" ? [b] : [])));
+  const shown = showsBy(blocks, [], [], (from, to) => showsIn(blocks.slice(from, to))).flat();
+  const marks = shown.flatMap((s) => (s.k === "section" ? [s] : []));
   const typeOf = (k: number): string => marks[k]?.facts ?? last;
   const out: Pointing[] = [];
   const one = (anchor: AnchorId, what: PointingKind): void => {
@@ -221,28 +227,20 @@ function blanks(blocks: readonly ProjectedBlock[], last: string): Pointing[] {
   let section = false;
   let page = false;
   let pageBy: AnchorId | null = null;
-  const read = (b: ProjectedBlock): void => {
-    if (b.kind === "section_mark") {
+  for (const s of shown)
+    if (s.k === "section") {
       const next = startsPage(typeOf(k + 1));
-      if (!section && (k === 0 || startsPage(typeOf(k))) && next) one(b.anchor, "section");
+      if (!section && (k === 0 || startsPage(typeOf(k))) && next) one(s.by, "section");
       else if (next && pageBy !== null && !page) one(pageBy, "page");
       k += 1;
       section = false;
       if (next) [pageBy, page] = [null, false];
-    } else if ("text" in b)
-      b.text.split(PAGE_BREAK).forEach((part, j) => {
-        if (j > 0 && pageBy !== null && !page) one(pageBy, "page");
-        if (j > 0) [pageBy, page] = [b.anchor, false];
-        if (filled(part)) [page, section] = [true, true];
-      });
-    else [page, section] = [true, true];
-  };
-  for (const { shows, broken } of runs) {
-    broken.forEach(read);
-    if (shows === true) [page, section] = [true, true];
-  }
+    } else if (s.k === "page") {
+      if (pageBy !== null && !page) one(pageBy, "page");
+      [pageBy, page] = [s.by, false];
+    } else [page, section] = [true, true];
   const end = marks.at(-1);
-  if (!section && end !== undefined && startsPage(typeOf(k))) one(end.anchor, "section");
+  if (!section && end !== undefined && startsPage(typeOf(k))) one(end.by, "section");
   else if (pageBy !== null && !page) one(pageBy, "page");
   return out;
 }

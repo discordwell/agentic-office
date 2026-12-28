@@ -9,7 +9,7 @@ import { refShown, wordPlaces } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp, MarkSpan, NewBlock, SetRef } from "@agentic-office/types";
 import { occurrences } from "../../../core/projection/span.ts";
 import { keptWith } from "../../../core/kept.ts";
-import { isBody, type BaseView } from "./base.ts";
+import { asItWas, isBody, type BaseView } from "./base.ts";
 import { captionFacts, captionOf, captionWords, NO_CAPTIONS, type CaptionFacts } from "./caption-refs.ts";
 import { lineText, sameLine } from "./line.ts";
 import { meantIn, plainFacts, type PlainFacts } from "./plain-refs.ts";
@@ -34,7 +34,7 @@ export interface RefFacts {
 
 export function refFacts(view: BaseView, now: ReadonlyMap<string, readonly FolderLine[]>): RefFacts {
   const retyped = new Set<string>();
-  for (const line of [...now.values()].flat()) {
+  for (const line of [...now].flatMap(([path, lines]) => (asItWas(view, path, lines) ? [] : lines))) {
     const was = line.kind === "attach" || line.anchor === "new" ? undefined : view.entries.get(line.anchor);
     if (was === undefined || line.kind === "attach" || sameLine(was.line, line)) continue;
     const [had, has] = [refsIn(lineText(was.line)), refsIn(lineText(line))];

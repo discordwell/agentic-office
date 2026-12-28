@@ -10,7 +10,8 @@ import { viewOf } from "../projection/view.ts";
 import { paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { Named, WDoc, WPara } from "../wml/index.ts";
 import { tocFields, type TocField } from "./fields.ts";
-import { candidates, titles } from "./headings.ts";
+import { keptWith } from "../kept.ts";
+import { candidates, titles, type Candidate, type Levelled } from "./headings.ts";
 import { contentsHeld, contentsIn, heldFor, LISTED_UNDER, levelsHeld, NOTHING_HELD, numberShown } from "./held.ts";
 import { keptPages } from "./kept-pages.ts";
 import { parted, unnumbered as withoutNumber, words } from "./parted.ts";
@@ -39,6 +40,25 @@ export interface Wanted {
 const inRange = (range: readonly [number, number] | null, level: number | null): boolean =>
   range !== null && level !== null && level >= range[0] && level <= range[1];
 
+/** A paragraph a table lists, and its level there. */
+interface AtLevel {
+  readonly c: Candidate;
+  readonly level: number;
+}
+const listedBy = keptWith<readonly AtLevel[]>();
+/** Those of the paragraphs that a table holding `held` lists. */
+function listedAt(runs: readonly Levelled[], held: ContentsHeld): AtLevel[] {
+  const [level, by] = [levelsHeld(held), JSON.stringify([held.keeps, held.leaves, held.takes])];
+  return runs.flatMap(({ all, levels }) =>
+    listedBy(all, [levels, by], () =>
+      all.flatMap((c, k) => {
+        const own = level(c, levels[k] ?? null);
+        return own === null ? [] : [{ c, level: own }];
+      }),
+    ),
+  );
+}
+
 /**
  * The entries `f` should show, from the body's blocks. `pages`: each block's page as its number reads (pages.ts),
  * which a layout gave where `laid`. The counts say which entries no layout checks: always those held in a control
@@ -56,11 +76,7 @@ export function wantedEntries(
   const old = f.entries.map((e) => ({ text: words(e.words), page: e.page }));
   // A caption's number stands in its words, and is another where one was put in before it.
   const same = f.switches.captions === null ? words : withoutNumber;
-  const { all, levels } = candidates(f, sheet, blocks);
-  const levelled = levelsHeld(held);
-  const listed = all.flatMap((c, k) => {
-    const level = levelled(c, levels[k] ?? null);
-    if (level === null) return [];
+  const listed = listedAt(candidates(f, sheet, blocks).runs, held).flatMap(({ c, level }) => {
     const text = c.words;
     const label = numberShown(held, c);
     const key = words(`${label} ${text}`);

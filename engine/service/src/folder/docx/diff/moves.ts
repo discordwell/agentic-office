@@ -188,8 +188,20 @@ export function moveCrossed(view: BaseView, seq: Seq, given: readonly Entry[], o
   });
 }
 
+/** Whether every line of a block stands in the document's order, none of them a cell's paragraph. */
+function inOrder(seq: Seq): boolean {
+  let last = -1;
+  return seq.entries.every((e) => {
+    if (e.base === null || e.refused) return true;
+    const before = last;
+    last = e.base.order;
+    return last > before && !ofCell(e.base);
+  });
+}
+
 /** The spine check: blocks off the longest run in order moved, rebuilt as a delete and an insert, or refused. */
 export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
+  if (inOrder(seq)) return;
   const aside = rowsAside(view, seq);
   const pairs = seq.entries
     .flatMap((e, k): [number, number][] =>

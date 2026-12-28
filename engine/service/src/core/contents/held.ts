@@ -12,7 +12,7 @@ import { paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import type { Story, WPara } from "../wml/index.ts";
 import { tocFields, type TocField } from "./fields.ts";
-import { candidates, tailOf, type Candidate, type Collected } from "./headings.ts";
+import { candidates, tailOf, type Candidate, type Levelled } from "./headings.ts";
 import { leadBefore, startOf, words } from "./parted.ts";
 
 type Numbers = ContentsHeld["takes"][number]["numbers"];
@@ -61,7 +61,7 @@ interface Match {
  * Each entry's paragraph: one whose number it writes as the heading has it before one whose number it writes in a form
  * of its own; of those one its switches name before any other, after the entry before's before any.
  */
-function matches(f: TocField, { all, levels }: Collected): (Match | null)[] {
+function matches(f: TocField, { all, levels }: Levelled): (Match | null)[] {
   // Those whose last word the entry's last word ends in, and no other can be its paragraph.
   const endsOf = (e: TocField["entries"][number]): string[] => [...tailOf(words(e.words))].map((_, k, chars) => chars.slice(k).join(""));
   const asked = new Set(f.entries.flatMap(endsOf));
@@ -137,7 +137,7 @@ export const LISTED_UNDER =
   "the lines under its field go on listing its headings, so type over those: an update, in Word too, would list them twice";
 
 /** Whether lines under the field show headings its switches name that its own entries do not. */
-function listedUnder(f: TocField, { all, levels }: Collected): boolean {
+function listedUnder(f: TocField, { all, levels }: Levelled): boolean {
   if (f.under.length === 0) return false;
   const own = new Set(f.entries.map((e) => words(e.words)));
   const named = all.filter((_, k) => levels[k] !== null);

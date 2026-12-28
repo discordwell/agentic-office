@@ -46,7 +46,7 @@ export function decidedOf(
   // The text the batches so far leave on a line, and the lines whose look alone a decision so far takes back.
   const now = new Map<string, string>();
   const looks = new Set<string>();
-  const under = listing(base);
+  const under = receipts.some((r) => r.decisions.length > 0) ? listing(base) : new Map<never, never>();
   for (const r of receipts) {
     const review = r.asked.some((a) => a.kind === "review_revisions");
     for (const d of r.decisions) {

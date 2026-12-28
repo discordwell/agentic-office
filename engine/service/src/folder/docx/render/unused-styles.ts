@@ -10,6 +10,7 @@ import {
   type LanguageSlot,
   type StyleSheet,
 } from "../../../core/index.ts";
+import { keptWith } from "../../../core/kept.ts";
 import { lookOf, styleLook, type StyleLook } from "./style-look.ts";
 
 /** At most this many are named; the rest are counted. */
@@ -59,7 +60,10 @@ export function unusedStyles(sheet: StyleSheet, used: ReadonlySet<string>): stri
 }
 
 /** Each paragraph style's space before and after, used or not, by its name: what a gap is written beside. */
-export function styleGaps(sheet: StyleSheet): ReadonlyMap<string, StyleGap> {
+export const styleGaps = (sheet: StyleSheet): ReadonlyMap<string, StyleGap> => gapsBy(sheet, [], () => gapsIn(sheet));
+const gapsBy = keptWith<ReadonlyMap<string, StyleGap>>();
+
+function gapsIn(sheet: StyleSheet): ReadonlyMap<string, StyleGap> {
   const out = new Map<string, StyleGap>();
   for (const [id, s] of sheet.byId) {
     if (s.type !== "paragraph") continue;

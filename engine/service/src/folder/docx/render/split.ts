@@ -28,8 +28,11 @@ function charsOf(u: Unit): number {
   return chars;
 }
 const fits = (units: readonly Unit[], cap: Cap): boolean => {
-  const sum = (of: (u: Unit) => number): number => units.reduce((n, u) => n + of(u), 0);
-  return sum((u) => u.lines.length) <= cap.lines && (cap.chars === Number.POSITIVE_INFINITY || sum(charsOf) <= cap.chars);
+  const within = (most: number, of: (u: Unit) => number): boolean => {
+    let n = 0;
+    return units.every((u) => (n += of(u)) <= most);
+  };
+  return within(cap.lines, (u) => u.lines.length) && (cap.chars === Number.POSITIVE_INFINITY || within(cap.chars, charsOf));
 };
 
 /** Units cut before each heading of `level`: what comes before the first is the first part. */

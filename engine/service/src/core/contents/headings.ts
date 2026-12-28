@@ -1,7 +1,7 @@
 // The paragraphs a table of contents may collect, and which of them its switches name: a style \t gives at its level,
 // a heading of \o's levels, a paragraph's own outline level where \u asks for it, or a caption of \c's series.
 import { remembering } from "@agentic-office/contracts/marks";
-import { keptInPlace, keptWith } from "../kept.ts";
+import { keptBy, keptInPlace, keptWith } from "../kept.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import {
   headingLevel,
@@ -61,14 +61,26 @@ export interface Candidate {
 /** The last word of a paragraph. */
 export const tailOf = (text: string): string => text.slice(text.lastIndexOf(" ") + 1);
 
-/** The paragraphs of the text that `f` may collect, each with the level its switches give it, or null. */
-export interface Collected {
+/** Paragraphs that a table may collect, each with the level its switches give it, or null. */
+export interface Levelled {
   readonly all: readonly Candidate[];
   readonly levels: readonly (number | null)[];
+}
+/** Those of the text, and the same in runs, of which each is the very one it was where no edit touched it. */
+export interface Collected extends Levelled {
+  readonly runs: readonly Levelled[];
 }
 
 /** The paragraphs of the text with words that `f` may collect: those of its part, its own apart. */
 export function candidates(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): Collected {
+  const { styles, ...others } = f.switches;
+  const by = JSON.stringify([f.paras.map((p) => p.at), f.part, others, ...styles]);
+  return collectedBy(blocks, by, () => collected(f, sheet, blocks));
+}
+/** By a story's blocks, which stand in one draft and so by one style sheet. */
+const collectedBy = keptBy<Collected>();
+
+function collected(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): Collected {
   const own = new Set(f.paras.map((p) => p.at));
   const [first, last] = [Math.min(...own), Math.max(...own)];
   const { styles, levels: range, outline, captions } = f.switches;
@@ -81,7 +93,7 @@ export function candidates(f: TocField, sheet: StyleSheet, blocks: readonly View
     const within = all.map(({ para }) => !own.has(para.at) && para.at >= f.part.from && para.at < f.part.to);
     return [{ all: all.filter((_, k) => within[k]), levels: levels.filter((_, k) => within[k]) }];
   });
-  return { all: runs.flatMap((r) => r.all), levels: runs.flatMap((r) => r.levels) };
+  return { runs, all: runs.flatMap((r) => r.all), levels: runs.flatMap((r) => r.levels) };
 }
 const worded = keptInPlace<readonly Candidate[]>();
 /** The levels of a run's paragraphs, by the switches that give them. */
