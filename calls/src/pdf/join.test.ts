@@ -1,7 +1,7 @@
 // Two people's changes of one PDF made into one file, and one change taken back later.
 import { expect, test } from "vitest";
 import { compare, join, origin, type JoinOptions, type PdfJoined } from "../index.ts";
-import { lostSaid, lostWords } from "./counted.ts";
+import { lostSaid, lostWords, strayWords } from "./counted.ts";
 import { changed, NOW, part, reading } from "./testing/calls.ts";
 import { pdf, textField } from "./testing/pdf.ts";
 
@@ -304,5 +304,8 @@ test("a word that would be lost without anybody hearing of it is counted, and th
   expect([lostWords({ ...some, mine: [keys] }), lostWords({ ...some, told: ["Two keys"] })]).toEqual([{ theirs: [], now: [] }, { theirs: [], now: [] }]);
   // Nor does a word of `now` go that nobody took out.
   expect(lostWords({ ...some, did: [moored], made: [moored, put(null, "Tea for four")] })).toEqual({ theirs: [], now: ["Tea", "for", "four"] });
+  // One that stands in another line has neither of its neighbours.
+  const berth = put("North 14 South 27", "North 14 South");
+  expect([strayWords({ ...some, did: [berth], made: [put("North 27 East 14", "North East 14")] }), strayWords({ ...some, did: [berth], made: [put("Berths: South 27", "Berths: South")] })]).toEqual([["27"], []]);
   expect(lostSaid({ theirs: ["Two", "keys"], now: [] }, { says: (w) => w === "keys" })).toMatchObject({ edit: null, code: "words_lost", said: expect.stringContaining('would not have "Two", which `theirs`'), words: ["Two"] });
 });
