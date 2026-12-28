@@ -207,3 +207,14 @@ test("a line that theirs made has the look that theirs gives it, whatever now di
   const r = await join({ base, theirs: parted, now: centred }, { author: "Ann Teal", now: NOW, tracked: false });
   expect(r.ok && seen(r.file)).toEqual([LOFT, ">< The tar ", "# is kept outside.", KEYS]);
 });
+
+test("words typed in a letter that has no section and no names for its lines go in, whole and through a cut", async () => {
+  // The markup has no "=" behind the first line: a join that reads a text as attributes never ends there.
+  const letter = (first: string): Uint8Array => replaced(word(para(run(first)) + para(run(GATE))), "/word/document.xml", (xml) => xml.replace(/<w:sectPr>.*<\/w:sectPr>/su, "").replaceAll(' xml:space="preserve"', ""));
+  const [base, theirs] = [letter(TAR), letter(`${TAR} And the rope.`)];
+  expect(partOf(base).slice(partOf(base).indexOf(TAR))).not.toContain("=");
+  expect(seen((await joined(base, theirs)).file)).toEqual([`${TAR} And the rope.`, GATE]);
+  const small = await cutOf(base, TAR);
+  const typed = replaced(small.file, "/word/document.xml", (xml) => xml.replace(TAR, `${TAR} And the rope.`));
+  expect(seen((await joinedCut({ base: small, theirs: typed, now: base })).file)).toEqual([`${TAR} And the rope.`, GATE]);
+});
