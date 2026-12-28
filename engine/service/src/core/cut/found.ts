@@ -48,16 +48,30 @@ const paragraphsOf = oncePerPart((n): readonly Paragraph[] => {
 /** The words of a paragraph of a part, as a LineBeside keeps them. */
 export const wordsAt = (n: Named | undefined, at: number): string | undefined => (n === undefined ? undefined : paragraphsOf(n)[at]?.words);
 
-/** How a line that is out is known when it comes back: by its words, and by Word's id of its paragraph where it has one. */
-const keyOf = ({ words, para }: Pick<Paragraph, "words" | "para">): string => (para === null ? words : `${words} ${para}`);
+/** Some of the words of a text, always the same ones, by a few letters each: texts that share two thirds of theirs are alike. */
+const SOME = 8;
+const sketchOf = (text: string): string =>
+  [...new Set(text.toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [])]
+    .map((w) => hash32(w) % 36 ** 4)
+    .sort((a, b) => a - b)
+    .slice(0, SOME)
+    .map((h) => h.toString(36))
+    .join(".");
+/** How a line that is out is known when it comes back: by its words, by Word's id of its paragraph, and by some of its words. */
+const keyOf = ({ words, para, text }: Pick<Paragraph, "words" | "para" | "text">): string => `${words} ${para ?? ""} ${sketchOf(text)}`;
 export const keyAt = (n: Named, at: number): string => {
   const p = paragraphsOf(n)[at];
   return p === undefined ? BLANK : keyOf(p);
 };
-/** Whether two such keys are of one line: by the id, or by the words, as two lines can read alike. */
-export function isLine(a: string, b: string, by: "id" | "words"): boolean {
-  const [[words, id], [others, its]] = [a, b].map((key) => key.split(" ")) as [string[], string[]];
-  return by === "id" ? id !== undefined && id === its : words === others;
+export type LineBy = "id" | "words" | "likeness";
+/** Whether two such keys are of one line: by the id, by the words, or as one of which some words were changed since. */
+export function isLine(a: string, b: string, by: LineBy): boolean {
+  const [[words, id = "", some = ""], [others, its, more = ""]] = [a, b].map((key) => key.split(" ")) as [string[], string[]];
+  if (by === "id") return id !== "" && id === its;
+  if (by === "words") return words === others;
+  const [x, y] = [some, more].map((sketch) => sketch.split(".").filter((h) => h !== "")) as [string[], string[]];
+  const both = x.filter((h) => y.includes(h)).length;
+  return both > 1 && 3 * both >= 2 * Math.max(x.length, y.length);
 }
 export const isBlankKey = (key: string): boolean => key.split(" ")[0] === BLANK;
 

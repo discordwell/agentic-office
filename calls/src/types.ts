@@ -671,7 +671,7 @@ export interface Place {
   readonly cutAt: number;
   /**
    * How many paragraphs it has, in both. 0 in the answer of a `join`: lines that were taken out stood there, and each goes
-   * there when it comes back; so does what is typed between the same two lines of the cut.
+   * there when it comes back. What is typed beside a line of the cut stands beside it.
    */
   readonly count: number;
   /** Where `count` is 0: by which `join` knows the lines that stood there, in their order, should they come back. */
