@@ -3,6 +3,7 @@
 // reading finds nothing of what went: no letter, no drawing and no pixel under the black, and none of the words in any
 // string of the file. Whatever cannot be shown to be gone refuses all of it, with where it is.
 import { PDF_OPEN_LIMITS, type EngineDoc, type PdfEngine } from "@agentic-office/contracts";
+import { digest } from "@agentic-office/crypto/keyless";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import { num } from "../fill/appearance.ts";
 import { reachable, wholeOf } from "../notes/history.ts";
@@ -17,9 +18,11 @@ import {
   pdfName,
   pdfNum,
   pdfRef,
+  pdfStr,
   pdfStream,
   PDF_NULL,
   refOf,
+  refParts,
   arrayOf,
   withKey,
   type ObjectDoc,
@@ -87,6 +90,8 @@ export type BlackOut =
 const OPEN_MS = PDF_OPEN_LIMITS.openMs;
 /** The stream that draws the black is known by this key of its dictionary. */
 const OURS = "AOBlack";
+/** The file lists under this key what went black where no page shows it: marks and fields by their numbers, properties by their names. */
+const WENT = "AOBlacked";
 const isOurs = (doc: ObjectDoc, ref: ObjRef): boolean => dictOf(doc.get(ref))?.has(OURS) === true;
 /** The boxes that ao blacked out on a page, as it is shown. */
 export const blackDrawn = (doc: ObjectDoc, node: PageNode): Rect[] => blackAreas(doc, node).map((a) => boxOn(node, a));
@@ -141,6 +146,22 @@ export async function wordsUnder(doc: ObjectDoc, engine: PdfEngine, areas: Reado
   }
 }
 
+/** The pictures that a page draws, itself or in a form, each known by its bytes. */
+export function picturesOf(doc: ObjectDoc, node: PageNode): Set<string> {
+  const [out, seen] = [new Set<string>(), new Set<ObjRef>()];
+  const walk = (v: PdfValue | null | undefined): void => {
+    const ref = refOf(v);
+    if (ref !== null && seen.has(ref)) return;
+    if (ref !== null) seen.add(ref);
+    const x = resolve(doc, v);
+    if (x?.t === "stream" && nameOf(x.v.dict.get("Subtype")) === "Image") out.add(digest("sha256", x.v.raw));
+    else if (x?.t === "array") x.v.forEach(walk);
+    else for (const [k, y] of dictOf(x) ?? []) if (k !== "Parent" && k !== "P") walk(y);
+  };
+  walk(node.resources);
+  return out;
+}
+
 /** Whether the file says the words anywhere besides what its pages print: in its properties, a bookmark, a field, a mark. */
 export function saidBesides(doc: ObjectDoc, words: string): boolean {
   const said = new Telling([words]);
@@ -153,7 +174,8 @@ const without = (doc: ObjectDoc, node: PageNode): PageNode => ({
   dict: new Map([...node.dict, ["Contents", pdfArray(contentStreams(doc, node).filter((r) => !isOurs(doc, r)).map(pdfRef))]]),
 });
 
-const boxOn = (node: PageNode, [x0, y0, x1, y1]: Area): Rect => {
+/** A box in the page's own measure, as the page is shown. */
+export const boxOn = (node: PageNode, [x0, y0, x1, y1]: Area): Rect => {
   const [p, q] = [toDisplayPoint(node, x0, y0), toDisplayPoint(node, x1, y1)];
   return { x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), top: Math.min(p.y, q.y), bottom: Math.max(p.y, q.y) };
 };
@@ -219,6 +241,7 @@ export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEng
   const copies = copiesOut(e, tells);
   if (elementsQuieted(e, parts, gone)) copies.add("read_aloud");
   if ([...gone].some((r) => nameOf(dictOf(doc.get(r))?.get("Subtype")) === "FileAttachment")) copies.add("attached");
+  noted(e, marks);
   const changes = [...[...e.now].map(([ref, value]) => ({ ref, value, why: "stamp" as const })), ...news.map((value) => ({ ref: "new" as const, value, why: "stamp" as const }))];
   const opened = await openObjects(doc.append(changes).bytes);
   const bytes = opened.ok ? await wholeOf(await unusedOut(opened.doc, faces)) : null;
@@ -229,6 +252,26 @@ export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEng
   // A picture that is drawn at another place too is whole there.
   const left = painted.size === 0 ? null : reachable(again.doc);
   return { ok: true, bytes, doc: again.doc, copies, marks: marks.size > 0, elsewhere: proof.elsewhere, pictures: [...painted].some((r) => left?.has(r) === true) };
+}
+
+/** What a mark is known by in another state of the file, beside its number: its own name, which is not to be read here. */
+export const markSign = (name: string): string => digest("sha256", new TextEncoder().encode(name)).slice(-12);
+
+/** Lists what went, so that an older copy of the file can be told not to bring it back. It says nothing of what that said. */
+function noted(e: Edited, marks: ReadonlySet<ObjRef>): void {
+  const { doc } = e;
+  const [root, info] = ["Root", "Info"].map((k) => refOf(dictOf(doc.trailer)?.get(k)));
+  const left = (ref: ObjRef | null | undefined): string[] => [...(ref == null ? [] : (dictOf(doc.get(ref)) ?? new Map<string, PdfValue>()).keys())];
+  const properties = info == null ? [] : left(info).filter((k) => e.dict(info)?.has(k) !== true);
+  const names = [...marks].flatMap((ref) => textAt(doc, doc.get(ref), "NM") ?? []);
+  const now = [...[...marks].map((ref) => pdfNum(refParts(ref).num)), ...[...names.map(markSign), ...properties].map((t) => pdfStr(latin1Bytes(t)))];
+  const had = arrayOf(resolve(doc, dictOf(catalogOf(doc))?.get(WENT))) ?? [];
+  if (root != null && now.length > 0) e.entries(root, { [WENT]: pdfArray([...had, ...now]) });
+}
+
+/** What a file lists as gone black: numbers of marks and fields, the signs of marks, names of properties. */
+export function wentBlack(doc: ObjectDoc): ReadonlySet<number | string> {
+  return new Set((arrayOf(resolve(doc, dictOf(catalogOf(doc))?.get(WENT))) ?? []).flatMap((v): (number | string)[] => (v.t === "num" ? [v.v] : v.t === "str" ? [textString(v.v)] : [])));
 }
 
 const annotsOf = (doc: ObjectDoc, node: PageNode): ObjRef[] => refsIn(doc, node.dict.get("Annots")).flatMap((a) => refOf(a) ?? []);

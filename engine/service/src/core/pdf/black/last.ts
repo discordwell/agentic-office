@@ -60,8 +60,8 @@ function inStream(doc: ObjectDoc, ref: ObjRef, v: Extract<PdfValue, { t: "stream
   return bytes.inBytes(decoded) || bytes.inText(new TextDecoder("utf-8").decode(decoded)) || (decoded.length < 4_000_000 && hexIn(latin1(decoded)).some(bytes.inText));
 }
 
-/** What of one object says the words, by the key it stands under. */
-function placesIn(doc: ObjectDoc, ref: ObjRef, said: Telling, bytes: InBytes): string[] {
+/** What of one object, or of the file's trailer, says the words, by the key it stands under. */
+function placesIn(doc: ObjectDoc, ref: ObjRef | null, said: Telling, bytes: InBytes): string[] {
   const out: string[] = [];
   const look = (v: PdfValue, key: string, of: string | null): void => {
     const s = v.t === "str" ? bytesOf(v) : null;
@@ -82,10 +82,10 @@ function placesIn(doc: ObjectDoc, ref: ObjRef, said: Telling, bytes: InBytes): s
       }
     }
   };
-  const v = doc.get(ref);
+  const v = ref === null ? doc.trailer : doc.get(ref);
   if (v === null || ["XRef", "ObjStm"].includes(nameOf(dictOf(v)?.get("Type")) ?? "")) return out;
   look(v, "", null);
-  if (v.t === "stream" && inStream(doc, ref, v, said, bytes)) out.push("stream");
+  if (ref !== null && v.t === "stream" && inStream(doc, ref, v, said, bytes)) out.push("stream");
   return out;
 }
 
@@ -94,11 +94,12 @@ export function wordsLeft(doc: ObjectDoc, words: readonly string[], was: ObjectD
   const [said, bytes] = [new Telling(words.filter((w) => wordsOf(w).length > 0)), new InBytes(words)];
   if (!said.any) return [];
   const had = was === null || doc.revisions.length <= was.revisions.length ? 0 : was.revisions.length;
-  return doc.refs().flatMap((ref) => {
+  const trailer = was === null ? placesIn(doc, null, said, bytes) : [];
+  return [...trailer, ...doc.refs().flatMap((ref) => {
     if (doc.revisionOf(ref) < had) return [];
     const [now, before] = [doc.get(ref), was?.get(ref) ?? null];
     if (now !== null && before !== null && sameValue(now, before)) return [];
     const places = placesIn(doc, ref, said, bytes);
     return places.length > 0 && was !== null && before !== null ? places.slice(placesIn(was, ref, said, bytes).length) : places;
-  });
+  })];
 }

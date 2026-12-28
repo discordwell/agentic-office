@@ -161,7 +161,7 @@ export interface Said {
 
 const OWN_NAMES: ReadonlySet<string> = new Set(["SubFilter", "BaseFont", "FontName", "FontFamily", "RoleMap", "ClassMap", "S"]);
 /** Entries whose strings a program makes for itself, of figures and names. */
-export const MADE_UP: ReadonlySet<string> = new Set(["T", "NM", "ID", "M", "CreationDate", "ModDate", "DA", "DS", "Ordering", "Registry", "Names", "Dests", "D", "Dest", "Panose"]);
+export const MADE_UP: ReadonlySet<string> = new Set(["T", "NM", "ID", "M", "CreationDate", "ModDate", "DA", "DS", "Ordering", "Registry", "Names", "Dests", "D", "Dest", "Panose", "AOBlacked"]);
 
 /** Where a file still says any of the words, as strings and names of its objects say them, and texts that are not pages'. */
 export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<ObjRef>): Said[] {

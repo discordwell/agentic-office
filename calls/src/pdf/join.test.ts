@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { compare, join, origin, type JoinOptions, type PdfJoined } from "../index.ts";
 import { lostSaid, lostWords, strayWords } from "./counted.ts";
 import { changed, NOW, part, reading } from "./testing/calls.ts";
-import { pdf, textField } from "./testing/pdf.ts";
+import { pdf, stream, textField } from "./testing/pdf.ts";
 
 const BASE = pdf([
   {
@@ -234,6 +234,22 @@ test("words are kept out however they are spelt or parted, and a harmless value 
   const two = (await changed(base, [{ after: await lineOf(base, "Mooring"), text: "It is paid by Karl\nWren the elder, in May." }])).file;
   const both = await joined({ base, theirs: two, now: base }, NEVER);
   expect(await everywhere(both)).not.toMatch(/Karl\b[^|]*Wren the/u);
+});
+
+test("a scan that is black in part does not come again as a page of its own, and a word put in before the black does not hide what was under it", async () => {
+  const scan = pdf([{ text: [{ at: [72, 90], words: "Minutes of the board" }] }, { drawn: "q 595 0 0 842 0 0 cm /Im0 Do Q", keys: "/Resources << /XObject << /Im0 {o0} >> >>" }], { objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8", "abcdefgh".repeat(8))] });
+  const dark = (await changed(scan, [{ blackOut: [[60, 95, 220, 120]], page: 2 }])).file;
+  const twice = (await changed(scan, [{ pages: [1, 2, { from: scan, page: 2 }] }])).file;
+  for (const base of [scan, dark]) {
+    const r = await joined({ base, theirs: twice, now: dark });
+    expect([part(await reading(r.file), "pages").length, r.notes.map((n) => n.said.split(" of `")[0])]).toEqual([2, expect.arrayContaining(["Page 3"])]);
+  }
+  const words = "The sum was paid to Karl Wren for the crane in the month of May.";
+  const paper = pdf([{ text: [{ at: [72, 90], words: "Minutes of the board", size: 18 }, { at: [72, 130], words }] }]);
+  const black = (await changed(paper, [{ blackOut: "Karl Wren" }])).file;
+  const theirs = (await changed(paper, [{ line: await lineOf(paper, "The sum"), text: words.replace("The sum", "The whole sum agreed") }])).file;
+  const r = await joined({ base: black, theirs, now: black });
+  expect([await texts(r.file), /Wren/u.test(await everywhere(r))]).toEqual([await texts(black), false]);
 });
 
 test("a file that would hold words to keep out where no line shows them is not given back", async () => {

@@ -1,14 +1,18 @@
 // What a join may not bring over: words that `never` names, and what stands under the black of `now`, as the two other files
 // still have it. The black says where that is and nothing of what it was. Whatever has one of these words stays out, and
 // no text of the answer has them.
-import { blackAreas, Telling, tellsMark, userBox, wordsLeft, wordsOf, wordsUnder } from "@agentic-office/service/core/pdf/black";
+import { blackAreas, boxOn, picturesOf, Telling, markSign, tellsMark, userBox, wentBlack, wordsLeft, wordsOf, wordsUnder } from "@agentic-office/service/core/pdf/black";
 import type { ObjectDoc } from "@agentic-office/service/core/pdf/objects";
 import { pageTree } from "@agentic-office/service/core/pdf/read";
 import type { Box } from "../types.ts";
+import { wordEdits } from "@agentic-office/service/core/pdf/words";
+import { aboutOf } from "./about.ts";
 import type { State } from "./between.ts";
+import { partsOf, type Pair } from "./compare.ts";
+import { saidInMark } from "./counted.ts";
 import { markName } from "./lines.ts";
 import type { PagesPaired } from "./same-pages.ts";
-import type { PdfChange, PdfHeld, PdfLine } from "./types.ts";
+import type { PdfChange, PdfHeld, PdfLine, PdfWords } from "./types.ts";
 
 type Area = ReturnType<typeof userBox>;
 /** So many words of a longer text one after another are taken from it, and three where they are long ones. */
@@ -29,14 +33,18 @@ export class Barred {
   private readonly sure: readonly string[];
   /** Where the pages of `base` are black in `now`; and those of `theirs`, where `base` has no words there, as it was black before. */
   private readonly black: { readonly base: Covered; readonly theirs: Covered };
+  /** What `now` lists as gone black beside its pages. */
+  private readonly went: ReadonlySet<number | string>;
+  /** Pictures of `base` and of `theirs` that are black in part in `now`, by their bytes. */
+  private readonly pictures: ReadonlySet<string>;
   private readonly theirs: State;
   private readonly pages = new Map<number, Promise<boolean>>();
-  private constructor(never: readonly string[], signs: readonly string[], black: Barred["black"], theirs: State) {
-    [this.words, this.sure, this.black, this.theirs] = [new Telling([...never, ...signs]), [...never, ...signs.filter((s) => wordsOf(s).length > 1)], black, theirs];
+  private constructor(never: readonly string[], signs: readonly string[], black: Barred["black"], went: ReadonlySet<number | string>, pictures: ReadonlySet<string>, theirs: State) {
+    [this.words, this.sure, this.black, this.went, this.pictures, this.theirs] = [new Telling([...never, ...signs]), [...never, ...signs.filter((s) => wordsOf(s).length > 1)], black, went, pictures, theirs];
   }
 
-  /** `never`: words that a caller names. `did` and `mine`: the pages of `theirs` and of `now` as `base` has them, or null where nothing is known of them. */
-  static async of(never: readonly string[], { base, theirs, now }: Readonly<Record<"base" | "theirs" | "now", State>>, pages: { readonly did: PagesPaired; readonly mine: PagesPaired } | null): Promise<Barred> {
+  /** `never`: words that a caller names. `did` and `mine`: the pages of `theirs` and of `now` as `base` has them, and `pairs`, the lines of `theirs`; null where nothing is known of them. */
+  static async of(never: readonly string[], { base, theirs, now }: Readonly<Record<"base" | "theirs" | "now", State>>, pages: { readonly did: PagesPaired; readonly mine: PagesPaired; readonly pairs: readonly Pair[] } | null): Promise<Barred> {
     const nodes = pages === null ? [] : pageTree(now.read.doc);
     const ofBase = new Map(nodes.flatMap((node, j) => {
       const [i, page] = [pages?.mine.was[j] ?? null, now.read.model.pages[j]];
@@ -50,11 +58,25 @@ export class Barred {
     const before = ofTheirs(had.bare);
     const black = { base: ofIts, theirs: new Covered(theirs, before) };
     const under = [...had.words, ...(await wordsUnder(theirs.read.doc, theirs.read.engine, before)).words, ...black.base.held(), ...black.theirs.held()];
+    // Where `base` was black before, a line of `theirs` may have been worded otherwise too, so that its words stand elsewhere:
+    // what it has between the words that the black stands between is what was under it.
+    const blacked = new Covered(base, had.bare);
+    for (const [was, is] of pages?.pairs ?? []) {
+      if (is?.part !== "words") continue;
+      if (was?.part === "words") under.push(...blacked.between(was, is.text));
+      else if (black.theirs.under(is) > 0) under.push(is.text);
+    }
+    // What went black where no page shows it is listed in the file, by its number or its name there.
+    const went = pages === null ? new Set<number | string>() : wentBlack(now.read.doc);
+    const gone = went.size === 0 ? [] : [base, theirs].flatMap((s) => s.lines.filter((l) => isListed(went, l)));
+    for (const l of gone) if (l.part === "marks" || !now.lines.some((n) => n.part === "fields" && n.field === l.field && n.value !== null && n.value !== false)) under.push(...heldIn(l));
+    const about = went.size === 0 ? [] : [base, theirs].flatMap((s) => aboutOf(s.read)).filter((t) => !aboutOf(now.read).includes(t) && (went.has(`${t[0]?.toUpperCase()}${t.slice(1).split(":")[0]}`) || t.startsWith("bookmark: ")));
+    under.push(...about.map((t) => t.slice(t.indexOf(": ") + 2)));
     // What a line of `now` still says is no secret of it.
     const signs = [...new Set(under.flatMap(signsOf))];
     const all = new Telling(signs);
     const open = new Set(signs.length === 0 ? [] : now.lines.flatMap((l) => all.those(saidBy(l), true)));
-    return new Barred(never, signs.filter((s) => !open.has(s)), black, theirs);
+    return new Barred(never, signs.filter((s) => !open.has(s)), black, went, ofIts.pictures().union(new Covered(theirs, ofTheirs(ofBase)).pictures()), theirs);
   }
 
   /**
@@ -62,7 +84,7 @@ export class Barred {
    * change that no edit named.
    */
   through(changes: readonly PdfChange[]): (number | null)[] {
-    const said = (c: PdfChange, text: string | null): string => (text === null || c.part === "pages" ? "" : c.part === "marks" ? text.slice(text.indexOf(": ") + 1) : text);
+    const said = (c: PdfChange, text: string | null): string => (text === null || c.part === "pages" ? "" : c.part === "marks" ? saidInMark(text) : text);
     const says = (all: readonly PdfChange[]): boolean => this.says(all.map((c) => said(c, c.now)).join("\n")) && !this.says(all.map((c) => said(c, c.was)).join("\n"));
     const alone = changes.filter((c) => says([c]));
     const printed = [...Map.groupBy(changes.filter((c) => c.part === "words" && c.now !== null), (c) => c.page).values()];
@@ -110,7 +132,7 @@ export class Barred {
 
   /** Whether what a line of `base` is in `theirs` may not come over: it has the words, or stood where `now` is black. */
   line(was: PdfLine | null, is: PdfLine): boolean {
-    return (was !== null && this.black.base.covers(was)) || this.black.theirs.covers(is) || this.says(saidBy(is)) || this.carries(is);
+    return (is.part === "marks" && isListed(this.went, is)) || (was !== null && this.black.base.covers(was)) || this.black.theirs.covers(is) || this.says(saidBy(is)) || this.carries(is);
   }
 
   /** Whether anything on a page of `theirs`, from 1, says the words, seen or not: it comes over whole or not at all. */
@@ -121,8 +143,10 @@ export class Barred {
   }
 
   private async pageSays(page: number): Promise<boolean> {
-    if (!this.words.any) return false;
     const { read, lines } = this.theirs;
+    const node = this.pictures.size === 0 ? undefined : pageTree(read.doc)[page - 1];
+    if (node !== undefined && !picturesOf(read.doc, node).isDisjointFrom(this.pictures)) return true;
+    if (!this.words.any) return false;
     const on = lines.filter((l) => l.page === page && l.part !== "pages");
     if (this.says(on.map((l) => `${l.text}\n${saidBy(l)}`).join("\n")) || on.some((l) => this.carries(l))) return true;
     const doc = await read.engine.open(read.doc.plain, OPEN_MS);
@@ -141,6 +165,9 @@ export class Barred {
   }
 }
 
+/** Whether a mark or a field is among those that went black. */
+const isListed = (went: ReadonlySet<number | string>, l: PdfLine): boolean => (l.part === "marks" || l.part === "fields") && (went.has(Number(l.line.slice(1))) || (l.part === "marks" && l.id !== null && went.has(markSign(l.id))));
+
 const OPEN_MS = 20_000;
 const rectOf = ([x, y, w, h]: Box): { x0: number; top: number; x1: number; bottom: number } => ({ x0: x, top: y, x1: x + w, bottom: y + h });
 
@@ -150,6 +177,14 @@ export function saidBy(l: PdfLine): string {
   if (l.part === "marks") return `${l.words}\n${l.author ?? ""}`;
   return l.part === "pages" ? "" : l.text;
 }
+
+const countOf = (text: string): number => text.match(/\S+/gu)?.length ?? 0;
+
+/** How large the part is that two areas have in common. */
+const common = (a: Area, b: Area): number => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+
+/** What a field or a mark held that went black: a text for each of its lines. Who wrote it is no part of that. */
+const heldIn = (l: PdfLine): string[] => (l.part === "marks" ? l.words : saidBy(l)).split(/\r\n?|\n/u).filter((t) => t.trim() !== "");
 
 /** The lines of a state of the file that stand where `now` is black. */
 class Covered {
@@ -168,14 +203,60 @@ class Covered {
   under(l: PdfLine): number {
     const [page, areas] = [this.state.read.model.pages[l.page - 1], this.areas.get(l.page - 1) ?? []];
     if (page === undefined || areas.length === 0 || l.box === null) return 0;
-    const size = ([x0, y0, x1, y1]: Area): number => Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
     const own = (l.part === "words" ? l.boxes : [l.box]).map((b) => userBox(page, rectOf(b)));
-    const under = own.map((b) => Math.max(...areas.map((a) => size([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]))));
-    return under.reduce((n, x) => n + x, 0) / Math.max(0.01, own.reduce((n, b) => n + size(b), 0));
+    const under = own.map((b) => Math.max(...areas.map((a) => common(a, b))));
+    return under.reduce((n, x) => n + x, 0) / Math.max(0.01, own.reduce((n, b) => n + common(b, b), 0));
+  }
+
+  /** Of a printed line that is worded `now` in another state, what that has where the black stands, with what is changed beside it. */
+  between(l: PdfWords, now: string): string[] {
+    let count = 0;
+    const gaps = partsOf(l).flatMap((p) => {
+      const own = this.gaps(p).map((g) => g + count);
+      count += countOf(p.text);
+      return own;
+    });
+    if (gaps.length === 0) return [];
+    return (wordEdits(l.text, now, false) ?? []).flatMap((e) => {
+      const from = countOf(l.text.slice(0, e.from));
+      const to = from + countOf(l.text.slice(e.from, e.to));
+      return gaps.some((g) => g >= from && g <= to) && e.text.trim() !== "" ? [e.text.trim()] : [];
+    });
+  }
+
+  /** After how many of its words black stands in a printed line, or at an end of it. */
+  private gaps(l: PdfWords): number[] {
+    const [page, node, areas] = [this.state.read.model.pages[l.page - 1], pageTree(this.state.read.doc)[l.page - 1], this.areas.get(l.page - 1) ?? []];
+    if (page === undefined || node === undefined || areas.length === 0) return [];
+    const black = areas.map((a) => boxOn(node, a));
+    let count = l.text.startsWith("# ") ? 1 : 0;
+    return l.boxes.flatMap((b) => {
+      const line = page.lines.find((x) => Math.abs(x.rect.x0 - b[0]) < 0.1 && Math.abs(x.rect.top - b[1]) < 0.1);
+      if (line === undefined) return [];
+      const { rect, spans } = line;
+      const height = rect.bottom - rect.top;
+      // Each unit of its text with the middle of its letter.
+      const units = spans.flatMap((s) => [...Array(s.text.length).keys()].map((i) => ({ ch: s.text[i] ?? "", x: ((s.xs[2 * i] ?? 0) + (s.xs[2 * i + 1] ?? 0)) / 2 })));
+      const on = black.filter((r) => Math.min(r.bottom, rect.bottom) - Math.max(r.top, rect.top) > height / 2 && r.x1 > rect.x0 - 2 * height && r.x0 < rect.x1 + 2 * height);
+      const own = on.map((r) => count + countOf(units.filter((u) => u.x < (r.x0 + r.x1) / 2).map((u) => u.ch).join("")));
+      count += countOf(line.text);
+      return own;
+    });
+  }
+
+  /** The pictures on pages where the black lies on one. */
+  pictures(): Set<string> {
+    const { doc, model } = this.state.read;
+    const nodes = pageTree(doc);
+    return new Set([...this.areas].flatMap(([i, areas]) => {
+      const [page, node] = [model.pages[i], nodes[i]];
+      const on = page !== undefined && page.images.some((m) => areas.some((a) => common(a, userBox(page, m.rect)) > 0));
+      return on && node !== undefined ? [...picturesOf(doc, node)] : [];
+    }));
   }
 
   /** What the fields and the marks under it held. */
   held(): string[] {
-    return this.state.lines.flatMap((l) => ((l.part === "fields" || l.part === "marks") && this.covers(l) ? saidBy(l).split("\n") : [])).filter((t) => t.trim() !== "");
+    return this.state.lines.flatMap((l) => ((l.part === "fields" || l.part === "marks") && this.covers(l) ? heldIn(l) : []));
   }
 }

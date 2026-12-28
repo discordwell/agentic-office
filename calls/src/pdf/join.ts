@@ -44,7 +44,7 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
   const [did, mine] = [between(base, theirs), between(base, now)];
   const chosen = did.found.filter((f) => only?.includes(f.change.id) ?? true).map(({ change, pair: [was, is] }): Did => ({ change, was, is }));
   const other = isAnother(base, theirs, did.pages) ? "theirs" : isAnother(base, now, mine.pages) ? "now" : null;
-  const barred = await Barred.of(never?.words ?? [], { base, theirs, now }, other === null ? { did: did.pages, mine: mine.pages } : null);
+  const barred = await Barred.of(never?.words ?? [], { base, theirs, now }, other === null ? { did: did.pages, mine: mine.pages, pairs: did.pairs } : null);
   const onto = new Onto({ theirs, now }, files.theirs, did.pages, mine.pages, mine.pairs, prefer, barred);
   const kept: Kept = { all: [], together: new Set() };
   // What somebody wrote on the paper is told; that another paper has other words is told once.
