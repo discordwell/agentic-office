@@ -1,58 +1,80 @@
 // The lines that wait to go, for `read(file, { struck: true })`: those that a tracked change strikes to their end, or
 // takes elsewhere, and the notes whose sign goes, which a file's lines leave out. They read as in the same file with them
 // standing, of which they alone are laid out: a line struck in a long document costs nothing for the others.
-import { attr, noteRound, placesOf, placesWithin, REVISION_ELEMENTS, sameOf, viewOf, withStanding, type Named, type StruckStanding } from "@agentic-office/service/core";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
+import { attr, noteRound, placesOf, placesWithin, REVISION_ELEMENTS, sameOf, viewOf, withStanding, type CountedItem, type Named, type StruckStanding } from "@agentic-office/service/core";
+import { unitsOf } from "./compare/units.ts";
 import { elementOf } from "./file-lines.ts";
-import type { WordFile } from "./file.ts";
 import type { Laid, Layout } from "./layout.ts";
 import { storiesOf } from "./revisions.ts";
-import { linesAmong, linesOf } from "./session.ts";
+import { linesAmong } from "./session.ts";
 import type { Pending } from "./types.ts";
 
 export interface StruckLine {
+  /** As it is laid out in the file with those lines standing. */
   readonly line: Laid;
   readonly name: string;
+  /** The element that it shows, in the file as it is. */
+  readonly el: number;
+  /** What it counts in its list, among all that stand; undefined for no item. */
+  readonly item: CountedItem | undefined;
+  /** What it reads, as two files are compared by it. */
+  readonly words: string;
   readonly pending: readonly Pending[];
+  /** The w:id of each tracked change that takes it away. */
+  readonly by: ReadonlySet<string>;
+  /** The line of the file that it stands behind; null for the start. */
+  readonly after: Laid | null;
 }
 export interface Struck {
   /** The file with those lines standing, of which they alone are laid out. */
   readonly standing: Layout;
-  /** By a line of the file, or null for the start, the lines that wait to go behind it, each with its name and what waits. */
-  readonly behind: ReadonlyMap<Laid | null, readonly StruckLine[]>;
+  /** Each with its name and what waits, in their order. */
+  readonly lines: readonly StruckLine[];
 }
 
 const GOES = ["w:del", "w:moveFrom"];
 
-/** Null where no line waits to go. */
-export const struckLines = (file: WordFile): Promise<Struck | null> => file.open.held("word struck lines", () => struckIn(file));
+const kept = new WeakMap<Layout, Struck | null>();
+/** The lines of a file that wait to go; null where none does. Kept with its other lines. */
+export function* struckSteps(layout: Layout): Steps<Struck | null> {
+  const had = kept.get(layout);
+  if (had !== undefined) return had;
+  const made = yield* struckIn(layout);
+  kept.set(layout, made);
+  return made;
+}
 
-async function struckIn(file: WordFile): Promise<Struck | null> {
-  const layout = await linesOf(file);
-  const stood = withStanding(file.doc);
+/** As struckSteps, where it is made already or few lines wait. */
+export const struckOf = (layout: Layout): readonly StruckLine[] => atOnce(struckSteps(layout))?.lines ?? [];
+
+function* struckIn(layout: Layout): Steps<Struck | null> {
+  const stood = withStanding(layout.doc);
   if (stood === null) return null;
-  const [here, there] = [storiesOf(file.doc), storiesOf(stood.doc)];
+  const [here, there] = [storiesOf(layout.doc), storiesOf(stood.doc)];
   const goes = goingRound(stood, there);
   // A note's lines stand under its number, which its first has.
   const notes = new Set([...stood.again].flatMap(([scope, again]) => [...again.keys()].map((el) => noteOf(there, scope, el))));
-  const standing = await linesAmong(file, stood.doc, (b) => goes(b.scope, elementOf(b)) !== undefined || (isNotes(b.scope) && notes.has(noteOf(there, b.scope, elementOf(b)))));
+  const standing = yield* linesAmong(layout, stood.doc, (b) => goes(b.scope, elementOf(b)) !== undefined || (isNotes(b.scope) && notes.has(noteOf(there, b.scope, elementOf(b)))));
 
   // What ends a section with a struck paragraph is a line of the file still.
   const own = new Set(layout.lines.map((l) => `${l.scope} ${l.kind} ${l.el}`));
   const all = layout.lines.flatMap((l) => l.pending);
   const nameOf = namesBeside(layout, standing, stood);
   const lineBefore = placesAmong(layout, stood);
-  const behind = new Map<Laid | null, StruckLine[]>();
+  const words = new Map([...unitsOf(standing).values()].flat().map((u) => [u.line, u.words] as const));
+  const counted = new Map(viewOf(stood.doc).stories.map((s) => [s.scope, s.counted] as const));
+  const lines: StruckLine[] = [];
   for (const line of standing.lines) {
     const [n, m, el] = [here.get(line.scope), there.get(line.scope), goes(line.scope, line.el)];
     if (n === undefined || m === undefined || el === undefined) continue;
     const at = sameOf(m, line.el, n);
     if (own.has(`${line.scope} ${line.kind} ${at}`)) continue;
-    const before = lineBefore(line, at);
-    const some = behind.get(before) ?? [];
-    behind.set(before, some);
-    some.push({ line, name: nameOf(line), pending: [...waiting(marksOn(here, line.scope, el), all), ...ownPending(line, m, standing)] });
+    const marks = marksOn(here, line.scope, el);
+    const by = new Set(marks.flatMap((x) => x.at.map((i) => attr(x.n, i, "w", "id") ?? "")));
+    lines.push({ line, name: nameOf(line), el: at, item: counted.get(line.scope)?.get(line.el), words: words.get(line) ?? "", pending: [...waiting(marks, by, all), ...ownPending(line, m, standing)], by, after: lineBefore(line, at) });
   }
-  return { standing, behind };
+  return { standing, lines };
 }
 
 const isNotes = (scope: Laid["scope"]): boolean => scope === "fn" || scope === "en";
@@ -135,8 +157,7 @@ function takersOf(n: Named, el: number): number[] {
 }
 
 /** What waits, as a line beside it tells it, by the numbers of its tracked changes. */
-function waiting(marks: readonly Marks[], all: readonly Pending[]): Pending[] {
-  const ids = new Set(marks.flatMap(({ n, at }) => at.map((i) => attr(n, i, "w", "id") ?? "")));
+function waiting(marks: readonly Marks[], ids: ReadonlySet<string>, all: readonly Pending[]): Pending[] {
   const told = new Map(all.filter((p) => p.id.split("+").some((id) => ids.has(id))).map((p) => [p.id, p] as const));
   if (told.size > 0) return [...told.values()];
   const [{ n, at: [first] } = { n: null, at: [] }] = marks;

@@ -655,6 +655,13 @@ export interface WordChange extends ChangeBase {
   readonly oldAt: number | null;
   /** Of an added or a moved line, the line of the newer file that it stands after; null for the first of its part. */
   readonly after?: string | null;
+  /**
+   * It is about a line that waits to go in one of the two files, which `read` gives there with `struck` alone. "removed": its
+   * strike was accepted, and `oldLine` is its name in the older file. "added" with an `oldLine`: its strike was refused, and it
+   * stands again. "added" without one: it is in the newer file, struck. Whoever shows no such lines passes over the first and
+   * the last. One that is struck now is "removed" without this, as any line that goes.
+   */
+  readonly struck?: true;
   /** Where several edits changed the line, as two by words, or one of its text and one of its picture: all of them. */
   readonly edits?: readonly number[];
   /** What changed where the two texts do not show it, as "12 pt before → 6 pt before", "picture 200 × 100 pt → 300 × 150 pt", `chart "Boats": North Q1 120 → 135`, or of a list of contents `page of "Quays" 2 → 3`. */
@@ -784,6 +791,7 @@ export interface Cut extends CutFile {
 export interface WordCompared extends ComparedBase {
   readonly format: "word";
   readonly changes: readonly WordChange[];
+  /** The struck lines too that the newer file calls otherwise, by the names that `read` gives with `struck`. */
   readonly renamed: readonly Renamed[];
 }
 

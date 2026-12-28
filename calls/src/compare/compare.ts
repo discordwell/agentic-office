@@ -17,6 +17,7 @@ import { cutsBetween } from "./cuts.ts";
 import { byHand, habitsOf, NO_HABITS, rebuilt, ownAnew, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
 import { numbersBetween } from "./numbers.ts";
+import { struckBetween, struckRenamed, struckTold } from "./struck.ts";
 import { deciderOf, freshIn, revisionsKept, tracks, wordsWith } from "./pending.ts";
 import { alike, lookOf, sameMeaning, unitsOf, type Unit, type UnitLook } from "./units.ts";
 
@@ -255,12 +256,16 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs, known:
     const [p, q] = [units.get(l), units.get(nowOf.get(l) as Laid)];
     return p !== undefined && q !== undefined && sameLook(lookOf(before, p), lookOf(after, q));
   };
-  const decide = deciderOf(before, nowOf, after, kept.gone.size === 0 ? [] : after.lines.filter((l) => !was.has(l)), looksSame);
+  const decider = deciderOf(before, nowOf, after, kept.gone.size === 0 ? [] : after.lines.filter((l) => !was.has(l)), looksSame);
+  // A change that took lines away is told by what became of them, and any other by the words of the line it is on.
+  const struck = struckBetween(before, after, pairs);
+  const decide = (l: Laid, p: Pending): Decision["kind"] => struck.decided(p) ?? decider(l, p);
   const news = new Set(after.lines);
   const isSame = (x: Laid, y: Laid): boolean => units.get(x)?.words === units.get(y)?.words;
   const comments = commentChanges(before, after, { nowOf: all.nowOf, ids: commentPairs(before, after, all.nowOf), isSame });
   const built = new Set<SaidChange>();
-  const changes = orderOf(before, after, nowOf).flatMap((l): SaidChange[] => {
+  const order = orderOf(before, after, nowOf);
+  const changes = order.flatMap((l): SaidChange[] => {
     const isGone = !news.has(l);
     const old = isGone ? l : was.get(l);
     if (!isGone && old !== undefined && old.pending.length === 0 && !comments.has(l) && !turns.has(l) && !drawings.has(l) && !revisions.has(l) && units.get(old)?.words === units.get(l)?.words) return [];
@@ -298,7 +303,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs, known:
   const contents: Note | null =
     program === null || built.size === 0 ? null : { code: "contents_anew", line: null, said: `${program} wrote the table of contents or an index its own way: what its lines have otherwise is not among the changes.` };
   const notes = [habits.note, numbers.note, contents].filter((x) => x !== null);
-  return { changes: toldChanges(among(told, [...restarted, ...ofNoLine], after)), notes, habit: habits.is, anew: program !== null, styles: own };
+  return { changes: toldChanges(struckTold(among(told, [...restarted, ...ofNoLine], after), struck, order, pairs)), notes, habit: habits.is, anew: program !== null, styles: own };
 }
 
 /** Whether a turn is of a picture or a chart, which `drawnOtherwise` says better. */
@@ -321,7 +326,9 @@ function ownKind(
   if (old === undefined) return { kind: "added" };
   const x = units.get(old);
   const rejected = new Set(decisions.filter((d) => d.kind === "rejected").flatMap((d) => d.pending.id.split("+")));
-  if (now === null) return x !== undefined && rejected.size > 0 && wordsWith(x, rejected) === "" ? null : { kind: "removed" };
+  // A line whose move was refused is back where it was: gone from here, and there again.
+  const isBack = decisions.some((d) => d.kind === "rejected" && d.pending.kind === "move");
+  if (now === null) return x !== undefined && rejected.size > 0 && !isBack && wordsWith(x, rejected) === "" ? null : { kind: "removed" };
   const y = units.get(now);
   if (x === undefined || y === undefined) return null;
   const [p, q] = rejected.size === 0 ? [x.words, y.words] : [wordsWith(x, rejected), wordsWith(y, new Set())];
@@ -358,5 +365,7 @@ export async function compareWord(old: Uint8Array, now: Uint8Array): Promise<Wor
   await giveWay();
   const pairs = await paired(a.layout, b.layout);
   const { changes, notes } = changesBetween(a.layout, b.layout, pairs);
-  return { ok: true, format: "word", changes, renamed: renamedIn(pairs), notes };
+  await giveWay();
+  const stood = standing(pairs);
+  return { ok: true, format: "word", changes, renamed: [...renamedIn(pairs), ...struckRenamed(a.layout, b.layout, pairs, struckBetween(a.layout, b.layout, stood))], notes };
 }

@@ -52,7 +52,13 @@ export function askedIn(B: Layout, T: Layout, only: readonly string[] | null): A
     return { did: d, pairs: by, only: chosen(B, T, by, d, back, only.filter((id) => !unknown.includes(id))), unknown };
   };
   // Whoever names every change asks for all of it, and parted lines come over as the one thing they are.
-  if (did.changes.length > 0 && did.changes.every((c) => c.followed === true || only.includes(c.id)) && only.every((id) => did.changes.some((c) => c.id === id))) return { did, pairs, only: null, unknown: [] };
+  // What a tracked change is on is told on more lines than one, as a struck row on its table: it is named with any of them.
+  const named = new Set(did.changes.flatMap((c) => (only.includes(c.id) ? c.revisions : [])));
+  if (did.changes.length > 0 && did.changes.every((c) => c.followed === true || only.includes(c.id) || (c.revisions.length > 0 && c.revisions.every((r) => named.has(r))))) {
+    // The same is told in other changes from the other side, as a strike that comes back was one that somebody accepted.
+    const known = (some: readonly WordChange[]): boolean => only.every((id) => did.changes.some((c) => c.id === id) || some.some((c) => c.id === id));
+    if (known([]) || known(changesBetween(T, B, turned(pairs)).changes)) return { did, pairs, only: null, unknown: [] };
+  }
   const first = asked(pairs, did);
   if (first.unknown.length === 0) return first;
   const [known, apart] = told(B, T, did.changes, first.unknown);

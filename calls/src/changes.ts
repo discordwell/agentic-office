@@ -188,8 +188,10 @@ export function changesOf({ before, after, lineNow, isOwn, receipts, contents, r
       const still = (): boolean =>
         !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && !revisions.has(l) &&
         (old.text === l.text || (PARAGRAPHS.has(l.kind) && unnumbered(unlooked(old)) === unnumbered(unlooked(l)))) && sameMarkup(before, old, after, l);
+      // A line whose move is refused is gone from here, and there again where it was.
+      const isBack = isGone && decisions.some((d) => d.choice === "reject" && l.pending[d.nth]?.kind === "move");
       const own: SaidChange[] =
-        t === undefined || still() || decisions.some((d) => edit === undefined || edit === d.edit)
+        t === undefined || still() || (!isBack && decisions.some((d) => edit === undefined || edit === d.edit))
           ? []
           : [
               {

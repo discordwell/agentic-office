@@ -82,7 +82,9 @@ export function* cutSteps(doc: OpenDocument, asked: readonly Asked[], along: Alo
   const places: CutPlace[] = [];
   const lists = new CutLists(wdoc.numbering, wdoc.sheet);
   const listed = (story: Story, elements: readonly number[]): XmlSplice[] => {
-    const items = itemsIn((story === body ? counts : undefined) ?? blocksOf(story.scope)?.counted, story.named, elements);
+    const counted = (story === body ? counts : undefined) ?? blocksOf(story.scope)?.counted;
+    const waiting = asked.flatMap((a) => (a.scope === story.scope && a.item !== undefined ? [[a.el, a.item] as const] : []));
+    const items = itemsIn(waiting.length === 0 ? counted : new Map([...(counted ?? []), ...waiting].sort(([p], [q]) => p - q)), story.named, elements);
     const moved = lists.story(items);
     return items.flatMap((x) => (moved.has(x.el) ? inList(story.named, x, moved.get(x.el) ?? 0, wdoc.sheet) : []));
   };

@@ -2,7 +2,7 @@
 // unit's own markup stays as it is but for the splices it is given.
 import { markupAt, type Markup } from "../constructs/xml.ts";
 import type { Source } from "../join/source.ts";
-import { children, type Named } from "../wml/index.ts";
+import { child, children, type Named } from "../wml/index.ts";
 import { TOKEN } from "../xml/index.ts";
 import { looseEnds } from "./loose.ts";
 import { elementsOf, isProperty, paragraphsBefore, type Unit } from "./units.ts";
@@ -29,6 +29,8 @@ export class CutStory {
   private written = 0;
   /** The last block ends with a table, with which no story ends and which no other follows; so at the start. */
   private open = true;
+  /** The last block is a paragraph that waits to go: Word has none at the end of a story, and nothing says there what waits. */
+  private waits = false;
 
   constructor(n: Named, root: number, source: Source, units: readonly Unit[]) {
     this.n = n;
@@ -92,12 +94,20 @@ export class CutStory {
     return inner !== undefined && this.tableAt(inner, which);
   }
 
+  /** Whether a block is a paragraph that a tracked change takes away with its end. */
+  private goes(el: number): boolean {
+    const { n } = this;
+    const mark = n.name[el] === "w:p" ? child(n, child(n, el, "w:pPr"), "w:rPr") : -1;
+    return child(n, mark, "w:del") >= 0 || child(n, mark, "w:moveFrom") >= 0;
+  }
+
   /** A paragraph of the cut's own, which stands in no place of the file. */
   paragraph(inner = ""): void {
     const p = this.m.w.el("p");
     this.out.push(inner === "" ? `<${p}/>` : `<${p}>${inner}</${p}>`);
     this.written += 1;
     this.open = false;
+    this.waits = false;
   }
 
   /** The blocks of a container that hold units, with what stands beside them. `start`: before the first; `then`: after each. */
@@ -120,6 +130,7 @@ export class CutStory {
       if (this.open && k > 0 && this.tableAt(c, 0)) this.paragraph();
       this.out.push(...(around?.before.marks ?? []), this.markup(c), ...(around?.after.marks ?? []));
       this.open = this.tableAt(c, -1);
+      this.waits = this.goes(c);
       for (const p of around?.after.paragraphs ?? []) this.paragraph(p);
       then(c, blocks[k + 1]);
     });
@@ -127,7 +138,7 @@ export class CutStory {
 
   /** What was written, ended with a paragraph as a story is. */
   text(): string {
-    if (this.open) this.paragraph();
+    if (this.open || this.waits) this.paragraph();
     for (const [{ el, beside }, place] of this.held) this.placed.push({ elements: [el, ...beside].sort((a, b) => a - b), ...place });
     return this.out.join("");
   }
