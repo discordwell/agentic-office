@@ -858,8 +858,16 @@ for (const h of seen.holds) console.log(h.kind, h.said);
 // name The file names Karl Wren as its author.
 ```
 
-It reads Word files, workbooks, decks and PDFs. With `against`, the file as it was, `found` will also say what a change
-since lost or broke, as `ao check` does.
+It reads Word files, workbooks, decks and PDFs. With `against`, the file as it was, `found` says also what a change since
+then lost, broke or left as it was, the worst first, by the rules of `ao check` that need nothing but the two files: no
+page is drawn, so what only shows on one, as words that run over their box, is for `ao check` itself.
+
+```js
+const { found } = await check(now, { against: before });
+found[0]; // { code: "untrue_sum", line: "Fees!B9", said: "Fees!B9 (…): \"67\" was the sum of the rows … and no longer is …" }
+```
+
+`code` tells one kind of finding from another, and `line` is the one it stands on, or null for the whole file.
 
 ### What else it uses
 

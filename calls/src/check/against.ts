@@ -3,6 +3,7 @@
 import { bookBetween, findingCode, deckBetween, pdfBetween, wordBetween, workedOut, type Pair } from "@agentic-office/service/ao/found";
 import { pdfRead, type Finding } from "@agentic-office/service/ao/check";
 import { parseA1 } from "@agentic-office/types";
+import { addressOf } from "../book/address.ts";
 import { calculator } from "../book/calculator.ts";
 import { formatOf, read } from "../by-format.ts";
 import { engineHere } from "../pdf/open.ts";
@@ -24,7 +25,7 @@ const QUOTED = /"([^"]+)"/gu;
 const bare = (text: string): string => text.replace(/\{[^}]*\}|⟦[^⟧]*⟧|[*_`]/gu, "").replace(/\s+/gu, " ");
 
 /** The line that a finding is about, by the place it names; null where that is the whole file, or a thing with no line. */
-function lineAt(file: Reading): (at: string) => string | null {
+function lineAt(file: Reading): (at: string, seen: string) => string | null {
   const texts = file.lines.map((l) => [l.line, bare(l.text)] as const);
   /** The one line that holds the first words quoted, cut or whole. */
   const quoted = (at: string, among: readonly (readonly [string, string])[]): string | null => {
@@ -37,12 +38,12 @@ function lineAt(file: Reading): (at: string) => string | null {
   };
   if (file.format === "workbook") {
     const sheets = file.sheets.map((s) => s.name);
+    const NAME = /^(?:sheet )?("[^"]+"|'(?:[^']|'')+'|[^\s!,"']+)(?:(?:!|, )(\$?[A-Z]{1,3}\$?\d+|\d+:\d+|[A-Z]+:[A-Z]+)(?![\p{L}\p{N}]))?/u;
     return (at) => {
-      const [, name = "", cells = ""] = /^(?:sheet )?("[^"]+"|'(?:[^']|'')+'|[^\s!,"']+)(?:!(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?|\d+:\d+|[A-Z]+:[A-Z]+))?/u.exec(at) ?? [];
+      const [, name = "", first = ""] = NAME.exec(at) ?? [];
       const sheet = sheets.find((s) => s === name.replace(/^["']|["']$/gu, "").replaceAll("''", "'"));
-      if (sheet === undefined) return null;
-      const quote = /^'/u.test(name) ? name : /[^\p{L}\p{N}_.]/u.test(sheet) ? `'${sheet.replaceAll("'", "''")}'` : sheet;
-      return cells === "" || !parseA1(cells.replaceAll("$", "")).ok ? sheet : `${quote}!${cells.replaceAll("$", "")}`;
+      const cells = first.replaceAll("$", "");
+      return sheet === undefined ? null : cells === "" || !parseA1(cells).ok ? sheet : addressOf(sheet, cells);
     };
   }
   if (file.format === "deck") {
@@ -50,12 +51,18 @@ function lineAt(file: Reading): (at: string) => string | null {
     return (at) => {
       const slide = slides[Number(/\bslide (\d+)/u.exec(at)?.[1] ?? 0) - 1];
       if (slide === undefined) return quoted(at, texts);
+      // `slide 3 "Visitors"` is the slide itself, by its title.
+      if (/^slide \d+(?: "[^"]*")?$/u.test(at)) return slide.line;
       const own = file.lines.filter((l) => l.slideId === slide.slideId);
       return quoted(at, own.map((l) => [l.line, bare(l.text)] as const)) ?? slide.line;
     };
   }
   if (file.format === "pdf")
-    return (at) => {
+    return (at, seen) => {
+      // A field is named by the words beside it, cut short where these are long.
+      const label = at === "the form" ? /"([^"…]+)/u.exec(seen)?.[1] : /^the form's "([^"…]+)/u.exec(at)?.[1];
+      const field = label === undefined ? undefined : file.lines.find((l) => l.part === "fields" && [l.label ?? "", l.field, l.text].some((t) => t.startsWith(label)));
+      if (field !== undefined) return field.line;
       const page = Number(/\bpage (\d+)/u.exec(at)?.[1] ?? 0);
       return file.lines.find((l) => l.part === "pages" && l.page === page)?.line ?? quoted(at, texts);
     };
@@ -76,5 +83,5 @@ export async function foundSince(file: Uint8Array, format: Format, was: Uint8Arr
   const now = await read(file, {});
   const lineOf = now.ok ? lineAt(now) : () => null;
   const once = new Map(all.toSorted((a, b) => a.rank - b.rank).map((f) => [`${f.key} ${f.at}`, f] as const));
-  return [...once.values()].map((f): Found => ({ code: findingCode(f.key), line: lineOf(f.at), said: `${upper(f.at)}: ${f.seen}.` }));
+  return [...once.values()].map((f): Found => ({ code: findingCode(f.key), line: lineOf(f.at, f.seen), said: `${upper(f.at)}: ${f.seen}.` }));
 }
