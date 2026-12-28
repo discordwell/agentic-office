@@ -220,7 +220,8 @@ export function shapeSeen(s: DeckSide, slide: SlideModel, piece: PieceModel, isA
   // A style names one of the theme's fills, each in shades of the colour that the style gives.
   // A program that writes a deck anew spells a style's shades out, which are told by the first of them.
   const shade = own === "gradient" && isAnew ? firstShade(s, piece, g) : null;
-  const fill: Seen | null = shade !== null ? { like: shade } : own !== null ? fillSeen(own, g) : piece.style?.fill == null ? "none" : { like: inkOf(piece.style.fill, g) };
+  const styled = piece.style?.fill == null ? null : inkOf(piece.style.fill, g);
+  const fill: Seen | null = shade !== null ? { like: shade } : own !== null ? fillSeen(own, g) : styled === null ? "none" : isAnew ? { like: styled } : styled;
   return new Map<string, Seen>([
     ...(fill === null ? [] : [["fill", fill] as const]),
     ...(line === null ? [] : [["line", line] as const]),

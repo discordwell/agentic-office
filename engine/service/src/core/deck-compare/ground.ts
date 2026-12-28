@@ -170,7 +170,7 @@ export function deckProperties(side: SideCtx, apart: ReadonlySet<number>): Prope
   const { deck, doc } = side.s;
   const name = (key: SlideModel["key"]): string[] => {
     const at = deck.slides.findIndex((s) => s.key === key);
-    return apart.has(at) ? [] : [side.slideName.get(deck.slides[at]?.part ?? ("" as PartName)) ?? ""];
+    return at < 0 || apart.has(at) ? [] : [side.slideName.get(deck.slides[at]?.part ?? ("" as PartName)) ?? ""];
   };
   const stated = new Map<string, string>([["size", `${deck.size.cx} ${deck.size.cy}`]]);
   if (deck.sections.length > 0) stated.set("sections", deck.sections.map((s) => `${s.name}: ${s.slides.flatMap(name).join(" ")}`).join("\n"));

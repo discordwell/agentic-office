@@ -158,7 +158,8 @@ function slideProperties(ctx: Ctx, side: SideCtx, slide: SlideModel, shape: (id:
     const effects = effectsSaid(left, c);
     // The count that each step has among all is the program's.
     const said = ctx.rewritten ? effects : canon(left, c).replace(/(?<=[ |])id=\d+/gu, "");
-    if (said !== "" && (effects !== "" || (slide.timing?.media.length ?? 0) > 0)) stated.set("movements", said);
+    const plays = descendants(t, c, "cMediaNode", P).some((e) => !isInside(t, e, without));
+    if (said !== "" && (effects !== "" || plays)) stated.set("movements", said);
   }
   return { stated, seen: new Map([["hidden", String(slide.hidden)]]) };
 }

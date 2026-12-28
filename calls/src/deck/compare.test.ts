@@ -86,3 +86,11 @@ test("a file that is no deck, and one that no program opens, are named by what t
   const r = await compare(club, new Uint8Array([1, 2, 3]));
   expect(r.ok ? null : r.refused[0]?.code).toBe("file_unreadable");
 });
+
+test("a box that its style fills and a hand fills in a colour near to it is another look, and one in the same colour is none", async () => {
+  const styled = (fill: string): Uint8Array =>
+    deck([{ id: 256, shapes: shape({ id: 5, at: [1, 5, 3, 1], words: ["Ask at the gate"] }).replace("</p:spPr>", `${fill}</p:spPr><p:style><a:lnRef idx="0"><a:schemeClr val="accent6"/></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent6"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent6"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style>`) }]);
+  const filled = (colour: string): string => `<a:solidFill>${colour}</a:solidFill>`;
+  expect(told(await compared(styled(""), styled(filled('<a:schemeClr val="accent6"/>'))))).toEqual([]);
+  expect(told(await compared(styled(""), styled(filled('<a:schemeClr val="accent6"><a:lumMod val="75000"/></a:schemeClr>'))))).toEqual([expect.stringMatching(/^format 1>1 fill #\w{6} → #\w{6}$/u)]);
+});
