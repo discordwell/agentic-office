@@ -43,7 +43,7 @@ test("a plain file has the paper and the language that its words or the caller n
 test("a letter's schedule on wide paper and its cover give no paper, and the font that most of its words have is the new file's", async () => {
   const georgia = (text: string): string => `<w:r><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="26"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
   const upright = '<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:pPr></w:p>';
-  const like = word(para(georgia("Dear Mrs Marlow")) + para(georgia("Thank you for your time on the telephone.")) + upright + para(run("Schedule")), { header: para(run("Heron Yard")) });
+  const like = word(para(georgia("Dear Mrs Teal")) + para(georgia("Thank you for your time on the telephone.")) + upright + para(run("Schedule")), { header: para(run("Heron Yard")) });
   const { file } = await made({ like, text: "Dear Mr Farrow" });
   expect(width(file)).toBe("11906");
   expect(partOf(file)).not.toContain("headerReference");

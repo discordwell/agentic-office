@@ -55,7 +55,7 @@ it("shows the header that what a cover covers takes from it, and its own footer"
 it("shows the page of the letter, and not that of the schedule at its end", async () => {
   const made = await madeLike(
     [
-      p("Dear Mrs Marlow"),
+      p("Dear Mrs Teal"),
       p("Thank you for your time on the telephone last Tuesday."),
       `<w:p><w:pPr><w:sectPr>${ref("head", "header")}${page(11906, 16838)}</w:sectPr></w:pPr></w:p>`,
       p("Schedule: ledges we compared, with the birds on each of them in every month of the year, and who counted them."),
