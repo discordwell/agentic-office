@@ -121,8 +121,10 @@ export function newRevisions(
     });
     // A paragraph put in or taken out at the end of its part has the break before it marked, on the line that stays.
     for (const { line, id, name } of marks) {
-      const next = lines.slice(lines.indexOf(line) + 1).findIndex((l) => was.has(l));
-      const added = lines.slice(lines.indexOf(line) + 1).slice(0, next < 0 ? undefined : next).at(-1);
+      // What floats beside the line is of its paragraph too.
+      const later = lines.slice(lines.indexOf(line) + 1).filter((l) => l.el !== line.el);
+      const next = later.findIndex((l) => was.has(l));
+      const added = later.slice(0, next < 0 ? undefined : next).at(-1);
       const until = lines.filter((l) => l.el > line.el && was.has(l)).reduce((least, l) => Math.min(least, l.el), n.t.count);
       const taken = [...struck].filter(([el]) => el > line.el && el < until).sort(([a], [b]) => a - b).at(-1);
       if (name === "w:ins" && added !== undefined) put(added, [id]);

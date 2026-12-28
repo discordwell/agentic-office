@@ -5,9 +5,10 @@ import { DEFAULTS, keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, t
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
 import { commentChanges, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
-import { placed, unsectioned, type Laid, type Layout } from "../layout.ts";
+import { placed, unsectioned, unworded, type Laid, type Layout } from "../layout.ts";
 import { lastPageRevisions, newRevisions } from "../revisions.ts";
 import { drawnOtherwise } from "../objects/drawn.ts";
+import { picturesOn } from "../objects/pictures.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, WordChange, WordCompared } from "../types.ts";
 import { among, lastPageChange, PAGE, stylesBeside, styleTurns, type StyleTurns } from "./beside.ts";
@@ -169,7 +170,18 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const styles = program === null ? defined : shown(defined, turnsBetween(before, after, pairs, new Map()), pairs);
   const found = turnsBetween(before, after, pairs, styles);
   const habits = program === null ? NO_HABITS : habitsOf(found, before, after, pairs, program);
-  const turns = new Map([...found].map(([l, some]) => [l, some.filter((t) => !habits.is(t))] as const));
+  // What the pictures and charts of a line show otherwise, whichever way the file writes them.
+  const drawings = new Map<Laid, string>();
+  for (const l of picturesOn(after).keys()) {
+    const old = was.get(l);
+    const what = old === undefined ? null : drawnOtherwise(before, old, after, l);
+    if (what !== null) drawings.set(l, what);
+  }
+  // An object that floats has a line of its own, and its paragraph's line shows nothing of it.
+  const other = (l: Laid): boolean => (found.get(l) ?? []).length > 0 || units.get(l)?.words !== units.get(was.get(l) as Laid)?.words;
+  const floats = new Set([...found].some(([, some]) => some.some(ofObject)) ? [...was.keys()].flatMap((l) => (l.kind === "opaque" && other(l) ? [`${l.scope} ${l.el}`] : [])) : []);
+  const beside = (l: Laid): boolean => l.kind !== "opaque" && floats.has(`${l.scope} ${l.el}`) && !drawings.has(l);
+  const turns = new Map([...found].map(([l, some]) => [l, some.filter((t) => !habits.is(t) && !(ofObject(t) && beside(l)))] as const));
   const gone = before.lines.filter((l) => !nowOf.has(l));
   const kept = revisionsKept(before, after);
   const revisions = tracks(after) ? newRevisions(before, after, was, gone, true, kept.there) : new Map<Laid, number[]>();
@@ -186,7 +198,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const changes = orderOf(before, after, nowOf).flatMap((l): SaidChange[] => {
     const isGone = !news.has(l);
     const old = isGone ? l : was.get(l);
-    if (!isGone && old !== undefined && old.pending.length === 0 && !comments.has(l) && !turns.has(l) && !revisions.has(l) && units.get(old)?.words === units.get(l)?.words) return [];
+    if (!isGone && old !== undefined && old.pending.length === 0 && !comments.has(l) && !turns.has(l) && !drawings.has(l) && !revisions.has(l) && units.get(old)?.words === units.get(l)?.words) return [];
     const now = isGone ? null : l;
     const place = {
       ...placed(l, old),
@@ -199,7 +211,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
     );
     const decided = decisions.map((d): SaidChange => ({ kind: d.kind, ...place, revisions: d.pending.id.split("+").map(Number) }));
     const some = turns.get(l) ?? [];
-    const drawn = some.length === 0 || old === undefined || now === null ? null : drawnOtherwise(before, old, after, now);
+    const drawn = drawings.get(l) ?? null;
     const own = ownKind(old, now, pairs, decisions, revisions.has(l), some, drawn, program !== null);
     decided.push(...(comments.get(l) ?? []));
     if (own === null) return decided;
@@ -209,7 +221,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   });
   const own = new Map([...styles].map(([name, some]) => [name, program === null ? some : some.filter(byHand)] as const));
   const page = lastPageChange(before, after);
-  const beside = [...(page === null && ofPage.length === 0 ? [] : [{ ...(page ?? PAGE), revisions: ofPage }]), ...stylesBeside(before, after, own, program === null).map((s) => s.change)];
+  const ofNoLine = [...(page === null && ofPage.length === 0 ? [] : [{ ...(page ?? PAGE), revisions: ofPage }]), ...stylesBeside(before, after, own, program === null).map((s) => s.change)];
   // What a program builds anew from the rest is nobody's change, if it wrote the whole file.
   const told = toldMoves(built.size === 0 ? changes : changes.filter((c) => !built.has(c)), all);
   const numbers = numbersBetween(before, after, all, told);
@@ -221,11 +233,14 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const contents: Note | null =
     program === null || built.size === 0 ? null : { code: "contents_anew", line: null, said: `${program} wrote the table of contents or an index its own way: what its lines have otherwise is not among the changes.` };
   const notes = [habits.note, numbers.note, contents].filter((x) => x !== null);
-  return { changes: toldChanges(among(told, [...restarted, ...beside], after)), notes, habit: habits.is, anew: program !== null, styles: own };
+  return { changes: toldChanges(among(told, [...restarted, ...ofNoLine], after)), notes, habit: habits.is, anew: program !== null, styles: own };
 }
 
 /** Whether a turn is of a picture or a chart, which `drawnOtherwise` says better. */
 const ofDrawing = ({ name, was, now }: Turn): boolean => /^~(?:the (?:picture|chart)|cut of the picture)$/u.test(name) || (name === "size" && / × /u.test(`${was}${now}`));
+
+/** Whether a turn is of an object at all: how it is drawn, where it floats, what it says to one who cannot see it. */
+const ofObject = (t: Turn): boolean => ofDrawing(t) || ["alt text", "turned", "~fill or line of the object", "~place on the page", "~look of the words in it"].includes(t.name);
 
 /** What a line's own change is, beside the pending ones decided on it; null for none. */
 function ownKind(
@@ -250,9 +265,9 @@ function ownKind(
   const same = p === q || (anew && even(p) === even(q));
   const said = [drawn, turnsSaid(drawn === null ? turns : turns.filter((t) => !ofDrawing(t)))].filter((x) => x !== null && x !== "").join(" · ");
   const what = said === "" ? {} : { what: said };
-  if (x.kind !== "table" && x.kind !== "pages" && !same) return { kind: old.text === now.text ? "format" : "text", ...what };
+  if (x.kind !== "table" && x.kind !== "pages" && !same) return { kind: unworded(old.text) === unworded(now.text) ? "format" : "text", ...what };
   if (decisions.length > 0) return null;
-  if (turns.length === 0) return revised ? { kind: "format" } : null;
+  if (turns.length === 0 && drawn === null) return revised ? { kind: "format" } : null;
   return { kind: x.kind === "pages" ? "pages" : "format", ...what };
 }
 

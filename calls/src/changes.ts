@@ -7,7 +7,7 @@ import { withIds } from "./change-id.ts";
 import { commentChanges, type AskedOf } from "./comments.ts";
 import { lastPageChange, PAGE, stylesBeside, styleTurns } from "./compare/beside.ts";
 import type { Decided, Written } from "./edits.ts";
-import { idOf, placed, unsectioned, type Laid, type Layout } from "./layout.ts";
+import { idOf, placed, unsectioned, unworded, type Laid, type Layout } from "./layout.ts";
 import { drawnOtherwise } from "./objects/drawn.ts";
 import { movedLines } from "./objects/moved.ts";
 import { pageEdits, pagesChanged } from "./objects/pages.ts";
@@ -176,7 +176,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
           ? []
           : [
               {
-                kind: isGone ? "removed" : old === undefined ? "added" : moved.has(l) ? "moved" : pageAlone(l, old) ? "pages" : t.words && old.text !== l.text ? "text" : "format",
+                kind: isGone ? "removed" : old === undefined ? "added" : moved.has(l) ? "moved" : pageAlone(l, old) ? "pages" : t.words && unworded(old.text) !== unworded(l.text) ? "text" : "format",
                 ...place,
                 revisions: revisions.get(l) ?? [],
                 ...(beside.has(l) ? { what: beside.get(l) ?? "" } : {}),

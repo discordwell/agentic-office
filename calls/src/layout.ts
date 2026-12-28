@@ -1,6 +1,7 @@
 // A Word file as its lines: the folder's files read back line by line, each line with where it stands, Word's own id
 // of its paragraph or row and the tracked changes in it. A paragraph of a row's cell is on the row's line, and so is
 // whatever else has no line of its own on the line round it.
+import { withoutAlt } from "@agentic-office/contracts/marks";
 import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
 import { attr, placesAmong, revisionsIn, viewOf, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
@@ -253,6 +254,9 @@ export const placed = (l: Laid, old: Laid | undefined): Placed => ({
   oldPara: old?.para ?? null,
   oldAt: old?.at ?? null,
 });
+
+/** A text without the alt texts of what it shows, in the line and floating. */
+export const unworded = (text: string): string => withoutAlt(text).replace(/ · alt text (?:absent|"(?:[^"]|"(?!⟧| · ))*")/gu, "");
 
 /** A line's text without the numbers of the sections that show it, a header's or footer's: they change as sections come and go. */
 export const unsectioned = (text: string): string => text.replace(/^\[sections? \d+(?:, \d+)* · /u, "[");
