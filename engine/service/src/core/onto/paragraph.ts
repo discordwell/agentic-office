@@ -201,7 +201,10 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     for (const kind of ["ins", "del", "moveFrom", "moveTo"]) markDecided.delete(`w:${kind}`);
     if (only === null || ownDecided.size > 0) {
       const turns = turnsOf(base.ownOf(pb.at), theirs.ownOf(pt.at)).filter((t) => !ask.habit(t));
-      const p = patched("pPr", { base: pb.pPr, theirs: pt.pPr, now: pPr }, new Set([...elementsOf("pPr", turns), ...ownDecided]), ask.prefer, dress.mapped);
+      // Under another style, or out of a list, a line says itself what that gave it: it looks as before for that alone. And a list is another one though it counts alike.
+      const isElsewhere = !ask.anew && turns.some((t) => t.name === "style" || t.name === "list level" || t.name === "numbers");
+      const said = isElsewhere ? [...propsIn(pb.pPr), ...propsIn(pt.pPr)].map((q) => q.name).filter((name) => !/^w:(?:rPr|sectPr|pPrChange)$/u.test(name)) : ask.anew ? [] : ["w:numPr"];
+      const p = patched("pPr", { base: pb.pPr, theirs: pt.pPr, now: pPr }, new Set([...elementsOf("pPr", turns), ...said, ...ownDecided]), ask.prefer, dress.mapped);
       if (p.clash) clash = true;
       let xml = p.xml;
       if (!p.clash) xml = outright("pPr", xml, turns, now.plain(styleIn(xml), null));
