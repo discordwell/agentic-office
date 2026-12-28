@@ -4,7 +4,7 @@
 import { brokenMarks, putOnto, savePackage, viewOf, withoutRemarks, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
 import type { OpenDocument } from "@agentic-office/contracts";
-import { giveWay } from "@agentic-office/contracts/turns";
+import { giveWay, inTurns } from "@agentic-office/contracts/turns";
 import type { TurnStamp } from "@agentic-office/types";
 import { unknownIds } from "../change-id.ts";
 import { changesBetween, laidOut, paired, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
@@ -42,7 +42,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const parts = partsOf([B, T, N], pairs, pairsOf(B, N), chosen, did.changes);
   await giveWay();
   const { remarks, met } = remarksOf(B, T, N, pairs, pairsOf(B, N), () => pairsOf(T, N), chosen === null ? null : chosen.changes, prefer);
-  const made = putOnto({
+  const made = await inTurns(putOnto({
     base: B.doc,
     theirs: T.doc,
     now: N.doc,
@@ -55,7 +55,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     pages: chosen === null || chosen.pages,
     heads: chosen === null ? null : chosen.heads,
     remarks,
-  });
+  }));
   await giveWay();
   if (!made.ok) return refusal("not_joined", `The files could not be made one: ${made.why}. That is a fault of ao.`);
   const file = made.doc === null ? now : savePackage(made.doc);

@@ -2,6 +2,7 @@
 // put in goes after what it stands after there, what it took out goes, what it moved is moved with all that `now` did to
 // it, and a block that both have is made one from the inside. Where one side took out what the other changed, that is
 // a clash. `now`'s markup is written in only where something changes.
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import { paraOf } from "../bring/atoms.ts";
 import type { PartName, TurnStamp } from "@agentic-office/types";
 import { heaviest, pairLines, type Item } from "../compare/pair-lines.ts";
@@ -450,8 +451,8 @@ export class Blocks {
     }
   }
 
-  /** One container in all three: its blocks made one. `whole`: all that differs in it is asked for. */
-  container(cb: number, ct: number, cn: number, whole: boolean, pairs?: { readonly theirs: Map<number, number>; readonly now: Map<number, number> }): void {
+  /** One container in all three: its blocks made one, in steps of a line. `whole`: all that differs in it is asked for. */
+  *container(cb: number, ct: number, cn: number, whole: boolean, pairs?: { readonly theirs: Map<number, number>; readonly now: Map<number, number> }): Steps<void> {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     if (b.source(cb) === t.source(ct) && b.leads(cb) === t.leads(ct) && !this.#ask.remarked.has(ct)) return;
     const kids = (s: Side, c: number): number[] => children(s.n, c).filter((k) => BLOCKS.has(s.n.name[k] ?? ""));
@@ -472,7 +473,8 @@ export class Blocks {
     for (const x of B) {
       const [y, z] = [toT.get(x), toN.get(x)];
       if (grouped.has(x)) continue;
-      if (y !== undefined && z !== undefined) this.#node(x, y, z, whole);
+      yield;
+      if (y !== undefined && z !== undefined) yield* this.#node(x, y, z, whole);
       else if (y === undefined && z !== undefined && this.#told("base", x) && this.#asked(x, null, whole)) {
         const isEnd = this.#closings.some((c) => c.goes === "now" && c.now?.el === z && c.base?.el !== x);
         if (this.#same(b, x, n, z) && !this.#ask.newer.now.has(z) && !isEnd) gone.add(z);
@@ -513,6 +515,7 @@ export class Blocks {
       return k <= (anchor === null ? -1 : (atN.get(anchor) ?? -1)) ? anchor : (N[k - 1] ?? null);
     };
     for (const y of T) {
+      yield;
       if (grouped.theirs.has(y)) {
         anchor = grouped.theirs.get(y) ?? anchor;
         beside = true;
@@ -1166,11 +1169,11 @@ export class Blocks {
   }
 
   /** One block that all three have. */
-  #node(x: number, y: number, z: number, outer: boolean): void {
+  *#node(x: number, y: number, z: number, outer: boolean): Steps<void> {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     // A control that stands round a cell in one file alone, as an editor writes none there, is none of the cell's own.
     const inner = [[b, x], [t, y], [n, z]].map(([side, el]) => this.#cellIn(side as Side, el as number)) as [number, number, number];
-    if (inner.some((c, k) => c !== [x, y, z][k]) && [[b, x], [t, y], [n, z]].some(([side, el]) => (side as Side).n.name[el as number] === "w:tc")) return this.#node(...inner, outer);
+    if (inner.some((c, k) => c !== [x, y, z][k]) && [[b, x], [t, y], [n, z]].some(([side, el]) => (side as Side).n.name[el as number] === "w:tc")) return yield* this.#node(...inner, outer);
     const name = n.n.name[z];
     const { lines } = this.#kin;
     if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && !this.#marked(x, y) && !this.#widened.has(n.n.t.parent[z] ?? -1) && lines.base.has(x) && !this.#holds.base.has(x) && !this.#holds.theirs.has(y)) return;
@@ -1179,18 +1182,18 @@ export class Blocks {
     if (new Set([b.n.name[x], t.n.name[y], name]).size > 1) return this.#reframed(x, y, z, whole);
     if (name === "w:p") return this.#paragraph(x, y, z, whole);
     if (name === "w:sdt") {
-      return this.#control(x, y, z, whole);
+      return yield* this.#control(x, y, z, whole);
     }
     if (name === "w:gridCol" || name === "w:customXml") return void (whole && this.#replaced(x, y, z, { base: x, theirs: y, now: z }));
     const kind: Kind = name === "w:tbl" ? "tblPr" : name === "w:tr" ? "trPr" : "tcPr";
     this.#properties(kind, x, y, z, whole);
-    if (name === "w:tbl") return this.#table(x, y, z, whole);
-    if (name === "w:tr") return this.#row(x, y, z, whole);
-    this.container(x, y, z, whole);
+    if (name === "w:tbl") return yield* this.#table(x, y, z, whole);
+    if (name === "w:tr") return yield* this.#row(x, y, z, whole);
+    yield* this.container(x, y, z, whole);
   }
 
   /** A control round blocks: its words as those of any lines, or the value it holds whole. */
-  #control(x: number, y: number, z: number, whole: boolean): void {
+  *#control(x: number, y: number, z: number, whole: boolean): Steps<void> {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const content = (s: Side, el: number): number => child(s.n, el, "w:sdtContent");
     const pr = (s: Side, el: number): number => child(s.n, el, "w:sdtPr");
@@ -1203,10 +1206,10 @@ export class Blocks {
       new Set([p.value, q.value, r.value]).size === 3 && this.#paired(b, kids(b, cb), t, kids(t, ct), this.#kin.theirs, this.#kin.lines.theirs).size === 0 && this.#paired(b, kids(b, cb), n, kids(n, cn), this.#kin.now, this.#kin.lines.now).size === 0;
     if (cb < 0 || ct < 0 || cn < 0 || (![p, q, r].some((c) => c.whole) && !isAnew())) {
       if (whole) this.#replaced(pr(b, x), pr(t, y), pr(n, z), met);
-      if (cb >= 0 && ct >= 0 && cn >= 0) this.container(cb, ct, cn, whole);
+      if (cb >= 0 && ct >= 0 && cn >= 0) yield* this.container(cb, ct, cn, whole);
       return;
     }
-    if (p.value === q.value || q.value === r.value) return p.value === q.value ? this.container(cb, ct, cn, whole) : undefined;
+    if (p.value === q.value || q.value === r.value) return p.value === q.value ? yield* this.container(cb, ct, cn, whole) : undefined;
     if (!whole && this.#ask.only?.revisions.size === 0) return;
     if (p.value !== r.value) {
       this.clashes.push(met);
@@ -1215,7 +1218,7 @@ export class Blocks {
     const at = elementRange(n.n.t, pr(n, z));
     const opened = openedAs(n.source(pr(n, z)), t.source(pr(t, y)));
     const splices = this.splices.length;
-    if (p.value === r.value) this.container(cb, ct, cn, whole);
+    if (p.value === r.value) yield* this.container(cb, ct, cn, whole);
     else {
       const paras = (s: Side, c: number): number[] => {
         const some = kids(s, c);
@@ -1253,7 +1256,7 @@ export class Blocks {
     const each = (some: readonly number[], of: "read" | "beside"): void =>
       some.forEach((into, k) => {
         const [was, is] = [B, T].map((all) => (all[of].length === some.length ? all[of][k] : all.read[k % Math.max(1, all.read.length)]));
-        if (was !== undefined && is !== undefined) this.container(was, is, into, whole);
+        if (was !== undefined && is !== undefined) atOnce(this.container(was, is, into, whole));
       });
     each(N.read, "read");
     // Each form says the same, and is told once.
@@ -1416,7 +1419,7 @@ export class Blocks {
   }
   #byColumn = new Map<number, { readonly theirs: Map<number, number>; readonly now: Map<number, number> }>();
 
-  #table(x: number, y: number, z: number, whole: boolean): void {
+  *#table(x: number, y: number, z: number, whole: boolean): Steps<void> {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const [cb, ct, cn] = [this.#columns(b, x), this.#columns(t, y), this.#columns(n, z)];
     const [theirs, now] = [this.#sameColumns(x, cb, t, y, ct, this.#kin.theirs), this.#sameColumns(x, cb, n, z, cn, this.#kin.now)];
@@ -1444,12 +1447,12 @@ export class Blocks {
       // A column that is struck stands until that is decided.
       const struckOne = this.#ask.stamp !== null && cb !== null && theirs.size < cb.length;
       if (!asThere && gb >= 0 && gt >= 0 && gn >= 0 && whole && !struckOne && ct !== null && cb !== null && (ct.length !== cb.length || turnsOf(b.look(x), t.look(y)).some((turn) => turn.name === "column widths" && !this.#ask.habit(turn))))
-        this.container(gb, gt, gn, whole, { theirs: by(cols(b, gb), cols(t, gt), theirs), now: by(cols(b, gb), cols(n, gn), now) });
+        yield* this.container(gb, gt, gn, whole, { theirs: by(cols(b, gb), cols(t, gt), theirs), now: by(cols(b, gb), cols(n, gn), now) });
       if (this.splices.length > before) this.#widened.add(z);
       if (this.splices.length > before || (struckOne && !asThere)) this.untracked.add("the widths of a table's columns");
     }
     if (theirs !== null && now !== null && cb !== null && ct !== null && cn !== null) this.#fitted.set(z, fitting(theirs, now, twins, ct.length, cn.length));
-    this.container(x, y, z, whole);
+    yield* this.container(x, y, z, whole);
     this.#ownRows(x, y, z);
   }
   /** A column's place in the grid of `theirs`, and its place in that of `now`, where both put the same one in. */
@@ -1513,7 +1516,7 @@ export class Blocks {
     return `${open}${parts.filter((p) => !isCell(p)).join("")}${laid.join("")}</w:tr>`;
   }
 
-  #row(x: number, y: number, z: number, whole: boolean): void {
+  *#row(x: number, y: number, z: number, whole: boolean): Steps<void> {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const cells = (s: Side, el: number): number[] => children(s.n, el).filter((k) => s.n.name[k] === "w:tc" || s.n.name[k] === "w:sdt");
     const [B, T, N] = [cells(b, x), cells(t, y), cells(n, z)];
@@ -1546,7 +1549,7 @@ export class Blocks {
     const news = (s: Side, some: readonly number[], of: ReadonlyMap<number, number>): boolean => some.some((c) => ![...of.values()].includes(c) && this.#words(s, c).replace(/[\s\u0002]+/gu, "") !== "");
     if (goes(n, z) && news(t, T, toT)) this.clashes.push({ base: x, theirs: y, now: z, stands: "theirs" });
     else if (goes(t, y) && news(n, N, toN)) this.clashes.push({ base: x, theirs: y, now: z, stands: "now" });
-    this.container(x, y, z, whole, { theirs: toT, now: toN });
+    yield* this.container(x, y, z, whole, { theirs: toT, now: toN });
   }
 
   /** The pages of a section, each value of its own, as markup; null where nothing changes. Its page heads stay. */
