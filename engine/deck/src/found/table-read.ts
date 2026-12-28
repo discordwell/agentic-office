@@ -2,7 +2,7 @@
 // cells' own look, the table's style, one that PowerPoint knows by its id alone too, and the slide's theme.
 import { bodyWords } from "@agentic-office/service/ao/check";
 import { coverOf, drawColor, drawnFill, effectiveRun, withBuiltInStyles, type ColorContext, type DeckModel, type PieceModel, type SlideModel } from "@agentic-office/service/core/pml";
-import { colorsOf } from "@agentic-office/deck/departs";
+import { colorsOf } from "../departs.ts";
 
 export interface RowRead {
   /** The colour all its cells are filled with, "none" where the slide shows through; null where they differ or it is not known. */

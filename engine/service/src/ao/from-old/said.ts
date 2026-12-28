@@ -96,6 +96,6 @@ export function docCompared(was: DocStands, now: DocStands): Compared {
     ],
     apart: [...words, ...THINGS.flatMap(([k, what]) => countLine(what, was.things[k], now.things[k])), ...tracked.apart],
     left: leftSaid(was, now.linked),
-    unseen: "fonts, spacing, page breaks, and page numbers and dates a field works out",
+    unseen: "fonts, spacing, page breaks, which words and rows are hidden, where links lead, the numbers of lists, how text is parted into paragraphs and cells, and page numbers and dates a field works out",
   };
 }

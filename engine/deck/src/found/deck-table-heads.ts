@@ -3,7 +3,7 @@
 import type { Finding } from "@agentic-office/service/ao/check";
 import { contrast } from "@agentic-office/service/core/checks";
 import { showsOn } from "./colours-apart.ts";
-import type { DeckLook } from "./parts.ts";
+import type { DeckLook } from "@agentic-office/service/ao/found";
 import { quoted } from "@agentic-office/service/ao/found";
 import { nameOf, tablesOf, type TableRead } from "./table-read.ts";
 

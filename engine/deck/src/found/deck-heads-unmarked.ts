@@ -1,7 +1,7 @@
 // A table whose first row is not marked as its header where the same work marked the others', or put it into a deck
 // whose tables all have theirs marked: a screen reader reads its figures out without their headings.
 import { listed, type Finding } from "@agentic-office/service/ao/check";
-import type { DeckLook } from "./parts.ts";
+import type { DeckLook } from "@agentic-office/service/ao/found";
 import { oldOf } from "./deck-table-turns.ts";
 import { quoted, slidesOf } from "@agentic-office/service/ao/found";
 import { nameOf, tablesOf, type TableRead } from "./table-read.ts";

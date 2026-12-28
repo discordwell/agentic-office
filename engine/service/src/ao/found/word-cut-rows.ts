@@ -1,12 +1,11 @@
 // The words of a table's cell that its rows cut off, each being exactly so high, and those of a text box of a set size:
 // Word draws both at their height and nothing of what runs below, while the file and its text have them whole. Reckoned
 // from the file alone, as a save reckons it (core/drawn), and said only where letters go and not the blank under them.
-import { randomBytes } from "node:crypto";
 import type { OpenDocument } from "@agentic-office/contracts";
-import { cut, isUneven, some, type Finding } from "@agentic-office/service/ao/check";
-import { mintInitialAnchors } from "@agentic-office/service/core/anchors";
-import { drawnIn } from "@agentic-office/service/core/drawn";
-import type { WordLook } from "./parts.ts";
+import { cut, isUneven, some, type Finding } from "../check/index.ts";
+import { mintInitialAnchors } from "../../core/anchors/index.ts";
+import { drawnIn } from "../../core/drawn/index.ts";
+import type { WordLook } from "./look.ts";
 
 /** The share of a line that lies under its letters' feet. */
 const UNDER_FEET = 0.22;
@@ -23,7 +22,7 @@ const start = (c: CutCell): string => c.words.split("\n")[0] ?? "";
 
 function cutCells(doc: OpenDocument | null): CutCell[] {
   if (doc === null) return [];
-  const drawn = drawnIn({ doc, anchors: mintInitialAnchors(doc, { bytes: (n) => new Uint8Array(randomBytes(n)) }) });
+  const drawn = drawnIn({ doc, anchors: mintInitialAnchors(doc, { bytes: (n) => crypto.getRandomValues(new Uint8Array(n)) }) });
   return drawn.flatMap(({ level, words = "" }) => {
     if (level === undefined || words.trim() === "" || /\n\s*$/u.test(words)) return [];
     const cell = { words, needs: level.pt, lines: level.lines, high: level.high, rows: level.rows };

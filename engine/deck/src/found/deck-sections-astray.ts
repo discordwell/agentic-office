@@ -3,7 +3,7 @@
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import type { DeckModel } from "@agentic-office/service/core/pml";
 import { quoted, SECTIONS, slidesOf, type Spot } from "@agentic-office/service/ao/found";
-import type { DeckLook } from "./parts.ts";
+import type { DeckLook } from "@agentic-office/service/ao/found";
 
 interface Listed {
   readonly name: string;

@@ -3,8 +3,8 @@
 import { bodyWords, type Finding } from "@agentic-office/service/ao/check";
 import { effectivePara, type DeckModel, type EffectivePara, type ParagraphModel } from "@agentic-office/service/core/pml";
 import type { BodyFit } from "@agentic-office/service/core/fit";
-import { slideFit } from "@agentic-office/deck/drawn";
-import type { DeckLook } from "./parts.ts";
+import { slideFit } from "../drawn.ts";
+import type { DeckLook } from "@agentic-office/service/ao/found";
 import { quoted, saidOnce, type Spot } from "@agentic-office/service/ao/found";
 
 const TYPED = /^[•●▪◦‣■□·]\s*\S/u;

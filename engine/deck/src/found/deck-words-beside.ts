@@ -5,12 +5,12 @@ import { packagePart } from "@agentic-office/service/core";
 import { comeByClicks, type PieceModel } from "@agentic-office/service/core/pml";
 import type { Box, Emu } from "@agentic-office/types";
 import { sizedRuns } from "@agentic-office/service/core/pieces";
-import { slideFit, type Placed, type SlideFit } from "@agentic-office/deck/drawn";
+import { slideFit, type Placed, type SlideFit } from "../drawn.ts";
 import { roomFor } from "./deck-lands.ts";
 import { SMALLEST } from "./deck-size-ways.ts";
 import { TILTED } from "./deck-words-crossed.ts";
 import { wrappedIn } from "./deck-wrapped.ts";
-import type { DeckLook } from "./parts.ts";
+import type { DeckLook } from "@agentic-office/service/ao/found";
 import { quoted, slidesOf, type Spot, upper } from "@agentic-office/service/ao/found";
 
 /** Out by less than this, 0.1 in in all, shows in no slide. */

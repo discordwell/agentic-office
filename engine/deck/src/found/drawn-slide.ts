@@ -2,7 +2,7 @@
 // drawn as, and those a click brings in or takes away.
 import type { PieceExtent } from "@agentic-office/service/core/fit";
 import { comeByClicks, type PieceModel } from "@agentic-office/service/core/pml";
-import type { DrawnDeck, SlideFit } from "@agentic-office/deck/drawn";
+import type { DrawnDeck, SlideFit } from "../drawn.ts";
 
 export interface Piece {
   readonly model: PieceModel;

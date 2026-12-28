@@ -1,8 +1,8 @@
 // Whether a piece of a slide, moved by so much, stands on no other further than it does now.
 import type { Box, Emu } from "@agentic-office/types";
 import { intersect, isBackground, layoutBody, packMetrics } from "@agentic-office/service/core/fit";
-import type { DrawnDeck } from "@agentic-office/deck/drawn";
-import { inkOf, wordsIn } from "@agentic-office/deck/onto-nothing";
+import type { DrawnDeck } from "../drawn.ts";
+import { inkOf, wordsIn } from "../onto-nothing.ts";
 import { leaves, type Slide } from "./drawn-slide.ts";
 
 /** Pieces that meet by less than this, 0.03 in, are not seen to. */

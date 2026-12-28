@@ -2,7 +2,7 @@
 // before it: its divider and what came with it, where nothing the section held before comes after them.
 import { slidesNow, type Finding } from "@agentic-office/service/ao/check";
 import { chapterOf, dividersOf, ownSection, quoted, sectionsOf, slidesOf } from "@agentic-office/service/ao/found";
-import type { DeckLook } from "./parts.ts";
+import type { DeckLook } from "@agentic-office/service/ao/found";
 
 export function chapterInside({ was, now }: DeckLook): Finding[] {
   if (was === null || now.deck.sections.length === 0) return [];

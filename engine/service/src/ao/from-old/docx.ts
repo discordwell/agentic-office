@@ -1,7 +1,7 @@
 // What stands in the .docx made from an old document: the words of its stories, its tables, pictures, notes, comments
 // and tracked words, read from its own parts.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { packageParts, partXml } from "../../core/opc/index.ts";
+import { mainDocumentPart, packageParts, partXml, relationshipsOf } from "../../core/opc/index.ts";
 import { DocTally } from "./doc-tally.ts";
 import { Fields } from "./fields.ts";
 import type { DocStands, Story } from "./types.ts";
@@ -70,10 +70,20 @@ function partInto(tally: DocTally, xml: string, story: Story): void {
   });
 }
 
+/** The headers and footers that a section has: one that none has any more shows on no page. */
+function runningOf(doc: OpenDocument): ReadonlySet<string> {
+  const main = mainDocumentPart(doc);
+  const read = partXml(doc, main);
+  const ids = new Set(read?.ok === true ? [...read.xml.text.matchAll(/<w:(?:header|footer)Reference\b[^>]*?\b\w+:id="([^"]+)"/gu)].map((m) => m[1]) : []);
+  return new Set(relationshipsOf(doc, main).flatMap((r) => (r.part !== null && ids.has(r.id) ? [String(r.part)] : [])));
+}
+
 export function docxStands(doc: OpenDocument): DocStands {
   const tally = new DocTally();
+  const running = runningOf(doc);
   for (const part of packageParts(doc)) {
     const story = STORY[PART.exec(part.contentType ?? "")?.[1] ?? ""];
+    if (story === "headers" && !running.has(part.name)) continue;
     const read = story === undefined ? undefined : partXml(doc, part.name);
     if (story !== undefined && read?.ok === true) partInto(tally, read.xml.text, story);
   }

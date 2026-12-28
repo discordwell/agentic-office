@@ -3,7 +3,7 @@
 // slides beside it; a chapter that starts with a divider slide, as the deck's sections do, wants one of its own.
 import { slidesNow, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { chapterOf, dividersOf, ownSection, quoted, sectionsOf, slidesOf, type Spot } from "@agentic-office/service/ao/found";
-import type { DeckLook } from "./parts.ts";
+import type { DeckLook } from "@agentic-office/service/ao/found";
 
 /** So many new slides in a row may be a part of the deck of their own. */
 const PART = 3;

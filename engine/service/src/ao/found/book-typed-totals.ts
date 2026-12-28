@@ -1,16 +1,13 @@
 // A sheet that a change put into a workbook, or one of a workbook that this session made, whose totals are numbers typed
 // under the rows they add up, or in a column beside them: right today, and wrong once a figure is corrected, with nothing
 // to show it. A person whose own sheets hold such totals is told nothing.
-import { resolve } from "node:path";
-import { isTotal, sheetsNow, type Finding } from "@agentic-office/service/ao/check";
-import { isFilled, regionsOf } from "@agentic-office/service/core/regions";
-import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { isTotal, sheetsNow, type Finding } from "../check/index.ts";
+import { isFilled, regionsOf } from "../../core/regions/index.ts";
+import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import type { CellAt } from "@agentic-office/types";
 import { formatA1 } from "@agentic-office/types";
-import { cellsOn } from "@agentic-office/service/ao/found";
-import { givenHere, ownCopies } from "./copy-of.ts";
-import { givenBooks } from "./given.ts";
-import type { BookLook } from "./parts.ts";
+import { cellsOn } from "./book-places.ts";
+import type { BookLook } from "./look.ts";
 
 /** Rows that a number adds up, from which on it is their total and no chance. */
 const ROWS = 3;
@@ -77,19 +74,12 @@ type Find = (model: WorkbookModel, sheet: SheetModel) => Typed[];
 /** Each kind by itself: an export with a column of typed totals says nothing of the totals a person writes under a list. */
 const KINDS: readonly Find[] = [(_, sheet) => typedIn(sheet), typedBeside];
 
-/** Whether this session made the file: it keeps copies of those that were there, and none of this one. */
-function isMadeHere(file: string | null, env: NodeJS.ProcessEnv): boolean {
-  if (file === null || ownCopies(env) === null) return false;
-  const given = givenHere(env);
-  return !given.has(file) && !given.has(resolve(file));
-}
-
-export function typedTotals({ was, now, file, env }: BookLook): Finding[] {
-  if (was === null && !isMadeHere(file, env)) return [];
+export function typedTotals({ was, now, beside }: BookLook): Finding[] {
+  if (was === null && !beside.isNew()) return [];
   const stood = new Set(was === null ? [] : sheetsNow(was.model, now.model).values());
   const fresh = now.model.sheets.filter((s) => !stood.has(s));
   const has = (find: Find) => (m: WorkbookModel): boolean => m.sheets.some((s) => find(m, s).length > 0);
-  const kinds = KINDS.filter((find) => fresh.some((s) => find(now.model, s).length > 0) && !(was !== null && has(find)(was.model)) && !givenBooks(env).some(has(find)));
+  const kinds = KINDS.filter((find) => fresh.some((s) => find(now.model, s).length > 0) && !(was !== null && has(find)(was.model)) && !beside.books().some(has(find)));
   const found = fresh.map((sheet) => ({ sheet, typed: kinds.flatMap((find) => find(now.model, sheet)) }));
   return found.flatMap(({ sheet, typed }): Finding[] => {
     const [first] = typed;

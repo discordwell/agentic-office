@@ -5,9 +5,9 @@ import { slidesNow, bodyWords, isNoteText, type DeckRead, type Finding } from "@
 import { brokenWord, fitSlide, packMetrics, type SlideFit } from "@agentic-office/service/core/fit";
 import { comeByClicks, effectiveRun, type DeckModel, type PieceModel, type SlideModel, type TextBody } from "@agentic-office/service/core/pml";
 import { plainText } from "@agentic-office/service/core/pieces";
-import { slideFit, type Placed } from "@agentic-office/deck/drawn";
+import { slideFit, type Placed } from "../drawn.ts";
 import { once, quoted } from "@agentic-office/service/ao/found";
-import { type DeckLook } from "./parts.ts";
+import { type DeckLook } from "@agentic-office/service/ao/found";
 
 /** Words this size or larger are read from any seat; a table in them is small only beside tables that all have one size. */
 const LARGE = 14;

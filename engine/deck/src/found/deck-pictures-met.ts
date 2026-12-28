@@ -5,11 +5,11 @@
 import type { DeckRead, Finding } from "@agentic-office/service/ao/check";
 import type { PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import type { Box } from "@agentic-office/types";
-import { shareOf } from "@agentic-office/deck/behind";
-import { slideFit, type SlideFit } from "@agentic-office/deck/drawn";
-import { inksOf, pixelsIn } from "@agentic-office/deck/image-parts";
-import { drawingsBehind } from "@agentic-office/deck/over";
-import type { DeckLook } from "./parts.ts";
+import { shareOf } from "../behind.ts";
+import { slideFit, type SlideFit } from "../drawn.ts";
+import { inksOf, pixelsIn } from "../image-parts.ts";
+import { drawingsBehind } from "../over.ts";
+import type { DeckLook } from "@agentic-office/service/ao/found";
 import { slidesOf, type Spot } from "@agentic-office/service/ao/found";
 
 /** The most of the slide that a mark of the layout takes: a larger picture is part of its ground. */

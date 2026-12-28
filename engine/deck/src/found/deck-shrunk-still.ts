@@ -5,10 +5,10 @@
 import { bodyWords, every, listed, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { layoutBody, packMetrics } from "@agentic-office/service/core/fit";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
-import { slideFit } from "@agentic-office/deck/drawn";
+import { slideFit } from "../drawn.ts";
 import { ofLibreOffice, stated } from "@agentic-office/service/ao/found";
 import { sizeOf } from "./deck-small-words.ts";
-import type { DeckLook } from "./parts.ts";
+import type { DeckLook } from "@agentic-office/service/ao/found";
 
 /** A stored scale at most this far down is seen, in percent; PowerPoint's own steps down to it may be its other measure of the letters. */
 const SEEN = 80;

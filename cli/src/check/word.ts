@@ -2,16 +2,15 @@
 // pages show drawn.
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { FileNames } from "@agentic-office/service/ao";
-import { barePages, bothTicked, boundBehind, closedGaps, daysTurnedIn, fromWeb, halfTurned, headAgain, leftNumbers, letterForPounds, numbersApart, oddItems, partedFrom, putTwice, typedBullets, unevenRows, untitled, wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-office/service/ao/check";
+import { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-office/service/ao/check";
 import { today } from "../left-untrue.ts";
 import { calledClean, type Finder, notSummed, offTotalsInWord, once, unopenedWord, WORD_RULES } from "@agentic-office/service/ao/found";
 import { foundBy, isWhole, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
-import { cutRowFindings } from "./word-cut-rows.ts";
 import { wordPages } from "./word-laid.ts";
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<WordLook>[] = [...WORD_RULES, cutRowFindings];
+const FINDERS: readonly Finder<WordLook>[] = WORD_RULES;
 
 /** The parts of a Word file's check. `old`: the file as it was, null where none is known. */
 export function wordParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
