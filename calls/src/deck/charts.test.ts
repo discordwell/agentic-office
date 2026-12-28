@@ -10,35 +10,35 @@ const CHART = "/ppt/charts/chart1.xml";
 const rich = (words: string): string => `<c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${words}</a:t></a:r></a:p></c:rich></c:tx>`;
 const label = (words: string): string => `<c:dLbls><c:dLbl><c:idx val="0"/>${rich(words)}<c:showVal val="1"/></c:dLbl><c:showVal val="0"/></c:dLbls>`;
 
-/** A deck of one chart whose every text has the name "Marlow" in it. */
+/** A deck of one chart whose every text has the name "Weston" in it. */
 function boats(edit: (xml: string) => string = (xml) => xml): Uint8Array {
-  const chart = { title: "Boats of Marlow", categories: ["Marlow quay", "Marlow", "Upper lock"], series: [{ name: "Marlow", values: [3, 4, 5] }, { name: "Marlow and others", values: [7, 9, 8] }] };
+  const chart = { title: "Boats of Weston", categories: ["Weston quay", "Weston", "Upper lock"], series: [{ name: "Weston", values: [3, 4, 5] }, { name: "Weston and others", values: [7, 9, 8] }] };
   const file = deckOf([{ layout: "Title Only", pieces: [title("Boats"), { kind: "chart", name: "Boats", box: box(1, 2, 8, 4), chart: 0 }] }], { charts: [chart] });
   const said = withPart(file, CHART, (xml) =>
     edit(
       xml
-        .replace(/(<c:axPos val="b"\/>)/u, `$1<c:title>${rich("Quays of Marlow")}</c:title>`)
-        .replace(/(<c:axPos val="l"\/>)/u, `$1<c:title>${rich("Marlow")}</c:title>`)
-        .replace(/(<c:invertIfNegative val="0"\/>)/u, `$1${label("Marlow, shut")}`),
+        .replace(/(<c:axPos val="b"\/>)/u, `$1<c:title>${rich("Quays of Weston")}</c:title>`)
+        .replace(/(<c:axPos val="l"\/>)/u, `$1<c:title>${rich("Weston")}</c:title>`)
+        .replace(/(<c:invertIfNegative val="0"\/>)/u, `$1${label("Weston, shut")}`),
     ),
   );
-  return withPart(said, "/ppt/slides/slide1.xml", (xml) => xml.replace(/(<p:graphicFrame>.*?<p:cNvPr id="\d+" name="Boats")[^>]*\/>/u, '$1 descr="Boats of Marlow"/>'));
+  return withPart(said, "/ppt/slides/slide1.xml", (xml) => xml.replace(/(<p:graphicFrame>.*?<p:cNvPr id="\d+" name="Boats")[^>]*\/>/u, '$1 descr="Boats of Weston"/>'));
 }
 const chartLines = async (file: Uint8Array) => (await reading(file)).lines.filter((l) => l.kind === "chart" || l.kind === "alt");
 
 test("every text of a chart takes its own new words in one call, whichever others hold the old ones", async () => {
   const file = boats();
   const lines = await chartLines(file);
-  const said = lines.filter((l) => l.text.includes("Marlow"));
-  expect(said.map((l) => l.line.replace(/^\w+:/u, ""))).toEqual(["title", "category axis title", "value axis title", "categories", 'series "Marlow"', 'label "Marlow" 1', 'series "Marlow and others"', "alt"]);
+  const said = lines.filter((l) => l.text.includes("Weston"));
+  expect(said.map((l) => l.line.replace(/^\w+:/u, ""))).toEqual(["title", "category axis title", "value axis title", "categories", 'series "Weston"', 'label "Weston" 1', 'series "Weston and others"', "alt"]);
   // A label stands under the name its series has, and is called by it.
-  const other = (t: string): string => (t.startsWith("label ") ? t.replace(": Marlow", ": Lowe") : t.replaceAll("Marlow", "Lowe"));
+  const other = (t: string): string => (t.startsWith("label ") ? t.replace(": Weston", ": Lowe") : t.replaceAll("Weston", "Lowe"));
   const edits = said.map((l): DeckEdit => ({ line: l.line, text: other(l.text) }));
   for (const some of [edits, edits.toReversed(), edits.slice(0, 5), edits.slice(4), ...edits.map((e) => [e])]) {
     const done = await changed(file, some);
     const [was, now] = [lines, await chartLines(done.file)].map((all) => all.map((l) => l.text.trim())) as [string[], string[]];
     const asked = was.map((t, k) => (some.some((e) => "line" in e && e.line === lines[k]?.line) ? other(t) : t));
-    const called = now.some((t) => t.startsWith('series "Lowe":')) ? asked.map((t) => t.replace('label "Marlow"', 'label "Lowe"')) : asked;
+    const called = now.some((t) => t.startsWith('series "Lowe":')) ? asked.map((t) => t.replace('label "Weston"', 'label "Lowe"')) : asked;
     expect(now).toEqual(called);
     // Names and figures that change together are one change, of an edit of one of its lines.
     const lineOf = (k: number | undefined): string => said.find((l) => l.line === (some[k ?? -1] as { line: string } | undefined)?.line)?.text ?? "no edit";
