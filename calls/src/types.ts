@@ -158,8 +158,8 @@ export interface JoinOptions {
    */
   readonly tracked?: boolean;
   /**
-   * Whose words stand where `theirs` and `now` both changed the same ones; `now`'s where it is left out. Words that one
-   * side wrote in a line that the other took out stand in any case.
+   * Whose words stand where `theirs` and `now` both changed the same ones, or words near each other; `now`'s where it
+   * is left out. Words that one side wrote in a line that the other took out stand in any case.
    */
   readonly prefer?: "now" | "theirs";
   /**
