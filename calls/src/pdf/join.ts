@@ -1,11 +1,12 @@
 // join, of three states of a PDF: what somebody did to it put onto another state, field by field, mark by mark, line by
 // line and page by page, as edits of the file it goes onto. Where both changed one thing, each its own way, one stands.
 import { hundredfold, marksOf, printedDigits } from "@agentic-office/service/core/pdf/fill";
-import { Telling } from "@agentic-office/service/core/pdf/black";
+import { lookSays, Telling } from "@agentic-office/service/core/pdf/black";
 import { mergedWords } from "@agentic-office/service/core/pdf/words";
 import type { JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts";
 import { between, comparePdf, statesOf, type State } from "./between.ts";
 import { changePdf } from "./change.ts";
+import { markName } from "./lines.ts";
 import type { Pair } from "./compare.ts";
 import { refuse } from "./said.ts";
 import type { PagesPaired } from "./same-pages.ts";
@@ -78,7 +79,9 @@ async function sayer({ read }: State, all: readonly Did[], barred: Telling): Pro
     doc.close();
   }
   const text = (l: PdfLine | null): string => (l === null ? "" : l.part === "fields" ? `${l.text} ${JSON.stringify(l.value)}` : l.part === "marks" ? `${l.words} ${l.author ?? ""}` : l.text);
-  return (d) => (d.change.part === "pages" ? d.is !== null && pages.has(d.is.page - 1) : barred.by(text(d.is)));
+  // A stamp says what it shows, which may stand in its drawing alone.
+  const looks = (l: PdfLine | null): string => read.model.notes.flatMap((n) => (l?.part === "marks" && markName(n.ref) === l.line ? [lookSays(read.doc, { t: "ref", v: n.ref })] : [])).join(" ");
+  return (d) => (d.change.part === "pages" ? d.is !== null && pages.has(d.is.page - 1) : barred.by(text(d.is)) || barred.drawn(looks(d.is)));
 }
 
 /** What `theirs` did, as edits of `now`. */

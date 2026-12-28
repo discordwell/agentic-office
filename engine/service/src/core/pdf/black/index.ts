@@ -5,7 +5,7 @@
 import { PDF_OPEN_LIMITS, type EngineDoc, type PdfEngine } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import { num } from "../fill/appearance.ts";
-import { wholeOf } from "../notes/history.ts";
+import { reachable, wholeOf } from "../notes/history.ts";
 import { userBox } from "../notes/space.ts";
 import {
   dictOf,
@@ -22,7 +22,6 @@ import {
   refOf,
   arrayOf,
   withKey,
-  type ObjectChange,
   type ObjectDoc,
   type PdfValue,
 } from "../objects/index.ts";
@@ -30,19 +29,23 @@ import { latin1Bytes } from "../objects/syntax.ts";
 import { catalogOf, pageTree, resolve, terminalFields, type PdfModel } from "../read/index.ts";
 import { contentStreams, displaySize, toDisplayPoint, type PageNode } from "../read/pages.ts";
 import { balanceOf } from "../stamp/walk.ts";
-import { at, numbers, textAt } from "../read/values.ts";
-import { unsaidMarks } from "../words/edits.ts";
+import { at, numbers, textAt, textString } from "../read/values.ts";
 import { sameOutside } from "../words/shown.ts";
 import { thinned } from "../words/rewrite.ts";
 import { pageWritten } from "../words/write.ts";
-import { copiesOut, Edited, listLess, stillSaid, type Copy } from "./copies.ts";
+import { copiesOut, Edited, listLess, saidIn, stillDrawn, stillSaid, type Copy } from "./copies.ts";
 import { blackened, isBlack } from "./pictures.ts";
+import { prepared } from "./prepare.ts";
+import { elementsQuieted, partOf, quieted, stillLoud } from "./quiet.ts";
+import { lookSays, refsIn } from "./said.ts";
 import { meets, underOn, type Area, type Kept, type Origin } from "./take.ts";
 import { Telling } from "./telling.ts";
+import { unusedOut } from "./unused.ts";
 
 export { wordsAt, type Spot } from "./find.ts";
 export type { Copy } from "./copies.ts";
-export { Telling } from "./telling.ts";
+export { lookSays } from "./said.ts";
+export { Telling, wordsOf } from "./telling.ts";
 
 export interface BlackAsk {
   /** The boxes of each page to black out, by its place from 0, as the page is shown. */
@@ -51,8 +54,8 @@ export interface BlackAsk {
   readonly boxed: ReadonlyMap<number, readonly Rect[]>;
   /** Words asked for by what they say, which are to be gone wherever the file has them. */
   readonly words: readonly string[];
-  /** Words asked for on some pages alone, which go from the file's properties and the like besides. */
-  readonly onPages: readonly string[];
+  /** Words asked for on some pages alone, by the page's place from 0, which go from the file's properties and the like besides. */
+  readonly onPages: ReadonlyMap<number, readonly string[]>;
 }
 export type BlackRefusal =
   | (Kept & { readonly page: number })
@@ -73,6 +76,8 @@ export type BlackOut =
       readonly marks: boolean;
       /** Other fields and marks say the words too. */
       readonly elsewhere: boolean;
+      /** A picture that is black in part is drawn whole at another place. */
+      readonly pictures: boolean;
     }
   | { readonly ok: false; readonly refused: readonly BlackRefusal[] };
 
@@ -108,86 +113,74 @@ interface Taken {
   readonly more: readonly Rect[];
 }
 
-/**
- * The file with the content of each of these pages in one stream. A program may cut a page's content anywhere, also
- * between an operator and what it is given, and then neither part alone says what is drawn.
- */
-async function joined(doc: ObjectDoc, pages: Iterable<number>): Promise<ObjectDoc> {
-  const nodes = pageTree(doc);
-  const changes: ObjectChange[] = [];
-  for (const index of pages) {
-    const node = nodes[index];
-    const parts = node === undefined ? [] : contentStreams(doc, node).map((r) => doc.decoded(r));
-    if (node === undefined || parts.length < 2 || !parts.every((p) => p instanceof Uint8Array)) continue;
-    const text = new Uint8Array(parts.reduce((n, p) => n + p.length + 1, 0)).fill(0x0a);
-    let at = 0;
-    for (const p of parts) {
-      text.set(p, at);
-      at += p.length + 1;
-    }
-    const ref = newRef(doc, changes.filter((c) => c.ref === "new").length);
-    changes.push({ ref: "new", value: pdfStream([], text), why: "stamp" }, { ref: node.ref, value: withKey({ t: "dict", v: node.dict }, "Contents", pdfRef(ref)), why: "stamp" });
-  }
-  const r = changes.length === 0 ? null : await openObjects(doc.append(changes).bytes);
-  return r?.ok === true ? r.doc : doc;
-}
-
 export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEngine, ask: BlackAsk): Promise<BlackOut> {
-  const doc = await joined(given, ask.areas.keys());
+  const doc = await prepared(given);
   const nodes = pageTree(doc);
   const e = new Edited(doc);
   const news: PdfValue[] = [];
   const add = (value: PdfValue): PdfValue => pdfRef(newRef(doc, news.push(value) - 1));
   const refused: BlackRefusal[] = [];
-  const taken = new Map<number, Taken>();
-  const gone = new Set<ObjRef>();
-  // What the fields and marks say that go.
-  const held: string[] = [];
   const areasOf = (index: number): Area[] => {
     const page = model.pages[index];
     return page === undefined ? [] : (ask.areas.get(index) ?? []).map((r) => userBox(page, r));
   };
   const said = new Telling(ask.words);
   const read = await lettersUnder(doc, engine, nodes, ask);
+  // The marks and fields that go, and what they hold.
+  const [gone, held]: [Set<ObjRef>, string[]] = [new Set(), []];
   for (const [index, node] of nodes.entries()) {
     const areas = areasOf(index);
-    const annots = (arrayOf(resolve(doc, node.dict.get("Annots"))) ?? []).flatMap((a) => refOf(a) ?? []);
-    const out = annots.filter((ref) => underMark(doc, ref, areas) || (ask.words.length > 0 && tellsMark(doc, ref, said)));
+    const here = ask.onPages.has(index) ? new Telling([...ask.words, ...(ask.onPages.get(index) ?? [])]) : said;
+    const annots = annotsOf(doc, node);
+    const out = annots.filter((ref) => underMark(doc, ref, areas) || (here.any && tellsMark(doc, ref, here)));
     held.push(...out.flatMap((ref) => heldBy(doc, ref)));
     // An attached file goes with its mark: nobody can look into it for a copy.
     for (const ref of [...out, ...annots.filter((r) => nameOf(dictOf(doc.get(r))?.get("Subtype")) === "FileAttachment")]) gone.add(ref);
-    if (areas.length === 0) continue;
+  }
+  const tells = new Telling([...ask.words, ...[...ask.onPages.values()].flat()], runsOf([...read.texts, ...held]));
+  const taken = new Map<number, Taken>();
+  // What the file's structure knows the parts of the content by that lose something, the typefaces with a drawing for
+  // each letter that lose letters, and the pictures that are painted over.
+  const [parts, faces, painted] = [new Set<string>(), new Set<ObjRef>(), new Set<ObjRef>()];
+  for (const [index, node] of nodes.entries()) {
+    const areas = areasOf(index);
     const under = underOn(doc, node, areas, read.origins.get(index));
-    refused.push(...under.kept.map((k) => ({ ...k, page: index })));
+    if (areas.length > 0) refused.push(...under.kept.map((k) => ({ ...k, page: index })));
     const pictures = [];
     for (const drawn of under.images) {
       const now = await blackened(doc, drawn, areas, engine, add);
       if (now.ok) pictures.push({ drawn, by: add(now.value) });
       else refused.push({ why: "packed", page: index });
+      if (drawn.ref !== null) painted.add(drawn.ref);
     }
     if (refused.length > 0) continue;
-    const shows = [...under.letters].map(([show, cut_]) => ({ show, moves: show.glyphs.map((_, k) => (cut_.has(k) ? null : 0)), puts: [] }));
-    const { splices } = unsaidMarks(doc, { node, marks: under.marks }, shows);
-    const cut = [...under.letters].map(([show, cut_]) => ({ in: show.in, at: show.at, end: show.end, text: thinned(show, cut_) }));
-    const page = pageWritten(doc, node, { shows: [], splices: [...splices, ...cut, ...under.splices], pictures }, (v) => refOf(add(v)) as ObjRef);
-    e.set(node.ref, blackOn(doc, node, page, areas, add));
-    taken.set(index, {
-      more: under.more.map((a) => boxOn(node, a)),
-    });
+    for (const m of under.holding) for (const part of [partOf(doc, node, m)]) if (part !== null) parts.add(part);
+    for (const show of under.letters.keys()) for (const ref of [refOf(show.state.font?.entry)]) if (ref !== null && nameOf(at(doc, doc.get(ref), "Subtype")) === "Type3") faces.add(ref);
+    const cut = [...under.letters].map(([show, out]) => ({ in: show.in, at: show.at, end: show.end, text: thinned(show, out) }));
+    const splices = [...quieted(doc, under, (t) => tells.by(t)), ...cut, ...under.splices];
+    if (areas.length === 0 && splices.length === 0) continue;
+    const page = pageWritten(doc, node, { shows: [], splices, pictures }, (v) => refOf(add(v)) as ObjRef);
+    e.set(node.ref, areas.length === 0 ? page : blackOn(doc, node, page, areas, add));
+    if (areas.length > 0) taken.set(index, { more: under.more.map((a) => boxOn(node, a)) });
   }
   if (refused.length > 0) return { ok: false, refused };
-  const tells = new Telling([...ask.words, ...ask.onPages], runsOf([...read.texts, ...held]));
   const marks = marksOut(e, nodes, gone, ask.words.length > 0 ? said : null);
   const copies = copiesOut(e, tells);
+  if (elementsQuieted(e, parts, gone)) copies.add("read_aloud");
   if ([...gone].some((r) => nameOf(dictOf(doc.get(r))?.get("Subtype")) === "FileAttachment")) copies.add("attached");
   const changes = [...[...e.now].map(([ref, value]) => ({ ref, value, why: "stamp" as const })), ...news.map((value) => ({ ref: "new" as const, value, why: "stamp" as const }))];
   const opened = await openObjects(doc.append(changes).bytes);
-  const bytes = opened.ok ? await wholeOf(opened.doc) : null;
+  const bytes = opened.ok ? await wholeOf(await unusedOut(opened.doc, faces)) : null;
   const again = bytes === null ? null : await openObjects(bytes);
   if (bytes === null || again?.ok !== true) return { ok: false, refused: [{ why: "shown", page: 0, by: "file" }] };
-  const proof = await proven({ was: doc, now: again.doc, model, engine, ask, areasOf, taken, gone, tells });
-  return proof.refused.length > 0 ? { ok: false, refused: proof.refused } : { ok: true, bytes, doc: again.doc, copies, marks, elsewhere: proof.elsewhere };
+  const proof = await proven({ was: doc, now: again.doc, model, engine, ask, areasOf, taken, marks, tells });
+  if (proof.refused.length > 0) return { ok: false, refused: proof.refused };
+  // A picture that is drawn at another place too is whole there.
+  const left = painted.size === 0 ? null : reachable(again.doc);
+  return { ok: true, bytes, doc: again.doc, copies, marks: marks.size > 0, elsewhere: proof.elsewhere, pictures: [...painted].some((r) => left?.has(r) === true) };
 }
+
+const annotsOf = (doc: ObjectDoc, node: PageNode): ObjRef[] => refsIn(doc, node.dict.get("Annots")).flatMap((a) => refOf(a) ?? []);
 
 /** The page with black over the areas, drawn after all it draws, with nothing that its content sets left standing. */
 function blackOn(doc: ObjectDoc, node: PageNode, page: PdfValue, areas: readonly Area[], add: (v: PdfValue) => PdfValue): PdfValue {
@@ -222,6 +215,12 @@ function underMark(doc: ObjectDoc, ref: ObjRef, areas: readonly Area[]): boolean
   });
 }
 
+/** The texts of a value and of the values in it. */
+const textsIn = (doc: ObjectDoc, v: PdfValue): string[] => {
+  const s = resolve(doc, v);
+  return s?.t === "str" ? [textString(s.v)] : s?.t === "array" ? s.v.flatMap((x) => textsIn(doc, x)) : [];
+};
+
 /** What a mark says, or a field holds. */
 function heldBy(doc: ObjectDoc, ref: ObjRef): string[] {
   const parent = refOf(dictOf(doc.get(ref))?.get("Parent"));
@@ -230,10 +229,11 @@ function heldBy(doc: ObjectDoc, ref: ObjRef): string[] {
 
 /** Whether a mark or a link says the words. */
 function tellsMark(doc: ObjectDoc, ref: ObjRef, said: Telling): boolean {
+  // What a mark shows may be nowhere but in its drawing.
   const d = dictOf(doc.get(ref));
   if (d === null || nameOf(d.get("Subtype")) === "Widget") return false;
   const action = dictOf(resolve(doc, d.get("A")));
-  return ["Contents", "RC", "Subj"].some((k) => said.by(textAt(doc, doc.get(ref), k) ?? "")) || (action !== null && [...action].some(([k]) => said.by(decodeURI_(textAt(doc, { t: "dict", v: action }, k) ?? ""))));
+  return said.drawn(lookSays(doc, doc.get(ref))) || ["Contents", "RC", "Subj"].some((k) => said.by(saidIn(textAt(doc, doc.get(ref), k) ?? ""))) || (action !== null && [...action].some(([k]) => said.by(decodeURI_(textAt(doc, { t: "dict", v: action }, k) ?? ""))));
 }
 const decodeURI_ = (s: string): string => {
   try {
@@ -243,11 +243,14 @@ const decodeURI_ = (s: string): string => {
   }
 };
 
-/** Takes marks and fields out, with what goes with them; `said`: words that no other field or mark may say either. */
-function marksOut(e: Edited, nodes: readonly PageNode[], gone: Set<ObjRef>, said: Telling | null): boolean {
+/**
+ * Takes marks and fields out, with what goes with them; `said`: words that no other field or mark may say either.
+ * Answers with those that show something else now.
+ */
+function marksOut(e: Edited, nodes: readonly PageNode[], gone: Set<ObjRef>, said: Telling | null): Set<ObjRef> {
   const { doc } = e;
-  let any = gone.size > 0;
-  const all = nodes.map((n) => (arrayOf(resolve(doc, n.dict.get("Annots"))) ?? []).flatMap((a) => refOf(a) ?? []));
+  const other = new Set<ObjRef>();
+  const all = nodes.map((n) => annotsOf(doc, n));
   // A popup goes with its mark, and an answer with what it answers.
   for (let n = -1; n !== gone.size;) {
     n = gone.size;
@@ -261,9 +264,15 @@ function marksOut(e: Edited, nodes: readonly PageNode[], gone: Set<ObjRef>, said
   const emptied = (ref: ObjRef): void => e.entries(ref, { V: null, DV: null, RV: null, I: null });
   for (const f of terminalFields(doc)) {
     const out = f.widgets.filter((w) => gone.has(w));
-    const holds = said !== null && ["V", "DV", "RV", "TU"].some((k) => said.by(textAt(doc, doc.get(f.ref), k) ?? ""));
+    const holds = said !== null && (["V", "DV", "RV", "TU"].some((k) => said.by(saidIn(textAt(doc, doc.get(f.ref), k) ?? ""))) || f.widgets.some((w) => said.drawn(lookSays(doc, doc.get(w)))));
+    const choices = said === null ? [] : (arrayOf(resolve(doc, dictOf(doc.get(f.ref))?.get("Opt"))) ?? []);
+    const others = choices.filter((o) => !textsIn(doc, o).some((t) => said?.by(t) === true));
+    if (others.length < choices.length) {
+      other.add(f.ref);
+      e.entries(f.ref, { Opt: pdfArray(others), I: null, TI: null });
+    }
     if (out.length === 0 && !holds) continue;
-    any = true;
+    for (const w of [f.ref, ...f.widgets]) other.add(w);
     // What it holds is what stood under the black: no other place of it shows it either.
     emptied(f.ref);
     if (holds) e.entries(f.ref, { TU: null });
@@ -271,7 +280,11 @@ function marksOut(e: Edited, nodes: readonly PageNode[], gone: Set<ObjRef>, said
       emptied(w);
       const states = dictOf(resolve(doc, dictOf(resolve(doc, dictOf(doc.get(w))?.get("AP")))?.get("N")));
       const isBox = states !== null && dictOf(doc.get(w))?.has("AS") === true;
-      if (isBox) e.entries(w, { AS: pdfName("Off") });
+      const shows = said?.drawn(lookSays(doc, doc.get(w))) === true;
+      // A button's caption, in each of its states.
+      const caption = dictOf(resolve(doc, dictOf(doc.get(w))?.get("MK")));
+      if (said !== null && caption !== null && ["CA", "RC", "AC"].some((k) => said.by(textAt(doc, { t: "dict", v: caption }, k) ?? ""))) e.entries(w, { MK: pdfDict([...caption].filter(([k]) => !["CA", "RC", "AC"].includes(k))) });
+      if (isBox && !shows) e.entries(w, { AS: pdfName("Off") });
       else e.entries(w, { AP: null });
     }
     if (f.ref !== f.widgets[0] || f.widgets.length > 1) e.entries(f.ref, { Kids: listLess(doc, dictOf(doc.get(f.ref))?.get("Kids"), gone) });
@@ -295,7 +308,7 @@ function marksOut(e: Edited, nodes: readonly PageNode[], gone: Set<ObjRef>, said
     else e.entries(root, { AcroForm: pdfDict([...new Map([...held, ...Object.entries(fields)])]) });
   }
   for (const ref of gone) e.set(ref, PDF_NULL);
-  return any;
+  return other.union(gone);
 }
 
 /** What PDFium reads under the areas: the words under those asked for as boxes, a run for each line, and where every letter begins. */
@@ -344,13 +357,13 @@ interface Written {
   readonly ask: BlackAsk;
   readonly areasOf: (index: number) => Area[];
   readonly taken: ReadonlyMap<number, Taken>;
-  /** The marks and fields that went, on whatever page. */
-  readonly gone: ReadonlySet<ObjRef>;
+  /** The marks and fields that went, or show something else, on whatever page. */
+  readonly marks: ReadonlySet<ObjRef>;
   readonly tells: Telling;
 }
 
 /** What the written file, read anew, still has of what went, or shows otherwise than it should. */
-async function proven({ was, now, model, engine, ask, areasOf, taken, gone, tells }: Written): Promise<{ readonly refused: BlackRefusal[]; readonly elsewhere: boolean }> {
+async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tells }: Written): Promise<{ readonly refused: BlackRefusal[]; readonly elsewhere: boolean }> {
   const refused: BlackRefusal[] = [];
   const nodes = pageTree(now);
   const [before, after] = [await engine.open(was.plain, OPEN_MS), await engine.open(now.plain, OPEN_MS)];
@@ -364,8 +377,7 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, gone, tell
       for (const i of left.images) if (!(await isBlack(now, i, areas, engine))) refused.push({ why: "packed", page: index });
       if ((await after.chars(index)).some((c) => c.ch.trim() !== "" && c.obj >= 0 && boxes.some((b) => inside(c, b)))) refused.push({ why: "shown", page: index, by: "letters" });
       const { w, h } = displaySize(node);
-      const marks = [...gone].flatMap((r) => markBox(was, node, r));
-      const seen = [...boxes, ...more, ...marks].map((r) => ({ x0: Math.max(0, r.x0 - 1), top: Math.max(0, r.top - 1), x1: Math.min(w, r.x1 + 1), bottom: Math.min(h, r.bottom + 1) }));
+      const seen = [...boxes, ...more, ...[...marks].flatMap((r) => markBox(was, node, r))].map((r) => ({ x0: Math.max(0, r.x0 - 1), top: Math.max(0, r.top - 1), x1: Math.min(w, r.x1 + 1), bottom: Math.min(h, r.bottom + 1) }));
       if (!(await sameOutside(before, after, page, index, seen, [], true))) refused.push({ why: "shown", page: index, by: "drawing" });
     }
   } finally {
@@ -373,9 +385,13 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, gone, tell
     after.close();
   }
   if (now.revisions.length !== 1) refused.push({ why: "shown", page: 0, by: "file" });
-  const said = stillSaid(now, tells, new Set(nodes.flatMap((n) => contentStreams(now, n))));
-  const words = ask.words.length > 0 ? stillSaid(now, new Telling(ask.words), new Set(nodes.flatMap((n) => contentStreams(now, n)))) : [];
-  const still = [...said.filter((s) => s.on === "other"), ...words][0];
+  const loud = nodes.findIndex((node) => stillLoud(now, node, underOn(now, without(now, node), []).saying, (t) => tells.by(t)));
+  if (loud >= 0) refused.push({ why: "shown", page: loud, by: "left" });
+  const pages = new Set(nodes.flatMap((n) => contentStreams(now, n)));
+  const said = new Telling(ask.words);
+  const found = stillSaid(now, tells, pages);
+  const words = said.any ? [...stillSaid(now, said, pages), ...stillDrawn(now, said)] : [];
+  const still = [...found.filter((s) => s.on === "other"), ...words][0];
   if (still !== undefined) refused.push({ why: "said", key: still.key });
-  return { refused, elsewhere: said.some((s) => s.on === "field" || s.on === "mark") };
+  return { refused, elsewhere: found.some((s) => s.on === "field" || s.on === "mark") };
 }

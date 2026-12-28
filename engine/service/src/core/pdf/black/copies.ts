@@ -7,10 +7,11 @@ import { arrayOf, dictOf, nameOf, pdfArray, pdfDict, pdfStr, refOf, type ObjectD
 import { reachable } from "../notes/history.ts";
 import { catalogOf, resolve } from "../read/index.ts";
 import { textAt, textString } from "../read/values.ts";
+import { drawnIn } from "./said.ts";
 import type { Telling } from "./telling.ts";
 
 /** What went besides the words on the pages. */
-export type Copy = "properties" | "bookmarks" | "layers" | "read_aloud" | "form_layer" | "attached" | "programs";
+export type Copy = "page_labels" | "properties" | "bookmarks" | "layers" | "read_aloud" | "form_layer" | "attached" | "programs";
 
 /** The objects of a file as they are to be written, by number. */
 export class Edited {
@@ -40,16 +41,43 @@ export class Edited {
 }
 
 /** Entries that hold what a program keeps for itself, a small picture of a page, or a file that goes with an object. */
-const KEPT = ["PieceInfo", "Thumb", "AF", "SpiderInfo"];
+const KEPT = ["PieceInfo", "Thumb", "AF", "SpiderInfo", "EF"];
+/** A value without them, also in the values that it holds itself; the same one where it has none. */
+function bare(v: PdfValue, had: Set<string>): PdfValue {
+  if (v.t === "array") {
+    const now = v.v.map((x) => bare(x, had));
+    return now.some((x, k) => x !== v.v[k]) ? pdfArray(now) : v;
+  }
+  const d = dictOf(v);
+  if (d === null) return v;
+  const now = [...d].flatMap(([k, x]): [string, PdfValue][] => {
+    if (KEPT.includes(k)) had.add(k);
+    return KEPT.includes(k) ? [] : [[k, bare(x, had)]];
+  });
+  if (now.length === d.size && now.every(([k, x]) => x === d.get(k))) return v;
+  return v.t === "stream" ? { t: "stream", v: { dict: new Map(now), raw: v.v.raw } } : pdfDict(now);
+}
 const SPOKEN = ["ActualText", "Alt", "E", "T", "Title"];
 
 const decoded = (doc: ObjectDoc, v: PdfValue | null | undefined): string => {
   const ref = refOf(v);
   const data = ref !== null && doc.get(ref)?.t === "stream" ? doc.decoded(ref) : null;
-  return data instanceof Uint8Array ? new TextDecoder("utf-8").decode(data) : "";
+  if (!(data instanceof Uint8Array)) return "";
+  // A text in two bytes for each letter has a zero in every other place.
+  const zeros = [0, 1].map((k) => data.subarray(0, 200).filter((b, i) => i % 2 === k && b === 0).length);
+  const wide = Math.min(200, data.length) / 4;
+  return new TextDecoder((zeros[0] ?? 0) > wide ? "utf-16be" : (zeros[1] ?? 0) > wide ? "utf-16le" : "utf-8").decode(data);
 };
-/** The words of a piece of XML, without its marks. */
-const saidIn = (xml: string): string => xml.replace(/<[^>]*>/gu, " ").replace(/&(?:amp|lt|gt|quot|apos);/gu, " ");
+/** The words of a piece of XML, without its marks; any other text as it is. */
+export const saidIn = (xml: string): string =>
+  !/[<&]/u.test(xml)
+    ? xml
+    : `${xml.replace(/<[^>]*>/gu, " ")} ${xml.replace(/<[^>]*>/gu, "")}`
+        .replace(/&#(?:x([\da-f]{1,6})|(\d{1,7}));/giu, (_, hex: string | undefined, dec: string | undefined) => {
+          const n = Number.parseInt(hex ?? dec ?? "", hex === undefined ? 10 : 16);
+          return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : " ";
+        })
+        .replace(/&(?:amp|lt|gt|quot|apos);/gu, " ");
 
 /** Takes them out; which kinds of copy there were. */
 export function copiesOut(e: Edited, tells: Telling): Set<Copy> {
@@ -80,10 +108,12 @@ export function copiesOut(e: Edited, tells: Telling): Set<Copy> {
   for (const ref of reachable(doc)) {
     const d = dictOf(doc.get(ref));
     if (d === null) continue;
-    const kept = KEPT.filter((k) => d.has(k));
-    if (kept.length > 0) {
-      e.entries(ref, Object.fromEntries(kept.map((k) => [k, null])));
-      out.add(kept.includes("AF") ? "attached" : "programs");
+    const had = new Set<string>();
+    const value = e.now.get(ref) ?? doc.get(ref);
+    const now = value === null ? null : bare(value, had);
+    if (now !== null && had.size > 0) {
+      e.set(ref, now);
+      out.add(had.has("AF") || had.has("EF") ? "attached" : "programs");
     }
     if (d.has("Metadata") && tells.by(saidIn(decoded(doc, d.get("Metadata"))))) {
       e.entries(ref, { Metadata: null });
@@ -99,6 +129,21 @@ export function copiesOut(e: Edited, tells: Telling): Set<Copy> {
     if (nameOf(d.get("Type")) === "OCG" && tells.by(textAt(doc, doc.get(ref), "Name") ?? "")) {
       e.entries(ref, { Name: pdfStr(textBytes("\u2026")) });
       out.add("layers");
+    }
+    // What a thread of articles says of itself.
+    const thread = d.has("F") ? dictOf(d.get("I")) : null;
+    const told = [...(thread ?? [])].filter(([, v]) => v.t === "str" && tells.by(textString(v.v))).map(([k]) => k);
+    if (thread !== null && told.length > 0) {
+      e.entries(ref, { I: pdfDict([...thread].filter(([k]) => !told.includes(k))) });
+      out.add("properties");
+    }
+    // What stands before the numbers of pages, as viewers show them.
+    const labels = d.get("PageLabels")?.t === "dict" ? dictOf(d.get("PageLabels")) : d;
+    const nums = arrayOf(resolve(doc, labels?.get("Nums"))) ?? [];
+    const plain = nums.map((v): PdfValue => (dictOf(resolve(doc, v))?.has("P") === true && tells.by(textAt(doc, v, "P") ?? "") ? pdfDict([...(dictOf(resolve(doc, v)) ?? [])].filter(([k]) => k !== "P")) : v));
+    if (labels !== null && plain.some((v, k) => v !== nums[k])) {
+      e.entries(ref, labels === d ? { Nums: pdfArray(plain) } : { PageLabels: pdfDict([...new Map([...labels, ["Nums", pdfArray(plain)]])]) });
+      out.add("page_labels");
     }
     if (bookmark && tells.by(textAt(doc, doc.get(ref), "Title") ?? "")) {
       e.entries(ref, { Title: pdfStr(textBytes("\u2026")) });
@@ -119,39 +164,58 @@ export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<Obj
   const found: Said[] = [];
   // A name of one word is one of the format's own, or stands for nothing that anybody is shown.
   const named = (name: string): boolean => /[\p{L}\p{N}][^\p{L}\p{N}]+[\p{L}\p{N}]/u.test(name) && tells.by(name);
+  const seen = new Set<ObjRef>();
+  const next: { readonly ref: ObjRef; readonly key: string; readonly on: Said["on"] }[] = [];
   const look = (v: PdfValue, key: string, on: Said["on"]): void => {
-    if (v.t === "str") {
+    if (v.t === "ref") {
+      if (!seen.has(v.v)) next.push({ ref: v.v, key, on });
+      seen.add(v.v);
+    } else if (v.t === "str") {
       const least = key === "JS" ? 3 : 2;
       // The names of a typeface's letters are no text.
-      if (key !== "CharSet" && [textString(v.v), new TextDecoder("utf-8").decode(v.v)].some((t) => tells.by(t, least))) found.push({ key, on });
-    }
-    else if (v.t === "name" && named(v.v)) found.push({ key, on });
-    else if (v.t === "array") for (const x of v.v) look(x, key, on);
+      if (key !== "CharSet" && [textString(v.v), ...(v.v[0] === 0xfe ? [] : [new TextDecoder("utf-8").decode(v.v)])].some((t) => tells.by(t, least))) found.push({ key, on });
+    } else if (v.t === "name") {
+      if (named(v.v)) found.push({ key, on });
+    } else if (v.t === "array") for (const x of v.v) look(x, key, on);
     else {
       const d = dictOf(v);
       if (d === null) return;
       const here = d.has("FT") || (d.has("T") && d.has("Kids")) ? "field" : d.has("Subtype") && d.has("Rect") ? "mark" : on;
       for (const [k, x] of d) {
         if (key === "Dests" ? tells.by(k) : named(k)) found.push({ key: k, on: here });
-        // What a signature is made of is no text.
-        if (!(k === "Contents" && d.has("ByteRange"))) look(x, k, here);
+        // What a signature is made of is no text, and how it is packed is a name of the format's.
+        if (!(k === "Contents" && d.has("ByteRange")) && k !== "SubFilter") look(x, k, here);
       }
     }
   };
-  for (const ref of reachable(doc)) {
+  for (const [k, v] of dictOf(doc.trailer) ?? []) if (["Root", "Info"].includes(k)) look(v, k, "other");
+  for (let to = next.pop(); to !== undefined; to = next.pop()) {
+    const { ref, key, on } = to;
     const v = doc.get(ref);
     if (v === null) continue;
-    look(v, "", "other");
+    // What a page shows, or a mark, is of the page's or of the mark's own.
+    look(v, key, dictOf(v)?.has("MediaBox") === true || nameOf(dictOf(v)?.get("Type")) === "Page" ? "other" : on);
     // Texts that a file holds packed: its properties, its scripts. What a page draws is read as a page is.
     if (v.t !== "stream" || pages.has(ref)) continue;
     const has = (k: string): boolean => v.v.dict.has(k);
     const subtype = nameOf(v.v.dict.get("Subtype"));
-    if (subtype === "Image" || subtype === "Form" || has("Length1") || has("FunctionType") || has("N")) continue;
+    if (subtype === "Image" || subtype === "Form" || has("PatternType") || has("Length1") || has("FunctionType") || has("N")) continue;
     const text = decoded(doc, { t: "ref", v: ref });
     const strange = [...text.slice(0, 4000)].filter((c) => /[\u0000-\u0008\u000e-\u001f\ufffd]/u.test(c)).length;
-    if (strange < 20 && !text.includes("begincmap") && tells.by(saidIn(text), nameOf(v.v.dict.get("Type")) === "Metadata" ? 2 : 3)) found.push({ key: nameOf(v.v.dict.get("Type")) ?? "stream", on: has("PatternType") ? "drawn" : "other" });
+    const properties = nameOf(v.v.dict.get("Type")) === "Metadata";
+    if (strange < 20 && !text.includes("begincmap") && tells.by(saidIn(text), properties ? 2 : 3)) found.push({ key: properties ? "Metadata" : key, on });
   }
   return found;
+}
+
+/** Drawings that are no page's own, and still say all of the words: a form, a mark's look, a tile. */
+export function stillDrawn(doc: ObjectDoc, said: Telling): Said[] {
+  return [...reachable(doc)].flatMap((ref) => {
+    const d = doc.get(ref)?.t === "stream" ? dictOf(doc.get(ref)) : null;
+    const tile = d?.has("PatternType") === true;
+    if (d === null || !(tile || nameOf(d.get("Subtype")) === "Form") || !said.drawn(drawnIn(doc, { t: "ref", v: ref }, null))) return [];
+    return [{ key: tile ? "Pattern" : "XObject", on: "drawn" as const }];
+  });
 }
 
 export const listLess = (doc: ObjectDoc, list: PdfValue | null | undefined, gone: ReadonlySet<ObjRef>): PdfValue =>

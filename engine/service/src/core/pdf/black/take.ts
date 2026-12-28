@@ -2,6 +2,7 @@
 // pictures, each with the bytes that draw it, also in the forms it draws and where no viewer shows it. What cannot be
 // taken out so that nothing of it is left is named, with a box that would do.
 import type { PdfBox, Rect } from "@agentic-office/types";
+import { num } from "../fill/appearance.ts";
 import { placedTokens } from "../fill/decode.ts";
 import { point, times, walkContent, type Drawer, type ImageDrawn, type Mark, type Matrix, type Show } from "../content/walk.ts";
 import type { PathDrawn } from "../content/path.ts";
@@ -60,14 +61,17 @@ export type Kept =
   | { readonly why: "unread" }
   /** Something drawn with a pattern, which has a content of its own. */
   | { readonly why: "pattern" }
+  /** Letters that others are drawn through. */
+  | { readonly why: "clip" }
   /** A drawing that says how much of others shows there. */
   | { readonly why: "mask" };
 
 export interface Under {
   /** The letters of each show operator that go, by their places in it. */
   readonly letters: ReadonlyMap<Show, ReadonlySet<number>>;
-  /** The marked content open round each show operator. */
-  readonly marks: ReadonlyMap<Show, readonly Mark[]>;
+  /** The marked content that holds anything that goes, and marks in the content that say something. */
+  readonly holding: ReadonlySet<Mark>;
+  readonly saying: ReadonlySet<Mark>;
   /** The bytes of drawings and of pictures in the content that go. */
   readonly splices: readonly Splice[];
   readonly images: readonly ImageDrawn[];
@@ -76,24 +80,35 @@ export interface Under {
   readonly more: readonly Area[];
 }
 
-/** One part of a path: its bytes, the box round it, and whether a line of it leans or bends in one of the areas. */
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+/** One part of a path: its bytes, the box round it, and its lines. */
 interface Sub {
   readonly at: number;
   readonly end: number;
   readonly box: Area;
-  readonly tells: boolean;
+  readonly lines: readonly { readonly from: Point; readonly to: Point; readonly bent: boolean; readonly box: Area }[];
 }
 
 const nums = (ops: readonly { readonly t: string; readonly v?: unknown }[]): number[] => ops.flatMap((t) => (t.t === "num" ? [t.v as number] : []));
 
-/** The parts of a path, each from where a new one begins. */
-function subsOf(data: Uint8Array, p: PathDrawn, areas: readonly Area[]): { readonly subs: readonly Sub[]; readonly paintAt: number } {
+/** The parts of a path, each from where a new one begins, and the operator that paints it with where it stands. */
+function subsOf(data: Uint8Array, p: PathDrawn): { readonly subs: readonly Sub[]; readonly paint: string; readonly paintAt: number } {
   const bytes = data.subarray(p.at, p.end);
   const subs: Sub[] = [];
-  let [from, points, tells, pen, paintAt]: [number | null, { x: number; y: number }[], boolean, { x: number; y: number }, number] = [null, [], false, { x: 0, y: 0 }, p.end];
+  let lines: Sub["lines"][number][] = [];
+  let from: number | null = null;
+  let [first, pen]: [Point, Point] = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
+  let [paint, paintAt] = ["", p.end];
   const shut = (end: number): void => {
-    if (from !== null && points.length > 0) subs.push({ at: p.at + from, end: p.at + end, box: round(points), tells });
-    [from, points, tells] = [null, [], false];
+    if (from !== null && lines.length > 0) subs.push({ at: p.at + from, end: p.at + end, box: round(lines.flatMap((l) => [{ x: l.box[0], y: l.box[1] }, { x: l.box[2], y: l.box[3] }])), lines });
+    [from, lines] = [null, []];
+  };
+  const line = (to: Point, on: readonly Point[] = []): void => {
+    lines.push({ from: pen, to, bent: on.length > 0, box: round([pen, ...on, to]) });
+    pen = to;
   };
   let [ops, start]: [ReturnType<typeof placedTokens>, number | null] = [[], null];
   for (const t of placedTokens(bytes)) {
@@ -105,42 +120,75 @@ function subsOf(data: Uint8Array, p: PathDrawn, areas: readonly Area[]): { reado
     const op = t.token.v;
     const n = nums(ops.map((o) => o.token));
     const at = start ?? t.at;
-    const to = (k: number): { x: number; y: number } => point(p.ctm, n[k] ?? 0, n[k + 1] ?? 0);
-    /** A line or a curve that is not along the page's sides tells its shape where it stands in an area. */
-    const leans = (on: readonly { x: number; y: number }[], bent: boolean): void => {
-      const box = round(on);
-      const along = !bent && (Math.abs(box[2] - box[0]) < 0.01 || Math.abs(box[3] - box[1]) < 0.01);
-      if (!along && areas.some((a) => box[2] > a[0] && box[0] < a[2] && box[3] > a[1] && box[1] < a[3])) tells = true;
-    };
+    const to = (k: number): Point => point(p.ctm, n[k] ?? 0, n[k + 1] ?? 0);
     if (op === "m") {
       shut(at);
-      [from, pen] = [at, to(0)];
-      points = [pen];
+      [from, first, pen] = [at, to(0), to(0)];
     } else if (op === "re") {
       shut(at);
       const [x = 0, y = 0, w = 0, h = 0] = n;
       const corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([a = 0, b = 0]) => point(p.ctm, a, b));
-      from = at;
-      points = corners;
-      for (const [k, c] of corners.entries()) leans([c, corners[(k + 1) % 4] ?? c], false);
+      [from, first, pen] = [at, corners[0] ?? pen, corners[0] ?? pen];
+      for (const c of [...corners.slice(1), first]) line(c);
       shut(t.end);
-    } else if (op === "l") {
-      const next = to(0);
-      leans([pen, next], false);
-      points.push(next);
-      pen = next;
-    } else if (op === "c" || op === "v" || op === "y") {
+    } else if (op === "l") line(to(0));
+    else if (op === "c" || op === "v" || op === "y") {
       const on = Array.from({ length: n.length >> 1 }, (_, k) => to(2 * k));
-      leans([pen, ...on], true);
-      points.push(...on);
-      pen = on.at(-1) ?? pen;
-    } else if (op !== "h") {
+      line(on.at(-1) ?? pen, on.slice(0, -1).length === 0 ? [pen] : on.slice(0, -1));
+    } else if (op === "h") line(first);
+    else {
       shut(at);
+      if (op !== "W" && op !== "W*") paint = op;
       paintAt = Math.min(paintAt, p.at + at);
     }
     [ops, start] = [[], null];
   }
-  return { subs, paintAt };
+  return { subs, paint, paintAt };
+}
+
+/** How far into a box a line may reach and tell nothing: it ends at the box's edge. */
+const EDGE = 0.15;
+const inArea = (a: Area, p: Point): boolean => p.x > a[0] + EDGE && p.x < a[2] - EDGE && p.y > a[1] + EDGE && p.y < a[3] - EDGE;
+const level = (l: Sub["lines"][number]): boolean => !l.bent && (Math.abs(l.box[2] - l.box[0]) < 0.01 || Math.abs(l.box[3] - l.box[1]) < 0.01);
+
+/**
+ * Whether a drawing that goes on past the areas tells something of what is under them: a line that leans or bends
+ * there, or one that ends or turns there. A rule or a ground that goes straight through shows on both sides.
+ */
+const tells = (s: Sub, areas: readonly Area[]): boolean =>
+  s.lines.some((l) => areas.some((a) => (level(l) ? inArea(a, l.from) || inArea(a, l.to) : l.box[2] > a[0] + EDGE && l.box[0] < a[2] - EDGE && l.box[3] > a[1] + EDGE && l.box[1] < a[3] - EDGE)));
+
+/** A box less another one, in up to four parts. */
+function less(b: Area, a: Area): Area[] {
+  if (!meets(a, b)) return [b];
+  const [x0, x1] = [Math.max(a[0], b[0]), Math.min(a[2], b[2])];
+  return ([[b[0], b[1], x0, b[3]], [x1, b[1], b[2], b[3]], [x0, b[1], x1, Math.max(a[1], b[1])], [x0, Math.min(a[3], b[3]), x1, b[3]]] as Area[]).filter((r) => r[2] - r[0] > 0.001 && r[3] - r[1] > 0.001);
+}
+
+/** What is left of a drawing of level lines or of one filled box beside the areas, as a path of its own; null for any other. */
+function cut(s: Sub, paint: string, ctm: Matrix, areas: readonly Area[]): string | null {
+  const [a, b, c, d, e, f] = ctm;
+  const det = a * d - b * c;
+  if (det === 0 || !s.lines.every(level)) return null;
+  const own = (x: number, y: number): string => [(d * (x - e) - c * (y - f)) / det, (a * (y - f) - b * (x - e)) / det].map(num).join(" ");
+  if (paint === "S" || paint === "s") {
+    const out = s.lines.flatMap((l) => {
+      const across = Math.abs(l.box[2] - l.box[0]) >= Math.abs(l.box[3] - l.box[1]);
+      const [from, to, at] = across ? [l.box[0], l.box[2], l.from.y] : [l.box[1], l.box[3], l.from.x];
+      let parts: [number, number][] = [[from, to]];
+      for (const r of areas) {
+        const [lo, hi, low, high] = across ? [r[0], r[2], r[1], r[3]] : [r[1], r[3], r[0], r[2]];
+        if (at > low && at < high) parts = parts.flatMap(([p, q]): [number, number][] => ([[p, Math.min(q, lo)], [Math.max(p, hi), q]] as [number, number][]).filter(([u, v]) => v - u > 0.001));
+      }
+      return parts.map(([p, q]) => (across ? `${own(p, at)} m ${own(q, at)} l` : `${own(at, p)} m ${own(at, q)} l`));
+    });
+    return out.join(" ");
+  }
+  const corners = new Set(s.lines.flatMap((l) => [l.from, l.to]).map((p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`));
+  const isBox = corners.size === 4 && s.lines.length <= 5 && [...corners].every((k) => { const [x = 0, y = 0] = k.split(" ").map(Number); return (Math.abs(x - s.box[0]) < 0.02 || Math.abs(x - s.box[2]) < 0.02) && (Math.abs(y - s.box[1]) < 0.02 || Math.abs(y - s.box[3]) < 0.02); });
+  if (!isBox || !["f", "F", "f*"].includes(paint)) return null;
+  const parts = areas.reduce<Area[]>((left, r) => left.flatMap((x) => less(x, r)), [s.box]);
+  return parts.map(([x0, y0, x1, y1]) => `${own(x0, y0)} m ${own(x1, y0)} l ${own(x1, y1)} l ${own(x0, y1)} l h`).join(" ");
 }
 
 /** The mostly covered share of a drawing from which on all of it goes. */
@@ -166,7 +214,7 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
     return also.some((o) => Math.hypot(o.x - at.x, o.y - at.y) < 0.1 * o.size);
   };
   const letters = new Map<Show, Set<number>>();
-  const marks = new Map<Show, readonly Mark[]>();
+  const [holding, saying] = [new Set<Mark>(), new Set<Mark>()];
   const [splices, images, kept, more]: [Splice[], ImageDrawn[], Kept[], Area[]] = [[], [], [], []];
   const streams = contentStreams(doc, node);
   const dataOf = (d: Drawer): Uint8Array => {
@@ -190,7 +238,8 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
       unread: no,
       show: (s) => (s.glyphs.some((_, k) => near(letterBox(s, k))) ? no() : undefined),
       image: (i) => (near(round([[0, 0], [1, 0], [0, 1], [1, 1]].map(([x = 0, y = 0]) => point(i.ctm, x, y)))) ? no() : undefined),
-      path: (p) => (areas.some((a) => holds(a, p.box, 1)) ? no() : undefined),
+      shaded: no,
+      path: (p) => (p.painted && areas.some((a) => meets(a, p.box)) && !areas.every((a) => !meets(a, p.box) || holds(p.box, a, 0)) ? no() : undefined),
     });
   };
   walkContent(doc, streams.map((s) => doc.decoded(s)), node.resources, {
@@ -200,46 +249,63 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
     masked,
     mark: (m) => {
       open = m.op === "EMC" ? open.slice(0, -1) : [...open, m];
+      if (m.op === "BDC") saying.add(m);
     },
     show: (s) => {
       const strings = s.parts.some((p) => p.t === "str" && p.v.length > 0);
+      const { tiled, mode } = s.state;
+      if (tiled !== undefined && ((tiled.fill && [0, 2, 4, 6].includes(mode)) || (tiled.stroke && [1, 2, 5, 6].includes(mode))) && s.glyphs.some((_, k) => areas.some((a) => meets(a, letterBox(s, k))))) return void kept.push({ why: "pattern" });
       if (s.state.font === null || runsDown(doc, s.state.font)) return void (strings && kept.push({ why: "letters" }));
       const gone = s.glyphs.flatMap((_, k) => (under(letterBox(s, k), areas) || begins(s, k) ? [k] : []));
-      marks.set(s, open);
-      if (gone.length > 0) letters.set(s, new Set(gone));
+      if (gone.length === 0) return;
+      if (s.state.mode >= 4) return void kept.push({ why: "clip" });
+      letters.set(s, new Set(gone));
+      for (const m of open) holding.add(m);
       // A letter that stands half under a box goes whole.
       more.push(...gone.map((k) => inkOf(s, k)));
     },
     path: (p) => {
       if (!areas.some((a) => p.box[2] >= a[0] && p.box[0] <= a[2] && p.box[3] >= a[1] && p.box[1] <= a[3])) return;
+      // A clip of nothing has no shape.
+      if (!p.painted && p.box[0] === p.box[2] && p.box[1] === p.box[3]) return;
       if (p.painted && p.tiled === true) return void kept.push({ why: "pattern" });
-      const { subs, paintAt } = subsOf(dataOf(p.in), p, areas);
-      const out = subs.filter((s) => {
-        const area = areas.find((a) => holds(a, s.box, 1));
-        if (area !== undefined) return true;
-        if (!s.tells) return false;
+      const { subs, paint, paintAt } = subsOf(dataOf(p.in), p);
+      // Each part that does not stay as it is, with what is left of it.
+      const now = subs.flatMap((s): { readonly s: Sub; readonly text: string }[] => {
+        if (areas.some((a) => holds(a, s.box, EDGE))) return [{ s, text: "" }];
+        if (!(p.painted ? tells(s, areas) : s.lines.some((l) => l.bent && areas.some((a) => meets(a, l.box))))) return [];
+        const left = p.clips ? null : cut(s, paint, p.ctm, areas);
+        if (left !== null) return [{ s, text: left }];
         const covered = areas.reduce((n, a) => n + size(common(s.box, a)), 0) / Math.max(size(s.box), 0.01);
         if (covered >= MOSTLY) {
           more.push(s.box);
-          return true;
+          return [{ s, text: "" }];
         }
         kept.push({ why: "drawing", box: shown(s.box) });
-        return false;
+        return [];
       });
-      if (out.length === 0) return;
+      if (now.length === 0) return;
+      for (const m of open) holding.add(m);
       // Where nothing of the path is left, nothing is painted; a clip of nothing lets nothing through, as it did there.
-      if (out.length === subs.length) splices.push({ in: p.in, at: p.at, end: p.end, text: p.clips ? "0 0 0 0 re W n" : "" });
-      else for (const s of out) splices.push({ in: p.in, at: s.at, end: Math.min(s.end, paintAt), text: "" });
+      if (now.length === subs.length && now.every((x) => x.text === "")) splices.push({ in: p.in, at: p.at, end: p.end, text: p.clips ? "0 0 0 0 re W n" : "" });
+      else for (const { s, text } of now) splices.push({ in: p.in, at: s.at, end: Math.min(s.end, paintAt), text });
+    },
+    shaded: (clip) => {
+      if (areas.some((a) => clip === null || meets(a, clip))) kept.push({ why: "pattern" });
+    },
+    point: (m) => {
+      if (m.operands.length > 1) saying.add(m);
     },
     image: (i) => {
       const box = round([[0, 0], [1, 0], [0, 1], [1, 1]].map(([x = 0, y = 0]) => point(i.ctm, x, y)));
       if (!areas.some((a) => meets(a, box, 0.01))) return;
+      for (const m of open) holding.add(m);
       if (i.name !== null) images.push(i);
       else if (areas.some((a) => holds(a, box, 1))) splices.push({ in: i.in, at: i.at, end: i.end, text: "" });
       else kept.push({ why: "picture", box: shown(box) });
     },
   });
-  return { letters, marks, splices, images, kept, more };
+  return { letters, holding, saying, splices, images, kept, more };
 }
 
 /** Where a picture's own pixels lie under the areas: `on` says it of the pixel in column x of row y, both from the top left. */

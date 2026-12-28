@@ -113,7 +113,7 @@ test("where one side did nothing, the file of the other is given back as it is",
 test("words that were blacked out do not come back from an older copy", async () => {
   const line = await lineOf(BASE, "north");
   const now = (await changed(BASE, [{ blackOut: "Berth office" }])).file;
-  const theirs = (await changed(BASE, [{ line, text: "The boat is moored at the south berth until May." }, { page: 1, at: [300, 500], text: "Ask the Berth office" }, { pages: [1, 2, { from: BASE, page: 1 }] }])).file;
+  const theirs = (await changed(BASE, [{ line, text: "The boat is moored at the south berth until May." }, { page: 1, at: [300, 500], text: "Ask the BerthOffice" }, { pages: [1, 2, { from: BASE, page: 1 }] }])).file;
   const r = await joined({ base: BASE, theirs, now }, { never: { words: ["Berth office"] } });
   expect((await texts(r.file)).join(" ")).toMatch(/south berth/u);
   expect([(await texts(r.file)).join(" ").includes("Berth office"), part(await reading(r.file), "marks"), part(await reading(r.file), "pages").length]).toEqual([false, [], 2]);

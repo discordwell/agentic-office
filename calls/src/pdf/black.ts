@@ -1,12 +1,12 @@
 // The edits of a call that black something out: words wherever the file has them, or what stands under boxes. They are
 // made last, on the file as the other edits leave it, and either all of what they name is gone from it or nothing is done.
-import { blackOut, wordsAt, type BlackRefusal, type Copy } from "@agentic-office/service/core/pdf/black";
+import { blackOut, wordsAt, wordsOf, type BlackRefusal, type Copy } from "@agentic-office/service/core/pdf/black";
 import { forbiddenFor } from "@agentic-office/service/core/pdf/fill";
 import { displaySize, pageTree } from "@agentic-office/service/core/pdf/read";
 import { readOnce } from "@agentic-office/service/session/pdf";
 import type { Rect } from "@agentic-office/types";
 import type { Box, Note, Refusal } from "../types.ts";
-import { boxOf } from "./lines.ts";
+import { boxOf, linesOf } from "./lines.ts";
 import { shown, type Raw } from "./marks.ts";
 import { readOf, type Read } from "./open.ts";
 import { namesOf, refusalOf, refuse } from "./said.ts";
@@ -25,7 +25,8 @@ export class Black {
 
   take(k: number, e: Raw): Refusal | null {
     const { model, doc } = this.read;
-    const barred = forbiddenFor(model, "redact");
+    // A signature holds for the words that were signed.
+    const barred = forbiddenFor(model, "text");
     if (barred !== null) return refusalOf(k, barred, namesOf([]));
     const { blackOut: what, page } = e;
     const count = model.pages.length;
@@ -94,6 +95,7 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
         for (const spot of wordsAt(p, chars, a.words)) black.push(...spot.boxes.map((rect) => ({ k: a.k, page, box: boxOf(rect), rect })));
       }
     }
+    for (const a of asked) if ("words" in a && a.page === null) for (const { page, rect } of await overPages(readOf(opened.state, engine), a.words, (p) => bare.chars(p))) black.push({ k: a.k, page, box: boxOf(rect), rect });
   } finally {
     bare.close();
   }
@@ -102,9 +104,10 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
   const boxes = new Set(asked.flatMap((a) => ("boxes" in a ? [a.k] : [])));
   const [areas, boxed] = [byPage(black), byPage(black.filter((b) => boxes.has(b.k)))];
   // Words that are asked for on one page alone may stand on others.
-  const wordsOf = (everywhere: boolean): string[] => asked.flatMap((a) => ("words" in a && (a.page === null) === everywhere ? [a.words] : []));
+  const words = asked.flatMap((a) => ("words" in a ? [{ words: a.words, page: a.page === null ? null : now(a.page) }] : []));
+  const onPages = new Map([...Map.groupBy(words.filter((w) => w.page !== null), (w) => w.page as number)].map(([page, all]) => [page, all.map((w) => w.words)] as const));
   const missing = asked.find((a) => "words" in a && !black.some((b) => b.k === a.k));
-  const made = await blackOut(doc, model, engine, { areas, boxed, words: wordsOf(true), onPages: wordsOf(false) }).catch(() => null);
+  const made = await blackOut(doc, model, engine, { areas, boxed, words: words.flatMap((w) => (w.page === null ? [w.words] : [])), onPages }).catch(() => null);
   // A file that PDFium gives up on, drawing a picture of it, is one that nothing can be shown of.
   if (made === null) return { ...none, refused: [refuse(asked[0]?.k ?? null, "not_provable", "The file cannot be drawn, so that nobody can tell what stands under the black")] };
   if (missing !== undefined && "words" in missing && (missing.page !== null || (made.ok && made.copies.size === 0 && !made.marks)))
@@ -119,19 +122,55 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
   const notes = [
     ...[...made.copies].map((c): Note => ({ code: `${c}_out`, line: null, said: COPIES[c] })),
     ...(made.elsewhere ? [{ code: "words_elsewhere", line: null, said: "Other fields or marks of the file say what was blacked out too: only what was asked for is gone." }] : []),
+    ...(made.pictures ? [{ code: "picture_elsewhere", line: null, said: "A picture that is black in part now is drawn at another place of the file too, and is whole there." }] : []),
     ...(unsearched.size > 0 ? [{ code: "pictures_not_searched", line: null, said: `Nobody looked for the words in the pictures on page ${[...unsearched].join(", ")}.` }] : []),
   ];
   return { file: made.bytes, read: readOf(again.state, engine), refused: [], notes, black: black.map(({ k, page, box }) => ({ k, page, box })) };
 }
 
+/** Words that begin at the end of what a page says and go on at the beginning of the next. */
+async function overPages(read: Read, words: string, chars: (page: number) => Promise<Parameters<typeof wordsAt>[1]>): Promise<{ readonly page: number; readonly rect: Rect }[]> {
+  const parts = wordsOf(words);
+  if (parts.length < 2) return [];
+  const byPage = Map.groupBy(linesOf(read).filter((l) => l.part === "words"), (l) => l.page - 1);
+  const out: { page: number; rect: Rect }[] = [];
+  for (const [page, lines] of byPage) {
+    const [last, first] = [lines.at(-1), byPage.get(page + 1)?.[0]];
+    const [here, there] = [read.model.pages[page], read.model.pages[page + 1]];
+    if (last === undefined || first === undefined || here === undefined || there === undefined) continue;
+    for (let k = 1; k < parts.length; k++) {
+      const [head, tail] = [parts.slice(0, k).join(" "), parts.slice(k).join(" ")];
+      if (wordsOf(last.text).slice(-k).join(" ") !== head || wordsOf(first.text).slice(0, parts.length - k).join(" ") !== tail) continue;
+      const on = (box: Box | null, spots: ReturnType<typeof wordsAt>): ReturnType<typeof wordsAt> => spots.filter((s) => s.boxes.every((b) => box !== null && b.top >= box[1] - 2 && b.bottom <= box[1] + box[3] + 2));
+      const lowest = on(last.box, wordsAt(here, await chars(page), head)).at(-1);
+      const highest = on(first.box, wordsAt(there, await chars(page + 1), tail))[0];
+      out.push(...(lowest?.boxes ?? []).map((rect) => ({ page, rect })), ...(highest?.boxes ?? []).map((rect) => ({ page: page + 1, rect })));
+    }
+  }
+  return out;
+}
+
 const COPIES: Readonly<Record<Copy, string>> = {
   properties: "The properties of the file said some of it too, its title or its author among them, and do so no more.",
   bookmarks: "A bookmark said some of it too, and says \u201c\u2026\u201d now.",
+  page_labels: "The names that the file gives its pages said some of it too, and are plain numbers now.",
   layers: "A layer's name said some of it too, and is \u201c\u2026\u201d now.",
   read_aloud: "What the file has read aloud said some of it too, and is out.",
   form_layer: "The form kept its values in a second layer (XFA) too: that layer is out, and every viewer shows the fields.",
   attached: "The files that were attached to it are out, as any of them may hold a copy.",
   programs: "What other programs kept in the file for themselves, small pictures of its pages among it, is out.",
+};
+
+/** Where a file keeps a text, by the key it stands under. */
+const KEYS: Readonly<Record<string, string>> = {
+  T: "in the name of a field",
+  Dests: "in the name of a place that links go to",
+  Names: "in the name of a place that links go to",
+  D: "in the name of a place that links go to",
+  JS: "in a script",
+  Order: "in the list of its layers",
+  Pattern: "in a pattern that its pages are painted with",
+  XObject: "in a drawing that its pages are made of",
 };
 
 const boxSaid = (r: Rect): string => `[${[r.x0, r.top, r.x1 - r.x0, r.bottom - r.top].map((n, i) => (i < 2 ? Math.floor(n) - 1 : Math.ceil(n) + 3)).join(", ")}]`;
@@ -150,12 +189,14 @@ function said(r: BlackRefusal): readonly [string, string] {
       return ["not_provable", `Page ${page} has letters in a typeface that is not read, or that run down the page, and it cannot be told which of them stand under the box`];
     case "mask":
       return ["not_provable", `What page ${page} draws under the box shows through a mask that has a drawing of its own there, which is not taken apart here`];
+    case "clip":
+      return ["not_provable", `Page ${page} draws through the shape of letters that stand under the box, and would show their shape without them: a box round all that is drawn through them takes both out`];
     case "pattern":
       return ["not_provable", `Page ${page} is painted with a pattern under the box, which may hold words of its own`];
     case "unread":
       return ["not_provable", `A part of what page ${page} draws cannot be read, so that nobody can tell what is in it`];
     case "said":
-      return ["not_provable", `The file would still say some of it, under "${r.key}", which is not changed here`];
+      return ["not_provable", `The file would still say some of it, ${KEYS[r.key] ?? `under "${r.key}"`}, which is not changed here`];
     case "shown":
       return r.by === "drawing"
         ? ["not_provable", `Page ${page} would be drawn otherwise beside the black, as its letters are not as wide as the file says: boxes over the whole of the lines there leave none of them beside it`]

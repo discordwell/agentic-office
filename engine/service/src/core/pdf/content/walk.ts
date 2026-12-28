@@ -43,8 +43,8 @@ export interface TextState {
   readonly leading: number;
   readonly rise: number;
   readonly mode: number;
-  /** What is painted is filled or drawn with a tile that has a content of its own. */
-  readonly tiled?: boolean;
+  /** What is filled, or drawn, takes a tile that has a content of its own, or a shading with points of its own. */
+  readonly tiled?: { readonly fill: boolean; readonly stroke: boolean };
 }
 
 /** A form XObject drawn, by the name its Do gives and where that operator stands in the content that draws it. */
@@ -86,7 +86,7 @@ export interface Show {
 
 /** A marked-content operator, with its operands and its bytes. */
 export interface Mark {
-  readonly op: "BMC" | "BDC" | "EMC";
+  readonly op: "BMC" | "BDC" | "EMC" | "MP" | "DP";
   readonly in: Drawer;
   readonly operands: readonly Token[];
   readonly at: number;
@@ -106,11 +106,15 @@ export interface ImageDrawn extends Placed {
 export interface Visitor {
   show(s: Show): void;
   mark(m: Mark): void;
+  /** A mark at a point of the content, which holds nothing. */
+  point?(m: Mark): void;
   /** A path, a shading or an inline image painted, or an XObject drawn that is no form. */
   paint(): void;
   /** A path painted or set as the clip, whole. */
   path?(p: PathDrawn): void;
   image?(i: ImageDrawn): void;
+  /** A shading painted that is made of points of its own, as far as the clip goes; null for all of the page. */
+  shaded?(clip: Box | null): void;
   /** What is drawn from here on shows as far as a form lets it, whose own content is drawn under `ctm`. */
   masked?(form: PdfValue, ctm: Matrix): void;
   /** A form XObject or another part of the content that is drawn and cannot be walked. */
@@ -272,13 +276,27 @@ function draw(w: Walk, name: string, where: Placed, depth: number): void {
   Object.assign(w, outer);
 }
 
+/** Whether a shading is made of points of its own, or of a function of the place, and not of a run of colours from one end to the other. */
+function pointed(doc: ObjectDoc, shading: PdfValue | null): boolean {
+  const kind = at(doc, shading, "ShadingType");
+  return kind?.t === "num" && kind.v !== 2 && kind.v !== 3;
+}
+
 function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, depth: number): void {
   const path = w.path.hears(op, ops, where, w.state.ctm, PATHS.has(op));
-  if (path !== null) w.to.path?.(w.state.tiled === true ? { ...path, tiled: true } : path);
+  const tiled = (w.state.tiled?.fill === true && /^[bBfF]/u.test(op)) || (w.state.tiled?.stroke === true && /^[bBsS]/u.test(op));
+  if (path !== null) w.to.path?.(tiled ? { ...path, tiled } : path);
   if (COLOURS.has(op)) {
     const name = ops.at(-1);
-    const tile = name?.t === "name" ? at(w.doc, dictOf(at(w.doc, w.resources, "Pattern"))?.get(nameRead(name.v)) ?? null, "PatternType") : null;
-    w.state = { ...w.state, tiled: tile?.t === "num" && tile.v === 1 };
+    const pattern = name?.t === "name" && /^scn$/iu.test(op) ? (dictOf(at(w.doc, w.resources, "Pattern"))?.get(nameRead(name.v)) ?? null) : null;
+    const kind = pattern === null ? null : at(w.doc, pattern, "PatternType");
+    const holds = kind?.t === "num" && (kind.v === 1 || pointed(w.doc, at(w.doc, pattern, "Shading")));
+    const had = w.state.tiled ?? { fill: false, stroke: false };
+    w.state = { ...w.state, tiled: op === op.toLowerCase() ? { ...had, fill: holds } : { ...had, stroke: holds } };
+  }
+  if (op === "sh") {
+    const name = ops.at(-1);
+    if (name?.t === "name" && pointed(w.doc, dictOf(at(w.doc, w.resources, "Shading"))?.get(nameRead(name.v)) ?? null)) w.to.shaded?.(w.state.clip);
   }
   if (path?.clips === true) w.state = { ...w.state, clip: meet(w.state.clip, path.box) };
   if (op === "gs" && w.to.masked !== undefined) {
@@ -298,6 +316,7 @@ function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, dept
     if (op === "EI") w.to.image?.({ ...where, ref: null, name: null, ctm: w.state.ctm, resources: w.resources });
     w.to.paint();
   }
+  else if (op === "MP" || op === "DP") w.to.point?.({ op, ...where, operands: ops, resources: w.resources });
   else if (op === "BMC" || op === "BDC" || op === "EMC")
     w.to.mark({ op, ...where, operands: ops, resources: w.resources });
   else if (op === "Tj" || op === "TJ" || op === "'" || op === '"') showOp(w, op, ops, where);

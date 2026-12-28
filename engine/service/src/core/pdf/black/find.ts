@@ -4,6 +4,7 @@ import type { EngineDoc } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import type { PageModel } from "../read/index.ts";
 import { lineChars } from "../words/printed.ts";
+import { flat } from "./telling.ts";
 
 type Char = Awaited<ReturnType<EngineDoc["chars"]>>[number];
 
@@ -12,7 +13,6 @@ export interface Spot {
   readonly boxes: readonly Rect[];
 }
 
-const flat = (ch: string): string => ch.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 /** One letter of a text that is searched: what it says, the character it is, and whether it goes on with the one before. */
 interface Letter {
@@ -47,7 +47,9 @@ function hitsIn(letters: readonly Letter[], want: string): number[][] {
   const out: number[][] = [];
   for (let at = text.indexOf(want); at >= 0; at = text.indexOf(want, at + 1)) {
     const end = at + want.length;
-    if (letters[at]?.joins === true || letters[end]?.joins === true) continue;
+    // A figure after a name, as a footnote's, is no part of it, nor is a letter after a number.
+    const goesOn = (k: number): boolean => letters[k]?.joins === true && /\p{N}/u.test(letters[k - 1]?.ch ?? "") === /\p{N}/u.test(letters[k]?.ch ?? "");
+    if (goesOn(at) || goesOn(end)) continue;
     out.push(letters.slice(at, end).map((l) => l.i));
   }
   return out;
