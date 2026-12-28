@@ -127,8 +127,9 @@ export class Blocks {
   /** What a block reads: its words, and its objects by what they are. */
   #words(s: Side, el: number): string {
     return quiet(s.source(el))
+      .replace(/>\s*\n\s*</gu, "><")
       .replace(/<w:(?:del|moveFrom)\b[^>]*[^/]>.*?<\/w:(?:del|moveFrom)>|<w:instrText\b.*?<\/w:instrText>/gsu, "")
-      .replace(/<\/w:p>/gu, "\u0002")
+      .replace(/<\/w:p>|<w:p(?:\s[^>]*)?\/>/gu, "\u0002")
       .replace(/<w:(?:drawing|pict|object|footnoteReference|endnoteReference)\b/gu, "\u0003$&")
       .replace(/<w:tab\/>/gu, "\t")
       .replace(/<[^>]*>/gu, "");

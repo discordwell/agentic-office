@@ -78,7 +78,9 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     return revsOf(t).length < revsOf(b).length;
   };
   const plan = planOf({ base: B.tokens, theirs: T.tokens, now: N.tokens }, toTheirs, toNow, ask.prefer, (e) => revised(B.tokens, e.from, e.to) || revised(T.tokens, e.a, e.b), turned, decided);
-  let clash = plan.clashes > 0;
+  // Words written in a line that `theirs` struck whole, pending: they stand, and whoever decides that sees it.
+  const strikes = (v: Version): boolean => paraOf(v.n, v.el).mark?.kind === "del";
+  let clash = plan.clashes > 0 || (base !== null && toNow.edits.length > 0 && strikes(theirs) && !strikes(base) && !strikes(now));
   let changed = plan.gone.size > 0 || plan.put.size > 0;
   const untracked = new Set<string>();
 
