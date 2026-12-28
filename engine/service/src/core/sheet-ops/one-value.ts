@@ -4,7 +4,8 @@ import type { CellAt } from "@agentic-office/types";
 import { severalOf } from "../calc/lift-engine.ts";
 import { childrenOf } from "../calc/sources.ts";
 import { Places } from "../calc/sources.ts";
-import { expressionOf, functionName, type FormulaNode, type Token, type Tokens } from "../formula/index.ts";
+import { spelledText } from "../calc/spelled-names.ts";
+import { expressionOf, functionName, tokenizeFormula, type FormulaNode, type Token, type Tokens } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
 
 /** `many`: whether a token names more than one cell; one whose cells the workbook does not have yet cannot be told. */
@@ -30,6 +31,10 @@ function refersByValue(n: FormulaNode): boolean {
 
 /** Whether a formula's answer fills several cells; "maybe" where only the values it reads tell. */
 export function fillsSeveral(t: Tokens, model: WorkbookModel, at: CellAt): boolean | "maybe" {
+  // A name may stand for a formula whose answer fills several cells.
+  const spelled = t.list.some((k) => k.kind === "ref" && k.target.kind === "name") ? spelledText(t.text, at, model) : null;
+  const own = spelled === null ? null : tokenizeFormula(spelled);
+  if (own?.ok === true) return fillsSeveral(own.tokens, model, at);
   const root = expressionOf(t);
   if (root === null) return false;
   const places = new Places(model);

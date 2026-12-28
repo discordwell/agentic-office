@@ -66,7 +66,7 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
     if (outcome.ok) {
       const { file: bytes, changes, moved, notes } = outcome.made;
       const more = [...(tracked === true ? [NOT_TRACKED] : []), ...(bytes !== null ? [...macroNotes(opened.book.doc, changes, moved), ...signatureNotes(opened.book.doc)] : [])];
-      return { ok: true, format: "workbook", file: bytes ?? file, changes, moved, notes: [...notes, ...more], refused: inOrder(refused) };
+      return { ok: true, format: "workbook", file: bytes ?? file, changes, moved, notes: [...named.notes, ...notes, ...more], refused: inOrder(refused) };
     }
     const why = outcome.refused.length > 0 ? outcome.refused : [await failing(given, left)];
     refused.push(...why);
@@ -170,7 +170,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...looksLost(now, changes), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
-  const told = [...changes.map((c) => c.edit), ...cut.cuts.map((c) => c.k), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
+  const told = [...changes.map((c) => c.edit), ...all.did, ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
   return { ok: true, made: { file: saved.end.file.bytes, changes, moved, notes: [...notes, ...idle(edits, new Set(told))] } };
 }
 

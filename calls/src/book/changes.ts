@@ -35,7 +35,7 @@ interface Pair {
   readonly moves: Moves;
 }
 
-export function changesOf(x: Compared): { readonly changes: BookChange[]; readonly moved: BookMoved[] } {
+export function changesOf(x: Compared): { readonly changes: BookChange[]; readonly moved: BookMoved[]; /** The edits that something changed by. */ readonly did: ReadonlySet<number> } {
   const [before, after] = [x.before.book.model, x.after.book.model];
   const lines = x.written.filter((e) => e.kind === "insert" || e.kind === "delete");
   const pairs = after.sheets.flatMap((s): Pair[] => {
@@ -44,7 +44,8 @@ export function changesOf(x: Compared): { readonly changes: BookChange[]; readon
   });
   const d = diffBooks(before, after, true);
   const told = toldBetween(d, thingsOf(d), x.habits);
-  const asked = withLines(x, pairs, told, told.map(askedIn(x, pairs)));
+  const who = askedIn(x, pairs);
+  const asked = withLines(x, pairs, told, told.map((c) => who.asked(c)));
   const changes = told.map((c, k): BookChange => {
     const { followed: _, empty: __, ...own } = c;
     const [edit, why] = [asked[k], whyEmpty(x, c)];
@@ -56,7 +57,7 @@ export function changesOf(x: Compared): { readonly changes: BookChange[]; readon
   const cut = new Set(x.cuts.flatMap((c) => [c.cut.sheet, c.cut.to]));
   const known = new Map(pairs.filter((p) => !sorted.has(p.was.name) && !sorted.has(p.now.name) && !cut.has(p.was.key)).map((p) => [p.was.name, movedIn(p.was, p.moves)]));
   const moved = [...movedOf(d).filter((m) => m.axis === "sheet" || !known.has(m.sheet)), ...[...known.values()].flat()];
-  return { changes, moved };
+  return { changes, moved, did: new Set([...asked.flatMap((k) => k ?? []), ...told.flatMap((c) => who.wrote(c)), ...x.cuts.map((c) => c.k)]) };
 }
 
 /** With each edit that put lines in or took some out, and that none of the changes is put to, at one that is left: rows that read alike are told apart by their place alone. */
@@ -94,7 +95,7 @@ function valueKey(c: CellModel | undefined): string | null {
 }
 
 /** Which edit asked for a change: the one that names its cells or its line. */
-function askedIn(x: Compared, pairs: readonly Pair[]): (c: BookChange) => number | undefined {
+function askedIn(x: Compared, pairs: readonly Pair[]): { asked(c: BookChange): number | undefined; /** Every edit that wrote a cell of the change, as those of a new row. */ wrote(c: BookChange): number[] } {
   const cells = new Map<string, number>();
   const valued: { readonly sheet: string; readonly area: Area; readonly edit: number }[] = [];
   const places: { readonly part: BookPart; readonly sheet: string | null; readonly area: Area | null; readonly cells?: string; /** Only what lies in it whole is of the edit. */ readonly whole?: true; readonly gone: boolean; readonly edit: number }[] = [];
@@ -191,13 +192,16 @@ function askedIn(x: Compared, pairs: readonly Pair[]): (c: BookChange) => number
         break;
     }
   }
-  return (c) => {
+  const wrote = (c: BookChange): number[] => {
+    if (c.part !== "cells" || isBesideName(c.line) || c.cells === null) return [];
+    const on = c.sheet === null ? null : (nameNow.get(c.sheet) ?? c.sheet);
+    return [`${on}!${c.cells}`, ...[...c.holds, ...c.held].map((h) => `${nameNow.get(h.sheet) ?? h.sheet}!${h.cell}`)].flatMap((at) => cells.get(at) ?? []);
+  };
+  const asked = (c: BookChange): number | undefined => {
     const area = c.cells === null ? null : parsed(c.cells.split(" ")[0] ?? "");
     const on = c.sheet === null ? null : (nameNow.get(c.sheet) ?? c.sheet);
-    if (c.part === "cells" && !isBesideName(c.line) && c.cells !== null) {
-      const own = [`${on}!${c.cells}`, ...[...c.holds, ...c.held].map((h) => `${nameNow.get(h.sheet) ?? h.sheet}!${h.cell}`)].map((at) => cells.get(at)).find((k) => k !== undefined);
-      if (own !== undefined) return own;
-    }
+    const [own] = wrote(c);
+    if (own !== undefined) return own;
     const lies = (a: Area): boolean => [...c.holds, ...c.held].some((h) => { const at = parsed(h.cell); return at !== null && isWithin(at, a); });
     // The look a value brought with it, as a day its format, is of the edit that wrote the value.
     const here = places.filter(
@@ -212,6 +216,7 @@ function askedIn(x: Compared, pairs: readonly Pair[]): (c: BookChange) => number
     if (asked !== undefined || (c.part !== "looks" && c.kind !== "moved") || area === null) return asked;
     return valued.find((v) => v.sheet === on && meets(v.area, area))?.edit;
   };
+  return { asked, wrote };
 }
 const isWithin = (a: Area, b: Area): boolean => a.top >= b.top && a.bottom <= b.bottom && a.left >= b.left && a.right <= b.right;
 /** A typed value as valueKey has it, without its kind. */

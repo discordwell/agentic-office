@@ -47,14 +47,22 @@ const eitherOf = (one: TrustAsk, other: TrustAsk): TrustAsk => async (cells) => 
   return Object.assign((at: CellAt) => (here(at) === "disagrees" && there(at) === "agrees" ? "agrees" : here(at)), here.engine === undefined ? {} : { engine: here.engine });
 };
 
-/** `was`: the workbook whose values are held against what is worked out here, where that has changed since. */
-export async function bookAsOf(book: Book, whose: Whose, calculator: Calculator, deadlineMs: number, what: AsOfWhat | AsOfWhich = "day", was: Book = book): Promise<AsOf> {
+/**
+ * `was`: the workbook whose values are held against what is worked out here, where that has changed since. `fresh`: the
+ * formulas that read another thing now than the ones that the file has values of, which say nothing of them.
+ */
+export async function bookAsOf(book: Book, whose: Whose, calculator: Calculator, deadlineMs: number, what: AsOfWhat | AsOfWhich = "day", was: Book = book, fresh?: AsOfWhich): Promise<AsOf> {
   const { doc, model } = book;
   const started = performance.now();
   const left = (): number => Math.max(1, deadlineMs - (performance.now() - started));
   const seeds = formulaCells(model).filter((c) => (typeof what === "function" ? what : isAsked[what])(c, model)).map((c) => c.at);
   if (seeds.length === 0) return { book, older: new Map(), changed: [] };
-  const own = trustWhenAsked(was.doc, was.model, calculator, left, whose);
+  const asked = trustWhenAsked(was.doc, was.model, calculator, left, whose);
+  const news = new Set(fresh === undefined ? [] : formulaCells(model).filter((c) => fresh(c, model)).map((c) => addressOf(model, c.at)));
+  const own: TrustAsk = news.size === 0 ? asked : async (cells) => {
+    const of = await asked(cells.filter((at) => !news.has(addressOf(model, at))));
+    return Object.assign((at: CellAt) => (news.has(addressOf(model, at)) ? "agrees" as const : of(at)), of.engine === undefined ? {} : { engine: of.engine });
+  };
   const { edits, facts, recalculated } = await recalculate({
     doc,
     model,

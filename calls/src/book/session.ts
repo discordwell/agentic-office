@@ -90,8 +90,8 @@ export async function linesAsOf({ book, file }: { readonly book: Book; readonly 
 }
 
 /** The file with its formulas worked out for the reader, and nothing else of it changed; `older`: as bookAsOf says; `then`: the file with what it remembers of others anew. */
-export async function workedOut(from: InMemory, reader: Reader, what: AsOfWhat | AsOfWhich, limitMs: number, then: Pick<Book, "doc" | "model"> = from.book): Promise<{ readonly at: InMemory; readonly older: AsOf["older"] }> {
-  const { book, older, changed } = await bookAsOf(then, { region: reader.region, now: nowIn(from.book.model, reader) }, calculator(), limitMs, what, from.book);
+export async function workedOut(from: InMemory, reader: Reader, what: AsOfWhat | AsOfWhich, limitMs: number, then: Pick<Book, "doc" | "model"> = from.book, fresh?: AsOfWhich): Promise<{ readonly at: InMemory; readonly older: AsOf["older"] }> {
+  const { book, older, changed } = await bookAsOf(then, { region: reader.region, now: nowIn(from.book.model, reader) }, calculator(), limitMs, what, from.book, fresh);
   if (changed.length === 0 && book.doc === from.book.doc) return { at: from, older };
   const drawn = refreshCaches(book, changed);
   const opened = bookIn(savePackage(typeof drawn === "string" ? book.doc : drawn.book.doc));
