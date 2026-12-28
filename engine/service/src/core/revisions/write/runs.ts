@@ -355,17 +355,8 @@ function attrNames(
   return { a: (local) => `wr:${local}`, decl: ` xmlns:wr="${ns}"` };
 }
 
-/**
- * A simple field deleted: a w:fldSimple may not sit in a w:del (CT_RunTrackChange holds runs, not w:fldSimple), so
- * it is written as the complex field it stands for, every run of it inside one w:del.
- */
-export function deletedSimpleField(
-  n: Named,
-  w: W,
-  el: number,
-  ids: RevisionIds,
-  stamp: TurnStamp,
-): string {
+/** A deleted simple field's codes as the runs of the complex field it stands for, before its result and after it. */
+export function deletedSimpleCodes(n: Named, w: W, el: number): { open: string; close: string } {
   const { a, decl } = attrNames(n, el);
   const rPrAt = children(n, el)
     .filter((c) => n.name[c] === "w:r")
@@ -384,19 +375,27 @@ export function deletedSimpleField(
   const char = (type: string, extra = ""): string =>
     run(`<${w.el("fldChar")}${decl} ${a("fldCharType")}="${type}"${extra}/>`);
   const instr = escapeText(attr(n, el, "w", "instr") ?? "");
+  const del = w.el("delInstrText");
+  const code = run(`<${del} xml:space="preserve">${instr}</${del}>`);
+  return { open: char("begin", flags) + code + char("separate"), close: char("end") };
+}
+
+/**
+ * A simple field deleted: a w:fldSimple may not sit in a w:del (CT_RunTrackChange holds runs, not w:fldSimple), so
+ * it is written as the complex field it stands for, every run of it inside one w:del.
+ */
+export function deletedSimpleField(
+  n: Named,
+  w: W,
+  el: number,
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): string {
   const kids = children(n, el);
   const result =
     kids.length === 0
       ? ""
       : deletedSource(n, kids[0] ?? el, (n.t.pair[kids.at(-1) ?? el] ?? el) + 1);
-  const del = w.el("delInstrText");
-  return [
-    openRevision(w, "del", ids, stamp),
-    char("begin", flags),
-    run(`<${del} xml:space="preserve">${instr}</${del}>`),
-    char("separate"),
-    result,
-    char("end"),
-    closeRevision(w, "del"),
-  ].join("");
+  const { open, close } = deletedSimpleCodes(n, w, el);
+  return openRevision(w, "del", ids, stamp) + open + result + close + closeRevision(w, "del");
 }

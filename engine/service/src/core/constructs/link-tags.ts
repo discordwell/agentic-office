@@ -3,7 +3,9 @@
 // go to another link, or to none, keeps its tags around each stretch left to it.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { LinkTarget } from "@agentic-office/types";
-import { retargetedCode, type Named, type Revision } from "../wml/index.ts";
+import { deletedSimpleCodes, deletedSource } from "../revisions/write/runs.ts";
+import { wAt } from "../revisions/write/xml.ts";
+import { children, retargetedCode, type Named, type Revision } from "../wml/index.ts";
 import {
   attributesOf,
   elementRange,
@@ -171,11 +173,51 @@ function retargetField(n: Named, l: LinkPiece, target: string): XmlSplice[] {
   return out;
 }
 
-/** The link's tags taken off, its words kept. */
-export function untagSplices(n: Named, l: LinkPiece): XmlSplice[] {
+const STRIKES = new Set(["w:del", "w:moveFrom"]);
+
+/**
+ * A link's tags around a stretch of its struck words. A field's codes are struck with them, inside the deletion:
+ * a field emptied by an accepted one would stay behind unseen, as an emptied w:hyperlink does not.
+ */
+function aroundStruck(n: Named, l: LinkPiece, first: number, last: number): XmlSplice[] {
   const { open, close } = tagRanges(n, l);
+  const outer = { from: elementRange(n.t, first).from, to: elementRange(n.t, last).to };
+  const inner = { from: tokenRange(n, first).to, to: n.t.start[n.t.pair[last] ?? last] ?? outer.to };
+  const around = (at: Span, before: string, after: string): XmlSplice[] => [
+    { from: at.from, to: at.from, text: before },
+    { from: at.to, to: at.to, text: after },
+  ];
+  if (l.field === undefined || n.name[first] !== "w:del")
+    return around(outer, n.t.source.slice(open.from, open.to), n.t.source.slice(close.from, close.to));
+  if (!isRuns(n, l)) {
+    const codes = deletedSimpleCodes(n, wAt(n.t, l.at), l.at);
+    return around(inner, codes.open, codes.close);
+  }
+  const code = (from: number, to: number): string => deletedSource(n, from, (n.t.pair[to] ?? to) + 1);
+  return around(inner, code(l.at, l.field.last), code(l.field.end, l.field.end));
+}
+
+/**
+ * The link's tags taken off, its words kept. With `struck` they stay round its struck words, each stretch of which
+ * is the link's still: a rejected deletion brings back the link's words in their link.
+ */
+export function untagSplices(n: Named, l: LinkPiece, struck: boolean): XmlSplice[] {
+  const { open, close } = tagRanges(n, l);
+  const holder = isRuns(n, l) ? (n.t.parent[l.at] ?? -1) : l.at;
+  const inside = children(n, holder).filter((c) => {
+    const at = n.t.start[c] ?? 0;
+    return struck && at >= open.to && at < close.from;
+  });
+  const stretches: [number, number][] = [];
+  for (const [k, c] of inside.entries()) {
+    if (!STRIKES.has(n.name[c] ?? "")) continue;
+    const last = stretches.at(-1);
+    if (last !== undefined && last[1] === inside[k - 1] && n.name[last[1]] === n.name[c]) last[1] = c;
+    else stretches.push([c, c]);
+  }
   return [
     { ...open, text: "" },
+    ...stretches.flatMap(([first, last]) => aroundStruck(n, l, first, last)),
     { ...close, text: "" },
   ];
 }

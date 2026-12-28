@@ -109,7 +109,7 @@ export function writeWrap(s: ConstructState, plan: WrapPlan, rank: number): void
       leadTo(s, part, a.link, a.target);
       break;
     case "unlink":
-      splices.push(...untagSplices(n, a.link));
+      splices.push(...untagSplices(n, a.link, true));
       break;
     case "retag":
       splices.push(...retagSplices(m, n, a.props, a.tag, a.title));

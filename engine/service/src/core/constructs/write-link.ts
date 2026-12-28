@@ -87,11 +87,12 @@ function restTags(s: ConstructState, work: LinkWork): Placed[] {
   const over = [...work.over.values()];
   const links = over.map((o) => o.link);
   return over.flatMap(({ link, spans }) => {
-    s.host.part(part).splices.push(...untagSplices(n, link));
     const r = tagRanges(n, link);
     const [open, close] = [r.open, r.close].map((x) => n.t.source.slice(x.from, x.to));
     const whole = rangeOf(words, link);
-    return (whole === null ? [] : restOf(whole, spans)).flatMap((rest): Placed[] => {
+    const kept = whole === null ? [] : restOf(whole, spans);
+    s.host.part(part).splices.push(...untagSplices(n, link, kept.length === 0));
+    return kept.flatMap((rest): Placed[] => {
       const at = tagsAround(words, rest, links, () => true, "");
       if (!("open" in at)) return [];
       return [
