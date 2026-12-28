@@ -1,7 +1,7 @@
 // compare: what two files differ in, line by line, whoever made one of the other. Lines are paired by what they read and
 // by Word's id of them (pair.ts); a pair differs where its words, its look or its tracked changes do. For a file that
 // `change` gave back the list is the one `change` gave, but for which edit asked for what.
-import { DEFAULTS, keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, type Turn } from "@agentic-office/service/core";
+import { DEFAULTS, keyOf, pairLines, styleLooks, turnsOf, turnsSaid, viewOf, type Item, type Look, type Turn } from "@agentic-office/service/core";
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
 import { commentChanges, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
@@ -88,18 +88,28 @@ const sameLook = (x: UnitLook, y: UnitLook): boolean => {
   return all(x) === all(y);
 };
 
-/** What two looks of one line differ in, less what the files' styles do; of the words' looks, where they are the same. */
-function lookTurns(x: UnitLook, y: UnitLook, sameWords: boolean, styles: StyleTurns): Turn[] {
-  const byStyle = (name: string | undefined, t: Turn): boolean =>
-    [...(styles.get(name ?? "") ?? []), ...(styles.get(DEFAULTS) ?? [])].some((s) => s.name === t.name && s.was === t.was && s.now === t.now);
+/** What comes with another style: the values that the two styles differ in, each as its file has it. */
+type Restyled = (was: string | undefined, now: string | undefined) => readonly Turn[];
+function restyledBetween(before: Layout, after: Layout): Restyled {
+  let looks: readonly ReadonlyMap<string, Look>[] | null = null;
+  return (was, now) => {
+    looks ??= [before, after].map(({ doc }) => styleLooks(doc, viewOf(doc).wdoc));
+    return turnsOf(looks[0]?.get(was ?? "") ?? new Map(), looks[1]?.get(now ?? "") ?? new Map());
+  };
+}
+
+/** What two looks of one line differ in, less what the files' styles do or another style brings; of the words' looks, where they are the same. */
+function lookTurns(x: UnitLook, y: UnitLook, sameWords: boolean, styles: StyleTurns, restyled: Restyled): Turn[] {
   const out: Turn[] = [];
-  const add = (p: Look, q: Look, style?: string): void => void out.push(...turnsOf(p, q).filter((t) => !byStyle(style, t)));
+  const add = (p: Look, q: Look, style?: readonly Turn[]): void =>
+    void out.push(...turnsOf(p, q).filter((t) => ![...(style ?? []), ...(styles.get(DEFAULTS) ?? [])].some((s) => s.name === t.name && s.was === t.was && s.now === t.now)));
   if (x.own.length === y.own.length) x.own.forEach((p, k) => add(p, y.own[k] ?? new Map()));
   if (x.paras.length !== y.paras.length) return out;
   x.paras.forEach((p, k) => {
     const q = y.paras[k];
     if (q === undefined) return;
-    const style = p.own.get("style") === q.own.get("style") ? p.own.get("style") : undefined;
+    const [a, b] = [p.own.get("style"), q.own.get("style")];
+    const style = a === b ? styles.get(a ?? "") : restyled(a, b);
     add(p.own, q.own, style);
     if (!sameWords) return;
     // The stretches of both, cut where either begins a new one.
@@ -135,12 +145,13 @@ function shown(styles: StyleTurns, lines: ReadonlyMap<Laid, readonly Turn[]>, { 
 function turnsBetween(before: Layout, after: Layout, { was, units }: Pairs, styles: StyleTurns): Map<Laid, readonly Turn[]> {
   const out = new Map<Laid, readonly Turn[]>();
   const meaning = sameMeaning(before, after);
+  const restyled = restyledBetween(before, after);
   for (const [now, old] of was) {
     const [x, y] = [units.get(old), units.get(now)];
     if (x === undefined || y === undefined || (meaning && alike(x, y))) continue;
     const [p, q] = [lookOf(before, x), lookOf(after, y)];
     if (sameLook(p, q)) continue;
-    const turns = lookTurns(p, q, x.words === y.words, styles);
+    const turns = lookTurns(p, q, x.words === y.words, styles, restyled);
     if (turns.length > 0) out.set(now, turns);
   }
   return out;
