@@ -8,6 +8,8 @@ import {
   NO_PDFJS,
   NO_RENDERER,
   type DocSession,
+  type DocPolicy,
+  type OpenDocument,
   type SessionAttachments,
 } from "@agentic-office/contracts";
 import type { FolderFile, FolderStore, FolderSwitches } from "@agentic-office/contracts/folder";
@@ -16,8 +18,8 @@ import type { FileId } from "@agentic-office/files";
 import { policyOf, SWITCHES } from "@agentic-office/host/session";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
-import { attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, viewOf, type MadeLike } from "@agentic-office/service/core";
-import { folderFile, openFolderSession, renderDraft, type OpenedFolderSession, type Rendered } from "@agentic-office/service/folder";
+import { anchorSteps, attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, showingOnly, viewOf, viewSteps, type MadeLike, type ViewBlock } from "@agentic-office/service/core";
+import { folderFile, openFolderSession, renderAmong, renderDraft, type OpenedFolderSession, type Rendered } from "@agentic-office/service/folder";
 import { openDocSession } from "@agentic-office/service/session";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { AnchorId, AnchorMap, CallId, TurnId } from "@agentic-office/types";
@@ -110,12 +112,19 @@ interface Turn {
   readonly brought: Brought;
 }
 
+const policyFor = (writing: Omit<Writing, "onlyAsked"> & Partial<Writing>): DocPolicy => ({
+  ...policyOf(writing.tracked ? "tracked" : "direct", writing.like?.lists ?? [], writing.like?.table ?? null, false, writing.author),
+  ...(writing.onlyAsked === true ? { stylesAsDefined: true as const } : {}),
+  // Of what the close says a call reads its outcome alone.
+  unstated: true,
+});
+const actorOf = (author: string): ToolActor => ({ principal: "local", kind: "person", author });
+
 /** Word's session over the file: the one turn of a call. */
 function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked"> & Partial<Writing>): Turn {
   const clock: Clock = { now: () => writing.now };
   const door = new MemoryDoor(file, NAME);
   const sidecar = new SideStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() }, writing.now);
-  const actor: ToolActor = { principal: "local", kind: "person", author: writing.author };
   const brought = new Brought();
   const doc = openDocSession(
     {
@@ -123,12 +132,7 @@ function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked"> & Partial<
       sidecar,
       entropy: ENTROPY,
       clock,
-      policy: {
-        ...policyOf(writing.tracked ? "tracked" : "direct", writing.like?.lists ?? [], writing.like?.table ?? null, false, writing.author),
-        ...(writing.onlyAsked === true ? { stylesAsDefined: true as const } : {}),
-        // Of what the close says a call reads its outcome alone.
-        unstated: true,
-      },
+      policy: policyFor(writing),
       limits: DEFAULT_LIMITS,
       regex: regexRunner,
       calculator: NO_CALCULATOR,
@@ -140,7 +144,7 @@ function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked"> & Partial<
     },
     newId<"session">(clock, ENTROPY),
     "turn-1" as TurnId,
-    actor,
+    actorOf(writing.author),
   );
   return { doc, door, sidecar, brought };
 }
@@ -196,6 +200,24 @@ export function linesOf(file: WordFile, author = ""): Promise<Layout> {
 export async function linesOnFrom(was: WordFile, file: WordFile): Promise<void> {
   const author = ASKED.get(was);
   if (author !== undefined) await linesOf(file, author);
+}
+
+/** The author of no name reads a file as nobody's own. */
+const NOBODY: Writing = { author: "", tracked: false, now: new Date(0), onlyAsked: false };
+
+/**
+ * The lines of some blocks of `doc`, which is `file` with more lines standing, by the names they have among all of its
+ * lines: those are not laid out.
+ */
+export async function linesAmong(file: WordFile, doc: OpenDocument, isShown: (b: ViewBlock) => boolean): Promise<Layout> {
+  const { rendered } = await startOf(file, ASKED.get(file) ?? "");
+  await inTurns(viewSteps(doc));
+  const anchors = await inTurns(anchorSteps(doc));
+  const some = showingOnly(doc, isShown);
+  const { header } = rendered;
+  const view = { file: file.id, name: header.doc, draft: header.draft, mode: header.mode, viewer: actorOf(NOBODY.author), policy: policyFor(NOBODY), changedSinceBase: [] };
+  const { files, base } = await inTurns(renderAmong({ doc: some, anchors }, view, LAID_OUT, rendered));
+  return inTurns(layoutOf(files, base, some, anchors, doc));
 }
 
 export async function openSession(file: WordFile, writing: Writing): Promise<Session> {

@@ -5,16 +5,17 @@
 import type {
   DocPolicy,
   DocSession,
+  DocState,
   ProjectionHeader,
   ViewContext,
 } from "@agentic-office/contracts";
 import type { FolderBase, FolderFile, FolderSwitches } from "@agentic-office/contracts/folder";
-import { giveWay, inTurns } from "@agentic-office/contracts/turns";
+import { giveWay, inTurns, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, CallId, FileId } from "@agentic-office/types";
 import { DEFAULT_LIMITS, openSteps } from "../../core/index.ts";
 import { isBody } from "../docx/diff/index.ts";
 import { keptSteps } from "../../core/kept.ts";
-import { folderSource, renderFolder, type FolderSource, type Layout } from "../docx/render/index.ts";
+import { folderSource, renderFolder, storiesOf, type FolderSource, type Layout, type Stretch } from "../docx/render/index.ts";
 import { folderFile } from "./file.ts";
 import { drawnPages } from "./pages.ts";
 
@@ -24,6 +25,8 @@ export interface Rendered {
   readonly header: ProjectionHeader;
   /** pages.md's layout notes this turn made; empty where no pages are drawn. */
   readonly fresh: readonly string[];
+  /** What its lines were read of. */
+  readonly stretches: readonly Stretch[];
 }
 
 /** A person who commits between two reads moves the draft: read the folder again, this many times at most. */
@@ -62,9 +65,9 @@ const layoutOf = (base: FolderBase): Layout => ({
  * that moved or vanished would leave the agent a stale copy, or an edit no save reads.
  */
 function inTurnFiles(
-  r: Omit<Rendered, "header" | "fresh">,
+  r: Pick<Rendered, "files" | "base">,
   turn: FolderBase,
-): Omit<Rendered, "header" | "fresh"> {
+): Pick<Rendered, "files" | "base"> {
   const gone = turn.files.filter((f) => !r.files.some((x) => x.path === f.path));
   if (gone.length === 0) return r;
   const files = [...r.files, ...gone.map((f) => folderFile(f.path, "", f.why))];
@@ -115,7 +118,14 @@ async function readOnce(
   };
   const fresh = pages?.fresh ?? [];
   const made = await inTurns(renderFolder(src, view, sw, turn === null ? (laidOut ?? undefined) : layoutOf(turn)));
-  return { ...(turn === null ? made : inTurnFiles(made, turn)), header, fresh };
+  return { ...(turn === null ? made : inTurnFiles(made, turn)), header, fresh, stretches: src.stretches };
+}
+
+/** The lines of a few blocks of a document, as they read among those of `whole`, which stand beside them there. */
+export function* renderAmong(state: DocState, view: ViewContext, sw: FolderSwitches, whole: Rendered): Steps<Pick<Rendered, "files" | "base">> {
+  const stories = storiesOf(state, view);
+  const src = yield* folderSource(stories, state.doc, sw.voice === "ao", sw.sameForAll === true ? null : view.viewer.author);
+  return yield* renderFolder(src, view, sw, undefined, whole.stretches);
 }
 
 /** The parts a policy may protect that a new header or footer would be: none of them is. */

@@ -31,5 +31,5 @@ export {
   type Span,
   type TokenSlice,
 } from "./span.ts";
-export { storyView, viewOf, viewSteps } from "./view.ts";
+export { showingOnly, storyView, viewOf, viewSteps } from "./view.ts";
 export { cellText } from "./table-view.ts";

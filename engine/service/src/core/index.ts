@@ -49,6 +49,7 @@ export { pptxStarter } from "./starters/pptx.ts";
 export { docxLike, type MadeLike } from "./starters/like.ts";
 export { pptxLike, type MadeLikeDeck } from "./starters/deck-like.ts";
 export { askedAt, type Asked, type AskedBy } from "./cut/asked.ts";
+export { noteRound } from "./cut/units.ts";
 export type { Along } from "./cut/reached.ts";
 export { cutDocument, cutSteps, type CutOutcome, type CutPlace } from "./cut/cut.ts";
 export { cutThin, thinSteps } from "./cut/thin.ts";

@@ -61,6 +61,6 @@ export async function readWord(file: Uint8Array, { part, find, struck }: ReadOpt
   await giveWay();
   const shown = given(layout, lines);
   await giveWay();
-  const waiting = struck === true ? await struckLines(opened.file, layout) : null;
+  const waiting = struck === true ? await struckLines(opened.file) : null;
   return { ok: true, format: "word", lines: waiting === null ? shown : withStruck(layout, lines, shown, waiting, isAsked), facts: factsOf(layout) };
 }

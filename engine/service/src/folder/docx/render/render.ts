@@ -16,7 +16,7 @@ import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
 import { joined, keptSteps, keptWith } from "../../../core/kept.ts";
 import { numberedComments } from "./attach.ts";
 import { bodyUnits, nestedTables, type Unit } from "./body.ts";
-import { censusOf, markerDefaults } from "./census.ts";
+import { censusOf, markerDefaults, type Census } from "./census.ts";
 import { facesOf, type AllFaces } from "./faces.ts";
 import { manyOf, pendingOf } from "./holds.ts";
 import { factsOf, rowContent, type LineContext } from "./lines.ts";
@@ -24,6 +24,7 @@ import { drawnParts, isHeaderFooter, noteCounts, renderHeaderFooter, renderNotes
 import type { Properties } from "./properties.ts";
 import { renderReadme } from "./readme.ts";
 import type { FolderSource } from "./source.ts";
+import type { Stretch } from "./stretch.ts";
 import { FILE_LINES, splitOf, type BodyFile, type Layout } from "./split.ts";
 import { renderStyles, unseenRows } from "./styles.ts";
 
@@ -116,14 +117,15 @@ interface Drawn {
   readonly notes: ReturnType<typeof renderNotes> | null;
   readonly parts: ReturnType<typeof renderHeaderFooter> | ReturnType<typeof noParts>;
 }
+const ALONE: readonly Stretch[] = [];
 /** By the source's blocks, which are made with it. */
 const drawnBy = keptSteps<Drawn>();
 
-function* drawn(source: FolderSource, sw: FolderSwitches): Steps<Drawn> {
+function* drawn(source: FolderSource, sw: FolderSwitches, among: readonly Stretch[]): Steps<Drawn> {
   const src = voiced(source, sw);
-  const faces = src.faces === undefined ? null : yield* facesOf(src.stretches);
+  const faces = src.faces === undefined ? null : yield* facesOf(src.stretches, among);
   yield;
-  const ctx = contextOf(src, faces);
+  const ctx = contextOf(src, faces, among);
   const units = yield* bodyUnits(src.stretches.flatMap((stretch, k) => (stretch.scope === "body" ? [{ stretch, faces: faces?.each[k] ?? [] }] : [])), ctx);
   yield;
   const beside = src.stretches.flatMap((s) => (s.scope === "body" ? [] : s.blocks));
@@ -188,15 +190,17 @@ function placed(body: readonly BodyFile[], src: FolderSource, ctx: LineContext, 
 
 /**
  * The folder's files in the order README.md names them, and the base: every block with the line that shows it. A
- * rendering later in a turn passes the turn's `layout`, so the body keeps its files (split.ts splitOf).
+ * rendering later in a turn passes the turn's `layout`, so the body keeps its files (split.ts splitOf). `among`: the
+ * stretches of a longer document that these blocks stand in; what most of its lines have goes without saying on theirs.
  */
 export function* renderFolder(
   source: FolderSource,
   view: ViewContext,
   sw: FolderSwitches,
   layout?: Layout,
+  among: readonly Stretch[] = ALONE,
 ): Steps<{ readonly files: readonly FolderFile[]; readonly base: FolderBase }> {
-  const { src, ctx, units, counts, notes, parts } = yield* drawnBy(source.blocks, [sw.voice, sw.expressible, sw.notes, sw.everyLine, source.partsOpen], () => drawn(source, sw));
+  const { src, ctx, units, counts, notes, parts } = yield* drawnBy(source.blocks, [sw.voice, sw.expressible, sw.notes, sw.everyLine, source.partsOpen, among], () => drawn(source, sw, among));
   const faced = ctx.faces !== undefined;
   const hasNotes = notes !== null;
   const body = splitOf(units, { chars: sw.fileChars, lines: FILE_LINES }, layout);
@@ -308,11 +312,12 @@ export function* renderFolder(
 const anchorsBy = keptWith<ReadonlyMap<AnchorId, ProjectedBlock>>();
 
 /** The lines' context: each style's marks, the marker defaults, the tables' looks, and the faces where shown. */
-function contextOf(src: FolderSource, faces: AllFaces | null): LineContext {
-  const census = censusOf(src.stretches.map((s) => s.blocks));
+function contextOf(src: FolderSource, faces: AllFaces | null, among: readonly Stretch[]): LineContext {
+  const [own, whole] = [src.stretches, among].map((some) => censusOf(some.map((s) => s.blocks))) as [Census, Census];
+  const usual = (cells: boolean): Map<string, string> => new Map([...markerDefaults(own, cells), ...markerDefaults(whole, cells)]);
   const ctx = {
     styleMarks: src.styleMarks,
-    defaults: markerDefaults(census),
+    defaults: usual(false),
     byAnchor: joined(src.stretches.map(({ blocks }) => anchorsBy(blocks, [], () => new Map(blocks.map((b) => [b.anchor, b]))))),
     tableLooks: src.tableLooks,
     ...(src.rowHeights === undefined ? {} : { rowHeights: src.rowHeights }),
@@ -328,7 +333,7 @@ function contextOf(src: FolderSource, faces: AllFaces | null): LineContext {
         faces: faces.all,
         paraLooks: src.paraLooks ?? new Map(),
         cellFills: src.cellFills ?? new Map(),
-        cellDefaults: markerDefaults(census, true),
+        cellDefaults: usual(true),
       };
 }
 

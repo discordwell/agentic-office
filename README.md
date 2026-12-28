@@ -284,9 +284,10 @@ for (const l of lines) if (l.struck) console.log(l.text, l.pending[0].author, l.
 ```
 
 Such a line stands at its place, with the text and the name it had, and `pending` says who struck it and when. So does a row,
-a table, and a line at the place that a tracked move takes it from. The other lines are as they are without `struck`: one
-struck in part is among them, and what is told of a struck line on the line beside it is told there still. Where lines read
-alike and the one that stays has the name now that the struck one had, the struck one has another.
+a table, a line at the place that a tracked move takes it from, and the text of a note whose sign is struck. The other lines
+are as they are without `struck`: one struck in part is among them, and what is told of a struck line on the line beside it
+is told there still. Where lines read alike and the one that stays has the name now that the struck one had, the struck one
+has another. Only the struck lines are laid out for it, so in a long file it takes little longer than `read` without.
 
 A line has its comments too: who wrote each and when, its words, the words of the line it stands on, whether it is
 settled, and its answers in order. They have ids of their own, which hold in the file given back as well.

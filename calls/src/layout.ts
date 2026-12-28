@@ -156,6 +156,15 @@ function linesOn<L extends Bare>(view: DocView, on: readonly On[], lines: readon
   };
 }
 
+/** The line of a block of `whole`, by its place there, where `lines` has it. */
+function linesOnWhole<L extends Bare>(whole: OpenDocument, lines: readonly L[]): (story: number, block: number) => L | undefined {
+  const [{ stories }, at] = [viewOf(whole), atPlace(lines)];
+  return (story, block) => {
+    const b = stories[story]?.blocks[block];
+    return b === undefined ? undefined : at(b.scope, b.path);
+  };
+}
+
 /** The lines of the folder's files as each file tells them, and where the block of each is. */
 function* linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at }: BoundDoc): Steps<{ readonly lines: Bare[]; readonly on: On[] }> {
   const wdoc = viewOf(doc).wdoc.stories;
@@ -193,8 +202,11 @@ function* linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at
   return { lines, on };
 }
 
-/** The lines of `doc` as its folder has them, its blocks named as `map` names them. */
-export function* layoutOf(files: readonly FolderFile[], base: FolderBase, doc: OpenDocument, map: AnchorMap): Steps<Layout> {
+/**
+ * The lines of `doc` as its folder has them, its blocks named as `map` names them. `whole`: the document of which `doc`
+ * shows some blocks alone (showingOnly): its fields are numbered there, and a comment can end on a line that is not shown.
+ */
+export function* layoutOf(files: readonly FolderFile[], base: FolderBase, doc: OpenDocument, map: AnchorMap, whole: OpenDocument = doc): Steps<Layout> {
   const under = listedUnder(base);
   const view = yield* viewSteps(doc);
   const revisions = revisionsIn(view.wdoc);
@@ -212,9 +224,9 @@ export function* layoutOf(files: readonly FolderFile[], base: FolderBase, doc: O
     return block === undefined ? [] : under(block).map((p) => pendingOf(p, revisions, notes));
   });
   yield;
-  const comments = commentsBy(view, lines.map(({ line, scope, path }, k) => ({ line, scope, path, pending: pending[k] ?? [] })));
+  const comments = commentsBy(whole === doc ? view : viewOf(whole), lines.map(({ line, scope, path }, k) => ({ line, scope, path, pending: pending[k] ?? [] })));
   yield;
-  const fields = fieldsBy(doc, linesOn(view, on, lines));
+  const fields = fieldsBy(whole, whole === doc ? linesOn(view, on, lines) : linesOnWhole(whole, lines));
   const body = lines.filter((l) => l.scope === "body");
   const last = body.findLast((l) => l.path.length === 1) ?? body.at(-1);
   // The page of the last section has no line of its own, so what is pending in it is on the line it ends with.
