@@ -64,18 +64,16 @@ function count(text: string, chars: string): number {
 
 /**
  * Each kind is typed curly unless the document's own text, fields and code aside, holds more straight ones of it than
- * curly ones: a text with none of a kind takes Word's default, curly.
+ * curly ones: a text with none of a kind takes Word's default, curly. `onlyAsked`: it stays as typed there.
  */
-export function quoteKinds(base: FolderBase): QuoteKinds {
+export function quoteKinds(base: FolderBase, onlyAsked = false): QuoteKinds {
   const text = [...base.blocks.values()]
     .flatMap(({ block }) => ("text" in block && !CODE_STYLE.test(block.style) ? [block.text] : []))
     .join("\n")
     .replace(/⟦[^⟧]*⟧/gu, "");
-  return {
-    double: count(text, '"') <= count(text, "“”"),
-    single: count(text, "'") <= count(text, "‘’"),
-    unseen: new Set(['"', "'"].filter((q) => count(text, q === '"' ? '"“”' : "'‘’") === 0)),
-  };
+  const unseen = new Set(['"', "'"].filter((q) => count(text, q === '"' ? '"“”' : "'‘’") === 0));
+  const curly = (q: string, pair: string): boolean => (onlyAsked && unseen.has(q) ? false : count(text, q) <= count(text, pair));
+  return { double: curly('"', "“”"), single: curly("'", "‘’"), unseen };
 }
 
 /** Typed quotes in tokens, unit by unit as units.ts counts them; `fresh` says which units are new words. */

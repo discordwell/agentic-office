@@ -228,9 +228,10 @@ revisions in the file, and which edit asked for it. The last one above follows f
 the number 4 now. Word tracks no change of a link's address, a tick or an alt text: a note, `not_tracked`, says where a
 `reject` leaves one as it was written.
 
-The text of an edit is in the same notation as the lines of `read`. So plain words that begin as an item, a heading, a
-table's row or a look do, or that hold a mark, take a backslash there: `12\. March is a Friday.`, `\- 5 °C`, `\# 4`,
-`\| a |`, `\[draft]`, `\*`, `\<u>`.
+The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
+which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a
+paragraph and no item 12, and `` `- ${plain("5 * 3")}` `` an item with two figures and a star. It takes the words of one
+line. A straight quote is written as the document has its own.
 
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent

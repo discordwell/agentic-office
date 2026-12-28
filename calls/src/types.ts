@@ -72,8 +72,8 @@ export interface Reading {
 
 export type Edit =
   /**
-   * The line's new text, as a `Line` writes it; each further line of `text` is a new one after it. Plain words that
-   * would read as notation take a backslash: `12\. March is a Friday.`, `\- 5 °C`, `\# 4`, `\*`.
+   * The line's new text, as a `Line` writes it; each further line of `text` is a new one after it. Words that a person
+   * typed go through `plain`, or what they look like is read: "12. March" as an item, "5 * 3 * 2" as slanted.
    */
   | { readonly line: string; readonly text: string }
   /** New lines after a line of the file, one for each line of `text`. */
