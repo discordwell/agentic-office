@@ -172,6 +172,23 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
       });
     }
   }
+  // A column that went elsewhere goes there in every row now has, with its width.
+  for (const a of d.cols.moved) {
+    const [act, to] = [m.act(d.cols, `moved ${a}`), colNow(a)];
+    if (act === null || to === null || goneCols.has(to) || (n?.cols.moved.has(a) === true && !m.clash(act, { slide, unit: "column", path: now[1].path, at: to }))) continue;
+    goneCols.add(to);
+    const behindIt = behind(d.cols, d.cols.pairs.get(a) ?? 0, colNow, goneCols);
+    const set = (els: readonly (number | undefined)[], holder: number): void => {
+      const [el, beside] = [els[to], els[behindIt ?? els.findIndex((_, k) => !goneCols.has(k))]];
+      if (el === undefined) return;
+      const xml = e.cut(el);
+      if (beside === undefined) e.append(holder, xml);
+      else if (behindIt === null) e.before(beside, xml);
+      else e.after(beside, xml);
+    };
+    set(gn.cols, gn.tbl);
+    gn.table.rows.forEach((row, r) => goneRows.has(r) || set(row.cells.map((c) => c.src.token), gn.rows[r] ?? -1));
+  }
   const putRow = (b: number, xml: string, gone: ReadonlySet<number>): void => {
     const to = behind(d.rows, b, rowNow, gone);
     if (to === null) e.before(gn.rows[0] ?? gn.tbl, xml);

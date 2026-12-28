@@ -56,9 +56,9 @@ function paragraphOf(m: Merge, theirs: BodyAt, now: BodyAt, n: number, beside: r
 
 /**
  * `t`: what theirs did to the base's body, `n`: what now did, null where it left it as it was. `at` names a paragraph
- * of now for a clash.
+ * of now for a clash. Given back is where each paragraph of theirs stands in the body once it is written.
  */
-export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyAt, theirs: BodyAt, now: BodyAt, acts: BodyActs, at: (paragraph: number) => Place): void {
+export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyAt, theirs: BodyAt, now: BodyAt, acts: BodyActs, at: (paragraph: number) => Place): ReadonlyMap<number, number> {
   const e: PartEdit = m.edit(now.part);
   const own = new Map((n?.pairs ?? []).map((k) => [k.a, k] as const));
   const nowOf = (a: number): number | null => (n === null ? a : (own.get(a)?.b ?? null));
@@ -67,18 +67,24 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
   let left = now.body.paragraphs.length;
 
   const cut = new Set<number>();
+  /** The paragraphs of theirs set in, each behind one of now, -1 the first. */
+  const order: { readonly behind: number; readonly theirs: number }[] = [];
   /** The paragraphs of a body that has none, as a cell nobody wrote in. */
   const first: string[] = [];
   /** Where a paragraph of theirs goes: behind the nearest one before it there that now has too. */
   const put = (theirsAt: number, xml: string): void => {
+    let behind = -1;
     for (let k = theirsAt - 1; k >= 0; k--) {
       const a = back.get(k);
       const to = a === undefined || cut.has(a) ? null : nowOf(a);
       if (to !== null) {
         e.after(el(to), xml);
-        return;
+        behind = to;
+        break;
       }
     }
+    order.push({ behind, theirs: theirsAt });
+    if (behind >= 0) return;
     if (now.body.paragraphs.length === 0) first.push(xml);
     else e.before(el(0), xml);
   };
@@ -124,17 +130,35 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     put(b, paragraphOf(m, theirs, now, b, near === undefined || of === null ? null : [near, of]));
     left++;
   }
-  if (first.length === 0) return;
+  const stands = new Map<number, number>();
+  const gone = new Set([...cut].map(nowOf));
+  const theirsOf = new Map(
+    t.pairs.flatMap((k) => {
+      const to = nowOf(k.a);
+      return to === null ? [] : [[to, k.b] as const];
+    }),
+  );
+  let count = 0;
+  for (let k = -1; k < now.body.paragraphs.length; k++) {
+    if (k >= 0 && !gone.has(k)) {
+      const b = theirsOf.get(k);
+      if (b !== undefined) stands.set(b, count);
+      count++;
+    }
+    for (const o of order) if (o.behind === k) stands.set(o.theirs, count++);
+  }
+  if (first.length === 0) return stands;
   const t_ = now.side.tokens(now.part);
   const holder = now.body.src.token;
   if (!tagName(t_, holder).endsWith(":tc")) {
     e.append(holder, first.join(""));
-    return;
+    return stands;
   }
   const body = `<a:txBody><a:bodyPr/><a:lstStyle/>${first.join("")}</a:txBody>`;
   const pr = childElements(t_, holder)[0];
   if (pr === undefined) e.append(holder, body);
   else e.before(pr, body);
+  return stands;
 }
 
 /** The element's text in the deck it is of. */

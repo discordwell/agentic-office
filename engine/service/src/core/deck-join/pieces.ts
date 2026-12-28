@@ -23,6 +23,8 @@ import type { El } from "../deck-write/el.ts";
 
 /** What a slide's merge leaves for its movements: its shapes' ids in theirs by those in now, and the ids that left. */
 export interface ShapeIds {
+  /** By a shape's id in now: where each paragraph of theirs stands there once the bodies are merged; absent where they count alike. */
+  readonly paragraphs: ReadonlyMap<number, ReadonlyMap<number, number>>;
   readonly toNow: ReadonlyMap<number, number>;
   readonly gone: ReadonlySet<number>;
 }
@@ -102,6 +104,7 @@ class SheetMerge {
   readonly charts: ChartAsk[] = [];
   readonly gone = new Set<number>();
   readonly came = new Set<number>();
+  readonly paragraphs = new Map<number, ReadonlyMap<number, number>>();
   /** Theirs' ids of the pieces that now has, and of those that came over. */
   readonly ids = new Map<number, number>();
   /** Elements of now that left their place, by their tokens. */
@@ -156,6 +159,7 @@ class SheetMerge {
     for (const q of news) this.put(q, this.#whole(q));
     for (const d of this.t.pieces) if (d.moved !== null) this.move(d);
     for (const p of this.t.gone) if (this.m.act(p, "gone") !== null) this.remove(p);
+    this.countOwn();
   }
 
   /** Whether now put in the same piece by itself, to the letter but for its id. */
@@ -416,11 +420,25 @@ class SheetMerge {
     if (glue !== undefined && glue2 !== undefined && (keys.has("from") || keys.has("to"))) this.swap(glue, glue2, carried, () => undefined);
   }
 
+  /** Paragraphs that now alone put in or took out move the count of those that theirs' movements name. */
+  countOwn(): void {
+    for (const d of this.n?.pieces ?? []) {
+      const { body } = d;
+      if (body === null || body.gone.length + body.added.length === 0 || this.paragraphs.has(d.b.piece.fileId)) continue;
+      const theirs = [...this.t.pairs].find(([a]) => pathOf(a) === pathOf(d.a))?.[1];
+      if (theirs === undefined || this.t.pieces.some((x) => pathOf(x.a) === pathOf(d.a) && x.body !== null)) continue;
+      this.paragraphs.set(d.b.piece.fileId, new Map(body.pairs.map((k) => [k.a, k.b] as const)));
+    }
+  }
+
   mergeInside(d: PieceDiff, own: PieceDiff | null, to: PieceAt, format: Act | null): void {
     const at = (sheet: Sheet, p: PieceAt): BodyAt | null => (p.piece.text === null ? null : { side: sheet.side, part: sheet.part, slide: sheet.slide, at: { piece: p.path }, body: p.piece.text });
     if (d.body !== null) {
       const [b, t, n] = [at(this.base, d.a), at(this.theirs, d.b), at(this.now, to)];
-      if (b !== null && t !== null && n !== null) mergeBody(this.m, d.body, own?.body ?? null, b, t, n, ownActs(this.m, d.body), (k) => ({ slide: this.slide, unit: "paragraph", path: to.path, at: k }));
+      if (b !== null && t !== null && n !== null) {
+        const order = mergeBody(this.m, d.body, own?.body ?? null, b, t, n, ownActs(this.m, d.body), (k) => ({ slide: this.slide, unit: "paragraph", path: to.path, at: k }));
+        if ([...order].some(([x, y]) => x !== y)) this.paragraphs.set(to.piece.fileId, order);
+      }
     }
     if (d.table !== null) mergeTable(this.m, d.table, own?.table ?? null, format, [this.base, d.a], [this.theirs, d.b], [this.now, to], this.slide, own?.table?.props ?? []);
   }
@@ -439,6 +457,6 @@ function outer(t: PartEdit["t"], el: number): number {
 export function mergeSheet(m: Merge, t: SheetDiff, n: SheetDiff | null, base: Sheet, theirs: Sheet, now: Sheet, slide: number | null, key: SlideKey | null): SheetMerged {
   const s = new SheetMerge(m, t, n, base, theirs, now, slide, key);
   s.run();
-  return { charts: s.charts, toNow: s.ids, gone: s.gone, came: s.came };
+  return { charts: s.charts, toNow: s.ids, gone: s.gone, came: s.came, paragraphs: s.paragraphs };
 }
 

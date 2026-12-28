@@ -2,7 +2,7 @@
 import type { PackageRefusal } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, packageParts } from "@agentic-office/service/core";
 import { sideOf, type DeckSide } from "@agentic-office/service/core/deck-compare";
-import { openFile, type OpenFile } from "../open.ts";
+import { heldNow, openFile, type OpenFile } from "../open.ts";
 import type { Refusal } from "../types.ts";
 
 /** A deck held open. */
@@ -23,7 +23,8 @@ const SAID: Partial<Record<PackageRefusal["reason"], readonly [string, string]>>
 export function openedDeck(bytes: Uint8Array, name?: string): DeckOpened {
   const open = openFile(bytes);
   const opened = open.held("deck file", (): DeckOpened => {
-    const read = sideOf(open.bytes, DEFAULT_LIMITS);
+    const beside = heldNow<DeckOpened>("deck file").flatMap((d) => (d.ok ? [d.file.side] : []));
+    const read = sideOf(open.bytes, DEFAULT_LIMITS, beside.slice(0, 3));
     if (!read.ok) {
       const { reason, detail } = read.refusal;
       const [code, said] = SAID[reason] ?? ["damaged", `No program opens this file whole: ${detail}.`];

@@ -4,9 +4,12 @@
 import { digest } from "@agentic-office/crypto/keyless";
 import type { ContentHash } from "@agentic-office/files";
 
-/** So many files at most, and so much in all, by what each weighs. The one opened last is held whatever it weighs. */
+/**
+ * So many files at most, and so much in all, by what each weighs. The one opened last is held whatever it weighs. The
+ * four files of a join, decks with 40 photographs among them, are held together.
+ */
 const FILES = 6;
-const WEIGHT = 48_000_000;
+const WEIGHT = 160_000_000;
 
 export class OpenFile {
   /** A copy: a caller may write into the bytes it gave. */
@@ -22,6 +25,10 @@ export class OpenFile {
     this.weight = bytes.length;
   }
 
+  has(what: string): boolean {
+    return this.#held.has(what);
+  }
+
   /**
    * What `make` makes of the file, once for as long as it is held: `what` names it, a format's own word first
    * ("word layout"). A promise that fails is made again. Nobody changes what it gives.
@@ -34,6 +41,9 @@ export class OpenFile {
     return made;
   }
 }
+
+/** What is held of the open files by this name, that of the file used last first: another version of a file is read quicker beside it. */
+export const heldNow = <T>(what: string): T[] => [...open.values()].reverse().flatMap((f) => (f.has(what) ? [f.held(what, () => undefined as T)] : []));
 
 /** The one used last at the end. */
 const open = new Map<ContentHash, OpenFile>();

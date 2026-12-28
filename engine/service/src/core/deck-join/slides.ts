@@ -127,10 +127,15 @@ export class Slides {
       const to = ids.toNow.get(Number(id));
       return `spid="${to === undefined || ids.gone.has(to) ? GONE : to}"`;
     });
-    if (!named.includes(String(GONE))) return named;
+    const counted = named.replace(/(<p:spTgt spid="(\d+)"[^>]*>\s*<p:txEl>\s*<p:pRg )st="(\d+)" end="(\d+)"/gu, (all, open: string, id: string, st: string, end: string) => {
+      const at = ids.paragraphs.get(Number(id));
+      const to = [at?.get(Number(st)), at?.get(Number(end))];
+      return at === undefined || to[0] === undefined || to[1] === undefined ? all : `${open}st="${Math.min(to[0], to[1])}" end="${Math.max(to[0], to[1])}"`;
+    });
+    if (!counted.includes(String(GONE))) return counted;
     const NS = `xmlns:p="${P}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${R}" xmlns:p14="${P14}" xmlns:mc="${MC}"`;
-    const read = tokenizeXml(`<x ${NS}>${named}</x>`);
-    if (!read.ok) return named;
+    const read = tokenizeXml(`<x ${NS}>${counted}</x>`);
+    if (!read.ok) return counted;
     const t = read.tokens;
     const timing = childElements(t, t.root)[0] ?? t.root;
     const cuts = topmost(t, goneWith(t, timing, new Set([GONE]))).map((el) => ({ ...elementRange(t, el), text: "" }));

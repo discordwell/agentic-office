@@ -57,6 +57,14 @@ const touch = (r: Region, n: Region): boolean => {
   return r.from < n.to && n.from < r.to;
 };
 
+/** What the looks of a paragraph say of a place in its words. */
+interface Looks {
+  /** Whether now draws all of these words in one run. */
+  readonly isOne: (from: number, to: number) => boolean;
+  /** Whether theirs left the look of the base's word at this place as it was. */
+  readonly isKept: (base: number, theirs: number) => boolean;
+}
+
 /** A region without the letters that its old and its new words begin and end with alike. */
 function trimmed(base: string, r: Region, fromB: number): { readonly from: number; readonly to: number; readonly fromB: number; readonly toB: number } {
   const was = base.slice(r.from, r.to);
@@ -73,7 +81,7 @@ function trimmed(base: string, r: Region, fromB: number): { readonly from: numbe
 }
 
 /** The changes of theirs as swaps in now's words; where now changed the same words, whose stand is asked once. */
-function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Region[], now: readonly Region[], at: Place): Swap[] {
+function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Region[], now: readonly Region[], at: Place, looks: Looks): Swap[] {
   if (act === null) return [];
   const out: Swap[] = [];
   let shift = 0;
@@ -96,8 +104,11 @@ function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Regio
     const [from, to] = [Math.min(...mine.map((x) => x.r.from), ...others.map((n) => n.from)), Math.max(...mine.map((x) => x.r.to), ...others.map((n) => n.to))];
     const besideOf = (a: number, b: number): number => (a < b ? a : Math.max(0, a - 1));
     if (others.length === 0) {
-      // Clashes are told by whole words; written are the letters that differ, so that the others keep their looks.
-      const { from: a, to: b, fromB, toB } = trimmed(base, p.r, p.fromB);
+      // Clashes are told by whole words. Written are the letters that differ, where the word has several looks in now
+      // that theirs left alone, so that the others keep theirs.
+      const cut = trimmed(base, p.r, p.fromB);
+      const isPlain = looks.isOne(placeIn(now, p.r.from, true), placeIn(now, p.r.to, false)) || !looks.isKept(p.r.from, p.fromB) || !looks.isKept(p.r.to - 1, p.toB - 1);
+      const { from: a, to: b, fromB, toB } = isPlain ? { from: p.r.from, to: p.r.to, fromB: p.fromB, toB: p.toB } : cut;
       const isNew = a === b;
       const start = placeIn(now, a, true);
       out.push({ from: start, to: isNew ? start : placeIn(now, b, false), fromB, toB, beside: besideOf(a, b) });
@@ -142,7 +153,11 @@ const runAt = (starts: readonly number[], at: number): number => Math.max(0, sta
 /** `now` with `n`'s paragraph as theirs would have it; null where nothing of it comes over. `n`: what now did to it. */
 export function mergedParagraph(m: Merge, k: ParaPair, n: ParaPair | null, base: BodyAt, theirs: BodyAt, now: BodyAt, acts: { readonly text: Act | null; readonly format: Act | null }, at: Place): string | null {
   const [pb, pt, pn] = [base.body.paragraphs[k.a], theirs.body.paragraphs[k.b], now.body.paragraphs[n?.b ?? k.a]] as [ParagraphModel, ParagraphModel, ParagraphModel];
-  const swaps = swapsOf(m, acts.text, plainText(pb), k.regions, n?.regions ?? [], at);
+  const [sn, st, sb] = [runStarts(pn), runStarts(pt), runStarts(pb)];
+  const swaps = swapsOf(m, acts.text, plainText(pb), k.regions, n?.regions ?? [], at, {
+    isOne: (from, to) => from >= to || runAt(sn, from) === runAt(sn, to - 1),
+    isKept: (a, b) => m.rule.differing("run", runProperties(base, k.a, runAt(sb, Math.max(0, a))), runProperties(theirs, k.b, runAt(st, Math.max(0, b)))).length === 0,
+  });
   const looks = looksOf(m, acts.format, k, n, theirs, at);
   const own = wantedKeys(m, acts.format, k.props, n?.props ?? [], at);
   if (swaps.length + looks.length + own.size === 0) return null;
@@ -163,7 +178,6 @@ export function mergedParagraph(m: Merge, k: ParaPair, n: ParaPair | null, base:
     return "";
   };
 
-  const [sn, st, sb] = [runStarts(pn), runStarts(pt), runStarts(pb)];
   const end = childNamed(t, pn.src.token, "endParaRPr");
   /** Words of theirs, each looking as the word beside them does in now, but for what theirs has them look otherwise. */
   const brought = ({ from, to, fromB, toB, beside }: Swap): string => {
