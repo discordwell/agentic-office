@@ -4,7 +4,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { altLabel, scriptFont, scriptsTold } from "@agentic-office/contracts/marks";
 import type { PartName } from "@agentic-office/types";
-import { packagePart, partStamp, relationshipsOf } from "../opc/index.ts";
+import { mainDocumentPart, packagePart, partStamp, relationshipsOf } from "../opc/index.ts";
 import { numberingOf } from "../projection/describe.ts";
 import { removes } from "../revisions/read/shape.ts";
 import {
@@ -35,7 +35,10 @@ import {
   child,
   children,
   fieldName,
+  evenAndOddPages,
   gridWidths,
+  namedPart,
+  related,
   setupOf,
   type Named,
   type ObjectPiece,
@@ -48,6 +51,7 @@ import {
   type WTable,
 } from "../wml/index.ts";
 import { descendant } from "../wml/objects.ts";
+import { attributesOf, textContent } from "../xml/index.ts";
 import { canonical } from "./format.ts";
 
 /** Values by name. One of a property nothing here reads has a name that starts with "~", and markup for its value. */
@@ -101,6 +105,8 @@ function others(n: Named, pr: number, read: ReadonlySet<string>, names: Readonly
   if (pr < 0) return;
   for (const c of children(n, pr)) {
     const name = n.name[c] ?? "";
+    // One switched off says no more than one that is not there.
+    if (children(n, c).length === 0 && /^(?:0|false|off|none)$/u.test(attr(n, c, "w", "val") ?? "")) continue;
     if (!read.has(name)) put(out, `~${names[name] ?? "other formatting"}`, `${out.get(`~${names[name] ?? "other formatting"}`) ?? ""}${canonical(n, c)}`);
   }
 }
@@ -129,7 +135,9 @@ function runLook(wdoc: WDoc, n: Named | null, run: number, props: RunProps, rSty
   if (n !== null && rPr >= 0) {
     const u = child(n, rPr, "w:u");
     const line = u < 0 ? undefined : attr(n, u, "w", "val");
-    if (props.u === true && line !== undefined && line !== "single") out.set("underlined", `underlined (${line})`);
+    const ink = u < 0 ? "auto" : inkOf(attr(n, u, "w", "color"));
+    const more = [...(line === undefined || line === "single" ? [] : [line]), ...(ink === "auto" ? [] : [ink])];
+    if (props.u === true && more.length > 0) out.set("underlined", `underlined (${more.join(", ")})`);
     others(n, rPr, RUN_READ, RUN_NAMES, out);
   }
   return out;
@@ -137,7 +145,7 @@ function runLook(wdoc: WDoc, n: Named | null, run: number, props: RunProps, rSty
 
 const EMU = 12_700;
 /** What an object shows beside its label: the picture's own bytes, its size, where it floats, a chart's figures. */
-function objectLook({ doc, story }: LookIn, p: ObjectPiece): Look {
+function objectLook({ doc, wdoc, story }: LookIn, p: ObjectPiece): Look {
   const out = new Map<string, string>();
   const n = story.named;
   const extent = descendant(n, p.el, "wp:extent");
@@ -148,12 +156,23 @@ function objectLook({ doc, story }: LookIn, p: ObjectPiece): Look {
   const rels = relationshipsOf(doc, story.part);
   const end = n.t.pair[p.el] ?? p.el;
   const shown: string[] = [];
-  for (let i = p.el; i < end; i++)
+  const places: string[] = [];
+  for (let i = p.el; i < end; i++) {
+    const name = n.name[i] ?? "";
+    if (name === "wp:positionH" || name === "wp:positionV")
+      places.push(`${attr(n, i, "", "relativeFrom") ?? ""} ${String(Math.round(Number(textContent(n.t, i).trim() || 0) / EMU)) === "NaN" ? textContent(n.t, i).trim() : String(Math.round(Number(textContent(n.t, i).trim() || 0) / EMU))}`);
+    else if (name === "a:srcRect") put(out, "~cut of the picture", attributesOf(n.t, i).map((a) => `${a.name}=${a.raw}`).join());
+    else if (name === "a:xfrm") put(out, "turned", attr(n, i, "", "rot") === undefined ? undefined : `${String(Math.round(Number(attr(n, i, "", "rot")) / 60_000))}°`, "0°");
+    else if (/^(?:wps|pic):spPr$/u.test(name)) for (const c of children(n, i)) if (/^a:(?:solidFill|gradFill|noFill|ln)$/u.test(n.name[c] ?? "")) out.set("~fill or line of the object", `${out.get("~fill or line of the object") ?? ""}${canonical(n, c)}`);
     for (const [ns, a] of [["r", "embed"], ["r", "link"], ["r", "id"]] as const) {
       const rel = attr(n, i, ns, a);
       const to = rel === undefined ? undefined : rels.find((r) => r.id === rel);
       if (to !== undefined) shown.push(to.part === null ? to.target : (partStamp(doc, to.part) ?? digestOf(doc, to.part)));
     }
+  }
+  if (places.length > 0) out.set("~place on the page", places.join(", "));
+  const inner = p.inner.flatMap((b) => (b.k === "p" ? [b] : []));
+  if (inner.length > 0) out.set("~look of the words in it", inner.map((q) => [keyOf(ownLook({ doc, wdoc, story }, q)), ...stretches({ doc, wdoc, story }, q.pieces).map((x) => keyOf(x.look))].join()).join());
   if (shown.length > 0) out.set(`~${p.construct.startsWith("chart") ? "the chart" : "the picture"}`, shown.join(" "));
   if (p.alt !== null) put(out, "alt text", altLabel(p.alt));
   return out;
@@ -273,18 +292,33 @@ export function ownLook({ wdoc, story }: LookIn, p: WPara): Look {
   const pPr = child(n, p.at, "w:pPr");
   const stops = stopsOver(styleStops(sheet, pStyle), readStops(n, pPr));
   if (stops.length > 0) out.set("tab stops", stops.map((s) => `${pt(s.pos)}${s.val === "left" ? "" : ` ${s.val}`}`).join(", "));
+  const tabs = pPr < 0 ? -1 : child(n, pPr, "w:tabs");
+  if (tabs >= 0) put(out, "~leaders of the tab stops", children(n, tabs).flatMap((c) => attr(n, c, "w", "leader") ?? []).filter((x) => x !== "none").join());
+  const edges = pPr < 0 ? -1 : child(n, pPr, "w:pBdr");
+  if (edges >= 0 && out.has("border")) out.set("~border", canonical(n, edges));
   others(n, pPr, PARA_READ, PARA_NAMES, out);
   return out;
 }
 
 /** The look of each paragraph style, by its name: what its paragraphs have that set nothing themselves. */
-export function styleLooks(wdoc: WDoc): Map<string, Look> {
+export function styleLooks(doc: OpenDocument, wdoc: WDoc): Map<string, Look> {
   const { sheet } = wdoc;
   const out = new Map<string, Look>();
+  const n = namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), "styles"));
+  const defined = new Map((n === null ? [] : children(n, n.t.root)).flatMap((c) => (n?.name[c] === "w:style" ? [[attr(n, c, "w", "styleId") ?? "", c] as const] : [])));
   for (const s of sheet.byId.values()) {
+    const el = defined.get(s.id) ?? -1;
+    if (s.type === "table" && n !== null && el >= 0) {
+      const own = children(n, el).filter((c) => /^w:(?:pPr|rPr|tblPr|trPr|tcPr|tblStylePr)$/u.test(n.name[c] ?? ""));
+      out.set(tableStyleName(sheet, s.id), new Map([["~look of its tables", own.map((c) => canonical(n, c)).join("")]]));
+    }
     if (s.type !== "paragraph") continue;
     const look = new Map(runLook(wdoc, null, -1, effectiveProps(sheet, s.id, null, {}), null, "a"));
     valuesOf(styleParaProps(sheet, s.id), look);
+    if (n !== null && el >= 0) {
+      others(n, child(n, el, "w:rPr"), RUN_READ, RUN_NAMES, look);
+      others(n, child(n, el, "w:pPr"), PARA_READ, PARA_NAMES, look);
+    }
     out.set(paragraphStyleName(sheet, s.id), look);
   }
   return out;
@@ -333,6 +367,7 @@ export function cellLook(at: LookIn, c: WCell, r: WRow, t: WTable): Look {
   const pr = child(n, c.at, "w:tcPr");
   if (pr >= 0) {
     put(out, "vertical alignment", attr(n, child(n, pr, "w:vAlign"), "w", "val"), "top");
+    if (child(n, pr, "w:tcMar") >= 0) out.set("~margins of the cell", canonical(n, child(n, pr, "w:tcMar")));
     put(out, "text direction", attr(n, child(n, pr, "w:textDirection"), "w", "val"), "lrTb");
   }
   return out;
@@ -358,12 +393,16 @@ export function tableLook({ wdoc, story: { named: n } }: LookIn, t: WTable): Loo
     if (ind !== undefined) put(out, "indent", pt(Number(ind)), "0 pt");
     put(out, "fixed columns", attr(n, child(n, pr, "w:tblLayout"), "w", "type") === "fixed" ? "on" : undefined);
     if (child(n, pr, "w:tblpPr") >= 0) out.set("floating", "on");
+    const wide = child(n, pr, "w:tblW");
+    if (wide >= 0 && attr(n, wide, "w", "type") !== "auto") put(out, "~width of the table", `${attr(n, wide, "w", "type") ?? "dxa"} ${attr(n, wide, "w", "w") ?? ""}`, "dxa 0");
+    for (const [name, el] of [["~margins of the cells", "w:tblCellMar"], ["~shading of the table", "w:shd"]] as const)
+      if (child(n, pr, el) >= 0) out.set(name, canonical(n, child(n, pr, el)));
   }
   return out;
 }
 
 /** A section's pages. Its headers and footers have lines of their own. */
-export function pagesLook({ story: { named: n } }: LookIn, sect: number): Look {
+export function pagesLook({ doc, wdoc, story: { named: n } }: LookIn, sect: number): Look {
   const out = new Map<string, string>();
   const s = setupOf(n, sect);
   const points = (twips: number): string => String(Math.round(twips / 20));
@@ -379,6 +418,14 @@ export function pagesLook({ story: { named: n } }: LookIn, sect: number): Look {
     if (at >= 0) put(out, `~${name}`, canonical(n, at), `<${el} ></>`);
   }
   put(out, "first page of its own", s.firstPage ? "on" : undefined);
+  const settings = namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), "settings"));
+  put(out, "even pages of their own", evenAndOddPages(settings) ? "on" : undefined);
+  const mar = child(n, sect, "w:pgMar");
+  const shows = (kind: string): boolean => wdoc.stories.some((x) => x.scope.startsWith(kind));
+  for (const [name, value, shown] of [["header from the edge", "header", shows("hdr")], ["footer from the edge", "footer", shows("ftr")], ["gutter", "gutter", true]] as const)
+    if (mar >= 0 && shown) put(out, name, `${points(Number(attr(n, mar, "w", value) ?? 0))} pt`, "0 pt");
+  if (s.columns > 1) put(out, "between columns", `${points(Number(attr(n, child(n, sect, "w:cols"), "w", "space") ?? 720))} pt`);
+  put(out, "text on the page", attr(n, child(n, sect, "w:vAlign"), "w", "val"), "top");
   return out;
 }
 

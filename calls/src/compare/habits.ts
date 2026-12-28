@@ -1,7 +1,7 @@
 // What a program that writes the whole file anew does to it everywhere is no person's change: borders written on each
 // cell, a style's other name, a font it does not have. A value that nearly every line which had it has otherwise now is
 // told in a note, by its name, and not among the changes.
-import { partXml, turnsSaid, type Turn } from "@agentic-office/service/core";
+import { partXml, turnsSaid, viewOf, type Look, type Turn } from "@agentic-office/service/core";
 import type { Laid, Layout } from "../layout.ts";
 import type { Note } from "../types.ts";
 import type { Pairs } from "./compare.ts";
@@ -12,14 +12,18 @@ const KEPT = 0.5;
 const KEPT_BY_ANOTHER = 0.95;
 /** Of the lines that had a value, the share that has another: from here on it is a habit, on more lines than one. */
 const HABIT = 0.8;
-/** What a person sets by hand and no program changes by itself on one line. */
-const BY_HAND: ReadonlySet<string> = new Set(
-  ["bold", "italic", "underlined", "struck", "size", "colour", "highlight", "alignment", "font", "place", "shading", "style", "numbers", "list level", "page break before"],
-);
+/** What programs write their own way on a line here and there, and hardly anybody sets by hand. */
+const ITS_OWN: ReadonlySet<string> = new Set([
+  ..."fixed columns|language|character style|column widths|lines|tab stops|alt text|turned|header from the edge|footer from the edge|between columns|page numbers from".split("|"),
+  ..."~kerning|~other formatting|~border|~leaders of the tab stops|~place on the page|~cut of the picture|~fill or line of the object|~look of the words in it|~width of the table|~margins of the cells|~margins of the cell|~look of its tables|~the picture".split("|"),
+]);
 
 const NOISE = /\s(?:w:rsid\w*|w14:(?:paraId|textId))="[^"]*"|<w:(?:proofErr|lastRenderedPageBreak|bookmarkStart|bookmarkEnd)\b[^>]*>/gu;
 
-/** The program that wrote the newer file whole anew, as it calls itself; null where the file was only changed. */
+/**
+ * The program that wrote the newer file whole anew, as it calls itself; null where the file was only changed: most
+ * lines, or nearly all, have their markup, or the same program wrote both, which a person had change every line.
+ */
 export function writtenAnewBy(before: Layout, after: Layout, { was, units }: Pairs): string | null {
   let [same, all] = [0, 0];
   for (const [now, old] of was) {
@@ -30,7 +34,13 @@ export function writtenAnewBy(before: Layout, after: Layout, { was, units }: Pai
   }
   const [by, first] = [programOf(after), programOf(before)];
   if (all === 0 || same >= all * (by === first ? KEPT : KEPT_BY_ANOTHER)) return null;
+  if (by === first && rootOf(before) === rootOf(after)) return null;
   return by ?? "another program";
+}
+/** The start tag of the document's own part, whose namespaces each program writes its own way. */
+function rootOf({ doc }: Layout): string {
+  const n = viewOf(doc).wdoc.stories.find((s) => s.scope === "body")?.named;
+  return n === undefined ? "" : n.t.source.slice(n.t.start[n.t.root], n.t.start[n.t.root + 1]);
 }
 function programOf({ doc }: Layout): string | undefined {
   const app = partXml(doc, "/docProps/app.xml");
@@ -38,10 +48,12 @@ function programOf({ doc }: Layout): string | undefined {
 }
 
 const keyOf = (t: Turn): string => (t.name.startsWith("~") ? t.name : `${t.name}\u0000${t.was ?? ""}\u0000${t.now ?? ""}`);
-const near = ({ was, now }: Turn): boolean => {
+/** Two lengths that round otherwise; a size of letters is no length. */
+const near = ({ name, was, now }: Turn): boolean => {
+  if (name === "size" || !(name === "column widths" || `${was ?? ""}${now ?? ""}`.includes(" pt"))) return false;
   const numbers = (v: string | null): number[] => (v ?? "0").match(/-?\d+(?:\.\d+)?/gu)?.map(Number) ?? [];
   const [p, q] = [numbers(was), numbers(now)];
-  return p.length > 0 && p.length === q.length && p.every((x, k) => Math.abs(x - (q[k] ?? 0)) <= 1);
+  return p.length > 0 && p.length === q.length && p.every((x, k) => Math.abs(x - (q[k] ?? 0)) <= (p.length > 1 ? 1 : 0.5));
 };
 
 export interface Habits {
@@ -74,13 +86,19 @@ export function habitsOf(
     if (u === undefined) continue;
     const { own, paras } = lookOf(before, u);
     const values = new Set<string>();
-    for (const look of [...own, ...paras.flatMap((p) => [p.own, ...p.words.map((w) => w.look)])])
-      for (const { turn } of lines.values()) if ((look.get(turn.name) ?? null) === turn.was) values.add(keyOf(turn));
+    // A value a line's look has not is one it could have only where it is of the kind: a table's, a cell's, words'.
+    const kinds: readonly (readonly [string, readonly Look[]])[] = [
+      [u.kind, own],
+      ["paragraph", paras.map((p) => p.own)],
+      ["words", paras.flatMap((p) => p.words.map((w) => w.look))],
+    ];
+    for (const [kind, looks] of kinds)
+      for (const { turn } of lines.values()) if (kindOf(turn) === kind && looks.some((look) => (look.get(turn.name) ?? null) === turn.was)) values.add(keyOf(turn));
     for (const v of values) stood.set(v, (stood.get(v) ?? 0) + 1);
   }
   const habits = new Map<string, { readonly turn: Turn; readonly count: number }>();
   for (const [key, x] of lines)
-    if (near(x.turn) || (x.count === 1 ? !BY_HAND.has(x.turn.name) : x.turn.name.startsWith("~") || x.count >= (stood.get(key) ?? 0) * HABIT)) habits.set(key, x);
+    if (near(x.turn) || (x.count === 1 ? ITS_OWN.has(x.turn.name) : x.turn.name.startsWith("~") || x.count >= (stood.get(key) ?? 0) * HABIT)) habits.set(key, x);
   const is = (t: Turn): boolean => habits.has(keyOf(t)) || near(t);
   const told = [...habits.values()].filter(({ turn }) => !near(turn)).sort((a, b) => b.count - a.count);
   if (told.length === 0) return { is, note: null };
@@ -92,6 +110,18 @@ export function habitsOf(
 export const anewSaid = (program: string, what: string): Note => ({
   code: "written_anew",
   line: null,
-  said: `The newer file was written whole by ${program}. What it did to the look of the lines all through is no change of anybody's: ${what}.`,
+  said: `The newer file was written whole by ${program}. What is otherwise on nearly every line alike is taken for its doing and is not among the changes: ${what}.`,
 });
-export const byHand = (t: Turn): boolean => BY_HAND.has(t.name) && !near(t);
+export const byHand = (t: Turn): boolean => !ITS_OWN.has(t.name) && !t.name.startsWith("~") && !near(t);
+
+const OF_TABLES = new Set("table style|column widths|fixed columns|floating|~width of the table|~margins of the cells|~shading of the table".split("|"));
+const OF_ROWS = new Set("height|header row|kept on one page|columns covered|joined downwards|lines|vertical alignment|text direction|~margins of the cell".split("|"));
+const OF_WORDS = new Set(
+  "font|size|bold|italic|underlined|struck|double struck|place|hidden|colour|highlight|language|character style|link to|alt text|turned|~all capitals|~small capitals|~letter spacing|~kerning|~raised or lowered words|~letter width|~shading of words|~border of words|~place on the page|~cut of the picture|~fill or line of the object|~look of the words in it|~the picture|~the chart".split("|"),
+);
+/** What has a value: a table's line, a row with its cells, a paragraph, or words and objects. */
+function kindOf({ name }: Turn): string {
+  if (OF_TABLES.has(name)) return "table";
+  if (OF_ROWS.has(name)) return "row";
+  return OF_WORDS.has(name) ? "words" : "paragraph";
+}

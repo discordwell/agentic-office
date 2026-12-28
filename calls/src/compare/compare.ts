@@ -11,7 +11,8 @@ import type { Change, Compared, Note, Pending, Refusal, Refused } from "../types
 import { among, changesBeside, styleTurns, type StyleTurns } from "./beside.ts";
 import { byHand, habitsOf, NO_HABITS, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
-import { revisionsKept, wordsWith } from "./pending.ts";
+import { numbersBetween } from "./numbers.ts";
+import { deciderOf, revisionsKept, wordsWith } from "./pending.ts";
 import { lookOf, unitsOf, type Unit, type UnitLook } from "./units.ts";
 
 /** Two files' lines, each with what it is in the other. */
@@ -134,10 +135,11 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const kept = revisionsKept(before, after);
   const revisions = newRevisions(before, after, was, gone, true, kept.there);
   const made = (c: Omit<Change, "id">): Change => ({ id: changeId(c), ...c });
-  const look = (x: Laid, y: Laid | null): boolean => {
-    const [p, q] = [units.get(x), y === null ? undefined : units.get(y)];
+  const looksSame = (l: Laid): boolean => {
+    const [p, q] = [units.get(l), units.get(nowOf.get(l) as Laid)];
     return p !== undefined && q !== undefined && sameLook(lookOf(before, p), lookOf(after, q));
   };
+  const decide = deciderOf(before, nowOf, after, kept.gone.size === 0 ? [] : after.lines.filter((l) => !was.has(l)), looksSame);
   const news = new Set(after.lines);
   const changes = orderOf(before, after, nowOf).flatMap((l): Change[] => {
     const isGone = !news.has(l);
@@ -153,7 +155,9 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
       was: old?.text ?? null,
       now: now?.text ?? null,
     };
-    const decisions = old === undefined ? [] : decisionsOf(old, now, pairs, kept.gone, () => look(old, now));
+    const decisions = (old?.pending ?? []).flatMap((pending): Decision[] =>
+      old !== undefined && pending.id.split("+").every((id) => kept.gone.has(id)) ? [{ pending, kind: decide(old, pending) }] : [],
+    );
     const decided = decisions.map((d) => made({ kind: d.kind, ...place, revisions: d.pending.id.split("+").map(Number) }));
     const own = ownKind(old, now, pairs, decisions, revisions.has(l), turns.get(l) ?? [], program !== null);
     if (own === null) return decided;
@@ -161,7 +165,16 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   });
   const own = new Map([...styles].map(([name, some]) => [name, program === null ? some : some.filter(byHand)] as const));
   const beside = changesBeside(before, after, all, own);
-  return { changes: among(toldMoves(changes, all, changeId), beside, after), notes: habits.note === null ? [] : [habits.note], habit: habits.is, styles: own };
+  const told = toldMoves(changes, all, changeId);
+  const numbers = numbersBetween(before, after, all, told);
+  const restarted = [...numbers.turned].flatMap(([l, what]): Change[] => {
+    const old = was.get(l);
+    if (old === undefined || told.some((c) => c.line === l.line)) return [];
+    const { part, line, para, text } = l;
+    return [made({ kind: "format", part, line, para, oldLine: old.line, oldPara: old.para, was: old.text, now: text, what, revisions: [] })];
+  });
+  const notes = [habits.note, numbers.note].filter((x) => x !== null);
+  return { changes: among(told, [...restarted, ...beside], after), notes, habit: habits.is, styles: own };
 }
 
 /** What a line's own change is, beside the pending ones decided on it; null for none. */
@@ -189,18 +202,6 @@ function ownKind(
   if (decisions.length > 0) return null;
   if (turns.length === 0) return revised ? { kind: "format" } : null;
   return { kind: x.kind === "pages" ? "pages" : "format", ...what };
-}
-
-/** Which pending changes of the older file's line were decided, and how. */
-function decisionsOf(old: Laid, now: Laid | null, { units }: Pairs, gone: ReadonlySet<string>, sameLooks: () => boolean): Decision[] {
-  const times = (l: Laid | null, words: string): number => (l === null || words === "" ? 0 : (units.get(l)?.words ?? "").split(words).length - 1);
-  return old.pending.flatMap((pending): Decision[] => {
-    if (!pending.id.split("+").every((id) => gone.has(id))) return [];
-    const { kind, text } = pending;
-    const [had, has] = [times(old, text), times(now, text)];
-    const stands = /deletion/u.test(kind) ? has <= had : /insertion|move/u.test(kind) ? now !== null && has >= had : sameLooks();
-    return [{ pending, kind: stands ? "accepted" : "rejected" }];
-  });
 }
 
 /** A file laid out as its lines. */

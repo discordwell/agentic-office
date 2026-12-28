@@ -108,6 +108,8 @@ export interface Wishes {
   readonly stamp: TurnStamp | null;
   readonly habit: (t: Turn) => boolean;
   readonly only: Only | null;
+  /** By the part of a page head in each version, the part it is in `base`. */
+  readonly heads: { readonly theirs: ReadonlyMap<string, string>; readonly now: ReadonlyMap<string, string> };
 }
 
 const BLOCKS: ReadonlySet<string> = new Set(["w:p", "w:tbl", "w:tr", "w:tc", "w:sdt", "w:gridCol", "w:customXml"]);
@@ -426,7 +428,7 @@ export class Blocks {
   }
 
   /** The pages of a section, each value of its own, as markup; null where nothing changes. Its page heads stay. */
-  section(x: number, y: number, z: number): string | null {
+  section(x: number, y: number, z: number, whole: boolean): string | null {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const turns = turnsOf(b.pages(x), t.pages(y)).filter((turn) => !this.#ask.habit(turn));
     const names = new Set(turns.flatMap(({ name }) => PAGES[name.replace(/^~/u, "")] ?? (/ margin$/u.test(name) ? ["w:pgMar"] : [])));
@@ -446,9 +448,47 @@ export class Blocks {
       const to = theirs.find((p) => p.name === name);
       if (to !== undefined) insert(now, to, SECTION);
     }
+    if (whole && this.#heads(x, y, z, now)) changed = true;
     if (!changed) return null;
     const open = /^<[^>]*>/u.exec(n.source(z))?.[0] ?? "<w:sectPr>";
     return `${open.replace(/\s*\/>$/u, ">")}${now.map((p) => p.xml).join("")}</w:sectPr>`;
+  }
+
+  /** Which page head or foot a section shows of each kind, where `theirs` has it show another. */
+  #heads(x: number, y: number, z: number, now: Prop[]): boolean {
+    const [b, t, n] = [this.#b, this.#t, this.#n];
+    interface Head {
+      readonly el: number;
+      /** The part it is, as `base` calls it. */
+      readonly part: string;
+    }
+    const heads = (s: Side, sect: number, as: (part: string) => string): Map<string, Head> => {
+      const rels = relationshipsOf(s.at.doc, s.story.part);
+      return new Map(
+        children(s.n, sect).flatMap((c) => {
+          const name = s.n.name[c] ?? "";
+          if (name !== "w:headerReference" && name !== "w:footerReference") return [];
+          const part = rels.find((r) => r.id === attr(s.n, c, "r", "id"))?.part ?? "";
+          return [[`${name} ${attr(s.n, c, "w", "type") ?? "default"}`, { el: c, part: as(part) }] as const];
+        }),
+      );
+    };
+    const { theirs, now: mine } = this.#ask.heads;
+    const [B, T, N] = [heads(b, x, (p) => p), heads(t, y, (p) => theirs.get(p) ?? `theirs ${p}`), heads(n, z, (p) => mine.get(p) ?? `now ${p}`)];
+    let changed = false;
+    for (const kind of new Set([...B.keys(), ...T.keys()])) {
+      const [p, q, r] = [B.get(kind), T.get(kind), N.get(kind)];
+      if (p?.part === q?.part || q?.part === r?.part || p?.part !== r?.part) continue;
+      changed = true;
+      if (r !== undefined) now.splice(now.findIndex((o) => o.xml === n.source(r.el)), 1);
+      if (q === undefined) continue;
+      const own = [...mine].find(([, as]) => as === q.part)?.[0];
+      const id = own === undefined ? undefined : relationshipsOf(n.at.doc, n.story.part).find((rel) => rel.part === own)?.id;
+      const [name = "", type = ""] = kind.split(" ");
+      const xml = id === undefined ? this.#carry.element(t.n, t.story.part, q.el, n.story.part) : `<${name} w:type="${type}" r:id="${id}"/>`;
+      insert(now, { name, xml }, SECTION);
+    }
+    return changed;
   }
 
   /** A paragraph of `now`, as markup, with the section it ends as `theirs` has it: another's pages, a new end, or none. */
@@ -457,7 +497,7 @@ export class Blocks {
     const sect = (s: Side, el: number): number => child(s.n, child(s.n, el, "w:pPr"), "w:sectPr");
     const [p, q, r] = [sect(b, x), sect(t, y), sect(n, z)];
     if (p >= 0 && q >= 0 && r >= 0) {
-      const now = this.section(p, q, r);
+      const now = this.section(p, q, r, true);
       return now === null ? xml : xml.replace(n.source(r), () => now);
     }
     if (p >= 0 && q < 0 && r >= 0) return xml.replace(n.source(r), "");
@@ -484,6 +524,11 @@ const PAGES: Readonly<Record<string, readonly string[]>> = {
   "line numbers": ["w:lnNumType"],
   "page border": ["w:pgBorders"],
   "first page of its own": ["w:titlePg"],
+  "header from the edge": ["w:pgMar"],
+  "footer from the edge": ["w:pgMar"],
+  gutter: ["w:pgMar"],
+  "between columns": ["w:cols"],
+  "text on the page": ["w:vAlign"],
 };
 const SECTION = "headerReference footerReference footnotePr endnotePr type pgSz pgMar paperSrc pgBorders lnNumType pgNumType cols formProt vAlign noEndnote titlePg textDirection bidi rtlGutter docGrid printerSettings sectPrChange".split(" ").map((x) => `w:${x}`);
 

@@ -29,7 +29,6 @@ const RUN: Readonly<Record<string, readonly string[]>> = {
   "~letter width": ["w"],
   "~shading of words": ["shd"],
   "~border of words": ["bdr"],
-  "~other formatting": ["emboss", "imprint", "outline", "shadow", "em", "effect", "fitText", "snapToGrid", "eastAsianLayout"],
 };
 const PARA: Readonly<Record<string, readonly string[]>> = {
   style: ["pStyle"],
@@ -48,12 +47,13 @@ const PARA: Readonly<Record<string, readonly string[]>> = {
   "page break before": ["pageBreakBefore"],
   "right to left": ["bidi"],
   border: ["pBdr"],
+  "~border": ["pBdr"],
   shading: ["shd"],
   "tab stops": ["tabs"],
+  "~leaders of the tab stops": ["tabs"],
   "~frame": ["framePr"],
   "~space between paragraphs of one style": ["contextualSpacing"],
   "~text direction": ["textDirection"],
-  "~other formatting": ["divId", "mirrorIndents", "suppressOverlap", "textboxTightWrap"],
 };
 const TABLE: Readonly<Record<string, readonly string[]>> = {
   "table style": ["tblStyle", "tblLook"],
@@ -62,6 +62,9 @@ const TABLE: Readonly<Record<string, readonly string[]>> = {
   indent: ["tblInd"],
   "fixed columns": ["tblLayout"],
   floating: ["tblpPr", "tblOverlap"],
+  "~width of the table": ["tblW"],
+  "~margins of the cells": ["tblCellMar"],
+  "~shading of the table": ["shd"],
 };
 const ROW: Readonly<Record<string, readonly string[]>> = {
   height: ["trHeight"],
@@ -75,6 +78,7 @@ const CELL: Readonly<Record<string, readonly string[]>> = {
   lines: ["tcBorders"],
   "vertical alignment": ["vAlign"],
   "text direction": ["textDirection"],
+  "~margins of the cell": ["tcMar"],
 };
 const NAMES: Readonly<Record<Kind, Readonly<Record<string, readonly string[]>>>> = { rPr: RUN, pPr: PARA, tblPr: TABLE, trPr: ROW, tcPr: CELL };
 const FONTS: ReadonlySet<string> = new Set(["font"]);
@@ -88,9 +92,15 @@ const ORDER: Readonly<Record<Kind, readonly string[]>> = {
   tcPr: order("cnfStyle tcW gridSpan hMerge vMerge tcBorders shd noWrap tcMar textDirection tcFitText vAlign hideMark headers cellIns cellDel cellMerge tcPrChange"),
 };
 
+/** The elements that no value of a look names, told together as other formatting. */
+const OTHER = "other";
+const PLAIN = "noProof webHidden specVanish cs rtl ins del moveFrom moveTo rPrChange rPr sectPr pPrChange cnfStyle suppressAutoHyphens autoSpaceDE autoSpaceDN adjustRightInd snapToGrid overflowPunct topLinePunct kinsoku wordWrap textAlignment widowControl suppressLineNumbers".split(" ").map((x) => `w:${x}`);
+const named = (kind: Kind): Set<string> => new Set([...Object.values(NAMES[kind]).flat().map((x) => `w:${x}`), "w:rFonts", ...PLAIN]);
+
 /** The names of the elements that hold the values of `turns`, as "w:jc". */
 export function elementsOf(kind: Kind, turns: readonly Turn[]): Set<string> {
   const out = new Set<string>();
+  if (turns.some((t) => t.name === "~other formatting")) out.add(OTHER);
   for (const { name } of turns) {
     const own = NAMES[kind][name];
     for (const e of own ?? (kind === "rPr" && (FONTS.has(name) || / font$|^font /u.test(name)) ? ["rFonts"] : [])) out.add(`w:${e}`);
@@ -124,7 +134,7 @@ export function propsIn(xml: string): Prop[] {
 const attrsOf = (xml: string): Map<string, string> =>
   new Map([...(/^<[^>]*>/u.exec(xml)?.[0] ?? "").matchAll(/\s([^\s=]+)=(?:"([^"]*)"|'([^']*)')/gu)].map((m) => [m[1] ?? "", m[2] ?? m[3] ?? ""] as const));
 const said = (xml: string | undefined): string =>
-  xml === undefined ? "" : `${[...attrsOf(xml)].filter(([k]) => !/rsid/u.test(k)).sort().join()}${xml.replace(/^<[^>]*>/u, "")}`;
+  xml === undefined ? "none" : `${[...attrsOf(xml)].filter(([k]) => !/rsid/u.test(k)).sort().join()}${xml.replace(/^<[^>]*>/u, "")}`;
 
 /** Properties whose attributes are each a value of its own. */
 const BY_VALUE: ReadonlySet<string> = new Set(["w:spacing", "w:ind", "w:rFonts", "w:lang"]);
@@ -183,7 +193,10 @@ export function patched(
   const props = propsIn(now);
   let clash = false;
   let changed = false;
-  for (const name of elements) {
+  const known = named(kind);
+  const others = elements.has(OTHER) ? [...b.keys(), ...t.keys()].filter((name) => !known.has(name)) : [];
+  for (const name of new Set([...elements, ...others])) {
+    if (name === OTHER) continue;
     const [pb, pt] = [b.get(name), t.get(name)];
     if (said(pb?.xml) === said(pt?.xml)) continue;
     const k = props.findIndex((p) => p.name === name);

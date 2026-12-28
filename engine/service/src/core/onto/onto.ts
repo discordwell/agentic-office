@@ -20,7 +20,7 @@ export interface PartKin extends Kin {
   readonly scope: { readonly base: StoryScope; readonly theirs: StoryScope; readonly now: StoryScope };
   readonly only: Only | null;
 }
-export interface OntoAsk extends Omit<Wishes, "only"> {
+export interface OntoAsk extends Omit<Wishes, "only" | "heads"> {
   readonly base: OpenDocument;
   readonly theirs: OpenDocument;
   readonly now: OpenDocument;
@@ -125,6 +125,12 @@ export function putOnto(ask: OntoAsk): Onto {
     note: (kind, id) => nowNote.get(noteT.get(`${kind === "footnote" ? "fn" : "en"}:${id}`) ?? "")?.slice(3) ?? null,
     comment: () => null,
   });
+  const heads = { theirs: new Map<string, string>(), now: new Map<string, string>() };
+  for (const p of ask.parts)
+    for (const side of ["theirs", "now"] as const) {
+      const [from, to] = [storyOf(docs[side], p.scope[side])?.part, storyOf(docs.base, p.scope.base)?.part];
+      if (from !== undefined && to !== undefined) heads[side].set(from, to);
+    }
   const splices = new Map<PartName, XmlSplice[]>();
   const clashes: PlacedMet[] = [];
   const beside: PlacedMet[] = [];
@@ -137,7 +143,7 @@ export function putOnto(ask: OntoAsk): Onto {
       new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind}:now ${id}`),
       part,
       carry,
-      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, only: part.only },
+      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, only: part.only, heads },
     );
     const [cb, ct, cn] = [containers(b.named, part.scope.base), containers(t.named, part.scope.theirs), containers(n.named, part.scope.now)];
     for (const [name, x] of cb) {
@@ -148,7 +154,7 @@ export function putOnto(ask: OntoAsk): Onto {
     if (part.scope.base === "body" && ask.pages) {
       const [x, y, z] = [b, t, n].map((s) => sectionProps(s.named).at(-1));
       if (x !== undefined && y !== undefined && z !== undefined) {
-        const now = blocks.section(x, y, z);
+        const now = blocks.section(x, y, z, true);
         if (now !== null) blocks.splices.push({ ...elementRange(n.named.t, z), text: now });
       }
     }

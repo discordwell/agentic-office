@@ -2,7 +2,8 @@
 // whole, an object. What `theirs` did to `base` is a row of edits, and so is what `now` did; edits at different words
 // both stand, and where they meet, one side's do. A token has its state beside its words, the tracked changes and the
 // link it stands in: where `theirs` changed that alone, the token of `now` takes it.
-import { isResult, type Atom, type Wrap } from "../bring/atoms.ts";
+import { atomsOf, isResult, type Atom, type Wrap } from "../bring/atoms.ts";
+import type { Named } from "../wml/index.ts";
 
 type Mark = Extract<Atom, { k: "mark" }>;
 export interface Token {
@@ -250,3 +251,11 @@ function sideOf(d: Diff, p: number, side: "start" | "end"): number {
 export const boxesOf = (a: Atom): readonly Wrap[] => a.chain.filter((w) => w.rev === null);
 export const revsOf = (a: Atom): readonly Wrap[] => a.chain.filter((w) => w.rev !== null);
 export const revsKey = (a: Atom): string => revsOf(a).map((w) => [w.rev?.kind, w.rev?.author, w.rev?.date].join("\u0001")).join("\u0002");
+
+/** The tokens of every paragraph in an element, one after the other, deleted words too. */
+export function tokensIn(n: Named, el: number): Token[] {
+  const out: Token[] = [];
+  const last = n.t.pair[el] ?? el;
+  for (let i = el; i <= last; i++) if (n.name[i] === "w:p") out.push(...rowOf(atomsOf(n, i, "x"), (a) => a.key).tokens);
+  return out;
+}

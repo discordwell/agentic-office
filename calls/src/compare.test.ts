@@ -14,6 +14,8 @@ const brief = (changes: readonly Change[]): unknown[] => changes.map((c) => [c.k
 /** A change without what only `change` can say: which edit asked for it. */
 const plain = (changes: readonly Change[]): unknown[] => changes.map(({ edit: _e, followed: _f, what: _w, ...c }) => c);
 
+/** The start tag as another program writes it, by which a file written anew is known. */
+const OTHER = (xml: string): string => xml.replace("<w:document ", '<w:document xmlns:v="urn:schemas-microsoft-com:vml" ');
 const HEAD = para(run("Loft rules"), { props: HEADING });
 const LINES = ["The loft is swept weekly.", "The needles are kept dry.", "The gate is shut at dusk.", "The tar is kept outside."];
 const rules = word(HEAD + LINES.map((l) => para(run(l))).join(""));
@@ -106,6 +108,29 @@ test("a pending change that was accepted or rejected is told as that", async () 
   expect((await between(old, now)).map((c) => [c.kind, c.id])).toEqual([["accepted", "11"], ["accepted", "12"], ["rejected", "13"]]);
 });
 
+test("each of two like words pending in a line is told by its own decision", async () => {
+  const text = (...some: readonly string[]): Uint8Array => word(para(run("The tar") + (some[0] ?? "") + run(" the oil") + (some[1] ?? "") + run(" and the rope.")));
+  const old = text(tracked("ins", 1, ","), tracked("ins", 2, ","));
+  expect((await between(old, text("", run(",")))).map((c) => [c.kind, c.id])).toEqual([["rejected", "1"], ["accepted", "2"]]);
+});
+
+test("a look that a person gives to one line, or to all in the same program, is a change", async () => {
+  const lines = (first: string, others: string, kern: string): Uint8Array =>
+    word(LINES.map((l, k) => para(`<w:r><w:rPr>${k === 0 ? first : others}${kern}</w:rPr><w:t>${l}</w:t></w:r>`)).join(""));
+  const [red, plain] = ['<w:color w:val="FF0000"/>', ""];
+  const other = edited(lines(red, plain, '<w:kern w:val="2"/>'), "/word/document.xml", OTHER);
+  expect(await between(lines(plain, plain, ""), other)).toMatchObject([{ kind: "format", what: "colour auto → FF0000" }]);
+  expect((await between(lines(plain, plain, ""), lines(red, red, ""))).map((c) => c.what)).toEqual(LINES.map(() => "colour auto → FF0000"));
+});
+
+test("a comment on other words and a list that starts at another number are changes", async () => {
+  const on = (first: boolean): Uint8Array => word((first ? [0, 1] : [1, 0]).map((k) => (k === 0 ? para(commented(1, run(LINES[first ? 0 : 1] ?? ""))) : para(run(LINES[first ? 1 : 0] ?? "")))).sort((a) => (a.includes("loft") ? -1 : 1)).join(""), { comments: { 1: "By hand." } });
+  expect(await between(on(true), on(false))).toMatchObject([{ kind: "comment", what: `on "${LINES[0]}" → on "${LINES[1]}"` }]);
+  const items = word(LINES.map((l) => para(run(l), { props: ITEM })).join(""));
+  const later = edited(items, "/word/numbering.xml", (xml) => xml.replace(/(<w:start w:val=")1/gu, "$15"));
+  expect((await between(items, later)).map((c) => [c.kind, c.what])).toEqual([["format", "number 1. → 5."]]);
+});
+
 test("lines that read alike keep their places when one of them goes", async () => {
   const rows = (some: readonly string[]): Uint8Array => word(some.map((l) => para(run(l))).join(""));
   const r = await between(rows(["Yes", "No", "Yes", "No", "Yes"]), rows(["Yes", "No", "No", "Yes"]));
@@ -116,7 +141,7 @@ test("what a program does to every line when it writes the file anew is a note, 
   const lines = (first: string, rPr = "", props = ""): Uint8Array =>
     word([first, ...LINES.slice(1)].map((l) => para(`<w:r>${rPr}<w:t>${l}</w:t></w:r>`, { props })).join(""));
   const now = lines("The loft is swept daily.", '<w:rPr><w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif"/><w:kern w:val="2"/></w:rPr>', '<w:spacing w:before="0" w:after="140"/>');
-  const r = await compare(lines(LINES[0] ?? ""), now);
+  const r = await compare(lines(LINES[0] ?? ""), edited(now, "/word/document.xml", OTHER));
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
   expect(brief(r.changes)).toEqual([["text", LINES[0], "[Liberation Serif 11 pt · 7 pt after] The loft is swept daily."]]);
   expect(r.notes).toMatchObject([{ code: "written_anew", line: null }]);

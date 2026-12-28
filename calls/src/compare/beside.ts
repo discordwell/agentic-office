@@ -20,6 +20,8 @@ import type { Pairs } from "./compare.ts";
 
 interface Said {
   readonly line: Laid;
+  /** The words it stands on. */
+  readonly on: string;
   readonly author: string;
   readonly date: string;
   readonly text: string;
@@ -30,14 +32,14 @@ interface Said {
 function commentsOf(l: Layout): Said[] {
   const { wdoc, stories } = viewOf(l.doc);
   if (wdoc.comments.size === 0) return [];
-  const on = new Map<string, Laid>();
+  const on = new Map<string, { readonly line: Laid; readonly quote: string }>();
   for (const b of stories.flatMap((s) => s.blocks)) {
     const line = l.lineAt(b.scope, b.path);
-    if (line !== undefined && b.body.k === "text") for (const c of b.body.comments) on.set(c.id, line);
+    if (line !== undefined && b.body.k === "text") for (const c of b.body.comments) on.set(c.id, { line, quote: c.quote });
   }
   return [...wdoc.comments.values()].flatMap((c) => {
-    const line = on.get(c.id) ?? on.get(c.replyTo ?? "");
-    return line === undefined ? [] : [{ line, author: c.author, date: c.date, text: commentText(wdoc, c.id), resolved: c.resolved }];
+    const at = on.get(c.id) ?? on.get(c.replyTo ?? "");
+    return at === undefined ? [] : [{ line: at.line, on: at.quote, author: c.author, date: c.date, text: commentText(wdoc, c.id), resolved: c.resolved }];
   });
 }
 
@@ -61,7 +63,7 @@ function commentPairs(old: readonly Said[], now: readonly Said[]): Map<Said, Sai
   return out;
 }
 
-function commentChanges(before: Layout, after: Layout, { was, nowOf }: Pairs): Change[] {
+function commentChanges(before: Layout, after: Layout, { was, nowOf, units }: Pairs): Change[] {
   const [old, now] = [commentsOf(before), commentsOf(after)];
   const pairs = commentPairs(old, now);
   const back = new Set(pairs.values());
@@ -69,7 +71,7 @@ function commentChanges(before: Layout, after: Layout, { was, nowOf }: Pairs): C
     const line = n?.line ?? (c === null ? undefined : (nowOf.get(c.line) ?? c.line));
     const then = c?.line ?? (n === null ? undefined : was.get(n.line));
     return {
-      id: `k${hash32([c, n].flatMap((x) => (x === null ? [] : [[x.author, x.date, x.text, String(x.resolved)].join("\u0000")])).sort().join("\u0001")).toString(36)}`,
+      id: `k${hash32([c, n].flatMap((x) => (x === null ? [] : [[x.line.line, x.author, x.date, x.text, String(x.resolved)].join("\u0000")])).sort().join("\u0001")).toString(36)}`,
       kind: "comment",
       part: line?.part ?? null,
       line: line?.line ?? null,
@@ -86,8 +88,11 @@ function commentChanges(before: Layout, after: Layout, { was, nowOf }: Pairs): C
     ...old.flatMap((c): Change[] => {
       const n = pairs.get(c);
       if (n === undefined) return [told(c, null)];
-      const what = c.resolved === n.resolved ? undefined : n.resolved ? "settled" : "opened again";
-      return c.text === n.text && what === undefined ? [] : [told(c, n, what)];
+      const what = c.resolved === n.resolved ? [] : [n.resolved ? "settled" : "opened again"];
+      // It goes with the words it is on: other words of a line that reads the same are another place.
+      const elsewhere = nowOf.get(c.line) !== n.line || (c.on !== n.on && units.get(c.line)?.words === units.get(n.line)?.words);
+      if (elsewhere) what.push(`on "${c.on}" → on "${n.on}"`);
+      return c.text === n.text && what.length === 0 ? [] : [told(c, n, what.length === 0 ? undefined : what.join(" · "))];
     }),
     ...now.filter((n) => !back.has(n)).map((n) => told(null, n)),
   ];
@@ -121,7 +126,7 @@ function lastPages({ doc }: Layout): Look | null {
 /** By a style's name, the values that the two files' definitions of it differ in. */
 export type StyleTurns = ReadonlyMap<string, readonly Turn[]>;
 export function styleTurns(before: Layout, after: Layout): StyleTurns {
-  const [old, now] = [styleLooks(viewOf(before.doc).wdoc), styleLooks(viewOf(after.doc).wdoc)];
+  const [old, now] = [styleLooks(before.doc, viewOf(before.doc).wdoc), styleLooks(after.doc, viewOf(after.doc).wdoc)];
   return new Map(
     [...old].flatMap(([name, look]) => {
       const other = now.get(name);
@@ -133,7 +138,7 @@ export function styleTurns(before: Layout, after: Layout): StyleTurns {
 /** The styles of `styles` that text of either file has. */
 function styleChanges(before: Layout, after: Layout, styles: StyleTurns): Change[] {
   if (styles.size === 0) return [];
-  const used = new Set([before, after].flatMap((l) => viewOf(l.doc).stories.flatMap((s) => s.blocks.flatMap((b) => (b.body.k === "text" ? [b.body.style] : [])))));
+  const used = new Set([before, after].flatMap((l) => viewOf(l.doc).stories.flatMap((s) => s.blocks.flatMap((b) => (b.body.k === "text" || b.body.k === "table" ? [b.body.style] : [])))));
   return [...styles].filter(([name, turns]) => turns.length > 0 && used.has(name)).map(([name, turns]) => ofNoLine("style", null, name, turns));
 }
 

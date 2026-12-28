@@ -2,6 +2,7 @@
 // back, the edit that asked for it or none, and the tracked changes that make it.
 import type { Applied } from "@agentic-office/contracts";
 import type { ChangeLine, LineAt } from "@agentic-office/contracts/folder";
+import { hash32 } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap } from "@agentic-office/types";
 import type { Decided, Written } from "./edits.ts";
 import { idOf, type Laid, type Layout } from "./layout.ts";
@@ -108,10 +109,14 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
     });
 }
 
-/** A change's id: its revisions, or the names of its line in both files, the same whichever file is the older. */
-export function changeId({ revisions, line, oldLine, now }: Omit<Change, "id">): string {
+/**
+ * A change's id, the same whichever file is the older: its revisions; or the names of its line in both files; or, of a
+ * line that only one has, its name there and what it reads, as the other can have another line of that name.
+ */
+export function changeId({ revisions, line, oldLine, was, now }: Omit<Change, "id">): string {
   if (revisions.length > 0) return idOf(revisions);
-  return [oldLine, now === null ? null : line].flatMap((name) => name ?? []).sort().join(".");
+  if (oldLine !== null && now !== null) return [oldLine, line].sort().join(".");
+  return `${oldLine ?? line ?? ""}-${hash32(was ?? now ?? "").toString(36)}`;
 }
 
 /** The line that stands before one in its part. */

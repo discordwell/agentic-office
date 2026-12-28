@@ -112,13 +112,13 @@ test("looks, a list, a link and a footnote come with the words", async () => {
       para(link("rIdA", run("The gate")) + run(" is shut at dusk.")),
     { footnotes: { 3: "Mind the beam." }, links: { rIdA: "https://example.org/gate" } },
   );
-  const now = word(para(run("The loft is swept weekly, by hand.")) + para(run(NEEDLES)) + para(run(GATE)) + para(run(TAR)), { footnotes: { 3: "Another note." } });
+  const now = word(para(run("The loft is swept weekly, by hand.")) + para(run(NEEDLES)) + para(run(GATE)) + para(run(TAR) + noteMark(3)), { footnotes: { 3: "Another note." } });
   const r = await joined({ base: from, theirs, now });
   const t = await texts(r.file);
   expect(t[0]).toBe("[centered] **The loft** is swept weekly, by hand.");
   expect(t[1]).toMatch(/^- ⟨1\.⟩ The needles are kept dry\.\[\^1\]$/u);
   expect(t[2]).toBe("[The gate](https://example.org/gate) is shut at dusk.");
-  expect(t.at(-1)).toBe("[^1]: Mind the beam.");
+  expect(t.slice(3)).toEqual([`${TAR}[^2]`, "[^1]: Mind the beam.", "[^2]: Another note."]);
 });
 
 test("rows and columns come over, and what now wrote in the table stays", async () => {

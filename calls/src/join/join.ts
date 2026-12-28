@@ -1,7 +1,7 @@
 // join: what one side did to a Word file both sides come from, put onto the other side's. The lines of the three are
 // paired as `compare` pairs them, the core merges their markup (core/onto), and the file given back is read again to
 // say what changed in it and what `theirs` has otherwise.
-import { mainDocumentPart, putOnto, savePackage, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
+import { putOnto, savePackage, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
 import { changesBetween, laidOut, pairsOf, type Pairs } from "../compare/compare.ts";
 import { isSigned } from "../file.ts";
@@ -26,12 +26,12 @@ export async function join({ base, theirs, now }: Versions, options: JoinOptions
   const nowPairs = pairsOf(B, N);
   const tracked = options.tracked ?? tracksChanges(N.doc);
   const has = (kind: Change["kind"], line: string | null): boolean => asked === null || asked.some((c) => c.kind === kind && c.line === line);
-  const parts = partsOf(B, theirPairs, nowPairs, asked);
+  const parts = partsOf(B, theirPairs, nowPairs, asked, only ?? []);
   const made = putOnto({
     base: B.doc,
     theirs: T.doc,
     now: N.doc,
-    parts: parts.map((p) => p.kin),
+    parts,
     prefer,
     stamp: tracked ? { author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") } : null,
     habit: did.habit,
@@ -45,7 +45,7 @@ export async function join({ base, theirs, now }: Versions, options: JoinOptions
   const F = last.layout;
   const into = changesBetween(N, F, pairsOf(N, F));
   const differs = changesBetween(T, F, pairsOf(T, F));
-  const clashes = clashesOf(made.clashes, parts, did.changes, { B, T, N, F }, prefer);
+  const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);
   const notes: Note[] = [
     ...did.notes,
     ...made.beside.map((m): Note => ({ code: "both_put_in", line: lineIn(F, N, lineAt(N, m, "now")), said: "Both sides put words in at one place of this line, and both stand: those of `now` first." })),
@@ -67,22 +67,19 @@ function chosen(changes: readonly Change[], only: readonly string[]): Change[] |
   const out = new Set<Change>();
   for (const id of only) {
     const revisions = new Set(id.split("+"));
-    const some = changes.filter((c) => c.id === id || (c.revisions.length > 0 && c.revisions.every((r) => revisions.has(String(r)))));
+    const some = changes.filter((c) => c.id === id || c.revisions.some((r) => revisions.has(String(r))));
     if (some.length === 0) return id;
     for (const c of some) out.add(c);
   }
   return [...out];
 }
 
-interface PartOf {
-  readonly kin: PartKin;
-}
-
 /** The lines of each part of `base` with what they are in the other two. */
-function partsOf(B: Layout, theirs: Pairs, now: Pairs, asked: readonly Change[] | null): PartOf[] {
+function partsOf(B: Layout, theirs: Pairs, now: Pairs, asked: readonly Change[] | null, only: readonly string[]): PartKin[] {
+  const own = new Set(B.lines);
   const scopes = new Map<Laid["scope"], Laid[]>();
   for (const l of B.lines) scopes.set(l.scope, [...(scopes.get(l.scope) ?? []), l]);
-  return [...scopes].flatMap(([scope, lines]): PartOf[] => {
+  return [...scopes].flatMap(([scope, lines]): PartKin[] => {
     /** The part of another file that most of this one's lines are in. */
     const there = (p: Pairs): Laid["scope"] | null => {
       const count = new Map<Laid["scope"], number>();
@@ -90,7 +87,7 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, asked: readonly Change[] 
         const to = p.nowOf.get(l)?.scope;
         if (to !== undefined) count.set(to, (count.get(to) ?? 0) + 1);
       }
-      return [...count].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null;
+      return [...count].sort((x, y) => y[1] - x[1])[0]?.[0] ?? ([...p.units.keys()].some((l) => l.scope === scope && !own.has(l)) ? scope : null);
     };
     const [t, n] = [there(theirs), there(now)];
     if (t === null || n === null) return [];
@@ -103,26 +100,26 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, asked: readonly Change[] 
       }
       return out;
     };
-    const all = (p: Pairs, to: Laid["scope"]): Set<number> => new Set([...p.units.keys()].filter((l) => !lines.includes(l) && l.scope === to && l.el >= 0 && !B.lines.includes(l)).map((l) => l.el));
+    const all = (p: Pairs, to: Laid["scope"]): Set<number> => new Set([...p.units.keys()].flatMap((l) => (l.scope === to && l.el >= 0 && !own.has(l) ? [l.el] : [])));
     const kin: PartKin = {
       scope: { base: scope, theirs: t, now: n },
       theirs: elements(theirs, t),
       now: elements(now, n),
       lines: { base: new Set(lines.map((l) => l.el)), theirs: all(theirs, t), now: all(now, n) },
-      only: asked === null ? null : onlyIn(asked, scope, t, theirs),
+      only: asked === null ? null : onlyIn(asked, only, scope, t, theirs),
     };
-    return [{ kin }];
+    return [kin];
   });
 }
 const apart = (l: Laid): boolean => l.kind === "opaque" || l.kind === "section_mark";
 
-function onlyIn(asked: readonly Change[], scope: Laid["scope"], there: Laid["scope"], pairs: Pairs): Only {
+function onlyIn(asked: readonly Change[], only: readonly string[], scope: Laid["scope"], there: Laid["scope"], pairs: Pairs): Only {
   const lines = [...pairs.units.keys()];
-  const [base, theirs, revisions] = [new Set<number>(), new Set<number>(), new Set<string>()];
+  const [base, theirs] = [new Set<number>(), new Set<number>()];
+  const revisions = new Set(only.flatMap((id) => (/^\d+(?:\+\d+)*$/u.test(id) ? id.split("+") : [])));
   const old = new Set([...pairs.nowOf.keys()]);
   for (const c of asked) {
     const decided = (c.kind === "accepted" || c.kind === "rejected") && c.now !== null;
-    for (const r of c.revisions) revisions.add(String(r));
     // Of a line with changes that are not asked for, only the revisions named are taken.
     if (decided || (c.revisions.length > 0 && c.kind === "text")) continue;
     for (const l of lines) {
@@ -149,7 +146,6 @@ const lineIn = (F: Layout, N: Layout, l: Laid | undefined): string | null => {
 
 function clashesOf(
   met: readonly PlacedMet[],
-  _parts: readonly PartOf[],
   changes: readonly Change[],
   { B, T, N, F }: { readonly B: Layout; readonly T: Layout; readonly N: Layout; readonly F: Layout },
   prefer: "now" | "theirs",
@@ -175,4 +171,3 @@ function clashesOf(
   }
   return [...out.values()];
 }
-void mainDocumentPart;
