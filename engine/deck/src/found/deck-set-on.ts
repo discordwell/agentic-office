@@ -39,8 +39,8 @@ const isStamp = (p: Placed): boolean => p[0].kind === "shape" && p[2]?.opaque ==
 
 /** How far off an edge or a corner the middle of a small badge may be, as a share of its side: a card set over another by mistake is no badge of it. */
 const OFF = 0.3;
-/** A badge covers no more of its card than this share. */
-const SMALL = 0.2;
+/** A small badge is no wider and no higher than this share of its card. */
+const SMALL = 0.4;
 /**
  * Whether a filled shape with words stands on the top or the foot of a larger one, half over it to a hair, or a small one
  * about on any edge or corner of it, as a badge does.
@@ -52,7 +52,7 @@ function isBadge([p, , e]: Placed, [on, , under]: Placed): boolean {
   if ([b.y, b.y + b.h].some((edge) => Math.abs(y - edge) <= HAIR) && a.x >= b.x && a.x + a.w <= b.x + b.w && 2 * a.h <= b.h) return true;
   const [ox, oy] = [OFF * a.w, OFF * a.h];
   const isOnEdge = [b.x, b.x + b.w].some((edge) => Math.abs(x - edge) <= ox) || [b.y, b.y + b.h].some((edge) => Math.abs(y - edge) <= oy);
-  return a.w * a.h <= SMALL * b.w * b.h && isOnEdge && x >= b.x - ox && x <= b.x + b.w + ox && y >= b.y - oy && y <= b.y + b.h + oy;
+  return a.w <= SMALL * b.w && a.h <= SMALL * b.h && isOnEdge && x >= b.x - ox && x <= b.x + b.w + ox && y >= b.y - oy && y <= b.y + b.h + oy;
 }
 
 const isIn = (a: Box, b: Box): boolean => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
