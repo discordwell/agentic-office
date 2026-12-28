@@ -54,7 +54,10 @@ export { cutDocument, cutSteps, type CutOutcome, type CutPlace } from "./cut/cut
 export { cutThin, thinSteps } from "./cut/thin.ts";
 export { foundIn, type LineBeside } from "./cut/found.ts";
 export type { Renamed } from "./cut/carry.ts";
-export { pasteCut, type PasteOutcome, type Standing } from "./cut/paste.ts";
+export { blankOf, withLine, withoutLine, withoutLines } from "./cut/emptied.ts";
+export { commentsIn } from "./cut/halves.ts";
+export { withLists } from "./cut/known-lists.ts";
+export { hasBlankLine, pasteCut, type PasteOutcome, type Standing } from "./cut/paste.ts";
 export { joinDocuments, type Behind, type JoinFile, type JoinOutcome } from "./join/index.ts";
 export { xlsxStarter } from "./starters/xlsx.ts";
 export { picturesOf } from "./constructs/alt.ts";
