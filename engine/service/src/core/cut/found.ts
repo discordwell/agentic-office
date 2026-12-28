@@ -30,7 +30,7 @@ interface Paragraph {
 
 /** Ids below this are counted up from 1, as some programs write them, and name no paragraph for good. */
 const COUNTED = 0x10000;
-const BLANK = "";
+export const BLANK = "";
 const sumOf = (text: string): string => (text.trim() === "" ? BLANK : hash32(text).toString(36));
 
 /** The paragraphs of a part, in its order. */
@@ -47,6 +47,19 @@ const paragraphsOf = oncePerPart((n): readonly Paragraph[] => {
 
 /** The words of a paragraph of a part, as a LineBeside keeps them. */
 export const wordsAt = (n: Named | undefined, at: number): string | undefined => (n === undefined ? undefined : paragraphsOf(n)[at]?.words);
+
+/** How a line that is out is known when it comes back: by its words, and by Word's id of its paragraph where it has one. */
+const keyOf = ({ words, para }: Pick<Paragraph, "words" | "para">): string => (para === null ? words : `${words} ${para}`);
+export const keyAt = (n: Named, at: number): string => {
+  const p = paragraphsOf(n)[at];
+  return p === undefined ? BLANK : keyOf(p);
+};
+/** Whether two such keys are of one line: by the id, or by the words, as two lines can read alike. */
+export function isLine(a: string, b: string, by: "id" | "words"): boolean {
+  const [[words, id], [others, its]] = [a, b].map((key) => key.split(" ")) as [string[], string[]];
+  return by === "id" ? id !== undefined && id === its : words === others;
+}
+export const isBlankKey = (key: string): boolean => key.split(" ")[0] === BLANK;
 
 /** The numbers of the paragraphs that read otherwise in a part with as many of them. */
 export function linesApart(was: Named | undefined, now: Named | undefined): number[] {
@@ -103,6 +116,7 @@ const LOOSE = 3;
 function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Known, number> {
   const at = new Map<Known, number>();
   const used = new Set<number>();
+  const likeThere = new Map<Known, boolean>();
   const take = (x: Known, j: number | undefined): void => {
     if (j === undefined || used.has(j) || at.has(x)) return;
     used.add(j);
@@ -125,6 +139,13 @@ function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Kn
     const near = [beside(k, -1), beside(k, 1)].filter((y) => y !== undefined).sort((a, b) => Math.abs(a.at - x.at) - Math.abs(b.at - x.at))[0];
     return near === undefined ? null : (at.get(near) ?? 0) + x.at - near.at;
   };
+  /** Whether a line of the cut stands under its old number, changed since: in a file of which nothing moved it is that one. */
+  const isChanged = (y: Known, p: number): boolean => {
+    if (p !== y.at || y.text === null || y.words === BLANK) return false;
+    let like = likeThere.get(y);
+    if (like === undefined) likeThere.set(y, (like = alike(y.text, all[p]?.text ?? "") >= LIKE));
+    return like;
+  };
   /** How much the lines round the k-th stand round place `j` as they stood round it. */
   const around = (k: number, j: number): number => {
     const x = known[k] as Known;
@@ -135,7 +156,7 @@ function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Kn
         const own = j + y.at - x.at;
         const there = (p: number): boolean => (at.has(y) ? at.get(y) === p : all[p]?.words === y.words && !used.has(p));
         const worth = y.words === BLANK ? 0.1 : 1;
-        if (there(own)) sum += worth;
+        if (there(own) || (!at.has(y) && isChanged(y, own))) sum += worth;
         else if (y.words !== BLANK && Array.from({ length: 2 * LOOSE + 1 }, (_, d) => own - LOOSE + d).some((p) => Math.sign(p - j) === by && there(p))) sum += worth / 2;
       }
     return sum;
@@ -145,19 +166,33 @@ function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Kn
   // Lines that read the same: those most like in what stands round them first, since each one found tells of the next.
   for (let more = true; more;) {
     more = false;
-    const told = known.flatMap((x, k): { x: Known; j: number; sure: number }[] => {
+    const told = known.flatMap((x, k): { x: Known; k: number; j: number; sure: number }[] => {
       if (at.has(x)) return [];
       const own = due(k);
       const some = (byWords.get(x.words) ?? []).filter((j) => !used.has(j) && !another(x, j) && (own === null || x.words !== BLANK || Math.abs(j - own) <= NEAR));
       if (some.length === 0 || (x.words === BLANK && own === null)) return [];
-      const tried = some.map((j) => ({ x, j, sure: around(k, j), off: own === null ? 0 : Math.abs(j - own) })).sort((a, b) => b.sure - a.sure || a.off - b.off);
+      // Somebody may have changed it, and another that reads as it did stand elsewhere: what stands round its place tells.
+      // Where as many read so about there as the cut and what stands round it had, none of them was changed.
+      const close = some.filter((j) => Math.abs(j - (own ?? x.at)) <= LOOSE).length;
+      const unchanged = x.text === null || x.words === BLANK || close >= known.filter((y) => y.words === x.words && !at.has(y)).length;
+      const places = unchanged ? [] : own === null ? [x.at] : Array.from({ length: 2 * LOOSE + 1 }, (_, d) => own - LOOSE + d);
+      const changed = places.filter((j) => !some.includes(j) && !used.has(j) && !another(x, j) && alike(x.text ?? "", all[j]?.text ?? "") >= LIKE);
+      // One that reads as it did and stands right there is it; one far away is less so than one that was changed in its place.
+      const off = (j: number): number => (own === null ? Number(!changed.includes(j)) : Math.abs(j - own) + (changed.includes(j) ? LOOSE : 0));
+      const tried = [...some, ...changed].map((j) => ({ x, k, j, sure: around(k, j), off: off(j) })).sort((a, b) => b.sure - a.sure || a.off - b.off);
       const [best, next] = tried;
-      if (best === undefined || (best.sure === 0 && !(lonely && some.length === 1))) return [];
+      // In a short file whose other lines were changed, the one line that reads so and stands about where it stood.
+      const alone = tried.length === 1 && (lonely || (best !== undefined && x.words !== BLANK && Math.abs(best.j - x.at) <= LOOSE));
+      if (best === undefined || (best.sure === 0 && !alone)) return [];
       return next !== undefined && next.sure === best.sure && next.off === best.off ? [] : [best];
     });
-    const surest = Math.max(0, ...told.map((t) => t.sure));
-    for (const t of told) {
-      if (t.sure < Math.min(surest, 1)) continue;
+    // The lines beside the cut first, which nobody is known to have changed: each tells of the cut's.
+    const sooner = told.some((t) => t.x.text === null) ? told.filter((t) => t.x.text === null) : told;
+    const least = Math.min(1, Math.max(0, ...sooner.map((t) => t.sure)));
+    const begun = at.size;
+    for (const t of sooner.sort((a, b) => b.sure - a.sure)) {
+      // What was found just now can speak against it, as the cells of one of two tables that read alike.
+      if (t.sure < least || (at.size > begun && around(t.k, t.j) < least)) continue;
       const before = at.size;
       take(t.x, t.j);
       more ||= at.size > before;
@@ -168,7 +203,14 @@ function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Kn
   for (const [k, x] of known.entries()) {
     if (at.has(x) || x.text === null) continue;
     const [prev, next, own] = [beside(k, -1), beside(k, 1), due(k)];
-    if (own === null) continue;
+    if (own === null) {
+      // Nothing that stood beside it is there any more: the line that is most like it, or the first of as many as the cut has alike.
+      const like = all.flatMap((p, j) => (p.words === BLANK || used.has(j) || another(x, j) ? [] : [{ j, like: alike(x.text ?? "", p.text) }]));
+      const most = Math.max(0, ...like.map((l) => l.like));
+      const best = like.filter((l) => l.like === most);
+      if (x.words !== BLANK && most >= LIKE && best.length <= known.filter((y) => !at.has(y) && y.words === x.words).length) take(x, best[0]?.j);
+      continue;
+    }
     const from = Math.max(0, own - NEAR, prev === undefined ? 0 : (at.get(prev) ?? 0) + 1);
     const to = Math.min(all.length - 1, own + NEAR, next === undefined ? all.length : (at.get(next) ?? 0) - 1);
     const some = Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).filter((j) => !used.has(j) && !another(x, j));
@@ -180,12 +222,19 @@ function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Kn
   return at;
 }
 
-/** Where a line that is not there any more stood, whose number was `own`: before which paragraph, by the lines found nearest to it; null where none is. */
-function spotOf(own: number, known: readonly Known[], at: ReadonlyMap<Known, number>): number | null {
-  const [prev, next] = [known.findLast((y) => y.at < own && at.has(y)), known.find((y) => y.at > own && at.has(y))];
-  const [after, before] = [prev === undefined ? null : (at.get(prev) ?? 0) + 1, next === undefined ? null : (at.get(next) ?? 0)];
-  if (prev === undefined || next === undefined) return after ?? before;
-  return own - prev.at <= next.at - own ? after : before;
+/**
+ * Before which paragraph a line that is gone stood, whose number was `own`, or what a change took out before it (`gone` 0),
+ * as far from the lines found nearest to it as then; null where none is found.
+ */
+function spotOf(own: number, gone: 0 | 1, known: readonly Known[], at: ReadonlyMap<Known, number>): number | null {
+  const [prev, next] = [known.findLast((y) => y.at < own && at.has(y)), known.find((y) => y.at >= own + gone && at.has(y))];
+  // The cut's own lines between that are gone too take no place.
+  const lost = (from: number, to: number): number => known.filter((y) => y.text !== null && !at.has(y) && y.at > from && y.at < to && y.at !== own).length;
+  const after = prev === undefined ? null : (at.get(prev) ?? 0) + own - prev.at - lost(prev.at, own);
+  const before = next === undefined ? null : (at.get(next) ?? 0) - (next.at - own - gone) + lost(own - 1 + gone, next.at);
+  if (prev === undefined || next === undefined || after === null || before === null) return after ?? (before === null ? null : Math.max(0, before));
+  const near = own - prev.at <= next.at - own ? after : before;
+  return Math.min(Math.max(near, (at.get(prev) ?? 0) + 1), at.get(next) ?? 0);
 }
 
 /** A block of the cut with what of it the long file has now, and its words. */
@@ -198,8 +247,8 @@ export interface FoundBlock {
   readonly lost: boolean;
 }
 
-/** The words of the paragraphs that `theirs` has more than the cut, and of those it has fewer. */
-function changedIn(theirs: OpenDocument, small: OpenDocument): { readonly came: ReadonlySet<string>; readonly went: ReadonlySet<string> } {
+/** The words of the paragraphs that `theirs` has more than the cut, with these, of those it has fewer, and how many blank ones it has more. */
+function changedIn(theirs: OpenDocument, small: OpenDocument): { readonly came: ReadonlySet<string>; readonly paragraphs: readonly Paragraph[]; readonly went: ReadonlySet<string>; readonly blanks: number } {
   const all = (doc: OpenDocument): Paragraph[] => packageParts(doc).flatMap(({ name }) => {
     const n = namedPart(doc, name);
     return n === null ? [] : paragraphsOf(n);
@@ -207,18 +256,21 @@ function changedIn(theirs: OpenDocument, small: OpenDocument): { readonly came: 
   const more = new Map<string, number>();
   for (const [doc, by] of [[theirs, 1], [small, -1]] as const) for (const { words } of all(doc)) if (words !== BLANK) more.set(words, (more.get(words) ?? 0) + by);
   const some = (sign: 1 | -1): ReadonlySet<string> => new Set([...more].flatMap(([words, n]) => (Math.sign(n) === sign ? [words] : [])));
-  return { came: some(1), went: some(-1) };
+  const came = some(1);
+  const blank = (doc: OpenDocument): number => all(doc).filter((p) => p.words === BLANK).length;
+  return { came, paragraphs: all(theirs).filter((p) => came.has(p.words)), went: some(-1), blanks: blank(theirs) - blank(small) };
 }
 
 const xmlRoot = (n: Named): string => n.name[n.t.root] ?? "";
 
-/** What the blocks of a cut are in `long` now. `small`: the cut, which `stood` so in the file as it was; `theirs`: what somebody made of it. */
-export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument, theirs: OpenDocument): FoundBlock[] {
+/** What the blocks of a cut, and the lines beside it, are in `long` now. `small`: the cut, which `stood` so in the file as it was; `theirs`: what somebody made of it. */
+export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument, theirs: OpenDocument): { readonly blocks: readonly FoundBlock[]; readonly beside: readonly LineBeside[] } {
   const { blocks, beside, renamed } = stood;
   const ownPart = (part: PartName): PartName => (renamed.find((r) => r.what === "part" && r.of === part)?.cut ?? part) as PartName;
   const paraNow = new Map(renamed.flatMap((r) => (r.what === "para" ? [[r.cut, r.of] as const] : [])));
   const stories = readDocument(long).stories;
   const out = new Map<Block, FoundBlock>();
+  const besideNow: LineBeside[] = [];
   let edits: ReturnType<typeof changedIn> | null = null;
   const edited = (): ReturnType<typeof changedIn> => (edits ??= changedIn(theirs, small));
   for (const [part, own] of Map.groupBy(blocks, (b) => b.part)) {
@@ -247,21 +299,42 @@ export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument
     if (best === undefined || scope === undefined) continue;
     const there = paragraphsOf(best.n);
     const taken = new Set(best.at.values());
+    for (const [x, at] of best.at) if (x.text === null) besideNow.push({ part: best.name, at, para: x.para, words: x.words });
     /** Lines that `theirs` has new and the long file has already, before or after a place in it: they come once. */
     const came = (at: number): Asked[] =>
       [-1, 1].flatMap((by) => {
         const some: Asked[] = [];
-        for (let j = by < 0 ? at - 1 : at, k = 0; j >= 0 && j < there.length && !taken.has(j) && k < AROUND; j += by, k++) {
+        let blanks = 0;
+        const from = by < 0 ? at - 1 : at;
+        let j = from;
+        for (let k = 0; j >= 0 && j < there.length && !taken.has(j) && k < AROUND; j += by, k++) {
           const p = there[j];
-          if (p !== undefined && edited().came.has(p.words)) some.push({ scope, el: p.el });
+          if (p === undefined) break;
+          if (p.words === BLANK) blanks++;
+          if (edited().came.has(p.words)) some.push({ scope, el: p.el });
+        }
+        // Blank lines are known by their number alone: more than there were between the same two lines.
+        const [near, far] = [from - by, j].map((place) => [...best.at].find(([, own]) => own === place)?.[0]);
+        const were = near === undefined || far === undefined ? blanks : Math.abs(far.at - near.at) - 1;
+        const more = Math.min(blanks - were, edited().blanks);
+        for (let i = from, left = more; left > 0 && i !== j; i += by) {
+          const p = there[i];
+          if (p?.words !== BLANK) continue;
+          some.push({ scope, el: p.el });
+          left--;
         }
         return some;
       });
+    /** What `theirs` made of some lines of the cut, by the words of its paragraphs. */
+    const typedInto = (lines: readonly Paragraph[]): string[] => {
+      const like = edited().paragraphs.filter((p) => lines.some((x) => (x.para !== null && x.para === p.para) || alike(x.text, p.text) >= LIKE));
+      return (like.length > 0 ? like : edited().paragraphs).map(keyOf);
+    };
     for (const b of own) {
       if (b.count === 0) {
         // What was taken out before stood between the same two lines.
-        const at = spotOf(b.at - 0.5, known, best.at);
-        out.set(b, { asked: at === null ? [] : came(at), words: "", spot: at === null ? null : { part: best.name, at, gone: b.gone ?? [] }, lost: false });
+        const at = spotOf(b.at, 0, known, best.at);
+        out.set(b, { asked: at === null ? [] : came(at), words: "", spot: at === null ? null : { part: best.name, at, gone: b.gone ?? [] }, lost: at === null && edited().came.size > 0 });
         continue;
       }
       const first = mine[b.cutAt]?.el ?? -1;
@@ -274,12 +347,12 @@ export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument
       const [begins] = [...of].flatMap(([x, block]) => (block === b ? [x] : []));
       const typed = (): boolean => edited().came.size > 0 && mine.slice(b.cutAt, b.cutAt + b.count).some((x) => edited().went.has(x.words));
       const wrote = asked.length === 0 && typed();
-      const stood = !wrote || begins === undefined ? null : spotOf(begins.at, known, best.at);
+      const stood = !wrote || begins === undefined ? null : spotOf(begins.at, 1, known, best.at);
       if (stood !== null) asked.push(...came(stood));
-      out.set(b, { asked, words: Array.from({ length: b.count }, (_, k) => mine[b.cutAt + k]?.text ?? "").join(" ").trim(), spot: stood === null || asked.length > 0 ? null : { part: best.name, at: stood }, lost: wrote && stood === null });
+      out.set(b, { asked, words: Array.from({ length: b.count }, (_, k) => mine[b.cutAt + k]?.text ?? "").join(" ").trim(), spot: stood === null || asked.length > 0 ? null : { part: best.name, at: stood, gone: typedInto(mine.slice(b.cutAt, b.cutAt + b.count)) }, lost: wrote && stood === null });
     }
   }
-  return blocks.map((b) => out.get(b) ?? { asked: [], words: "", spot: null, lost: true });
+  return { blocks: blocks.map((b) => out.get(b) ?? { asked: [], words: "", spot: null, lost: true }), beside: besideNow };
 }
 
 /**

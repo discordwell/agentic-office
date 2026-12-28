@@ -77,8 +77,10 @@ async function cutLines(file: Uint8Array, lines: readonly (string | LineAt)[], s
 }
 
 /** The answer for a cut made of the file with this hash. */
-function cutOf(hash: string, made: Extract<CutOutcome, { ok: true }>): Cut {
+function cutOf(hash: string, made: Extract<CutOutcome, { ok: true }>): Cut | Refused {
   const { bytes, places, lists, sections, beside, notesApart, unknown } = made;
+  // Markup can hold paragraphs where no program shows a line, as in a second body.
+  if (places.length === 0) return { ok: false, refused: [{ edit: null, code: "line_unknown", said: "What stands there is no line of the file: `read` gives the lines it has, each with where it stands." }] };
   const notes: Note[] = notesApart ? [{ code: "note_numbers", line: null, said: "Notes stand between two that the cut has, so those after the first of them have other numbers in it." }] : [];
   for (const name of unknown) notes.push({ code: "style_unknown", line: null, said: `The file has no style "${name}", so the cut has none.` });
   return {
