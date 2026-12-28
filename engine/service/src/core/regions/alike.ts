@@ -4,7 +4,7 @@
 import { cellRowsApart, earlierSheets, madeOnce, once, rowPropsApart, type CellModel, type SheetModel, type StyleTable, type WorkbookModel } from "../sml/index.ts";
 import type { RegionShape } from "./detect.ts";
 import { isFilled, isHeading, kindOf, textOf } from "./grid.ts";
-import { typingKind } from "./grid-rows.ts";
+import { typingKind } from "./typing.ts";
 import { LOOKED_AT, wholeOf } from "./numbered.ts";
 import { TOTAL_LABEL } from "./scan.ts";
 

@@ -6,7 +6,7 @@
 import type { Departure } from "@agentic-office/contracts";
 import type { CellModel, ColumnProfile } from "../sml/model.ts";
 import { filledRows, isFilled, valueOf } from "./grid.ts";
-import { typingKind } from "./grid-rows.ts";
+import { typingKind } from "./typing.ts";
 import type { ProfileContext } from "./profile.ts";
 
 /** Inferred: a class departs only from a column whose dominant class holds this share of its cells. */

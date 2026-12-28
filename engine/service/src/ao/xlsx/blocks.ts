@@ -7,7 +7,7 @@
 // a line.
 import { foundBefore, regionsOf, sideLists, type SideList } from "../../core/regions/index.ts";
 import { startXf } from "../../core/sheet-ops/index.ts";
-import { colsHeld, formulasDown, madeOnce, once, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { colsHeld, formsDown, madeOnce, once, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { endOf } from "./carried-on.ts";
 
 /** Two or more data rows in a row of a block whose cells in one column hold one formula: a range line's area. */
@@ -99,28 +99,20 @@ function spansOf(sheet: SheetModel, model: WorkbookModel): Span[] {
 /** The runs of two or more data rows in a row whose cells in the column hold one formula, each formula of the column. */
 function columnRuns(sheet: SheetModel, col: number, span: Span): ColumnRun[] {
   const out: ColumnRun[] = [];
-  let run: { first: number; last: number; relative: string } | null = null;
+  let run = null as { first: number; last: number; relative: string } | null;
   const close = (): void => {
     if (run !== null && run.last > run.first) out.push({ col, first: run.first, last: run.last });
     run = null;
   };
-  for (const c of formulasDown(sheet.cells, col, span.data.first, span.data.last)) {
-    const [relative, { row }] = [ownForm(c), c.at];
+  formsDown(sheet.cells, col, span.data.first, span.data.last, ({ row, relative }) => {
     if (run !== null && run.relative === relative && run.last === row - 1) run.last = row;
     else {
       close();
       if (relative !== null) run = { first: row, last: row, relative };
     }
-  }
+  });
   close();
   return out;
-}
-
-/** The relative form of a cell's own formula, one a fill writes; null for none, and for an array's or a data table's. */
-function ownForm(c: CellModel): string | null {
-  const f = c.formula;
-  if (f === null || c.role !== "own") return null;
-  return f.storage === "array" || f.storage === "dynamic_array" || f.storage === "data_table" ? null : f.relative;
 }
 
 /** The block's columns that a row right under it takes the look of the row above in. */
@@ -189,7 +181,7 @@ function blocksIn(sheet: SheetModel, model: WorkbookModel): Block[] {
     if (held === null) return [];
     const [left, right] = held;
     const formulas: ColumnRun[] = [];
-    for (let col = left; col <= right; col++) formulas.push(...columnRuns(sheet, col, span));
+    for (let col = left; col <= right; col++) for (const run of columnRuns(sheet, col, span)) formulas.push(run);
     return [
       {
         top: span.top,

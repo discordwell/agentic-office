@@ -2,12 +2,12 @@
 // on them, and what counts other cells for it worked out anew.
 import { replaceParts } from "@agentic-office/service/core";
 import { withoutChain } from "@agentic-office/service/core/book-join";
-import { formulaCells, nameOf } from "@agentic-office/service/core/calc";
-import type { FormulaRef } from "@agentic-office/service/core/formula";
+import { formulaCells, graphOf, keyOf, nameOf, sheetNamesOf } from "@agentic-office/service/core/calc";
+import { readFormula, type FormulaForm, type FormulaRef } from "@agentic-office/service/core/formula";
 import { cutCells, landing, type Cut, type CutRefusal } from "@agentic-office/service/core/refs";
 import { circularRefusal } from "@agentic-office/service/core/sheet-ops";
 import { readWorkbook, type CellModel, type WorkbookModel } from "@agentic-office/service/core/sml";
-import type { SheetKey } from "@agentic-office/types";
+import type { Area, CellAt, SheetKey } from "@agentic-office/types";
 import type { Refusal } from "../types.ts";
 import { addressOf, cellsSaid, isPlace, meets, placeOf } from "./address.ts";
 import type { Numbered } from "./plan.ts";
@@ -45,6 +45,32 @@ function refusalOf(model: WorkbookModel, { why, cut, what }: CutRefusal, edit: n
   return { edit, code: why === "taken" ? "move_taken" : why === "pivot" ? "move_pivot" : "move_parts", said };
 }
 
+/** References whose cells a formula's text tells. */
+const PLAIN: ReadonlySet<FormulaRef["kind"]> = new Set(["cell", "range", "whole_rows", "whole_cols", "external"]);
+
+/** The formula cells that read one of some areas: told by who reads what, but for those of whose forms `isReached` is to say it cell by cell. */
+function reachedBy(model: WorkbookModel, areas: readonly { readonly sheet: SheetKey; readonly area: Area }[], isReached: (c: CellModel) => boolean): readonly CellAt[] {
+  const names = sheetNamesOf(model);
+  const [told, each] = [new Set<FormulaForm>(), [] as CellAt[]];
+  for (const s of model.sheets)
+    for (const p of s.cells.parts)
+      for (const [form, places] of p.forms ?? []) {
+        if (told.has(form)) continue;
+        if (form.volatile !== "indirect" && form.parsed && readFormula(form.stored, names).refs.every((r) => PLAIN.has(r.kind))) told.add(form);
+        else for (const n of places) { const c = p.cell?.(n); if (c !== undefined && isReached(c)) each.push(c.at); }
+      }
+  const isTold = (at: CellAt): boolean => {
+    const s = model.sheets.find((x) => x.key === at.sheet);
+    const p = s?.cells.parts[s.cells.pieceOf(at.row)];
+    const form = p?.formAt?.(p.columns?.cellAt(at.row, at.col) ?? -1);
+    return form !== undefined && told.has(form);
+  };
+  const graph = graphOf(model);
+  const read = areas.flatMap(({ sheet, area }) => graph.reading(sheet, (r) => meets(r, area)).filter(isTold));
+  const tab = new Map(model.sheets.map((s, k) => [s.key, k]));
+  return [...new Map([...read, ...each].map((at) => [keyOf(at), at])).values()].sort((a, b) => (tab.get(a.sheet) ?? 0) - (tab.get(b.sheet) ?? 0) || a.row - b.row || a.col - b.col);
+}
+
 export interface WithCuts {
   readonly at: InMemory;
   /** The cells each edit took and where they stand now, by sheet key. */
@@ -73,9 +99,9 @@ export async function withCuts(from: InMemory, edits: Numbered, reader: Reader, 
       return r.kind === "name" ? named !== undefined && reads(named.refs, on, deep + 1) : r.kind !== "external";
     });
   const isReached = (c: CellModel): boolean => c.formula !== null && (c.formula.volatile === "indirect" || reads(c.formula.refs, c.at.sheet));
-  const reached = formulaCells(read.model).filter(isReached).map((c) => c.at);
+  const reached = reachedBy(read.model, areas, isReached);
   const circle = circularRefusal(read.model, reached);
   if (circle !== null && circularRefusal(model, formulaCells(model).map((c) => c.at)) === null) return { refused: [{ edit: cuts[0]?.k ?? null, code: circle.code, said: refusalSaid(circle) }] };
-  const { at } = await workedOut(from, reader, isReached, limitMs, withoutChain(from.book, { doc: parts.doc, model: read.model }));
+  const { at } = await workedOut(from, reader, reached, limitMs, withoutChain(from.book, { doc: parts.doc, model: read.model }));
   return { at, cuts };
 }

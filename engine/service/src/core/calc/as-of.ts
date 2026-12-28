@@ -2,7 +2,7 @@
 // day, which hold TODAY or NOW, and what reads them; or every formula. One ao cannot work out stands as the file stores it.
 import type { Calculator, OpenDocument } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
-import { replaceParts } from "../opc/index.ts";
+import { packAhead, replaceParts } from "../opc/index.ts";
 import { readWorkbook, type CellModel, type WorkbookModel } from "../sml/index.ts";
 import { cellsWithout, formulaCells } from "./cells.ts";
 import { addressOf } from "./facts.ts";
@@ -49,15 +49,17 @@ const eitherOf = (one: TrustAsk, other: TrustAsk): TrustAsk => async (cells) => 
 };
 
 /**
- * `was`: the workbook whose values are held against what is worked out here, where that has changed since. `fresh`: the
+ * `what`: these, or the formulas at some cells. `was`: the workbook whose values are held against what is worked out here, where that has changed since. `fresh`: the
  * formulas that read another thing now than the ones that the file has values of, which say nothing of them.
  */
-export async function bookAsOf(book: Book, whose: Whose, calculator: Calculator, deadlineMs: number, what: AsOfWhat | AsOfWhich = "day", was: Book = book, fresh?: AsOfWhich): Promise<AsOf> {
+export async function bookAsOf(book: Book, whose: Whose, calculator: Calculator, deadlineMs: number, what: AsOfWhat | readonly CellAt[] = "day", was: Book = book, fresh?: AsOfWhich): Promise<AsOf> {
   const { doc, model } = book;
   const started = performance.now();
   const left = (): number => Math.max(1, deadlineMs - (performance.now() - started));
-  const seeds = (typeof what === "function" ? formulaCells(model).filter((c) => what(c, model)) : ASKED[what](model)).map((c) => c.at);
+  const seeds = typeof what === "string" ? ASKED[what](model).map((c) => c.at) : what;
   if (seeds.length === 0) return { book, older: new Map(), changed: [] };
+  // The engine works beside this thread: so does the packing of what was written before.
+  void packAhead(doc);
   const asked = trustWhenAsked(was.doc, was.model, calculator, left, whose);
   const news = new Set(fresh === undefined ? [] : formulaCells(model).filter((c) => fresh(c, model)).map((c) => addressOf(model, c.at)));
   const own: TrustAsk = news.size === 0 ? asked : async (cells) => {

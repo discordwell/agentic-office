@@ -1,5 +1,6 @@
 // What one workbook batch did beside its next draft: each cell before and after, the line ops' cells, the departures
 // it added and fixed, its structure facts and its layout facts, for the receipt, the history and the turn's cells.
+import type { Rewrites } from "../../core/refs/holders.ts";
 import type {
   RecalcFacts,
   SheetChartFact,
@@ -43,7 +44,7 @@ export interface BatchFacts {
   /** Formula cells whose span grew over inserted lines, where the batch leaves them. */
   readonly grown: readonly CellAt[];
   /** Every reference each line op rewrote, uncapped: the structure facts list only the first ones. */
-  readonly rewrites: ReadonlyMap<OpId, readonly StructureFact["rewrites"][number][]>;
+  readonly rewrites: ReadonlyMap<OpId, Rewrites>;
   /** The widths and panes it changed. */
   readonly layout: readonly SheetLayoutFact[];
   readonly charts: readonly SheetChartFact[];

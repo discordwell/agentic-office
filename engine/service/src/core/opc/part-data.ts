@@ -5,7 +5,7 @@ import { later } from "../later.ts";
 import { encodeUtf8, encodeXmlText, type XmlEncoding } from "../xml/codec.ts";
 import { joined, TextPiece, type Pieced } from "../xml/pieces.ts";
 import { crc32, crcOfBoth } from "./crc32.ts";
-import { beginsPiece, deflated, isInPieces, LAST_BLOCK, LONG_SHEET, packedPiece, ROW, rowNumber } from "./pieces.ts";
+import { beginsPiece, deflated, isInPieces, LAST_BLOCK, LONG_SHEET, packedBeside, packedPiece, ROW, rowNumber } from "./pieces.ts";
 
 export interface Packed {
   /** The DEFLATE stream, in stretches. */
@@ -19,6 +19,8 @@ export interface PartData {
   readonly packed: Packed;
   /** What `packed` holds was unpacked again and is what went in. */
   readonly isProven: boolean;
+  /** Packs what `packed` will ask for on the platform's own threads, while this one waits or works. */
+  readonly packAhead?: () => Promise<void>;
 }
 
 export function wholeData(bytes: Uint8Array): PartData {
@@ -91,15 +93,45 @@ function packed(bits: readonly Bit[], now: Map<TextPiece, Stretch[]>): Stretch {
   else own.push(had);
   return had;
 }
+const bytesOf = (bits: readonly Bit[]): Uint8Array => encodeUtf8(bits.map((b) => b.of.source.slice(b.of.from + b.from, b.of.from + b.to)).join(""));
+const stretchOf = (bits: readonly Bit[], bytes: Uint8Array, packed: Uint8Array): Stretch => ({ bits, size: bytes.length, crc: crc32(bytes), packed });
 function packedAnew(bits: readonly Bit[]): Stretch {
-  const bytes = encodeUtf8(bits.map((b) => b.of.source.slice(b.of.from + b.from, b.of.from + b.to)).join(""));
-  const out = packedPiece(bytes);
-  return { bits, size: bytes.length, crc: crc32(bytes), packed: out };
+  const bytes = bytesOf(bits);
+  return stretchOf(bits, bytes, packedPiece(bytes));
+}
+
+/** So many pieces are packed at once: more than there are threads for it, and few enough to hold their bytes. */
+const AT_ONCE = 8;
+/** Those that are being packed, by the text they begin in. */
+const PACKING = new WeakMap<TextPiece, readonly { readonly bits: readonly Bit[]; readonly done: Promise<void> }[]>();
+async function packedAhead(texts: readonly TextPiece[]): Promise<void> {
+  const left = bitsOf(texts).filter((bits) => PACKED.get((bits[0] as Bit).of)?.some((s) => isSame(s.bits, bits)) !== true);
+  const pack = (bits: readonly Bit[]): Promise<void> => {
+    const first = (bits[0] as Bit).of;
+    const had = PACKING.get(first)?.find((p) => isSame(p.bits, bits));
+    if (had !== undefined) return had.done;
+    const bytes = bytesOf(bits);
+    const done = packedBeside(bytes).then((out) => void PACKED.set(first, [...(PACKED.get(first) ?? []), stretchOf(bits, bytes, out)]));
+    PACKING.set(first, [...(PACKING.get(first) ?? []), { bits, done }]);
+    return done;
+  };
+  let at = 0;
+  const lane = async (): Promise<void> => {
+    for (let bits = left[at++]; bits !== undefined; bits = left[at++]) await pack(bits);
+  };
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, left.length) }, lane));
 }
 
 function stretchesOf(texts: readonly TextPiece[]): Stretch[] {
   const now = new Map<TextPiece, Stretch[]>();
-  const out: Stretch[] = [];
+  const out = bitsOf(texts).map((bits) => packed(bits, now));
+  for (const [of, own] of now) PACKED.set(of, own);
+  return out;
+}
+
+/** The pieces of the packing, each as the stretches of the texts that go into it. */
+function bitsOf(texts: readonly TextPiece[]): (readonly Bit[])[] {
+  const out: (readonly Bit[])[] = [];
   let bits: Bit[] = [];
   let last = 0;
   texts.forEach((of) => {
@@ -107,15 +139,14 @@ function stretchesOf(texts: readonly TextPiece[]): Stretch[] {
     const { rows, cuts } = said(of);
     for (const to of rows !== null && beginsPiece(last, rows.first) ? [rows.at, ...cuts] : cuts) {
       if (to > from) bits.push({ of, from, to });
-      if (bits.length > 0) out.push(packed(bits, now));
+      if (bits.length > 0) out.push(bits);
       bits = [];
       from = to;
     }
     last = rows?.last ?? last;
     if (from < of.length) bits.push({ of, from, to: of.length });
   });
-  if (bits.length > 0) out.push(packed(bits, now));
-  for (const [of, own] of now) PACKED.set(of, own);
+  if (bits.length > 0) out.push(bits);
   return out;
 }
 
@@ -152,5 +183,6 @@ export function piecedData(p: Pieced, encoding: XmlEncoding): PartData {
     get packed() {
       return all();
     },
+    packAhead: () => packedAhead(texts),
   };
 }

@@ -2,6 +2,8 @@
 // what moved and where the total row is now; and each reference it rewrote, counted once. A formula cell whose text
 // changed counts, but a moved row of a column's fill does not: a fill counts once, and only when its formula,
 // written for the first data row, changed. Rule and validation ranges count when their text did.
+import { most } from "../../core/extent.ts";
+import { later } from "../../core/later.ts";
 import type { StructureFact } from "@agentic-office/contracts";
 import {
   columnLetters,
@@ -295,7 +297,7 @@ function netMoved(was: SheetModel, c: HolderChange, changes: readonly HolderChan
   const last =
     c.axis === "row"
       ? (was.cells.rowNumbers().at(-1) ?? 0)
-      : Math.max(0, ...was.cells.rowNumbers().map((r) => was.cells.row(r).at(-1)?.at.col ?? 0));
+      : most(was.cells.rowNumbers().map((r) => was.cells.row(r).at(-1)?.at.col ?? 0), 0);
   const start = c.delta > 0 ? c.at : c.at - c.delta;
   const edges = changes
     .filter((x) => x.sheet === c.sheet && x.axis === c.axis)
@@ -374,9 +376,7 @@ export function structureOf(
   const several =
     facts.changes.filter((x) => x.sheet === c.sheet && x.axis === c.axis).length > 1 &&
     was !== undefined;
-  const placed = several && c.delta > 0 ? inPlaceOf(after, c, facts.changes) : null;
   const went = several ? netMoved(was, c, facts.changes) : s.moved;
-  const total = totalOf(after, c);
   const ins = c.delta > 0;
   const above = ins && c.at > 1 ? c.at - 1 : null;
   const below = facts.looksBelow.get(s.op);
@@ -385,15 +385,33 @@ export function structureOf(
   const edge = facts.edges.filter((e) => e.op === s.op).map(edgeText);
   const between = betweenFacts(after, facts.between.filter((b) => b.op === s.op));
   const past = pastOf(after, facts.past.filter((a) => a.op === s.op));
-  const lone = noTotalFact(after, c, facts.changes.length === 1);
+  const what = later(() => (several && c.delta > 0 ? inPlaceOf(after, c, facts.changes) : null) ?? whatOf(before, after, c) ?? s.what);
+  const moved = later(() => {
+    const total = totalOf(after, c);
+    return total === null ? went : `${went}. The total row is ${total}`;
+  });
+  const rewrites = later(() => rewritesOf(before, after, facts.rewrites.get(s.op)?.all() ?? s.rewrites, c));
+  const more = later(() => {
+    const lone = noTotalFact(after, c, facts.changes.length === 1);
+    return [...classes, ...edge, ...between, ...pastFacts(past), ...(lone === null ? [] : [lone])];
+  });
   return {
     ...s,
-    what: placed ?? whatOf(before, after, c) ?? s.what,
-    moved: total === null ? went : `${went}. The total row is ${total}`,
-    rewrites: rewritesOf(before, after, facts.rewrites.get(s.op) ?? s.rewrites, c),
+    // What goes through all of a long list is made as somebody reads it.
+    get what() {
+      return what();
+    },
+    get moved() {
+      return moved();
+    },
+    get rewrites() {
+      return rewrites();
+    },
     widened: grownNow(after, s.widened, facts.changes.slice(facts.changes.indexOf(c) + 1)),
     removed: withNoteText(before, s.removed),
-    facts: [...classes, ...edge, ...between, ...pastFacts(past), ...(lone === null ? [] : [lone])],
+    get facts() {
+      return more();
+    },
     ...(past.length === 0 ? {} : { past }),
   };
 }

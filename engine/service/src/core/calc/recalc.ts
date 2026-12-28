@@ -12,6 +12,7 @@ import type {
 import type { Area, CellAt, RangeAt, XfIndex } from "@agentic-office/types";
 import type { DependencyGraph } from "../formula/index.ts";
 import type { PartEdit } from "../opc/index.ts";
+import { cellWith } from "../sml/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { affectedSet, graphOf } from "./affected.ts";
 import { asCellValue, cellsWithout, keyOf, sameValue, sheetOf, withCells } from "./cells.ts";
@@ -150,7 +151,7 @@ const stoodSaid = (model: WorkbookModel, stood: ReadonlyMap<string, CellAt>): { 
 function formulaDecision(x: Context, c: CellModel): ValueDecision | "keep" {
   const facts = formulaFacts(c, x.book);
   const key = keyOf(c.at);
-  const opened = x.own.has(key) || x.anew.has(key) ? undefined : x.trustAt.isUnstored?.(c.at) === true ? trustOfCell({ ...c, cached: null }, x.book, x.outcome, x.worked, x.circular) : x.trustAt(c.at);
+  const opened = x.own.has(key) || x.anew.has(key) ? undefined : x.trustAt.isUnstored?.(c.at) === true ? trustOfCell(cellWith(c, { cached: null }), x.book, x.outcome, x.worked, x.circular) : x.trustAt(c.at);
   // The values it reads now say anew whether it is left for Excel.
   const base = opened === "left_for_excel" ? undefined : opened;
   if (base === undefined) {
@@ -382,7 +383,7 @@ function flagEdits(input: BatchInput, uncached: boolean): { edits: PartEdit[]; o
 function withoutRoom(model: WorkbookModel, blocked: readonly CellAt[]): WorkbookModel {
   const cells = blocked.flatMap((at): [CellModel, CellModel][] => {
     const c = sheetOf(model, at.sheet)?.cells.get(at.row, at.col);
-    return c?.formula == null ? [] : [[c, { ...c, cm: null, formula: { ...c.formula, storage: "plain", spill: null, stored: "#SPILL!", refs: [], functions: [], volatile: "none" } }]];
+    return c?.formula == null ? [] : [[c, cellWith(c, { cm: null, formula: { ...c.formula, storage: "plain", spill: null, stored: "#SPILL!", refs: [], functions: [], volatile: "none" } })]];
   });
   return cells.length === 0 ? model : toldAs(withCells(model, new Map(cells)), model);
 }

@@ -8,7 +8,6 @@ import { crosses, deletedSpan, grownBy, inPlace, spanOf, type Change } from "./s
 import type { HolderBook } from "./types.ts";
 
 function reached(r: RangeAt, c: Change): boolean {
-  if (r.sheet !== c.sheet) return false;
   const [lo, hi] = spanOf(r, c);
   if (c.delta < 0) {
     const [first, last] = deletedSpan(c);
@@ -20,13 +19,6 @@ function reached(r: RangeAt, c: Change): boolean {
 }
 
 /** Every formula cell of the draft whose precedents, names and tables resolved, hold a range the change reaches. */
-export function readersOf(book: HolderBook, c: Change): CellAt[] {
-  const graph = graphOf(book.model);
-  const out: CellAt[] = [];
-  for (const s of book.model.sheets)
-    for (const r of s.cells.rowNumbers())
-      for (const cell of s.cells.row(r))
-        if (cell.formula !== null && graph.precedents(cell.at).some((x) => reached(x, c)))
-          out.push(cell.at);
-  return out;
+export function readersOf(book: HolderBook, c: Change): readonly CellAt[] {
+  return graphOf(book.model).reading(c.sheet, (r) => reached(r, c));
 }

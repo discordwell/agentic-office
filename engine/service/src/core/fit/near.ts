@@ -70,11 +70,34 @@ export function nearFace(name: string, bold: boolean, italic: boolean): NearFace
   };
 }
 
+/** The advances of a face's first characters, which most texts are written in. */
+const FIRST = 128;
+const ADVANCES = new WeakMap<FaceMetrics, Float64Array>();
+function advancesOf(m: FaceMetrics): Float64Array {
+  const had = ADVANCES.get(m) ?? Float64Array.from({ length: FIRST }, (_, c) => m.advance(c) ?? m.advance(48) ?? 0);
+  ADVANCES.set(m, had);
+  return had;
+}
+
+/** The units of a text written in those characters alone; null for any other. */
+function plainUnits(text: string, m: FaceMetrics): number | null {
+  const advances = advancesOf(m);
+  let units = 0;
+  for (let k = 0; k < text.length; k++) {
+    const c = text.charCodeAt(k);
+    if (c >= FIRST) return null;
+    units += advances[c] ?? 0;
+  }
+  return units;
+}
+
 /**
  * A text's width in ems of its face, a character the face measured with lacks counted as a digit. An East Asian letter
  * is as wide in every face.
  */
 export function emsOf(text: string, f: NearFace): number {
+  const plain = plainUnits(text, f.metrics);
+  if (plain !== null) return (plain / f.metrics.unitsPerEm) * f.scale;
   let [units, eastern] = [0, 0];
   for (const ch of text) {
     const em = letterEm(ch);

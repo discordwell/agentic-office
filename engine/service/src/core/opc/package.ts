@@ -517,6 +517,14 @@ export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
   return bytes;
 }
 
+/**
+ * Packs the long parts that edits wrote on the platform's own threads, so that who saves the document finds them packed.
+ * What cannot be packed so is packed, or refused, when it is saved.
+ */
+export async function packAhead(doc: OpenDocument): Promise<void> {
+  await Promise.all(model(doc).slots.map((s) => s.data?.packAhead?.().catch(() => undefined)));
+}
+
 const NO_DATA = wholeData(new Uint8Array(0));
 
 function written(doc: OpenDocument, meter: WorkMeter | undefined): Uint8Array {

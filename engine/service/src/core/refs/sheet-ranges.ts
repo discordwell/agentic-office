@@ -14,7 +14,7 @@ import {
   childrenNamed,
   removal,
   sqrefAreas,
-  tokensOf,
+  roundTokens,
 } from "./sheet-xml.ts";
 import { frozenAfter } from "./panes.ts";
 import { forFilter, keptLine, sameArea, shiftArea, shiftLine, shiftSpan } from "./span.ts";
@@ -47,7 +47,7 @@ function onSheet(kind: HolderKind, run: Run): ReferenceHolder {
       const sheet = book.model.sheets.find((s) => s.key === c.sheet);
       if (sheet?.part == null) return NO_EDITS;
       const out = new EditsBuilder();
-      const t = tokensOf(book.doc, sheet.part);
+      const t = roundTokens(book.doc, sheet.part);
       run({ t, part: sheet.part, c, out, sheet: sheet.name, cells: sheet.cells.count });
       return out.done();
     },

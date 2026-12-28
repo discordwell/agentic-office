@@ -5,7 +5,7 @@
 // itself holds is \↵.
 // On a sheet full of them, as an export is, those between two words show as plain spaces, which its facts say, but
 // where they are all that tells two of the sheet's texts apart: that is why a lookup finds no match.
-import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { mayHold, type CellModel, type CellRows, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 
 /** No-break spaces between words that a sheet shows as signs; past this many they show as plain spaces. */
 const SIGNS = 200;
@@ -53,10 +53,14 @@ interface Full {
 }
 const known = new WeakMap<SheetModel, Full | null>();
 
+const hasNoBreak = (p: CellRows): boolean => mayHold(p, "no-break spaces", (s) => s.includes("\u00a0"));
+/** The rows of a sheet among which every text with a no-break space stands. */
+export const rowsWithNoBreak = (sheet: SheetModel): number[] => sheet.cells.parts.flatMap((p) => (hasNoBreak(p) ? p.rowNumbers() : []));
+
 function fullOf(sheet: SheetModel): Full | null {
   const had = known.get(sheet);
   if (had !== undefined) return had;
-  const words = sheet.cells.rowNumbers().flatMap((r) => sheet.cells.row(r).map(wordsOf));
+  const words = sheet.cells.parts.some(hasNoBreak) ? sheet.cells.rowNumbers().flatMap((r) => sheet.cells.row(r).map(wordsOf)) : [];
   const between = (s: string): number => s.match(BETWEEN)?.length ?? 0;
   const some = words.filter((s) => s.includes("\u00a0"));
   let full: Full | null = null;

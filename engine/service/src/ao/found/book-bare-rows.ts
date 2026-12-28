@@ -3,6 +3,7 @@
 // right, and anybody sees where the old list ended. Said once for a run of rows, whatever they lack.
 import type { Finding } from "../check/index.ts";
 import { isFilled, shownText } from "../../core/regions/index.ts";
+import { cellWith } from "../../core/sml/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters } from "@agentic-office/types";
 import { codeOf, numeric, plain } from "./book-columns.ts";
@@ -38,7 +39,7 @@ function unformatted(model: WorkbookModel, pairs: readonly Pair[]): string | nul
   for (const { cell, above } of pairs) {
     const code = shared(above, (c) => codeOf(model, c));
     if (code === null || plain(code) || !plain(codeOf(model, cell)) || !numeric(model, cell)) continue;
-    const [is, would] = [cell, { ...cell, xf: above[0]?.xf ?? cell.xf }].map((c) => shownText(c, model).shown);
+    const [is, would] = [cell, cellWith(cell, { xf: above[0]?.xf ?? cell.xf })].map((c) => shownText(c, model).shown);
     if (is !== would) return `${at(cell)} shows "${is}" and would show "${would}" in the format of its column`;
   }
   return null;

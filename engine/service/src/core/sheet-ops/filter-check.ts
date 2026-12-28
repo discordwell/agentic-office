@@ -2,9 +2,10 @@
 // range to move them to or none; that range meets no table, whose filter buttons are its own; and no row the filter's
 // criteria hide is left hidden with no criterion over it, as a range that leaves out a criterion's column or a hidden
 // row would leave it. Rows hidden where the filter holds no criterion were hidden by hand, and stay as they are.
+import { least, most } from "../extent.ts";
 import type { OpenDocument, RefusalReason } from "@agentic-office/contracts";
 import { columnLetters, formatA1, type Area, type RuleMove } from "@agentic-office/types";
-import { attrAt, childNamed, childrenNamed, tokensOf } from "../refs/sheet-xml.ts";
+import { attrAt, childNamed, childrenNamed, roundTokens } from "../refs/sheet-xml.ts";
 import type { SheetModel } from "../sml/index.ts";
 import { childElements } from "../xml/index.ts";
 
@@ -30,7 +31,7 @@ export function rowsText(rows: readonly number[]): string {
 /** The columns whose filter column holds a criterion: any child, as filters, customFilters, top10 or dynamicFilter. */
 function criteriaColumns(doc: OpenDocument, sheet: SheetModel, f: Area): number[] {
   if (sheet.part === null) return [];
-  const t = tokensOf(doc, sheet.part);
+  const t = roundTokens(doc, sheet.part);
   const filter = childNamed(t, t.root, "autoFilter");
   if (filter === undefined) return [];
   return childrenNamed(t, filter, "filterColumn").flatMap((fc) => {
@@ -64,9 +65,9 @@ function strands(
   if (dropped.length === 0 && out.length === 0) return null;
   const keeps: Area = {
     top: out.some((r) => r <= to.top) ? Math.min(to.top, from.top) : to.top,
-    left: Math.min(to.left, ...dropped),
-    right: Math.max(to.right, ...dropped),
-    bottom: Math.max(to.bottom, ...out),
+    left: least(dropped, to.left),
+    right: most(dropped, to.right),
+    bottom: most(out, to.bottom),
   };
   const left =
     dropped.length > 0

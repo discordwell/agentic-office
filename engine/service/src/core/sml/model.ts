@@ -150,6 +150,12 @@ export interface CellRows {
   readonly forms?: ReadonlyMap<FormulaForm, readonly number[]>;
   /** What the cells are made of, in plain numbers, where they are a file's own: for a pass over all of them. */
   readonly columns?: Columns;
+  /** The texts that `columns` name by their index. */
+  readonly strings?: SharedStrings;
+  /** No formula of several cells and no pivot table reaches into them: what a cell shows is its own. */
+  readonly isPlain?: boolean;
+  /** The form of the formula at a place of `columns`; undefined for a data table's, and where no formula stands. */
+  formAt?(place: number): FormulaForm | undefined;
   /** The cell at a place of `columns`; `asValue`: with the value the file stores for it in place of its formula. */
   cell?(place: number, asValue?: boolean): CellModel;
 }
@@ -175,6 +181,7 @@ export interface ExtBlock {
   readonly known: "x14_cf" | "x14_dv" | "sparklines" | null;
   /** It holds a cell reference: an xm:sqref, an xm:f, or a ref or sqref attribute. */
   readonly refs: boolean;
+  /** Where it stands in the text of its part without the rows. */
   readonly src: Src;
 }
 export interface Hyperlink {

@@ -9,7 +9,7 @@ import { freeCells } from "../../core/sheet-ops/index.ts";
 import { standInSaid } from "./cut.ts";
 import { mergeCuts } from "./cut-merge.ts";
 import { manyText, ruleGroups } from "./rule-groups.ts";
-import { plainSpacesLine } from "./spaces.ts";
+import { plainSpacesLine, rowsWithNoBreak } from "./spaces.ts";
 import { countedLines } from "./table-totals.ts";
 import { messagesSaid, takesSaid } from "./takes-words.ts";
 import { shownText, typed } from "./text.ts";
@@ -163,7 +163,7 @@ function narrowLine(model: WorkbookModel, sheet: SheetModel): string[] {
 function noBreakLine(sheet: SheetModel): string[] {
   const at: string[] = [];
   const lines: string[] = [];
-  for (const row of sheet.cells.rowNumbers())
+  for (const row of rowsWithNoBreak(sheet))
     for (const c of sheet.cells.row(row)) {
       const s = c.input.kind === "text" ? c.input.s : "";
       if (!s.includes("\u00a0")) continue;
@@ -191,18 +191,15 @@ const LOOK_ONLY = 10_000;
  * leaves: the sheet's first line counts cells with content, so this line is where the folder shows them.
  */
 function lookOnlyLine(sheet: SheetModel): string[] {
-  let [last, bottom] = [0, 0];
-  for (const row of sheet.cells.rowNumbers()) {
-    bottom = Math.max(bottom, row);
-    for (const c of sheet.cells.row(row))
-      if (c.input.kind !== "empty") {
-        last = Math.max(last, row);
-        break;
-      }
-  }
+  const rows = sheet.cells.rowNumbers();
+  const bottom = rows.at(-1) ?? 0;
+  let last = 0;
   let n = 0;
-  for (const row of sheet.cells.rowNumbers())
-    if (row > last) for (const _ of sheet.cells.row(row)) n++;
+  for (let k = rows.length - 1; k >= 0 && last === 0; k--) {
+    const cells = sheet.cells.row(rows[k] ?? 0);
+    if (cells.some((c) => c.input.kind !== "empty")) last = rows[k] ?? 0;
+    else n += cells.length;
+  }
   if (n < LOOK_ONLY) return [];
   return [
     `# ${n.toLocaleString("en-US")} cells below row ${last} hold a look and no value, down to row ${bottom}: if nothing there is needed, \`delete rows ${last + 1} to ${bottom}\` takes them out of the file`,

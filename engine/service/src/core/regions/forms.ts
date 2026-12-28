@@ -2,15 +2,16 @@
 // $6.50", one form per run of such rows in a row with the same label column. A value is a number, a date, a
 // logical, a formula, or a text in the very next column ("Region code → 042"); two texts a column apart are a
 // caption and its note, not a pair.
+import { MAX_COLS } from "@agentic-office/types";
 import type { CellModel } from "../sml/model.ts";
 import { textOf } from "./grid.ts";
-import { typingKind } from "./grid-rows.ts";
+import { typingKind } from "./typing.ts";
 import type { RegionShape, Scope } from "./detect.ts";
 
 function pairOf(s: Scope, row: number): { label: CellModel; value: CellModel } | null {
-  const cells = s.cells(row);
-  const [label, value] = cells;
-  if (cells.length !== 2 || label === undefined || value === undefined) return null;
+  if (s.line(row, { left: 1, right: MAX_COLS }).count !== 2) return null;
+  const [label, value] = s.cells(row);
+  if ( label === undefined || value === undefined) return null;
   if (textOf(label) === null || typingKind(label, s.grid.styles) !== "text") return null;
   const v = typingKind(value, s.grid.styles);
   const adjacent = value.at.col === label.at.col + 1;

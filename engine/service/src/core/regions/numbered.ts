@@ -6,7 +6,8 @@
 import type { CellModel, StyleTable } from "../sml/model.ts";
 import type { Scope } from "./detect.ts";
 import { isHeading, kindOf, textOf, valueOf } from "./grid.ts";
-import { apart, typingKind } from "./grid-rows.ts";
+import { apart } from "./grid-rows.ts";
+import { typingKind } from "./typing.ts";
 
 const NUMBERS = 3;
 const NUMBERS_ENOUGH = 5;

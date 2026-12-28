@@ -14,7 +14,7 @@ import {
   type Token,
   type Tokens,
 } from "../formula/index.ts";
-import { formatCode, type CellModel, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
+import { cellWith, formatCode, type CellModel, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
 import { listAsOne } from "../sheet-ops/list-as-one.ts";
 import { lookupWorkedOut, rangeFromIf, type Wide } from "./array-args.ts";
 import { chooses, cutsOf, placed, writtenOver, type Cut, type FormCut } from "./branches.ts";
@@ -340,7 +340,7 @@ function riskyOf(f: FormulaInfo, book: BookFacts): FormulaFacts["risky"] {
 const AS_ONE =
   "a range stands where a plain formula takes one value, so Excel reads one cell of it or gives #VALUE!: SUMPRODUCT takes a range whole, as =SUMPRODUCT(LEN(A2:A9)), and a formula typed in an empty cell is entered as an array formula where it needs that";
 /** The engine works such a formula out over the whole range, but inside SUMPRODUCT, of which it tells itself. */
-const takesOne = (c: CellModel, f: FormulaInfo): boolean => !f.functions.includes("SUMPRODUCT") && listAsOne({ ...c, formula: f }) !== null;
+const takesOne = (c: CellModel, f: FormulaInfo): boolean => !f.functions.includes("SUMPRODUCT") && listAsOne(cellWith(c, { formula: f })) !== null;
 
 /** Why a name leaves a formula for Excel: it stands for a cell beside the one that uses it, which the engine takes for one place. */
 function besideOf(f: FormulaInfo, { at }: CellModel, { model, beside }: BookFacts): string | null {

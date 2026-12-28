@@ -6,7 +6,7 @@
 import type { CellAt, OpId } from "@agentic-office/types";
 import { printWith, refText, shownFormula, tokenizeFormula, translateFormula } from "../formula/index.ts";
 import { regionsOf } from "../regions/index.ts";
-import type { CellModel, Region, SheetModel } from "../sml/index.ts";
+import { formsDown, holdsFormula, type CellModel, type Region, type SheetModel } from "../sml/index.ts";
 import { newAt } from "./between.ts";
 import type { NewCell } from "./fill.ts";
 import type { Done } from "./phases.ts";
@@ -86,6 +86,8 @@ function opened(r: Region, was: SheetModel, now: SheetModel, col: number, next: 
   return stored === null || stored.offGrid > 0 || stored.text === held.stored ? [] : [{ op: over.op, at, stored: stored.text, array: false, fresh: false }];
 }
 
+const isOwn = (c: CellModel, relative: string | undefined): boolean => c.role === "own" && c.formula?.relative === relative;
+
 /** One region's columns: the new rows' cells that go on from the row above, and those that read past them. */
 function ofRegion(
   r: Region,
@@ -96,23 +98,24 @@ function ofRegion(
 ): Again[] {
   const changes = done.map((d) => d.change);
   const column = (col: number): number | null => lineThrough(col, was.key, "col", changes);
-  const held = r.columns.flatMap((p): (readonly [number, readonly CellModel[]])[] => {
-    if (p.role !== "formula" || p.group === null || p.group.axis !== "down") return [];
-    const cells: CellModel[] = [];
-    for (let row = r.data.first; row <= r.data.last; row++) {
-      const c = was.cells.get(row, p.col);
-      if (c?.role === "own" && c.formula?.relative === p.group.relative) cells.push(c);
-    }
-    return cells.length === 0 ? [] : [[p.col, cells]];
+  const held = r.columns.flatMap((p): (readonly [number, readonly number[]])[] => {
+    if (!holdsFormula(was.cells, p.col, r.data.first, r.data.last) || p.role !== "formula" || p.group === null || p.group.axis !== "down") return [];
+    const rows: number[] = [];
+    formsDown(was.cells, p.col, r.data.first, r.data.last, (f) => {
+      if (f.form === null ? isOwn(f.cell(), p.group?.relative) : f.relative === p.group?.relative) rows.push(f.row);
+    });
+    return rows.length === 0 ? [] : [[p.col, rows]];
   });
-  const columns: Column = new Map(held.flatMap(([col, [first]]) => (first === undefined ? [] : [[col, first]])));
+  const heldAt = (row: number, col: number): CellModel => was.cells.get(row, col) as CellModel;
+  const columns: Column = new Map(held.flatMap(([col, [first]]) => (first === undefined ? [] : [[col, heldAt(first, col)]])));
   const rows = inserts.map((d) => ({ op: d.change.op, rows: newRows(d, done) }));
-  return held.flatMap(([col, cells]): Again[] => {
+  return held.flatMap(([col, own]): Again[] => {
     const from = readsAbove(col, columns);
     const to = column(col);
     if (from.size === 0 || to === null) return [];
     // Each cell as the batch leaves it, with the formula it then has.
-    const left = cells.flatMap((c) => {
+    const left = own.flatMap((row) => {
+      const c = heldAt(row, col);
       const at = cellThrough(c.at, changes);
       const moved = at === null ? undefined : now.cells.get(at.row, at.col);
       if (moved?.formula == null) return [];

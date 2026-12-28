@@ -16,7 +16,7 @@ import { addressOf, keyOf, sameValue } from "../calc/index.ts";
 import { renameSheet, shiftFormula, shownFormula, type SheetOrder } from "../formula/index.ts";
 import { packageParts, samePart } from "../opc/index.ts";
 import { panesAfter } from "../refs/panes.ts";
-import { rowsToCompare } from "../refs/unreached.ts";
+import { rowsToCompare } from "../refs/moved-rows.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { noteDiffs, printDiffs } from "./verify-notes.ts";
 
@@ -93,10 +93,10 @@ function expectedInput(c: CellModel, before: WorkbookModel, effect: SheetEffect)
   return { kind: "formula", text: `=${shownFormula(stored)}` };
 }
 
-/** The cells of `model` that `other` may hold otherwise, or that the batch may have moved or rewritten. */
-function* cellsApart(model: WorkbookModel, other: WorkbookModel, { coordinates }: SheetEffect): Generator<CellModel> {
-  for (const s of model.sheets)
-    for (const r of rowsToCompare(s, other, [coordinates])) yield* s.cells.row(r);
+/** The cells of the draft before or after, `of`, that the other may hold otherwise than as the batch moved them. */
+function* cellsApart(of: "was" | "now", before: WorkbookModel, after: WorkbookModel, { coordinates }: SheetEffect): Generator<CellModel> {
+  for (const s of (of === "was" ? before : after).sheets)
+    for (const r of rowsToCompare(before, after, s.key, [coordinates])[of]) yield* s.cells.row(r);
 }
 
 const cellIn = (model: WorkbookModel, at: CellAt): CellModel | undefined =>
@@ -169,7 +169,7 @@ function untouchedDiffs(
   const recalculated = new Set(effect.recalculated.map(keyOf));
   const removed = new Set<SheetKey>(effect.coordinates.removed.map((r) => r.sheet));
   const seen = new Set<string>();
-  for (const c of cellsApart(before, after, effect)) {
+  for (const c of cellsApart("was", before, after, effect)) {
     const at = removed.has(c.at.sheet) ? null : mapped(c.at, effect);
     if (at === null) continue;
     const key = keyOf(at);
@@ -178,7 +178,7 @@ function untouchedDiffs(
     const d = keptCell(c, at, before, after, effect, recalculated.has(key));
     if (d !== null) out.push(d);
   }
-  for (const c of cellsApart(after, before, effect)) {
+  for (const c of cellsApart("now", before, after, effect)) {
     const key = keyOf(c.at);
     const blank = c.input.kind === "empty" && c.cached === null && c.xf === 0;
     // One that a formula's answer lies over now, whose value is held to the engine's below.

@@ -5,14 +5,14 @@ import type { CellAt, RangeAt, SheetKey } from "@agentic-office/types";
 import type { DependencyGraph } from "../formula/index.ts";
 import { earlierSheets, eachPart, type CellRows, type FormulaInfo, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { formulasAlike } from "./formulas-alike.ts";
-import { modelGraph } from "./model-graph.ts";
+import { modelGraph, type ModelGraph } from "./model-graph.ts";
 import { inside } from "./ref-cells.ts";
 
 interface Made {
   readonly model: WorkbookModel;
-  readonly graph: DependencyGraph;
+  readonly graph: ModelGraph;
 }
-const GRAPHS = new WeakMap<WorkbookModel, DependencyGraph>();
+const GRAPHS = new WeakMap<WorkbookModel, ModelGraph>();
 /** The graph made last of a workbook that has the sheet. */
 const OF_SHEET = new WeakMap<SheetModel, Made>();
 
@@ -20,7 +20,7 @@ const OF_SHEET = new WeakMap<SheetModel, Made>();
  * What reads what in a workbook. A model never changes, so its graph is kept: a check asks for it once a formula. A state
  * that holds the formulas of an earlier one, where other values stand, has that one's very graph.
  */
-export function graphOf(model: WorkbookModel): DependencyGraph {
+export function graphOf(model: WorkbookModel): ModelGraph {
   const had = GRAPHS.get(model);
   if (had !== undefined) return had;
   const earlier = new Set(model.sheets.flatMap((s) => [s, ...earlierSheets(s)]).flatMap((s) => OF_SHEET.get(s) ?? []));

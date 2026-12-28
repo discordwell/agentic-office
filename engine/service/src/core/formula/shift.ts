@@ -83,10 +83,10 @@ function rule(change: LineChange): AxisRule {
   };
 }
 
-type Placement = "here" | "elsewhere" | { readonly why: "three_d_reference" | "unparsed" };
+export type Placement = "here" | "elsewhere" | { readonly why: "three_d_reference" | "unparsed" };
 
 /** Whether a reference points into the changed sheet. */
-function placement(t: RefToken, site: FormulaSite, change: LineChange): Placement {
+export function placement(t: RefToken, site: FormulaSite, change: LineChange): Placement {
   const p = t.prefix;
   if (t.target.kind === "error" || (p !== null && p.book !== null)) return "elsewhere";
   if (p === null) return site.host === change.sheet ? "here" : "elsewhere";

@@ -3,7 +3,7 @@
 // as well and shows ###: a wider column then leaves the form.
 import { sheetsNow, type Finding } from "../check/index.ts";
 import { columnWidth, shownText, textNeed, widthFor } from "../../core/regions/index.ts";
-import { formatKind, showsHours, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { cellWith, formatKind, showsHours, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { StillFault } from "./still-fault.ts";
 import { blocksOf, codeOf, oldOf } from "./book-columns.ts";
@@ -36,7 +36,7 @@ function oddIn(model: WorkbookModel, days: readonly CellModel[], isNew: (c: Cell
   if (one === undefined || other === undefined || code === undefined || more.length > 0 || others.length < Math.max(OTHERS, odd.length)) return [];
   // A time of its own is told by the longer form.
   if (cells.some((c) => c.input.kind !== "number" || !Number.isInteger(c.input.n))) return [];
-  const [shows, would] = [one, { ...one, xf: other.xf }].map((c) => shownText(c, model).shown);
+  const [shows, would] = [one, cellWith(one, { xf: other.xf })].map((c) => shownText(c, model).shown);
   return shows === undefined || would === undefined || shows === would ? [] : [{ cells, code, shows, would }];
 }
 

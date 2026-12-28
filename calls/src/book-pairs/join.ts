@@ -1,5 +1,5 @@
 // join for workbooks: what somebody made of a file, put onto another version of it.
-import { bookRecorded, savePackage, unreadPart } from "@agentic-office/service/core";
+import { bookRecorded, packAhead, savePackage, unreadPart } from "@agentic-office/service/core";
 import { joinBooks as joined, type JoinClash, type LeftOut, type Spot, type ThingClash } from "@agentic-office/service/core/book-join";
 import { diffBooks, thingsOf } from "@agentic-office/service/core/book-pairs";
 import type { Habits, WorkbookModel } from "@agentic-office/service/core/sml";
@@ -131,6 +131,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
   const { made, model, changes, moved, byNow, fault } = tried;
   if (fault !== null) return { ok: false, refused: [fault] };
   const doc = made.book.doc === n.doc ? n.doc : bookRecorded(made.book.doc, made.book.model);
+  if (doc !== n.doc) await packAhead(doc);
   const file = doc === n.doc ? now : savePackage(doc);
   if (file !== now) {
     const unread = unreadPart(now, file, doc);

@@ -113,7 +113,10 @@ export interface BookReading extends ReadingBase {
   /** Every sheet and list, whatever part was asked for. */
   readonly sheets: readonly BookSheet[];
   readonly lists: readonly BookList[];
-  /** The cells of the lines given that hold something or have a comment, row by row. */
+  /**
+   * The cells of the lines given that hold something or have a comment, row by row; with a `part`, those of its rows, and
+   * not the whole list whose heading line is among them.
+   */
   readonly cells: readonly BookCell[];
   readonly facts: BookFacts;
   /** Where `list` was asked for: its rows that `where` finds, from `from` on, and how many it finds in all. */

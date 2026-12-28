@@ -3,7 +3,7 @@
 // are asked for. A sheet never changes, so the answer is kept for it.
 import type { CellAt, RangeAt } from "@agentic-office/types";
 import { formatA1 } from "@agentic-office/types";
-import type { ColumnProfile, Region, RegionId, SheetModel, WorkbookModel } from "../sml/model.ts";
+import type { ColumnProfile, Region, RegionId, SheetModel, StyleTable, WorkbookModel } from "../sml/model.ts";
 import { once } from "../sml/once.ts";
 import { eachPart } from "../sml/store.ts";
 import { later } from "../later.ts";
@@ -15,6 +15,7 @@ import { isFilled, textOf } from "./grid.ts";
 import { gridOf } from "./grid-rows.ts";
 import { profileOf, type ProfileContext } from "./profile.ts";
 import { regionShapes, scopeOf } from "./scan.ts";
+import { hasWords, isSeen, seenIn } from "./seen.ts";
 import { shownText } from "./shown.ts";
 
 const TITLE_ROWS = 3;
@@ -55,16 +56,24 @@ function headerText(
  * something in it. */
 function rowKinds(
   sheet: SheetModel,
+  styles: StyleTable,
   s: RegionShape,
 ): { sections: Set<number>; entries: Set<number> } {
   const sections = new Set<number>();
   const entries = new Set<number>();
-  const kinds = eachPart(sheet.cells, `rows ${s.left}:${s.right}`, [], (p) => {
+  const kinds = eachPart(sheet.cells, `rows ${s.left}:${s.right}`, [styles], (p) => {
     const own = { sections: [] as number[], entries: [] as number[] };
-    for (const r of p.rowNumbers()) {
-      const cells = p.row(r).filter((c) => c.at.col >= s.left && c.at.col <= s.right && isFilled(c));
-      if (cells.length === 1 && textOf(cells[0]) !== null) own.sections.push(r);
-      else if (cells.length > 0) own.entries.push(r);
+    const { rows, first, cols, codes } = seenIn(p, styles);
+    for (let k = 0; k < rows.length; k++) {
+      let [count, words] = [0, 0];
+      for (let n = first[k] ?? 0; n < (first[k + 1] ?? 0); n++) {
+        const col = cols[n] ?? 0;
+        if (col < s.left || col > s.right || !isSeen(codes[n] ?? 0)) continue;
+        count++;
+        if (hasWords(codes[n] ?? 0)) words++;
+      }
+      if (count === 1 && words === 1) own.sections.push(rows[k] ?? 0);
+      else if (count > 0) own.entries.push(rows[k] ?? 0);
     }
     return own;
   });
@@ -150,7 +159,7 @@ function runsAcross(sheet: SheetModel, s: RegionShape): boolean {
  */
 function regionOf(sheet: SheetModel, model: WorkbookModel, s: RegionShape, scope: () => Scope, sure: (() => Region["confidence"]) | null): Region {
   const range = rangeOf(sheet, s);
-  const kinds = later(() => rowKinds(sheet, s));
+  const kinds = later(() => rowKinds(sheet, model.styles, s));
   const across = later(() => runsAcross(sheet, s));
   const ctx: ProfileContext = {
     sheet,

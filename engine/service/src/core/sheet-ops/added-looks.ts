@@ -53,7 +53,7 @@ function added(sheet: SheetModel, r: Region, bare: readonly Bare[]): Bare[] {
     const here = rows.filter((b) => b.at.col === col);
     const data = here.filter((b) => isData(r, b.at.row)).length;
     if (data < ROWS || data * 2 < r.data.last - r.data.first + 1 || holds(sheet, r, col)) return out;
-    out.push(...here.sort(down));
+    for (const b of here.sort(down)) out.push(b);
   }
 }
 

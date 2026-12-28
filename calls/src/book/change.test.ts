@@ -952,3 +952,61 @@ test.each<[string, BookEdit[], [string, string | null][]]>([
   const r = await changed(file, edits);
   expect(r.changes.map((c) => [c.kind, c.cells])).toEqual(told);
 });
+
+test("a row in the middle of a long list moves every formula, name, rule and filter under it, and nothing else is told", async () => {
+  const [count, after] = [3000, 1500];
+  const rows = Array.from({ length: count }, (_, k): Given[] => {
+    const r = k + 2;
+    return [`Boat ${k % 7}`, k, { f: `B${r}*$H$1`, v: k * 2 }, { f: `SUM(B$2:B${r})`, v: (k * (k + 1)) / 2 }, { f: `Rates!A${r}+Rates!$A$2000`, v: 0 }];
+  });
+  const file = book(
+    [
+      { name: "Log", rows: [["Boat", "Hours", "Fee", "So far", "Rate", null, null, 2], ...rows], after: `<autoFilter ref="A1:E${count + 1}"/><conditionalFormatting sqref="B1400:B1600"><cfRule type="cellIs" priority="1" operator="greaterThan"><formula>$B$1590</formula></cfRule></conditionalFormatting>` },
+      { name: "Rates", rows: [[0], [{ f: `SUMIFS(Log!B2:B${count + 1},Log!A2:A${count + 1},"Boat 3")`, v: 643_929 }], [{ f: "Log!B1400+Log!$B$1700", v: 3096 }], [{ f: "SUM(Log!B:B)", v: 4_498_500 }]] },
+    ],
+    `<definedName name="Late">Log!$B$2900</definedName>`,
+  );
+  const done = await changed(file, [{ rows: [["Boat 3", 10, null, null, null]], after: `Log!${after}:${after}` }]);
+  const now = await read(done.file);
+  if (!now.ok || now.format !== "workbook") throw new Error("unread");
+  const at = new Map(now.cells.map((c) => [`${c.sheet}!${c.cell}`, c]));
+  for (const r of [1400, after, after + 1, after + 2, 1700, count + 2]) {
+    const above = r <= after;
+    expect(at.get(`Log!C${r}`)?.formula).toBe(`=B${r}*$H$1`);
+    if (r === after + 1) continue;
+    expect(at.get(`Log!B${r}`)?.value).toBe(above ? r - 2 : r - 3);
+    expect(at.get(`Log!E${r}`)?.formula).toBe(`=Rates!A${above ? r : r - 1}+Rates!$A$2000`);
+    expect(at.get(`Log!D${r}`)).toMatchObject({ formula: `=SUM(B$2:B${r})`, value: above ? ((r - 2) * (r - 1)) / 2 : ((r - 3) * (r - 2)) / 2 + 10 });
+  }
+  expect(["A2", "A3", "A4"].map((c) => [at.get(`Rates!${c}`)?.formula, at.get(`Rates!${c}`)?.value])).toEqual([
+    [`=SUMIFS(Log!B2:B${count + 2},Log!A2:A${count + 2},"Boat 3")`, 643_939],
+    ["=Log!B1400+Log!$B$1701", 3096],
+    ["=SUM(Log!B:B)", 4_498_510],
+  ]);
+  const said = now.lines.map((l) => l.text).join("\n");
+  expect(said).toContain("Late: Log!$B$2901");
+  expect(said).toContain("conditional B1400:B1601: ");
+  expect(said).toContain("$B$1591");
+  // What follows is told once each: the new row, the totals so far under it, and what reads the list.
+  expect(done.changes.filter((c) => c.kind === "added").map((c) => c.line)).toEqual([`Log!${after + 1}:${after + 1}`]);
+  const compared = await compare(file, done.file);
+  expect(compared.ok && compared.changes.length).toBe(done.changes.length);
+});
+
+test("a column goes though another sheet adds up whole columns, beside it and over it", async () => {
+  const file = book([
+    { name: "Fees", rows: [["Boat", "Hours", "Fee", "Tax"], ["Ada", 2, 10, 1], ["Bea", 3, 20, 2]] },
+    { name: "Sum", rows: [[{ f: "SUM(Fees!D:D)", v: 3 }, { f: "SUM(Fees!B:C)", v: 35 }]] },
+  ]);
+  const r = await changed(file, [{ remove: "Fees!B:B" }]);
+  expect(partsOf(r.file).get("/xl/worksheets/sheet2.xml")).toMatch(/<f>SUM\(Fees!C:C\)<\/f><v>3<\/v>.*<f>SUM\(Fees!B:B\)<\/f><v>30<\/v>/u);
+});
+
+test("a range written from its lower cell up goes with its rows, and is written from the upper one down", async () => {
+  const file = book([
+    { name: "Fees", rows: [["Fee", 10], ["Tax", 2], ["Net", 8]] },
+    { name: "Sum", rows: [[{ f: "SUM(Fees!B3:B2)", v: 10 }]] },
+  ]);
+  const r = await changed(file, [{ into: "Fees", text: "insert 1 row after 1" }]);
+  expect(partsOf(r.file).get("/xl/worksheets/sheet2.xml")).toContain("<f>SUM(Fees!B3:B4)</f><v>10</v>");
+});

@@ -6,10 +6,10 @@
 // face is likely to take. The lines wrapped text takes are counted by the character (textWidth), inferred from
 // Calibri's metrics: a digit each, a narrow one half, a capital 1.2 and M, W, m, w, @ and % 1.6, an East Asian letter
 // two and a half-width one a digit, times the cell's font size over the default font's, and 1.1 when bold.
-import type { XfIndex } from "@agentic-office/types";
+import { MAX_COLS, type XfIndex } from "@agentic-office/types";
 import { letterEm } from "../fit/index.ts";
-import { emsOf, nearFace } from "../fit/near.ts";
-import type { CellModel, SheetModel, WorkbookModel } from "../sml/model.ts";
+import { emsOf, nearFace, type NearFace } from "../fit/near.ts";
+import { HOLDS, HOLDS_BITS, once, type CellModel, type CellRows, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { isFilled, valueOf } from "./grid.ts";
 import { regionsOf } from "./regions.ts";
 import { shownText } from "./shown.ts";
@@ -88,6 +88,13 @@ export function cellNeed(model: WorkbookModel, sheet: SheetModel, c: CellModel):
 
 const PLAIN = { name: "Calibri", size: 11, bold: false, italic: false };
 
+/** A digit of the workbook's default font, by which its columns are measured. */
+const digitOf = (model: WorkbookModel): number =>
+  once(model.styles, "digit", [], () => {
+    const base = model.styles.classOf(0 as XfIndex)?.font ?? PLAIN;
+    return emsOf("0", nearFace(base.name, false, false)) * (base.size > 0 ? base.size : PLAIN.size);
+  });
+
 /** The width a text needs in its cell's face, padding included, in digits of the default font. */
 export function textNeed(
   model: WorkbookModel,
@@ -95,10 +102,8 @@ export function textNeed(
   text: string,
 ): { readonly need: number; readonly least: number } {
   const font = model.styles.classOf(xf)?.font ?? PLAIN;
-  const base = model.styles.classOf(0 as XfIndex)?.font ?? PLAIN;
   const face = nearFace(font.name, font.bold, font.italic);
-  const digit = emsOf("0", nearFace(base.name, false, false)) * (base.size > 0 ? base.size : PLAIN.size);
-  const width = (emsOf(text, face) * font.size) / digit;
+  const width = (emsOf(text, face) * font.size) / digitOf(model);
   return { need: width + PADDING, least: width * face.least + PADDING };
 }
 
@@ -139,12 +144,16 @@ function room(
   c: CellModel,
   step: -1 | 1,
 ): { width: number; next: boolean } | null {
-  const filled = sheet.cells
-    .row(c.at.row)
-    .filter((x) => (x.at.col - c.at.col) * step > 0 && isFilled(x))
-    .map((x) => x.at.col);
-  if (filled.length === 0) return null;
-  const stop = step > 0 ? Math.min(...filled) : Math.max(...filled);
+  // The next cell most often ends it, and no other of the row is made then.
+  const beside = sheet.cells.get(c.at.row, c.at.col + step);
+  if (beside !== undefined && isFilled(beside)) return { width: 0, next: true };
+  const cells = sheet.cells.row(c.at.row);
+  let stop: number | null = null;
+  for (let k = step > 0 ? 0 : cells.length - 1; stop === null && k >= 0 && k < cells.length; k += step) {
+    const x = cells[k];
+    if (x !== undefined && (x.at.col - c.at.col) * step > 0 && isFilled(x)) stop = x.at.col;
+  }
+  if (stop === null) return null;
   let width = 0;
   for (let col = c.at.col + step; col !== stop; col += step) width += columnWidth(sheet, col);
   return { width, next: stop === c.at.col + step };
@@ -211,6 +220,52 @@ export interface NarrowColumn {
   readonly standIn: StandIn | null;
 }
 
+/** What a column's cells of one look have room for: a number that never shows "###", a text of so many ems. */
+interface Room {
+  readonly face: NearFace;
+  readonly isPlainNumber: boolean;
+  /** Ems of its face within which a text shows whole; null where its width hangs on more than its letters. */
+  readonly ems: number | null;
+}
+
+/** The cells of a piece but those that plainly show whole: most of a list are told by their letters alone. */
+function* wideIn(p: CellRows, model: WorkbookModel, sheet: SheetModel): Generator<CellModel> {
+  const { columns: c, strings } = p;
+  if (c === undefined || strings === undefined || p.cell === undefined) {
+    for (const row of p.rowNumbers()) yield* p.row(row);
+    return;
+  }
+  const rooms = once(model.styles, "rooms", [sheet.cols, sheet.defaultWidth], () => new Map<number, Room>());
+  for (let n = 0; n < c.count; n++) {
+    const holds = (c.kinds[n] ?? 0) & HOLDS_BITS;
+    if (holds !== HOLDS.number && holds !== HOLDS.shared && holds !== HOLDS.text) continue;
+    const [xf, col, v] = [c.xfs[n] ?? 0, c.cols[n] ?? 0, c.values[n] ?? 0];
+    const key = xf * (MAX_COLS + 1) + col;
+    let room = rooms.get(key);
+    if (room === undefined) rooms.set(key, (room = roomOf(model, sheet, xf as XfIndex, col)));
+    if (holds === HOLDS.number) {
+      if (room.isPlainNumber) continue;
+    } else if (room.ems !== null) {
+      const text = holds === HOLDS.text ? c.texts[v] : strings.text(v);
+      if (text === undefined || emsOf(text, room.face) <= room.ems) continue;
+    }
+    yield p.cell(n);
+  }
+}
+
+/** Less than a pixel of any column: a text so near the edge is looked at like one past it. */
+const EDGE = 0.01;
+function roomOf(model: WorkbookModel, sheet: SheetModel, xf: XfIndex, col: number): Room {
+  const cls = model.styles.classOf(xf);
+  const kind = cls?.numberFormat.kind ?? "general";
+  const font = cls?.font ?? PLAIN;
+  const face = nearFace(font.name, font.bold, font.italic);
+  const own = columnWidth(sheet, col) - (cls?.align.indent ?? 0) * INDENT_STEP;
+  const code = model.styles.xf(xf)?.code ?? "General";
+  const isTextAsIs = code === "General" || code === "@";
+  return { face, isPlainNumber: kind === "general" || kind === "text", ems: isTextAsIs ? ((own - EDGE) * digitOf(model)) / (font.size * face.least) : null };
+}
+
 const narrow = new WeakMap<WorkbookModel, WeakMap<SheetModel, readonly NarrowColumn[]>>();
 
 /** Each visible column with a cell that shows "###" or text cut off, left to right. A draft's model never changes, so
@@ -224,8 +279,8 @@ export function narrowColumns(model: WorkbookModel, sheet: SheetModel): readonly
     number,
     { cells: number; cut: number; further: number; need: number; standIn: StandIn | null }
   >();
-  for (const row of sheet.cells.rowNumbers())
-    for (const c of sheet.cells.row(row)) {
+  for (const p of sheet.cells.parts)
+    for (const c of wideIn(p, model, sheet)) {
       if (sheet.cols.get(c.at.col)?.hidden === true) continue;
       const hashes = showsHashes(model, sheet, c);
       const cut = hashes ? null : cutOf(model, sheet, c);
