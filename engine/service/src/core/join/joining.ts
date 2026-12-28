@@ -1,7 +1,7 @@
 // The joined file while files go into it: the first file's package, and the parts that hold every file's own, as the
 // body, the notes, the styles and the lists do, each written once when the last file is in.
 import type { PartName } from "@agentic-office/types";
-import { evenAndOddPages, NOTE_PARTS, sectionProps, settingsWithNotes, type Named } from "../wml/index.ts";
+import { evenAndOddPages, namedPart, NOTE_PARTS, sectionProps, settingsWithNotes, type Named } from "../wml/index.ts";
 import { attr, child, children, nameElements, toggleOn } from "../wml/names.ts";
 import { withSetting } from "../wml/settings.ts";
 import { spliceXml, tokenizeXml, TOKEN, type XmlSplice } from "../xml/index.ts";
@@ -18,6 +18,14 @@ import { Rethemed, themeOf, type Theme } from "./theme.ts";
 const ML = "application/vnd.openxmlformats-officedocument.wordprocessingml";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+
+/** A part that holds every file's styles or lists: the first file's, or a new one where that has none. */
+export interface Holding {
+  readonly part: PartName;
+  readonly n: Named;
+  readonly root: Root;
+  readonly isNew: boolean;
+}
 
 /** Whether a note is a line between text and notes, not a note. */
 export const separates = (n: Named, c: number): boolean =>
@@ -52,7 +60,7 @@ function headsOf({ n }: FileRead): GivenHeads {
   const title = child(n, sect, "w:titlePg");
   const shown = sect < 0 ? [] : children(n, sect).filter((c) => /^w:(?:header|footer)Reference$/u.test(n.name[c] ?? ""));
   const src = new Source(n);
-  return { xml: shown.map((c) => src.element(c)).join(""), firstApart: title >= 0 && toggleOn(n, title) };
+  return shown.length === 0 ? NO_HEADS : { xml: shown.map((c) => src.element(c)).join(""), firstApart: title >= 0 && toggleOn(n, title) };
 }
 
 export class Joining {
@@ -75,10 +83,12 @@ export class Joining {
   readonly body: string[] = [];
   last = "";
   readonly root: Root;
-  readonly stylesRoot: Root | null;
-  readonly numberingRoot: Root | null;
+  readonly stylesPart: Holding;
+  readonly numbering: Holding;
   /** The files' page numbers go through, so a count of pages counts them all. */
   readonly through: boolean;
+  /** Each file is of one section, whose pages are the file's. */
+  private readonly single: boolean;
   /** Until the first section has them. */
   #heads: GivenHeads = NO_HEADS;
   /** The headers and footers a section that names none would take from those before it. */
@@ -92,13 +102,14 @@ export class Joining {
 
   constructor(files: readonly FileRead[], first: FileRead, oneLook: boolean) {
     this.through = files.slice(oneLook ? 2 : 1).some((f) => f.on.numbers && !f.on.page);
+    this.single = files.every((f) => f === first || sectionProps(f.n).length <= 1);
     if (oneLook) this.#heads = headsOf(first);
     this.first = first;
     this.oneLook = oneLook;
     this.fill = new Filling(first.doc);
     this.root = new Root(first.n);
-    this.stylesRoot = first.styles === null ? null : new Root(first.styles);
-    this.numberingRoot = first.numbering === null ? null : new Root(first.numbering);
+    this.stylesPart = this.holding("styles", first.styles);
+    this.numbering = this.holding("numbering", first.numbering);
     this.evens = files.some((f) => evenAndOddPages(f.settings));
     this.endnotes = files.slice(0, -1).some((f) => hasEndnotes(f.n));
     this.wordsAtIndent = wordsAtIndent(first.settings);
@@ -150,6 +161,19 @@ export class Joining {
     return new Shared(part, namedXml(text));
   }
 
+  private holding(kind: "styles" | "numbering", own: Named | null): Holding {
+    const part = this.partOf(kind);
+    if (own !== null && part !== null) return { part, n: own, root: new Root(own), isNew: false };
+    const n = namedXml(`<w:${kind} ${W}></w:${kind}>`);
+    return { part: this.fill.name(`/word/${kind}.xml` as PartName), n, root: new Root(n), isNew: true };
+  }
+
+  /** The part as it is once every file is in; a new one is related and has its type. */
+  private held({ part, n, root, isNew }: Holding, kind: "styles" | "numbering", splices: readonly XmlSplice[]): void {
+    if (isNew) this.fill.link(this.first.main, { type: `${REL}/${kind}`, part });
+    this.fill.put({ part, text: spliceXml(n.t.source, [...root.splices(), ...splices]) }, isNew ? `${ML}.${kind}+xml` : null);
+  }
+
   /** A new header or footer that shows nothing; the id the body names it by. */
   blank(which: "header" | "footer", low: boolean): string {
     const part = this.fill.name(`/word/${which}1.xml` as PartName);
@@ -157,7 +181,18 @@ export class Joining {
     return this.fill.link(this.first.main, { type: `${REL}/${which}`, part });
   }
 
+  /** Heads that every file goes on with count the pages of the file they stand over, where each counts its own. */
+  private countOwn(): void {
+    if (!this.oneLook || this.through || !this.single) return;
+    for (const r of this.first.rels) {
+      const xml = r.part === null || !/\/(?:header|footer)$/u.test(r.type) ? null : (namedPart(this.first.doc, r.part)?.t.source ?? null);
+      const text = xml?.replace(/(<w:instrText\b[^>]*>|\bw:instr=")(\s*)NUMPAGES\b/gu, "$1$2SECTIONPAGES") ?? null;
+      if (r.part !== null && text !== null && text !== xml) this.fill.put({ part: r.part, text }, null);
+    }
+  }
+
   finish(): void {
+    this.countOwn();
     const { first, fill } = this;
     const { t } = first.n;
     for (const s of this.shared.values()) if (s.touched) fill.put({ part: s.name, text: s.text() }, null);
@@ -183,22 +218,13 @@ export class Joining {
 
   private finishStyles(): void {
     const added = this.styles.added.join("");
-    const part = this.partOf("styles");
-    const n = this.first.styles;
-    if (added === "") return;
-    if (n === null || part === null || this.stylesRoot === null) this.made("styles", "/word/styles.xml", `<w:styles ${W}>${added}</w:styles>`, `${ML}.styles+xml`);
-    else this.fill.put({ part, text: spliceXml(n.t.source, [...this.stylesRoot.splices(), lastIn(n, added)]) }, null);
+    if (added !== "") this.held(this.stylesPart, "styles", [lastIn(this.stylesPart.n, added)]);
   }
 
   private finishLists(): void {
     const { pictures, abstracts, nums } = this.lists;
-    const part = this.partOf("numbering");
-    const n = this.first.numbering;
+    const { n } = this.numbering;
     if (nums.length === 0) return;
-    if (n === null || part === null || this.numberingRoot === null) {
-      this.made("numbering", "/word/numbering.xml", `<w:numbering ${W}>${[...pictures, ...abstracts, ...nums].join("")}</w:numbering>`, `${ML}.numbering+xml`);
-      return;
-    }
     const kids = children(n, n.t.root);
     const before = (names: readonly string[], xml: readonly string[]): XmlSplice => {
       const next = kids.find((c) => names.includes(n.name[c] ?? ""));
@@ -209,7 +235,7 @@ export class Joining {
       kids.length === 0
         ? [lastIn(n, [...pictures, ...abstracts, ...nums].join(""))]
         : [before(["w:abstractNum", "w:num", "w:numIdMacAtCleanup"], pictures), before(["w:num", "w:numIdMacAtCleanup"], abstracts), before(["w:numIdMacAtCleanup"], nums)];
-    this.fill.put({ part, text: spliceXml(n.t.source, [...this.numberingRoot.splices(), ...splices]) }, null);
+    this.held(this.numbering, "numbering", splices);
   }
 
   private finishSettings(): void {

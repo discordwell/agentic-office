@@ -15,6 +15,7 @@ import {
   readRunProps,
   type RunProps,
 } from "../styles/index.ts";
+import type { Definition } from "../styles/define.ts";
 import { runsToLeft } from "../styles/direction.ts";
 import { child, type WPara } from "../wml/index.ts";
 import { formatFor, runsOf } from "./marked.ts";
@@ -35,6 +36,11 @@ import { deletes, rewrittenIn } from "./rewritten.ts";
 import { ownLevel, lineKind, tabLook, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
 import { heldBreak, type HeldBreak } from "./held-break.ts";
+import type { NewPara } from "./contents-lines.ts";
+import type { NewMark } from "./contents-written.ts";
+import { newCaption } from "./new-caption.ts";
+import { newContents } from "./new-contents.ts";
+import { newPicture, type PlacedPicture } from "./new-picture.ts";
 import { breaksAt } from "./section.ts";
 import { blocksProblem, isTableBlock } from "./table-blocks.ts";
 import { frameAround } from "./framed.ts";
@@ -57,6 +63,21 @@ export interface NewParagraph {
   readonly section?: NonNullable<NewBlock["section"]>;
   /** The markup of a copy of each field `text` names (NewBlock.fields, field-copy.ts). */
   readonly copies?: ReadonlyMap<string, FieldCopy>;
+  /** The picture that is all it holds, whose token `text` is (NewBlock.picture). */
+  readonly picture?: PlacedPicture;
+  /** Its runs as markup, which show `text`. */
+  readonly markup?: string;
+  /** Not a paragraph but a control of this id that holds these, one block (new-contents.ts controlXml). */
+  readonly control?: { readonly id: number; readonly paras: readonly NewPara[] };
+  /** A section break that the place holds goes into a paragraph after it. */
+  readonly alone?: true;
+}
+
+/** The blocks one of the batch's becomes, the bookmarks they lead to, and the styles they take that the file lacks. */
+export interface NewLines {
+  readonly blocks: readonly NewParagraph[];
+  readonly marks: readonly NewMark[];
+  readonly defines: readonly Definition[];
 }
 
 export interface InsertPlan {
@@ -81,6 +102,9 @@ export interface InsertPlan {
   readonly section?: { readonly sect: number; readonly mark: AnchorId | null };
   /** The section break its place's paragraph holds, which its last paragraph takes (held-break.ts). */
   readonly holds?: HeldBreak;
+  /** The bookmarks a new list of contents leads to, and the styles the file lacks. */
+  readonly marks?: readonly NewMark[];
+  readonly defines?: readonly Definition[];
 }
 
 /** A unit or section mark stands for the paragraph that holds it, by that paragraph's anchor where it shows text. */
@@ -275,9 +299,11 @@ function newBlocks(
   t: Target,
   index: number,
   element: number,
-): Found<{ blocks: NewParagraph[]; notes: ReceiptNote[] }> {
+): Found<{ blocks: NewParagraph[]; notes: ReceiptNote[]; marks: NewMark[]; defines: Definition[] }> {
   const blocks: NewParagraph[] = [];
   const notes: ReceiptNote[] = [];
+  const marks: NewMark[] = [];
+  const defines: Definition[] = [];
   const body = t.block.body;
   const spot = {
     part: t.story.story.part,
@@ -294,6 +320,12 @@ function newBlocks(
   for (const [k, b] of op.blocks.entries()) {
     if (b.section !== undefined) {
       blocks.push({ text: "", like: null, likeAnchor: null, style: null, section: b.section });
+      continue;
+    }
+    if (b.picture !== undefined) {
+      const made = newPicture(c, t, b.picture, { where: op.where, index, k, at: element, inCell: spot.inCell });
+      if (!made.ok) return made;
+      blocks.push(made.value);
       continue;
     }
     const text = b.text ?? "";
@@ -321,6 +353,15 @@ function newBlocks(
           },
         ],
       });
+    if (b.contents !== undefined || b.caption !== undefined) {
+      const at = { where: op.where, index, at: element };
+      const made = b.contents === undefined ? newCaption(c, t, b.caption ?? {}, { ...b, text }, at) : newContents(c, t, b.contents, { ...b, text }, at);
+      if (!made.ok) return made;
+      blocks.push(...made.value.blocks);
+      marks.push(...made.value.marks);
+      defines.push(...made.value.defines);
+      continue;
+    }
     const like = likeOf(c, t, b, index, k, op.where, spot);
     if (!like.ok) return like;
     const unlike = b.moved === true ? movedProblem(c, like.value, text, path) : null;
@@ -355,7 +396,7 @@ function newBlocks(
     if (from !== null && !notes.some((n) => n.note === note && n.from === from))
       notes.push({ note, style: like.value.style, from, ...words });
   }
-  return found({ blocks, notes });
+  return found({ blocks, notes, marks, defines });
 }
 
 export function resolveInsert(
@@ -427,5 +468,7 @@ export function resolveInsert(
     afterAnchor: after.value.after,
     into: after.value.into,
     notes: made.value.notes,
+    ...(made.value.marks.length === 0 ? {} : { marks: made.value.marks }),
+    ...(made.value.defines.length === 0 ? {} : { defines: made.value.defines }),
   });
 }

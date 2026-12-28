@@ -73,7 +73,7 @@ export { STYLES_FILE } from "./styles.ts";
 export { keptStyles } from "./styles-kept.ts";
 export { Places, WHOLE } from "./places.ts";
 export type { TableKeep } from "./table-keep.ts";
-export { kindOfLabel, numberedLine, typedForm, withoutTypedLabel } from "./lists.ts";
+export { kindOfLabel, numberedLine, typedForm, unspaced, withoutTypedLabel } from "./lists.ts";
 export { typedPages } from "./copies.ts";
 export { askedOnly, untouched, type Untouched } from "./untouched.ts";
 export { typedOver } from "./typed-over.ts";
@@ -154,6 +154,7 @@ export function diffFolder(
     keptNow,
     movedLooks: moved,
     links: sw.expressible.has("set_link"),
+    ...(sw.went === undefined ? {} : { went: sw.went }),
   };
   const editable = sw.notes === "edit" && sw.expressible.has("insert_note");
   const undone = undoneLines(view, readEvery(view, nestedLinesBack(view, objectLinesBack(view, typed))));

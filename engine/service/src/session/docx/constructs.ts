@@ -13,6 +13,7 @@ import { ledElsewhere, newField } from "@agentic-office/contracts/marks";
 import type { AnchorId, FillPlace, OpId, SetField, StoryScope } from "@agentic-office/types";
 import { bindAnchors, matchedNotes } from "../../core/anchors/index.ts";
 import { byAnchor, shownStories } from "../../core/checks/index.ts";
+import { chartBlocks, chartNamed } from "../../core/constructs/chart.ts";
 import { boxesIn } from "../../core/constructs/check.ts";
 import { wrappersIn } from "../../core/constructs/edges.ts";
 import { bookmarkNames } from "../../core/constructs/bookmarks.ts";
@@ -53,8 +54,12 @@ export function declaredConstructs(
       (op.op === "set_box" && op.words.some((w) => ledElsewhere(w.was, w.text)))
     )
       return [{ kind: "link", on: op.anchor, key: "" }];
-    if (op.op === "set_control" || op.op === "set_check" || op.op === "set_alt")
+    if (op.op === "set_control" || op.op === "set_check" || op.op === "set_alt" || op.op === "set_picture")
       return [{ kind: "control", on: op.anchor, key: "" }];
+    if (op.op === "set_chart") {
+      const part = chartNamed(state, op);
+      return (part === null ? [] : chartBlocks(state, part)).map((on) => ({ kind: "control", on, key: "" }));
+    }
     if (op.op === "fill_place") {
       const tied = tiedAt(state, op);
       if (tied !== undefined) return fieldStates(state, tied);

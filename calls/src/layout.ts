@@ -12,7 +12,7 @@ import type { Part, Pending, WordChange, WordLine } from "./types.ts";
 
 type RevisionsIn = ReturnType<typeof revisionsIn>;
 
-export interface Laid extends WordLine {
+export interface Laid extends Omit<WordLine, "pictures" | "charts" | "style"> {
   readonly line: AnchorId;
   readonly scope: StoryScope;
   readonly path: BlockPath;
@@ -31,6 +31,8 @@ type Bare = Omit<Laid, "para" | "comments" | "fields">;
 export interface Layout {
   readonly doc: OpenDocument;
   readonly lines: readonly Laid[];
+  /** The body's last line, which the last section ends with, and where among its pending changes those of its page start. */
+  readonly end: { readonly line: Laid; readonly from: number } | null;
   /** The line of the block at a place, or of the nearest block round it that has one. */
   lineAt(scope: StoryScope, path: BlockPath): Laid | undefined;
   /** The name of the block at a place. */
@@ -176,6 +178,9 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
   const elements = new Map(
     view.stories.flatMap((x) => x.blocks).map((b) => [placeOf(b.scope, b.path), elementOf(b)] as const),
   );
+  const numbers = new Map(
+    view.stories.flatMap((x) => x.blocks).flatMap((b) => (b.body.k === "text" && b.body.labelNow !== undefined && /[\p{L}\p{N}]/u.test(b.body.labelNow) ? [[placeOf(b.scope, b.path), b.body.labelNow] as const] : [])),
+  );
   const entries = new Map(map.entries.map((e) => [e.anchor, e] as const));
   const places = new Map(view.wdoc.stories.map((x) => [x.scope, { partName: x.part, paragraph: paragraphsOf(x.named) }] as const));
   const lines: Bare[] = [];
@@ -187,6 +192,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
       const { anchor: line, scope, path, kind } = entry;
       const place = places.get(scope);
       const el = elements.get(placeOf(scope, path));
+      const numberNow = numbers.get(placeOf(scope, path));
       if (place === undefined || el === undefined) continue;
       lines.push({
         line,
@@ -194,6 +200,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
         partName: place.partName,
         at: place.paragraph(el),
         text,
+        ...(numberNow === undefined ? {} : { numberNow }),
         pending: pendingUnder(line).map((p) => pendingOf(p, revisions)),
         scope,
         path,
@@ -207,12 +214,24 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
   }
   const paras = parasOf(view, lines);
   const [comments, fields] = [commentsBy(view, lines), fieldsBy(doc, lines)];
-  const all = lines.map((l): Laid => ({ ...l, para: paras.get(l.line) ?? null, comments: comments.get(l.line) ?? [], fields: fields.get(l.line) ?? [] }));
+  const body = lines.filter((l) => l.scope === "body");
+  const last = body.findLast((l) => l.path.length === 1) ?? body.at(-1);
+  // The page of the last section has no line of its own, so what is pending in it is on the line it ends with.
+  const paged = (base.end ?? []).map((p) => pendingOf(p, revisions));
+  const all = lines.map((l): Laid => ({
+    ...l,
+    para: paras.get(l.line) ?? null,
+    comments: comments.get(l.line) ?? [],
+    fields: fields.get(l.line) ?? [],
+    ...(l === last ? { pending: [...l.pending, ...paged] } : {}),
+  }));
+  const end = all[last === undefined ? -1 : lines.indexOf(last)];
   const lineAt = atPlace(all);
   const names = new Map(map.entries.map((e) => [placeOf(e.scope, e.path), e.anchor] as const));
   return {
     doc,
     lines: all,
+    end: end === undefined ? null : { line: end, from: end.pending.length - paged.length },
     lineAt,
     anchorAt: (scope, path) => names.get(placeOf(scope, path)),
     lineOf: (anchor) => {
@@ -223,7 +242,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
 }
 
 /** Where a change says its line stands: the line itself, and what it was in the older file. */
-type Placed = Pick<WordChange, "line" | "para" | "part" | "partName" | "at" | "oldLine" | "oldPara" | "oldAt">;
+type Placed = Pick<WordChange, "line" | "para" | "part" | "partName" | "at" | "oldLine" | "oldPara" | "oldPartName" | "oldAt">;
 export const placed = (l: Laid, old: Laid | undefined): Placed => ({
   part: l.part,
   line: l.line,
@@ -232,8 +251,12 @@ export const placed = (l: Laid, old: Laid | undefined): Placed => ({
   at: l.at,
   oldLine: old?.line ?? null,
   oldPara: old?.para ?? null,
+  oldPartName: old?.partName ?? null,
   oldAt: old?.at ?? null,
 });
+
+/** A line's text without the numbers of the sections that show it, a header's or footer's: they change as sections come and go. */
+export const unsectioned = (text: string): string => text.replace(/^\[sections? \d+(?:, \d+)* · /u, "[");
 
 /** Whether `l` stands in what `of` shows: a table's row, a row's nested table. */
 export const within = (l: Laid, of: Laid): boolean =>

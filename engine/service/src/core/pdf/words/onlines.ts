@@ -28,6 +28,8 @@ export interface LineEdit {
   readonly b: number;
   readonly opens: boolean;
   readonly shuts: boolean;
+  /** Put in before the letter `a` as a part of its word, and not after the one before it. */
+  readonly leads?: true;
   readonly text: string;
 }
 
@@ -70,13 +72,13 @@ function apart(text: string, e: Edit, lines: readonly PrintedLine[]): Edit[] {
 }
 
 /** The line an edit that replaces no letter puts its words on, and the letter they stand before. */
-function putIn(e: Edit, lines: readonly PrintedLine[]): { line: PrintedLine; at: number } | null {
+function putIn(e: Edit, lines: readonly PrintedLine[]): { line: PrintedLine; at: number; leads: boolean } | null {
   const after = e.text.startsWith(" ");
   for (const line of lines) {
     const next = line.letters.findIndex((x) => x.from === e.to);
     const last = line.letters.findIndex((x) => x.to === e.from);
-    if (last >= 0 && (after || next === last + 1 || next < 0)) return { line, at: last + 1 };
-    if (next >= 0 && !after) return { line, at: next };
+    if (last >= 0 && (after || next === last + 1 || next < 0)) return { line, at: last + 1, leads: false };
+    if (next >= 0 && !after) return { line, at: next, leads: !e.text.endsWith(" ") };
   }
   return null;
 }
@@ -97,7 +99,7 @@ export function editsByLine(
     if (more !== undefined) return apart(text, e, on).every(one);
     if (line === undefined) {
       const p = putIn(e, lines);
-      if (p !== null) put(p.line, { a: p.at, b: p.at, opens: e.text.startsWith(" "), shuts: e.text.endsWith(" "), text: e.text.trim() });
+      if (p !== null) put(p.line, { a: p.at, b: p.at, opens: e.text.startsWith(" "), shuts: e.text.endsWith(" "), ...(p.leads ? { leads: true } : {}), text: e.text.trim() });
       return p !== null;
     }
     let a = line.letters.findIndex((x) => x.from >= e.from);

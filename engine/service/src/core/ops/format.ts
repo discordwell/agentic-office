@@ -280,9 +280,12 @@ export function resolveFormat(
   const located = locateTarget(c, op.anchor);
   if (!located.ok) return located;
   const t = located.value;
-  const para = textParagraph(c, t);
+  // A style changed by its name takes nothing of the block it is asked beside.
+  const beside = op.op === "set_paragraph" && op.toStyle === true && op.ofStyle !== undefined;
+  const { source } = t.block;
+  const para = beside && source.k === "p" ? { ok: true as const, value: source.para } : textParagraph(c, t);
   if (!para.ok) return para;
-  const shape = unsafeShape(c.state, t.anchor);
+  const shape = beside ? null : unsafeShape(c.state, t.anchor);
   if (shape !== null) return refuse(shape);
   const n = namedOf(c, t);
   if (n === null)

@@ -1,8 +1,11 @@
 // make: a new file out of what others hold, its maker found by what is asked.
 import type { Refused } from "../types.ts";
+import { pdfBundle } from "./bundle.ts";
 import { cleanCopy } from "./copy.ts";
 import { wordFilled } from "./filled.ts";
 import { wordJoined } from "./joined.ts";
+import { bookNew } from "./new-book.ts";
+import { deckNew } from "./new-deck.ts";
 import { wordNew } from "./new-word.ts";
 import type { BookNew, CleanCopy, DeckNew, FromOld, Made, MadeBase, MadeCopy, MadeFilled, MadeFromOld, MadeJoined, MadePdf, MakeAsk, PdfBundle, WordFilled, WordOfParts, WordNew } from "./types.ts";
 
@@ -21,7 +24,10 @@ export function make(ask: WordNew | BookNew | DeckNew): Promise<MadeBase | Refus
 export async function make(ask: MakeAsk): Promise<Made | Refused> {
   if ("fill" in ask) return wordFilled(ask);
   if ("parts" in ask) return wordJoined(ask);
+  if ("papers" in ask) return pdfBundle(ask);
   if (ask.as === "copy") return cleanCopy(ask);
   if (ask.as === "word" && !("from" in ask)) return wordNew(ask);
-  return notServed(`this kind of file (${ask.as})`);
+  if (ask.as === "workbook" && "sheets" in ask) return bookNew(ask);
+  if (ask.as === "deck" && !("from" in ask)) return deckNew(ask);
+  return notServed("a file of today's kind from an older one");
 }

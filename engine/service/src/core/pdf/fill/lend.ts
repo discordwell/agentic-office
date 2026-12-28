@@ -5,6 +5,7 @@ import { PartFont } from "../face/part.ts";
 import { nameOf, newRef, pdfDict, pdfName, PDF_NULL, type ObjectChange, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import type { FaceAsk, MachineFonts, Style } from "../print/shelf.ts";
 import type { Drawing } from "./appearance.ts";
+import { drawnLetters } from "./letters.ts";
 import { drawFont, fontFrom, resourceFont, type DrawFont } from "./fonts.ts";
 import { at } from "../read/values.ts";
 
@@ -69,6 +70,18 @@ export function canDraw(doc: ObjectDoc, name: string, texts: readonly string[], 
   if (texts.some((t) => SHAPED.test(t))) return false;
   return askOf(base, styleNamed(base), texts).some((ask) => machine.face(ask) !== null);
 }
+
+/** The letters of a text that no typeface draws, neither one that every viewer has nor one at hand: none where one typeface has them all. */
+export function lacking(doc: ObjectDoc, text: string, machine: MachineFonts): string[] {
+  const plain = standardFont(doc, PLAIN);
+  const said = drawnLetters(text).replace(/[\r\n]/gu, "");
+  if (!missing(plain, [said])) return [];
+  const has = (t: string): boolean => askOf("", PLAIN, [t]).some((ask) => machine.face(ask) !== null);
+  const others = [...new Set(said)].filter((c) => missing(plain, [c]));
+  const none = others.filter((c) => SHAPED.test(c) || !has(c));
+  return none.length > 0 || has(said) ? none : others;
+}
+const PLAIN: Style = { bold: false, italic: false, serif: false, fixed: false };
 
 /** The typefaces lent to one update. `changes` takes the objects of those put into the file. */
 export class Lent {

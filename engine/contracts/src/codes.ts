@@ -33,6 +33,7 @@ const DOCUMENT_REFUSAL_CODES = [
   "comment_not_found",
   "style_not_found",
   "slot_not_found",
+  "contents_refused",
 ] as const;
 /** The workbook's 29: only the workbook tools return them. */
 export const SHEET_REFUSAL_CODES = [
@@ -202,6 +203,7 @@ export const NEXT_STEP: {
   comment_not_found: "choose_candidate",
   style_not_found: "choose_candidate",
   slot_not_found: "choose_candidate",
+  contents_refused: "fix_input_and_resend",
   protected_part: "ask_user",
   read_only_scope: "ask_user",
   opaque_target: "ask_user",

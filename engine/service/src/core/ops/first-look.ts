@@ -152,7 +152,7 @@ function blocksOf(bs: readonly WBlock[]): WPara[] {
 }
 
 /** The document's paragraphs, every story's. */
-const parasOf = (wdoc: WDoc): WPara[] => wdoc.stories.flatMap((s) => blocksOf(s.blocks));
+export const parasOf = (wdoc: WDoc): WPara[] => wdoc.stories.flatMap((s) => blocksOf(s.blocks));
 
 /**
  * The look heading style `id` takes as the batch first gives it to `lines`: for each of colour, weight and slant, the

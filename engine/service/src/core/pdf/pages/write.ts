@@ -32,7 +32,7 @@ import { entriesNow, scriptNow, scriptsOn } from "./names.ts";
 import { fieldTree, hasXfa, inTree, keptFields, type FormsSoFar, type KeptFields } from "./fields.ts";
 import { noLooks } from "./form-look.ts";
 import { noNames } from "./result-names.ts";
-import { bookmarksOf, writeBookmarks, type Bookmarks } from "./outline.ts";
+import { bookmarksOf, titledItem, writeBookmarks, type Bookmarks } from "./outline.ts";
 import { annotsOf, keptAnnots, linkInstead, pageDict, treeNodes, type PageCount } from "./page.ts";
 import { partOf, placePages, slotsOf, type Key, type PagesInput, type PagesRefusal, type Part, type Slot } from "./slots.ts";
 
@@ -219,7 +219,11 @@ function writeTree(run: Run, tree: ObjRef): ObjRef | null {
   each(run, told(run), (part, b) => {
     b.marks = bookmarksOf(part.src.doc, part.pages, b.copy);
   });
-  const items = each(run, run.first, (_, b) => b.marks?.items ?? []).flat();
+  const items = each(run, run.first, (part, b) => {
+    const own = b.marks?.items ?? [];
+    const first = run.slots.find((s) => s.key === part.key);
+    return part.src.bookmark === undefined || first === undefined ? own : [titledItem(part.src.bookmark, first.to, own)];
+  }).flat();
   return writeBookmarks(items, run.numbers, run.out);
 }
 
@@ -339,7 +343,7 @@ export function writePages(input: PagesInput): PagesWritten {
   const outline = writeTree(run, tree);
   const form = writeForm(run);
   const catalog = writeCatalog(run, { pages: tree, outline, form });
-  const about = run.own === null ? (each(run, run.first.slice(0, 1), (p) => aboutOf(p.src.doc))[0] ?? null) : null;
+  const about = run.own === null ? (input.about ?? each(run, run.first.slice(0, 1), (p) => aboutOf(p.src.doc))[0] ?? null) : null;
   const bytes = bytesOf(run, catalog, about);
   const files = each(run, told(run), (part, b) => (part.src.blank === true ? [] : [factsOf(run, part, b)])).flat();
   const anyTags = [...run.parts.values()].some((p) => hasTags(p.src.doc));

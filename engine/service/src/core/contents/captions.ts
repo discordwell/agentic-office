@@ -5,9 +5,10 @@ import { allPieces, attr, fieldName, type Named, type Piece, type WPara } from "
 import { textContent, TOKEN } from "../xml/index.ts";
 import { deleted } from "./struck.ts";
 
-/** The series a field's code counts, in small letters; "" for a code of another field. */
-export const seriesOf = (code: string): string =>
-  /^\s*SEQ\s+"?([^\s"\\]+)/iu.exec(code)?.[1]?.toLowerCase() ?? "";
+/** The series a field's code counts, as it names it; "" for a code of another field. */
+export const seriesNamed = (code: string): string => /^\s*SEQ\s+"?([^\s"\\]+)/iu.exec(code)?.[1] ?? "";
+/** The same in small letters: Word tells two apart by more than their case. */
+export const seriesOf = (code: string): string => seriesNamed(code).toLowerCase();
 
 type Field = Extract<Piece, { k: "field" }>;
 

@@ -13,10 +13,9 @@ import {
 } from "@agentic-office/types";
 import { PartPlan } from "../deck-write/parts.ts";
 import { pagesAcross } from "../printing/index.ts";
-import { kindOfPlaces, type NewCategories, type NewSeries } from "../charts/index.ts";
+import { kindOfPlaces, themeGround, type NewCategories, type NewSeries } from "../charts/index.ts";
 import { mainDocumentPart, partXml, relationshipsOf } from "../opc/index.ts";
 import { deleteChart, describeChart, moveChart } from "../sheet-write/chart-frames.ts";
-import { bookGround } from "../sheet-write/chart-ground.ts";
 import {
   addChart,
   chartXml,
@@ -274,7 +273,7 @@ export function applyCharts(draft: SheetDraft, ops: readonly Numbered[]): Charts
   const model = draft.model;
   const themed =
     relOfType(relationshipsOf(draft.doc, mainDocumentPart(draft.doc)), "theme") !== undefined;
-  const room: ChartRoom = { used: [], drawings: new Map(), themed, ground: bookGround(draft.doc) };
+  const room: ChartRoom = { used: [], drawings: new Map(), themed, ground: themeGround(draft.doc) };
   const facts: SheetChartFact[] = [];
   const declared: Declared[] = [];
   /** The cells of each chart whose labels are looked at for room, by its place among the facts. */

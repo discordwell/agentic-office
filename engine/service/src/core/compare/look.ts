@@ -325,6 +325,8 @@ export function styleLooks(doc: OpenDocument, wdoc: WDoc): Map<string, Look> {
   const all = new Map(runLook(wdoc, null, -1, effectiveProps(sheet, null, null, {}), null, "a"));
   valuesOf(sheet.paraDefaults, all);
   out.set(DEFAULTS, all);
+  // The Normal that a file leaves out looks as its defaults do.
+  if (sheet.defaultParagraph === null) out.set("Normal", new Map(all));
   const n = namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), "styles"));
   const defined = new Map((n === null ? [] : children(n, n.t.root)).flatMap((c) => (n?.name[c] === "w:style" ? [[attr(n, c, "w", "styleId") ?? "", c] as const] : [])));
   for (const s of sheet.byId.values()) {

@@ -85,12 +85,17 @@ export function pageOf(was: SectionSetup, s: PageSetup): Page {
   return { width, height, margins, columns: s.columns ?? was.columns, numbersFrom };
 }
 
-/** Why a page leaves no room for text, or null: Word wants a text area of an inch each way, here half an inch. */
-export function roomProblem(p: Page): string | null {
+/**
+ * Why a page leaves no room for text, or null: Word wants a text area of an inch each way, here half an inch, and half an
+ * inch of each column. `columns`: how many the section has so far, which may stay.
+ */
+export function roomProblem(p: Page, columns: number): string | null {
   if (p.width - p.margins.left - p.margins.right < 720)
     return "its left and right margins leave less than half an inch of text across the page";
   if (p.height - p.margins.top - p.margins.bottom < 720)
     return "its top and bottom margins leave less than half an inch of text down the page";
+  if (p.columns !== columns && (across(p) - (p.columns - 1) * 720) / p.columns < 720)
+    return `${p.columns} columns have less than half an inch of text each, with half an inch between them`;
   return null;
 }
 
@@ -223,9 +228,11 @@ export function setupChildren(
   const m = page.margins;
   const keep = (local: string, fallback: number): string =>
     a(local, of("w:pgMar", local) ?? fallback);
+  // A top or bottom margin below zero is one the text keeps to however high the header is: it stays so.
+  const side = (local: keyof Margins): string => (m[local] === was.margins[local] ? keep(local, m[local]) : a(local, m[local]));
   items.set(
     "w:pgMar",
-    `<${w.el("pgMar")}${a("top", m.top)}${a("right", m.right)}${a("bottom", m.bottom)}${a("left", m.left)}${keep("header", 720)}${keep("footer", 720)}${keep("gutter", 0)}/>`,
+    `<${w.el("pgMar")}${side("top")}${side("right")}${side("bottom")}${side("left")}${keep("header", 720)}${keep("footer", 720)}${keep("gutter", 0)}/>`,
   );
   const cols = children(n, sect).find((c) => n.name[c] === "w:cols");
   if (page.columns !== was.columns) {

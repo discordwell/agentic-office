@@ -67,7 +67,7 @@ function firstPass(
 ): readonly string[] {
   const n = named(pass.doc, part);
   const d = decidePart(n, targets);
-  emptiedBy.set(part, emptied(n, d.removed));
+  emptiedBy.set(part, emptied(n, d.removed, targets.map((t) => t.found.el)));
   const s = new Survivors(n);
   s.remove(n, d.removed);
   pass.survivors.set(part, s);
@@ -99,11 +99,8 @@ function mergePass(pass: Pass, part: PartName, s: Survivors, olds: readonly numb
   if (olds.length === 0) return;
   const n = named(pass.doc, part);
   const token = new Map([...ordinals(n, "w:p")].map(([t, o]) => [o, t] as const));
-  const joins = olds.flatMap((old) => {
-    const p = token.get(s.now("w:p", old));
-    const m = p === undefined ? null : mergeParagraph(n, p);
-    return m === null ? [] : [m];
-  });
+  const going = new Set(olds.flatMap((old) => token.get(s.now("w:p", old)) ?? []));
+  const joins = [...going].flatMap((p) => mergeParagraph(n, p, going) ?? []);
   if (apart(joins)) {
     s.remove(
       n,
@@ -122,7 +119,7 @@ function mergePass(pass: Pass, part: PartName, s: Survivors, olds: readonly numb
   for (const old of olds) {
     const m2 = named(pass.doc, part);
     const at = [...ordinals(m2, "w:p").entries()].find(([, o]) => o === s.now("w:p", old))?.[0];
-    const m = at === undefined ? null : mergeParagraph(m2, at);
+    const m = at === undefined ? null : mergeParagraph(m2, at, new Set());
     if (m === null) continue;
     s.remove(m2, m.removed);
     pass.doc = write(pass.doc, part, spliceXml(m2.t.source, m.splices));

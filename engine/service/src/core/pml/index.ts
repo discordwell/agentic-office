@@ -9,6 +9,7 @@ export {
   bodyRun,
   declaredPara,
   declaredRun,
+  drawnRun,
   effectiveBody,
   effectiveBox,
   effectivePara,
@@ -44,6 +45,6 @@ export { oncePerPicture } from "./image-once.ts";
 export { pixelSize } from "./image-size.ts";
 export { placeholderNames, type Placed } from "./names.ts";
 export { PRESET_COLORS } from "./preset-colors.ts";
-export { readDeck, type DeckRead } from "./read.ts";
+export { piecesOfSheet, readDeck, type DeckRead } from "./read.ts";
 export { withBuiltInStyles } from "./table-style-built-in.ts";
 export { comeByClicks } from "./timing.ts";
