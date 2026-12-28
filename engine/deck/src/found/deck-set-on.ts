@@ -4,11 +4,11 @@
 import { joinedOn, stoodOf, type Point } from "@agentic-office/service/core/connect";
 import type { Box } from "@agentic-office/types";
 import { bodyWords } from "@agentic-office/service/ao/check";
-import { pairOf } from "@agentic-office/deck/overlaps";
-import type { DrawnDeck, Placed } from "@agentic-office/deck/drawn";
+import { pairOf } from "../overlaps.ts";
+import type { DrawnDeck, Placed } from "../drawn.ts";
 import type { StillFault } from "@agentic-office/service/ao/found";
-import { middle, pointsOf, within } from "@agentic-office/deck/found/deck-words-crossed";
-import type { Slide } from "@agentic-office/deck/found/drawn-slide";
+import { middle, pointsOf, within } from "./deck-words-crossed.ts";
+import type { Slide } from "./drawn-slide.ts";
 
 const ROUND = new Set(["ellipse", "pie", "blockArc", "arc", "donut", "chord", "flowChartOr", "flowChartConnector", "flowChartSummingJunction"]);
 /** How many round shapes about one middle are a wheel, and how far apart their middles are at the most, 0.05 in. */
@@ -37,11 +37,22 @@ const isSign = (p: Placed): boolean => /^[^\p{L}\p{N}\s]{1,2}$/u.test(wordsOf(p)
 /** A filled shape with words that is turned a little, or a star: nobody sets one so by mistake. */
 const isStamp = (p: Placed): boolean => p[0].kind === "shape" && p[2]?.opaque === true && wordsOf(p) !== "" && (p[2].turned || /^(?:star|irregularSeal)/u.test(p[0].geometry ?? ""));
 
-/** Whether a filled shape with words stands on the top or the foot of a larger one, half over it to a hair, as a badge does. */
+/** How far off an edge or a corner the middle of a small badge may be, as a share of its side: a card set over another by mistake is no badge of it. */
+const OFF = 0.3;
+/** A small badge is no wider and no higher than this share of its card. */
+const SMALL = 0.4;
+/**
+ * Whether a filled shape with words stands on the top or the foot of a larger one, half over it to a hair, or a small one
+ * about on any edge or corner of it, as a badge does.
+ */
 function isBadge([p, , e]: Placed, [on, , under]: Placed): boolean {
   if (p.kind !== "shape" || on.kind !== "shape" || e?.opaque !== true || under === undefined || bodyWords(p.text) === "") return false;
   const [a, b] = [e.box, under.box];
-  return [b.y, b.y + b.h].some((edge) => Math.abs(a.y + a.h / 2 - edge) <= HAIR) && a.x >= b.x && a.x + a.w <= b.x + b.w && 2 * a.h <= b.h;
+  const [x, y] = centre(a);
+  if ([b.y, b.y + b.h].some((edge) => Math.abs(y - edge) <= HAIR) && a.x >= b.x && a.x + a.w <= b.x + b.w && 2 * a.h <= b.h) return true;
+  const [ox, oy] = [OFF * a.w, OFF * a.h];
+  const isOnEdge = [b.x, b.x + b.w].some((edge) => Math.abs(x - edge) <= ox) || [b.y, b.y + b.h].some((edge) => Math.abs(y - edge) <= oy);
+  return a.w <= SMALL * b.w && a.h <= SMALL * b.h && isOnEdge && x >= b.x - ox && x <= b.x + b.w + ox && y >= b.y - oy && y <= b.y + b.h + oy;
 }
 
 const isIn = (a: Box, b: Box): boolean => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
@@ -71,8 +82,9 @@ function isWatermark({ deck: { slides } }: DrawnDeck, [p, path, e]: Placed): boo
   return e?.turned === true && !e.opaque && path.join() === "0" && words !== "" && slides.length > 1 && slides.every(({ pieces: [first] }) => first?.rotation === p.rotation && bodyWords(first.text) === words);
 }
 
-function onPurpose(s: Slide, f: StillFault, two: readonly Placed[]): boolean {
-  const isClear = f.seen.startsWith("it runs over ");
+/** Whether two pieces that stand on one another, the one behind first, do so on purpose. `isClear`: the front one hides none of the other's words. */
+export function onPurpose(d: DrawnDeck, s: Slide, isClear: boolean, two: readonly Placed[]): boolean {
+  if (two.some((p) => isWatermark(d, p))) return true;
   if (two.some(isSign)) return isClear;
   const [back, front] = two;
   if (back !== undefined && front !== undefined && (isBar(front, back) || (isClear && (isStamp(front) || isBadge(front, back) || isInset(front, back))))) return true;
@@ -105,5 +117,5 @@ export function isSetOn(d: DrawnDeck, s: Slide, f: StillFault): boolean {
   const of = (pairOf(f.key)?.of ?? "").split(" ").map((a) => placed(s, a));
   // The one behind first.
   const two = s.fit.all.filter((p) => of.includes(p));
-  return two.length === 2 && (two.some((p) => isWatermark(d, p)) || onPurpose(s, f, two));
+  return two.length === 2 && onPurpose(d, s, f.seen.startsWith("it runs over "), two);
 }

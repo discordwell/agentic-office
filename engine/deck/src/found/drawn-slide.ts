@@ -9,11 +9,15 @@ export interface Piece {
   readonly extent: PieceExtent;
 }
 
-/** The pieces a group is drawn as, and any other piece itself. */
-export const leaves = (sf: SlideFit, path: readonly number[]): Piece[] =>
-  sf.all.flatMap(([model, at, extent]) =>
-    extent !== undefined && model.kind !== "group" && path.every((x, k) => at[k] === x) ? [{ model, extent }] : [],
-  );
+const ALL = new WeakMap<SlideFit, readonly Piece[]>();
+/** The pieces a group is drawn as, and any other piece itself; all of the slide's for an empty path, once a slide. */
+export function leaves(sf: SlideFit, path: readonly number[]): readonly Piece[] {
+  const had = path.length === 0 ? ALL.get(sf) : undefined;
+  if (had !== undefined) return had;
+  const own = sf.all.flatMap(([model, at, extent]) => (extent !== undefined && model.kind !== "group" && path.every((x, k) => at[k] === x) ? [{ model, extent }] : []));
+  if (path.length === 0) ALL.set(sf, own);
+  return own;
+}
 
 export interface Slide {
   readonly fit: SlideFit;
@@ -22,7 +26,7 @@ export interface Slide {
   readonly clicks: boolean;
 }
 
-function slideOf(d: DrawnDeck, fit: SlideFit): Slide {
+export function slideOf(d: Pick<DrawnDeck, "doc" | "anchorOf">, fit: SlideFit): Slide {
   const at = new Map(fit.all.flatMap(([p, path]) => (d.anchorOf(p) === null ? [] : [[d.anchorOf(p) ?? "", path] as const])));
   return { fit, at, clicks: comeByClicks(d.doc, fit.slide) };
 }

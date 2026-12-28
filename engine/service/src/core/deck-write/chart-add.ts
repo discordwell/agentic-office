@@ -48,6 +48,7 @@ import { relType } from "./parts.ts";
 import { wrongUnit } from "./target.ts";
 import { nameOf, unitAt, type Unit } from "./units.ts";
 import type { DeckWork } from "./work.ts";
+import { slideLang } from "./shapes/add.ts";
 
 type AddOp = Extract<DeckChartOp, { op: "add_chart" }>;
 type SlideUnit = Extract<Unit, { kind: "slide" }>;
@@ -387,7 +388,8 @@ export function planAddChart(
     ground: groundOf(w, slide.slide),
     faces: facesOn(w.state.deck, slide.slide),
   };
-  const made = chartXml(op, look, place.box, bookRid, like, on);
+  // A chart is written for any file as in en-US.
+  const made = chartXml(op, look, place.box, bookRid, like, on).replaceAll(/ lang="en-US"/gu, () => ` lang="${escapeAttribute(slideLang(w, slide.slide.part), '"')}"`);
   w.plan.add(chartPart, made, CHART_TYPE);
   w.plan.copy(bookPart, book, BOOK_TYPE);
   const anchor = w.mint(id);

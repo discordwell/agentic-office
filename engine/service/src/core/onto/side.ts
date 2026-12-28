@@ -150,8 +150,9 @@ export class Side {
   marksIn(el: number): string[] {
     const out: string[] = [];
     for (let i = el; i <= (this.n.t.pair[el] ?? el); i++) {
-      const [name = "", id] = [this.n.name[i], attr(this.n, i, "w", "id") ?? ""];
-      const is = /^w:bookmark(?:Start|End)$/u.test(name) ? this.#bookmarkOf(id) : /^w:comment(?:RangeStart|RangeEnd|Reference)$/u.test(name) ? this.#anywhere(id) : null;
+      const name = this.n.name[i] ?? "";
+      const id = (): string => attr(this.n, i, "w", "id") ?? "";
+      const is = /^w:bookmark(?:Start|End)$/u.test(name) ? this.#bookmarkOf(id()) : /^w:comment(?:RangeStart|RangeEnd|Reference)$/u.test(name) ? this.#anywhere(id()) : null;
       if (is != null) out.push(`${name} ${is}`);
     }
     return out;

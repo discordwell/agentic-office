@@ -10,35 +10,35 @@ const CHART = "/ppt/charts/chart1.xml";
 const rich = (words: string): string => `<c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${words}</a:t></a:r></a:p></c:rich></c:tx>`;
 const label = (words: string): string => `<c:dLbls><c:dLbl><c:idx val="0"/>${rich(words)}<c:showVal val="1"/></c:dLbl><c:showVal val="0"/></c:dLbls>`;
 
-/** A deck of one chart whose every text has the name "Marlow" in it. */
+/** A deck of one chart whose every text has the name "Weston" in it. */
 function boats(edit: (xml: string) => string = (xml) => xml): Uint8Array {
-  const chart = { title: "Boats of Marlow", categories: ["Marlow quay", "Marlow", "Upper lock"], series: [{ name: "Marlow", values: [3, 4, 5] }, { name: "Marlow and others", values: [7, 9, 8] }] };
+  const chart = { title: "Boats of Weston", categories: ["Weston quay", "Weston", "Upper lock"], series: [{ name: "Weston", values: [3, 4, 5] }, { name: "Weston and others", values: [7, 9, 8] }] };
   const file = deckOf([{ layout: "Title Only", pieces: [title("Boats"), { kind: "chart", name: "Boats", box: box(1, 2, 8, 4), chart: 0 }] }], { charts: [chart] });
   const said = withPart(file, CHART, (xml) =>
     edit(
       xml
-        .replace(/(<c:axPos val="b"\/>)/u, `$1<c:title>${rich("Quays of Marlow")}</c:title>`)
-        .replace(/(<c:axPos val="l"\/>)/u, `$1<c:title>${rich("Marlow")}</c:title>`)
-        .replace(/(<c:invertIfNegative val="0"\/>)/u, `$1${label("Marlow, shut")}`),
+        .replace(/(<c:axPos val="b"\/>)/u, `$1<c:title>${rich("Quays of Weston")}</c:title>`)
+        .replace(/(<c:axPos val="l"\/>)/u, `$1<c:title>${rich("Weston")}</c:title>`)
+        .replace(/(<c:invertIfNegative val="0"\/>)/u, `$1${label("Weston, shut")}`),
     ),
   );
-  return withPart(said, "/ppt/slides/slide1.xml", (xml) => xml.replace(/(<p:graphicFrame>.*?<p:cNvPr id="\d+" name="Boats")[^>]*\/>/u, '$1 descr="Boats of Marlow"/>'));
+  return withPart(said, "/ppt/slides/slide1.xml", (xml) => xml.replace(/(<p:graphicFrame>.*?<p:cNvPr id="\d+" name="Boats")[^>]*\/>/u, '$1 descr="Boats of Weston"/>'));
 }
 const chartLines = async (file: Uint8Array) => (await reading(file)).lines.filter((l) => l.kind === "chart" || l.kind === "alt");
 
 test("every text of a chart takes its own new words in one call, whichever others hold the old ones", async () => {
   const file = boats();
   const lines = await chartLines(file);
-  const said = lines.filter((l) => l.text.includes("Marlow"));
-  expect(said.map((l) => l.line.replace(/^\w+:/u, ""))).toEqual(["title", "category axis title", "value axis title", "categories", 'series "Marlow"', 'label "Marlow" 1', 'series "Marlow and others"', "alt"]);
+  const said = lines.filter((l) => l.text.includes("Weston"));
+  expect(said.map((l) => l.line.replace(/^\w+:/u, ""))).toEqual(["title", "category axis title", "value axis title", "categories", 'series "Weston"', 'label "Weston" 1', 'series "Weston and others"', "alt"]);
   // A label stands under the name its series has, and is called by it.
-  const other = (t: string): string => (t.startsWith("label ") ? t.replace(": Marlow", ": Lowe") : t.replaceAll("Marlow", "Lowe"));
+  const other = (t: string): string => (t.startsWith("label ") ? t.replace(": Weston", ": Lowe") : t.replaceAll("Weston", "Lowe"));
   const edits = said.map((l): DeckEdit => ({ line: l.line, text: other(l.text) }));
   for (const some of [edits, edits.toReversed(), edits.slice(0, 5), edits.slice(4), ...edits.map((e) => [e])]) {
     const done = await changed(file, some);
     const [was, now] = [lines, await chartLines(done.file)].map((all) => all.map((l) => l.text.trim())) as [string[], string[]];
     const asked = was.map((t, k) => (some.some((e) => "line" in e && e.line === lines[k]?.line) ? other(t) : t));
-    const called = now.some((t) => t.startsWith('series "Lowe":')) ? asked.map((t) => t.replace('label "Marlow"', 'label "Lowe"')) : asked;
+    const called = now.some((t) => t.startsWith('series "Lowe":')) ? asked.map((t) => t.replace('label "Weston"', 'label "Lowe"')) : asked;
     expect(now).toEqual(called);
     // Names and figures that change together are one change, of an edit of one of its lines.
     const lineOf = (k: number | undefined): string => said.find((l) => l.line === (some[k ?? -1] as { line: string } | undefined)?.line)?.text ?? "no edit";
@@ -47,8 +47,8 @@ test("every text of a chart takes its own new words in one call, whichever other
 });
 
 test("the alternative text that ao gives a chart follows its title and kind, and one that a person worded stays", async () => {
-  const own = (alt: string): Uint8Array => withPart(boats(), "/ppt/slides/slide1.xml", (xml) => xml.replace('descr="Boats of Marlow"', `descr="${alt}"`));
-  const file = own("Column chart of Boats of Marlow");
+  const own = (alt: string): Uint8Array => withPart(boats(), "/ppt/slides/slide1.xml", (xml) => xml.replace('descr="Boats of Weston"', `descr="${alt}"`));
+  const file = own("Column chart of Boats of Weston");
   const lines = await chartLines(file);
   const at = (begins: string): string => lines.find((l) => l.text.trim().startsWith(begins))?.line ?? "";
   const alts = async (from: Uint8Array, edits: readonly DeckEdit[]): Promise<unknown[]> => {
@@ -59,15 +59,15 @@ test("the alternative text that ao gives a chart follows its title and kind, and
   expect(await alts(file, [title])).toEqual(["alt: Column chart of Boats of Lowe", [true]]);
   expect(await alts(file, [{ line: at("title:"), text: "title: none" }])).toEqual(["alt: Column chart", [true]]);
   expect(await alts(file, [title, { line: at("alt:"), text: "alt: Boats at the quay" }])).toEqual(["alt: Boats at the quay", [1]]);
-  expect(await alts(own("The boats of Marlow"), [title])).toEqual(["alt: The boats of Marlow", []]);
+  expect(await alts(own("The boats of Weston"), [title])).toEqual(["alt: The boats of Weston", []]);
 });
 
 test("a name that is out of a chart and still in its alternative text is told", async () => {
   const file = boats();
   const lines = await chartLines(file);
   const alt = lines.find((l) => l.kind === "alt")?.line;
-  const edits = lines.flatMap((l): DeckEdit[] => (l.kind === "alt" || !l.text.includes("Marlow") ? [] : [{ line: l.line, text: l.text.startsWith("label") ? l.text.replace(": Marlow", ": Lowe") : l.text.replaceAll("Marlow", "Lowe") }]));
-  expect((await changed(file, edits)).notes).toMatchObject([{ code: "words_left", line: alt, words: ["Marlow"] }]);
+  const edits = lines.flatMap((l): DeckEdit[] => (l.kind === "alt" || !l.text.includes("Weston") ? [] : [{ line: l.line, text: l.text.startsWith("label") ? l.text.replace(": Weston", ": Lowe") : l.text.replaceAll("Weston", "Lowe") }]));
+  expect((await changed(file, edits)).notes).toMatchObject([{ code: "words_left", line: alt, words: ["Weston"] }]);
   // One of the texts that still say it is not changed: it is not out of the chart.
   expect((await changed(file, edits.slice(1))).notes).toEqual([]);
 });
@@ -88,13 +88,13 @@ test("other words at a point of a chart come over in a join, beside another titl
   const lines = await chartLines(base);
   const at = (begins: string): string => lines.find((l) => l.text.trim().startsWith(begins))?.line ?? "";
   const edited = async (line: string, text: string): Promise<Uint8Array> => (await changed(base, [{ line, text }])).file;
-  const [label, title] = [await edited(at("label"), 'label "Marlow" 1: Open in May'), await edited(at("title:"), "title: The fleet")];
+  const [label, title] = [await edited(at("label"), 'label "Weston" 1: Open in May'), await edited(at("title:"), "title: The fleet")];
   const said = async (theirs: Uint8Array, now: Uint8Array): Promise<unknown> => {
     const r = await join({ base, theirs, now }, BY);
     return r.ok ? [(await chartLines(r.file)).map((l) => l.text.trim()).filter((t) => /^(?:title|label)/u.test(t)), r.clashes.length, r.differs.length] : r.refused;
   };
-  const both = [["title: The fleet", 'label "Marlow" 1: Open in May'], 0, 1];
+  const both = [["title: The fleet", 'label "Weston" 1: Open in May'], 0, 1];
   expect([await said(label, title), await said(title, label)]).toEqual([both, both]);
-  const shut = await edited(at("label"), 'label "Marlow" 1: Shut in May');
-  expect(await said(label, shut)).toEqual([["title: Boats of Marlow", 'label "Marlow" 1: Shut in May'], 1, 1]);
+  const shut = await edited(at("label"), 'label "Weston" 1: Shut in May');
+  expect(await said(label, shut)).toEqual([["title: Boats of Weston", 'label "Weston" 1: Shut in May'], 1, 1]);
 });

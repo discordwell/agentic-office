@@ -19,7 +19,7 @@ import type { Placed, SlideFit } from "./drawn.ts";
 const HAIR = 27_432;
 
 /** Whether a fit's overflow is within ao's measuring error. */
-export const hairOver = (fit: FitFact | null): boolean =>
+const hairOver = (fit: FitFact | null): boolean =>
   fit !== null &&
   fit.needs !== null &&
   (fit.status === "may_overflow" || fit.status === "overflows") &&
@@ -104,7 +104,7 @@ export function ontoNothing(deck: DeckModel, sf: SlideFit): Set<PieceModel> {
 }
 
 /** The pieces of a fitted slide whose words, drawn a hair lower or higher, stay in their box or run onto nothing. */
-export function hairRoom(deck: DeckModel, sf: SlideFit): Set<PieceModel> {
+function hairRoom(deck: DeckModel, sf: SlideFit): Set<PieceModel> {
   const out = new Set<PieceModel>();
   for (const piece of sf.all) {
     const e = piece[2];
@@ -115,15 +115,27 @@ export function hairRoom(deck: DeckModel, sf: SlideFit): Set<PieceModel> {
   return out;
 }
 
+/**
+ * Whether an overflow of a piece of a fitted slide is none that a viewer sees: one within ao's measuring error that a
+ * hair's more room holds, or of one line whose letters all stay inside their shape.
+ */
+export function withinError(deck: DeckModel, sf: SlideFit): (p: PieceModel, fit: FitFact | null) => boolean {
+  const [hair, inside] = [hairRoom(deck, sf), lettersInside(sf)];
+  return (p, fit) => (hair.has(p) && hairOver(fit)) || (inside.has(p) && (fit?.status === "overflows" || fit?.status === "may_overflow"));
+}
+
 /** The share of a line's height over its capitals, and that its letters end at, with none under the line and with some. */
 const INK = { top: 0.18, foot: 0.8, tail: 0.95 } as const;
 const BELOW = /[gjpqy\u00e7\u015f\u0163Q,;()[\]{}|/\\_$]/u;
 const MARKED_CAPITAL = /\p{Lu}\p{M}/u;
+/** Signs that hang at the height of the capitals, as the quotation mark set large over a quotation, and where they end. */
+const HUNG = /^[\s"'\u201c\u201d\u2018\u2019*\u00b0]+$/u;
+const HUNG_FOOT = 0.5;
 
 /** The part of a line its letters fill. */
 export function inkOf(line: Box, words: string): Box {
   const top = MARKED_CAPITAL.test(words.normalize("NFD")) ? 0 : INK.top * line.h;
-  const foot = (BELOW.test(words) ? INK.tail : INK.foot) * line.h;
+  const foot = (HUNG.test(words) ? HUNG_FOOT : BELOW.test(words) ? INK.tail : INK.foot) * line.h;
   return { ...line, y: Math.round(line.y + top) as Emu, h: Math.round(foot - top) as Emu };
 }
 
@@ -140,7 +152,7 @@ function outlineHolds(p: PieceModel, box: Box, a: Box): boolean {
 }
 
 /** The pieces of a fitted slide that hold one line of words whose letters all stay inside the shape. */
-export function lettersInside(sf: SlideFit): Set<PieceModel> {
+function lettersInside(sf: SlideFit): Set<PieceModel> {
   const out = new Set<PieceModel>();
   for (const [p, , e] of sf.all) {
     const [line, second] = e?.words ?? [];

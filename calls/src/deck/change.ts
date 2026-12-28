@@ -5,13 +5,14 @@ import type { At } from "@agentic-office/deck/change";
 import type { DeckBase } from "@agentic-office/deck/folder";
 import { PASSES, savePass, type Before, type PassDone } from "@agentic-office/deck/pass";
 import { callUnread } from "../asked.ts";
+import { blamed } from "../blamed.ts";
 import type { NamedChart } from "../chart-trim.ts";
 import { chartWordsLeft, type ShownChart } from "../chart-words.ts";
 import { PartNotRead } from "../door.ts";
 import { signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
 import type { ChangeOptions, Edit, Note, Refusal, Refused } from "../types.ts";
-import { madeAfterwards } from "./afterwards.ts";
+import { inItsLanguage, madeAfterwards } from "./afterwards.ts";
 import { changesOf, type Asked } from "./compare.ts";
 import { written, type Numbered, type Written } from "./edits.ts";
 import { openedDeck, type DeckFile, type LaidDeck } from "./open.ts";
@@ -35,6 +36,10 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const given: Given = { ...(await opened.file.laid()), file: opened.file, options };
   const refused: Refusal[] = [];
+  const refusals = async (some: Numbered): Promise<readonly Refusal[]> => {
+    const outcome = await tried(given, some);
+    return outcome.ok ? [] : outcome.refused;
+  };
   // The edits that can be made are made without the others, from the file as it was given.
   let left: Numbered = [...(edits as readonly DeckEdit[]).entries()];
   while (left.length > 0) {
@@ -56,10 +61,9 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
       const words = chartWordsLeft(given.layout.filed.doc, now.layout.filed.doc, shownCharts(now));
       return { ok: true, format: "deck", file: made.open.bytes, changes, moved, notes: [...notes, ...idle(still), ...followed, ...words, ...broken], refused };
     }
-    refused.push(...outcome.refused);
+    refused.push(...(await blamed(left, outcome.refused, refusals)));
     if (options.allOrNothing !== false) return { ok: false, refused };
     const not = new Set(refused.map((r) => r.edit));
-    if (not.has(null)) break;
     left = left.filter(([k]) => !not.has(k));
   }
   return { ok: true, format: "deck", file, changes: [], moved: [], notes: [], refused };
@@ -95,28 +99,38 @@ async function tried({ file, layout, lines, masters, options }: Given, edits: Nu
   let prev: Before | null = null;
   const notes: Note[] = [];
   let editOf = (at: At): number | null => (at.line === null ? null : (asked.from.get(at.file)?.[at.line - 1]?.at(-1) ?? null));
+  // A slide that waits for a later pass has another file there, by the slides made before it: each by the first it had.
+  let firstOf = new Map<string, string>();
   for (let n = 0; n < PASSES; n++) {
     const pass: PassDone | null = await passed(place, base, files, prev);
     if (pass === null) return { ok: false, refused: [{ edit: null, code: "check_failed", said: faultSaid(null) }] };
-    const refused = refusedBy(pass, editOf, asked);
+    const was = new Map([...pass.moved].map(([from, to]) => [to, from] as const));
+    const refused = refusedBy(pass, (file) => was.get(file) ?? file, editOf, (file) => firstOf.get(file) ?? file, asked);
     if (refused.length > 0) return { ok: false, refused };
     // What a line was read as, where that is not what it says.
     notes.push(...pass.noted.flatMap(({ at, note }) => (editOf(at) === null ? [] : [{ code: "read_otherwise", line: null, said: `Edit ${editOf(at)}: ${problemSaid(note).said}` }])));
     const { again } = pass;
     if (again === null) break;
     const now = pass.read.layout;
-    const typed = new Map([...asked.from].flatMap(([f, from]) => (asked.files.get(f) ?? "").split("\n").flatMap((t, k) => (from[k]?.at(-1) === undefined ? [] : [[bare(t), from[k]?.at(-1) ?? 0] as const]))));
+    const typed = [...asked.from].flatMap(([f, from]) => (asked.files.get(f) ?? "").split("\n").flatMap((t, k) => (from[k]?.at(-1) === undefined ? [] : [{ file: f, text: bare(t), edit: from[k]?.at(-1) ?? 0 }])));
     files = new Map([...now.files].flatMap(([f, x]) => (pass.files.has(f) ? [] : [[f, x.text] as const])).concat([...pass.files].flatMap(([f, t]) => (t === null ? [] : [[f, t] as const]))));
     const texts = files;
-    // A later pass's line is the edit's whose words it holds.
-    editOf = (at) => typed.get(bare((texts.get(at.file) ?? "").split("\n")[(at.line ?? 0) - 1] ?? "")) ?? null;
+    const [before, first] = [firstOf, new Map<string, string>()];
+    for (const [from, to] of pass.moved) first.set(to, before.get(from) ?? from);
+    firstOf = first;
+    // A later pass's line is the edit's whose words it holds: of several that wrote the same, the one of that slide.
+    editOf = (at) => {
+      const same = typed.filter((l) => l.text === bare((texts.get(at.file) ?? "").split("\n")[(at.line ?? 0) - 1] ?? ""));
+      return (same.findLast((l) => l.file === (first.get(at.file) ?? at.file)) ?? same.at(-1))?.edit ?? null;
+    };
     base = now.base;
     prev = { again, cut: pass.cut };
   }
   const remarked = madeAfterwards(place.written() ?? file.open.bytes, asked, options);
   if (!remarked.ok) return remarked;
-  const { bytes, remarks } = remarked;
-  if (bytes === file.open.bytes) return { ok: true, made: null, asked: { ...asked, remarks }, notes };
+  const { remarks } = remarked;
+  if (remarked.bytes === file.open.bytes) return { ok: true, made: null, asked: { ...asked, remarks }, notes };
+  const bytes = inItsLanguage(file, remarked.bytes);
   const made = openedDeck(bytes, { like: file });
   if (!made.ok) return { ok: false, refused: [{ edit: null, code: "check_failed", said: faultSaid(made.refused.said) }] };
   return { ok: true, made: made.file, asked: { ...asked, remarks }, notes };
@@ -133,15 +147,19 @@ async function passed(place: MemoryPlace, base: DeckBase, files: ReadonlyMap<str
   }
 }
 
-/** What a pass did not write, each by the edit it comes from. */
-function refusedBy(pass: PassDone, editOf: (at: At) => number | null, asked: Written): Refusal[] {
+/**
+ * What a pass did not write, each by the edit it comes from. `was`: a file by the name that the pass was given it by; `first`:
+ * by the one it had before all passes.
+ */
+function refusedBy(pass: PassDone, was: (file: string) => string, editOf: (at: At) => number | null, first: (file: string) => string, asked: Written): Refusal[] {
   const { failed } = pass.read.turned;
   if (failed.length > 0) return [{ edit: null, code: "check_failed", said: faultSaid(failed.join("; ")) }];
   const out = new Map<string, Refusal>();
   const add = (at: At, why: string): void => {
     // A reason that names no line of a slide that one edit wrote on is that edit's.
-    const all = new Set(asked.from.get(at.file)?.flat());
-    const edit = editOf(at) ?? asked.sheetEdit(at.file) ?? (all.size === 1 ? ([...all][0] ?? null) : null);
+    const file = first(was(at.file));
+    const all = new Set(asked.from.get(file)?.flat());
+    const edit = editOf({ ...at, file: was(at.file) }) ?? asked.sheetEdit(file) ?? (all.size === 1 ? ([...all][0] ?? null) : null);
     const said = problemSaid(why);
     out.set(`${edit} ${said.said}`, { edit, ...said });
   };

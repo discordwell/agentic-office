@@ -8,6 +8,7 @@ import { unsigned } from "@agentic-office/service/core/pdf/sig";
 import { wordEdits } from "@agentic-office/service/core/pdf/words";
 import { broughtBy, Lines, linesBy, unsaid } from "../stands.ts";
 import type { ChangeOptions, Note, Refusal, Refused } from "../types.ts";
+import { blamed } from "../blamed.ts";
 import { aboutChanges } from "./about.ts";
 import { blackedOut, type BlackMade } from "./black.ts";
 import { changesOf, type Pair } from "./compare.ts";
@@ -67,9 +68,14 @@ export async function changePdf(file: Uint8Array, edits: readonly unknown[], opt
       heldAs(made);
       return read.model.signatures.length < first.read.model.signatures.length ? { ...done, notes: [...done.notes, SIGNATURES_OUT] } : done;
     }
-    refused.push(...why);
-    if (allOrNothing || why.some((r) => r.edit === null)) return { ok: false, refused: told() };
-    const not = new Set(why.map((r) => r.edit));
+    // What a signature forbids it forbids to all of them.
+    const its = why.some((r) => r.code === "signature_forbids") ? why : await blamed(left, why, async (some) => {
+      const own = askedOf(some, read, lines, beside);
+      return own.refused.length > 0 ? own.refused : (await written(file, read, own, { author, now })).refused;
+    });
+    refused.push(...its);
+    if (allOrNothing || its.some((r) => r.edit === null)) return { ok: false, refused: told() };
+    const not = new Set(its.map((r) => r.edit));
     left = left.filter(([k]) => !not.has(k));
   }
   return { ok: true, format: "pdf", file, changes: [], notes: [], refused: told(), written: "as_given" };

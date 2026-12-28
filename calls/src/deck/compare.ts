@@ -7,6 +7,7 @@ import type { Note, Refusal } from "../types.ts";
 import { paired } from "./align.ts";
 import { between } from "./cells.ts";
 import type { Numbered, Written } from "./edits.ts";
+import { newMisfits } from "./fits.ts";
 import { wordsRead, type Laid } from "./lines.ts";
 import type { DeckFile, LaidDeck } from "./open.ts";
 import type { DeckChange, DeckComment, DeckMoved } from "./types.ts";
@@ -20,9 +21,9 @@ export interface Asked extends Written {
 export interface LaidFile extends LaidDeck {
   readonly file: DeckFile;
 }
-function sideWith({ file, lines }: LaidFile): Side {
+export function sideWith({ file, lines, layout: { shown, filed: { pieces } } }: LaidFile): Side {
   const bySlide = Map.groupBy(lines, (l) => l.slide);
-  return { file, lines: (slide) => bySlide.get(slide + 1) ?? [] };
+  return { file, filed: (n) => (shown.slides[n] === undefined ? null : { slide: shown.slides[n], pieces }), lines: (n) => bySlide.get(n + 1) ?? [] };
 }
 
 /** What is different between a deck and what edits made of it, what followed, and which of the edits something came of. */
@@ -32,10 +33,13 @@ export function changesOf(old: LaidFile, now: LaidFile, asked: Asked): { readonl
   const by = editsOf(all, old, now, asked);
   const changes = all.map((c, i): DeckChange => {
     const edit = by[i]?.at(-1);
-    return { ...c, ...(edit === undefined ? { followed: true } : { edit }) };
+    const together = asked.together.get(edit ?? -1);
+    return { ...c, ...(edit === undefined ? { followed: true } : { edit }), ...(together === undefined || together.length < 2 ? {} : { edits: together }) };
   });
+  // Several edits by words can be of one line.
+  const alike = (edits: readonly number[]): number[] => edits.flatMap((k) => asked.together.get(k) ?? [k]);
   const lost = (edits: Numbered): Refusal[] => {
-    const told = linesBy(changes, (_, k) => by[k] ?? [], (c) => (c.now === null ? [] : c.now.split("\n").map(wordsRead)));
+    const told = linesBy(changes, (_, k) => alike(by[k] ?? []), (c) => (c.now === null ? [] : c.now.split("\n").map(wordsRead)));
     const own = (name: string): Lines => new Lines(now.lines.filter((l) => l.line === name || l.under === name).map((l) => wordsRead(l.text)));
     return unsaid(
       edits.map(([edit, e]) => ({
@@ -45,14 +49,15 @@ export function changesOf(old: LaidFile, now: LaidFile, asked: Asked): { readonl
       })),
     );
   };
-  return { changes, moved: movedOf(d), notes: notesFor(d), made: new Set(by.flat()), lost };
+  return { changes, moved: movedOf(d), notes: [...notesFor(d), ...newMisfits(d)], made: new Set(alike(by.flat())), lost };
 }
 
 /** What a reader sees of a line that an edit gives: its words, those of a chart by what they are, and nothing of its places and looks. */
 function wordsShown(text: string): Said {
   const own = text.trim();
   const any = (words: string): Said => ({ of: "", words: wordsRead(words) });
-  if (/^(?:#|⚑)/u.test(own)) return any("");
+  // A line that ends at its colon has its words on those under it.
+  if (/^(?:#|⚑)/u.test(own) || /^[\p{L} ]+:$/u.test(own)) return any("");
   if (own.startsWith("|")) return any(own);
   const chart = /^(?:(series|label) "(.*?)"(?: \d+)?: ?(.*)|(title|(?:[a-z]+ )*axis title|alt|categories): (.*))$/u.exec(own);
   if (chart !== null) {

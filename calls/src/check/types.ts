@@ -73,7 +73,7 @@ export type HeldKind = Held["kind"];
 /** What a place to fill in is: a content control or older form field, a merge field, or a mark typed as words. */
 export type PlaceKind = "field" | "merge" | "typed";
 
-/** What a rule of ao finds in a file held against the file as it was. */
+/** What a rule of ao finds in a file held against the file as it was, or in a deck also by itself: how its boxes stand. */
 export interface Found extends Reason {
   /** The line it is about, as `read` names it, or in a workbook the first of its cells; null for the whole file, or where it is of no one line. */
   readonly line: string | null;
@@ -90,7 +90,11 @@ export interface Checked {
   readonly ok: true;
   readonly format: Format;
   readonly holds: readonly Held[];
-  /** The worst first; empty where no `against` was given. */
+  /**
+   * With `against`, what a change since then lost, broke or left behind, the worst first. Of a deck last, and without
+   * `against` alone, what is wrong with how its boxes stand on the slides: "words_over", "box_covers", "off_slide". Of any
+   * other file empty where no `against` was given.
+   */
   readonly found: readonly Found[];
   /** What was not looked at, and why: nothing is passed over in silence. */
   readonly notes: readonly Note[];

@@ -1,6 +1,6 @@
 // What a call asks of what no line of the folder holds, a diagram's words and the deck's comments, written onto the file
 // its other edits gave.
-import { DEFAULT_LIMITS, openPackage, savePackage } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, inOwnLanguage, openPackage, savePackage, tellsLanguage } from "@agentic-office/service/core";
 import { writeDeckComment } from "@agentic-office/service/core/deck-comments";
 import { chartFromBook } from "@agentic-office/service/core/charts";
 import { writeDiagramPoint } from "@agentic-office/service/core/deck-diagrams";
@@ -9,6 +9,7 @@ import { faultSaid } from "../said.ts";
 import type { ChangeOptions, Refusal } from "../types.ts";
 import type { Written } from "./edits.ts";
 import type { Laid } from "./lines.ts";
+import type { DeckFile } from "./open.ts";
 
 function shapeIn(pieces: readonly PieceModel[], id: number | null, kind: PieceModel["kind"]): PieceModel | undefined {
   return pieces.find((p) => p.fileId === id && p.kind === kind) ?? pieces.flatMap((p) => shapeIn(p.children, id, kind) ?? [])[0];
@@ -18,6 +19,16 @@ export type Afterwards =
   /** `remarks`: each comment and answer that an edit made or changed, by its id. */
   | { readonly ok: true; readonly bytes: Uint8Array; readonly remarks: ReadonlyMap<string, number> }
   | { readonly ok: false; readonly refused: readonly Refusal[] };
+
+/** What edits made of a deck, `bytes`, with its new words in the language they plainly are, where the deck itself told none. */
+export function inItsLanguage({ open, side }: DeckFile, bytes: Uint8Array): Uint8Array {
+  const was = { doc: side.doc, deck: side.asRead };
+  if (open.held("deck tells its language", () => tellsLanguage(was))) return bytes;
+  const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
+  const read = opened.ok ? readDeck(opened.doc) : null;
+  const doc = opened.ok && read?.ok === true ? inOwnLanguage(was, { doc: opened.doc, deck: read.model }) : null;
+  return doc === null ? bytes : savePackage(doc);
+}
 
 export function madeAfterwards(bytes: Uint8Array, { comments, diagrams, workbooks }: Written, { author, now = new Date() }: ChangeOptions): Afterwards {
   const remarks = new Map<string, number>();

@@ -36,15 +36,22 @@ interface Span {
   readonly from: number;
   readonly to: number;
 }
+/**
+ * Where one paragraph stands in a line's text. Of a deck: "deck" has no looks in braces after words, `[x]{red}`, and "bare"
+ * no signs of the notation at all, as a chart's names.
+ */
+export interface Stands extends Stretch {
+  readonly signs?: "deck" | "bare";
+}
 /** One paragraph of a line: its place in the line's text, and its words as a reader sees them. */
-export interface Passage {
-  readonly line: Laid;
-  readonly stretch: Stretch;
+export interface Passage<L extends LineBase = Laid> {
+  readonly line: L;
+  readonly stretch: Stands;
   readonly shown: string;
 }
 /** Words found, by their offsets in what the passage shows. `named`: with each object as its token. */
-export interface Hit extends Span {
-  readonly passage: Passage;
+export interface Hit<L extends LineBase = Laid> extends Span {
+  readonly passage: Passage<L>;
   readonly named: boolean;
   /** Of a mark in brackets: where its name begins, whose look the words in its place take. */
   readonly nameAt?: number;
@@ -58,9 +65,9 @@ interface Region extends Span {
   readonly like?: number;
 }
 /** What an edit by words makes of its line. */
-export interface Replaced {
+export interface Replaced<L extends LineBase = Laid> {
   readonly edit: number;
-  readonly hit: Hit;
+  readonly hit: Hit<L>;
   readonly regions: readonly Region[];
   /** It is one of several that the edit finds by itself: where another edit takes the line out, nothing is asked of it. */
   readonly passes?: true;
@@ -81,11 +88,14 @@ const PARTS: ReadonlySet<string> = new Set<Part>(["body", "header", "footer", "f
 
 const flat = (tokens: readonly InlineToken[], link: string | null = null): Piece[] =>
   tokens.flatMap((t) => (t.t === "link" ? flat(t.children, t.target) : [{ own: t, link }]));
-const piecesIn = (text: string, { boxed }: Stretch): Piece[] =>
+const asIs = (text: string): Piece => ({ own: { t: "text", text, marks: [] }, link: null });
+/** Words in the notation of the lines they stand in. */
+const read = (text: string, signs: Stands["signs"]): Piece[] => (signs === "bare" ? [asIs(text)] : flat(parseInline(text, signs === undefined).tokens));
+const piecesIn = (text: string, { boxed, signs }: Stands): Piece[] =>
   boxed !== true
-    ? flat(parseInline(text, true).tokens)
+    ? read(text, signs)
     : linkedWords(text).map((x) => ({ own: { t: "text", text: x.words, marks: [] }, link: x.target }));
-export const piecesOf = ({ line, stretch }: Omit<Passage, "shown">): Piece[] => piecesIn(line.text.slice(stretch.from, stretch.to), stretch);
+export const piecesOf = ({ line, stretch }: Omit<Passage<LineBase>, "shown">): Piece[] => piecesIn(line.text.slice(stretch.from, stretch.to), stretch);
 /** What a reader sees of a piece: of an object a form's words or a field's result, else nothing. */
 export const seenOf = ({ own }: Piece, named = false): string => {
   if (own.t !== "atom" || named) return tokensMatchText([own]);
@@ -93,7 +103,7 @@ export const seenOf = ({ own }: Piece, named = false): string => {
 };
 const shownBy = (pieces: readonly Piece[], named = false): string => pieces.map((p) => seenOf(p, named)).join("");
 /** What a reader sees of a stretch of a line's text, a tab as ⇥ and a line break as ↵. */
-function shownIn(line: string, stretch: Stretch, seen: (p: Piece) => string = seenOf): string {
+export function shownIn(line: string, stretch: Stands, seen: (p: Piece) => string = seenOf): string {
   const text = line.slice(stretch.from, stretch.to);
   return MARKUP.test(text) ? piecesIn(text, stretch).map((p) => seen(p)).join("") : text;
 }
@@ -160,7 +170,7 @@ function standsIn(text: string, sought: string): (Span & { readonly whole: boole
 }
 
 /** Every place that shows the words, whole ones where there are any: "rent" is no part of "current" beside itself. */
-function hitsOf(passages: readonly Passage[], words: string): Hit[] {
+function hitsOf<L extends LineBase>(passages: readonly Passage<L>[], words: string): Hit<L>[] {
   const sought = foldMap(words).folded;
   if (sought === "") return [];
   // Words that name an object are sought where its token stands, and all others in what a reader sees.
@@ -191,30 +201,39 @@ function endsOf(pieces: readonly Piece[]): (at: number) => boolean {
 
 const typed = (words: string): string => words.replace(/\r\n?|[\n\u2028\u2029]/gu, "↵").replaceAll("\t", "⇥");
 const quoted = (words: string): string => `"${words.length > NAMED ? `${words.slice(0, NAMED).trimEnd()}…` : words}"`;
-const based = ({ line, part, text }: Laid): LineBase => ({ line, part, text });
+const based = ({ line, part, text }: LineBase): LineBase => ({ line, part, text });
 const inPart = (part: string | undefined): string => (part === undefined ? "" : ` of the part "${part}"`);
 
+/** Words to find and those that come in their place, as an edit of any format gives them. */
+interface Sought {
+  readonly find: string;
+  readonly text: string;
+  readonly part?: string;
+}
 /** A reading of `find`, with what `text` says beside it. */
 interface Asked {
   readonly find: readonly Piece[];
-  readonly text: string;
+  readonly text: readonly Piece[];
 }
+/** Where the words of a line of the file's format stand in its text. */
+type StretchesOf = (line: string) => readonly Stands[];
 /** `find` as a reader sees it, as a line writes it, and as a whole line, whose head `text` then has too. */
-function readingsOf({ find, text, part }: FindEdit): Asked[] {
+function readingsOf({ find, text }: Sought, stretches: StretchesOf): Asked[] {
   const line = typed(find);
-  const [only, more] = stretchesOf(line, part ?? "body");
+  const [only, more] = stretches(line);
   const head = only === undefined || more !== undefined ? "" : line.slice(0, only.from);
+  const as = only?.signs;
   return [
-    { find: [{ own: { t: "text", text: line, marks: [] }, link: null }], text: typed(text) },
-    { find: flat(parseInline(line, true).tokens), text: typed(text) },
-    ...(head !== "" && typed(text).startsWith(head) ? [{ find: flat(parseInline(line.slice(head.length), true).tokens), text: typed(text).slice(head.length) }] : []),
+    { find: [asIs(line)], text: read(typed(text), as) },
+    { find: read(line, as), text: read(typed(text), as) },
+    ...(head !== "" && typed(text).startsWith(head) ? [{ find: read(line.slice(head.length), as), text: read(typed(text).slice(head.length), as) }] : []),
   ];
 }
 
 /** The words' one place and the reading that has it, or why they have none. */
-function placeOf(passages: readonly Passage[], edit: FindEdit): { readonly hit: Hit; readonly asked: Asked } | Why {
+function placeOf<L extends LineBase>(passages: readonly Passage<L>[], edit: Sought, stretches: StretchesOf): { readonly hit: Hit<L>; readonly asked: Asked } | Why {
   const { find, part } = edit;
-  for (const asked of readingsOf(edit)) {
+  for (const asked of readingsOf(edit, stretches)) {
     const hits = hitsOf(passages, shownBy(asked.find, true));
     const [hit, more] = hits;
     if (hit !== undefined && more === undefined) return { hit, asked };
@@ -223,17 +242,16 @@ function placeOf(passages: readonly Passage[], edit: FindEdit): { readonly hit: 
   return notFound(passages, find, part);
 }
 
-function inPlaces(passages: readonly Passage[], hits: readonly Hit[], find: string, part: string | undefined): Why {
+function inPlaces(passages: readonly Passage<LineBase>[], hits: readonly Hit<LineBase>[], find: string, part: string | undefined): Why {
   const lines = [...new Set(hits.map((h) => h.passage.line))];
   const once = (quote: string): boolean => hitsOf(passages, quote).length === 1;
   const longer = hits.slice(0, FEW).flatMap((hit) => {
     const quote = hit.named ? undefined : longerQuote(hit.passage.shown, hit, once);
     return quote === undefined ? [] : [`"${quote}" in ${hit.passage.line.line}`];
   });
-  const instead =
-    longer.length > 0
-      ? `Give more of the words round those you mean, as ${[...new Set(longer)].join(", or ")}.`
-      : "Name the line you mean and give its whole text: { line, text }.";
+  const more = `Give more of the words round those you mean, as ${[...new Set(longer)].join(", or ")}`;
+  // Words that are all of their line, as a column's heading, have none round them.
+  const instead = longer.length === 0 ? "Name the line you mean and give its whole text: { line, text }." : longer.length < Math.min(hits.length, FEW) ? `${more}, or name the line and give its whole text: { line, text }.` : `${more}.`;
   const where = lines.length === 1 ? `${hits.length} times in the line ${lines[0]?.line}` : `in ${hits.length} places, in ${lines.length} lines`;
   return { code: "words_in_places", said: `The words ${quoted(find)} stand ${where}${inPart(part)}. ${instead}`, lines: lines.map(based) };
 }
@@ -248,7 +266,7 @@ function wholeWords(text: string, some: string): string {
 }
 
 /** The lines that hold most of the words sought, side by side as they are there, and what the nearest says in their place. */
-function notFound(passages: readonly Passage[], find: string, part: string | undefined): Why {
+function notFound(passages: readonly Passage<LineBase>[], find: string, part: string | undefined): Why {
   const wordsIn = (text: string): string[] => foldMap(text).folded.toLowerCase().match(WORDS) ?? [];
   const pairsIn = (words: readonly string[]): string[] => words.slice(1).map((w, k) => `${words[k]} ${w}`);
   const sought = [...new Set(wordsIn(find))];
@@ -334,11 +352,11 @@ function common(was: readonly Unit[], now: readonly Unit[]): (readonly [number, 
 }
 
 /** What of the words found gives way to what, by offsets in what the passage shows. */
-function regionsOf({ find, text }: Asked, hit: Hit, shown: string): Region[] {
+function regionsOf({ find, text }: Asked, hit: Hit<LineBase>, shown: string): Region[] {
   const was = unitsOf(find);
   // Where `find` gives a look, `text` says the look of every word.
   const asGiven = was.some((u) => u.look !== "");
-  const now = unitsOf(flat(parseInline(text, true).tokens));
+  const now = unitsOf(text);
   const there = shown.slice(hit.from, hit.to);
   const [given, own] = [foldMap(shownBy(find, true)), foldMap(there)];
   const folded = (at: number): number => {
@@ -360,12 +378,18 @@ function regionsOf({ find, text }: Asked, hit: Hit, shown: string): Region[] {
 
 /** The edit's words found and the new ones in their place, or why it cannot be made. */
 export function replacedBy(layout: Layout, edit: number, asked: FindEdit): Replaced | Why {
-  const { find, text, part } = asked;
-  if (find.trim() === "") return { code: "text_empty", said: "There are no words to find." };
+  const { part } = asked;
   if (part !== undefined && !PARTS.has(part)) return { code: "part_unknown", said: `A Word file has no part "${part}": it is one of ${[...PARTS].join(", ")}.` };
+  return replacedIn(passagesOf(layout).filter((p) => part === undefined || p.line.part === part), edit, asked, (line) => stretchesOf(line, part ?? "body"));
+}
+
+/** The same among the passages of a file of any format, whose lines have their words where `stretches` says. */
+export function replacedIn<L extends LineBase>(passages: readonly Passage<L>[], edit: number, asked: Sought, stretches: StretchesOf): Replaced<L> | Why {
+  const { find, text } = asked;
+  if (find.trim() === "") return { code: "text_empty", said: "There are no words to find." };
   if (/[\r\n]/u.test(text.trim()) && !/[\r\n]/u.test(find))
     return { code: "text_unread", said: "The words that others give way to are of one line: name the line and give its text to add lines after it." };
-  const place = placeOf(passagesOf(layout).filter((p) => part === undefined || p.line.part === part), asked);
+  const place = placeOf(passages, asked, stretches);
   if ("code" in place) return place;
   const { hit } = place;
   const pieces = piecesOf(hit.passage);
@@ -397,14 +421,14 @@ function seenIn(pieces: readonly Piece[], named: boolean): Seen[] {
 }
 
 /** The form whose words a region changes, the words found or a part of theirs being all in it; undefined for none. */
-const formOf = (seen: readonly Seen[], hit: Hit, { from, to }: Span): Seen | undefined =>
+const formOf = (seen: readonly Seen[], hit: Hit<LineBase>, { from, to }: Span): Seen | undefined =>
   seen.find(
     ({ piece: { own }, ...x }) =>
       !hit.named && own.t === "atom" && isForm(own.token) && x.from <= from && to <= x.to && (from < to || (x.from < from && to < x.to) || (x.from <= hit.from && hit.to <= x.to)),
   );
 
 /** The field whose words a region would write over, or in; null for none. */
-function heldBy(pieces: readonly Piece[], hit: Hit, region: Region): Piece | null {
+function heldBy(pieces: readonly Piece[], hit: Hit<LineBase>, region: Region): Piece | null {
   const seen = seenIn(pieces, hit.named);
   if (hit.named || formOf(seen, hit, region) !== undefined) return null;
   const { from, to } = region;
@@ -421,7 +445,7 @@ export const filledAt = (edit: number, hit: Hit, words: string): Replaced => ({
 });
 
 /** An offset in what a passage shows, for one that counts its objects by their tokens. */
-function shownAt({ passage, named }: Hit, at: number): number {
+function shownAt({ passage, named }: Hit<LineBase>, at: number): number {
   if (!named) return at;
   let [from, shown] = [0, 0];
   for (const p of piecesOf(passage)) {
@@ -434,14 +458,14 @@ function shownAt({ passage, named }: Hit, at: number): number {
 }
 
 /** Whether two edits by words are of words that overlap. */
-export function overlap({ hit: a }: Replaced, { hit: b }: Replaced): boolean {
+export function overlap({ hit: a }: Replaced<LineBase>, { hit: b }: Replaced<LineBase>): boolean {
   if (a.passage !== b.passage) return false;
   if (a.named === b.named) return a.from < b.to && b.from < a.to;
   return shownAt(a, a.from) < shownAt(b, b.to) && shownAt(b, b.from) < shownAt(a, a.to);
 }
 
 /** The pieces with a region's new words in its place. */
-function put(pieces: readonly Piece[], hit: Hit, region: Region): Piece[] {
+function put(pieces: readonly Piece[], hit: Hit<LineBase>, region: Region): Piece[] {
   const { from, to, news, asGiven } = region;
   const seen = seenIn(pieces, hit.named);
   const form = formOf(seen, hit, region);
@@ -494,8 +518,8 @@ function written(pieces: readonly Piece[], boxed: boolean): string {
   return LABEL_HEAD.test(words) ? `\\${words}` : words;
 }
 
-/** The line's text with all that these edits, each of other words of it, make of it. */
-export function textWith(line: Laid, all: readonly Replaced[]): string {
+/** The line's text with all that these edits, each of other words of it, make of it. `write`: its words in the notation of the file's format. */
+export function textWith<L extends LineBase>(line: L, all: readonly Replaced<L>[], write?: (tokens: readonly InlineToken[], stretch: Stands) => string): string {
   let { text } = line;
   const by = [...Map.groupBy(all, (r) => r.hit.passage)].sort(([a], [b]) => b.stretch.from - a.stretch.from);
   for (const [passage, some] of by) {
@@ -504,7 +528,7 @@ export function textWith(line: Laid, all: readonly Replaced[]): string {
       .flatMap(({ hit, regions: own }) => own.map((region) => ({ hit, region, from: shownAt(hit, region.from), to: shownAt(hit, region.to) })))
       .sort((a, b) => b.from - a.from || b.to - a.to || b.hit.from - a.hit.from);
     const pieces = regions.reduce<readonly Piece[]>((now, { hit, region }) => put(now, hit, region), piecesOf(passage));
-    text = `${text.slice(0, passage.stretch.from)}${written(pieces, passage.stretch.boxed === true)}${text.slice(passage.stretch.to)}`;
+    text = `${text.slice(0, passage.stretch.from)}${write === undefined ? written(pieces, passage.stretch.boxed === true) : write(joined(pieces), passage.stretch)}${text.slice(passage.stretch.to)}`;
   }
   return text;
 }

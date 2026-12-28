@@ -21,7 +21,7 @@ export function goneWords(old: readonly string[], now: readonly string[]): Reado
   return new Set(old.flatMap((t) => t.match(WORD) ?? []).filter((w) => !still.has(w) && /\p{L}{2}/u.test(w)));
 }
 
-/** The stretches of a text that are of these words, "Boats of Marlow"; small words alone, as "of", are none. */
+/** The stretches of a text that are of these words, "Boats of Weston"; small words alone, as "of", are none. */
 export function stretchesLeft(text: string, gone: ReadonlySet<string>): string[] {
   const upper = new Set([...gone].map((w) => w.toUpperCase()));
   const runs: { from: number; to: number }[] = [];

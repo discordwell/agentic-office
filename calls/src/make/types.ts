@@ -143,6 +143,11 @@ export interface BookNew extends AskBase {
 export interface DeckNew extends AskBase {
   readonly as: "deck";
   readonly like?: Uint8Array;
+  /**
+   * The language its words are marked in, "en-GB", so that PowerPoint spells and reads them in it. Left out, the first words
+   * that `change` puts into the deck tell it.
+   */
+  readonly language?: string;
 }
 
 export type NewKind = "docx" | "xlsx" | "pptx";

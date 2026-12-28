@@ -18,7 +18,7 @@ test("a series' name that went into the alt text of its chart stands in no serie
   const edit = { chart: "c", title: "Boats of Lowe", categories: ["March"], series: [{ name: "Lowe", values: [3] }] };
   const now = (name: string) => [chartLines([{ title: "Boats of Lowe", categories: ["March"], series: [{ name }] }])];
   const refused = (name: string) => unsaid([{ edit: 0, said: broughtBy(edit, line), there: now(name) }]).map((r) => r.words);
-  expect([refused("Lowe"), refused("Marlow")]).toEqual([[], [["lowe"]]]);
+  expect([refused("Lowe"), refused("Weston")]).toEqual([[], [["lowe"]]]);
 });
 
 test("cells of a row or a column that the same call takes out are no loss", () => {

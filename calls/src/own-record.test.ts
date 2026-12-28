@@ -53,14 +53,14 @@ const lineOf = async (file: Uint8Array, words: string): Promise<string> => {
   return (r.ok ? r.lines.find((l) => l.text.includes(words))?.line : undefined) ?? "";
 };
 
-const letter = kept(word(para(run("Boats of Marlow"), { props: HEADING }) + para(run("Marlow has two."))), [["Titel", [""]], ["Überschriften", ["Boats of Marlow"]]]);
-const fees = kept(book([{ name: "Marlow", rows: [["Gig", 27]] }, { name: "Rates", rows: [[1]] }]), [["Arbeitsblätter", ["Marlow", "Rates"]], ["Benannte Bereiche", ["Marlow!Fees"]]]);
-const plan = kept(harbour(), [["Fonts Used", ["Calibri"]], ["Theme", ["Harbour"]], ["Slide Titles", ["What Marlow pays", "Fees by boat", "Visitors"]]]);
+const letter = kept(word(para(run("Boats of Weston"), { props: HEADING }) + para(run("Weston has two."))), [["Titel", [""]], ["Überschriften", ["Boats of Weston"]]]);
+const fees = kept(book([{ name: "Weston", rows: [["Gig", 27]] }, { name: "Rates", rows: [[1]] }]), [["Arbeitsblätter", ["Weston", "Rates"]], ["Benannte Bereiche", ["Weston!Fees"]]]);
+const plan = kept(harbour(), [["Fonts Used", ["Calibri"]], ["Theme", ["Harbour"]], ["Slide Titles", ["What Weston pays", "Fees by boat", "Visitors"]]]);
 
 test("a change takes the picture of the first page out, and the list has the titles the file has now", async () => {
   const lowe = await changed(letter, [{ line: await lineOf(letter, "Boats of"), text: "# Boats of Lowe" }]);
   expect(record(lowe)).toEqual([false, { Titel: [""], Überschriften: ["Boats of Lowe"] }]);
-  expect(record(await changed(fees, [{ renameSheet: "Marlow", to: "Lowe" }]))).toEqual([false, { Arbeitsblätter: ["Lowe", "Rates"] }]);
+  expect(record(await changed(fees, [{ renameSheet: "Weston", to: "Lowe" }]))).toEqual([false, { Arbeitsblätter: ["Lowe", "Rates"] }]);
   expect(record(await changed(plan, [{ line: await lineOf(plan, "Visitors"), words: "Guests" }]))).toEqual([false, { "Fonts Used": ["Calibri"], Theme: ["Harbour"], "Slide Titles": ["What changes", "Fees by boat", "Guests"] }]);
 });
 
@@ -70,7 +70,7 @@ test("so does a join, and what make gives has neither of the file it was made of
     const r = await join({ base: file, theirs, now: file }, BY);
     expect(r.ok && record(r.file)).toEqual(record(theirs));
     const copy = await make({ as: "copy", of: file, changes: "accept" });
-    expect(copy.ok && [record(copy.file)[0], JSON.stringify(record(copy.file)[1]).includes("What Marlow")]).toEqual([false, false]);
+    expect(copy.ok && [record(copy.file)[0], JSON.stringify(record(copy.file)[1]).includes("What Weston")]).toEqual([false, false]);
   }
 });
 

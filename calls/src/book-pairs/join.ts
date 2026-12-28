@@ -2,7 +2,7 @@
 import { bookRecorded, savePackage, unreadPart } from "@agentic-office/service/core";
 import { joinBooks as joined, type JoinClash, type LeftOut, type Spot, type ThingClash } from "@agentic-office/service/core/book-join";
 import { diffBooks, thingsOf } from "@agentic-office/service/core/book-pairs";
-import type { WorkbookModel } from "@agentic-office/service/core/sml";
+import type { Habits, WorkbookModel } from "@agentic-office/service/core/sml";
 import { unknownIds } from "../change-id.ts";
 import { macroNotes, signatureNotes } from "../kept.ts";
 import type { JoinOptions, Note, Refused, Versions } from "../types.ts";
@@ -13,7 +13,7 @@ import { bookReady, written } from "../book/open.ts";
 import { calculator } from "../book/calculator.ts";
 import { isReader, nowIn, readerOf } from "../book/reader.ts";
 import { emptyNotes, LIMIT_MS, whyEmpty, withReason } from "../book/empty.ts";
-import { addressOf, blockOrder, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
+import { addressOf, blockOrder, cellLine, colLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
 import type { BookChange, BookClash, BookJoined } from "../book/types.ts";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import { formatA1, quoteSheet } from "@agentic-office/types";
@@ -31,14 +31,14 @@ function addressAt(m: WorkbookModel, at: Spot): { readonly line: string; readonl
   return { line: cells === null ? s.name : addressOf(s, cells), sheet: s.name, cells };
 }
 
-function textAt(m: WorkbookModel, at: Spot | null, of: JoinClash["of"]): string | null {
+function textAt(m: WorkbookModel, at: Spot | null, of: JoinClash["of"], habits: Habits | undefined): string | null {
   const s = m.sheets.find((x) => x.key === at?.sheet);
   if (s === undefined || at === null) return null;
   if (of === "sheet") return s.name;
   const { row, col, to } = at;
   if (of === "order") return col > 0 && to !== undefined ? blockOrder(s, { top: row, bottom: at.last ?? row, left: col, right: to }) : row > 0 ? orderLine(s, row, at.last ?? row) : `columns ${colsText(col, at.last ?? col)}`;
   if (of === "row") return to === undefined ? rowLine(m, s, row) : s.cells.row(row).filter((c) => c.at.col >= col && c.at.col <= to && (c.input.kind !== "empty" || c.cached !== null)).map((c) => cellLine(m, c)).join(" · ");
-  if (of === "column") return `columns ${colsText(at.col, at.col)}`;
+  if (of === "column") return colLine(m, s, at.col, habits);
   const c = s.cells.get(at.row, at.col);
   return c === undefined ? null : cellLine(m, c);
 }
@@ -120,7 +120,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     /** What `now` did beside the cells, for the clashes there. */
     const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile, reader.habits).map((x) => [x.item, x.change]) : []);
     const texts = [
-      ...made.clashes.flatMap((c) => { const its = changeOf(c.item); const own = c.of === "thing" && c.its !== null ? byNow.get(c.its) : undefined; return [its?.was ?? null, its?.now ?? null, own?.was ?? null, own?.now ?? null, ...(c.of === "thing" ? [] : [textAt(b.model, c.base, c.of), textAt(t.model, c.theirs, c.of), textAt(n.model, c.now, c.of)])]; }),
+      ...made.clashes.flatMap((c) => { const its = changeOf(c.item); const own = c.of === "thing" && c.its !== null ? byNow.get(c.its) : undefined; return [its?.was ?? null, its?.now ?? null, own?.was ?? null, own?.now ?? null, ...(c.of === "thing" ? [] : [textAt(b.model, c.base, c.of, reader.habits), textAt(t.model, c.theirs, c.of, reader.habits), textAt(n.model, c.now, c.of, reader.habits)])]; }),
       ...made.left.flatMap((l) => { const its = changeOf(l.item); return [its?.was ?? null, its?.now ?? null]; }),
     ];
     return { made, model, changes, moved, byNow, fault: unanswered({ made, model, did: told.filter((x) => isWanted(x.item)).map((x) => x.change), done: changes, told: texts }) };
@@ -155,7 +155,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
       const at = c.made === null ? (c.theirs === null ? addressAt(b.model, c.base ?? { sheet: 0 as never, row: 0, col: 0 }) : addressAt(t.model, c.theirs)) : addressAt(model, c.made);
       const change = changeOf(c.item);
       if (at === null || change === undefined) return [];
-      return [{ id: change.id, part: change.part, ...at, base: textAt(b.model, c.base, c.of), theirs: textAt(t.model, c.theirs, c.of), now: textAt(n.model, c.now, c.of), stands: c.stands }];
+      return [{ id: change.id, part: change.part, ...at, base: textAt(b.model, c.base, c.of, reader.habits), theirs: textAt(t.model, c.theirs, c.of, reader.habits), now: textAt(n.model, c.now, c.of, reader.habits), stands: c.stands }];
     }),
     differs,
     notes: [

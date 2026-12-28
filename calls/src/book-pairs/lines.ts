@@ -1,8 +1,9 @@
 // The text of a workbook's changes, as ao's folder writes a line: a cell, a row, a column, a list that was sorted.
 import { cellKey, linePlaces, lineText, sheetLinesOf, wordsOf } from "@agentic-office/service/ao/xlsx";
 import { sortedBy } from "@agentic-office/service/core/book-pairs";
-import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import type { CellModel, Habits, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, quoteSheet, type Area } from "@agentic-office/types";
+import { cellOf, commentsOn } from "../book/cells.ts";
 
 export const addressOf = (s: SheetModel, cells: string): string => `${quoteSheet(s.name)}!${cells}`;
 export const rowsText = (first: number, last: number): string => `${first}:${last}`;
@@ -16,6 +17,13 @@ export const lineShowing = (m: WorkbookModel, s: SheetModel, row: number, col: n
 /** A row's line as `read` gives it; of a row that has none of its own, its cells' lines. */
 export const rowLine = (m: WorkbookModel, s: SheetModel, row: number): string =>
   linePlaces(m, s).row(row)?.text ?? (s.cells.row(row).filter((c) => c.input.kind !== "empty" || c.cached !== null).map((c) => cellLine(m, c)).join(" · ") || `${row} |`);
+
+/** A column's line: its cells as they are shown, those of the rows `but` left out. */
+export function colLine(m: WorkbookModel, s: SheetModel, col: number, habits?: Habits, but: ReadonlySet<number> = new Set()): string {
+  const comments = commentsOn(s);
+  const cells = s.cells.rowNumbers().flatMap((r) => { const c = but.has(r) ? undefined : s.cells.get(r, col); return c === undefined || (c.input.kind === "empty" && c.cached === null) ? [] : [cellOf(m, s, r, col, comments, habits)]; });
+  return `${colsText(col, col)}: ${cells.map((c) => c.shown || (c.formula ?? "")).join(" | ")}`.trimEnd();
+}
 
 /** A sheet's line without its number, which goes up and down with the others. */
 export const sheetLine = (m: WorkbookModel, s: SheetModel): string => {

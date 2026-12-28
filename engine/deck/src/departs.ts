@@ -34,7 +34,7 @@ import {
 import { arrowsShown } from "./arrows.ts";
 import { backsOf, type OnFlag } from "./backs.ts";
 import { q } from "./change.ts";
-import { asAtOpen, hairOver, hairRoom, lettersInside, ontoNothing, overNow, pastFact, type OversAtOpen } from "./onto-nothing.ts";
+import { asAtOpen, ontoNothing, overNow, pastFact, withinError, type OversAtOpen } from "./onto-nothing.ts";
 import { filledOf } from "./bands.ts";
 import { coloursSuited } from "./colour-suits.ts";
 import { heldToAdded, statedFor } from "./deck-way.ts";
@@ -341,8 +341,7 @@ export function withDepartures(
   const nothing = new Set(
     fits.flatMap((sf) => (sf === null ? [] : [...ontoNothing(deck.model, sf)])),
   );
-  const hair = new Set(fits.flatMap((sf) => (sf === null ? [] : [...hairRoom(deck.model, sf)])));
-  const inside = new Set(fits.flatMap((sf) => (sf === null ? [] : [...lettersInside(sf)])));
+  const errors = fits.flatMap((sf) => (sf === null ? [] : [withinError(deck.model, sf)]));
   const models = new Map(pairs.map(([v, m]) => [v, m] as const));
   const seen = inkSeen(deck.model, pairs, ink, drawn);
   const stated = statedFor(deck.model, models);
@@ -353,7 +352,7 @@ export function withDepartures(
   const over = pairs.map(([v]) => v).filter((v) => still.has(v) || OVERFLOWS.has(v.fit?.status ?? ""));
   const quiet = (v: PieceView): boolean => {
     const m = models.get(v);
-    return still.has(v) || (m !== undefined && ((hair.has(m) && hairOver(v.fit)) || (inside.has(m) && OVERFLOWS.has(v.fit?.status ?? ""))));
+    return still.has(v) || (m !== undefined && errors.some((is) => is(m, v.fit)));
   };
   const grown = (v: PieceView): FolderPiece => {
     const [title, look, table, lone] = [titles.get(v), looks.get(v), tables.get(v), loneBy.get(v)];
