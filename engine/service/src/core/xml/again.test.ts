@@ -25,18 +25,19 @@ function read(t: XmlTokens): unknown {
 
 describe("a part tokenized again where its text changed", () => {
   const was = all(400);
-  const cases: readonly (readonly [string, string])[] = [
+  const cases: readonly (readonly [string, string, string?])[] = [
     ["a word", all(400, (k) => (k === 7 ? p(k, "Clause 7 is new.") : p(k)))],
     ["two far apart", all(400, (k) => (k === 3 || k === 390 ? p(k, "New.") : p(k)))],
     ["one gone, one put in", all(400, (k) => (k === 5 ? "" : k === 200 ? p(k) + p(999) : p(k)))],
+    ["one of two alike gone after a change", all(400, (k) => (k === 3 ? p(k, "New.") : p(k))), all(401, (k) => p(k > 300 ? k - 1 : k))],
     ["the first and the last", all(400, (k) => (k === 0 || k === 399 ? p(k, "") : p(k)))],
     ["a word struck in its run", was.replace("Clause 7 stands", "Clause 7 </w:t></w:r><w:del><w:r><w:delText>stands</w:delText></w:r></w:del><w:r><w:t>")],
     ["text beside the first", was.replace("<w:body>", "<w:body>  ")],
     ["an element round one", all(400, (k) => (k === 9 ? `<w:x xmlns:v="urn:v" v:a="1">${p(k)}</w:x>` : p(k)))],
     ["none left", part("")],
   ];
-  it.each(cases)("gives the tokens and the names a whole reading gives: %s", (_, now) => {
-    const old = whole(was);
+  it.each(cases)("gives the tokens and the names a whole reading gives: %s", (_, now, before = was) => {
+    const old = whole(before);
     nameElements(old);
     const again = tokenizeAgain(old, now);
     if (again === null) throw new Error("the change is inside the root");
@@ -53,6 +54,14 @@ describe("a part tokenized again where its text changed", () => {
     expect(there?.copied.at(-1)).toMatchObject({ from: there?.copied.at(-1)?.at, to: old.count });
     expect(back?.copied.at(-1)).toMatchObject({ from: back?.copied.at(-1)?.at, to: old.count });
     expect(back === null ? null : read(back.tokens)).toEqual(read(old));
+  });
+
+  it("leaves the blocks between two edits at the tokens they were at", () => {
+    const old = whole(was);
+    const now = was.replace("Clause 7 stands", "Clause 7 <w:b/>stands").replace("Clause 390 stands", "Clause 390 <w:b/>stands");
+    const again = tokenizeAgain(old, now);
+    expect(again?.fresh.length).toBe(2);
+    expect(again?.copied.filter((c) => c.at !== c.from)).toEqual([]);
   });
 
   it("says over two changes what is still where it was", () => {
