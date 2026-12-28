@@ -21,6 +21,7 @@ describe("a part tokenized again where its text changed", () => {
     ["two far apart", all(400, (k) => (k === 3 || k === 390 ? p(k, "New.") : p(k)))],
     ["one gone, one put in", all(400, (k) => (k === 5 ? "" : k === 200 ? p(k) + p(999) : p(k)))],
     ["the first and the last", all(400, (k) => (k === 0 || k === 399 ? p(k, "") : p(k)))],
+    ["a word struck in its run", was.replace("Clause 7 stands", "Clause 7 </w:t></w:r><w:del><w:r><w:delText>stands</w:delText></w:r></w:del><w:r><w:t>")],
     ["text beside the first", was.replace("<w:body>", "<w:body>  ")],
     ["an element round one", all(400, (k) => (k === 9 ? `<w:x xmlns:v="urn:v" v:a="1">${p(k)}</w:x>` : p(k)))],
     ["none left", part("")],
@@ -48,6 +49,11 @@ describe("a part tokenized again where its text changed", () => {
     const text = (t: XmlTokens, i: number): string => t.source.slice(t.start[i], t.start[i + 1]);
     for (const x of from?.copied ?? []) for (let i = 0; i < x.to - x.from; i++) expect(text(two.tokens, x.at + i)).toBe(text(a, x.from + i));
     expect(from?.copied.length).toBe(3);
+  });
+
+  it("tokenizes a word struck in its run with its paragraph, and nothing more", () => {
+    const again = tokenizeAgain(whole(was), was.replace("Clause 7 stands", "Clause 7 </w:t></w:r><w:del/><w:r><w:t>"));
+    expect(again?.fresh.join("").length).toBeLessThan(400);
   });
 
   it("leaves to a whole reading what is not well formed, or is outside the root", () => {

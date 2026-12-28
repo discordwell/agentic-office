@@ -4,8 +4,8 @@
 import { joinedOn, stoodOf, type Point } from "@agentic-office/service/core/connect";
 import type { Box } from "@agentic-office/types";
 import { bodyWords } from "@agentic-office/service/ao/check";
-import { pairOf } from "../deck/overlaps.ts";
-import type { DrawnDeck, Placed } from "../deck/drawn.ts";
+import { pairOf } from "@agentic-office/deck/overlaps";
+import type { DrawnDeck, Placed } from "@agentic-office/deck/drawn";
 import type { StillFault } from "../still-faults.ts";
 import { middle, pointsOf, within } from "./deck-words-crossed.ts";
 import type { Slide } from "./drawn-slide.ts";

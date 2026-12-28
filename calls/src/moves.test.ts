@@ -43,7 +43,7 @@ test("a paragraph, a row and a table go after another line, each as one change t
       const now = lines.findIndex((l) => l.line === change?.line);
       expect([change?.now, change?.after]).toEqual([lines[now]?.text, lines[now - 1]?.line ?? null]);
       if (!tracked) continue;
-      const back = await changed(r.file, r.changes.map((c) => ({ reject: c.id })));
+      const back = await changed(r.file, r.changes.map((c) => ({ reject: c.pending ?? "" })));
       expect(await texts(back.file)).toEqual(await texts(rules));
     }
 });

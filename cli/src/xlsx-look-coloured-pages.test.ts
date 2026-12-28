@@ -11,7 +11,7 @@ import { cannedSoffice, removeCanned } from "./testing/canned-soffice.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { textPdf } from "./testing/page-files.ts";
 import { plan } from "./testing/plan-book.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 afterEach(() => {
   removeCopies();

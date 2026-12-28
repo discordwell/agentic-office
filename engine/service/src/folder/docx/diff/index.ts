@@ -73,7 +73,7 @@ export { STYLES_FILE } from "./styles.ts";
 export { keptStyles } from "./styles-kept.ts";
 export { Places, WHOLE } from "./places.ts";
 export type { TableKeep } from "./table-keep.ts";
-export { kindOfLabel, numberedLine, typedForm, withoutTypedLabel } from "./lists.ts";
+export { kindOfLabel, numberedLine, typedForm, unspaced, withoutTypedLabel } from "./lists.ts";
 export { typedPages } from "./copies.ts";
 export { askedOnly, untouched, type Untouched } from "./untouched.ts";
 export { typedOver } from "./typed-over.ts";
@@ -195,7 +195,7 @@ export function diffFolder(
     if (lists) readHeadingNumbers(seq, "words", headed);
     if (lists) readOutlines(seq, outlinedLines, into);
     if (lists) readHeadingNumbers(seq, "figures", headed);
-    readLists(seq, into);
+    readLists(seq, into, sw.onlyAsked);
     if (lists) readLettered(seq, lettered);
     readLooks(seq);
     if (sw.expressible.has("set_box")) boxLines(seq, into);

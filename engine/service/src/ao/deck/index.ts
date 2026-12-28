@@ -12,7 +12,7 @@ export { asksWords, placesAsked, type SeriesAsks } from "../chart-series-asks.ts
 export { CHART_FORMS, endsOf, GRIDLINES, isGridlines, labelsAsked, settingWhy } from "../chart-settings.ts";
 export { folderLists } from "./chart-lists.ts";
 export { chartLookOf, chartWords, type ChartLook, type ChartWords } from "./chart-look.ts";
-export { chartTable } from "../../core/pieces/chart.ts";
+export { chartFigures, chartTable, chartView } from "../../core/pieces/chart.ts";
 export { chartRows, isLong, rowsFile, rowsOf, rowsRead, type ChartRows, type ChartTable } from "./chart-rows.ts";
 export { chartNumber, EMPTY_POINT, noNumberWhy } from "./chart-number.ts";
 export { departureWords, eitherOf, lookWords, sizesOf } from "./flag-words.ts";
@@ -53,14 +53,19 @@ export { blockHeads, headOf, ITEM_KEYS, MEANT_KEYS, parseSlide } from "./parse.t
 export {
   bulletShown,
   cellText,
+  chartLines,
   flagLine,
-  HIDES_MASTER,
-  oneLine,
-  PUT_BACK,
-  slidePath,
-  slideText,
   type FolderDeck,
   type FolderPiece,
+  HIDES_MASTER,
+  labelOf,
+  oneLine,
+  ownWords,
+  PUT_BACK,
+  slideLines,
+  slidePath,
+  slideText,
+  type PlacedLine,
 } from "./render.ts";
 export { runFacts } from "./runs.ts";
 export {

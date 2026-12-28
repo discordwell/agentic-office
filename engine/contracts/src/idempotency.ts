@@ -58,6 +58,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     op.occurrence ?? null,
     op.exact ?? false,
     ...marked(op.marks),
+    ...(op.words === undefined ? [] : [["words", op.words]]),
   ],
   insert_blocks: (op) => [op.op, op.where, op.anchor, op.blocks.map(block)],
   delete_blocks: (op) => [op.op, op.targets.map((t) => [t.anchor, t.expect])],

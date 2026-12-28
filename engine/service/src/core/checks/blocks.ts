@@ -14,6 +14,7 @@ import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.t
 import { keyedNotes } from "../anchors/note-names.ts";
 import { increasing } from "../compare/align.ts";
 import { compareDocs } from "../compare/compare.ts";
+import { keptWith } from "../kept.ts";
 import { shownText } from "../projection/box-words.ts";
 import type { ViewBlock, ViewBody } from "../projection/model.ts";
 import type { RawPending } from "../projection/present.ts";
@@ -52,6 +53,8 @@ function pendingOf(
  * revisions, and honesty compares them apart (constructs.ts).
  */
 export function flattenControls(shown: string): string {
+  // A line without an object has none of these.
+  if (!shown.includes("⟦")) return shown;
   const text = withoutAlt(shown)
     .replace(/⟦check box [☐☒]⟧/gu, "⟦check box⟧")
     .replace(/⟦field FORMDROPDOWN: "[^⟦⟧]*"⟧/gu, "⟦field FORMDROPDOWN⟧");
@@ -90,10 +93,19 @@ export function keyedStories(
 ): readonly [ShownStories, ShownStories] | null {
   const b = bindOrNull(before);
   const a = bindOrNull(after);
-  if (b === null || a === null) return null;
+  return b === null || a === null ? null : keyedBy(a, [b], () => keyedAnew(b, a));
+}
+const keyedBy = keptWith<readonly [ShownStories, ShownStories]>();
+
+function keyedAnew(b: BoundDoc, a: BoundDoc): readonly [ShownStories, ShownStories] {
   const keys = keyedNotes(b, a);
   const keyed = (bound: BoundDoc, key: (text: string) => string): ShownStories =>
-    shownOf(bound).map((s) => s.map((x) => ({ ...x, text: flattenControls(key(x.text)) })));
+    shownOf(bound).map((s) =>
+      s.map((x) => {
+        const text = flattenControls(key(x.text));
+        return text === x.text ? x : { ...x, text };
+      }),
+    );
   return [keyed(b, keys[0]), keyed(a, keys[1])];
 }
 
@@ -115,7 +127,15 @@ function bindOrNull(state: DocState): BoundDoc | null {
   }
 }
 
-function shownOf(bound: BoundDoc): (readonly Shown[])[] {
+const SHOWN = new WeakMap<BoundDoc, ShownStories>();
+
+function shownOf(bound: BoundDoc): ShownStories {
+  const shown = SHOWN.get(bound) ?? shownIn(bound);
+  SHOWN.set(bound, shown);
+  return shown;
+}
+
+function shownIn(bound: BoundDoc): (readonly Shown[])[] {
   return bound.stories.map((s) => {
     const inRows = Map.groupBy(
       s.story.blocks.flatMap((b) => (b.body.k === "row" && b.body.pending.length > 0 ? [b.body] : [])),
@@ -157,8 +177,12 @@ export function labelsOf(state: DocState): Map<AnchorId, string> {
   return out;
 }
 
-export function byAnchor(stories: readonly (readonly Shown[])[]): Map<AnchorId, Shown> {
-  return new Map(stories.flat().map((b) => [b.anchor, b]));
+const BY_ANCHOR = new WeakMap<ShownStories, ReadonlyMap<AnchorId, Shown>>();
+
+export function byAnchor(stories: ShownStories): ReadonlyMap<AnchorId, Shown> {
+  const by = BY_ANCHOR.get(stories) ?? new Map(stories.flat().map((b) => [b.anchor, b] as const));
+  BY_ANCHOR.set(stories, by);
+  return by;
 }
 
 /** A block that differs between two drafts: its text changed, it is only in one of them, or a decision took its change. */

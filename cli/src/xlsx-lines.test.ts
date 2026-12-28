@@ -11,7 +11,7 @@ import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
 import { bookFile, shortColumn } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 afterEach(removeCopies);
 

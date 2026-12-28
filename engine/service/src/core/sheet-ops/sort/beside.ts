@@ -70,6 +70,8 @@ function orderSplices(t: XmlTokens, op: SortRows, box: Box): XmlSplice[] {
   return descendantsNamed(t, "sortState").flatMap((el) => {
     const at = areaOfText(attrAt(t, el, "ref")?.value ?? "");
     if (at === null || at.top > box.bottom || at.bottom < box.top || at.left > box.right || at.right < box.left) return [];
+    // Rows in an order of nobody's columns: the arrow would show one they are not in.
+    if (op.by.length === 0) return [{ ...elementRange(t, el), text: "" }];
     const p = tagName(t, el).slice(0, -"sortState".length);
     const area = areaText({ top: box.top, bottom: box.bottom, left: box.left, right: box.right });
     const by = op.by.map((k) => {

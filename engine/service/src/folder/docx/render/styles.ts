@@ -6,6 +6,7 @@ import type { LineAt } from "@agentic-office/contracts/folder";
 import { faceWords } from "@agentic-office/contracts/marks";
 import { plural } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
+import { keptWith } from "../../../core/kept.ts";
 import { factsOf, markerKey } from "./lines.ts";
 import { ALIGNED, borderWords, sizeWords } from "./look-words.ts";
 import { propertiesLine, type Properties } from "./properties.ts";
@@ -164,17 +165,25 @@ function handMarks(b: TextBlock, style: readonly Mark[]): Mark[][] {
     .filter((marks) => marks.length > 0);
 }
 
+interface Hand {
+  readonly sets: ReturnType<typeof handMarks>;
+  readonly other: boolean;
+}
+const handOf = keptWith<Hand>();
+const NO_MARKS: readonly Mark[] = [];
+
 /**
  * What a line's words print by hand: "line 4 has bold words; Normal is not bold". It quotes none of them: the body's
  * line shows them in their marks, and a name taken out there would still be found here until the save.
  */
 function handLine(blocks: readonly TextBlock[], where: string, facts: StylesFacts): string | null {
-  const sets = blocks.flatMap((b) => handMarks(b, facts.styleMarks.get(b.anchor) ?? []));
-  const other = blocks.some((b) =>
-    factsOf(b, facts.styleMarks.get(b.anchor) ?? [], facts.faced === true).includes(
-      "other formatting",
-    ),
-  );
+  const hands = blocks.map((b): Hand => {
+    const marks = facts.styleMarks.get(b.anchor) ?? NO_MARKS;
+    const faced = facts.faced === true;
+    return handOf(b.inline, [marks, b.facts, faced], () => ({ sets: handMarks(b, marks), other: factsOf(b, marks, faced).includes("other formatting") }));
+  });
+  const sets = hands.flatMap((h) => h.sets);
+  const other = hands.some((h) => h.other);
   if (sets.length === 0) return other ? `${where} has other formatting` : null;
   const marks = [...new Set(sets.flat())].map((m) => WORDS[m]);
   const kinds = new Set(sets.map((s) => andList(s.map((m) => WORDS[m]), "and")));

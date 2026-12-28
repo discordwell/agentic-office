@@ -212,7 +212,7 @@ function namedSlideOp(k: ParseKit, o: SlideItem, i: number, verb: Exclude<Verb, 
         op: "duplicate_slide",
         slide,
         expect,
-        after: o.after === undefined ? null : anchorOf(k, o.after),
+        after: o.after === undefined ? null : afterOf(k, o, i),
         replace: o.replace ?? [],
       };
     case "move":

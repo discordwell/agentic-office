@@ -6,6 +6,7 @@ import type { FolderLine } from "@agentic-office/contracts/folder";
 import { matchText, tokensMatchText } from "@agentic-office/contracts/marks";
 import { readAttach } from "../parse/attach.ts";
 import type { BaseView } from "./base.ts";
+import { mapped } from "./line.ts";
 import { freshIn } from "./quotes.ts";
 import { unitsOf, type Unit } from "./units.ts";
 
@@ -74,11 +75,11 @@ export function closeBreaks(
   view: BaseView,
   files: ReadonlyMap<string, readonly FolderLine[]>,
 ): Map<string, readonly FolderLine[]> {
-  const own = new Set(
-    [...view.entries.values()].flatMap(({ line }) =>
-      line.kind === "block" ? [tokensMatchText(line.text)] : [],
-    ),
-  );
+  let words: ReadonlySet<string> | null = null;
+  const own = (text: string): boolean => {
+    words ??= new Set([...view.entries.values()].flatMap(({ line }) => (line.kind === "block" ? [tokensMatchText(line.text)] : [])));
+    return words.has(text);
+  };
   /** The paragraphs of the line read last, which the ↳ lines under it quote. */
   let above: readonly Closed[] = [];
   const read = (l: FolderLine): FolderLine => {
@@ -86,12 +87,13 @@ export function closeBreaks(
     above = [];
     const base = l.anchor === "new" ? undefined : view.entries.get(l.anchor)?.line;
     if (l.kind === "block") {
-      if (base === undefined && own.has(tokensMatchText(l.text))) return l;
+      if (base?.kind === "block" && base.text === l.text) return l;
+      if (base === undefined && own(tokensMatchText(l.text))) return l;
       const para = closed(base?.kind === "block" ? base.text : null, l.text);
       above = [para];
       return { ...l, text: para.text };
     }
-    if (l.kind !== "row") return l;
+    if (l.kind !== "row" || (base?.kind === "row" && base.cells === l.cells)) return l;
     const was = base?.kind === "row" ? base.cells : [];
     const cells = l.cells.map((place, p) =>
       place.map((para, j) => closed(was[p]?.[j] ?? null, para)),
@@ -99,5 +101,5 @@ export function closeBreaks(
     above = cells.flat();
     return { ...l, cells: cells.map((place) => place.map((c) => c.text)) };
   };
-  return new Map([...files].map(([path, lines]) => [path, lines.map(read)]));
+  return new Map([...files].map(([path, lines]) => [path, mapped(lines, read)]));
 }

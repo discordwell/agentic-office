@@ -151,8 +151,10 @@ export function project(state: DocState, window: ReadWindow, view: ViewContext):
   const one = (i: number): ProjectedBlock =>
     projectedBlock(story, i, wdoc, view.viewer, parts, marks);
   const context = contextOf(story, range.from, one);
-  let budget =
-    window.budgetChars -
+  const unbounded = window.budgetChars >= Number.MAX_SAFE_INTEGER;
+  let budget = unbounded
+    ? 0
+    : window.budgetChars -
     FRAME_CHARS -
     headerLines(header).join("\n").length -
     blockLines(context, window.grid === true).join("\n").length;
@@ -164,7 +166,7 @@ export function project(state: DocState, window: ReadWindow, view: ViewContext):
     const group: ProjectedBlock[] = [];
     // A cell is named by its row's grid, so a window holds no block of its own for it.
     for (let i = at; i < end; i++) if (story.story.blocks[i]?.kind !== "cell") group.push(one(i));
-    const cost = blockLines(group, window.grid === true).join("\n").length + 1;
+    const cost = unbounded ? 0 : blockLines(group, window.grid === true).join("\n").length + 1;
     if (groups > 0 && cost > budget) break;
     budget -= cost;
     blocks.push(...group);

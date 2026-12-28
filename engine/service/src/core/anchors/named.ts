@@ -4,6 +4,7 @@
 // apart by their order. A stored map holds each entry's name, so the units of the file's next version from another
 // program, which can drop every id or number them anew, find the anchors they had (match.ts).
 import type { AnchorId, AnchorMap, AnyAnchorEntry, DraftRev, RetiredAnchor } from "@agentic-office/types";
+import { keptWith } from "../kept.ts";
 import { matched, PART } from "./match.ts";
 import { fresh, hash32, issuedBy } from "./mint.ts";
 
@@ -19,6 +20,9 @@ export interface UnitName {
 /** Words shorter than this name nothing alone, as a blank line's or "Signed:". */
 const TELLING = 12;
 
+/** What stands before a unit where that is asked for: its own words may name it alone. */
+export const placedBy = (words: string, before: () => string): string => (words.length >= TELLING ? "" : before());
+
 export const namedByWords = (kind: string, words: string, before: string, id = ""): UnitName => ({
   id: id === "" ? "" : `${kind}#${id}`,
   own: `${kind}\u0001${words}`,
@@ -27,16 +31,30 @@ export const namedByWords = (kind: string, words: string, before: string, id = "
 
 const part = (text: string): string => hash32(text).toString(36).padStart(PART, "0");
 
+/** A text and its part where it is the first of its file. */
+interface First {
+  readonly text: string;
+  readonly part: string;
+}
+const firstOf = (text: string): First => ({ text, part: part(`${text}\u00020`) });
+/** What a name comes of: its own words' part, those with what stands before them, and its id. */
+const partsOf = keptWith<{ readonly own: string; readonly placed: First; readonly id: First | null }>();
+
 /** Names as stored entries hold them, no two of one file alike: those of the same words or the same id are counted. */
 export class StoredNames {
   readonly #seen = new Map<string, number>();
-  #counted(text: string): string {
+  #counted({ text, part: first }: First): string {
     const n = this.#seen.get(text) ?? 0;
     this.#seen.set(text, n + 1);
-    return part(`${text}\u0002${n}`);
+    return n === 0 ? first : part(`${text}\u0002${n}`);
   }
-  of({ id, own, place }: UnitName): string {
-    return `${part(own)}${this.#counted(`${own}\u0002${place}`)}${id === "" ? "" : this.#counted(id)}`;
+  of(name: UnitName): string {
+    const { own, placed, id } = partsOf(name, [], () => ({
+      own: part(name.own),
+      placed: firstOf(`${name.own}\u0002${name.place}`),
+      id: name.id === "" ? null : firstOf(name.id),
+    }));
+    return `${own}${this.#counted(placed)}${id === null ? "" : this.#counted(id)}`;
   }
 }
 

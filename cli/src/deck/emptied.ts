@@ -4,8 +4,8 @@
 import type { PieceModel, TextBody } from "@agentic-office/service/core/pml";
 import { readDeck, type DeckModel } from "@agentic-office/service/core/pml";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
-import { inkShare } from "./bands.ts";
-import { slideFit } from "./drawn.ts";
+import { inkShare } from "@agentic-office/deck/bands";
+import { slideFit } from "@agentic-office/deck/drawn";
 
 /** A slide's content area under this share of ink is mostly empty. */
 const FULL = 1 / 3;

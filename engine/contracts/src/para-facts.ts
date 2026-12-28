@@ -41,6 +41,8 @@ export interface ParaSetEffect {
   readonly before?: number | null;
   readonly after?: number | null;
   readonly line?: number | null;
+  /** No space between it and a paragraph of its style beside it (w:contextualSpacing). */
+  readonly close?: boolean | null;
   readonly keepNext?: boolean | null;
   /** Its lines stay on one page (w:keepLines). */
   readonly keepLines?: boolean | null;

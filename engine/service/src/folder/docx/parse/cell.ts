@@ -53,7 +53,8 @@ export function splitOutside(text: string, sep: string): string[] {
   return out;
 }
 
-const MERGED = "⟨merged⟩";
+/** A place that the merge of the cell before it covers. */
+export const MERGED = "⟨merged⟩";
 /** A cell that continues the vertical merge of the cell above it (render/lines.ts); typed, it joins that merge. */
 export const MERGED_ABOVE = "⟨merged above⟩";
 /** A cell's own fill in its [ ], as styles.md words a fill; "none" takes it off. */
@@ -145,8 +146,8 @@ const partHead = (part: string, styled: Styled): Head =>
   anchorHead(lookHead(headless(part), styled));
 
 /** A cell paragraph's marker: as a block line's, but always before words, so a lone "-" or "#" stays words. */
-const CELL_HEADING = /^(#{1,9}) (?=\S)/u;
-const CELL_ITEM = /^((?: {2})*)- (?=\S)/u;
+const CELL_HEADING = /^(#{1,9}) (?= *\S)/u;
+const CELL_ITEM = /^((?: {2})*)- (?= *\S)/u;
 
 /** A cell paragraph's form after its head: its marker and ⟨label⟩, and the words after them. */
 function partForm(head: Head): { readonly form: CellForm | null; readonly rest: string } {
@@ -169,6 +170,9 @@ function partForm(head: Head): { readonly form: CellForm | null; readonly rest: 
   };
   return { form: Object.keys(form).length === 0 ? null : form, rest };
 }
+
+/** The words of a cell's part after its {anchor}, its [ ]s, its marker and its ⟨label⟩, as they stand at its end. */
+export const partWords = (part: string): string => partForm(partHead(part, new Set())).rest;
 
 /** A cell's part whose first words open a span that a later part closes, as [One ¶ Two]{…}, or null. */
 function cutSpan(part: string, later: readonly string[]): Head | null {

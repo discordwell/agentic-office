@@ -8,6 +8,7 @@ export {
   type LatentException,
   type LatentStyles,
 } from "./latent.ts";
+export { hexOf } from "./hex.ts";
 export { isLinkStyle, linkStyle } from "./link-style.ts";
 export { findStyle, type StyleLookup } from "./lookup.ts";
 export {

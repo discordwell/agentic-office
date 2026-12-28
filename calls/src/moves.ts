@@ -1,92 +1,127 @@
 // A line that an edit put elsewhere, told as one change. A save writes a move as a line gone and one come, and of two
 // ways to the same order takes the one with less to write: for a table that goes up, the paragraphs it passes go down.
 // Whatever it wrote, the change is the asked one, with all its revisions, so that one decision takes the move back.
-import { lineBefore } from "./changes.ts";
-import { within, type Laid, type Layout } from "./layout.ts";
-import type { WordChange } from "./types.ts";
-
-type Bare = Omit<WordChange, "id">;
+import { lineBefore, type SaidChange } from "./changes.ts";
+import type { Written } from "./edits.ts";
+import { placed, within, type Laid, type Layout } from "./layout.ts";
 
 /** A line's words without its number in a list and the names of its cells' paragraphs, which a move may change. */
 const bare = (text: string | null): string => (text ?? "").replace(/⟨[^⟩]*⟩ |\{[0-9a-z]{6}\}/gu, "");
+/** Those words without the look and the sign that is written before them. */
+const worded = (text: string | null): string => bare(text).replace(/^\s*(?:\[(?:[^\]\\]|\\.)*\] ?)?(?:#{1,9} |- )?/u, "").trim();
 
-/** Those words without the look that is written before them. */
-const worded = (text: string): string => bare(text).replace(/^\[(?:[^\]\\]|\\.)*\] ?/u, "").trim();
+/** What a move is written as: a decision, a comment and a page's setup beside it are changes of their own. */
+const WRITTEN: ReadonlySet<SaidChange["kind"]> = new Set(["added", "removed", "text", "format"]);
+const numbers = (all: readonly (readonly number[])[]): number[] => [...new Set(all.flat())].sort((a, b) => a - b);
+
+export interface Moves {
+  readonly written: Pick<Written, "moved" | "named" | "removed">;
+  readonly before: Layout;
+  readonly after: Layout;
+  readonly nowOf: ReadonlyMap<Laid, Laid>;
+}
 
 /** `changes` with one for each move in the place of what it was written as. */
-export function movesTold(
-  changes: readonly Bare[],
-  moved: ReadonlyMap<Laid, number>,
-  before: Layout,
-  after: Layout,
-  nowOf: ReadonlyMap<Laid, Laid>,
-): Bare[] {
-  if (moved.size === 0) return [...changes];
-  const above = ({ lines }: Layout, l: Laid): Laid | undefined => lines[lines.indexOf(l) - 1];
-  const stayed = (l: Laid, now: Laid): boolean => {
-    let up = above(before, l);
-    while (up !== undefined && !nowOf.has(up)) up = above(before, up);
-    return (up === undefined ? undefined : nowOf.get(up)) === above(after, now);
-  };
-  const left = new Set(changes);
-  const told = new Map<string, Bare>();
-  const take = (some: readonly Bare[]): number[] => {
-    for (const c of some) left.delete(c);
-    return [...new Set(some.flatMap((c) => c.revisions))].sort((a, b) => a - b);
-  };
+export function movesTold(changes: readonly SaidChange[], m: Moves): SaidChange[] {
+  const { written, before, after, nowOf } = m;
+  if (written.moved.size === 0) return [...changes];
   const byName = new Map(after.lines.map((l) => [l.line as string, l] as const));
+  const left = new Set(changes);
+  const told: SaidChange[] = [];
+  const take = (some: readonly SaidChange[]): number[] => {
+    for (const c of some) left.delete(c);
+    return numbers(some.map((c) => c.revisions));
+  };
+  const parts = (...kinds: readonly SaidChange["kind"][]): SaidChange[] => [...left].filter((c) => WRITTEN.has(c.kind) && kinds.includes(c.kind));
+  const emptied = (c: SaidChange): boolean => c.kind === "removed" || (c.kind === "text" && worded(c.now) === "");
   const passed: [Laid, number, Laid][] = [];
-  for (const [l, edit] of moved) {
-    const own = new Set([l, ...before.lines.filter((x) => within(x, l))].map((x) => x.line as string));
+  for (const [l, edit] of written.moved) {
     const now = nowOf.get(l);
-    // A last line that went leaves its paragraph, emptied, or as it was where it had no words.
-    const left = now === undefined || (worded(now.text) === "" && (worded(l.text) !== "" || stayed(l, now)));
-    const come = left ? comeOf(changes, l, edit) : undefined;
-    const head = byName.get(come?.line ?? "") ?? now;
-    if (head === undefined) continue;
-    if (come === undefined) {
-      passed.push([l, edit, head]);
+    const blank = worded(l.text) === "";
+    const come = now === undefined || worded(now.text) === "" ? cameAs(parts("added"), l, edit) : undefined;
+    const head = come === undefined ? undefined : byName.get(come.line ?? "");
+    // An empty last line that stays where it is, and stands there too: a line more, which the change says.
+    if (now !== undefined && blank && come !== undefined && stood(m, l, now)) continue;
+    if (come === undefined || head === undefined || (blank && now !== undefined)) {
+      if (now !== undefined) passed.push([l, edit, now]);
       continue;
     }
-    const all = new Set([head, ...after.lines.filter((x) => within(x, head))].map((x) => x.line as string));
-    const gone = changes.filter((c) => c.comment === undefined && c.oldLine !== null && own.has(c.oldLine) && (c.kind === "removed" || worded(c.now ?? "") === "" || c.revisions.some((r) => come.revisions.includes(r))));
-    told.set(head.line, movedTo(l, head, after, edit, take([...changes.filter((c) => c.kind === "added" && all.has(c.line ?? "")), ...gone])));
+    const own = [l, ...before.lines.filter((x) => within(x, l))];
+    const names = new Set(own.map((x) => x.line as string));
+    const there = [head, ...after.lines.filter((x) => within(x, head))];
+    const came = parts("added").filter((c) => there.some((x) => x.line === c.line));
+    const gone = parts("removed", "text").filter((c) => c.oldLine !== null && names.has(c.oldLine) && (emptied(c) || c.revisions.some((r) => come.revisions.includes(r))));
+    // A row of a moved table that another edit gave other words is a change of its own.
+    if (own.length === there.length)
+      for (const [k, x] of own.entries()) {
+        const y = there[k];
+        if (k === 0 || y === undefined || bare(x.text) === bare(y.text)) continue;
+        told.push(reworded(x, y, came.find((c) => c.line === y.line)?.revisions ?? [], written));
+      }
+    told.push(movedTo(l, head, after, edit, take([...came, ...gone])));
   }
   for (const [l, edit, now] of passed) {
-    const others = [...left].filter((c) => c.edit === undefined && c.comment === undefined);
-    // Of a part's last line that went up the emptied paragraph is left.
-    const gone = others.filter((c) => c.kind === "removed" || (c.kind === "text" && worded(c.now ?? "") === ""));
-    const come = others.filter((c) => c.kind === "added");
-    const beside = gone.flatMap((g) => {
-      const same = come.findIndex((c) => bare(c.now) === bare(g.was));
-      return same < 0 ? [] : [g, ...come.splice(same, 1)];
-    });
-    const same = [...left].filter((c) => c.comment === undefined && c.line === now.line);
-    told.set(now.line, movedTo(l, now, after, edit, take([...beside, ...same])));
+    const some: SaidChange[] = parts("text", "format").filter((c) => c.line === now.line);
+    for (const g of parts("removed", "text").filter(emptied)) {
+      const old = before.lines.find((x) => x.line === g.oldLine);
+      if (old === undefined || written.removed.has(old) || written.moved.has(old)) continue;
+      const by = written.named.get(old);
+      const come = parts("added").find((c) => !some.includes(c) && (by === undefined ? c.edit === undefined && bare(c.now) === bare(g.was) : c.edit === by));
+      const there = come === undefined ? undefined : byName.get(come.line ?? "");
+      if (come === undefined || there === undefined) continue;
+      some.push(g, come);
+      if (by !== undefined) told.push(reworded(old, there, numbers([g.revisions, come.revisions]), written));
+    }
+    told.push(movedTo(l, now, after, edit, take(some)));
   }
-  // Each where its line stands now, the others in the order they had.
+  return inOrder([...left], withFollowed(told, [...left], after), after);
+}
+
+/** The line that a moved one came as: the edit's own, or where no save says whose it is, the first with its words. */
+const cameAs = (added: readonly SaidChange[], l: Laid, edit: number): SaidChange | undefined =>
+  added.find((c) => c.edit === edit && (worded(c.now) !== "" || worded(l.text) === "")) ?? added.find((c) => c.edit === undefined && bare(c.now) === bare(l.text));
+
+/** Whether a line stands after the same line as before. */
+function stood({ before, after, nowOf }: Moves, l: Laid, now: Laid): boolean {
+  let k = before.lines.indexOf(l) - 1;
+  while (k >= 0 && !nowOf.has(before.lines[k] as Laid)) k--;
+  const above = before.lines[k];
+  return (above === undefined ? undefined : nowOf.get(above)) === after.lines[after.lines.indexOf(now) - 1];
+}
+
+/**
+ * The moves with the revisions of what followed, as the reference that names a moved clause, where nothing else was
+ * asked: one decision takes all of it back. Those of a line that was moved before are of one move with that.
+ */
+function withFollowed(told: readonly SaidChange[], left: readonly SaidChange[], after: Layout): SaidChange[] {
+  const alone = told.length === 1 && left.every((c) => c.followed === true);
+  return told.map((c) => {
+    if (c.kind !== "moved" || c.revisions.length === 0) return c;
+    const pending = after.lines.find((l) => l.line === c.line)?.pending.filter((p) => p.kind === "move") ?? [];
+    const more = pending.map((p) => p.id.split("+").map(Number)).filter((ids) => ids.some((x) => c.revisions.includes(x)));
+    return { ...c, revisions: numbers([c.revisions, ...more, ...(alone ? left.map((x) => x.revisions) : [])]) };
+  });
+}
+
+/** Each change that is told anew where its line stands, the others in the order they had. */
+function inOrder(left: readonly SaidChange[], told: readonly SaidChange[], after: Layout): SaidChange[] {
   const at = new Map(after.lines.map((l, k) => [l.line as string, k] as const));
   const out = [...left];
-  for (const [line, c] of told) {
-    const k = out.findIndex((x) => x.kind !== "removed" && (at.get(x.line ?? "") ?? -1) >= (at.get(line) ?? 0));
+  for (const c of told) {
+    const k = out.findIndex((x) => x.kind !== "removed" && (at.get(x.line ?? "") ?? -1) >= (at.get(c.line ?? "") ?? 0));
     out.splice(k < 0 ? out.length : k, 0, c);
   }
   return out;
 }
 
-/** The line that a moved one came as: the edit's own, or where no save says whose it is, the first with its words. */
-const comeOf = (changes: readonly Bare[], l: Laid, edit: number): Bare | undefined => {
-  const added = changes.filter((c) => c.kind === "added");
-  return added.find((c) => c.edit === edit) ?? added.find((c) => c.edit === undefined && bare(c.now) === bare(l.text));
-};
+function reworded(old: Laid, now: Laid, revisions: readonly number[], { named }: Pick<Written, "named">): SaidChange {
+  const edit = named.get(old);
+  return { kind: "text", ...placed(now, old), was: old.text, now: now.text, revisions, ...(edit === undefined ? { followed: true as const } : { edit }) };
+}
 
-const movedTo = (l: Laid, now: Laid, after: Layout, edit: number, revisions: number[]): Bare => ({
+const movedTo = (l: Laid, now: Laid, after: Layout, edit: number, revisions: number[]): SaidChange => ({
   kind: "moved",
-  part: now.part,
-  line: now.line,
-  para: now.para,
-  oldLine: l.line,
-  oldPara: l.para,
+  ...placed(now, l),
   after: lineBefore(after, now),
   was: l.text,
   now: now.text,

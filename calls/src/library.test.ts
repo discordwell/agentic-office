@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Changed, Reading } from "./index.ts";
+import { book } from "./testing/book.ts";
 import { para, partOf, run, word } from "./testing/word.ts";
 
 const REPO = resolve(import.meta.dirname, "../..");
@@ -66,6 +67,19 @@ test("read and change work from the packed library, in a folder that holds nothi
   expect(partOf(readFileSync(join(app, "tracked.docx")))).toContain('w:author="Karl Wren"');
   expect(readdirSync(app).sort()).toEqual([...before, "direct.docx", "tracked.docx"].sort());
   expect(readdirSync(own)).toEqual([]);
+});
+
+test("a workbook's formulas are worked out from the packed library, and its engine lets the program end", () => {
+  writeFileSync(join(app, "fees.xlsx"), book([{ name: "Fees", rows: [["Gig", 27], ["Punt", 3], ["All", { f: "SUM(B1:B2)", v: 30 }]] }]));
+  writeFileSync(
+    join(app, "fees.mjs"),
+    `import { readFileSync } from "node:fs";
+import { change } from "agentic-office/calls";
+const done = await change(readFileSync("fees.xlsx"), [{ cell: "Fees!B2", value: 5 }], { author: "Ann Teal" });
+console.log(JSON.stringify(done.changes.map((c) => c.now)));
+`,
+  );
+  expect(JSON.parse(ran(process.execPath, ["fees.mjs"], app))).toEqual(["B2: 5", "B3: =SUM(B1:B2) → 32"]);
 });
 
 test("the package's own types describe the two calls", () => {

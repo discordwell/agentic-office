@@ -2,7 +2,7 @@
 // with the names in it. A tracked move leaves its paragraph's bookmarks in the old place, which goes as the move is
 // accepted, so a REF or PAGEREF field that leads there is written anew, to a copy in the new place (moved-marks.ts). A
 // table of contents is built again whole. Nothing else can be led elsewhere as a tracked change: such a paragraph stays.
-import { attr, fieldName, type Named, type WDoc } from "../wml/index.ts";
+import { attr, fieldName, placesAmong, type Named, type WDoc } from "../wml/index.ts";
 import { textContent, TOKEN } from "../xml/index.ts";
 import { paraOf } from "../contents/fields.ts";
 
@@ -66,8 +66,7 @@ export function pointersIn(n: Named): Pointer[] {
     const plain = alone && inLine(n, f.at) && inLine(n, end) && paraOf(n, f.at) === paraOf(n, end);
     out.push({ at: f.at, names: wordsOf(f.code), k: within ? "contents" : plain ? "reference" : "fixed" });
   };
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.t.kind[i] === TOKEN.end) continue;
+  for (const i of placesAmong(n, ["w:instrText", "w:hyperlink", "w:fldSimple", "w:fldChar"])) {
     const name = n.name[i];
     const top = open.at(-1);
     if (name === "w:instrText" && top?.shown === false) top.code += textContent(n.t, i);
@@ -110,9 +109,8 @@ export function heldPlaces(wdoc: WDoc): ReadonlySet<number> {
   if (n === undefined) return out;
   const led = namesLedTo(wdoc);
   const starts = new Map<string, { readonly para: number; readonly name: string }>();
-  for (let i = 0; i < n.t.count; i++) {
+  for (const i of placesAmong(n, ["w:bookmarkStart", "w:bookmarkEnd"])) {
     const end = n.name[i] === "w:bookmarkEnd";
-    if (!end && n.name[i] !== "w:bookmarkStart") continue;
     const id = attr(n, i, "w", "id") ?? "";
     const para = paraOf(n, i);
     if (!end) {

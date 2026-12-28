@@ -10,7 +10,7 @@ import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml
 import { filledLines } from "@agentic-office/service/ao/xlsx";
 import { columnLetters } from "@agentic-office/types";
 import { spans } from "../limit.ts";
-import { sheetPath } from "./layout.ts";
+import { sheetPath } from "@agentic-office/service/folder/xlsx";
 
 /** More pages than this is long for a sheet a person reads on paper. */
 const MANY = 20;

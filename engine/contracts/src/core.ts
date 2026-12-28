@@ -41,7 +41,7 @@ import type { ConstructKind } from "./construct-checks.ts";
 import type { FinishResult } from "./claim.ts";
 import type { DisplacedOp } from "./ledger.ts";
 import type { OpBatch, ProposalEntry, ReviewDecision } from "./ops.ts";
-import type { PersonChangeNote } from "./projection.ts";
+import type { PersonChangeNote, Projection } from "./projection.ts";
 import type { Applied, Refused, WriteResult } from "./receipt.ts";
 import type { ProtectedPart, RefusalReason } from "./refusal.ts";
 import type { DocSidecarStore } from "./sidecar.ts";
@@ -225,6 +225,12 @@ export interface DocPolicy {
    */
   readonly widenCutText?: boolean;
   /**
+   * A workbook batch lays out nothing that its ops do not ask: a column is widened for a figure only where Excel does it
+   * as the figure is typed, one with no width of its own or fitted to its figures, and a new sheet keeps Excel's page
+   * set-up. Absent: false.
+   */
+  readonly onlyAskedLayout?: boolean;
+  /**
    * A deletion takes a block content control whole and a section break on a line of its own. Absent: false, and both
    * are refused as kept as is. The agentic office's folder gives true: its lines show them to delete.
    */
@@ -251,6 +257,11 @@ export interface DocPolicy {
    * office's folder gives true: it says the deck's own together, by how many there are.
    */
   readonly everyLook?: boolean;
+  /**
+   * A deck's write does what its ops ask and nothing beside: no row, column, box, caption, empty place or text scale
+   * that no op names changes to suit it. Absent: they do, as an agent that sees no slide would have to ask for each.
+   */
+  readonly onlyAsked?: true;
   /**
    * The name a Word file's new comments and replies carry, its tracked changes carrying the actor's. Absent: the
    * actor's too. The agentic office's folder gives Word's own for nobody while no person is named.
@@ -330,6 +341,8 @@ export interface DocSession {
   readonly actor: ToolActor;
   outline(input: unknown, call: CallId): Promise<OutlineOutput | Refused>;
   read(input: unknown, call: CallId): Promise<ReadOutput | Refused>;
+  /** Every story of the draft whole, its tables with their grids, as a folder lays them out: reads with no window. */
+  stories(doc: FileId): Promise<readonly Projection[]>;
   apply(doc: FileId, batch: OpBatch, call: CallId): Promise<DraftAdvance>;
   check(input: unknown, call: CallId): Promise<CheckReport | Refused>;
   /**
@@ -392,7 +405,8 @@ export interface DocSessionDeps {
   /** PDFium, which reads a PDF's text and form layer and draws its pages. None: NO_PDFIUM. */
   readonly pdfium: PdfEngine;
   /** PDF.js, the second reader of every PDF write. None: NO_PDFJS. */
-  readonly pdfjs: SecondReader;
+  /** null: a host that asks no second reader, as a call in one thread, whose files PDFium alone reads back. */
+  readonly pdfjs: SecondReader | null;
   /** An office file to a PDF, which pdfium draws. Absent: no doc.render is served. */
   readonly converter?: OfficeConverter;
 }

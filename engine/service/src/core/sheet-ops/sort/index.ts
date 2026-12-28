@@ -131,6 +131,23 @@ function declaredOf(was: SheetModel, now: SheetModel, box: Box): SortMade["decla
   return { cells, layout: { sheet, widths: [], heights }, notes };
 }
 
+/** A list's rows from `top` on put in an order that is given: `order[k]` is the row that comes to `top + k`. */
+export function reorderedRows(book: SheetDraft, sheet: SheetModel, top: number, order: readonly number[]): SheetDraft | RefusalReason {
+  const bottom = top + order.length - 1;
+  const table = sheet.tables.find((t) => t.range.top <= bottom && t.range.bottom >= top);
+  const cols: SortRows["cols"] = table === undefined ? [sheet.used?.left ?? 1, sheet.used?.right ?? 1] : [table.range.left, table.range.right];
+  const op: SortRows = { op: "sort_rows", sheet: sheet.key, rows: [top, bottom], cols, by: [] };
+  const box = boxOf(book.model, op);
+  if ("code" in box) return box;
+  if (besideBox(box)) return stopped({ problem: "cells beside the table would stay where they are", expected: "the rows moved cell by cell" });
+  const plan = formulaPlan(op, box);
+  if ("problem" in plan) return stopped(plan);
+  const laid = written(book, op, box, plan, order);
+  if ("code" in laid) return laid;
+  const model = laid.read("reordered rows reread");
+  return "code" in model ? model : { doc: laid.doc, model };
+}
+
 /** The sort planned on the draft: its parts and what the rows hold after it; or why they are not sorted. */
 export function sortedRows(book: SheetDraft, op: SortRows, index: number): SortMade | RefusalReason {
   const box = boxOf(book.model, op);

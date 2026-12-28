@@ -2,10 +2,12 @@
 // among its words go along (table-move.ts writes it, directly alone). What reaches past it keeps it where it is: a
 // bookmark, a comment or a field that ends in another paragraph, a section break it holds, a pending change, and the
 // tables it parts or ends the body after.
+import { remembering } from "@agentic-office/contracts/marks";
 import { attr, children, type Named } from "../wml/index.ts";
 
 /** Elements that open or close something by an id, by their name less its Start or End. */
 const EDGE = /^w:(\w+)Range(Start|End)$|^w:(bookmark|perm)(Start|End)$/u;
+const edgeOf = remembering((name) => EDGE.exec(name));
 const CHANGED = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo"]);
 const BLOCKS = new Set(["w:p", "w:tbl", "w:sdt"]);
 
@@ -21,7 +23,7 @@ export function closed(n: Named, p: number, pending = false): boolean {
       fields += type === "begin" ? 1 : type === "end" ? -1 : 0;
       if (fields < 0) return false;
     }
-    const m = EDGE.exec(name);
+    const m = edgeOf(name);
     if (m === null) continue;
     const key = `${m[1] ?? m[3]} ${attr(n, i, "w", "id")}`;
     if ((m[2] ?? m[4]) === "Start") open.add(key);

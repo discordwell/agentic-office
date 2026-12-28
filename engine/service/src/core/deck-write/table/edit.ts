@@ -21,7 +21,7 @@ import { merged, rowMove } from "./move.ts";
 import { cellColoured } from "./recolour.ts";
 import { newCells } from "./new-cells.ts";
 import { declareRestyled } from "./restyled.ts";
-import { asDrawn, gridSized, type Fit, type Sized } from "./fit.ts";
+import { asDrawn, asPut, gridSized, type Fit, type Sized } from "./fit.ts";
 import { followsEdit } from "./follow.ts";
 import { gridOf, type Holder } from "./grid-read.ts";
 import { headerInPlace } from "./header-place.ts";
@@ -29,7 +29,7 @@ import { drawnWith, rowHeights } from "./measure.ts";
 import { footerTop, sharedRows } from "./rows.ts";
 import { counted, only } from "./refusals.ts";
 import { ruled } from "./lines.ts";
-import { frameOf } from "./rewrite.ts";
+import { extentOf, frameOf } from "./rewrite.ts";
 import { cellsMade, tableTold } from "./said.ts";
 import { cellSizes, sizeText, type CellSizes } from "./sizes.ts";
 
@@ -151,7 +151,7 @@ function columnEdit(
     const cut = G.columnGoes(g, c);
     if (!cut.ok)
       return g.widths.length === 1 ? only(index, "deleteColumn", cut.why) : merged(op.anchor);
-    G.deleteColumn(g, c);
+    G.deleteColumn(g, c, w.ctx.onlyAsked === true);
     h.changes.push(`column ${c + 1} deleted ("${quote}")`);
     h.fit ??= { why: "column", width: null, widths: null, index };
     return null;
@@ -164,7 +164,7 @@ function columnEdit(
   const beside = g.rows.map((row) => row.cells[c]);
   const cells = newCells(w, g, h.a, op, beside, { index, id: h.op, part: h.slide.part, read: h.read });
   if (!Array.isArray(cells)) return cells;
-  G.addColumn(g, to, cells);
+  G.addColumn(g, to, cells, w.ctx.onlyAsked === true ? (g.widths[c] ?? null) : null);
   h.changes.push(`column added ${op.where} column ${c + 1} ("${op.cells[0] ?? ""}")`);
   h.fit ??= { why: "column", width: null, widths: null, index };
   return null;
@@ -287,12 +287,14 @@ export function finishTables(w: DeckWork): RefusalReason | null {
     const drawn = drawnWith(w, h.slide, first.xml, () => undefined, first);
     if (typeof drawn === "string")
       return { code: "core_fault", guard: "post_write_check", id: drawn };
-    const measured = looksOnly(h) ? asDrawn(h.grid) : gridSized(w, h, drawn);
+    const isAsked = h.fit?.why === "asked" || h.sizes !== null;
+    const measured = looksOnly(h) ? asDrawn(h.grid) : w.ctx.onlyAsked === true && !isAsked ? asPut(w, h, drawn) : gridSized(w, h, drawn);
     if ("code" in measured) return measured;
     const sized = heightTaken(w, h, drawn, measured);
     if ("code" in sized) return sized;
     const heights = sized.heights;
-    const out = frameOf(h, heights, sized.x);
+    const extent = extentOf(h.piece, sized.widths, heights, isAsked || h.height !== null);
+    const out = frameOf(h, heights, sized.x, extent);
     const rows = (h.piece.table?.rows ?? []).map((_, r0) => {
       const at = h.grid.rows.findIndex((row) => row.origin === r0);
       return at < 0 ? null : at;
@@ -321,12 +323,12 @@ export function finishTables(w: DeckWork): RefusalReason | null {
       made,
     });
     declareRestyled(w, h);
-    told(w, h, sized);
+    told(w, h, sized, extent);
   }
   return null;
 }
 
-function told(w: DeckWork, h: Held, s: Sized): void {
+function told(w: DeckWork, h: Held, s: Sized, extent: ReturnType<typeof extentOf>): void {
   const heights = s.heights;
   const slide = w.slideNumber(h.slide);
   const cells = h.grid.rows.map((r) => r.cells.map((c) => ({ text: c.text, anchor: c.anchor ?? h.anchor })));
@@ -349,6 +351,7 @@ function told(w: DeckWork, h: Held, s: Sized): void {
       styleId: h.piece.table?.style ?? "",
       widths: s.widths,
       heights,
+      extent,
       box: null,
       footer: footerTop(w.state.deck, h.slide),
       x,

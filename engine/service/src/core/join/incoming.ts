@@ -62,7 +62,7 @@ export class Incoming {
     const { n } = f;
     const src = new Source(n);
     const rel: Rel = (id) => this.relIn(f.main, j.first.main, id);
-    const own = sectionSplices({ n, settings: f.settings, leads: this.leads, evens: j.evens, before: j.leaves, blank: (which, low) => j.blank(which, low), rel, items: this.sectionItems() });
+    const own = sectionSplices({ n, settings: f.settings, leads: this.leads, evens: j.evens, before: j.leaves, on: f.on, given: j.headsGiven(), blank: (which, low) => j.blank(which, low), rel, items: this.sectionItems() });
     j.leaves = own.leaves;
     src.add(own.splices);
     this.linked(src, rel, rel);
@@ -183,7 +183,7 @@ export class Incoming {
       bookmarks: this.renamed.names("bookmark"),
       styles: this.styles.renamed(),
       whole: () => mark("_JoinedFile"),
-      pages: () => pagesCode(this.f.n, () => mark("_JoinedFileEnd")),
+      pages: () => (this.f.on.numbers || this.j.through ? null : pagesCode(this.f.n, () => mark("_JoinedFileEnd"))),
       counted: this.j.counted,
       counts: this.counts,
       keeps: (name) => this.leads || (properties.has(name) && properties.get(name) === this.j.first.properties.get(name)),

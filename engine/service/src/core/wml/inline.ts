@@ -28,6 +28,8 @@ export interface ReadContext {
   readonly sheet: StyleSheet;
   /** Relationship targets of the part, by id: hyperlinks. */
   readonly rels: ReadonlyMap<string, string>;
+  /** How often what was read asked where a relationship leads. */
+  led: number;
   readonly fields: FieldReader;
   /** What a picture's line says of its colours, by the relationship that holds its file; null for screen colours. */
   readonly colours?: (id: string) => string | null;
@@ -173,6 +175,7 @@ export class InlineReader {
     const anchor = attr(n, c, "w", "anchor");
     // A w:hyperlink with both leads to a place in the file or page its relationship names (17.16.22).
     const place = anchor === undefined ? "" : `#${anchor}`;
+    if (rid !== undefined) this.ctx.led++;
     const target = `${rid === undefined ? "" : (this.ctx.rels.get(rid) ?? "")}${place}`;
     const kids = this.wrapped(c, () => this.content(c));
     this.target.push({ k: "link", at: c, target, children: kids });
@@ -325,6 +328,7 @@ export class InlineReader {
     if (colours === undefined || !facts.construct.startsWith("drawing.")) return "";
     for (const [name, id] of PICTURE_FILES)
       for (const at of outermost(n, c, name)) {
+        this.ctx.led++;
         const said = colours(attr(n, at, "r", id) ?? "");
         if (said !== null) return `, ${said}`;
       }

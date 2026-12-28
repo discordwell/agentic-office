@@ -167,3 +167,10 @@ export function word(blocks: string, { header, settings, rels, comments, footnot
   if (!r.ok) throw new Error(r.refusal.detail);
   return savePackage(r.doc);
 }
+
+/** The file with one part's text made another. */
+export function edited(bytes: Uint8Array, part: string, by: (xml: string) => string): Uint8Array {
+  const r = replaceParts(opened(bytes), [{ part: part as PartName, text: by(partOf(bytes, part)) }]);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  return savePackage(r.doc);
+}

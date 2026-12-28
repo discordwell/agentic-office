@@ -11,7 +11,7 @@ import type {
 import type { RevisionKey } from "@agentic-office/types";
 import { removes } from "../revisions/read/shape.ts";
 import { marksOf, otherSignature, textSlot } from "../styles/index.ts";
-import type { ObjectPiece, Piece, Revision, WDoc } from "../wml/index.ts";
+import { firstRead, type ObjectPiece, type Piece, type Revision, type WDoc } from "../wml/index.ts";
 import { altLabel, boxLabel, scriptsTold, type Script } from "@agentic-office/contracts/marks";
 import { atomKindOf, atomToken, levelOf, quote } from "./coverage.ts";
 import { fieldToken } from "./field-code.ts";
@@ -87,6 +87,8 @@ class Presenter {
   private readonly signatures = new Set<string>();
   private visible = false;
   private hasHidden = false;
+  /** Whether it shows a note's number, which other notes change. */
+  numbered = false;
 
   /** Set when the caller asks for each text's own face (the folder). */
   private readonly styled: Styled | null;
@@ -223,6 +225,7 @@ class Presenter {
 
   private objectLabel(p: ObjectPiece): string {
     if (p.note !== null) {
+      this.numbered = true;
       const n = this.wdoc.noteNumbers.get(`${p.note.kind}:${p.note.id}`);
       return `${p.note.kind} ${n ?? p.note.id}`;
     }
@@ -285,6 +288,7 @@ class Presenter {
     for (const [k, { at: _place, ...p }] of sub.pending) if (!this.pending.has(k)) this.pending.set(k, p);
     for (const u of sub.units) this.units.push(u);
     if (sub.hasHidden) this.hasHidden = true;
+    if (sub.numbered) this.numbered = true;
     for (const { id, quote: words } of sub.result().comments) {
       if (this.starts.has(id)) {
         if (sub.ends.has(id) && !this.ends.has(id)) this.late.push(id);
@@ -390,13 +394,21 @@ function sameMarks(a: readonly Mark[], b: readonly Mark[]): boolean {
   return a.length === b.length && a.every((m, i) => m === b[i]);
 }
 
+/** What pieces say, for those that name no place in the part and no note: it stays as it is in every later draft. */
+const SAID = new WeakMap<readonly Piece[], Presented>();
+
 /** A paragraph's pieces as the agent reads them; with `looks`, each text carries its own face (looks.ts). */
 export function present(
   pieces: readonly Piece[],
   wdoc: WDoc,
   looks: LookBase | null = null,
 ): Presented {
+  const first = firstRead(pieces);
+  const had = looks === null ? SAID.get(first) : undefined;
+  if (had !== undefined) return had;
   const p = new Presenter(wdoc, looks);
   p.pieces(pieces);
-  return p.result();
+  const said = p.result();
+  if (looks === null && !p.numbered && said.units.length === 0) SAID.set(first, said);
+  return said;
 }

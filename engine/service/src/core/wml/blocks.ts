@@ -22,6 +22,7 @@ import { readParaProps, type ParaProps as OwnPara } from "../styles/para.ts";
 import { cellConditions, cnfFlags, tableLook, type ConditionFlags } from "../styles/table.ts";
 import type { FieldReader } from "./fields.ts";
 import { InlineReader, type ReadContext } from "./inline.ts";
+import { moved, type Known } from "./known.ts";
 import type {
   Counted,
   Revision,
@@ -46,6 +47,36 @@ export interface BlockReader {
   inherited: readonly ShapeProblem[];
   /** The table style and conditional formats of the cell being read, or null outside every table. */
   cell: CellStyle | null;
+  /** The blocks read whole, by their tokens: those of an earlier draft that stand here as they were, and those read. */
+  readonly known: Map<number, Known>;
+}
+
+const sameCell = (a: CellStyle | null, b: CellStyle | null): boolean =>
+  a === b ||
+  (a !== null && b !== null && a.style === b.style && a.conditions.length === b.conditions.length && a.conditions.every((c, k) => c === b.conditions[k]));
+
+const countedSince = (now: Counted, was: Counted): Counted => {
+  const out: Counted = {};
+  for (const key of Object.keys(now) as (keyof Counted)[]) if (now[key] !== was[key]) out[key] = (now[key] ?? 0) - (was[key] ?? 0);
+  return out;
+};
+
+/** The block at `c`, as `read` reads it or as it is known. */
+function blockAt(r: BlockReader, c: number, read: () => WBlock): WBlock {
+  const { fields } = r.ctx;
+  if (fields.active || r.inherited.length > 0) return read();
+  const had = r.known.get(c);
+  if (had !== undefined && had.note === r.note && sameCell(had.cell, r.cell)) {
+    const block = moved(had.block, had.by);
+    if (had.by !== 0) r.known.set(c, { ...had, block, by: 0 });
+    for (const key of Object.keys(had.counted) as (keyof Counted)[]) r.counted[key] = (r.counted[key] ?? 0) + (had.counted[key] ?? 0);
+    return block;
+  }
+  const [loose, led, counted] = [fields.loose, r.ctx.led, { ...r.counted }];
+  const block = read();
+  if (!fields.active && fields.loose === loose)
+    r.known.set(c, { block, by: 0, cell: r.cell, note: r.note, counted: countedSince(r.counted, counted), led: r.ctx.led > led });
+  return block;
 }
 
 /** Reads what a row or cell holds with its own revision's problems inherited by each paragraph in it. */
@@ -265,9 +296,9 @@ export function readBlocks(r: BlockReader, container: number): WBlock[] {
   const out: WBlock[] = [];
   for (const c of children(n, container)) {
     const name = n.name[c];
-    if (name === "w:p") out.push(readParagraph(r, c));
-    else if (name === "w:tbl") out.push(readTable(r, c));
-    else if (name === "w:sdt") out.push(readSdtBlock(r, c));
+    if (name === "w:p") out.push(blockAt(r, c, () => readParagraph(r, c)));
+    else if (name === "w:tbl") out.push(blockAt(r, c, () => readTable(r, c)));
+    else if (name === "w:sdt") out.push(blockAt(r, c, () => readSdtBlock(r, c)));
     else if (name === "w:customXml") {
       bump(r.counted, "custom_xml");
       out.push(...readBlocks(r, c));
@@ -286,6 +317,7 @@ export function blockReader(
   rels: ReadonlyMap<string, string>,
   fields: FieldReader,
   colours?: ReadContext["colours"],
+  known: Map<number, Known> = new Map(),
 ): BlockReader {
   const counted: Counted = {};
   const holder: { r: BlockReader | null } = { r: null };
@@ -293,10 +325,11 @@ export function blockReader(
     n,
     sheet,
     rels,
+    led: 0,
     fields,
     ...(colours === undefined ? {} : { colours }),
     blocks: (container) => (holder.r === null ? [] : readBlocks(holder.r, container)),
   };
-  holder.r = { n, ctx, counted, note: null, inherited: [], cell: null };
+  holder.r = { n, ctx, counted, note: null, inherited: [], cell: null, known };
   return holder.r;
 }

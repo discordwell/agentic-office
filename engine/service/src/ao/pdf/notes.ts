@@ -76,7 +76,8 @@ const MARKS: ReadonlySet<NoteLine["kind"]> = new Set([
   "strikeout",
 ]);
 
-function where(n: NoteLine, all: readonly NoteLine[]): string {
+/** Where a note stands, as its line says it after its kind: ` on "two days"`, ` replying to {anchor}`. */
+export function noteWhere(n: NoteLine, all: readonly NoteLine[]): string {
   if (n.replyTo !== null)
     return ` replying to {${n.replyTo}}${MARKS.has(n.kind) && n.on !== null ? ` on "${n.on}"` : ""}`;
   if (n.kind === "caret") return caretWhere(n, all);
@@ -121,7 +122,7 @@ export function noteEntry(n: NoteLine, all: readonly NoteLine[]): NoteEntry {
   const down = n.place?.level === null ? `, ${n.place.percent}% down` : "";
   const head = `{${n.anchor}} page ${n.page}${down}, ${KIND[n.kind] ?? n.kind}`;
   const inked = mine && INKED.has(n.kind) && n.replyTo === null;
-  const prefix = `${head}${inked ? inkWords(n.ink) : ""}${where(n, all)}${by}${date}${mine ? "" : " (read only)"}:`;
+  const prefix = `${head}${inked ? inkWords(n.ink) : ""}${noteWhere(n, all)}${by}${date}${mine ? "" : " (read only)"}:`;
   return {
     anchor: n.anchor,
     page: n.page,

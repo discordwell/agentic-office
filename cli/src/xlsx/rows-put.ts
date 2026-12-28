@@ -6,7 +6,7 @@
 import { parseSheet, withCells, withRows, withRowsPutIn } from "@agentic-office/service/ao/xlsx";
 import type { Paths } from "@agentic-office/host/state";
 import { putText } from "../laid.ts";
-import type { WorkbookLayout } from "./layout.ts";
+import type { WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 /** The lines typed outside `path` that may name a row of its sheet by its new number: looks, charts and other sheets' formulas. */
 function typedElsewhere(path: string, now: WorkbookLayout, seen: ReadonlyMap<string, string | null>): string[] {

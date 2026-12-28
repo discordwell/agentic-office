@@ -341,7 +341,8 @@ function defaulted(
 
 /**
  * Phase 8, on the book recalculated with the tables `t` made: `ops` are the batch's format ops, `shown` every cell
- * whose value or format it changed, where it leaves them; `widenText`: DocPolicy.widenCutText.
+ * whose value or format it changed, where it leaves them; `widenText`: DocPolicy.widenCutText; `keepWidths`:
+ * DocPolicy.onlyAskedLayout.
  */
 export function layoutPhase(
   t: TablesDone,
@@ -353,12 +354,13 @@ export function layoutPhase(
     readonly takes: (sheet: SheetKey) => boolean;
     readonly fresh: (sheet: SheetKey) => boolean;
     readonly widenText: boolean;
+    readonly keepWidths: boolean;
   },
 ): LayoutOut | Failed {
   const idle = quietOp(t, ops, quiet, changes);
   if (idle !== null) return idle;
   const before = { parts: t.parts, facts: t.facts, tables: t.declared };
-  const ask = { ...askOf(ops, changes, shown), widenText: host.widenText, fresh: host.fresh };
+  const ask = { ...askOf(ops, changes, shown), widenText: host.widenText, keepWidths: host.keepWidths, fresh: host.fresh };
   const asked = planLayout(t.book.model, ask);
   const w = asked.length === 0 ? { after: t.book, parts: [] } : written(t.book, asked);
   if ("reason" in w) return w;

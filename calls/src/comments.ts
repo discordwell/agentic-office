@@ -4,9 +4,10 @@ import { matchText } from "@agentic-office/contracts/marks";
 import { commentsListed, expectSpans, present, struckRanges, underComments, type DocView } from "@agentic-office/service/core";
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { AnchorId, CommentKey, DocOp } from "@agentic-office/types";
-import { atPlace, type Laid, type Layout } from "./layout.ts";
+import type { SaidChange } from "./changes.ts";
+import { atPlace, placed, type Laid, type Layout } from "./layout.ts";
 import type { Asks, Fault, Now } from "./things.ts";
-import type { Answer, Comment, CommentKind, WordChange } from "./types.ts";
+import type { Answer, Comment, WordChange } from "./types.ts";
 
 /** A comment's words are plain here, and in the core a line's end and a tab are signs. */
 const plain = (words: string): string => words.replaceAll("↵", "\n").replaceAll("⇥", "\t");
@@ -59,12 +60,12 @@ export function commentsBy(view: DocView, lines: readonly Pick<Laid, "line" | "s
 }
 
 /** A comment or an answer, with the comment it is of and the line that one is on. */
-interface Said {
+export interface Said {
   readonly line: Laid;
   readonly of: Comment;
   readonly said: Answer;
 }
-const saidIn = ({ lines }: Layout): Map<string, Said> =>
+export const saidIn = ({ lines }: Layout): Map<string, Said> =>
   new Map(lines.flatMap((line) => line.comments.flatMap((of) => [of, ...of.answers].map((said) => [said.id, { line, of, said }] as const))));
 
 const inMargin = ({ part }: Laid): boolean => part === "header" || part === "footer";
@@ -177,36 +178,85 @@ function added(now: Now, line: Laid, text: string, on?: string, nth?: number): r
 
 /** What a call asked of comments: the edit that asked for a kind of change of one, by both. */
 export type AskedOf = ReadonlyMap<string, number>;
-export const askedKey = (kind: CommentKind, id: string): string => `${kind} ${id}`;
+export const askedKey = (kind: WordChange["kind"], id: string): string => `${kind} ${id}`;
+
+interface Between {
+  /** The newer file's line that each of the older one is. */
+  readonly nowOf: ReadonlyMap<Laid, Laid>;
+  /** The id in the newer file of each comment of the older one; left out where one id is one comment. */
+  readonly ids?: ReadonlyMap<string, string>;
+  readonly asked?: AskedOf;
+  /** Whether a line reads as it did. */
+  readonly isSame: (was: Laid, is: Laid) => boolean;
+}
+
+const lettersOf = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, "");
 
 /** How the comments of `after` differ from those of `before`, by the line each change is told on. */
-export function commentChanges(
-  before: Layout,
-  after: Layout,
-  nowOf: ReadonlyMap<Laid, Laid>,
-  asked: AskedOf,
-): Map<Laid, Omit<WordChange, "id">[]> {
+export function commentChanges(before: Layout, after: Layout, { nowOf, ids, asked, isSame }: Between): Map<Laid, SaidChange[]> {
   const [old, now] = [saidIn(before), saidIn(after)];
-  const out = new Map<Laid, Omit<WordChange, "id">[]>();
+  const out = new Map<Laid, SaidChange[]>();
   const oldOf = new Map([...nowOf].map(([was, is]) => [is, was] as const));
-  const tell = (kind: CommentKind, line: Laid, { of, said }: Said, was: string | null, words: string | null): void => {
+  const tell = (kind: SaidChange["kind"], line: Laid, { of, said }: Said, was: string | null, words: string | null, what?: string): void => {
     // What was said to a comment goes with it.
-    const edit = asked.get(askedKey(kind, said.id)) ?? (kind === "uncommented" ? asked.get(askedKey(kind, of.id)) : undefined);
-    const by = edit === undefined ? { followed: true as const } : { edit };
+    const edit = asked?.get(askedKey(kind, said.id)) ?? (kind === "uncommented" ? asked?.get(askedKey(kind, of.id)) : undefined);
+    const by = asked === undefined ? {} : edit === undefined ? { followed: true as const } : { edit };
     // A comment that is gone is told on its line as that stands now, or as it was.
     const older = oldOf.get(line) ?? (kind === "uncommented" ? line : undefined);
-    const place = { part: line.part, line: line.line, para: line.para, oldLine: older?.line ?? null, oldPara: older?.para ?? null };
-    out.set(line, [...(out.get(line) ?? []), { kind, ...place, comment: said.id, was, now: words, revisions: [], ...by }]);
+    out.set(line, [...(out.get(line) ?? []), { kind, ...placed(line, older), comment: said.id, was, now: words, ...(what === undefined ? {} : { what }), revisions: [], ...by }]);
   };
-  for (const [id, was] of old) if (!now.has(id)) tell("uncommented", nowOf.get(was.line) ?? was.line, was, was.said.text, null);
+  const oldOnes = before.lines.filter((l) => { const to = nowOf.get(l); return to === undefined || !isSame(l, to); });
+  const newOnes = after.lines.filter((l) => { const from = oldOf.get(l); return from === undefined || !isSame(from, l); });
+  /** Whether a comment on a line that reads the same is on other words, though no line it reached to has changed. */
+  const isElsewhere = (was: string, is: string): boolean => {
+    const [x, y] = [was.split("\n"), is.split("\n")];
+    const isLeft = (words: string, others: string[], changed: readonly Laid[]): boolean =>
+      others.includes(words) || changed.some((l) => lettersOf(l.text).includes(lettersOf(words)));
+    return x[0] !== y[0] || !x.every((w) => isLeft(w, y, oldOnes)) || !y.every((w) => isLeft(w, x, newOnes));
+  };
+  const idNow = (id: string): string | undefined => (ids === undefined ? (now.has(id) ? id : undefined) : ids.get(id));
+  const wasOf = new Map([...old].flatMap(([id, was]) => { const to = idNow(id); return to === undefined ? [] : [[to, was] as const]; }));
+  for (const [id, was] of old) if (idNow(id) === undefined) tell("uncommented", nowOf.get(was.line) ?? was.line, was, was.said.text, null);
   for (const [id, is] of now) {
-    const was = old.get(id);
+    const was = wasOf.get(id);
     const own = is.of.id === id;
-    if (was === undefined) tell(own ? "commented" : "answered", is.line, is, null, is.said.text);
-    else {
-      if (was.said.text !== is.said.text) tell("reworded", is.line, is, was.said.text, is.said.text);
-      if (own && was.of.settled !== is.of.settled) tell(is.of.settled ? "settled" : "reopened", is.line, is, was.said.text, is.said.text);
+    if (was === undefined) {
+      tell(own ? "commented" : "answered", is.line, is, null, is.said.text);
+      continue;
     }
+    const [then, words] = [was.said.text, is.said.text];
+    if (then !== words) tell("reworded", is.line, is, then, words);
+    if (!own) continue;
+    if (was.of.settled !== is.of.settled) tell(is.of.settled ? "settled" : "reopened", is.line, is, then, words);
+    // It goes with the words it is on, and with a line that is gone to what is left.
+    const to = nowOf.get(was.line);
+    if (to !== undefined && (to !== is.line || (isSame(was.line, to) && isElsewhere(was.of.on, is.of.on)))) tell("moved", is.line, is, then, words, `on "${was.of.on}" → on "${is.of.on}"`);
   }
+  return out;
+}
+
+/** Each comment of the older file with the one it is in the newer, by their ids: another program gives them other ones. */
+export function commentPairs(before: Layout, after: Layout, nowOf: Between["nowOf"]): Map<string, string> {
+  const [old, now] = [saidIn(before), saidIn(after)].map((all) => [...all.values()]) as [Said[], Said[]];
+  const out = new Map<string, string>();
+  const taken = new Set<Said>();
+  const by = ({ said: x }: Said, { said: y }: Said): boolean => x.author === y.author && x.date === y.date;
+  const alone = (some: readonly Said[], c: Said): boolean => some.filter((x) => by(x, c)).length === 1;
+  const stays = (c: Said, n: Said): boolean => nowOf.get(c.line) === n.line;
+  const same: ((c: Said, n: Said) => boolean)[] = [
+    (c, n) => by(c, n) && c.said.text === n.said.text && stays(c, n),
+    (c, n) => by(c, n) && c.said.text === n.said.text,
+    (c, n) => c.said.author === n.said.author && c.said.text === n.said.text,
+    (c, n) => by(c, n) && stays(c, n),
+    (c, n) => by(c, n) && alone(old, c) && alone(now, n),
+    (c, n) => c.said.author === n.said.author && c.said.id === n.said.id && stays(c, n),
+  ];
+  for (const is of same)
+    for (const c of old) {
+      const to = out.has(c.said.id) ? undefined : now.find((x) => !taken.has(x) && is(c, x));
+      if (to === undefined) continue;
+      out.set(c.said.id, to.said.id);
+      taken.add(to);
+    }
   return out;
 }

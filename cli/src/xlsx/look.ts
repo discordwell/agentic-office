@@ -17,7 +17,7 @@ import { aoLook, seedOf, type LookView } from "../look.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import type { Said } from "../verbs.ts";
 import { bookBegan } from "./began.ts";
-import { modelOf } from "./layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { printedNote, rangeNote } from "./printed.ts";
 import { ZOOM_TAKES, zoomOf } from "../zoom.ts";
 

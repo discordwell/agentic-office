@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { plural } from "@agentic-office/contracts/view";
 import { sofficeOf } from "@agentic-office/host/soffice";
 import { wordEquations } from "@agentic-office/service/print";
-import { and } from "./and.ts";
+import { and } from "@agentic-office/service/ao";
 import type { BodyLine, PageSpan } from "./page-lines.ts";
 
 /** Whether the LibreOffice that draws here has its Writer and no Math; false where its parts are not beside it. */

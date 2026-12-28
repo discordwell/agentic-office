@@ -2,13 +2,13 @@
 // of its paragraph or row and the tracked changes in it. A paragraph of a row's cell is on the row's line, and so is
 // whatever else has no line of its own on the line round it.
 import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
-import { attr, revisionsIn, viewOf, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
+import { attr, placesAmong, revisionsIn, viewOf, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import type { FolderBase, FolderFile } from "@agentic-office/contracts/folder";
 import { listedUnder } from "@agentic-office/service/folder";
 import { commentsBy } from "./comments.ts";
 import { fieldsBy } from "./fields.ts";
-import type { Part, Pending, WordLine } from "./types.ts";
+import type { Part, Pending, WordChange, WordLine } from "./types.ts";
 
 type RevisionsIn = ReturnType<typeof revisionsIn>;
 
@@ -21,7 +21,7 @@ export interface Laid extends WordLine {
   readonly el: number;
   /** Its place in the folder's files: its line, from 0, and where the lines under it that go with it end. */
   readonly file: string;
-  readonly at: number;
+  readonly fileLine: number;
   readonly end: number;
 }
 
@@ -102,14 +102,51 @@ function elementOf({ source: s, kind }: ViewBlock): number {
   }
 }
 
+/** The number of an element's paragraph in its part: its own, or that of the first paragraph in it. */
+function paragraphsOf(n: Named): (el: number) => number {
+  const before = new Int32Array(n.t.count + 1);
+  for (let i = 0; i < n.t.count; i++) before[i + 1] = (before[i] ?? 0) + (n.name[i] === "w:p" ? 1 : 0);
+  return (el) => before[el] ?? 0;
+}
+
+/** An anchored line of a folder's file with those that go on with it, and where the lines under it end. */
+interface Written {
+  readonly anchor: AnchorId;
+  readonly text: string;
+  readonly at: number;
+  readonly end: number;
+}
+const WRITTEN = new WeakMap<FolderFile, readonly Written[]>();
+
+function writtenIn(f: FolderFile): readonly Written[] {
+  const had = WRITTEN.get(f);
+  if (had !== undefined) return had;
+  const out: Written[] = [];
+  const texts = f.text.split("\n");
+  texts.forEach((first, at) => {
+    const [, anchor, goesOn, words = ""] = ANCHORED.exec(first) ?? [];
+    if (anchor === undefined || goesOn !== "") return;
+    const more: string[] = [];
+    let end = at + 1;
+    for (; end < texts.length; end++) {
+      const next = ANCHORED.exec(texts[end] ?? "");
+      if (next?.[1] === anchor && next?.[2] === "+") more.push(next[3] ?? "");
+      else if (!UNDER.test(texts[end] ?? "")) break;
+    }
+    out.push({ anchor: anchor as AnchorId, text: [words, ...more].join(" "), at, end });
+  });
+  WRITTEN.set(f, out);
+  return out;
+}
+
 /** Word's id of the paragraph or row of each line that shows one, by the line. */
 function parasOf(view: DocView, lines: readonly Bare[]): Map<AnchorId, string> {
   const parts = new Map(view.wdoc.stories.map((x) => [x.scope, x.named] as const));
   const idAt = (n: Named, el: number): string => attr(n, el, "w14", "paraId") ?? "";
   const count = new Map<string, number>();
   for (const n of parts.values())
-    for (let i = 0; i < n.t.count; i++) {
-      const id = n.name[i] === "w:p" || n.name[i] === "w:tr" ? idAt(n, i).toUpperCase() : "";
+    for (const i of placesAmong(n, ["w:p", "w:tr"])) {
+      const id = idAt(n, i).toUpperCase();
       if (id !== "") count.set(id, (count.get(id) ?? 0) + 1);
     }
   const out = new Map<AnchorId, string>();
@@ -139,37 +176,39 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
   const elements = new Map(
     view.stories.flatMap((x) => x.blocks).map((b) => [placeOf(b.scope, b.path), elementOf(b)] as const),
   );
+  const numbers = new Map(
+    view.stories.flatMap((x) => x.blocks).flatMap((b) => (b.body.k === "text" && b.body.labelNow !== undefined && /[\p{L}\p{N}]/u.test(b.body.labelNow) ? [[placeOf(b.scope, b.path), b.body.labelNow] as const] : [])),
+  );
   const entries = new Map(map.entries.map((e) => [e.anchor, e] as const));
+  const places = new Map(view.wdoc.stories.map((x) => [x.scope, { partName: x.part, paragraph: paragraphsOf(x.named) }] as const));
   const lines: Bare[] = [];
   for (const f of files) {
     if (!f.editable) continue;
-    const texts = f.text.split("\n");
-    texts.forEach((text, at) => {
-      const [, anchor, goesOn, words = ""] = ANCHORED.exec(text) ?? [];
-      const entry = goesOn === "" ? entries.get(anchor as AnchorId) : undefined;
-      if (entry === undefined) return;
-      const more: string[] = [];
-      let end = at + 1;
-      for (; end < texts.length; end++) {
-        const next = ANCHORED.exec(texts[end] ?? "");
-        if (next?.[1] === anchor && next?.[2] === "+") more.push(next[3] ?? "");
-        else if (!UNDER.test(texts[end] ?? "")) break;
-      }
+    for (const { anchor, text, at: fileLine, end } of writtenIn(f)) {
+      const entry = entries.get(anchor);
+      if (entry === undefined) continue;
       const { anchor: line, scope, path, kind } = entry;
+      const place = places.get(scope);
+      const el = elements.get(placeOf(scope, path));
+      const numberNow = numbers.get(placeOf(scope, path));
+      if (place === undefined || el === undefined) continue;
       lines.push({
         line,
         part: partOf(scope),
-        text: [words, ...more].join(" "),
+        partName: place.partName,
+        at: place.paragraph(el),
+        text,
+        ...(numberNow === undefined ? {} : { numberNow }),
         pending: pendingUnder(line).map((p) => pendingOf(p, revisions)),
         scope,
         path,
         kind,
-        el: elements.get(placeOf(scope, path)) ?? -1,
+        el,
         file: f.path,
-        at,
+        fileLine,
         end,
       });
-    });
+    }
   }
   const paras = parasOf(view, lines);
   const [comments, fields] = [commentsBy(view, lines), fieldsBy(doc, lines)];
@@ -187,6 +226,19 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
     },
   };
 }
+
+/** Where a change says its line stands: the line itself, and what it was in the older file. */
+type Placed = Pick<WordChange, "line" | "para" | "part" | "partName" | "at" | "oldLine" | "oldPara" | "oldAt">;
+export const placed = (l: Laid, old: Laid | undefined): Placed => ({
+  part: l.part,
+  line: l.line,
+  para: l.para,
+  partName: l.partName,
+  at: l.at,
+  oldLine: old?.line ?? null,
+  oldPara: old?.para ?? null,
+  oldAt: old?.at ?? null,
+});
 
 /** Whether `l` stands in what `of` shows: a table's row, a row's nested table. */
 export const within = (l: Laid, of: Laid): boolean =>

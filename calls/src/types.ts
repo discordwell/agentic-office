@@ -2,9 +2,39 @@
 // all plain data. First what every format has, then Word's own; the others' are in book, deck and pdf.
 
 import type { RevisionKind } from "@agentic-office/contracts";
-import type { BookChange, BookChanged, BookEdit, BookFacts, BookLine, BookReading } from "./book/types.ts";
-import type { DeckChange, DeckChanged, DeckEdit, DeckFacts, DeckLine, DeckReading } from "./deck/types.ts";
-import type { PdfChange, PdfChanged, PdfEdit, PdfFacts, PdfLine, PdfReading } from "./pdf/types.ts";
+import type {
+  BookChange,
+  BookChanged,
+  BookClash,
+  BookCompared,
+  BookEdit,
+  BookFacts,
+  BookJoined,
+  BookLine,
+  BookReading,
+} from "./book/types.ts";
+import type {
+  DeckChange,
+  DeckChanged,
+  DeckClash,
+  DeckCompared,
+  DeckEdit,
+  DeckFacts,
+  DeckJoined,
+  DeckLine,
+  DeckReading,
+} from "./deck/types.ts";
+import type {
+  PdfChange,
+  PdfChanged,
+  PdfClash,
+  PdfCompared,
+  PdfEdit,
+  PdfFacts,
+  PdfJoined,
+  PdfLine,
+  PdfReading,
+} from "./pdf/types.ts";
 
 /** Found from the bytes, whatever the file is called. It tells the answers of `read` and `change` apart. */
 export type Format = "word" | "workbook" | "deck" | "pdf";
@@ -15,6 +45,9 @@ export type Reading = WordReading | BookReading | DeckReading | PdfReading;
 export type Edit = WordEdit | BookEdit | DeckEdit | PdfEdit;
 export type Change = WordChange | BookChange | DeckChange | PdfChange;
 export type Changed = WordChanged | BookChanged | DeckChanged | PdfChanged;
+export type Compared = WordCompared | BookCompared | DeckCompared | PdfCompared;
+export type Joined = WordJoined | BookJoined | DeckJoined | PdfJoined;
+export type Clash = WordClash | BookClash | DeckClash | PdfClash;
 
 /** What each line has, whatever the format. */
 export interface LineBase {
@@ -45,6 +78,10 @@ export type LineEdit =
 
 /** What each change has, whatever the format. */
 export interface ChangeBase {
+  /**
+   * What `join`'s `only` takes. It comes from what the change says and not from the call: `change`, and `compare` with
+   * the two files in either order, give one change one id, days later too.
+   */
   readonly id: string;
   readonly kind: string;
   /** Null for what is in none, as a style of a Word document. */
@@ -74,6 +111,80 @@ export interface ChangedBase {
   readonly changes: readonly ChangeBase[];
   readonly notes: readonly Note[];
   readonly refused: readonly Refusal[];
+}
+
+/** What two files differ in, whoever made one of the other: of a file `change` gave back, the changes it gave. */
+export interface ComparedBase {
+  readonly ok: true;
+  readonly format: Format;
+  readonly changes: readonly ChangeBase[];
+  /** "written_anew": what the program that wrote the whole newer file did to nearly every line, which no person did. */
+  readonly notes: readonly Note[];
+}
+
+/** Three versions of one document, all of one format. */
+export interface Versions {
+  /** The file that both others come from. */
+  readonly base: Uint8Array;
+  /** What somebody made of it, in any program: what they changed goes onto `now`. */
+  readonly theirs: Uint8Array;
+  /** The file it goes onto. All that `theirs` did not change stays in it as it is. */
+  readonly now: Uint8Array;
+}
+
+export interface JoinOptions {
+  /** Whose name the tracked changes carry. What `theirs` holds tracked comes over under its own authors. */
+  readonly author: string;
+  /** Whether what `theirs` changed directly is tracked. Left out, it is where `now` tracks changes. */
+  readonly tracked?: boolean;
+  /**
+   * Whose words stand where `theirs` and `now` both changed the same ones; `now`'s where it is left out. Words that one
+   * side wrote in a line that the other took out stand in any case.
+   */
+  readonly prefer?: "now" | "theirs";
+  /** Only these changes, by the ids that `change` or `compare` gave them, whichever of the two was called the older. */
+  readonly only?: readonly string[];
+  /** The date the tracked changes carry; now where it is left out. */
+  readonly date?: Date;
+}
+
+/** A place that `theirs` and `now` both changed, each its own way: what it says in each file, null where it is gone. */
+export interface ClashBase {
+  /** The change of `theirs`, as `compare(base, theirs)` names it. */
+  readonly id: string;
+  readonly part: string | null;
+  /** The line in the file given back; null where it is on none. */
+  readonly line: string | null;
+  readonly base: string | null;
+  readonly theirs: string | null;
+  readonly now: string | null;
+  readonly stands: "now" | "theirs";
+}
+
+export interface JoinedBase {
+  readonly ok: true;
+  readonly format: Format;
+  /** `now` with what `theirs` changed; the bytes of `now` where nothing came over. */
+  readonly file: Uint8Array;
+  /** What came over: `compare(now, file)`. */
+  readonly changes: readonly ChangeBase[];
+  readonly clashes: readonly ClashBase[];
+  /** What a program that shows `theirs` has to change to show `file`: `compare(theirs, file)`. Empty: they read alike. */
+  readonly differs: readonly ChangeBase[];
+  readonly notes: readonly Note[];
+}
+
+/**
+ * Which of some earlier versions a file was made from that came back from another program: `join`'s `base` for it. Told by
+ * what stands in the files; for a PDF only where it still begins with that version's bytes.
+ */
+export interface Origin {
+  readonly ok: true;
+  readonly format: Format;
+  /** Its place among them, from 0; null where it is none of theirs. */
+  readonly index: number | null;
+  /** No other of them would do as well. */
+  readonly sure: boolean;
 }
 
 /** Why something is so: `code` for a program, `said` for a person or a model. */
@@ -167,8 +278,21 @@ export interface WordLine extends LineBase {
    */
   readonly para: string | null;
   readonly part: Part;
+  /** The XML part of the package it stands in, as "/word/document.xml": a file can have several headers. */
+  readonly partName: string;
+  /**
+   * The number of its paragraph among the `w:p` elements of that part, from 0, in the order of the XML: those in cells,
+   * controls and text boxes count, and those in a text box's `mc:Fallback`. Of a row, a table and a control, that of the
+   * first paragraph in it. It names the place where `para` is null.
+   */
+  readonly at: number;
   /** Its words as ao's folder writes them: "# " before a heading, "- " before an item, "| a | b |" for a row. */
   readonly text: string;
+  /**
+   * The number that Word shows before it while the tracked changes are open, where that is another than the one in
+   * `text`: Word counts a clause that is struck until its change is accepted. `text` has the number it will have then.
+   */
+  readonly numberNow?: string;
   readonly pending: readonly Pending[];
   readonly comments: readonly Comment[];
   /** The fields its text shows, in their order, also those in a text box or a control that is one line. */
@@ -209,9 +333,22 @@ export interface WordReading extends ReadingBase {
   readonly facts: WordFacts;
 }
 
+/**
+ * Words that stand in one place of the file, or of its `part`, become others; the rest of their line stays, and the new
+ * words look as those they replace. `find` is given as a reader sees the words, or as a line writes them. It is the words
+ * whole: "rent" is not found in "current" where it also stands alone. `text` is in the notation of a line's text, and ""
+ * takes the words out. Several such edits may be of one line.
+ */
+export interface FindEdit {
+  readonly find: string;
+  readonly text: string;
+  readonly part?: Part;
+}
+
 /** `remove` takes the id of a comment too, which goes with its answers, or of one answer alone. */
 export type WordEdit =
   | LineEdit
+  | FindEdit
   /**
    * The line goes after another of its part of the document, or for null before all of them: a paragraph, an item, a row
    * after a row or, as the first, after the table's own line, and a table with its rows. Others may go after it in turn.
@@ -286,32 +423,38 @@ export type CommentKind = "commented" | "answered" | "settled" | "reopened" | "r
  */
 export interface WordChange extends ChangeBase {
   /**
-   * What `join`'s `only` takes, the same whichever of the two files is called the older. For a tracked change it is also
-   * what `accept` and `reject` take, in a later call on the file that holds it.
+   * What `accept` and `reject` take of a tracked change, in a later call on the file that holds it; of an accepted or a
+   * rejected one, what they took. Null for a direct one.
    */
-  readonly id: string;
+  readonly pending: string | null;
   /**
    * "format": the line shows the same words, and their look, a picture's size or where a link leads changed. "moved":
    * the line stands elsewhere, with the same words or others. "commented", "answered" and so on: a comment or an answer on
    * the line, which `comment` names; `was` and `now` are its words. "pages": the paper, margins or columns of the section
-   * that the line ends. "style": a style's look.
+   * that the line ends. "style": a style's look. "moved" with a `comment`: that stands on other words, which `what` says.
    */
   readonly kind: "text" | "added" | "removed" | "moved" | "format" | "accepted" | "rejected" | CommentKind | "pages" | "style";
-  /** Of a comment or an answer, its id in the newer file; for one that is gone, in the older. */
+  /** Of a change of a comment or an answer, its id in the newer file; for one that is gone, in the older. */
   readonly comment?: string;
   /** Null for a style. */
   readonly part: Part | null;
   readonly para: string | null;
-  /** The line in the older file, and its paragraph there; null for an added one. */
+  /** The line's place as a `WordLine` has it, in the file that `line` is of; null for a style. */
+  readonly partName: string | null;
+  readonly at: number | null;
+  /** The line in the older file, its paragraph and its place there; null for an added one. */
   readonly oldLine: string | null;
   readonly oldPara: string | null;
+  readonly oldAt: number | null;
   /** Of an added or a moved line, the line of the newer file that it stands after; null for the first of its part. */
   readonly after?: string | null;
+  /** Where several edits by words changed the line: all of them, of which `edit` is the first. */
+  readonly edits?: readonly number[];
   /** What changed where the two texts do not show it, as "12 pt before → 6 pt before". */
   readonly what?: string;
   /**
-   * The w:id of each tracked change in the file that makes it; none for a direct one and for a comment's. A moved
-   * line's are on both its lines, and those of a whole table on the table's own line as on its rows.
+   * The w:id of each tracked change in the file that makes it; none for a direct one and for a comment's. A moved line's
+   * are those of both places, and those of a whole table are on the table's own line as on its rows.
    */
   readonly revisions: readonly number[];
 }
@@ -324,8 +467,13 @@ export interface Note extends Reason {
 }
 
 export interface Refusal extends Reason {
-  /** The edit, by its place in `edits`, from 0; null where the file or the whole call is refused. */
+  /** The edit, by its place in `edits`, or the line, by its place in `lines`, from 0; null where the file or the whole call is refused. */
   readonly edit: number | null;
+  /**
+   * Of an edit by words that do not stand in one place: with "words_in_places" the lines that hold them, with
+   * "words_not_found" the nearest ones, the nearest first.
+   */
+  readonly lines?: readonly LineBase[];
 }
 
 export interface Refused {
@@ -338,61 +486,59 @@ export interface WordChanged extends ChangedBase {
   readonly changes: readonly WordChange[];
 }
 
-/** What two files differ in, whoever made one of the other: of a file `change` gave back, the changes it gave. */
-export interface Compared {
+/** Where a stretch of paragraphs of a cut stands in the file it was cut from: those of one line, or of one row or table. */
+export interface Place {
+  /** The line, by its name in the long file. */
+  readonly line: string;
+  /** The XML part, the same in both files. */
+  readonly partName: string;
+  /** The number of its first paragraph in the long file, as a `WordLine.at` counts. */
+  readonly at: number;
+  /** The number of its first paragraph in the cut. */
+  readonly cutAt: number;
+  /** How many paragraphs it has, in both. */
+  readonly count: number;
+}
+
+/** Where the paragraphs of a cut stand in the file it was cut from: plain data, to be kept with the cut. */
+export interface Places {
+  /** The SHA-256 of the long file, in hex. */
+  readonly of: string;
+  /**
+   * In the order of the cut. A paragraph of the cut that is in none of them is the cut's own: one that ends a section,
+   * parts two tables, or holds the start or the end of a field.
+   */
+  readonly blocks: readonly Place[];
+  /**
+   * The lists that the cut has beside the file's: where it leaves items out between two it has, those after the gap are
+   * in a list of their own, which goes on at their number. `list` is its w:numId, `of` that of the file's list.
+   */
+  readonly lists: readonly { readonly list: number; readonly of: number }[];
+}
+
+/** A small Word file of some lines of a long one. */
+export interface Cut {
   readonly ok: true;
   readonly format: "word";
-  readonly changes: readonly WordChange[];
-  /** What a program that wrote the whole file anew lost or wrote its own way everywhere, which no person changed. */
-  readonly notes: readonly Note[];
-}
-
-/** Three versions of one document. */
-export interface Versions {
-  /** The file that both others come from. */
-  readonly base: Uint8Array;
-  /** What somebody made of it, in any program: what they changed goes onto `now`. */
-  readonly theirs: Uint8Array;
-  /** The file it goes onto. All that `theirs` did not change stays in it as it is. */
-  readonly now: Uint8Array;
-}
-
-export interface JoinOptions {
-  /** Whose name the tracked changes carry. What `theirs` holds tracked comes over under its own authors. */
-  readonly author: string;
-  /** Whether what `theirs` changed directly is tracked. Left out, it is where `now` tracks changes. */
-  readonly tracked?: boolean;
-  /** Whose words stand where `theirs` and `now` both changed the same ones. */
-  readonly prefer?: "now" | "theirs";
-  /** Only these changes, by the ids that `compare(base, theirs)` gives them, or `change` where it made one of the two. */
-  readonly only?: readonly string[];
-  /** The date the tracked changes carry; now where it is left out. */
-  readonly date?: Date;
-}
-
-/** A place that `theirs` and `now` both changed, each its own way. The line's text in each file; null where it is gone. */
-export interface Clash {
-  /** The change of `theirs`, as `compare(base, theirs)` names it. */
-  readonly id: string;
-  readonly part: Part | null;
-  /** The line in the file given back; where it is gone there, in `theirs`. */
-  readonly line: string | null;
-  readonly para: string | null;
-  readonly base: string | null;
-  readonly theirs: string | null;
-  readonly now: string | null;
-  readonly stands: "now" | "theirs";
-}
-
-export interface Joined {
-  readonly ok: true;
-  readonly format: "word";
-  /** `now` with what `theirs` changed; the bytes of `now` where nothing came over. */
   readonly file: Uint8Array;
-  /** What came over: `compare(now, file)`. */
-  readonly changes: readonly WordChange[];
-  readonly clashes: readonly Clash[];
-  /** What a program that shows `theirs` has to change to show `file`: `compare(theirs, file)`. Empty: they read alike. */
-  readonly differs: readonly WordChange[];
+  readonly places: Places;
+  /** "note_numbers": a footnote or an endnote has another number in the cut. */
   readonly notes: readonly Note[];
+}
+
+export interface WordCompared extends ComparedBase {
+  readonly format: "word";
+  readonly changes: readonly WordChange[];
+}
+
+export interface WordClash extends ClashBase {
+  readonly part: Part | null;
+  readonly para: string | null;
+}
+
+export interface WordJoined extends JoinedBase {
+  readonly format: "word";
+  readonly changes: readonly WordChange[];
+  readonly clashes: readonly WordClash[];
+  readonly differs: readonly WordChange[];
 }

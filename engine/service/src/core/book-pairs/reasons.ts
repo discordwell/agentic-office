@@ -1,0 +1,137 @@
+// Which of the results that differ between two workbooks have a reason in the file: a cell they read is another one now,
+// or its result is, or lines went in or were taken out among what they read. A result with none is the doing of the
+// program that worked it out.
+import type { Area, RangeAt, SheetKey } from "@agentic-office/types";
+import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
+import type { CellModel, DefinedName, FormulaRef, WorkbookModel } from "../sml/index.ts";
+import type { CellDiff, SheetDiff } from "./diff.ts";
+
+/** The changed places of one file, asked for by area. */
+class Places {
+  readonly #rows = new Map<SheetKey, Map<number, number[]>>();
+  readonly #areas = new Map<SheetKey, Area[]>();
+  readonly #sorted = new Map<number[], number>();
+
+  add(sheet: SheetKey, row: number, col: number): void {
+    let cols = this.#rows.get(sheet);
+    if (cols === undefined) this.#rows.set(sheet, (cols = new Map()));
+    const rows = cols.get(col);
+    if (rows === undefined) cols.set(col, [row]);
+    else rows.push(row);
+  }
+  addArea(sheet: SheetKey, a: Area): void {
+    this.#areas.set(sheet, [...(this.#areas.get(sheet) ?? []), a]);
+  }
+  /** Whether one of them stands in the area. */
+  meets(sheet: SheetKey, a: Area): boolean {
+    if (this.#areas.get(sheet)?.some((b) => a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right) === true) return true;
+    const cols = this.#rows.get(sheet);
+    if (cols === undefined) return false;
+    for (const [col, rows] of cols) {
+      if (col < a.left || col > a.right) continue;
+      if (this.#sorted.get(rows) !== rows.length) {
+        rows.sort((x, y) => x - y);
+        this.#sorted.set(rows, rows.length);
+      }
+      let [lo, hi] = [0, rows.length];
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if ((rows[mid] ?? 0) < a.top) lo = mid + 1;
+        else hi = mid;
+      }
+      if (lo < rows.length && (rows[lo] ?? 0) <= a.bottom) return true;
+    }
+    return false;
+  }
+}
+
+/** The names and tables of a book that lead elsewhere, or are not there, in the other. */
+function ledElsewhere(a: WorkbookModel, b: WorkbookModel): ReadonlySet<string> {
+  const nameIn = (m: WorkbookModel): Map<string, string> => new Map(m.names.map((n) => [n.name.toLowerCase(), n.formula]));
+  const [had, has] = [nameIn(a), nameIn(b)];
+  return new Set([...had.keys(), ...has.keys()].filter((n) => had.get(n) !== has.get(n)));
+}
+
+/** The areas a formula reads, names and tables followed; null for one that no reading of its text tells. */
+function areasRead(m: WorkbookModel, on: SheetKey, refs: readonly FormulaRef[], seen: ReadonlySet<DefinedName> = new Set()): readonly RangeAt[] | null {
+  const out: RangeAt[] = [];
+  for (const r of refs) {
+    if (r.kind === "cell" || r.kind === "range") out.push({ sheet: r.sheet ?? on, ...r.range });
+    else if (r.kind === "whole_rows") out.push({ sheet: r.sheet ?? on, top: r.first, bottom: r.last, left: 1, right: MAX_COLS });
+    else if (r.kind === "whole_cols") out.push({ sheet: r.sheet ?? on, top: 1, bottom: MAX_ROWS, left: r.first, right: r.last });
+    else if (r.kind === "three_d") {
+      const at = r.sheets.map((k) => m.sheets.findIndex((s) => s.key === k)).sort((x, y) => x - y);
+      for (const s of m.sheets.slice(at[0], (at[1] ?? 0) + 1)) out.push({ sheet: s.key, ...r.range });
+    } else if (r.kind === "structured") {
+      const table = m.sheets.flatMap((s) => s.tables).find((t) => (r.table === null ? t.range.sheet === on : t.name.toLowerCase() === r.table.toLowerCase()));
+      if (table !== undefined) out.push(table.range);
+    } else if (r.kind === "name") {
+      const name = m.names.find((n) => n.name.toLowerCase() === r.name.toLowerCase());
+      if (name === undefined || seen.has(name)) continue;
+      const its = areasRead(m, on, name.refs, new Set([...seen, name]));
+      if (its === null) return null;
+      out.push(...its);
+    }
+  }
+  return out;
+}
+
+const PASSES = 12;
+
+/** Tells whether a result that differs has its reason; `sheetsChanged`: a sheet was put in or taken out. */
+export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonly SheetDiff[], sheetsChanged: boolean): (c: CellDiff) => boolean {
+  const followed = sheets.flatMap((s) => s.cells.filter((c) => c.followed).map((c) => ({ c, s })));
+  if (followed.length === 0) return () => true;
+  const [had, has] = [new Places(), new Places()];
+  let changed = sheetsChanged;
+  for (const s of sheets) {
+    const [a, b] = [s.old.key, s.now.key];
+    for (const c of s.cells) {
+      if (c.followed) continue;
+      had.add(a, c.was.row, c.was.col);
+      has.add(b, c.is.row, c.is.col);
+      changed = true;
+    }
+    const row = (n: number): Area => ({ top: n, bottom: n, left: 1, right: MAX_COLS });
+    const col = (n: number): Area => ({ top: 1, bottom: MAX_ROWS, left: n, right: n });
+    for (const n of s.rowsRemoved) had.addArea(a, row(n));
+    for (const n of s.colsRemoved) had.addArea(a, col(n));
+    for (const n of s.rowsAdded) has.addArea(b, row(n));
+    for (const n of s.colsAdded) has.addArea(b, col(n));
+    for (const { first, last } of s.map.rows.reordered) had.addArea(a, { top: first, bottom: last, left: 1, right: MAX_COLS });
+    for (const { first, last } of s.map.cols.reordered) had.addArea(a, { top: 1, bottom: MAX_ROWS, left: first, right: last });
+    if (s.rowsRemoved.length + s.rowsAdded.length + s.colsAdded.length + s.colsRemoved.length + s.map.rows.reordered.length + s.map.cols.reordered.length > 0) changed = true;
+  }
+  const out = new Set<CellDiff>();
+  const names = ledElsewhere(old, now);
+  if (names.size > 0) changed = true;
+  if (!changed) return () => false;
+  const readsName = (c: CellModel | undefined): boolean => c?.formula?.refs.some((r) => r.kind === "name" && names.has(r.name.toLowerCase())) === true;
+  const pivots = (m: WorkbookModel, on: SheetKey, at: CellModel): readonly RangeAt[] =>
+    m.kept.filter((k) => k.kind === "pivot_table" && k.occupies.some((o) => o.sheet === on && at.at.row >= o.range.top && at.at.row <= o.range.bottom && at.at.col >= o.range.left && at.at.col <= o.range.right)).flatMap((k) => k.reads.map((r) => ({ sheet: r.sheet, ...r.range })));
+  const reads = (m: WorkbookModel, on: SheetKey, c: CellModel | undefined): readonly RangeAt[] | null => {
+    if (c === undefined) return [];
+    if (c.role === "pivot_cell") return pivots(m, on, c);
+    if (c.formula === null) return null;
+    // One whose text names no cell it reads: OFFSET, INDIRECT, or a function that a macro makes.
+    return c.formula.volatile === "indirect" || !c.formula.parsed ? null : areasRead(m, on, c.formula.refs);
+  };
+  const waiting = followed.map(({ c, s }) => ({ c, s, old: reads(old, s.old.key, c.old), now: reads(now, s.now.key, c.now) }));
+  const found = (w: (typeof waiting)[number]): boolean =>
+    (names.size > 0 && (readsName(w.c.old) || readsName(w.c.now))) ||
+    w.old === null || w.now === null || w.old.some((r) => had.meets(r.sheet, r)) || w.now.some((r) => has.meets(r.sheet, r));
+  let left = waiting;
+  for (let pass = 0; pass < PASSES && left.length > 0; pass++) {
+    const before = left.length;
+    left = (pass % 2 === 0 ? left : left.toReversed()).filter((w) => {
+      if (!found(w)) return true;
+      out.add(w.c);
+      had.add(w.s.old.key, w.c.was.row, w.c.was.col);
+      has.add(w.s.now.key, w.c.is.row, w.c.is.col);
+      return false;
+    });
+    if (left.length === before) break;
+    if (pass % 2 === 1) left = left.toReversed();
+  }
+  return (c) => out.has(c);
+}

@@ -57,6 +57,7 @@ import type { SharedSpace } from "./look-words.ts";
 import { indentWords, ownLooksInto } from "./own-para.ts";
 import type { MarkFace } from "./faces.ts";
 import { faced } from "./paragraph-face.ts";
+import { keptWith } from "../../../core/kept.ts";
 import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
 import { holdsFields } from "./holds.ts";
@@ -383,17 +384,21 @@ const withChanges = (
 ): ProjectedBlock =>
   more === undefined || b.kind === "cell" ? b : { ...b, pending: [...(b.pending ?? []), ...more] };
 
+const inlined = keptWith<ProjectedBlock>();
 const withInline = (
   b: ProjectedBlock,
   inline: readonly InlineToken[] | undefined,
-): ProjectedBlock => (inline === undefined || !("text" in b) ? b : { ...b, inline });
+): ProjectedBlock => (inline === undefined || !("text" in b) ? b : inlined(b, [inline], () => ({ ...b, inline })));
 
 /**
  * A cell paragraph as the folder's row lines show it: its own style and heading level, where the projection gives
  * its table's style and no heading (core/projection/flatten.ts), as a body line's.
  */
 function ownCell(b: TextBlock, p: WPara, sheet: StyleSheet): TextBlock {
-  const level = headingLevel(sheet, p.styleId ?? sheet.defaultParagraph, p.outlineLvl);
-  const kind = level !== null ? "heading" : b.kind;
-  return { ...b, style: paragraphStyleName(sheet, p.styleId), headingLevel: level, kind };
+  return ownCells(b, [sheet, p.styleId, p.outlineLvl], () => {
+    const level = headingLevel(sheet, p.styleId ?? sheet.defaultParagraph, p.outlineLvl);
+    const kind = level !== null ? "heading" : b.kind;
+    return { ...b, style: paragraphStyleName(sheet, p.styleId), headingLevel: level, kind };
+  });
 }
+const ownCells = keptWith<TextBlock>();

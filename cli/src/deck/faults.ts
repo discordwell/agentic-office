@@ -11,17 +11,17 @@ import { join } from "node:path";
 import { z } from "zod";
 import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { arrowFaults, leftLoose, throughOnce, withJoins } from "./arrow-faults.ts";
-import { brokenIn } from "./broken-words.ts";
+import { brokenIn } from "@agentic-office/deck/broken-words";
 import { allowanceFrom, fitsOf, PIECE, placesOf, type Place } from "./fit-facts.ts";
-import { slideSizeIn, type DeckBase } from "./folder.ts";
-import { MASTER_MD } from "./master-text.ts";
-import type { OverAtOpen, OversAtOpen } from "./onto-nothing.ts";
-import { largestByKey, onePerPair, overlapsIn, pairsIn, reachOf, type Overlap } from "./overlaps.ts";
-import { flagFault, flagsOf, noFarther } from "./receipt.ts";
+import { slideSizeIn, type DeckBase } from "@agentic-office/deck/folder";
+import { MASTER_MD } from "@agentic-office/deck/master-text";
+import type { OverAtOpen, OversAtOpen } from "@agentic-office/deck/onto-nothing";
+import { largestByKey, onePerPair, overlapsIn, pairsIn, reachOf, type Overlap } from "@agentic-office/deck/overlaps";
+import { flagFault, flagsOf, noFarther } from "@agentic-office/deck/receipt";
 import { withTaller } from "./taller.ts";
-import { sizeFact } from "./text-size.ts";
-import { lineMoreIn } from "./unsure.ts";
-import type { OwnAtOpen } from "./untouched.ts";
+import { sizeFact } from "@agentic-office/deck/text-size";
+import { lineMoreIn } from "@agentic-office/deck/unsure";
+import type { OwnAtOpen } from "@agentic-office/deck/untouched";
 
 /** The files that hold a ⚑: each slide's, by its anchor, and what the masters draw under them, by its own name. */
 export const flagFiles = (b: DeckBase): { readonly anchor: string; readonly file: string }[] => [

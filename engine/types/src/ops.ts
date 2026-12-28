@@ -67,6 +67,8 @@ export interface ReplaceText extends SpanRef {
    * tokens, each a new equation of its linear form.
    */
   readonly fields?: readonly string[];
+  /** What `replace` has in ⟦ ⟧ as words, which look like an object's token and name none. */
+  readonly words?: readonly string[];
 }
 /** Offsets from..to of a new text written with exactly these marks, as its line shows them. */
 export interface MarkSpan {

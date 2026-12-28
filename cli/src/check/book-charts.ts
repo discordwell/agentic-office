@@ -10,7 +10,7 @@ import { coveredBy, drawnOver, type Drawn, type Span } from "@agentic-office/ser
 import type { CellModel, ChartModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import type { XmlTokens } from "@agentic-office/service/core/xml";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
-import { modelOf } from "../xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { brought, type ChartFault } from "./chart-faults.ts";
 import { namesUnderBars } from "./chart-axis-names.ts";
 import { DRAWS_NOTHING, drawsNothing, SERIES_NOTHING } from "./chart-cells.ts";

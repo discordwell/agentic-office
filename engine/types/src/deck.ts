@@ -500,7 +500,7 @@ export type SlideOp =
       readonly slide: AnchorId;
       readonly expect: string;
       /** null: right after its source. */
-      readonly after: AnchorId | null;
+      readonly after: AnchorId | "start" | null;
       /** Applied to the copy only, each once or more, by the word diff. */
       readonly replace: readonly { readonly expect: string; readonly replace: string }[];
     }

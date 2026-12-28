@@ -4,7 +4,7 @@
 // An address is Excel's own: "Hires!B7", "Hires!A2:D9", "Hires!5:5" for a row, "Hires!C:C" for a column, with the
 // sheet's name in quotes or without, and with none at all where the workbook has one sheet.
 
-import type { ChangeBase, ChangedBase, LineBase, LineEdit, ReadingBase, Reason } from "../types.ts";
+import type { ChangeBase, ChangedBase, ClashBase, ComparedBase, JoinedBase, LineBase, LineEdit, ReadingBase, Reason } from "../types.ts";
 
 /**
  * What a line is: a sheet's place in the book and how it prints, cells, their looks and widths, a rule of colours or
@@ -151,13 +151,20 @@ export type BookEdit =
  * another part. Cells that only stand elsewhere since rows were put in or taken out above them are no change.
  */
 export interface BookChange extends ChangeBase {
-  /** "format": the same value, shown another way. */
+  /**
+   * "format": the same value, shown another way. "moved": rows or columns that stand elsewhere among the others, or a
+   * list in another order, which is one change however many rows it has; `moved` beside the changes has each row.
+   */
   readonly kind: "text" | "added" | "removed" | "moved" | "format";
   readonly part: BookPart;
   readonly line: string;
+  /** The line in the older file: another one where rows went in above it. Null for what was added. */
+  readonly oldLine: string | null;
   readonly sheet: string | null;
   /** "E7", "6:6", "C:C"; for what was taken out, as the file given has it. Null for a sheet or a name. */
   readonly cells: string | null;
+  /** Those cells in the older file; null for what was added. */
+  readonly oldCells: string | null;
   /** What those cells held in the file given, and what they hold in the file given back. */
   readonly held: readonly BookCell[];
   readonly holds: readonly BookCell[];
@@ -165,7 +172,54 @@ export interface BookChange extends ChangeBase {
   readonly empty?: Reason;
 }
 
+/**
+ * Where rows, columns and sheets went from the older file to the newer, for a program that keeps places in a workbook:
+ * a place that none of these names stands where it stood. `sheet` and `from` are the older file's, `to` the newer one's,
+ * null for what was taken out; all of them hold at once, none counts on another. The last run of a sheet goes to its end,
+ * so that a place under the last row moves with it.
+ */
+export type BookMoved =
+  | {
+      readonly sheet: string;
+      readonly axis: "rows" | "columns";
+      /** The first of them, and the row or column it is now, from 1: column 3 is C. */
+      readonly from: number;
+      readonly count: number;
+      readonly to: number | null;
+    }
+  /** A sheet that has another name now, or is gone. */
+  | { readonly sheet: string; readonly axis: "sheet"; readonly to: string | null };
+
 export interface BookChanged extends ChangedBase {
   readonly format: "workbook";
   readonly changes: readonly BookChange[];
+  readonly moved: readonly BookMoved[];
+}
+
+/**
+ * What two workbooks differ in. Rows are the same by what stands in them, wherever they stand. `followed` is on a cell
+ * that has the formula it had and another value. What only a program that wrote the file anew spells its own way is no
+ * change, and what such a program lost is in `notes`.
+ */
+export interface BookCompared extends ComparedBase {
+  readonly format: "workbook";
+  readonly changes: readonly BookChange[];
+  readonly moved: readonly BookMoved[];
+}
+
+/** A cell, or a line of another part, that `theirs` and `now` both changed, each its own way. */
+export interface BookClash extends ClashBase {
+  readonly part: BookPart;
+  /** In the file given back; where it is gone there, in `theirs`. */
+  readonly line: string;
+  readonly sheet: string | null;
+  readonly cells: string | null;
+}
+
+export interface BookJoined extends JoinedBase {
+  readonly format: "workbook";
+  readonly changes: readonly BookChange[];
+  readonly moved: readonly BookMoved[];
+  readonly clashes: readonly BookClash[];
+  readonly differs: readonly BookChange[];
 }
