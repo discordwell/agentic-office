@@ -262,13 +262,13 @@ export interface AllFaces {
  * Each text block's faces, and each table's under its anchor: a line's own is its words' most common face, a cell's
  * its table's, less what an empty cell paragraph's mark does not have, which words typed into it take, and less
  * guidance's colour where no empty cell has it too; an empty cell's own is its row's or column's where their words share
- * one.
+ * one. `among`: the stretches of a longer document that these stand in, whose text has a say in what its colour is.
  */
-export function* facesOf(stretches: readonly Stretch[]): Steps<AllFaces> {
+export function* facesOf(stretches: readonly Stretch[], among: readonly Stretch[] = []): Steps<AllFaces> {
   const cells = stretches.map(cellsIn);
   yield;
   const ofTables = [...Map.groupBy(cells.flat(), (c) => c.table)].filter(([, own]) => own.some((c) => c.texts.length > 0));
-  const ink = ofTables.length === 0 ? "auto" : inkOf(stretches);
+  const ink = ofTables.length === 0 ? "auto" : inkOf([...among, ...stretches]);
   const tables = new Map<AnchorId, Faces>();
   for (const [t, own] of ofTables) {
     yield;

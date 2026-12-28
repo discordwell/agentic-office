@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { read, type Edit, type WordLine } from "./index.ts";
 import { changed, linesOf, named } from "./testing/calls.ts";
-import { commented, edited, ITEM, para, run, table, tracked, word } from "./testing/word.ts";
+import { commented, control, edited, ITEM, noteMark, para, run, SECTION_END, table, tracked, word } from "./testing/word.ts";
 
 async function all(file: Uint8Array, more: { part?: string; find?: string } = {}): Promise<readonly WordLine[]> {
   const r = await read(file, { struck: true, ...more });
@@ -47,4 +47,49 @@ test("a line that is on its way elsewhere is there at both its places, and a fil
   expect((await all(moved)).map((l) => [l.text, l.struck])).toEqual([["One", true], ["Two", undefined], ["Three", undefined], ["One", undefined]]);
   const spaced = edited(moved, "/word/document.xml", (xml) => xml.replace("<w:body>", "<w:body>\n  "));
   expect((await all(spaced)).map((l) => l.text)).toEqual(["One", "Two", "Three", "One"]);
+});
+
+test("a note whose sign is struck is there with the name it had and the change that takes the sign, whether its line goes or stays", async () => {
+  const file = word(para(run("The boats lie at the pier.") + noteMark(1)) + para(run("The fee is due.") + noteMark(2)) + para(run("A lost key is paid for.") + noteMark(3)), {
+    footnotes: { 1: "Since May.", 2: "Without tax.", 3: "At cost." },
+  });
+  const before = await linesOf(file);
+  const after = await strike(file, { remove: await named(file, "The fee") }, { line: await named(file, "The boats"), text: "The boats lie at the pier." });
+  const lines = await all(after);
+  const notes = lines.filter((l) => l.part === "footnotes");
+  expect(notes.map((l) => [l.line, l.struck])).toEqual(before.filter((l) => l.part === "footnotes").map((l, k) => [l.line, k < 2 ? true : undefined]));
+  expect(notes.map((l) => l.text.replace(/^\[\^\d+\]: /u, ""))).toEqual(["Since May.", "Without tax.", "At cost."]);
+  for (const [k, words] of ["The boats", "The fee"].entries()) {
+    const line = lines.find((l) => l.text.includes(words));
+    expect(notes[k]?.pending).toEqual(line?.pending.filter((p) => p.text.startsWith("[^")));
+    expect(notes[k]?.pending).toHaveLength(1);
+  }
+});
+
+test("a struck line reads as among all the others: its number, its field's place among those of one id, and a comment that ends further on", async () => {
+  const field = (shown: string): string => control(7, run(shown), { title: "Berth" });
+  const file = word(
+    ["Berths are let by the year.", "Keys are kept here.", "Dogs stay on a lead."].map((t) => para(run(t), { props: ITEM })).join("") +
+      para(run("Berth ") + field("4")) +
+      para(`<w:commentRangeStart w:id="5"/>${run("The other berth is ")}${field("9")}`) +
+      para(`${run("by the wall.")}<w:commentRangeEnd w:id="5"/><w:r><w:commentReference w:id="5"/></w:r>`),
+    { comments: { 5: "Which wall?" } },
+  );
+  const before = await linesOf(file);
+  const lines = await all(await strike(file, { remove: await named(file, "Keys") }, { remove: await named(file, "Dogs") }, { remove: await named(file, "The other") }));
+  for (const words of ["Dogs", "The other"]) {
+    const [was, now] = [before, lines].map((some) => some.find((l) => l.text.includes(words)));
+    expect(now).toMatchObject({ struck: true, line: was?.line, text: was?.text, fields: was?.fields, at: was?.at });
+  }
+  expect(lines.find((l) => l.text.includes("The other"))?.comments.map((c) => c.text)).toEqual(["Which wall?"]);
+});
+
+test("a table of which one row is struck and the other stands in a control stays, and so does a section whose last words are struck", async () => {
+  const file = word(
+    para(run("Before.")) + table([["Tern", "9"], ["Skiff", "4"]]).replace(/<w:tr>(?:(?!<w:tr>).)*Skiff.*?<\/w:tr>/u, (row) => control(8, row, { kind: "" })) +
+      para(run("The end of part one."), { props: SECTION_END.replace(/^.*?(<w:sectPr>.*<\/w:sectPr>).*$/u, "$1") }) + para(run("Part two.")),
+  );
+  const lines = await all(await strike(file, { remove: await named(file, "Tern") }, { remove: await named(file, "part one") }));
+  expect(new Set(lines.map((l) => l.line)).size).toBe(lines.length);
+  expect(lines.filter((l) => l.struck).map((l) => l.text)).toEqual([expect.stringContaining("Tern"), "The end of part one."]);
 });

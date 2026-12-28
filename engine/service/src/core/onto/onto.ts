@@ -1,6 +1,7 @@
 // What one file changed of another, put onto a third that comes from the same one: `theirs` against `base`, written
 // into `now`, every part of which stays byte for byte as it is where nothing goes in. The lines of the three are paired
 // by the caller, as a compare tells them; what stands in a line, a cell's paragraphs or a control's, is paired here.
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { OpId, PartName, StoryScope } from "@agentic-office/types";
 import { wordAnchors } from "../anchors/word-names.ts";
@@ -159,7 +160,7 @@ function containers(n: Named, scope: StoryScope | null): Map<string, number> {
   return new Map(children(n, n.t.root).flatMap((c) => (n.name[c] === NOTE[scope] ? [[`${scope}:${attr(n, c, "w", "id") ?? ""}`, c] as const] : [])));
 }
 
-export function putOnto(asked: OntoAsk): Onto {
+export function* putOnto(asked: OntoAsk): Steps<Onto> {
   const docs = { base: readDocument(asked.base), theirs: readDocument(asked.theirs), now: readDocument(asked.now) };
   const isLine = (s: Story, el: number): boolean => {
     const lines = asked.parts.find((p) => p.scope.base === s.scope)?.lines.base;
@@ -277,7 +278,7 @@ export function putOnto(asked: OntoAsk): Onto {
     for (const [name, x] of cb) {
       const y = name === "" ? ct.get("") : [...ct].find(([id]) => noteT.get(id) === name)?.[1];
       const z = name === "" ? cn.get("") : [...cn].find(([id]) => noteN.get(id) === name)?.[1];
-      if (y !== undefined && z !== undefined && x >= 0 && y >= 0 && z >= 0) blocks.container(x, y, z, false);
+      if (y !== undefined && z !== undefined && x >= 0 && y >= 0 && z >= 0) yield* blocks.container(x, y, z, false);
       // A note goes with its mark, and what the other side wrote in it is told.
       else if (name !== "" && (y === undefined) !== (z === undefined)) blocks.lostNote(x, y, z);
     }

@@ -3,7 +3,7 @@
 // here it is told by tokens, so that what is the same in a changed word keeps its run. A token has its state beside its
 // words, the tracked changes and the link it stands in: where `theirs` changed that alone, the token of `now` takes it.
 import { atomsOf, isResult, type Atom, type Wrap } from "../bring/atoms.ts";
-import { diffOf as diffBy, editsOf, stretchesOf, UNSPACED, type Diff, type Edit, type Placed, type Span, type Stretch, type Word } from "../threeway/index.ts";
+import { diffOf as diffBy, editsOf, PARAGRAPH, stretchesOf, UNSPACED, type Diff, type Edit, type Placed, type Span, type Stretch, type Word } from "../threeway/index.ts";
 import type { Named } from "../wml/index.ts";
 import { olderAt, type Filled, type wholeAt } from "./controls.ts";
 
@@ -37,7 +37,7 @@ export const isSoft = (a: Atom): boolean => (a.k === "item" && a.key === SOFT_HY
 const isMark = (a: Atom): a is Mark => a.k === "mark" || (a.k === "item" && a.key === "") || isSoft(a);
 
 /** The end of a paragraph among the tokens of several. */
-export const ENDS = "\u2029";
+export const ENDS: string = PARAGRAPH;
 /** The paragraphs of a group as one row, each end but the last a token of its own. */
 export function rowsOf(some: readonly { readonly atoms: readonly Atom[]; readonly end: Extract<Atom, { k: "split" }> }[], keyOf: Key, whole: Whole = () => null, older: ReadonlySet<string> = NONE, placeOf: (a: Atom) => string = () => ""): Row {
   const rows = some.map(({ atoms }) => rowOf(atoms, keyOf, whole, older, placeOf));
@@ -157,9 +157,10 @@ const isStruck = (t: Token): boolean => t.atoms.length > 0 && t.atoms.every((a) 
 
 /**
  * A row's words, each of the tokens that stand between two spaces, and by word the token it begins with, and the row's
- * length. What a pending change strikes is no word: it goes with what stands before it.
+ * length. What a pending change strikes is no word: it goes with what stands before it. `joined`: the tokens that began a
+ * paragraph in `base` and begin none here; the words before and behind are two, with nothing between them.
  */
-function wordsIn(tokens: readonly Token[]): { readonly words: Word[]; readonly starts: number[] } {
+function wordsIn(tokens: readonly Token[], joined: ReadonlySet<number> = NOWHERE): { readonly words: Word[]; readonly starts: number[] } {
   const words: { key: string; kind: Word["kind"]; place: string; text: string }[] = [];
   const starts: number[] = [];
   let before: Token | null = null;
@@ -171,6 +172,11 @@ function wordsIn(tokens: readonly Token[]): { readonly words: Word[]; readonly s
     const kind = struck ? "space" : kindOf(t);
     // A field stands for itself; the end of a paragraph is no other space.
     const place = t.place ?? "";
+    if (joined.has(i)) {
+      words.push({ key: "", kind: "space", place, text: "" });
+      starts.push(i);
+      before = null;
+    }
     if (last !== undefined && last.kind === kind && last.place === place && kind !== "sign" && kind !== "object" && !alone(t) && !alone(before)) {
       last.key += `\u0000${kind === "space" ? readsAs(t) : t.key}`;
       last.text += readsAs(t);
@@ -340,8 +346,27 @@ function threeByMarks(base: readonly Token[], theirsIs: readonly Token[], nowIs:
   return { toTheirs, toNow, stretches };
 }
 
+const NOWHERE: ReadonlySet<number> = new Set();
+/**
+ * Where a side made two paragraphs one, by its tokens: who typed at the end of the first or the beginning of the second
+ * did nothing to that. Before a figure the two are one word, as it can go on the one that somebody typed.
+ */
+function joinedIn(base: readonly Token[], row: readonly Token[]): ReadonlySet<number> {
+  if (!base.some((t) => t.key === ENDS)) return NOWHERE;
+  const { at } = diffOf(base, row);
+  const isWord = (t: Token | undefined): boolean => t !== undefined && kindOf(t) === "word" && t.place === undefined;
+  return new Set(
+    base.flatMap((t, i) => {
+      const [before, after] = [at[i - 1] ?? -1, at[i + 1] ?? -1];
+      if (t.key !== ENDS || (at[i] ?? -1) >= 0 || before < 0 || after !== before + 1 || !isWord(row[before]) || !isWord(row[after])) return [];
+      const end = row.findIndex((x, k) => k > after && !isWord(x));
+      return row.slice(after, end < 0 ? undefined : end).some((x) => /\p{N}/u.test(readsAs(x))) ? [] : [after];
+    }),
+  );
+}
+
 function threeByWords(base: readonly Token[], theirs: readonly Token[], now: readonly Token[]): Three {
-  const [B, T, N] = [wordsIn(base), wordsIn(theirs), wordsIn(now)];
+  const [B, T, N] = [wordsIn(base), wordsIn(theirs, joinedIn(base, theirs)), wordsIn(now, joinedIn(base, now))];
   const by = ({ starts }: typeof B, [from, to]: Span): Span => [starts[from] ?? 0, starts[to] ?? 0];
   const state = (t: Token | undefined): string => (t === undefined ? "" : stateOf(t));
   /** Words that came or went with a space lie to either side of it: it is the one that tracked changes hold as they do the words. */

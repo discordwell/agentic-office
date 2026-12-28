@@ -5,6 +5,7 @@ export {
   folderNames,
   openFolderSession,
   readsAsFolder,
+  renderAmong,
   renderDraft,
   type OpenedFolderSession,
   type Rendered,

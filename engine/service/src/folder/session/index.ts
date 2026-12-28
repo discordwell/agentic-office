@@ -5,4 +5,4 @@ export { FOLDER_CHECKER } from "./check.ts";
 export { CLOSES_AT } from "./ledger.ts";
 export { TRIES } from "./trial.ts";
 export { folderFile, withText } from "./file.ts";
-export { renderDraft, type Rendered } from "./render.ts";
+export { renderAmong, renderDraft, type Rendered } from "./render.ts";

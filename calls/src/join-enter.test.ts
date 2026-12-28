@@ -67,3 +67,42 @@ it("gives each part of a line an id of its own, though the program that parted i
   const ids = [...partOf(r.file).matchAll(/w14:paraId="(\w+)"/gu)].map((m) => m[1]);
   expect([ids.length, new Set(ids).size, ids[0]]).toEqual([6, 6, "1B000001"]);
 });
+
+it("words typed at the end of a line, or before the next, stand in the line that the other side made of the two", async () => {
+  const [above, below] = ["The section ends.", "The last line."] as const;
+  const letter = (...some: readonly string[]): Uint8Array => word([...some, "Bring the keys."].map((l) => para(run(l))).join(""));
+  const base = letter(above, below);
+  const one = letter(`${above}${below}`);
+  for (const [typed, reads] of [
+    [letter(`${above} More.`, below), "The section ends. More.The last line."],
+    [letter(above, `Now ${below}`), "The section ends.Now The last line."],
+  ] as const)
+    for (const [theirs, now] of [[typed, one], [one, typed]] as const) {
+      const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
+      expect(r.ok && [await texts(r.file), r.clashes]).toEqual([[reads, "Bring the keys."], []]);
+    }
+  // A figure goes on the one that somebody typed before it: that is a clash.
+  const [fee, more, sum] = [letter("The fee is 12.", "50 is due."), letter("The fee is 13.", "50 is due."), letter("The fee is 12.50 is due.")];
+  const r = await join({ base: fee, theirs: more, now: sum }, { author: "Ann Teal", now: NOW, tracked: false });
+  expect(r.ok && [(await texts(r.file))[0], r.clashes.length]).toEqual(["The fee is 12.50 is due.", 1]);
+});
+
+describe("one side makes two lines one while the other parts the first or the second of them", () => {
+  const [above, below] = [["The section ", "ends here."], ["The last ", "line is short."]] as const;
+  const [first, second] = [above.join(""), below.join("")];
+  const letter = (...some: readonly Line[]): Uint8Array => file(true, [[1, SWEPT], ...some, [9, SHUT]]);
+  const base = letter([2, first], [3, second]);
+  const parted: readonly (readonly [how: string, file: Uint8Array, reads: readonly string[]])[] = [
+    ["the first", letter([2, above[0]], [4, above[1]], [3, second]), [above[0], above[1] + second]],
+    ["the second", letter([2, first], [3, below[0]], [4, below[1]]), [first + below[0], below[1]]],
+    ["the second, whose first half has the new name", letter([2, first], [4, below[0]], [3, below[1]]), [first + below[0], below[1]]],
+  ];
+  // The one line can have the name of either.
+  it.each(parted.flatMap(([how, cut, reads]) => [2, 3].map((id) => [how, id, cut, reads] as const)))("%s, the one line called %i: the parts stay beside each other, in their order", async (_, id, cut, reads) => {
+    const one = letter([id, first + second]);
+    for (const [theirs, now] of [[one, cut], [cut, one]] as const) {
+      const r = await joined({ base, theirs, now });
+      expect([(await texts(r.file)).slice(1, -1), r.clashes]).toEqual([reads, []]);
+    }
+  });
+});

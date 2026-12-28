@@ -66,6 +66,13 @@ const readBy = keptSteps<WDoc>();
  */
 export const readDocument = (doc: OpenDocument): WDoc => read.get(doc) ?? atOnce(documentSteps(doc));
 
+/** `doc` once more, with a model that is its own: what is worked out of that is worked out for this one alone. */
+export function readApart(doc: OpenDocument): OpenDocument {
+  const own = { ...doc };
+  read.set(own, { ...readDocument(doc) });
+  return own;
+}
+
 /** As readDocument, in steps. */
 export function* documentSteps(doc: OpenDocument): Steps<WDoc> {
   const hit = read.get(doc);

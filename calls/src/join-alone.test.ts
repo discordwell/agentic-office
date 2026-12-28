@@ -131,7 +131,7 @@ test("where both sides part and join the same lines, no word stands twice, none 
   expect(await at(lines, file(line(2, run(near + far + GATE))), file(line(3, run(near + far + GATE))))).toEqual([[near + far + GATE], []]);
   expect(await at(file(line(2, run("Paint boats before winter"))), file(line(2, run("Paint boats ")), line(3, run("before early winter"))), file(line(2, run("Paint sheds before winter"))))).toEqual([["Paint sheds before winter"], ["Paint boats \nbefore early winter"]]);
   // Words that nobody took out stand, also those of a short line that was joined to one the other side changed.
-  expect(await at(file(line(2, run(TAR)), line(3, run("Tuesday"))), file(line(2, run(`${TAR}Tuesday`))), file(line(2, run("The tar is kept in.")), line(3, run("Tuesday"))))).toEqual([["The tar is kept in.", "Tuesday"], [`${TAR}Tuesday`]]);
+  expect(await at(file(line(2, run(TAR)), line(3, run("Tuesday"))), file(line(2, run(`${TAR}Tuesday`))), file(line(2, run("The tar is kept in.")), line(3, run("Tuesday"))))).toEqual([["The tar is kept in.Tuesday"], []]);
   const held = marked("Gate", 7, run(GATE));
   expect(await at(file(line(2, run(TAR)), line(3, held)), file(line(2, run(TAR) + held)), file(line(2, run(TAR)), line(4, run("Nobody else has a key.")), line(3, held)))).toEqual([[`${TAR}[${GATE}]`, "Nobody else has a key."], []]);
 });
@@ -243,4 +243,16 @@ test("words typed in a letter that has no section and no names for its lines go 
   const small = await cutOf(base, TAR);
   const typed = replaced(small.file, "/word/document.xml", (xml) => xml.replace(TAR, `${TAR} And the rope.`));
   expect(seen((await joinedCut({ base: small, theirs: typed, now: base })).file)).toEqual([`${TAR} And the rope.`, GATE]);
+});
+
+test("words that wait struck come over with another look, though nothing else in their line has changed", async () => {
+  const struck = (...runs: readonly string[]): string => `<w:del w:id="7" w:author="Bea" w:date="2026-01-02T03:04:00Z">${runs.map((r) => r.replaceAll("w:t", "w:delText")).join("")}</w:del>`;
+  const bold = (runs: string): string => runs.replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>");
+  const letter = (words: string, end = " by hand."): Uint8Array => word(first + line(2, run("The tar is kept ") + words + run(end)) + last);
+  const [plain, partly] = [struck(run("outside now")), struck(run("outside "), bold(run("now")))];
+  expect(partOf((await joined(letter(plain), letter(partly))).file)).toBe(partOf(letter(partly)));
+  // Where `now` has other words beside them, both stand; and the same words in more runs are no change.
+  const r = await join({ base: letter(plain), theirs: letter(partly), now: letter(plain, " by two hands.") }, { author: "Ann Teal", now: NOW, tracked: false });
+  expect(r.ok && partOf(r.file)).toBe(partOf(letter(partly, " by two hands.")));
+  expect((await joined(letter(plain), letter(struck(run("outside "), run("now"))))).file).toEqual(letter(plain));
 });

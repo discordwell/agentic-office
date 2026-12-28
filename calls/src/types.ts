@@ -374,8 +374,8 @@ export interface WordLine extends LineBase {
   readonly pictures: readonly Picture[];
   readonly charts: readonly Chart[];
   /**
-   * It waits to go: a tracked change strikes it to its end, or takes it elsewhere, and `pending` says whose. `text` and
-   * `line` are what they were before that. Only with `struck` in the options of `read`, and left out of every other line.
+   * It waits to go: a tracked change strikes it to its end, takes it elsewhere, or strikes the sign of the note it is in, and
+   * `pending` says whose. `text` and `line` are what they were before that. Only with `struck` in the options of `read`, and left out of every other line.
    */
   readonly struck?: true;
 }

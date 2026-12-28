@@ -68,6 +68,23 @@ test("the program's event loop turns many times while a call works", async () =>
   expect(turns).toBeGreaterThan(3);
 });
 
+test("a join lets it turn between the lines that it makes one, so that a signal ends it there", async () => {
+  const berths = (more: string): Uint8Array => word(Array.from({ length: 1500 }, (_, k) => para(run(`Berth ${k} is let to one boat, and its keys hang by the door${more}.`))).join(""));
+  const [base, theirs] = [berths(""), berths(" of the office")];
+  await read(base);
+  await read(theirs);
+  let [turns, on] = [0, true];
+  const count = (): void => {
+    turns++;
+    if (on) setImmediate(count);
+  };
+  setImmediate(count);
+  expect((await join({ base, theirs, now: base }, by)).ok).toBe(true);
+  on = false;
+  // Between its steps alone it turns some four times, however long it takes.
+  expect(turns).toBeGreaterThan(12);
+});
+
 test("a call works on the bytes as they were when it was made, and gives back the caller's own where nothing changed", async () => {
   const long = longOf("Gull");
   const mine = new Uint8Array(long);
