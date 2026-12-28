@@ -21,10 +21,11 @@ const LOST: Readonly<Record<LostKind, string>> = {
 };
 
 const UNSAID: Readonly<Record<UnsaidKind, string>> = {
-  pictures: "has other pictures or shapes",
+  pictures: "has other pictures or shapes, or has them elsewhere",
   protection: "is protected otherwise",
   groups: "has other groups of rows or columns",
-  breaks: "ends its pages after other rows",
+  breaks: "ends its pages after other rows or columns",
+  words: "shows some words within a cell otherwise, as in bold",
   screen: "shows otherwise on the screen: its zoom, its grid, its tab's colour",
   table_looks: "has a table of another style, or with other rows chosen by its buttons",
   messages: "says something else to who types into a list of choices",

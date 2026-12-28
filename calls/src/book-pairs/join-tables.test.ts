@@ -183,3 +183,19 @@ test("a sheet that is new comes with its shapes, each with a number of its own",
   expect(ids).toHaveLength(5);
   expect(new Set(ids).size).toBe(5);
 });
+
+test("a chart that reads what a join changed shows it, and keeps no word that was taken out", async () => {
+  const base = await saved([CHART, { cell: "Hires!A2", value: "Quillfeather" }], PLAIN);
+  const theirs = await saved([{ cell: "Hires!A2", value: "Gig 1" }, { cell: "Hires!B3", value: 99 }], base);
+  const r = await joined(base, theirs, await saved([{ cell: "Hires!B4", value: 31 }], base));
+  const drawn = partsOf(r.file).get("/xl/charts/chart1.xml") ?? "";
+  expect([...drawn.matchAll(/<c:v>([^<]*)/gu)].map((m) => m[1])).toEqual(["Fee", "Gig 1", "Gig 2", "Gig 3", "24", "99", "31"]);
+  expect([...partsOf(r.file).values()].some((xml) => xml.includes("Quillfeather"))).toBe(false);
+});
+
+test("words within a cell that somebody only made bold are said by a note", async () => {
+  const bold = withPart(PLAIN, "/xl/worksheets/sheet2.xml", (xml) => xml.replace(/<is><t[^>]*>Berth<\/t><\/is>/u, "<is><r><t>Ber</t></r><r><rPr><b/></rPr><t>th</t></r></is>"));
+  const seen = await compare(PLAIN, bold);
+  expect(seen).toMatchObject({ ok: true, changes: [], notes: [{ code: "no_word", line: "Berths" }] });
+  expect(await compare(bold, bold)).toMatchObject({ ok: true, notes: [] });
+});

@@ -8,6 +8,8 @@ import { replaceParts } from "../opc/index.ts";
 import type { HolderBook } from "../refs/index.ts";
 import { applyChange, written } from "../refs/step.ts";
 import { usedText } from "../sheet-ops/tabs/delete.ts";
+import { refCells } from "../charts/data.ts";
+import { storedAnew } from "../sheet-ops/chart-caches.ts";
 import { readOnlyWhy } from "../sheet-ops/guards.ts";
 import { freeName } from "../sheet-ops/sheets.ts";
 import { reorderedRows } from "../sheet-ops/sort/index.ts";
@@ -117,7 +119,7 @@ export async function joinBooks(ask: JoinAsk): Promise<JoinMade> {
       const made = j.made();
       const told = { clashes: j.clashes, left: [...left, ...j.left], did, meanwhile };
       if (made === ask.now) return { ...told, book: made, lost: [] };
-      const book = await valued(made, ask.now, ask.theirs, ask.base, ask.reckoning);
+      const book = charted(await valued(made, ask.now, ask.theirs, ask.base, ask.reckoning), ask.now);
       const { words, texts } = lostIn({ base: ask.base.model, theirs: ask.theirs.model, now: ask.now.model, made: book.model });
       return { ...told, book: texts ? withoutOldTexts(book, ask.now) : book, lost: words };
     } catch (error) {
@@ -125,6 +127,17 @@ export async function joinBooks(ask: JoinAsk): Promise<JoinMade> {
       left.push(error.left);
     }
   }
+}
+
+/** The file with each chart that reads another row than in `now` showing what stands there: a chart keeps the words and figures it drew. */
+function charted(book: HolderBook, now: HolderBook): HolderBook {
+  const isOther = (ref: string | null): boolean => {
+    const of = ref === null ? null : refCells(book.model, ref);
+    const was = of === null ? undefined : now.model.sheets.find((s) => s.key === of.sheet.key)?.cells;
+    return of !== null && of.cells.some((c) => of.sheet.cells.same(c.row) !== was?.same(c.row) || was?.same(c.row) === undefined);
+  };
+  const r = storedAnew(book, (chart) => chart.series.some((s) => [s.name, s.categories, s.values].some(isOther)));
+  return typeof r === "string" ? book : r.book;
 }
 
 /** The file without the texts that no cell reads any more: what somebody took out is in none of its parts. */

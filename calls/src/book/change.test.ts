@@ -322,3 +322,16 @@ test("a total over groups passes over their own totals, those too that nothing c
   const values = await valuesOf((await changed(file, [{ cell: "Loft!B4", value: 6 }])).file);
   expect([values["Loft!B3"], values["Loft!B5"], values["Loft!B6"]]).toEqual([5, 6, 11]);
 });
+
+test.each<[string, BookEdit, string]>([
+  ["a value", { cell: "Stock!A3", value: "Quill" }, "Stock!2:2"],
+  ["a comment", { cell: "Stock!A3", comment: "Quill" }, "note:Stock!A2"],
+  ["a look", { into: "Stock", part: "looks", text: "A3: bold" }, "looks:Stock!A2"],
+])("%s in a list that the same call sorts is told where its row went, with the edit that asked for it", async (_, edit, line) => {
+  const file = book([{ name: "Stock", rows: [["Part", "Count"], ["Bolt", 30], ["Nut", 24], ["Pin", 27]] }]);
+  for (const edits of [[edit, { into: "Stock", text: "sort by Count" }], [{ into: "Stock", text: "sort by Count" }, edit]] as const) {
+    const r = await changed(file, edits);
+    expect(r.changes.find((c) => c.line === line)?.edit).toBe(edits.indexOf(edit as never));
+    expect(r.notes).toEqual([]);
+  }
+});

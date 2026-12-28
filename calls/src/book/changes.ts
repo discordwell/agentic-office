@@ -29,7 +29,7 @@ export function changesOf(x: Compared): { readonly changes: BookChange[]; readon
   // Of two rows alike only the save knows which one it took out. A list it sorted is told by what stands in it.
   const sorted = new Set(x.written.flatMap((e) => (e.kind === "sort" ? [e.sheet] : [])));
   const d = diffBooks(before, after, (old, now) => pairs.find((p) => p.was === old && p.now === now && !sorted.has(old.name) && !sorted.has(now.name))?.moves.known ?? null);
-  const asked = new Asked(x.written, x.editOf, pairs);
+  const asked = new Asked(x.written, x.editOf, pairs, (now) => d.sheetsKept.find((s) => s.now === now)?.map);
   const changes = toldOf(d, x.habits).map(({ item, change }): BookChange => {
     const { followed: _, empty: __, ...c } = change;
     const edit = asked.edit(item, change);

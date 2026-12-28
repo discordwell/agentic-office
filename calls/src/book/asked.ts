@@ -1,5 +1,6 @@
 // Which edit of a call asked for a change of its result: one of the change's own kind on its cells, or on its sheet.
 import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
+import type { SheetMap } from "@agentic-office/service/core/book-pairs";
 import type { SheetModel } from "@agentic-office/service/core/sml";
 import { placedAt } from "@agentic-office/service/folder/xlsx";
 import { parseA1, type Area } from "@agentic-office/types";
@@ -36,10 +37,13 @@ const parsed = (cells: string): Area | null => {
   return p.ok ? p.range : null;
 };
 const areasIn = (cells: string): Area[] => cells.split(" ").flatMap((c) => parsed(c) ?? []);
+/** Of so many rows each is followed through a sort. */
+const MOST = 5_000;
 const RULES: Readonly<Record<string, Kind>> = { conditional: "colours", validation: "lists", filter: "filter", merge: "merges" };
 
-function asksOf(written: readonly SheetEdit[], editOf: (e: SheetEdit) => number | undefined, pairs: readonly Pair[]): Ask[] {
+function asksOf(written: readonly SheetEdit[], editOf: (e: SheetEdit) => number | undefined, pairs: readonly Pair[], mapOf: (now: SheetModel) => SheetMap | undefined): Ask[] {
   const out: Ask[] = [];
+  const sorted = new Set(written.flatMap((e) => (e.kind === "sort" ? [e.sheet] : [])));
   for (const e of written) {
     const edit = editOf(e);
     if (edit === undefined) continue;
@@ -56,7 +60,14 @@ function asksOf(written: readonly SheetEdit[], editOf: (e: SheetEdit) => number 
     }
     const pair = pairs.find((p) => p.was.name === e.sheet || p.now.name === e.sheet);
     const on = { now: pair?.now.name ?? e.sheet, was: pair?.was.name ?? e.sheet };
-    const led = (a: Area | null): Area[] => { const to = a === null || pair === undefined ? a : pair.moves.area(a); return to === null ? [] : [to]; };
+    const map = pair !== undefined && (sorted.has(pair.was.name) || sorted.has(pair.now.name)) ? mapOf(pair.now) : undefined;
+    const led = (a: Area | null): Area[] => {
+      if (a === null || pair === undefined) return a === null ? [] : [a];
+      // In a list that the call sorts too, each cell went with its row.
+      if (map !== undefined && a.bottom - a.top < MOST) return Array.from({ length: a.bottom - a.top + 1 }, (_, k) => map.rows.to(a.top + k)).flatMap((row) => { const [left, right] = [map.cols.to(a.left), map.cols.to(a.right)]; return row === null || left === null || right === null ? [] : [{ top: row, bottom: row, left, right }]; });
+      const to = pair.moves.area(a);
+      return to === null ? [] : [to];
+    };
     const both = (areas: readonly Area[], isLate = false): Pick<Ask, "now" | "was" | "areas" | "stood"> => ({ ...on, areas: isLate ? areas : areas.flatMap(led), stood: areas });
     switch (e.kind) {
       case "set":
@@ -117,8 +128,9 @@ export class Asked {
   readonly #asks: readonly Ask[];
   readonly #nowOf: ReadonlyMap<string, string>;
 
-  constructor(written: readonly SheetEdit[], editOf: (e: SheetEdit) => number | undefined, pairs: readonly Pair[]) {
-    this.#asks = asksOf(written, editOf, pairs);
+  /** `mapOf`: where the lines of a sheet of the file given back are from. */
+  constructor(written: readonly SheetEdit[], editOf: (e: SheetEdit) => number | undefined, pairs: readonly Pair[], mapOf: (now: SheetModel) => SheetMap | undefined) {
+    this.#asks = asksOf(written, editOf, pairs, mapOf);
     this.#nowOf = new Map(pairs.map((p) => [p.was.name, p.now.name]));
   }
 
