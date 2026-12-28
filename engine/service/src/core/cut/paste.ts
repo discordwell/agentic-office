@@ -16,7 +16,7 @@ import { aligned, alike, markupOf, wordsOf, type Pair } from "./align.ts";
 import { Carry, openRoot, type Renamed } from "./carry.ts";
 import { besideOf, idIn, isBlankKey, isLine, keyAt, keysOf, linesApart, wordsAt, type LineBeside, type LineBy } from "./found.ts";
 import { remarkedIn, withMarks, type Remarked } from "./comments.ts";
-import { fieldLeft, longFields, marksLeft, openEnds, Remarks, withoutLoneMarks, withoutMarksOf } from "./halves.ts";
+import { fieldLeft, hasMark, longFields, marksLeft, marksOf, openEnds, Remarks, withoutLoneMarks, withoutMarksOf } from "./halves.ts";
 import { renumbers } from "./renumbers.ts";
 import { bodyOf, paragraphAt, paragraphsBefore, paragraphsIn } from "./units.ts";
 
@@ -768,18 +768,30 @@ class Story {
     const { source } = this.n.t;
     if (this.edits.every(isPlace) && remarked.taken.length + remarked.answers.length === 0) return source;
     const gone = this.edits.flatMap((e) => e.gone ?? []);
-    const isElsewhere = (name: string, id: string): boolean => name.startsWith("w:bookmark") && this.isInLines(name, id);
+    const astray = this.astray();
+    const isElsewhere = (name: string, id: string): boolean => name.startsWith("w:bookmark") && this.isInLines(name, id) && !astray.has(`${name} ${id}`);
     const fields = fieldLeft(this.n, gone);
     this.edits = this.edits.map((e) => (e.gone === undefined ? e : this.withHalves(e, marksLeft(this.n, gone, e.gone, isElsewhere), fields.get(e.gone) ?? "")));
     if (this.edits.some((e) => e.gone === undefined && /<w:bookmark(?:Start|End)\b/u.test(e.text))) {
       const real = this.edits.filter((e) => !isPlace(e));
       const [whole, rest] = [spliceXml(source, real), spliceXml(source, real.map((e) => ({ ...e, text: "" })))];
-      this.edits = this.edits.map((e) => (e.gone === undefined ? { ...e, text: withoutLoneMarks(withoutMarksOf(e.text, rest), whole) } : e));
+      this.edits = this.edits.map((e) => (e.gone === undefined ? { ...e, text: withoutLoneMarks(withoutMarksOf(e.text, (name, id) => hasMark(rest, name, id) || astray.has(`${name} ${id}`)), whole) } : e));
     }
     const edited = spliceXml(source, [...(this.more === "" && this.edits.every((e) => e.text === "") ? [] : this.root.splices()), ...this.edits.filter((e) => !isPlace(e))]);
     const text = this.touchesMarks(remarked) ? withMarks(edited, source, remarked) : edited;
     this.carry.fill.put({ part: this.part, text }, null);
     return text;
+  }
+
+  /**
+   * The halves of bookmarks that the edits would put on the wrong side of their other half, which stays on a line that the
+   * cut has not: in the small file the lines round that one are neighbours.
+   */
+  private astray(): ReadonlySet<string> {
+    const { n } = this;
+    const real = this.edits.filter((e) => !isPlace(e));
+    const others = (["w:bookmarkStart", "w:bookmarkEnd"] as const).flatMap((name) => placesOf(n, name).map((el) => ({ name, id: attr(n, el, "w", "id") ?? "", at: n.t.start[el] ?? 0 }))).filter(({ at }) => !real.some((e) => e.from <= at && at < e.to));
+    return new Set(real.flatMap((e) => marksOf(e.text).filter(({ name, id }) => others.some((x) => x.id === id && x.name !== name && (name === "w:bookmarkEnd" ? x.at > e.from : x.at < e.from))).map(({ name, id }) => `${name} ${id}`)));
   }
 
   /** The markup of the long file that the edits write anew, and what they write. */
