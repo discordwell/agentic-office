@@ -799,7 +799,7 @@ how many characters fit. What stands under a new line goes down for it where the
 stays as it is: `{ page, at, text }` puts words over it.
 
 Words are blacked out for good, wherever the pages have them or on one page alone, and so is what stands under a box.
-They are found in small and capital letters, with and without accents, and over the end of a line or of a page:
+They are found in small and capital letters, with and without accents and blanks, and over the end of a line or of a page:
 
 ```js
 await change(file, [{ blackOut: "Karl Wren" }, { blackOut: [[72, 300, 180, 14]], page: 2 }], { author });
@@ -815,13 +815,17 @@ file keeps the shapes of the letters that it had, so somebody may still guess at
 
 Words are found whole, in large and small letters, and within a sentence where the script sets no blanks. A syllable of
 Hangul is one letter, and so is a letter with its vowel signs: 박지수 does not take 박지순. A longer word that holds them
-stays, as a name with an ending does, and a note, `longer_words`, names the page. One name is often written with accents
-and without: `{ blackOut: "Chloe Wren" }` takes "Chloë Wren" too, and a note, `other_spelling`, says on which page and in how
-many places, without the words.
-Before the file is given back every string, name and stream in it is searched once more. Many programs number the letters of
-a typeface in the order in which they first use them, so that somebody who takes it apart may read the first words of a
-document there: a note, `typeface_numbered`, says so where these went black. What went is not said in the answer either:
-its changes have `…` in its place.
+stays, as a name with an ending does, and a note, `longer_words`, names the page. One name is often written in more than
+one way: `{ blackOut: "Chloe Wren" }` takes "Chloë Wren" and "ChloeWren" too, from the pages, the marks, the choices of
+a list, the address of a link and wherever else the file has them, and a note, `other_spelling`, says on which page and
+in how many places, without the words. Up to three figures are a number only where they stand together, and one word,
+"Ina", does not take the ordinary words "in a": these stay, and a note, `ordinary_words`, says where. Where the black
+lies over a letter that stood beside the words, that letter goes with them, and a note, `letters_beside`, says on which
+page.
+Before the file is given back all its pages, and every string, name and stream in it, are searched once more, and what is
+still found on a page is blacked out too. Many programs number the letters of a typeface in the order in which they first
+use them, so that somebody who takes it apart may read the first words of a document there: a note, `typeface_numbered`,
+says so where these went black. What went is not said in the answer either: its changes have `…` in its place.
 
 A scan has no words to look for: black out a box on it, and give the words beside it, `{ blackOut: "Karl Wren" }`, to have
 them out of the title, the bookmarks and wherever else the file says them. A note, `page_unsearched`, names each page on
@@ -1078,7 +1082,7 @@ four words of it together, and nothing that stood there itself. A page comes ove
 it says the words. A name that only a mark, a field or a property held is known too: the black file lists which of them it
 was, and not what they said. `never` keeps other words out, however they are spelt:
 `join(files, { author, never: { words: ["Karl Wren"] } })`. A note, `kept_out`, says on which page something stayed out.
-Accents are taken as in a blacking out, with the same note, `other_spelling`.
+Accents and blanks are taken as in a blacking out, with the same note, `other_spelling`.
 The words themselves stand nowhere in the answer, as whoever reads it may be the one who is not to see them: its changes,
 clashes and notes have `…` in their place. The file made is searched as after a blacking out, and one that has more of the
 words than `now` is refused as `not_provable`.
