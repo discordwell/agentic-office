@@ -3,6 +3,7 @@
 import {
   besideLines,
   chartsLayout,
+  looksLayout,
   noteText,
   rulesOf,
   sheetLinesOf,
@@ -99,9 +100,9 @@ function naming(): (part: BookPart, sheet: string, range: string) => string {
   };
 }
 
-function ruleLines(model: WorkbookModel): Named[] {
+function ruleLines(model: WorkbookModel, sheets: readonly SheetModel[] = model.sheets): Named[] {
   const name = naming();
-  return rulesOf(model).map(({ sheet, text, areas }) => {
+  return rulesOf(model, sheets).map(({ sheet, text, areas }) => {
     const [first] = areas;
     // A line of many rules is named by the first of their cells.
     const range = areas.length > 1 && !text.includes(areas.map(cellsSaid).join(" ")) && first !== undefined ? cellsSaid(first) : areas.map(cellsSaid).join(" ");
@@ -110,11 +111,11 @@ function ruleLines(model: WorkbookModel): Named[] {
 }
 
 /** The lines of format.md: each look, the widths and heights, and each rule. */
-function lookLines(model: WorkbookModel, looks: LooksLayout): Laid[] {
+function lookLines(model: WorkbookModel, looks: LooksLayout, sheets: readonly SheetModel[] = model.sheets): Laid[] {
   const texts = looks.text.split("\n");
   const heads = new Map(texts.flatMap((t, k) => (t.startsWith("## ") ? [[t.slice(3), k] as const] : [])));
   const after = new Map<string, number>();
-  const rules = ruleLines(model).map((r): Laid => {
+  const rules = ruleLines(model, sheets).map((r): Laid => {
     const at = texts.indexOf(r.text, after.get(r.sheet ?? "") ?? heads.get(r.sheet ?? "") ?? 0);
     after.set(r.sheet ?? "", at + 1);
     return { ...r, file: "format.md", at, key: "" };
@@ -174,6 +175,22 @@ export interface Lines {
   readonly lines: readonly Laid[];
   /** What ao says of each sheet, by its name. */
   readonly said: ReadonlyMap<string, readonly string[]>;
+}
+
+/**
+ * What linesOf gives of one sheet, and of its lines of cells at least those about an area; what is said of the others all
+ * the same.
+ */
+export function linesIn(layout: WorkbookLayout, sheet: SheetModel, area: Area | null): Lines {
+  const { model } = layout;
+  const cells = model.sheets.map((s) => {
+    const [first, last] = s !== sheet ? [1, 0] : area === null ? [1, Infinity] : [area.top, area.bottom];
+    return [s, sheetLines(layout.part(s, first, last))] as const;
+  });
+  return {
+    lines: [...bookLines(model), ...cells.flatMap(([s, c]) => (s === sheet ? c.lines : [])), ...lookLines(model, looksLayout(model, [sheet]), [sheet]), ...chartLines(layout.charts)],
+    said: new Map(cells.map(([s, c]) => [s.name, c.said])),
+  };
 }
 
 /** Every line of a workbook's folder: its sheets', the cells of each, their looks, rules and charts, and its names. */

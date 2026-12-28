@@ -3,12 +3,15 @@ import type { ReadOptions, Refused } from "../types.ts";
 import { isPlace, meets, placeOf } from "./address.ts";
 import { cellOf, commentsOn } from "./cells.ts";
 import { factsOf, sheetSaid } from "./facts.ts";
-import type { Laid } from "./lines.ts";
+import { linesIn, type Laid } from "./lines.ts";
 import { listSaid, listsOf } from "./lists.ts";
 import { bookIn } from "./open.ts";
 import { isReader, readerOf } from "./reader.ts";
-import { inMemory, linesAsOf, LIMIT_MS } from "./session.ts";
+import { asOf, inMemory, LIMIT_MS } from "./session.ts";
 import type { BookCell, BookLine, BookReading } from "./types.ts";
+
+/** Every line of a workbook with no more cells than this is made at once and kept, whatever part of it is asked for. */
+const FEW = 20_000;
 
 const lineOf = ({ line, part, text, sheet, cells }: Laid): BookLine => ({ line, part, text, sheet, cells });
 
@@ -18,11 +21,13 @@ export async function readBook(file: Uint8Array, { part, find, country, now, tim
   if (!isReader(reader)) return { ok: false, refused: [reader] };
   const opened = bookIn(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
-  const { book, lines: laid } = now === undefined ? { book: opened.book, lines: inMemory(opened.file, opened.book).lines } : await linesAsOf(opened, reader, LIMIT_MS);
+  const read = now === undefined ? inMemory(opened.file, opened.book) : await asOf(opened, reader, LIMIT_MS);
+  const { book, layout } = read;
   const { model } = book;
   const place = part === undefined ? null : placeOf(model, part);
   if (place !== null && !isPlace(place)) return { ok: false, refused: [{ edit: null, ...place }] };
-  const { lines, said } = laid;
+  const few = model.sheets.reduce((n, s) => n + s.cells.count, 0) <= FEW;
+  const { lines, said } = place === null || few ? read.lines : linesIn(layout, place.sheet, place.area);
   const sought = find?.toLowerCase();
   const given = lines.filter((l) => {
     if (place !== null && l.sheet !== place.sheet.name) return false;

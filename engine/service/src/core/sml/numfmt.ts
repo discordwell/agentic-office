@@ -43,6 +43,9 @@ function scientificGeneral(d: ReturnType<typeof digitsOf>, exp: number): string 
 export function generalText(x: number): string {
   if (x === 0) return "0";
   if (x < 0) return `-${generalText(-x)}`;
+  // As a program writes it, where that fits and has no exponent.
+  const plain = x >= 1e-6 && x < 1e11 ? String(x) : "";
+  if (plain !== "" && plain.length <= 11) return plain;
   const d = digitsOf(x);
   const exp = d.point - 1;
   if (exp >= 11) return scientificGeneral(d, exp);

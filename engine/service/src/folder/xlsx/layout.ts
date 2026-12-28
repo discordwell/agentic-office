@@ -21,7 +21,7 @@ import {
   type SheetLayout,
   type SheetLine,
 } from "../../ao/xlsx/index.ts";
-import { readWorkbook, type WorkbookModel } from "../../core/sml/index.ts";
+import { readWorkbook, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 
 export { sheetPath };
 
@@ -38,6 +38,8 @@ export interface WorkbookLayout {
   readonly book: readonly SheetLine[];
   /** Each sheet's file, by its path, in tab order. */
   readonly sheets: ReadonlyMap<string, SheetLayout>;
+  /** A sheet's file as it is but for the lines of its rows, of which it has those from one to another (sheetLayout). */
+  part(sheet: SheetModel, first: number, last: number): SheetLayout;
   readonly looks: LooksLayout;
   readonly charts: ChartsLayout;
   readonly files: ReadonlyMap<string, LaidFile>;
@@ -107,6 +109,7 @@ export function layoutOf(
     ...opened,
     book,
     sheets,
+    part: (sheet, first, last) => sheetLayout(model, sheet, drawings(), { first, last }),
     get looks() {
       return looksOnce();
     },

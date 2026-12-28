@@ -77,10 +77,18 @@ function laidOut(file: OpenFile, book: Book): InMemory {
   };
 }
 
-/** The lines of a file as they are at another moment: with the cells that count by the day worked out for it. */
-export async function linesAsOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<{ readonly book: Book; readonly lines: Lines }> {
+/** A file's workbook as it is at another moment: with the cells that count by the day worked out for it. */
+export async function asOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<Pick<InMemory, "book" | "layout" | "lines">> {
   const then = await bookAsOf(book, { region: reader.region, now: nowIn(book.model, reader) }, calculator(), limitMs);
-  return then === book ? { book, lines: inMemory(file, book).lines } : { book: then, lines: linesOf(layoutOf(NAME, then)) };
+  if (then === book) return inMemory(file, book);
+  const layout = layoutOf(NAME, then);
+  return {
+    book: then,
+    layout,
+    get lines() {
+      return linesOf(layout);
+    },
+  };
 }
 
 /** The longest a timer runs: a call with no limit to its formulas has this one. */
