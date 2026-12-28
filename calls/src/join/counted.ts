@@ -191,7 +191,19 @@ function linesOnceAccepted(file: Layout): string[] {
  */
 export function strayWords(joined: Joined): string[] {
   const words = strayed(joined, readIn);
-  return words.length === 0 || strayed(joined, readInside).length === 0 ? [] : words;
+  return words.length === 0 || strayed(joined, readInside).length === 0 || strayed(joined, readApart(joined)).length === 0 ? [] : words;
+}
+/** Two lines made one, with no space between them, make a word of two that nobody typed: read as the two, whoever made it. */
+function readApart({ base, theirs, now }: Joined): (words: string) => string[] {
+  const parts = new Map<string, readonly string[]>();
+  for (const l of [base, theirs, now]) {
+    const lines = (unitsOf(l).get("body") ?? []).filter((u) => u.kind === "text").map((u) => readIn(u.words));
+    lines.forEach((line, k) => {
+      const [last, first] = [line.at(-1), lines[k + 1]?.[0]];
+      if (last !== undefined && first !== undefined) parts.set(last + first, [last, first]);
+    });
+  }
+  return (words) => readIn(words).flatMap((w) => parts.get(w) ?? [w]);
 }
 function strayed({ base, theirs, now, file, told, tracked, whole, met }: Joined, readIn: (words: string) => string[]): string[] {
   if (!whole) return [];

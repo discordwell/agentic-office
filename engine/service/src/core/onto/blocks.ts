@@ -1176,7 +1176,7 @@ export class Blocks {
     if (inner.some((c, k) => c !== [x, y, z][k]) && [[b, x], [t, y], [n, z]].some(([side, el]) => (side as Side).n.name[el as number] === "w:tc")) return yield* this.#node(...inner, outer);
     const name = n.n.name[z];
     const { lines } = this.#kin;
-    if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && !this.#marked(x, y) && !this.#widened.has(n.n.t.parent[z] ?? -1) && lines.base.has(x) && !this.#holds.base.has(x) && !this.#holds.theirs.has(y)) return;
+    if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && !this.#marked(x, y) && !this.#widened.has(n.n.t.parent[z] ?? -1) && lines.base.has(x) && !this.#holds.base.has(x) && !this.#holds.theirs.has(y) && !struckOtherwise(b.source(x), t.source(y))) return;
     if (b.source(x) === t.source(y) && b.leads(x) === t.leads(y) && !this.#ask.remarked.has(y)) return;
     const whole = this.#asked(x, y, outer);
     if (new Set([b.n.name[x], t.n.name[y], name]).size > 1) return this.#reframed(x, y, z, whole);
@@ -1661,6 +1661,25 @@ interface Closing {
   /** Neither side has it in another line than it was. */
   readonly stays: boolean;
 }
+const RUN_STRUCK = /<w:(del|moveFrom)\s[^>]*>.*?<\/w:\1>/gsu;
+const RUN = /<w:r[\s>].*?<\/w:r>/gsu;
+/**
+ * Whether the words that wait struck in a line look otherwise in another version of it: no line shows them, so that no
+ * change tells it. By run, its letters each with the look they have, however many runs a program writes them in.
+ */
+function struckOtherwise(was: string, is: string): boolean {
+  if (!was.includes("<w:delText") || !is.includes("<w:delText")) return false;
+  const looks = (xml: string): string =>
+    [...xml.matchAll(RUN_STRUCK)].flatMap(([struck]) =>
+      [...struck.matchAll(RUN)].flatMap(([run]) => {
+        const look = (/<w:rPr>(.*?)<\/w:rPr>/su.exec(run)?.[1] ?? "").replace(/\s+w:rsid\w*="[^"]*"/gu, "").replace(/\s*\/>/gu, "/>");
+        const words = [...run.matchAll(/<w:delText(?:\s[^>]*)?>([^<]*)</gu)].map((m) => m[1] ?? "").join("");
+        return [...words].map((letter) => `${letter}${look}`);
+      }),
+    ).join("\u0000");
+  return looks(was) !== looks(is);
+}
+
 /** The end of a section in a paragraph; -1 for none. */
 const sectionOf = (s: Side, el: number): number => child(s.n, child(s.n, el, "w:pPr"), "w:sectPr");
 /** A paragraph that ends this section; null: none. */

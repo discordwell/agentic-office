@@ -40,6 +40,8 @@ const PAUSE = /[,;:.!?…]["'’”»)\]]*$/u;
 const FULL_STOP = /[.!?…]["'’”»)\]]*$/u;
 /** "a.m." and "z.B." end no sentence. */
 const SHORTENED = /^\P{L}*(?:\p{L}\.){2,}$/u;
+/** The end of a paragraph, a space between two words of a line that is several. */
+export const PARAGRAPH = "\u2029";
 /** Signs of scripts that set no space between words; two of them count as a word. */
 export const UNSPACED: RegExp = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 /** A space that is not to be broken holds one word together, as "1 250". */
@@ -86,6 +88,8 @@ interface Side {
   readonly at: Int32Array;
   /** The units of `base` before which it has another space. */
   readonly spaced: ReadonlySet<number>;
+  /** By the first unit of a paragraph of `base`, the words put in before it, behind the end of the paragraph above. */
+  readonly behind: ReadonlyMap<number, Edit>;
   /** An edit that leaves the words as they read: a picture, a note's mark, a tab or a space within what stood there. */
   readonly wordless: (e: Edit) => boolean;
 }
@@ -111,7 +115,8 @@ function sideOf(base: readonly Unit[], row: readonly Word[], placed: Placed | nu
     [i, j] = [e.to, e.b];
   }
   const spaced = new Set(base.flatMap((u, k) => ((at[k] ?? -1) >= 0 && units[at[k] as number]?.before !== u.before ? [k] : [])));
-  return { units, edits, at, spaced, wordless: (e) => lettersIn(base.slice(e.from, e.to)) === lettersIn(units.slice(e.a, e.b)) };
+  const behind = new Map(edits.flatMap((e) => (e.from === e.to && spaced.has(e.from) && base[e.from]?.before.includes(PARAGRAPH) === true && units[e.a]?.before === base[e.from]?.before ? [[e.from, e] as const] : [])));
+  return { units, edits, at, spaced, behind, wordless: (e) => lettersIn(base.slice(e.from, e.to)) === lettersIn(units.slice(e.a, e.b)) };
 }
 
 /** The changed stretches of a line, in their order. `placed`: where a side's own marks say which word is which. */
@@ -224,6 +229,11 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
   };
   const spacedBy = new Set<number>();
   const out: Stretch[] = [];
+  /** Words that one side alone put in at the beginning of a paragraph, whose end above them is none of the change. */
+  const begun = (s: Side, k: number): Edit | undefined => {
+    const e = s.behind.get(k);
+    return e === undefined || twin.has(e) || inClash(s, e) ? undefined : e;
+  };
   const add = (c: Span, by: Stretch["by"], wrote: Stretch["wrote"], own: (s: Side, e: Edit) => boolean): void => {
     const [t, n] = [across(T, c, (e) => own(T, e)), across(N, c, (e) => own(N, e))];
     const rows = [[B, c], [T.units, t], [N.units, n]] as const;
@@ -250,16 +260,23 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
   for (const s of sides)
     for (const e of s.edits) {
       const other = twin.get(e);
+      if (begun(s, e.from) === e) {
+        const at = (x: Side): Span => ((w) => [w, w])(x.units[x.at[e.from] ?? 0]?.word ?? 0);
+        const own: Span = [s.units[e.a]?.word ?? 0, s.units[e.b]?.word ?? 0];
+        out.push({ base: ((w): Span => [w, w])(B[e.from]?.word ?? 0), theirs: s === T ? own : at(T), now: s === N ? own : at(N), by: s === T ? "theirs" : "now", wrote: null });
+        continue;
+      }
       if (!inClash(s, e) && (other === undefined || s === T)) add([e.from, e.to], other !== undefined ? "both" : s === T ? "theirs" : "now", null, (_, x) => x === e || x === other);
     }
   // Another space alone, as where a line was cut in two.
   B.forEach((u, k) => {
-    if (spacedBy.has(k) || !(T.spaced.has(k) || N.spaced.has(k))) return;
-    const [t, n] = sides.map((s) => s.units[(s.at[k] ?? -1) >= 0 ? (s.at[k] as number) : (s.edits.find((e) => e.from === k && e.to > k)?.a ?? 0)]) as [Unit, Unit];
-    // Beside a picture that somebody put in there, the space stays as `now` has it.
-    const beside = sides.some((s) => s.edits.some((e) => e.from === k && e.to === k));
+    const isSpaced = (s: Side): boolean => s.spaced.has(k) && begun(s, k) === undefined;
+    if (spacedBy.has(k) || !(isSpaced(T) || isSpaced(N))) return;
+    const [t, n] = sides.map((s) => s.units[begun(s, k)?.a ?? ((s.at[k] ?? -1) >= 0 ? (s.at[k] as number) : (s.edits.find((e) => e.from === k && e.to > k)?.a ?? 0))]) as [Unit, Unit];
+    // Beside a picture that somebody put in there, the space stays as `now` has it. Two paragraphs made one are so whatever was typed there.
+    const beside = !u.before.includes(PARAGRAPH) && sides.some((s) => s.edits.some((e) => e.from === k && e.to === k));
     // Two other spaces at one place are no matter for anybody: that of `now` stays.
-    const by = beside || t.before === n.before || (T.spaced.has(k) && N.spaced.has(k)) ? "both" : T.spaced.has(k) ? "theirs" : "now";
+    const by = beside || t.before === n.before || (isSpaced(T) && isSpaced(N)) ? "both" : isSpaced(T) ? "theirs" : "now";
     out.push({ base: [u.space, u.word], theirs: [t.space, t.word], now: [n.space, n.word], by, wrote: null });
   });
   return out.sort((p, q) => p.base[0] - q.base[0] || p.base[1] - q.base[1] || p.now[0] - q.now[0]);

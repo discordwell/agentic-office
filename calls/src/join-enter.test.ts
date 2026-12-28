@@ -67,3 +67,22 @@ it("gives each part of a line an id of its own, though the program that parted i
   const ids = [...partOf(r.file).matchAll(/w14:paraId="(\w+)"/gu)].map((m) => m[1]);
   expect([ids.length, new Set(ids).size, ids[0]]).toEqual([6, 6, "1B000001"]);
 });
+
+it("words typed at the end of a line, or before the next, stand in the line that the other side made of the two", async () => {
+  const [above, below] = ["The section ends.", "The last line."] as const;
+  const letter = (...some: readonly string[]): Uint8Array => word([...some, "Bring the keys."].map((l) => para(run(l))).join(""));
+  const base = letter(above, below);
+  const one = letter(`${above}${below}`);
+  for (const [typed, reads] of [
+    [letter(`${above} More.`, below), "The section ends. More.The last line."],
+    [letter(above, `Now ${below}`), "The section ends.Now The last line."],
+  ] as const)
+    for (const [theirs, now] of [[typed, one], [one, typed]] as const) {
+      const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
+      expect(r.ok && [await texts(r.file), r.clashes]).toEqual([[reads, "Bring the keys."], []]);
+    }
+  // A figure goes on the one that somebody typed before it: that is a clash.
+  const [fee, more, sum] = [letter("The fee is 12.", "50 is due."), letter("The fee is 13.", "50 is due."), letter("The fee is 12.50 is due.")];
+  const r = await join({ base: fee, theirs: more, now: sum }, { author: "Ann Teal", now: NOW, tracked: false });
+  expect(r.ok && [(await texts(r.file))[0], r.clashes.length]).toEqual(["The fee is 12.50 is due.", 1]);
+});
