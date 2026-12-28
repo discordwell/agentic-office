@@ -70,15 +70,30 @@ test("a mark that one took off and the other wrote in stays", async () => {
   }
 });
 
-test("a printed line that both changed at different words has both, and at the same words those of the side preferred", async () => {
+test("a printed line that both changed at words far apart has both, and near each other those of the side preferred", async () => {
   const line = await lineOf(BASE, "north");
   const theirs = (await changed(BASE, [{ line, text: "The boat is moored at the south berth until May." }])).file;
-  const now = (await changed(BASE, [{ line, text: "The boat is moored at the north berth until June." }])).file;
-  expect((await texts((await joined({ base: BASE, theirs, now })).file))[1]).toBe("The boat is moored at the south berth until June.");
+  const now = (await changed(BASE, [{ line, text: "The skiff is moored at the north berth until May." }])).file;
+  expect((await texts((await joined({ base: BASE, theirs, now })).file))[1]).toBe("The skiff is moored at the south berth until May.");
   const east = (await changed(BASE, [{ line, text: "The boat is moored at the east berth until June." }])).file;
   const r = await joined({ base: BASE, theirs, now: east });
   expect([(await texts(r.file))[1], r.clashes.length]).toEqual(["The boat is moored at the east berth until June.", 1]);
-  expect((await texts((await joined({ base: BASE, theirs, now: east }, { prefer: "theirs" })).file))[1]).toBe("The boat is moored at the south berth until June.");
+  expect((await texts((await joined({ base: BASE, theirs, now: east }, { prefer: "theirs" })).file))[1]).toBe("The boat is moored at the south berth until May.");
+});
+
+test("a sum, a day or a number that both changed is that of one of them, printed or in a field, and never made of both", async () => {
+  const lines = ["The rent is £612.40 a month.", "Open from 1 March to 3 April, by post."];
+  const base = pdf([{ text: lines.map((words, i) => ({ at: [72, 90 + 40 * i] as const, words })), on: [{ box: [72, 300, 300, 80], keys: textField("remarks", "Free from 1 March. Call 0171 555 0142.", "/Ff 4096") }] }]);
+  const wrote = async (rent: string, open: string, remarks: string): Promise<Uint8Array> =>
+    (await changed(base, [{ line: await lineOf(base, "rent"), text: rent }, { line: await lineOf(base, "Open"), text: open }, { field: "remarks", value: remarks }])).file;
+  const one = ["The rent is £634.40 a month.", "Open from 2 March to 3 April, by post.", "Free from 1 May. Call 0171 555 0199."] as const;
+  const other = ["The rent is £612.90 a month.", "Open from 1 March to 4 April, by post.", "Free from 12 March. Call 0181 555 0142."] as const;
+  const [theirs, now] = [await wrote(...one), await wrote(...other)];
+  for (const [prefer, stands] of [["theirs", one], ["now", other]] as const) {
+    const r = await joined({ base, theirs, now }, { prefer });
+    expect([...(await texts(r.file)), ...(await values(r.file))]).toEqual(stands);
+    expect(r.clashes.map((c) => [c.part, c.stands])).toEqual(expect.arrayContaining([["fields", prefer], ["words", prefer], ["words", prefer]]));
+  }
 });
 
 test("pages that one turned, took out or brought in are so in the other's file", async () => {

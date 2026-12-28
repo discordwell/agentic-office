@@ -3,7 +3,7 @@
 import { hundredfold, marksOf, printedDigits } from "@agentic-office/service/core/pdf/fill";
 import { blackAreas, lookSays, Telling, userBox, wordsUnder } from "@agentic-office/service/core/pdf/black";
 import { pageTree } from "@agentic-office/service/core/pdf/read";
-import { mergedWords } from "@agentic-office/service/core/pdf/words";
+import { joinedWords } from "@agentic-office/service/core/pdf/words";
 import { unknownIds } from "../change-id.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts";
 import { between, comparePdf, isAnother, statesOf, type State } from "./between.ts";
@@ -160,11 +160,6 @@ class Onto {
     if (pages.length + back.size > 0) this.pages(pages, back);
   }
 
-  /** Whose words stand where both have other ones, `theirs` being the first. */
-  private get first(): 0 | 1 {
-    return this.prefer === "theirs" ? 0 : 1;
-  }
-
   private do(did: Did, edit: PdfEdit, other?: PdfEdit): void {
     this.doing.push({ edit, did: did.change, ...(other === undefined ? {} : { else: other }) });
   }
@@ -185,8 +180,8 @@ class Onto {
     if (same(was, is) || same(here, is)) return;
     if (!same(here, was)) {
       const [a, b, c] = [was.value, is.value, here.value];
-      const both = typeof a === "string" && typeof b === "string" && typeof c === "string" && was.multiline ? mergedWords(a, [b, c], this.first) : null;
-      const stands = both?.clash === false ? null : this.clash(d, here, this.prefer);
+      const both = typeof a === "string" && typeof b === "string" && typeof c === "string" && was.multiline ? joinedWords(a, b, c, this.prefer) : null;
+      const stands = both?.stands === null ? null : this.clash(d, here, both?.stands ?? this.prefer);
       if (both !== null) return both.text === c ? undefined : this.do(d, { field: is.field, value: both.text });
       if (stands === "now") return;
     }
@@ -276,9 +271,8 @@ class Onto {
     if (was !== null && here != null) {
       if (is.text === was.text || is.text === here.text) return;
       if (here.text === was.text) return this.do(d, { line: here.line, text: is.text });
-      const both = mergedWords(was.text, [is.text, here.text], this.first);
-      const stands = both?.clash === false ? null : this.clash(d, here, this.prefer);
-      const text = both?.text ?? (stands === "theirs" ? is.text : here.text);
+      const { text, stands } = joinedWords(was.text, is.text, here.text, this.prefer);
+      if (stands !== null) this.clash(d, here, stands);
       return text === here.text ? undefined : this.do(d, { line: here.line, text });
     }
     if (was !== null && is.text === was.text) return;

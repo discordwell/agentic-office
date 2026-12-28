@@ -41,11 +41,11 @@ test("where theirs changed nothing, the bytes of now come back, and where now is
   expect(r.differs).toEqual([]);
 });
 
-test("the same words changed by both are a clash that prefer settles, and the rest of the line comes over", async () => {
+test("the same words changed by both are a clash that prefer settles for all that stands near them", async () => {
   const [theirs, now] = [lines("The barn is swept daily."), lines("The shed is swept weekly.")];
   const from = lines("The loft is swept weekly.");
   const r = await joined({ base: from, theirs, now });
-  expect(await texts(r.file)).toEqual(["The shed is swept daily."]);
+  expect(await texts(r.file)).toEqual(["The shed is swept weekly."]);
   expect(r.clashes).toMatchObject([{ base: "The loft is swept weekly.", theirs: "The barn is swept daily.", now: "The shed is swept weekly.", stands: "now", line: await named(r.file, "shed") }]);
   const other = await joined({ base: from, theirs, now }, { prefer: "theirs" });
   expect(await texts(other.file)).toEqual(["The barn is swept daily."]);
@@ -69,11 +69,11 @@ test("a change is taken back days later, and all that was written since stays", 
     { after: await named(base, "needles"), text: "The beam is tarred in May." },
     { remove: await named(base, "tar") },
   ]);
-  const later = (await changed(done.file, [{ line: await named(done.file, "loft"), text: "The large loft is swept daily, and the stair too." }])).file;
+  const later = (await changed(done.file, [{ line: await named(done.file, "loft"), text: "The large loft is swept daily." }])).file;
   const [words, added, gone] = done.changes;
   const back = (id: string | undefined): Promise<WordJoined> => joined({ base: done.file, theirs: base, now: later }, { only: [id ?? ""] });
-  expect(await texts((await back(words?.id)).file)).toEqual(["The large loft is swept weekly, and the stair too.", NEEDLES, "The beam is tarred in May.", GATE]);
-  expect(await texts((await back(added?.id)).file)).toEqual(["The large loft is swept daily, and the stair too.", NEEDLES, GATE]);
+  expect(await texts((await back(words?.id)).file)).toEqual(["The large loft is swept weekly.", NEEDLES, "The beam is tarred in May.", GATE]);
+  expect(await texts((await back(added?.id)).file)).toEqual(["The large loft is swept daily.", NEEDLES, GATE]);
   expect((await texts((await back(gone?.id)).file)).slice(-2)).toEqual([GATE, TAR]);
   const none = await joined({ base: done.file, theirs: base, now: later }, { only: ["zzzzzz", gone?.id ?? ""] });
   expect(none.notes).toMatchObject([{ code: "change_unknown", said: expect.stringContaining("zzzzzz") }]);
@@ -259,8 +259,8 @@ test("words that both put in stand once, and what one of them wrote on is kept, 
 });
 
 test("in a language written without spaces, both sides change a sentence at two places", async () => {
-  const r = await joined({ base: lines("今日は天気がいいです。"), theirs: lines("今日は天気がとてもいいです。"), now: lines("明日は天気がいいです。") });
-  expect(await texts(r.file)).toEqual(["明日は天気がとてもいいです。"]);
+  const r = await joined({ base: lines("今日は東の空の天気がいいです。"), theirs: lines("今日は東の空の天気がとてもいいです。"), now: lines("明日は東の空の天気がいいです。") });
+  expect(await texts(r.file)).toEqual(["明日は東の空の天気がとてもいいです。"]);
   expect(r.clashes).toEqual([]);
 });
 
