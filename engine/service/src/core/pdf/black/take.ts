@@ -7,11 +7,13 @@ import { placedTokens } from "../fill/decode.ts";
 import { point, times, walkContent, type Drawer, type ImageDrawn, type Mark, type Matrix, type Show } from "../content/walk.ts";
 import type { PathDrawn } from "../content/path.ts";
 import type { DrawFont } from "../fill/fonts.ts";
-import { nameOf, pdfDict, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import { dictOf, nameOf, pdfDict, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { latin1Bytes } from "../objects/syntax.ts";
 import { at } from "../read/values.ts";
+import { resolve } from "../read/index.ts";
 import { contentStreams, toDisplayPoint, type PageNode } from "../read/pages.ts";
 import type { Splice } from "../words/write.ts";
+import { isLetter } from "./quiet.ts";
 
 /** A box in user space, its lower left corner and its upper right one. */
 export type Area = PdfBox;
@@ -200,6 +202,21 @@ const MOSTLY = 0.5;
 /** Whether a typeface sets its letters one under the other: their places are told only of those that run along a line. */
 const runsDown = (doc: ObjectDoc, font: DrawFont): boolean => nameOf(at(doc, font.entry, "Encoding"))?.endsWith("V") === true;
 
+/** Whether some letters are written in one byte and others in two, as the older encodings of East Asia have it: which are which is not read here. */
+const mixed = (doc: ObjectDoc, s: Show): boolean => {
+  const encoding = s.state.font?.twoByte === true ? dictOf(resolve(doc, s.state.font.entry))?.get("Encoding") : undefined;
+  const name = nameOf(resolve(doc, encoding));
+  const table = name === null && encoding?.t === "ref" ? doc.decoded(encoding.v) : null;
+  const both = name === null ? table instanceof Uint8Array && /codespacerange[^a-z]*<[\da-f]{2}>/iu.test(new TextDecoder("latin1").decode(table)) : /RKSJ|EUC|UHC|B5|GBK|HKscs/u.test(name);
+  return both && s.parts.some((p) => p.t === "str" && (p.v.length % 2 === 1 || p.v.some((b, i) => i % 2 === 0 && b < 0x80)));
+};
+/** Whether an area meets the line that a show operator writes, which may be twice as long as its letters are measured; always where it does not run to the right. */
+const besideLine = (s: Show, areas: readonly Area[]): boolean => {
+  const [x0, y0, , y1] = letterBox(s, 0);
+  const end = Math.max(...s.glyphs.map((_, k) => letterBox(s, k)[2]));
+  return s.start[0] <= 0 || Math.abs(s.start[1]) > 0.01 * s.start[0] || areas.some((a) => a[1] < y1 && a[3] > y0 && a[2] > x0 && a[0] < 2 * end - x0);
+};
+
 /** Where a letter begins on its line, in user space, and how large it is. */
 export interface Origin {
   readonly x: number;
@@ -212,10 +229,13 @@ export interface Origin {
  * told by where they begin.
  */
 export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], also: readonly Origin[] = []): Under {
+  const from = (s: Show, k: number): Point => point(s.start, s.glyphs[k]?.x ?? 0, s.state.rise);
   const begins = (s: Show, k: number): boolean => {
-    const at = point(s.start, s.glyphs[k]?.x ?? 0, s.state.rise);
+    const at = from(s, k);
     return also.some((o) => Math.hypot(o.x - at.x, o.y - at.y) < 0.1 * o.size);
   };
+  /** Where letters with a width of their own begin that go. A vowel without one, of the letter before, may begin there too. */
+  const begun: { readonly at: Point; readonly size: number }[] = [];
   const letters = new Map<Show, Set<number>>();
   const [holding, saying] = [new Set<Mark>(), new Set<Mark>()];
   const [splices, images, kept, more]: [Splice[], ImageDrawn[], Kept[], Area[]] = [[], [], [], []];
@@ -230,6 +250,14 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
     return { x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), top: Math.min(p.y, q.y), bottom: Math.max(p.y, q.y) };
   };
   let open: Mark[] = [];
+  /** What draws one letter in pieces, by the mark round it, with what of each stands under a box. */
+  const pieces = new Map<Mark, { readonly s: Show; readonly within: readonly Mark[]; readonly gone: readonly number[] }[]>();
+  const goes = (s: Show, gone: readonly number[], within: readonly Mark[]): void => {
+    letters.set(s, new Set(gone));
+    for (const m of within) holding.add(m);
+    // A letter that stands half under a box goes whole.
+    more.push(...gone.map((k) => inkOf(s, k)));
+  };
   const masked = (form: PdfValue, ctm: Matrix): void => {
     // Whatever such a drawing has under a box would show its shape to who takes the file apart.
     const [inside, no] = [pdfDict([["XObject", pdfDict([["G", form]])]]), (): void => void kept.push({ why: "mask" })];
@@ -253,20 +281,21 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
     mark: (m) => {
       open = m.op === "EMC" ? open.slice(0, -1) : [...open, m];
       if (m.op === "BDC") saying.add(m);
+      if (areas.length > 0 && isLetter(doc, m)) pieces.set(m, []);
     },
     show: (s) => {
       if (areas.length === 0) return;
       const strings = s.parts.some((p) => p.t === "str" && p.v.length > 0);
       const { tiled, mode } = s.state;
       if (tiled !== undefined && ((tiled.fill && [0, 2, 4, 6].includes(mode)) || (tiled.stroke && [1, 2, 5, 6].includes(mode))) && s.glyphs.some((_, k) => areas.some((a) => meets(a, letterBox(s, k))))) return void kept.push({ why: "pattern" });
-      if (s.state.font === null || runsDown(doc, s.state.font)) return void (strings && kept.push({ why: "letters" }));
+      if (s.state.font === null || runsDown(doc, s.state.font) || (mixed(doc, s) && besideLine(s, areas))) return void (strings && kept.push({ why: "letters" }));
       const gone = s.glyphs.flatMap((_, k) => (under(letterBox(s, k), areas) || begins(s, k) ? [k] : []));
+      for (const k of gone) if ((s.glyphs[k]?.w ?? 0) > 0) begun.push({ at: from(s, k), size: 0.1 * s.state.size * Math.hypot(s.start[0], s.start[1]) });
+      const piece = open.findLast((m) => pieces.has(m));
+      if (piece !== undefined) return void pieces.get(piece)?.push({ s, within: open, gone });
       if (gone.length === 0) return;
       if (s.state.mode >= 4) return void kept.push({ why: "clip" });
-      letters.set(s, new Set(gone));
-      for (const m of open) holding.add(m);
-      // A letter that stands half under a box goes whole.
-      more.push(...gone.map((k) => inkOf(s, k)));
+      goes(s, gone, open);
     },
     path: (p) => {
       if (!areas.some((a) => p.box[2] >= a[0] && p.box[0] <= a[2] && p.box[3] >= a[1] && p.box[1] <= a[3])) return;
@@ -309,6 +338,15 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
       else kept.push({ why: "picture", box: shown(box) });
     },
   });
+  for (const all of pieces.values()) {
+    // Of a letter that only reaches over the black from beside it nothing is taken: what of it is under there refuses the call.
+    const own = (s: Show, k: number): boolean => (s.glyphs[k]?.w ?? 0) > 0 ? under(letterBox(s, k), areas) : !begun.some((b) => Math.hypot(b.at.x - from(s, k).x, b.at.y - from(s, k).y) < b.size);
+    if (!all.some(({ s, gone }) => gone.some((k) => own(s, k)))) continue;
+    for (const { s, within } of all) {
+      if (s.state.mode >= 4) kept.push({ why: "clip" });
+      else goes(s, [...s.glyphs.keys()], within);
+    }
+  }
   return { letters, holding, saying, splices, images, kept, more };
 }
 

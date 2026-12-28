@@ -344,6 +344,30 @@ export function cardOf(
   };
 }
 
+/** The entry of a turn that is a whole save, whose host tells of it by the receipts of its writes: it names no change. */
+export const savedStatement = (view: SheetView): ReturnType<typeof statementOf> => ({
+  changes: [],
+  card: {
+    format: "xlsx",
+    doc: view.name,
+    sheets: [],
+    values: [],
+    widened: [],
+    rewritten: [],
+    followed: [],
+    grownRules: [],
+    removed: [],
+    formatted: [],
+    departuresAdded: [],
+    newErrors: [],
+    notComputed: 0,
+    notComputedAt: [],
+    notComputedBefore: [],
+    notDone: [],
+    notChecked: [],
+  },
+});
+
 export function statementOf(
   view: SheetView,
   ledger: TurnLedger,

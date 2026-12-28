@@ -2,10 +2,8 @@
 // with what anybody wrote in it, whoever moved, cut or took out a line.
 import { expect, test } from "vitest";
 import { join, type Edit, type JoinOptions, type Versions, type WordJoined } from "./index.ts";
-import { brokenMarks } from "./join/marks.ts";
-import { laidOut } from "./compare/compare.ts";
 import { changed, decided, linesOf, named, NOW, texts } from "./testing/calls.ts";
-import { commented, edited, marked, para, partOf, run, table, word } from "./testing/word.ts";
+import { commented, edited, HEADING, marked, para, partOf, run, table, word } from "./testing/word.ts";
 
 async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
   const r = await join(v, { author: "Ann Teal", date: NOW, tracked: false, ...more });
@@ -122,21 +120,6 @@ test("a new line stands behind the line before it, and of a line cut in two eith
   expect(await texts((await joined({ base: word(p(whole, "1B000002")), theirs: more, now })).file)).toEqual([other, whole, "A list goes with it.", last]);
 });
 
-test("half a mark is found and named, but not one that a file came with", async () => {
-  const laid = async (body: string): Promise<Parameters<typeof brokenMarks>[0]> => {
-    const r = await laidOut(word(body, { comments: { 5: "All of this?" } }));
-    if (!r.ok) throw new Error(r.refused.said);
-    return r.layout;
-  };
-  const sound = await laid(para(start + run("The oars.") + end));
-  const half = await laid(para(start + run("The oars.")));
-  const twice = await laid(para(start + run("The oars.") + end) + para(marked("_Ref9", 8, run("One")) + marked("_Ref9", 9, run("Two"))));
-  expect(brokenMarks(half, sound, sound)).toEqual([expect.stringContaining('the comment "All of this?"')]);
-  expect(brokenMarks(twice, sound, sound)).toEqual(['the bookmark "_Ref9"']);
-  expect(brokenMarks(half, half, sound)).toEqual([]);
-  expect(brokenMarks(sound, sound, sound)).toEqual([]);
-});
-
 test("a mark inside a word that nobody wrote, as of Word's spell checker, is in nobody's way", async () => {
   const styled = (text: string): string => run(text).replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>");
   const from = word(para(run("Due on 1 September 2025 at noon.")));
@@ -191,5 +174,56 @@ test("a sign is the same however a file spells it, so what one side took out goe
     const r = await joined({ base, theirs: word(para(run("The end."))), now });
     expect(await texts(r.file)).toEqual(["The end."]);
     expect(r.clashes).toEqual([]);
+  }
+});
+
+test("a line whose words all go keeps the marks that stood round them, each beginning before it ends", async () => {
+  const round: readonly ((inner: string) => string)[] = [(x) => marked("_Ref4", 4, x), (x) => marked("_Ref4", 4, marked("_Ref5", 5, x)), (x) => marked("_Ref4", 4, commented(1, x))];
+  for (const marks of round) {
+    const file = (words: string): Uint8Array => word(para(run("The harbour")) + para(marks(words === "" ? "" : run(words)), { props: HEADING }) + para(run("As said above.")), { comments: { 1: "Who?" } });
+    const from = file("The quay");
+    for (const tracked of [false, true]) {
+      const r = await joined({ base: from, theirs: file(""), now: from }, { tracked });
+      const made = await decided(r.file, "accept");
+      expect(await texts(made)).toHaveLength(3);
+      const xml = partOf(made);
+      for (const id of [4, ...(xml.includes("_Ref5") ? [5] : [])]) expect(xml.indexOf(`<w:bookmarkStart w:id="${id}"`)).toBeLessThan(xml.indexOf(`<w:bookmarkEnd w:id="${id}"`));
+      expect(r.clashes).toEqual([]);
+    }
+  }
+});
+
+test("a new comment on words that the other side wrote anew has its marks in their order", async () => {
+  const from = word(para(run("Before the north side of the quay.")));
+  const theirs = word(para(run("Before ") + commented(1, run("the north side")) + run(" of the quay.")), { comments: { 1: "Which one?" } });
+  for (const now of ["Before it.", "Before the south end of the quay."]) {
+    const r = await joined({ base: from, theirs, now: word(para(run(now))) });
+    expect(await said(r.file)).toMatchObject([["Which one?", expect.anything(), false]]);
+    const at = ["RangeStart", "RangeEnd", "Reference"].map((m) => partOf(r.file).indexOf(`<w:comment${m} `));
+    expect(at).toEqual(at.toSorted((x, y) => x - y));
+  }
+});
+
+test("a line that one side struck, pending, is struck with the comment on it that the other side put there meanwhile", async () => {
+  const text = "The fee is 500 a month.";
+  const struck = '<w:del w:id="9" w:author="Lena" w:date="2027-03-02T09:00:00Z"><w:r><w:delText>The fee is 500 a month.</w:delText></w:r></w:del>';
+  const end = run("The term is a year.");
+  const now = word(para(commented(1, run(text))) + para(end), { comments: { 1: "Is it?" } });
+  const r = await joined({ base: word(para(run(text)) + para(end)), theirs: word(para(struck) + para(end)), now }, { prefer: "theirs" });
+  expect(r.clashes).toEqual([]);
+  expect([...partOf(r.file).matchAll(/<w:delText[^>]*>([^<]*)</gu)].map((m) => m[1]).join("")).toBe(text);
+  expect((await linesOf(await decided(r.file, "reject"))).map((l) => [l.text, l.comments.map((c) => c.on)])).toEqual([[text, [text]], ["The term is a year.", []]]);
+});
+
+test("a cell is the same one whether or not a control stands round it in one of the files", async () => {
+  const plain = word(table([["Lead", "Enter the result"], ["Tin", "None"]]));
+  const typed = (file: Uint8Array): Uint8Array => edited(file, "/word/document.xml", (xml) => xml.replace("Enter the result", "Enter the result: none"));
+  const boxed = edited(plain, "/word/document.xml", (xml) => xml.replace(/<w:tc>(?:(?!<\/w:tc>).)*Enter the result.*?<\/w:tc>/su, (cell) => `<w:sdt><w:sdtPr><w:id w:val="7"/><w:text/></w:sdtPr><w:sdtContent>${cell}</w:sdtContent></w:sdt>`));
+  for (const [base, now] of [[plain, boxed], [boxed, plain], [boxed, boxed]] as const) {
+    const { file, clashes } = await joined({ base, theirs: typed(base), now });
+    expect(partOf(file).match(/<w:tc>/gu)).toHaveLength(4);
+    expect(partOf(file).split("<w:sdt>")).toHaveLength(now === boxed ? 2 : 1);
+    expect(partOf(file).replace(/<[^>]*>/gu, "")).toContain("Enter the result: none");
+    expect(clashes).toEqual([]);
   }
 });

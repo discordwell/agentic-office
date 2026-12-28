@@ -95,6 +95,8 @@ export class Joining {
   leaves: ReadonlySet<string> = new Set();
   /** The captions counted so far, by their identifier. */
   readonly counted: Set<string> = new Set();
+  /** Those that count on from one file into the next (fields.ts). */
+  readonly goOn: Map<string, string> = new Map();
   private readonly themed: Named | null;
   private readonly shared = new Map<Listed, Shared>();
   /** The people and the fonts the joined file holds, each by its name. */

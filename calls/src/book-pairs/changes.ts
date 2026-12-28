@@ -274,7 +274,12 @@ export function toldOf(d: BookDiff, habits?: Habits, things: BookThings = things
   const changes = withIds(all.map((t) => t.change));
   return all.flatMap(({ item }, k) => { const change = changes[k]; return change === undefined ? [] : [{ item, change }]; });
 }
-export const changesOf = (d: BookDiff, habits?: Habits, things?: BookThings): BookChange[] => toldOf(d, habits, things).map((t) => t.change);
+/**
+ * Whether a reader sees it: a formula that reads the same cells still, while the lines it reads went elsewhere, is another
+ * one for a join and says and shows what it did.
+ */
+export const isSeen = (c: BookChange): boolean => !(c.part === "cells" && c.kind === "text" && c.was === c.now && c.cells === c.oldCells && c.empty === undefined);
+export const changesOf = (d: BookDiff, habits?: Habits, things?: BookThings): BookChange[] => toldOf(d, habits, things).flatMap((t) => (isSeen(t.change) ? [t.change] : []));
 
 /** The runs with a list's last lines that are gone, on whose places nothing stands: `end` is the last filled line now. */
 function withLastGone(runs: readonly Run[], removed: readonly number[], map: LineMap, end: number): Run[] {

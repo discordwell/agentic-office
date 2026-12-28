@@ -32,6 +32,8 @@ const withPart = (file: Uint8Array, kind: string, name: string, id: string, type
   );
 const WORDS = (kind: string): string => `application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml`;
 const asKept = ({ file, places }: CutFile): CutFile => ({ file, places: JSON.parse(JSON.stringify(places)) as CutFile["places"] });
+/** The words of each paragraph of the body. */
+const linesIn = (file: Uint8Array): string[] => (partOf(file).match(/<w:p(?: [^>]*)?\/>|<w:p[ >].*?<\/w:p>/gsu) ?? []).map((p) => p.replace(/<[^>]*>/gu, ""));
 const byLetters = (...names: readonly string[]): Uint8Array => word(names.map((t, k) => para(run(t), { id: `1111000${k + 1}` })).join(""));
 
 const picture = (id: string): string =>
@@ -392,4 +394,42 @@ test("Enter in two lines at once, one with a bookmark round it, parts both, and 
   expect(r.cut.places.blocks.map((b) => b.at)).toEqual([0, 1, 2, 3, 4, 5]);
   const next = await joined({ base: asKept(r.cut), theirs: swap(r.cut.file, "By the wall.", "By the pond."), now: r.file });
   expect(await texts(next.file)).toEqual(want.map((t) => t.replace("wall", "pond")));
+});
+
+test("the parts of a line stand together in its own place, though other lines are between it and the one above in the cut", async () => {
+  const lines = ["Dear Rose,", "The beds are full.", "Tulips grow by the gate.", "See you on Sunday."];
+  for (const ids of [true, false]) {
+    const at = (k: number): { id?: string } => (ids ? { id: `1111000${k}` } : {});
+    const file = word(lines.map((t, k) => para(run(t), at(k))).join(""));
+    for (const [first, ...parts] of [["Tulips", " grow by the gate."], ["Tulips grow by", " the gate."], ["Roses", " grow by the gate."], ["Tulips", " grow by", " the gate."], ...(ids ? [["", "Tulips grow by the gate."], ["", "Tulips", " grow by the gate."]] : [])] as const) {
+      const base = await cut(file, [{ at: 0 }, { at: 2 }]);
+      if (!base.ok) throw new Error("no cut");
+      const theirs = swap(base.file, para(run("Tulips grow by the gate."), at(2)), para(first === "" ? "" : run(first ?? ""), at(2)) + parts.map((t) => para(run(t))).join(""));
+      const r = await joined({ base, theirs, now: file });
+      expect(linesIn(r.file)).toEqual(["Dear Rose,", "The beds are full.", first, ...parts, "See you on Sunday."]);
+    }
+  }
+});
+
+test("two lines made one keep a bookmark that ends in the second, whole and once", async () => {
+  const [start, end] = ['<w:bookmarkStart w:id="7" w:name="M"/>', '<w:bookmarkEnd w:id="7"/>'];
+  const file = word(para(run("The beds.")) + para(start + run("Tulips by the gate.")) + para(run("Roses by the wall.") + end) + para(run("See you.")));
+  const base = await cutOf(file, "Tulips", "Roses");
+  const theirs = swap(base.file, /(gate\.<\/w:t><\/w:r>)<\/w:p><w:p>/u, "gate.</w:t></w:r>");
+  const r = await joined({ base, theirs, now: file });
+  expect(linesIn(r.file)).toEqual(["The beds.", "Tulips by the gate.Roses by the wall.", "See you."]);
+  expect(partOf(r.file)).toMatch(/<w:p><w:bookmarkStart [^>]*w:name="M"\/>.*Roses by the wall\.<\/w:t><\/w:r><w:bookmarkEnd [^>]*\/><\/w:p>/u);
+  expect(partOf(r.file).match(/<w:bookmark/gu)).toHaveLength(2);
+});
+
+test("a bookmark that begins in a line of the cut and ends outside it stays whole, whatever is written in that line's place", async () => {
+  const start = '<w:bookmarkStart w:id="7" w:name="M"/>';
+  const file = word(para(run("The beds."), { id: "11110001" }) + para(start + run("Tulips by the gate."), { id: "11110002" }) + para(`${run("Roses by the wall.")}<w:bookmarkEnd w:id="7"/>`, { id: "11110003" }));
+  const base = await cutOf(file, "beds", "Tulips");
+  // An editor leaves the start of a bookmark at the end of the line before the one that is taken out.
+  const theirs = swap(swap(base.file, para(start + run("Tulips by the gate."), { id: "11110002" }), para(run("Please bring gloves."))), para(run("The beds."), { id: "11110001" }), para(run("The beds.") + start, { id: "11110001" }));
+  const first = await joined({ base, theirs, now: file });
+  const next = await joined({ base: asKept(first.cut), theirs: swap(first.cut.file, "gloves", "a spade"), now: first.file });
+  expect(linesIn(next.file)).toEqual(["The beds.", "Please bring a spade.", "Roses by the wall."]);
+  expect(partOf(next.file).match(/<w:bookmark(?:Start|End)/gu)).toEqual(["<w:bookmarkStart", "<w:bookmarkEnd"]);
 });

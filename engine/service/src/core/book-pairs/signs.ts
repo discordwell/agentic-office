@@ -2,7 +2,7 @@
 // value to the 15 digits Excel keeps, a text whatever its line ends, a formula only that it is one, since what it reads
 // moves with the rows.
 import { MAX_ROWS } from "@agentic-office/types";
-import type { CellInput, CellModel, SheetModel } from "../sml/index.ts";
+import { eachPart, type CellInput, type CellModel, type CellRows, type CellStore, type SheetModel } from "../sml/index.ts";
 
 /** A formula's sign, which tells no row from another. */
 export const FORMULA = "=";
@@ -46,7 +46,7 @@ export interface Line {
   readonly signs: readonly string[];
 }
 
-/** The line of a row, by what it was read as: the same object for a row that is the same in two versions; null for a blank one. */
+/** The line of a row, by what stands for it: the same object for a row that is the same in two versions; null for a blank one. */
 const LINES = new WeakMap<object, Line | null>();
 const SHEETS = new WeakMap<object, readonly Line[]>();
 
@@ -54,11 +54,18 @@ const SHEETS = new WeakMap<object, readonly Line[]>();
 export function rowLines(s: SheetModel): readonly Line[] {
   const known = SHEETS.get(s.cells);
   if (known !== undefined) return known;
+  const out = eachPart(s.cells, "lines", [], (p) => linesIn(p, s.cells)).flat();
+  SHEETS.set(s.cells, out);
+  return out;
+}
+
+/** The lines of a piece of the cells. */
+function linesIn(piece: CellRows, cells: CellStore): readonly Line[] {
   const out: Line[] = [];
-  for (const n of s.cells.rowNumbers()) {
+  for (const n of piece.rowNumbers()) {
     // A row past a sheet's last one, which some files name, is none that Excel shows.
     if (n > MAX_ROWS) break;
-    const own = s.cells.same(n);
+    const own = cells.same(n);
     const had = own === undefined ? undefined : LINES.get(own);
     if (had !== undefined) {
       if (had !== null) out.push(had);
@@ -66,7 +73,7 @@ export function rowLines(s: SheetModel): readonly Line[] {
     }
     const at: number[] = [];
     const signs: string[] = [];
-    for (const c of s.cells.row(n)) {
+    for (const c of piece.row(n)) {
       const sign = signOf(c);
       if (sign === "") continue;
       at.push(c.at.col);
@@ -76,7 +83,6 @@ export function rowLines(s: SheetModel): readonly Line[] {
     if (own !== undefined) LINES.set(own, line);
     if (line !== null) out.push(line);
   }
-  SHEETS.set(s.cells, out);
   return out;
 }
 

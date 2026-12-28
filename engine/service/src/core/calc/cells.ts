@@ -2,7 +2,7 @@
 import type { CellValue, EngineValue } from "@agentic-office/contracts";
 import { columnLetters, columnNumber, type CellAt, type SheetKey } from "@agentic-office/types";
 import { escapeText } from "../xml/index.ts";
-import { cellsOfRows, type CellModel, type CellStore, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { cellsShown, eachPart, HOLDS, HOLDS_BITS, once, withSheets, type CellModel, type CellRows, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 
 export function keyOf(at: CellAt): string {
   return `${String(at.sheet)}!${columnLetters(at.col)}${at.row}`;
@@ -26,44 +26,65 @@ export function* allCells(model: WorkbookModel): Iterable<CellModel> {
     for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) yield c;
 }
 
-const IN_ROW = new WeakMap<readonly CellModel[], readonly CellModel[]>();
-const IN_SHEET = new WeakMap<CellStore, readonly CellModel[]>();
-const NONE: readonly CellModel[] = [];
-
-/** Every formula cell of the model, in the order of allCells. A draft shares the rows a write left with the one before. */
-export function formulaCells(model: WorkbookModel): readonly CellModel[] {
-  const of = model.sheets.map((s) => {
-    const had = IN_SHEET.get(s.cells);
-    if (had !== undefined) return had;
-    const out: CellModel[] = [];
-    for (const r of s.cells.rowNumbers()) {
-      const row = s.cells.row(r);
-      let own = IN_ROW.get(row);
-      if (own === undefined) {
-        own = row.some((c) => c.formula !== null) ? row.filter((c) => c.formula !== null) : NONE;
-        IN_ROW.set(row, own);
-      }
-      for (const c of own) out.push(c);
-    }
-    IN_SHEET.set(s.cells, out);
-    return out;
+/** The formula cells of a piece of a sheet, in order. */
+const formulasIn = (p: CellRows): readonly CellModel[] =>
+  once(p, "formulas", [], () => {
+    const { columns } = p;
+    if (columns !== undefined && p.cell !== undefined) return [...columns.formulas.keys()].sort((x, y) => x - y).map((n) => p.cell?.(n) as CellModel);
+    return p.rowNumbers().flatMap((r) => p.row(r).filter((c) => c.formula !== null));
   });
-  return of.length === 1 ? (of[0] ?? NONE) : of.flat();
-}
+
+export const formulasOf = ({ cells }: SheetModel): readonly CellModel[] => cells.parts.flatMap(formulasIn);
+
+/** Every formula cell of the model, in the order of allCells: as many objects, so a pass that a form answers goes by forms. */
+export const formulaCells = (model: WorkbookModel): readonly CellModel[] =>
+  model.sheets.flatMap(formulasOf);
+
+/** The formula cells that call one of the functions `of`, which has the one name `what` wherever it is asked with. */
+export const cellsCalling = (model: WorkbookModel, what: string, of: ReadonlySet<string>): readonly CellModel[] =>
+  model.sheets.flatMap((s) =>
+    eachPart(s.cells, what, [], (p) => {
+      const calls = (functions: readonly string[]): boolean => functions.some((f) => of.has(f));
+      if (p.forms === undefined || p.cell === undefined) return formulasIn(p).filter((c) => calls(c.formula?.functions ?? []));
+      const places = [...p.forms].flatMap(([form, own]) => (calls(form.functions) ? own : []));
+      return places.sort((x, y) => x - y).map((n) => p.cell?.(n) as CellModel);
+    }).flat(),
+  );
+
+/** The formula cells the file stores no value for. */
+export const cellsWithout = (model: WorkbookModel): readonly CellModel[] =>
+  model.sheets.flatMap((s) =>
+    eachPart(s.cells, "with no value", [], (p) => {
+      const { columns } = p;
+      if (columns === undefined || p.cell === undefined) return formulasIn(p).filter((c) => c.cached === null);
+      const holds = (n: number): number => (columns.kinds[n] ?? 0) & HOLDS_BITS;
+      const own = [...columns.formulas.keys()].filter((n) => holds(n) === HOLDS.nothing || holds(n) === HOLDS.shared);
+      return own.sort((x, y) => x - y).flatMap((n) => p.cell?.(n) ?? []).filter((c) => c.cached === null);
+    }).flat(),
+  );
 
 /** The workbook with other cells in the place of some. */
 export function withCells(model: WorkbookModel, changed: ReadonlyMap<CellModel, CellModel>): WorkbookModel {
   if (changed.size === 0) return model;
+  const others = new Map([...changed.values()].map((c) => [keyOf(c.at), c] as const));
   const on = new Set([...changed.keys()].map((c) => c.at.sheet));
-  const sheets = model.sheets.map((s) => {
-    if (!on.has(s.key)) return s;
-    const rows = s.cells.rowNumbers().map((r) => {
-      const row = s.cells.row(r);
-      return [r, row.some((c) => changed.has(c)) ? row.map((c) => changed.get(c) ?? c) : row] as const;
-    });
-    return { ...s, cells: cellsOfRows(new Map(rows)) };
+  return withSheets(model, model.sheets.map((s) => (on.has(s.key) ? withOthers(s, others) : s)));
+}
+
+/** The sheet with these cells, by their keys, in the place of its own. */
+export function withOthers(s: SheetModel, others: ReadonlyMap<string, CellModel>): SheetModel {
+  const { cells } = s;
+  const as = (c: CellModel): CellModel => others.get(keyOf(c.at)) ?? c;
+  const store = cellsShown(cells, {
+    count: cells.count,
+    rowNumbers: () => cells.rowNumbers(),
+    row: (r) => cells.row(r).map(as),
+    get: (r, c) => {
+      const cell = cells.get(r, c);
+      return cell === undefined ? undefined : as(cell);
+    },
   });
-  return { ...model, sheets };
+  return { ...s, cells: store };
 }
 
 const XSTRING_ESCAPE = /_x[0-9A-Fa-f]{4}_/gu;

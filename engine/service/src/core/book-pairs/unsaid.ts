@@ -4,12 +4,11 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { partBytes, relationshipsOf } from "../opc/index.ts";
 import { descendantsNamed } from "../refs/parts/xml.ts";
-import { attrAt, childNamed, childrenNamed, tokensOf } from "../refs/sheet-xml.ts";
-import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { attrAt, childNamed, childrenNamed, roundTokens, tokensOf } from "../refs/sheet-xml.ts";
+import { elementAlone, rowsNotIn, type CellModel, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
 import { attributesOf, childElements, decodeAttribute, localName, tagName, textContent, type XmlTokens } from "../xml/index.ts";
 import type { BookDiff, SheetDiff } from "./diff.ts";
-import { tokenAt } from "../xml/access.ts";
 import { isSame } from "./settings.ts";
 import { rowsOfNow } from "./sheet-map.ts";
 import { signOf } from "./signs.ts";
@@ -91,9 +90,9 @@ function breaksOf(s: SheetModel, t: XmlTokens, d: SheetDiff | null): string {
 const ITEMS = new WeakMap<XmlTokens, readonly number[]>();
 /** The runs of a cell's text where parts of it have looks of their own. */
 function runsOf({ doc, model }: File, s: SheetModel, c: CellModel): string {
-  if (!c.rich || s.part === null) return "";
-  const t = tokensOf(doc, s.part);
-  const cell = tokenAt(t, s.cells.srcOf(c).start);
+  const alone = !c.rich || s.part === null ? undefined : elementAlone(doc, s, c.at);
+  if (alone === undefined) return "";
+  const { t, el: cell } = alone;
   const own = childNamed(t, cell, "is");
   // Kept in the cell or in the table of texts, the runs are the same.
   const runs = (of: XmlTokens, el: number | undefined): string => (el === undefined ? "" : childElements(of, el).filter((k) => localName(tagName(of, k)) === "r").map((k) => said(of, k)).join(""));
@@ -107,7 +106,7 @@ function runsOf({ doc, model }: File, s: SheetModel, c: CellModel): string {
 }
 /** Whether a cell with the words it had shows some of them otherwise, as one made bold. */
 const isWordedElsewise = (old: File, now: File, s: SheetDiff): boolean =>
-  s.now.cells.rowNumbers().some((r) => {
+  rowsNotIn(s.now.cells, s.old.cells).some((r) => {
     if (s.now.cells.same(r) === s.old.cells.same(r)) return false;
     return s.now.cells.row(r).some((c) => {
       const [was, col] = [rowsOfNow(s.map, c.at.col).from(r), s.map.cols.from(c.at.col)];
@@ -144,7 +143,7 @@ export function unsaidIn(old: File, now: File, d: BookDiff): Unsaid[] {
   const things = thingsOf(d);
   for (const s of d.sheetsKept) {
     if (s.old.part === null || s.now.part === null) continue;
-    const [a, b] = [tokensOf(old.doc, s.old.part), tokensOf(now.doc, s.now.part)];
+    const [a, b] = [roundTokens(old.doc, s.old.part), roundTokens(now.doc, s.now.part)];
     const tell = (kind: UnsaidKind, was: unknown, is: unknown): void => { if (!isSame(was, is)) out.push({ kind, sheet: s.now.name }); };
     // Where lines moved, a picture went with them as the program that moved them has it.
     const isStill = s.map.rows.same && s.map.cols.same && s.strips.length === 0;

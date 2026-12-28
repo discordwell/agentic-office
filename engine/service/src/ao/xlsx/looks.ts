@@ -212,21 +212,22 @@ function rulesIn(model: WorkbookModel, sheet: SheetModel): RuleLines[] {
   ];
 }
 
-/** Each line of rules of the book: its sheet, its words and the cells it is about. */
-export const rulesOf = (model: WorkbookModel): { readonly sheet: string; readonly text: string; readonly areas: readonly Area[] }[] =>
-  model.sheets.flatMap((sheet) =>
+/** Each line of rules of the book, or of some of its sheets: its sheet, its words and the cells it is about. */
+export const rulesOf = (model: WorkbookModel, sheets: readonly SheetModel[] = model.sheets): { readonly sheet: string; readonly text: string; readonly areas: readonly Area[] }[] =>
+  sheets.flatMap((sheet) =>
     sheet.kind === "worksheet"
       ? rulesIn(model, sheet).map(({ texts, rules }) => ({ sheet: sheet.name, text: texts[0] ?? "", areas: rules.flatMap((r) => r.areas) }))
       : [],
   );
 
-export function looksLayout(model: WorkbookModel): LooksLayout {
+/** `sheets`: those whose looks are asked for. */
+export function looksLayout(model: WorkbookModel, sheets: readonly SheetModel[] = model.sheets): LooksLayout {
   const lines: string[] = [...HEAD];
   const entries: LookLine[] = [];
   const rules: RuleLine[] = [];
   const many: ManyRules[] = [];
   const base = lookOf(model.styles, 0 as XfIndex)?.id;
-  for (const sheet of model.sheets) {
+  for (const sheet of sheets) {
     if (sheet.kind !== "worksheet") continue;
     lines.push(`## ${sheet.name}`);
     for (const { texts, rules: own } of rulesIn(model, sheet)) {

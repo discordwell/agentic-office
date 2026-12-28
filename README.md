@@ -580,7 +580,12 @@ for (const c of done.changes) console.log(c.kind, `${c.was} ⇒ ${c.now}`, c.fol
 | `{ cell, typed }` | What a person typed, as the Excel of their `country` takes it: `"08.04.2027"`, `"1.234,50"`, `"12,5 %"`. |
 | `{ cells, values }`, `{ cells, formula }` | A range: an array for each row, or one formula filled over it as Excel fills it. |
 | `{ rows, into }`, `{ rows, after }` | New rows by the list's headings, or in the order of its columns, at the end of a list or under one row. Formula columns fill themselves, and totals, tables and names take the rows in. |
-| `{ addSheet, after, copyOf, empty }`, `{ renameSheet, to }` | A new sheet, or a copy of one. |
+| `{ rows, into, once }`, `{ removeDoubles, by }` | Only rows the list does not have yet, told apart by the headings in `once`; or doubles taken out. A note says where the other one stands and what only the one left out held. |
+| `{ sort, by }`, `{ filter, off }`, `{ choices, of }`, `{ table, over }` | A list in another order, its filter buttons, the words that may be typed into cells, a table made or sized. |
+| `{ copy, to }`, `{ move, to }` | Cells with their looks. Formulas are copied by their distance. Cells that move are cut as in Excel: formulas, names, rules and charts that read them read them where they go, and on their own sheet comments, links, rules, joined cells and a whole table go along. |
+| `{ width, of }`, `{ height, of }`, `{ hide }`, `{ show }`, `{ freeze }` | Whole rows, columns and sheets, and the panes that stay in view. |
+| `{ name, refers }` | A name for cells or a formula: `{ name: "Rate", refers: "=0.19" }`, `{ name: "Fees", refers: "Hires!D2:D40" }`. Its cells are fixed ones, with or without `$`; `null` takes a name out that nothing reads. |
+| `{ addSheet, after, copyOf, empty }`, `{ renameSheet, to }`, `{ moveSheet, after }` | A new sheet, or a copy of one; another name or place for one. |
 
 Every formula that reads a changed cell is worked out again. The answer lists each cell whose value is another one now,
 also where only a formula changed it, each row, column and sheet put in or taken out, and each look, rule, chart and
@@ -589,9 +594,19 @@ in `empty`; Excel works it out as it opens the file. One that nothing changed fo
 work it out, and the note `value_unsure` names one of which ao cannot tell what it reads. One that a script left with no
 value gets it. A width set by hand stays as it is, and a new row is as high as the one above it.
 
+A formula may fill several cells, as `=UNIQUE(B2:B9)` does: each of them is told, and it takes more or fewer of them as what
+it reads changes. A value written where its answer lies makes it `#SPILL!`, as in Excel.
+
 A pivot table goes with its list: what it counts grows and shrinks with the rows, and the file asks Excel to bring it up to
 date as it opens. Until then it shows the old figures, which the note `pivot_older` and `facts.pivots` say. On a protected
 sheet the cells that its owner left open are written, and any other is refused.
+
+A formula into another workbook, `=[Rates.xlsx]Rates!B2*2`, is worked out from the values that the file remembers of it.
+With that workbook handed in, `books: { "Rates.xlsx": bytes }` among the options, the file remembers it as it is now, and
+every formula that reads it follows, also with no edit; a formula may then read any cell of it.
+
+A program that wants one list and no lines asks for it: `read(file, { list: "Hires", where: { Boat: "Gig 1" } })` gives
+its `rows`, each with its values by heading, and how many it `found`; `from` and `count` take some of them.
 
 A workbook does not say whose Excel it is for. `country` does, the two letters of a person's country: formulas then read
 and write words by its habits, `shown` is what that person sees, and a line may hold words as they type them. Values and
@@ -775,6 +790,7 @@ They are found in small and capital letters, with and without accents, and over 
 
 ```js
 await change(file, [{ blackOut: "Karl Wren" }, { blackOut: [[72, 300, 180, 14]], page: 2 }], { author });
+await change(file, [{ blackOut: ["Karl Wren", "20 Slip Road"] }], { author }); // each of them, as by an edit for each
 ```
 
 The letters, the drawings and the pixels of pictures under the black are taken out of the file, seen or not, with the
@@ -784,8 +800,11 @@ given back only if nothing of it is left. Otherwise the call is refused as `not_
 drawing that goes on past the box, the box that takes it. The black is as wide as the words were, and a typeface in the
 file keeps the shapes of the letters that it had, so somebody may still guess at a short word from a list.
 
-Words are found whole, in large and small letters, with and without accents, and within a sentence where the script sets no
-blanks. A longer word that holds them stays, as a name with an ending does, and a note, `longer_words`, names the page.
+Words are found whole, in large and small letters, and within a sentence where the script sets no blanks. A syllable of
+Hangul is one letter, and so is a letter with its vowel signs: 박지수 does not take 박지순. A longer word that holds them
+stays, as a name with an ending does, and a note, `longer_words`, names the page. One name is often written with accents
+and without: `{ blackOut: "Chloe Wren" }` takes "Chloë Wren" too, and a note, `other_spelling`, says on which page and in how
+many places, without the words.
 Before the file is given back every string, name and stream in it is searched once more. Many programs number the letters of
 a typeface in the order in which they first use them, so that somebody who takes it apart may read the first words of a
 document there: a note, `typeface_numbered`, says so where these went black. What went is not said in the answer either:
@@ -847,7 +866,8 @@ wrote in what the other took out stand in any case, and so does a line, or a row
 `clashes` has the texts of all three, and the words of such a comment in `comments`. What comments say is held to the same:
 an answer keeps the comment that the other side took off, and a clash with `comment` has the wordings of that comment. Every
 join is counted before it is given back. If a word would be missing, stand there twice or be in another line, and no clash
-says so, the call is refused as `words_lost` or `words_misplaced`, and `refused[0].words` has the words.
+says so, the call is refused as `words_lost` or `words_misplaced`, and `refused[0].words` has the words. A file in which a
+comment or a bookmark would have lost its place is refused as `marks_broken`.
 
 A field of a form, a content control or an older one, is one thing in this: what it holds comes whole, with the tick, the
 day or the data behind it, however near to other changes it stands, and a value from both sides is a clash. A join that
@@ -856,7 +876,8 @@ would give a field what neither side gave it is refused, with `value_lost`.
 A comment goes with the line that somebody took out, with the answers to it, and a note, `comment_taken`, names it. What
 one side said to a comment that the other had not seen when it took the comment or its line out keeps it, with its line,
 and is a clash: `comments` has the new words for which a line stands, and `comment` the id of a comment that itself is what
-both changed. A comment over several lines stands on those that are left.
+both changed. A comment over several lines stands on those that are left. Word has no comment in a header or a footer, so
+one that `theirs` put there is left out, and a note, `no_comment_here`, has all that it says.
 
 Tracked changes in `theirs` come over under their own authors, each once, and one that `theirs` accepted or rejected
 is decided. What it did directly is tracked where `now` tracks changes, or as `tracked` says. Word keeps no tracked
@@ -901,7 +922,21 @@ these stand in the file. An editor that writes files its own way gives `join` th
 anybody types, `{ ...base, shown }`: what is otherwise in that one is no change.
 
 A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
-the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`.
+the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`:
+
+```js
+const from = await origin(theirs, [first, second, third]);
+if (!from.ok) throw new Error(from.refused[0].said);
+
+from.index; // 1: it was made from the second, and somebody put a line in
+from.sure; // true: no other would do as well
+from.alike; // [1]
+```
+
+It goes by the words, by the order they stand in, and by the looks where the other program left the files' own. Where
+nothing in the file tells two versions apart, as when the one word that the later one changed was changed again, or when
+they differ in bold alone and the other program writes every paragraph its own way, it is not `sure`: `alike` names all
+that would do as well, and `index` is the last of them. `compare` of each with the file says what to choose by.
 
 ##### Workbooks compared and joined
 
@@ -1003,8 +1038,13 @@ no file: the refusal has the code `words_lost` or `words_misplaced`, and the wor
 
 `{ base: after, theirs: before, now }` takes back what was done between `before` and `after`, all of it or `only` some,
 days later too. A slide copied from another deck brings its pictures, layout, master, theme and packed fonts, and takes
-them along when it is taken back. Where both sides put in a slide or a box under one number, that of `now` keeps it, and
-`moved` says which one that of `theirs` has in the file: `[{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]`.
+them along when it is taken back.
+
+`moved` is for a program that keeps places in a deck, as notes beside it: it names each slide and box of the older file
+that has another number in the newer one, with `to: null` for one that is gone, whose number something new may have by
+now. In `join`, `moved` goes from `now` to the file given back, as in `change`, and `movedFromTheirs` from `theirs` to it.
+Where both sides put in a slide under one number, that of `now` keeps it, and `movedFromTheirs` says which one that of
+`theirs` has: `[{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]`.
 
 What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
 figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.
@@ -1024,6 +1064,7 @@ four words of it together, and nothing that stood there itself. A page comes ove
 it says the words. A name that only a mark, a field or a property held is known too: the black file lists which of them it
 was, and not what they said. `never` keeps other words out, however they are spelt:
 `join(files, { author, never: { words: ["Karl Wren"] } })`. A note, `kept_out`, says on which page something stayed out.
+Accents are taken as in a blacking out, with the same note, `other_spelling`.
 The words themselves stand nowhere in the answer, as whoever reads it may be the one who is not to see them: its changes,
 clashes and notes have `…` in their place. The file made is searched as after a blacking out, and one that has more of the
 words than `now` is refused as `not_provable`.
@@ -1049,14 +1090,23 @@ const made = await make({
 if (!made.ok) throw new Error(made.refused[0].said);
 
 made.filled; // [{ name: "Client", place: "typed", mark: "[Client]", count: 3, shows: "Ann Teal" }, …]
-made.open; // [{ name: "Berth", place: "merge", mark: "«Berth»", count: 1 }]
+made.open; // [{ name: "Berth", place: "merge", mark: "«Berth»", count: 1, sure: true }]
 ```
 
 A place is a content control or an older form field, by its title or tag, a merge field, or a mark typed as words:
 `[Client]`, `«Client»`, `<<Client>>`, `{{Client}}`, `{Client}`. Every place of a name gets the value in its own look. A
 list repeats the table row, the paragraph or the repeating section that holds the names of its columns. A day and a number
 take the place's own pattern, else the form of the document's language. A value that a place does not take, as a word
-that is no choice of its list, refuses the call and says which.
+that is no choice of its list, refuses the call and says which. What nobody gave a value for is in `open`. Words between
+« and », as «The sum», may be a place or a quotation: `sure` is false for them, here and in `check`.
+
+```js
+const values = {
+  Firm: null, // its line goes too, where nothing else stands on it, and so does a clause; "" leaves the line empty
+  Day: ["3 March", "10 March"], // the first place of the name and the second
+  Bills: { columns: ["Invoice", "Left"], rows: [] }, // the row with «Invoice» and «Left» goes
+};
+```
 
 Word files are joined in an order, and a new one is made in the look of another:
 
@@ -1073,12 +1123,17 @@ const bundle = await make({
 });
 bundle.parts[1]; // { name: "Fees", from: "b66hmv", to: "k2wd9f", title: "Fees 2027" }
 
-await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nThe slip is shut on Monday." });
+await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nThe slip is shut on Monday.[^1]\n[^1]: For the crane." });
 ```
 
 `title: false` leaves the title line of a part behind, and `newPage: false` lets it go on where the part before it ends,
-under that one's heads. What does not come along, as macros or a protection, stands in `notes`. A new file has the styles,
-paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its language.
+under that one's heads. With `pageNumbers: "through"`, and in a part that goes on so, captions count on as well, and the
+references to them follow. What does not come along, as macros or a protection, stands in `notes`.
+
+A new file has the styles, paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its
+language. Its `text` is in the notation of `read`: `[^1]` and a line `[^1]: …` make a footnote, `[^e1]` an endnote,
+`Table ⟦field SEQ: "1"⟧: Fees` a caption, `⟦field REF: "Table 1"⟧` a reference to it, and `[Client]` a place to fill in
+later. `⟦field TOC⟧` is a list of contents: a heading "Contents" over it, in any language of the usual ones, is its title.
 
 A copy to send has none of what its reader is not meant to get:
 
@@ -1094,7 +1149,8 @@ all the same. Of a workbook the hidden sheets, rows and columns go, but for thos
 are in `left`. Of a deck the hidden slides, boxes beside a slide and the speaker's notes go; of a PDF the notes on its
 pages and the earlier states of the file.
 
-PDFs are bound into one, with a list of them in front, each line of it a link, and a number on each page:
+PDFs are bound into one, with a bookmark for each and, where asked for, a list of them in front, each line of it a link,
+and a number on each page:
 
 ```js
 const bound = await make({
@@ -1152,7 +1208,7 @@ In a refusal `edit` is the place, from 0, of what stands in the way: in `parts`,
 ```js
 const seen = await check(made.file);
 for (const h of seen.holds) console.log(h.kind, h.said);
-// open_place "Berth", a merge field, is not filled in.
+// open_place "Berth", a merge field, is still open.
 // name The file names Karl Wren as its author.
 ```
 

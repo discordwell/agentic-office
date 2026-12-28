@@ -26,3 +26,4 @@ export { columnBlocks } from "./new-column.ts";
 export { mapForward, mapRangeForward } from "./map.ts";
 export { shiftSpan, type Change, type Grow } from "./span.ts";
 export { noteShapes, type NoteShape } from "./parts/note-shapes.ts";
+export { cutCells, landing, type Cut, type CutRefusal } from "./cut.ts";

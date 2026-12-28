@@ -10,7 +10,10 @@ import { parseA1, type SheetKey } from "@agentic-office/types";
 import type { ChangeOptions, Edit, Note, Refusal, Refused, Reason } from "../types.ts";
 import { macroNotes, signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
+import { withCuts } from "./cuts.ts";
 import { lineShowing } from "../book-pairs/lines.ts";
+import { withBooks } from "./links.ts";
+import { withNames } from "./names.ts";
 import { addressOf, cellSaid } from "./address.ts";
 import { changesOf } from "./changes.ts";
 import { LIMIT_MS, whyEmpty } from "./empty.ts";
@@ -18,7 +21,7 @@ import { bookReady, type Book } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
 import { isReader, readerOf } from "./reader.ts";
 import { refusalSaid, sentence } from "./said.ts";
-import { CheckFailed, inMemory, openTurn, workedOut, type InMemory, type Writing } from "./session.ts";
+import { CheckFailed, inMemory, openTurn, withStyles, workedOut, type InMemory, type Writing } from "./session.ts";
 import type { BookChange, BookChanged, BookEdit, BookMoved } from "./types.ts";
 
 /** A save here is cut short by nothing: only its formulas have a limit. */
@@ -43,17 +46,30 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const end = performance.now() + limitMs;
   const writing: Writing = { author, now, reader, onlyAsked, limitMs, left: () => Math.max(0, Math.floor(end - performance.now())) };
-  const given: Given = { at: inMemory(opened.file, opened.book), writing };
-  if (edits.length === 0) return anew(file, opened.book, given, [options.now, options.country, options.timeZone].some((x) => x !== undefined) ? "all" : "missing");
+  const own = inMemory(opened.file, opened.book);
+  const was = bringsLooks(edits) ? withStyles(own) : own;
+  const books = options.books === undefined ? { at: was, notes: [] } : await withBooks(was, options.books, edits, reader, writing.left());
+  if ("code" in books) return { ok: false, refused: [books] };
   const refused: Refusal[] = [];
+  const all = [...(edits as readonly BookEdit[]).entries()];
+  let named = await withNames(books.at, all, reader, writing.left());
+  if ("refused" in named) {
+    const not = named.refused;
+    if (allOrNothing) return { ok: false, refused: not };
+    refused.push(...not);
+    named = await withNames(books.at, all.filter(([k]) => !not.some((r) => r.edit === k)), reader, writing.left());
+    if ("refused" in named) return { ok: false, refused: [...refused, ...named.refused] };
+  }
+  const given: Given = { was, at: named.at, writing, named: named.of, notes: [...books.notes, ...named.notes] };
+  if (edits.length === 0) return anew(file, opened.book, given, [options.now, options.country, options.timeZone].some((x) => x !== undefined) ? "all" : "missing");
   // The edits that can be made are made without the others, from the file as it was given: no edit is half done.
-  let left: Numbered = [...(edits as readonly BookEdit[]).entries()];
-  while (left.length > 0) {
+  let { left } = named;
+  while (left.length + named.of.size > 0) {
     const outcome = await tried(given, left);
     if (outcome.ok) {
       const { file: bytes, changes, moved, notes } = outcome.made;
       const more = [...(tracked === true ? [NOT_TRACKED] : []), ...(bytes !== null ? [...macroNotes(opened.book.doc, changes, moved), ...signatureNotes(opened.book.doc)] : [])];
-      return { ok: true, format: "workbook", file: bytes ?? file, changes, moved, notes: [...notes, ...more], refused: inOrder(refused) };
+      return { ok: true, format: "workbook", file: bytes ?? file, changes, moved, notes: [...given.notes, ...notes, ...more], refused: inOrder(refused) };
     }
     const why = outcome.refused.length > 0 ? outcome.refused : [await failing(given, left)];
     refused.push(...why);
@@ -65,35 +81,53 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
 }
 
 /** With no edit: every formula worked out for the day and the country given, or those with no value where none is. */
-async function anew(file: Uint8Array, book: Book, { at: before, writing }: Given, what: AsOfWhat): Promise<BookChanged> {
-  const { at: after, older } = await workedOut(before, writing.reader, what, writing.left());
+async function anew(file: Uint8Array, book: Book, { was: before, at, writing, notes: known }: Given, what: AsOfWhat): Promise<BookChanged> {
+  const { at: after, older } = await workedOut(at, writing.reader, what, writing.left());
   const why = (cell: string): Reason => {
     const own = older.get(cell);
     return own === undefined ? { code: "not_computed", said: "It was not worked out here: Excel does as it opens the file." } : { code: own.code, said: sentence(own.why) };
   };
-  const { changes, anew: others } = after === before ? { changes: [], anew: [] } : changesOf({ before, after, written: [], editOf: () => undefined, habits: writing.reader.habits, empty: why });
+  const { changes, anew: others } = after === before ? { changes: [], anew: [] } : changesOf({ before, after, written: [], editOf: () => undefined, cuts: [], named: new Map(), habits: writing.reader.habits, empty: why });
   const { model } = after.book;
   const valueless = new Set(formulaCells(model).flatMap((c) => (c.cached === null ? [placeOf(model, c.at)] : [])));
   const [first, ...more] = [...older.keys()].filter((at) => !valueless.has(at));
   const kept: Note[] = first === undefined ? [] : [{ code: "values_kept", line: null, said: `${more.length === 0 ? `The formula in ${first} keeps` : `${more.length + 1} formulas keep`} the value the file has${more.length === 0 ? "" : `, the first in ${first}`}: ${why(first).said}` }];
-  const notes = [...kept, ...workedOutAnew(others), ...valuesMissing(model, changes), ...(after === before ? [] : [...macroNotes(book.doc, changes, []), ...signatureNotes(book.doc)])];
+  const notes = [...known, ...kept, ...workedOutAnew(others), ...valuesMissing(model, changes), ...(after === before ? [] : [...macroNotes(book.doc, changes, []), ...signatureNotes(book.doc)])];
   return { ok: true, format: "workbook", file: after === before ? file : new Uint8Array(after.file.bytes), changes, moved: [], notes, refused: [] };
 }
 
 const placeOf = (model: WorkbookModel, at: { readonly sheet: SheetKey; readonly row: number; readonly col: number }): string =>
   addressOf(model.sheets.find((s) => s.key === at.sheet)?.name ?? "", cellSaid(at.row, at.col));
 
+/** The words of an edit that may give a cell a look: a line's, a day, a formula that comes to one, cells that bring theirs. */
+const LOOKS = /^(?:text|typed|formula|date|copy|move|table)$/u;
+/** Whether an edit may give a cell a look; `met`: what a list that holds itself leads back to. */
+function bringsLooks(e: unknown, met = new Set<unknown>()): boolean {
+  if (typeof e !== "object" || e === null || e instanceof Uint8Array || met.has(e)) return false;
+  met.add(e);
+  return Array.isArray(e) ? e.some((x) => bringsLooks(x, met)) : Object.entries(e).some(([key, v]) => LOOKS.test(key) || bringsLooks(v, met));
+}
+
 const inOrder = (refused: readonly Refusal[]): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
 
 const NOT_TRACKED: Note = { code: "not_tracked", line: null, said: "A workbook tracks no changes: these are written directly." };
 interface Given {
+  /** The file as it was given, and with its names and what it remembers of the workbooks handed in. */
+  readonly was: InMemory;
   readonly at: InMemory;
   readonly writing: Writing;
+  /** The edits that gave names, by the names in small letters. */
+  readonly named: ReadonlyMap<string, number>;
+  /** What the names and the workbooks handed in left to say. */
+  readonly notes: readonly Note[];
 }
 
 /** The edits written in a save of their own; or why nothing of them stands, with none named where a check of the file failed. */
 async function tried(given: Given, edits: Numbered): Promise<Outcome> {
-  const { at: now, writing } = given;
+  const { was, writing } = given;
+  const cut = await withCuts(given.at, edits, writing.reader, writing.left());
+  if ("refused" in cut) return { ok: false, refused: cut.refused };
+  const now = cut.at;
   const plan = planned(now, edits, writing.reader);
   if (plan.refused.length > 0) return { ok: false, refused: plan.refused };
   const files = (at: InMemory, changed: ReadonlyMap<string, string>): Files => ({
@@ -121,17 +155,19 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   }
   const refused = refusedBy(saved, plan);
   if (refused.length > 0) return { ok: false, refused };
-  if (saved.end.file === now.file) return { ok: true, made: { file: null, changes: [], moved: [], notes: idle(edits, new Set()) } };
+  if (saved.end.file === was.file) return { ok: true, made: { file: null, changes: [], moved: [], notes: [...plan.notes, ...idle(edits, new Set())] } };
   const written = saved.sent.applied.flatMap((a) => a.edits);
   const { changes, moved, did, anew: others } = changesOf({
-    before: now,
+    before: was,
     after: saved.end,
     written,
     editOf: (e) => plan.editOf(e.from),
+    cuts: cut.cuts,
+    named: given.named,
     habits: writing.reader.habits,
     empty: whyEmpty(saved.sent.applied.map((a) => a.result.recalc), writing.limitMs),
   });
-  const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...workedOutAnew(others), ...looksLost(now, changes), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
+  const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...workedOutAnew(others), ...looksLost(now, changes), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
   const told = [...did, ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
@@ -227,7 +263,7 @@ function refusedBy(saved: Saved<InMemory>, plan: Planned): Refusal[] {
 }
 
 /** The words of ao for a cell that two lines write, or a line and a typed edit: the one code covers them all. */
-const WRITTEN_TWICE = /^(?:line \d+ writes \S+ too;|a second line for )/u;
+const WRITTEN_TWICE = /^(?:line \d+ writes \S+ too;|a second line for |another new list of this )/iu;
 
 /** The formula an edit types, for the words of a refusal that names what to write in its place. */
 function typedIn(e: SheetEdit): { readonly formula: string; readonly at: string } | undefined {

@@ -30,9 +30,10 @@ import { giveWay, inTurns } from "@agentic-office/contracts/turns";
 import { tracksChanges } from "@agentic-office/service/ao";
 import type { PartName } from "@agentic-office/types";
 import { compareWord } from "../compare/compare.ts";
-import { holdFile, openedFile, type WordFile } from "../file.ts";
+import { openedFile, writtenFile, type WordFile } from "../file.ts";
 import { joinWord, stampOf } from "../join/join.ts";
 import { signatureNotes } from "../kept.ts";
+import { linesOnFrom } from "../session.ts";
 import type { CutFile, CutVersions, JoinOptions, Note, Places, Refused, Versions, WordChange, WordJoined } from "../types.ts";
 import { placesOf } from "./cut.ts";
 
@@ -246,7 +247,11 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   };
   const broken = newly(made.doc, long.file.doc, brought.file.doc);
   if (broken[0] !== undefined) return refusal("marks_broken", `The whole file would have a mark without its other half, of ${broken[0].said}, so nothing was written. That is a fault of ao and not of the files.`);
-  const { hash } = holdFile(made.bytes, made.doc);
+  const whole = await writtenFile(made.bytes, made.doc);
+  if (!whole.ok) return refusal("not_joined", `The whole file with the lines in it does not open: ${whole.refused.said} That is a fault of ao.`);
+  const { hash } = whole.file.open;
+  // Whoever has read `now` reads this one next, and nearly all of its lines are those of `now`.
+  await linesOnFrom(long.file, whole.file);
   const { inside, outside } = made.renewed;
   const more: Note[] = signatureNotes(long.file.doc, "`now`");
   if (outside > 0) more.push({ code: "numbers_renewed", line: null, said: `${outside === 1 ? "A line" : `${outside} lines`} of the whole file beside the cut named a number that is another one now, as of a clause or a caption, and ${outside === 1 ? "shows" : "show"} the new one.` });
@@ -255,8 +260,7 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   const told = (changes: readonly WordChange[], now: Standing): readonly WordChange[] => ofLines(changes, here.stands, now).filter((c) => !(stays && c.kind === "uncommented"));
   // The small file shows a number or a comment as the whole one has it now.
   const again = inside > 0 || made.left || onNothing(is.file.doc) > onNothing(was.file.doc) || newly(is.file.doc, was.file.doc).length > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
-  if (again === null) return { ...as(made.bytes, hash, r.file, made.stands, more), changes: told(r.changes, made.stands) };
-  const into = await compareWord(here.file, again.file);
-  const known = into.ok ? into.changes : r.changes;
-  return { ...as(made.bytes, hash, again.file, again.stands, more), changes: told(known, again.stands) };
+  const kept = again ?? { file: made.small ?? r.file, stands: made.stands };
+  const into = kept.file === r.file ? r : await compareWord(here.file, kept.file);
+  return { ...as(made.bytes, hash, kept.file, kept.stands, more), changes: told(into.ok ? into.changes : r.changes, kept.stands) };
 }

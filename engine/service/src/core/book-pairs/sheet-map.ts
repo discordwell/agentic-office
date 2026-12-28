@@ -55,12 +55,15 @@ export const UNMOVED_SHEET: SheetMap = { rows: UNMOVED, cols: UNMOVED };
 /** A sheet's filled lines, by number, along one axis. */
 type Filled = ReadonlyMap<number, Line>;
 
+/** Whether a blank line of the older sheet looks as one of the newer does: its cells' looks, and its size. */
+type Alike = (old: number, now: number) => boolean;
+
 /**
  * Pairs the blank lines between known ones too, and lines that were written over where they stand. Where there are more of
  * them in one of the two sheets, `by` says from which end they are taken to stand where they stood; left out, only blank
  * ones are.
  */
-function filledIn(pairs: Map<number, number>, old: Filled, now: Filled, max: number, by?: "top" | "bottom"): AxisMap {
+function filledIn(pairs: Map<number, number>, old: Filled, now: Filled, max: number, alike: Alike = () => true, by?: "top" | "bottom"): AxisMap {
   const byOld = [...pairs].sort((a, b) => a[0] - b[0]);
   const keep = rising(byOld.map(([, to]) => to));
   const kept = byOld.filter((_, k) => keep.has(k));
@@ -97,8 +100,11 @@ function filledIn(pairs: Map<number, number>, old: Filled, now: Filled, max: num
       continue;
     }
     const [p, q] = [(n: number | undefined) => n !== undefined && !old.has(n), (n: number | undefined) => n !== undefined && !now.has(n)];
-    while (p(a[0]) && q(b[0])) pair(a.shift(), b.shift());
-    while (p(a.at(-1)) && q(b.at(-1))) pair(a.pop(), b.pop());
+    // The one that is new or gone among blank ones is known by the looks of the others, above it and under it.
+    for (const isMet of [alike, () => true]) {
+      while (p(a[0]) && q(b[0]) && isMet(a[0] ?? 0, b[0] ?? 0)) pair(a.shift(), b.shift());
+      while (p(a.at(-1)) && q(b.at(-1)) && isMet(a.at(-1) ?? 0, b.at(-1) ?? 0)) pair(a.pop(), b.pop());
+    }
     const [blankA, blankB] = [a.filter(p), b.filter(q)];
     for (const [k, n] of blankA.entries()) pair(n, blankB[k]);
   }
@@ -425,7 +431,11 @@ const FOUND = 0.95;
 const SMALL = 20_000;
 
 export function mapSheets(old: SheetModel, now: SheetModel): SheetMap {
-  return mapLines(rowLines(old), old.cells === now.cells ? null : rowLines(now));
+  const [a, b] = [old, now].map((s) => (n: number): string => {
+    const line = s.rows.get(n);
+    return `${line?.size ?? ""} ${line?.hidden === true} ${line?.xf ?? ""} ${s.cells.row(n).map((c) => `${c.at.col}:${c.xf}`).join()}`;
+  }) as [(n: number) => string, (n: number) => string];
+  return mapLines(rowLines(old), old.cells === now.cells ? null : rowLines(now), (x, y) => a(x) === b(y));
 }
 
 /** Where a program that put lines in and took lines out itself says each went; null for one it took out. */
@@ -452,11 +462,11 @@ export function mapKnown(old: SheetModel, now: SheetModel, by: KnownMoves): Shee
 }
 
 /** `now` null: the sheets hold the same cells. The map is the same read from either of the two. */
-export function mapLines(old: readonly Line[], now: readonly Line[] | null): SheetMap {
+export function mapLines(old: readonly Line[], now: readonly Line[] | null, alike: Alike = () => true): SheetMap {
   if (now === null) return stillOf(old, old);
   if (isEdited(old, now)) { const still = stillOf(old, now); return { ...still, blocks: once(() => blocksBy(still, old, now)) }; }
-  if (!isLater(old, now)) return mapOneWay(old, now);
-  return inverseMap(mapOneWay(now, old));
+  if (!isLater(old, now)) return mapOneWay(old, now, alike);
+  return inverseMap(mapOneWay(now, old, (x, y) => alike(y, x)));
 }
 
 /** Columns that follow one another, as runs. */
@@ -661,7 +671,7 @@ function stillOf(old: readonly Line[], now: readonly Line[]): SheetMap {
   return { rows: axis((l) => [l.n]), cols: axis((l) => l.at) };
 }
 
-function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
+function mapOneWay(old: readonly Line[], now: readonly Line[], alike: Alike): SheetMap {
   const had = byNumber(old);
   const has = byNumber(now);
   const [cols, colsNow] = [filledCols(old), filledCols(now)];
@@ -694,14 +704,14 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
   if (best.cost === 0) return parted(still);
   const byRows = (cols: AxisMap): AxisMap => {
     const pairs = pairLines(through(old, cols), ofOld(now, cols));
-    const rows = filledIn(new Map(pairs), had, has, MAX_ROWS);
+    const rows = filledIn(new Map(pairs), had, has, MAX_ROWS, alike);
     offer({ rows, cols });
     const isUneven = [...had.keys()].some((n) => rows.to(n) === null) && [...has.keys()].some((n) => rows.from(n) === null);
-    if (isUneven) for (const by of ["top", "bottom"] as const) offer({ rows: filledIn(new Map(pairs), had, has, MAX_ROWS, by), cols });
+    if (isUneven) for (const by of ["top", "bottom"] as const) offer({ rows: filledIn(new Map(pairs), had, has, MAX_ROWS, alike, by), cols });
     if (rows.reordered.length > 0) {
       const all = [...pairs].sort((a, b) => a[0] - b[0]);
       const keep = rising(all.map(([, to]) => to));
-      offer({ rows: filledIn(new Map(all.filter((_, k) => keep.has(k))), had, has, MAX_ROWS), cols });
+      offer({ rows: filledIn(new Map(all.filter((_, k) => keep.has(k))), had, has, MAX_ROWS, alike), cols });
     }
     return rows;
   };

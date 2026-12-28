@@ -245,13 +245,13 @@ test("one line of several that came over before is known again, and the others c
   expect(await read_((await joined(base, theirs, lines("Fees rise in May", "The slip stays free for boats"))).file)).toEqual(await read_(theirs));
 });
 
-test("slides and boxes that both hands put in under one number both stand, and `moved` says which number that of theirs has now", async () => {
+test("slides and boxes that both hands put in under one number both stand, and `movedFromTheirs` says which number that of theirs has now", async () => {
   const slides = (words: string): Uint8Array => deck([...SLIDES, { id: 259, shapes: title(words) + bullets(`About ${words}`) }]);
   const both = await joined(club, slides("Hull"), slides("Leeds"));
-  expect(both.moved).toEqual([{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]);
+  expect([both.moved, both.movedFromTheirs]).toEqual([[], [{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]]);
   const boxes_ = (words: string): Uint8Array => said(club, 3, "</p:spTree>", `${shape({ id: 9, at: [words.length, 5, 3, 1], words: [words] })}</p:spTree>`);
   const box = await joined(club, boxes_("Call York"), boxes_("Call Leeds"));
-  expect(box.moved).toEqual([{ slideId: 258, shape: 9, to: { slideId: 258, shape: 10 } }]);
+  expect([box.moved, box.movedFromTheirs]).toEqual([[], [{ slideId: 258, shape: 9, to: { slideId: 258, shape: 10 } }]]);
   expect([box.clashes, partOf(box.file, SLIDE(3)).match(/Call \w+/gu)]).toEqual([[], ["Call Leeds", "Call York"]]);
 });
 
@@ -480,4 +480,35 @@ test("an answer to a comment, or other words in it, keep the comment where the o
       expect([await threads(both.file), both.clashes.map((c) => [c.stands, c.comments])]).toEqual([[["Are these right?", ["Yes, since May"]]], [[stands, ["Yes, since May"]]]]);
       expect((await joined(base, theirs, both.file, { prefer })).changes).toEqual([]);
     }
+});
+
+test("`moved` goes from the file somebody has to the one given back, in every call, and names what is gone though a new box has its number", async () => {
+  const [first, second, third] = SLIDES as readonly [Slide, Slide, Slide];
+  const [gone, fresh] = [shape({ id: 9, name: "Note", at: [8, 1, 3, 1], words: ["Ask Ann"] }), shape({ id: 9, name: "Hint", at: [1, 6, 5, 1], words: ["Bring boots and ropes"] })];
+  const [base, other] = [deck([first, { ...second, shapes: second.shapes + gone }, third]), deck([first, { ...second, shapes: second.shapes + fresh }])];
+  const went = [{ slideId: 258, shape: null, to: null }, { slideId: 257, shape: 9, to: null }];
+  const seen = await compare(base, other);
+  expect(seen.ok && seen.format === "deck" && seen.moved).toEqual(went);
+  // Theirs took them out; its new box stands in the file under a number that now had for nothing yet.
+  const taken = await joined(base, other, base);
+  expect([taken.moved, taken.movedFromTheirs]).toEqual([went, [{ slideId: 257, shape: 9, to: { slideId: 257, shape: 10 } }]]);
+  const kept = await joined(base, base, other);
+  expect([kept.moved, kept.movedFromTheirs]).toEqual([[], went]);
+  // A box carried to another slide is there, by the number it has on it.
+  const carried = await compare(base, deck([{ ...first, shapes: first.shapes + gone.replace('id="9"', 'id="12"') }, second, third]));
+  expect(carried.ok && carried.format === "deck" && carried.moved).toEqual([{ slideId: 257, shape: 9, to: { slideId: 256, shape: 12 } }]);
+  const r = await read(base);
+  const line = r.ok && r.format === "deck" ? (r.lines.find((l) => l.text.includes("Ask Ann"))?.line ?? "") : "";
+  const done = await change(base, [{ remove: line }], BY);
+  expect(done.ok && done.format === "deck" && done.moved).toEqual([{ slideId: 257, shape: 9, to: null }]);
+});
+
+test("where both hands copied one slide and each wrote in its copy, a note on theirs goes to theirs and one on now's stays", async () => {
+  const [first, second, third] = SLIDES as readonly [Slide, Slide, Slide];
+  const copy = (words: string): Uint8Array => deck([first, { ...first, id: 259, shapes: first.shapes.replace("Ask at the gate", words) }, second, third]);
+  const both = await joined(club, copy("Ask at the pier"), copy("Ask at the loft"));
+  expect([both.moved, both.movedFromTheirs]).toEqual([[], [{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]]);
+  const r = await read(both.file);
+  const on = (slideId: number): unknown => (r.ok && r.format === "deck" ? r.lines.find((l) => l.slideId === slideId && l.shape === 5)?.words : null);
+  expect([on(259), on(260)]).toEqual(["Ask at the loft", "Ask at the pier"]);
 });

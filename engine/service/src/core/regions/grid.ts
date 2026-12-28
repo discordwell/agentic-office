@@ -11,13 +11,10 @@ export type CellKind = "number" | "date" | "text" | "bool" | "error";
 export function valueOf(c: CellModel): CellValue | null {
   switch (c.input.kind) {
     case "number":
-      return { kind: "number", n: c.input.n };
     case "text":
-      return { kind: "text", s: c.input.s };
     case "bool":
-      return { kind: "bool", b: c.input.b };
     case "error":
-      return { kind: "error", e: c.input.e };
+      return c.input;
     case "formula":
     case "empty":
       return c.cached;

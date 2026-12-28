@@ -14,14 +14,22 @@ interface AskBase {
 
 /**
  * What goes into a place. A day is shown as the place's own pattern has it, else as the document's language writes one;
- * a number likewise, with no mark between its thousands. `true` and `false` are for a tick. "" and null empty the place.
- * A line break in words is one in the file. A list repeats, once for each of its rows, the table row, the paragraph or
- * the repeating section that holds places named as its columns are, "Fee" or "Boats.Fee"; a column that a row lacks is
- * empty there.
+ * a number likewise, with no mark between its thousands. `true` and `false` are for a tick. "" empties the place, and
+ * null takes the line away too where nothing else stands on it: the paragraph, or its part between two line breaks. A
+ * control round whole paragraphs, as a clause that may be left out, goes with all that is in it. A cell, a head or a
+ * box keeps its last paragraph. A line break in words is one in the file.
  */
 export type FillWords = string | number | boolean | null | { readonly date: string };
 export type FillRow = Readonly<Record<string, FillWords>>;
-export type FillValue = FillWords | readonly FillRow[];
+/**
+ * A list of rows repeats, once for each, the table row, the paragraph or the repeating section that holds places named
+ * as its columns are, "Fee" or "Boats.Fee"; a column that a row lacks is empty there. With no rows, what would repeat
+ * goes: `columns` says which it is where the template has no name of the list.
+ * A list of words, `["3 March", "10 March"]`, is for the places of one name in the order in which they stand, those of
+ * the text before those of heads, feet and notes: a place past its end stays open, and a value past the last place is
+ * in `unused` as "Date.3".
+ */
+export type FillValue = FillWords | readonly FillRow[] | { readonly columns: readonly string[]; readonly rows: readonly FillRow[] } | readonly FillWords[];
 
 /**
  * A Word file from a template and values by the names of its places: content controls and older form fields by title or
@@ -53,7 +61,7 @@ export interface WordOfParts extends AskBase {
   readonly like?: Uint8Array;
   /** Whose page heads and feet: each part's own, or those of `like` or else the first part all through. */
   readonly heads?: "own" | "one";
-  /** Page numbers begin again with each part that has its own, or go on through the file. */
+  /** The numbers of pages, and of captions that count themselves, begin again with each part, or go on through the file. A part that is not to have a new page runs on in the one before it. */
   readonly pageNumbers?: "own" | "through";
 }
 
@@ -61,7 +69,11 @@ export interface WordOfParts extends AskBase {
 export interface WordNew extends AskBase {
   readonly as: "word";
   readonly like?: Uint8Array;
-  /** What stands in it, in the notation of `read`'s lines, a line each. */
+  /**
+   * What stands in it, in the notation of `read`'s lines, a line each: with notes, `[^1]` and a line `[^1]: …`, captions,
+   * `Table ⟦field SEQ: "1"⟧: Fees`, references to them, `⟦field REF: "Table 1"⟧`, a list of contents, `⟦field TOC⟧`, and
+   * places to fill in, `[Client]`.
+   */
   readonly text?: string;
   /** The language of a plain one, "en-GB", which decides its paper too. Left out, the words of `text` tell both. */
   readonly language?: string;
@@ -80,20 +92,20 @@ export interface CleanCopy extends AskBase {
 /** One paper of a bundle: a PDF. */
 export interface PdfPaper {
   readonly file: Uint8Array;
-  /** What the list in front and the bookmarks call it. */
+  /** What the list in front and its bookmark call it, over the bookmarks of its own. */
   readonly name: string;
   /** Its pages in the order wanted, from 1; all where it is left out. */
   readonly pages?: readonly number[];
   readonly turn?: 90 | 180 | 270;
 }
 
-/** One PDF of others' pages. */
+/** One PDF of others' pages, with a bookmark for each paper. */
 export interface PdfBundle extends AskBase {
   readonly as: "pdf";
   readonly papers: readonly PdfPaper[];
   /** The new file's title in its properties; that of the list where it is left out. */
   readonly title?: string;
-  /** A list of the papers in front, each linked to its first page, under this title; and a bookmark for each paper. */
+  /** A list of the papers in front, each linked to its first page, under this title. */
   readonly contents?: { readonly title: string };
   /**
    * The number on each page, the list's too, as the first page shows it: "1", "Page 1", "Page 1 of 9", where the count of
@@ -167,8 +179,11 @@ export interface MadeFilled extends MadeBase {
   readonly format: "word";
   /** The places filled, each with what it shows now; for one in a row that repeats, the first row's. */
   readonly filled: readonly (FilledPlace & { readonly shows: string })[];
-  /** The places no value was given for, which stand as they were. */
-  readonly open: readonly FilledPlace[];
+  /**
+   * The places no value was given for, which stand as they were. `sure` is false for words between « and » that may as well
+   * be a quotation, "«The sum»": a value for the name fills them.
+   */
+  readonly open: readonly (FilledPlace & { readonly sure: boolean })[];
   /** The names in `values` that no place has. */
   readonly unused: readonly string[];
 }

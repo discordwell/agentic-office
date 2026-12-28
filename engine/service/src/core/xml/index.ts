@@ -3,6 +3,7 @@ export {
   attributeValues,
   attributesOf,
   childElements,
+  elementsIn,
   elementRange,
   isElement,
   localName,
@@ -12,6 +13,7 @@ export {
   resolvePrefix,
   tagName,
   textContent,
+  tokenAt,
   tokenText,
   type XmlAttribute,
 } from "./access.ts";
@@ -26,6 +28,7 @@ export {
   type XmlEncoding,
 } from "./codec.ts";
 export { decodeAttribute, decodeText, escapeAttribute, escapeText } from "./escape.ts";
+export { TextPiece, topElements, type Pieced } from "./pieces.ts";
 export { workMeter, type WorkMeter } from "./meter.ts";
 export { OFFICE_PREFIXES } from "./office-prefixes.ts";
 export { lastChild, replaceTokens, spliceXml, type XmlSplice } from "./patch.ts";

@@ -313,6 +313,7 @@ export function phase5(
   const lined = written(first.book, looks, "new_line_looks");
   if ("code" in lined) return refused(lined, null);
   const pc: PlanContext = {
+    ...(ctx.writesSpills === true ? { writesSpills: true } : {}),
     doc: lined.doc,
     model: lined.model,
     base: ctx.base,

@@ -5,7 +5,7 @@ import type { CellAt, RangeAt } from "@agentic-office/types";
 import { functionName, type FormulaNode, type SheetNames, type Tokens } from "../formula/index.ts";
 import { refOf } from "../formula/read.ts";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
-import { sheetNamesOf } from "./affected.ts";
+import { sheetNamesOf } from "./ref-cells.ts";
 import { rangeOf } from "./ranges.ts";
 
 export type CallNode = Extract<FormulaNode, { readonly kind: "call" }>;
@@ -151,9 +151,19 @@ export class Places {
   /** The cells a reference names. */
   range(n: FormulaNode, t: Tokens, at: CellAt): RangeAt | null {
     const x = inner(n);
+    if (x.kind === "postfix" && x.op === "#") return this.#laidFrom(x.arg, t, at);
+    if (x.kind === "call" && functionName(x.name) === "ANCHORARRAY") return this.#laidFrom(x.args[0] ?? null, t, at);
     const k = x.kind === "leaf" ? t.list[x.from] : undefined;
     const ref = k?.kind === "ref" ? refOf(k, this.#names) : null;
     return ref === null || ref === "unread" ? null : rangeOf(this.model, this.#names, ref, at);
+  }
+
+  /** The cells that the answer of a cell's formula lies over, E2#; two at least where it has as many as it needs. */
+  #laidFrom(n: FormulaNode | null, t: Tokens, at: CellAt): RangeAt | null {
+    const of = n === null ? null : this.range(n, t, at);
+    const f = of === null ? null : (this.cell(of)?.formula ?? null);
+    if (of === null || f === null) return null;
+    return f.storage === "dynamic_array" && f.spill?.bottom === of.top && f.spill.right === of.left ? { ...of, bottom: of.top + 1 } : (f.spill ?? of);
   }
 
   /** The first cell of a range as the workbook holds it, null for one it holds none of. */

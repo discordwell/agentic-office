@@ -110,8 +110,6 @@ const NEAR = 6;
 const BLOCKS: ReadonlySet<string> = new Set(["w:p", "w:tbl", "w:tr", "w:tc", "w:sdt", "w:gridCol", "w:customXml"]);
 const NOISE = /\s(?:w:rsid\w*|w14:(?:paraId|textId))="[^"]*"|<w:(?:proofErr|lastRenderedPageBreak)\b[^>]*>/gu;
 const quiet = (xml: string): string => xml.replace(NOISE, "");
-/** The words of a paragraph or a row that a pending change strikes whole, as they read without it. */
-const struckWords = (xml: string): string => (xml.includes("<w:delText") ? [...xml.matchAll(/<w:delText\b[^>]*>([^<]*)<|<\/w:p>/gu)].map((m) => (m[1] === undefined ? "\u0002" : decodeText(m[1]))).join("") : "");
 /** Halves of ranges that may begin in one block and end in another. */
 const RANGES = /<w:(bookmark|commentRange|moveFromRange|moveToRange|perm)(Start|End)\b[^>]*\sw:id="([^"]*)"[^>]*>/gu;
 
@@ -876,9 +874,18 @@ export class Blocks {
     this.clashes.push({ ...met(0), more, stands: side === "theirs" ? "now" : "theirs" });
   }
 
+  /** The cell that a control stands round; any other block itself. */
+  #cellIn(s: Side, el: number): number {
+    const cell = s.n.name[el] === "w:sdt" ? child(s.n, child(s.n, el, "w:sdtContent"), "w:tc") : -1;
+    return cell < 0 ? el : cell;
+  }
+
   /** One block that all three have. */
   #node(x: number, y: number, z: number, outer: boolean): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
+    // A control that stands round a cell in one file alone, as an editor writes none there, is none of the cell's own.
+    const inner = [[b, x], [t, y], [n, z]].map(([side, el]) => this.#cellIn(side as Side, el as number)) as [number, number, number];
+    if (inner.some((c, k) => c !== [x, y, z][k]) && [[b, x], [t, y], [n, z]].some(([side, el]) => (side as Side).n.name[el as number] === "w:tc")) return this.#node(...inner, outer);
     const name = n.n.name[z];
     const { lines } = this.#kin;
     if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && !this.#marked(x, y) && !this.#widened.has(n.n.t.parent[z] ?? -1) && lines.base.has(x) && !this.#holds.base.has(x) && !this.#holds.theirs.has(y)) return;
@@ -1006,7 +1013,8 @@ export class Blocks {
   #emptied(x: number, y: number, z: number): boolean {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const { newer } = this.#ask;
-    const isEmpty = (s: Side, el: number): boolean => this.#words(s, el) === "\u0002";
+    // One whose words are struck, pending, has them still.
+    const isEmpty = (s: Side, el: number): boolean => this.#words(s, el, true) === "\u0002";
     if (isEmpty(b, x) || isEmpty(t, y) === isEmpty(n, z)) return false;
     const stands = isEmpty(t, y) ? "now" : "theirs";
     if (!(stands === "now" ? newer.now.has(z) : newer.theirs.has(y))) return false;
@@ -1203,12 +1211,10 @@ export class Blocks {
   #row(x: number, y: number, z: number, whole: boolean): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const cells = (s: Side, el: number): number[] => children(s.n, el).filter((k) => s.n.name[k] === "w:tc" || s.n.name[k] === "w:sdt");
-    /** A cell, or the one that a control stands round. */
-    const cell = (s: Side, el: number): number => (s.n.name[el] === "w:sdt" ? child(s.n, child(s.n, el, "w:sdtContent"), "w:tc") : el);
     const [B, T, N] = [cells(b, x), cells(t, y), cells(n, z)];
     // Cells joined or parted by `theirs`: the row comes as it is there, but where `now` changed it.
-    const spans = (s: Side, some: readonly number[]): string => some.map((c) => s.look(cell(s, c)).get("columns covered") ?? "1").join();
-    const wide = (s: Side, some: readonly number[]): number => some.reduce((sum, c) => sum + Number(s.look(cell(s, c)).get("columns covered") ?? 1), 0);
+    const spans = (s: Side, some: readonly number[]): string => some.map((c) => s.look(this.#cellIn(s, c)).get("columns covered") ?? "1").join();
+    const wide = (s: Side, some: readonly number[]): number => some.reduce((sum, c) => sum + Number(s.look(this.#cellIn(s, c)).get("columns covered") ?? 1), 0);
     if (B.length !== T.length && wide(b, B) === wide(t, T) && spans(b, B) !== spans(t, T)) {
       if (!whole) return;
       if (!this.#same(b, x, n, z) || spans(b, B) !== spans(n, N)) {

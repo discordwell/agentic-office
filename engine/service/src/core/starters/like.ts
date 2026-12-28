@@ -1,6 +1,7 @@
 // A new Word file in another file's look (`ao new --like`): the other file's package with its body cut to one empty
-// paragraph and its last section's properties, which hold the page set-up and the header and footer it shows. Its
-// styles, numbering, theme and fonts stay byte for byte, as do the headers and footers with no tracked change. None of
+// paragraph and the properties of the section that it begins with, which hold the page set-up and the header and footer
+// it shows. Its styles, numbering, theme and fonts stay byte for byte, as do the headers and footers with no tracked
+// change, but where its people set another font on most of its words than its usual style has (like-words.ts). None of
 // its text stays: the notes but their separators go, and so do its properties, which tell of the old file: its title
 // and other words on it, the people who wrote and saved it, its dates, counts and company, and the custom ones but
 // those its headers and footers show. Settings of the old file's work, not its look, go too: tracked changes on, a mail
@@ -23,6 +24,7 @@ import { listsUsed } from "../styles/used-lists.ts";
 import { decideWhole } from "../revisions/write/whole.ts";
 import { asDocument } from "../join/stays.ts";
 import { onlyLook } from "./like-parts.ts";
+import { inWords, wordsUsed } from "./like-words.ts";
 import { tableUsed } from "./like-table.ts";
 import {
   attr,
@@ -32,6 +34,7 @@ import {
   readDocument,
   referencesOf,
   relTypeIs,
+  placesOf,
   sectionProps,
   withProtection,
   type Named,
@@ -55,16 +58,46 @@ const sourceOf = (t: XmlTokens, el: number): string => {
   return t.source.slice(from, to);
 };
 
+/** Fewer words than this on a section before a longer one are a cover's. */
+const COVER = 60;
 /**
- * The last section's properties as the new file's only ones, "" when the body ends without any: each header and
- * footer it shows is named in it, also one it takes from a section before (Same as Previous), and a tracked change of
- * its set-up is gone, which names who made it and when, as are the marks of the sessions that wrote it.
+ * The section that the document begins with, whose paper and heads a new one has: a letter's schedule on wide paper is
+ * no letter. A cover, of few words before a section of many more, is passed over for what it covers.
  */
-function onlySection(n: Named, body: number, bare: boolean): string {
-  const sect = childElements(n.t, body).at(-1) ?? -1;
-  if (n.name[sect] !== "w:sectPr") return "";
+function begins(n: Named, sects: readonly number[]): number {
+  const texts = placesOf(n, "w:t");
+  let from = 0;
+  const words = sects.map((s) => {
+    // A section's properties stand in its last paragraph, before that one's words.
+    const holder = n.name[n.t.parent[s] ?? -1] === "w:pPr" ? (n.t.parent[n.t.parent[s] ?? -1] ?? s) : s;
+    const to = n.t.pair[holder] ?? holder;
+    const own = texts.filter((t) => t >= from && t < to).map((t) => textContent(n.t, t)).join(" ");
+    from = to;
+    return own.match(/\p{L}+/gu)?.length ?? 0;
+  });
+  const [first = 0] = words;
+  const most = words.indexOf(Math.max(...words));
+  return sects[first < COVER && first * 5 < (words[most] ?? 0) ? most : 0] ?? -1;
+}
+
+/** The tokens of the body between which that section stands. */
+function letterIn(n: Named): { readonly from: number; readonly to: number } {
+  const sects = sectionProps(n);
+  const k = sects.indexOf(begins(n, sects));
+  return { from: k > 0 ? (sects[k - 1] ?? 0) : 0, to: sects[k] ?? n.t.count };
+}
+
+/**
+ * The properties of that section as the new file's only ones, "" when the document has none: each header and footer it
+ * shows is named in it, also one it takes from a section before (Same as Previous), and a tracked change of its set-up
+ * is gone, which names who made it and when, as are the marks of the sessions that wrote it.
+ */
+function onlySection(n: Named, bare: boolean): string {
+  const sects = sectionProps(n);
+  const sect = begins(n, sects);
+  if (sect < 0) return "";
   const shown = new Map<string, string>();
-  for (const el of bare ? [] : sectionProps(n).flatMap((s) => (s > sect ? [] : referencesOf(n, s))))
+  for (const el of bare ? [] : sects.flatMap((s) => (s > sect ? [] : referencesOf(n, s))))
     shown.set(`${n.name[el] ?? ""} ${attr(n, el, "w", "type") ?? "default"}`, sourceOf(n.t, el));
   const own = childElements(n.t, sect).filter(
     (el) => n.name[el] !== "w:sectPrChange" && !referencesOf(n, sect).includes(el),
@@ -76,14 +109,14 @@ function onlySection(n: Named, body: number, bare: boolean): string {
   return `${tag}${held}</${tagName(n.t, sect)}>`;
 }
 
-/** The main part with one empty paragraph and its last section's properties in its body, those of no header with `bare`. */
+/** The main part with one empty paragraph and the properties of the section that it begins with in its body, those of no header with `bare`. */
 function emptiedBody(n: Named, bare: boolean): string | null {
   const body = child(n, n.t.root, "w:body");
   if (body < 0) return null;
   const name = tagName(n.t, body);
   const { from, to } = elementRange(n.t, body);
   const open = tokenText(n.t, body).replace(/\s*\/?>$/u, ">");
-  const text = `${open}<${prefixOf(name) === "" ? "" : `${prefixOf(name)}:`}p/>${onlySection(n, body, bare)}</${name}>`;
+  const text = `${open}<${prefixOf(name) === "" ? "" : `${prefixOf(name)}:`}p/>${onlySection(n, bare)}</${name}>`;
   return spliceXml(n.t.source, [{ from, to, text }]);
 }
 
@@ -188,5 +221,7 @@ export function docxLike(bytes: Uint8Array, bare = false): MadeLike | string {
   const made = look.ok ? asDocument(look.doc) : look;
   if (!made.ok) return made.refusal.detail;
   const wdoc = readDocument(doc);
-  return { bytes: savePackage(made.doc), lists: listsUsed(wdoc), table: tableUsed(wdoc) };
+  const body = namedPart(doc, main);
+  const words = bare || body === null ? null : wordsUsed(wdoc, letterIn(body));
+  return { bytes: savePackage(words === null ? made.doc : inWords(made.doc, words)), lists: listsUsed(wdoc), table: tableUsed(wdoc) };
 }

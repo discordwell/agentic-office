@@ -142,14 +142,34 @@ test("words that were blacked out do not come back from an older copy", async ()
   expect(allSaid(r)).not.toMatch(/berth\s*office/iu);
 });
 
+test("a highlight on words that were blacked out since stays out and is told, one that goes on beside them comes over", async () => {
+  const page = pdf([{ text: [{ at: [72, 90], words: "The boat of Karl Wren is moored at the north berth." }] }]);
+  const now = (await changed(page, [{ blackOut: "Karl Wren" }])).file;
+  for (const [on, words, stays] of [["Karl Wren", undefined, true], ["Karl Wren", "Since when?", true], ["boat of Karl Wren is moored at the north berth", undefined, false], ["north berth", "Which?", false]] as const) {
+    const theirs = (await changed(page, [{ mark: "highlight", page: 1, on, ...(words === undefined ? {} : { words }) }])).file;
+    for (const never of [undefined, { words: ["Karl Wren"] }]) {
+      const r = await joined({ base: page, theirs, now }, never === undefined ? {} : { never });
+      expect([on, part(await reading(r.file), "marks").length, r.notes.map((n) => n.code)]).toEqual([on, stays ? 0 : 1, stays ? ["kept_out"] : []]);
+      expect(await everywhere(r)).not.toMatch(/Wren/u);
+    }
+  }
+  // Where `theirs` words the line otherwise too, its words stand elsewhere: what it marks counts, and not where.
+  for (const [on, stays] of [["Karl Wren", true], ["is moored", false]] as const) {
+    const longer = (await changed(page, [{ line: await lineOf(page, "boat"), text: "The old wooden boat of Karl Wren is moored at the north berth." }])).file;
+    const r = await joined({ base: page, theirs: (await changed(longer, [{ mark: "highlight", page: 1, on }])).file, now });
+    expect([on, part(await reading(r.file), "marks").length, r.notes.map((n) => n.code).includes("kept_out")]).toEqual([on, stays ? 0 : 1, stays]);
+    expect(await everywhere(r)).not.toMatch(/Wren/u);
+  }
+});
+
 test("what was kept out is told without its words, also where they stood before or a longer text has them", async () => {
   const base = (await changed(BASE, [{ field: "owner", value: "Karl Wren" }, { field: "remarks", value: "Karl Wren has the keys, and KARL  WREN\nthe boat" }])).file;
   const now = (await changed(base, [{ field: "owner", value: null }, { field: "remarks", value: "He has the keys" }])).file;
   const theirs = (await changed(base, [{ field: "owner", value: "Ida Quill" }, { field: "remarks", value: null }, { field: "boat", value: "Heron of Karl Wren" }, { mark: "highlight", page: 1, on: "Two keys", words: "KarlWren agreed" }])).file;
   const r = await joined({ base, theirs, now }, { never: { words: ["Karl Wren"] } });
   expect(r.notes).toEqual([
-    { code: "kept_out", line: null, said: "A mark on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`." },
-    { code: "kept_out", line: null, said: "The value of a field on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`." },
+    { code: "kept_out", line: null, said: "A mark on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`, or marks them." },
+    { code: "kept_out", line: null, said: "The value of a field on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`, or marks them." },
   ]);
   expect(r.clashes.map((c) => c.base)).toEqual([expect.stringMatching(/: \u2026$/u), expect.stringMatching(/: \u2026 has the keys, and \u2026\\nthe boat$/u)]);
   expect(r.differs.map((c) => c.was)).toContainEqual(expect.stringMatching(/: Heron of \u2026$/u));
@@ -229,11 +249,21 @@ test("words are kept out however they are spelt or parted, and a harmless value 
   const theirs = (await changed(base, [{ field: "payer", value: "Ida Quill" }, ...ways.map((words, k) => ({ mark: "note" as const, page: 1, at: [400, 100 + 40 * k] as const, words })), { after: await lineOf(base, "Mooring"), text: "It is paid by Karl" }, { page: 1, at: [72, 600], text: "Seen" }])).file;
   const r = await joined({ base, theirs, now: base }, NEVER);
   expect([await values(r.file), part(await reading(r.file), "marks").map((m) => m.words)]).toEqual([["Ida Quill"], ["Seen"]]);
-  expect(r.notes.map((n) => n.code)).toEqual(ways.map(() => "kept_out"));
+  expect(r.notes.map((n) => n.code)).toEqual([...ways.map(() => "kept_out"), "other_spelling"]);
   // Two lines may say them only together.
   const two = (await changed(base, [{ after: await lineOf(base, "Mooring"), text: "It is paid by Karl\nWren the elder, in May." }])).file;
   const both = await joined({ base, theirs: two, now: base }, NEVER);
   expect(await everywhere(both)).not.toMatch(/Karl\b[^|]*Wren the/u);
+});
+
+test("a name in another spelling is kept out and told, and one that only begins like it comes over", async () => {
+  const notes = ["K\u00e1rl Wren", "karl wren", "Ask K\u00e1rl Wr\u00e9n or K\u00e1rl Wren", "\ubc15\uc9c0\uc21c", "\ubc15\uc9c0\uc218"];
+  const theirs = (await changed(BASE, notes.map((words, k) => ({ mark: "note" as const, page: 1, at: [400, 100 + 40 * k] as const, words })))).file;
+  const r = await joined({ base: BASE, theirs, now: BASE }, { never: { words: ["Karl Wren", "\ubc15\uc9c0\uc218"] } });
+  expect(part(await reading(r.file), "marks").map((m) => m.words)).toEqual(["\ubc15\uc9c0\uc21c"]);
+  expect(r.notes.map((n) => n.code)).toEqual([...Array(4).fill("kept_out"), "other_spelling"]);
+  expect(r.notes.at(-1)?.said).toMatch(/3 places.* page 1 of `theirs`/u);
+  expect(allSaid(r)).not.toMatch(/k[a\u00e1]rl|\ubc15\uc9c0\uc218/iu);
 });
 
 test("a scan that is black in part does not come again as a page of its own, and a word put in before the black does not hide what was under it", async () => {
@@ -336,10 +366,10 @@ test("another title, bookmark or attached file is told as a change of the file a
 test("the version that a file was made from is told by its bytes, or by what is different", async () => {
   const two = (await changed(BASE, [{ field: "boat", value: "Heron" }])).file;
   const three = (await changed(two, [{ field: "owner", value: "Karl Wren" }, { remove: await lineOf(BASE, "Two keys") }])).file;
-  expect(await origin((await changed(two, [{ field: "remarks", value: null }])).file, [BASE, two, three])).toEqual({ ok: true, format: "pdf", index: 1, sure: true });
+  expect(await origin((await changed(two, [{ field: "remarks", value: null }])).file, [BASE, two, three])).toEqual({ ok: true, format: "pdf", index: 1, sure: true, alike: [1] });
   // Pages put in another order write the file whole.
   const anew = (await changed(two, [{ pages: [2, 1] }])).file;
-  expect(await origin(anew, [BASE, two, three])).toEqual({ ok: true, format: "pdf", index: 1, sure: true });
+  expect(await origin(anew, [BASE, two, three])).toEqual({ ok: true, format: "pdf", index: 1, sure: true, alike: [1] });
 });
 
 test("a word that would be lost without anybody hearing of it is counted, and the join refused with a list of such", () => {

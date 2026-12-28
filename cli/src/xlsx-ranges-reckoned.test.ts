@@ -39,7 +39,7 @@ it("inside SUMPRODUCT each value is taken", async () => {
 it("CHOOSE by several places there is left for Excel", async () => {
   const { values, receipt } = await typedFormulas(CELLS, ["SUMPRODUCT(CHOOSE({1,2},B2:B5,B2:B5))"]);
   expect(values).toEqual([null]);
-  expect(receipt).toContain("CHOOSE of several values at once: work the rows out in a column of their own");
+  expect(receipt).toContain("a list in braces giving several ranges side by side: name the cells themselves");
 });
 
 it("inside SUM each value is taken too, and one a row outside it is not written", async () => {

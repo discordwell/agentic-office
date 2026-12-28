@@ -232,3 +232,41 @@ test("the words of a line come back into the empty line they left, though a line
   const both = await joined({ base: asKept(back.cut), theirs: holding(back.cut.file, [para(run(tenant)), para(run(either))]), now: back.file });
   expect(await texts(both.file)).toEqual(names);
 });
+
+test("lines taken out together come back in the order that the small file has them in", async () => {
+  const names = ["One.", "Two.", "Three.", "Four."];
+  const file = word(names.map((t) => para(run(t))).join(""));
+  const base = await cutOf(file, ...names);
+  const only = (...some: readonly string[]): Uint8Array => replaced(base.file, DOC, (x) => x.replace(/<w:p>.*<\/w:p>/su, some.map((t) => para(run(t))).join("")));
+  const out = await joined({ base, theirs: only("One.", "Four."), now: file });
+  const back = await joined({ base: out.cut, theirs: only("One.", "Three.", "Two.", "Four."), now: out.file });
+  expect(await texts(back.file)).toEqual(["One.", "Three.", "Two.", "Four."]);
+});
+
+test("a line that comes back in place of one that goes has its own id in the small file too, and is found by it at the next join", async () => {
+  const names = ["One.", "Two boats.", "Three berths.", "Four."];
+  const file = word(names.map((t, k) => para(run(t), { id: `1111000${k}` })).join(""));
+  const base = await cutOf(file, "Two", "Three");
+  const without = await joined({ base, theirs: swap(base.file, para(run("Three berths."), { id: "11110002" }), ""), now: file });
+  const parted = swap(without.cut.file, para(run("Two boats."), { id: "11110001" }), para(run("Two"), { id: "11110001" }) + para(run(" boats."), { id: "2222000A" }));
+  const first = await joined({ base: without.cut, theirs: parted, now: without.file });
+  const undone = await joined({ base: first.cut, theirs: base.file, now: first.file });
+  const idsOf = (f: Uint8Array): (string | undefined)[] => [...partOf(f).matchAll(/w14:paraId="(\w+)"/gu)].map((m) => m[1]);
+  expect(idsOf(undone.file)).toEqual(idsOf(file));
+  expect(idsOf(undone.cut.file)).toEqual(["11110001", "11110002"]);
+  const now = replaced(undone.file, DOC, (x) => x.replace("One.", "One more."));
+  const next = await joined({ base: undone.cut, theirs: replaced(undone.cut.file, DOC, (x) => x.replace("berths", "ropes")), now });
+  expect(await texts(next.file)).toEqual(["One more.", "Two boats.", "Three ropes.", "Four."]);
+  expect(await texts(next.cut.file)).toEqual(["Two boats.", "Three ropes."]);
+});
+
+test("a blank line that Enter makes behind a line of the cut stands there, though another blank one was taken out elsewhere before", async () => {
+  const at = (k: number): { id: string } => ({ id: `1111000${k}` });
+  const file = word(para(run("One."), at(1)) + para(run("Two."), at(2)) + para(run("Three."), at(3)) + para("", at(4)) + para(run("Four."), at(5)));
+  const base = await cut(file, [{ at: 0 }, { at: 3 }, { at: 4 }]);
+  if (!base.ok) throw new Error("no cut");
+  const blank = await joined({ base, theirs: swap(base.file, /<w:p w14:paraId="11110004">.*?<\/w:p>|<w:p w14:paraId="11110004"\/>/u, ""), now: file });
+  const entered = await joined({ base: blank.cut, theirs: swap(blank.cut.file, para(run("One."), at(1)), para(run("One."), at(1)) + para("", { id: "2222000A" })), now: blank.file });
+  const typed = await joined({ base: entered.cut, theirs: swap(entered.cut.file, /(<w:p w14:paraId="2222000A">|<w:p w14:paraId="2222000A"\/>)(?:<\/w:p>)?/u, para(run("New."), { id: "2222000A" })), now: entered.file });
+  expect((await texts(typed.file)).filter((t) => t !== "")).toEqual(["One.", "New.", "Two.", "Three.", "Four."]);
+});

@@ -1,6 +1,7 @@
 // IronCalc's side of the Calculator, the module the worker host runs: it compiles
 // @ironcalc/wasm-xlsx's WebAssembly once per worker, loads each calculation package through the build's own xlsx
 // import, evaluates it, and reads the values back from the build's own export.
+import type { Area } from "@agentic-office/types";
 import type { EngineValue } from "@agentic-office/contracts";
 import { serveWorker } from "@agentic-office/tools/worker-host";
 import { initSync, Model } from "@ironcalc/wasm-xlsx";
@@ -22,6 +23,7 @@ export type EngineReply =
       readonly values: ReadonlyMap<string, EngineValue>;
       readonly unsupported: ReadonlyMap<string, string>;
       readonly circular: readonly string[];
+      readonly spills: ReadonlyMap<string, Area>;
     }
   | {
       readonly ok: false;
@@ -46,6 +48,7 @@ const NOTHING = {
   values: new Map(),
   unsupported: new Map(),
   circular: [],
+  spills: new Map(),
 } as const;
 
 /** A small book of common functions: its rows, each a value or a formula for column A, B, C. */

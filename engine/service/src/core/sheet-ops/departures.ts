@@ -7,16 +7,21 @@ import { regionsOf } from "../regions/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
 
 export function departuresAt(model: WorkbookModel, cells: readonly CellAt[]): Set<string> {
-  const want = new Set(cells.map((c) => `${String(c.sheet)}!${c.row},${c.col}`));
-  const sheets = new Set(cells.map((c) => c.sheet));
+  const bySheet = Map.groupBy(cells, (c) => c.sheet);
   const out = new Set<string>();
   for (const s of model.sheets) {
-    if (!sheets.has(s.key)) continue;
-    for (const r of regionsOf(s, model))
-      for (const p of r.columns)
-        for (const d of p.departures)
-          if (want.has(`${String(s.key)}!${d.at.row},${d.at.col}`))
-            out.add(`${quoteSheet(s.name)}!${departureText(d, model)}`);
+    const want = bySheet.get(s.key);
+    if (want === undefined) continue;
+    for (const r of regionsOf(s, model)) {
+      // A column's departures stand in its region's rows.
+      const inside = Map.groupBy(want.filter((c) => c.row >= r.range.top && c.row <= r.range.bottom), (c) => c.col);
+      if (inside.size === 0) continue;
+      for (const p of r.columns) {
+        const rows = new Set(inside.get(p.col)?.map((c) => c.row));
+        if (rows.size === 0) continue;
+        for (const d of p.departures) if (rows.has(d.at.row)) out.add(`${quoteSheet(s.name)}!${departureText(d, model)}`);
+      }
+    }
   }
   return out;
 }

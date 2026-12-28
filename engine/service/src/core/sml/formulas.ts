@@ -3,15 +3,17 @@
 // keeps only the master's text.
 import type { CellAt, RangeAt, SheetKey } from "@agentic-office/types";
 import {
+  movesTo,
   readTokens,
-  relativeTokens,
   shownFormula,
   tokenizeFormula,
   translateTokens,
-  UNPARSED,
+  type Forms,
+  type FormulaForm,
   type SheetNames,
   type Tokens,
 } from "../formula/index.ts";
+import { later } from "../later.ts";
 import type { FormulaInfo, FormulaStorage } from "./model.ts";
 import { areaOf, cellOf, onSheet } from "./ranges.ts";
 
@@ -26,32 +28,43 @@ export interface RawFormula {
   readonly dt2D: boolean;
   readonly dtr: boolean;
 }
-/** A shared group's master: where it is, its tokens and its ref. */
+/** A shared group's master: where it is, its form, its tokens and its ref. */
 export interface Master {
   readonly at: CellAt;
+  readonly form: FormulaForm;
   readonly tokens: Tokens | null;
   readonly ref: RangeAt;
 }
 
+/** A formula of the form `form`; `stored` gives its text, and what the text names is read as it is asked for. */
 function info(
   storage: FormulaStorage,
-  stored: string,
-  at: CellAt,
+  text: () => string,
+  form: FormulaForm,
   names: SheetNames,
   extra: Pick<FormulaInfo, "shared" | "spill" | "dataTable">,
 ): FormulaInfo {
-  const t = tokenizeFormula(stored);
-  const reading = t.ok ? readTokens(t.tokens, names) : UNPARSED;
+  const stored = later(text);
+  const read = later(() => {
+    const t = form.parsed ? tokenizeFormula(stored()) : null;
+    return t?.ok === true ? readTokens(t.tokens, names) : null;
+  });
   return {
     storage,
     ...extra,
-    stored,
-    relative: t.ok ? relativeTokens(t.tokens, at) : `=${stored}`,
-    refs: reading.refs,
-    functions: reading.functions,
-    volatile: reading.volatile,
-    parsed: reading.parsed && stored !== "",
-    ...(reading.beyond === undefined ? {} : { beyond: reading.beyond }),
+    get stored() {
+      return stored();
+    },
+    relative: form.relative,
+    get refs() {
+      return read()?.refs ?? [];
+    },
+    get beyond() {
+      return read()?.beyond;
+    },
+    functions: form.functions,
+    volatile: form.volatile,
+    parsed: form.parsed,
   };
 }
 
@@ -64,9 +77,22 @@ function rangeAt(sheet: SheetKey, ref: string | undefined, at: CellAt): RangeAt 
     : onSheet(sheet, a);
 }
 
-export function masterOf(f: RawFormula, at: CellAt): Master {
+/** The cells an array's or a data table's formula is of; null for a table whose inputs do not read. */
+export function refOf(f: RawFormula, at: CellAt): RangeAt | null {
+  return f.t === "dataTable" ? (dataTable(f, at).dataTable?.ref ?? null) : rangeAt(at.sheet, f.ref, at);
+}
+
+export function masterOf(f: RawFormula, at: CellAt, forms: Forms): Master {
   const t = tokenizeFormula(f.text);
-  return { at, tokens: t.ok ? t.tokens : null, ref: rangeAt(at.sheet, f.ref, at) };
+  return { at, form: forms.of(f.text, at), tokens: t.ok ? t.tokens : null, ref: rangeAt(at.sheet, f.ref, at) };
+}
+
+/** The form of a cell's formula and what gives its text: a follower's is its master's, moved to the cell. */
+export function formOf(f: RawFormula, at: CellAt, forms: Forms, masters: ReadonlyMap<number, Master>): { readonly form: FormulaForm; readonly text: () => string } {
+  const master = f.t === "shared" && f.si !== null && f.text === "" ? masters.get(f.si) : undefined;
+  if (master === undefined) return { form: forms.of(f.text, at), text: () => f.text };
+  const text = later(() => (master.tokens === null ? "" : translateTokens(master.tokens, master.at, at).text));
+  return { form: master.tokens !== null && movesTo(master.form, at) ? master.form : forms.of(text(), at), text };
 }
 
 /** {=TABLE(row input, column input)}: what Excel shows for a data table's cells, whose file text is empty. */
@@ -101,31 +127,24 @@ function dataTable(f: RawFormula, at: CellAt): FormulaInfo {
   };
 }
 
-/** The formula of a cell, with the shared masters of its sheet read so far. */
+/** The formula of a cell, with the shared masters of its sheet. */
 export function formulaOf(
   f: RawFormula,
   at: CellAt,
   names: SheetNames,
+  forms: Forms,
   masters: ReadonlyMap<number, Master>,
   dynamic: boolean,
 ): FormulaInfo {
   if (f.t === "dataTable") return dataTable(f, at);
+  const { form, text } = formOf(f, at, forms, masters);
   if (f.t === "array") {
     const spill = rangeAt(at.sheet, f.ref, at);
-    return info(dynamic ? "dynamic_array" : "array", f.text, at, names, { ...NONE, spill });
+    return info(dynamic ? "dynamic_array" : "array", text, form, names, { ...NONE, spill });
   }
-  if (f.t !== "shared" || f.si === null) return info("plain", f.text, at, names, NONE);
-  const master = masters.get(f.si);
-  if (f.text !== "" || master === undefined) {
-    const ref = master?.ref ?? rangeAt(at.sheet, f.ref, at);
-    const storage = f.text !== "" ? "shared_master" : "shared_follower";
-    return info(storage, f.text, at, names, { ...NONE, shared: { si: f.si, ref } });
-  }
-  const stored = master.tokens === null ? "" : translateTokens(master.tokens, master.at, at).text;
-  return info("shared_follower", stored, at, names, {
-    ...NONE,
-    shared: { si: f.si, ref: master.ref },
-  });
+  if (f.t !== "shared" || f.si === null) return info("plain", text, form, names, NONE);
+  const ref = masters.get(f.si)?.ref ?? rangeAt(at.sheet, f.ref, at);
+  return info(f.text !== "" ? "shared_master" : "shared_follower", text, form, names, { ...NONE, shared: { si: f.si, ref } });
 }
 
 /** What a person sees in the formula bar: "=D5-C5", with no _xlfn. prefix. */

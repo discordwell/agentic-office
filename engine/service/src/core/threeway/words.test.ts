@@ -44,6 +44,8 @@ describe("a line that two people changed", () => {
       ["You give notice of one month before the end of a year.", "one", "two", "a year", "a week"],
       ["Die Miete ist zweihundertfünfzig Euro und die Kaution ist eintausend Euro.", "zweihundertfünfzig", "dreihundert", "eintausend", "zweitausend"],
       ["Le bail court du premier mars et il finit le trois avril.", "premier", "deux", "avril", "mai"],
+      ["A chave é entregue na segunda-feira, oito de junho, no escritório.", "segunda-feira", "terça-feira", "oito", "nove"],
+      ["It is due on Montag, den neunten Mai at the office.", "Montag", "Dienstag", "Mai", "Juni"],
       ["Spotkanie jest w poniedziałek czyli dziewiątego dnia miesiąca maja na sali.", "poniedziałek", "wtorek", "maja", "czerwca"],
     ] as const)
       oneOfTheTwo(line, line.replace(a, A), line.replace(b, B));

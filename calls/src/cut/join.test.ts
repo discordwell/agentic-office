@@ -3,9 +3,10 @@
 import { DEFAULT_LIMITS, openPackage, packageParts, partBytes } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { cut, forget, join, type CutFile } from "../index.ts";
-import { changed, linesOf, named, texts } from "../testing/calls.ts";
+import { changed, linesOf, named, reading, texts } from "../testing/calls.ts";
 import { BY, cutOf, joined } from "../testing/cuts.ts";
 import { HEADING, ITEM, link, noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
+import type { WordReading } from "../types.ts";
 
 /** The parts of two files that are not the same bytes. */
 function partsApart(a: Uint8Array, b: Uint8Array): string[] {
@@ -167,4 +168,21 @@ test("a line that both sides changed is found though nothing else of the file is
   // No sum comes out that neither side wrote.
   expect(await texts(r.file)).toEqual(["The rent is £612.90 a month and is paid on the first day."]);
   expect(r.clashes).toMatchObject([{ stands: "now" }]);
+});
+
+test("read says behind each join onto a cut what it says of that file opened anew, whoever read or changed the one before", async () => {
+  const held: { readonly file: Uint8Array; readonly said: WordReading }[] = [];
+  let now = rules;
+  for (const [words, author] of [["swept", "Ann Teal"], ["gate is shut", "Kim Ash"], ["club keeps", "Ann Teal"]] as const) {
+    await reading(now);
+    const base = await cutOf(now, words);
+    const theirs = await changed(base.file, [{ line: await named(base.file, words), text: "**Nobody** comes." }, { comment: await named(base.file, words), text: "Who says so?" }]);
+    const { file } = await joined({ base, theirs: theirs.file, now }, { author, tracked: true });
+    held.push({ file, said: await reading(file) });
+    now = (await changed(file, [{ after: await named(file, "Nobody"), text: "Put in beside it." }], { author: "Kim Ash", tracked: true })).file;
+  }
+  for (const { file, said } of held) {
+    forget();
+    expect(await reading(file)).toEqual(said);
+  }
 });

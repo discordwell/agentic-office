@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Calculator, RecalcFacts, Trust } from "@agentic-office/contracts";
 import type { CellAt, SheetKey } from "@agentic-office/types";
+import { packagePart, replaceParts } from "../opc/index.ts";
 import { recalculate, type BatchRecalc } from "./index.ts";
 import { book, failing, num, row, scripted, sheet, sheetData } from "./fixtures/calc.fixture.ts";
 
@@ -44,14 +45,11 @@ describe("a batch's values and its receipt facts", () => {
       ]),
     ]);
     const r = await run(b, [at(1, 1, 1)], scripted({ "1!B1": num(10), "1!C1": num(1) }));
-    const sheet1 = r.edits.find((e) => e.part === "/xl/worksheets/sheet1.xml");
+    const written = replaceParts(b.doc, r.edits);
+    const text = written.ok ? (packagePart(written.doc, "/xl/worksheets/sheet1.xml")?.xml?.text ?? "") : "";
     expect([
-      sheet1 !== undefined &&
-        "text" in sheet1 &&
-        sheet1.text.includes('<c r="B1"><f>A1*2</f><v>10</v></c>'),
-      sheet1 !== undefined &&
-        "text" in sheet1 &&
-        sheet1.text.includes('<c r="C1"><f>Z1+1</f><v>7</v></c>'),
+      text.includes('<c r="B1"><f>A1*2</f><v>10</v></c>'),
+      text.includes('<c r="C1"><f>Z1+1</f><v>7</v></c>'),
       r.recalculated,
       r.fullCalcOnLoad,
     ]).toEqual([true, true, [at(1, 1, 2)], false]);

@@ -2,7 +2,7 @@
 // A value that only the program which wrote the file spells its own way is the same: the 15th digit of a figure, a line
 // end, a result of no letters stored as none.
 import type { SheetKey } from "@agentic-office/types";
-import { formatKind, type CellModel, type CellValue, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { formatKind, rowsNotIn, type CellModel, type CellRows, type CellStore, type CellValue, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { filledAlike, FormulaReader, isDataTable, isRepeatedIn, nextRowOf, readsOwnRow, type BookMaps, type Sameness } from "./formulas.ts";
 import type { Reordered } from "./line-map.ts";
 import { sortsOf } from "./order.ts";
@@ -243,7 +243,9 @@ class SheetReader {
       const own = isStill && strips.every((x) => x.rows.from(r) === r) ? a.same(r) : undefined;
       return own !== undefined && own === b.same(r) && (this.#still || b.row(r).every((c) => c.formula === null || readsOwnRow(c)));
     };
-    for (const r of b.rowNumbers()) {
+    // Where nothing moved in the whole book, only the rows that are not the same are looked at.
+    const isWhole = isStill && this.#still && strips.length === 0;
+    for (const r of isWhole ? rowsNotIn(b, a) : b.rowNumbers()) {
       if (isSame(r)) continue;
       const was = rows.from(r);
       const list = b.row(r);
@@ -284,7 +286,7 @@ class SheetReader {
       }
       cells.push(...found.sort((x, y) => x.is.col - y.is.col));
     }
-    for (const r of a.rowNumbers()) {
+    for (const r of isWhole ? rowsNotIn(a, b) : a.rowNumbers()) {
       if (isSame(r)) continue;
       const is = rows.to(r);
       if (!shows(a, r) && a.row(r).some(fills) && !this.#across("now", is, (x) => x.to(r)).some(fills) && (is === null || (!shows(b, is) && !b.row(is).some(fills)))) rowsRemoved.push(r);
@@ -354,7 +356,8 @@ function columnsOf(s: SheetModel, isIn: (col: number) => boolean): SheetModel {
     [left, right] = [Math.min(left, first.at.col), Math.max(right, last.at.col)];
   }
   const all = [...rows.keys()];
-  const cells: SheetModel["cells"] = { get: (r, c) => (isIn(c) ? s.cells.get(r, c) : undefined), row: (r) => rows.get(r) ?? [], rowNumbers: () => all, same: (r) => s.cells.same(r), count, srcOf: (c) => s.cells.srcOf(c) };
+  const held: CellRows = { get: (r, c) => (isIn(c) ? s.cells.get(r, c) : undefined), row: (r) => rows.get(r) ?? [], rowNumbers: () => all, count };
+  const cells: CellStore = { ...held, parts: [held], same: (r) => s.cells.same(r), where: (r, c) => (isIn(c) ? s.cells.where(r, c) : undefined), pieceOf: (r) => s.cells.pieceOf(r) };
   return { ...s, cells, used: all.length === 0 ? null : { sheet: s.key, top: all[0] ?? 1, left, bottom: all.at(-1) ?? 1, right } };
 }
 
@@ -397,7 +400,7 @@ function diffOf(old: WorkbookModel, now: WorkbookModel, known: (old: SheetModel,
     const k = kept.get(b);
     return k === undefined ? [] : [new SheetReader(reader, k.a, b, k.map, still, without !== null, isDay).diff()];
   });
-  const isReasoned = reasoned(old, now, sheetsKept, sheetsAdded.length + sheetsRemoved.length > 0 || sheetsKept.some((s) => s.old.name !== s.now.name));
+  const isReasoned = reasoned(old, now, sheetsKept, sheetsRemoved, sheetsAdded, sheetsKept.some((s) => s.old.name !== s.now.name));
   return {
     ...maps,
     sheetsAdded,

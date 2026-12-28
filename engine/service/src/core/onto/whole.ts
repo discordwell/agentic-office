@@ -107,15 +107,16 @@ export function withAnswers(now: OpenDocument, doc: OpenDocument): OpenDocument 
 
 /**
  * `doc` with the marks of its comments whole. Where both sides moved lines of one comment past each other, its end can
- * stand before its start: it stands on the words of the paragraph then that its reference is in.
+ * stand before its start: it stands on the words of the paragraph then that its reference is in. `written`: those in
+ * which `theirs` wrote, which are mended though `now` had them broken.
  */
-export function withWholeMarks(now: OpenDocument, doc: OpenDocument): OpenDocument | string {
+export const withWholeMarks = (written: ReadonlySet<string>) => (now: OpenDocument, doc: OpenDocument): OpenDocument | string => {
   const [mine, had] = [readDocument(doc), readDocument(now)];
   if (had.comments.size === 0) return doc;
   const [marks, was] = [marksIn(mine), marksIn(had)];
   const [under, before] = [wordsUnder(mine), wordsUnder(had)];
   const none = (id: string): boolean => under.get(id) === "" && (before.get(id) ?? "") !== "";
-  const broken = [...mine.comments.keys()].filter((id) => (!isWhole(marks.get(id)) || none(id)) && (!was.has(id) || isWhole(was.get(id))) && (marks.has(id) || was.has(id)));
+  const broken = [...mine.comments.keys()].filter((id) => (!isWhole(marks.get(id)) || none(id)) && (!was.has(id) || isWhole(was.get(id)) || written.has(id)) && (marks.has(id) || was.has(id)));
   if (broken.length === 0) return doc;
   // One that has no mark left in any line went with its lines, and its answers with it.
   const held = new Set(
@@ -162,4 +163,4 @@ export function withWholeMarks(now: OpenDocument, doc: OpenDocument): OpenDocume
   const parts = readDocument(r.doc).stories.filter((s) => /<w:commentReference\b/u.test(s.named.t.source)).map((s) => s.part);
   const left = replaceParts(r.doc, commentPartEdits(r.doc, { added: [], marked: [], gone }, parts));
   return left.ok ? left.doc : left.refusal.detail;
-}
+};

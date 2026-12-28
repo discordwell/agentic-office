@@ -3,12 +3,13 @@
 import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import { diffBooks } from "@agentic-office/service/core/book-pairs";
-import { movedOf, toldOf } from "../book-pairs/changes.ts";
+import { isSeen, movedOf, toldOf } from "../book-pairs/changes.ts";
 import { addressOf } from "../book-pairs/lines.ts";
 import type { Habits } from "@agentic-office/service/core/sml";
 import type { Reason } from "../types.ts";
 import { withReason } from "./empty.ts";
 import { Asked, pairsOf } from "./asked.ts";
+import type { WithCuts } from "./cuts.ts";
 import type { InMemory } from "./session.ts";
 import type { BookChange, BookMoved } from "./types.ts";
 
@@ -18,6 +19,10 @@ export interface Compared {
   /** The edits the save wrote. */
   readonly written: readonly SheetEdit[];
   readonly editOf: (e: SheetEdit) => number | undefined;
+  /** The cells that edits moved, and where they stand now. */
+  readonly cuts: WithCuts["cuts"];
+  /** The edits that gave names, by the names in small letters. */
+  readonly named: ReadonlyMap<string, number>;
   /** Those of the country whose Excel shows the cells. */
   readonly habits: Habits;
   /** Why a formula has no value in the file given back, by its cell there, "Hires!E7". */
@@ -29,10 +34,10 @@ export function changesOf(x: Compared): { readonly changes: BookChange[]; readon
   const [before, after] = [x.before.book.model, x.after.book.model];
   const pairs = pairsOf(before.sheets, after.sheets, x.written);
   // Of two rows alike only the save knows which one it took out. A list it sorted is told by what stands in it.
-  const sorted = new Set(x.written.flatMap((e) => (e.kind === "sort" ? [e.sheet] : [])));
+  const sorted = new Set([...x.written.flatMap((e) => (e.kind === "sort" ? [e.sheet] : [])), ...x.cuts.flatMap(({ cut }) => before.sheets.flatMap((s) => (s.key === cut.sheet || s.key === cut.to ? [s.name] : [])))]);
   const d = diffBooks(before, after, (old, now) => pairs.find((p) => p.was === old && p.now === now && !sorted.has(old.name) && !sorted.has(now.name))?.moves.known ?? null);
-  const asked = new Asked(x.written, x.editOf, pairs, (now) => d.sheetsKept.find((s) => s.now === now)?.map);
-  const changes = toldOf(d, x.habits).map(({ item, change }): BookChange => {
+  const asked = new Asked(x, pairs, (now) => d.sheetsKept.find((s) => s.now === now)?.map);
+  const changes = toldOf(d, x.habits).filter((t) => isSeen(t.change)).map(({ item, change }): BookChange => {
     const { followed: _, empty: __, ...c } = change;
     const edit = asked.edit(item, change);
     return { ...withReason(c, x.empty), ...(edit === undefined ? { followed: true as const } : { edit }) };

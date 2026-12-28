@@ -3,11 +3,11 @@
 // nothing of how they were taken out, so that no fault of that can hide itself.
 import { unzlibSync } from "fflate";
 import type { ObjRef } from "@agentic-office/types";
-import { bytesOf, dictOf, nameOf, sameValue, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import { bytesOf, dictOf, nameOf, refOf, sameValue, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { resolve } from "../read/index.ts";
 import { textString } from "../read/values.ts";
-import { MADE_UP, saidIn } from "./copies.ts";
-import { isRunOn, Telling, wordsOf } from "./telling.ts";
+import { givenNames, MADE_UP, namesIn, saidIn } from "./copies.ts";
+import { AHEAD, BEHIND, isRunOn, Telling, wordsOf } from "./telling.ts";
 
 /** Dictionaries whose keys the file's own maker named: the states of a button, the resources of a page. */
 const FREE_KEYS: ReadonlySet<string> = new Set(["N", "D", "R", "XObject", "Font", "ExtGState", "ColorSpace", "Pattern", "Shading", "Properties", "Colorants", "Dests"]);
@@ -27,7 +27,7 @@ class InBytes {
   constructor(all: readonly string[]) {
     const ways = all.map((w) => w.match(/[\p{L}\p{M}]+|\p{N}+/gu) ?? []).filter((w) => w.join("").length >= LEAST || isRunOn(w[0]));
     const [before, after] = ["(?<![\\p{L}\\p{N}])", "(?![\\p{L}\\p{N}])"];
-    this.text = ways.length === 0 ? null : new RegExp(ways.map((w) => `${isRunOn(w[0]) ? "" : before}${w.join("[^\\p{L}\\p{N}]*")}${isRunOn(w.at(-1)) ? "" : after}`).join("|"), "iu");
+    this.text = ways.length === 0 ? null : new RegExp(ways.map((w) => `${isRunOn(w[0]) ? `(?<![${AHEAD}])` : before}${w.join("[^\\p{L}\\p{N}]*")}${isRunOn(w.at(-1)) ? `(?![${BEHIND}])` : after}`).join("|"), "iu");
     const encoded = ways.flatMap((w) => [w, w.map((x) => latin1(new TextEncoder().encode(x)))]);
     this.bytes = ways.length === 0 ? null : new RegExp(`(?<![A-Za-z0-9])(?:${encoded.map((w) => w.map((x) => x.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&")).join("[^A-Za-z0-9]{0,3}")).join("|")})(?![A-Za-z0-9])`, "iu");
   }
@@ -64,7 +64,10 @@ function inStream(doc: ObjectDoc, ref: ObjRef, v: Extract<PdfValue, { t: "stream
   if (!(decoded instanceof Uint8Array)) return bytes.inBytes(raw);
   const head = latin1(decoded.subarray(0, 4000));
   if (head.includes("begincmap") || head.slice(36, 40) === "acsp") return false;
-  if (/^(?:\xef\xbb\xbf|\xfe\xff|\xff\xfe)?[\s\0]*</u.test(head)) return bytes.inText(saidIn(new TextDecoder(/^(?:\xfe\xff|\0<)/u.test(head) ? "utf-16be" : /^(?:\xff\xfe|<\0)/u.test(head) ? "utf-16le" : "utf-8").decode(decoded)));
+  if (/^(?:\xef\xbb\xbf|\xfe\xff|\xff\xfe)?[\s\0]*</u.test(head)) {
+    const xml = new TextDecoder(/^(?:\xfe\xff|\0<)/u.test(head) ? "utf-16be" : /^(?:\xff\xfe|<\0)/u.test(head) ? "utf-16le" : "utf-8").decode(decoded);
+    return bytes.inText(saidIn(xml)) || (kind === "XML" && namesIn(xml).some(bytes.inText));
+  }
   // What draws a page has no name of its own: only strings, tags and remarks say something in it.
   if (kind === "Form" || dict.has("PatternType") || (kind === null && /(?:^|\s)(?:BT|Do|re|cm|BMC|BDC)\s/u.test(head))) {
     const text = latin1(decoded);
@@ -99,6 +102,7 @@ function placesIn(doc: ObjectDoc, ref: ObjRef | null, said: Telling, bytes: InBy
   const v = ref === null ? doc.trailer : doc.get(ref);
   if (v === null || ["XRef", "ObjStm"].includes(nameOf(dictOf(v)?.get("Type")) ?? "")) return out;
   look(v, "", null);
+  if (ref !== null && ref === refOf(dictOf(doc.trailer)?.get("Info")) && givenNames(dictOf(v) ?? new Map()).some(([, name]) => said.all(name))) out.push("Info");
   if (ref !== null && v.t === "stream" && inStream(doc, ref, v, said, bytes)) out.push("stream");
   return out;
 }

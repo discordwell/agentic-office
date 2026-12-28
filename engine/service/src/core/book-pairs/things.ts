@@ -1,8 +1,9 @@
 // What two versions of a sheet differ in beside what its cells hold: looks, widths, hidden lines, merged cells, filters,
 // rules, comments, links, tables and charts, each held against the one it was wherever its cells went. A range that got
 // longer or shorter with the lines under it only followed them.
+import { tokenizeFormula } from "../formula/index.ts";
 import { MAX_COLS, MAX_ROWS, type Area, type PartName, type XfIndex } from "@agentic-office/types";
-import type { CellModel, ChartModel, ConditionalFormat, DefinedName, Hyperlink, Note, SheetArea, SheetModel, StyleTable, TableModel, Validation, WorkbookModel } from "../sml/index.ts";
+import { rowsNotIn, type CellModel, type ChartModel, type ConditionalFormat, type DefinedName, type Hyperlink, type Note, type SheetArea, type SheetModel, type StyleTable, type TableModel, type Validation, type WorkbookModel } from "../sml/index.ts";
 import { isUnder, mergesIn, type BookDiff, type SheetDiff } from "./diff.ts";
 import { isOneTable } from "../sml/classes.ts";
 import { FormulaReader, linesNow } from "./formulas.ts";
@@ -183,8 +184,9 @@ class Things {
     };
     const { strips } = this.#s;
     const isStill = map.rows.same && map.cols.same && strips.length === 0 && isOneTable(a, b) && !byLine.length;
-    const gone = old.cells.rowNumbers().flatMap((r) => { const to = map.rows.to(r); return to === null || now.cells.row(to).length > 0 ? [] : [to]; });
-    for (const row of [...now.cells.rowNumbers(), ...gone]) {
+    const [had, has] = isStill ? [rowsNotIn(old.cells, now.cells), rowsNotIn(now.cells, old.cells)] : [old.cells.rowNumbers(), now.cells.rowNumbers()];
+    const gone = had.flatMap((r) => { const to = map.rows.to(r); return to === null || now.cells.row(to).length > 0 ? [] : [to]; });
+    for (const row of [...has, ...gone]) {
       const oldRow = map.rows.from(row);
       if (isStill && oldRow !== null) { const own = now.cells.same(row); if (own !== undefined && own === old.cells.same(oldRow)) continue; }
       if (newRows.has(row)) continue;
@@ -571,6 +573,12 @@ function lostIn(d: BookDiff): BookThings["lost"] {
   return out;
 }
 
+/** Whether a name reads a cell by its distance from the one that uses it, so that lines put in or taken out leave its text. */
+function isByPlace(formula: string): boolean {
+  const t = tokenizeFormula(formula);
+  return t.ok && t.tokens.list.some((k) => k.kind === "ref" && ((k.target.kind === "cell" && !(k.target.a.row.abs && k.target.a.col.abs)) || (k.target.kind === "area" && ![k.target.a, k.target.b].every((c) => c.row.abs && c.col.abs))));
+}
+
 const NAMES_OF_ITS_OWN: ReadonlySet<string | null> = new Set(["filter_database", "print_titles", "print_area"]);
 
 const pivotsIn = (m: WorkbookModel): PivotFacts[] => m.kept.flatMap((k) => { const [at] = k.occupies; return k.kind !== "pivot_table" || at === undefined ? [] : [{ part: k.part, at, counts: k.reads[0] ?? null }]; });
@@ -621,7 +629,7 @@ function thingsIn(d: BookDiff): BookThings {
       continue;
     }
     free.delete(b);
-    const same = a.formula === b.formula && d.sheetsKept.every((s) => s.map.rows.same && s.map.cols.same && s.strips.length === 0) ? "same" : first === undefined || firstNow === undefined ? "other" : reader.sameness(a.formula, a.scope ?? first.key, b.formula, b.scope ?? firstNow.key);
+    const same = a.formula === b.formula && (d.sheetsKept.every((s) => s.map.rows.same && s.map.cols.same && s.strips.length === 0) || isByPlace(a.formula)) ? "same" : first === undefined || firstNow === undefined ? "other" : reader.sameness(a.formula, a.scope ?? first.key, b.formula, b.scope ?? firstNow.key);
     if (same === "other") changed.push({ old: a, now: b });
     else if (same !== "same") changed.push({ old: a, now: b, grew: true });
   }

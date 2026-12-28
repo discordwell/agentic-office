@@ -165,11 +165,13 @@ function someOf<V>(maps: readonly ReadonlyMap<AnchorId, V>[]): ReadonlyMap<Ancho
 /**
  * The folder's source from each story read whole and the draft's package. Throws when a projection is not its
  * story whole, which is the caller's mistake, not the document's. `withFaces`: each text carries its own face.
+ * `reader`: who is told the pending look of a mark that is theirs as the line's own; null for nobody.
  */
 export function* folderSource(
   stories: readonly Projection[],
   doc: OpenDocument,
   withFaces = false,
+  reader: string | null = stories[0]?.header.editAuthor ?? null,
 ): Steps<FolderSource> {
   const header = stories[0]?.header;
   if (header === undefined) throw new Error("a folder needs the body's projection");
@@ -187,7 +189,7 @@ export function* folderSource(
     wdoc,
     notes: [...wdoc.noteNumbers].join(),
     scripts: slots.map((s) => SLOT_SCRIPT[s]),
-    author: header.editAuthor,
+    author: reader,
   };
   const shownStories: ShownStory[] = [];
   const ids = new Map<string, string | null>();
