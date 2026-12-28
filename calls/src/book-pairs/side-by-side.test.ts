@@ -203,3 +203,32 @@ test("running sums and balances go on row by row whatever each side did, and a f
   for (const [theirs, now, both] of [[sorted, more, [6, 7, 50, 8, 12]], [more, sorted, [6, 7, 8, 12, 50]]] as const)
     expect(await compare(running(both), (await joined(running(base), running(theirs), running(now))).file)).toMatchObject({ ok: true, changes: [] });
 });
+
+test("where both sides sorted the list, each its own way, its balance goes on in the order that stands", async () => {
+  // The first of a balance reads its own row alone.
+  const balance = (berths: readonly Row[]): Uint8Array => {
+    let sum = 0;
+    return book([{ name: "Harbour", rows: [["Boat", "Fee", null, "Berth", "Rate", "Balance"], ...berths.map(([name, rate], k): Given[] => { sum += rate; return [GIGS[k]?.[0] ?? null, GIGS[k]?.[1] ?? null, null, name, rate, { f: k === 0 ? "E2" : `F${k + 1}+E${k + 2}`, v: sum }]; })] }]);
+  };
+  const [byRate, byName] = [PIERS.toSorted((a, b) => a[1] - b[1]), PIERS.toReversed()];
+  const r = await joined(balance(PIERS), balance(byName), balance(byRate));
+  expect(await compare(balance(byRate), r.file)).toMatchObject({ ok: true, changes: [] });
+  expect(r.clashes.some((c) => c.stands === "now")).toBe(true);
+});
+
+test("a balance beside a row of the sheet that holds nothing for it is worked out again", async () => {
+  const sheet = (boats: readonly (string | null)[], berths: readonly (number | null)[]): Uint8Array => {
+    let sum = 0;
+    return book([{ name: "Harbour", rows: [["Boat", null, "Rate", "Balance"], ...Array.from({ length: Math.max(boats.length, berths.length) }, (_, k): Given[] => {
+      const rate = berths[k] ?? null;
+      if (rate === null) { sum = 0; return [boats[k] ?? null]; }
+      sum += rate;
+      return [boats[k] ?? null, null, rate, { f: `N(D${k + 1})+C${k + 2}`, v: sum }];
+    })] }]);
+  };
+  const boats = ["Gig 1", "Gig 2", "Gig 3", "Gig 4", "Gig 5"];
+  const r = await joined(sheet(boats, [8, 9, 7, 6, 11]), sheet([...boats.slice(0, 3), "Punt", ...boats.slice(3)], [8, 9, 7, null, 6, 11]), sheet(["Gig 1", ...boats.slice(2)], [8, 9, 7, 6, 11]));
+  const all = await read(r.file);
+  if (!all.ok || all.format !== "workbook") throw new Error("not read");
+  expect(all.cells.filter((c) => /^D[2-9]/u.test(c.cell)).map((c) => c.value)).toEqual([8, 17, 24, 6, 17]);
+});
