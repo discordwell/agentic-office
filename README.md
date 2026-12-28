@@ -558,7 +558,8 @@ A workbook does not say whose Excel it is for. `country` does, the two letters o
 and write words by its habits, `shown` is what that person sees, and a line may hold words as they type them. Values and
 the lines of `read` are the same everywhere. `now` and `timeZone` say which day `TODAY()` is; `read` works out what counts
 by the day where it is given a `now`, and `change(file, [], { author, now, country })` gives the file back with every
-formula worked out for that day and that country, and nothing else of it changed.
+formula worked out for that day and that country, and nothing else of it changed. `compare` and `join` take a `country`
+too, and `join` counts the days from its `date`.
 
 ```js
 const there = { author: "Jana Kurz", country: "DE", now: new Date(), timeZone: "Europe/Berlin" };
@@ -853,11 +854,12 @@ seen.moved[0]; // { sheet: "Hires", axis: "rows", from: 2, count: 1, to: 5 }
 tables, names, charts, what a pivot table counts, and how each sheet shows and prints are told the same way, each in the
 words that `change` takes.
 
-A sorted list is one change. A cell that only stands elsewhere since rows went in above it is none. `followed` is on a
-cell whose formula is the one it was, with another value, and on a sum that got longer with its list. `moved` is for a
-program that keeps places in a workbook, as notes beside it: it says where each row, column and sheet of the older file
-is in the newer one, with `to: null` for one that is gone. Of two rows that are alike in everything, `compare` cannot
-tell which one went, and says the last; `change` knows, and says so.
+A sorted list is one change, also where it stands beside another list that nobody sorted. A cell that only stands
+elsewhere since rows went in above it is none. `followed` is on a cell whose formula is the one it was, with another
+value, and on a sum that got longer with its list. `moved` is for a program that keeps places in a workbook, as notes
+beside it: it says where each row, column and sheet of the older file is in the newer one, with `to: null` for one that
+is gone. Of two rows that are alike in everything, `compare` cannot tell which one went, and says the last; `change`
+knows, and says so.
 
 What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
 last digit. `notes` tells what such a program did all over the file: `values_gone` or `values_new`, where one of the two

@@ -1,7 +1,8 @@
 // compare for workbooks: the changes between two files, whoever made them.
 import { diffBooks, thingsOf, unsaidIn, type BookDiff, type BookThings, type LostKind, type UnsaidKind } from "@agentic-office/service/core/book-pairs";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
-import type { Note, Refused } from "../types.ts";
+import type { CompareOptions, Note, Refused } from "../types.ts";
+import { isReader, readerOf } from "../book/reader.ts";
 import { bookReady, type Book } from "../book/open.ts";
 import { changesOf, movedOf } from "./changes.ts";
 import { addressOf } from "./lines.ts";
@@ -63,12 +64,14 @@ export function notesOf(d: BookDiff, things: BookThings): Note[] {
   return notes;
 }
 
-export async function compareBooks(old: Uint8Array, now: Uint8Array): Promise<BookCompared | Refused> {
+export async function compareBooks(old: Uint8Array, now: Uint8Array, { country }: CompareOptions = {}): Promise<BookCompared | Refused> {
+  const reader = readerOf({ country });
+  if (!isReader(reader)) return { ok: false, refused: [reader] };
   const a = await bookReady(old);
   const b = await bookReady(now, a);
   if (!a.ok) return { ok: false, refused: [a.refused] };
   if (!b.ok) return { ok: false, refused: [b.refused] };
   const d = diffBooks(a.book.model, b.book.model);
   const things = thingsOf(d);
-  return { ok: true, format: "workbook", changes: changesOf(d, things), moved: movedOf(d), notes: [...notesOf(d, things), ...unsaidNotes(a.book, b.book, d, ", and no change tells it")] };
+  return { ok: true, format: "workbook", changes: changesOf(d, reader.habits, things), moved: movedOf(d), notes: [...notesOf(d, things), ...unsaidNotes(a.book, b.book, d, ", and no change tells it")] };
 }
