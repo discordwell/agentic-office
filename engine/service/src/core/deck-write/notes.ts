@@ -5,7 +5,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { InsertParagraphs, OpId, PartName } from "@agentic-office/types";
 import { nextPartName } from "../opc/edits.ts";
-import { markupIn } from "../ops/text.ts";
+import { markupOf } from "./markup.ts";
 import { coreProps } from "../pml/core-props.ts";
 import { attr, descendants, kid, P } from "../pml/xml.ts";
 import { addNotesMaster } from "../starters/notes-master.ts";
@@ -84,7 +84,7 @@ export function addNotes(
     if (!Number.isInteger(level) || level < 1 || level > 9)
       return { code: "level_out_of_range", anchor: u.anchor, level, max: 9 };
     const path = `ops[${index}].paragraphs[${j}].text`;
-    const markup = markupIn(np.text, index, path, true, "");
+    const markup = markupOf(w.ctx, np.text, index, path, true);
     if (markup !== null) return markup;
     const nw = written(w, np.text, path, null);
     if (!nw.ok) return nw.reason;

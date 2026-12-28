@@ -49,8 +49,7 @@ function itemsOf(doc: OpenDocument, model: WorkbookModel): readonly string[] {
 }
 /** The runs of a cell's text; one with no look of its own has the cell's. */
 function runsOf(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel, cell: CellModel): Run[] {
-  const src = sheet.cells.srcOf(cell);
-  const c = sheet.part === null ? "" : (packagePart(doc, sheet.part)?.xml?.text ?? "").slice(src.start, src.end);
+  const c = sheet.part === null ? "" : (packagePart(doc, sheet.part)?.xml?.text ?? "").slice(sheet.cells.srcOf(cell).start, sheet.cells.srcOf(cell).end);
   const index = /<(?:\w+:)?v>(\d+)</u.exec(c)?.[1];
   const own = looksOf(model.styles.classOf(cell.xf)?.font);
   return [...(index === undefined ? c : (itemsOf(doc, model)[Number(index)] ?? "")).matchAll(RUN)].map(([, run = ""]) => {

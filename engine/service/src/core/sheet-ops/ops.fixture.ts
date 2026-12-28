@@ -113,7 +113,7 @@ export function context(
     calculator,
     deadlineMs: 3_000,
     today: "2026-11-23",
-    trustAt: () => "agrees",
+    trusted: () => Promise.resolve(() => "agrees"),
     baseFlag: false,
     classes: true,
     expectOptional: false,

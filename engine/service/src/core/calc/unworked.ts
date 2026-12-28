@@ -25,10 +25,10 @@ function withCells(s: SheetModel, others: ReadonlyMap<string, CellModel>): Sheet
   const as = (c: CellModel): CellModel => others.get(keyOf(c.at)) ?? c;
   const store: CellStore = {
     count: cells.count,
+    srcOf: (c) => cells.srcOf(c),
     rowNumbers: () => cells.rowNumbers(),
     row: (r) => cells.row(r).map(as),
     same: () => undefined,
-    srcOf: (c) => cells.srcOf(c),
     get: (r, c) => {
       const cell = cells.get(r, c);
       return cell === undefined ? undefined : as(cell);

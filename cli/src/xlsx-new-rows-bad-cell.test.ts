@@ -104,7 +104,7 @@ it("a new row goes in without its value in a column the save deletes, and the re
 describe("a new row's formula beside an insert the save cannot make", () => {
   it.each([
     ["a `+ |` line", { 2: ["+ | H6 | Fay | =NECTAR(2)"], 4: ["+ | H7 | Gus | =C6*2"] }, []],
-    ["an insert line", { 4: ["+ | H7 | Gus | =C6*2"] }, ["insert 20000 rows after 2", "A3: H6"]],
+    ["an insert line", { 4: ["+ | H7 | Gus | =C6*2"] }, ["insert 2000000 rows after 2", "A3: H6"]],
   ])("reads the cells it names: %s", async (_, under, end) => {
     const b = await hives();
     const r = await b.save(under, end);

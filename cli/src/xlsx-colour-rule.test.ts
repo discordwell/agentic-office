@@ -114,7 +114,7 @@ describe("a new colour rule's line in format.md", () => {
 
   it("counts the values the same save writes, and the rows a rule colours whole", async () => {
     const file = await kilns();
-    change(SHEET(file), (t) => t.replace(/^D3: Waiting$/mu, "D3: Done"));
+    change(SHEET(file), (t) => t.replace(/^(3 \| Squat .*)Waiting$/mu, "$1Done"));
     add(file, 'conditional A2:D5: green when $D2="Done"');
     const { exit, text } = await save(file);
     expect(exit).toBe(0);
@@ -166,7 +166,7 @@ describe("a new colour rule's line in format.md", () => {
     const file = await kilns();
     add(file, "conditional C2:C5: red when C2>1000");
     const row = "insert 1 row after 2\nA3: Small\nC3: 1300";
-    change(SHEET(file), (t) => t.replace(/^(D2: .*)$/mu, `$1\n${row}\ninsert 1 column after A`));
+    change(SHEET(file), (t) => t.replace(/^(2 \| Tall .*)$/mu, `$1\n${row}\ninsert 1 column after A`));
     const { exit, text } = await save(file);
     expect(text).not.toContain("Not written");
     expect(exit).toBe(0);

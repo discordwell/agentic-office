@@ -1,5 +1,6 @@
 // The shapes the cell and sheet operations take and return, shared by apply.ts and settle.ts.
-import type { Calculator, OpenDocument, Trust } from "@agentic-office/contracts";
+import type { Calculator, OpenDocument } from "@agentic-office/contracts";
+import type { TrustAsk, Whose } from "../calc/index.ts";
 import type {
   CellAt,
   DraftRev,
@@ -30,11 +31,13 @@ export interface SheetOpsContext {
   readonly actor: ToolActor;
   readonly firstOp: OpId;
   readonly calculator: Calculator;
+  /** Whose Excel the formulas are worked out for; that of the United States where it is left out. */
+  readonly whose?: Whose;
   readonly deadlineMs: number;
   /** The tool host's date, "2026-11-23". */
   readonly today: string;
-  /** The open check's trust of a formula cell at its address in this draft. */
-  readonly trustAt: (at: CellAt) => Trust | undefined;
+  /** The trust check's word on formula cells at their addresses in this draft. */
+  readonly trusted: TrustAsk;
   /** The person's own file set fullCalcOnLoad, which the writer never clears. */
   readonly baseFlag: boolean;
   /** false: arm wb-noclass, with no column rules: no column style, formula or type guard for data cells, no rule 6. */

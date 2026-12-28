@@ -17,6 +17,7 @@ const asDate = (month: number, day: number): boolean =>
 
 /** The region whose reading of `text` differs from a US English Excel's, or null where every region reads it alike. */
 export function regionOf(text: string, cx: ReadContext): TextRegion | null {
+  if (cx.region != null) return null;
   const t = text.trim();
   const d = NUMERIC_DATE.exec(t);
   // 1.5 is a number here, and a date only to a region that writes 1.5.2026.
@@ -55,6 +56,7 @@ const REPAIRS: readonly ((t: string) => string)[] = [
  * is turned month-first, and a comma-decimal number takes the US separators.
  */
 export function formExcelReads(text: string, as: ReadAs, cx: ReadContext): string | null {
+  if (cx.region != null) return null;
   let t = text;
   if (regionOf(text, cx) === "decimal_comma") t = swapped(t.trim());
   for (const repair of REPAIRS) {

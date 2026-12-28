@@ -1,0 +1,181 @@
+// Words and what stands under a box blacked out: gone from the pages, the pictures and every copy in the file, or refused.
+import { inflateSync } from "node:zlib";
+import { expect, test } from "vitest";
+import type { PdfEdit } from "../index.ts";
+import { changed, latin1, part, reading, refused, said } from "./testing/calls.ts";
+import { pdf, stream, textField } from "./testing/pdf.ts";
+
+/** All that a file holds as text, its packed streams unpacked, and the strings of its text joined. */
+function all(file: Uint8Array): string {
+  const text = latin1(file);
+  const packed = [...text.matchAll(/stream\r?\n/gu)].flatMap((m) => {
+    if (text.slice(m.index - 3, m.index) === "end") return [];
+    try {
+      return [latin1(inflateSync(file.subarray(m.index + m[0].length)))];
+    } catch {
+      return [];
+    }
+  });
+  const whole = [text, ...packed].join("\n");
+  const hex = [...whole.matchAll(/<([0-9a-f]{2,})>/giu)].map((m) => (m[1] ?? "").replace(/../gu, (h) => String.fromCharCode(Number.parseInt(h, 16)))).join("");
+  return `${whole}\n${hex}`;
+}
+const texts = async (file: Uint8Array): Promise<string[]> => part(await reading(file), "words").map((l) => l.text);
+
+const FILE = pdf([
+  {
+    text: [
+      { at: [72, 90], words: "Mooring licence", size: 20 },
+      { at: [72, 130], words: "The boat of Karl Wren is moored at the north berth." },
+      { at: [72, 170], words: "Annual dues are paid by karl wren in May." },
+    ],
+  },
+  { text: [{ at: [72, 100], words: "Karl" }, { at: [97, 100], words: "Wren keeps the keys with Karl" }, { at: [72, 114], words: "Wren the elder, not with Karl Wrenner." }] },
+]);
+
+test("words are blacked out wherever the pages have them, whole words in any letters and over a line's end", async () => {
+  const r = await changed(FILE, [{ blackOut: "Karl Wren" }]);
+  expect(said(r.changes)).toEqual([
+    { kind: "blacked_out", was: "The boat of Karl Wren is moored at the north berth.", now: "The boat of is moored at the north berth.", edit: 0 },
+    { kind: "blacked_out", was: "Annual dues are paid by karl wren in May.", now: "Annual dues are paid by in May.", edit: 0 },
+    { kind: "blacked_out", was: expect.stringContaining("Karl Wren keeps"), now: expect.stringMatching(/^keeps the keys with the elder, not with Karl Wrenner\.$/u), edit: 0 },
+  ]);
+  expect(r.written).toBe("whole");
+  expect((await texts(r.file)).join(" ")).not.toMatch(/karl wren\b/iu);
+});
+
+test("words on one page alone go there, and stay on the others", async () => {
+  const r = await changed(FILE, [{ blackOut: "Karl Wren", page: 2 }]);
+  expect((await texts(r.file)).join(" ")).toMatch(/The boat of Karl Wren/u);
+  expect(r.changes.map((c) => [c.kind, c.page])).toEqual([["blacked_out", 2]]);
+});
+
+test("what stands under a box goes, also what nobody sees, and its copies in the properties, bookmarks and attached files", async () => {
+  const file = pdf([{ text: [{ at: [72, 130], words: "The boat of Karl Wren" }], drawn: `1 1 1 rg BT /F1 11 Tf 80 ${842 - 128} Td (secret white) Tj ET 0 g BT 3 Tr /F1 11 Tf 90 ${842 - 131} Td (secret unseen) Tj ET 0 Tr` }], {
+    catalog: "/Outlines {o0} /Names << /EmbeddedFiles << /Names [(a) {o2}] >> >>",
+    objects: ["<< /Type /Outlines /First {o1} /Last {o1} /Count 1 >>", "<< /Title (Karl Wren) /Parent {o0} /Dest [{p0} /Fit] >>", "<< /Type /Filespec /F (copy.txt) /EF << /F {o3} >> >>", stream("/Type /EmbeddedFile", "The boat of Karl Wren"), "<< /Author (Karl Wren) >>"],
+  });
+  const r = await changed(file, [{ blackOut: [[70, 118, 200, 16]], page: 1 }]);
+  expect(await texts(r.file)).toEqual([]);
+  expect(all(r.file)).not.toMatch(/Wren|secret|copy\.txt/u);
+  expect(r.notes.map((n) => n.code).sort()).toEqual(["attached_out", "bookmarks_out"]);
+});
+
+/** A grey picture of 8 by 8 pixels, each of its own light, drawn 80 points large with its corner at 100, 200. */
+const PICTURE = pdf([{ drawn: `q 80 0 0 80 100 ${842 - 280} cm /Im0 Do Q`, keys: "/Resources << /XObject << /Im0 {o0} >> /Font << /F1 3 0 R >> >>" }], {
+  objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8", Array.from({ length: 64 }, (_, k) => String.fromCharCode(100 + k)).join(""))],
+});
+
+test("the part of a picture under a box is painted over in the picture itself", async () => {
+  const r = await changed(PICTURE, [{ blackOut: [[100, 200, 40, 40]], page: 1 }]);
+  expect(r.changes).toMatchObject([{ kind: "blacked_out", part: "pages", page: 1, edit: 0 }]);
+  expect(latin1(r.file)).not.toContain("defghijk");
+  const at = latin1(r.file).indexOf("/Subtype /Image");
+  const data = inflateSync(r.file.subarray(latin1(r.file).indexOf("stream", at) + 7));
+  // Rows with what each differs in from the one over it.
+  const rows: number[][] = [];
+  for (let y = 0; y < 8; y++) rows.push(Array.from({ length: 8 }, (_, x) => ((data[y * 9 + 1 + x] ?? 0) + (rows[y - 1]?.[x] ?? 0)) & 0xff));
+  expect(rows.map((row) => row.slice(0, 4)).slice(0, 4).flat()).toEqual(Array(16).fill(0));
+  expect(rows[7]?.[7]).toBe(163);
+});
+
+test("fields and marks that say the words are emptied and taken off, and one under a box goes with what it holds", async () => {
+  const file = pdf([{ text: [{ at: [72, 100], words: "Owner" }], on: [
+    { box: [120, 88, 200, 16], keys: textField("owner", "Karl Wren") },
+    { box: [120, 118, 200, 16], keys: textField("boat", "Heron") },
+    { box: [400, 90, 20, 20], keys: "/Subtype /Text /Contents (Ask Karl Wren) /NM (n) /F 4" },
+    { box: [400, 190, 20, 20], keys: "/Subtype /Text /Contents (Since when?) /NM (o) /T (Karl Wren) /F 4" },
+  ] }]);
+  const r = await changed(file, [{ blackOut: "Karl Wren" }]);
+  const after = await reading(r.file);
+  expect(part(after, "fields").map((f) => f.value)).toEqual([null, "Heron"]);
+  expect(part(after, "marks").map((m) => [m.words, m.author])).toEqual([["Since when?", null]]);
+  expect(all(r.file)).not.toContain("Wren");
+  const under = await changed(file, [{ blackOut: [[110, 80, 250, 30]], page: 1 }]);
+  expect([part(await reading(under.file), "fields").map((f) => f.field), all(under.file).includes("(Karl Wren) /DA")]).toEqual([["boat"], false]);
+  expect(under.notes.map((n) => n.code)).toEqual(["words_elsewhere"]);
+});
+
+test("a drawing under a box goes, one that reaches past it is refused with a box that takes it, and rules of a table stay", async () => {
+  const signature = `1 w 100 ${842 - 200} m 130 ${842 - 260} 160 ${842 - 140} 200 ${842 - 210} c S 0.5 w 60 ${842 - 205} m 400 ${842 - 205} l S`;
+  const file = pdf([{ drawn: signature }]);
+  const [no] = await refused(file, [{ blackOut: [[95, 190, 25, 20]], page: 1 }]);
+  expect(no).toMatchObject({ edit: 0, code: "not_provable" });
+  const box = JSON.parse(/\[[\d., -]+\]/u.exec(no?.said ?? "")?.[0] ?? "[]") as [number, number, number, number];
+  const r = await changed(file, [{ blackOut: [box], page: 1 }]);
+  const drawn = all(r.file);
+  expect([/ c S/u.test(drawn), drawn.includes("400 637 l S")]).toEqual([false, true]);
+});
+
+test("a straight drawing is cut off at the box, so that no end or corner of it tells what was under it", async () => {
+  const file = pdf([{ drawn: `0.2 g 100 ${842 - 300} 20 57.123 re f 0.5 w 60 ${842 - 235} m 140.25 ${842 - 235} l S` }]);
+  const r = await changed(file, [{ blackOut: [[90, 230, 60, 30]], page: 1 }]);
+  expect(all(r.file)).not.toMatch(/57\.123|140\.25/u);
+  // The bar goes on below the box, and the line beside it.
+  expect(all(r.file)).toMatch(/100 542 m 120 542 l 120 582 l 100 582 l h[\s\S]*60 607 m 90 607 l/u);
+});
+
+test("nothing in the content tells which letters went: one gap for all of them, and no text of a mark round them", async () => {
+  const y = 842 - 130;
+  const file = pdf([{ drawn: `BT /F1 11 Tf 72 ${y} Td (The boat of ) Tj /Span << /MCID 0 /ActualText (Karl Wren) >> BDC [(Ka) 20 (rl Wren)] TJ EMC ( is here) Tj ET /Artifact << /Contents (Karl Wren, draft) >> BDC 10 10 5 5 re f EMC % Karl Wren\n` }]);
+  const content = all((await changed(file, [{ blackOut: "Karl Wren" }])).file);
+  expect(content).not.toMatch(/Karl|ActualText|draft/u);
+  expect(content).toMatch(/\(The boat of \) Tj\s+\/Span <<\/MCID 0>> BDC\s+\[-[\d.]+\] TJ\s+EMC \( is here\) Tj/u);
+});
+
+test("what a page no longer draws is not kept for another page that has the same list of pictures and forms", async () => {
+  const form = stream("/Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >>", `BT /F1 11 Tf 72 ${842 - 102} Td (Karl Wren) Tj ET`);
+  const picture = stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8", "SECRET".padEnd(64, "x"));
+  const file = pdf([{ drawn: `/Fm0 Do q 80 0 0 16 300 ${842 - 106} cm /Im0 Do Q`, keys: "/Resources {o2}" }, { text: [{ at: [72, 100], words: "Page two" }], keys: "/Resources {o2}" }], { objects: [form, picture, "<< /Font << /F1 3 0 R >> /XObject << /Fm0 {o0} /Im0 {o1} >> >>"] });
+  const r = await changed(file, [{ blackOut: "Karl Wren" }, { blackOut: [[295, 85, 100, 30]], page: 1 }]);
+  expect(all(r.file)).not.toMatch(/Karl|SECRET/u);
+  expect(await texts(r.file)).toEqual(["Page two"]);
+});
+
+test("a stamp and a field that show the words in their drawing alone go too, and a mark that stands in the page's own list", async () => {
+  const look = "BT /F1 10 Tf 2 4 Td (Seen by Karl Wren) Tj ET";
+  const file = pdf([{ text: [{ at: [72, 100], words: "Karl Wren and the club" }], on: [{ box: [300, 300, 120, 16], keys: "/Subtype /Stamp /F 4", look }, { box: [300, 340, 120, 16], keys: textField("seen"), look }] }]);
+  const r = await changed(file, [{ blackOut: "Karl Wren" }]);
+  expect(all(r.file)).not.toMatch(/Karl/u);
+  expect(part(await reading(r.file), "fields").map((f) => f.field)).toEqual(["seen"]);
+  const own = pdf([{ text: [{ at: [72, 300], words: "The club" }], keys: `/Annots [<< /Type /Annot /Subtype /Link /Rect [72 ${842 - 106} 200 ${842 - 92}] /A << /S /URI /URI (https://club.example/?of=Wren) >> >>]` }]);
+  expect(all((await changed(own, [{ blackOut: [[70, 90, 200, 16]], page: 1 }])).file)).not.toMatch(/club\.example/u);
+});
+
+test("words are the same with and without accents, before a footnote's figure and over a page's end", async () => {
+  const file = pdf([{ text: [{ at: [72, 100], words: "Karl Wren1 keeps the keys" }, { at: [72, 780], words: "The boat is that of Karl" }] }, { text: [{ at: [72, 80], words: "Wren the elder." }] }], { catalog: "/Lang (en)", objects: [] });
+  expect(await texts((await changed(file, [{ blackOut: "K\u00e1rl Wr\u00e9n" }])).file)).toEqual(["1 keeps the keys", "The boat is that of", "the elder."]);
+});
+
+test("a pattern with the words, or under a box, is refused, whatever colour is set after it", async () => {
+  const tile = stream("/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 100 30] /XStep 100 /YStep 30 /Resources << /Font << /F1 3 0 R >> >>", "BT /F1 10 Tf 5 10 Td [(Kar) 20 (l Wren)] TJ ET");
+  const file = pdf([{ text: [{ at: [72, 100], words: "Karl Wren" }], drawn: "/Pattern cs /P1 scn 0 G 0 0 595 600 re f 0 g", keys: "/Resources << /Font << /F1 3 0 R >> /Pattern << /P1 {o0} >> >>" }], { objects: [tile] });
+  for (const edit of [{ blackOut: "Karl Wren" }, { blackOut: [[70, 400, 50, 20]], page: 1 }] satisfies PdfEdit[]) expect((await refused(file, [edit]))[0]).toMatchObject({ code: "not_provable", said: expect.stringContaining("pattern") });
+});
+
+test("a signed file is blacked out only where the caller lets the signature go", async () => {
+  const signed = "/Subtype /Widget /FT /Sig /T (signed) /F 4 /V << /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /Name (Ann Teal) /ByteRange [0 10 20 10] /Contents <00> >>";
+  const file = pdf([{ text: [{ at: [72, 100], words: "The boat of Karl Wren" }], on: [{ box: [300, 300, 120, 16], keys: signed }] }]);
+  const edits: PdfEdit[] = [{ blackOut: "Karl Wren" }];
+  expect((await refused(file, edits))[0]?.code).toBe("signature_forbids");
+  const r = await changed(file, edits, { breakSignature: true });
+  expect([r.notes.map((n) => n.code), all(r.file).includes("ByteRange")]).toEqual([["signature_broken"], false]);
+});
+
+test("words are blacked out in the file as the other edits of the call leave it", async () => {
+  const edits: PdfEdit[] = [{ blackOut: "Karl Wren" }, { page: 1, at: [72, 300], text: "Seen by Karl Wren" }, { pages: [2, 1] }];
+  const r = await changed(FILE, edits);
+  expect(all(r.file)).not.toMatch(/Karl Wren\b/u);
+  expect((await texts(r.file))[0]).toMatch(/^keeps the keys/u);
+});
+
+test("what cannot be found, searched or placed is refused with why", async () => {
+  const code = async (edit: unknown, file = FILE): Promise<string | undefined> => (await refused(file, [edit as PdfEdit]))[0]?.code;
+  expect(await code({ blackOut: "Ann Teal of the club" })).toBe("words_not_found");
+  expect(await code({ blackOut: "north berth", page: 2 })).toBe("words_not_found");
+  expect(await code({ blackOut: [[700, 10, 20, 20]], page: 1 })).toBe("place_outside");
+  expect(await code({ blackOut: [[10, 10, 20, 20]] })).toBe("edit_unread");
+  expect(await code({ blackOut: " " })).toBe("text_empty");
+  const scan = pdf([{ drawn: "q 595 0 0 842 0 0 cm /Im0 Do Q", keys: "/Resources << /XObject << /Im0 {o0} >> >>" }], { objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8", "a".repeat(64))] });
+  expect(await code({ blackOut: "Karl Wren" }, scan)).toBe("page_unsearched");
+});

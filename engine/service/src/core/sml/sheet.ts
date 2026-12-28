@@ -11,7 +11,7 @@ import {
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { Relationship } from "../opc/index.ts";
-import { NO_ROWS, readSheetData, type SheetDataRead } from "./cells.ts";
+import { readSheetData, type RawRow } from "./cells.ts";
 import type {
   ConditionalFormat,
   ExtBlock,
@@ -27,7 +27,7 @@ import type { DxfFacts } from "./styles.ts";
 import { attr, bool, descendants, int, isEl, kid, kids, nsOf, num, relId } from "./xml.ts";
 
 export interface SheetDraft {
-  readonly data: SheetDataRead;
+  readonly raw: readonly RawRow[];
   readonly rows: ReadonlyMap<number, LineProps>;
   readonly heightsByHand: ReadonlySet<number>;
   readonly breaks: readonly number[];
@@ -55,7 +55,7 @@ export const DEFAULT_WIDTH = 9.140625;
 
 /** A sheet with no part: nothing on it. */
 export const EMPTY_DRAFT: SheetDraft = {
-  data: NO_ROWS,
+  raw: [],
   rows: new Map(),
   heightsByHand: new Set(),
   breaks: [],
@@ -160,7 +160,7 @@ function anchorsOf(t: XmlTokens, holder: number, into: Map<string, Area>): void 
 }
 
 interface Parts {
-  data: SheetDataRead;
+  raw: readonly RawRow[];
   rows: ReadonlyMap<number, LineProps>;
   heightsByHand: ReadonlySet<number>;
   breaks: number[];
@@ -183,9 +183,10 @@ interface Parts {
 function child(t: XmlTokens, el: number, name: string, ctx: SheetContext, p: Parts): void {
   switch (name) {
     case "sheetData": {
-      p.data = readSheetData(t, el, ctx.key, ctx.strings, ctx.date1904);
-      p.rows = new Map(p.data.rows);
-      p.heightsByHand = p.data.byHand;
+      const d = readSheetData(t, el, ctx.key, ctx.strings, ctx.date1904);
+      p.raw = d.list;
+      p.rows = d.rows;
+      p.heightsByHand = d.byHand;
       return;
     }
     case "cols":
@@ -253,7 +254,7 @@ function worksheetChildren(t: XmlTokens, holder: number): number[] {
 
 export function readSheet(t: XmlTokens, ctx: SheetContext): SheetDraft {
   const p: Parts = {
-    data: NO_ROWS,
+    raw: [],
     rows: new Map(),
     heightsByHand: new Set(),
     breaks: [],

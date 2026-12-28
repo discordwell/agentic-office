@@ -12,7 +12,8 @@ import type { FolderBase, FolderFile, FolderSwitches } from "@agentic-office/con
 import type { AnchorId, CallId, FileId } from "@agentic-office/types";
 import { DEFAULT_LIMITS, openPackage } from "../../core/index.ts";
 import { isBody } from "../docx/diff/index.ts";
-import { folderSource, renderFolder, type Layout } from "../docx/render/index.ts";
+import { keptWith } from "../../core/kept.ts";
+import { folderSource, renderFolder, type FolderSource, type Layout } from "../docx/render/index.ts";
 import { folderFile } from "./file.ts";
 import { drawnPages } from "./pages.ts";
 
@@ -70,6 +71,9 @@ function inTurnFiles(
   return { files, base: { ...r.base, files } };
 }
 
+/** By the draft's package, for the author who reads it: a second session on the same blocks lays out the same source. */
+const sourceBy = keptWith<FolderSource>();
+
 async function readOnce(
   doc: DocSession,
   file: FileId,
@@ -100,8 +104,10 @@ async function readOnce(
   };
   const bare = stories.every((p) => !/^(hdr|ftr)\d+$/u.test(p.blocks[0]?.scope ?? "body"));
   const open = bare && sw.expressible.has("set_section") && (await partsOpen(doc, file, call()));
+  const faced = sw.voice === "ao";
   const src = {
-    ...folderSource(stories, opened.doc, sw.voice === "ao"),
+    ...sourceBy(opened.doc, [faced, header.editAuthor, ...stories.map((p) => p.blocks)], () => folderSource(stories, opened.doc, faced)),
+    header,
     ...(pages === null ? {} : { pages: pages.text }),
     ...(open ? { partsOpen: true } : {}),
   };

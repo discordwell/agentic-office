@@ -114,12 +114,7 @@ function noteLines(o: Out, sheet: SheetModel, row: number): void {
         author: n.author,
         text: escaped(n.text),
       } as const;
-      put(
-        o,
-        `  note on ${cellKey(row, n.at.col)}${byLine(n.author)}: ${escaped(n.text)}`,
-        entry,
-        noteKey(entry),
-      );
+      put(o, noteText(entry), entry, noteKey(entry));
     }
 }
 
@@ -139,7 +134,7 @@ function linkLines(o: Out, sheet: SheetModel, row: number): void {
   for (const h of linksOf(sheet).slice(0, LINKS))
     if (h.at.top === row) {
       const entry = { kind: "note", row, col: h.at.left, author: "", text: escaped(linkGoes(h)), link: true } as const;
-      put(o, `  ${besideAt(entry, cellKey(row, h.at.left))}: ${entry.text}`, entry, noteKey(entry));
+      put(o, noteText(entry), entry, noteKey(entry));
     }
 }
 
@@ -152,8 +147,22 @@ const linksPast = (sheet: SheetModel): string[] => {
     : [`# ${more.length} more cells have a link, from ${cellKey(first.at.top, first.at.left)} to ${cellKey(last.at.top, last.at.left)}: a line \`  link on ${cellKey(first.at.top, first.at.left)}: https://…\` changes one, with nothing after the colon takes it off`];
 };
 
+/** A sheet's notes and links, a line each as its file has them, by row. */
+export function besideLines(sheet: SheetModel): readonly Placed[] {
+  const rows = new Set([...sheet.notes.map((n) => n.at.row), ...linksOf(sheet).slice(0, LINKS).map((h) => h.at.top)]);
+  const o: Out = { lines: [], entries: [] };
+  for (const row of [...rows].toSorted((a, b) => a - b)) {
+    noteLines(o, sheet, row);
+    linkLines(o, sheet, row);
+  }
+  return o.entries;
+}
+/** A note's or a link's line. */
+export const noteText = (e: Extract<SheetEntry, { kind: "note" }>): string =>
+  e.link === true ? `  ${besideAt(e, cellKey(e.row, e.col))}: ${e.text}` : `  note on ${cellKey(e.row, e.col)}${byLine(e.author)}: ${e.text}`;
+
 /** The cells of a block whose formula its column's range line holds, by their keys: a row's line shows what they come to. */
-export const linedIn = (b: Block): ReadonlySet<string> => new Set(b.formulas.flatMap((f) => range(f.first, f.last).map((row) => cellKey(row, f.col))));
+export const linedIn = (b: Block): ReadonlySet<string> => new Set(b.formulas.flatMap((f) => Array.from({ length: f.last - f.first + 1 }, (_, k) => cellKey(f.first + k, f.col))));
 
 /** The texts of a row's cells in its block's line; none at its end that is empty. */
 function rowTexts(model: WorkbookModel, sheet: SheetModel, b: Block, lined: ReadonlySet<string>, row: number): string[] {
@@ -222,9 +231,6 @@ function blockLines(
     if (row === b.header) formulaLines();
   }
 }
-
-const range = (from: number, to: number): number[] =>
-  Array.from({ length: to - from + 1 }, (_, k) => from + k);
 
 /** A formula cell that may share a range line: its own, plainly stored. */
 const groupable = (c: CellModel): boolean =>

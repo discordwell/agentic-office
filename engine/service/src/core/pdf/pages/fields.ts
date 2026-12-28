@@ -9,6 +9,7 @@ import {
   keyOf,
   nameOf,
   pdfArray,
+  pdfName,
   pdfRef,
   pdfStr,
   refOf,
@@ -18,6 +19,7 @@ import {
 } from "../objects/index.ts";
 import { textBytes } from "../fill/text-bytes.ts";
 import { fieldScripts } from "../form/actions.ts";
+import { onStatesOf } from "../form/widgets.ts";
 import { at, catalogOf, resolve, textString } from "../read/index.ts";
 import { keptLook, type KeptLook, type TakenLooks } from "./form-look.ts";
 import { nameNow, namesIn, scriptNow, scriptsOn, type Renames } from "./names.ts";
@@ -209,7 +211,12 @@ export function keptFields(
       let value = doc.get(ref);
       if (value === null || dictOf(value) === null) return null;
       const kids = node.kids.filter((k) => kept.get(k) === true);
-      if (kids.length !== node.kids.length) value = withKey(value, "Kids", pdfArray(kids.map(pdfRef)));
+      if (kids.length !== node.kids.length) {
+        value = withKey(value, "Kids", pdfArray(kids.map(pdfRef)));
+        // A choice whose button went with its page is chosen no more.
+        const chosen = nameOf(keyOf(value, "V"));
+        if (chosen !== null && chosen !== "Off" && !kids.some((k) => onStatesOf(doc, k).includes(chosen))) value = withKey(value, "V", pdfName("Off"));
+      }
       if (stilled(ref)) value = uncomputed(doc, value);
       const root = roots.includes(ref);
       value = look?.instead(value, root) ?? value;

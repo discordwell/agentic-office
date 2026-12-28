@@ -10,12 +10,12 @@ import type {
 } from "@agentic-office/contracts";
 import type { AnchorId, CommentKey, ToolActor } from "@agentic-office/types";
 import type { BoundStory } from "../anchors/bind.ts";
-import { keptWith } from "../kept.ts";
+import { keptWith, sameAsBefore } from "../kept.ts";
 import { styleMarksOf } from "../marks/index.ts";
 import { moveParts, paneChanges } from "../revisions/registry/index.ts";
 import { wordsDigest, type CommentInfo, type WDoc } from "../wml/index.ts";
 import { struckRanges } from "../comments/visible.ts";
-import { commentsListed, type LeftOutRow, type ViewBody, type ViewText } from "./model.ts";
+import { commentsListed, type LeftOutRow, type ViewBlock, type ViewBody, type ViewText } from "./model.ts";
 import type { RawPending } from "./present.ts";
 import { editabilityOf, shutBox } from "./policy.ts";
 import { present } from "./present.ts";
@@ -140,6 +140,8 @@ function anchorAt(bs: BoundStory, i: number): AnchorId {
 }
 
 const textBlock = keptWith<TextBlock>();
+const listed = sameAsBefore<TextBlock>();
+const other = sameAsBefore<ProjectedBlock>();
 
 /** `parts`: what the document's policy protects (policy.ts). `marks`: the line shows marks (lineMarks). */
 export function textBlockOf(
@@ -167,6 +169,7 @@ export function textBlockOf(
     kind: b.kind === "heading" || b.kind === "list_item" ? b.kind : "paragraph",
     text: body.text,
     inline: body.inline,
+    ...(body.opens === undefined ? {} : { opens: body.opens }),
     ...(styleMarks === null ? {} : { styleMarks }),
     style: body.style,
     headingLevel: body.headingLevel,
@@ -178,7 +181,7 @@ export function textBlockOf(
     comments: commentsOf(wdoc, body),
   });
   // Changes and comments say what stands elsewhere in the file too.
-  if (body.pending.length > 0 || body.comments.length > 0) return made();
+  if (body.pending.length > 0 || body.comments.length > 0) return listed(body, made());
   const why = editable.edit ? null : editable.why;
   return textBlock(body, [anchor, b.scope, b.ordinal, b.place.under, b.place.nth, editable.edit, why, b.kind, styleMarks, table], made);
 }
@@ -193,6 +196,18 @@ export function projectedBlock(
 ): ProjectedBlock {
   const b = bs.story.blocks[i];
   if (b === undefined) throw new RangeError(`no block ${i} in the ${bs.story.scope} story`);
+  return b.body.k === "text" ? textBlockOf(bs, i, wdoc, viewer, parts, marks) : other(b.body, otherBlock(bs, i, b, b.body, wdoc, viewer, parts));
+}
+
+function otherBlock(
+  bs: BoundStory,
+  i: number,
+  b: ViewBlock,
+  body: Exclude<ViewBody, { readonly k: "text" }>,
+  wdoc: WDoc,
+  viewer: ToolActor,
+  parts: readonly ProtectedPart[],
+): ProjectedBlock {
   const base = {
     anchor: anchorAt(bs, i),
     scope: b.scope,
@@ -200,10 +215,7 @@ export function projectedBlock(
     place: b.place,
     editable: editabilityOf(b.editable, b.scope, parts),
   };
-  const body = b.body;
   switch (body.k) {
-    case "text":
-      return textBlockOf(bs, i, wdoc, viewer, parts, marks);
     case "table":
       return {
         ...base,

@@ -159,7 +159,7 @@ export function pageNotes({ files, tags }: PagesFacts): Note[] {
         ? []
         : [note("script_unsure", `A script ${f.unread.fields.length > 0 ? `of ${listed(f.unread.fields)}` : `on page ${f.unread.pages.join(", ")} of ${whose}`} may still name fields by the names they had before.`)]),
       ...(f.signatures.length === 0 ? [] : [note("signature_left_out", `The signature${f.signatures.length === 1 ? "" : "s"} in ${listed(f.signatures.map((s) => s.field))} did not come with the pages: a signature holds for its own file alone.`)]),
-      ...(f.droppedBookmarks.length === 0 ? [] : [note("headings_out", `The outline has no ${listed(f.droppedBookmarks)} now, whose page is out.`)]),
+      ...(f.droppedBookmarks.length === 0 || f.file !== null ? [] : [note("headings_out", `The outline has no ${listed(f.droppedBookmarks)} now, whose page is out.`)]),
       ...(f.listedAgain.length === 0 ? [] : [note("listed_once", `Page ${f.listedAgain.join(", ")} of ${whose} stood in it more than once, and does so no more.`)]),
       ...(f.droppedLinks === 0 ? [] : [note("links_out", `${f.droppedLinks} link${f.droppedLinks === 1 ? "" : "s"} of ${whose} led to a page that is not here, and ${f.droppedLinks === 1 ? "is" : "are"} out.`)]),
       ...(f.labels === null ? [] : [note("page_labels_out", `Viewers called the pages of ${whose} "${f.labels.first}" to "${f.labels.last}", and number them from 1 now.`)]),

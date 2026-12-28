@@ -1,10 +1,13 @@
 // join, of three states of a PDF: what somebody did to it put onto another state, field by field, mark by mark, line by
 // line and page by page, as edits of the file it goes onto. Where both changed one thing, each its own way, one stands.
 import { hundredfold, marksOf, printedDigits } from "@agentic-office/service/core/pdf/fill";
+import { lookSays, Telling } from "@agentic-office/service/core/pdf/black";
 import { mergedWords } from "@agentic-office/service/core/pdf/words";
+import { unknownIds } from "../change-id.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts";
 import { between, comparePdf, statesOf, type State } from "./between.ts";
 import { changePdf } from "./change.ts";
+import { markName } from "./lines.ts";
 import type { Pair } from "./compare.ts";
 import { refuse } from "./said.ts";
 import type { PagesPaired } from "./same-pages.ts";
@@ -28,19 +31,23 @@ type Clashed = Omit<PdfClash, "line" | "page" | "field"> & { readonly at: PdfLin
 const refused = (code: string, said: string): Refused => ({ ok: false, refused: [refuse(null, code, said)] });
 
 export async function joinPdf(files: Versions, options: JoinOptions): Promise<PdfJoined | Refused> {
-  const { author, prefer = "now", only, date = new Date() } = (options ?? {}) as JoinOptions;
+  const { author, prefer = "now", only, date = new Date(), never } = (options ?? {}) as JoinOptions;
   if (typeof author !== "string") return refused("author_missing", "`author` is the name that new marks carry, or \"\" for none");
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return refused("date_unread", "`date` is a Date");
   if (only !== undefined && !(Array.isArray(only) && only.every((id) => typeof id === "string"))) return refused("only_unread", "`only` is a list of the ids of changes");
+  const banned: unknown = never?.words ?? [];
+  if (!(Array.isArray(banned) && banned.every((w) => typeof w === "string"))) return refused("never_unread", "`never.words` is a list of words");
+  const barred = new Telling(banned);
   const r = await statesOf([files.base, files.theirs, files.now]);
   if (!r.ok) return { ok: false, refused: r.refused.map((x): Refusal => ({ ...x, said: `\`${["base", "theirs", "now"][r.file] ?? ""}\`: ${x.said}` })) };
   const [base, theirs, now] = r.states as [State, State, State];
   const [did, mine] = [between(base, theirs), between(base, now)];
-  const unknown = only?.find((id) => !did.found.some((f) => f.change.id === id));
-  if (unknown !== undefined) return refused("change_unknown", `\`base\` and \`theirs\` have no change ${unknown} between them`);
+  const unknown = only?.filter((id) => !did.found.some((f) => f.change.id === id)) ?? [];
   const chosen = did.found.filter((f) => only?.includes(f.change.id) ?? true).map(({ change, pair: [was, is] }): Did => ({ change, was, is }));
   const onto = new Onto({ theirs, now }, files.theirs, did.pages, mine.pages, mine.pairs, prefer);
-  onto.put(chosen);
+  const says = await sayer(theirs, chosen, barred);
+  onto.put(chosen.filter((d) => !says(d)));
+  onto.left.push(...chosen.filter(says).map((d) => ({ did: d.change, said: "It says words that are never to come over" })));
   const make = (edits: readonly PdfEdit[]): ReturnType<typeof changePdf> => changePdf(files.now, edits, { author, now: date, allOrNothing: false });
   const first = await make(onto.doing.map((d) => d.edit));
   if (!first.ok) return first;
@@ -58,8 +65,23 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
     changes: made.changes.map(({ edit: _, followed: __, ...c }) => c),
     clashes: onto.clashes.map(({ at, ...c }) => ({ ...c, line: at?.line ?? null, page: at?.page ?? null, field: at?.field ?? null })),
     differs: differs.changes,
-    notes: [...not.map((n): Note => ({ code: "not_joined", line: null, said: `${n.did === null ? "A change" : `"${(n.did.now ?? n.did.was ?? "").slice(0, 80)}" (${n.did.kind})`} of \`theirs\` did not come over. ${n.said}` })), ...made.notes.filter((n) => n.code !== "nothing_to_change")],
+    notes: [...unknownIds(unknown), ...not.map((n): Note => ({ code: "not_joined", line: null, said: `${n.did === null ? "A change" : `"${(n.did.now ?? n.did.was ?? "").slice(0, 80)}" (${n.did.kind})`} of \`theirs\` did not come over. ${n.said}` })), ...made.notes.filter((n) => n.code !== "nothing_to_change")],
   };
+}
+
+/** Whether something that `theirs` did says words that are barred: in its line, or anywhere on a page that it brings in. */
+async function sayer({ read }: State, all: readonly Did[], barred: Telling): Promise<(d: Did) => boolean> {
+  const come = new Set(all.flatMap((d) => (d.change.part === "pages" && d.was === null && d.is !== null ? [d.is.page - 1] : [])));
+  const pages = new Set<number>();
+  const doc = come.size === 0 || !barred.any ? null : await read.engine.open(read.doc.plain, 20_000);
+  if (doc !== null && !("refused" in doc)) {
+    for (const p of come) if (barred.by((await doc.chars(p)).map((c) => c.ch).join(""))) pages.add(p);
+    doc.close();
+  }
+  const text = (l: PdfLine | null): string => (l === null ? "" : l.part === "fields" ? `${l.text} ${JSON.stringify(l.value)}` : l.part === "marks" ? `${l.words} ${l.author ?? ""}` : l.text);
+  // A stamp says what it shows, which may stand in its drawing alone.
+  const looks = (l: PdfLine | null): string => read.model.notes.flatMap((n) => (l?.part === "marks" && markName(n.ref) === l.line ? [lookSays(read.doc, { t: "ref", v: n.ref })] : [])).join(" ");
+  return (d) => (d.change.part === "pages" ? d.is !== null && pages.has(d.is.page - 1) : barred.by(text(d.is)) || barred.drawn(looks(d.is)));
 }
 
 /** What `theirs` did, as edits of `now`. */

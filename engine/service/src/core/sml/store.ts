@@ -1,41 +1,41 @@
 // The cells of one sheet as CellModel values: each formula read, and each cell's role. A legacy array or a spill over
 // more than one cell makes its formula cell the master or anchor and the other cells of its ref members; a data
 // table's ref and a pivot table's location make data-table and pivot cells. Members hold results, not input.
-import type { Area, RangeAt, SheetKey, XfIndex } from "@agentic-office/types";
+import type { Area, RangeAt, SheetKey } from "@agentic-office/types";
 import type { SheetNames } from "../formula/index.ts";
-import type { RawCell, RowBody, SheetDataRead } from "./cells.ts";
+import type { RawCell, RawRow } from "./cells.ts";
 import { formulaOf, masterOf, shownOf, type Master } from "./formulas.ts";
 import type { DynamicTest } from "./metadata.ts";
 import type { CellModel, CellRole, CellStore, FormulaInfo, Src } from "./model.ts";
 import { cells as cellCount } from "./ranges.ts";
-import type { XfCount } from "./classes.ts";
+
+/** A row's cells with what the whole sheet is told of them, made once for as long as the row stays. */
+interface BuiltRow {
+  readonly cells: readonly CellModel[];
+  readonly count: number;
+  /** Its first and last column that hold something; null for none. */
+  readonly used: readonly [number, number] | null;
+}
 
 class Store implements CellStore {
   readonly count: number;
-  readonly #numbers: readonly number[];
-  readonly #rows: readonly (readonly CellModel[])[];
-  readonly #starts: readonly number[];
-  readonly #bodies: readonly object[];
-  /** The place of each row among the numbers; null where they follow one another. */
-  readonly #places: ReadonlyMap<number, number> | null;
+  readonly #rows: ReadonlyMap<number, readonly CellModel[]>;
+  readonly #starts: ReadonlyMap<number, number>;
+  #numbers: readonly number[] | null = null;
 
-  /** `rows` from left to right, by `numbers`, which rise; `bodies`: what tells each from another. */
-  constructor(numbers: readonly number[], rows: readonly (readonly CellModel[])[], starts: readonly number[], bodies: readonly object[]) {
-    [this.#numbers, this.#rows, this.#starts, this.#bodies] = [numbers, rows, starts, bodies];
-    const isRun = (numbers.at(-1) ?? 0) - (numbers[0] ?? 0) === numbers.length - 1;
-    this.#places = isRun ? null : new Map(numbers.map((n, k) => [n, k]));
-    let n = 0;
-    for (const list of rows) n += list.length;
-    this.count = n;
-  }
-
-  #place(row: number): number {
-    return this.#places === null ? row - (this.#numbers[0] ?? 0) : (this.#places.get(row) ?? -1);
+  constructor(rows: ReadonlyMap<number, readonly CellModel[]>, starts: ReadonlyMap<number, number>, count: number) {
+    this.#rows = rows;
+    this.#starts = starts;
+    this.count = count;
   }
 
   get(row: number, col: number): CellModel | undefined {
-    const list = this.#rows[this.#place(row)];
-    if (list === undefined) return undefined;
+    const list = this.#rows.get(row);
+    const first = list?.[0];
+    if (list === undefined || first === undefined) return undefined;
+    // Cells side by side stand at their column's place from the first one on.
+    const near = list[col - first.at.col];
+    if (near !== undefined && near.at.col === col) return near;
     let lo = 0;
     let hi = list.length - 1;
     while (lo <= hi) {
@@ -50,52 +50,29 @@ class Store implements CellStore {
   }
 
   row(row: number): readonly CellModel[] {
-    return this.#rows[this.#place(row)] ?? [];
+    return this.#rows.get(row) ?? NO_CELLS;
   }
 
   rowNumbers(): readonly number[] {
-    return this.#numbers;
+    return (this.#numbers ??= [...this.#rows.keys()].sort((a, b) => a - b));
   }
 
   same(row: number): object | undefined {
-    return this.#bodies[this.#place(row)];
+    return this.#rows.get(row);
   }
 
-  srcOf(cell: CellModel): Src {
-    const start = this.#starts[this.#place(cell.at.row)] ?? 0;
-    return { start: start + cell.inRow.start, end: start + cell.inRow.end };
+  srcOf({ at, inRow }: CellModel): Src {
+    const start = this.#starts.get(at.row) ?? 0;
+    return { start: start + inRow.start, end: start + inRow.end };
   }
 }
+const NO_CELLS: readonly CellModel[] = [];
 
-/** The looks of a row's cells from left to right, the same object for every row that has them so. */
-interface Looks {
-  readonly counts: readonly XfCount[];
-}
-const ROW_LOOKS = new WeakMap<object, Looks>();
-
-function looksOf(cells: readonly CellModel[], met: Map<string, Looks>): Looks {
-  const key = cells.map((c) => c.xf).join();
-  const had = met.get(key);
-  if (had !== undefined) return had;
-  const counts = new Map<XfIndex, number>();
-  for (const c of cells) counts.set(c.xf, (counts.get(c.xf) ?? 0) + 1);
-  const made = { counts: [...counts] };
-  met.set(key, made);
-  return made;
-}
-
-/** The looks of a sheet's cells in the order they are first met, row by row, each with how many cells have it. */
-export function* xfCounts(cells: CellStore): Generator<XfCount> {
-  // A list has thousands of rows and a few patterns of looks.
-  const rows = new Map<Looks, number>();
-  const met = new Map<string, Looks>();
-  for (const r of cells.rowNumbers()) {
-    const own = cells.same(r);
-    const looks = (own === undefined ? undefined : ROW_LOOKS.get(own)) ?? looksOf(cells.row(r), met);
-    if (own !== undefined) ROW_LOOKS.set(own, looks);
-    rows.set(looks, (rows.get(looks) ?? 0) + 1);
-  }
-  for (const [looks, n] of rows) for (const [xf, count] of looks.counts) yield [xf, count * n];
+/** A store of cells picked from another's, by row and in the order of their columns. No part's text holds them. */
+export function cellsOfRows(rows: ReadonlyMap<number, readonly CellModel[]>): CellStore {
+  let count = 0;
+  for (const cells of rows.values()) count += cells.length;
+  return new Store(rows, new Map(), count);
 }
 
 interface Span {
@@ -143,57 +120,27 @@ function mark(
   }
 }
 
-function usedOf(sheet: SheetKey, list: readonly CellModel[]): RangeAt | null {
-  let used: RangeAt | null = null;
-  for (const c of list) {
-    if (c.input.kind === "empty" && c.cached === null) continue;
-    const { row, col } = c.at;
-    used =
-      used === null
-        ? { sheet, top: row, left: col, bottom: row, right: col }
-        : {
-            sheet,
-            top: Math.min(used.top, row),
-            left: Math.min(used.left, col),
-            bottom: Math.max(used.bottom, row),
-            right: Math.max(used.right, col),
-          };
-  }
-  return used;
-}
-
 export interface BuiltCells {
   readonly store: CellStore;
   readonly used: RangeAt | null;
 }
 
-function groupByRow<T extends { readonly at: { readonly row: number } }>(
-  items: readonly T[],
-): Map<number, T[]> {
-  const out = new Map<number, T[]>();
-  for (const c of items) {
-    const list = out.get(c.at.row);
-    if (list === undefined) out.set(c.at.row, [c]);
-    else list.push(c);
-  }
+/** The first master of each shared group, by its number. */
+function mastersOf(raw: readonly RawRow[]): ReadonlyMap<number, RawCell> {
+  const out = new Map<number, RawCell>();
+  for (const r of raw)
+    for (const c of r.cells)
+      if (c.f !== null && c.f.t === "shared" && c.f.si !== null && c.f.text !== "" && !out.has(c.f.si)) out.set(c.f.si, c);
   return out;
 }
 
-/** Every cell's formula, a follower's read through the first master of its si. */
-function formulasOf(
-  raw: readonly RawCell[],
-  names: SheetNames,
-  dynamic: DynamicTest,
-): Map<RawCell, FormulaInfo> {
-  const masters = new Map<number, Master>();
-  for (const c of raw)
-    if (c.f?.t === "shared" && c.f.si !== null && c.f.text !== "" && !masters.has(c.f.si))
-      masters.set(c.f.si, masterOf(c.f, c.at));
-  const out = new Map<RawCell, FormulaInfo>();
-  for (const c of raw)
-    if (c.f !== null)
-      out.set(c, formulaOf(c.f, c.at, names, masters, c.cm !== null && dynamic(c.cm)));
-  return out;
+const MASTERS = new WeakMap<RawCell, Master>();
+function masterRead(c: RawCell): Master | undefined {
+  const had = MASTERS.get(c);
+  if (had !== undefined || c.f === null) return had;
+  const m = masterOf(c.f, c.at);
+  MASTERS.set(c, m);
+  return m;
 }
 
 function modelOf(c: RawCell, f: FormulaInfo | null, role: CellRole): CellModel {
@@ -214,91 +161,164 @@ function modelOf(c: RawCell, f: FormulaInfo | null, role: CellRole): CellModel {
     vm: c.vm,
     rich: c.rich,
     role,
-    inRow: c.inRow,
+    inRow: c.src,
   };
 }
 
-/** What the formulas of a sheet are read by beside themselves: the sheets' names, and the formulas that others share. */
-interface World {
+/** What a formula cell of a row was made with. */
+interface Made {
   readonly named: string;
   readonly dynamic: DynamicTest;
-  readonly shared: readonly RawCell[];
-  readonly masters: ReadonlyMap<number, Master>;
+  readonly built: BuiltRow;
+  /** The masters its followers were read through, cell by cell; null for a cell that follows none. */
+  readonly masters: readonly (RawCell | null)[] | null;
+  /** Each formula of it that may lay its answer over other cells. */
+  readonly lays: readonly (readonly [RawCell, FormulaInfo])[];
+  /** No cell of it is a part of another's answer or of a pivot table. */
+  readonly own: boolean;
 }
-/** `named`: the sheets' names with their keys, as one word. */
-export type Beside = Pick<World, "named" | "dynamic">;
+/** By the row's own cells, which another draft's reading of the row shares. */
+const MADE = new WeakMap<readonly RawCell[], Made>();
 
-/** A row's cells as they were built, and the first and last of them that hold something. */
-interface Built {
-  readonly world: World;
-  readonly cells: readonly CellModel[];
-  readonly left: number;
-  readonly right: number;
-}
-const BUILT = new WeakMap<RowBody, Built>();
+const filled = (c: CellModel): boolean => c.input.kind !== "empty" || c.cached !== null;
 
-function builtRow(body: RowBody, names: SheetNames, world: World): Built {
-  const had = BUILT.get(body);
-  if (had?.world === world) return had;
-  const cells = body.cells.map((c) => modelOf(c, c.f === null ? null : formulaOf(c.f, c.at, names, world.masters, c.cm !== null && world.dynamic(c.cm)), "own"));
-  const holding = cells.filter((c) => c.input.kind !== "empty" || c.cached !== null);
-  const made = { world, cells, left: holding[0]?.at.col ?? Infinity, right: holding.at(-1)?.at.col ?? 0 };
-  BUILT.set(body, made);
-  return made;
+function builtRow(cells: readonly CellModel[]): BuiltRow {
+  let [left, right] = [Infinity, 0];
+  for (const c of cells)
+    if (filled(c)) {
+      left = Math.min(left, c.at.col);
+      right = Math.max(right, c.at.col);
+    }
+  return { cells, count: cells.length, used: right === 0 ? null : [left, right] };
 }
 
-/** The cells of a sheet none of whose rows says anything of another's but by a shared formula: each row built once. */
-function builtByRow(sheet: SheetKey, { bodies, starts }: SheetDataRead, names: SheetNames, { named, dynamic }: Beside): BuiltCells {
-  const shared = bodies.flatMap((b) => b.masters);
-  const was = bodies.find((b) => BUILT.has(b));
-  const before = was === undefined ? undefined : BUILT.get(was)?.world;
-  const isSame = before !== undefined && before.named === named && before.dynamic === dynamic && before.shared.length === shared.length && before.shared.every((c, k) => c === shared[k]);
-  const masters = new Map<number, Master>();
-  if (!isSame) for (const c of shared) if (c.f?.si != null && !masters.has(c.f.si)) masters.set(c.f.si, masterOf(c.f, c.at));
-  const world: World = isSame ? before : { named, dynamic, shared, masters };
-  let [top, bottom, left, right] = [Infinity, 0, Infinity, 0];
-  const [numbers, rows, at, own]: [number[], (readonly CellModel[])[], number[], RowBody[]] = [[], [], [], []];
-  for (const [k, body] of bodies.entries()) {
-    if (body.cells.length === 0) continue;
-    const row = builtRow(body, names, world);
-    numbers.push(body.n);
-    rows.push(row.cells);
-    at.push(starts[k] ?? 0);
-    own.push(body);
-    if (row.right === 0) continue;
-    [top, bottom, left, right] = [Math.min(top, body.n), body.n, Math.min(left, row.left), Math.max(right, row.right)];
+/** Each cell once, its first <c>, in the order of the columns. */
+function inColumns(cells: readonly CellModel[]): readonly CellModel[] {
+  let last = 0;
+  for (const c of cells) {
+    if (c.at.col <= last) {
+      const seen = new Set<number>();
+      return cells.filter((x) => !seen.has(x.at.col) && seen.add(x.at.col)).sort((a, b) => a.at.col - b.at.col);
+    }
+    last = c.at.col;
   }
-  return { store: new Store(numbers, rows, at, own), used: bottom === 0 ? null : { sheet, top, left, bottom, right } };
+  return cells;
 }
 
-/** A cell written twice keeps its first <c>: the store holds one cell per address. */
+/**
+ * A sheet's cells. A cell written twice keeps its first <c>: the store holds one cell per address. `named`: the book's
+ * sheets by name and key, which a formula is read with. A row that reads as it did in an earlier draft is the same row.
+ */
 export function buildCells(
   sheet: SheetKey,
-  data: SheetDataRead,
+  raw: readonly RawRow[],
   names: SheetNames,
-  beside: Beside,
+  dynamic: DynamicTest,
   pivots: readonly Area[],
+  named: string,
 ): BuiltCells {
-  const { bodies, starts } = data;
-  if (pivots.length === 0 && bodies.every((b, k) => b.isPlain && !b.spans && (k === 0 || b.n > (bodies[k - 1]?.n ?? 0)))) return builtByRow(sheet, data, names, beside);
-  const raw = bodies.flatMap((b, k) => b.cells.map((c): RawCell => ({ ...c, inRow: { start: c.inRow.start + (starts[k] ?? 0), end: c.inRow.end + (starts[k] ?? 0) } })));
-  const formulas = formulasOf(raw, names, beside.dynamic);
-  const byRow = groupByRow(raw);
+  const masters = mastersOf(raw);
+  const followed = (c: RawCell): RawCell | null =>
+    c.f?.t === "shared" && c.f.si !== null ? (masters.get(c.f.si) ?? null) : null;
+  const formulas = new Map<RawCell, FormulaInfo>();
+  const read = (c: RawCell): FormulaInfo | null => {
+    if (c.f === null) return null;
+    const of = followed(c);
+    const master = of === null ? undefined : masterRead(of);
+    const own = c.f.si === null || master === undefined ? NO_MASTERS : new Map([[c.f.si, master]]);
+    return formulaOf(c.f, c.at, names, own, c.cm !== null && dynamic(c.cm));
+  };
+  const same = (r: RawRow, had: Made): boolean =>
+    had.named === named && had.dynamic === dynamic && (had.masters === null || had.masters.every((m, k) => m === followed(r.cells[k] as RawCell)));
+  // First every formula, as one may lay its answer over cells of any row.
+  const kept = new Map<RawRow, Made>();
+  for (const r of raw) {
+    const had = MADE.get(r.cells);
+    if (had !== undefined && same(r, had)) {
+      kept.set(r, had);
+      for (const [c, f] of had.lays) formulas.set(c, f);
+      continue;
+    }
+    for (const c of r.cells) {
+      const f = read(c);
+      if (f !== null) formulas.set(c, f);
+    }
+  }
+  const spans = spansOf(formulas);
+  const byRow = new Map<number, RawCell[]>();
+  if (spans.length + pivots.length > 0)
+    for (const r of raw)
+      for (const c of r.cells) {
+        const list = byRow.get(c.at.row);
+        if (list === undefined) byRow.set(c.at.row, [c]);
+        else list.push(c);
+      }
   const numbers = [...byRow.keys()].sort((a, b) => a - b);
   const members = new Map<RawCell, CellRole>();
-  for (const s of spansOf(formulas)) mark(byRow, numbers, s.area, s.member, members);
+  for (const s of spans) mark(byRow, numbers, s.area, s.member, members);
   for (const p of pivots) mark(byRow, numbers, p, "pivot_cell", members);
+  const rows = new Map<number, readonly CellModel[]>();
+  const starts = new Map<number, number>();
+  let [count, top, bottom, left, right] = [0, Infinity, 0, Infinity, 0];
+  const put = (row: number, start: number, b: BuiltRow): void => {
+    rows.set(row, b.cells);
+    if (!starts.has(row)) starts.set(row, start);
+    count += b.count;
+    if (b.used === null) return;
+    top = Math.min(top, row);
+    bottom = Math.max(bottom, row);
+    left = Math.min(left, b.used[0]);
+    right = Math.max(right, b.used[1]);
+  };
+  // A cell may say another row than the one it stands in, and a row may stand twice: their cells are put together.
+  const parted = new Map<number, CellModel[]>();
   const seen = new Set<number>();
-  const models: CellModel[] = [];
-  for (const c of raw) {
-    const key = c.at.row * 16_385 + c.at.col;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const f = formulas.get(c) ?? null;
-    models.push(modelOf(c, f, roleOf(f, members.get(c))));
+  for (const r of raw) {
+    if (seen.has(r.row) || (!kept.has(r) && r.cells.some((c) => c.at.row !== r.row))) {
+      parted.set(r.row, []);
+      for (const c of r.cells) parted.set(c.at.row, []);
+    }
+    seen.add(r.row);
   }
-  const lists = groupByRow(models);
-  const rows = numbers.map((n) => (lists.get(n) ?? []).sort((a, b) => a.at.col - b.at.col));
-  // Each cell's element is counted from the start of the part.
-  return { store: new Store(numbers, rows, numbers.map(() => 0), rows), used: usedOf(sheet, models) };
+  for (const r of raw) {
+    const had = kept.get(r);
+    // Whose answer a cell is may change with a row far off.
+    const alike = (h: Made): boolean => {
+      if (members.size === 0 && h.own) return true;
+      const by = new Map(h.built.cells.map((m) => [m.inRow, m]));
+      return r.cells.every((c) => {
+        const m = by.get(c.src);
+        return m === undefined || m.role === roleOf(m.formula, members.get(c));
+      });
+    };
+    if (had !== undefined && !parted.has(r.row) && alike(had)) {
+      if (r.cells.length > 0) put(r.row, r.start, had.built);
+      continue;
+    }
+    const models = r.cells.map((c) => {
+      const f = formulas.get(c) ?? had?.built.cells.find((x) => x.inRow === c.src)?.formula ?? null;
+      return modelOf(c, f, roleOf(f, members.get(c)));
+    });
+    if (parted.has(r.row)) {
+      for (const c of models) {
+        const start = starts.get(c.at.row) ?? r.start;
+        starts.set(c.at.row, start);
+        const by = r.start - start;
+        parted.get(c.at.row)?.push({ ...c, inRow: { start: c.inRow.start + by, end: c.inRow.end + by } });
+      }
+      continue;
+    }
+    const built = builtRow(inColumns(models));
+    if (r.cells.length > 0) put(r.row, r.start, built);
+    const follows = r.cells.map(followed);
+    const lays = r.cells.flatMap((c): (readonly [RawCell, FormulaInfo])[] => {
+      const f = formulas.get(c);
+      return f !== undefined && (f.spill !== null || f.dataTable !== null) ? [[c, f]] : [];
+    });
+    MADE.set(r.cells, { named, dynamic, built, masters: follows.some((m) => m !== null) ? follows : null, lays, own: built.cells.every((c) => c.role === "own") });
+  }
+  for (const [row, cells] of parted) if (cells.length > 0) put(row, starts.get(row) ?? 0, builtRow(inColumns(cells)));
+  const used: RangeAt | null = bottom === 0 ? null : { sheet, top, left, bottom, right };
+  return { store: new Store(rows, starts, count), used };
 }
+const NO_MASTERS: ReadonlyMap<number, Master> = new Map();

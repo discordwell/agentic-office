@@ -16,12 +16,13 @@ import { workMeter, type WorkMeter } from "../xml/meter.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { readBookParts, relOfType, tokensOf, type BookParts } from "./book-parts.ts";
 import { readCharts } from "./charts.ts";
-import { styleTable, type XfCount } from "./classes.ts";
+import { styleTable } from "./classes.ts";
 import { hiddenFacts } from "./hidden.ts";
 import { lastSegment } from "./kept-kinds.ts";
 import { keptParts, reachAll } from "./kept.ts";
 import type { RefWorld } from "./kept-refs.ts";
 import type {
+  CellModel,
   Note,
   PaperFacts,
   PrintFacts,
@@ -36,7 +37,7 @@ import { mergeNotes, readComments, readThreaded } from "./notes.ts";
 import { areaOf } from "./page-settings.ts";
 import { NO_PRINT, pageOf, paperOf, titleColsOf, titleRowsOf } from "./print.ts";
 import { EMPTY_DRAFT, readSheet, type SheetDraft } from "./sheet.ts";
-import { buildCells, xfCounts } from "./store.ts";
+import { buildCells } from "./store.ts";
 import { readTable } from "./tables.ts";
 import { readWorkbookPart, type SheetEntry, type SheetKeys } from "./workbook.ts";
 import { attr } from "./xml.ts";
@@ -185,16 +186,45 @@ function anchorsByPart(doc: OpenDocument, sheets: readonly SheetRead[]): Map<str
   return out;
 }
 
-function* xfsInTabOrder(sheets: readonly SheetModel[]): Iterable<XfCount> {
-  for (const s of sheets) yield* xfCounts(s.cells);
-}
-
 /** The workbook with other sheets in their place; what it works out only for who asks stays so. */
 export const withSheets = (m: WorkbookModel, sheets: readonly SheetModel[]): WorkbookModel =>
   Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(m), sheets: { value: sheets, enumerable: true } }) as WorkbookModel;
 
-/** `keys`: numbers for its sheets by their names, in place of the file's own. */
-export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter(), keys: SheetKeys | null = null): WorkbookRead {
+type Runs = readonly (readonly [xf: XfIndex, cells: number])[];
+/** A row's cell formats in runs, which another draft that holds the row shares. */
+const RUNS = new WeakMap<readonly CellModel[], Runs>();
+function runsOf(row: readonly CellModel[]): Runs {
+  const had = RUNS.get(row);
+  if (had !== undefined) return had;
+  const out: [XfIndex, number][] = [];
+  for (const c of row) {
+    const last = out.at(-1);
+    if (last !== undefined && last[0] === c.xf) last[1]++;
+    else out.push([c.xf, 1]);
+  }
+  RUNS.set(row, out);
+  return out;
+}
+
+/** How many cells each cell format has, in the order the sheets' tabs come to them. */
+function xfsInTabOrder(sheets: readonly SheetModel[]): ReadonlyMap<XfIndex, number> {
+  const counts = new Map<XfIndex, number>();
+  for (const s of sheets) for (const r of s.cells.rowNumbers()) for (const [xf, n] of runsOf(s.cells.row(r))) counts.set(xf, (counts.get(xf) ?? 0) + n);
+  return counts;
+}
+
+const READ = new WeakMap<OpenDocument, WorkbookRead>();
+
+/** `keys`: numbers for its sheets by their names, in place of the file's own. A document never changes, so it is read once. */
+export function readWorkbook(doc: OpenDocument, meter?: WorkMeter, keys: SheetKeys | null = null): WorkbookRead {
+  const had = meter === undefined && keys === null ? READ.get(doc) : undefined;
+  if (had !== undefined) return had;
+  const read = readNow(doc, meter ?? workMeter(), keys);
+  if (meter === undefined && keys === null) READ.set(doc, read);
+  return read;
+}
+
+function readNow(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): WorkbookRead {
   if (packageKind(doc) !== "spreadsheet")
     return refuse("unsupported_main_part", "the package is not a workbook");
   const main = mainDocumentPart(doc);
@@ -242,7 +272,7 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter(), 
       .filter((k) => k.kind === "pivot_table")
       .flatMap((k) => k.occupies.filter((o) => o.sheet === s.entry.key).map((o) => o.range));
     const built = once(s.draft, "cells", [parts.value.dynamic, named, JSON.stringify(pivots)], () =>
-      buildCells(s.entry.key, s.draft.data, names, { named, dynamic: parts.value.dynamic }, pivots),
+      buildCells(s.entry.key, s.draft.raw, names, parts.value.dynamic, pivots, named),
     );
     const d = s.draft;
     return {

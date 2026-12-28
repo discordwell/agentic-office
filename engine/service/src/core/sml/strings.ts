@@ -72,14 +72,6 @@ class Strings implements SharedStrings {
   }
 }
 
-/** Whether each string of `was` is in `now` at its place: a write puts new ones after them all. */
-export function goesOn(was: SharedStrings, now: SharedStrings): boolean {
-  if (was === now) return true;
-  if (was.unique > now.unique) return false;
-  for (let i = 0; i < was.unique; i++) if (was.text(i) !== now.text(i) || was.isRich(i) !== now.isRich(i)) return false;
-  return true;
-}
-
 export const NO_STRINGS: SharedStrings = new Strings(null, null, [], new Set());
 
 export function readSharedStrings(t: XmlTokens, part: PartName): SharedStrings | string {

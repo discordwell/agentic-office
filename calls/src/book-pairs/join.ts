@@ -3,6 +3,7 @@ import { savePackage, unreadPart } from "@agentic-office/service/core";
 import { joinBooks as joined, type JoinClash, type LeftOut, type Spot, type ThingClash } from "@agentic-office/service/core/book-join";
 import { diffBooks, thingsOf } from "@agentic-office/service/core/book-pairs";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
+import { macroNotes, signatureNotes } from "../kept.ts";
 import type { JoinOptions, Note, Refused, Versions } from "../types.ts";
 import { changesOf, movedOf, toldOf } from "./changes.ts";
 import { notesOf, unsaidNotes } from "./compare.ts";
@@ -92,12 +93,13 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
   const { model } = made.book;
   const d = diffBooks(n.model, model);
   const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile).map((x) => [x.item, x.change]) : []);
+  const [changes, moved] = [changesOf(d), movedOf(d)];
   return {
     ok: true,
     format: "workbook",
     file,
-    changes: changesOf(d),
-    moved: movedOf(d),
+    changes,
+    moved,
     clashes: made.clashes.flatMap((c): BookClash[] => {
       if (c.of === "thing") {
         const [its, own] = [byItem.get(c.item), c.its === null ? null : byNow.get(c.its)];
@@ -110,6 +112,11 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
       return [{ id: change.id, part: change.part, ...at, base: textAt(b.model, c.base, c.of), theirs: textAt(t.model, c.theirs, c.of), now: textAt(n.model, c.now, c.of), stands: c.stands }];
     }),
     differs: changesOf(diffBooks(t.model, model)),
-    notes: [...notesOf(made.did, thingsOf(made.did)), ...unsaidNotes(b, t, made.did, ", and it did not come over"), ...made.left.map((l) => leftOut(t.model, l, byItem.get(l.item)))],
+    notes: [
+      ...notesOf(made.did, thingsOf(made.did)),
+      ...unsaidNotes(b, t, made.did, ", and it did not come over"),
+      ...made.left.map((l) => leftOut(t.model, l, byItem.get(l.item))),
+      ...(file === now ? [] : [...macroNotes(n.doc, changes, moved), ...signatureNotes(n.doc, "`now`")]),
+    ],
   };
 }

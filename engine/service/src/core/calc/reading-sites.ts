@@ -12,6 +12,9 @@ import {
 } from "../formula/index.ts";
 import { takes, type Takes } from "./lift-engine.ts";
 import { KEPT, NUMBER_ARGS, NUMERIC, PICKS, READABLE, TOTALS } from "./reading-functions.ts";
+import { comparedWith } from "./criteria.ts";
+import { writesApart, type Region } from "./region.ts";
+import { criteriaOf, saidSites, type SaidSite } from "./said-sites.ts";
 import type { ReadAs } from "./text-reading.ts";
 
 /**
@@ -42,9 +45,16 @@ export interface Site {
   /** Each IF around the site, outermost first: the formula converts the text only where every one holds. */
   readonly guards: readonly Guard[];
 }
+/** What hangs on the country the formula is worked out for, under the same IFs. */
+export interface SaidPlace extends SaidSite {
+  readonly span: readonly [number, number];
+  readonly takes: Takes;
+  readonly guards: readonly Guard[];
+}
 export interface Plan {
   readonly tokens: Tokens;
   readonly sites: readonly Site[];
+  readonly said: readonly SaidPlace[];
 }
 
 const EXPLICIT: Readonly<Record<string, ReadAs>> = {
@@ -125,8 +135,9 @@ function made(n: FormulaNode, t: Tokens): boolean {
   return o?.kind === "text" || (o?.kind === "expression" && o.builds);
 }
 
-function sitesIn(root: FormulaNode, t: Tokens): Site[] {
+function sitesIn(root: FormulaNode, t: Tokens, region: Region | null): Omit<Plan, "tokens"> {
   const out: Site[] = [];
+  const told: SaidPlace[] = [];
   const span = (n: FormulaNode): readonly [number, number] => [
     t.list[n.from]?.start ?? 0,
     t.list[n.to - 1]?.end ?? 0,
@@ -142,8 +153,16 @@ function sitesIn(root: FormulaNode, t: Tokens): Site[] {
     const operand = operandOf(n, t);
     if (operand !== null) out.push({ as, fn, span: at, operand, takes: here, guards });
   };
+  const say = (n: FormulaNode, guards: readonly Guard[], here: Takes): void => {
+    if (region === null) return;
+    for (const s of saidSites(n, t, region)) {
+      const taken = n.kind === "call" ? takes(n, n.args.find((a) => a === s.at || a === s.value) ?? s.value, here) : here;
+      told.push({ ...s, span: span(s.at), takes: taken, guards });
+    }
+  };
   const walk = (n: FormulaNode | null, guards: readonly Guard[], here: Takes): void => {
     if (n === null) return;
+    say(n, guards, here);
     if (n.kind === "group") walk(n.inner, guards, here);
     else if (n.kind === "prefix" || n.kind === "postfix") {
       if (n.op === "-" || n.op === "%") site("number", n.arg, null, guards, here);
@@ -170,21 +189,22 @@ function sitesIn(root: FormulaNode, t: Tokens): Site[] {
         const taken = takes(n, arg, here);
         if (explicit !== undefined && n.args.length === 1)
           site(explicit, arg, null, under, taken, span(n));
-        else if (as !== null && (!straight || made(arg, t))) site(as, arg, name, under, taken);
-        walk(arg, under, taken);
+        else if (as !== null && (!straight || made(arg, t)) && !(name === "TEXT" && writesApart(region))) site(as, arg, name, under, taken);
+        const sign = region !== null && criteriaOf(n, i) ? comparedWith(arg, t) : null;
+        walk(sign === null ? arg : sign.value, under, taken);
       });
     }
   };
   walk(root, [], "one");
-  return out;
+  return { sites: out, said: told };
 }
 
-/** Each place the stored formula converts a text, or null where its text gives no tree. */
-export function planOf(stored: string): Plan | null {
+/** Each place the stored formula converts a text, and those that `region` decides, or null where its text gives no tree. */
+export function planOf(stored: string, region: Region | null = null): Plan | null {
   const tokenized = tokenizeFormula(stored);
   if (!tokenized.ok) return null;
   const root = expressionOf(tokenized.tokens);
   return root === null
     ? null
-    : { tokens: tokenized.tokens, sites: sitesIn(root, tokenized.tokens) };
+    : { tokens: tokenized.tokens, ...sitesIn(root, tokenized.tokens, region) };
 }

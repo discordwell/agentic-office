@@ -119,7 +119,8 @@ function causeOf(i: FactsInput, c: CellModel, error: ErrorValue): string | null 
   for (const ref of f.refs) {
     if (ref.kind !== "cell") continue;
     const at: CellAt = { sheet: ref.sheet ?? c.at.sheet, row: ref.range.top, col: ref.range.left };
-    const v = i.values.get(keyOf(at));
+    const stored = i.model.sheets.find((x) => x.key === at.sheet)?.cells.get(at.row, at.col)?.cached;
+    const v = i.values.get(keyOf(at)) ?? stored ?? undefined;
     const divisor = error === "#DIV/0!" && f.stored.slice(0, ref.span[0]).trimEnd().endsWith("/");
     const zero = v === undefined || v.kind === "blank" || (v.kind === "number" && v.n === 0);
     if ((divisor && zero) || (v?.kind === "error" && v.e === error)) return addressOf(i.model, at);

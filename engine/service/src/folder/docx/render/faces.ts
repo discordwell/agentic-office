@@ -155,13 +155,16 @@ interface Setting {
   readonly size: number | undefined;
 }
 /** The settings a text's words show, with their style's font and size where they set none of their own. */
-const setOf = (tokens: readonly InlineToken[], style: RunLook): Setting[] =>
-  wordsIn([tokens])
-    .filter((w) => w.n > 0)
-    .map(({ text, look }) => ({
-      fonts: scriptsShown(text).map((s) => [s, faceIn(look, s) ?? faceIn(style, s)] as const),
-      size: look.size ?? style.size,
-    }));
+const setOf = (tokens: readonly InlineToken[], style: RunLook): readonly Setting[] =>
+  settings(tokens, [style], () =>
+    wordsIn([tokens])
+      .filter((w) => w.n > 0)
+      .map(({ text, look }) => ({
+        fonts: scriptsShown(text).map((s) => [s, faceIn(look, s) ?? faceIn(style, s)] as const),
+        size: look.size ?? style.size,
+      })),
+  );
+const settings = keptWith<readonly Setting[]>();
 
 /** The typefaces words share, one for each script they are written in; null where a script has several. */
 function fontsShared(words: readonly Setting[]): Fonts | null {

@@ -3,7 +3,7 @@
 // the core will not decide is recorded on the element.
 import type { RevisionKind, RevisionShape } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
-import { attr, text, type Named } from "../../wml/names.ts";
+import { attr, placesAmong, placesOf, text, type Named } from "../../wml/names.ts";
 import { TOKEN } from "../../xml/index.ts";
 import { changeHead, repeats } from "../read/halves.ts";
 import {
@@ -147,22 +147,18 @@ function ownShape(
 
 /** A w:t inside a removal, or deleted text outside one, makes the innermost revision around it malformed. */
 function textShapes(n: Named, found: ReadonlyMap<number, Found>): void {
-  for (let i = 0; i < n.t.count; i++) {
-    const name = n.name[i] ?? "";
-    if (
-      name !== "w:t" &&
-      name !== "w:delText" &&
-      name !== "w:instrText" &&
-      name !== "w:delInstrText"
-    )
-      continue;
-    if (n.t.kind[i] === TOKEN.end) continue;
-    const around = enclosing(n, i);
-    // Moved-from text stays w:t (ECMA-376 17.13.5.22); only a deletion holds w:delText.
-    const removed = around.some((a) => n.name[a] === "w:del");
-    const deletedText = name === "w:delText" || name === "w:delInstrText";
-    if (removed === deletedText) continue;
-    const inner = found.get(around[0] ?? -1);
+  // Moved-from text stays w:t (ECMA-376 17.13.5.22); only a deletion holds w:delText.
+  const removed = (i: number): boolean => enclosing(n, i).some((a) => n.name[a] === "w:del");
+  const wrong = [
+    ...placesAmong(n, ["w:delText", "w:delInstrText"]).filter((i) => !removed(i)),
+    ...placesOf(n, "w:del").flatMap((el) => {
+      const within: number[] = [];
+      for (let i = el + 1; i < (n.t.pair[el] ?? el); i++) if ((n.name[i] === "w:t" || n.name[i] === "w:instrText") && removed(i)) within.push(i);
+      return within;
+    }),
+  ];
+  for (const i of wrong) {
+    const inner = found.get(enclosing(n, i)[0] ?? -1);
     if (inner !== undefined && inner.shape === null) inner.shape = "malformed_markup";
   }
 }
@@ -204,6 +200,8 @@ function trackRange(
   return true;
 }
 
+const READ = [...new Set([...MOVE_RANGES.keys(), ...CUSTOM_XML_MOVE_RANGES, ...REVISION_ELEMENTS])];
+
 /** Every revision element of a part, in document order, and the problems found between them. */
 export function walkPart(n: Named, part: PartName): { found: Found[]; problems: PartProblem[] } {
   const found = new Map<number, Found>();
@@ -216,18 +214,23 @@ export function walkPart(n: Named, part: PartName): { found: Found[]; problems: 
   const last: LastRange = new Map();
   /** The end of a property change, which holds the properties as they were: a mark among those is none of the file's now. */
   let former = -1;
-  for (let el = 0; el < n.t.count; el++) {
-    for (const m of marks.get(el) ?? []) {
-      const f = found.get(m) as Found;
-      const side = f.name === "w:moveFrom" ? "from" : "to";
-      const ended = last.get(side);
-      const name =
-        open.findLast((r) => r.side === side)?.name ??
-        (ended !== undefined && ended.at > f.para ? ended.name : null);
-      found.set(m, { ...f, moveName: name });
+  /** Names the marks whose paragraph ends before token `at`. */
+  const settle = (at: number): void => {
+    for (const end of [...marks.keys()].filter((e) => e < at).sort((a, b) => a - b)) {
+      for (const m of marks.get(end) ?? []) {
+        const f = found.get(m) as Found;
+        const side = f.name === "w:moveFrom" ? "from" : "to";
+        const ended = last.get(side);
+        const name =
+          open.findLast((r) => r.side === side)?.name ??
+          (ended !== undefined && ended.at > f.para ? ended.name : null);
+        found.set(m, { ...f, moveName: name });
+      }
+      marks.delete(end);
     }
-    const kind = n.t.kind[el];
-    if (kind !== TOKEN.start && kind !== TOKEN.empty) continue;
+  };
+  for (const el of placesAmong(n, READ)) {
+    if (marks.size > 0) settle(el);
     const name = n.name[el] ?? "";
     if (trackRange(n, el, name, open, last)) continue;
     if (CUSTOM_XML_MOVE_RANGES.has(name)) {
@@ -263,6 +266,7 @@ export function walkPart(n: Named, part: PartName): { found: Found[]; problems: 
       shape: ownShape(n, el, name, placement, outer),
     });
   }
+  settle(n.t.count);
   textShapes(n, found);
   return { found: [...found.values()], problems };
 }

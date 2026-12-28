@@ -3,10 +3,9 @@
 import type { Calculator } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
 import { diffBooks, type BookDiff } from "../book-pairs/index.ts";
-import { affectedSet, allCells, calcFlagEdit, checkAtOpen, graphOf, hasGraph, keyOf, recalculate, valueEdits, type ValueWrite } from "../calc/index.ts";
+import { affectedSet, askedAt, calcFlagEdit, graphOf, hasGraph, keyOf, recalculate, trustWhenAsked, valueEdits, type ValueWrite } from "../calc/index.ts";
 import { written } from "../refs/step.ts";
 import type { HolderBook } from "../refs/index.ts";
-import { excerptOf } from "./excerpt.ts";
 import { chainDrop } from "../sheet-write/index.ts";
 import { replaceParts, withoutParts } from "../opc/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
@@ -96,7 +95,7 @@ export async function valued(made: HolderBook, now: HolderBook, theirs: HolderBo
     else if (c.formula !== null) rest.push(at);
   }
   let book = known.length === 0 ? made : read(written(made, valueEdits(made.doc, made.model, known), "values"));
-  if (rest.length > 0) book = await worked(book, now, fromNow, rest, reckoning, [now.model, base.model]);
+  if (rest.length > 0) book = await worked(book, now, fromNow, rest, reckoning);
   const drop = chainDrop(book.doc, now.model, book.model);
   if (drop === null) return book;
   const r = replaceParts(book.doc, drop.edits);
@@ -112,7 +111,7 @@ const read = (b: HolderBook | { readonly code: string }): HolderBook => {
 };
 
 /** The formulas that read changes of both sides worked out; with nothing to work them out by, left with no value for Excel. */
-async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest: readonly CellAt[], reckoning: Reckoning | null, others: readonly WorkbookModel[]): Promise<HolderBook> {
+async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest: readonly CellAt[], reckoning: Reckoning | null): Promise<HolderBook> {
   if (reckoning === null) {
     const writes = rest.flatMap((at) => { const cell = cellIn(book.model, at); return cell === undefined ? [] : [{ cell, value: null }]; });
     const flag = calcFlagEdit(book.doc, true);
@@ -120,23 +119,12 @@ async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest
   }
   const { calculator, deadlineMs, today } = reckoning;
   const anew = new Set(rest.map(keyOf));
-  const few = excerptOf(book.model, rest, graphOf(alikeByFormula(book.model, others)));
-  if (few !== null) {
-    // What reads them is among them; whether another formula waits for a value is asked of the whole.
-    const waits = (): boolean => { for (const c of allCells(book.model)) if (c.formula !== null && c.cached === null && !anew.has(keyOf(c.at))) return true; return false; };
-    const recalc = await recalculate({ doc: book.doc, model: few, set: rest, rewritten: [], trustAt: () => undefined, baseFlag: now.model.calc.fullCalcOnLoad || waits(), calculator, deadlineMs, today });
-    return read(written(book, recalc.edits, "values"));
-  }
-  const open = await checkAtOpen(now.doc, now.model, calculator, deadlineMs);
   const recalc = await recalculate({
     doc: book.doc,
     model: book.model,
     set: rest,
     rewritten: [],
-    trustAt: (at) => {
-      const was = anew.has(keyOf(at)) ? undefined : before(fromNow, at);
-      return was === undefined ? undefined : open.trust.get(keyOf(was.at));
-    },
+    trusted: askedAt(trustWhenAsked(now.doc, now.model, calculator, () => deadlineMs), (at) => (anew.has(keyOf(at)) ? null : (before(fromNow, at)?.at ?? null))),
     baseFlag: now.model.calc.fullCalcOnLoad,
     calculator,
     deadlineMs,

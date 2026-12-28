@@ -272,20 +272,21 @@ class SheetReader {
   }
 }
 
-/** `known`: where the lines of a sheet went, by whoever moved them; null for one to be told by what stands in it. */
+/** `known`: where the lines of a sheet went, by whoever moved them and worked its formulas out; null for one to be told by what stands in it. */
 export function diffBooks(old: WorkbookModel, now: WorkbookModel, known?: (old: SheetModel, now: SheetModel) => KnownMoves | null): BookDiff {
-  if (known !== undefined) return diffOf(old, now, known);
+  if (known !== undefined) return diffOf(old, now, known, null);
   // A join asks for what each side did, and its caller for the words of it.
   const had = DIFFS.get(old)?.get(now);
   if (had !== undefined) return had;
-  const made = diffOf(old, now, () => null);
+  const [was, is] = [hasResults(old), hasResults(now)];
+  const made = diffOf(old, now, () => null, was === true && is === false ? "now" : was === false && is === true ? "old" : null);
   const by = DIFFS.get(old) ?? new WeakMap<WorkbookModel, BookDiff>();
   DIFFS.set(old, by.set(now, made));
   return made;
 }
 const DIFFS = new WeakMap<WorkbookModel, WeakMap<WorkbookModel, BookDiff>>();
 
-function diffOf(old: WorkbookModel, now: WorkbookModel, known: (old: SheetModel, now: SheetModel) => KnownMoves | null): BookDiff {
+function diffOf(old: WorkbookModel, now: WorkbookModel, known: (old: SheetModel, now: SheetModel) => KnownMoves | null, without: BookDiff["without"]): BookDiff {
   const paired = pairSheets(old, now);
   const kept = new Map([...paired].map(([a, b]): [SheetModel, { a: SheetModel; map: SheetMap }] => { const by = known(a, b); return [b, { a, map: by === null ? mapSheets(a, b) : mapKnown(a, b, by) }]; }));
   const sheets = new Map<SheetKey, { now: SheetModel; map: SheetMap }>([...kept].map(([b, { a, map }]) => [a.key, { now: b, map }]));
@@ -293,8 +294,6 @@ function diffOf(old: WorkbookModel, now: WorkbookModel, known: (old: SheetModel,
   const reader = new FormulaReader(maps);
   const isStill = (m: AxisMap): boolean => m.same;
   const still = [...kept].every(([b, { a, map }]) => a.name === b.name && isStill(map.rows) && isStill(map.cols));
-  const [had, has] = [hasResults(old), hasResults(now)];
-  const without = had === true && has === false ? "now" : had === false && has === true ? "old" : null;
   const isDay = (c: CellModel): boolean => /^(?:date|time)$/u.test(formatKind(old.styles.xf(c.xf)?.code ?? "General"));
   // A sheet that is no worksheet, as one of an old macro, no person puts in or takes out by itself: a program lost it.
   const sheetsAdded = now.sheets.filter((s) => !kept.has(s) && s.part !== null);

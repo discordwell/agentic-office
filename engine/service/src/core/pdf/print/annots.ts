@@ -180,6 +180,11 @@ export class Going {
   }
 
   /** The objects of the file these changes write again; `keyOf`: a link's number in the tags' parent tree, if any. */
+  /** A line of a page is worded otherwise, or gone: the bookmarks that are named after it follow. */
+  retitle(was: string, now: string, page: ObjRef): void {
+    this.marks.retitle(was, now, page);
+  }
+
   finish(keyOf: (link: ObjRef) => number | null): ObjectChange[] {
     for (const { ref, value, fill } of this.held) {
       const key = keyOf(ref);

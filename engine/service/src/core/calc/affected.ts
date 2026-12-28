@@ -9,8 +9,8 @@ import {
   type SheetNames,
   type StructuredRef,
 } from "../formula/index.ts";
-import type { TableModel, WorkbookModel } from "../sml/index.ts";
-import { allCells } from "./cells.ts";
+import type { CellModel, FormulaInfo, TableModel, WorkbookModel } from "../sml/index.ts";
+import { formulaCells } from "./cells.ts";
 
 export function sheetNamesOf(model: WorkbookModel): SheetNames {
   const keys = new Map(model.sheets.map((s) => [s.name.toLowerCase(), s.key] as const));
@@ -72,17 +72,48 @@ const graphs = new WeakMap<WorkbookModel, DependencyGraph>();
 /** Whether graphOf has a workbook's graph at hand. */
 export const hasGraph = (model: WorkbookModel): boolean => graphs.has(model);
 
-/** What reads what in a workbook. A model never changes, so its graph is kept: a check asks for it once a formula. */
+/** A graph with the formulas it was made of, and all else that says what they read. */
+interface Made {
+  readonly formulas: readonly CellModel[];
+  readonly beside: string;
+  readonly graph: DependencyGraph;
+}
+/** The graph made last of a workbook's drafts, by a few of its formulas, most of which a draft shares with the one before. */
+const LAST = new WeakMap<FormulaInfo, Made>();
+const markers = (formulas: readonly CellModel[]): FormulaInfo[] =>
+  [0, formulas.length >> 1, formulas.length - 1].flatMap((k) => formulas[k]?.formula ?? []);
+
+const besideOf = (model: WorkbookModel): string =>
+  JSON.stringify([
+    model.sheets.map((s) => [s.key, s.name, s.tables.map((t) => [t.name, t.range, t.header, t.totals, t.columns.map((c) => c.name)])]),
+    model.names.map((n) => [n.name, n.scope, n.formula]),
+  ]);
+const sameFormula = (a: CellModel, b: CellModel | undefined): boolean =>
+  b !== undefined &&
+  (a.formula === b.formula || a.formula?.stored === b.formula?.stored) &&
+  a.at.row === b.at.row && a.at.col === b.at.col && a.at.sheet === b.at.sheet;
+
+/**
+ * What reads what in a workbook. A model never changes, so its graph is kept: a check asks for it once a formula. A
+ * draft that holds the formulas of the one before, where other values stand, has its graph.
+ */
 export function graphOf(model: WorkbookModel): DependencyGraph {
-  const made = graphs.get(model) ?? graphFor(model);
-  graphs.set(model, made);
-  return made;
+  const had = graphs.get(model);
+  if (had !== undefined) return had;
+  const formulas = formulaCells(model);
+  const beside = besideOf(model);
+  const last = markers(formulas).map((f) => LAST.get(f)).find((m) => m !== undefined);
+  const same = last?.beside === beside && last.formulas.length === formulas.length && formulas.every((c, k) => sameFormula(c, last.formulas[k]));
+  const graph = last !== undefined && same ? last.graph : graphFor(model);
+  for (const f of markers(formulas)) LAST.set(f, { formulas, beside, graph });
+  graphs.set(model, graph);
+  return graph;
 }
 
 function graphFor(model: WorkbookModel): DependencyGraph {
   const names = sheetNamesOf(model);
   const formulas = function* () {
-    for (const c of allCells(model)) if (c.formula !== null) yield { at: c.at, reading: c.formula };
+    for (const c of formulaCells(model)) if (c.formula !== null) yield { at: c.at, reading: c.formula };
   };
   return dependencyGraph({
     sheets: model.sheets.map((s) => s.key),
@@ -112,7 +143,7 @@ const tables = new WeakMap<WorkbookModel, readonly DataTable[]>();
 
 function dataTablesIn(model: WorkbookModel): DataTable[] {
   const out: DataTable[] = [];
-  for (const c of allCells(model)) {
+  for (const c of formulaCells(model)) {
     const d = c.formula?.dataTable;
     if (d == null) continue;
     const r = d.ref;
