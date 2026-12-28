@@ -53,6 +53,8 @@ const textOf = (n: Named, el: number): string => {
   return n.t.source.slice(from, to);
 };
 
+/** What is the line's own though its style has it too: which style and list it is in, the look of its end, and a frame. */
+const OWN: ReadonlySet<string> = new Set(["w:pStyle", "w:numPr", "w:rPr", "w:framePr"]);
 /** The names of the properties of a line that its style gives it all the same. The indent of an item is its list's before its style's. */
 export function saidTwice(pPr: string, given: (style: string | null) => ReadonlyMap<string, Values>, isItem: boolean): Set<string> {
   const own = propsIn(pPr);
@@ -60,7 +62,7 @@ export function saidTwice(pPr: string, given: (style: string | null) => Readonly
   const style = given(id === undefined ? null : (/\sw:val="([^"]*)"/u.exec(id)?.[1] ?? null));
   const out = new Set<string>();
   for (const { name, xml } of own) {
-    if (name === "w:pStyle" || name === "w:numPr" || name === "w:rPr" || (isItem && name === "w:ind")) continue;
+    if (OWN.has(name) || (isItem && name === "w:ind")) continue;
     const [mine, there] = [valuesOf(xml), style.get(name)];
     if (mine !== null && there !== undefined && [...mine].every(([k, v]) => there.get(k) === v)) out.add(name);
   }
