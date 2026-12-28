@@ -1,17 +1,16 @@
 // The hint a control shows while it is empty (w:placeholder, ECMA-376 17.5.2.25): the words of the building block it
 // names, which the file keeps in its glossary part.
 import type { OpenDocument } from "@agentic-office/contracts";
+import { isHintStyle } from "../constructs/write-fill.ts";
 import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
 import { child, namedPart, related, wVal, type ControlProps, type Named, type WDoc } from "../wml/index.ts";
 import { textContent } from "../xml/index.ts";
 
 export interface Hint {
   readonly words: string;
-  /** The look of a hint, w:rPr as written; "" where the file has no style for one. */
-  readonly rPr: string;
+  /** The id of the file's style for a hint; absent where it has none. */
+  readonly style?: string;
 }
-
-const STYLE = "PlaceholderText";
 
 export function hintOf(doc: OpenDocument, wdoc: WDoc, n: Named, props: ControlProps): Hint | null {
   const holder = child(n, props.pr, "w:placeholder");
@@ -26,8 +25,8 @@ export function hintOf(doc: OpenDocument, wdoc: WDoc, n: Named, props: ControlPr
     if (own < 0 || wVal(g, own) !== name) continue;
     let words = "";
     for (let k = i; k < (g.t.pair[i] ?? i); k++) if (g.name[k] === "w:t") words += textContent(g.t, k);
-    const rPr = wdoc.sheet.byId.has(STYLE) ? `<w:rPr><w:rStyle w:val="${STYLE}"/></w:rPr>` : "";
-    return words.trim() === "" ? null : { words, rPr };
+    const style = [...wdoc.sheet.byId.keys()].find((id) => isHintStyle(wdoc.sheet, id));
+    return words.trim() === "" ? null : { words, ...(style === undefined ? {} : { style }) };
   }
   return null;
 }

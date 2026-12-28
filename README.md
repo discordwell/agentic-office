@@ -278,7 +278,7 @@ await change(
 ```
 
 A value that the field does not take is refused with what it takes. Its line's text is changed with it, and that is the
-change the answer tells.
+change the answer tells. Word tracks no tick and no choice of an older list: a note, `not_tracked`, says so.
 
 The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
 which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a

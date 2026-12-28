@@ -1,6 +1,6 @@
 // The fields of a form in a Word file: what each is and holds, on the line that shows it, and an edit that gives one a
 // value, read for the field's kind before anything is written.
-import { dateOf, formFields, numberOf, numberShown, type DocView, type FormField, type Shut } from "@agentic-office/service/core";
+import { dateOf, formFields, nthOf, numberOf, numberShown, type DocView, type FormField, type Shut } from "@agentic-office/service/core";
 import type { AnchorId } from "@agentic-office/types";
 import { atPlace, type Laid, type Layout } from "./layout.ts";
 import type { Asks, Fault } from "./things.ts";
@@ -48,18 +48,25 @@ const SHUT: { readonly [K in Shut]: string } = {
   holds_more: "it holds more than words, as a picture, a table or another field",
   picture: "it holds a picture",
   two_forms: "the file holds its text box in two forms that differ",
+  cell: "it stands round several paragraphs of a table's cell, which the text of the row's line changes",
 };
+
+/** What Word keeps no tracked change of when a field takes a value, as a note says it; null for what it does. */
+const untracked = (f: FormField): string | null =>
+  f.kind === "tick" ? "a tick" : f.kind === "choice" && f.sites[0]?.is.k === "field" ? "the choice of an older list" : null;
 
 /** What an edit gives a field; null for an edit that is none of a field. */
 export function fieldAsked(e: Readonly<Record<string, unknown>>, before: Layout): Asks | Fault | null {
   if (typeof e["field"] !== "string" || !("value" in e) || Object.keys(e).length !== 2) return null;
   const [id, given] = [e["field"], e["value"]];
-  const f = id.startsWith(FIELD) ? formFields(before.view).find((x) => x.key === id.slice(FIELD.length)) : undefined;
+  const all = formFields(before.view);
+  const f = id.startsWith(FIELD) ? all.find((x) => x.key === id.slice(FIELD.length)) : undefined;
   if (f === undefined) return { code: "field_unknown", said: `The file has no field ${id}.` };
   const called = f.title !== "" || f.tag !== "" ? `The field "${f.title === "" ? f.tag : f.title}" (${id})` : `The field ${id}`;
   if (f.shut !== null) return { code: "field_shut", said: `${called} takes no value here: ${SHUT[f.shut]}.` };
   const read = valueFor(f, given);
-  if (typeof read === "object") return { ...read, said: `${called} ${read.said}` };
+  if ("code" in read) return { ...read, said: `${called} ${read.said}` };
+  const [value, nth, kept] = [read.value, nthOf(all, f), untracked(f)];
   const b = blockAt(before.view, f);
   const line = b === undefined ? undefined : before.lineAt(b.scope, b.path);
   const anchor = b === undefined ? undefined : before.anchorAt(b.scope, b.path);
@@ -68,40 +75,69 @@ export function fieldAsked(e: Readonly<Record<string, unknown>>, before: Layout)
     line,
     of: { thing: id, within: id },
     does: "fills",
+    ...(kept === null ? {} : { untracked: `Word tracks no change of ${kept}, so \`reject\` leaves ${called.replace(/^T/u, "t")} as it is now: ${typeof value === "boolean" ? (value ? "ticked" : "not ticked") : `"${value}"`}.` }),
     ops: (now) => {
       if (now.blockOf(line.line) === undefined || now.takenOut(line)) return { code: "line_removed", said: `Another edit takes the field ${id} out with its line.` };
-      return read === f.value ? [] : [{ op: "set_field", anchor, field: f.key, value: read }];
+      if (value === f.value) return [];
+      return [{ op: "set_field", anchor, field: f.raw, ...(nth === 1 ? {} : { nth }), value, ...(read.day === undefined ? {} : { day: read.day }) }];
     },
   };
 }
 
-/** The value as the field shows it, or why it takes none such. */
-function valueFor(f: FormField, given: unknown): string | boolean | Fault {
-  const no = (code: string, said: string): Fault => ({ code, said });
-  if (f.kind === "tick") return typeof given === "boolean" ? given : no("value_unread", "is a tick: its value is true or false.");
+/** A value as the field shows it, and the day a date is. */
+interface Read {
+  readonly value: string | boolean;
+  readonly day?: string;
+}
+const no = (code: string, said: string): Fault => ({ code, said });
+const choicesOf = (f: FormField): string => f.choices.map((c) => `"${c}"`).join(", ");
+
+/** The value read for the field's kind, or why it takes none such. */
+function valueFor(f: FormField, given: unknown): Read | Fault {
+  if (f.kind === "tick") return typeof given === "boolean" ? { value: given } : no("value_unread", "is a tick: its value is true or false.");
   if (typeof given !== "string" && !(typeof given === "number" && Number.isFinite(given)))
     return no("value_unread", `takes ${f.kind === "number" ? "a number" : f.kind === "date" ? 'a date, as "2027-03-02"' : "words"}.`);
-  const words = String(given).replace(/\r\n?/gu, "\n");
-  if (words === "") return f.kind === "choice" && f.sites[0]?.is.k === "field" ? no("choice_unknown", `always holds one of its choices: ${choicesOf(f)}.`) : "";
-  const long = f.max !== null && [...words].length > f.max;
-  if (f.kind === "choice" && !f.free && !f.choices.includes(words))
-    return no("choice_unknown", `has no choice "${words}": it takes ${choicesOf(f)}.`);
-  if (f.kind === "date") return dateFor(f, words) ?? no("date_unread", `reads no date in "${words}": give it as "2027-03-02"${f.pattern === null ? "" : `, or as the field writes one, ${f.pattern}`}.`);
-  if (f.kind === "number") {
-    const value = typeof given === "number" ? given : numberOf(words, f.pattern);
-    if (value === null) return no("number_unread", `reads no number in "${words}": give it as 1234.5${f.pattern === null ? "" : `, or as the field writes one, ${f.pattern}`}.`);
-    const shown = f.pattern === null ? words : numberShown(value, f.pattern);
-    return f.max !== null && [...shown].length > f.max ? no("too_long", `takes at most ${f.max} characters.`) : shown;
-  }
-  return long ? no("too_long", `takes at most ${f.max} characters, and the words have ${[...words].length}.`) : words;
+  const words = String(given).replace(/\r\n?|[\u2028\u2029]/gu, "\n");
+  const older = f.sites[0]?.is.k === "field";
+  if (words === "") return f.kind === "choice" && older ? no("choice_unknown", `always holds one of its choices: ${choicesOf(f)}.`) : { value: "" };
+  const read = f.kind === "choice" ? choiceFor(f, words) : f.kind === "date" ? dateFor(f, words) : f.kind === "number" ? numberFor(f, words, given) : { value: older ? cased(words, f.pattern) : words };
+  if ("code" in read || typeof read.value !== "string") return read;
+  const long = [...read.value].length;
+  return f.max !== null && long > f.max ? no("too_long", `takes at most ${f.max} characters, and "${read.value.slice(0, 40)}${read.value.length > 40 ? "…" : ""}" has ${long}.`) : read;
 }
 
-const choicesOf = (f: FormField): string => f.choices.map((c) => `"${c}"`).join(", ");
-const ISO = /^(\d{4})-(\d\d)-(\d\d)(?:T.*)?$/u;
+const choiceFor = (f: FormField, words: string): Read | Fault =>
+  f.free || f.choices.includes(words) ? { value: words } : no("choice_unknown", `has no choice "${words}": it takes ${choicesOf(f)}.`);
+
+function numberFor({ pattern }: FormField, words: string, given: unknown): Read | Fault {
+  const value = typeof given === "number" ? given : numberOf(words, pattern);
+  if (value === null) return no("number_unread", `reads no number in "${words}": give it as 1234.5${pattern === null ? "" : `, or as the field writes one, ${pattern}`}.`);
+  const shown = pattern === null ? words : numberShown(value, pattern);
+  return shown === null ? no("number_unread", `writes no number as large as ${words}.`) : { value: shown };
+}
+
+const ISO = /^(\d{4}-\d\d-\d\d)(?:T.*)?$/u;
 /** A date in the field's own pattern. */
-function dateFor({ pattern, lid }: FormField, words: string): string | null {
-  const iso = ISO.exec(words.trim());
-  const read = dateOf(iso === null ? words : `${iso[1]}-${iso[2]}-${iso[3]}`, { format: pattern ?? "yyyy-MM-dd", lid });
-  if (read === null) return null;
-  return pattern === null && iso === null ? words : read.shown;
+function dateFor({ pattern, lid }: FormField, words: string): Read | Fault {
+  const iso = ISO.exec(words.trim())?.[1];
+  const read = dateOf(iso ?? words, { format: pattern ?? "yyyy-MM-dd", lid });
+  if (read === null) return no("date_unread", `reads no date in "${words}": give it as "2027-03-02"${pattern === null ? "" : `, or as the field writes one, ${pattern}`}.`);
+  return { value: pattern === null && iso === undefined ? words : read.shown, day: read.full.slice(0, 10) };
+}
+
+/** Words as an older field's format has them, which Word sets as a person leaves the field. */
+function cased(words: string, format: string | null): string {
+  const first = (w: string): string => w.replace(/^\P{L}*\p{L}/u, (x) => x.toUpperCase());
+  switch (format?.toUpperCase()) {
+    case "UPPERCASE":
+      return words.toUpperCase();
+    case "LOWERCASE":
+      return words.toLowerCase();
+    case "FIRST CAPITAL":
+      return first(words);
+    case "TITLE CASE":
+      return words.replaceAll(/\S+/gu, first);
+    default:
+      return words;
+  }
 }

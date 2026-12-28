@@ -19,8 +19,7 @@ import { bookmarkNames } from "../../core/constructs/bookmarks.ts";
 import { fillablesIn } from "../../core/constructs/fill-place.ts";
 import { listsIn } from "../../core/constructs/older.ts";
 import { refMark } from "../../core/constructs/reference.ts";
-import { formFields } from "../../core/fields/find.ts";
-import { anchorsOf } from "../../core/fields/resolve.ts";
+import { anchorsOf, fieldNamed } from "../../core/fields/resolve.ts";
 import { isMovedWhole } from "../../core/ops/table-blocks.ts";
 import { FILE_PROPERTIES, packagePart, packageParts, samePart } from "../../core/opc/index.ts";
 import { boxLinks } from "../../core/projection/box-words.ts";
@@ -126,11 +125,11 @@ function choosesEntry(state: DocState, op: FillPlace): boolean {
 /** A box ticked or an older list's entry chosen, at each paragraph that shows the field: no revision records either. */
 function fieldStates(state: DocState, op: SetField): DeclaredConstruct[] {
   const bound = bindAnchors(viewOf(state.doc), state.anchors);
-  const field = formFields(bound.view).find((f) => f.key === op.field);
+  const field = fieldNamed(bound, op);
   const [site] = field?.sites ?? [];
   const isState = typeof op.value === "boolean" || (site?.is.k === "field" && site.is.form?.k === "list");
   if (!isState) return [];
-  return anchorsOf(bound, op.field).flatMap((on): DeclaredConstruct[] => {
+  return anchorsOf(bound, field).flatMap((on): DeclaredConstruct[] => {
     const at = bound.at.get(on);
     const b = at === undefined ? undefined : bound.stories[at.story]?.story.blocks[at.block];
     return b?.source.k === "p" ? [{ kind: "control", on, key: "" }] : [];

@@ -99,9 +99,10 @@ function callUnread(edits: unknown, options: unknown): Refusal | null {
   const at = edits.findIndex((e: unknown) => UNHELD.test(textOf(e)));
   return at < 0 ? null : { edit: at, code: "text_unread", said: unheldSaid("The text", textOf(edits[at])) };
 }
+/** The words an edit would write. */
 const textOf = (edit: unknown): string => {
-  const text = typeof edit === "object" && edit !== null && "text" in edit ? edit.text : "";
-  return typeof text === "string" ? text : "";
+  const { text, value } = (typeof edit === "object" && edit !== null ? edit : {}) as Readonly<Record<string, unknown>>;
+  return [text, value].flatMap((x) => (typeof x === "string" ? [x] : [])).join("");
 };
 
 /**
@@ -177,7 +178,7 @@ async function linesSaved({ s, before }: Opened, asked: Written): Promise<LinesS
 async function saved(file: Uint8Array, { s, before }: Opened, asked: Written | null, things: readonly Thing[], writing: Writing): Promise<Outcome> {
   const lines = asked === null ? null : await linesSaved({ s, before }, asked);
   if (lines !== null && "ok" in lines) return lines;
-  const done = await thingsWritten(s, things, before, asked?.removed ?? new Set());
+  const done = await thingsWritten(s, things, before, asked?.removed ?? new Set(), writing.tracked);
   if (!done.ok) return done;
   if (!(await closed(s))) return { ok: false, refused: [] };
   const bytes = s.bytes();
@@ -215,7 +216,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written | n
   });
   const notes = [
     ...noted(lineNow),
-    ...done.notes.map(({ anchor, said }): Told => ({ code: "comment_reaches", line: lineNow(anchor)?.line ?? null, said })),
+    ...done.notes.map(({ code, anchor, said }): Told => ({ code, line: lineNow(anchor)?.line ?? null, said })),
     ...untrackedNotes(lines?.report.lines ?? [], before, after, lineNow),
   ];
   return { ok: true, made: { file: last, changes, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])], did: done.did } };

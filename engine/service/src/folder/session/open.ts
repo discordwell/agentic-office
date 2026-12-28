@@ -41,6 +41,8 @@ export interface OpenedFolderSession extends FolderSession {
   blockOf(anchor: AnchorId): FolderBaseBlock | undefined;
   /** The block that lists a comment, by its own key; undefined where the comment is no more. */
   listing(comment: CommentKey): AnchorId | undefined;
+  /** The documents read anew, after a write through the document's session and not the folder's. */
+  relaid(): Promise<void>;
 }
 
 const OTHER_FORMATS = /\.(xlsx|pptx|pdf)$/iu;
@@ -171,6 +173,10 @@ export async function openFolderSession(
         return block === undefined ? [] : listedUnder(base)(block);
       }),
     blockOf: (anchor) => st.docs.map(({ base }) => base.blocks.get(anchor)).find((b) => b !== undefined),
+    relaid: () =>
+      serial(async () => {
+        for (const d of st.docs) renderedAs(d, await renderDraft(doc, d.file, switches, () => st.call(), d.base));
+      }),
     listing: (comment) => {
       const lists = ({ block: b }: FolderBaseBlock): boolean => "comments" in b && b.comments?.some((c) => (c.own ?? c.key) === comment) === true;
       return st.docs.flatMap(({ base }) => [...base.blocks.values()]).find(lists)?.block.anchor;

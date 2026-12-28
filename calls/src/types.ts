@@ -125,7 +125,7 @@ export interface Comment extends Answer {
 
 /** A field of a form on a line: a content control, or an older form field. */
 export interface Field {
-  /** What an edit's `field` names: the same at every read of the same file, and in the file given back. */
+  /** What an edit's `field` names: the same at every read of the same file. */
   readonly id: string;
   /** What its maker called it: its title, else its tag or an older field's bookmark; "" for none. */
   readonly name: string;

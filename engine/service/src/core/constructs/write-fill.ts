@@ -12,6 +12,7 @@ import {
   child,
   children,
   holderOf,
+  wVal,
   type ControlProps,
   type Named,
   type WPara,
@@ -30,17 +31,23 @@ import {
   type XmlSplice,
 } from "../xml/index.ts";
 import type { FillItem, FillPlan } from "./fill.ts";
+import type { ParagraphLike } from "../revisions/write/blocks.ts";
+import type { StyleSheet } from "../styles/index.ts";
 import type { ConstructState } from "./host.ts";
 import { olderSplices } from "./write-older.ts";
 
+/** The style of a hint, whatever the file's language calls its id: Word's Placeholder Text. */
+export const isHintStyle = (sheet: StyleSheet, id: string | null | undefined): boolean =>
+  typeof id === "string" && (/PlaceholderText/u.test(id) || sheet.byId.get(id)?.name?.toLowerCase() === "placeholder text");
+
 /** A run's properties for the value: its own, without a pending format change or the placeholder style. */
-export function valueProps(n: Named, run: number | undefined): string {
+export function valueProps(sheet: StyleSheet, n: Named, run: number | undefined): string {
   const rPr = run === undefined ? -1 : child(n, run, "w:rPr");
   if (rPr < 0) return "";
   const kept = children(n, rPr).filter(
     (c) =>
       n.name[c] !== "w:rPrChange" &&
-      !(n.name[c] === "w:rStyle" && /PlaceholderText/u.test(tokenText(n.t, c))),
+      !(n.name[c] === "w:rStyle" && isHintStyle(sheet, wVal(n, c))),
   );
   if (kept.length === 0) return "";
   const range = elementRange(n.t, rPr);
@@ -82,11 +89,20 @@ function movedIn(n: Named, p: number, sdt: number, props: ControlProps): XmlSpli
   ];
 }
 
-/** A date picker stores the date it shows in w:fullDate, as Word writes one picked: its value replaced, or added. */
+/**
+ * A date picker stores the date it shows in w:fullDate, as Word writes one picked: its value replaced, or added; taken
+ * off where the control is emptied ("").
+ */
 function fullDate(n: Named, props: ControlProps, full: string | null): XmlSplice[] {
   const at = props.date?.at ?? -1;
   if (full === null || at < 0) return [];
   const old = attributesOf(n.t, at).find((a) => localName(a.name) === "fullDate");
+  if (full === "") {
+    const tag = tokenText(n.t, at);
+    const [m] = tag.matchAll(/\s+(?:[\w.-]+:)?fullDate\s*=\s*(?:"[^"]*"|'[^']*')/gu);
+    const from = (n.t.start[at] ?? 0) + (m?.index ?? 0);
+    return m === undefined ? [] : [{ from, to: from + m[0].length, text: "" }];
+  }
   if (old !== undefined) return [{ from: old.valueStart, to: old.valueEnd, text: full }];
   const end = n.t.nameEnd[at] ?? 0;
   return [{ from: end, to: end, text: ` ${wAt(n.t, at).el("fullDate")}="${full}"` }];
@@ -155,6 +171,14 @@ function intoEmpty(n: Named, el: number, w: W, name: "p" | "sdtContent", xml: st
   return { from: at, to: at, text: xml };
 }
 
+/** The look its maker gave a control for the words typed over its hint (w:sdtPr's w:rPr, 17.5.2.27); null for none. */
+export function ownLook(n: Named, props: ControlProps): string | null {
+  const rPr = props.placeholder ? child(n, props.pr, "w:rPr") : -1;
+  if (rPr < 0) return null;
+  const { from, to } = elementRange(n.t, rPr);
+  return n.t.source.slice(from, to);
+}
+
 type InlineItem = Extract<FillItem, { k: "inline" }>;
 
 /** An inline control's fill, without what its line then reads; `tail`: a run after the words where it held nothing. */
@@ -163,8 +187,10 @@ export function inlineSplices(s: ConstructState, item: InlineItem, tail = ""): X
   const { n, layout, slot } = item;
   const props = slot.control.props;
   const w = wAt(n.t, props.content < 0 ? slot.control.at : props.content);
-  const run = shownIn(layout)[0]?.leaf.run ?? (props.pr < 0 ? undefined : props.pr);
-  const xml = inserted(s, w, valueProps(n, run), item.text);
+  // An emptied control has a run without words, in the look of those it held (fields/write.ts).
+  const bare = props.content < 0 ? -1 : n.name.findIndex((x, i) => i > props.content && i < (n.t.pair[props.content] ?? 0) && x === "w:r");
+  const run = shownIn(layout)[0]?.leaf.run ?? (bare >= 0 ? bare : props.pr < 0 ? undefined : props.pr);
+  const xml = inserted(s, w, ownLook(n, props) ?? valueProps(s.host.wdoc.sheet, n, run), item.text);
   const held = holderOf(slot.para) === slot.control;
   const replaced = replaceShown(s, n, w, layout, xml);
   if (replaced.length > 0) out.push(...replaced);
@@ -232,6 +258,7 @@ function writeMerge(
   const runs = children(n, parent).filter((c) => c >= f.at && c <= f.end && n.name[c] === "w:r");
   const resultRun = f.result.find((p) => p.k === "text");
   const rPr = valueProps(
+    s.host.wdoc.sheet,
     n,
     resultRun !== undefined && resultRun.k === "text" ? resultRun.run : f.at,
   );
@@ -254,6 +281,7 @@ export function writeBlock(
   op: OpId,
   part: PartName,
   out: XmlSplice[],
+  looks?: (k: number) => ParagraphLike,
 ): void {
   const { n, slot } = item;
   const { ids, ctx } = s.host;
@@ -273,7 +301,7 @@ export function writeBlock(
       text: newParagraphs(
         n,
         last,
-        texts.map(() => last),
+        texts.map((_, k) => looks?.(k) ?? last),
         texts,
         ids,
         ctx.stamp,

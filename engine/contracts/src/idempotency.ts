@@ -154,7 +154,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     op.blocks?.map(block) ?? null,
   ],
   fill_place: (op) => [op.op, op.anchor, op.place, op.text],
-  set_field: (op) => [op.op, op.anchor, op.field, op.value],
+  set_field: (op) => [op.op, op.anchor, op.field, op.nth ?? 1, op.value, op.day ?? null],
   insert_note: (op) => [...span(op), op.kind, op.blocks.map(block)],
   set_link: (op) => [
     ...span(op),

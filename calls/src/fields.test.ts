@@ -47,7 +47,8 @@ test("every field takes a value of its kind in one call, and each change names i
   for (const tracked of [false, true]) {
     const r = await filled(lease, { ...VALUES, Start: "2027-05-03", Rent: 1234.5 }, tracked);
     expect(await valuesIn(r.file)).toEqual(VALUES);
-    expect(r.notes).toEqual([]);
+    // Word keeps no revision of a tick or of an older list's choice.
+    expect(r.notes.map((n) => n.code)).toEqual(tracked ? ["not_tracked", "not_tracked", "not_tracked"] : []);
     expect(r.changes.every((c) => c.edit !== undefined)).toBe(true);
     // The three older fields share a line, which is one change.
     expect(r.changes).toHaveLength(Object.keys(VALUES).length - 2);
@@ -87,4 +88,75 @@ test("two fields of one id, as a copied control leaves them, are two fields", as
   const file = word(para(control(5, run("a"), { title: "One" }) + run(" and ") + control(5, run("b"), { title: "Two" })));
   expect((await fieldsIn(file)).map((f) => f.id)).toEqual(["fld:5", "fld:5~2"]);
   expect(await texts((await changed(file, [{ field: "fld:5~2", value: "c" }])).file)).toEqual(['⟦control "a"⟧ and ⟦control "c"⟧']);
+});
+
+const typed = (kind: string, format: string): string => `<w:textInput><w:type w:val="${kind}"/><w:format w:val="${format}"/></w:textInput>`;
+const one = async (file: Uint8Array, value: string | number | boolean, tracked = false) => {
+  const [f] = await fieldsIn(file);
+  const r = await changed(file, [{ field: f?.id ?? "", value }], { tracked });
+  return { ...r, field: (await fieldsIn(r.file))[0] };
+};
+
+test("a value goes into the field it names though the same call takes out one of its name before it", async () => {
+  const file = word(["a", "b", "c"].map((x) => para(older("", "FORMTEXT", "<w:textInput/>", x))).join(""));
+  const [first, second] = await linesOf(file);
+  const r = await changed(file, [{ remove: first?.line ?? "" }, { field: second?.fields[0]?.id ?? "", value: "B" }]);
+  expect((await fieldsIn(r.file)).map((f) => f.value)).toEqual(["B", "c"]);
+  expect(r.changes.map((c) => [c.kind, c.edit])).toEqual([["removed", 0], ["text", 1]]);
+});
+
+test("a number is read in the field's own marks or as a program writes one, and nothing else is", async () => {
+  const of = (format: string): Uint8Array => word(para(older("N", "FORMTEXT", typed("number", format), "")));
+  for (const [format, value, shown] of [
+    ["#.##0,00 €", "1.234,5", "1.234,50 €"],
+    ["Fr. #'##0.00", "Fr. 5.50", "Fr. 5.50"],
+    ["Rs. #,##0.00", "1,234.50", "Rs. 1,234.50"],
+    ["#.##0,00", "0.125", "0,13"],
+    ["#,##0.00;(#,##0.00)", -12, "(12.00)"],
+    ["0.00", 1.005, "1.01"],
+  ] as const)
+    expect((await one(of(format), value)).field?.value).toBe(shown);
+  for (const [format, value] of [["#,##0.00", "12,50"], ["0", "555-1234"], ["0", "12 apples"], ["#,##0.00", 1e21]] as const)
+    expect((await refused(of(format), [{ field: "fld:N", value }])).refused.map((r) => r.code)).toEqual(["number_unread"]);
+});
+
+test("a date stores the day it was given, however little of it the pattern shows", async () => {
+  for (const [format, lid, day, shown] of [
+    ["d 'de' MMMM 'de' yyyy", "es-ES", "2027-05-03", "3 de mayo de 2027"],
+    ["yyyy年M月d日", "zh-CN", "2027-05-03", "2027年5月3日"],
+    ["dd/MM/yy", "en-GB", "1985-05-03", "03/05/85"],
+    ["MMMM yyyy", "en-GB", "2027-05-03", "May 2027"],
+    ["DD.MM.YYYY", "de-DE", "2027-05-03", "03.05.2027"],
+  ] as const) {
+    const r = await one(word(para(control(1, run("1 May 2020"), { kind: dated(format, lid, "2020-05-01T00:00:00Z") }))), day);
+    expect(r.field).toMatchObject({ value: shown, day });
+    expect(partOf(r.file)).toContain(`w:fullDate="${day}T00:00:00Z"`);
+  }
+  const german = para(older("X", "FORMTEXT", typed("date", "d. MMMM yyyy"), "1. Mai 2020")).replace("<w:t xml", '<w:rPr><w:lang w:val="de-DE"/></w:rPr><w:t xml');
+  expect((await one(word(german), "2027-03-03")).field?.value).toBe("3. März 2027");
+});
+
+test("a value keeps the look of the words before it, or the look its maker gave the field", async () => {
+  const bold = '<w:r><w:rPr><w:b/><w:color w:val="C00000"/></w:rPr><w:t>old</w:t></w:r>';
+  const LOOK = /<w:rPr><w:b\/><w:color w:val="C00000"\/><\/w:rPr><w:t xml:space="preserve">(?:new|two)<\/w:t>/gu;
+  const filledTwice = await one((await one(word(para(control(1, bold))), "")).file, "new");
+  expect(partOf(filledTwice.file).match(LOOK)).toHaveLength(1);
+  const lines = await one(word(control(1, para(bold) + para(bold), { kind: "<w:richText/>" })), "new\ntwo");
+  expect(partOf(lines.file).match(LOOK)).toHaveLength(2);
+  const own = para(control(1, run("Click"), { hint: true })).replace("<w:sdtPr>", '<w:sdtPr><w:rPr><w:b/><w:color w:val="C00000"/></w:rPr>');
+  expect(partOf((await one(word(own), "new")).file).match(LOOK)).toHaveLength(1);
+});
+
+test("a comment on what a field takes in the same call stands on the new words", async () => {
+  const file = word(para(run("Berth ") + control(1, run("4"))));
+  const [line] = await linesOf(file);
+  const r = await changed(file, [{ comment: line?.line ?? "", on: "NEW 7", text: "Sure?" }, { field: "fld:1", value: "NEW 7" }]);
+  expect(r.changes.map((c) => [c.kind, c.edit])).toEqual([["text", 1], ["commented", 0]]);
+  expect((await linesOf(r.file))[0]?.comments[0]?.on).toBe('⟦control "NEW 7"⟧');
+});
+
+test("words with a line's end of another sort keep their line in what is read", async () => {
+  const file = word(para(run("One\u2028two")) + para(control(1, run("a"))));
+  expect((await linesOf(file)).map((l) => l.text)).toEqual(["One\u2028two", '⟦control "a"⟧']);
+  expect((await one(file, "a\u2028b")).field?.value).toBe("a\nb");
 });

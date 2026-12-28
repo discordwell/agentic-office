@@ -41,7 +41,7 @@ export interface Layout {
 }
 
 /** An anchored line, or with "+" one that goes on with it. */
-const ANCHORED = /^\{([0-9a-z]{6})\}(\+?) ?(.*)$/u;
+const ANCHORED = /^\{([0-9a-z]{6})\}(\+?) ?(.*)$/su;
 /** A line under another: a tracked change or a comment. */
 export const UNDER: RegExp = /^\s*↳ /u;
 /** Ids below this are counted up from 1, as Google Docs writes them, and name no paragraph for good (word-names.ts). */

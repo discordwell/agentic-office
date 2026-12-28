@@ -568,15 +568,18 @@ export interface FillPlace {
 }
 /**
  * Gives a field of a form its value, wherever it stands: in a paragraph, a cell, a text box in each of its forms, or
- * round several paragraphs. `field`: its key (core/fields/find.ts), `anchor`: the block whose line shows it. Words are
- * as the field shows them, a line for each paragraph and line ("" empties it, and it shows its hint again); a box is
- * ticked or cleared, which is no revision, as Word tracks no tick, and neither is an older list's choice.
+ * round several paragraphs. `anchor`: the block whose line shows it, `field`: its own name in the file (FormField.raw),
+ * `nth`: which of the block's fields of that name, from 1. Words are as the field shows them, a line for each paragraph
+ * and line ("" empties it, and it shows its hint again), and `day` the day they name, "2027-03-02", in a date's field; a
+ * box is ticked or cleared, which is no revision, as Word tracks no tick, and neither is an older list's choice.
  */
 export interface SetField {
   readonly op: "set_field";
   readonly anchor: AnchorId;
   readonly field: string;
+  readonly nth?: number;
   readonly value: string | boolean;
+  readonly day?: string;
 }
 /** A note reference after the words, and a new note that holds the blocks. */
 export interface InsertNote extends SpanRef {

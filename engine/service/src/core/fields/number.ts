@@ -42,13 +42,22 @@ function shapeOf(form: string): Shape | null {
   };
 }
 
-/** `value` as the pattern shows it. */
-export function numberShown(value: number, pattern: string): string {
+/** `value` to `most` decimals, half away from nought, as its digits read: 1.005 is 1.01, though no binary number is. */
+function digitsOf(value: number, most: number): readonly [whole: string, part: string] {
+  const [mantissa = "0", power = "0"] = `${value}`.split("e");
+  const shifted = Number(`${mantissa}e${Number(power) + most}`);
+  const all = Math.floor(shifted + 0.5).toFixed(0).padStart(most + 1, "0");
+  return most === 0 ? [all, ""] : [all.slice(0, -most), all.slice(-most)];
+}
+
+/** `value` as the pattern shows it; null for one with more digits than a number holds. */
+export function numberShown(value: number, pattern: string): string | null {
+  if (!(Math.abs(value) < 1e15)) return null;
   const [above = "", below, nought] = pattern.split(";");
   const form = value < 0 && below !== undefined ? below : value === 0 && nought !== undefined ? nought : above;
   const s = shapeOf(form);
   if (s === null) return form;
-  const [whole = "0", part = ""] = Math.abs(value).toFixed(s.most).split(".");
+  const [whole, part] = digitsOf(Math.abs(value), s.most);
   const kept = part.replace(new RegExp(`0{0,${s.most - s.least}}$`, "u"), "");
   const digits = (whole === "0" && s.whole === 0 && kept !== "" ? "" : whole).padStart(s.whole, "0");
   const grouped = s.thousands === "" ? digits : digits.replaceAll(/\B(?=(?:\d{3})+$)/gu, s.thousands);
@@ -56,17 +65,27 @@ export function numberShown(value: number, pattern: string): string {
   return `${minus}${s.before}${grouped}${kept === "" ? "" : `${s.decimal}${kept}`}${s.after}`;
 }
 
-/** The number words name, in the pattern's own marks or as a program writes one, "1234.5"; null for none. */
+const escaped = (sign: string): string => sign.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+const BLANK = /[\s\u00a0\u202f]+/gu;
+
+/**
+ * The number words name: in the pattern's own marks, "1.234,50 €", else as a program writes one, "1234.5". Null for
+ * words that are neither, as "12,50" in a field that writes 12.50.
+ */
 export function numberOf(words: string, pattern: string | null): number | null {
   const s = pattern === null ? null : shapeOf(pattern.split(";")[0] ?? "");
-  const bare = words.trim().replaceAll(/[\s\u00a0\u202f]/gu, "");
-  const plain = /^[-+]?\d+(?:\.\d+)?$/u.test(bare) && !(s?.thousands === "." && /\.\d{3}$/u.test(bare)) ? Number(bare) : null;
-  if (plain !== null) return plain;
-  const own = new Set([...(s?.before ?? ""), ...(s?.after ?? "")]);
-  const body = [...bare].filter((c) => !own.has(c) && !/[\p{Sc}%]/u.test(c)).join("");
-  const { thousands, decimal } = s === null || (s.thousands === "" && s.decimal === "") ? { thousands: ",", decimal: "." } : s;
-  const taken = thousands === "" ? body : body.replaceAll(thousands, "");
-  const asked = (decimal === "" ? taken : taken.replace(decimal, ".")).replaceAll(/[()+-]/gu, "");
-  if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/u.test(asked)) return null;
-  return /^\(|-/u.test(body) ? -Number(asked) : Number(asked);
+  const bare = (t: string): string => t.replaceAll(BLANK, "");
+  const [before, after] = [bare(s?.before ?? ""), bare(s?.after ?? "")];
+  let text = bare(words);
+  const minus = /^\(.*\)$|^[-\u2212]/u.test(text);
+  text = text.replace(/^\((.*)\)$/u, "$1").replace(/^[-+\u2212]/u, "");
+  if (before !== "" && text.startsWith(before)) text = text.slice(before.length);
+  if (after !== "" && text.endsWith(after)) text = text.slice(0, -after.length);
+  text = text.replace(/^\p{Sc}|[\p{Sc}%]$/gu, "");
+  const [thousands, decimal] = [escaped(bare(s?.thousands ?? "")), escaped(s?.decimal ?? "")];
+  const part = decimal === "" ? "" : `(?:${decimal}(\\d+))?`;
+  const own = new RegExp(`^(\\d+|[1-9]\\d{0,2}(?:${thousands}\\d{3})+)${part}$`, "u").exec(text);
+  const asked = s !== null && own !== null ? `${(own[1] ?? "").replaceAll(/\D/gu, "")}.${own[2] ?? "0"}` : /^(?:\d+(?:\.\d+)?|\.\d+)$/u.test(text) ? text : null;
+  if (asked === null) return null;
+  return minus ? -Number(asked) : Number(asked);
 }
