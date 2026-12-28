@@ -60,7 +60,7 @@ test("where the text and the data differ, read gives what the data holds, and a 
 });
 
 test("a field tied to the file's title changes the title, and makes one where the file has none", async () => {
-  const TITLE = `<w:dataBinding w:prefixMappings="xmlns:ns0='http://schemas.openxmlformats.org/package/2006/metadata/core-properties' xmlns:ns1='http://purl.org/dc/elements/1.1/'" w:xpath="/ns1:coreProperties[1]/ns0:title[1]" w:storeItemID="{6C3C8BC8-F283-45AE-878A-BAB7291924A1}"/>`;
+  const TITLE = `<w:dataBinding w:prefixMappings="xmlns:ns0='http://purl.org/dc/elements/1.1/' xmlns:ns1='http://schemas.openxmlformats.org/package/2006/metadata/core-properties'" w:xpath="/ns1:coreProperties[1]/ns0:title[1]" w:storeItemID="{6C3C8BC8-F283-45AE-878A-BAB7291924A1}"/>`;
   const file = word(para(control(1, run("Title"), { title: "Title", props: TITLE, hint: true })));
   const r = await changed(file, [{ field: "fld:1", value: "The <quay>" }]);
   expect(partOf(r.file, "/docProps/core.xml")).toMatch(/<dc:title[^>]*>The &lt;quay&gt;<\/dc:title>/u);
@@ -78,4 +78,85 @@ test("a field whose path leads to nothing is filled in the text alone, as Word l
   const file = word(para(control(1, run("a"), { props: tied("/q:lease[1]/q:gone[1]") })), { data: { id: STORE, xml: LEASE } });
   const r = await changed(file, [{ field: "fld:1", value: "b" }]);
   expect([await texts(r.file), partOf(r.file, DATA)]).toEqual([['⟦control "b"⟧'], LEASE]);
+});
+
+const ROW = "urn:quay:row";
+/** A file whose paragraphs are fields tied by these paths to one part of data. */
+const tiedTo = (xml: string, ...fields: readonly (readonly [path: string, shown: string, more?: Parameters<typeof control>[2]])[]): Uint8Array =>
+  word(
+    fields
+      .map(([path, shown, more], k) =>
+        para(control(k + 1, run(shown), { title: `F${k + 1}`, ...more, props: `<w:dataBinding w:prefixMappings="xmlns:r='${ROW}'" w:xpath="${path}" w:storeItemID="${STORE}"/>` })),
+      )
+      .join(""),
+    { data: { id: STORE, xml } },
+  );
+const row = (inner: string, more = ""): string => `<row xmlns="${ROW}"${more}>${inner}</row>`;
+const NAME = "/r:row[1]/r:name[1]";
+const dataOf = (file: Uint8Array): string => partOf(file, DATA);
+/** What the data holds once a tracked value of the first field is rejected. */
+async function backOf(file: Uint8Array, value: string): Promise<string> {
+  return dataOf(await decided((await changed(file, [{ field: "fld:1", value }], { tracked: true })).file, "reject"));
+}
+
+test("a rejected value gives the data back what the text alone does not say", async () => {
+  // A hint is no value, a date's pattern shows a part of it, and the text may have shown other words than the data held.
+  const day = (format: string) => ({ kind: dated(format) });
+  const files = [
+    tiedTo(row("<name></name>"), [NAME, "[Name of the boat]", { hint: true }]),
+    tiedTo(row("<name>2017-01-06T00:00:00</name>"), [NAME, "2017", day("yyyy")]),
+    tiedTo(row("<name>2027-03-17T14:30:00Z</name>"), [NAME, "17 March 2027", day("d MMMM yyyy")]),
+    tiedTo(row("<name>Petrel</name>"), [NAME, "Old"]),
+    tiedTo(row("<name>Petrel</name>"), [NAME, "Old"], [NAME, "Petrel"]),
+  ];
+  for (const file of files) expect(await backOf(file, file === files[1] || file === files[2] ? "2031-10-23" : "Skua")).toBe(dataOf(file));
+  const [hinted = new Uint8Array()] = files;
+  const { file } = await changed(hinted, [{ field: "fld:1", value: "Skua" }], { tracked: true });
+  expect((await linesOf(await decided(file, "reject")))[0]?.fields[0]).toMatchObject({ value: "", hint: "[Name of the boat]" });
+});
+
+test("lines that give the fields of one place new words are written, and two edits that disagree are refused", async () => {
+  const file = tiedTo(row("<name>Petrel</name>"), [NAME, "Petrel"], [NAME, "Petrel"]);
+  const [a = "", b = ""] = (await linesOf(file)).map((l) => l.line);
+  const both = await changed(file, [{ line: a, text: 'Boat ⟦control "Skua"⟧' }, { line: b, text: 'Again ⟦control "Skua"⟧' }]);
+  expect([await texts(both.file), dataOf(both.file)]).toEqual([['Boat ⟦control "Skua"⟧', 'Again ⟦control "Skua"⟧'], row("<name>Skua</name>")]);
+  const agree = await changed(file, [{ field: "fld:1", value: "Skua" }, { line: a, text: 'Boat ⟦control "Skua"⟧' }]);
+  expect([await texts(agree.file), agree.notes]).toEqual([['Boat ⟦control "Skua"⟧', '⟦control "Skua"⟧'], []]);
+  const apart = await refused(file, [{ field: "fld:1", value: "Skua" }, { line: a, text: 'Boat ⟦control "Tern"⟧' }]);
+  expect(apart.refused.map((r) => [r.edit, r.code])).toEqual([[0, "thing_named_twice"]]);
+});
+
+test("an element and its attribute take a value each, and one marked empty is so no more", async () => {
+  const file = tiedTo(row('<name kind="sail" xsi:nil="true"/>', ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'), [NAME, ""], [`${NAME}/@kind`, "sail"]);
+  const r = await changed(file, [{ field: "fld:1", value: "Skua" }, { field: "fld:2", value: "oar" }]);
+  expect(dataOf(r.file)).toContain('<name kind="oar">Skua</name>');
+});
+
+test("a path is read as XPath reads it, and a note says where it is not read", async () => {
+  const data = row('<boat/><boat><name id="a">Tern</name><name id="b">Petrel</name></boat>');
+  const second = ["//r:name[2]", "/r:row/r:boat/r:name[last()]", "/r:row[1]/r:boat[r:name][1]/r:name[position()=2]", "/*[name()='r:row']/*/r:name[@id='b']/text()"];
+  const file = tiedTo(data, ...second.map((path) => [path, "Petrel"] as const));
+  const r = await changed(file, [{ field: "fld:1", value: "Skua" }]);
+  expect([await texts(r.file), dataOf(r.file)]).toEqual([second.map(() => '⟦control "Skua"⟧'), data.replace("Petrel", "Skua")]);
+  const odd = tiedTo(data, ["/r:row/r:boat/r:name[starts-with(.,'P')]", "Petrel"]);
+  const alone = await changed(odd, [{ field: "fld:1", value: "Skua" }]);
+  expect([dataOf(alone.file), alone.notes.map((n) => n.code)]).toEqual([data, ["data_unread"]]);
+});
+
+test("a path that leads to nothing does not change the file's own title", async () => {
+  const file = word(para(control(1, run("a"), { props: `<w:dataBinding w:prefixMappings="xmlns:r='${ROW}'" w:xpath="/r:row[1]/r:title[1]"/>` })), { data: { id: STORE, xml: row("") } });
+  expect((await linesOf(file))[0]?.fields[0]?.tied).toBeUndefined();
+});
+
+test("an emptied list empties those tied with it, whatever its prompt says", async () => {
+  const list = { kind: choices("Choose", "North").replace(/w:value="[^"]*"/u, 'w:value=""').replace('w:value="north"', 'w:value="n"') };
+  const file = tiedTo(row("<name>n</name>"), [NAME, "North", list], [NAME, "North", list]);
+  const r = await changed(file, [{ field: "fld:1", value: "" }]);
+  expect((await linesOf(r.file)).map((l) => l.fields[0]?.value)).toEqual(["", ""]);
+});
+
+test("the note on words that differed names the field that showed them", async () => {
+  const file = tiedTo(row("<name>Petrel</name>"), [NAME, "Old"], [NAME, "Petrel"]);
+  const r = await changed(file, [{ field: "fld:2", value: "Skua" }]);
+  expect(r.notes).toEqual([{ code: "data_differed", line: (await linesOf(r.file))[0]?.line, said: expect.stringContaining('The field "F1" (fld:1) showed "Old"') }]);
 });

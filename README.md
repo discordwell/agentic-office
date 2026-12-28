@@ -286,7 +286,8 @@ A field can be `tied` to data the file keeps beside its text: its own title or c
 another program wrote. Word goes by that data as it opens the file. So `read` gives what the data holds as the field's
 value, and in `shows` the words the text has still where they differ. A new value goes into the data and into every field
 tied to the same place, in the text, the heads and the notes; the lines of those others are changes with `followed`, and a
-rejection takes the data back too.
+rejection takes the data back too. Where the path to the data is one that ao does not read, the words change alone, and a
+note, `data_unread`, says so.
 
 The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
 which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a

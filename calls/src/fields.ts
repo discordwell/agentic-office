@@ -15,12 +15,12 @@ const fieldOf = (f: FormField): Field => ({
   tag: f.tag,
   kind: f.kind,
   value: f.kind === "picture" ? null : f.value,
-  hint: f.hint,
+  hint: f.value === "" ? f.hint : null,
   ...(f.kind === "choice" ? { choices: f.choices, ...(f.free ? { other: true as const } : {}) } : {}),
   ...(f.pattern === null ? {} : { pattern: f.pattern }),
   ...(f.day === null ? {} : { day: f.day }),
   ...(f.max === null ? {} : { longest: f.max }),
-  ...(f.tie === null ? {} : { tied: f.tie.name, ...(f.stale === null ? {} : { shows: f.stale }) }),
+  ...(f.tie === null ? {} : { tied: f.tie.name, ...(f.stale === null || f.stale === f.value ? {} : { shows: f.stale }) }),
   open: f.shut === null,
 });
 
@@ -65,7 +65,7 @@ export function fieldAsked(e: Readonly<Record<string, unknown>>, before: Layout)
   const all = formFields(before.doc);
   const f = id.startsWith(FIELD) ? all.find((x) => x.key === id.slice(FIELD.length)) : undefined;
   if (f === undefined) return { code: "field_unknown", said: `The file has no field ${id}.` };
-  const called = f.title !== "" || f.tag !== "" ? `The field "${f.title === "" ? f.tag : f.title}" (${id})` : `The field ${id}`;
+  const called = calledOf(f);
   if (f.shut !== null) return { code: "field_shut", said: `${called} takes no value here: ${SHUT[f.shut]}.` };
   const read = valueFor(f, given);
   if ("code" in read) return { ...read, said: `${called} ${read.said}` };
@@ -79,10 +79,16 @@ export function fieldAsked(e: Readonly<Record<string, unknown>>, before: Layout)
     of: { thing: id, within: id },
     does: "fills",
     ...(f.tie === null ? {} : { tied: { key: f.tie.key, held: heldFor(f, value, read.day) } }),
-    ...tieNote(f, all, called),
+    ...tieNote(f, all, before),
+    ...(f.unread === null ? {} : { unread: `${called} is tied to data in the file by a path that is not read here, ${f.unread}: its words are changed and the data is not, and Word puts the data's words back as it opens the file.` }),
     ...(kept === null ? {} : { untracked: `Word tracks no change of ${kept}, so \`reject\` leaves ${called.replace(/^T/u, "t")} as it is now: ${typeof value === "boolean" ? (value ? "ticked" : "not ticked") : `"${value}"`}.` }),
     ops: (now) => {
       if (now.blockOf(line.line) === undefined || now.takenOut(line)) return { code: "line_removed", said: `Another edit takes the field ${id} out with its line.` };
+      const given = now.reworded(line, f.key)?.value;
+      if (given !== undefined && given !== f.value) {
+        if (given === value) return "done";
+        return { code: "thing_named_twice", said: `Another edit gives the line ${line.line} words in which ${called.replace(/^T/u, "t")} holds "${given}": give it one value, here or there.` };
+      }
       if (value === f.value && all.every((x) => x.stale === null || x.tie?.key !== f.tie?.key)) return [];
       return [{ op: "set_field", anchor, field: f.raw, ...(nth === 1 ? {} : { nth }), value, ...(read.day === undefined ? {} : { day: read.day }) }];
     },
@@ -97,11 +103,15 @@ interface Read {
 const no = (code: string, said: string): Fault => ({ code, said });
 const choicesOf = (f: FormField): string => f.choices.map((c) => `"${c}"`).join(", ");
 
+/** What a sentence calls a field: its name, and the id that an edit takes. */
+const calledOf = (f: FormField): string => (f.title !== "" || f.tag !== "" ? `The field "${f.title === "" ? f.tag : f.title}" (${FIELD}${f.key})` : `The field ${FIELD}${f.key}`);
+
 /** What a note says of a field tied to data that the text did not agree with before. */
-function tieNote(f: FormField, all: readonly FormField[], called: string): Pick<Asks, "found"> {
-  const apart = f.tie === null ? undefined : [f, ...all].find((x) => x.tie?.key === f.tie?.key && x.stale !== null);
-  if (f.tie === null || apart === undefined) return {};
-  return { found: `${called} showed "${apart.stale}" where ${f.tie.name} held "${f.tie.held}": Word goes by what that holds as it opens the file.` };
+function tieNote(f: FormField, all: readonly FormField[], before: Layout): Pick<Asks, "found"> {
+  const apart = f.tie === null ? undefined : [f, ...all].find((x) => x.tie?.key === f.tie?.key && x.stale !== null && x.stale !== x.value);
+  const line = apart === undefined ? undefined : lineOf(before.doc, apart, before.lineAt);
+  if (f.tie === null || apart === undefined || line === undefined) return {};
+  return { found: { line, said: `${calledOf(apart)} showed "${apart.stale}" where ${f.tie.name} held "${f.tie.held}": Word goes by what that holds as it opens the file.` } };
 }
 
 /** The value read for the field's kind, or why it takes none such. */

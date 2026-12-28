@@ -12,6 +12,7 @@ import { layoutOf } from "../ops/layout.ts";
 import { found, ownBy, pendingChange, refuse, type Context, type Found, type Target } from "../ops/targets.ts";
 import type { Named, Revision, WPara } from "../wml/index.ts";
 import type { XmlSplice } from "../xml/index.ts";
+import type { Plan, Planned } from "../ops/plan.ts";
 import { formFields, heldFor, shownFrom, textIn, WRITTEN, type FieldSite, type FormField } from "./find.ts";
 
 export type FieldItem = FillItem | { readonly k: "tick"; readonly target: Target; readonly n: Named; readonly box: BoxPiece; readonly checked: boolean };
@@ -27,10 +28,13 @@ export interface FieldPlan {
   readonly index: number;
   readonly op: OpId;
   readonly notes: readonly ReceiptNote[];
-  /** The field asked for first. */
+  /** The key of the field asked for, and each that takes words, that one first. */
+  readonly asked: string;
   readonly filled: readonly FieldFilled[];
-  /** What the data takes that they are tied to; null where they are tied to none. */
-  readonly data: { readonly part: PartName; readonly splice: XmlSplice } | null;
+  /** The data they are tied to, and what it holds with the value; null where they are tied to none. */
+  readonly tie: { readonly key: string; readonly held: string } | null;
+  /** What that data takes; null where it holds the value already. */
+  readonly data: { readonly part: PartName; readonly splices: readonly XmlSplice[] } | null;
 }
 
 function targetOf(c: Context, site: FieldSite): Target | null {
@@ -72,9 +76,13 @@ function itemAt(c: Context, f: FormField, site: FieldSite, { value, day }: Given
   const inside = pendingIn(layout);
   const theirs = foreignIn(c, target, [...is.revs, ...inside.revs], inside.text);
   if (theirs !== null) return refuse(theirs);
-  const full = f.kind !== "date" ? null : text === "" ? "" : day === undefined ? null : `${day}T00:00:00Z`;
-  return found({ k: "inline", target, n, slot: { ...at, where: "inline", para, control: is }, layout, text, full });
+  const full = f.kind !== "date" ? null : c.tracked === true && f.tie !== null ? keptDay(is.props.date?.full ?? null, f.tie.held) : text === "" ? "" : day === undefined ? null : `${day}T00:00:00Z`;
+  const held = c.tracked !== true || f.stale === null || typeof f.value !== "string" || f.value === "" || is.revs.length + inside.revs.length > 0 ? undefined : f.value.replaceAll("\n", "↵").replaceAll("\t", "⇥");
+  return found({ k: "inline", target, n, slot: { ...at, where: "inline", para, control: is }, layout, text, full, ...(held === undefined ? {} : { held }) });
 }
+
+/** Tracked, a tied date's control keeps the day it had, which a rejection gives the data back (decided.ts); null for no change. */
+const keptDay = (full: string | null, held: string): string | null => (full === null && /^\d{4}-\d\d-\d\d(?:T|$)/u.test(held) ? (held.length === 10 ? `${held}T00:00:00Z` : held) : null);
 
 /** The field an op names, by its name on the block whose line shows it. */
 export function fieldNamed(doc: OpenDocument, { stories }: Context["bound"], { anchor, field, nth = 1 }: SetField): FormField | undefined {
@@ -112,13 +120,36 @@ export function fillField(c: Context, f: FormField, given: Given & { readonly an
     }
     filled.push({ field, items });
   }
-  const data = f.tie === null || held === null || held === f.tie.held ? null : { part: f.tie.part, splice: f.tie.splice(held) };
+  const data = f.tie === null || held === null || held === f.tie.held ? null : { part: f.tie.part, splices: f.tie.splices(held) };
   if (filled.length === 0 && data === null) return refuse({ code: "no_change", index, why: "already_filled" });
   const anchorOf = (site: FieldSite): AnchorId | undefined => c.bound.stories.find((s) => s.story.scope === site.scope)?.anchors[site.block];
   const others = new Set(filled.flatMap((x) => (x.field === f ? [] : x.field.sites.flatMap((site) => anchorOf(site) ?? []))));
-  others.delete(given.anchor);
   const notes: ReceiptNote[] = f.tie === null ? [] : [{ note: "tied_followed", name: f.tie.name, anchors: [...others] }];
-  return found({ k: "field", index, op: id, notes, filled, data });
+  return found({ k: "field", index, op: id, notes, asked: f.key, filled, tie: f.tie === null || held === null ? null : { key: f.tie.key, held }, data });
+}
+
+/**
+ * A batch's plans with each field written once: of those that give fields of one place in the data a value, the first
+ * writes that and what else is tied to it, and each of the others its own field. Two values for one place are refused.
+ */
+export function tiedOnce(plans: readonly Plan[]): Planned {
+  const out: Plan[] = [...plans];
+  const firsts = new Map<string, number>();
+  for (const [k, p] of plans.entries()) {
+    if (p.k !== "field" || p.tie === null) continue;
+    const at = firsts.get(p.tie.key);
+    const first = at === undefined ? undefined : out[at];
+    if (at === undefined || first?.k !== "field") {
+      firsts.set(p.tie.key, k);
+      continue;
+    }
+    if (first.tie?.held !== p.tie.held)
+      return { ok: false, index: p.index, reason: issue(`ops[${p.index}].value`, `another field tied to the same data is given "${first.tie?.held}"`, "one value for all that are tied to it") };
+    const own = p.filled.filter((x) => x.field.key === p.asked);
+    out[at] = { ...first, filled: first.filled.filter((x) => x.field.key !== p.asked) };
+    out[k] = { ...p, filled: own, data: null, notes: [] };
+  }
+  return { ok: true, plans: out };
 }
 
 function givenBy(f: FormField, held: string): Given {

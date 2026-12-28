@@ -34,6 +34,11 @@ export type FillItem =
       readonly text: string;
       /** A date picker's date as w:fullDate stores it; null for any other control. */
       readonly full: string | null;
+      /**
+       * The words its data held where the file shows others still: Word puts them in their place as it opens the file,
+       * so they are the ones struck, and a rejection gives them back.
+       */
+      readonly held?: string;
     }
   | {
       readonly k: "merge";

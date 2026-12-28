@@ -180,7 +180,7 @@ async function linesSaved({ s, before }: Opened, asked: Written): Promise<LinesS
 async function saved(file: Uint8Array, { s, before }: Opened, asked: Written | null, things: readonly Thing[], writing: Writing): Promise<Outcome> {
   const lines = asked === null ? null : await linesSaved({ s, before }, asked);
   if (lines !== null && "ok" in lines) return lines;
-  const done = await thingsWritten(s, things, before, asked?.removed ?? new Set(), writing.tracked);
+  const done = await thingsWritten(s, things, before, asked, writing.tracked);
   if (!done.ok) return done;
   if (!(await closed(s))) return { ok: false, refused: [] };
   const bytes = s.bytes();
