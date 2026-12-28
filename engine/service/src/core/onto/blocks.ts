@@ -305,7 +305,7 @@ export class Blocks {
       };
       const [common, share] = shares(whole.slice(head.length));
       // A line that is there whole is no half of itself.
-      return common > 1 && share > ONE_LINE && share > shares(whole)[1];
+      return common > 1 && share > ONE_LINE && share >= shares(whole)[1];
     };
     const placeIn = (kids: readonly number[]): Map<number, number> => new Map(kids.map((el, k) => [el, k] as const));
     const [atB, atT, atN] = [placeIn(all.B), placeIn(all.T), placeIn(all.N)];
