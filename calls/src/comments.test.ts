@@ -214,3 +214,13 @@ test("a comment is on the line its words begin on, though its marks begin before
   const r = await changed(round, [{ after: await named(round, "Rent"), text: "Another matter." }]);
   expect(await onIn(r.file)).toEqual(["Rent is due."]);
 });
+
+test("a table that holds another with a comment is struck and given back whole", async () => {
+  const inner = table([["Keys", "Inner"]]).replace(run("Keys"), commented(1, run("Keys")));
+  const file = word(table([["Outer", "Shed"]]).replace(para(run("Outer")), para(run("Outer")) + inner + para(run("After"))) + para(run("End")), { comments: { 1: "Which shed?" } });
+  const [whole] = await linesOf(file);
+  const struck = await changed(file, [{ remove: whole?.line ?? "" }], { tracked: true });
+  expect((await linesOf(struck.file)).flatMap((l) => l.comments.map((c) => c.text))).toEqual(["Which shed?"]);
+  expect(partOf(await decided(struck.file, "reject"))).toBe(partOf(file));
+  expect(partOf(await decided(struck.file, "accept"))).not.toContain("comment");
+});

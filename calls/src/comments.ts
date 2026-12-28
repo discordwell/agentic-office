@@ -265,7 +265,10 @@ export function commentPairs(before: Layout, after: Layout, nowOf: Between["nowO
   const by = ({ said: x }: Said, { said: y }: Said): boolean => x.author === y.author && x.date === y.date;
   const alone = (some: readonly Said[], c: Said): boolean => some.filter((x) => by(x, c)).length === 1;
   const stays = (c: Said, n: Said): boolean => nowOf.get(c.line) === n.line;
+  // Of two that read alike on one line each is the one on its words, or with its id.
   const same: ((c: Said, n: Said) => boolean)[] = [
+    (c, n) => by(c, n) && c.said.text === n.said.text && stays(c, n) && c.of.on === n.of.on,
+    (c, n) => by(c, n) && c.said.id === n.said.id && stays(c, n) && (c.said.text === n.said.text || c.of.on === n.of.on),
     (c, n) => by(c, n) && c.said.text === n.said.text && stays(c, n),
     (c, n) => by(c, n) && c.said.text === n.said.text,
     (c, n) => c.said.author === n.said.author && c.said.text === n.said.text,

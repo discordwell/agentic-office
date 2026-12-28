@@ -23,7 +23,7 @@ export interface PartKin extends Kin {
   readonly scope: { readonly base: StoryScope; readonly theirs: StoryScope | null; readonly now: StoryScope | null };
   readonly only: Only | null;
 }
-export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked" | "shifted" | "newer" | "back" | "whole" | "revised"> {
+export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked" | "shifted" | "newer" | "back" | "whole" | "again" | "revised"> {
   readonly base: OpenDocument;
   readonly theirs: OpenDocument;
   readonly now: OpenDocument;
@@ -181,6 +181,18 @@ export function putOnto(asked: OntoAsk): Onto {
   };
   const newer = { theirs: new Set(ask.remarks.newer.theirs), now: new Set(ask.remarks.newer.now) };
   const inNow = new Map(ask.remarks.same.map((c) => [c.theirs, c.now] as const));
+  const held = new Set(ask.remarks.same.flatMap((c) => (c.held === true ? [c.theirs] : [])));
+  /** By their new ids, the comments of `now` that a line put elsewhere as a tracked change has a copy of. */
+  const twice = new Map<string, string>();
+  const again = (n: Named, xml: string): string => {
+    const ids = (text: string): string[] => [...text.matchAll(/<w:comment(?:RangeStart|RangeEnd|Reference)\b[^>]*\sw:id="([^"]*)"/gu)].map((m) => m[1] ?? "");
+    const [own, all] = [ids(xml), ids(n.t.source)];
+    const count = (some: readonly string[], id: string): number => some.filter((x) => x === id).length;
+    const fresh = new Map([...new Set(own)].map((id) => [id, count(own, id) === count(all, id) ? freeId() : null] as const));
+    for (const [id, to] of fresh) if (to !== null) twice.set(to, id);
+    // One that goes on past the line stays on its old place.
+    return xml.replace(/<w:comment(?:RangeStart|RangeEnd|Reference)\b[^>]*\sw:id="([^"]*)"[^>]*\/>/gu, (mark, id: string) => (fresh.get(id) == null ? "" : mark.replace(/(\sw:id=)"[^"]*"/u, `$1"${fresh.get(id) ?? ""}"`)));
+  };
   /** Whether a block of `theirs` is on its way into `now` whole. */
   let isWhole = false;
   const whole = (made: () => string): string => {
@@ -206,7 +218,7 @@ export function putOnto(asked: OntoAsk): Onto {
     },
     comment: (id) => {
       // One that `now` has reaches to a line that comes: of two ends of it the outer one stands (remarks.ts).
-      if (!added.has(id)) return (isWhole ? inNow.get(id) : undefined) ?? null;
+      if (!added.has(id)) return (isWhole && !held.has(id) ? inNow.get(id) : undefined) ?? null;
       const now = placed.get(id) ?? (docs.now.comments.has(id) ? freeId() : id);
       placed.set(id, now);
       return now;
@@ -248,7 +260,7 @@ export function putOnto(asked: OntoAsk): Onto {
       new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.now, kind, id)}`, comment("now")),
       part,
       carry,
-      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, shifted: new Set(shifted.map((c) => c.base)), revised: [b, t].some((s) => /<w:(?:ins|del|moveFrom|moveTo)\b/u.test(s.named.t.source)), remarked: roundMarks(t.named, new Set([...added, ...shifted.map((c) => c.theirs)])), newer: { theirs: roundMarks(t.named, newer.theirs), now: roundMarks(n.named, newer.now) }, back: (el) => comesBack(t.named, el), whole },
+      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, shifted: new Set(shifted.map((c) => c.base)), revised: [b, t].some((s) => /<w:(?:ins|del|moveFrom|moveTo)\b/u.test(s.named.t.source)), remarked: roundMarks(t.named, new Set([...added, ...shifted.map((c) => c.theirs)])), newer: { theirs: roundMarks(t.named, newer.theirs), now: roundMarks(n.named, newer.now) }, back: (el) => comesBack(t.named, el), whole, again: (xml) => again(n.named, xml) },
     );
     const [cb, ct, cn] = [containers(b.named, part.scope.base), containers(t.named, part.scope.theirs), containers(n.named, part.scope.now)];
     for (const [name, x] of cb) {
@@ -276,10 +288,10 @@ export function putOnto(asked: OntoAsk): Onto {
   if (styled !== null) splices.set(styled.part, styled.splices);
   const { gone, changed, settled } = ask.remarks;
   if (placed.size + gone.length + changed.length + settled.length > 0) untracked.add("a comment");
-  const remarked = placed.size + gone.length + changed.length + settled.length > 0;
+  const remarked = placed.size + twice.size + gone.length + changed.length + settled.length > 0;
   if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, untracked: [] };
   const joined = carry.finish(splices);
-  const marked = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed);
+  const marked = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed, twice);
   if (typeof marked === "string") return { ok: false, why: marked };
   let made: OpenDocument | string = marked;
   for (const step of [withoutLostNotes, wholeRemarks, wholeBookmarks]) if (typeof made !== "string") made = step(ask.now, made);

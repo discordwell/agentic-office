@@ -62,6 +62,8 @@ export interface Wishes {
   readonly back: (el: number) => void;
   /** The markup of a block of `theirs` that comes over whole, with the marks on it of comments that `now` has too. */
   readonly whole: (made: () => string) => string;
+  /** The markup of a block of `now` that stands twice, struck where it was and put in elsewhere: the comments on it are others there. */
+  readonly again: (xml: string) => string;
   /** By the part of a page head in each version, the part it is in `base`; `only`: those asked for, null for all. */
   readonly heads: { readonly theirs: ReadonlyMap<string, string>; readonly now: ReadonlyMap<string, string>; readonly only: ReadonlySet<string> | null };
 }
@@ -250,11 +252,16 @@ export class Blocks {
         return true;
       };
       if (x !== undefined && z !== undefined) {
-        xml = this.#stamped(this.#moved(z));
+        xml = this.#stamped(this.#ask.stamp === null ? this.#moved(z) : this.#ask.again(this.#moved(z)));
         gone.add(z);
       } else if (x !== undefined) {
         // `now` took out what `theirs` has still.
-        if ((this.#same(b, x, t, y) && !this.#ask.newer.theirs.has(y)) || !this.#asked(x, y, whole) || twin()) continue;
+        if ((this.#same(b, x, t, y) && !this.#ask.newer.theirs.has(y)) || !this.#asked(x, y, whole)) continue;
+        if (twin()) {
+          // It stands elsewhere there: what `theirs` said on it goes along.
+          if (anchor !== null && t.n.name[y] === "w:p" && this.#ask.newer.theirs.has(y)) this.#paragraph(x, y, anchor, true);
+          continue;
+        }
         this.clashes.push({ base: x, theirs: y, now: null, stands: "theirs" });
         this.#ask.back(y);
         xml = this.#brought(y, cn);

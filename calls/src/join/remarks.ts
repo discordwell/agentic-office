@@ -83,8 +83,7 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
     met.push({ comment: is.id, side: "now", line: is.line, base: thread(allB, c.id), theirs: null, now: thread(allN, is.id), stands: "now" });
   }
   const rewordedByNow = new Set(own.pairs.filter(isReworded).map((p) => p.was.id));
-  // One whose line went leaves the file with that, and stays where the line does.
-  const gone = asGone.filter((c) => !spoken.has(c.root) && !rewordedByNow.has(c.id) && (asked !== null || theirs.nowOf.has(c.line)));
+  const gone = asGone.filter((c) => !spoken.has(c.root) && !rewordedByNow.has(c.id));
 
   const changed = did.pairs.filter((p) => (p.elsewhere || p.was.text !== p.is.text || p.was.resolved !== p.is.resolved) && takes(p.was, p.is));
   const news = did.added.filter((n) => takes(null, n));
@@ -116,7 +115,10 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
     met,
     remarks: {
       added: [...new Set([...news.filter((n) => !there.has(n.id)), ...allT.filter((r) => back.has(r.root))].map((n) => n.id))],
-      gone: gone.flatMap((c) => inNow.get(c.id)?.id ?? []),
+      gone: gone.flatMap((c) => {
+        const now = inNow.get(c.id)?.id;
+        return now === undefined ? [] : [{ base: c.id, now, went: asked === null && !theirs.nowOf.has(c.line) }];
+      }),
       moved: moved.map((m) => ({ base: m.was.id, theirs: m.theirs.id, now: m.now.id, held: heard.has(m.now.root) })),
       newer: { theirs: [...news, ...changed.filter(isReworded).map((p) => p.is)].map((r) => r.id), now: [...own.added, ...own.pairs.filter(isReworded).map((p) => p.is)].map((r) => r.id) },
       changed: turns.filter((x) => !both(x) || prefer === "theirs").map((x) => ({ theirs: x.theirs.id, now: x.now.id })),

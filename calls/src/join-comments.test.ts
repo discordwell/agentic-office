@@ -2,7 +2,7 @@
 // keeps it. Every comment of the file given back stands on words, with a beginning, an end and a mark.
 import { expect, test } from "vitest";
 import { join, type Edit, type JoinOptions, type Versions, type WordJoined } from "./index.ts";
-import { changed, linesOf, NOW, texts } from "./testing/calls.ts";
+import { changed, decided, linesOf, NOW, texts } from "./testing/calls.ts";
 import { commented, edited, para, partOf, run, table, word } from "./testing/word.ts";
 
 async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
@@ -132,4 +132,47 @@ test("Enter in the words of a comment or a bookmark leaves it on all of them, an
   const put = await joined({ base: empty, theirs: entered, now: empty });
   expect(partOf(put.file).match(/<w:ins\b[^>]*w:author="Tove Berg"/gu)).toHaveLength(1);
   expect(await texts(put.file)).toEqual([BOATS, "", "", TAR]);
+});
+
+const six = (second: string): Uint8Array => word([run("One is first."), commented(1, run(second)), run("Three is here."), run("Four is there."), run("Five is last.")].map((x) => para(x)).join(""), ASKED);
+const moved = async (file: Uint8Array, words: string): Promise<Uint8Array> => (await changed(file, [{ move: await lineOf(file, words), after: await lineOf(file, "Five") }], { tracked: false })).file;
+
+test("a commented line that somebody moved keeps its comment on its words, whichever way a tracked join is decided", async () => {
+  const base = six(KEYS);
+  const r = await joined({ base, theirs: await moved(base, "keys"), now: base }, { tracked: true });
+  for (const how of ["accept", "reject"] as const) {
+    const file = await decided(r.file, how);
+    expect(await remarks(file)).toEqual(["Which shed?"]);
+    expect((await linesOf(file)).flatMap((l) => l.comments.map((c) => [l.text, c.on]))).toEqual([[KEYS, KEYS]]);
+  }
+  expect(await texts(await decided(r.file, "reject"))).toEqual(await texts(base));
+  // A short line is told by nothing but its words: what was said on it goes along, or stays with it.
+  const short = six("Payment");
+  const [away, answered] = [await moved(short, "Payment"), await said(short, { answer: "cmt:1", text: "The old one." })];
+  for (const v of [{ theirs: answered, now: away }, { theirs: away, now: answered }]) {
+    const { file } = await joined({ base: short, ...v });
+    expect(await remarks(file)).toEqual(["Which shed?", "The old one."]);
+    expect((await linesOf(file)).flatMap((l) => l.comments.map((c) => c.on))).toEqual(["Payment"]);
+  }
+});
+
+test("of two comments that read alike each keeps its own words, answer and author's changes", async () => {
+  const two = word(para(commented(1, run("The keys ")) + commented(2, run("hang in the shed."))) + para(run(TAR)), { comments: { 1: "Please check", 2: "Please check" } });
+  const on = async (file: Uint8Array): Promise<unknown[]> => (await linesOf(file)).flatMap((l) => l.comments.map((c) => [c.on.trim(), c.text, c.answers.map((a) => a.text)]));
+  const [off, answered] = [await said(two, { uncomment: "cmt:1" }), await said(two, { answer: "cmt:1", text: "Done." })];
+  for (const v of [{ theirs: off, now: answered }, { theirs: answered, now: off }]) {
+    const r = await joined({ base: two, ...v });
+    expect((await on(r.file)).sort()).toEqual([["The keys", "Please check", ["Done."]], ["hang in the shed.", "Please check", []]]);
+    expect(r.clashes).toHaveLength(1);
+  }
+  const reworded = await joined({ base: two, theirs: await said(two, { reword: "cmt:1", text: "Which keys?" }), now: await said(two, { find: "keys hang", text: "locks lie" }) });
+  expect(await on(reworded.file)).toEqual([["The locks", "Which keys?", []], ["lie in the shed.", "Please check", []]]);
+});
+
+test("a comment taken off a line that is left is gone though its first line went too, and one that stays is read on its words", async () => {
+  const gone = await joined({ base: over, theirs: await said(over, { remove: await lineOf(over, "keys") }, { uncomment: "cmt:1" }), now: over });
+  expect(await remarks(gone.file)).toEqual([]);
+  expect(gone.changes.map((c) => c.kind)).toContain("uncommented");
+  const left = await joined({ base: over, theirs: await taken(over, "keys"), now: over });
+  expect((await linesOf(left.file)).flatMap((l) => l.comments.map((c) => c.on))).toEqual([TAR]);
 });
