@@ -1,7 +1,7 @@
 // What the form fields of a document take, for the folder's guide: each date field's format and each drop-down's list,
 // by the name a person reads the field by.
 import { formPlaces, TOKENS } from "@agentic-office/contracts/marks";
-import { keptWith } from "../kept.ts";
+import { keptInPlace, keptWith } from "../kept.ts";
 import type { DocView, ViewBlock, ViewText } from "../projection/model.ts";
 import { fillablesIn } from "./fill-place.ts";
 import { wordsOf } from "./words.ts";
@@ -75,11 +75,17 @@ const factsBy = keptWith<FormFacts>();
 /** What the date fields and the lists of a document take, in order. */
 export const formFacts = (view: DocView): FormFacts => factsBy(view, [], () => factsIn(view.stories.flatMap((s) => s.blocks)));
 
+/** The places of the blocks that hold a field which takes a date or a list. */
+const formsBy = keptInPlace<readonly number[]>();
+const holdsForm = (b: ViewBlock): boolean =>
+  b.source.k === "p" && b.body.k === "text" && fillablesIn(b.source.para.pieces).some((p) => takes(p) !== null);
+
 function factsIn(blocks: readonly ViewBlock[]): FormFacts {
   const dates: DateForm[] = [];
   const lists: ListForm[] = [];
-  blocks.forEach((b, i) => {
-    if (b.source.k !== "p" || b.body.k !== "text") return;
+  for (const i of [...formsBy(blocks, [], [], (from, to) => blocks.slice(from, to).flatMap((b, k) => (holdsForm(b) ? [from + k] : [])))].flat()) {
+    const b = blocks[i];
+    if (b?.source.k !== "p" || b.body.k !== "text") continue;
     const places = formPlaces(b.body.text);
     fillablesIn(b.source.para.pieces).forEach((p, k) => {
       const what = takes(p);
@@ -95,6 +101,6 @@ function factsIn(blocks: readonly ViewBlock[]): FormFacts {
       if ("format" in what) dates.push({ name, ...what });
       else lists.push({ name, ...what });
     });
-  });
+  }
   return { dates, lists };
 }

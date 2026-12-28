@@ -103,6 +103,7 @@ export function displacedText(x: DisplacedEdit): string {
 /** Each line that writes back what a person's version displaced. */
 function reapplied(saves: readonly DocSave[]): FolderProblem[] {
   return saves.flatMap((s) => {
+    if (s.doc.displaced.length === 0) return [];
     const now = byAnchor([...s.agent.values()].flatMap((t) => groupsOf(t)));
     return s.doc.displaced.flatMap((x) => {
       const g = now.get(x.anchor);

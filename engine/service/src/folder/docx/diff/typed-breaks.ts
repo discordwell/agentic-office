@@ -5,7 +5,7 @@ import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import { matchText, tokensMatchText } from "@agentic-office/contracts/marks";
 import { readAttach } from "../parse/attach.ts";
-import type { BaseView } from "./base.ts";
+import { asItWas, type BaseView } from "./base.ts";
 import { mapped } from "./line.ts";
 import { freshIn } from "./quotes.ts";
 import { unitsOf, type Unit } from "./units.ts";
@@ -83,7 +83,10 @@ export function closeBreaks(
   /** The paragraphs of the line read last, which the ↳ lines under it quote. */
   let above: readonly Closed[] = [];
   const read = (l: FolderLine): FolderLine => {
-    if (l.kind === "attach") return { ...l, raw: quoted(l.raw, above) };
+    if (l.kind === "attach") {
+      const raw = quoted(l.raw, above);
+      return raw === l.raw ? l : { ...l, raw };
+    }
     above = [];
     const base = l.anchor === "new" ? undefined : view.entries.get(l.anchor)?.line;
     if (l.kind === "block") {
@@ -101,5 +104,10 @@ export function closeBreaks(
     above = cells.flat();
     return { ...l, cells: cells.map((place) => place.map((c) => c.text)) };
   };
-  return new Map([...files].map(([path, lines]) => [path, mapped(lines, read)]));
+  return new Map(
+    [...files].map(([path, lines]) => {
+      above = [];
+      return [path, asItWas(view, path, lines) ? lines : mapped(lines, read)];
+    }),
+  );
 }

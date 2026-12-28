@@ -11,7 +11,7 @@ import { isNewTableLine } from "./apart.ts";
 import { lineText } from "./line.ts";
 import { moveCrossed } from "./moves.ts";
 import { problem } from "./problems.ts";
-import type { Entry, Seq, Sink } from "./seq.ts";
+import { isWhole, type Entry, type Seq, type Sink } from "./seq.ts";
 import { dressed } from "./typed-again.ts";
 
 /** How alike a retyped line must be to get its anchor back: a guess, not a measured bar. */
@@ -157,6 +157,7 @@ function pairGap(gap: Gap, out: Sink): AnchorId[] {
 
 /** Pairs each gap's lines with no anchor to its missing blocks, and returns the blocks still missing: deleted. */
 export function repairAnchors(view: BaseView, seq: Seq, out: Sink): BaseEntry[] {
+  if (isWhole(view, seq)) return [];
   const present = new Set([
     ...seq.spared,
     ...seq.entries.flatMap((e) => (e.base === null ? [] : [e.base.anchor])),

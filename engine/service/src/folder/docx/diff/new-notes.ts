@@ -166,6 +166,7 @@ export function readNoteRefs(
   }
   // Word holds notes in the body only (core/constructs/note.ts): a header's [^N] stays an object the save refuses.
   if (seq.group !== "body") return;
+  if (read.fresh.size + read.dropped.size + read.unread.size + read.unsure.size === 0) return;
   const fresh = new Set(read.fresh.keys());
   for (const e of seq.entries) {
     const text = e.line.kind === "block" ? e.line.text : e.line.kind === "row" ? e.line.cells.flat(2) : [];

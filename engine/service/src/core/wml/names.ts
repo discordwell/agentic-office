@@ -210,6 +210,35 @@ export function keptByNames<T>(names: readonly string[]): (n: Named, by: readonl
   return (n, by, make) => kept(PART.get(n) ?? n, [...names.map((x) => placesOf(n, x)), ...by], make);
 }
 
+/**
+ * What `read` reads of each element with a name and of what it holds, in the part's order: of one no edit has touched, what
+ * was read of it in an earlier draft. It names no token, since an edit before one moves it.
+ */
+export function readOfEach<T>(name: string, read: (n: Named, i: number) => T): (n: Named) => readonly T[] {
+  const kept = new WeakMap<Named, { readonly places: readonly number[]; readonly made: readonly T[] }>();
+  const readAnew = (n: Named): readonly T[] => {
+    const places = placesOf(n, name);
+    const from = earlier(n.t, (was) => {
+      const had = kept.get(NAMED.get(was) ?? n);
+      return had === undefined ? undefined : { ...had, count: was.count };
+    });
+    if (from === null) return places.map((i) => read(n, i));
+    const { from: a, to: b } = stirred(from.copied, from.was.count);
+    const { places: were, made } = from.was;
+    const [i, j] = [countBelow(were, a), countBelow(were, b)];
+    const now = places.slice(i, places.length - (were.length - j)).map((at) => read(n, at));
+    const out = [...made.slice(0, i), ...now, ...made.slice(j)];
+    // An element round the edit begins before it.
+    for (let e = n.t.parent[a] ?? -1; e >= 0; e = n.t.parent[e] ?? -1) if (n.name[e] === name) out[countBelow(places, e)] = read(n, e);
+    return out;
+  };
+  return (n) => {
+    const had = kept.get(n)?.made ?? readAnew(n);
+    kept.set(n, { places: placesOf(n, name), made: had });
+    return had;
+  };
+}
+
 /** Where the elements with any of these names stand, in the part's order. */
 export const placesAmong = (n: Named, names: readonly string[]): number[] =>
   names.flatMap((name) => placesOf(n, name)).sort((a, b) => a - b);

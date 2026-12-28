@@ -213,18 +213,14 @@ function writtenParts(f: SaveFacts, receipts: readonly Applied[], at: readonly L
     whole: (anchor, spans) => wholeSpans(f.base.files, f.after, anchor, spans),
   };
   const decided = new Set(receipts.flatMap((x) => decidedLines(x, after).map((l) => l.anchor)));
-  const starts = new Set(
-    f.after.flatMap((x) => [...x.text.matchAll(/^\{([0-9a-z]{6})\}/gmu)].map((m) => m[1])),
-  );
-  // A new table's head line is the core's: the agent wrote only its rows.
-  const heads = new Set(
-    f.after.flatMap((x) =>
-      [...x.text.matchAll(/^\{([0-9a-z]{6})\} ⟦table · /gmu)].map((m) => m[1]),
-    ),
-  );
+  // Of the lines that start with an anchor, a new table's head line is the core's: the agent wrote only its rows.
+  const wrote = (a: AnchorId): boolean => {
+    const starting = f.after.flatMap((x) => (x.text.startsWith(`{${a}}`) || x.text.includes(`\n{${a}}`) ? [x.text] : []));
+    return starting.length > 0 && !starting.some((t) => t.startsWith(`{${a}} ⟦table · `) || t.includes(`\n{${a}} ⟦table · `));
+  };
   const minted = flat.flatMap((x) =>
     x.asked.kind === "insert_blocks"
-      ? x.asked.anchors.filter((a) => starts.has(a) && !heads.has(a) && !f.base.blocks.has(a))
+      ? x.asked.anchors.filter((a) => !f.base.blocks.has(a) && wrote(a))
       : [],
   );
   const first = receipts[0];
@@ -285,7 +281,12 @@ function onLine(base: FolderBase, n: ReceiptNote): ReceiptNote {
  * not where the save changes that style too, whose note says the look it ends with.
  */
 const looksOf = (receipts: readonly Applied[], { base, after }: SaveFacts): ReceiptNote[] => {
-  const inEffect = lookAfter(stylesText(base), after.find((f) => f.path === STYLES_FILE)?.text ?? "");
+  // styles.md is read whole for it, so only once a note asks.
+  let read: ReturnType<typeof lookAfter> | null = null;
+  const inEffect: ReturnType<typeof lookAfter> = (n) => {
+    read ??= lookAfter(stylesText(base), after.find((f) => f.path === STYLES_FILE)?.text ?? "");
+    return read(n);
+  };
   const said = new Set<string>();
   const changed = new Set(
     receipts.flatMap((x) => x.notes.flatMap((n) => (n.note === "style_changed" ? [n.style] : []))),

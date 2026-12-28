@@ -9,7 +9,7 @@ import type { BaseEntry, BaseView } from "./base.ts";
 import { untyped } from "./line.ts";
 import type { Collect } from "./collect.ts";
 import { wordsOf } from "./repair.ts";
-import type { Seq } from "./seq.ts";
+import { isOwn, type Seq } from "./seq.ts";
 
 /** So many words in a row, gone from one line and new on another, went from the one to the other. */
 const SURE = 4;
@@ -57,9 +57,13 @@ function unread(
 
 /** The lines of a sequence in order, the parser's refused ones too, each block taken out after the line above it. */
 function linesOf(view: BaseView, seq: Seq, parsed: readonly FolderProblem[]): Line[] {
+  // Where each line has a block and each block its line, words go between the lines that changed alone.
+  const own = seq.entries.filter((e) => e.base !== null).length;
+  const whole = own === seq.entries.length && own === (view.groups.get(seq.group) ?? []).length && parsed.every((p) => p.at === null);
+  const entries = whole ? seq.entries.filter((e) => !isOwn(e)) : seq.entries;
   const files = (view.files.get(seq.group) ?? []).map((f) => f.path);
   const placeOf = (at: LineAt): number => files.indexOf(at.file) * 1_000_000 + at.line;
-  const read = new Set(seq.entries.map((e) => placeOf(e.line.at)));
+  const read = new Set(whole ? [] : seq.entries.map((e) => placeOf(e.line.at)));
   const places = new Map<AnchorId, number>();
   const line = (at: LineAt, base: BaseEntry | null, now: string, row: boolean, same = false): Line => {
     if (base !== null) places.set(base.anchor, placeOf(at));
@@ -69,14 +73,14 @@ function linesOf(view: BaseView, seq: Seq, parsed: readonly FolderProblem[]): Li
   };
   const has = (at: LineAt): boolean => files.includes(at.file) && !read.has(placeOf(at));
   const wrote = [
-    ...seq.entries.map((e) => {
+    ...entries.map((e) => {
       const same = e.base !== null && untyped(e.line, e.base.line);
       return line(e.line.at, e.base, same ? "" : wordsOf(e.line), e.line.kind === "row", same);
     }),
     ...unread(view, parsed, has).map((p) => line(p.at, p.base, p.words, false)),
   ];
   let above = -1;
-  const gone = (view.groups.get(seq.group) ?? []).flatMap((b): Line[] => {
+  const gone = (whole ? [] : (view.groups.get(seq.group) ?? [])).flatMap((b): Line[] => {
     const at = places.get(b.anchor);
     above = at ?? above;
     if (at !== undefined) return [];
@@ -174,7 +178,6 @@ export function tieCarried(
     else if ("at" in a.on && "gone" in b.on) out.follows.push([b.on.gone, a.on.at]);
   }
   // A refused line that names a paragraph no line holds any more is that one, however few its words.
-  const held = heldBy(seqs);
   const refused = [
     ...seqs.flatMap((s) => s.entries.flatMap((e) => (e.refused ? [e.line] : []))),
     ...parsed.flatMap(({ at, wrote }) =>
@@ -183,6 +186,7 @@ export function tieCarried(
         : [...(wrote ?? "").matchAll(NAMED)].map((m) => ({ at, anchor: m[1] as AnchorId })),
     ),
   ];
+  const held = refused.length === 0 ? new Set() : heldBy(seqs);
   for (const { at, anchor } of refused)
     if (anchor !== "new" && !held.has(anchor)) out.follows.push([anchor, at]);
 }

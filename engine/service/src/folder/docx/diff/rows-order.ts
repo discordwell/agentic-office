@@ -36,7 +36,9 @@ export function rowsAside(view: BaseView, seq: Seq): Set<number> {
   seq.entries.forEach((e, k) => {
     const b = e.base;
     if (b?.block.kind !== "row" || e.line.kind !== "row" || e.refused) return;
-    rows.set(b.block.table, [...(rows.get(b.block.table) ?? []), [b.order, k]]);
+    const own = rows.get(b.block.table);
+    if (own === undefined) rows.set(b.block.table, [[b.order, k]]);
+    else own.push([b.order, k]);
   });
   const aside = new Set<number>();
   for (const pairs of rows.values()) {

@@ -33,7 +33,7 @@ import {
   type WSdtBlock,
   type WTable,
 } from "../wml/index.ts";
-import { alike as saysTheSame } from "../kept.ts";
+import { alike as saysTheSame, keptSteps } from "../kept.ts";
 import { boxForms, boxWords, plainParts } from "./box-words.ts";
 import { headingOf, listOf, sectionFacts } from "./describe.ts";
 import { storyLock } from "./lock.ts";
@@ -786,7 +786,15 @@ function* flat(story: Story, wdoc: WDoc): Steps<Flat> {
   return f;
 }
 
+const besideBy = keptSteps<StoryView>();
+/** The view of a story: that of an earlier draft for a header or footer, of which a long file can have a hundred, where it reads the same. */
 export function* flatSteps(story: Story, wdoc: WDoc): Steps<StoryView> {
+  if (!/^(?:hdr|ftr)/u.test(story.scope)) return yield* flattened(story, wdoc);
+  const by = [story.scope, JSON.stringify(story.shows), [...story.rels].join(), wdoc.sheet, wdoc.numbering, wdoc.restricted, [...wdoc.noteNumbers].join(), ...story.blocks];
+  return yield* besideBy(story.named, by, () => flattened(story, wdoc));
+}
+
+function* flattened(story: Story, wdoc: WDoc): Steps<StoryView> {
   yield;
   const f = yield* flat(story, wdoc);
   yield;
