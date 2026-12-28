@@ -11,12 +11,12 @@ import type {
   DocState,
 } from "@agentic-office/contracts";
 import type { AnchorId, PartName } from "@agentic-office/types";
-import { AnchorMapMismatch, bindAnchors, type BoundDoc, type BoundStory } from "../anchors/bind.ts";
+import { AnchorMapMismatch, bindAnchors, blocksOf, inOrder, type BoundDoc } from "../anchors/bind.ts";
 import { matchedNotes } from "../anchors/note-names.ts";
 import { boxChecked, boxesIn } from "../constructs/check.ts";
 import { wrappersIn } from "../constructs/edges.ts";
 import { listsIn } from "../constructs/older.ts";
-import { keptByRun, keptWith } from "../kept.ts";
+import { keptWith } from "../kept.ts";
 import {
   CONTENT_TYPES_PART,
   contentTypeOf,
@@ -26,6 +26,7 @@ import {
 } from "../opc/index.ts";
 import { parseContentTypes } from "../opc/content-types.ts";
 import { boxLinks, shownText } from "../projection/box-words.ts";
+import type { ViewBlock } from "../projection/model.ts";
 import { present } from "../projection/present.ts";
 import { removes } from "../revisions/read/shape.ts";
 import { viewOf } from "../projection/view.ts";
@@ -39,8 +40,7 @@ import {
   CUSTOM_XML_PROPS_TYPE,
   customXmlParts,
   entriesOf,
-  firstRead,
-  nameElements,
+    nameElements,
   NOTE_PARTS,
   placesOf,
   readDocument,
@@ -60,54 +60,38 @@ interface Wrappers {
   readonly text: string;
 }
 const NO_WRAPPERS: Wrappers = { facts: "", links: [], text: "" };
-const factsOf = (w: Wrappers | undefined): string[] =>
-  (w?.facts ?? "").split("\u0000").filter((s) => s !== "");
+const factsOf = (w: Wrappers): string[] =>
+  w.facts.split("\u0000").filter((s) => s !== "");
 
-const factsBy = keptWith<ReadonlyMap<AnchorId, Wrappers>>();
-const wrappersBy = keptByRun<readonly (readonly [AnchorId, Wrappers])[]>();
-const wrappersOf = keptWith<Wrappers | null>();
-/** A note's number, which other notes change. */
-const NUMBERED = /⟦(?:fn|en) /u;
-
-function wrapperFacts(state: DocState): ReadonlyMap<AnchorId, Wrappers> | null {
+/**
+ * The links and controls of each block that two drafts do not show as the very same one, where it has any in either: the
+ * base's in their order, then those that only the draft's blocks have. A block that is the same holds the same.
+ */
+function wrappersApart(base: DocState, draft: DocState): (readonly [AnchorId, Wrappers, Wrappers])[] {
+  let bounds: readonly [BoundDoc, BoundDoc];
   try {
-    const bound = bindAnchors(viewOf(state.doc), state.anchors);
-    return factsBy(bound, [], () => wrappersBound(bound));
+    bounds = [bindAnchors(viewOf(base.doc), base.anchors), bindAnchors(viewOf(draft.doc), draft.anchors)];
   } catch (error) {
-    if (error instanceof AnchorMapMismatch) return null;
+    if (error instanceof AnchorMapMismatch) return [];
     throw error;
   }
+  const [b, d] = bounds;
+  const [was, fresh]: [(readonly [AnchorId, Wrappers, Wrappers])[], Map<AnchorId, Wrappers>] = [[], new Map()];
+  for (const [anchor, x, y] of blocksOf(b).against(blocksOf(d))) {
+    const [from, to] = [x === undefined ? null : wrappersOf(b, anchor, x), y === undefined ? null : wrappersOf(d, anchor, y)];
+    if (from !== null) was.push([anchor, from, to ?? NO_WRAPPERS]);
+    else if (to !== null) fresh.set(anchor, to);
+  }
+  return [...was, ...inOrder(d, fresh.keys()).map((anchor) => [anchor, NO_WRAPPERS, fresh.get(anchor) ?? NO_WRAPPERS] as const)];
 }
 
-function wrappersBound(bound: BoundDoc): ReadonlyMap<AnchorId, Wrappers> {
+function wrappersOf(bound: BoundDoc, anchor: AnchorId, b: ViewBlock): Wrappers | null {
   const { wdoc } = bound.view;
-  const notes = [...wdoc.noteNumbers].join();
-  return new Map(
-    bound.stories.flatMap((s) => {
-      const n = wdoc.stories.find((x) => x.part === s.story.part)?.named;
-      return [...wrappersBy(s.story.blocks, [s.anchors], [notes], (from, to) => wrappersFrom(wdoc, n, s, from, to))].flat();
-    }),
-  );
-}
-
-function wrappersFrom(wdoc: WDoc, n: Named | undefined, s: BoundStory, from: number, to: number): (readonly [AnchorId, Wrappers])[] {
-  const out: (readonly [AnchorId, Wrappers])[] = [];
-  s.story.blocks.slice(from, to).forEach((b, i) => {
-    const anchor = s.anchors[from + i];
-    if (anchor === undefined) return;
-    const boxed = boxLinks(b.body);
-    if (boxed.length > 0) {
-      const facts = boxed.map((l) => `link ${l.target}`).sort();
-      out.push([anchor, { facts: facts.join("\u0000"), links: boxed, text: shownText(b.body) }]);
-    }
-    if (b.source.k !== "p") return;
-    const { pieces } = b.source.para;
-    const read = (): Wrappers | null => wrappersAmong(pieces, n, wdoc);
-    const numbered = b.body.k === "text" && NUMBERED.test(b.body.text);
-    const own = numbered ? read() : wrappersOf(firstRead(pieces), [], read);
-    if (own !== null) out.push([anchor, own]);
-  });
-  return out;
+  const part = bound.stories[bound.at.get(anchor)?.story ?? -1]?.story.part;
+  const own = b.source.k === "p" ? wrappersAmong(b.source.para.pieces, wdoc.stories.find((x) => x.part === part)?.named, wdoc) : null;
+  const boxed = own === null ? boxLinks(b.body) : [];
+  if (boxed.length === 0) return own;
+  return { facts: boxed.map((l) => `link ${l.target}`).sort().join("\u0000"), links: boxed, text: shownText(b.body) };
 }
 
 /** The links and controls of a paragraph; null for none. */
@@ -162,9 +146,6 @@ function wentWithWords(was: Wrappers, now: Wrappers, declared: string | null | u
 }
 
 function wrapperStatements(base: DocState, draft: DocState, ctx: CheckContext): CheckStatement[] {
-  const b = wrapperFacts(base);
-  const d = wrapperFacts(draft);
-  if (b === null || d === null) return [];
   const declared = ctx.constructs ?? [];
   // A block the receipts say was deleted takes its links and controls with it: the delete declared that change.
   const deleted = new Set(ctx.declared.filter((x) => x.text === null).map((x) => x.anchor));
@@ -174,9 +155,7 @@ function wrapperStatements(base: DocState, draft: DocState, ctx: CheckContext): 
     now === "" && !(texts.get(anchor) ?? "⟦control ").includes("⟦control ");
   const out: CheckStatement[] = [];
   const changed = new Set<AnchorId>();
-  for (const anchor of new Set([...b.keys(), ...d.keys()])) {
-    const [from, to] = [b.get(anchor) ?? NO_WRAPPERS, d.get(anchor) ?? NO_WRAPPERS];
-    if (from === to) continue;
+  for (const [anchor, from, to] of wrappersApart(base, draft)) {
     const [was, now] = [from.facts, to.facts];
     // A link may take in more words, or fewer, and lead where it did.
     if (JSON.stringify(from.links) !== JSON.stringify(to.links)) changed.add(anchor);
@@ -372,12 +351,9 @@ export function wrappersWritten(
   base: DocState,
   draft: DocState,
 ): ChangeCard["notTracked"][number][] {
-  const b = wrapperFacts(base) ?? new Map<AnchorId, Wrappers>();
-  const d = wrapperFacts(draft) ?? new Map<AnchorId, Wrappers>();
   const out: ChangeCard["notTracked"][number][] = [];
-  for (const anchor of new Set([...b.keys(), ...d.keys()])) {
-    if (b.get(anchor) === d.get(anchor)) continue;
-    const [x, y] = [b, d].map((m) => factsOf(m.get(anchor))) as [string[], string[]];
+  for (const [anchor, from, to] of wrappersApart(base, draft)) {
+    const [x, y] = [factsOf(from), factsOf(to)];
     const moved = [...x.filter((s) => !y.includes(s)), ...y.filter((s) => !x.includes(s))];
     for (const what of ["link", "control"] as const)
       if (moved.some((s) => s.startsWith(what))) out.push({ anchor, what });
@@ -390,13 +366,10 @@ export function constructCounts(base: DocState, draft: DocState): ConstructCount
   const ds = slotFacts(draft);
   const fills = [...bs].filter(([key, text]) => ds.get(key) !== text).length;
   const notes = newNotes(base, draft);
-  const b = wrapperFacts(base) ?? new Map<AnchorId, Wrappers>();
-  const d = wrapperFacts(draft) ?? new Map<AnchorId, Wrappers>();
   let links = 0;
   let controls = 0;
-  for (const anchor of new Set([...b.keys(), ...d.keys()])) {
-    if (b.get(anchor) === d.get(anchor)) continue;
-    const [x, y] = [b, d].map((m) => factsOf(m.get(anchor))) as [string[], string[]];
+  for (const [, from, to] of wrappersApart(base, draft)) {
+    const [x, y] = [factsOf(from), factsOf(to)];
     const gone = x.filter((s) => !y.includes(s));
     const fresh = y.filter((s) => !x.includes(s));
     const count = (what: string): number =>

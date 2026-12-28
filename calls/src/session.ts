@@ -126,6 +126,8 @@ function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked"> & Partial<
       policy: {
         ...policyOf(writing.tracked ? "tracked" : "direct", writing.like?.lists ?? [], writing.like?.table ?? null, false, writing.author),
         ...(writing.onlyAsked === true ? { stylesAsDefined: true as const } : {}),
+        // Of what the close says a call reads its outcome alone.
+        unstated: true,
       },
       limits: DEFAULT_LIMITS,
       regex: regexRunner,
