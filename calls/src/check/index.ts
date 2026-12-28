@@ -10,6 +10,7 @@ import type { Format, Refused } from "../types.ts";
 import { foundSince } from "./against.ts";
 import { bookHolds } from "./book.ts";
 import { deckHolds } from "./deck.ts";
+import { misfitsFound } from "./deck-fits.ts";
 import { pdfHolds } from "./pdf.ts";
 import type { Checked, CheckOptions, Held } from "./types.ts";
 import { wordHolds } from "./word.ts";
@@ -56,7 +57,8 @@ export async function check(file: Uint8Array, options: CheckOptions = {}): Promi
 
 async function checked(file: Uint8Array, against: Uint8Array | undefined, limitMs: number | undefined): Promise<Checked | Refused> {
   const held = await holdsOf(file);
-  if (!held.ok || against === undefined) return held.ok ? { ...held, found: [], notes: [] } : held;
+  if (!held.ok) return held;
+  if (against === undefined) return { ...held, found: held.format === "deck" ? misfitsFound(file) : [], notes: [] };
   const since = await foundSince(file, held.format, against, limitMs);
   return "ok" in since ? since : { ...held, ...since };
 }

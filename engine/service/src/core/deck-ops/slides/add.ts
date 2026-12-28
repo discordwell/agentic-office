@@ -43,6 +43,7 @@ import { landedAt, landingAfter, type Landing } from "./place.ts";
 import { idSplices, insertSlideEntry, newSlideId } from "./pres.ts";
 import { invalid, layoutNamed, layoutNotFound, masterLabelled } from "./resolve.ts";
 import { editSection } from "./sections.ts";
+import { languageBeside } from "../../deck-write/language-beside.ts";
 
 type Add = Extract<SlideOp, { op: "add_slide" }>;
 
@@ -112,9 +113,8 @@ function madeFooters(
 }
 
 const langOf = (chain: SlideChain, n: SlideModel | null): string => {
-  const s = n === null ? chain.state.deck.slides[0] : n;
-  const t = s === undefined ? null : chain.plan().tokens(s.part);
-  return /\slang="([^"]+)"/u.exec(t?.source ?? "")?.[1] ?? "en-US";
+  const plan = chain.plan();
+  return languageBeside({ ...chain.state, tokens: (part) => plan.tokens(part) }, n ?? chain.state.deck.slides[0] ?? null);
 };
 
 const FOOT_WORDS: Readonly<Record<string, "dt" | "ftr">> = { date: "dt", footer: "ftr" };

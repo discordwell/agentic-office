@@ -4,6 +4,8 @@
 import { sentence } from "../said.ts";
 
 const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
+  // `{e47mb8} content ·` is how the folder's line begins.
+  [/\bthe `\{([a-z0-9]{5,8})\}[^`]*` line\b/gu, "the line $1"],
   // A line or a cell is named as `read` names it, and no sentence begins with a name, which has no capitals.
   [/^\{([a-z0-9]{5,8})\}/u, "The line $1"],
   [/\{([a-z0-9]{5,8})\}/gu, "$1"],
@@ -48,10 +50,13 @@ const KNOWN: readonly (readonly [RegExp, (m: RegExpExecArray) => Said])[] = [
   ],
 ];
 
+/** ao's own words of a deck's line as a sentence for a call. */
+export const inACall = (words: string): string => sentence(IN_A_CALL.reduce((t, [from, to]) => t.replace(from, to), words));
+
 export function problemSaid(why: string): Said {
   for (const [is, as] of KNOWN) {
     const m = is.exec(why);
     if (m !== null) return as(m);
   }
-  return { code: "not_written", said: sentence(IN_A_CALL.reduce((t, [from, to]) => t.replace(from, to), why)) };
+  return { code: "not_written", said: inACall(why) };
 }

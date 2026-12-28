@@ -20,6 +20,8 @@ import type { Paint } from "../shapes/paint.ts";
 import { fillXml } from "../shapes/xml.ts";
 import type { DeckWork } from "../work.ts";
 import type { CellLook } from "./look.ts";
+import { spokenAs } from "../language-beside.ts";
+import { spokenOn } from "../shapes/add.ts";
 
 /** A year in a table's first column names its row. */
 const YEAR = /^(1[89]|2[01])\d\d$/u;
@@ -144,7 +146,8 @@ function paragraphOf(
   // Every paragraph's end mark takes the size too, as PowerPoint writes a table set to one size.
   const end =
     sz === null ? p.end : withAttr(p.end ?? newEl(`${a}endParaRPr`), "sz", sz, RPR_ATTRS);
-  const cell = { ...p, pPr, items: worded.map(sized), end };
+  const own = w.state.deck.slides.find((x) => x.part === s.part);
+  const cell = spokenAs({ ...p, pPr, items: worded.map(sized), end }, own === undefined ? undefined : spokenOn(w, own));
   return linkedNew(() => new PartLinks(w, s.part), cell, nw.value.links ?? []);
 }
 

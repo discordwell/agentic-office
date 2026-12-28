@@ -55,14 +55,29 @@ export interface DeckComment {
 }
 
 /**
+ * What is wrong with how a box stands on its slide, by ao's own measure of its words, in points. A cover that was meant, a
+ * caption on a picture or a badge on a card, is none, nor is what runs past a box where no viewer sees it.
+ */
+export interface DeckFits {
+  /** Its words, or a table's rows, need the height `needs`, `by` more than there is, or, `across`, the width, where words are set not to break into lines. */
+  readonly over?: { readonly by: number; readonly needs: number; readonly across?: true };
+  /** The boxes behind it that it hides words of, or whose words or edges its own words run into, each with the part where they meet. */
+  readonly covers?: readonly { readonly line: string; readonly wide: number; readonly high: number }[];
+  /** It, or its words, run `by` past this edge of the slide; `wholly`: nothing of it is on the slide. */
+  readonly outside?: { readonly side: "left" | "right" | "top" | "bottom"; readonly by: number; readonly wholly: boolean };
+  /** All of it, a sentence for each, with what mends it where ao knows. */
+  readonly said: string;
+}
+
+/**
  * A slide's own line, a box (a placeholder, a text box, a shape, a picture, a table, a chart, a group), a paragraph, a
  * row, a line of a chart, a box's alt text, the notes' own line.
  */
 export interface DeckLine extends LineBase {
   readonly part: DeckPart;
   /**
-   * As ao's folder writes it, in inches, without the {name} before it and without what ao works out for an agent (how the
-   * words fit, the lines that start with ⚑). A {name} within it is another line's or a cell's, as an arrow's ends are:
+   * As ao's folder writes it, in inches, without the {name} before it and without what ao works out for an agent (the
+   * lines that start with ⚑): how the words fit stands in `fits`. A {name} within it is another line's or a cell's, as an arrow's ends are:
    * `# slide · layout "Title and Content"`, `title · x 0.50 y 0.30 w 9.00 h 1.25: What changes`,
    * `• Fees rise by **3%**` with two spaces before it for each level below the first, `| Boat | Fee |`,
    * `series "Boats": 12 · 30 · 44`, `alt: A boat at its berth`.
@@ -93,6 +108,8 @@ export interface DeckLine extends LineBase {
   readonly chart?: DeckChart;
   /** The comments on this slide or box, in their order; not there for a line without any. */
   readonly comments?: readonly DeckComment[];
+  /** On a box's own line, where `fits` was asked for: what is wrong with how it stands on the slide; not there where nothing is. */
+  readonly fits?: DeckFits;
 }
 
 /** Something that stands on many slides, by its master or its layouts. */
@@ -158,6 +175,12 @@ export interface DeckReading extends ReadingBase {
   readonly facts: DeckFacts;
 }
 
+export interface DeckFindEdit {
+  readonly find: string;
+  readonly text: string;
+  readonly part?: DeckPart;
+}
+
 export type DeckEdit =
   /**
    * The line's new text, as a `Line` writes it; each further line of `text` is a new one after it. In a box's text its
@@ -180,6 +203,12 @@ export type DeckEdit =
   | { readonly slide: string; readonly hidden?: boolean; readonly layout?: string }
   /** The words of a box, a paragraph or a slide's notes, and nothing else of the line. */
   | { readonly line: string; readonly words: string }
+  /**
+   * Words that stand in one place of the deck, or of its `part`, become others, as in a Word file: in a point, a title, a
+   * cell, the notes, a chart's names, or in what a master draws on many slides. The rest of the line stays, and the new
+   * words look as those they replace. Several such edits may be of one line.
+   */
+  | DeckFindEdit
   | { readonly line: string; readonly box: Box }
   | { readonly cell: string; readonly value: string }
   /** A new column with a cell for each row, or one taken out, by any of its cells. */
@@ -244,6 +273,8 @@ export interface DeckChange extends ChangeBase {
   readonly oldShape: number | null;
   /** Of an added or a moved line: the line of the newer file that it stands after; null for the first. */
   readonly after?: string | null;
+  /** Where several edits by words changed the line: all of them. */
+  readonly edits?: readonly number[];
   /** What changed where the two texts do not show it, as "18 pt → 24 pt", "hidden" or `on the layout "Title Slide"`. */
   readonly what?: string;
 }

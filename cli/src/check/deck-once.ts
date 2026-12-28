@@ -9,7 +9,7 @@ import { flatBox } from "./deck-flat-box.ts";
 import { landsClear, runsPerhaps, runsUnseen } from "@agentic-office/deck/found/deck-lands";
 import { boxHolds, pastBand } from "./deck-past-band.ts";
 import { pastEdge } from "./deck-past-edge.ts";
-import { isSetOn } from "./deck-set-on.ts";
+import { isSetOn } from "@agentic-office/deck/found/deck-set-on";
 import { leaves, type Slide } from "@agentic-office/deck/found/drawn-slide";
 
 /** Pieces that one other meets, from which on they are one fault of that one. */

@@ -4,7 +4,7 @@
 // no box has no layout from core/fit; it reads not_computed, "no box".
 import type { DeckFlag, FitFact, FontMetricsSource, FontShown } from "@agentic-office/contracts";
 import { wholeEmu, type AnchorId } from "@agentic-office/types";
-import { fitSlide, frameOf, intersect, type BodyFit, type PieceExtent } from "../fit/index.ts";
+import { fitSlide, frameOf, intersect, type BodyFit, type PieceExtent, type SlideFit } from "../fit/index.ts";
 import { fillCrop, shownOf } from "../pml/crop.ts";
 import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
 import { pictureAside } from "./aside.ts";
@@ -164,15 +164,15 @@ function lookFlags(
   if (dense !== null) out.get(key([dense.index]))?.flags.push(dense.flag);
 }
 
-/** Each piece's fit and geometry flags on one slide, by spTree path, with the anchors the deck's map gives. */
+/** Each piece's fit and geometry flags on one slide, by spTree path, with the anchors the deck's map gives. `fit`: the slide's own, where it is made already. */
 export function slideGeometry(
   deck: DeckModel,
   slide: SlideModel,
   number: number,
   fonts: FontMetricsSource,
   anchorOf: (path: readonly number[]) => AnchorId | null,
+  fit: SlideFit = fitSlide(deck, slide, fonts),
 ): ReadonlyMap<string, PieceGeometry> {
-  const fit = fitSlide(deck, slide, fonts);
   const byPath = extents(fit.pieces);
   const bodies = new Map(
     fit.bodies.filter((b) => b.cell === undefined).map((b) => [key(b.path), b]),
