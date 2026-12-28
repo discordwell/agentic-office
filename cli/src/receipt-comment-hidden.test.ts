@@ -1,6 +1,6 @@
-// A tracked save that strikes every word of an existing comment's range lets the range take in the kept word beside
-// them, so that Word shows it. Where no word is left for it, the receipt names the comment on a line of its own: Word
-// does not show it until the change is decided.
+// A tracked save that strikes every word of an existing comment's range leaves the range on those words, with the new
+// ones among them where the line is rewritten. Where nothing takes their place, the receipt names the comment on a line
+// of its own: Word does not show it until the change is decided.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -41,12 +41,12 @@ const named = (saved: { text: string }): number =>
 
 describe("an existing comment whose words a tracked save strikes", () => {
   it.each([
-    ["a rewrite strikes every word of its range", "The tenant may keep one small dog", RULE, NEW_RULE, 'on "No"'],
-    ["a deletion strikes every word of its range", "one small dog", "one small dog ", "", 'its range takes in "keep" so that Word shows it'],
-  ])("takes in the word beside them where %s, and the receipt says nothing of it", async (_, on, from, to, said) => {
+    ["the new words where a rewrite strikes every word of its range", "The tenant may keep one small dog", RULE, NEW_RULE, `on "${NEW_RULE}"`, 0],
+    ["the struck ones where a deletion does, and the receipt names it", "one small dog", "one small dog ", "", 'on "one small dog" (on deleted words only', 1],
+  ])("stands on %s", async (_, on, from, to, said, times) => {
     const out = await saved(on, from, to);
     expect(out.comment).toContain(said);
-    expect(named(out)).toBe(0);
+    expect(named(out)).toBe(times);
   });
 
   it("is named once where no word is left in the document", async () => {

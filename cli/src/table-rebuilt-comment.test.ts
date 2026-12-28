@@ -1,7 +1,6 @@
 // A table whose rows no longer fit its columns is saved as a new one, and a comment in a cell of the old one no longer
 // stops the save. Written directly, the comment goes with the old table's words, as Word deletes a comment with them,
-// and the receipt names it; tracked, it stays on the old table's struck words, which Reject gives back, its range
-// reaching the next kept word, so that Word shows it.
+// and the receipt names it; tracked, it stays on the old table's struck words, which Reject gives back.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -63,7 +62,7 @@ describe("a table saved as a new one with a comment in a cell", () => {
       exit: out.exit,
       comments: comments(out.file),
       listed: bodyLines(out.file).some((l) =>
-        /^\s*↳ comment #\d+ by Ines Tolvard on "Rope .*its range takes in "Prices" so that Word shows it/u.test(l),
+        /^\s*↳ comment #\d+ by Ines Tolvard on "Rope" \(on deleted words only, which Word does not show\)/u.test(l),
       ),
     }).toEqual({ exit: 0, comments: 2, listed: true });
   });
