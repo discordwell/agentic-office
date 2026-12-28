@@ -85,6 +85,10 @@ export class Carrying {
 
   /** A stretch of markup of `theirs` that has no more than tags and properties, as a run's or a link's opening. */
   loose(xml: string, from: PartName, into: PartName): string {
+    const n = /<(?!\/?w:)[^\/]|\s(?!w:)[\w.-]+:\w+=/u.test(xml) ? namedPart(this.#theirs, from) : null;
+    return this.#led(n === null ? xml : this.#declared(n, into, xml), from, into);
+  }
+  #led(xml: string, from: PartName, into: PartName): string {
     if (!/\s(?:r:|w:(?:val|id|anchor)=)/u.test(xml)) return xml;
     return xml
       .replace(/(\sr:\w+=)"([^"]*)"/gu, (_, a: string, id: string) => `${a}"${escapeAttribute(this.#rel(from, id, into))}"`)
@@ -250,7 +254,7 @@ export class Carrying {
   /** The namespaces that markup of a part of `theirs` needs, on the part of `now` it goes into, or on itself. */
   #declared(n: Named, into: PartName, xml: string): string {
     const root = this.#root(into);
-    if (root === null) return xml;
+    if (root === null || !root.lacks(n, xml)) return xml;
     const more = root.admit(n);
     return more === "" ? xml : xml.replace(/^<[^\s/>]+/u, (tag) => tag + more);
   }

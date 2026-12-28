@@ -344,6 +344,16 @@ test("the words of a text box come over beside what now wrote round it", async (
   expect(r.clashes).toEqual([]);
 });
 
+test("a style's look comes over with the names it is written with", async () => {
+  const w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+  const theirs = edited(base, "/word/styles.xml", (x) =>
+    x.replace("<w:styles ", `<w:styles xmlns:w14="${w14}" `).replace(/(w:styleId="Normal"[^]*?)(<\/w:style>)/u, '$1<w:rPr><w:sz w:val="26"/><w14:ligatures w14:val="standard"/></w:rPr>$2'),
+  );
+  const r = await joined({ base, theirs, now: lines(LOFT, NEEDLES, GATE, TAR, "The oars are oiled.") });
+  expect(brief(r.differs)).toEqual([["added", null, "The oars are oiled."]]);
+  expect(partOf(r.file, "/word/styles.xml")).toMatch(/<w:styles [^>]*xmlns:w14=[^]*<w14:ligatures/u);
+});
+
 test("a picture that theirs put another in the place of comes over, though its markup is the same", async () => {
   const shown = (image: string, more = ""): Uint8Array => word(para(run(LOFT)) + para(picture) + more, { image: `<svg xmlns="http://www.w3.org/2000/svg"><title>${image}</title></svg>` });
   const r = await joined({ base: shown("old berth"), theirs: shown("new berth"), now: shown("old berth", para(run(GATE))) });

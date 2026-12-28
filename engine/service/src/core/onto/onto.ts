@@ -13,7 +13,7 @@ import { mainDocumentPart, relationshipsOf, replaceParts } from "../opc/index.ts
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 import { Blocks, Side, type Kin, type Met, type Only, type Wishes } from "./blocks.ts";
 import { Carrying } from "./carry.ts";
-import { patched, elementsOf, type Kind } from "./props.ts";
+import { patched, elementsOf, type Kind, type Prop } from "./props.ts";
 import { withRemarks, type Remarks } from "./remarks.ts";
 
 /** One part of the three files: its scope in each, null in one that has no such part, and which line is which. */
@@ -202,7 +202,7 @@ export function putOnto(ask: OntoAsk): Onto {
     clashes.push(...blocks.clashes.map((m) => ({ ...m, part })));
     beside.push(...blocks.beside.map((m) => ({ ...m, part })));
   }
-  const styled = styleSplices(ask);
+  const styled = styleSplices(ask, carry);
   if (styled !== null && styled.splices.length > 0) untracked.add("a style");
   if (styled !== null) splices.set(styled.part, styled.splices);
   const { gone, changed, settled } = ask.remarks;
@@ -261,7 +261,7 @@ function recounted(ask: OntoAsk, doc: OpenDocument): OpenDocument {
   return done?.state.doc ?? doc;
 }
 
-function styleSplices(ask: OntoAsk): { readonly part: PartName; readonly splices: XmlSplice[] } | null {
+function styleSplices(ask: OntoAsk, carry: Carrying): { readonly part: PartName; readonly splices: XmlSplice[] } | null {
   if (ask.styles.size === 0) return null;
   const sheet = (doc: OpenDocument): { part: PartName | null; n: Named | null; by: Map<string, number> } => {
     const part = related(relationshipsOf(doc, mainDocumentPart(doc)), "styles");
@@ -277,6 +277,8 @@ function styleSplices(ask: OntoAsk): { readonly part: PartName; readonly splices
   };
   const [b, t, n] = [sheet(ask.base), sheet(ask.theirs), sheet(ask.now)];
   if (b.n === null || t.n === null || n.n === null || n.part === null) return null;
+  const [from, into] = [t.part, n.part];
+  const mapped = (p: Prop): string => (from === null ? p.xml : carry.loose(p.xml, from, into));
   const splices: XmlSplice[] = [];
   const defaults = ask.styles.get(DEFAULTS);
   if (defaults !== undefined)
@@ -285,7 +287,7 @@ function styleSplices(ask: OntoAsk): { readonly part: PartName; readonly splices
         const pr = child(s, child(s, child(s, s.t.root, "w:docDefaults"), `w:${kind}Default`), `w:${kind}`);
         return pr < 0 ? "" : elementText(s, pr);
       }) as [string, string, string];
-      const p = patched(kind, { base: x, theirs: y, now: z }, elementsOf(kind, defaults), ask.prefer);
+      const p = patched(kind, { base: x, theirs: y, now: z }, elementsOf(kind, defaults), ask.prefer, mapped);
       const at = child(n.n, child(n.n, child(n.n, n.n.t.root, "w:docDefaults"), `w:${kind}Default`), `w:${kind}`);
       if (p.changed && at >= 0) splices.push({ ...elementRange(n.n.t, at), text: p.xml === "" ? `<w:${kind}/>` : p.xml });
     }
@@ -298,7 +300,7 @@ function styleSplices(ask: OntoAsk): { readonly part: PartName; readonly splices
         return pr < 0 ? "" : elementText(s, pr);
       };
       const now = of(n.n, z);
-      const p = patched(kind, { base: of(b.n, x), theirs: of(t.n, y), now }, elementsOf(kind, turns), ask.prefer);
+      const p = patched(kind, { base: of(b.n, x), theirs: of(t.n, y), now }, elementsOf(kind, turns), ask.prefer, mapped);
       if (!p.changed) continue;
       const pr = child(n.n, z, `w:${kind}`);
       const next = kind === "pPr" ? children(n.n, z).find((c) => /^w:(?:rPr|tblPr|trPr|tcPr|tblStylePr)$/u.test(n.n?.name[c] ?? "")) : children(n.n, z).find((c) => /^w:(?:tblPr|trPr|tcPr|tblStylePr)$/u.test(n.n?.name[c] ?? ""));
