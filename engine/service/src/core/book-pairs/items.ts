@@ -2,6 +2,7 @@
 import type { SheetModel } from "../sml/index.ts";
 import type { CellDiff, SheetDiff } from "./diff.ts";
 import type { Reordered } from "./line-map.ts";
+import type { Strip } from "./sheet-map.ts";
 
 export type Axis = "rows" | "cols";
 
@@ -14,6 +15,8 @@ export const itemOf = {
   /** One cell of a line that is new or gone, where each is told by itself. */
   within: (line: string, n: number): string => `${line} ${n}`,
   order: (s: SheetDiff, axis: Axis, r: Reordered): string => `order ${axis} ${s.old.key} ${r.first}`,
+  /** The order of a block of columns whose rows went by themselves. */
+  strip: (s: SheetDiff, x: Strip): string => `order strip ${s.old.key} ${x.left}`,
   sheetAdded: (s: SheetModel): string => `sheet added ${s.key}`,
   sheetRemoved: (s: SheetModel): string => `sheet removed ${s.key}`,
   /** What stands beside a sheet's cells, by its kind and its place among those of the kind in ThingsDiff. */

@@ -33,6 +33,8 @@ export interface Lost {
   readonly words: readonly string[];
   /** Whether a text of `now` stands in no cell any more, so that the table of texts has one that nobody reads. */
   readonly texts: boolean;
+  /** The values that `now` has fewer of than the base. */
+  readonly fewer: ReadonlySet<string>;
 }
 
 /** `typed`: the values that `theirs` typed, where not all it did is asked for: then what goes is counted, and not what is missing of the rest. */
@@ -43,7 +45,7 @@ export function lostIn({ base, theirs, now, made }: Readonly<Record<"base" | "th
   if (typed === null) for (const [sign, n] of did) if (n > 0 && (done.get(sign) ?? 0) <= 0) gone.add(sign);
   if (gone.size > 0) for (const s of made.sheets) for (const line of rowLines(s)) for (const sign of line.signs) gone.delete(sign);
   const isLost = (sign: string): boolean => (meanwhile.get(sign) ?? 0) >= 0 && (typed === null ? (did.get(sign) ?? 0) >= 0 : typed.includes(sign));
-  return { words: [...gone].filter(isLost), texts: [...gone].some((sign) => sign.startsWith("t") && (done.get(sign) ?? 0) < 0) };
+  return { words: [...gone].filter(isLost), texts: [...gone].some((sign) => sign.startsWith("t") && (done.get(sign) ?? 0) < 0), fewer: new Set([...meanwhile].flatMap(([sign, n]) => (n < 0 ? [sign] : []))) };
 }
 
 /** A value that a side typed, and what stands beside it there: in its row, over and under it, and at the head of its column. */
@@ -62,9 +64,10 @@ function nearOf(lines: readonly Line[], byRow: ReadonlyMap<number, Line>, row: n
 
 /**
  * The values typed on a sheet of `theirs`, by the places `at` there, that stand in the file made beside nothing they stood
- * beside: they came into another row. No pairing of rows has a part in it, so it finds what a wrong one did.
+ * beside: they came into another row. No pairing of rows has a part in it, so it finds what a wrong one did. `fewer`: the
+ * values that `now` has fewer of than the base; one of those may have stood there, and tells nothing.
  */
-export function strayIn(theirs: SheetModel, at: readonly { readonly row: number; readonly col: number }[], made: WorkbookModel): string[] {
+export function strayIn(theirs: SheetModel, at: readonly { readonly row: number; readonly col: number }[], made: WorkbookModel, fewer: ReadonlySet<string> = new Set()): string[] {
   if (at.length === 0) return [];
   const lines = rowLines(theirs);
   const byRow = new Map(lines.map((l) => [l.n, l]));
@@ -72,8 +75,8 @@ export function strayIn(theirs: SheetModel, at: readonly { readonly row: number;
     const line = byRow.get(row);
     const sign = signIn(line, col);
     if (line === undefined || sign === "" || sign === FORMULA) return [];
-    const own = words(line.signs.filter((_, k) => line.at[k] !== col));
-    const near = words(nearOf(lines, byRow, row, col).filter((s) => s !== sign));
+    const own = words(line.signs.filter((s, k) => line.at[k] !== col && !fewer.has(s)));
+    const near = words(nearOf(lines, byRow, row, col).filter((s) => s !== sign && !fewer.has(s)));
     return own.size + near.size === 0 ? [] : [{ sign, row: own, near }];
   });
   const left = new Map(all.map((b) => [b, true]));
