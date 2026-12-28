@@ -176,12 +176,14 @@ function heldBy(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): C
     found.length === tried.length &&
     found.every((m, k) => k === 0 || (found[k - 1]?.at ?? -1) < m.at) &&
     all.every((c, k) => at.has(k) || !isNamed(c) || leaves.has(kindOf(c)));
+  // The levels of styles that \t names as the file does not: what is listed there is in such a style.
+  const abroad = new Set([...f.switches.styles].flatMap(([name, level]) => (hasStyle(sheet, name) ? [] : [level])));
   const takes: { kind: string; level: number; numbers: Numbers }[] = [];
   const keeps: { text: string; level: number }[] = [];
   for (const [kind, ms] of kinds) {
     const level = ms[0]?.level ?? null;
     if (level === null || ms.some((m) => m.level !== level)) continue;
-    if (ms.some((m) => isNamed(m.c)) || (ms.length > 1 && !missed(kind)))
+    if (ms.some((m) => isNamed(m.c)) || ((ms.length > 1 || abroad.has(level)) && !missed(kind)))
       takes.push({ kind, level, numbers: numbersOf(ms, uptodate) });
     else keeps.push(...ms.map((m) => ({ text: words(m.c.text), level })));
   }
@@ -210,10 +212,29 @@ function levelled(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]):
   return { ...f, entries };
 }
 
+const hasStyle = (sheet: StyleSheet, name: string): boolean => [...sheet.byId.values()].some((s) => s.name?.toLowerCase() === name);
+
+/** "Heading" in the names that Word's other languages give its heading styles, as "Überschrift 1". */
+const HEADING: ReadonlySet<string> = new Set(
+  "überschrift titre título titolo kop rubrik overskrift otsikko nagłówek nadpis naslov címsor titlu заголовок επικεφαλίδα başlık 見出し 标题 標題 제목 כותרת عنوان".split(" "),
+);
+
+/**
+ * The table with the heading styles that its \t names in another language by their names in the file: the switch keeps
+ * the words of the Word it was made in, "Überschrift 2;2", and a file names Word's own styles in English.
+ */
+function inFileNames(f: TocField, sheet: StyleSheet): TocField {
+  const own = [...f.switches.styles].map(([name, level]): [string, number] => {
+    const [, word = "", digit] = /^(\D+?)[ \u00a0]?([1-9])$/u.exec(name) ?? [];
+    return [HEADING.has(word) && !hasStyle(sheet, name) ? `heading ${digit}` : name, level];
+  });
+  return { ...f, switches: { ...f.switches, styles: new Map(own) } };
+}
+
 /** The tables of contents of the body `story`, whose view is `blocks`, each entry with its level. */
 export function contentsIn(story: Story, sheet: StyleSheet, blocks: readonly ViewBlock[]): TocField[] {
   const name = (p: WPara): string => paragraphStyleName(sheet, p.styleId);
-  return tocFields(story.named, story.blocks, name).map((f) => levelled(f, sheet, blocks));
+  return tocFields(story.named, story.blocks, name).map((f) => levelled(inFileNames(f, sheet), sheet, blocks));
 }
 
 /** What each table of contents of the body holds, in reading order. */

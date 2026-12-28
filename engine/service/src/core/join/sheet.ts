@@ -91,9 +91,14 @@ export class Sheet {
     return over(EMPTY, ...this.chain(id).map((s) => s.look).reverse());
   }
 
-  /** The list its chain numbers a paragraph by; null for none, or one taken off (numId 0). */
+  /**
+   * The list its chain numbers a paragraph by, at the level its nearest style names, which may be one under the list's;
+   * null for none, or one taken off (numId 0).
+   */
   numPr(id: string | null): NumRef | null {
-    const own = this.chain(id).find((s) => (s.numPr?.numId ?? null) !== null)?.numPr ?? null;
-    return own?.numId === 0 ? null : own;
+    const chain = this.chain(id).flatMap((s) => s.numPr ?? []);
+    const at = chain.findIndex((num) => num.numId !== null);
+    const numId = chain[at]?.numId ?? 0;
+    return numId === 0 ? null : { numId, ilvl: chain.slice(0, at + 1).find((num) => num.ilvl !== null)?.ilvl ?? null };
   }
 }

@@ -147,3 +147,4 @@ export {
   type Scanned,
   type Tag,
 } from "./scan.ts";
+export { TOKEN_SOURCE, TOKENS, tokensIn } from "./tokens.ts";

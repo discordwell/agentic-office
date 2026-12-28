@@ -181,6 +181,7 @@ export function diffBlock(
       exact: text.text.exact,
       ...(text.marks.length === 0 ? {} : { marks: text.marks }),
       ...(text.fields.length === 0 ? {} : { fields: text.fields }),
+      ...(text.words.length === 0 ? {} : { words: text.words }),
     });
   const cleared = clears || dropsOnHeading(ops, text.ops);
   const all = [

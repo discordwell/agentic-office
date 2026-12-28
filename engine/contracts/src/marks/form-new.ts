@@ -58,7 +58,8 @@ export function newField(token: string): NewField | null {
   const checked = boxState(token);
   if (checked !== null) return { k: "box", checked };
   const m = TYPED.exec(token);
-  if (m === null) return null;
+  // A control that quotes another object is no field to fill in: it is a copy of one the file has, or none.
+  if (m === null || (m[1] ?? "").includes("⟦")) return null;
   const words = (k: keyof typeof WORDS): string => ((m[1] ?? "").trim() === "" ? WORDS[k] : (m[1] ?? ""));
   const takes = (m[2] ?? "").trim();
   if (takes === "" || /^(?:plain )?text$/iu.test(takes)) return { k: "text", words: words("text") };
