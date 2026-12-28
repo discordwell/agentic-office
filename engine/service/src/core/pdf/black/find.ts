@@ -32,7 +32,11 @@ function lettersOf(chars: readonly Char[], order: readonly (number | null)[]): L
   let over: number[] = [];
   order.forEach((i, k) => {
     const c = i === null ? undefined : chars[i];
-    const said = c === undefined ? "" : flat(c.ch);
+    // A letter that is two units of UTF-16 is given as two characters, one after the other.
+    const [half, rest] = [order[k - 1], order[k + 1]];
+    if (i !== null && c !== undefined && /^[\udc00-\udfff]$/.test(c.ch) && /^[\ud800-\udbff]$/.test(chars[half ?? -1]?.ch ?? "")) return;
+    const pair = /^[\ud800-\udbff]$/.test(c?.ch ?? "") && rest != null ? [rest] : [];
+    const said = c === undefined ? "" : flat(`${c.ch}${pair.map((r) => chars[r]?.ch ?? "").join("")}`);
     if (i !== null && c !== undefined && ACCENT.test(c.ch) && standsOver(c, chars[order[k + 1] ?? -1])) {
       over.push(i);
       return;
@@ -49,7 +53,7 @@ function lettersOf(chars: readonly Char[], order: readonly (number | null)[]): L
       return;
     }
     for (const ch of said) {
-      out.push({ ch, is: [i, ...over], joins });
+      out.push({ ch, is: [i, ...pair, ...over], joins });
       [joins, over] = [true, []];
     }
   });
