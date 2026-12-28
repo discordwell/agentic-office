@@ -64,7 +64,7 @@ async function fieldsFilled(whole: OpenDocument, given: readonly FieldGiven[], a
     // Every place of a name refuses a value alike.
     return { ok: false, refused: refused.filter((r, k) => refused.findIndex((x) => x.edit === r.edit && x.said === r.said) === k) };
   }
-  const opened = openedFile(made.file);
+  const opened = await openedFile(made.file);
   if (!opened.ok) throw new Error(opened.refused.said);
   const after = formFields(opened.file.doc);
   const shows = new Map(found.map(({ g, key }) => {
@@ -151,7 +151,7 @@ function relocked(doc: OpenDocument, given: readonly FieldGiven[]): OpenDocument
 const NOBODY = "Author";
 
 export async function wordFilled({ fill, values, author, now = new Date() }: WordFilled): Promise<MadeFilled | Refused> {
-  const opened = openedFile(fill);
+  const opened = await openedFile(fill);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const plain = plainPackage(opened.file.doc);
   if (!plain.ok) return { ok: false, refused: [{ edit: null, code: "file_unreadable", said: `The template does not read as a Word file: ${plain.refusal.detail}.` }] };

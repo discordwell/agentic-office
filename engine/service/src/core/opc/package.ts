@@ -7,6 +7,7 @@ import type {
   OpenResult,
   PackageRefusal,
 } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { PartName } from "@agentic-office/types";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
 import type { Pieced } from "../xml/pieces.ts";
@@ -213,18 +214,27 @@ function partOfLast(limits: OpenLimits): ReadBefore {
  * asked for again, as each check of a save asks, are the document they opened as; what was refused is opened anew, and
  * so is what a caller counts the work of (`meter`). `before`: the parts a caller has read.
  */
-export function openPackage(
+export const openPackage = (
   bytes: Uint8Array,
   limits: OpenLimits,
   accept: readonly PackageKind[] = WORD_ONLY,
   meter?: WorkMeter,
   before?: ReadBefore,
-): OpenResult {
+): OpenResult => atOnce(openSteps(bytes, limits, accept, meter, before));
+
+/** As openPackage, in steps. */
+export function* openSteps(
+  bytes: Uint8Array,
+  limits: OpenLimits,
+  accept: readonly PackageKind[] = WORD_ONLY,
+  meter?: WorkMeter,
+  before?: ReadBefore,
+): Steps<OpenResult> {
   const had = meter === undefined ? openedBefore(bytes, limits, accept) : undefined;
   if (had !== undefined) return { ok: true, doc: had };
   // The document keeps views into these bytes, so it owns a copy and stays a value whatever the caller does next.
   const own = STILL.has(bytes) ? bytes : new Uint8Array(bytes);
-  const opened = openedAnew(own, limits, accept, meter ?? workMeter(), before ?? (meter === undefined && accept.includes("presentation") ? partOfLast(limits) : () => null));
+  const opened = yield* openedAnew(own, limits, accept, meter ?? workMeter(), before ?? (meter === undefined && accept.includes("presentation") ? partOfLast(limits) : () => null));
   if (meter === undefined && opened.ok) {
     OWNED.set(opened.doc, own);
     last = [new WeakRef(opened.doc), ...last].slice(0, LAST);
@@ -232,13 +242,13 @@ export function openPackage(
   return opened;
 }
 
-function openedAnew(
+function* openedAnew(
   bytes: Uint8Array,
   limits: OpenLimits,
   accept: readonly PackageKind[],
   meter: WorkMeter,
   before: ReadBefore,
-): OpenResult {
+): Steps<OpenResult> {
   const compound = compoundRefusal(bytes, accept, meter);
   if (compound !== null) return { ok: false, refusal: compound };
   const zip = readZip(bytes, limits, meter);
@@ -257,6 +267,7 @@ function openedAnew(
   /** The parts that are no XML though their type or name says so, each with why. */
   const unread = new Map<PartName, PackageRefusal>();
   for (const [k, entry] of entries.entries()) {
+    yield;
     const name = partNameOf(entry.name);
     const contentType = k === typesAt || entry.folder ? null : contentTypeOf(types.types, name);
     const had = k === typesAt || entry.folder ? null : before(entry, contentType);
@@ -278,7 +289,7 @@ function openedAnew(
     slots.push({ part: { name, contentType, xml }, entry, data: null });
   }
   const { comment, trailing } = zip.archive;
-  const made = assemble(slots, types.types, { comment, trailing, limits }, accept, meter);
+  const made = yield* assembleSteps(slots, types.types, { comment, trailing, limits }, accept, meter);
   for (const [name, refusal] of unread) if (!made.ok || !isStray(model(made.doc).relationships, name)) return { ok: false, refusal };
   return made;
 }
@@ -343,13 +354,21 @@ export function kindOfBytes(bytes: Uint8Array, limits: OpenLimits): PackageKind 
   return [...named.values(), ...defaults.values()].map((type) => kindOfMain(type.toLowerCase())).find((kind) => kind !== null) ?? null;
 }
 
-export function assemble(
+export const assemble = (
   given: readonly Slot[],
   types: ContentTypes,
   container: Container,
   accept: readonly PackageKind[],
   meter: WorkMeter,
-): PackageResult {
+): PackageResult => atOnce(assembleSteps(given, types, container, accept, meter));
+
+function* assembleSteps(
+  given: readonly Slot[],
+  types: ContentTypes,
+  container: Container,
+  accept: readonly PackageKind[],
+  meter: WorkMeter,
+): Steps<PackageResult> {
   const index = new Map<string, number>();
   for (const [k, s] of given.entries()) if (!isFolder(s)) index.set(partKey(s.part.name), k);
   const relationships = readRelationships(given, meter);
@@ -380,12 +399,12 @@ export function assemble(
   const conformance = conformanceOf(office.type);
   if (kind === "presentation" && conformance === "strict")
     return refuse("strict_presentation", `the deck ${main.part.name} is Strict`);
-  const read = tokenized(main, meter);
+  const read = main.part.xml === null ? tokenized(main, meter) : yield* main.part.xml.tokenizeSteps(meter);
   if (!read.ok) return read;
   const slots = [...(kind === "presentation" ? inOfficeNames(given, meter) : given)];
   if (TOKENIZED_AT_OPEN.has(kind))
     for (const [k, s] of slots.entries()) {
-      const r = s.part.xml === null ? null : s.part.xml.tokenize(meter);
+      const r = s.part.xml === null ? null : yield* s.part.xml.tokenizeSteps(meter);
       if (r?.ok !== false) continue;
       if (!isStray(relationships, s.part.name)) return r;
       slots[k] = { ...s, part: { ...s.part, xml: null } };
@@ -404,10 +423,11 @@ export function assemble(
 }
 
 /** `doc` written and opened again, by `before` as openPackage says. */
-export function openedAsWritten(doc: OpenDocument, limits: OpenLimits, before: ReadBefore): OpenResult {
+export function* openedAsWritten(doc: OpenDocument, limits: OpenLimits, before: ReadBefore): Steps<OpenResult> {
   const bytes = savePackage(doc);
+  yield;
   STILL.add(bytes);
-  const opened = openPackage(bytes, limits, [model(doc).kind], undefined, before);
+  const opened = yield* openSteps(bytes, limits, [model(doc).kind], undefined, before);
   if (opened.ok) WRITTEN.set(opened.doc, bytes);
   return opened;
 }

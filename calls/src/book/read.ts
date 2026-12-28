@@ -5,7 +5,7 @@ import { cellOf, commentsOn } from "./cells.ts";
 import { factsOf, sheetSaid } from "./facts.ts";
 import { linesIn, type Laid } from "./lines.ts";
 import { listSaid, listsOf } from "./lists.ts";
-import { bookIn } from "./open.ts";
+import { bookReady } from "./open.ts";
 import { isReader, readerOf } from "./reader.ts";
 import { asOf, inMemory, LIMIT_MS } from "./session.ts";
 import type { BookCell, BookLine, BookReading } from "./types.ts";
@@ -19,7 +19,7 @@ const lineOf = ({ line, part, text, sheet, cells }: Laid): BookLine => ({ line, 
 export async function readBook(file: Uint8Array, { part, find, country, now, timeZone }: ReadOptions = {}): Promise<BookReading | Refused> {
   const reader = readerOf({ country, now, timeZone });
   if (!isReader(reader)) return { ok: false, refused: [reader] };
-  const opened = bookIn(file);
+  const opened = await bookReady(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const read = now === undefined ? inMemory(opened.file, opened.book) : await asOf(opened, reader, LIMIT_MS);
   const { book, layout } = read;

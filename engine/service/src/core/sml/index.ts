@@ -7,7 +7,7 @@ export { AMERICAN_HABITS, type Habits } from "./habits.ts";
 export { formatCode } from "./numfmt-builtin.ts";
 export { formatKind, generalText, renderNumber, showsHours, type Rendered } from "./numfmt.ts";
 export { elementOf, PieceSplices, sheetXml, splicedPieces, withElements } from "./elements.ts";
-export { readWorkbook, type WorkbookRead } from "./read.ts";
+export { readWorkbook, workbookSteps, type WorkbookRead } from "./read.ts";
 export { FORMULA, HOLDS, HOLDS_BITS, type Columns } from "./columns.ts";
 export { cellRowsApart, earlierSheets, rowPropsApart } from "./earlier.ts";
 export { madeOnce, once } from "./once.ts";

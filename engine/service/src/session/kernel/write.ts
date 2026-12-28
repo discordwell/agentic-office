@@ -12,6 +12,7 @@ import type {
   RefusalReason,
   Refused,
 } from "@agentic-office/contracts";
+import { giveWay } from "@agentic-office/contracts/turns";
 import type { CallId, DraftRev, IdempotencyKey } from "@agentic-office/types";
 import { applyContext } from "./docs.ts";
 import { refuse } from "./refuse.ts";
@@ -166,6 +167,7 @@ async function attemptNow<X extends Parts>(
   const fault = await doc.core.verify(doc.state, reopened.state, r.effect);
   if (fault !== null)
     return { ok: false, reason: { code: "core_fault", guard: "effect_mismatch", id: fault } };
+  await giveWay();
   return {
     ok: true,
     batch: rule.batch,

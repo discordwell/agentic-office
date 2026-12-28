@@ -1,6 +1,6 @@
 // What a program gets of `check`: what a file still holds that a person would want to know before it leaves the house, as
 // data and without advice, and, held against the file as it was, what a change lost or broke.
-import type { Format, Reason } from "../types.ts";
+import type { CallOptions, Format, Reason } from "../types.ts";
 
 interface HeldBase {
   /** How many of it there are: tracked changes of one author, rows of one run. */
@@ -76,7 +76,7 @@ export interface Found extends Reason {
   readonly line: string | null;
 }
 
-export interface CheckOptions {
+export interface CheckOptions extends CallOptions {
   /** The file as it was. With it `found` says what was lost, broken or left behind since. */
   readonly against?: Uint8Array;
 }

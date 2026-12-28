@@ -2,6 +2,7 @@
 // that refuse it, and the repairs with one right reading. Pure: the session reads the files, parses them, and
 // passes their lines.
 import type { InlineToken } from "@agentic-office/contracts";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import type {
   FolderBase,
@@ -136,7 +137,7 @@ function fence(
  * no change, and its block is not taken for deleted, since the line is still there. `styles`: styles.md as the
  * agent left it, whose style lines space their styles (diff/styles.ts) when the base gives it as writable.
  */
-export function diffFolder(
+export function* diffFolder(
   base: FolderBase,
   typed: ReadonlyMap<string, readonly FolderLine[]>,
   sw: FolderSwitches,
@@ -145,7 +146,7 @@ export function diffFolder(
   tracked = false,
   keptBefore: ReadonlySet<AnchorId> = new Set(),
   keptNow: ReadonlySet<AnchorId> = new Set(),
-): FolderDiff {
+): Steps<FolderDiff> {
   const moved = movedLooks(base, styles);
   const view = {
     ...baseView(base),
@@ -156,24 +157,29 @@ export function diffFolder(
     links: sw.expressible.has("set_link"),
     ...(sw.went === undefined ? {} : { went: sw.went }),
   };
+  yield;
   const editable = sw.notes === "edit" && sw.expressible.has("insert_note");
   const undone = undoneLines(view, readEvery(view, nestedLinesBack(view, objectLinesBack(view, typed))));
   const names = nameNotes(view, undone.lines, parsed, editable);
+  yield;
   const out = new Collect(base.files.map((f) => f.path));
   const lists = sw.expressible.has("set_list");
   const headings = new HeadingLinks(view, names.lines);
   const typedLinks = view.links ? checkedLinks(view, names.lines, headings, out) : names.lines;
   const closed = closeBreaks(view, lists ? listForms(view, typedLinks, out.notes) : typedLinks);
+  yield;
   const marks = sw.voice === "ao" && sw.expressible.has("format_runs");
   const read = marks ? markPassages(view, closed, styles ?? stylesText(base), out.notes) : closed;
   const owning = ownAsked(view, read);
   const { now, shown } = ownShown(view, read, owning);
+  yield;
   out.notes.push(...names.restored);
   const spaced = base.files.some((f) => f.path === STYLES_FILE && f.writable === true);
   fence(view, now, out, new Set(spaced ? [STYLES_FILE] : []));
   const first = out.problems.length;
   out.problems.push(...undone.problems);
   out.joined.push(...undone.joined);
+  yield;
   const notes = readNotes(view, now, editable, names);
   const used = new Map<string, LineAt>();
   const outlinedLines: Outlined = new Map();
@@ -188,6 +194,7 @@ export function diffFolder(
     const into = group === NOTES_FILE ? new Collect(base.files.map((f) => f.path)) : out;
     const seq = seqOf(view, group, now, [...parsed, ...undone.problems], undone.spared);
     seqs.push(seq);
+    yield;
     checkAnchors(view, seq, into);
     if (group === "body") typedAgain(view, seq, into);
     tableLinesBack(view, seq, into);
@@ -196,11 +203,14 @@ export function diffFolder(
     if (lists) readHeadingNumbers(seq, "words", headed);
     if (lists) readOutlines(seq, outlinedLines, into);
     if (lists) readHeadingNumbers(seq, "figures", headed);
+    yield;
     readLists(seq, into, sw.onlyAsked);
+    yield;
     if (lists) readLettered(seq, lettered);
     readLooks(seq);
     if (sw.expressible.has("set_box")) boxLines(seq, into);
     if (sw.expressible.has("set_alt")) altLines(seq, into);
+    yield;
     checkSpine(view, seq, into);
     remakeMerged(view, seq);
     rowsApart(view, seq, into);
@@ -209,14 +219,18 @@ export function diffFolder(
     // The rows whose anchors the line above gave back may be of a table whose line the agent left out too.
     const back = tableLinesBack(view, seq, into);
     readLooks({ ...seq, entries: [...back, ...unread.filter((e) => e.base !== null)] });
+    yield;
     const gone = missing.filter((b) => !back.some((e) => e.base === b));
     const deleted = withEmptied(view, seq, gone);
     if (lists) readKinds(seq, into);
     places.add(view, seq, parsed);
     if (quotes !== null) typeQuotes(view, seq, quotes, into);
     readNoteRefs(seq, notes, used, into);
+    yield;
     walkSeq(view, seq, deleted, sw, atoms, into);
+    yield;
     diffAttach(view, seq, sw.expressible, into, now);
+    yield;
     if (sw.voice === "ao" && sw.onlyAsked !== true) keepCaptions(view, seq, into);
     if (into !== out) passNotes(view, into, now, out, notes);
   }
@@ -228,8 +242,10 @@ export function diffFolder(
     if (on !== undefined) for (const at of note.at) places.ride(at, on);
   }
   for (const [at, on] of notes.waits) places.join([at, on]);
+  yield;
   ownMade(view, out, shown);
   holdSources(view, now, seqs, out);
+  yield;
   headings.put(out, places);
   const looks = spaced ? readStyles(base, styles, out, places) : null;
   out.problems.splice(first, 0, ...(looks?.diff.problems ?? []));
@@ -244,7 +260,9 @@ export function diffFolder(
   for (const ats of out.joined) places.join(ats);
   for (const [a, at] of out.follows) places.follow(a, at);
   const { notes: told, changes } = out.result();
-  const facts = sw.expressible.has("set_ref") ? refFacts(view, now) : null;
+  yield;
+  const facts = sw.expressible.has("set_ref") ? yield* refFacts(view, now) : null;
+  yield;
   const without = (held: ReadonlySet<string>): readonly FolderChange[] => {
     const left = looks?.without(held) ?? changes;
     return facts === null ? left : withNewRefs(left, facts);

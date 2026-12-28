@@ -90,11 +90,12 @@ test("items keep the numbers they have in the long file, also after a gap, and p
   expect(partOf(beside.file)).toContain('<w:numId w:val="2"/>');
 });
 
-test("a row comes in its table, a table whole, and a file ends with a paragraph", async () => {
-  const row = await cutOf(rules, "Heron |");
-  expect(await texts(row.file)).toEqual([expect.stringContaining("⟦table · 1 row × 2 columns"), "| Heron | 7 m |", ""]);
-  expect(row.places.blocks).toMatchObject([{ at: 12, cutAt: 0, count: 2 }]);
-  expect((await texts((await cutOf(rules, "⟦table")).file)).slice(1, 4)).toEqual(["| Berth | Length |", "| Tern | 9 m |", "| Heron | 7 m |"]);
+test("a row brings its whole table, and a file ends with a paragraph", async () => {
+  for (const words of ["Heron |", "⟦table"]) {
+    const some = await cutOf(rules, words);
+    expect(await texts(some.file)).toEqual([expect.stringContaining("⟦table · 3 rows × 2 columns"), "| Berth | Length |", "| Tern | 9 m |", "| Heron | 7 m |", ""]);
+    expect(some.places.blocks).toEqual([{ partName: "/word/document.xml", at: 8, cutAt: 0, count: 6 }]);
+  }
 });
 
 test("notes, comments with their answers and tracked changes come with their lines, and a struck paragraph with the next line", async () => {
@@ -152,13 +153,6 @@ test("a field tied to data brings its data, and a line without one brings none",
   const file = word(para(run("Tenant: ") + control(1, run("Bo Lind"), { title: "Tenant", props: tied })) + para(run("The loft is swept.")), { data: { id, xml: "<lease><tenant>Bo Lind</tenant></lease>" } });
   expect(partsOf((await cutOf(file, "Tenant")).file)).toContain("/customXml/item1.xml");
   expect(partsOf((await cutOf(file, "loft")).file)).not.toContain("/customXml/item1.xml");
-});
-
-test("a row that is not its table's first does not take the look of the first", async () => {
-  const headed = table([["Berth", "Length"], ["Tern", "9 m"], ["Heron", "7 m"]]).replace("</w:tblPr>", '<w:tblLook w:val="04E0" w:firstRow="1" w:lastRow="1" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>');
-  const look = async (...rows: string[]): Promise<string> => /<w:tblLook [^>]*>/u.exec(partOf((await cutOf(word(headed), ...rows)).file))?.[0] ?? "";
-  expect(await look("Tern |")).toContain('w:val="0480" w:firstRow="0" w:lastRow="0" w:firstColumn="1"');
-  expect(await look("Berth |", "Heron |")).toContain('w:val="04E0" w:firstRow="1" w:lastRow="1"');
 });
 
 test("a comment, a bookmark and a note's comment that run past a line come with it", async () => {

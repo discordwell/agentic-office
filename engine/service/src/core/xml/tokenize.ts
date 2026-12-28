@@ -2,6 +2,7 @@
 // rewritten through the tokens keeps every byte the edit did not touch: whitespace, quote style, attribute
 // order, prefixes, references. It is also the well-formedness check of every XML part the core opens,
 // namespaces included, and it refuses any document type declaration.
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import { decodeAttribute } from "./escape.ts";
 import { isNameChar, isNameStart, isSpace } from "./chars.ts";
 import type { WorkMeter } from "./meter.ts";
@@ -69,10 +70,13 @@ class Stop extends Error {
   }
 }
 
-export function tokenizeXml(source: string, meter?: WorkMeter): TokenizeResult {
+export const tokenizeXml = (source: string, meter?: WorkMeter): TokenizeResult => atOnce(tokenizeSteps(source, meter));
+
+/** As tokenizeXml, in steps. */
+export function* tokenizeSteps(source: string, meter?: WorkMeter): Steps<TokenizeResult> {
   const t = new Tokenizer(source);
   try {
-    const tokens = t.run();
+    const tokens = yield* t.steps();
     if (meter !== undefined) meter.units += source.length + tokens.count + t.attributes + t.visited;
     return { ok: true, tokens };
   } catch (error) {
@@ -92,7 +96,7 @@ export function tokenizeXml(source: string, meter?: WorkMeter): TokenizeResult {
 export function tokenizeInside(source: string, bound: ReadonlyMap<string, string>): XmlTokens | null {
   const t = new Tokenizer(source, bound);
   try {
-    return t.run();
+    return atOnce(t.steps());
   } catch (error) {
     if (error instanceof Stop) return null;
     throw error;
@@ -110,6 +114,9 @@ function where(source: string, stop: Stop): string {
   }
   return `line ${line}, column ${stop.at - lineStart + 1}: ${stop.what}`;
 }
+
+/** So many characters are read at a time: about a millisecond's work. */
+const STRETCH = 65_536;
 
 class Tokenizer {
   private readonly s: string;
@@ -156,10 +163,21 @@ class Tokenizer {
     this.bindings.set("xml", [XML_NAMESPACE]);
   }
 
-  run(): XmlTokens {
-    const s = this.s;
+  *steps(): Steps<XmlTokens> {
     let p = 0;
     while (p < this.n) {
+      p = this.some(p);
+      yield;
+    }
+    return this.tokens();
+  }
+
+  /** The tokens that begin in the next stretch of the text from `from` on; returns where the one after them begins. */
+  private some(from: number): number {
+    const s = this.s;
+    const end = Math.min(this.n, from + STRETCH);
+    let p = from;
+    while (p < end) {
       if (s.charCodeAt(p) !== 0x3c) {
         p = this.open.length === 0 ? this.outsideText(p) : this.text(p);
         continue;
@@ -174,13 +192,17 @@ class Tokenizer {
         p = this.startTag(p);
       }
     }
+    return p;
+  }
+
+  private tokens(): XmlTokens {
     if (this.root === -1) throw this.stop(this.n, "no root element");
     if (this.open.length > this.around)
       throw this.stop(this.n, `element <${this.openNames.at(-1) ?? ""}> is not closed`);
     this.start[this.count] = this.n;
     const k = this.count;
     return {
-      source: s,
+      source: this.s,
       count: k,
       kind: this.kind.slice(0, k),
       start: this.start.slice(0, k + 1),

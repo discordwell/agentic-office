@@ -1,8 +1,9 @@
 // check: what a person would want to know of a file before it leaves the house, found by its format.
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { readDeck as deckIn } from "@agentic-office/service/core/pml";
-import { bookIn } from "../book/open.ts";
+import { bookReady } from "../book/open.ts";
 import { formatOf } from "../by-format.ts";
+import { called } from "../called.ts";
 import { readDeck } from "../deck/read.ts";
 import { openedFile } from "../file.ts";
 import type { Format, Refused } from "../types.ts";
@@ -26,11 +27,11 @@ async function deckIs(file: Uint8Array): Promise<readonly Held[] | Refused> {
 
 const HOLDS: Readonly<Record<Format, (file: Uint8Array) => Promise<readonly Held[] | Refused>>> = {
   word: async (file) => {
-    const opened = openedFile(file);
+    const opened = await openedFile(file);
     return opened.ok ? wordHolds(opened.file) : { ok: false, refused: [opened.refused] };
   },
   workbook: async (file) => {
-    const opened = bookIn(file);
+    const opened = await bookReady(file);
     return opened.ok ? bookHolds(opened.book) : { ok: false, refused: [opened.refused] };
   },
   deck: deckIs,
@@ -48,7 +49,11 @@ export async function holdsOf(file: Uint8Array): Promise<{ readonly ok: true; re
 }
 
 /** What the file holds beside what its reader sees, as data and without advice. Nothing is changed. */
-export async function check(file: Uint8Array, { against }: CheckOptions = {}): Promise<Checked | Refused> {
+export async function check(file: Uint8Array, options: CheckOptions = {}): Promise<Checked | Refused> {
+  return called(options, [file, options.against], checked);
+}
+
+async function checked(file: Uint8Array, against: Uint8Array | undefined): Promise<Checked | Refused> {
   const held = await holdsOf(file);
   if (!held.ok || against === undefined) return held.ok ? { ...held, found: [] } : held;
   const found = await foundSince(file, held.format, against);

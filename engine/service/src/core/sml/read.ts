@@ -2,6 +2,7 @@
 // strings, tables, names and notes, scans every kept part, settles each cell's role and the style classes, and lists
 // the hidden facts. A part the model needs that is not well formed refuses the read.
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { Area, PartName, SheetKey, XfIndex } from "@agentic-office/types";
 import {
   LazyXml,
@@ -96,14 +97,14 @@ function sheetPartOf(
   return { part: rel.part, kind };
 }
 
-function readOne(
+function* readOne(
   doc: OpenDocument,
   main: PartName,
   entry: SheetEntry,
   book: BookParts,
   date1904: boolean,
   meter: WorkMeter,
-): SheetRead | PackageRefusal {
+): Steps<SheetRead | PackageRefusal> {
   const at = sheetPartOf(doc, main, entry);
   if (at === null)
     return {
@@ -115,7 +116,7 @@ function readOne(
   const xml = packagePart(doc, at.part)?.xml;
   if (!(xml instanceof LazyXml))
     return { reason: "missing_part", detail: `the sheet part ${at.part} is not in the package` };
-  const read = sheetText(xml, date1904, meter);
+  const read = yield* sheetText(xml, date1904, meter);
   if (!read.ok) return read.refusal;
   const { round, rows } = read.text;
   const beside = [entry.key, at.kind, book.dxfs, book.persons, book.themed];
@@ -209,18 +210,18 @@ function extIn({ ext }: SheetDraft, { head, pieces }: SheetRows): SheetDraft["ex
 
 const READ = new WeakMap<OpenDocument, WorkbookRead>();
 
-/**
- * A document never changes, so it is read once. A caller that counts the work (`meter`) has it read anew, and so has one
- * that gives numbers for its sheets by their names in place of the file's own (`keys`).
- */
-export function readWorkbook(doc: OpenDocument, meter?: WorkMeter, keys: SheetKeys | null = null): WorkbookRead {
-  if (meter !== undefined || keys !== null) return readAnew(doc, meter ?? workMeter(), keys);
-  const read = READ.get(doc) ?? readAnew(doc, workMeter(), null);
+/** A caller that counts the work (`meter`) has a document read anew, and so has one that numbers its sheets by their names (`keys`). */
+export const readWorkbook = (doc: OpenDocument, meter?: WorkMeter, keys: SheetKeys | null = null): WorkbookRead => atOnce(workbookSteps(doc, meter, keys));
+
+/** As readWorkbook, in steps. A document never changes, so it is read once. */
+export function* workbookSteps(doc: OpenDocument, meter?: WorkMeter, keys: SheetKeys | null = null): Steps<WorkbookRead> {
+  if (meter !== undefined || keys !== null) return yield* readAnew(doc, meter ?? workMeter(), keys);
+  const read = READ.get(doc) ?? (yield* readAnew(doc, workMeter(), null));
   READ.set(doc, read);
   return read;
 }
 
-function readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): WorkbookRead {
+function* readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): Steps<WorkbookRead> {
   if (packageKind(doc) !== "spreadsheet")
     return refuse("unsupported_main_part", "the package is not a workbook");
   const main = mainDocumentPart(doc);
@@ -232,11 +233,13 @@ function readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): 
   const book = read.book;
   const parts = readBookParts(doc, main, meter);
   if (!parts.ok) return { ok: false, refusal: parts.refusal };
+  yield;
   const sheets: SheetRead[] = [];
   for (const entry of book.sheets) {
-    const s = readOne(doc, main, entry, parts.value, book.date1904, meter);
+    const s = yield* readOne(doc, main, entry, parts.value, book.date1904, meter);
     if ("reason" in s) return { ok: false, refusal: s };
     sheets.push(s);
+    yield;
   }
   const names = sheetNames(book.sheets);
   const named = JSON.stringify(book.sheets.map((s) => [s.name, s.key]));
@@ -264,7 +267,8 @@ function readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): 
     sheetName: (key: SheetKey) => byKey.get(key) ?? String(key),
     meter,
   });
-  const models = sheets.map(({ entry, body, rows }): SheetModel => {
+  yield;
+  const modelOf = ({ entry, body, rows }: SheetRead): SheetModel => {
     const pivots = kept
       .filter((k) => k.kind === "pivot_table")
       .flatMap((k) => k.occupies.filter((o) => o.sheet === entry.key).map((o) => o.range));
@@ -317,7 +321,12 @@ function readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): 
       comesNext(body, now);
       return now;
     });
-  });
+  };
+  const models: SheetModel[] = [];
+  for (const s of sheets) {
+    models.push(modelOf(s));
+    yield;
+  }
   const styles = stylesUsed(parts.value.styles, sheets);
   const hidden = hiddenFacts({
     sheets: models,

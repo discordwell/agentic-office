@@ -2,6 +2,7 @@
 // their tokens where they are written otherwise). A piece is read once for as long as it is held, so of a part that a
 // write changed only what it changed is read.
 import type { PackageRefusal } from "@agentic-office/contracts";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { LazyXml } from "../opc/xml-part.ts";
 import { tagName, tokenAt } from "../xml/access.ts";
 import type { WorkMeter } from "../xml/meter.ts";
@@ -24,10 +25,11 @@ export type SheetTextRead =
 
 const READ = new WeakMap<LazyXml, { readonly date1904: boolean; readonly read: SheetTextRead }>();
 
-export function sheetText(xml: LazyXml, date1904: boolean, meter: WorkMeter): SheetTextRead {
+/** In steps, one for each piece of its rows. */
+export function* sheetText(xml: LazyXml, date1904: boolean, meter: WorkMeter): Steps<SheetTextRead> {
   const had = READ.get(xml);
   if (had?.date1904 === date1904) return had.read;
-  const text = byLook(xml, date1904, meter);
+  const text = yield* byLook(xml, date1904, meter);
   const read: SheetTextRead = text === null ? byTokens(xml, date1904, meter) : { ok: true, text };
   READ.set(xml, { date1904, read });
   return read;
@@ -44,7 +46,7 @@ const namesIn = (round: XmlTokens, head: string): ScanNames =>
   });
 
 /** The part in pieces as its text looks; null where a piece turns out to hold something else than rows in order. */
-function byLook(xml: LazyXml, date1904: boolean, meter: WorkMeter): SheetText | null {
+function* byLook(xml: LazyXml, date1904: boolean, meter: WorkMeter): Steps<SheetText | null> {
   const pieced = xml.pieced;
   const round = pieced === null ? null : xml.round.tokenize(meter);
   if (pieced === null || round?.ok !== true) return null;
@@ -57,6 +59,7 @@ function byLook(xml: LazyXml, date1904: boolean, meter: WorkMeter): SheetText | 
     if (c === null || (c.top !== 0 && c.top <= bottom)) return null;
     bottom = Math.max(bottom, c.bottom);
     columns.push(c);
+    yield;
   }
   return { round: tokens, rows: { head: pieced.head, pieces: pieced.pieces, columns } };
 }

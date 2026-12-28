@@ -183,6 +183,8 @@ export type FolderLine =
       readonly nested?: true;
       /** Right under the rule Markdown has below a table's first row, whose line holds nothing. */
       readonly underRule?: true;
+      /** How many {anchor}+ lines go on with it. */
+      readonly goesOn?: number;
       /** Its height, as its line's [height …] before its first "|" writes it; absent where the line writes none. */
       readonly height?: RowHeight;
     }

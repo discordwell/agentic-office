@@ -48,7 +48,7 @@ export async function wordNew({ like, text = "", language, author, now = new Dat
   if (typeof from === "string") return refused("look_unreadable", `The file in \`like\` does not read as a Word file: ${from}.`);
   const start = savePackage(authored(opened(from.bytes), author ?? null, now));
   if (text === "") return { ok: true, format: "word", file: start, notes: [] };
-  const file = openedFile(start);
+  const file = await openedFile(start);
   if (!file.ok) return { ok: false, refused: [file.refused] };
   const [line] = (await linesOf(file.file)).lines.filter((l) => l.part === "body");
   if (line === undefined) throw new Error("a new file has no line to write on");

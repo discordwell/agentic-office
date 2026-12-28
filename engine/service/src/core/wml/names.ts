@@ -1,6 +1,7 @@
 // Element names by namespace, not by prefix: a part may bind WordprocessingML to any prefix, or use the Strict
 // namespace, and the reader must see "w:p" either way. One pass per part names every element.
 import { apart } from "@agentic-office/contracts/marks";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import { keptWith } from "../kept.ts";
 import {
   attributesOf,
@@ -63,14 +64,19 @@ function declaredScope(
 // A part is named once per tokens: every reader and every review pass of an unchanged part shares the result.
 const NAMED = new WeakMap<XmlTokens, Named>();
 
-export function nameElements(t: XmlTokens): Named {
+export const nameElements = (t: XmlTokens): Named => NAMED.get(t) ?? atOnce(namedSteps(t));
+
+/** As nameElements, in steps. */
+export function* namedSteps(t: XmlTokens): Steps<Named> {
   const had = NAMED.get(t);
   if (had !== undefined) return had;
   const from = earlier(t, (was) => NAMED.get(was));
   const [name, scope] = from === null ? [[], []] : [spread(from.was.name, from.copied, t.count), spread(from.was.scope, from.copied, t.count)];
   const named = { t, name, scope };
   const seen: Seen = new Map();
-  for (const [a, b] of others(from?.copied ?? [], t.count, (c) => c.at)) nameNew(named, a, b, seen);
+  for (const [a, b] of others(from?.copied ?? [], t.count, (c) => c.at)) yield* nameNew(named, a, b, seen);
+  const made = NAMED.get(t);
+  if (made !== undefined) return made;
   NAMED.set(t, named);
   PART.set(named, (from === null ? undefined : PART.get(from.was)) ?? {});
   return named;
@@ -96,9 +102,10 @@ function spread<T>(was: readonly T[], copied: readonly Copied[], count: number):
 type Seen = Map<ReadonlyMap<string, string>, Map<string, string>>;
 
 /** Names the tokens [from, to), which every token before them has been. */
-function nameNew(n: { readonly t: XmlTokens; readonly name: string[]; readonly scope: (ReadonlyMap<string, string> | undefined)[] }, from: number, to: number, seen: Seen): void {
+function* nameNew(n: { readonly t: XmlTokens; readonly name: string[]; readonly scope: (ReadonlyMap<string, string> | undefined)[] }, from: number, to: number, seen: Seen): Steps<void> {
   const { t } = n;
   for (let i = from; i < to; i++) {
+    if (i % 4096 === 0) yield;
     const kind = t.kind[i];
     if (kind !== TOKEN.start && kind !== TOKEN.empty) {
       n.name[i] = "";
