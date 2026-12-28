@@ -107,3 +107,50 @@ test("a box that is taken out takes its movements along, and brings them when it
   const again = await joined(without, moving, out.file);
   expect(partOf(again.file, SLIDE(1))).toContain('<p:spTgt spid="5"/>');
 });
+
+const boxes = (first: string, second: string): string => shape({ id: 5, at: [1, 5, 3, 1], words: [first] }) + shape({ id: 6, at: [5, 5, 3, 1], words: [second] });
+const grouped = (inside: string): string =>
+  `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="9" name="Group 8"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="914400" y="4572000"/><a:ext cx="6400800" cy="914400"/><a:chOff x="914400" y="4572000"/><a:chExt cx="6400800" cy="914400"/></a:xfrm></p:grpSpPr>${inside}</p:grpSp>`;
+test("boxes that one hand grouped while the other wrote in one are in the group once, as they read now, also when joined twice", async () => {
+  const pier = (shapes: string): Uint8Array => deck([{ id: 256, shapes: title("Berths") + shapes }]);
+  const [base, theirs, now] = [pier(boxes("North", "South")), pier(grouped(boxes("North", "South"))), pier(boxes("North pier", "South"))];
+  const one = await joined(base, theirs, now);
+  const xml = partOf(one.file, SLIDE(1));
+  expect([xml.split("North pier").length - 1, xml.split("South").length - 1, one.changes.length]).toEqual([1, 1, 1]);
+  expect(xml).toMatch(/<p:grpSp>.*North pier.*<\/p:grpSp>/su);
+  expect((await joined(base, theirs, one.file)).changes).toEqual([]);
+  // The grouping is one change, and taking it back leaves both boxes.
+  const [group] = await changes(base, theirs);
+  const back = partOf((await joined(theirs, base, one.file, { only: [group?.id ?? ""] })).file, SLIDE(1));
+  expect([back.includes("grpSp>"), back.includes("North pier"), back.includes("South")]).toEqual([false, true, true]);
+});
+
+test("a line that one hand split while the other wrote in it stays whole, once", async () => {
+  const theirs = said(club, 1, "Fees rise by 3% in May</a:t></a:r></a:p>", "Fees rise by 3%</a:t></a:r></a:p><a:p><a:r><a:t>in May</a:t></a:r></a:p>");
+  const both = await joined(club, theirs, said(club, 1, "in May", "in early May"));
+  expect(both.clashes.map((c) => c.stands)).toEqual(["now"]);
+  expect(partOf(both.file, SLIDE(1)).match(/May/gu)).toHaveLength(1);
+});
+
+test("a new slide stands in the section of the slide before it, and a link to it leads there", async () => {
+  const SECTIONS = '<p:extLst><p:ext uri="{521415D9-36F7-43E2-AB2F-B90AF26B5E84}"><p14:sectionLst xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><p14:section name="Start" id="{11111111-1111-1111-1111-111111111111}"><p14:sldIdLst><p14:sldId id="256"/></p14:sldIdLst></p14:section><p14:section name="Rest" id="{22222222-2222-2222-2222-222222222222}"><p14:sldIdLst><p14:sldId id="257"/><p14:sldId id="258"/></p14:sldIdLst></p14:section></p14:sectionLst></p:ext></p:extLst></p:presentation>';
+  const now = rewritten(club, "/ppt/presentation.xml", (xml) => xml.replace("</p:presentation>", SECTIONS));
+  const [first, second, third] = SLIDES as readonly [Slide, Slide, Slide];
+  const link = deck([first, { id: 300, shapes: title("Tides") }, second, third]);
+  const rel = '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide2.xml"/></Relationships>';
+  const linked = rewritten(rewritten(link, "/ppt/slides/_rels/slide1.xml.rels", (xml) => xml.replace("</Relationships>", rel)), SLIDE(1), (xml) => xml.replace('<p:cNvPr id="5" name="Box 5"/>', '<p:cNvPr id="5" name="Box 5"><a:hlinkClick r:id="rId9" action="ppaction://hlinksldjump"/></p:cNvPr>'));
+  const both = await joined(club, linked, now);
+  const list = partOf(both.file, "/ppt/presentation.xml");
+  expect([...list.matchAll(/<p14:section name="(\w+)".*?<\/p14:section>/gsu)].map((m) => [m[1], [...m[0].matchAll(/sldId id="(\d+)"/gu)].map((x) => x[1])])).toEqual([["Start", ["256", "300"]], ["Rest", ["257", "258"]]]);
+  const target = partNames(both.file).filter((n) => /\/slides\/slide\d+\.xml$/u.test(n)).find((n) => partOf(both.file, n).includes("Tides"));
+  expect(partOf(both.file, "/ppt/slides/_rels/slide1.xml.rels")).toContain(`Target="${target?.split("/").at(-1)}"`);
+});
+
+test("a column put into cells that the other hand joined is under them", async () => {
+  const fees = (rows: readonly (readonly string[])[]): Uint8Array => deck([{ id: 257, shapes: title("Fees") + table(4, rows) }]);
+  const base = fees([["Boat", "Fee"], ["Gig", "120"]]);
+  const join_ = said(base, 1, "<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Boat</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:tc>", '<a:tc gridSpan="2"><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Boat</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:tc hMerge="1">');
+  const both = await joined(base, fees([["Boat", "", "Fee"], ["Gig", "3", "120"]]), join_);
+  const [head = ""] = partOf(both.file, SLIDE(1)).match(/<a:tr .*?<\/a:tr>/su) ?? [];
+  expect([...head.matchAll(/<a:tc\b([^>]*)>/gu)].map((m) => m[1]?.trim())).toEqual(['gridSpan="3"', 'hMerge="1"', 'hMerge="1"']);
+});

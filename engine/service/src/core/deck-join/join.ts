@@ -20,6 +20,7 @@ import type { ChartAsk } from "./chart.ts";
 import { listGrounds, mergeDeck, mergeGround } from "./ground.ts";
 import { Merge, type Clashed } from "./merge.ts";
 import { Slides } from "./slides.ts";
+import { withWholeSpans } from "./spans.ts";
 import { walked, type Walked } from "./turn.ts";
 
 export interface JoinAsk {
@@ -107,13 +108,17 @@ export function joinDecks(t: Walked, base: DeckSide, now: DeckSide, ask: JoinAsk
   for (const g of t.diff.standing) mergeGround(m, g);
   for (const s of t.diff.slides) slides.merge(s);
   slides.list();
-  mergeDeck(m, t.diff.props);
+  slides.sections(mergeDeck(m, t.diff.props));
   slides.comments.finish();
   listGrounds(m);
   m.finish();
   const built = m.plan.build();
   if (!built.ok) return { ok: false, why: built.refusal.detail };
-  const done = withFigures(built.doc, slides.charts);
+  const apart = new Set<PartName>();
+  const spans = withWholeSpans(built.doc, m.tables, (part) => void apart.add(part));
+  for (const part of apart) m.notes.push({ code: "cells_parted", said: `Cells that one of the two joined stand apart on slide ${now.deck.slides.findIndex((s) => s.part === part) + 1}: the other put words between them.` });
+  if (!spans.ok) return { ok: false, why: spans.refusal.detail };
+  const done = withFigures(spans.doc, slides.charts);
   if ("why" in done) return { ok: false, why: done.why };
   const read = readDeck(done.doc);
   if (!read.ok) return { ok: false, why: read.refusal.detail };

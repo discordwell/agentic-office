@@ -10,8 +10,9 @@ import { goneWith } from "../deck-refs/timing.ts";
 import { relationshipsOf } from "../opc/index.ts";
 import type { SlideModel } from "../pml/index.ts";
 import { slideEntries } from "../pml/presentation.ts";
-import { attr, descendants, int, isEl, kid, MC, P, P14, R, nsAttr } from "../pml/xml.ts";
+import { attr, descendants, isEl, kid, MC, P, P14, R, nsAttr } from "../pml/xml.ts";
 import { childElements, elementRange, isElement, localName, tagName } from "../xml/access.ts";
+import { escapeAttribute } from "../xml/escape.ts";
 import { spliceXml } from "../xml/patch.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
 import { mergeBody, ownActs, sourceOf } from "./body.ts";
@@ -33,16 +34,34 @@ function partsOf(t: XmlTokens): ReadonlyMap<string, number> {
 }
 const ORDER = ["cSld", "clrMapOvr", "transition", "timing", "hf", "extLst"];
 
+/** A slide of the list: its id there, and its place in now or in theirs, whichever it is taken from. */
+interface ListedSlide {
+  readonly id: string;
+  readonly now: number | null;
+  readonly theirs: number | null;
+}
+
 export class Slides {
   readonly m: Merge;
   readonly charts: ChartAsk[] = [];
   readonly comments: Comments;
+  /** Slides of theirs that now took out and that come back, as theirs is preferred. */
+  readonly #back = new Set<number>();
+  /** The slides in the order they stand in at the end. */
+  readonly #order: ListedSlide[];
+  /** Slides that theirs put in and that come over. */
+  readonly #news: readonly number[];
   readonly #authors: readonly [ReadonlyMap<string, string>, ReadonlyMap<string, string>];
 
   constructor(m: Merge) {
     this.m = m;
     this.comments = new Comments(m);
     this.#authors = [authorsOf(m.theirs), authorsOf(m.now)];
+    const { diff } = m.t;
+    this.#order = m.now.s.deck.slides.map((s, k) => ({ id: String(s.key), now: k, theirs: null }));
+    this.#news = diff.added.filter((b) => m.act(diff, `added ${b}`) !== null && !this.#has(b));
+    // Their names are known before any link that leads to one is brought.
+    for (const b of this.#news) this.#name(b);
   }
 
   slideOf(which: "base" | "theirs" | "now", k: number): SlideModel {
@@ -60,7 +79,11 @@ export class Slides {
     if (to === null) {
       // Now took the slide out: what theirs did on it has nowhere to go.
       const own = ["format", "notes"].flatMap((x) => this.m.act(d, x) ?? []);
-      for (const a of [...own, ...d.sheet.pieces.flatMap((p) => this.m.actsIn(p)), ...d.sheet.added.flatMap((p) => this.m.act(p, "added") ?? [])]) this.m.clash(a, null);
+      for (const a of [...own, ...d.sheet.pieces.flatMap((p) => this.m.actsIn(p)), ...d.sheet.added.flatMap((p) => this.m.act(p, "added") ?? [])])
+        if (this.m.clash(a, null) && !this.#back.has(d.b)) {
+          this.#back.add(d.b);
+          this.#name(d.b);
+        }
       return;
     }
     const n = this.m.n.diff.slides.find((s) => s.a === d.a) ?? null;
@@ -70,7 +93,7 @@ export class Slides {
     this.charts.push(...merged.charts);
     this.mergeOwn(d, n, theirs, now, to, merged);
     this.mergeNotes(d, n, base, theirs, now, to);
-    const all = { theirs: commentsOf(this.m.theirs, theirs, this.#authors[0]), now: commentsOf(this.m.now, now, this.#authors[1]) };
+    const all = { base: commentsOf(this.m.rule.a, base, authorsOf(this.m.rule.a)), theirs: commentsOf(this.m.theirs, theirs, this.#authors[0]), now: commentsOf(this.m.now, now, this.#authors[1]) };
     for (const c of d.comments) this.comments.merge(c, all, now.part, (id) => merged.toNow.get(id) ?? id);
   }
 
@@ -186,19 +209,15 @@ export class Slides {
     const entries = slideEntries(t);
     const cut = new Set<number>();
     const back = new Map([...diff.slidePairs].map(([a, b]) => [b, a] as const));
-    const inSections = descendants(t, t.root, "sldId", P14);
-    const sectionEntry = (key: SlideKey): number | undefined => inSections.find((el) => int(attr(t, el, "id")) === key);
 
     for (const a of diff.gone) {
       const [act, to] = [m.act(diff, `gone ${a}`), this.nowOf(a)];
       if (act === null || to === null) continue;
       if (m.n.diff.slides.some((s) => s.a === a && !s.moved) && !m.clash(act, { slide: to, unit: "slide", path: [] })) continue;
-      if (cut.size + 1 >= deck.slides.length && diff.added.length === 0) continue;
       const slide = this.slideOf("now", to);
       cut.add(to);
       e.cut(entries[to]?.el ?? -1);
-      const listed = sectionEntry(slide.key);
-      if (listed !== undefined) e.cut(listed);
+      this.#order.splice(this.#order.findIndex((o) => o.now === to), 1);
       for (const x of descendants(t, t.root, "sld", P)) if (nsAttr(t, x, R, "id") === slide.rel) e.cut(x);
       m.plan.unrelate(deck.part, slide.rel);
       this.#unlink(slide.part);
@@ -207,14 +226,17 @@ export class Slides {
     const used = new Set<number>(entries.map((x) => Number(x.key)));
     let top = Math.max(255, ...used);
     /** Behind the nearest slide before it there that now has too, or first. */
-    const put = (b: number, xml: string, section: string): void => {
+    const put = (b: number, xml: string, id: string): void => {
+      const own = { id, now: null, theirs: b };
       for (let k = b - 1; k >= 0; k--) {
         const a = back.get(k);
         const to = a === undefined ? null : this.nowOf(a);
         if (to === null || cut.has(to)) continue;
         e.after(entries[to]?.el ?? -1, xml);
-        const beside = sectionEntry(this.slideOf("now", to).key);
-        if (beside !== undefined) e.after(beside, section);
+        // Behind all that were set in behind the same slide before.
+        let at = this.#order.findIndex((o) => o.now === to) + 1;
+        while (this.#order[at]?.now === null) at++;
+        this.#order.splice(at, 0, own);
         return;
       }
       const first = entries[0]?.el;
@@ -222,10 +244,11 @@ export class Slides {
       if (first !== undefined) e.before(first, xml);
       else if (list !== undefined) e.append(list, xml);
       else e.before(kid(t, t.root, "sldSz", P) ?? t.root, `<p:sldIdLst>${xml}</p:sldIdLst>`);
-      if (inSections[0] !== undefined) e.before(inSections[0], section);
+      let at = 0;
+      while (this.#order[at]?.now === null) at++;
+      this.#order.splice(at, 0, own);
     };
-    const news = diff.added.filter((b) => m.act(diff, `added ${b}`) !== null && !this.#has(b));
-    for (const b of news) m.carrier.set(this.slideOf("theirs", b).part, m.carrier.nameFor(this.slideOf("theirs", b).part));
+    const news = [...this.#news, ...this.#back].sort((x, y) => x - y);
     for (const b of [...diff.slidePairs].filter(([a]) => diff.slides.some((s) => s.a === a && s.moved)).map(([, x]) => x)) {
       const a = back.get(b) ?? 0;
       const d = diff.slides.find((s) => s.a === a);
@@ -233,10 +256,9 @@ export class Slides {
       if (act === null || to === null || cut.has(to)) continue;
       if (m.n.diff.slides.some((s) => s.a === a && s.moved) && !m.clash(act, { slide: to, unit: "slide", path: [] })) continue;
       const entry = e.cut(entries[to]?.el ?? -1);
-      const listed = sectionEntry(this.slideOf("now", to).key);
-      const section = listed === undefined ? "" : e.cut(listed);
+      this.#order.splice(this.#order.findIndex((o) => o.now === to), 1);
       cut.add(to);
-      put(b, entry, section);
+      put(b, entry, String(this.slideOf("now", to).key));
     }
     for (const b of news) {
       const slide = this.slideOf("theirs", b);
@@ -247,10 +269,53 @@ export class Slides {
       const id = used.has(Number(slide.key)) ? ++top : Number(slide.key);
       top = Math.max(top, id);
       used.add(id);
-      put(b, `<p:sldId id="${id}" r:id="${m.plan.relate(deck.part, type, { part: name })}"/>`, `<p14:sldId id="${id}"/>`);
+      put(b, `<p:sldId id="${id}" r:id="${m.plan.relate(deck.part, type, { part: name })}"/>`, String(id));
       const theirs = commentsOf(m.theirs, slide, this.#authors[0]);
-      for (const c of theirs) if (c.answers === null || c.kind === "old") this.comments.bring(c, name);
+      for (const c of theirs) if (c.answers === null || c.kind === "old") this.comments.bring(c, name, id);
     }
+  }
+
+  /** The sections over the slides as they stand now, each slide in its own or, where it is new there or moved, in that of the one before it. */
+  sections(theirsCome: boolean): void {
+    const [now, theirs] = [this.m.now.s.deck, this.m.theirs.s.deck];
+    const list = theirsCome ? theirs.sections : now.sections;
+    if (list.length === 0 && now.sections.length === 0) return;
+    const theirsOf = new Map([...this.m.t.diff.slidePairs].flatMap(([a, b]) => (this.nowOf(a) === null ? [] : [[this.nowOf(a), b] as const])));
+    const homeOf = (o: ListedSlide): number => {
+      const b = o.theirs ?? (o.now === null ? null : (theirsOf.get(o.now) ?? null));
+      if (theirsCome) return b === null ? -1 : list.findIndex((s) => s.slides.includes(theirs.slides[b]?.key as SlideKey));
+      if (o.now !== null) return list.findIndex((s) => s.slides.includes(now.slides[o.now as number]?.key as SlideKey));
+      const name = theirs.sections.find((s) => s.slides.includes(theirs.slides[b ?? -1]?.key as SlideKey))?.name;
+      return this.m.t.diff.added.includes(b ?? -1) ? list.findIndex((s) => s.name === name) : -1;
+    };
+    const held: string[][] = list.map(() => []);
+    let at = 0;
+    for (const o of this.#order) {
+      at = Math.max(at, homeOf(o));
+      held[at]?.push(o.id);
+    }
+    const said = (ss: readonly { readonly name: string; readonly id: string }[], ids: readonly (readonly string[])[]): string =>
+      ss.map((s, k) => `<p14:section name="${escapeAttribute(s.name, '"')}" id="${s.id}"><p14:sldIdLst>${(ids[k] ?? []).map((id) => `<p14:sldId id="${id}"/>`).join("")}</p14:sldIdLst></p14:section>`).join("");
+    const xml = said(list, held);
+    if (xml === said(now.sections, now.sections.map((s) => s.slides.map(String)))) return;
+    const e = this.m.edit(now.part);
+    const { t } = e;
+    const own = descendants(t, t.root, "sectionLst", P14)[0];
+    const made = `<p14:sectionLst xmlns:p14="${P14}">${xml}</p14:sectionLst>`;
+    if (own !== undefined) {
+      if (xml === "") e.cut(t.parent[own] ?? own);
+      else e.replace(own, made);
+      return;
+    }
+    const ext = `<p:ext uri="{521415D9-36F7-43E2-AB2F-B90AF26B5E84}">${made}</p:ext>`;
+    const all = kid(t, t.root, "extLst", P);
+    if (all === undefined) e.append(t.root, `<p:extLst>${ext}</p:extLst>`);
+    else e.append(all, ext);
+  }
+
+  #name(b: number): void {
+    const { part } = this.slideOf("theirs", b);
+    this.m.carrier.set(part, this.m.carrier.nameFor(part));
   }
 
   /** Whether now put in the same slide by itself. */

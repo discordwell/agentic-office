@@ -151,13 +151,15 @@ function tableActs(w: At, d: TableDiff, p: PieceAt, q: PieceAt): PropDiff[] {
   return [...d.props, ...sized("table columnWidths", d.widths), ...sized("table rowHeights", d.heights)];
 }
 
-function pieceActs(w: At, d: PieceDiff): void {
+/** `grouped`: the act that put it in a new group, or left it when its group was dissolved. */
+function pieceActs(w: At, d: PieceDiff, grouped: Act | null): void {
   const place = (unit: Unit): readonly [Place, Place] => [
     { slide: w.a, unit, path: d.a.path },
     { slide: w.b, unit, path: d.b.path },
   ];
   const [a, b] = place("box");
-  if (d.moved !== null) {
+  if (grouped !== null) w.acts.add(d, "moved", grouped);
+  else if (d.moved !== null) {
     const what = d.moved === "group" ? "in another group" : "before or behind others";
     w.acts.add(d, "moved", { kind: "moved", a, b, what: [what, what] });
   }
@@ -181,10 +183,15 @@ function pieceActs(w: At, d: PieceDiff): void {
 
 /** A piece put in or taken out, with all in it: a member of a group that came with it is no act of its own. */
 function sheetActs(w: At, d: SheetDiff): void {
-  for (const p of d.pieces) pieceActs(w, p);
   const own = (ps: readonly PieceAt[]): PieceAt[] => ps.filter((p) => p.parent === null || !ps.includes(p.parent));
   for (const p of own(d.gone)) w.acts.add(p, "gone", w.across.get(p) ?? { kind: "removed", a: { slide: w.a, unit: "box", path: p.path }, b: null, what: null });
   for (const q of own(d.added)) w.acts.add(q, "added", w.across.get(q) ?? { kind: "added", a: null, b: { slide: w.b, unit: "box", path: q.path }, what: null });
+  // Boxes put in a group with it, or left by one that is dissolved, went there by the one act that made or took it.
+  const inside = (p: PieceAt, groups: readonly PieceAt[]): PieceAt | undefined => groups.find((g) => g.piece.kind === "group" && p.path.length > g.path.length && g.path.every((n, k) => p.path[k] === n));
+  for (const p of d.pieces) {
+    const group = p.moved !== "group" ? undefined : (inside(p.b, own(d.added)) ?? inside(p.a, own(d.gone)));
+    pieceActs(w, p, group === undefined ? null : (w.acts.of(group, own(d.added).includes(group) ? "added" : "gone") ?? null));
+  }
 }
 
 const commentWords = (c: CommentAt | null): string | null => (c === null ? null : `${c.author}: ${c.text}${c.settled ? " (settled)" : ""}`);

@@ -7,6 +7,7 @@ import type { PieceDiff } from "../deck-compare/pieces.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
 import { Carrier, type Known } from "./carry.ts";
 import { PartEdit } from "./edit.ts";
+import type { TableAt } from "./spans.ts";
 import type { Walked } from "./turn.ts";
 
 /** A place that both changed: the act of `theirs`, where it is in `now`, and whose stands. */
@@ -24,6 +25,8 @@ export class Merge {
   readonly carrier: Carrier;
   readonly prefer: "now" | "theirs";
   readonly clashes: Clashed[] = [];
+  /** The tables whose rows, columns or joined cells theirs changed, to be looked through once all is written. */
+  readonly tables: TableAt[] = [];
   readonly notes: { readonly code: string; readonly said: string }[] = [];
   readonly #wanted: (act: Act) => boolean;
   readonly #edits = new Map<PartName, PartEdit>();
@@ -53,6 +56,11 @@ export class Merge {
     const acts: Acts = this.t.acts;
     const act = acts.of(node, part);
     return act !== undefined && this.#wanted(act) ? act : null;
+  }
+
+  /** What theirs did has no place in now, whoever is preferred. An act is told once. */
+  lost(act: Act): void {
+    if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now: null, stands: "now" });
   }
 
   /** Every act that something of a piece's difference is part of. */

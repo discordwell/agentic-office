@@ -5,6 +5,7 @@ import { CELL, TABLE } from "../deck-compare/stated.ts";
 import type { CellDiff, Lines, TableDiff } from "../deck-compare/table.ts";
 import type { BodyAt } from "../deck-compare/text.ts";
 import type { PieceAt } from "../deck-compare/pair-pieces.ts";
+import { plainText } from "../pieces/text.ts";
 import type { PieceModel, TableCell } from "../pml/index.ts";
 import { A, descendants, kid, kids } from "../pml/xml.ts";
 import { mergeBody, sourceOf, type BodyActs } from "./body.ts";
@@ -44,6 +45,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
   const [gb, gt, gn] = [gridOf(...base), gridOf(...theirs), gridOf(...now)];
   if (gb === null || gt === null || gn === null) return;
   const e = m.edit(now[0].part);
+  if ([d.rows, d.cols].some((l) => l.gone.length + l.added.length + l.moved.size > 0) || d.cells.some((c) => c.props.some((p) => p.key === "cell joined"))) m.tables.push({ part: now[0].part, shape: now[1].piece.fileId });
   const [t, tt] = [gn.sheet.side.tokens(gn.sheet.part), gt.sheet.side.tokens(gt.sheet.part)];
   const carried = (xml: string): string => m.carrier.markup(xml, gt.sheet.part, gn.sheet.part);
   const [rowNow, colNow] = [inNow(n?.rows), inNow(n?.cols)];
@@ -57,8 +59,9 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     const [cb, ct, cn] = [gb.table.rows[c.row]?.cells[c.col], gt.table.rows[c.rowB]?.cells[c.colB], row === null || col === null ? undefined : gn.table.rows[row]?.cells[col]];
     if (cb === undefined || ct === undefined) continue;
     if (cn === undefined || row === null || col === null) {
+      // Now took its row or column out: what theirs wrote there has no place.
       const act = text ?? look;
-      if (act !== null) m.clash(act, null);
+      if (act !== null) m.lost(act);
       continue;
     }
     const other: CellDiff | null = ofN.get(`${c.row} ${c.col}`) ?? null;
@@ -101,15 +104,29 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
 
   /** The column of theirs that a column of now is, by the base's. */
   const backCols = new Map([...(n?.cols.pairs ?? gb.table.cols.map((_, k) => [k, k] as const))].map(([a, b]) => [b, a] as const));
-  const nowWords = new Set((n?.rows.added ?? []).map((r) => rowWords(gn, r)));
 
   // Rows, then columns: a new column gives a cell to each row now has, and the rows of theirs come with theirs.
   const goneCols = new Set<number>();
   for (const c of d.cols.gone) {
     const [act, to] = [m.act(d.cols, `gone ${c}`), colNow(c)];
-    if (act !== null && to !== null) goneCols.add(to);
+    if (act === null || to === null) continue;
+    if ((n?.cells ?? []).some((x) => x.col === c) && !m.clash(act, { slide, unit: "column", path: now[1].path, at: to })) continue;
+    goneCols.add(to);
   }
-  const newCols = d.cols.added.flatMap((c) => (m.act(d.cols, `added ${c}`) === null ? [] : [c]));
+  // A row or a column that now put in by itself, as when this join was made before, stands there already.
+  const colWords = (g: Grid, c: number, rows: readonly (readonly [number, number])[], k: 0 | 1): string => rows.map((r) => wordsOf(g, r[k], c)).join("\t");
+  const sharedRows = [...d.rows.pairs].flatMap(([a, b]): [number, number][] => {
+    const to = rowNow(a);
+    return to === null ? [] : [[b, to]];
+  });
+  const ownCols = new Set((n?.cols.added ?? []).map((c) => colWords(gn, c, sharedRows, 1)));
+  const newCols = d.cols.added.filter((c) => m.act(d.cols, `added ${c}`) !== null && !ownCols.has(colWords(gt, c, sharedRows, 0)));
+  const sharedCols = [...d.cols.pairs].flatMap(([a, b]): [number, number][] => {
+    const to = colNow(a);
+    return to === null ? [] : [[b, to]];
+  });
+  const rowSaid = (g: Grid, r: number, k: 0 | 1): string => sharedCols.map((c) => wordsOf(g, r, c[k])).join("\t");
+  const ownRows = new Set((n?.rows.added ?? []).map((r) => rowSaid(gn, r, 1)));
   const behind = (lines: Lines, at: number, inNow_: (a: number) => number | null, gone: ReadonlySet<number>): number | null => {
     const back = new Map([...lines.pairs].map(([a, b]) => [b, a] as const));
     for (let k = at - 1; k >= 0; k--) {
@@ -201,12 +218,12 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     putRow(d.rows.pairs.get(a) ?? 0, e.cut(gn.rows[to] ?? -1), goneRows);
   }
   for (const b of d.rows.added) {
-    if (m.act(d.rows, `added ${b}`) === null || nowWords.has(rowWords(gt, b))) continue;
+    if (m.act(d.rows, `added ${b}`) === null || ownRows.has(rowSaid(gt, b, 0))) continue;
     putRow(b, rowOf(b), goneRows);
   }
 }
 
-const rowWords = (g: Grid, r: number): string => (g.table.rows[r]?.cells ?? []).map((c) => c.text.paragraphs.map((p) => p.runs.map((x) => ("text" in x ? x.text : "")).join("")).join("\n")).join("\t");
+const wordsOf = (g: Grid, r: number, c: number): string => (g.table.rows[r]?.cells[c]?.text.paragraphs ?? []).map(plainText).join("\n");
 function attrRaw(t: Parameters<typeof childNamed>[0], el: number, name: string): string | undefined {
   return new RegExp(`\\s${name}="([^"]*)"`, "u").exec(t.source.slice(t.start[el], t.start[el + 1]))?.[1];
 }

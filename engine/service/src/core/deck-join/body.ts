@@ -65,6 +65,8 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
   const el = (k: number): number => now.body.paragraphs[k]?.src.token ?? -1;
   const back = new Map(t.pairs.map((k) => [k.b, k.a] as const));
   let left = now.body.paragraphs.length;
+  /** Paragraphs that theirs joined to the one before and that stay, as now wrote in them. */
+  const kept = new Set<number>();
 
   const cut = new Set<number>();
   /** The paragraphs of theirs set in, each behind one of now, -1 the first. */
@@ -89,7 +91,32 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     else e.before(el(0), xml);
   };
 
+  // A line that theirs split has the end of its words in a new line, and one that it joined to the next has the words of
+  // that: where now wrote in those words, the line stays as now has it, once.
+  const words = (k: number): string => wordsAt(base, k).trim();
+  const [stays, skipped] = [new Set<ParaPair>(), new Set<number>()];
+  const wrote = (a: number, from: number): boolean => (own.get(a)?.regions ?? []).some((r) => r.to >= from);
   for (const k of t.pairs) {
+    const last = k.regions.at(-1);
+    if (last === undefined) continue;
+    const [cutOff, end] = [wordsAt(base, k.a).slice(last.from, last.to).trim(), wordsAt(base, k.a).length];
+    const isSplit = cutOff !== "" && last.text.trim() === "" && last.to >= end && t.added.includes(k.b + 1) && wordsAt(theirs, k.b + 1).trim() === cutOff;
+    if (isSplit && wrote(k.a, last.from)) {
+      const act = acts.pair(k, "text");
+      if (act === null || m.clash(act, at(nowOf(k.a) ?? 0))) continue;
+      stays.add(k);
+      skipped.add(k.b + 1);
+    }
+    const next = k.a + 1;
+    if (t.gone.includes(next) && last.text.trim() === words(next) && last.from >= end && words(next) !== "" && wrote(next, 0)) {
+      const act = acts.pair(k, "text");
+      if (act === null || m.clash(act, at(nowOf(next) ?? 0))) continue;
+      stays.add(k);
+      kept.add(next);
+    }
+  }
+  for (const k of t.pairs) {
+    if (stays.has(k)) continue;
     const [text, format] = [k.regions.length > 0 ? acts.pair(k, "text") : null, k.props.length + k.looks.length > 0 ? acts.pair(k, "format") : null];
     if (text === null && format === null) continue;
     const to = nowOf(k.a);
@@ -103,6 +130,7 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     if (xml !== null) e.replace(el(to), xml);
   }
   for (const a of t.gone) {
+    if (kept.has(a)) continue;
     const [act, to] = [acts.gone(a), nowOf(a)];
     if (act === null || to === null) continue;
     const k = own.get(a);
@@ -119,12 +147,29 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     cut.add(k.a);
     put(k.b, e.cut(el(to)));
   }
-  const added = new Set((n?.added ?? []).map((k) => wordsAt(now, k)));
+  // Lines that now put in by itself, each by its words and, where it has none, by the line before it.
+  // The line before is one that all three have.
+  const inTheirs = new Set(t.pairs.map((k) => k.a));
+  const behindOwn = new Map((n?.pairs ?? []).flatMap((k): [number, number][] => (inTheirs.has(k.a) ? [[k.b, k.a]] : [])));
+  const behindTheirs = new Map(t.pairs.flatMap((k): [number, number][] => (nowOf(k.a) === null ? [] : [[k.b, k.a]])));
+  const said = (x: BodyAt, k: number, baseOf: ReadonlyMap<number, number>): string => {
+    const words = wordsAt(x, k);
+    if (words.trim() !== "") return words;
+    let before = k - 1;
+    while (before >= 0 && !baseOf.has(before)) before--;
+    return `\u0000${baseOf.get(before) ?? -1}`;
+  };
+  const added = (n?.added ?? []).map((k) => said(now, k, behindOwn));
   for (const b of t.added) {
+    if (skipped.has(b)) continue;
     const act = acts.added(b);
-    const words = wordsAt(theirs, b);
+    if (act === null) continue;
     // Both put in the same words: they stand there already.
-    if (act === null || (words.trim() !== "" && added.has(words))) continue;
+    const there = added.indexOf(said(theirs, b, behindTheirs));
+    if (there >= 0) {
+      added.splice(there, 1);
+      continue;
+    }
     const near = [...Array(b).keys()].reverse().find((k) => back.has(k)) ?? t.pairs.find((k) => k.b > b)?.b;
     const of = near === undefined ? null : nowOf(back.get(near) ?? -1);
     put(b, paragraphOf(m, theirs, now, b, near === undefined || of === null ? null : [near, of]));

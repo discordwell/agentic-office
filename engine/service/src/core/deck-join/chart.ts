@@ -74,7 +74,13 @@ export function mergeChart(m: Merge, d: ChartDiff, n: ChartDiff | null, acts: { 
   if (acts.look !== null && d.looks.length > 0 && (n === null || n.looks.length === 0 || m.clash(acts.look, at))) {
     const rel = relOf(m, now.piece.src.part, own);
     const part = m.rule.rewritten ? null : m.carrier.part(d.partB, "chart");
-    if (rel !== undefined && part !== null) m.plan.retarget(now.piece.src.part, rel, part);
+    if (rel !== undefined && part !== null) {
+      m.plan.retarget(now.piece.src.part, rel, part);
+      // Theirs' chart came with theirs' figures: those that now has go into it.
+      const act = acts.figures;
+      const figures = act === null ? nowIs : mergedFigures(d.a, d.b, nowIs, () => m.clash(act, at));
+      return slide === null || sameFigures(figures, d.b) ? null : { slide, shape: now.piece.fileId, was: d.b, figures };
+    }
   }
   if (acts.figures === null || !d.figures || slide === null) return null;
   const act = acts.figures;

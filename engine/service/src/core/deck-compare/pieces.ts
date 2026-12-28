@@ -92,7 +92,7 @@ function fitted(a: PieceModel, b: PieceModel, by: number): boolean {
 }
 
 /** How far all members of a group of a deck written anew went together, if they did: its own place says nothing there. */
-function shiftOf(x: PieceAt, y: PieceAt): readonly [number, number] {
+export function shiftOf(x: PieceAt, y: PieceAt): readonly [number, number] {
   const [a, b] = [x.piece.box, y.piece.box];
   const [dx, dy] = [b.x + b.w / 2 - a.x - a.w / 2, b.y + b.h / 2 - a.y - a.h / 2];
   return near(a.w, b.w, PLACE_NEAR_GROUP) && near(a.h, b.h, PLACE_NEAR_GROUP) && !(near(dx, 0, PLACE_NEAR_GROUP) && near(dy, 0, PLACE_NEAR_GROUP)) ? [dx, dy] : [0, 0];
@@ -154,7 +154,7 @@ const PROPERTIES: ReadonlySet<string> = new Set(["spPr", "grpSpPr"]);
 const UNSAID: ReadonlySet<string> = new Set(["ph", "spLocks", "picLocks", "grpSpLocks", "cxnSpLocks", "graphicFrameLocks", "custDataLst"]);
 
 /** The parts a diagram, an object or ink draws from, each said by what it holds. */
-function heldSaid(x: Sheet, p: PieceModel): string {
+export function heldSaid(x: Sheet, p: PieceModel): string {
   const doc = x.side.s.doc;
   return (p.kept?.parts ?? [])
     .map((part) => {

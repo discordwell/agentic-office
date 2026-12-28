@@ -5,7 +5,9 @@ import type { SlideKey } from "@agentic-office/types";
 import type { Act, Place } from "../deck-compare/acts.ts";
 import type { PropDiff } from "../deck-compare/ctx.ts";
 import { piecesIn, type PieceAt } from "../deck-compare/pair-pieces.ts";
-import type { PieceDiff, Sheet, SheetDiff } from "../deck-compare/pieces.ts";
+import { canon } from "../deck-compare/canon.ts";
+import { chartPart } from "../deck-compare/chart.ts";
+import { heldSaid, shiftOf, type PieceDiff, type Sheet, type SheetDiff } from "../deck-compare/pieces.ts";
 import { BODY, PICTURE, SHAPE, type Bag } from "../deck-compare/stated.ts";
 import type { BodyAt } from "../deck-compare/text.ts";
 import type { PieceModel } from "../pml/index.ts";
@@ -91,6 +93,13 @@ function placeXml(x: Xfrm, tag: string): string {
   return `<${tag}${attrs}><a:off x="${x.x}" y="${x.y}"/><a:ext cx="${x.cx}" cy="${x.cy}"/>${child}</${tag}>`;
 }
 
+/** What stands in other parts than the piece's own: a chart's figures and look, a diagram's or an object's content. */
+function insideSaid(s: Sheet, p: PieceModel): string {
+  const chart = chartPart(p);
+  const own = chart === null ? p.kind === "smartart" || p.kind === "ole" ? heldSaid(s, p) : "" : canon(s.side.spelling(chart), s.side.tokens(chart).root);
+  return own + p.children.map((c) => insideSaid(s, c)).join("");
+}
+
 class SheetMerge {
   readonly m: Merge;
   readonly t: SheetDiff;
@@ -111,8 +120,8 @@ class SheetMerge {
   readonly #cut = new Set<number>();
   readonly #nowAt: ReadonlyMap<string, PieceAt>;
   readonly #ownDiff: ReadonlyMap<string, PieceDiff>;
-  /** The base's piece that each of theirs is. */
-  readonly #back: ReadonlyMap<PieceAt, PieceAt>;
+  /** The base's piece that each of theirs is, by its place there. */
+  readonly #back: ReadonlyMap<string, PieceAt>;
   #top: number;
 
   constructor(m: Merge, t: SheetDiff, n: SheetDiff | null, base: Sheet, theirs: Sheet, now: Sheet, slide: number | null, key: SlideKey | null) {
@@ -127,10 +136,10 @@ class SheetMerge {
     this.e = m.edit(now.part);
     this.#nowAt = n === null ? new Map(piecesIn(now.pieces).map((p) => [pathOf(p), p] as const)) : new Map([...n.pairs].map(([a, b]) => [pathOf(a), b] as const));
     this.#ownDiff = new Map((n?.pieces ?? []).map((d) => [pathOf(d.a), d] as const));
-    this.#back = new Map([...t.pairs].map(([a, b]) => [b, a] as const));
+    this.#back = new Map([...t.pairs].map(([a, b]) => [pathOf(b), a] as const));
     const all = descendants(this.e.t, this.e.t.root, "cNvPr", P).map((c) => Number(attr(this.e.t, c, "id") ?? 0));
     this.#top = Math.max(1, ...all);
-    for (const [b, a] of this.#back) {
+    for (const [a, b] of t.pairs) {
       const to = this.nowOf(a);
       if (to !== null) this.ids.set(b.piece.fileId, to.piece.fileId);
     }
@@ -154,7 +163,7 @@ class SheetMerge {
     for (const q of news)
       for (const p of [q, ...piecesIn(q.piece.children, q)]) {
         this.#name(p);
-        if (!this.#back.has(p)) this.came.add(p.piece.fileId);
+        if (!this.#back.has(pathOf(p))) this.came.add(p.piece.fileId);
       }
     for (const q of news) this.put(q, this.#whole(q));
     for (const d of this.t.pieces) if (d.moved !== null) this.move(d);
@@ -162,15 +171,25 @@ class SheetMerge {
     this.countOwn();
   }
 
-  /** Whether now put in the same piece by itself, to the letter but for its id. */
+  /** Whether now put in the same piece by itself, as when this join was made before. */
   #has(q: PieceAt): boolean {
-    const bare = (s: Sheet, p: PieceAt): string => s.side.tokens(s.part).source.slice(p.piece.src.from, p.piece.src.to).replace(/<p:cNvPr id="\d+"/gu, "");
+    // A group is the same one where the same boxes of the base are in it.
+    const members = (at: PieceAt, baseOf: (p: PieceAt) => PieceAt | undefined): string => piecesIn(at.piece.children, at).flatMap((p) => baseOf(p)?.path.join(".") ?? []).sort().join(" ");
+    const inQ = members(q, (p) => {
+      const a = this.#back.get(pathOf(p));
+      return a === undefined || this.nowOf(a) === null ? undefined : a;
+    });
+    if (q.piece.kind === "group" && inQ !== "") {
+      const own = new Map([...(this.n?.pairs ?? [])].map(([a, b]) => [pathOf(b), a] as const));
+      return (this.n?.added ?? []).some((g) => g.piece.kind === "group" && members(g, (p) => own.get(pathOf(p))) === inQ);
+    }
+    const bare = (s: Sheet, p: PieceAt): string => canon(s.side.spelling(s.part), p.piece.src.token).replace(/<(p:cNvPr|a:stCxn|a:endCxn) ([^>]*?)\bid=\d+/gu, "<$1 $2") + insideSaid(s, p.piece);
     return (this.n?.added ?? []).some((p) => bare(this.now, p) === bare(this.theirs, q));
   }
 
   /** Theirs' id for a new shape where now has none of it, else one above all. */
   #name(q: PieceAt): void {
-    if (this.#back.has(q)) return;
+    if (this.#back.has(pathOf(q))) return;
     const own = q.piece.fileId;
     const isFree = !descendants(this.e.t, this.e.t.root, "cNvPr", P).some((c) => Number(attr(this.e.t, c, "id")) === own) && ![...this.ids.values()].includes(own);
     this.ids.set(own, isFree ? own : ++this.#top);
@@ -185,7 +204,7 @@ class SheetMerge {
     let at = from;
     const inside = (p: PieceAt): void => {
       for (const c of piecesIn(p.piece.children, p).filter((x) => x.parent === p)) {
-        const a = this.#back.get(c);
+        const a = this.#back.get(pathOf(c));
         if (a === undefined) {
           inside(c);
           continue;
@@ -193,9 +212,9 @@ class SheetMerge {
         xml += tt.source.slice(at, c.piece.src.from);
         at = c.piece.src.to;
         const to = this.nowOf(a);
-        const d = this.t.pieces.find((x) => x.b === c);
-        if (to !== null && d !== undefined && this.m.act(d, "moved") !== null) {
-          this.setPlace(to, ownPlace(c.piece), PARTS);
+        const d = this.t.pieces.find((x) => pathOf(x.b) === pathOf(c));
+        if (to !== null && d !== undefined && !this.#cut.has(to.piece.src.token) && this.m.act(d, "moved") !== null) {
+          this.#placeIn(d, to, planeOf(c.parent));
           this.#cut.add(to.piece.src.token);
           xml += `\u0001${this.e.cut(to.piece.src.token)}\u0002`;
         }
@@ -220,23 +239,39 @@ class SheetMerge {
   /** Sets markup where a piece of theirs stands: in the same group, right before the nearest one behind it that is there too. */
   put(q: PieceAt, xml: string): void {
     const { t } = this.e;
-    const parentBase = q.parent === null ? null : (this.#back.get(q.parent) ?? null);
+    const parentBase = q.parent === null ? null : (this.#back.get(pathOf(q.parent)) ?? null);
     const parent = parentBase === null ? null : this.nowOf(parentBase);
     const siblings = piecesIn(q.parent?.piece.children ?? this.theirs.pieces, q.parent).filter((p) => p.path.length === q.path.length);
     const last = q.path.at(-1) ?? 0;
-    for (let k = last - 1; k >= 0; k--) {
-      const s = siblings[k];
-      // The pairs know theirs' pieces by their places.
-      const a = [...this.t.pairs].find(([, b]) => s !== undefined && pathOf(b) === pathOf(s))?.[0];
-      const to = a === undefined ? null : this.nowOf(a);
+    const known = siblings.map((s) => {
+      const a = this.#back.get(pathOf(s));
+      return a === undefined ? null : { a, to: this.nowOf(a) };
+    });
+    const tree_ = parent?.piece.src.token ?? descendants(t, t.root, "spTree", P)[0] ?? t.root;
+    // In front of all that both know there: in front of all here.
+    if (known.slice(last + 1).every((x) => x === null) && known.slice(0, last).some((x) => x !== null)) {
+      const list = childNamed(t, tree_, "extLst");
+      if (list === undefined) this.e.append(tree_, xml);
+      else this.e.before(list, xml);
+      return;
+    }
+    // One that now itself sent elsewhere says little of the place, and is asked last.
+    const before = known.slice(0, last).reverse();
+    for (const x of [...before.filter((y) => y !== null && this.own(y.a)?.moved == null), ...before]) {
+      const to = x?.to ?? null;
       if (to === null || this.#cut.has(to.piece.src.token) || (to.parent === null) !== (parent === null)) continue;
       this.e.after(outer(t, to.piece.src.token), xml);
       return;
     }
-    const tree = parent?.piece.src.token ?? descendants(t, t.root, "spTree", P)[0] ?? t.root;
-    const head = childNamed(t, tree, "grpSpPr");
-    if (head === undefined) this.e.append(tree, xml);
+    const head = childNamed(t, tree_, "grpSpPr");
+    if (head === undefined) this.e.append(tree_, xml);
     else this.e.after(head, xml);
+  }
+
+  /** A piece that goes into another group, or out of one, stays where it is on the slide, but for what theirs moved. */
+  #placeIn(d: PieceDiff, to: PieceAt, plane: Plane): void {
+    const from = d.place ? inPlane(ownPlace(d.b.piece), planeOf(d.b.parent), plane) : inPlane(ownPlace(to.piece), planeOf(to.parent), plane);
+    this.setPlace(to, from, PARTS);
   }
 
   /** The members of a group theirs dissolved leave it before it goes. */
@@ -251,12 +286,11 @@ class SheetMerge {
     const [act, to] = [this.m.act(d, "moved"), this.nowOf(d.a)];
     if (act === null || to === null || this.#cut.has(to.piece.src.token)) return;
     // A group of theirs that did not come over takes nothing in.
-    if (d.b.parent !== null && !this.#back.has(d.b.parent)) return;
+    if (d.b.parent !== null && !this.#back.has(pathOf(d.b.parent))) return;
     if (this.own(d.a)?.moved != null && !this.m.clash(act, this.place(to))) return;
     if (d.moved === "group") {
-      const from = d.b.parent === null ? null : (this.#back.get(d.b.parent) ?? null);
-      const parent = from === null ? null : this.nowOf(from);
-      this.setPlace(to, inPlane(ownPlace(d.b.piece), planeOf(d.b.parent), planeOf(parent)), PARTS);
+      const from = d.b.parent === null ? null : (this.#back.get(pathOf(d.b.parent)) ?? null);
+      this.#placeIn(d, to, planeOf(from === null ? null : this.nowOf(from)));
     }
     const el = outer(this.e.t, to.piece.src.token);
     this.#cut.add(to.piece.src.token);
@@ -266,9 +300,11 @@ class SheetMerge {
   remove(p: PieceAt): void {
     const [act, to] = [this.m.act(p, "gone"), this.nowOf(p)];
     if (act === null || to === null || this.#cut.has(to.piece.src.token)) return;
-    const changed = [p, ...piecesIn(p.piece.children, p)].some((x) => this.own(x) !== null);
+    // Members that theirs took out of the group first are no part of what goes.
+    const stays = (x: PieceAt): boolean => [...this.t.pairs.keys()].some((a) => pathOf(a) === pathOf(x));
+    const changed = [p, ...piecesIn(p.piece.children, p).filter((x) => !stays(x))].some((x) => this.own(x) !== null && !(x === p && p.piece.children.length > 0 && this.own(x)?.props.length === 0));
     if (changed && !this.m.clash(act, this.place(to))) return;
-    for (const x of [to, ...piecesIn(to.piece.children, to)]) this.gone.add(x.piece.fileId);
+    for (const x of [to, ...piecesIn(to.piece.children, to)]) if (!this.#cut.has(x.piece.src.token)) this.gone.add(x.piece.fileId);
     this.#cut.add(to.piece.src.token);
     this.e.cut(outer(this.e.t, to.piece.src.token));
   }
@@ -307,6 +343,12 @@ class SheetMerge {
 
   mergePlace(d: PieceDiff, own: PieceDiff | null, to: PieceAt, act: Act | null): void {
     if (act === null) return;
+    if (this.m.rule.rewritten && to.piece.kind === "group") {
+      // That program draws the frame of a group anew round what is in it: what a hand did is how far all of it went.
+      const [[dx, dy], n, up] = [shiftOf(d.a, d.b), ownPlace(to.piece), planeOf(to.parent)];
+      if (own?.place !== true || this.m.clash(act, this.place(to))) this.setPlace(to, { ...n, x: Math.round(n.x + dx / (up.kx || 1)) as Xfrm["x"], y: Math.round(n.y + dy / (up.ky || 1)) as Xfrm["y"] }, ["at"]);
+      return;
+    }
     const [plane, planeTheirs] = [planeOf(to.parent), planeOf(d.b.parent)];
     const by = this.m.rule.rewritten ? 18_000 : 800;
     // Base, theirs and now, each as now's own group counts it.

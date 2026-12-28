@@ -14,10 +14,11 @@ function clashOf(c: Clashed, d: Difference, base: DeckFile, theirs: DeckFile, no
   const [inBase, inTheirs] = d.turned ? [c.act.b, c.act.a] : [c.act.a, c.act.b];
   const [b, t] = [inBase === null ? null : lineAt(base, inBase), inTheirs === null ? null : lineAt(theirs, inTheirs)];
   const n = c.now === null ? null : lineAt(now, c.now);
+  const what = c.act.what?.[d.turned ? 1 : 0];
   const [place, here] = [c.now ?? inTheirs ?? inBase, n ?? t ?? b];
   return {
     id: d.ids.get(c.act) ?? "",
-    kind: c.act.kind,
+    kind: c.act.kind !== "added" && c.act.kind !== "removed" ? c.act.kind : inBase === null ? "added" : "removed",
     part: place === null || place.slide === null ? null : place.path[0] === -1 ? "notes" : "slide",
     line: here?.line ?? null,
     slide: place === null || place.slide === null ? null : place.slide + 1,
@@ -27,6 +28,7 @@ function clashOf(c: Clashed, d: Difference, base: DeckFile, theirs: DeckFile, no
     theirs: t?.text ?? null,
     now: n?.text ?? null,
     stands: c.stands,
+    ...(what === undefined ? {} : { what }),
   };
 }
 

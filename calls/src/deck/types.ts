@@ -219,6 +219,9 @@ export interface DeckClash {
   readonly base: string | null;
   readonly theirs: string | null;
   readonly now: string | null;
+  /** What theirs changed where the texts do not show it, as in a change. */
+  readonly what?: string;
+  /** "now" also where theirs could not stand: what it wrote in a row or column that `now` took out. */
   readonly stands: "now" | "theirs";
 }
 
