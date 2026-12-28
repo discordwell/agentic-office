@@ -181,6 +181,7 @@ export interface ExtBlock {
   readonly known: "x14_cf" | "x14_dv" | "sparklines" | null;
   /** It holds a cell reference: an xm:sqref, an xm:f, or a ref or sqref attribute. */
   readonly refs: boolean;
+  /** Where it stands in the text of its part without the rows. */
   readonly src: Src;
 }
 export interface Hyperlink {

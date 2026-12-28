@@ -85,8 +85,7 @@ export function factOf(
       tables: n(["tables"]),
       keptParts: n(PART_KINDS),
     },
-    rewrites: (rw?.rewrites ?? [])
-      .slice(0, REWRITES)
+    rewrites: (rw?.rewrites.first(REWRITES) ?? [])
       .map((r) => ({ at: r.at, holder: r.holder, now: r.now, where: r.where })),
     widened: [],
     removed,

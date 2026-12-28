@@ -10,7 +10,7 @@ import { columnLetters, formatA1, type Area, type PartName } from "@agentic-offi
 import type { KeptPart, SheetArea, SheetModel } from "../../sml/index.ts";
 import { decodeAttribute, elementRange } from "../../xml/index.ts";
 import { keptRefers, type KeptBlock } from "../refusals.ts";
-import { childNamed, tokensOf } from "../sheet-xml.ts";
+import { childNamed, roundTokens } from "../sheet-xml.ts";
 import { reaches } from "../span.ts";
 import { namesSheet, tabName } from "./sheet-change.ts";
 import { objectAreas } from "./objects.ts";
@@ -80,7 +80,7 @@ function unheld(book: HolderBook, c: AnyChange): KeptBlock | null {
     const own = sheet.key === c.sheet;
     if (!own && !("kind" in c)) continue;
     if (own && "kind" in c && c.kind === "delete_sheet") continue;
-    const t = tokensOf(book.doc, sheet.part);
+    const t = roundTokens(book.doc, sheet.part);
     for (const local of UNHELD) {
       const el = childNamed(t, t.root, local);
       if (el === undefined) continue;

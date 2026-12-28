@@ -73,7 +73,7 @@ export function structureFact(
       keptParts: 0,
     },
     rewrites: rw.rewrites
-      .slice(0, REWRITES)
+      .first(REWRITES)
       .map((r) => ({ at: r.at, holder: r.holder, now: r.now, where: r.where })),
     widened: rw.widened.map((w) => ({ at: w.at, from: w.from, to: w.to })),
     removed: rw.removed,

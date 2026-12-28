@@ -27,7 +27,7 @@ import {
   removal,
   textOf,
   textSplice,
-  tokensOf,
+  roundTokens,
 } from "../sheet-xml.ts";
 import { shiftArea } from "../span.ts";
 import {
@@ -181,7 +181,7 @@ function rewrite(book: HolderBook, c: AnyChange): HolderResult {
   const out = new EditsBuilder();
   for (const s of ruleSheets(book, c)) {
     if (s.part === null || s.ext.length === 0) continue;
-    const t = tokensOf(book.doc, s.part);
+    const t = roundTokens(book.doc, s.part);
     const p: RulePass = {
       book,
       sheet: s,

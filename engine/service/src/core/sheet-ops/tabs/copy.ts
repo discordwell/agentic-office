@@ -5,14 +5,14 @@
 import type { RefusalReason, SheetEffect, StructureFact } from "@agentic-office/contracts";
 import { columnLetters, formatA1, type CellAt, type OpId, type PartName, type SheetKey } from "@agentic-office/types";
 import { packagePart, registryEdits, replaceParts, type PartEdit } from "../../opc/index.ts";
-import { HOLDERS } from "../../refs/holders.ts";
+import { askHolders } from "../../refs/holders.ts";
 import { partSource } from "../../refs/parts/xml.ts";
 import type { SheetRename } from "../../refs/index.ts";
 import { tokensOf } from "../../refs/sheet-xml.ts";
 import { fault } from "../../refs/step.ts";
 import { addSheetEdits, StringTable, writeCells } from "../../sheet-write/index.ts";
 import type { SheetModel } from "../../sml/index.ts";
-import { spliceXml, type XmlSplice } from "../../xml/index.ts";
+import { spliceXml } from "../../xml/index.ts";
 import { Laid } from "../laid.ts";
 import type { SheetDraft } from "../types.ts";
 import { copiedNames } from "./copy-names.ts";
@@ -54,18 +54,9 @@ function readCopy(laid: Laid, key: SheetKey): { readonly model: SheetDraft["mode
 
 /** Every part's text with each reference to the sheet naming `to` in its place, as a rename writes it. */
 function naming(book: SheetDraft, c: SheetRename): SheetDraft["doc"] | RefusalReason {
-  const byPart = new Map<PartName, XmlSplice[]>();
-  for (const h of HOLDERS) {
-    if (!h.ops.includes("rename")) continue;
-    const r = h.rewrite(book, c);
-    if ("refused" in r) return r.refused;
-    for (const p of r.splices) byPart.set(p.part, (byPart.get(p.part) ?? []).concat(p.splices));
-  }
-  const edits = [...byPart].map(([part, splices]) => ({
-    part,
-    text: spliceXml(partSource(book.doc, part), splices),
-  }));
-  const done = replaceParts(book.doc, edits);
+  const r = askHolders(book, c);
+  if ("refused" in r) return r.refused;
+  const done = replaceParts(book.doc, r.edits);
   return done.ok ? done.doc : fault(`copy_refs: ${done.refusal.reason}: ${done.refusal.detail}`);
 }
 

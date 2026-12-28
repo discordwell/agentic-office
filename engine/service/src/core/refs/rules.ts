@@ -25,7 +25,7 @@ import {
   sqrefAreas,
   textOf,
   textSplice,
-  tokensOf,
+  roundTokens,
   type RefArea,
 } from "./sheet-xml.ts";
 import { sameArea, shiftArea } from "./span.ts";
@@ -258,7 +258,7 @@ function holder(kind: "conditional" | "validation"): ReferenceHolder {
       const out = new EditsBuilder();
       for (const sheet of ruleSheets(book, c)) {
         if (sheet.part === null) continue;
-        const t = tokensOf(book.doc, sheet.part);
+        const t = roundTokens(book.doc, sheet.part);
         const refused = pass({ book, sheet, part: sheet.part, t, c, out, kind, what });
         if (refused !== null) return { refused };
       }

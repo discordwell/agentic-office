@@ -203,12 +203,6 @@ function stylesUsed(styles: StylesRead, sheets: readonly SheetRead[]): StyleTabl
   return once(styles, "table", [[...used].join(" ")], () => styleTable(styles, used));
 }
 
-/** The blocks of extLst where they stand in the whole part, which the text round the rows has nearer the front. */
-function extIn({ ext }: SheetDraft, { head, pieces }: SheetRows): SheetDraft["ext"] {
-  const by = ext.length === 0 ? 0 : pieces.reduce((n, p) => n + p.length, 0);
-  return by === 0 ? ext : ext.map((e) => (e.src.start < head.length ? e : { ...e, src: { start: e.src.start + by, end: e.src.end + by } }));
-}
-
 /** The workbook with other sheets in their place; what it works out only for who asks stays so. */
 export const withSheets = (m: WorkbookModel, sheets: readonly SheetModel[]): WorkbookModel =>
   Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(m), sheets: { value: sheets, enumerable: true } }) as WorkbookModel;
@@ -312,7 +306,7 @@ function* readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null):
       hyperlinks: d.hyperlinks,
       autoFilter: d.autoFilter,
       notes: body.notes,
-      ext: extIn(d, rows),
+      ext: d.ext,
       charts: body.charts,
       print: {
         ...body.page,

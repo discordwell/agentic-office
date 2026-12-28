@@ -3,6 +3,7 @@
 // it, with no leading "=".
 export { anchorAfter, shiftAnchored } from "./anchored.ts";
 export { callsOf, type Call } from "./calls.ts";
+export { Carried, type RowChange } from "./carried.ts";
 export {
   dependencyGraph,
   filedReaders,

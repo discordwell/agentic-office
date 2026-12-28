@@ -44,17 +44,3 @@ export function rowsToCompare(sheet: SheetModel, other: WorkbookModel, changes: 
   const shared = new Set(was.parts);
   return sheet.cells.parts.flatMap((p) => (shared.has(p) && isUnreached(p, sheet.key, shifts) ? [] : p.rowNumbers()));
 }
-
-/** The rows of the sheet that stand in the pieces asked for; all of them where one may take its number from the row before it. */
-export function rowsAsked(doc: OpenDocument, sheet: SheetModel, t: XmlTokens, asked: (p: CellRows) => boolean): RowEl[] {
-  const xml = sheet.part === null ? null : packagePart(doc, sheet.part)?.xml;
-  const pieced = xml instanceof LazyXml ? xml.pieced : null;
-  const { parts } = sheet.cells;
-  if (pieced === null || pieced.pieces.length !== parts.length || parts.some((p) => p.columns?.isInOrder !== true)) return rowsOf(t, sheetDataOf(t));
-  let at = pieced.head.length;
-  return pieced.pieces.flatMap((piece, k) => {
-    const from = at;
-    at += piece.length;
-    return asked(parts[k] as CellRows) ? rowsFrom(t, tokenAt(t, from), tokenAt(t, at)) : [];
-  });
-}

@@ -4,7 +4,7 @@
 // row would leave it. Rows hidden where the filter holds no criterion were hidden by hand, and stay as they are.
 import type { OpenDocument, RefusalReason } from "@agentic-office/contracts";
 import { columnLetters, formatA1, type Area, type RuleMove } from "@agentic-office/types";
-import { attrAt, childNamed, childrenNamed, tokensOf } from "../refs/sheet-xml.ts";
+import { attrAt, childNamed, childrenNamed, roundTokens } from "../refs/sheet-xml.ts";
 import type { SheetModel } from "../sml/index.ts";
 import { childElements } from "../xml/index.ts";
 
@@ -30,7 +30,7 @@ export function rowsText(rows: readonly number[]): string {
 /** The columns whose filter column holds a criterion: any child, as filters, customFilters, top10 or dynamicFilter. */
 function criteriaColumns(doc: OpenDocument, sheet: SheetModel, f: Area): number[] {
   if (sheet.part === null) return [];
-  const t = tokensOf(doc, sheet.part);
+  const t = roundTokens(doc, sheet.part);
   const filter = childNamed(t, t.root, "autoFilter");
   if (filter === undefined) return [];
   return childrenNamed(t, filter, "filterColumn").flatMap((fc) => {
