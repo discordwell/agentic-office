@@ -50,17 +50,24 @@ export class Side {
     const { from, to } = elementRange(this.n.t, el);
     return this.n.t.source.slice(from, to);
   }
-  version(el: number, group: readonly number[] = [el]): Version {
+  /** `was`: of a group, by paragraph, the one of `base` that it is. */
+  version(el: number, group: readonly number[] = [el], was: ReadonlyMap<number, number> = new Map()): Version {
     const para = this.#paras.get(el);
+    const ownOf = (p: number): Look => {
+      const of = this.#paras.get(p);
+      return of === undefined ? NO_LOOK : paraLook({ ...this.at }, of).own;
+    };
     let looks: Map<number, Look> | null = null;
     const { doc, story } = this.at;
     return {
       n: this.n,
       el,
       ...(group.length < 2 ? {} : { group }),
+      was,
       part: story.part,
       look: (run) => (looks ??= new Map(group.flatMap((p) => [...(this.#paras.has(p) ? runLooks(this.at, this.#paras.get(p) as WPara) : [])]))).get(run) ?? NO_LOOK,
-      own: para === undefined ? NO_LOOK : paraLook({ ...this.at }, para).own,
+      own: ownOf(el),
+      ownOf,
       plain: (pStyle, rStyle) => plainLook(this.at.wdoc, pStyle, rStyle, para?.cell),
       shape: shapeOf,
       control: (at) => this.control(at),

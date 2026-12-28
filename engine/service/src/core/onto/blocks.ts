@@ -14,7 +14,7 @@ import { decodeAttribute, decodeText, elementRange, spliceXml, TOKEN, type XmlSp
 import type { Carrying } from "./carry.ts";
 import { emptied, fitting, type Column } from "./columns.ts";
 import { heldIn, namesIn, openedAs, sameControls } from "./controls.ts";
-import { DECIDED, markedWith, mergedParagraph, paragraphLike, pendingEnd } from "./paragraph.ts";
+import { DECIDED, markedWith, mergedParagraph, paragraphLike, pendingEnd, type MergedLine } from "./paragraph.ts";
 import { decidedIn, elementsOf, insert, patched, propsIn, withProp, type Kind, type Prop } from "./props.ts";
 import type { Side } from "./side.ts";
 import { elements, movedHalf, struck, written } from "./tracked.ts";
@@ -580,12 +580,12 @@ export class Blocks {
     /** Paragraphs of all three that are one stretch of text. */
     const group = (gB: readonly number[], gT: readonly number[], gN: readonly number[]): void => {
       const [x, y, z] = [gB[0], gT[0], gN[0]] as [number, number, number];
-      const m = mergedParagraph(b.version(x, gB), t.version(y, gT), n.version(z, gN), this.#carry, { ...this.#ask, only: null, box: (p, q, r) => this.#box(p, q, r, true) });
+      const m = mergedParagraph(b.version(x, gB), t.version(y, gT, all.fromT), n.version(z, gN, all.fromN), this.#carry, { ...this.#ask, only: null, box: (p, q, r) => this.#box(p, q, r, true) });
       const more = Array.from({ length: Math.max(gB.length, gT.length, gN.length) - 1 }, (_, k) => ({ base: gB[k + 1] ?? null, theirs: gT[k + 1] ?? null, now: gN[k + 1] ?? null }));
       if (m.clash) this.clashes.push({ base: x, theirs: y, now: z, more, ...(m.stands === null ? {} : { stands: m.stands }) });
       if (m.xml !== null) {
         this.renumbers = true;
-        this.splices.push({ from: elementRange(n.n.t, z).from, to: elementRange(n.n.t, gN.at(-1) ?? z).to, text: m.xml });
+        this.splices.push({ from: elementRange(n.n.t, z).from, to: elementRange(n.n.t, gN.at(-1) ?? z).to, text: this.#withEnds([gB, gT, gN], all, m.lines ?? []) });
       }
       for (const p of gB) done.add(p);
       // What comes behind the stretch stands behind its last line, and what comes before it before its first.
@@ -627,6 +627,52 @@ export class Blocks {
       group(gB, gT, gN);
     }
     return done;
+  }
+
+  /**
+   * The lines of a group with the ends of sections in them. One belongs to the line that it stands in in `theirs` where
+   * only `theirs` changed the lines round it, and stays at the end of those it closed in `now` where both did.
+   */
+  #withEnds([gB, gT, gN]: readonly [readonly number[], readonly number[], readonly number[]], { fromT, fromN }: Kids, lines: readonly MergedLine[]): string {
+    const [b, t, n] = [this.#b, this.#t, this.#n];
+    const endsIn = (s: Side, some: readonly number[]): End[] => some.flatMap((el) => ((sect) => (sect < 0 ? [] : [{ el, sect }]))(sectionOf(s, el)));
+    const [B, T, N] = [endsIn(b, gB), endsIn(t, gT), endsIn(n, gN)];
+    if (B.length + T.length + N.length === 0) return lines.map((l) => l.xml).join("");
+    /** Which end of `base` one of a side is: as many are the same ones, of others those with the same pages. */
+    const pairs = (s: Side, some: readonly End[]): (End | undefined)[] => {
+      const left = [...some];
+      return B.map((x, k) => (some.length === B.length ? some[k] : ((at) => (at < 0 ? undefined : left.splice(0, at + 1).at(-1)))(left.findIndex((y) => canonical(b.n, x.sect) === canonical(s.n, y.sect)))));
+    };
+    const [toT, toN] = [pairs(t, T), pairs(n, N)];
+    const lastIn = (side: "theirs" | "now", el: number): number => lines.findLastIndex((l) => l[side].includes(el));
+    const isAsBefore = (s: Side, some: readonly number[], from: ReadonlyMap<number, number>): boolean => some.length === gB.length && some.every((el, k) => from.get(el) === gB[k] && this.#words(s, el) === this.#words(b, gB[k] as number));
+    const [stayedT, stayedN] = [isAsBefore(t, gT, fromT), isAsBefore(n, gN, fromN)];
+    const at = new Map<number, string>();
+    const put = (line: number, xml: string): void => {
+      // Two ends in one line: the one before it ends the lines before it.
+      let k = line < 0 ? lines.length - 1 : line;
+      while (at.has(k) && k > 0) k--;
+      at.set(k, xml);
+    };
+    B.forEach((x, k) => {
+      const [y, z] = [toT[k], toN[k]];
+      if (z === undefined) return;
+      if (y === undefined) return void this.untracked.add("the pages of a section");
+      const [there, here] = [lastIn("theirs", y.el), lastIn("now", z.el)];
+      const isTheirs = there !== here && there >= 0 && stayedN;
+      if (isTheirs) this.untracked.add("the pages of a section");
+      if (there !== here && !stayedN && !stayedT) this.clashes.push({ base: x.el, theirs: y.el, now: z.el, stands: "now" });
+      const pages = this.section(x.sect, y.sect, z.sect, true);
+      if (pages !== null) this.untracked.add("the pages of a section");
+      put(isTheirs ? there : here, pages ?? n.source(z.sect));
+    });
+    for (const z of N) if (!toN.includes(z)) put(lastIn("now", z.el), n.source(z.sect));
+    for (const y of T) {
+      if (toT.includes(y) || N.some((z) => !toN.includes(z) && canonical(n.n, z.sect) === canonical(t.n, y.sect))) continue;
+      this.untracked.add("the pages of a section");
+      put(lastIn("theirs", y.el), this.#carry.element(t.n, t.story.part, y.sect, n.story.part));
+    }
+    return lines.map((l, k) => ((xml) => (xml === undefined ? l.xml : withSection(l.xml, xml)))(at.get(k))).join("");
   }
 
   /** New paragraphs of both, after the same line of `base`, that read so much alike that one is the other further on. */
@@ -1332,8 +1378,7 @@ export class Blocks {
   /** A paragraph of `now`, as markup, with the section it ends as `theirs` has it: another's pages, a new end, or none. */
   #sectioned(x: number, y: number, z: number, xml: string, whole: boolean): string {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    const sect = (s: Side, el: number): number => child(s.n, child(s.n, el, "w:pPr"), "w:sectPr");
-    const [p, q, r] = [sect(b, x), sect(t, y), sect(n, z)];
+    const [p, q, r] = [sectionOf(b, x), sectionOf(t, y), sectionOf(n, z)];
     if (p >= 0 && q >= 0 && r >= 0) {
       const now = this.section(p, q, r, whole);
       return now === null ? xml : xml.replace(n.source(r), () => now);
@@ -1342,10 +1387,21 @@ export class Blocks {
     if (p >= 0 && q < 0 && r >= 0) return xml.replace(n.source(r), "");
     if (p >= 0 || q < 0 || r >= 0) return xml;
     const brought = this.#carry.element(t.n, t.story.part, q, n.story.part);
-    const { open, pPr, rest } = headOf(xml);
-    return `${open}${withProp("pPr", pPr, { name: "w:sectPr", xml: brought })}${rest}`;
+    return withSection(xml, brought);
   }
 }
+
+/** The paragraph that ends a section, and the properties of that one. */
+interface End {
+  readonly el: number;
+  readonly sect: number;
+}
+/** The end of a section in a paragraph; -1 for none. */
+const sectionOf = (s: Side, el: number): number => child(s.n, child(s.n, el, "w:pPr"), "w:sectPr");
+const withSection = (paragraph: string, sect: string): string => {
+  const { open, pPr, rest } = headOf(paragraph);
+  return `${open}${withProp("pPr", pPr, { name: "w:sectPr", xml: sect })}${rest}`;
+};
 
 /** Whether a paragraph is one control and nothing beside it. */
 const isAloneIn = (s: Side, p: number): boolean => {
