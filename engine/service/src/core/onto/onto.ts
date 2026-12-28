@@ -154,6 +154,19 @@ export function putOnto(ask: OntoAsk): Onto {
       const [from, to] = [storyOf(docs[side], p.scope[side])?.part, storyOf(docs.base, p.scope.base)?.part];
       if (from !== undefined && to !== undefined) heads[side].set(from, to);
     }
+  // A head without a line, as one that holds a picture alone or that no page shows, is the one of the same bytes or name.
+  const told = new Set(ask.parts.map((p) => p.scope.base));
+  const headsIn = (w: WDoc): Story[] => w.stories.filter((s) => /^(?:hdr|ftr)/u.test(s.scope));
+  for (const side of ["theirs", "now"] as const) {
+    const left = headsIn(docs.base).filter((s) => !told.has(s.scope));
+    for (const s of headsIn(docs[side])) {
+      if (heads[side].has(s.part)) continue;
+      const like = left.find((o) => o.named.t.source === s.named.t.source) ?? left.find((o) => o.part === s.part);
+      if (like === undefined) continue;
+      left.splice(left.indexOf(like), 1);
+      heads[side].set(s.part, like.part);
+    }
+  }
   const splices = new Map<PartName, XmlSplice[]>();
   const clashes: PlacedMet[] = [];
   const beside: PlacedMet[] = [];

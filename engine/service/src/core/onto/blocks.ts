@@ -7,7 +7,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import { heaviest, pairLines, type Item } from "../compare/pair-lines.ts";
 import { cellLook, keyOf, pagesLook, paraLook, plainLook, rowLook, runLooks, tableLook, turnsOf, type Look, type LookIn, type Turn } from "../compare/look.ts";
 import { canonical } from "../compare/format.ts";
-import { partStamp, relationshipsOf } from "../opc/index.ts";
+import { partStamp, relationshipsOf, type Relationship } from "../opc/index.ts";
 import { attr, child, children, sectionProps, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Carrying } from "./carry.ts";
@@ -77,9 +77,16 @@ export class Side {
         const what = words !== "" && !key.includes("oMath") ? "⟦text⟧" : key;
         if (ids.length === 0) return `${what}${words}`;
         const rels = relationshipsOf(doc, story.part);
-        return `${what}${words}${ids.map((id) => rels.find((r) => r.id === id)).map((r) => (r === undefined ? "" : r.part === null ? r.target : (partStamp(doc, r.part) ?? r.part))).join()}`;
+        return `${what}${words}${ids.map((id) => leadsWhere(doc, rels.find((r) => r.id === id))).join()}`;
       },
     };
+  }
+  /** What the pictures, links and the like in an element are: a picture that another took the place of keeps its markup. */
+  leads(el: number): string {
+    const xml = this.source(el);
+    if (!/\sr:\w+="/u.test(xml)) return "";
+    const rels = relationshipsOf(this.at.doc, this.story.part);
+    return [...xml.matchAll(/\sr:\w+="([^"]+)"/gu)].map((m) => leadsWhere(this.at.doc, rels.find((r) => r.id === m[1]))).join();
   }
   look(el: number): Look {
     const name = this.n.name[el];
@@ -93,6 +100,7 @@ export class Side {
   }
 }
 const NO_LOOK: Look = new Map();
+const leadsWhere = (doc: OpenDocument, r: Relationship | undefined): string => (r === undefined ? "" : r.part === null ? r.target : (partStamp(doc, r.part) ?? r.part));
 const EMU = 12_700;
 function shapeOf(xml: string, anew: boolean): string {
   if (!/<(?:w:drawing|w:pict|w:object|mc:AlternateContent)\b/u.test(xml)) return "";
@@ -220,7 +228,7 @@ export class Blocks {
       .replace(/<[^>]*>/gu, "");
   }
   #same(x: Side, a: number, y: Side, b: number): boolean {
-    return quiet(x.source(a)) === quiet(y.source(b)) || this.#words(x, a) === this.#words(y, b);
+    return (this.#ask.anew || x.leads(a) === y.leads(b)) && (quiet(x.source(a)) === quiet(y.source(b)) || this.#words(x, a) === this.#words(y, b));
   }
 
   /** Which of two containers' blocks is which: the lines as a compare paired them, the others by what they read. */
@@ -261,7 +269,7 @@ export class Blocks {
   /** One container in all three: its blocks made one. `whole`: all that differs in it is asked for. */
   container(cb: number, ct: number, cn: number, whole: boolean, pairs?: { readonly theirs: Map<number, number>; readonly now: Map<number, number> }): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    if (b.source(cb) === t.source(ct)) return;
+    if (b.source(cb) === t.source(ct) && b.leads(cb) === t.leads(ct)) return;
     const kids = (s: Side, c: number): number[] => children(s.n, c).filter((k) => BLOCKS.has(s.n.name[k] ?? ""));
     const [B, T, N] = [kids(b, cb), kids(t, ct), kids(n, cn)];
     const toT = pairs?.theirs ?? this.#paired(b, B, t, T, this.#kin.theirs, this.#kin.lines.theirs);
@@ -520,7 +528,7 @@ export class Blocks {
         const like = kids[k];
         const [from, to] = like === undefined ? [] : this.#before(like);
         if (like === undefined || from === undefined || to === undefined || this.#b.n.name[from] !== "w:p" || n.n.name[to] !== "w:p" || keyOf(t.version(like).own) !== own) continue;
-        return paragraphLike(t.version(y), this.#b.version(from), n.version(to), this.#carry, this.#ask);
+        return paragraphLike(t.version(y), this.#b.version(from), t.version(like), n.version(to), this.#carry, this.#ask);
       }
     return null;
   }
@@ -540,7 +548,7 @@ export class Blocks {
       const [from, to] = like === undefined ? [] : this.#before(like);
       if (like === undefined || from === undefined || to === undefined) continue;
       if (new Set([spans(t, y), spans(t, like), spans(b, from), spans(n, to)]).size > 1 || t.look(y).get("header row") !== t.look(like).get("header row")) continue;
-      const [C, B, N] = [cells(t, y), cells(b, from), cells(n, to)];
+      const [C, L, B, N] = [cells(t, y), cells(t, like), cells(b, from), cells(n, to)];
       if (C.some((c) => paras(t, c).some((p) => t.n.name[p] !== "w:p"))) return null;
       const made = C.map((c, i): string | null => {
         const [x, z] = [B[i] as number, N[i] as number];
@@ -549,7 +557,8 @@ export class Blocks {
         const pr = (s: Side, cell: number): string => (child(s.n, cell, "w:tcPr") < 0 ? "" : s.source(child(s.n, cell, "w:tcPr")));
         const turns = turnsOf(b.look(x), t.look(c)).filter((turn) => !this.#ask.habit(turn));
         const own = patched("tcPr", { base: pr(b, x), theirs: pr(t, c), now: pr(n, z) }, elementsOf("tcPr", turns), "theirs").xml;
-        const words = paras(t, c).map((p) => paragraphLike(t.version(p), b.version(px), n.version(pz), this.#carry, this.#ask) ?? this.#carry.element(t.n, t.story.part, p, n.story.part));
+        const there = L[i] === undefined ? undefined : paras(t, L[i]).find((p) => t.n.name[p] === "w:p");
+        const words = paras(t, c).map((p) => paragraphLike(t.version(p), b.version(px), t.version(there ?? p), n.version(pz), this.#carry, this.#ask) ?? this.#carry.element(t.n, t.story.part, p, n.story.part));
         return `<w:tc>${own}${words.join("")}</w:tc>`;
       });
       if (made.includes(null)) return null;
@@ -572,7 +581,7 @@ export class Blocks {
     const name = n.n.name[z];
     const { lines } = this.#kin;
     if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && lines.base.has(x) && !this.#holds.base.has(x) && !this.#holds.theirs.has(y)) return;
-    if (b.source(x) === t.source(y)) return;
+    if (b.source(x) === t.source(y) && b.leads(x) === t.leads(y)) return;
     const whole = this.#asked(x, y, outer);
     if (name === "w:p") return this.#paragraph(x, y, z, whole);
     if (name === "w:sdt") {

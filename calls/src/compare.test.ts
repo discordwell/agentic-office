@@ -143,6 +143,14 @@ test("what a program does to every line when it writes the file anew is a note, 
   expect(r.notes[0]?.said).toContain("Liberation Serif");
 });
 
+test("a style that a person changed is told where the program that wrote both files wrote every line anew", async () => {
+  const by = (file: Uint8Array, root: string): Uint8Array => edited(edited(file, "/docProps/app.xml", () => "<Properties><Application>Loft Writer</Application></Properties>"), "/word/document.xml", (x) => x.replace(/<w:document /u, `<w:document ${root}`));
+  const lines = (props: string): Uint8Array => word(LINES.map((l) => para(run(l), { props })).join(""));
+  const now = edited(lines('<w:widowControl/>'), "/word/styles.xml", (x) => x.replace(/(w:styleId="Normal"[^]*?)(<\/w:style>)/u, '$1<w:rPr><w:sz w:val="26"/></w:rPr>$2'));
+  const r = await compared(by(lines(""), ""), by(now, 'xmlns:q="urn:q" '));
+  expect(r.changes).toMatchObject([{ kind: "style", now: "Normal: 13 pt" }]);
+});
+
 test("a file that is no Word document is refused by name", async () => {
   expect(await compare(rules, xlsxStarter())).toMatchObject({ ok: false, refused: [{ edit: null, code: "formats_differ" }] });
   expect(await compare(rules, new Uint8Array([1, 2]))).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });

@@ -45,7 +45,8 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   if (!last.ok) return refusal("not_joined", `The file made of the three does not open: ${last.refused.said} That is a fault of ao.`);
   const F = last.layout;
   const into = changesBetween(N, F, pairsOf(N, F));
-  const differs = changesBetween(T, F, pairsOf(T, F));
+  // What the program that wrote `theirs` did all through it is not there for a person to take back.
+  const differs = changesBetween(T, F, pairsOf(T, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
   const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);
   const notes: Note[] = [
     ...did.notes,

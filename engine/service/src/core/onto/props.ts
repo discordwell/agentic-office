@@ -106,6 +106,8 @@ export function elementsOf(kind: Kind, turns: readonly Turn[]): Set<string> {
     for (const e of own ?? (kind === "rPr" && (FONTS.has(name) || / font$|^font /u.test(name)) ? ["rFonts"] : [])) out.add(`w:${e}`);
   }
   if (kind === "tblPr" && turns.some((t) => t.name === "lines")) out.add("w:tblBorders");
+  // Which of a run's fonts, sizes and languages its words show follows from these.
+  if (kind === "rPr" && out.size > 0) for (const e of ["w:rtl", "w:cs"]) out.add(e);
   return out;
 }
 

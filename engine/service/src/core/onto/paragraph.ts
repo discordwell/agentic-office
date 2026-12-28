@@ -322,10 +322,14 @@ const styleIn = (pPr: string): string | null => /<w:pStyle\s+w:val="([^"]*)"/u.e
  * A new paragraph of `theirs` in the look that `now` gives one it looks like there; tracked by its caller. `like`: that
  * one in `base`, so that what `theirs` changed on both is on the new one too.
  */
-export function paragraphLike(made: Version, like: Version, now: Version, carry: Carrying, ask: Pick<Asking, "habit">): string | null {
+export function paragraphLike(made: Version, like: Version, likeThere: Version, now: Version, carry: Carrying, asked: Pick<Asking, "habit">): string | null {
   const row = (v: Version, side: string) => rowOf(atomsOf(v.n, v.el, side), (a) => v.object(a.xml, a.key));
   const [M, L, N] = [row(made, "t"), row(like, "l"), row(now, "n")];
   const [beside, run] = [firstRun(L.tokens), firstRun(N.tokens)];
+  // What the program did to the line beside it is its doing here too; what the new line has beyond that is the line's own.
+  const there = firstRun(rowOf(atomsOf(likeThere.n, likeThere.el, "h"), (a) => likeThere.object(a.xml, a.key)).tokens);
+  const did = new Set([...turnsOf(like.own, likeThere.own), ...(beside === null || there === null ? [] : turnsOf(like.look(runEl(beside)), likeThere.look(runEl(there))))].map(turnKey));
+  const ask = { habit: (t: Turn): boolean => asked.habit(t) && did.has(turnKey(t)) };
   // One that ends a section comes as it is, with its pages and heads.
   if (paraOf(made.n, made.el).pPr.includes("<w:sectPr")) return null;
   if ((M.tokens.length > 0 && (beside === null || run === null)) || [...M.tokens.flatMap((t) => t.marks), ...M.tail].some((a) => a.k === "mark" && a.kind === "bookmark")) return null;
@@ -341,6 +345,7 @@ export function paragraphLike(made: Version, like: Version, now: Version, carry:
   return `${carry.opening(pm.open)}${pPr}${writer.content([...atoms, ...dress.remarks(M.tail)])}</w:p>`;
 }
 
+const turnKey = ({ name, was, now }: Turn): string => [name, was, now].join("\u0000");
 const linkOf = (look: Look, _v: Version, a: Atom): string => look.get("link to") ?? boxesOf(a).map((w) => w.name).join("|");
 const markKey = (r: Rev | null): string => (r === null ? "" : [r.kind, r.author, r.date].join("\u0001"));
 

@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { join, type JoinOptions, type Versions, type WordChange, type WordJoined } from "./index.ts";
 import { changed, compared, decided, linesOf, named, NOW, texts } from "./testing/calls.ts";
-import { commented, edited, field, HEADING, ITEM, link, marked, noteMark, para, partOf, run, table, tracked, word } from "./testing/word.ts";
+import { commented, edited, field, HEADING, ITEM, link, marked, noteMark, para, partOf, picture, run, table, tracked, word } from "./testing/word.ts";
 
 async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
   const r = await join(v, { author: "Ann Teal", date: NOW, ...more });
@@ -342,6 +342,13 @@ test("the words of a text box come over beside what now wrote round it", async (
   const r = await joined({ base: box("Mind the beam.", "Sign: "), theirs: box("Mind the low beam.", "Sign: "), now: box("Mind the beam.", "New sign: ") });
   expect(partOf(r.file)).toMatch(/New sign: .*Mind the low beam\./su);
   expect(r.clashes).toEqual([]);
+});
+
+test("a picture that theirs put another in the place of comes over, though its markup is the same", async () => {
+  const shown = (image: string, more = ""): Uint8Array => word(para(run(LOFT)) + para(picture) + more, { image: `<svg xmlns="http://www.w3.org/2000/svg"><title>${image}</title></svg>` });
+  const r = await joined({ base: shown("old berth"), theirs: shown("new berth"), now: shown("old berth", para(run(GATE))) });
+  expect(r.changes).toMatchObject([{ kind: "format", what: "changed: the picture" }]);
+  expect(brief(r.differs)).toEqual([["added", null, GATE]]);
 });
 
 test("a footnote or a page head that theirs took out goes, and one that it put in is taken back alone", async () => {

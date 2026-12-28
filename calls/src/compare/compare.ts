@@ -9,7 +9,7 @@ import { newRevisions } from "../revisions.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, WordChange, WordCompared } from "../types.ts";
 import { among, changesBeside, styleTurns, type StyleTurns } from "./beside.ts";
-import { byHand, habitsOf, NO_HABITS, rebuilt, writtenAnewBy } from "./habits.ts";
+import { byHand, habitsOf, NO_HABITS, rebuilt, writtenAnewBy, ownAnew } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
 import { numbersBetween } from "./numbers.ts";
 import { deciderOf, freshIn, revisionsKept, tracks, wordsWith } from "./pending.ts";
@@ -150,15 +150,16 @@ export interface Difference {
   /** What each style's look is otherwise, by its name. */
   readonly styles: StyleTurns;
 }
-export function changesBetween(before: Layout, after: Layout, all: Pairs): Difference {
+/** `known`: what is known to be a program's doing before the two are looked at. */
+export function changesBetween(before: Layout, after: Layout, all: Pairs, known: (t: Turn) => boolean = () => false): Difference {
   const pairs = standing(all);
   const { was, nowOf, units } = pairs;
   const program = writtenAnewBy(before, after, pairs);
   const defined = styleTurns(before, after);
-  const styles = program === null ? defined : shown(defined, turnsBetween(before, after, pairs, new Map()), pairs);
+  const styles = program === null || ownAnew(before, after) ? defined : shown(defined, turnsBetween(before, after, pairs, new Map()), pairs);
   const found = turnsBetween(before, after, pairs, styles);
   const habits = program === null ? NO_HABITS : habitsOf(found, before, after, pairs, program);
-  const turns = new Map([...found].map(([l, some]) => [l, some.filter((t) => !habits.is(t))] as const));
+  const turns = new Map([...found].map(([l, some]) => [l, some.filter((t) => !habits.is(t) && !known(t))] as const));
   const gone = before.lines.filter((l) => !nowOf.has(l));
   const kept = revisionsKept(before, after);
   const revisions = tracks(after) ? newRevisions(before, after, was, gone, true, kept.there) : new Map<Laid, number[]>();
