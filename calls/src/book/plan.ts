@@ -2,11 +2,11 @@
 // the save's own edits. The edit that each line and each of the save's edits comes from is kept, since a save answers
 // by line.
 import { sheetPath } from "@agentic-office/service/folder/xlsx";
-import { asTyped, linkGoes, lineText, lineWords, typedPlain, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { asTyped, linkGoes, lineText, lineWords, typedPlain, unescaped, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
 import { freeName, nameWhy } from "@agentic-office/service/core/sheet-ops";
 import { isFilled } from "@agentic-office/service/core/regions";
-import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { remarksIn, type Note as CellNote, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, MAX_COLS, MAX_ROWS, parseA1, type Area, type ValueInput } from "@agentic-office/types";
 import type { Note, Refusal } from "../types.ts";
 import { addressOf, cellSaid, cellsSaid, isPlace, placeOf, type Place } from "./address.ts";
@@ -111,6 +111,12 @@ const FILES = { looks: "format.md", rules: "format.md", charts: "charts.md" } as
 /** What parts a row's cells in its line. */
 const BAR = /(?<!\\)\|/u;
 
+/** Who makes the call, and when. */
+export interface By {
+  readonly author: string;
+  readonly now: Date;
+}
+
 /** What a program gives as an edit, which may come from no typed language. */
 type Loose = Readonly<Record<string, unknown>>;
 const isText = (x: unknown): x is string => typeof x === "string";
@@ -127,11 +133,15 @@ class Plan {
   readonly #names = new Map<string, string | null>();
   /** The cells an edit by address writes, by the edit. */
   readonly #cells = new Map<string, number>();
+  /** Those it writes a comment on. */
+  readonly #remarks = new Map<string, number>();
+  readonly #by: By;
   readonly beside: SheetEdit[] = [];
   readonly notes: Note[] = [];
   #edit = 0;
 
-  constructor(now: InMemory, edits: Numbered, reader: Reader) {
+  constructor(now: InMemory, edits: Numbered, reader: Reader, by: By) {
+    this.#by = by;
     this.#now = now;
     this.#reader = reader;
     this.#model = now.book.model;
@@ -156,11 +166,12 @@ class Plan {
     else if (isText(e["cell"]) && isText(e["typed"])) this.#cell(e["cell"], this.#typed(e["typed"], e["cell"]));
     else if (isText(e["cell"]) && isText(e["formula"])) this.#cell(e["cell"], formulaGiven(e["formula"]));
     else if (isText(e["cell"]) && (isText(e["comment"]) || e["comment"] === null)) this.#comment(e["cell"], e["comment"]);
+    else if (isText(e["answer"]) && isText(e["text"])) this.#answer(e["answer"], e["text"]);
     else if (isText(e["cells"]) && Array.isArray(e["values"])) this.#values(e["cells"], e["values"]);
     else if (isText(e["cells"]) && isText(e["formula"])) this.#fill(e["cells"], formulaGiven(e["formula"]));
     else if (isText(e["addSheet"])) this.#addSheet(e["addSheet"], e);
     else if (isText(e["renameSheet"]) && isText(e["to"])) this.#renameSheet(e["renameSheet"], e["to"]);
-    else if (!windowEdit(e, this.#host())) throw new Unread("edit_unread", "An edit is one of { line, text }, { after, text }, { into, text }, { remove }, { cell, value }, { cell, typed }, { cell, formula }, { cell, comment }, { cells, values }, { cells, formula }, { rows, into }, { rows, after }, { removeDoubles, by }, { sort, by }, { copy, to }, { move, to }, { hide }, { show }, { freeze }, { width, of }, { height, of }, { filter }, { choices, of }, { table, over }, { name, refers }, { addSheet }, { renameSheet, to } and { moveSheet, after }.");
+    else if (!windowEdit(e, this.#host())) throw new Unread("edit_unread", "An edit is one of { line, text }, { after, text }, { into, text }, { remove }, { cell, value }, { cell, typed }, { cell, formula }, { cell, comment }, { answer, text }, { cells, values }, { cells, formula }, { rows, into }, { rows, after }, { removeDoubles, by }, { sort, by }, { copy, to }, { move, to }, { hide }, { show }, { freeze }, { width, of }, { height, of }, { filter }, { choices, of }, { table, over }, { name, refers }, { addSheet }, { renameSheet, to } and { moveSheet, after }.");
   }
 
   /** What the edits of a window take of this plan. */
@@ -355,6 +366,9 @@ class Plan {
       }
     }
     const own = this.#known(name);
+    const said = own.line.startsWith("note:") ? /^\s*note on [A-Z]+\d+(?: by (?:"[^"]*"|(?:(?!: ).)*))?:(.*)$/su.exec(text) : null;
+    // What a comment's line says is written by whoever writes the line.
+    if (said !== null) return this.#comment(own.line.slice("note:".length), unescaped(said[1]?.trim() ?? ""));
     if (own.line.startsWith("list:"))
       throw new Unread("heading_line", "This line says where the list stands, and is not written: write its rows, or put rows into the list with { rows, into }.");
     // A sheet's number and a cell's address may be left out: the line's name says them.
@@ -503,11 +517,45 @@ class Plan {
     }
   }
 
-  #comment(address: string, text: string | null): void {
-    const { sheet, model, area } = this.#cellsOn(address);
+  /** The one cell an address names for a comment, and what is said on it; an address may be a comment's line, "note:Hires!B7". */
+  #remarked(address: string): { readonly sheet: string; readonly at: string; readonly notes: readonly CellNote[] } {
+    const { sheet, model, area } = this.#cellsOn(address.replace(/^note:/u, ""));
     const at = cellsSaid(area);
-    const had = model?.notes.find((n) => n.at.row === area.top && n.at.col === area.left)?.text ?? null;
-    this.beside.push({ kind: "note", sheet, at, text, expect: had, from: this.#fromHere(sheet, `note on ${at}: ${text ?? ""}`) });
+    if (at.includes(":")) throw new Unread("cell_unread", `${address} is more than one cell, and a comment stands on one, as ${addressOf(sheet, cellSaid(area.top, area.left))}.`);
+    const key = `${sheet.toLowerCase()}!${at}`;
+    const had = this.#remarks.get(key);
+    if (had !== undefined) throw new Unread("cell_twice", `Edit ${had} writes the comment on ${addressOf(sheet, at)} already: give each cell one edit, and answer it in a call after this one.`);
+    this.#remarks.set(key, this.#edit);
+    return { sheet, at, notes: model?.notes.filter((n) => n.at.row === area.top && n.at.col === area.left) ?? [] };
+  }
+
+  /** A comment by whoever calls. Over their own it is other words for it, and another person's goes for it, of which a note tells. */
+  #comment(address: string, text: string | null): void {
+    const { sheet, at, notes } = this.#remarked(address);
+    const [first] = notes;
+    if (text !== null && text.trim() === "") throw new Unread("text_empty", "A comment has words: null takes the one that stands there out.");
+    const was = notes.flatMap(remarksIn);
+    // As it stands, or as its line has it.
+    if (text !== null && (text === was[0]?.text || text === first?.text)) return;
+    const own = first !== undefined && first.author.trim() === this.#by.author.trim();
+    const words = own && first.heads?.[0]?.at === 0 && text?.startsWith(first.text.slice(0, first.heads[0].from)) === true ? text.slice(first.heads[0].from) : text;
+    this.#says(sheet, at, words, first);
+    if (text === null || own || was.length === 0) return;
+    const said = was.map((r) => `${r.author.trim() === "" ? "Somebody without a name" : r.author.trim()} wrote "${r.text}"`).join(", and ");
+    this.notes.push({ code: "comment_replaced", line: `note:${addressOf(sheet, at)}`, said: `The comment on ${addressOf(sheet, at)} is ${this.#by.author.trim() === "" ? "nobody's by name" : `by ${this.#by.author.trim()}`} now, in place of what stood there: ${said}. To leave that and answer it, give { answer: "${addressOf(sheet, at)}", text }.` });
+  }
+
+  #answer(address: string, text: string): void {
+    const { sheet, at, notes } = this.#remarked(address);
+    const [first] = notes;
+    if (first === undefined) throw new Unread("comment_unknown", `${addressOf(sheet, at)} has no comment to answer: write one with { cell: "${addressOf(sheet, at)}", comment }.`);
+    if (text.trim() === "") throw new Unread("text_empty", "An answer has words.");
+    this.#says(sheet, at, text, first, true);
+  }
+
+  #says(sheet: string, at: string, text: string | null, first: CellNote | undefined, answers = false): void {
+    const by = { author: this.#by.author, date: this.#by.now.toISOString().slice(0, 22) };
+    this.beside.push({ kind: "note", sheet, at, text, expect: first?.text ?? null, by, ...(answers ? { answer: true } : {}), from: this.#fromHere(sheet, `note on ${at}: ${text ?? ""}`) });
   }
 
   #list(into: string, adds = true): List {
@@ -704,8 +752,8 @@ function formulaGiven(text: string): string {
 }
 
 /** The edits as a save reads them. One that cannot be read is refused, and the others are planned without it. */
-export function planned(now: InMemory, edits: Numbered, reader: Reader): Planned {
-  const plan = new Plan(now, edits, reader);
+export function planned(now: InMemory, edits: Numbered, reader: Reader, by: By): Planned {
+  const plan = new Plan(now, edits, reader, by);
   const refused: Refusal[] = [];
   for (const [k, e] of edits)
     try {

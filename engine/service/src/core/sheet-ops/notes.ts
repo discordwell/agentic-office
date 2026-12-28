@@ -1,13 +1,20 @@
 // Notes ops, and the links of cells that go with them: each checked against the draft the batch applies to, then every
 // sheet's notes and links written through one package plan. A cell that holds a note needs `expect`, its text now, so a note no read showed is not overwritten; a
-// threaded comment is kept as it is; a delete names a cell that holds a note.
+// delete names a cell that holds a note. An item that says who writes, `by`, keeps every word under the name of whoever
+// wrote it: one's own comment gets other words, and another person's goes for the new one. A threaded comment is written
+// by such an item alone, as a thread, and by any other is kept as it is.
 import type { RefusalReason, SheetEffect, SheetNoteFact } from "@agentic-office/contracts";
 import { columnLetters, type OpId, type PartName, type SetNotes } from "@agentic-office/types";
 import { foldLookalikes } from "@agentic-office/contracts/fold";
 import { PartPlan } from "../deck-write/parts.ts";
 import { linkTarget, writeLinks, type LinkWrite } from "../sheet-write/links.ts";
-import { writeNotes, type NoteWrite } from "../sheet-write/notes.ts";
-import { readWorkbook, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { noteAfter, writeNotes, type NoteWrite } from "../sheet-write/notes.ts";
+import { noteUnder, Threads } from "../sheet-write/threads.ts";
+import { relationshipsOf } from "../opc/index.ts";
+import { tokensOf } from "../refs/sheet-xml.ts";
+import { relOfType } from "../sml/book-parts.ts";
+import { readWorkbook, type Note, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { readComments } from "../sml/notes.ts";
 import { writableSheet } from "./context.ts";
 import type { SheetDraft } from "./types.ts";
 
@@ -31,7 +38,7 @@ const bad = (index: number, path: string, problem: string, expected: string): Fa
 const folded = (s: string): string =>
   foldLookalikes(s.replace(/\s+/gu, " ").trim()).folded.toLowerCase();
 
-/** The note a write meets, checked: an `expect` that names it, no thread, no delete of nothing. */
+/** The note a write meets, checked: an `expect` that names it, no thread but for one who says who writes, no delete of nothing. */
 function checked(
   sheet: SheetModel,
   n: SetNotes["items"][number],
@@ -40,7 +47,9 @@ function checked(
 ): Failed | { readonly had: boolean } {
   const at = `${columnLetters(n.at.col)}${n.at.row}`;
   const old = sheet.notes.find((x) => x.at.row === n.at.row && x.at.col === n.at.col);
-  if (old?.threaded === true)
+  if (old === undefined && n.answer === true)
+    return bad(index, `notes[${k}].at`, `${at} holds no comment to answer`, "a cell a read lists a comment on");
+  if (old?.threaded === true && n.by === undefined)
     return bad(
       index,
       `notes[${k}]`,
@@ -62,6 +71,36 @@ function checked(
       "expect with that text, to replace or delete it",
     );
   return { had: old !== undefined };
+}
+
+/** The words of the note that Excel keeps under a thread; null where there is none. */
+function noteBelow({ doc }: SheetDraft, sheet: SheetModel, row: number, col: number): string | null {
+  const part = relOfType(relationshipsOf(doc, sheet.part), "comments")?.part;
+  return part == null ? null : (readComments(tokensOf(doc, part), part, sheet.key).find((n) => n.at.row === row && n.at.col === col)?.text ?? null);
+}
+
+/** What a write is to the note it meets. */
+function asOf(n: Item, old: Note | undefined): NonNullable<NoteWrite["as"]> {
+  if (n.answer === true) return "answer";
+  return old?.author.trim() === n.by?.author.trim() ? "words" : "instead";
+}
+
+/** A thread's change, and the note that Excel keeps under it as it is then; null where the thread has no id to answer to. */
+function threadWrite(threads: Threads, n: Item & { readonly by: NonNullable<Item["by"]> }, notes: readonly Note[], under: string | null): NoteWrite | null {
+  const { row, col } = n.at;
+  if (n.text === null) {
+    threads.remove(row, col);
+    return { row, col, text: null, author: "" };
+  }
+  const [words, as] = [n.text, asOf(n, notes[0])];
+  const [first = "", ...answers] = notes.map((x) => x.text);
+  if (as === "answer") return threads.answer(row, col, words, n.by) ? { row, col, text: noteUnder(under, [first, ...answers, words]), author: "" } : null;
+  if (as === "words") {
+    threads.reword(row, col, words);
+    return { row, col, text: noteUnder(under, [words, ...answers]), author: "" };
+  }
+  threads.remove(row, col);
+  return { row, col, text: noteUnder(under, [words]), author: `tc=${threads.start(row, col, words, n.by)}`, as };
 }
 
 type Item = SetNotes["items"][number];
@@ -105,6 +144,7 @@ export function applyNotes(
     if ("code" in sheet) return { reason: sheet, index: o.index };
     const writes: NoteWrite[] = [];
     const had = new Set<string>();
+    let threads: Threads | null = null;
     const links = linksOf(draft.model, sheet, o.op, o.index);
     if ("reason" in links) return links;
     for (const [k, n] of o.op.items.entries()) {
@@ -114,12 +154,24 @@ export function applyNotes(
       const c = checked(sheet, n, k, o.index);
       if ("reason" in c) return c;
       if (c.had) had.add(`${n.at.row},${n.at.col}`);
-      writes.push({ row: n.at.row, col: n.at.col, text: n.text, author: n.author ?? author });
+      const { row, col } = n.at;
+      const stands = sheet.notes.filter((x) => x.at.row === row && x.at.col === col);
+      const [old] = stands;
+      const write: NoteWrite = { row, col, text: n.text, author: n.by?.author ?? n.author ?? author, ...(n.by === undefined || old === undefined ? {} : { as: asOf(n, old) }) };
+      if (old?.threaded === true && n.by !== undefined) {
+        threads ??= new Threads(plan, draft.model, sheet, used);
+        const own = threadWrite(threads, { ...n, by: n.by }, stands, noteBelow(draft, sheet, row, col));
+        if (own === null) return bad(o.index, `notes[${k}].at`, "the comment has no id that an answer could name", "a new comment on the cell");
+        writes.push(own);
+      } else writes.push(write);
       const did = n.text === null ? "deleted" : c.had ? "changed" : "added";
       const at = `${columnLetters(n.at.col)}${n.at.row}`;
       facts.push({ op: o.id, sheet: sheet.name, at, did, text: n.text });
-      declared.push({ sheet: sheet.key, row: n.at.row, col: n.at.col, text: n.text });
+      // Of a thread its last comment is read back.
+      const last = old?.threaded === true && write.as === "words" && stands.length > 1 ? stands.at(-1)?.text : old?.threaded === true ? n.text : n.text === null ? null : noteAfter(write, old);
+      declared.push({ sheet: sheet.key, row, col, text: last ?? null });
     }
+    threads?.finish();
     // A sheet's links stand before the drawing of its notes, and where it has neither, both go in at one place.
     if (links.length > 0) writeLinks(plan, sheet, links);
     if (writes.length > 0) writeNotes(plan, sheet, writes, had, used);

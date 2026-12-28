@@ -436,6 +436,8 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
         expect: opt(z.string()),
         author: opt(z.string().min(1)),
         link: opt(z.literal(true)),
+        by: opt(z.strictObject({ author: z.string(), date: z.string() })),
+        answer: opt(z.literal(true)),
       }),
     ),
   }),

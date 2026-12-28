@@ -3,7 +3,8 @@
 // package writer. A sheet with no notes gets both parts, their relationships and <legacyDrawing>. VML is read and
 // spliced as text, as core/refs does: it need not be well formed. A shape put into a part another program wrote names
 // its own namespaces, as that part may declare them under other prefixes or on each shape alone. A note's text replaces
-// the old one in the old one's runs' looks; a deleted note's comment and shape go.
+// the old one in the old one's runs' looks; a deleted note's comment and shape go. An answer goes under what stands, on
+// lines of its own below its writer's name in bold, as Excel writes a name over a note, and the note's box grows to it.
 import { columnLetters, type PartName } from "@agentic-office/types";
 import { xstring } from "../calc/cells.ts";
 import { relType, type PartPlan } from "../deck-write/parts.ts";
@@ -11,9 +12,10 @@ import { nextPartName, XML_DECLARATION } from "../opc/edits.ts";
 import { packageParts, partBytes, relationshipsOf } from "../opc/index.ts";
 import { childNamed, childrenNamed, listSplices, removal } from "../refs/sheet-xml.ts";
 import { boxField, noteShapes, type NoteShape } from "../refs/parts/note-shapes.ts";
-import type { SheetModel } from "../sml/index.ts";
+import type { Note, NoteHead, SheetModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
-import { attributesOf, elementRange, escapeText, type XmlSplice } from "../xml/index.ts";
+import { decodeXstring } from "../sml/strings.ts";
+import { attributesOf, elementRange, escapeText, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { noteBox } from "./note-box.ts";
@@ -45,8 +47,30 @@ export interface NoteWrite {
   readonly col: number;
   /** null deletes the cell's note. */
   readonly text: string | null;
-  /** Who a new note is by; a note rewritten keeps its author. */
+  /** Who a new note is by; a note rewritten keeps its author, unless `as` says otherwise. */
   readonly author: string;
+  /**
+   * What the text is to the note that stands: other words for what its author wrote, under which the answers stay, an
+   * answer to it by `author`, or a note by `author` in its place.
+   */
+  readonly as?: "words" | "answer" | "instead";
+  /** The names in the text of a new note that stand over what each wrote. */
+  readonly heads?: readonly NoteHead[];
+}
+
+/** A note's text as a write leaves it. */
+export function noteAfter({ text, author, as }: Pick<NoteWrite, "text" | "author" | "as">, was: Pick<Note, "text" | "heads"> | undefined): string {
+  const words = text ?? "";
+  if (was === undefined || as === undefined || as === "instead") return words;
+  if (as === "answer") return `${was.text.replace(/\n+$/u, "")}\n${author}:\n${words}`;
+  const [own, answers] = ownWords(was);
+  return `${was.text.slice(0, own)}${words}${answers === undefined ? "" : `\n${was.text.slice(answers)}`}`;
+}
+
+/** Where in a note its author's own words begin, and where the first answer under them does. */
+function ownWords({ heads = [] }: Pick<Note, "heads">): readonly [number, number | undefined] {
+  const [first, next] = heads;
+  return first?.at === 0 ? [first.from, next?.at] : [0, first?.at];
 }
 
 const refOf = (n: NoteWrite): string => `${columnLetters(n.col)}${n.row}`;
@@ -66,8 +90,8 @@ function runsOf(t: XmlTokens, comment: number): Run[] {
     const words = childNamed(t, r, "t");
     const range = pr === undefined ? null : elementRange(t, pr);
     return {
-      rPr: range === null ? "" : t.source.slice(range.from, range.to),
-      text: words === undefined ? "" : textContent(t, words),
+      rPr: pr === undefined || range === null || t.kind[pr] === TOKEN.empty ? "" : t.source.slice(range.from, range.to),
+      text: words === undefined ? "" : decodeXstring(textContent(t, words)),
     };
   });
 }
@@ -87,13 +111,54 @@ function bodyXml(p: string, text: string, runs: readonly Run[]): string {
   return `${head === "" ? "" : run(first.rPr, head)}${rest === "" ? "" : run(last.rPr, rest)}`;
 }
 
-const commentXml = (
-  p: string,
-  n: NoteWrite,
-  author: number | string,
-  runs: readonly Run[] = [],
-): string =>
-  `<${p}comment ref="${refOf(n)}" authorId="${author}"><${p}text>${bodyXml(p, n.text ?? "", runs)}</${p}text></${p}comment>`;
+const commentXml = (p: string, n: NoteWrite, author: number | string, body: string): string =>
+  `<${p}comment ref="${refOf(n)}" authorId="${author}"><${p}text>${body}</${p}text></${p}comment>`;
+
+/** Excel's look of a note's words. */
+const USUAL = (p: string): string => `<${p}rPr><${p}sz val="9"/><${p}color indexed="81"/><${p}rFont val="Tahoma"/><${p}family val="2"/></${p}rPr>`;
+const isBoldAt = /<(?:[\w.-]+:)?b(?:\s[^>]*)?(?:\/>|>\s*<\/(?:[\w.-]+:)?b>)/u;
+/** A look without bold, and with it. */
+const notBold = (rPr: string): string => rPr.replace(isBoldAt, "");
+const inBold = (p: string, rPr: string): string => notBold(rPr).replace(/^<[^>]*>/u, (open) => `${open}<${p}b/>`);
+
+/** A stretch of runs, each cut where the stretch begins or ends in it. */
+function between(runs: readonly Run[], from: number, to: number): Run[] {
+  let at = 0;
+  return runs.flatMap((r) => {
+    const start = at;
+    at += r.text.length;
+    const text = r.text.slice(Math.max(0, from - start), Math.max(0, to - start));
+    return text === "" ? [] : [{ rPr: r.rPr, text }];
+  });
+}
+
+const runsXml = (p: string, runs: readonly Run[]): string =>
+  runs.map((r) => `<${p}r>${r.rPr}<${p}t xml:space="preserve">${xstring(r.text)}</${p}t></${p}r>`).join("");
+
+/** The words of a new note, the names in them over what each wrote in bold. */
+function newBody(p: string, { text, heads = [] }: NoteWrite): string {
+  const words = text ?? "";
+  if (heads.length === 0) return bodyXml(p, words, []);
+  const ends = heads.flatMap((h) => [h.at, h.at + h.author.length + 1]);
+  const cuts = [0, ...ends, words.length];
+  return runsXml(p, cuts.slice(1).flatMap((to, k) => { const text = words.slice(cuts[k], to); return text === "" ? [] : [{ rPr: k % 2 === 1 ? inBold(p, USUAL(p)) : USUAL(p), text }]; }));
+}
+
+/** The body of a comment as a write leaves it: what it does not say anew stands in its own looks. */
+function bodyAfter(p: string, w: NoteWrite, was: readonly Run[], bare: string, note: Pick<Note, "text" | "heads"> | undefined): string {
+  if (note === undefined || w.as === undefined || w.as === "instead") return bodyXml(p, w.text ?? "", w.as === "instead" ? [] : was);
+  const runs = was.length > 0 ? was : [{ rPr: "", text: bare }];
+  const plain = notBold(runs.at(-1)?.rPr || USUAL(p));
+  if (w.as === "answer") {
+    const stands = between(runs, 0, note.text.replace(/\n+$/u, "").length);
+    return runsXml(p, [...stands, { rPr: inBold(p, plain), text: `\n${w.author}:` }, { rPr: plain, text: `\n${w.text ?? ""}` }]);
+  }
+  const [own, answers] = ownWords(note);
+  if (own === 0 && answers === undefined) return bodyXml(p, w.text ?? "", was);
+  const look = between(runs, own, answers ?? Infinity).find((r) => r.text.trim() !== "")?.rPr ?? plain;
+  const words = { rPr: look, text: `${w.text ?? ""}${answers === undefined ? "" : "\n"}` };
+  return runsXml(p, [...between(runs, 0, own), words, ...(answers === undefined ? [] : between(runs, answers, Infinity))]);
+}
 
 /** A note's shape; `names` declares its namespaces where the part around it may not. */
 function shapeXml(id: number, n: NoteWrite, sheet: SheetModel, names: string): string {
@@ -135,7 +200,20 @@ function shapesOf(writes: readonly NoteWrite[], first: number, sheet: SheetModel
     .join("");
 }
 
-/** The part's text with each write's shape added, or taken off; a changed note keeps its shape. */
+/** A note's shape made as large as its words need, where they need more than it has. */
+function grown(shape: NoteShape, sheet: SheetModel, w: NoteWrite, text: string): string {
+  const box = noteBox(sheet, w.row, w.col, text);
+  const size = (side: "width" | "height"): number => Number(new RegExp(`(?<![\\w-])${side}\\s*:\\s*([\\d.]+)pt`, "u").exec(shape.body)?.[1] ?? Number.NaN);
+  const anchor = boxField(shape, "Anchor");
+  if (anchor === null || !(size("height") < box.heightPt)) return shape.body;
+  const [a, z] = [anchor.from - shape.from, anchor.to - shape.from];
+  const wide = Math.max(size("width"), box.widthPt);
+  return `${shape.body.slice(0, a)}${box.anchor.join(", ")}${shape.body.slice(z)}`
+    .replace(/(?<![\w-])width\s*:\s*[\d.]+pt/u, `width:${wide}pt`)
+    .replace(/(?<![\w-])height\s*:\s*[\d.]+pt/u, `height:${box.heightPt}pt`);
+}
+
+/** The part's text with each write's shape added, or taken off; a changed note keeps its shape, which an answer or other words of its writer's may make larger. */
 function vmlAfter(
   text: string,
   writes: readonly NoteWrite[],
@@ -145,9 +223,13 @@ function vmlAfter(
   const cellOf = (s: NoteShape): string =>
     [boxField(s, "Row"), boxField(s, "Column")].map((f) => (f === null ? "" : Number(f.value) + 1)).join();
   const gone = new Set(writes.filter((w) => w.text === null).map((w) => `${w.row},${w.col}`));
-  const out = noteShapes(text)
-    .filter((s) => gone.has(cellOf(s)))
-    .reduceRight((left, s) => left.slice(0, s.from) + left.slice(s.to), text);
+  const said = new Map(writes.filter((w) => w.text !== null && w.as !== undefined).map((w) => [`${w.row},${w.col}`, w]));
+  const now = (s: NoteShape): string => {
+    const w = said.get(cellOf(s));
+    if (gone.has(cellOf(s))) return "";
+    return w === undefined ? s.body : grown(s, sheet, w, noteAfter(w, noteIn(sheet, w)));
+  };
+  const out = noteShapes(text).reduceRight((left, s) => left.slice(0, s.from) + now(s) + left.slice(s.to), text);
   const top = Math.max(1024, ...[...out.matchAll(/_x0000_s(\d+)/gu)].map((m) => Number(m[1])));
   const names = ` ${VML_NAMES}`;
   const fresh = shapesOf(writes.filter((w) => !had.has(`${w.row},${w.col}`)), top, sheet, names);
@@ -157,6 +239,9 @@ function vmlAfter(
   if (end !== undefined) return `${out.slice(0, end)}${added}${out.slice(end)}`;
   return out.replace(/\s*\/>\s*$/u, () => `>${added}</xml>`);
 }
+
+/** The note that stands on a write's cell, no thread. */
+const noteIn = (sheet: SheetModel, w: NoteWrite): Note | undefined => sheet.notes.find((n) => !n.threaded && n.at.row === w.row && n.at.col === w.col);
 
 /** The author a comment names, which a replaced comment keeps. */
 const authorIdOf = (t: XmlTokens, el: number): string | undefined =>
@@ -174,12 +259,14 @@ function authorId(names: string[], author: string): number {
 
 /**
  * The comments part's edits: each write's comment replaced, removed or appended. A replaced comment keeps its
- * author; an appended one takes its write's, added once to <authors>.
+ * author, unless another's stands in its place; an appended one takes its write's, added once to <authors>, as is whoever
+ * answers.
  */
 function commentsSplices(
   plan: PartPlan,
   part: PartName,
   writes: readonly NoteWrite[],
+  sheet: SheetModel,
 ): void {
   const t: XmlTokens = plan.tokens(part);
   const p = cellPrefix(t);
@@ -193,17 +280,20 @@ function commentsSplices(
     const el = comments.find(
       (c) => attributesOf(t, c).find((a) => a.name === "ref")?.raw === refOf(w),
     );
-    if (el !== undefined)
-      plan.splice(
-        part,
-        w.text === null
-          ? removal(t, el)
-          : {
-              ...elementRange(t, el),
-              text: commentXml(p, w, authorIdOf(t, el) ?? authorId(names, w.author), runsOf(t, el)),
-            },
-      );
-    else if (w.text !== null) fresh.push(commentXml(p, w, authorId(names, w.author)));
+    if (el === undefined) {
+      if (w.text !== null) fresh.push(commentXml(p, w, authorId(names, w.author), newBody(p, w)));
+      continue;
+    }
+    if (w.text === null) {
+      plan.splice(part, removal(t, el));
+      continue;
+    }
+    const words = childNamed(t, el, "text");
+    const body = bodyAfter(p, w, runsOf(t, el), words === undefined ? "" : decodeXstring(textContent(t, words)), noteIn(sheet, w));
+    // Whoever answers is on the list too, by which their name is known in the note's words.
+    if (w.as === "answer") authorId(names, w.author);
+    if (w.as === "instead" || words === undefined || authorIdOf(t, el) === undefined) plan.splice(part, { ...elementRange(t, el), text: commentXml(p, w, authorId(names, w.author), body) });
+    else plan.splice(part, { ...elementRange(t, words), text: `<${p}text>${body}</${p}text>` });
   }
   const added: (readonly [string, string, readonly string[]])[] = [
     ["authors", authorsXml(p, names.slice(had.length)), ["commentList", "extLst"]],
@@ -225,7 +315,7 @@ function freshParts(
   const names: string[] = [];
   const list = writes
     .filter((w) => w.text !== null)
-    .map((w) => commentXml("", w, authorId(names, w.author)))
+    .map((w) => commentXml("", w, authorId(names, w.author), newBody("", w)))
     .join("");
   plan.add(
     comments,
@@ -270,7 +360,7 @@ export function writeNotes(
     freshParts(plan, { ...sheet, part: sheet.part }, writes, used);
     return;
   }
-  commentsSplices(plan, comments, writes);
+  commentsSplices(plan, comments, writes, sheet);
   const vml = relOfType(rels, "vmlDrawing")?.part;
   if (vml != null) {
     const text = vmlAfter(textOfPart(plan, vml), writes, had, sheet);

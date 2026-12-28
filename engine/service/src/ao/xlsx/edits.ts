@@ -97,6 +97,9 @@ export type SheetEdit =
       readonly author?: string;
       /** It is the cell's link, and its text where the link goes. */
       readonly link?: true;
+      /** As a set_notes item's: who writes the words and when, and whether they answer what stands there. */
+      readonly by?: { readonly author: string; readonly date: string };
+      readonly answer?: true;
       readonly from: From;
       readonly under?: Under;
     }

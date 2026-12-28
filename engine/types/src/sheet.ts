@@ -232,6 +232,14 @@ export interface SetNotes {
     readonly author?: string;
     /** The item is the cell's link, and `text` the address or place of the workbook it goes to. */
     readonly link?: true;
+    /**
+     * Who writes the words, and when, "2027-04-03T09:00:00.00", and nobody else's stand under that name: a comment that
+     * is theirs gets the new ones and keeps its answers, and another person's goes for it, a thread too. Without `by` a
+     * note that stands keeps its author whoever writes, and a thread stays as it is.
+     */
+    readonly by?: { readonly author: string; readonly date: string };
+    /** With `by`: the words answer the comment that the cell has, which stays as it is. */
+    readonly answer?: true;
   }[];
 }
 

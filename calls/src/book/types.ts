@@ -18,7 +18,7 @@ export type BookPart = "sheets" | "cells" | "looks" | "rules" | "charts" | "name
  */
 export type CellValue = number | string | boolean | null | { readonly date: string } | { readonly error: string };
 
-/** A note on a cell, or one comment of its thread, the first one first. */
+/** What one person wrote on a cell, the comment first and then the answers to it, in a thread or in a note. */
 export interface BookComment {
   readonly author: string;
   /** "2027-04-03T09:00:00Z"; "" for a note, which has no date. */
@@ -148,8 +148,13 @@ export type BookEdit =
   /** What a person typed, as the Excel of their `country` takes it: "03.04.2027", "1.234,50", "12,5 %", "WAHR". */
   | { readonly cell: string; readonly typed: string }
   | { readonly cell: string; readonly formula: string }
-  /** A comment on the cell in place of the one it has; null takes that out. */
+  /**
+   * A comment on the cell by the call's author: other words for the one of theirs it has, whose answers stay, or in place
+   * of another person's, of which the note `comment_replaced` tells; null takes out what the cell has, answers too.
+   */
   | { readonly cell: string; readonly comment: string | null }
+  /** An answer to the comment on a cell, "Hires!B7", which stays as it is. */
+  | { readonly answer: string; readonly text: string }
   /** One array for each row of the range. */
   | { readonly cells: string; readonly values: readonly (readonly CellValue[])[] }
   /** The formula of the first cell, filled over the others as Excel fills it. */

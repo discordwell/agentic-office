@@ -1,6 +1,6 @@
 // A save's calls: each edit as an item of one of the workbook tools' input lists, and the items gathered into
 // calls under the tools' limit of cells a call.
-import type { ChartLookIn, SheetKey, SheetOp } from "@agentic-office/types";
+import type { ChartLookIn, SetNotes, SheetKey, SheetOp } from "@agentic-office/types";
 import { formulaReads } from "./waiting.ts";
 import type { SheetEdit } from "./edits.ts";
 
@@ -35,11 +35,12 @@ export interface Item {
 const splits = (i: Item | undefined): boolean =>
   (i?.edit.kind === "set" || i?.edit.kind === "fill") && i.edit.split === true;
 
-/** The name an item's new note is signed with, and whether it is a link. */
-const signed = (i: Item | undefined): { author?: string; link?: true } =>
-  i?.edit.kind !== "note"
-    ? {}
-    : { ...(i.edit.author === undefined ? {} : { author: i.edit.author }), ...(i.edit.link === true ? { link: true } : {}) };
+/** What an item's note says beside its words: the name it is signed with, who writes it and what for, and whether it is a link. */
+function signed(i: Item | undefined): Partial<Pick<SetNotes["items"][number], "author" | "link" | "by" | "answer">> {
+  if (i?.edit.kind !== "note") return {};
+  const { author, link, by, answer } = i.edit;
+  return { ...(author === undefined ? {} : { author }), ...(link === undefined ? {} : { link }), ...(by === undefined ? {} : { by }), ...(answer === undefined ? {} : { answer }) };
+}
 
 /** Whether a call's items say more than its tool's wire holds: a chart's look, a merge undone, a note's author, a link. */
 export const saysMore = (items: readonly Item[]): boolean =>

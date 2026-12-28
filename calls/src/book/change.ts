@@ -101,9 +101,9 @@ const placeOf = (model: WorkbookModel, at: { readonly sheet: SheetKey; readonly 
 
 /** The words of an edit that may give a cell a look: a line's, a day, a formula that comes to one, cells that bring theirs. */
 const LOOKS = /^(?:text|typed|formula|date|copy|move|table)$/u;
-/** Whether an edit may give a cell a look; `met`: what a list that holds itself leads back to. */
+/** Whether an edit may give a cell a look, as an answer to a comment never does; `met`: what a list that holds itself leads back to. */
 function bringsLooks(e: unknown, met = new Set<unknown>()): boolean {
-  if (typeof e !== "object" || e === null || e instanceof Uint8Array || met.has(e)) return false;
+  if (typeof e !== "object" || e === null || e instanceof Uint8Array || met.has(e) || "answer" in e) return false;
   met.add(e);
   return Array.isArray(e) ? e.some((x) => bringsLooks(x, met)) : Object.entries(e).some(([key, v]) => LOOKS.test(key) || bringsLooks(v, met));
 }
@@ -128,7 +128,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   const cut = await withCuts(given.at, edits, writing.reader, writing.left());
   if ("refused" in cut) return { ok: false, refused: cut.refused };
   const now = cut.at;
-  const plan = planned(now, edits, writing.reader);
+  const plan = planned(now, edits, writing.reader, writing);
   if (plan.refused.length > 0) return { ok: false, refused: plan.refused };
   const files = (at: InMemory, changed: ReadonlyMap<string, string>): Files => ({
     changed: [...changed].flatMap(([path, text]) => (at.layout.files.get(path)?.text === text ? [] : [path])),

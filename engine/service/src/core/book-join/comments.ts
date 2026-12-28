@@ -122,7 +122,7 @@ export function putOn(plan: PartPlan, book: HolderBook, theirs: HolderBook, work
       const [first] = p.notes;
       if (first === undefined) continue;
       if (!first.threaded) {
-        writes.push({ row: p.row, col: p.col, text: first.text, author: first.author });
+        writes.push({ row: p.row, col: p.col, text: first.text, author: first.author, ...(first.heads === undefined ? {} : { heads: first.heads }) });
         continue;
       }
       const t = tokensOf(theirs.doc, first.part);

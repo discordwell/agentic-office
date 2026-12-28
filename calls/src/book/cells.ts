@@ -1,6 +1,6 @@
 // A workbook's cells as data: what each holds, what a reader sees in it, its formula and its comments.
 import { shownText, valueOf } from "@agentic-office/service/core/regions";
-import { AMERICAN_HABITS, formatKind, type CellModel, type Habits, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
+import { AMERICAN_HABITS, formatKind, remarksIn, type CellModel, type Habits, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { cellSaid } from "./address.ts";
 import type { BookCell, BookComment, CellValue } from "./types.ts";
 
@@ -47,7 +47,7 @@ const NONE: readonly BookComment[] = [];
 /** A sheet's comments, by the address of their cell. */
 export function commentsOn(sheet: SheetModel): ReadonlyMap<string, readonly BookComment[]> {
   const on = Map.groupBy(sheet.notes, (n) => cellSaid(n.at.row, n.at.col));
-  return new Map([...on].map(([cell, notes]) => [cell, notes.map(({ author, date, text }) => ({ author, date, text }))]));
+  return new Map([...on].map(([cell, notes]) => [cell, notes.flatMap((n) => remarksIn(n).map((r) => ({ author: r.author, date: n.date, text: r.text })))]));
 }
 
 /** One cell's data. A cell the file does not hold is an empty one. */
