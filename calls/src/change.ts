@@ -49,7 +49,10 @@ export async function changeWord(file: Uint8Array, edits: readonly Edit[], optio
     const asked = written(s.store.files(), before, some);
     if (asked.refused.length > 0) return { ok: false, refused: asked.refused };
     at = null;
-    return saved(file, { s, before }, asked, writing);
+    const outcome = await saved(file, { s, before }, asked, writing);
+    // The drafts of a save stay in memory until the event loop turns, which a caller of many changes may never let it.
+    await new Promise((turn) => setImmediate(turn));
+    return outcome;
   };
   const refused: Refusal[] = [];
   const told = (): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));

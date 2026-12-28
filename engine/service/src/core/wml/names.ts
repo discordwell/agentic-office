@@ -1,6 +1,7 @@
 // Element names by namespace, not by prefix: a part may bind WordprocessingML to any prefix, or use the Strict
 // namespace, and the reader must see "w:p" either way. One pass per part names every element.
 import { apart } from "@agentic-office/contracts/marks";
+import { keptWith } from "../kept.ts";
 import {
   attributesOf,
   childElements,
@@ -71,6 +72,7 @@ export function nameElements(t: XmlTokens): Named {
   const seen: Seen = new Map();
   for (const [a, b] of others(from?.copied ?? [], t.count, (c) => c.at)) nameNew(named, a, b, seen);
   NAMED.set(t, named);
+  PART.set(named, (from === null ? undefined : PART.get(from.was)) ?? {});
   return named;
 }
 
@@ -147,10 +149,13 @@ function placesIn(n: Named): ReadonlyMap<string, readonly number[]> {
   if (from === null) return fresh;
   const all = new Map<string, readonly number[]>(fresh);
   const { from: a, to: b } = stirred(copied, from.was.count);
+  // An element round the edit is touched by it too: its name's places are a new list, though they are where they were.
+  const round = new Set<string>();
+  for (let e = n.t.parent[a] ?? -1; e >= 0; e = n.t.parent[e] ?? -1) round.add(n.name[e] ?? "");
   for (const [name, was] of from.was.places) {
     const own = fresh.get(name) ?? [];
     const [i, j] = [countBelow(was, a), countBelow(was, b)];
-    if (i === j && own.length === 0) all.set(name, was);
+    if (i === j && own.length === 0) all.set(name, round.has(name) ? was.slice() : was);
     else {
       const now = [...was.slice(0, i), ...[...movedOf(was, i, j, copied), ...own].sort((x, y) => x - y), ...was.slice(j)];
       if (now.length > 0) all.set(name, now);
@@ -178,6 +183,18 @@ function movedOf(was: readonly number[], i: number, j: number, copied: readonly 
     for (; i < j && (was[i] ?? 0) < c.to; i++) now.push((was[i] ?? 0) - c.from + c.at);
   }
   return now;
+}
+
+/** What every draft of a part shares. */
+const PART = new WeakMap<Named, object>();
+
+/**
+ * What `make` makes of a part's elements of these names, of what they hold and of the names of what they stand in, given
+ * again in each draft no edit has touched one of them in since. As in keptWith, `by` names everything else it reads.
+ */
+export function keptByNames<T>(names: readonly string[]): (n: Named, by: readonly unknown[], make: () => T) => T {
+  const kept = keptWith<T>();
+  return (n, by, make) => kept(PART.get(n) ?? n, [...names.map((x) => placesOf(n, x)), ...by], make);
 }
 
 /** Where the elements with any of these names stand, in the part's order. */
