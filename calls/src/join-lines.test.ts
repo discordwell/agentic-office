@@ -193,3 +193,19 @@ test("a sign is the same however a file spells it, so what one side took out goe
     expect(r.clashes).toEqual([]);
   }
 });
+
+test("a line whose words all go keeps its bookmarks, each start before its end, and its words come back into them", async () => {
+  const [open4, open5] = ['<w:bookmarkStart w:id="4" w:name="_Toc4"/>', '<w:bookmarkStart w:id="5" w:name="_Ref5"/>'];
+  const [close4, close5] = ['<w:bookmarkEnd w:id="4"/>', '<w:bookmarkEnd w:id="5"/>'];
+  const marksIn = (file: Uint8Array): string[] => [...partOf(file).matchAll(/<w:bookmark(Start|End) w:id="(\d+)"|<w:t(?: [^>]*)?>(Roses)/gu)].map((m) => m[3] ?? `${m[1]} ${m[2]}`);
+  for (const [open, close] of [[open5, close5], [open4 + open5, close4 + close5], [open4 + open5, close5 + close4]] as const)
+    for (const tracked of [false, true]) {
+      const file = word(para(run("The beds.")) + para(open + run("Roses grow by the wall.") + close) + para(run("See you.")));
+      const emptied = await joined({ base: file, theirs: word(para(run("The beds.")) + para(open + close) + para(run("See you."))), now: file }, { tracked });
+      const starts = marksIn(emptied.file).filter((m) => m !== "Roses");
+      expect(starts.map((m) => m.split(" ")[0])).toEqual([...open.matchAll(/Start/gu)].map(() => "Start").concat([...close.matchAll(/End/gu)].map(() => "End")));
+      const back = await joined({ base: emptied.file, theirs: file, now: emptied.file }, { tracked: false });
+      expect(await texts(back.file)).toEqual(await texts(file));
+      if (!tracked) expect(marksIn(back.file).indexOf("Roses")).toBe([...open.matchAll(/Start/gu)].length);
+    }
+});
