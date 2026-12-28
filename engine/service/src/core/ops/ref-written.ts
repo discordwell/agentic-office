@@ -75,6 +75,19 @@ export function inserted(
   return `${shut}${ins}${reopenTags(n.t, around, () => ids.unrecorded())}`;
 }
 
+/** `runs` as an insertion after run `r`, whose own place then holds `text`: a whole addition that ends there stays one. */
+function insertedAfter(n: Named, w: W, r: number, runs: string, text: () => string, ids: RevisionIds, stamp: TurnStamp): XmlSplice[] {
+  const around = addition(n, r);
+  const at = elementRange(n.t, r);
+  const end = elementRange(n.t, around.at(-1) ?? r).to;
+  if (around.length > 0 && around.every((a) => children(n, a).at(-1) === (around[around.indexOf(a) - 1] ?? r))) {
+    const put = inserted(n, w, [], runs, ids, stamp);
+    return [{ ...at, text: text() }, { from: end, to: end, text: put }];
+  }
+  const put = inserted(n, w, around, runs, ids, stamp);
+  return [{ ...at, text: `${text()}${put}` }];
+}
+
 /** The look of a run, as markup. */
 export function looksOf(n: Named, run: number): string {
   const rPr = child(n, run, "w:rPr");
@@ -108,6 +121,25 @@ function changing(
 }
 
 /**
+ * The turn's own pending change of a result taken back, where `text` is what that change struck: a number that a save
+ * moves on and then back again is not struck and typed anew. Null where there is no such change.
+ */
+function takenBack(n: Named, runs: readonly number[], text: string, stamp: TurnStamp): XmlSplice[] | null {
+  const own = (el: number, name: string): boolean =>
+    n.name[el] === name && ownStamp(stamp, attr(n, el, "w", "author"), attr(n, el, "w", "date"));
+  const ins = n.t.parent[runs[0] ?? -1] ?? -1;
+  if (!own(ins, "w:ins") || children(n, ins).join() !== runs.join()) return null;
+  const kin = children(n, n.t.parent[ins] ?? -1);
+  const at = kin.indexOf(ins);
+  const dels = kin.slice(kin.slice(0, at).findLastIndex((el) => !own(el, "w:del")) + 1, at);
+  const struck = dels.flatMap((d) => children(n, d));
+  const words = struck.flatMap((r) => (n.name[r] === "w:r" ? children(n, r).filter((c) => n.name[c] !== "w:rPr") : [-1]));
+  if (words.some((c) => n.name[c] !== "w:delText") || words.map((c) => textContent(n.t, c)).join("") !== text) return null;
+  const back = struck.map((r) => source(n, r).replace(/(<\/?(?:[\w.-]+:)?)delText\b/gu, "$1t")).join("");
+  return [...dels.map((d, k) => ({ ...elementRange(n.t, d), text: k === 0 ? back : "" })), { ...elementRange(n.t, ins), text: "" }];
+}
+
+/**
  * A field's result taken out and `result` put in, in the look of the result's first run. In an insertion of the turn's
  * own the text takes the result's place; in another addition it goes between the halves of it, since none holds one,
  * or, with `direct`, in the result's place too, as a direct change of a number leaves no pending one.
@@ -123,16 +155,17 @@ export function resultSplices(
   const { runs, text } = changing(n, resultRuns(n, f), result);
   const last = runs.at(-1);
   if (last === undefined) return [];
+  const back = takenBack(n, runs, text, stamp);
+  if (back !== null) return back;
   const w = wAt(n.t, last);
   const now = newRun(w, looksOf(n, runs[0] ?? last), text);
   const around = addition(n, last);
   if (ownOf(n, around, stamp, ["w:ins"]) || (direct && around.length > 0))
     return runs.map((r) => ({ ...elementRange(n.t, r), text: r === last ? now : "" }));
-  const put = inserted(n, w, around, now, ids, stamp);
-  return runs.map((r) => ({
-    ...elementRange(n.t, r),
-    text: `${deletedRun(n, r, ids, stamp)}${r === last ? put : ""}`,
-  }));
+  const struck = (r: number): string => deletedRun(n, r, ids, stamp);
+  return runs.flatMap((r) =>
+    r === last ? insertedAfter(n, w, r, now, () => struck(r), ids, stamp) : [{ ...elementRange(n.t, r), text: struck(r) }],
+  );
 }
 
 /** The runs of a field from its begin mark to its end, those a pending change takes away left out. */
@@ -175,9 +208,8 @@ export function fieldSplices(
   const look = looksOf(n, live[0] ?? f.at);
   const result = text === null ? live.map((r) => source(n, r)).join("") : newRun(w, look, text);
   const field = `${opened(w, code)}${result}${mark(w, "end")}`;
-  const put = inserted(n, w, addition(n, f.end), field, ids, stamp);
-  return runsOf(n, f).map((r) => ({
-    ...elementRange(n.t, r),
-    text: `${own(r) ? "" : deletedRun(n, r, ids, stamp)}${r === f.end ? put : ""}`,
-  }));
+  const struck = (r: number): string => (own(r) ? "" : deletedRun(n, r, ids, stamp));
+  return runsOf(n, f).flatMap((r) =>
+    r === f.end ? insertedAfter(n, w, r, field, () => struck(r), ids, stamp) : [{ ...elementRange(n.t, r), text: struck(r) }],
+  );
 }
