@@ -83,7 +83,7 @@ function codesIn(cells: readonly CellModel[]): boolean {
   );
 }
 
-export function validationOf(
+function validationOf(
   sheet: SheetModel,
   col: number,
   first: number,

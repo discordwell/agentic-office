@@ -41,7 +41,7 @@ export function* membersOf(model: WorkbookModel, c: CellModel): Iterable<CellMod
     }
 }
 
-export function trustOfCell(
+function trustOfCell(
   c: CellModel,
   book: BookFacts,
   outcome: Extract<CalcOutcome, { ok: true }>,

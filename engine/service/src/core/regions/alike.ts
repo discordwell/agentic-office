@@ -5,6 +5,7 @@ import { cellRowsApart, earlierSheets, madeOnce, once, rowPropsApart, type CellM
 import type { RegionShape } from "./detect.ts";
 import { isFilled, isHeading, kindOf, textOf } from "./grid.ts";
 import { typingKind } from "./grid-rows.ts";
+import { LOOKED_AT, wholeOf } from "./numbered.ts";
 import { TOTAL_LABEL } from "./scan.ts";
 
 /** All that is looked at in a cell but the number it holds. */
@@ -26,15 +27,11 @@ function lookedAt(c: CellModel | undefined, styles: StyleTable): string {
   ]);
 }
 
-/** The rows under a row of numbers whose first cells tell whether it heads them (numbered.ts). */
-const UNDER = 5;
-
 /** Whether the cell is one of three side by side or more that hold whole numbers which count up, as numbers that head columns do. */
-function countsUp(cells: readonly CellModel[], col: number): boolean {
+function countsUp(cells: readonly CellModel[], col: number, styles: StyleTable): boolean {
   const whole = (at: number): number => {
-    const v = cells.find((c) => c.at.col === at)?.cached;
-    const n = v?.kind === "number" ? v.n : v?.kind === "text" && v.s.trim() !== "" ? Number(v.s) : NaN;
-    return Number.isInteger(n) ? n : NaN;
+    const c = cells.find((x) => x.at.col === at);
+    return (c === undefined ? null : wholeOf(c, styles)) ?? NaN;
   };
   const own = whole(col);
   let [first, last] = [col, col];
@@ -57,8 +54,8 @@ function foundAlike(was: SheetModel, now: SheetModel, styles: StyleTable, { coun
     const [a, b] = [was.cells.row(row), now.cells.row(row)];
     const other = [...new Set([...a, ...b].map((c) => c.at.col))].filter((col) => !alike(was.cells.get(row, col), now.cells.get(row, col)));
     if (other.length === 0) return true;
-    for (let r = row - UNDER; r <= row; r++) if (counting.has(r)) return false;
-    return other.every((col) => lookedAt(was.cells.get(row, col), styles) === lookedAt(now.cells.get(row, col), styles) && !countsUp(b, col));
+    for (let r = row - LOOKED_AT; r <= row; r++) if (counting.has(r)) return false;
+    return other.every((col) => lookedAt(was.cells.get(row, col), styles) === lookedAt(now.cells.get(row, col), styles) && !countsUp(b, col, styles));
   });
 }
 

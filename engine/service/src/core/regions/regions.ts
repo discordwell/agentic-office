@@ -13,7 +13,7 @@ import { typedAlike } from "./label-rows.ts";
 import { formShapes } from "./forms.ts";
 import { isFilled, textOf } from "./grid.ts";
 import { gridOf } from "./grid-rows.ts";
-import { profileOf, validationOf, type ProfileContext } from "./profile.ts";
+import { profileOf, type ProfileContext } from "./profile.ts";
 import { regionShapes, scopeOf } from "./scan.ts";
 import { shownText } from "./shown.ts";
 
