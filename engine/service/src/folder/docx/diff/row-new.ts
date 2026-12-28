@@ -4,6 +4,7 @@
 import type { RowBlock, RunLook } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { rowsOfTable } from "../plan/ops.ts";
+import { rowPlaces } from "../render/lines.ts";
 import type { BaseEntry, BaseView } from "./base.ts";
 import type { BlockContext } from "./block.ts";
 import { formKey, type PartRef } from "./cell-form.ts";
@@ -13,11 +14,11 @@ import type { Collect } from "./collect.ts";
 import { inPlaces } from "./columns.ts";
 import { lineText, type RowLine } from "./line.ts";
 import { cellsOf, firstsOf, newCells, type MadePart } from "./new-cells.ts";
-import { above, mergeAt, mergesOf, rowMergeProblem, type Merge } from "./new-merges.ts";
+import { above, mergeAt, mergesOf, rowMergeProblem, throughProblem, type Merge } from "./new-merges.ts";
 import { problem } from "./problems.ts";
 import { madeCellNotes } from "./cell-notes.ts";
 import { rowComments } from "./row-comments.ts";
-import { rowModel } from "./row-model.ts";
+import { placesFor, rowModel } from "./row-model.ts";
 import type { TableRun } from "./rows.ts";
 import type { Entry, Seq } from "./seq.ts";
 
@@ -60,7 +61,6 @@ export function freshRow(
   e: Entry,
   index: number,
   over: readonly Entry[],
-  width: number,
   ctx: BlockContext,
   out: Collect,
   seq?: Seq,
@@ -70,11 +70,14 @@ export function freshRow(
   const line = e.line as RowLine;
   const from = (k: number): number => (places === undefined ? k : (places[k] ?? -1));
   const under = underItems(over, (x, k) => rowAbove(view, x)(k)?.number ?? null);
-  const made = newCells(view, e, width, out, ctx.copies, under);
-  if (made === null) return;
   const rows = rowsOfTable(view.base, table);
   // A row of another table takes this one's look.
   const own = e.from?.block.kind === "row" && e.from.block.table === table ? e.from.block : null;
+  const width =
+    places?.length ?? (own === null ? placesFor(rows, index - 1, line.cells.length) : rowPlaces(own).length);
+  const beside = places === undefined && new Set(rows.map((r) => rowPlaces(r).length)).size > 1;
+  const made = newCells(view, e, { width, beside }, out, ctx.copies, under);
+  if (made === null) return;
   const was = own === null ? null : ((e.from?.line as RowLine | undefined) ?? null);
   const model = own === null ? rowModel(view, rows, index - 1, line) : null;
   const likeId = own?.anchor ?? model?.row;
@@ -132,7 +135,6 @@ export function freshRows(
   table: AnchorId,
   run: TableRun,
   base: readonly BaseEntry[],
-  width: number,
   ctx: BlockContext,
   out: Collect,
   seq: Seq | undefined,
@@ -147,18 +149,18 @@ export function freshRows(
   }
   for (const [k, e] of run.rows.entries()) {
     if (e.base !== null || e.refused) continue;
-    const no = rowMergeProblem(lines, k);
+    const next = run.rows[k + 1]?.base?.line as RowLine | undefined;
+    const goesOn = (p: number): boolean => above(next, places === undefined ? p : (places[p] ?? -1));
+    const no = rowMergeProblem(lines, k) ?? throughProblem(lineOf(e), goesOn);
     if (no !== null) {
       out.problems.push(problem(no, e.line.at, lineText(lineOf(e)), null));
       continue;
     }
-    const next = run.rows[k + 1]?.base?.line as RowLine | undefined;
-    const goesOn = (p: number): boolean => above(next, places === undefined ? p : (places[p] ?? -1));
     const merges = lineOf(e).cells.map((_, p) => mergeAt(lines, k, p, goesOn(p)));
     const over = run.rows.slice(0, k).reverse();
     const kept = over.find((x) => x.base !== null);
     const index = base.findIndex((b) => b.anchor === kept?.base?.anchor) + 1;
     const rows = places === undefined ? over : over.map((x) => inPlaces(x, places));
-    freshRow(view, table, e, index, rows, width, ctx, out, seq, places, merges);
+    freshRow(view, table, e, index, rows, ctx, out, seq, places, merges);
   }
 }

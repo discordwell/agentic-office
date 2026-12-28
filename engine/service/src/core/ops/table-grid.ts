@@ -5,12 +5,13 @@ import type { AnchorId } from "@agentic-office/types";
 import type { BoundStory } from "../anchors/bind.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { cellText } from "../projection/table-view.ts";
-import type { WCell, WDoc, WRow, WTable } from "../wml/index.ts";
+import { child, type Named, type WCell, type WDoc, type WRow, type WTable } from "../wml/index.ts";
+import { intAttr } from "../wml/names.ts";
 import { found, refuse, type Context, type Found, type Target } from "./targets.ts";
 
 export interface GridSlot {
   readonly w: WCell;
-  /** The first grid column it covers, from 1. */
+  /** The first of its row's columns it covers, from 1. */
   readonly column: number;
   readonly span: number;
   /** null for a cell of a row a pending change deletes, which the draft does not show. */
@@ -22,6 +23,8 @@ export interface GridRow {
   readonly w: WRow;
   readonly anchor: AnchorId | null;
   readonly cells: readonly GridSlot[];
+  /** How many of the table's columns the row leaves out before its first (w:gridBefore). */
+  readonly skipped: number;
 }
 export interface TableGrid {
   readonly w: WTable;
@@ -51,6 +54,12 @@ const byElement = (
   return out;
 };
 
+/** The columns of its table that the row at `row` leaves out before its first cell. */
+function skippedBy(n: Named | undefined, row: number): number {
+  const skip = n === undefined ? -1 : child(n, child(n, row, "w:trPr"), "w:gridBefore");
+  return n === undefined || skip < 0 ? 0 : (intAttr(n, skip, "w", "val") ?? 0);
+}
+
 /** The grid of table `w`, whose block is at view index `index` of `story`. */
 export function gridOf(wdoc: WDoc, story: BoundStory, w: WTable, index: number): TableGrid {
   const rowAt = byElement(story, (b) =>
@@ -59,6 +68,7 @@ export function gridOf(wdoc: WDoc, story: BoundStory, w: WTable, index: number):
   const cellAt = byElement(story, (b) => (b.source.k === "row" ? (b.source.cell ?? null) : null));
   const anchorOf = (i: number | undefined): AnchorId | null =>
     i === undefined ? null : (story.anchors[i] ?? null);
+  const n = wdoc.stories.find((s) => s.part === story.story.part)?.named;
   const rows = w.rows.map((r): GridRow => {
     let column = 1;
     const cells = r.cells.map((c): GridSlot => {
@@ -72,7 +82,7 @@ export function gridOf(wdoc: WDoc, story: BoundStory, w: WTable, index: number):
       column += c.span;
       return slot;
     });
-    return { w: r, anchor: anchorOf(rowAt.get(r)), cells };
+    return { w: r, anchor: anchorOf(rowAt.get(r)), cells, skipped: skippedBy(n, r.at) };
   });
   return { w, anchor: anchorOf(index) ?? ("" as AnchorId), index, story, rows };
 }

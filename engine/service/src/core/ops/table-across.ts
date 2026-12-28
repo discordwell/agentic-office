@@ -12,7 +12,8 @@ import { sum, type Placed } from "./table-widths.ts";
 /** The properties of each cell of a new row merged across columns: its columns, their width of the copied row's, its fill. */
 export function wideCells(n: Named, r: PlannedRow, fills: PlannedRow["fills"], grid: readonly number[]): string[] {
   const row = rowWidth(n, r.like.cells.map((s) => s.w.at));
-  const wide = (r.made ?? []).map((m) => sum(grid.slice(m.column - 1, m.column - 1 + m.span)));
+  const first = (m: { readonly column: number }): number => r.like.skipped + m.column - 1;
+  const wide = (r.made ?? []).map((m) => sum(grid.slice(first(m), first(m) + m.span)));
   const widths = row === null ? wide : shares(wide, row.value);
   return (r.made ?? []).map((m, k) => {
     const at = r.like.cells[m.like]?.w.at ?? -1;
