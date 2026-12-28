@@ -24,14 +24,15 @@ import { bookAsOf, type AsOf, type AsOfWhat, type AsOfWhich } from "@agentic-off
 import { refreshCaches } from "@agentic-office/service/core/sheet-ops";
 import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 import { regexRunner } from "@agentic-office/tools/regex";
-import type { CallId, TurnId } from "@agentic-office/types";
+import { readWorkbook } from "@agentic-office/service/core/sml";
+import type { CallId, CellAt, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "../door.ts";
 import { ENTROPY } from "../file.ts";
 import type { OpenFile } from "../open.ts";
 import { calculator } from "./calculator.ts";
 import { isLocked } from "./facts.ts";
 import { linesBeside, linesOf, type Lines, type Named } from "./lines.ts";
-import { bookIn, type Book } from "./open.ts";
+import { bookIn, written, type Book } from "./open.ts";
 import { nowIn, type Reader } from "./reader.ts";
 
 const NAME = "file.xlsx";
@@ -85,12 +86,19 @@ export async function asOf({ book, file }: { readonly book: Book; readonly file:
   };
 }
 
+/** A workbook made of an open file, as the file it is saved to: what it shares with that one is not read again. */
+function saved(book: Book, from: OpenFile): ReturnType<typeof bookIn> {
+  const bytes = savePackage(book.doc);
+  written(bytes, book, from);
+  return bookIn(bytes);
+}
+
 /** The file with its formulas worked out for the reader, and nothing else of it changed; `older`: as bookAsOf says; `then`: the file with what it remembers of others anew. */
-export async function workedOut(from: InMemory, reader: Reader, what: AsOfWhat | AsOfWhich, limitMs: number, then: Pick<Book, "doc" | "model"> = from.book, fresh?: AsOfWhich): Promise<{ readonly at: InMemory; readonly older: AsOf["older"] }> {
+export async function workedOut(from: InMemory, reader: Reader, what: AsOfWhat | readonly CellAt[], limitMs: number, then: Pick<Book, "doc" | "model"> = from.book, fresh?: AsOfWhich): Promise<{ readonly at: InMemory; readonly older: AsOf["older"] }> {
   const { book, older, changed } = await bookAsOf(then, { region: reader.region, now: nowIn(from.book.model, reader) }, calculator(), limitMs, what, from.book, fresh);
   if (changed.length === 0 && book.doc === from.book.doc) return { at: from, older };
   const drawn = refreshCaches(book, changed);
-  const opened = bookIn(savePackage(typeof drawn === "string" ? book.doc : drawn.book.doc));
+  const opened = saved(typeof drawn === "string" ? book : drawn.book, from.file);
   if (!opened.ok) throw new CheckFailed(opened.refused.said);
   return { at: inMemory(opened.file, opened.book), older };
 }
@@ -100,7 +108,8 @@ export function withStyles(from: InMemory): InMemory {
   const { doc, model } = from.book;
   const edits = firstStyles(doc, model.part);
   const made = edits.length === 0 ? null : replaceParts(doc, edits);
-  const opened = made?.ok === true ? bookIn(savePackage(made.doc)) : null;
+  const read = made?.ok === true ? readWorkbook(made.doc) : null;
+  const opened = made?.ok === true && read?.ok === true ? saved({ doc: made.doc, model: read.model }, from.file) : null;
   return opened?.ok === true ? inMemory(opened.file, opened.book) : from;
 }
 

@@ -2,16 +2,19 @@
 // names, rules, charts, tables and pivot sources, and what lies on them goes along: joined cells, rules, links,
 // comments, filter buttons and whole tables. The cells go as they stand, with their looks and values, over what was there;
 // what counts blank or other cells since is worked out by whoever asks.
-import { quoteSheet, type Area, type PartName, type SheetKey } from "@agentic-office/types";
+import { quoteSheet, type Area, type CellAt, type PartName, type SheetKey } from "@agentic-office/types";
+import { graphOf } from "../calc/index.ts";
 import { printWith, refText, tokenizeFormula, translateFormula, type FormulaSite } from "../formula/index.ts";
 import type { PartEdit } from "../opc/index.ts";
-import type { CellModel, SheetModel } from "../sml/index.ts";
+import { formulasOfKind, rowOf, sheetXml, type CellModel, type SheetModel } from "../sml/index.ts";
 import { elementRange, spliceXml, type XmlSplice, type XmlTokens } from "../xml/index.ts";
+import type { TextPiece } from "../xml/pieces.ts";
 import { siteOf } from "./formulas.ts";
+import { laidOn } from "./holders.ts";
 import { noteShapes, boxField } from "./parts/note-shapes.ts";
 import { descendantsNamed, keptOn, partSource } from "./parts/xml.ts";
 import { elementFormula, ruleFormulas } from "./rules.ts";
-import { areaOfText, areaText, attrAt, attrSplice, cellText, childNamed, childrenNamed, removal, rowsOf, sheetDataOf, sqrefAreas, textOf, textSplice, tokensOf, type CellEl, type RowEl } from "./sheet-xml.ts";
+import { areaOfText, areaText, attrAt, attrSplice, cellText, childNamed, childrenNamed, removal, roundTokens, rowsFrom, sheetDataOf, sqrefAreas, textOf, textSplice, tokensOf, type CellEl, type RowEl } from "./sheet-xml.ts";
 import { EditsBuilder, type HolderBook } from "./types.ts";
 
 export interface Cut {
@@ -53,11 +56,14 @@ class Cutting {
   readonly #cuts: readonly Cut[];
   readonly #out = new EditsBuilder();
   readonly #names: ReadonlyMap<SheetKey, string>;
+  /** The formula cells with a cut cell among what they read. */
+  readonly #read: readonly CellAt[];
 
   constructor(book: HolderBook, cuts: readonly Cut[]) {
     this.#book = book;
     this.#cuts = cuts;
     this.#names = new Map(book.model.sheets.map((s) => [s.key, s.name]));
+    this.#read = cuts.flatMap((c) => graphOf(book.model).reading(c.sheet, (r) => meets(r, c.area)));
   }
 
   /** The cut that takes every cell of an area of a sheet. */
@@ -98,8 +104,8 @@ class Cutting {
     if (body !== null && next !== null) this.#out.splice(part, textSplice(body, next));
   }
 
-  /** The formulas of a sheet's cells as they are to read, by the element of each; one of a group that share a formula is written out, with the others of it. */
-  #formulas(s: SheetModel, t: XmlTokens, rows: readonly RowEl[]): ReadonlyMap<number, XmlSplice> {
+  /** The formulas of some rows as they are to read, by the element of each; one of a group that share a formula is written out with the others of it, where `opened` names the group. */
+  #formulas(s: SheetModel, t: XmlTokens, rows: readonly RowEl[], opened: ReadonlySet<number>): ReadonlyMap<number, XmlSplice> {
     const site = siteOf(this.#book.model, s.key);
     const fs = rows.flatMap((r) => r.cells.flatMap((c) => {
       const stored = c.f === undefined ? undefined : s.cells.get(c.row, c.col)?.formula?.stored;
@@ -108,9 +114,8 @@ class Cutting {
       const next = this.#through(stored, site);
       const there = gone === undefined || gone.to === s.key ? next : this.#landing(next ?? stored, s.key, gone.to);
       const kind = attrAt(t, c.f, "t")?.value;
-      return [{ c, f: c.f, gone, stored, next: there, shared: kind === "shared" ? (attrAt(t, c.f, "si")?.value ?? "") : null, isArray: kind === "array" }];
+      return [{ c, f: c.f, gone, stored, next: there, shared: kind === "shared" ? Number(attrAt(t, c.f, "si")?.value ?? Number.NaN) : null, isArray: kind === "array" }];
     }));
-    const opened = new Set(fs.flatMap((x) => (x.shared !== null && (x.next !== null || x.gone !== undefined) ? [x.shared] : [])));
     return new Map(fs.flatMap((x): (readonly [number, XmlSplice])[] => {
       const range = elementRange(t, x.f);
       const tag = /^<([^\s/>]+)/u.exec(t.source.slice(range.from, range.to))?.[1] ?? "f";
@@ -122,6 +127,34 @@ class Cutting {
       const head = t.source.slice(range.from, t.source.indexOf(">", range.from) + 1).replace(/\/>$/u, ">");
       return [written(area === null || x.gone === undefined ? head : head.replace(/\sref="[^"]*"/u, ` ref="${areaText(movedBy(area, x.gone))}"`))];
     }));
+  }
+
+  /** The formula cells of a sheet that may name a cut cell, and those that go themselves. */
+  #readers(s: SheetModel): readonly Pick<CellAt, "row" | "col">[] {
+    const own = this.#cuts.filter((c) => c.sheet === s.key).map((c) => c.area);
+    return [
+      ...this.#read.filter((at) => at.sheet === s.key),
+      ...s.cells.parts.flatMap((p) => {
+        const { columns: c } = p;
+        if (c === undefined || p.forms === undefined) return [];
+        const at = (n: number): Pick<CellAt, "row" | "col"> => ({ row: rowOf(c, n), col: c.cols[n] ?? 0 });
+        const near = own.filter((a) => a.top <= c.bottom && a.bottom >= c.top);
+        // What one that does not read names is not known to the graph.
+        const unread = [...p.forms].flatMap(([form, places]) => (form.parsed ? [] : places.map(at)));
+        return near.length === 0 ? unread : [...unread, ...[...c.formulas.keys()].map(at).filter((x) => near.some((a) => x.row >= a.top && x.row <= a.bottom && x.col >= a.left && x.col <= a.right))];
+      }),
+    ];
+  }
+
+  /** The shared groups of a sheet of which one formula goes, or comes to read otherwise. */
+  #opened(s: SheetModel, readers: readonly Pick<CellAt, "row" | "col">[]): ReadonlySet<number> {
+    const site = siteOf(this.#book.model, s.key);
+    const out = new Set<number>();
+    for (const { row, col } of readers) {
+      const f = s.cells.get(row, col)?.formula;
+      if (f?.shared != null && (this.#at(s.key, row, col) !== undefined || this.#through(f.stored, site) !== null)) out.add(f.shared.si);
+    }
+    return out;
   }
 
   /** The cut that takes a cell. */
@@ -141,16 +174,35 @@ class Cutting {
     });
   }
 
-  /** The cells of every sheet: the formulas that read cut cells, and the cut cells out of their rows and into those they go to. */
+  /**
+   * The cells of every sheet: the formulas that read cut cells, and the cut cells out of their rows and into those they go
+   * to. Of a long sheet only the pieces of its rows are gone through that hold one of these.
+   */
   #cells(): void {
     const sheets = this.#book.model.sheets.flatMap((s) => {
       if (s.part === null || s.kind !== "worksheet") return [];
-      const t = tokensOf(this.#book.doc, s.part);
-      const data = sheetDataOf(t);
-      const rows = rowsOf(t, data);
-      return [{ s, part: s.part, t, data, rows, formulas: this.#formulas(s, t, rows) }];
+      const { part, xml, pieced } = sheetXml(this.#book.doc, s);
+      const { parts } = s.cells;
+      const readers = this.#readers(s);
+      const opened = this.#opened(s, readers);
+      const asked = new Set(readers.map((at) => s.cells.pieceOf(at.row)));
+      const lands = this.#cuts.filter((c) => c.to === s.key).map(landing);
+      const rows = [...this.#cuts.filter((c) => c.sheet === s.key).map((c) => c.area), ...lands];
+      for (const [k, p] of parts.entries()) {
+        const [top, bottom] = [p.columns?.top ?? 1, p.columns?.bottom ?? Infinity];
+        if (rows.some((a) => a.top <= bottom && a.bottom >= top) || (opened.size > 0 && [...(p.columns?.formulas.values() ?? [])].some((f) => f.si !== null && opened.has(f.si)))) asked.add(k);
+      }
+      // A row that is not there yet goes before the next one, or under the last.
+      if (parts.length > 0) for (const a of lands) for (const row of [a.top, a.bottom]) asked.add(s.cells.pieceOf(row));
+      const stretches = new Map([...asked].sort((a, b) => a - b).map((k) => {
+        const t = xml.pieceTokens(pieced.pieces[k] as TextPiece);
+        const rows = rowsFrom(t, 0, t.count);
+        return [k, { t, rows, formulas: this.#formulas(s, t, rows, opened), splices: [] as XmlSplice[] }] as const;
+      }));
+      return [{ s, part, pieced, lands, stretches }];
     });
-    const textOfCell = ({ t, formulas }: (typeof sheets)[number], c: CellEl, at: string): string => {
+    type Stretch = { readonly t: XmlTokens; readonly rows: readonly RowEl[]; readonly formulas: ReadonlyMap<number, XmlSplice>; readonly splices: XmlSplice[] };
+    const textOfCell = ({ t, formulas }: Stretch, c: CellEl, at: string): string => {
       const range = elementRange(t, c.el);
       const f = formulas.get(c.el);
       const own = t.source.slice(range.from, range.to);
@@ -161,61 +213,66 @@ class Cutting {
     };
     /** What lands on each sheet, by its row. */
     const landed = new Map<SheetKey, Map<number, { readonly col: number; readonly text: string }[]>>();
-    for (const x of sheets)
-      for (const row of x.rows)
-        for (const c of row.cells) {
-          const cut = this.#at(x.s.key, c.row, c.col);
-          if (cut === undefined) continue;
-          const by = landed.get(cut.to) ?? new Map<number, { readonly col: number; readonly text: string }[]>();
-          landed.set(cut.to, by);
-          const [r, col] = [c.row + cut.down, c.col + cut.along];
-          by.set(r, [...(by.get(r) ?? []), { col, text: textOfCell(x, c, cellText(r, col)) }]);
-        }
-    for (const x of sheets) {
-      const { s, part, t, data, rows, formulas } = x;
-      const [own, lands] = [this.#cuts.filter((c) => c.sheet === s.key).map((c) => c.area), this.#cuts.filter((c) => c.to === s.key).map(landing)];
-      const taken = [...own, ...lands];
+    for (const { s, stretches } of sheets)
+      for (const x of stretches.values())
+        for (const row of x.rows)
+          for (const c of row.cells) {
+            const cut = this.#at(s.key, c.row, c.col);
+            if (cut === undefined) continue;
+            const by = landed.get(cut.to) ?? new Map<number, { readonly col: number; readonly text: string }[]>();
+            landed.set(cut.to, by);
+            const [r, col] = [c.row + cut.down, c.col + cut.along];
+            by.set(r, [...(by.get(r) ?? []), { col, text: textOfCell(x, c, cellText(r, col)) }]);
+          }
+    for (const { s, part, pieced, lands, stretches } of sheets) {
+      const taken = [...this.#cuts.filter((c) => c.sheet === s.key).map((c) => c.area), ...lands];
       const isIn = (row: number, col: number): boolean => taken.some((a) => row >= a.top && row <= a.bottom && col >= a.left && col <= a.right);
       const fresh = new Map(landed.get(s.key) ?? []);
-      const rebuilt = new Set<number>();
-      const p = /^<((?:[^\s:/>]+:)?)sheetData/u.exec(t.source.slice(elementRange(t, data).from))?.[1] ?? "";
-      const splices: XmlSplice[] = [];
+      const round = roundTokens(this.#book.doc, part);
+      const data = sheetDataOf(round);
+      const p = /^<((?:[^\s:/>]+:)?)sheetData/u.exec(round.source.slice(elementRange(round, data).from))?.[1] ?? "";
       const line = (cells: readonly { readonly col: number; readonly text: string }[]): string => [...cells].sort((a, b) => a.col - b.col).map((c) => c.text).join("");
-      for (const row of rows) {
-        if (!fresh.has(row.row) && !row.cells.some((c) => isIn(c.row, c.col))) continue;
-        rebuilt.add(row.el);
-        const range = elementRange(t, row.el);
-        const head = t.source.slice(range.from, t.source.indexOf(">", range.from) + 1).replace(/\s*\/?>$/u, "").replace(/\s(?:spans|r)="[^"]*"/gu, "").replace(/^<[^\s/>]+/u, (tag) => `${tag} r="${row.row}"`);
-        const cells = row.cells.filter((c) => !isIn(c.row, c.col)).map((c) => ({ col: c.col, text: textOfCell(x, c, cellText(c.row, c.col)) }));
-        splices.push({ ...range, text: `${head}>${line([...cells, ...(fresh.get(row.row) ?? [])])}</${p}row>` });
-        fresh.delete(row.row);
+      for (const x of stretches.values()) {
+        const { t, rows, formulas, splices } = x;
+        const rebuilt = new Set<number>();
+        for (const row of rows) {
+          if (!fresh.has(row.row) && !row.cells.some((c) => isIn(c.row, c.col))) continue;
+          rebuilt.add(row.el);
+          const range = elementRange(t, row.el);
+          const head = t.source.slice(range.from, t.source.indexOf(">", range.from) + 1).replace(/\s*\/?>$/u, "").replace(/\s(?:spans|r)="[^"]*"/gu, "").replace(/^<[^\s/>]+/u, (tag) => `${tag} r="${row.row}"`);
+          const cells = row.cells.filter((c) => !isIn(c.row, c.col)).map((c) => ({ col: c.col, text: textOfCell(x, c, cellText(c.row, c.col)) }));
+          splices.push({ ...range, text: `${head}>${line([...cells, ...(fresh.get(row.row) ?? [])])}</${p}row>` });
+          fresh.delete(row.row);
+        }
+        for (const row of rows) {
+          if (rebuilt.has(row.el)) continue;
+          // A row counted by its place says its number, now that others go in between.
+          if (fresh.size > 0 && attrAt(t, row.el, "r") === null) splices.push(attrSplice(t, row.el, "r", String(row.row)));
+          for (const c of row.cells) { const f = formulas.get(c.el); if (f !== undefined) splices.push(f); }
+        }
       }
-      for (const row of rows) {
-        if (rebuilt.has(row.el)) continue;
-        // A row counted by its place says its number, now that others go in between.
-        if (fresh.size > 0 && attrAt(t, row.el, "r") === null) splices.push(attrSplice(t, row.el, "r", String(row.row)));
-        for (const c of row.cells) { const f = formulas.get(c.el); if (f !== undefined) splices.push(f); }
-      }
-      const range = elementRange(t, data);
-      const isEmpty = t.source.slice(range.from, range.to).endsWith("/>");
-      const [news, last] = [[...fresh].sort((a, b) => a[0] - b[0]), range.to - `</${p}sheetData>`.length];
+      const news = [...fresh].sort((a, b) => a[0] - b[0]);
       const text = (n: number, cells: readonly { readonly col: number; readonly text: string }[]): string => `<${p}row r="${n}">${line(cells)}</${p}row>`;
-      if (isEmpty && news.length > 0) splices.push({ ...range, text: `<${p}sheetData>${news.map(([n, c]) => text(n, c)).join("")}</${p}sheetData>` });
-      else for (const [n, cells] of news) {
-        const next = rows.find((r) => r.row > n);
-        const at = next === undefined ? last : elementRange(t, next.el).from;
-        splices.push({ from: at, to: at, text: text(n, cells) });
+      if (pieced.pieces.length === 0 && news.length > 0) {
+        const range = elementRange(round, data);
+        this.#out.splice(part, { ...range, text: `<${p}sheetData>${news.map(([n, c]) => text(n, c)).join("")}</${p}sheetData>` });
+      } else for (const [n, cells] of news) {
+        const x = stretches.get(s.cells.pieceOf(n));
+        if (x === undefined) throw new RangeError("a row goes into a piece that was not gone through");
+        const next = x.rows.find((r) => r.row > n);
+        const at = next === undefined ? x.t.source.length : elementRange(x.t, next.el).from;
+        x.splices.push({ from: at, to: at, text: text(n, cells) });
       }
-      const dimension = lands.length === 0 ? undefined : childNamed(t, t.root, "dimension");
-      const ref = dimension === undefined ? null : areaOfText(attrAt(t, dimension, "ref")?.value ?? "");
-      if (dimension !== undefined && ref !== null) splices.push(attrSplice(t, dimension, "ref", areaText(lands.reduce((a, b) => ({ top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom), left: Math.min(a.left, b.left), right: Math.max(a.right, b.right) }), { top: ref.top, bottom: ref.bottom, left: ref.left, right: ref.right }))));
-      this.#out.spliceAll(part, splices);
+      for (const [piece, { splices }] of stretches) if (splices.length > 0) this.#out.pieces.push({ part, piece, splices: () => splices });
+      const dimension = lands.length === 0 ? undefined : childNamed(round, round.root, "dimension");
+      const ref = dimension === undefined ? null : areaOfText(attrAt(round, dimension, "ref")?.value ?? "");
+      if (dimension !== undefined && ref !== null) this.#out.splice(part, attrSplice(round, dimension, "ref", areaText(lands.reduce((a, b) => ({ top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom), left: Math.min(a.left, b.left), right: Math.max(a.right, b.right) }), { top: ref.top, bottom: ref.bottom, left: ref.left, right: ref.right }))));
     }
   }
 
   /** The rules of a sheet: each on the cells it has left, and once more on those of it that went. */
   #rules(s: SheetModel, part: PartName): void {
-    const t = tokensOf(this.#book.doc, part);
+    const t = roundTokens(this.#book.doc, part);
     const site = siteOf(this.#book.model, s.key);
     const own = this.#cuts.filter((c) => c.sheet === s.key);
     const lands = this.#cuts.filter((c) => c.to === s.key);
@@ -267,7 +324,7 @@ class Cutting {
 
   /** What lies on the cells of a sheet and goes with them: joined cells, links and the filter's buttons. */
   #onSheet(s: SheetModel, part: PartName): void {
-    const t = tokensOf(this.#book.doc, part);
+    const t = roundTokens(this.#book.doc, part);
     const put = (el: number): void => {
       const ref = attrAt(t, el, "ref");
       const a = ref === null ? null : areaOfText(ref.value);
@@ -341,7 +398,7 @@ class Cutting {
     }
     for (const s of model.sheets) {
       if (s.part === null || s.kind !== "worksheet") continue;
-      const x = tokensOf(doc, s.part);
+      const x = roundTokens(doc, s.part);
       const ext = childNamed(x, x.root, "extLst");
       if (ext !== undefined) for (const f of descendantsNamed(x, "f", ext)) this.#text(s.part, x, f, siteOf(model, s.key));
     }
@@ -364,7 +421,7 @@ class Cutting {
       const same = from.key === to.key;
       const isIn = (a: Area, c: CellModel): boolean => c.at.row >= a.top && c.at.row <= a.bottom && c.at.col >= a.left && c.at.col <= a.right;
       /** The areas that one formula fills, or a what-if table. */
-      const filled = (s: SheetModel): Area[] => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).flatMap((c) => { const a = c.formula?.spill ?? c.formula?.dataTable?.ref ?? null; return a === null ? [] : [a]; }));
+      const filled = (s: SheetModel): Area[] => s.cells.parts.flatMap((p) => [...formulasOfKind(p, "array"), ...formulasOfKind(p, "dataTable")].flatMap((c) => { const a = c.formula?.spill ?? c.formula?.dataTable?.ref ?? null; return a === null ? [] : [a]; }));
       const pivots = model.kept.some((k) => (k.kind === "pivot_table" || k.kind === "pivot_cache") && [...k.reads, ...k.occupies].some((a) => (a.sheet === from.key && meets(a.range, cut.area)) || (a.sheet === to.key && k.kind === "pivot_table" && k.occupies.includes(a) && meets(a.range, lands))));
       const refusal =
         no("pivot", [pivots && "a pivot table or the list it counts"]) ??
@@ -388,7 +445,8 @@ class Cutting {
       this.#tables(s);
     }
     this.#beside();
-    return this.#out.done().splices.map(({ part, splices }) => ({ part, text: spliceXml(partSource(this.#book.doc, part), splices) }));
+    const { splices, pieces } = this.#out.done();
+    return laidOn(this.#book.doc, new Map(splices.map((x) => [x.part, x.splices])), pieces);
   }
 }
 

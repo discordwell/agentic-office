@@ -118,12 +118,17 @@ const BESIDE: ReadonlySet<HolderKind> = new Set(["names", "merges", "conditional
 const wholly = ({ moves: _, ...c }: HolderChange): HolderChange => c;
 
 /** The parts with their splices, those of a worksheet's rows piece by piece. */
-function laidOn(doc: OpenDocument, byPart: ReadonlyMap<PartName, readonly XmlSplice[]>, pieces: readonly PieceEdit[]): PartEdit[] {
+export function laidOn(doc: OpenDocument, byPart: ReadonlyMap<PartName, readonly XmlSplice[]>, pieces: readonly PieceEdit[]): PartEdit[] {
   const inPieces = Map.groupBy(pieces, (p) => p.part);
   return [...new Set([...byPart.keys(), ...inPieces.keys()])].map((part): PartEdit => {
     const splices = byPart.get(part) ?? [];
     const pieced = roundOf(doc, part);
     if (pieced === null) return { part, text: spliceXml(partSource(doc, part), splices) };
+    // Rows that come into a sheet without one stand in what was round none.
+    if (pieced.pieces.length === 0) {
+      const { head, tail } = laidRound(pieced, splices);
+      return { part, text: head + tail };
+    }
     const own = Map.groupBy(inPieces.get(part) ?? [], (p) => p.piece);
     const rows = pieced.pieces.flatMap((p, k): TextPiece[] => {
       const edits = own.get(k)?.flatMap((e) => e.splices()) ?? [];

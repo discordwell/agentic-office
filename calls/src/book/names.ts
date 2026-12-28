@@ -134,7 +134,7 @@ export async function withNames(from: InMemory, edits: Numbered, reader: Reader,
     });
   };
   const reads: AsOfWhich = (c) => c.formula !== null && uses(c.formula.stored, c.at.sheet);
-  const { at, older } = await workedOut(from, reader, (c, m) => c.cached === null || reads(c, m), limitMs, { doc: made.doc, model: read.model }, reads);
+  const { at, older } = await workedOut(from, reader, formulaCells(read.model).filter((c) => c.cached === null || reads(c, read.model)).map((c) => c.at), limitMs, { doc: made.doc, model: read.model }, reads);
   const still = [...older].filter(([, why]) => why.code !== "no_value");
   const [first, ...more] = still;
   const notes: Note[] = first === undefined ? [] : [{ code: "values_kept", line: first[0], said: `${more.length === 0 ? `The formula in ${first[0]} reads a name that stands for something else now, and keeps` : `${still.length} formulas read a name that stands for something else now, the first in ${first[0]}, and keep`} the value it had: ${sentence(first[1].why)} Excel works it out as it opens the file.` }];
