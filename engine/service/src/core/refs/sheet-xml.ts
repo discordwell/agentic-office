@@ -10,7 +10,7 @@ import {
   type Area,
   type PartName,
 } from "@agentic-office/types";
-import { partXml } from "../opc/index.ts";
+import { LazyXml, packagePart, partXml } from "../opc/index.ts";
 import {
   attributesOf,
   childElements,
@@ -30,6 +30,12 @@ export function tokensOf(doc: OpenDocument, part: PartName): XmlTokens {
   const read = partXml(doc, part);
   if (read === undefined || !read.ok) throw new RangeError(`${part} does not read`);
   return read.xml.tokens;
+}
+
+/** A worksheet part's tokens without its rows: for a look at what stands round them, whose places are not the part's. */
+export function roundTokens(doc: OpenDocument, part: PartName): XmlTokens {
+  const xml = packagePart(doc, part)?.xml;
+  return xml instanceof LazyXml && xml.isPieced ? xml.round.tokens : tokensOf(doc, part);
 }
 
 export const localOf = (t: XmlTokens, el: number): string => localName(tagName(t, el));

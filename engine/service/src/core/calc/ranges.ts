@@ -2,7 +2,7 @@
 import { MAX_COLS, MAX_ROWS, type CellAt, type RangeAt } from "@agentic-office/types";
 import { readFormula, type FormulaRef, type SheetNames } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
-import { tableCells } from "./affected.ts";
+import { tableCells } from "./ref-cells.ts";
 import { nameOf } from "./named.ts";
 
 /** The one range a reference at `at` names; null for several, another workbook's, or a name of anything else. */

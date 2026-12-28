@@ -8,8 +8,9 @@ export { formatKind, generalText, renderNumber, showsHours, type Rendered } from
 export { elementOf, PieceSplices, sheetXml, splicedPieces, withElements } from "./elements.ts";
 export { readWorkbook, type WorkbookRead } from "./read.ts";
 export { FORMULA, HOLDS, HOLDS_BITS, type Columns } from "./columns.ts";
-export { once } from "./once.ts";
-export { cellsShown, eachPart, isWith, rowsApart } from "./store.ts";
+export { cellRowsApart, earlierSheets, rowPropsApart } from "./earlier.ts";
+export { madeOnce, once } from "./once.ts";
+export { cellsShown, eachPart, isWith, rowOf, rowsApart, xfsIn } from "./store.ts";
 export { NORMAL_EDGE, NORMAL_MARGINS } from "./page-settings.ts";
 export { fitsPages, NO_PRINT } from "./print.ts";
 export { DEFAULT_WIDTH } from "./sheet.ts";

@@ -4,10 +4,11 @@
 // data-table and pivot cells. Members hold results, not input.
 import { ERROR_VALUES } from "@agentic-office/contracts";
 import type { Area, RangeAt, SheetKey, XfIndex } from "@agentic-office/types";
-import type { SheetNames } from "../formula/index.ts";
+import type { Forms, FormulaForm, SheetNames } from "../formula/index.ts";
+import { later } from "../later.ts";
 import type { TextPiece } from "../xml/pieces.ts";
 import { FORMULA, HOLDS, HOLDS_BITS, META, RICH, type Columns } from "./columns.ts";
-import { formulaOf, masterOf, refOf, shownOf, type Master, type RawFormula } from "./formulas.ts";
+import { formOf, formulaOf, masterOf, refOf, shownOf, type Master, type RawFormula } from "./formulas.ts";
 import type { DynamicTest } from "./metadata.ts";
 import type { CellInput, CellModel, CellRole, CellRows, CellStore, CellValue, FormulaInfo, SharedStrings } from "./model.ts";
 import { once } from "./once.ts";
@@ -20,6 +21,8 @@ interface Around {
   readonly names: SheetNames;
   /** The names and keys of the workbook's sheets, by which `names` finds one. */
   readonly named: string;
+  /** The forms of the workbook's formulas. */
+  readonly forms: Forms;
   readonly dynamic: DynamicTest;
   /** The master of each shared group of the sheet, by its si. */
   readonly masters: ReadonlyMap<number, SharedMaster>;
@@ -64,6 +67,7 @@ class PieceCells implements CellRows {
   readonly #formulas = new Map<number, CellModel>();
   #rows: (readonly CellModel[] | undefined)[] = [];
   #numbers: readonly number[] | null = null;
+  #byForm: ReadonlyMap<FormulaForm, readonly number[]> | null = null;
 
   constructor(columns: Columns, around: Around) {
     this.columns = columns;
@@ -122,11 +126,29 @@ class PieceCells implements CellRows {
       return { at, input, cached, xf, formula: null, cm, vm, rich, role };
     }
     const raw = columns.formulas.get(n) as RawFormula;
-    const formula = formulaOf(raw, at, around.names, around.masters, cm !== null && around.dynamic(cm));
+    const formula = formulaOf(raw, at, around.names, around.forms, around.masters, cm !== null && around.dynamic(cm));
     const role = roleOf(formula, this.#member(at.row, at.col));
-    const cell: CellModel = { at, input: { kind: "formula", text: shownOf(raw, formula) }, cached, xf, formula, cm, vm, rich, role };
+    const cell: CellModel = { at, input: shownInput(raw, formula), cached, xf, formula, cm, vm, rich, role };
     this.#formulas.set(n, cell);
     return cell;
+  }
+
+  /** The piece's formulas by their forms, each with the places of its cells in order; data tables, which have none, left out. */
+  get forms(): ReadonlyMap<FormulaForm, readonly number[]> {
+    return (this.#byForm ??= this.#sorted());
+  }
+
+  #sorted(): ReadonlyMap<FormulaForm, readonly number[]> {
+    const { columns, around } = this;
+    const out = new Map<FormulaForm, number[]>();
+    for (const [n, f] of columns.formulas) {
+      if (f.t === "dataTable") continue;
+      const { form } = formOf(f, { sheet: around.sheet, row: rowOf(columns, n), col: columns.cols[n] ?? 0 }, around.forms, around.masters);
+      const had = out.get(form);
+      if (had === undefined) out.set(form, [n]);
+      else had.push(n);
+    }
+    return out;
   }
 
   #member(row: number, col: number): CellRole | undefined {
@@ -165,6 +187,17 @@ class PieceCells implements CellRows {
       return a === b || (a !== undefined && b !== undefined && a.text === b.text && same([a.at, a.ref], [b.at, b.ref]));
     });
   }
+}
+
+/** A formula as the formula bar shows it, by which it is read once more. */
+function shownInput(raw: RawFormula, f: FormulaInfo): CellInput {
+  const text = later(() => shownOf(raw, f));
+  return {
+    kind: "formula",
+    get text() {
+      return text();
+    },
+  };
 }
 
 const NO_CELLS: readonly CellModel[] = [];
@@ -303,11 +336,11 @@ export function rowOf(c: Columns, n: number): number {
 }
 
 /** Each shared group's first cell that has the group's text. */
-function mastersIn(c: Columns, sheet: SheetKey): readonly (readonly [number, SharedMaster])[] {
-  return once(c, "masters", [sheet], () =>
+function mastersIn(c: Columns, sheet: SheetKey, forms: Forms): readonly (readonly [number, SharedMaster])[] {
+  return once(c, "masters", [sheet, forms], () =>
     [...c.formulas].flatMap(([n, f]) =>
       f.t === "shared" && f.si !== null && f.text !== ""
-        ? [[f.si, { ...masterOf(f, { sheet, row: rowOf(c, n), col: c.cols[n] ?? 0 }), text: f.text }] as const]
+        ? [[f.si, { ...masterOf(f, { sheet, row: rowOf(c, n), col: c.cols[n] ?? 0 }, forms), text: f.text }] as const]
         : [],
     ),
   );
@@ -345,9 +378,9 @@ export interface BuiltCells {
 
 /** The cells of a sheet: a piece an earlier draft had is that draft's, where all it is made with says the same. */
 export function buildCells(rows: SheetRows, around: Omit<Around, "masters" | "spans">, pivots: readonly Area[]): BuiltCells {
-  const { sheet, strings, dynamic } = around;
+  const { sheet, strings, dynamic, forms } = around;
   const masters = new Map<number, SharedMaster>();
-  for (const c of rows.columns) for (const [si, m] of mastersIn(c, sheet)) if (!masters.has(si)) masters.set(si, m);
+  for (const c of rows.columns) for (const [si, m] of mastersIn(c, sheet, forms)) if (!masters.has(si)) masters.set(si, m);
   const all: Span[] = [...rows.columns.flatMap((c) => spansIn(c, sheet, dynamic)), ...pivots.map((p): Span => ({ ...plain(p), member: "pivot_cell" }))];
   const parts = rows.columns.map((c) => {
     const spans = all.length === 0 ? all : all.filter((s) => s.top <= c.bottom && s.bottom >= c.top);

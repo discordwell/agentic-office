@@ -4,7 +4,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { packageParts, partBytes, replaceParts, type PartEdit } from "../opc/index.ts";
-import { childrenNamed, listSplices, removal, tokensOf } from "../refs/sheet-xml.ts";
+import { childrenNamed, listSplices, removal, roundTokens, tokensOf } from "../refs/sheet-xml.ts";
 import { decodeXmlBytes, elementRange, encodeUtf8, spliceXml, tokenizeXml, type XmlTokens } from "../xml/index.ts";
 
 /** The prefixes notes' shapes are written with, and what they stand for. */
@@ -52,6 +52,8 @@ function drawingEdit(doc: OpenDocument, part: PartName): PartEdit | null {
 /** The edits that put right what is so broken in the workbook's sheets and drawings; none where nothing is. */
 export function mends(doc: OpenDocument, sheets: readonly PartName[]): PartEdit[] {
   const lists = sheets.flatMap((part): PartEdit[] => {
+    const round = roundTokens(doc, part);
+    if (childrenNamed(round, round.root, "tableParts").length < 2) return [];
     const text = oneTableList(tokensOf(doc, part));
     return text === null ? [] : [{ part, text }];
   });

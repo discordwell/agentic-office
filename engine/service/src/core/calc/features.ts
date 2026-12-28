@@ -16,7 +16,7 @@ import {
 } from "../formula/index.ts";
 import { formatCode, type CellModel, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
 import { listAsOne } from "../sheet-ops/list-as-one.ts";
-import { sheetNamesOf } from "./affected.ts";
+import { sheetNamesOf } from "./ref-cells.ts";
 import { lookupWorkedOut, rangeFromIf, type Wide } from "./array-args.ts";
 import { chooses, cutsOf, placed, writtenOver, type Cut, type FormCut } from "./branches.ts";
 import { dateCode, workedOut } from "./text-round.ts";

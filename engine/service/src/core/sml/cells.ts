@@ -166,6 +166,7 @@ function columnsOf(all: readonly RawCell[], held: Pick<Columns, "top" | "bottom"
   }
   first.push(cells.length);
   return new Columns({
+    isInOrder: false,
     ...held,
     rows: Uint32Array.from(rows),
     first: Uint32Array.from(first),

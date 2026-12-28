@@ -57,6 +57,11 @@ export class LazyXml implements XmlPart {
     return (this.#text ??= this.#pieced == null ? "" : joined(this.#pieced));
   }
 
+  /** Whether its pieces were asked for, and it has some. */
+  get isPieced(): boolean {
+    return this.#pieced != null;
+  }
+
   /** The text of a worksheet in pieces, those of the part it was made of where they are the same; null for no such part. */
   get pieced(): Pieced | null {
     if (this.#pieced === undefined) {

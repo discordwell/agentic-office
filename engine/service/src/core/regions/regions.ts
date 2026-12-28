@@ -6,6 +6,7 @@ import { formatA1 } from "@agentic-office/types";
 import type { ColumnProfile, Region, RegionId, SheetModel, WorkbookModel } from "../sml/model.ts";
 import { once } from "../sml/once.ts";
 import { later } from "../later.ts";
+import { foundBefore, type Found } from "./alike.ts";
 import { DETECTION, type RegionShape, type Scope } from "./detect.ts";
 import { typedAlike } from "./label-rows.ts";
 import { formShapes } from "./forms.ts";
@@ -135,8 +136,11 @@ function runsAcross(sheet: SheetModel, s: RegionShape): boolean {
   return rows >= 2 && rows * 2 >= s.data.last - s.data.first + 1;
 }
 
-/** A region's lines at once; its columns, key and labels, which read every cell of it, as they are asked for. */
-function regionOf(sheet: SheetModel, model: WorkbookModel, s: RegionShape, scope: Scope): Region {
+/**
+ * A region's lines at once; its columns, key and labels, which read every cell of it, as they are asked for. `sure`: its
+ * confidence where that is known.
+ */
+function regionOf(sheet: SheetModel, model: WorkbookModel, s: RegionShape, scope: () => Scope, sure: (() => Region["confidence"]) | null): Region {
   const range = rangeOf(sheet, s);
   const kinds = later(() => rowKinds(sheet, s));
   const across = later(() => runsAcross(sheet, s));
@@ -160,8 +164,9 @@ function regionOf(sheet: SheetModel, model: WorkbookModel, s: RegionShape, scope
   const key = later(() => keyColumn(columns(), sheet, s, kinds().sections));
   const labels = later(() => labelColumns(columns(), key(), sheet, s));
   const confidence = later((): Region["confidence"] => {
+    if (sure !== null) return sure();
     const dataRows = Array.from({ length: s.data.last - s.data.first + 1 }, (_, k) => s.data.first + k);
-    const alike = dataRows.length >= DETECTION.highRows && (s.source === "excel_table" || typedAlike(scope, s.header, dataRows, s));
+    const alike = dataRows.length >= DETECTION.highRows && (s.source === "excel_table" || typedAlike(scope(), s.header, dataRows, s));
     return alike ? "high" : "low";
   });
   return {
@@ -188,16 +193,26 @@ function regionOf(sheet: SheetModel, model: WorkbookModel, s: RegionShape, scope
   };
 }
 
+interface FoundRegions extends Found {
+  readonly regions: readonly Region[];
+}
+
+function findIn(sheet: SheetModel, model: WorkbookModel): FoundRegions {
+  const scope = later(() => scopeOf(gridOf(sheet, model.styles), []));
+  const before = foundBefore(sheet, model, (_was, found) => found as FoundRegions);
+  if (before !== null) {
+    const { regions } = before;
+    return { ...before, regions: before.shapes.map((s, k) => regionOf(sheet, model, s, scope, () => regions[k]?.confidence ?? "low")) };
+  }
+  const g = gridOf(sheet, model.styles);
+  const found = sheet.kind === "worksheet" || sheet.kind === "macrosheet" ? regionShapes(g, sheet.tables) : [];
+  const shapes = [...found, ...formShapes(scopeOf(g, found))];
+  return { shapes, counting: g.counting, regions: shapes.map((s) => regionOf(sheet, model, s, scope, null)) };
+}
+
 /** The sheet's regions: tables and detected regions top to bottom, then forms. */
 export function regionsOf(sheet: SheetModel, model: WorkbookModel): readonly Region[] {
   // A profile names classes of the workbook's style table, so a sheet the next draft carries over unchanged under a new
   // table is derived again.
-  return once(sheet, "regions", [model.styles, model.date1904], () => {
-    const g = gridOf(sheet, model.styles);
-    const shapes =
-      sheet.kind === "worksheet" || sheet.kind === "macrosheet" ? regionShapes(g, sheet.tables) : [];
-    const forms = formShapes(scopeOf(g, shapes));
-    const all = scopeOf(g, []);
-    return [...shapes, ...forms].map((s) => regionOf(sheet, model, s, all));
-  });
+  return once(sheet, "regions", [model.styles, model.date1904], () => findIn(sheet, model)).regions;
 }

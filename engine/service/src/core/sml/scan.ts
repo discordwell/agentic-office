@@ -117,6 +117,7 @@ class Scan {
     }
     first.push(n);
     return new Columns({
+      isInOrder: true,
       top,
       bottom,
       rows: Uint32Array.from(rows),

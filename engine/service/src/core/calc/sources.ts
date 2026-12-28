@@ -5,7 +5,7 @@ import type { CellAt, RangeAt } from "@agentic-office/types";
 import { functionName, type FormulaNode, type SheetNames, type Tokens } from "../formula/index.ts";
 import { refOf } from "../formula/read.ts";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
-import { sheetNamesOf } from "./affected.ts";
+import { sheetNamesOf } from "./ref-cells.ts";
 import { rangeOf } from "./ranges.ts";
 
 export type CallNode = Extract<FormulaNode, { readonly kind: "call" }>;

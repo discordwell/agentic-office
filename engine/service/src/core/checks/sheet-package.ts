@@ -4,8 +4,8 @@
 // the cell metadata.
 import type { OpenDocument, SheetStatement } from "@agentic-office/contracts";
 import { columnNumber, formatA1, type PartName } from "@agentic-office/types";
-import { packagePart, partXml } from "../opc/index.ts";
-import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { LazyXml, packagePart, partXml } from "../opc/index.ts";
+import { HOLDS, HOLDS_BITS, once, type Columns, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 
 const ROW = /<row\b[^>]*?\br="(\d+)"/gu;
 const CELL = /<c\b([^>]*?)(\/>|>([\s\S]*?)<\/c>)/gu;
@@ -15,6 +15,12 @@ const attr = (attrs: string, name: string): string | null =>
 function textOf(doc: OpenDocument, part: PartName | string): string | null {
   const r = partXml(doc, part);
   return r === undefined || !r.ok ? null : r.xml.text;
+}
+
+/** A sheet's text without its rows, which hold no colour rule. */
+function roundText(doc: OpenDocument, part: PartName): string {
+  const xml = packagePart(doc, part)?.xml;
+  return xml instanceof LazyXml ? xml.round.text : "";
 }
 
 interface Scan {
@@ -81,6 +87,28 @@ function dxfStatements(text: string, s: Scan): SheetStatement[] {
     }));
 }
 
+/** The highest xf and shared string that cells of a piece name, their cell metadata, and the shared groups they are of. */
+const namedIn = (c: Columns) =>
+  once(c, "named", [], () => {
+    let [xf, string] = [0, -1];
+    for (let n = 0; n < c.count; n++) {
+      xf = Math.max(xf, c.xfs[n] ?? 0);
+      if (((c.kinds[n] ?? 0) & HOLDS_BITS) === HOLDS.shared) string = Math.max(string, c.values[n] ?? -1);
+    }
+    const shared = [...c.formulas.values()].filter((f) => f.t === "shared");
+    const cms = [...c.metas.values()].flatMap((m) => m.cm ?? []);
+    return { xf, string, cms, masters: shared.flatMap((f) => (f.ref === undefined ? [] : [f.si])), all: new Set(shared.map((f) => f.si)) };
+  });
+
+/** Whether the numbers the cells are made of show already that none of them is out of order or names what is not there. */
+function isSound(sheet: SheetModel, model: WorkbookModel, cms: number): boolean {
+  const pieces = sheet.cells.parts.flatMap((p) => (p.columns === undefined ? [] : [p.columns]));
+  if (pieces.length !== sheet.cells.parts.length || pieces.some((c) => !c.isInOrder)) return false;
+  const named = pieces.map(namedIn);
+  const masters = new Set(named.flatMap((x) => x.masters));
+  return named.every((x) => x.xf < model.styles.xfs.length && x.string < model.strings.unique && x.cms.every((cm) => cm >= 1 && cm <= cms) && [...x.all].every((si) => masters.has(si)));
+}
+
 /** cell_order, index_out_of_range, array_metadata and shared_formula_orphan on one worksheet part. */
 function cellStatements(
   doc: OpenDocument,
@@ -88,6 +116,7 @@ function cellStatements(
   sheet: SheetModel,
   cms: number,
 ): SheetStatement[] {
+  if (sheet.part !== null && isSound(sheet, model, cms)) return dxfStatements(roundText(doc, sheet.part), { part: sheet.part, model, cms });
   const text = sheet.part === null ? null : textOf(doc, sheet.part);
   if (sheet.part === null || text === null) return [];
   const s: Scan = { part: sheet.part, model, cms };

@@ -4,7 +4,7 @@ import { columnLetters, quoteSheet, type CellAt } from "@agentic-office/types";
 import { printWith, tokenizeFormula, type RefToken, type StructuredRef } from "../formula/index.ts";
 import { refOf } from "../formula/read.ts";
 import type { WorkbookModel } from "../sml/index.ts";
-import { sheetNamesOf, tableCells } from "./affected.ts";
+import { sheetNamesOf, tableCells } from "./ref-cells.ts";
 
 /** What a reference reads of a table: its columns, or for the table's name alone its data. */
 function tableRead(k: RefToken, model: WorkbookModel): StructuredRef | null {

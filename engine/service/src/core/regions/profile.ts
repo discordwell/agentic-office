@@ -168,10 +168,10 @@ function totalOf(ctx: ProfileContext, col: number): ColumnProfile["total"] {
 /** A cell a formula fills: its own formula, or a member of a spill or legacy array. */
 const computed = (c: CellModel): boolean => c.input.kind === "formula" || c.role !== "own";
 
-type Read = Omit<ColumnProfile, "col" | "header" | "total">;
+type Read = Omit<ColumnProfile, "col" | "header" | "total" | "departures">;
 
 /** What reads the column's every row. */
-function readColumn(ctx: ProfileContext, col: number, header: string | null, total: ColumnProfile["total"]): Read {
+function readColumn(ctx: ProfileContext, col: number): Read {
   const { sheet, styles, shape } = ctx;
   const { cells, empty } = cellsOf(ctx, col);
   const rows = shape.data.last - shape.data.first + 1;
@@ -187,7 +187,7 @@ function readColumn(ctx: ProfileContext, col: number, header: string | null, tot
         ? "label"
         : "input";
   const xf = dominantXf(cells);
-  const base = {
+  return {
     type,
     role,
     group: shared ? group : null,
@@ -201,14 +201,17 @@ function readColumn(ctx: ProfileContext, col: number, header: string | null, tot
     },
     values: type === "text" ? valuesOf(cells) : null,
     codes: codesIn(cells),
-  } satisfies Omit<Read, "departures">;
-  return { ...base, departures: columnDepartures(ctx, { ...base, col, header, total }, cells, empty) };
+  };
 }
 
 /** A column's heading at once, and what is told of its cells as it is first asked for. */
 export function profileOf(ctx: ProfileContext, col: number, header: string | null): ColumnProfile {
   const total = later(() => totalOf(ctx, col));
-  const read = later(() => readColumn(ctx, col, header, total()));
+  const read = later(() => readColumn(ctx, col));
+  const departures = later(() => {
+    const { cells, empty } = cellsOf(ctx, col);
+    return columnDepartures(ctx, { ...read(), col, header, total: total() }, cells, empty);
+  });
   return {
     col,
     header,
@@ -246,7 +249,7 @@ export function profileOf(ctx: ProfileContext, col: number, header: string | nul
       return read().codes;
     },
     get departures() {
-      return read().departures;
+      return departures();
     },
   };
 }

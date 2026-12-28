@@ -5,7 +5,7 @@ import { cellText, lookOf, type SheetEdit, type SheetLayout } from "@agentic-off
 import { renameSheet } from "@agentic-office/service/core/formula";
 import { orderOf } from "@agentic-office/service/core/refs";
 import { isFilled } from "@agentic-office/service/core/regions";
-import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { rowPropsApart, rowsApart, xfsIn, type CellModel, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { placedAt } from "@agentic-office/service/folder/xlsx";
 import { columnLetters, parseA1, type Area, type SheetKey } from "@agentic-office/types";
 import { withIds } from "../change-id.ts";
@@ -200,7 +200,9 @@ function cellsChanged(x: Compared, { was: s, now: t, moves }: Pair, pairs: reado
     });
   };
   const [newRows, newCols] = [new Set<number>(), new Set<number>()];
-  for (const row of t.cells.rowNumbers()) {
+  // Where no line and no sheet went anywhere, what stands in a piece of rows that both files share is the same.
+  const apart = changes.length + renamed.length === 0 ? rowsApart(s.cells, t.cells) : { was: s.cells.rowNumbers(), now: t.cells.rowNumbers() };
+  for (const row of apart.now) {
     const from = moves.wasRow(row);
     if (from === null) {
       newRows.add(row);
@@ -213,7 +215,7 @@ function cellsChanged(x: Compared, { was: s, now: t, moves }: Pair, pairs: reado
     }
   }
   const [goneRows, goneCols] = [new Set<number>(), new Set<number>()];
-  for (const row of s.cells.rowNumbers()) {
+  for (const row of apart.was) {
     const to = moves.row(row);
     if (to === null) {
       goneRows.add(row);
@@ -290,7 +292,10 @@ function looksChanged({ before, after }: Compared, { was: s, now: t, moves }: Pa
   const plain = lookOf(a, 0 as never);
   const words = (l: ReturnType<typeof lookOf>): string => (l === undefined || l.words.length === 0 ? "plain" : l.words.join(" · "));
   const same = new Map<string, boolean>();
-  for (const row of t.cells.rowNumbers()) {
+  /** Whether each look that cells of both files have is the same in both. */
+  const asBefore = (): boolean => a === b || t.cells.parts.every((p) => p.columns !== undefined && [...xfsIn(p.columns).keys()].every((xf) => words(lookOf(a, xf)) === words(lookOf(b, xf))));
+  const rows = moves.any || !asBefore() ? t.cells.rowNumbers() : rowsApart(s.cells, t.cells).now;
+  for (const row of rows) {
     const from = moves.wasRow(row);
     if (from === null) continue;
     let run: (typeof open)[number] | null = null;
@@ -337,8 +342,10 @@ function sizes(base: Pick<Made, "kind" | "part" | "sheet" | "held" | "holds">, w
   const [back, name] = what === "widths" ? [moves.wasCol, columnLetters] : [moves.wasRow, String];
   const words = (p: { readonly size: number | null; readonly hidden: boolean } | undefined): string =>
     p?.hidden === true ? "hidden" : p?.size === undefined || p.size === null ? "auto" : String(Math.round(p.size * 100) / 100);
+  if (a === b && !moves.any) return [];
   const by = new Map<string, { was: string; now: string; at: number[] }>();
-  const seen = new Set([...b.keys(), ...[...a.keys()].flatMap((n) => (what === "widths" ? moves.col(n) : moves.row(n)) ?? [])]);
+  const own = what === "heights" && !moves.any ? rowPropsApart(s, t) : null;
+  const seen = new Set(own ?? [...b.keys(), ...[...a.keys()].flatMap((n) => (what === "widths" ? moves.col(n) : moves.row(n)) ?? [])]);
   for (const n of [...seen].toSorted((x, y) => x - y)) {
     const from = back(n);
     if (from === null) continue;

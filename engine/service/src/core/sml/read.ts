@@ -19,7 +19,9 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 import { readBookParts, relOfType, tokensOf, type BookParts } from "./book-parts.ts";
 import { readCharts } from "./charts.ts";
 import { styleTable } from "./classes.ts";
+import { comesAfter } from "./earlier.ts";
 import { hiddenFacts } from "./hidden.ts";
+import { Forms } from "../formula/index.ts";
 import { lastSegment } from "./kept-kinds.ts";
 import { keptParts, reachAll } from "./kept.ts";
 import type { RefWorld } from "./kept-refs.ts";
@@ -205,6 +207,8 @@ function extIn({ ext }: SheetDraft, { head, pieces }: SheetRows): SheetDraft["ex
   return by === 0 ? ext : ext.map((e) => (e.src.start < head.length ? e : { ...e, src: { start: e.src.start + by, end: e.src.end + by } }));
 }
 
+/** The sheet made last with the same text round its rows: the state before the next one's. */
+const LAST = new WeakMap<SheetBody, WeakRef<SheetModel>>();
 const READ = new WeakMap<OpenDocument, WorkbookRead>();
 
 /**
@@ -238,6 +242,7 @@ function readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): 
   }
   const names = sheetNames(book.sheets);
   const named = JSON.stringify(book.sheets.map((s) => [s.name, s.key]));
+  const forms = once(wb.value, "forms", [named], () => new Forms(names));
   const defined = definedNames(book.names, book.sheets, names);
   const tables = sheets.flatMap((s) => s.body.tables);
   const world: RefWorld = { names, order: book.sheets.map((s) => s.key), defined, tables };
@@ -268,14 +273,14 @@ function readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): 
     const d = body.draft;
     const { strings, dynamic } = parts.value;
     const built = once(rows, "cells", [entry.key, strings, dynamic, named, JSON.stringify(pivots)], () =>
-      buildCells(rows, { sheet: entry.key, strings, names, named, dynamic }, pivots),
+      buildCells(rows, { sheet: entry.key, strings, names, named, forms, dynamic }, pivots),
     );
     const titles = {
       titleRows: titleRowsOf(defined, entry.key),
       titleCols: titleColsOf(defined, entry.key),
       area: areaOf(defined, entry.key),
     };
-    return once(body, "model", [built.store, entry.key, entry.name, entry.state, JSON.stringify(titles)], () => ({
+    const make = (): SheetModel => ({
       key: entry.key,
       name: entry.name,
       part: body.part,
@@ -308,7 +313,13 @@ function readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): 
         page: { ...body.page.page, area: titles.area },
       },
       paper: paperOf(body.page.page),
-    }));
+    });
+    return once(body, "model", [built.store, entry.key, entry.name, entry.state, JSON.stringify(titles)], () => {
+      const [now, was] = [make(), LAST.get(body)?.deref()];
+      if (was !== undefined) comesAfter(now, was);
+      LAST.set(body, new WeakRef(now));
+      return now;
+    });
   });
   const styles = stylesUsed(parts.value.styles, sheets);
   const hidden = hiddenFacts({

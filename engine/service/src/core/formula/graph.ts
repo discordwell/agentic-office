@@ -42,8 +42,8 @@ export interface DependencyGraph {
   circles(): readonly (readonly CellAt[])[];
 }
 
-// A range at most this many columns wide is filed under each of its columns; a wider one is checked on every lookup.
-const NARROW = 32;
+/** A range this many columns wide or more is checked on every lookup; a narrower one is filed under each of its columns. */
+export const WIDE = 32;
 
 const keyOf = (c: CellAt): string => `${String(c.sheet)}!${c.row},${c.col}`;
 const overlaps = (r: RangeAt, o: RangeAt): boolean =>
@@ -59,11 +59,11 @@ interface Resolved {
 }
 
 class Resolver {
-  private readonly input: GraphInput;
+  private readonly input: Omit<GraphInput, "formulas">;
   private readonly names = new Map<string, GraphName>();
   private readonly positions: ReadonlyMap<SheetKey, number>;
 
-  constructor(input: GraphInput) {
+  constructor(input: Omit<GraphInput, "formulas">) {
     this.input = input;
     for (const n of input.names)
       this.names.set(`${n.scope === null ? "" : String(n.scope)}|${n.name.toLowerCase()}`, n);
@@ -192,7 +192,7 @@ class Index {
 
   add(range: RangeAt, reader: CellAt): void {
     const entry = { reader, n: this.n++ };
-    if (range.right - range.left >= NARROW) {
+    if (range.right - range.left >= WIDE) {
       const filed = this.wide.get(range.sheet) ?? new Filed();
       this.wide.set(range.sheet, filed);
       filed.add(range, entry, true);
@@ -205,6 +205,16 @@ class Index {
       columns.set(col, filed);
       filed.add(range, entry, false);
     }
+  }
+
+  /** The readers of `of`, those of a wide range first, then column by column. */
+  filed(of: RangeAt): { readonly at: CellAt; readonly col: number }[] {
+    const out: { at: CellAt; col: number }[] = [];
+    for (const at of inOrder(this.wide.get(of.sheet)?.over(of, true) ?? [], undefined)) out.push({ at, col: 0 });
+    const columns = this.narrow.get(of.sheet);
+    for (const [col, filed] of columns ?? [])
+      if (col >= of.left && col <= of.right) for (const at of inOrder(filed.over(of, false), undefined)) out.push({ at, col });
+    return out;
   }
 
   /** The lists of those that read one cell. */
@@ -283,6 +293,35 @@ function* inOrder(all: readonly Readers[], told: Set<Readers> | undefined): Iter
   if (only === undefined) return;
   const entries = lists.length === 1 ? only.entries : lists.flatMap((l) => l.entries).sort((a, b) => a.n - b.n);
   for (const e of entries) yield e.reader;
+}
+
+/** What a formula at a cell reads, names and tables resolved, and whether that is all it may read. */
+export type RefsResolver = (reading: FormulaReading, at: CellAt) => { readonly ranges: readonly RangeAt[]; readonly isOpaque: boolean };
+
+export function refsResolver(input: Omit<GraphInput, "formulas">): RefsResolver {
+  const resolver = new Resolver(input);
+  return (reading, at) => {
+    const r = resolver.reading(reading, at, { ranges: [], opaque: false });
+    return { ranges: r.ranges, isOpaque: r.opaque };
+  };
+}
+
+/** Formulas filed one by one under what they read. */
+export interface FiledReaders {
+  /** Those that read a cell of `of`, some more than once: each with the first column of `of` it reads, 0 for a wide range. */
+  readers(of: RangeAt): readonly { readonly at: CellAt; readonly col: number }[];
+  readonly opaque: readonly CellAt[];
+}
+
+export function filedReaders(formulas: Iterable<GraphFormula>, resolved: RefsResolver): FiledReaders {
+  const index = new Index();
+  const opaque: CellAt[] = [];
+  for (const { at, reading } of formulas) {
+    const { ranges, isOpaque } = resolved(reading, at);
+    if (isOpaque) opaque.push(at);
+    for (const r of ranges) index.add(r, at);
+  }
+  return { readers: (of) => index.filed(of), opaque };
 }
 
 export function dependencyGraph(input: GraphInput): DependencyGraph {

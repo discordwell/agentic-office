@@ -23,7 +23,7 @@ import type {
   XfIndex,
 } from "@agentic-office/types";
 import type { Brand } from "@agentic-office/ids";
-import type { FormulaRef } from "../formula/index.ts";
+import type { FormulaForm, FormulaRef } from "../formula/index.ts";
 import type { ChartModel } from "./chart-model.ts";
 import type { Columns } from "./columns.ts";
 import type { PaperFacts } from "./paper-model.ts";
@@ -141,6 +141,8 @@ export interface CellRows {
   /** Row numbers that hold a cell, ascending. */
   rowNumbers(): readonly number[];
   readonly count: number;
+  /** The formulas by their forms, each with the places of its cells among `columns`; a data table's are left out. */
+  readonly forms?: ReadonlyMap<FormulaForm, readonly number[]>;
   /** What the cells are made of, in plain numbers, where they are a file's own: for a pass over all of them. */
   readonly columns?: Columns;
 }

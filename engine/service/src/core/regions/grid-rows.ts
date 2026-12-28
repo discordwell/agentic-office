@@ -22,6 +22,8 @@ export interface Grid {
   readonly rows: readonly number[];
   /** The row's filled cells in column order. */
   filled(row: number): readonly CellModel[];
+  /** The rows whose numbers were found to count up as they were looked at for a heading (numbered.ts). */
+  readonly counting: Set<number>;
   /** Whether a cell lies under a merge whose top-left cell is filled. */
   merged(row: number, col: number): boolean;
 }
@@ -30,6 +32,7 @@ class SheetGrid implements Grid {
   readonly sheet: SheetModel;
   readonly styles: StyleTable;
   readonly rows: readonly number[];
+  readonly counting: Set<number> = new Set();
   readonly #filled = new Map<number, readonly CellModel[]>();
 
   constructor(sheet: SheetModel, styles: StyleTable) {

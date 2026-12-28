@@ -5,9 +5,9 @@
 // column is written once for each such run of rows, as a range line, and its cells read `→ value`, whichever of the
 // column's formulas it is; a range line never covers a cell that does not hold its formula. Everything else is a cell
 // a line.
-import { regionsOf } from "../../core/regions/index.ts";
+import { foundBefore, regionsOf } from "../../core/regions/index.ts";
 import { startXf } from "../../core/sheet-ops/index.ts";
-import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { madeOnce, once, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { endOf } from "./carried-on.ts";
 import { sideLists, type SideList } from "./side-lists.ts";
 
@@ -174,7 +174,12 @@ export const blockOf = (blocks: readonly Block[], row: number): Block | undefine
   blocks.find((b) => row >= b.top && row <= b.bottom);
 
 /** The sheet's blocks, top to bottom; their rows hold no line of another form. */
-export function blocksOf(sheet: SheetModel, model: WorkbookModel): Block[] {
+export const blocksOf = (sheet: SheetModel, model: WorkbookModel): readonly Block[] => {
+  const beside = [model.styles, model.date1904];
+  return once(sheet, "blocks", beside, () => foundBefore(sheet, model, (was) => madeOnce<readonly Block[]>(was, "blocks", beside)) ?? blocksIn(sheet, model));
+};
+
+function blocksIn(sheet: SheetModel, model: WorkbookModel): Block[] {
   if (sheet.kind !== "worksheet") return [];
   return spansOf(sheet, model).flatMap((span) => {
     let [left, right] = [Number.MAX_SAFE_INTEGER, 0];

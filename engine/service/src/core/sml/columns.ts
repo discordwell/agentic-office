@@ -18,6 +18,8 @@ export interface Meta {
 }
 
 interface Held {
+  /** Its rows and cells are written in order, each with its address. */
+  readonly isInOrder: boolean;
   /** The first and the last row there is, with cells or none; 0 for no row. */
   readonly top: number;
   readonly bottom: number;
@@ -40,6 +42,7 @@ interface Held {
 }
 
 export class Columns {
+  readonly isInOrder: boolean;
   readonly top: number;
   readonly bottom: number;
   readonly rows: Uint32Array;
@@ -57,6 +60,7 @@ export class Columns {
   readonly byHand: readonly number[];
 
   constructor(held: Held) {
+    this.isInOrder = held.isInOrder;
     this.top = held.top;
     this.bottom = held.bottom;
     this.rows = held.rows;
