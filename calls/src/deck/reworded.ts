@@ -31,6 +31,12 @@ function piecesOf(tokens: readonly InlineToken[], link: Link | null = null): Pie
 const sameLook = (a: Piece | undefined, b: Piece | undefined): boolean =>
   a !== undefined && b !== undefined && a.link === b.link && [...a.marks].sort().join() === [...b.marks].sort().join();
 
+/** In the folder's notation, where the letters `<br>` are a line break unless a backslash says otherwise. */
+const asTyped = (text: string): string => oneLine(text).replace(/(?<!\\)<(?=br ?\/?>)/giu, "\\<");
+
+/** Plain words in the notation of a line: each character a mark is made of stands for itself. */
+export const plain = (words: string): string => asTyped(markedText([{ t: "text", text: words, marks: [] }], []));
+
 /** How much of a line stands in a look: what most of its letters have is the look of the line's words. */
 const most = (pieces: readonly Piece[]): Piece | undefined => {
   const by = pieces.map((p) => [p, pieces.filter((x) => sameLook(x, p)).reduce((n, x) => n + x.text.length, 0)] as const);
@@ -52,7 +58,6 @@ function partedAs(old: readonly Piece[], now: readonly string[]): string[] {
 
 /** `words` in the notation of the line that shows `was`. */
 export function reworded(was: string, words: string): string {
-  const plain = (text: string): string => oneLine(markedText([{ t: "text", text, marks: [] }], []));
   const old = piecesOf(parseInline(was).tokens);
   if (old.every((p) => p.marks.length === 0 && p.link === null && p.whole === undefined)) return plain(words);
   const now = partedAs(old, split(words));
@@ -84,5 +89,5 @@ export function reworded(was: string, words: string): string {
     }
     tokens.push(...(link === null ? run : [{ ...link, children: run }]));
   }
-  return oneLine(markedText(tokens, []));
+  return asTyped(markedText(tokens, []));
 }

@@ -7,7 +7,7 @@
 import type { Mark, RefusalReason } from "@agentic-office/contracts";
 import { breaksOf, PARAGRAPH_BREAK, writtenOf } from "@agentic-office/contracts/marks";
 import type { PartName } from "@agentic-office/types";
-import { markupIn } from "../../ops/text.ts";
+import { markupOf } from "../markup.ts";
 import { escapeText } from "../../xml/escape.ts";
 import { areFigures } from "../../pieces/columns.ts";
 import { facedAll, facesOn } from "../east-asian-face.ts";
@@ -118,7 +118,7 @@ function paragraphOf(
   index: number,
   path: string,
 ): Para | RefusalReason {
-  const markup = markupIn(text, index, path, false, "");
+  const markup = markupOf(w.ctx, text, index, path, false);
   if (markup !== null) return markup;
   const nw = written(w, text, path, null);
   if (!nw.ok) return nw.reason;

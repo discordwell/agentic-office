@@ -149,6 +149,21 @@ test("a line's own form is enough: a kind with words, a dash after its bullet", 
   expect((await changed(file, [{ after: (await lineWith(file, "Fees rise")).line, text: "• - and dues" }])).changes.map((c) => c.now)).toEqual(["• - and dues"]);
 });
 
+test("words that hold a name to fill in, in any brackets, stand as they are given wherever words go", async () => {
+  const file = harbour();
+  const { lines } = await reading(file);
+  const [fees, box, gig] = [await lineWith(file, "Fees rise"), await lineWith(file, "Counted at the gate"), await lineWith(file, "| Gig |")];
+  const chart = lines.find((l) => l.chart !== undefined)?.line ?? "";
+  for (const words of ["Dear «Name», come on <Date> to {berth}", "{street} 12", "<br> and * and `x`"]) {
+    const edits: DeckEdit[] = [{ line: fees.line, words }, { line: box.line, words }, { cell: gig.cells?.[1]?.cell ?? "", value: words }, { chart, title: words }];
+    const now = (await reading((await changed(file, edits)).file)).lines;
+    expect([now.filter((l) => l.words === words).length, now.find((l) => l.chart !== undefined)?.chart?.title]).toEqual([2, words]);
+    expect(now.flatMap((l) => l.cells ?? []).map((c) => c.text.replaceAll("\\", ""))).toContain(words);
+  }
+  const row = await changed(file, [{ after: gig.line, text: "| {street} 12 | <Date> | «Fee» |" }]);
+  expect((await lineWith(row.file, "«Fee»")).text.replaceAll("\\", "")).toBe("| {street} 12 | <Date> | «Fee» |");
+});
+
 test("a box with a comment goes, and the comment stays at the slide with its answer", async () => {
   const file = commented();
   const done = await changed(file, [{ remove: (await lineWith(file, "What changes")).line }]);

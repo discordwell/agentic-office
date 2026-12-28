@@ -51,6 +51,7 @@ const POLICY: DocPolicy = {
   pdfArm: () => CONTROL_PDF_ARM,
   maxOpsPerTurn: Number.MAX_SAFE_INTEGER,
   closing: "built",
+  literalText: true,
   wholeRead: true,
   everyLook: true,
 };

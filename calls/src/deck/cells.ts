@@ -29,7 +29,7 @@ const cellsOf = (entry: Entry): Cell[] =>
   });
 
 const put = (entry: Entry, l: Laid, cells: readonly Cell[], step: Step): void =>
-  wrote(entry, `${l.pad}| ${cells.map((c) => (c.cell === null ? c.text : `{${c.cell}} ${c.text}`)).join(" | ")} |`, step);
+  wrote(entry, `${l.pad}| ${cells.map((c) => (c.cell === null ? c.text.replace(/^\{/u, "\\{") : `{${c.cell}} ${c.text}`)).join(" | ")} |`, step);
 
 /** The cell `name` among those its row has now. */
 function at(cells: readonly Cell[], name: string): number {

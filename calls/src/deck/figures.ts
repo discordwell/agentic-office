@@ -1,6 +1,7 @@
 // A chart's figures given as data, put on the folder's lines of it: its title, its categories and each series. A value
 // that stands keeps the text the chart draws it by, and a series the look its line gives it.
 import { EMPTY_POINT, listItem, oneLine } from "@agentic-office/service/ao/deck";
+import { plain } from "./reworded.ts";
 import { Unmade, wrote, type Claim, type Entry, type Step } from "./entries.ts";
 import type { DeckChart, DeckEdit } from "./types.ts";
 
@@ -65,7 +66,7 @@ export function figuresPut(f: Figures, given: Given): void {
   const set = (entry: Entry | undefined, text: string): void => {
     if (entry !== undefined && entry.text !== text) write(entry, text);
   };
-  if (typeof given.title === "string") set(lineOf("title:"), `${pad}title: ${oneLine(given.title)}`);
+  if (typeof given.title === "string") set(lineOf("title:"), `${pad}title: ${plain(given.title)}`);
   else if (given.title === null && chart.title !== null) throw new Unmade("edit_unread", "A chart's title is taken out here by no `title: null`: give other words for it.");
   if (!isAsked) return;
   if (given.categories !== undefined) set(lineOf("categories:"), `${pad}categories: ${categories.map(listItem).join(" · ")}`);

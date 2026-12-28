@@ -34,5 +34,8 @@ export type Claim = (what: string, said: string) => void;
 export const wrote = (entry: Entry, text: string, step: Step): void =>
   void Object.assign(entry, { text, by: [...(entry.by ?? []).filter((k) => k !== step), step] });
 
+/** A new line, or a row, whose words begin with a name in braces, `{street} 12`: the folder would take that for a line's name. */
+export const unnamed = (text: string): string => text.replace(/^(\s*)\{(?=[a-z0-9]+\}(?:\s|$))/u, "$1\\{").replace(/(?<!\\)\| *\{(?=[a-z0-9]+\}(?:\s|$))/gu, "| \\{");
+
 /** The entry's line with this text, as far in as the entry stands now. */
 export const lineAs = (entry: Entry, l: Laid, text: string): string => asLine({ pad: " ".repeat(Math.max(0, l.pad.length + (entry.shift ?? 0))), brace: l.brace }, text);

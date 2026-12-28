@@ -2,16 +2,15 @@
 // or facts on a line, lines after it, takes a block out or somewhere else, or brings a slide like another one. What a
 // text leaves out of a box's place and looks stays as it is. Each line of the files keeps the edit it comes from, since a
 // save answers by line.
-import { markedText } from "@agentic-office/contracts/marks";
 import { kindOf } from "@agentic-office/deck/facts";
 import type { DeckBase } from "@agentic-office/deck/folder";
 import { cellText, holdsBox, isShapeName, newKind, oneLine, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
 import type { Box, Refusal } from "../types.ts";
 import { paired } from "./align.ts";
 import { between, cellWords, isRow, setCell, setColumn, setRow } from "./cells.ts";
-import { lineAs, Unmade, wrote, type Claim, type Entry, type Step } from "./entries.ts";
+import { lineAs, unnamed, Unmade, wrote, type Claim, type Entry, type Step } from "./entries.ts";
 import { figuresPut } from "./figures.ts";
-import { reworded } from "./reworded.ts";
+import { plain, reworded } from "./reworded.ts";
 import { asLine, type Laid } from "./lines.ts";
 import type { DeckEdit } from "./types.ts";
 
@@ -47,11 +46,9 @@ export interface Written {
 }
 
 const indentOf = (text: string): number => text.length - text.trimStart().length;
-/** Plain words in the notation of a line: each character a mark is made of stands for itself. */
-export const plain = (words: string): string => oneLine(markedText([{ t: "text", text: words, marks: [] }], []));
 const inch = (points: number): string => String(Math.round((points / 72) * 1e4) / 1e4);
-/** What the folder would read as a line of the file: a name in braces, or what ao says of a line. */
-const NO_WORDS = /^\s*(?:#?\s*\{[0-9a-z]{6}\}|⚑)/u;
+/** A name in braces at a line's start, which a line of the folder has and one of `read` has not. */
+const NAMED = /^\s*#?\s*\{([0-9a-z]{6})\}/u;
 const SLIDE = /^#\s*slide\b/iu;
 
 /** The first line of a new box as the folder reads one: a form with a place, or one that needs none. */
@@ -202,19 +199,19 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
     const put = (sheet: Sheet, k: number, texts: readonly string[]): void => {
       let to = k;
       while (to < sheet.entries.length && sheet.entries[to]?.laid === undefined && sheet.entries[to]?.by !== undefined) to++;
-      sheet.entries.splice(to, 0, ...texts.map((text) => ({ text, by: [step] })));
+      sheet.entries.splice(to, 0, ...texts.map((text) => ({ text: unnamed(text), by: [step] })));
     };
     const linesIn = (text: unknown): string[] => {
       if (typeof text !== "string") throw new Unmade("edit_unread", "`text` is a string.");
       const texts = text.replace(/\r\n?/gu, "\n").split("\n");
-      if (texts.some((t) => NO_WORDS.test(t))) throw new Unmade("text_unread", "A text holds a line as `read` gives it: no {name} of a line before it, and no line that starts with ⚑.");
+      if (texts.some((t) => t.trimStart().startsWith("⚑") || byName.has(NAMED.exec(t)?.[1] ?? ""))) throw new Unmade("text_unread", "A text holds a line as `read` gives it: no {name} of a line before it, and no line that starts with ⚑.");
       return texts;
     };
     const slidesAfter = (sheet: Sheet | null, texts: readonly string[]): void => {
       const heads = texts.flatMap((t, k) => (SLIDE.test(t) ? [k] : []));
       heads.forEach((k, i) => {
         const own = texts.slice(k, heads[i + 1]).filter((t) => t.trim() !== "");
-        sheets.push({ file: nameAfter(sheet), slide: null, entries: own.map((text) => ({ text, by: [step] })), edit });
+        sheets.push({ file: nameAfter(sheet), slide: null, entries: own.map((text) => ({ text: unnamed(text), by: [step] })), edit });
       });
     };
     /** `texts` after line `l`: slides, boxes, rows or paragraphs, as what they begin with says. */

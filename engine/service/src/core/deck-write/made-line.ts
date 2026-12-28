@@ -2,7 +2,7 @@
 // its bullet or number.
 import type { Mark, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, NewParagraph, OpId } from "@agentic-office/types";
-import { markupIn } from "../ops/text.ts";
+import { markupOf } from "./markup.ts";
 import { effectivePara } from "../pml/index.ts";
 import { carryRelationships } from "../deck-refs/run-rels.ts";
 import { agreedOf } from "./agreed-look.ts";
@@ -90,7 +90,7 @@ export function madeSlot(
 ): Resolved<Slot> {
   if (!Number.isInteger(level) || level < 1 || level > 9)
     return no({ code: "level_out_of_range", anchor: loc.holder, level, max: 9 });
-  const markup = markupIn(np.text, index, `${path}.text`, true, "");
+  const markup = markupOf(w.ctx, np.text, index, `${path}.text`, true);
   if (markup !== null) return no(markup);
   const nw = written(w, np.text, `${path}.text`, null);
   if (!nw.ok) return nw;
