@@ -44,11 +44,10 @@ import { knownForm, unknownIn } from "@agentic-office/service/core/calc";
 import { cellNeed, isFilled, narrowColumns, standInOf, type StandIn } from "@agentic-office/service/core/regions";
 import { formatA1, parseA1 } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import type { StillFault, Watch } from "../still-faults.ts";
+import { FOLDER, type StillFault, type Watch, type Where } from "@agentic-office/service/ao/found";
 import { chartCovers, chartLine, chartsPlaced, chartTextsFault, chartTextsLine, type PlacedChart } from "./charts-over.ts";
 import { type Sent, sheetPath } from "@agentic-office/service/folder/xlsx";
 import { keptLost, lostIn, lostSaid, type Lost } from "./lost-rows-said.ts";
-import { FOLDER, type Where } from "./where.ts";
 
 /** Under this contrast to 1 text can hardly be read; the receipt names every one under 4.5. */
 const UNREAD = 3;

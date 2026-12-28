@@ -8,8 +8,7 @@ import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { Copy } from "./copy-of.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import type { Reader } from "./made-from.ts";
-import { markIn } from "./marking.ts";
-import { once } from "./parts.ts";
+import { markIn, once } from "@agentic-office/service/ao/found";
 
 /** Word files that are read as what a new document was written from. */
 const SOURCES = 6;

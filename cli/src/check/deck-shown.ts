@@ -16,8 +16,8 @@ import { tableTurns } from "./deck-table-turns.ts";
 import { unseenWords } from "./deck-unseen.ts";
 import { wordsBeside } from "./deck-words-beside.ts";
 import { wordsCrossed } from "./deck-words-crossed.ts";
-import { foundBy, type DeckLook, type Finder } from "./parts.ts";
-import { findingLines } from "./say.ts";
+import { type Finder, findingLines } from "@agentic-office/service/ao/found";
+import { foundBy, type DeckLook } from "./parts.ts";
 
 export const SHOWN: readonly Finder<DeckLook>[] = [unseenWords, wordsCrossed, wordsBeside, smallWords, shrunkStill, tableHeads, tableTurns, standIns, outOfSections, chapterInside, sectionsAstray, picturesMet];
 

@@ -9,56 +9,20 @@ import { deckPlacesOf } from "../deck/left-untrue.ts";
 import { plainLine } from "../deck/plain-line.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
-import type { StillFault } from "../still-faults.ts";
+import { chartAlts, chartTold, DECK_RULES, type Finder, notSummed, offTotalsInDeck, once, type StillFault, unread } from "@agentic-office/service/ao/found";
 import { givenLike } from "./copy-of.ts";
-import { chartAlts } from "./deck-chart-alts.ts";
-import { drawnAlts } from "./deck-drawn-alts.ts";
-import { chartColours } from "./deck-chart-colours.ts";
-import { chartFormats } from "./deck-chart-formats.ts";
-import { chartKeys, chartNames } from "./deck-chart-names.ts";
-import { chartMarks } from "./deck-chart-marks.ts";
-import { chartTold } from "./deck-chart-told.ts";
-import { deckCharts } from "./deck-charts.ts";
 import { isEmptyPlace, leftToFill } from "./deck-empty-places.ts";
 import { hanging } from "./deck-hanging.ts";
-import { letterHeads } from "./deck-letter-heads.ts";
 import { headsUnmarked } from "./deck-heads-unmarked.ts";
 import { deckLaid, type DeckLaid } from "./deck-laid.ts";
-import { wordsLost } from "./deck-lost-words.ts";
 import { tableFoot } from "./deck-low-rows.ts";
-import { deckMarkup } from "./deck-markup.ts";
 import { besideDrawing } from "./deck-narrow-clone.ts";
-import { narrowLayouts } from "./deck-narrow-layouts.ts";
-import { newFoot } from "./deck-new-foot.ts";
-import { nextTold } from "./deck-next-told.ts";
-import { noTitles } from "./deck-no-titles.ts";
-import { offAnchor } from "./deck-off-anchor.ts";
-import { oneChart } from "./deck-one-chart.ts";
 import { oldPreview } from "./deck-old-preview.ts";
-import { notSummed, offTotalsInDeck } from "./off-totals.ts";
-import { footKeepsTitle } from "./deck-foot-title.ts";
-import { footsApart } from "./deck-running-apart.ts";
-import { apartInShow } from "./deck-show.ts";
-import { slidesLeft } from "./deck-slides-left.ts";
-import { stretchedPictures } from "./deck-stretched.ts";
 import { deckSaid as faultSaid, type Named } from "./deck-said.ts";
-import { flatPlaces } from "./deck-flat-places.ts";
-import { slidesTwice } from "./deck-put-twice.ts";
-import { scaledTwice } from "./deck-scaled-twice.ts";
 import { readOf, SHOWN } from "./deck-shown.ts";
-import { twoMarks } from "./deck-two-marks.ts";
-import { typedNumbers } from "./deck-typed-numbers.ts";
-import { tableCells } from "./deck-table-cells.ts";
 import { slidesOf } from "./drawn-slide.ts";
 import { bytesOf } from "./kinds.ts";
-import { labelGone } from "./label-gone.ts";
-import { insideWordsInDeck } from "./inside-words.ts";
-import { stuttersInDeck } from "./stutter.ts";
-import { linksApartInDeck } from "./links-apart.ts";
-import { foundBy, once, type DeckLook, type Finder, type Part } from "./parts.ts";
-import { unread } from "./say.ts";
-import { smallStartsInDeck } from "./small-starts.ts";
-import { wrongDaysInDeck } from "./wrong-days.ts";
+import { foundBy, type DeckLook, type Part } from "./parts.ts";
 
 /** Slides as a person counts them, for the folder's files that a text names by their lines; rows of one slide, which only their lines told apart, by their place. */
 const bySlide = (text: string): string =>
@@ -121,7 +85,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 }
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, insideWordsInDeck, stuttersInDeck, linksApartInDeck, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, letterHeads, deckCharts, chartFormats, chartColours, oneChart, chartMarks, chartAlts, drawnAlts, chartTold, chartNames, chartKeys, typedNumbers, tableCells, wordsLost, nextTold, slidesTwice, slidesLeft, oldPreview, deckMarkup, stretchedPictures, smallStartsInDeck, wrongDaysInDeck, offTotalsInDeck, newFoot, footsApart, footKeepsTitle, noTitles, offAnchor, headsUnmarked, apartInShow, ({ was, now }) => labelGone("pptx", was?.doc ?? null, now.doc)];
+const FINDERS: readonly Finder<DeckLook>[] = [...DECK_RULES, ...SHOWN, hanging, oldPreview, headsUnmarked];
 
 /** The faults a laid-out deck shows, less the places that it leaves empty as the deck it was, or one that was given, does. */
 function shownFaults(shown: DeckLaid, was: DeckRead | null, toFill: boolean, env: NodeJS.ProcessEnv): Finding[] {

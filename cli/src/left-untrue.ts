@@ -21,7 +21,7 @@ import {
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { inOneLine } from "./save-stopped.ts";
 import { sessionId } from "./sessions.ts";
-import type { StillFault } from "./still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 
 type Files = ReadonlyMap<string, string>;
 

@@ -5,7 +5,7 @@ import { pieceWords } from "@agentic-office/service/ao/check";
 import { intersect, union } from "@agentic-office/service/core/fit";
 import type { DrawnDeck } from "@agentic-office/deck/drawn";
 import { pairOf } from "@agentic-office/deck/overlaps";
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { landsClear } from "./deck-lands.ts";
 import { leaves, type Piece, type Slide } from "./drawn-slide.ts";
 

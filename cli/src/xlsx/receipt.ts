@@ -50,7 +50,7 @@ import {
 import { columnLetters, parseA1, type XfIndex } from "@agentic-office/types";
 import type { NewName } from "@agentic-office/service/ao";
 import { UNSOURCED, type Placed } from "../dates-said.ts";
-import { wrongDayLine } from "../wrong-weekday.ts";
+import { wrongDayLine } from "@agentic-office/service/ao/found";
 import { chartsCut } from "./charts-cut.ts";
 import { chartCellsRead, chartLooks, chartsCrowded, chartsPastValues } from "./charts-looks.ts";
 import { chartsOver, chartTextsLine } from "./charts-over.ts";

@@ -1,7 +1,7 @@
 // The values of a PDF's form that saves wrote into boxes that do not show them whole, as faults of the file: each
 // stands until a save writes the field again. A save looks at the fields it writes, so the record keeps the others'.
 // What Preview alone draws over a rule or over printed words can still be read, and is left to the receipt.
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { named, pageGone } from "./field-lines.ts";
 import type { SaveFacts } from "./receipt.ts";
 

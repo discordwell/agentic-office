@@ -2,7 +2,7 @@
 // made from: one made in the look of another (ao new --like) or written over it. Every slide shows them, and a person
 // reads them as this deck's: "Spring 2024" on the slides of an autumn one. A year this deck's own slides say too is this
 // deck's, one of long ago is its owner's, as "since 1987" is, and so is an address.
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { isAnother } from "./another-deck.ts";
 import { keyOf, type DeckSaid } from "./deck-said.ts";
 import { OLD, quote } from "./left-of-old.ts";

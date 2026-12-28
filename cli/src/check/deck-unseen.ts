@@ -26,7 +26,7 @@ import { slideFit, type SlideFit } from "@agentic-office/deck/drawn";
 import { pixelsIn } from "@agentic-office/deck/image-parts";
 import { showsOn } from "./colours-apart.ts";
 import type { DeckLook } from "./parts.ts";
-import { quoted, slidesOf, type Spot } from "./said-once.ts";
+import { quoted, slidesOf, type Spot } from "@agentic-office/service/ao/found";
 
 /** Fewer letters than this are a mark. */
 const LETTERS = 2;

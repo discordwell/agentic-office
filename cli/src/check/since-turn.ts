@@ -12,7 +12,7 @@ import { beforeLimit, LATE, limitOf, LIMIT_VAR, type Limit } from "../limit.ts";
 import { handChanges, handLost, isOtherwise } from "./by-hand.ts";
 import { copiesOf, linesIn } from "./copy-of.ts";
 import { canRead } from "./kinds.ts";
-import { findingLines, LINES, some } from "./say.ts";
+import { findingLines, LINES, some } from "@agentic-office/service/ao/found";
 import { othersWrote } from "./tool-times.ts";
 import { isInside } from "./typed-in-look.ts";
 

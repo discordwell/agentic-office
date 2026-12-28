@@ -4,7 +4,7 @@
 import { columnRuns, listed, runEnded, runName, widthsAgain, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import type { SheetModel } from "@agentic-office/service/core/sml";
 import { columnNumber } from "@agentic-office/types";
-import { ofLibreOffice, takenAsOn } from "./chart-unsaid.ts";
+import { ofLibreOffice, takenAsOn } from "@agentic-office/service/ao/found";
 
 /** "make columns A and G 25 wide", "set that width on F", "Set width 20 on B", "Set the width of column A to 60, E to 30". */
 const ASKS = [/\bmake columns? (.+?) wide\b/giu, /\bwidth(?: [\d.]+)? on ([A-Z]{1,3})\b/gu, /\bSet the width of column (.+?)(?=, and |, or |$)/gu];

@@ -9,9 +9,8 @@ import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, rea
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { isUnsigned, type Finding } from "@agentic-office/service/ao/check";
-import type { StillFault } from "../still-faults.ts";
+import { findingLines, findingOf, type StillFault } from "@agentic-office/service/ao/found";
 import { copiesOf, putLink } from "./copy-of.ts";
-import { findingLines, findingOf } from "./say.ts";
 
 /** Values that are errors, another line's or of another thing than they are said to be, numbers that no longer follow from what they are made of, a choice or a tick that is not taken as it shows, a citation that leads to another work, words run together, days that are not their dates', and words off a PDF's pages that its file still holds, by the keys of their findings. */
 const WRONG =

@@ -8,7 +8,7 @@ import { aoPorts } from "../ports.ts";
 import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { readOf } from "./deck-shown.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
-import type { FileKind } from "./parts.ts";
+import type { FileKind } from "@agentic-office/service/ao/found";
 
 /** The versions of a document read alike, and what is asked of them; null where one of them cannot be read. */
 async function readAll<T>(files: readonly string[], env: NodeJS.ProcessEnv, limit: Limit, ask: <R>(kind: Lines<R>, reads: readonly R[]) => T): Promise<T | null> {

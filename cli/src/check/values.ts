@@ -12,7 +12,7 @@ import { readWorkbook, type WorkbookModel } from "@agentic-office/service/core/s
 import type { FileId } from "@agentic-office/types";
 import type { Limit } from "../limit.ts";
 import { modelOf } from "@agentic-office/service/folder/xlsx";
-import { circlesRun } from "./book-circles.ts";
+import { circlesRun } from "@agentic-office/service/ao/found";
 import { workedOut } from "./book.ts";
 
 /** Places named; past this many they are counted. */

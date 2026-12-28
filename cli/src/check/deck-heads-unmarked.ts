@@ -3,7 +3,7 @@
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import type { DeckLook } from "./parts.ts";
 import { oldOf } from "./deck-table-turns.ts";
-import { quoted, slidesOf } from "./said-once.ts";
+import { quoted, slidesOf } from "@agentic-office/service/ao/found";
 import { nameOf, tablesOf, type TableRead } from "./table-read.ts";
 
 const isMarked = (t: TableRead): boolean => t.piece.table?.flags.firstRow === true;

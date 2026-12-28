@@ -6,7 +6,7 @@ import type { ObjRef } from "@agentic-office/types";
 import { cut, fieldName, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import { bytesOf, dictOf, type ObjectDoc, type PdfValue } from "@agentic-office/service/core/pdf/objects";
 import { at, pageTree, textString } from "@agentic-office/service/core/pdf/read";
-import { written } from "./pdf-ticks.ts";
+import { written } from "@agentic-office/service/ao/found";
 
 /** The way to a stream written inside a value, by the names it stands under; null where there is none. */
 function innerStream(value: PdfValue | null | undefined): readonly string[] | null {

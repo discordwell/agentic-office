@@ -3,7 +3,7 @@
 import { chartTextsNew, readsUnvalued, type ChartTexts } from "@agentic-office/service/ao/xlsx";
 import type { Finding } from "@agentic-office/service/ao/check";
 import { chartTextsFault } from "../xlsx/charts-over.ts";
-import { workedValues } from "./book-columns.ts";
+import { workedValues } from "@agentic-office/service/ao/found";
 import type { BookLook } from "./parts.ts";
 
 /** What a line chart of #N/A needs besides, which a save of ao writes itself. */

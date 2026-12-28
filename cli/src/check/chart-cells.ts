@@ -5,7 +5,7 @@ import { cut, listed } from "@agentic-office/service/ao/check";
 import { heldBy, leavesHidden, type ChartRead, type ChartSeries, type HeldBy } from "@agentic-office/service/core/charts";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import type { XmlTokens } from "@agentic-office/service/core/xml";
-import type { ChartFault } from "./chart-faults.ts";
+import type { ChartFault } from "@agentic-office/service/ao/found";
 
 export const DRAWS_NOTHING = "draws nothing";
 export const SERIES_NOTHING = "series nothing";

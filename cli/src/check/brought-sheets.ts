@@ -3,7 +3,7 @@ import { borrowedLooks, type BookRead, type Finding } from "@agentic-office/serv
 import { DEFAULT_LIMITS, openPackage, packagePart, packageParts } from "@agentic-office/service/core";
 import type { Copy } from "./copy-of.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
-import { readBook } from "./read-book.ts";
+import { readBook } from "@agentic-office/service/ao/found";
 
 /** So many other workbooks are read. */
 const BOOKS = 6;

@@ -2,7 +2,7 @@
 // faults of the file: each stands until its row says another state or has a colour of its own. What a table's colours
 // say cannot be read again from the saved file, where the two words share one, so the record keeps what was said.
 import type { FolderNote } from "@agentic-office/contracts/folder";
-import type { StillFault } from "./still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 
 const KIND = "state";
 

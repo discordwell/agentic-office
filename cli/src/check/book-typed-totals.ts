@@ -7,7 +7,7 @@ import { isFilled, regionsOf } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import type { CellAt } from "@agentic-office/types";
 import { formatA1 } from "@agentic-office/types";
-import { cellsOn } from "./book-places.ts";
+import { cellsOn } from "@agentic-office/service/ao/found";
 import { givenHere, ownCopies } from "./copy-of.ts";
 import { givenBooks } from "./given.ts";
 import type { BookLook } from "./parts.ts";

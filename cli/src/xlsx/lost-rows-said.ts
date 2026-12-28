@@ -2,8 +2,7 @@
 // words that hand them over: where a save took its row out and one of the same name stayed, the key of that one.
 import { z } from "zod";
 import type { LostRow } from "@agentic-office/service/ao/xlsx";
-import type { StillFault } from "../still-faults.ts";
-import type { Where } from "./where.ts";
+import type { StillFault, Where } from "@agentic-office/service/ao/found";
 
 /** A cell in error, by its address, and the row it looks up. */
 export interface Lost extends LostRow {

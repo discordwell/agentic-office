@@ -4,7 +4,7 @@ import type { Finding } from "@agentic-office/service/ao/check";
 import { contrast } from "@agentic-office/service/core/checks";
 import { showsOn } from "./colours-apart.ts";
 import type { DeckLook } from "./parts.ts";
-import { quoted } from "./said-once.ts";
+import { quoted } from "@agentic-office/service/ao/found";
 import { nameOf, tablesOf, type TableRead } from "./table-read.ts";
 
 interface Head {

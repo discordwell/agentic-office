@@ -12,7 +12,7 @@ import { aoPorts, type Ports } from "../ports.ts";
 import { readingOf, type Since } from "./by-hand.ts";
 import { keepsSheetOf } from "./kept-sheet.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
-import type { FileKind } from "./parts.ts";
+import type { FileKind } from "@agentic-office/service/ao/found";
 
 /** Things a document holds, each with how often. */
 type Held = ReadonlyMap<string, number>;

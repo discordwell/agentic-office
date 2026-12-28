@@ -6,7 +6,7 @@ import { partBytes, relationshipsOf } from "@agentic-office/service/core/opc";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { isDeepStrictEqual } from "node:util";
 import type { DeckLook } from "./parts.ts";
-import { quoted } from "./said-once.ts";
+import { quoted } from "@agentic-office/service/ao/found";
 
 const PREVIEW = /\/metadata\/thumbnail$/u;
 /** Letters from which on a word tells one deck from another. */

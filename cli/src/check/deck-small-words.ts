@@ -6,8 +6,8 @@ import { brokenWord, fitSlide, packMetrics, type SlideFit } from "@agentic-offic
 import { comeByClicks, effectiveRun, type DeckModel, type PieceModel, type SlideModel, type TextBody } from "@agentic-office/service/core/pml";
 import { plainText } from "@agentic-office/service/core/pieces";
 import { slideFit, type Placed } from "@agentic-office/deck/drawn";
-import { once, type DeckLook } from "./parts.ts";
-import { quoted } from "./said-once.ts";
+import { once, quoted } from "@agentic-office/service/ao/found";
+import { type DeckLook } from "./parts.ts";
 
 /** Words this size or larger are read from any seat; a table in them is small only beside tables that all have one size. */
 const LARGE = 14;

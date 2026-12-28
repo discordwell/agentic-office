@@ -1,7 +1,7 @@
 // The kinds of file ao check takes, by their names, and their bytes.
 import { closeSync, openSync, readFileSync } from "node:fs";
 import { xmlSize } from "@agentic-office/service/core";
-import type { FileKind } from "./parts.ts";
+import type { FileKind } from "@agentic-office/service/ao/found";
 
 export const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(path));
 

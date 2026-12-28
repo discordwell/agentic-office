@@ -11,16 +11,11 @@ import type { CellModel, ChartModel, SheetModel, WorkbookModel } from "@agentic-
 import type { XmlTokens } from "@agentic-office/service/core/xml";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import { modelOf } from "@agentic-office/service/folder/xlsx";
-import { brought, type ChartFault } from "./chart-faults.ts";
-import { namesUnderBars } from "./chart-axis-names.ts";
+import { brought, type ChartFault, cutOff, labelsOver, labelsUnsaid, legendOver, namesUnderBars, takenAsOn, unlikeCells, unsaidSaid } from "@agentic-office/service/ao/found";
 import { DRAWS_NOTHING, drawsNothing, SERIES_NOTHING } from "./chart-cells.ts";
 import { asCells } from "./chart-as-cells.ts";
-import { cutOff } from "./chart-ends.ts";
 import { readsHeading } from "./chart-heading.ts";
 import { textsUnder } from "./chart-over-text.ts";
-import { labelsOver } from "./chart-labels.ts";
-import { unlikeCells } from "./chart-stored.ts";
-import { labelsUnsaid, legendOver, takenAsOn, unsaidSaid } from "./chart-unsaid.ts";
 import type { BookLook } from "./parts.ts";
 
 type Said = Pick<ChartFault, "what" | "seen" | "fix" | "rank"> & { readonly reach?: number };

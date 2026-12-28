@@ -5,7 +5,7 @@ import { effectivePara, type DeckModel, type EffectivePara, type ParagraphModel 
 import type { BodyFit } from "@agentic-office/service/core/fit";
 import { slideFit } from "@agentic-office/deck/drawn";
 import type { DeckLook } from "./parts.ts";
-import { quoted, saidOnce, type Spot } from "./said-once.ts";
+import { quoted, saidOnce, type Spot } from "@agentic-office/service/ao/found";
 
 const TYPED = /^[•●▪◦‣■□·]\s*\S/u;
 /** A negative indent of this, 0.05 in, sets the words apart from their bullet. */

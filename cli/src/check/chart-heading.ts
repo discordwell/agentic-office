@@ -6,7 +6,7 @@ import { cut } from "@agentic-office/service/ao/check";
 import { cellPoint, refCells, type ChartRead, type RefCells } from "@agentic-office/service/core/charts";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
-import type { ChartFault } from "./chart-faults.ts";
+import type { ChartFault } from "@agentic-office/service/ao/found";
 
 export interface Line {
   readonly of: RefCells;

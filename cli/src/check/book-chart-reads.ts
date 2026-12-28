@@ -8,7 +8,7 @@ import type { CellModel, ChartModel, SheetModel, WorkbookModel } from "@agentic-
 import type { XmlTokens } from "@agentic-office/service/core/xml";
 import { formatA1 } from "@agentic-office/types";
 import { chartAt, partOf } from "./book-charts.ts";
-import { codeOf } from "./book-columns.ts";
+import { codeOf } from "@agentic-office/service/ao/found";
 import { heldAt, LABELLED, lineOf, readsHeading, words, type Line } from "./chart-heading.ts";
 import type { BookLook } from "./parts.ts";
 

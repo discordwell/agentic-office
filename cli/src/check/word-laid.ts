@@ -19,7 +19,7 @@ import type { Laid, PageNote } from "../page-note.ts";
 import { isFew, saveNotes } from "../page-notes.ts";
 import { spillNote } from "../page-news.ts";
 import { pushedFeet } from "../typed-foot.ts";
-import { wideIn } from "../wide-tables.ts";
+import { wideIn } from "@agentic-office/service/ao/found";
 import { emptyColumn } from "./word-columns.ts";
 import { cutLabels, cutNumbers, cutSaid, cutSigns } from "./word-cut-numbers.ts";
 import { cutWords, cutWordsSaid, wordsNamed } from "./word-cut-words.ts";

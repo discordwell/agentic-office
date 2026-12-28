@@ -28,7 +28,7 @@ import { asked, noteLine, type Laid, type PageNote } from "./page-note.ts";
 import { isFull } from "./full-page.ts";
 import { saveNotes } from "./page-notes.ts";
 import { backTo } from "./page-tails.ts";
-import type { StillFault } from "./still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { footLines, savedFeet } from "./typed-foot.ts";
 
 /** The file as opened: its version, its folder's texts, and once it was laid out, its pages and their notes. */

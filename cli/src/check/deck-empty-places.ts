@@ -4,9 +4,8 @@ import type { Box } from "@agentic-office/types";
 import { every, type DeckRead } from "@agentic-office/service/ao/check";
 import { hasText } from "@agentic-office/service/core/fit";
 import type { PieceModel } from "@agentic-office/service/core/pml";
-import type { StillFault } from "../still-faults.ts";
+import { once, type StillFault } from "@agentic-office/service/ao/found";
 import type { DeckLaid } from "./deck-laid.ts";
-import { once } from "./parts.ts";
 
 const EMPTY = />empty placeholder$/u;
 export const isEmptyPlace = (f: StillFault): boolean => EMPTY.test(f.key);

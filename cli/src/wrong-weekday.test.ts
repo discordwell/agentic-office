@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { addNotes, letterPage } from "./testing/pdf-written.ts";
-import { wrongDays } from "./wrong-weekday.ts";
+import { wrongDays } from "@agentic-office/service/ao/found";
 
 afterEach(removeCopies);
 

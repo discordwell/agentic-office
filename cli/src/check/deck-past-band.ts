@@ -5,7 +5,7 @@ import { bodyWords } from "@agentic-office/service/ao/check";
 import { union, type PieceExtent } from "@agentic-office/service/core/fit";
 import type { PieceModel, TextBody } from "@agentic-office/service/core/pml";
 import type { DrawnDeck } from "@agentic-office/deck/drawn";
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { landsClear } from "./deck-lands.ts";
 import { sizeWays } from "./deck-size-ways.ts";
 import type { Slide } from "./drawn-slide.ts";

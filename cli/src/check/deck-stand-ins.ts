@@ -7,7 +7,7 @@ import { MOST_LEFT, leftIn } from "@agentic-office/service/ao";
 import { plainText } from "@agentic-office/service/core/pieces";
 import type { PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import type { DeckLook } from "./parts.ts";
-import { quoted, slidesOf, type Spot } from "./said-once.ts";
+import { quoted, slidesOf, type Spot } from "@agentic-office/service/ao/found";
 
 /** What programs ask for on an empty slide, by the word it starts with, what is to be added there, and that it is. */
 const CLICK = /^(?:(?:double[- ]?)?click|klikk|klicka|klik|klicken|cliquez|haga clic|haz clic|fare clic|fai clic|clique|kliknij)(?!\p{L})/iu;

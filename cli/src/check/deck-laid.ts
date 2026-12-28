@@ -15,7 +15,7 @@ import { deckLeft } from "../deck/left-faults.ts";
 import { pairOf } from "@agentic-office/deck/overlaps";
 import { keptAnew } from "../deck/opened-again.ts";
 import { aoPorts } from "../ports.ts";
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { meantIn } from "./deck-meant.ts";
 import { ownOf, toldOnce } from "./deck-once.ts";
 import { slidesOf, type Slide } from "./drawn-slide.ts";

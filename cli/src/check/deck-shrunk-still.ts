@@ -6,7 +6,7 @@ import { bodyWords, every, listed, type DeckRead, type Finding } from "@agentic-
 import { layoutBody, packMetrics } from "@agentic-office/service/core/fit";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import { slideFit } from "@agentic-office/deck/drawn";
-import { ofLibreOffice, stated } from "./chart-unsaid.ts";
+import { ofLibreOffice, stated } from "@agentic-office/service/ao/found";
 import { sizeOf } from "./deck-small-words.ts";
 import type { DeckLook } from "./parts.ts";
 

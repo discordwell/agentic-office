@@ -1,0 +1,36 @@
+// @agentic-office/service/ao/found: the rules of ao check that need nothing but the two files, and what else of the
+// command reads of theirs.
+export { circlesNow, circlesRun, readInCircles } from "./book-circles.ts";
+export { codeOf, plain, workedValues } from "./book-columns.ts";
+export { sinceCopied } from "./book-copied-sheet.ts";
+export { cutAsBefore } from "./book-cut.ts";
+export { ofOddDates } from "./book-date-form.ts";
+export { columnsOnce, narrowedIn } from "./book-once.ts";
+export { takesOneCell } from "./book-one-cell.ts";
+export { cellsOn, listed } from "./book-places.ts";
+export { putTwiceInBook } from "./book-put-twice.ts";
+export { figuresAsTexts } from "./book-text-figures.ts";
+export { isWords } from "./book-words-formula.ts";
+export { namesUnderBars } from "./chart-axis-names.ts";
+export { cutOff } from "./chart-ends.ts";
+export { brought, type ChartFault } from "./chart-faults.ts";
+export { labelsOver } from "./chart-labels.ts";
+export { unlikeCells } from "./chart-stored.ts";
+export { labelsUnsaid, legendOver, ofLibreOffice, stated, takenAsOn, unsaidSaid } from "./chart-unsaid.ts";
+export { chartAlts } from "./deck-chart-alts.ts";
+export { chartTold } from "./deck-chart-told.ts";
+export { chapterOf, dividersOf, ownSection, SECTIONS, sectionsOf } from "./deck-sections.ts";
+export { type BookLook, type DeckLook, type FileKind, type Finder, foundBy, fresh, type Look, once, type PdfLook, type WordLook } from "./look.ts";
+export { markIn } from "./marking.ts";
+export { brokenLeft, lookBroken, savedBroken } from "./narrow-columns.ts";
+export { notSummed, offTotalsInDeck, offTotalsInWord } from "./off-totals.ts";
+export { written } from "./pdf-ticks.ts";
+export { numberedAs, readBook } from "./read-book.ts";
+export { BOOK_RULES, DECK_RULES, PDF_RULES, WORD_RULES } from "./rules.ts";
+export { quoted, saidOnce, slidesOf, type Spot } from "./said-once.ts";
+export { byExcel, findingLines, findingOf, LATER, LINES, MAYBE_OTHERS, some, unopened, unopenedWord, unread, upper } from "./say.ts";
+export { isClosing, namesSigning } from "./signing-words.ts";
+export type { StillFault, Watch } from "./still-fault.ts";
+export { FOLDER, type Where, WORKBOOK } from "./where.ts";
+export { type BodyTables, lookWide, savedWide, wideIn, wideLeft } from "./wide-tables.ts";
+export { wrongDayLine, wrongDays } from "./wrong-weekday.ts";
