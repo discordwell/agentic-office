@@ -843,8 +843,10 @@ goes on with the names in it. What a program that writes the whole file anew did
 
 `join` puts what `theirs` did to `base` onto `now`, and leaves every other part of `now` as it is, byte for byte. Where
 both changed one line, both changes stand if they are clearly apart: at least three words that nobody changed are between
-them, and no digit. Nearer to each other they are one clash, from the first changed word to the last: `now` stands there,
-or `theirs` with `prefer: "theirs"`. So no sum, day or number comes out that neither of them wrote. Words that one side
+them, and no digit. Two words do, or a comma or the end of a sentence, where neither changed a figure. Nearer to each other
+they are one clash, from the first changed word to the last: `now` stands there, or `theirs` with `prefer: "theirs"`. It is
+one clash too where both changed a value in one sentence that is written in words, as "Monday" and "May" in "Monday the ninth
+of May". So no sum, day or number comes out that neither of them wrote. Words that one side
 wrote in what the other took out stand in any case, and so does a line, or a row, on which one side put a comment meanwhile.
 `clashes` has the texts of all three, and the words of such a comment in `comments`. What comments say is held to the same:
 an answer keeps the comment that the other side took off, and a clash with `comment` has the wordings of that comment. Every

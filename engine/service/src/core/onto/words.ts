@@ -31,7 +31,10 @@ export interface Row {
 const WORD = /[\p{L}\p{N}\p{M}_]/u;
 /** What an atom stands in: a word cut into two runs that one author struck at once is one word. */
 const chainKey = (a: Atom): string => a.chain.map((w) => (w.rev === null ? w.key : revKey(w))).join("|");
-const isMark = (a: Atom): a is Mark => a.k === "mark" || (a.k === "item" && a.key === "");
+/** Where a word may be parted at the end of a line: it shows nowhere else, and programs drop it. */
+const SOFT_HYPHEN = "\u00ad";
+export const isSoft = (a: Atom): boolean => (a.k === "item" && a.key === SOFT_HYPHEN) || (a.k === "char" && a.ch === SOFT_HYPHEN);
+const isMark = (a: Atom): a is Mark => a.k === "mark" || (a.k === "item" && a.key === "") || isSoft(a);
 
 /** The end of a paragraph among the tokens of several. */
 export const ENDS = "\u2029";
@@ -174,32 +177,55 @@ function wordsIn(tokens: readonly Token[]): { readonly words: Word[]; readonly s
   return { words, starts: [...starts, tokens.length] };
 }
 
-/** Rows in which a word is cut in all where one of them has some letters of it struck or put in. */
+/**
+ * Rows in which one word is in the same pieces wherever it stands: one that a pending change, or a mark, has in several in
+ * one file is one word still. So what Word's spell checker, a comment or a bookmark set within a word parts it for nobody.
+ */
 export function cutAlike(rows: readonly Row[]): Row[] {
-  const pieces = new Map<string, readonly number[]>();
   const isWord = (t: Token): boolean => t.field === undefined && WORD.test(readsAs(t)) && t.atoms.every((a) => a.k === "char");
+  /** The tokens from `i` on that read as one word. */
+  const wordAt = (tokens: readonly Token[], i: number): readonly Token[] => {
+    let to = i;
+    while (to < tokens.length && isWord(tokens[to] as Token) && tokens[to]?.place === tokens[i]?.place) to++;
+    return tokens.slice(i, to);
+  };
+  const reads = (some: readonly Token[]): string => some.map(readsAs).join("");
+  const cuts = new Map<string, Set<number>>();
   for (const { tokens } of rows)
     for (let i = 0; i < tokens.length; i++) {
-      let to = i;
-      while (to < tokens.length && isWord(tokens[to] as Token) && tokens[to]?.place === tokens[i]?.place) to++;
-      const some = tokens.slice(i, to);
-      if (some.length > 1 && some.some((t) => stateOf(t) !== "")) pieces.set(some.map(readsAs).join(""), some.map((t) => t.atoms.length));
-      i = Math.max(i, to - 1);
+      const some = wordAt(tokens, i);
+      if (some.length > 1 && some.some((t, k) => stateOf(t) !== "" || (k > 0 && t.marks.length > 0))) {
+        const own = cuts.get(reads(some)) ?? new Set<number>();
+        cuts.set(reads(some), own);
+        some.reduce((sum, t) => (own.add(sum), sum + t.atoms.length), 0);
+      }
+      i += Math.max(0, some.length - 1);
     }
-  if (pieces.size === 0) return [...rows];
-  return rows.map(({ tokens, tail }) => ({
-    tail,
-    tokens: tokens.flatMap((t) => {
-      const cuts = isWord(t) ? pieces.get(readsAs(t)) : undefined;
-      if (cuts === undefined || cuts.reduce((sum, n) => sum + n, 0) !== t.atoms.length) return [t];
-      let from = 0;
-      return cuts.map((n, k): Token => {
-        const atoms = t.atoms.slice(from, (from += n));
-        const reads = atoms.map((a) => (a.k === "char" ? a.ch : "")).join("");
-        return { ...t, atoms, marks: k === 0 ? t.marks : [], key: `${t.key.slice(0, t.key.length - readsAs(t).length)}${reads}`, ...(t.reads === undefined ? {} : { reads }) };
-      });
-    }),
-  }));
+  if (cuts.size === 0) return [...rows];
+  return rows.map(({ tokens, tail }) => {
+    const out: Token[] = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const some = wordAt(tokens, i);
+      const own = some.length === 0 ? undefined : cuts.get(reads(some));
+      if (own === undefined) {
+        out.push(...(some.length === 0 ? [tokens[i] as Token] : some));
+        i += Math.max(0, some.length - 1);
+        continue;
+      }
+      let start = 0;
+      for (const t of some) {
+        const at = [0, ...[...own].map((x) => x - start).filter((x) => x > 0 && x < t.atoms.length).sort((x, y) => x - y), t.atoms.length];
+        start += t.atoms.length;
+        at.slice(1).forEach((to, k) => {
+          const atoms = t.atoms.slice(at[k], to);
+          const piece = atoms.map((a) => (a.k === "char" ? a.ch : "")).join("");
+          out.push(at.length === 2 ? t : { ...t, atoms, marks: k === 0 ? t.marks : [], key: `${t.key.slice(0, t.key.length - readsAs(t).length)}${piece}`, ...(t.reads === undefined ? {} : { reads: piece }) });
+        });
+      }
+      i += some.length - 1;
+    }
+    return { tokens: out, tail };
+  });
 }
 
 /** Three rows of tokens against each other: what both others are of `base`, and the stretches that anybody changed. */

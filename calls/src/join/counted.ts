@@ -3,7 +3,7 @@
 // What a form's field holds is seen likewise, as many show it by no word: a tick, a choice, a date's day.
 import { attr, viewOf, wordsOf } from "@agentic-office/service/core";
 import { rebuilt } from "../compare/habits.ts";
-import { unitsOf, type Unit } from "../compare/units.ts";
+import { unitsOf } from "../compare/units.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { Part } from "../types.ts";
 
@@ -12,7 +12,7 @@ type Count = Map<string, number>;
 /** A field shows its number or its day anew, and a picture has no words. */
 const SIGN = /⟦[^⟧]*⟧/gu;
 const readIn = (words: string): string[] =>
-  wordsOf(words.replace(SIGN, " ").replace(/[\u0001\u0002⇥]/gu, " ")).flatMap((w) => (w.kind === "space" ? [] : [w.key]));
+  wordsOf(words.replace(SIGN, " ").replace(/\u00ad/gu, "").replace(/[\u0001\u0002⇥]/gu, " ")).flatMap((w) => (w.kind === "space" ? [] : [w.key]));
 
 /** What is counted by itself: the text, what stands on each page, the notes, and what comments say. */
 const PLACES: readonly (readonly Part[])[] = [["body"], ["header", "footer"], ["footnotes", "endnotes"], []];
@@ -94,6 +94,10 @@ export interface Joined {
   /** What the comments say that are in a clash or a note. */
   readonly talked: readonly string[];
 }
+/** The words of the lines in clashes. Of a table that stays whole for a word somebody wrote in it, that is all its words. */
+const clashWords = (files: readonly Layout[], met: ReadonlySet<Laid>, readIn: (words: string) => string[]): Set<string> =>
+  new Set(met.size === 0 ? [] : files.flatMap((l) => [...unitsOf(l).values()].flatMap((units) => units.filter((u) => met.has(u.line)).flatMap((u) => readIn(u.words.replaceAll("\n", " "))))));
+
 /** The words that stand in the file too often or not often enough, in their order there; none where all are accounted for. */
 export const lostWords = (joined: Joined): string[] =>
   PLACES.flatMap((place) => {
@@ -119,8 +123,7 @@ function unaccounted({ base, theirs, now, file, told, tracked, whole, met, talke
   // Whatever both sides took out or put in is in the file as `now` has it, once: so much less can have come over.
   const count = (some: readonly Read[]): Count => more([], some);
   const [gT, cT, gN, cN] = [count(gone), count(came), count(beyond(B, N)), count(beyond(N, B))];
-  // Of a table that stays whole for a word somebody wrote in it, that is all its words.
-  const clash = new Set(met.size === 0 ? [] : [base, theirs, now].flatMap((l) => [...unitsOf(l).values()].flatMap((units) => units.filter((u) => met.has(u.line)).flatMap((u) => readIn(u.words.replaceAll("\n", " "))))));
+  const clash = clashWords([base, theirs, now], met, readIn);
   if (place.length === 0) for (const text of [...talked, ...[base, theirs, now].flatMap((l) => remarksOn(l, met))]) for (const w of readIn(text)) clash.add(w);
   // A line that stands in a clash has its notes with it.
   if (met.size > 0 && place.includes("footnotes"))
@@ -164,7 +167,7 @@ export function strayWords({ base, theirs, now, file, told, whole, met }: Joined
       return row.slice(1, -1).map((w, k) => [`${row[k] ?? ""}\u0000${w}`, w, `${w}\u0000${row[k + 2] ?? ""}`] as const);
     });
   for (const u of [...beyond(F, N), ...beyond(N, B)]) for (const [left, , right] of beside(u.words)) near.add(left).add(right);
-  const clash = new Set([base, theirs, now].flatMap((l) => (met.size === 0 ? [] : l.lines.filter((x) => met.has(x)).flatMap((x) => readIn(x.text)))));
+  const clash = clashWords([base, theirs, now], met, readIn);
   // Words that a control stood between read as one where it is gone: a line whose every letter is there is there.
   const letters = (words: string): string => words.replace(SIGN, "").replace(/\s/gu, "");
   const there = new Set(beyond(F, N).map((u) => letters(u.words)));
