@@ -52,32 +52,45 @@ interface Here {
   readonly file: Uint8Array;
   readonly stands: Standing;
   readonly notes: readonly Note[];
+  /** None of the cut's lines is there any more: the small file has no words of the whole one. */
+  readonly bare?: true;
 }
 
-async function linesNow(long: WordFile, base: CutFile): Promise<Here | Refused> {
+async function linesNow(long: WordFile, base: CutFile, theirs: Uint8Array): Promise<Here | Refused> {
   // Where the file is still the one it was cut from, the cut is its lines as they are.
   if (base.places.of === long.open.hash) return { file: base.file, stands: standingOf(base.places), notes: [] };
   const small = await openedFile(base.file);
   if (!small.ok) return { ok: false, refused: [small.refused] };
-  const all = foundIn(small.file.doc, standingOf(base.places), long.doc);
+  const changed = await openedFile(theirs);
+  if (!changed.ok) return { ok: false, refused: [{ ...changed.refused, said: `\`theirs\`: ${changed.refused.said}` }] };
+  const all = foundIn(small.file.doc, standingOf(base.places), long.doc, changed.file.doc);
   const asked = all.flatMap((x) => x.asked);
-  if (asked.length === 0) return refusal("lines_gone", "None of the cut's lines is found in `now` any more, so what was made of them has no place there: cut the lines anew, or put the words in with `change`.");
+  const typed = all.some((x) => x.spot !== null);
+  if (asked.length === 0 && !typed && all.some((x) => x.lost)) return refusal("lines_gone", "Neither the cut's lines nor those that stood beside them are found in `now` any more, so what was made of them has no place there: cut the lines anew, or put the words in with `change`.");
   const made = await inTurns(cutSteps(long.doc, asked));
   if (!made.ok) return refusal("not_joined", `The lines of \`now\` do not make a file that opens: ${made.refusal.detail}. That is a fault of ao.`);
   const notes = all.flatMap(({ asked: has, words }): Note[] =>
     has.length > 0 || words === "" ? [] : [{ code: "line_gone", line: null, said: `A line of the cut is not found in \`now\` any more: "${words.slice(0, 80)}". It was taken out there, or made one that is not like it.` }],
   );
-  return { file: made.bytes, stands: { blocks: made.places, lists: made.lists, sections: made.sections, renamed: [], beside: made.beside }, notes };
+  // Words typed into a line that was taken out go where it stood.
+  const spots = all.flatMap(({ spot }) => {
+    if (spot === null) return [];
+    const before = made.places.filter((p) => p.part === spot.part && p.at + p.count <= spot.at);
+    return [{ ...spot, cutAt: Math.max(0, ...before.map((p) => p.cutAt + p.count)), count: 0 }];
+  });
+  return { file: made.bytes, stands: { blocks: [...made.places, ...spots], lists: made.lists, sections: made.sections, renamed: [], beside: made.beside }, notes, ...(asked.length === 0 ? { bare: true as const } : {}) };
 }
 
 export async function joinCut({ base, theirs, now }: CutVersions, options: JoinOptions): Promise<WordJoined | Refused> {
   if (!(base.file instanceof Uint8Array) || !(base.shown === undefined || base.shown instanceof Uint8Array) || !arePlaces(base.places)) return refusal("places_unread", "`base` is a cut: { file, places }, as `cut` or an earlier `join` gave them.");
   const long = await openedFile(now);
   if (!long.ok) return { ok: false, refused: [{ ...long.refused, said: `\`now\`: ${long.refused.said}` }] };
-  const here = await linesNow(long.file, base);
+  const here = await linesNow(long.file, base, theirs);
   if ("ok" in here) return here;
-  const r = await joinWord({ base: base.shown ?? base.file, theirs, now: here.file }, options);
-  if (!r.ok) return r;
+  const said = await joinWord({ base: base.shown ?? base.file, theirs, now: here.file }, here.bare === true ? { ...options, prefer: "theirs" } : options);
+  if (!said.ok) return said;
+  // The blank line of a small file without lines is none of `now`.
+  const r = here.bare === true ? { ...said, clashes: said.clashes.map((c) => (c.now === "" ? { ...c, now: null } : c)) } : said;
   const notes = [...r.notes, ...here.notes];
   const as = (file: Uint8Array, hash: string, small: Uint8Array, stands: Standing, more: readonly Note[]): WordJoined => ({ ...r, file, cut: { file: small, places: placesOf(hash, stands) }, notes: [...notes, ...more] });
   if (r.file === here.file) return as(now, long.file.open.hash, here.file, here.stands, []);
