@@ -9,7 +9,7 @@ import type { FolderBase, FolderFile } from "@agentic-office/contracts/folder";
 import { listedUnder } from "@agentic-office/service/folder";
 import { commentsBy } from "./comments.ts";
 import { fieldsBy } from "./fields.ts";
-import { lineOfBlock, linesOfFile, writtenIn, type Place } from "./file-lines.ts";
+import { lineOfBlock, linesOfFile, writtenIn, type Bare, type Place } from "./file-lines.ts";
 import { newNotes } from "./note-changes.ts";
 import type { Part, Pending, WordChange, WordLine } from "./types.ts";
 
@@ -94,7 +94,7 @@ export function atPlace<L extends Pick<Laid, "scope" | "path">>(lines: readonly 
 }
 
 /** The line of a story's k-th block, or of the nearest block round it that has one. `own`: each block's own line. */
-function lineRound({ blocks }: StoryView, own: readonly (Laid | undefined)[], k: number): Laid | undefined {
+function lineRound<L>({ blocks }: StoryView, own: readonly (L | undefined)[], k: number): L | undefined {
   const path = blocks[k]?.path ?? [];
   let line = own[k];
   // The blocks round one stand before it, that of the story's top level the farthest.
@@ -126,10 +126,10 @@ function sharedIds(view: DocView): Set<string> {
 }
 
 /** The lines with the ids that are theirs alone: each once, and an object's or a section break's paragraph's only where that has no line. */
-function idsOwned(lines: readonly Laid[], view: DocView): (l: Laid) => string | null {
+function idsOwned(lines: readonly Bare[], view: DocView): (l: Bare) => string | null {
   const shared = sharedIds(view);
-  const isApart = (l: Laid): boolean => l.kind === "opaque" || l.kind === "section_mark";
-  const objects = new Map(lines.flatMap((l): [string, Laid][] => (isApart(l) && l.para !== null ? [[l.para, l]] : [])).reverse());
+  const isApart = (l: Bare): boolean => l.kind === "opaque" || l.kind === "section_mark";
+  const objects = new Map(lines.flatMap((l): [string, Bare][] => (isApart(l) && l.para !== null ? [[l.para, l]] : [])).reverse());
   if (objects.size > 0) for (const l of lines) if (l.para !== null && !isApart(l) && objects.has(l.para)) objects.delete(l.para);
   return (l) => (l.para === null || shared.has(l.para.toUpperCase()) || (isApart(l) && objects.get(l.para) !== l) ? null : l.para);
 }
@@ -149,9 +149,9 @@ interface On {
 }
 
 /** The line of a block by its place, or of the nearest block round it that has one. `on`: where the block of each line is. */
-function linesOn(view: DocView, on: readonly On[], lines: readonly Laid[]): Layout["lineOn"] {
-  const own = view.stories.map((s) => new Array<Laid | undefined>(s.blocks.length).fill(undefined));
-  on.forEach(({ story, block }, k) => ((own[story] as (Laid | undefined)[])[block] = lines[k]));
+function linesOn<L extends Bare>(view: DocView, on: readonly On[], lines: readonly L[]): (story: number, block: number) => L | undefined {
+  const own = view.stories.map((s) => new Array<L | undefined>(s.blocks.length).fill(undefined));
+  on.forEach(({ story, block }, k) => ((own[story] as (L | undefined)[])[block] = lines[k]));
   return (story, block) => {
     const [s, its] = [view.stories[story], own[story]];
     return s === undefined || its === undefined ? undefined : lineRound(s, its, block);
@@ -159,7 +159,7 @@ function linesOn(view: DocView, on: readonly On[], lines: readonly Laid[]): Layo
 }
 
 /** The lines of the folder's files as each file tells them, and where the block of each is. */
-function linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at }: BoundDoc): { readonly lines: Laid[]; readonly on: On[] } {
+function linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at }: BoundDoc): { readonly lines: Bare[]; readonly on: On[] } {
   const wdoc = viewOf(doc).wdoc.stories;
   const places = stories.map((s, k): Place => {
     const { part, named } = wdoc[k] as (typeof wdoc)[number];
@@ -168,7 +168,7 @@ function linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at 
   });
   const shown = files.filter((f) => f.editable);
   const starts = shown.map((f) => at.get(writtenIn(f)[0]?.anchor as AnchorId));
-  const lines: Laid[] = [];
+  const lines: Bare[] = [];
   const on: On[] = [];
   shown.forEach((f, k) => {
     const [start, next] = [starts[k], starts[k + 1]];
@@ -203,19 +203,24 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
   const bound = bindAnchors(view, map);
   const { lines, on } = linesIn(files, doc, bound);
   const idOwned = idsOwned(lines, view);
-  const [comments, fields] = [commentsBy(view, lines), fieldsBy(doc, linesOn(view, on, lines))];
+  const isPending = view.wdoc.stories.some((x) => [...REVISION_ELEMENTS].some((name) => placesOf(x.named, name).length > 0));
+  const pending = lines.map((l): Pending[] => {
+    const block = isPending ? base.blocks.get(l.line)?.block : undefined;
+    return block === undefined ? [] : under(block).map((p) => pendingOf(p, revisions, notes));
+  });
+  const comments = commentsBy(view, lines.map(({ line, scope, path }, k) => ({ line, scope, path, pending: pending[k] ?? [] })));
+  const fields = fieldsBy(doc, linesOn(view, on, lines));
   const body = lines.filter((l) => l.scope === "body");
   const last = body.findLast((l) => l.path.length === 1) ?? body.at(-1);
   // The page of the last section has no line of its own, so what is pending in it is on the line it ends with.
   const paged = (base.end ?? []).map((p) => pendingOf(p, revisions, notes));
-  const isPending = view.wdoc.stories.some((x) => [...REVISION_ELEMENTS].some((name) => placesOf(x.named, name).length > 0));
   const all = lines.map((l, k): Laid => {
-    const block = isPending ? base.blocks.get(l.line)?.block : undefined;
-    const pending = [...(block === undefined ? [] : under(block)).map((p) => pendingOf(p, revisions, notes)), ...(l === last ? paged : [])];
-    const [para, said, held] = [idOwned(l), comments.get(l.line), fields.get(l.line)];
-    if (pending.length === 0 && para === l.para && said === undefined && held === undefined) return l;
+    const more = { pending: [...(pending[k] ?? []), ...(l === last ? paged : [])], comments: comments.get(l.line) ?? [], fields: fields.get(l.line) ?? [] };
+    const para = idOwned(l);
+    // Most lines have nothing more to them, and stay the very ones their file has.
+    if (para === l.para && Object.values(more).every((x) => x.length === 0)) return l as Laid;
     const { story, block: at } = on[k] as On;
-    return laid((view.stories[story]?.blocks[at] as ViewBlock).body, { ...l, pending, para, comments: said ?? [], fields: held ?? [] });
+    return laid((view.stories[story]?.blocks[at] as ViewBlock).body, { ...l, para, ...more });
   });
   const end = all[last === undefined ? -1 : lines.indexOf(last)];
   const place = once(() => atPlace(all));

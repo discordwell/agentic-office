@@ -159,10 +159,13 @@ export function emptyPropertyPart(part: PartName): XmlTokens | null {
 }
 
 /** The splice that gives a property `value`: its element's text replaced, or a new element last in the root. */
-export function propertySplice(t: XmlTokens, name: FileProperty, value: string): XmlSplice {
-  const { local } = PROPERTY_AT[name];
-  const ns = PROPERTY_AT[name].ns ?? namespaceOf(t, t.root);
-  const el = elementOf(t, name);
+export const propertySplice = (t: XmlTokens, name: FileProperty, value: string): XmlSplice =>
+  rootChildSplice(t, PROPERTY_AT[name].ns, PROPERTY_AT[name].local, value);
+
+/** The same for the element of this name right under the root; `ns` null: of the root's namespace. */
+export function rootChildSplice(t: XmlTokens, space: string | null, local: string, value: string): XmlSplice {
+  const ns = space ?? namespaceOf(t, t.root);
+  const el = childNamed(t, ns, local);
   if (el !== undefined) {
     // Its own start tag stays: a library may declare the element's prefix there and nowhere else.
     const open = tokenText(t, el).replace(/\s*\/?>$/u, ">");

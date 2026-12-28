@@ -3,8 +3,8 @@
 // the caller gives no pages.
 import type { RefusalReason } from "@agentic-office/contracts";
 import { contentsBefore, updateContents } from "@agentic-office/service/ao";
-import { contentsHeld, contentsLists, contentsMissed, contentsSettled, pageLabels, savePackage, viewOf } from "@agentic-office/service/core";
-import type { AnchorId, AnchorMap, CallId, ContentsHeld } from "@agentic-office/types";
+import { contentsHeld, contentsLists, contentsMissed, contentsSettled, provenNumbers, savePackage, viewOf } from "@agentic-office/service/core";
+import type { AnchorId, AnchorMap, BlockPath, CallId, ContentsHeld } from "@agentic-office/types";
 import { openedFile, type WordFile } from "./file.ts";
 import { elementOf } from "./file-lines.ts";
 import type { Laid, Layout } from "./layout.ts";
@@ -47,8 +47,8 @@ export async function contentsBrought(
   if (held.length === 0) return null;
   const s = await openSession(written, writing);
   const names = new Map((await s.anchors()).entries.map((e) => [placeOf(e), e.anchor] as const));
-  const { drawn, lists } = pagesKnown(written, held, map, names, pages);
-  const { outcome, wrote, reason } = await updateContents(s.doc, s.file, held, drawn, "contents" as CallId);
+  const { numbers, lists } = numbersKnown(written, held, map, names, pages);
+  const { outcome, wrote, reason } = await updateContents(s.doc, s.file, held, numbers, "contents" as CallId);
   const { documents } = await s.doc.closeTurn("end_of_turn");
   if (outcome === "refused" || documents.some((d) => d.applied === "failed_checks")) return { updated: null, reason };
   const now = new Map((await s.anchors()).entries.map((e) => [e.anchor, e] as const));
@@ -62,31 +62,28 @@ export async function contentsBrought(
   return { updated: outcome === "updated", bytes, map: { ...map, entries }, wrote: wrote.flatMap(at), lists: lists.map((l) => ({ ...l, unknown: l.unknown.flatMap(at) })) };
 }
 
-/** The page of each block of the body, as far as `pages` prove it, and of each list the headings whose numbers they leave open. */
-function pagesKnown(file: WordFile, held: readonly ContentsHeld[], map: AnchorMap, names: ReadonlyMap<string, AnchorId>, pages: AskedRefresh["pages"]) {
+/** The number of each heading's page, as far as `pages` prove it, and of each list the headings whose numbers they leave open. */
+function numbersKnown(file: WordFile, held: readonly ContentsHeld[], map: AnchorMap, names: ReadonlyMap<string, AnchorId>, pages: AskedRefresh["pages"]) {
   const all = contentsLists(file.doc, held);
   const view = viewOf(file.doc);
   const body = view.stories.find((x) => x.scope === "body")?.blocks ?? [];
   const n = view.wdoc.stories.find((x) => x.scope === "body")?.named;
-  const anchors = body.map((b) => names.get(placeOf({ scope: "body", path: b.path })));
-  const list = (unknown: (block: number) => boolean) =>
-    all.map(({ left, paged }) => ({ left, unknown: left !== null ? [] : [...new Set(paged.filter((h) => unknown(h.block)).map((h) => h.block))].map((k) => anchors[k]) }));
-  if (pages === null || n === undefined) return { drawn: null, lists: list(() => true) };
-  const byPlace = new Map(body.map((b) => [placeOf({ scope: "body", path: b.path }), elementOf(b)] as const));
+  const placeIn = (path: BlockPath): string => placeOf({ scope: "body", path });
+  const anchors = body.map((b) => names.get(placeIn(b.path)));
+  const list = (known: (heading: number) => boolean) =>
+    all.map(({ left, paged }) => ({ left, unknown: left !== null ? [] : [...new Set(paged.flatMap((h) => (known(h.at) ? [] : [h.block])))].map((k) => anchors[k]) }));
+  if (pages === null || n === undefined) return { numbers: null, lists: list(() => false) };
+  const byPlace = new Map(body.map((b) => [placeIn(b.path), elementOf(b)] as const));
   const places = new Map<string, string>(map.entries.map((e) => [e.anchor, placeOf(e)]));
   const inside = paragraphsBy(file.doc);
-  const page = pageAt([...pages].flatMap(([name, on]) => [byPlace.get(places.get(name) ?? "") ?? inside.get(name)].flatMap((at) => (at === undefined ? [] : [[at, on] as const]))));
-  // Several headings in one content control are written with one page: the control's.
-  const headings = Map.groupBy(all.flatMap((l) => l.paged), (h) => h.block);
-  const drawn = new Map<AnchorId, number | null>();
-  body.forEach((b, k) => {
-    const some = new Set((headings.get(k)?.map((h) => h.at) ?? [elementOf(b)]).map(page));
-    const [one = null] = some;
-    const anchor = anchors[k];
-    if (anchor !== undefined) drawn.set(anchor, some.size === 1 ? one : null);
-  });
-  const labels = pageLabels(n, body, anchors, drawn);
-  return { drawn, lists: list((k) => typeof labels[k] !== "string") };
+  const given = [...pages].flatMap(([name, page]) => [byPlace.get(places.get(name) ?? "") ?? inside.get(name)].flatMap((at) => (at === undefined || at === null ? [] : [[at, page] as const])));
+  const numberOf = provenNumbers(n, pageAt(n, given));
+  const known = new Map(all.flatMap(({ paged }) => paged.flatMap((h) => {
+    const [number, anchor, source] = [numberOf(h.at), anchors[h.block], body[h.block]?.body];
+    const nth = source?.k === "opaque" ? (source.held ?? []).findIndex((p) => p.para.at === h.at) : -1;
+    return number === null || anchor === undefined ? [] : [[h.at, { anchor, ...(nth < 0 ? {} : { held: nth }), number }] as const];
+  })));
+  return { numbers: { numbers: [...known.values()] }, lists: list((at) => known.has(at)) };
 }
 
 /** The lists whose numbers are all known ask Word no more to bring them up to date when it opens the file. */

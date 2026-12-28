@@ -158,8 +158,8 @@ export interface JoinOptions {
    */
   readonly tracked?: boolean;
   /**
-   * Whose words stand where `theirs` and `now` both changed the same ones; `now`'s where it is left out. Words that one
-   * side wrote in a line that the other took out stand in any case.
+   * Whose words stand where `theirs` and `now` both changed the same ones, or words near each other; `now`'s where it
+   * is left out. Words that one side wrote in a line that the other took out stand in any case.
    */
   readonly prefer?: "now" | "theirs";
   /**
@@ -207,7 +207,7 @@ export interface JoinedBase {
 
 /**
  * Which of some earlier versions a file was made from that came back from another program: `join`'s `base` for it. Told by
- * what stands in the files; for a PDF only where it still begins with that version's bytes.
+ * what stands in the files.
  */
 export interface Origin {
   readonly ok: true;
@@ -391,6 +391,11 @@ export interface FindEdit {
 export type WordEdit =
   | LineEdit
   | FindEdit
+  /**
+   * The line goes after another of its part of the document, or for null before all of them: a paragraph, an item, a row
+   * after a row or, as the first, after the table's own line, and a table with its rows. Others may go after it in turn.
+   */
+  | { readonly move: string; readonly after: string | null }
   /** The id of a pending change. */
   | { readonly accept: string }
   | { readonly reject: string }
@@ -408,6 +413,17 @@ export type WordEdit =
   /** Other words for a comment or an answer of the call's own author. */
   | { readonly reword: string; readonly text: string }
   /**
+   * A new column of the table of this line, its own or one of its rows: right after the `column`th, from 0 for the first
+   * place, as a row's line counts them, a ⟨merged⟩ cell among them. `values`: for each row from the top the plain words
+   * of its cell; null for a row that takes none, as one whose joined cell reaches over that place and grows with it.
+   * Both go by the table as the file given has it; a row that the same call puts in gets an empty cell.
+   */
+  | { readonly columnAfter: string; readonly column: number; readonly values: readonly (string | null)[] }
+  /** The `column`th column goes, from 1; a joined cell that reaches over it gets narrower. */
+  | { readonly removeColumn: string; readonly column: number }
+  /** The comment goes with its answers, or the answer alone. */
+  | { readonly uncomment: string }
+  /**
    * The field of this id takes a value for its kind: words, one of its choices, true or false for a tick, a number, or
    * a date as "2027-03-02" or in words, which the field writes in its own pattern. "" empties it.
    */
@@ -415,6 +431,11 @@ export type WordEdit =
   | ObjectEdit;
 
 export interface ReadOptions {
+  /**
+   * The facts alone, `lines` empty: what a file allows, before it is shown. Of a PDF no page is read for them, so that
+   * `links` and `unseen` are empty too.
+   */
+  readonly only?: "facts";
   /**
    * Only the lines of this part: of a Word file "body", "header" and so on, of a deck "notes", of a PDF "fields"; of a
    * workbook the lines about a sheet, "Hires", or about some of its cells, "Hires!A1:D20".
@@ -503,7 +524,7 @@ export interface WordChange extends ChangeBase {
   readonly after?: string | null;
   /** Where several edits changed the line, as two by words, or one of its text and one of its picture: all of them. */
   readonly edits?: readonly number[];
-  /** What changed where the two texts do not show it, as "12 pt before → 6 pt before", "picture 200 × 100 pt → 300 × 150 pt" or `chart "Boats": North Q1 120 → 135`. */
+  /** What changed where the two texts do not show it, as "12 pt before → 6 pt before", "picture 200 × 100 pt → 300 × 150 pt", `chart "Boats": North Q1 120 → 135`, or of a list of contents `page of "Quays" 2 → 3`. */
   readonly what?: string;
   /**
    * The w:id of each tracked change in the file that makes it; none for a direct one and for a comment's. A moved line's

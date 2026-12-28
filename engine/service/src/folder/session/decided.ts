@@ -57,6 +57,8 @@ export function decidedOf(
       const { block, look } = change;
       const line = lineOf(block.anchor);
       if (look) looks.add(line);
+      // A change of a table's columns stands in its rows, whose lines are as wide as those leave them.
+      if (block.kind === "table") for (const { block: b } of base.blocks.values()) if (b.kind === "row" && b.table === block.anchor) lines.add(b.anchor);
       if (line !== block.anchor || !("text" in block)) lines.add(line);
       else if (!texts.has(line)) {
         const text = now.get(line) ?? block.text;

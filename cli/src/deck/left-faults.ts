@@ -3,7 +3,7 @@
 // that is not here leaves unsure (an overflow that may be, a line more), a picture or shape past an edge, which may be
 // meant, and text under its body's size. A piece whose words overflow is named for that alone, as its words over
 // another piece or past an edge come of it.
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import type { Standing } from "./faults.ts";
 import { brokenIn } from "@agentic-office/deck/broken-words";
 import { slideSizeIn, type DeckBase } from "@agentic-office/deck/folder";

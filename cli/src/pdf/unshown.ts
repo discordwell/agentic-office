@@ -9,7 +9,7 @@ import { pageTree } from "@agentic-office/service/core/pdf/read";
 import { lettersIn, unshownIn } from "@agentic-office/service/core/pdf/words";
 import type { SecondLook } from "@agentic-office/service/session/pdf";
 import type { Paths } from "@agentic-office/host/state";
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 
 interface Named {
   readonly page: number;

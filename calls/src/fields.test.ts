@@ -160,3 +160,11 @@ test("words with a line's end of another sort keep their line in what is read", 
   expect((await linesOf(file)).map((l) => l.text)).toEqual(["One\u2028two", '⟦control "a"⟧']);
   expect((await one(file, "a\u2028b")).field?.value).toBe("a\nb");
 });
+
+test("a tracked value written over one's own is one change, which can be decided", async () => {
+  const file = word(para(run("Boat: ") + control(1, run("Petrel"), { title: "Boat" })));
+  const first = await changed(file, [{ field: "fld:1", value: "Skua" }], { tracked: true });
+  const second = await changed(first.file, [{ field: "fld:1", value: "Tern" }], { tracked: true, now: new Date("2027-03-02T10:00:00Z") });
+  expect(await texts(await decided(second.file, "accept"))).toEqual(['Boat: ⟦control "Tern"⟧']);
+  expect(await texts(await decided(second.file, "reject"))).toEqual(await texts(file));
+});

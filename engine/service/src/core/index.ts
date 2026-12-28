@@ -14,6 +14,7 @@ export * from "./replay/index.ts";
 export * from "./rebase/index.ts";
 export * from "./compare/index.ts";
 export * from "./onto/index.ts";
+export { joinedText, stretchesOf, wordsOf, type Span, type Stretch, type TextClash, type Word } from "./threeway/index.ts";
 export * from "./bring/index.ts";
 export * from "./checks/index.ts";
 export * from "./card/index.ts";
@@ -27,6 +28,7 @@ export {
   contentsRebuilt,
   contentsLists,
   contentsSettled,
+  contentsShow,
   contentsShown,
   contentsUnlisted,
   entriesUnpaged,
@@ -34,7 +36,8 @@ export {
   type ContentsShown,
 } from "./contents/entries.ts";
 export { contentsHeld } from "./contents/held.ts";
-export { pageLabels } from "./contents/pages.ts";
+export { inOrder } from "./contents/kept-pages.ts";
+export { provenNumbers } from "./contents/pages.ts";
 export { typedBeside } from "./ops/caption-typed.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { dateNames, dateOf, type DateNames } from "./constructs/date.ts";

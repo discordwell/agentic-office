@@ -222,8 +222,8 @@ class Flattener implements TableHost {
   }
 
   /** Lists the changes of a paragraph deleted whole that no text block follows under the last text block shown. */
-  private settleCarry(): void {
-    const at = this.blocks.findLastIndex((b) => b.body.k === "text");
+  settleCarry(since = -1): void {
+    const at = this.blocks.findLastIndex((b, k) => k > since && b.body.k === "text");
     const last = this.blocks[at];
     const body = last?.body;
     if (this.carried.length === 0 || last === undefined || body?.k !== "text") return;

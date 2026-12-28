@@ -60,7 +60,7 @@ import {
 } from "./folder.ts";
 import { folderLines } from "./folder-lines.ts";
 import { keptLines } from "./kept.ts";
-import { bookLeft, madeBy, stateSaid } from "./left-faults.ts";
+import { bookLeft, madeBy, stateSaid } from "@agentic-office/service/ao/found";
 import { bookUntrue } from "./left-untrue.ts";
 import type { Folders } from "./lines-now.ts";
 import { bookOpened } from "./lines.ts";

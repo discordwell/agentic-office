@@ -83,6 +83,8 @@ export const noteMark = (id: number): string => `<w:r><w:footnoteReference w:id=
 /** A link of these runs to `Made.links`' address of this id. */
 export const link = (id: string, runs: string): string => `<w:hyperlink r:id="${id}">${runs}</w:hyperlink>`;
 /** A table of one paragraph a cell. */
+export const SECTION_END: string = `<w:p><w:pPr><w:sectPr>${PAGE}</w:sectPr></w:pPr></w:p>`;
+
 export const table = (rows: readonly (readonly string[])[]): string => {
   const cell = (text: string): string => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${para(run(text))}</w:tc>`;
   const grid = (rows[0] ?? []).map(() => '<w:gridCol w:w="3000"/>').join("");

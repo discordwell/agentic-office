@@ -78,6 +78,7 @@ function build(
       .filter((s) => s.key === part.key)
       .flatMap((s) => annotsOf(doc, s.node).flatMap((a) => refOf(a) ?? [])),
   );
+  const anywhere = tree.signed.length === 0 ? onPages : new Set(part.nodes.flatMap((node) => annotsOf(doc, node).flatMap((a) => refOf(a) ?? [])));
   const widgets = new Set([...onPages].filter((w) => inTree(tree, w)));
   const kept = keptFields(doc, tree, widgets, { ...ctx, file: part.key === "own" ? null : part.src.name });
   const root = rootRef(doc);
@@ -88,7 +89,8 @@ function build(
   const own = part.key === "own";
   const copy = copier({ doc, own, pages: part.reach, cut, instead, entries }, ctx.numbers, ctx.out);
   const signed = tree.signed
-    .filter((f) => f.widgets.some((w) => onPages.has(w)))
+    // One whose field stands on no page at all goes as well.
+    .filter((f) => f.widgets.some((w) => onPages.has(w)) || !f.widgets.some((w) => anywhere.has(w)))
     .map(({ field, signer }) => ({ field, signer }));
   const count = { notes: 0, links: 0, droppedLinks: 0 };
   // The scripts of a page and of its annotations that are no field's: a link's, a page's own.
@@ -222,7 +224,8 @@ function writeTree(run: Run, tree: ObjRef): ObjRef | null {
   const items = each(run, run.first, (part, b) => {
     const own = b.marks?.items ?? [];
     const first = run.slots.find((s) => s.key === part.key);
-    return part.src.bookmark === undefined || first === undefined ? own : [titledItem(part.src.bookmark, first.to, own)];
+    // A page listed twice is of a part of its own.
+    return part.src.bookmark === undefined || first === undefined || part.key.includes("\u0000") ? own : [titledItem(part.src.bookmark, first.to, own)];
   }).flat();
   return writeBookmarks(items, run.numbers, run.out);
 }

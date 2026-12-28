@@ -57,6 +57,7 @@ export {
   propertiesPart,
   propertyPart,
   propertySplice,
+  rootChildSplice,
   shownProperties,
   storedPages,
   type FileProperty,

@@ -5,7 +5,7 @@
 import type { OpId, PartName } from "@agentic-office/types";
 import { layoutOf, type CharSeg, type Layout, type TextSeg } from "../ops/layout.ts";
 import { atomToken, quote } from "../projection/coverage.ts";
-import { deletedRuns, newParagraphs } from "../revisions/write/index.ts";
+import { deletedRuns, newParagraphs, ownInserted } from "../revisions/write/index.ts";
 import { rewriteRun, type RunWork } from "../revisions/write/runs.ts";
 import { closeRevision, newRun, openRevision, wAt, type W } from "../revisions/write/xml.ts";
 import {
@@ -65,6 +65,13 @@ export function inserted(s: ConstructState, w: W, rPr: string, text: string): st
   return `${openRevision(w, "ins", ids, ctx.stamp)}${newRun(w, rPr, text)}${closeRevision(w, "ins")}`;
 }
 
+/** A run of words that stands struck, though the file showed others. */
+function struck(s: ConstructState, w: W, rPr: string, text: string): string {
+  const { ids, ctx } = s.host;
+  const run = newRun(w, rPr, text).replaceAll(new RegExp(`(</?)${w.el("t")}(?=[ >/])`, "gu"), `$1${w.el("delText")}`);
+  return `${openRevision(w, "del", ids, ctx.stamp)}${run}${closeRevision(w, "del")}`;
+}
+
 function placeholderGone(n: Named, props: ControlProps): XmlSplice[] {
   return props.showing < 0 ? [] : [{ ...elementRange(n.t, props.showing), text: "" }];
 }
@@ -93,7 +100,7 @@ function movedIn(n: Named, p: number, sdt: number, props: ControlProps): XmlSpli
  * A date picker stores the date it shows in w:fullDate, as Word writes one picked: its value replaced, or added; taken
  * off where the control is emptied ("").
  */
-function fullDate(n: Named, props: ControlProps, full: string | null): XmlSplice[] {
+export function fullDate(n: Named, props: ControlProps, full: string | null): XmlSplice[] {
   const at = props.date?.at ?? -1;
   if (full === null || at < 0) return [];
   const old = attributesOf(n.t, at).find((a) => localName(a.name) === "fullDate");
@@ -141,13 +148,21 @@ export function replaceShown(
   n: Named,
   w: W,
   layout: Layout,
-  xml: string,
+  rPr: string,
+  words: string,
+  held?: string,
 ): XmlSplice[] {
   const shown = shownIn(layout);
   const segs = new Map(shown.map((x) => [x.leaf.el, x]));
   const works = new Map<number, RunWork>();
+  // In the author's own pending insertion the words change with no mark of their own, as in a line's words.
+  const end = shown.at(-1)?.leaf.run ?? -1;
+  const own = words !== "" && end >= 0 && ownInserted(n, end, s.host.ctx.stamp) ? n.t.parent[end] : undefined;
+  const strikes = held !== undefined && own === undefined;
+  const xml = `${strikes ? struck(s, w, rPr, held) : ""}${own === undefined ? inserted(s, w, rPr, words) : newRun(w, rPr, words)}`;
   for (const x of shown) {
-    const work = works.get(x.leaf.run) ?? { run: x.leaf.run, dels: [], inserts: [] };
+    const drop = strikes || (own !== undefined && n.t.parent[x.leaf.run] === own);
+    const work = works.get(x.leaf.run) ?? { run: x.leaf.run, dels: [], inserts: [], ...(drop ? { drop } : {}) };
     work.dels.push({ from: x.from, to: x.to });
     works.set(x.leaf.run, work);
   }
@@ -190,9 +205,10 @@ export function inlineSplices(s: ConstructState, item: InlineItem, tail = ""): X
   // An emptied control has a run without words, in the look of those it held (fields/write.ts).
   const bare = props.content < 0 ? -1 : n.name.findIndex((x, i) => i > props.content && i < (n.t.pair[props.content] ?? 0) && x === "w:r");
   const run = shownIn(layout)[0]?.leaf.run ?? (bare >= 0 ? bare : props.pr < 0 ? undefined : props.pr);
-  const xml = inserted(s, w, ownLook(n, props) ?? valueProps(s.host.wdoc.sheet, n, run), item.text);
+  const look = ownLook(n, props) ?? valueProps(s.host.wdoc.sheet, n, run);
+  const xml = inserted(s, w, look, item.text);
   const held = holderOf(slot.para) === slot.control;
-  const replaced = replaceShown(s, n, w, layout, xml);
+  const replaced = replaceShown(s, n, w, layout, look, item.text, item.held);
   if (replaced.length > 0) out.push(...replaced);
   else if (xml !== "")
     out.push(intoEmpty(n, held ? slot.para.at : props.content, w, held ? "p" : "sdtContent", `${xml}${tail}`));

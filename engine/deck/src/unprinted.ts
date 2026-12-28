@@ -4,6 +4,7 @@ import type { InlineToken, Mark, ParagraphView, PieceView, SlideView } from "@ag
 import { parseInline } from "@agentic-office/contracts/marks";
 import {
   effectiveRun,
+  onceForSlide,
   type DeckModel,
   type PieceModel,
   type SlideModel,
@@ -79,12 +80,17 @@ export function unprintedMarks(
   deck: DeckModel,
   slides: readonly Pick<SlideView, "pieces" | "notes">[],
 ): Unprinted {
-  const found = slides.flatMap((s, i): Found[] => {
+  const found = slides.flatMap((s, i): readonly Found[] => {
     const slide = deck.slides[i];
     if (slide === undefined) return [];
+    const kept = onceForSlide(deck, slide, "unprinted", () => new WeakMap<object, readonly Found[]>());
+    const had = kept.get(s);
+    if (had !== undefined) return had;
     const on = { deck, slide };
     const notes = ofBody(on, { notes: true }, slide.notes?.body ?? null, s.notes.paragraphs, s.notes.anchor);
-    return [...ofPieces(on, s.pieces, slide.pieces, []), ...notes];
+    const made = [...ofPieces(on, s.pieces, slide.pieces, []), ...notes];
+    kept.set(s, made);
+    return made;
   });
   return new Map(found.filter(([, marks]) => marks.length > 0));
 }
