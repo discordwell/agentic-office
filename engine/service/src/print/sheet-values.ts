@@ -67,8 +67,11 @@ const withOwn = (element: string, f: FormulaInfo): string =>
 function sheetSplices(text: string, sheet: SheetModel, cells: readonly CellModel[]): XmlSplice[] {
   const key = (c: CellModel): string => `${c.at.row},${c.at.col}`;
   const keys = new Set(cells.map(key));
-  const element = (c: CellModel): string => text.slice(c.src.start, c.src.end);
-  const at = (c: CellModel): { from: number; to: number } => ({ from: c.src.start, to: c.src.end });
+  const at = (c: CellModel): { from: number; to: number } => {
+    const { start, end } = sheet.cells.srcOf(c);
+    return { from: start, to: end };
+  };
+  const element = (c: CellModel): string => text.slice(at(c).from, at(c).to);
   // A group's formula stands in its first cell alone: one that keeps its formula is given its own.
   const left = groupMembers(sheet, keys).filter((c) => !keys.has(key(c)));
   return [

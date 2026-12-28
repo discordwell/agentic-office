@@ -41,6 +41,8 @@ export interface ViewText {
   readonly facts: readonly BlockFact[];
   readonly pending: readonly RawPending[];
   readonly comments: readonly { readonly id: string; readonly quote: string }[];
+  /** The mark of the note it is the first paragraph of, "⟦fn 2⟧", where it does not hold it, as some programs write one. */
+  readonly opens?: string;
   /** The paragraphs deleted whole whose changes and comments it lists (flatten.ts), a deleted row's cells' too. */
   readonly gone?: readonly WPara[];
 }

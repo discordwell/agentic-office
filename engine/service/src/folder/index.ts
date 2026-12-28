@@ -24,3 +24,4 @@ export { untrackedIn } from "./results/form-words.ts";
 export { PAPERS } from "./docx/render/sections.ts";
 export { lookOf as styleLookOf, type StyleLook } from "./docx/render/style-look.ts";
 export { typedLines, type TypedLines } from "./docx/new-lines.ts";
+export { quotesOf } from "./docx/diff/quotes.ts";

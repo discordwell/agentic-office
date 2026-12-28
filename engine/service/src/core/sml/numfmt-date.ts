@@ -1,23 +1,9 @@
 // A date or time section, by Microsoft's date and time code tables: y, m, d, h, s, AM/PM and A/P, elapsed [h], [m]
 // and [s], and fractions of a second. A serial counts days from the workbook's epoch: in 1900, serial 60 is Excel's
 // 29 February 1900 and serial 0 shows as 1/0/1900; in 1904, serial 0 is 1 January 1904.
+import { AMERICAN_HABITS, type Habits } from "./habits.ts";
 import { literalOf, type Tok } from "./numfmt-parse.ts";
 
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DAY_MS = 86_400_000;
 /** 9999-12-31, the last day a format can show. */
 const LAST_SERIAL = 2_958_465;
@@ -92,27 +78,26 @@ function momentOf(x: number, places: number, date1904: boolean): Moment {
 const pad = (n: number, run: number): string =>
   run === 1 ? String(n) : String(n).padStart(2, "0");
 
-function monthName(m: number, run: number): string {
-  const name = MONTHS[m - 1] ?? "";
-  return run === 3 ? name.slice(0, 3) : run === 5 ? name.charAt(0) : name;
+function monthName(m: number, run: number, h: Habits): string {
+  const name = h.months[m - 1] ?? "";
+  return run === 3 ? (h.shortMonths[m - 1] ?? "") : run === 5 ? name.charAt(0) : name;
 }
 
 type Unit = Extract<Tok, { k: "date" }>["unit"];
 /** Each date or time code by its letter, for a run of `n` (Microsoft's code tables). */
 const UNITS: Readonly<
-  Record<Unit, (n: number, c: Moment, minute: boolean, twelve: boolean) => string>
+  Record<Unit, (n: number, c: Moment, minute: boolean, twelve: boolean, habits: Habits) => string>
 > = {
   y: (n, c) => (n <= 2 ? pad(c.civil.y % 100, 2) : String(c.civil.y)),
-  d: (n, c) => {
+  d: (n, c, _, __, habits) => {
     if (n <= 2) return pad(c.civil.d, n);
-    const name = DAYS[c.civil.wd] ?? "";
-    return n === 3 ? name.slice(0, 3) : name;
+    return (n === 3 ? habits.shortDays : habits.days)[c.civil.wd] ?? "";
   },
   h: (n, c, _, twelve) => pad(twelve ? c.h % 12 || 12 : c.h, n),
   s: (n, c) => pad(c.s, n),
-  m: (n, c, minute) => {
+  m: (n, c, minute, _, habits) => {
     if (minute) return pad(c.mi, n);
-    return n <= 2 ? pad(c.civil.m, n) : monthName(c.civil.m, n);
+    return n <= 2 ? pad(c.civil.m, n) : monthName(c.civil.m, n, habits);
   },
 };
 
@@ -128,17 +113,18 @@ function otherToken(t: Tok): string | null {
 }
 
 /** The section's text for serial x, or null when Excel would show #### or the section holds what is not drawn. */
-export function renderDate(toks: readonly Tok[], x: number, date1904: boolean): string | null {
+export function renderDate(toks: readonly Tok[], x: number, date1904: boolean, habits: Habits = AMERICAN_HABITS): string | null {
   if (x < 0 || x >= LAST_SERIAL + 1) return null;
   const places = Math.max(0, ...toks.map((t) => (t.k === "sub" ? Math.min(t.n, 3) : 0)));
   const c = momentOf(x, places, date1904);
   const twelve = toks.some((t) => t.k === "ampm");
   let out = "";
   for (const [k, t] of toks.entries()) {
-    if (t.k === "date") out += UNITS[t.unit](t.n, c, t.unit === "m" && isMinute(toks, k), twelve);
+    if (t.k === "date") out += UNITS[t.unit](t.n, c, t.unit === "m" && isMinute(toks, k), twelve, habits);
     else if (t.k === "elapsed") out += elapsedToken(t, c);
     else if (t.k === "ampm") out += c.h < 12 ? t.am : t.pm;
-    else if (t.k === "sub") out += `.${c.sub.slice(0, t.n)}`;
+    else if (t.k === "sub") out += `${habits.decimal}${c.sub.slice(0, t.n)}`;
+    else if (t.k === "slash") out += habits.between;
     else {
       const o = otherToken(t);
       if (o === null) return null;

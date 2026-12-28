@@ -1,6 +1,7 @@
 // A Word file as its lines: the folder's files read back line by line, each line with where it stands, Word's own id
 // of its paragraph or row and the tracked changes in it. A paragraph of a row's cell is on the row's line, and so is
 // whatever else has no line of its own on the line round it.
+import { atomText, withoutAlt } from "@agentic-office/contracts/marks";
 import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
 import { attr, bindAnchors, countBelow, placesOf, REVISION_ELEMENTS, revisionsIn, sameAsBefore, tally, viewOf, type BoundDoc, type DocView, type Named, type StoryView, type ViewBlock } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
@@ -9,6 +10,7 @@ import { listedUnder } from "@agentic-office/service/folder";
 import { commentsBy } from "./comments.ts";
 import { fieldsBy } from "./fields.ts";
 import { lineOfBlock, linesOfFile, writtenIn, type Place } from "./file-lines.ts";
+import { newNotes } from "./note-changes.ts";
 import type { Part, Pending, WordChange, WordLine } from "./types.ts";
 
 type RevisionsIn = ReturnType<typeof revisionsIn>;
@@ -53,12 +55,12 @@ function revisionsOf(p: PendingChange, { byKey }: RevisionsIn): number[] {
 /** A tracked change's id: its revisions, joined, so that it says in any call which ones it means. */
 export const idOf = (revisions: readonly number[]): string => [...revisions].sort((a, b) => a - b).join("+");
 
-const pendingOf = (p: PendingChange, all: RevisionsIn): Pending => ({
-  id: idOf(revisionsOf(p, all)),
+const pendingOf = (p: PendingChange, all: RevisionsIn, notes: ReadonlyMap<string, readonly string[]>): Pending => ({
+  id: idOf([...new Set(revisionsOf(p, all).flatMap((id) => [id, ...(notes.get(`${id}`) ?? []).map(Number)]))]),
   kind: p.kind,
   author: p.author,
   date: p.date,
-  text: p.text,
+  text: p.text.replace(/⟦(?:fn|en) \d+⟧/gu, atomText),
   ...(p.what === undefined ? {} : { what: p.what }),
 });
 
@@ -197,6 +199,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
   const under = listedUnder(base);
   const view = viewOf(doc);
   const revisions = revisionsIn(view.wdoc);
+  const notes = newNotes(doc);
   const bound = bindAnchors(view, map);
   const { lines, on } = linesIn(files, doc, bound);
   const idOwned = idsOwned(lines, view);
@@ -204,11 +207,11 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
   const body = lines.filter((l) => l.scope === "body");
   const last = body.findLast((l) => l.path.length === 1) ?? body.at(-1);
   // The page of the last section has no line of its own, so what is pending in it is on the line it ends with.
-  const paged = (base.end ?? []).map((p) => pendingOf(p, revisions));
+  const paged = (base.end ?? []).map((p) => pendingOf(p, revisions, notes));
   const isPending = view.wdoc.stories.some((x) => [...REVISION_ELEMENTS].some((name) => placesOf(x.named, name).length > 0));
   const all = lines.map((l, k): Laid => {
     const block = isPending ? base.blocks.get(l.line)?.block : undefined;
-    const pending = [...(block === undefined ? [] : under(block)).map((p) => pendingOf(p, revisions)), ...(l === last ? paged : [])];
+    const pending = [...(block === undefined ? [] : under(block)).map((p) => pendingOf(p, revisions, notes)), ...(l === last ? paged : [])];
     const [para, said, held] = [idOwned(l), comments.get(l.line), fields.get(l.line)];
     if (pending.length === 0 && para === l.para && said === undefined && held === undefined) return l;
     const { story, block: at } = on[k] as On;
@@ -245,6 +248,9 @@ export const placed = (l: Laid, old: Laid | undefined): Placed => ({
   oldPartName: old?.partName ?? null,
   oldAt: old?.at ?? null,
 });
+
+/** A text without the alt texts of what it shows, in the line and floating. */
+export const unworded = (text: string): string => withoutAlt(text).replace(/ · alt text (?:absent|"(?:[^"]|"(?!⟧| · ))*")/gu, "");
 
 /** A line's text without the numbers of the sections that show it, a header's or footer's: they change as sections come and go. */
 export const unsectioned = (text: string): string => text.replace(/^\[sections? \d+(?:, \d+)* · /u, "[");

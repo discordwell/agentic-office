@@ -21,14 +21,11 @@ function contentCells(s: SheetModel): number {
 
 function whiteText(s: SheetModel, styles: StyleTable): CellAt[] {
   const out: CellAt[] = [];
-  for (const r of s.cells.rowNumbers()) {
-    for (const c of s.cells.row(r)) {
-      if (c.input.kind === "empty" && c.cached === null) continue;
-      const cls = styles.classOf(c.xf);
-      if (cls === undefined) continue;
-      if ((cls.font.color ?? "000000") === (cls.fill ?? "FFFFFF")) out.push(c.at);
-    }
-  }
+  const white = new Set(styles.classes.flatMap((c) => ((c.font.color ?? "000000") === (c.fill ?? "FFFFFF") ? c.xfs : [])));
+  if (white.size === 0) return out;
+  for (const r of s.cells.rowNumbers())
+    for (const c of s.cells.row(r))
+      if (white.has(styles.xf(c.xf)?.index ?? c.xf) && (c.input.kind !== "empty" || c.cached !== null)) out.push(c.at);
   return out;
 }
 

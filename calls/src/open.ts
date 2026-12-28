@@ -50,9 +50,13 @@ export class OpenFile {
 /** The one used last at the end. */
 const open = new Map<ContentHash, OpenFile>();
 
+/** The SHA-256 of a file's bytes, in hex, by which it is held. */
+export const hashOf = (bytes: Uint8Array): ContentHash => digest("sha256", bytes).slice("sha256:".length) as ContentHash;
+export const isOpen = (bytes: Uint8Array): boolean => open.has(hashOf(bytes));
+
 /** The file with these bytes, as it is held or opened now. */
 export function openFile(bytes: Uint8Array): OpenFile {
-  const hash = digest("sha256", bytes).slice("sha256:".length) as ContentHash;
+  const hash = hashOf(bytes);
   const file = open.get(hash) ?? new OpenFile(bytes, hash);
   open.delete(hash);
   open.set(hash, file);
@@ -73,4 +77,19 @@ function shut(): void {
 export function forget(): void {
   open.clear();
   emptyMemories();
+}
+
+interface Files {
+  readonly file?: Uint8Array;
+  readonly cut?: { readonly file: Uint8Array };
+}
+
+/**
+ * An answer with files of its caller's own, who may write into them: what is held open keeps others. A file that the
+ * caller gave, one of `given`, it gets back as it is.
+ */
+export function handedOver<T extends object>(answer: T, given: readonly unknown[]): T {
+  const { file, cut }: Files = answer;
+  const own = (bytes: Uint8Array): Uint8Array => (given.includes(bytes) ? bytes : new Uint8Array(bytes));
+  return { ...answer, ...(file === undefined ? {} : { file: own(file) }), ...(cut === undefined ? {} : { cut: { ...cut, file: own(cut.file) } }) };
 }

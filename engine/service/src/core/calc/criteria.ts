@@ -25,7 +25,7 @@ const quote = (s: string): string => `"${s.replaceAll('"', '""')}"`;
 const wild = (s: string): boolean => /[*?~]/u.test(s);
 
 /** A criterion written whole, as its comparison and what it compares with. */
-function partsOf(s: string): { readonly op: Compare; readonly of: string } {
+export function partsOf(s: string): { readonly op: Compare; readonly of: string } {
   const m = PARTS.exec(s);
   return { op: (m?.[1] ?? "") as Compare, of: m?.[2] ?? "" };
 }
@@ -39,9 +39,10 @@ const other = (short: string, word: string): Ways => [
 const TURNED: Readonly<Record<string, string>> = { "<=": ">=", ">=": "<=" };
 
 /** A criterion written out, or typed into the cell a formula names; null where the engine takes it as Excel does. */
-function written(s: string, cx: ReadContext): Ways | null {
+function written(s: string, cx: ReadContext): Ways | "unsettled" | null {
   const { op, of } = partsOf(s);
   if (of === "") return op === "=" ? [['"="', ANY_TEXT]] : null;
+  if (cx.region != null) return writtenThere(s, cx);
   if (PLAIN.test(of) || NO_WORD.test(of)) return null;
   const read = readText(of, "value", cx);
   if (read.kind === "number") {
@@ -56,8 +57,19 @@ function written(s: string, cx: ReadContext): Ways | null {
   return turned === undefined ? null : [[quote(turned + of)]];
 }
 
+/** The same by the habits of another country; null where the engine takes it as Excel does there. */
+function writtenThere(s: string, cx: ReadContext): Ways | "unsettled" | null {
+  const { op, of } = partsOf(s);
+  if (!/\d/u.test(of) || wild(of)) return written(s, { ...cx, region: null });
+  const read = readText(of, "value", cx);
+  const number = (x: string): boolean => PLAIN.test(x) || readText(x, "value", { ...cx, region: null }).kind === "number";
+  if (read.kind !== "number") return number(of) || read.kind === "unknown" ? "unsettled" : written(s, { ...cx, region: null });
+  const own = quote(`${op}${read.n}`);
+  return (op === "" || op === "=") && !number(of) ? [[own], [quote(s)]] : [[own]];
+}
+
 /** What a criterion worked out compares, "<>"&B1: its comparison, and the expression after it; null for another. */
-function comparedWith(
+export function comparedWith(
   n: FormulaNode,
   t: Tokens,
 ): { readonly op: Compare; readonly value: FormulaNode } | null {
@@ -112,11 +124,14 @@ function workedOut(value: string, name: () => string): Criterion {
   };
 }
 
+const UNSETTLED = "how Excel reads its criterion in the country given is not settled here";
+
 /** A criterion as the engine is handed it; null for one it takes as Excel does. */
 export function criterionOf(n: FormulaNode, r: Rewriting, cx: ReadContext): Criterion | null {
   const typed = r.typed(n);
   if (typed !== null) {
     const ways = typed.kind === "text" ? written(typed.s, cx) : null;
+    if (ways === "unsettled") return r.refuse(UNSETTLED);
     return ways === null ? null : { ways, when: null, names: [] };
   }
   const by = comparedWith(n, r.t);
@@ -124,6 +139,7 @@ export function criterionOf(n: FormulaNode, r: Rewriting, cx: ReadContext): Crit
   const word = r.typed(by.value);
   if (word?.kind === "text") {
     const ways = written(by.op + word.s, cx);
+    if (ways === "unsettled") return r.refuse(UNSETTLED);
     return ways === null ? null : { ways, when: null, names: [] };
   }
   if (word !== null) return null;

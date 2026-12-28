@@ -1,6 +1,7 @@
 // A paragraph whose mark goes in a review (an accepted deletion of the mark, a rejected insertion of it) joins the
 // paragraph after it, which keeps its own properties, as Word joins them. A paragraph with no run left goes whole,
-// and only the range markers whose other end is elsewhere move, so no range is left open.
+// and only the range markers whose other end is elsewhere move, so no range is left open. One whose words have no
+// paragraph to go on in stays, its mark decided.
 import { carried } from "../../ops/carry.ts";
 import type { Named } from "../../wml/index.ts";
 import { attr, child, children } from "../../wml/index.ts";
@@ -24,7 +25,8 @@ export function source(n: Named, el: number): string {
   return n.t.source.slice(r.from, r.to);
 }
 
-function hasRun(n: Named, p: number): boolean {
+/** Whether an element holds a run. */
+export function hasRun(n: Named, p: number): boolean {
   for (let i = p + 1; i < (n.t.pair[p] ?? p); i++) if (n.name[i] === "w:r") return true;
   return false;
 }
@@ -37,6 +39,22 @@ export function openMarkers(n: Named, kids: readonly number[]): number[] {
   return markers.filter((m) => markers.filter((o) => key(o) === key(m)).length === 1);
 }
 
+const REVISED = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo"]);
+
+/** Whether a control was itself put in or struck, as the marks at its tags say, or all of its words were. */
+function pendingControl(n: Named, el: number): boolean {
+  if (n.name[el] !== "w:sdt") return false;
+  if (children(n, child(n, el, "w:sdtContent")).some((c) => /^w:customXml(?:Ins|Del)Range/u.test(n.name[c] ?? ""))) return true;
+  const revised = (i: number): boolean => i > el && (REVISED.has(n.name[i] ?? "") || revised(n.t.parent[i] ?? -1));
+  let words = false;
+  for (let i = el; i < (n.t.pair[el] ?? el); i++) {
+    if (n.name[i] !== "w:r" || n.t.kind[i] === TOKEN.end) continue;
+    if (!revised(i)) return false;
+    words = true;
+  }
+  return words;
+}
+
 /** Whether an element shows nothing once the paragraphs `going` are gone: a control of such alone, or a mark round one. */
 function goesWith(n: Named, el: number, going: ReadonlySet<number>): boolean {
   if (/^w:customXml\w+Range(?:Start|End)$/u.test(n.name[el] ?? "")) return true;
@@ -46,14 +64,42 @@ function goesWith(n: Named, el: number, going: ReadonlySet<number>): boolean {
   return true;
 }
 
-function sibling(n: Named, p: number, step: 1 | -1, going: ReadonlySet<number>): number | null {
+/** The paragraph beside `p`, past what shows nothing and `past` more; null for none, or where another block parts them. */
+function sibling(n: Named, p: number, step: 1 | -1, going: ReadonlySet<number>, past: (el: number) => boolean = () => false): number | null {
   const kids = children(n, n.t.parent[p] ?? -1);
   for (let k = kids.indexOf(p) + step; k >= 0 && k < kids.length; k += step) {
     const c = kids[k] ?? -1;
     if (n.name[c] === "w:p") return c;
-    if (!MARKERS.has(n.name[c] ?? "") && !goesWith(n, c, going)) return null;
+    if (!MARKERS.has(n.name[c] ?? "") && !goesWith(n, c, going) && !past(c)) return null;
   }
   return null;
+}
+
+/**
+ * The paragraph that the words of `p` go on in without its mark: the one after it, past a control that is itself
+ * pending, or, for the last paragraph left in such a control, or in any where it has no words, the one after that.
+ */
+function after(n: Named, p: number, going: ReadonlySet<number>): number | null {
+  const next = sibling(n, p, 1, going, (el) => pendingControl(n, el));
+  const content = n.t.parent[p] ?? -1;
+  const round = n.t.parent[content] ?? -1;
+  const last = children(n, content).filter((c) => n.name[c] === "w:p").length === 1;
+  const goes = n.name[round] === "w:sdt" && last && (!hasRun(n, p) || pendingControl(n, round));
+  return next === null && goes ? after(n, round, going) : next;
+}
+
+/** Whether a table or a control that stays comes after `p`, whose words were there before its mark was put in. */
+function stands(n: Named, p: number): boolean {
+  const kids = children(n, n.t.parent[p] ?? -1);
+  const blocked = kids.slice(kids.indexOf(p) + 1).some((c) => n.name[c] === "w:tbl" || n.name[c] === "w:sdt");
+  return blocked && children(n, p).some((c) => n.name[c] === "w:r" || (!REVISED.has(n.name[c] ?? "") && hasRun(n, c)));
+}
+
+/** `p` as it stands, its mark no longer pending: nothing beside it can take its words. */
+function settled(n: Named, p: number): Merge | null {
+  const mark = child(n, child(n, p, "w:pPr"), "w:rPr");
+  const gone = (mark < 0 ? [] : children(n, mark)).filter((c) => n.name[c] === "w:ins" || n.name[c] === "w:del");
+  return gone.length === 0 ? null : { splices: gone.map((c) => ({ ...elementRange(n.t, c), text: "" })), removed: [], into: null };
 }
 
 export interface Merge {
@@ -85,8 +131,8 @@ function joined(n: Named, p: number, going: ReadonlySet<number>): Merge | null {
   const text = moved.map((c) => source(n, c)).join("");
   const range = elementRange(t, p);
   const removed = [range];
-  const next = sibling(n, p, 1, going);
-  const prev = next === null ? sibling(n, p, -1, going) : null;
+  const next = after(n, p, going);
+  const prev = next === null && !stands(n, p) ? sibling(n, p, -1, going) : null;
   if (text === "") return { splices: [{ ...range, text: "" }], removed, into: null };
   if (next !== null) {
     if (t.kind[next] === TOKEN.empty) return null;
@@ -105,7 +151,7 @@ function joined(n: Named, p: number, going: ReadonlySet<number>): Merge | null {
       into: next,
     };
   }
-  if (prev === null || t.kind[prev] === TOKEN.empty) return null;
+  if (prev === null || t.kind[prev] === TOKEN.empty) return settled(n, p);
   const at = t.start[t.pair[prev] ?? prev] ?? 0;
   return {
     splices: [

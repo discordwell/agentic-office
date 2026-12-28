@@ -50,6 +50,8 @@ class Flattener implements TableHost {
   private ordinal = 0;
   private heading: { readonly under: string; readonly ordinal: number } | null = null;
   private carried: RawPending[] = [];
+  /** The note the paragraph before stands in (noteAt), in a story of notes. */
+  private note: string | null = null;
   private gone: { paras: WPara[]; comments: ViewText["comments"][number][] } = {
     paras: [],
     comments: [],
@@ -349,6 +351,7 @@ class Flattener implements TableHost {
       facts: cell?.merged === true ? [...pres.facts, "in_merged_cell"] : pres.facts,
       pending: [...this.carried, ...pres.pending, ...markPending],
       comments: pres.comments.filter((c) => this.attach(c.id)),
+      ...(cell === null ? this.opens(p) : {}),
     };
     this.carried = [];
     const gone = this.gone;
@@ -356,6 +359,18 @@ class Flattener implements TableHost {
     return gone.paras.length === 0
       ? asBefore(p, body)
       : { ...body, gone: gone.paras, comments: [...gone.comments, ...body.comments] };
+  }
+
+  /** The note that `p` is the first paragraph of, where its text lacks the mark of it. */
+  private opens(p: WPara): Pick<ViewText, "opens"> {
+    const { scope } = this.story;
+    if (scope !== "fn" && scope !== "en") return {};
+    const note = noteAt(this.story, p.at);
+    const first = note !== this.note;
+    this.note = note;
+    const n = note === null ? undefined : this.wdoc.noteNumbers.get(note);
+    const marked = p.pieces.some((x) => x.k === "object" && x.note?.own === true);
+    return first && !marked && n !== undefined ? { opens: `⟦${scope} ${n}⟧` } : {};
   }
 
   private sectionMark(p: WPara, path: BlockPath, ordinal: number, place: Place): number {
@@ -526,6 +541,7 @@ function asBefore(p: WPara, body: ViewText): ViewText {
     had.text === body.text &&
     had.inline === body.inline &&
     had.style === body.style &&
+    had.opens === body.opens &&
     had.headingLevel === body.headingLevel &&
     had.labelNow === body.labelNow &&
     (had.list === body.list || (had.list !== null && body.list !== null && alike(had.list, body.list))) &&

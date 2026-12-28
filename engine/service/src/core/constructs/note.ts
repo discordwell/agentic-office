@@ -102,7 +102,7 @@ export function resolveNote(c: Context, op: InsertNote, index: number, id: OpId)
   if (!blocks.ok) return blocks;
   const links = resolveNewLinks(c, op.blocks, `${path}.blocks`);
   if (!links.ok) return refuse(links.reason);
-  const at = edgeAt({ words: w, own: ownBy(c.stamp), path }, w.span.to, "close");
+  const at = edgeAt({ words: w, own: ownBy(c.stamp), path, parts: true }, w.span.to, "close");
   if (!("k" in at)) return refuse(at);
   const { look, defines } = noteLook(
     c,

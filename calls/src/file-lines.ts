@@ -52,7 +52,7 @@ export function writtenIn(f: FolderFile): readonly Written[] {
 }
 
 /** The element a block shows: a paragraph, a table or its part, or a control; -1 for a cell's of none. */
-function elementOf({ source: s, kind }: ViewBlock): number {
+export function elementOf({ source: s, kind }: ViewBlock): number {
   switch (s.k) {
     case "p":
     case "object":

@@ -27,6 +27,7 @@ import {
   type PackageKind,
 } from "./kind.ts";
 import { holdsEncryptionInfo, holdsStream, isCompoundFile, PRESENTATION_STREAMS } from "./ole2.ts";
+import { samePacked } from "./packed.ts";
 import { itemNameOf, partKey, partNameOf, relationshipsSource } from "./part-name.ts";
 import { parseRelationships, type Relationship } from "./relationships.ts";
 import {
@@ -37,7 +38,6 @@ import {
   type XmlPart,
   type XmlRead,
 } from "./xml-part.ts";
-import { samePacked } from "./same-part.ts";
 import { readZip, type ZipEntry } from "./zip-read.ts";
 import { writeZip, type WriteEntry } from "./zip-write.ts";
 
@@ -66,8 +66,9 @@ export interface Slot {
   readonly part: Part;
   /** The archive entry it was read from, or null for a part added since. */
   readonly entry: ZipEntry | null;
-  /** The part's new bytes, uncompressed, once it was edited. */
+  /** The part's new bytes, uncompressed, once it was edited, and those of the edit before. */
   readonly data: Uint8Array | null;
+  readonly before?: Uint8Array | null;
 }
 export interface Container {
   readonly comment: Uint8Array;
@@ -236,10 +237,26 @@ function likeBefore(limits: OpenLimits): ReadBefore {
 }
 
 /**
+ * A deck's part as one of the decks opened last holds it, packed in the same bytes: a file made of another shares every
+ * part its edits did not touch, and what was read from them (read-once.ts).
+ */
+function partOfLast(limits: OpenLimits): ReadBefore {
+  const decks = last.flatMap((r) => r.deref() ?? []).map(model).filter((m) => m.kind === "presentation" && sameLimits(m.limits, limits)).slice(0, 3);
+  return (entry, contentType) => {
+    for (const m of decks) {
+      const at = m.index.get(partKey(partNameOf(entry.name)));
+      const s = at === undefined ? undefined : m.slots[at];
+      if (s?.entry != null && s.data === null && s.part.contentType === contentType && samePacked(s.entry, entry)) return s.part;
+    }
+    return null;
+  };
+}
+
+/**
  * Opens a package under the limits, if its main part is of a kind in accept. Every entry is inflated once and
  * checked against its CRC, every XML part is decoded and its prolog scanned, and the parts that open must read
  * are tokenized: the content types, the relationships, the main part, and for Word every XML part. A Word
- * file's same bytes asked for again, as each check of a save asks, are the document they opened as; what was refused is
+ * file's or a deck's same bytes asked for again, as each check of a save asks, are the document they opened as; what was refused is
  * opened anew, and so is what a caller counts the work of (`meter`). `before`: the parts a caller has read.
  */
 export function openPackage(
@@ -253,8 +270,9 @@ export function openPackage(
   if (had !== undefined) return { ok: true, doc: had };
   // The document keeps views into these bytes, so it owns a copy and stays a value whatever the caller does next.
   const own = STILL.has(bytes) ? bytes : new Uint8Array(bytes);
-  const opened = openedAnew(own, limits, accept, meter ?? workMeter(), before ?? (meter === undefined ? likeBefore(limits) : () => null));
-  if (meter === undefined && opened.ok && TOKENIZED_AT_OPEN.has(model(opened.doc).kind)) {
+  const like = meter !== undefined ? (): null => null : accept.includes("presentation") ? partOfLast(limits) : likeBefore(limits);
+  const opened = openedAnew(own, limits, accept, meter ?? workMeter(), before ?? like);
+  if (meter === undefined && opened.ok) {
     OWNED.set(opened.doc, own);
     last = [new WeakRef(opened.doc), ...last].slice(0, LAST);
   }
@@ -441,10 +459,16 @@ export function openedAsWritten(doc: OpenDocument, limits: OpenLimits, before: R
   return opened;
 }
 
-/** Writes the package. An entry that was not edited is copied as the raw bytes it was read as. */
+/** Writes the package. An entry that was not edited is copied as the raw bytes it was read as. Nobody changes what it gives. */
 export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
-  const written = meter === undefined ? WRITTEN.get(doc) : undefined;
-  if (written !== undefined) return new Uint8Array(written);
+  const had = meter === undefined ? WRITTEN.get(doc) : undefined;
+  if (had !== undefined) return had;
+  const bytes = written(doc, meter);
+  if (meter === undefined) WRITTEN.set(doc, bytes);
+  return bytes;
+}
+
+function written(doc: OpenDocument, meter: WorkMeter | undefined): Uint8Array {
   const m = model(doc);
   const entries = m.slots.map((s): WriteEntry =>
     s.data === null && s.entry !== null
@@ -453,6 +477,7 @@ export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
           kind: "data",
           name: itemNameOf(s.part.name),
           data: s.data ?? new Uint8Array(0),
+          before: s.before ?? null,
           like: s.entry,
         },
   );

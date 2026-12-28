@@ -5,7 +5,7 @@
 // a range another renumbers never collide. holders-list.ts registers the holders. run_rels is the one answered
 // outside the registry, for the reason its entry in run-rels.ts gives.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { AnchorId, OpId } from "@agentic-office/types";
+import type { AnchorId, OpId, PartName } from "@agentic-office/types";
 import type { BoundDeck } from "../anchors/deck-bind.ts";
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
@@ -85,10 +85,16 @@ export interface HolderContext {
 export type TokenEdit =
   | { readonly remove: number }
   | { readonly token: number; readonly attr: string; readonly value: string };
+/** A splice on a part only the slide reaches, such as its comments. */
+export interface PartSplice {
+  readonly part: PartName;
+  readonly splice: XmlSplice;
+}
 export type HolderResult =
   | {
       readonly ok: true;
       readonly edits: readonly TokenEdit[];
+      readonly beside?: readonly PartSplice[];
       /** The receipt's removedWith lines. */
       readonly removed: readonly string[];
       /** What the receipt says beside them: a new bullet that shows from the start while the others build. */
@@ -102,7 +108,7 @@ export interface DeckReferenceHolder {
   rewrite(ctx: HolderContext, change: SlideChange): HolderResult;
 }
 
-export const NOTHING: HolderResult = { ok: true, edits: [], removed: [], said: [] };
+export const NOTHING: Extract<HolderResult, { ok: true }> = { ok: true, edits: [], removed: [], said: [] };
 
 /**
  * A holder whose names all live in the slide's own part or in parts only the slide reaches: on a slide deleted they go
