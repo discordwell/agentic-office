@@ -43,7 +43,15 @@ import {
   tablePendingWords,
   tableWords,
 } from "./spacing.ts";
-import { atomText, faceIn, ledElsewhere, sameFace, SCRIPTS, type Script } from "@agentic-office/contracts/marks";
+import {
+  atomText,
+  faceIn,
+  ledElsewhere,
+  sameFace,
+  type Script,
+  SCRIPTS,
+  tokensIn,
+} from "@agentic-office/contracts/marks";
 import { cellLines } from "./cell-words.ts";
 import { commentWords, isCommentOp } from "./comment-words.ts";
 import { excerpts, withNoteMarks, type Excerpt } from "./excerpts.ts";
@@ -136,7 +144,6 @@ const byAuthor = (authors: readonly string[], one: string, many: string): string
   return [...n].map(([who, k]) => `${k} ${k === 1 ? one : many} by ${who}`);
 };
 
-const atomsIn = (text: string): string[] => [...text.matchAll(/⟦[^⟦⟧]*⟧/gu)].map((m) => m[0]);
 const isNote = (atom: string): boolean => /^⟦(?:fn|en) /u.test(atom);
 
 /** An atom as one is told from another: a field by its code's name, since a save writes what it shows anew. */
@@ -144,8 +151,8 @@ const sameAs = (atom: string): string => (atom.startsWith("⟦field ") ? atomNam
 
 /** The objects a text lost, as a receipt names them: each atom `after` holds fewer times than `before`. */
 function objectsDeleted(before: string, after: string): string[] {
-  const left = atomsIn(after).map(sameAs);
-  return atomsIn(before).flatMap((a) => {
+  const left = tokensIn(after).map(sameAs);
+  return tokensIn(before).flatMap((a) => {
     const k = left.indexOf(sameAs(a));
     if (k < 0) return [atomName(a)];
     left.splice(k, 1);
@@ -158,14 +165,14 @@ function objectsDeleted(before: string, after: string): string[] {
  * has the number that one had; the change's own text keeps the numbers of the folder the agent read.
  */
 const goneFrom = (c: { readonly before: string; readonly after: string }, saved: string): string[] => {
-  const numbered = atomsIn(c.after).filter(isNote);
-  const others = atomsIn(saved).filter((a) => !isNote(a));
+  const numbered = tokensIn(c.after).filter(isNote);
+  const others = tokensIn(saved).filter((a) => !isNote(a));
   return objectsDeleted(c.before, [...numbered, ...others].join(""));
 };
 
 /** What a text change's block kept: its atoms in place, other authors' pending changes, comments. */
 export function keptOf(block: TextBlock, after: string): string[] {
-  const atoms = atomsIn(after).map((a) => `${atomName(a)} in place`);
+  const atoms = tokensIn(after).map((a) => `${atomName(a)} in place`);
   return [
     ...atoms,
     ...byAuthor(

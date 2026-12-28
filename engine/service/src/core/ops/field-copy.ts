@@ -3,7 +3,7 @@
 // in one paragraph is copied: one over paragraphs, with a pending change, or one whose runs hold more than text, as a
 // picture or a note, has parts a second copy would break. An older form field's copy keeps its data but its name, which
 // a bookmark of the one it is copied from has.
-import { isEquation } from "@agentic-office/contracts/marks";
+import { isEquation, TOKENS } from "@agentic-office/contracts/marks";
 import type { Definition } from "../styles/define.ts";
 import { keptWith } from "../kept.ts";
 import { present } from "../projection/present.ts";
@@ -14,6 +14,7 @@ import { holdsPageFields, newPageField, pageFieldOf } from "./page-fields.ts";
 import { found, refuse, type Context, type Found, type Target } from "./targets.ts";
 import {
   allPieces,
+  child,
   children,
   fieldName,
   type Named,
@@ -21,7 +22,7 @@ import {
   type Story,
   type WDoc,
 } from "../wml/index.ts";
-import { elementRange } from "../xml/index.ts";
+import { elementRange, spliceXml } from "../xml/index.ts";
 
 /** What a run of a copied field may hold. */
 const RUN_PARTS: ReadonlySet<string> = new Set([
@@ -68,14 +69,39 @@ export function copyOf(n: Named, f: Field): string | null {
   return f.form === undefined && f.box === undefined ? xml : xml.replaceAll(NAMED, "$1$3$3");
 }
 
+type Control = Extract<Piece, { k: "control" }>;
+
+/** The field that stands alone in a control, as Word puts a source of its References in one. */
+const fieldAlone = (c: Control): Field | null => {
+  const [only, ...more] = c.children;
+  return only?.k === "field" && more.length === 0 ? only : null;
+};
+
+/** The markup of a copy of a control that holds a field alone: Word gives it an id of its own. Null where none is made. */
+function controlCopy(n: Named, c: Control): string | null {
+  const field = fieldAlone(c);
+  const inner = c.revs.length > 0 || field === null ? null : copyOf(n, field);
+  const content = child(n, c.at, "w:sdtContent");
+  const held = content < 0 ? [] : children(n, content);
+  const [first, last] = [held[0], held.at(-1)];
+  if (inner === null || first === undefined || last === undefined) return null;
+  const id = child(n, child(n, c.at, "w:sdtPr"), "w:id");
+  const { from, to } = elementRange(n.t, c.at);
+  return spliceXml(n.t.source.slice(from, to), [
+    ...(id < 0 ? [] : [{ ...elementRange(n.t, id), text: "" }]),
+    { from: elementRange(n.t, first).from, to: elementRange(n.t, last).to, text: inner },
+  ].map((x) => ({ ...x, from: x.from - from, to: x.to - from })));
+}
+
 const LEADS: ReadonlySet<string> = new Set(["REF", "PAGEREF", "NOTEREF"]);
 /** The bookmark a cross-reference leads to; null for any other field. */
 const ledTo = (f: Field): string | null =>
   LEADS.has(fieldName(f.instr)) ? (f.instr.trim().split(/\s+/u)[1] ?? "").replaceAll('"', "") : null;
 
 /**
- * Each token a field of the story shows, with the markup of a copy of the first such field that can be copied: none
- * for one that references to two places show, as a copy of the wrong one would lead there.
+ * Each token a field of the story shows, or a control that holds a field alone, with the markup of a copy of the first
+ * such one that can be copied: none for one that references to two places show, as a copy of the wrong one would lead
+ * there.
  */
 export const fieldCopies = (story: Story, wdoc: WDoc): ReadonlyMap<string, string> => copiesBy(story, [wdoc], () => copiesIn(story, wdoc));
 const copiesBy = keptWith<ReadonlyMap<string, string>>();
@@ -85,13 +111,14 @@ function copiesIn(story: Story, wdoc: WDoc): ReadonlyMap<string, string> {
   const led = new Map<string, string | null>();
   const apart = new Set<string>();
   for (const p of allPieces(story.blocks)) {
-    if (p.k !== "field") continue;
+    const field = p.k === "field" ? p : p.k === "control" ? fieldAlone(p) : null;
+    if (field === null) continue;
     const token = present([p], wdoc).text;
-    const to = ledTo(p);
+    const to = ledTo(field);
     if (led.has(token) && led.get(token) !== to) apart.add(token);
     led.set(token, to);
     if (copies.has(token)) continue;
-    const xml = copyOf(story.named, p);
+    const xml = p.k === "control" ? controlCopy(story.named, p) : copyOf(story.named, field);
     if (xml !== null) copies.set(token, xml);
   }
   for (const token of apart) copies.delete(token);
@@ -133,7 +160,8 @@ export function copiesOf(
         : story !== undefined && isEquation(token)
           ? (newEquation(story, token, spot) ?? undefined)
           : ((story === undefined ? null : captionCopy(story, token, spot.texts)) ?? all.get(token));
-    const made = xml ?? formOf(token);
+    const control = typeof xml === "string" && token.startsWith("⟦control ");
+    const made = control ? { xml: () => xml, defines: [] } : (xml ?? formOf(token));
     if (made !== null) copies.set(token, made);
   }
   const missing = [...new Set(tokens)].filter((x) => !copies.has(x));
@@ -153,7 +181,7 @@ export function withCopies(
   if (copies === undefined || copies.size === 0) return write(text);
   let out = "";
   let at = 0;
-  for (const m of text.matchAll(/⟦[^⟦⟧]*⟧/gu)) {
+  for (const m of text.matchAll(TOKENS)) {
     const copy = copies.get(m[0]);
     if (copy === undefined) continue;
     const xml =

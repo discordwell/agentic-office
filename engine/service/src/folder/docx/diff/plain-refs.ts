@@ -4,7 +4,7 @@
 // and the clause that has the number once the save is written is one that had it before, or none had (SetRef.was).
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderBase } from "@agentic-office/contracts/folder";
-import { refShown, remembering } from "@agentic-office/contracts/marks";
+import { refShown, remembering, TOKENS, tokensIn } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import { wordDiff } from "../../../core/ops/diff.ts";
 import { anotherBefore, ELSEWHERE, ITEMS, JOINED, NO_UNIT, NUMBER, OF_ANOTHER, PARTS, typedNumber } from "./pointer-words.ts";
@@ -34,7 +34,7 @@ const single = (word: string): boolean => ["s", "n", "en", "e", "es"].some((end)
 const phrasesIn: (text: string) => readonly PlainRef[] = remembering((text) => phrasesAnew(text));
 
 function phrasesAnew(text: string): PlainRef[] {
-  const plain = text.replace(/⟦[^⟦⟧]*⟧/gu, (t) => "\uFFFC".repeat(t.length));
+  const plain = text.replace(TOKENS, (t) => "\uFFFC".repeat(t.length));
   return [...plain.matchAll(PHRASE)].flatMap((m): PlainRef[] => {
     const [before, after] = [plain.slice(0, m.index), plain.slice(m.index + m[0].length)];
     if (ELSEWHERE.test(after) || OF_ANOTHER.test(after) || anotherBefore(before, m[0]) !== null) return [];
@@ -91,7 +91,7 @@ export interface PlainFacts {
 /** The words that a text's own references follow, and those of its references that show a number. */
 const liveIn = remembering((text) => ({
   words: [...text.matchAll(LIVE)].map((m) => m.groups?.["word"] ?? ""),
-  numbers: (text.match(/⟦[^⟦⟧]*⟧/gu) ?? []).filter((x) => /\d/u.test(refShown(x) ?? "")),
+  numbers: tokensIn(text).filter((x) => /\d/u.test(refShown(x) ?? "")),
 }));
 
 /** What the document says of its references; null: they are plain words, in the main, and new ones stay so. */

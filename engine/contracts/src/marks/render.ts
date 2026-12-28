@@ -65,12 +65,14 @@ export function escapeAll(text: string): string {
 
 /**
  * Words somebody typed, as a line writes them: whatever they look like, they read back as these words, less the spaces
- * around them. They are of one line, so a line's end in them is a space. A tab is ⇥; the signs ⇥ and ↵ themselves are a
+ * after them. They are of one line, so a line's end in them is a space. A tab is ⇥; the signs ⇥ and ↵ themselves are a
  * tab and a line break in a document, which has no such letters of ao's, nor a word in ⟦ ⟧.
  */
 export function plain(words: string): string {
-  const own = words.replace(/^[ \n\r]+|[ \n\r]+$/gu, "");
-  return `${LABEL_HEAD.test(own) ? "\\" : ""}${escapeAll(own).replaceAll("\t", "⇥")}`;
+  const own = words.replace(/^[\n\r]+|[ \n\r]+$/gu, "");
+  const first = own.search(/[^ ]|$/u);
+  const label = LABEL_HEAD.test(own.slice(first)) ? "\\" : "";
+  return `${own.slice(0, first)}${label}${escapeAll(own.slice(first)).replaceAll("\t", "⇥")}`;
 }
 
 /** An atom as the folder spells it: a note reference as [^n] or [^en], every other atom as the core's token. */

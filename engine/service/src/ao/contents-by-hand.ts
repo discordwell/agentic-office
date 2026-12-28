@@ -1,6 +1,7 @@
 // A contents list that is no field: lines typed one under another, or links, each the words of a heading further down,
 // with its number and mostly its page. No save and no update in Word brings it to the headings, so where a save that
 // changes them leaves its lines as they were, the receipt says which lines to write, as what, and what has no entry.
+import { TOKENS } from "@agentic-office/contracts/marks";
 
 const LINE = /^(?:\{([0-9a-z]{6})\} )?((?:\[[^\]]*\] )?\s*(?:#{1,9} |- )?)(.*)$/u;
 /** Fewer lines than this that name headings are no list. */
@@ -29,7 +30,7 @@ const isBody = (path: string): boolean => path === "body.md" || path.startsWith(
 const shown = (text: string): string =>
   text
     .replace(/⟦field [^⟦⟧]*?: "([^⟦⟧]*)"⟧/gu, "$1")
-    .replace(/⟦[^⟧]*⟧/gu, "")
+    .replace(TOKENS, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1")
     .replace(/⟨([^⟩]*)⟩/gu, "$1")
     .replace(/\*\*|<\/?u>/gu, "");

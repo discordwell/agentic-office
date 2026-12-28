@@ -1,6 +1,6 @@
 // What the form fields of a document take, for the folder's guide: each date field's format and each drop-down's list,
 // by the name a person reads the field by.
-import { formPlaces } from "@agentic-office/contracts/marks";
+import { formPlaces, TOKENS } from "@agentic-office/contracts/marks";
 import { keptWith } from "../kept.ts";
 import type { DocView, ViewBlock, ViewText } from "../projection/model.ts";
 import { fillablesIn } from "./fill-place.ts";
@@ -26,7 +26,6 @@ export interface FormFacts {
 
 /** The most words of a line a field without a name of its own goes by. */
 const LABEL = 5;
-const TOKENS = /⟦(?:[^⟦⟧]|⟦[^⟦⟧]*⟧)*⟧/gu;
 
 const textOf = (b: ViewBlock | undefined): string => (b?.body.k === "text" ? b.body.text : "");
 const cellOf = (b: ViewBlock | undefined): ViewText["cell"] => (b?.body.k === "text" ? b.body.cell : null);

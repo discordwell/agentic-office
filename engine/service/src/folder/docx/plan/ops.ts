@@ -246,6 +246,7 @@ export function opsOf(
           exact: c.exact,
           ...(c.marks === undefined ? {} : { marks: c.marks }),
           ...(c.fields === undefined ? {} : { fields: c.fields }),
+          ...(c.words === undefined ? {} : { words: c.words }),
         },
       ];
     }

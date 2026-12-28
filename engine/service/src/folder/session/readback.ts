@@ -25,7 +25,7 @@ import {
   tagOf,
   withoutFaces,
 } from "../docx/diff/index.ts";
-import { readsAs, shownFields, tokensMatchText } from "@agentic-office/contracts/marks";
+import { readsAs, shownFields, TOKEN_SOURCE, tokensMatchText } from "@agentic-office/contracts/marks";
 import { keptWith } from "../../core/kept.ts";
 import { showsEmpty } from "../docx/diff/empty-line.ts";
 import { leaves } from "../docx/diff/leaves.ts";
@@ -114,7 +114,7 @@ function asRefs(text: string, words: readonly string[]): string {
   const any = [...words]
     .sort((a, b) => b.length - a.length)
     .map((w) => w.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
-  return text.replace(new RegExp(`⟦[^⟦⟧]*⟧|${any.join("|")}`, "gu"), (m) => (m.startsWith("⟦") ? m : REFERENCE));
+  return text.replace(new RegExp(`${TOKEN_SOURCE}|${any.join("|")}`, "gu"), (m) => (m.startsWith("⟦") ? m : REFERENCE));
 }
 
 /**
