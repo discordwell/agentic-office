@@ -101,3 +101,15 @@ test("a new row inside a merge down a column says what to write there", async ()
   const r = await changed(file, [{ after: top, text: "| ⟨merged above⟩ | Barge |" }]);
   expect((await texts(r.file)).slice(2, 5)).toEqual(["| North quay | Skiff |", "| ⟨merged above⟩ | Barge |", "| ⟨merged above⟩ | Gig |"]);
 });
+
+test("a new row goes behind one whose text is longer than a line of the folder", async () => {
+  const file = berths(2, [
+    `<w:tr>${cell({ text: "Packing" })}${cell({ text: "The goods are packed in wood and marked with the order. ".repeat(40) })}</w:tr>`,
+    `<w:tr>${cell({ text: "Freight" })}${cell({ text: "Paid by the buyer." })}</w:tr>`,
+  ]);
+  const long = await named(file, "Packing");
+  for (const tracked of [false, true]) {
+    const now = await texts((await changed(file, [{ after: long, text: "| Insurance | None. |" }], { tracked })).file);
+    expect(now.filter((t) => t.startsWith("|")).map((t) => t.split(" ")[1])).toEqual(["Packing", "Insurance", "Freight"]);
+  }
+});

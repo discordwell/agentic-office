@@ -120,7 +120,7 @@ type Written = { readonly ok: true; readonly file: Uint8Array; readonly notes: r
 
 /** `start`, a file of one empty line, with this text in it. */
 export async function textWritten(start: Uint8Array, given: string, { author, now, like }: Writing): Promise<Written> {
-  const file = openedFile(start);
+  const file = await openedFile(start);
   if (!file.ok) return { ok: false, refused: [file.refused] };
   const { sheet } = readDocument(file.file.doc);
   const asked = parted(withPlaces(given, (name) => findStyle(sheet, name, "paragraph").ok || builtinNamed(name, "paragraph") !== null));
@@ -139,7 +139,7 @@ export async function textWritten(start: Uint8Array, given: string, { author, no
   };
   /** The line of the file as it is now that has this sign. */
   const lineOf = async (): Promise<(sign: string) => string> => {
-    const opened = openedFile(made.file);
+    const opened = await openedFile(made.file);
     const lines = opened.ok ? (await linesOf(opened.file)).lines : [];
     return (sign) => lines.find((l) => l.text.includes(sign))?.line ?? "";
   };

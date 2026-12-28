@@ -11,6 +11,7 @@ import type {
   ViewContext,
 } from "@agentic-office/contracts";
 import { blockLines, headerLines } from "@agentic-office/contracts/view";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import { bindAnchors, type BoundDoc, type BoundStory } from "../anchors/bind.ts";
 import { showsMarks } from "../marks/index.ts";
@@ -135,7 +136,10 @@ function nextInput(w: ReadWindow, story: BoundStory, at: number): ReadInput {
   };
 }
 
-export function project(state: DocState, window: ReadWindow, view: ViewContext): Projection {
+export const project = (state: DocState, window: ReadWindow, view: ViewContext): Projection => atOnce(projectSteps(state, window, view));
+
+/** As project, in steps. */
+export function* projectSteps(state: DocState, window: ReadWindow, view: ViewContext): Steps<Projection> {
   const bound = bindAnchors(viewOf(state.doc), state.anchors);
   const header = headerOf(view);
   const range = rangeOf(bound, window);
@@ -162,6 +166,7 @@ export function project(state: DocState, window: ReadWindow, view: ViewContext):
   let at = range.from;
   let groups = 0;
   while (at < to && groups < Math.max(1, window.limit)) {
+    yield;
     const end = groupEnd(story, at, to);
     const group: ProjectedBlock[] = [];
     // A cell is named by its row's grid, so a window holds no block of its own for it.
