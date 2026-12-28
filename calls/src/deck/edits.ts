@@ -413,6 +413,8 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
       const { sheet, k } = find(l);
       const entry = sheet.entries[k];
       if (entry === undefined) return;
+      const isEmpty = !sheet.entries.some((e) => e.laid?.kind === "alt" && e.laid.under === l.line);
+      if (isEmpty && (given.alt ?? "").trim() === "") throw new Unmade("alt_missing", `The place ${l.line} holds no picture yet, and a new one says what it shows, for people who cannot see it: give it as \`alt\`.`);
       Object.assign(entry, { text: withWords(entry.text, picture(given.bytes)), edit });
       if (given.alt !== undefined) altLine(sheet, k, given.alt);
       return;
@@ -421,6 +423,7 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
       const l = lineOf(given.on);
       if (l.kind !== "slide") throw new Unmade("place_unfit", "`on` names a slide's own line, the one that begins with `# slide`.");
       const { sheet } = find(l);
+      if (typeof given.alt !== "string" || given.alt.trim() === "") throw new Unmade("alt_missing", "A new picture says what it shows, for people who cannot see it: give it as `alt`.");
       const box = given.box === undefined ? "" : ` · x ${inch(given.box[0])} y ${inch(given.box[1])} w ${inch(given.box[2])} h ${inch(given.box[3])}`;
       const notes = sheet.entries.findIndex((e) => e.laid?.kind === "notes");
       return put(sheet, notes < 0 ? sheet.entries.length : notes, [`picture${box}: ${picture(given.bytes)}`, `  alt: ${oneLine(given.alt)}`]);

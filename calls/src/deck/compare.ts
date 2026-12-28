@@ -35,6 +35,14 @@ function byKey(was: readonly string[], now: readonly string[]): (number | null)[
 const asParagraph = (box: Laid, lines: readonly Laid[]): readonly Laid[] =>
   box.words === null || box.words === "" ? lines : [{ ...box, kind: "paragraph", text: box.text.slice(wordsAt(box.text) + 2), mark: "" }, ...lines];
 
+/** Whether a box is as it was but for its place, which is as much elsewhere as its group's. */
+const isAlong = (was: Laid, is: Laid, dx: number, dy: number): boolean => {
+  const at = / · x \S+ y \S+ w \S+ h \S+/u;
+  const near = (x = 0, y = 0): boolean => Math.abs(x - y) < 0.1;
+  const [a, b] = [was.box, is.box];
+  return a !== null && b !== null && was.text.replace(at, "") === is.text.replace(at, "") && near(a[0] + dx, b[0]) && near(a[1] + dy, b[1]) && near(a[2], b[2]) && near(a[3], b[3]);
+};
+
 /** A line that shows a reader nothing: an alt text, a chart's title or notes without words. */
 const isBlank = (l: Laid): boolean => (l.kind === "alt" || l.kind === "chart" || l.kind === "notes") && /:\s*$/u.test(l.text);
 
@@ -126,6 +134,13 @@ export function differences(old: Side, now: Side): Difference[] {
       if (own && headOf(oldText(was)) === headOf(nowText(l)) && (isParted || inner.some((d) => (d.now ?? d.was)?.kind === "chart" || ((d.now ?? d.was)?.kind === "paragraph" && !isOnce(d))))) out.splice(from, 1);
       else if (own && out[from]?.kind === "text") out.splice(from + 1, inner.length, ...inner.filter((d) => !isOnce(d)));
       boxes(a, b, u.filter((m) => m.kind === "box"), v.filter((m) => m.kind === "box"));
+      // A group that went elsewhere took its boxes along, which is told by its own line.
+      const [dx, dy] = [(l.box?.[0] ?? 0) - (was.box?.[0] ?? 0), (l.box?.[1] ?? 0) - (was.box?.[1] ?? 0)];
+      if (dx !== 0 || dy !== 0)
+        for (let i = out.length - 1; i > from; i--) {
+          const { kind, was: x, now: y } = out[i] as Difference;
+          if (kind === "text" && x?.box != null && y?.box != null && x.kind === "box" && isAlong(x, y, dx, dy)) out.splice(i, 1);
+        }
     });
   };
   const [oldIds, nowIds] = [[...olds.keys()], [...news.keys()]];

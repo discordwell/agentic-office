@@ -263,7 +263,7 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   // A place or fact is what its own change sets: words refused beside it are another's. A table's line holds none.
   if (s.fact !== undefined || s.off !== undefined || Object.keys(s.place).length > 0 || d.rows.length > 0) return HELD;
   // A picture's line names its image file, a drawing's its SVG, and a new piece's line may name its form (`content: chart column`): no words of it.
-  const form = /^(?:picture|drawing)\b/u.test(p.label) || (isNew(s, p.anchor) && formLine(p) !== null);
+  const form = /(?:^| · )(?:picture|drawing)\b/u.test(p.label) || (isNew(s, p.anchor) && formLine(p) !== null);
   if (p.text === null || p.text === "" || form) return HELD;
   return lineWords(s, unbulleted(p.text, wordsOf(d)), wordsOf(d), d.anchor);
 }
