@@ -2,7 +2,7 @@
 // workbook itself for one that something else than ao changed, which has no folder.
 import { IN_FOLDER, type ColumnRun, type Ways } from "@agentic-office/service/ao/xlsx";
 import { columnLetters } from "@agentic-office/types";
-import { sheetPath } from "./layout.ts";
+import { sheetPath } from "@agentic-office/service/folder/xlsx";
 
 export interface Where extends Ways {
   /** Before what to write into a sheet's cells. */

@@ -1,7 +1,7 @@
 // What the files under sheets/ say of a sheet whose name a line of book.md changes: which file holds the lines the
 // folder laid out for it. A file moved or copied keeps its head line, `# Tarn: A1:C9, 27 cells with content`, or at
 // least half of its other lines where it was typed again under the new name; a file written anew keeps no head line.
-import type { SheetFiles } from "@agentic-office/service/ao/xlsx";
+import type { SheetFiles } from "../../ao/xlsx/index.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 
 /** The text a file has in the folder now; null when it is gone. */

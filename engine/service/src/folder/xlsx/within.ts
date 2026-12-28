@@ -2,10 +2,9 @@
 // while the time left holds it, the turn's close (about a pass's work again) and the layout of the saved file (up to
 // twice the layout before). The lines of the calls not sent are not written, and the receipt says of each what became
 // of it (cut-lines.ts).
-import { batchesOf, type Call, type SheetEdit } from "@agentic-office/service/ao/xlsx";
-import type { DraftRev, FileId, SheetKey } from "@agentic-office/types";
-import type { Limit } from "../limit.ts";
-import type { SheetTurn } from "./engine.ts";
+import { batchesOf, type Call, type SheetEdit } from "../../ao/xlsx/index.ts";
+import type { DraftRev, SheetKey } from "@agentic-office/types";
+import type { Limit, SheetTurn } from "./turn.ts";
 import type { Pace, Sent } from "./send.ts";
 import { sendWhole } from "./whole.ts";
 
@@ -48,14 +47,13 @@ export const withKey = (call: Call, key: SheetKey): Call => ({
  */
 async function keyed(
   t: SheetTurn,
-  file: FileId,
   base: number,
   call: Call,
   refused: Sent["refused"][number][],
 ): Promise<Call[]> {
   const sheet = call.sheet;
   if (sheet === null || call.items.every((i) => i.keyed === undefined)) return [call];
-  const key = await t.s.sheetKey(file, sheet, base as DraftRev);
+  const key = await t.s.sheetKey(t.file, sheet, base as DraftRev);
   if (key === null) {
     const reason = { code: "sheet_not_found" as const, sheet, candidates: [] };
     refused.push(...call.items.map((i) => ({ edit: i.edit, reason })));
@@ -66,7 +64,6 @@ async function keyed(
 
 export async function sendWithin(
   t: SheetTurn,
-  file: FileId,
   base: number,
   calls: readonly Call[],
   limit: Limit,
@@ -79,8 +76,8 @@ export async function sendWithin(
   const late: Call[] = [];
   for (const batch of batchesOf(calls)) {
     const ready: Call[] = [];
-    for (const c of batch) ready.push(...(await keyed(t, file, base, c, refused)));
-    const r = await sendWhole(t, file, base, ready, pace);
+    for (const c of batch) ready.push(...(await keyed(t, base, c, refused)));
+    const r = await sendWhole(t, base, ready, pace);
     applied.push(...r.sent.applied);
     refused.push(...r.sent.refused);
     same.push(...r.sent.same);

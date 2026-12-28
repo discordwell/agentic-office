@@ -4,14 +4,13 @@
 // The calls go as few core batches (whole.ts); sendAlone sends one by itself: the line a refusal is about is dropped,
 // with its reason, and the rest of the call goes again (named.ts).
 import type { RefusalReason, Refused, SheetApplied } from "@agentic-office/contracts";
-import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import {
   columnLetters,
   MAX_COLS,
   MAX_ROWS,
   type Area,
   type DraftRev,
-  type FileId,
   type RangeAt,
   type SheetKey,
   type SheetOp,
@@ -33,10 +32,9 @@ import {
   type Item,
   type SheetEdit,
   type Span,
-} from "@agentic-office/service/ao/xlsx";
-import { writing } from "../save-stopped.ts";
-import { linesOf } from "./being-written.ts";
-import type { SheetTurn } from "./engine.ts";
+} from "../../ao/xlsx/index.ts";
+import { writing } from "./being-written.ts";
+import type { SheetTurn } from "./turn.ts";
 import { appliedEdits } from "./apart.ts";
 import { divided, lineNamed, unchangedNamed } from "./named.ts";
 
@@ -269,7 +267,6 @@ export function inputOf(c: Call, base: number): Record<string, unknown> {
  */
 async function sendOne(
   t: SheetTurn,
-  file: FileId,
   base: number,
   call: Call,
   items: readonly Item[],
@@ -282,7 +279,7 @@ async function sendOne(
     if ("outcome" in parsed) return parsed;
     ops = withMore(parsed.ops, items);
   }
-  return (await t.s.apply(file, { base: base as DraftRev, ops }, t.call())).result;
+  return (await t.s.apply(t.file, { base: base as DraftRev, ops }, t.call())).result;
 }
 
 /**
@@ -292,7 +289,6 @@ async function sendOne(
  */
 export async function sendAlone(
   t: SheetTurn,
-  file: FileId,
   base: number,
   call: Call,
   pace: Pace,
@@ -305,7 +301,7 @@ export async function sendAlone(
     const now = items;
     if (!pace.go()) return { sent: { applied, refused, said: [], same }, late: [now, ...queue].map((x) => ({ ...call, items: x })) };
     const out = await pace.time(() =>
-      writing(() => linesOf(now.map((i) => i.edit)), () => sendOne(t, file, base, call, now)),
+      writing(now.map((i) => i.edit), () => sendOne(t, base, call, now)),
     );
     if (out.outcome === "applied") {
       applied.push({ ...appliedEdits(now), result: out });

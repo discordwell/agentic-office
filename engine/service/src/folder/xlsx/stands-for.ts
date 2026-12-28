@@ -2,7 +2,7 @@
 // would lose what the agent's file still holds: the save writes the sheet's rows anew (the label and half the cells of
 // a row that stays say something else), puts a new row where rows go out, or the line holds a row that goes out,
 // moved. A row taken out beside a line refused for a reason of its own goes, as the agent asked.
-import { headedLefts, listsBeside, parseSheet, same, type Parsed, type SheetLayout } from "@agentic-office/service/ao/xlsx";
+import { headedLefts, listsBeside, parseSheet, same, type Parsed, type SheetLayout } from "../../ao/xlsx/index.ts";
 
 /** The rows and columns a save takes out of a sheet, as laid out. */
 export interface Lost {

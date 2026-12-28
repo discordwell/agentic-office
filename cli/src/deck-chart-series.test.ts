@@ -10,7 +10,7 @@ import { ao, edit, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { partTexts } from "./testing/like-deck.ts";
 import { newDeck } from "./testing/new-deck.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 afterEach(removeCopies);
 

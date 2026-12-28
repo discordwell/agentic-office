@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { printEstimate, type PrintEstimate } from "@agentic-office/service/core/printing";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 afterEach(removeCopies);
 

@@ -9,20 +9,17 @@ import {
   type CopyEdit,
   type Problem,
   type SheetEdit,
-} from "@agentic-office/service/ao/xlsx";
-import type { XlsxBase } from "./folder.ts";
+} from "../../ao/xlsx/index.ts";
 import { sectionOver, sheetOver } from "./copied-files.ts";
-import type { Cut } from "./cut-lines.ts";
+import type { Cut } from "./cut-edits.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import type { Sent } from "./send.ts";
 import type { Now } from "./sheet-files.ts";
 
-/** What the steps a save made before this one sent, renames or copies, and the folder's base before them. */
+/** What the steps a save made before this one sent, renames or copies, and what they could not write. */
 export interface Before {
   readonly sent: Sent;
   readonly problems: readonly Problem[];
-  readonly notes: readonly string[];
-  readonly base: XlsxBase;
 }
 export const NOTHING: Sent = { applied: [], refused: [], said: [], same: [] };
 

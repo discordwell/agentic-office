@@ -12,16 +12,15 @@ import {
   type Problem,
   type SheetEdit,
   type SortLine,
-} from "@agentic-office/service/ao/xlsx";
+} from "../../ao/xlsx/index.ts";
 import { formatA1 } from "@agentic-office/types";
-import { readHost } from "@agentic-office/host/state";
 import { NOTHING } from "./copies-first.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import type { Sent } from "./send.ts";
-import { turned, type Turn, type Turned } from "./turned.ts";
+import { turned, type Laid, type Turn, type Turned } from "./turn.ts";
 
-export interface Last {
-  readonly after: Turned["after"];
+export interface Last<L extends Laid> {
+  readonly after: L;
   /** The sorts made, and those that asked for the order the rows had. */
   readonly sent: Sent;
   readonly problems: readonly Problem[];
@@ -44,7 +43,7 @@ function sheetOver(text: string, line: number): string | null {
 }
 
 /** Whether the save left a line unwritten that names a row of the sheet. */
-function unwritten(sheet: string, turn: Turn, t: Turned, problems: readonly Problem[]): boolean {
+function unwritten<L extends Laid>(sheet: string, turn: Turn<L>, t: Turned<L>, problems: readonly Problem[]): boolean {
   const ofSheet = (e: SheetEdit): boolean => e.kind !== "tab" && e.sheet === sheet;
   const names = (p: Problem): boolean => {
     if (p.file === sheetPath(sheet)) return true;
@@ -93,15 +92,15 @@ const quiet = (sent: Sent): Sent["applied"] =>
 const WAITS = "it waits until every other line of its sheet is written, as those name rows by their numbers: fix them and save again";
 
 /** The sorts made on the file as `t` left it; `problems`: the save's lines no edit was read from, or that wait. */
-export async function sortsLast(
-  turn: Turn,
-  t: Turned,
+export async function sortsLast<L extends Laid>(
+  turn: Turn<L>,
+  t: Turned<L>,
   lines: readonly SortLine[],
   problems: readonly Problem[],
-): Promise<Last> {
+): Promise<Last<L>> {
   const { layout } = t.after;
   const written = t.sent.applied.flatMap((a) => a.edits);
-  const named = nowNamed(turn.now.model, layout.model);
+  const named = nowNamed(turn.now.layout.model, layout.model);
   const left: Problem[] = [];
   const kept = new Map<string, Kept[]>();
   const sorts: Sort[] = [];
@@ -128,9 +127,7 @@ export async function sortsLast(
   }
   const none = { after: t.after, sent: NOTHING, problems: left, said: [], kept };
   if (sorts.length === 0) return none;
-  const h = readHost(turn.p) ?? turn.h;
-  const base = { ...turn.base, version: t.after.version };
-  const s = await turned({ ...turn, h, base, now: layout }, sorts);
+  const s = await turned({ ...turn, now: t.after }, sorts);
   const line = (e: SheetEdit): SortLine | undefined => lines.find((l) => l.from === e.from);
   for (const r of s.sent.refused) {
     const l = line(r.edit);
@@ -158,7 +155,7 @@ export async function sortsLast(
 /** The files the folder keeps, with each sort line not made at the end of its sheet's, where the file has it no more. */
 export function withSorts(
   files: ReadonlyMap<string, string>,
-  last: Last | null,
+  last: Last<Laid> | null,
   laid: WorkbookLayout,
 ): ReadonlyMap<string, string> {
   if (last === null || last.kept.size === 0) return files;

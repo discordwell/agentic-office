@@ -56,13 +56,12 @@ import { chartCellsRead, chartLooks, chartsCrowded, chartsPastValues } from "./c
 import { chartsOver, chartTextsLine } from "./charts-over.ts";
 import { bookTexts, unsourcedLines, writtenWords } from "./dates.ts";
 import { frozenTall } from "./frozen-tall.ts";
-import { sheetPath } from "./layout.ts";
+import { type Sent, sheetPath } from "@agentic-office/service/folder/xlsx";
 import type { Folders } from "./lines-now.ts";
 import { notWritten, sameLines, writtenLines } from "./lines-written.ts";
 import { opensSaid } from "./opens-said.ts";
 import { pagesChanged } from "./pages-said.ts";
 import { refusedOnce } from "./refused-once.ts";
-import type { Sent } from "./send.ts";
 import { unwrittenReads } from "./unwritten-reads.ts";
 
 /**

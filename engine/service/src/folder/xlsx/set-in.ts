@@ -17,24 +17,22 @@ import {
   setInEdits,
   setInRanges,
   setInSaid,
-} from "@agentic-office/service/ao/xlsx";
-import type { WorkbookModel } from "@agentic-office/service/core/sml";
-import { parseA1, type FileId } from "@agentic-office/types";
-import type { Limit } from "../limit.ts";
-import type { SheetTurn } from "./engine.ts";
+} from "../../ao/xlsx/index.ts";
+import type { WorkbookModel } from "../../core/sml/index.ts";
+import { parseA1 } from "@agentic-office/types";
+import type { Limit, SheetTurn } from "./turn.ts";
 import { ALWAYS, type Sent } from "./send.ts";
 import { sendWhole } from "./whole.ts";
 
 /** What `sent` left, with the words of the sheets it made set in and their headings right; as it is where less than half the call's time is left. */
 export async function sendSetIn(
   t: SheetTurn,
-  file: FileId,
   before: WorkbookModel,
   sent: Sent,
   limit: Limit,
 ): Promise<Sent> {
   const draft = sent.applied.at(-1)?.result.draft.after;
-  const now = draft === undefined || limit.left() < limit.seconds * 500 ? null : await t.s.bookNow(file);
+  const now = draft === undefined || limit.left() < limit.seconds * 500 ? null : await t.s.bookNow(t.file);
   if (draft === undefined || now === null) return sent;
   const held = new Set(before.sheets.filter((s) => s.cells.count > 0).map((s) => s.key));
   // A copy keeps the looks of the sheet it was made of.
@@ -52,7 +50,7 @@ export async function sendSetIn(
     chunks("sheet.format", sheet, edits.map((e) => item(e, "targets", { ...e.target })), CELLS),
   );
   if (calls.length === 0) return sent;
-  const more = (await sendWhole(t, file, draft, calls, ALWAYS)).sent;
+  const more = (await sendWhole(t, draft, calls, ALWAYS)).sent;
   if (more.refused.length > 0) return { ...sent, applied: [...sent.applied, ...unsaid(more)] };
   const right = made.flatMap((s) => headingRanges(s.sheet, s.headings));
   const ranges = made.flatMap((s) => setInRanges(s.sheet, s.columns));

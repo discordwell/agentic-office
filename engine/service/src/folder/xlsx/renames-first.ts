@@ -2,7 +2,7 @@
 // the renames on their own, then the rest, read against the workbook as they leave it, where each name is one sheet's.
 // Between the two the folder is laid out from the renamed file with the agent's files kept: a renamed sheet's own file
 // goes under its new name where the agent left it under the old one, and its section of format.md and charts.md too.
-import { namesHandedOn, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { namesHandedOn, type SheetEdit } from "../../ao/xlsx/index.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import { headed, sheetFiles, type Now } from "./sheet-files.ts";
 

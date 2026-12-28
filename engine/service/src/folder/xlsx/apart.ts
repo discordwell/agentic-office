@@ -3,7 +3,7 @@
 // is refused for one of its cells, its rows go in without values, and where another insert or delete of the batch is
 // refused, so do the rows whose formulas counted on it: each cell then goes as a cell line under an insert line does,
 // its formula worked out from what was made, so that one refused costs itself alone.
-import { runCell, type Item, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { runCell, type Item, type SheetEdit } from "../../ao/xlsx/index.ts";
 import type { Sent } from "./send.ts";
 
 type Insert = Extract<SheetEdit, { kind: "insert" }>;

@@ -5,7 +5,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import { parseA1 } from "@agentic-office/types";
 import { recounted, withoutValues } from "./apart.ts";
-import { addressesOf, opNamed, readsSheet, type Call, type Item } from "@agentic-office/service/ao/xlsx";
+import { addressesOf, opNamed, readsSheet, type Call, type Item } from "../../ao/xlsx/index.ts";
 
 const SHEET = /^(?:'((?:[^']|'')+)'|([^!]+))!/u;
 const bare = (at: string): string => at.replace(SHEET, "").replaceAll("$", "");

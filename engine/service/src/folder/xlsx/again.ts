@@ -2,8 +2,8 @@
 // the cells and notes of the new lines, written where the inserts made them, and the looks and rules over the lines they
 // add, as one more core batch (whole.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
-import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
-import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { shownFormula, translateFormula } from "../../core/formula/index.ts";
+import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import {
   CELLS,
   chunks,
@@ -22,11 +22,11 @@ import {
   type Item,
   type NewCell,
   type SheetEdit,
-} from "@agentic-office/service/ao/xlsx";
-import { columnLetters, formatA1, parseA1, type Area, type FileId, type SheetKey, type ValueInput } from "@agentic-office/types";
+} from "../../ao/xlsx/index.ts";
+import { columnLetters, formatA1, parseA1, type Area, type SheetKey, type ValueInput } from "@agentic-office/types";
 import { afterRenames } from "./after-renames.ts";
 import { cellsApart, together } from "./apart.ts";
-import type { SheetTurn } from "./engine.ts";
+import type { SheetTurn } from "./turn.ts";
 import { ALWAYS, mergeCalls, ruleCalls, type Sent } from "./send.ts";
 import { sendWhole } from "./whole.ts";
 import { withKey } from "./within.ts";
@@ -261,7 +261,6 @@ async function lateOnes(
  */
 export async function sendAgain(
   t: SheetTurn,
-  file: FileId,
   laidOut: WorkbookModel,
   asked: readonly SheetEdit[],
   first: Sent,
@@ -271,8 +270,8 @@ export async function sendAgain(
     model,
     sent.applied.flatMap((a) => a.edits),
   );
-  const fresh = newLines(model, edits, sent, await t.s.bookNow(file));
-  const late = await lateOnes(model, edits, sent, (sheet) => t.s.sheetNow(file, sheet));
+  const fresh = newLines(model, edits, sent, await t.s.bookNow(t.file));
+  const late = await lateOnes(model, edits, sent, (sheet) => t.s.sheetNow(t.file, sheet));
   const calls = [...again.calls, ...fresh.calls, ...late.calls];
   const draft = sent.applied.at(-1)?.result.draft.after;
   const was = {
@@ -281,7 +280,7 @@ export async function sendAgain(
     same: [...sent.same, ...fresh.held, ...late.same],
   };
   if (calls.length === 0 || draft === undefined) return together(given(was));
-  const more = await sendWhole(t, file, draft, calls, ALWAYS);
+  const more = await sendWhole(t, draft, calls, ALWAYS);
   return together(given({
     applied: [
       ...sent.applied,

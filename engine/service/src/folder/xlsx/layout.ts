@@ -4,7 +4,7 @@
 // sheet under sheets/.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { GuideForm } from "@agentic-office/contracts/folder";
-import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, openPackage } from "../../core/index.ts";
 import {
   bookText,
   chartsLayout,
@@ -19,11 +19,17 @@ import {
   type LooksLayout,
   type SheetLayout,
   type SheetLine,
-} from "@agentic-office/service/ao/xlsx";
-import { readWorkbook, type WorkbookModel } from "@agentic-office/service/core/sml";
-import type { LaidFile } from "../laid.ts";
+} from "../../ao/xlsx/index.ts";
+import { readWorkbook, type WorkbookModel } from "../../core/sml/index.ts";
 
 export { sheetPath };
+
+/** A file of the folder as it is laid out. */
+export interface LaidFile {
+  readonly text: string;
+  /** Whether the agent may change it. */
+  readonly editable: boolean;
+}
 
 export interface WorkbookLayout {
   readonly model: WorkbookModel;
