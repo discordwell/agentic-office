@@ -221,10 +221,10 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
 
   /** The files of new and moved slides, named so that they sort after the slide they go after. */
   let made = 0;
-  const nameAfter = (sheet: Sheet | null): string => {
+  const nameAfter = (sheet: Sheet | null, isCopy = false): string => {
     const first = base.slides[0]?.file ?? "slides/01-a.md";
     const stem = sheet === null ? first.replace(/\d+.*$/u, (n) => `${"0".repeat(/^\d+/u.exec(n)?.[0].length ?? 2)}`) : sheet.file.replace(/\.md$/u, "");
-    return `${stem}z${String(++made).padStart(4, "0")}.md`;
+    return `${stem}z${String(++made).padStart(4, "0")}${isCopy ? "-copy" : ""}.md`;
   };
 
   /** A slide that goes elsewhere is of the section it goes into: that of the slide it goes after, or of the first. */
@@ -553,7 +553,7 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       const own = (base.files[source?.file ?? ""] ?? "").replace(/\n$/u, "").split("\n");
       const before = to === null ? null : find(to).sheet;
       const copy: Sheet = {
-        file: nameAfter(before),
+        file: nameAfter(before, true),
         slide: null,
         entries: own.map((text, k) => {
           const laid = at.get(`${source?.file ?? ""}:${k}`);

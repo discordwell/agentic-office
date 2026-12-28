@@ -4,6 +4,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { AnchorId, OpId, ReplaceWords } from "@agentic-office/types";
+import type { ParagraphModel } from "../pml/index.ts";
 import { applyRegions, isAtom, tokenize, wordDiff, type Region } from "../ops/diff.ts";
 import { keptMarksProblem, runsOf } from "../ops/marked.ts";
 import { markupOf } from "./markup.ts";
@@ -117,6 +118,19 @@ export function planReplace(
 }
 
 /**
+ * The first words of a line that has none, given without marks. The line does not show that its own look is bold or
+ * underlined, so its words take the rest of that look and are as they were given.
+ */
+function unmarked(w: DeckWork, t: TextTarget, model: ParagraphModel, text: string, regions: readonly Region[]): Region[] {
+  if (text.trim() !== "") return [...regions];
+  const { drop } = lineOf(w, t.loc, t.p, model);
+  const own = runMarks(w, t.loc, t.p, model, model.runs.length === 0 ? null : 0);
+  if (own.every((m) => drop.includes(m))) return [...regions];
+  const marks = own.filter((m) => drop.includes(m));
+  return regions.map((r) => ({ ...r, runs: [{ text: r.text, marks }] }));
+}
+
+/**
  * The word regions of `words` over [from, to) of the paragraph as the batch now holds it, with the runs its marks
  * give; `shift` is how far earlier passages of the same paragraph moved the span from where the line reads it.
  */
@@ -131,7 +145,8 @@ function regionsOf(
   const { span, shift } = at;
   const diff = wordDiff(text.slice(span.from, span.to), span.from, words.text, at.exact);
   const model = t.loc.body.paragraphs[t.p];
-  if (words.marks.length === 0 || model === undefined) return { ok: true, regions: diff.regions };
+  if (model === undefined) return { ok: true, regions: diff.regions };
+  if (words.marks.length === 0) return { ok: true, regions: at.exact ? unmarked(w, t, model, text, diff.regions) : diff.regions };
   const line = lineOf(w, t.loc, t.p, model);
   const kept = diff.kept.map((k) => ({ ...k, doc: k.doc - shift }));
   const path = `ops[${index}].replace`;
