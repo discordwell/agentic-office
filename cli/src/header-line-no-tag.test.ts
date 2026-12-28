@@ -28,6 +28,21 @@ for (const track of [[], ["--track"]] as const)
       expect(readFileSync(path, "utf8")).toMatch(/^\{\w{6}\} \[section 1 · header[^\]]*\] For members only$/mu);
     });
 
+it.each([
+  ["- Issue 2", "ListBullet"],
+  ["1. Issue 2", "ListNumber"],
+  ["[section 1 · header] - Issue 2", "ListBullet"],
+])("an item typed under a header's line, as %s, is an item of a list", async (typed, style) => {
+  const file = wordFile("Slip rules.docx", para("Boats are tied at both ends."), HEAD);
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  const path = `${file}.ao/header-footer.md`;
+  const lines = readFileSync(path, "utf8").split("\n");
+  writeFileSync(path, lines.toSpliced(lines.findIndex((l) => l.includes("Slip rules")) + 1, 0, typed).join("\n"));
+  const r = await runAo(["save", file], {});
+  expect(r.exit, r.text).toBe(0);
+  expect(mainXml(file, "/word/header1.xml")).toMatch(new RegExp(`<w:pStyle w:val="${style}"/>.*Issue 2`, "su"));
+});
+
 /** The words of the file's header and of its footer, a field as its name, and where each stands. */
 function shown(file: string): Record<string, string> {
   return Object.fromEntries(

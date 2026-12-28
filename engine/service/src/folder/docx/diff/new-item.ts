@@ -12,6 +12,7 @@ import { likeOf } from "./like.ts";
 import { itemLike, listPlan, startFields, type ListPlan } from "./list-plan.ts";
 import type { BlockLine } from "./line.ts";
 import { kindOfLabel, sameForm, tagKind, type ListKind } from "./lists.ts";
+import { placementOf } from "./placements.ts";
 import type { Entry, Seq } from "./seq.ts";
 
 export interface NewItem {
@@ -162,7 +163,7 @@ export function newItem(
 ): NewItem {
   const { entries } = w.seq;
   const named = line.meta.some((m) => LIKE.test(m)) ? likeOf(entries, k, line) : null;
-  const tag = tagOf(line.meta);
+  const tag = tagOf(placementOf(line.meta) === null ? line.meta : line.meta.slice(2));
   const plan = listPlan(entries, k, level, true);
   const own = named ?? copiedItem(w, k, level, tag, plan);
   const clause = own === null && line.marker?.m === "item" ? clauseLike(w.seq, k, tag) : null;
