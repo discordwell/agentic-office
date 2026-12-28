@@ -212,6 +212,8 @@ export function walkPart(n: Named, part: PartName): { found: Found[]; problems: 
   // paragraph, after its words: then the mark takes the range that ended there.
   const marks = new Map<number, number[]>();
   const last: LastRange = new Map();
+  /** The end of a property change, which holds the properties as they were: a mark among those is none of the file's now. */
+  let former = -1;
   /** Names the marks whose paragraph ends before token `at`. */
   const settle = (at: number): void => {
     for (const end of [...marks.keys()].filter((e) => e < at).sort((a, b) => a - b)) {
@@ -235,7 +237,8 @@ export function walkPart(n: Named, part: PartName): { found: Found[]; problems: 
       problems.push({ part, at: el, shape: "custom_xml_move_range" });
       continue;
     }
-    if (!REVISION_ELEMENTS.has(name)) continue;
+    if (!REVISION_ELEMENTS.has(name) || el < former) continue;
+    if (name.endsWith("PrChange")) former = n.t.pair[el] ?? el;
     const placement = placementOf(n, el);
     const outer = enclosing(n, el);
     const side = name === "w:moveFrom" ? "from" : "to";

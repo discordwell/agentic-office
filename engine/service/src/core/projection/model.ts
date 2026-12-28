@@ -31,6 +31,11 @@ export interface ViewText {
     readonly level: number;
     readonly label: string | null;
   } | null;
+  /**
+   * The label Word shows on it while the pending changes are open, where that is another: Word counts a paragraph that a
+   * pending change deletes until the change is decided. Left out where it is `list`'s.
+   */
+  readonly labelNow?: string;
   /** The table's index in the story's blocks, and the cell's row and column from 1. */
   readonly cell: { readonly table: number; readonly row: number; readonly column: number } | null;
   readonly facts: readonly BlockFact[];
@@ -38,6 +43,13 @@ export interface ViewText {
   readonly comments: readonly { readonly id: string; readonly quote: string }[];
   /** The paragraphs deleted whole whose changes and comments it lists (flatten.ts), a deleted row's cells' too. */
   readonly gone?: readonly WPara[];
+}
+/** A paragraph that a list numbers, whether or not a block shows it: its label, and what its level and those above count. */
+export interface CountedItem {
+  readonly listId: number;
+  readonly level: number;
+  readonly label: string | null;
+  readonly counts: readonly number[];
 }
 /** A paragraph a block content control holds, which the view shows only as the control's one block. */
 export interface HeldText {
@@ -91,8 +103,14 @@ export type ViewBody =
       readonly plain?: readonly number[];
       /** A block content control's paragraphs, in reading order, which a table of contents collects. */
       readonly held?: readonly HeldText[];
+      /** The comments of a paragraph that shows no words, on its first object, and those inside a block content control. */
+      readonly comments?: ViewText["comments"];
     }
   | { readonly k: "section_mark"; readonly facts: string };
+
+/** The comments a block lists. */
+export const commentsListed = (body: ViewBody): ViewText["comments"] =>
+  body.k === "text" || body.k === "opaque" ? (body.comments ?? []) : [];
 
 /** The model element a view block shows, so a writer can find it. */
 export type ViewSource =
@@ -124,6 +142,8 @@ export interface StoryView {
   readonly scope: StoryScope;
   readonly part: PartName;
   readonly blocks: readonly ViewBlock[];
+  /** By element: every paragraph a list numbers, in the order it counts them. */
+  readonly counted: ReadonlyMap<number, CountedItem>;
   /** The highest ordinal, which is the story's block count as windows and the outline count it. */
   readonly total: number;
   readonly editable: Editability;

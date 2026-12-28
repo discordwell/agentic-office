@@ -3,7 +3,7 @@
 import { nameOf, numOf, pdfArray, pdfNum, pdfRef, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { displaySize, resolve, type PageModel, type PageNode, type PdfModel } from "../read/index.ts";
 import { userPoint } from "../notes/space.ts";
-import { destPage } from "../pages/outline.ts";
+import { destPage } from "../read/destinations.ts";
 import { figure, type EntryWords } from "./lines.ts";
 
 /** A title without its part's number, by letters and figures alone. */

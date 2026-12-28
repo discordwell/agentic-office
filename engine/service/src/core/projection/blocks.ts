@@ -15,7 +15,7 @@ import { styleMarksOf } from "../marks/index.ts";
 import { moveParts, paneChanges } from "../revisions/registry/index.ts";
 import { wordsDigest, type CommentInfo, type WDoc } from "../wml/index.ts";
 import { struckRanges } from "../comments/visible.ts";
-import type { LeftOutRow, ViewBlock, ViewBody, ViewText } from "./model.ts";
+import { commentsListed, type LeftOutRow, type ViewBlock, type ViewBody, type ViewText } from "./model.ts";
 import type { RawPending } from "./present.ts";
 import { editabilityOf, shutBox } from "./policy.ts";
 import { present } from "./present.ts";
@@ -62,8 +62,8 @@ const asideOf = (wdoc: WDoc, c: CommentInfo): Pick<ProjectedComment, "aside"> =>
  * A thread on deleted words quotes those words, and says whether Word shows it (comments/visible.ts): a range that
  * takes in a kept word beside them for Word's sake quotes the deleted words alone, as the agent's comment line did.
  */
-function commentsOf(wdoc: WDoc, body: ViewText): ProjectedComment[] {
-  return body.comments.map((c) => {
+function commentsOf(wdoc: WDoc, body: ViewBody): ProjectedComment[] {
+  return commentsListed(body).map((c) => {
     const info = wdoc.comments.get(c.id);
     const parent = info?.replyTo ?? null;
     const struck = parent === null ? struckRanges(wdoc).get(c.id) : undefined;
@@ -195,7 +195,7 @@ export function projectedBlock(
 ): ProjectedBlock {
   const b = bs.story.blocks[i];
   if (b === undefined) throw new RangeError(`no block ${i} in the ${bs.story.scope} story`);
-  return b.body.k === "text" ? textBlockOf(bs, i, wdoc, viewer, parts, marks) : other(b.body, otherBlock(bs, i, b, b.body, viewer, parts));
+  return b.body.k === "text" ? textBlockOf(bs, i, wdoc, viewer, parts, marks) : other(b.body, otherBlock(bs, i, b, b.body, wdoc, viewer, parts));
 }
 
 function otherBlock(
@@ -203,6 +203,7 @@ function otherBlock(
   i: number,
   b: ViewBlock,
   body: Exclude<ViewBody, { readonly k: "text" }>,
+  wdoc: WDoc,
   viewer: ToolActor,
   parts: readonly ProtectedPart[],
 ): ProjectedBlock {
@@ -260,6 +261,7 @@ function otherBlock(
         ...(body.alt === undefined ? {} : { alt: body.alt }),
         ...(body.words === undefined ? {} : { words: body.words }),
         ...(body.plain === undefined || shutBox(bs.story, parts) ? {} : { plain: body.plain }),
+        ...(body.comments === undefined ? {} : { comments: commentsOf(wdoc, body) }),
       };
     case "section_mark":
       return { ...base, kind: "section_mark", facts: body.facts };

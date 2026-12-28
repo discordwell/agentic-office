@@ -6,6 +6,8 @@ interface Day {
   readonly y: number;
   readonly m: number;
   readonly d: number;
+  /** Its hour, minute and second; midnight where it has none, as a picked date's is. */
+  readonly time?: readonly [h: number, m: number, s: number];
 }
 /** A language's names of the months and the days of the week, as a date writes them; the week from Sunday. */
 export interface DateNames {
@@ -40,7 +42,7 @@ const ENGLISH: DateNames = {
 /** One name of each month or weekday in the language, as a date writes it ("января", not "январь"). */
 function intlNames(lid: string): DateNames {
   const names = (type: "month" | "weekday", opts: Intl.DateTimeFormatOptions, days: readonly number[]): string[] => {
-    const form = new Intl.DateTimeFormat(lid, { ...opts, timeZone: "UTC" });
+    const form = new Intl.DateTimeFormat(lid, { ...opts, calendar: "gregory", timeZone: "UTC" });
     return days.map((at) => form.formatToParts(at).find((p) => p.type === type)?.value ?? "");
   };
   const months = [...Array(12).keys()].map((k) => Date.UTC(2001, k, 15));
@@ -68,9 +70,10 @@ export function dateNames(lid: string | null): DateNames {
   }
 }
 
-/** The format's pieces: 'quoted' text, am/pm, a run of one field letter, or other text. Case tells M from m. */
+/** The format's pieces: 'quoted' text, am/pm, a run of one field letter, or other text. Case tells M from m; a day and a year take either. */
 function piecesOf(format: string): string[] {
-  return format.match(/'[^']*'|[aA][mM]\/[pP][mM]|([dMyhHms])\1*|[^'dMyhHmsaA]+|./gsu) ?? [];
+  const pieces = format.match(/'[^']*'|[aA][mM]\/[pP][mM]|([dDMyYhHms])\1*|[^'dDMyYhHmsaA]+|./gsu) ?? [];
+  return pieces.map((p) => (/^[DY]+$/u.test(p) ? p.toLowerCase() : p));
 }
 
 const pad = (n: number): string => String(n).padStart(2, "0");
@@ -87,17 +90,18 @@ const numberOrName = (
 
 function shownPiece(p: string, day: Day, names: DateNames): string {
   if (p.startsWith("'")) return p.slice(1, -1);
-  if (/^am\/pm$/iu.test(p)) return p.startsWith("A") ? "AM" : "am";
+  const [hour, minute, second] = day.time ?? [0, 0, 0];
+  if (/^am\/pm$/iu.test(p)) return (p.startsWith("A") ? ["AM", "PM"] : ["am", "pm"])[hour < 12 ? 0 : 1] ?? "";
   const n = p.length;
   const f = p.charAt(0);
   if (f === "d") return numberOrName(n, day.d, [names.shortDays, names.days], weekday(day));
   if (f === "M") return numberOrName(n, day.m, [names.short, names.months], day.m - 1);
   if (f === "y") return n <= 2 ? pad(day.y % 100) : String(day.y).padStart(4, "0");
-  if (f === "h") return "12";
-  return f === "H" || f === "m" || f === "s" ? (n === 1 ? "0" : "00") : p;
+  const clock = { h: hour % 12 === 0 ? 12 : hour % 12, H: hour, m: minute, s: second }[f];
+  return clock === undefined ? p : n === 1 ? String(clock) : pad(clock);
 }
 
-/** A date as the control shows it: its pieces, a picked date's time being midnight. */
+/** A date as the control shows it. */
 function shownAs(day: Day, format: string, names: DateNames): string {
   return piecesOf(format)
     .map((p) => shownPiece(p, day, names))
@@ -194,10 +198,24 @@ export function dateOf(
   control: { readonly format: string; readonly lid: string | null },
 ): { readonly full: string; readonly shown: string } | null {
   const names = dateNames(control.lid);
-  const day = readDay(text, control.format, names);
+  // Word reads D and Y as d and y; M is a month, and m a minute.
+  const format = control.format.replaceAll(/'[^']*'|[DY]/gu, (x) => (x.length === 1 ? x.toLowerCase() : x));
+  const day = readDay(text, format, names);
   if (day === null) return null;
   return {
     full: `${String(day.y).padStart(4, "0")}-${pad(day.m)}-${pad(day.d)}T00:00:00Z`,
-    shown: shownAs(day, control.format, names),
+    shown: shownAs(day, format, names),
   };
+}
+
+const ISO = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$/u;
+
+/** "2027-04-03" or "2027-04-03T14:30:00" as a field of this format shows it, or null where it names no day. */
+export function shownDate(iso: string, format: string, lid: string | null): { readonly full: string; readonly shown: string } | null {
+  const [, y, m, d, h, min, s] = ISO.exec(iso) ?? [];
+  const day = dayOf(y === undefined ? null : Number(y), Number(m), Number(d));
+  const time = [Number(h ?? 0), Number(min ?? 0), Number(s ?? 0)] as const;
+  if (day === null || time[0] > 23 || time[1] > 59 || time[2] > 59) return null;
+  const clock = time.map(pad).join(":");
+  return { full: `${iso.slice(0, 10)}T${clock}Z`, shown: shownAs({ ...day, time }, format, dateNames(lid)) };
 }

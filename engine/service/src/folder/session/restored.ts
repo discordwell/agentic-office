@@ -9,6 +9,7 @@ import {
   numberedLine,
   outlined,
   typedForm,
+  unspaced,
   withoutTypedLabel,
 } from "../docx/diff/index.ts";
 import { mapLeaves } from "../docx/diff/leaves.ts";
@@ -22,7 +23,7 @@ function unlabelled(l: FolderLine): FolderLine {
   if (l.kind !== "block") return l;
   const numbered = numberedLine(l, null);
   if (numbered !== null) return numbered;
-  return { ...l, label: null, text: withoutTypedLabel(l.text)?.text ?? l.text };
+  return { ...l, label: null, text: withoutTypedLabel(unspaced(l.text))?.text ?? l.text };
 }
 
 /**
@@ -95,10 +96,7 @@ export function typedLabels(d: ReadDoc): Map<string, string> {
   );
   for (const l of [...d.lines.values()].flat()) {
     if (l.kind !== "block" || !dropped.has(key(l.at))) continue;
-    const [first, ...rest] = l.text;
-    const text =
-      first?.t === "text" ? [{ ...first, text: first.text.trimStart() }, ...rest] : l.text;
-    const typed = d.outlined.get(key(l.at))?.label ?? withoutTypedLabel(text)?.label ?? l.label;
+    const typed = d.outlined.get(key(l.at))?.label ?? withoutTypedLabel(unspaced(l.text))?.label ?? l.label;
     if (typed !== null && typedForm(typed) !== undefined) out.set(key(l.at), typed);
   }
   return out;

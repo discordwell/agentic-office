@@ -39,7 +39,8 @@ async function missedIn({ before, after, pages }: Written, second: SecondReader)
 }
 
 /** The changed pages as the second reader shows them. One that does not answer costs nothing but the look. */
-export async function secondLook(w: Written, second: SecondReader): Promise<SecondLook> {
+export async function secondLook(w: Written, second: SecondReader | null): Promise<SecondLook> {
+  if (second === null) return { k: "unread", why: "no second reader is asked" };
   try {
     return { k: "read", missed: await missedIn(w, second) };
   } catch (e) {

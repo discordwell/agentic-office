@@ -11,7 +11,7 @@ import type { FieldPiece, OlderItem } from "./older.ts";
 import { atomRange, inserted, replaceShown, valueProps } from "./write-fill.ts";
 
 /** What Word shows in a text field that holds nothing: five en spaces. */
-const BLANK = "\u2002".repeat(5);
+export const BLANK: string = "\u2002".repeat(5);
 
 /** Where words go in a field that shows none: after its separate marker's run, else before its end's, with one. */
 function intoField(n: Named, f: FieldPiece, w: W, xml: string): XmlSplice {
@@ -34,7 +34,7 @@ function typedSplices(
   const w = wAt(n.t, field.at);
   const first = layout.segments.find((x) => x.k === "text" || x.k === "char");
   const run = first?.k === "text" || first?.k === "char" ? first.leaf.run : field.at;
-  const xml = inserted(s, w, valueProps(n, run), words);
+  const xml = inserted(s, w, valueProps(s.host.wdoc.sheet, n, run), words);
   const replaced = replaceShown(s, n, w, layout, xml);
   return replaced.length > 0 ? replaced : [intoField(n, field, w, xml)];
 }
@@ -48,14 +48,19 @@ function chosenSplices(item: Extract<OlderItem, { k: "chosen" }>): XmlSplice[] {
   return [had >= 0 ? { ...elementRange(n.t, had), text } : { from: at, to: at, text }];
 }
 
+/** An older field's fill written, without what its line then reads. */
+export const olderWritten = (s: ConstructState, item: OlderItem): XmlSplice[] =>
+  item.k === "typed" ? typedSplices(s, item, olderWords(item)) : chosenSplices(item);
+export const olderWords = (item: OlderItem): string => (item.k === "typed" && item.text === "" ? BLANK : item.text);
+
 export function olderSplices(s: ConstructState, item: OlderItem, op: OpId): XmlSplice[] {
   const { n, field, target, para } = item;
-  const words = item.k === "typed" && item.text === "" ? BLANK : item.text;
+  const words = olderWords(item);
   const range = atomRange(s, n, para, field.at);
   if (range !== null)
     s.region(target.anchor, op, target.block.body.k === "text" ? target.block.body.text : "", {
       ...range,
       text: fieldToken(field.instr, words),
     });
-  return item.k === "typed" ? typedSplices(s, item, words) : chosenSplices(item);
+  return olderWritten(s, item);
 }

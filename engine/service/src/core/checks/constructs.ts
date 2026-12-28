@@ -213,7 +213,9 @@ function entryStatements(base: DocState, draft: DocState, ctx: CheckContext): Ch
     const was = b.get(ns) ?? new Map<string, string>();
     const now = d.get(ns) ?? new Map<string, string>();
     if (typeof was === "string" || typeof now === "string") {
-      if (was !== now) out.push({ kind: "honesty.entry_undeclared", namespace: ns, key: "" });
+      // A field tied to the part's data was given a value.
+      if (was !== now && declared.has(`${ns} `)) seen.add(`${ns} `);
+      else if (was !== now) out.push({ kind: "honesty.entry_undeclared", namespace: ns, key: "" });
       continue;
     }
     for (const key of new Set([...was.keys(), ...now.keys()])) {
@@ -225,7 +227,7 @@ function entryStatements(base: DocState, draft: DocState, ctx: CheckContext): Ch
     }
   }
   for (const key of declared)
-    if (!seen.has(key))
+    if (!seen.has(key) && !key.endsWith(" "))
       out.push({ kind: "honesty.construct_missing", anchor: null, what: "entry", key });
   return out;
 }

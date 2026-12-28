@@ -4,10 +4,12 @@ import { markupAt } from "../constructs/xml.ts";
 import { evenAndOddPages, sectionProps, type Named } from "../wml/index.ts";
 import { attr, child, children, intAttr, toggleOn } from "../wml/names.ts";
 import { attributesOf, localName, TOKEN, type XmlSplice } from "../xml/index.ts";
+import type { GoesOn } from "./goes-on.ts";
+import type { GivenHeads } from "./joining.ts";
 import { first, opened, placed, type Item } from "./source.ts";
 
 /** CT_SectPr's elements in schema order (17.6.17). */
-const SECT_ORDER = [
+export const SECT_ORDER: readonly string[] = [
   "headerReference", "footerReference", "footnotePr", "endnotePr", "type", "pgSz", "pgMar", "paperSrc", "pgBorders",
   "lnNumType", "pgNumType", "cols", "formProt", "vAlign", "noEndnote", "titlePg", "textDirection", "bidi", "rtlGutter",
   "docGrid", "printerSettings", "sectPrChange",
@@ -28,6 +30,9 @@ export interface SectionAsk {
   readonly leads: boolean;
   /** Some file shows other headers on even pages, so the joined file does (w:evenAndOddHeaders is the whole file's). */
   readonly evens: boolean;
+  /** What the file goes on with of the one before it: nothing of its own takes that one's place. */
+  readonly on: GoesOn;
+  readonly given: GivenHeads;
   /** The headers and footers the sections before leave to one that names none. */
   readonly before: ReadonlySet<string>;
   /** A new empty header or footer; its relationship's id. `low`: a line that takes no room. */
@@ -57,7 +62,7 @@ function referencesFor(ask: SectionAsk, sect: number, opens: boolean): { xml: st
     const [which, kind] = key.split(" ") as [Which, HeaderKind];
     return m.tag(`${which}Reference`, [["w:type", kind], ["r:id", id]], true);
   };
-  const xml: string[] = [];
+  const xml: string[] = opens ? [ask.given.xml] : [];
   const named: Key[] = [...own.keys()];
   // Its first page shows none of its own: Word leaves it blank there, LibreOffice shows the one of the section before.
   const title = child(n, sect, "w:titlePg");
@@ -69,7 +74,7 @@ function referencesFor(ask: SectionAsk, sect: number, opens: boolean): { xml: st
     if (own.has(key)) continue;
     // A file that shows one header on every page shows it on its even pages in the joined file too.
     if (kind === "even" && both && shown !== undefined) xml.push(reference(key, ask.rel(attr(n, shown, "r", "id") ?? "")));
-    else if (opens && !ask.leads && (ask.before.has(key) || (kind === "first" && firstApart && ask.before.has(`${which} default`)))) xml.push(reference(key, ask.blank(which, margin(n, sect, which) < LINE)));
+    else if (opens && !ask.leads && !ask.on.heads && (ask.before.has(key) || (kind === "first" && firstApart && ask.before.has(`${which} default`)))) xml.push(reference(key, ask.blank(which, margin(n, sect, which) < LINE)));
     else continue;
     named.push(key);
   }
@@ -77,12 +82,13 @@ function referencesFor(ask: SectionAsk, sect: number, opens: boolean): { xml: st
 }
 
 /** The first section's own start on a new page, and its count of pages. */
-function starts(n: Named, sect: number): { splices: XmlSplice[]; items: Item[] } {
+function starts(n: Named, sect: number, on: GoesOn): { splices: XmlSplice[]; items: Item[] } {
   const m = markupAt(n, sect);
   const splices: XmlSplice[] = [];
   const type = child(n, sect, "w:type");
   const a = type < 0 ? undefined : attributesOf(n.t, type).find((x) => localName(x.name) === "val");
-  if (a !== undefined && ["continuous", "nextColumn"].includes(a.raw)) splices.push({ from: a.valueStart, to: a.valueEnd, text: "nextPage" });
+  if (!on.page && a !== undefined && ["continuous", "nextColumn"].includes(a.raw)) splices.push({ from: a.valueStart, to: a.valueEnd, text: "nextPage" });
+  if (on.numbers) return { splices, items: [] };
   const numbers = child(n, sect, "w:pgNumType");
   if (numbers < 0) return { splices, items: [{ name: "w:pgNumType", xml: m.tag("pgNumType", [["w:start", "1"]], true) }] };
   if (attr(n, numbers, "w", "start") !== undefined) return { splices, items: [] };
@@ -114,10 +120,11 @@ export function sectionSplices(ask: SectionAsk): { readonly splices: XmlSplice[]
     const { xml, named } = referencesFor({ ...ask, before: leaves }, sect, k === 0);
     for (const key of named) leaves.add(key);
     for (const c of children(n, sect)) shown.add(keyAt(n, c)?.split(" ")[0] ?? "");
-    const blanks = (["header", "footer"] as const).filter((w) => !ask.leads && !shown.has(w) && [...leaves].some((key) => key.startsWith(w)));
-    const start = k === 0 && !ask.leads ? starts(n, sect) : { splices: [], items: [] };
+    const blanks = (["header", "footer"] as const).filter((w) => !ask.leads && !ask.on.heads && !shown.has(w) && [...leaves].some((key) => key.startsWith(w)));
+    const start = k === 0 && !ask.leads ? starts(n, sect, ask.on) : { splices: [], items: [] };
     const own = { items: start.items, splices: [...start.splices, ...room(n, sect, blanks)] };
-    const items = [...own.items, ...ask.items(sect)].sort((a, b) => SECT_ORDER.indexOf(a.name) - SECT_ORDER.indexOf(b.name));
+    const apart = k === 0 && ask.given.firstApart ? [{ name: "w:titlePg", xml: markupAt(n, sect).tag("titlePg", [], true) }] : [];
+    const items = [...own.items, ...apart, ...ask.items(sect)].sort((a, b) => SECT_ORDER.indexOf(a.name) - SECT_ORDER.indexOf(b.name));
     if (n.t.kind[sect] === TOKEN.empty) {
       const inner = xml + items.map((x) => x.xml).join("");
       return inner === "" ? [] : [opened(n, sect, inner)];

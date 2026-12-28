@@ -27,6 +27,7 @@ export function readComments(t: XmlTokens, part: PartName, sheet: SheetKey): Not
       {
         at: { sheet, ...at },
         author: authors[Number(attr(t, c, "authorId") ?? "0")] ?? "",
+        date: "",
         text: text === undefined ? "" : stringItem(t, text).text,
         threaded: false,
         part,
@@ -60,6 +61,7 @@ export function readThreaded(
       {
         at: { sheet, ...at },
         author: persons.get(attr(t, c, "personId") ?? "") ?? "",
+        date: attr(t, c, "dT") ?? "",
         text: text === undefined ? "" : decodedLines(textContent(t, text)),
         threaded: true,
         part,

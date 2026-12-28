@@ -155,13 +155,40 @@ function labelOne(
   return { ...found, page: w === undefined ? null : w.page };
 }
 
-export async function formPlaces(input: {
+interface PlacesInput {
   readonly doc: ObjectDoc;
   readonly engine: EngineDoc;
   readonly nodes: readonly PageNode[];
   readonly pages: readonly PageModel[];
   readonly bases: readonly FieldBase[];
-}): Promise<FieldPlaces> {
+}
+type Chars = Awaited<ReturnType<EngineDoc["chars"]>>;
+
+/**
+ * The places found last over a page's characters: a file written with new values is read again over the reads of the
+ * pages it left alone (read/reuse.ts), and its fields then stand among the same words.
+ */
+const found = new WeakMap<Chars, { readonly over: readonly Chars[]; readonly key: string; readonly places: Promise<FieldPlaces> }>();
+
+/** Every field's label and section; those found before where the pages' words and all that is asked of them are the same. */
+export async function formPlaces(input: PlacesInput): Promise<FieldPlaces> {
+  const { doc, engine, bases, nodes } = input;
+  const on = [...new Set(bases.flatMap((b) => b.widgets.map((w) => w.page)))].filter((i) => i >= 0 && i < engine.pageCount);
+  const over = await Promise.all(on.map((i) => engine.chars(i)));
+  const [first] = over;
+  if (first === undefined) return placesFound(input);
+  const key = JSON.stringify([
+    nodes.length,
+    bases.map((b) => [b.anchor, b.kind, b.field.fullName, b.field.flags, tooltipOf(doc, b.field.ref), b.widgets.map((w) => [w.page, w.model.ref, w.model.rect, w.model.visible])]),
+  ]);
+  const had = found.get(first);
+  if (had !== undefined && had.key === key && had.over.length === over.length && had.over.every((c, i) => c === over[i])) return had.places;
+  const places = placesFound(input);
+  found.set(first, { over, key, places });
+  return places;
+}
+
+async function placesFound(input: PlacesInput): Promise<FieldPlaces> {
   const { doc, engine, nodes, pages, bases } = input;
   const work = await pagesWork(engine, pages, bases);
   const at = (w: WidgetPlace): Hit => {

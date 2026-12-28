@@ -3,8 +3,7 @@
 // file is opened, in LibreOffice too, so a script that writes the words alone sees them in the file, and a reader the
 // old ones. A value that is empty is not spoken of: LibreOffice leaves the words then.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { attr, child, controlProps, customXmlParts, packagePart, propertiesPart, relationshipsOf, viewOf, type Named } from "../../core/index.ts";
-import { attributesOf, childElements, localName, tagName, textContent, type XmlTokens } from "../../core/xml/index.ts";
+import { child, controlProps, tieOf, viewOf, type Named } from "../../core/index.ts";
 import { cut, type Finding } from "./things.ts";
 import { allWords, tokensOf } from "./word-tokens.ts";
 
@@ -21,65 +20,21 @@ interface Bound extends Kept {
   readonly to: string;
 }
 
-const CORE = "{6C3C8BC8-F283-45AE-878A-BAB7291924A1}";
-const EXTENDED = "{6668398D-A668-4E3E-A5EB-62B293D839F1}";
-/** The core properties by their elements: as Word names them, and as python-docx does. */
-const PROPERTIES: Readonly<Record<string, readonly [word: string, python: string]>> = {
-  title: ["title", "title"],
-  creator: ["author", "author"],
-  subject: ["subject", "subject"],
-  keywords: ["tags", "keywords"],
-  description: ["comments", "comments"],
-  category: ["category", "category"],
-  contentStatus: ["status", "content_status"],
-};
+/** The core properties as python-docx names them, by what Word calls each. */
+const PYTHON: Readonly<Record<string, string>> = { title: "title", author: "author", subject: "subject", tags: "keywords", comments: "comments", category: "category", status: "content_status" };
 
-/** The element that a plain path leads to, "/ns0:coreProperties[1]/ns1:title[1]"; null for any other path. */
-function elementAt(t: XmlTokens, path: string): number | null {
-  const steps = path.split("/").slice(1).map((s) => /^(?:[\w.-]+:)?([\w.-]+)(?:\[(\d+)\])?$/u.exec(s));
-  let among = [t.root];
-  let at: number | null = null;
-  for (const step of steps) {
-    const found = among.filter((i) => localName(tagName(t, i)) === step?.[1])[Number(step?.[2] ?? 1) - 1];
-    if (found === undefined) return null;
-    [at, among] = [found, childElements(t, found)];
-  }
-  return at;
-}
-
-const tokensIn = (doc: OpenDocument, part: Parameters<typeof packagePart>[1]): XmlTokens | undefined => packagePart(doc, part)?.xml?.tokens;
-/** The parts a control may be bound to, by the ids that name them. */
-function storesOf(doc: OpenDocument): ReadonlyMap<string, { readonly part: string; readonly tokens: XmlTokens }> {
-  const own = ([[CORE, "core"], [EXTENDED, "extended"]] as const).flatMap(([id, kind]) => {
-    const part = propertiesPart(doc, kind);
-    const tokens = tokensIn(doc, part);
-    return tokens === undefined ? [] : [[id, { part, tokens }] as const];
-  });
-  const data = customXmlParts(doc).flatMap(({ part, tokens }) =>
-    relationshipsOf(doc, part).flatMap((r) => {
-      const props = r.part === null ? undefined : tokensIn(doc, r.part);
-      const id = props === undefined ? undefined : attributesOf(props, props.root).find((a) => localName(a.name) === "itemID")?.raw;
-      return id === undefined ? [] : [[id.toUpperCase(), { part, tokens }] as const];
-    }),
-  );
-  return new Map([...data, ...own]);
-}
-
-function boundAt(n: Named, at: number, stores: ReturnType<typeof storesOf>): Bound | null {
+function boundAt(doc: OpenDocument, n: Named, at: number): Bound | null {
   const { kind, items, placeholder, pr, content } = controlProps(n, at);
-  const binding = pr < 0 ? -1 : child(n, pr, "w:dataBinding");
-  if (binding < 0 || content < 0 || placeholder || !["plain_text", "combo_box", "drop_down", "date"].includes(kind)) return null;
-  const [id, path] = [(attr(n, binding, "w", "storeItemID") ?? "").toUpperCase(), attr(n, binding, "w", "xpath") ?? ""];
-  const store = stores.get(id);
-  const el = store === undefined ? null : elementAt(store.tokens, path);
-  if (store === undefined || el === null || childElements(store.tokens, el).length > 0) return null;
-  const [held, local] = [textContent(store.tokens, el).trim(), localName(tagName(store.tokens, el))];
-  const property = id === CORE ? PROPERTIES[local] : undefined;
+  if (content < 0 || placeholder || !["plain_text", "combo_box", "drop_down", "date"].includes(kind)) return null;
+  const tie = tieOf(doc, n, pr);
+  if (tie === null) return null;
+  const held = tie.held.trim();
+  const python = tie.property === null ? undefined : PYTHON[tie.property];
   return {
-    ...{ to: `${id} ${path}`, shows: allWords(n, content), isDay: kind === "date" },
+    ...{ to: tie.key, shows: allWords(n, content), isDay: kind === "date" },
     value: items.find((i) => i.value === held)?.display ?? held,
-    name: property === undefined ? `<${local}> in ${store.part.slice(1)}` : `the file's ${property[0]}`,
-    how: property === undefined ? `<${local}> in ${store.part.slice(1)}` : `python-docx: doc.core_properties.${property[1]}`,
+    name: tie.name,
+    how: python === undefined ? (tie.property === null ? tie.name : `${tie.name}, in ${tie.part.slice(1)}`) : `python-docx: doc.core_properties.${python}`,
   };
 }
 
@@ -87,9 +42,7 @@ function boundAt(n: Named, at: number, stores: ReturnType<typeof storesOf>): Bou
 function boundIn(doc: OpenDocument): Bound[] {
   const stories = viewOf(doc).wdoc.stories.filter((s) => s.scope !== "cmt" && s.shows?.length !== 0);
   const found = stories.map((s) => [s.named, tokensOf(s.named, "w:sdt").filter((at) => child(s.named, at, "w:sdtPr") >= 0)] as const);
-  if (found.every(([, all]) => all.length === 0)) return [];
-  const stores = storesOf(doc);
-  return found.flatMap(([n, all]) => all.flatMap((at) => boundAt(n, at, stores) ?? []));
+  return found.flatMap(([n, all]) => all.flatMap((at) => boundAt(doc, n, at) ?? []));
 }
 
 const bare = (t: string): string => t.replace(/_x000d_|\s/giu, "").toLowerCase();

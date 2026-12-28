@@ -7,6 +7,8 @@ import {
   formObjects,
   lastStartxref,
 } from "./testing/build.ts";
+import { zlibSync } from "fflate";
+import { inflate } from "./inflate.ts";
 import { readXref } from "./xref.ts";
 
 const latin1 = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0));
@@ -166,4 +168,9 @@ describe("the cross-reference reader", () => {
       sections: 0,
     });
   });
+});
+
+test("a cross-reference stream whose data lacks its last bytes is read", () => {
+  const data = Uint8Array.from({ length: 4000 }, (_, k) => (k * 7) % 251);
+  expect(inflate(zlibSync(data).subarray(0, -4))).toEqual(data);
 });

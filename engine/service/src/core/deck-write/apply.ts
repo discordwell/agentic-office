@@ -271,15 +271,12 @@ export function applyDeckWrites(
     return fault(`the model of the written deck: ${read.refusal.reason} ${read.refusal.detail}`);
   const anchors = anchorsAfter(w, read.model);
   if (typeof anchors === "string") return fault(anchors);
-  const sized = atFullSize(
-    { doc: c.built.doc, deck: read.model, anchors },
-    [...w.bodies.values()].flatMap((b) =>
-      b.changed() && b.loc.cell === null && b.loc.path.length === 1 && b.loc.path[0] !== -1
-        ? [{ slide: b.loc.slide.key, path: b.loc.path }]
-        : [],
-    ),
-    ctx.fonts,
+  const bodies = [...w.bodies.values()].flatMap((b) =>
+    b.changed() && b.loc.cell === null && b.loc.path.length === 1 && b.loc.path[0] !== -1
+      ? [{ slide: b.loc.slide.key, path: b.loc.path }]
+      : [],
   );
+  const sized = atFullSize({ doc: c.built.doc, deck: read.model, anchors }, ctx.onlyAsked === true ? [] : bodies, ctx.fonts);
   if (typeof sized === "string") return fault(sized);
   const turned = withDirections(draft, sized.state, c.built.parts);
   if (typeof turned === "string") return fault(turned);

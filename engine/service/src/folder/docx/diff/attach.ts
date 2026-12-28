@@ -2,7 +2,7 @@
 // send it. A new line that asks for a write the save cannot build
 // is refused, never put back: the document never had it. A reject changes the line above it: beside an edit of that
 // line it follows the edit, unless the edit changes the rejected words (reject-edit.ts).
-import type { PendingChange, ProjectedComment, TextBlock } from "@agentic-office/contracts";
+import type { PendingChange, ProjectedBlock, ProjectedComment } from "@agentic-office/contracts";
 import { pendingLine } from "@agentic-office/contracts/view";
 import type { FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, ReplyComment, RevisionKey } from "@agentic-office/types";
@@ -23,15 +23,12 @@ import type { Entry, Seq } from "./seq.ts";
 
 type AttachLine = Extract<FolderLine, { kind: "attach" }>;
 
-const texts = (view: BaseView): TextBlock[] =>
-  [...view.base.blocks.values()].flatMap((b) => ("text" in b.block ? [b.block] : []));
-
 function holderOf(
   view: BaseView,
   id: string,
-): { readonly block: TextBlock; readonly c: ProjectedComment } | null {
-  for (const block of texts(view))
-    for (const c of block.comments) if (c.key.replace(/^cmt:/u, "") === id) return { block, c };
+): { readonly block: ProjectedBlock; readonly c: ProjectedComment } | null {
+  for (const { block } of view.base.blocks.values())
+    for (const c of "comments" in block ? (block.comments ?? []) : []) if (c.key.replace(/^cmt:/u, "") === id) return { block, c };
   return null;
 }
 
@@ -76,15 +73,16 @@ function reviewOp(
   return null;
 }
 
-function resolveOp(view: BaseView, id: string): DocOp | null {
+function resolveOp(view: BaseView, id: string, reopen = false): DocOp | null {
   const held = holderOf(view, id);
   return held === null
     ? null
-    : { op: "resolve_comment", anchor: held.block.anchor, ...thread(held.c) };
+    : { op: "resolve_comment", anchor: held.block.anchor, ...thread(held.c), ...(reopen ? { reopen } : {}) };
 }
 
 /**
- * A base ↳ line the agent turned to accept, reject or resolved; any other change is put back. `nth`: how many base
+ * A base ↳ line the agent turned to accept, reject or resolved, or from resolved to comment, which opens the thread
+ * again; any other change is put back. `nth`: how many base
  * lines under its line before it read as it does.
  */
 function turned(view: BaseView, line: AttachLine, base: AttachEntry, nth: number): Asked {
@@ -108,7 +106,9 @@ function turned(view: BaseView, line: AttachLine, base: AttachEntry, nth: number
       ? reviewOp(view, base, nth, fact.verb)
       : fact.k === "comment" && fact.state === "resolved" && base.raw.startsWith("comment #")
         ? resolveOp(view, fact.id)
-        : null;
+        : fact.k === "comment" && fact.state === "comment" && base.raw.startsWith("resolved #")
+          ? resolveOp(view, fact.id, true)
+          : null;
   return op === null ? RESTORED : { k: "op", op };
 }
 

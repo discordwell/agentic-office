@@ -204,6 +204,10 @@ function showsValues(t: XmlTokens, holder: number): boolean | null {
 
 function seriesOf(t: XmlTokens, plot: number, at: number): ChartSeries[] {
   const all = showsValues(t, plot) ?? false;
+  const sizesOf = (s: number): Pick<ChartSeries, "sizes"> => {
+    const el = kid(t, s, "bubbleSize", CHART);
+    return el === undefined ? {} : { sizes: dataOf(t, el) };
+  };
   return kids(t, plot, "ser", CHART).map((s) => ({
     plot: at,
     el: s,
@@ -212,6 +216,7 @@ function seriesOf(t: XmlTokens, plot: number, at: number): ChartSeries[] {
     values: dataOf(t, kid(t, s, "val", CHART) ?? kid(t, s, "yVal", CHART)),
     labels: labelsOf(t, s),
     showsValues: showsValues(t, s) ?? all,
+    ...sizesOf(s),
   }));
 }
 

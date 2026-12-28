@@ -159,6 +159,8 @@ export interface WCell {
   /** A pending w:cellIns (ins), w:cellDel (del) or w:cellMerge (format) of tcPr. */
   readonly mark: Revision | null;
   readonly blocks: readonly WBlock[];
+  /** The content control round the cell, where its one paragraph does not read as holding it (held.ts). */
+  readonly control?: { readonly at: number; readonly props: ControlProps };
 }
 export interface WRow {
   readonly at: number;

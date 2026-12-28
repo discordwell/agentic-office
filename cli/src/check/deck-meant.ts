@@ -8,10 +8,10 @@
 import type { Box } from "@agentic-office/types";
 import { boundsIn, filledOf, holdsLine, intersect, type Drawn } from "@agentic-office/service/core/fit";
 import { coverOf, type PieceModel } from "@agentic-office/service/core/pml";
-import type { DrawnDeck } from "../deck/drawn.ts";
+import type { DrawnDeck } from "@agentic-office/deck/drawn";
 import type { Standing } from "../deck/faults.ts";
-import { inkOf, wordsIn } from "../deck/onto-nothing.ts";
-import { drawingsBehind, inkWhere, type Behind } from "../deck/over.ts";
+import { inkOf, wordsIn } from "@agentic-office/deck/onto-nothing";
+import { drawingsBehind, inkWhere, type Behind } from "@agentic-office/deck/over";
 import { fadesOut } from "./deck-faded.ts";
 import { leaves, type Piece, type Slide } from "./drawn-slide.ts";
 import { inOwnFace } from "./own-face.ts";

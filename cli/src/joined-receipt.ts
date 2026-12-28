@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { folderText } from "@agentic-office/host/page-marks";
 import { bodyUnder } from "@agentic-office/host/store";
 import { shownEditing } from "@agentic-office/service/ao";
-import type { Behind } from "@agentic-office/service/core";
+import { BEHIND_SAID, type Behind } from "@agentic-office/service/core";
 
 interface BodyLine {
   readonly file: string;
@@ -60,19 +60,13 @@ interface Joined {
   readonly look: { readonly name: string; readonly others: readonly string[] } | null;
 }
 
-const BEHIND: Readonly<Record<Exclude<Behind["k"], "protection">, string>> = {
-  macros: "its macros, as a .docx holds none",
-  signature: "its signature, which was of that file alone",
-  prompts: "the prompts of its form fields: one emptied in Word shows Word's own",
-  mailMerge: "the link to its mail merge's list",
-};
 /** What of the files the joined one does not have, a line each. */
 const behindLines = (names: readonly string[], behind: Joined["behind"]): string[] =>
   behind.map(({ file, what }) => {
     const said =
       what.k === "protection"
         ? `its protection, restrict editing "${shownEditing({ kind: what.editing, open: false, password: false })}": those words on styles.md's last line protect the whole file`
-        : BEHIND[what.k];
+        : BEHIND_SAID[what.k];
     return `- not in it from ${names[file] ?? ""}: ${said}`;
   });
 

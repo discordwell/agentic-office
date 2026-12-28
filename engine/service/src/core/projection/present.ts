@@ -76,6 +76,9 @@ class Presenter {
   private readonly starts = new Map<string, number>();
   private readonly ends = new Map<string, number>();
   private readonly order: string[] = [];
+  /** The words of a comment that stands inside one token, as a control's; the comments that end inside the next one. */
+  private readonly within = new Map<string, string>();
+  private late: string[] = [];
   /** Each comment range's words as Reject gives them back, and whether it holds deleted or inserted words. */
   private readonly readings = new Map<
     string,
@@ -127,6 +130,7 @@ class Presenter {
     else this.list.push(token);
     this.parts.push(shown);
     this.pos += shown.length;
+    for (const id of this.late.splice(0)) this.ends.set(id, this.pos);
   }
 
   private flushHidden(): void {
@@ -285,6 +289,15 @@ class Presenter {
     for (const u of sub.units) this.units.push(u);
     if (sub.hasHidden) this.hasHidden = true;
     if (sub.numbered) this.numbered = true;
+    for (const { id, quote: words } of sub.result().comments) {
+      if (this.starts.has(id)) {
+        if (sub.ends.has(id) && !this.ends.has(id)) this.late.push(id);
+        continue;
+      }
+      this.order.push(id);
+      this.starts.set(id, this.pos);
+      if (sub.ends.has(id) || !sub.readings.has(id)) this.within.set(id, words);
+    }
     return { text: sub.parts.join(""), visible: sub.visible };
   }
 
@@ -363,7 +376,7 @@ class Presenter {
       const to = this.ends.get(id) ?? text.length;
       const r = this.readings.get(id);
       const struck = r !== undefined && r.deleted && !r.inserted;
-      return { id, quote: struck ? r.struck : text.slice(from, Math.max(from, to)) };
+      return { id, quote: struck ? r.struck : (this.within.get(id) ?? text.slice(from, Math.max(from, to))) };
     });
     return {
       inline: this.root,

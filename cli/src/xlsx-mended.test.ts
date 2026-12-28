@@ -11,7 +11,7 @@ import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
 import { copied, removeCopies } from "./testing/files.ts";
 import { packageOf, textOf, unread } from "./testing/parts-read.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 afterEach(removeCopies);
 

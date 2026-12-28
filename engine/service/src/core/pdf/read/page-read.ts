@@ -11,7 +11,7 @@ import { darkBoxes, hasScan, pageTextFacts, pastEdge, textFacts, unseen, unseenW
 import { marksOf } from "./marks.ts";
 import type { LayerWords, ShownDoc } from "./layers-off.ts";
 import { linesDrawnApart } from "./drawn-apart.ts";
-import { placedChars, type EngineChar, type LineInfo } from "./lines.ts";
+import { drawnAgain, placedChars, type EngineChar, type LineInfo } from "./lines.ts";
 import type { Drawn, PageAnswer, PageImage, PageMark, PageStamp, PastEdge, UnseenWords } from "./model.ts";
 import { contentStreams, displaySize, type PageNode } from "./pages.ts";
 import { showsShapes, withShown } from "./white.ts";
@@ -152,8 +152,10 @@ export async function readPage(
   const page = await withShown({ page: index + 1, chars, objects, w, h }, engine);
   const { covered, cut } = await lettersUnder(page, engine);
   const facts = textFacts(page, covered);
+  const again = drawnAgain(chars);
+  const once = placed.filter((p) => covered.has(p.i) || !again(p.c));
   // Words typed anew over a box that hides the old ones stand at the old ones' height: each is a line of its own.
-  const lines = linesDrawnApart(chars, placed, fonts, (l) => l.chars.some((p) => covered.has(p.i)));
+  const lines = linesDrawnApart(chars, once, fonts, (l) => l.chars.some((p) => covered.has(p.i)));
   const images = imagesOf(objects, w, h);
   const boxes = darkBoxes(page);
   const pictured = await pictureUnder(page, boxes, engine);

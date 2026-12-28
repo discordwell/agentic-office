@@ -1,0 +1,264 @@
+// The comments of a Word file: the line each is on, the edits that write one as operations, and how those of two files
+// differ. ao's own sessions keep a comment's w:id, so one id is one comment in the file given and in the one given back.
+import { matchText } from "@agentic-office/contracts/marks";
+import { commentsListed, expectSpans, present, struckRanges, underComments, type DocView } from "@agentic-office/service/core";
+import type { ProjectedBlock } from "@agentic-office/contracts";
+import type { AnchorId, CommentKey, DocOp } from "@agentic-office/types";
+import type { SaidChange } from "./changes.ts";
+import { atPlace, placed, type Laid, type Layout } from "./layout.ts";
+import type { Asks, Fault, Now } from "./things.ts";
+import type { Answer, Comment, WordChange } from "./types.ts";
+
+/** An id of a comment: no name of a line reads so, and `remove` takes both. */
+const COMMENT = /^cmt:/u;
+export const namesComment = (id: string): boolean => COMMENT.test(id);
+
+/** A comment's words are plain here, and in the core a line's end and a tab are signs. */
+const plain = (words: string): string => words.replaceAll("↵", "\n").replaceAll("⇥", "\t");
+const signed = (words: string): string => words.replace(/\r\n?/gu, "\n").replaceAll("\n", "↵").replaceAll("\t", "⇥");
+
+/** The comments on each of these lines, by its name. */
+export function commentsBy(view: DocView, lines: readonly Pick<Laid, "line" | "scope" | "path">[]): Map<AnchorId, Comment[]> {
+  const { wdoc } = view;
+  const out = new Map<AnchorId, Comment[]>();
+  if (wdoc.comments.size === 0) return out;
+  const lineAt = atPlace(lines);
+  const answer = (id: string): Answer => {
+    const c = wdoc.comments.get(id);
+    const text = (c?.blocks ?? []).map((p) => plain(present(p.pieces, wdoc).text)).join("\n");
+    return { id: `cmt:${id}`, author: c?.author ?? "", date: c?.date ?? "", text };
+  };
+  const first = (id: string): string => {
+    const seen = new Set<string>();
+    let at = id;
+    for (let up = wdoc.comments.get(at)?.replyTo; up && !seen.has(up); up = wdoc.comments.get(at)?.replyTo) seen.add((at = up));
+    return at;
+  };
+  const answers = Map.groupBy([...wdoc.comments.keys()].filter((id) => first(id) !== id), first);
+  const [struck, under] = [struckRanges(wdoc), underComments(wdoc)];
+  const blocks = view.stories.flatMap((s) => s.blocks);
+  const holds = (para: number, scope: string) => blocks.find((b) => b.source.k === "p" && b.scope === scope && b.source.para.at === para);
+  const told = new Set<string>();
+  for (const b of blocks) {
+    for (const { id, quote } of commentsListed(b.body)) {
+      const living = under.get(id);
+      const gone = struck.get(id);
+      // Beside struck words a comment has one living word where ao let it reach that, for Word shows it on no struck one.
+      const isStruck = gone !== undefined && living?.ahead !== true && !/\S\s+\S/u.test(gone.kept ?? "");
+      // One that starts at the end of the paragraph before, or outside every one, stands on none of its words.
+      const later = living !== undefined && b.source.k === "p" && living.para !== b.source.para.at ? holds(living.para, b.scope) : undefined;
+      const over = !isStruck && living !== undefined && (living.words.includes("\n") || later !== undefined || gone !== undefined);
+      const at = (over ? later : undefined) ?? b;
+      const line = lineAt(at.scope, at.path)?.line;
+      if (line === undefined || told.has(id) || first(id) !== id) continue;
+      told.add(id);
+      const on = plain(isStruck ? gone.quote : over ? living.words : quote);
+      const settled = wdoc.comments.get(id)?.resolved ?? false;
+      out.set(line, [...(out.get(line) ?? []), { ...answer(id), on, settled, answers: (answers.get(id) ?? []).map(answer) }]);
+    }
+  }
+  return out;
+}
+
+/** A comment or an answer, with the comment it is of and the line that one is on. */
+export interface Said {
+  readonly line: Laid;
+  readonly of: Comment;
+  readonly said: Answer;
+}
+export const saidIn = ({ lines }: Layout): Map<string, Said> =>
+  new Map(lines.flatMap((line) => line.comments.flatMap((of) => [of, ...of.answers].map((said) => [said.id, { line, of, said }] as const))));
+
+const inMargin = ({ part }: Laid): boolean => part === "header" || part === "footer";
+const IN_MARGIN: Fault = { code: "no_comment_here", said: "A header or a footer holds no comments in Word." };
+
+/** What an edit asks of a comment; null for one that asks something else. `author`: who makes the call. */
+export function commentAsked(e: Readonly<Record<string, unknown>>, before: Layout, author: string): Asks | Fault | null {
+  const has = (key: string): boolean => typeof e[key] === "string";
+  const only = (...keys: string[]): boolean => Object.keys(e).every((k) => keys.includes(k));
+  const text = String(e["text"] ?? "");
+  const empty: Fault = { code: "text_empty", said: "A comment has words." };
+  if (has("comment") && has("text") && only("comment", "text", "on", "nth")) {
+    const [name, on, nth] = [String(e["comment"]), e["on"], e["nth"]];
+    if (on !== undefined && (typeof on !== "string" || on.trim() === "")) return { code: "edit_unread", said: "`on` is the words of the line that the comment stands on; left out, it stands on the whole line." };
+    if (nth !== undefined && (on === undefined || !(typeof nth === "number" && Number.isInteger(nth) && nth > 0)))
+      return { code: "edit_unread", said: "`nth` goes with `on`, and says which of the places that hold those words is meant, from 1." };
+    const line = before.lines.find((l) => l.line === name);
+    if (line === undefined) return { code: "line_unknown", said: `The file has no line ${name}.` };
+    if (text.trim() === "") return empty;
+    if (inMargin(line)) return IN_MARGIN;
+    // Quoted whole, as `read` gives it with its marks, the line is meant.
+    const words = typeof on === "string" && on.trim() !== line.text.trim() ? on : undefined;
+    return { line, of: null, does: "adds", ops: (now) => added(now, line, signed(text), words, nth) };
+  }
+  const verb = (["answer", "reword", "settle", "reopen", "remove"] as const).find(has);
+  const worded = verb === "answer" || verb === "reword";
+  if (verb === undefined || !only(verb, ...(worded ? ["text"] : [])) || (worded && !has("text"))) return null;
+  const id = String(e[verb]);
+  if (verb === "remove" && !namesComment(id)) return null;
+  const at = saidIn(before).get(id);
+  if (at === undefined) return { code: "comment_unknown", said: `The file has no comment ${id}.` };
+  const { line, of, said } = at;
+  const one = { key: id as CommentKey, comment: "" };
+  const asks = (does: Asks["does"], op: (anchor: AnchorId) => DocOp | null): Asks => ({
+    line,
+    of: { thing: does === "settles" ? of.id : id, within: of.id },
+    does,
+    ops: (now) => {
+      const anchor = now.listing(id as CommentKey);
+      const made = anchor === undefined ? null : op(anchor);
+      if (anchor === undefined && does !== "removes")
+        return { code: "line_removed", said: `Another edit of this call takes the comment ${id} out with its line: leave out one of the two.` };
+      return made === null ? [] : [made];
+    },
+  });
+  if (worded && text.trim() === "") return empty;
+  if (verb === "answer" && inMargin(line)) return IN_MARGIN;
+  if (verb === "reword" && said.author !== author)
+    return { code: "not_yours", said: `The comment ${id} is ${said.author === "" ? "nobody's by name" : `by ${said.author}`}, and only its author gives it other words: answer it instead.` };
+  switch (verb) {
+    case "answer":
+      return asks("adds", (anchor) => ({ op: "reply_comment", anchor, ...one, text: signed(text) }));
+    case "reword":
+      return asks("rewords", (anchor) => (said.text === plain(signed(text)) ? null : { op: "reword_comment", anchor, key: one.key, text: signed(text) }));
+    case "settle":
+      return asks("settles", (anchor) => (of.settled ? null : { op: "resolve_comment", anchor, ...one }));
+    case "reopen":
+      return asks("settles", (anchor) => (of.settled ? { op: "resolve_comment", anchor, ...one, reopen: true } : null));
+    case "remove":
+      return asks("removes", (anchor) => ({ op: "delete_comment", anchor, ...one }));
+  }
+}
+
+/** The blocks of a line as the call has left them: its own and, of a row, its cells' paragraphs. */
+const blocksOf = ({ blockOf }: Now, { line }: Laid): ProjectedBlock[] =>
+  [line, ...(blockOf(line)?.cells ?? []).flat()].flatMap((a) => blockOf(a)?.block ?? []);
+
+/** The ⟦…⟧ of a text that a stretch of it lies in, and not all of it; undefined for none. */
+const tokenRound = (text: string, { from, to }: { readonly from: number; readonly to: number }): string | undefined =>
+  [...text.matchAll(/⟦(?:[^⟦⟧]|⟦[^⟦⟧]*⟧)*⟧/gu)].find((m) => {
+    const end = m.index + m[0].length;
+    return (from > m.index && from < end) || (to > m.index && to < end);
+  })?.[0];
+/** The words a token shows, as "4.2" of ⟦field REF: "4.2"⟧. */
+const shownIn = (token: string): string => /"((?:[^"]|"(?!⟧$))*)"⟧$/u.exec(token)?.[1] ?? "";
+
+/** A new comment on a line's words `on`, the `nth` place of them, or on all of its first paragraph that has some. */
+function added(now: Now, line: Laid, text: string, on?: string, nth?: number): readonly DocOp[] | Fault {
+  const blocks = blocksOf(now, line);
+  if (blocks.length === 0 || now.takenOut(line))
+    return { code: "line_removed", said: `Another edit of this call takes the line ${line.line} out: comment on it in a call before this one, or on a line that stays.` };
+  const paras = blocks.flatMap((b) => ("text" in b ? [b] : []));
+  if (on === undefined) {
+    const whole = paras.find((p) => p.text.trim() !== "");
+    const object = blocks.find((b) => b.kind === "opaque" && b.construct !== "control.block");
+    if (whole === undefined && object !== undefined) return [{ op: "add_comment", anchor: object.anchor, expect: "", text }];
+    if (whole === undefined) return { code: "no_words", said: `The line ${line.line} has no words and no picture for a comment to stand on: name a paragraph or a row that has some.` };
+    return [{ op: "add_comment", anchor: whole.anchor, expect: whole.text, exact: true, occurrence: 1, text }];
+  }
+  for (const expect of new Set([signed(on), matchText(on)])) {
+    const spans = paras.flatMap((p) => expectSpans(p.text, expect, false).map((at, k) => ({ p, at, k })));
+    if (spans.length === 0) continue;
+    const inside = spans.map(({ p, at }) => tokenRound(p.text, at));
+    const [token] = inside;
+    // Words that a field alone shows are the field, which a comment stands on whole.
+    if (token !== undefined && inside.every((x) => x === token)) {
+      if (matchText(shownIn(token)) === expect || shownIn(token) === expect) return added(now, line, text, token, nth);
+      return { code: "words_inside", said: `"${on}" stands inside ${token}, which a comment stands on whole: give that as \`on\`.` };
+    }
+    const places = spans.map(({ p, k }) => ({ anchor: p.anchor, occurrence: k + 1 }));
+    const place = places.length === 1 && nth === undefined ? places[0] : places[(nth ?? 0) - 1];
+    if (place !== undefined) return [{ op: "add_comment", ...place, expect, text }];
+    const times = places.length === 1 ? "once" : `${places.length} times`;
+    return { code: "words_ambiguous", said: `The line holds "${on}" ${times}: say with \`nth\` which one is meant, from 1 to ${places.length}.` };
+  }
+  // Words a tracked deletion strikes are in no line's text, and a comment can stand on them.
+  const struck = paras.find((p) => p.pending.some((x) => x.text.includes(matchText(on))));
+  if (struck !== undefined) return [{ op: "add_comment", anchor: struck.anchor, expect: matchText(on), text }];
+  return { code: "words_unknown", said: `The line does not hold "${on}": quote words of it as the page shows them, without the signs before an item or between a row's cells, or leave \`on\` out for the whole line.` };
+}
+
+/** What a call asked of comments: the edit that asked for a kind of change of one, by both. */
+export type AskedOf = ReadonlyMap<string, number>;
+export const askedKey = (kind: WordChange["kind"], id: string): string => `${kind} ${id}`;
+
+interface Between {
+  /** The newer file's line that each of the older one is. */
+  readonly nowOf: ReadonlyMap<Laid, Laid>;
+  /** The id in the newer file of each comment of the older one; left out where one id is one comment. */
+  readonly ids?: ReadonlyMap<string, string>;
+  readonly asked?: AskedOf;
+  /** Whether a line reads as it did. */
+  readonly isSame: (was: Laid, is: Laid) => boolean;
+}
+
+const lettersOf = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, "");
+
+/** How the comments of `after` differ from those of `before`, by the line each change is told on. */
+export function commentChanges(before: Layout, after: Layout, { nowOf, ids, asked, isSame }: Between): Map<Laid, SaidChange[]> {
+  const [old, now] = [saidIn(before), saidIn(after)];
+  const out = new Map<Laid, SaidChange[]>();
+  const oldOf = new Map([...nowOf].map(([was, is]) => [is, was] as const));
+  const tell = (kind: SaidChange["kind"], line: Laid, { of, said }: Said, was: string | null, words: string | null, what?: string): void => {
+    // What was said to a comment goes with it.
+    const edit = asked?.get(askedKey(kind, said.id)) ?? (kind === "uncommented" ? asked?.get(askedKey(kind, of.id)) : undefined);
+    const by = asked === undefined ? {} : edit === undefined ? { followed: true as const } : { edit };
+    // A comment that is gone is told on its line as that stands now, or as it was.
+    const older = oldOf.get(line) ?? (kind === "uncommented" ? line : undefined);
+    out.set(line, [...(out.get(line) ?? []), { kind, ...placed(line, older), comment: said.id, was, now: words, ...(what === undefined ? {} : { what }), revisions: [], ...by }]);
+  };
+  const oldOnes = before.lines.filter((l) => { const to = nowOf.get(l); return to === undefined || !isSame(l, to); });
+  const newOnes = after.lines.filter((l) => { const from = oldOf.get(l); return from === undefined || !isSame(from, l); });
+  /** Whether a comment on a line that reads the same is on other words, though no line it reached to has changed. */
+  const isElsewhere = (was: string, is: string): boolean => {
+    const [x, y] = [was.split("\n"), is.split("\n")];
+    const isLeft = (words: string, others: string[], changed: readonly Laid[]): boolean =>
+      others.includes(words) || changed.some((l) => lettersOf(l.text).includes(lettersOf(words)));
+    return x[0] !== y[0] || !x.every((w) => isLeft(w, y, oldOnes)) || !y.every((w) => isLeft(w, x, newOnes));
+  };
+  const idNow = (id: string): string | undefined => (ids === undefined ? (now.has(id) ? id : undefined) : ids.get(id));
+  const wasOf = new Map([...old].flatMap(([id, was]) => { const to = idNow(id); return to === undefined ? [] : [[to, was] as const]; }));
+  for (const [id, was] of old) if (idNow(id) === undefined) tell("uncommented", nowOf.get(was.line) ?? was.line, was, was.said.text, null);
+  for (const [id, is] of now) {
+    const was = wasOf.get(id);
+    const own = is.of.id === id;
+    if (was === undefined) {
+      tell(own ? "commented" : "answered", is.line, is, null, is.said.text);
+      continue;
+    }
+    const [then, words] = [was.said.text, is.said.text];
+    if (then !== words) tell("reworded", is.line, is, then, words);
+    if (!own) continue;
+    if (was.of.settled !== is.of.settled) tell(is.of.settled ? "settled" : "reopened", is.line, is, then, words);
+    // It goes with the words it is on, and with a line that is gone to what is left.
+    const to = nowOf.get(was.line);
+    if (to !== undefined && (to !== is.line || (isSame(was.line, to) && isElsewhere(was.of.on, is.of.on)))) tell("moved", is.line, is, then, words, `on "${was.of.on}" → on "${is.of.on}"`);
+  }
+  return out;
+}
+
+/** Each comment of the older file with the one it is in the newer, by their ids: another program gives them other ones. */
+export function commentPairs(before: Layout, after: Layout, nowOf: Between["nowOf"]): Map<string, string> {
+  const [old, now] = [saidIn(before), saidIn(after)].map((all) => [...all.values()]) as [Said[], Said[]];
+  const out = new Map<string, string>();
+  const taken = new Set<Said>();
+  const by = ({ said: x }: Said, { said: y }: Said): boolean => x.author === y.author && x.date === y.date;
+  const alone = (some: readonly Said[], c: Said): boolean => some.filter((x) => by(x, c)).length === 1;
+  const stays = (c: Said, n: Said): boolean => nowOf.get(c.line) === n.line;
+  const same: ((c: Said, n: Said) => boolean)[] = [
+    (c, n) => by(c, n) && c.said.text === n.said.text && stays(c, n),
+    (c, n) => by(c, n) && c.said.text === n.said.text,
+    (c, n) => c.said.author === n.said.author && c.said.text === n.said.text,
+    (c, n) => by(c, n) && stays(c, n),
+    (c, n) => by(c, n) && alone(old, c) && alone(now, n),
+    (c, n) => c.said.author === n.said.author && c.said.id === n.said.id && stays(c, n),
+  ];
+  for (const is of same)
+    for (const c of old) {
+      const to = out.has(c.said.id) ? undefined : now.find((x) => !taken.has(x) && is(c, x));
+      if (to === undefined) continue;
+      out.set(c.said.id, to.said.id);
+      taken.add(to);
+    }
+  return out;
+}

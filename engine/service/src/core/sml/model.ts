@@ -99,6 +99,8 @@ export interface SheetModel {
   readonly breaks: readonly number[];
   /** From <cols>, expanded per column. */
   readonly cols: ReadonlyMap<number, LineProps>;
+  /** The columns that Excel makes wider as a figure is typed that they do not show (bestFit). */
+  readonly fitted: ReadonlySet<number>;
   readonly merges: readonly RangeAt[];
   readonly tables: readonly TableModel[];
   readonly validations: readonly Validation[];
@@ -396,6 +398,8 @@ export interface ConditionalFormat {
 export interface Note {
   readonly at: CellAt;
   readonly author: string;
+  /** When a threaded comment was made, as the file has it, "2027-04-03T09:00:00.00"; "" for a note, which has no date. */
+  readonly date: string;
   readonly text: string;
   readonly threaded: boolean;
   readonly part: PartName;

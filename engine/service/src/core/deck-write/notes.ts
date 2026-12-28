@@ -7,6 +7,7 @@ import type { InsertParagraphs, OpId, PartName } from "@agentic-office/types";
 import { nextPartName } from "../opc/edits.ts";
 import { markupIn } from "../ops/text.ts";
 import { coreProps } from "../pml/core-props.ts";
+import { attr, descendants, kid, P } from "../pml/xml.ts";
 import { addNotesMaster } from "../starters/notes-master.ts";
 import { NOTES_PLACES } from "../starters/pptx-master.ts";
 import { newEl, RPR_ATTRS, withAttr } from "./el.ts";
@@ -34,21 +35,22 @@ function placeholder(id: number, name: string, ph: string, body: string): string
   );
 }
 
+const idxOf = (n: number | null): string => (n === null || n === 0 ? "" : ` idx="${n}"`);
+
 /** The notes slide's part text, its body holding the paragraphs' XML. */
 export function notesXml(
   paragraphs: readonly string[],
   image: number | null,
   body: number | null,
 ): string {
-  const idx = (n: number | null): string => (n === null || n === 0 ? "" : ` idx="${n}"`);
   return (
     `${DECL}<p:notes xmlns:a="${NS.a}" xmlns:r="${NS.r}" xmlns:p="${NS.p}"><p:cSld><p:spTree>` +
     '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>' +
-    placeholder(2, "Slide Image Placeholder 1", `type="sldImg"${idx(image)}`, "") +
+    placeholder(2, "Slide Image Placeholder 1", `type="sldImg"${idxOf(image)}`, "") +
     placeholder(
       3,
       "Notes Placeholder 2",
-      `type="body"${idx(body)}`,
+      `type="body"${idxOf(body)}`,
       `<p:txBody><a:bodyPr/><a:lstStyle/>${paragraphs.join("")}</p:txBody>`,
     ) +
     "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>"
@@ -119,8 +121,26 @@ function homeOf(w: DeckWork): NotesHome {
   return { part, image: at("sldImg"), body: at("body") };
 }
 
+const bodyOf = (id: number, home: NotesHome, paragraphs: readonly string[]): string =>
+  placeholder(id, "Notes Placeholder", `type="body"${idxOf(home.body)}`, `<p:txBody><a:bodyPr/><a:lstStyle/>${paragraphs.join("")}</p:txBody>`);
+
+/** Writes the place for words into a notes slide that has none, as one whose place was deleted. */
+function writeBody(w: DeckWork, n: NewNotes, part: PartName, home: NotesHome): void {
+  const t = w.plan.tokens(part);
+  const cSld = kid(t, t.root, "cSld", P);
+  const tree = cSld === undefined ? undefined : kid(t, cSld, "spTree", P);
+  if (tree === undefined) return;
+  const id = 1 + Math.max(1, ...descendants(t, tree, "cNvPr", P).map((p) => Number(attr(t, p, "id")) || 0));
+  const links = new PartLinks(w, part, false);
+  const sp = bodyOf(id, home, n.paragraphs.map((x) => writePara(linkedNew(() => links, x.para, x.links))));
+  const ext = kid(t, tree, "extLst", P);
+  const at = t.start[ext ?? t.pair[tree] ?? tree] ?? 0;
+  w.plan.splice(part, { from: at, to: at, text: sp.replace("<p:sp>", `<p:sp xmlns:a="${NS.a}" xmlns:p="${NS.p}">`) });
+}
+
 /** Writes a new notes slide into the plan: its part, its relationships both ways, its content type. */
 function writeOne(w: DeckWork, n: NewNotes, home: NotesHome, taken: Set<string>): void {
+  if (n.slide.notes !== null) return writeBody(w, n, n.slide.notes.part, home);
   const name = nextPartName(w.state.doc, "/ppt/notesSlides/", "notesSlide", "xml", [
     ...w.ctx.usedParts,
     ...taken,

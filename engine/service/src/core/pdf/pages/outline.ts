@@ -1,6 +1,5 @@
-// Destinations and bookmarks as a page list carries them. A destination is read to the page it opens, a named one
-// through the file's /Dests or /Names /Dests, and written as an explicit one, so the result needs no file's name
-// table. A bookmark whose page was taken out goes and is named, its own bookmarks taking its place; the files'
+// Bookmarks as a page list carries them. A destination is written as an explicit one (read/destinations.ts), so the
+// result needs no file's name table. A bookmark whose page was taken out goes and is named, its own bookmarks taking its place; the files'
 // bookmarks follow one another in the order of each file's first page.
 import type { ActingBookmark } from "@agentic-office/contracts";
 import type { ObjRef } from "@agentic-office/types";
@@ -15,52 +14,10 @@ import {
   type ObjectDoc,
   type PdfValue,
 } from "../objects/index.ts";
+import { destOf, destPage } from "../read/destinations.ts";
 import { at, catalogOf, resolve, textString } from "../read/index.ts";
-import { nameAt, nameTree } from "../read/values.ts";
+import { nameAt } from "../read/values.ts";
 import type { Copier, Numbers, Written } from "./copy.ts";
-
-/** A destination as an explicit array, or null when it names none. */
-export function explicitDest(doc: ObjectDoc, value: PdfValue | null | undefined): PdfValue | null {
-  let v = resolve(doc, value);
-  for (let hops = 0; hops < 4 && v !== null; hops++) {
-    if (v.t === "array") return v;
-    if (v.t === "dict") v = resolve(doc, v.v.get("D"));
-    else if (v.t === "name" || v.t === "str") v = named(doc, v.t === "name" ? v.v : textString(v.v));
-    else return null;
-  }
-  return null;
-}
-
-/** Each name table, read once however many of a file's links go by it. */
-const tables = new WeakMap<object, ReadonlyMap<string, PdfValue | null>>();
-function tableOf(doc: ObjectDoc, root: PdfValue | null): ReadonlyMap<string, PdfValue | null> {
-  const key = dictOf(root);
-  const known = key === null ? undefined : tables.get(key);
-  if (known !== undefined) return known;
-  // Of two entries of one name the first counts.
-  const table = new Map(nameTree(doc, root).toReversed().map((e) => [e.key, e.value] as const));
-  if (key !== null) tables.set(key, table);
-  return table;
-}
-
-function named(doc: ObjectDoc, name: string): PdfValue | null {
-  const catalog = catalogOf(doc);
-  const old = dictOf(at(doc, catalog, "Dests"))?.get(name);
-  return resolve(doc, old ?? tableOf(doc, at(doc, at(doc, catalog, "Names"), "Dests")).get(name));
-}
-
-/** The destination of a link or a bookmark: its /Dest, or its GoTo action's; null when it opens no page here. */
-export function destOf(doc: ObjectDoc, dict: ReadonlyMap<string, PdfValue>): PdfValue | null {
-  const dest = dict.get("Dest");
-  if (dest !== undefined) return explicitDest(doc, dest);
-  const action = dictOf(resolve(doc, dict.get("A")));
-  if (action === null || nameOf(resolve(doc, action.get("S"))) !== "GoTo") return null;
-  return explicitDest(doc, action.get("D"));
-}
-
-/** The page reference an explicit destination opens. */
-export const destPage = (dest: PdfValue | null): ObjRef | null =>
-  dest?.t === "array" ? refOf(dest.v[0]) : null;
 
 interface Item {
   readonly title: PdfValue;

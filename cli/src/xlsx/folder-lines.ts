@@ -2,7 +2,7 @@
 // for the lines not written, and which it laid out anew whole.
 import type { Problem } from "@agentic-office/service/ao/xlsx";
 import { laidText, type XlsxBase } from "./folder.ts";
-import type { WorkbookLayout } from "./layout.ts";
+import type { WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 /** Whether each line of a kept file is a line of the agent's text. */
 function ownLines(kept: string, wrote: string | null | undefined): boolean {

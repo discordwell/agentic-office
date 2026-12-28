@@ -54,7 +54,7 @@ test("words written over in the author's own pending change are told by that cha
   });
   const [c] = again.changes;
   expect(c?.revisions).not.toEqual([]);
-  expect(await texts((await changed(again.file, [{ reject: c?.id ?? "" }])).file)).toEqual(await texts(file));
+  expect(await texts((await changed(again.file, [{ reject: c?.pending ?? "" }])).file)).toEqual(await texts(file));
 });
 
 test("a footnote whose mark a tracked edit strikes is told as gone by that change", async () => {

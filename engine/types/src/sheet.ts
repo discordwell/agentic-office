@@ -274,6 +274,8 @@ export interface InsertLines {
   readonly header?: string;
   readonly formula?: string;
   readonly numberFormat?: string;
+  /** Rows its sender puts into the list they land in: what spans the list grows, however few rows it has. */
+  readonly ofList?: true;
 }
 /**
  * Rows that stand right under a list's last row made rows of it, as an insert there makes its new ones: each table,

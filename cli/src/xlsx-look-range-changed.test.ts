@@ -10,7 +10,7 @@ import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
 import { COMMAND_ENV, savedByCommand } from "./testing/command.ts";
 import { removeCopies } from "./testing/files.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 afterEach(removeCopies);
 

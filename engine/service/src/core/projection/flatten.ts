@@ -14,7 +14,7 @@ import type { Editability, Place } from "@agentic-office/contracts";
 import type { BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import { earlier } from "../xml/index.ts";
 import { removes } from "../revisions/read/shape.ts";
-import { ListCounter, type CounterState, paragraphStyleName, tableStyleName } from "../styles/index.ts";
+import { ListCounter, paragraphStyleName, tableStyleName } from "../styles/index.ts";
 import {
   allPieces,
   attr,
@@ -35,7 +35,7 @@ import {
 import { boxForms, boxWords, plainParts } from "./box-words.ts";
 import { headingOf, listOf, sectionFacts } from "./describe.ts";
 import { storyLock } from "./lock.ts";
-import type { HeldText, StoryView, ViewBlock, ViewBody, ViewSource, ViewText } from "./model.ts";
+import type { CountedItem, HeldText, StoryView, ViewBlock, ViewBody, ViewSource, ViewText } from "./model.ts";
 import { pendingOf, present, type Presented, type RawPending } from "./present.ts";
 import { rowDeleted, viewTable, type CellContext, type TableHost } from "./table-view.ts";
 
@@ -46,6 +46,7 @@ export function storyEditability(scope: StoryScope): Editability {
 
 class Flattener implements TableHost {
   readonly blocks: ViewBlock[] = [];
+  readonly counted = new Map<number, CountedItem>();
   private ordinal = 0;
   private heading: { readonly under: string; readonly ordinal: number } | null = null;
   private carried: RawPending[] = [];
@@ -56,7 +57,9 @@ class Flattener implements TableHost {
   private readonly attached = new Set<string>();
   /** The first block that one after it changed. */
   private late = Number.POSITIVE_INFINITY;
-  private readonly counter: ListCounter;
+  private counter: ListCounter;
+  /** The lists as Word counts them while the pending changes are open, from the first item on that one of them deletes. */
+  private open: ListCounter | null = null;
   private readonly story: Story;
   readonly wdoc: WDoc;
   private readonly editable: Editability;
@@ -151,7 +154,10 @@ class Flattener implements TableHost {
       if (k % STEP === 0) {
         const there = k >= same ? old.get(k) : undefined;
         if (was !== null && there !== undefined && this.isAt(there, j)) {
-          this.blocks.push(...movedBlocks(was, this.story, there));
+          const now = movedOf(was, this.story, there);
+          this.blocks.push(...movedBlocks(was, there, now));
+          const at = new Map([...now].flatMap(([a, b]) => (isPara(a) && isPara(b) ? [[a.at, b.at]] : [])));
+          for (const [p, item] of [...was.counted].slice(there.counted)) this.counted.set(at.get(p) ?? p, item);
           this.ordinal = was.total;
           return this.flat([...marks, ...was.marks.slice(was.marks.indexOf(there))]);
         }
@@ -167,13 +173,14 @@ class Flattener implements TableHost {
 
   private flat(marks: readonly Mark[]): Flat {
     const { wdoc, story, late, ordinal: total } = this;
-    return { wdoc, story, blocks: this.blocks, marks, late, total };
+    return { wdoc, story, blocks: this.blocks, counted: this.counted, marks, late, total };
   }
 
   private mark(at: number, j: number): Mark {
     const clean = this.carried.length === 0 && this.gone.paras.length === 0;
-    const { ordinal, heading, counter } = this;
-    return { at, j, view: this.blocks.length, ordinal, heading, clean, attached: [...this.attached], counter: counter.state };
+    const { ordinal, heading, counter, open } = this;
+    const counters = { counter: counter.copy(), open: open?.copy() ?? null, counted: this.counted.size };
+    return { at, j, view: this.blocks.length, ordinal, heading, clean, attached: [...this.attached], ...counters };
   }
 
   private goOn(was: Flat, m: Mark): void {
@@ -181,7 +188,9 @@ class Flattener implements TableHost {
     this.ordinal = m.ordinal;
     this.heading = m.heading;
     for (const id of m.attached) this.attached.add(id);
-    this.counter.goOn(m.counter);
+    this.counter = m.counter.copy();
+    this.open = m.open?.copy() ?? null;
+    for (const [at, item] of [...was.counted].slice(0, m.counted)) this.counted.set(at, item);
   }
 
   private isAt(m: Mark, j: number): boolean {
@@ -197,7 +206,8 @@ class Flattener implements TableHost {
       a?.ordinal === b?.ordinal &&
       this.attached.size === m.attached.length &&
       m.attached.every((id) => this.attached.has(id)) &&
-      this.counter.isAt(m.counter)
+      this.counter.isAt(m.counter) &&
+      (m.open === null ? this.open === null : this.open?.isAt(m.open) === true)
     );
   }
 
@@ -264,12 +274,21 @@ class Flattener implements TableHost {
     this.late = Math.min(this.late, at);
   }
 
+  /** Counts a paragraph in its list. */
+  private countedIn(p: WPara, pStyle: string | null): ViewText["list"] {
+    const item = listOf(this.wdoc, this.counter, p, pStyle);
+    if (item === null) return null;
+    this.counted.set(p.at, item);
+    return { listId: item.listId, level: item.level, label: item.label };
+  }
+
   private paragraph(p: WPara, path: BlockPath, cell: CellContext | null): number[] {
     this.endLook(p);
     const pres = present(p.pieces, this.wdoc);
     const markPending =
       p.mark === null ? [] : [{ ...pendingOf(p.mark, ""), kind: markKind(p.mark.kind) }];
     if (deletedWhole(p, pres)) {
+      this.countGone([p]);
       this.carry([...pres.pending, ...markPending]);
       this.carryGone([p]);
       return [];
@@ -277,7 +296,7 @@ class Flattener implements TableHost {
     const ordinal = this.nextOrdinal(cell);
     const pStyle = p.styleId ?? this.wdoc.sheet.defaultParagraph;
     const level = cell === null ? headingOf(this.wdoc.sheet, p, pStyle) : null;
-    const list = joinsNext(p) || endsSectionAlone(p, pres) ? null : listOf(this.wdoc, this.counter, p, pStyle);
+    const { list, labelNow } = this.count(p, pres);
     if (level !== null) {
       const label = list?.label ?? null;
       this.heading = { under: label === null ? pres.text : `${label} ${pres.text}`, ordinal };
@@ -285,11 +304,12 @@ class Flattener implements TableHost {
     const at = { path, ordinal, place: cell?.place ?? this.placeOf(ordinal) };
     const out: number[] = [];
     if (pres.content || (pres.units.length === 0 && p.sect < 0)) {
-      const body = this.textBody(p, pres, cell, level, list, markPending);
+      const body = this.textBody(p, pres, cell, level, { list, ...(labelNow === undefined ? {} : { labelNow }) }, markPending);
       const kind = level !== null ? "heading" : list !== null ? "list_item" : "paragraph";
       out.push(this.add(path, kind, ordinal, at.place, body, { k: "p", para: p }, this.editable));
     }
-    pres.units.forEach((unit, m) => out.push(this.unit(unit, p, [...path, m], ordinal, at.place)));
+    const alone = pres.comments.filter((c) => this.attach(c.id));
+    pres.units.forEach((unit, m) => out.push(this.unit(unit, p, [...path, m], ordinal, at.place, m === 0 ? alone : [])));
     if (p.sect >= 0) out.push(this.sectionMark(p, [...path, pres.units.length], ordinal, at.place));
     return out;
   }
@@ -299,7 +319,7 @@ class Flattener implements TableHost {
     pres: Presented,
     cell: CellContext | null,
     level: number | null,
-    list: ViewText["list"],
+    list: Pick<ViewText, "list" | "labelNow">,
     markPending: readonly RawPending[],
   ): ViewText {
     const body: ViewText = {
@@ -308,7 +328,7 @@ class Flattener implements TableHost {
       inline: pres.inline,
       style: cell?.style ?? paragraphStyleName(this.wdoc.sheet, p.styleId),
       headingLevel: level,
-      list,
+      ...list,
       cell: cell === null ? null : { table: cell.table, row: cell.row, column: cell.column },
       facts: cell?.merged === true ? [...pres.facts, "in_merged_cell"] : pres.facts,
       pending: [...this.carried, ...pres.pending, ...markPending],
@@ -342,8 +362,10 @@ class Flattener implements TableHost {
     return true;
   }
 
-  private unit(u: ObjectPiece, p: WPara, path: BlockPath, ordinal: number, place: Place): number {
+  /** `comments`: those of its paragraph that no block of words lists. */
+  private unit(u: ObjectPiece, p: WPara, path: BlockPath, ordinal: number, place: Place, comments: ViewText["comments"]): number {
     const words = boxWords(u.inner);
+    const said = [...comments, ...this.commentsIn(u.inner)];
     const plain =
       u.construct === "textbox" && words.length > 0
         ? plainParts(boxForms(this.story, this.wdoc, u))
@@ -356,9 +378,31 @@ class Flattener implements TableHost {
       ...(u.alt === null || u.alt === "" ? {} : { alt: u.alt }),
       ...(words.length === 0 ? {} : { words }),
       ...(plain.length === 0 ? {} : { plain }),
+      ...(said.length === 0 ? {} : { comments: said }),
     };
     const source: ViewSource = { k: "object", piece: u, para: p };
     return this.add(path, "opaque", ordinal, place, body, source, this.structural("opaque"));
+  }
+
+  /** Counts a shown paragraph as an item of its list, where it is one: with the pending changes decided, and open. */
+  private count(p: WPara, pres: Presented): Pick<ViewText, "list" | "labelNow"> {
+    if (endsSectionAlone(p, pres)) return { list: null };
+    const pStyle = p.styleId ?? this.wdoc.sheet.defaultParagraph;
+    const joins = joinsNext(p);
+    if (joins) this.open ??= this.counter.copy();
+    const now = this.open === null ? null : listOf(this.wdoc, this.open, p, pStyle);
+    const list = joins ? null : this.countedIn(p, pStyle);
+    return now === null || now.label === null || now.label === list?.label ? { list } : { list, labelNow: now.label };
+  }
+
+  /** Counts the items that a pending change deletes, as Word does until it is decided. */
+  countGone(blocks: readonly WBlock[]): void {
+    this.open ??= this.counter.copy();
+    for (const b of blocks) {
+      if (b.k === "sdt") this.countGone(b.blocks);
+      else if (b.k === "tbl") for (const row of b.rows) for (const c of row.cells) this.countGone(c.blocks);
+      else if (!endsSectionAlone(b, present(b.pieces, this.wdoc))) listOf(this.wdoc, this.open, b, b.styleId ?? this.wdoc.sheet.defaultParagraph);
+    }
   }
 
   /**
@@ -370,17 +414,30 @@ class Flattener implements TableHost {
       if (b.k === "sdt") this.countLists(b.blocks, held);
       else if (b.k === "tbl") {
         for (const row of b.rows)
-          if (!rowDeleted(row)) for (const c of row.cells) this.countLists(c.blocks, held);
+          for (const c of row.cells)
+            if (rowDeleted(row)) this.countGone(c.blocks);
+            else this.countLists(c.blocks, held);
       } else {
         const pres = present(b.pieces, this.wdoc);
-        if (deletedWhole(b, pres)) continue;
-        const list = joinsNext(b) || endsSectionAlone(b, pres)
-          ? null
-          : listOf(this.wdoc, this.counter, b, b.styleId ?? this.wdoc.sheet.defaultParagraph);
+        if (deletedWhole(b, pres)) {
+          this.countGone([b]);
+          continue;
+        }
+        const { list } = this.count(b, pres);
         held.push({ para: b, text: pres.text, label: list?.label ?? null });
       }
     }
     return held;
+  }
+
+  /** The comments on what an object or a block content control holds, those in a text box inside it too. */
+  private commentsIn(blocks: readonly WBlock[]): ViewText["comments"][number][] {
+    return blocks.flatMap((b) => {
+      if (b.k === "sdt") return this.commentsIn(b.blocks);
+      if (b.k === "tbl") return b.rows.flatMap((r) => r.cells.flatMap((c) => this.commentsIn(c.blocks)));
+      const { comments, units } = present(b.pieces, this.wdoc);
+      return [...comments.filter((c) => this.attach(c.id)), ...units.flatMap((u) => this.commentsIn(u.inner))];
+    });
   }
 
   private sdt(s: WSdtBlock, path: BlockPath, cell: CellContext | null): number[] {
@@ -389,6 +446,7 @@ class Flattener implements TableHost {
       return [];
     }
     const held = this.countLists(s.blocks, []);
+    const comments = this.commentsIn(s.blocks);
     const ordinal = this.nextOrdinal(cell);
     const place = cell?.place ?? this.placeOf(ordinal);
     const contents = holdsContents(s);
@@ -403,6 +461,7 @@ class Flattener implements TableHost {
       description,
       altText: "n/a",
       ...(held.length === 0 ? {} : { held }),
+      ...(comments.length === 0 ? {} : { comments }),
       ...(words.length === 0 ? {} : { words }),
     };
     return [
@@ -452,6 +511,7 @@ function asBefore(p: WPara, body: ViewText): ViewText {
     had.inline === body.inline &&
     had.style === body.style &&
     had.headingLevel === body.headingLevel &&
+    had.labelNow === body.labelNow &&
     (had.list === body.list || (had.list !== null && body.list !== null && alike(had.list, body.list))) &&
     (had.cell === body.cell || (had.cell !== null && body.cell !== null && alike(had.cell, body.cell))) &&
     alike(had.facts, body.facts) &&
@@ -566,12 +626,16 @@ interface Mark {
   /** No change or comment of a paragraph deleted whole waits for a block to list it. */
   readonly clean: boolean;
   readonly attached: readonly string[];
-  readonly counter: CounterState;
+  readonly counter: ListCounter;
+  readonly open: ListCounter | null;
+  /** How many items were counted before it. */
+  readonly counted: number;
 }
 interface Flat {
   readonly wdoc: WDoc;
   readonly story: Story;
   readonly blocks: readonly ViewBlock[];
+  readonly counted: ReadonlyMap<number, CountedItem>;
   readonly marks: readonly Mark[];
   readonly late: number;
   readonly total: number;
@@ -580,8 +644,10 @@ interface Flat {
 const STEP = 256;
 const FLATS = new WeakMap<Story["named"]["t"], Flat>();
 
-/** The earlier draft's blocks from a mark on, each of the element that stands in the story now. */
-function movedBlocks(was: Flat, story: Story, from: Mark): ViewBlock[] {
+const isPara = (x: object): x is WPara => "k" in x && x.k === "p";
+
+/** What the earlier draft's story holds from a mark on, each by what stands in the story in its place now, where that is another. */
+function movedOf(was: Flat, story: Story, from: Mark): ReadonlyMap<object, object> {
   const now = new Map<object, object>();
   const pair = (a: WBlock, b: WBlock): void => {
     now.set(a, b);
@@ -606,6 +672,11 @@ function movedBlocks(was: Flat, story: Story, from: Mark): ViewBlock[] {
     const [a, b] = [was.story.blocks[k], story.blocks[k]];
     if (a !== undefined && b !== undefined && a !== b) pair(a, b);
   }
+  return now;
+}
+
+/** The earlier draft's blocks from a mark on, each of the element that stands in the story now. */
+function movedBlocks(was: Flat, from: Mark, now: ReadonlyMap<object, object>): ViewBlock[] {
   if (now.size === 0) return was.blocks.slice(from.view);
   const of = <T extends object>(x: T): T => (now.get(x) as T | undefined) ?? x;
   return was.blocks.slice(from.view).map((v): ViewBlock => {
@@ -651,6 +722,7 @@ export function flattenStory(story: Story, wdoc: WDoc): StoryView {
     scope: story.scope,
     part: story.part,
     blocks: lock === null ? f.blocks : f.blocks.map((b) => ({ ...b, editable: closed })),
+    counted: f.counted,
     total: f.total,
     editable: lock === null ? storyEditability(story.scope) : closed,
     lock,

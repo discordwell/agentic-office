@@ -178,6 +178,8 @@ export interface OpaqueBlock extends BlockBase {
   readonly plain?: readonly number[];
   /** The changes pending inside it, where the folder lists them under its line. */
   readonly pending?: readonly PendingChange[];
+  /** The comments on it, where it stands in a paragraph without words, and those inside a block content control. */
+  readonly comments?: readonly ProjectedComment[];
 }
 export interface SectionMark extends BlockBase {
   readonly kind: "section_mark";
@@ -419,6 +421,7 @@ export const OpaqueBlockSchema: Schema<OpaqueBlock> = z.strictObject({
   words: opt(z.array(z.string())),
   plain: opt(z.array(z.number().int().min(0))),
   pending: opt(z.array(PendingChangeSchema)),
+  comments: opt(z.array(ProjectedCommentSchema)),
 });
 export const SectionMarkSchema: Schema<SectionMark> = z.strictObject({
   ...blockBase,

@@ -25,8 +25,6 @@ export async function contentsBrought(
   if (held.length === 0) return null;
   const s = await openSession(written, writing);
   const names = new Map((await s.anchors()).entries.map((e) => [placeOf(e), e.anchor] as const));
-  // The first read opens the draft, which an update writes on.
-  await s.doc.read({ limit: 1 }, "contents" as CallId);
   const { outcome, wrote } = await updateContents(s.doc, s.file, held, null, "contents" as CallId);
   const { documents } = await s.doc.closeTurn("end_of_turn");
   if (outcome !== "updated" || documents.some((d) => d.applied === "failed_checks")) return null;

@@ -7,7 +7,7 @@ import type { Rect } from "@agentic-office/types";
 import type { PageModel, PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
 import { inOrder, type Drawn } from "../../core/pdf/read/bidi.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
-import { letterCounts } from "../../core/styles/direction.ts";
+import { letterCounts, runsLeft } from "../../core/styles/direction.ts";
 
 export interface Directed {
   readonly model: PdfModel;
@@ -42,6 +42,13 @@ function glyphsOf(line: TextLine): Glyph[] {
     }
   for (; i < text.length; i++) put(text[i] ?? "", i, null, x, x);
   return out;
+}
+
+/** A line's words in the order they are read: Hebrew's and Arabic's from the right. */
+export function readText(line: TextLine): string {
+  if (!runsLeft(line.text)) return line.text;
+  const { left, right } = letterCounts(line.text);
+  return inOrder(glyphsOf(line), left > right).map((g) => g.ch).join("").trim();
 }
 
 /** The stretches of a line no gap wider than most of a letter's height parts, and the wide spaces between them. */

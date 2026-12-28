@@ -10,6 +10,7 @@ import { overflowOf } from "../notes/inside.ts";
 import { LEAST_SIZE, MOST_LINES } from "../notes/printed.ts";
 import { ROOM_LINES } from "../notes/printed-room.ts";
 import type { Unplaced } from "../notes/printed-plan.ts";
+import { NOTHING_BESIDE } from "../laid/build.ts";
 import { buildNotes, type NotesBuilt, type NoteStep } from "../notes/write.ts";
 import { buildUpdate, type Built, type MoreChanges } from "./build.ts";
 import { fieldValue, storedOf } from "./expect.ts";
@@ -288,7 +289,7 @@ export function fillPdf(
     notes.all.length === 0
       ? null
       : (k, drawn) => {
-          const r = buildNotes(cx.base.doc, cx.base.model, notes.all, k, drawn);
+          const r = buildNotes(cx.base.doc, cx.base.model, notes.all, k, drawn, { ...NOTHING_BESIDE, ...cx.beside, ...(cx.faces == null ? {} : { faces: cx.faces }) });
           if (typeof r === "string") return r;
           if ("unplaced" in r) {
             unplaced = r.unplaced;
@@ -311,7 +312,7 @@ export function fillPdf(
   try {
     plan = planFill(sized, live, batch);
     if (!plan.ok) return plan;
-    built = buildUpdate(sized.base, plan, more);
+    built = buildUpdate(sized.base, plan, more, cx.faces ?? null);
   } catch (error) {
     // A file the readers took may still hold what the writer cannot: the call is refused, never thrown.
     const id = `fill: ${error instanceof Error ? error.message : String(error)}`;
