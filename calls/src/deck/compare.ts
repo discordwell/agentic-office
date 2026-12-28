@@ -72,7 +72,7 @@ function claimed(d: Difference, { claims, columns }: Asked): number | undefined 
   const line = d.was?.line ?? "";
   if (d.column !== undefined) return columns.find((c) => d.texts?.[1] === `| ${c.values.join(" | ")} |`)?.edit;
   if (d.cell !== undefined) return claims.get(`${d.cell}:cell`);
-  const of: Partial<Record<Difference["kind"], readonly string[]>> = { text: ["words"], place: ["place"], moved: ["where"], format: ["picture", "slide", "text"] };
+  const of: Partial<Record<Difference["kind"], readonly string[]>> = { text: ["words", "text"], place: ["place"], moved: ["where"], format: ["picture", "slide", "text", "chart"] };
   return (of[d.kind] ?? []).flatMap((what) => claims.get(`${line}:${what}`) ?? [])[0];
 }
 

@@ -14,6 +14,8 @@ import {
   chartSource,
   chartTextItems,
   figuresFixed,
+  linkedBook,
+  type LinkedBook,
   idxOf,
   legendWords,
   openEmbedded,
@@ -151,6 +153,8 @@ export function chartTable(
 export interface ChartFigures {
   /** Why they cannot be written; null where they can. */
   readonly fixed: string | null;
+  /** The workbook outside the file they come from; null for one packed in it, or none. */
+  readonly source: LinkedBook | null;
   readonly categories: readonly string[];
   readonly series: readonly {
     readonly name: string;
@@ -164,7 +168,7 @@ export interface ChartFigures {
 export function chartFigures(doc: OpenDocument, p: PieceModel): ChartFigures {
   const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
   const x = part === undefined ? undefined : partXml(doc, part);
-  if (part === undefined || x?.ok !== true) return { fixed: "its part does not read as a chart", categories: [], series: [] };
+  if (part === undefined || x?.ok !== true) return { fixed: "its part does not read as a chart", source: null, categories: [], series: [] };
   const read = readChart(x.xml.tokens);
   const numbers = (c: ChartPoints): (number | null)[] => c.points.map((v) => (typeof v === "number" ? v : null));
   const isPlaced = (s: ChartRead["series"][number]): boolean => /^(?:scatter|bubble)Chart$/u.test(read.plots[s.plot]?.local ?? "");
@@ -172,6 +176,7 @@ export function chartFigures(doc: OpenDocument, p: PieceModel): ChartFigures {
   const across = read.series.filter((s) => !isPlaced(s)).reduce<ChartPoints | null>((a, s) => (a === null || s.categories.points.length > a.points.length ? s.categories : a), null);
   return {
     fixed: readOnlyOf(read) ?? figuresFixed(doc, part, x.xml.tokens, read),
+    source: linkedBook(doc, part, read),
     categories: (across?.points ?? []).map((v) => pointText(v, across?.formatCode ?? null, read.date1904)),
     series: read.series.map((s) => ({
       name: s.name?.text ?? "",

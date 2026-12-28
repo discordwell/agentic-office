@@ -17,7 +17,7 @@ export interface Figures {
 }
 
 type Series = DeckChart["series"][number];
-type Given = Extract<DeckEdit, { chart: string }>;
+type Given = Exclude<Extract<DeckEdit, { chart: string }>, { workbook: Uint8Array }>;
 
 /** The value texts and what is said of the series behind them, on a line `series "Boats": 12 · 30 · colour accent1`. */
 function partsOf(line: string): { readonly values: readonly string[]; readonly asks: string } {

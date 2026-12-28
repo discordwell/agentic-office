@@ -2,8 +2,9 @@
 // beside it, two that contradict one another are refused, and the answer credits each difference to the edit that made it.
 import { expect, test } from "vitest";
 import { change, type DeckEdit } from "../index.ts";
+import { book } from "../testing/book.ts";
 import { commented, content, deckOf, harbour, partsOf, textBox, title, withPart } from "../testing/deck.ts";
-import { BY, changed, lineWith, reading, refusal, said, textsOn } from "../testing/edits.ts";
+import { BY, changed, differing, lineWith, reading, refusal, said, textsOn } from "../testing/edits.ts";
 
 const cellOf = async (file: Uint8Array, row: string, column: number): Promise<string> => (await lineWith(file, `| ${row} |`)).cells?.[column]?.cell ?? "";
 const rowsOf = async (file: Uint8Array): Promise<string[]> => (await reading(file)).lines.filter((l) => l.kind === "row").map((l) => l.text);
@@ -203,4 +204,29 @@ test("what cannot be done is refused by its edit with what works in its place, a
   expect(await refusal(file, [{ line: fees.line, words: "" }])).toEqual([{ edit: 0, code: "words_empty", said: `No words would be left on ${fees.line}: \`remove\` takes the paragraph out.` }]);
   const odd = [null, 7, {}, { line: box.line, box: null }, { line: box.line, words: null }, { like: lines[0]?.line, after: null, edits: [null] }, { chart: lines.find((l) => l.chart)?.line, series: [null] }];
   for (const edit of odd) expect(await codes(file, [edit as unknown as DeckEdit])).toEqual(["0 edit_unread"]);
+});
+
+/** The harbour's plan with its chart drawn from a workbook elsewhere: `reloads`, by PowerPoint itself as it opens the deck. */
+const linked = (reloads: boolean): Uint8Array => {
+  const target = "file:///C:/fees/Boats%202027.xlsx";
+  const file = withPart(harbour(), "/ppt/charts/_rels/chart1.xml.rels", (xml) => xml.replace(/Type="[^"]*\/package" Target="[^"]*"/u, `Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject" Target="${target}" TargetMode="External"`));
+  return withPart(file, "/ppt/charts/chart1.xml", (xml) => xml.replace(/<c:externalData ([^>]*)>.*?<\/c:externalData>/u, `<c:externalData $1><c:autoUpdate val="${reloads ? 1 : 0}"/></c:externalData>`).replaceAll("<c:f>Sheet1!", "<c:f>[1]Sheet1!"));
+};
+
+test("a chart of a workbook elsewhere names it, and takes its figures as that workbook has them now", async () => {
+  const rows = [["", "Boats", "Guests"], ["Q1", 14, 41], ["Q2", 33, 90], ["Q3", 47, 122]];
+  const workbook = book([{ name: "Sheet1", rows }]);
+  for (const reloads of [true, false]) {
+    const file = linked(reloads);
+    const { line = "", chart } = (await reading(file)).lines.find((l) => l.chart !== undefined) ?? {};
+    expect(chart?.source).toEqual({ workbook: "file:///C:/fees/Boats 2027.xlsx", cells: ["Sheet1!$B$2:$B$4", "Sheet1!$C$2:$C$4"] });
+    expect(chart?.readOnly === null).toBe(!reloads);
+    const done = await changed(file, [{ chart: line, workbook }]);
+    expect(done.changes.map((c) => [c.kind, c.edit, c.now])).toEqual([["text", 0, expect.stringContaining('series "Boats": 14 · 33 · 47')], ["text", 0, expect.stringContaining('series "Guests": 41 · 90 · 122')]]);
+    expect(differing(file, done.file)).toEqual(["/ppt/charts/chart1.xml"]);
+    expect(await refusal(file, [{ chart: line, workbook: book([{ name: "Fees", rows }]) }])).toMatchObject([{ edit: 0, code: "sheet_missing" }]);
+    expect(await refusal(file, [{ chart: line, workbook: harbour() }])).toMatchObject([{ edit: 0, code: "workbook_unread" }]);
+  }
+  const own = (await reading(harbour())).lines.find((l) => l.chart !== undefined);
+  expect([own?.chart?.source, await codes(harbour(), [{ chart: own?.line ?? "", workbook }])]).toEqual([null, ["0 not_linked"]]);
 });

@@ -31,8 +31,13 @@ export interface DeckChart {
   readonly categories: readonly string[];
   /** A value for each category, or for each `x`; null where the chart draws none. */
   readonly series: readonly DeckSeries[];
-  /** Why its figures cannot be changed, as those of a workbook elsewhere; null where they can. */
+  /** Why its figures cannot be given anew, as those of a scatter chart; null where they can. */
   readonly readOnly: string | null;
+  /**
+   * The workbook elsewhere that its figures come from, by the name the deck has for it, and the cells of each series'
+   * values; null where they are packed in the deck. `{ chart, workbook }` takes its figures anew from that workbook's bytes.
+   */
+  readonly source: { readonly workbook: string; readonly cells: readonly string[] } | null;
 }
 
 /** A comment on a slide, or on one of its boxes, with its answers in their order. */
@@ -186,6 +191,8 @@ export type DeckEdit =
       readonly categories?: readonly string[];
       readonly series?: DeckChart["series"];
     }
+  /** A chart's figures as the workbook they come from has them now, by its bytes (`DeckChart.source`). */
+  | { readonly chart: string; readonly workbook: Uint8Array }
   /** Another image (PNG, JPEG, GIF, TIFF, SVG) in a picture's frame, or a new picture on a slide, by its own line. */
   | { readonly picture: string; readonly bytes: Uint8Array; readonly alt?: string }
   | { readonly on: string; readonly bytes: Uint8Array; readonly alt: string; readonly box?: Box }
