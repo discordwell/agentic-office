@@ -94,6 +94,8 @@ interface Kids {
 }
 /** What a pending change did to the end of a paragraph. */
 const MARKED = /^<w:p\b[^>]*>\s*<w:pPr>(?:(?!<\/w:pPr>).)*?<w:rPr>\s*(<w:(?:ins|del|moveFrom|moveTo)\b)/su;
+/** Whether the end of a paragraph waits as put in: rejected, the paragraph goes into the next one. */
+const isPutIn = (xml: string): boolean => /^<w:(?:ins|moveTo)$/u.test(MARKED.exec(xml)?.[1] ?? "");
 /** What one did to a row. */
 const MARKED_ROW = /^<w:tr\b[^>]*>\s*(?:<w:tblPrEx\b.*?<\/w:tblPrEx>\s*)?<w:trPr>(?:(?!<\/w:trPr>).)*?(<w:(?:ins|del)\b)/su;
 /** Two new lines at one place are one line, further on in one file, where they share more than this of the longer one's words. */
@@ -697,12 +699,12 @@ export class Blocks {
       const lines = m.lines ?? gN.map((el, k): MergedLine => ({ xml: withSection(n.source(el), null), theirs: gT.length === gN.length ? [gT[k] as number] : [], now: [el] }));
       if (m.xml !== null || [gB, gT, gN].some((some, k) => some.some((el) => sectionOf([b, t, n][k] as Side, el) >= 0))) {
         const { from, to } = { from: elementRange(n.n.t, z).from, to: elementRange(n.n.t, gN.at(-1) ?? z).to };
-        const text = this.#withEnds(gT, gN, lines);
+        const text = this.#withEnds([gB, gT, gN], lines);
         if (m.xml !== null || text !== n.n.t.source.slice(from, to)) {
           this.renumbers = true;
           const splice = { from, to, text };
           this.splices.push(splice);
-          for (const el of gN) this.#leaves(el, (sect) => this.#instead(splice, this.#withEnds(gT, gN, lines, [el, sect])));
+          for (const el of gN) this.#leaves(el, (sect) => this.#instead(splice, this.#withEnds([gB, gT, gN], lines, [el, sect])));
         }
       }
       for (const p of gB) {
@@ -882,22 +884,30 @@ export class Blocks {
   }
 
   /** The lines of a group with the ends of sections in them; `back`: one that a line of `now` keeps after all. */
-  #withEnds(gT: readonly number[], gN: readonly number[], lines: readonly MergedLine[], back: readonly [line: number, sect: string] | null = null): string {
+  #withEnds([gB, gT, gN]: readonly [readonly number[], readonly number[], readonly number[]], lines: readonly MergedLine[], back: readonly [line: number, sect: string] | null = null): string {
     const at = new Map<number, string>();
+    /** Whether a side parted or joined no line here: each is the one it was, whatever it reads. */
+    const isLeft = (some: readonly number[], to: ReadonlyMap<number, number>): boolean => some.length === gB.length && gB.every((x, k) => to.get(x) === some[k]);
+    const lastOf = (side: "theirs" | "now", el: number | undefined): number => (el === undefined ? -1 : lines.findLastIndex((l) => l[side].includes(el)));
     for (const [side, some] of [["now", gN], ["theirs", gT]] as const)
       for (const el of some) {
-        const xml = side === "now" && back?.[0] === el ? back[1] : this.#endOf(side, el);
+        const isBack = side === "now" && back?.[0] === el;
+        const xml = isBack ? back[1] : this.#endOf(side, el);
         if (xml === null) continue;
-        // Two ends in one line: the one before it ends the lines before it.
-        let k = lines.findLastIndex((l) => l[side].includes(el));
-        // A line that `theirs` made longer, tracked, is there as two until that is decided: its end is the second one's.
-        const its = side === "now" ? this.#closings.find((c) => c.stays && c.now?.el === el)?.theirs?.el : undefined;
-        const there = its === undefined ? -1 : lines.findLastIndex((l) => l.theirs.includes(its));
-        if (there > k) {
-          k = there;
-          this.untracked.add("the pages of a section");
+        const closing = this.#closings.find((c) => c[side]?.el === el);
+        let k = lastOf(side, el);
+        // An end that neither side has in another line can still be in either half of a parted one: it stands where the
+        // side has it that parted or joined the lines, and where both did, in the later of the two.
+        if (!isBack && closing?.stays === true) {
+          const its = lastOf("theirs", closing.theirs?.el);
+          if (its >= 0 && isLeft(gN, this.#kin.now)) k = its;
+          else if (!isLeft(gT, this.#kin.theirs)) k = Math.max(k, its);
         }
+        // With a line end that waits as put in, the section would go when that is rejected: it ends in the line's last half.
+        if (this.#ask.stamp !== null) while (k >= 0 && k < lastOf("now", closing?.now?.el) && isPutIn(lines[k]?.xml ?? "")) k++;
+        if (k !== lastOf("now", closing?.now?.el)) this.untracked.add("the pages of a section");
         if (k < 0) k = lines.length - 1;
+        // Two ends in one line: the one before it ends the lines before it.
         while (at.has(k) && k > 0) k--;
         at.set(k, xml);
       }
