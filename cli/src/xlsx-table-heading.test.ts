@@ -9,7 +9,7 @@ import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import type { PartName } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 afterEach(removeCopies);
 

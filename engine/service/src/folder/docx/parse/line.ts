@@ -417,6 +417,13 @@ export function readContent(
   };
 }
 
+const anchoredRead = remembering((content) => readContent(content, true));
+const newRead = remembering((content) => readContent(content, false));
+
+/** readContent, what it read of a line kept for the next file that holds the line. */
+export const readKept = (content: string, anchored: boolean, styled: Styled): Read =>
+  styled.size > 0 ? readContent(content, anchored, styled) : anchored ? anchoredRead(content) : newRead(content);
+
 /** A block line's [ ] words, marker and ⟨label⟩, and `rest`, its words after them. */
 export function blockLead(content: string): {
   readonly meta: readonly string[];

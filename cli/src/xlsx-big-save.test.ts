@@ -9,7 +9,7 @@ import type * as Context from "../../engine/service/src/core/sheet-ops/context.t
 import type * as Sheet from "../../engine/service/src/core/sml/sheet.ts";
 import { ao } from "./testing/deck-folder.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 const done = { sheets: 0, labels: 0 };
 

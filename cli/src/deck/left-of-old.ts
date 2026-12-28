@@ -11,7 +11,7 @@ import { besideFiles } from "../dates-given.ts";
 import type { StillFault } from "../still-faults.ts";
 import { isAnother, marksIn } from "./another-deck.ts";
 import { keyOf, type DeckSaid, type Image } from "./deck-said.ts";
-import type { DeckBase, SlideBase } from "./folder.ts";
+import type { DeckBase, SlideBase } from "@agentic-office/deck/folder";
 import type { Work } from "./work.ts";
 
 export const OLD = "the deck this one was made from";

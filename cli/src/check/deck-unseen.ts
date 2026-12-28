@@ -20,10 +20,10 @@ import {
   type TextBody,
 } from "@agentic-office/service/core/pml";
 import type { Box, Emu } from "@agentic-office/types";
-import { groundsOf, inkOver, paintIn, type BehindCtx, type Paint } from "../deck/behind.ts";
-import { colorsOf } from "../deck/departs.ts";
-import { slideFit, type SlideFit } from "../deck/drawn.ts";
-import { pixelsIn } from "../deck/image-parts.ts";
+import { groundsOf, inkOver, paintIn, type BehindCtx, type Paint } from "@agentic-office/deck/behind";
+import { colorsOf } from "@agentic-office/deck/departs";
+import { slideFit, type SlideFit } from "@agentic-office/deck/drawn";
+import { pixelsIn } from "@agentic-office/deck/image-parts";
 import { showsOn } from "./colours-apart.ts";
 import type { DeckLook } from "./parts.ts";
 import { quoted, slidesOf, type Spot } from "./said-once.ts";

@@ -4,7 +4,7 @@
 // An address is Excel's own: "Hires!B7", "Hires!A2:D9", "Hires!5:5" for a row, "Hires!C:C" for a column, with the
 // sheet's name in quotes or without, and with none at all where the workbook has one sheet.
 
-import type { ChangeBase, ChangedBase, LineBase, LineEdit, Note, ReadingBase, Reason } from "../types.ts";
+import type { ChangeBase, ChangedBase, ClashBase, ComparedBase, JoinedBase, LineBase, LineEdit, ReadingBase, Reason } from "../types.ts";
 
 /**
  * What a line is: a sheet's place in the book and how it prints, cells, their looks and widths, a rule of colours or
@@ -201,41 +201,25 @@ export interface BookChanged extends ChangedBase {
  * that has the formula it had and another value. What only a program that wrote the file anew spells its own way is no
  * change, and what such a program lost is in `notes`.
  */
-export interface BookCompared {
-  readonly ok: true;
+export interface BookCompared extends ComparedBase {
   readonly format: "workbook";
   readonly changes: readonly BookChange[];
   readonly moved: readonly BookMoved[];
-  readonly notes: readonly Note[];
 }
 
 /** A cell, or a line of another part, that `theirs` and `now` both changed, each its own way. */
-export interface BookClash {
-  /** The change of `theirs`, as `compare(base, theirs)` names it. */
-  readonly id: string;
+export interface BookClash extends ClashBase {
   readonly part: BookPart;
   /** In the file given back; where it is gone there, in `theirs`. */
   readonly line: string;
   readonly sheet: string | null;
   readonly cells: string | null;
-  /** Its text in each of the three files; null where it is gone. */
-  readonly base: string | null;
-  readonly theirs: string | null;
-  readonly now: string | null;
-  readonly stands: "now" | "theirs";
 }
 
-export interface BookJoined {
-  readonly ok: true;
+export interface BookJoined extends JoinedBase {
   readonly format: "workbook";
-  /** `now` with what `theirs` changed; the bytes of `now` where nothing came over. */
-  readonly file: Uint8Array;
-  /** What came over: `compare(now, file)`. */
   readonly changes: readonly BookChange[];
   readonly moved: readonly BookMoved[];
   readonly clashes: readonly BookClash[];
-  /** What somebody who has `theirs` open must still take in: `compare(theirs, file)`. Empty: they read alike. */
-  readonly forTheirs: readonly BookChange[];
-  /** What did not come over and why, and what the program that wrote `theirs` lost, which stays in the file. */
-  readonly notes: readonly Note[];
+  readonly differs: readonly BookChange[];
 }

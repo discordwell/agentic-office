@@ -57,7 +57,7 @@ function fieldInWords(s: ConstructState, plan: RefPlan, words: Words, code: stri
     s.cutInRun(part, x.leaf.run, cut, x.leaf.revs.length > 0);
   }
   const w = wAt(n.t, last.leaf.run);
-  const look = valueProps(n, first.leaf.run);
+  const look = valueProps(s.host.wdoc.sheet, n, first.leaf.run);
   const field = `${opened(w, code)}${newRun(w, look, text)}${fieldMark(w, "end")}`;
   const { ids, ctx } = s.host;
   const xml =

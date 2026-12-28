@@ -7,7 +7,7 @@ import { anchored, linesMoved, origin, type SheetEdit } from "@agentic-office/se
 import { regionsOf } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, type Area } from "@agentic-office/types";
-import type { WorkbookLayout } from "./layout.ts";
+import type { WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 type Axis = "rows" | "cols";
 /** A sheet before the save and after it, and the save's inserts and deletes on it. */

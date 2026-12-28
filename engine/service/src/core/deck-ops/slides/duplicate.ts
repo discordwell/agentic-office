@@ -19,8 +19,9 @@ import { setAttribute } from "../../deck-refs/xml-edits.ts";
 import { relType } from "../../deck-write/parts.ts";
 import { partKey } from "../../opc/index.ts";
 import type { DeckModel, SlideModel } from "../../pml/index.ts";
-import { descendants, P14 } from "../../pml/xml.ts";
+import { descendants, P14, P188 } from "../../pml/xml.ts";
 import { spliceXml } from "../../xml/patch.ts";
+import { elementRange } from "../../xml/access.ts";
 import { fault, type SlideChain } from "./chain.ts";
 import { copier, copyName, copyPart, type Copier } from "./copy.ts";
 import { replaceOps } from "./dup-replace.ts";
@@ -42,13 +43,14 @@ export function creationIdFor(chain: SlideChain, op: OpId, deck: DeckModel): num
   }
 }
 
-/** The slide part's text with its p14:creationId set and no shape id twice, or undefined to copy its bytes. */
+/** The slide part's text with its p14:creationId set, no shape id twice and no name for the comments left behind, or undefined to copy its bytes. */
 function slideText(c: Copier, slide: SlideModel, id: number | null): string | undefined {
   const t = c.plan.tokens(slide.part);
   const el = id === null ? undefined : descendants(t, t.root, "creationId", P14)[0];
   const edits = [
     ...(el === undefined ? [] : [setAttribute(t, el, "val", String(id))]),
     ...ownIds(t, slide),
+    ...descendants(t, t.root, "commentRel", P188).map((r) => ({ ...elementRange(t, t.parent[r] ?? r), text: "" })),
   ];
   return edits.length === 0 ? undefined : spliceXml(t.source, edits);
 }
@@ -67,7 +69,7 @@ export function duplicateSlide(chain: SlideChain, op: Duplicate, id: OpId): Refu
   if (!at.ok) return at.reason;
   const src = at.value.slide;
   const deck = chain.state.deck;
-  const l = landingAfter(chain, op.after ?? op.slide, null);
+  const l = landingAfter(chain, op.after === "start" ? null : (op.after ?? op.slide), null);
   const section = landingSection(deck, l.prev, l.next, undefined);
   if (!section.ok) return section.reason;
   const plan = chain.plan();

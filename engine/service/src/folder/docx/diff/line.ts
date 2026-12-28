@@ -109,9 +109,27 @@ function indented(line: FolderLine, text: string): string {
   return `${anchor}${INDENT}${text.slice(anchor.length)}`;
 }
 
+/**
+ * Whether a line is another as it was read, part for part, wherever each stands: a line nobody typed in reads as the
+ * very objects its base line does (parse/line.ts readKept), so what a step makes of it is known without a second look.
+ */
+export function untyped(a: FolderLine, b: FolderLine | undefined): boolean {
+  if (a === b) return true;
+  if (b === undefined || a.kind !== b.kind) return false;
+  const [x, y] = [a, b] as Readonly<Record<string, unknown>>[];
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => k === "at" || x?.[k] === y?.[k]);
+}
+
+/** Lines each as `made` makes it: the very list where none is another line then. */
+export function mapped(lines: readonly FolderLine[], made: (l: FolderLine) => FolderLine): readonly FolderLine[] {
+  const now = lines.map(made);
+  return now.every((l, k) => l === lines[k]) ? lines : now;
+}
+
 /** Whether two lines say the same, wherever each stands. */
 export const sameLine = (a: FolderLine, b: FolderLine): boolean =>
-  a === b || JSON.stringify({ ...a, at: null }) === JSON.stringify({ ...b, at: null });
+  untyped(a, b) || JSON.stringify({ ...a, at: null }) === JSON.stringify({ ...b, at: null });
 
 /** Any parsed line as the folder would write it. */
 export function lineText(line: FolderLine): string {

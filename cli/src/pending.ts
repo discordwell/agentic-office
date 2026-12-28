@@ -19,7 +19,7 @@ import { changedSince, lostSince } from "./check/since-turn.ts";
 import { behindLine, behindSince, printsBehind } from "./check/print-behind.ts";
 import { modelIn, TurnEnd } from "./check/turn-end.ts";
 import { unmarked } from "./check/unmarked.ts";
-import { readBase as deckBase, unsavedOf as deckEdits } from "./deck/folder.ts";
+import { readBase as deckBase, unsavedOf as deckEdits } from "./deck/on-disk.ts";
 import { writingNow } from "./ended.ts";
 import { handedOver, letGo } from "./hand-over.ts";
 import { readBase as pdfBase, unsavedOf as pdfEdits } from "./pdf/folder.ts";

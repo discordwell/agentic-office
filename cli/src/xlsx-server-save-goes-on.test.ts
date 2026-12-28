@@ -10,7 +10,7 @@ import { aoServer, type AoServer } from "./mcp.ts";
 import { bookFile } from "./testing/books.ts";
 import { AO_COMMAND, SAVE_MS } from "./testing/command.ts";
 import { removeCopies } from "./testing/files.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 const ROWS = 3000;
 const LAST = ROWS + 1;

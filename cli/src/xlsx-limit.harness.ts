@@ -12,7 +12,7 @@ import { unvalued } from "@agentic-office/service/ao/xlsx";
 import { runAo } from "./cli.ts";
 import { bookFile, slowBook } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 const ROWS = 20_000;
 const LIMIT_S = 30;

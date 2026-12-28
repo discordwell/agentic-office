@@ -2,7 +2,7 @@
 // was left out and how to take it in, and what drew it, with each face drawn with another.
 import type { Brought } from "@agentic-office/service/ao/pdf";
 import type { DeckDrawn, Drawn, KindDrawn, Lacking, SheetPages, WordDrawn, WorkbookDrawn } from "@agentic-office/service/print";
-import { and } from "../and.ts";
+import { and } from "@agentic-office/service/ao";
 import { notInPdf } from "../blank-equations.ts";
 import { picturesWhat, pixelsSaid } from "./picture-receipt.ts";
 

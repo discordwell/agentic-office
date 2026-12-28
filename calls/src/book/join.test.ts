@@ -6,6 +6,7 @@ const BY: JoinOptions = { author: "Ann Teal", date: new Date("2027-03-02T09:00:0
 async function joined(base: Uint8Array, theirs: Uint8Array, now: Uint8Array, more: Partial<JoinOptions> = {}): Promise<BookJoined> {
   const r = await join({ base, theirs, now }, { ...BY, ...more });
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  if (r.format !== "workbook") throw new Error(r.format);
   return r;
 }
 type Boats = Parameters<typeof hires>[0];
@@ -14,7 +15,7 @@ const said = (changes: readonly BookChange[]): unknown[] => changes.map((c) => [
 /** What two files differ in, "" where they read alike. */
 async function apart(a: Uint8Array, b: Uint8Array): Promise<unknown> {
   const r = await compare(a, b);
-  return r.ok ? said(r.changes) : r;
+  return r.ok && r.format === "workbook" ? said(r.changes) : r;
 }
 
 const BOATS: Boats = [["Gig 1", 3, 24], ["Gig 2", 2, 27], ["Gig 3", 4, 30], ["Gig 4", 3, 21], ["Gig 5", 5, 22]];
@@ -30,7 +31,7 @@ describe("join of three workbooks", () => {
       ["text", "D3: =B3*C3 → 54", "D3: =B3*C3 → 108"],
       ["text", "D7: =SUM(D2:D6) → 431", "D7: =SUM(D2:D6) → 485"],
     ]);
-    expect(said(r.forTheirs).slice(0, 1)).toEqual([["text", "C5: 21", "C5: 25"]]);
+    expect(said(r.differs).slice(0, 1)).toEqual([["text", "C5: 21", "C5: 25"]]);
     expect([r.clashes, r.notes, r.moved]).toEqual([[], [], []]);
   });
 
@@ -97,7 +98,7 @@ describe("join of three workbooks", () => {
   it("brings nothing a second time, and changes no byte where there is nothing to bring", async () => {
     const theirs = list([ONE, ["Gig 9", 1, 50], ["Gig 2", 4, 27], FOUR, FIVE]);
     const once = await joined(BASE, theirs, BASE);
-    expect(once.forTheirs).toEqual([]);
+    expect(once.differs).toEqual([]);
     expect((await joined(BASE, theirs, once.file)).file).toBe(once.file);
     expect((await joined(BASE, BASE, theirs)).file).toBe(theirs);
   });

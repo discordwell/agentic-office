@@ -7,6 +7,7 @@ import type { LineAt } from "@agentic-office/contracts/folder";
 import type { RowBlock } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
+import { keptBy } from "../../../core/kept.ts";
 import type { BaseEntry, BaseView } from "./base.ts";
 import type { BlockContext } from "./block.ts";
 import type { CellPart, Collect } from "./collect.ts";
@@ -51,10 +52,12 @@ export interface TableRun {
 /** A cell's words as the core reads a column's (core/ops/table-delete.ts). */
 const placeWords = (p: Place): string => p.map(tokensMatchText).join(" ");
 
-export function rowsOf(view: BaseView, group: string, table: AnchorId): BaseEntry[] {
-  return (view.groups.get(group) ?? []).filter(
-    (b) => b.block.kind === "row" && b.block.table === table,
-  );
+const rowsBy = keptBy<ReadonlyMap<AnchorId | null, readonly BaseEntry[]>>();
+const NO_ROWS: readonly BaseEntry[] = [];
+
+export function rowsOf(view: BaseView, group: string, table: AnchorId): readonly BaseEntry[] {
+  const by = rowsBy(view.groups, group, () => Map.groupBy(view.groups.get(group) ?? [], (b) => (b.block.kind === "row" ? b.block.table : null)));
+  return by.get(table) ?? NO_ROWS;
 }
 
 const rowLine = (e: Entry): RowLine => e.line as RowLine;

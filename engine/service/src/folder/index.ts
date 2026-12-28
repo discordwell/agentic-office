@@ -14,6 +14,7 @@ export { inFolderOrder } from "./docx/render/split.ts";
 export { readProperties } from "./docx/render/properties.ts";
 export { listedUnder, readCommentLine, readCommentWords } from "./docx/render/attach.ts";
 export { formedLine } from "./docx/parse/attach.ts";
+export { stretchesOf, type Stretch } from "./docx/parse/stretches.ts";
 export { NOTE_WORDS } from "./docx/diff/table-keep.ts";
 export { onlyOwnLines } from "./docx/diff/own-lines.ts";
 export { STYLES_FILE } from "./docx/diff/styles.ts";

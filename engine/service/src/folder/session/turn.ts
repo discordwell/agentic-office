@@ -8,7 +8,7 @@ import type {
   FolderLine,
   FolderNote,
 } from "@agentic-office/contracts/folder";
-import type { AnchorId, OpId } from "@agentic-office/types";
+import { COMMENT_OPS, type AnchorId, type OpId } from "@agentic-office/types";
 import { STYLES_FILE } from "../docx/diff/index.ts";
 import { anchorAt } from "./groups.ts";
 import type { Rendered } from "./render.ts";
@@ -122,13 +122,7 @@ export function insertedAs(
 }
 
 /** The operations a ↳ line writes (diff/attach.ts). */
-const THREAD_OPS: ReadonlySet<string> = new Set([
-  "add_comment",
-  "reply_comment",
-  "resolve_comment",
-  "delete_comment",
-  "review_revisions",
-]);
+const THREAD_OPS: ReadonlySet<string> = new Set(["review_revisions", ...COMMENT_OPS]);
 
 /** The ↳ lines this save wrote or turned, as the agent typed them, by the line's anchor: a cell's comment is its row's. */
 export function threadsWritten(

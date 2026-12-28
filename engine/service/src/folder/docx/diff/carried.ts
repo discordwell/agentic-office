@@ -6,6 +6,7 @@ import type { FolderProblem, LineAt } from "@agentic-office/contracts/folder";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import type { BaseEntry, BaseView } from "./base.ts";
+import { untyped } from "./line.ts";
 import type { Collect } from "./collect.ts";
 import { wordsOf } from "./repair.ts";
 import type { Seq } from "./seq.ts";
@@ -60,14 +61,18 @@ function linesOf(view: BaseView, seq: Seq, parsed: readonly FolderProblem[]): Li
   const placeOf = (at: LineAt): number => files.indexOf(at.file) * 1_000_000 + at.line;
   const read = new Set(seq.entries.map((e) => placeOf(e.line.at)));
   const places = new Map<AnchorId, number>();
-  const line = (at: LineAt, base: BaseEntry | null, now: string, row: boolean): Line => {
+  const line = (at: LineAt, base: BaseEntry | null, now: string, row: boolean, same = false): Line => {
     if (base !== null) places.set(base.anchor, placeOf(at));
+    if (same) return { on: { at }, place: placeOf(at), stays: true, row, lost: [], gained: [] };
     const was = base === null ? [] : split(wordsOf(base.line));
     return { on: { at }, place: placeOf(at), stays: base !== null, row, ...between(was, split(now)) };
   };
   const has = (at: LineAt): boolean => files.includes(at.file) && !read.has(placeOf(at));
   const wrote = [
-    ...seq.entries.map((e) => line(e.line.at, e.base, wordsOf(e.line), e.line.kind === "row")),
+    ...seq.entries.map((e) => {
+      const same = e.base !== null && untyped(e.line, e.base.line);
+      return line(e.line.at, e.base, same ? "" : wordsOf(e.line), e.line.kind === "row", same);
+    }),
     ...unread(view, parsed, has).map((p) => line(p.at, p.base, p.words, false)),
   ];
   let above = -1;

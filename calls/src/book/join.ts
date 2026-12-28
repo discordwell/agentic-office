@@ -1,12 +1,13 @@
 // join for workbooks: what somebody made of a file, put onto another version of it.
 import { savePackage, unreadPart } from "@agentic-office/service/core";
-import { joinBooks, type JoinClash, type LeftOut, type Spot } from "@agentic-office/service/core/book-join";
+import { joinBooks as joined, type JoinClash, type LeftOut, type Spot } from "@agentic-office/service/core/book-join";
 import { diffBooks, thingsOf } from "@agentic-office/service/core/book-pairs";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
-import { ironCalc } from "@agentic-office/runtime/calc";
 import type { JoinOptions, Note, Refused, Versions } from "../types.ts";
 import { changesOf, movedOf, toldOf } from "./told.ts";
-import { notesOf, openBook } from "./compare.ts";
+import { notesOf } from "./compare.ts";
+import { bookIn } from "./open.ts";
+import { calculator } from "./session.ts";
 import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./wording.ts";
 import type { BookChange, BookClash, BookJoined } from "./types.ts";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
@@ -43,29 +44,27 @@ function leftOut(theirs: WorkbookModel, l: LeftOut, change: BookChange | undefin
   const at = l.at === null ? null : addressAt(theirs, l.at);
   const code = typeof l.why === "string" ? l.why : l.why.code;
   const line = change?.line ?? at?.line ?? null;
-  return { code: "not_brought", line, said: `${line ?? "A change"} did not come over: ${WHY[code] ?? `the file does not take it (${code})`}. \`forTheirs\` has it.` };
+  return { code: "not_brought", line, said: `${line ?? "A change"} did not come over: ${WHY[code] ?? `the file does not take it (${code})`}. \`differs\` has it.` };
 }
 
-export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date() }: JoinOptions): Promise<BookJoined | Refused> {
-  const [b, t, n] = [openBook(base), openBook(theirs), openBook(now)];
-  for (const f of [b, t, n]) if (!f.ok) return { ok: false, refused: [f.refused] };
-  if (!b.ok || !t.ok || !n.ok) throw new Error("unreachable");
+export async function joinBooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date() }: JoinOptions): Promise<BookJoined | Refused> {
+  const files = [bookIn(base), bookIn(theirs), bookIn(now)];
+  const [b, t, n] = files.flatMap((f) => (f.ok ? [f.book] : []));
+  if (b === undefined || t === undefined || n === undefined) return { ok: false, refused: files.flatMap((f) => (f.ok ? [] : [f.refused])).slice(0, 1) };
   const told = toldOf(diffBooks(b.model, t.model));
   const byItem = new Map(told.map((x) => [x.item, x.change]));
   const unknown = only?.find((id) => !told.some((x) => x.change.id === id));
   if (unknown !== undefined)
     return { ok: false, refused: [{ edit: null, code: "no_such_change", said: `No change between \`base\` and \`theirs\` has the id "${unknown}": take the ids from \`compare(base, theirs)\`.` }] };
   const wanted = only === undefined ? null : new Set(told.filter((x) => only.includes(x.change.id)).map((x) => x.item));
-  // Started at its first formula, and ended with the call.
-  const calculator = ironCalc();
-  const made = await joinBooks({
+  const made = await joined({
     base: b,
     theirs: t,
     now: n,
     prefer,
     wants: (item) => wanted === null || wanted.has(item),
-    reckoning: { calculator, deadlineMs: DEADLINE_MS, today: date.toISOString().slice(0, 10) },
-  }).finally(() => calculator.close());
+    reckoning: { calculator: calculator(), deadlineMs: DEADLINE_MS, today: date.toISOString().slice(0, 10) },
+  });
   const file = made.book.doc === n.doc ? now : savePackage(made.book.doc);
   if (file !== now) {
     const unread = unreadPart(now, file);
@@ -85,7 +84,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
       if (at === null || change === undefined) return [];
       return [{ id: change.id, part: change.part, ...at, base: textAt(b.model, c.base, c.of), theirs: textAt(t.model, c.theirs, c.of), now: textAt(n.model, c.now, c.of), stands: c.stands }];
     }),
-    forTheirs: changesOf(diffBooks(t.model, model)),
+    differs: changesOf(diffBooks(t.model, model)),
     notes: [...notesOf(made.did, thingsOf(made.did)), ...made.left.map((l) => leftOut(t.model, l, byItem.get(l.item)))],
   };
 }

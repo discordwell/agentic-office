@@ -8,6 +8,7 @@ import type { FolderChange, FolderLine, LineAt } from "@agentic-office/contracts
 import { refShown, wordPlaces } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp, MarkSpan, NewBlock, SetRef } from "@agentic-office/types";
 import { occurrences } from "../../../core/projection/span.ts";
+import { keptWith } from "../../../core/kept.ts";
 import { isBody, type BaseView } from "./base.ts";
 import { captionFacts, captionOf, captionWords, NO_CAPTIONS, type CaptionFacts } from "./caption-refs.ts";
 import { lineText, sameLine } from "./line.ts";
@@ -17,6 +18,8 @@ import { spanAt } from "./span-at.ts";
 const refsIn = (text: string): string[] =>
   (text.match(/⟦[^⟦⟧]*⟧/gu) ?? []).filter((t) => refShown(t) !== null);
 const count = (tokens: readonly string[], token: string): number => tokens.filter((t) => t === token).length;
+
+const plainOf = keptWith<PlainFacts | null>();
 
 /** What each text of a save is read against. */
 export interface RefFacts {
@@ -38,7 +41,7 @@ export function refFacts(view: BaseView, now: ReadonlyMap<string, readonly Folde
     if (had.length !== has.length) continue;
     for (const t of had) if (count(has, t) < count(had, t)) retyped.add(t);
   }
-  return { copies: new Set(view.base.copies ?? []), retyped, plain: plainFacts(view.base), captions: captionFacts(view, now) };
+  return { copies: new Set(view.base.copies ?? []), retyped, plain: plainOf(view.base, [], () => plainFacts(view.base)), captions: captionFacts(view, now) };
 }
 
 /** A text with its new references as words. */

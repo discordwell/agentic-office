@@ -4,8 +4,8 @@ import { itemOf, orderBoth, thingsOf, type BookDiff, type BookThings, type CellD
 import type { CellModel, SheetModel } from "@agentic-office/service/core/sml";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
-import { bookCell } from "./cell.ts";
-import { idsOf } from "./ids.ts";
+import { withIds } from "../change-id.ts";
+import { cellOf, commentsOn } from "./cells.ts";
 import { addressOf, cellLine, cellsLine, colsText, orderLine, rowLine, rowsText, sheetLine } from "./wording.ts";
 import { thingsTold } from "./told-things.ts";
 import type { BookChange, BookMoved } from "./types.ts";
@@ -27,15 +27,17 @@ const TOLD = 40;
 class SheetChanges {
   readonly #d: BookDiff;
   readonly #s: SheetDiff;
+  readonly #comments: { readonly old: ReturnType<typeof commentsOn>; readonly now: ReturnType<typeof commentsOn> };
 
   constructor(d: BookDiff, s: SheetDiff) {
     this.#d = d;
     this.#s = s;
+    this.#comments = { old: commentsOn(s.old), now: commentsOn(s.now) };
   }
 
   #cells(of: "old" | "now", cells: readonly (CellModel | undefined)[]): BookChange["held"] {
     const [m, s] = of === "old" ? [this.#d.old, this.#s.old] : [this.#d.now, this.#s.now];
-    return cells.flatMap((c) => (c === undefined || (c.input.kind === "empty" && c.cached === null) ? [] : [bookCell(m, s, c)]));
+    return cells.flatMap((c) => (c === undefined || (c.input.kind === "empty" && c.cached === null) ? [] : [cellOf(m, s, c.at.row, c.at.col, this.#comments[of])]));
   }
 
   #cell(c: CellDiff): Placed {
@@ -195,13 +197,8 @@ export function toldOf(d: BookDiff, things: BookThings = thingsOf(d)): { readonl
     ...beside.book,
     ...d.sheetsKept.flatMap((s) => [...new SheetChanges(d, s).all(), ...(beside.bySheet.get(s) ?? [])]),
   ];
-  const says = all.map(({ change: c }) => ({
-    part: c.part,
-    was: c.was === null ? [] : [c.oldLine, c.was],
-    now: c.now === null ? [] : [c.line, c.now],
-  }));
-  const ids = idsOf(says);
-  return all.map(({ item, change }, k) => ({ item, change: { id: ids[k] ?? "", ...change } }));
+  const changes = withIds(all.map((t) => t.change));
+  return all.flatMap(({ item }, k) => { const change = changes[k]; return change === undefined ? [] : [{ item, change }]; });
 }
 export const changesOf = (d: BookDiff, things?: BookThings): BookChange[] => toldOf(d, things).map((t) => t.change);
 

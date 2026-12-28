@@ -11,7 +11,8 @@ import { replaceParts } from "../opc/index.ts";
 import { idFloor, RevisionIds } from "../revisions/write/ids.ts";
 import { reopenTags } from "../revisions/write/xml.ts";
 import { attr, readDocument, type Named, type WDoc } from "../wml/index.ts";
-import { elementRange, spliceXml, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { decodeText, elementRange, spliceXml, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { endsAfterDeletion } from "./end-after.ts";
 import { rootOf } from "./threads.ts";
 import { struckRanges, takenBy } from "./visible.ts";
 
@@ -131,19 +132,23 @@ function marksOf(n: Named, ids: ReadonlySet<string>): { readonly starts: number[
   return out;
 }
 
-/** The splices that widen the range of the thread `ids` in story `n`; none where no living word can be reached. */
-function widened(n: Named, ids: ReadonlySet<string>, by: Writing): XmlSplice[] {
+/** The splices that widen the range of the thread `ids` in story `n`, and the word it reaches; null where there is none. */
+function widened(n: Named, ids: ReadonlySet<string>, by: Writing): { readonly splices: XmlSplice[]; readonly word: string } | null {
   const { starts, ends, refs } = marksOf(n, ids);
   const [first, last] = [Math.min(...starts), Math.max(...ends)];
-  if (starts.length === 0 || ends.length === 0 || last < first) return [];
+  if (starts.length === 0 || ends.length === 0 || last < first) return null;
   const [home, box] = [above(n, first, "w:p"), above(n, first, "w:txbxContent")];
   const living = livingWords(n).filter((l) => above(n, l.from, "w:txbxContent") === box);
   const before = living.findLast((l) => l.to < first && above(n, l.from, "w:p") === home);
   const at = before ?? living.find((l) => l.from > last);
-  if (at === undefined) return [];
+  if (at === undefined) return null;
   // A reference stands after its range's end, as Word writes it.
   const cuts = (before === undefined ? [...ends, ...refs] : starts).map((i): XmlSplice => ({ ...elementRange(n.t, i), text: "" }));
-  return [...cuts, placed(n, at, cuts.map((c) => n.t.source.slice(c.from, c.to)).join(""), before === undefined, by)];
+  const words = (at.text === null ? "" : decodeText(inner(n, at.text))).split(/\s+/u).filter((x) => WORD.test(x));
+  return {
+    splices: [...cuts, placed(n, at, cuts.map((c) => n.t.source.slice(c.from, c.to)).join(""), before === undefined, by)],
+    word: (before === undefined ? words[0] : words.at(-1)) ?? "",
+  };
 }
 
 /** The w:ids of the comments that have a range in the document. */
@@ -162,23 +167,37 @@ function hidden(was: WDoc, now: WDoc): Set<string>[] {
     .map((ids) => new Set(ids));
 }
 
-/** `doc`, written from `base`, with the range of each thread widened that the write began or answered on struck words alone, and the parts that changes. */
-export function rangesShown(base: OpenDocument, doc: OpenDocument, ctx: ApplyContext): { readonly doc: OpenDocument; readonly parts: PartName[] } {
+/** A thread whose range reaches a living word now, by the w:id of its first comment. */
+export interface Reached {
+  readonly id: string;
+  readonly word: string;
+}
+
+/**
+ * `doc`, written from `base`, with the range of each thread widened that the write began or answered on struck words
+ * alone, the parts that changes, and those threads.
+ */
+export function rangesShown(base: OpenDocument, doc: OpenDocument, ctx: ApplyContext): { readonly doc: OpenDocument; readonly parts: PartName[]; readonly reached: readonly Reached[] } {
   const now = readDocument(doc);
   const threads = now.comments.size === 0 ? [] : hidden(readDocument(base), now);
-  if (threads.length === 0) return { doc, parts: [] };
+  if (threads.length === 0) return { doc, parts: [], reached: [] };
   const ids = new RevisionIds(idFloor(doc, ctx.floor));
   const by: Writing = { stamp: ctx.stamp, fresh: () => ids.unrecorded() };
   let out = doc;
   const parts = new Set<PartName>();
+  const reached: Reached[] = [];
+  // With a living word in it, its end and reference come out of the deletion they stood in, as any comment's do.
+  const outside = (xml: string, thread: ReadonlySet<string>): string => endsAfterDeletion(xml, (id) => thread.has(id), ctx.stamp, by.fresh);
   // One thread after the other: two may reach for one word, whose run the first one cuts.
   for (const thread of threads)
     for (const { part, named: n } of readDocument(out).stories) {
-      const splices = widened(n, thread, by);
-      const r = splices.length === 0 ? null : replaceParts(out, [{ part, text: spliceXml(n.t.source, splices) }]);
+      const wider = widened(n, thread, by);
+      const r = wider === null ? null : replaceParts(out, [{ part, text: outside(spliceXml(n.t.source, wider.splices), thread) }]);
       if (r?.ok !== true) continue;
       out = r.doc;
       parts.add(part);
+      const [any] = thread;
+      if (any !== undefined && wider !== null) reached.push({ id: rootOf(now, any), word: wider.word });
     }
-  return { doc: out, parts: [...parts] };
+  return { doc: out, parts: [...parts], reached };
 }
