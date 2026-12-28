@@ -106,9 +106,24 @@ export function mergedParagraph(base: Version, theirs: Version, now: Version, ca
   const lay = (k: number): void => {
     for (const [a, b] of plan.put.get(k) ?? []) out.push(...brought(a, b));
   };
+  /** By token of `now`, the marks of new comments that `theirs` has before what is that token there. */
+  const remarks = new Map<number, Atom[]>();
+  const inserted = new Set([...plan.put.values()].flat().flatMap(([a, b]) => Array.from({ length: b - a }, (_, k) => a + k)));
+  let waiting: Atom[] = [];
+  T.tokens.forEach((t, j) => {
+    if (inserted.has(j)) return;
+    waiting.push(...dress.remarks(t.marks));
+    const k = kept.get(j);
+    if (k === undefined || plan.gone.has(k)) return;
+    remarks.set(k, [...(remarks.get(k) ?? []), ...waiting]);
+    waiting = [];
+  });
+  const tail = [...waiting, ...dress.remarks(T.tail)];
+  if (remarks.values().some((some) => some.length > 0) || tail.length > 0) changed = true;
   N.tokens.forEach((token, k) => {
     out.push(...token.marks);
     lay(k);
+    out.push(...(remarks.get(k) ?? []));
     const i = baseOf.get(k) ?? -1;
     if (plan.gone.has(k)) {
       const pending = B.tokens[i]?.atoms.some((a) => revsOf(a).length > 0) === true;
@@ -142,7 +157,7 @@ export function mergedParagraph(base: Version, theirs: Version, now: Version, ca
     });
   });
   lay(N.tokens.length);
-  out.push(...N.tail);
+  out.push(...tail, ...N.tail);
 
   const marked = markKey(pb.mark) !== markKey(pt.mark) && markKey(pt.mark) !== markKey(pn.mark) && (only === null || only.has(pb.mark?.id ?? "") || only.has(pt.mark?.id ?? ""));
   if (marked) pPr = withMark(pPr, pt.mark, () => carry.next());
@@ -211,20 +226,30 @@ class Dress {
     this.#runs.set(key, made);
     return made;
   }
+  /** The marks among some of a comment that is brought. */
+  remarks(marks: readonly Atom[]): Atom[] {
+    return marks.flatMap((a): Atom[] => {
+      const xml = a.k !== "mark" || !["start", "end", "ref"].includes(a.kind) ? null : this.#carry.mark(a.xml);
+      if (xml === null || a.k !== "mark") return [];
+      const run = a.run === null ? null : { ...a.run, key: `t|${a.run.key}`, open: "<w:r>", rPr: this.mapped({ name: "w:rPr", xml: a.run.rPr }) };
+      return [{ ...a, xml, run, chain: [] }];
+    });
+  }
   /** Words of `theirs`: `beside` is a run whose look they are told from, and `like` what that run is in `now`. */
   brought(tokens: readonly Token[], beside: { readonly run: Run; readonly look: Look } | null, like: Run | null): Atom[] {
     const runOf = (r: Run): Run =>
       beside === null || like === null
         ? { ...r, key: `t|${r.key}`, open: "<w:r>", rPr: this.mapped({ name: "w:rPr", xml: r.rPr }) }
         : this.runAs(like, { rPr: beside.run.rPr, look: beside.look }, { rPr: r.rPr, look: this.#theirs.look(runEl(r)) }, "theirs", null);
-    return tokens.flatMap((t) =>
-      t.atoms.flatMap((x): Atom[] => {
+    return tokens.flatMap((t) => [
+      ...this.remarks(t.marks),
+      ...t.atoms.flatMap((x): Atom[] => {
         if (x.k === "split" || x.k === "mark") return [];
         const chain = [...this.chained(x), ...(revsOf(x).length === 0 ? this.mine("ins") : [])];
         if (x.k === "char") return [{ ...x, chain, run: runOf(x.run) }];
         return [{ ...x, chain, xml: this.#carry.piece(x.xml, this.#theirs.n, this.#theirs.part, this.#now.part), run: x.run === null ? null : runOf(x.run) }];
       }),
-    );
+    ]);
   }
 }
 
@@ -238,7 +263,7 @@ export function paragraphLike(made: Version, like: Version, now: Version, carry:
   const row = (v: Version, side: string) => rowOf(atomsOf(v.n, v.el, side), (a) => v.object(a.xml, a.key));
   const [M, L, N] = [row(made, "t"), row(like, "l"), row(now, "n")];
   const [beside, run] = [firstRun(L.tokens), firstRun(N.tokens)];
-  if (beside === null || run === null || [...M.tokens.flatMap((t) => t.marks), ...M.tail].some((a) => a.k === "mark" && a.kind !== "other")) return null;
+  if (beside === null || run === null || [...M.tokens.flatMap((t) => t.marks), ...M.tail].some((a) => a.k === "mark" && a.kind === "bookmark")) return null;
   const dress = new Dress(made, now, carry, { ...ask, stamp: null });
   dress.style = styleIn(paraOf(now.n, now.el).pPr);
   const atoms = dress.brought(M.tokens, { run: beside, look: like.look(runEl(beside)) }, run);
@@ -248,7 +273,7 @@ export function paragraphLike(made: Version, like: Version, now: Version, carry:
   const p = patched("pPr", { base: paraOf(like.n, like.el).pPr, theirs: pm.pPr, now: plain }, elementsOf("pPr", turns), "theirs", dress.mapped);
   const pPr = withMark(outright("pPr", p.xml, turns, now.plain(styleIn(p.xml), null)), pm.mark, () => carry.next());
   const writer = new Writer({ next: () => carry.next() });
-  return `${carry.opening(pm.open)}${pPr}${writer.content(atoms)}</w:p>`;
+  return `${carry.opening(pm.open)}${pPr}${writer.content([...atoms, ...dress.remarks(M.tail)])}</w:p>`;
 }
 
 const linkOf = (look: Look, _v: Version, a: Atom): string => look.get("link to") ?? boxesOf(a).map((w) => w.name).join("|");

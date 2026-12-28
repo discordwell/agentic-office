@@ -237,6 +237,13 @@ export class Carrying {
     return to;
   }
 
+  /** A comment's mark of `theirs` as `now` holds it; null for one of a comment that is not brought. */
+  mark(xml: string): string | null {
+    const id = /\sw:id="([^"]*)"/u.exec(xml)?.[1];
+    const now = id === undefined ? null : this.#same.comment(id);
+    return now === null ? null : xml.replace(/(\sw:id=)"[^"]*"/u, `$1"${now}"`);
+  }
+
   /** The namespaces that markup of a part of `theirs` needs, on the part of `now` it goes into, or on itself. */
   #declared(n: Named, into: PartName, xml: string): string {
     const root = this.#root(into);

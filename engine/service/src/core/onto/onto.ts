@@ -14,19 +14,21 @@ import { elementRange, type XmlSplice } from "../xml/index.ts";
 import { Blocks, Side, type Kin, type Met, type Only, type Wishes } from "./blocks.ts";
 import { Carrying } from "./carry.ts";
 import { patched, elementsOf, type Kind } from "./props.ts";
+import { withRemarks, type Remarks } from "./remarks.ts";
 
 /** One part of the three files: its scope in each, and which line is which. */
 export interface PartKin extends Kin {
   readonly scope: { readonly base: StoryScope; readonly theirs: StoryScope; readonly now: StoryScope };
   readonly only: Only | null;
 }
-export interface OntoAsk extends Omit<Wishes, "only" | "heads"> {
+export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked"> {
   readonly base: OpenDocument;
   readonly theirs: OpenDocument;
   readonly now: OpenDocument;
   readonly parts: readonly PartKin[];
   /** The styles whose look `theirs` changed, by name, each with what it changed; none where they are not asked for. */
   readonly styles: ReadonlyMap<string, readonly Turn[]>;
+  readonly remarks: Remarks;
   /** The pages of the last section are asked for. */
   readonly pages: boolean;
 }
@@ -125,10 +127,17 @@ export function putOnto(ask: OntoAsk): Onto {
   const docs = { base: readDocument(ask.base), theirs: readDocument(ask.theirs), now: readDocument(ask.now) };
   const [noteT, noteN] = [notesOf(ask, docs, "theirs"), notesOf(ask, docs, "now")];
   const nowNote = new Map([...noteN].map(([x, b]) => [b, x] as const));
-  const carry = new Carrying(ask.now, ask.theirs, {
+  const added = new Set(ask.remarks.added);
+  const placed = new Map<string, string>();
+  const carry: Carrying = new Carrying(ask.now, ask.theirs, {
     list: listsOf(ask, docs),
     note: (kind, id) => nowNote.get(noteT.get(`${kind === "footnote" ? "fn" : "en"}:${id}`) ?? "")?.slice(3) ?? null,
-    comment: () => null,
+    comment: (id) => {
+      if (!added.has(id)) return null;
+      const now = placed.get(id) ?? String(carry.next());
+      placed.set(id, now);
+      return now;
+    },
   });
   const heads = { theirs: new Map<string, string>(), now: new Map<string, string>() };
   for (const p of ask.parts)
@@ -149,7 +158,7 @@ export function putOnto(ask: OntoAsk): Onto {
       new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind}:now ${id}`),
       part,
       carry,
-      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, only: part.only, heads },
+      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, only: part.only, heads, remarked: remarkedIn(t.named, added) },
     );
     const [cb, ct, cn] = [containers(b.named, part.scope.base), containers(t.named, part.scope.theirs), containers(n.named, part.scope.now)];
     for (const [name, x] of cb) {
@@ -171,10 +180,24 @@ export function putOnto(ask: OntoAsk): Onto {
   }
   const styled = styleSplices(ask);
   if (styled !== null) splices.set(styled.part, styled.splices);
-  if ([...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, beside };
-  const doc = carry.finish(splices);
+  const { gone, changed, settled } = ask.remarks;
+  const remarked = placed.size + gone.length + changed.length + settled.length > 0;
+  if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, beside };
+  const joined = carry.finish(splices);
+  const doc = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed);
   if (typeof doc === "string") return { ok: false, why: doc };
   return { ok: true, doc: renumbers ? recounted(ask, doc) : doc, clashes, beside };
+}
+
+/** The elements round the marks of comments that are brought. */
+function remarkedIn(n: Named, added: ReadonlySet<string>): Set<number> {
+  const out = new Set<number>();
+  if (added.size === 0 || !n.t.source.includes("<w:comment")) return out;
+  n.name.forEach((name, i) => {
+    if (!/^w:comment(?:RangeStart|RangeEnd|Reference)$/u.test(name) || !added.has(attr(n, i, "w", "id") ?? "")) return;
+    for (let at = n.t.parent[i] ?? -1; at >= 0; at = n.t.parent[at] ?? -1) out.add(at);
+  });
+  return out;
 }
 
 /** The file with each reference and caption that shows a number which is another one now brought up to it. */

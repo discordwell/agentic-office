@@ -20,6 +20,7 @@ import type { Pairs } from "./compare.ts";
 import { sameMeaning } from "./units.ts";
 
 interface Said {
+  readonly id: string;
   readonly line: Laid;
   /** The words it stands on. */
   readonly on: string;
@@ -40,23 +41,30 @@ function commentsOf(l: Layout): Said[] {
   }
   return [...wdoc.comments.values()].flatMap((c) => {
     const at = on.get(c.id) ?? on.get(c.replyTo ?? "");
-    return at === undefined ? [] : [{ line: at.line, on: at.quote, author: c.author, date: c.date, text: commentText(wdoc, c.id), resolved: c.resolved }];
+    return at === undefined ? [] : [{ id: c.id, line: at.line, on: at.quote, author: c.author, date: c.date, text: commentText(wdoc, c.id), resolved: c.resolved }];
   });
 }
 
-/** Each comment of the older file with the one it is in the newer: programs give comments other ids. */
-function commentPairs(old: readonly Said[], now: readonly Said[]): Map<Said, Said> {
+/**
+ * Each comment of the older file with the one it is in the newer: programs give comments other ids. One with other words
+ * is told by its author, its time and its place, since several can be written in one minute.
+ */
+function commentPairs(old: readonly Said[], now: readonly Said[], { nowOf }: Pairs): Map<Said, Said> {
   const out = new Map<Said, Said>();
   const taken = new Set<Said>();
-  const keys: ((c: Said) => string)[] = [
-    (c) => [c.author, c.date, c.text].join("\u0000"),
-    (c) => [c.author, c.text].join("\u0000"),
-    (c) => [c.author, c.date].join("\u0000"),
+  const by = (x: Said, y: Said): boolean => x.author === y.author && x.date === y.date;
+  const alone = (some: readonly Said[], c: Said): boolean => some.filter((x) => by(x, c)).length === 1;
+  const same: ((c: Said, n: Said) => boolean)[] = [
+    (c, n) => by(c, n) && c.text === n.text && nowOf.get(c.line) === n.line,
+    (c, n) => by(c, n) && c.text === n.text,
+    (c, n) => c.author === n.author && c.text === n.text,
+    (c, n) => by(c, n) && nowOf.get(c.line) === n.line,
+    (c, n) => by(c, n) && alone(old, c) && alone(now, n),
   ];
-  for (const key of keys)
+  for (const is of same)
     for (const c of old) {
       if (out.has(c)) continue;
-      const to = now.find((x) => !taken.has(x) && key(x) === key(c));
+      const to = now.find((x) => !taken.has(x) && is(c, x));
       if (to === undefined) continue;
       out.set(c, to);
       taken.add(to);
@@ -64,10 +72,29 @@ function commentPairs(old: readonly Said[], now: readonly Said[]): Map<Said, Sai
   return out;
 }
 
-function commentChanges(before: Layout, after: Layout, { was, nowOf, units }: Pairs): SaidChange[] {
+/** What one file has otherwise of the other's comments, by their ids in each, and which are the same in both. */
+export interface CommentsBetween {
+  readonly added: readonly Said[];
+  readonly gone: readonly Said[];
+  /** Those of both, the older file's first, and whether each stands elsewhere now. */
+  readonly pairs: readonly (readonly [Said, Said, boolean])[];
+}
+export function commentsBetween(before: Layout, after: Layout, all: Pairs): CommentsBetween {
+  const { nowOf, units } = all;
   const [old, now] = [commentsOf(before), commentsOf(after)];
-  const pairs = commentPairs(old, now);
+  const pairs = commentPairs(old, now, all);
   const back = new Set(pairs.values());
+  return {
+    added: now.filter((n) => !back.has(n)),
+    gone: old.filter((c) => !pairs.has(c)),
+    // It goes with the words it is on: other words of a line that reads the same are another place.
+    pairs: [...pairs].map(([c, n]) => [c, n, nowOf.get(c.line) !== n.line || (c.on !== n.on && units.get(c.line)?.words === units.get(n.line)?.words)] as const),
+  };
+}
+
+function commentChanges(before: Layout, after: Layout, all: Pairs): SaidChange[] {
+  const { was, nowOf } = all;
+  const { added, gone, pairs } = commentsBetween(before, after, all);
   const told = (c: Said | null, n: Said | null, what?: string): SaidChange => {
     const line = n?.line ?? (c === null ? undefined : (nowOf.get(c.line) ?? c.line));
     const then = c?.line ?? (n === null ? undefined : was.get(n.line));
@@ -85,16 +112,12 @@ function commentChanges(before: Layout, after: Layout, { was, nowOf, units }: Pa
     };
   };
   return [
-    ...old.flatMap((c): SaidChange[] => {
-      const n = pairs.get(c);
-      if (n === undefined) return [told(c, null)];
-      const what = c.resolved === n.resolved ? [] : [n.resolved ? "settled" : "opened again"];
-      // It goes with the words it is on: other words of a line that reads the same are another place.
-      const elsewhere = nowOf.get(c.line) !== n.line || (c.on !== n.on && units.get(c.line)?.words === units.get(n.line)?.words);
-      if (elsewhere) what.push(`on "${c.on}" → on "${n.on}"`);
+    ...gone.map((c) => told(c, null)),
+    ...pairs.flatMap(([c, n, elsewhere]): SaidChange[] => {
+      const what = [...(c.resolved === n.resolved ? [] : [n.resolved ? "settled" : "opened again"]), ...(elsewhere ? [`on "${c.on}" → on "${n.on}"`] : [])];
       return c.text === n.text && what.length === 0 ? [] : [told(c, n, what.length === 0 ? undefined : what.join(" · "))];
     }),
-    ...now.filter((n) => !back.has(n)).map((n) => told(null, n)),
+    ...added.map((n) => told(null, n)),
   ];
 }
 

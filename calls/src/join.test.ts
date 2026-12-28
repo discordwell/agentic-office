@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { join, type JoinOptions, type Versions, type WordChange, type WordJoined } from "./index.ts";
 import { changed, compared, linesOf, named, NOW, texts } from "./testing/calls.ts";
-import { edited, field, HEADING, ITEM, link, marked, noteMark, para, partOf, run, table, tracked, word } from "./testing/word.ts";
+import { commented, edited, field, HEADING, ITEM, link, marked, noteMark, para, partOf, run, table, tracked, word } from "./testing/word.ts";
 
 async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
   const r = await join(v, { author: "Ann Teal", date: NOW, ...more });
@@ -143,6 +143,22 @@ test("looks, a list, a link and a footnote come with the words", async () => {
   expect(t[1]).toMatch(/^- ⟨1\.⟩ The needles are kept dry\.\[\^1\]$/u);
   expect(t[2]).toBe("[The gate](https://example.org/gate) is shut at dusk.");
   expect(t.slice(3)).toEqual([`${TAR}[^2]`, "[^1]: Mind the beam.", "[^2]: Another note."]);
+});
+
+test("comments that theirs put in, took out, wrote anew or moved come over, and now's own stay", async () => {
+  const [A, B, C] = [run(LOFT), run(NEEDLES), run(GATE)];
+  const from = word(para(commented(1, A)) + para(commented(2, B)) + para(C) + para(run(TAR)), { comments: { 1: "By hand.", 2: "In June." } });
+  const theirs = word(para(A) + para(commented(2, B)) + para(commented(7, C)) + para(run(TAR)), { comments: { 2: "In July.", 7: "At nine?" } });
+  const now = word(para(commented(1, A)) + para(commented(2, B)) + para(C) + para(commented(7, run(TAR))), { comments: { 1: "By hand.", 2: "In June.", 7: "In the yard." } });
+  const r = await joined({ base: from, theirs, now });
+  const said = [...partOf(r.file, "/word/comments.xml").matchAll(/<w:t[^>]*>([^<]*)</gu)].map((m) => m[1]);
+  expect(said.sort()).toEqual(["At nine?", "In July.", "In the yard."]);
+  expect(r.changes.map((c) => [c.kind, c.was, c.now])).toEqual([["comment", "By hand.", null], ["comment", "In June.", "In July."], ["comment", null, "At nine?"]]);
+  expect(brief(r.differs)).toEqual([["comment", null, "In the yard."]]);
+  const ids = [...partOf(r.file).matchAll(/<w:commentReference w:id="(\d+)"/gu)].map((m) => m[1]);
+  expect(new Set(ids).size).toBe(3);
+  const only = await joined({ base: from, theirs, now }, { only: [r.changes[2]?.id ?? ""] });
+  expect(only.changes.map((c) => c.now)).toEqual(["At nine?"]);
 });
 
 test("a list and a footnote come into a file that has neither lists nor notes", async () => {

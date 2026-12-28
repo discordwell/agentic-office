@@ -126,6 +126,8 @@ export interface Wishes {
   readonly stamp: TurnStamp | null;
   readonly habit: (t: Turn) => boolean;
   readonly only: Only | null;
+  /** The elements of this part of `theirs` that hold a mark of a comment that is brought. */
+  readonly remarked: ReadonlySet<number>;
   /** By the part of a page head in each version, the part it is in `base`. */
   readonly heads: { readonly theirs: ReadonlyMap<string, string>; readonly now: ReadonlyMap<string, string> };
 }
@@ -310,7 +312,7 @@ export class Blocks {
     if (!/^w:(?:tc|hdr|ftr|footnote|endnote|body|sdtContent)$/u.test(this.#n.n.name[c] ?? "")) return;
     const last = N.findLast((k) => !gone.has(k));
     const lastIn = [...after].filter(([k]) => k === null || last === undefined || N.indexOf(k) >= N.indexOf(last)).at(-1)?.[1].at(-1);
-    const ends = lastIn === undefined ? last !== undefined && this.#n.n.name[last] === "w:p" : /<\/w:p>$/u.test(lastIn);
+    const ends = lastIn === undefined ? last !== undefined && this.#n.n.name[last] === "w:p" : /(?:<\/w:p>|<w:p\b[^>]*\/>)$/u.test(lastIn);
     if (ends || N.length === 0) return;
     const p = N.findLast((k) => this.#n.n.name[k] === "w:p");
     if (p === undefined || !gone.delete(p)) return;
@@ -376,7 +378,7 @@ export class Blocks {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const name = n.n.name[z];
     const { touched, lines } = this.#kin;
-    if (name !== "w:tbl" && name !== "w:sdt" && lines.base.has(x) && !touched.base.has(x) && !touched.theirs.has(y)) return;
+    if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && lines.base.has(x) && !touched.base.has(x) && !touched.theirs.has(y)) return;
     if (b.source(x) === t.source(y)) return;
     const whole = this.#asked(x, y, outer);
     if (name === "w:p") return this.#paragraph(x, y, z, whole);
@@ -397,7 +399,7 @@ export class Blocks {
 
   #paragraph(x: number, y: number, z: number, whole: boolean): void {
     const { only, ...ask } = this.#ask;
-    if (!whole && (only === null || only.revisions.size === 0)) return;
+    if (!whole && (only === null || only.revisions.size === 0) && !this.#ask.remarked.has(y)) return;
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const m = mergedParagraph(b.version(x), t.version(y), n.version(z), this.#carry, { ...ask, only: whole ? null : (only?.revisions ?? null) });
     const met = { base: x, theirs: y, now: z };
