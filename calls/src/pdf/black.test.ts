@@ -458,6 +458,21 @@ test("a letter that is drawn in pieces, another letter between them, is read onc
   expect([await texts(r.file), /<2[1-4]> Tj/u.test(all(r.file))]).toEqual([[], false]);
 });
 
+test("a note's number between the parts of a name does not part it, and a line that runs to the left goes on over a page's end", async () => {
+  const noted = pdf([{ drawn: "BT /F1 11 Tf 72 742 Td (Paid by Karl) Tj /F1 6 Tf 4 Ts (1) Tj 0 Ts /F1 11 Tf ( Wren, and 12 others) Tj ET", on: [{ box: [300, 300, 20, 20], keys: "/Subtype /Text /F 4 /Contents (Karl\\271 Wren)" }] }]);
+  const r = await changed(noted, [{ blackOut: "Karl Wren" }]);
+  expect([(await texts(r.file)).join(""), part(await reading(r.file), "marks")]).toEqual([expect.not.stringMatching(/[KW]/u), []]);
+  // The letters of a Hebrew line are drawn from its left end, the last one first.
+  const letters = [..."\u05e9\u05dc\u05d5\u05dd \u05d3\u05d5\u05d3\u05dc\u05d9"];
+  const codes = [...new Set(letters)];
+  const hex = (ch: string): string => (33 + codes.indexOf(ch)).toString(16);
+  const table = `begincmap 1 begincodespacerange <00> <ff> endcodespacerange\n${codes.length} beginbfchar\n${codes.map((c) => `<${hex(c)}> <${c.charCodeAt(0).toString(16).padStart(4, "0")}>`).join("\n")}\nendbfchar endcmap`;
+  const line = (text: string, y: number): string => `BT /F9 11 Tf ${300 - 6.6 * text.length} ${y} Td <${[...text].reverse().map(hex).join("")}> Tj ET`;
+  const keys = "/Resources << /Font << /F9 {o1} >> >>";
+  const file = pdf([{ drawn: line("\u05e9\u05dc\u05d5\u05dd \u05d3\u05d5\u05d3", 62), keys }, { drawn: line("\u05dc\u05d5\u05d9 \u05e9\u05dc\u05d5\u05dd", 762), keys }], { objects: [stream("", table), `<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 33 /LastChar 255 /Widths [${Array(223).fill(600).join(" ")}] /ToUnicode {o0} >>`] });
+  expect((await texts((await changed(file, [{ blackOut: "\u05d3\u05d5\u05d3 \u05dc\u05d5\u05d9" }])).file)).map((t) => [...t].sort().join("").trim())).toEqual(Array(2).fill([..."\u05e9\u05dc\u05d5\u05dd"].sort().join("")));
+});
+
 test("few figures are a number where they stand together alone, and a name that only runs over from word to word is no longer one", async () => {
   const cells = pdf([{ text: [{ at: [72, 100], words: "1" }, { at: [72, 120], words: "2" }, { at: [72, 160], words: "12 boats and 1 2 3 of them" }] }]);
   expect((await texts((await changed(cells, [{ blackOut: "12" }])).file)).join(" ")).toBe("1 2 boats and 1 2 3 of them");

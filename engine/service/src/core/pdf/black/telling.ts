@@ -31,13 +31,15 @@ const runsOn = (word: string): boolean => isRunOn([...word][0]) || isRunOn([...w
 
 /** The letters and figures of a text alone, small and without accents, as words are compared. */
 export const flat = (text: string): string => plain(text).replace(/[^\p{L}\p{M}\p{N}]/gu, "");
-/** A text small, with its accents, and with a blank where words part, but in a script that sets none between them. */
+/** Whether a blank beside a letter says nothing of how a name is spelt: its script sets none, or joins its letters, between which a page's reader sees blanks that are none. */
+const isLoose = (letter: string): boolean => isRunOn(letter) || /[\p{Script=Arabic}\p{Script=Syriac}]/u.test(letter);
+/** A text small, with its accents, and with a blank where words part, but in a script where that says nothing. */
 const spelt = (text: string): string =>
   apart(text)
     .replace(/[\u0640\p{Default_Ignorable_Code_Point}]/gu, "")
     .toLowerCase()
     .replaceAll("ς", "σ")
-    .replace(/(?<=([\p{L}\p{M}\p{N}])?)[^\p{L}\p{M}\p{N}]+(?=([\p{L}\p{N}])?)/gu, (_, a: string | undefined, b: string | undefined) => (a === undefined || b === undefined || isRunOn(a) || isRunOn(b) ? "" : " "));
+    .replace(/(?<=([\p{L}\p{M}\p{N}])?)[^\p{L}\p{M}\p{N}]+(?=([\p{L}\p{N}])?)/gu, (_, a: string | undefined, b: string | undefined) => (a === undefined || b === undefined || isLoose(a) || isLoose(b) ? "" : " "));
 /** The ways a text may be meant to be spelt: a hyphen at a line's end may be the word's own. */
 const waysOf = (text: string): string[] => [spelt(text), spelt(text.replace(/[-\u00ad\u2010]\s+/gu, ""))];
 /** Whether a text is letters that are all set apart, as in a heading or on a curve: no blank of it says more than another. */
@@ -80,8 +82,8 @@ function hasTogether(words: readonly string[], letters: string): boolean {
   });
 }
 
-/** A text as it is, and with `\\n` for a line's end, as a line of a file is written, each with every sign at its place. */
-const readings = (text: string): string[] => (text.includes("\\n") ? [text, text.replaceAll("\\n", " \n")] : [text]);
+/** A text as it is, with `\\n` for a line's end, as a line of a file is written, and without the raised numbers of notes, each with every sign at its place. */
+const readings = (text: string): string[] => [...new Set([text, text.replaceAll("\\n", " \n"), text.replace(/[\u00b2\u00b3\u00b9\u2070-\u2079]/gu, "\u200b")])];
 /** Words of so many letters written together are found within a longer one too; fewer are too often a part of others. */
 const GLUED = 6;
 
