@@ -90,6 +90,48 @@ function bulletLike(
   return null;
 }
 
+/** An item the document has outside a table, by the list it is in. */
+interface Listed {
+  readonly anchor: AnchorId;
+  readonly list: number;
+  readonly numbered: boolean;
+}
+
+/**
+ * The item whose numbered list goes on in a new run of "- " lines right under a heading, as where paragraphs count on
+ * through all parts: the nearest numbered item of this level above, where the nearest one below is of the same list
+ * and no other list stands between, or where that list begins the parts before and after. "- • " and "- ⟨•⟩ " ask for a
+ * bullet.
+ */
+function goesThrough(seq: readonly Entry[], index: number, level: number, moved: boolean): AnchorId | null {
+  const blockLine = (k: number) => {
+    const line = seq[k]?.line;
+    return line?.kind === "block" ? line : null;
+  };
+  if (seq[index]?.bullet === true || kindOfLabel(blockLine(index)?.label ?? null) === "bullet") return null;
+  const isHeading = (k: number): boolean => blockLine(k)?.marker?.m === "heading";
+  const itemAt = (k: number): Listed | null => {
+    const b = seq[k]?.reform === true ? undefined : blockOf(seq[k], moved);
+    if (b?.kind !== "list_item" || b.inCell !== null || b.list?.level !== level - 1) return null;
+    return { anchor: b.anchor, list: b.list.listId, numbered: kindOfLabel(b.list.label) === "number" };
+  };
+  const [start, end] = runOf(seq, index, (k) => isItemLine(seq[k]));
+  const top = beside(seq, start, -1);
+  if (!isHeading(top)) return null;
+  const up = [...Array(top).keys()].reverse();
+  const down = [...seq.keys()].slice(end + 1);
+  const sides = [up, down];
+  const [above, below] = sides.map((side) => side.map(itemAt).find((b) => b?.numbered === true));
+  if (above == null || above.list !== below?.list) return null;
+  const nearest = sides.map((side) => side.map(itemAt).find((b) => b !== null));
+  /** What stands first under the nearest heading on each side that has words of its own. */
+  const first = sides.map((side) => {
+    const head = side.find((k) => isHeading(k) && !isHeading(beside(seq, k, 1)));
+    return head === undefined ? null : itemAt(beside(seq, head, 1));
+  });
+  return [nearest, first].some((two) => two.every((b) => b?.list === above.list)) ? above.anchor : null;
+}
+
 /** The list of the document a line stands in, null for one the save makes, and its level there from 0; null for neither. */
 function placeIn(
   seq: readonly Entry[],
@@ -162,7 +204,8 @@ function startsAgain(
  * one it stands in (bareNumberLike). One typed with a number joins the list of the nearest item of its level and form
  * above it (typedPlan). Otherwise: an item of its level in its own run of item lines; else, for a "- " line, the list
  * such an item leaves for numbers (leftByNumbers); else the item over it that the save sets to its level
- * (shiftedAbove); else, for a bulleted line, the document's nearest bulleted item of that level, which looks the same
+ * (shiftedAbove); else, for a "- " line right under a heading, the numbered list that goes through all parts
+ * (goesThrough); else, for a bulleted line, the document's nearest bulleted item of that level, which looks the same
  * wherever it is; else an item of the list of the numbered line it stands under (startsAgain); else the new list that
  * the run's first line becoming an item starts, a line the document has before a new one. `moved`: a new block, which
  * copies its like in the save that deletes a moved block, joins a moved item's own list too.
@@ -189,6 +232,8 @@ export function listPlan(
   if (bare !== null) return bare;
   const shifted = shiftedAbove(seq, index, level, moved);
   if (shifted !== null) return { join: shifted };
+  const through = kind === "bullet" ? goesThrough(seq, index, level, moved) : null;
+  if (through !== null) return { like: through };
   const bullet = kind === "bullet" ? bulletLike(seq, index, level, moved) : null;
   if (bullet !== null) return { like: bullet };
   const again = startsAgain(seq, index, level, moved);

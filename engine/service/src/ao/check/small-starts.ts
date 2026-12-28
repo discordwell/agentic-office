@@ -1,6 +1,7 @@
 // A sentence that a change starts with a small letter, "... in the first year. we may ...", in a text that starts its
 // others with a capital; and a paragraph that began with a figure, "6 boats", and begins with a small word now, "six boats".
 import type { OpenDocument } from "@agentic-office/contracts";
+import { TOKENS } from "@agentic-office/contracts/marks";
 import { languageOfWords, smallWordHits } from "../../core/index.ts";
 import { plainText } from "../../core/pieces/text.ts";
 import type { TextBody } from "../../core/pml/index.ts";
@@ -36,7 +37,7 @@ const TIMES = 3;
 const ROUND = 40;
 
 /** A paragraph's text with what its fields show, and one sign for any other object. */
-const shown = (text: string): string => text.replace(/⟦field [^⟦⟧]*?: "([^⟦⟧]*)"⟧/gu, "$1").replace(/⟦[^⟧]*⟧/gu, "\uFFFC");
+const shown = (text: string): string => text.replace(/⟦field [^⟦⟧]*?: "([^⟦⟧]*)"⟧/gu, "$1").replace(TOKENS, "\uFFFC");
 export const wordProse = (doc: OpenDocument): string[] => wordRead(doc).paras.flatMap((p) => (p.body === null ? [] : [shown(p.body.text)]));
 const proseOf = (b: TextBody | null): string[] => (b?.paragraphs ?? []).map((p) => shown(plainText(p)));
 export const deckProse = ({ deck }: DeckRead): string[] =>
