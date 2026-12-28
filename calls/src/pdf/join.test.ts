@@ -252,6 +252,16 @@ test("a scan that is black in part does not come again as a page of its own, and
   expect([await texts(r.file), /Wren/u.test(await everywhere(r))]).toEqual([await texts(black), false]);
 });
 
+test("a name that only a field, a note or the title held does not come back once it went, though no page is black", async () => {
+  const base = pdf([{ text: [{ at: [72, 90], words: "Mooring licence" }], on: [{ box: [72, 300, 200, 16], keys: textField("payer", "Karl Wren") }, { box: [72, 330, 200, 16], keys: textField("sum") }, { box: [400, 90, 20, 20], keys: "/Subtype /Text /Contents (Karl Wren pays) /T (Ida Quill) /NM (n) /F 4" }] }]);
+  const note = part(await reading(base), "marks")[0]?.line ?? "";
+  const now = (await changed(base, [{ blackOut: "Karl Wren" }])).file;
+  const moved = (await changed(base, [{ line: note, box: [300, 200, 20, 20] }, { field: "payer", value: "Karl Wren jr" }, { field: "sum", value: "500" }, { mark: "note", page: 1, at: [400, 300], words: "By June" }], { author: "Ida Quill" })).file;
+  const r = await joined({ base, theirs: moved, now }, { prefer: "theirs" });
+  expect([await values(r.file), part(await reading(r.file), "marks").map((m) => m.words), r.notes.map((n) => n.code)]).toEqual([[null, "500"], ["By June"], ["kept_out", "kept_out"]]);
+  expect(await everywhere(r)).not.toMatch(/Wren/u);
+});
+
 test("a file that would hold words to keep out where no line shows them is not given back", async () => {
   const page = (keys?: string): Uint8Array => pdf([{ text: [{ at: [72, 90], words: "Mooring licence" }], ...(keys === undefined ? {} : { on: [{ box: [300, 300, 20, 20] as const, keys }] }) }]);
   const mark = (name: string): Uint8Array => page(`/Subtype /Text /Contents (Since when?) /NM (${name}) /F 4`);

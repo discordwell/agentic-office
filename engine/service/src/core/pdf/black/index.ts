@@ -44,7 +44,7 @@ import { wordsLeft } from "./last.ts";
 import { lookSays, refsIn } from "./said.ts";
 import { meets, underOn, type Area, type Kept, type Origin, type Under } from "./take.ts";
 import { Telling, wordsOf } from "./telling.ts";
-import { unusedOut } from "./unused.ts";
+import { lettersOfFace, unusedOut } from "./unused.ts";
 
 export { wordsAt, type Spot } from "./find.ts";
 export type { Copy } from "./copies.ts";
@@ -82,6 +82,8 @@ export type BlackOut =
       readonly marks: boolean;
       /** Other fields and marks say the words too. */
       readonly elsewhere: boolean;
+      /** The numbers that a typeface gives its letters spell some of it. */
+      readonly numbered: boolean;
       /** A picture that is black in part is drawn whole at another place. */
       readonly pictures: boolean;
     }
@@ -213,7 +215,7 @@ export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEng
   const taken = new Map<number, Taken>();
   // What the file's structure knows the parts of the content by that lose something, the typefaces with a drawing for
   // each letter that lose letters, and the pictures that are painted over.
-  const [parts, faces, painted] = [new Set<string>(), new Set<ObjRef>(), new Set<ObjRef>()];
+  const [parts, faces, tables, painted] = [new Set<string>(), new Set<ObjRef>(), new Set<ObjRef>(), new Set<ObjRef>()];
   for (const [index, node] of nodes.entries()) {
     const areas = areasOf(index);
     if (areas.length === 0 && !marksOwn(doc, node)) continue;
@@ -228,7 +230,7 @@ export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEng
     }
     if (refused.length > 0) continue;
     for (const m of under.holding) for (const part of [partOf(doc, node, m)]) if (part !== null) parts.add(part);
-    for (const show of under.letters.keys()) for (const ref of [refOf(show.state.font?.entry)]) if (ref !== null && nameOf(at(doc, doc.get(ref), "Subtype")) === "Type3") faces.add(ref);
+    for (const show of under.letters.keys()) for (const ref of [refOf(show.state.font?.entry)]) if (ref !== null) (nameOf(at(doc, doc.get(ref), "Subtype")) === "Type3" ? faces : tables).add(ref);
     const cut = [...under.letters].map(([show, out]) => ({ in: show.in, at: show.at, end: show.end, text: thinned(show, out) }));
     const splices = [...quieted(doc, under, (t) => tells.by(t)), ...cut, ...under.splices];
     if (areas.length === 0 && splices.length === 0) continue;
@@ -244,14 +246,16 @@ export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEng
   noted(e, marks);
   const changes = [...[...e.now].map(([ref, value]) => ({ ref, value, why: "stamp" as const })), ...news.map((value) => ({ ref: "new" as const, value, why: "stamp" as const }))];
   const opened = await openObjects(doc.append(changes).bytes);
-  const bytes = opened.ok ? await wholeOf(await unusedOut(opened.doc, faces)) : null;
+  const bytes = opened.ok ? await wholeOf(await unusedOut(opened.doc, faces, tables)) : null;
   const again = bytes === null ? null : await openObjects(bytes);
   if (bytes === null || again?.ok !== true) return { ok: false, refused: [{ why: "shown", page: 0, by: "file" }] };
   const proof = await proven({ was: doc, now: again.doc, model, engine, ask, areasOf, taken, marks, tells });
   if (proof.refused.length > 0) return { ok: false, refused: proof.refused };
   // A picture that is drawn at another place too is whole there.
   const left = painted.size === 0 ? null : reachable(again.doc);
-  return { ok: true, bytes, doc: again.doc, copies, marks: marks.size > 0, elsewhere: proof.elsewhere, pictures: [...painted].some((r) => left?.has(r) === true) };
+  // Whoever takes a typeface apart finds its letters in the order in which many programs number them, that of their first use.
+  const numbered = [...tables].some((face) => tells.drawn([...lettersOfFace(doc, face)].sort(([a], [b]) => a - b).map(([, t]) => t).join("")));
+  return { ok: true, bytes, doc: again.doc, numbered, copies, marks: marks.size > 0, elsewhere: proof.elsewhere, pictures: [...painted].some((r) => left?.has(r) === true) };
 }
 
 /** What a mark is known by in another state of the file, beside its number: its own name, which is not to be read here. */

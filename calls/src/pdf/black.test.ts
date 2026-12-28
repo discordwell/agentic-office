@@ -147,6 +147,34 @@ test("words are the same with and without accents, before a footnote's figure an
   expect(await texts((await changed(file, [{ blackOut: "K\u00e1rl Wr\u00e9n" }])).file)).toEqual(["1 keeps the keys", "The boat is that of", "the elder."]);
 });
 
+/** A page whose lines are in any script, in a typeface that numbers its letters as the lines first use them. */
+function inScript(lines: readonly string[]): Uint8Array {
+  const letters = [...new Set(lines.flatMap((l) => [...l]))];
+  const hex = (n: number, digits: number): string => n.toString(16).padStart(digits, "0");
+  const code = (ch: string): string => hex(33 + letters.indexOf(ch), 2);
+  const table = `begincmap 1 begincodespacerange <00> <ff> endcodespacerange\n${letters.length} beginbfchar\n${letters.map((ch) => `<${code(ch)}> <${hex(ch.charCodeAt(0), 4)}>`).join("\n")}\nendbfchar endcmap`;
+  return pdf([{ drawn: lines.map((l, k) => `BT /F9 11 Tf 72 ${842 - 100 - 40 * k} Td <${[...l].map(code).join("")}> Tj ET`).join("\n"), keys: "/Resources << /Font << /F9 {o1} >> >>" }], {
+    objects: [stream("", table), `<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 33 /LastChar 255 /Widths [${Array(223).fill(600).join(" ")}] /ToUnicode {o0} >>`],
+  });
+}
+
+test.each([
+  ["\u738b\u5c0f\u660e", "\u88ab\u544a\u738b\u5c0f\u660e\u4e8e\u4e94\u6708", ["\u88ab\u544a", "\u4e8e\u4e94\u6708"]],
+  ["\uae40\ucca0\uc218", "\ud53c\uace0 \uae40\ucca0\uc218\ub294", ["\ud53c\uace0", "\ub294"]],
+  ["\u0e2a\u0e21\u0e0a\u0e32\u0e22", "\u0e19\u0e32\u0e22\u0e2a\u0e21\u0e0a\u0e32\u0e22\u0e08\u0e48\u0e32\u0e22", ["\u0e19\u0e32\u0e22", "\u0e08\u0e48\u0e32\u0e22"]],
+  ["\u0393\u03b9\u03ce\u03c1\u03b3\u03bf\u03c2", "\u039f \u0393\u0399\u03a9\u03a1\u0393\u039f\u03a3 \u03b5\u03b4\u03ce", ["\u039f", "\u03b5\u03b4\u03ce"]],
+])("a name is found within a sentence of its script: %s", async (name, sentence, rest) => {
+  const r = await changed(inScript([sentence]), [{ blackOut: name }]);
+  expect((await texts(r.file)).join(" ").split(/\s+/u)).toEqual(rest);
+});
+
+test("a name with an ending stays and is told, and a typeface's table of letters does not spell what went", async () => {
+  const r = await changed(inScript(["Wren keeps the keys", "It is one of the Wrens"]), [{ blackOut: "Wren" }]);
+  expect([await texts(r.file), r.notes.map((n) => [n.code, n.line])]).toEqual([["keeps the keys", "It is one of the Wrens"], [["typeface_numbered", null], ["longer_words", "p1"]]]);
+  const table = /beginbfchar([\s\S]*?)endbfchar/u.exec(all(r.file))?.[1] ?? "";
+  expect([...table.matchAll(/> <([\dA-F]{4})>/gu)].map((m) => String.fromCharCode(Number.parseInt(m[1] ?? "", 16))).join("")).toBe(" IWefhiknoprsty");
+});
+
 test("a pattern with the words, or under a box, is refused, whatever colour is set after it", async () => {
   const tile = stream("/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 100 30] /XStep 100 /YStep 30 /Resources << /Font << /F1 3 0 R >> >>", "BT /F1 10 Tf 5 10 Td [(Kar) 20 (l Wren)] TJ ET");
   const file = pdf([{ text: [{ at: [72, 100], words: "Karl Wren" }], drawn: "/Pattern cs /P1 scn 0 G 0 0 595 600 re f 0 g", keys: "/Resources << /Font << /F1 3 0 R >> /Pattern << /P1 {o0} >> >>" }], { objects: [tile] });
