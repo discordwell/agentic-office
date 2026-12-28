@@ -10,12 +10,12 @@ import { keyOf, turnsOf, type Turn } from "../compare/look.ts";
 import { canonical } from "../compare/format.ts";
 import type { Wrap } from "../bring/atoms.ts";
 import { relationshipsOf } from "../opc/index.ts";
-import { attr, child, children, namedPart, otherForm, sectionProps } from "../wml/index.ts";
-import { decodeAttribute, decodeText, elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { attr, child, children, namedPart, otherForm, placesOf, sectionProps } from "../wml/index.ts";
+import { decodeAttribute, decodeText, elementRange, spliceXml, textContent, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Carrying } from "./carry.ts";
 import { emptied, fitting, type Column } from "./columns.ts";
 import { heldIn, namesIn, openedAs, sameControls } from "./controls.ts";
-import { DECIDED, markedWith, mergedParagraph, paragraphLike, pendingEnd, recordedPara, type MergedLine } from "./paragraph.ts";
+import { DECIDED, markedWith, mergedParagraph, paragraphLike, pendingEnd, recordedPara, type Asking, type MergedLine } from "./paragraph.ts";
 import { decidedIn, elementsOf, insert, patched, propsIn, withProp, wrapped, type Kind, type Prop } from "./props.ts";
 import { kindred } from "./shared.ts";
 import type { Side } from "./side.ts";
@@ -123,6 +123,28 @@ const quiet = (xml: string): string => xml.replace(NOISE, "");
 /** Halves of ranges that may begin in one block and end in another. */
 const RANGES = /<w:(bookmark|commentRange|moveFromRange|moveToRange|perm)(Start|End)\b[^>]*\sw:id="([^"]*)"[^>]*>/gu;
 
+/** A bookmark that goes from a line of `now` to one of `theirs`, with its numbers in both. */
+interface Handed {
+  readonly from: number;
+  readonly to: number;
+  readonly id: string;
+  readonly idThere: string;
+}
+/** The bookmarks that begin and end in one line, by their names, with the words between. */
+function bookmarksWhole({ n }: Side): Map<string, { readonly line: number; readonly id: string; readonly words: string }> {
+  const out = new Map<string, { readonly line: number; readonly id: string; readonly words: string }>();
+  for (const start of placesOf(n, "w:bookmarkStart")) {
+    const [name, id] = [attr(n, start, "w", "name") ?? "", attr(n, start, "w", "id") ?? ""];
+    let line = start;
+    while (line >= 0 && n.name[line] !== "w:p") line = n.t.parent[line] ?? -1;
+    let words = "";
+    let i = start;
+    const last = line < 0 ? -1 : (n.t.pair[line] ?? line);
+    for (; i <= last && !(n.name[i] === "w:bookmarkEnd" && attr(n, i, "w", "id") === id); i++) if (n.name[i] === "w:t") words += textContent(n.t, i);
+    if (i <= last && name !== "_GoBack") out.set(name, { line, id, words });
+  }
+  return out;
+}
 /** The lines of a stretch in `base`, in `theirs` and in `now`. */
 type Lines = readonly [base: readonly number[], theirs: readonly number[], now: readonly number[]];
 
@@ -688,24 +710,22 @@ export class Blocks {
       const at = to.get(x);
       if (!isP(b, next) || to.has(next) || at === undefined) return undefined;
       const y = there.get(next);
+      // Of two that stand in one the other way round, one was put in behind the other, and none was made one with it.
+      const [above, below] = (by === 1 ? [x, next] : [next, x]).map((el) => bare(b, el)) as [string, string];
+      if ([x, next].some((p) => this.#wouldLose(p, other, there)) && above !== "" && below !== "" && bare(s, at).includes(above) && bare(s, at).lastIndexOf(below) >= 0 && bare(s, at).lastIndexOf(below) < bare(s, at).indexOf(above)) return undefined;
       // However short the line is, the two can read together as the one does.
       const isBoth = by === 1 ? bare(s, at) === bare(b, x) + bare(b, next) : bare(s, at) === bare(b, next) + bare(b, x);
       const holds = (isBoth && bare(b, next) !== "") || hasFields(s, at, b, next) || [bare(b, next), ...(y === undefined ? [] : [bare(other, y)])].some((words) => words.length >= TELLS && often(bare(s, at), words) > often(bare(b, x), words));
       return holds ? next : undefined;
     };
     /** Paragraphs of all three that are one stretch of text. */
-    const group = (gB: readonly number[], gT: readonly number[], gN: readonly number[], taken: readonly MergedLine[] | null = null, stays: ReadonlyMap<number, number> = new Map()): void => {
+    const group = (gB: readonly number[], gT: readonly number[], gN: readonly number[], taken: readonly MergedLine[] | null = null): void => {
       const [x, y, z] = [gB[0], gT[0], gN[0]] as [number, number, number];
-      const m = taken !== null ? { xml: "", lines: taken, clash: false, stands: null } : mergedParagraph(b.version(x, gB), t.version(y, gT, all.fromT), n.version(z, gN, all.fromN), this.#carry, { ...this.#ask, only: null, beside: (y) => this.#alikeBeside(y)?.to ?? null, box: (p, q, r) => this.#box(p, q, r, true) });
+      const m = taken !== null ? { xml: "", lines: taken, clash: false, stands: null } : mergedParagraph(b.version(x, gB), t.version(y, gT, all.fromT), n.version(z, gN, all.fromN), this.#carry, { ...this.#ask, ...this.#handing(gT, gN), only: null, beside: (y) => this.#alikeBeside(y)?.to ?? null, box: (p, q, r) => this.#box(p, q, r, true) });
       const more = Array.from({ length: Math.max(gB.length, gT.length, gN.length) - 1 }, (_, k) => ({ base: gB[k + 1] ?? null, theirs: gT[k + 1] ?? null, now: gN[k + 1] ?? null }));
       if (m.clash) this.clashes.push({ base: x, theirs: y, now: z, more, ...(m.stands === null ? {} : { stands: m.stands }) });
       // Where no word and no look is another one, the end of a section can still stand in another line.
-      const made = m.lines ?? gN.map((el, k): MergedLine => ({ xml: withSection(n.source(el), null), theirs: gT.length === gN.length ? [gT[k] as number] : [], now: [el] }));
-      const kept = new Set(stays.values());
-      const lines = made.map((line): MergedLine => {
-        const z = line.theirs.length === 1 ? stays.get(line.theirs[0] as number) : undefined;
-        return z === undefined ? { ...line, now: line.now.filter((el) => !kept.has(el)) } : { xml: withSection(n.source(z), null), theirs: line.theirs, now: [z] };
-      });
+      const lines = m.lines ?? gN.map((el, k): MergedLine => ({ xml: withSection(n.source(el), null), theirs: gT.length === gN.length ? [gT[k] as number] : [], now: [el] }));
       if (m.xml !== null || [gB, gT, gN].some((some, k) => some.some((el) => sectionOf([b, t, n][k] as Side, el) >= 0))) {
         const { from, to } = { from: elementRange(n.n.t, z).from, to: elementRange(n.n.t, gN.at(-1) ?? z).to };
         const text = this.#withEnds([gB, gT, gN], lines);
@@ -727,12 +747,15 @@ export class Blocks {
       }
     };
     if (this.#ask.only === null || whole)
-      for (const some of this.#stretches(all)) {
-        const stays = this.#staying(some, all);
-        const taken = this.#taken(some, all, stays);
-        if (taken !== null) group(...some, taken);
-        // One line for another is no line parted: it comes as it stands, or the two are what they are.
-        else if (some[0].length + some[1].length > 2 && some[2].every((z, k) => this.#words(n, z, true) === this.#words(b, some[0][k] as number, true))) group(...some, null, this.#ask.stamp === null ? stays : new Map());
+      for (const { across, between } of this.#stretches(all)) {
+        const whole = across === null ? null : this.#taken(across, all);
+        if (across !== null && whole !== null) group(...across, whole);
+        else
+          for (const some of between) {
+            const taken = this.#taken(some, all);
+            // One line for another is no line parted: it comes as it stands, or the two are what they are.
+            if (taken !== null || some[0].length + some[1].length > 2) group(...some, taken);
+          }
       }
     // Both made two lines one, and each side has that by the name of another of the two.
     if (this.#ask.only === null || whole)
@@ -793,12 +816,19 @@ export class Blocks {
     return done;
   }
 
+  /** Whether a line of `base` that is written anew would lose something: what a side made of it, or its standing where changes are tracked. */
+  #wouldLose(x: number, side: Side, to: ReadonlyMap<number, number>): boolean {
+    const el = to.get(x);
+    return this.#ask.stamp !== null || (el !== undefined && quiet(side.source(el)) !== quiet(this.#b.source(x)));
+  }
+
   /**
    * The lines that `theirs` parted or made one where `now` has them as `base` does: those that have words of each other, or
-   * between which a mark or the end of a section went. A line that reads as it did can stand among them, over which something
-   * was put elsewhere, whatever `now` made of it; not where changes are tracked, as it would wait struck and put in anew.
+   * between which a mark or the end of a section went. `across`: all that hang together so; it can be taken as it stands,
+   * whatever `now` made of a line that `theirs` left as it was. `between`: what of it can be made one text, which goes over
+   * no line whose words others were put elsewhere over, where that line would be written anew and lose what `now` made of it.
    */
-  #stretches({ B, T, N, toT, toN }: Kids): Lines[] {
+  #stretches({ B, T, N, toT, toN }: Kids): { readonly across: Lines | null; readonly between: readonly Lines[] }[] {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const [atT, atN] = [T, N].map((some) => new Map(some.map((el, k) => [el, k] as const))) as [Map<number, number>, Map<number, number>];
     /** The blocks of both in one order, one that both have as one row; a block that stands elsewhere now parts the rows. */
@@ -825,7 +855,7 @@ export class Blocks {
     const isP = (s: Side, el: number | null): boolean => el === null || s.n.name[el] === "w:p";
     const isLine = (k: number): boolean => ((row) => row !== undefined && row.isMoved !== true && isP(b, row.x) && isP(t, row.y))(rows[k]);
     const isTouched = (k: number): boolean => ((row) => row !== undefined && (row.x === null || row.y === null || this.#holds.base.has(row.x) || this.#holds.theirs.has(row.y)))(rows[k]);
-    const out: Lines[] = [];
+    const out: { readonly across: Lines | null; readonly between: readonly Lines[] }[] = [];
     for (let k = 0; k < rows.length; k++) {
       if (!isLine(k) || !(isTouched(k) || isTouched(k + 1))) continue;
       const from = k;
@@ -834,18 +864,13 @@ export class Blocks {
       if (some.length === 1) continue;
       const with_ = <S extends "x" | "y">(side: S): { readonly el: number; readonly row: number }[] => some.flatMap((row, r) => (row[side] === null ? [] : [{ el: row[side] as number, row: r }]));
       const [xs, ys] = [with_("x"), with_("y")];
-      /** By row, whether it is of one group with the next. */
-      const goesOn = new Set<number>();
+      /** Rows that are of one group, with all between them. */
+      const links: (readonly [from: number, to: number])[] = [];
       /** Rows between which a bookmark went. */
       const marked = new Set<number>();
-      const stands = some.map(({ x, y }) => x !== null && y !== null && this.#words(b, x, true).trim() !== "" && this.#words(b, x, true) === this.#words(t, y, true));
-      const link = (p: number, q: number): void => {
-        const [from, to] = [Math.min(p, q), Math.max(p, q)];
-        if (this.#ask.stamp !== null && stands.slice(from + 1, to).includes(true)) return;
-        for (let r = from; r < to; r++) goesOn.add(r);
-      };
+      const link = (p: number, q: number): void => void links.push([Math.min(p, q), Math.max(p, q)]);
       const own = new Map(xs.flatMap(({ row }, i) => ((m) => (m < 0 ? [] : [[i, m] as const]))(ys.findIndex((y) => y.row === row))));
-      const shared = kindred(b.n, xs.map(({ el }) => el), t.n, ys.map(({ el }) => el), own);
+      const { shared, passed } = kindred(b.n, xs.map(({ el }) => el), t.n, ys.map(({ el }) => el), own);
       xs.forEach((x, i) => ys.forEach((y, m) => void (x.row !== y.row && shared(i, m)?.isOf === true && link(x.row, y.row))));
       // A line with words of its own that came or went takes its comments along (remarks.ts), whatever stood beside it.
       const isAlone = (r: number): boolean => ((row) => row !== undefined && (row.x === null || row.y === null) && this.#words(row.x === null ? t : b, (row.x ?? row.y) as number, true).replace(/[\s\u0002]+/gu, "") !== "")(some[r]);
@@ -859,24 +884,41 @@ export class Blocks {
       });
       const ends = [xs.filter(({ el }) => sectionOf(b, el) >= 0), ys.filter(({ el }) => sectionOf(t, el) >= 0)].map((all, side, both) => all.filter(({ row }) => both[1 - side]?.every((o) => o.row !== row)));
       ends[0]?.forEach(({ row }, i) => link(row, ends[1]?.[i]?.row ?? row));
-      for (let r = 0; r < some.length; r++) {
-        const first = r;
-        while (goesOn.has(r)) r++;
-        const own = some.slice(first, r + 1);
+      /** The rows from one to another as the links among them part these. */
+      const parted = (from: number, to: number, by: typeof links): (readonly [first: number, last: number])[] => {
+        const made: (readonly [number, number])[] = [];
+        for (let r = from; r <= to; r++) {
+          const first = r;
+          while (r < to && by.some(([p, q]) => p <= r && r < q)) r++;
+          made.push([first, r]);
+        }
+        return made;
+      };
+      /** `isAlike`: whether `now` has to read as `base` does also in a line that `theirs` left as it was; the first and the last always have to. */
+      const linesOf = ([first, last]: readonly [number, number], isAlike: boolean): Lines | null => {
+        const own = some.slice(first, last + 1);
         const [gB, gT] = [own.flatMap(({ x }) => x ?? []), own.flatMap(({ y }) => y ?? [])];
         const gN = gB.flatMap((x) => toN.get(x) ?? []);
-        if (gB.length === 0 || gT.length === 0 || own.length === 1 || (gB.length + gT.length < 3 && !marked.has(r)) || gN.length !== gB.length) continue;
-        if (gN.some((z, i) => (i > 0 && atN.get(z) !== (atN.get(gN[i - 1] as number) ?? -1) + 1) || !isP(n, z) || (this.#words(n, z, true) !== this.#words(b, gB[i] as number, true) && !(i > 0 && i < gN.length - 1 && own.some(({ x }, o) => x === gB[i] && stands[first + o] === true))))) continue;
-        out.push([gB, gT, gN]);
-      }
+        if (gB.length === 0 || gT.length === 0 || own.length === 1 || (gB.length + gT.length < 3 && !marked.has(last)) || gN.length !== gB.length) return null;
+        const reads = (s: Side, el: number): string => this.#words(s, el, true);
+        const mayDiffer = (i: number): boolean => !isAlike && i > 0 && i < gB.length - 1 && isAsItWas(gB[i] as number);
+        if (gN.some((z, i) => (i > 0 && atN.get(z) !== (atN.get(gN[i - 1] as number) ?? -1) + 1) || !isP(n, z) || (reads(n, z) !== reads(b, gB[i] as number) && !mayDiffer(i)))) return null;
+        return [gB, gT, gN];
+      };
+      const isAsItWas = (x: number): boolean => ((y) => y !== undefined && this.#words(b, x, true) === this.#words(t, y, true))(toT.get(x));
+      const isPassed = new Set(xs.flatMap(({ el, row }, i) => (passed.has(i) && (isAsItWas(el) || this.#wouldLose(el, n, toN)) ? [row] : [])));
+      const beside = links.filter(([p, q]) => ![...isPassed].some((r) => p <= r && r <= q));
+      for (const rows of parted(0, some.length - 1, links)) out.push({ across: linesOf(rows, false), between: parted(...rows, beside).map((own) => linesOf(own, true)).filter((lines) => lines !== null) });
     }
     return out;
   }
 
-  /** By line of a stretch in `theirs` that is as it was in `base`: the one of `now` that it is, which stays whatever was done to it there. */
-  #staying([, gT]: Lines, { fromT, toN }: Kids): ReadonlyMap<number, number> {
-    const [b, t] = [this.#b, this.#t];
-    return new Map(
+  /** The lines of a stretch as `theirs` has them, where nothing in it but the lines that stay is anything but `theirs`' doing; null where they are to be made one. */
+  #taken([gB, gT, gN]: Lines, { fromT, toN }: Kids): MergedLine[] | null {
+    const [b, t, n] = [this.#b, this.#t, this.#n];
+    if (this.#ask.stamp !== null || this.#ask.anew || this.#ask.revised) return null;
+    /** By line that is as it was in `base`: the one of `now` that it is, which stays whatever was done to it there. */
+    const stays = new Map(
       gT.flatMap((y) => {
         const x = fromT.get(y);
         const z = x === undefined ? undefined : toN.get(x);
@@ -884,12 +926,6 @@ export class Blocks {
         return isAsBefore ? [[y, z] as const] : [];
       }),
     );
-  }
-
-  /** The lines of a stretch as `theirs` has them, where nothing in it but the lines that stay is anything but `theirs`' doing; null where they are to be made one. */
-  #taken([gB, gT, gN]: Lines, { fromT, toN }: Kids, stays: ReadonlyMap<number, number>): MergedLine[] | null {
-    const [b, t, n] = [this.#b, this.#t, this.#n];
-    if (this.#ask.stamp !== null || this.#ask.anew || this.#ask.revised) return null;
     const kept = new Set(stays.values());
     if (gN.some((z, k) => this.#ask.newer.now.has(z) || (!kept.has(z) && quiet(n.source(z)) !== quiet(b.source(gB[k] as number))))) return null;
     const come = takenLines(t, n, { theirs: gT, now: gN, stays, comments: this.#ask.both }, this.#carry, this.#ask.keeps);
@@ -1087,6 +1123,7 @@ export class Blocks {
   }
   #brought(y: number, into: number): string {
     if (this.#t.n.name[y] === "w:p" && MOVED.test(this.#t.source(y))) return this.#stamped(this.#withMarks(y, this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part)));
+    for (const [name, h] of this.#handedOn()) if (h.to === y) this.#carry.hands(name, h.idThere, h.id);
     const own = this.#ask.whole(() => this.#likeNeighbour(y) ?? this.#own(y, this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part)));
     const xml = this.#t.n.name[y] === "w:tr" ? this.#fit(own, into) : this.#ask.only === null && sectionOf(this.#t, y) >= 0 ? withSection(own, this.#endOf("theirs", y)) : own;
     return this.#stamped(xml);
@@ -1349,22 +1386,30 @@ export class Blocks {
     return true;
   }
 
-  #going: Map<string, string> | null = null;
-  /** The number in `now` of a bookmark that stands whole in a line which `theirs` took out, and `now` has as it was. */
-  #leaving(name: string): string | null {
-    if (this.#going === null) {
-      this.#going = new Map();
-      const { n } = this.#n;
-      for (const [x, z] of this.#kin.now) {
-        if (this.#kin.theirs.has(x) || this.together.has(x) || n.name[z] !== "w:p" || !this.#told("base", x) || !this.#same(this.#b, x, this.#n, z)) continue;
-        const marks = Array.from({ length: (n.t.pair[z] ?? z) - z + 1 }, (_, k) => z + k).filter((i) => /^w:bookmark(?:Start|End)$/u.test(n.name[i] ?? ""));
-        for (const i of marks) {
-          const id = attr(n, i, "w", "id") ?? "";
-          if (n.name[i] === "w:bookmarkStart" && marks.some((o) => o > i && n.name[o] === "w:bookmarkEnd" && attr(n, o, "w", "id") === id)) this.#going.set(attr(n, i, "w", "name") ?? "", id);
-        }
-      }
+  #handed: ReadonlyMap<string, Handed> | null = null;
+  /** The bookmarks that `theirs` has round words in another line than `base`, and `now` as `base`: they go with their words. */
+  #handedOn(): ReadonlyMap<string, Handed> {
+    if (this.#handed !== null) return this.#handed;
+    const out = new Map<string, Handed>();
+    const isAll = this.#ask.only === null && this.#ask.stamp === null;
+    const [inB, inT, inN] = (isAll ? [this.#b, this.#t, this.#n] : []).map(bookmarksWhole);
+    for (const [name, { line: x, words }] of inB ?? []) {
+      const [y, z, to, from] = [this.#kin.theirs.get(x), this.#kin.now.get(x), inT?.get(name), inN?.get(name)];
+      if (to === undefined || from === undefined || z !== from.line || y === to.line || words !== from.words) continue;
+      // A line that is taken out goes only where `now` has it as it was.
+      if (y === undefined && (!this.#told("base", x) || !this.#same(this.#b, x, this.#n, z))) continue;
+      out.set(name, { from: z, to: to.line, id: from.id, idThere: to.id });
     }
-    return this.#going.get(name) ?? null;
+    return (this.#handed = out);
+  }
+  /** What some lines of `theirs`, which come in the place of these of `now`, get of bookmarks from others, and what goes from them. */
+  #handing(theirs: readonly number[], now: readonly number[]): Required<Pick<Asking, "comes" | "goes">> {
+    const all = [...this.#handedOn()];
+    const isAmong = (h: Handed): readonly [boolean, boolean] => [theirs.includes(h.to), now.includes(h.from)];
+    return {
+      comes: new Map(all.flatMap(([name, h]) => ((is) => (is[0] && !is[1] ? [[name, h.id] as const] : []))(isAmong(h)))),
+      goes: new Set(all.flatMap(([name, h]) => ((is) => (is[1] && !is[0] ? [name] : []))(isAmong(h)))),
+    };
   }
 
   #paragraph(x: number, y: number, z: number, whole: boolean): void {
@@ -1372,7 +1417,7 @@ export class Blocks {
     if (!whole && (only === null || only.revisions.size === 0) && !this.#ask.remarked.has(y) && !this.#ending.has(y) && !this.#within(x, y)) return;
     const [b, t, n] = [this.#b, this.#t, this.#n];
     if (whole && this.#emptied(x, y, z)) return;
-    const m = mergedParagraph(b.version(x), t.version(y), n.version(z), this.#carry, { ...ask, leaves: (name) => (ask.stamp === null ? this.#leaving(name) : null), endStays: this.#endsElsewhere.has(y), only: whole ? null : (only?.revisions ?? null), box: (p, q, r) => this.#box(p, q, r, whole) });
+    const m = mergedParagraph(b.version(x), t.version(y), n.version(z), this.#carry, { ...ask, ...(whole ? this.#handing([y], [z]) : {}), endStays: this.#endsElsewhere.has(y), only: whole ? null : (only?.revisions ?? null), box: (p, q, r) => this.#box(p, q, r, whole) });
     const met = { base: x, theirs: y, now: z };
     if (m.clash) this.clashes.push({ ...met, ...(m.stands === null ? {} : { stands: m.stands }) });
     for (const what of m.untracked) this.untracked.add(what);

@@ -326,7 +326,30 @@ test("what was put in at the end of another line and is taken back stands where 
             const says = came.map((p) => p.replace(/<w:del .*?<\/w:del>/gsu, "").replace(/<[^>]*>/gu, ""));
             expect([says, clashes]).toEqual([["The boatyard", "Berth nine", QUAY, DAY, other.dear ?? DEAR, AIM, "Thank you."], []]);
             for (const k of [0, 2, 3, 4, 6]) expect(came[k]).toBe(lines[k]);
-            if (isNamed && !tracked && made === through.file) expect(came[5]).toMatch(/^<w:p><w:bookmarkStart .*renewal.*<w:bookmarkEnd [^>]*><\/w:p>$/su);
+            if (isNamed && !tracked) expect(came[5]).toMatch(/^<w:p><w:bookmarkStart .*renewal.*<w:bookmarkEnd [^>]*><\/w:p>$/su);
           }
         }
+});
+
+test("a bookmark goes with its words to another line and back, however many lines stand between, and the line that gets them keeps its look", async () => {
+  const AIM = START + run("The renewal of the mooring, number QK-440-17") + END;
+  const bold = (runs: string): string => runs.replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>");
+  for (const between of [0, 2, 5])
+    for (const isUp of [true, false])
+      for (const isBlank of [true, false]) {
+        const letter = (isAway: boolean, look = (runs: string): string => runs): string[] => {
+          const [home, other] = [isAway ? (isBlank ? [line(2, "")] : []) : [line(2, AIM)], line(3, look(run(TAR)) + (isAway ? AIM : ""))];
+          const middle = Array.from({ length: between }, (_, k) => para(run(`Line ${k + 1} stands here.`), { id: `1C00000${k}` }));
+          return [first, ...(isUp ? [other, ...middle, ...home] : [...home, ...middle, other]), last];
+        };
+        for (const isAway of [true, false]) {
+          const [base, theirs] = [letter(!isAway), letter(isAway)].map((some) => word(some.join(""))) as [Uint8Array, Uint8Array];
+          for (const look of [undefined, bold]) {
+            const r = await join({ base, theirs, now: word(letter(!isAway, look).join("")) }, { author: "Ann Teal", now: NOW, tracked: false });
+            if (!r.ok || r.format !== "word") throw new Error(JSON.stringify(r));
+            expect(seen(r.file)).toEqual(seen(theirs));
+            expect(partOf(r.file).includes(bold(run(TAR)))).toBe(look !== undefined);
+          }
+        }
+      }
 });

@@ -312,3 +312,15 @@ test("where one of two lines that read alike is taken out of a cut, the other st
         }
       }
 });
+
+test("a line put in behind another one, with the line above it taken out, comes back in one step, also where the lines have no names", async () => {
+  const names = ["Sweep the loft weekly.", "Keep tar and pitch outside.", "Shut both gates.", "Bring the keys."];
+  const file = word(names.map((t) => para(run(t))).join(""));
+  const base = await cut(file, [{ at: 0 }, { at: 1 }, { at: 2 }]);
+  if (!base.ok) throw new Error("no cut");
+  const blank = await joined({ base, theirs: holding(base.file, [para(run("Keep tar and pitch outside.")), para(""), para(run("Shut both gates."))]), now: file });
+  const behind = await joined({ base: asKept(blank.cut), theirs: holding(blank.cut.file, [para(""), para(run("Shut both gates.") + run("Keep tar and pitch outside."))]), now: blank.file });
+  const one = await joined({ base: asKept(behind.cut), theirs: holding(behind.cut.file, [para(run("Shut both gates.") + run("Keep tar and pitch outside."))]), now: behind.file });
+  const back = await joined({ base: asKept(one.cut), theirs: base.file, now: one.file });
+  expect(bodyOf(back.file)).toBe(bodyOf(file));
+});

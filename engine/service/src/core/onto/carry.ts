@@ -120,6 +120,12 @@ export class Carrying {
     for (const [theirs, now] of bookmarks) this.#ids.set(`mark|${theirs}`, now);
   }
 
+  /** A bookmark of `now` goes to a new line with its words: that has it by the number it has in `now`. */
+  hands(name: string, theirs: string, now: string): void {
+    this.#marks.delete(name);
+    this.#ids.set(`mark|${theirs}`, now);
+  }
+
   /** Whether `now` lacks a bookmark of this name, which it has from here on. */
   takesBookmark(name: string): boolean {
     if (this.#marks.has(name)) return false;
