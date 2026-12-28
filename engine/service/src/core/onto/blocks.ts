@@ -82,6 +82,10 @@ const ONE_LINE = 0.6;
 const MORE = 3;
 /** So many letters tell that one paragraph holds the end of another. */
 const TELLS = 8;
+/** A line that shares so many of its words with one that went stands in its place. */
+const KIN = 0.3;
+/** New lines by lines that went are held against each other up to so many. */
+const MOST = 2500;
 /** So many paragraphs to each side of a new one are looked at for one with its look. */
 const NEAR = 6;
 const BLOCKS: ReadonlySet<string> = new Set(["w:p", "w:tbl", "w:tr", "w:tc", "w:sdt", "w:gridCol", "w:customXml"]);
@@ -142,6 +146,10 @@ export class Blocks {
   /** Whether a line that only one file has is one that a compare tells: what a program built anew is passed over. */
   #told(side: "base" | "theirs", el: number): boolean {
     return !this.#kin.lines[side].has(el) || this.#kin.touched[side].has(el);
+  }
+  /** The name that Word gives a paragraph or a row; empty for none. */
+  #name(s: Side, el: number): string {
+    return attr(s.n, el, "w14", "paraId") ?? "";
   }
   /** What a block reads: its words, and its objects by what they are. */
   #words(s: Side, el: number): string {
@@ -209,6 +217,8 @@ export class Blocks {
     if (news.size > 0) for (const [x, z] of toN) if (news.has(this.#words(n, z)) && this.#words(b, x) !== this.#words(n, z)) toN.delete(x);
     const fromN = new Map([...toN].map(([x, y]) => [y, x] as const));
     const gone = new Set<number>();
+    /** By their lines in `base`, those of `now` that stand though `theirs` took them out. */
+    const standing = new Map<number, number>();
     const grouped = this.#groups({ B, T, N, toT, toN, fromT, fromN }, whole);
     for (const x of B) {
       const [y, z] = [toT.get(x), toN.get(x)];
@@ -217,7 +227,10 @@ export class Blocks {
       else if (y === undefined && z !== undefined && this.#told("base", x) && this.#asked(x, null, whole)) {
         if (this.#same(b, x, n, z) && !this.#ask.wrote.now.has(z)) gone.add(z);
         // Words that somebody wrote stand, whoever took their line out.
-        else this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
+        else {
+          this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
+          standing.set(x, z);
+        }
       }
     }
     // What `theirs` has elsewhere among the blocks that kept their order.
@@ -235,16 +248,34 @@ export class Blocks {
     const both = this.#bothPutIn(T, fromT, N, fromN);
     const after = new Map<number | null, string[]>();
     const taken = new Set<number>();
+    const around = this.#roundStanding(B, T, toT, fromT, standing);
+    // A line goes right behind the one before it, or, where that is not here any more, right before the one behind it.
     let anchor: number | null = null;
+    let beside = false;
+    const named = new Map(N.flatMap((z) => (fromN.has(z) ? [] : [[this.#name(n, z), z] as const])));
+    /** A line of `now` that has the name of one of `base`, and reads nothing like it: its place is that one's. */
+    const instead = (x: number | undefined): number | undefined => (x === undefined || toN.has(x) || this.#name(b, x) === "" ? undefined : named.get(this.#name(b, x)));
+    const stays = (y: number): number | undefined => {
+      const x = fromT.get(y);
+      return grouped.theirs.get(y) ?? (x !== undefined && stayT.has(x) && stayN.has(x) ? toN.get(x) : instead(x));
+    };
+    const placeOf = (y: number): number | null => {
+      if (beside) return anchor;
+      const next = T.slice((atT.get(y) ?? 0) + 1).find((o) => stays(o) !== undefined);
+      const k = atN.get(around.get(y)?.before ?? (next === undefined ? -1 : (stays(next) ?? -1))) ?? -1;
+      return k <= (anchor === null ? -1 : (atN.get(anchor) ?? -1)) ? anchor : (N[k - 1] ?? null);
+    };
     for (const y of T) {
       if (grouped.theirs.has(y)) {
         anchor = grouped.theirs.get(y) ?? anchor;
+        beside = true;
         continue;
       }
       const x = fromT.get(y);
       const z = x === undefined ? undefined : toN.get(x);
       if (x !== undefined && z !== undefined && (stayT.has(x) || !stayN.has(x) || !this.#asked(x, y, whole))) {
         anchor = stayN.has(x) ? z : anchor;
+        beside = stayN.has(x);
         continue;
       }
       let xml: string | null = null;
@@ -256,13 +287,17 @@ export class Blocks {
         if (k === undefined) return false;
         taken.add(k);
         anchor = k;
+        beside = true;
         return true;
       };
+      const last = around.get(y)?.after;
+      if (last !== undefined && (atN.get(last) ?? -1) > (anchor === null ? -1 : (atN.get(anchor) ?? -1))) [anchor, beside] = [last, true];
       if (x !== undefined && z !== undefined) {
         // It stands there already, where what it passed is gone here or went the other way.
         const before = this.#past(N, anchor, fromN, taken);
         if (N[before === null ? 0 : N.indexOf(before) + 1] === z) {
           anchor = z;
+          beside = true;
           continue;
         }
         xml = this.#goes(z);
@@ -270,7 +305,13 @@ export class Blocks {
       } else if (x !== undefined) {
         // `now` took out what `theirs` has still. A comment that somebody wrote there keeps the line, as words do.
         const commented = this.#ask.wrote.theirs.has(y);
-        if ((!commented && (this.#same(b, x, t, y) || !this.#asked(x, y, whole))) || twin()) continue;
+        if (!commented && (this.#same(b, x, t, y) || !this.#asked(x, y, whole))) {
+          const there = instead(x);
+          beside = there !== undefined;
+          anchor = there ?? anchor;
+          continue;
+        }
+        if (twin()) continue;
         this.clashes.push({ base: x, theirs: y, now: null, stands: "theirs" });
         xml = this.#brought(y, cn);
       } else if (this.#told("theirs", y) && this.#asked(null, y, whole)) {
@@ -282,13 +323,15 @@ export class Blocks {
           if (m.xml !== null) this.splices.push({ ...elementRange(n.n.t, mine), text: m.xml });
           taken.add(mine);
           anchor = mine;
+          beside = true;
           continue;
         }
         xml = this.#brought(y, cn);
       }
       if (xml === null) continue;
-      const at = anchor;
-      after.set(at, [...(after.get(at) ?? []), xml]);
+      anchor = placeOf(y);
+      beside = true;
+      after.set(anchor, [...(after.get(anchor) ?? []), xml]);
     }
     if (t.n.name[T.at(-1) ?? -1] === "w:p" || T.length === 0) this.#keepLast(cn, N, gone, after);
     if (gone.size + after.size > 0) this.renumbers = true;
@@ -439,6 +482,43 @@ export class Blocks {
       if (b === undefined) continue;
       used.add(b.el);
       out.set(a.el, b.el);
+    }
+    return out;
+  }
+
+  /**
+   * By new line of `theirs` that stands where it took out several, of these that stand here all the same the last one that
+   * it comes behind, and the first one that it comes before: by the name or the words it shares with them, or else as
+   * one in the place of those that are gone, in their order from the last.
+   */
+  #roundStanding(B: readonly number[], T: readonly number[], toT: ReadonlyMap<number, number>, fromT: ReadonlyMap<number, number>, standing: ReadonlyMap<number, number>): Map<number, { readonly after: number | undefined; readonly before: number | undefined }> {
+    const out = new Map<number, { readonly after: number | undefined; readonly before: number | undefined }>();
+    if (standing.size === 0) return out;
+    const words = (s: Side, el: number): Set<string> => new Set(this.#words(s, el).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+    for (let i = 0; i < T.length; i++) {
+      if (fromT.has(T[i] as number)) continue;
+      let j = i;
+      while (j < T.length && !fromT.has(T[j] as number)) j++;
+      const [before, next] = [fromT.get(T[i - 1] ?? -1), fromT.get(T[j] ?? -1)];
+      const news = T.slice(i, j);
+      const went = B.slice(before === undefined ? 0 : B.indexOf(before) + 1, next === undefined ? B.length : B.indexOf(next)).filter((x) => !toT.has(x));
+      i = j;
+      if (!went.some((x) => standing.has(x)) || news.length * went.length > MOST) continue;
+      const [ys, xs] = [news.map((y) => words(this.#t, y)), went.map((x) => words(this.#b, x))];
+      const one = (y: number | undefined, x: number | undefined): boolean => y !== undefined && x !== undefined && this.#name(this.#t, y) !== "" && this.#name(this.#t, y) === this.#name(this.#b, x);
+      const share = (p: ReadonlySet<string>, q: ReadonlySet<string>): number => [...p].filter((w) => q.has(w)).length / Math.max(p.size, q.size, 1);
+      const like = ys.map((p, k) => xs.map((q, l) => (one(news[k], went[l]) ? 2 : share(p, q) < KIN ? 0 : share(p, q))));
+      const none = like.every((row) => row.every((v) => v === 0));
+      const gone = went.flatMap((x, l) => (standing.has(x) ? [] : [l]));
+      let from = 0;
+      news.forEach((y, k) => {
+        const row = (like[k] ?? []).slice(from);
+        const most = Math.max(0, ...row);
+        const at = most > 0 ? from + row.indexOf(most) : none && gone.length > 0 ? (gone[Math.max(0, gone.length - news.length + k)] ?? 0) : none ? went.length - news.length + k : from - 1;
+        const here = (x: number | undefined): number | undefined => (x === undefined ? undefined : standing.get(x));
+        out.set(y, { after: here(went.slice(0, at + 1).findLast((x) => standing.has(x))), before: here(went.slice(at + 1).find((x) => standing.has(x))) });
+        if (most > 0) from = at;
+      });
     }
     return out;
   }

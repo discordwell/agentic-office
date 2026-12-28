@@ -66,6 +66,28 @@ test("a comment over three lines stays whole and on words, whichever of them eac
       }
 });
 
+test("a line that comes back stands between the two lines it stood between, whatever became of their words", async () => {
+  const [stone, friday, plans, yours] = ["Dear Mr Stone,", "Please pay it by Friday.", "Bring the plans along.", "Yours, Dana"] as const;
+  for (const names of [true, false]) {
+    const from = word([stone, friday, plans, yours].map((l, k) => para(run(l), names ? { id: `1B00000${k + 1}` } : {})).join(""));
+    const at = (w: string): Promise<string> => named(from, w);
+    const asked = await did(from, { comment: await at("plans"), text: "Which ones?" });
+    const typed = await did(from, { line: await at("plans"), text: "Bring the new plans along." });
+    const out = { remove: await at("plans") };
+    const [next, before] = [{ line: await at("Yours"), text: "Ever yours, Dana" }, { line: await at("Friday"), text: "Please pay it by Monday." }];
+    const ways: readonly (readonly [readonly Edit[], readonly [string, string]])[] = [
+      [[out, next], [friday, "Ever yours, Dana"]],
+      [[out, next, before], ["Please pay it by Monday.", "Ever yours, Dana"]],
+      ...(names ? [[[out, { line: await at("Friday"), text: "Nobody smokes here." }, next], ["Nobody smokes here.", "Ever yours, Dana"]] as const] : []),
+    ];
+    for (const [edits, [above, below]] of ways)
+      for (const [back, line] of [[asked, plans], [typed, "Bring the new plans along."]] as const) {
+        const other = await did(from, ...edits);
+        for (const [theirs, now] of [[back, other], [other, back]] as const) expect(await texts((await joined({ base: from, theirs, now })).file)).toEqual([stone, above, line, below]);
+      }
+  }
+});
+
 test("a tracked move of a line leaves its comment and its bookmark once, accepted or rejected", async () => {
   const text = "The rent is due on Monday.";
   const from = word(para(run("The letter begins here.")) + para(commented(1, run("The rent")) + marked("_Ref9", 9, run(" is due on Monday."))) + para(run("Yours sincerely,")), { comments: { 1: "Per month?" } });
