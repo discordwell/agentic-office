@@ -458,6 +458,23 @@ test("a letter that is drawn in pieces, another letter between them, is read onc
   expect([await texts(r.file), /<2[1-4]> Tj/u.test(all(r.file))]).toEqual([[], false]);
 });
 
+test("few figures are a number where they stand together alone, and a name that only runs over from word to word is no longer one", async () => {
+  const cells = pdf([{ text: [{ at: [72, 100], words: "1" }, { at: [72, 120], words: "2" }, { at: [72, 160], words: "12 boats and 1 2 3 of them" }] }]);
+  expect((await texts((await changed(cells, [{ blackOut: "12" }])).file)).join(" ")).toBe("1 2 boats and 1 2 3 of them");
+  const parted = pdf([{ text: [{ at: [72, 100], words: "He lives in Essex" }, { at: [72, 140], words: "Ask Ines" }] }]);
+  const r = await changed(parted, [{ blackOut: "Ines" }]);
+  expect([(await texts(r.file)).join(" "), r.notes]).toEqual(["He lives in Essex Ask", []]);
+});
+
+test("a name goes from a line that is drawn again a little beside, as a shadow is, and one that a field is called by as a part of another refuses", async () => {
+  for (const by of [0.3, 3]) {
+    const line = (d: number): string => `BT /F1 11 Tf ${72 + d} ${742 - d} Td (Paid by Karl Wren today) Tj ET`;
+    expect((await texts((await changed(pdf([{ drawn: `0.6 g ${line(by)} 0 g ${line(0)}` }]), [{ blackOut: "Karl Wren" }])).file)).join("")).not.toMatch(/[KW]/u);
+  }
+  const field = pdf([{ text: [{ at: [72, 100], words: "Karl Wren signs" }], on: [{ box: [300, 300, 90, 14], keys: "/Subtype /Widget /FT /Tx /T (Wren) /Parent {o0} /F 4" }] }], { objects: ["<< /T (Karl) /Kids [{m0}] >>"], catalog: "/AcroForm << /Fields [{o0}] >>" });
+  expect((await refused(field, [{ blackOut: "Karl Wren" }]))[0]).toMatchObject({ code: "not_provable", said: expect.stringContaining("the name of a field") });
+});
+
 test("a name whose letters are each drawn twice goes, and on a slanted line the letters beside it stay", async () => {
   const widths: Readonly<Record<string, number>> = { K: 667, a: 556, r: 333, l: 222, " ": 278, W: 944, e: 556, n: 556 };
   let x = 72;

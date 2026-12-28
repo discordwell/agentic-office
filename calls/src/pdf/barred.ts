@@ -10,7 +10,8 @@ import { aboutOf } from "./about.ts";
 import type { State } from "./between.ts";
 import { partsOf, type Pair } from "./compare.ts";
 import { saidInMark } from "./counted.ts";
-import { markName, saidBy } from "./lines.ts";
+import { linesOf, markName, saidBy } from "./lines.ts";
+import { opened } from "./open.ts";
 import type { PagesPaired } from "./same-pages.ts";
 import type { PdfChange, PdfHeld, PdfLine, PdfMark, PdfWords } from "./types.ts";
 
@@ -40,14 +41,12 @@ export class Barred {
   /** Pictures of `base` and of `theirs` that are black in part in `now`, by their bytes. */
   private readonly pictures: ReadonlySet<string>;
   private readonly theirs: State;
-  private readonly now: State;
   /** Printed lines that `theirs` words otherwise than `base`. */
   private readonly reworded: ReadonlySet<PdfWords>;
   private readonly pages = new Map<number, Promise<boolean>>();
-  private constructor(never: readonly string[], signs: readonly string[], black: Barred["black"], went: ReadonlySet<number | string>, pictures: ReadonlySet<string>, { theirs, now }: Readonly<Record<"theirs" | "now", State>>, reworded: ReadonlySet<PdfWords>) {
+  private constructor(never: readonly string[], signs: readonly string[], black: Barred["black"], went: ReadonlySet<number | string>, pictures: ReadonlySet<string>, theirs: State, reworded: ReadonlySet<PdfWords>) {
     this.never = new Telling(never);
-    [this.theirs, this.now] = [theirs, now];
-    [this.words, this.sure, this.black, this.went, this.pictures, this.reworded] = [new Telling([...never, ...signs]), [...never, ...signs.filter((s) => wordsOf(s).length > 1)], black, went, pictures, reworded];
+    [this.words, this.sure, this.black, this.went, this.pictures, this.theirs, this.reworded] = [new Telling([...never, ...signs]), [...never, ...signs.filter((s) => wordsOf(s).length > 1)], black, went, pictures, theirs, reworded];
   }
 
   /** `never`: words that a caller names. `did` and `mine`: the pages of `theirs` and of `now` as `base` has them, and `pairs`, the lines of `theirs`; null where nothing is known of them. */
@@ -73,26 +72,33 @@ export class Barred {
     const signs = [...new Set(under.flatMap(signsOf))];
     const all = new Telling(signs);
     const open = new Set(signs.length === 0 ? [] : now.lines.flatMap((l) => all.those(saidBy(l), true)));
-    return new Barred(never, signs.filter((s) => !open.has(s)), black, went, ofIts.pictures().union(black.theirs.pictures()), { theirs, now }, reworded);
+    return new Barred(never, signs.filter((s) => !open.has(s)), black, went, ofIts.pictures().union(black.theirs.pictures()), theirs, reworded);
   }
 
   /**
-   * The edits by whose changes the words stand in a file all the same, by one or by two printed lines together, also on two pages; null for a
+   * The edits by whose changes the words stand in a file all the same, by one or by two printed lines together; null for a
    * change that no edit named.
    */
   through(changes: readonly PdfChange[]): (number | null)[] {
     const said = (c: PdfChange, text: string | null): string => (text === null || c.part === "pages" ? "" : c.part === "marks" ? saidInMark(text) : text);
     const says = (all: readonly PdfChange[]): boolean => this.says(all.map((c) => said(c, c.now)).join("\n")) && !this.says(all.map((c) => said(c, c.was)).join("\n"));
     const alone = changes.filter((c) => says([c]));
-    const words = changes.filter((c) => c.part === "words" && c.now !== null);
-    const printed = [...Map.groupBy(words, (c) => c.page).values()];
-    // The end of a page and the beginning of the next say them together, of which one may be as it was.
-    const worded = new Map(words.flatMap((c) => (c.was === null ? [] : [[`${c.page} ${c.was}`, c] as const])));
-    const over = endsOf(this.now.lines).filter(([last, next]) => {
-      const [a, b] = [last, next].map((l) => worded.get(`${l.page} ${l.text}`)?.now ?? l.text);
-      return this.says(`${a}\n${b}`) && !this.says(`${last.text}\n${next.text}`);
-    }).map((both) => both.flatMap((l) => worded.get(`${l.page} ${l.text}`) ?? []));
-    return (alone.length > 0 ? alone : [...printed.filter(says), ...over].flat()).map((c) => c.edit ?? null);
+    const printed = [...Map.groupBy(changes.filter((c) => c.part === "words" && c.now !== null), (c) => c.page).values()];
+    return (alone.length > 0 ? alone : printed.filter(says).flat()).map((c) => c.edit ?? null);
+  }
+
+  /** The same for words that the end of a page and the beginning of the next say together in the file made, of which one may be as it was. */
+  async over(file: Uint8Array, changes: readonly PdfChange[]): Promise<(number | null)[]> {
+    const worded = new Map(changes.flatMap((c) => (c.part === "words" && c.now !== null && c.page !== null ? [[`${c.page} ${c.now}`, c] as const] : [])));
+    if (!this.words.any || worded.size === 0) return [];
+    const near = new Set([...worded.values()].flatMap((c) => [-2, -1, 0].map((n) => (c.page ?? 0) + n).filter((p) => p >= 0)));
+    const made = await opened(file, () => near);
+    // What cannot be read again brings nothing over.
+    return !made.ok ? changes.map((c) => c.edit ?? null) : endsOf(linesOf(made.read)).flatMap((both) => {
+      const own = both.map((l) => worded.get(`${l.page} ${l.text}`));
+      const before = both.map((l, k) => (own[k] === undefined ? l.text : (own[k].was ?? ""))).join("\n");
+      return this.says(both.map((l) => l.text).join("\n")) && !this.says(before) ? own.flatMap((c) => (c === undefined ? [] : [c.edit ?? null])) : [];
+    });
   }
 
   /** Whether a file made of `now` has any of the words anywhere in its bytes that `now` has not there. */

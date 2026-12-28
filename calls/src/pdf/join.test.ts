@@ -266,6 +266,11 @@ test("a name that a page's end parts is kept out, on new pages and in lines word
   const [was, is] = [["Kept by them", "now and then."], ["Kept by Karl", "Wren and then."]].map(([last = "", first = ""]) => pages([at(90, "Minutes of May"), at(780, last)], [at(90, first), at(400, "End")])) as [Uint8Array, Uint8Array];
   const worded = await joined({ base: was, theirs: is, now: was }, NEVER);
   expect([await texts(worded.file), worded.notes.map((n) => n.code)]).toEqual([await texts(was), ["kept_out", "kept_out"]]);
+  // One half may be there already, and a page may have a note under its text and a head.
+  const [there, half] = ["Kept by them", "Kept by Karl"].map((last) => pages([at(90, "Minutes of May"), at(780, last)], [at(90, "Wren and then."), at(400, "End")])) as [Uint8Array, Uint8Array];
+  expect(await texts((await joined({ base: there, theirs: half, now: there }, NEVER)).file)).toEqual(await texts(there));
+  const footed = pages([at(90, "Minutes")], [at(90, "The boat is that of Karl"), at(790, "* Under the text")], [at(30, "Of the board"), at(90, "Wren the elder.")]);
+  expect(await texts((await joined({ base: one, theirs: footed, now: one }, NEVER)).file)).toEqual(["Minutes"]);
 });
 
 test("a name in another spelling is kept out and told, and one that only begins like it comes over", async () => {

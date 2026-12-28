@@ -511,9 +511,14 @@ const inside = (c: Char, b: Rect): boolean => {
   return x > b.x0 && x < b.x1 && y > b.top && y < b.bottom;
 };
 
-/** Letters without those that are drawn again over themselves, as a shadow is: PDFium gives these once as long as both lines are alike. */
-const once = (all: readonly Char[]): Char[] =>
-  [...Map.groupBy(all, (c) => c.ch).values()].flatMap((same) => same.filter((c, k) => !same.slice(0, k).some((o) => Math.abs(o.origin.x - c.origin.x) < c.rect.x1 - c.rect.x0 && Math.abs(o.origin.y - c.origin.y) < c.size / 6)));
+/** Letters without those that are drawn again over themselves or a little beside, as a shadow is: PDFium gives these once as long as both lines are alike. */
+const once = (all: readonly Char[]): Char[] => {
+  const again = (o: Char, c: Char): boolean => {
+    const [dx, dy] = [Math.abs(o.origin.x - c.origin.x), Math.abs(o.origin.y - c.origin.y)];
+    return (dx < c.rect.x1 - c.rect.x0 && dy < c.size / 6) || (dx < c.size / 3 && dy > c.size / 20 && dy < c.size / 2);
+  };
+  return [...Map.groupBy(all, (c) => c.ch).values()].flatMap((same) => same.filter((c, k) => !same.slice(0, k).some((o) => again(o, c))));
+};
 
 interface Written {
   readonly was: ObjectDoc;
