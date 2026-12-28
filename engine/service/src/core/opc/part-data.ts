@@ -6,7 +6,7 @@ import { later } from "../later.ts";
 import { encodeUtf8, encodeXmlText, type XmlEncoding } from "../xml/codec.ts";
 import { joined, TextPiece, type Pieced } from "../xml/pieces.ts";
 import { crc32, crcOfBoth } from "./crc32.ts";
-import { beginsPiece, deflated, LAST_BLOCK, LONG, packedPiece, ROW, rowNumber } from "./pieces.ts";
+import { beginsPiece, deflated, LAST_BLOCK, LONG_SHEET, packedPiece, ROW, rowNumber } from "./pieces.ts";
 
 export interface Packed {
   /** The DEFLATE stream, in stretches. */
@@ -135,7 +135,7 @@ export function piecedData(p: Pieced, encoding: XmlEncoding): PartData {
   if (encoding.form !== "utf-8" || encoding.bom || first === undefined || last === undefined) return wholeData(bytes());
   const texts = [roundPiece(p.head, first), ...p.pieces, roundPiece(p.tail, last)];
   const length = texts.reduce((n, t) => n + said(t).size, 0);
-  if (length < LONG) return wholeData(bytes());
+  if (length < LONG_SHEET) return wholeData(bytes());
   const all = later((): Packed => {
     const stretches = stretchesOf(texts);
     return {

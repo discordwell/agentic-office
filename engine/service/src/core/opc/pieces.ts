@@ -6,8 +6,9 @@
 import { Buffer } from "node:buffer";
 import { constants, deflateRawSync } from "node:zlib";
 
-/** From this many bytes on a part is packed in pieces. */
-export const LONG: number = 1 << 20;
+/** From this many bytes on a part is packed in pieces, and from fewer a sheet, which a caller changes a value at a time. */
+const LONG = 1 << 20;
+export const LONG_SHEET: number = 1 << 17;
 /** What a piece ends with, and about how many of them it has. */
 const PARAGRAPH = Buffer.from("</w:p>");
 const EVERY = 256;
@@ -74,8 +75,8 @@ export const LAST_BLOCK: Uint8Array = Uint8Array.of(0x03, 0x00);
 
 /** `data` packed; `before`: the bytes the part had when it was written last, whose pieces serve again. */
 export function deflated(data: Uint8Array, before: Uint8Array | null): Uint8Array {
-  if (data.length < LONG) return deflateRawSync(data, { level: 6 });
   const bytes = viewOf(data);
+  if (data.length < LONG_SHEET || (data.length < LONG && !bytes.includes(ROW))) return deflateRawSync(data, { level: 6 });
   const old = before === null ? [] : (PACKED.get(before) ?? []);
   const was = before === null ? bytes : viewOf(before);
   // By their length: two alike of a length are the same bytes, or not, whatever stands before them.

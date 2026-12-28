@@ -201,13 +201,17 @@ class PieceCells implements CellRows {
   /** Whether the cells made with `now` are the same: what they are made with says the same of each. */
   isMadeWith(now: Around): boolean {
     const was = this.around;
-    if (was.sheet !== now.sheet || was.named !== now.named || was.dynamic !== now.dynamic || !same(was.spans, now.spans)) return false;
-    if (was.strings !== now.strings && !sameStrings(this.columns, was.strings, now.strings)) return false;
-    return groupsIn(this.columns).every((si) => {
-      const [a, b] = [was.masters.get(si), now.masters.get(si)];
-      return a === b || (a !== undefined && b !== undefined && a.text === b.text && same([a.at, a.ref], [b.at, b.ref]));
-    });
+    return sameAround(was, now, groupsIn(this.columns)) && (was.strings === now.strings || sameStrings(this.columns, was.strings, now.strings));
   }
+}
+
+/** Whether cells are made alike with either, but for their shared strings. `groups`: the shared groups they are of. */
+function sameAround(was: Around, now: Around, groups: readonly number[]): boolean {
+  if (was.sheet !== now.sheet || was.named !== now.named || was.dynamic !== now.dynamic || !same(was.spans, now.spans)) return false;
+  return groups.every((si) => {
+    const [a, b] = [was.masters.get(si), now.masters.get(si)];
+    return a === b || (a !== undefined && b !== undefined && a.text === b.text && same([a.at, a.ref], [b.at, b.ref]));
+  });
 }
 
 /** A formula as the formula bar shows it, by which it is read once more. */
@@ -327,12 +331,68 @@ export function colsHeld(cells: CellStore, first: number, last: number): readonl
 export const eachPart = <T>(cells: CellStore, what: string, beside: readonly unknown[], make: (part: CellRows) => T): T[] =>
   cells.parts.map((p) => once(p, what, beside, () => make(p)));
 
-/** The rows that stand in pieces which only one of two stores has: every other cell of either is in both the same. */
-export function rowsApart(was: CellStore, now: CellStore): { readonly was: readonly number[]; readonly now: readonly number[] } {
+const sameRaw = (a: RawFormula | undefined, b: RawFormula | undefined): boolean =>
+  a?.text === b?.text && a?.t === b?.t && a?.si === b?.si && a?.ref === b?.ref && a?.r1 === b?.r1 && a?.r2 === b?.r2 && a?.dt2D === b?.dt2D && a?.dtr === b?.dtr;
+
+/** Whether the row at place `k` of the one piece and that at place `m` of the other hold the same cells. */
+function sameRow(p: PieceCells, k: number, q: PieceCells, m: number): boolean {
+  const [a, b, texts, others] = [p.columns, q.columns, p.around.strings, q.around.strings];
+  const [from, by] = [a.first[k] ?? 0, (b.first[m] ?? 0) - (a.first[k] ?? 0)];
+  const to = a.first[k + 1] ?? 0;
+  if ((b.first[m + 1] ?? 0) - by !== to) return false;
+  for (let n = from; n < to; n++) {
+    const [kind, o] = [a.kinds[n] ?? 0, n + by];
+    if (kind !== b.kinds[o] || a.cols[n] !== b.cols[o] || a.xfs[n] !== b.xfs[o]) return false;
+    const [holds, x, y] = [kind & HOLDS_BITS, a.values[n] ?? 0, b.values[o] ?? 0];
+    if (holds === HOLDS.text) {
+      if (a.texts[x] !== b.texts[y]) return false;
+    } else if (holds === HOLDS.shared && texts !== others) {
+      if (texts.text(x) !== others.text(y) || texts.isRich(x) !== others.isRich(y)) return false;
+    } else if (!Object.is(x, y)) return false;
+    if ((kind & FORMULA) !== 0 && !sameRaw(a.formulas.get(n), b.formulas.get(o))) return false;
+    if ((kind & META) !== 0 && !same(a.metas.get(n), b.metas.get(o))) return false;
+  }
+  return true;
+}
+
+interface Apart {
+  readonly was: readonly number[];
+  readonly now: readonly number[];
+}
+
+/**
+ * The rows of two pieces that the other does not hold as it does: all of them where a like cell may read otherwise. Asked
+ * the other way round it is the same rows.
+ */
+const apartIn = (a: PieceCells, b: PieceCells): Apart =>
+  once(b, "apart", [a], () => {
+    const [x, y] = [a.columns, b.columns];
+    if (!sameAround(a.around, b.around, [...groupsIn(x), ...groupsIn(y)])) return { was: a.rowNumbers(), now: b.rowNumbers() };
+    const [was, now]: [number[], number[]] = [[], []];
+    for (let k = 0, m = 0; k < x.rows.length || m < y.rows.length; ) {
+      const [r, s] = [x.rows[k] ?? Infinity, y.rows[m] ?? Infinity];
+      if (r !== s || !sameRow(a, k, b, m)) {
+        if (r <= s) was.push(r);
+        if (s <= r) now.push(s);
+      }
+      if (r <= s) k++;
+      if (s <= r) m++;
+    }
+    return { was, now };
+  });
+
+/** The rows that one of two stores of a sheet does not hold as the other does; every other row says the same in both. */
+export function rowsApart(was: CellStore, now: CellStore): Apart {
   if (was === now) return { was: [], now: [] };
   const [a, b] = [new Set(was.parts), new Set(now.parts)];
-  const rows = (parts: readonly CellRows[], other: ReadonlySet<CellRows>): number[] => parts.flatMap((p) => (other.has(p) ? [] : p.rowNumbers()));
-  return { was: rows(was.parts, b), now: rows(now.parts, a) };
+  const [gone, come] = [was.parts.filter((p) => !b.has(p)), now.parts.filter((p) => !a.has(p))];
+  // Piece by piece where a write left as many as there were.
+  const each = gone.length === come.length ? gone.map((p, k) => [p, come[k]] as const) : [];
+  if (each.length > 0 && each.every((x): x is readonly [PieceCells, PieceCells] => x[0] instanceof PieceCells && x[1] instanceof PieceCells)) {
+    const apart = each.map(([p, q]) => apartIn(p, q));
+    return { was: apart.flatMap((x) => x.was), now: apart.flatMap((x) => x.now) };
+  }
+  return { was: gone.flatMap((p) => p.rowNumbers()), now: come.flatMap((p) => p.rowNumbers()) };
 }
 
 /** Whether a cell of the columns, by its place, holds an input or a value. `strings`: how many texts there are to name. */
