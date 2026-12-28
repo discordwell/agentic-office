@@ -207,3 +207,17 @@ test("a file that came with half a mark is still joined with, and a whole one is
   expect((await texts(r.file)).at(-1)).toBe("Three and more.");
   expect(halvesIn(word(para(commented(1, run("One."))), { comments: { 1: "Yes?" } }))).toEqual([]);
 });
+
+test("the words of a line come back into the empty line they left, though a line that reads much like it was taken out before", async () => {
+  const names = ["The gate is shut at dusk.", "The tenant asks for a copy of the list in writing.", "Dogs are kept on a lead.", "Either side asks for a copy of the list in writing.", "Keys hang by the office door."];
+  const [, tenant = "", , either = ""] = names;
+  const file = word(names.map((t) => para(run(t))).join(""));
+  const base = await cutOf(file, tenant, either);
+  const one = await joined({ base, theirs: holding(base.file, [para(run(either))]), now: file });
+  const none = await joined({ base: asKept(one.cut), theirs: holding(one.cut.file, ["<w:p/>"]), now: one.file });
+  expect((await texts(none.file)).filter((t) => t !== "")).toEqual([names[0], names[2], names[4]]);
+  const back = await joined({ base: asKept(none.cut), theirs: holding(none.cut.file, [para(run(either))]), now: none.file });
+  expect(await texts(back.file)).toEqual([names[0], names[2], either, names[4]]);
+  const both = await joined({ base: asKept(back.cut), theirs: holding(back.cut.file, [para(run(tenant)), para(run(either))]), now: back.file });
+  expect(await texts(both.file)).toEqual(names);
+});
