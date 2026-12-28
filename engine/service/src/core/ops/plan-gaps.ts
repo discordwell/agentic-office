@@ -1,7 +1,7 @@
 // The empty paragraphs a batch's new tables and deletions leave beside them: a table's own gap paragraph, shared
 // with a paragraph or a table of the batch at its place, dropped beside a table the batch deletes, and the paragraph
 // a deletion empties where nothing follows it in its container, which leaves the list it was an item of.
-import type { ApplyContext } from "@agentic-office/contracts";
+import type { ApplyContext, ReceiptNote } from "@agentic-office/contracts";
 import type { DeleteTarget } from "./delete.ts";
 import { lastTakes, samePlace } from "./held-break.ts";
 import type { Plan, Planned } from "./plan.ts";
@@ -45,9 +45,23 @@ function markedAlong(plans: readonly Plan[]): readonly Plan[] {
   );
 }
 
+/** Whether a deletion takes all that stands between two tables that stay, and nothing of the batch goes there. */
+function joinsTables(plans: readonly Plan[], { target, between }: DeleteTarget): boolean {
+  if (between === undefined) return false;
+  const { part } = target.story.story;
+  const deletes = plans.flatMap((p) => (p.k === "delete" ? [p] : []));
+  const gone = new Set(deletes.flatMap((p) => p.targets.flatMap((x) => (x.target.story.story.part === part ? [x.para.at] : []))));
+  const dropped = deletes.some((p) => p.tables?.some((d) => d.k === "rows" && d.whole && d.t.target.story.story.part === part && between.tables.includes(d.t.grid.w.at)));
+  const put = plans.some((p) => {
+    if ((p.k !== "insert" && p.k !== "table" && p.k !== "tablemove") || p.part !== part) return false;
+    return between.run.includes(p.element) || p.element === between.tables[p.where === "after" ? 0 : 1];
+  });
+  return !dropped && !put && between.run.every((x) => gone.has(x));
+}
+
 /**
  * A deleted paragraph that ends its container is emptied, unless a paragraph goes after it, a new table's "split" one
- * too (table-look.ts), or it goes `whole`.
+ * too (table-look.ts), or it goes `whole`; and so is the last one between two tables, which Word would join.
  */
 function endsAlone(plans: readonly Plan[], whole: (t: DeleteTarget) => boolean): Planned {
   const out: Plan[] = [];
@@ -58,7 +72,15 @@ function endsAlone(plans: readonly Plan[], whole: (t: DeleteTarget) => boolean):
     }
     const targets: DeleteTarget[] = [];
     const emptied: Plan[] = [];
+    const notes: ReceiptNote[] = [];
     for (const t of p.targets) {
+      const parts = t.keeps ?? (joinsTables(plans, t) ? t.between?.empty : undefined);
+      if (parts?.empty.ok === true) {
+        const edits = [parts.empty.value, parts.unlisted].filter((x) => x !== null);
+        emptied.push(...edits);
+        if (edits.length === 0 && t.keeps === undefined) notes.push({ note: "paragraph_emptied", anchor: t.target.anchor, between: true });
+        continue;
+      }
       const followed = plans.some(
         (q) =>
           (q.k === "insert" || (q.k === "table" && q.gap === "split")) &&
@@ -81,7 +103,7 @@ function endsAlone(plans: readonly Plan[], whole: (t: DeleteTarget) => boolean):
         reason: { code: "no_change", index: p.index, why: "already_empty" },
         index: p.index,
       };
-    out.push({ ...p, targets }, ...emptied);
+    out.push({ ...p, targets, ...(notes.length === 0 ? {} : { notes: [...(p.notes ?? []), ...notes] }) }, ...emptied);
   }
   return { ok: true, plans: out };
 }

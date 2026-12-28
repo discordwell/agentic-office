@@ -11,7 +11,7 @@ import { heldByRuns, tableCopy } from "../revisions/write/index.ts";
 import type { WDoc, WTable } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
 import { goAsTheyStand } from "./paragraph-move.ts";
-import type { Place } from "./place.ts";
+import { placeSaid, type Place } from "./place.ts";
 import { lastParagraph } from "./table-drops.ts";
 import { under } from "./table-grid.ts";
 import { tableSpot, type TableSpot } from "./table-spot.ts";
@@ -38,8 +38,8 @@ const issue = (path: string, problem: string, expected: string): RefusalReason =
   issues: [{ path, problem, expected, didYouMean: null }],
 });
 
-/** What of a table no copy of it can hold: an object, a control, a note's mark, a field. */
-function notCopied(c: Context, t: Target): RefusalReason | null {
+/** What of a table or a row no copy of it can hold: an object, a control, a note's mark, a field. */
+export function notCopied(c: Context, t: Target): RefusalReason | null {
   for (const i of under(t.story, t.index)) {
     const block = t.story.story.blocks[i];
     const anchor = t.story.anchors[i] ?? t.anchor;
@@ -99,19 +99,19 @@ const paragraphGoes = (c: Context, t: Target): boolean => {
   return c.tracked !== true && n !== undefined && s.k === "p" && goAsTheyStand(n).has(s.para.at);
 };
 
-/** The copy's blocks declared as the table's own are drawn, each under its parent's copy; its table's anchor. */
-function declareCopy(
+/** The copy's blocks declared as the table's or the row's own are drawn, each under its parent's copy; its own anchor. */
+export function declareCopy(
   w: Writer,
-  plan: TableMovePlan,
+  plan: { readonly op: OpId; readonly from: Target },
   kept: ReadonlySet<number>,
   mint: () => AnchorId,
   place: Place,
 ): AnchorId {
-  const { story, index } = plan.from;
+  const { story, index, block } = plan.from;
   const made = new Map<string, AnchorId>();
-  const table = mint();
-  declare(w, plan.op, table, "table", place);
-  made.set(plan.from.block.path.join("."), table);
+  const own = mint();
+  declare(w, plan.op, own, block.kind, place);
+  made.set(block.path.join("."), own);
   for (const i of under(story, index)) {
     const b = story.story.blocks[i];
     if (b === undefined) continue;
@@ -123,7 +123,7 @@ function declareCopy(
     declare(w, plan.op, anchor, b.kind, { after: null, into }, b.body.k === "text" ? b.body.text : "");
     made.set(b.path.join("."), anchor);
   }
-  return table;
+  return own;
 }
 
 export function writeTableMove(w: Writer, wdoc: WDoc, plan: TableMovePlan): void {
@@ -143,10 +143,9 @@ export function writeTableMove(w: Writer, wdoc: WDoc, plan: TableMovePlan): void
   if (table !== null) splices.push(...lastParagraph(w, n, own, anchor, plan.op));
   const was = elementRange(n.t, own);
   const xml = n.t.source.slice(was.from, was.to);
-  placeTable(w, n, splices, plan, xml, tight, mint, ({ after, into }) => {
-    const at = into === null ? {} : { firstIn: into };
-    const whole = { kind: block.kind, moved: true as const, ...at };
-    w.effect.inserted.push({ op: plan.op, anchor, afterAnchor: after, text: "", ...whole });
+  placeTable(w, n, splices, plan, xml, tight, mint, (place) => {
+    const whole = { kind: block.kind, moved: true as const, ...placeSaid(place) };
+    w.effect.inserted.push({ op: plan.op, anchor, afterAnchor: place.after, text: "", ...whole });
     return anchor;
   });
   splices.push({ ...was, text: "" });

@@ -1,9 +1,10 @@
-// Which rows of a table give way where its row lines stand in another order: a row's move writes it anew from its words
-// (row-new.ts), so a row with a picture, a note, a comment or a bookmark something names stays, and the rows around it
-// move.
+// Which rows of a table give way where its row lines stand in another order: a tracked move copies a row (row-moved.ts),
+// and one beside a new row writes it anew from its words (row-new.ts), so a row with a picture, a note, a comment or a
+// bookmark something names stays, and the rows around it move.
 import { atomText, isEquation, refShown } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
+import { rowCanGo } from "./row-moved.ts";
 import type { Entry, Seq } from "./seq.ts";
 import { spineOf } from "./spine.ts";
 
@@ -21,7 +22,7 @@ export function notWritten(view: BaseView, e: Entry): string[] {
 }
 
 /** Whether a row holds what a new row like it would not: such an object, a comment, a change or a bookmark in use. */
-const keeps = (view: BaseView, e: Entry): boolean =>
+export const keepsMore = (view: BaseView, e: Entry): boolean =>
   notWritten(view, e).length > 0 ||
   (e.base?.cells ?? []).flat().some((a) => {
     const block = view.base.blocks.get(a)?.block;
@@ -39,7 +40,10 @@ export function rowsAside(view: BaseView, seq: Seq): Set<number> {
   });
   const aside = new Set<number>();
   for (const pairs of rows.values()) {
-    const kept = (k: number): boolean => keeps(view, seq.entries[k] as Entry);
+    const kept = (k: number): boolean => {
+      const e = seq.entries[k] as Entry;
+      return keepsMore(view, e) && !rowCanGo(view, e);
+    };
     if (pairs.every(([o], i) => i === 0 || o > (pairs[i - 1]?.[0] ?? 0))) continue;
     if (!pairs.some(([, k]) => kept(k))) continue;
     const on = new Set(spineOf([...pairs].sort((x, y) => x[0] - y[0]), kept).map(([, k]) => k));

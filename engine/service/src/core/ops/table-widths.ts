@@ -56,26 +56,33 @@ export interface Sized extends Placed {
 
 /**
  * Each placed cell's width in the unit row `cells` used before the edit (old cells, the ones the edit deletes
- * included): its share, by the grid widths it covers in `grid`, of the row's sum. With no one fixed unit, an old cell
- * keeps its width and a new one takes its grid width in dxa.
+ * included): its share, by the grid widths it covers in `grid`, of the row's sum, which grows or shrinks with what the
+ * row covers of the table where it leaves columns out (`old`: the grid's widths before). With no one fixed unit, a
+ * new cell takes its grid width in dxa, and so does an old one of a set width where no other is in shares of the table;
+ * else it keeps its own.
  */
 export function sized(
   n: Named,
   cells: readonly GridSlot[],
   placed: readonly Placed[],
   grid: readonly number[],
+  old?: readonly number[],
 ): Sized[] {
   const covered = placed.map((p) => sum(grid.slice(p.first - 1, p.first - 1 + p.span)));
   const row = rowWidth(
     n,
     cells.map((s) => s.w.at),
   );
-  if (row === null)
-    return placed.map((p, k) => ({
-      ...p,
-      width: p.old === null ? { unit: "dxa", value: covered[k] ?? 0 } : null,
-    }));
-  const widths = shares(covered, row.value);
+  if (row === null) {
+    // Of cells of which some leave their width to Word, those that set one give way to the new one all the same.
+    const units = new Set(cells.flatMap((s) => cellWidth(n, s.w.at)?.unit ?? []));
+    const gives = (p: Placed): boolean => p.old === null || (!units.has("pct") && cellWidth(n, p.old.w.at) !== null);
+    return placed.map((p, k) => ({ ...p, width: gives(p) ? { unit: "dxa", value: covered[k] ?? 0 } : null }));
+  }
+  const had = old === undefined ? 0 : sum(cells.map((s) => sum(old.slice(s.column - 1, s.column - 1 + s.span))));
+  // A cell wider than the columns it covers, as a program's can be, takes the row no further than the table goes.
+  const most = Math.max(row.value, row.unit === "pct" ? 5000 : sum(grid));
+  const widths = shares(covered, had === 0 ? row.value : Math.min(most, Math.round((row.value * sum(covered)) / had)));
   return placed.map((p, k) => ({ ...p, width: { unit: row.unit, value: widths[k] ?? 0 } }));
 }
 

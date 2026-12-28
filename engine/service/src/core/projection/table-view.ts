@@ -40,6 +40,8 @@ export interface TableHost {
   ): number;
   setBody(at: number, body: ViewBody): void;
   carry(pending: readonly RawPending[]): void;
+  /** Lists what is carried on the last text block shown after block `since`, if there is one. */
+  settleCarry(since: number): void;
   /** Counts the list items of a row a pending change deletes, which Word counts until it is decided. */
   countGone(blocks: readonly WBlock[]): void;
   /** Paragraphs deleted whole: the next text block lists their comments and names them (ViewText.gone). */
@@ -196,7 +198,10 @@ function cell(
   // A cell, and every block in it, shares its row's ordinal and place.
   const { ordinal, place } = row;
   const column = above.column;
-  const continues = c.vmerge === "continue" ? (above.was.get(column) ?? null) : null;
+  // A struck cell has no column left: the table's grid went on without it, and it goes on a struck one above it alone.
+  const isStruck = c.mark?.kind === "del";
+  const down = isStruck ? column - 0.5 : column;
+  const continues = c.vmerge === "continue" ? (above.was.get(down) ?? null) : null;
   const pending = c.mark === null ? null : structureChange(c.mark, CELL_KIND, cellText(c, h.wdoc));
   const body: ViewBody = {
     k: "cell",
@@ -210,7 +215,7 @@ function cell(
   const source: ViewSource = { k: "row", cell: c, row: row.w, table: of.t };
   const path = [...row.path, k];
   const view = h.add(path, "cell", ordinal, place, body, source, h.structural("structural"));
-  if (c.vmerge !== null) above.now.set(column, view);
+  if (c.vmerge !== null) above.now.set(down, view);
   if (c.mark !== null && c.mark.kind !== "format")
     h.carry([pendingOf(c.mark, cellText(c, h.wdoc))]);
   const context: CellContext = {
@@ -222,7 +227,7 @@ function cell(
     merged: c.span > 1 || c.vmerge !== null,
     style: of.style,
   };
-  above.column += c.span;
+  if (!isStruck) above.column += c.span;
   return { view, blocks: h.container(c.blocks, path, context) };
 }
 
@@ -255,6 +260,8 @@ function row(
   if (w.mark !== null) h.carry([pendingOf(w.mark, rowText(w, h.wdoc))]);
   const above = { was, now: new Map<number, number>(), column: 1 };
   const cells = w.cells.map((c, k) => cell(h, c, k, { w, at, path, r, ordinal, place }, of, above));
+  // What the last cells hold, struck, is this row's, and not the next one's.
+  if (w.cells.at(-1)?.mark?.kind === "del") h.settleCarry(at);
   const body: RowBody = {
     ...empty,
     cells: cells.map((c) => c.blocks),
@@ -283,7 +290,7 @@ export function viewTable(
   const ordinal = h.nextOrdinal(cell);
   const place = cell?.place ?? h.placeOf(ordinal);
   const merged = rows.some((w) => w.cells.some((c) => c.span > 1 || c.vmerge !== null));
-  const columns = Math.max(0, ...rows.map((w) => w.cells.reduce((sum, c) => sum + c.span, 0)));
+  const columns = Math.max(0, ...rows.map((w) => w.cells.reduce((sum, c) => (c.mark?.kind === "del" ? sum : sum + c.span), 0)));
   const body: ViewBody = {
     k: "table",
     rows: rows.length,

@@ -391,6 +391,11 @@ export interface FindEdit {
 export type WordEdit =
   | LineEdit
   | FindEdit
+  /**
+   * The line goes after another of its part of the document, or for null before all of them: a paragraph, an item, a row
+   * after a row or, as the first, after the table's own line, and a table with its rows. Others may go after it in turn.
+   */
+  | { readonly move: string; readonly after: string | null }
   /** The id of a pending change. */
   | { readonly accept: string }
   | { readonly reject: string }
@@ -407,6 +412,17 @@ export type WordEdit =
   | { readonly reopen: string }
   /** Other words for a comment or an answer of the call's own author. */
   | { readonly reword: string; readonly text: string }
+  /**
+   * A new column of the table of this line, its own or one of its rows: right after the `column`th, from 0 for the first
+   * place, as a row's line counts them, a ⟨merged⟩ cell among them. `values`: for each row from the top the plain words
+   * of its cell; null for a row that takes none, as one whose joined cell reaches over that place and grows with it.
+   * Both go by the table as the file given has it; a row that the same call puts in gets an empty cell.
+   */
+  | { readonly columnAfter: string; readonly column: number; readonly values: readonly (string | null)[] }
+  /** The `column`th column goes, from 1; a joined cell that reaches over it gets narrower. */
+  | { readonly removeColumn: string; readonly column: number }
+  /** The comment goes with its answers, or the answer alone. */
+  | { readonly uncomment: string }
   /**
    * The field of this id takes a value for its kind: words, one of its choices, true or false for a tick, a number, or
    * a date as "2027-03-02" or in words, which the field writes in its own pattern. "" empties it.

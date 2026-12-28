@@ -140,6 +140,11 @@ export interface NewBlock {
    */
   readonly covered?: readonly boolean[];
   /**
+   * A new column's rows, in the order of `cells`, that take no cell of it: one that leaves out the first or the last
+   * columns of its table leaves out this one too, and one that ends before it stays as it is.
+   */
+  readonly leaves?: readonly boolean[];
+  /**
    * A new row's, column's or table's cells merged down their columns, in the order of `covered`: "continue" for one that
    * joins the cell above it, whose text is "", and "restart" for one the cell below joins; null for one the rows on
    * either side say it of, or no merge.
