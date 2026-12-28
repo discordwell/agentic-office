@@ -747,24 +747,29 @@ export class Blocks {
       const second = joined(x, 1, t, all.toT, n, all.toN) ?? joined(x, 1, n, all.toN, t, all.toT);
       // Of two that were made one, it can be the second whose name or words the one has.
       const before = second === undefined ? (joined(x, -1, t, all.toT, n, all.toN) ?? joined(x, -1, n, all.toN, t, all.toT)) : undefined;
+      const isInTurn = (at: ReadonlyMap<number, number>, some: readonly number[]): boolean => some.every((p, k) => k === 0 || at.get(p) === (at.get(some[k - 1] as number) ?? -1) + 1);
+      /**
+       * The lines of a side that two of `base`, one behind the other, still are, each with the parts that it cut it in, whichever
+       * of them has the line's name, where nothing else stands between.
+       */
+      const parts = (s: Side, kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, [el, own]: readonly [number, number], [next, below]: readonly [number, number], other: string): number[] => {
+        const of = (line: number, x: number): number[] => (isP(s, line) ? cut(s, kids, at, from, line, [bare(b, x), other], x) : [line]);
+        const [first, last] = [of(el, own), of(next, below)];
+        const some = [...new Set([...first, ...last])];
+        return isInTurn(at, some) ? some : [el, ...last.slice(last.indexOf(next))];
+      };
       if (before !== undefined && !done.has(before)) {
         const [y1, z1] = [all.toT.get(before), all.toN.get(before)];
-        const [pT, pN] = [y1 === undefined ? [y] : [y1, y], z1 === undefined ? [z] : [z1, z]];
-        if (pT.length + pN.length === 3 && (z1 === undefined || (atN.get(z1) ?? -2) + 1 === atN.get(z))) {
+        const pT = y1 === undefined ? [y] : parts(t, all.T, atT, all.fromT, [y1, before], [y, x], bare(n, z));
+        const pN = z1 === undefined ? [z] : parts(n, all.N, atN, all.fromN, [z1, before], [z, x], bare(t, y));
+        if ((y1 === undefined) !== (z1 === undefined) && isInTurn(atN, pN) && !pT.some((p) => done.theirs.has(p))) {
           group([before, x], pT, pN);
           continue;
         }
       }
       const [y2, z2] = second === undefined ? [] : [all.toT.get(second), all.toN.get(second)];
-      /** The two lines that a side has still, each with the parts that it cut it in, where nothing else stands between. */
-      const parts = (s: Side, kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, el: number, next: number, other: string): number[] => {
-        const of = (line: number, own: number): number[] => (isP(s, line) ? cut(s, kids, at, from, line, [bare(b, own), other], own) : [line]);
-        const [first, last] = [of(el, x), of(next, second as number)];
-        const some = [...first, ...last.slice(last.indexOf(next))];
-        return some.every((p, k) => k === 0 || at.get(p) === (at.get(some[k - 1] as number) ?? -1) + 1) ? some : [el, ...last.slice(last.indexOf(next))];
-      };
-      const gT = y2 !== undefined ? [...parts(t, all.T, atT, all.fromT, y, y2, bare(n, z))] : cut(t, all.T, atT, all.fromT, y, [reads, bare(n, z)], x);
-      const gN = z2 !== undefined ? parts(n, all.N, atN, all.fromN, z, z2, bare(t, y)) : cut(n, all.N, atN, all.fromN, z, [reads, bare(t, y)], x);
+      const gT = second !== undefined && y2 !== undefined ? parts(t, all.T, atT, all.fromT, [y, x], [y2, second], bare(n, z)) : cut(t, all.T, atT, all.fromT, y, [reads, bare(n, z)], x);
+      const gN = second !== undefined && z2 !== undefined ? parts(n, all.N, atN, all.fromN, [z, x], [z2, second], bare(t, y)) : cut(n, all.N, atN, all.fromN, z, [reads, bare(t, y)], x);
       const gB = second === undefined ? [x] : [x, second];
       // What `theirs` puts in behind a line that `now` parted stands behind the last part.
       if (gB.length === 1 && gN[0] === z && gN.length > 1) done.parted.set(z, gN.at(-1) as number);
