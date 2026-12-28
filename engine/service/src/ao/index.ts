@@ -20,6 +20,7 @@ export { drawnLines } from "./drawn.ts";
 export { wordGiven, wordSections, type WordSection } from "./given.ts";
 export { contentsByHand } from "./contents-by-hand.ts";
 export { handHeadings } from "./hand-heading.ts";
+export { headerLinesPlaced } from "./header-lines.ts";
 export { staleEquations } from "./stale-equations.ts";
 export {
   bookPlaces,
@@ -67,9 +68,9 @@ export { leftOut, writtenSo } from "./held-lines.ts";
 export { ownPending } from "./own-pending.ts";
 export { leftPointingIn, pointless } from "./pointless.ts";
 export { recounted } from "./count-lines.ts";
-export { aoReceipt, NONE_NEEDED, provenBut, uncheckedLines } from "./receipt.ts";
+export { aoReceipt, NONE_NEEDED, problemText, provenBut, uncheckedLines } from "./receipt.ts";
 export { signedSaid } from "./signed.ts";
-export { fileTracks, holdsRevisions, insertionsOf, protectedSaid, reviewCount, trackingSaid, type ReviewCount } from "./track.ts";
+export { fileTracks, holdsRevisions, insertionsOf, protectedSaid, reviewCount, trackingSaid, tracksChanges, type ReviewCount } from "./track.ts";
 export { shownEditing } from "../folder/docx/render/protection.ts";
 export { wordsOutside, wordsShown, type Held } from "./unseen.ts";
 export { LEFT_OVER } from "./words.ts";

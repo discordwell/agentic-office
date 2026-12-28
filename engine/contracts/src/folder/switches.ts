@@ -34,6 +34,12 @@ export interface FolderSwitches {
    * Absent: a marker is the line's own text.
    */
   readonly cites?: true;
+  /**
+   * A save writes what its lines ask and no more: a caption's and a table's rows' keeps (diff/captions.ts,
+   * diff/table-keep.ts) and the colour of a cell whose state changes (diff/states.ts) stay as the file has them.
+   * Absent: a save sets those by its own rules.
+   */
+  readonly onlyAsked?: true;
   /** The form README.md is asked for in (guide.ts). Absent: all its lines. */
   readonly guide?: GuideForm;
 }

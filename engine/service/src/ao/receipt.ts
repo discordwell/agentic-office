@@ -415,7 +415,7 @@ function changeLines(lines: readonly Shown[], own: OwnMarks): string[] {
 }
 
 /** What a problem says in the folder's words; null for one that is no fault, a line already as asked. */
-const problemText = (p: FolderProblem): string | null =>
+export const problemText = (p: FolderProblem): string | null =>
   p.code === "core" && p.reason !== null ? folderReason(p.reason) : inOurWords(p.said);
 
 interface Refused {

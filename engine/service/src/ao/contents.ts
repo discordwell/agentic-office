@@ -63,13 +63,20 @@ export function contentsNamed(bytes: Uint8Array): ContentsNamed {
       };
 }
 
+export interface ContentsUpdate {
+  readonly outcome: ContentsOutcome;
+  readonly unchecked: Unchecked | null;
+  /** The blocks an update wrote; none for another outcome. */
+  readonly wrote: readonly AnchorId[];
+}
+
 export async function updateContents(
   doc: DocSession,
   file: FileId,
   held: readonly ContentsHeld[],
   pages: ReadonlyMap<AnchorId, number> | null,
   call: CallId,
-): Promise<{ readonly outcome: ContentsOutcome; readonly unchecked: Unchecked | null }> {
+): Promise<ContentsUpdate> {
   const draft = doc.drafts().find((d) => d.file === file)?.draft;
   if (draft === undefined) throw new Error(`no draft of ${file} is open`);
   const listed =
@@ -78,9 +85,9 @@ export async function updateContents(
   const r = out.result;
   if (r.outcome === "applied") {
     const note = r.notes.find((n): n is Unchecked => n.note === "pages_unchecked") ?? null;
-    return { outcome: "updated", unchecked: note };
+    return { outcome: "updated", unchecked: note, wrote: r.changed.map((u) => u.anchor) };
   }
   if (r.outcome === "refused")
-    return { outcome: r.reason.code === "no_change" ? "same" : "refused", unchecked: null };
+    return { outcome: r.reason.code === "no_change" ? "same" : "refused", unchecked: null, wrote: [] };
   throw new Error("a session in this process answered UNKNOWN");
 }

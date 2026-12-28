@@ -71,7 +71,7 @@ const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
  * What a save may write is what the typed write tools can send, and a save closes the turn with the built closing:
  * the record is read from the drafts, and no claim is asked for (built.ts). The folder's README.md speaks ao's words.
  */
-const SWITCHES: FolderSwitches = {
+export const SWITCHES: FolderSwitches = {
   shape: "person",
   fileChars: 12_000,
   // A form field's token with other words in its quotes fills it, by its place in the line (fill_place); a comment
@@ -105,7 +105,7 @@ const SWITCHES: FolderSwitches = {
  * `table`: those of the file the document was made like. A save takes any number of operations: one line of a long
  * table is one for each of its cells, and has no parts to save apart.
  */
-const policyOf = (
+export const policyOf = (
   mode: ChangeMode,
   lists: readonly OwnList[],
   table: string | null,

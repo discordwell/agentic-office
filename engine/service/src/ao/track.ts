@@ -28,16 +28,17 @@ function textOf(doc: OpenDocument, name: string): string {
   return read?.ok === true ? read.xml.text : "";
 }
 
-/**
- * True when the file's Track Changes setting is on, or its owner's protection has every edit tracked; false for a file
- * the package reader refuses.
- */
+/** True when the file's Track Changes setting is on, or its owner's protection has every edit tracked. */
+export function tracksChanges(doc: OpenDocument): boolean {
+  const settings = packageParts(doc).find((part) => part.contentType === SETTINGS);
+  if (settings !== undefined && TRACKING.test(textOf(doc, settings.name))) return true;
+  return protectionOf(doc)?.kind === "trackedChanges";
+}
+
+/** As tracksChanges, of a file's bytes; false for a file the package reader refuses. */
 export function fileTracks(bytes: Uint8Array): boolean {
   const opened = openPackage(bytes, DEFAULT_LIMITS);
-  if (!opened.ok) return false;
-  const settings = packageParts(opened.doc).find((part) => part.contentType === SETTINGS);
-  if (settings !== undefined && TRACKING.test(textOf(opened.doc, settings.name))) return true;
-  return protectionOf(opened.doc)?.kind === "trackedChanges";
+  return opened.ok && tracksChanges(opened.doc);
 }
 
 /** True when the file's body holds a tracked change; false for a file the package reader refuses. */

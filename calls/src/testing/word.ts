@@ -1,0 +1,103 @@
+// Small Word files for the tests of read and change: ao's own new-file starter with its body, and what else a test
+// names, written by hand as WordprocessingML, and a file's part read back from its bytes.
+import {
+  CONTENT_TYPES_PART,
+  DEFAULT_LIMITS,
+  docxStarter,
+  openPackage,
+  partXml,
+  replaceParts,
+  savePackage,
+  XML_DECLARATION,
+  type PartEdit,
+} from "@agentic-office/service/core";
+import type { OpenDocument } from "@agentic-office/contracts";
+import type { PartName } from "@agentic-office/types";
+
+const NS =
+  'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"';
+const PAGE =
+  '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>';
+const DIR = "/word";
+
+function opened(bytes: Uint8Array): OpenDocument {
+  const r = openPackage(bytes, DEFAULT_LIMITS);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  return r.doc;
+}
+
+/** The text of a file's part, "/word/document.xml" where none is named. */
+export function partOf(bytes: Uint8Array, part = `${DIR}/document.xml`): string {
+  const read = partXml(opened(bytes), part);
+  return read?.ok === true ? read.xml.text : "";
+}
+
+export const run = (text: string): string => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+/** A paragraph of these runs; `id` its w14:paraId. */
+export const para = (runs: string, { id, props = "" }: { id?: string; props?: string } = {}): string =>
+  `<w:p${id === undefined ? "" : ` w14:paraId="${id}"`}>${props === "" ? "" : `<w:pPr>${props}</w:pPr>`}${runs}</w:p>`;
+const char = (type: string): string => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+/** A field of this instruction that shows `shown`. */
+export const field = (instr: string, shown: string): string =>
+  `${char("begin")}<w:r><w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r>${char("separate")}${run(shown)}${char("end")}`;
+export const HEADING = '<w:pStyle w:val="Heading1"/>';
+/** An item of the starter's numbered list. */
+export const ITEM = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr>';
+export const marked = (name: string, id: number, runs: string): string =>
+  `<w:bookmarkStart w:id="${id}" w:name="${name}"/>${runs}<w:bookmarkEnd w:id="${id}"/>`;
+/** A table of one paragraph a cell. */
+export const table = (rows: readonly (readonly string[])[]): string => {
+  const cell = (text: string): string => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${para(run(text))}</w:tc>`;
+  const grid = (rows[0] ?? []).map(() => '<w:gridCol w:w="3000"/>').join("");
+  return `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rows.map((r) => `<w:tr>${r.map(cell).join("")}</w:tr>`).join("")}</w:tbl>`;
+};
+/** A tracked insertion or deletion of these words by Tove Berg. */
+export const tracked = (kind: "ins" | "del", id: number, text: string): string =>
+  `<w:${kind} w:id="${id}" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z">${kind === "ins" ? run(text) : `<w:r><w:delText xml:space="preserve">${text}</w:delText></w:r>`}</w:${kind}>`;
+
+export interface Made {
+  readonly header?: string;
+  /** Elements of settings.xml, before its last closing tag. */
+  readonly settings?: string;
+  /** More relationships of the whole file, as a signature's. */
+  readonly rels?: string;
+}
+
+/** A Word file of these blocks and one A4 section. */
+export function word(blocks: string, { header, settings, rels }: Made = {}): Uint8Array {
+  const doc = opened(docxStarter("a4"));
+  const textOf = (part: string): string => {
+    const read = partXml(doc, part);
+    return read?.ok === true ? read.xml.text : "";
+  };
+  const adding = (part: string, more: string): PartEdit => {
+    const text = textOf(part);
+    const at = text.lastIndexOf("</");
+    return { part: part as PartName, text: `${text.slice(0, at)}${more}${text.slice(at)}` };
+  };
+  const refers = header === undefined ? "" : '<w:headerReference w:type="default" r:id="rIdHead"/>';
+  const body = `${blocks}<w:sectPr>${refers}${PAGE}</w:sectPr>`;
+  const edits: PartEdit[] = [
+    { part: `${DIR}/document.xml` as PartName, text: `${XML_DECLARATION}<w:document ${NS}><w:body>${body}</w:body></w:document>` },
+  ];
+  if (header !== undefined)
+    edits.push(
+      { part: `${DIR}/header1.xml` as PartName, text: `${XML_DECLARATION}<w:hdr ${NS}>${header}</w:hdr>` },
+      adding(
+        CONTENT_TYPES_PART,
+        `<Override PartName="${DIR}/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>`,
+      ),
+      adding(
+        `${DIR}/_rels/document.xml.rels`,
+        '<Relationship Id="rIdHead" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>',
+      ),
+    );
+  if (settings !== undefined) {
+    const text = textOf(`${DIR}/settings.xml`);
+    edits.push({ part: `${DIR}/settings.xml` as PartName, text: text.replace(/(<w:settings\b[^>]*>)/u, `$1${settings}`) });
+  }
+  if (rels !== undefined) edits.push(adding("/_rels/.rels", rels));
+  const r = replaceParts(doc, edits);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  return savePackage(r.doc);
+}

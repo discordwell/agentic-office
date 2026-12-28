@@ -1,0 +1,198 @@
+// Edits as the folder's files with them made: a line's new words behind its anchor, new lines after it and what is
+// under it, a line gone with what is under it, and a tracked change's word turned to the decision. The edit each line
+// of the files comes from is kept, since a save answers by line.
+import type { FolderFile, LineAt } from "@agentic-office/contracts/folder";
+import { UNDER, within, type Laid, type Layout } from "./layout.ts";
+import type { Refusal } from "./types.ts";
+
+/** A tracked change of the file by the line it is under and its place among that line's. */
+interface Under {
+  readonly line: Laid;
+  readonly nth: number;
+}
+/** One an edit decides. */
+export interface Decided extends Under {
+  readonly edit: number;
+  readonly choice: "accept" | "reject";
+}
+
+export interface Written {
+  readonly files: ReadonlyMap<string, string>;
+  readonly refused: readonly Refusal[];
+  readonly decided: readonly Decided[];
+  /** The edit that gives a line of the file its words, or takes it out. */
+  readonly named: ReadonlyMap<Laid, number>;
+  /** The edit a line of `files` comes from. */
+  editAt(at: LineAt): number | undefined;
+}
+
+type Asked =
+  | { readonly k: "words" | "after"; readonly name: string; readonly text: string }
+  | { readonly k: "remove"; readonly name: string }
+  | { readonly k: "accept" | "reject"; readonly name: string };
+interface New {
+  readonly edit: number;
+  readonly text: string;
+}
+/** What the edits ask of one line: its words, or null to go; the new lines right after it and after all it shows. */
+interface OnLine {
+  own?: { readonly edit: number; readonly words: string | null };
+  readonly next: New[];
+  readonly last: New[];
+}
+
+const PENDING = /^(\s*↳ (?:your )?)pending /u;
+/** What the folder would read as a line of the file, or as one under a line. */
+const NO_WORDS = /^\s*(?:\{[0-9a-z]{6}\}|↳)/u;
+const isRow = (text: string): boolean => /^\s*(?:\[[^\]]*\] )?\|/u.test(text);
+
+/** An edit as a caller gives it, which may be from anywhere; null for what is none. */
+function askedBy(edit: unknown): Asked | null {
+  if (typeof edit !== "object" || edit === null) return null;
+  const e = edit as Readonly<Record<string, unknown>>;
+  const holds = (...keys: string[]): boolean =>
+    Object.keys(e).length === keys.length && keys.every((key) => typeof e[key] === "string");
+  if (holds("line", "text")) return { k: "words", name: String(e["line"]), text: String(e["text"]) };
+  if (holds("after", "text")) return { k: "after", name: String(e["after"]), text: String(e["text"]) };
+  for (const k of ["remove", "accept", "reject"] as const) if (holds(k)) return { k, name: String(e[k]) };
+  return null;
+}
+
+/** `files`: the folder as laid out. An edit that cannot be read is refused and leaves the others as they are. */
+export function written(files: readonly FolderFile[], { lines }: Layout, edits: readonly (readonly [number, unknown])[]): Written {
+  const refused: Refusal[] = [];
+  const byName = new Map(lines.map((l) => [l.line as string, l] as const));
+  const changes = new Map(lines.flatMap((line) => line.pending.map((p, nth) => [p.id, { line, nth }] as const)));
+  /** The changes an id names: one, or those that together are an earlier call's change; none where it has others too. */
+  const changesOf = (id: string): Under[] => {
+    const left = new Set(id.split("+"));
+    const all = [...changes].filter(([one]) => one.split("+").every((x) => left.has(x)));
+    for (const [one] of all) for (const x of one.split("+")) left.delete(x);
+    return left.size === 0 ? all.map(([, at]) => at) : [];
+  };
+  const on = new Map<Laid, OnLine>();
+  const at = (l: Laid): OnLine => {
+    const had = on.get(l) ?? { next: [], last: [] };
+    on.set(l, had);
+    return had;
+  };
+  const decided: Decided[] = [];
+  const goneBy = new Map<Laid, number>();
+  edits.forEach(([edit, given]) => {
+    const refuse = (code: string, said: string): void => void refused.push({ edit, code, said });
+    const e = askedBy(given);
+    if (e === null)
+      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { remove }, { accept } and { reject }, each a string.");
+    if (e.k === "accept" || e.k === "reject") {
+      const some = changesOf(e.name);
+      if (some.length === 0) return refuse("change_unknown", `The file has no pending change ${e.name}.`);
+      const taken = some.find(({ line, nth }) => decided.some((d) => d.line === line && d.nth === nth));
+      if (taken !== undefined) return refuse("change_named_twice", `Another edit decides the change ${e.name} already.`);
+      return void decided.push(...some.map((c) => ({ edit, choice: e.k, ...c })));
+    }
+    const l = byName.get(e.name);
+    if (l === undefined) return refuse("line_unknown", `The file has no line ${e.name}.`);
+    if (e.k === "remove") {
+      if (at(l).own !== undefined) return refuse("line_named_twice", `Another edit changes the line ${e.name} already.`);
+      at(l).own = { edit, words: null };
+      return void goneBy.set(l, edit);
+    }
+    if (e.k !== "words" && e.k !== "after") return;
+    const [first = "", ...more] = e.text.replace(/\r\n?/gu, "\n").split("\n");
+    const texts = [first, ...more].filter((t, k) => t.trim() !== "" || (k === 0 && e.k === "words"));
+    if (texts.length === 0) return refuse("text_empty", "There are no words to write.");
+    if (texts.some((t) => NO_WORDS.test(t)))
+      return refuse("text_unread", "A text holds words alone: no {name} of a line, and no ↳ line.");
+    if (e.k === "after" && l.kind === "row" && !isRow(texts[0] ?? "") && !endsTable(lines, l))
+      return refuse("between_rows", `The line ${e.name} is a row with others after it, where only a row can stand: name the table's last row, or the table's own line.`);
+    if (e.k === "words") {
+      if (at(l).own !== undefined) return refuse("line_named_twice", `Another edit changes the line ${e.name} already.`);
+      at(l).own = { edit, words: texts.shift() ?? "" };
+    }
+    // After a table's own line a row is the table's first, and anything else stands after the whole table.
+    const into = l.kind === "table" && isRow(texts[0] ?? "") ? at(l).next : at(l).last;
+    into.push(...texts.map((text) => ({ edit, text })));
+  });
+  return laidOut(files, lines, on, decided, goneBy, refused);
+}
+
+/** Whether a row is its table's last. */
+const endsTable = (lines: readonly Laid[], row: Laid): boolean =>
+  !lines.some(
+    (l) =>
+      l.kind === "row" &&
+      l.scope === row.scope &&
+      l.path.length === row.path.length &&
+      l.path.slice(0, -1).join() === row.path.slice(0, -1).join() &&
+      (l.path.at(-1) ?? 0) > (row.path.at(-1) ?? 0),
+  );
+
+function laidOut(
+  files: readonly FolderFile[],
+  lines: readonly Laid[],
+  on: ReadonlyMap<Laid, OnLine>,
+  decided: readonly Decided[],
+  goneBy: ReadonlyMap<Laid, number>,
+  refused: Refusal[],
+): Written {
+  const named = new Map([...on].flatMap(([l, { own }]) => (own === undefined ? [] : [[l, own.edit] as const])));
+  // A line goes with what it shows, as a table with its rows; what another edit asks there is refused.
+  for (const [l, edit] of goneBy)
+    for (const x of lines) {
+      if (!within(x, l)) continue;
+      const own = named.get(x);
+      if (own !== undefined && own !== edit) refused.push(goneToo(own, x));
+      named.set(x, edit);
+    }
+  const gone = new Set([...named.keys()].filter((l) => on.get(l)?.own?.words === null || !on.get(l)?.own));
+  const kept = decided.filter((d) => {
+    if (gone.has(d.line)) refused.push(goneToo(d.edit, d.line));
+    return !gone.has(d.line);
+  });
+  const texts = new Map<string, string>();
+  const from = new Map<string, (number | undefined)[]>();
+  for (const f of files) {
+    const base = f.text.split("\n");
+    const out: { readonly text: string; readonly edit?: number }[] = [];
+    const mine = lines.filter((l) => l.file === f.path);
+    const starts = new Map(mine.map((l) => [l.at, l] as const));
+    const last = new Map<Laid, New[]>();
+    for (const l of mine) {
+      const news = on.get(l)?.last ?? [];
+      if (news.length === 0) continue;
+      const end = mine.findLast((x) => within(x, l)) ?? l;
+      last.set(end, [...news, ...(last.get(end) ?? [])]);
+    }
+    for (let k = 0; k < base.length; k++) {
+      const l = starts.get(k);
+      if (l === undefined) {
+        out.push({ text: base[k] ?? "" });
+        continue;
+      }
+      const own = on.get(l)?.own;
+      const under = base.slice(k, l.end);
+      if (!gone.has(l)) {
+        const words = own?.words ?? null;
+        const shown = words === null ? under : [`{${l.line}} ${words}`, ...under.filter((t) => UNDER.test(t))];
+        let nth = -1;
+        for (const text of shown) {
+          if (PENDING.test(text)) nth++;
+          const d = PENDING.test(text) ? kept.find((x) => x.line === l && x.nth === nth) : undefined;
+          if (d !== undefined) out.push({ text: text.replace(PENDING, `$1${d.choice} `), edit: d.edit });
+          else out.push({ text, ...(own === undefined || UNDER.test(text) ? {} : { edit: own.edit }) });
+        }
+      }
+      out.push(...(on.get(l)?.next ?? []), ...(last.get(l) ?? []));
+      k = l.end - 1;
+    }
+    texts.set(f.path, out.map((l) => l.text).join("\n"));
+    from.set(f.path, out.map((l) => l.edit));
+  }
+  return { files: texts, refused, decided: kept, named, editAt: ({ file, line }) => from.get(file)?.[line - 1] };
+}
+
+const goneToo = (edit: number, l: Laid): Refusal => ({
+  edit,
+  code: "line_removed",
+  said: `Another edit takes the line ${l.line} out.`,
+});

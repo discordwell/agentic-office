@@ -1,5 +1,6 @@
 packages:
   - "bench"
+  - "calls"
   - "cli"
   - "engine/contracts"
   - "engine/runtime"

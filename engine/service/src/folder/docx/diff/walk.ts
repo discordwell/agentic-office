@@ -112,6 +112,7 @@ class SeqWalk {
       copies: this.copies,
       equations: (anchor) => this.view.base.equations?.get(anchor) ?? [],
       typedMarks: this.sw.newWordMarks === "typed",
+      onlyAsked: this.sw.onlyAsked === true,
       faces: (anchor) => this.view.base.faces?.get(anchor),
       defaultStyle: (key) => this.view.defaults.get(key),
       headingStyle: (level) => {
@@ -258,7 +259,7 @@ class SeqWalk {
         const before = this.out.size;
         diffTable(this.view, this.seq.group, r, this.ctx(r.first), this.out, this.seq);
         const changed = this.out.since(before);
-        const kept = rowsKeep(this.view, this.seq.group, r, head, changed, this.seq.attach);
+        const kept = this.sw.onlyAsked === true ? null : rowsKeep(this.view, this.seq.group, r, head, changed, this.seq.attach);
         if (kept !== null) this.out.keeps.push(kept);
         if (moved) moveBlock(this.view, this.seq, this.parts.separators, r.first, end, apart, this.out);
         continue;

@@ -20,6 +20,7 @@ import {
   drawnLines,
   contentsByHand,
   handHeadings,
+  headerLinesPlaced,
   insertionsOf,
   linesNow,
   LONG_SAVE_LINES,
@@ -59,7 +60,6 @@ import { goneLine, laidOutAgain, lostLines, mergeEdits, readAgain, textsNow, wit
 import { noteLeft } from "./left.ts";
 import { leftUntrue, wordFound, wordUntrue } from "./left-untrue.ts";
 import { overEmptyLine } from "./first-line.ts";
-import { headerLinesPlaced } from "./header-lines.ts";
 import { pointlessLeft } from "./pointless-left.ts";
 import { statesLeft } from "./states-left.ts";
 import { faultsIn, keepFaults } from "./still-faults.ts";

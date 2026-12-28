@@ -28,7 +28,7 @@ const jsonAsNode = {
   },
 };
 
-const include = ["{engine,kernel}/*/src/**/*.test.ts", "{host,cli}/src/**/*.test.ts"];
+const include = ["{engine,kernel}/*/src/**/*.test.ts", "{host,calls,cli}/src/**/*.test.ts"];
 const exclude = ["**/node_modules/**"];
 /** The files that put another module in one's place, which the files that share a worker's modules would all see. */
 const mocking = globSync(include, { cwd: import.meta.dirname, exclude }).filter((f) =>

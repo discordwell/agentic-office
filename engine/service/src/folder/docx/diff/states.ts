@@ -205,8 +205,11 @@ const namesOf = (s: States, col: StateColumn): [string, string][] =>
     return now === undefined ? [] : [[wordOf(textAt(r.line, col.by)), wordOf(textAt(now, col.by))]];
   });
 
-/** The row's line in its states' looks, and what the save says of them, by the column of the state. */
-function dress(e: Entry, s: States): Dress & { readonly said: ReadonlyMap<number, Told> } {
+/**
+ * The row's line in its states' looks, and what the save says of them, by the column of the state; with `asIs`, in the
+ * looks its line gives it.
+ */
+function dress(e: Entry, s: States, asIs: boolean): Dress & { readonly said: ReadonlyMap<number, Told> } {
   const line = e.line as RowLine;
   const was = (e.base?.line ?? e.from?.line ?? null) as RowLine | null;
   const d: Dress = {
@@ -215,7 +218,7 @@ function dress(e: Entry, s: States): Dress & { readonly said: ReadonlyMap<number
     like: line.cells.map(() => null),
   };
   const told = new Map<number, Told>();
-  s.columns.forEach((col, k) => {
+  if (!asIs) s.columns.forEach((col, k) => {
     const text = col === null ? null : turned(line, was, k, col);
     const state = col === null || text === null ? null : dressing(line, was, k, col, wordOf(text));
     if (col === null || text === null || state === null) return;
@@ -244,12 +247,16 @@ function dress(e: Entry, s: States): Dress & { readonly said: ReadonlyMap<number
   return { ...d, said: told };
 }
 
-/** Puts each row line whose state the save changes or adds in that state's look. */
+/**
+ * Puts each row line whose state the save changes or adds in that state's look; with `onlyAsked`, those it adds alone,
+ * and a row whose state changes is only told of where it stands in another's look.
+ */
 export function dressStates(
   view: BaseView,
   rows: readonly Entry[],
   base: readonly BaseEntry[],
   out: Collect,
+  onlyAsked = false,
 ): void {
   const width = base[0] === undefined ? 0 : lineOf(base[0]).cells.length;
   const whole = (e: Entry): boolean => (e.line as RowLine).cells.length === width;
@@ -261,7 +268,7 @@ export function dressStates(
   for (const e of rows) {
     if (e.refused || !whole(e)) continue;
     const line = e.line as RowLine;
-    const d = dress(e, states);
+    const d = dress(e, states, onlyAsked && e.base !== null);
     if (d.cells.some((c, k) => c !== line.cells[k] || d.fills[k] !== (line.fills?.[k] ?? null)))
       e.line = { ...line, cells: d.cells, fills: d.fills };
     if (e.base === null && d.like.some((l) => l !== null)) e.cellsLike = d.like;

@@ -355,7 +355,7 @@ export function diffTable(
     for (const b of base) if (!stay.has(b.anchor)) out.follows.push([b.anchor, first]);
     return;
   }
-  dressStates(view, run.rows, base, out);
+  dressStates(view, run.rows, base, out, ctx.onlyAsked);
   const held = new Set<Entry>();
   const unmerged = unmergeable(run.rows);
   for (const e of paired) {

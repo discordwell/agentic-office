@@ -1,0 +1,129 @@
+// What a program gets of a Word file it has as bytes: its lines, each with its names and its pending changes, and its
+// facts.
+import { xlsxStarter } from "@agentic-office/service/core";
+import { expect, test } from "vitest";
+import { read, type Line, type Reading } from "./index.ts";
+import { HEADING, ITEM, para, run, table, tracked, word } from "./testing/word.ts";
+
+async function reading(file: Uint8Array, options = {}): Promise<Reading> {
+  const r = await read(file, options);
+  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  return r;
+}
+const texts = (lines: readonly Line[]): string[] => lines.map((l) => l.text);
+
+test("a file's lines are its paragraphs, items and rows as the folder writes them, in their order", async () => {
+  const { lines } = await reading(
+    word(
+      para(run("Mooring licence"), { props: HEADING }) +
+        para(run("The licence runs for a year.")) +
+        para(run("Dues are paid monthly."), { props: ITEM }) +
+        table([["Berth", "Length"], ["Tern", "9 m"]]) +
+        para(run("Signed for the club.")),
+      { header: para(run("Heron Rowers")) },
+    ),
+  );
+  expect(texts(lines)).toEqual([
+    "# Mooring licence",
+    "The licence runs for a year.",
+    expect.stringMatching(/- ⟨1\.⟩ Dues are paid monthly\.$/u),
+    expect.stringContaining("⟦table · 2 rows × 2 columns"),
+    "| Berth | Length |",
+    "| Tern | 9 m |",
+    "Signed for the club.",
+    expect.stringMatching(/\[section 1 · header.*\] Heron Rowers$/u),
+  ]);
+  expect(lines.map((l) => l.part)).toEqual([...Array(7).fill("body"), "header"]);
+  expect(new Set(lines.map((l) => l.line)).size).toBe(lines.length);
+});
+
+test("the same bytes give the same names at every read", async () => {
+  const file = word(para(run("The beam is tarred.")) + para(run("The beam is tarred.")) + para(run("The loft is swept.")));
+  const [one, two] = await Promise.all([reading(file), reading(file)]);
+  expect(two).toEqual(one);
+});
+
+test("a line gives Word's own id where the file has one that names it alone, and null otherwise", async () => {
+  const { lines } = await reading(
+    word(
+      para(run("The beam is tarred."), { id: "1A2B3C4D" }) +
+        para(run("The loft is swept.")) +
+        para(run("The needles are kept dry."), { id: "0000000B" }) +
+        para(run("The gate is shut."), { id: "2B3C4D5E" }) +
+        para(run("The gate is painted."), { id: "2B3C4D5E" }),
+    ),
+  );
+  expect(lines.map((l) => l.para)).toEqual(["1A2B3C4D", null, null, null, null]);
+});
+
+test("a line's pending changes say who made them, when, and what they put in or take out", async () => {
+  const { lines } = await reading(
+    word(
+      para(run("The beam is ") + tracked("del", 11, "oiled") + tracked("ins", 12, "tarred") + run(".")) +
+        para(run("The loft is swept.")),
+    ),
+  );
+  const by = { author: "Tove Berg", date: "2027-03-02T09:00:00Z" };
+  expect(lines.map((l) => l.pending)).toEqual([
+    [
+      { id: "11", kind: "deletion", text: "oiled", ...by },
+      { id: "12", kind: "insertion", text: "tarred", ...by },
+    ],
+    [],
+  ]);
+  expect(lines[0]?.text).toBe("The beam is tarred.");
+});
+
+test("only the lines of a part, and only those that hold the words asked for, through bold and in any case", async () => {
+  const bold = "<w:r><w:rPr><w:b/></w:rPr><w:t>loft</w:t></w:r>";
+  const file = word(para(run("Sweep the ") + bold + run(" weekly.")) + para(run("The beam is tarred.")), {
+    header: para(run("Loft rules")),
+  });
+  expect(texts((await reading(file, { find: "The LOFT weekly" })).lines)).toEqual(["Sweep the **loft** weekly."]);
+  expect(texts((await reading(file, { find: "loft" })).lines)).toHaveLength(2);
+  expect(texts((await reading(file, { find: "loft", part: "header" })).lines)).toEqual([
+    expect.stringMatching(/Loft rules$/u),
+  ]);
+  expect((await reading(file, { find: "kiln" })).lines).toEqual([]);
+});
+
+test("the facts of a file: whether it tracks changes, how it is locked, whether it is signed, its language and pages", async () => {
+  const plain = await reading(word(para(run("The beam is tarred."))));
+  expect(plain.facts).toMatchObject({ tracks: false, locked: null, signed: false, language: "en-US" });
+  const a4 = { width: 595.3, height: 841.9, margins: { top: 72, right: 72, bottom: 72, left: 72 }, columns: 1 };
+  expect(plain.facts.sections).toEqual([{ line: null, start: "nextPage", ...a4 }]);
+
+  const origin = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin";
+  const held = await reading(
+    word(para(run("The beam is tarred.")), {
+      settings: '<w:trackRevisions/><w:documentProtection w:edit="comments" w:enforcement="1"/>',
+      rels: `<Relationship Id="rIdSigned" Type="${origin}" Target="_xmlsignatures/origin.sigs"/>`,
+    }),
+  );
+  expect(held.facts).toMatchObject({
+    tracks: true,
+    locked: { to: "comments", open: false, password: false },
+    signed: true,
+  });
+});
+
+test("each section names the line that ends it", async () => {
+  const wide = '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="720" w:footer="720" w:gutter="0"/><w:cols w:num="2"/></w:sectPr>';
+  const { lines, facts } = await reading(
+    word(para(run("The plan of the berths.")) + para("", { props: wide }) + para(run("The beam is tarred."))),
+  );
+  const [plan, rest] = facts.sections;
+  expect(plan).toMatchObject({ width: 841.9, height: 595.3, columns: 2, margins: { top: 36 } });
+  expect(lines.find((l) => l.line === plan?.line)?.text).toContain("⟦section break");
+  expect(rest?.line).toBeNull();
+});
+
+test("what is no Word file is refused with a code, and nothing is read", async () => {
+  const code = async (bytes: Uint8Array): Promise<string | undefined> => {
+    const r = await read(bytes);
+    return r.ok ? undefined : r.refused[0]?.code;
+  };
+  expect(await code(xlsxStarter())).toBe("format_not_served");
+  expect(await code(new TextEncoder().encode("%PDF-1.7\n"))).toBe("format_not_served");
+  expect(await code(word(para(run("The beam."))).slice(0, 900))).toBe("file_unreadable");
+});

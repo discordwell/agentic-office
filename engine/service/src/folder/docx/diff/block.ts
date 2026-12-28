@@ -57,6 +57,8 @@ export interface BlockContext {
   readonly equations: (anchor: AnchorId) => readonly (readonly EquationPart[] | null)[];
   /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */
   readonly typedMarks: boolean;
+  /** A row whose state changes keeps its cells' look (FolderSwitches.onlyAsked). */
+  readonly onlyAsked: boolean;
   /** A block's faces where the folder shows them (render/faces.ts). */
   readonly faces?: (anchor: AnchorId) => LineFaces | undefined;
   /** What the save's words on the table's line give each cell's paragraph, one it adds too (looks.ts cellsLook). */
