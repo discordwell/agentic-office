@@ -1,6 +1,7 @@
-// A comment or a reply on struck-out words alone does not show in Word's usual view. ao check names one the change left
-// so, and says nothing of one that was so before it and that nobody answered. A save of ao's own lets the range take in
-// one living word, for the comment and its replies alike.
+// A comment or a reply on struck-out words alone does not show in Word's usual view. ao check names a new one, and says
+// nothing of one that stood there before, whoever struck its words: its marks are its author's. A save of ao's own lets
+// the range of a comment it answers take in one living word, for the comment and its replies alike, and leaves one whose
+// words it strikes on them.
 import { readFileSync } from "node:fs";
 import { DEFAULT_LIMITS, openPackage, packagePart } from "@agentic-office/service/core";
 import { afterEach, expect, it } from "vitest";
@@ -24,21 +25,16 @@ function licence(name: string, first: string, second: string, ...notes: string[]
 }
 const OLD_ONE = on(7, struck(20, "It rises each year."));
 
-it("ao check names once the comments that the change left on struck-out words, with the mend, and none that was so before", async () => {
+it("ao check names a new comment on struck-out words, with the mend, and none that stood on them before they were struck", async () => {
   const was = licence("licence.docx", OLD_ONE, on(8, t("Dogs stay on a lead.")), note(7, "Never agreed."), note(8, "In doubt."));
   const now = licence("licence-new.docx", OLD_ONE, on(8, struck(21, "Dogs stay on a lead.")), note(7, "Never agreed."), note(8, "In doubt."));
   const { text } = await runAo(["check", now, "--against", was], {});
-  const line = text.split("\n").filter((l) => l.includes("Word's usual view"));
-  expect(line).toHaveLength(1);
-  expect(line[0]).toContain("In doubt.");
-  expect(line[0]).toMatch(/reach one living word and still hold the struck ones: move one end of it alone,.*w:id 8\)/u);
-  // What it says of words that went may be done with; a new comment is there to be read.
-  expect(line[0]).toMatch(/Where what it says is settled with the words that went, mark it resolved instead \(w15:done="1"/u);
+  expect(text).not.toContain("Word's usual view");
   const fresh = licence("licence-new.docx", OLD_ONE, on(9, struck(21, "Dogs stay on a lead.")), note(7, "Never agreed."), note(9, "They may run free."));
   const bare = licence("licence.docx", OLD_ONE, t("Dogs stay on a lead."), note(7, "Never agreed."));
   const [said = ""] = (await runAo(["check", fresh, "--against", bare], {})).text.split("\n").filter((l) => l.includes("Word's usual view"));
-  expect(said).toMatch(/reach one living word.*w:id 9\)/u);
-  expect(said).not.toContain("resolved");
+  expect(said).toContain("They may run free.");
+  expect(said).toMatch(/reach one living word and still hold the struck ones: move one end of it alone,.*w:id 9\)/u);
 });
 
 /** The words each comment's range holds, living and struck, by its w:id. */
@@ -54,13 +50,13 @@ function ranges(file: string): Record<string, string> {
   );
 }
 
-it("a save lets the range of a comment whose words it strikes, or that it answers, take in one living word", async () => {
+it("a save lets the range of a comment that it answers take in one living word, and leaves one whose words it strikes on them", async () => {
   const file = licence("licence.docx", on(7, t("It rises each year.")), on(8, struck(21, "Dogs stay on a lead.")), note(7, "Never agreed."), note(8, "In doubt."));
   await runAo(["open", file, "--track"], {});
   editBody(file, (lines) => lines.flatMap((l) => (/↳ comment #2/u.test(l) ? [l, "    ↳ reply #2: They may run free."] : [/↳/u.test(l) ? l : l.replace(" It rises each year.", "")])));
   const { exit, text } = await runAo(["save", file], {});
   expect(exit, text).toBe(0);
   const held = ranges(file);
-  expect(held["7"]).toBe("March.[ ][It rises each year.]");
+  expect(held["7"]).toBe("[It rises each year.]");
   expect(Object.values(held).filter((w) => w === "[Dogs stay on a lead.]Rubbish")).toHaveLength(2);
 });
