@@ -14,7 +14,7 @@ export interface Read {
   readonly unlocked: boolean;
   /** What a session goes on from: the file as it was read, and the engine that read it. */
   readonly draft: PdfDraft;
-  readonly engine: PdfEngine;
+  readonly engine: Reader;
 }
 export type Opened = { readonly ok: true; readonly read: Read } | { readonly ok: false; readonly refused: Refusal };
 
@@ -30,37 +30,44 @@ export function refusalOf(r: PdfOpenRefusal): Refusal {
 /** Which pages of a file are read, from 0, told by its objects; all of them where it says none. */
 export type PagesOf = (doc: ObjectDoc) => ReadonlySet<number> | undefined;
 
-/** PDFium in this thread, for one call. A page that is not of `only` is as one with nothing on it, and is not read. */
-function engineHere(only: () => ReadonlySet<number> | undefined): PdfEngine {
+/** PDFium in this thread, for one call. */
+export interface Reader extends PdfEngine {
+  /** The pages that are read, from 0, of what it opens; all of them where it is not set. Another is as one with nothing on it. */
+  only: ReadonlySet<number> | undefined;
+}
+
+function engineHere(): Reader {
   const engine = pdfiumEngine(pdfiumHere());
-  const reads = (p: number): boolean => only()?.has(p) ?? true;
-  return {
+  const reader: Reader = {
     ...engine,
+    only: undefined,
     async open(bytes, deadlineMs) {
       const doc = await engine.open(bytes, deadlineMs);
       if ("refused" in doc) return doc;
       const { chars, objects, ahead, formFields } = doc;
+      const reads = (p: number): boolean => reader.only?.has(p) ?? true;
       return {
         ...doc,
+        apart: true,
         chars: (p) => (reads(p) ? chars(p) : Promise.resolve([])),
         objects: (p) => (reads(p) ? objects(p) : Promise.resolve([])),
         ahead: (all) => ahead?.(all.filter(reads)),
         formFields: () => {
-          const pages = only();
+          const pages = reader.only;
           return formFields(pages === undefined ? undefined : [...pages].filter((p) => p < doc.pageCount));
         },
       };
     },
   };
+  return reader;
 }
 
-export const readOf = (draft: PdfDraft, engine: PdfEngine, unlocked = false): Read => ({ doc: draft.doc, model: draft.model, unlocked, draft, engine });
+export const readOf = (draft: PdfDraft, engine: Reader, unlocked = false): Read => ({ doc: draft.doc, model: draft.model, unlocked, draft, engine });
 
 export async function opened(file: Uint8Array, pagesOf: PagesOf = () => undefined): Promise<Opened> {
-  let pages: ReadonlySet<number> | undefined;
-  const engine = engineHere(() => pages);
+  const engine = engineHere();
   const r = await readOnce(file, engine, (doc) => {
-    pages = pagesOf(doc);
+    engine.only = pagesOf(doc);
   });
   return r.ok ? { ok: true, read: readOf(r.state, engine, r.unlocked) } : { ok: false, refused: refusalOf(r.refusal) };
 }

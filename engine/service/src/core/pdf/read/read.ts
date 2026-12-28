@@ -199,12 +199,15 @@ export async function readPdf(
   for (const [i, node] of nodes.entries())
     reads.push(earlier[i] ?? (await readPage(doc, engine, node, i)));
   keepReads(doc, reads);
-  const known = columnsIn(reads.map((r) => r.seen));
-  const found = reads.map((r) =>
-    tabled({ lines: r.seen, objects: r.objects, ref: r.node.ref, height: displaySize(r.node).h }, tree, known),
-  );
-  const body = bodySize(found);
-  const named = nameRepeats(found.map((p) => rawBlocks(p, tree, { body, known })));
+  const told = (engine.apart === true ? reads.map((r) => [r]) : [reads]).flatMap((together) => {
+    const known = columnsIn(together.map((r) => r.seen));
+    const found = together.map((r) =>
+      tabled({ lines: r.seen, objects: r.objects, ref: r.node.ref, height: displaySize(r.node).h }, tree, known),
+    );
+    const body = bodySize(found);
+    return nameRepeats(found.map((p) => rawBlocks(p, tree, { body, known }))).map((blocks) => ({ blocks, body }));
+  });
+  const named = told.map((t) => t.blocks);
   const annots = annotsOf(doc, nodes);
   const notes = readNotes({ doc, pages: nodes, chars: reads.map((r) => r.chars), anchors }, annots);
   const widgets = placeWidgets(doc, nodes, fields, annots, anchors);
@@ -284,9 +287,9 @@ export async function readPdf(
   const pages = boxed.map((p, i) => {
     if (fields.length > 0 && p.answers.length === 0) return p;
     const found = answeredPlaces(
-      placesOf(reads[i]?.strokes ?? [], reads[i]?.seen ?? [], body),
+      placesOf(reads[i]?.strokes ?? [], reads[i]?.seen ?? [], told[i]?.body ?? 0),
       p.answers,
-      { body, all: fields.length === 0 },
+      { body: told[i]?.body ?? 0, all: fields.length === 0 },
     );
     const places = found.map((place, k) => ({
       ...place,

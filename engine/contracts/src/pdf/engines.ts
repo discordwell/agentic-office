@@ -87,6 +87,11 @@ export interface EngineDoc {
    */
   ahead?(pages: readonly number[]): void;
   /**
+   * Each page is to be read for itself: what is a heading or a column on it is told by that page alone, so that it reads
+   * the same whichever other pages are read. Without it the pages of a file tell it together.
+   */
+  readonly apart?: true;
+  /**
    * The page's visible lines, as the service's render/lined works them out of `chars`, worked out where the characters
    * are read, so that they need not be handed over. Without it, as where a layer is switched off, the caller asks `chars`.
    */

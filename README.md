@@ -332,9 +332,10 @@ With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or 
 
 ##### PDFs
 
-`read` serves PDFs, and `change` serves the fields of their forms and what lies on their pages: marks, and words, ticks and
-pictures put at a place. The edits of whole pages, of printed words and of what is blacked out are the shape of what it
-will take: until a version serves one, it is refused with the code `not_served`.
+`read` serves PDFs, and `change` serves the fields of their forms, what lies on their pages (marks, and words, ticks and
+pictures put at a place), the pages themselves and lines that run over many of them. The edits of printed words and of
+what is blacked out are the shape of what it will take: until a version serves one, it is refused with the code
+`not_served`.
 
 ```js
 const file = await readFile("mooring.pdf");
@@ -390,14 +391,18 @@ await change(
 ```
 
 A mark's `box` is its place and its size: a picture is drawn as wide and as high as it, and words go on to the next line
-in a narrower one. `{ back: line, from: earlier }` puts a mark back as another state of the file has it: one that was taken off, moved
-or worded otherwise since.
+in a narrower one. A mark that is taken off takes the answers to it along. `{ back: line, from: earlier }` puts a mark
+back as another state of the file has it, one that was taken off, moved or worded otherwise since, and its answers with it.
 
-`pages` is the list of all pages the file has from then on. A page that is not in it goes:
+`pages` is the list of all pages the file has from then on. A page that is not in it goes, and what was on it is gone from
+the file; `{ remove: "p3" }` takes out one:
 
 ```js
 await change(file, [{ pages: [2, { page: 1, turn: 90 }, { from: await readFile("map.pdf") }, { blank: true }] }], { author });
 ```
+
+A page put elsewhere, turned, taken out or brought in is one change, and the pages that only have another number are none.
+In every edit of a call a page is meant by the number it has in the file given, whatever becomes of the pages.
 
 A printed line is changed on its own place, in the page's typeface: `{ line, text }`, `{ after: line, text }` and
 `{ remove: line }`. `{ running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true }` prints a line on many

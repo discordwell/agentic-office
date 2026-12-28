@@ -1,15 +1,17 @@
 // change, of a PDF: the edits made in the file by the session that ao's save goes through, and what is different in the
 // file they give, read from it anew.
-import type { PdfApplied } from "@agentic-office/contracts";
+import type { PagesFacts, PdfApplied } from "@agentic-office/contracts";
 import { lineNamed } from "@agentic-office/service/ao/pdf";
 import { wholeOf } from "@agentic-office/service/core/pdf/notes";
 import { unsigned } from "@agentic-office/service/core/pdf/sig";
 import type { ChangeOptions, Note, Refusal, Refused } from "../types.ts";
-import { changesOf } from "./compare.ts";
+import { changesOf, type Pair } from "./compare.ts";
 import { askedOf, type Asked } from "./edits.ts";
 import { linesOf, markName, unwritten } from "./lines.ts";
 import { opened, type Opened, type PagesOf, type Read } from "./open.ts";
-import { pagesTouched } from "./touched.ts";
+import { countsOf, pageNotes, pagesOp, readAfter } from "./pages.ts";
+import { asTheyWere, facesOf, pairPages } from "./same-pages.ts";
+import { pagesTouched, type Beside } from "./touched.ts";
 import { namesOf, refusalOf, refuse } from "./said.ts";
 import { openTurn, type By } from "./session.ts";
 import type { PdfChange, PdfChanged, PdfLine } from "./types.ts";
@@ -22,8 +24,8 @@ export async function changePdf(file: Uint8Array, edits: readonly unknown[], opt
   const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
   const { author, allOrNothing = true, breakSignature = false, now = new Date() } = options;
-  const from = await besideOf(edits);
-  const pagesOf: PagesOf = (doc) => pagesTouched(doc, edits, from);
+  const beside = { from: await besideOf(edits), counts: await countsOf(edits) };
+  const pagesOf: PagesOf = (doc) => pagesTouched(doc, edits, beside);
   const first = await mended(file, pagesOf);
   if (!first.ok) return { ok: false, refused: [first.refused] };
   let { read } = first;
@@ -35,7 +37,7 @@ export async function changePdf(file: Uint8Array, edits: readonly unknown[], opt
   const told = (): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
   let left: Numbered = [...edits.entries()];
   while (left.length > 0) {
-    const asked = askedOf(left, read, lines, from);
+    const asked = askedOf(left, read, lines, beside);
     const made = asked.refused.length > 0 ? null : await written(file, read, asked, { author, now });
     const why = made === null ? asked.refused : made.refused;
     if (breakSignature && read.model.signatures.length > 0 && why.some((r) => r.code === "signature_forbids")) {
@@ -47,7 +49,7 @@ export async function changePdf(file: Uint8Array, edits: readonly unknown[], opt
       }
     }
     if (made !== null && why.length === 0) {
-      const done = answer(file, before, made, asked, left, told());
+      const done = answer(file, first.read, before, made, asked, left, told());
       return read.model.signatures.length < first.read.model.signatures.length ? { ...done, notes: [...done.notes, SIGNATURES_OUT] } : done;
     }
     refused.push(...why);
@@ -63,7 +65,8 @@ function callUnread(edits: unknown, options: unknown): Refusal | null {
   if (!Array.isArray(edits)) return refuse(null, "edits_unread", "`edits` is a list of edits");
   const { author, now } = (options ?? {}) as Readonly<Record<string, unknown>>;
   if (typeof author !== "string") return refuse(null, "author_missing", "`author` is the name that the marks carry, or \"\" for none");
-  if (now !== undefined && !(now instanceof Date && !Number.isNaN(now.getTime()))) return refuse(null, "date_unread", "`now` is a Date");
+  const year = now instanceof Date ? now.getUTCFullYear() : now === undefined ? 2000 : Number.NaN;
+  if (!(year >= 1900 && year <= 9999)) return refuse(null, "date_unread", "`now` is a Date, of a year from 1900 to 9999");
   return null;
 }
 
@@ -78,10 +81,14 @@ async function mended(file: Uint8Array, pagesOf: PagesOf): Promise<Opened> {
 /** The other files that edits name, each opened for its objects alone, by the edit's place. One that does not open is left out. */
 async function besideOf(edits: readonly unknown[]): Promise<Map<number, Read>> {
   const out = new Map<number, Read>();
+  // Edits that name one file name one reading of it.
+  const read = new Map<Uint8Array, Opened>();
   for (const [k, e] of edits.entries()) {
     const from = typeof e === "object" && e !== null && "back" in e && "from" in e ? e.from : null;
-    const r = from instanceof Uint8Array ? await opened(from, () => new Set()) : null;
-    if (r?.ok === true) out.set(k, r.read);
+    if (!(from instanceof Uint8Array)) continue;
+    const had = read.get(from) ?? (await opened(from, () => new Set()));
+    read.set(from, had);
+    if (had.ok) out.set(k, had.read);
   }
   return out;
 }
@@ -104,29 +111,65 @@ interface Made {
   /** The file the edits make, read. */
   readonly read: Read;
   readonly refused: readonly Refusal[];
+  /** What the edits of fields, marks and running lines did. */
   readonly applied: PdfApplied | null;
+  /** The marks that are new, each with the edit that put it there. */
+  readonly laid: ReadonlyMap<string, number>;
+  /** What became of the pages, where they are other ones now. */
+  readonly pages: PagesFacts | null;
 }
 
-async function written(file: Uint8Array, read: Read, { ops, beside }: Asked, by: By): Promise<Made> {
-  const none = { file, read, applied: null };
-  if (ops.length === 0) return { ...none, refused: [] };
+/** The edits made: first what stands on the pages, then the pages themselves. */
+async function written(file: Uint8Array, read: Read, asked: Asked, by: By): Promise<Made> {
+  const on = await onPages({ file, read, refused: [], applied: null, laid: new Map(), pages: null }, asked, by);
+  if (on.refused.length > 0 || asked.pages === null) return on;
+  // Of the file with the pages as they are asked, those are read that were read of the one given, and the new ones.
+  const { engine } = on.read;
+  if (engine.only !== undefined) engine.only = readAfter(asked.pages, engine.only);
+  const { op, attachments } = pagesOp(asked.pages, on.read);
+  const turn = openTurn(asGiven(on.read), by, {}, attachments);
+  const out = await turn.apply([op]);
+  if (out.outcome !== "applied") return { ...on, refused: [refusalOf(null, out.reason, namesOf([]))] };
+  return { ...on, ...(await turn.close()), pages: out.pages };
+}
+
+/** What a turn left, as a file that no turn has written to: a page list is the one write of its turn. */
+const asGiven = (read: Read): Read => ({ ...read, draft: { ...read.draft, origin: null, live: [], notes: [], effect: null, facts: null, folded: null } });
+
+async function onPages(none: Made, { ops, beside }: Asked, by: By): Promise<Made> {
+  const { read } = none;
+  if (ops.length === 0) return none;
   const turn = openTurn(read, by, beside);
   const out = await turn.apply(ops.map((o) => o.op));
-  if (out.outcome === "applied") return { ...(await turn.close()), refused: [], applied: out };
-  if (out.reason.code === "no_change") return { ...none, refused: [] };
+  if (out.outcome === "applied") {
+    const now = await turn.close();
+    // The core numbers the operations in the order they were sent.
+    const first = Math.min(...out.asked.map((a) => a.op as number));
+    const laid = new Map((now.read.draft.facts?.noted ?? []).flatMap((n) => {
+      const k = ops[(n.op as number) - first]?.k;
+      return k === undefined ? [] : [[markName(n.ref), k] as const];
+    }));
+    return { ...none, ...now, applied: out, laid };
+  }
+  if (out.reason.code === "no_change") return none;
   const at = lineNamed(out.reason, ops.map(({ op }) => ({ field: op.op === "fill" ? op.field : null, note: "note" in op ? op.note : op.op === "reply" ? op.to : null, quote: null })));
   return { ...none, refused: [refusalOf(at === null ? (ops.length === 1 ? (ops[0]?.k ?? null) : null) : (ops[at]?.k ?? null), out.reason, namesOf(read.model.form?.fields ?? []))] };
 }
 
 /** What the call answers: what is different in the file it gives, each change with the edit that asked for it. */
-function answer(file: Uint8Array, before: readonly PdfLine[], made: Made, { ops, of, joined }: Asked, edits: Numbered, refused: readonly Refusal[]): PdfChanged {
+function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made: Made, { of, joined, running, pages }: Asked, edits: Numbered, refused: readonly Refusal[]): PdfChanged {
   const after = made.file === file ? before : linesOf(made.read);
-  // A new mark's edit, by the operation that made it: the core numbers them in the order they were sent.
-  const noted = made.read.draft.facts?.noted ?? [];
-  const first = Math.min(...(made.applied?.asked ?? []).map((a) => a.op as number));
-  const laid = new Map(noted.map((n) => [markName(n.ref), ops[(n.op as number) - first]?.k] as const));
-  const changes = changesOf(before, after).map(({ change, pair }): PdfChange => {
-    const edit = pair[0] === null ? laid.get(change.line) : of.get(pair[0].line);
+  const paired = pages === null ? asTheyWere(given.model.pages.length) : pairPages(facesOf(given.doc, before), facesOf(made.read.doc, after));
+  const editOf = ([was, now]: Pair): number | undefined => {
+    if (now !== null && (was === null || now.part === "pages")) {
+      const item = pages?.items[now.page - 1];
+      if (item !== undefined && (now.part === "pages" || !("own" in item))) return item.k;
+      return now.part === "running" ? running.by(now) : made.laid.get(now.line);
+    }
+    return was === null ? undefined : (of.get(was.line) ?? (now === null ? pages?.gone.get(was.page - 1) : undefined));
+  };
+  const changes = changesOf(before, after, paired).map(({ change, pair }): PdfChange => {
+    const edit = editOf(pair);
     return { ...change, ...(edit === undefined ? { followed: true as const } : { edit }) };
   });
   const idle = edits
@@ -138,10 +181,22 @@ function answer(file: Uint8Array, before: readonly PdfLine[], made: Made, { ops,
     format: "pdf",
     file: same ? file : made.file,
     changes,
-    notes: [...idle, ...(made.applied === null ? [] : fillNotes(made.applied, after))],
+    notes: [...idle, ...pastEdge(changes, after), ...(made.applied === null ? [] : fillNotes(made.applied, after)), ...(made.pages === null ? [] : pageNotes(made.pages))],
     refused,
     written: same ? "as_given" : starts(made.file, file) ? "added" : "whole",
   };
+}
+
+/** Marks that go on past the page they stand on, where nobody sees them. */
+function pastEdge(changes: readonly PdfChange[], after: readonly PdfLine[]): Note[] {
+  const pages = after.filter((l) => l.part === "pages");
+  return changes.flatMap(({ part, kind, edit, line, page, box }): Note[] => {
+    const on = pages[page - 1];
+    if (part !== "marks" || kind === "removed" || edit === undefined || box === null || on === undefined) return [];
+    const [x, y, w, h] = box;
+    if (x > -2 && y > -2 && x + w < on.width + 2 && y + h < on.height + 2) return [];
+    return [{ code: "past_edge", line, said: `The mark goes past the edge of page ${page}, which is ${Math.round(on.width)} points wide and ${Math.round(on.height)} high, and is cut off there.` }];
+  });
 }
 
 /** What a fill leaves that somebody should know of. */

@@ -155,7 +155,7 @@ function fieldOf(read: Read, f: FieldModel, byAnchor: ReadonlyMap<FieldModel["an
   };
 }
 
-const MARK_KINDS: Readonly<Record<NoteModel["kind"], PdfMarkKind>> = {
+export const MARK_KINDS: Readonly<Record<NoteModel["kind"], PdfMarkKind>> = {
   note: "note",
   free_text: "words",
   highlight: "highlight",

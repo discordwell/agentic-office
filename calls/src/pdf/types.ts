@@ -262,7 +262,7 @@ export type PdfEdit =
   | { readonly answer: string; readonly words: string }
   /** What is given of a mark is so from now on, and the rest of it stays: moved, made larger, worded otherwise. */
   | { readonly line: string; readonly page?: number; readonly box?: Box; readonly words?: string; readonly colour?: string }
-  /** A mark as another state of the file has it, where its line is `back`: put back, moved back, worded back. */
+  /** A mark as another state of the file has it, where its line is `back`: put back with its answers, moved back, worded back. */
   | { readonly back: string; readonly from: Uint8Array }
   /** All the pages the file has from now on, in their order. One that is not named goes. */
   | { readonly pages: readonly PageAsked[] }
@@ -289,6 +289,13 @@ export interface PdfChange extends ChangeBase {
   readonly box: Box | null;
   /** Of what was moved: where it stood in the file given. */
   readonly from?: { readonly page: number; readonly box: Box | null };
+}
+
+/** What two PDFs differ in, whoever made one of the other: of a file that `change` gave back, the changes it gave. */
+export interface PdfCompared {
+  readonly ok: true;
+  readonly format: "pdf";
+  readonly changes: readonly PdfChange[];
 }
 
 export interface PdfChanged extends ChangedBase {

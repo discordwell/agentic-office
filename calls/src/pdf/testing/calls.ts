@@ -1,5 +1,7 @@
 // The calls as the tests of PDFs make them: by one author at one time, and what they give read back.
+import { expect } from "vitest";
 import { change, read, type ChangeOptions, type PdfChange, type PdfChanged, type PdfEdit, type PdfLine, type PdfReading, type ReadOptions, type Refusal } from "../../index.ts";
+import { comparePdf } from "../between.ts";
 
 export const NOW: Date = new Date("2027-03-02T09:00:00Z");
 const BY: ChangeOptions = { author: "Ann Teal", now: NOW };
@@ -12,9 +14,12 @@ export async function reading(file: Uint8Array, options: ReadOptions = {}): Prom
 export const part = <P extends PdfLine["part"]>({ lines }: PdfReading, p: P): Extract<PdfLine, { part: P }>[] =>
   lines.filter((l): l is Extract<PdfLine, { part: P }> => l.part === p);
 
+/** The file changed, its answer held to what `compare` finds between the two files. */
 export async function changed(file: Uint8Array, edits: readonly PdfEdit[], more: Partial<ChangeOptions> = {}): Promise<PdfChanged> {
   const r = await change(file, edits, { ...BY, ...more });
   if (!r.ok || r.format !== "pdf") throw new Error(JSON.stringify(r));
+  const between = await comparePdf(file, r.file);
+  expect(between.ok && between.changes).toEqual(r.changes.map(({ edit: _, followed: __, ...c }) => c));
   return r;
 }
 export async function refused(file: Uint8Array, edits: readonly PdfEdit[], more: Partial<ChangeOptions> = {}): Promise<readonly Refusal[]> {

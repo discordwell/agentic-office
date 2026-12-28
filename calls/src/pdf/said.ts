@@ -47,6 +47,7 @@ export function reasonSaid(r: RefusalReason, nameOf: NameOf): readonly [string, 
     case "calculated_field":
       return ["field_fixed", `${nameOf(r.field)} is not changed: the form works it out${r.from === "script" ? " with a script" : ` from ${r.from.map(nameOf).join(" and ")}, which can be changed`}`];
     case "unsupported_in_v1":
+      if (r.capability === "mark_colour") return ["colour_fixed", "The mark is a drawing with colours of its own, as a picture is, and takes no other: put a new one in its place"];
       return ["field_fixed", `${r.anchor === null ? "The field" : nameOf(r.anchor)} is not changed: ${FIXED.rich_text}`];
     case "field_locked":
       return ["signature_forbids", `${nameOf(r.field)} is locked by the signature${r.signer === null ? "" : ` of ${r.signer}`}. ${BREAKS}`];

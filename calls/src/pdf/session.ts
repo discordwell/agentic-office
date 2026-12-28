@@ -8,6 +8,7 @@ import {
   NO_RENDERER,
   type PdfApplied,
   type Refused,
+  type SessionAttachments,
 } from "@agentic-office/contracts";
 import { policyOf } from "@agentic-office/host/session";
 import { newId, type Entropy, type ToolActor } from "@agentic-office/ids";
@@ -36,7 +37,7 @@ export interface By {
 }
 
 /** A turn on a file that the call has read. */
-export function openTurn(read: Read, by: By, beside: PdfHeld["beside"] = {}): PdfTurn {
+export function openTurn(read: Read, by: By, beside: PdfHeld["beside"] = {}, attachments: SessionAttachments = NO_ATTACHMENTS): PdfTurn {
   const clock = { now: () => by.now };
   const file = newId<"file">(clock, ENTROPY);
   const door = new MemoryDoor(file, "file.pdf", read.doc.bytes);
@@ -53,7 +54,7 @@ export function openTurn(read: Read, by: By, beside: PdfHeld["beside"] = {}): Pd
       calculator: NO_CALCULATOR,
       fonts: NO_FONTS,
       renderer: NO_RENDERER,
-      attachments: NO_ATTACHMENTS,
+      attachments,
       pdfium: read.engine,
       pdfjs: null,
     },
