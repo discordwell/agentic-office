@@ -3,7 +3,7 @@
 import { expect, test } from "vitest";
 import { change, compare, join, read, type JoinOptions } from "../index.ts";
 import { harbour } from "../testing/deck.ts";
-import { anew, bullets, deck, image, partNames, partOf, pasted, picture, rewritten, shape, table, title, type Slide } from "../testing/decks.ts";
+import { anew, bullets, deck, image, partNames, partOf, pasted, picture, rewritten, shape, table, title, withFont, type Slide } from "../testing/decks.ts";
 import type { DeckChange, DeckJoined } from "../deck/types.ts";
 
 const BY: JoinOptions = { author: "Ann Teal" };
@@ -204,4 +204,15 @@ test("a slide copied from another deck brings its master, layout and theme, and 
   expect(deck_.ok && deck_.format === "deck" ? deck_.facts.themes.map((t) => t.bodyFont === "Georgia") : null).toEqual([false, true]);
   const back = await joined(theirs, club, both.file);
   expect(partNames(back.file).sort()).toEqual(partNames(now).sort());
+});
+
+test("a font packed in the deck comes with the words that are written in it, and goes with them", async () => {
+  const lora = deck([...SLIDES, { id: 259, shapes: title("Harbour").replace("<a:t>Harbour", '<a:rPr lang="en-GB"><a:latin typeface="Lora"/></a:rPr><a:t>Harbour') }]);
+  const [theirs, now] = [withFont(lora, "Lora"), said(club, 3, "North", "South")];
+  const both = await joined(club, theirs, now);
+  expect([partNames(both.file).filter((n) => n.endsWith(".fntdata")).length, partOf(both.file, "/ppt/presentation.xml").includes('<p:font typeface="Lora"/>')]).toEqual([1, true]);
+  expect(partNames((await joined(theirs, club, both.file)).file).sort()).toEqual(partNames(now).sort());
+  // Another change of the same two decks needs none.
+  const other = withFont(said(club, 1, "gate", "pier"), "Lora");
+  expect(partNames((await joined(club, other, now)).file).some((n) => n.endsWith(".fntdata"))).toBe(false);
 });

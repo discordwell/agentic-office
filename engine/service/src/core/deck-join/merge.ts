@@ -81,6 +81,10 @@ export class Merge {
     return act !== undefined && this.#wanted(act) ? act : null;
   }
 
+  isWanted(act: Act): boolean {
+    return this.#wanted(act);
+  }
+
   /** What theirs did has no place in now, whoever is preferred. An act is told once. */
   lost(act: Act): void {
     if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now: null, stands: "now" });

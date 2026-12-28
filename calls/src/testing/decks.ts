@@ -167,3 +167,14 @@ export function pasted(bytes: Uint8Array, slide: Slide): Uint8Array {
     add("/ppt/_rels/presentation.xml.rels", "</Relationships>", `<Relationship Id="rIdM99" Type="${REL}/slideMaster" Target="slideMasters/slideMaster99.xml"/><Relationship Id="rIdS99" Type="${REL}/slide" Target="slides/slide99.xml"/>`),
   ]);
 }
+
+/** The deck with a font packed in it, or what stands for one: no test draws it. */
+export function withFont(bytes: Uint8Array, typeface: string): Uint8Array {
+  const swap = (part: string, from: string, to: string): PartEdit => ({ part: name(part), text: partOf(bytes, part).replace(from, to) });
+  return written(bytes, [
+    { part: name("/ppt/fonts/font1.fntdata"), bytes: image(7) },
+    swap(CONTENT_TYPES_PART, "<Default ", '<Default Extension="fntdata" ContentType="application/x-fontdata"/><Default '),
+    { part: name("/ppt/presentation.xml"), text: partOf(bytes, "/ppt/presentation.xml").replace(/<p:notesSz [^>]*>/u, (size) => `${size}<p:embeddedFontLst><p:embeddedFont><p:font typeface="${typeface}"/><p:regular r:id="rIdF1"/></p:embeddedFont></p:embeddedFontLst>`) },
+    swap("/ppt/_rels/presentation.xml.rels", "</Relationships>", `<Relationship Id="rIdF1" Type="${REL}/font" Target="fonts/font1.fntdata"/></Relationships>`),
+  ]);
+}
