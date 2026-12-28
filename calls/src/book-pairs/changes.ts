@@ -253,7 +253,7 @@ export function toldOf(d: BookDiff, habits?: Habits, things: BookThings = things
   const changes = withIds(all.map((t) => t.change));
   return all.flatMap(({ item }, k) => { const change = changes[k]; return change === undefined ? [] : [{ item, change }]; });
 }
-export const changesOf = (d: BookDiff, things?: BookThings): BookChange[] => toldOf(d, undefined, things).map((t) => t.change);
+export const changesOf = (d: BookDiff, habits?: Habits, things?: BookThings): BookChange[] => toldOf(d, habits, things).map((t) => t.change);
 
 /** The runs with a list's last lines that are gone, on whose places nothing stands: `end` is the last filled line now. */
 function withLastGone(runs: readonly Run[], removed: readonly number[], map: LineMap, end: number): Run[] {

@@ -3,7 +3,7 @@
 import type { Calculator, RecalcFacts } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
 import { diffBooks, type BookDiff } from "../book-pairs/index.ts";
-import { affectedSet, askedAt, calcFlagEdit, graphOf, hasGraph, keyOf, recalculate, trustWhenAsked, valueEdits, type ValueWrite } from "../calc/index.ts";
+import { affectedSet, askedAt, calcFlagEdit, graphOf, hasGraph, keyOf, recalculate, trustWhenAsked, valueEdits, type ValueWrite, type Whose } from "../calc/index.ts";
 import { written } from "../refs/step.ts";
 import type { HolderBook } from "../refs/index.ts";
 import { chainDrop } from "../sheet-write/index.ts";
@@ -16,6 +16,8 @@ export interface Reckoning {
   readonly calculator: Calculator;
   readonly deadlineMs: number;
   readonly today: string;
+  /** Whose Excel the formulas are worked out for. */
+  readonly whose: Whose;
 }
 
 /** The cells of the newer file of `d` that hold another thing than in the older, or read lines that are new or gone. */
@@ -134,16 +136,17 @@ async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest
     const flag = calcFlagEdit(book.doc, true);
     return { book: read(written(book, [...valueEdits(book.doc, book.model, writes), ...(flag === null ? [] : [flag])], "values")), recalc: null };
   }
-  const { calculator, deadlineMs, today } = reckoning;
+  const { calculator, deadlineMs, today, whose } = reckoning;
   const anew = new Set(rest.map(keyOf));
   const recalc = await recalculate({
     doc: book.doc,
     model: book.model,
     set: rest,
     rewritten: [],
-    trusted: askedAt(trustWhenAsked(now.doc, now.model, calculator, () => deadlineMs), (at) => (anew.has(keyOf(at)) ? null : (before(fromNow, at)?.at ?? null))),
+    trusted: askedAt(trustWhenAsked(now.doc, now.model, calculator, () => deadlineMs, whose), (at) => (anew.has(keyOf(at)) ? null : (before(fromNow, at)?.at ?? null))),
     baseFlag: now.model.calc.fullCalcOnLoad,
     calculator,
+    whose,
     deadlineMs,
     today,
   });

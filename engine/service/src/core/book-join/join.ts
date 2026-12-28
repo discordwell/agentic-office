@@ -136,8 +136,8 @@ export async function joinBooks(ask: JoinAsk): Promise<JoinMade> {
       const book = charted(whole, ask.now);
       const typed = did.sheetsKept.map((s) => ({ s, at: typedIn(s, undefined, ask.wants).map((w) => w.at) }));
       const signs = typed.flatMap(({ s, at }) => at.flatMap(({ row, col }) => { const c = s.now.cells.get(row, col); return c === undefined || c.formula !== null ? [] : [signOf(c)]; }));
-      const { words, texts } = lostIn({ base: ask.base.model, theirs: ask.theirs.model, now: ask.now.model, made: book.model }, ask.isAll ? null : signs);
-      const strays = typed.flatMap(({ s, at }) => strayIn(s.now, at, book.model)).filter((w) => !words.includes(w));
+      const { words, texts, fewer } = lostIn({ base: ask.base.model, theirs: ask.theirs.model, now: ask.now.model, made: book.model }, ask.isAll ? null : signs);
+      const strays = typed.flatMap(({ s, at }) => strayIn(s.now, at, book.model, fewer)).filter((w) => !words.includes(w));
       return { ...told, book: texts ? withoutOldTexts(book, ask.now) : book, lost: words, strays, recalc };
     } catch (error) {
       if (!(error instanceof Stop) || skipped.has(error.left.item)) throw error;

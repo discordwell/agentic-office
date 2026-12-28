@@ -11,6 +11,7 @@ import { notesOf, unsaidNotes } from "./compare.ts";
 import { unanswered } from "./counted.ts";
 import { bookReady, written } from "../book/open.ts";
 import { calculator } from "../book/calculator.ts";
+import { isReader, nowIn, readerOf } from "../book/reader.ts";
 import { emptyNotes, LIMIT_MS, whyEmpty, withReason } from "../book/empty.ts";
 import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
 import type { BookChange, BookClash, BookJoined } from "../book/types.ts";
@@ -71,13 +72,15 @@ function leftOut(theirs: WorkbookModel, l: LeftOut, change: BookChange | undefin
   return { code: "not_brought", line, said: `${line ?? "A change"} did not come over: ${WHY[code] ?? `the file does not take it (${code})`}. \`differs\` has it.` };
 }
 
-export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date(), limitMs = LIMIT_MS }: JoinOptions): Promise<BookJoined | Refused> {
+export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date(), limitMs = LIMIT_MS, country, timeZone }: JoinOptions): Promise<BookJoined | Refused> {
+  const reader = readerOf({ country, timeZone, now: date });
+  if (!isReader(reader)) return { ok: false, refused: [reader] };
   const first = await bookReady(base);
   const [second, third] = [await bookReady(theirs, first), await bookReady(now, first)];
   const files = [first, second, third];
   const [b, t, n] = files.flatMap((f) => (f.ok ? [f.book] : []));
   if (b === undefined || t === undefined || n === undefined) return { ok: false, refused: files.flatMap((f) => (f.ok ? [] : [f.refused])).slice(0, 1) };
-  const told = toldOf(diffBooks(b.model, t.model));
+  const told = toldOf(diffBooks(b.model, t.model), reader.habits);
   const byItem = new Map(told.map((x) => [x.item, x.change]));
   /** The change of an item; of a row that is told by its cells, the first of these. */
   const changeOf = (item: string): BookChange | undefined => byItem.get(item) ?? told.find((x) => x.item.startsWith(`${item} `))?.change;
@@ -93,12 +96,12 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
       wants: isWanted,
       isAll: wanted === null,
       leavesBlocks,
-      reckoning: { calculator: calculator(), deadlineMs: Math.min(limitMs, LONGEST_MS), today: date.toISOString().slice(0, 10) },
+      reckoning: { calculator: calculator(), deadlineMs: Math.min(limitMs, LONGEST_MS), today: date.toISOString().slice(0, 10), whose: { region: reader.region, now: nowIn(n.model, reader) } },
     });
     const { model } = made.book;
     const d = diffBooks(n.model, model);
     const why = whyEmpty(made.recalc === null ? [] : [made.recalc], limitMs);
-    const [changes, moved] = [changesOf(d).map((c) => withReason(c, why)), movedOf(d)];
+    const [changes, moved] = [changesOf(d, reader.habits).map((c) => withReason(c, why)), movedOf(d)];
     const texts = [
       ...made.clashes.flatMap((c) => { const its = changeOf(c.item); return [its?.was ?? null, its?.now ?? null, ...(c.of === "thing" ? [] : [textAt(b.model, c.base, c.of), textAt(t.model, c.theirs, c.of), textAt(n.model, c.now, c.of)])]; }),
       ...made.left.flatMap((l) => { const its = changeOf(l.item); return [its?.was ?? null, its?.now ?? null]; }),
@@ -116,7 +119,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     if (unread !== null) throw new Error(`the join would leave ${unread.part} so that no program opens it whole (${unread.detail})`);
     written(file, made.book, third.file);
   }
-  const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile).map((x) => [x.item, x.change]) : []);
+  const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile, reader.habits).map((x) => [x.item, x.change]) : []);
   return {
     ok: true,
     format: "workbook",
@@ -134,7 +137,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
       if (at === null || change === undefined) return [];
       return [{ id: change.id, part: change.part, ...at, base: textAt(b.model, c.base, c.of), theirs: textAt(t.model, c.theirs, c.of), now: textAt(n.model, c.now, c.of), stands: c.stands }];
     }),
-    differs: changesOf(diffBooks(t.model, model)),
+    differs: changesOf(diffBooks(t.model, model), reader.habits),
     notes: [
       ...unknownIds(unknown),
       ...notesOf(made.did, thingsOf(made.did)),

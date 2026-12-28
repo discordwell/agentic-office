@@ -1,7 +1,7 @@
 // A workbook read and worked out as the Excel of a person's country does it: what a formula reads out of words and
 // writes into them, what they type, what they see, and which day it is there.
 import { expect, test } from "vitest";
-import { change, read, type BookChanged, type BookEdit, type BookReading, type ChangeOptions, type ReadOptions } from "../index.ts";
+import { change, compare, join, read, type BookChanged, type BookEdit, type BookReading, type ChangeOptions, type ReadOptions } from "../index.ts";
 import { book, DAY, MONEY, type Given } from "../testing/book.ts";
 
 const NOW = new Date("2027-04-09T23:30:00Z");
@@ -87,4 +87,15 @@ test("a country or a time zone that is none is refused, and nothing is done", as
   const file = book([{ name: "Loft", rows: [[1]] }]);
   expect(await codes(file, [{ cell: "Loft!A1", value: 2 }], { country: "Germany" })).toEqual(["country_unknown"]);
   expect((await read(file, { now: NOW, timeZone: "Berlin" })).ok).toBe(false);
+});
+
+test("compare and join show cells, and join works formulas out, as the Excel of the country does", async () => {
+  const of = (n: number, hours: number): Uint8Array => book([{ name: "Loft", rows: [[{ v: n, s: MONEY }, { v: hours }, { f: '(A1*B1)&" m"', v: `${String(n * hours).replace(".", ",")} m` }]] }]);
+  const [base, theirs, now] = [of(1.5, 1), of(2.5, 1), of(1.5, 3)];
+  const seen = await compare(base, theirs, { country: "DE" });
+  expect(seen.ok && seen.format === "workbook" && seen.changes[0]?.holds[0]?.shown).toBe("2,50");
+  const r = await join({ base, theirs, now }, { author: "Ann Teal", country: "DE", date: NOW });
+  if (!r.ok || r.format !== "workbook") throw new Error(JSON.stringify(r));
+  expect(r.changes.map((c) => c.holds[0]?.value)).toEqual([2.5, "7,5 m"]);
+  expect(await compare(base, theirs, { country: "Atlantis" })).toMatchObject({ ok: false, refused: [{ code: "country_unknown" }] });
 });
