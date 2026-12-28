@@ -9,6 +9,7 @@ export { columnXf, startXf } from "./classes.ts";
 export { departuresAt } from "./departures.ts";
 export { unreadBy } from "./formula.ts";
 export { dateSerial, numberFromText } from "./values.ts";
+export { allFree, freeCells, isFree } from "./free-cells.ts";
 export { freeName, nameWhy, type SheetTabOp } from "./sheets.ts";
 export type { CellOp, SheetCellOp, SheetDraft, SheetOpsContext } from "./types.ts";
 export { coveredBy, type Covered } from "./chart-room.ts";

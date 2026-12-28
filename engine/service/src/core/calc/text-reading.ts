@@ -206,7 +206,8 @@ function parse(t: string, cx: ReadContext): Parse {
 
 /** A text by the habits of a region: as the United States write what it reads there, and in words an error or not settled. */
 function parseIn(t: string, region: Region, cx: ReadContext): Parse {
-  if (!/\d/u.test(t) || t.includes("\u00a0")) return "error";
+  // A no-break space is what some countries part the thousands with, and no space to Excel anywhere else.
+  if (!/\d/u.test(t) || (t.includes("\u00a0") && region.group !== " ")) return "error";
   const us = inUnitedStates(t, region, cx.year);
   if (us !== null) return parse(us, cx);
   const words = t.toLowerCase().replace(/\p{L}+/gu, (w) => (region.months.has(w) || /^[ap]m?$/u.test(w) ? "" : w));

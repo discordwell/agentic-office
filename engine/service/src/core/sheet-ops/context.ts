@@ -8,6 +8,7 @@ import type {
   ShownCell,
 } from "@agentic-office/contracts";
 import {
+  type Area,
   columnLetters,
   formatA1,
   type CellAt,
@@ -26,6 +27,7 @@ import type { CellModel, ColumnProfile, Region, SheetModel, WorkbookModel } from
 import type { CellContent } from "../sheet-write/index.ts";
 import type { StyleWriter } from "../sheet-write/index.ts";
 import type { RuleGrowth } from "./fill-rules.ts";
+import { allFree, freeCells } from "./free-cells.ts";
 import type { TablesComing } from "./own-table.ts";
 
 export interface PlanContext {
@@ -126,8 +128,14 @@ export function rangeText(model: WorkbookModel, r: RangeAt): string {
   return formatA1(r, sheetOf(model, r.sheet)?.name ?? null);
 }
 
-/** The sheet a write names, if a worksheet that is neither protected nor read-only, with the workbook writable. */
-export function writableSheet(model: WorkbookModel, key: SheetKey): SheetModel | RefusalReason {
+/** Open cells named in a refusal, at most. */
+const NAMED = 8;
+
+/**
+ * The sheet a write names, if a worksheet that is neither protected nor read-only, with the workbook writable. `over`:
+ * the cells whose values the write sets, which it may on a protected sheet whose owner left them open.
+ */
+export function writableSheet(model: WorkbookModel, key: SheetKey, over?: Area): SheetModel | RefusalReason {
   const sheet = sheetOf(model, key);
   if (sheet === undefined) {
     const names = model.sheets.filter((s) => s.kind === "worksheet").map((s) => s.name);
@@ -136,7 +144,10 @@ export function writableSheet(model: WorkbookModel, key: SheetKey): SheetModel |
   if (model.strict) return { code: "unsupported_in_v1", capability: "strict_write", anchor: null };
   if (sheet.kind !== "worksheet")
     return { code: "read_only_sheet", sheet: sheet.name, kind: sheet.kind };
-  if (sheet.protected) return { code: "protected_sheet", sheet: sheet.name };
+  if (sheet.protected && (over === undefined || !allFree(model, sheet, over))) {
+    const free = freeCells(model, sheet).map((a) => formatA1(a, null));
+    return { code: "protected_sheet", sheet: sheet.name, ...(free.length === 0 ? {} : { free: free.slice(0, NAMED), more: Math.max(0, free.length - NAMED) }) };
+  }
   return sheet;
 }
 

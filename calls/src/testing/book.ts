@@ -20,9 +20,9 @@ const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xm
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml";
 
-/** The cell styles by their place: plain, a day, money, bold, one left open for a protected sheet. */
-export const DAY = 1, MONEY = 2, BOLD = 3, OPEN = 4;
-const STYLES = `${XML_DECLARATION}<styleSheet ${NS}><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyProtection="1"><protection locked="0"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+/** The cell styles by their place: plain, a day, money, bold, one left open for a protected sheet, a day with its time as the system shows it, a day in German, and the system's long date. */
+export const DAY = 1, MONEY = 2, BOLD = 3, OPEN = 4, MOMENT = 5, GERMAN = 6, LONG = 7;
+const STYLES = `${XML_DECLARATION}<styleSheet ${NS}><numFmts count="4"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="165" formatCode="#,##0.00"/><numFmt numFmtId="166" formatCode="[$-407]d\\. mmmm\\ yyyy"/><numFmt numFmtId="167" formatCode="[$-F800]dddd\\,\\ mmmm\\ dd\\,\\ yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyProtection="1"><protection locked="0"/></xf>${[22, 166, 167].map((n) => `<xf numFmtId="${n}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 /** A typed value; or a formula with what it came to, the cells it fills where it fills several, or a value with its style. */
 export type Given = number | string | boolean | null | { readonly f?: string; readonly fills?: string; readonly v?: number | string | boolean; readonly s?: number };
@@ -33,6 +33,8 @@ export interface SheetGiven {
   readonly before?: string;
   readonly after?: string;
   readonly state?: "hidden";
+  /** A pivot table drawn on this sheet, which counts the cells of another; `fields` are their headings. */
+  readonly pivot?: { readonly name: string; readonly at: string; readonly sheet: string; readonly counts: string; readonly fields: readonly string[] };
   /** A table over these cells, whose first row is its headings. */
   readonly table?: { readonly name: string; readonly ref: string; readonly columns: readonly string[] };
 }
@@ -67,16 +69,27 @@ export function book(sheets: readonly SheetGiven[], names = ""): Uint8Array {
     const parts = s.table === undefined ? "" : '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>';
     put(`/xl/worksheets/sheet${k + 1}.xml`, `<worksheet ${NS}>${s.before ?? ""}<sheetData>${rows}</sheetData>${s.after ?? ""}${parts}</worksheet>`);
     types.push(`<Override PartName="/xl/worksheets/sheet${k + 1}.xml" ContentType="${TYPE}.worksheet+xml"/>`);
+    if (s.pivot !== undefined) {
+      const { name, at, sheet, counts, fields } = s.pivot;
+      const [cache, rels] = ["pivotCacheDefinition", 'xmlns="http://schemas.openxmlformats.org/package/2006/relationships"'];
+      put(`/xl/pivotCache/${cache}1.xml`, `<${cache} ${NS} refreshedBy="Ann"><cacheSource type="worksheet"><worksheetSource ref="${counts}" sheet="${sheet}"/></cacheSource><cacheFields count="${fields.length}">${fields.map((f) => `<cacheField name="${f}" numFmtId="0"><sharedItems/></cacheField>`).join("")}</cacheFields></${cache}>`);
+      put("/xl/pivotTables/pivotTable1.xml", `<pivotTableDefinition ${NS} name="${name}" cacheId="7"><location ref="${at}" firstHeaderRow="1" firstDataRow="1" firstDataCol="1"/><pivotFields count="${fields.length}">${fields.map((_, n) => `<pivotField${n === 0 ? ' axis="axisRow"' : n === fields.length - 1 ? ' dataField="1"' : ""} showAll="0"/>`).join("")}</pivotFields></pivotTableDefinition>`);
+      put("/xl/pivotTables/_rels/pivotTable1.xml.rels", `<Relationships ${rels}><Relationship Id="rId1" Type="${REL}/${cache}" Target="../pivotCache/${cache}1.xml"/></Relationships>`);
+      put(`/xl/worksheets/_rels/sheet${k + 1}.xml.rels`, `<Relationships ${rels}><Relationship Id="rId1" Type="${REL}/pivotTable" Target="../pivotTables/pivotTable1.xml"/></Relationships>`);
+      types.push(`<Override PartName="/xl/pivotTables/pivotTable1.xml" ContentType="${TYPE}.pivotTable+xml"/><Override PartName="/xl/pivotCache/${cache}1.xml" ContentType="${TYPE}.${cache}+xml"/>`);
+    }
     if (s.table === undefined) continue;
     const { name, ref, columns } = s.table;
     put(`/xl/tables/table${k + 1}.xml`, `<table ${NS} id="${k + 1}" name="${name}" displayName="${name}" ref="${ref}"><autoFilter ref="${ref}"/><tableColumns count="${columns.length}">${columns.map((c, n) => `<tableColumn id="${n + 1}" name="${c}"/>`).join("")}</tableColumns></table>`);
     put(`/xl/worksheets/_rels/sheet${k + 1}.xml.rels`, `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/table" Target="../tables/table${k + 1}.xml"/></Relationships>`);
     types.push(`<Override PartName="/xl/tables/table${k + 1}.xml" ContentType="${TYPE}.table+xml"/>`);
   }
+  const pivoted = sheets.some((s) => s.pivot !== undefined);
   const tabs = sheets.map((s, k) => `<sheet name="${escaped(s.name)}" sheetId="${k + 1}"${s.state === undefined ? "" : ` state="${s.state}"`} r:id="rId${k + 1}"/>`).join("");
-  put("/xl/workbook.xml", `<workbook ${NS}><sheets>${tabs}</sheets>${names === "" ? "" : `<definedNames>${names}</definedNames>`}</workbook>`);
+  put("/xl/workbook.xml", `<workbook ${NS}><sheets>${tabs}</sheets>${names === "" ? "" : `<definedNames>${names}</definedNames>`}${pivoted ? '<pivotCaches><pivotCache cacheId="7" r:id="rId80"/></pivotCaches>' : ""}</workbook>`);
+  const own = pivoted ? `<Relationship Id="rId80" Type="${REL}/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition1.xml"/>` : "";
   const rels = sheets.map((_, k) => `<Relationship Id="rId${k + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${k + 1}.xml"/>`).join("");
-  put("/xl/_rels/workbook.xml.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}<Relationship Id="rId90" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="rId91" Type="${REL}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`);
+  put("/xl/_rels/workbook.xml.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}${own}<Relationship Id="rId90" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="rId91" Type="${REL}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`);
   const listed = partXml(doc, CONTENT_TYPES_PART);
   const kept = (listed?.ok === true ? listed.xml.text : "").replace(/<Override [^>]*PartName="\/xl\/worksheets\/[^>]*\/>/gu, "").replace("</Types>", `${types.join("")}</Types>`);
   edits.push({ part: CONTENT_TYPES_PART, text: kept });

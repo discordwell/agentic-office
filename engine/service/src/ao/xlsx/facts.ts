@@ -5,6 +5,7 @@
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import { narrowColumns } from "../../core/regions/index.ts";
 import type { SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
+import { freeCells } from "../../core/sheet-ops/index.ts";
 import { standInSaid } from "./cut.ts";
 import { mergeCuts } from "./cut-merge.ts";
 import { manyText, ruleGroups } from "./rule-groups.ts";
@@ -244,7 +245,7 @@ const WAYS: readonly (readonly [RegExp, string])[] = [
     /^too narrow in print: /u,
     "widen the column on its sheet's `widths` line in format.md, or give its cells `wrap`",
   ],
-  [/^protected: /u, "the sheet is protected, and ao writes nothing on it"],
+  [/^protected: /u, "the sheet is protected, and only the values of the cells its owner left open are written"],
   [/^frozen\b/iu, "a sheet is frozen on its line in book.md, as `1. Sales · frozen at A2`"],
   [/^kept as it is: /u, "ao keeps that part as it is and writes nothing on it"],
   // Last, so a fact above whose words hold "merge" keeps its own way.
@@ -261,6 +262,13 @@ export function factRefusal(text: string): string | null {
   return way === undefined ? null : `a # line is not written: ${way}`;
 }
 
+/** Open places named in a protected sheet's line, at most. */
+const OPEN = 12;
+const protectedSaid = (free: readonly string[]): string =>
+  free.length === 0
+    ? "# protected: ao writes nothing on this sheet"
+    : `# protected: only the values of the cells its owner left open are written, ${free.slice(0, OPEN).join(", ")}${free.length > OPEN ? ` and ${free.length - OPEN} more places` : ""}`;
+
 /** The sheet's `#` lines after its first, in a fixed order; `drawings` says what each kept drawing holds. */
 export function factLines(
   model: WorkbookModel,
@@ -271,7 +279,7 @@ export function factLines(
   const cols = hiddenLines(sheet.cols, columnLetters);
   if (sheet.kind !== "worksheet") return [];
   return [
-    ...(sheet.protected ? ["# protected: ao writes nothing on this sheet"] : []),
+    ...(sheet.protected ? [protectedSaid(freeCells(model, sheet).map((a) => formatA1(a, null)))] : []),
     ...tableLines(model, sheet),
     ...countedLines(model, sheet),
     ...(sheet.autoFilter === null ? [] : [`# filter buttons on ${a1(sheet.autoFilter)}`]),

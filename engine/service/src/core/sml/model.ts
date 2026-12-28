@@ -23,7 +23,7 @@ import type {
   XfIndex,
 } from "@agentic-office/types";
 import type { Brand } from "@agentic-office/ids";
-import type { FormulaRef } from "../formula/index.ts";
+import type { Beyond, FormulaRef } from "../formula/index.ts";
 import type { ChartModel } from "./chart-model.ts";
 import type { PaperFacts } from "./paper-model.ts";
 import type { TableModel } from "./table-model.ts";
@@ -83,6 +83,8 @@ export interface SheetModel {
   readonly state: "visible" | "hidden" | "veryHidden";
   /** <sheetProtection sheet="1">. */
   readonly protected: boolean;
+  /** The ranges Allow Edit Ranges leaves open on a protected sheet, with no password. */
+  readonly openRanges: readonly Area[];
   /** The cells that hold an input or a cached value; never read from <dimension>. */
   readonly used: RangeAt | null;
   readonly frozen: { readonly rows: number; readonly cols: number } | null;
@@ -210,6 +212,8 @@ export interface FormulaInfo {
   readonly volatile: "none" | "environment" | "indirect";
   /** false: the tokenizer could not read it, or it names a sheet the workbook lacks. */
   readonly parsed: boolean;
+  /** The cells it reads that none of `refs` names (core/formula). */
+  readonly beyond?: Beyond;
 }
 /** A run along one axis whose formulas share one relative form; detected by core/regions. */
 export interface FormulaGroup {

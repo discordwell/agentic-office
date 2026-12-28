@@ -26,8 +26,12 @@ export function asTyped(given: string, region: Region | null, year: number): AsT
   if (form === "unknown") return { not: "unsettled" };
   const us = region === null ? t : (inUnitedStates(t, region, year) ?? t);
   // A number keeps the form it was typed in, for the number format that Excel gives a cell with none.
-  if (form.form === "number") return { words: region !== null && grouped(t, region) ? thousands(us) : us };
-  if (form.day === null) return { words: us };
+  if (form.form === "number") {
+    // Zeros before it and a point after it say nothing, which ao's own words take for a text's.
+    const plain = us.replace(/^([-+$€£(\s]*)0+(?=\d)/u, "$1").replace(/\.(?=\D*$)/u, "");
+    return { words: region !== null && grouped(t, region) ? thousands(plain) : plain };
+  }
+  if (form.day === null) return { words: typedPlain(us).kind === "value" ? us : isoOf(form.time ?? 0, false, true) };
   const at = isoOf(form.day + (form.time ?? 0), false, false);
   return { words: at };
 }

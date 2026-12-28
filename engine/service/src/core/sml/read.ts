@@ -278,6 +278,7 @@ function readNow(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): W
       kind: s.kind,
       state: s.entry.state,
       protected: d.protected,
+      openRanges: d.openRanges,
       used: built.used,
       frozen: d.frozen,
       defaultWidth: d.defaultWidth,

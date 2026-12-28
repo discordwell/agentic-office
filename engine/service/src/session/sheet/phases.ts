@@ -22,6 +22,7 @@ import { signerOf } from "../../core/comments/look.ts";
 import { rewrittenCells } from "../../core/refs/apply.ts";
 import { oneFormula } from "../../core/refs/one-formula.ts";
 import { tableReaders } from "../../core/refs/parts/headings.ts";
+import { pivotsAsked } from "../../core/refs/parts/pivots.ts";
 import { blocksOf, phase4, phase5, type LineOpsOutcome } from "../../core/refs/phases.ts";
 import { cellBefore, cellThrough, planLines, type LineOp } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
@@ -293,7 +294,11 @@ async function settled(
   const cached = refreshCaches(laid.book, [...shown, ...changedCells(tabs)], formedIn(draft, laid.book, changes, formed), ph.chartParts);
   if (typeof cached === "string")
     return refused({ code: "core_fault", guard: "post_write_check", id: cached }, null);
-  const next: SheetDraft = { ...cached.book, model: numberedAs(cached.book.model, ph.classes) };
+  const pivots = pivotsAsked(draft, cached.book, [...shown, ...changedCells(tabs)]);
+  if (typeof pivots === "string")
+    return refused({ code: "core_fault", guard: "post_write_check", id: pivots }, null);
+  if (pivots.older.length > 0) ph.notes.push({ note: "pivot_older", pivots: pivots.older });
+  const next: SheetDraft = { ...pivots.book, model: numberedAs(pivots.book.model, ph.classes) };
   if (s.chainDropped) ph.notes.push({ note: "calc_chain_removed" });
   ph.notes.push(...cutTexts(next.model, shown));
   const parts = new Set<PartName>([
@@ -310,6 +315,7 @@ async function settled(
     ...ph.chartParts,
     ...ph.noteParts,
     ...cached.parts,
+    ...pivots.parts,
   ]);
   const layout = joins.structure.length === 0 ? laid.effect : withPrintAreas(laid.effect, draft, joins.book);
   const joined = [...headings.spelled, ...joins.grown];

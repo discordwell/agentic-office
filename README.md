@@ -361,7 +361,12 @@ Every formula that reads a changed cell is worked out again. The answer lists ea
 also where only a formula changed it, each row, column and sheet put in or taken out, and each look, rule, chart and
 name that changed. `held` and `holds` are the cells' data before and after. A formula left with no value has the reason
 in `empty`; Excel works it out as it opens the file. One that nothing changed for keeps its value, also where ao cannot
-work it out. A width set by hand stays as it is.
+work it out; one that a script left with no value is named in `notes`, and worked out with `onlyAsked: false`. A width set
+by hand stays as it is.
+
+A pivot table goes with its list: what it counts grows and shrinks with the rows, and the file asks Excel to bring it up to
+date as it opens. Until then it shows the old figures, which the note `pivot_older` and `facts.pivots` say. On a protected
+sheet the cells that its owner left open are written, and any other is refused.
 
 A workbook does not say whose Excel it is for. `country` does, the two letters of a person's country: formulas then read
 and write words by its habits, `shown` is what that person sees, and a line may hold words as they type them. Values and

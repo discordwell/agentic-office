@@ -44,6 +44,8 @@ export type SheetReceiptNote =
   /** An insert widens ranges only in a region of high confidence: the call that widens the range. */
   | { readonly note: "range_not_widened"; readonly range: string; readonly call: CorrectedCall }
   | { readonly note: "calc_chain_removed" }
+  /** Pivot tables whose list changed: they show what it held before, and Excel brings them up to date as it opens the file. */
+  | { readonly note: "pivot_older"; readonly pivots: readonly { readonly name: string; readonly sheet: string; readonly counts: string }[] }
   /** A range that is exactly a table's data, or its columns' data rows, and the structured reference that names it. */
   | {
       readonly note: "table_reference";
@@ -149,6 +151,10 @@ export const SheetReceiptNoteSchema: Schema<SheetReceiptNote> = z.union([
   }),
   z.strictObject({ note: z.literal("calc_chain_removed") }),
   z.strictObject({
+    note: z.literal("pivot_older"),
+    pivots: z.array(z.strictObject({ name: z.string(), sheet: z.string(), counts: z.string() })),
+  }),
+  z.strictObject({
     note: z.literal("table_reference"),
     at: z.string(),
     cells: z.number().int().positive(),
@@ -233,6 +239,15 @@ export const mergeText = (n: { readonly from: string; readonly to: string }): st
 export const totalsText = (n: Extract<SheetReceiptNote, { note: "totals_row" }>): string =>
   `${n.at} is the totals row of table ${n.table} now, which formulas over the table's columns leave out`;
 
+/** The pivot tables that show what their list held before a write, and when that ends. */
+export function pivotsText(pivots: Extract<SheetReceiptNote, { note: "pivot_older" }>["pivots"]): string {
+  const [first] = pivots;
+  const each = pivots.map((p) => `"${p.name}" on ${p.sheet}`);
+  const who = each.length < 2 ? `the pivot table ${each.join("")}` : `the pivot tables ${each.slice(0, -1).join(", ")} and ${each.at(-1) ?? ""}`;
+  const one = each.length < 2;
+  return `${who} ${one ? "counts" : "count"} rows that changed, ${[...new Set(pivots.map((p) => p.counts))].join(" and ") || (first?.counts ?? "")}: ${one ? "it shows" : "they show"} the figures from before until Excel opens the file, which brings ${one ? "it" : "them"} up to date`;
+}
+
 export function sheetNoteText(n: SheetReceiptNote): string {
   switch (n.note) {
     case "address_normalized":
@@ -258,6 +273,8 @@ export function sheetNoteText(n: SheetReceiptNote): string {
       return `note: ${n.range} was not grown to the new rows; to grow it, send ${n.call.tool} ${JSON.stringify(n.call.input)}`;
     case "calc_chain_removed":
       return "note: the calculation chain was removed; Excel rebuilds it when it opens the file";
+    case "pivot_older":
+      return `note: ${pivotsText(n.pivots)}`;
     case "table_reference": {
       const who = n.cells === 1 ? `${n.at} reads` : `${n.at} and ${n.cells - 1} more read`;
       return `note: ${who} ${n.range}, which leaves out a row added to the table; write ${n.use} in its place to count it`;

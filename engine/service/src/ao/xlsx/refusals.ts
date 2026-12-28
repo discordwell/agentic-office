@@ -106,7 +106,10 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
     `${r.at} belongs to ${r.owner} (${r.why.replaceAll("_", " ")}), which ao does not write: leave the line as it was`,
   rich_text_cell: (r) =>
     `${r.at} holds text in ${r.runs} differently formatted parts, which ao does not edit: leave the line as it was`,
-  protected_sheet: (r) => `the sheet ${r.sheet} is protected: ao writes nothing on it`,
+  protected_sheet: (r) =>
+    r.free === undefined
+      ? `the sheet ${r.sheet} is protected, and its owner left no cell open: ao writes nothing on it`
+      : `the sheet ${r.sheet} is protected: only the values of the cells its owner left open are written, ${r.free.join(", ")}${(r.more ?? 0) > 0 ? ` and ${r.more ?? 0} more places` : ""}`,
   read_only_sheet: (r) =>
     `${r.sheet} is a ${r.kind.replace("sheet", " sheet")}, which ao does not edit`,
   circular_reference: (r) =>
@@ -131,7 +134,11 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
       .join(", ")}${r.more > 0 ? ` and ${r.more} more` : ""}. Change those formulas first`,
   would_split_array: (r) => `it would cut through the array formula over ${r.array}`,
   kept_part_refers: (r) =>
-    `${r.description}, and ao cannot move it${r.free === null ? "" : `: ${r.free} move none of the cells it reads`}`,
+    r.kind === "pivot_table" && r.occupies.length > 0
+      ? `it would go through the pivot table at ${r.occupies.join(" and ")}, which Excel refuses too: ${r.free === null ? "write past it" : `${r.free} and what is past it move nothing of it`}, or type the cells under the list with no row or column put in`
+      : r.kind === "pivot_table" || r.kind === "pivot_cache"
+        ? `a pivot table counts ${r.reads.join(" and ")}, and this would take its headings, all its rows or one of its columns: change what the pivot table counts in Excel first`
+        : `${r.description}, and ao cannot move it${r.free === null ? "" : `: ${r.free} move none of the cells it reads`}`,
   formula_unparsed: (r) =>
     `ao cannot read the formula in ${r.cells.slice(0, 5).join(", ")}${r.cells.length > 5 ? ` and ${r.cells.length - 5} more` : ""}, which may name what this line moves or renames: write that formula anew and save, then this line`,
   three_d_reference: (r) =>

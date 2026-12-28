@@ -113,7 +113,7 @@ function planOne(
   id: OpId,
   undone: Set<RangeAt>,
 ): CellWrite[] | RefusalReason {
-  const sheet = writableSheet(ctx.model, f.range.sheet);
+  const sheet = writableSheet(ctx.model, f.range.sheet, f.range);
   if ("code" in sheet) return sheet;
   const r = f.range;
   if (r.top !== r.bottom && r.left !== r.right)

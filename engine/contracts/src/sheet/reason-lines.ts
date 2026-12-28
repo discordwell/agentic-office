@@ -144,7 +144,7 @@ export const SHEET_LINES: { readonly [K in SheetRefusal["code"]]: (r: Of<K>) => 
   circular_reference: (r) => [
     keep(`circular_reference: ${r.at} would read itself: ${r.cycle.join(" → ")}.`),
   ],
-  protected_sheet: (r) => [keep(`protected_sheet: sheet "${r.sheet}" is protected.`)],
+  protected_sheet: (r) => [keep(`protected_sheet: sheet "${r.sheet}" is protected.`), ...list("its owner left open", r.free ?? [])],
   read_only_sheet: (r) => [
     keep(
       `read_only_sheet: "${r.sheet}" is a ${r.kind.replace("sheet", " sheet")}, which this version does not edit.`,

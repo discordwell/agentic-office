@@ -1,5 +1,5 @@
-// kept_part_refers: a structural op is refused next to a kept part no holder shifts (pivot tables and caches,
-// slicers, timelines, a query table that fills no table, controls, OLE objects, external links, rich values, a VML
+// kept_part_refers: a structural op is refused next to a kept part no holder shifts (a pivot table that lines would go
+// through, a pivot's source that loses its headings or a column, slicers, timelines, a query table that fills no table, controls, OLE objects, external links, rich values, a VML
 // part with controls), a column change next to a query table that fills a table, whose fields no holder rewrites,
 // next to an opaque part on its sheet, or on a sheet whose worksheet part holds an element that can hold references
 // and has no holder. "Next to" reads the part's reads and occupies: a line change moves cells of them, a rename or a
@@ -13,6 +13,7 @@ import { keptRefers, type KeptBlock } from "../refusals.ts";
 import { childNamed, tokensOf } from "../sheet-xml.ts";
 import { reaches } from "../span.ts";
 import { namesSheet, tabName } from "./sheet-change.ts";
+import { pivotStands } from "./pivots.ts";
 import type { AnyChange, HolderBook, HolderChange, TabChange } from "../types.ts";
 
 /** Elements of a worksheet that can hold references and that no holder rewrites. */
@@ -101,10 +102,10 @@ function unheld(book: HolderBook, c: AnyChange): KeptBlock | null {
   return null;
 }
 
-/** Whether a holder takes the part through the change. A rename changes only the sheet's name in a pivot's source. */
+/** Whether a holder takes the part through the change: a pivot table and its source where they stay whole (pivots.ts). */
 function held(p: KeptPart, c: AnyChange): boolean {
   if (p.scan !== "complete") return false;
-  if ("kind" in c && c.kind === "rename" && (p.kind === "pivot_table" || p.kind === "pivot_cache")) return true;
+  if (p.kind === "pivot_table" || p.kind === "pivot_cache") return "kind" in c ? c.kind === "rename" : pivotStands(p, c);
   return p.shifts === "yes" || (p.shifts === "rows" && !("kind" in c) && c.axis === "row");
 }
 

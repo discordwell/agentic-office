@@ -1,5 +1,5 @@
 // The lists of a sheet: its Excel tables, and rows under headings that are no table.
-import { isFilled, regionsOf, shownText, TOTAL_LABEL } from "@agentic-office/service/core/regions";
+import { isCounted, isFilled, regionsOf, shownText, TOTAL_LABEL } from "@agentic-office/service/core/regions";
 import type { Region, SheetModel, TableModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { tablesIn } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, type Area } from "@agentic-office/types";
@@ -65,7 +65,9 @@ export function listsOf(model: WorkbookModel, sheet: SheetModel): List[] {
   const tables = sheet.tables.map((t) => ofTable(model, sheet, t));
   const taken: readonly Area[] = sheet.tables.map((t) => t.range);
   // A list of one row or two is one all the same; a longer one whose columns hold a mix of kinds may be a form.
-  const isList = (r: Region): boolean => r.source !== "form" && (r.confidence === "high" || r.data.last - r.data.first < 2);
+  // What a pivot table shows is no list of somebody's; what it counts is one, whatever its columns hold.
+  const drawn = (r: Region): boolean => sheet.cells.row(r.headerRow ?? r.data.first).some((c) => c.role === "pivot_cell" && c.at.col >= r.range.left && c.at.col <= r.range.right);
+  const isList = (r: Region): boolean => r.source !== "form" && !drawn(r) && (r.confidence === "high" || r.data.last - r.data.first < 2 || isCounted(model, r));
   const others = regionsOf(sheet, model)
     .filter((r) => isList(r) && !taken.some((t) => meets(t, r.range)))
     .flatMap((r) => ofRegion(model, sheet, r));

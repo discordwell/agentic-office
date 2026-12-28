@@ -69,6 +69,8 @@ export interface BookReading {
   readonly places: Places;
   /** Whether a sheet more in the package changes no formula's value: none counts sheets. */
   readonly probing: boolean;
+  /** Whether a range holds a text that is a number to the engine and none, or another, in the country given. */
+  readonly twoWays: Map<string, boolean>;
   /** The cells whose last operation leaves a crumb (last-sum.ts), as an evaluation before told. */
   readonly crumbs: ReadonlySet<string>;
 }
@@ -426,6 +428,30 @@ function plainRange(x: Pass, c: CellModel, t: Tokens, s: SaidPlace): boolean {
   return true;
 }
 
+/** Whether a criterion's value is a number in the country given, by itself or after its sign. */
+const isNumber = (v: EngineValue, cx: ReadContext): boolean =>
+  v.kind === "number" || (v.kind === "text" && readText(v.s.replace(/^(?:<=|>=|<>|=|<|>)/u, ""), "value", cx).kind === "number");
+
+function twoWays(x: Pass, c: CellModel, t: Tokens, over: FormulaNode): boolean {
+  const r = refAt(c, t, over);
+  const areas = r?.kind === "cell" || r?.kind === "range" ? [{ sheet: r.sheet ?? c.at.sheet, ...r.range }] : r?.kind === "whole_cols" ? [{ sheet: r.sheet ?? c.at.sheet, top: 1, bottom: Number.MAX_SAFE_INTEGER, left: r.first, right: r.last }] : [];
+  return areas.some((a) => {
+    const key = `${a.sheet}!${a.top}:${a.left}:${a.bottom}:${a.right}`;
+    const known = x.b.twoWays.get(key);
+    if (known !== undefined) return known;
+    const cells = x.b.model.sheets.find((s) => s.key === a.sheet)?.cells;
+    const differs = (k: CellModel): boolean => {
+      const v = k.at.col < a.left || k.at.col > a.right ? null : valueAt(x.b.model, x.outcome, k.at);
+      if (v?.kind !== "text" || !/\d/u.test(v.s)) return false;
+      const [here, there] = [readText(v.s, "value", x.b.cx), readText(v.s, "value", { ...x.b.cx, region: null })];
+      return here.kind !== there.kind || (here.kind === "number" && there.kind === "number" && here.n !== there.n);
+    };
+    const found = cells?.rowNumbers().some((row) => row >= a.top && row <= a.bottom && cells.row(row).some(differs)) ?? false;
+    x.b.twoWays.set(key, found);
+    return found;
+  });
+}
+
 /** What each place of a formula that the country decides says there: written in, or the cell left for Excel. */
 function decideSaid(x: Pass, c: CellModel, plan: Plan, swaps: Map<string, Swap>, notComputed: Map<string, string>): void {
   const { region } = x.b.cx;
@@ -439,6 +465,10 @@ function decideSaid(x: Pass, c: CellModel, plan: Plan, swaps: Map<string, Swap>,
     const code = s.code === null ? null : learned(x, c, plan.tokens, s.code, s.takes, `${id}#`);
     if (way !== "yes" || value === "pending" || code === "pending") continue;
     const said = "why" in value ? value : code !== null && "why" in code ? code : saidIn(s, value.value, code?.value ?? null, { ...x.b.cx, region });
+    if (s.over !== null && "value" in value && isNumber(value.value, x.b.cx) && twoWays(x, c, plan.tokens, s.over)) {
+      notComputed.set(key, "it looks for a number among texts that are numbers to some countries' Excel and none to others'");
+      continue;
+    }
     if (said === "as it is") continue;
     if ("why" in said) notComputed.set(key, said.why);
     else swaps.set(id, { cell: c, span: s.span, literal: said.literal });

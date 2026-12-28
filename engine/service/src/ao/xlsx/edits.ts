@@ -74,6 +74,8 @@ export type SheetEdit =
       readonly of?: SheetEdit;
       /** Its cell is inside a merge, which the save undoes (split-merges.ts). */
       readonly split?: true;
+      /** Its row is one of the list right above, as whoever asks says, whatever the list's columns hold. */
+      readonly ofList?: true;
     }
   | {
       readonly kind: "fill";

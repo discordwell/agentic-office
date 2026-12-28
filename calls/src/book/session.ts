@@ -19,7 +19,7 @@ import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { openSheetSession } from "@agentic-office/service/engine";
-import { bookAsOf } from "@agentic-office/service/core/calc";
+import { bookAsOf, type AsOf } from "@agentic-office/service/core/calc";
 import { linePlaces, type LinePlaces } from "@agentic-office/service/ao/xlsx";
 import type { SheetModel } from "@agentic-office/service/core/sml";
 import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
@@ -78,9 +78,9 @@ function laidOut(file: OpenFile, book: Book): InMemory {
 }
 
 /** The lines of a file as they are at another moment: with the cells that count by the day worked out for it. */
-export async function linesAsOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<{ readonly book: Book; readonly lines: Lines }> {
-  const then = await bookAsOf(book, { region: reader.region, now: nowIn(book.model, reader) }, calculator(), limitMs);
-  return then === book ? { book, lines: inMemory(file, book).lines } : { book: then, lines: linesOf(layoutOf(NAME, then)) };
+export async function linesAsOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<{ readonly book: Book; readonly lines: Lines; readonly older: AsOf["older"] }> {
+  const { book: then, older } = await bookAsOf(book, { region: reader.region, now: nowIn(book.model, reader) }, calculator(), limitMs);
+  return { book: then, older, lines: then === book ? inMemory(file, book).lines : linesOf(layoutOf(NAME, then)) };
 }
 
 /** The longest a timer runs: a call with no limit to its formulas has this one. */
@@ -121,6 +121,7 @@ export async function openTurn({ author, now, reader, onlyAsked, left }: Writing
     calcDeadlineMs: () => Math.min(left(), LONGEST_MS),
     widenCutText: false,
     onlyAskedLayout: onlyAsked,
+    worksOutMissing: !onlyAsked,
     excelOf: { country: reader.country, now: nowIn(from.book.model, reader) },
     wholeSave: true,
   };

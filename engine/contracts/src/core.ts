@@ -236,6 +236,8 @@ export interface DocPolicy {
    * States, by the engine's own clock.
    */
   readonly excelOf?: { readonly country: string | null; readonly now: number | null };
+  /** A workbook's formulas that the file stores no value for, as a script leaves them, are worked out with a write. Absent: false. */
+  readonly worksOutMissing?: boolean;
   /**
    * A deletion takes a block content control whole and a section break on a line of its own. Absent: false, and both
    * are refused as kept as is. The agentic office's folder gives true: its lines show them to delete.

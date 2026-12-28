@@ -4,12 +4,12 @@
 // its place by the habits of that country (region.ts).
 import type { EngineValue } from "@agentic-office/contracts";
 import { functionName, type FormulaNode, type Tokens } from "../formula/index.ts";
-import { comparedWith, partsOf } from "./criteria.ts";
+import { comparedWith } from "./criteria.ts";
 import { textIn, writesApart, writtenIn, type Region } from "./region.ts";
 import { inner, literalValue } from "./sources.ts";
 import { readText, type ReadContext } from "./text-reading.ts";
 
-/** format: a TEXT call. joined: a value a text is made of. criterion: one that is worked out. own: a function's own writing. */
+/** format: a TEXT call. joined: a value a text is made of. criterion: one that no text of the formula says. own: a function's own writing. */
 export type SaidAs = "format" | "joined" | "criterion" | "own";
 export interface SaidSite {
   readonly as: SaidAs;
@@ -19,12 +19,14 @@ export interface SaidSite {
   readonly value: FormulaNode;
   /** A TEXT call's code. */
   readonly code: FormulaNode | null;
+  /** The cells that a criterion is asked of. */
+  readonly over: FormulaNode | null;
 }
 
 const words = (s: string): readonly string[] => s.trim().split(/\s+/u);
 /** The arguments that a function takes as text, by index. */
 const TEXTS = new Map<string, readonly number[] | "all">([
-  ...words("CONCATENATE CONCAT EXACT TEXTJOIN").map((f) => [f, "all"] as const),
+  ...words("CONCATENATE CONCAT EXACT").map((f) => [f, "all"] as const),
   ...words("LEN LENB LEFT LEFTB RIGHT RIGHTB MID MIDB TRIM CLEAN UPPER LOWER PROPER REPT CODE UNICODE ASC DBCS PHONETIC TEXTSPLIT VALUETOTEXT ARRAYTOTEXT").map((f) => [f, [0]] as const),
   ...words("FIND FINDB SEARCH SEARCHB TEXTBEFORE TEXTAFTER REGEXTEST REGEXEXTRACT").map((f) => [f, [0, 1]] as const),
   ...words("SUBSTITUTE REGEXREPLACE").map((f) => [f, [0, 1, 2]] as const),
@@ -48,7 +50,8 @@ const isCriterion = (fn: string, i: number): boolean => {
 };
 const takesText = (fn: string, i: number): boolean => {
   const at = TEXTS.get(fn);
-  return at === "all" || at?.includes(i) === true;
+  // TEXTJOIN's second argument says whether it passes over empty cells.
+  return at === "all" || at?.includes(i) === true || (fn === "TEXTJOIN" && i !== 1);
 };
 
 function givesText(n: FormulaNode, t: Tokens): boolean {
@@ -61,20 +64,20 @@ function givesText(n: FormulaNode, t: Tokens): boolean {
 /** What a call's argument or a side of an operator says; `region` is the country's. */
 export function saidSites(n: FormulaNode, t: Tokens, region: Region): SaidSite[] {
   const apart = writesApart(region);
-  const joined = (value: FormulaNode): SaidSite[] => (apart && !givesText(value, t) ? [{ as: "joined", fn: null, at: value, value, code: null }] : []);
+  const joined = (value: FormulaNode): SaidSite[] => (apart && !givesText(value, t) ? [{ as: "joined", fn: null, at: value, value, code: null, over: null }] : []);
   if (n.kind === "binary") return n.op === "&" ? [...joined(n.left), ...joined(n.right)] : [];
   if (n.kind !== "call") return [];
   const fn = functionName(n.name);
   const [value, code] = n.args;
-  if (fn === "TEXT" && apart) return value == null || code == null ? [] : [{ as: "format", fn, at: n, value, code }];
+  if (fn === "TEXT" && apart) return value == null || code == null ? [] : [{ as: "format", fn, at: n, value, code, over: null }];
   const own = OWN[fn];
-  if (own !== undefined && apart && value != null && n.args.length < own) return [{ as: "own", fn, at: n, value, code: null }];
+  if (own !== undefined && apart && value != null && n.args.length < own) return [{ as: "own", fn, at: n, value, code: null, over: null }];
   return n.args.flatMap((arg, i): SaidSite[] => {
     if (arg === null) return [];
     if (!isCriterion(fn, i)) return takesText(fn, i) ? joined(arg) : [];
-    // One written out, or beside its sign, is read as it is handed over (criteria.ts).
+    // Beside its sign the value after it alone; the sign and it are read as they are handed over (criteria.ts).
     const of = comparedWith(arg, t)?.value ?? arg;
-    return literalValue(of, t) !== null ? [] : [{ as: "criterion", fn, at: of, value: of, code: null }];
+    return [{ as: "criterion", fn, at: of, value: of, code: null, over: n.args[i - 1] ?? null }];
   });
 }
 
@@ -111,13 +114,8 @@ export function saidIn(s: SaidSite, value: EngineValue, code: EngineValue | null
       const text = textIn(n, code.s, region, cx.date1904);
       return text === null ? signs(`a number by the code "${code.s}"`) : { literal: quoted(text) };
     }
-    case "criterion": {
-      if (value.kind !== "text") return "as it is";
-      const { op, of } = partsOf(value.s);
-      if (!/\d/u.test(of)) return "as it is";
-      const [here, there] = [readText(of, "value", cx), readText(of, "value", { ...cx, region: null })];
-      if (here.kind === "number") return { literal: quoted(`${op}${here.n}`) };
-      return here.kind === "unknown" || there.kind === "number" ? { why: "how Excel reads its criterion in the country given is not settled here" } : "as it is";
-    }
+    case "criterion":
+      // It is read as one written out is (criteria.ts), once.
+      return value.kind === "text" ? { literal: quoted(value.s) } : "as it is";
   }
 }

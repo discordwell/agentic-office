@@ -244,6 +244,23 @@ function spread(
   }
 }
 
+const BY_THE_DAY: ReadonlySet<string> = new Set(["TODAY", "NOW"]);
+/** Cells that hold TODAY or NOW and are looked at one by one, at most; of more, all are worked out where one is read. */
+const ONE_BY_ONE = 200;
+
+/**
+ * The affected cells with those that hold TODAY or NOW and are read by one of them, and what else reads these: a cell
+ * worked out today from the day before's would be of neither day.
+ */
+function withItsDay(model: WorkbookModel, graph: DependencyGraph, seeds: readonly CellAt[], affected: readonly CellAt[]): readonly CellAt[] {
+  const reached = new Set(affected.map(keyOf));
+  const days = formulaCells(model).filter((c) => !reached.has(keyOf(c.at)) && c.formula?.functions.some((f) => BY_THE_DAY.has(f))).map((c) => c.at);
+  const isRead = (of: readonly CellAt[]): boolean => graph.closure(of).some((at) => reached.has(keyOf(at)));
+  if (days.length === 0 || !isRead(days)) return affected;
+  const read = days.length > ONE_BY_ONE ? days : days.filter((at) => isRead([at]));
+  return affectedSet(model, graph, [...seeds, ...read]);
+}
+
 /** Whether the draft holds a formula cell with no <v> once the decisions are written. */
 function anyUncached(model: WorkbookModel, out: ReadonlyMap<string, Decided>): boolean {
   for (const c of formulaCells(model)) {
@@ -262,7 +279,8 @@ function flagEdits(input: BatchInput, uncached: boolean): { edits: PartEdit[]; o
 
 export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
   const graph = graphOf(input.model);
-  const affected = affectedSet(input.model, graph, [...input.set, ...input.rewritten]);
+  const seeds = [...input.set, ...input.rewritten];
+  const affected = withItsDay(input.model, graph, seeds, affectedSet(input.model, graph, seeds));
   const own = new Set(input.set.map(keyOf));
   const anew = new Set(graph.closure(input.named ?? []).map(keyOf));
   const formula = (at: CellAt): boolean => sheetOf(input.model, at.sheet)?.cells.get(at.row, at.col)?.formula != null;
@@ -279,7 +297,7 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
   const engine = `${input.calculator.engine.name} ${input.calculator.engine.version}`;
   if (!outcome.ok) {
     const blanked: Decided[] = [];
-    if (input.keeps === true) return { edits: [], facts: { ran: false, why: outcome.why, detail: outcome.detail, blanked: 0 }, recalculated: [], fullCalcOnLoad: input.baseFlag, outcome };
+    if (input.keeps === true) return { edits: [], facts: { ran: false, why: outcome.why, detail: outcome.detail, blanked: 0 }, recalculated: affected.filter(formula), fullCalcOnLoad: input.baseFlag, outcome };
     for (const at of affected) {
       const c = sheetOf(input.model, at.sheet)?.cells.get(at.row, at.col);
       const member =
@@ -324,8 +342,8 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
   };
   const out = decideAll(x, affected);
   spread(x, graph, affected, part.beside, out);
-  const decided = [...out.values()].filter((d) => input.keeps !== true || d.decision.kind === "write");
-  const writes = decided.map((d) => ({
+  const decided = [...out.values()];
+  const writes = decided.filter((d) => input.keeps !== true || d.decision.kind === "write").map((d) => ({
     cell: d.cell,
     value: d.decision.kind === "write" ? d.decision.value : null,
   }));

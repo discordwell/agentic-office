@@ -179,6 +179,7 @@ function readingOf(model: WorkbookModel, crumbs: ReadonlySet<string>, whose: Who
     forms: new Map(),
     places: new Places(model),
     probing,
+    twoWays: new Map(),
     crumbs,
   };
 }

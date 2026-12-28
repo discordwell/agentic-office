@@ -9,6 +9,12 @@ const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
   [/\bnone of this folder's line forms \(a cell, a range, a row, a note, a link, an insert, a delete or a sort\)/gu, "no line of a sheet: a cell is written `B7: 12`, a row as `read` gives it, a new row `+ | …`"],
   [/^line \d+ writes (\S+) too; give each cell one line$/gu, "another edit of the call writes $1 too: give each cell one edit"],
   [/^a second line for (\S+): only the first is read$/gu, "another edit of the call writes $1 too: give each cell one edit"],
+  [/\. The line stays at the end of the sheet's file$/gu, ""],
+  [/^IronCalc computes no data table$/gu, "it is a cell of a what-if table, which ao does not work out"],
+  [/^IronCalc lacks (\S+)$/gu, "ao does not work out $1"],
+  [/^the engine disagreed with Excel's saved value when the file opened$/gu, "this formula comes to another value here than the program that saved the file gave it, so no new one is given"],
+  [/^the engine (?:does not compute it|gave (?:#\S+|it no value))$/gu, "ao does not work it out"],
+  [/\bIronCalc\b/gu, "ao"],
   [/: a leading ' keeps it as text$/gu, ""],
   [/, save, and then /gu, " in a call of its own, and then "],
   [/ \(lines? \d+(?:(?:, | and | to )\d+)*\)/gu, ""],
@@ -42,7 +48,7 @@ const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
 export function sentence(words: string): string {
   const said = IN_A_CALL.reduce((t, [from, to]) => t.replace(from, to), words);
   // A name that a sentence begins with stays as it is written.
-  const start = /^(?:'|[^\s]*[!_\d])/u.test(said) ? said.charAt(0) : said.charAt(0).toUpperCase();
+  const start = /^(?:'|ao\b|[^\s]*[!_\d])/u.test(said) ? said.charAt(0) : said.charAt(0).toUpperCase();
   return `${start}${said.slice(1)}${/[.!?]$/u.test(said) ? "" : "."}`;
 }
 
@@ -65,7 +71,9 @@ export function refusalSaid(r: RefusalReason, typed?: { readonly formula: string
     case "read_only_cell":
       return READ_ONLY[r.why](r);
     case "protected_sheet":
-      return `The sheet ${r.sheet} is protected, and nothing is written on it: turn Protect Sheet off in Excel first.`;
+      return r.free === undefined
+        ? `The sheet ${r.sheet} is protected, and its owner left no cell open: turn Protect Sheet off in Excel first.`
+        : `The sheet ${r.sheet} is protected: only the values of the cells its owner left open are written, ${r.free.join(", ")}${(r.more ?? 0) > 0 ? ` and ${r.more ?? 0} more places` : ""}.`;
     case "unsupported_in_v1":
       return r.capability === "strict_write"
         ? "The workbook is a Strict one, which is read and not written here: saved in Excel as an ordinary .xlsx it is."

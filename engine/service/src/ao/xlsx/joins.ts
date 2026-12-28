@@ -3,7 +3,7 @@
 // ends with the list takes them (core/refs/join.ts), and a formula column goes on into the cells they leave empty. A row
 // that plainly is none of the list's (joins-why.ts) stays outside, and the receipt says what leaves it out, where a table
 // or a name ends right above it: nothing on the sheet shows that.
-import { isFilled, regionsOf } from "../../core/regions/index.ts";
+import { isCounted, isFilled, regionsOf } from "../../core/regions/index.ts";
 import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { translateFormula } from "../../core/formula/index.ts";
 import type { Area, CellAt } from "@agentic-office/types";
@@ -93,11 +93,11 @@ function rowsWritten(was: SheetModel, edits: readonly SheetEdit[], moves: Moves)
 }
 
 /** The sheet's lists of the version the save began from, in the columns of the new rows near each one's end. */
-function listsOf(was: SheetModel, before: WorkbookModel, { written }: Rows, moves: Moves): List[] {
+function listsOf(was: SheetModel, before: WorkbookModel, { written }: Rows, moves: Moves, asked: boolean): List[] {
   const inserted = (row: number): boolean => moves.length > 0 && origin(row, "rows", moves) === null;
   return regionsOf(was, before).flatMap((r): List[] => {
     const table = r.source === "excel_table";
-    if (r.source === "form" || (r.confidence === "low" && !table)) return [];
+    if (r.source === "form" || (r.confidence === "low" && !table && !asked && !isCounted(before, r))) return [];
     const [first, last] = [edge(r.data.first, r.data.last, moves), edge(r.data.last, r.data.first, moves)];
     if (first === null || last === null) return [];
     let bottom = last;
@@ -226,7 +226,7 @@ export function rowsJoining(
     const moves = linesMoved(mine, mine.find((e) => "sheet" in e)?.sheet ?? "");
     const rows = rowsWritten(was, mine, moves);
     if (rows.fresh.size === 0) continue;
-    const lists = listsOf(was, before, rows, moves);
+    const lists = listsOf(was, before, rows, moves, mine.some((e) => e.kind === "set" && e.ofList === true));
     const reads = lists.length === 0 ? [] : readsOn(after, s);
     for (const [list, spans] of lists.map((l) => ended(after, s, l, reads))) {
       const j = joinsOf(s, list, spans, rows, grownFormulas(after, spans, edits, named));
