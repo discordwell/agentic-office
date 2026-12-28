@@ -189,7 +189,9 @@ function untouchedDiffs(
   for (const c of rowsOf(after, before)) {
     const key = keyOf(c.at);
     const blank = c.input.kind === "empty" && c.cached === null && c.xf === 0;
-    if (seen.has(key) || declared.has(key) || blank) continue;
+    // One that a formula's answer lies over now, whose value is held to the engine's below.
+    const laid = c.role === "spill_member" && c.input.kind === "empty" && recalculated.has(key);
+    if (seen.has(key) || declared.has(key) || blank || laid) continue;
     out.push({
       at: addressOf(after, c.at),
       what: "untouched_cell_differs",

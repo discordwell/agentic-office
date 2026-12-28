@@ -110,6 +110,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       wholeSave: deps.policy.wholeSave === true,
       worksOutMissing: deps.policy.worksOutMissing === true,
       filterTakesRows: deps.policy.filterTakesRows === true,
+      writesSpills: deps.policy.writesSpills === true,
     };
   };
   return {

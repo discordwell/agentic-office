@@ -1,6 +1,7 @@
 // The cell writer: each changed cell's <c> rewritten or placed, every member of a shared group a write reaches
 // expanded first, text through the shared-string table, and every other character of each worksheet part kept.
 // Parts the batch does not touch are not edited, so they keep their bytes.
+import { dynamicMark } from "./dynamic-mark.ts";
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { CellAt, SheetKey, XfIndex } from "@agentic-office/types";
 import { partXml, type PartEdit } from "../opc/index.ts";
@@ -71,13 +72,16 @@ export function writeCells(
   strings: StringTable,
 ): PartEdit[] {
   const bySheet = new Map<SheetKey, CellChange[]>();
+  const mark = changes.some((c) => c.content?.kind === "formula" && c.content.spills === true) ? dynamicMark(doc) : null;
+  const marked = (c: CellChange): CellChange =>
+    mark !== null && c.content?.kind === "formula" && c.content.spills === true ? { ...c, content: { ...c.content, mark: mark.cm } } : c;
   // Appended in place: a copy of the list for each change is quadratic in the batch's cells.
-  for (const c of changes) {
+  for (const c of mark === null ? changes : changes.map(marked)) {
     const list = bySheet.get(c.at.sheet);
     if (list === undefined) bySheet.set(c.at.sheet, [c]);
     else list.push(c);
   }
-  const edits: PartEdit[] = [];
+  const edits: PartEdit[] = [...(mark?.edits ?? [])];
   for (const [key, list] of bySheet) {
     const sheet = model.sheets.find((s) => s.key === key);
     if (sheet?.part == null) throw new RangeError(`sheet ${String(key)} has no part to write`);

@@ -1,21 +1,29 @@
 // Value write-back: each decided cell's <v> and t rewritten in its sheet part's text, every other character
 // kept, and fullCalcOnLoad set on calcPr exactly while a formula cell has no <v>.
 import type { CellValue, OpenDocument } from "@agentic-office/contracts";
-import type { PartName } from "@agentic-office/types";
+import { columnLetters, formatA1, type Area, type PartName } from "@agentic-office/types";
 import { mainDocumentPart, partXml, type PartEdit } from "../opc/index.ts";
+import { cellPrefix, placeCells, type Placement } from "../sheet-write/rows.ts";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { childElements, elementRange, localName, spliceXml, tagName } from "../xml/index.ts";
 import { spaceAttr, valueXml } from "./cells.ts";
 import { knownForm } from "./unworked.ts";
 
-/** A cell's new value, or null to remove its <v>. */
+/**
+ * A cell's new value, or null to remove its <v>; `over`: the cells an array formula's answer lies over now, null for one
+ * that is a formula of its own cell from now on.
+ */
 export interface ValueWrite {
   readonly cell: CellModel;
   readonly value: CellValue | null;
+  readonly over?: Area | null;
 }
 
 const START = /^<((?:[\w.-]+:)?)c\b([^>]*?)(\/?)>/u;
 const T_ATTR = /\s+t\s*=\s*("[^"]*"|'[^']*')/u;
+const LAID_OVER = /(<(?:[\w.-]+:)?f\b[^>]*?\sref\s*=\s*)(?:"[^"]*"|'[^']*')/u;
+const OF_SEVERAL = /<(?:[\w.-]+:)?f\b[^>]*>/u;
+const LAID = /\s(?:t|ref|aca)\s*=\s*(?:"[^"]*"|'[^']*')/gu;
 const FLAG = /\s+fullCalcOnLoad\s*=\s*("[^"]*"|'[^']*')/u;
 
 /** The <c> element with its value replaced: <v> after <f>, as CT_Cell orders them, and t as the value's kind needs; a function that a program did not know and wrote in small letters by its own name. */
@@ -59,11 +67,16 @@ export function valueEdits(
     const read = partXml(doc, part);
     if (read === undefined || !read.ok) continue;
     const text = read.xml.text;
-    const splices = list.flatMap((w) => {
-      const src = sheets.get(w.cell.at.sheet)?.cells.srcOf(w.cell);
-      return src === undefined ? [] : [{ from: src.start, to: src.end, text: rewriteCell(text.slice(src.start, src.end), w.value) }];
+    const prefix = cellPrefix(read.xml.tokens);
+    const placed = list.map(({ cell: c, value, over }): Placement => {
+      const cells = sheets.get(c.at.sheet)?.cells;
+      const src = cells?.get(c.at.row, c.at.col) === undefined ? null : (cells?.srcOf(c) ?? null);
+      // One the part does not hold yet lies under a formula's answer.
+      const element = src === null ? `<${prefix}c r="${columnLetters(c.at.col)}${c.at.row}"${c.xf === 0 ? "" : ` s="${c.xf}"`}/>` : text.slice(src.start, src.end);
+      const written = rewriteCell(element, value);
+      return { at: c.at, src, text: over === undefined ? written : over === null ? written.replace(OF_SEVERAL, (f) => f.replaceAll(LAID, "")) : written.replace(LAID_OVER, (_, before: string) => `${before}"${formatA1(over, null)}"`) };
     });
-    edits.push({ part, text: spliceXml(text, splices) });
+    edits.push({ part, text: spliceXml(text, placeCells(read.xml.tokens, placed)) });
   }
   return edits;
 }

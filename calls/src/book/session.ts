@@ -134,6 +134,7 @@ export async function openTurn({ author, now, reader, onlyAsked, left }: Writing
     onlyAskedLayout: onlyAsked,
     worksOutMissing: true,
     filterTakesRows: true,
+    writesSpills: true,
     excelOf: { country: reader.country, now: nowIn(from.book.model, reader) },
     wholeSave: true,
   };

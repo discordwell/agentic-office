@@ -214,11 +214,11 @@ function contentOf(ctx: PlanContext, at: CellAt, v: SentValue): Content | Refusa
         );
       return { content: { kind: "text", s: v.s }, input: { kind: "text", s: v.s } };
     case "formula": {
-      const f = checkFormula(v.text, at, ctx.model, addressAt(ctx.model, at), ctx.tablesComing);
+      const f = checkFormula(v.text, at, ctx.model, addressAt(ctx.model, at), ctx.tablesComing, undefined, ctx.writesSpills === true);
       if (!f.ok) return f.reason;
       withTableNotes(ctx.notes, f.notes);
       return {
-        content: { kind: "formula", stored: f.stored, array: f.array },
+        content: { kind: "formula", stored: f.stored, array: f.array, ...(f.spills ? { spills: true } : {}) },
         input: { kind: "formula", text: `=${shownFormula(f.stored)}` },
       };
     }

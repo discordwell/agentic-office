@@ -529,3 +529,38 @@ test("a row among rows that have no formula yet takes none from the rows after t
   expect(await valuesOf(r.file)).toMatchObject({ "Fees!A3": "Skiff", "Fees!C3": 200, "Fees!D5": 30, "Fees!D6": 70 });
   expect((await valuesOf(r.file))["Fees!D3"]).toBeUndefined();
 });
+
+const TOWNS: SheetGiven = { name: "Fees", rows: [["Boat", "Town", "Fee"], ["Gig", "Marlow", 120], ["Punt", "Easton", 340], ["Skiff", "Marlow", 215], ["Dory", "Norwell", 95]] };
+const kept = (r: BookChanged): unknown[] => r.changes.map((c) => [c.cells, c.was, c.now]);
+
+test("a formula that fills several cells is written, and its answer takes as many as it needs from then on", async () => {
+  const made = await changed(book([TOWNS]), [{ cell: "Fees!E1", formula: "=UNIQUE(B2:B5)" }, { cell: "Fees!F1", formula: '=FILTER(A2:A5,C2:C5>200,"none")' }, { cell: "Fees!H3", formula: '=F3&"!"' }]);
+  expect(kept(made)).toEqual([["E1", null, "E1: =UNIQUE(B2:B5) → Marlow"], ["F1", null, 'F1: =FILTER(A2:A5,C2:C5>200,"none") → Punt'], ["E2", null, "E2: → Easton"], ["F2", null, "F2: → Skiff"], ["E3", null, "E3: → Norwell"], ["H3", null, 'H3: =F3&"!" → !']]);
+  expect(made.changes.map((c) => c.edit ?? "follows")).toEqual([0, 1, "follows", "follows", "follows", 2]);
+  const grown = await changed(made.file, [{ cell: "Fees!C5", value: 400 }]);
+  expect(kept(grown)).toEqual([["F3", null, "F3: → Dory"], ["H3", 'H3: =F3&"!" → !', 'H3: =F3&"!" → Dory!'], ["C5", "C5: 95", "C5: 400"]]);
+  const less = await changed(grown.file, [{ cells: "Fees!C3:C5", values: [[1], [2], [3]] }]);
+  expect(await valuesOf(less.file)).toMatchObject({ "Fees!F1": "none", "Fees!H3": "!" });
+  expect((await valuesOf(less.file))["Fees!F2"]).toBeUndefined();
+});
+
+test("a formula that fills several cells is laid out anew where a row goes through it, its first cell is written over, or a value stands in its way", async () => {
+  const file = (await changed(book([TOWNS]), [{ cell: "Fees!E1", formula: "=SORT(C2:C5)" }])).file;
+  const values = async (edit: BookEdit): Promise<unknown[]> => {
+    const v = await valuesOf((await changed(file, [edit])).file);
+    return ["E1", "E2", "E3", "E4", "E5"].map((at) => v[`Fees!${at}`]);
+  };
+  expect(await values({ after: "Fees!2:2", rows: [["Yawl", "Easton", 5]] })).toEqual([5, 95, 120, 215, 340]);
+  expect(await values({ remove: "Fees!3:3" })).toEqual([95, 120, 215, undefined, undefined]);
+  expect(await values({ cell: "Fees!E1", value: 1 })).toEqual([1, undefined, undefined, undefined, undefined]);
+  expect(await values({ remove: "Fees!E1" })).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  expect(await values({ cell: "Fees!E3", value: 7 })).toEqual([{ error: "#SPILL!" }, undefined, 7, undefined, undefined]);
+});
+
+test("a formula entered over its own cells is written over or taken out whole, and never in part", async () => {
+  const file = book([{ name: "Fees", rows: [[1, { f: "A1:A3*2", fills: "B1:B3", v: 2 }], [2, { v: 4 }], [3, { v: 6 }]] }]);
+  expect(kept(await changed(file, [{ remove: "Fees!B1:B3" }]))).toEqual([["B1", "B1: =A1:A3*2 → 2", null], ["B2", "B2: → 4", null], ["B3", "B3: → 6", null]]);
+  expect(await valuesOf((await changed(file, [{ cells: "Fees!B1:B3", formula: "=A1*3" }])).file)).toMatchObject({ "Fees!B1": 3, "Fees!B2": 6, "Fees!B3": 9 });
+  const [no] = (await refused(file, [{ cell: "Fees!B2", value: 5 }])).refused;
+  expect([no?.code, no?.said]).toEqual(["read_only_cell", "Fees!B2 is a part of the array formula over Fees!B1:B3, which is written or emptied whole: name all of its cells in one edit."]);
+});

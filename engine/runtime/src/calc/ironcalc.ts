@@ -92,6 +92,7 @@ export function ironCalc(host: WorkerHost<EngineJob, EngineReply> = ironCalcHost
         values,
         unsupported: v.unsupported,
         circular: v.circular,
+        spills: v.spills,
       },
       loadMs: v.loadMs,
       evaluateMs: v.evaluateMs,

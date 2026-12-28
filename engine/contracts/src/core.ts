@@ -251,6 +251,11 @@ export interface DocPolicy {
    */
   readonly filterTakesRows?: boolean;
   /**
+   * A formula whose answer fills several cells may be written, as Excel lays one out; absent: false, and it is refused
+   * with the forms of one cell, as a model that writes one most often means those.
+   */
+  readonly writesSpills?: boolean;
+  /**
    * A deletion takes a block content control whole and a section break on a line of its own. Absent: false, and both
    * are refused as kept as is. The agentic office's folder gives true: its lines show them to delete.
    */

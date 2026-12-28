@@ -32,6 +32,8 @@ export type CheckedFormula =
       readonly stored: string;
       /** Whether Excel gives its value only where it is entered as an array formula, over its one cell. */
       readonly array: boolean;
+      /** Whether its answer fills several cells. */
+      readonly spills: boolean;
       readonly notes: readonly SheetReceiptNote[];
     }
   | { readonly ok: false; readonly reason: RefusalReason };
@@ -226,7 +228,7 @@ export function checkTest(
   if (wrong !== null) return { ok: false, reason: wrong };
   const away = t.tokens.list.find((k) => k.kind === "ref" && k.prefix !== null);
   if (away !== undefined) return bad(away.start + 1, "another_sheet");
-  return { ok: true, stored: storedFormula(t.tokens.text), array: false, notes: [] };
+  return { ok: true, stored: storedFormula(t.tokens.text), array: false, spills: false, notes: [] };
 }
 
 /** A call with no range where one goes, or with more or fewer arguments than its function takes. */
@@ -284,7 +286,7 @@ function bareComma({ list }: Tokens): number | null {
 
 /**
  * The formula as it will be stored, with its repairs; or the refusal. `text` starts with "="; `coming` holds the tables
- * the same batch makes. `last`: the last row it is filled down to.
+ * the same batch makes. `last`: the last row it is filled down to. `maySpill`: its answer may fill several cells.
  */
 export function checkFormula(
   text: string,
@@ -293,6 +295,7 @@ export function checkFormula(
   address: string,
   coming: TablesComing = NONE,
   last: number = at.row,
+  maySpill = false,
 ): CheckedFormula {
   const host = model.sheets.find((s) => s.key === at.sheet);
   if (host === undefined) throw new RangeError(`no sheet ${String(at.sheet)}`);
@@ -348,10 +351,11 @@ export function checkFormula(
   const range = takenAsOne(t.tokens, many, lookups.calls);
   const spills = spillingCall(t.tokens, lookups.calls);
   const array = range !== null || spills !== null || lookups.array;
-  if (array && !givesOneValue(t.tokens, model, at, many)) {
+  const several = array && !givesOneValue(t.tokens, model, at, many);
+  if (several && !maySpill) {
     if (range !== null && spills === null) return invalid(range, "implicit_intersection");
     return { ok: false, reason: { code: "unsupported_in_v1", capability: "dynamic_array_write", anchor: null, at: address } };
   }
   notes.push(...tableReferences(t.tokens, model, host, address));
-  return { ok: true, stored: storedFormula(t.tokens.text), array, notes };
+  return { ok: true, stored: storedFormula(t.tokens.text), array, spills: several, notes };
 }

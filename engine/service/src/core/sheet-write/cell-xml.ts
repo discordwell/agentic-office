@@ -16,7 +16,8 @@ export type CellContent =
   | { readonly kind: "text"; readonly s: string }
   | { readonly kind: "bool"; readonly b: boolean }
   | { readonly kind: "error"; readonly e: ErrorValue }
-  | { readonly kind: "formula"; readonly stored: string; readonly array?: boolean };
+  /** `spills`: its answer fills as many cells as it needs; `mark`: the cm that says so in the workbook (dynamic-mark.ts). */
+  | { readonly kind: "formula"; readonly stored: string; readonly array?: boolean; readonly spills?: true; readonly mark?: number };
 
 /** Where a text value goes: a shared string's index, or an inline string. */
 export type TextSlot =
@@ -36,7 +37,7 @@ function bodyOf(content: CellContent, ref: string, p: string, slot: (s: string) 
     case "formula":
       return {
         t: null,
-        inner: `<${p}f${content.array === true ? ` t="array" ref="${ref}"` : ""}>${escapeText(content.stored)}</${p}f>`,
+        inner: `<${p}f${content.array === true || content.mark !== undefined ? ` t="array" ref="${ref}"` : ""}>${escapeText(content.stored)}</${p}f>`,
       };
     case "number":
     case "bool":
@@ -96,7 +97,8 @@ export function newCell(
   const b = bodyOf(content, rOf(at), prefix, slot);
   const s = xf === 0 ? "" : ` s="${String(xf)}"`;
   const t = b.t === null ? "" : ` t="${b.t}"`;
-  const head = `<${prefix}c r="${rOf(at)}"${s}${t}`;
+  const cm = content.kind === "formula" && content.mark !== undefined ? ` cm="${content.mark}"` : "";
+  const head = `<${prefix}c r="${rOf(at)}"${s}${t}${cm}`;
   return b.inner === "" ? `${head}/>` : `${head}>${b.inner}</${prefix}c>`;
 }
 
@@ -131,7 +133,7 @@ export function rewrittenCell(
     const ref = list.find(([n]) => n === "r")?.[1].slice(1, -1) ?? "";
     const b = bodyOf(content, ref, prefix, slot);
     set(list, "t", b.t, list.some(([n]) => n === "s") ? "s" : "r");
-    set(list, "cm", null, "r");
+    set(list, "cm", content.kind === "formula" && content.mark !== undefined ? String(content.mark) : null, list.at(-1)?.[0] ?? "r");
     inner = b.inner + keptChildren(old, prefix);
   }
   const head = `<${prefix}c${list.map(([n, v]) => ` ${n}=${v}`).join("")}`;

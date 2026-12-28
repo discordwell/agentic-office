@@ -526,6 +526,9 @@ in `empty`; Excel works it out as it opens the file. One that nothing changed fo
 work it out, and the note `value_unsure` names one of which ao cannot tell what it reads. One that a script left with no
 value gets it. A width set by hand stays as it is, and a new row is as high as the one above it.
 
+A formula may fill several cells, as `=UNIQUE(B2:B9)` does: each of them is told, and it takes more or fewer of them as what
+it reads changes. A value written where its answer lies makes it `#SPILL!`, as in Excel.
+
 A pivot table goes with its list: what it counts grows and shrinks with the rows, and the file asks Excel to bring it up to
 date as it opens. Until then it shows the old figures, which the note `pivot_older` and `facts.pivots` say. On a protected
 sheet the cells that its owner left open are written, and any other is refused.

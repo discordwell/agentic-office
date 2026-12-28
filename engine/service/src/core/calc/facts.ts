@@ -7,7 +7,7 @@ import type {
   NotComputedWhy,
   RecalcFacts,
 } from "@agentic-office/contracts";
-import { formatA1, type CellAt } from "@agentic-office/types";
+import { formatA1, type Area, type CellAt } from "@agentic-office/types";
 import {
   generalText,
   renderNumber,
@@ -21,7 +21,10 @@ import type { TextRead } from "./reading-pass.ts";
 import type { ReadAs } from "./text-reading.ts";
 
 export type ValueDecision =
-  | { readonly kind: "write"; readonly value: CellValue; readonly volatile: boolean }
+  /** `over`: the cells its answer lies over now, where they are others than the file says. */
+  | { readonly kind: "write"; readonly value: CellValue; readonly volatile: boolean; readonly over?: Area }
+  /** A cell that a formula's answer lay over and does no more. */
+  | { readonly kind: "gone" }
   | { readonly kind: "blank"; readonly why: NotComputedWhy | "circular"; readonly detail: string };
 export interface Decided {
   readonly cell: CellModel;
@@ -146,6 +149,7 @@ export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> 
   for (const { cell: c, decision: d } of i.decided) {
     const at = addressOf(i.model, c.at);
     const formula = c.input.kind === "formula" ? c.input.text : "";
+    if (d.kind === "gone") continue;
     if (d.kind === "blank") {
       if (d.why === "circular") newErrors.push({ at, error: "circular", formula, cause: null });
       else notComputed.push({ at, why: d.why, detail: d.detail });

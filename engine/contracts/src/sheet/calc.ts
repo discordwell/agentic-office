@@ -1,6 +1,6 @@
 // The recalculation seam. runtime/src/calc/ironcalc.ts is the one Calculator; core/calc writes the package it
 // evaluates from the model, never from the person's file.
-import type { SheetKey } from "@agentic-office/types";
+import type { Area, SheetKey } from "@agentic-office/types";
 import type { CellValue } from "./model-values.ts";
 
 export interface CalcPackage {
@@ -18,6 +18,8 @@ export type CalcOutcome =
       /** Each cell to the function or feature the engine lacks. */
       readonly unsupported: ReadonlyMap<string, string>;
       readonly circular: readonly string[];
+      /** The cells the answer of each formula that may fill several lies over, by the formula's key. */
+      readonly spills?: ReadonlyMap<string, Area>;
     }
   | {
       readonly ok: false;

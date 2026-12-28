@@ -1,5 +1,6 @@
 // Every address names the draft the batch applies to, whatever the items before it do, so the draft a batch makes
 // does not depend on the order its items were sent in. All or none: any refusal returns before a byte is kept.
+import { folded, type Folded } from "../../core/sheet-ops/fold.ts";
 import type {
   RefusalReason,
   SheetChartFact,
@@ -163,6 +164,8 @@ interface Phases {
   readonly notes: SheetReceiptNote[];
   /** The numbering of the classes the model read: the next draft keeps its ids. */
   readonly classes: StyleTable;
+  /** The formulas of several cells that the batch works in, folded before it. */
+  readonly fold: Folded | null;
 }
 
 /** The batch's chart ops, on the book its tabs left. */
@@ -188,12 +191,15 @@ function notesPhase(
 
 /** `classes` numbers the draft the batch makes: the draft's own, or for a replay the latest draft's. */
 export async function composeBatch(
-  draft: SheetDraft,
+  start: SheetDraft,
   ops: readonly SheetOp[],
   ctx: SheetOpsContext,
-  classes: StyleTable = draft.model.styles,
+  classes: StyleTable = start.model.styles,
 ): Promise<Composed> {
   const notes: SheetReceiptNote[] = [];
+  const fold = folded(start, ops);
+  if (typeof fold === "string") return refused({ code: "core_fault", guard: "post_write_check", id: `fold: ${fold}` }, null);
+  const draft = fold?.book ?? start;
   const cells = cellPhase(draft, pick(ops, ctx.firstOp, isCellOp), ctx, notes);
   if ("reason" in cells) return { ok: false, ...cells };
   const afterCells = cellsWritten(draft, cells);
@@ -224,7 +230,7 @@ export async function composeBatch(
   const cellParts = afterCells.edits.map((e) => e.part);
   const formats = pick(ops, ctx.firstOp, isFormat).map(({ op, index }) => ({ op, index }));
   return settled(
-    draft,
+    start,
     noted.book,
     {
       cells: cells.writes,
@@ -244,6 +250,7 @@ export async function composeBatch(
       notesDeclared: noted.declared,
       notes,
       classes,
+      fold,
     },
     ctx,
   );
@@ -278,10 +285,11 @@ async function settled(
   const anew = new Set([...tabled.declared.map((t) => t.name), ...tabled.totals.map((t) => t.table)]);
   const named = [...headings.seeds, ...[...anew].flatMap((name) => tableReaders(tabled.book.model, name))];
   const trusted = askedAt(ctx.trusted, (at) => cellBefore(at, changes));
-  const reached = [...re.all, ...joins.seeds, ...tabs.seeds];
+  const through = (cells: readonly CellAt[]): CellAt[] => cells.flatMap((at) => cellThrough(at, changes) ?? []);
+  const reached = [...re.all, ...joins.seeds, ...tabs.seeds, ...through(ph.fold?.anchors ?? [])];
   const sheetsOf = (m: WorkbookModel): string => JSON.stringify(m.sheets.map((x) => [x.key, x.name]));
   const moved = later || sheetsOf(draft.model) !== sheetsOf(tabled.book.model) ? { placed: [...re.placed, ...tabs.placed], was: (at: CellAt) => cellBefore(at, changes) } : null;
-  const s = await settle({ ...ctx, trusted }, draft, tabled.book, writes, { rewritten: reached, named, moved });
+  const s = await settle({ ...ctx, trusted }, draft, tabled.book, writes, { rewritten: reached, named, moved, cleared: through(ph.fold?.cells ?? []) });
   if ("code" in s) return refused(s, null);
   // Each new formula's number format, once the cells it reads hold their values and before widths are fitted to it.
   const formed = ctx.wholeSave === true ? formsPhase(draft, s.next, formulas, ph.formats, changes) : null;
