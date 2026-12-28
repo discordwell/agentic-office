@@ -153,13 +153,11 @@ export function strayWords({ base, theirs, now, file, told, whole, met }: Joined
   // Words that a control stood between read as one where it is gone: a line whose every letter is there is there.
   const letters = (words: string): string => words.replace(SIGN, "").replace(/\s/gu, "");
   const there = new Set(beyond(F, N).map((u) => letters(u.words)));
-  const stray = new Map<string, number>();
-  const stands = new Set<string>();
-  for (const u of came.filter((x) => !there.has(letters(x.words))))
-    for (const [left, w, right] of beside(u.words)) {
-      if ((more.get(w) ?? 0) <= 0 || clash.has(w)) continue;
-      if (near.has(left) || near.has(right)) stands.add(w);
-      else stray.set(w, (stray.get(w) ?? 0) + 1);
-    }
-  return [...stray].flatMap(([w, n]) => (n >= (more.get(w) ?? 0) && !stands.has(w) ? [w] : []));
+  // Of the words that came, so many are new as there are more of them than went: at least so many have to stand.
+  const stands: Count = new Map();
+  for (const u of came) {
+    const whole = there.has(letters(u.words));
+    for (const [left, w, right] of beside(u.words)) if (whole || near.has(left) || near.has(right)) stands.set(w, (stands.get(w) ?? 0) + 1);
+  }
+  return [...more].flatMap(([w, n]) => (n > (stands.get(w) ?? 0) && !clash.has(w) ? [w] : []));
 }
