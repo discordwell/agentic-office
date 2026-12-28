@@ -3,6 +3,7 @@
 // chapter's number in "Figure 2-1" is a copy of such a caption's STYLEREF field in the same way.
 import { captionNumber } from "@agentic-office/contracts/marks";
 import { countsIn, seriesNamed } from "../contents/captions.ts";
+import { removes } from "../revisions/read/shape.ts";
 import type { Piece, Story, WBlock, WPara } from "../wml/index.ts";
 import { fieldName } from "../wml/index.ts";
 import { copyOf, type Field } from "./field-copy.ts";
@@ -48,6 +49,14 @@ export const captionsIn = (story: Story | undefined): Caption[] =>
       return { p, f, at, label: at < 0 ? "" : wordOf(shown(p.pieces.slice(0, at))), series: seriesNamed(f.instr) };
     }),
   );
+
+/** The captions `all` of the story, the nearest to the place `at` first, by the paragraphs between that no change takes out. */
+export function nearestTo(story: Story, all: readonly Caption[], at: number): Caption[] {
+  const nth = new Map([...parasIn(story.blocks)].filter((p) => p.mark === null || !removes([p.mark])).map((p, k) => [p.at, k] as const));
+  const to = [...nth.keys()].filter((p) => p < at).length - 0.5;
+  const far = (c: Caption): number => Math.abs((nth.get(c.p.at) ?? Number.POSITIVE_INFINITY) - to);
+  return all.map((c) => [far(c), c] as const).sort(([a], [b]) => (a === b ? 0 : a - b)).map(([, c]) => c);
+}
 
 /** The labels of the story's captions, each once. */
 export const captionLabels = (story: Story | undefined): string[] => [

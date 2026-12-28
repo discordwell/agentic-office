@@ -111,6 +111,45 @@ test("a new caption looks as the file's own, and those after it and the referenc
   expect(await texts(back)).toEqual(await texts(FIGURES));
 });
 
+test("a caption beside pending ones takes their shape and counts as they read once accepted", async () => {
+  const chapter = (of: number, k: number, words: string): string =>
+    para(`${BOLD("Figure ")}${field("STYLEREF 1 \\s", `${of}`)}${run("-")}${field("SEQ Figure \\* ARABIC \\s 1", `${k}`)}${run(` ${words}`)}`, { props: '<w:jc w:val="center"/>' });
+  const chapters = word(para(run("Start")) + heading("Moorings", 1, ITEM) + chapter(1, 1, "The quay") + heading("Gates", 1, ITEM) + chapter(2, 1, "The lock") + para(run("End.")));
+  const same = async (file: Uint8Array, edits: readonly Edit[]): Promise<string[]> => {
+    const accepted = await decided((await changed(file, edits, { tracked: true })).file, "accept");
+    expect(partOf(accepted)).toBe(partOf((await changed(file, edits)).file));
+    return (await texts(accepted)).filter((t) => t.includes("SEQ"));
+  };
+  expect(await same(FIGURES, [{ remove: await named(FIGURES, "⟧. The quay") }, { after: await named(FIGURES, "End."), caption: "The gate" }])).toEqual([
+    '[centered] **Figure** ⟦field SEQ: "1"⟧. The crane',
+    '[centered] **Figure** ⟦field SEQ: "2"⟧. The gate',
+  ]);
+  expect((await same(chapters, [{ after: await named(chapters, "Start"), text: "# Berths" }, { after: await named(chapters, "End."), caption: "The gate" }])).at(-1)).toBe(
+    '[centered] **Figure** ⟦field STYLEREF: "3"⟧-⟦field SEQ: "2"⟧ The gate',
+  );
+  // In a second call, where each of the file's own is pending for its number.
+  const { file } = await changed(FIGURES, [{ after: await named(FIGURES, "The quay."), caption: "The harbour" }], { tracked: true });
+  const next = await changed(file, [{ after: await named(file, "End."), caption: "The gate" }], { tracked: true });
+  expect(told(next)).toEqual([["added", '[centered] **Figure** ⟦field SEQ: "4"⟧. The gate', 0]]);
+});
+
+test("a caption with no label asked has that of what it stands beside, as the file's captions of such things name it", async () => {
+  const picture = para( '<w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml" style="width:9pt;height:9pt"/></w:pict></w:r>');
+  const boats = table([["a", "b"]]);
+  const of = async (body: string, where: "before" | "after", words: string): Promise<string | undefined> => {
+    const file = word(body + para(run("End.")));
+    const line = await named(file, words);
+    const r = await changed(file, [where === "before" ? { before: line, caption: "New" } : { after: line, caption: "New" }]);
+    return /(\p{L}+)\*{0,2} ⟦field SEQ/u.exec(r.changes.find((c) => c.edit === 0)?.now ?? "")?.[1];
+  };
+  // The figure's caption stands right over the table, and the table's own a line away from it.
+  expect(await of(picture + caption("Figure", 1, "The quay") + boats, "before", "⟦table")).toBe("Table");
+  expect(await of(caption("Table", 1, "Fees") + para(run("in EUR")) + boats + para(run("The quay.")) + picture, "after", "⟦picture")).toBe("Figure");
+  expect(await of(caption("Equation", 1, "Length") + picture, "after", "⟦picture")).toBe("Figure");
+  expect(await of(caption("Tabelle", 1, "Fees") + para(run("in EUR")) + boats, "after", "⟦table")).toBe("Tabelle");
+  expect(await of(picture + caption("Exhibit", 1, "The quay") + para(run("The crane.")) + picture, "before", "End.")).toBe("Exhibit");
+});
+
 test("a caption holds a link, and after a paragraph that ends a section its change is its own line's alone", async () => {
   const ends = para(run("The quay."), { props: '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>' });
   const file = word(ends + para(run("End.")));
