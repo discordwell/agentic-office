@@ -881,9 +881,11 @@ class Joiner {
           const its = nowRow === null || nowCol === null ? undefined : n.now.cells.get(nowRow, nowCol);
           if (nowRow !== null && nowCol !== null) settledNow.add(`${nowRow},${nowCol}`);
           if (own !== undefined && own.grew === null && !this.#ask.wants(itemOf.cell(t, own))) continue;
-          // One that reads as far from its own row on both sides as in base is repeated, and one that goes on in its own column, though the rows round it hold others. On
-          // another sheet its own row is none.
-          const isKept = its?.formula?.relative === c.formula.relative && (was?.formula?.relative === c.formula.relative || nextRowOf(c)?.every(([, across]) => across === 0) === true) && /RC|R\[/u.test(c.formula.relative) && !c.formula.relative.includes("!") && (!READS_ROWS_OVER_IT.test(c.formula.relative) || repeats(t.now, c));
+          // One that reads its own row alone, or goes on in its own column, reads as far from its row wherever that stands, and
+          // so does one that is filled down a column. Of any other it may be by chance that both sides have it as far, as where
+          // each put a row in between two totals. On another sheet its own row is none.
+          const isFilled = nextRowOf(c)?.every(([, across]) => across === 0) === true || (was?.formula?.relative === c.formula.relative && repeats(t.now, c));
+          const isKept = its?.formula?.relative === c.formula.relative && isFilled && /RC|R\[/u.test(c.formula.relative) && !c.formula.relative.includes("!") && (!READS_ROWS_OVER_IT.test(c.formula.relative) || repeats(t.now, c));
           const isRepeated = isKept || (its?.formula == null && (was !== undefined ? repeats(t.now, c) : goesOnIn(t.now, c, sheet, row, col)));
           const changed = nowRow === null || nowCol === null ? undefined : meanwhile.get(`${nowRow},${nowCol}`);
           const [mine, other] = [led(c, theirs), led(its, now)];

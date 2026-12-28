@@ -247,6 +247,14 @@ test("a column taken out of one of two lists and a row put into it come together
     }
 });
 
+test("a row that goes from the end of both lists while one gets another moves the rows of that one, and none comes back", async () => {
+  const [base, theirs] = [harbour(GIGS, PIERS), harbour(GIGS.slice(0, 4), [...PIERS.slice(0, 3), ["Barge", 14, 2], PIERS[3] as Row])];
+  const seen = await compare(base, theirs);
+  expect(seen.ok && seen.changes.flatMap((c) => (c.kind === "moved" ? [c.now] : []))).toEqual(["cells F6:I6"]);
+  const r = await joined(base, theirs, harbour([...GIGS.slice(0, 3), GIGS[4] as Row], [...PIERS.slice(0, 3), PIERS[4] as Row]));
+  expect(Object.keys(await inFile(r.file)).sort()).toEqual(["Barge", "Gig 1", "Gig 2", "Gig 3", "Pier 1", "Pier 2", "Pier 3"]);
+});
+
 test("a row put into one of two lists is one change, and comes as one", async () => {
   const more = harbour([...GIGS.slice(0, 2), ["Punt", 5, 6], ...GIGS.slice(2)], PIERS);
   const seen = await compare(BASE, more);

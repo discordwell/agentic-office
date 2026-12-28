@@ -135,6 +135,10 @@ test("what is left over reads the two totals it read, where each side put a row 
   const [income, costs]: [Priced[], Priced[]] = [[["Hires", 90], ["Berths", 60]], [["Paint", 30], ["Rope", 10], ["Tar", 20]]];
   const r = await joined(budget(income, costs), budget(income, [...costs.slice(0, 2), ["Oil", 5], ...costs.slice(2)]), budget(income, [["Wax", 4], ...costs]));
   expect(await compare(budget(income, [["Wax", 4], ...costs.slice(0, 2), ["Oil", 5], ...costs.slice(2)]), r.file)).toMatchObject({ ok: true, changes: [] });
+  // Each takes Rope out and puts one in, so that all stands as far as before.
+  const [oil, wax] = [[costs[0], ["Oil", 5], costs[2]], [["Wax", 4], costs[0], costs[2]]] as unknown as [Priced[], Priced[]];
+  const less = await joined(budget(income, costs), budget(income, oil), budget(income, wax));
+  expect(await compare(budget(income, [["Wax", 4], costs[0] as Priced, ["Oil", 5], costs[2] as Priced]), less.file)).toMatchObject({ ok: true, changes: [] });
 });
 
 test("a comment where `now` took the last column out stays, though the other side writes further right", async () => {

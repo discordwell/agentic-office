@@ -166,6 +166,8 @@ type Pair = readonly [older: number, newer: number];
 /** What it costs to tell a row that has a name of its own as gone and as new. */
 const SPLIT = 3;
 const COPIED = 1;
+/** And the same of one of two lists side by side, whose rows may have gone by themselves. */
+const TORN = 0.5;
 /** The rows that begin with the same words in both sheets, which no other row of either begins with. */
 function namesakes(old: readonly Line[], now: readonly Line[]): Pair[] {
   const by = (lines: readonly Line[]): Map<string, number | null> => {
@@ -226,7 +228,8 @@ function costOf(old: readonly Line[], had: Filled, now: Filled, rows: AxisMap, c
     const to = rows.to(l.n);
     const is = to === null ? undefined : now.get(to);
     if (is === undefined) {
-      cost += to === null ? LINE : l.at.length;
+      // One that left a blank row, as the last of a list does, is gone as well.
+      cost += to === null ? LINE : Math.min(LINE, l.at.length);
       continue;
     }
     met.add(is.n);
@@ -734,10 +737,13 @@ function mapOneWay(old: readonly Line[], now: readonly Line[], alike: Alike): Sh
     const [a, b] = [through(old, by), ofOld(now, by)];
     // A column that is new in one of them is of the block that it was put into.
     for (const blocks of blocksOf(filledBoth(old, colsNow, by), colsNow)) {
+      const names = blocks.map((span) => ({ span, pairs: namesakes(linesIn(a, span), linesIn(b, span)) }));
+      /** What it costs that a map tells rows of a block as others than those of their names. */
+      const torn = (map: SheetMap): number => TORN * names.reduce((n, { span, pairs }) => { const rows = map.strips?.find((s) => isWithin(s.now, span.left))?.rows ?? map.rows; return n + pairs.filter(([x, y]) => rows.to(x) !== y).length; }, 0);
       const common = byCols.get(by);
       const is = byBlocks(a, b, blocks, [still.rows, ...(common === undefined ? [] : [common.rows])], by, tellingOfCols(by, cols, colsNow, headed), cols, cells < SMALL);
       // Where every block went the same way the rows did, that is less to tell.
-      if (is !== null && is.cost + SAVED <= best.cost) best = is;
+      if (is !== null && is.cost + SAVED + torn(is.map) <= best.cost + torn(best.map)) best = is;
     }
   }
   return parted(best.map);

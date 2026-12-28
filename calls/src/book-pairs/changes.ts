@@ -174,7 +174,8 @@ class SheetChanges {
   #movedBlock(x: Strip): Placed[] {
     const { rows } = x;
     const { old, now } = this.#s;
-    const went = old.cells.rowNumbers().filter((n) => rows.to(n) !== null && rows.to(n) !== n && old.cells.row(n).some((c) => c.at.col >= x.old.left && c.at.col <= x.old.right && (c.input.kind !== "empty" || c.cached !== null)));
+    const fills = (s: SheetModel, n: number, { left, right }: Span): boolean => s.cells.row(n).some((c) => c.at.col >= left && c.at.col <= right && (c.input.kind !== "empty" || c.cached !== null));
+    const went = old.cells.rowNumbers().filter((n) => { const to = rows.to(n); return to !== null && to !== n && fills(old, n, x.old) && fills(now, to, x.now); });
     const isSorted = rows.reordered.length > 0;
     const [first, last] = isSorted ? [Math.min(...rows.reordered.map((r) => r.first)), Math.max(...rows.reordered.map((r) => r.last))] : [went[0] ?? 0, went.at(-1) ?? -1];
     const to = Array.from({ length: Math.max(0, last - first + 1) }, (_, k) => rows.to(first + k)).filter((n) => n !== null);

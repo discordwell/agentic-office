@@ -208,4 +208,11 @@ describe("compare of two workbooks", () => {
     const r = await compared(of(true, "Result"), of(false, 711));
     expect(r.changes.map((c) => [c.kind, c.oldCells])).toEqual([["text", "A3"], ["removed", "5:5"]]);
   });
+
+  it("tells the last row that is gone and the one put in before it as these two, however wide the list", async () => {
+    const wide = (names: readonly string[]): Uint8Array => book({ Hires: [Array.from({ length: 12 }, (_, c) => `Head ${c}`), ...names.map((name) => [name, ...Array.from({ length: 11 }, (_, c) => (name.charCodeAt(0) * (c + 3)) % 97)])] });
+    const r = await compared(wide(["Gull", "Heron", "Plover", "Tern"]), wide(["Gull", "Heron", "Smew", "Plover"]));
+    expect(r.changes.map((c) => [c.kind, c.oldCells, c.cells])).toEqual([["added", null, "4:4"], ["removed", "5:5", "5:5"]]);
+    expect(r.moved).toMatchObject([{ from: 4, count: 1, to: 5 }, { from: 5, count: 1, to: null }, { from: 6 }]);
+  });
 });
