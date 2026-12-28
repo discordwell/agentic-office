@@ -11,6 +11,7 @@ import { mainDocumentPart, packagePart, packageParts, partBytes, relationshipsOf
 import { withoutLostLinks } from "../opc/link-rels.ts";
 import { attr, child, children, nameElements, placesOf, readDocument, relTypeIs, sectionProps, type Named } from "../wml/index.ts";
 import { attributesOf, decodeAttribute, elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
+import { partsOf } from "./parts.ts";
 import { aligned, alike, markupOf, wordsOf, type Pair } from "./align.ts";
 import { Carry, openRoot, type Renamed } from "./carry.ts";
 import { besideOf, idIn, isBlankKey, isLine, keyAt, keysOf, linesApart, wordsAt, type LineBeside, type LineBy } from "./found.ts";
@@ -213,6 +214,8 @@ class Story {
   private readonly shown = new Set<number>();
   /** What the empty lines were whose words were deleted in the cut, by their elements in the long file. */
   private readonly emptied = new Map<number, string>();
+  /** The lines of the file that somebody handed in, where they are those of the small file now, in its order; else null. */
+  private sameLines: readonly number[] | null | undefined;
   /** Where the small file gets other paragraph ids. */
   private readonly ids: XmlSplice[] = [];
   /** Where in the long file something was taken out before, in order. */
@@ -303,8 +306,9 @@ class Story {
     // The body's last section properties are those of some section of the file.
     const at = new Map(cs.map((el, k) => [el, whole ? (ns[k] ?? -1) : (this.there.get(el) ?? (this.c.name[el] === "w:sectPr" ? -1 : this.propertyAt(el, n)))] as const));
     const ownOf = ({ was }: Pair): number => (was === null ? -1 : (at.get(was) ?? -1));
-    const all = aligned(this.c, cs, this.j, js);
-    const { pairs, fronts, blanks } = whole ? { pairs: all, fronts: new Map<number, number>(), blanks: new Set<number>() } : this.parted(this.inEmptied(all, ownOf).flatMap((one) => this.apart(one, ownOf(one))), ownOf);
+    const idOf = { was: (el: number) => attr(this.c, el, "w14", "paraId")?.toUpperCase() ?? null, now: (el: number) => this.idBrought(el, js) };
+    const parted = whole ? { pairs: aligned(this.c, cs, this.j, js), fronts: new Map<number, number>(), blanks: new Set<number>() } : partsOf(this.c, cs, this.j, js, idOf);
+    const pairs = whole ? parted.pairs : this.inEmptied(parted.pairs, ownOf).flatMap((one) => this.apart(one, ownOf(one)));
     if (!whole) for (const p of pairs) if (p.was !== null && this.units.has(p.was) && (p.now === null || (wordsOf(this.j, p.now) === "" && wordsOf(this.c, p.was) !== ""))) this.went.add(p.was);
     /** The offset at which the next line begins that both have; one that goes is no border. */
     const nextFrom = (k: number): number => {
@@ -344,12 +348,12 @@ class Story {
       // A block of the cut's own stands nowhere: what was typed into it is new.
       if (pair.was !== null && (wordsOf(this.j, now) === "" || wordsOf(this.c, pair.was) !== "")) continue;
       if (!whole && this.isOwnMark(now)) continue;
-      const front = fronts.get(now);
-      const place: Placed | null = whole ? null : blanks.has(now) ? last : this.placeOf(now, from, nextFrom(k), n, front === undefined ? last : null, reached, alone);
+      const front = at.get(parted.fronts.get(now) ?? -1);
+      const place: Placed | null = whole ? null : parted.blanks.has(now) ? last : this.placeOf(now, from, nextFrom(k), n, front === undefined ? last : null, reached, alone);
       if (place !== null) {
         place.item.els.push(now);
         [last, reached] = [place, place];
-      } else if (front !== undefined) this.insert(now, this.outside(now, this.n.t.start[front] ?? 0, n, -1), whole);
+      } else if (front !== undefined && pending.length === 0) this.insert(now, this.outside(now, this.n.t.start[front] ?? 0, n, -1), whole);
       else if (before === null) pending.push(now);
       else this.insert(now, whole ? before : this.outside(now, before, n, 1), whole);
     }
@@ -357,54 +361,19 @@ class Story {
   }
 
   /**
-   * A line that was parted: other lines of the long file can stand between it and the line above, and all its parts belong
-   * to its own place. So its first part has its row, and the others come behind it. A line is known as a part by the words
-   * that the parted one lost, or by the id, which the first part has in the file that somebody handed in. `fronts`: such blank ones, each with the
-   * element of the long file that it comes before; `blanks`: those behind the first part, which are none that were taken out
-   * before.
+   * Word's id of a line in the file that somebody handed in: a join can give it that of another, in whose row it came. The
+   * lines of the two files are the same where nobody else changed any; else its words tell.
    */
-  private parted(pairs: readonly Pair[], ownOf: (pair: Pair) => number): { readonly pairs: readonly Pair[]; readonly fronts: ReadonlyMap<number, number>; readonly blanks: ReadonlySet<number> } {
-    const { c, j, brings } = this;
-    const [out, fronts, blanks]: [Pair[], Map<number, number>, Set<number>] = [[], new Map(), new Set()];
-    let above: Pair | null = null;
-    // What came or went since the line above.
-    let since: Pair[] = [];
-    for (const p of pairs) {
-      const [{ was, now }, own] = [p, ownOf(p)];
-      if (own < 0 || was === null || now === null || !isBlock(c, was)) {
-        since.push(p);
-        continue;
-      }
-      let came = since.filter((x) => x.was === null && x.now !== null && isBlock(j, x.now));
-      const [old, words] = [splitWords(wordsOf(c, was)), splitWords(wordsOf(j, now))];
-      const [lost, others] = [without(old, words), above === null ? [] : wordsLost(c, above.was, j, above.now)];
-      const itsOwn = brings === undefined ? 0 : partsBefore(brings, attr(c, was, "w14", "paraId"), wordsOf(j, now));
-      const byId = came.slice(Math.max(0, came.length - itsOwn));
-      // Only its front went: what stands there now came in its row.
-      const isTail = lost.length > 0 && old.slice(lost.length).join(" ") === words.join(" ");
-      const isPart = (one: Pair): boolean => {
-        const its = splitWords(wordsOf(j, one.now ?? -1));
-        const among = (some: readonly string[]): number => its.length - without(its, some).length;
-        if (byId.includes(one)) return true;
-        return (2 * among(lost) > its.length && among(lost) > among(others)) || (isTail && one === came.at(-1) && among(others) === 0);
-      };
-      // A part can stand in the row of a line above that went, of whose words it has none.
-      if (above !== null && out.at(-1) === above && wordsOf(c, above.was ?? -1) !== "" && alike(wordsOf(c, above.was ?? -1), wordsOf(j, above.now ?? -1)) === 0 && isPart(above)) {
-        out.splice(-1, 1, { ...above, now: null });
-        came = [{ ...above, was: null }, ...came];
-      }
-      const first = came.findIndex(isPart);
-      // With no line above, all that came stands before this one, in its order.
-      const parts = first < 0 ? [] : came.slice(above === null ? 0 : first);
-      const row = parts.findIndex((x) => wordsOf(j, x.now ?? -1).trim() !== "");
-      for (const [k, { now: el }] of parts.entries()) {
-        if (el !== null && (row < 0 || k < row)) fronts.set(el, own);
-        else if (el !== null && wordsOf(j, el).trim() === "") blanks.add(el);
-      }
-      out.push(...since.filter((x) => !parts.includes(x)), ...parts.map((x, k) => (k === row ? { was, now: x.now, same: false } : x)), row < 0 ? p : { was: null, now, same: false });
-      [above, since] = [p, []];
+  private idBrought(el: number, lines: readonly number[]): string | null {
+    const { j, brings } = this;
+    if (j.name[el] !== "w:p") return null;
+    if (this.sameLines === undefined) {
+      const theirs = brings === undefined ? [] : children(brings, topOf(brings)).filter((k) => !BETWEEN.test(brings.name[k] ?? ""));
+      this.sameLines = brings !== undefined && theirs.length === lines.length && lines.every((x, k) => wordsOf(j, x) === wordsOf(brings, theirs[k] ?? -1)) ? theirs : null;
     }
-    return { pairs: [...out, ...since], fronts, blanks };
+    const [own, k] = [this.sameLines, lines.indexOf(el)];
+    if (own !== null && brings !== undefined) return attr(brings, own[k] ?? -1, "w14", "paraId")?.toUpperCase() ?? null;
+    return idIn(this.wordsIn(el)[0] ?? "");
   }
 
   /** Whether a blank paragraph is the one that a cut has for the mark of a comment, which reaches beyond its lines. */
@@ -545,7 +514,6 @@ class Story {
     }
     leave();
   }
-
 
   /** A property of a control that the cut has in part, in the long file. */
   private propertyAt(el: number, holder: number): number {
@@ -898,23 +866,9 @@ class Story {
   }
 }
 
-/** How many paragraphs there are from the one with this id to the one that says this. */
-function partsBefore(n: Named, id: string | undefined, says: string): number {
-  const all = placesOf(n, "w:p");
-  const from = id === undefined ? -1 : all.findIndex((p) => attr(n, p, "w14", "paraId") === id);
-  const to = all.findIndex((p, k) => k >= from && says !== "" && alike(wordsOf(n, p), says) >= 0.5);
-  return from < 0 || to < 0 ? 0 : to - from;
-}
 const splitWords = (text: string): string[] => text.split(/\s+/u).filter((w) => w !== "");
 /** The words of a paragraph of a part. */
 const wordsAmong = (n: Named | undefined, at: number): string[] => (n === undefined ? [] : splitWords(wordsOf(n, paragraphAt(n, at))));
-/** Some words without others, each of these taken away once. */
-function without(words: readonly string[], others: readonly string[]): string[] {
-  const left = Map.groupBy(others, (w) => w);
-  return words.filter((w) => left.get(w)?.pop() === undefined);
-}
-/** The words that a block had and has no more. */
-const wordsLost = (c: Named, was: number | null, j: Named, now: number | null): string[] => (was === null || now === null ? [] : without(splitWords(wordsOf(c, was)), splitWords(wordsOf(j, now))));
 
 /** Whether something of a story is in a paragraph. */
 function isInLine(n: Named, at: number): boolean {
