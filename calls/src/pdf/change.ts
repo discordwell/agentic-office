@@ -21,7 +21,7 @@ import type { PdfChange, PdfChanged, PdfLine } from "./types.ts";
 
 type Numbered = readonly (readonly [number, unknown])[];
 
-const starts = (file: Uint8Array, head: Uint8Array): boolean => file.length >= head.length && head.every((b, i) => file[i] === b);
+const starts = (file: Uint8Array, head: Uint8Array): boolean => file.length >= head.length && Buffer.compare(file.subarray(0, head.length), head) === 0;
 
 export async function changePdf(file: Uint8Array, edits: readonly unknown[], options: ChangeOptions): Promise<PdfChanged | Refused> {
   const unread = callUnread(edits, options);
