@@ -67,3 +67,16 @@ it("words of the sentence itself are struck as before beside an insertion that s
   expect(out.exit, out.text).toBe(0);
   expect(struckIn(file)).toEqual([" for the loft"]);
 });
+
+for (const [name, line, typed] of [
+  ["before the new words", `${run("The boatman has a key")}${put(" and a rope")}${run(" for the loft.")}`, "to"],
+  ["behind them", `${run("The boatman has a key ")}${put("and a rope ")}${run("for the loft.")}`, "to"],
+] as const)
+  it(`one space stays, with theirs rejected, where an insertion with its space ${name} goes for others`, async () => {
+    const file = wordMadeFile("Boat rules.docx", `<w:p>${line}</w:p>`, {});
+    expect((await runAo(["open", file, "--track"], {})).exit).toBe(0);
+    editBody(file, (lines) => lines.map((l) => l.replace("key and a rope for", `key ${typed}`)));
+    const out = await runAo(["save", file], {});
+    expect(out.exit, out.text).toBe(0);
+    expect(theirsRejected(file)).toBe("The boatman has a key to the loft.");
+  });
