@@ -455,12 +455,32 @@ list repeats the table row, the paragraph or the repeating section that holds th
 take the place's own pattern, else the form of the document's language. A value that a place does not take, as a word
 that is no choice of its list, refuses the call and says which.
 
+Word files are joined in an order, and a new one is made in the look of another:
+
+```js
+const bundle = await make({
+  as: "word",
+  parts: [
+    { file: await readFile("rules.docx"), name: "Rules" },
+    { file: await readFile("fees.docx"), name: "Fees", title: false, newPage: false },
+  ],
+  like: await readFile("house.docx"), // each looks as it did where this is left out
+  heads: "one", // the page heads of `like`; "own": each part's own
+  pageNumbers: "through",
+});
+bundle.parts[1]; // { name: "Fees", from: "b66hmv", to: "k2wd9f", title: "Fees 2027" }
+
+await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nThe slip is shut on Monday." });
+```
+
+`title: false` leaves the title line of a part behind, and `newPage: false` lets it go on where the part before it ends,
+under that one's heads. What does not come along, as macros or a protection, stands in `notes`. A new file has the styles,
+paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its language.
+
 The types of the kinds below stand. Until a version serves them, `make` answers with the code `not_served`:
 
 | Asked | Given |
 | ----- | ----- |
-| `{ as: "word", parts: [{ file, name }, …], like }` | Word files one after the other, each as it looks or all in the look of `like` |
-| `{ as: "word", like, text }` | A new Word file in the look of another, with none of its words |
 | `{ as: "copy", of, changes: "accept" }` | A copy to send: no tracked changes, comments, hidden words, names of authors or earlier paths |
 | `{ as: "pdf", papers: [{ file, name, pages }, …], contents: { title }, numbers: { first: "1" } }` | One PDF of others' pages, with a linked list in front and page numbers |
 | `{ as: "workbook", sheets: [{ name, columns, rows }] }` | A workbook of rows with values of their kinds |

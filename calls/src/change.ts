@@ -31,14 +31,15 @@ type Outcome =
   /** `beside`: the edits of the lines that one is of (edits.ts). */
   | (Refused & { readonly beside?: Written["beside"] });
 
-export async function changeWord(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<WordChanged | Refused> {
+/** `like`: what a new file has of the one it was made like. */
+export async function changeWord(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions, like?: Writing["like"]): Promise<WordChanged | Refused> {
   const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
   const { author, allOrNothing = true, onlyAsked = true, now = new Date() } = options;
   const given = openedFile(file);
   if (!given.ok) return { ok: false, refused: [given.refused] };
   const { doc } = given.file;
-  const writing: Writing = { author, tracked: options.tracked ?? tracksChanges(doc), now, onlyAsked };
+  const writing: Writing = { author, tracked: options.tracked ?? tracksChanges(doc), now, onlyAsked, ...(like === undefined ? {} : { like }) };
   // A session a save was tried in is not used again: a refused save may have written a part of its lines.
   let at: Opened | null = null;
   const tried = async (some: Numbered): Promise<Outcome> => {

@@ -63,6 +63,8 @@ export interface WordNew extends AskBase {
   readonly like?: Uint8Array;
   /** What stands in it, in the notation of `read`'s lines, a line each. */
   readonly text?: string;
+  /** The language of a plain one, "en-GB", which decides its paper too. Left out, the words of `text` tell both. */
+  readonly language?: string;
 }
 
 /** A copy to send, without what a reader is not meant to get. */

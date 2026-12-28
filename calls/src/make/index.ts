@@ -1,6 +1,8 @@
 // make: a new file out of what others hold, its maker found by what is asked.
 import type { Refused } from "../types.ts";
 import { wordFilled } from "./filled.ts";
+import { wordJoined } from "./joined.ts";
+import { wordNew } from "./new-word.ts";
 import type { BookNew, CleanCopy, DeckNew, FromOld, Made, MadeBase, MadeCopy, MadeFilled, MadeFromOld, MadeJoined, MadePdf, MakeAsk, PdfBundle, WordFilled, WordJoined, WordNew } from "./types.ts";
 
 const notServed = (what: string): Refused => ({ ok: false, refused: [{ edit: null, code: "not_served", said: `This version does not make ${what} yet.` }] });
@@ -17,5 +19,7 @@ export function make(ask: FromOld): Promise<MadeFromOld | Refused>;
 export function make(ask: WordNew | BookNew | DeckNew): Promise<MadeBase | Refused>;
 export async function make(ask: MakeAsk): Promise<Made | Refused> {
   if ("fill" in ask) return wordFilled(ask);
+  if ("parts" in ask) return wordJoined(ask);
+  if (ask.as === "word" && !("from" in ask)) return wordNew(ask);
   return notServed(`this kind of file (${ask.as})`);
 }
