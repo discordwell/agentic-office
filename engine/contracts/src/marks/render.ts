@@ -286,6 +286,7 @@ export function renderMarked(
       .join("");
   const markdown = print(MARKDOWN);
   const tagged = print(TAGGED);
+  if (markdown === tagged) return markdown;
   const read = (text: string): string =>
     JSON.stringify(parseInline(text, face !== undefined).tokens);
   return read(markdown) === read(tagged) ? markdown : tagged;
