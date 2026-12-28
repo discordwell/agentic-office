@@ -154,6 +154,8 @@ function formatKey(op: FormatCells): unknown[] {
               r.from.map(range),
               r.to.map(range),
               ...(r.list === undefined ? [] : [r.list]),
+              ...(r.takes === undefined ? [] : [r.takes]),
+              ...(r.says === undefined ? [] : [r.says]),
             ]),
           ],
         ];
@@ -374,6 +376,15 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
           from: z.array(RangeAtSchema),
           to: z.array(RangeAtSchema),
           list: opt(z.string().min(1)),
+          takes: opt(
+            z.strictObject({
+              type: z.enum(["whole", "decimal", "date", "time", "textLength", "custom", "list"]),
+              operator: z.nullable(z.string()),
+              formula1: z.string(),
+              formula2: z.nullable(z.string()),
+            }),
+          ),
+          says: opt(z.strictObject({ hint: opt(z.nullable(z.string())), error: opt(z.nullable(z.string())) })),
         }),
       ),
     ),

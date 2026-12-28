@@ -28,7 +28,7 @@ function offIn(model: WorkbookModel, sheet: SheetModel): Off[] {
       const { input } = cell;
       if (!isFilled(cell) || cell.formula !== null || (input.kind !== "text" && input.kind !== "number")) return [];
       const rule = validationAt(sheet, r, cell.at.col);
-      return rule === null || takes(model, sheet, rule, input) !== false ? [] : [{ cell, rule }];
+      return rule === null || takes(model, sheet, rule, input, cell.at) !== false ? [] : [{ cell, rule }];
     }),
   );
 }

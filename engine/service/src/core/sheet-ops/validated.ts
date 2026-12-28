@@ -39,7 +39,7 @@ export function noteValidation(
 ): void {
   const rule = validationAt(sheet, at.row, at.col);
   const sent = sentOf(v, ctx.model.date1904);
-  if (rule === null || sent === null || takes(ctx.model, sheet, rule, sent.value) !== false) return;
+  if (rule === null || sent === null || takes(ctx.model, sheet, rule, sent.value, at) !== false) return;
   const range = rule.at.map((a) => formatA1(a, sheet.name)).join(" ");
   const i = ctx.notes.findIndex((n) => n.note === "outside_validation" && n.range === range);
   const held = ctx.notes[i];

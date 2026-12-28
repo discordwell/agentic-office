@@ -169,25 +169,26 @@ function offList(
   const first = e.rule.to[0];
   const v =
     sheet === undefined || first === undefined ? null : validationAt(sheet, first.top, first.left);
-  if (sheet === undefined || v === null || v.type !== "list") return null;
+  if (sheet === undefined || v === null || (v.type !== "list" && e.rule.takes === undefined)) return null;
   const off: string[] = [];
   for (const a of e.rule.to)
     for (let row = a.top; row <= Math.min(a.bottom, a.top + 5000); row++)
       for (let col = a.left; col <= a.right; col++) {
         const c = sheet.cells.get(row, col);
         const sent = c === undefined ? null : sentOf(c);
-        if (c === undefined || sent === null || takes(after, sheet, v, sent) !== false) continue;
+        if (c === undefined || sent === null || takes(after, sheet, v, sent, c.at) !== false) continue;
         const at = formatA1({ top: row, left: col, bottom: row, right: col }, null);
         off.push(`${at} "${shownText(c, after).shown}"`);
       }
   if (off.length === 0) return null;
   const at = e.rule.to.map((a) => formatA1(a, null)).join(" ");
   const more = off.length > NAMED ? ` and ${off.length - NAMED} more` : "";
+  if (v.type !== "list") return `the rule of ${sheetName}!${at} does not take what ${off.length === 1 ? "this cell holds" : `${off.length} of its cells hold`}: ${off.slice(0, NAMED).join(", ")}${more}. They stay as they are, and Excel refuses such an entry from now on`;
   return `the drop-down list of ${sheetName}!${at} does not offer what ${off.length === 1 ? "this cell holds" : `${off.length} of its cells hold`}: ${off.slice(0, NAMED).join(", ")}${more}. Write one of its choices there, or give the list that choice`;
 }
 
 /**
- * Each list a save gave other choices whose cells hold a value it no longer offers, as the saved workbook holds them;
+ * Each list a save gave other choices, and each new limit, whose cells hold a value it does not take, as the saved workbook holds them;
  * `named` gives each sheet's name in it, which a rename of the same save changed.
  */
 export const offListLines = (
@@ -196,5 +197,5 @@ export const offListLines = (
   named: (sheet: string) => string,
 ): string[] =>
   written.flatMap((e) =>
-    e.kind === "rule" && e.rule.list !== undefined ? (offList(after, e, named(e.sheet)) ?? []) : [],
+    e.kind === "rule" && (e.rule.list !== undefined || e.rule.takes !== undefined) ? (offList(after, e, named(e.sheet)) ?? []) : [],
   );

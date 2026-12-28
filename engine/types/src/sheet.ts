@@ -415,6 +415,22 @@ export interface FormatCells {
   readonly rules?: readonly RuleMove[];
 }
 /**
+ * What a validation lets its cells take, as the file holds it: between two bounds or on one side of one, by a formula of
+ * one's own, or a list's choices. A number stands as it is, a day and a time as Excel counts them, a formula with its =.
+ */
+export interface CellsTake {
+  readonly type: "whole" | "decimal" | "date" | "time" | "textLength" | "custom" | "list";
+  /** Of the attribute's words, "greaterThan"; null for a formula of one's own and for a list. */
+  readonly operator: string | null;
+  readonly formula1: string;
+  readonly formula2: string | null;
+}
+/** What Excel shows beside a cell with a validation: a hint as somebody picks it, and the error as an entry is refused; null for none, and what is left out stays. */
+export interface TakesSaid {
+  readonly hint?: string | null;
+  readonly error?: string | null;
+}
+/**
  * A conditional format or a drop-down list moved to other cells: `from` its areas as the file holds them, `to`
  * the areas it covers after; no area removes it. No `from` area: a new drop-down list on `to`, offering `list`, or a
  * new conditional format of `make`. "filter": the sheet's filter buttons, one area each side. "merge":
@@ -429,6 +445,9 @@ export interface RuleMove {
   readonly to: readonly RangeAt[];
   /** A drop-down list's new choices as Excel writes its formula1: `"Yes,No"` typed in, or a range or a name. */
   readonly list?: string;
+  /** What the cells of a new validation take, or of one that stands from now on, and what it says beside them. */
+  readonly takes?: CellsTake;
+  readonly says?: TakesSaid;
   /** A new conditional format's rules; with `from`, each of its rules in order, null for one that stays as it is. */
   readonly make?: readonly (NewRule | null)[];
   /** The priority a new conditional format takes, the rules from it on going after it; none: after every rule. */

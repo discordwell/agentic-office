@@ -223,7 +223,7 @@ export function looksEdits(
   const reads = linesOf(text, { edits, problems, notes }, rules, many);
   const names = new Set(model.names.map((n) => n.name.toLowerCase()));
   const now = [...rules, ...rulesOf(base.many, many, problems)].toSorted((a, b) => a.line - b.line);
-  ruleEdits(base.rules, now, names, edits, problems);
+  ruleEdits(base.rules, now, names, edits, problems, model.date1904);
   for (const r of reads) {
     const key = `${r.sheet}!${r.range}`;
     seen.add(key);

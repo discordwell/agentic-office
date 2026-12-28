@@ -74,7 +74,16 @@ export function plannedRule(
   sheet: SheetModel,
   r: RuleMove,
 ): RuleGrowth | RefusalReason {
-  const { make, first, ...move } = r;
+  const { make, first, takes, ...move } = r;
+  if (takes !== undefined) {
+    const stored: (string | null)[] = [];
+    for (const f of [takes.formula1, takes.formula2]) {
+      const checked = f?.startsWith("=") === true ? checkTest(f.slice(1), sheet, ctx.model, r.to.map((a) => formatA1(a, sheet.name)).join(" ")) : null;
+      if (checked?.ok === false) return checked.reason;
+      stored.push(checked === null ? f : ruleFormulaAt(checked.stored, r.to, r.to));
+    }
+    return { ...move, takes: { ...takes, formula1: stored[0] ?? "", formula2: stored[1] ?? null } };
+  }
   if (make === undefined) return move;
   const rules: RuleMade["rules"][number][] = [];
   for (const rule of make) {

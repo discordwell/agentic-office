@@ -2,8 +2,8 @@
 // from the cells its range or name reads, and the bounds of a number, a date, a time or a text's length. A custom
 // formula, or a bound that reads a cell, is shown as written and never checked.
 import type { SheetView } from "@agentic-office/contracts";
-import { formatA1, type Area, type SheetKey } from "@agentic-office/types";
-import { readFormula, type FormulaRef, type SheetNames } from "../formula/index.ts";
+import { formatA1, type Area, type CellAt, type SheetKey } from "@agentic-office/types";
+import { readFormula, translateFormula, type FormulaRef, type SheetNames } from "../formula/index.ts";
 import type { CellModel, SheetModel, Validation, WorkbookModel } from "../sml/model.ts";
 import { renderNumber } from "../sml/numfmt.ts";
 import { valueOf } from "./grid.ts";
@@ -191,25 +191,41 @@ function onList(list: readonly Entry[], value: Sent): boolean {
   );
 }
 
+/** A bound of a validation at one of its cells: a number, or what the one cell that its formula reads holds there; null where it cannot be told here. */
+function boundAt(model: WorkbookModel, host: SheetModel, v: Validation, formula: string, at: CellAt | undefined): number | null {
+  const n = formula.trim() === "" ? Number.NaN : Number(formula);
+  if (Number.isFinite(n)) return n;
+  const [first] = v.at;
+  const here = at === undefined || first === undefined ? formula : (translateFormula(formula, { row: first.top, col: first.left }, at)?.text ?? formula);
+  const { refs, functions } = readFormula(here, sheetNames(model));
+  const [ref, more] = refs;
+  if (ref?.kind !== "cell" || more !== undefined || functions.length > 0 || !/^[^-+*/^&=<>%"()]+$/u.test(here)) return null;
+  const sheet = ref.sheet === null ? host : model.sheets.find((s) => s.key === ref.sheet);
+  const c = sheet?.cells.get(ref.range.top, ref.range.left);
+  const held = c === undefined ? null : valueOf(c);
+  return held?.kind === "number" ? held.n : null;
+}
+
 /** Whether the validation takes a constant written by a tool: false where Excel's check refuses it, null where it
- * cannot be told here (a custom formula, a bound that reads a cell, a list from a range that does not read). */
+ * cannot be told here (a custom formula, a bound that a formula works out, a list from a range that does not read).
+ * `at`: the cell, from which a bound in another cell is found. */
 export function takes(
   model: WorkbookModel,
   host: SheetModel,
   v: Validation,
   value: Sent,
+  at?: CellAt,
 ): boolean | null {
   if (v.type === "any" || v.type === "custom") return null;
   if (v.type === "list") {
     const list = entries(model, host, v);
     return list === null ? null : onList(list, value);
   }
-  const a = Number(v.formula1);
-  const b = v.formula2 === null ? null : Number(v.formula2);
-  if (v.formula1 === "" || !Number.isFinite(a) || (b !== null && !Number.isFinite(b))) return null;
+  const a = boundAt(model, host, v, v.formula1, at);
+  const b = v.formula2 === null ? null : boundAt(model, host, v, v.formula2, at);
+  if (a === null || (v.formula2 !== null && b === null)) return null;
   const op = v.operator ?? "between";
-  if (v.type === "textLength")
-    return value.kind === "text" ? inBounds(op, value.s.length, a, b) : null;
+  if (v.type === "textLength") return value.kind === "bool" ? null : inBounds(op, value.kind === "text" ? value.s.length : String(value.n).length, a, b);
   if (value.kind !== "number") return false;
   if (v.type === "whole" && !Number.isInteger(value.n)) return false;
   return inBounds(op, value.n, a, b);

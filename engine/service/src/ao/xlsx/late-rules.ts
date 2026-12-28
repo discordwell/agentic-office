@@ -72,7 +72,7 @@ export function ruleFrom(e: Rule, moves: readonly SheetEdit[], now: SheetModel):
       ? [now.autoFilter === null ? [] : [now.autoFilter]]
       : rules.filter((r) => r.from === "main").map((r) => r.at);
   if (moved.length === 0 || held.some((at) => alike(at, moved))) return moved;
-  if (e.rule.list === undefined && held.some((at) => alike(at, to))) return null;
+  if (e.rule.list === undefined && e.rule.takes === undefined && e.rule.says === undefined && held.some((at) => alike(at, to))) return null;
   const start = (a: Area | undefined): string => `${a?.top}:${a?.left}:${a?.right}`;
   return held.find((at) => start(at[0]) === start(moved[0])) ?? moved;
 }

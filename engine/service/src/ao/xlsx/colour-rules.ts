@@ -2,6 +2,7 @@
 // on a line of a standing rule whose own words are gone, that rule with other words. A line's place among the sheet's
 // is its order: above a standing rule's line it goes before that rule, as Excel's list of rules reads.
 import type { NewRule } from "@agentic-office/types";
+import { apart as wordsApart } from "./takes-words.ts";
 import { translateFormula } from "../../core/formula/index.ts";
 import type { SheetEdit } from "./edits.ts";
 import { ruleOfWords, rulesIn } from "./rule-words.ts";
@@ -79,12 +80,24 @@ export function rewordedColour(r: RuleLine, b: RuleLine, s: Standing): RuleEdit 
   };
 }
 
+/** The formulas that the words of a validation hold, each with no = before it: a bound's, or one of its own. */
+const formulasIn = (words: string): string[] => {
+  const { takes } = wordsApart(words);
+  const own = /^takes what =(.+?)(?: allows)?$/su.exec(takes)?.[1];
+  return own !== undefined ? [own] : takes.startsWith("takes one of") ? [] : [...takes.matchAll(/(?:^| )=(.+?)(?= and =|$)/gsu)].map((m) => m[1] ?? "");
+};
+
 /**
  * Whether line `l`, in the words of standing rule `b`, asks another thing of its cells than `b` grown over them would:
  * `when B2<TODAY()` on column A tests column B, where the rule of column B grown to A would test A.
  */
 export function asksApart(b: RuleLine, l: RuleLine): boolean {
   const [from, to] = [b.areas[0], l.areas[0]];
+  // A validation's formula is written for the first cell of its line.
+  if (b.kind === "validation") {
+    if (from === undefined || to === undefined || sameAreas(b.areas, l.areas)) return false;
+    return formulasIn(b.words).some((f) => { const moved = translateFormula(f, { row: from.top, col: from.left }, { row: to.top, col: to.left }); return moved !== null && moved.text !== f; });
+  }
   const test = /\bwhen (.+)$/u.exec(b.words)?.[1];
   if (b.kind !== "conditional" || from === undefined || to === undefined || test === undefined) return false;
   if (from.left === to.left || sameAreas(b.areas, l.areas)) return false;

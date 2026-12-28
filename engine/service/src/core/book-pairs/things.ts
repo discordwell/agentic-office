@@ -362,6 +362,8 @@ class Things {
 
   #lists(old: Validation, now: Validation): Sameness {
     if (old.type !== now.type || this.#areas(old.at, now.at) === "other") return "other";
+    // The words that Excel shows beside its cells, line for line however a program breaks them.
+    if ([[old.hint, now.hint], [old.error, now.error]].some(([a, b]) => textSign(a ?? "").trim() !== textSign(b ?? "").trim())) return "other";
     if (old.listValues !== null) return old.listValues.join() === now.listValues?.join() ? "same" : "other";
     // Only a rule for figures, days or lengths compares, and only one between two of them has a second.
     const compares = !/^(?:any|list|custom)$/u.test(old.type);

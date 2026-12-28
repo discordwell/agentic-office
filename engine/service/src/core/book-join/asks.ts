@@ -63,6 +63,8 @@ export interface KindOf<T> {
   readonly areas: (x: T) => readonly Area[];
   /** Two of them cannot hold one cell. */
   readonly alone: boolean;
+  /** Whether one was changed only in what stays beside another change of it, as the error that a list of choices says. */
+  readonly isBeside?: (old: T, now: T) => boolean;
 }
 
 /** Whether the two hold a cell of the file made together. */
@@ -95,7 +97,7 @@ export function asksOf<T>(kind: KindOf<T>, o: Onto): Ask<T>[] {
     }
     const n = own.findIndex((x) => x.old === c.old);
     const is = n < 0 ? ((o.meanwhile?.did.stands.get(c.old) as T | undefined) ?? null) : (own[n]?.now ?? null);
-    out.push({ item, old: c.old, put: c.now, cut: is === null ? [] : [is], its: n < 0 ? null : its(n), grew: c.grew !== true ? null : n < 0 ? "theirs" : "both", isLedNow: own[n]?.grew === true });
+    out.push({ item, old: c.old, put: c.now, cut: is === null ? [] : [is], its: n < 0 || (is !== null && c.now !== null && kind.isBeside?.(c.old, is) === true) ? null : its(n), grew: c.grew !== true ? null : n < 0 ? "theirs" : "both", isLedNow: own[n]?.grew === true });
   }
   // What stands on lines that are new comes with them, without a word of its own.
   const stood = new Set(o.did.stands.values());
