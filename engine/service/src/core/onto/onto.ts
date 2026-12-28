@@ -9,8 +9,8 @@ import { elementText } from "../join/parts.ts";
 import { withRefsDecided } from "../ops/refs.ts";
 import { idFloor } from "../revisions/write/ids.ts";
 import { attr, child, children, namedPart, readDocument, related, sectionProps, type Named, type Story, type WDoc, type WPara } from "../wml/index.ts";
-import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
-import { elementRange, type XmlSplice } from "../xml/index.ts";
+import { mainDocumentPart, relationshipsOf, replaceParts } from "../opc/index.ts";
+import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 import { Blocks, Side, type Kin, type Met, type Only, type Wishes } from "./blocks.ts";
 import { Carrying } from "./carry.ts";
 import { patched, elementsOf, type Kind } from "./props.ts";
@@ -186,7 +186,26 @@ export function putOnto(ask: OntoAsk): Onto {
   const joined = carry.finish(splices);
   const doc = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed);
   if (typeof doc === "string") return { ok: false, why: doc };
-  return { ok: true, doc: renumbers ? recounted(ask, doc) : doc, clashes, beside };
+  const kept = withoutLostNotes(ask.now, doc);
+  if (typeof kept === "string") return { ok: false, why: kept };
+  return { ok: true, doc: renumbers ? recounted(ask, kept) : kept, clashes, beside };
+}
+
+/** `doc` without the notes whose mark in the text went: Word shows none, and other programs show it with no number. */
+function withoutLostNotes(now: OpenDocument, doc: OpenDocument): OpenDocument | string {
+  const marked = (d: OpenDocument): Set<string> =>
+    new Set(readDocument(d).stories.flatMap((s) => [...s.named.t.source.matchAll(/<w:(foot|end)noteReference\b[^>]*\sw:id="([^"]*)"/gu)].map((m) => `${m[1] === "foot" ? "fn" : "en"}:${m[2] ?? ""}`)));
+  if (!readDocument(now).stories.some((s) => s.scope === "fn" || s.scope === "en")) return doc;
+  const left = marked(doc);
+  const lost = [...marked(now)].filter((id) => !left.has(id));
+  if (lost.length === 0) return doc;
+  const edits = readDocument(doc).stories.flatMap((s) => {
+    const { t } = s.named;
+    const gone = [...containers(s.named, s.scope)].filter(([id]) => lost.includes(id)).map(([, el]) => ({ ...elementRange(t, el), text: "" }));
+    return gone.length === 0 ? [] : [{ part: s.part, text: spliceXml(t.source, gone) }];
+  });
+  const r = replaceParts(doc, edits);
+  return r.ok ? r.doc : r.refusal.detail;
 }
 
 /** The elements round the marks of comments that are brought. */

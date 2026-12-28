@@ -161,7 +161,15 @@ export class Blocks {
 
   constructor(base: Side, theirs: Side, now: Side, kin: Kin, carry: Carrying, ask: Wishes) {
     [this.#b, this.#t, this.#n, this.#kin, this.#carry, this.#ask] = [base, theirs, now, kin, carry, ask];
+    const round = (s: Side, touched: ReadonlySet<number>): Set<number> => {
+      const out = new Set<number>();
+      for (const el of touched) for (let at = el; at >= 0 && !out.has(at); at = s.n.t.parent[at] ?? -1) out.add(at);
+      return out;
+    };
+    this.#holds = { base: round(base, kin.touched.base), theirs: round(theirs, kin.touched.theirs) };
   }
+  /** The lines that changed, and all that such a line stands in: the row round a table in a cell. */
+  readonly #holds: Touched;
 
   #asked(b: number | null, t: number | null, whole: boolean): boolean {
     const { only } = this.#ask;
@@ -265,22 +273,25 @@ export class Blocks {
         continue;
       }
       let xml: string | null = null;
+      // Both put it in, or wrote it so: it is there.
+      const words = this.#words(t, y);
+      const twin = (): boolean => {
+        const k = N.find((o) => !fromN.has(o) && !taken.has(o) && t.n.name[y] === n.n.name[o] && this.#words(n, o) === words && (words.trim() !== "" || this.#near(N, o, anchor)));
+        if (k === undefined) return false;
+        taken.add(k);
+        anchor = k;
+        return true;
+      };
       if (x !== undefined && z !== undefined) {
         xml = this.#ask.stamp === null ? this.#moved(z) : written(this.#moved(z), this.#ask.stamp, () => this.#carry.next());
         gone.add(z);
       } else if (x !== undefined) {
         // `now` took out what `theirs` has still.
-        if (this.#same(b, x, t, y) || !this.#asked(x, y, whole)) continue;
+        if (this.#same(b, x, t, y) || !this.#asked(x, y, whole) || twin()) continue;
         this.clashes.push({ base: x, theirs: y, now: null, stands: "theirs" });
         xml = this.#brought(y);
       } else if (this.#told("theirs", y) && this.#asked(null, y, whole)) {
-        // Both put it in: it is there.
-        const twin = N.find((k) => !fromN.has(k) && !taken.has(k) && t.n.name[y] === n.n.name[k] && this.#words(t, y) === this.#words(n, k) && (this.#words(t, y) !== "" || this.#near(N, k, anchor)));
-        if (twin !== undefined) {
-          taken.add(twin);
-          anchor = twin;
-          continue;
-        }
+        if (twin()) continue;
         xml = this.#brought(y);
       }
       if (xml === null) continue;
@@ -388,8 +399,8 @@ export class Blocks {
   #node(x: number, y: number, z: number, outer: boolean): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const name = n.n.name[z];
-    const { touched, lines } = this.#kin;
-    if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && lines.base.has(x) && !touched.base.has(x) && !touched.theirs.has(y)) return;
+    const { lines } = this.#kin;
+    if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && lines.base.has(x) && !this.#holds.base.has(x) && !this.#holds.theirs.has(y)) return;
     if (b.source(x) === t.source(y)) return;
     const whole = this.#asked(x, y, outer);
     if (name === "w:p") return this.#paragraph(x, y, z, whole);
@@ -596,8 +607,8 @@ export class Blocks {
 function headOf(xml: string): { readonly open: string; readonly pPr: string; readonly rest: string } {
   const open = (/^<[^>]*>/u.exec(xml)?.[0] ?? "").replace(/\s*\/>$/u, ">");
   const after = xml.endsWith("/>") && !xml.slice(1).includes("<") ? "</w:p>" : xml.slice(/^<[^>]*>/u.exec(xml)?.[0].length ?? 0);
-  const [first = ""] = after.startsWith("<w:pPr") ? elements(after.replace(/<\/w:p>$/u, "")) : [];
-  return { open, pPr: first, rest: after.slice(first.length) };
+  const [first = ""] = /^\s*<w:pPr\b/u.test(after) ? elements(after.replace(/<\/w:p>$/u, "")) : [];
+  return { open, pPr: first, rest: after.slice(after.indexOf(first) + first.length) };
 }
 const PAGES: Readonly<Record<string, readonly string[]>> = {
   paper: ["w:pgSz"],

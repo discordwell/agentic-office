@@ -128,6 +128,22 @@ test("with tracked, what theirs did stands in the file as revisions, and rejecti
   expect(await texts(back.file)).toEqual(await texts(base));
 });
 
+test("a struck paragraph goes whole when it is accepted, however its markup is spaced, and its footnote with it", async () => {
+  const spaced = (file: Uint8Array): Uint8Array => edited(file, "/word/document.xml", (xml) => xml.replace(/(<w:p>|<\/w:pPr>|<\/w:r>)/gu, "$1\n    "));
+  const from = spaced(word(para(run(LOFT)) + para(run(NEEDLES) + noteMark(3), { props: '<w:jc w:val="center"/>' }) + para(run(GATE)), { footnotes: { 3: "Mind the beam." } }));
+  const theirs = spaced(word(para(run(LOFT)) + para(run(GATE)), { footnotes: { 3: "Mind the beam." } }));
+  const r = await joined({ base: from, theirs, now: from }, { tracked: true });
+  const pending = [...new Set((await linesOf(r.file)).flatMap((l) => l.pending.map((p) => p.id)))];
+  expect(await texts((await changed(r.file, pending.map((accept) => ({ accept })))).file)).toEqual([LOFT, GATE]);
+  expect(await texts((await joined({ base: from, theirs, now: from })).file)).toEqual([LOFT, GATE]);
+});
+
+test("a change in a table that stands in a cell comes over", async () => {
+  const nested = (fee: string): Uint8Array => word(table([["Boat", "Berth"], ["Tern", "9"]]).replace(/(<w:t[^>]*>)9(<\/w:t><\/w:r><\/w:p>)/u, `$19$2${table([["Fee", fee]])}${para("")}`));
+  const r = await joined({ base: nested("27"), theirs: nested("31"), now: nested("27") });
+  expect((await texts(r.file)).join("\n")).toContain("| Fee | 31 |");
+});
+
 test("looks, a list, a link and a footnote come with the words", async () => {
   const from = word(para(run(LOFT)) + para(run(NEEDLES)) + para(run(GATE)));
   const theirs = word(

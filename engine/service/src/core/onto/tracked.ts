@@ -15,17 +15,16 @@ function inside(xml: string): { readonly open: string; readonly pPr: string; rea
   return { open, pPr, parts, close };
 }
 
-/** Markup cut into the elements it holds side by side. */
+/** Markup cut into the elements it holds side by side, without the space that some programs set between them. */
 export function elements(xml: string): string[] {
   const out: string[] = [];
   let depth = 0;
   let from = 0;
   for (const m of xml.matchAll(/<(\/?)[^\s/>]+(?:[^>"']|"[^"]*"|'[^']*')*?(\/?)>/gu)) {
+    if (depth === 0) from = m.index;
     if (m[1] === "/") depth--;
     else if (m[2] !== "/") depth++;
-    if (depth > 0) continue;
-    out.push(xml.slice(from, m.index + m[0].length));
-    from = m.index + m[0].length;
+    if (depth === 0) out.push(xml.slice(from, m.index + m[0].length));
   }
   return out;
 }
