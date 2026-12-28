@@ -40,7 +40,7 @@ import {
   CUSTOM_XML_PROPS_TYPE,
   customXmlParts,
   entriesOf,
-    nameElements,
+  nameElements,
   NOTE_PARTS,
   placesOf,
   readDocument,
