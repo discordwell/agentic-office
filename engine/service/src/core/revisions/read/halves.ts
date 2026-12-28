@@ -88,8 +88,13 @@ const NONE: ReadonlyMap<number, number> = new Map();
 
 /** By insertion or deletion that holds a mark or the code of a field, the first of those that hold the same field's. */
 function fieldHeads(n: Named): ReadonlyMap<number, number> {
-  const hit = heads.get(n) ?? (placesAmong(n, [...HALVES]).some((el) => FIELD_MARKS.some((name) => placesWithin(n, name, el, n.t.pair[el] ?? el).length > 0)) ? undefined : NONE);
+  const hit = heads.get(n);
   if (hit !== undefined) return hit;
+  const holdsField = placesAmong(n, [...HALVES]).some((el) => FIELD_MARKS.some((name) => placesWithin(n, name, el, n.t.pair[el] ?? el).length > 0));
+  if (!holdsField) {
+    heads.set(n, NONE);
+    return NONE;
+  }
   const up = new Map<number, number>();
   const root = (el: number): number => {
     const to = up.get(el) ?? el;
