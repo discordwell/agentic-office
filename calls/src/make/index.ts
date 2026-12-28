@@ -1,7 +1,7 @@
 // make: a new file out of what others hold, its maker found by what is asked.
 import { called } from "../called.ts";
 import type { CallOptions, Refused } from "../types.ts";
-import { askFault } from "./asked.ts";
+import { askRead } from "./asked.ts";
 import { pdfBundle } from "./bundle.ts";
 import { cleanCopy } from "./copy.ts";
 import { wordFilled } from "./filled.ts";
@@ -23,14 +23,13 @@ export function make(ask: PdfBundle, options?: CallOptions): Promise<MadePdf | R
 export function make(ask: FromOld, options?: CallOptions): Promise<MadeFromOld | Refused>;
 export function make(ask: WordNew | BookNew | DeckNew, options?: CallOptions): Promise<MadeBase | Refused>;
 export async function make(ask: MakeAsk, options: CallOptions = {}): Promise<Made | Refused> {
-  return called(options, [ask], madeOf);
+  return called("make", options, [ask], madeOf);
 }
 
 async function madeOf(given: MakeAsk): Promise<Made | Refused> {
-  const fault = askFault(given);
-  if (fault !== null) return fault;
-  // What may be left out may be null as well.
-  const ask = Object.fromEntries(Object.entries(given).filter(([, x]) => x !== null)) as unknown as MakeAsk;
+  const read = askRead(given);
+  if (!read.ok) return read;
+  const { ask } = read;
   if ("fill" in ask) return wordFilled(ask);
   if ("parts" in ask) return wordJoined(ask);
   if ("papers" in ask) return pdfBundle(ask);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { compare, join, type BookChange, type BookJoined, type JoinOptions } from "../index.ts";
 import { book, hires, type Rows } from "../testing/books.ts";
 
-const BY: JoinOptions = { author: "Ann Teal", date: new Date("2027-03-02T09:00:00Z") };
+const BY: JoinOptions = { author: "Ann Teal", now: new Date("2027-03-02T09:00:00Z") };
 async function joined(base: Uint8Array, theirs: Uint8Array, now: Uint8Array, more: Partial<JoinOptions> = {}): Promise<BookJoined> {
   const r = await join({ base, theirs, now }, { ...BY, ...more });
   if (!r.ok) throw new Error(JSON.stringify(r.refused));

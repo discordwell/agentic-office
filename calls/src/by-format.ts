@@ -4,7 +4,7 @@ import { changeBook } from "./book/change.ts";
 import { readBook } from "./book/read.ts";
 import { compareBooks } from "./book-pairs/compare.ts";
 import { joinWorkbooks } from "./book-pairs/join.ts";
-import { called } from "./called.ts";
+import { called, notBytes } from "./called.ts";
 import { changeWord } from "./change.ts";
 import { compareWord } from "./compare/compare.ts";
 import { isOfCut, joinCut } from "./cut/join.ts";
@@ -58,31 +58,16 @@ const callsOf = (file: Uint8Array): Pick<Calls, "read" | "change"> => {
   return format === null ? NONE : SERVED[format];
 };
 
-/** The bytes of a file as a program that is in no typed language may give them; null for what is none. */
-const bytesOf = (file: unknown): Uint8Array | null =>
-  file instanceof Uint8Array ? file : file instanceof ArrayBuffer ? new Uint8Array(file) : null;
-const NO_BYTES: Refused = {
-  ok: false,
-  refused: [{ edit: null, code: "file_unread", said: "The file is given as its bytes, in a Uint8Array." }],
-};
-
 /** A file's lines, in the order its folder has them, and its facts. */
 export async function read(file: Uint8Array, options: ReadOptions = {}): Promise<Reading | Refused> {
-  const bytes = bytesOf(file);
-  if (bytes === null) return NO_BYTES;
-  const { part, find, struck } = (options ?? {}) as Readonly<Record<string, unknown>>;
-  if ([part, find].some((x) => x !== undefined && typeof x !== "string"))
-    return { ok: false, refused: [{ edit: null, code: "options_unread", said: "`part` and `find` are words." }] };
-  if (struck !== undefined && typeof struck !== "boolean") return { ok: false, refused: [{ edit: null, code: "options_unread", said: "`struck` is true or false." }] };
-  return called(options, [bytes], async (own) => {
+  return notBytes({ file }) ?? called("read", options, [file], async (own) => {
     const r = await callsOf(own).read(own, options ?? {});
     return r.ok && options?.only === "facts" ? { ...r, lines: [] } : r;
   });
 }
 
 export async function change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused> {
-  const bytes = bytesOf(file);
-  return bytes === null ? NO_BYTES : called(options, [bytes, edits], async (own, asked) => callsOf(own).change(own, asked, options));
+  return notBytes({ file }) ?? called("change", options, [file, edits], async (own, asked) => callsOf(own).change(own, asked, options));
 }
 
 const NAMES: Readonly<Record<Format, string>> = { word: "Word documents", workbook: "workbooks", deck: "decks", pdf: "PDFs" };
@@ -96,7 +81,7 @@ function together(files: readonly Uint8Array[], what: string): Calls | Refused {
 
 /** What `now` has otherwise than `old`. */
 export async function compare(old: Uint8Array, now: Uint8Array, options: CompareOptions = {}): Promise<Compared | Refused> {
-  return called(options, [old, now], async (a, b) => {
+  return notBytes({ old, now }) ?? called("compare", options, [old, now], async (a, b) => {
     const calls = together([a, b], "compare");
     return "ok" in calls ? calls : calls.compare(a, b, options ?? {});
   });
@@ -106,7 +91,9 @@ export async function compare(old: Uint8Array, now: Uint8Array, options: Compare
 export async function join(files: CutVersions, options: JoinOptions): Promise<WordJoined | Refused>;
 export async function join(files: Versions, options: JoinOptions): Promise<Joined | Refused>;
 export async function join(files: Versions | CutVersions, options: JoinOptions): Promise<Joined | Refused> {
-  return called(options, [files], async (own) => {
+  const { base, theirs, now } = (files ?? {}) as Partial<Versions | CutVersions>;
+  const isCut = files?.base !== undefined && isOfCut(files);
+  return notBytes(isCut ? { theirs, now } : { base, theirs, now }) ?? called("join", options, [files], async (own) => {
     if (isOfCut(own)) return joinCut(own, options);
     const calls = together([own.base, own.theirs, own.now], "join");
     return "ok" in calls ? calls : calls.join(own, options);
@@ -115,7 +102,6 @@ export async function join(files: Versions | CutVersions, options: JoinOptions):
 
 /** Which of some earlier versions, from the first on, a file was made from that came back from another program. */
 export async function origin(theirs: Uint8Array, earlier: readonly Uint8Array[], options: CallOptions = {}): Promise<Origin | Refused> {
-  const [its, versions] = [bytesOf(theirs), Array.isArray(earlier) ? earlier.map(bytesOf) : [null]];
-  if (its === null || !versions.every((v) => v !== null)) return NO_BYTES;
-  return called(options, [its, versions], async (file, before) => (formatOf(file) === "pdf" ? originPdf(file, before) : originOf(file, before)));
+  const fault = notBytes({ theirs }) ?? (Array.isArray(earlier) && earlier.every((v) => notBytes({ v }) === null) ? null : refused("file_unread", "`earlier` is a list of files, each given as its bytes, in a Uint8Array."));
+  return fault ?? called("origin", options, [theirs, earlier], async (file, before) => (formatOf(file) === "pdf" ? originPdf(file, before) : originOf(file, before)));
 }

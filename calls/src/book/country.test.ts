@@ -145,7 +145,7 @@ test("compare and join show cells, and join works formulas out, as the Excel of 
   const [base, theirs, now] = [of(1.5, 1), of(2.5, 1), of(1.5, 3)];
   const seen = await compare(base, theirs, { country: "DE" });
   expect(seen.ok && seen.format === "workbook" && seen.changes[0]?.holds[0]?.shown).toBe("2,50");
-  const r = await join({ base, theirs, now }, { author: "Ann Teal", country: "DE", date: NOW });
+  const r = await join({ base, theirs, now }, { author: "Ann Teal", country: "DE", now: NOW });
   if (!r.ok || r.format !== "workbook") throw new Error(JSON.stringify(r));
   expect(r.changes.map((c) => c.holds[0]?.value)).toEqual([2.5, "7,5 m"]);
   expect(await compare(base, theirs, { country: "Atlantis" })).toMatchObject({ ok: false, refused: [{ code: "country_unknown" }] });
