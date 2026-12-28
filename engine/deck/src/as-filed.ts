@@ -20,6 +20,7 @@ import { ownColours } from "./behind.ts";
 import { bare, colorsOf, fillFact, insetFact, paired, styleFact, withStyle, type Departed, type Pair } from "./departs.ts";
 import { isMeasured } from "./facts.ts";
 import { groundSaid } from "./ground.ts";
+import { masterFacts } from "./master-facts.ts";
 import { langsOf } from "./languages.ts";
 import { sizesGiven } from "./own-looks.ts";
 import { paraFacts, paraLooks } from "./para-looks.ts";
@@ -119,6 +120,7 @@ export function asFiled(x: DeckProjection, bytes: Uint8Array): { readonly laid: 
   });
   const laid = {
     ...bare({ ...x, slides }),
+    masters: masterFacts(deck, { fits: deck.slides.map(() => null), anchorOf: () => null, doc }),
     parts: new Map(x.slides.map((s, i) => [s.anchor, deck.slides[i]?.part.split("/").at(-1) ?? ""] as const)),
     filled,
     unprinted: unprintedMarks(deck, x.slides),

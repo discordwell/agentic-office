@@ -5,7 +5,7 @@ import type { DeckFacts } from "./types.ts";
 
 const EMU_IN_POINT = 12_700;
 
-export function factsOf({ base, shown, filed: { deck, doc } }: FiledLayout): DeckFacts {
+export function factsOf({ base, shown, filed: { deck, doc } }: FiledLayout, masters: DeckFacts["masters"]): DeckFacts {
   const { header } = shown;
   const { title, author, language } = header.properties ?? { title: null, author: null, language: null };
   return {
@@ -28,6 +28,7 @@ export function factsOf({ base, shown, filed: { deck, doc } }: FiledLayout): Dec
       };
     }),
     layouts: header.layouts.map((l) => ({ name: l.name, places: l.placeholders, slides: l.slides })),
+    masters,
     themes: header.themes.map((t) => ({
       name: t.name,
       headingFont: t.heading.name,

@@ -5,12 +5,16 @@ import { readDeck } from "@agentic-office/service/core/pml";
 import { openFile, type OpenFile } from "../open.ts";
 import type { Refusal } from "../types.ts";
 import { linesOf, type Laid } from "./lines.ts";
+import { masterLines } from "./masters.ts";
 import { placeOf } from "./place.ts";
+import type { DeckMasterLine } from "./types.ts";
 
 /** A deck's folder as its file has it, and the lines of its slides. */
 export interface LaidDeck {
   readonly layout: FiledLayout;
   readonly lines: readonly Laid[];
+  /** What stands on many slides by their masters and layouts. */
+  readonly masters: readonly DeckMasterLine[];
 }
 export interface DeckFile {
   readonly open: OpenFile;
@@ -38,7 +42,7 @@ function openedAnew(open: OpenFile): OpenedDeck {
   const laid = (): Promise<LaidDeck> =>
     open.held("deck laid out", async () => {
       const layout = await laidAsFiled(placeOf(open).open());
-      return { layout, lines: linesOf(layout) };
+      return { layout, lines: linesOf(layout), masters: masterLines(layout) };
     });
   return { ok: true, file: { open, laid } };
 }

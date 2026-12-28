@@ -65,8 +65,8 @@ const idle = (edits: Numbered, made: ReadonlySet<number>): Note[] =>
     .map(([k]) => ({ code: "nothing_to_change", line: null, said: `Edit ${k} changed nothing: the file has already what it asks for.` }));
 
 /** The edits made in passes from the file as it was given, or why not all of them can be. */
-async function tried({ file, layout, lines, options }: Given, edits: Numbered): Promise<Outcome> {
-  const asked = written(layout.base, lines, edits);
+async function tried({ file, layout, lines, masters, options }: Given, edits: Numbered): Promise<Outcome> {
+  const asked = written(layout.base, { lines, masters }, edits);
   if (asked.refused.length > 0) return { ok: false, refused: asked.refused };
   const place = placeOf(file.open, { author: options.author, pictures: asked.pictures, onlyAsked: options.onlyAsked !== false, ...(options.now === undefined ? {} : { now: options.now }) });
   // The side store of this place names the units of the file as the one the lines were read from did: by the file alone.

@@ -90,6 +90,18 @@ export interface DeckLine extends LineBase {
   readonly comments?: readonly DeckComment[];
 }
 
+/** Something that stands on many slides, by its master or its layouts. */
+export interface DeckMasterLine {
+  readonly line: string;
+  /** `text box "Stamp" · x 11.00 y 0.20 w 2.00 h 0.40: For members`, `words on the layout "Cover": Rowing club`. */
+  readonly text: string;
+  readonly words: string | null;
+  /** Null for words told together, wherever they stand. */
+  readonly box: Box | null;
+  /** The numbers of the slides that show it. */
+  readonly slides: readonly number[];
+}
+
 /** The deck as a whole. */
 export interface DeckFacts {
   /** The slides' width and height in points. */
@@ -114,6 +126,11 @@ export interface DeckFacts {
   }[];
   /** Each layout of the masters in use with its places, as the lines of a new slide name them. */
   readonly layouts: readonly { readonly name: string; readonly places: readonly string[]; readonly slides: number }[];
+  /**
+   * What the masters and layouts draw on the slides, a stamp, a club's name or a logo, which is on no slide's own lines. An
+   * edit names it as a line: `{ line, words }`, `{ line, box }`, `{ line, text }` and `{ remove }`.
+   */
+  readonly masters: readonly DeckMasterLine[];
   /** One for each master in use. */
   readonly themes: readonly {
     readonly name: string;

@@ -255,3 +255,23 @@ test("new words beside a large figure take the look of the words, and the figure
   expect(await runsOf("82% of repairs done in a week")).toEqual(["44 82%", "14  of repairs done in a week"]);
   expect(await runsOf("About 71% of repairs done in a week")).toEqual(["14 About ", "44 71%", "14  of repairs done in a week"]);
 });
+
+test("what stands on every slide by its master is a fact of the deck, and takes words and a place, and goes, as a line does", async () => {
+  const stamp = (id: number, name: string, y: number, text: string): string => `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr txBox="1"/><p:nvPr userDrawn="1"/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="${y}"/><a:ext cx="2743200" cy="365760"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-GB"/><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
+  const file = withPart(harbour(), "/ppt/slideMasters/slideMaster1.xml", (xml) => xml.replace("</p:spTree>", `${stamp(90, "Club", 91_440, "Rowing club")}${stamp(91, "Stamp", 6_400_800, "For members")}</p:spTree>`));
+  const { masters } = (await reading(file)).facts;
+  expect(masters.map((m) => [m.text, m.words, m.box, m.slides])).toEqual([
+    ['text box "Club" · x 1.00 y 0.10 w 3.00 h 0.40: Rowing club', "Rowing club", [72, 7.2, 216, 28.8], [1, 2, 3]],
+    ['text box "Stamp" · x 1.00 y 7.00 w 3.00 h 0.40: For members', "For members", [72, 504, 216, 28.8], [1, 2, 3]],
+  ]);
+  const [club = "", stampLine = ""] = masters.map((m) => m.line);
+  const done = await changed(file, [{ line: club, words: "Rowing & sailing <club>" }, { line: club, box: [144, 7.2, 216, 28.8] }, { remove: stampLine }]);
+  expect(done.changes.map((c) => [c.kind, c.part, c.slide, c.was, c.now, c.edit])).toEqual([
+    ["text", null, null, "Rowing club", "Rowing & sailing <club>", 0],
+    ["place", null, null, "x 1.00 y 0.10 w 3.00 h 0.40", "x 2.00 y 0.10 w 3.00 h 0.40", 1],
+    ["removed", null, null, masters[1]?.text, null, 2],
+  ]);
+  expect(differing(file, done.file)).toEqual(["/ppt/slideMasters/slideMaster1.xml"]);
+  expect((await reading(done.file)).facts.masters.map((m) => m.words)).toEqual(["Rowing & sailing <club>"]);
+  expect(await refusal(file, [{ after: club, text: "Since 1880" }])).toMatchObject([{ edit: 0, code: "place_unfit" }]);
+});

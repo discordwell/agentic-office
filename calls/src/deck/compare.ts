@@ -1,11 +1,12 @@
 // The differences between two decks as a caller has them, and, where edits made them, which edit made each.
 import { withIds } from "../change-id.ts";
 import { paired } from "./align.ts";
+import { aspectsOf } from "./aspects.ts";
 import { differences, type Difference } from "./differ.ts";
 import type { Written } from "./edits.ts";
 import type { Laid } from "./lines.ts";
 import type { LaidDeck } from "./open.ts";
-import type { DeckChange } from "./types.ts";
+import type { DeckChange, DeckMasterLine } from "./types.ts";
 
 /** The edits as they were written, and each comment one of them made or changed. */
 export interface Asked extends Written {
@@ -17,8 +18,7 @@ export function changesOf(old: LaidDeck, now: LaidDeck, asked: Asked | null): { 
   const all = differences(old, now);
   const by = asked === null ? all.map(() => []) : editsOf(all, now, asked);
   const at = new Map(now.lines.map((l, k) => [l, k] as const));
-  const changes = withIds(
-    all.map((d, i): Omit<DeckChange, "id"> => {
+  const changes = all.map((d, i): Omit<DeckChange, "id"> => {
       const l = (d.now ?? d.was) as Laid;
       const [was, is] = d.texts ?? [d.was?.text ?? null, d.now?.text ?? null];
       const edit = by[i]?.at(-1);
@@ -40,9 +40,31 @@ export function changesOf(old: LaidDeck, now: LaidDeck, asked: Asked | null): { 
         ...(d.what === undefined ? {} : { what: d.what }),
         ...(asked === null ? {} : edit === undefined ? { followed: true as const } : { edit }),
       };
+    });
+  const drawn = mastersDiffer(old, now, asked);
+  return { changes: withIds([...drawn, ...changes]), made: new Set([...by.flat(), ...drawn.flatMap((c) => c.edit ?? [])]) };
+}
+
+/** What stands otherwise on many slides, by their masters and layouts; it stands on no slide itself. */
+function mastersDiffer(old: LaidDeck, now: LaidDeck, asked: Asked | null): Omit<DeckChange, "id">[] {
+  const said = (kind: DeckChange["kind"], was: DeckMasterLine | undefined, is: DeckMasterLine | undefined, texts: readonly [string | null, string | null], edit: number | undefined): Omit<DeckChange, "id"> => ({
+    ...{ kind, part: null, line: (is ?? was)?.line ?? null, slide: null, slideId: null, shape: null },
+    ...{ oldLine: was?.line ?? null, oldSlide: null, oldSlideId: null, oldShape: null, was: texts[0], now: texts[1] },
+    ...(asked === null ? {} : edit === undefined ? { followed: true as const } : { edit }),
+  });
+  const olds = new Map(old.masters.map((m) => [m.line, m] as const));
+  const place = (m: DeckMasterLine): string => aspectsOf({ kind: "box", mark: "" }, m.text).place;
+  return [
+    ...now.masters.flatMap((m) => {
+      const was = olds.get(m.line);
+      if (was === undefined) return [said("added", undefined, m, [null, m.text], undefined)];
+      return [
+        ...(was.words === m.words ? [] : [said("text", was, m, [was.words, m.words], asked?.claims.get(`${m.line}:words`))]),
+        ...(place(was) === place(m) ? [] : [said("place", was, m, [place(was), place(m)], asked?.claims.get(`${m.line}:place`))]),
+      ];
     }),
-  );
-  return { changes, made: new Set(by.flat()) };
+    ...old.masters.filter((m) => !now.masters.some((x) => x.line === m.line)).map((m) => said("removed", m, undefined, [m.text, null], asked?.offMasters.get(m.line))),
+  ];
 }
 
 /** The edit that has the part of the file a difference is of: a cell, a box's words or its place, where a line stands. */
