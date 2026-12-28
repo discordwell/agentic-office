@@ -26,6 +26,7 @@ import { deletedNotes, noteAt } from "../projection/flatten.ts";
 import type { DocView, ViewBlock } from "../projection/model.ts";
 import { applyParts } from "../projection/policy.ts";
 import { viewOf, viewSteps } from "../projection/view.ts";
+import { revisionsOf } from "../revisions/registry/index.ts";
 import { acceptSteps } from "../revisions/write/index.ts";
 import { withoutLostNotes } from "../revisions/write/notes.ts";
 import { allPieces, documentSteps, idsInOrder, readDocument, type WDoc } from "../wml/index.ts";
@@ -259,9 +260,20 @@ function reviewed(
   const out: NumberedOutcome = {
     outcome: { ok: true, next: refs.state, effect: refs.effect, notes },
     perOp: new Map(reviews.map((o) => [o.id, []])),
-    decisions: new Map(r.decisions),
+    decisions: withNumbers(r.decisions, r.next, refs.state),
   };
   return withPart(out, dataDecided(base.doc, refs.state.doc));
+}
+
+/** The decisions with the pending changes of a reference's number that went with them, as it has its old one again. */
+function withNumbers(decisions: ReadonlyMap<OpId, readonly ReviewDecision[]>, decided: DocState, counted: DocState): Map<OpId, readonly ReviewDecision[]> {
+  const out = new Map(decisions);
+  const [first] = [...out].find(([, some]) => some.length > 0) ?? [];
+  if (first === undefined || decided.doc === counted.doc) return out;
+  const left = revisionsOf(counted.doc).byKey;
+  const went = revisionsOf(decided.doc).entries.flatMap((e) => (left.has(e.key) ? [] : [e.key]));
+  if (went.length > 0) out.set(first, (out.get(first) ?? []).map((d, k) => (k === 0 ? { ...d, with: [...d.with, ...went] } : d)));
+  return out;
 }
 
 /** `out` with the addresses of the links the batch took away or gave another gone from the file (opc/link-rels.ts). */

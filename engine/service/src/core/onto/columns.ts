@@ -18,10 +18,12 @@ export function fitting(theirs: ReadonlyMap<number, number>, now: ReadonlyMap<nu
   }
   return out;
 }
+/** What waits in a cell, or of its look: that is of the cell that has it. */
+const WAITS = /<w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge)\b[^>]*\/>|<w:(rPrChange|pPrChange|tcPrChange)\b.*?<\/w:\1>/gsu;
 /** A cell of the same look with no words. */
 export function emptied(cell: string): string {
   const open = /^<[^>]*>/u.exec(cell)?.[0] ?? "<w:tc>";
   const parts = elements(cell.slice(open.length, cell.length - "</w:tc>".length));
   const pPr = /<w:pPr>.*?<\/w:pPr>/su.exec(parts.find((p) => p.startsWith("<w:p")) ?? "")?.[0] ?? "";
-  return `<w:tc>${parts.find((p) => p.startsWith("<w:tcPr")) ?? ""}<w:p>${pPr}</w:p></w:tc>`;
+  return `<w:tc>${parts.find((p) => p.startsWith("<w:tcPr")) ?? ""}<w:p>${pPr}</w:p></w:tc>`.replace(WAITS, "");
 }

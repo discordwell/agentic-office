@@ -66,6 +66,15 @@ export const insertedControl =
     return `<${w.el("customXmlInsRangeStart")}${w.revision(id, stamp)}/>${xml}<${w.el("customXmlInsRangeEnd")}${w.attrs({ id: `${id}` })}/>`;
   };
 
+/**
+ * A new content control round whole paragraphs, rows or cells, from its opening tags and closing ones round `inner`: a
+ * range over each of the two says that they are inserted, as Word writes it.
+ */
+export function insertedRound(w: W, ids: RevisionIds, stamp: TurnStamp): (open: string, inner: string, close: string) => string {
+  const range = insertedControl(w, ids, stamp);
+  return (open, inner, close) => `${range(open)}${inner}${range(close)}`;
+}
+
 const REVISION_TAGS = new Set<string>(["ins", "del", "moveFrom", "moveTo"]);
 
 /**

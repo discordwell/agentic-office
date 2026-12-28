@@ -8,6 +8,7 @@ import {
   mainDocumentPart,
   namedPart,
   numbered as countable,
+  isTwin,
   paragraphsOf,
   placesToFill,
   readDocument,
@@ -28,7 +29,7 @@ import type { Laid } from "../layout.ts";
 import { linesOf } from "../session.ts";
 import { chartBooksHeld } from "./chart-books.ts";
 import { counted, insideHeld, leftHeld, nameHeld, pathsHeld, pathsOnce, propertiesHeld, short, type LineAt } from "./office.ts";
-import { dotsIn, openingsHeld, type Opening } from "./marks.ts";
+import { dotsIn, namedIn, openingsHeld, type Opening } from "./marks.ts";
 import type { Held } from "./types.ts";
 
 /** All but a table's grid as it was (w:tblGridChange), which names nobody and shows nobody anything. */
@@ -110,10 +111,10 @@ function placesHeld(stories: readonly Story[], lineOf: LineOf): Held[] {
   const found: Opening[] = [];
   for (const { scope, n } of stories) {
     for (const p of placesToFill(n)) {
-      if (p.twin || !isBare(n, p)) continue;
+      if (p.twin || !isBare(n, p) || (p.k === "typed" && namedIn(p.mark).length === 0)) continue;
       for (const name of p.k === "worked" ? p.names : p.names.slice(0, 1)) found.push({ name, place: KIND[p.k], mark: p.k === "worked" ? `«${name}»` : p.mark, line: lineOf(scope, p.at) });
     }
-    for (const p of paragraphsOf(n)) found.push(...dotsIn(atomsIn(n, p).flatMap((a) => (a.kind === "text" || a.kind === "gap" ? [a.text] : [])).join(""), lineOf(scope, p)));
+    for (const p of paragraphsOf(n)) if (!isTwin(n, p)) found.push(...dotsIn(atomsIn(n, p).flatMap((a) => (a.kind === "text" || a.kind === "gap" ? [a.text] : [])).join(""), lineOf(scope, p)));
   }
   return openingsHeld(found);
 }

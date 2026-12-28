@@ -54,6 +54,8 @@ export type FillItem =
       readonly slot: Extract<Slot, { where: "block" }>;
       /** Texts only: a block control's fill writes no link (fill_block_links). */
       readonly blocks: readonly { readonly text: string }[];
+      /** All it holds is the author's own pending insertion, as in a new item of a section: it gives way with no mark. */
+      readonly isNew?: boolean;
     }
   | OlderItem;
 

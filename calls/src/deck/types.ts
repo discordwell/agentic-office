@@ -282,6 +282,8 @@ export interface DeckClash extends ClashBase {
   readonly shape: number | null;
   /** What theirs changed where the texts do not show it, as in a change. */
   readonly what?: string;
+  /** The words of the new comments for which a box or a slide stands that the other side took out; left out where there is none. */
+  readonly comments?: readonly string[];
 }
 
 export interface DeckJoined extends JoinedBase {

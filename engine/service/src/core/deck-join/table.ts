@@ -125,7 +125,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     if (act === null || to === null) continue;
     const own = (n?.cells ?? []).filter((x) => x.col === c);
     const isIn = (n?.rows.added ?? []).some((r) => wordsOf(gn, r, to).trim() !== "");
-    if ((own.length > 0 || isIn) && !m.clash(act, { slide, unit: "column", path: now[1].path, at: to }, own.some((x) => wroteInBody(x.body)) ? "now" : null)) continue;
+    if ((own.length > 0 || isIn) && !m.clash(act, { slide, unit: "column", path: now[1].path, at: to }, isIn || own.some((x) => wroteInBody(x.body)) ? "now" : null)) continue;
     goneCols.add(to);
     actsC.push(act);
   }
@@ -143,7 +143,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     for (const b of lines.added) {
       const act = m.act(lines, `added ${b}`);
       const lost = act === null ? [] : [...others].filter(([a, k]) => isGone(a) && wordsAt(b, k).trim() !== "").map(([, k]) => k);
-      if (act !== null && lost.length > 0 && m.clash(act, null)) for (const k of lost) (axis === "row" ? colsBack : rowsBack).add(k);
+      if (act !== null && lost.length > 0 && m.clash(act, null, "theirs")) for (const k of lost) (axis === "row" ? colsBack : rowsBack).add(k);
     }
   /** Theirs' new rows and columns that now has already, by now's, each for one: a cell that is new in both ways is theirs. */
   const alikeIn = (own: readonly number[], news: readonly number[], said: (g: Grid, k: number, of: 0 | 1) => string): Map<number, number> => {
@@ -204,7 +204,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     if (act === null || to === null) continue;
     const own = (n?.cells ?? []).filter((x) => x.row === r);
     const isIn = (n?.cols.added ?? []).some((c) => wordsOf(gn, to, c).trim() !== "");
-    if ((own.length > 0 || isIn) && !m.clash(act, { slide, unit: "row", path: now[1].path, at: to }, own.some((x) => wroteInBody(x.body)) ? "now" : null)) continue;
+    if ((own.length > 0 || isIn) && !m.clash(act, { slide, unit: "row", path: now[1].path, at: to }, isIn || own.some((x) => wroteInBody(x.body)) ? "now" : null)) continue;
     goneRows.add(to);
     actsR.push(act);
   }

@@ -131,6 +131,9 @@ function joined(n: Named, p: number, going: ReadonlySet<number>): Merge | null {
   const text = moved.map((c) => source(n, c)).join("");
   const range = elementRange(t, p);
   const removed = [range];
+  // A cell that stays ends with a paragraph, though the last one in it was new.
+  const beside = children(n, n.t.parent[p] ?? -1).filter((c) => c !== p && !going.has(c) && (n.name[c] === "w:p" || (n.name[c] === "w:sdt" && !goesWith(n, c, going))));
+  if (text === "" && n.name[n.t.parent[p] ?? -1] === "w:tc" && beside.length === 0) return settled(n, p);
   const next = after(n, p, going);
   const prev = next === null && !stands(n, p) ? sibling(n, p, -1, going) : null;
   if (text === "") return { splices: [{ ...range, text: "" }], removed, into: null };

@@ -323,6 +323,45 @@ tied to the same place, in the text, the heads and the notes; the lines of those
 rejection takes the data back too. Where the path to the data is one that ao does not read, the words change alone, and a
 note, `data_unread`, says so.
 
+A form can have a part that stands once for each thing it lists, as a table's row for each boat: Word's repeating section.
+`facts.repeats` has each with its items from the top, the lines that show them and the ids of their fields.
+
+```js
+const [boats] = found.facts.repeats; // { id, name: "Boats", items: [{ id, lines, fields }, …], open }
+await change(
+  file,
+  [
+    { itemAfter: boats.items.at(-1).id, values: { Boat: "Gull", Berth: 9 } }, // one more, like that one
+    { removeItem: boats.items[0].id },
+  ],
+  { author: "Ann Teal" },
+);
+```
+
+A new item has the words of the one it is like, and its fields are empty but for `values`, which go by the fields' names,
+whatever their case and spaces. A picture or a figure in a field, which no value can empty, comes along as it is, and a note,
+`item_kept`, names the field. Several after one item stand in the order given. A section keeps one item at least. One
+that its maker locked, or whose items the file keeps as data beside the text, is not `open`.
+
+`facts.places` has what is still to be filled in, once for each name and mark: a field of a form that holds nothing, a
+merge field, and the marks that people type, as `[Client]`, `«Client»`, `<<Client>>`, `{{Client}}`, `{Client}` and a row of
+dots, which goes by the words before it. Square brackets are often words: `sure` is false for `[sic]` and for a clause as
+`[and any guest]`, and who calls decides.
+
+```js
+found.facts.places[0]; // { name: "Client", place: "typed", mark: "[Client]", sure: true, open: true, count: 5, lines: […] }
+await change(
+  file,
+  [
+    { place: "Client", value: "Tove Berg" }, // every place of that name, whatever its brackets, in the look of its mark
+    { place: "Start", value: { date: "2027-05-03" } }, // as the field's pattern or the document writes a day
+    { place: "[Yard]", value: "Alder Quay", line }, // of this mark alone, and on this line alone
+    { place: "[●]", value: "5 per cent", nth: 2 }, // the second of several that nothing tells apart
+  ],
+  { author: "Ann Teal" },
+);
+```
+
 The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
 which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a
 paragraph and no item 12, and `` `- ${plain("5 * 3")}` `` an item with two figures and a star. It takes the words of one
@@ -741,9 +780,13 @@ The letters, the drawings and the pixels of pictures under the black are taken o
 marks and fields there and what those held. Copies of the words go from the properties, the bookmarks and what is read
 aloud; attached files go as a whole, as any of them may hold one, and `notes` says so. Then the file is read again, and is
 given back only if nothing of it is left. Otherwise the call is refused as `not_provable`, with where it is and, for a
-drawing that goes on past the box, the box that takes it. A scan has no words to look for: black out a box on it. The
-black is as wide as the words were, and a typeface in the file keeps the shapes of the letters that it had, so somebody
-may still guess at a short word from a list.
+drawing that goes on past the box, the box that takes it. The black is as wide as the words were, and a typeface in the
+file keeps the shapes of the letters that it had, so somebody may still guess at a short word from a list.
+
+A scan has no words to look for: black out a box on it, and give the words beside it, `{ blackOut: "Karl Wren" }`, to have
+them out of the title, the bookmarks and wherever else the file says them. A note, `page_unsearched`, names each page on
+which nobody could look, in `line`. Words that are found nowhere refuse the call, as `words_not_found`, or as
+`page_unsearched` where such a page may have them.
 
 A signed file takes what its signatures allow, written after the signed bytes, which stay as they were. An edit that would
 break a signature is refused, unless the call has `breakSignature: true`. `written` in the answer says how the file was
@@ -792,10 +835,20 @@ an answer keeps the comment that the other side took off, and a clash with `comm
 join is counted before it is given back. If a word would be missing, stand there twice or be in another line, and no clash
 says so, the call is refused as `words_lost` or `words_misplaced`, and `refused[0].words` has the words.
 
-Tracked changes in `theirs` come over under their own authors. What it did directly is tracked where `now` tracks
-changes, or as `tracked` says. Word keeps no tracked change of some things, as a link, a comment, a style or the paper,
-and a note, `not_tracked`, names those that came over. `differs` says what a program that shows `theirs` has to change to
-show the file given back.
+A field of a form, a content control or an older one, is one thing in this: what it holds comes whole, with the tick, the
+day or the data behind it, however near to other changes it stands, and a value from both sides is a clash. A join that
+would give a field what neither side gave it is refused, with `value_lost`.
+
+A comment goes with the line that somebody took out, with the answers to it, and a note, `comment_taken`, names it. What
+one side said to a comment that the other had not seen when it took the comment or its line out keeps it, with its line,
+and is a clash: `comments` has the new words for which a line stands, and `comment` the id of a comment that itself is what
+both changed. A comment over several lines stands on those that are left.
+
+Tracked changes in `theirs` come over under their own authors, each once, and one that `theirs` accepted or rejected
+is decided. What it did directly is tracked where `now` tracks changes, or as `tracked` says. Word keeps no tracked
+change of some things, as a link, a comment, a style or the paper, and a note, `not_tracked`, names those that came
+over, as a tick. `differs` says what a program that shows `theirs` has to change to show the file given back. Words
+that wait in `now` are words like others: whoever wrote them can change them or take them out in the next copy.
 
 `only` takes single changes by their ids, and `join({ base: after, theirs: before, now })` takes back what was done
 between the two. A footnote goes with its mark. A change that cannot be alone, as a row of a table that came whole, does
@@ -822,11 +875,15 @@ an item, a caption or a note came or went are the numbers that other lines name 
 note, `numbers_renewed`, says how many lines outside the cut show another one now.
 
 Lines are found in a `now` that has moved on by the ids of their paragraphs, by their words and by what stands beside
-them; a note, `line_gone`, names one that is not there, and words typed into it stand where it stood. Where nothing is
-left in the small file, its lines go from the whole one; they, or what is typed in their place, come back where they
-stood. The changes, clashes and notes of the answer speak of the lines of `cut.file`, and `cut.places` says where these
-stand in the file. An editor that writes files its own way gives `join` the small file as it writes it before
-anybody types, `{ ...base, shown }`: what is otherwise in that one is no change.
+them; a note, `line_gone`, names one that is not there, and words typed into it stand where it stood. What stands in
+the small file stands in the whole one: a paragraph of which every word was deleted is an empty line there too, also
+when it is the only one of the cut. A line that is to go is cut together with one beside it, since a Word file has one
+paragraph at least, or taken out of the whole file with `change` and `remove`. Lines that went come back where they
+stood. A comment that reaches beyond the cut is one comment: answered or taken off in the cut, it is so in the whole
+file, and it stays on its other lines where one of them goes. The changes, clashes and notes of the answer speak of the
+lines of `cut.file`, and `cut.places` says where these stand in the file. An editor that writes files its own way gives
+`join` the small file as it writes it before anybody types, `{ ...base, shown }`: what is otherwise in that one is no
+change.
 
 A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
 the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`.
@@ -919,11 +976,11 @@ Comments, movements, sections, the words and looks of masters and layouts, and t
 
 Where one side presses Enter in a line, or makes one line of two, each part has the words that the other wrote in it. The
 shapes of a SmartArt diagram are joined one by one, by their words. Words that somebody typed in a box stand, with the
-group or the slide it is in, where the other side took that out.
+group or the slide it is in, where the other side took that out, and so does a box or a slide with a new comment on it.
 
-`join` counts the words of the deck it made against the three it was given, on slides and in their tables, diagrams,
-notes, comments and alt texts. If one were lost, doubled or in another line, and no clash said so, it would give no file:
-the refusal has the code `words_lost` or `words_misplaced`, and the words in `words`.
+`join` counts the words of the deck it made against the three it was given, on slides and in their tables, charts,
+diagrams, notes, comments and alt texts. If one were lost, doubled or in another line, and no clash said so, it would give
+no file: the refusal has the code `words_lost` or `words_misplaced`, and the words in `words`.
 
 `{ base: after, theirs: before, now }` takes back what was done between `before` and `after`, all of it or `only` some,
 days later too. A slide copied from another deck brings its pictures, layout, master, theme and packed fonts, and takes
@@ -944,7 +1001,9 @@ Only the pages that differ are read.
 
 An older copy may still have words that were blacked out since. Nothing of `theirs` comes over that says what stood under
 the black of `now`, as the older copy has it. `never` keeps other words out too:
-`join(files, { author, never: { words: ["Karl Wren"] } })`.
+`join(files, { author, never: { words: ["Karl Wren"] } })`. A note, `kept_out`, says on which page something stayed out.
+The words themselves stand nowhere in the answer, as whoever reads it may be the one who is not to see them: its changes,
+clashes and notes have `…` in their place.
 
 Where `theirs` or `now` is another paper under the same name, nothing comes over, and a note, `another_paper`, says so.
 

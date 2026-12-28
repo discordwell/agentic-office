@@ -81,7 +81,7 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean, news: New
     taken.add(j);
   };
   // One of the other version, which was put in here before.
-  const isNew = ys.map((y) => news?.slides.get(y.key) === wordsOfSlide(y) && !xs.some((x) => x.key === y.key));
+  const isNew = ys.map((y) => news?.slides.has(y.key) === true && news.slides.get(y.key) === wordsOfSlide(y) && !xs.some((x) => x.key === y.key));
   const byId = new Map(ys.map((y, j) => [y.key, j] as const));
   if (!rewritten)
     xs.forEach((x, i) => {

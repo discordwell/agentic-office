@@ -1,5 +1,6 @@
 // The proof of a join, which needs no knowledge of how it was made: each word stands in the file as often as in `now`,
 // more or less by as much as `theirs` has it more or less than `base`; or both sides changed it alike, or a clash has it.
+// What a form's field holds is seen likewise, as many show it by no word: a tick, a choice, a date's day.
 import { attr, viewOf, wordsOf } from "@agentic-office/service/core";
 import { rebuilt } from "../compare/habits.ts";
 import { unitsOf, type Unit } from "../compare/units.ts";
@@ -74,7 +75,7 @@ export interface Joined {
   readonly whole: boolean;
   /** The lines of the clashes. */
   readonly met: ReadonlySet<Laid>;
-  /** The comments of the clashes over what they say, by their ids in each file. */
+  /** What the comments say that are in a clash or a note, or on words that wait to go. */
   readonly talked: readonly string[];
 }
 /** The words that stand in the file too often or not often enough, in their order there; none where all are accounted for. */
@@ -104,10 +105,7 @@ function unaccounted({ base, theirs, now, file, told, whole, met, talked }: Join
   const [gT, cT, gN, cN] = [count(gone), count(came), count(beyond(B, N)), count(beyond(N, B))];
   // Of a table that stays whole for a word somebody wrote in it, that is all its words.
   const clash = new Set(met.size === 0 ? [] : [base, theirs, now].flatMap((l) => [...unitsOf(l).values()].flatMap((units) => units.filter((u) => met.has(u.line)).flatMap((u) => readIn(u.words.replaceAll("\n", " "))))));
-  if (place.length === 0)
-    for (const l of [base, theirs, now])
-      for (const line of l.lines)
-        for (const c of line.comments) if (met.has(line) || talked.includes(c.id.replace(/^cmt:/u, ""))) for (const x of [c, ...c.answers]) for (const w of readIn(x.text)) clash.add(w);
+  if (place.length === 0) for (const text of [...talked, ...[...met].flatMap((line) => line.comments.flatMap((c) => [c, ...c.answers].map((x) => x.text)))]) for (const w of readIn(text)) clash.add(w);
   // A line that stands in a clash has its notes with it.
   if (met.size > 0 && place.includes("footnotes"))
     for (const l of [base, theirs, now]) {
@@ -160,4 +158,38 @@ export function strayWords({ base, theirs, now, file, told, whole, met }: Joined
     for (const [left, w, right] of beside(u.words)) if (whole || near.has(left) || near.has(right)) stands.set(w, (stands.get(w) ?? 0) + 1);
   }
   return [...more].flatMap(([w, n]) => (n > (stands.get(w) ?? 0) && !clash.has(w) ? [w] : []));
+}
+
+/** The fields of a file by their ids, each with its line; those of one name that the file gives to several are told apart by their number. */
+function fieldsIn({ lines }: Layout): Map<string, { readonly field: Laid["fields"][number]; readonly line: Laid }> {
+  return new Map(lines.flatMap((line) => line.fields.map((field) => [field.id, { field, line }] as const)));
+}
+/** `id` without the number of a field among those of one name. */
+const nameOf = (id: string): string => id.replace(/~\d+$/u, "");
+/**
+ * A field that does not hold what it must: what `theirs` gave it, or what it holds in `now` where `theirs` left it. One
+ * that not all four files have, or that shares its name with more in one of them than in another, is passed over.
+ */
+export function lostValue(base: Layout, theirs: Layout, now: Layout, file: Layout, { whole, met }: { readonly whole: boolean; readonly met: ReadonlySet<Laid> }): Laid["fields"][number] | null {
+  const all = [base, theirs, now, file].map(fieldsIn);
+  const [b, t, n, f] = all as [(typeof all)[number], (typeof all)[number], (typeof all)[number], (typeof all)[number]];
+  if (f.size === 0) return null;
+  const counts = all.map((some) => {
+    const out: Count = new Map();
+    for (const id of some.keys()) out.set(nameOf(id), (out.get(nameOf(id)) ?? 0) + 1);
+    return out;
+  });
+  // A clash over a table is one over each of its rows.
+  const isMet = (l: Laid): boolean => met.has(l) || [...met].some((m) => m.kind === "table" && m.scope === l.scope && m.path.every((step, k) => step === l.path[k]));
+  for (const [id, { field }] of f) {
+    const [x, y, z] = [b.get(id), t.get(id), n.get(id)];
+    if (x === undefined || y === undefined || z === undefined || new Set(counts.map((c) => c.get(nameOf(id)))).size > 1) continue;
+    const [was, theirsIs, own, is] = [x, y, z, { field }].map((o) => o.field.value);
+    if (is === own && (!whole || theirsIs === was)) continue;
+    if (is === theirsIs && theirsIs !== was) continue;
+    // Words that both sides wrote in, apart from each other, are the words of both: they are counted with the others.
+    if (field.kind === "words" && whole && theirsIs !== was && own !== was) continue;
+    if (![x, y, z].some((o) => isMet(o.line))) return field;
+  }
+  return null;
 }
