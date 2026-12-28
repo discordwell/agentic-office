@@ -5,7 +5,7 @@ import { arrayOf, dictOf, nameOf, numOf, pdfArray, pdfDict, pdfNum, pdfRef, pdfS
 import { at, boxOf, resolve, toDisplay, type PdfModel, type PageNode } from "../read/index.ts";
 import { textBytes } from "../fill/text-bytes.ts";
 import { userBox, userPoint } from "../notes/space.ts";
-import { destOf, destPage } from "../pages/outline.ts";
+import { destOf, destPage } from "../read/destinations.ts";
 import type { Page } from "../words/page.ts";
 import { aimOf, titled, type Aim } from "./aim.ts";
 import { Bookmarks, type Bookmark } from "./bookmarks.ts";

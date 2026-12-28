@@ -1,7 +1,7 @@
 // A PNG for a PDF's page (ISO/IEC 15948). Its deflated rows are the ones a PDF holds, so a picture with no
 // transparency goes in as it is; one with any is laid on white, the page's own colour, and one stored interlaced is
 // put in row order, both at 8 bits a colour.
-import { unzlibSync } from "fflate";
+import { unzlibSync, zlibSync } from "fflate";
 import { unfilter } from "../projection/png.ts";
 import { joined, pngRows } from "./bytes.ts";
 import { orientationOf, tiffHead } from "./ifd.ts";
@@ -177,11 +177,15 @@ function reader(c: Chunks): Read {
   };
 }
 
-/** The whole picture on white, in row order: a grey one as one byte a pixel, any other as three. */
-function onWhite(c: Chunks): { readonly rows: Uint8Array; readonly channels: 1 | 3 } {
+/**
+ * The whole picture in row order, a grey one as one byte a pixel, any other as three: on white, or with `clear` as it is,
+ * beside how much of each pixel shows.
+ */
+function flat(c: Chunks, clear: boolean): { readonly rows: Uint8Array; readonly channels: 1 | 3; readonly alpha: Uint8Array } {
   const { head } = c;
   const channels = head.type === 0 || head.type === 4 ? 1 : 3;
   const rows = new Uint8Array(head.w * head.h * channels);
+  const alpha = new Uint8Array(clear ? head.w * head.h : 0);
   const read = reader(c);
   const px = new Uint8Array(4);
   for (const block of blocksOf(c)) {
@@ -191,14 +195,16 @@ function onWhite(c: Chunks): { readonly rows: Uint8Array; readonly channels: 1 |
       const row = block.rows.subarray(y * stride, (y + 1) * stride);
       for (let x = 0; x < block.w; x++) {
         read(row, x, px);
-        const a = px[3] ?? 255;
-        const at = ((y0 + y * dy) * head.w + x0 + x * dx) * channels;
+        const pixel = (y0 + y * dy) * head.w + x0 + x * dx;
+        const a = clear ? 255 : (px[3] ?? 255);
+        if (clear) alpha[pixel] = px[3] ?? 255;
+        const at = pixel * channels;
         for (let k = 0; k < channels; k++)
           rows[at + k] = a === 255 ? (px[k] ?? 0) : Math.round(((px[k] ?? 0) * a + 255 * (255 - a)) / 255);
       }
     }
   }
-  return { rows, channels };
+  return { rows, channels, alpha };
 }
 
 /** The palette on white. */
@@ -209,15 +215,17 @@ function paletteOnWhite(palette: Uint8Array, alphas: Uint8Array | null): Uint8Ar
   return rgb;
 }
 
-export function readPng(b: Uint8Array): PageImage {
+/** `clear`: what is clear in it stays so (PageImage.alpha). */
+export function readPng(b: Uint8Array, clear = false): PageImage {
   const c = chunksOf(b);
   const { head, icc } = c;
   const page = { w: head.w, h: head.h, orientation: c.orientation, tall: 1, inverted: false, cut: false } as const;
   const mixed = head.interlaced || head.type === 4 || head.type === 6 || clearOf(c) !== null;
-  if (mixed) {
-    const { rows, channels } = onWhite(c);
+  if (mixed || (clear && c.clear !== null)) {
+    const { rows, channels, alpha } = flat(c, clear);
+    const seen = alpha.some((a) => a < 255) ? { alpha: zlibSync(alpha) } : {};
     const space: ImageSpace = { t: channels === 1 ? "gray" : "rgb", icc };
-    return { ...page, bits: 8, space, data: { t: "png_rows", bytes: pngRows(rows, head.w * channels, channels) } };
+    return { ...page, ...seen, bits: 8, space, data: { t: "png_rows", bytes: pngRows(rows, head.w * channels, channels) } };
   }
   inflated(c, head.h * (strideOf(head.w, head) + 1));
   const space: ImageSpace =

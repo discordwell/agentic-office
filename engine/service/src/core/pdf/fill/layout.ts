@@ -321,7 +321,7 @@ export function singleLine(
   };
 }
 
-/** One character centred in each of `cells` cells; a fixed size too tall for the box drawn and stored smaller. */
+/** One character centred in each of `cells` cells; a fixed size too tall for the box, or too wide for a cell, drawn and stored smaller. */
 export function combCells(
   font: DrawFont,
   box: Box,
@@ -331,10 +331,11 @@ export function combCells(
 ): { size: number; runs: Placed[]; store: boolean } {
   const cell = box.w / cells;
   const chars = Array.from(text);
-  const widest = Math.max(1, ...chars.map((c) => textWidth(font, codesOf(font, c), 1)));
+  const letter = Math.max(0, ...chars.map((c) => textWidth(font, codesOf(font, c), 1)));
+  const widest = Math.max(1, letter);
   const size =
     given > 0
-      ? Math.max(MIN_AUTO, Math.min(given, floorTenth(lineTall(font, box))))
+      ? Math.max(MIN_AUTO, Math.min(given, floorTenth(lineTall(font, box)), letter * given > cell ? floorTenth(cell / letter) : given))
       : Math.max(
           MIN_AUTO,
           floorTenth(Math.min(MAX_AUTO, (box.h - 2 * PAD) / height(font), (cell * 0.9) / widest)),

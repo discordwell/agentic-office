@@ -91,7 +91,10 @@ export async function openObjects(
   if (plain !== null && "refusal" in plain) return plain;
   let doc: ObjectDoc;
   try {
-    doc = objectDoc(bytes, chain, await parseBodies(plain?.twin ?? bytes), plain);
+    const bodies = await parseBodies(plain?.twin ?? bytes);
+    // Where the chain lists too little, the numbers in use are those of the objects found.
+    const size = chain.repaired ? bodies.refs().reduce((most, r) => Math.max(most, r.num + 1), chain.size) : chain.size;
+    doc = objectDoc(bytes, { ...chain, size }, bodies, plain);
   } catch (error) {
     return refuse("malformed", `the objects could not be parsed: ${String(error)}`);
   }

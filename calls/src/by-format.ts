@@ -10,6 +10,8 @@ import { changeDeck } from "./deck/change.ts";
 import { readDeck } from "./deck/read.ts";
 import { joinWord } from "./join/join.ts";
 import { originOf } from "./origin.ts";
+import { changePdf } from "./pdf/change.ts";
+import { readPdf } from "./pdf/read.ts";
 import { readWord } from "./read.ts";
 import type { Changed, ChangeOptions, Compared, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions } from "./types.ts";
 
@@ -26,6 +28,7 @@ const SERVED: Partial<Record<Format, Calls>> = {
   word: WORD,
   workbook: { read: readBook, change: changeBook, compare: compareBooks, join: joinWorkbooks },
   deck: { read: readDeck, change: changeDeck },
+  pdf: { read: readPdf, change: changePdf },
 };
 
 const FORMATS = { wordprocessing: "word", spreadsheet: "workbook", presentation: "deck" } as const;

@@ -274,3 +274,4 @@ export async function wordFromPdfBytes(
     opened.engine.close();
   }
 }
+export { readText } from "./direction.ts";

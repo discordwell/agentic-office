@@ -6,7 +6,7 @@ import type { Rect } from "@agentic-office/types";
 import { blanksInWords, type Glyph } from "./pdfium-blanks.ts";
 import { float64, int32 } from "./pdfium-direct.ts";
 import type { AnnotsAnswer, CharsAnswer, FieldsAnswer, ObjectsAnswer } from "./pdfium-jobs.ts";
-import { drawnGlyph, settingOf, type Setting } from "./pdfium-glyph.ts";
+import { drawnGlyph, settingOf, sizesOf, type Setting } from "./pdfium-glyph.ts";
 import { layersOf, objectIndex, utf16, utf8 } from "./pdfium-marks.ts";
 import { filledOf, outlineOf } from "./pdfium-path.ts";
 
@@ -102,15 +102,17 @@ interface OfObject {
 /** What the characters one text object draws share, read from character `i` of text page `t`; `box` holds 24 bytes. */
 function ofObject(l: WrappedPdfiumModule, t: number, i: number, obj: number, box: number): OfObject {
   const fill = colorOf(l, box, (r, g, b, a) => l.FPDFText_GetFillColor(t, i, r, g, b, a));
+  const setting = settingOf(l, t, i, box);
+  const angle = Math.round((l.FPDFText_GetCharAngle(t, i) * 180) / Math.PI);
   const look = {
     font: utf8(l, (b, n) => l.FPDFText_GetFontInfo(t, i, b, n, 0)),
     mode: obj === 0 ? -1 : l.FPDFTextObj_GetTextRenderMode(obj),
     color: fill?.rgb ?? "#000000",
     alpha: fill?.alpha ?? 255,
     weight: l.FPDFText_GetFontWeight(t, i),
-    angle: Math.round((l.FPDFText_GetCharAngle(t, i) * 180) / Math.PI),
+    angle: setting.turned ? (angle + 180) % 360 : angle,
   };
-  return { look, setting: settingOf(l, t, i, box) };
+  return { look, setting };
 }
 
 /** A page's characters, those PDFium generates inside a word left out. */
@@ -122,6 +124,7 @@ export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
     const objects = objectIndex(l, page);
     const out = [];
     const glyphs: Glyph[] = [];
+    const sized: Parameters<typeof sizesOf>[0][number][] = [];
     const shared = new Map<number, OfObject>();
     const count = l.FPDFText_CountChars(text);
     for (let i = 0; i < count; i++) {
@@ -137,9 +140,13 @@ export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
       if (!apart) shared.set(obj, own);
       const glyph = drawnGlyph(l, text, i, code, own.setting, box);
       glyphs.push({ ch, generated: obj === 0, at, ...glyph });
+      // A letter of a typeface that the file only names has no shape here, and a box of no height: an em stands for it.
+      const flat = obj !== 0 && !apart && own.setting.level && own.look.angle === 0 && rect.bottom - rect.top < 0.05;
+      // A font of drawings has no name.
+      sized.push({ font: own.setting.font, size: glyph.size, height: obj === 0 || own.look.font !== "" ? 0 : rect.bottom - rect.top });
       out.push({
         ch,
-        rect,
+        rect: flat ? { ...rect, top: origin.y - 0.8 * glyph.size, bottom: origin.y + 0.2 * glyph.size } : rect,
         size: glyph.size,
         ...own.look,
         obj: info?.index ?? -1,
@@ -149,8 +156,9 @@ export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
         ...(info === undefined || info.layers.length === 0 ? {} : { layers: info.layers }),
       });
     }
-    const inWords = blanksInWords(glyphs);
-    return out.filter((_, i) => !inWords.has(i));
+    const sizes = sizesOf(sized);
+    const inWords = blanksInWords(glyphs.map((g, i) => ({ ...g, size: sizes[i] ?? g.size })));
+    return out.flatMap((c, i) => (inWords.has(i) ? [] : [{ ...c, size: sizes[i] ?? c.size }]));
   } finally {
     l.pdfium.wasmExports.free(box);
     map.free();
@@ -324,12 +332,12 @@ const FIELD_KINDS = [
  * The form layer's fields, each once with its widgets counted. A checkbox's or radio's value is the state of its
  * checked widget, as the form layer reads /AS, or "Off": what /V holds when the two agree.
  */
-export function fields(l: WrappedPdfiumModule, d: OpenDoc): FieldsAnswer {
+export function fields(l: WrappedPdfiumModule, d: OpenDoc, on?: readonly number[]): FieldsAnswer {
   const found = new Map<
     string,
     { fullName: string; kind: string; value: string; widgets: number }
   >();
-  for (let p = 0; p < d.pageCount; p++) {
+  for (const p of on ?? Array.from({ length: d.pageCount }, (_, k) => k)) {
     withPage(l, d, p, (page) => {
       l.FORM_OnAfterLoadPage(page, d.form);
       try {

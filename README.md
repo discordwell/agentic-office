@@ -410,7 +410,9 @@ With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or 
 
 ##### PDFs
 
-The types below stand. Until a version serves them, a PDF is answered with the code `format_not_served`.
+`read` serves PDFs, and `change` serves the fields of their forms and what lies on their pages: marks, and words, ticks and
+pictures put at a place. The edits of whole pages, of printed words and of what is blacked out are the shape of what it
+will take: until a version serves one, it is refused with the code `not_served`.
 
 ```js
 const file = await readFile("mooring.pdf");
@@ -418,24 +420,33 @@ const pdf = await read(file);
 if (!pdf.ok || pdf.format !== "pdf") throw new Error("no PDF");
 
 const of = (part) => pdf.lines.filter((l) => l.part === part);
-of("pages")[0]; // { line: "g4xrar", page: 1, width: 595, height: 842, turn: 0, holds: "words", … }
-of("words")[0]; // { line: "b66hmv", page: 1, box: [72, 64, 210, 18], text: "# Mooring licence", … }
-of("fields")[0]; // { field: "boat.name", kind: "text", label: "Boat", value: null, required: true, fixed: null, … }
-of("marks")[0]; // { line: "k2wd9f", kind: "highlight", on: "two days", words: "Three?", author: "Karl Wren", … }
+of("words")[0]; // { line: "p1x72y65", page: 1, box: [72, 65.5, 148, 18.8], text: "# Mooring licence", … }
+of("fields")[0]; // { line: "f8", field: "boat.name", kind: "text", label: "Boat", value: null, required: true, fixed: null, … }
+of("marks")[0]; // { line: "m12", kind: "highlight", on: "two days", words: "Three?", author: "Karl Wren", … }
+of("pages")[0]; // { line: "p1", page: 1, width: 595, height: 842, turn: 0, holds: "words", … }
 pdf.facts.signatures; // [{ by: "Berth office", intact: true, addedSince: false, … }]
 pdf.facts.may; // { fill: true, mark: true, words: false, pages: false }
 ```
 
 Every line has a `page`, from 1, and a `box`, `[x, y, width, height]` in points from the top left corner of the page as a
-viewer shows it, so a click on a drawn page needs only its scale. `read(file, { page: 3 })` gives the lines of one page.
+viewer shows it, so a click on a drawn page needs only its scale. `read(file, { page: 3 })` reads one page and no other,
+which takes a small part of the time that a long file does. `facts` has the links, the headings, the attached files and
+who signed it. A file that asks for a password is refused as `encrypted`.
 
 A field is filled by its name. A choice takes its value or the word it shows, a checkbox `true` or `false`, and `null`
-empties a field:
+empties a field. A number is written with the marks that the field itself writes, and a text is read as a person types it:
 
 ```js
 const author = "Ann Teal";
-await change(file, [{ field: "boat.name", value: "Heron" }, { field: "insured", value: true }], { author });
+const filled = await change(file, [{ field: "boat.name", value: "Heron" }, { field: "insured", value: true }], { author });
+for (const c of filled.changes) console.log(c.field, c.now, c.followed ? "(follows)" : "");
+// boat.name Boat [required]: Heron
+// insured Insured: checked
 ```
+
+Each field is drawn as every viewer shows it, in the form's own typeface, or in one that comes with ao where that lacks a
+letter. A sum that the form works out by itself follows; one that only a script knows is named in a note,
+`not_worked_out`, as no script is run.
 
 A mark lies on the page and can be moved, changed and taken off again: a note, a highlight, a stamp, and also words, a
 tick or a picture put where a person clicked. The page's own size and typeface are taken where none is given:
@@ -456,7 +467,9 @@ await change(
 );
 ```
 
-`{ back: line, from: earlier }` puts a mark back as another state of the file has it.
+A mark's `box` is its place and its size: a picture is drawn as wide and as high as it, and words go on to the next line
+in a narrower one. `{ back: line, from: earlier }` puts a mark back as another state of the file has it: one that was taken off, moved
+or worded otherwise since.
 
 `pages` is the list of all pages the file has from then on. A page that is not in it goes:
 

@@ -91,8 +91,8 @@ export interface EngineDoc {
    * are read, so that they need not be handed over. Without it, as where a layer is switched off, the caller asks `chars`.
    */
   lined?(page: number, shown: ShownPage): Promise<PageLines>;
-  /** PDFium's own form layer. */
-  formFields(): Promise<
+  /** PDFium's own form layer: every field, or those that stand on `pages`, each of which it opens for it. */
+  formFields(pages?: readonly number[]): Promise<
     readonly {
       readonly fullName: string;
       readonly kind: string;

@@ -4,7 +4,7 @@
 import { inflate, unpredict } from "./inflate.ts";
 import { revisionsOf, type RevisionSpan } from "./revisions.ts";
 import { Cursor, latin1Bytes, lastIndexOf, readIndirect, readValue } from "./syntax.ts";
-import { arrayOf, dictOf, nameOf, numOf, type PdfDict, type PdfValue } from "./value.ts";
+import { arrayOf, dictOf, nameOf, numOf, type PdfDict, type PdfValue, objRef } from "./value.ts";
 
 /** hybrid: a table whose trailer names an /XRefStm; objects in object streams are listed only there. */
 export type XrefForm = "table" | "stream" | "hybrid";
@@ -57,7 +57,7 @@ export function readXref(bytes: Uint8Array): XrefChain {
   const live = liveEntries(sections);
   checkOffsets(bytes, live, problems);
   const { revisions, sectionRevision } = revisionsOf(bytes, sections, problems);
-  const trailer = mergedTrailer(sections);
+  const trailer = withRoot(bytes, mergedTrailer(sections), problems);
   // A loop, not Math.max(...keys): a long printed workbook converts to more objects than a call takes arguments.
   let largest = -1;
   for (const num of live.keys()) if (num > largest) largest = num;
@@ -253,6 +253,22 @@ function checkOffsets(
 function note(problems: string[], bad: number, what: string): number {
   if (bad < 3) problems.push(what);
   return 1;
+}
+
+const ROOT = /\/Root\s+(\d+)\s+(\d+)\s+R\b/gu;
+const CATALOG = /(?:^|\s)(\d+)\s+(\d+)\s+obj\s*<<(?:(?!endobj)[\s\S]){0,2000}?\/Type\s*\/Catalog\b/gu;
+
+/**
+ * The trailer of a file whose cross-reference is not where the file says, or damaged, as viewers mend one: its catalog is
+ * the last one that a trailer anywhere in the file names, else the last there is. An encrypted file's is not mended.
+ */
+function withRoot(bytes: Uint8Array, trailer: PdfDict, problems: string[]): PdfDict {
+  if (trailer.has("Root") || problems.length === 0) return trailer;
+  const text = new TextDecoder("latin1").decode(bytes);
+  if (/\/Encrypt\s+\d+\s+\d+\s+R\b/u.test(text)) return trailer;
+  const last = [...text.matchAll(ROOT)].at(-1) ?? [...text.matchAll(CATALOG)].at(-1);
+  if (last === undefined) return trailer;
+  return new Map(trailer).set("Root", { t: "ref", v: objRef(Number(last[1]), Number(last[2])) });
 }
 
 function mergedTrailer(sections: readonly XrefSection[]): PdfDict {
