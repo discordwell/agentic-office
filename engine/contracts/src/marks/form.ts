@@ -1,7 +1,8 @@
 // The tokens of the form fields that take words, a content control's or an older field's, and the words in their quotes.
 // An older drop-down that shows none has no quotes.
+import { TOKENS } from "./tokens.ts";
+
 const FORM = /^⟦(?:control "(.*)"|field FORM(?:TEXT|DROPDOWN)(?:: "(.*)")?)⟧$/su;
-const TOKENS = /⟦(?:[^⟦⟧]|⟦[^⟦⟧]*⟧)*⟧/gu;
 
 /** An older text field with no words, or with blanks alone. */
 const BLANK = /^⟦field FORMTEXT(?:: "\s*")?⟧$/u;

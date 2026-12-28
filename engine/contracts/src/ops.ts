@@ -58,6 +58,7 @@ import {
   OpIdSchema,
   RevisionKeySchema,
 } from "./schemas.ts";
+import { TOKEN_SOURCE } from "./marks/tokens.ts";
 
 export * from "./fold-kinds.ts";
 export * from "./section-ops.ts";
@@ -103,7 +104,9 @@ const TypedSpanSchema: Schema<TypedSpan> = z.strictObject({
   side: opt(z.enum(["before", "after"])),
 });
 /** A field's, an equation's or a form field's token, as a line types it (NewBlock.fields, ReplaceText.fields). */
-const FIELD_TOKEN = z.string().regex(/^⟦(?:field|equation|control|check box)(?: [^⟦⟧]+)?⟧$/u);
+const FIELD_TOKEN = z
+  .string()
+  .regex(new RegExp(`^(?=⟦(?:field|equation|control|check box)(?: [^⟧]|⟧))${TOKEN_SOURCE}$`, "u"));
 export const ReplaceTextSchema: Schema<ReplaceText> = z.strictObject({
   op: z.literal("replace_text"),
   anchor: AnchorIdSchema,

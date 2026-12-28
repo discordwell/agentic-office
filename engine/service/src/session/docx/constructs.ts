@@ -103,9 +103,9 @@ function refMarks(state: DocState): DeclaredConstruct[] {
   });
 }
 
-/** Whether a text's tokens (NewBlock.fields) make a form field: a new one, or a copy of an older drop-down or box. */
+/** Whether a text's tokens (NewBlock.fields) make a control: a new form field, or a copy of one the file has. */
 const makesForm = (fields: readonly string[] | undefined): boolean =>
-  (fields ?? []).some((t) => newField(t) !== null || t.startsWith("⟦field FORM"));
+  (fields ?? []).some((t) => newField(t) !== null || /^⟦(?:control|field FORM)/u.test(t));
 
 /** A control declared on each block that holds one the op's text made. */
 const formsOn = (state: DocState, on: readonly AnchorId[]): DeclaredConstruct[] =>

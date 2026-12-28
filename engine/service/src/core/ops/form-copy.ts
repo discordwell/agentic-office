@@ -2,7 +2,7 @@
 // paragraph (constructs/new-control.ts). A token that a control of the part shows, typed with no kind of its own, makes
 // a field of that control's kind, as a copy and paste in Word does: its list, its date's format, its box's signs.
 import type { RefusalReason } from "@agentic-office/contracts";
-import { newField, type NewField } from "@agentic-office/contracts/marks";
+import { newField, type NewField, tokensIn } from "@agentic-office/contracts/marks";
 import type { DocOp } from "@agentic-office/types";
 import { HexIds } from "../comments/ids.ts";
 import { dateProblem } from "../constructs/fill.ts";
@@ -108,7 +108,6 @@ export function dateUseAt({ wdoc: { sheet }, batch = [] }: Context, story: Story
   return usualDate(styledProps(sheet, sheet.defaultParagraph, null).lang, words);
 }
 
-const tokensOf = (text: string): string[] => text.match(/⟦[^⟦⟧]*⟧/gu) ?? [];
 /** The tokens of `a` that `b` has not, each as often as it is over. */
 function over(a: readonly string[], b: readonly string[]): string[] {
   const left = [...b];
@@ -121,9 +120,9 @@ function over(a: readonly string[], b: readonly string[]): string[] {
 
 /** The control each typed token takes the place of: those the text shows no more, in order, where as many are typed. */
 function replacedBy(wdoc: WDoc, story: Story, { at, texts, was = "" }: FormSpot): ReadonlyMap<string, Control> {
-  const now = texts.flatMap(tokensOf);
-  const gone = over(tokensOf(was), now);
-  const typed = over(now, tokensOf(was)).filter((x) => newField(x) !== null);
+  const now = texts.flatMap(tokensIn);
+  const gone = over(tokensIn(was), now);
+  const typed = over(now, tokensIn(was)).filter((x) => newField(x) !== null);
   if (gone.length !== typed.length || new Set(typed).size !== typed.length) return new Map();
   const end = story.named.t.pair[at] ?? at;
   const controls = [...allPieces(story.blocks)].filter(
