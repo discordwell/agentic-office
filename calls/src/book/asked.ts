@@ -138,6 +138,8 @@ const cutsOf = (cuts: WithCuts["cuts"], pairs: readonly Pair[]): Ask[] =>
 export class Asked {
   /** Every edit that a change is of, alone or with others. */
   readonly did: Set<number> = new Set();
+  /** By the edit that a change names, those that are told with it: what several edits wrote in a new row is one change. */
+  readonly together: Map<number, Set<number>> = new Map();
   readonly #asks: readonly Ask[];
   readonly #nowOf: ReadonlyMap<string, string>;
   readonly #named: ReadonlyMap<string, number>;
@@ -175,10 +177,15 @@ export class Asked {
     const own = isLast ? near.at(-1) : one;
     if (own === undefined) return undefined;
     this.did.add(own.edit);
-    // What other edits wrote in a row that is new is told with the row, its looks too.
-    if (kind === "added") for (const a of this.#asks) if (a.areas !== null && isOn(a) && isThere(a)) this.did.add(a.edit);
-    // Widths and a sheet's line are one change, whichever edits made it.
-    if (["widths", "heights", "sheet", "place", "looks", "tables"].includes(kind)) for (const a of all) this.did.add(a.edit);
+    // What other edits wrote in a row that is new is told with the row, its looks too. Widths and a sheet's line are one
+    // change, whichever edits made it.
+    const others = kind === "added" ? this.#asks.filter((a) => a.areas !== null && isOn(a) && isThere(a)) : ["widths", "heights", "sheet", "place", "looks", "tables"].includes(kind) ? all : [];
+    const together = this.together.get(own.edit) ?? new Set([own.edit]);
+    for (const { edit } of others) {
+      this.did.add(edit);
+      together.add(edit);
+    }
+    this.together.set(own.edit, together);
     return own.edit;
   }
 }

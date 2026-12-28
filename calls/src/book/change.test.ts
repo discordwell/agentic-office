@@ -942,3 +942,13 @@ test("a chart that finds its names through a name for cells or a table's column 
     expect([...(partsOf(r.file).get("/xl/charts/chart1.xml") ?? "").matchAll(/<c:v>([A-Z][a-z]+)</gu)].map((m) => m[1]).filter((t) => t !== "Boat")).toEqual(["Yawl", "Punt", "Skiff"]);
   }
 });
+
+test.each<[string, BookEdit[], [string, string | null][]]>([
+  ["two cells of a new column", [{ cell: "Hires!D3", value: "Reed" }, { cell: "Hires!D4", value: "Sedge" }], [["added", "D:D"]]],
+  ["the cells of a row that the call puts in", [{ rows: [["Tern", 1, "x"]], after: "Hires!4:4" }, { cell: "Hires!A6", value: "Reed" }, { cell: "Hires!C6", value: "Sedge" }], [["added", "5:5"], ["added", "7:7"]]],
+  ["two blocks of new rows", [{ cells: "Hires!A5:A6", values: [["Tern"], ["Osier"]] }, { cells: "Hires!C5:C6", values: [["Punt"], ["Dory"]] }], [["added", "5:5"], ["added", "6:6"]]],
+])("what several edits wrote in one row or column that is new is one change, and none of them has lost its words: %s", async (_, edits, told) => {
+  const file = book([{ name: "Hires", rows: [["Boat", "Days", "Note"], ["Gig 1", 12, "paid"], ["Gig 2", 27, "leaks"], ["Gig 3", 30, "new"]] }]);
+  const r = await changed(file, edits);
+  expect(r.changes.map((c) => [c.kind, c.cells])).toEqual(told);
+});

@@ -29,8 +29,8 @@ export interface Compared {
   readonly empty: (cell: string) => Reason;
 }
 
-/** `did`: the edits that a change is of, alone or with others; `anew`: the formulas with another value that no change is behind, "Hires!E7". */
-export function changesOf(x: Compared): { readonly changes: BookChange[]; readonly moved: BookMoved[]; readonly did: ReadonlySet<number>; readonly anew: readonly string[] } {
+/** `did`: the edits that a change is of, alone or with others; `together`: by the edit that a change names, all of them; `anew`: the formulas with another value that no change is behind, "Hires!E7". */
+export function changesOf(x: Compared): { readonly changes: BookChange[]; readonly moved: BookMoved[]; readonly did: ReadonlySet<number>; readonly together: ReadonlyMap<number, ReadonlySet<number>>; readonly anew: readonly string[] } {
   const [before, after] = [x.before.book.model, x.after.book.model];
   const pairs = pairsOf(before.sheets, after.sheets, x.written);
   // Of two rows alike only the save knows which one it took out. A list it sorted is told by what stands in it.
@@ -43,5 +43,5 @@ export function changesOf(x: Compared): { readonly changes: BookChange[]; readon
     return { ...withReason(c, x.empty), ...(edit === undefined ? { followed: true as const } : { edit }) };
   });
   const anew = d.unreasoned.flatMap(({ now, is }) => { const s = after.sheets.find((one) => one.key === now?.at.sheet); return s === undefined ? [] : [addressOf(s, cellKey(is.row, is.col))]; });
-  return { changes, moved: movedOf(d), did: asked.did, anew };
+  return { changes, moved: movedOf(d), did: asked.did, together: asked.together, anew };
 }

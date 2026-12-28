@@ -164,7 +164,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   if (refused.length > 0) return { ok: false, refused };
   if (saved.end.file === was.file) return { ok: true, made: { file: null, changes: [], moved: [], notes: [...plan.notes, ...idle(edits, new Set())] } };
   const written = saved.sent.applied.flatMap((a) => a.edits);
-  const { changes, moved, did, anew: others } = changesOf({
+  const { changes, moved, did, together, anew: others } = changesOf({
     before: was,
     after: saved.end,
     written,
@@ -177,7 +177,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
   const told = new Set([...did, ...written.flatMap((e) => { const all = plan.editsOf(e.from); return (e.kind !== "tab" && fresh.has(e.sheet)) || all.some((k) => did.has(k)) ? all : []; })]);
-  const lost = lostWords(was, saved.end, edits.filter(([k]) => told.has(k)), changes);
+  const lost = lostWords(was, saved.end, edits.filter(([k]) => told.has(k)), changes, together);
   if (lost.length > 0) return { ok: false, refused: lost };
   const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...workedOutAnew(others), ...looksLost(now, changes), ...(edits.some(([, e]) => "breaks" in e) ? referencesBroken(changes) : []), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
   return { ok: true, made: { file: saved.end.file.bytes, changes, moved, notes: [...notes, ...idle(edits, told)] } };
@@ -187,7 +187,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
  * The words of the edits that do not stand in the file made where each put them: in the cells that its changes are of.
  * Where rows go into another order in the same call, any change's; and on a new sheet, which is one change with all in it.
  */
-function lostWords(was: InMemory, now: InMemory, edits: Numbered, changes: readonly BookChange[]): Refusal[] {
+function lostWords(was: InMemory, now: InMemory, edits: Numbered, changes: readonly BookChange[], together: ReadonlyMap<number, ReadonlySet<number>>): Refusal[] {
   const isPlaced = !edits.some(([, e]) => ["sort", "move", "copy", "removeDoubles"].some((what) => what in e));
   const cellsIn = ({ book: { model } }: InMemory, sheet: string | null, cells: string | null): string[] => {
     const own = model.sheets.find((s) => s.name === sheet);
@@ -197,7 +197,7 @@ function lostWords(was: InMemory, now: InMemory, edits: Numbered, changes: reado
     const bottom = Math.min(area.bottom, own.used?.bottom ?? 0);
     return Array.from({ length: Math.max(0, bottom - area.top + 1) }, (_, k) => own.cells.row(area.top + k)).flatMap((row) => row.flatMap((c) => (c.at.col < area.left || c.at.col > area.right ? [] : [lineText(c, model)])));
   };
-  const told = linesBy(changes, (c) => (c.edit === undefined || !isPlaced || (c.part === "sheets" && c.kind === "added") ? [] : [c.edit]), (c) => [c.now ?? "", ...(c.kind === "removed" ? [] : cellsIn(now, c.sheet, c.cells))]);
+  const told = linesBy(changes, (c) => (c.edit === undefined || !isPlaced || (c.part === "sheets" && c.kind === "added") ? [] : [...(together.get(c.edit) ?? [c.edit])]), (c) => [c.now ?? "", ...(c.kind === "removed" ? [] : cellsIn(now, c.sheet, c.cells))]);
   return unsaid(
     edits.map(([edit, e]) => {
       const p = "cell" in e ? parseA1(e.cell) : "cells" in e ? parseA1(e.cells) : null;
