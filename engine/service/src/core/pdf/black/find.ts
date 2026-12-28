@@ -4,7 +4,7 @@ import type { EngineDoc } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import type { PageModel } from "../read/index.ts";
 import { lineChars } from "../words/printed.ts";
-import { flat } from "./telling.ts";
+import { flat, isRunOn } from "./telling.ts";
 
 type Char = Awaited<ReturnType<EngineDoc["chars"]>>[number];
 
@@ -42,17 +42,15 @@ function lettersOf(chars: readonly Char[], order: readonly (number | null)[]): L
   return out;
 }
 
-function hitsIn(letters: readonly Letter[], want: string): number[][] {
-  const text = letters.map((l) => l.ch).join("");
-  const out: number[][] = [];
-  for (let at = text.indexOf(want); at >= 0; at = text.indexOf(want, at + 1)) {
+/** Where the letters say it. `longer`: a part of a longer word, which is left. */
+function hitsIn(letters: readonly Letter[], want: readonly string[]): { readonly at: readonly number[]; readonly longer: boolean }[] {
+  return letters.flatMap((first, at) => {
     const end = at + want.length;
+    if (first.ch !== want[0] || !want.every((ch, k) => letters[at + k]?.ch === ch)) return [];
     // A figure after a name, as a footnote's, is no part of it, nor is a letter after a number.
-    const goesOn = (k: number): boolean => letters[k]?.joins === true && /\p{N}/u.test(letters[k - 1]?.ch ?? "") === /\p{N}/u.test(letters[k]?.ch ?? "");
-    if (goesOn(at) || goesOn(end)) continue;
-    out.push(letters.slice(at, end).map((l) => l.i));
-  }
-  return out;
+    const goesOn = (k: number): boolean => letters[k]?.joins === true && !isRunOn(letters[k - 1]?.ch) && !isRunOn(letters[k]?.ch) && /\p{N}/u.test(letters[k - 1]?.ch ?? "") === /\p{N}/u.test(letters[k]?.ch ?? "");
+    return [{ at: letters.slice(at, end).map((l) => l.i), longer: goesOn(at) || goesOn(end) }];
+  });
 }
 
 const area = (r: Rect): number => Math.max(0, r.x1 - r.x0) * Math.max(0, r.bottom - r.top);
@@ -74,10 +72,10 @@ function boxesOf(chars: readonly Char[], hit: readonly number[]): Rect[] {
   return out.map((o) => o.box);
 }
 
-/** Each place of the words on a page: in the order that PDFium reads its characters in, and in the order of its lines. */
-export function wordsAt(page: PageModel, chars: readonly Char[], words: string): Spot[] {
-  const want = [...words].map(flat).join("");
-  if (want === "") return [];
+/** Each place of the words on a page: in the order that PDFium reads its characters in, and in the order of its lines. `longer`: those in longer words alone. */
+export function wordsAt(page: PageModel, chars: readonly Char[], words: string, longer = false): Spot[] {
+  const want = [...[...words].map(flat).join("")];
+  if (want.length === 0) return [];
   const read = [...page.blocks.flatMap((b) => b.lines), ...page.lines.keys()].filter((l, k, all) => all.indexOf(l) === k);
   const byLine = read.flatMap((l): (number | null)[] => {
     const line = page.lines[l];
@@ -97,7 +95,7 @@ export function wordsAt(page: PageModel, chars: readonly Char[], words: string):
     }
     return out;
   });
-  const hits = [chars.map((_, i) => i), byLine].flatMap((order) => hitsIn(lettersOf(chars, order), want));
+  const hits = [chars.map((_, i) => i), byLine].flatMap((order) => hitsIn(lettersOf(chars, order), want)).flatMap((h) => (h.longer === longer ? [h.at] : []));
   const seen = new Set<string>();
   return hits.flatMap((hit) => {
     const key = [...hit].sort((a, b) => a - b).join();

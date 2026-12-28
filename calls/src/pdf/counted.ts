@@ -8,12 +8,15 @@ import type { PdfChange } from "./types.ts";
 
 type Texts = Pick<PdfChange, "part" | "was" | "now" | "held" | "holds" | "followed">;
 
+/** What the line of a mark says after where it stands, on which words, by whom and when. */
+export const saidInMark = (text: string): string => /^page \d+, [^",:]*(?:"(?:[^"\\]|\\.)*")?[^:]*: ([\s\S]*)$/u.exec(text)?.[1] ?? "";
+
 const wordsIn = (text: string | null): string[] => text?.match(/[\p{L}\p{N}]+/gu) ?? [];
-/** The words that somebody reads in a line, before or now: of a field what it shows, of a mark what it says, of a page nothing, as its line is ao's. */
+/** The words that somebody reads in a line, before or now: of a field what it shows, of a mark what it says, of a page nothing, as its line is ao's, nor of the file as a whole, which stays as it is. */
 function wordsOf(c: Texts, side: "was" | "now"): string[] {
   const text = c[side];
   if (c.part === "fields") return wordsIn((side === "was" ? c.held : c.holds)?.shown ?? null);
-  return wordsIn(text === null || c.part === "pages" ? null : c.part === "marks" ? text.slice(text.indexOf(": ") + 1) : text);
+  return wordsIn(text === null || c.part === "pages" || c.part === "file" ? null : c.part === "marks" ? saidInMark(text) : text);
 }
 
 /** How many more of each word there are after the changes than before; fewer are below zero. */
@@ -57,8 +60,26 @@ export function lostWords({ did, mine, made, told, stood }: Counted): Lost {
   };
 }
 
+/** The words that `theirs` put in and that stand beside neither of their neighbours in the file made, though nothing says so. */
+export function strayWords({ did, mine, made, told }: Counted): string[] {
+  const named = new Set(told.flatMap(wordsIn));
+  // What `now` has alike is no change that the join made.
+  const beside = new Set([...made, ...mine].flatMap((c) => wordsOf(c, "now").flatMap((w, i, all) => [`${all[i - 1] ?? ""} ${w} <`, `${w} ${all[i + 1] ?? ""} >`])));
+  return did.flatMap((c) => {
+    const left = Map.groupBy(wordsOf(c, "was"), (w) => w);
+    return wordsOf(c, "now").filter((w, i, all) => left.get(w)?.pop() === undefined && !named.has(w) && !beside.has(`${all[i - 1] ?? ""} ${w} <`) && !beside.has(`${w} ${all[i + 1] ?? ""} >`));
+  });
+}
+
 /** Whether a change takes any of the words out. */
 export const takes = (c: Texts, words: readonly string[]): boolean => words.length > 0 && [...gained([c])].some(([w, n]) => n < 0 && words.includes(w));
+
+/** Why the file made is not given, where words stand in another place than `theirs` has them. */
+export function straySaid(strays: readonly string[], barred: Pick<Barred, "says">): Refusal {
+  const words = strays.filter((w) => !barred.says(w));
+  const some = words.length === 0 ? "a word" : words.slice(0, 5).map((w) => `"${w}"`).join(", ");
+  return { ...refuse(null, "words_misplaced", `The file made would have ${some} in another place than \`theirs\` has it, and nothing would say so: a fault of ao and not of the files`), words };
+}
 
 /** Why the file made is not given, where words are lost; `barred`: words that are to be read nowhere, here either. */
 export function lostSaid({ theirs, now }: Lost, barred: Pick<Barred, "says">): Refusal {
