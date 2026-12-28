@@ -29,6 +29,8 @@ export interface Stretch {
  */
 const APART = 3;
 const APART_IN_WORDS = 2;
+/** So many other words are at most between two parts of one value. */
+const GOES_ON = 3;
 /** What parts a line, at the end of a word. */
 const PAUSE = /[,;:.!?…]["'’”»)\]]*$/u;
 const FULL_STOP = /[.!?…]["'’”»)\]]*$/u;
@@ -135,16 +137,26 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
   };
   const plainWords = (from: number, to: number): number => B.slice(from, to).filter((u, k) => u.kind === "word" && !changed.has(from + k)).length;
   const figures = (s: Side, e: Edit): boolean => [...B.slice(e.from + kept(s, e, "first"), e.to), ...s.units.slice(e.a + kept(s, e, "first"), e.b)].some((u) => writes([u]) && FIGURE.test(u.key));
-  let isValue: ((at: number) => boolean) | null = null;
-  /** Whether both edits took out a part of a value in one sentence, one of them in words: together they would make a third. */
+  let valueAt: ReturnType<typeof valuesIn> | null = null;
+  /**
+   * Whether both edits took out a part of a value in one sentence, one of them in words: together they would make a third.
+   * A figure and a word are parts of one only where it goes on from one to the other, as in "the 14th day of May".
+   */
   const oneValue = (first: Edit, second: Edit, p: number, q: number): boolean => {
-    const value = (isValue ??= valuesIn(B.map((u) => (u.kind === "word" || u.kind === "sign" ? u.key : ""))));
+    const value = (valueAt ??= valuesIn(B.map((u) => (u.kind === "word" || u.kind === "sign" ? u.key : ""))));
     const took = (from: number, to: number): readonly [figure: boolean, words: boolean] => {
       const at = Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k).filter((i) => writes([B[i] as Unit]));
-      return [at.some((i) => FIGURE.test(B[i]?.key ?? "")), at.some(value)];
+      return [at.some((i) => FIGURE.test(B[i]?.key ?? "")), at.some((i) => value(i) === "value")];
     };
     const [a, b] = [took(first.from, Math.min(first.to, p)), took(Math.max(second.from, q), second.to)];
     if (!((a[1] && (b[0] || b[1])) || (b[1] && a[0]))) return false;
+    if (!(a[1] && b[1])) {
+      let apart = 0;
+      for (let i = p; i < q; i++) {
+        apart = FIGURE.test(B[i]?.key ?? "") || value(i) !== null ? 0 : apart + (writes([B[i] as Unit]) ? 1 : 0);
+        if (apart > GOES_ON) return false;
+      }
+    }
     return !B.slice(first.from, second.from).some((u, k, some) => {
       const next = (some[k + 1] ?? B[second.from])?.key ?? "";
       return FULL_STOP.test(u.key) && !SHORTENED.test(u.key) && !/^\P{L}*\p{Ll}/u.test(next);

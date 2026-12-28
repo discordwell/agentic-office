@@ -147,8 +147,8 @@ function tonguesOf(words: readonly string[]): readonly string[] {
   return most < 2 ? [] : hits.flatMap(([t, n]) => (n === most ? [t] : []));
 }
 
-/** Tells which words of a line are values, or parts of one, by their places in it. */
-export function valuesIn(words: readonly string[]): (at: number) => boolean {
+/** Tells which words of a line are values in words, or parts of one, and which name a span of time alone, by their places in it. */
+export function valuesIn(words: readonly string[]): (at: number) => "value" | "span" | null {
   let tongues: readonly string[] | null = null;
   const named = (word: string, all: readonly string[]): boolean =>
     all.some((t) => {
@@ -160,19 +160,20 @@ export function valuesIn(words: readonly string[]): (at: number) => boolean {
   const isNumber = (part: string, t: string): boolean => setsOf(t).numbers.has(part) || setsOf(t).together.test(part);
   return (at) => {
     const word = coreOf(words[at] ?? "");
-    if (word === "") return false;
-    if (SIGNS.has(word) || (/^[A-Z]{3}$/u.test(word) && Intl.supportedValuesOf("currency").includes(word))) return true;
+    if (word === "") return null;
+    if (SIGNS.has(word) || (/^[A-Z]{3}$/u.test(word) && Intl.supportedValuesOf("currency").includes(word))) return "value";
     tongues ??= tonguesOf(words);
     const guessed = tongues.length === 0 ? Object.keys(TONGUES) : tongues;
     const lower = word.toLowerCase();
-    if (named(word, guessed)) return true;
+    if (named(word, guessed)) return "value";
     const before = coreOf(words[at - 1] ?? "").toLowerCase();
     for (const t of guessed) {
       const { money, units, articles } = setsOf(t);
       const parts = lower.split(/[-‐‑]/u);
-      if (money.has(lower) || parts.some((p) => isNumber(p, t))) return true;
-      if (units.has(lower) && (articles.has(before) || FIGURE.test(before) || before.split(/[-‐‑]/u).some((p) => isNumber(p, t)))) return true;
+      if (money.has(lower) || parts.some((p) => isNumber(p, t))) return "value";
+      if (units.has(lower) && (articles.has(before) || FIGURE.test(before) || before.split(/[-‐‑]/u).some((p) => isNumber(p, t)))) return "value";
     }
-    return tongues.length === 0 && named(word, OTHERS);
+    if (guessed.some((t) => setsOf(t).units.has(lower))) return "span";
+    return tongues.length === 0 && named(word, OTHERS) ? "value" : null;
   };
 }

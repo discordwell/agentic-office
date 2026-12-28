@@ -40,6 +40,7 @@ describe("a line that two people changed", () => {
     for (const [line, a, A, b, B] of [
       ["We meet on Monday the ninth of May in the hall.", "Monday", "Tuesday", "May", "June"],
       ["The fee is one thousand two hundred and fifty pounds a year.", "one", "two", "fifty", "sixty"],
+      ["It ends on the 14th day of the month of December.", "14th", "15th", "December", "January"],
       ["You give notice of one month before the end of a year.", "one", "two", "a year", "a week"],
       ["Die Miete ist zweihundertfünfzig Euro und die Kaution ist eintausend Euro.", "zweihundertfünfzig", "dreihundert", "eintausend", "zweitausend"],
       ["Le bail court du premier mars et il finit le trois avril.", "premier", "deux", "avril", "mai"],
@@ -50,6 +51,7 @@ describe("a line that two people changed", () => {
     for (const [line, a, A, b, B] of [
       ["The rent is due at the office and the tenant may not be late with it.", "due", "paid", "late", "slow"],
       ["Please pay by Friday. The hall is open on Monday.", "Friday", "Thursday", "Monday", "Tuesday"],
+      ["The rent is £500 a month and is due on the first.", "£500", "£560", "first", "second"],
       ["The tenant paints the kitchen door and cleans the long garden path.", "kitchen", "cellar", "garden", "gravel"],
     ] as const)
       expect(both(line, line.replace(a, A), line.replace(b, B))).toEqual({ text: line.replace(a, A).replace(b, B), clashes: [] });
