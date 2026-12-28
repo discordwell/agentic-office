@@ -122,10 +122,13 @@ export function untyped(a: FolderLine, b: FolderLine | undefined): boolean {
 }
 
 /** Lines each as `made` makes it: the very list where none is another line then. */
-export function mapped(lines: readonly FolderLine[], made: (l: FolderLine) => FolderLine): readonly FolderLine[] {
-  const now = lines.map(made);
-  return now.every((l, k) => l === lines[k]) ? lines : now;
+export function mapped(lines: readonly FolderLine[], made: (l: FolderLine, k: number) => FolderLine): readonly FolderLine[] {
+  return sameList(lines, lines.map(made));
 }
+
+/** `now`, or the very list `lines` where it holds the same ones. */
+export const sameList = (lines: readonly FolderLine[], now: readonly FolderLine[]): readonly FolderLine[] =>
+  now.length === lines.length && now.every((l, k) => l === lines[k]) ? lines : now;
 
 /** Whether two lines say the same, wherever each stands. */
 export const sameLine = (a: FolderLine, b: FolderLine): boolean =>

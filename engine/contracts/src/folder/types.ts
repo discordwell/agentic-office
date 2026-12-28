@@ -91,6 +91,8 @@ export interface RowModel {
   readonly row: AnchorId;
   readonly body?: true;
 }
+/** Blocks something is so of, asked by their anchors. */
+export type Marked = Pick<ReadonlySet<AnchorId>, "has">;
 /** What the host rendered at the turn's start or the last save. Kept by the host, never on the agent's disk. */
 export interface FolderBase {
   readonly doc: FileId;
@@ -103,7 +105,7 @@ export interface FolderBase {
   /** Each caption directly above a table that does not keep with it, for a save that keeps it (ao, diff/captions.ts). */
   readonly captions?: readonly AnchorId[];
   /** The table rows whose every paragraph keeps with the next, by the row's anchor. */
-  readonly rowKeeps?: ReadonlySet<AnchorId>;
+  readonly rowKeeps?: Marked;
   /** Each text block's and table's faces, where the folder shows hand-set faces (ao). */
   readonly faces?: ReadonlyMap<AnchorId, LineFaces>;
   /** Each paragraph's style's own marks, by its anchor: its line prints only marks beyond them. */
@@ -121,15 +123,15 @@ export interface FolderBase {
   /** Each body list item's indent as look words, which its line does not show: the list sets it (ao). */
   readonly listIndents?: ReadonlyMap<AnchorId, readonly string[]>;
   /** The body's list items their paragraph style alone numbers, as List Bullet does: a line naming it is one (ao). */
-  readonly styleListed?: ReadonlySet<AnchorId>;
+  readonly styleListed?: Marked;
   /** The names of the body's bookmarks a link may lead to, in order. */
   readonly bookmarks?: readonly string[];
   /** The paragraphs that hold an end of a bookmark. */
-  readonly bookmarked?: ReadonlySet<AnchorId>;
+  readonly bookmarked?: Marked;
   /** Those of them that would lose a place the document leads to as a tracked change moves them. */
   readonly held?: ReadonlySet<AnchorId>;
   /** The body's paragraphs that a direct save can take elsewhere as they stand, with their notes and pictures. */
-  readonly asItIs?: ReadonlySet<AnchorId>;
+  readonly asItIs?: Marked;
   /** The paragraph each floating object stands in, by the object's anchor, where it shows words: its line is above. */
   readonly standsOn?: ReadonlyMap<AnchorId, AnchorId>;
   /** The page count the file keeps (docProps/app.xml), a new NUMPAGES field's stored result where none is typed. */

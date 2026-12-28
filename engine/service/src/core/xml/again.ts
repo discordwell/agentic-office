@@ -43,9 +43,8 @@ export interface Again {
   readonly tokens: XmlTokens;
   /** In order. An element is as it was where its start and its end tag are in one of these. */
   readonly copied: readonly Copied[];
-  /** The new text between them, each an element or more, whole, and the old text that stood there. */
+  /** The new text between them, each an element or more, whole. */
   readonly fresh: readonly string[];
-  readonly gone: readonly string[];
 }
 
 /** An element of more text than this is looked through for the children that are as they were. */
@@ -297,11 +296,7 @@ function againIn(t: XmlTokens, source: string, s: Stretch, el: number): Again | 
     offset += r.text.length;
   }
   start[count] = source.length;
-  const gone = copied.flatMap((c, k) => {
-    const [from, to] = [c.to, copied[k + 1]?.from ?? t.count];
-    return (t.start[from] ?? 0) < (t.start[to] ?? 0) ? [apart(t.source.slice(t.start[from], t.start[to]))] : [];
-  });
-  return { tokens: { source, count, kind, start, nameEnd, pair, parent, root: t.root, roomy: t.roomy }, copied, fresh, gone };
+  return { tokens: { source, count, kind, start, nameEnd, pair, parent, root: t.root, roomy: t.roomy }, copied, fresh };
 }
 
 interface From {

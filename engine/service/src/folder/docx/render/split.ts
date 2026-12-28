@@ -28,8 +28,11 @@ function charsOf(u: Unit): number {
   return chars;
 }
 const fits = (units: readonly Unit[], cap: Cap): boolean => {
-  const sum = (of: (u: Unit) => number): number => units.reduce((n, u) => n + of(u), 0);
-  return sum((u) => u.lines.length) <= cap.lines && (cap.chars === Number.POSITIVE_INFINITY || sum(charsOf) <= cap.chars);
+  const within = (most: number, of: (u: Unit) => number): boolean => {
+    let n = 0;
+    return units.every((u) => (n += of(u)) <= most);
+  };
+  return within(cap.lines, (u) => u.lines.length) && (cap.chars === Number.POSITIVE_INFINITY || within(cap.chars, charsOf));
 };
 
 /** Units cut before each heading of `level`: what comes before the first is the first part. */
@@ -85,7 +88,7 @@ export function slugOf(words: string): string {
 /** A turn's body files: their paths in order, and the file each block of the last rendering was in. */
 export interface Layout {
   readonly paths: readonly string[];
-  readonly fileOf: ReadonlyMap<AnchorId, string>;
+  readonly fileOf: Pick<ReadonlyMap<AnchorId, string>, "get">;
   /**
    * After a save, the files that hold a line it refused: the body is laid out anew, as an open of the saved file lays
    * it out, unless that gives one of these files other blocks than the turn's files give it.
@@ -101,18 +104,33 @@ export interface Layout {
 function splitAs(units: readonly Unit[], layout: Layout): BodyFile[] {
   const index = new Map(layout.paths.map((p, i) => [p, i] as const));
   const files = layout.paths.map((path) => ({ path, units: [] as Unit[] }));
-  const known = units.flatMap((u, k): [number, number][] => {
-    const was = u.placed.map((p) => index.get(layout.fileOf.get(p.anchor) ?? ""));
-    const i = was.find((x) => x !== undefined);
-    return i === undefined ? [] : [[k, i * units.length + k]];
+  const fileOf = units.map((u) => {
+    for (const p of u.placed) {
+      const i = index.get(layout.fileOf.get(p.anchor) ?? "");
+      if (i !== undefined) return i;
+    }
+    return null;
   });
-  const fileAt = new Map(increasing(known).map(([k, j]) => [k, (j - k) / units.length]));
+  const stays = inOrder(fileOf) ? fileOf : leftInOrder(fileOf);
   let at = 0;
   units.forEach((u, k) => {
-    at = fileAt.get(k) ?? at;
+    at = stays[k] ?? at;
     files[at]?.units.push(u);
   });
   return files;
+}
+
+/** Whether no unit stands after one of a later file. */
+function inOrder(fileOf: readonly (number | null)[]): boolean {
+  let last = 0;
+  return fileOf.every((i) => i === null || (i >= last && ((last = i), true)));
+}
+
+/** The units' files, null for each that has to go to another for the files to stand in their order. */
+function leftInOrder(fileOf: readonly (number | null)[]): (number | null)[] {
+  const known = fileOf.flatMap((i, k): [number, number][] => (i === null ? [] : [[k, i * fileOf.length + k]]));
+  const left = new Set(increasing(known).map(([k]) => k));
+  return fileOf.map((i, k) => (left.has(k) ? i : null));
 }
 
 /**

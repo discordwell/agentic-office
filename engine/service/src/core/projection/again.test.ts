@@ -42,6 +42,16 @@ describe("the view of a long story after a change", () => {
     expect(read(last)).toEqual(read(alone));
   });
 
+  it("keeps the break before a paragraph moved to the story's end with its move, where that paragraph is changed again", () => {
+    const by = 'w:author="Ann Teal" w:date="2027-03-02T09:00:00Z"';
+    const before = `<w:p><w:pPr><w:rPr><w:ins w:id="91" ${by}/></w:rPr></w:pPr><w:r><w:t>The last clause but one.</w:t></w:r></w:p>`;
+    // The moved paragraph is the first of the blocks that are read anew.
+    const file = `${body(255)}${before}<w:p><w:moveTo w:id="92" ${by}><w:r><w:t>Moved here.</w:t></w:r></w:moveTo></w:p>`;
+    const first = opened(file);
+    viewOf(first);
+    expect(read(written(first, "Moved here.", "Moved to here."))).toEqual(read(opened(file.replace("Moved here.", "Moved to here."))));
+  });
+
   it("is that of the file read alone where two changes stand far apart", () => {
     const first = opened(body(1200));
     viewOf(first);

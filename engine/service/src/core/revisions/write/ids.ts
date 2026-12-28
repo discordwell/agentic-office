@@ -5,6 +5,8 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { RevisionKey } from "@agentic-office/types";
 import { LazyXml, packageParts, type XmlPart } from "../../opc/index.ts";
+import { earlier, others, type XmlTokens } from "../../xml/index.ts";
+import { workMeter } from "../../xml/meter.ts";
 
 /** Any attribute whose local name is id, with an integer value: w:id, a bookmark's, a drawing's, under any prefix. */
 const ID_ATTRIBUTE = /(?:^|[\s<])(?:[A-Za-z_][\w.-]*:)?id\s*=\s*(["'])\s*(-?\d{1,15})\s*\1/g;
@@ -18,22 +20,37 @@ function count(into: Map<number, number>, text: string, by: 1 | -1): void {
     else into.set(id, now);
   }
 }
-const IDS = new WeakMap<XmlPart, ReadonlyMap<number, number>>();
+/** Counts the ids in tokens [from, to) of a part: none stands in two tokens. */
+const countIn = (into: Map<number, number>, t: XmlTokens, from: number, to: number, by: 1 | -1): void =>
+  // The text goes on from a tag's end, as in the part.
+  count(into, `>${t.source.slice(t.start[from], t.start[to])}`, by);
 
-/** The ids of a part, each with how often it stands there: those of the draft before, less what is gone, and what is new. */
+/** The tokens of a part where they have been read and are well formed: of no other is another a draft. */
+function tokensOf(xml: XmlPart): XmlTokens | null {
+  if (!(xml instanceof LazyXml)) return xml.tokens;
+  const read = xml.tokenized ? xml.tokenize(workMeter()) : null;
+  return read?.ok === true ? read.xml.tokens : null;
+}
+
+const IDS = new WeakMap<XmlPart | XmlTokens, ReadonlyMap<number, number>>();
+
+/** The ids of a part, each with how often it stands there: those of an earlier draft, less what is gone, and what is new. */
 function idsIn(xml: XmlPart): ReadonlyMap<number, number> {
-  const had = IDS.get(xml);
+  const t = tokensOf(xml);
+  const had = IDS.get(t ?? xml);
   if (had !== undefined) return had;
-  const from = xml instanceof LazyXml ? xml.madeOf : null;
-  const before = from?.was.deref();
-  const ids = new Map(before === undefined ? [] : idsIn(before));
-  if (from === null || before === undefined) count(ids, xml.text, 1);
+  const from = t === null ? null : earlier(t, (was) => {
+    const ids = IDS.get(was);
+    return ids === undefined ? undefined : { was, ids };
+  });
+  const ids = new Map(from?.was.ids);
+  if (t === null || from === null) count(ids, xml.text, 1);
   else {
-    // The text of a stretch goes on from a tag's end, as in the part.
-    for (const t of from.gone) count(ids, `>${t}`, -1);
-    for (const t of from.fresh) count(ids, `>${t}`, 1);
+    const { was } = from.was;
+    for (const [a, b] of others(from.copied, was.count, (c) => c.from)) countIn(ids, was, a, b, -1);
+    for (const [a, b] of others(from.copied, t.count, (c) => c.at)) countIn(ids, t, a, b, 1);
   }
-  IDS.set(xml, ids);
+  IDS.set(t ?? xml, ids);
   return ids;
 }
 

@@ -5,6 +5,7 @@ import { keptWith } from "../../../core/kept.ts";
 import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, OpId } from "@agentic-office/types";
 import { isCounted, tokenize } from "../../../core/ops/diff.ts";
+import { blocksIn } from "../diff/base.ts";
 import { shownGrid } from "../render/lines.ts";
 import { pendingIn } from "./pending.ts";
 
@@ -48,13 +49,9 @@ const cellTexts = (base: FolderBase, row: RowBlock, gone: Gone = NONE): string[]
     });
 
 const rowsBy = keptWith<ReadonlyMap<AnchorId, readonly RowBlock[]>>();
-const NO_ROWS: readonly RowBlock[] = [];
 
 export function rowsOfTable(base: FolderBase, table: AnchorId): readonly RowBlock[] {
-  const by = rowsBy(base.blocks, [], () =>
-    Map.groupBy([...base.blocks.values()].flatMap(({ block }) => (block.kind === "row" ? [block] : [])), (row) => row.table),
-  );
-  return by.get(table) ?? NO_ROWS;
+  return blocksIn(base).flatMap((blocks) => rowsBy(blocks, [], () => Map.groupBy(blocks.flatMap((b) => (b.kind === "row" ? [b] : [])), (row) => row.table)).get(table) ?? []);
 }
 
 /** A block's words as the folder's base has them. */

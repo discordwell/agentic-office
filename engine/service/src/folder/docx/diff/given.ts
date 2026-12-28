@@ -68,7 +68,7 @@ function anyLine(
   held: (c: FolderChange) => boolean,
 ): Given | undefined {
   const gone = new Set(changes.flatMap((c) => (c.c === "deleted" ? c.anchors : [])));
-  const kept = [...base.blocks.values()].find(
+  const kept = base.blocks.values().find(
     ({ block }) => "text" in block && block.scope === "body" && !gone.has(block.anchor),
   );
   if (kept !== undefined) return { anchor: kept.block.anchor, at: kept.at };

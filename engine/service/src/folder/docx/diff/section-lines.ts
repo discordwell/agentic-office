@@ -15,7 +15,7 @@ import { lineText } from "./line.ts";
 import { problem, readOnly } from "./problems.ts";
 import { emptySection, END, type Links, type SectionPlan } from "./section-plan.ts";
 import { endOfBase, isSectionLine, newSection, setupChange, startOf, type Fixed } from "./sections.ts";
-import type { Seq } from "./seq.ts";
+import { isOwn, type Seq } from "./seq.ts";
 
 export { isSectionLine } from "./sections.ts";
 
@@ -68,7 +68,7 @@ interface NextStart {
  */
 function nextStarts(view: BaseView, seq: Seq, sw: FolderSwitches, out: Collect): Map<number, NextStart> {
   const starts = new Map<number, NextStart>();
-  if (!sw.expressible.has("set_section")) return starts;
+  if (!sw.expressible.has("set_section") || !seq.entries.some((e) => !isOwn(e) && isSectionLine(e.line))) return starts;
   const marks = (view.groups.get("body") ?? []).filter((b) => b.block.kind === "section_mark");
   const lines = seq.entries.flatMap((e, k) => (!e.refused && isSectionLine(e.line) ? [{ e, k }] : []));
   lines.forEach(({ e }, i) => {
@@ -120,6 +120,7 @@ export function sectionSetups(
     const b = e.base;
     if (e.refused || b === null || b.block.kind !== "section_mark" || !isSectionLine(e.line))
       return;
+    if (isOwn(e) && !plan.links.has(k)) return;
     const was = b.line.kind === "fixed" ? b.line : undefined;
     const c = started(setup(e.line, was, b.anchor, sw, out, plan.links.get(k)), starts, k);
     if (c !== null) out.change(out.key(e.line.at), c);
