@@ -53,6 +53,8 @@ interface Walk {
   readonly n: Named;
   /** Each grouped new revision element of the part, to its entry. */
   readonly rev: ReadonlyMap<number, number>;
+  /** Those elements, in order, and how many of them the walk is past. */
+  readonly ahead: { readonly at: readonly number[]; past: number };
   readonly join: (a: number, b: number) => void;
   last: { readonly entry: number; readonly key: string } | null;
 }
@@ -74,9 +76,20 @@ function mark(w: Walk, p: number): void {
   for (const m of marks) touch(w, m, w.rev.get(m) ?? -1);
 }
 
+/** Whether one of the revision elements stands at `el` or in it. */
+function holdsOne({ n, ahead }: Walk, el: number): boolean {
+  while ((ahead.at[ahead.past] ?? n.t.count) < el) ahead.past++;
+  return (ahead.at[ahead.past] ?? n.t.count) <= (n.t.pair[el] ?? el);
+}
+
 function walk(w: Walk, el: number): void {
   for (const c of children(w.n, el)) {
     const name = w.n.name[c] ?? "";
+    // One without any only ends a change, as each paragraph does.
+    if (!holdsOne(w, c) && (w.last === null || name === "w:p")) {
+      w.last = null;
+      continue;
+    }
     const entry = w.rev.get(c);
     if (entry !== undefined) touch(w, c, entry);
     else if (name === "w:p") {
@@ -111,7 +124,7 @@ function changesOf(named: ReadonlyMap<PartName, Named>, entries: readonly RawEnt
     const n = named.get(part);
     if (n === undefined) continue;
     const top = n.name.findIndex((x, i) => x !== "" && (n.t.parent[i] ?? -1) === -1);
-    walk({ n, rev, join, last: null }, top);
+    walk({ n, rev, ahead: { at: [...rev.keys()].sort((a, b) => a - b), past: 0 }, join, last: null }, top);
   }
   return entries.map((_, i) => find(i));
 }

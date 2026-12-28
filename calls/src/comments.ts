@@ -232,6 +232,7 @@ const lettersOf = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, "");
 export function commentChanges(before: Layout, after: Layout, { nowOf, ids, asked, isSame }: Between): Map<Laid, SaidChange[]> {
   const [old, now] = [saidIn(before), saidIn(after)];
   const out = new Map<Laid, SaidChange[]>();
+  if (old.size === 0 && now.size === 0) return out;
   const oldOf = new Map([...nowOf].map(([was, is]) => [is, was] as const));
   const tell = (kind: SaidChange["kind"], line: Laid, { of, said }: Said, was: string | null, words: string | null, what?: string): void => {
     // What was said to a comment goes with it.

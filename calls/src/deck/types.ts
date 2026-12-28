@@ -253,10 +253,22 @@ export interface DeckChanged extends ChangedBase {
   readonly changes: readonly DeckChange[];
 }
 
+/**
+ * A slide or a box that has another number in the newer file than in the older, for a program that keeps places in a deck,
+ * as notes beside it: what none of these names has the number it had, or is gone. `shape` is null for a slide, with which
+ * all on it goes; a box is named by its slide's number and its own.
+ */
+export interface DeckMoved {
+  readonly slideId: number;
+  readonly shape: number | null;
+  readonly to: { readonly slideId: number; readonly shape: number | null };
+}
+
 /** What two decks differ in, whoever made one of the other. */
 export interface DeckCompared extends ComparedBase {
   readonly format: "deck";
   readonly changes: readonly DeckChange[];
+  readonly moved: readonly DeckMoved[];
 }
 
 /** A place that `theirs` and `now` both changed, each its own way. */
@@ -268,6 +280,10 @@ export interface DeckClash extends ClashBase {
   readonly slide: number | null;
   readonly slideId: number | null;
   readonly shape: number | null;
+  /** What theirs changed where the texts do not show it, as in a change. */
+  readonly what?: string;
+  /** The words of the new comments for which a box or a slide stands that the other side took out; left out where there is none. */
+  readonly comments?: readonly string[];
 }
 
 export interface DeckJoined extends JoinedBase {
@@ -275,4 +291,6 @@ export interface DeckJoined extends JoinedBase {
   readonly changes: readonly DeckChange[];
   readonly clashes: readonly DeckClash[];
   readonly differs: readonly DeckChange[];
+  /** From `theirs` to the file: where both had put something in under one number, that of `theirs` has another now. */
+  readonly moved: readonly DeckMoved[];
 }

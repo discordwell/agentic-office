@@ -1,6 +1,7 @@
 // A comparison as `join` walks it: from the file both come from to the other, whichever way round it was made, and
 // with what a person changed alone, without a program's own spelling. Each difference keeps the act it is part of.
 import { Acts, type Act } from "../deck-compare/acts.ts";
+import type { FigureDiff } from "../deck-compare/chart.ts";
 import type { CommentDiff } from "../deck-compare/comments.ts";
 import { turnedProp, type PropDiff } from "../deck-compare/ctx.ts";
 import type { DeckDiff } from "../deck-compare/deck.ts";
@@ -57,6 +58,7 @@ export function walked(d: DeckDiff, acts: Acts, turned: boolean, words: (d: Body
       }),
       gone: turned ? b.added : b.gone,
       added: turned ? b.gone : b.added,
+      cuts: turned ? b.cuts.map((c) => ({ a: c.b, b: c.a })) : b.cuts,
     };
     numbered(b, made, b.gone, b.added);
     return made;
@@ -80,6 +82,11 @@ export function walked(d: DeckDiff, acts: Acts, turned: boolean, words: (d: Body
     widths: d.ctx.rewritten ? [] : turned ? t.widths.map((n) => t.cols.pairs.get(n) ?? 0) : t.widths,
     heights: d.ctx.rewritten ? [] : turned ? t.heights.map((n) => t.rows.pairs.get(n) ?? 0) : t.heights,
   });
+  const figure = (f: FigureDiff): FigureDiff => {
+    const made = turned ? { ...f, a: f.b, b: f.a } : { ...f };
+    keep(f, made, [["figures", "figures"]]);
+    return made;
+  };
   const piece = (p: PieceDiff): PieceDiff => {
     const made: PieceDiff = {
       a: turned ? p.b : p.a,
@@ -91,9 +98,9 @@ export function walked(d: DeckDiff, acts: Acts, turned: boolean, words: (d: Body
       diagram: p.diagram === null || !turned ? p.diagram : [p.diagram[1], p.diagram[0]],
       body: p.body === null ? null : body(p.body),
       table: p.table === null ? null : table(p.table),
-      chart: p.chart === null ? null : { ...p.chart, ...(turned ? { part: p.chart.partB, partB: p.chart.part, a: p.chart.b, b: p.chart.a } : {}), looks: props(p.chart.looks) },
+      chart: p.chart === null ? null : { ...p.chart, ...(turned ? { part: p.chart.partB, partB: p.chart.part, a: p.chart.b, b: p.chart.a } : {}), figures: p.chart.figures.map(figure), looks: props(p.chart.looks) },
     };
-    keep(p, made, ["moved", "place", "alt", "format", "chart", "diagram"].map((x) => [x, x] as const));
+    keep(p, made, ["moved", "place", "alt", "format", "diagram"].map((x) => [x, x] as const));
     return made;
   };
   const sheet = (s: SheetDiff): SheetDiff => {

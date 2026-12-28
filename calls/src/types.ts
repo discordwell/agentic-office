@@ -157,6 +157,11 @@ export interface CutOptions extends CallOptions {
   readonly styles?: "all" | readonly string[];
 }
 
+export interface CompareOptions extends CallOptions {
+  /** The country, as "DE", as whose Excel shows a workbook's cells in `held` and `holds`. Left out, as in the United States. */
+  readonly country?: string;
+}
+
 /** Three versions of one document, all of one format. */
 export interface Versions {
   /** The file that both others come from. */
@@ -186,11 +191,17 @@ export interface JoinOptions extends CallOptions {
    * and a note, `not_alone`, says which others to name with it.
    */
   readonly only?: readonly string[];
-  /** The date the tracked changes carry; now where it is left out. */
+  /** The date the tracked changes carry, and the day by which a workbook's formulas count TODAY; now where it is left out. */
   readonly date?: Date;
+  /** Whose Excel a workbook's formulas are worked out for, and whose shows its cells, as in `change`. */
+  readonly country?: string;
+  readonly timeZone?: string;
   /** The most a workbook's formulas may take that read changes of both sides, as in `change`: 20,000 where it is left out. */
   readonly limitMs?: number;
-  /** Of a PDF: words that nothing of `theirs` may bring over, as those that were blacked out of `now`. */
+  /**
+   * Of a PDF: words that nothing of `theirs` may bring over, as those that were blacked out of `now`. A note, `kept_out`,
+   * tells of each change that did not come over for them, and the texts of the answer have "…" where they would stand.
+   */
   readonly never?: { readonly words: readonly string[] };
 }
 
@@ -592,11 +603,11 @@ export interface Place {
   /** The number of its first paragraph in the cut. */
   readonly cutAt: number;
   /**
-   * How many paragraphs it has, in both. 0 in the answer of a `join`: lines that were taken out stood there, and lines
-   * that come back between the same two of the cut go there.
+   * How many paragraphs it has, in both. 0 in the answer of a `join`: lines that were taken out stood there, and each goes
+   * there when it comes back; so does what is typed between the same two lines of the cut.
    */
   readonly count: number;
-  /** Where `count` is 0: by which `join` knows the lines that stood there, should they come back. */
+  /** Where `count` is 0: by which `join` knows the lines that stood there, in their order, should they come back. */
   readonly gone?: readonly string[];
 }
 

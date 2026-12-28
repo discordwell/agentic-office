@@ -21,6 +21,12 @@ export class PartEdit {
     return this.#splices;
   }
 
+  /** Kept, but for what is inside something that is replaced or gone already. */
+  #push(s: XmlSplice): void {
+    const isInside = this.#splices.some((o) => o.from < o.to && o.from <= s.from && s.to <= o.to && !(s.from === s.to && (s.from === o.from || s.from === o.to)));
+    if (!isInside) this.#splices.push(s);
+  }
+
   /** The element as the edits inside it leave it. */
   text(el: number): string {
     const { from, to } = elementRange(this.t, el);
@@ -31,7 +37,7 @@ export class PartEdit {
   replace(el: number, text: string): void {
     const { from, to } = elementRange(this.t, el);
     this.#splices = this.#splices.filter((s) => s.from < from || s.to > to || (s.from === s.to && (s.from === from || s.from === to)));
-    this.#splices.push({ from, to, text });
+    this.#push({ from, to, text });
   }
 
   /** The element as it stands now, gone from its place. */
@@ -43,12 +49,12 @@ export class PartEdit {
 
   before(el: number, text: string): void {
     const { from } = elementRange(this.t, el);
-    this.#splices.push({ from, to: from, text });
+    this.#push({ from, to: from, text });
   }
 
   after(el: number, text: string): void {
     const { to } = elementRange(this.t, el);
-    this.#splices.push({ from: to, to, text });
+    this.#push({ from: to, to, text });
   }
 
   /** As the last child of an element, opened for it where it was closed in one tag. */
@@ -56,7 +62,7 @@ export class PartEdit {
     const s = lastChild(this.t, el, text);
     // An element opened once holds what comes after it too.
     const opened = s.from === s.to ? -1 : this.#splices.findIndex((o) => o.from === s.from && o.to === s.to);
-    if (opened < 0) this.#splices.push(s);
+    if (opened < 0) this.#push(s);
     else {
       const had = this.#splices[opened] as XmlSplice;
       const at = had.text.lastIndexOf("</");
@@ -69,14 +75,14 @@ export class PartEdit {
     const { t } = this;
     const had = attributesOf(t, el).find((a) => a.name === name);
     if (had !== undefined) {
-      if (value !== null) this.#splices.push({ from: had.valueStart, to: had.valueEnd, text: value });
+      if (value !== null) this.#push({ from: had.valueStart, to: had.valueEnd, text: value });
       else {
         const start = t.source.lastIndexOf(name, had.valueStart);
-        this.#splices.push({ from: start - 1, to: had.valueEnd + 1, text: "" });
+        this.#push({ from: start - 1, to: had.valueEnd + 1, text: "" });
       }
     } else if (value !== null) {
       const at = t.nameEnd[el] ?? 0;
-      this.#splices.push({ from: at, to: at, text: ` ${name}="${value}"` });
+      this.#push({ from: at, to: at, text: ` ${name}="${value}"` });
     }
   }
 }
@@ -114,5 +120,5 @@ export function withKeys(own: El, bag: Bag, keys: ReadonlySet<string>, from: { r
 
 export const elAt = (t: XmlTokens, el: number | undefined, qname: string): El => (el === undefined ? newEl(qname) : readEl(t, el));
 export const isBare = (el: El): boolean => el.attrs.length + el.kids.length === 0;
-export { writeEl };
+export { writeEl, type El };
 export const childNamed = (t: XmlTokens, el: number, name: string): number | undefined => childElements(t, el).find((c) => localName(tagName(t, c)) === name);

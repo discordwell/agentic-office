@@ -2,6 +2,7 @@
 // whole part with all it stands on. A picture the deck has already is used as it is; a layout or master of both is
 // the deck's own, and one it lacks comes along.
 import type { PartName } from "@agentic-office/types";
+import { DRAWN } from "../deck-diagrams/index.ts";
 import { PartPlan } from "../deck-write/parts.ts";
 import { parseContentTypes, type ContentTypes } from "../opc/content-types.ts";
 import { nextPartName } from "../opc/edits.ts";
@@ -110,6 +111,20 @@ export class Carrier {
     return id;
   }
 
+  /** As `leadingTo`, of a diagram's data on the slide `part`: they name the drawing that viewers show by its id among the slide's own. */
+  #diagram(at: PartName, part: PartName, r: Relationship): string | null {
+    const text = r.part === null || this.#known.has(r.part) || this.#carried.has(r.part) ? undefined : packagePart(this.from.doc, r.part)?.xml?.text;
+    const id = text === undefined ? undefined : DRAWN.exec(text)?.[2];
+    const drawing = id === undefined ? undefined : relationshipsOf(this.from.doc, part).find((x) => x.id === id);
+    const own = drawing === undefined ? null : this.leadingTo(at, drawing);
+    if (r.part !== null && text !== undefined && own !== null) {
+      const name = this.nameFor(r.part);
+      this.set(r.part, name);
+      this.copy(r.part, name, text.replace(DRAWN, (_, before: string) => `${before}${own}"`));
+    }
+    return this.leadingTo(at, r);
+  }
+
   /** Markup of `part` as it can stand in `at`: what it names by a relationship is there, and every prefix it uses. */
   markup(xml: string, part: PartName, at: PartName): string {
     const ids = new Set([...xml.matchAll(REL_ID)].map((m) => m[1] ?? ""));
@@ -119,7 +134,7 @@ export class Carrier {
       const lost: string[] = [];
       for (const id of ids) {
         const r = rels.find((x) => x.id === id);
-        const own = r === undefined ? null : this.leadingTo(at, r);
+        const own = r === undefined ? null : relKind(r.type) === "diagramData" ? this.#diagram(at, part, r) : this.leadingTo(at, r);
         if (own !== null) to.set(id, own);
         else if (id !== "") lost.push(id);
       }
@@ -131,7 +146,7 @@ export class Carrier {
 }
 
 /** Markup without the links that lead to a relationship which does not come along. */
-const without = (xml: string, ids: readonly string[]): string =>
+export const without = (xml: string, ids: readonly string[]): string =>
   ids.reduce((x, id) => x.replace(new RegExp(`<a:hlink(?:Click|Hover|MouseOver)\\b[^>]*r:id="${id}"[^>]*(?:/>|>.*?</a:hlink(?:Click|Hover|MouseOver)>)`, "gu"), ""), xml);
 
 /** The markup with every prefix declared on its first element that it uses and the part it goes into does not have. */
@@ -139,7 +154,8 @@ function declared(xml: string, source: XmlTokens, target: XmlTokens): string {
   const used = new Set([...xml.matchAll(/<\/?([\w.-]+):|\s([\w.-]+):[\w.-]+=|\bRequires="([^"]*)"/gu)].flatMap((m) => [m[1], m[2], ...(m[3] ?? "").split(/\s+/u)]));
   const missing = [...used].flatMap((p) => {
     if (p === undefined || p === "" || p === "xmlns" || p === "xml") return [];
-    const uri = resolvePrefix(source, source.root, p);
+    // One that the source binds further in, as round an equation, has it from there.
+    const uri = resolvePrefix(source, source.root, p) ?? new RegExp(`\\sxmlns:${p}="([^"]*)"`, "u").exec(source.source)?.[1];
     if (uri === undefined || resolvePrefix(target, target.root, p) === uri || new RegExp(`^<[^>]*\\sxmlns:${p}=`, "u").test(xml)) return [];
     return [` xmlns:${p}="${escapeAttribute(uri, '"')}"`];
   });

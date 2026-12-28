@@ -2,7 +2,7 @@
 // stays the same bytes, and the answer has the cut for the next join.
 import { DEFAULT_LIMITS, openPackage, packageParts, partBytes } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
-import { forget, join, type CutFile } from "../index.ts";
+import { cut, forget, join, type CutFile } from "../index.ts";
 import { changed, linesOf, named, texts } from "../testing/calls.ts";
 import { BY, cutOf, joined } from "../testing/cuts.ts";
 import { HEADING, ITEM, link, noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
@@ -156,4 +156,15 @@ test("where nothing was changed in the cut, the bytes of now come back", async (
 test("a base that is no cut's answer is refused", async () => {
   const { file } = await cutOf(rules, "swept");
   expect(await join({ base: { file, places: {} as CutFile["places"] }, theirs: file, now: rules }, BY)).toMatchObject({ ok: false, refused: [{ code: "places_unread" }] });
+});
+
+test("a line that both sides changed is found though nothing else of the file is left beside it", async () => {
+  const file = word(para(run("The rent is £612.40 a month and is paid on the first day.")));
+  const base = await cut(file, [{ at: 0 }]);
+  if (!base.ok) throw new Error("no cut");
+  const other = (sum: string, from: Uint8Array): Uint8Array => replaced(from, "/word/document.xml", (x) => x.replace("£612.40", sum));
+  const r = await joined({ base, theirs: other("£634.40", base.file), now: other("£612.90", file) });
+  // No sum comes out that neither side wrote.
+  expect(await texts(r.file)).toEqual(["The rent is £612.90 a month and is paid on the first day."]);
+  expect(r.clashes).toMatchObject([{ stands: "now" }]);
 });

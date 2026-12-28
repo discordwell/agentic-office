@@ -285,6 +285,22 @@ test("a line that was cleared and typed anew stands where it stood", async () =>
   expect(await texts(one.file)).toEqual(["One.", "", "Three."]);
 });
 
+test("a line that somebody changed is told by its place from another that reads as it did", async () => {
+  const pay = "Paid on the first day for the berth.";
+  const page = ["Terms.", "Signed:", pay, "Date:", ""];
+  // Pages that read alike, one below the other, as the cut's lines and those beside them do.
+  const file = word([...page, ...page, ...page, ...page].map((t) => para(t === "" ? "" : run(t))).join(""));
+  for (const at of [2, 7, 12, 17]) {
+    const base = await cut(file, [{ at }]);
+    if (!base.ok) throw new Error("no cut");
+    let nth = 0;
+    const now = replaced(file, DOC, (x) => x.replace(/first day/gu, (w) => (nth++ === (at - 2) / 5 ? "first day of the month" : w)));
+    const r = await joined({ base, theirs: swap(base.file, "for the berth", "for the berth by the owner"), now }, { prefer: "theirs" });
+    expect((await texts(r.file)).flatMap((t, k) => (t.includes("owner") ? [k] : []))).toEqual([at]);
+    expect(r.notes).toEqual([]);
+  }
+});
+
 test("what was taken out of a cut comes back where it stood, though its neighbours there are not the cut's", async () => {
   const file = word(
     ["One.", "Two.", "Three.", "Four.", "Five.", "Six."].map((t) => para(run(t))).join("") + table([["Berth", "Length"], ["Tern", "9 m"], ["Heron", "7 m"]]) + para(run("End.")),

@@ -5,15 +5,16 @@ import { packagePart, relationshipsOf } from "../opc/index.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 import { A, attr, descendants, kid, nsAttr, P, R } from "../pml/xml.ts";
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
-import { canon } from "./canon.ts";
+import { canon, seenKids } from "./canon.ts";
 import { compareCharts, type ChartDiff } from "./chart.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
 import { pairPieces, piecesIn, type PieceAt } from "./pair-pieces.ts";
+import { ownPlace, samePlane } from "./plane.ts";
 import { bodySeen, shapeSeen } from "./seen.ts";
 import { bytesKey } from "./side.ts";
 import { BODY, PICTURE, SHAPE } from "./stated.ts";
 import { compareTables, type TableDiff } from "./table.ts";
-import { compareBodies, listSaid, outOfOrder, type BodyDiff } from "./text.ts";
+import { bodyAlone, compareBodies, listSaid, outOfOrder, type BodyDiff } from "./text.ts";
 
 /** A tree of pieces: a slide's, or a layout's or master's, with no slide. */
 export interface Sheet {
@@ -75,12 +76,6 @@ function headingOf(at: PieceAt): number {
   return (Math.atan2(v ? -y : y, h ? -w : w) * 180) / Math.PI + turn;
 }
 
-/** Where `child` lies once the group round it went from `from` to `to`. */
-function carried(child: PieceModel["box"], from: PieceModel["box"], to: PieceModel["box"]): readonly number[] {
-  const [kx, ky] = [from.w === 0 ? 1 : to.w / from.w, from.h === 0 ? 1 : to.h / from.h];
-  return [to.x + (child.x - from.x) * kx, to.y + (child.y - from.y) * ky, child.w * kx, child.h * ky];
-}
-
 /** Whether a program that wrote the deck anew fitted this box to its words by itself, with an edge or its middle kept. */
 function fitted(a: PieceModel, b: PieceModel, by: number): boolean {
   if (a.text === null || b.text === null || ![a, b].some((p) => p.text?.bodyPr.autofit?.kind === "grow")) return false;
@@ -92,7 +87,7 @@ function fitted(a: PieceModel, b: PieceModel, by: number): boolean {
 }
 
 /** How far all members of a group of a deck written anew went together, if they did: its own place says nothing there. */
-function shiftOf(x: PieceAt, y: PieceAt): readonly [number, number] {
+export function shiftOf(x: PieceAt, y: PieceAt): readonly [number, number] {
   const [a, b] = [x.piece.box, y.piece.box];
   const [dx, dy] = [b.x + b.w / 2 - a.x - a.w / 2, b.y + b.h / 2 - a.y - a.h / 2];
   return near(a.w, b.w, PLACE_NEAR_GROUP) && near(a.h, b.h, PLACE_NEAR_GROUP) && !(near(dx, 0, PLACE_NEAR_GROUP) && near(dy, 0, PLACE_NEAR_GROUP)) ? [dx, dy] : [0, 0];
@@ -116,11 +111,14 @@ function samePlace(ctx: Ctx, x: PieceAt, y: PieceAt, pairs: ReadonlyMap<PieceAt,
   if (a.boxFrom !== "slide" && b.boxFrom !== "slide" && a.rotation === b.rotation) return true;
   if (ctx.rewritten) return samePlaceAnew(x, y, pairs);
   if (!sameTurn(a.rotation, b.rotation, 0.05) || a.flipH !== b.flipH || a.flipV !== b.flipV) return false;
-  const together = x.parent !== null && y.parent !== null && pairs.get(x.parent) === y.parent;
-  const [px, py, pw, ph] = together ? carried(a.box, x.parent.piece.box, y.parent.piece.box) : [a.box.x, a.box.y, a.box.w, a.box.h];
   const by = PLACE_NEAR;
+  if (a.kind === "group") return samePlane(a, b, by);
   // A table is as large as its rows and columns are, which are compared by themselves.
-  return near(px ?? 0, b.box.x, by) && near(py ?? 0, b.box.y, by) && (a.kind === "table" || (near(pw ?? 0, b.box.w, by) && near(ph ?? 0, b.box.h, by)));
+  const isAt = (p: readonly number[], q: readonly number[]): boolean => p.every((v, k) => near(v, q[k] ?? 0, by) || (k > 1 && a.kind === "table"));
+  const [p, q] = [ownPlace(a), ownPlace(b)];
+  // A member stays where its group counts it, wherever the group went.
+  const together = x.parent !== null && y.parent !== null && pairs.get(x.parent) === y.parent;
+  return (together && isAt([p.x, p.y, p.cx, p.cy], [q.x, q.y, q.cx, q.cy])) || isAt([a.box.x, a.box.y, a.box.w, a.box.h], [b.box.x, b.box.y, b.box.w, b.box.h]);
 }
 
 const hasWords = (p: PieceModel): boolean => p.text?.paragraphs.some((x) => x.runs.some((r) => r.kind !== "text" || r.text.trim() !== "")) ?? false;
@@ -154,12 +152,14 @@ const PROPERTIES: ReadonlySet<string> = new Set(["spPr", "grpSpPr"]);
 const UNSAID: ReadonlySet<string> = new Set(["ph", "spLocks", "picLocks", "grpSpLocks", "cxnSpLocks", "graphicFrameLocks", "custDataLst"]);
 
 /** The parts a diagram, an object or ink draws from, each said by what it holds. */
-function heldSaid(x: Sheet, p: PieceModel): string {
+export function heldSaid(x: Sheet, p: PieceModel): string {
   const doc = x.side.s.doc;
   return (p.kept?.parts ?? [])
     .map((part) => {
       if (packagePart(doc, part)?.xml == null) return bytesKey(doc, part);
-      return p.kind === "smartart" && !/data\d*\.xml$/u.test(part) ? "" : canon(x.side.spelling(part), x.side.tokens(part).root);
+      const said = p.kind === "smartart" && !/data\d*\.xml$/u.test(part) ? "" : canon(x.side.spelling(part), x.side.tokens(part).root);
+      // By which id a slide leads to a diagram's drawing is no matter.
+      return said.replace(/(dataModelExt [^>]*?\brelId=)[^\s>]*/gu, "$1");
     })
     .sort()
     .join("");
@@ -192,7 +192,7 @@ function pieceProperties(ctx: Ctx, x: Sheet, at: PieceAt, nameOf: (id: number) =
           if (kind === "stCxn" || kind === "endCxn") say(kind === "stCxn" ? "from" : "to", `${nameOf(Number(attr(t, c, "id")))} ${attr(t, c, "idx") ?? ""}`);
           else if (kind === "hlinkClick" || kind === "hlinkHover") say(kind === "hlinkClick" ? "link" : "hoverLink", linkSaid(x, c));
           else if (kind !== "extLst") say(kind, canon(s, c));
-          else say("marks", childElements(t, c).length === 0 ? null : canon(s, c).replace("<a:extLst></>", ""));
+          else say("marks", seenKids(t, c).length === 0 ? null : canon(s, c));
         }
     }
   }
@@ -249,11 +249,11 @@ function comparePieces(ctx: Ctx, x: Sheet, y: Sheet, p: PieceAt, q: PieceAt, pai
     props: [
       // A name that came with another id is the program's: a hand that gives a box a name leaves its id.
       ...ctx.differing("box", pieceProperties(ctx, x, p, names[0]), pieceProperties(ctx, y, q, names[1])).filter((d) => d.key !== "box name" || a.fileId === b.fileId),
-      ...ctx.differing("body", bodyProperties(ctx, x, p), bodyProperties(ctx, y, q)),
+      ...(text === null ? [] : ctx.differing("body", bodyProperties(ctx, x, p), bodyProperties(ctx, y, q))),
     ],
     body:
       text === null
-        ? null
+        ? bodyAlone(a.text, b.text)
         : compareBodies(
             ctx,
             { side: x.side, part: x.part, slide: x.slide, at: { piece: p.path }, body: text[0] },
@@ -299,9 +299,26 @@ function idNames(pairs: ReadonlyMap<PieceAt, PieceAt>, xs: readonly PieceAt[], y
   return [(id) => a.get(id) ?? "none", (id) => b.get(id) ?? "none"];
 }
 
+const GROUNDS = new WeakMap<Ctx, boolean>();
+/** Whether boxes that state the same look the same in both decks: one set of masters, read once for both, is under them. */
+function isOneGround(ctx: Ctx): boolean {
+  const had = GROUNDS.get(ctx);
+  if (had !== undefined) return had;
+  const [a, b] = [ctx.a.s.deck, ctx.b.s.deck];
+  const made = !ctx.rewritten && a.masters.length === b.masters.length && a.masters.every((m, k) => m === b.masters[k]) && JSON.stringify(a.defaultTextStyle) === JSON.stringify(b.defaultTextStyle);
+  GROUNDS.set(ctx, made);
+  return made;
+}
+/** Whether two boxes on one ground are written alike to the letter, and name nothing beside them. */
+function writtenAlike(x: Sheet, y: Sheet, { piece: p, parent }: PieceAt, { piece: q, parent: other }: PieceAt): boolean {
+  if (parent !== null || other !== null || !(p.kind === "text" || p.kind === "shape") || p.kind !== q.kind || x.slide?.layout !== y.slide?.layout || p.src.to - p.src.from !== q.src.to - q.src.from) return false;
+  const own = x.side.tokens(p.src.part).source.slice(p.src.from, p.src.to);
+  return own === y.side.tokens(q.src.part).source.slice(q.src.from, q.src.to) && !/\sr:|<a:(?:stCxn|endCxn)\b/u.test(own);
+}
+
 export function compareSheets(ctx: Ctx, x: Sheet, y: Sheet): SheetDiff {
   const [xs, ys] = [piecesIn(x.pieces), piecesIn(y.pieces)];
-  const pairs = pairPieces(ctx.a, ctx.b, xs, ys, !ctx.rewritten);
+  const pairs = pairPieces(ctx.a, ctx.b, xs, ys, !ctx.rewritten, x.slide === null ? null : (ctx.news?.on.get(x.slide.key)?.boxes ?? null));
   const off = reordered(pairs);
   const names = idNames(pairs, xs, ys);
   const movedOf = (p: PieceAt, q: PieceAt): PieceDiff["moved"] => {
@@ -313,14 +330,19 @@ export function compareSheets(ctx: Ctx, x: Sheet, y: Sheet): SheetDiff {
   const isSeen = (p: PieceAt): boolean => !(ctx.rewritten && isBlank(p.piece));
   const [gone, added] = [xs.filter((p) => !pairs.has(p) && isSeen(p)), ys.filter((q) => !taken.has(q) && isSeen(q))];
   const same = ctx.rewritten ? redrawn(gone, added) : new Set<PieceAt>();
+  /** Of a group that a diagram was redrawn as, the shapes in it are no pieces of their own. */
+  const isOfSame = (p: PieceAt | null): boolean => p !== null && (same.has(p) || isOfSame(p.parent));
   return {
     pairs,
     pieces: [...pairs]
       .sort(([p], [q]) => xs.indexOf(p) - xs.indexOf(q))
-      .map(([p, q]) => comparePieces(ctx, x, y, p, q, pairs, movedOf(p, q), names))
-      .filter(differs),
-    gone: gone.filter((p) => !same.has(p)),
-    added: added.filter((q) => !same.has(q)),
+      .flatMap(([p, q]) => {
+        const moved = movedOf(p, q);
+        const d = moved === null && isOneGround(ctx) && writtenAlike(x, y, p, q) ? null : comparePieces(ctx, x, y, p, q, pairs, moved, names);
+        return d !== null && differs(d) ? [d] : [];
+      }),
+    gone: gone.filter((p) => !isOfSame(p)),
+    added: added.filter((q) => !isOfSame(q)),
     redrawn: [...same],
     names,
   };

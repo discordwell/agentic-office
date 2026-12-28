@@ -1,7 +1,7 @@
 // Which slide of one deck is which of the other, and what of a pair differs beside its pieces: its layout, whether it is
 // hidden, its background, how it comes in and what moves on it, its notes and its comments. A slide's id tells two
 // apart in decks one program wrote; one that writes a deck anew counts them again, so what stands on them speaks too.
-import type { PartName } from "@agentic-office/types";
+import type { PartName, SlideKey } from "@agentic-office/types";
 import { bagOf, similarity, type Bag } from "../compare/align.ts";
 import { plainText } from "../pieces/text.ts";
 import { relationshipsOf } from "../opc/index.ts";
@@ -14,6 +14,7 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 import { canon, type Spelling } from "./canon.ts";
 import { commentsOf, compareComments, type CommentDiff } from "./comments.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
+import { wordsOfSlide, type News } from "./news.ts";
 import { compareSheets, type Sheet, type SheetDiff } from "./pieces.ts";
 import { piecesIn, wordsIn } from "./pair-pieces.ts";
 import { bytesKey, relKind, sameBytes } from "./side.ts";
@@ -63,8 +64,15 @@ function alike(x: Traits, y: Traits, sameIds: boolean): number {
   return n + 5 * similarity(x.words, y.words);
 }
 
+/** How much of the words of one are in the other, whatever else that says, from 0 to 1. */
+function keptOf(x: Bag, y: Bag): number {
+  let kept = 0;
+  for (const [word, n] of x.words) kept += Math.min(n, y.words.get(word) ?? 0);
+  return x.size === 0 ? 1 : kept / x.size;
+}
+
 /** Slides of `a` by those of `b` they are, by their places. */
-export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean): Map<number, number> {
+export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean, news: News | null): Map<number, number> {
   const [xs, ys] = [a.s.deck.slides, b.s.deck.slides];
   const pairs = new Map<number, number>();
   const taken = new Set<number>();
@@ -72,6 +80,8 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean): Map<numb
     pairs.set(i, j);
     taken.add(j);
   };
+  // One of the other version, which was put in here before.
+  const isNew = ys.map((y) => news?.slides.has(y.key) === true && news.slides.get(y.key) === wordsOfSlide(y) && !xs.some((x) => x.key === y.key));
   const byId = new Map(ys.map((y, j) => [y.key, j] as const));
   if (!rewritten)
     xs.forEach((x, i) => {
@@ -80,9 +90,23 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean): Map<numb
       if (j !== undefined && y !== undefined && sameBytes(a.s, x.part, b.s, y.part)) take(i, j);
     });
   const left = xs.flatMap((x, i) => (pairs.has(i) ? [] : [{ i, at: traitsOf(a, x) }]));
-  const right = ys.flatMap((y, j) => (taken.has(j) ? [] : [{ j, at: traitsOf(b, y) }]));
-  const scored = left.flatMap(({ i, at }) => right.map(({ j, at: other }) => ({ i, j, n: alike(at, other, !rewritten), off: Math.abs(i - j) }))).filter((s) => s.n >= ENOUGH);
+  // Of a slide that the other version took out, one under another id is a copy, and stays.
+  const isCopyOfGone = (i: number, j: number): boolean => news?.gone.has(xs[i]?.key as SlideKey) === true && xs[i]?.key !== ys[j]?.key;
+  const right = ys.flatMap((y, j) => (taken.has(j) || isNew[j] === true ? [] : [{ j, at: traitsOf(b, y) }]));
+  const scored = left.flatMap(({ i, at }) => right.map(({ j, at: other }) => ({ i, j, n: alike(at, other, !rewritten), off: Math.abs(i - j) }))).filter((s) => s.n >= ENOUGH && !isCopyOfGone(s.i, s.j));
   scored.sort((p, q) => q.n - p.n || p.off - q.off);
+  // A slide keeps its id: one with a new id that says more of the same is a copy of it, made before it was written in.
+  // Under another title it is another slide, that got the id where two hands each put one in.
+  const isCopy = (j: number): boolean => !xs.some((x) => x.key === ys[j]?.key);
+  if (!rewritten)
+    for (const { i, j, n } of scored) {
+      if (xs[i]?.key !== ys[j]?.key || pairs.has(i) || taken.has(j)) continue;
+      const [x, y] = [left.find((l) => l.i === i)?.at, right.find((r) => r.j === j)?.at];
+      // In a deck that is to be joined the other version's new slides are known, and both hands may have written in it.
+      if (x === undefined || y === undefined || (news === null && (x.title !== y.title || keptOf(x.words, y.words) < 0.5))) continue;
+      // Where a program counted its slides anew, another one of before is this one.
+      if (scored.every((s) => s.n <= n || (s.i === i ? taken.has(s.j) || isCopy(s.j) : s.j !== j || pairs.has(s.i)))) take(i, j);
+    }
   for (const { i, j } of scored) if (!pairs.has(i) && !taken.has(j)) take(i, j);
   // One slide left on each side between the same neighbours has all its words other; of a deck written anew, as many.
   for (const { i } of left) {
@@ -91,7 +115,7 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean): Map<numb
     while (end < xs.length && !pairs.has(end)) end++;
     const [before, after] = [i === 0 ? -1 : pairs.get(i - 1), end === xs.length ? ys.length : pairs.get(end)];
     if (before === undefined || after !== before + 1 + (end - i) || (!rewritten && end - i > 1)) continue;
-    for (let k = i; k < end; k++) if (!taken.has(before + 1 + k - i)) take(k, before + 1 + k - i);
+    for (let k = i; k < end; k++) if (!taken.has(before + 1 + k - i) && isNew[before + 1 + k - i] !== true) take(k, before + 1 + k - i);
   }
   return pairs;
 }
@@ -158,7 +182,8 @@ function slideProperties(ctx: Ctx, side: SideCtx, slide: SlideModel, shape: (id:
     const effects = effectsSaid(left, c);
     // The count that each step has among all is the program's.
     const said = ctx.rewritten ? effects : canon(left, c).replace(/(?<=[ |])id=\d+/gu, "");
-    if (said !== "" && (effects !== "" || (slide.timing?.media.length ?? 0) > 0)) stated.set("movements", said);
+    const plays = descendants(t, c, "cMediaNode", P).some((e) => !isInside(t, e, without));
+    if (said !== "" && (effects !== "" || plays)) stated.set("movements", said);
   }
   return { stated, seen: new Map([["hidden", String(slide.hidden)]]) };
 }

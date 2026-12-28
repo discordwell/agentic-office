@@ -71,11 +71,11 @@ function tableAt(bound: BoundDoc, anchor: AnchorId): Found | null {
 function written(
   after: BoundDoc,
   effect: OpEffect,
-  tableOf: ReadonlyMap<AnchorId, AnchorId>,
+  tableOf: (anchor: AnchorId) => AnchorId | undefined,
 ): Set<AnchorId> {
   const out = new Set<AnchorId>();
   for (const x of [...(effect.reshaped ?? []), ...effect.inserted]) {
-    const table = tableAt(after, x.anchor) === null ? tableOf.get(x.anchor) : x.anchor;
+    const table = tableAt(after, x.anchor) === null ? tableOf(x.anchor) : x.anchor;
     if (table !== undefined) out.add(table);
   }
   return out;
@@ -86,7 +86,7 @@ export function widthDiffs(
   before: BoundDoc,
   after: BoundDoc,
   effect: OpEffect,
-  tableOf: ReadonlyMap<AnchorId, AnchorId>,
+  tableOf: (anchor: AnchorId) => AnchorId | undefined,
 ): EffectDiff[] {
   const out: EffectDiff[] = [];
   for (const anchor of written(after, effect, tableOf)) {
