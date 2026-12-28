@@ -35,3 +35,18 @@ it("says how the form prints and the form to write, and does not tell the agent 
     told: line.includes("without asking"),
   }).toEqual({ offered: true, told: false });
 });
+
+it("says where a sheet prints on two pages across and where on one", async () => {
+  // 89 characters of columns: 7.4 inches in Excel on a Mac, 6.5 in Excel on Windows, on a page with room for 7.1.
+  const s = new XSheet("Notes");
+  [9, 14, 6, 60].forEach((width, k) => s.cols.push({ min: k + 1, max: k + 1, width }));
+  s.line(1, 1, [{ v: "Entry" }, { v: "Month" }, { v: "By" }, { v: "What changed" }]);
+  for (let r = 2; r <= 6; r++) s.line(r, 1, [{ v: `n${r - 1}` }, { v: "May" }, { v: "TB" }, { v: `Slip ${r} tarred` }]);
+  const file = written("Slips.xlsx", writeXlsx({ title: "Slips", sheets: [s], names: [], date1904: false }));
+  expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+  const path = join(`${file}.ao`, "sheets", "Notes.md");
+  writeFileSync(path, `${readFileSync(path, "utf8").trimEnd()}\nA7: n6\nD7: Slip 7 tarred\n`);
+  const saved = await runAo(["save", file], NO_RENDERER);
+  expect(saved.exit).toBe(0);
+  expect(saved.text).toContain("Notes prints its rows across 2 pages in Excel on a Mac, on one in Excel on Windows, and only the first shows column A;");
+});

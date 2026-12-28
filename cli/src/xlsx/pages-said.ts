@@ -3,6 +3,7 @@
 import { FAINT, printPagesText, type PrintPages } from "@agentic-office/contracts";
 import {
   headerRows,
+  NARROW_DIGIT_PX,
   pastFirstPage,
   printEstimate,
   printPagesOf,
@@ -13,7 +14,7 @@ import {
   type PrintEstimate,
 } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { bookLine, chartsWhole, chartWords, drawnSince, listAlone, nowNamed, otherHeading, pagesEmpty, chartsPlaced, printsSmall, repeatWords, smallPrint, withoutCause, withoutSaid } from "@agentic-office/service/ao/xlsx";
+import { asDigit, bookLine, chartsWhole, chartWords, drawnSince, listAlone, nowNamed, otherHeading, pagesEmpty, chartsPlaced, printsSmall, repeatWords, smallPrint, withoutCause, withoutSaid } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { ReceiptInput } from "./receipt.ts";
 
@@ -74,7 +75,8 @@ function oneWideMoved(after: WorkbookModel, s: SheetModel, began: WorkbookModel 
  * columns repeated on each page, after its list alone where that reads without what stands beside it, said to cut a text that runs past them, as a title in A1 does. Only charts: a
  * repeated column does not help them, so one page wide, or a move onto the first page where that is faint. Where text
  * that runs past the last value sets the width, wrapping it comes first and the fix is for the sheet so wrapped. null
- * where it prints one page across, repeats columns, or nothing that shows lies past.
+ * where it prints one page across, repeats columns, or nothing that shows lies past. Where a program that
+ * sets its columns narrower prints it one page across, the line says so.
  */
 function readableLine({ after, began }: Pick<ReceiptInput, "after" | "began">, s: SheetModel, now: PrintPages, made: boolean): string | null {
   if (now.wide === 1 || now.left !== undefined) return null;
@@ -117,7 +119,9 @@ function readableLine({ after, began }: Pick<ReceiptInput, "after" | "began">, s
   const alone = list === null ? "" : `${bookLine(s, list.sheet).join("")} prints it one page across at about ${list.scale}%${withoutSaid(list)}; or, to print all of it, `;
   const fix = scale >= READABLE ? oneWide : `${alone}${moved ?? `${repeat}${chartsKept(s, chartsWhole(after, split))}`}`;
   const also = charts.length === 0 ? "" : `, with ${listed(charts)}`;
-  return `${s.name} prints its rows across ${now.wide} pages${also}, and only the first shows ${key}; ${set(fix)}`;
+  const narrower = printEstimate(after, asDigit(s, NARROW_DIGIT_PX)).across.length;
+  const where = narrower === 1 ? " in Excel on a Mac, on one in Excel on Windows" : "";
+  return `${s.name} prints its rows across ${now.wide} pages${where}${also}, and only the first shows ${key}; ${set(fix)}`;
 }
 
 /**

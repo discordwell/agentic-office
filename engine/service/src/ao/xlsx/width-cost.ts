@@ -30,7 +30,7 @@ export interface WidthCost {
 }
 
 /** The sheet as a program lays it whose digits are `digit` pixels wide, in the estimate's own. */
-const asDigit = (s: SheetModel, digit: number): SheetModel =>
+export const asDigit = (s: SheetModel, digit: number): SheetModel =>
   digit === DIGIT_PX
     ? s
     : {

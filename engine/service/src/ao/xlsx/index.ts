@@ -66,6 +66,7 @@ export { nothingRead } from "./nothing-read.ts";
 export { editsBySheet, nowNamed } from "./now-named.ts";
 export { areasOf } from "./areas.ts";
 export { atWidths } from "./at-widths.ts";
+export { asDigit } from "./width-cost.ts";
 export { columnsCapped } from "./small-print.ts";
 export { writtenCells } from "./written-cells.ts";
 export { plusFormulas, runCell, runOf } from "./plus-formulas.ts";
