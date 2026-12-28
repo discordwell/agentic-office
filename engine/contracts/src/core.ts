@@ -225,6 +225,12 @@ export interface DocPolicy {
    */
   readonly widenCutText?: boolean;
   /**
+   * A workbook batch lays out nothing that its ops do not ask: a column is widened for a figure only where Excel does it
+   * as the figure is typed, one with no width of its own or fitted to its figures, and a new sheet keeps Excel's page
+   * set-up. Absent: false.
+   */
+  readonly onlyAskedLayout?: boolean;
+  /**
    * A deletion takes a block content control whole and a section break on a line of its own. Absent: false, and both
    * are refused as kept as is. The agentic office's folder gives true: its lines show them to delete.
    */

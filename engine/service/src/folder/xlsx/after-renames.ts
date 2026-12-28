@@ -1,9 +1,9 @@
 // A save's second step (again.ts) reads the workbook as its first left it, where a sheet the save renamed has its new
 // name alone. The edits name each sheet as laid out, and their formulas by either name: here each names it as it is now,
 // and what became of the step's lines is said of the edits as given.
-import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
-import { renameSheet } from "@agentic-office/service/core/formula";
-import type { WorkbookModel } from "@agentic-office/service/core/sml";
+import type { SheetEdit } from "../../ao/xlsx/index.ts";
+import { renameSheet } from "../../core/formula/index.ts";
+import type { WorkbookModel } from "../../core/sml/index.ts";
 import type { Sent } from "./send.ts";
 
 interface Rename {

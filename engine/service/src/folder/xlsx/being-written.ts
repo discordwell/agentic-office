@@ -1,6 +1,25 @@
 // The lines a write is made of, as an error that stops the save names them (save-stopped.ts).
-import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
-import type { Lines } from "../save-stopped.ts";
+import type { SheetEdit } from "../../ao/xlsx/index.ts";
+
+/** The lines a save was writing, as words, and how many they are. */
+export interface Lines {
+  readonly named: string;
+  readonly count: number;
+}
+const WRITING = new WeakMap<Error, Lines>();
+
+/** The lines a save was writing when this fault stopped it. */
+export const stoppedAt = (fault: unknown): Lines | undefined => (fault instanceof Error ? WRITING.get(fault) : undefined);
+
+/** `work`, which writes the edits' lines: a fault that stops it is told with them, but the machine's, a full disk, is not theirs. */
+export async function writing<T>(edits: readonly SheetEdit[], work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof Error && !("code" in error) && !WRITING.has(error)) WRITING.set(error, linesOf(edits));
+    throw error;
+  }
+}
 
 const MOST = 6;
 
@@ -12,7 +31,7 @@ function listed(xs: readonly string[]): string {
 }
 
 /** The lines of the folder's files the edits come from: "format.md line 12 and sheets/Costs.md lines 4 and 9". */
-export function linesOf(edits: readonly SheetEdit[]): Lines {
+function linesOf(edits: readonly SheetEdit[]): Lines {
   const files = new Map<string, { readonly lines: Set<number>; gone: number }>();
   for (const { from } of edits) {
     const f = files.get(from.file) ?? { lines: new Set<number>(), gone: 0 };

@@ -1,5 +1,7 @@
 // The calls: a file's format found from its bytes, and that format's own ones.
 import { DEFAULT_LIMITS, kindOfBytes } from "@agentic-office/service/core";
+import { changeBook } from "./book/change.ts";
+import { readBook } from "./book/read.ts";
 import { changeWord } from "./change.ts";
 import { compareWord } from "./compare/compare.ts";
 import { joinWord } from "./join/join.ts";
@@ -15,7 +17,7 @@ interface Calls {
 
 const WORD: Calls = { read: readWord, change: changeWord, compare: compareWord, join: joinWord };
 /** The formats served. Any other file is answered by Word's calls, which say that it is none of theirs. */
-const SERVED: Partial<Record<Format, Calls>> = { word: WORD };
+const SERVED: Partial<Record<Format, Calls>> = { word: WORD, workbook: { read: readBook, change: changeBook } };
 
 const FORMATS = { wordprocessing: "word", spreadsheet: "workbook", presentation: "deck" } as const;
 /** A PDF's header stands in its first kilobyte, and not always first in it. */

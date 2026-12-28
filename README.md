@@ -246,15 +246,14 @@ code `format_not_served`.
 
 ##### Workbooks
 
-The types below stand. Until a version serves them, a workbook is answered with the code `format_not_served`.
-
 `read` gives the lines of each sheet as `ao open` writes them, for an agent, and the same cells as data, for a program:
 
 ```js
+const file = await readFile("hires.xlsx");
 const found = await read(file, { part: "Hires" }); // or "Hires!A1:D20"; with none, the whole workbook
 if (!found.ok || found.format !== "workbook") throw new Error("no workbook");
 
-found.lines[2]; // { line: "Hires!3:3", part: "cells", text: "3 | Gig 4 | 2027-04-04 | 3 | 27 | →", sheet: "Hires", cells: "A3:E3" }
+found.lines.find((l) => l.line === "Hires!3:3").text; // "3 | Gig 4 | 2027-04-04 | 3 | 27 | → 81"
 found.cells.find((c) => c.cell === "B3"); // { sheet: "Hires", cell: "B3", value: { date: "2027-04-04" }, shown: "4 Apr", formula: null, comments: [] }
 found.lists[0].headings.map((h) => h.text); // ["Boat", "Day", "Hours", "Fee", "Total"]
 ```
@@ -266,22 +265,37 @@ with a Word file, and by address, with values:
 const done = await change(
   file,
   [
-    { line: "Hires!3:3", text: "3 | Gig 4 | 2027-04-04 | 5 | 27 | →" },
+    { line: "Hires!3:3", text: "3 | Gig 4 | 2027-04-04 | 5 | 27 | → 81" },
     { cell: "Hires!D2", value: 30 },
     { rows: [{ Boat: "Gig 7", Day: { date: "2027-04-08" }, Hours: 2, Fee: 27 }], into: "Hires" },
   ],
   { author: "Ann Teal" },
 );
-if (!done.ok || done.format !== "workbook") throw new Error("not written");
+if (!done.ok) throw new Error(done.refused[0].said);
 
-for (const c of done.changes) console.log(c.kind, c.was, "→", c.now, c.followed ? "(follows)" : "");
-// text D2: 27 → D2: 30
-// text E2: =C2*D2 → 54 → E2: =C2*D2 → 60 (follows)
-// …
+await writeFile("hires.xlsx", done.file);
+for (const c of done.changes) console.log(c.kind, `${c.was} ⇒ ${c.now}`, c.followed ? "(follows)" : "");
+// text D2: 27 ⇒ D2: 30
+// text E2: =C2*D2 → 54 ⇒ E2: =C2*D2 → 60 (follows)
+// text C3: 3 ⇒ C3: 5
+// text E3: =C3*D3 → 81 ⇒ E3: =C3*D3 → 135 (follows)
+// added null ⇒ 5 | Gig 7 | 2027-04-08 | 2 | 27 | → 54
+// text E6: =SUM(E2:E4) → 153.5 ⇒ E7: =SUM(E2:E5) → 267.5 (follows)
 ```
 
-Every formula is worked out again. The answer lists each cell whose value is another one now, also where only a formula
-changed it, and each formula left with no value, with the reason. `held` and `holds` are its data before and after.
+| Edit | What it does |
+| ---- | ------------ |
+| `{ line, text }`, `{ after, text }`, `{ remove }` | As in a Word file. `remove` takes any address too: cells are emptied, `"Hires!5:7"` and `"Hires!C:C"` go whole, `"Hires"` is the sheet. |
+| `{ into, text, part }` | Lines put into a sheet wherever their addresses say: `"B9: 12"`, `"insert 2 rows after 14"`, `"sort by Fee, largest first"`; with `part: "looks"`, `"rules"` or `"charts"`, lines of those. |
+| `{ cell, value }`, `{ cell, formula }`, `{ cell, comment }` | One cell. A string is words, whatever they look like; a day is `{ date: "2027-04-08" }`; `null` empties. |
+| `{ cells, values }`, `{ cells, formula }` | A range: an array for each row, or one formula filled over it as Excel fills it. |
+| `{ rows, into }`, `{ rows, after }` | New rows by the list's headings, or in the order of its columns, at the end of a list or under one row. Formula columns fill themselves, and totals, tables and names take the rows in. |
+| `{ addSheet, after, copyOf, empty }`, `{ renameSheet, to }` | A new sheet, or a copy of one. |
+
+Every formula that reads a changed cell is worked out again. The answer lists each cell whose value is another one now,
+also where only a formula changed it, each row, column and sheet put in or taken out, and each look, rule, chart and
+name that changed. `held` and `holds` are the cells' data before and after. A formula left with no value has the reason
+in `empty`; Excel works it out as it opens the file. A width set by hand stays as it is.
 
 ##### Decks
 

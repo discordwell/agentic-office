@@ -12,8 +12,6 @@ import {
   totalLine,
   unnamedColumns,
   unnamedLine,
-  type Problem,
-  type StateGiven,
 } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { faultsIn, keepFaults } from "../still-faults.ts";
@@ -45,10 +43,10 @@ import {
 import { isScratch, withScratchNote } from "../working.ts";
 import { filterShort } from "./filter-short.ts";
 import { bookBegan } from "./began.ts";
-import { collectEdits } from "./collect.ts";
-import { copiesCut, copiesFirst, filesCopied, inOrder, NOTHING, notTried, together, type Before } from "./copies-first.ts";
+import { saveBook, withSorts, type Files, type Saved } from "@agentic-office/service/folder/xlsx";
 import { copiesSaid } from "./copies-said.ts";
-import { cutKept, cutLines, NONE_CUT, type Cut } from "./cut-lines.ts";
+import { cutKept, cutLines } from "./cut-lines.ts";
+import { openDiskTurn, type After } from "./disk-turn.ts";
 import {
   editedSince,
   laidOutNow,
@@ -57,6 +55,7 @@ import {
   isOwnWrite,
   unsavedOf,
   writeLayout,
+  type LaidOut,
   type XlsxBase,
 } from "./folder.ts";
 import { folderLines } from "./folder-lines.ts";
@@ -64,22 +63,16 @@ import { keptLines } from "./kept.ts";
 import { bookLeft, madeBy, stateSaid } from "./left-faults.ts";
 import { bookUntrue } from "./left-untrue.ts";
 import type { Folders } from "./lines-now.ts";
-import type { WorkbookLayout } from "./layout.ts";
 import { bookOpened } from "./lines.ts";
-import { linesUnread } from "./going.ts";
 import { goneSheets } from "./gone.ts";
 import { marksSaid } from "./marks-said.ts";
 import { mendedSaid } from "./mended-said.ts";
 import { namedInText } from "./named-in-text.ts";
 import { xlsxReceipt } from "./receipt.ts";
-import { filesKept, renamesFirst } from "./renames-first.ts";
 import { linesPut } from "./lines-put.ts";
 import { rowsPut } from "./rows-put.ts";
 import { signsPut } from "./signs-put.ts";
-import type { Sent } from "./send.ts";
 import { workedOutAgain } from "./stale.ts";
-import { sortsLast, withSorts, type Last } from "./sorts-last.ts";
-import { turned, type Turn, type Turned } from "./turned.ts";
 import { wentInto } from "./went.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
@@ -163,13 +156,7 @@ export async function xlsxSave(
   );
 }
 
-async function saved(
-  file: string,
-  author: string | null,
-  env: NodeJS.ProcessEnv,
-  limit: Limit,
-  before: Before | null = null,
-): Promise<Said> {
+async function saved(file: string, author: string | null, env: NodeJS.ProcessEnv, limit: Limit): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
   const host = readHost(p);
@@ -177,7 +164,7 @@ async function saved(
   if (host === null || base === null)
     return said(2, `ao: no folder for ${p.name}: run ao open first`);
   const typed = unsavedOf(p, base);
-  if (typed.length === 0 && before === null)
+  if (typed.length === 0)
     return said(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
   const h = withAuthor(host, author);
   const started = performance.now();
@@ -185,133 +172,105 @@ async function saved(
   const layoutMs = performance.now() - started;
   if (typeof now === "string") return said(2, `ao: ${p.name} cannot be opened: ${now}`);
   if (now.version !== base.version) return said(1, CHANGED(p.name));
-  const put = before === null ? linesPut(p, now.layout, typed) : [];
-  const changed = unsavedOf(p, base);
-  const seen = new Map(changed.map((path) => [path, nowText(p, path)] as const));
-  const rows = [...(before?.notes ?? []), ...put, ...signsPut(p, now.layout, seen), ...rowsPut(p, now.layout, seen)];
-  const text = (path: string): string | null => nowText(p, path);
-  const turn: Turn = { p, h, base, now: now.layout, wrote: text, env, limit, layoutMs };
-  const s: Saving = { p, env, base, first: before?.base ?? base, now: now.layout, changed, seen, notes: rows };
-  const renames = before === null ? renamesFirst(now.layout, changed, text) : [];
-  const copies = renames.length > 0 ? [] : copiesFirst(now.layout, changed, text, before);
-  const step = [...renames, ...copies];
-  if (step.length > 0) {
-    const t = await turned(turn, step);
-    if (before !== null) oneUndo(p, before.base.version);
-    if (renames.length > 0 && t.sent.refused.length + t.cut.edits.length > 0)
-      return answered(s, t.after, t.waiting, t.sent, t.cut);
-    const kept =
-      renames.length > 0
-        ? filesKept(renames, changed, text)
-        : filesCopied({ was: now.layout, now: t.after.layout }, t.sent, changed, text);
-    writeLayout(p, t.after.version, t.after.layout, kept);
-    const problems = [...(before?.problems ?? []), ...t.waiting, ...copiesCut(t.cut)];
-    const sent = together(before, copies.length === 0 ? t.sent : inOrder(t.sent));
-    const next = { sent, problems, notes: [...rows, ...mendedSaid(now.layout, t.after.layout)], base: s.first };
-    return saved(file, author, env, limit, next);
-  }
-  const collected = collectEdits(now.layout, changed, text);
-  const problems = notTried(collected.problems, before);
-  // A save with no line left to write answers from the layout alone, with no engine and no turn.
-  if (collected.edits.length + collected.sorts.length === 0)
-    return answered({ ...s, notes: [...rows, ...collected.notes] }, now, problems, together(before, NOTHING));
-  const t: Turned =
-    collected.edits.length === 0
-      ? { sent: NOTHING, waiting: [], cut: NONE_CUT, after: now, rules: [] }
-      : await turned(turn, collected.edits, collected.problems);
-  if (before !== null) oneUndo(p, before.base.version);
-  const read = [...problems, ...t.waiting, ...linesUnread(collected.edits, t.sent, now.layout, text)];
-  const last = await sortsLast(turn, t, collected.sorts, read);
-  if (last.after !== t.after) oneUndo(p, s.first.version);
-  const notes = [...rows, ...collected.notes, ...t.rules];
-  return answered({ ...s, notes, states: collected.states }, t.after, [...read, ...last.problems], together(before, together(t, last.sent)), t.cut, last);
+  const put = linesPut(p, now.layout, typed);
+  let read: Read = { base, laid: now, changed: [], seen: new Map(), notes: put };
+  const files = (laid: LaidOut, from: XlsxBase): Files => {
+    const changed = unsavedOf(p, from);
+    const seen = new Map(changed.map((path) => [path, nowText(p, path)] as const));
+    const mended = laid === read.laid ? [] : mendedSaid(read.laid.layout, laid.layout);
+    const notes = [...read.notes, ...mended, ...signsPut(p, laid.layout, seen), ...rowsPut(p, laid.layout, seen)];
+    read = { base: from, laid, changed, seen, notes };
+    // A scratch file is no line a save writes.
+    return { changed: changed.filter((path) => !isScratch(path)), text: (path) => nowText(p, path) };
+  };
+  const s = await saveBook<After>({
+    now: { ...now, rules: [] },
+    limit,
+    layoutMs,
+    files: files(now, base),
+    open: (from) => openDiskTurn({ p, h, first: base.version, env, limit }, from),
+    stepped(after, kept) {
+      writeLayout(p, after.version, after.layout, kept);
+      return files(after, readBase(p) ?? base);
+    },
+  });
+  return answered({ p, env, first: base, ...read }, s);
 }
 
-/** The last two saves the folder can undo, a save's first step and its rest, as one from the version `before`. */
-function oneUndo(p: Paths, before: XlsxBase["version"]): void {
-  const undos = readUndos(p);
-  const [first, rest] = undos.slice(-2);
-  if (first?.before === before && rest?.before === first.after)
-    writeUndos(p, [...undos.slice(0, -2), { before, after: rest.after }]);
-}
-
-/** What a save read before it wrote: the folder, its base, the layout it laid out again, and the agent's files. */
-interface Saving {
-  readonly p: Paths;
-  readonly env: NodeJS.ProcessEnv;
+/** What the last turn of a save read: the folder's base, the agent's files changed since, and what the receipt says of them. */
+interface Read {
   readonly base: XlsxBase;
-  /** The base before the save's first step, where it made renames or copies on their own first. */
-  readonly first: XlsxBase;
-  readonly now: WorkbookLayout;
+  readonly laid: LaidOut;
   readonly changed: readonly string[];
   readonly seen: ReadonlyMap<string, string | null>;
   readonly notes: readonly string[];
-  /** The states its cells are given, by the lines of the sheets' lists. */
-  readonly states?: readonly StateGiven[];
+}
+interface Saving extends Read {
+  readonly p: Paths;
+  readonly env: NodeJS.ProcessEnv;
+  /** The base before the save's first step, where it made renames or copies on their own first. */
+  readonly first: XlsxBase;
 }
 
 /**
- * The save's answer from the file as it left it: the folder laid out again, and the receipt; `cut`: what its time cut.
- * `last`, its sorts: the receipt names the cells its other lines wrote as they stood before them.
+ * The save's answer from the file as it left it: the folder laid out again, and the receipt, which names the cells its
+ * lines wrote as they stood before its sorts.
  */
-function answered(
-  s: Saving,
-  after: { readonly version: XlsxBase["version"]; readonly layout: WorkbookLayout },
-  read: readonly Problem[],
-  sent: Sent,
-  cut: Cut = NONE_CUT,
-  last: Last | null = null,
-): Said {
+function answered(s: Saving, r: Saved<After>): Said {
   const { p, base } = s;
+  const { sent, cut, last } = r;
+  const [now, after, end] = [r.now.layout, r.after.layout, r.end.layout];
   const moved = editedSince(p, base, s.seen);
-  const end = last?.after ?? after;
-  const waits = [...read, ...cutKept(cut.edits, { wrote: s.seen })];
-  const { files, lost } = keptLines(p, s.now, end.layout, s.changed, waits, sent);
-  const kept = withSorts(files, last, end.layout);
-  if (moved.length === 0) writeLayout(p, end.version, end.layout, kept);
+  const waits = [...r.problems, ...cutKept(cut.edits, { wrote: s.seen })];
+  const { files, lost } = keptLines(p, now, end, s.changed, waits, sent);
+  const kept = withSorts(files, last, end);
+  if (moved.length === 0) writeLayout(p, r.end.version, end, kept);
   const written = sent.applied.flatMap((a) => a.edits);
   const folders: Folders = {
     wrote: s.seen,
-    laid: (path) => s.now.sheets.get(path),
+    laid: (path) => now.sheets.get(path),
     now: (path) =>
-      moved.length > 0 ? (s.seen.get(path) ?? undefined) : (kept.get(path) ?? end.layout.files.get(path)?.text),
+      moved.length > 0 ? (s.seen.get(path) ?? undefined) : (kept.get(path) ?? end.files.get(path)?.text),
     kept: new Set(kept.keys()),
     lost,
   };
-  const problems = [...read, ...cutLines(cut, folders, nowNamed(s.now.model, after.layout.model))];
-  const states = statesStanding(end.layout.model, s.states ?? []);
-  const untrue = bookUntrue(p, s.now, base.version, end.layout, s.env);
+  const named = nowNamed(now.model, after.model);
+  const problems = [...r.problems, ...cutLines(cut, folders, named)];
+  const states = statesStanding(end.model, r.states);
+  const untrue = bookUntrue(p, now, base.version, end, s.env);
   const receipt = xlsxReceipt({
     name: p.name,
     problems,
     notes: [
       ...s.notes,
+      ...r.notes,
+      ...r.after.rules,
       ...states.map(stateSaid),
-      ...wentInto(s.now, after.layout, written),
-      ...filterShort(s.now.model, after.layout, written),
-      ...unnamedColumns(s.now.model, end.layout.model).map(unnamedLine),
-      ...newTableTotals(s.now.model, end.layout.model).map(totalLine),
-      ...marksSaid(p.file, s.now.model, after.layout.model),
-      ...mendedSaid(s.now, after.layout),
-      ...goneSheets(p.file, s.now.model, after.layout.model, written),
-      ...namedInText(after.layout.model, written),
+      ...wentInto(now, after, written),
+      ...filterShort(now.model, after, written),
+      ...unnamedColumns(now.model, end.model).map(unnamedLine),
+      ...newTableTotals(now.model, end.model).map(totalLine),
+      ...marksSaid(p.file, now.model, after.model),
+      ...mendedSaid(now, after),
+      ...goneSheets(p.file, now.model, after.model, written),
+      ...namedInText(after.model, written),
     ],
-    copies: copiesSaid(after.layout, written, nowNamed(s.now.model, after.layout.model)),
+    copies: copiesSaid(after, written, named),
     sorted: last?.said ?? [],
     sent,
-    before: s.now.model,
-    after: after.layout.model,
+    before: now.model,
+    after: after.model,
     beside: (found) => notBeside(found, p.file, s.env),
     folders,
     names: untrue?.names ?? [],
     began: () => bookBegan(p),
   });
   const stood = faultsIn(p);
-  const made = madeBy(sent, s.now.model, end.layout.model);
-  const faults = bookLeft({ before: s.now.model, after: end.layout.model, made, states }, stood);
+  const made = madeBy(sent, now.model, end.model);
+  const faults = bookLeft({ before: now.model, after: end.model, made, states }, stood);
   keepFaults(p, [...faults, ...(untrue?.faults ?? stood.filter((f) => f.watch === undefined))], s.env);
   const all = sent.refused.length + problems.length === 0;
-  const folder = folderLines(s.first, end.layout, { kept, wrote: s.seen, problems, lost }, moved);
+  const folder = folderLines(s.first, end, { kept, wrote: s.seen, problems, lost }, moved);
   return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...(untrue?.lines ?? []), ...folder);
 }
 

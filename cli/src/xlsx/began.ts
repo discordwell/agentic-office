@@ -2,7 +2,7 @@
 import type { Paths } from "@agentic-office/host/state";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { seedOf } from "../look.ts";
-import { modelOf } from "./layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 /** Its model; null when no session has laid it out, or that version is no longer kept. */
 export function bookBegan(p: Paths): WorkbookModel | null {

@@ -1,7 +1,8 @@
 // Every edit a save of a workbook's folder writes: each changed file against its layout. A new file under sheets/
 // fills the sheet book.md adds with its name; a removed sheet file is no delete. A sheet book.md renames is the same
 // sheet under either name: a new file under its new name, its old file removed, is read against its old file's
-// layout, and a line of format.md or charts.md under its new name is its own.
+// layout, and a line of format.md or charts.md under its new name is its own. `beside`: edits that no line asks.
+// With `onlyAsked` no look is given and no table widened that no edit asks for.
 import {
   aboveYields,
   countLooks,
@@ -26,8 +27,7 @@ import {
   type SortLine,
   type StateGiven,
   type Waiting,
-} from "@agentic-office/service/ao/xlsx";
-import { isScratch } from "../working.ts";
+} from "../../ao/xlsx/index.ts";
 import { bookRead } from "./file-sheets.ts";
 import { chartsWithout, goingSheets, looksWithout, withoutSheets } from "./going.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
@@ -71,6 +71,8 @@ export function collectEdits(
   layout: WorkbookLayout,
   changed: readonly string[],
   now: (path: string) => string | null,
+  beside: readonly SheetEdit[] = [],
+  onlyAsked = false,
 ): Required<Collected> & { readonly states: readonly StateGiven[] } {
   const edits: SheetEdit[] = [];
   const problems: Problem[] = [];
@@ -125,7 +127,7 @@ export function collectEdits(
     });
   }
   for (const path of changed) {
-    if (isScratch(path) || movedFrom.has(path) || gone.has(path)) continue;
+    if (movedFrom.has(path) || gone.has(path)) continue;
     if (path.startsWith("sheets/") && unmade.has(path)) continue;
     const clash = read.notRead(path);
     if (clash !== null) {
@@ -167,7 +169,7 @@ export function collectEdits(
             : "a save reads book.md, format.md, charts.md and sheets/<name>.md only",
       });
   }
-  const ready = waitingEdits(edits.map((e) => asLaidOut(e, renamed)), waits, problems);
+  const ready = waitingEdits([...edits, ...beside].map((e) => asLaidOut(e, renamed)), waits, problems);
   const added = new Set(
     ready.flatMap((e) => (e.kind === "tab" ? [e.item.add ?? e.item.to ?? ""] : [])),
   );
@@ -185,9 +187,10 @@ export function collectEdits(
     });
   const kept = fromFirstRow(layout.model, ready.filter((e) => e.kind === "tab" || !orphans.has(e.sheet)), problems, notes);
   const late = lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model);
-  const states = stateLooks(layout.model, layout.sheets.values(), kept);
+  const states = onlyAsked ? { looks: [], given: [] } : stateLooks(layout.model, layout.sheets.values(), kept);
+  const all = onlyAsked ? late : countLooks([...late, ...states.looks, ...tablesWidened(layout.model, kept)], layout.model);
   return {
-    edits: lateViews(lateRules(countLooks([...late, ...states.looks, ...tablesWidened(layout.model, kept)], layout.model), layout.model), layout.model),
+    edits: lateViews(lateRules(all, layout.model), layout.model),
     states: states.given,
     problems,
     notes,

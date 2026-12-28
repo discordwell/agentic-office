@@ -1,7 +1,7 @@
 // A sheet the save deletes takes all it holds with it, so its file, its lines of format.md and its charts say nothing
 // to write: taken out with the sheet or left as they were, they are read as if the folder had never laid them out. Where
 // the save could not delete the sheet, lines typed for it are named as not read, and stay.
-import type { ChartsLayout, LooksLayout, Problem, SheetEdit } from "@agentic-office/service/ao/xlsx";
+import type { ChartsLayout, LooksLayout, Problem, SheetEdit } from "../../ao/xlsx/index.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import type { Sent } from "./send.ts";
 

@@ -2,6 +2,7 @@
 import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { headerLinesPlaced, tracksChanges } from "@agentic-office/service/ao";
 import type { AnchorId, CallId } from "@agentic-office/types";
+import { callUnread } from "./asked.ts";
 import { changesOf, toldChanges, type SaidChange } from "./changes.ts";
 import { pairsOf } from "./compare/compare.ts";
 import { toldMoves } from "./compare/moves.ts";
@@ -79,29 +80,6 @@ const SIGNATURE_BROKEN: Note = {
   code: "signature_broken",
   line: null,
   said: "The file was signed, and its signature does not hold for the file with these changes.",
-};
-
-/** A character that no XML, and so no Word file, can hold. */
-const UNHELD = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/u;
-const unheldSaid = (what: string, text: string): string =>
-  `${what} holds a character that no Word file can (U+${(UNHELD.exec(text)?.[0].codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}).`;
-
-/** What a call as a whole asks that cannot be read: a program may be in no typed language. */
-function callUnread(edits: unknown, options: unknown): Refusal | null {
-  const refuse = (code: string, said: string): Refusal => ({ edit: null, code, said });
-  if (!Array.isArray(edits)) return refuse("edits_unread", "`edits` is a list of edits.");
-  const { author, now, tracked } = (options ?? {}) as Readonly<Record<string, unknown>>;
-  if (typeof author !== "string" || (author.trim() === "" && tracked !== false))
-    return refuse("author_missing", "`author` is the name that the tracked changes carry.");
-  if (UNHELD.test(author)) return refuse("author_unread", unheldSaid("`author`", author));
-  if (now !== undefined && !(now instanceof Date && !Number.isNaN(now.getTime())))
-    return refuse("date_unread", "`now` is a Date.");
-  const at = edits.findIndex((e: unknown) => UNHELD.test(textOf(e)));
-  return at < 0 ? null : { edit: at, code: "text_unread", said: unheldSaid("The text", textOf(edits[at])) };
-}
-const textOf = (edit: unknown): string => {
-  const text = typeof edit === "object" && edit !== null && "text" in edit ? edit.text : "";
-  return typeof text === "string" ? text : "";
 };
 
 /**

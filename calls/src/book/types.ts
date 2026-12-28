@@ -165,9 +165,23 @@ export interface BookChange extends ChangeBase {
   readonly empty?: Reason;
 }
 
+/**
+ * Rows or columns of the file given that stand elsewhere in the file given back: `count` of them from `from` on begin at
+ * `to` there, or are gone where that is null. As far as the sheet holds something; `sheet` is its name in the file given.
+ */
+export interface BookMove {
+  readonly sheet: string;
+  readonly axis: "rows" | "columns";
+  readonly from: number;
+  readonly count: number;
+  readonly to: number | null;
+}
+
 export interface BookChanged extends ChangedBase {
   readonly format: "workbook";
   readonly changes: readonly BookChange[];
+  /** Empty where every row and column stands where it stood. A sorted list's rows are told cell by cell. */
+  readonly moved: readonly BookMove[];
 }
 
 export interface BookCompared extends ComparedBase {

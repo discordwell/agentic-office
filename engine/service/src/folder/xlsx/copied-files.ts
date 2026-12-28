@@ -11,10 +11,9 @@ import {
   rowCells,
   type Parsed,
   type SheetLayout,
-} from "@agentic-office/service/ao/xlsx";
+} from "../../ao/xlsx/index.ts";
 import { columnLetters } from "@agentic-office/types";
-import { keyOf } from "./kept.ts";
-import { aboutOf } from "./kept-looks.ts";
+import { aboutOf, keyOf } from "./line-keys.ts";
 import { headed } from "./sheet-files.ts";
 
 interface Laid {

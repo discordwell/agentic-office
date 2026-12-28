@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { cannedSoffice, removeCanned } from "./testing/canned-soffice.ts";
 import { besides, removeFolders, textPdf } from "./testing/page-files.ts";
 

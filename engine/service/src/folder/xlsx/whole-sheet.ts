@@ -4,8 +4,8 @@
 // that was to stand in for them (stands-for.ts), one refused or one its time ran out before, every change of that sheet
 // waits, its looks and charts too, and the folder keeps them as written. A sheet deleted waits the same way for the
 // lines of the sheets the save adds.
-import { parseSheet, type Parsed, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
-import type { SheetModel } from "@agentic-office/service/core/sml";
+import { parseSheet, type Parsed, type Problem, type SheetEdit } from "../../ao/xlsx/index.ts";
+import type { SheetModel } from "../../core/sml/index.ts";
 import { columnLetters, parseA1 } from "@agentic-office/types";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import type { Sent } from "./send.ts";

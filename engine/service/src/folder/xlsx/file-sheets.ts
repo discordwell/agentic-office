@@ -1,7 +1,7 @@
 // A file under sheets/ that no line of book.md names is a sheet all the same: a new one is made at the end of the tabs,
 // and a sheet's own file moved to a new name renames its sheet. Both are read as the line of book.md that asks for it,
 // so that a name no sheet can take is refused as on that line, and what is said of it names the file.
-import { linesOf, type Held, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { linesOf, type Held, type Problem, type SheetEdit } from "../../ao/xlsx/index.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import { sheetFiles, type Now } from "./sheet-files.ts";
 

@@ -112,6 +112,8 @@ export type SheetEdit =
       readonly typed?: readonly Readonly<Record<string, TypedCell>>[];
       /** Of a `+ |` run: the run as the file holds it. */
       readonly plus?: PlusRun;
+      /** Its rows are put into the list they land in, by name (InsertLines.ofList). */
+      readonly ofList?: true;
       readonly from: From;
     }
   | {

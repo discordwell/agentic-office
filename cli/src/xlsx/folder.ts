@@ -11,7 +11,7 @@ import { withoutSigns, withSigns } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { changedFiles, textIn, writeFiles } from "../laid.ts";
 import { readJson, writeJson, type HostRecord, type Paths } from "@agentic-office/host/state";
-import { isEditable, layoutOf, modelOf, type WorkbookLayout } from "./layout.ts";
+import { isEditable, layoutOf, modelOf, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 export interface XlsxBase {
   readonly version: VersionId;
@@ -28,11 +28,14 @@ const basePath = (p: Paths): string => join(p.state, "xlsx-base.json");
 
 export const readBase = (p: Paths): XlsxBase | null => readJson(basePath(p), BaseSchema);
 
-/** The file on disk now: its version, kept by the door, and its layout; or why it cannot be laid out. */
-export function laidOutNow(
-  p: Paths,
-  host: HostRecord,
-): { readonly version: VersionId; readonly layout: WorkbookLayout } | string {
+/** A version of the file and its layout. */
+export interface LaidOut {
+  readonly version: VersionId;
+  readonly layout: WorkbookLayout;
+}
+
+/** The file on disk now, its version kept by the door; or why it cannot be laid out. */
+export function laidOutNow(p: Paths, host: HostRecord): LaidOut | string {
   const version = new DiskVersionDoor(p, host.file, null).onDisk().version;
   const opened = modelOf(new Uint8Array(readFileSync(p.file)));
   if (typeof opened === "string") return opened;

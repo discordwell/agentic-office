@@ -8,18 +8,16 @@
 // sent alone, before the rest of its batch goes again: sent after it, it would meet the batch's own writes on its
 // cells, a look given them, as cells changed since the folder's draft.
 import type { RefusalReason } from "@agentic-office/contracts";
-import { readsSheet, withMore, type Call, type Item, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { readsSheet, withMore, type Call, type Item, type SheetEdit } from "../../ao/xlsx/index.ts";
 import {
   formatA1,
   parseA1,
   type Area,
   type DraftRev,
-  type FileId,
   type SheetOp,
 } from "@agentic-office/types";
-import { writing } from "../save-stopped.ts";
-import { linesOf } from "./being-written.ts";
-import type { SheetTurn } from "./engine.ts";
+import { writing } from "./being-written.ts";
+import type { SheetTurn } from "./turn.ts";
 import { appliedEdits } from "./apart.ts";
 import { divided, itemNamed, sheetNamed } from "./named.ts";
 import { inputOf, sendAlone, type Pace, type Sent } from "./send.ts";
@@ -40,7 +38,7 @@ async function partsOf(t: SheetTurn, base: number, call: Call, refused: Refusals
   const queue: (readonly Item[])[] = [call.items];
   for (let items = queue.shift(); items !== undefined; items = queue.shift()) {
     const part = { ...call, items };
-    const b = await writing(() => linesOf(items.map((i) => i.edit)), () => t.s.parse(tool, inputOf(part, base), t.call()));
+    const b = await writing(items.map((i) => i.edit), () => t.s.parse(tool, inputOf(part, base), t.call()));
     if (!("outcome" in b)) {
       out.push({ call: part, ops: withMore(b.ops, items) });
       continue;
@@ -214,7 +212,6 @@ async function laid(
 /** The calls sent as few batches as they allow, each pass while `pace` lets it go; `late`: the calls it did not. */
 export async function sendWhole(
   t: SheetTurn,
-  file: FileId,
   base: number,
   calls: readonly Call[],
   pace: Pace,
@@ -226,7 +223,7 @@ export async function sendWhole(
   const alone: Call[] = [];
   const goAlone = async (): Promise<void> => {
     for (let c = alone.shift(); c !== undefined; c = alone.shift()) {
-      const r = await sendAlone(t, file, base, c, pace);
+      const r = await sendAlone(t, base, c, pace);
       applied.push(...r.sent.applied);
       refused.push(...r.sent.refused);
       same.push(...r.sent.same);
@@ -241,7 +238,7 @@ export async function sendWhole(
       const ops = b.parts.flatMap((p) => p.ops);
       const edits = b.parts.flatMap((p) => p.call.items.map((i) => i.edit));
       const r = await pace.time(() =>
-        writing(() => linesOf(edits), () => t.s.apply(file, { base: base as DraftRev, ops }, t.call())),
+        writing(edits, () => t.s.apply(t.file, { base: base as DraftRev, ops }, t.call())),
       );
       if (r.result.outcome === "applied") {
         applied.push({

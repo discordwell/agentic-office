@@ -22,6 +22,7 @@ import { openDocSession } from "@agentic-office/service/session";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { AnchorMap, CallId, TurnId } from "@agentic-office/types";
 import { ENTROPY, type WordFile } from "./file.ts";
+import type { OpenFile } from "./open.ts";
 import { layoutOf, type Layout } from "./layout.ts";
 
 /** What the folder session calls the file: a name of its format. */
@@ -46,12 +47,14 @@ export class PartNotRead extends Error {
 }
 
 /** The file given and the versions the call's saves write, the last of which is its head. */
-class MemoryDoor implements FileVersionDoor {
+export class MemoryDoor implements FileVersionDoor {
   readonly #file: FileId;
+  readonly #name: string;
   readonly #versions: Version[];
 
-  constructor({ id, open }: WordFile) {
+  constructor({ id, open }: { readonly id: FileId; readonly open: OpenFile }, name: string = NAME) {
     this.#file = id;
+    this.#name = name;
     this.#versions = [{ version: aoVersionOf(open.hash), bytes: open.bytes, hash: open.hash }];
   }
 
@@ -60,7 +63,7 @@ class MemoryDoor implements FileVersionDoor {
   }
 
   list(): ReturnType<FileVersionDoor["list"]> {
-    return Promise.resolve([{ file: this.#file, name: NAME, head: this.now().version }]);
+    return Promise.resolve([{ file: this.#file, name: this.#name, head: this.now().version }]);
   }
 
   head(): ReturnType<FileVersionDoor["head"]> {
