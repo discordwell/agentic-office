@@ -221,10 +221,12 @@ function filledSpan(s: Scope, header: Span, rows: readonly number[], cols: Cols)
 function regionAt(s: Scope, row: number): RegionShape | null {
   const header = headerRows(s, row);
   const runs = headerRuns(s, header);
-  const first = dataRun(s, header, firstColumns(s, header, runs));
+  const looked = firstColumns(s, header, runs);
+  const first = dataRun(s, header, looked);
   const cols = widened(s, joined(s, runs, first), first);
   if (cols.right - cols.left < 1) return null;
-  const rows = trimNotes(s, dataRun(s, header, cols), cols);
+  const run = cols.left === looked.left && cols.right === looked.right ? first : dataRun(s, header, cols);
+  const rows = trimNotes(s, run, cols);
   if (rows.length === 0 || !typedAlike(s, header, rows, cols)) return null;
   const used = filledSpan(s, header, rows, cols);
   const t = totalStart(s, rows, cols);

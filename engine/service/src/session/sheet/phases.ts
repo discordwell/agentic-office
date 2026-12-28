@@ -1,6 +1,6 @@
 // Every address names the draft the batch applies to, whatever the items before it do, so the draft a batch makes
 // does not depend on the order its items were sent in. All or none: any refusal returns before a byte is kept.
-import { formulaCells } from "../../core/calc/index.ts";
+import { formulaCells, spillingCells } from "../../core/calc/index.ts";
 import { folded, type Folded } from "../../core/sheet-ops/fold.ts";
 import type {
   RefusalReason,
@@ -259,7 +259,7 @@ export async function composeBatch(
 
 /** The formulas whose answer found something in its way, which a change of any cell may have taken out of it. */
 const inTheWay = (model: WorkbookModel): CellAt[] =>
-  formulaCells(model).flatMap((c) => (c.formula?.storage === "dynamic_array" && c.cached?.kind === "error" && c.cached.e === "#SPILL!" ? [c.at] : []));
+  spillingCells(model).flatMap((c) => (c.formula?.storage === "dynamic_array" && c.cached?.kind === "error" && c.cached.e === "#SPILL!" ? [c.at] : []));
 
 /** The formulas that read the same cells of several sheets, =SUM(Jan:Dec!B2), where a sheet put in may stand among those. */
 const acrossNew = (model: WorkbookModel, isNew: boolean): CellAt[] => (isNew ? formulaCells(model).flatMap((c) => (c.formula?.refs.some((r) => r.kind === "three_d") === true ? [c.at] : [])) : []);

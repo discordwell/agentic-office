@@ -2,7 +2,7 @@
 import type { CellValue, EngineValue } from "@agentic-office/contracts";
 import { columnLetters, columnNumber, type CellAt, type SheetKey } from "@agentic-office/types";
 import { escapeText } from "../xml/index.ts";
-import { cellsShown, eachPart, HOLDS, HOLDS_BITS, once, withSheets, type CellModel, type CellRows, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { formulasOfKind, cellsShown, eachPart, HOLDS, HOLDS_BITS, once, withSheets, type CellModel, type CellRows, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 
 export function keyOf(at: CellAt): string {
   return `${String(at.sheet)}!${columnLetters(at.col)}${at.row}`;
@@ -39,6 +39,9 @@ export const formulasOf = ({ cells }: SheetModel): readonly CellModel[] => cells
 /** Every formula cell of the model, in the order of allCells: as many objects, so a pass that a form answers goes by forms. */
 export const formulaCells = (model: WorkbookModel): readonly CellModel[] =>
   model.sheets.flatMap(formulasOf);
+
+/** The formula cells whose answer may lie over other cells: arrays and spills, one cell wide or more. */
+export const spillingCells = (model: WorkbookModel): readonly CellModel[] => model.sheets.flatMap((s) => s.cells.parts.flatMap((p) => formulasOfKind(p, "array")));
 
 /** The formula cells that call one of the functions `of`, which has the one name `what` wherever it is asked with. */
 export const cellsCalling = (model: WorkbookModel, what: string, of: ReadonlySet<string>): readonly CellModel[] =>

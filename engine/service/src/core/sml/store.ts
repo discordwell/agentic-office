@@ -373,6 +373,14 @@ class SheetCells implements CellStore {
 const formulaPlaces = (p: CellRows, c: Columns): ReadonlyMap<number, readonly number[]> =>
   once(p, "formula places", [], () => Map.groupBy([...c.formulas.keys()].sort((a, b) => a - b), (n) => c.cols[n] ?? 0));
 
+/** The formula cells of a piece that are written so in the file, "shared" or as an "array", in order: no other is made. */
+export const formulasOfKind = (p: CellRows, kind: "shared" | "array"): readonly CellModel[] =>
+  once(p, kind, [], () => {
+    const { columns } = p;
+    if (columns === undefined || p.cell === undefined) return p.rowNumbers().flatMap((r) => p.row(r).filter((c) => c.formula != null && (kind === "shared" ? c.formula.shared !== null : c.formula.spill !== null)));
+    return [...columns.formulas].flatMap(([n, f]) => (f.t === kind ? [n] : [])).sort((a, b) => a - b).map((n) => p.cell?.(n) as CellModel);
+  });
+
 /** The formula cells of a column from one row to another, from the top. */
 export function formulasDown(cells: CellStore, col: number, first: number, last: number): CellModel[] {
   return cells.parts.flatMap((p) => {

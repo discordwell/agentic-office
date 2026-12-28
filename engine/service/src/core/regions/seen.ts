@@ -105,6 +105,26 @@ function seenAnew(p: CellRows, styles: StyleTable): Seen {
   return { rows: c.rows, first: c.first, cols: c.cols, xfs: c.xfs, codes, filled: filledIn(c.rows, c.first, codes) };
 }
 
+/** The place of a cell in the row at place `k`; -1 for none. */
+export function placeOf({ first, cols }: Seen, k: number, col: number): number {
+  let [low, high] = [first[k] ?? 0, (first[k + 1] ?? 0) - 1];
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    const c = cols[mid] ?? 0;
+    if (c === col) return mid;
+    if (c < col) low = mid + 1;
+    else high = mid - 1;
+  }
+  return -1;
+}
+
+/** The text of a cell that has words, trimmed. */
+export function textAt({ columns: c, strings, get }: CellRows, n: number, row: number, col: number): string {
+  if (c === undefined || strings === undefined) return textOf(get(row, col)) ?? "";
+  const v = c.values[n] ?? 0;
+  return (((c.kinds[n] ?? 0) & HOLDS_BITS) === HOLDS.text ? (c.texts[v] ?? "") : (strings.text(v) ?? "")).trim();
+}
+
 /** The same of cells that are no file's own. */
 function seenOfCells(p: CellRows, styles: StyleTable): Seen {
   const rows = p.rowNumbers();

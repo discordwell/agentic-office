@@ -277,8 +277,16 @@ export function rangesRead(model: WorkbookModel, formula: FormulaReading, at: Ce
   return isOpaque ? null : ranges;
 }
 
+/** What a workbook's formulas read, where a question may be of some of them alone. */
+export interface ModelGraph extends DependencyGraph {
+  /** The formula cells with a range of a sheet among what they read that `test` finds, sheet by sheet from the top. */
+  reading(sheet: SheetKey, test: (r: RangeAt) => boolean): readonly CellAt[];
+  /** `among`: the cells that the circles are looked for in, all formulas where it is left out. */
+  circles(among?: readonly CellAt[]): ReturnType<DependencyGraph["circles"]>;
+}
+
 /** `learned`: the cells that some formulas come to read by addresses they make, by the formula's cell, where that was worked out. */
-export function modelGraph(model: WorkbookModel, learned: ReadonlyMap<string, readonly RangeAt[]> = new Map()): DependencyGraph {
+export function modelGraph(model: WorkbookModel, learned: ReadonlyMap<string, readonly RangeAt[]> = new Map()): ModelGraph {
   const names = sheetNamesOf(model);
   const input = inputOf(model);
   const resolver = refsResolver(input);
@@ -313,6 +321,7 @@ export function modelGraph(model: WorkbookModel, learned: ReadonlyMap<string, re
       }
     }
   });
+  const formulaAt = (at: CellAt): FormulaReading | null | undefined => model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col)?.formula;
   const byPlace = (a: CellAt, b: CellAt): number => (tabs.get(a.sheet) ?? 0) - (tabs.get(b.sheet) ?? 0) || a.row - b.row || a.col - b.col;
   alone.sort((a, b) => byPlace(a.at, b.at));
   const filed = filedReaders(alone, resolved);
@@ -330,7 +339,7 @@ export function modelGraph(model: WorkbookModel, learned: ReadonlyMap<string, re
   );
   return {
     precedents(at) {
-      const formula = model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col)?.formula;
+      const formula = formulaAt(at);
       return formula == null ? [] : resolved(formula, at).ranges;
     },
     dependents: (of) => [...new Map(found(of, null).map(({ at }) => [keyOf(at), at])).values()],
@@ -353,8 +362,18 @@ export function modelGraph(model: WorkbookModel, learned: ReadonlyMap<string, re
       return [...seen.values()];
     },
     opaque: [...opaque, ...filed.opaque].sort(byPlace),
-    // A walk through all formulas, each by itself.
-    circles: () => all().circles(),
+    // A walk through the formulas, each by itself.
+    circles: (among) => (among === undefined ? all() : dependencyGraph({ ...input, formulas: among.flatMap((at) => { const reading = formulaAt(at); return reading == null ? [] : [{ at, reading }]; }), learned: (at) => learned.get(cellKey(at)) })).circles(),
+    reading(sheet, test) {
+      const out: Hit[] = alone.flatMap(({ at, reading }) => (resolved(reading, at).ranges.some((r) => r.sheet === sheet && test(r)) ? [{ at, tab: tabs.get(at.sheet) ?? 0, col: 0 }] : []));
+      for (const { uses, reads } of readers.get(sheet) ?? [])
+        for (let k = 0; k < uses.rows.length; k++) {
+          const [row, col] = [uses.rows[k] ?? 0, uses.cols[k] ?? 0];
+          const at = (b: Bound, own: number): number => (b.moves ? own + b.n : b.n);
+          if (test({ sheet, top: at(reads.top, row), bottom: at(reads.bottom, row), left: at(reads.left, col), right: at(reads.right, col) })) out.push({ at: uses.at(k), tab: uses.tab, col: 0 });
+        }
+      return [...new Map(out.sort(inOrder).map(({ at }) => [keyOf(at), at])).values()];
+    },
   };
 }
 

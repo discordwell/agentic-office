@@ -2,7 +2,7 @@
 // workbook calculates iteratively. The check runs on the draft as the batch wrote it.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
-import { addressOf, graphOf, keyOf } from "../calc/index.ts";
+import { addressOf, graphOf, keyOf, type ModelGraph } from "../calc/index.ts";
 import { callsOf, functionName, tokenizeFormula, type DependencyGraph } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
 import { once } from "../sml/once.ts";
@@ -46,8 +46,8 @@ const readersOf = (graph: DependencyGraph, at: CellAt): readonly CellAt[] =>
   graph.dependents({ sheet: at.sheet, top: at.row, left: at.col, bottom: at.row, right: at.col });
 
 /** The circles of formulas that read one another, or that read their own cell for more than its place. */
-const circlesOf = (model: WorkbookModel, graph: DependencyGraph): readonly (readonly CellAt[])[] =>
-  graph.circles().filter(([at, more]) => at !== undefined && (more !== undefined || !namesItselfOnlyForPosition(model, at)));
+const circlesOf = (model: WorkbookModel, graph: ModelGraph, among?: readonly CellAt[]): readonly (readonly CellAt[])[] =>
+  graph.circles(among).filter(([at, more]) => at !== undefined && (more !== undefined || !namesItselfOnlyForPosition(model, at)));
 
 /** The cycle back to `start` that a walk from it finds first, as a refusal, or null. */
 function cycleFrom(
@@ -86,7 +86,8 @@ export function circularRefusal(
 ): RefusalReason | null {
   if (model.calc.iterate || written.length === 0) return null;
   const graph = graphOf(model);
-  const cyclic = new Set(circlesOf(model, graph).flat().map(keyOf));
+  // A circle through a written formula goes along those that read it, and is among them whole.
+  const cyclic = new Set(circlesOf(model, graph, graph.closure(written)).flat().map(keyOf));
   for (const start of written) {
     if (!cyclic.has(keyOf(start))) continue;
     const r = cycleFrom(model, graph, start);

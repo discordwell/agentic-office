@@ -2,9 +2,10 @@
 // recalculation facts. It calls the Calculator seam and never loads an engine.
 export { fileName } from "./linked.ts";
 export { affectedSet, graphOf, hasGraph } from "./affected.ts";
+export type { ModelGraph } from "./model-graph.ts";
 export { rangesRead } from "./model-graph.ts";
 export { tableCells } from "./ref-cells.ts";
-export { allCells, cellOfKey, cellsWithout, formulaCells, keyOf, sameValue } from "./cells.ts";
+export { allCells, cellOfKey, cellsWithout, formulaCells, spillingCells, keyOf, sameValue } from "./cells.ts";
 export { addressOf, shownValue, type Decided, type ValueDecision } from "./facts.ts";
 export { bookFacts, formulaFacts, type BookFacts, type FormulaFacts } from "./features.ts";
 export { engineFormula, writeCalcPackage } from "./package.ts";
