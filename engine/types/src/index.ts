@@ -5,6 +5,7 @@ export * from "./ops.ts";
 export type * from "./section.ts";
 export type * from "./word-pictures.ts";
 export type * from "./word-styles.ts";
+export type * from "./word-charts.ts";
 export * from "./colour-rule.ts";
 export * from "./chart-dress.ts";
 export * from "./sheet.ts";

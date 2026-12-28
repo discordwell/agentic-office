@@ -19,6 +19,8 @@ export interface DrawingFrame extends Sized {
   /** A picture's a:blip, and the crop beside it, or -1. */
   readonly blip: number;
   readonly crop: number;
+  /** The c:chart or cx:chart that names a chart's part, or -1. */
+  readonly chart: number;
   /** What the blip draws its picture with, as a fade or a duotone. */
   readonly effects: readonly number[];
   /** A size that is a share of the page's (wp14:sizeRelH and sizeRelV). */
@@ -55,14 +57,16 @@ function drawing(n: Named, el: number): DrawingFrame | null {
   const blip = fill < 0 ? -1 : child(n, fill, "a:blip");
   const size = (name: string): number => Math.max(0, Number(attr(n, extent, "", name) ?? 0) || 0) / EMU;
   const holder = n.t.parent[extent] ?? -1;
+  const chart = uri === CHART || /\/chart(?:ex)?$/u.test(uri);
   return {
     k: "drawing",
-    kind: picture ? "picture" : uri === CHART || /\/chart(?:ex)?$/u.test(uri) ? "chart" : "drawing",
+    kind: picture ? "picture" : chart ? "chart" : "drawing",
     width: size("cx"),
     height: size("cy"),
     extent,
     ext: xfrm < 0 ? -1 : child(n, xfrm, "a:ext"),
     blip,
+    chart: chart && graphic !== undefined ? graphic : -1,
     crop: fill < 0 ? -1 : child(n, fill, "a:srcRect"),
     effects: blip < 0 ? [] : children(n, blip).filter((c) => n.name[c] !== "a:extLst"),
     relative: children(n, holder).filter((c) => RELATIVE.test(n.name[c] ?? "")),
@@ -95,3 +99,7 @@ export const imageIdOf = (n: Named, f: Frame): string | null =>
   f.k === "vml"
     ? f.image < 0 ? null : (attr(n, f.image, "r", "id") ?? null)
     : f.blip < 0 ? null : (attr(n, f.blip, "r", "embed") ?? null);
+
+/** The relationship by which a chart's frame names its part; null for one that is no chart. */
+export const chartIdOf = (n: Named, f: Frame): string | null =>
+  f.k === "vml" || f.chart < 0 ? null : (attr(n, f.chart, "r", "id") ?? null);

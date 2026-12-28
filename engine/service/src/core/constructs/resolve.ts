@@ -9,6 +9,7 @@ import type {
   SetAlt,
   SetPicture,
   MakeStyle,
+  SetChart,
   SetCheck,
   SetControl,
   SetBox,
@@ -21,6 +22,7 @@ import type {
 import type { Context, Found } from "../ops/targets.ts";
 import { resolveAlt, type AltPlan } from "./alt.ts";
 import { resolveBookmark, type BookmarkPlan } from "./bookmarks.ts";
+import { resolveChart, type ChartPlan } from "./chart.ts";
 import { resolveCheck, type CheckPlan } from "./check.ts";
 import { resolveEntry, type EntryPlan } from "./entry.ts";
 import { resolveBox, type BoxPlan } from "./box.ts";
@@ -47,6 +49,7 @@ export type ConstructOp =
   | SetAlt
   | SetPicture
   | MakeStyle
+  | SetChart
   | SetEquation
   | SetRef
   | SetBox
@@ -61,6 +64,7 @@ export type ConstructPlan =
   | AltPlan
   | PicturePlan
   | StylePlan
+  | ChartPlan
   | EquationPlan
   | RefPlan
   | BoxPlan
@@ -96,6 +100,8 @@ export function resolveConstruct(
       return resolveNewStyle(c, op, index, id);
     case "set_picture":
       return resolvePicture(c, op, index, id);
+    case "set_chart":
+      return resolveChart(c, op, index, id);
     case "set_equation":
       return resolveEquation(c, op, index, id, tracked);
     case "set_ref":

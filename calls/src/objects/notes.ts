@@ -4,10 +4,11 @@ import type { AnchorId } from "@agentic-office/types";
 import type { Laid, Layout } from "../layout.ts";
 import type { Told } from "../notes.ts";
 import type { Asked } from "./asked.ts";
+import { chartNotes } from "./chart-notes.ts";
 import { outgrown } from "./pages.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
 
-type Pictured = Extract<Asked, { k: "picture" | "new_picture" }>;
+type Pictured = Extract<Asked, { k: "picture" | "new_picture" | "chart" }>;
 
 /** `by`: the block each edit made. `was`: a line's own in the file given. `lineNow`: the line of the file given back that a block is on. */
 export function objectNotes(
@@ -20,16 +21,17 @@ export function objectNotes(
   tracked: boolean,
 ): Told[] {
   const now = (a: Pictured): PictureAt | undefined => {
-    const made = a.k === "picture" ? a.of.anchor : [...by].find(([, edit]) => edit === a.edit)?.[0];
+    const made = a.k !== "new_picture" ? a.of.anchor : [...by].find(([, edit]) => edit === a.edit)?.[0];
     const line = made === undefined ? undefined : lineNow(made);
     const on = line === undefined ? [] : (picturesOn(after).get(line) ?? []);
     // A row's pictures are those of its cells' paragraphs, each of which counts its own.
-    return a.k === "picture" ? on[(picturesOn(before).get(a.of.line) ?? []).indexOf(a.of)] : on[0];
+    return a.k !== "new_picture" ? on[(picturesOn(before).get(a.of.line) ?? []).findIndex((p) => p.picture.id === a.of.picture.id)] : on[0];
   };
   const pictures = asked.flatMap((a): Told[] => {
-    if (a.k !== "picture" && a.k !== "new_picture") return [];
+    if (a.k !== "picture" && a.k !== "new_picture" && a.k !== "chart") return [];
     const p = now(a);
     if (p === undefined) return [];
+    if (a.k === "chart") return chartNotes(a, before, after, p, tracked);
     const { width, height } = p.picture;
     const line = p.line.line;
     const high = a.k === "picture" ? a.height : undefined;

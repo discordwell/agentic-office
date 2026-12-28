@@ -37,6 +37,8 @@ import type {
   NewPicture,
   SetPicture,
   MakeStyle,
+  ChartFigures,
+  SetChart,
   SetCheck,
   SetBox,
   SetEquation,
@@ -348,6 +350,20 @@ export const SetPictureSchema: Schema<SetPicture> = z.strictObject({
   image: opt(FileIdSchema),
   svg: opt(FileIdSchema),
 });
+const POINTS = z.array(z.number().nullable());
+const ChartFiguresSchema: Schema<ChartFigures> = z.strictObject({
+  name: z.string(),
+  values: POINTS,
+  x: opt(POINTS),
+});
+export const SetChartSchema: Schema<SetChart> = z.strictObject({
+  op: z.literal("set_chart"),
+  anchor: AnchorIdSchema,
+  picture: z.number().int().min(1),
+  title: opt(z.string().nullable()),
+  categories: opt(z.array(z.string())),
+  series: opt(z.array(ChartFiguresSchema)),
+});
 export const SetEquationSchema: Schema<SetEquation> = z.strictObject({
   op: z.literal("set_equation"),
   anchor: AnchorIdSchema,
@@ -589,6 +605,7 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   SetCheckSchema,
   SetAltSchema,
   SetPictureSchema,
+  SetChartSchema,
   SetEquationSchema,
   SetRefSchema,
   SetBoxSchema,
@@ -622,6 +639,7 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "set_check",
   "set_alt",
   "set_picture",
+  "set_chart",
   "set_equation",
   "set_ref",
   "set_box",

@@ -1,6 +1,7 @@
 // Their schemas are in contracts/src/ops.ts.
 import type { AnchorId, CommentKey, OpId, RevisionKey } from "./ids.ts";
 import type { PageLayout, SectionStart, SetSection } from "./section.ts";
+import type { SetChart } from "./word-charts.ts";
 import type { NewPicture, SetPicture } from "./word-pictures.ts";
 import type { MakeStyle } from "./word-styles.ts";
 
@@ -30,6 +31,7 @@ export type DocOp =
   | SetCheck
   | SetAlt
   | SetPicture
+  | SetChart
   | SetEquation
   | SetRef
   | SetBox

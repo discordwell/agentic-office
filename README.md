@@ -231,7 +231,7 @@ file.
 An edit of text is one of `{ line, text }`, `{ after: line, text }`, `{ remove: line }`, `{ accept: id }` and
 `{ reject: id }`; the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
 revisions in the file, and which edit asked for it. The last one above follows from the others: the clause it names has
-the number 4 now. Word tracks no change of a link's address, a tick, an alt text or a picture's size: a note, `not_tracked`, says where a
+the number 4 now. Word tracks no change of a link's address, a tick, an alt text, a picture's size or a chart: a note, `not_tracked`, says where a
 `reject` leaves one as it was written.
 
 The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
@@ -254,6 +254,30 @@ wider than the text column. Of a picture the file has, `width`, `height`, `file`
 side of its size follows the other, and another file takes the same frame, whole. To move a picture, take its line out
 with `remove` and put its text in after another line; one that floats goes with the line it stands beside, so both are taken
 out and put in. Pictures inside a text box, a content control or a field are not among a line's.
+
+A picture that is a chart has its figures among the line's `charts`, under the same id: a title, a `kind` such as "column"
+or "line", the names of its categories, and a value of each series for each category. An edit gives it others:
+
+```js
+const [chart] = found.lines[6].charts;
+chart.categories; // ["Spring", "Summer", "Autumn"]
+chart.series; // [{ name: "North", values: [120, 180, 90] }, { name: "South", values: [60, 75, null] }]
+
+await change(file, [
+  {
+    chart: chart.id,
+    categories: [...chart.categories, "Winter"],
+    series: [{ name: "North", values: [135, 180, 90, 30] }, { name: "South", values: [60, 75, 40, 10] }],
+  },
+], { author: "Ann Teal" });
+// its change: { kind: "format", what: 'chart "Boats": 3 → 4 categories · Winter added · North Spring 120 → 135 · …', … }
+```
+
+`title`, `categories` and `series` each take the place of what the chart had, on the page and in the workbook that "Edit
+Data" opens in Word, and what is left out stays. `series` is every series the chart then draws. One keeps its look by its
+name, or under a new name by its place, and one more takes the look of the one before it, in the next colour. `title: null` takes the title off.
+The points of a scatter have an `x` each and no categories. Where a chart's workbook is not in the file, the page alone
+changes and a note, `chart_no_workbook`, says so. `readOnly` says why a chart takes no other figures, as a waterfall.
 
 `facts.sections` says of each section its paper, margins, columns and page numbers, and which headers and footers its
 pages show. An edit names a section by its place, from 1:

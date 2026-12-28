@@ -15,6 +15,7 @@ import { writeAlt } from "./write-alt.ts";
 import { writeBookmark } from "./write-bookmark.ts";
 import { writeEntries } from "./write-entries.ts";
 import { writeBox } from "./write-box.ts";
+import { writeChart } from "./write-chart.ts";
 import { writeCheck } from "./write-check.ts";
 import { writeEquation } from "./write-equation.ts";
 import { writeFill } from "./write-fill.ts";
@@ -70,6 +71,7 @@ export function writeConstructs(
     else if (plan.k === "check") writeCheck(s, plan);
     else if (plan.k === "alt") writeAlt(s, plan);
     else if (plan.k === "picture") writePicture(s, plan);
+    else if (plan.k === "chart") writeChart(s, plan);
     else if (plan.k === "equation") writeEquation(s, plan);
     else if (plan.k === "ref") writeRef(s, plan);
     else if (plan.k === "box") writeBox(s, plan);

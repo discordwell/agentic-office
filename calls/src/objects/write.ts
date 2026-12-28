@@ -4,6 +4,7 @@ import type { Layout } from "../layout.ts";
 import type { Session, Writing } from "../session.ts";
 import type { Refusal } from "../types.ts";
 import type { Asked, Bytes } from "./asked.ts";
+import type { AskedChart } from "./chart-asked.ts";
 import { Draft, Unwritten, type Op } from "./draft.ts";
 import type { Places } from "./place.ts";
 import { writeSections } from "./sections.ts";
@@ -29,6 +30,11 @@ function pictureOps(s: Session, a: Pictured, places: Places): Op[] {
     ...(sized ? [{ edit: a.edit, op: { op: "set_picture" as const, anchor, picture: nth, ...drawn } }] : []),
     ...(a.alt === undefined ? [] : [{ edit: a.edit, op: { op: "set_alt" as const, anchor, picture: nth, text: a.alt } }]),
   ];
+}
+
+function chartOps({ of, edit, title, categories, series }: AskedChart): Op[] {
+  const given = { ...(title === undefined ? {} : { title }), ...(categories === undefined ? {} : { categories }), ...(series === undefined ? {} : { series }) };
+  return [{ edit, op: { op: "set_chart", anchor: of.anchor, picture: of.nth, ...given } }];
 }
 
 /** Runs `write`, or says which edit it cannot write. */
@@ -59,7 +65,7 @@ export const writeObjects = (
     // A part keeps its last paragraph, empty, where an edit takes it out; with a new object there it goes after all.
     const empty = asked.flatMap((a) => (a.k === "new_picture" && places.emptied.has(a.after.line) ? [{ anchor: a.after.line, edit: a.edit }] : []));
     const gone = empty.slice(0, 1).map(({ anchor, edit }): Op => ({ edit, op: { op: "delete_blocks", targets: [{ anchor, expect: "" }] } }));
-    await draft.write([...asked.filter(isPictured).flatMap((a) => pictureOps(s, a, places)), ...gone]);
+    await draft.write([...asked.flatMap((a) => (isPictured(a) ? pictureOps(s, a, places) : a.k === "chart" ? chartOps(a) : [])), ...gone]);
     await writeStyles(draft, layout, asked, places);
     await writeSections(draft, layout, asked, places, writing.onlyAsked);
   });

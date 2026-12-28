@@ -71,6 +71,7 @@ const CONSTRUCTS: { readonly [K in ConstructPlan["k"]]: true } = {
   alt: true,
   picture: true,
   style: true,
+  chart: true,
   equation: true,
   ref: true,
   box: true,
@@ -305,6 +306,7 @@ function resolveWrite(
     case "set_alt":
     case "set_picture":
     case "make_style":
+    case "set_chart":
     case "set_equation":
     case "set_ref":
     case "set_box":

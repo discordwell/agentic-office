@@ -8,6 +8,7 @@ import type { Laid, Layout } from "../layout.ts";
 import type { Refusal } from "../types.ts";
 import { pagesAsked, type AskedPages } from "./asked-pages.ts";
 import { stylesAsked, type AskedStyles } from "./asked-styles.ts";
+import { chartAsked, type AskedChart } from "./chart-asked.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
 import { no, only, record, UNHELD, type Given, type Read } from "./unread.ts";
 
@@ -34,12 +35,24 @@ export type Asked =
       readonly width: number | undefined;
       readonly height: number | undefined;
     }
+  | AskedChart
   | AskedPages
   | AskedStyles;
 
-const KEYS = ["picture", "head", "page", "section", "style", "newStyle"] as const;
+type Reader = (edit: number, e: Given, layout: Layout) => Read<Asked>;
+/** What reads an edit, by the key that names what it is of. */
+const READERS: readonly (readonly [string, Reader])[] = [
+  ["picture", (edit, e, layout) => pictureAsked(edit, e, layout)],
+  ["chart", chartAsked],
+  ["style", stylesAsked],
+  ["newStyle", stylesAsked],
+  ["head", pagesAsked],
+  ["page", pagesAsked],
+  ["section", pagesAsked],
+];
+const readerOf = (edit: unknown): Reader | undefined => READERS.find(([k]) => record(edit)?.[k] !== undefined)?.[1];
 /** Whether an edit is one of these: it is told by the key that names what it is of. */
-export const isObject = (edit: unknown): boolean => KEYS.some((k) => record(edit)?.[k] !== undefined);
+export const isObject = (edit: unknown): boolean => readerOf(edit) !== undefined;
 
 const FORMS =
   "An edit of a picture is { after, picture: { file, alt, width? } } for a new one, or { picture, width?, height?, file?, alt? } with the id that `read` gives it.";
@@ -146,18 +159,17 @@ export function objectsAsked(
 ): { readonly asked: readonly Asked[]; readonly refused: readonly Refusal[] } {
   const [asked, refused]: [Asked[], Refusal[]] = [[], []];
   for (const [edit, given] of edits) {
-    const e = record(given) ?? {};
-    const r = e["picture"] !== undefined
-      ? pictureAsked(edit, e, layout)
-      : e["style"] !== undefined || e["newStyle"] !== undefined
-        ? stylesAsked(edit, e, layout)
-        : pagesAsked(edit, e, layout);
-    const beside = r.ok && r.value.k === "picture" ? lineChanged(edit, r.value.of.line, texts, written) : null;
-    if (!r.ok) refused.push({ edit, code: r.code, said: r.said });
-    else if (beside !== null) refused.push(beside);
-    else if (r.value.k === "picture" && asked.some((x) => x.k === "picture" && r.value.k === "picture" && x.of === r.value.of))
-      refused.push({ edit, code: "picture_named_twice", said: `Another edit changes the picture ${r.value.of.picture.id} already: ask all of one picture in one edit.` });
-    else asked.push(r.value);
+    const r = (readerOf(given) ?? pagesAsked)(edit, record(given) ?? {}, layout);
+    if (!r.ok) {
+      refused.push({ edit, code: r.code, said: r.said });
+      continue;
+    }
+    const { value } = r;
+    const beside = value.k === "picture" || value.k === "chart" ? lineChanged(edit, value.of.line, texts, written) : null;
+    if (beside !== null) refused.push(beside);
+    else if ((value.k === "picture" || value.k === "chart") && asked.some((x) => x.k === value.k && x.of.picture.id === value.of.picture.id))
+      refused.push({ edit, code: `${value.k}_named_twice`, said: `Another edit changes the ${value.k} ${value.of.picture.id} already: ask all of one ${value.k} in one edit.` });
+    else asked.push(value);
   }
   return { asked, refused };
 }

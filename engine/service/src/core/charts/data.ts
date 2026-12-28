@@ -2,7 +2,7 @@
 // nowhere but the part's caches. An embedded workbook opens through the workbook core's own package and reader, so
 // the cells a chart's references name read as the workbook tools read them.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { parseA1, type Area, type PartName } from "@agentic-office/types";
+import { formatA1, parseA1, type Area, type PartName } from "@agentic-office/types";
 import { DEFAULT_LIMITS, openPackage, partBytes, relationshipsOf } from "../opc/index.ts";
 import {
   generalText,
@@ -26,7 +26,8 @@ export function chartSource(doc: OpenDocument, chart: PartName, read: ChartRead)
   if (rel === undefined) return { kind: "none" };
   if (rel.external || rel.part === null) return { kind: "linked", target: rel.target };
   if (!rel.type.endsWith("/package")) return { kind: "linked", target: rel.target };
-  return partBytes(doc, rel.part)?.ok === true
+  const bytes = partBytes(doc, rel.part);
+  return bytes?.ok === true && bytes.bytes.length > 0
     ? { kind: "embedded", part: rel.part }
     : { kind: "none" };
 }
@@ -99,6 +100,19 @@ export function cellPoint(cell: CellModel | undefined): string | number | null {
     case "error":
       return v.e;
   }
+}
+
+/** The cells of the workbook that hold a formula among those a chart is read from, as "Sheet1!B3". */
+export function formulasRead(doc: OpenDocument, part: PartName, read: ChartRead): string[] {
+  const src = chartSource(doc, part, read);
+  const book = src.kind === "embedded" ? openEmbedded(doc, src.part) : "none";
+  if (typeof book === "string") return [];
+  const refs = read.series.flatMap((s) => [s.name?.ref ?? null, s.categories.ref, s.values.ref]);
+  const cells = [...new Set(refs)].flatMap((ref) => {
+    const r = ref === null ? null : refCells(book.model, ref);
+    return (r?.cells ?? []).filter((c) => r?.sheet.cells.get(c.row, c.col)?.formula != null).map((c) => formatA1({ top: c.row, left: c.col, bottom: c.row, right: c.col }, r?.sheet.name ?? null));
+  });
+  return [...new Set(cells)];
 }
 
 const same = (a: string | number | null, b: string | number | null): boolean => {

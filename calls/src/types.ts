@@ -2,7 +2,7 @@
 // all plain data. First what every format has, then Word's own; the others' are in book, deck and pdf.
 
 import type { RevisionKind } from "@agentic-office/contracts";
-import type { Head, ObjectEdit, Picture, Style } from "./objects/types.ts";
+import type { Chart, Head, ObjectEdit, Picture, Style } from "./objects/types.ts";
 
 export type * from "./objects/types.ts";
 import type { BookChange, BookChanged, BookEdit, BookFacts, BookLine, BookReading } from "./book/types.ts";
@@ -117,6 +117,7 @@ export interface WordLine extends LineBase {
   readonly style: string | null;
   readonly pending: readonly Pending[];
   readonly pictures: readonly Picture[];
+  readonly charts: readonly Chart[];
 }
 
 /** A section's pages, in points. */
@@ -208,7 +209,7 @@ export interface WordChange extends ChangeBase {
    */
   readonly id: string;
   /**
-   * "format": the line shows the same words, and their look, a picture or where a link leads changed. "moved": the line
+   * "format": the line shows the same words, and their look, a picture, a chart or where a link leads changed. "moved": the line
    * stands elsewhere, with the same words or others; a tracked move is one line "removed" and one "added", by one id. "comment": a comment on the line; `was` and `now` are its
    * words. "pages": the paper, margins, columns or page numbers of the section that the line ends. "style": a style's look, which `what` says, or a style
    * new to the file or gone from it; `was` and `now` are its name.
@@ -222,7 +223,7 @@ export interface WordChange extends ChangeBase {
   readonly oldPara: string | null;
   /** Of an added or a moved line, the line of the newer file that it stands after; null for the first of its part. */
   readonly after?: string | null;
-  /** What changed where the two texts do not show it, as "12 pt before → 6 pt before" or "picture 200 × 100 pt → 300 × 150 pt". */
+  /** What changed where the two texts do not show it, as "12 pt before → 6 pt before", "picture 200 × 100 pt → 300 × 150 pt" or `chart "Boats": North Q1 120 → 135`. */
   readonly what?: string;
   /**
    * The w:id of each tracked change in the file that makes it; none for a direct one. A moved line's are on both its

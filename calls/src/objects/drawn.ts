@@ -1,8 +1,10 @@
-// What a line draws otherwise than before though its words say nothing of it: a picture of another size, or another
-// picture in the same frame. Worked out from the two files alone, not from what was asked.
+// What a line draws otherwise than before though its words say nothing of it: a picture of another size, another picture
+// in the same frame, or other figures in a chart. Worked out from the two files alone, not from what was asked.
 import { frameOf, imageIdOf, partBytes, relationshipsOf, samePart, viewOf } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import type { Laid, Layout } from "../layout.ts";
+import { chartOtherwise } from "./chart-drawn.ts";
+import { chartsOn } from "./charts.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
 
 /** The part that holds a picture's file; null for one of none. */
@@ -22,6 +24,15 @@ function sameFile(before: Layout, p: PictureAt, after: Layout, q: PictureAt): bo
   return old?.ok === true && now?.ok === true && old.bytes.length === now.bytes.length && old.bytes.every((x, i) => x === now.bytes[i]);
 }
 
+/** What a chart draws otherwise, under its title; none for a picture that is no chart. */
+function chartSaid(before: Layout, p: PictureAt, after: Layout, q: PictureAt, name: string): string[] {
+  const of = (layout: Layout, x: PictureAt) => chartsOn(layout).get(x.line)?.find((c) => c.picture.id === x.picture.id)?.chart;
+  const [was, now] = [of(before, p), of(after, q)];
+  if (was === undefined || now === undefined) return [];
+  const said = chartOtherwise(was, now);
+  return said.length === 0 ? [] : [`${name}${was.title === null ? "" : ` "${was.title}"`}: ${said.join(" · ")}`];
+}
+
 const size = ({ picture: p }: PictureAt): string => `${p.width} × ${p.height} pt`;
 
 /** What of `was`'s pictures is drawn otherwise on `now`, in words; null for nothing, or where a picture came or went. */
@@ -34,6 +45,7 @@ export function drawnOtherwise(before: Layout, was: Laid, after: Layout, now: La
     return [
       ...(size(p) === size(q) ? [] : [`${name} ${size(p)} → ${size(q)}`]),
       ...(sameFile(before, p, after, q) ? [] : [`${name} → another picture`]),
+      ...chartSaid(before, p, after, q, name),
       // An alt text too long for the line shows only its start there.
       ...(p.picture.alt === q.picture.alt || was.text !== now.text ? [] : [`${name} → another alt text`]),
     ];
