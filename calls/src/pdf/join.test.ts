@@ -366,10 +366,10 @@ test("another title, bookmark or attached file is told as a change of the file a
 test("the version that a file was made from is told by its bytes, or by what is different", async () => {
   const two = (await changed(BASE, [{ field: "boat", value: "Heron" }])).file;
   const three = (await changed(two, [{ field: "owner", value: "Karl Wren" }, { remove: await lineOf(BASE, "Two keys") }])).file;
-  expect(await origin((await changed(two, [{ field: "remarks", value: null }])).file, [BASE, two, three])).toEqual({ ok: true, format: "pdf", index: 1, sure: true });
+  expect(await origin((await changed(two, [{ field: "remarks", value: null }])).file, [BASE, two, three])).toEqual({ ok: true, format: "pdf", index: 1, sure: true, alike: [1] });
   // Pages put in another order write the file whole.
   const anew = (await changed(two, [{ pages: [2, 1] }])).file;
-  expect(await origin(anew, [BASE, two, three])).toEqual({ ok: true, format: "pdf", index: 1, sure: true });
+  expect(await origin(anew, [BASE, two, three])).toEqual({ ok: true, format: "pdf", index: 1, sure: true, alike: [1] });
 });
 
 test("a word that would be lost without anybody hearing of it is counted, and the join refused with a list of such", () => {

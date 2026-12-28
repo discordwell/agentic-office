@@ -319,6 +319,17 @@ test("calls run at once in one process, each on its own file and under its own n
   });
 });
 
+test("words changed by the text that read gave leave the look of the item's number, also for the author whose tracked change it is", async () => {
+  const look = '<w:rPr><w:sz w:val="36"/><w:rPrChange w:id="901" w:author="Ann Teal" w:date="2026-01-02T03:04:05Z"><w:rPr/></w:rPrChange></w:rPr>';
+  const file = word(para(run("The gate is shut by noon.")) + para(run("The keeper pays the rent."), { props: `${ITEM}${look}` }));
+  const [, item] = await linesOf(file);
+  for (const tracked of [false, true]) {
+    const r = await changed(file, [{ line: item?.line ?? "", text: item?.text.replace("rent", "dues") ?? "" }], { tracked });
+    expect(partOf(r.file)).toContain(look);
+    expect(r.changes).toMatchObject([{ kind: "text", was: item?.text, now: item?.text.replace("rent", "dues") }]);
+  }
+});
+
 test("a call that tracks nothing needs no name, but for a comment", async () => {
   const [sweep, gate] = [await named(rules, "swept"), await named(rules, "gate")];
   const NOBODY = { author: "", tracked: false };
