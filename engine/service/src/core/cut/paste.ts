@@ -13,7 +13,7 @@ import { attr, child, children, nameElements, sectionProps, type Named } from ".
 import { decodeAttribute, elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 import { aligned, markupOf, wordsOf, type Pair } from "./align.ts";
 import { Carry, openRoot, type Renamed } from "./carry.ts";
-import { besideOf, BLANK, linesApart, wordsAt, type LineBeside } from "./found.ts";
+import { besideOf, isBlankKey, isLine, keyAt, linesApart, wordsAt, type LineBeside } from "./found.ts";
 import { fieldLeft, longFields, marksLeft, openEnds, rangesLeft, Remarks, withoutLoneMarks } from "./halves.ts";
 import { renumbers } from "./renumbers.ts";
 import { bodyOf, paragraphAt, paragraphsBefore, paragraphsIn } from "./units.ts";
@@ -28,10 +28,10 @@ export interface Block {
   readonly at: number;
   readonly cutAt: number;
   readonly count: number;
-  /** Of one with none: the words of each paragraph that stood there, in their order, as a LineBeside keeps them. */
+  /** Of one with none: each paragraph that stood there, in their order, by its key (found.ts). */
   readonly gone?: readonly string[];
 }
-/** A paragraph taken out before, by its words, or something typed among such: `els`, what comes in there of the small file now. */
+/** A paragraph taken out before, by its key, or something typed among such: `els`, what comes in there of the small file now. */
 interface Item {
   readonly words: string | null;
   readonly els: number[];
@@ -253,6 +253,11 @@ class Story {
       const next = pairs.slice(k + 1).find((p) => p.was !== null && ownOf(p) >= 0 && isBlock(this.c, p.was));
       return next === undefined ? endIn(this.n, n) : (this.n.t.start[ownOf(next)] ?? 0);
     };
+    /** The blocks that come in from the k-th to the next line that both have. */
+    const comingFrom = (k: number): number[] => {
+      const next = pairs.findIndex((p, i) => i > k && p.was !== null && ownOf(p) >= 0 && isBlock(this.c, p.was));
+      return pairs.slice(k, next < 0 ? undefined : next).flatMap((p) => (p.now !== null && !p.same && isBlock(this.j, p.now) && wordsOf(this.j, p.now) !== "" ? [p.now] : []));
+    };
     let before: number | null = null;
     // What came in last, where it stands among what was taken out before.
     let last: Placed | null = null;
@@ -278,7 +283,7 @@ class Story {
       }
       // A block of the cut's own stands nowhere: what was typed into it is new.
       if (pair.was !== null && (wordsOf(this.j, now) === "" || wordsOf(this.c, pair.was) !== "")) continue;
-      const place: Placed | null = whole ? null : this.placeOf(now, before ?? 0, nextFrom(k), n, last);
+      const place: Placed | null = whole ? null : this.placeOf(now, before ?? 0, nextFrom(k), n, last, () => comingFrom(k));
       if (place !== null) {
         place.item.els.push(now);
         last = place;
@@ -295,7 +300,7 @@ class Story {
     const id = attr(this.c, was, "w14", "paraId");
     if ((id !== undefined && id === attr(this.j, now, "w14", "paraId")) || wordsOf(this.c, was) === wordsOf(this.j, now)) return [pair];
     const words = this.wordsIn(now);
-    const spot = words.every((w) => w === BLANK) ? undefined : this.spots.find((s) => itemAt(s, words, null) >= 0);
+    const spot = words.every(isBlankKey) ? undefined : this.spots.find((s) => itemAt(s, words, null) >= 0);
     if (spot === undefined) return [pair];
     const [goes, comes] = [{ was, now: null, same: false }, { was: null, now, same: false }];
     return spot.from <= (this.n.t.start[own] ?? 0) ? [comes, goes] : [goes, comes];
@@ -304,14 +309,15 @@ class Story {
   /** The words of each paragraph of a block of the small file now, as a place keeps them. */
   private wordsIn(el: number): string[] {
     const first = paragraphsBefore(this.j)[el] ?? 0;
-    return range(first, first + paragraphsIn(this.j, el)).map((at) => wordsAt(this.j, at) ?? BLANK);
+    return range(first, first + paragraphsIn(this.j, el)).map((at) => keyAt(this.j, at));
   }
 
   /**
-   * Where a block that comes in stands among what was taken out between two offsets: where its own words stood, else right
-   * after what came in before it, else at the first place at which nothing is yet. Null where nothing was taken out there.
+   * Where a block that comes in stands among what was taken out between two offsets: where its own words stood, or, with
+   * other words, in the order of what is out where as many come in; else right after what came in before it, else at the
+   * first place at which nothing is yet. Null where nothing was taken out there. `coming`: it and what comes in after it.
    */
-  private placeOf(el: number, from: number, to: number, holder: number, last: Placed | null): Placed | null {
+  private placeOf(el: number, from: number, to: number, holder: number, last: Placed | null, coming: () => readonly number[]): Placed | null {
     const words = this.wordsIn(el);
     const some = this.spots.flatMap((spot) => {
       const offset = this.offsetOf(spot.at, holder);
@@ -325,6 +331,13 @@ class Story {
       // The other paragraphs of a table are back with it.
       spot.items.splice(k + 1, words.length - 1);
       return { spot, item };
+    }
+    const out = some.flatMap(({ spot, offset }) => spot.items.flatMap((item) => (item.words !== null && !isBlankKey(item.words) && item.els.length === 0 ? [{ spot, offset, item }] : [])));
+    const others = coming().filter((x) => !some.some(({ spot }) => itemAt(spot, this.wordsIn(x), null) >= 0));
+    const [first] = out;
+    if (first !== undefined && others.length === out.length && others[0] === el) {
+      first.spot.from = first.offset;
+      return first;
     }
     if (last !== null) return last;
     const free = some.find(({ spot }) => spot.items.length === 0 || spot.items.some((x) => x.words !== null && x.els.length === 0));
@@ -496,7 +509,7 @@ class Story {
     const { n } = this;
     const went = paragraphsIn(n, own);
     const first = paragraphsBefore(n)[own] ?? 0;
-    const out = kept && went > 0 ? { out: range(first, first + went).map((at) => wordsAt(n, at) ?? BLANK) } : {};
+    const out = kept && went > 0 ? { out: range(first, first + went).map((at) => keyAt(n, at)) } : {};
     this.edits.push({ ...elementRange(n.t, own), text: withAttributes(text, this.more), went, came: el === null ? (text === "" ? 0 : 1) : paragraphsIn(this.j, el), ...(el === null ? { gone: own } : {}), ...out });
   }
 
@@ -633,12 +646,20 @@ const PROPERTIES: ReadonlySet<string> = new Set(["w:trPr", "w:tcPr"]);
 /** An edit that writes nothing: it says where something is out. */
 const isPlace = (e: Edit): boolean => e.out !== undefined && e.gone === undefined;
 
-/** The first of what is still out at a place that reads as these paragraphs do, after `last` where it can be; -1 for none. */
+/** The first of what is still out at a place that these paragraphs are, after `last` where it can be; -1 for none. */
 function itemAt({ items }: Spot, words: readonly string[], last: Item | null): number {
-  const is = (k: number): boolean => words.every((w, i) => items[k + i]?.words === w && items[k + i]?.els.length === 0);
-  const all = range(0, items.length).filter(is);
+  const is = (k: number, by: "id" | "words"): boolean =>
+    words.every((w, i) => {
+      const item = items[k + i];
+      return item !== undefined && item.words !== null && item.els.length === 0 && isLine(item.words, w, by);
+    });
   const after = last === null ? -1 : items.indexOf(last);
-  return all.find((k) => k > after) ?? all[0] ?? -1;
+  for (const by of ["id", "words"] as const) {
+    const all = range(0, items.length).filter((k) => is(k, by));
+    const found = all.find((k) => k > after) ?? all[0];
+    if (found !== undefined) return found;
+  }
+  return -1;
 }
 
 /** Markup that shows nothing. */

@@ -48,6 +48,19 @@ const paragraphsOf = oncePerPart((n): readonly Paragraph[] => {
 /** The words of a paragraph of a part, as a LineBeside keeps them. */
 export const wordsAt = (n: Named | undefined, at: number): string | undefined => (n === undefined ? undefined : paragraphsOf(n)[at]?.words);
 
+/** How a line that is out is known when it comes back: by its words, and by Word's id of its paragraph where it has one. */
+const keyOf = ({ words, para }: Pick<Paragraph, "words" | "para">): string => (para === null ? words : `${words} ${para}`);
+export const keyAt = (n: Named, at: number): string => {
+  const p = paragraphsOf(n)[at];
+  return p === undefined ? BLANK : keyOf(p);
+};
+/** Whether two such keys are of one line: by the id, or by the words, as two lines can read alike. */
+export function isLine(a: string, b: string, by: "id" | "words"): boolean {
+  const [[words, id], [others, its]] = [a, b].map((key) => key.split(" ")) as [string[], string[]];
+  return by === "id" ? id !== undefined && id === its : words === others;
+}
+export const isBlankKey = (key: string): boolean => key.split(" ")[0] === BLANK;
+
 /** The numbers of the paragraphs that read otherwise in a part with as many of them. */
 export function linesApart(was: Named | undefined, now: Named | undefined): number[] {
   if (was === undefined || now === undefined || was.t.source === now.t.source) return [];
@@ -315,7 +328,7 @@ export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument
     /** What `theirs` made of some lines of the cut, by the words of its paragraphs. */
     const typedInto = (lines: readonly Paragraph[]): string[] => {
       const like = edited().paragraphs.filter((p) => lines.some((x) => (x.para !== null && x.para === p.para) || alike(x.text, p.text) >= LIKE));
-      return (like.length > 0 ? like : edited().paragraphs).map((p) => p.words);
+      return (like.length > 0 ? like : edited().paragraphs).map(keyOf);
     };
     for (const b of own) {
       if (b.count === 0) {
