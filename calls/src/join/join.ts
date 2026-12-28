@@ -36,6 +36,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     anew: did.anew,
     styles: new Map([...did.styles].filter(([name, turns]) => turns.length > 0 && (chosen === null || chosen.styles.has(name)))),
     pages: chosen === null || chosen.pages,
+    heads: chosen === null ? null : chosen.heads,
     remarks: remarksOf(B, T, N, pairs, pairsOf(B, N), () => pairsOf(T, N), chosen === null ? null : chosen.changes),
   });
   if (!made.ok) return refusal("not_joined", `The files could not be made one: ${made.why}. That is a fault of ao.`);
@@ -48,11 +49,15 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);
   const notes: Note[] = [
     ...did.notes,
+    ...(chosen?.apart ?? []).map(([id, with_]): Note => ({ code: "not_alone", line: null, said: `The change ${id} comes and goes with ${listed(with_, "and")}: name ${with_.length > 1 ? "those" : "that"} too.` })),
     ...made.beside.map((m): Note => ({ code: "both_put_in", line: lineIn(F, N, lineAt(N, m, "now")), said: "Both sides put words in at one place of this line, and both stand: those of `now` first." })),
+    ...(made.untracked.length === 0 ? [] : [{ code: "not_tracked", line: null, said: `Word tracks no change of ${listed(made.untracked, "or")}, so \`reject\` leaves what came over of that as it is now.` }]),
     ...(isSigned(N.doc) && made.doc !== null ? [{ code: "signature_broken", line: null, said: "`now` was signed, and its signature does not hold for the file with these changes." }] : []),
   ];
   return { ok: true, format: "word", file, changes: into.changes, clashes, differs: differs.changes, notes };
 }
+
+const listed = (some: readonly string[], last: "and" | "or"): string => (some.length < 2 ? (some[0] ?? "") : `${some.slice(0, -1).join(", ")} ${last} ${some.at(-1) ?? ""}`);
 
 /** The lines of each part of `base` with what they are in the other two. */
 function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, changes: readonly WordChange[]): PartKin[] {
@@ -72,8 +77,7 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, ch
       return [...count].sort((x, y) => y[1] - x[1])[0]?.[0] ?? ([...p.units.keys()].some((l) => l.scope === scope && !own.has(l)) ? scope : null);
     };
     const [t, n] = scope === "body" ? (["body", "body"] as const) : [there(theirs), there(now)];
-    if (t === null || n === null) return [];
-    const elements = (p: Pairs, to: Laid["scope"]): Map<number, number> => {
+    const elements = (p: Pairs, to: Laid["scope"] | null): Map<number, number> => {
       const out = new Map<number, number>();
       // A paragraph's own line goes before one of an object or a section's end that stands in it.
       for (const l of [...lines].sort((x, y) => Number(apart(x)) - Number(apart(y)))) {
@@ -82,7 +86,7 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, ch
       }
       return out;
     };
-    const all = (p: Pairs, to: Laid["scope"]): Set<number> => new Set([...p.units.keys()].flatMap((l) => (l.scope === to && l.el >= 0 && !own.has(l) ? [l.el] : [])));
+    const all = (p: Pairs, to: Laid["scope"] | null): Set<number> => new Set([...p.units.keys()].flatMap((l) => (l.scope === to && l.el >= 0 && !own.has(l) ? [l.el] : [])));
     const kin: PartKin = {
       scope: { base: scope, theirs: t, now: n },
       theirs: elements(theirs, t),
@@ -99,8 +103,8 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, ch
 }
 const apart = (l: Laid): boolean => l.kind === "opaque" || l.kind === "section_mark";
 
-const onlyIn = (chosen: Chosen, scope: Laid["scope"], there: Laid["scope"]): Only => {
-  const elements = (some: ReadonlySet<Laid>, of: Laid["scope"]): Set<number> => new Set([...some].flatMap((l) => (l.scope === of ? [l.el] : [])));
+const onlyIn = (chosen: Chosen, scope: Laid["scope"], there: Laid["scope"] | null): Only => {
+  const elements = (some: ReadonlySet<Laid>, of: Laid["scope"] | null): Set<number> => new Set([...some].flatMap((l) => (l.scope === of ? [l.el] : [])));
   return { base: elements(chosen.base, scope), theirs: elements(chosen.theirs, there), revisions: chosen.revisions };
 };
 

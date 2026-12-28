@@ -16,9 +16,9 @@ import { Carrying } from "./carry.ts";
 import { patched, elementsOf, type Kind } from "./props.ts";
 import { withRemarks, type Remarks } from "./remarks.ts";
 
-/** One part of the three files: its scope in each, and which line is which. */
+/** One part of the three files: its scope in each, null in one that has no such part, and which line is which. */
 export interface PartKin extends Kin {
-  readonly scope: { readonly base: StoryScope; readonly theirs: StoryScope; readonly now: StoryScope };
+  readonly scope: { readonly base: StoryScope; readonly theirs: StoryScope | null; readonly now: StoryScope | null };
   readonly only: Only | null;
 }
 export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked"> {
@@ -31,6 +31,8 @@ export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked"> {
   readonly remarks: Remarks;
   /** The pages of the last section are asked for. */
   readonly pages: boolean;
+  /** The page heads that only one of the two files has and that are asked for; null for all. */
+  readonly heads: { readonly base: ReadonlySet<StoryScope>; readonly theirs: ReadonlySet<StoryScope> } | null;
 }
 export interface PlacedMet extends Met {
   readonly part: PartKin;
@@ -42,19 +44,21 @@ export type Onto =
       readonly doc: OpenDocument | null;
       readonly clashes: readonly PlacedMet[];
       readonly beside: readonly PlacedMet[];
+      /** What came over that Word keeps no tracked change of; empty where nothing is tracked. */
+      readonly untracked: readonly string[];
     }
   | { readonly ok: false; readonly why: string };
 
 const COUNTS = /\b(?:REF|PAGEREF|STYLEREF|SEQ)\b/u;
 const NOTE = { fn: "w:footnote", en: "w:endnote" } as const;
 
-const storyOf = (w: WDoc, scope: StoryScope): Story | undefined => w.stories.find((s) => s.scope === scope);
+const storyOf = (w: WDoc, scope: StoryScope | null): Story | undefined => w.stories.find((s) => s.scope === scope);
 function up(n: Named, el: number, name: string): number {
   let at = el;
   while (at >= 0 && n.name[at] !== name) at = n.t.parent[at] ?? -1;
   return at;
 }
-function parasOf(w: WDoc, scope: StoryScope): Map<number, WPara> {
+function parasOf(w: WDoc, scope: StoryScope | null): Map<number, WPara> {
   const out = new Map<number, WPara>();
   const walk = (blocks: Story["blocks"]): void => {
     for (const b of blocks)
@@ -117,7 +121,7 @@ function listsOf(ask: OntoAsk, docs: { base: WDoc; theirs: WDoc; now: WDoc }): (
 }
 
 /** Where a part's blocks are: the body, a page head's root, or each note by its number in `base`. */
-function containers(n: Named, scope: StoryScope): Map<string, number> {
+function containers(n: Named, scope: StoryScope | null): Map<string, number> {
   if (scope === "body") return new Map([["", child(n, n.t.root, "w:body")]]);
   if (scope !== "fn" && scope !== "en") return new Map([["", n.t.root]]);
   return new Map(children(n, n.t.root).flatMap((c) => (n.name[c] === NOTE[scope] ? [[`${scope}:${attr(n, c, "w", "id") ?? ""}`, c] as const] : [])));
@@ -139,7 +143,12 @@ export function putOnto(ask: OntoAsk): Onto {
       return now;
     },
   });
-  const heads = { theirs: new Map<string, string>(), now: new Map<string, string>() };
+  const partIn = (side: "base" | "theirs") => (scope: StoryScope): string[] => {
+    const part = storyOf(docs[side], scope)?.part;
+    return part === undefined ? [] : [side === "base" ? part : `theirs ${part}`];
+  };
+  const alone = ask.heads === null ? null : new Set([...[...ask.heads.base].flatMap(partIn("base")), ...[...ask.heads.theirs].flatMap(partIn("theirs"))]);
+  const heads = { theirs: new Map<string, string>(), now: new Map<string, string>(), only: alone };
   for (const p of ask.parts)
     for (const side of ["theirs", "now"] as const) {
       const [from, to] = [storyOf(docs[side], p.scope[side])?.part, storyOf(docs.base, p.scope.base)?.part];
@@ -149,6 +158,7 @@ export function putOnto(ask: OntoAsk): Onto {
   const clashes: PlacedMet[] = [];
   const beside: PlacedMet[] = [];
   let renumbers = false;
+  const untracked = new Set<string>();
   for (const part of ask.parts) {
     const [b, t, n] = [storyOf(docs.base, part.scope.base), storyOf(docs.theirs, part.scope.theirs), storyOf(docs.now, part.scope.now)];
     if (b === undefined || t === undefined || n === undefined) continue;
@@ -166,29 +176,33 @@ export function putOnto(ask: OntoAsk): Onto {
       const z = name === "" ? cn.get("") : [...cn].find(([id]) => noteN.get(id) === name)?.[1];
       if (y !== undefined && z !== undefined && x >= 0 && y >= 0 && z >= 0) blocks.container(x, y, z, false);
     }
-    if (part.scope.base === "body" && ask.pages) {
+    if (part.scope.base === "body") {
       const [x, y, z] = [b, t, n].map((s) => sectionProps(s.named).at(-1));
       if (x !== undefined && y !== undefined && z !== undefined) {
-        const now = blocks.section(x, y, z, true);
+        const now = blocks.section(x, y, z, ask.pages);
+        if (now !== null) untracked.add("the pages of a section");
         if (now !== null) blocks.splices.push({ ...elementRange(n.named.t, z), text: now });
       }
     }
     if (blocks.renumbers) renumbers = true;
+    for (const what of blocks.untracked) untracked.add(what);
     splices.set(n.part, blocks.splices);
     clashes.push(...blocks.clashes.map((m) => ({ ...m, part })));
     beside.push(...blocks.beside.map((m) => ({ ...m, part })));
   }
   const styled = styleSplices(ask);
+  if (styled !== null && styled.splices.length > 0) untracked.add("a style");
   if (styled !== null) splices.set(styled.part, styled.splices);
   const { gone, changed, settled } = ask.remarks;
+  if (placed.size + gone.length + changed.length + settled.length > 0) untracked.add("a comment");
   const remarked = placed.size + gone.length + changed.length + settled.length > 0;
-  if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, beside };
+  if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, beside, untracked: [] };
   const joined = carry.finish(splices);
   const doc = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed);
   if (typeof doc === "string") return { ok: false, why: doc };
   const kept = withoutLostNotes(ask.now, doc);
   if (typeof kept === "string") return { ok: false, why: kept };
-  return { ok: true, doc: renumbers ? recounted(ask, kept) : kept, clashes, beside };
+  return { ok: true, doc: renumbers ? recounted(ask, kept) : kept, clashes, beside, untracked: ask.stamp === null ? [] : [...untracked] };
 }
 
 /** A note that `base` has not, by its words: both sides can have put in the same. */

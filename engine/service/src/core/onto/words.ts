@@ -185,7 +185,8 @@ const words = (some: readonly Token[], from: number, to: number): string => some
 
 /**
  * `theirs`' edits on `now`'s tokens. `takes`: whether an edit is asked for; `prefer`: whose words stand where both
- * sides' edits meet; `turned`: whether `now` struck a token, or decided a change it is in, which meets an edit of it.
+ * sides' edits meet; `turned`: whether `now` struck a token, or decided a change it is in, which meets an edit of it;
+ * `decided`: whether `theirs` decided a change that a token of `base` is in so that its words stay.
  */
 export function planOf(
   rows: { readonly base: readonly Token[]; readonly theirs: readonly Token[]; readonly now: readonly Token[] },
@@ -194,6 +195,7 @@ export function planOf(
   prefer: "now" | "theirs",
   takes: (e: Edit) => boolean,
   turned: (token: number) => boolean = () => false,
+  decided: (token: number) => boolean = () => false,
 ): Plan {
   const gone = new Set<number>();
   const put = new Map<number, (readonly [number, number])[]>();
@@ -287,6 +289,15 @@ export function planOf(
     }
     lay(at, t.a, t.b);
   }
+  // Words that `theirs` decided to keep, and `now` to take out.
+  for (const n of toNow.edits)
+    for (let i = n.from; i < n.to; i++) {
+      const from = i;
+      while (i < n.to && (toTheirs.at[i] ?? -1) >= 0 && decided(i)) i++;
+      if (i === from) continue;
+      clashes++;
+      if (prefer === "theirs") lay(n.a, toTheirs.at[from] ?? 0, (toTheirs.at[i - 1] ?? 0) + 1);
+    }
   return { gone, put, clashes, beside };
 }
 

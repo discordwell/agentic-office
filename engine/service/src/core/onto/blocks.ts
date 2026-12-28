@@ -8,7 +8,7 @@ import { heaviest, pairLines, type Item } from "../compare/pair-lines.ts";
 import { cellLook, keyOf, pagesLook, paraLook, plainLook, rowLook, runLooks, tableLook, turnsOf, type Look, type LookIn, type Turn } from "../compare/look.ts";
 import { canonical } from "../compare/format.ts";
 import { partStamp, relationshipsOf } from "../opc/index.ts";
-import { attr, child, children, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
+import { attr, child, children, sectionProps, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Carrying } from "./carry.ts";
 import { mergedParagraph, paragraphLike, type Version } from "./paragraph.ts";
@@ -137,8 +137,8 @@ export interface Wishes {
   readonly only: Only | null;
   /** The elements of this part of `theirs` that hold a mark of a comment that is brought. */
   readonly remarked: ReadonlySet<number>;
-  /** By the part of a page head in each version, the part it is in `base`. */
-  readonly heads: { readonly theirs: ReadonlyMap<string, string>; readonly now: ReadonlyMap<string, string> };
+  /** By the part of a page head in each version, the part it is in `base`; `only`: those asked for, null for all. */
+  readonly heads: { readonly theirs: ReadonlyMap<string, string>; readonly now: ReadonlyMap<string, string>; readonly only: ReadonlySet<string> | null };
 }
 
 /** The blocks of one container in all three versions, and which is which. */
@@ -186,8 +186,19 @@ export class Blocks {
       for (const el of touched) for (let at = el; at >= 0 && !out.has(at); at = s.n.t.parent[at] ?? -1) out.add(at);
       return out;
     };
-    this.#holds = { base: round(base, kin.touched.base), theirs: round(theirs, kin.touched.theirs) };
+    // A section that shows another page head than it did is told by the head's lines, and not by the one that ends it.
+    this.#ending = new Set(
+      sectionProps(theirs.n).flatMap((sect) => {
+        const y = theirs.n.t.parent[theirs.n.t.parent[sect] ?? -1] ?? -1;
+        const [x] = theirs.n.name[y] === "w:p" ? this.#before(y) : [];
+        const was = x === undefined ? -1 : child(base.n, child(base.n, x, "w:pPr"), "w:sectPr");
+        return was >= 0 && this.#headTurns(this.#headsOf(base, was), this.#headsOf(theirs, sect)).length > 0 ? [y] : [];
+      }),
+    );
+    this.#holds = { base: round(base, kin.touched.base), theirs: round(theirs, new Set([...kin.touched.theirs, ...this.#ending])) };
   }
+  /** The paragraphs of `theirs` that end a section with another page head than it had. */
+  readonly #ending: ReadonlySet<number>;
   /** The lines that changed, and all that such a line stands in: the row round a table in a cell. */
   readonly #holds: Touched;
 
@@ -305,14 +316,14 @@ export class Blocks {
       const reads = (s: Side, el: number): string => (s.n.name[el] === "w:tr" ? this.#words(s, el).replace(/[\s\u0002]+/gu, " ").trim() : this.#words(s, el));
       const words = reads(t, y);
       const twin = (): boolean => {
-        const k = N.find((o) => !fromN.has(o) && !taken.has(o) && t.n.name[y] === n.n.name[o] && reads(n, o) === words && (words.trim() !== "" || this.#near(N, o, anchor)));
+        const k = this.#sameColumn.get(y) ?? N.find((o) => !fromN.has(o) && !taken.has(o) && t.n.name[y] === n.n.name[o] && reads(n, o) === words && (words.trim() !== "" || this.#near(N, o, anchor)));
         if (k === undefined) return false;
         taken.add(k);
         anchor = k;
         return true;
       };
       if (x !== undefined && z !== undefined) {
-        xml = this.#ask.stamp === null ? this.#moved(z) : written(this.#moved(z), this.#ask.stamp, () => this.#carry.next());
+        xml = this.#stamped(this.#moved(z));
         gone.add(z);
       } else if (x !== undefined) {
         // `now` took out what `theirs` has still.
@@ -461,11 +472,17 @@ export class Blocks {
     this.splices.push({ from, to, text: `<w:p>${pPr < 0 ? "" : this.#n.source(pPr)}</w:p>` });
   }
 
+  #stamped(xml: string): string {
+    if (this.#ask.stamp === null) return xml;
+    if (xml.includes("<w:sectPr")) this.untracked.add("the pages of a section");
+    return written(xml, this.#ask.stamp, () => this.#carry.next());
+  }
   #out(z: number): void {
     const { from, to } = elementRange(this.#n.n.t, z);
     const { stamp } = this.#ask;
     this.#drop(from, to);
     const xml = this.#n.source(z);
+    if (xml.includes("<w:sectPr")) this.untracked.add("the pages of a section");
     if (stamp !== null && /^<w:(?:p|tbl|tr|tc)\b/u.test(xml)) this.splices.push({ from, to, text: struck(xml, stamp, () => this.#carry.next()) });
     else this.splices.push({ from, to, text: halves(xml) });
   }
@@ -484,7 +501,7 @@ export class Blocks {
   #brought(y: number, into: number): string {
     const own = this.#likeNeighbour(y) ?? this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part);
     const xml = this.#t.n.name[y] === "w:tr" ? this.#fit(own, into) : own;
-    return this.#ask.stamp === null ? xml : written(xml, this.#ask.stamp, () => this.#carry.next());
+    return this.#stamped(xml);
   }
 
   /**
@@ -575,14 +592,16 @@ export class Blocks {
 
   #paragraph(x: number, y: number, z: number, whole: boolean): void {
     const { only, ...ask } = this.#ask;
-    if (!whole && (only === null || only.revisions.size === 0) && !this.#ask.remarked.has(y)) return;
+    if (!whole && (only === null || only.revisions.size === 0) && !this.#ask.remarked.has(y) && !this.#ending.has(y)) return;
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const m = mergedParagraph(b.version(x), t.version(y), n.version(z), this.#carry, { ...ask, only: whole ? null : (only?.revisions ?? null) });
     const met = { base: x, theirs: y, now: z };
     if (m.clash) this.clashes.push(met);
     if (m.beside) this.beside.push(met);
+    for (const what of m.untracked) this.untracked.add(what);
     const old = n.source(z);
-    const xml = whole ? this.#sectioned(x, y, z, m.xml ?? old) : (m.xml ?? old);
+    const xml = this.#sectioned(x, y, z, m.xml ?? old, whole);
+    if (xml !== (m.xml ?? old)) this.untracked.add("the pages of a section");
     if (xml === old) return;
     const numbered = (x: string): string => (/<w:(?:numPr>.*?<\/w:numPr>|pStyle\b[^>]*>)/gsu.exec(x) ?? []).join("");
     if (old.includes("<w:bookmarkStart") || numbered(old) !== numbered(xml)) this.renumbers = true;
@@ -597,6 +616,7 @@ export class Blocks {
       this.clashes.push(met);
       if (this.#ask.prefer === "now") return;
     }
+    if (n.n.name[z] === "w:sdtPr") this.untracked.add("a link or a control");
     this.splices.push({ ...elementRange(n.n.t, z), text: this.#carry.element(t.n, t.story.part, y, n.story.part) });
   }
 
@@ -613,6 +633,7 @@ export class Blocks {
     const p = patched(kind, { base: of(b, x), theirs: of(t, y), now }, elementsOf(kind, turns), this.#ask.prefer, mapped);
     if (p.clash) this.clashes.push({ base: x, theirs: y, now: z });
     if (!p.changed) return;
+    this.untracked.add("the look of a table");
     const pr = child(n.n, z, `w:${kind}`);
     if (pr >= 0) this.splices.push({ ...elementRange(n.n.t, pr), text: p.xml });
     else {
@@ -634,34 +655,68 @@ export class Blocks {
     }
     return n === 0 ? null : out;
   }
-  /** Which column of `a` is which of `b`; null where it cannot be told. */
-  #sameColumns(a: string[][] | null, b: string[][] | null): Map<number, number> | null {
+  /** Which column of the table `x` of `base` is which of `other` on a side, by the rows that both have; null where it cannot be told. */
+  #sameColumns(x: number, a: string[][] | null, s: Side, other: number, b: string[][] | null, of: ReadonlyMap<number, number>): Map<number, number> | null {
     if (a === null || b === null) return null;
     if (a.length === b.length) return new Map(a.map((_, k) => [k, k] as const));
-    const item = (cells: readonly string[], at: number): Item => ({ at, kind: "text", words: cells.join("\u0002"), markup: "", of: -1, id: null, before: null });
-    return new Map(pairLines(a.map(item), b.map(item)).of);
+    const rows = (side: Side, table: number): number[] => children(side.n, table).filter((k) => side.n.name[k] === "w:tr");
+    const [before, after] = [rows(this.#b, x), rows(s, other)];
+    const both = before.flatMap((r, i) => {
+      const k = after.indexOf(of.get(r) ?? -1);
+      return k < 0 ? [] : [[i, k] as const];
+    });
+    const item = (words: string, at: number): Item => ({ at, kind: "text", words, markup: "", of: -1, id: null, before: null });
+    const read = (cells: readonly string[], which: 0 | 1): string => (both.length === 0 ? cells : both.map((pair) => cells[pair[which]] ?? "")).join("\u0002");
+    return new Map(pairLines(a.map((c, k) => item(read(c, 0), k)), b.map((c, k) => item(read(c, 1), k))).of);
   }
   #byColumn = new Map<number, { readonly theirs: Map<number, number>; readonly now: Map<number, number> }>();
 
   #table(x: number, y: number, z: number, whole: boolean): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const [cb, ct, cn] = [this.#columns(b, x), this.#columns(t, y), this.#columns(n, z)];
-    const [theirs, now] = [this.#sameColumns(cb, ct), this.#sameColumns(cb, cn)];
+    const [theirs, now] = [this.#sameColumns(x, cb, t, y, ct, this.#kin.theirs), this.#sameColumns(x, cb, n, z, cn, this.#kin.now)];
     const grid = (s: Side, el: number): number => child(s.n, el, "w:tblGrid");
+    const twins = theirs === null || now === null ? new Map<number, number>() : this.#twins(x, theirs, now);
     if (theirs !== null && now !== null) {
       this.#byColumn.set(x, { theirs, now });
       const [gb, gt, gn] = [grid(b, x), grid(t, y), grid(n, z)];
       const by = (from: number[], to: number[], columns: ReadonlyMap<number, number>): Map<number, number> =>
         new Map([...columns].flatMap(([i, j]) => (from[i] === undefined || to[j] === undefined ? [] : [[from[i], to[j]] as const])));
       const cols = (s: Side, g: number): number[] => (g < 0 ? [] : children(s.n, g).filter((k) => s.n.name[k] === "w:gridCol"));
+      for (const [j, k] of twins) {
+        const [col, mine] = [cols(t, gt)[j], cols(n, gn)[k]];
+        if (col !== undefined && mine !== undefined) this.#sameColumn.set(col, mine);
+      }
+      const before = this.splices.length;
       // A column that is struck stands until that is decided.
       const struckOne = this.#ask.stamp !== null && cb !== null && theirs.size < cb.length;
       if (gb >= 0 && gt >= 0 && gn >= 0 && whole && !struckOne && ct !== null && cb !== null && (ct.length !== cb.length || turnsOf(b.look(x), t.look(y)).some((turn) => turn.name === "column widths" && !this.#ask.habit(turn))))
         this.container(gb, gt, gn, whole, { theirs: by(cols(b, gb), cols(t, gt), theirs), now: by(cols(b, gb), cols(n, gn), now) });
+      if (this.splices.length > before || struckOne) this.untracked.add("the widths of a table's columns");
     }
-    if (theirs !== null && now !== null && cb !== null && ct !== null && cn !== null) this.#fitted.set(z, fitting(theirs, now, ct.length, cn.length));
+    if (theirs !== null && now !== null && cb !== null && ct !== null && cn !== null) this.#fitted.set(z, fitting(theirs, now, twins, ct.length, cn.length));
     this.container(x, y, z, whole);
     this.#ownRows(x, z);
+  }
+  /** A column's place in the grid of `theirs`, and its place in that of `now`, where both put the same one in. */
+  readonly #sameColumn = new Map<number, number>();
+  /** The columns that both put in at one place with the same words, in the rows that both have. */
+  #twins(x: number, theirs: ReadonlyMap<number, number>, now: ReadonlyMap<number, number>): Map<number, number> {
+    const [t, n] = [this.#t, this.#n];
+    const cells = (s: Side, row: number): string[] => children(s.n, row).filter((k) => s.n.name[k] === "w:tc").map((c) => this.#words(s, c).trim());
+    const rows = children(this.#b.n, x).flatMap((r) => {
+      const [y, z] = [this.#kin.theirs.get(r), this.#kin.now.get(r)];
+      return this.#b.n.name[r] !== "w:tr" || y === undefined || z === undefined ? [] : [[cells(t, y), cells(n, z)] as const];
+    });
+    const [ofT, ofN] = [new Set(theirs.values()), new Set(now.values())];
+    const past = (side: ReadonlyMap<number, number>, at: number): number => Math.max(-1, ...[...side].filter(([, k]) => k < at).map(([b]) => b));
+    const out = new Map<number, number>();
+    for (let j = 0; j < (rows[0]?.[0].length ?? 0); j++) {
+      if (ofT.has(j)) continue;
+      const k = rows[0]?.[1].findIndex((_, i) => !ofN.has(i) && ![...out.values()].includes(i) && past(now, i) === past(theirs, j) && rows.some(([a]) => a[j] !== "") && rows.every(([a, b]) => a[j] === b[i]));
+      if (k !== undefined && k >= 0) out.set(j, k);
+    }
+    return out;
   }
   /** By table of `now`, its columns when all is joined: which each is in `theirs` and in `now`, or in one of them alone. */
   readonly #fitted = new Map<number, readonly Column[]>();
@@ -678,7 +733,7 @@ export class Blocks {
       cells.forEach((cell, k) => {
         const at = columns.findIndex((c) => c.now === k);
         let xml = "";
-        for (let i = at + 1; columns[i]?.now === null; i++) xml += emptied(this.#n.source(cell));
+        for (let i = at + 1; columns[i]?.now === null; i++) xml += this.#stamped(emptied(this.#n.source(cell)));
         const { to } = elementRange(n.t, cell);
         if (xml !== "") this.splices.push({ from: to, to, text: xml });
       });
@@ -710,7 +765,7 @@ export class Blocks {
         if (this.#ask.prefer === "now" || wide(b, B) !== wide(n, N)) return;
       }
       this.#drop(elementRange(n.n.t, z).from, elementRange(n.n.t, z).to);
-      if (this.#ask.stamp !== null) this.untracked.add("joined cells");
+      if (this.#ask.stamp !== null) this.untracked.add("cells joined or parted");
       this.splices.push({ ...elementRange(n.n.t, z), text: this.#carry.element(t.n, t.story.part, y, n.story.part) });
       return;
     }
@@ -727,9 +782,9 @@ export class Blocks {
   }
 
   /** The pages of a section, each value of its own, as markup; null where nothing changes. Its page heads stay. */
-  section(x: number, y: number, z: number, whole: boolean): string | null {
+  section(x: number, y: number, z: number, pages: boolean): string | null {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    const turns = turnsOf(b.pages(x), t.pages(y)).filter((turn) => !this.#ask.habit(turn));
+    const turns = pages ? turnsOf(b.pages(x), t.pages(y)).filter((turn) => !this.#ask.habit(turn)) : [];
     const names = new Set(turns.flatMap(({ name }) => PAGES[name.replace(/^~/u, "")] ?? (/ margin$/u.test(name) ? ["w:pgMar"] : [])));
     const el = (s: Side, sect: number, name: string): string => (child(s.n, sect, name) < 0 ? "" : canonical(s.n, child(s.n, sect, name)));
     const theirs = propsIn(t.source(y));
@@ -747,37 +802,41 @@ export class Blocks {
       const to = theirs.find((p) => p.name === name);
       if (to !== undefined) insert(now, to, SECTION);
     }
-    if (whole && this.#heads(x, y, z, now)) changed = true;
+    if (this.#heads(x, y, z, now)) changed = true;
     if (!changed) return null;
     const open = /^<[^>]*>/u.exec(n.source(z))?.[0] ?? "<w:sectPr>";
     return `${open.replace(/\s*\/>$/u, ">")}${now.map((p) => p.xml).join("")}</w:sectPr>`;
   }
 
-  /** Which page head or foot a section shows of each kind, where `theirs` has it show another. */
+  /** The page heads and feet that a section shows, by their kind, each with its element and the part it is as `base` calls it. */
+  #headsOf(s: Side, sect: number): Map<string, { readonly el: number; readonly part: string }> {
+    const { theirs, now } = this.#ask.heads;
+    const as = (part: string): string => (s === this.#b ? part : s === this.#t ? (theirs.get(part) ?? `theirs ${part}`) : (now.get(part) ?? `now ${part}`));
+    const rels = relationshipsOf(s.at.doc, s.story.part);
+    return new Map(
+      children(s.n, sect).flatMap((el) => {
+        const name = s.n.name[el] ?? "";
+        if (name !== "w:headerReference" && name !== "w:footerReference") return [];
+        return [[`${name} ${attr(s.n, el, "w", "type") ?? "default"}`, { el, part: as(rels.find((r) => r.id === attr(s.n, el, "r", "id"))?.part ?? "") }] as const];
+      }),
+    );
+  }
+  /** The kinds of which `theirs` shows another head than `base`, or none, and that are asked for. */
+  #headTurns(B: ReadonlyMap<string, { readonly part: string }>, T: ReadonlyMap<string, { readonly part: string }>): string[] {
+    const { only } = this.#ask.heads;
+    return [...new Set([...B.keys(), ...T.keys()])].filter((kind) => {
+      const [was, is] = [B.get(kind)?.part, T.get(kind)?.part];
+      return was !== is && (only === null || only.has(was ?? "") || only.has(is ?? ""));
+    });
+  }
+  /** Puts the heads that `theirs` has a section show into the properties of `now`'s. */
   #heads(x: number, y: number, z: number, now: Prop[]): boolean {
-    const [b, t, n] = [this.#b, this.#t, this.#n];
-    interface Head {
-      readonly el: number;
-      /** The part it is, as `base` calls it. */
-      readonly part: string;
-    }
-    const heads = (s: Side, sect: number, as: (part: string) => string): Map<string, Head> => {
-      const rels = relationshipsOf(s.at.doc, s.story.part);
-      return new Map(
-        children(s.n, sect).flatMap((c) => {
-          const name = s.n.name[c] ?? "";
-          if (name !== "w:headerReference" && name !== "w:footerReference") return [];
-          const part = rels.find((r) => r.id === attr(s.n, c, "r", "id"))?.part ?? "";
-          return [[`${name} ${attr(s.n, c, "w", "type") ?? "default"}`, { el: c, part: as(part) }] as const];
-        }),
-      );
-    };
-    const { theirs, now: mine } = this.#ask.heads;
-    const [B, T, N] = [heads(b, x, (p) => p), heads(t, y, (p) => theirs.get(p) ?? `theirs ${p}`), heads(n, z, (p) => mine.get(p) ?? `now ${p}`)];
+    const [t, n] = [this.#t, this.#n];
+    const [B, T, N] = [this.#headsOf(this.#b, x), this.#headsOf(t, y), this.#headsOf(n, z)];
     let changed = false;
-    for (const kind of new Set([...B.keys(), ...T.keys()])) {
+    for (const kind of this.#headTurns(B, T)) {
       const [p, q, r] = [B.get(kind), T.get(kind), N.get(kind)];
-      if (p?.part === q?.part || q?.part === r?.part) continue;
+      if (q?.part === r?.part) continue;
       if (p?.part !== r?.part) {
         this.clashes.push({ base: x, theirs: y, now: z });
         continue;
@@ -785,7 +844,7 @@ export class Blocks {
       changed = true;
       if (r !== undefined) now.splice(now.findIndex((o) => o.xml === n.source(r.el)), 1);
       if (q === undefined) continue;
-      const own = [...mine].find(([, as]) => as === q.part)?.[0];
+      const own = [...this.#ask.heads.now].find(([, as]) => as === q.part)?.[0];
       const id = own === undefined ? undefined : relationshipsOf(n.at.doc, n.story.part).find((rel) => rel.part === own)?.id;
       const [name = "", type = ""] = kind.split(" ");
       const xml = id === undefined ? this.#carry.element(t.n, t.story.part, q.el, n.story.part) : `<${name} w:type="${type}" r:id="${id}"/>`;
@@ -795,14 +854,15 @@ export class Blocks {
   }
 
   /** A paragraph of `now`, as markup, with the section it ends as `theirs` has it: another's pages, a new end, or none. */
-  #sectioned(x: number, y: number, z: number, xml: string): string {
+  #sectioned(x: number, y: number, z: number, xml: string, whole: boolean): string {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const sect = (s: Side, el: number): number => child(s.n, child(s.n, el, "w:pPr"), "w:sectPr");
     const [p, q, r] = [sect(b, x), sect(t, y), sect(n, z)];
     if (p >= 0 && q >= 0 && r >= 0) {
-      const now = this.section(p, q, r, true);
+      const now = this.section(p, q, r, whole);
       return now === null ? xml : xml.replace(n.source(r), () => now);
     }
+    if (!whole) return xml;
     if (p >= 0 && q < 0 && r >= 0) return xml.replace(n.source(r), "");
     if (p >= 0 || q < 0 || r >= 0) return xml;
     const brought = this.#carry.element(t.n, t.story.part, q, n.story.part);
@@ -816,10 +876,11 @@ interface Column {
   readonly theirs: number | null;
   readonly now: number | null;
 }
-function fitting(theirs: ReadonlyMap<number, number>, now: ReadonlyMap<number, number>, nT: number, nN: number): Column[] {
-  const [inT, inN] = [new Map([...theirs].map(([b, t]) => [t, b] as const)), new Map([...now].map(([b, n]) => [n, b] as const))];
+function fitting(theirs: ReadonlyMap<number, number>, now: ReadonlyMap<number, number>, twins: ReadonlyMap<number, number>, nT: number, nN: number): Column[] {
+  const [inT, inN] = [new Set([...theirs.values(), ...twins.keys()]), new Map([...now].map(([b, n]) => [n, b] as const))];
+  const twinOf = new Map([...twins].map(([t, n]) => [n, t] as const));
   // The columns of `now`, less those `theirs` took out, and after each what `theirs` put in there.
-  const out: Column[] = Array.from({ length: nN }, (_, k) => ({ now: k, theirs: inN.has(k) ? (theirs.get(inN.get(k) as number) ?? -1) : null })).filter((c) => c.theirs !== -1);
+  const out: Column[] = Array.from({ length: nN }, (_, k) => ({ now: k, theirs: inN.has(k) ? (theirs.get(inN.get(k) as number) ?? -1) : (twinOf.get(k) ?? null) })).filter((c) => c.theirs !== -1);
   for (let j = 0; j < nT; j++) {
     if (inT.has(j)) continue;
     const before = out.findLastIndex((c) => c.theirs !== null && c.theirs < j);

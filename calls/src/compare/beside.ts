@@ -169,7 +169,8 @@ function styleChanges(before: Layout, after: Layout, styles: StyleTurns): SaidCh
 
 export function changesBeside(before: Layout, after: Layout, pairs: Pairs, styles: StyleTurns): SaidChange[] {
   const [p, q] = [lastPages(before), lastPages(after)];
-  const pages = p === null || q === null || keyOf(p) === keyOf(q) ? [] : [ofNoLine("pages", "body", "last", turnsOf(p, q))];
+  const turned = p === null || q === null ? [] : turnsOf(p, q);
+  const pages = turned.length === 0 ? [] : [ofNoLine("pages", "body", "last", turned)];
   return [...commentChanges(before, after, pairs), ...pages, ...styleChanges(before, after, styles)];
 }
 

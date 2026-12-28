@@ -135,7 +135,10 @@ export interface Versions {
 export interface JoinOptions {
   /** Whose name the tracked changes carry. What `theirs` holds tracked comes over under its own authors. */
   readonly author: string;
-  /** Whether what `theirs` changed directly is tracked. Left out, it is where `now` tracks changes. */
+  /**
+   * Whether what `theirs` changed directly is tracked. Left out, it is where `now` tracks changes. What Word keeps no
+   * tracked change of, as a style or a comment, comes over all the same, and a note, `not_tracked`, names it.
+   */
   readonly tracked?: boolean;
   /**
    * Whose words stand where `theirs` and `now` both changed the same ones; `now`'s where it is left out. Words that one

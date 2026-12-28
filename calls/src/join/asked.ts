@@ -13,6 +13,10 @@ export interface Chosen {
   readonly revisions: ReadonlySet<string>;
   readonly styles: ReadonlySet<string>;
   readonly pages: boolean;
+  /** The page heads that one of the files has not, all lines of which are named. */
+  readonly heads: { readonly base: ReadonlySet<Laid["scope"]>; readonly theirs: ReadonlySet<Laid["scope"]> };
+  /** The ids named that do nothing alone, each with those it comes and goes with. */
+  readonly apart: readonly (readonly [string, readonly string[]])[];
   /** The changes themselves, as `compare(base, theirs)` tells them. */
   readonly changes: readonly WordChange[];
 }
@@ -42,9 +46,9 @@ export function askedIn(B: Layout, T: Layout, only: readonly string[] | null): A
     const differ = changesBetween(B, T, again);
     const still = lost.find((id) => !differ.changes.some((c) => bare(c.id) === bare(id)));
     if (still !== undefined) return still;
-    return { did: differ, pairs: again, only: chosen(B, T, differ, changesBetween(T, B, turned(again)), only) };
+    return { did: differ, pairs: again, only: chosen(B, T, again, differ, changesBetween(T, B, turned(again)), only) };
   }
-  return { did, pairs, only: chosen(B, T, did, back, only) };
+  return { did, pairs, only: chosen(B, T, pairs, did, back, only) };
 }
 
 const turned = (p: Pairs): Pairs => ({ was: p.nowOf, nowOf: p.was, moved: new Set([...p.moved].flatMap((l) => p.was.get(l) ?? [])), units: p.units });
@@ -67,7 +71,7 @@ function told(B: Layout, T: Layout, changes: readonly WordChange[], ids: readonl
   return [known, apart];
 }
 
-function chosen(B: Layout, T: Layout, did: Difference, back: Difference, only: readonly string[]): Chosen {
+function chosen(B: Layout, T: Layout, pairs: Pairs, did: Difference, back: Difference, only: readonly string[]): Chosen {
   const [base, theirs, revisions, styles] = [new Set<Laid>(), new Set<Laid>(), new Set<string>(), new Set<string>()];
   let pages = false;
   const changes: WordChange[] = [];
@@ -97,5 +101,36 @@ function chosen(B: Layout, T: Layout, did: Difference, back: Difference, only: r
     if (whole !== undefined) take(whole, whole.now === null ? null : whole.line, whole.oldLine);
     else for (const c of did.changes) if (c.id === id || (bare(c.id) === bare(id) && !did.changes.some((x) => x.id === id))) take(c, c.oldLine, c.now === null ? null : c.line);
   }
-  return { base, theirs, revisions, styles, pages, changes };
+  const heads = { base: new Set<Laid["scope"]>(), theirs: new Set<Laid["scope"]>() };
+  const apart: (readonly [string, readonly string[]])[] = [];
+  for (const c of [...changes]) {
+    if (c.was !== null && c.now !== null) continue;
+    const added = c.was === null;
+    const [there, to] = added ? [inT, pairs.was] : [inB, pairs.nowOf];
+    const l = there.get((added ? c.line : c.oldLine) ?? "");
+    if (l === undefined) continue;
+    const kin = (o: WordChange): Laid | undefined => (o.kind === c.kind ? there.get((added ? o.line : o.oldLine) ?? "") : undefined);
+    if (l.scope.startsWith("hdr") || l.scope.startsWith("ftr")) {
+      if ([...there.values()].some((o) => o.scope === l.scope && to.has(o))) continue;
+      const others = did.changes.filter((o) => kin(o)?.scope === l.scope && !changes.includes(o));
+      if (others.length === 0) heads[added ? "theirs" : "base"].add(l.scope);
+      else apart.push([c.id, others.map((o) => o.id)]);
+    } else if (l.scope === "fn" || l.scope === "en") {
+      // A note goes where its mark goes: a line that changed by the mark alone is taken with it.
+      const mark = /^\[\^[^\]]+\](?=: )/u.exec(l.text)?.[0];
+      const holds = mark === undefined ? undefined : did.changes.find((o) => (added ? o.now : o.was)?.includes(mark) === true && o.part !== l.part);
+      if (mark === undefined || holds === undefined || changes.includes(holds)) continue;
+      const bare = (text: string | null): string => (text ?? "").replace(/\[\^[^\]]+\]/gu, "[^]");
+      const [other, own] = added ? [holds.was, holds.now] : [holds.now, holds.was];
+      if (other !== null && bare(other) === bare((own ?? "").replace(mark, ""))) take(holds, holds.oldLine, holds.line);
+      else apart.push([c.id, [holds.id]]);
+    } else if (l.kind === "row") {
+      const table = did.changes.find((o) => {
+        const x = kin(o);
+        return x?.kind === "table" && x.scope === l.scope && x.path.join(".") === l.path.slice(0, -1).join(".");
+      });
+      if (table !== undefined && !changes.includes(table)) apart.push([c.id, [table.id]]);
+    }
+  }
+  return { base, theirs, revisions, styles, pages, heads, apart, changes };
 }

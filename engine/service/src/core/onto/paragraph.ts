@@ -42,6 +42,8 @@ export interface MergedParagraph {
   readonly xml: string | null;
   readonly clash: boolean;
   readonly beside: boolean;
+  /** What of it Word keeps no tracked change of. */
+  readonly untracked: readonly string[];
 }
 
 const runEl = (r: Run): number => Number(r.key.slice(r.key.indexOf(":") + 1));
@@ -64,9 +66,16 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     const [b, n] = [B.tokens[inBase.get(k) ?? -1]?.atoms[0], N.tokens[k]?.atoms[0]];
     return b !== undefined && n !== undefined && revsKey(b) !== revsKey(n);
   };
-  const plan = planOf({ base: B.tokens, theirs: T.tokens, now: N.tokens }, toTheirs, toNow, ask.prefer, (e) => revised(B.tokens, e.from, e.to) || revised(T.tokens, e.a, e.b), turned);
+  /** Whether `theirs` decided a change that a word of `base` stands in, and the word stays. */
+  const decided = (i: number): boolean => {
+    const [b, t] = [B.tokens[i]?.atoms[0], T.tokens[toTheirs.at[i] ?? -1]?.atoms[0]];
+    if (b === undefined || t === undefined || (only !== null && !revsOf(b).some((w) => only.has(w.rev?.id ?? "")))) return false;
+    return revsOf(t).length < revsOf(b).length;
+  };
+  const plan = planOf({ base: B.tokens, theirs: T.tokens, now: N.tokens }, toTheirs, toNow, ask.prefer, (e) => revised(B.tokens, e.from, e.to) || revised(T.tokens, e.a, e.b), turned, decided);
   let clash = plan.clashes > 0;
   let changed = plan.gone.size > 0 || plan.put.size > 0;
+  const untracked = new Set<string>();
 
   const dress = new Dress(theirs, now, carry, ask);
   const { boxes } = dress;
@@ -156,7 +165,7 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     out.push(...(remarks.get(k) ?? []));
     const i = inBase.get(k) ?? -1;
     const [object, to] = [token.atoms[0], T.tokens[objects.get(k) ?? -1]?.atoms[0]];
-    if (object?.k === "item" && to?.k === "item") return void out.push({ ...object, xml: carry.piece(to.xml, theirs.n, theirs.part, now.part) });
+    if (object?.k === "item" && to?.k === "item") return untracked.add("the words of a text box or an equation"), void out.push({ ...object, xml: carry.piece(to.xml, theirs.n, theirs.part, now.part) });
     if (plan.gone.has(k)) {
       const pending = B.tokens[i]?.atoms.some((a) => revsOf(a).length > 0) === true;
       const own = token.atoms.some((a) => revsOf(a).some((w) => w.rev?.kind === "ins" && w.rev.author === stamp?.author));
@@ -180,7 +189,9 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     token.atoms.forEach((a, c) => {
       const [x, y] = [b.atoms[c], t.atoms[c]];
       let made: Atom = a;
+      if (y !== undefined && decided && revsOf(b.atoms[0] as Atom).length > revsOf(t.atoms[0] as Atom).length) untracked.add("what was decided of a tracked change");
       if (y !== undefined && decided) made = { ...made, chain: [...boxesOf(made), ...revsOf(y).map((w) => dress.revision(w.key, w.name, w.rev as Rev))] };
+      if (y !== undefined && linked && only === null && !(bothLink && ask.prefer === "now")) untracked.add("a link or a control");
       if (y !== undefined && linked && only === null && !(bothLink && ask.prefer === "now")) made = { ...made, chain: [...dress.chained({ ...y, chain: boxesOf(y) } as Atom), ...revsOf(made)] };
       if (base !== null && x !== undefined && y !== undefined && only === null && made.k !== "split" && made.run !== null && x.k !== "split" && y.k !== "split" && x.run !== null && y.run !== null) {
         const run = dress.runAs(made.run, { rPr: x.run.rPr, look: lookAt(base, x) }, { rPr: y.run.rPr, look: lookAt(theirs, y) }, ask.prefer);
@@ -190,6 +201,7 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
         const [p, q, r] = [x, y, made].map((o) => now.shape(o.xml, ask.anew)) as [string, string, string];
         if (p !== q && q !== r && !(ask.anew && [p, q].includes(""))) {
           if (p !== r) clash = true;
+          if (p === r || ask.prefer === "theirs") untracked.add("a picture's size");
           if (p === r || ask.prefer === "theirs") made = { ...made, xml: carry.piece(y.xml, theirs.n, theirs.part, now.part) };
         }
       }
@@ -204,12 +216,12 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   if (marked) pPr = withMark(pPr, pt.mark, () => carry.next());
   if (dress.clash) clash = true;
   if (pPr !== pn.pPr) changed = true;
-  if (!changed) return { xml: null, clash, beside: plan.beside };
+  if (!changed) return { xml: null, clash, beside: plan.beside, untracked: [] };
   const writer = new Writer({ next: () => carry.next() });
   // Of a group, what holds the last words has the properties of the last paragraph, or of the first where that is left alone.
   const cut = out.some((a) => a.k === "split");
   const last = now.group === undefined || !cut ? { ...pn, pPr } : paraOf(now.n, now.group.at(-1) ?? now.el);
-  return { xml: apart(writer.paragraphs(out, last), () => carry.next()), clash, beside: plan.beside };
+  return { xml: apart(writer.paragraphs(out, last), () => carry.next()), clash, beside: plan.beside, untracked: [...untracked] };
 }
 
 const lookAt = (v: Version, a: Atom): Look => (a.k === "split" || a.run === null ? NO_LOOK : v.look(runEl(a.run)));
