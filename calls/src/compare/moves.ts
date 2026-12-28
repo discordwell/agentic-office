@@ -1,7 +1,7 @@
 // A line that stands elsewhere is one change and not two. What tells it in the two files, taken out there and put in
 // here, is made one: the line where it stands now, with the revisions of both. A table goes with its rows.
 import type { Laid } from "../layout.ts";
-import type { Change } from "../types.ts";
+import type { WordChange } from "../types.ts";
 import type { Pairs } from "./compare.ts";
 
 /** The pairs without what moved, for a reader of the files that looks at each place by itself. */
@@ -21,13 +21,13 @@ function movedWith({ units, moved }: Pairs, l: Laid): Laid {
 
 const union = (a: readonly number[], b: readonly number[]): number[] => [...new Set([...a, ...b])].sort((x, y) => x - y);
 
-export function toldMoves(changes: readonly Change[], p: Pairs, idOf: (c: Omit<Change, "id">) => string): Change[] {
+export function toldMoves(changes: readonly WordChange[], p: Pairs, idOf: (c: Omit<WordChange, "id">) => string): WordChange[] {
   if (p.moved.size === 0) return [...changes];
-  const by = (kind: "added" | "removed"): Map<string, Change> =>
+  const by = (kind: "added" | "removed"): Map<string, WordChange> =>
     new Map(changes.flatMap((c) => (c.kind === kind && c.line !== null ? [[c.line, c] as const] : [])));
   const [out, into] = [by("removed"), by("added")];
-  const drop = new Set<Change>();
-  const instead = new Map<Change, Change>();
+  const drop = new Set<WordChange>();
+  const instead = new Map<WordChange, WordChange>();
   const rows = new Map<Laid, number[]>();
   for (const [now, old] of p.was) {
     const [r, a] = [out.get(old.line), into.get(now.line)];

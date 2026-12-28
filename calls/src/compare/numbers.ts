@@ -2,7 +2,7 @@
 // note, as `change` tells it; one that is another with nothing of that kind before it was given another start, which is
 // a change of its line.
 import type { Laid, Layout } from "../layout.ts";
-import type { Change, Note } from "../types.ts";
+import type { WordChange, Note } from "../types.ts";
 import type { Pairs } from "./compare.ts";
 import type { Unit } from "./units.ts";
 
@@ -20,7 +20,7 @@ export interface Numbers {
   readonly note: Note | null;
 }
 
-export function numbersBetween(before: Layout, after: Layout, { was, nowOf, moved, units }: Pairs, changes: readonly Change[]): Numbers {
+export function numbersBetween(before: Layout, after: Layout, { was, nowOf, moved, units }: Pairs, changes: readonly WordChange[]): Numbers {
   const turned = new Map<Laid, string>();
   const followed: { readonly line: Laid; readonly was: string; readonly now: string }[] = [];
   const relisted = new Set(changes.filter((c) => /(?:^| · )(?:numbers|list level) /u.test(c.what ?? "")).map((c) => c.line));

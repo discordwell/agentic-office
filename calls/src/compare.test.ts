@@ -1,18 +1,18 @@
 // What two files differ in, told line by line whoever made one of the other.
 import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
-import { compare, type Change } from "./index.ts";
+import { compare, type WordChange } from "./index.ts";
 import { changed, named, texts } from "./testing/calls.ts";
 import { commented, edited, field, HEADING, ITEM, marked, para, run, table, tracked, word } from "./testing/word.ts";
 
-async function between(old: Uint8Array, now: Uint8Array): Promise<readonly Change[]> {
+async function between(old: Uint8Array, now: Uint8Array): Promise<readonly WordChange[]> {
   const r = await compare(old, now);
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
   return r.changes;
 }
-const brief = (changes: readonly Change[]): unknown[] => changes.map((c) => [c.kind, c.was, c.now]);
+const brief = (changes: readonly WordChange[]): unknown[] => changes.map((c) => [c.kind, c.was, c.now]);
 /** A change without what only `change` can say: which edit asked for it. */
-const plain = (changes: readonly Change[]): unknown[] => changes.map(({ edit: _e, followed: _f, what: _w, ...c }) => c);
+const plain = (changes: readonly WordChange[]): unknown[] => changes.map(({ edit: _e, followed: _f, what: _w, ...c }) => c);
 
 /** The start tag as another program writes it, by which a file written anew is known. */
 const OTHER = (xml: string): string => xml.replace("<w:document ", '<w:document xmlns:v="urn:schemas-microsoft-com:vml" ');

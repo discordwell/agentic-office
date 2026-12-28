@@ -15,7 +15,7 @@ import {
   type Turn,
 } from "@agentic-office/service/core";
 import type { Laid, Layout } from "../layout.ts";
-import type { Change } from "../types.ts";
+import type { WordChange } from "../types.ts";
 import type { Pairs } from "./compare.ts";
 
 interface Said {
@@ -63,11 +63,11 @@ function commentPairs(old: readonly Said[], now: readonly Said[]): Map<Said, Sai
   return out;
 }
 
-function commentChanges(before: Layout, after: Layout, { was, nowOf, units }: Pairs): Change[] {
+function commentChanges(before: Layout, after: Layout, { was, nowOf, units }: Pairs): WordChange[] {
   const [old, now] = [commentsOf(before), commentsOf(after)];
   const pairs = commentPairs(old, now);
   const back = new Set(pairs.values());
-  const told = (c: Said | null, n: Said | null, what?: string): Change => {
+  const told = (c: Said | null, n: Said | null, what?: string): WordChange => {
     const line = n?.line ?? (c === null ? undefined : (nowOf.get(c.line) ?? c.line));
     const then = c?.line ?? (n === null ? undefined : was.get(n.line));
     return {
@@ -85,7 +85,7 @@ function commentChanges(before: Layout, after: Layout, { was, nowOf, units }: Pa
     };
   };
   return [
-    ...old.flatMap((c): Change[] => {
+    ...old.flatMap((c): WordChange[] => {
       const n = pairs.get(c);
       if (n === undefined) return [told(c, null)];
       const what = c.resolved === n.resolved ? [] : [n.resolved ? "settled" : "opened again"];
@@ -99,7 +99,7 @@ function commentChanges(before: Layout, after: Layout, { was, nowOf, units }: Pa
 }
 
 /** A change of what is on no line, by the values that differ. */
-const ofNoLine = (kind: "pages" | "style", part: Change["part"], name: string, turns: readonly Turn[]): Change => {
+const ofNoLine = (kind: "pages" | "style", part: WordChange["part"], name: string, turns: readonly Turn[]): WordChange => {
   const lead = kind === "style" ? `${name}: ` : "";
   return {
     id: `${kind}:${name}`,
@@ -136,23 +136,23 @@ export function styleTurns(before: Layout, after: Layout): StyleTurns {
 }
 
 /** The styles of `styles` that text of either file has. */
-function styleChanges(before: Layout, after: Layout, styles: StyleTurns): Change[] {
+function styleChanges(before: Layout, after: Layout, styles: StyleTurns): WordChange[] {
   if (styles.size === 0) return [];
   const used = new Set([before, after].flatMap((l) => viewOf(l.doc).stories.flatMap((s) => s.blocks.flatMap((b) => (b.body.k === "text" || b.body.k === "table" ? [b.body.style] : [])))));
   return [...styles].filter(([name, turns]) => turns.length > 0 && used.has(name)).map(([name, turns]) => ofNoLine("style", null, name, turns));
 }
 
-export function changesBeside(before: Layout, after: Layout, pairs: Pairs, styles: StyleTurns): Change[] {
+export function changesBeside(before: Layout, after: Layout, pairs: Pairs, styles: StyleTurns): WordChange[] {
   const [p, q] = [lastPages(before), lastPages(after)];
   const pages = p === null || q === null || keyOf(p) === keyOf(q) ? [] : [ofNoLine("pages", "body", "last", turnsOf(p, q))];
   return [...commentChanges(before, after, pairs), ...pages, ...styleChanges(before, after, styles)];
 }
 
 /** `changes` with `more` among them, each where its line stands in the newer file, and those of no line at the end. */
-export function among(changes: readonly Change[], more: readonly Change[], { lines }: Layout): Change[] {
+export function among(changes: readonly WordChange[], more: readonly WordChange[], { lines }: Layout): WordChange[] {
   if (more.length === 0) return [...changes];
   const at = new Map(lines.map((l, k) => [l.line as string, k] as const));
-  const placeOf = (c: Change): number | undefined => (c.line === null ? Number.POSITIVE_INFINITY : c.kind === "removed" ? undefined : at.get(c.line));
+  const placeOf = (c: WordChange): number | undefined => (c.line === null ? Number.POSITIVE_INFINITY : c.kind === "removed" ? undefined : at.get(c.line));
   const out = [...changes];
   for (const c of more) {
     const place = placeOf(c) ?? Number.POSITIVE_INFINITY;

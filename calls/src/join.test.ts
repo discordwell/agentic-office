@@ -1,6 +1,6 @@
 // What one side did to a file both sides come from, put onto the other side's.
 import { expect, test } from "vitest";
-import { compare, join, type Change, type Joined, type JoinOptions, type Versions } from "./index.ts";
+import { compare, join, type WordChange, type Joined, type JoinOptions, type Versions } from "./index.ts";
 import { changed, linesOf, named, NOW, texts } from "./testing/calls.ts";
 import { edited, field, HEADING, ITEM, link, marked, noteMark, para, partOf, run, table, tracked, word } from "./testing/word.ts";
 
@@ -9,7 +9,7 @@ async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<Joi
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
   return r;
 }
-const brief = (changes: readonly Change[]): unknown[] => changes.map((c) => [c.kind, c.was, c.now]);
+const brief = (changes: readonly WordChange[]): unknown[] => changes.map((c) => [c.kind, c.was, c.now]);
 const lines = (...some: readonly string[]): Uint8Array => word(some.map((l) => para(run(l))).join(""));
 const [LOFT, NEEDLES, GATE, TAR] = ["The loft is swept weekly.", "The needles are kept dry.", "The gate is shut at dusk.", "The tar is kept outside."] as const;
 const base = lines(LOFT, NEEDLES, GATE, TAR);

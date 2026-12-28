@@ -7,7 +7,7 @@ import { openedFile } from "../file.ts";
 import { layoutOf, type Laid, type Layout } from "../layout.ts";
 import { idsIn, newRevisions, storiesOf } from "../revisions.ts";
 import { openSession, READING } from "../session.ts";
-import type { Change, Compared, Note, Pending, Refusal, Refused } from "../types.ts";
+import type { WordChange, Compared, Note, Pending, Refusal, Refused } from "../types.ts";
 import { among, changesBeside, styleTurns, type StyleTurns } from "./beside.ts";
 import { byHand, habitsOf, NO_HABITS, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
@@ -116,7 +116,7 @@ interface Decision {
 }
 
 export interface Difference {
-  readonly changes: Change[];
+  readonly changes: WordChange[];
   readonly notes: Note[];
   /** What the program that wrote the newer file did all through (habits.ts). */
   readonly habit: (t: Turn) => boolean;
@@ -134,14 +134,14 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const gone = before.lines.filter((l) => !nowOf.has(l));
   const kept = revisionsKept(before, after);
   const revisions = newRevisions(before, after, was, gone, true, kept.there);
-  const made = (c: Omit<Change, "id">): Change => ({ id: changeId(c), ...c });
+  const made = (c: Omit<WordChange, "id">): WordChange => ({ id: changeId(c), ...c });
   const looksSame = (l: Laid): boolean => {
     const [p, q] = [units.get(l), units.get(nowOf.get(l) as Laid)];
     return p !== undefined && q !== undefined && sameLook(lookOf(before, p), lookOf(after, q));
   };
   const decide = deciderOf(before, nowOf, after, kept.gone.size === 0 ? [] : after.lines.filter((l) => !was.has(l)), looksSame);
   const news = new Set(after.lines);
-  const changes = orderOf(before, after, nowOf).flatMap((l): Change[] => {
+  const changes = orderOf(before, after, nowOf).flatMap((l): WordChange[] => {
     const isGone = !news.has(l);
     const old = isGone ? l : was.get(l);
     const now = isGone ? null : l;
@@ -167,7 +167,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const beside = changesBeside(before, after, all, own);
   const told = toldMoves(changes, all, changeId);
   const numbers = numbersBetween(before, after, all, told);
-  const restarted = [...numbers.turned].flatMap(([l, what]): Change[] => {
+  const restarted = [...numbers.turned].flatMap(([l, what]): WordChange[] => {
     const old = was.get(l);
     if (old === undefined || told.some((c) => c.line === l.line)) return [];
     const { part, line, para, text } = l;
@@ -186,7 +186,7 @@ function ownKind(
   revised: boolean,
   turns: readonly Turn[],
   anew: boolean,
-): { readonly kind: Change["kind"]; readonly what?: string } | null {
+): { readonly kind: WordChange["kind"]; readonly what?: string } | null {
   if (old === undefined) return { kind: "added" };
   const x = units.get(old);
   const rejected = new Set(decisions.filter((d) => d.kind === "rejected").flatMap((d) => d.pending.id.split("+")));

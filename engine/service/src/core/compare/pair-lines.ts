@@ -161,7 +161,6 @@ class Pairing {
       const seen = new Set(found.values());
       take(this.#alone(a.filter((x) => !found.has(x)), b.filter((y) => !seen.has(y)), key).filter(([x, y]) => fits(x, y)));
     };
-    by((x) => x.markup || null);
     by((x) => (x.id === null ? null : `${x.id} ${x.words}`));
     by(readsAlone);
     by((x) => x.before || null);
@@ -194,15 +193,19 @@ class Pairing {
 
   /** What is left between two lines found, all of one container. */
   #gap(xs: Item[], ys: Item[]): void {
-    for (const key of ["markup", "words"] as const) {
+    const trim = (key: "markup" | "words"): void => {
       const same = (x: Item | undefined, y: Item | undefined): boolean =>
         x !== undefined && y !== undefined && x[key] === y[key] && this.#fits(x, y);
       while (same(xs[0], ys[0])) this.pair(xs.shift() as Item, ys.shift() as Item);
       while (same(xs.at(-1), ys.at(-1))) this.pair(xs.pop() as Item, ys.pop() as Item);
-      if (xs.length === 0 || ys.length === 0) return;
-      // Lines like which there is no other between the same two.
-      const alone = this.#alone(xs, ys, key === "words" ? readsAlone : (x) => x.markup || null);
-      if (alone.length === 0) continue;
+    };
+    trim("markup");
+    // Of lines that read alike, in as many as there were, each is the one in its place.
+    if ((xs.length === ys.length && xs.every((x, k) => x.words === ys[k]?.words)) || xs.length * ys.length > MOST_CELLS) trim("words");
+    if (xs.length === 0 || ys.length === 0) return;
+    // Lines like which there is no other between the same two.
+    const alone = this.#alone(xs, ys, readsAlone);
+    if (alone.length > 0) {
       const chain = heaviest(alone.map(([x, y]) => [x.at, y.at] as const).sort((p, q) => p[0] - q[0]), ([k]) => LINE + this.#bag(this.#a[k] as Item).size);
       let [i, j] = [0, 0];
       for (const [p, q] of [...chain, [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY] as const]) {

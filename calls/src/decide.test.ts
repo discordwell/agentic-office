@@ -72,17 +72,15 @@ test("a number that a second author moves back leaves no empty insertion in the 
   expect(breach?.text).toBe('A breach of clause ⟦field REF: "2"⟧ ends the licence.');
 });
 
-test("a moved line has the move's id on both its lines, and either of them takes the move back", async () => {
+test("a moved line is one change, whose id takes the move back", async () => {
   const file = word(["The oars are oiled.", "The keys hang inside.", "The skiff is dried.", "The gate is shut."].map((t) => para(run(t))).join(""));
   const moved = await changed(
     file,
     [{ remove: await named(file, "oars") }, { after: await named(file, "skiff"), text: "The oars are oiled." }],
     { tracked: true },
   );
-  expect(moved.changes.map((c) => c.kind)).toEqual(["removed", "added"]);
-  const [out, put] = moved.changes;
-  expect(out?.id).toBe(put?.id);
-  expect(await texts((await changed(moved.file, [{ reject: put?.id ?? "" }])).file)).toEqual(await texts(file));
+  expect(moved.changes.map((c) => c.kind)).toEqual(["moved"]);
+  expect(await texts((await changed(moved.file, [{ reject: moved.changes[0]?.id ?? "" }])).file)).toEqual(await texts(file));
 });
 
 test("a table's own line, where the whole table is put in or taken out, has an id that takes it all back", async () => {

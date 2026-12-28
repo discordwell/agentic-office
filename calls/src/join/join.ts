@@ -6,7 +6,7 @@ import { tracksChanges } from "@agentic-office/service/ao";
 import { changesBetween, laidOut, pairsOf, type Pairs } from "../compare/compare.ts";
 import { isSigned } from "../file.ts";
 import type { Laid, Layout } from "../layout.ts";
-import type { Change, Clash, Joined, JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts";
+import type { WordChange, Clash, Joined, JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
@@ -25,7 +25,7 @@ export async function join({ base, theirs, now }: Versions, options: JoinOptions
   if (typeof asked === "string") return refusal("change_unknown", `The two files \`base\` and \`theirs\` have no change ${asked} between them.`);
   const nowPairs = pairsOf(B, N);
   const tracked = options.tracked ?? tracksChanges(N.doc);
-  const has = (kind: Change["kind"], line: string | null): boolean => asked === null || asked.some((c) => c.kind === kind && c.line === line);
+  const has = (kind: WordChange["kind"], line: string | null): boolean => asked === null || asked.some((c) => c.kind === kind && c.line === line);
   const parts = partsOf(B, theirPairs, nowPairs, asked, only ?? []);
   const made = putOnto({
     base: B.doc,
@@ -63,8 +63,8 @@ function namedIn(ids: readonly string[]): (readonly [string, string])[] {
 }
 
 /** The changes that `only` names, or the first id that names none. A tracked one is named by its revisions. */
-function chosen(changes: readonly Change[], only: readonly string[]): Change[] | string {
-  const out = new Set<Change>();
+function chosen(changes: readonly WordChange[], only: readonly string[]): WordChange[] | string {
+  const out = new Set<WordChange>();
   for (const id of only) {
     const revisions = new Set(id.split("+"));
     const some = changes.filter((c) => c.id === id || c.revisions.some((r) => revisions.has(String(r))));
@@ -75,7 +75,7 @@ function chosen(changes: readonly Change[], only: readonly string[]): Change[] |
 }
 
 /** The lines of each part of `base` with what they are in the other two. */
-function partsOf(B: Layout, theirs: Pairs, now: Pairs, asked: readonly Change[] | null, only: readonly string[]): PartKin[] {
+function partsOf(B: Layout, theirs: Pairs, now: Pairs, asked: readonly WordChange[] | null, only: readonly string[]): PartKin[] {
   const own = new Set(B.lines);
   const scopes = new Map<Laid["scope"], Laid[]>();
   for (const l of B.lines) scopes.set(l.scope, [...(scopes.get(l.scope) ?? []), l]);
@@ -113,7 +113,7 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, asked: readonly Change[] 
 }
 const apart = (l: Laid): boolean => l.kind === "opaque" || l.kind === "section_mark";
 
-function onlyIn(asked: readonly Change[], only: readonly string[], scope: Laid["scope"], there: Laid["scope"], pairs: Pairs): Only {
+function onlyIn(asked: readonly WordChange[], only: readonly string[], scope: Laid["scope"], there: Laid["scope"], pairs: Pairs): Only {
   const lines = [...pairs.units.keys()];
   const [base, theirs] = [new Set<number>(), new Set<number>()];
   const revisions = new Set(only.flatMap((id) => (/^\d+(?:\+\d+)*$/u.test(id) ? id.split("+") : [])));
@@ -146,7 +146,7 @@ const lineIn = (F: Layout, N: Layout, l: Laid | undefined): string | null => {
 
 function clashesOf(
   met: readonly PlacedMet[],
-  changes: readonly Change[],
+  changes: readonly WordChange[],
   { B, T, N, F }: { readonly B: Layout; readonly T: Layout; readonly N: Layout; readonly F: Layout },
   prefer: "now" | "theirs",
 ): Clash[] {
