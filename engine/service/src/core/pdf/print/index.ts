@@ -349,4 +349,4 @@ export class Printer {
 
 export { boxesOfLine, lettersOfLine } from "./done.ts";
 export type { NewAnswer, NewLine, NewRefusal, Printed, Ran, Said } from "./lines.ts";
-export { nameKey, NO_FONTS, type FaceAsk, type MachineFonts, type Style } from "./shelf.ts";
+export { inPlaceOf, nameKey, NO_FONTS, type FaceAsk, type MachineFonts, type Style } from "./shelf.ts";

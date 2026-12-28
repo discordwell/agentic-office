@@ -99,6 +99,12 @@ export function pdfiumEngine(
       const r = await host.call({ kind: "unlock", pdf: bytes }, deadlineMs);
       return r.ok && r.value.kind === "unlocked" ? r.value.pdf : null;
     },
+    async lend(faces, deadlineMs) {
+      const r = await host.call({ kind: "lend", faces }, deadlineMs);
+      if (!r.ok) throw new PdfiumCallFailed("lend", r.why, deadlineMs);
+      // What was read of a file was read with the fonts it was drawn with then.
+      files.clear();
+    },
     close: () => host.close(),
   };
 }
@@ -106,7 +112,7 @@ export function pdfiumEngine(
 /** How long a page's drawings may take that tell what still shows of its letters: a reader goes on without them. */
 const SHOWN_MS = 8_000;
 
-type Asked = Exclude<PdfiumJob, { readonly kind: "draw" | "open" | "unlock" | "exports" }>;
+type Asked = Exclude<PdfiumJob, { readonly kind: "draw" | "open" | "unlock" | "lend" | "exports" }>;
 
 function engineDoc(
   host: WorkerHost<PdfiumJob, PdfiumReply>,
@@ -161,6 +167,7 @@ function engineDoc(
         "png",
       ).png,
     stillShown: async (page, letters) => expect(await ask({ kind: "still_shown", id, page, letters }, Math.min(SHOWN_MS, deadlineMs)), "shares").shares,
+    undrawn: async (page) => expect(await ask({ kind: "undrawn", id, page }), "undrawn").letters,
     close: () => {
       ahead.stop();
       void host.call({ kind: "close", id }, deadlineMs);
