@@ -1,6 +1,7 @@
 // What a deck still holds that a person would want to know before it leaves the house: comments, slides, notes and boxes
 // that nobody sees in the show, places nobody has filled in, and what any Office file holds beside.
-import type { OpenDocument } from "@agentic-office/contracts";
+import type { InlineToken, OpenDocument } from "@agentic-office/contracts";
+import { parseInline } from "@agentic-office/contracts/marks";
 import { decodeAttribute, packageParts, partXml } from "@agentic-office/service/core";
 import type { DeckLine, DeckReading } from "../deck/types.ts";
 import { chartBooksHeld } from "./chart-books.ts";
@@ -22,6 +23,9 @@ function commentsHeld(deck: DeckReading): Held[] {
 
 /** A line's words without what ao writes before them, a box's place, a paragraph's bullet and what a picture's description begins with. */
 const wordsOf = (l: DeckLine): string => (l.kind === "alt" ? l.text.replace(/^\s*alt:\s*/u, "") : l.kind === "box" ? l.text.replace(/^[^:]*(?::\s*|$)/u, "") : l.text.replace(/^\s*(?:•|\d+[.)])\s+/u, ""));
+
+/** What a reader sees of a line's words, through links and bold, with a gap for a field. */
+const seenOf = (tokens: readonly InlineToken[]): string => tokens.map((t) => (t.t === "link" ? seenOf(t.children) : t.t === "text" ? t.text : "\uFFFC")).join("");
 
 interface ShapesUnseen {
   /** Marked as hidden (p:cNvPr's hidden), by their slide's id and their own. */
@@ -87,7 +91,7 @@ export function deckHolds(doc: OpenDocument, deck: DeckReading, slides: Readonly
   const open = deck.lines.flatMap((l): Opening[] => {
     if (l.kind === "slide" || l.kind === "chart" || l.kind === "notes") return [];
     const empty = l.kind === "box" && l.part === "slide" && !deck.lines.some((x) => x.under === l.line && x.kind !== "alt") ? EMPTY.exec(l.text)?.[1] : undefined;
-    return empty === undefined ? openIn(wordsOf(l), l.line) : [{ name: empty, place: "field", mark: "", sure: true, line: l.line }];
+    return empty === undefined ? openIn(seenOf(parseInline(wordsOf(l)).tokens), l.line) : [{ name: empty, place: "field", mark: "", sure: true, line: l.line }];
   });
   return [
     ...comments,

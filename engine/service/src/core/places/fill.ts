@@ -278,8 +278,9 @@ class Filler {
   }
 
   #leave(p: Place, as: Openness): void {
-    const held = this.#count(this.open, p, { sure: false });
-    held.sure ||= as === "sure";
+    const held = this.#count(this.open, p, { sure: as === "sure" });
+    // Of a name that stands in both ways, what is told is the place that is one for sure.
+    if (as === "sure" && !held.sure) Object.assign(held, { sure: true, place: KIND[p.k], mark: p.mark });
   }
 
   /** A field's value kept for the engine of the fields, and the field given an id that nothing else has, and no lock. */

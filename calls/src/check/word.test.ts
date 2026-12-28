@@ -32,9 +32,14 @@ test("places nobody has filled in are named, by a mark, a merge field or a row o
   expect((await of(file, "open_place")).map((h) => [h.name, h.place, h.mark, h.count])).toEqual([["Client", "typed", "[Client]", 2], ["Berth", "merge", "«Berth»", 1], ["signed", "typed", "....", 1]]);
 });
 
+test("a place of low lines in brackets is told once, and gives a row of dots beside it no name", async () => {
+  const held = await of(word(para(run("[____] and [____] Name: [......]. Day: ______"))), "open_place");
+  expect(held.map((h) => [h.name, h.mark, h.count])).toEqual([["____", "[____]", 2], ["Name", "....", 1], ["Day", "____", 1]]);
+});
+
 test("words in guillemets are told as a place or a quotation, and a sentence quoted is not told", async () => {
   const said = "He said that he would come on Monday, and the others with him.";
-  const held = await of(word(para(run(`Pay «The sum» to «Client». «${said}»`)) + para(run("«The sum»"))), "open_place");
+  const held = await of(word(para(run(`Pay «The sum» to «[Client]». «${said}»`)) + para(run("«The sum»"))), "open_place");
   expect(held.map((h) => [h.name, h.count, h.sure])).toEqual([["The sum", 2, false], ["Client", 1, true]]);
   expect(held[0]?.said).toBe("«The sum» in 2 places may be a place to fill in that is still open, or a quotation.");
 });

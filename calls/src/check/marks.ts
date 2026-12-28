@@ -18,13 +18,17 @@ const DOTS = /(?<![.…_])(?:[.…]{4,}|…{2,}|_{4,})(?![.…_]|\s*\d+\s*$)/gu;
 const labelOf = (text: string): string =>
   text
     .replace(/^.*(?:[.…_]{4,}|\uFFFC|[,;.?!]\s)/su, "")
-    .replace(/[\s:]+$/u, "")
+    .replace(/[\s:[(]+$/u, "")
     .trim()
     .split(/\s+/u)
     .slice(-5)
     .join(" ");
 
-export const dotsIn = (text: string, line: string | null): Opening[] => [...text.matchAll(DOTS)].map((m) => ({ name: labelOf(text.slice(0, m.index)), place: "typed", mark: m[0].slice(0, 4), sure: true, line }));
+export function dotsIn(given: string, line: string | null): Opening[] {
+  // "[____]" is a mark, and no row of dots beside it.
+  const text = marksIn(given).reduce((t, m) => (readsAs(m) === null ? t : t.slice(0, m.from) + "\uFFFC".repeat(m.to - m.from) + t.slice(m.to)), given);
+  return [...text.matchAll(DOTS)].map((m) => ({ name: labelOf(text.slice(0, m.index)), place: "typed", mark: m[0].slice(0, 4), sure: true, line }));
+}
 export const openIn = (text: string, line: string | null): Opening[] => [
   ...marksIn(text).flatMap((m): Opening[] => {
     const as = readsAs(m);

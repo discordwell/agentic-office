@@ -20,7 +20,7 @@ export function marksIn(text: string): Mark[] {
     const name = inner.trim();
     if (name === "") return [];
     const held = m[0].startsWith("«") ? marksIn(inner) : [];
-    if (held.some((x) => readsAs(x) !== null)) return held.map((x) => ({ ...x, from: x.from + m.index + 1, to: x.to + m.index + 1, nameAt: x.nameAt + m.index + 1 }));
+    if (held.length > 0) return held.map((x) => ({ ...x, from: x.from + m.index + 1, to: x.to + m.index + 1, nameAt: x.nameAt + m.index + 1 }));
     return [{ name, mark: m[0], from: m.index, to: m.index + m[0].length, nameAt: m.index + m[0].indexOf(name) }];
   });
 }
@@ -35,11 +35,12 @@ const EDITORS = /^(?:sic|recte|emphasis .*|.*\bleft blank|.*\bomitted|deleted|re
 
 /** What a chemist's formula, a workbook's own words and an address have in brackets: "[M+H]", "[#Headers]", "[info@heron.example]". */
 const NO_NAME = /^#|=|^\S*[@+]\S*$|:\/\/|^www\./u;
+const UNITS = "bar|bps|cal|deg|dpi|dBA?|gal|gpm|hrs|kcal|kHz|kPa|kWh?|lbs|mbar|min|mmol|mol|mph|msec|pcs|ppb|ppm|psi|pts|rad|rpm|sec|sqm|std|vol|yrs|GHz|GWh|MHz|MPa|MWh?";
 /** A unit or a currency, "[min]", "[km/h]", "[EUR]", a source, "[PLDI’15]", "[Smith 2019]", or a standard's number: words that a heading or a text has in brackets. */
-const NO_PLACE = /^(?:\p{Ll}{1,3}|\S*\p{L}\/\p{L}{1,3}|EUR|USD|GBP|CHF|JPY|CNY|SEK|NOK|DKK|PLN|CZK|HUF|RUB|INR|AUD|CAD|\S*\p{L}[’'-]?\d{2,}\p{L}?|\p{Lu}\p{L}+(?: et al\.?)?,? \d{4}\p{L}?)$/u;
-
-/** A name of one piece, as a merge field has. */
-const ONE_PIECE = /^\p{Script=Latin}[\p{Script=Latin}\d]*(?:_[\p{Script=Latin}\d]+)*$/u;
+const NO_PLACE = new RegExp(
+  String.raw`^(?:\p{Ll}{1,2}|${UNITS}|\S*\p{L}/(?:\p{L}{1,2}|day|cap|${UNITS})|EUR|USD|GBP|CHF|JPY|CNY|SEK|NOK|DKK|PLN|CZK|HUF|RUB|INR|AUD|CAD|\S*\p{L}[’'-]?\d{2,}\p{L}?|\p{Lu}\p{L}+(?: et al\.?)?,? \d{4}\p{L}?)$`,
+  "u",
+);
 
 /** "maybe": a place to fill in or a quotation, which nothing in the file tells apart. */
 export type Openness = "sure" | "maybe";
@@ -49,7 +50,7 @@ export function readsAs({ name, mark }: Mark): Openness | null {
   if (/^[●•*_]+$/u.test(name)) return mark.startsWith("[") ? "sure" : null;
   if (/^(?:tbd|tbc)$/iu.test(name)) return "sure";
   if (!/\p{L}.*\p{L}/su.test(name) || name.length > LONGEST) return null;
-  // Many a language quotes in these signs.
-  if (mark.startsWith("«")) return ONE_PIECE.test(name) ? "sure" : "maybe";
+  // Many a language quotes in these signs, and defines its terms in them, («Vermieterin»); no word has a "_".
+  if (mark.startsWith("«")) return name.includes("_") ? "sure" : "maybe";
   return mark.startsWith("[") && (EDITORS.test(name) || NO_NAME.test(name) || NO_PLACE.test(name)) ? null : "sure";
 }

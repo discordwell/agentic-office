@@ -163,6 +163,8 @@ function goingOn(n: Named): ReadonlySet<number> {
   return out;
 }
 
+const GAP_ATOM: Atom = { kind: "gap", el: -1, run: -1, text: GAP };
+
 type Base = (at: number) => Omit<PlaceBase, "names" | "mark">;
 
 function inParagraph(n: Named, para: number, taken: readonly (readonly [number, number])[], going: ReadonlySet<number>, baseOf: (at: number, para: number) => ReturnType<Base>): Place[] {
@@ -172,10 +174,14 @@ function inParagraph(n: Named, para: number, taken: readonly (readonly [number, 
   const out: Place[] = [];
   /** What the paragraph shows, an object in the place of all that is no word. */
   const shown: Atom[] = [];
+  let last = -1;
   const walk = (nodes: readonly Node[], inCode: boolean): void => {
     for (const x of nodes) {
       if (!isField(x)) {
+        // A place of its own stood between the two: no mark goes on over it.
+        if (!inCode && taken.some(([from]) => from > last && from < x.el)) shown.push(GAP_ATOM);
         if (!inCode) shown.push(x);
+        last = x.el;
         continue;
       }
       const begin = x.atoms[0];
@@ -189,7 +195,7 @@ function inParagraph(n: Named, para: number, taken: readonly (readonly [number, 
         walk(x.code, true);
         walk(x.result, inCode);
       }
-      if (!inCode) shown.push({ kind: "gap", el: -1, run: -1, text: GAP });
+      if (!inCode) shown.push(GAP_ATOM);
     }
   };
   const { nodes, cut } = nodesOf(atoms);

@@ -210,7 +210,7 @@ test("what was not filled is said once by its name, and words that only stand in
   const made = await filled(template, { Client: "Ann", Colour: "blue" });
   expect(made.open).toEqual([
     { name: "Fee", place: "typed", mark: "[Fee]", count: 2, sure: true },
-    { name: "Berth", place: "typed", mark: "«Berth»", count: 1, sure: true },
+    { name: "Berth", place: "typed", mark: "«Berth»", count: 1, sure: false },
     { name: "Day", place: "field", mark: "a day", count: 1, sure: true },
     { name: "●", place: "typed", mark: "[●]", count: 1, sure: true },
   ]);
@@ -348,8 +348,19 @@ test("a sum that stops at an empty cell is said, a list whose rows are none is r
 });
 
 test("words in guillemets that a value would fill are named as open, for sure or not, and a quotation that holds a place is none", async () => {
-  const template = word(para(run("«Amount» by «What to do», to «[Client]» or «Client {Yard}», «EUR [EUR]», «12».")) + para(run("«What to do» «Our bank account»")));
-  const made = await filled(template, { Client: "Ann Teal", Our_bank_account: "12-34" });
-  expect(await texts(made.file)).toEqual(["«Amount» by «What to do», to «Ann Teal» or «Client {Yard}», «EUR [EUR]», «12».", "«What to do» 12-34"]);
-  expect(made.open.map((o) => [o.mark, o.count, o.sure])).toEqual([["«Amount»", 1, true], ["«What to do»", 2, false], ["{Yard}", 1, true], ["«EUR [EUR]»", 1, false]]);
+  const template = word(para(run("«Amount» by «What to do», to «[Client]» or «Nr. [x] {Yard}», «12».")) + para(run("«What to do» «Our bank account» «Day_of_pay»")));
+  const made = await filled(template, { Client: "Ann Teal", X: 7, Our_bank_account: "12-34" });
+  expect(await texts(made.file)).toEqual(["«Amount» by «What to do», to «Ann Teal» or «Nr. 7 {Yard}», «12».", "«What to do» 12-34 «Day_of_pay»"]);
+  expect(made.open.map((o) => [o.mark, o.count, o.sure])).toEqual([["«Amount»", 1, false], ["«What to do»", 2, false], ["{Yard}", 1, true], ["«Day_of_pay»", 1, true]]);
+});
+
+test("of a name that stands in both ways the place that is one for sure is told, and no mark goes on over a control", async () => {
+  const day = control(`<w:alias w:val="Day"/>${HINT}<w:text/>`, hint("a day"));
+  const made = await filled(word(para(run("«The sum» [The sum]")) + para(run("«Lease of ") + day + run(" for the loft»"))), {});
+  expect(made.open.map((o) => [o.mark, o.count, o.sure])).toEqual([["[The sum]", 2, true], ["a day", 1, true]]);
+});
+
+test("a day, a fee and a choice in brackets are places, and units are none", async () => {
+  const made = await filled(word(para(run("On the [day] of [month] [his/her] [fee] in [kg], [km/h], [min] or [kWh].")) ), {});
+  expect(made.open.map((o) => o.name)).toEqual(["day", "month", "his/her", "fee"]);
 });

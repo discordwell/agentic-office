@@ -120,10 +120,13 @@ test("a note has any name, stands right after a link too, and a sign of the text
   expect(await texts(file)).toEqual([expect.stringMatching(/^See .*\(https:\/\/x\.example\).*\[\^1\] and \[\^2\] \uE000\.$/u), "[^1]: Of May.", "[^2]: As one."]);
 });
 
-test("a paragraph with more letters than a call takes arguments is written", async () => {
+test("a paragraph with more letters than a call takes arguments is written, and made short again", async () => {
   const long = Array.from({ length: 50_000 }, (_, k) => k.toString(36)).join(" ");
   const { file } = await made({ language: "en-GB", text: long });
   expect((await texts(file))[0] === long).toBe(true);
+  const seen = await read(file);
+  const short = await change(file, [{ line: (seen.ok && seen.lines[0]?.line) || "", text: "Short." }], { author: "Ann Teal", now: NOW });
+  expect(short.ok && (await texts(short.file))).toEqual(["Short."]);
 });
 
 test("headings and lines that are a number alone stay words, in a new file and in new lines of an open one", async () => {
