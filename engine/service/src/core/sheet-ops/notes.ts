@@ -120,8 +120,9 @@ export function applyNotes(
       facts.push({ op: o.id, sheet: sheet.name, at, did, text: n.text });
       declared.push({ sheet: sheet.key, row: n.at.row, col: n.at.col, text: n.text });
     }
-    if (writes.length > 0) writeNotes(plan, sheet, writes, had, used);
+    // A sheet's links stand before the drawing of its notes, and where it has neither, both go in at one place.
     if (links.length > 0) writeLinks(plan, sheet, links);
+    if (writes.length > 0) writeNotes(plan, sheet, writes, had, used);
   }
   const built = plan.build();
   if (!built.ok)

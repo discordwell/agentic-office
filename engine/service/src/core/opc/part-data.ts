@@ -6,7 +6,7 @@ import { later } from "../later.ts";
 import { encodeUtf8, encodeXmlText, type XmlEncoding } from "../xml/codec.ts";
 import { joined, TextPiece, type Pieced } from "../xml/pieces.ts";
 import { crc32, crcOfBoth } from "./crc32.ts";
-import { beginsPiece, deflated, LAST_BLOCK, LONG_SHEET, packedPiece, ROW, rowNumber } from "./pieces.ts";
+import { beginsPiece, deflated, isInPieces, LAST_BLOCK, LONG_SHEET, packedPiece, ROW, rowNumber } from "./pieces.ts";
 
 export interface Packed {
   /** The DEFLATE stream, in stretches. */
@@ -20,18 +20,23 @@ export interface PartData {
   readonly packed: Packed;
   /** What `packed` holds was unpacked again and is what went in. */
   readonly isProven: boolean;
+  /** The bytes that the part was packed from last, these or earlier ones, whose packing serves the next write; null for none known. */
+  readonly last: Uint8Array | null;
 }
 
-/** `before`: what the part was the last time, which packs this quicker and not otherwise. */
-export function wholeData(bytes: Uint8Array, before: PartData | null = null): PartData {
+/** `before`: the bytes that the part was packed from last, which pack this quicker and not otherwise. */
+export function wholeData(bytes: Uint8Array, before: Uint8Array | null = null): PartData {
   const packed = later((): Packed => {
-    const all = deflated(bytes, before?.bytes ?? null);
+    const all = deflated(bytes, before);
     return { stretches: [all], compressedSize: all.length, crc: crc32(bytes) };
   });
   return {
     length: bytes.length,
     bytes,
     isProven: false,
+    get last() {
+      return isInPieces(bytes) ? bytes : before;
+    },
     get packed() {
       return packed();
     },
@@ -147,6 +152,8 @@ export function piecedData(p: Pieced, encoding: XmlEncoding): PartData {
   return {
     length,
     isProven: true,
+    // What is packed of a part in pieces is kept with these.
+    last: null,
     get bytes() {
       return bytes();
     },

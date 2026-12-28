@@ -5,6 +5,10 @@ import { attributesOf, childElements, elementRange, localName, tagName } from ".
 import { decodeAttribute } from "./escape.ts";
 import { TOKEN, tokenizeInside, type XmlTokens } from "./tokenize.ts";
 
+/** So many pieces back: a save goes through some five states before its file is there. */
+const KIN = 8;
+const NO_KIN: readonly WeakRef<TextPiece>[] = [];
+
 /** Whole items in a row, with what stands between them: a stretch of the text they were read in, or a text of its own. */
 export class TextPiece {
   readonly source: string;
@@ -12,12 +16,15 @@ export class TextPiece {
   readonly to: number;
   /** Of a piece made of one that is well formed: the texts put in place of whole elements of it, or between them. */
   readonly put: readonly string[] | null;
+  /** The pieces that stood in its place before it, the last first, for as long as something else holds them. */
+  readonly kin: readonly WeakRef<TextPiece>[];
 
-  constructor(source: string, from = 0, to: number = source.length, put: readonly string[] | null = null) {
+  constructor(source: string, from = 0, to: number = source.length, was: TextPiece | null = null, put: readonly string[] | null = null) {
     this.source = source;
     this.from = from;
     this.to = to;
     this.put = put;
+    this.kin = was === null ? NO_KIN : [new WeakRef(was), ...was.kin].slice(0, KIN);
   }
 
   get text(): string {
@@ -49,15 +56,15 @@ const START = /<((?:[A-Za-z_][\w.-]*:)?)sheetData\s*>/gu;
 /** The items' tag may go on so. */
 const AFTER = new Set([0x20, 0x3e, 0x2f, 0x09, 0x0a, 0x0d]);
 
-/** Pieces of `source` from `from` to `to`, each but the first from an item's start tag on. */
-function cut(source: string, from: number, to: number, item: string): TextPiece[] {
+/** Pieces of `source` from `from` to `to`, each but the first from an item's start tag on. `was`: the piece that stood there. */
+function cut(source: string, from: number, to: number, item: string, was: TextPiece | null = null): TextPiece[] {
   const out: TextPiece[] = [];
   let at = from;
   while (at < to) {
     let next = source.indexOf(item, at + SIZE);
     while (next >= 0 && next < to && !AFTER.has(source.charCodeAt(next + item.length))) next = source.indexOf(item, next + 1);
     const end = next < 0 || next >= to ? to : next;
-    out.push(new TextPiece(source, at, end));
+    out.push(new TextPiece(source, at, end, was));
     at = end;
   }
   return out;
@@ -89,18 +96,36 @@ export function pieceOf(t: XmlTokens): Pieced | null {
   return { head: t.source.slice(0, from), pieces: from === to ? [] : [new TextPiece(t.source, from, to)], tail: t.source.slice(to) };
 }
 
-/** `now` with each piece at either end that `was` has too as that very piece. */
+/** So much of an item's start says which it is. */
+const NAMING = 40;
+
+/** `now` with each piece that `was` has too as that very piece, and each other one made of the piece in whose place it stands. */
 export function sharing(now: Pieced, was: Pieced): Pieced {
   const source = now.pieces[0]?.source;
   if (source === undefined || now.pieces.some((p) => p.source !== source)) return now;
   let [from, to] = [now.pieces[0]?.from ?? 0, now.pieces.at(-1)?.to ?? 0];
   const item = /<[^\s/>]+/u.exec(source.slice(from, from + 200))?.[0];
   if (item === undefined) return now;
-  let [a, b] = [0, was.pieces.length];
-  for (let p = was.pieces[a]; a < b && p !== undefined && p.length <= to - from && p.isLike(source, from); p = was.pieces[++a]) from += p.length;
-  for (let p = was.pieces[b - 1]; b > a && p !== undefined && p.length <= to - from && p.isLike(source, to - p.length); p = was.pieces[--b - 1]) to -= p.length;
-  const middle = from < to ? cut(source, from, to, item) : [];
-  return { ...now, pieces: [...was.pieces.slice(0, a), ...middle, ...was.pieces.slice(b)] };
+  let b = was.pieces.length;
+  for (let p = was.pieces[b - 1]; b > 0 && p !== undefined && p.length <= to - from && p.isLike(source, to - p.length); p = was.pieces[--b - 1]) to -= p.length;
+  const middle: TextPiece[] = [];
+  for (let k = 0; k < b && from < to; k++) {
+    const p = was.pieces[k] as TextPiece;
+    if (p.length <= to - from && p.isLike(source, from)) {
+      middle.push(p);
+      from += p.length;
+      continue;
+    }
+    // What stands before the item that the next piece began with stands in this one's place.
+    const next = k + 1 < b ? was.pieces[k + 1] : undefined;
+    const name = next === undefined ? "" : /^[^>]*?\br="\d+"/u.exec(next.source.slice(next.from, next.from + NAMING))?.[0];
+    const end = next === undefined ? to : name === undefined ? -1 : source.indexOf(name, from);
+    if (end < 0 || end > to) continue;
+    for (const x of cut(source, from, end, item, p)) middle.push(x);
+    from = end;
+  }
+  if (from < to) for (const x of cut(source, from, to, item)) middle.push(x);
+  return { ...now, pieces: [...middle, ...was.pieces.slice(b)] };
 }
 
 /** The prefixes bound inside an element. */

@@ -148,7 +148,7 @@ function insideQuotes(inner: string): Prefix {
     : { book, first: rest.slice(0, colon), last: rest.slice(colon + 1), quoted: true };
 }
 
-/** A sheet prefix through its "!": quoted, or [n]Sheet, Sheet, Jan:Dec, or [n] alone before a name. */
+/** A sheet prefix through its "!": quoted, or [n]Sheet, Sheet, Jan:Dec, [n] alone before a name, or nothing at all. */
 export function scanPrefix(
   text: string,
   at: number,
@@ -161,6 +161,7 @@ export function scanPrefix(
       end: close + 2,
     };
   }
+  if (text[at] === "!") return { prefix: { book: null, first: "", last: null, quoted: false }, end: at + 1 };
   let i = at;
   let book: string | null = null;
   if (text[i] === "[") {

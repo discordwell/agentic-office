@@ -1,20 +1,24 @@
 // join for workbooks: what somebody made of a file, put onto another version of it.
 import { savePackage, unreadPart } from "@agentic-office/service/core";
-import { joinBooks as joined, type JoinClash, type LeftOut, type Spot } from "@agentic-office/service/core/book-join";
+import { joinBooks as joined, type JoinClash, type LeftOut, type Spot, type ThingClash } from "@agentic-office/service/core/book-join";
 import { diffBooks, thingsOf } from "@agentic-office/service/core/book-pairs";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
+import { unknownIds } from "../change-id.ts";
 import { macroNotes, signatureNotes } from "../kept.ts";
 import type { JoinOptions, Note, Refused, Versions } from "../types.ts";
 import { changesOf, movedOf, toldOf } from "./changes.ts";
-import { notesOf } from "./compare.ts";
-import { bookReady } from "../book/open.ts";
+import { notesOf, unsaidNotes } from "./compare.ts";
+import { unanswered } from "./counted.ts";
+import { bookReady, written } from "../book/open.ts";
 import { calculator } from "../book/calculator.ts";
+import { emptyNotes, LIMIT_MS, whyEmpty, withReason } from "../book/empty.ts";
 import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
 import type { BookChange, BookClash, BookJoined } from "../book/types.ts";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
+import { formatA1, quoteSheet } from "@agentic-office/types";
 
-/** The most the formulas may take that read changes of both sides. */
-const DEADLINE_MS = 10_000;
+/** The longest a timer runs. */
+const LONGEST_MS = 2 ** 31 - 1;
 
 /** A cell's, a row's or a column's address in a file, "Hires!B7"; a sheet's is its name. */
 function addressAt(m: WorkbookModel, at: Spot): { readonly line: string; readonly sheet: string; readonly cells: string | null } | null {
@@ -38,8 +42,26 @@ function textAt(m: WorkbookModel, at: Spot | null, of: JoinClash["of"]): string 
 const WHY: Readonly<Record<string, string>> = {
   kept_cell: "it belongs to an array, a data table or a PivotTable, which no single cell of is written",
   formula_unread: "its formula is one that ao does not write",
+  over_another: "another one of its kind stands on these cells",
+  under_merge: "the file has merged this cell with others, which hide it",
+  holds_values: "some of these cells hold something in the file, which merged they would hide",
+  name_taken: "the file has another thing of its name",
+  pivot_made: "a PivotTable is made in Excel, over the list it counts",
+  chart_sheet: "a chart that is a sheet of its own stays in its file: moved onto a sheet with cells, in Excel, it comes over",
+  read_by_formulas: "formulas of the file name the table",
+  filled_by_query: "a query fills the table",
   kept_part_refers: "something in the file that ao does not rewrite, as a PivotTable, stands on these cells",
 };
+
+/** Where a thing beside the cells is in the file made, by the line its change has: "rules:Hires!D2:D5". */
+function placeOf(m: WorkbookModel, c: ThingClash, change: BookChange): { readonly line: string; readonly sheet: string | null; readonly cells: string | null } {
+  const s = m.sheets.find((x) => x.key === c.sheet);
+  const cells = c.over.length === 0 ? change.cells : c.over.map((a) => formatA1(a, null)).join(" ");
+  if (s === undefined || change.sheet === null) return { line: change.line, sheet: null, cells: null };
+  if (change.part === "sheets") return { line: s.name, sheet: s.name, cells: null };
+  const [, kind = "", at = ""] = /^([a-z]+:)?.*?(![^!]*)?$/u.exec(change.line) ?? [];
+  return { line: `${kind}${quoteSheet(s.name)}${change.cells === null ? at : `!${cells}`}`, sheet: s.name, cells: change.cells === null ? null : cells };
+}
 
 function leftOut(theirs: WorkbookModel, l: LeftOut, change: BookChange | undefined): Note {
   const at = l.at === null ? null : addressAt(theirs, l.at);
@@ -48,15 +70,17 @@ function leftOut(theirs: WorkbookModel, l: LeftOut, change: BookChange | undefin
   return { code: "not_brought", line, said: `${line ?? "A change"} did not come over: ${WHY[code] ?? `the file does not take it (${code})`}. \`differs\` has it.` };
 }
 
-export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date() }: JoinOptions): Promise<BookJoined | Refused> {
-  const files = [await bookReady(base), await bookReady(theirs), await bookReady(now)];
+export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date(), limitMs = LIMIT_MS }: JoinOptions): Promise<BookJoined | Refused> {
+  const first = await bookReady(base);
+  const [second, third] = [await bookReady(theirs, first), await bookReady(now, first)];
+  const files = [first, second, third];
   const [b, t, n] = files.flatMap((f) => (f.ok ? [f.book] : []));
   if (b === undefined || t === undefined || n === undefined) return { ok: false, refused: files.flatMap((f) => (f.ok ? [] : [f.refused])).slice(0, 1) };
   const told = toldOf(diffBooks(b.model, t.model));
   const byItem = new Map(told.map((x) => [x.item, x.change]));
-  const unknown = only?.find((id) => !told.some((x) => x.change.id === id));
-  if (unknown !== undefined)
-    return { ok: false, refused: [{ edit: null, code: "no_such_change", said: `No change between \`base\` and \`theirs\` has the id "${unknown}": take the ids from \`compare(base, theirs)\`.` }] };
+  /** The change of an item; of a row that is told by its cells, the first of these. */
+  const changeOf = (item: string): BookChange | undefined => byItem.get(item) ?? told.find((x) => x.item.startsWith(`${item} `))?.change;
+  const unknown = (only ?? []).filter((id) => !told.some((x) => x.change.id === id));
   const wanted = only === undefined ? null : new Set(told.filter((x) => only.includes(x.change.id)).map((x) => x.item));
   const made = await joined({
     base: b,
@@ -64,16 +88,27 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     now: n,
     prefer,
     wants: (item) => wanted === null || wanted.has(item),
-    reckoning: { calculator: calculator(), deadlineMs: DEADLINE_MS, today: date.toISOString().slice(0, 10) },
+    isAll: wanted === null,
+    reckoning: { calculator: calculator(), deadlineMs: Math.min(limitMs, LONGEST_MS), today: date.toISOString().slice(0, 10) },
   });
-  const file = made.book.doc === n.doc ? now : savePackage(made.book.doc);
-  if (file !== now) {
-    const unread = unreadPart(now, file);
-    if (unread !== null) throw new Error(`the join would leave ${unread.part} so that no program opens it whole (${unread.detail})`);
-  }
   const { model } = made.book;
   const d = diffBooks(n.model, model);
-  const [changes, moved] = [changesOf(d), movedOf(d)];
+  const why = whyEmpty(made.recalc === null ? [] : [made.recalc], limitMs);
+  const [changes, moved] = [changesOf(d).map((c) => withReason(c, why)), movedOf(d)];
+  const isWanted = (item: string): boolean => wanted === null || wanted.has(item);
+  const texts = [
+    ...made.clashes.flatMap((c) => { const its = changeOf(c.item); return [its?.was ?? null, its?.now ?? null, ...(c.of === "thing" ? [] : [textAt(b.model, c.base, c.of), textAt(t.model, c.theirs, c.of), textAt(n.model, c.now, c.of)])]; }),
+    ...made.left.flatMap((l) => { const its = changeOf(l.item); return [its?.was ?? null, its?.now ?? null]; }),
+  ];
+  const fault = unanswered({ made, model, did: told.filter((x) => isWanted(x.item)).map((x) => x.change), done: changes, told: texts });
+  if (fault !== null) return { ok: false, refused: [fault] };
+  const file = made.book.doc === n.doc ? now : savePackage(made.book.doc);
+  if (file !== now) {
+    const unread = unreadPart(now, file, made.book.doc);
+    if (unread !== null) throw new Error(`the join would leave ${unread.part} so that no program opens it whole (${unread.detail})`);
+    written(file, made.book, third.file);
+  }
+  const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile).map((x) => [x.item, x.change]) : []);
   return {
     ok: true,
     format: "workbook",
@@ -81,12 +116,24 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     changes,
     moved,
     clashes: made.clashes.flatMap((c): BookClash[] => {
+      if (c.of === "thing") {
+        const [its, own] = [changeOf(c.item), c.its === null ? null : byNow.get(c.its)];
+        // Something of it that its line has no word for is another in `now`: the line is as it was.
+        return its === undefined || own === undefined ? [] : [{ id: its.id, part: its.part, ...placeOf(model, c, its), base: its.was, theirs: its.now, now: own === null ? its.was : own.now, stands: c.stands }];
+      }
       const at = c.made === null ? (c.theirs === null ? addressAt(b.model, c.base ?? { sheet: 0 as never, row: 0, col: 0 }) : addressAt(t.model, c.theirs)) : addressAt(model, c.made);
-      const change = byItem.get(c.item);
+      const change = changeOf(c.item);
       if (at === null || change === undefined) return [];
       return [{ id: change.id, part: change.part, ...at, base: textAt(b.model, c.base, c.of), theirs: textAt(t.model, c.theirs, c.of), now: textAt(n.model, c.now, c.of), stands: c.stands }];
     }),
     differs: changesOf(diffBooks(t.model, model)),
-    notes: [...notesOf(made.did, thingsOf(made.did)), ...made.left.map((l) => leftOut(t.model, l, byItem.get(l.item))), ...(file === now ? [] : [...macroNotes(n.doc, changes, moved), ...signatureNotes(n.doc, "`now`")])],
+    notes: [
+      ...unknownIds(unknown),
+      ...notesOf(made.did, thingsOf(made.did)),
+      ...unsaidNotes(b, t, made.did, ", and it did not come over"),
+      ...emptyNotes(made.recalc, limitMs),
+      ...made.left.map((l) => leftOut(t.model, l, changeOf(l.item))),
+      ...(file === now ? [] : [...macroNotes(n.doc, changes, moved), ...signatureNotes(n.doc, "`now`")]),
+    ],
   };
 }

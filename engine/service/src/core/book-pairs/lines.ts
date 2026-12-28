@@ -164,6 +164,12 @@ export function likeness(a: Line, b: Line, worth: (at: number, sign: string) => 
 
 /** From which share of what it held a line is the same one, changed. */
 const CHANGED = 0.5;
+/** Whether both lines begin with the same words, which no other line has there: a name, by which a reader knows the row. */
+function isNamesake(a: Line, b: Line, worth: (at: number, sign: string) => number): boolean {
+  const k = a.signs.findIndex((s) => s.startsWith("t"));
+  const [at, sign] = [a.at[k] ?? 0, a.signs[k] ?? ""];
+  return k >= 0 && b.signs[b.at.indexOf(at)] === sign && b.signs.find((s) => s.startsWith("t")) === sign && worth(at, sign) === 1;
+}
 /** The most cells looked at to hold every line between two known ones against every other. */
 const CELLS_LOOKED_AT = 1_000_000;
 
@@ -176,7 +182,7 @@ function between(p: Pairs, old: readonly Line[], now: readonly Line[], a: readon
   for (let i = 1; i <= n; i++)
     for (let j = 1; j <= m; j++) {
       const [x, y] = [old[a[i - 1] ?? 0], now[b[j - 1] ?? 0]];
-      const s = x === undefined || y === undefined ? 0 : likeness(x, y, worth);
+      const s = x === undefined || y === undefined ? 0 : Math.max(likeness(x, y, worth), isNamesake(x, y, worth) ? CHANGED : 0);
       like[(i - 1) * m + j - 1] = s;
       const pair = s >= CHANGED ? (best[(i - 1) * w + j - 1] ?? 0) + s : 0;
       best[i * w + j] = Math.max(best[(i - 1) * w + j] ?? 0, best[i * w + j - 1] ?? 0, pair);

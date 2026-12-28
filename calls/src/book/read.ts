@@ -1,13 +1,15 @@
 import type { Habits } from "@agentic-office/service/core/sml";
 import type { ReadOptions, Refused } from "../types.ts";
-import { isPlace, meets, placeOf } from "./address.ts";
+import { addressOf, isPlace, meets, placeOf } from "./address.ts";
 import { cellOf, commentsOn } from "./cells.ts";
 import { factsOf, sheetSaid } from "./facts.ts";
 import { linesIn, type Laid } from "./lines.ts";
 import { listSaid, listsOf } from "./lists.ts";
 import { bookReady } from "./open.ts";
 import { isReader, readerOf } from "./reader.ts";
-import { asOf, inMemory, LIMIT_MS } from "./session.ts";
+import { LIMIT_MS } from "./empty.ts";
+import { sentence } from "./said.ts";
+import { asOf, inMemory } from "./session.ts";
 import type { BookCell, BookLine, BookReading } from "./types.ts";
 
 /** Every line of a workbook with no more cells than this is made at once and kept, whatever part of it is asked for. */
@@ -21,8 +23,13 @@ export async function readBook(file: Uint8Array, { part, find, country, now, tim
   if (!isReader(reader)) return { ok: false, refused: [reader] };
   const opened = await bookReady(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
-  const read = now === undefined ? inMemory(opened.file, opened.book) : await asOf(opened, reader, LIMIT_MS);
+  const then = now === undefined ? null : await asOf(opened, reader, LIMIT_MS);
+  const read = then ?? inMemory(opened.file, opened.book);
   const { book, layout } = read;
+  const dated = (c: BookCell): BookCell => {
+    const why = then?.older?.get(addressOf(c.sheet, c.cell));
+    return why === undefined ? c : { ...c, older: { code: why.code, said: sentence(why.why) } };
+  };
   const { model } = book;
   const place = part === undefined ? null : placeOf(model, part);
   if (place !== null && !isPlace(place)) return { ok: false, refused: [{ edit: null, ...place }] };
@@ -40,7 +47,7 @@ export async function readBook(file: Uint8Array, { part, find, country, now, tim
     lines: given.map(lineOf),
     sheets: model.sheets.map((s) => sheetSaid(book, s, said.get(s.name) ?? [])),
     lists: model.sheets.flatMap((s) => listsOf(model, s).map(listSaid)),
-    cells: cellsOf(book.model, given, reader.habits),
+    cells: cellsOf(book.model, given, reader.habits).map(dated),
     facts: factsOf(book),
   };
 }

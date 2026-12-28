@@ -2,7 +2,7 @@
 import type { CellValue, EngineValue } from "@agentic-office/contracts";
 import { columnLetters, columnNumber, type CellAt, type SheetKey } from "@agentic-office/types";
 import { escapeText } from "../xml/index.ts";
-import { eachPart, HOLDS, HOLDS_BITS, once, type CellModel, type CellRows, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { cellsShown, eachPart, HOLDS, HOLDS_BITS, once, withSheets, type CellModel, type CellRows, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 
 export function keyOf(at: CellAt): string {
   return `${String(at.sheet)}!${columnLetters(at.col)}${at.row}`;
@@ -62,6 +62,30 @@ export const cellsWithout = (model: WorkbookModel): readonly CellModel[] =>
       return own.sort((x, y) => x - y).flatMap((n) => p.cell?.(n) ?? []).filter((c) => c.cached === null);
     }).flat(),
   );
+
+/** The workbook with other cells in the place of some. */
+export function withCells(model: WorkbookModel, changed: ReadonlyMap<CellModel, CellModel>): WorkbookModel {
+  if (changed.size === 0) return model;
+  const others = new Map([...changed.values()].map((c) => [keyOf(c.at), c] as const));
+  const on = new Set([...changed.keys()].map((c) => c.at.sheet));
+  return withSheets(model, model.sheets.map((s) => (on.has(s.key) ? withOthers(s, others) : s)));
+}
+
+/** The sheet with these cells, by their keys, in the place of its own. */
+export function withOthers(s: SheetModel, others: ReadonlyMap<string, CellModel>): SheetModel {
+  const { cells } = s;
+  const as = (c: CellModel): CellModel => others.get(keyOf(c.at)) ?? c;
+  const store = cellsShown(cells, {
+    count: cells.count,
+    rowNumbers: () => cells.rowNumbers(),
+    row: (r) => cells.row(r).map(as),
+    get: (r, c) => {
+      const cell = cells.get(r, c);
+      return cell === undefined ? undefined : as(cell);
+    },
+  });
+  return { ...s, cells: store };
+}
 
 const XSTRING_ESCAPE = /_x[0-9A-Fa-f]{4}_/gu;
 // ST_Xstring (ECMA-376 Part 1): a control character that XML 1.0 cannot carry is written _xHHHH_, and a literal

@@ -19,19 +19,24 @@ export interface LineAsk {
   readonly goneLast: readonly number[];
   /** The last base lines that `now` took out from under the others. */
   readonly goneLastNow: readonly number[];
-  /** Whether a side changed what stands on a base line. */
-  readonly touchedNow: (base: number) => boolean;
-  readonly touchedTheirs: (base: number) => boolean;
+  /** The last base lines that `now` took out and `theirs` typed on. */
+  readonly backNow: readonly number[];
+  /** Whether a side typed something on a base line. */
+  readonly typedNow: (base: number) => boolean;
+  readonly typedTheirs: (base: number) => boolean;
   /** Whether a line new in `theirs` holds what one new in `now` does. */
   readonly alike: (theirs: number, now: number) => boolean;
   /** What a line of each side holds, to know it by wherever it stands; "" for one that holds too little. */
   readonly wordTheirs: (n: number) => string;
   readonly wordNow: (n: number) => string;
+  /** Whether a line new on a side adds up those right before it, as a total under a list does. */
+  readonly isTotalTheirs: (n: number) => boolean;
+  readonly isTotalNow: (n: number) => boolean;
   readonly prefer: "now" | "theirs";
 }
 
 export type LineClash =
-  /** One side took the line out and the other changed it. */
+  /** One side took the line out and the other typed on it: it stands. */
   | { readonly kind: "gone"; readonly base: number; readonly by: "theirs" | "now" }
   /** Both put the same lines in another order. */
   | { readonly kind: "order"; readonly run: Reordered };
@@ -77,7 +82,7 @@ const isStill = (a: LineAsk): boolean => a.theirs.same && (a.now.same || a.their
 export function mergeLines(a: LineAsk): MergedLines {
   // One of them goes as a line where `now` has others under it, and else as cells that are emptied.
   const goneLast = a.goneLast.filter((base) => (a.now.to(base) ?? a.nowEnd) < a.nowEnd && a.wantsGone(base));
-  if (isStill(a) && a.now.same && a.theirsEnd <= a.nowEnd && goneLast.length === 0 && (a.goneLastNow.length === 0 || a.theirsEnd <= Math.min(...a.goneLastNow))) {
+  if (isStill(a) && a.now.same && a.theirsEnd <= a.nowEnd && goneLast.length + a.backNow.length === 0 && (a.goneLastNow.length === 0 || a.theirsEnd <= Math.min(...a.goneLastNow))) {
     // The most met case by far: no line went anywhere on either side; one typed under both lists is told apart below.
     const news: number[] = [];
     for (let n = 1; n <= a.theirsEnd; n++) if (a.wantsNew(n)) news.push(n);
@@ -100,9 +105,9 @@ export function mergeLines(a: LineAsk): MergedLines {
   for (const base of [...gone, ...goneLast]) {
     const node = byBase.get(base);
     if (node === undefined || !a.wantsGone(base)) continue;
-    if (a.touchedNow(base)) {
+    if (a.typedNow(base)) {
       clashes.push({ kind: "gone", base, by: "theirs" });
-      if (a.prefer === "now") continue;
+      continue;
     }
     drop(node);
     byBase.delete(base);
@@ -110,7 +115,14 @@ export function mergeLines(a: LineAsk): MergedLines {
   // The blank places of rows that `now` took out close up where `theirs` wrote more under them.
   for (const base of a.goneLastNow) {
     const node = byBase.get(base);
-    if (node === undefined || a.touchedTheirs(base) || (a.theirs.to(base) ?? a.theirsEnd) >= a.theirsEnd) continue;
+    if (node === undefined || a.typedTheirs(base) || (a.theirs.to(base) ?? a.theirsEnd) >= a.theirsEnd) continue;
+    drop(node);
+    byBase.delete(base);
+  }
+  // One that `theirs` typed on comes back whole.
+  for (const base of a.backNow) {
+    const node = byBase.get(base);
+    if (node === undefined) continue;
     drop(node);
     byBase.delete(base);
   }
@@ -169,6 +181,8 @@ const MOST_BLOCKS = 4;
 function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh: Set<number>, clashes: LineClash[]): void {
   let at = head;
   let news: Map<string, Node[]> | null = null;
+  /** The last line of `theirs` that went before a total which `now` put in: those that follow it do too. */
+  let over = 0;
   /** A line that `now` put in too, wherever it did. */
   const putInToo = (t: number): Node | null => {
     const word = a.wordTheirs(t);
@@ -184,26 +198,50 @@ function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh:
     const base = a.theirs.from(t);
     const node = base === null ? undefined : byBase.get(base);
     const isNew = a.wantsNew(t);
+    if (isNew && over === t - 1 && over > 0 && !a.isTotalTheirs(t)) {
+      put(at, { now: null, theirs: t, before: null, after: null });
+      at = at.after ?? at;
+      fresh.add(t);
+      over = t;
+      continue;
+    }
     if (node !== undefined && !(isNew && node.now !== null && a.fillsNow(node.now) && !a.alike(t, node.now))) {
+      const isFirst = isNew && !(node.now !== null && a.fillsNow(node.now));
+      const elsewhere = isFirst ? putInToo(t) : null;
+      if (elsewhere !== null) {
+        elsewhere.theirs = t;
+        continue;
+      }
       node.theirs = t;
-      if (isNew && !(node.now !== null && a.fillsNow(node.now))) fresh.add(t);
+      if (isFirst) fresh.add(t);
       at = node;
       continue;
     }
     // Two rows written on the same blank one: that of `now` stands there, and the other goes under it.
     if (node !== undefined) at = node;
     if (base !== null && node === undefined) {
-      if (!a.touchedTheirs(base)) continue;
+      if (!a.typedTheirs(base)) continue;
       clashes.push({ kind: "gone", base, by: "now" });
-      if (a.prefer === "now") continue;
     } else if (!isNew) continue;
+    // A blank line is the room for the one that `now` put in at the same place, or the same one.
+    const beside = node === undefined ? at.after : null;
+    if (base === null && !a.fillsTheirs(t) && beside !== null && beside.now !== null && beside.theirs === null && a.now.from(beside.now) === null) {
+      beside.theirs = t;
+      at = beside;
+      continue;
+    }
     const isOwn = (n: Node | null): n is Node => n !== null && n.now !== null && n.theirs === null && a.fillsNow(n.now) && isNewIn(a.now, n.now);
     let same: Node | null = null;
     let under = at;
+    let isOver = false;
     for (let n = node === undefined ? at.after : node; isOwn(n) || n === node; n = n.after) {
       if (n === null) break;
       if (n.now !== null && a.alike(t, n.now) && n.theirs === null) same ??= n;
-      under = n;
+      if (!isOver && n.now !== null && a.isTotalNow(n.now) && !a.isTotalTheirs(t)) {
+        isOver = true;
+        if (n === node) under = n.before ?? under;
+      }
+      if (!isOver) under = n;
     }
     if (same !== null) {
       same.theirs = t;
@@ -215,8 +253,9 @@ function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh:
       elsewhere.theirs = t;
       continue;
     }
+    if (isOver) over = t;
     const next = under.after;
-    const isBlank = node !== undefined && next !== null && next.now !== null && next.theirs === null && !a.fillsNow(next.now) && blankIn(a, next.now);
+    const isBlank = !isOver && node !== undefined && next !== null && next.now !== null && next.theirs === null && !a.fillsNow(next.now) && blankIn(a, next.now);
     if (isBlank) next.theirs = t;
     else put(under, { now: null, theirs: t, before: null, after: null });
     at = (isBlank ? next : under.after) ?? under;

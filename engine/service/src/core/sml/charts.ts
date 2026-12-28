@@ -16,7 +16,7 @@ import { firstAtOf } from "../charts/first-at.ts";
 import { readChart } from "../charts/read.ts";
 import { labelledSeries } from "../charts/series-labels.ts";
 import { idxOf } from "../charts/series-look.ts";
-import { partXml, relationshipsOf } from "../opc/index.ts";
+import { mainDocumentPart, partXml, relationshipsOf } from "../opc/index.ts";
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { relOfType } from "./book-parts.ts";
@@ -235,7 +235,10 @@ function labelsOf(t: XmlTokens, axes: ChartRead["axes"]): string | null {
   return (lbl === undefined ? undefined : attr(t, lbl, "val")) ?? "nextTo";
 }
 
-/** Every chart frame of the sheet part's drawing, numbered from 1 in the drawing's order. `themed`: the workbook has a theme. */
+/** Whether the workbook has a theme, whose colours its charts take. */
+export const isThemed = (doc: OpenDocument): boolean => relOfType(relationshipsOf(doc, mainDocumentPart(doc)), "theme")?.part != null;
+
+/** Every chart frame of the sheet part's drawing, numbered from 1 in the drawing's order. `themed`: as isThemed says. */
 export function readCharts(doc: OpenDocument, sheetPart: PartName, themed: boolean): ChartModel[] {
   const drawing = relOfType(relationshipsOf(doc, sheetPart), "drawing")?.part;
   const t = drawing == null ? null : tokens(doc, drawing);

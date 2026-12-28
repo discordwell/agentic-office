@@ -64,8 +64,9 @@ describe("what a formula's text says about the engine", () => {
 
   test("a 3D reference, CELL and INFO are risky, and a table that is not there is lacked", () => {
     expect(
-      factsOf(["SUM(S:T!A1)", 'CELL("row",A1)', 'INFO("osversion")', "SUM(Tbl[['#Rate]])"]),
+      factsOf(["SUM(S:T!A1)", "S:T!A1+1", 'CELL("row",A1)', 'INFO("osversion")', "SUM(Tbl[['#Rate]])"]),
     ).toEqual([
+      "none",
       "three_d_reference",
       "environment_function",
       "environment_function",

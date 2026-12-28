@@ -6,6 +6,7 @@
 // a new one copied from such a part, as a copied slide's is.
 // A relationship or a content type that parses and is of no namespace, or another's, is as lost to that program as one
 // that does not parse, so it is named here too.
+import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { attribute, attributesOf, childElements, isElement, localName, namespaceOf, prefixOf, resolvePrefix, tagName, tokenAt } from "../xml/access.ts";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
@@ -136,14 +137,17 @@ function newStop(stops: readonly Stop[], before: ReadonlyMap<string, ZipEntry>, 
   return found === undefined ? null : { part: partNameOf(found.name), detail: found.detail };
 }
 
-/** The first part a save wrote that no program opens whole, where the file held none such before; null where each one is. */
-export function unreadPart(was: Uint8Array, now: Uint8Array): UnreadPart | null {
+/**
+ * The first part a save wrote that no program opens whole, where the file held none such before; null where each one is.
+ * `saved`: the document that `now` was saved from, whose parts are read already.
+ */
+export function unreadPart(was: Uint8Array, now: Uint8Array, saved?: OpenDocument): UnreadPart | null {
   const meter = workMeter();
   const before = entriesOf(was, meter);
   const after = entriesOf(now, meter);
   // A save has opened these very bytes, and read each part of them, before it asks here.
   const kinds = ["wordprocessing", "spreadsheet"] as const;
-  const [had, opened] = [openedBefore(was, DEFAULT_LIMITS, kinds), openedBefore(now, DEFAULT_LIMITS, kinds)];
+  const [had, opened] = [openedBefore(was, DEFAULT_LIMITS, kinds), saved ?? openedBefore(now, DEFAULT_LIMITS, kinds)];
   const readAs = (entry: ZipEntry): XmlTokens | undefined => {
     const xml = opened === undefined ? undefined : packagePart(opened, partNameOf(entry.name))?.xml;
     const old = had === undefined ? undefined : packagePart(had, partNameOf(entry.name))?.xml;

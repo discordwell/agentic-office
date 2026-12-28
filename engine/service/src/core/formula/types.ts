@@ -60,12 +60,21 @@ export interface FormulaReading {
   /** false: the tokenizer could not read it, or it names a sheet the workbook lacks. */
   readonly parsed: boolean;
   readonly refs: readonly FormulaRef[];
-  /** For each SUMIF and AVERAGEIF the places in `refs` of the range it looks at and of the one it adds up, as large as that. */
-  readonly sized?: readonly (readonly [looked: number, summed: number])[] | undefined;
   /** Upper case, with no prefix, each once, in order of first use. */
   readonly functions: readonly string[];
   /** indirect wins over environment. An unparsed formula is indirect: no static graph knows its inputs. */
   readonly volatile: Volatility;
+  /** What it reads beside its references' own cells; none for nearly every formula. */
+  readonly beyond?: Beyond | undefined;
+}
+/** Cells a formula reads that no reference of it names, by the parts of its text that say which they are. */
+export interface Beyond {
+  /** Ranges whose ends are not two plain cells, First:Last, A1:Last or IF(A1,B1,B2):B9: all that lies between them. */
+  readonly between: readonly Span[];
+  /** SUMIF and AVERAGEIF add up as many cells from their last range's first one on as their first range has. */
+  readonly sized: readonly { readonly from: Span; readonly like: Span }[];
+  /** One of those ranges ends in what an IF gives, or in a range of its own, A1:B2:C3. */
+  readonly nested: boolean;
 }
 /** Sheet names to keys, case-blind, as Excel compares them. */
 export interface SheetNames {

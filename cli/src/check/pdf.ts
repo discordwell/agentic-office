@@ -5,7 +5,8 @@ import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { type Finder, innerStreams, once, PDF_RULES, pdfUntrue, unopened } from "@agentic-office/service/ao/found";
-import { foundBy, type Part, type PdfLook } from "./parts.ts";
+import { foundBy } from "./found-by.ts";
+import type { Part, PdfLook } from "./parts.ts";
 import { otherFace } from "./pdf-other-face.ts";
 import { PASSWORD_GONE, underPassword } from "./under-password.ts";
 

@@ -58,6 +58,7 @@ export class Columns {
   readonly metas: ReadonlyMap<number, Meta>;
   readonly props: Held["props"];
   readonly byHand: readonly number[];
+  #said: ReadonlyMap<number, LineProps> | null = null;
 
   constructor(held: Held) {
     this.isInOrder = held.isInOrder;
@@ -93,6 +94,14 @@ export class Columns {
       else high = mid - 1;
     }
     return -1;
+  }
+
+  /** What a row says of itself, its height and its look; null for one like any other. */
+  saidOf(row: number): readonly [LineProps, isByHand: boolean] | null {
+    if (this.props.length === 0) return null;
+    this.#said ??= new Map(this.props);
+    const own = this.#said.get(row);
+    return own === undefined ? null : [own, this.byHand.includes(row)];
   }
 
   /** The place of a cell among all; -1 for one the piece does not hold. */

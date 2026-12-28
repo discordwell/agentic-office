@@ -114,15 +114,21 @@ export const isShort = ({ unit }: Pick<FigureIn, "unit">): boolean => unit?.incl
 /** The figures of texts as short as a cell's, which several looks ask for, and how many of them are kept. */
 const read = new Map<string, readonly FigureIn[]>();
 const [CELL, KEPT] = [60, 100_000];
+/** The last few longer ones: each rule in its turn reads the same passage. */
+const passages = new Map<string, readonly FigureIn[]>();
+const LAST = 8;
 /** Each figure in the text, in its order. */
 export function figuresIn(text: string): FigureIn[] {
   if (!/\d/u.test(text)) return [];
-  const known = read.get(text);
+  const known = read.get(text) ?? passages.get(text);
   if (known !== undefined) return [...known];
   const all = figuresOf(text);
   if (text.length <= CELL) {
     if (read.size >= KEPT) read.clear();
     read.set(text, all);
+  } else {
+    passages.set(text, all);
+    if (passages.size > LAST) for (const [oldest] of passages) { passages.delete(oldest); break; }
   }
   return [...all];
 }

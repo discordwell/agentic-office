@@ -24,6 +24,7 @@ export function formOf(bytes: Uint8Array): OldForm {
     return STREAMS.find(([name]) => file?.stream(name) !== null)?.[1] ?? "other";
   }
   const head = LATIN.decode(bytes.subarray(0, 128));
+  if (head.trim() === "" || head.includes("%PDF-")) return "other";
   if (/^\s*\{\\rtf/u.test(head)) return "rtf";
   if (!head.startsWith("PK\u0003\u0004")) return /[\u0000-\u0008\u000e-\u001f]/u.test(LATIN.decode(bytes.subarray(0, 4096))) ? "other" : "written";
   return ODF[MIMETYPE.exec(head)?.[1] ?? ""] ?? "office";

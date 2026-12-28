@@ -59,8 +59,8 @@ function info(
     get refs() {
       return read()?.refs ?? [];
     },
-    get sized() {
-      return read()?.sized;
+    get beyond() {
+      return read()?.beyond;
     },
     functions: form.functions,
     volatile: form.volatile,

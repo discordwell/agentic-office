@@ -112,7 +112,7 @@ function intoRow(t: XmlTokens, row: RowEl, adds: readonly Placement[]): XmlSplic
   const end = endTagStart(t, row.el);
   for (const p of sorted) {
     const at = row.cells.find((c) => c.col > p.at.col)?.from ?? end;
-    byOffset.set(at, [...(byOffset.get(at) ?? []), p.text]);
+    listAt(byOffset, at).push(p.text);
   }
   const out: XmlSplice[] = [...byOffset].map(([at, texts]) => ({
     from: at,
@@ -126,6 +126,15 @@ function intoRow(t: XmlTokens, row: RowEl, adds: readonly Placement[]): XmlSplic
   );
   if (spans !== null) out.push(spans);
   return out;
+}
+
+/** The list a map holds for a key, an empty one put there where it holds none. */
+function listAt<K, V>(map: Map<K, V[]>, key: K): V[] {
+  const had = map.get(key);
+  if (had !== undefined) return had;
+  const list: V[] = [];
+  map.set(key, list);
+  return list;
 }
 
 /** A splice applied to a text that starts at `base` in the source. */
@@ -145,10 +154,13 @@ function newRows(
   prefix: string,
 ): XmlSplice[] {
   const byOffset = new Map<number, string[]>();
+  const later = rows.toSorted((a, b) => a.row - b.row);
+  let k = 0;
   for (const [row, cells] of [...adds].sort(([a], [b]) => a - b)) {
-    const next = rows.find((r) => r.row > row);
+    while ((later[k]?.row ?? Infinity) <= row) k++;
+    const next = later[k];
     const at = (next === undefined ? undefined : t.start[next.el]) ?? t.source.length;
-    byOffset.set(at, [...(byOffset.get(at) ?? []), rowText(row, cells, prefix)]);
+    listAt(byOffset, at).push(rowText(row, cells, prefix));
   }
   return [...byOffset].map(([at, texts]) => ({ from: at, to: at, text: texts.join("") }));
 }

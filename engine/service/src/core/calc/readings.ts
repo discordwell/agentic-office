@@ -32,6 +32,7 @@ import {
 } from "./reading-pass.ts";
 import { AMERICAN, yearOf, type Whose } from "./region.ts";
 import { Places } from "./sources.ts";
+import { spelledBook } from "./spelled-names.ts";
 
 export interface BookEvaluation {
   /** The values as Excel works them out; a cell whose texts ao cannot read as Excel does is among unsupported. */
@@ -179,6 +180,7 @@ function readingOf(model: WorkbookModel, crumbs: ReadonlySet<string>, whose: Who
     forms: new Map(),
     places: new Places(model),
     probing,
+    twoWays: new Map(),
     crumbs,
   };
 }
@@ -247,11 +249,12 @@ async function withTexts(
 export async function evaluateBook(
   calculator: Calculator,
   doc: OpenDocument,
-  model: WorkbookModel,
+  given: WorkbookModel,
   deadlineMs: number,
   whose: Whose = AMERICAN,
 ): Promise<BookEvaluation> {
   const started = performance.now();
+  const model = spelledBook(given);
   // The engine reads the whole book, and a book with no formula has nothing for it.
   if (!formulaCells(model).some(engineFormula)) return { outcome: NOTHING_ASKED, texts: [], left: new Set(), crumbed: null };
   const crumbs = new Set<string>();

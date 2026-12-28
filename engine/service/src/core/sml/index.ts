@@ -3,11 +3,11 @@
 export type * from "./model.ts";
 export type * from "./chart-model.ts";
 export { pictureFrames } from "./charts.ts";
-export { AMERICAN_HABITS, type Habits } from "./habits.ts";
+export { AMERICAN_HABITS, namesIn, type Habits } from "./habits.ts";
 export { formatCode } from "./numfmt-builtin.ts";
 export { formatKind, generalText, renderNumber, showsHours, type Rendered } from "./numfmt.ts";
-export { elementOf, PieceSplices, sheetXml, splicedPieces, withElements } from "./elements.ts";
-export { readWorkbook, workbookSteps, type WorkbookRead } from "./read.ts";
+export { elementAlone, elementOf, PieceSplices, sheetXml, splicedPieces, withElements } from "./elements.ts";
+export { readWorkbook, withSheets, workbookSteps, type WorkbookRead } from "./read.ts";
 export { FORMULA, HOLDS, HOLDS_BITS, type Columns } from "./columns.ts";
 export { cellRowsApart, earlierSheets, rowPropsApart } from "./earlier.ts";
 export { madeOnce, once } from "./once.ts";

@@ -1,6 +1,7 @@
 // core/calc: the calculation package, the trust map, the affected set, value write-back and the receipt's
 // recalculation facts. It calls the Calculator seam and never loads an engine.
-export { affectedSet, graphOf } from "./affected.ts";
+export { affectedSet, graphOf, hasGraph } from "./affected.ts";
+export { rangesRead } from "./model-graph.ts";
 export { tableCells } from "./ref-cells.ts";
 export { allCells, cellOfKey, formulaCells, keyOf, sameValue } from "./cells.ts";
 export { addressOf, shownValue, type Decided, type ValueDecision } from "./facts.ts";
@@ -14,6 +15,6 @@ export { childrenOf, inner, literalValue, Places, type CallNode } from "./source
 export { textForm } from "./text-reading.ts";
 export { staleWorkedOut, type Book, type StaleWorked } from "./stale.ts";
 export { knownForm, unknownIn } from "./unworked.ts";
-export { bookAsOf } from "./as-of.ts";
+export { bookAsOf, type AsOf, type AsOfWhat } from "./as-of.ts";
 export { partOfBook, type PartOfBook } from "./part-of-book.ts";
 export { askedAt, checkAtOpen, membersOf, NOT_ASKED, trustCounts, trustMap, trustWhenAsked, type TrustAsk, type TrustCheck } from "./trust.ts";

@@ -11,13 +11,15 @@ import {
   type DependencyGraph,
   type FormulaForm,
   type FormulaReading,
+  type Span,
   type FormulaRef,
   type GraphFormula,
   type GraphInput,
+  type GraphName,
 } from "../formula/index.ts";
 import { later } from "../later.ts";
 import { rowOf, type SheetModel, type WorkbookModel } from "../sml/index.ts";
-import { formulaCells, formulasOf } from "./cells.ts";
+import { formulaCells, formulasOf, keyOf as cellKey } from "./cells.ts";
 import { sheetNamesOf, tableAt, tableCells } from "./ref-cells.ts";
 
 /** A bound of a range: a row or column of the sheet, or so many from the formula's own. */
@@ -211,10 +213,12 @@ function readsOf(model: WorkbookModel, form: FormulaForm, refs: readonly Formula
   return refs.every(read) ? out : null;
 }
 
-/** Whether a range that is read as large as another has its size in every cell of the form. */
-function sizedAlike({ refs, sized = [] }: FormulaReading): boolean {
-  return sized.every(([looked, summed]) => {
-    const [a, b] = [refs[looked], refs[summed]];
+/** Whether what a formula reads beyond its references is told by them all the same: a range as large as another that is so in every cell of the form. */
+function readsWithin({ refs, beyond }: FormulaReading): boolean {
+  if (beyond === undefined) return true;
+  const at = ([from, to]: Span): FormulaRef | undefined => refs.find((r) => r.span[0] === from && r.span[1] === to);
+  return beyond.between.length === 0 && beyond.sized.every(({ from, like }) => {
+    const [a, b] = [at(like), at(from)];
     if (a?.kind === "structured" && b?.kind === "structured") return a.item === b.item && (a.toColumn === null) === (b.toColumn === null) && (a.column === null) === (b.column === null);
     if ((a?.kind !== "cell" && a?.kind !== "range") || (b?.kind !== "cell" && b?.kind !== "range")) return a?.kind === "whole_cols" && b?.kind === "whole_cols" && a.last - a.first === b.last - b.first;
     const size = ({ range: r }: { readonly range: Area }): string => `${r.bottom - r.top} ${r.right - r.left}`;
@@ -240,14 +244,46 @@ function cellsByForm({ cells }: SheetModel): Map<FormulaForm, Place[]> | null {
   return out;
 }
 
-export function modelGraph(model: WorkbookModel): DependencyGraph {
+/** The names whose formulas name a place beside the cell that uses them, or such a name. */
+function namesThatMove(names: readonly GraphName[]): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (let had = -1; had < out.size; ) {
+    had = out.size;
+    for (const { name, reading } of names)
+      if (reading.refs.some((r) => (r.kind === "name" ? out.has(r.name.toLowerCase()) : (r.kind === "cell" || r.kind === "range") && r.absolute.includes(false)))) out.add(name.toLowerCase());
+  }
+  return out;
+}
+
+const INPUTS = new WeakMap<WorkbookModel, Omit<GraphInput, "formulas">>();
+/** What the workbook's formulas are resolved with: its sheets, names and tables. */
+function inputOf(model: WorkbookModel): Omit<GraphInput, "formulas"> {
   const names = sheetNamesOf(model);
-  const input: Omit<GraphInput, "formulas"> = {
+  const input = INPUTS.get(model) ?? {
     sheets: model.sheets.map((s) => s.key),
     names: model.names.map((n) => ({ name: n.name, scope: n.scope, reading: readFormula(n.formula, names) })),
     table: (ref, at) => tableCells(model, ref, at),
   };
-  const resolved = refsResolver(input);
+  INPUTS.set(model, input);
+  return input;
+}
+
+/** All the cells that a formula of the workbook reads where it stands; null for one whose text does not tell them. */
+export function rangesRead(model: WorkbookModel, formula: FormulaReading, at: CellAt): readonly RangeAt[] | null {
+  const { ranges, isOpaque } = refsResolver(inputOf(model))(formula, at);
+  return isOpaque ? null : ranges;
+}
+
+/** `learned`: the cells that some formulas come to read by addresses they make, by the formula's cell, where that was worked out. */
+export function modelGraph(model: WorkbookModel, learned: ReadonlyMap<string, readonly RangeAt[]> = new Map()): DependencyGraph {
+  const names = sheetNamesOf(model);
+  const input = inputOf(model);
+  const resolver = refsResolver(input);
+  const resolved: typeof resolver = (reading, at) => {
+    const [r, made] = [resolver(reading, at), learned.get(cellKey(at))];
+    return made === undefined ? r : { ranges: [...r.ranges, ...made], isOpaque: false };
+  };
+  const moving = namesThatMove(input.names);
   const tabs = new Map(model.sheets.map((s, k) => [s.key, k]));
   /** The forms that read a sheet, each range by itself. */
   const readers = new Map<SheetKey, Reader[]>();
@@ -259,8 +295,9 @@ export function modelGraph(model: WorkbookModel): DependencyGraph {
     for (const [form, at] of byForm ?? []) {
       const uses = new Uses(s.key, tab, at);
       const reading = readFormula(form.stored, names);
-      const { isOpaque } = resolved(reading, { sheet: s.key, ...form.at });
-      const reads = at.length < FEW || !sizedAlike(reading) ? null : readsOf(model, form, reading.refs, uses, (ref) => resolved({ ...reading, refs: [ref] }, { sheet: s.key, ...form.at }).ranges);
+      const { isOpaque } = resolver(reading, { sheet: s.key, ...form.at });
+      const isAlone = at.length < FEW || (isOpaque && learned.size > 0) || !readsWithin(reading) || reading.refs.some((r) => r.kind === "name" && moving.has(r.name.toLowerCase()));
+      const reads = isAlone ? null : readsOf(model, form, reading.refs, uses, (ref) => resolver({ parsed: true, refs: [ref], functions: [], volatile: "none" }, { sheet: s.key, ...form.at }).ranges);
       if (reads === null) {
         for (const c of at) alone.push({ at: { sheet: s.key, ...c }, reading: s.cells.get(c.row, c.col)?.formula ?? UNREAD });
         continue;
@@ -285,6 +322,7 @@ export function modelGraph(model: WorkbookModel): DependencyGraph {
     dependencyGraph({
       ...input,
       formulas: formulaCells(model).map((c) => ({ at: c.at, reading: c.formula ?? UNREAD })),
+      learned: (at) => learned.get(cellKey(at)),
     }),
   );
   return {

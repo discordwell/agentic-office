@@ -17,11 +17,10 @@ import {
 } from "@agentic-office/contracts";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
-import { DEFAULT_LIMITS } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, savePackage } from "@agentic-office/service/core";
 import { openSheetSession } from "@agentic-office/service/engine";
-import { bookAsOf } from "@agentic-office/service/core/calc";
-import { linePlaces, type LinePlaces } from "@agentic-office/service/ao/xlsx";
-import type { SheetModel } from "@agentic-office/service/core/sml";
+import { bookAsOf, type AsOf, type AsOfWhat } from "@agentic-office/service/core/calc";
+import { refreshCaches } from "@agentic-office/service/core/sheet-ops";
 import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
@@ -35,8 +34,6 @@ import { bookIn, type Book } from "./open.ts";
 import { nowIn, type Reader } from "./reader.ts";
 
 const NAME = "file.xlsx";
-/** The formulas' time where the caller sets none. */
-export const LIMIT_MS = 20_000;
 
 /** The file as a turn leaves it. */
 export interface InMemory {
@@ -47,8 +44,6 @@ export interface InMemory {
   /** Every line, and those beside the cells' and the looks': each laid out as it is asked for, once while the file is held. */
   readonly lines: Lines;
   readonly beside: readonly Named[];
-  /** Where a sheet's cells and rows stand among its lines. */
-  placesOn(sheet: SheetModel): LinePlaces;
 }
 
 /** A file's workbook laid out, once for as long as the file is held. */
@@ -57,7 +52,6 @@ export const inMemory = (file: OpenFile, book: Book): InMemory => file.held("wor
 /** A workbook laid out. */
 function laidOut(file: OpenFile, book: Book): InMemory {
   const layout = layoutOf(NAME, book);
-  const places = new Map<SheetModel, LinePlaces>();
   return {
     file,
     book,
@@ -69,26 +63,31 @@ function laidOut(file: OpenFile, book: Book): InMemory {
     get beside() {
       return file.held("workbook lines beside", () => linesBeside(book.model));
     },
-    placesOn(sheet) {
-      const on = places.get(sheet) ?? linePlaces(book.model, sheet);
-      places.set(sheet, on);
-      return on;
+  };
+}
+
+/** A file as it is at another moment: with the cells that count by the day worked out for it; `older`: as bookAsOf says. */
+export async function asOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<Pick<InMemory, "book" | "layout" | "lines"> & Pick<AsOf, "older">> {
+  const { book: then, older } = await bookAsOf(book, { region: reader.region, now: nowIn(book.model, reader) }, calculator(), limitMs);
+  const layout = then === book ? inMemory(file, book).layout : layoutOf(NAME, then);
+  return {
+    book: then,
+    older,
+    layout,
+    get lines() {
+      return then === book ? inMemory(file, book).lines : linesOf(layout);
     },
   };
 }
 
-/** A file's workbook as it is at another moment: with the cells that count by the day worked out for it. */
-export async function asOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<Pick<InMemory, "book" | "layout" | "lines">> {
-  const then = await bookAsOf(book, { region: reader.region, now: nowIn(book.model, reader) }, calculator(), limitMs);
-  if (then === book) return inMemory(file, book);
-  const layout = layoutOf(NAME, then);
-  return {
-    book: then,
-    layout,
-    get lines() {
-      return linesOf(layout);
-    },
-  };
+/** The file with its formulas worked out for the reader, and nothing else of it changed; `older`: as bookAsOf says. */
+export async function workedOut(from: InMemory, reader: Reader, what: AsOfWhat, limitMs: number): Promise<{ readonly at: InMemory; readonly older: AsOf["older"] }> {
+  const { book, older, changed } = await bookAsOf(from.book, { region: reader.region, now: nowIn(from.book.model, reader) }, calculator(), limitMs, what);
+  if (changed.length === 0) return { at: from, older };
+  const drawn = refreshCaches(book, changed);
+  const opened = bookIn(savePackage(typeof drawn === "string" ? book.doc : drawn.book.doc));
+  if (!opened.ok) throw new CheckFailed(opened.refused.said);
+  return { at: inMemory(opened.file, opened.book), older };
 }
 
 /** The longest a timer runs: a call with no limit to its formulas has this one. */
@@ -129,6 +128,8 @@ export async function openTurn({ author, now, reader, onlyAsked, left }: Writing
     calcDeadlineMs: () => Math.min(left(), LONGEST_MS),
     widenCutText: false,
     onlyAskedLayout: onlyAsked,
+    worksOutMissing: true,
+    filterTakesRows: true,
     excelOf: { country: reader.country, now: nowIn(from.book.model, reader) },
     wholeSave: true,
   };

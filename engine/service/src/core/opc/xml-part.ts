@@ -156,8 +156,11 @@ export class LazyXml implements XmlPart {
    * null where all of it is to be read anew.
    */
   withText(text: string, meter: WorkMeter): LazyXml | null {
+    if (text === this.text) return this;
+    if (NARROW.test(this.text.slice(0, 200))) return null;
     const own = this.#read?.ok === true ? this.#read.xml.tokens : null;
-    if (own === null || NARROW.test(this.text.slice(0, 200))) return null;
+    // A sheet is read by its pieces: those that it shares with this one are read already.
+    if (own === null) return this.isPieced && text.isWellFormed() && !declaresOtherwise(text) ? this.before(new LazyXml(this.name, text, this.encoding)) : null;
     const again = tokenizeAgain(own, text);
     if (again === null || again.fresh.some((x) => !x.isWellFormed() || declaresOtherwise(x))) return null;
     madeFrom(again.tokens, own, again.copied);

@@ -75,8 +75,18 @@ class Table implements StyleTable {
   }
 }
 
+/** Whether the two tables were read from the same styles, so that an entry of one is that of the other. */
+export const isOneTable = (a: StyleTable, b: StyleTable): boolean => a === b || (SOURCE.has(a) && SOURCE.get(a) === SOURCE.get(b));
+const SOURCE = new WeakMap<StyleTable, StylesRead>();
+
 /** The style table, with classes numbered by first use: `used` is each xf the cells have, in tab order, with how many. */
 export function styleTable(read: StylesRead, used: ReadonlyMap<XfIndex, number>): StyleTable {
+  const table = tableOf(read, used);
+  SOURCE.set(table, read);
+  return table;
+}
+
+function tableOf(read: StylesRead, used: ReadonlyMap<XfIndex, number>): StyleTable {
   const facts = read.xfs.length === 0 ? [DEFAULT_XF] : read.xfs;
   const keyOf = facts.map((x) => visibleKey(x, read.styleNames.get(x.xfId) ?? null));
   const order: string[] = [];

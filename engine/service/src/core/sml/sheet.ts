@@ -33,6 +33,7 @@ export interface SheetDraft {
   readonly defaultWidth: number;
   readonly defaultHeight: number | null;
   readonly protected: boolean;
+  readonly openRanges: readonly Area[];
   readonly validations: readonly Validation[];
   readonly conditional: readonly ConditionalFormat[];
   readonly hyperlinks: readonly Hyperlink[];
@@ -58,6 +59,7 @@ export const EMPTY_DRAFT: SheetDraft = {
   defaultWidth: DEFAULT_WIDTH,
   defaultHeight: null,
   protected: false,
+  openRanges: [],
   validations: [],
   conditional: [],
   hyperlinks: [],
@@ -158,6 +160,7 @@ interface Parts {
   defaultWidth: number;
   defaultHeight: number | null;
   protected: boolean;
+  openRanges: Area[];
   validations: Validation[];
   conditional: ConditionalFormat[];
   hyperlinks: Hyperlink[];
@@ -181,6 +184,11 @@ function child(t: XmlTokens, el: number, name: string, ctx: SheetContext, p: Par
     case "sheetProtection":
       p.protected = bool(attr(t, el, "sheet"), false);
       return;
+    case "protectedRanges":
+      for (const r of kids(t, el, "protectedRange"))
+        if (["password", "hashValue", "securityDescriptor"].every((a) => (attr(t, r, a) ?? "") === "") && kids(t, r, "securityDescriptor").length === 0)
+          p.openRanges.push(...(attr(t, r, "sqref") ?? "").split(/\s+/u).flatMap((a) => areaOf(a) ?? []));
+      return;
     case "autoFilter": {
       const a = areaOf(attr(t, el, "ref"));
       p.autoFilter = a === null ? null : onSheet(ctx.key, a);
@@ -196,10 +204,10 @@ function child(t: XmlTokens, el: number, name: string, ctx: SheetContext, p: Par
       p.conditional.push(mainConditional(t, el, ctx.key, ctx.dxfs));
       return;
     case "dataValidations":
-      p.validations.push(...mainValidations(t, el, ctx.key));
+      for (const x of mainValidations(t, el, ctx.key)) p.validations.push(x);
       return;
     case "hyperlinks":
-      p.hyperlinks.push(...hyperlinksOf(t, el, ctx));
+      for (const x of hyperlinksOf(t, el, ctx)) p.hyperlinks.push(x);
       return;
     case "tableParts":
       for (const tp of kids(t, el, "tablePart")) {
@@ -243,6 +251,7 @@ export function readSheet(t: XmlTokens, ctx: SheetContext): SheetDraft {
     defaultWidth: DEFAULT_WIDTH,
     defaultHeight: null,
     protected: false,
+    openRanges: [],
     validations: [],
     conditional: [],
     hyperlinks: [],

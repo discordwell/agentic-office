@@ -266,9 +266,20 @@ function bandsOf(s: Scope): Cols[] {
  * finds in what is left where an empty column parts it: a figure beside a list's headings makes them no less headings.
  */
 export function regionShapes(g: Grid, tables: readonly TableModel[]): RegionShape[] {
-  const shapes = scanned(g, tables.map(tableShape));
+  const own = tables.map(tableShape);
+  // What a pivot table shows beside a list is none of the list's columns: the list is found without it.
+  const drawn = g.rows.some((r) => g.filled(r).some(isDrawn));
+  const shapes = scanned(g, drawn ? scanned(withoutDrawn(g), own) : own);
   const bands = bandsOf(scopeOf(g, shapes));
   return bands.length < 2 ? shapes : bands.reduce((found, b) => (b.right > b.left ? scanned(g, found, b) : found), shapes);
+}
+
+/** Whether Excel draws a cell as a part of a pivot table. */
+const isDrawn = (c: CellModel): boolean => c.role === "pivot_cell";
+/** The grid without the cells of pivot tables. */
+function withoutDrawn(g: Grid): Grid {
+  const cells = new Map(g.rows.map((r) => [r, g.filled(r).filter((c) => !isDrawn(c))] as const));
+  return { sheet: g.sheet, styles: g.styles, rows: g.rows.filter((r) => (cells.get(r)?.length ?? 0) > 0), filled: (row) => cells.get(row) ?? [], merged: (row, col) => g.merged(row, col), counting: g.counting };
 }
 
 /** The shapes and those the scan finds beside them, in the columns of `band` where one is given. */

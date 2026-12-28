@@ -2,8 +2,11 @@
 // its rows that hold them are written anew.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { packagePart, type LazyXml, type PartEdit } from "../opc/index.ts";
-import { TextPiece, type Pieced } from "../xml/pieces.ts";
+import { childElements, tagName, tokenAt } from "../xml/access.ts";
+import { escapeAttribute } from "../xml/escape.ts";
+import { boundRound, TextPiece, type Pieced } from "../xml/pieces.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
+import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
 import type { CellAt, PartName } from "@agentic-office/types";
 import type { SheetModel } from "./model.ts";
 
@@ -23,13 +26,26 @@ export function elementOf(doc: OpenDocument, sheet: SheetModel, at: Pick<CellAt,
   return p?.source.slice(p.from + where.from, p.from + where.to);
 }
 
+/** The cell's element as in a part of its own, where the prefixes are bound as round it; undefined for one the part does not hold. */
+export function elementAlone(doc: OpenDocument, sheet: SheetModel, at: Pick<CellAt, "row" | "col">): { readonly t: XmlTokens; readonly el: number } | undefined {
+  const text = elementOf(doc, sheet, at);
+  if (text === undefined) return undefined;
+  const { xml, pieced } = sheetXml(doc, sheet);
+  const round = xml.round.tokens;
+  const name = tagName(round, round.root);
+  const bound = [...boundRound(round, tokenAt(round, pieced.head.length - 1))].map(([p, uri]) => ` ${p === "" ? "xmlns" : `xmlns:${p}`}="${escapeAttribute(uri, '"')}"`);
+  const read = tokenizeXml(`<${name}${bound.join("")}>${text}</${name}>`);
+  const el = read.ok ? childElements(read.tokens, read.tokens.root)[0] : undefined;
+  return read.ok && el !== undefined ? { t: read.tokens, el } : undefined;
+}
+
 /** The pieces with these splices made in them, by the piece's place: whole elements in place of others or between them, or an attribute's value. */
 export const splicedPieces = (pieces: readonly TextPiece[], by: ReadonlyMap<number, readonly XmlSplice[]>): TextPiece[] =>
   pieces.map((p, k) => {
     const own = by.get(k);
     if (own === undefined) return p;
     const text = spliceXml(p.text, own);
-    return new TextPiece(text, 0, text.length, own.map((s) => s.text));
+    return new TextPiece(text, 0, text.length, p, own.map((s) => s.text));
   });
 
 /** Splices filed by the piece they are in. */

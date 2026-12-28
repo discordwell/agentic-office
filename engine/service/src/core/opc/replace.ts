@@ -14,6 +14,7 @@ import {
   decodeEntry,
   isFolder,
   isXmlPart,
+  lastPacked,
   model,
   refuse,
   type PackageModel,
@@ -48,7 +49,7 @@ function withEdits(m: PackageModel, edits: readonly PartEdit[]): Edited | Refuse
     const data =
       "pieced" in edit
         ? piecedData(edit.pieced, encoding)
-        : wholeData("text" in edit ? encodeXmlText(edit.text, encoding) : new Uint8Array(edit.bytes), old?.data);
+        : wholeData("text" in edit ? encodeXmlText(edit.text, encoding) : new Uint8Array(edit.bytes), old === undefined ? null : lastPacked(old));
     if (data.length > m.limits.maxPartBytes)
       return refuse(
         "too_large",

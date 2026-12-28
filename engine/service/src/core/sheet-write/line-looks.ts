@@ -3,14 +3,14 @@
 // Excel writes a column given a look and no width; a row's as its <row>'s s with customFormat="1", a row the part
 // lacks placed in row order with no cells. Every other character of the part is kept.
 import type { OpenDocument } from "@agentic-office/contracts";
-import type { XfIndex } from "@agentic-office/types";
+import type { SheetKey, XfIndex } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
 import { tokensOf } from "../refs/sheet-xml.ts";
 import type { LineWrite } from "../sheet-ops/context.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { spliceXml } from "../xml/index.ts";
 import { colsSplice } from "./layout.ts";
-import { rowTagSplices } from "./row-tags.ts";
+import { rowTagSplices, type RowAttrs } from "./row-tags.ts";
 import { cellPrefix } from "./rows.ts";
 
 /** A column's style set on its <col>, which takes the sheet's default width when it gives none. */
@@ -30,25 +30,36 @@ function colSets(
   );
 }
 
-/** Each sheet's part with the looks `lines` give its whole rows and columns. */
+/** A row's height as set by hand. */
+export interface RowHeightGiven {
+  readonly sheet: SheetKey;
+  readonly row: number;
+  readonly height: number;
+}
+
+/** Each sheet's part with the looks `lines` give its whole rows and columns, and the heights given its rows. */
 export function lineLooksEdits(
   doc: OpenDocument,
   model: WorkbookModel,
   lines: readonly LineWrite[],
+  heights: readonly RowHeightGiven[] = [],
 ): PartEdit[] {
   const edits: PartEdit[] = [];
   for (const sheet of model.sheets) {
     const mine = lines.filter((l) => l.line.sheet === sheet.key);
-    if (mine.length === 0) continue;
+    const tall = heights.filter((h) => h.sheet === sheet.key);
+    if (mine.length + tall.length === 0) continue;
     if (sheet.part === null) throw new RangeError(`sheet ${sheet.name} has no part to write`);
     const of = (axis: LineWrite["line"]["axis"]): Map<number, XfIndex> =>
       new Map(mine.filter((l) => l.line.axis === axis).map((l) => [l.line.n, l.xf]));
     const [rows, cols] = [of("rows"), of("cols")];
     const t = tokensOf(doc, sheet.part);
     const p = cellPrefix(t);
+    const tags = new Map<number, RowAttrs>(tall.map((h) => [h.row, { ht: String(h.height), customHeight: "1" }]));
+    for (const [n, xf] of rows) tags.set(n, { ...tags.get(n), s: String(xf), customFormat: "1" });
     const splices = [
       ...(cols.size === 0 ? [] : [colsSplice(t, colSets(sheet, cols), p)]),
-      ...rowTagSplices(t, new Map([...rows].map(([n, xf]) => [n, { s: String(xf), customFormat: "1" }])), p),
+      ...rowTagSplices(t, tags, p),
     ];
     edits.push({ part: sheet.part, text: spliceXml(t.source, splices) });
   }

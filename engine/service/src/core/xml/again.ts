@@ -84,15 +84,35 @@ function runsOf(t: XmlTokens, source: string, a: number, b: number, at: number, 
     else runs.push({ from, to });
     gap = where + (t.start[to] ?? 0) - (t.start[from] ?? 0);
   };
-  for (let c = a; c < b && lost < LOST;) {
-    // An element with the text before it ends where a tag does.
+  /** The child from token `c` on, with the text before it: an element with it ends where a tag does. */
+  const childFrom = (c: number): { readonly e: number; readonly to: number; readonly text: string } | null => {
     let e = c;
     while (e < b && t.kind[e] !== TOKEN.start && t.kind[e] !== TOKEN.empty) e++;
-    if (e >= b) break;
+    if (e >= b) return null;
     const to = past(t, e);
-    const text = t.source.slice(t.start[c], t.start[to]);
-    if (gap + text.length <= end && source.startsWith(text, gap)) same(c, to, gap);
-    else if (text.length >= TELLING) {
+    return { e, to, text: t.source.slice(t.start[c], t.start[to]) };
+  };
+  const stands = (text: string, where: number): boolean => where + text.length <= end && source.startsWith(text, where);
+  for (let c = a; c < b && lost < LOST;) {
+    const child = childFrom(c);
+    if (child === null) break;
+    const { e, to, text } = child;
+    if (stands(text, gap)) {
+      same(c, to, gap);
+      c = to;
+      continue;
+    }
+    // The one after it stands behind the one that is there in its place, or where it stood itself.
+    const next = childFrom(to);
+    const close = next === null || t.kind[e] !== TOKEN.start ? "" : `</${t.source.slice((t.start[e] ?? 0) + 1, t.nameEnd[e])}>`;
+    const behind = close === "" ? -1 : source.indexOf(close, gap);
+    const where = next === null ? undefined : [behind < 0 ? end : behind + close.length, gap].find((w) => stands(next.text, w));
+    if (next !== null && where !== undefined) {
+      same(to, next.to, where);
+      c = next.to;
+      continue;
+    }
+    if (text.length >= TELLING) {
       const where = source.indexOf(text, gap);
       if (where < 0 || where + text.length > end) lost++;
       // The text before it is one with what the new text ends in.

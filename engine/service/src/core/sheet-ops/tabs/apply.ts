@@ -28,10 +28,10 @@ export interface TabPhase {
   readonly removed: readonly SheetRemovedShift[];
   readonly structure: readonly StructureFact[];
   /** Formula cells whose value can follow a sheet's name or place, where the phase leaves them. */
-  readonly seeds: readonly CellAt[];
+  readonly placed: readonly CellAt[];
 }
 
-function seedsOf(model: WorkbookModel): CellAt[] {
+function placedIn(model: WorkbookModel): CellAt[] {
   const out: CellAt[] = [];
   for (const s of model.sheets)
     for (const r of s.cells.rowNumbers())
@@ -74,7 +74,7 @@ export function tabSteps(
     if (s.removed !== null) removed.push(s.removed);
     structure.push(s.fact);
   }
-  return { book, parts, renames, removed, structure, seeds: seedsOf(book.model) };
+  return { book, parts, renames, removed, structure, placed: placedIn(book.model) };
 }
 
 export async function applyTabOps(
@@ -84,7 +84,7 @@ export async function applyTabOps(
 ): Promise<LineOpsOutcome> {
   const phase = tabSteps(draft, ops, ctx.firstOp);
   if ("refused" in phase) return { ok: false, reason: phase.refused, index: phase.index };
-  const settled = await settle(ctx, draft, phase.book, [], phase.seeds);
+  const settled = await settle(ctx, draft, phase.book, [], { moved: { placed: phase.placed, was: (at) => at } });
   if ("code" in settled) return { ok: false, reason: settled, index: null };
   const effect: SheetEffect = {
     format: "xlsx",

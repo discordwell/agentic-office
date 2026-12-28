@@ -15,7 +15,7 @@ import { Blocks, type Kin, type Met, type Only, type Wishes } from "./blocks.ts"
 import { Carrying } from "./carry.ts";
 import { Side } from "./side.ts";
 import { patched, elementsOf, type Kind, type Prop } from "./props.ts";
-import { withRemarks, withStruck, type Remarks } from "./remarks.ts";
+import { withFollowing, withRemarks, withStruck, type Remarks } from "./remarks.ts";
 
 /** One part of the three files: its scope in each, null in one that has no such part, and which line is which. */
 export interface PartKin extends Kin {
@@ -157,15 +157,26 @@ function containers(n: Named, scope: StoryScope | null): Map<string, number> {
 
 export function putOnto(asked: OntoAsk): Onto {
   const docs = { base: readDocument(asked.base), theirs: readDocument(asked.theirs), now: readDocument(asked.now) };
-  const isLine = (s: Story, el: number): boolean => {
-    const lines = asked.parts.find((p) => p.scope.base === s.scope)?.lines.base;
-    for (let at = el; at >= 0; at = s.named.t.parent[at] ?? -1) if (lines?.has(at) === true) return true;
-    return false;
+  const partOn = (side: "base" | "theirs" | "now", scope: StoryScope): PartKin | undefined => asked.parts.find((p) => p.scope[side] === scope);
+  const lineOf = (side: "base" | "theirs" | "now", s: Story, el: number): number | null => {
+    const lines = partOn(side, s.scope)?.lines[side];
+    for (let at = el; at >= 0; at = s.named.t.parent[at] ?? -1) if (lines?.has(at) === true) return at;
+    return null;
   };
-  const ask: OntoAsk = { ...asked, remarks: withStruck(asked.remarks, docs, isLine) };
+  const remarks = withFollowing(withStruck(asked.remarks, docs, (s, el) => lineOf("base", s, el) !== null), docs, {
+    line: lineOf,
+    pair: (side, scope, line) => partOn("base", scope)?.[side].get(line),
+    had: (s, line) => [...(partOn("theirs", s.scope)?.theirs.values() ?? [])].includes(line),
+    asked: (scope, b, t) => {
+      const only = partOn("base", scope)?.only ?? null;
+      return only === null || (b !== null && only.base.has(b)) || (t !== null && only.theirs.has(t));
+    },
+  });
+  const ask: OntoAsk = { ...asked, remarks };
   const [noteT, noteN] = [notesOf(ask, docs, "theirs"), notesOf(ask, docs, "now")];
   const nowNote = new Map([...noteN].map(([x, b]) => [b, x] as const));
-  const added = new Set(ask.remarks.added);
+  const moved = new Set(ask.remarks.moved.map((c) => c.theirs));
+  const added = new Set([...ask.remarks.added, ...moved]);
   const shifted = ask.remarks.same.filter((c) => c.shifted);
   const comment = (side: "base" | "theirs" | "now"): ((id: string) => string | null) => {
     const names = new Map(ask.remarks.same.map((c) => [c[side], c.base] as const));
@@ -181,7 +192,7 @@ export function putOnto(asked: OntoAsk): Onto {
     },
     comment: (id) => {
       if (!added.has(id)) return null;
-      const now = placed.get(id) ?? (docs.now.comments.has(id) ? String(carry.next()) : id);
+      const now = placed.get(id) ?? (moved.has(id) || docs.now.comments.has(id) ? String(carry.next()) : id);
       placed.set(id, now);
       return now;
     },
@@ -296,7 +307,7 @@ function remarkedIn(n: Named, added: ReadonlySet<string>): Set<number> {
 }
 
 /** The file with each reference and caption that shows a number which is another one now brought up to it, tracked where the join is. */
-function recounted(ask: OntoAsk, doc: OpenDocument): OpenDocument {
+export function recounted(ask: Pick<OntoAsk, "now" | "theirs" | "stamp">, doc: OpenDocument): OpenDocument {
   if (![ask.now, ask.theirs].some((d) => readDocument(d).stories.some((s) => COUNTS.test(s.named.t.source)))) return doc;
   const state = (d: OpenDocument) => ({ doc: d, anchors: wordAnchors(d) });
   const [was, now, floor, first] = [state(ask.now), state(doc), idFloor(doc), 1 as OpId];

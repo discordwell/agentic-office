@@ -62,6 +62,9 @@ function keep(piece: PieceCells): void {
   }
 }
 
+/** The cells made last of a piece's text. */
+const OF_TEXT = new WeakMap<TextPiece, PieceCells>();
+
 /** The cells of one piece of a sheet's rows: the same object in each draft whose piece and all it is made with are the same. */
 class PieceCells implements CellRows {
   readonly columns: Columns;
@@ -72,9 +75,36 @@ class PieceCells implements CellRows {
   #numbers: readonly number[] | null = null;
   #byForm: ReadonlyMap<FormulaForm, readonly number[]> | null = null;
 
-  constructor(columns: Columns, around: Around) {
+  /** The cells made of the same piece's text before, and that text's earlier ones. */
+  readonly #before: WeakRef<PieceCells> | undefined;
+  readonly #kin: TextPiece["kin"];
+  /** What stands for each row, where somebody asked. */
+  readonly #same: (object | undefined)[] = [];
+
+  constructor(columns: Columns, around: Around, text: TextPiece) {
     this.columns = columns;
     this.around = around;
+    const before = OF_TEXT.get(text);
+    this.#before = before === undefined ? undefined : new WeakRef(before);
+    this.#kin = text.kin;
+    OF_TEXT.set(text, this);
+  }
+
+  same(row: number): object | undefined {
+    const k = this.columns.rowAt(row);
+    return k < 0 ? undefined : (this.#same[k] ??= this.#earlier(k, row) ?? {});
+  }
+
+  #earlier(k: number, row: number): object | undefined {
+    const own = this.#before?.deref();
+    if (own !== undefined && isSameRow(own, k, this, k)) return own.same(row);
+    for (const ref of this.#kin) {
+      const text = ref.deref();
+      const p = text === undefined ? undefined : OF_TEXT.get(text);
+      const m = p?.columns.rowAt(row) ?? -1;
+      if (p !== undefined && m >= 0 && isSameRow(p, m, this, k)) return p.same(row);
+    }
+    return undefined;
   }
 
   get count(): number {
@@ -206,12 +236,14 @@ class PieceCells implements CellRows {
 }
 
 /** Whether cells are made alike with either, but for their shared strings. `groups`: the shared groups they are of. */
-function sameAround(was: Around, now: Around, groups: readonly number[]): boolean {
-  if (was.sheet !== now.sheet || was.named !== now.named || was.dynamic !== now.dynamic || !same(was.spans, now.spans)) return false;
-  return groups.every((si) => {
-    const [a, b] = [was.masters.get(si), now.masters.get(si)];
-    return a === b || (a !== undefined && b !== undefined && a.text === b.text && same([a.at, a.ref], [b.at, b.ref]));
-  });
+const sameAround = (was: Around, now: Around, groups: readonly number[]): boolean =>
+  sameBook(was, now) && same(was.spans, now.spans) && groups.every((si) => sameMaster(was, now, si));
+
+const sameBook = (was: Around, now: Around): boolean => was.sheet === now.sheet && was.named === now.named && was.dynamic === now.dynamic;
+
+function sameMaster(was: Around, now: Around, si: number): boolean {
+  const [a, b] = [was.masters.get(si), now.masters.get(si)];
+  return a === b || (a !== undefined && b !== undefined && a.text === b.text && same([a.at, a.ref], [b.at, b.ref]));
 }
 
 /** A formula as the formula bar shows it, by which it is read once more. */
@@ -285,6 +317,10 @@ class SheetCells implements CellStore {
     return (this.#numbers ??= this.parts.length === 1 ? (this.parts[0]?.rowNumbers() ?? []) : this.parts.flatMap((p) => p.rowNumbers()));
   }
 
+  same(row: number): object | undefined {
+    return this.parts[this.pieceOf(row)]?.same(row);
+  }
+
   where(row: number, col: number): ReturnType<CellStore["where"]> {
     const piece = this.pieceOf(row);
     const columns = this.parts[piece]?.columns;
@@ -355,6 +391,20 @@ function sameRow(p: PieceCells, k: number, q: PieceCells, m: number): boolean {
   return true;
 }
 
+/** As sameRow, for what the cells come to with what stands round each of the pieces, and with what the row says of itself. */
+function isSameRow(p: PieceCells, k: number, q: PieceCells, m: number): boolean {
+  const [a, b] = [p.columns, q.columns];
+  if (!sameBook(p.around, q.around) || !sameRow(p, k, q, m) || !same(a.saidOf(a.rows[k] ?? 0), b.saidOf(b.rows[m] ?? 0))) return false;
+  const [from, to, by] = [a.first[k] ?? 0, a.first[k + 1] ?? 0, (b.first[m] ?? 0) - (a.first[k] ?? 0)];
+  for (let n = from; n < to; n++) {
+    const si = a.formulas.get(n)?.si;
+    if (si != null && !sameMaster(p.around, q.around, si)) return false;
+  }
+  if (p.around.spans.length === 0 && q.around.spans.length === 0) return true;
+  for (let n = from; n < to; n++) if (p.cell(n).role !== q.cell(n + by).role) return false;
+  return true;
+}
+
 interface Apart {
   readonly was: readonly number[];
   readonly now: readonly number[];
@@ -411,6 +461,7 @@ export const cellsShown = (of: CellStore, cells: CellRows): CellStore => ({
   rowNumbers: () => cells.rowNumbers(),
   count: cells.count,
   parts: [cells],
+  same: (row) => (cells.row(row).length === 0 ? undefined : {}),
   where: (row, col) => of.where(row, col),
   pieceOf: (row) => of.pieceOf(row),
 });
@@ -424,7 +475,7 @@ export function cellsOfRows(rows: ReadonlyMap<number, readonly CellModel[]>): Ce
     rowNumbers: () => numbers(),
     count: [...rows.values()].reduce((n, r) => n + r.length, 0),
   };
-  return { ...cells, parts: [cells], where: () => undefined, pieceOf: () => 0 };
+  return { ...cells, parts: [cells], same: (row) => rows.get(row), where: () => undefined, pieceOf: () => 0 };
 }
 
 /** A sheet's rows as read: the pieces of its text, each with its columns, and what stands before them. */
@@ -509,11 +560,11 @@ export function buildCells(rows: SheetRows, around: Omit<Around, "masters" | "sp
   const masters = new Map<number, SharedMaster>();
   for (const c of rows.columns) for (const [si, m] of mastersIn(c, sheet, forms)) if (!masters.has(si)) masters.set(si, m);
   const all: Span[] = [...rows.columns.flatMap((c) => spansIn(c, sheet, dynamic)), ...pivots.map((p): Span => ({ ...plain(p), member: "pivot_cell" }))];
-  const parts = rows.columns.map((c) => {
+  const parts = rows.columns.map((c, k) => {
     const spans = all.length === 0 ? all : all.filter((s) => s.top <= c.bottom && s.bottom >= c.top);
     const now = { ...around, masters, spans };
     const last = MADE.get(c)?.find((p) => p.isMadeWith(now));
-    const piece = last ?? new PieceCells(c, now);
+    const piece = last ?? new PieceCells(c, now, rows.pieces[k] as TextPiece);
     if (last === undefined) MADE.set(c, [piece, ...(MADE.get(c) ?? [])].slice(0, 2));
     return piece;
   });

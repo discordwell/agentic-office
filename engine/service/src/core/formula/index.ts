@@ -46,6 +46,7 @@ export { tokenizeFormula } from "./tokens.ts";
 export { translateFormula, translateTokens, type CellPos, type Translated } from "./translate.ts";
 export { expressionOf, tooDeep, type FormulaNode } from "./tree.ts";
 export type {
+  Beyond,
   FormulaReading,
   FormulaRef,
   SheetNames,

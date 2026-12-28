@@ -1,7 +1,8 @@
 // What is known of a workbook beside its cells: its sheets, what they are protected by, its pivots and links, and what
 // `change` refuses in it.
 import { partXml, relationshipsOf } from "@agentic-office/service/core";
-import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { freeCells } from "@agentic-office/service/core/sheet-ops";
+import type { SheetModel } from "@agentic-office/service/core/sml";
 import { attributesOf, childElements, localName, tagName, type XmlTokens } from "@agentic-office/service/core/xml";
 import type { Area, PartName } from "@agentic-office/types";
 import { holdsMacros, isSigned } from "../kept.ts";
@@ -20,32 +21,6 @@ const childOf = (t: XmlTokens | null, parent: number | undefined, name: string):
 const attrOf = (t: XmlTokens | null, el: number | undefined, name: string): string | undefined =>
   t === null || el === undefined ? undefined : attributesOf(t, el).find((a) => a.name === name)?.raw;
 const isOn = (value: string | undefined): boolean => value === "1" || value === "true";
-
-/** The cells of a sheet that its owner left open for a protected sheet, in rectangles from the top. */
-export function freeCells(model: WorkbookModel, sheet: SheetModel): Area[] {
-  const open = (xf: Parameters<typeof model.styles.xf>[0] | null): boolean => xf !== null && model.styles.xf(xf)?.protection.locked === false;
-  const out: Area[] = [];
-  const growing = new Map<string, { -readonly [K in keyof Area]: Area[K] }>();
-  for (const row of sheet.cells.rowNumbers()) {
-    let run: { left: number; right: number } | null = null;
-    const runs: { left: number; right: number }[] = [];
-    for (const c of sheet.cells.row(row)) {
-      if (!open(c.xf)) run = null;
-      else if (run !== null && run.right + 1 === c.at.col) run.right = c.at.col;
-      else runs.push((run = { left: c.at.col, right: c.at.col }));
-    }
-    for (const r of runs) {
-      const above = growing.get(`${r.left}:${r.right}`);
-      if (above !== undefined && above.bottom === row - 1) above.bottom = row;
-      else {
-        const area = { top: row, bottom: row, ...r };
-        growing.set(`${r.left}:${r.right}`, area);
-        out.push(area);
-      }
-    }
-  }
-  return out;
-}
 
 export function sheetSaid(book: Book, sheet: SheetModel, said: readonly string[]): BookSheet {
   const { frozen, used } = sheet;
@@ -70,7 +45,9 @@ function pivotsOf(book: Book): BookFacts["pivots"] {
     if (k.kind !== "pivot_table" || at === undefined) return [];
     const t = xmlOf(book, k.part);
     const [source] = k.reads;
-    return [{ name: attrOf(t, t?.root, "name") ?? "", sheet: nameOf(at.sheet), cells: cellsSaid(at.range), counts: source === undefined ? null : addressOf(nameOf(source.sheet), cellsSaid(source.range)) }];
+    const cache = xmlOf(book, relationshipsOf(doc, k.part).find((r) => r.type.endsWith("/pivotCacheDefinition"))?.part ?? null);
+    const counts = source === undefined ? null : addressOf(nameOf(source.sheet), cellsSaid(source.range));
+    return [{ name: attrOf(t, t?.root, "name") ?? "", sheet: nameOf(at.sheet), cells: cellsSaid(at.range), counts, older: isOn(attrOf(cache, cache?.root, "refreshOnLoad")) }];
   });
 }
 
@@ -83,7 +60,8 @@ function refusesOf(book: Book): BookFacts["refuses"] {
   const sheets = model.sheets.flatMap((s) => {
     if (s.kind !== "worksheet") return [{ code: "read_only_sheet", cells: s.name, said: `${s.name} is a ${s.kind.replace("sheet", " sheet")}, which holds no cells to write.` }];
     if (!s.protected) return [];
-    return [{ code: "protected_sheet", cells: s.name, said: `${s.name} is protected: turn Protect Sheet off in Excel to write it.` }];
+    const free = freeCells(model, s).length > 0;
+    return [{ code: "protected_sheet", cells: s.name, said: `${s.name} is protected: ${free ? "only the values of the cells its owner left open are written" : "its owner left no cell open"}. Turn Protect Sheet off in Excel to write the rest.` }];
   });
   return [...locked, ...sheets];
 }

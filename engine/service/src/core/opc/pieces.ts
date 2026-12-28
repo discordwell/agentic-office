@@ -12,7 +12,7 @@ export const LONG_SHEET: number = 1 << 17;
 /** What a piece ends with, and about how many of them it has. */
 const PARAGRAPH = Buffer.from("</w:p>");
 const EVERY = 256;
-/** So many bytes before a paragraph's end say whether a piece ends there. */
+/** So many bytes on each side of a paragraph's end say whether a piece ends there. */
 const SAYING = 24;
 /** What a sheet's row begins with: a piece begins with the first row of each so many. */
 export const ROW = "<row ";
@@ -25,6 +25,9 @@ interface Piece {
 }
 /** The pieces of each part's bytes, for as long as something holds these. */
 const PACKED = new WeakMap<Uint8Array, readonly Piece[]>();
+
+/** Whether a write packed these bytes in pieces, which the next one can take. */
+export const isInPieces = (bytes: Uint8Array): boolean => PACKED.has(bytes);
 
 const viewOf = (bytes: Uint8Array): Buffer => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
 
@@ -58,7 +61,7 @@ function paragraphsIn(bytes: Buffer): number[] {
   const out: number[] = [];
   for (let i = bytes.indexOf(PARAGRAPH); i >= 0; i = bytes.indexOf(PARAGRAPH, i + PARAGRAPH.length)) {
     let hash = 0x811c9dc5;
-    for (let k = Math.max(0, i - SAYING); k < i; k++) hash = Math.imul(hash ^ (bytes[k] ?? 0), 0x01000193);
+    for (let k = Math.max(0, i - SAYING); k < Math.min(bytes.length, i + PARAGRAPH.length + SAYING); k++) hash = Math.imul(hash ^ (bytes[k] ?? 0), 0x01000193);
     if (((hash >>> 8) & 0xffff) % EVERY === 0) out.push(i + PARAGRAPH.length);
   }
   return out;

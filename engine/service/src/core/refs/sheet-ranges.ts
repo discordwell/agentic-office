@@ -187,7 +187,7 @@ const cols: Run = (p) => {
     p.out.splice(p.part, removal(p.t, list));
     return;
   }
-  p.out.splice(p.part, ...gone.map((el) => removal(p.t, el)));
+  p.out.spliceAll(p.part, gone.map((el) => removal(p.t, el)));
 };
 
 /** Manual breaks of the changed axis. A break's id is the zero-based line it sits before; a deleted line's goes. */
@@ -215,7 +215,7 @@ const breaks: Run = (p) => {
     p.out.splice(p.part, removal(p.t, list));
     return;
   }
-  p.out.splice(p.part, ...gone.map((el) => removal(p.t, el)));
+  p.out.spliceAll(p.part, gone.map((el) => removal(p.t, el)));
   if (attrAt(p.t, list, "count") !== null)
     p.out.splice(p.part, attrSplice(p.t, list, "count", String(left.length)));
   if (attrAt(p.t, list, "manualBreakCount") !== null) {

@@ -1,7 +1,7 @@
 // A workbook as it is now against the workbook as it was, part by part: what is gone, what its rules find, its errors and
 // charts, what its formulas come to, and the words and figures that the change left as they were.
 import { bookPlaces, untrueIn, type Book, type FileNames } from "../index.ts";
-import { bookAlone, bookChange, bookWorked, newErrors, sheetsNow, untrueFindings, type BookRead, type Finding } from "../check/index.ts";
+import { bookAlone, bookChange, bookWorked, faintFindings, newErrors, sheetsNow, untrueFindings, type BookRead, type Finding } from "../check/index.ts";
 import { unvalued } from "../xlsx/index.ts";
 import type { Calculator } from "@agentic-office/contracts";
 import { keyOf, staleWorkedOut, unknownIn, type StaleWorked } from "../../core/calc/index.ts";
@@ -22,7 +22,7 @@ import { putTwiceInBook } from "./book-put-twice.ts";
 import { runsFirst } from "./book-width-runs.ts";
 import { isWords } from "./book-words-formula.ts";
 import { bookLeft, type Made } from "./left-faults.ts";
-import { once, type BookLook, type Finder } from "./look.ts";
+import { type Beside, once, type BookLook, type Finder } from "./look.ts";
 import { written } from "./pdf-ticks.ts";
 import { findingOf, some } from "./say.ts";
 import { WORKBOOK } from "./where.ts";
@@ -85,7 +85,8 @@ export interface BookAsked<L extends BookLook> {
   readonly bytes: BookLook["bytes"];
   /** Another version was put into it: what that one holds is no change of its own. */
   readonly joined: boolean;
-  readonly names?: (FileNames & { readonly file: string }) | undefined;
+  readonly names?: FileNames | undefined;
+  readonly beside: Beside;
   /** "2027-03-02", as sentences say what is past. */
   readonly today: string;
   readonly worked: () => Promise<StaleWorked>;
@@ -96,7 +97,7 @@ export interface BookAsked<L extends BookLook> {
 }
 
 /** The five parts, and whether what the formulas come to is asked for. */
-export function bookParts<L extends BookLook>({ now, was, bytes, joined, names, today, worked, rules, look, run }: BookAsked<L>): { readonly parts: readonly [Part, Part, Part, Part, Part]; readonly isAsked: () => boolean } {
+export function bookParts<L extends BookLook>({ now, was, bytes, joined, names, beside, today, worked, rules, look, run }: BookAsked<L>): { readonly parts: readonly [Part, Part, Part, Part, Part]; readonly isAsked: () => boolean } {
   const changeOf = (from: BookRead | null): ReturnType<typeof bookAlone> => (from === null ? bookAlone(now) : bookChange(from, now, joined));
   const change = once(() => changeOf(was));
   /** A change may have left a stored value stale, or a cell has none. */
@@ -104,10 +105,10 @@ export function bookParts<L extends BookLook>({ now, was, bytes, joined, names, 
   let narrowed: ReadonlyMap<string, string> = new Map();
   const lookFrom = (from: BookRead | null): L => {
     const own = from === was ? change : once(() => changeOf(from));
-    return look({ was: from, now, bytes, worked, file: names?.file ?? null, edits: () => own().edits });
+    return look({ was: from, now, bytes, worked, beside, edits: () => own().edits });
   };
   const parts: readonly [Part, Part, Part, Part, Part] = [
-    () => change().findings,
+    async () => [...change().findings, ...(await sinceCopied(was, now, async (from) => faintFindings(from?.model ?? null, now.model, beside.books)))],
     async () => {
       const found = await sinceCopied(was, now, (from) => run(rules, lookFrom(from)));
       narrowed = narrowedIn(found);

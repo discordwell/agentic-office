@@ -1,7 +1,7 @@
 // readWorkbook: the model of an opened spreadsheet package. It reads the workbook part, every sheet, the styles,
 // strings, tables, names and notes, scans every kept part, settles each cell's role and the style classes, and lists
 // the hidden facts. A part the model needs that is not well formed refuses the read.
-import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import type { HiddenFact, OpenDocument, PackageRefusal } from "@agentic-office/contracts";
 import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { Area, PartName, SheetKey, XfIndex } from "@agentic-office/types";
 import {
@@ -208,6 +208,10 @@ function extIn({ ext }: SheetDraft, { head, pieces }: SheetRows): SheetDraft["ex
   return by === 0 ? ext : ext.map((e) => (e.src.start < head.length ? e : { ...e, src: { start: e.src.start + by, end: e.src.end + by } }));
 }
 
+/** The workbook with other sheets in their place; what it works out only for who asks stays so. */
+export const withSheets = (m: WorkbookModel, sheets: readonly SheetModel[]): WorkbookModel =>
+  Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(m), sheets: { value: sheets, enumerable: true } }) as WorkbookModel;
+
 const READ = new WeakMap<OpenDocument, WorkbookRead>();
 
 /** A caller that counts the work (`meter`) has a document read anew, and so has one that numbers its sheets by their names (`keys`). */
@@ -289,6 +293,7 @@ function* readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null):
       kind: body.kind,
       state: entry.state,
       protected: d.protected,
+      openRanges: d.openRanges,
       used: built.used,
       frozen: d.frozen,
       defaultWidth: d.defaultWidth,
@@ -328,14 +333,7 @@ function* readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null):
     yield;
   }
   const styles = stylesUsed(parts.value.styles, sheets);
-  const hidden = hiddenFacts({
-    sheets: models,
-    styles,
-    strings: parts.value.strings.unique,
-    names: defined,
-    kept,
-    linkTarget: (k) => relationshipsOf(doc, k.part).find((r) => r.external)?.target ?? null,
-  });
+  let hidden: HiddenFact[] | null = null;
   return {
     ok: true,
     model: {
@@ -348,7 +346,10 @@ function* readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null):
       savedBy: parts.value.savedBy,
       strict: packageConformance(doc) === "strict" || book.strictRoot,
       kept,
-      hidden,
+      // Every cell is looked at for these: worked out for who asks.
+      get hidden() {
+        return (hidden ??= hiddenFacts({ sheets: models, styles, strings: parts.value.strings.unique, names: defined, kept, linkTarget: (k) => relationshipsOf(doc, k.part).find((r) => r.external)?.target ?? null }));
+      },
       opens: book.opens,
       part: main,
     },

@@ -224,3 +224,7 @@ export function regionsOf(sheet: SheetModel, model: WorkbookModel): readonly Reg
   // table is derived again.
   return once(sheet, "regions", [model.styles, model.date1904], () => findIn(sheet, model)).regions;
 }
+
+/** Whether a pivot table counts exactly the region's rows, headings and all: whoever drew it says it is a list. */
+export const isCounted = (model: WorkbookModel, r: Region): boolean =>
+  model.kept.some((k) => k.kind === "pivot_cache" && k.reads.some((a) => a.sheet === r.sheet && a.range.top === (r.headerRow ?? r.data.first) && a.range.bottom === r.data.last && a.range.left >= r.range.left && a.range.right <= r.range.right));

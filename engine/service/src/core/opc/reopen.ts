@@ -69,3 +69,16 @@ export function* reopenSteps(doc: OpenDocument, limits: OpenLimits): Steps<OpenR
   };
   return yield* openedAsWritten(doc, limits, before);
 }
+
+/** The bytes `doc` was saved to, opened: with nobody between the two, every part is that of `doc`, and none is unpacked. */
+export const openOwn = (doc: OpenDocument, limits: OpenLimits): OpenResult => atOnce(ownSteps(doc, limits));
+
+/** As openOwn, in steps. */
+export function* ownSteps(doc: OpenDocument, limits: OpenLimits): Steps<OpenResult> {
+  const m = model(doc);
+  return yield* openedAsWritten(doc, limits, (entry, contentType) => {
+    const at = m.index.get(partKey(partNameOf(entry.name)));
+    const s = at === undefined ? undefined : m.slots[at];
+    return s?.part.contentType === contentType ? s.part : null;
+  });
+}

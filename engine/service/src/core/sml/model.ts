@@ -23,7 +23,7 @@ import type {
   XfIndex,
 } from "@agentic-office/types";
 import type { Brand } from "@agentic-office/ids";
-import type { FormulaForm, FormulaReading, FormulaRef } from "../formula/index.ts";
+import type { Beyond, FormulaForm, FormulaRef } from "../formula/index.ts";
 import type { ChartModel } from "./chart-model.ts";
 import type { Columns } from "./columns.ts";
 import type { PaperFacts } from "./paper-model.ts";
@@ -84,6 +84,8 @@ export interface SheetModel {
   readonly state: "visible" | "hidden" | "veryHidden";
   /** <sheetProtection sheet="1">. */
   readonly protected: boolean;
+  /** The ranges Allow Edit Ranges leaves open on a protected sheet, with no password. */
+  readonly openRanges: readonly Area[];
   /** The cells that hold an input or a cached value; never read from <dimension>. */
   readonly used: RangeAt | null;
   readonly frozen: { readonly rows: number; readonly cols: number } | null;
@@ -155,6 +157,11 @@ export interface CellRows {
 export interface CellStore extends CellRows {
   /** The cells in pieces of rows, from the top. A piece no write reached is the same object in the next draft. */
   readonly parts: readonly CellRows[];
+  /**
+   * Stands for a row and all it says: of two versions of a sheet of which one was made of the other, or read beside it, one
+   * object where they have the row alike; undefined for no row.
+   */
+  same(row: number): object | undefined;
   /** Where a cell's <c> element stands: the piece of its part's rows, by its place, and from where to where in it. */
   where(row: number, col: number): { readonly piece: number; readonly from: number; readonly to: number } | undefined;
   /** The piece that holds a row, or that a new row goes into. */
@@ -221,12 +228,13 @@ export interface FormulaInfo {
   /** The R1C1 form, the key of a formula group: "=RC[-1]-RC[-2]". An unparsed formula's is "=" and its text. */
   readonly relative: string;
   readonly refs: readonly FormulaRef[];
-  readonly sized?: FormulaReading["sized"] | undefined;
   readonly functions: readonly string[];
   /** environment: NOW, TODAY, RAND, RANDBETWEEN, CELL, INFO. indirect: OFFSET, INDIRECT. */
   readonly volatile: "none" | "environment" | "indirect";
   /** false: the tokenizer could not read it, or it names a sheet the workbook lacks. */
   readonly parsed: boolean;
+  /** The cells it reads that none of `refs` names (core/formula). */
+  readonly beyond?: Beyond | undefined;
 }
 /** A run along one axis whose formulas share one relative form; detected by core/regions. */
 export interface FormulaGroup {
