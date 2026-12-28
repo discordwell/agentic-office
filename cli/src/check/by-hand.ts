@@ -6,9 +6,8 @@ import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { modelOf } from "@agentic-office/service/folder/xlsx";
-import { readOf } from "./deck-shown.ts";
+import { type FileKind, readDeckOf } from "@agentic-office/service/ao/found";
 import { bytesOf, kindOf } from "./kinds.ts";
-import type { FileKind } from "./parts.ts";
 
 /** The versions of a document read alike, and what is asked of them; null where one of them cannot be read. */
 async function readAll<T>(files: readonly string[], env: NodeJS.ProcessEnv, limit: Limit, ask: <R>(kind: Lines<R>, reads: readonly R[]) => T): Promise<T | null> {
@@ -23,7 +22,7 @@ async function readAll<T>(files: readonly string[], env: NodeJS.ProcessEnv, limi
     case "workbook":
       return asked(bookLines, all.map(modelOf));
     case "pptx":
-      return asked(deckLines, all.map(readOf));
+      return asked(deckLines, all.map(readDeckOf));
     case "docx":
       return asked(wordLines, all.map((bytes) => {
         const opened = openPackage(bytes, DEFAULT_LIMITS);

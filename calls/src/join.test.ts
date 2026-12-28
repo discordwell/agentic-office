@@ -41,11 +41,11 @@ test("where theirs changed nothing, the bytes of now come back, and where now is
   expect(r.differs).toEqual([]);
 });
 
-test("the same words changed by both are a clash that prefer settles, and the rest of the line comes over", async () => {
+test("the same words changed by both are a clash that prefer settles for all that stands near them", async () => {
   const [theirs, now] = [lines("The barn is swept daily."), lines("The shed is swept weekly.")];
   const from = lines("The loft is swept weekly.");
   const r = await joined({ base: from, theirs, now });
-  expect(await texts(r.file)).toEqual(["The shed is swept daily."]);
+  expect(await texts(r.file)).toEqual(["The shed is swept weekly."]);
   expect(r.clashes).toMatchObject([{ base: "The loft is swept weekly.", theirs: "The barn is swept daily.", now: "The shed is swept weekly.", stands: "now", line: await named(r.file, "shed") }]);
   const other = await joined({ base: from, theirs, now }, { prefer: "theirs" });
   expect(await texts(other.file)).toEqual(["The barn is swept daily."]);
@@ -69,11 +69,11 @@ test("a change is taken back days later, and all that was written since stays", 
     { after: await named(base, "needles"), text: "The beam is tarred in May." },
     { remove: await named(base, "tar") },
   ]);
-  const later = (await changed(done.file, [{ line: await named(done.file, "loft"), text: "The large loft is swept daily, and the stair too." }])).file;
+  const later = (await changed(done.file, [{ line: await named(done.file, "loft"), text: "The large loft is swept daily." }])).file;
   const [words, added, gone] = done.changes;
   const back = (id: string | undefined): Promise<WordJoined> => joined({ base: done.file, theirs: base, now: later }, { only: [id ?? ""] });
-  expect(await texts((await back(words?.id)).file)).toEqual(["The large loft is swept weekly, and the stair too.", NEEDLES, "The beam is tarred in May.", GATE]);
-  expect(await texts((await back(added?.id)).file)).toEqual(["The large loft is swept daily, and the stair too.", NEEDLES, GATE]);
+  expect(await texts((await back(words?.id)).file)).toEqual(["The large loft is swept weekly.", NEEDLES, "The beam is tarred in May.", GATE]);
+  expect(await texts((await back(added?.id)).file)).toEqual(["The large loft is swept daily.", NEEDLES, GATE]);
   expect((await texts((await back(gone?.id)).file)).slice(-2)).toEqual([GATE, TAR]);
   const none = await joined({ base: done.file, theirs: base, now: later }, { only: ["zzzzzz", gone?.id ?? ""] });
   expect(none.notes).toMatchObject([{ code: "change_unknown", said: expect.stringContaining("zzzzzz") }]);
@@ -259,8 +259,8 @@ test("words that both put in stand once, and what one of them wrote on is kept, 
 });
 
 test("in a language written without spaces, both sides change a sentence at two places", async () => {
-  const r = await joined({ base: lines("今日は天気がいいです。"), theirs: lines("今日は天気がとてもいいです。"), now: lines("明日は天気がいいです。") });
-  expect(await texts(r.file)).toEqual(["明日は天気がとてもいいです。"]);
+  const r = await joined({ base: lines("今日は東の空の天気がいいです。"), theirs: lines("今日は東の空の天気がとてもいいです。"), now: lines("明日は東の空の天気がいいです。") });
+  expect(await texts(r.file)).toEqual(["明日は東の空の天気がとてもいいです。"]);
   expect(r.clashes).toEqual([]);
 });
 
@@ -472,4 +472,36 @@ test("of two comments that read alike, one is taken back", async () => {
   ]);
   const r = await joined({ base: done.file, theirs: from, now: done.file }, { only: [done.changes[1]?.id ?? ""] });
   expect((await linesOf(r.file)).map((l) => l.comments.length)).toEqual([1, 0]);
+});
+
+test("what a colleague proposes of a look, a page's too, comes over as theirs, and goes when it is taken back", async () => {
+  const BY_ANNA = 'w:author="Anna Strand" w:date="2026-12-18T10:00:00Z"';
+  const page = (right: number, more = ""): string => `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="${right}" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>${more}</w:sectPr>`;
+  const file = (look: string, own: string, sect: string): Uint8Array => word(para(run(LOFT)) + `<w:p>${own}<w:r>${look}<w:t>${GATE}</w:t></w:r></w:p>` + para(run(NEEDLES), { props: sect }) + para(run("End")));
+  const base = file("", "", page(1440));
+  const theirs = file(
+    `<w:rPr><w:b/><w:rPrChange w:id="1" ${BY_ANNA}><w:rPr/></w:rPrChange></w:rPr>`,
+    `<w:pPr><w:jc w:val="center"/><w:pPrChange w:id="2" ${BY_ANNA}><w:pPr/></w:pPrChange></w:pPr>`,
+    page(2000, `<w:sectPrChange w:id="3" ${BY_ANNA}>${page(1440)}</w:sectPrChange>`),
+  );
+  const proposed = async (f: Uint8Array): Promise<string[]> => (await linesOf(f)).flatMap((l) => l.pending.map((p) => `${p.kind} ${p.author} ${p.date}`)).sort();
+  expect(await proposed(theirs)).toHaveLength(3);
+  for (const how of [true, false]) {
+    const { file: both } = await joined({ base, theirs, now: base }, { tracked: how });
+    expect(await proposed(both)).toEqual(await proposed(theirs));
+    const back = await joined({ base: theirs, theirs: base, now: both }, { tracked: how });
+    expect(partOf(back.file)).not.toContain("Change ");
+    expect(partOf(back.file)).toContain('w:right="1440"');
+  }
+});
+
+test("a reference follows its clause directly, or tracked under the caller's name", async () => {
+  const see = para(run("See ") + field("REF _Ref1 \\r \\h", "1") + run("."));
+  const keys = para(marked("_Ref1", 1, run("Keys")), { props: ITEM });
+  const [base, theirs] = [word(keys + see), word(para(run("Ropes"), { props: ITEM }) + keys + see)];
+  for (const how of [true, false]) {
+    const r = await joined({ base, theirs, now: base }, { tracked: how });
+    expect((await texts(r.file)).at(-1)).toBe('See ⟦field REF: "2"⟧.');
+    expect(new Set([...partOf(r.file).matchAll(/w:author="([^"]*)"/gu)].map((m) => m[1]))).toEqual(new Set(how ? ["Ann Teal"] : []));
+  }
 });

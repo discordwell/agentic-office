@@ -1,4 +1,5 @@
 import { matchText } from "@agentic-office/contracts/marks";
+import { giveWay } from "@agentic-office/contracts/turns";
 import { factsOf, openedFile } from "./file.ts";
 import type { Laid, Layout } from "./layout.ts";
 import { chartsOn } from "./objects/charts.ts";
@@ -36,7 +37,7 @@ function given(layout: Layout, shown: readonly Laid[]): WordLine[] {
 
 /** A Word file's lines, in the order its folder has them, and its facts. */
 export async function readWord(file: Uint8Array, { part, find }: ReadOptions = {}): Promise<WordReading | Refused> {
-  const opened = openedFile(file);
+  const opened = await openedFile(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const layout = await linesOf(opened.file);
   const sought = find?.toLowerCase();
@@ -44,5 +45,8 @@ export async function readWord(file: Uint8Array, { part, find }: ReadOptions = {
   const holds = (text: string): boolean =>
     sought === undefined || [text, matchText(text)].some((t) => t.toLowerCase().includes(sought));
   const lines = layout.lines.filter((l) => (part === undefined || l.part === part) && holds(l.text));
-  return { ok: true, format: "word", lines: given(layout, lines), facts: factsOf(layout) };
+  await giveWay();
+  const shown = given(layout, lines);
+  await giveWay();
+  return { ok: true, format: "word", lines: shown, facts: factsOf(layout) };
 }

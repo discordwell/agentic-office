@@ -6,7 +6,7 @@ export { pictureFrames } from "./charts.ts";
 export { AMERICAN_HABITS, namesIn, type Habits } from "./habits.ts";
 export { formatCode } from "./numfmt-builtin.ts";
 export { formatKind, generalText, renderNumber, showsHours, type Rendered } from "./numfmt.ts";
-export { readWorkbook, type WorkbookRead } from "./read.ts";
+export { readWorkbook, workbookSteps, type WorkbookRead } from "./read.ts";
 export { NORMAL_EDGE, NORMAL_MARGINS } from "./page-settings.ts";
 export { fitsPages, NO_PRINT } from "./print.ts";
 export { DEFAULT_WIDTH } from "./sheet.ts";

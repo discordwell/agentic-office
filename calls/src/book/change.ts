@@ -13,7 +13,7 @@ import { faultSaid } from "../said.ts";
 import { withBooks } from "./links.ts";
 import { addressOf, cellSaid } from "./address.ts";
 import { Cells, changesOf } from "./changes.ts";
-import { bookIn, type Book } from "./open.ts";
+import { bookReady, type Book } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
 import { isReader, readerOf } from "./reader.ts";
 import { refusalSaid, sentence } from "./said.ts";
@@ -38,7 +38,7 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
   const { author, allOrNothing = true, onlyAsked = true, now = new Date(), tracked, limitMs = LIMIT_MS } = options;
   const reader = readerOf({ ...options, now });
   if (!isReader(reader)) return { ok: false, refused: [reader] };
-  const opened = bookIn(file);
+  const opened = await bookReady(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const end = performance.now() + limitMs;
   const writing: Writing = { author, now, reader, onlyAsked, limitMs, left: () => Math.max(0, Math.floor(end - performance.now())) };

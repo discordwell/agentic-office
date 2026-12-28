@@ -76,9 +76,11 @@ export function partings(seq: Seq): Partings {
   // Markdown has under a table's first row, which parts nothing.
   const attached = new Set(seq.attach.map((a) => `${a.at.file}:${a.at.line}`));
   const gap = (a: FolderLine, b: FolderLine): boolean => {
-    if (a.at.file !== b.at.file || b.at.line <= a.at.line + 1) return false;
+    // A long row goes on over lines of its own.
+    const end = a.at.line + (a.kind === "row" ? (a.goesOn ?? 0) : 0);
+    if (a.at.file !== b.at.file || b.at.line <= end + 1) return false;
     if (b.kind === "row" && b.underRule === true) return false;
-    for (let l = a.at.line + 1; l < b.at.line; l++)
+    for (let l = end + 1; l < b.at.line; l++)
       if (!attached.has(`${a.at.file}:${l}`)) return true;
     return false;
   };

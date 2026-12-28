@@ -2,7 +2,7 @@
 // whole paragraph or row is on no line of the new file, which shows them no more: it goes to the line that is gone. Words
 // written over in a change that the same author has pending are that change's still, and a struck note's mark is its line's.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { attr, placesAmong, REVISION_ELEMENTS, textContent, viewOf, type Named } from "@agentic-office/service/core";
+import { attr, child, placesAmong, REVISION_ELEMENTS, textContent, viewOf, type Named } from "@agentic-office/service/core";
 import type { StoryScope } from "@agentic-office/types";
 import type { Laid, Layout } from "./layout.ts";
 import { newNotes } from "./note-changes.ts";
@@ -10,9 +10,12 @@ import { newNotes } from "./note-changes.ts";
 export const idAt = (n: Named, i: number): string =>
   REVISION_ELEMENTS.has(n.name[i] ?? "") ? (attr(n, i, "w", "id") ?? "") : "";
 
-export function storiesOf(doc: OpenDocument): Map<StoryScope, Named> {
-  return new Map(viewOf(doc).wdoc.stories.map((s) => [s.scope, s.named] as const));
+export function storiesOf(doc: OpenDocument): ReadonlyMap<StoryScope, Named> {
+  const stories = byDoc.get(doc) ?? new Map(viewOf(doc).wdoc.stories.map((s) => [s.scope, s.named] as const));
+  byDoc.set(doc, stories);
+  return stories;
 }
+const byDoc = new WeakMap<OpenDocument, ReadonlyMap<StoryScope, Named>>();
 
 /** Where a part's revisions stand, in its order. */
 const revisionsIn = (n: Named): number[] => placesAmong(n, [...REVISION_ELEMENTS]);
@@ -30,6 +33,28 @@ export function pendingBefore(before: Layout, after: Layout, author: string): Se
 
 export function idsIn(n: Named): string[] {
   return revisionsIn(n).flatMap((i) => idAt(n, i) || []);
+}
+
+/** What Word marks a cell with that a column put in or took out, and what it records of a table, a row and a cell beside it. */
+const OF_CELL = ["w:cellIns", "w:cellDel"];
+const OF_COLUMN = new Set([...OF_CELL, "w:tcPrChange", "w:trPrChange", "w:tblGridChange"]);
+
+/** The revisions of the columns of the table at `table` that `author` put in or took out, with the words of their cells. */
+export function columnRevisions(n: Named, table: number, author: string): number[] {
+  const ofCell = (i: number): boolean => {
+    const cell = up(n, i).find((at) => n.name[at] === "w:tc");
+    const tcPr = cell === undefined ? -1 : child(n, cell, "w:tcPr");
+    return tcPr >= 0 && OF_CELL.some((name) => child(n, tcPr, name) >= 0);
+  };
+  return revisionsIn(n).flatMap((i) =>
+    i > table && i < (n.t.pair[table] ?? table) && attr(n, i, "w", "author") === author && (OF_COLUMN.has(n.name[i] ?? "") || ofCell(i)) ? [Number(idAt(n, i))] : [],
+  );
+}
+
+/** Whether a table has a column pending that `author` put in or took out. */
+export function hasColumnPending({ doc }: Layout, table: Laid, author: string): boolean {
+  const n = storiesOf(doc).get(table.scope);
+  return n !== undefined && columnRevisions(n, table.el, author).some((id) => revisionsIn(n).some((i) => OF_CELL.includes(n.name[i] ?? "") && idAt(n, i) === `${id}`));
 }
 
 /** The words in an element, without spaces: those that stand, or those the revisions of `by` struck. */
@@ -138,8 +163,13 @@ export function newRevisions(
     const holds = (l: Laid, s: Struck): boolean =>
       from !== undefined &&
       from.name.some((name, i) => i > l.el && i < (from.t.pair[l.el] ?? l.el) && name === s.name && wordsIn(from, i, null) === s.words);
+    /** Whether a line of the old file stood in what the line round this one was, as a paragraph of a control may. */
+    const couldBe = (l: Laid, { round }: Struck): boolean => {
+      const shell = round === null ? undefined : was.get(round);
+      return round === null || (shell !== undefined && l.el > shell.el && l.el < (from?.t.pair[shell.el] ?? shell.el));
+    };
     for (const s of struck.values()) {
-      const at = left.findIndex((l) => from?.name[l.el] === s.name && wordsIn(from, l.el, null) === s.words);
+      const at = left.findIndex((l) => couldBe(l, s) && from?.name[l.el] === s.name && wordsIn(from, l.el, null) === s.words);
       const [line] = at < 0 ? [s.round ?? left.find((l) => holds(l, s))] : left.splice(at, 1);
       if (line !== null && line !== undefined) put(line, s.ids);
     }
@@ -196,7 +226,9 @@ export function sameMarkup(before: Layout, was: Laid, after: Layout, now: Laid):
     const n = storiesOf(doc).get(l.scope);
     if (n === undefined || l.el < 0) return null;
     const last = n.t.pair[l.el] ?? l.el;
-    const row = l.kind === "table" ? n.name.findIndex((name, i) => i > l.el && i < last && name === "w:tr") : -1;
+    let row = l.kind === "table" ? l.el + 1 : -1;
+    while (row >= 0 && row < last && n.name[row] !== "w:tr") row++;
+    if (row === last) row = -1;
     // A note before this one gives it another id, as it does another number, and it is the same.
     return n.t.source.slice(n.t.start[l.el], n.t.start[row < 0 ? last : row]).replace(/(<(?:\w+:)?(?:foot|end)noteReference\b[^>]*?) (?:\w+:)?id="\d+"/gu, "$1");
   };

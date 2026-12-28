@@ -19,9 +19,9 @@ import { againstSource, crossedOf, lessCrossed, together, type Old } from "./joi
 import { keepsSheetOf } from "./kept-sheet.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import { lessMadeBefore } from "./own-made.ts";
-import { PARTS, type Done, type FileKind, type Names, type Part } from "./parts.ts";
+import { type FileKind, byExcel, findingLines, LATER, MAYBE_OTHERS } from "@agentic-office/service/ao/found";
+import { PARTS, type Done, type Names, type Part } from "./parts.ts";
 import { pdfParts } from "./pdf.ts";
-import { byExcel, findingLines, LATER, MAYBE_OTHERS } from "./say.ts";
 import { officeParts } from "./under-password.ts";
 import { valuesStored } from "./values.ts";
 import { wordParts } from "./word.ts";

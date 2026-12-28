@@ -20,6 +20,7 @@ import {
   reopenedText,
   statementText,
 } from "@agentic-office/contracts/results";
+import { giveWay } from "@agentic-office/contracts/turns";
 import type { CallId } from "@agentic-office/types";
 import { judgeByCore } from "./claims.ts";
 import { closeTurn } from "./close.ts";
@@ -130,6 +131,7 @@ export async function builtOf<X extends Parts>(
   if (!claim.ok) return invalid(s, call, claim.issues);
   for (const doc of s.docs.values()) await follow(s, doc);
   const failed = await failingChecks(s);
+  await giveWay();
   const judging = {
     claim: claim.claim,
     byText: claim.byText,
@@ -139,6 +141,7 @@ export async function builtOf<X extends Parts>(
   };
   // A list the model sent is compared with the record and counted, never a refusal: the record is the tool's.
   const differ = judgeByCore(s, judging).filter((m) => ASSERTED.has(m.kind)).length;
+  await giveWay();
   const mismatches: ClaimMismatch[] = [];
   const accepted = failed.length === 0;
   const held = accepted ? [] : heldOf(s, mismatches);

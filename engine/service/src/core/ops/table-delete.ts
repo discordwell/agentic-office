@@ -9,6 +9,7 @@ import { contentProblem } from "./content.ts";
 import { isMovedWhole } from "./table-blocks.ts";
 import { columnProblem, type Columns } from "./table-column.ts";
 import {
+  amongColumns,
   rowExpectText,
   shownRows,
   tableTarget,
@@ -104,12 +105,11 @@ const issue = (path: string, problem: string, expected: string): RefusalReason =
   issues: [{ path, problem, expected, didYouMean: null }],
 });
 
-function columnsDrop(c: Context, tt: TableTarget, index: number): Found<TableDrop> {
+function columnsDrop(c: Context, target: TableTarget, index: number): Found<TableDrop> {
+  const tt = amongColumns(target);
+  if (target.cell?.w.mark?.kind === "del") return refuse({ code: "no_change", index, why: "already_deleted" });
   const cell = tt.cell;
   if (cell === null) return refuse(issue(`ops[${index}].targets`, "no cell", "a cell anchor"));
-  const own = ownBy(c.stamp);
-  if (cell.w.mark !== null && cell.w.mark.kind === "del" && own(cell.w.mark))
-    return refuse({ code: "no_change", index, why: "already_deleted" });
   const cols = { from: cell.column, to: cell.column + cell.span - 1 };
   for (const [k, row] of tt.grid.rows.entries()) {
     const left = row.cells.filter(

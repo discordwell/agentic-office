@@ -10,8 +10,10 @@ import type {
   OpenLimits,
   Unwritable,
 } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorMap } from "@agentic-office/types";
 import { openPackage } from "../opc/index.ts";
+import { viewSteps } from "../projection/view.ts";
 import { readSide, type Side } from "./sides.ts";
 import { compareStories, type StoryCompare } from "./steps.ts";
 import { structureDiffs } from "./structure.ts";
@@ -51,24 +53,32 @@ interface Kept {
 const KEPT = new WeakMap<CompareSide["doc"], WeakMap<CompareSide["doc"], Kept>>();
 
 /** The compare with what a redline would write, for redline.ts and the scope check. */
-export function compareSides(before: CompareSide, after: CompareSide): Outcome {
+export const compareSides = (before: CompareSide, after: CompareSide): Outcome => atOnce(compareSteps(before, after));
+
+/** As compareSides, in steps. */
+export function* compareSteps(before: CompareSide, after: CompareSide): Steps<Outcome> {
   const of = KEPT.get(before.doc) ?? new WeakMap<CompareSide["doc"], Kept>();
   KEPT.set(before.doc, of);
   const had = of.get(after.doc);
   if (had !== undefined && had.a === before.anchors && had.b === after.anchors) return had.outcome;
-  const outcome = comparedAnew(before, after);
+  const outcome = yield* comparedAnew(before, after);
   of.set(after.doc, { a: before.anchors, b: after.anchors, outcome });
   return outcome;
 }
 
-function comparedAnew(before: CompareSide, after: CompareSide): Outcome {
+function* comparedAnew(before: CompareSide, after: CompareSide): Steps<Outcome> {
+  yield* viewSteps(before.doc);
   const ra = readSide("before", before.doc, before.anchors);
   if (!ra.ok) return ra;
+  yield* viewSteps(after.doc);
   const rb = readSide("after", after.doc, after.anchors);
   if (!rb.ok) return rb;
   const [a, b] = [ra.side, rb.side];
+  yield;
   const stories = compareStories(a, b);
+  yield;
   const classified = stories.map((s) => classify(s, a, b));
+  yield;
   const changes = stories.flatMap((s) =>
     s.steps.flatMap((step) => (step.change === null ? [] : [step.change])),
   );
@@ -76,6 +86,7 @@ function comparedAnew(before: CompareSide, after: CompareSide): Outcome {
     ...classified.flatMap((c) => c.unwritable),
     ...structureDiffs(a, b),
   ];
+  yield;
   const tokenPairs = stories.reduce(
     (n, s) =>
       n +

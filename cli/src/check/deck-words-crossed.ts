@@ -8,7 +8,7 @@ import { comeByClicks } from "@agentic-office/service/core/pml";
 import type { Box } from "@agentic-office/types";
 import { slideFit, type Placed } from "@agentic-office/deck/drawn";
 import type { DeckLook } from "./parts.ts";
-import { quoted, slidesOf, type Spot } from "./said-once.ts";
+import { quoted, slidesOf, type Spot } from "@agentic-office/service/ao/found";
 
 /** The part of a line's height its letters fill, from its top; and how much of its ends is left out, 0.05 in. */
 const LETTERS = { from: 0.35, to: 0.72 };

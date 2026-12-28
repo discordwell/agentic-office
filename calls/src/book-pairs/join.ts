@@ -7,7 +7,7 @@ import { macroNotes, signatureNotes } from "../kept.ts";
 import type { JoinOptions, Note, Refused, Versions } from "../types.ts";
 import { changesOf, movedOf, toldOf } from "./changes.ts";
 import { notesOf } from "./compare.ts";
-import { bookIn } from "../book/open.ts";
+import { bookReady } from "../book/open.ts";
 import { calculator } from "../book/calculator.ts";
 import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
 import type { BookChange, BookClash, BookJoined } from "../book/types.ts";
@@ -49,7 +49,7 @@ function leftOut(theirs: WorkbookModel, l: LeftOut, change: BookChange | undefin
 }
 
 export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date() }: JoinOptions): Promise<BookJoined | Refused> {
-  const files = [bookIn(base), bookIn(theirs), bookIn(now)];
+  const files = [await bookReady(base), await bookReady(theirs), await bookReady(now)];
   const [b, t, n] = files.flatMap((f) => (f.ok ? [f.book] : []));
   if (b === undefined || t === undefined || n === undefined) return { ok: false, refused: files.flatMap((f) => (f.ok ? [] : [f.refused])).slice(0, 1) };
   const told = toldOf(diffBooks(b.model, t.model));

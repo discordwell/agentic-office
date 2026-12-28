@@ -5,7 +5,7 @@ import { replaceParts } from "@agentic-office/service/core";
 import { linkEdits, type OtherBook } from "@agentic-office/service/core/sheet-write";
 import { readWorkbook } from "@agentic-office/service/core/sml";
 import type { Refusal } from "../types.ts";
-import { bookIn } from "./open.ts";
+import { bookReady } from "./open.ts";
 import type { Reader } from "./reader.ts";
 import { workedOut, type InMemory } from "./session.ts";
 
@@ -23,7 +23,7 @@ function* formulasIn(given: unknown): Iterable<string> {
 export async function withBooks(from: InMemory, books: Readonly<Record<string, Uint8Array>>, edits: readonly unknown[], reader: Reader, limitMs: number): Promise<InMemory | Refusal> {
   const others: OtherBook[] = [];
   for (const [file, bytes] of Object.entries(books)) {
-    const read = bookIn(bytes);
+    const read = await bookReady(bytes);
     if (!read.ok) return { edit: null, code: "book_unread", said: `${file}, handed in as \`books\`, cannot be read: ${read.refused.said}` };
     others.push({ file, model: read.book.model });
   }

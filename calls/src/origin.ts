@@ -55,21 +55,20 @@ function apart(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): 
   return out;
 }
 
+/** The words of what stands in one of two and not in the other, each with how often. */
+function singly(of: ReadonlyMap<string, number>, other: ReadonlyMap<string, number>): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [line, n] of of) for (let k = other.get(line) ?? 0; k < n; k++) for (const w of line.split(/\s+/u)) if (w !== "") add(out, w);
+  return out;
+}
+
 const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, k) => x === b[k]);
-const begins = (a: Uint8Array, b: Uint8Array): boolean => a.length >= b.length && b.every((x, k) => x === a[k]);
-const isPdf = (bytes: Uint8Array): boolean => new TextDecoder("latin1").decode(bytes.subarray(0, 1024)).includes("%PDF-");
 const refused = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
 /** Which of `earlier` the file `theirs` was made from. */
 export function originOf(theirs: Uint8Array, earlier: readonly Uint8Array[]): Origin | Refused {
   const kind = kindOfBytes(theirs, DEFAULT_LIMITS);
   const equal = earlier.flatMap((e, k) => (same(e, theirs) ? [k] : []));
-  if (kind === null && isPdf(theirs)) {
-    // A program that adds to a PDF leaves the bytes it had first in the file.
-    const [first] = earlier.flatMap((e, k) => (isPdf(e) && begins(theirs, e) ? [k] : [])).sort((a, b) => (earlier[b]?.length ?? 0) - (earlier[a]?.length ?? 0));
-    if (first === undefined) return refused("origin_untold", "Which version a PDF was made from is told only where it holds that version's bytes, and this one holds none of them.");
-    return { ok: true, format: "pdf", index: equal.at(-1) ?? first, sure: equal.length < 2 };
-  }
   const mine = kind === null ? null : contentOf(theirs);
   if (kind === null || mine === null) return refused("file_unreadable", "`theirs` is no Word document, workbook, deck or PDF that can be read.");
   const format = FORMATS[kind];
@@ -77,11 +76,12 @@ export function originOf(theirs: Uint8Array, earlier: readonly Uint8Array[]): Or
   const all = earlier.flatMap((e, index) => {
     const content = kindOfBytes(e, DEFAULT_LIMITS) === kind ? contentOf(e) : null;
     if (content === null) return [];
-    const [words, markup] = [apart(content.words, mine.words), apart(content.markup, mine.markup)];
+    const [words, single, markup] = [apart(content.words, mine.words), apart(singly(content.words, mine.words), singly(mine.words, content.words)), apart(content.markup, mine.markup)];
     const both = size(content.words) + size(mine.words);
-    return both > 0 && words > both * (1 - SHARED) ? [] : [{ index, words, markup }];
+    return both > 0 && words > both * (1 - SHARED) ? [] : [{ index, words, single, markup }];
   });
-  all.sort((a, b) => a.words - b.words || a.markup - b.markup || b.index - a.index);
+  // Of two versions that are as many lines away, it is the one that is fewer words away in those lines.
+  all.sort((a, b) => a.words - b.words || a.single - b.single || a.markup - b.markup || b.index - a.index);
   const [best, next] = all;
-  return { ok: true, format, index: best?.index ?? null, sure: best !== undefined && (next === undefined || next.words !== best.words || next.markup !== best.markup) };
+  return { ok: true, format, index: best?.index ?? null, sure: best !== undefined && (next === undefined || next.words !== best.words || next.single !== best.single || next.markup !== best.markup) };
 }

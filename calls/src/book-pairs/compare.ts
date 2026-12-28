@@ -2,7 +2,7 @@
 import { diffBooks, thingsOf, type BookDiff, type BookThings, type LostKind } from "@agentic-office/service/core/book-pairs";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import type { Note, Refused } from "../types.ts";
-import { bookIn } from "../book/open.ts";
+import { bookReady } from "../book/open.ts";
 import { changesOf, movedOf } from "./changes.ts";
 import { addressOf } from "./lines.ts";
 import type { BookCompared } from "../book/types.ts";
@@ -46,7 +46,7 @@ export function notesOf(d: BookDiff, things: BookThings): Note[] {
 }
 
 export async function compareBooks(old: Uint8Array, now: Uint8Array): Promise<BookCompared | Refused> {
-  const [a, b] = [bookIn(old), bookIn(now)];
+  const [a, b] = [await bookReady(old), await bookReady(now)];
   if (!a.ok) return { ok: false, refused: [a.refused] };
   if (!b.ok) return { ok: false, refused: [b.refused] };
   const d = diffBooks(a.book.model, b.book.model);

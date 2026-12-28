@@ -27,7 +27,8 @@ import {
   type WPara,
   type WSdtBlock,
 } from "../wml/index.ts";
-import { tieOf, type Tie } from "./data.ts";
+import { bindingOf, type Tie } from "./data.ts";
+import { hintOf } from "./hint.ts";
 
 export type ControlPiece = Extract<Piece, { k: "control" }>;
 export type OlderPiece = Extract<Piece, { k: "field" }>;
@@ -75,7 +76,9 @@ export interface FormField {
   readonly shut: Shut | null;
   /** The data it is tied to, which Word puts in its place as it opens the file: `value` is what that holds. */
   readonly tie: Tie | null;
-  /** The words the file shows still, where the data says otherwise; null where they agree. */
+  /** The path of a tie that is not read: a value goes into the words alone. */
+  readonly unread: string | null;
+  /** The words the file shows still, its hint among them, where the data says otherwise; null where they agree. */
   readonly stale: string | null;
   readonly sites: readonly FieldSite[];
 }
@@ -167,10 +170,11 @@ class Finder {
     if (VALUES.has(p.props.kind)) this.add(p.props, { ...this.at, para, is: p }, [p.children], null);
   }
 
-  /** Whether all of a control's words are in the style of a hint: a rejection gives back a hint, and not its flag. */
-  private hints(paras: readonly (readonly Piece[])[]): boolean {
-    const words = paras.flatMap(wordsIn);
-    return words.length > 0 && words.every((p) => isHintStyle(this.wdoc.sheet, p.rStyle));
+  /** Whether a control's words are a hint, in the style of one or those it names: a rejection gives back a hint, and not its flag. */
+  private hints(paras: readonly (readonly Piece[])[], words: string, n: Named, props: ControlProps): boolean {
+    const all = paras.flatMap(wordsIn);
+    if (all.length === 0) return false;
+    return all.every((p) => isHintStyle(this.wdoc.sheet, p.rStyle)) || (props.pr >= 0 && hintOf(this.doc, this.wdoc, n, props)?.words === words);
   }
 
   private add(props: ControlProps, site: FieldSite, paras: readonly (readonly Piece[])[], why: Shut | null): void {
@@ -179,11 +183,12 @@ class Finder {
     const reads = paras.map((p) => present(p, this.wdoc));
     const words = plain(reads.map((r) => r.text).join("\n"));
     const more = reads.some((r) => r.units.length > 0 || r.inline.some((t) => t.t === "atom"));
-    const hint = (props.placeholder || this.hints(paras)) && props.box === null ? words : null;
+    const hint = (props.placeholder || this.hints(paras, words, n, props)) && props.box === null ? words : null;
     const kind = KINDS[props.kind] ?? "words";
     const value = props.box !== null ? props.box.checked : hint === null ? words : "";
+    const prompt = hint ?? (props.items.length > 0 && props.pr >= 0 ? (hintOf(this.doc, this.wdoc, n, props)?.words ?? null) : null);
     const locked = props.lock === "content" || props.lock === "both";
-    const tie = tieOf(this.doc, n, props.pr);
+    const { tie, unread } = bindingOf(this.doc, n, props.pr);
     const formatted = props.pr >= 0 && child(n, props.pr, "w15:dataBinding") >= 0;
     const f: Found = {
       raw: id < 0 ? "" : (wVal(n, id) ?? ""),
@@ -193,7 +198,7 @@ class Finder {
       value,
       hint,
       // Word starts a list with its prompt, an item with no value of its own: chosen, it puts the prompt back.
-      choices: props.items.flatMap((i) => (i.value === "" || i.display === "" || i.display === hint ? [] : [i.display])),
+      choices: props.items.flatMap((i) => (i.value === "" || i.display === "" || i.display === prompt ? [] : [i.display])),
       free: props.kind === "combo_box",
       pattern: props.date?.format ?? null,
       lid: props.date?.lid ?? null,
@@ -201,13 +206,16 @@ class Finder {
       max: null,
       shut: locked ? "locked" : kind === "picture" ? "picture" : formatted ? "formatted" : (why ?? (more && props.box === null ? "holds_more" : null)),
       tie,
+      unread,
       stale: null,
       sites: [site],
     };
     // Word goes by the data. An empty place it leaves to what stands there.
     const said = tie === null || tie.held === "" || kind === "picture" ? null : shownFrom(f, tie.held);
     const differs = said !== null && (typeof said.value === "boolean" ? said.value !== value : bare(said.value) !== bare(words) && !(said.day !== null && namesDay(words, said.day)));
-    this.found.push(said !== null && differs ? { ...f, value: said.value, hint: null, day: said.day, stale: typeof value === "boolean" ? (value ? "☒" : "☐") : words } : f);
+    // Words in the look of a hint are none of it where the data holds them.
+    if (said !== null && (differs || hint !== null)) this.found.push({ ...f, value: said.value, day: said.day, stale: typeof value === "boolean" ? (value ? "☒" : "☐") : words });
+    else this.found.push(said?.day == null ? f : { ...f, day: said.day });
   }
 
   private older(p: OlderPiece, para: WPara): void {
@@ -240,6 +248,7 @@ class Finder {
       max: input?.max ?? null,
       shut: olderShut(n, p.at) ? "locked" : worked ? "worked_out" : (form === undefined && p.box === undefined) || p.end < 0 || read.inline.some((t) => t.t === "atom") ? "holds_more" : null,
       tie: null,
+      unread: null,
       stale: null,
       sites: [{ ...this.at, para, is: p }],
     });
@@ -283,7 +292,9 @@ function dayOf(words: string, pattern: string | null, lid: string | null, stored
   if (stored !== null && dateOf(stored.slice(0, 10), { format: pattern ?? "", lid })?.shown === words) return stored.slice(0, 10);
   const bare = (pattern ?? "").replaceAll(/'[^']*'/gu, "");
   const whole = /d/iu.test(bare.replaceAll(/d{3,}/giu, "")) && bare.includes("M") && /y/iu.test(bare);
-  return (whole ? dateOf(words, { format: pattern ?? "", lid }) : null)?.full.slice(0, 10) ?? stored?.slice(0, 10) ?? null;
+  const read = (whole ? dateOf(words, { format: pattern ?? "", lid }) : null)?.full.slice(0, 10);
+  // One left from a value that was rejected is of other words.
+  return read ?? (stored !== null && namesDay(words, stored.slice(0, 10)) ? stored.slice(0, 10) : null);
 }
 
 /** Whether words name a day in whatever pattern: by its year and its number, or by its year alone. */
@@ -299,6 +310,7 @@ const bare = (words: string): string => words.replace(/\s+/gu, " ").trim();
 export function shownFrom(f: Pick<FormField, "kind" | "pattern" | "lid"> & Pick<FormField, "sites">, held: string): { readonly value: string | boolean; readonly day: string | null } {
   const [site] = f.sites;
   if (f.kind === "tick") return { value: /^(?:1|true)$/iu.test(held.trim()), day: null };
+  if (held === "") return { value: "", day: null };
   if (f.kind === "choice" && site !== undefined && site.is.k !== "field") return { value: site.is.props.items.find((i) => i.value === held)?.display ?? held, day: null };
   const day = f.kind === "date" ? /^\d{4}-\d\d-\d\d(?=T|Z|$)/u.exec(held.trim())?.[0] : undefined;
   if (day === undefined) return { value: held, day: null };
@@ -368,8 +380,8 @@ export const nthOf = (all: readonly FormField[], f: FormField): number =>
 export const tiedField = (doc: OpenDocument, scope: StoryScope, at: number): FormField | undefined =>
   formFields(doc).find((f) => f.tie !== null && f.sites.some((s) => s.scope === scope && s.is.at === at));
 
-/** What the text of a field reads in the file, whatever its data says. */
-export const textIn = (f: FormField): string | boolean => (f.stale === null ? f.value : f.kind === "tick" ? f.value !== true : f.stale);
+/** What the text of a field reads in the file, whatever its data says; "" for its hint. */
+export const textIn = (f: FormField): string | boolean => (f.kind === "tick" ? (f.stale === null) === (f.value === true) : f.hint !== null ? "" : (f.stale ?? f.value));
 
 /** A field its maker locked shows its data all the same; one that holds more than words is Word's to bring up to date. */
 export const WRITTEN: ReadonlySet<Shut | null> = new Set([null, "locked"]);

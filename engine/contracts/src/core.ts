@@ -369,6 +369,8 @@ export interface DocSession {
   /** The session's documents, each by its id and its file name. */
   documents(): Promise<readonly { readonly file: FileId; readonly name: string }[]>;
   outline(input: unknown, call: CallId): Promise<OutlineOutput | Refused>;
+  /** The parts of a document that the policy keeps from changes, as its outline lists them. */
+  protectedParts(file: FileId): readonly ProtectedPart[];
   read(input: unknown, call: CallId): Promise<ReadOutput | Refused>;
   /** Every story of the draft whole, its tables with their grids, as a folder lays them out: reads with no window. */
   stories(doc: FileId): Promise<readonly Projection[]>;

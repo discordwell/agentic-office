@@ -2,6 +2,7 @@
 // strings, tables, names and notes, scans every kept part, settles each cell's role and the style classes, and lists
 // the hidden facts. A part the model needs that is not well formed refuses the read.
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { Area, PartName, SheetKey, XfIndex } from "@agentic-office/types";
 import {
   mainDocumentPart,
@@ -213,15 +214,18 @@ function xfsInTabOrder(sheets: readonly SheetModel[]): ReadonlyMap<XfIndex, numb
 const READ = new WeakMap<OpenDocument, WorkbookRead>();
 
 /** `keys`: numbers for its sheets by their names, in place of the file's own. A document never changes, so it is read once. */
-export function readWorkbook(doc: OpenDocument, meter?: WorkMeter, keys: SheetKeys | null = null): WorkbookRead {
+export const readWorkbook = (doc: OpenDocument, meter?: WorkMeter, keys: SheetKeys | null = null): WorkbookRead => atOnce(workbookSteps(doc, meter, keys));
+
+/** As readWorkbook, in steps. */
+export function* workbookSteps(doc: OpenDocument, meter?: WorkMeter, keys: SheetKeys | null = null): Steps<WorkbookRead> {
   const had = meter === undefined && keys === null ? READ.get(doc) : undefined;
   if (had !== undefined) return had;
-  const read = readNow(doc, meter ?? workMeter(), keys);
+  const read = yield* readNow(doc, meter ?? workMeter(), keys);
   if (meter === undefined && keys === null) READ.set(doc, read);
   return read;
 }
 
-function readNow(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): WorkbookRead {
+function* readNow(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): Steps<WorkbookRead> {
   if (packageKind(doc) !== "spreadsheet")
     return refuse("unsupported_main_part", "the package is not a workbook");
   const main = mainDocumentPart(doc);
@@ -233,11 +237,13 @@ function readNow(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): W
   const book = read.book;
   const parts = readBookParts(doc, main, meter);
   if (!parts.ok) return { ok: false, refusal: parts.refusal };
+  yield;
   const sheets: SheetRead[] = [];
   for (const entry of book.sheets) {
     const s = readOne(doc, main, entry, parts.value, book.date1904, meter);
     if ("reason" in s) return { ok: false, refusal: s };
     sheets.push(s);
+    yield;
   }
   const names = sheetNames(book.sheets);
   const named = JSON.stringify(book.sheets.map((s) => [s.name, s.key]));
@@ -264,7 +270,8 @@ function readNow(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): W
     sheetName: (key: SheetKey) => byKey.get(key) ?? String(key),
     meter,
   });
-  const models = sheets.map((s): SheetModel => {
+  yield;
+  const modelOf = (s: SheetRead): SheetModel => {
     const pivots = kept
       .filter((k) => k.kind === "pivot_table")
       .flatMap((k) => k.occupies.filter((o) => o.sheet === s.entry.key).map((o) => o.range));
@@ -307,7 +314,12 @@ function readNow(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): W
       },
       paper: paperOf(s.page.page),
     };
-  });
+  };
+  const models: SheetModel[] = [];
+  for (const s of sheets) {
+    models.push(modelOf(s));
+    yield;
+  }
   const styles = styleTable(parts.value.styles, xfsInTabOrder(models));
   const hidden = hiddenFacts({
     sheets: models,
