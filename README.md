@@ -857,14 +857,14 @@ both.changes; // what came over: the same four as above
 both.differs.map((c) => c.now); // ["C6: 5", "E6: =C6*D6 → 105"]: what who has `theirs` open must still take in
 ```
 
-Rows that both sides wrote under one list both stand, and its sum has both; a row that both wrote alike stands once, and a
-total that one of them put there stays last. Formulas go with their rows. One that reads
-changes of both sides is worked out again; any other keeps the value that its side had. The same cell changed on both
-sides stands as `prefer` says, and `clashes` has its three texts. What one side typed into a row, a column or a sheet
-that the other took out stands with it, whatever `prefer` says, and is a clash. A change that the file cannot take, as
-one inside a PivotTable, is left out and told by a note, `not_brought`. Before it answers, `join` counts what people
-typed, in cells, comments, links, titles and footers: were a word missing that nobody took out and that no clash tells,
-it would refuse with `words_lost`, and with `words_misplaced` were a value in another row than beside its own.
+Rows that both sides wrote under one list both stand, and its sum has both; a row that both wrote alike stands once, and
+a total that one of them put there stays last. Formulas go with their rows. One that reads changes of both sides is
+worked out again; any other keeps the value that its side had. The same cell changed on both sides stands as `prefer`
+says, and `clashes` has its three texts. What one side typed into a row, a column or a sheet that the other took out
+stands with it, whatever `prefer` says, and is a clash. A change that the file cannot take, as one inside a PivotTable,
+is left out and told by a note, `not_brought`. Before it answers, `join` counts what people typed, in cells, comments,
+links, titles and footers: were a word missing that nobody took out and that no clash tells, it would refuse with
+`words_lost`, and with `words_misplaced` were a value in another row than beside its own.
 
 Looks, widths, merged cells, filters, rules, comments, links, tables, names, charts and the sheets' own settings come over
 as cells do, each to where its cells are now. A look is brought by its properties, so a cell that one side made bold and
