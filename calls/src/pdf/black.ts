@@ -79,8 +79,8 @@ const ENDED = 4;
 
 const meet = (a: Rect, b: Rect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.top < b.bottom && b.top < a.bottom;
 
-/** `now`: where a page of the file given stands in this one, both from 0; null where it is out. */
-export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black, now: (page: number) => number | null): Promise<BlackMade> {
+/** `now`: where a page of the file given stands in this one, both from 0; null where it is out. `alone`: no other edit was made in it. */
+export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black, now: (page: number) => number | null, alone: boolean): Promise<BlackMade> {
   const none = { file, read: last, notes: [], black: [], words: [], besides: false };
   // All pages are read, but where every edit names its own.
   const { engine } = last;
@@ -140,10 +140,11 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
     const [first] = asked;
     return { ...none, refused: made.refused.map((r) => refuse(black.find((b) => "page" in r && b.page === r.page)?.k ?? first?.k ?? null, ...said(r))) };
   }
-  engine.only = only;
+  // Every other page is drawn from what it was, and was searched.
+  engine.only = alone && only === undefined ? made.pages : only;
   const again = await readOnce(made.doc, engine);
   if (!again.ok) return { ...none, refused: [refuse(null, "check_failed", "The file does not read again")] };
-  const still = await stillOn(readOf(again.state, engine), asked.flatMap((a) => ("words" in a && a.page === null ? [a] : [])));
+  const still = await stillOn(readOf(again.state, engine), asked.flatMap((a) => ("words" in a && a.page === null ? [a] : [])), made.pages);
   if (still !== null) return { ...none, refused: [refuse(still.k, "not_provable", `Page ${still.page + 1} would still say some of it, so the file is not given back`)] };
   // Under a box on a picture nobody here reads what goes, so that a title or a bookmark that says it is not known either.
   const unread = words.some((w) => w.page === null) || (model.meta.title === null && model.outline.length === 0) ? [] : [...boxed].flatMap(([page, rects]) => {
@@ -163,13 +164,14 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
   return { file: made.bytes, read: readOf(again.state, engine), refused: [], notes, black: black.map(({ k, page, box }) => ({ k, page, box })), words: asked.flatMap((a) => ("words" in a ? [{ k: a.k, words: a.words }] : [])), besides: made.copies.size > 0 || made.marks };
 }
 
-/** The first page that still has words asked for, searched again as whoever gets the file would; null where none has. */
-async function stillOn({ doc, model, engine }: Read, all: readonly { readonly k: number; readonly words: string }[]): Promise<{ readonly k: number; readonly page: number } | null> {
+/** The first of the pages that were written that still has words asked for, searched again as whoever gets the file would; null where none has. */
+async function stillOn({ doc, model, engine }: Read, all: readonly { readonly k: number; readonly words: string }[], pages: ReadonlySet<number>): Promise<{ readonly k: number; readonly page: number } | null> {
   const opened = all.length === 0 ? null : await engine.open(doc.plain, 20_000);
   if (opened === null) return null;
   if ("refused" in opened) return { k: all[0]?.k ?? 0, page: 0 };
   try {
     for (const [page, p] of model.pages.entries()) {
+      if (!pages.has(page)) continue;
       const chars = await opened.chars(page);
       const a = all.find((w) => wordsAt(p, chars, w.words).length > 0);
       if (a !== undefined) return { k: a.k, page };

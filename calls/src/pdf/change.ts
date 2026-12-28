@@ -147,7 +147,7 @@ async function written(file: Uint8Array, read: Read, asked: Asked, by: By): Prom
     const at = items === undefined ? page : items.findIndex((i) => "own" in i && i.own === page);
     return at < 0 ? null : at;
   };
-  const { file: black, read: last, refused, notes, ...blacked } = await blackedOut(paged.file, asGiven(paged.read), asked.black, now);
+  const { file: black, read: last, refused, notes, ...blacked } = await blackedOut(paged.file, asGiven(paged.read), asked.black, now, paged.file === file);
   return { ...paged, file: black, read: last, refused, notes: [...paged.notes, ...notes], blacked };
 }
 

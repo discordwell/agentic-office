@@ -80,6 +80,8 @@ export type BlackOut =
       readonly copies: ReadonlySet<Copy>;
       /** Fields and marks went, or what they held. */
       readonly marks: boolean;
+      /** The pages that are otherwise now, by their place from 0: black, or without a mark. */
+      readonly pages: ReadonlySet<number>;
       /** Other fields and marks say the words too. */
       readonly elsewhere: boolean;
       /** The numbers that a typeface gives its letters spell some of it. */
@@ -255,7 +257,8 @@ export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEng
   const left = painted.size === 0 ? null : reachable(again.doc);
   // Whoever takes a typeface apart finds its letters in the order in which many programs number them, that of their first use.
   const numbered = [...tables].some((face) => tells.drawn([...lettersOfFace(doc, face)].sort(([a], [b]) => a - b).map(([, t]) => t).join("")));
-  return { ok: true, bytes, doc: again.doc, numbered, copies, marks: marks.size > 0, elsewhere: proof.elsewhere, pictures: [...painted].some((r) => left?.has(r) === true) };
+  const pages = new Set([...ask.areas.keys(), ...taken.keys(), ...nodes.flatMap((n, i) => (annotsOf(doc, n).some((r) => marks.has(r)) ? [i] : []))]);
+  return { ok: true, bytes, doc: again.doc, pages, numbered, copies, marks: marks.size > 0, elsewhere: proof.elsewhere, pictures: [...painted].some((r) => left?.has(r) === true) };
 }
 
 /** What a mark is known by in another state of the file, beside its number: its own name, which is not to be read here. */
