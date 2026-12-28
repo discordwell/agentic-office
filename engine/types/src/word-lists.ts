@@ -9,6 +9,6 @@ export type NewContents = { readonly levels: number } | { readonly captions: str
 
 /** A new caption (NewBlock.caption), the block's `text` its words after the label and the number. */
 export interface NewCaption {
-  /** Left out: that of the document's captions of such things, else "Table" beside a table and "Figure" elsewhere. */
+  /** Left out: what the document calls such things, else "Table" beside a table and "Figure" elsewhere. */
   readonly label?: string;
 }

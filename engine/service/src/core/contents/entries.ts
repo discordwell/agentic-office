@@ -10,7 +10,7 @@ import { viewOf } from "../projection/view.ts";
 import { paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { Named, WDoc, WPara } from "../wml/index.ts";
 import { tocFields, type TocField } from "./fields.ts";
-import { candidates, levelOf, titles } from "./headings.ts";
+import { candidates, inPart, levelOf, titles } from "./headings.ts";
 import { contentsHeld, contentsIn, heldFor, LISTED_UNDER, levelHeld, NOTHING_HELD, numberShown } from "./held.ts";
 import { keptPages } from "./kept-pages.ts";
 import { parted, unnumbered as withoutNumber, words } from "./parted.ts";
@@ -217,9 +217,32 @@ export function contentsBehind(before: OpenDocument, now: OpenDocument): string[
   return [...listed(now)].flatMap(([why, entries]) => (was.get(why) === entries ? [] : [why]));
 }
 
+/** A heading or a caption that an entry does not show whole. */
+export interface Unlisted {
+  /** Its paragraph, by its token. */
+  readonly at: number;
+  /** What it shows that the entry goes without, each kind once: "an equation". */
+  readonly left: readonly string[];
+  /** It has no entry, as nothing else is in it. */
+  readonly none: boolean;
+}
+
+/** What the first list of the body that begins after token `from` goes without of what it collects. */
+export function contentsUnlisted(doc: OpenDocument, from: number): Unlisted[] {
+  const view = viewOf(doc);
+  const story = view.wdoc.stories.find((s) => s.scope === "body");
+  const blocks = view.stories.find((s) => s.scope === "body")?.blocks ?? [];
+  const f = story && contentsIn(story, view.wdoc.sheet, blocks).find((x) => x.begin > from);
+  return f === undefined
+    ? []
+    : inPart(f, blocks).flatMap(({ para, text, left }) =>
+        left.length === 0 || levelOf(f.switches, view.wdoc.sheet, para) === null ? [] : [{ at: para.at, left, none: words(text) === "" }],
+      );
+}
+
 /** A list of contents or captions that the changes to a file left behind. */
 export interface ContentsMissed {
-  /** The paragraph it starts in, by its token in the changed file. */
+  /** Where its field begins, by its token in the changed file. */
   readonly at: number;
   /** The captions it lists, "figure"; null for a list of headings. */
   readonly captions: string | null;
@@ -241,6 +264,6 @@ export function contentsMissed(before: OpenDocument, now: OpenDocument): Content
     const old = was.get(f.instr)?.[k];
     const wants = read(entries);
     if (old === undefined || wants === read(old.entries) || wants === read(f.entries)) return [];
-    return [{ at: f.paras[0]?.at ?? 0, captions: f.switches.captions, left: f.unsupported ?? own.off }];
+    return [{ at: f.begin, captions: f.switches.captions, left: f.unsupported ?? own.off }];
   });
 }

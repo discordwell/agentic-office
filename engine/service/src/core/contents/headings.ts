@@ -10,6 +10,7 @@ import {
 import type { WPara } from "../wml/index.ts";
 import { countsIn, seriesOf } from "./captions.ts";
 import type { TocField, TocSwitches } from "./fields.ts";
+import { listedIn } from "./listed.ts";
 import { words } from "./parted.ts";
 
 /**
@@ -45,7 +46,9 @@ export const titles = (f: TocField, sheet: StyleSheet, p: WPara): boolean => {
  */
 export interface Candidate {
   readonly para: WPara;
+  /** Its words as an entry has them, and what it shows beside them that no entry holds (listed.ts). */
   readonly text: string;
+  readonly left: readonly string[];
   readonly label: string | null;
   readonly uncounted: boolean;
   readonly block: number;
@@ -53,17 +56,19 @@ export interface Candidate {
 }
 
 /** The paragraphs of the text with words that `f` may collect: those of its part, its own apart. */
-export function candidates(f: TocField, blocks: readonly ViewBlock[]): Candidate[] {
+export const candidates = (f: TocField, blocks: readonly ViewBlock[]): Candidate[] => inPart(f, blocks).filter((c) => words(c.text) !== "");
+
+/** The same with those that have none. */
+export function inPart(f: TocField, blocks: readonly ViewBlock[]): Candidate[] {
   const own = new Set(f.paras.map((p) => p.at));
-  const isIn = ({ para, text }: Candidate): boolean =>
-    !own.has(para.at) && words(text) !== "" && para.at >= f.part.from && para.at < f.part.to;
+  const isIn = ({ para }: Candidate): boolean => !own.has(para.at) && para.at >= f.part.from && para.at < f.part.to;
   return blocks.flatMap((b, block): Candidate[] => {
     if (b.body.k === "text" && b.source.k === "p") {
       const label = b.body.list?.label ?? null;
       const uncounted = b.body.list !== null && label === null;
-      return [{ para: b.source.para, text: b.body.text, label, uncounted, block, held: false }];
+      return [{ para: b.source.para, ...listedIn(b.source.para.pieces), label, uncounted, block, held: false }];
     }
     if (b.body.k !== "opaque") return [];
-    return (b.body.held ?? []).map((h) => ({ ...h, uncounted: false, block, held: true }));
+    return (b.body.held ?? []).map(({ para, label }) => ({ para, ...listedIn(para.pieces), label, uncounted: false, block, held: true }));
   }).filter(isIn);
 }

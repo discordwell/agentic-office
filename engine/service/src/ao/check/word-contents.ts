@@ -4,7 +4,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { contentsHeld } from "../../core/contents/held.ts";
 import { contentsListed, type ContentsListed, type ListedEntry } from "../../core/contents/entries.ts";
-import { words as plainWords } from "../../core/contents/parted.ts";
+import { plainWords } from "../../core/contents/parted.ts";
 import { attr, child, sectionProps, type WPara } from "../../core/index.ts";
 import { withoutError } from "./error-texts.ts";
 import { cut, listed as inWords, some, type Finding } from "./things.ts";

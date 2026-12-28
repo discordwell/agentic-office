@@ -18,6 +18,7 @@ import {
   type Named,
 } from "../../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../../xml/index.ts";
+import { MARKERS, openMarkers, source } from "./merges.ts";
 import { Survivors } from "./survivors.ts";
 import { holder, outermost, type Range } from "./taken.ts";
 
@@ -313,7 +314,7 @@ export function wrapperPass(pass: Pass, part: PartName, before: Emptied, w: Part
   const gone = (xs: readonly Wrapper[], flags: readonly boolean[]): Wrapper[] =>
     xs.length !== flags.length
       ? []
-      : xs.filter((x, k) => flags[k] === true && x.content.length === 0);
+      : xs.filter((x, k) => flags[k] === true && x.content.every((c) => x.block && MARKERS.has(n.name[c] ?? "")));
   const blocks = now.filter((x) => x.block);
   const empty = gone(blocks, before.block);
   const settled = (x: Wrapper): boolean => {
@@ -324,6 +325,8 @@ export function wrapperPass(pass: Pass, part: PartName, before: Emptied, w: Part
     blocks.length === before.decided.length
       ? blocks.filter((x, k) => before.decided[k] === true && x.ranges.length > 0 && !empty.includes(x) && settled(x))
       : [];
+  // A range's mark in an emptied control whose other end is elsewhere stays, where the control stood.
+  const left = new Map(empty.map((x) => [x.el, openMarkers(n, x.content).map((c) => source(n, c)).join("")]));
   const splices = [
     ...gone(
       now.filter((x) => !x.block),
@@ -332,7 +335,7 @@ export function wrapperPass(pass: Pass, part: PartName, before: Emptied, w: Part
     ...empty.flatMap((x) => [x.el, ...x.ranges.filter((r) => r < x.el || r > (n.t.pair[x.el] ?? x.el))]),
     ...stays.flatMap((x) => x.ranges),
   ]
-    .map((el) => ({ ...elementRange(n.t, el), text: "" }))
+    .map((el) => ({ ...elementRange(n.t, el), text: left.get(el) ?? "" }))
     .sort((a, b) => a.from - b.from);
   removeAll(pass, part, n, splices, w);
 }
