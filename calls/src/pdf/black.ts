@@ -139,6 +139,8 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
   engine.only = only;
   const again = await readOnce(made.doc, engine);
   if (!again.ok) return { ...none, refused: [refuse(null, "check_failed", "The file does not read again")] };
+  const still = await stillOn(readOf(again.state, engine), asked.flatMap((a) => ("words" in a && a.page === null ? [a] : [])));
+  if (still !== null) return { ...none, refused: [refuse(still.k, "not_provable", `Page ${still.page + 1} would still say some of it, so the file is not given back`)] };
   // Under a box on a picture nobody here reads what goes, so that a title or a bookmark that says it is not known either.
   const unread = words.some((w) => w.page === null) || (model.meta.title === null && model.outline.length === 0) ? [] : [...boxed].flatMap(([page, rects]) => {
     const p = model.pages[page];
@@ -153,6 +155,23 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
     ...(pictures.size > 0 ? [{ code: "pictures_not_searched", line: null, said: `Nobody looked for the words in the pictures and drawings on page ${[...pictures].join(", ")}.` }] : []),
   ];
   return { file: made.bytes, read: readOf(again.state, engine), refused: [], notes, black: black.map(({ k, page, box }) => ({ k, page, box })), words: asked.flatMap((a) => ("words" in a ? [{ k: a.k, words: a.words }] : [])), besides: made.copies.size > 0 || made.marks };
+}
+
+/** The first page that still has words asked for, searched again as whoever gets the file would; null where none has. */
+async function stillOn({ doc, model, engine }: Read, all: readonly { readonly k: number; readonly words: string }[]): Promise<{ readonly k: number; readonly page: number } | null> {
+  const opened = all.length === 0 ? null : await engine.open(doc.plain, 20_000);
+  if (opened === null) return null;
+  if ("refused" in opened) return { k: all[0]?.k ?? 0, page: 0 };
+  try {
+    for (const [page, p] of model.pages.entries()) {
+      const chars = await opened.chars(page);
+      const a = all.find((w) => wordsAt(p, chars, w.words).length > 0);
+      if (a !== undefined) return { k: a.k, page };
+    }
+    return null;
+  } finally {
+    opened.close();
+  }
 }
 
 /** Words that begin at the end of what a page says and go on at the beginning of the next. */
@@ -198,6 +217,11 @@ const KEYS: Readonly<Record<string, string>> = {
   Order: "in the list of its layers",
   Pattern: "in a pattern that its pages are painted with",
   XObject: "in a drawing that its pages are made of",
+  N: "in the name of a choice",
+  AS: "in the name of a choice",
+  V: "in the name of a choice",
+  Separation: "in the name of a colour",
+  stream: "in what it keeps packed",
 };
 
 const boxSaid = (r: Rect): string => `[${[r.x0, r.top, r.x1 - r.x0, r.bottom - r.top].map((n, i) => (i < 2 ? Math.floor(n) - 1 : Math.ceil(n) + 3)).join(", ")}]`;

@@ -29,11 +29,13 @@ export interface XfaRead {
 const NONE: XfaNode = { kind: "none" };
 const fillable = (k: FieldKind): boolean => k !== "signature" && k !== "push_button";
 
+const NO_TEMPLATE_FIELD = "no template field has this field's name";
+const NO_DATA = "the form has no datasets packet";
 /**
- * Why a field no template field names is unresolved. It has no place in the XFA data, as a field bound to none has,
- * so a fill writes it in the AcroForm layer and says so: one rule for both.
+ * Why an unresolved field has no place in the XFA data, as a field bound to none has: a fill writes it in the AcroForm
+ * layer and says so, one rule for all.
  */
-export const NO_TEMPLATE_FIELD = "no template field has this field's name";
+export const NO_PLACE: ReadonlySet<string> = new Set([NO_TEMPLATE_FIELD, NO_DATA]);
 
 function nodeOf(f: XfaField, b: XfaBindingRead | undefined): XfaBindingRead {
   if (b !== undefined) return b;
@@ -53,11 +55,11 @@ export function readXfa(doc: ObjectDoc, fields: readonly XfaField[]): XfaRead {
   if (sources === null) return none;
   if (fileKind(doc) === "xfa_dynamic") return { ...none, layer: { kind: "dynamic" } };
   if (!sources.ok || sources.datasets === null) {
-    const why = sources.ok ? "the form has no datasets packet" : sources.why;
+    const why = sources.ok ? NO_DATA : sources.why;
     const nodes = new Map<AnchorId, XfaNode>(
       fields.map((f) => [f.anchor, fillable(f.kind) ? { kind: "unresolved", why } : NONE]),
     );
-    return { ...none, layer: unreadable(sources, fields, nodes), nodes };
+    return { ...none, layer: unreadable(sources, fields, nodes), nodes, scripted: sources.ok && scriptsItself(sources.template.tokens) };
   }
   const template = bindTemplate(sources.template, sources.datasets);
   const read = new Map(fields.map((f) => [f.anchor, nodeOf(f, template.get(f.fullName)?.binding)]));

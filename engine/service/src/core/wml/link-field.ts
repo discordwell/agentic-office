@@ -95,7 +95,7 @@ export function linkOfField(
     f.k !== "field" ||
     target === null ||
     f.box !== undefined ||
-    f.revs.length > 0 ||
+    f.revs.some((r) => r.kind === "del" || r.kind === "moveFrom") ||
     !plain(f.result)
   )
     return null;

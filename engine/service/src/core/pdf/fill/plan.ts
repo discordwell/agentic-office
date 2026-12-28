@@ -25,7 +25,7 @@ import {
   type FillStep,
   type Stored,
 } from "./types.ts";
-import { sharerStored, withNamesakes, xfaContext, type NodeWrite, type XfaContext } from "./xfa.ts";
+import { sharerStored, withLacking, xfaContext, type NodeWrite, type XfaContext } from "./xfa.ts";
 
 export interface FillContext {
   readonly base: FillBase;
@@ -126,6 +126,9 @@ const drawingFor = (f: FieldModel, s: Stored): FieldWrite["drawing"] => {
   return drawingOf(f, s.exports);
 };
 
+/** The field's place in the template. */
+const orderOf = (x: XfaContext, f: FieldModel): number => x.template?.fields.get(f.fullName)?.order ?? -1;
+
 /** The item's write, its node's, and its sharers' writes. */
 function written(
   cx: ItemContext,
@@ -147,6 +150,7 @@ function written(
     path: p.node.path,
     value: p.node.value,
     node: p.node.node,
+    order: orderOf(cx.x, p.field),
   });
   const shared: AnchorId[] = [];
   for (const a of p.field.xfaNode.shared) {
@@ -310,6 +314,7 @@ export function planFill(
       path: f.xfaNode.path,
       value: c.text,
       node: b?.kind === "bound" ? b.node : null,
+      order: orderOf(x, f),
     });
   }
   // A form whose template computes or checks a value with a script, or whose scripts must still compute a field, keeps
@@ -325,7 +330,7 @@ export function planFill(
     writes,
     computed: t.computed,
     notComputed: t.notComputed,
-    nodes: xfaOut ? [] : withNamesakes(x, [...nodes.values()], ic.fields, ic.now),
+    nodes: xfaOut ? [] : withLacking(x, [...nodes.values()], ic.fields, ic.now),
     notes: notesOf(items, shared),
     x,
     xfaOut,

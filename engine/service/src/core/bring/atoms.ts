@@ -45,6 +45,8 @@ export type Atom =
     }
   | {
       readonly k: "item";
+      /** Its token. */
+      readonly at: number;
       /** What it stands for in the rejected view; "" for an item of no width there (a rendered page break). */
       readonly key: string;
       readonly xml: string;
@@ -204,6 +206,7 @@ class Reader {
           k: "item",
           key: itemKey(n, c),
           xml: src(n, c),
+          at: c,
           run,
           chain,
           ...(result ? { result } : {}),
@@ -226,6 +229,7 @@ class Reader {
           k: "item",
           key: itemKey(n, c),
           xml: src(n, c),
+          at: c,
           run,
           chain,
           ...(result ? { result } : {}),
@@ -264,7 +268,7 @@ class Reader {
         });
       else if (name === "w:proofErr" || name === "w:permStart" || name === "w:permEnd")
         this.atoms.push({ k: "mark", kind: "other", id: null, xml: src(n, c), run: null, chain });
-      else this.atoms.push({ k: "item", key: `⟦${name}⟧`, xml: src(n, c), run: null, chain });
+      else this.atoms.push({ k: "item", key: `⟦${name}⟧`, xml: src(n, c), at: c, run: null, chain });
     }
   }
 
@@ -279,14 +283,15 @@ class Reader {
         ? undefined
         : children(n, inner).find((k) => !OWN_PROPS.has(n.name[k] ?? ""));
     // A container with nothing in it is one item: the bring writes it as it is.
-    if (t.kind[c] !== TOKEN.start || inner === undefined || first === undefined) {
-      this.atoms.push({ k: "item", key: `⟦${name}⟧`, xml: src(n, c), run: null, chain });
-      return;
-    }
+    const whole = (): void => void this.atoms.push({ k: "item", key: `⟦${name}⟧`, xml: src(n, c), at: c, run: null, chain });
+    if (t.kind[c] !== TOKEN.start || inner === undefined || first === undefined) return whole();
     const open = t.source.slice(t.start[c] ?? 0, t.start[first] ?? 0);
     const close = t.source.slice(t.start[t.pair[inner] ?? inner] ?? 0, elementRange(t, c).to);
     const wrap: Wrap = { name, open, close, key: `${this.side}:${c}`, rev: null };
+    const had = this.atoms.length;
     this.content(inner, [...chain, wrap]);
+    // Runs that hold no words, as an emptied control has one, are nothing by themselves.
+    if (this.atoms.length === had) whole();
   }
 }
 

@@ -1,16 +1,43 @@
-// Comments and bookmarks whole at the end of a join: each half of a mark with its other, in their order, an answer on the
-// words of its comment, and none on nothing. Where both sides moved lines of one past each other, or each took out one, what
-// is left of it says where it stands; what `now` had broken itself is left as it is.
+// Comments whole at the end of a join, after each has its marks (remarks.ts): an answer on the words of its comment, and none
+// on nothing or ending before it begins. Where both sides moved lines of one past each other, what is left of it says where
+// it stands; what `now` had broken itself is left as it is.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { commentPartEdits } from "../comments/parts.ts";
 import { elementText } from "../join/parts.ts";
 import { replaceParts, type PartEdit } from "../opc/index.ts";
 import { attr, children, readDocument, type Named, type WDoc } from "../wml/index.ts";
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
-import { answering, MARK, unmarked } from "./remarks.ts";
+
+const MARK = /^w:comment(?:RangeStart|RangeEnd|Reference)$/u;
+
+/** The splices that take the marks of comments out of a part's text, a reference with the run, and the change, that holds it alone. */
+function unmarked(n: Named, ids: ReadonlySet<string>): XmlSplice[] {
+  return n.name.flatMap((name, i): XmlSplice[] => {
+    if (!MARK.test(name) || !ids.has(attr(n, i, "w", "id") ?? "")) return [];
+    const run = n.t.parent[i] ?? -1;
+    const alone = name === "w:commentReference" && n.name[run] === "w:r" && children(n, run).every((c) => c === i || n.name[c] === "w:rPr");
+    const change = n.t.parent[run] ?? -1;
+    const whole = alone && /^w:(?:ins|del|moveFrom|moveTo)$/u.test(n.name[change] ?? "") && children(n, change).length === 1;
+    return [{ ...elementRange(n.t, whole ? change : alone ? run : i), text: "" }];
+  });
+}
+/** The splices that put the marks of answers beside those of the comments they are to. */
+function beside(n: Named, answers: readonly { readonly id: string; readonly to: string }[]): XmlSplice[] {
+  const { source } = n.t;
+  if (!source.includes("<w:comment")) return [];
+  return n.name.flatMap((name, i): XmlSplice[] => {
+    const own = MARK.test(name) ? attr(n, i, "w", "id") : undefined;
+    const some = own === undefined ? [] : answers.filter((a) => a.to === own);
+    if (some.length === 0) return [];
+    const run = n.t.parent[i] ?? -1;
+    const { from, to } = elementRange(n.t, name === "w:commentReference" && n.name[run] === "w:r" ? run : i);
+    const xml = source.slice(from, to);
+    return [{ from: to, to, text: some.map(({ id }) => xml.replace(/(<w:comment[^>]*\sw:id=)"[^"]*"/u, `$1"${id}"`)).join("") }];
+  });
+}
 
 /** The marks of a comment: how many of each, and where the first ones stand. */
-export interface Marks {
+interface Marks {
   starts: number;
   ends: number;
   references: number;
@@ -18,7 +45,7 @@ export interface Marks {
   end: number;
   reference: number;
 }
-export function marksIn(w: WDoc): Map<string, Marks> {
+function marksIn(w: WDoc): Map<string, Marks> {
   const out = new Map<string, Marks>();
   w.stories.forEach((s, k) => {
     // The parts follow each other, so that a place in one is no place in another.
@@ -38,37 +65,40 @@ function paragraphOf(n: Named, el: number): number {
   while (p >= 0 && n.name[p] !== "w:p") p = n.t.parent[p] ?? -1;
   return p;
 }
-export const isWhole = (m: Marks | undefined): boolean => m !== undefined && m.starts === m.ends && m.starts <= 1 && m.references === 1 && m.start <= m.end && m.start <= m.reference;
+const isWhole = (m: Marks | undefined): boolean => m !== undefined && m.starts === m.ends && m.starts <= 1 && m.references === 1 && m.start <= m.end && m.start <= m.reference;
 
-/** The words that each comment stands on, by its id: what is between its marks in one part. */
+/** The words that each comment stands on, by its id, struck ones too: what is between its marks in one part. */
 function wordsUnder(w: WDoc): Map<string, string> {
   return new Map(
     w.stories.flatMap((s) => {
       const { source } = s.named.t;
       return [...source.matchAll(/<w:commentRangeStart\b[^>]*\sw:id="([^"]*)"[^>]*>/gu)].flatMap((m) => {
         const end = new RegExp(`<w:commentRangeEnd\\b[^>]*\\sw:id="${m[1] ?? ""}"`, "u").exec(source.slice(m.index));
-        return end === null ? [] : [[m[1] ?? "", source.slice(m.index, m.index + end.index).replace(/<w:(?:delText|instrText)\b[^>]*>[^<]*|<[^>]*>/gu, "").trim()] as const];
+        return end === null ? [] : [[m[1] ?? "", source.slice(m.index, m.index + end.index).replace(/<w:instrText\b[^>]*>[^<]*|<[^>]*>/gu, "").trim()] as const];
       });
     }),
   );
 }
 
-/** `doc` with each answer on the words of its comment again, where it was in `now` and the comment's words were changed or went. */
+/** `doc` with each answer on the words of its comment: a new one, and one that was in `now` where the comment's words were changed or went. */
 export function withAnswers(now: OpenDocument, doc: OpenDocument): OpenDocument | string {
   const [mine, had] = [readDocument(doc), readDocument(now)];
-  const replies = [...mine.comments.values()].filter((c) => c.replyTo !== null && had.comments.has(c.id));
+  const replies = [...mine.comments.values()].filter((c) => c.replyTo !== null);
   if (replies.length === 0) return doc;
   const [is, was, marks] = [wordsUnder(mine), wordsUnder(had), marksIn(mine)];
+  // One whose reference a pending change put in would be gone when that is rejected.
+  const pending = new Set(
+    mine.stories.flatMap(({ named: n }) => n.name.flatMap((name, i) => (name === "w:commentReference" && /^w:(?:ins|moveTo)$/u.test(n.name[n.t.parent[n.t.parent[i] ?? -1] ?? -1] ?? "") ? [attr(n, i, "w", "id") ?? ""] : []))),
+  );
   const apart = replies.flatMap(({ id, replyTo }) =>
-    replyTo !== null && marks.has(id) && isWhole(marks.get(replyTo)) && was.get(id) === was.get(replyTo) && is.get(id) !== is.get(replyTo) ? [{ theirs: id, to: replyTo }] : [],
+    replyTo !== null && marks.has(id) && isWhole(marks.get(replyTo)) && (!had.comments.has(id) || was.get(id) === was.get(replyTo)) && (is.get(id) !== is.get(replyTo) || (pending.has(id) && !pending.has(replyTo))) ? [{ id, to: replyTo }] : [],
   );
   if (apart.length === 0) return doc;
-  const ids = new Set(apart.map((a) => a.theirs));
-  const same = new Map(apart.map((a) => [a.theirs, a.theirs] as const));
+  const ids = new Set(apart.map((a) => a.id));
   const r = replaceParts(
     doc,
     mine.stories.flatMap((s) => {
-      const splices = [...unmarked(s.named, ids), ...answering(s.named, apart, same)];
+      const splices = [...unmarked(s.named, ids), ...beside(s.named, apart)];
       return splices.length === 0 ? [] : [{ part: s.part, text: spliceXml(s.named.t.source, splices) }];
     }),
   );
@@ -132,55 +162,4 @@ export function withWholeMarks(now: OpenDocument, doc: OpenDocument): OpenDocume
   const parts = readDocument(r.doc).stories.filter((s) => /<w:commentReference\b/u.test(s.named.t.source)).map((s) => s.part);
   const left = replaceParts(r.doc, commentPartEdits(r.doc, { added: [], marked: [], gone }, parts));
   return left.ok ? left.doc : left.refusal.detail;
-}
-
-/**
- * `doc` with its bookmarks whole: one that lost its start or its end with a line is on what is left of the paragraph that
- * has the other, one name is there once, and what stands between paragraphs alone goes.
- */
-export function withWholeBookmarks(now: OpenDocument, doc: OpenDocument): OpenDocument | string {
-  const [mine, had] = [readDocument(doc), readDocument(now)];
-  const was = new Set(had.stories.flatMap((s) => [...halvesIn(s.named)].flatMap(([id, h]) => (h.whole ? [] : [`${s.part} ${id}`]))));
-  const twice = new Set<string>();
-  const once = new Set<string>();
-  for (const s of had.stories) for (const { name } of halvesIn(s.named).values()) if (once.size === once.add(name).size) twice.add(name);
-  const names = new Set<string>();
-  const edits = mine.stories.flatMap(({ named: n, part }): PartEdit[] => {
-    const splices = [...halvesIn(n)].flatMap(([id, { name, starts, ends, whole }]): XmlSplice[] => {
-      const again = name !== "" && !twice.has(name) && names.size === names.add(name).size;
-      if ((whole && !again) || was.has(`${part} ${id}`)) return [];
-      const all = [...starts, ...ends].map((el) => ({ ...elementRange(n.t, el), text: "" }));
-      const el = [...starts, ...ends].find((x) => paragraphOf(n, x) >= 0);
-      if (again || el === undefined || name === "") return all;
-      const p = paragraphOf(n, el);
-      const close = n.t.start[n.t.pair[p] ?? p] ?? 0;
-      if (starts.includes(el)) return [...all.filter((s) => s.from !== elementRange(n.t, el).from), { from: close, to: close, text: `<w:bookmarkEnd w:id="${id}"/>` }];
-      return all;
-    });
-    return splices.length === 0 ? [] : [{ part, text: spliceXml(n.t.source, splices) }];
-  });
-  if (edits.length === 0) return doc;
-  const r = replaceParts(doc, edits);
-  return r.ok ? r.doc : r.refusal.detail;
-}
-interface Halves {
-  name: string;
-  readonly starts: number[];
-  readonly ends: number[];
-  whole: boolean;
-}
-/** The bookmarks of a part by their ids, each with its marks by their elements. */
-function halvesIn(n: Named): Map<string, Halves> {
-  const out = new Map<string, Halves>();
-  if (!n.t.source.includes("<w:bookmark")) return out;
-  n.name.forEach((name, i) => {
-    if (name !== "w:bookmarkStart" && name !== "w:bookmarkEnd") return;
-    const id = attr(n, i, "w", "id") ?? "";
-    const own = out.get(id) ?? { name: "", starts: [], ends: [], whole: false };
-    out.set(id, own);
-    own.name ||= attr(n, i, "w", "name") ?? "";
-    (name === "w:bookmarkStart" ? own.starts : own.ends).push(i);
-  });
-  for (const h of out.values()) h.whole = h.starts.length === 1 && h.ends.length === 1 && (h.starts[0] ?? 0) < (h.ends[0] ?? 0);
-  return out;
 }

@@ -322,10 +322,16 @@ export function rowDeletion(n: Named, tr: number, ids: RevisionIds, stamp: TurnS
   return [mark, ...contentDeleted(n, tr, ids, stamp)];
 }
 
-/**
- * A new cell beside cell `tc`, shaped like it and holding `text`, marked inserted. `props`: the new cell's properties
- * as markup, in place of `tc`'s (a column's cell: one grid column, no merge).
- */
+/** The marks that a control's own tags are inserted or deleted (17.13.5.4 to 17.13.5.7), which hold nothing. */
+const TAGS = /^w:customXml(?:Ins|Del)Range(?:Start|End)$/u;
+/** Those that stand beside the control `sdt`, whose other ends are in it. */
+export function tagsRound(n: Named, sdt: number): number[] {
+  const content = children(n, sdt).find((c) => n.name[c] === "w:sdtContent");
+  const own = (el: number): string => `${(n.name[el] ?? "").replace(/(?:Start|End)$/u, "")} ${attr(n, el, "w", "id") ?? ""}`;
+  const inside = new Set(content === undefined ? [] : children(n, content).flatMap((c) => (TAGS.test(n.name[c] ?? "") ? [own(c)] : [])));
+  return inside.size === 0 ? [] : children(n, n.t.parent[sdt] ?? -1).filter((c) => TAGS.test(n.name[c] ?? "") && inside.has(own(c)));
+}
+
 /**
  * The content control round cell or row `el` that ends with it on this side, or on `both` holds it alone, which goes
  * where it goes and beside which another stands; `el` itself where none does.
@@ -333,7 +339,7 @@ export function rowDeletion(n: Named, tr: number, ids: RevisionIds, stamp: TurnS
 export function withControl(n: Named, el: number, side: "before" | "after" | "both"): number {
   let at = el;
   for (let up = n.t.parent[at] ?? -1; n.name[up] === "w:sdtContent"; up = n.t.parent[at] ?? -1) {
-    const inside = children(n, up);
+    const inside = children(n, up).filter((c) => !TAGS.test(n.name[c] ?? ""));
     const [first, last] = [inside[0] === at, inside.at(-1) === at];
     if (side === "before" ? !first : side === "after" ? !last : !first || !last) return at;
     at = n.t.parent[up] ?? at;
@@ -341,6 +347,10 @@ export function withControl(n: Named, el: number, side: "before" | "after" | "bo
   return at;
 }
 
+/**
+ * A new cell beside cell `tc`, shaped like it and holding `text`, marked inserted. `props`: the new cell's properties
+ * as markup, in place of `tc`'s (a column's cell: one grid column, no merge).
+ */
 export function cellInsertion(
   n: Named,
   tc: number,

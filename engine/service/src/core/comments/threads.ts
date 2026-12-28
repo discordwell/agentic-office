@@ -11,6 +11,7 @@ import type { AnchorId, DocOp } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { commentText } from "../projection/blocks.ts";
 import { commentsListed, type ViewBlock } from "../projection/model.ts";
+import { goneIn } from "../projection/flatten.ts";
 import { present } from "../projection/present.ts";
 import { viewOf } from "../projection/view.ts";
 import { attr, placesOf, readDocument, type CommentInfo, type WDoc, type WPara } from "../wml/index.ts";
@@ -75,13 +76,13 @@ const listedFrom = (blocks: readonly ViewBlock[], anchors: readonly AnchorId[], 
   });
 
 /**
- * The comments blocks list for paragraphs deleted whole (projection/flatten.ts), which a decision of that deletion
+ * The comments blocks list for paragraphs deleted whole (projection/flatten.ts), a control's among them, which a decision of that deletion
  * lists under the paragraph it gives back, or leaves where they are.
  */
 export function carriedComments(bound: BoundDoc): Set<string> {
   const out = new Set<string>();
   for (const { story } of bound.stories)
-    for (const p of [...goneBy(story.blocks, [], [], (from, to) => story.blocks.slice(from, to).flatMap((b) => (b.body.k === "text" ? (b.body.gone ?? []) : [])))].flat())
+    for (const p of [...goneBy(story.blocks, [], [], (from, to) => story.blocks.slice(from, to).flatMap((b) => (b.body.k === "text" ? (b.body.gone ?? []) : b.source.k === "sdt" ? goneIn(b.source.sdt, bound.view.wdoc) : [])))].flat())
       for (const c of present(p.pieces, bound.view.wdoc).comments) out.add(c.id);
   return out;
 }
@@ -224,6 +225,7 @@ const DECLARES: { readonly [K in DocOp["op"]]: DeclaredComment["action"] | null 
   fill_slot: null,
   fill_place: null,
   set_field: null,
+  repeat_item: null,
   insert_note: null,
   set_link: null,
   set_control: null,

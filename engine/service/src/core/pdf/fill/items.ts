@@ -1,6 +1,6 @@
 import type { FieldModel, PdfViewSwitches, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
-import { NO_TEMPLATE_FIELD } from "../form/index.ts";
+import { NO_PLACE } from "../form/index.ts";
 import type { ObjectDoc } from "../objects/index.ts";
 import { viewName } from "../projection/index.ts";
 import type { MachineFonts } from "../print/shelf.ts";
@@ -77,8 +77,8 @@ export function barred(cx: ItemContext, f: FieldModel): RefusalReason | null {
       by,
       signer: cx.model.signatures.find((s) => s.key === by)?.signer ?? null,
     };
-  // A field no template field names has no place in the XFA data: written in the AcroForm layer and named.
-  if (f.xfaNode.kind === "unresolved" && f.xfaNode.why !== NO_TEMPLATE_FIELD)
+  // A field that has no place in the XFA data: written in the AcroForm layer and named.
+  if (f.xfaNode.kind === "unresolved" && !NO_PLACE.has(f.xfaNode.why))
     return { code: "xfa_unbound", fields: [f.anchor], why: f.xfaNode.why };
   if (!f.readersAgree)
     return {

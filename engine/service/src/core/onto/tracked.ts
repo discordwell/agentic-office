@@ -51,8 +51,10 @@ function paragraph(xml: string, kind: "ins" | "del" | "moveFrom" | "moveTo", sta
     }
   }
   flush();
-  // A paragraph whose mark a colleague's change put in or struck stays that change's.
-  const pending = /<w:rPr>(?:(?!<\/w:rPr>).)*?<w:(?:ins|del|moveFrom|moveTo)\b/su.test(pPr);
+  // A paragraph whose mark a colleague's change put in or struck stays that change's; so does one with no other words
+  // than that change's, as a new last one, which ends in the mark that the line before it had.
+  const isAllTheirs = kind === "ins" && parts.some((p) => REVISED.test(p)) && !parts.some((p) => /^<(?:w:(?:r|fldSimple|sdt|smartTag|hyperlink)|m:oMath)\b/u.test(p));
+  const pending = isAllTheirs || /<w:rPr>(?:(?!<\/w:rPr>).)*?<w:(?:ins|del|moveFrom|moveTo)\b/su.test(pPr);
   const mark = pending ? pPr : withMark(pPr, { kind, author: stamp.author, date: stamp.date, id: "" }, next);
   return `${open}${mark}${out}${close}`;
 }
@@ -82,7 +84,9 @@ function row(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): st
   const open = /^<[^>]*>/u.exec(xml)?.[0] ?? "";
   const parts = elements(xml.slice(open.length, xml.length - "</w:tr>".length));
   const at = parts.findIndex((p) => p.startsWith("<w:trPr"));
-  const mark = `<w:${kind} w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"/>`;
+  // A row that a colleague's change put in or struck stays that change's; one put in can be struck.
+  const pending = parts[at] ?? "";
+  const mark = /<w:del\b/u.test(pending) || (kind === "ins" && /<w:ins\b/u.test(pending)) ? "" : `<w:${kind} w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"/>`;
   const pr = at < 0 ? `<w:trPr>${mark}</w:trPr>` : (parts[at] ?? "").replace(/\s*\/>$/u, "></w:trPr>").replace(/(?=<w:trPrChange\b|<\/w:trPr>$)/u, mark);
   const cells = parts.filter((_, k) => k !== at).map((p) => (p.startsWith("<w:tc") && !p.startsWith("<w:tcPr") ? content(p, kind, stamp, next) : p));
   const ex = cells.findIndex((p) => p.startsWith("<w:tblPrEx"));
@@ -96,33 +100,25 @@ function cell(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): s
   const mark = `<w:cell${kind === "ins" ? "Ins" : "Del"} w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"/>`;
   const open = /^<[^>]*>/u.exec(inner)?.[0] ?? "";
   const [first = ""] = elements(inner.slice(open.length, inner.length - "</w:tc>".length));
+  // A colleague's column stays theirs.
+  if (/^<w:tcPr\b.*<w:cell(?:Ins|Del)\b/su.test(first)) return inner;
   if (!first.startsWith("<w:tcPr")) return `${open}<w:tcPr>${mark}</w:tcPr>${inner.slice(open.length)}`;
   return inner.replace(first, () => first.replace(/\s*\/>$/u, "></w:tcPr>").replace(/(?=<w:tcPrChange\b|<\/w:tcPr>$)/u, mark));
 }
 
-const REFERENCE = String.raw`<w:r\b[^>]*>(?:<w:rPr>(?:(?!</w:rPr>).)*</w:rPr>)?<w:commentReference\b[^>]*></w:r>`;
-const MARKS = new RegExp(String.raw`<w:(?:bookmark|commentRange)(?:Start|End)\b[^>]*>|${REFERENCE}`, "gsu");
-/** A block without the comments and bookmarks on its words, and without its names. */
-export const unmarked = (xml: string): string => xml.replace(MARKS, "").replace(/\sw14:(?:paraId|textId)="[^"]*"/gu, "");
-/** A block that was put in with the comments it had elsewhere: their references stand outside of that change, and stay in the file where it is rejected. */
-export const withOwnComments = (xml: string, next: Next): string =>
-  xml.replace(/(<w:ins\b[^>]*[^/]>)(.*?)<\/w:ins>/gsu, (whole, open: string, inner: string) => {
-    if (!inner.includes("<w:commentReference")) return whole;
-    const words = inner.split(new RegExp(REFERENCE, "su"));
-    const references = inner.match(new RegExp(REFERENCE, "gsu")) ?? [];
-    return words.map((x, k) => `${x === "" ? "" : `${k === 0 ? open : open.replace(/(\sw:id=)"[^"]*"/u, `$1"${String(next())}"`)}${x}</w:ins>`}${references[k] ?? ""}`).join("");
-  });
+/** What a moved paragraph leaves where it was until the move is decided: the ends of bookmarks and comments, and a comment's reference. */
+const STAYS = /^<w:(?:bookmark|commentRange|perm)(?:Start|End)\b|^<w:r\b[^>]*>(?:<w:rPr\b(?:[^>]*\/>|.*?<\/w:rPr>))?<w:commentReference\b[^>]*\/><\/w:r>$/su;
 
-/** A paragraph that goes elsewhere as it stands, as Word writes a move: what stays in its place, and what stands in the new one. */
-export function movedAs(xml: string, stamp: TurnStamp, next: Next): { readonly away: string; readonly here: string } {
-  const name = `move${String(next())}`;
-  const half = (side: "From" | "To", from: string): string => {
-    const id = String(next());
-    const range = (edge: "Start" | "End"): string => `<w:move${side}Range${edge} w:id="${id}"${edge === "End" ? "" : ` w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}" w:name="${name}"`}/>`;
-    const { open, pPr, parts, close } = inside(paragraph(from, `move${side}`, stamp, next));
-    return `${open}${pPr}${range("Start")}${parts.join("")}${close}${range("End")}`;
-  };
-  return { away: half("From", xml), here: half("To", unmarked(xml)) };
+/**
+ * One half of a paragraph that the author of `stamp` moved whole, as Word writes a move and `change` does
+ * (revisions/write/moves.ts): `name` links the two, and one decision takes both.
+ */
+export function movedHalf(xml: string, side: "From" | "To", name: string, stamp: TurnStamp, next: Next): string {
+  const id = String(next());
+  const { open, pPr, parts, close } = inside(xml);
+  const made = inside(paragraph(`${open}${pPr}${parts.filter((p) => side === "From" || !STAYS.test(p)).join("")}${close}`, `move${side}`, stamp, next));
+  const begins = `<w:move${side}RangeStart w:id="${id}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}" w:name="${name}"/>`;
+  return `${side === "To" ? made.open.replace(/\sw14:(?:paraId|textId)="[^"]*"/gu, "") : made.open}${made.pPr}${begins}${made.parts.join("")}${made.close}<w:move${side}RangeEnd w:id="${id}"/>`;
 }
 
 /** A block put in by the author of `stamp`. */

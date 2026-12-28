@@ -428,7 +428,7 @@ function effectOf(base: FillBase, plan: FillPlan, changes: readonly ObjectChange
           : storedText(w.stored),
       shown: shownOf(w),
     })),
-    nodes: plan.nodes.map((n) => ({ anchor: n.anchor, path: n.path, value: n.value })),
+    nodes: plan.nodes.flatMap((n) => (n.anchor === null ? [] : [{ anchor: n.anchor, path: n.path, value: n.value }])),
     notes: [],
     pageOrder: base.model.pages.map((p) => p.key),
     rotations: base.model.pages.map((p) => ({ page: p.key, rotate: p.rotate })),
@@ -508,7 +508,7 @@ export function buildUpdate(
   if (datasets !== null && "failed" in datasets)
     return refused({
       code: "xfa_unbound",
-      fields: plan.nodes.map((n) => n.anchor),
+      fields: plan.nodes.flatMap((n) => n.anchor ?? []),
       why: datasets.failed,
     });
   const out = plan.xfaOut ? xfaOutChanges(doc) : [];
