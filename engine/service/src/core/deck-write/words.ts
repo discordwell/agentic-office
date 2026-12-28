@@ -1,7 +1,7 @@
 // The word regions of a replace written into one paragraph's runs. A run the edit does not reach keeps its bytes.
 // New words take the a:rPr of the run they replace, else of the run before them at an insertion point, else of the
 // run after them at the paragraph's start, else the paragraph's a:endParaRPr; so no property the paragraph did not
-// have is added. A linked run's link goes with its words: words that replace linked words keep it, and words only
+// have is added. Beside a figure set apart by its size or colour they take the look of the words it stands with. A linked run's link goes with its words: words that replace linked words keep it, and words only
 // inserted beside a link take the look and not the link (inferred). Proofing marks dirty and err leave every run the
 // edit writes. Marked new text shows exactly its marks; the rest of its look is the base run's. New text in the
 // look of a run beside it goes into that run, so words of one look stay one run.
@@ -42,12 +42,42 @@ export function spots(p: Para): Spot[] {
 
 const isRun = (p: Para, k: number): boolean => p.items[k]?.kind === "run";
 
+const LETTER = /\p{L}/u;
+const lettersOf = (s: string): number => s.match(/\p{L}/gu)?.length ?? 0;
+
+/**
+ * The run whose look new words take where the one at their place is a figure alone, `71%`, set apart from the words it
+ * stands with: the one with the most letters among the words they replace, else in the paragraph. Null for no such run.
+ */
+function pastFigure(p: Para, at: readonly Spot[], k: number, r: Pick<Region, "from" | "to">, text: string): number | null {
+  if (!LETTER.test(text) || LETTER.test(p.items[k]?.text ?? "") || !/\p{N}/u.test(p.items[k]?.text ?? "")) return null;
+  const s = at[k];
+  // Words in the figure's own place alone, `most` for `71%`, are set apart as it was.
+  if (r.to > r.from && s !== undefined && r.to <= s.to) return null;
+  const most = (spots: readonly Spot[]): number | null => {
+    const [best] = spots
+      .filter((x) => isRun(p, x.item) && x.item !== k)
+      .map((x) => [x.item, lettersOf(p.items[x.item]?.text ?? "")] as const)
+      .filter(([, n]) => n > 0)
+      .sort((a, b) => b[1] - a[1]);
+    return best?.[0] ?? null;
+  };
+  return most(at.filter((x) => x.from < r.to && x.to > r.from)) ?? most(at);
+}
+
 /** The run whose look new text at `from` takes, and whether it takes only its look and not its link. */
 export function baseOf(
   p: Para,
   at: readonly Spot[],
   r: Pick<Region, "from" | "to">,
+  text = "",
 ): { base: number | null; unlink: boolean } {
+  const found = baseAt(p, at, r);
+  const words = found.base === null ? null : pastFigure(p, at, found.base, r, text);
+  return words === null ? found : { base: words, unlink: true };
+}
+
+function baseAt(p: Para, at: readonly Spot[], r: Pick<Region, "from" | "to">): { base: number | null; unlink: boolean } {
   const holding = (o: number): number | undefined => at.find((s) => s.from <= o && o < s.to)?.item;
   if (r.to > r.from) {
     const k = holding(r.from);
@@ -77,7 +107,7 @@ function segments(p: Para, regions: readonly Region[]): Seg[] {
   };
   for (const r of regions) {
     keep(pos, r.from);
-    const { base, unlink } = baseOf(p, at, r);
+    const { base, unlink } = baseOf(p, at, r, r.text);
     const runs: readonly NewRun[] = r.runs ?? [{ text: r.text, marks: null }];
     for (const n of runs)
       if (n.text !== "") out.push({ k: "new", base, text: n.text, marks: n.marks, unlink });

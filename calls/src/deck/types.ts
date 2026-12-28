@@ -142,6 +142,10 @@ export type DeckEdit =
   /** A line goes elsewhere with what stands under it: after another of its kind, or as the first of `under`'s. */
   | { readonly move: string; readonly after: string }
   | { readonly move: string; readonly under: string | null }
+  /** A slide goes last in a section of the deck, by its name. */
+  | { readonly move: string; readonly section: string }
+  /** A slide is passed over in a show, or shown again; it takes another of the deck's layouts, by its name. */
+  | { readonly slide: string; readonly hidden?: boolean; readonly layout?: string }
   /** The words of a box, a paragraph or a slide's notes, and nothing else of the line. */
   | { readonly line: string; readonly words: string }
   | { readonly line: string; readonly box: Box }

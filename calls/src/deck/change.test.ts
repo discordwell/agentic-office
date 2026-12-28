@@ -251,3 +251,37 @@ test("a chart whose values go below zero keeps where its names stand", async () 
   const done = await changed(file, [{ chart: line?.line ?? "", series: [{ name: "Boats", values: [-12, 30, 44] }, { name: "Guests", values: [40, 85, 120] }] }]);
   expect(done.changes.map((c) => c.now)).toEqual(['series "Boats": -12 · 30 · 44 · colour accent1']);
 });
+
+test("a slide is hidden and shown again, takes another layout, and goes into a section", async () => {
+  const file = harbour();
+  const slides = (await reading(file)).facts.slides;
+  const hidden = await changed(file, [{ slide: slides[0]?.line ?? "", hidden: true }, { slide: slides[1]?.line ?? "", hidden: false }]);
+  expect((await reading(hidden.file)).facts.slides.map((s) => s.hidden)).toEqual([true, false, false]);
+  expect(hidden.changes.map((c) => [c.kind, c.edit])).toEqual([["text", 0], ["text", 1]]);
+  const moved = await changed(file, [{ move: slides[0]?.line ?? "", section: "Counts" }]);
+  expect((await reading(moved.file)).facts.slides.map((s) => [s.title, s.section])).toEqual([["Fees by boat", "Plan"], ["Visitors", "Counts"], ["What changes", "Counts"]]);
+  expect(await refusal(file, [{ move: slides[0]?.line ?? "", section: "Nowhere" }, { slide: slides[0]?.line ?? "", layout: "None" }])).toMatchObject([{ code: "section_unknown" }, { code: "layout_unknown" }]);
+});
+
+test("plain words keep the bold and the link of the words that stay, and a field", async () => {
+  const runs = [{ text: "See " }, { text: "the plan", link: { url: "https://example.org/plan" } }, { text: " for " }, { text: "winter", bold: true }, { text: " berths" }];
+  const file = deckOf([{ layout: "Title and Content", pieces: [title("Berths"), content([runs])] }]);
+  const done = await changed(file, [{ line: (await lineWith(file, "winter")).line, words: "Look at the plan of 2027 for all winter berths" }]);
+  expect(done.changes.map((c) => c.now)).toEqual(["• Look at [the plan](https://example.org/plan) of 2027 for all **winter** berths"]);
+  const foot = withPart(harbour(), "/ppt/slides/slide1.xml", (xml) => xml.replace("<a:t>What changes</a:t></a:r>", '<a:t>Page </a:t></a:r><a:fld id="{5B2B0F0C-3B0D-4C39-9D4E-0A6B6D0C1A11}" type="slidenum"><a:rPr lang="en-US"/><a:t>1</a:t></a:fld>'));
+  const its = await changed(foot, [{ line: (await lineWith(foot, "Page")).line, words: "Sheet ⟦slide number⟧ of three" }]);
+  expect(its.changes.map((c) => c.now?.split(": ")[1])).toEqual(["Sheet ⟦slide number⟧ of three"]);
+});
+
+test("new words beside a large figure take the look of the words, and the figure keeps its own", async () => {
+  const figure = [{ text: "71%", size: 44, color: { rgb: "C00000" } }, { text: " of repairs done in a week", size: 14 }];
+  const file = deckOf([{ layout: "Title Only", pieces: [title("Repairs"), { ...textBox("Figure", 3, ""), body: { paras: [{ runs: figure }] } } as ReturnType<typeof textBox>] }]);
+  const line = (await lineWith(file, "71%")).line;
+  const runsOf = async (words: string): Promise<string[]> => {
+    const xml = partsOf((await changed(file, [{ line, words }])).file).get("/ppt/slides/slide1.xml") ?? "";
+    return [...xml.matchAll(/<a:rPr[^>]* sz="(\d+)"(?:(?!<a:t>).)*<a:t>([^<]*)/gu)].map(([, size, text]) => `${Number(size) / 100} ${text}`);
+  };
+  expect(await runsOf("Crews mend most boats")).toEqual(["14 Crews mend most boats"]);
+  expect(await runsOf("82% of repairs done in a week")).toEqual(["44 82%", "14  of repairs done in a week"]);
+  expect(await runsOf("About 71% of repairs done in a week")).toEqual(["14 About ", "44 71%", "14  of repairs done in a week"]);
+});

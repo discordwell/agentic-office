@@ -9,6 +9,7 @@ import { cellText, holdsBox, isShapeName, newKind, oneLine, pieceHeadOf, wordsAt
 import type { Refusal } from "../types.ts";
 import { paired } from "./align.ts";
 import { figuresPut } from "./figures.ts";
+import { reworded } from "./reworded.ts";
 import { asLine, type Laid } from "./lines.ts";
 import type { DeckEdit } from "./types.ts";
 
@@ -262,10 +263,12 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
       const entry = sheet.entries[k];
       if (entry === undefined) return;
       if (words === l.words) return;
-      const said = words.replace(/\r\n?/gu, "\n").split("\n").map(plain);
+      const given = words.replace(/\r\n?/gu, "\n").split("\n");
+      const said = given.map(plain);
+      const first = given[0] ?? "";
       const own = sheet.entries.slice(k + 1, endOf(sheet, k)).filter((e) => e.laid?.kind === "paragraph" && e.laid.under === l.line);
       if (l.kind === "paragraph") {
-        entry.text = asLine(l, `${l.mark}${said[0] ?? ""}`);
+        entry.text = asLine(l, `${l.mark}${reworded(l.text.slice(l.mark.length), first)}`);
         entry.edit = edit;
         return put(sheet, k + 1, said.slice(1).map((t) => `${l.pad}${l.mark}${t}`));
       }
@@ -277,19 +280,18 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
       const has = l.kind === "box" && wordsOf(l.text) !== null;
       if (l.kind !== "notes" && !has && own.length === 0) throw new Unmade("no_words", `The line ${l.line} has no words of its own to change.`);
       if (has && own.length === 0) {
-        entry.text = asLine(l, withWords(l.text, said[0] ?? ""));
+        entry.text = asLine(l, withWords(l.text, reworded(wordsOf(l.text) ?? "", first)));
         entry.edit = edit;
         return put(sheet, k + 1, said.slice(1).map((t) => `${" ".repeat(indentOf(entry.text) + 2)}${t}`));
       }
       // A paragraph whose words stay keeps its marks; one that stands for another keeps its bullet and level.
-      const given = words.replace(/\r\n?/gu, "\n").split("\n");
       const at = given.length === 1 && given[0] === "" ? [] : paired(own.map((e) => e.laid?.words ?? ""), given);
       let last = own.at(-1);
       let to = k + 1;
       at.forEach((i, j) => {
         const e = i === null ? undefined : own[i];
         if (e?.laid !== undefined) {
-          if (e.laid.words !== given[j]) Object.assign(e, { text: asLine(e.laid, `${e.laid.mark}${said[j] ?? ""}`), edit });
+          if (e.laid.words !== given[j]) Object.assign(e, { text: asLine(e.laid, `${e.laid.mark}${reworded(e.laid.text.slice(e.laid.mark.length), given[j] ?? "")}`), edit });
           to = sheet.entries.indexOf(e) + 1;
           last = e;
           return;
@@ -364,6 +366,22 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
       if (l.kind === "alt") return void Object.assign(sheet.entries[k] ?? {}, { text: `${l.pad}${/^alt(?: title)?:/u.exec(l.text)?.[0] ?? "alt:"} `, edit });
       const from = l.kind === "notes" ? k + 1 : k;
       return drop(sheet.entries, from, endOf(sheet, k) - from, edit);
+    }
+    if ("slide" in given) {
+      const l = lineOf(given.slide);
+      if (l.kind !== "slide") throw new Unmade("place_unfit", "`slide` names a slide's own line, the one that begins with `# slide`.");
+      if (given.hidden === undefined && given.layout === undefined) throw new Unmade("edit_unread", "Give `hidden`, `layout` or both.");
+      if (given.layout !== undefined && base.layouts[given.layout] === undefined) throw new Unmade("layout_unknown", `The deck has no layout ${JSON.stringify(given.layout)}: it has ${Object.keys(base.layouts).map((n) => JSON.stringify(n)).join(", ")}.`);
+      once(`${l.line}:slide`, given.slide);
+      const { sheet, k } = find(l);
+      const head = sheet.entries[k];
+      if (head === undefined) return;
+      const [, start = "", rest = ""] = /^(# \{[a-z0-9]+\} slide \d+)(.*)$/u.exec(head.text) ?? [];
+      const layout = / · layout "(?:[^"\\]|\\.)*"/u;
+      const laid = given.layout === undefined ? rest : rest.replace(layout, () => ` · layout ${JSON.stringify(given.layout)}`);
+      const shown = given.hidden === undefined ? laid : `${laid.replace(/ · hidden(?= · |$)/u, "")}${given.hidden ? " · hidden" : ""}`;
+      Object.assign(head, { text: `${start}${shown}`, edit });
+      return;
     }
     if ("move" in given) return moved(given, { lineOf, find, endOf, edit, once });
     if ("cell" in given) {
@@ -462,9 +480,12 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
   }
   const moved = (given: Extract<DeckEdit, { move: string }>, { lineOf, find, endOf, once, edit }: Tools): void => {
     const l = lineOf(given.move);
-    const target = "after" in given ? given.after : given.under;
+    if ("section" in given && l.kind !== "slide") throw new Unmade("place_unfit", "Only a slide goes into a section.");
+    const last = "section" in given ? base.slides.findLast((s) => s.section === given.section && s.anchor !== l.line) : undefined;
+    if ("section" in given && last === undefined) throw new Unmade("section_unknown", `The deck has no section ${JSON.stringify(given.section)} with another slide in it: \`section "…"\` on a slide's own line names a new one.`);
+    const target = "section" in given ? (last?.anchor ?? null) : "after" in given ? given.after : given.under;
     const to = target === null ? null : lineOf(target);
-    const isUnder = !("after" in given);
+    const isUnder = "under" in given;
     once(`${l.line}:move`, given.move);
     if (to === l) throw new Unmade("place_unfit", "A line does not go after itself.");
     if (l.kind === "slide") {
@@ -527,4 +548,4 @@ function withAsks(was: string, typed: string): string {
 }
 
 const FORMS =
-  "An edit is one of { line, text }, { line, words }, { line, box }, { after, text }, { remove }, { move, after }, { move, under }, { cell, value }, { columnAfter, values }, { removeColumn }, { chart, title, categories, series }, { picture, bytes }, { on, bytes, alt } and { like, after, edits }.";
+  "An edit is one of { line, text }, { line, words }, { line, box }, { after, text }, { remove }, { move, after }, { move, under }, { move, section }, { slide, hidden, layout }, { cell, value }, { columnAfter, values }, { removeColumn }, { chart, title, categories, series }, { picture, bytes }, { on, bytes, alt } and { like, after, edits }.";
