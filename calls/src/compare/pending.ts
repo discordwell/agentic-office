@@ -30,6 +30,9 @@ function textIn(n: Named, el: number): string {
   return out;
 }
 
+/** Whether a file holds any tracked change. */
+export const tracks = (layout: Layout): boolean => [...storiesOf(layout.doc).values()].some(holdsRevisions);
+
 /** The ids of a file's revisions that were not there before. */
 export const freshIn = (layout: Layout, there: ReadonlySet<string>): Set<string> => new Set(revsIn(layout).flatMap((r) => (there.has(r.id) ? [] : r.id)));
 

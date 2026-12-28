@@ -207,11 +207,15 @@ export class Blocks {
       const [a, b] = [p.map(item(x)), q.map(item(y))];
       for (const [i, j] of pairLines(a, b).of) if (!alike || a[i]?.words === b[j]?.words) out.set(p[i] as number, q[j] as number);
     };
-    const [freeX, freeY] = [(a: number): boolean => !out.has(a), (b: number): boolean => ![...out.values()].includes(b)];
-    const [lineX, lineY] = [(a: number): boolean => this.#kin.lines.base.has(a), (b: number): boolean => linesY.has(b)];
-    some(xs.filter((a) => !lineX(a)), ys.filter((b) => !lineY(b)));
-    some(xs.filter((a) => !lineX(a) && freeX(a)), ys.filter((b) => lineY(b) && freeY(b)), true);
-    some(xs.filter((a) => lineX(a) && freeX(a)), ys.filter((b) => !lineY(b) && freeY(b)), true);
+    const [linesB, taken] = [this.#kin.lines.base, new Set(out.values())];
+    const rest = xs.filter((a) => !out.has(a));
+    const [plainX, lineX] = [rest.filter((a) => !linesB.has(a)), rest.filter((a) => linesB.has(a))];
+    const free = ys.filter((b) => !taken.has(b));
+    const [plainY, lineY] = [free.filter((b) => !linesY.has(b)), free.filter((b) => linesY.has(b))];
+    some(plainX, plainY);
+    const now = new Set(out.values());
+    some(plainX.filter((a) => !out.has(a)), lineY, true);
+    some(lineX, plainY.filter((b) => !now.has(b)), true);
     return out;
   }
 
@@ -415,7 +419,8 @@ export class Blocks {
     const old = n.source(z);
     const xml = whole ? this.#sectioned(x, y, z, m.xml ?? old) : (m.xml ?? old);
     if (xml === old) return;
-    if (old.includes("<w:bookmarkStart") || /<w:(?:numPr|pStyle)\b/u.test(xml)) this.renumbers = true;
+    const numbered = (x: string): string => (/<w:(?:numPr>.*?<\/w:numPr>|pStyle\b[^>]*>)/gsu.exec(x) ?? []).join("");
+    if (old.includes("<w:bookmarkStart") || numbered(old) !== numbered(xml)) this.renumbers = true;
     this.splices.push({ ...elementRange(n.n.t, z), text: xml });
   }
 

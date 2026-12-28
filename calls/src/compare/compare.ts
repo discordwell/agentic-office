@@ -12,7 +12,7 @@ import { among, changesBeside, styleTurns, type StyleTurns } from "./beside.ts";
 import { byHand, habitsOf, NO_HABITS, rebuilt, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
 import { numbersBetween } from "./numbers.ts";
-import { deciderOf, freshIn, revisionsKept, wordsWith } from "./pending.ts";
+import { deciderOf, freshIn, revisionsKept, tracks, wordsWith } from "./pending.ts";
 import { alike, lookOf, sameMeaning, unitsOf, type Unit, type UnitLook } from "./units.ts";
 
 /** Two files' lines, each with what it is in the other. */
@@ -161,7 +161,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const turns = new Map([...found].map(([l, some]) => [l, some.filter((t) => !habits.is(t))] as const));
   const gone = before.lines.filter((l) => !nowOf.has(l));
   const kept = revisionsKept(before, after);
-  const revisions = newRevisions(before, after, was, gone, true, kept.there);
+  const revisions = tracks(after) ? newRevisions(before, after, was, gone, true, kept.there) : new Map<Laid, number[]>();
   const looksSame = (l: Laid): boolean => {
     const [p, q] = [units.get(l), units.get(nowOf.get(l) as Laid)];
     return p !== undefined && q !== undefined && sameLook(lookOf(before, p), lookOf(after, q));
@@ -172,6 +172,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const changes = orderOf(before, after, nowOf).flatMap((l): SaidChange[] => {
     const isGone = !news.has(l);
     const old = isGone ? l : was.get(l);
+    if (!isGone && old !== undefined && old.pending.length === 0 && !turns.has(l) && !revisions.has(l) && units.get(old)?.words === units.get(l)?.words) return [];
     const now = isGone ? null : l;
     const place = {
       part: l.part,

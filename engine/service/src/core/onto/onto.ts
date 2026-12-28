@@ -202,7 +202,7 @@ function remarkedIn(n: Named, added: ReadonlySet<string>): Set<number> {
 
 /** The file with each reference and caption that shows a number which is another one now brought up to it. */
 function recounted(ask: OntoAsk, doc: OpenDocument): OpenDocument {
-  if (!readDocument(doc).stories.some((s) => COUNTS.test(s.named.t.source))) return doc;
+  if (![ask.now, ask.theirs].some((d) => readDocument(d).stories.some((s) => COUNTS.test(s.named.t.source)))) return doc;
   const state = (d: OpenDocument) => ({ doc: d, anchors: wordAnchors(d) });
   const stamp = ask.stamp ?? { author: "", date: "1970-01-01T00:00:00Z" };
   const done = withRefsDecided(state(ask.now), state(doc), [], { stamp, floor: idFloor(doc) }, 1 as OpId);
