@@ -304,8 +304,8 @@ function changeOf([was, now]: Pair, places: Places): Omit<PdfChange, "id"> | nul
   };
 }
 
-/** The changes from one state of a file to another, in the order of the pages, each with the pair it is of. */
-export function changesOf(was: readonly PdfLine[], now: readonly PdfLine[], pages: PagesPaired, pairs: readonly Pair[] = pairsOf(was, now, pages)): { readonly change: PdfChange; readonly pair: Pair }[] {
+/** The changes from one state of a file to another, in the order of the pages, each with the pair it is of; and `about`, those of the file as a whole, of which none is. */
+export function changesOf(was: readonly PdfLine[], now: readonly PdfLine[], pages: PagesPaired, about: readonly Omit<PdfChange, "id">[], pairs: readonly Pair[] = pairsOf(was, now, pages)): { readonly change: PdfChange; readonly pair: Pair }[] {
   // Black that no printed line lost words to is told of its page.
   const [olds, news] = [partOf(was, "pages"), partOf(now, "pages")];
   const lost = (j: number, boxes: readonly Box[]): boolean =>
@@ -314,13 +314,14 @@ export function changesOf(was: readonly PdfLine[], now: readonly PdfLine[], page
   const places = { pages, was: olds, now: news, blackAlone };
   const at = (l: PdfLine | null): readonly number[] => [l?.page ?? 0, l?.box?.[1] ?? 0, l?.box?.[0] ?? 0];
   const before = (a: readonly number[], b: readonly number[]): number => a.map((v, i) => v - (b[i] ?? 0)).find((d) => d !== 0) ?? 0;
-  const found = pairs
+  const lines = pairs
     .map((pair) => ({ pair, place: at(pair[1] ?? pair[0]) }))
     .sort((a, b) => before(a.place, b.place))
     .flatMap(({ pair }) => {
       const change = changeOf(pair, places);
       return change === null ? [] : [{ change, pair }];
     });
+  const found = [...lines, ...about.map((change) => ({ change, pair: [null, null] as Pair }))];
   const ids = withIds(found.map((f) => f.change));
   return found.flatMap(({ pair }, i) => (ids[i] === undefined ? [] : [{ change: ids[i], pair }]));
 }

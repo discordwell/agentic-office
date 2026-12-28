@@ -2,10 +2,12 @@
 // that a list names and no content does, pages that stand in no page tree. What went must not be found there.
 import type { ObjRef } from "@agentic-office/types";
 import { placedTokens } from "../fill/decode.ts";
+import { toUnicodeMap } from "../fill/tounicode.ts";
 import { nameRead, walkContent } from "../content/walk.ts";
-import { arrayOf, dictOf, nameOf, numOf, openObjects, pdfDict, PDF_NULL, refOf, type ObjectChange, type ObjectDoc, type PdfDict, type PdfValue } from "../objects/index.ts";
+import { arrayOf, dictOf, nameOf, numOf, openObjects, pdfDict, pdfStream, PDF_NULL, refOf, type ObjectChange, type ObjectDoc, type PdfDict, type PdfValue } from "../objects/index.ts";
 import { reachable } from "../notes/history.ts";
-import { pageTree, resolve } from "../read/index.ts";
+import { latin1Bytes } from "../objects/syntax.ts";
+import { catalogOf, pageTree, resolve } from "../read/index.ts";
 import { contentStreams } from "../read/pages.ts";
 import { looseOut } from "./quiet.ts";
 import { at } from "../read/values.ts";
@@ -47,8 +49,28 @@ function less(doc: ObjectDoc, resources: PdfDict, used: Names | null): PdfDict |
   return any ? next : null;
 }
 
-/** `faces`: Type 3 typefaces of which letters went, whose drawings of letters that nobody shows any more go too. */
-export async function unusedOut(doc: ObjectDoc, faces: ReadonlySet<ObjRef>): Promise<ObjectDoc> {
+/** The letters of a typeface by their codes, as its /ToUnicode has them. */
+export function lettersOfFace(doc: ObjectDoc, face: ObjRef): Map<number, string> {
+  const value = doc.get(face);
+  return toUnicodeMap(doc, dictOf(value)?.get("ToUnicode") ?? null, nameOf(at(doc, value, "Subtype")) === "Type0" ? 2 : 1);
+}
+
+/** That table for some of the codes, in the order of the letters: many programs number them as a file first uses them, and so spell its first words. */
+function tableOf(letters: ReadonlyMap<number, string>, wide: boolean): PdfValue {
+  const hex = (n: number, digits: number): string => n.toString(16).toUpperCase().padStart(digits, "0");
+  const code = (n: number): string => `<${hex(n, wide ? 4 : 2)}>`;
+  const text = (t: string): string => `<${Array.from({ length: t.length }, (_, i) => hex(t.charCodeAt(i), 4)).join("")}>`;
+  const rows = [...letters].sort(([a, s], [b, t]) => (s < t ? -1 : s > t ? 1 : a - b)).map(([c, t]) => `${code(c)} ${text(t)}`);
+  const parts = Array.from({ length: Math.ceil(rows.length / 100) }, (_, i) => rows.slice(100 * i, 100 * i + 100)).map((some) => `${some.length} beginbfchar\n${some.join("\n")}\nendbfchar`);
+  const space = wide ? "<0000> <FFFF>" : "<00> <FF>";
+  return pdfStream([], latin1Bytes(["/CIDInit /ProcSet findresource begin", "12 dict begin", "begincmap", "/CMapName /Letters def", "/CMapType 2 def", `1 begincodespacerange\n${space}\nendcodespacerange`, ...parts, "endcmap", "CMapName currentdict /CMap defineresource pop", "end", "end"].join("\n")));
+}
+
+/**
+ * `faces`: Type 3 typefaces of which letters went, whose drawings of letters that nobody shows any more go too; `tables`:
+ * typefaces of which letters went, whose tables of letters lose those.
+ */
+export async function unusedOut(doc: ObjectDoc, faces: ReadonlySet<ObjRef>, tables: ReadonlySet<ObjRef>): Promise<ObjectDoc> {
   const now = new Map<ObjRef, PdfValue>();
   const nodes = pageTree(doc);
   const pages = new Set(nodes.map((n) => n.ref));
@@ -97,7 +119,21 @@ export async function unusedOut(doc: ObjectDoc, faces: ReadonlySet<ObjRef>): Pro
       if (left !== null) now.set(ref, { t: "stream", v: { dict: new Map([...d, ["Resources", pdfDict([...left])]]), raw: value.v.raw } });
     }
   }
-  const shown = faces.size === 0 ? new Map<ObjRef, Set<number>>() : codesShown(doc);
+  const shown = faces.size + tables.size === 0 ? new Map<ObjRef, Set<number>>() : codesShown(doc);
+  // A form's own typefaces are there for what somebody fills in.
+  const formOwn = new Set([...(dictOf(at(doc, at(doc, at(doc, catalogOf(doc), "AcroForm"), "DR"), "Font"))?.values() ?? [])].flatMap((v) => refOf(v) ?? []));
+  const shared = new Map<ObjRef, ObjRef[]>();
+  const wanted = new Set([...tables].flatMap((face) => refOf(dictOf(doc.get(face))?.get("ToUnicode")) ?? []));
+  for (const ref of wanted.size === 0 ? [] : reachable(doc)) {
+    const table = refOf(dictOf(doc.get(ref))?.get("ToUnicode"));
+    if (table !== null && wanted.has(table)) shared.set(table, [...(shared.get(table) ?? []), ref]);
+  }
+  // Typefaces may have one table between them.
+  for (const [table, all] of shared) {
+    const letters = new Map(all.flatMap((face) => [...lettersOfFace(doc, face)]));
+    const used = new Set(all.flatMap((face) => [...(formOwn.has(face) ? letters.keys() : (shown.get(face) ?? []))]));
+    if (letters.size > 0) now.set(table, tableOf(new Map([...letters].filter(([c]) => used.has(c))), all.some((face) => nameOf(at(doc, doc.get(face), "Subtype")) === "Type0")));
+  }
   for (const face of faces) {
     const d = dictOf(doc.get(face));
     const procs = dictOf(resolve(doc, d?.get("CharProcs")));

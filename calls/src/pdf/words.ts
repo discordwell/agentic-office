@@ -5,12 +5,14 @@ import { packageFaces } from "@agentic-office/runtime/faces";
 import { SideStore } from "@agentic-office/runtime/ao";
 import { newLineOf } from "@agentic-office/service/ao/pdf";
 import { drawnLetters } from "@agentic-office/service/core/pdf/fill";
+import { blackDrawn } from "@agentic-office/service/core/pdf/black";
 import { forbiddenFor } from "@agentic-office/service/core/pdf/fill";
 import type { NewAnswer, NewLine } from "@agentic-office/service/core/pdf/print";
 import { pageView } from "@agentic-office/service/core/pdf/projection";
+import { pageTree } from "@agentic-office/service/core/pdf/read";
 import type { AskedAnswer, AskedLine } from "@agentic-office/service/core/pdf/words";
 import { changePdfWords } from "@agentic-office/service/session/pdf";
-import type { VersionId } from "@agentic-office/types";
+import type { Rect, VersionId } from "@agentic-office/types";
 import type { Note, Refusal } from "../types.ts";
 import { PLAIN, printedOn } from "./lines.ts";
 import { readOf, type Read } from "./open.ts";
@@ -132,12 +134,34 @@ export async function wordsWritten(read: Read, { changed, fresh }: Words, by: By
   ];
   if (refused.length > 0) return { ...none, refused };
   if (r.k === "nothing") return { ...none, refused: [] };
+  const hides = await underBlack(read, readOf(r.draft, read.engine), new Set([...changed, ...fresh].map((x) => x.asked.page - 1)));
+  if (hides !== null) return { ...none, refused: on(hides + 1).map((k) => refuse(k, "no_room", "The line has black in it, and words beside it would go under that: give fewer letters before it, or as many as there were")) };
   const notes = r.answers.flatMap((a) => ("refused" in a ? [] : a.standIns)).map((s): Note => ({
     code: "other_typeface",
     line: null,
     said: `"${s.text}" is in ${s.used}, as the part of ${s.wanted} in the file has no ${s.lacks.map((c) => `"${c}"`).join(", ")}.`,
   }));
   return { file: r.bytes, read: readOf(r.draft, read.engine), refused: [], notes };
+}
+
+/** The first of the pages, from 0, on which words stand under black now where none did before; null where none does. */
+async function underBlack(was: Read, now: Read, pages: ReadonlySet<number>): Promise<number | null> {
+  const nodes = pageTree(was.doc);
+  const black = new Map([...pages].map((p) => [p, [...(nodes[p] === undefined ? [] : blackDrawn(was.doc, nodes[p])), ...(was.model.pages[p]?.darkBoxes ?? []).map((b) => b.rect)]] as const).filter(([, boxes]) => boxes.length > 0));
+  if (black.size === 0) return null;
+  const [before, after] = [await was.engine.open(was.doc.plain, 20_000), await was.engine.open(now.doc.plain, 20_000)];
+  if ("refused" in before || "refused" in after) return null;
+  try {
+    for (const [page, boxes] of black) {
+      const [had, has] = [await before.chars(page), await after.chars(page)];
+      const under = (chars: typeof had, b: Rect): boolean => chars.some((c) => c.ch.trim() !== "" && (c.rect.x0 + c.rect.x1) / 2 > b.x0 && (c.rect.x0 + c.rect.x1) / 2 < b.x1 && (c.rect.top + c.rect.bottom) / 2 > b.top && (c.rect.top + c.rect.bottom) / 2 < b.bottom);
+      if (boxes.some((b) => !under(had, b) && under(has, b))) return page;
+    }
+    return null;
+  } finally {
+    before.close();
+    after.close();
+  }
 }
 
 /** Whether a line is one that new lines can stand under. */

@@ -1,9 +1,9 @@
 // Two people's changes of one PDF made into one file, and one change taken back later.
 import { expect, test } from "vitest";
 import { compare, join, origin, type JoinOptions, type PdfJoined } from "../index.ts";
-import { lostSaid, lostWords } from "./counted.ts";
-import { changed, NOW, part, reading } from "./testing/calls.ts";
-import { pdf, textField } from "./testing/pdf.ts";
+import { lostSaid, lostWords, strayWords } from "./counted.ts";
+import { changed, latin1, NOW, part, reading } from "./testing/calls.ts";
+import { pdf, stream, textField } from "./testing/pdf.ts";
 
 const BASE = pdf([
   {
@@ -236,6 +236,39 @@ test("words are kept out however they are spelt or parted, and a harmless value 
   expect(await everywhere(both)).not.toMatch(/Karl\b[^|]*Wren the/u);
 });
 
+test("a scan that is black in part does not come again as a page of its own, and a word put in before the black does not hide what was under it", async () => {
+  const scan = pdf([{ text: [{ at: [72, 90], words: "Minutes of the board" }] }, { drawn: "q 595 0 0 842 0 0 cm /Im0 Do Q", keys: "/Resources << /XObject << /Im0 {o0} >> >>" }], { objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8", "abcdefgh".repeat(8))] });
+  const dark = (await changed(scan, [{ blackOut: [[60, 95, 220, 120]], page: 2 }])).file;
+  const twice = (await changed(scan, [{ pages: [1, 2, { from: scan, page: 2 }] }])).file;
+  for (const base of [scan, dark]) {
+    const r = await joined({ base, theirs: twice, now: dark });
+    expect([part(await reading(r.file), "pages").length, r.notes.map((n) => n.said.split(" of `")[0])]).toEqual([2, expect.arrayContaining(["Page 3"])]);
+  }
+  const words = "The sum was paid to Karl Wren for the crane in the month of May.";
+  const paper = pdf([{ text: [{ at: [72, 90], words: "Minutes of the board", size: 18 }, { at: [72, 130], words }] }]);
+  const black = (await changed(paper, [{ blackOut: "Karl Wren" }])).file;
+  const theirs = (await changed(paper, [{ line: await lineOf(paper, "The sum"), text: words.replace("The sum", "The whole sum agreed") }])).file;
+  const r = await joined({ base: black, theirs, now: black });
+  expect([await texts(r.file), /Wren/u.test(await everywhere(r))]).toEqual([await texts(black), false]);
+});
+
+test("a name that only a field, a note or the title held does not come back once it went, though no page is black", async () => {
+  const base = pdf([{ text: [{ at: [72, 90], words: "Mooring licence" }], on: [{ box: [72, 300, 200, 16], keys: textField("payer", "Karl Wren") }, { box: [72, 330, 200, 16], keys: textField("sum") }, { box: [400, 90, 20, 20], keys: "/Subtype /Text /Contents (Karl Wren pays) /T (Ida Quill) /NM (n) /F 4" }] }]);
+  const note = part(await reading(base), "marks")[0]?.line ?? "";
+  const now = (await changed(base, [{ blackOut: "Karl Wren" }])).file;
+  const moved = (await changed(base, [{ line: note, box: [300, 200, 20, 20] }, { field: "payer", value: "Karl Wren jr" }, { field: "sum", value: "500" }, { mark: "note", page: 1, at: [400, 300], words: "By June" }], { author: "Ida Quill" })).file;
+  const r = await joined({ base, theirs: moved, now }, { prefer: "theirs" });
+  expect([await values(r.file), part(await reading(r.file), "marks").map((m) => m.words), r.notes.map((n) => n.code)]).toEqual([[null, "500"], ["By June"], ["kept_out", "kept_out"]]);
+  expect(await everywhere(r)).not.toMatch(/Wren/u);
+});
+
+test("a file that would hold words to keep out where no line shows them is not given back", async () => {
+  const page = (keys?: string): Uint8Array => pdf([{ text: [{ at: [72, 90], words: "Mooring licence" }], ...(keys === undefined ? {} : { on: [{ box: [300, 300, 20, 20] as const, keys }] }) }]);
+  const mark = (name: string): Uint8Array => page(`/Subtype /Text /Contents (Since when?) /NM (${name}) /F 4`);
+  expect(await join({ base: page(), theirs: mark("Karl Wren 1"), now: page() }, { author: "", ...NEVER })).toMatchObject({ ok: false, refused: [{ code: "not_provable", said: expect.not.stringContaining("Wren") }] });
+  expect((await joined({ base: page(), theirs: mark("a 1"), now: page() }, NEVER)).changes).toHaveLength(1);
+});
+
 test("everything taken back gives the file as it was, and an id that names no change is told and refuses nothing", async () => {
   const after = (await changed(BASE, [{ field: "boat", value: "Heron" }, { line: await lineOf(BASE, "north"), text: "The boat is moored at the south berth." }, { mark: "note", page: 2, at: [400, 100], words: "Since when?" }, { pages: [{ page: 1, turn: 90 }, 2] }])).file;
   const back = await joined({ base: after, theirs: BASE, now: after });
@@ -280,6 +313,26 @@ test("nothing goes onto another paper under the same name, or comes from one", a
   expect([from.file, from.notes.map((n) => n.code)]).toEqual([theirs, ["another_paper"]]);
 });
 
+test("another title, bookmark or attached file is told as a change of the file as a whole, and a join leaves it and says so", async () => {
+  const about = (title: string, bookmark: string, name: string): Uint8Array => {
+    const file = pdf([{ text: [{ at: [72, 90], words: "Mooring licence" }] }], {
+      catalog: "/Outlines {o0} /Names << /EmbeddedFiles << /Names [(a) {o2}] >> >>",
+      objects: ["<< /Type /Outlines /First {o1} /Last {o1} /Count 1 >>", `<< /Title (${bookmark}) /Parent {o0} /Dest [{p0} /Fit] >>`, `<< /Type /Filespec /F (${name}) /EF << /F {o3} >> >>`, stream("/Type /EmbeddedFile", "Berth")],
+    });
+    return Uint8Array.from(latin1(file).replace("(Mooring)", `(${title})`), (c) => c.charCodeAt(0));
+  };
+  const [base, theirs] = [about("Mooring", "Berths", "map.pdf"), about("Harbour", "Quays", "fee.pdf")];
+  const r = await compare(base, theirs);
+  expect(r.ok && r.changes.map((c) => [c.part, c.line, c.was, c.now])).toEqual([
+    ["file", null, "title: Mooring", "title: Harbour"],
+    ["file", null, "bookmark: Berths", "bookmark: Quays"],
+    ["file", null, "attached: map.pdf", "attached: fee.pdf"],
+  ]);
+  const j = await joined({ base, theirs, now: base });
+  expect([j.file, j.notes.map((n) => n.code)]).toEqual([base, ["not_joined", "not_joined", "not_joined"]]);
+  expect((await joined({ base, theirs, now: theirs })).notes).toEqual([]);
+});
+
 test("the version that a file was made from is told by its bytes, or by what is different", async () => {
   const two = (await changed(BASE, [{ field: "boat", value: "Heron" }])).file;
   const three = (await changed(two, [{ field: "owner", value: "Karl Wren" }, { remove: await lineOf(BASE, "Two keys") }])).file;
@@ -297,5 +350,8 @@ test("a word that would be lost without anybody hearing of it is counted, and th
   expect([lostWords({ ...some, mine: [keys] }), lostWords({ ...some, told: ["Two keys"] })]).toEqual([{ theirs: [], now: [] }, { theirs: [], now: [] }]);
   // Nor does a word of `now` go that nobody took out.
   expect(lostWords({ ...some, did: [moored], made: [moored, put(null, "Tea for four")] })).toEqual({ theirs: [], now: ["Tea", "for", "four"] });
+  // One that stands in another line has neither of its neighbours.
+  const berth = put("North 14 South 27", "North 14 South");
+  expect([strayWords({ ...some, did: [berth], made: [put("North 27 East 14", "North East 14")] }), strayWords({ ...some, did: [berth], made: [put("Berths: South 27", "Berths: South")] })]).toEqual([["27"], []]);
   expect(lostSaid({ theirs: ["Two", "keys"], now: [] }, { says: (w) => w === "keys" })).toMatchObject({ edit: null, code: "words_lost", said: expect.stringContaining('would not have "Two", which `theirs`'), words: ["Two"] });
 });
