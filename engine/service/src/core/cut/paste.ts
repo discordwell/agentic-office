@@ -12,7 +12,7 @@ import { attr, child, children, nameElements, sectionProps, type Named } from ".
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 import { aligned, markupOf, wordsOf, type Pair } from "./align.ts";
 import { Carry, openRoot, type Renamed } from "./carry.ts";
-import { besideOf, type Beside } from "./found.ts";
+import { besideOf, type LineBeside } from "./found.ts";
 import { fieldLeft, marksLeft, Remarks } from "./halves.ts";
 import { bodyOf, paragraphAt, paragraphsBefore, paragraphsIn } from "./units.ts";
 
@@ -37,7 +37,7 @@ export interface Standing {
   /** What has another name in the long file. */
   readonly renamed: readonly Renamed[];
   /** The lines of the long file beside the blocks. */
-  readonly beside: readonly Beside[];
+  readonly beside: readonly LineBeside[];
 }
 /** Why a cut cannot go back: a table of which it has some rows has other columns now, or it does not stand where it says. */
 type Astray = "columns" | "places";
@@ -426,7 +426,7 @@ class Story {
   }
 
   /** The lines beside the cut's, which no edit is of, where they stand with the edits. */
-  beside(lines: readonly Beside[]): Beside[] {
+  beside(lines: readonly LineBeside[]): LineBeside[] {
     const { n, part } = this;
     return lines.flatMap((x) => (x.part === part ? [{ ...x, at: x.at + this.movedAt(n.t.start[paragraphAt(n, x.at)] ?? 0) }] : []));
   }

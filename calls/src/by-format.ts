@@ -57,13 +57,27 @@ const callsOf = (file: Uint8Array): Pick<Calls, "read" | "change"> => {
   return format === null ? NONE : SERVED[format];
 };
 
+/** The bytes of a file as a program that is in no typed language may give them; null for what is none. */
+const bytesOf = (file: unknown): Uint8Array | null =>
+  file instanceof Uint8Array ? file : file instanceof ArrayBuffer ? new Uint8Array(file) : null;
+const NO_BYTES: Refused = {
+  ok: false,
+  refused: [{ edit: null, code: "file_unread", said: "The file is given as its bytes, in a Uint8Array." }],
+};
+
 /** A file's lines, in the order its folder has them, and its facts. */
 export async function read(file: Uint8Array, options: ReadOptions = {}): Promise<Reading | Refused> {
-  return called(options, [file], async (own) => callsOf(own).read(own, options));
+  const bytes = bytesOf(file);
+  if (bytes === null) return NO_BYTES;
+  const { part, find } = (options ?? {}) as Readonly<Record<string, unknown>>;
+  if ([part, find].some((x) => x !== undefined && typeof x !== "string"))
+    return { ok: false, refused: [{ edit: null, code: "options_unread", said: "`part` and `find` are words." }] };
+  return called(options, [bytes], async (own) => callsOf(own).read(own, options ?? {}));
 }
 
 export async function change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused> {
-  return called(options, [file, edits], async (own, asked) => callsOf(own).change(own, asked, options));
+  const bytes = bytesOf(file);
+  return bytes === null ? NO_BYTES : called(options, [bytes, edits], async (own, asked) => callsOf(own).change(own, asked, options));
 }
 
 const NAMES: Readonly<Record<Format, string>> = { word: "Word documents", workbook: "workbooks", deck: "decks", pdf: "PDFs" };

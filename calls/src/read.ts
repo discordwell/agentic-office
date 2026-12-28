@@ -22,7 +22,11 @@ function given(layout: Layout, shown: readonly Laid[]): WordLine[] {
       text,
       ...(numberNow === undefined ? {} : { numberNow }),
       style: styles.get(l) ?? null,
-      pending: pending.map((p) => ({ ...p })),
+      pending: [...Map.groupBy(pending, (p) => p.id).values()].flatMap((all) => {
+        // What one decision decides on a line is one change of it, as the mark and the words of a new note.
+        const [first] = all;
+        return first === undefined ? [] : [{ ...first, text: all.map((p) => p.text).join("") }];
+      }),
       comments: comments.map((c) => ({ ...c, answers: c.answers.map((a) => ({ ...a })) })),
       fields: fields.map((f) => (f.choices === undefined ? { ...f } : { ...f, choices: [...f.choices] })),
       pictures: (pictures.get(l) ?? []).map((p) => ({ ...p.picture })),

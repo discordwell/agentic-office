@@ -1,5 +1,6 @@
 // Reading a tokenized part: tag names, attributes with their source ranges, namespaces, children and text.
 // Every function trusts tokens that tokenizeXml produced.
+import { apart } from "@agentic-office/contracts/marks";
 import { isSpace } from "./chars.ts";
 import { decodeAttribute, decodeText } from "./escape.ts";
 import { TOKEN, XML_NAMESPACE, type XmlTokens } from "./tokenize.ts";
@@ -111,7 +112,7 @@ export function textContent(t: XmlTokens, i: number): string {
     else if (t.kind[j] === TOKEN.cdata)
       parts.push(t.source.slice((t.start[j] ?? 0) + 9, (t.start[j + 1] ?? 0) - 3));
   }
-  return parts.join("");
+  return apart(parts.join(""));
 }
 
 /** Source offsets of element i from its start tag through its end tag. */

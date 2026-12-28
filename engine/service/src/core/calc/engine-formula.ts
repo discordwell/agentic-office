@@ -25,7 +25,9 @@ import { xlookup, xmatch } from "./next-lookup.ts";
 import { operator } from "./operators.ts";
 import { pairRules } from "./pair-engine.ts";
 import { placeRules } from "./place-engine.ts";
+import { literalOf } from "./number-literal.ts";
 import { PlainColumns } from "./plain-columns.ts";
+import { AMERICAN, yearOf, type Whose } from "./region.ts";
 import { HIDES, LEFT, Rewriting, type Rule, type Rules } from "./rewriting.ts";
 import { Places } from "./sources.ts";
 import { subtotalRule } from "./subtotal-engine.ts";
@@ -44,6 +46,15 @@ function parsed(stored: string): Parsed | null {
   return tokenized.ok && root !== null ? { t: tokenized.tokens, root } : null;
 }
 
+/** TODAY and NOW by the clock given; none where the engine's own is to go. */
+const clockRules = (now: number | null): readonly (readonly [string, Rule])[] =>
+  now === null
+    ? []
+    : [
+        ["TODAY", () => String(Math.floor(now))],
+        ["NOW", () => literalOf(now)],
+      ];
+
 export class EngineFormulas {
   readonly #places: Places;
   /** The columns the engine names otherwise. */
@@ -56,12 +67,13 @@ export class EngineFormulas {
   /** The cells whose value is left for Excel where it is the error LEFT, each with why. */
   readonly leaves: Map<string, string> = new Map();
 
-  constructor(model: WorkbookModel, hidden: HiddenRows) {
+  constructor(model: WorkbookModel, hidden: HiddenRows, whose: Whose = AMERICAN) {
     this.#places = new Places(model);
     this.columns = new PlainColumns(model);
     const lookup = new LookupRules(new LookupReader(this.#places)).rule;
     const calls = new Map<string, Rule>([
-      ...criteriaRules(new Date().getUTCFullYear(), model.date1904),
+      ...criteriaRules({ year: yearOf(whose, model.date1904), date1904: model.date1904, region: whose.region }),
+      ...clockRules(whose.now),
       ["MATCH", lookup],
       ["LOOKUP", lookup],
       ["VLOOKUP", lookup],

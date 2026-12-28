@@ -9,7 +9,7 @@ import type { DocState, OpenDocument, RevisionShape } from "@agentic-office/cont
 import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { PartName, RevisionKey } from "@agentic-office/types";
 import { packagePart, replaceParts } from "../../opc/index.ts";
-import { revisionsOf, type RawEntry } from "../registry/index.ts";
+import { revisionsOf, type RawEntry, type RawRegistry } from "../registry/index.ts";
 import { attr, nameElements, type Named } from "../../wml/index.ts";
 import { viewSteps } from "../../projection/view.ts";
 import { spliceXml } from "../../xml/index.ts";
@@ -244,12 +244,13 @@ function encloses(n: Named, outer: number, inner: number): boolean {
 }
 
 /** Joins the halves of each undecided split revision that the decision left side by side (rejoin.ts). */
-function rejoinPass(pass: Pass, entries: readonly RawEntry[]): void {
+function rejoinPass(pass: Pass, before: RawRegistry, entries: readonly RawEntry[]): void {
   for (const part of new Set(entries.filter((e) => e.elements.length > 1).map((e) => e.part))) {
     const n = named(pass.doc, part);
     const splices = rejoinSplices(
       n,
       entries.filter((e) => e.part === part),
+      before.named.get(part),
     );
     if (splices.length > 0) pass.doc = write(pass.doc, part, spliceXml(n.t.source, splices));
   }
@@ -319,6 +320,7 @@ function* decidePass(
   yield;
   rejoinPass(
     pass,
+    raw,
     raw.entries.filter((e) => !asked.has(e)),
   );
   yield;

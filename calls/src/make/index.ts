@@ -23,10 +23,10 @@ export function make(ask: PdfBundle, options?: CallOptions): Promise<MadePdf | R
 export function make(ask: FromOld, options?: CallOptions): Promise<MadeFromOld | Refused>;
 export function make(ask: WordNew | BookNew | DeckNew, options?: CallOptions): Promise<MadeBase | Refused>;
 export async function make(ask: MakeAsk, options: CallOptions = {}): Promise<Made | Refused> {
-  return called(options, [ask], made);
+  return called(options, [ask], madeOf);
 }
 
-async function made(ask: MakeAsk): Promise<Made | Refused> {
+async function madeOf(ask: MakeAsk): Promise<Made | Refused> {
   if ("fill" in ask) return wordFilled(ask);
   if ("parts" in ask) return wordJoined(ask);
   if ("papers" in ask) return pdfBundle(ask);

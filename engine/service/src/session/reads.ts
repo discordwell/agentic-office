@@ -15,10 +15,14 @@ import {
 } from "@agentic-office/contracts";
 import { giveWay, inTurns } from "@agentic-office/contracts/turns";
 import type { AnchorId, CallId, FileId } from "@agentic-office/types";
+import { bindAnchors } from "../core/anchors/index.ts";
 import { claimsResult } from "../core/checks/index.ts";
 import { showsMarks } from "../core/marks/index.ts";
 import { openPackage, Unopened } from "../core/opc/index.ts";
+import { keptSteps } from "../core/kept.ts";
 import { DEFAULT_LIMIT, outlineSteps, project, projectSteps, RESULT_CHARS, viewOf, viewSteps } from "../core/projection/index.ts";
+import { viewParts } from "../core/projection/policy.ts";
+import { headerOf } from "../core/projection/project.ts";
 import { liveAnchor } from "./docx/anchors.ts";
 import { checkReport, viewContext } from "./docx/checks.ts";
 import type { WordDoc, WordKernel } from "./docx/types.ts";
@@ -171,13 +175,22 @@ export async function storiesOf(s: WordKernel, file: FileId): Promise<readonly P
   const doc = await draftOf(s, file, listed.name);
   const view = viewContext(doc, s.deps.policy);
   const whole = { limit: Number.MAX_SAFE_INTEGER, budgetChars: Number.MAX_SAFE_INTEGER, grid: true } as const;
-  const out: Projection[] = [];
-  for (const { scope } of (await inTurns(viewSteps(doc.state.doc.doc))).stories) {
-    out.push(await inTurns(projectSteps(doc.state.doc, { scope, ...whole }, view)));
-  }
+  const shown = await inTurns(viewSteps(doc.state.doc.doc));
+  const bound = bindAnchors(shown, doc.state.doc.anchors);
+  const header = headerOf(view);
+  const by = [view.viewer.author, viewParts(view).join(), showsMarks(view), ...bound.stories.flatMap((s) => s.anchors)];
+  const stories = await inTurns(
+    wholeBy(shown, by, function* () {
+      const out: Projection[] = [];
+      for (const { scope } of shown.stories) out.push(yield* projectSteps(doc.state.doc, { scope, ...whole }, view));
+      return out;
+    }),
+  );
   await giveWay();
-  return out;
+  return stories.map((p) => ({ ...p, header }));
 }
+/** By the draft's view: another session on the same file, whose blocks have the same names, reads the same blocks. */
+const wholeBy = keptSteps<readonly Projection[]>();
 
 export async function checkOf(
   s: WordKernel,

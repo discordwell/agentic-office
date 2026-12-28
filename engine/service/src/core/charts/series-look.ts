@@ -4,11 +4,12 @@
 import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { attr, bool, int, kid } from "../sml/xml.ts";
+import { attr, bool, descendants, int, kid } from "../sml/xml.ts";
 import { drawsLine, ownColour, scatters, seriesColours, shades, type Colour, type Palette } from "./colours.ts";
 import type { ChartRead } from "./model.ts";
 import { OFFICE_GROUND } from "./paint.ts";
-import { A, CHART } from "./read.ts";
+import { atPlace, placeOf, type AtPlace, type PointsFrom } from "./points.ts";
+import { A, C15, CHART } from "./read.ts";
 import { hexOf, pickColour, SHADES, type Ground } from "./shades.ts";
 
 export interface NewLook {
@@ -40,6 +41,8 @@ const slice = (t: XmlTokens, el: number): string => {
   const r = elementRange(t, el);
   return t.source.slice(r.from, r.to);
 };
+/** The series that Word's chart filter hides: in an extension of their plot, each with a c:idx and a c:order of its own. */
+export const hiddenSeries = (t: XmlTokens): number[] => descendants(t, t.root, "ser", C15);
 export const idxOf = (t: XmlTokens, ser: number, at: number): number => {
   const k = kid(t, ser, "idx", CHART);
   return k === undefined ? at : (int(attr(t, k, "val")) ?? at);
@@ -174,6 +177,8 @@ export function freshPlaces(
 /** The chart's series before the op: their c:idx, their colours as drawn, and the palette a new one picks from. */
 interface Before {
   readonly idxs: readonly number[];
+  /** The c:idx of series that a filter hides, which no other may have. */
+  readonly hidden: readonly number[];
   readonly colours: readonly Colour[];
   readonly choose: Palette;
   readonly last: number;
@@ -198,7 +203,7 @@ interface Plan {
 function bySeries(read: ChartRead, from: readonly (number | null)[], b: Before): Plan {
   const keep = new Set(from.flatMap((f) => (f === null ? [] : [f])));
   const gone = read.series.map((_, i) => i).filter((i) => !keep.has(i));
-  const usedIdx = new Set([...keep].map((i) => b.idxs[i] ?? i));
+  const usedIdx = new Set([...b.hidden, ...[...keep].map((i) => b.idxs[i] ?? i)]);
   const used = seen([...keep].map((i) => b.colours[i]), b.ground);
   const fresh = from.flatMap((f, p): NewLook[] => {
     if (f !== null) return [];
@@ -222,7 +227,7 @@ function bySeries(read: ChartRead, from: readonly (number | null)[], b: Before):
  * marker) follows too; a new one there copies the look of the series that held it.
  */
 function byPosition(read: ChartRead, from: readonly (number | null)[], b: Before): Plan {
-  const usedIdx = new Set(from.flatMap((_, p) => b.idxs.slice(p, p + 1)));
+  const usedIdx = new Set([...b.hidden, ...from.flatMap((_, p) => b.idxs.slice(p, p + 1))]);
   const used = seen(from.map((_, p) => b.colours[p]), b.ground);
   const fresh: NewLook[] = [];
   const kept: Plan["kept"][number][] = [];
@@ -272,6 +277,36 @@ const byValue = (palette: NonNullable<Palette>, a: string): NonNullable<Palette>
   return hex === null ? c : { ...c, xml: `<${a}srgbClr val="${hex}"/>` };
 };
 
+/** The shades a new series or point chooses from, by value where the file has no theme. */
+const shadesOn = (ground: Ground | null, a: string): NonNullable<Palette> => (ground === OFFICE_GROUND ? byValue(shades(a), a) : shades(a));
+
+/**
+ * The looks of a series' new points where each of the others has a colour of its own, as the slices of a pie do: the last
+ * one's, in the first colour that none has.
+ */
+export function newPointLooks(t: XmlTokens, looks: readonly number[], from: PointsFrom, a: string, ground: Ground | null): AtPlace[] {
+  const own = new Map(
+    looks.flatMap((el) => {
+      const [sp, place] = [kid(t, el, "spPr", CHART), placeOf(t, el)];
+      const fill = sp === undefined ? undefined : kid(t, sp, "solidFill", A);
+      const colour = fill === undefined ? undefined : childElements(t, fill)[0];
+      return place === null || colour === undefined ? [] : [[place, { el, colour }] as const];
+    }),
+  );
+  const had = from.flatMap((i) => (i === null ? [] : [own.get(i)]));
+  const like = had.at(-1);
+  if (ground === null || like === undefined || had.includes(undefined)) return [];
+  const used = had.flatMap((x) => (x === undefined ? [] : (hexOf(slice(t, x.colour), ground) ?? [])));
+  // What sets the one slice it is like apart from the rest is not the new one's.
+  const cut = ["explosion", "extLst"].flatMap((k) => kid(t, like.el, k, CHART) ?? []).map((k) => ({ ...elementRange(t, k), text: "" }));
+  return from.flatMap((i, place) => {
+    if (i !== null) return [];
+    const { colour } = nextLook(shadesOn(ground, a), new Set(), used, ground);
+    used.push(...seen([colour ?? undefined], ground));
+    return [atPlace(t, like.el, place, [...cut, { ...elementRange(t, like.colour), text: colour?.xml ?? slice(t, like.colour) }])];
+  });
+}
+
 /**
  * Each new series' c:idx, colour and template, and each kept series given the colour it now draws in as its own
  * fill; null: no series came or went.
@@ -301,8 +336,9 @@ export function colourPlan(
     read.series[[...keep].at(-1) ?? read.series.length - 1]?.el ?? read.series[0]?.el ?? 0;
   // Series that each carry their own colour take the next accent even where the chart's own palette is unknown.
   const known = palette !== null || colours.some((c) => c.own && c.xml !== null);
-  const choose = named?.cycles === true ? palette : known ? (themed ? shades(x.a) : byValue(shades(x.a), x.a)) : null;
-  const b: Before = { idxs, colours, choose, last, ground };
+  const choose = named?.cycles === true ? palette : known ? shadesOn(ground, x.a) : null;
+  const hidden = hiddenSeries(t).map((el) => idxOf(t, el, -1));
+  const b: Before = { idxs, hidden, colours, choose, last, ground };
   const plan = x.by === "series" ? bySeries(read, from, b) : byPosition(read, from, b);
   if (perPoint(t, plot.el, from.length)) return { fresh: plan.fresh, kept: [] };
   const kept = plan.kept.flatMap(({ i, colour, idx }) => {

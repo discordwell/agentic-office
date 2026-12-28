@@ -9,23 +9,41 @@ const refused = (code: string, said: string): Refused => ({ ok: false, refused: 
 export async function called<G extends readonly unknown[], T>(options: CallOptions | undefined, given: readonly [...G], work: (...own: G) => Promise<T>): Promise<T | Refused> {
   const signal = options?.signal ?? undefined;
   if (signal !== undefined && !(signal instanceof AbortSignal)) return refused("signal_unread", "`signal` is an AbortSignal, as an AbortController has one.");
-  const theirs = new Map<Uint8Array, Uint8Array>();
-  const own = copied(given, theirs) as [...G];
+  const made = new Map<unknown, unknown>();
+  const own = copied(given, made) as [...G];
   const r = await asCall<T, Refused>(signal, () => work(...own), () => refused("stopped", "The call's `signal` stopped it, and nothing of it is kept: the same call made again gives the answer."));
-  // A file that nothing was changed in comes back as the very one that was given.
-  const file = typeof r === "object" && r !== null && "file" in r && r.file instanceof Uint8Array ? theirs.get(r.file) : undefined;
-  return file === undefined ? r : Object.assign({}, r, { file });
+  return typeof r === "object" && r !== null ? handedOver(r, new Map([...made].map(([its, copy]) => [copy, its]))) : r;
 }
 
-/** Plain data with its bytes copied, each once; `theirs` has the caller's by the copy. */
-function copied(x: unknown, theirs: Map<Uint8Array, Uint8Array>): unknown {
-  if (x instanceof Uint8Array) {
-    const had = [...theirs].find(([, its]) => its === x)?.[0];
-    const own = had ?? new Uint8Array(x);
-    theirs.set(own, x);
+interface Files {
+  readonly file?: Uint8Array;
+  readonly cut?: { readonly file: Uint8Array };
+}
+/**
+ * An answer with files of its caller's own, who may write into them: what is held open keeps others. A file that the
+ * caller gave, in which nothing was changed, it gets back as the very one.
+ */
+function handedOver<T extends object>(answer: T, theirs: ReadonlyMap<unknown, unknown>): T {
+  const { file, cut }: Files = answer;
+  const own = (bytes: Uint8Array): Uint8Array => (theirs.get(bytes) as Uint8Array | undefined) ?? new Uint8Array(bytes);
+  return { ...answer, ...(file === undefined ? {} : { file: own(file) }), ...(cut === undefined ? {} : { cut: { ...cut, file: own(cut.file) } }) };
+}
+
+/** Plain data copied with its bytes, each once, also where it goes round in a loop; `made`: each copy by what it is of. */
+function copied(x: unknown, made: Map<unknown, unknown>): unknown {
+  if (typeof x !== "object" || x === null || made.has(x)) return made.get(x) ?? x;
+  const keep = <T>(own: T): T => {
+    made.set(x, own);
+    return own;
+  };
+  if (x instanceof Uint8Array) return keep(new Uint8Array(x));
+  if (Array.isArray(x)) {
+    const own = keep<unknown[]>([]);
+    for (const one of x as readonly unknown[]) own.push(copied(one, made));
     return own;
   }
-  if (Array.isArray(x)) return x.map((one: unknown) => copied(one, theirs));
-  if (typeof x !== "object" || x === null || Object.getPrototypeOf(x) !== Object.prototype) return x;
-  return Object.fromEntries(Object.entries(x).map(([k, one]) => [k, copied(one, theirs)]));
+  if (Object.getPrototypeOf(x) !== Object.prototype) return x;
+  const own = keep<Record<string, unknown>>({});
+  for (const [k, one] of Object.entries(x)) own[k] = copied(one, made);
+  return own;
 }

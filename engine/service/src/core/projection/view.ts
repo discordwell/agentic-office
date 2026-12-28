@@ -2,25 +2,25 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { StoryScope } from "@agentic-office/types";
-import { documentSteps } from "../wml/index.ts";
+import { documentSteps, readDocument, type WDoc } from "../wml/index.ts";
 import { flatSteps } from "./flatten.ts";
 import type { DocView, StoryView } from "./model.ts";
 
-const views = new WeakMap<OpenDocument, DocView>();
+const views = new WeakMap<WDoc, DocView>();
 
-export const viewOf = (doc: OpenDocument): DocView => views.get(doc) ?? atOnce(viewSteps(doc));
+export const viewOf = (doc: OpenDocument): DocView => views.get(readDocument(doc)) ?? atOnce(viewSteps(doc));
 
 /** As viewOf, in steps. */
 export function* viewSteps(doc: OpenDocument): Steps<DocView> {
-  const hit = views.get(doc);
-  if (hit !== undefined) return hit;
   const wdoc = yield* documentSteps(doc);
+  const hit = views.get(wdoc);
+  if (hit !== undefined) return hit;
   const stories: StoryView[] = [];
   for (const s of wdoc.stories) stories.push(yield* flatSteps(s, wdoc));
-  const made = views.get(doc);
+  const made = views.get(wdoc);
   if (made !== undefined) return made;
   const view: DocView = { wdoc, stories };
-  views.set(doc, view);
+  views.set(wdoc, view);
   return view;
 }
 

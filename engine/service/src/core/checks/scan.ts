@@ -96,7 +96,7 @@ const facts = tally((n, i, say) => {
 
 function* scanPart(doc: OpenDocument, { name: part, contentType }: PackagePart, n: Named, into: MutableScan): Steps<void> {
   const rels = new Set(relationshipsOf(doc, part).map((r) => r.id));
-  const all = yield* facts(n);
+  const all = yield* facts.steps(n);
   if (all.has(ANY_XML.test(contentType ?? "") ? "unbound|any" : "unbound")) into.unbound.add(part);
   for (const [fact, times] of all) {
     const at = fact.indexOf("|");

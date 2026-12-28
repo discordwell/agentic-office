@@ -5,7 +5,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorEntry, AnchorMap, BlockPath } from "@agentic-office/types";
-import { keptWith } from "../kept.ts";
+import { keptSteps, keptWith } from "../kept.ts";
 import type { DocView, StoryView, ViewBlock, ViewSource } from "../projection/model.ts";
 import { viewSteps } from "../projection/view.ts";
 import { attr, child, wVal, type Named, type WBlock, type WCell, type WRow } from "../wml/index.ts";
@@ -136,7 +136,10 @@ function* storyNames(story: StoryView, n: Named): Steps<UnitName[]> {
 }
 
 /** Each block's name, story by story in the view's order. */
-function* wordNames(view: DocView): Steps<string[]> {
+const wordNames = (view: DocView): Steps<readonly string[]> => namesBy(view, [], () => namesIn(view));
+const namesBy = keptSteps<readonly string[]>();
+
+function* namesIn(view: DocView): Steps<readonly string[]> {
   const parts = new Map(view.wdoc.stories.map((s) => [s.scope, s.named] as const));
   const names: UnitName[] = [];
   for (const s of view.stories) {

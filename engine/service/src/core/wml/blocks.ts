@@ -62,26 +62,32 @@ const countedSince = (now: Counted, was: Counted): Counted => {
   return out;
 };
 
-/** The block at `c`, as `read` reads it or as it is known. */
-function* blockAt(r: BlockReader, c: number, read: () => WBlock | Steps<WBlock>): Steps<WBlock> {
-  const anew = function* (): Steps<WBlock> {
-    const block = read();
-    return "next" in block ? yield* block : block;
-  };
-  const { fields } = r.ctx;
-  if (fields.active || r.inherited.length > 0) return yield* anew();
-  const had = r.known.get(c);
-  if (had !== undefined && had.note === r.note && sameCell(had.cell, r.cell)) {
-    const block = moved(had.block, had.by);
-    if (had.by !== 0) r.known.set(c, { ...had, block, by: 0 });
-    for (const key of Object.keys(had.counted) as (keyof Counted)[]) r.counted[key] = (r.counted[key] ?? 0) + (had.counted[key] ?? 0);
-    return block;
-  }
-  const [loose, led, counted] = [fields.loose, r.ctx.led, { ...r.counted }];
-  const block = yield* anew();
-  if (!fields.active && fields.loose === loose)
-    r.known.set(c, { block, by: 0, cell: r.cell, note: r.note, counted: countedSince(r.counted, counted), led: r.ctx.led > led });
-  return block;
+/** Whether what is read now is read alike wherever it stands: no field is open, and no change is on what it is in. */
+const isAlone = (r: BlockReader): boolean => !r.ctx.fields.active && r.inherited.length === 0;
+
+/** The blocks known at `c`, where they are read as they were. */
+function knownAt(r: BlockReader, c: number): Known | null {
+  const had = isAlone(r) ? r.known.get(c) : undefined;
+  if (had === undefined || had.note !== r.note || !sameCell(had.cell, r.cell)) return null;
+  const now = had.by === 0 ? had : { ...had, blocks: had.blocks.map((b) => moved(b, had.by)), last: had.last + had.by, by: 0 };
+  if (now !== had) r.known.set(c, now);
+  for (const key of Object.keys(had.counted) as (keyof Counted)[]) r.counted[key] = (r.counted[key] ?? 0) + (had.counted[key] ?? 0);
+  return now;
+}
+
+/** What had been counted before the blocks at `c` were read. */
+interface Since {
+  readonly at: number;
+  readonly loose: number;
+  readonly led: number;
+  readonly counted: Counted;
+}
+const sinceNow = (r: BlockReader, at: number): Since => ({ at, loose: r.ctx.fields.loose, led: r.ctx.led, counted: { ...r.counted } });
+
+/** Keeps the blocks read from the element at `since` to the one at `last`, which began and ended with no field open. */
+function keep(r: BlockReader, since: Since, last: number, blocks: readonly WBlock[]): void {
+  if (r.ctx.fields.loose !== since.loose) return;
+  r.known.set(since.at, { blocks, last, by: 0, cell: r.cell, note: r.note, counted: countedSince(r.counted, since.counted), led: r.ctx.led > since.led });
 }
 
 /** Reads what a row or cell holds with its own revision's problems inherited by each paragraph in it. */
@@ -306,12 +312,23 @@ export const readBlocks = (r: BlockReader, container: number): WBlock[] => atOnc
 export function* blocksSteps(r: BlockReader, container: number): Steps<WBlock[]> {
   const n = r.n;
   const out: WBlock[] = [];
+  /** The blocks being read, from the one a field was opened in to the one it closes in, as a table of contents'. */
+  let open: { readonly since: Since; readonly from: number } | null = null;
+  let last = -1;
   for (const c of children(n, container)) {
+    if (c <= last) continue;
     yield;
+    const known = knownAt(r, c);
+    if (known !== null) {
+      out.push(...known.blocks);
+      last = known.last;
+      continue;
+    }
+    if (isAlone(r)) open = { since: sinceNow(r, c), from: out.length };
     const name = n.name[c];
-    if (name === "w:p") out.push(yield* blockAt(r, c, () => readParagraph(r, c)));
-    else if (name === "w:tbl") out.push(yield* blockAt(r, c, () => readTable(r, c)));
-    else if (name === "w:sdt") out.push(yield* blockAt(r, c, () => readSdtBlock(r, c)));
+    if (name === "w:p") out.push(readParagraph(r, c));
+    else if (name === "w:tbl") out.push(yield* readTable(r, c));
+    else if (name === "w:sdt") out.push(yield* readSdtBlock(r, c));
     else if (name === "w:customXml") {
       bump(r.counted, "custom_xml");
       out.push(...(yield* blocksSteps(r, c)));
@@ -320,6 +337,7 @@ export function* blocksSteps(r: BlockReader, container: number): Steps<WBlock[]>
       if (choice >= 0) out.push(...(yield* blocksSteps(r, choice)));
     } else if (name === "w:bookmarkStart" && !(attr(n, c, "w", "name") ?? "").startsWith("_"))
       bump(r.counted, "bookmark");
+    if (open !== null && isAlone(r) && out.length > open.from) keep(r, open.since, c, out.slice(open.from));
   }
   return out;
 }

@@ -116,11 +116,10 @@ function newStyles(before: Layout, after: Layout): OfStyle[] {
 }
 type Sheet = ReadonlyMap<string, StyleDef>;
 
-/** What differs in the pages of the last section. How far a header stands from the edge is no change where one is new. */
+/** What differs in the pages of the last section. */
 export function lastPageChange(before: Layout, after: Layout): SaidChange | null {
   const [p, q] = [lastPages(before), lastPages(after)];
-  if (p === null || q === null || keyOf(p) === keyOf(q)) return null;
-  const turns = turnsOf(p, q).filter((t) => !/^(?:header|footer) from the edge$/u.test(t.name) || (t.was !== null && t.now !== null));
+  const turns = p === null || q === null ? [] : turnsOf(p, q);
   return turns.length === 0 ? null : ofNoLine("pages", "body", "last", turns);
 }
 

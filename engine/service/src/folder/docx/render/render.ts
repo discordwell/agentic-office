@@ -13,8 +13,9 @@ import type {
 import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, Sha256 } from "@agentic-office/types";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
+import { keptSteps, keptWith } from "../../../core/kept.ts";
 import { numberedComments } from "./attach.ts";
-import { bodyUnits, cellDefaults, markerDefaults, nestedTables } from "./body.ts";
+import { bodyUnits, cellDefaults, markerDefaults, nestedTables, type Unit } from "./body.ts";
 import { facesOf } from "./faces.ts";
 import { manyOf, pendingOf } from "./holds.ts";
 import { factsOf, rowContent, type LineContext } from "./lines.ts";
@@ -22,7 +23,7 @@ import { drawnParts, isHeaderFooter, noteCounts, renderHeaderFooter, renderNotes
 import type { Properties } from "./properties.ts";
 import { renderReadme } from "./readme.ts";
 import type { FolderSource } from "./source.ts";
-import { FILE_LINES, splitOf, type Layout } from "./split.ts";
+import { FILE_LINES, splitOf, type BodyFile, type Layout } from "./split.ts";
 import { renderStyles, unseenRows } from "./styles.ts";
 
 /** Why the agent may not change each read-only file: README.md's reason, the hook's and the restore's. */
@@ -105,22 +106,49 @@ function propertiesShown(src: FolderSource, sw: FolderSwitches): { properties?: 
     : {};
 }
 
-/**
- * The folder's files in the order README.md names them, and the base: every block with the line that shows it. A
- * rendering later in a turn passes the turn's `layout`, so the body keeps its files (split.ts splitOf).
- */
-export function* renderFolder(
-  source: FolderSource,
-  view: ViewContext,
-  sw: FolderSwitches,
-  layout?: Layout,
-): Steps<{ readonly files: readonly FolderFile[]; readonly base: FolderBase }> {
+/** The source as its lines, before they are cut into files. */
+interface Drawn {
+  readonly src: FolderSource;
+  readonly ctx: LineContext;
+  readonly units: readonly Unit[];
+  readonly counts: ReturnType<typeof noteCounts>;
+  readonly notes: ReturnType<typeof renderNotes> | null;
+  readonly parts: ReturnType<typeof renderHeaderFooter> | ReturnType<typeof noParts>;
+}
+/** By the source's blocks, which are made with it. */
+const drawnBy = keptSteps<Drawn>();
+
+function* drawn(source: FolderSource, sw: FolderSwitches): Steps<Drawn> {
   const src = voiced(source, sw);
   const ctx = yield* contextOf(src);
-  const faced = ctx.faces !== undefined;
   const units = yield* bodyUnits(src.blocks, ctx);
   yield;
-  const body = splitOf(units, { chars: sw.fileChars, lines: FILE_LINES }, layout);
+  const counts = noteCounts(src.blocks);
+  const hasNotes = counts.footnotes + counts.endnotes > 0;
+  const hasParts = drawnParts(src.blocks, src.placement).length > 0;
+  return {
+    src,
+    ctx,
+    units,
+    counts,
+    notes: hasNotes ? renderNotes(src.blocks, ctx) : null,
+    parts: hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx, sw.everyLine === true) : noParts(src, sw),
+  };
+}
+
+/** The body's files as text, and where each block stands in the folder's. */
+interface PlacedAt {
+  readonly blocks: ReadonlyMap<AnchorId, FolderBaseBlock>;
+  /** The body's alone. */
+  readonly at: ReadonlyMap<AnchorId, LineAt>;
+  readonly texts: readonly { readonly path: string; readonly text: string }[];
+}
+/** styles.md, by where each block stands. */
+const stylesBy = keptWith<{ readonly styles: string; readonly unseen: ReturnType<typeof unseenRows> }>();
+/** By the body's lines, for the same cut of them into files. */
+const placedBy = keptWith<PlacedAt>();
+
+function placed(body: readonly BodyFile[], src: FolderSource, ctx: LineContext, notes: Drawn["notes"], parts: Drawn["parts"]): PlacedAt {
   const blocks = new Map<AnchorId, FolderBaseBlock>();
   const at = new Map<AnchorId, LineAt>();
   for (const f of body) {
@@ -134,17 +162,28 @@ export function* renderFolder(
       line += u.lines.length;
     }
   }
-  yield;
-  const counts = noteCounts(src.blocks);
-  const hasNotes = counts.footnotes + counts.endnotes > 0;
-  const notes = hasNotes ? renderNotes(src.blocks, ctx) : null;
-  const hasParts = drawnParts(src.blocks, src.placement).length > 0;
-  const parts = hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx, sw.everyLine === true) : noParts(src, sw);
-  yield;
   placeOthers(blocks, src.blocks, ctx, (a) => notes?.at.get(a) ?? parts?.at.get(a));
-  const props = propertiesShown(src, sw);
+  return { blocks, at, texts: body.map((f) => ({ path: f.path, text: f.units.flatMap((u) => u.lines.map((l) => `${l}\n`)).join("") })) };
+}
+
+/**
+ * The folder's files in the order README.md names them, and the base: every block with the line that shows it. A
+ * rendering later in a turn passes the turn's `layout`, so the body keeps its files (split.ts splitOf).
+ */
+export function* renderFolder(
+  source: FolderSource,
+  view: ViewContext,
+  sw: FolderSwitches,
+  layout?: Layout,
+): Steps<{ readonly files: readonly FolderFile[]; readonly base: FolderBase }> {
+  const { src, ctx, units, counts, notes, parts } = yield* drawnBy(source.blocks, [sw.voice, sw.expressible, sw.notes, sw.everyLine, source.partsOpen], () => drawn(source, sw));
+  const faced = ctx.faces !== undefined;
+  const hasNotes = notes !== null;
+  const body = splitOf(units, { chars: sw.fileChars, lines: FILE_LINES }, layout);
+  const { blocks, at, texts } = placedBy(units, body.flatMap((f) => [f.path, f.units.length]), () => placed(body, src, ctx, notes, parts));
   yield;
-  const readme = renderReadme({
+  const props = propertiesShown(src, sw);
+  const readme = sw.readme === false ? null : renderReadme({
     view,
     body,
     blocks: src.blocks,
@@ -190,15 +229,11 @@ export function* renderFolder(
     faced,
     ...props,
   };
-  const styles = renderStyles(stylesFacts);
-  yield;
-  const unseen = unseenRows(stylesFacts);
+  const { styles, unseen } = stylesBy(at, [src, sw.voice, sw.expressible], () => ({ styles: renderStyles(stylesFacts), unseen: unseenRows(stylesFacts) }));
   yield;
   const files = [
-    file("README.md", readme, why("README.md")),
-    ...body.map((f) =>
-      file(f.path, f.units.flatMap((u) => u.lines.map((l) => `${l}\n`)).join(""), null),
-    ),
+    ...(readme === null ? [] : [file("README.md", readme, why("README.md"))]),
+    ...texts.map((f) => file(f.path, f.text, null)),
     ...notesFile(notes, sw),
     ...(parts === null
       ? []

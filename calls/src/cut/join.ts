@@ -4,8 +4,9 @@
 import { cutSteps, foundIn, pasteCut, type PlaceIn, type Standing } from "@agentic-office/service/core";
 import { giveWay, inTurns } from "@agentic-office/contracts/turns";
 import type { PartName } from "@agentic-office/types";
-import { holdFile, isSigned, openedFile, type WordFile } from "../file.ts";
+import { holdFile, openedFile, type WordFile } from "../file.ts";
 import { joinWord } from "../join/join.ts";
+import { signatureNotes } from "../kept.ts";
 import type { CutFile, CutVersions, JoinOptions, Note, Places, Refused, Versions, WordJoined } from "../types.ts";
 import { placesOf } from "./cut.ts";
 
@@ -90,7 +91,7 @@ export async function joinCut({ base, theirs, now }: CutVersions, options: JoinO
     return refusal("not_joined", `The lines could not be written into the whole file: ${made.why.detail}. That is a fault of ao.`);
   }
   const { hash } = holdFile(made.bytes, made.doc);
-  const signed: Note[] = isSigned(long.file.doc) ? [{ code: "signature_broken", line: null, said: "`now` was signed, and its signature does not hold for the file with these changes." }] : [];
+  const signed = signatureNotes(long.file.doc, "`now`");
   // A table of which the cut had some rows does not go or come with them.
   const parted = (some: readonly PlaceIn[], text: string | null, partName: string | null, at: number | null): boolean => text?.includes("⟦table") === true && some.some((t) => t.part === partName && t.at === at);
   const changes = r.changes.filter((c) => (c.kind === "removed" ? !parted(made.parted.went, c.was, c.oldPartName, c.oldAt) : c.kind !== "added" || !parted(made.parted.came, c.now, c.partName, c.at)));

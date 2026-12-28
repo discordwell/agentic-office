@@ -14,6 +14,8 @@ import {
 } from "@agentic-office/types";
 import { bindAnchors } from "../anchors/bind.ts";
 import { replaceParts } from "../opc/index.ts";
+import { deletedNotes } from "../projection/flatten.ts";
+import { keptWith } from "../kept.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { viewOf, viewSteps } from "../projection/view.ts";
 import { acceptRevisions, idFloor, rejectRevisions, RevisionIds } from "../revisions/write/index.ts";
@@ -22,8 +24,11 @@ import {
   attr,
   child,
   fieldName,
+  placesAmong,
+  placesOf,
   type Named,
   type Piece,
+  type WDoc,
   type WPara,
 } from "../wml/index.ts";
 import { spliceXml, type XmlSplice } from "../xml/index.ts";
@@ -78,23 +83,39 @@ export function numbersByPara(state: DocState): ReadonlyMap<number, Counted> {
 const markDeleted = (n: Named, p: number): boolean =>
   child(n, child(n, child(n, p, "w:pPr"), "w:rPr"), "w:del") >= 0;
 
+const NOTES: Readonly<Record<string, "fn" | "en">> = { "w:footnoteReference": "fn", "w:endnoteReference": "en" };
+/** The note whose mark in the text is `at`, "fn:<w:id>". */
+const noteAt = (n: Named, at: number | undefined): string => (at === undefined ? "" : `${NOTES[n.name[at] ?? ""]}:${attr(n, at, "w", "id")}`);
+/** The numbers of the notes without those that are `going`. */
+function countsOf(wdoc: WDoc, going: ReadonlySet<string>): ReadonlyMap<string, string> {
+  const past = { fn: 0, en: 0 };
+  return new Map([...wdoc.noteNumbers].sort(([, a], [, b]) => a - b).map(([key, number]) => {
+    const kind = key.startsWith("fn:") ? "fn" : "en";
+    if (going.has(key)) past[kind] += 1;
+    return [key, `${number - past[kind]}`] as const;
+  }));
+}
+
 /**
  * By bookmark name, what the bookmark stands for: the body paragraph that holds its start, or the next one; none for
- * one struck with its words and its paragraph.
+ * one struck with its words and its paragraph. `going`: the notes that a direct write takes out, "fn:<w:id>", which
+ * its tracked draft still counts.
  */
-export function targets(
-  state: DocState,
-  numbers: ReadonlyMap<number, Counted> = numbersByPara(state),
-): ReadonlyMap<string, Target> {
-  const n = viewOf(state.doc).wdoc.stories.find((s) => s.scope === "body")?.named;
+export const targets = (state: DocState, numbers?: ReadonlyMap<number, Counted>, going?: ReadonlySet<string>): ReadonlyMap<string, Target> =>
+  targetsBy(viewOf(state.doc), [numbers, going], () => targetsIn(state, numbers ?? numbersByPara(state), going ?? new Set()));
+const targetsBy = keptWith<ReadonlyMap<string, Target>>();
+
+function targetsIn(state: DocState, numbers: ReadonlyMap<number, Counted>, going: ReadonlySet<string>): ReadonlyMap<string, Target> {
+  const { wdoc } = viewOf(state.doc);
+  const n = wdoc.stories.find((s) => s.scope === "body")?.named;
   const out = new Map<string, Target>();
   if (n === undefined) return out;
+  const notes = placesAmong(n, Object.keys(NOTES));
+  const counts = notes.length === 0 ? new Map<string, string>() : countsOf(wdoc, going);
   const moved = movedTo(state);
   const ends = new Map<string, number>();
-  for (let i = 0; i < n.t.count; i++)
-    if (n.name[i] === "w:bookmarkEnd") ends.set(attr(n, i, "w", "id") ?? "", i);
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.name[i] !== "w:bookmarkStart") continue;
+  for (const i of placesOf(n, "w:bookmarkEnd")) ends.set(attr(n, i, "w", "id") ?? "", i);
+  for (const i of placesOf(n, "w:bookmarkStart")) {
     const name = attr(n, i, "w", "name");
     if (name === undefined || out.has(name)) continue;
     const para = paraAt(n, i);
@@ -105,6 +126,7 @@ export function targets(
     out.set(name, {
       numbers: numbers.get(at)?.numbers ?? [],
       words: whole ? textBetween(n, i, end) : null,
+      note: counts.get(noteAt(n, notes.find((x) => x > i && x < end))) ?? null,
       at,
       moved: at !== para,
     });
@@ -244,7 +266,7 @@ export const NO_EFFECT: OpEffect = {
   parts: [],
 };
 
-const COUNTS = /\b(?:REF|PAGEREF|STYLEREF|SEQ|TOC)\b/u;
+const COUNTS = /\b(?:REF|NOTEREF|PAGEREF|STYLEREF|SEQ|TOC)\b/u;
 
 /**
  * The draft that decisions on pending changes left, with the numbers of its captions and references as its clauses have
@@ -319,7 +341,9 @@ function* refreshRefs(
   const view = viewOf(draft.doc);
   const was = before.map((state) => targets(state));
   yield;
-  const now = targets(draft);
+  const struck = ctx.mode === "direct" ? deletedNotes(view.wdoc) : new Set<string>();
+  const had = struck.size === 0 || before[0] === undefined ? struck : deletedNotes(viewOf(before[0].doc).wdoc);
+  const now = targets(draft, undefined, new Set([...struck].filter((k) => !had.has(k))));
   yield;
   const made = ctx.mode === "tracked" ? markCopies(draft, view.wdoc, ids, stamp) : NO_COPIES;
   const movedHere = new Set(movedTo(draft).values());

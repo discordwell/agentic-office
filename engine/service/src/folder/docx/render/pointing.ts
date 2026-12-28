@@ -15,12 +15,13 @@ import {
   placesAmong,
   placesOf,
   textContent,
-  TOKEN,
   wVal,
   type Named,
   type ViewBlock,
   type WDoc,
 } from "../../../core/index.ts";
+import { keptByRun, keptSteps } from "../../../core/kept.ts";
+import { keptByNames } from "../../../core/wml/names.ts";
 
 const REFS: ReadonlySet<string> = new Set(["REF", "PAGEREF", "NOTEREF"]);
 /** The place Word itself has at the head of every file, which no bookmark marks. */
@@ -41,24 +42,23 @@ function markDeleted(n: Named, p: number): boolean {
 }
 
 /** Every bookmark of every story that the accepted file keeps. */
-function liveBookmarks(wdoc: WDoc): Set<string> {
-  const out = new Set<string>();
-  for (const s of wdoc.stories) {
-    const n = s.named;
-    for (const i of placesOf(n, "w:bookmarkStart"))
-      if (!markDeleted(n, paraOf(n, i))) out.add(attr(n, i, "w", "name") ?? "");
-  }
-  return out;
-}
+const liveBookmarks = (wdoc: WDoc): Set<string> =>
+  new Set(
+    wdoc.stories.flatMap(({ named: n }) =>
+      bookmarksBy(n, [], () => placesOf(n, "w:bookmarkStart").flatMap((i) => (markDeleted(n, paraOf(n, i)) ? [] : [attr(n, i, "w", "name") ?? ""]))),
+    ),
+  );
+const bookmarksBy = keptByNames<readonly string[]>(["w:bookmarkStart", "w:del"]);
 
-/** By token, the index of the shown block whose paragraph or control holds it; -1 for none. */
-function owners(n: Named, shown: readonly ViewBlock[]): Int32Array {
-  const out = new Int32Array(n.t.count).fill(-1);
-  shown.forEach((b, k) => {
-    const at = b.source.k === "p" ? b.source.para.at : b.source.k === "sdt" ? b.source.sdt.at : -1;
-    if (at >= 0) out.fill(k, at, (n.t.pair[at] ?? at) + 1);
-  });
-  return out;
+/** The index of the shown block whose paragraph or control holds a token, the last of more than one; -1 for none. */
+function owners(n: Named, shown: readonly ViewBlock[]): (token: number) => number {
+  let at: Map<number, number> | null = null;
+  return (token) => {
+    at ??= new Map(shown.flatMap(({ source: s }, k) => (s.k === "p" ? [[s.para.at, k]] : s.k === "sdt" ? [[s.sdt.at, k]] : [])));
+    let owner = -1;
+    for (let e = token; e >= 0; e = n.t.parent[e] ?? -1) owner = Math.max(owner, at.get(e) ?? -1);
+    return owner;
+  };
 }
 
 interface Open {
@@ -79,7 +79,10 @@ function holdsWords(n: Named, el: number): boolean {
  * Each field of the story by the token that begins it, with its instruction and, for a table of contents, targets; and
  * each link to a place in the file, as the HYPERLINK field that says the same.
  */
-function fieldsOf(n: Named): Open[] {
+const fieldsOf = (n: Named): readonly Open[] => fieldsBy(n, [], () => fieldsIn(n));
+const fieldsBy = keptByNames<readonly Open[]>(["w:fldChar", "w:instrText", "w:fldSimple", "w:hyperlink"]);
+
+function fieldsIn(n: Named): Open[] {
   const out: Open[] = [];
   const stack: Open[] = [];
   const link = (i: number): void => {
@@ -128,9 +131,9 @@ function fieldFaults(
   // took out leaves no entry pointing at nothing there.
   const kept = keptContents(wdoc, n);
   const by = new Map<string, Pointing>();
-  const add = (k: number, what: PointingKind, count: number, of: number, to?: string): void => {
-    const anchor = blocks[k]?.anchor;
-    if (anchor === undefined || count === 0) return;
+  const add = (at: number, what: PointingKind, count: number, of: number, to?: string): void => {
+    const anchor = count === 0 ? undefined : blocks[own(at)]?.anchor;
+    if (anchor === undefined) return;
     const was = by.get(`${anchor}|${what}`);
     by.set(`${anchor}|${what}`, {
       anchor,
@@ -142,18 +145,17 @@ function fieldFaults(
   };
   for (const f of fieldsOf(n)) {
     const kind = fieldName(f.instr);
-    const k = own[f.at] ?? -1;
     if (kind === "TOC") {
       if (kept.has(f.at)) continue;
       const targets = [...new Set(f.names.filter((x) => x !== ""))];
-      add(k, "contents", targets.filter((x) => !live.has(x)).length, targets.length);
+      add(f.at, "contents", targets.filter((x) => !live.has(x)).length, targets.length);
     } else if (REFS.has(kind)) {
       const name = f.instr.trim().split(/\s+/u)[1] ?? "";
-      if (name !== "" && !live.has(name)) add(k, kind as PointingKind, 1, 1);
+      if (name !== "" && !live.has(name)) add(f.at, kind as PointingKind, 1, 1);
     } else {
       const to = linkCodeTarget(f.instr);
       if (to?.startsWith("#") === true && to !== `#${TOP}` && !live.has(to.slice(1)))
-        add(k, "link", 1, 1, to);
+        add(f.at, "link", 1, 1, to);
     }
   }
   return [...by.values()];
@@ -164,11 +166,17 @@ const startsPage = (facts: string): boolean => !/^(?:continuous|next column)/u.t
 /** Words or an object other than a break: what a page or a section shows. */
 const filled = (text: string): boolean => text.replaceAll("⟦column break⟧", "").trim() !== "";
 
+const unbroken = keptByRun<{ readonly size: number; readonly shows: boolean | null }>();
+/** Whether a run of blocks shows words or an object; null where a page or a section breaks in it. */
+const unbrokenIn = (run: readonly ProjectedBlock[]): { readonly size: number; readonly shows: boolean | null } => ({
+  size: run.length,
+  shows: run.some((b) => b.kind === "section_mark" || ("text" in b && b.text.includes(PAGE_BREAK))) ? null : run.some((b) => !("text" in b) || filled(b.text)),
+});
+
 /** The type of the body's last section, which its own section properties give, in a section mark's words. */
 function lastSection(n: Named): string {
-  let body = -1;
-  for (let i = 0; i < n.t.count && body < 0; i++) if (n.name[i] === "w:body") body = i;
-  const sect = body < 0 ? -1 : child(n, body, "w:sectPr");
+  const body = placesOf(n, "w:body")[0];
+  const sect = body === undefined ? -1 : child(n, body, "w:sectPr");
   const type = sect < 0 ? -1 : child(n, sect, "w:type");
   const val = type < 0 ? "nextPage" : (wVal(n, type) ?? "nextPage");
   return val === "continuous" ? "continuous" : val === "nextColumn" ? "next column" : "next page";
@@ -190,7 +198,7 @@ function blanks(blocks: readonly ProjectedBlock[], last: string): Pointing[] {
   let section = false;
   let page = false;
   let pageBy: AnchorId | null = null;
-  for (const b of blocks) {
+  const read = (b: ProjectedBlock): void => {
     if (b.kind === "section_mark") {
       const next = startsPage(typeOf(k + 1));
       if (!section && (k === 0 || startsPage(typeOf(k))) && next) one(b.anchor, "section");
@@ -205,6 +213,12 @@ function blanks(blocks: readonly ProjectedBlock[], last: string): Pointing[] {
         if (filled(part)) [page, section] = [true, true];
       });
     else [page, section] = [true, true];
+  };
+  let from = 0;
+  for (const { size, shows } of unbroken(blocks, [], [], (at, to) => unbrokenIn(blocks.slice(at, to)))) {
+    if (shows === null) blocks.slice(from, from + size).forEach(read);
+    else if (shows) [page, section] = [true, true];
+    from += size;
   }
   const end = marks.at(-1);
   if (!section && end !== undefined && startsPage(typeOf(k))) one(end.anchor, "section");
@@ -224,25 +238,33 @@ export function spansOf(
 ): FieldSpan[] {
   const body = blocks.filter((b) => b.kind !== "cell");
   const own = owners(n, shown);
-  const out: FieldSpan[] = [];
+  return crossingBy(n, [], () => crossingIn(n)).flatMap(({ field, begin, end }): FieldSpan[] => {
+    const [from, to] = [own(begin), own(end)];
+    if (from < 0 || to <= from) return [];
+    return [{ field, ...(rebuilt.has(begin) ? { rebuilt: true } : {}), anchors: body.slice(from, to + 1).map((b) => b.anchor) }];
+  });
+}
+
+/** An outermost complex field that ends in another paragraph than it begins in, by its marks' tokens. */
+interface Crossing {
+  readonly field: string;
+  readonly begin: number;
+  readonly end: number;
+}
+const crossingBy = keptByNames<readonly Crossing[]>(["w:instrText", "w:fldChar"]);
+
+function crossingIn(n: Named): Crossing[] {
+  const out: Crossing[] = [];
   let depth = 0;
-  let from = -1;
   let begin = -1;
   let instr = "";
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
+  for (const i of placesAmong(n, ["w:instrText", "w:fldChar"])) {
     if (n.name[i] === "w:instrText" && depth === 1) instr += textContent(n.t, i);
     if (n.name[i] !== "w:fldChar") continue;
     const type = attr(n, i, "w", "fldCharType");
-    if (type === "begin" && depth++ === 0) [from, begin, instr] = [own[i] ?? -1, i, ""];
+    if (type === "begin" && depth++ === 0) [begin, instr] = [i, ""];
     if (type !== "end" || depth === 0 || --depth > 0) continue;
-    const to = own[i] ?? -1;
-    if (from >= 0 && to > from)
-      out.push({
-        field: fieldName(instr),
-        anchors: body.slice(from, to + 1).map((b) => b.anchor),
-        ...(rebuilt.has(begin) ? { rebuilt: true } : {}),
-      });
+    if (paraOf(n, begin) !== paraOf(n, i)) out.push({ field: fieldName(instr), begin, end: i });
   }
   return out;
 }
@@ -255,7 +277,13 @@ export function* pointingOf(
   shown: readonly ViewBlock[],
 ): Steps<Pointing[]> {
   const body = blocks.filter((b) => b.kind !== "cell");
-  const faults = fieldFaults(wdoc, n, body, shown);
-  yield;
-  return [...faults, ...blanks(body, lastSection(n))];
+  const found = yield* pointingBy(n, [wdoc], function* () {
+    const places = new Map(body.map((b, k) => [b.anchor, k] as const));
+    const faults = fieldFaults(wdoc, n, body, shown);
+    yield;
+    return [...faults, ...blanks(body, lastSection(n))].map((p) => ({ p, k: places.get(p.anchor) ?? -1 }));
+  });
+  return found.map(({ p, k }) => ({ ...p, anchor: body[k]?.anchor ?? p.anchor }));
 }
+/** By the document, each with the place of its block, whose name another session may have given anew. */
+const pointingBy = keptSteps<readonly { readonly p: Pointing; readonly k: number }[]>();

@@ -207,6 +207,10 @@ export type RefusalReason =
       /** "listed": the document has a list of the same, at `list`. "place": only the body's own lines take one. */
       readonly why: "place" | "no_heading" | "no_caption" | "listed";
       readonly list: AnchorId | null;
+      /** Why no save brings that list up to date, in words that end a sentence; null where one does. */
+      readonly left: string | null;
+      /** The blocks that show it and nothing else, which a deletion takes out to make way for a new one; none for a list among other things. */
+      readonly lines: readonly AnchorId[];
       /** The labels of the document's captions, each once, in the order they come. */
       readonly labels: readonly string[];
     }
@@ -411,6 +415,8 @@ const WordReasonSchema = z.discriminatedUnion("code", [
     anchor: AnchorIdSchema,
     why: z.enum(["place", "no_heading", "no_caption", "listed"]),
     list: z.nullable(AnchorIdSchema),
+    left: z.nullable(z.string()),
+    lines: z.array(AnchorIdSchema),
     labels: z.array(z.string()),
   }),
 ]);

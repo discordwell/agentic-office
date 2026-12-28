@@ -1,7 +1,7 @@
 // Note numbers as a reader sees them: footnotes and endnotes each count from 1 in the order the body first
 // refers to them, whatever their w:id (one writer starts real notes at 1, another at 2).
 import type { Piece, Story, WBlock } from "./model.ts";
-import { placesOf } from "./names.ts";
+import { attr, placesOf } from "./names.ts";
 
 function* piecesOf(pieces: readonly Piece[]): Generator<Piece> {
   for (const p of pieces) {
@@ -38,8 +38,9 @@ export function noteNumbers(stories: readonly Story[]): ReadonlyMap<string, numb
       if (p.k === "object" && p.note !== null && !p.note.own) assign(p.note.kind, p.note.id);
   for (const s of stories) {
     if (s.scope !== "fn" && s.scope !== "en") continue;
-    for (const p of allPieces(s.blocks))
-      if (p.k === "object" && p.note !== null && p.note.own) assign(p.note.kind, p.note.id);
+    const note = s.scope === "fn" ? "w:footnote" : "w:endnote";
+    for (const c of placesOf(s.named, note))
+      if ((attr(s.named, c, "w", "type") ?? "normal") === "normal") assign(s.scope, attr(s.named, c, "w", "id") ?? "");
   }
   return out;
 }

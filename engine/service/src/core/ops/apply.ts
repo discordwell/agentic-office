@@ -27,6 +27,7 @@ import type { DocView, ViewBlock } from "../projection/model.ts";
 import { applyParts } from "../projection/policy.ts";
 import { viewOf, viewSteps } from "../projection/view.ts";
 import { acceptSteps } from "../revisions/write/index.ts";
+import { withoutLostNotes } from "../revisions/write/notes.ts";
 import { allPieces, documentSteps, idsInOrder, readDocument, type WDoc } from "../wml/index.ts";
 import { withEmptiedLooks } from "./emptied-look.ts";
 import { foreignTaken } from "./foreign-kept.ts";
@@ -144,11 +145,12 @@ function tokenOf(b: ViewBlock): number {
 
 /**
  * The blocks of each note whose last live reference the write deleted, which the line leaves out until Accept takes
- * the note (projection/flatten.ts, deletedNotes): each declared deleted by the op that wrote the reference's block.
+ * the note (projection/flatten.ts, deletedNotes), and of each in `lost`, which is gone from the file: each declared
+ * deleted by the op that wrote the reference's block.
  */
-function takenNotes(bound: BoundDoc, doc: OpenDocument, effect: OpEffect): OpEffect["deleted"] {
+function takenNotes(bound: BoundDoc, doc: OpenDocument, effect: OpEffect, lost: ReadonlySet<string>): OpEffect["deleted"] {
   const before = deletedNotes(bound.view.wdoc);
-  const going = new Set([...deletedNotes(readDocument(doc))].filter((k) => !before.has(k)));
+  const going = new Set([...lost, ...[...deletedNotes(readDocument(doc))].filter((k) => !before.has(k))]);
   if (going.size === 0) return [];
   const opOf = new Map([...effect.changed, ...effect.deleted].map((e) => [e.anchor, e.op]));
   const by = new Map<string, OpId>();
@@ -351,10 +353,12 @@ function* written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): 
   yield* documentSteps(plain.doc);
   yield;
   const stood = referencesKept(plain.doc, ctx);
-  const done = { ...plain, doc: stood.doc, effect: { ...plain.effect, parts: [...new Set([...plain.effect.parts, ...stood.parts])] } };
+  const left = withoutLostNotes(base.doc, stood.doc);
+  const shorn = left.keys.size === 0 ? [] : c.wdoc.stories.flatMap((s) => (s.scope === "fn" || s.scope === "en" ? [s.part] : []));
+  const done = { ...plain, doc: left.doc, effect: { ...plain.effect, parts: [...new Set([...plain.effect.parts, ...stood.parts, ...shorn])] } };
   yield* viewSteps(done.doc);
   yield;
-  const notesGo = takenNotes(bound, done.doc, done.effect);
+  const notesGo = takenNotes(bound, done.doc, done.effect, left.keys);
   yield;
   const ordered = notesInOrder(bound.view.wdoc, done.doc);
   if (ordered === null) return refused(fault("the notes' ids no longer read"), null);

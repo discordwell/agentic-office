@@ -244,7 +244,7 @@ test("a row goes after a row, a line after a whole table, and a table goes with 
 });
 
 test("no edits, and edits that ask for what stands there, give back the bytes given", async () => {
-  expect(await change(rules, [], BY)).toEqual({ ok: true, format: "word", file: rules, changes: [], notes: [], refused: [] });
+  expect(await change(rules, [], BY)).toEqual({ ok: true, format: "word", file: rules, changes: [], renamed: [], notes: [], refused: [] });
   const r = await changed(rules, [{ line: await named(rules, "swept"), text: "The loft is swept weekly." }], { tracked: true });
   expect(r.file).toBe(rules);
   expect(r.changes).toEqual([]);

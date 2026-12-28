@@ -17,7 +17,7 @@ import { styleParaProps, type StyleSheet } from "../styles/index.ts";
 import { attr, child, children, namedPart, relTypeIs, wVal, type Named, type Story } from "../wml/index.ts";
 import { attributesOf, elementRange, localName, spliceXml, type XmlSplice } from "../xml/index.ts";
 import type { Asked } from "./asked.ts";
-import { besideOf, type Beside } from "./found.ts";
+import { besideOf, type LineBeside } from "./found.ts";
 import { CutLists, type CutItem, type MoreList } from "./lists.ts";
 import { numberingText } from "./numbering.ts";
 import { fontsNamed, goneSplices, Reached, without } from "./reached.ts";
@@ -40,7 +40,7 @@ export type CutOutcome =
       /** The section of the file, from 0, that each of the cut's is; null for one of the cut's own. */
       readonly sections: readonly (number | null)[];
       /** The lines of the file beside those of the cut, by which these are found again. */
-      readonly beside: readonly Beside[];
+      readonly beside: readonly LineBeside[];
       /** Notes stand between two that the cut has in one section, so the second has another number there. */
       readonly notesApart: boolean;
     }

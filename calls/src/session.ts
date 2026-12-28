@@ -149,8 +149,8 @@ async function anchorsOf({ door, sidecar }: Turn): Promise<AnchorMap> {
   return map as AnchorMap;
 }
 
-/** One file for the body, however long: nobody reads it as a file. */
-const LAID_OUT: FolderSwitches = { ...SWITCHES, fileChars: Number.POSITIVE_INFINITY, everyLine: true };
+/** One file for the body, however long, and none that tells how to use them: nobody reads them as files. */
+const LAID_OUT: FolderSwitches = { ...SWITCHES, fileChars: Number.POSITIVE_INFINITY, everyLine: true, readme: false };
 
 /** The file as a folder, with its blocks' names. */
 interface Start {
@@ -198,5 +198,7 @@ export async function openSession(file: WordFile, writing: Writing): Promise<Ses
     undefined,
     () => ({ ...start.rendered, header: { ...start.rendered.header, mode, editAuthor: writing.author } }),
   );
+  // The first read opens the draft, which every write is made on.
+  await turn.doc.stories(file.id);
   return { file: file.id, doc: turn.doc, folder, store, went, bring: (bytes) => turn.brought.add(bytes), bytes: () => turn.door.now().bytes, anchors: () => anchorsOf(turn) };
 }

@@ -287,7 +287,7 @@ const LINES: { readonly [K in RefusalCode]: (r: Of<K>) => Line[] } = {
           no_caption: "no caption has that label.",
           listed: "the document has such a list.",
         }[r.why]
-      }${r.list === null ? "" : ` It is at {${r.list}}.`}${r.labels.length === 0 ? "" : ` The labels of its captions: ${r.labels.map((l) => `"${l}"`).join(", ")}.`}`,
+      }${r.list === null ? "" : ` It is at {${r.list}}${r.left === null ? "" : `, and no save brings it up to date: ${r.left}`}.`}${r.labels.length === 0 ? "" : ` The labels of its captions: ${r.labels.map((l) => `"${l}"`).join(", ")}.`}`,
     ),
   ],
   name_taken: (r) => [

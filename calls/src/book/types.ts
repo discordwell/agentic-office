@@ -32,7 +32,7 @@ export interface BookCell {
   readonly cell: string;
   /** For a formula, what it came to when the file was last worked out. */
   readonly value: CellValue;
-  /** What a reader sees in it: "27.50 €", "3 Apr 2027". */
+  /** What a reader sees in it, in the `country` given: "27.50 €", "3 Apr 2027". */
   readonly shown: string;
   /** "=SUM(B2:B6)"; null for a cell with none. */
   readonly formula: string | null;
@@ -84,6 +84,7 @@ export interface BookList {
 }
 
 export interface BookFacts {
+  /** It holds macros, which stay as they are: a note says of a change what they may name otherwise now. */
   readonly macros: boolean;
   /** The file carries a digital signature, which any change breaks. */
   readonly signed: boolean;
@@ -128,6 +129,8 @@ export type BookEdit =
    */
   | { readonly into: string; readonly text: string; readonly part?: "cells" | "looks" | "rules" | "charts" }
   | { readonly cell: string; readonly value: CellValue }
+  /** What a person typed, as the Excel of their `country` takes it: "03.04.2027", "1.234,50", "12,5 %", "WAHR". */
+  | { readonly cell: string; readonly typed: string }
   | { readonly cell: string; readonly formula: string }
   /** A comment on the cell in place of the one it has; null takes that out. */
   | { readonly cell: string; readonly comment: string | null }

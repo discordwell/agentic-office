@@ -23,6 +23,7 @@ import { lastSegment } from "./kept-kinds.ts";
 import { keptParts, reachAll } from "./kept.ts";
 import type { RefWorld } from "./kept-refs.ts";
 import type {
+  CellModel,
   Note,
   PaperFacts,
   PrintFacts,
@@ -186,16 +187,44 @@ function anchorsByPart(doc: OpenDocument, sheets: readonly SheetRead[]): Map<str
   return out;
 }
 
-function* xfsInTabOrder(sheets: readonly SheetModel[]): Iterable<XfIndex> {
-  for (const s of sheets)
-    for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) yield c.xf;
+type Runs = readonly (readonly [xf: XfIndex, cells: number])[];
+/** A row's cell formats in runs, which another draft that holds the row shares. */
+const RUNS = new WeakMap<readonly CellModel[], Runs>();
+function runsOf(row: readonly CellModel[]): Runs {
+  const had = RUNS.get(row);
+  if (had !== undefined) return had;
+  const out: [XfIndex, number][] = [];
+  for (const c of row) {
+    const last = out.at(-1);
+    if (last !== undefined && last[0] === c.xf) last[1]++;
+    else out.push([c.xf, 1]);
+  }
+  RUNS.set(row, out);
+  return out;
 }
 
-/** `keys`: numbers for its sheets by their names, in place of the file's own. */
-export const readWorkbook = (doc: OpenDocument, meter: WorkMeter = workMeter(), keys: SheetKeys | null = null): WorkbookRead => atOnce(workbookSteps(doc, meter, keys));
+/** How many cells each cell format has, in the order the sheets' tabs come to them. */
+function xfsInTabOrder(sheets: readonly SheetModel[]): ReadonlyMap<XfIndex, number> {
+  const counts = new Map<XfIndex, number>();
+  for (const s of sheets) for (const r of s.cells.rowNumbers()) for (const [xf, n] of runsOf(s.cells.row(r))) counts.set(xf, (counts.get(xf) ?? 0) + n);
+  return counts;
+}
+
+const READ = new WeakMap<OpenDocument, WorkbookRead>();
+
+/** `keys`: numbers for its sheets by their names, in place of the file's own. A document never changes, so it is read once. */
+export const readWorkbook = (doc: OpenDocument, meter?: WorkMeter, keys: SheetKeys | null = null): WorkbookRead => atOnce(workbookSteps(doc, meter, keys));
 
 /** As readWorkbook, in steps. */
-export function* workbookSteps(doc: OpenDocument, meter: WorkMeter = workMeter(), keys: SheetKeys | null = null): Steps<WorkbookRead> {
+export function* workbookSteps(doc: OpenDocument, meter?: WorkMeter, keys: SheetKeys | null = null): Steps<WorkbookRead> {
+  const had = meter === undefined && keys === null ? READ.get(doc) : undefined;
+  if (had !== undefined) return had;
+  const read = yield* readNow(doc, meter ?? workMeter(), keys);
+  if (meter === undefined && keys === null) READ.set(doc, read);
+  return read;
+}
+
+function* readNow(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): Steps<WorkbookRead> {
   if (packageKind(doc) !== "spreadsheet")
     return refuse("unsupported_main_part", "the package is not a workbook");
   const main = mainDocumentPart(doc);
@@ -246,7 +275,7 @@ export function* workbookSteps(doc: OpenDocument, meter: WorkMeter = workMeter()
       .filter((k) => k.kind === "pivot_table")
       .flatMap((k) => k.occupies.filter((o) => o.sheet === s.entry.key).map((o) => o.range));
     const built = once(s.draft, "cells", [parts.value.dynamic, named, JSON.stringify(pivots)], () =>
-      buildCells(s.entry.key, s.draft.raw, names, parts.value.dynamic, pivots),
+      buildCells(s.entry.key, s.draft.raw, names, parts.value.dynamic, pivots, named),
     );
     const d = s.draft;
     return {

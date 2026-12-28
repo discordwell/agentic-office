@@ -50,17 +50,21 @@ function rowsOf(t: XmlTokens, sheetData: number, prefix: string): RowEl[] {
     if (tagName(t, el) !== `${prefix}row`) continue;
     const n = Number(attr(t, el, "r")?.raw ?? Number.NaN);
     r = Number.isInteger(n) && n > 0 ? n : r + 1;
-    let col = 0;
-    const cells: { col: number; from: number }[] = [];
-    for (const c of childElements(t, el)) {
-      if (tagName(t, c) !== `${prefix}c`) continue;
-      const m = REF.exec(attr(t, c, "r")?.raw ?? "");
-      col = m === null ? col + 1 : columnNumber(m[1] ?? "");
-      cells.push({ col, from: t.start[c] ?? 0 });
-    }
-    out.push({ el, row: r, cells });
+    let cells: RowEl["cells"] | null = null;
+    out.push({ el, row: r, get cells() { return (cells ??= cellsOf(t, el, prefix)); } });
   }
   return out;
+}
+
+/** Where each cell of a row begins, by its column. */
+function cellsOf(t: XmlTokens, row: number, prefix: string): RowEl["cells"] {
+  let col = 0;
+  return childElements(t, row).flatMap((c) => {
+    if (tagName(t, c) !== `${prefix}c`) return [];
+    const m = REF.exec(attr(t, c, "r")?.raw ?? "");
+    col = m === null ? col + 1 : columnNumber(m[1] ?? "");
+    return [{ col, from: t.start[c] ?? 0 }];
+  });
 }
 
 const endTagStart = (t: XmlTokens, el: number): number => t.start[t.pair[el] ?? el] ?? 0;
@@ -201,7 +205,7 @@ export function placeCells(t: XmlTokens, placements: readonly Placement[]): XmlS
     if (p.src !== null) out.push({ from: p.src.start, to: p.src.end, text: p.text });
     else fresh.set(p.at.row, [...(fresh.get(p.at.row) ?? []), p]);
   }
-  const rows = rowsOf(t, sheetData, prefix);
+  const rows = fresh.size === 0 ? [] : rowsOf(t, sheetData, prefix);
   const missing = new Map<number, Placement[]>();
   for (const [row, adds] of fresh) {
     const el = rows.find((r) => r.row === row);

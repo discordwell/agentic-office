@@ -4,7 +4,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { CellAt, SheetKey, XfIndex } from "@agentic-office/types";
 import { partXml, type PartEdit } from "../opc/index.ts";
-import type { CellModel, WorkbookModel } from "../sml/index.ts";
+import type { CellModel, CellStore, WorkbookModel } from "../sml/index.ts";
 import { spliceXml } from "../xml/index.ts";
 import { expandedCell, newCell, rewrittenCell, type CellContent } from "./cell-xml.ts";
 import { cellPrefix, placeCells, type Placement } from "./rows.ts";
@@ -22,7 +22,7 @@ const SHARED_TEXT = /^<(?:[\w.-]+:)?c\b[^>]*?\st\s*=\s*["']s["']/u;
 
 function placementsOf(
   text: string,
-  cells: (row: number, col: number) => CellModel | undefined,
+  cells: CellStore,
   changes: readonly CellChange[],
   expand: readonly CellModel[],
   strings: StringTable,
@@ -35,17 +35,18 @@ function placementsOf(
     const key = cellKey(m.at.row, m.at.col);
     const change = changed.get(key);
     if (change?.content !== undefined || m.formula === null) continue;
-    const element = expandedCell(text.slice(m.src.start, m.src.end), m.formula.stored);
+    const src = cells.srcOf(m);
+    const element = expandedCell(text.slice(src.start, src.end), m.formula.stored);
     const xf = change?.xf;
     out.push({
       at: m.at,
-      src: m.src,
+      src,
       text: xf === undefined ? element : rewrittenCell(element, xf, undefined, slot),
     });
     changed.delete(key);
   }
   for (const c of changed.values()) {
-    const had = cells(c.at.row, c.at.col);
+    const had = cells.get(c.at.row, c.at.col);
     if (had === undefined) {
       out.push({
         at: c.at,
@@ -54,9 +55,10 @@ function placementsOf(
       });
       continue;
     }
-    const element = text.slice(had.src.start, had.src.end);
+    const src = cells.srcOf(had);
+    const element = text.slice(src.start, src.end);
     if (c.content !== undefined && SHARED_TEXT.test(element)) strings.release();
-    out.push({ at: c.at, src: had.src, text: rewrittenCell(element, c.xf, c.content, slot) });
+    out.push({ at: c.at, src, text: rewrittenCell(element, c.xf, c.content, slot) });
   }
   return out;
 }
@@ -87,7 +89,7 @@ export function writeCells(
     );
     const placed = placementsOf(
       t.source,
-      (r, c) => sheet.cells.get(r, c),
+      sheet.cells,
       list,
       groupMembers(sheet, written),
       strings,

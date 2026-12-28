@@ -81,17 +81,42 @@ function dxfStatements(text: string, s: Scan): SheetStatement[] {
     }));
 }
 
+/**
+ * The text of the rows that `was`, the sheet as it was, does not hold as they are; null for the whole part, as where the
+ * lists the cells index are shorter than they were, or a formula that others share went or came.
+ */
+function rowsAnew(text: string, model: WorkbookModel, sheet: SheetModel, base: WorkbookModel): string | null {
+  const was = base.sheets.find((s) => s.key === sheet.key)?.cells;
+  const shorter = model.styles.xfs.length < base.styles.xfs.length || model.strings.unique < base.strings.unique;
+  if (was === undefined || shorter) return null;
+  const numbers = sheet.cells.rowNumbers();
+  const anew = numbers.filter((r) => was.row(r) !== sheet.cells.row(r));
+  const gone = was.rowNumbers().filter((r) => sheet.cells.row(r).length === 0);
+  const apart = (r: number): boolean => [...was.row(r), ...sheet.cells.row(r)].some((c) => c.formula?.shared != null || c.cm !== null);
+  if (anew.length * 4 > numbers.length || [...anew, ...gone].some(apart)) return null;
+  return anew
+    .map((r) => {
+      const [first] = sheet.cells.row(r);
+      const from = first === undefined ? 0 : sheet.cells.srcOf(first).start;
+      const end = text.indexOf("</row>", from);
+      return first === undefined || end < 0 ? "" : text.slice(from, end);
+    })
+    .join("");
+}
+
 /** cell_order, index_out_of_range, array_metadata and shared_formula_orphan on one worksheet part. */
 function cellStatements(
   doc: OpenDocument,
   model: WorkbookModel,
   sheet: SheetModel,
   cms: number,
+  base: WorkbookModel | null,
 ): SheetStatement[] {
-  const text = sheet.part === null ? null : textOf(doc, sheet.part);
-  if (sheet.part === null || text === null) return [];
+  const whole = sheet.part === null ? null : textOf(doc, sheet.part);
+  if (sheet.part === null || whole === null) return [];
   const s: Scan = { part: sheet.part, model, cms };
-  const out = rowOrder(text, s.part);
+  const out = rowOrder(whole, s.part);
+  const text = (base === null ? null : rowsAnew(whole, model, sheet, base)) ?? whole;
   const masters = new Set<string>();
   const followers: { at: string; si: string }[] = [];
   let last: Place = { row: 0, col: 0 };
@@ -111,7 +136,7 @@ function cellStatements(
   for (const f of followers)
     if (!masters.has(f.si))
       out.push({ kind: "package.shared_formula_orphan", part: s.part, at: f.at, si: Number(f.si) });
-  return [...out, ...dxfStatements(text, s)];
+  return [...out, ...dxfStatements(whole, s)];
 }
 
 function mergeStatements(sheet: SheetModel): SheetStatement[] {
@@ -180,7 +205,9 @@ function chainStatements(doc: OpenDocument, model: WorkbookModel): SheetStatemen
     const at = r === null ? null : /^([A-Z]+)(\d+)$/u.exec(r);
     if (sheet === undefined || at === null) continue;
     const c = sheet.cells.get(Number(at[2]), columnNumber(at[1] ?? ""));
-    if (c?.formula === null || c === undefined)
+    // The cells an array formula lays its answer over are in the chain beside the one that holds it.
+    const laid = c?.role === "array_member" || c?.role === "spill_member" || c?.role === "data_table_member";
+    if (c === undefined || (c.formula === null && !laid))
       out.push({ kind: "package.calc_chain_stale", at: `${sheet.name}!${r ?? ""}` });
   }
   return out;
@@ -193,11 +220,12 @@ function metadataCount(doc: OpenDocument): number {
   return [...block.matchAll(/<bk\b/gu)].length;
 }
 
-export function sheetPackageStatements(doc: OpenDocument, model: WorkbookModel): SheetStatement[] {
+/** `base`: the workbook a turn began with, whose rows that stand as they stood say nothing new. */
+export function sheetPackageStatements(doc: OpenDocument, model: WorkbookModel, base: WorkbookModel | null = null): SheetStatement[] {
   const cms = metadataCount(doc);
   return [
     ...model.sheets.flatMap((s) => [
-      ...cellStatements(doc, model, s, cms),
+      ...cellStatements(doc, model, s, cms, base),
       ...mergeStatements(s),
       ...tableStatements(s),
     ]),

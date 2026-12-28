@@ -3,10 +3,8 @@
 // files only: ao lays out workbooks, decks and PDFs with folders of its own.
 import type {
   DocSession,
-  OutlineOutput,
   PendingChange,
   ProjectionHeader,
-  Refused,
 } from "@agentic-office/contracts";
 import type {
   EditSeen,
@@ -55,15 +53,6 @@ export function folderNames(names: readonly string[]): string[] {
     const twins = names.filter((m) => stem(m) === stem(n)).length;
     return twins > 1 && ext !== "" ? `${stem(n)} (${ext})` : stem(n);
   });
-}
-
-/** The session's documents, as doc.outline lists them; with one, its outline names it. */
-async function documents(doc: DocSession, call: CallId): Promise<{ file: FileId; name: string }[]> {
-  const out: OutlineOutput | Refused = await doc.outline({}, call);
-  if ("outcome" in out)
-    throw new Error(`the folder could not list the documents: ${out.reason.code}`);
-  if ("documents" in out) return out.documents.map((d) => ({ file: d.file, name: d.doc }));
-  return [{ file: out.header.file, name: out.header.doc }];
 }
 
 function docFolder(
@@ -142,7 +131,7 @@ export async function openFolderSession(
     queue = next.catch(() => undefined);
     return next;
   };
-  const listed = await documents(doc, st.call());
+  const listed = await doc.documents();
   for (const d of listed) {
     if (OTHER_FORMATS.test(d.name))
       throw new Error(

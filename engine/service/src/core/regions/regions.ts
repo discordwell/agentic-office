@@ -3,13 +3,14 @@
 // changes, so the answer is kept for it.
 import type { CellAt, RangeAt } from "@agentic-office/types";
 import { formatA1 } from "@agentic-office/types";
-import type { ColumnProfile, Region, RegionId, SheetModel, WorkbookModel } from "../sml/model.ts";
+import type { CellModel, ColumnProfile, Region, RegionId, SheetModel, WorkbookModel } from "../sml/model.ts";
+import { rowsBetween, sameCell, type SheetNow } from "./again.ts";
 import { DETECTION, type RegionShape, type Scope } from "./detect.ts";
 import { typedAlike } from "./label-rows.ts";
 import { formShapes } from "./forms.ts";
 import { isFilled, textOf } from "./grid.ts";
 import { gridOf } from "./grid-rows.ts";
-import { profileOf, type ProfileContext } from "./profile.ts";
+import { profileOf, validationOf, type ProfileContext } from "./profile.ts";
 import { regionShapes, scopeOf } from "./scan.ts";
 import { shownText } from "./shown.ts";
 
@@ -133,17 +134,32 @@ function runsAcross(sheet: SheetModel, s: RegionShape): boolean {
   return rows >= 2 && rows * 2 >= s.data.last - s.data.first + 1;
 }
 
-function regionOf(sheet: SheetModel, model: WorkbookModel, s: RegionShape, scope: Scope): Region {
+/** A region with what its columns were profiled from, for the next draft of its sheet. */
+interface Told {
+  readonly region: Region;
+  readonly ctx: Omit<ProfileContext, "sheet" | "styles">;
+}
+
+/** What the changed `cols` of a region told before leave of it, the regions lying as they lay (again.ts). */
+function toldAgain({ region, ctx: was }: Told, sheet: SheetModel, model: WorkbookModel, cols: ReadonlySet<number>): Told {
+  const { shape } = was;
+  const ctx = { ...was, sheet, styles: model.styles };
+  const columns = region.columns.map((p) =>
+    cols.has(p.col)
+      ? profileOf(ctx, p.col, headerText(sheet, model, shape, p.col))
+      : { ...p, header: headerText(sheet, model, shape, p.col), validation: validationOf(sheet, p.col, shape.data.first, shape.data.last) },
+  );
+  const texts = columns.some((p, k) => p.type !== region.columns[k]?.type) || columns.some((p) => cols.has(p.col) && p.type === "text");
+  const key = texts || cols.has(region.keyColumn ?? 0) ? keyColumn(columns, sheet, shape, was.sections) : region.keyColumn;
+  const labels = texts || key !== region.keyColumn ? labelColumns(columns, key, sheet, shape) : region.labelColumns;
+  return { region: { ...region, columns, keyColumn: key, labelColumns: labels }, ctx: was };
+}
+
+function regionOf(sheet: SheetModel, model: WorkbookModel, s: RegionShape, scope: Scope): Told {
   const range = rangeOf(sheet, s);
   const { sections, entries } = rowKinds(sheet, s);
-  const ctx: ProfileContext = {
-    sheet,
-    styles: model.styles,
-    shape: s,
-    sections,
-    entries,
-    across: runsAcross(sheet, s),
-  };
+  const told = { shape: s, sections, entries, across: runsAcross(sheet, s) };
+  const ctx: ProfileContext = { ...told, sheet, styles: model.styles };
   const columns: ColumnProfile[] = [];
   for (let col = s.left; col <= s.right; col++)
     columns.push(profileOf(ctx, col, headerText(sheet, model, s, col)));
@@ -152,7 +168,7 @@ function regionOf(sheet: SheetModel, model: WorkbookModel, s: RegionShape, scope
   const dataRows: number[] = [];
   for (let r = s.data.first; r <= s.data.last; r++) dataRows.push(r);
   const alike = s.source === "excel_table" || typedAlike(scope, s.header, dataRows, s);
-  return {
+  const region: Region = {
     id: (s.table?.name ?? formatA1(range, sheet.name)) as RegionId,
     sheet: sheet.key,
     range,
@@ -166,11 +182,18 @@ function regionOf(sheet: SheetModel, model: WorkbookModel, s: RegionShape, scope
     labelColumns: labelColumns(columns, key, sheet, s),
     columns,
   };
+  return { region, ctx: told };
 }
 
 // Kept per workbook, then sheet: a profile names classes of the workbook's style table, so a sheet the next draft
 // carries over unchanged under a new table is derived again.
 const cache = new WeakMap<WorkbookModel, WeakMap<SheetModel, readonly Region[]>>();
+
+interface Last extends SheetNow {
+  readonly told: readonly Told[];
+}
+/** The regions told last of a sheet's drafts, by the cells of its first row, which a draft shares with the one before. */
+const LAST = new WeakMap<readonly CellModel[], Last>();
 
 /** The sheet's regions: tables and detected regions top to bottom, then forms. */
 export function regionsOf(sheet: SheetModel, model: WorkbookModel): readonly Region[] {
@@ -178,12 +201,36 @@ export function regionsOf(sheet: SheetModel, model: WorkbookModel): readonly Reg
   cache.set(model, book);
   const hit = book.get(sheet);
   if (hit !== undefined) return hit;
+  const first = sheet.cells.row(sheet.cells.rowNumbers()[0] ?? 0);
+  const last = LAST.get(first);
+  const now = { sheet, styles: model.styles };
+  const between = last === undefined ? null : rowsBetween(last, now);
+  const told = last === undefined || between === null ? toldAnew(sheet, model) : toldFrom(last, sheet, model, between);
+  LAST.set(first, { ...now, told });
+  const regions = told.map((t) => t.region);
+  book.set(sheet, regions);
+  return regions;
+}
+
+/** The regions of the draft before with what the changed `rows` make of them. */
+function toldFrom(last: Last, sheet: SheetModel, model: WorkbookModel, rows: readonly number[]): readonly Told[] {
+  return last.told.map((t) => {
+    const cols = new Set<number>();
+    for (const r of rows) {
+      const { range } = t.region;
+      if (r < range.top || r > range.bottom) continue;
+      const was = last.sheet.cells.row(r);
+      for (const [k, c] of sheet.cells.row(r).entries()) if (!sameCell(c, was[k])) cols.add(c.at.col);
+    }
+    return toldAgain(t, sheet, model, cols);
+  });
+}
+
+function toldAnew(sheet: SheetModel, model: WorkbookModel): readonly Told[] {
   const g = gridOf(sheet, model.styles);
   const shapes =
     sheet.kind === "worksheet" || sheet.kind === "macrosheet" ? regionShapes(g, sheet.tables) : [];
   const forms = formShapes(scopeOf(g, shapes));
   const all = scopeOf(g, []);
-  const regions = [...shapes, ...forms].map((s) => regionOf(sheet, model, s, all));
-  book.set(sheet, regions);
-  return regions;
+  return [...shapes, ...forms].map((s) => regionOf(sheet, model, s, all));
 }

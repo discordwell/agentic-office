@@ -12,7 +12,7 @@ import type { Block, Standing } from "./paste.ts";
 import { oncePerPart, paragraphsIn } from "./units.ts";
 
 /** A line of the long file near one of the cut, by which that one is found again. */
-export interface Beside {
+export interface LineBeside {
   readonly part: PartName;
   /** The number of its paragraph in its part, Word's id of it, and what its words come to. */
   readonly at: number;
@@ -51,13 +51,13 @@ const WITHIN = 10;
 const FEW = 12;
 
 /** The lines beside the stretches of a cut in one part of the long file. */
-export function besideOf(n: Named, part: PartName, places: readonly Pick<Block, "at" | "count">[]): Beside[] {
+export function besideOf(n: Named, part: PartName, places: readonly Pick<Block, "at" | "count">[]): LineBeside[] {
   const blocks = places.filter((b) => b.count > 0);
   const all = paragraphsOf(n);
   const own = new Set(blocks.flatMap(({ at, count }) => Array.from({ length: count }, (_, k) => at + k)));
   const ends = blocks.flatMap(({ at, count }) => [...(own.has(at - 1) ? [] : [{ from: at - 1, by: -1 }]), ...(own.has(at + count) ? [] : [{ from: at + count, by: 1 }])]);
   const most = ends.length > 2 * FEW ? 1 : LINES;
-  const out = new Map<number, Beside>();
+  const out = new Map<number, LineBeside>();
   for (const { from, by } of ends) {
     let lines = 0;
     for (let k = 0; k < WITHIN && lines < most; k++) {
