@@ -74,7 +74,7 @@ export interface Routes {
   readonly sheets: ReadonlyMap<SheetKey, Route>;
 }
 
-interface Rect {
+export interface Rect {
   readonly sheet: SheetKey;
   readonly top: number;
   readonly left: number;
@@ -261,6 +261,16 @@ export function grown(f: Led, growths: readonly Growth[], heldOnly = false): str
     return more.length === 0 ? null : more.reduce<Omit<Rect, "sheet">>((r, g) => union(r, g.to), rect);
   });
 }
+
+/** The formula with each area less the lines at its end that `isGone`, as far as its first one. */
+export const trimmed = (f: Led, isGone: (area: Rect, axis: "rows" | "cols", line: number) => boolean): string =>
+  printed(f, (rect, target) => {
+    if (target.kind !== "area") return null;
+    let { bottom, right } = rect;
+    while (bottom > rect.top && isGone(rect, "rows", bottom)) bottom--;
+    while (right > rect.left && isGone(rect, "cols", right)) right--;
+    return bottom === rect.bottom && right === rect.right ? null : { ...rect, bottom, right };
+  });
 
 /** A cell of the file made, and where its formula stood in the version it is from. */
 export interface Placed {

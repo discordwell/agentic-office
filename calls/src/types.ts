@@ -157,6 +157,11 @@ export interface CutOptions extends CallOptions {
   readonly styles?: "all" | readonly string[];
 }
 
+export interface CompareOptions extends CallOptions {
+  /** The country, as "DE", as whose Excel shows a workbook's cells in `held` and `holds`. Left out, as in the United States. */
+  readonly country?: string;
+}
+
 /** Three versions of one document, all of one format. */
 export interface Versions {
   /** The file that both others come from. */
@@ -186,8 +191,11 @@ export interface JoinOptions extends CallOptions {
    * and a note, `not_alone`, says which others to name with it.
    */
   readonly only?: readonly string[];
-  /** The date the tracked changes carry; now where it is left out. */
+  /** The date the tracked changes carry, and the day by which a workbook's formulas count TODAY; now where it is left out. */
   readonly date?: Date;
+  /** Whose Excel a workbook's formulas are worked out for, and whose shows its cells, as in `change`. */
+  readonly country?: string;
+  readonly timeZone?: string;
   /** The most a workbook's formulas may take that read changes of both sides, as in `change`: 20,000 where it is left out. */
   readonly limitMs?: number;
   /**
@@ -670,8 +678,10 @@ export interface WordCompared extends ComparedBase {
 export interface WordClash extends ClashBase {
   readonly part: Part | null;
   readonly para: string | null;
-  /** The words of the new comments for which a line stands that the other side took out; left out where there is none. */
+  /** The words that somebody wrote in comments, or in answers to them, for which a line or a comment stands that the other side took out; left out where there are none. */
   readonly comments?: readonly string[];
+  /** Of a clash over what a comment says: that comment in `file`. `base`, `theirs` and `now` are its words then. */
+  readonly comment?: string | null;
 }
 
 export interface WordJoined extends JoinedBase {
