@@ -498,3 +498,13 @@ test("a bookmark that begins on a line outside the cut does not end before it, t
   const at = (mark: string): number => partOf(r.file).indexOf(mark);
   expect([at("<w:bookmarkStart w:id=\"7\"") > 0, at("<w:bookmarkEnd w:id=\"7\"") > at("<w:bookmarkStart w:id=\"7\"")]).toEqual([true, true]);
 });
+
+test("the small file that a join gives back has the style and the list that a line names which came into it", async () => {
+  const file = word(para(run("Boats for hire."), { props: '<w:pStyle w:val="Title"/>' }) + para(run("Two oars each.")) + para(run("Bring a rope."), { props: ITEM }), { styles: '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/></w:style>' });
+  const base = await cutOf(file, "Two oars");
+  const theirs = replaced(base.file, DOC, (x) => x.replace("<w:body>", `<w:body>${para(run("Boats."), { props: '<w:pStyle w:val="Title"/>' })}`));
+  const r = await joined({ base, theirs, now: file });
+  expect(partOf(r.file)).toContain('<w:pStyle w:val="Title"/>');
+  expect(partOf(r.cut.file)).toContain('<w:pStyle w:val="Title"/>');
+  expect(partOf(r.cut.file, "/word/styles.xml")).toContain('w:styleId="Title"');
+});

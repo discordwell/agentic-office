@@ -51,6 +51,8 @@ export function askedIn(B: Layout, T: Layout, only: readonly string[] | null): A
     const unknown = only.filter((id) => !PENDING.test(id) && ![d, back].some((x) => x.changes.some((c) => c.id === id || (by !== pairs && bare(c.id) === bare(id)))));
     return { did: d, pairs: by, only: chosen(B, T, by, d, back, only.filter((id) => !unknown.includes(id))), unknown };
   };
+  // Whoever names every change asks for all of it, and parted lines come over as the one thing they are.
+  if (did.changes.length > 0 && did.changes.every((c) => c.followed === true || only.includes(c.id)) && only.every((id) => did.changes.some((c) => c.id === id))) return { did, pairs, only: null, unknown: [] };
   const first = asked(pairs, did);
   if (first.unknown.length === 0) return first;
   const [known, apart] = told(B, T, did.changes, first.unknown);
@@ -58,6 +60,36 @@ export function askedIn(B: Layout, T: Layout, only: readonly string[] | null): A
   const again = pairsOf(B, T, known, new Set(apart));
   const second = asked(again, changesBetween(B, T, again));
   return second.unknown.length < first.unknown.length ? second : first;
+}
+
+const letters = (text: string | null): string => (text ?? "").replace(/[^\p{L}\p{N}]+/gu, "");
+/**
+ * The changes that are one with another, as Enter and Backspace make them: a line that lost words, and the new one beside
+ * it that has them, or a line that got those of one which is gone. By each, the others.
+ */
+function parted(B: Layout, T: Layout, changes: readonly WordChange[]): Map<WordChange, Set<WordChange>> {
+  const out = new Map<WordChange, Set<WordChange>>();
+  const tie = (a: WordChange, b: WordChange): void => {
+    for (const [x, y] of [[a, b], [b, a]] as const) out.set(x, (out.get(x) ?? new Set()).add(y));
+  };
+  const reworded = changes.filter((c) => c.kind === "text" && c.was !== null && c.now !== null && c.revisions.length === 0);
+  for (const [layout, isNew] of [[T, true], [B, false]] as const) {
+    const at = new Map(layout.lines.map((l, k) => [l.line as string, k] as const));
+    const place = (c: WordChange): number => at.get((isNew ? c.line : c.oldLine) ?? "") ?? -1;
+    const alone = new Map(changes.filter((c) => (isNew ? c.was : c.now) === null && (isNew ? c.now : c.was) !== null && c.comment === undefined && c.revisions.length === 0).map((c) => [place(c), c] as const));
+    for (const c of reworded)
+      for (const step of [1, -1]) {
+        // The side that the words were on, and the one that has them no more.
+        const [with_, without] = (isNew ? [c.was, c.now] : [c.now, c.was]).map(letters) as [string, string];
+        for (let k = place(c) + step; ; k += step) {
+          const other = alone.get(k);
+          const words = letters((isNew ? other?.now : other?.was) ?? null);
+          if (other === undefined || (words !== "" && (!with_.includes(words) || without.includes(words)))) break;
+          if (words !== "") tie(c, other);
+        }
+      }
+  }
+  return out;
 }
 
 const turned = (p: Pairs): Pairs => ({ was: p.nowOf, nowOf: p.was, moved: new Set([...p.moved].flatMap((l) => p.was.get(l) ?? [])), units: p.units });
@@ -114,7 +146,15 @@ function chosen(B: Layout, T: Layout, pairs: Pairs, did: Difference, back: Diffe
   }
   const heads = { base: new Set<Laid["scope"]>(), theirs: new Set<Laid["scope"]>() };
   const apart: (readonly [string, readonly string[]])[] = [];
+  const together = parted(B, T, did.changes);
   for (const { c, base: x, theirs: y } of [...changes]) {
+    const missing = [...(together.get(c) ?? [])].filter((o) => !changes.some((t) => t.c === o));
+    if (missing.length > 0) {
+      apart.push([c.id, missing.map((o) => o.id)]);
+      if (x !== undefined) base.delete(x);
+      if (y !== undefined) theirs.delete(y);
+      continue;
+    }
     const l = x ?? y;
     if (l === undefined || (x !== undefined && y !== undefined)) continue;
     const side = x === undefined ? ("theirs" as const) : ("base" as const);
