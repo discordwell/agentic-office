@@ -196,6 +196,13 @@ async function joinedLines(base: CutFile, theirs: Uint8Array, here: Here, option
   return file === null ? plainly() : { ...r, file };
 }
 
+/** Whether a line of the small file names a style or a list that only the whole one has. */
+function lacks(small: OpenDocument, whole: OpenDocument): boolean {
+  const [own, there] = [readDocument(small), readDocument(whole)];
+  const named = (what: RegExp): Set<string> => new Set(own.stories.flatMap((s) => [...s.named.t.source.matchAll(what)].map((m) => m[1] ?? "")));
+  return [...named(/<w:(?:pStyle|rStyle|tblStyle)\s+w:val="([^"]*)"/gu)].some((id) => !own.sheet.byId.has(id) && there.sheet.byId.has(id)) || [...named(/<w:numId\s+w:val="(\d+)"/gu)].some((id) => id !== "0" && !own.numbering.nums.has(Number(id)));
+}
+
 /** The changes without the blank paragraphs that a cut has for itself, as for the mark of a comment: they are no lines of the file. */
 function ofLines(changes: readonly WordChange[], was: Standing, now: Standing): readonly WordChange[] {
   const isLine = ({ blocks }: Standing, part: string | null | undefined, at: number | null | undefined): boolean => blocks.some((b) => b.part === part && at != null && b.cutAt <= at && at < b.cutAt + b.count);
@@ -258,8 +265,8 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   // A comment on more lines than the cut has goes from the small file with the one it had, and stays in the whole one.
   const stays = commentsIn(made.doc) === commentsIn(long.file.doc);
   const told = (changes: readonly WordChange[], now: Standing): readonly WordChange[] => ofLines(changes, here.stands, now).filter((c) => !(stays && c.kind === "uncommented"));
-  // The small file shows a number or a comment as the whole one has it now.
-  const again = inside > 0 || made.left || onNothing(is.file.doc) > onNothing(was.file.doc) || newly(is.file.doc, was.file.doc).length > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
+  // The small file shows a number or a comment as the whole one has it now, and has the styles and lists that a new line names.
+  const again = inside > 0 || made.left || lacks(is.file.doc, made.doc) || onNothing(is.file.doc) > onNothing(was.file.doc) || newly(is.file.doc, was.file.doc).length > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
   const kept = again ?? { file: made.small ?? r.file, stands: made.stands };
   const into = kept.file === r.file ? r : await compareWord(here.file, kept.file);
   return { ...as(made.bytes, hash, kept.file, kept.stands, more), changes: told(into.ok ? into.changes : r.changes, kept.stands) };

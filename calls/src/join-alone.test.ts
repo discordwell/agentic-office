@@ -142,6 +142,24 @@ test("a heading or an item that is made plain keeps what the line says itself fr
     expect(partOf((await joined(word(first + line(2, run(TAR), was) + last), word(first + line(2, run(TAR), is) + last))).file)).toContain(`<w:pPr>${is}</w:pPr>`);
 });
 
+test("of an Enter or a Backspace no half is taken: both changes are named, or neither comes and a note names the other", async () => {
+  const [whole, parted] = [word(first + line(2, run("Paint the boats before winter.")) + last), word(first + line(2, run("Paint the boats ")) + line(3, run("before winter.")) + last)];
+  for (const [base, theirs] of [[whole, parted], [parted, whole]] as const) {
+    const all = (await joined(base, theirs)).changes.map((c) => c.id);
+    expect(all).toHaveLength(2);
+    const only = async (ids: readonly string[]): Promise<WordJoined> => {
+      const r = await join({ base, theirs, now: base }, { author: "Ann Teal", now: NOW, tracked: false, only: ids });
+      if (!r.ok || r.format !== "word") throw new Error(JSON.stringify(r));
+      return r;
+    };
+    for (const id of all) {
+      const r = await only([id]);
+      expect([seen(r.file), r.notes.map((n) => n.code)]).toEqual([seen(base), ["not_alone"]]);
+    }
+    expect(seen((await only(all)).file)).toEqual(seen(theirs));
+  }
+});
+
 test("a section stands though the line that theirs ends it in does not come over, as now joined the lines round that", async () => {
   const [base, theirs, now] = [
     first + line(3, run(GATE), LAND) + last,
