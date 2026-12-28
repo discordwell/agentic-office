@@ -194,7 +194,10 @@ memory, so a call on the bytes of one before, or on those it gave back, takes a 
 it, and `forget()` lets go of them.
 
 The format is found from the bytes, and `format` in the answer says it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`.
-`Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
+`Line`, `Edit`, `Change` and `Facts` differ by it over a common part. Files with macros, templates and slide shows
+(`.docm`, `.dotx`, `.xlsm`, `.ppsx` and the like) are read and changed as the others, keep their kind and their macros,
+and `facts.macros` says that they hold some. A note, `macros_stay`, names what the macros of a workbook may name otherwise
+now, as a sheet that has another name.
 
 ##### Word files
 
